@@ -1,6 +1,7 @@
 import 'server-only';
 
 import { WorkerEntrypoint } from 'cloudflare:workers';
+import * as Effect from 'effect/Effect';
 import { parseAuthOriginRuntimeConfigSchema, readAuthSessionRuntimeConfig, type AuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import { AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK, readRequestSession } from '@daoyuan/auth/session/server';
 import {
@@ -12,6 +13,8 @@ import {
   notificationTicketCodec,
   type NotificationErrorCode,
 } from '@daoyuan/notifications/contracts';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { logNotificationFailure } from './diagnostics';
 import { NotificationFeed, notificationAccountKey } from './feed';
@@ -50,14 +53,20 @@ function readConfiguration(environment: NotificationWorkerEnvironment): Configur
   return configuration;
 }
 
-async function readCookieIdentity(request: Request, environment: NotificationWorkerEnvironment, config: Configuration) {
-  const session = await readRequestSession(request, config.session, new Date(), AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK);
+const readCookieIdentity = Effect.fn('notifications.read-cookie-identity')(function* (
+  request: Request,
+  environment: NotificationWorkerEnvironment,
+  config: Configuration,
+) {
+  const session = yield* portStep(() => (
+    readRequestSession(request, config.session, new Date(), AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK)
+  ));
   if (!session) return null;
   return {
     account: notificationAccountKey(environment, session.session.id),
     expiresAt: session.session.expiresAt * 1_000,
   };
-}
+});
 
 function readTicketProtocol(request: Request): string | null {
   const protocols = request.headers.get('Sec-WebSocket-Protocol')?.split(',').map((value) => value.trim()) ?? [];
@@ -65,7 +74,11 @@ function readTicketProtocol(request: Request): string | null {
   return ticket?.slice(NOTIFICATION_TICKET_PROTOCOL_PREFIX.length) ?? null;
 }
 
-async function connectSocket(request: Request, environment: NotificationWorkerEnvironment, channel: 'feed' | 'user'): Promise<Response> {
+const connectSocket = Effect.fn('notifications.connect-socket')(function* (
+  request: Request,
+  environment: NotificationWorkerEnvironment,
+  channel: 'feed' | 'user',
+) {
   if (request.method !== 'GET' || request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
     return new Response(null, { status: 426, headers: NO_STORE });
   }
@@ -73,43 +86,59 @@ async function connectSocket(request: Request, environment: NotificationWorkerEn
   if (request.headers.get('Origin') !== config.origin) return new Response(null, { status: 403, headers: NO_STORE });
   const ticket = readTicketProtocol(request);
   const identity = ticket === null
-    ? await readCookieIdentity(request, environment, config)
-    : await verifyNotificationTicket(ticket, config.session.sessionSecret, Date.now());
+    ? yield* readCookieIdentity(request, environment, config)
+    : yield* verifyNotificationTicket(ticket, config.session.sessionSecret, Date.now());
   if (!identity) return new Response(null, { status: 401, headers: NO_STORE });
   const stub = channel === 'feed'
     ? feedOf(environment)
     : environment.NOTIFICATION_USER.get(environment.NOTIFICATION_USER.idFromString(identity.account));
-  return stub.fetch(new Request('https://notifications.internal/connect', {
+  return yield* portStep(() => stub.fetch(new Request('https://notifications.internal/connect', {
     headers: {
       Upgrade: 'websocket',
       [CONNECT_ACCOUNT_HEADER]: identity.account,
       [CONNECT_EXPIRES_HEADER]: String(identity.expiresAt),
       ...(ticket === null ? {} : { [CONNECT_PROTOCOL_HEADER]: 'ticket' }),
     },
-  }));
-}
+  })));
+});
 
-async function issueTicket(request: Request, environment: NotificationWorkerEnvironment): Promise<Response> {
+const issueTicket = Effect.fn('notifications.issue-ticket')(function* (
+  request: Request,
+  environment: NotificationWorkerEnvironment,
+) {
   if (request.method !== 'POST') return errorResponse('INVALID_REQUEST');
   const config = readConfiguration(environment);
   if (request.headers.get('Origin') !== config.origin) return errorResponse('FORBIDDEN');
-  const identity = await readCookieIdentity(request, environment, config);
+  const identity = yield* readCookieIdentity(request, environment, config);
   if (!identity) return errorResponse('UNAUTHENTICATED');
-  const ticket = await issueNotificationTicket(identity, config.session.sessionSecret, Date.now());
+  const ticket = yield* portStep(() => issueNotificationTicket(identity, config.session.sessionSecret, Date.now()));
   return Response.json(notificationTicketCodec.encode({ ticket }), { headers: NO_STORE });
+});
+
+function routeNotificationRequest(
+  request: Request,
+  environment: NotificationWorkerEnvironment,
+  pathname: string,
+): Effect.Effect<Response, unknown> | null {
+  if (pathname === NOTIFICATION_PATHS.feed) return connectSocket(request, environment, 'feed');
+  if (pathname === NOTIFICATION_PATHS.user) return connectSocket(request, environment, 'user');
+  if (pathname === NOTIFICATION_PATHS.ticket) return issueTicket(request, environment);
+  return null;
 }
 
 /** Browser entry at the main origin. Only upgrades and tickets reach it; socket frames do not. */
-export async function handleNotificationRequest(request: Request, environment: NotificationWorkerEnvironment): Promise<Response> {
+export function handleNotificationRequest(request: Request, environment: NotificationWorkerEnvironment): Promise<Response> {
   const { pathname } = new URL(request.url);
-  try {
-    if (pathname === NOTIFICATION_PATHS.feed) return await connectSocket(request, environment, 'feed');
-    if (pathname === NOTIFICATION_PATHS.user) return await connectSocket(request, environment, 'user');
-    if (pathname === NOTIFICATION_PATHS.ticket) return await issueTicket(request, environment);
-  } catch (error) {
-    return errorResponse('UNAVAILABLE', logNotificationFailure(pathname === NOTIFICATION_PATHS.ticket ? 'ticket' : 'connect', error));
-  }
-  return new Response(null, { status: 404, headers: NO_STORE });
+  const routed = routeNotificationRequest(request, environment, pathname);
+  if (routed === null) return Promise.resolve(new Response(null, { status: 404, headers: NO_STORE }));
+  return runPromise(routed.pipe(
+    // A configuration throw is as unavailable as a failed session read.
+    Effect.catchDefect(Effect.fail),
+    Effect.catch((error) => Effect.sync(() => errorResponse(
+      'UNAVAILABLE',
+      logNotificationFailure(pathname === NOTIFICATION_PATHS.ticket ? 'ticket' : 'connect', error),
+    ))),
+  ));
 }
 
 function feedOf(environment: NotificationWorkerEnvironment) {

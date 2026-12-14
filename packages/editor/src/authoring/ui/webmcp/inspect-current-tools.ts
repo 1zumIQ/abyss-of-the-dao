@@ -9,6 +9,8 @@ import {
 } from '@daoyuan/editor/authoring/domain';
 import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import { validationRunIdSchema } from '@daoyuan/validation/domain';
+import * as Effect from 'effect/Effect';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import {
   DraftMutationObservationError,
@@ -136,34 +138,34 @@ function localAssets(runtime: DraftToolRuntime) {
     : null;
 }
 
-export async function readEntries(runtime: DraftToolRuntime, signal: AbortSignal) {
+export const readEntries = Effect.fn('editor.webmcp.read-entries')(function* (runtime: DraftToolRuntime, signal: AbortSignal) {
   const local = localEntries(runtime);
   if (local) return local;
-  const loaded = await abortableRead(runtime.api.getEntryList(runtime.draftId), signal);
+  const loaded = yield* abortableRead(runtime.api.getEntryList(runtime.draftId), signal);
   return {
     revision: requireCurrentDraftRevision(runtime, loaded.revision),
     entries: loaded.entries,
   };
-}
+});
 
-export async function readAssets(runtime: DraftToolRuntime, signal: AbortSignal) {
+export const readAssets = Effect.fn('editor.webmcp.read-assets')(function* (runtime: DraftToolRuntime, signal: AbortSignal) {
   const local = localAssets(runtime);
   if (local) return local;
-  const loaded = await abortableRead(runtime.api.getAssets(runtime.draftId), signal);
+  const loaded = yield* abortableRead(runtime.api.getAssets(runtime.draftId), signal);
   return {
     revision: requireCurrentDraftRevision(runtime, loaded.revision),
     assets: loaded.assets,
   };
-}
+});
 
-async function inspect(
+const inspect = Effect.fn('editor.webmcp.inspect')(function* (
   runtime: DraftToolRuntime,
   input: z.infer<typeof inspectDraftInputSchema>,
   signal: AbortSignal,
 ) {
   switch (input.view) {
     case 'editor': {
-      const loaded = await abortableRead(runtime.api.getEditorShell(runtime.draftId), signal);
+      const loaded = yield* abortableRead(runtime.api.getEditorShell(runtime.draftId), signal);
       requireCurrentDraftRevision(runtime, loaded.draft.revision);
       return { view: input.view, ...sanitizeEditor(loaded) };
     }
@@ -172,7 +174,7 @@ async function inspect(
       if (binding) {
         return { view: input.view, source: 'mounted', ...liveBindingValue(runtime, binding) };
       }
-      const loaded = await abortableRead(runtime.api.getBasicSection(runtime.draftId), signal);
+      const loaded = yield* abortableRead(runtime.api.getBasicSection(runtime.draftId), signal);
       return {
         view: input.view,
         source: 'server',
@@ -191,7 +193,7 @@ async function inspect(
       if (binding) {
         return { view: input.view, source: 'mounted', ...liveBindingValue(runtime, binding) };
       }
-      const loaded = await abortableRead(
+      const loaded = yield* abortableRead(
         runtime.api.getRelationsSection(runtime.draftId),
         signal,
       );
@@ -207,7 +209,7 @@ async function inspect(
       if (binding) {
         return { view: input.view, source: 'mounted', ...liveBindingValue(runtime, binding) };
       }
-      const loaded = await abortableRead(runtime.api.getReadmeSection(runtime.draftId), signal);
+      const loaded = yield* abortableRead(runtime.api.getReadmeSection(runtime.draftId), signal);
       return {
         view: input.view,
         source: 'server',
@@ -217,9 +219,9 @@ async function inspect(
       };
     }
     case 'entries':
-      return { view: input.view, ...(await readEntries(runtime, signal)) };
+      return { view: input.view, ...(yield* readEntries(runtime, signal)) };
     case 'opening_presets': {
-      const loaded = await readOpeningPresets(runtime, signal);
+      const loaded = yield* readOpeningPresets(runtime, signal);
       return {
         view: input.view, source: loaded.source, revision: loaded.revision,
         presets: loaded.openingPresetOrder.map((entryId) => {
@@ -229,7 +231,7 @@ async function inspect(
       };
     }
     case 'opening_preset': {
-      const loaded = await readOpeningPresets(runtime, signal);
+      const loaded = yield* readOpeningPresets(runtime, signal);
       return {
         view: input.view, source: loaded.source, revision: loaded.revision,
         entryId: input.entryId, value: requireOpeningPreset(loaded.openingPresets, input.entryId),
@@ -245,7 +247,7 @@ async function inspect(
           ...liveBindingValue(runtime, binding),
         };
       }
-      const loaded = await abortableRead(
+      const loaded = yield* abortableRead(
         runtime.api.getEntry(runtime.draftId, input.entryId),
         signal,
       );
@@ -260,7 +262,7 @@ async function inspect(
     case 'styles': {
       const local = localStyles(runtime);
       if (local) return { view: input.view, source: 'mounted', ...local };
-      const loaded = await abortableRead(runtime.api.getStyleList(runtime.draftId), signal);
+      const loaded = yield* abortableRead(runtime.api.getStyleList(runtime.draftId), signal);
       return {
         view: input.view,
         source: 'server',
@@ -278,7 +280,7 @@ async function inspect(
           ...liveBindingValue(runtime, binding),
         };
       }
-      const loaded = await abortableRead(
+      const loaded = yield* abortableRead(
         runtime.api.getStyle(runtime.draftId, input.path),
         signal,
       );
@@ -292,9 +294,9 @@ async function inspect(
       };
     }
     case 'assets':
-      return { view: input.view, ...(await readAssets(runtime, signal)) };
+      return { view: input.view, ...(yield* readAssets(runtime, signal)) };
     case 'diff': {
-      const loaded = await abortableRead(runtime.api.getDraftDiff(runtime.draftId), signal);
+      const loaded = yield* abortableRead(runtime.api.getDraftDiff(runtime.draftId), signal);
       return {
         view: input.view,
         revision: requireCurrentDraftRevision(runtime, loaded.revision),
@@ -302,7 +304,7 @@ async function inspect(
       };
     }
     case 'validation': {
-      const loaded = await abortableRead(runtime.api.getEditorShell(runtime.draftId), signal);
+      const loaded = yield* abortableRead(runtime.api.getEditorShell(runtime.draftId), signal);
       requireCurrentDraftRevision(runtime, loaded.draft.revision);
       return {
         view: input.view,
@@ -311,7 +313,7 @@ async function inspect(
       };
     }
     case 'validation_run': {
-      const currentEditor = await abortableRead(
+      const currentEditor = yield* abortableRead(
         runtime.api.getEditorShell(runtime.draftId),
         signal,
       );
@@ -322,7 +324,7 @@ async function inspect(
           "This validation run is not the current draft's latest validation. Reload the current validation state.",
         );
       }
-      const validation = await abortableRead(
+      const validation = yield* abortableRead(
         runtime.api.getValidationRun(input.validationRunId),
         signal,
       );
@@ -333,14 +335,14 @@ async function inspect(
       };
     }
     case 'validation_findings': {
-      const loaded = await abortableRead(
+      const loaded = yield* abortableRead(
         runtime.api.getValidationFindings(runtime.draftId, input.offset),
         signal,
       );
       return { view: input.view, ...loaded };
     }
     case 'submission': {
-      const loaded = await abortableRead(runtime.api.getEditorShell(runtime.draftId), signal);
+      const loaded = yield* abortableRead(runtime.api.getEditorShell(runtime.draftId), signal);
       requireCurrentDraftRevision(runtime, loaded.draft.revision);
       return {
         view: input.view,
@@ -353,7 +355,7 @@ async function inspect(
       };
     }
   }
-}
+});
 
 export function createInspectTool(runtime: DraftToolRuntime): WebMcpTool {
   return createWebMcpTool({
@@ -364,7 +366,7 @@ export function createInspectTool(runtime: DraftToolRuntime): WebMcpTool {
     annotations: readToolAnnotations(),
     execute: (input, invocation) => safely(
       "The current draft could not be read.",
-      () => inspect(runtime, input, executeSignal(invocation)),
+      inspect(runtime, input, executeSignal(invocation)),
     ),
   });
 }
@@ -383,8 +385,8 @@ export function createEntrySourceTool(runtime: DraftToolRuntime): WebMcpTool {
     annotations: readToolAnnotations(),
     execute: (input, invocation) => safely(
       "The entry source could not be read.",
-      async () => {
-        const loaded = await abortableRead(
+      Effect.gen(function* () {
+        const loaded = yield* abortableRead(
           runtime.api.getEntrySource(runtime.draftId, input.entryId),
           executeSignal(invocation),
         );
@@ -394,7 +396,7 @@ export function createEntrySourceTool(runtime: DraftToolRuntime): WebMcpTool {
           contentVersion: loaded.contentVersion,
           entry: loaded.entry,
         };
-      },
+      }),
     ),
   });
 }
@@ -412,7 +414,7 @@ export function createCurrentSectionTools(
     annotations: readToolAnnotations(),
     execute: () => safely(
       "The current editor section could not be read.",
-      () => {
+      Effect.sync(() => {
         requireBinding(binding, runtime.getCurrentBinding);
         const snapshot = runtime.coordinator.getSectionSnapshot(binding.sectionId);
         if (!snapshot) throw new DraftMutationObservationError('CURRENT_SECTION_CHANGED');
@@ -425,7 +427,7 @@ export function createCurrentSectionTools(
           saveState: snapshot.state,
           value: binding.valueSchema.parse(snapshot.value),
         };
-      },
+      }),
     ),
   })];
 
@@ -449,18 +451,18 @@ export function createCurrentSectionTools(
     annotations: mutationToolAnnotations(),
     execute: (input, invocation) => safely(
       "The current editor section could not be saved.",
-      async () => {
+      Effect.gen(function* () {
         throwIfAborted(executeSignal(invocation));
         if (input.bindingToken !== binding.token) {
           throw new DraftMutationObservationError('CURRENT_SECTION_CHANGED');
         }
-        const result = await runtime.coordinator.agentReplaceAndFlush({
+        const result = yield* awaitPort(runtime.coordinator.agentReplaceAndFlush({
           sectionId: binding.sectionId,
           expectedGeneration: input.expectedGeneration,
           expectedRevision: input.expectedRevision,
           value: input.value,
           isBindingCurrent: () => bindingMatches(binding, runtime.getCurrentBinding),
-        });
+        }));
         return {
           bindingToken: binding.token,
           target: publicTarget(binding.target),
@@ -469,7 +471,7 @@ export function createCurrentSectionTools(
           savedGeneration: result.savedGeneration,
           saveState: result.state,
         };
-      },
+      }),
     ),
   }));
   return tools;

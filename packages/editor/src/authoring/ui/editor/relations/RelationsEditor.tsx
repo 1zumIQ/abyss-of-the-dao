@@ -32,6 +32,9 @@ import {
 } from '@daoyuan/registry/domain/contracts';
 import { HelpHint } from '@daoyuan/ui/help-hint';
 import { SectionHead } from '@daoyuan/ui/section-head';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import {
   getRelationsSection,
@@ -54,6 +57,7 @@ import {
 import { focusEditorElement, relationRegionIdForPointer } from '../navigation';
 import { CommonRelationShortcuts, commonRelationName } from './CommonRelationShortcuts';
 import { DependencyPathList, RelationsPreview } from './RelationsPreview';
+import { retryRead } from '../data/retry-read';
 
 export type RelationsValue = Pick<
   WorkshopAuthoringEditorRelationsV1,
@@ -192,13 +196,13 @@ export function RelationsEditor({
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   const adapter = useMemo(() => ({
-    load: async () => {
-      const loaded = await getRelationsSection(initial.draftId);
+    load: () => runPromise(Effect.gen(function* () {
+      const loaded = yield* awaitPort(getRelationsSection(initial.draftId));
       return {
         revision: loaded.revision,
         value: { dependencies: loaded.dependencies, conflicts: loaded.conflicts },
       };
-    },
+    })),
     save: (value: RelationsValue, expectedRevision: number) => (
       saveRelationsSection(initial.draftId, expectedRevision, value)
     ),
@@ -434,8 +438,7 @@ export function RelationsEditor({
             descriptionId="relation-search-error"
             details={(
               <Button
-                // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- a failed retry lands in the read's SWR error state, which this view shows, and its request transport reports it
-                onClick={() => { void searchState.mutate().catch(() => undefined); }}
+                onClick={() => { retryRead(() => searchState.mutate()); }}
                 size="sm"
                 type="button"
                 variant="ghost"

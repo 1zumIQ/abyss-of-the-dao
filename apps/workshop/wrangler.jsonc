@@ -356,6 +356,7 @@
         "DAOYUAN_WORKSHOP_ZONE_ENABLED": "true"
       }
     },
+    // Preview builds replace the example host with PUBLIC_SITE_ORIGIN.
     "preview": {
       "name": "daoyuan-workshop-preview",
       "ratelimits": [

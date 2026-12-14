@@ -15,7 +15,6 @@ import {
 } from '@daoyuan/editor/domain/entry-mutations';
 import {
   projectSubmissionContentToAuthoringDraft,
-  type WorkshopAuthoringMode,
 } from '@daoyuan/editor/authoring/domain';
 import {
   WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
@@ -111,14 +110,15 @@ async function seedUploadReservations(totalReservedBytes: number): Promise<void>
     totalReservedBytes / (WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES + WORKSHOP_RAW_IMAGE_MAX_BYTES),
   );
   const declaredTotal = totalReservedBytes - intentCount * WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES;
-  if (declaredTotal < intentCount || intentCount > 100) {
+  // Each fixture UUID reserves its last two hexadecimal digits for the intent index.
+  if (declaredTotal < intentCount || intentCount > 0x100) {
     throw new RangeError('Upload reservation fixture cannot divide into valid intents');
   }
   for (let index = 0; index < intentCount; index += 1) {
     const declaredByteLength = Math.floor(declaredTotal / intentCount)
       + (index < declaredTotal % intentCount ? 1 : 0);
     const reservedBytes = declaredByteLength + WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES;
-    const suffix = String(index).padStart(2, '0');
+    const suffix = index.toString(16).padStart(2, '0');
     await seedRows(testDatabase, workshopImageUploadIntents, {
       uploadIntentId: `01890d57-02d8-7cc1-98a1-123456789b${suffix}`,
       clientRequestId: `01890d57-02d8-7cc1-98a1-123456789c${suffix}`,
@@ -136,7 +136,6 @@ async function seedUploadReservations(totalReservedBytes: number): Promise<void>
 }
 
 type SeedOptions = Readonly<{
-  authoringMode?: WorkshopAuthoringMode;
   packageType?: 'dlc' | 'mod';
   decisionOutcome?: 'approved' | 'rejected';
   workItemStatus?: 'awaiting_review' | 'rejected';
@@ -313,7 +312,6 @@ async function seedRejectedSubmission(options: SeedOptions = {}) {
       packageRecordId,
       slug: 'snow',
       firstPublishedAt: new Date('2026-07-18T00:00:00Z'),
-      authoringMode: options.authoringMode ?? 'full',
       ...(packageType === 'mod'
         ? { ownerProfileId, publisherId }
         : { type: 'dlc', createdByProfileId: ownerProfileId }),
@@ -572,20 +570,6 @@ beforeEach(async () => {
 });
 
 describe('rejected submission authoring revision persistence', () => {
-  it('retains the single-character authoring mode on a rejected revision draft', async () => {
-    await seedRejectedSubmission({ authoringMode: 'single_character' });
-    const created = await createRevision();
-    if (!created.ok) throw new Error('Expected rejected revision creation');
-    const result = await testDatabase.database.query<{ authoring_mode: string }>(`
-      select package.authoring_mode
-      from workshop_authoring_drafts draft
-      join workshop_package_version_workflows workflow on workflow.work_item_id = draft.work_item_id
-      join workshop_packages package on package.package_record_id = workflow.package_record_id
-      where draft.draft_id = $1
-    `, [created.value.draftId]);
-    expect(result.rows).toEqual([{ authoring_mode: 'single_character' }]);
-  });
-
   it('clones immutable content and lineage while restoring only private mutable refs', async () => {
     const envelope = await seedRejectedSubmission();
 
@@ -852,6 +836,19 @@ describe('rejected submission authoring revision persistence', () => {
       ok: false, code,
     });
     await expect(readCreationState()).resolves.toEqual(before);
+  });
+
+  it('refuses recovery when other allocations already fill the current allowance', async () => {
+    // A previously admitted submission can survive a reduction in the quota.
+    const submission = encodeEnvelope(createSubmissionEnvelope('mod'));
+    await seedRejectedSubmission({
+      unpublishedContentBytes: WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES + submission.payloadBytes,
+    });
+    const before = await readCreationState();
+    await expect(createRevision()).resolves.toEqual({
+      ok: false, code: 'MUTABLE_DRAFT_QUOTA_EXCEEDED',
+    });
+    expect(await readCreationState()).toEqual(before);
   });
 
   it('transfers the same rejected work while content and image quota are fully occupied', async () => {

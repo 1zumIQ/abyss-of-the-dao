@@ -6,7 +6,7 @@ This document tracks why each retained vinext patch exists, which behavior owns
 the fix, how later changes interact with it, and what must pass before changing
 or retiring it. It covers all fourteen capabilities in the installed vinext
 manifest, the five capabilities retired through 1.4.7, the adjacent
-Cloudflare adapter and Response Store corrections (A01–A06), and the related metadata configuration. The [dependency patch index][patch-index] remains the short inventory;
+Cloudflare adapter and Response Store corrections (A01–A07), and the related metadata configuration. The [dependency patch index][patch-index] remains the short inventory;
 the [Wiki runtime specification][wiki-runtime] owns deployment and cache topology.
 
 ### Vinext 1.4.8 upgrade
@@ -684,6 +684,40 @@ objects written by this patch for any version namespace it reuses.
   Edge acceptance in a deployed Worker and the Production purge count after
   deployment are not measured.
 
+### A07 — Key the edge page lookup by Worker version
+
+- **Origin:** [#985][issue-985]. Extends the [Response Store patch][rs-patch].
+  Patch SHA-256 after this change:
+  `50f5341a2a429a23fd08eba4aa3124e4f01b1518f2f3742b4ce45100a481df60`.
+- **Problem:** The Wiki shares Workers Cache entries across Worker versions
+  (`cache.cross_version_cache`) so optimized images stay warm after a
+  deployment. The switch is Worker-wide, so it also covers
+  `ResponseStoreBinding`. The binding keeps its R2 objects and `CacheMetadata`
+  shards under the Worker version, but an edge HIT answers before the binding
+  runs. Without a version in the lookup, version B would serve the HTML, RSC or
+  data version A stored for the same path.
+- **Design:** The self-contained facade's `fetch()` sets the
+  `Cloudflare-Workers-Version-Key` request header, which Workers Cache adds to
+  the key, to `CF_VERSION_METADATA.id`, overwriting any value the lookup
+  request carried. A missing version ID fails before the binding is reached,
+  which the vinext adapter treats as a miss. Upstream's service-binding client
+  passes the version as `ctx.props.versionId` instead ([upstream
+  source][upstream-rs-client]), but Cloudflare also scopes purges by
+  `ctx.props`, and every purge and invalidation, including those
+  `CacheMetadata` sends, runs with empty props. The header keeps them reaching
+  every copy. Only the facade's `fetch()` changes; `put`, `refresh`,
+  `invalidate` and `purge` are RPC calls that never touch the edge cache key.
+- **Interaction:** A Worker without `cross_version_cache` (Workshop) already
+  keys by version, so its key gains a redundant component and refills once on
+  the deployment that ships it, as every deployment does.
+  A04–A06 purge paths are unchanged.
+- **Regression evidence:** The [version key tests][version-key-tests] run the
+  installed facade in workerd: a lookup that carried a forged key reaches the
+  binding with the Worker's version, and a Worker without version metadata
+  never reaches it. Removing the header assignment fails both. Edge isolation
+  and page-tag purges on a deployed Worker are recorded in #985's Preview
+  acceptance.
+
 ### C01 — Keep metadata in the document head
 
 - **Origin:** `d3af712d2`, alongside V12.
@@ -807,6 +841,9 @@ and distinguish local backing-store evidence from deployed edge evidence.
 [issue-123]: https://github.com/1zumIQ/abyss-of-the-dao/issues/123
 [issue-755]: https://github.com/1zumIQ/abyss-of-the-dao/issues/755
 [rs-patch]: ../../patches/@cloudflare__workers-response-store@1.2.1.patch
+[issue-985]: https://github.com/1zumIQ/abyss-of-the-dao/issues/985
+[version-key-tests]: ../../apps/wiki/tooling/build/vinext/response-store-version-key.test.ts
+[upstream-rs-client]: https://github.com/cloudflare/vinext/blob/5f3eb71dbf5f64cb7ef229ee9daf912379ecabe0/packages/workers-response-store/src/index.ts#L140-L151
 [upstream-4650]: https://github.com/cloudflare/vinext/pull/4650
 [upstream-4024]: https://github.com/cloudflare/vinext/pull/4024
 [upstream-4941]: https://github.com/cloudflare/vinext/pull/4941

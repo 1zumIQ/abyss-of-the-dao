@@ -9,6 +9,8 @@ import { verifyLegacyEntryContentRecord } from '@daoyuan/domain/submission/legac
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 
 import type { ReviewQueueItemV1 } from '@daoyuan/review/domain';
+import * as Effect from 'effect/Effect';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import type { ReviewSubmissionRead } from './persistence';
 import { reviewFailure } from './review-access';
@@ -27,7 +29,7 @@ type NativeSubmittedEntry = Readonly<{ type: SubmittedEntries[string]['type']; c
  * first checked against its recorded identity. Any failure is a data integrity failure, never a partial
  * body. Callers name only entries they must inspect; nothing else is fetched.
  */
-export async function readNativeSubmissionEntries(
+export const readNativeSubmissionEntries = Effect.fn('review.read-native-submission-entries')(function* (
   submission: Readonly<{
     queueItem: Readonly<Pick<ReviewQueueItemV1, 'packageRecordId'>>;
     content: ReviewSubmissionRead['content'];
@@ -35,7 +37,7 @@ export async function readNativeSubmissionEntries(
   }>,
   entryIds: readonly string[],
   entryContent: ReviewEntryContentResolverFactory,
-): Promise<Readonly<Record<string, NativeSubmittedEntry>>> {
+): Effect.fn.Return<Readonly<Record<string, NativeSubmittedEntry>>, unknown> {
   const { entries } = submission.content;
   const selected = Object.fromEntries(entryIds.flatMap((entryId) => (
     Object.hasOwn(entries, entryId) ? [[entryId, entries[entryId]!]] : []
@@ -43,16 +45,17 @@ export async function readNativeSubmissionEntries(
   if (!Object.values(selected).some(isWorkshopEntryResourceReference)) {
     return selected as Readonly<Record<string, NativeSubmittedEntry>>;
   }
-  try {
-    const resolver = await entryContent(submission.queueItem.packageRecordId);
+  return yield* Effect.gen(function* () {
+    const resolver = yield* awaitPort(entryContent(submission.queueItem.packageRecordId));
     const { storedContent } = submission;
-    if (!await verifyLegacyEntryContentRecord(storedContent.envelope, storedContent, resolver, canonicalJsonIdentity)) {
+    if (!(yield* awaitPort(verifyLegacyEntryContentRecord(storedContent.envelope, storedContent, resolver, canonicalJsonIdentity)))) {
       throw new Error('Frozen submission content does not match its recorded identity');
     }
-    return await materializeSubmittedEntries(selected, submission.content.contentVersion, resolver) as Readonly<
+    return (yield* awaitPort(materializeSubmittedEntries(selected, submission.content.contentVersion, resolver))) as Readonly<
       Record<string, NativeSubmittedEntry>
     >;
-  } catch (cause) {
-    throw reviewFailure('REVIEW_DATA_INTEGRITY_FAILED', undefined, { cause });
-  }
-}
+  }).pipe(
+    Effect.catchDefect(Effect.fail),
+    Effect.mapError((cause) => reviewFailure('REVIEW_DATA_INTEGRITY_FAILED', undefined, { cause })),
+  );
+});

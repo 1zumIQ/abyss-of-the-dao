@@ -1,24 +1,51 @@
 # The Rust toolchain and compilation cache for the resolver's solver test,
-# set up only in the job whose shard runs that test.
+# set up only in the job whose shard runs that test. The job saves the cache
+# with ./.github/actions/solver-toolchain/save once its Cargo steps finish.
 name: Solver toolchain
-description: Restore Cargo's caches and install the solver's Rust toolchain.
+description: Install the solver's Rust toolchain and restore Cargo's caches.
+outputs:
+  key:
+    description: The Cargo cache key for this toolchain, lockfile and registry source.
+    value: ${{ steps.identity.outputs.key }}
+  hit:
+    description: Whether the exact key was restored.
+    value: ${{ steps.restore.outputs.cache-hit }}
+  home:
+    description: The effective Cargo home.
+    value: ${{ steps.identity.outputs.home }}
 runs:
   using: composite
   steps:
-    # Saved once per toolchain and lockfile. CARGO_TARGET_DIR keeps native
-    # compilation outside the workspace, where the workflow's `env` points it.
-    - name: Restore Cargo caches
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: |
-          ~/.cargo/registry
-          ~/.cargo/git
-          /home/runner/cargo-target
-        key: cargo-${{ runner.os }}-${{ hashFiles('packages/previewer/solver/rust-toolchain.toml', 'packages/previewer/solver/Cargo.lock') }}
-
     # rustup 1.28 and later install the rust-toolchain.toml toolchain with no
-    # argument; older versions install it in `rustup show`.
+    # argument; older versions install it in `rustup show`. The key reads the
+    # installed compiler, so this runs before the restore.
     - name: Install the solver Rust toolchain
       shell: bash
       working-directory: packages/previewer/solver
       run: rustup toolchain install || rustup show
+
+    # Cargo keeps registry files under a directory named after the source it
+    # downloads from, and native fingerprints hash those source paths. A runner
+    # that replaces crates.io with its own mirror therefore needs its own
+    # archive: Jog's `jog-cache` mirror made the crates.io archive redownload
+    # every crate and recompile every host dependency. Only digests are logged.
+    - name: Identify the Cargo cache
+      id: identity
+      shell: bash
+      working-directory: packages/previewer/solver
+      env:
+        LOCK_DIGEST: ${{ hashFiles('packages/previewer/solver/rust-toolchain.toml', 'packages/previewer/solver/Cargo.lock') }}
+      run: bash "$GITHUB_ACTION_PATH/identity.sh"
+
+    # A PR candidate runs on dev-cf and only restores; the save action skips it.
+    - name: Restore Cargo caches
+      id: restore
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        # CARGO_TARGET_DIR keeps native compilation outside the workspace,
+        # where the workflow's `env` points it.
+        path: |
+          ${{ steps.identity.outputs.home }}/registry
+          ${{ steps.identity.outputs.home }}/git
+          ${{ env.CARGO_TARGET_DIR }}
+        key: ${{ steps.identity.outputs.key }}

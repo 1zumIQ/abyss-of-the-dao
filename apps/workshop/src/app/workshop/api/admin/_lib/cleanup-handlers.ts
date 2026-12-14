@@ -48,6 +48,9 @@ import {
   workshopCleanupAdministrationHttpError,
 } from './cleanup-http';
 import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 type DynamicParameters = Readonly<Record<string, string>>;
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
@@ -160,43 +163,45 @@ export function createWorkshopCleanupAdministrationHttpHandlers(
     );
   }
 
-  async function assertPrimarySession(
+  const assertPrimarySession = Effect.fn('workshop.api.assert-primary-session')(function* (
     request: Request,
     operation: string,
-  ): Promise<Response | null> {
-    return respondWorkshopRoute('administration', async () => {
-      await dependencies.requirePrimarySession(request, dependencies.environment);
+  ): Effect.fn.Return<Response | null, unknown> {
+    return yield* portStep(() => respondWorkshopRoute('administration', Effect.gen(function* () {
+      yield* portStep(() => dependencies.requirePrimarySession(request, dependencies.environment));
       return null;
-    }, {
+    }), {
       request,
       subsystem: 'administration',
       operation,
       project: projectWorkshopCleanupAdministrationHttpError,
-    });
-  }
+    }));
+  });
 
-  async function respond<Data>(
+  function respond<Data>(
     request: Request,
     operation: string,
     codec: ResponseCodec<Data>,
     run: () => Promise<Readonly<{ data: Data; status?: number }>>,
   ): Promise<Response> {
-    return respondWorkshopRoute('administration', async () => {
-      const { data, status } = await run();
-      return workshopBrowserJsonResponse(
-        codec.currentSchema,
-        codec.encode(data),
-        { status: status ?? 200, headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS },
-      );
-    }, {
-      request,
-      subsystem: 'administration',
-      operation,
-      project: projectWorkshopCleanupAdministrationHttpError,
-    });
+    return runPromise(Effect.gen(function* () {
+      return yield* portStep(() => respondWorkshopRoute('administration', Effect.gen(function* () {
+        const { data, status } = yield* portStep(() => run());
+        return workshopBrowserJsonResponse(
+          codec.currentSchema,
+          codec.encode(data),
+          { status: status ?? 200, headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS },
+        );
+      }), {
+        request,
+        subsystem: 'administration',
+        operation,
+        project: projectWorkshopCleanupAdministrationHttpError,
+      }));
+    }));
   }
 
-  async function list<Query, Data>(
+  function list<Query, Data>(
     request: Request,
     operation: string,
     parseQuery: (request: Request) => Query | null,
@@ -207,21 +212,25 @@ export function createWorkshopCleanupAdministrationHttpHandlers(
       environment: WorkshopEnvironment,
     ) => Promise<Data>,
   ): Promise<Response> {
-    const unavailable = disabled();
-    if (unavailable) return unavailable;
-    const unauthenticated = await assertPrimarySession(request, operation);
-    if (unauthenticated) return unauthenticated;
-    if (!hasNoRequestBody(request)) {
-      return workshopCleanupAdministrationHttpError('INVALID_REQUEST');
-    }
-    const query = parseQuery(request);
-    if (!query) return workshopCleanupAdministrationHttpError('INVALID_REQUEST');
-    return respond(request, operation, codec, async () => ({
-      data: await read(request, query, dependencies.environment),
+    return runPromise(Effect.gen(function* () {
+      const unavailable = disabled();
+      if (unavailable) return unavailable;
+      const unauthenticated = yield* assertPrimarySession(request, operation);
+      if (unauthenticated) return unauthenticated;
+      if (!hasNoRequestBody(request)) {
+        return workshopCleanupAdministrationHttpError('INVALID_REQUEST');
+      }
+      const query = parseQuery(request);
+      if (!query) return workshopCleanupAdministrationHttpError('INVALID_REQUEST');
+      return yield* portStep(() => respond(request, operation, codec, () => runPromise(Effect.gen(function* () {
+    return ({
+        data: (yield* portStep(() => read(request, query, dependencies.environment))),
+      });
+  }))));
     }));
   }
 
-  async function reprocess<Target, Data>(
+  function reprocess<Target, Data>(
     request: Request,
     params: Promise<DynamicParameters>,
     operation: string,
@@ -233,23 +242,25 @@ export function createWorkshopCleanupAdministrationHttpHandlers(
       environment: WorkshopEnvironment,
     ) => Promise<Readonly<{ data: Data; created: boolean }>>,
   ): Promise<Response> {
-    const unavailable = disabled();
-    if (unavailable) return unavailable;
-    const denied = assertMutationBoundary(request);
-    if (denied) return denied;
-    const unauthenticated = await assertPrimarySession(request, operation);
-    if (unauthenticated) return unauthenticated;
-    const parameters = await readWorkshopRouteParameters(params, parametersSchema);
-    if (!parameters) return workshopCleanupAdministrationHttpError('NOT_FOUND');
-    if (!hasNoQueryParameters(request)) {
-      return workshopCleanupAdministrationHttpError('INVALID_REQUEST');
-    }
-    const body = await parseWorkshopJson(request, cleanupReprocessCommandSchemaV1);
-    if (!body.ok) return workshopCleanupAdministrationHttpError(body.code, body.status);
-    return respond(request, operation, codec, async () => {
-      const outcome = await run(parameters, body.value, dependencies.environment);
-      return { data: outcome.data, status: outcome.created ? 201 : 200 };
-    });
+    return runPromise(Effect.gen(function* () {
+      const unavailable = disabled();
+      if (unavailable) return unavailable;
+      const denied = assertMutationBoundary(request);
+      if (denied) return denied;
+      const unauthenticated = yield* assertPrimarySession(request, operation);
+      if (unauthenticated) return unauthenticated;
+      const parameters = yield* readWorkshopRouteParameters(params, parametersSchema);
+      if (!parameters) return workshopCleanupAdministrationHttpError('NOT_FOUND');
+      if (!hasNoQueryParameters(request)) {
+        return workshopCleanupAdministrationHttpError('INVALID_REQUEST');
+      }
+      const body = yield* parseWorkshopJson(request, cleanupReprocessCommandSchemaV1);
+      if (!body.ok) return workshopCleanupAdministrationHttpError(body.code, body.status);
+      return yield* portStep(() => respond(request, operation, codec, () => runPromise(Effect.gen(function* () {
+        const outcome = yield* portStep(() => run(parameters, body.value, dependencies.environment));
+        return { data: outcome.data, status: outcome.created ? 201 : 200 };
+      }))));
+    }));
   }
 
   const { administration } = dependencies;

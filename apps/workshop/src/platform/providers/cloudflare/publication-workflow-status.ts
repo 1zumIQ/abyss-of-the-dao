@@ -1,5 +1,10 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
+
 import { env } from 'cloudflare:workers';
 
 import {
@@ -27,11 +32,13 @@ const CLEANUP_STATUS_BY_WORKFLOW_STATUS = Object.freeze({
 
 export const workshopPublicationWorkflowStatus:
 PublicationCleanupWorkflowStatusPort = Object.freeze({
-  async readStatus(rawWorkflowRunId) {
-    const workflowRunId = publicationWorkflowRunIdSchema.parse(rawWorkflowRunId);
-    const instance = await env.WORKSHOP_PUBLICATION_WORKFLOW.get(workflowRunId);
-    const status = await instance.status();
-    if (status.status === 'unknown') return 'unknown';
-    return CLEANUP_STATUS_BY_WORKFLOW_STATUS[status.status];
+  readStatus(rawWorkflowRunId) {
+    return runPromise(Effect.gen(function* () {
+      const workflowRunId = publicationWorkflowRunIdSchema.parse(rawWorkflowRunId);
+      const instance = yield* portStep(() => env.WORKSHOP_PUBLICATION_WORKFLOW.get(workflowRunId));
+      const status = yield* portStep(() => instance.status());
+      if (status.status === 'unknown') return 'unknown';
+      return CLEANUP_STATUS_BY_WORKFLOW_STATUS[status.status];
+    }));
   },
 });

@@ -18,11 +18,17 @@ import {
 import type {
   RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
-import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
+import * as Effect from 'effect/Effect';
 
 import type { EffectRunner } from '@daoyuan/effect-kit/run';
+import { runServerEffect, withFailurePhase } from '@daoyuan/monitoring/effect';
 
 import { createColdReadLeases } from './cold-read-lease';
+
+/** A provider or verification Promise as a step; its failure stays as raised. */
+function hostStep<A>(step: () => Promise<A>): Effect.Effect<A, unknown> {
+  return Effect.tryPromise({ try: step, catch: (cause) => cause });
+}
 
 type MaterializedRegistryFetchOptions = Readonly<{
   cache: 'no-store' | 'force-cache';
@@ -211,7 +217,8 @@ export function createMaterializedRegistryReader(
   // leases of generations being read cold. In-flight reads stay with the
   // request that started them, so a canceled request cannot strand another.
   const verifiedSnapshots = new Map<string, VerifiedSnapshotCacheEntry>();
-  const coldReads = createColdReadLeases({ runner: options.runner });
+  const coldReads = createColdReadLeases();
+  const runner = options.runner;
   let cachedCanonicalByteLength = 0;
 
   const readCachedSnapshot = (
@@ -271,9 +278,9 @@ export function createMaterializedRegistryReader(
     descriptorBytes: Uint8Array,
     descriptor: RegistrySnapshotDescriptorWireV1,
     indexUrl: string,
-  ): Promise<MaterializedRegistrySnapshot> {
-    const verify = () => verifySnapshot(descriptorIdentity, descriptorBytes, descriptor, indexUrl);
-    if (cacheLimits === null) return verify();
+  ): Effect.Effect<MaterializedRegistrySnapshot, unknown> {
+    const verify = verifySnapshot(descriptorIdentity, descriptorBytes, descriptor, indexUrl);
+    if (cacheLimits === null) return verify;
     return coldReads.read(
       descriptorIdentity,
       () => readCachedSnapshot(descriptorIdentity) ?? undefined,
@@ -288,21 +295,20 @@ export function createMaterializedRegistryReader(
    * that overlaps another after a lease expired therefore still decodes the
    * generation at most once per isolate and shares one snapshot object.
    */
-  async function verifySnapshot(
+  const verifySnapshot = Effect.fn('registry.materialized.verify-snapshot')(function* (
     descriptorIdentity: string,
     descriptorBytes: Uint8Array,
     descriptor: RegistrySnapshotDescriptorWireV1,
     indexUrl: string,
-  ): Promise<MaterializedRegistrySnapshot> {
-    const indexBytes = await runFailurePhase(
-      'registry_index_read',
+  ): Effect.fn.Return<MaterializedRegistrySnapshot, unknown> {
+    const indexBytes = yield* hostStep(
       () => fetchImmutableBytes(indexUrl, Object.freeze({ cache: 'force-cache' })),
-    );
-    return runFailurePhase('registry_index_verify', async () => {
-      const authenticated = await authenticateRegistryIndexBytesAgainstDescriptorV1(
+    ).pipe(withFailurePhase('registry_index_read'));
+    return yield* Effect.gen(function* () {
+      const authenticated = yield* hostStep(() => authenticateRegistryIndexBytesAgainstDescriptorV1(
         descriptor,
         indexBytes,
-      );
+      ));
       const settled = readCachedSnapshot(descriptorIdentity);
       if (settled) return settled;
       const verifiedIndex = authenticated.decode();
@@ -313,66 +319,88 @@ export function createMaterializedRegistryReader(
         snapshot,
       }));
       return snapshot;
-    });
+    }).pipe(Effect.catchDefect(Effect.fail), withFailurePhase('registry_index_verify'));
+  });
+
+  type CurrentRead = Readonly<{
+    current: AuthenticatedRegistryCurrent;
+    load: Effect.Effect<MaterializedRegistrySnapshot, unknown>;
+  }>;
+
+  const runOptions = runner === undefined ? {} : { runner };
+
+  function currentRead(
+    indexSha256: string,
+    hasVerifiedIndex: boolean,
+    load: Effect.Effect<MaterializedRegistrySnapshot, unknown>,
+  ): CurrentRead {
+    return { current: { indexSha256, hasVerifiedIndex, loadSnapshot: () => runServerEffect(load, runOptions) }, load };
   }
 
-  async function readCurrent(): Promise<AuthenticatedRegistryCurrent> {
-    let observedDescriptor: RegistrySnapshotDescriptorWireV1 | undefined;
-    try {
-      const descriptorBytes = await runFailurePhase('registry_current_read', readCurrentPointer);
-      // Only exact bytes already verified in this instance can skip descriptor verification.
-      if (descriptorBytes instanceof Uint8Array && descriptorBytes.byteLength <= REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES) {
-        const stableCurrentBytes = Uint8Array.from(descriptorBytes);
-        for (const [identity, entry] of verifiedSnapshots) {
-          if (stableCurrentBytes.byteLength !== entry.descriptorBytes.byteLength
-            || !entry.descriptorBytes.every((byte, index) => byte === stableCurrentBytes[index])) continue;
-          observedDescriptor = entry.snapshot.descriptor;
-          runFailurePhaseSync('registry_descriptor_verify', () => assertDescriptorHasStarted(entry.snapshot.descriptor));
-          const snapshot = readCachedSnapshot(identity)!;
-          return { indexSha256: snapshot.descriptor.indexSha256, hasVerifiedIndex: true, loadSnapshot: async () => snapshot };
-        }
+  const readCurrentEffect = Effect.fn('registry.materialized.read-current')(function* (): Effect.fn.Return<
+    CurrentRead,
+    unknown
+  > {
+    const descriptorBytes = yield* hostStep(readCurrentPointer).pipe(withFailurePhase('registry_current_read'));
+    // Only exact bytes already verified in this instance can skip descriptor verification.
+    if (descriptorBytes instanceof Uint8Array && descriptorBytes.byteLength <= REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES) {
+      const stableCurrentBytes = Uint8Array.from(descriptorBytes);
+      for (const [identity, entry] of verifiedSnapshots) {
+        if (stableCurrentBytes.byteLength !== entry.descriptorBytes.byteLength
+          || !entry.descriptorBytes.every((byte, index) => byte === stableCurrentBytes[index])) continue;
+        const descriptor = entry.snapshot.descriptor;
+        yield* Effect.try({
+          try: () => { assertDescriptorHasStarted(descriptor); },
+          catch: (cause) => cause,
+        }).pipe(
+          withFailurePhase('registry_descriptor_verify'),
+          Effect.mapError((error) => readError(error, descriptor)),
+        );
+        const snapshot = readCachedSnapshot(identity)!;
+        return currentRead(snapshot.descriptor.indexSha256, true, Effect.succeed(snapshot));
       }
-      const verifiedDescriptor = await runFailurePhase(
-        'registry_descriptor_verify',
-        () => decodeRegistrySnapshotDescriptorCanonicalBytesV1(descriptorBytes),
-      );
-      const descriptor = verifiedDescriptor.wire;
-      observedDescriptor = descriptor;
-      const descriptorIdentity = verifiedDescriptor.identity.canonicalJson;
-      const indexUrl = await runFailurePhase('registry_descriptor_verify', async () => {
-        const url = resolveAuthenticatedIndexUrl(descriptor, trustRoot);
-        const rawPublicKey = trustRoot.keys.get(descriptor.signature.keyId);
-        if (!rawPublicKey) throw new RegistrySnapshotSignatureVerificationError();
-        await verifyRegistrySnapshotDescriptorSignaturePrimitiveV1(descriptor, {
-          trustDomain: trustRoot.trustDomain,
-          keyId: descriptor.signature.keyId,
-          rawPublicKey,
-        });
-        assertDescriptorHasStarted(descriptor);
-        return url;
-      });
-
-      // A cache miss still verifies the exact Index authenticated by this pointer read.
-      return {
-        indexSha256: descriptor.indexSha256,
-        hasVerifiedIndex: verifiedSnapshots.has(descriptorIdentity),
-        async loadSnapshot() {
-          try {
-            return await loadVerifiedSnapshot(
-              descriptorIdentity,
-              verifiedDescriptor.identity.bytes,
-              descriptor,
-              indexUrl,
-            );
-          } catch (error) {
-            throw readError(error, descriptor);
-          }
-        },
-      };
-    } catch (error) {
-      throw readError(error, observedDescriptor);
     }
+    const verifiedDescriptor = yield* hostStep(
+      () => decodeRegistrySnapshotDescriptorCanonicalBytesV1(descriptorBytes),
+    ).pipe(withFailurePhase('registry_descriptor_verify'));
+    const descriptor = verifiedDescriptor.wire;
+    const descriptorIdentity = verifiedDescriptor.identity.canonicalJson;
+    const indexUrl = yield* Effect.gen(function* () {
+      const url = resolveAuthenticatedIndexUrl(descriptor, trustRoot);
+      const rawPublicKey = trustRoot.keys.get(descriptor.signature.keyId);
+      if (!rawPublicKey) return yield* Effect.fail(new RegistrySnapshotSignatureVerificationError());
+      yield* hostStep(() => verifyRegistrySnapshotDescriptorSignaturePrimitiveV1(descriptor, {
+        trustDomain: trustRoot.trustDomain,
+        keyId: descriptor.signature.keyId,
+        rawPublicKey,
+      }));
+      assertDescriptorHasStarted(descriptor);
+      return url;
+    }).pipe(
+      Effect.catchDefect(Effect.fail),
+      withFailurePhase('registry_descriptor_verify'),
+      Effect.mapError((error) => readError(error, descriptor)),
+    );
+
+    // A cache miss still verifies the exact Index authenticated by this pointer read.
+    return currentRead(
+      descriptor.indexSha256,
+      verifiedSnapshots.has(descriptorIdentity),
+      loadVerifiedSnapshot(
+        descriptorIdentity,
+        verifiedDescriptor.identity.bytes,
+        descriptor,
+        indexUrl,
+      ).pipe(Effect.catchDefect(Effect.fail), Effect.mapError((error) => readError(error, descriptor))),
+    );
+  }, Effect.catchDefect(Effect.fail), Effect.mapError((error) => (
+    error instanceof MaterializedRegistryReadError ? error : readError(error)
+  )));
+
+  function readCurrent(): Promise<AuthenticatedRegistryCurrent> {
+    return runServerEffect(readCurrentEffect().pipe(Effect.map(({ current }) => current)), runOptions);
   }
 
-  return Object.assign(async () => (await readCurrent()).loadSnapshot(), { readCurrent });
+  const loadCurrentSnapshot = () => runServerEffect(readCurrentEffect().pipe(Effect.flatMap(({ load }) => load)), runOptions);
+  return Object.assign(loadCurrentSnapshot, { readCurrent });
 }

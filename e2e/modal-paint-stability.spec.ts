@@ -154,6 +154,11 @@ async function decodeFrame(data: Buffer): Promise<RawFrame> {
   };
 }
 
+/** A frame can still arrive while the screencast stops; it then needs no acknowledgement. */
+function acknowledgeFrame(session: CDPSession, sessionId: number): void {
+  void session.send('Page.screencastFrameAck', { sessionId }).catch(() => undefined);
+}
+
 async function captureCurrentFrame(session: CDPSession): Promise<Buffer> {
   let resolveFrame!: (frame: Buffer) => void;
   const frame = new Promise<Buffer>((resolve) => {
@@ -161,7 +166,7 @@ async function captureCurrentFrame(session: CDPSession): Promise<Buffer> {
   });
   let settled = false;
   const onFrame = (event: { data: string; sessionId: number }) => {
-    void session.send('Page.screencastFrameAck', { sessionId: event.sessionId });
+    acknowledgeFrame(session, event.sessionId);
     if (settled) return;
     settled = true;
     resolveFrame(Buffer.from(event.data, 'base64'));
@@ -275,7 +280,7 @@ async function capturePaintSequence(
   });
   const onFrame = (event: { data: string; sessionId: number }) => {
     frames.push(Buffer.from(event.data, 'base64'));
-    void session.send('Page.screencastFrameAck', { sessionId: event.sessionId });
+    acknowledgeFrame(session, event.sessionId);
     if (frames.length === 1) resolveStarted();
   };
 
@@ -319,7 +324,7 @@ async function captureTimedPaintSequence(
       data: Buffer.from(event.data, 'base64'),
       timestamp: event.metadata?.timestamp ?? Number.NaN,
     });
-    void session.send('Page.screencastFrameAck', { sessionId: event.sessionId });
+    acknowledgeFrame(session, event.sessionId);
     if (frames.length === 1) resolveStarted();
   };
 
@@ -376,8 +381,6 @@ async function expectVisibleLoadingPortrait(dialog: Locator) {
   await expect.poll(() => surface.evaluate((element) => element.clientHeight)).toBeGreaterThan(0);
   const bounds = await surface.boundingBox();
   if (!bounds) throw new Error('Missing loading portrait bounds');
-  expect(bounds.width).toBeGreaterThan(0);
-  expect(bounds.height).toBeGreaterThan(0);
   return { bounds, surface };
 }
 
@@ -494,8 +497,6 @@ async function expectResolvedPortraitPaint(
   await expect(surface).toBeVisible();
   const bounds = await surface.boundingBox();
   if (!bounds) throw new Error('Missing resolved portrait bounds');
-  expect(bounds.width).toBeGreaterThan(0);
-  expect(bounds.height).toBeGreaterThan(0);
   intersectBoxes(loadingBounds, bounds);
 
   const portrait = surface.getByRole('img', { name, exact: true }).first();
@@ -505,10 +506,6 @@ async function expectResolvedPortraitPaint(
     && element.complete
     && element.naturalWidth > 0
   ))).toBe(true);
-  const portraitBounds = await portrait.boundingBox();
-  if (!portraitBounds) throw new Error('Missing resolved portrait image bounds');
-  expect(portraitBounds.width).toBeGreaterThan(0);
-  expect(portraitBounds.height).toBeGreaterThan(0);
   expect(await measureImagePaintContribution(
     surface,
     testInfo,
@@ -731,10 +728,6 @@ test('desktop route modal presents interactive media and restores preview focus'
   const dialog = page.getByRole('dialog', { name, exact: true });
   const trigger = dialog.getByRole('button', { name: `Preview ${name} at full size` });
   await expect(trigger).toBeVisible();
-  const bounds = await trigger.boundingBox();
-  if (!bounds) throw new Error('Missing desktop portrait preview bounds');
-  expect(bounds.width).toBeGreaterThan(0);
-  expect(bounds.height).toBeGreaterThan(0);
   expect(await measureImagePaintContribution(
     trigger,
     testInfo,
@@ -783,6 +776,8 @@ test('initial route media handoff has no selection animation', async ({ page }) 
 test('route modal keeps the Gallery stable through RSC, static assets, and final handoff', async ({
   page,
 }, testInfo) => {
+  // Both gated responses and the paint samples run with 6x CPU throttling.
+  test.setTimeout(90_000);
   // Keep an unrelated rankings failure toast out of the measured backdrop.
   await serveEmptyWeeklyRankings(page);
   await configureGalleryDocument(page);

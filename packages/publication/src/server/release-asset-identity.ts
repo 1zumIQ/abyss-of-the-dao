@@ -29,6 +29,8 @@ import {
   buildReleaseImageBlobPathname,
 } from '@daoyuan/blob/workshop';
 import { and, eq, sql } from 'drizzle-orm';
+import * as Effect from 'effect/Effect';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 export type PersistedPackageReleaseAssetIdentity = Readonly<{
   packageRecordId: string;
@@ -178,7 +180,7 @@ export function projectVerifiedPackageReleaseAssetIdentity(input: Readonly<{
   });
 }
 
-export async function readVerifiedPackageReleaseAssetIdentity(
+export const readVerifiedPackageReleaseAssetIdentity = Effect.fn('publication.read-verified-package-release-asset-identity')(function* (
   transaction: WorkshopDatabaseTransaction,
   input: Readonly<{
     packageRecordId: string;
@@ -187,8 +189,8 @@ export async function readVerifiedPackageReleaseAssetIdentity(
     environment: 'preview' | 'production';
     frozen: NormalizedPrivateImageMetadataV1;
   }>,
-): Promise<VerifiedPackageReleaseAssetIdentity | null> {
-  const [releaseAsset] = await transaction.select({
+): Effect.fn.Return<VerifiedPackageReleaseAssetIdentity | null, unknown> {
+  const [releaseAsset] = yield* awaitPort(transaction.select({
     packageRecordId: workshopPackageReleaseAssetLineage.packageRecordId,
     releaseId: workshopPackageReleaseAssetLineage.releaseId,
     releasePublicationId: workshopPackageReleases.releasePublicationId,
@@ -239,7 +241,7 @@ export async function readVerifiedPackageReleaseAssetIdentity(
       workshopPackageReleaseAssetLineage.assetId,
       input.assetId.slice('asset_'.length),
     ),
-  )).limit(1);
+  )).limit(1));
   if (
     !releaseAsset
     || !releaseAsset.blobId
@@ -294,4 +296,4 @@ export async function readVerifiedPackageReleaseAssetIdentity(
       etag: releaseAsset.etag,
     },
   });
-}
+});

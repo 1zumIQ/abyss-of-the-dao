@@ -15,6 +15,9 @@ import {
 import {
   revalidateWorkshopConsumerCache,
 } from '@/platform/registry/consumer-cache';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import {
   authorizeWorkshopMaintenanceRequest,
@@ -35,33 +38,35 @@ function emptyResponse(status: number): Response {
 export function createWorkshopConsumerCacheRefreshHandler(
   dependencies: WorkshopConsumerCacheRefreshHandlerDependencies,
 ): (request: Request) => Promise<Response> {
-  return async function refreshWorkshopConsumerCache(request) {
-    const authorization = authorizeWorkshopMaintenanceRequest(
-      request,
-      dependencies.environment,
-    );
-    if (!authorization.ok) return emptyResponse(authorization.status);
+  return function refreshWorkshopConsumerCache(request) {
+    return runPromise(Effect.gen(function* () {
+      const authorization = authorizeWorkshopMaintenanceRequest(
+        request,
+        dependencies.environment,
+      );
+      if (!authorization.ok) return emptyResponse(authorization.status);
 
-    const encoded = request.headers.get(REGISTRY_CONSUMER_CACHE_REFRESH_HEADER);
-    if (encoded === null) {
-      await dependencies.refreshConsumerPages();
-    } else {
-      const target = decodeRegistryConsumerCacheRefreshHeader(encoded);
-      if (target === null) return emptyResponse(400);
-      await dependencies.refreshConsumerPages(target);
-    }
-    return emptyResponse(204);
+      const encoded = request.headers.get(REGISTRY_CONSUMER_CACHE_REFRESH_HEADER);
+      if (encoded === null) {
+        yield* portStep(() => dependencies.refreshConsumerPages());
+      } else {
+        const target = decodeRegistryConsumerCacheRefreshHeader(encoded);
+        if (target === null) return emptyResponse(400);
+        yield* portStep(() => dependencies.refreshConsumerPages(target));
+      }
+      return emptyResponse(204);
+    }));
   };
 }
 
 export const workshopConsumerCacheRefreshHandler = (
   createWorkshopConsumerCacheRefreshHandler({
     environment: process.env,
-    refreshConsumerPages: async (target) => {
-      if (target === undefined) return revalidateWorkshopConsumerCache();
-      const plan = await getWorkshopPublicationRegistryRuntime()
-        .cacheInvalidationService.resolveConsumerCacheInvalidation(target);
-      await revalidateWorkshopConsumerCache(plan);
-    },
+    refreshConsumerPages: (target) => runPromise(Effect.gen(function* () {
+      if (target === undefined) return yield* portStep(() => revalidateWorkshopConsumerCache());
+      const plan = yield* portStep(() => getWorkshopPublicationRegistryRuntime()
+        .cacheInvalidationService.resolveConsumerCacheInvalidation(target));
+      yield* portStep(() => revalidateWorkshopConsumerCache(plan));
+    })),
   })
 );

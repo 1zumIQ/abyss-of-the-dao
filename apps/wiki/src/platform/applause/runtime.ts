@@ -13,6 +13,9 @@ import { readApplauseRankingEnvironment } from './config';
 import { createApplauseRankingSnapshotService } from '@daoyuan/applause/server/ranking-snapshots';
 import { createApplauseStorageKeyspace, RedisApplauseRepository } from '@daoyuan/applause/server/redis';
 import type { ApplauseEnvironment, ApplauseRepository } from '@daoyuan/applause/application';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 let cachedStorage: ReturnType<typeof createStorageRuntime> | undefined;
 let cachedSignature = '';
@@ -67,42 +70,46 @@ export function getApplauseRuntimeServices(
     admitSiteRequest(subject) {
       return admitWikiSiteRequest(subject, config.environment);
     },
-    async authenticateAccount(request) {
-      const hasDpopCredential = request.headers.has('authorization')
-        || request.headers.has('dpop');
-      if (hasDpopCredential) {
-        let authConfig;
-        try {
-          authConfig = readDpopConsumerRuntimeConfig();
-        } catch (cause) {
-          return { unavailable: true, stage: 'config', reason: 'invalid-config', cause };
+    authenticateAccount(request) {
+      type Authentication = Awaited<ReturnType<ApplauseRuntimeServices['authenticateAccount']>>;
+      return runPromise(Effect.gen(function* (): Effect.fn.Return<Authentication, unknown> {
+        const hasDpopCredential = request.headers.has('authorization')
+          || request.headers.has('dpop');
+        if (hasDpopCredential) {
+          let authConfig;
+          try {
+            authConfig = readDpopConsumerRuntimeConfig();
+          } catch (cause) {
+            return { unavailable: true, stage: 'config', reason: 'invalid-config', cause };
+          }
+          const authentication = yield* portStep(() => authenticateDpopConsumerRequest(
+            request,
+            authConfig,
+            createRedisDpopReplayPort(redisStore, config.environment),
+            now?.(),
+          ));
+          switch (authentication.kind) {
+            case 'authenticated':
+              return { identifier: authentication.subject };
+            case 'unauthorized':
+              return null;
+            case 'unavailable':
+              return { unavailable: true, stage: authentication.stage, reason: authentication.reason, cause: authentication.cause };
+          }
         }
-        const authentication = await authenticateDpopConsumerRequest(
-          request,
-          authConfig,
-          createRedisDpopReplayPort(redisStore, config.environment),
-          now?.(),
+        return yield* Effect.gen(function* () {
+          const principal = yield* portStep(() => readAuthPrincipal(request));
+          return principal
+            ? { identifier: derivePseudonymousConsumerSubject(principal.subject, config) }
+            : null;
+        }).pipe(
+          Effect.catchDefect(Effect.fail),
+          Effect.catchIf(
+            (error) => error instanceof AuthConfigError,
+            (error): Effect.Effect<Authentication> => Effect.succeed({ unavailable: true, stage: 'config', reason: 'invalid-config', cause: error }),
+          ),
         );
-        switch (authentication.kind) {
-          case 'authenticated':
-            return { identifier: authentication.subject };
-          case 'unauthorized':
-            return null;
-          case 'unavailable':
-            return { unavailable: true, stage: authentication.stage, reason: authentication.reason, cause: authentication.cause };
-        }
-      }
-      try {
-        const principal = await readAuthPrincipal(request);
-        return principal
-          ? { identifier: derivePseudonymousConsumerSubject(principal.subject, config) }
-          : null;
-      } catch (error) {
-        if (error instanceof AuthConfigError) {
-          return { unavailable: true, stage: 'config', reason: 'invalid-config', cause: error };
-        }
-        throw error;
-      }
+      }));
     },
   };
 }

@@ -6,7 +6,7 @@
 
 One managed secondary Worldbook per card uses stable internal identity, actual binding/relationship entry and disabled ledger; keep empty book after last uninstall. Both relationship control entry and installation ledger never enter any LLM prompt/context and are not content authority. Their control JSON lives only in extra.daoyuanWorkshop, never name/content/primary or secondary keys/group/automation or another prompt-scanned field. Fixed distinct names contain no installation identity. Creation/rewrite sets disabled, empty content/keys, selective strategy, zero probability and no incoming/outgoing recursion; existing read identity requires disabled/empty body/valid credential without rejecting harmless changed defaults. Supported host compatibility must prove raw Tavern↔Helper extra roundtrip and prompt sentinel absence with include-names both on/off; absent proof fails management before capture/apply, never name-guesses or writes. Raw control Envelopes stay within local Tavern persistence, the host cache and native host events. They never enter HTTP logs or telemetry. The Workshop iframe receives only minimized decoded installation state and bounded orphan diagnostics. Ordinary user bodies remain editable. Exact ownership needs complete binding/ledger/marker/inventory, not name alone. Friendly names are presentation; absent entry extra can read shipped five-part identity, but invalid/conflicting/future metadata cannot fall back. Installed Worldbook and Character entry names use `[MOD|DLC][package name][version][entry display name]`; the display name comes from verified release entities or the same field in a verified installation record, with legal brackets preserved.
 
-Capture includes exact current card/main book/managed book/Regex/component selection/environment coverage. Current avatar only determines relevant charLore binding; at most 1,024 bound books. Observation budget is 160 MiB/16,384 records, 4,194,304 UTF-16 units/string, 1,024 keywords/trimStrings each of 16,384 units. Main/managed/current-card scope has priority; complete global/preset scopes fit remaining budget or coverage=false rather than truncation/fake-empty. Failed relevant optional environment is unknown, not disabled. Host read deadline is 30 s; cancellable bridge capture/prepare/cancel deadline 60 s. Snapshot encode/transfer/decode bytes have their own 160 MiB ceiling (`WORKSHOP_TAVERN_READ_LIMITS.snapshotBytes`), distinct from the artifact aggregate and the accumulated Preview ReleaseDocument budget. Prepare and fresh preflight reject a complete required target that exceeds snapshot bytes or records before any write. Durable per-field, artifact and local-file limits retain their existing semantics.
+Capture includes exact current card/main book/managed book/Regex/component selection/environment coverage. Current avatar only determines relevant charLore binding; at most 1,024 bound books. Observation budget is 160 MiB/16,384 records, 6,291,456 UTF-16 units/string, 1,024 keywords/trimStrings each of 16,384 units. Main/managed/current-card scope has priority; complete global/preset scopes fit remaining budget or coverage=false rather than truncation/fake-empty. Failed relevant optional environment is unknown, not disabled. Host read deadline is 30 s; cancellable bridge capture/prepare/cancel deadline 60 s. Snapshot encode/transfer/decode bytes have their own 160 MiB ceiling (`WORKSHOP_TAVERN_READ_LIMITS.snapshotBytes`), distinct from the artifact aggregate and the accumulated Preview ReleaseDocument budget. Prepare and fresh preflight reject a complete required target that exceeds snapshot bytes or records before any write. Durable per-field, artifact and local-file limits retain their existing semantics.
 
 ## Source-target apply
 
@@ -94,25 +94,56 @@ array before activation and refuses a JSON roundtrip that changes its values.
 It never writes a filtered list of successful observations. Existing host failure
 diagnostics report native write refusal without new error fields.
 
-After activation, the script owner refreshes the character form before a later
-Worldbook binding can save it. Native character selection can resolve without
-refreshing while chat saving is busy. Only stale editor JSON permits another
-refresh; the owner never resubmits the script write or reactivates Helper.
-Each refresh rechecks character identity, loaded scripts and Helper scripts,
-ignoring their runtime state. A missing editor or changed identity/scripts fails
-immediately. Failures identify the predicate
+A later Worldbook binding saves the character form, whose hidden
+`#character_json_data` card JSON is the base of the whole card SillyTavern
+stores. In the same task as the activation check, a form editing this card takes
+the confirmed card's `json_data`, as selecting the card does, so the next native
+save keeps Helper's variables and other extensions however stale or empty the
+form was; the visible fields and their drafts are separate inputs and stay. A
+form editing another card or creating one is left alone. Without a character
+form the owner refuses the write before any request. It never reselects the
+character, so a busy chat save cannot stall it. Failures identify the predicate
 through the existing content-free `hostOperation`/`hostPhase` evidence.
 
-The local 30-second synchronization budget starts after activation and is checked
-before each refresh and after it returns. Expiry prevents further attempts and
-rejects late completion; it does not race or abort a pending native refresh.
-The owner therefore may settle after those 30 seconds. Its budget error reports
-the configured duration (`deadlineMs`) and actual elapsed time, without timer lag.
-The separate 60-second whole-write deadline starts before persistence. It bounds
-the caller's wait, reports an unknown outcome and stops the remaining apply;
-`pendingWrite` keeps the mutation latch until the owner settles. That deadline
-does not end the owner scope: the local budget controls its remaining refresh
-attempts. A late owner completion cannot replace the reported failure with success.
+The 60-second whole-write deadline starts before persistence. It bounds the
+caller's wait, reports an unknown outcome and stops the remaining apply;
+`pendingWrite` keeps the mutation latch until the owner settles. A submission
+that would start after the deadline elapsed on the clock is refused as not
+submitted, even before the deadline's timer callback runs. Helper activation is
+such a submission. A late owner completion cannot replace the reported failure
+with success.
+
+So a script write that settles after its deadline can leave persistence and
+SillyTavern's loaded card on the target while Helper still runs the collection
+it loaded before. Until a capture or script write confirms otherwise, the
+controller asks each capture after a script write with an unknown outcome to
+compare Helper's collection with the stored one, as Helper loads both and apart
+from runtime state. A difference, or a Helper collection it cannot read, adds the
+open `script-activation-unconfirmed` notice: the page says the scripts are saved
+but may not run, and that applying again loads them. The next apply then calls
+the script writer even when nothing changed. A target persistence already holds
+is not written again: in the task of the writer's usual identity, reviewed-state
+and unsaved-edit checks, Helper loads it and the writer confirms Helper's
+collection. A refused check leaves Helper and the notice as they were, and a
+target captured for another character is refused. Nothing replays a write
+without the user's apply. Switching characters reloads Helper's collection from
+the loaded card and starts a new session. An owner bridge without the comparison
+omits its answer, and the controller then neither warns nor recovers.
+
+An apply that changes the character's scoped Regexes, whether it installs,
+updates, toggles or removes them, ends with one chat reload. The controller
+requests it after the final durable comparison has passed and the outcome is
+recorded for replay, and only when neither the card nor the chat changed during
+the apply; the writers never reload. The reload re-renders shown messages and
+lets SillyTavern rebuild its Regex panel, whose reorder stores the rows it
+shows, and ask its first-use consent for the card's Regexes. When the user
+allows them, SillyTavern's own follow-up reload is skipped by its reload lock
+while the refresh runs, so the owner runs that one reload itself. It reads the chat
+back from storage, so while SillyTavern reports a chat save in flight the owner
+waits for that save to land, up to 60 seconds. A failed reload, or a save that
+does not land, keeps the verified result and leaves a notice that reloads the
+chat on click without writing anything again. No-op, refused, failed and
+replayed applies never reload.
 
 ## Concurrency and terminal recovery
 

@@ -1,5 +1,6 @@
 import { PGlite } from '@electric-sql/pglite';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import * as Effect from 'effect/Effect';
 
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
@@ -1060,7 +1061,7 @@ describe('Drizzle Workshop review persistence', () => {
     const quotaBefore = await readDecisionQuotaState();
     const operation = createTestReviewDecisionOperation(approvalIds);
     const readback = vi.spyOn(readPersistence, 'readPersistedReviewDecision')
-      .mockRejectedValueOnce(cause);
+      .mockReturnValueOnce(Effect.fail(cause));
     try {
       await expect(inTransaction((transaction) => (
         operation.decide(reviewer, transaction, approvalCommand)
@@ -1136,7 +1137,6 @@ describe('Drizzle Workshop review persistence', () => {
     await expect(inTransaction((transaction) => step.decide(reviewer, transaction, approvalCommand, null)))
       .rejects.toBe(unavailable);
     await expect(readDecisionSideEffects()).resolves.toEqual(undecidedState);
-    expect(readPublicationPlanSelection).toHaveBeenCalledOnce();
 
     const rejection = {
       submissionId: ids.submission,

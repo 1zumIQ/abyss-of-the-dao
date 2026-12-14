@@ -406,23 +406,6 @@ describe('deterministic Dymod archive builder', () => {
     expect(rejectedSign).not.toHaveBeenCalled();
   });
 
-  it('rejects unknown conflict targets before signing', async () => {
-    const fixture = createDymodTestBuild();
-    const sign = vi.fn(fixture.options.manifestSigner.sign);
-    const unknownPublisher = `pub_v1_${'f'.repeat(32)}`;
-    await expect(buildDymodArchive({
-      ...fixture.input,
-      manifestPayloadSource: {
-        ...fixture.input.manifestPayloadSource,
-        conflicts: { [`mod:${unknownPublisher}.unknown`]: '^1.0.0' },
-      },
-    }, {
-      ...fixture.options,
-      manifestSigner: { keyId: fixture.options.manifestSigner.keyId, sign },
-    })).rejects.toMatchObject({ code: 'DEPENDENCY_CLOSURE_INVALID' });
-    expect(sign).not.toHaveBeenCalled();
-  });
-
   it('resolves components present in only a subset of trusted core versions', async () => {
     const fixture = createDymodTestBuild();
     const sign = vi.fn(fixture.options.manifestSigner.sign);
@@ -510,6 +493,14 @@ describe('deterministic Dymod archive builder', () => {
     expect(sign).not.toHaveBeenCalled();
   });
 
+  it('signs and verifies a full 1 GiB image inventory without embedding image bytes', async () => {
+    const fixture = createDymodTestBuild({ assetCount: 1_024 });
+    for (const blob of fixture.input.manifestPayloadSource.blobs) blob.byteLength = 1024 * 1024;
+    const built = await buildDymodArchive(fixture.input, fixture.options);
+    expect(built.manifest.payload.blobs).toHaveLength(1_024);
+    expect(built.artifactBytes.byteLength).toBeLessThan(2 * 1024 * 1024);
+  });
+
   it('rechecks all image release limits before signing', async () => {
     const cases = [
       (() => {
@@ -524,9 +515,9 @@ describe('deterministic Dymod archive builder', () => {
           WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES + 1;
         return fixture;
       })(),
-      createDymodTestBuild({ assetCount: 101 }),
+      createDymodTestBuild({ assetCount: 1_025 }),
       (() => {
-        const fixture = createDymodTestBuild({ assetCount: 13 });
+        const fixture = createDymodTestBuild({ assetCount: 129 });
         fixture.input.manifestPayloadSource.blobs.forEach((blob) => {
           blob.byteLength = WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES;
         });

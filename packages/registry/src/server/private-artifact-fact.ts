@@ -20,6 +20,11 @@ import {
   registryArtifactPathnameSchemaV1,
   type RegistryArtifactIdentityV1,
 } from '@daoyuan/domain/registry/snapshot';
+import * as Effect from 'effect/Effect';
+
+import { runServerEffect } from '@daoyuan/monitoring/effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 const privatePublicationStoreIdentitySchema = z.enum([
   'workshop-blob-private',
@@ -59,11 +64,11 @@ type PrivateArtifactFactReader = (
  * Resolves one private object only through the verified publication ledger.
  * A legacy public release or an incomplete/mismatched object fails closed.
  */
-export const readDrizzlePrivateArtifactFact: PrivateArtifactFactReader = async (
-  transaction,
-  input,
-) => {
-  const [row] = await transaction.select({
+const selectPrivateArtifactFact = Effect.fn('registry.private-artifact-fact.read')(function* (
+  transaction: WorkshopDatabaseTransaction,
+  input: PrivateArtifactFactInputV1,
+): Effect.fn.Return<PrivateArtifactFactV1 | null, unknown> {
+  const [row] = yield* portStep(() => transaction.select({
     packageRecordId: workshopPackageReleases.packageRecordId,
     packageId: workshopPackages.packageId,
     version: workshopPackageReleases.version,
@@ -107,7 +112,7 @@ export const readDrizzlePrivateArtifactFact: PrivateArtifactFactReader = async (
     eq(workshopPackages.packageId, input.packageId),
     eq(workshopPackageReleases.version, input.version),
     eq(workshopPackageReleases.environment, input.environment),
-  )).limit(1);
+  )).limit(1));
   if (!row) return null;
 
   const expectedStoreIdentity = input.environment === 'production'
@@ -152,4 +157,8 @@ export const readDrizzlePrivateArtifactFact: PrivateArtifactFactReader = async (
     } satisfies RegistryArtifactIdentityV1,
     signingKeyId: row.signingKeyId,
   });
-};
+}, Effect.catchDefect(Effect.fail));
+
+export const readDrizzlePrivateArtifactFact: PrivateArtifactFactReader = (transaction, input) => (
+  runServerEffect(selectPrivateArtifactFact(transaction, input))
+);

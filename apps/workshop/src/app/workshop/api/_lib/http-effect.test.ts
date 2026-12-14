@@ -1,11 +1,13 @@
+import * as Effect from 'effect/Effect';
 import { describe, expect, it } from 'vitest';
 
 import { readFailureKind, readFailureStage, serializeFailure } from '@daoyuan/monitoring/failure-phase';
 import { readFailureIdHeader } from '@daoyuan/monitoring/failure-reference';
 import { WorkshopHttpRejection } from '@daoyuan/workshop-observability/failure';
 import { capturedWorkshopFailures } from '@daoyuan/workshop-observability/testing';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
-import { respondWorkshopRoute, type WorkshopRouteProjection } from './http-effect';
+import { respondWorkshopRoute, workshopRouteStep, type WorkshopRouteProjection } from './http-effect';
 
 class AreaError extends Error {
   constructor(readonly code: 'PACKAGE_NOT_FOUND' | 'REVISION_CONFLICT') {
@@ -26,7 +28,7 @@ const project: WorkshopRouteProjection = (error) => {
 const request = new Request('https://daoyuan.example/workshop/api/example', { method: 'GET' });
 
 function respond(read: () => Promise<Response>): Promise<Response> {
-  return respondWorkshopRoute('example', read, { request, subsystem: 'registry', operation: 'read_example', project });
+  return respondWorkshopRoute('example', portStep(read), { request, subsystem: 'registry', operation: 'read_example', project });
 }
 
 describe('Workshop route Effect boundary', () => {
@@ -94,7 +96,7 @@ describe('Workshop route Effect boundary', () => {
     const first = await respond(read);
     await first.json();
 
-    const second = await respondWorkshopRoute('example', read, {
+    const second = await respondWorkshopRoute('example', portStep(read), {
       request: new Request(request.url), subsystem: 'registry', operation: 'read_next',
       project: () => Response.json({ code: 'RETRY' }, { status: 503 }),
     });
@@ -107,7 +109,7 @@ describe('Workshop route Effect boundary', () => {
     let projections = 0;
     const counting: WorkshopRouteProjection = (error) => { projections += 1; return project(error); };
 
-    const response = await respondWorkshopRoute('example', async () => Promise.reject('offline'), {
+    const response = await respondWorkshopRoute('example', portStep(async () => Promise.reject('offline')), {
       request, subsystem: 'registry', operation: 'read_example', project: counting,
     });
 
@@ -119,7 +121,7 @@ describe('Workshop route Effect boundary', () => {
     const original = new TypeError('unexpected shape');
     const projectionError = new RangeError('projection broke');
 
-    const response = await respondWorkshopRoute('example', async () => { throw original; }, {
+    const response = await respondWorkshopRoute('example', portStep(async () => { throw original; }), {
       request, subsystem: 'registry', operation: 'read_example', project: () => { throw projectionError; },
     });
 
@@ -130,6 +132,59 @@ describe('Workshop route Effect boundary', () => {
     expect(readFailureIdHeader(response.headers)).toBe(reported?.failure?.failureId);
     expect(readFailureKind(original)).toBe('defect');
     expect(serializeFailure(original)).toMatchObject({ related: [{ name: 'RangeError' }] });
+  });
+
+  it("does not report the request's own cancellation, but reports another failure of a cancelled request", async () => {
+    const controller = new AbortController();
+    const cancelled = new Request('https://daoyuan.example/workshop/api/example', { signal: controller.signal });
+    const options = { request: cancelled, subsystem: 'registry', operation: 'read_example', project } as const;
+    controller.abort(new DOMException('The client left.', 'AbortError'));
+
+    const response = await respondWorkshopRoute('example', portStep(() => Promise.reject(cancelled.signal.reason)), options);
+
+    expect(response.status).toBe(503);
+    expect(capturedWorkshopFailures()).toEqual([]);
+
+    const outage = new Error('database unavailable');
+    await respondWorkshopRoute('example', portStep(() => Promise.reject(outage)), options);
+    expect(capturedWorkshopFailures()).toMatchObject([{ error: outage }]);
+  });
+
+  it('projects a defect an Effect stage raises as a rejected read was', async () => {
+    const defect = new TypeError('unexpected shape');
+
+    const response = await respondWorkshopRoute('example', Effect.sync(() => { throw defect; }), {
+      request, subsystem: 'registry', operation: 'read_example', project,
+    });
+
+    expect(response.status).toBe(503);
+    const [reported] = capturedWorkshopFailures();
+    expect(reported).toMatchObject({ error: defect, failure: { level: 'error', httpStatus: 503 } });
+    expect(readFailureKind(defect)).toBe('defect');
+  });
+
+  it('answers a declared failure of an Effect stage with its area response', async () => {
+    const failure = new AreaError('REVISION_CONFLICT');
+
+    const response = await respondWorkshopRoute('example', Effect.fail(failure), {
+      request, subsystem: 'registry', operation: 'read_example', project,
+    });
+
+    expect(response.status).toBe(409);
+    expect(capturedWorkshopFailures()).toMatchObject([{ error: failure, failure: { level: 'warning' } }]);
+  });
+
+  it('keeps an inner stage projection instead of projecting it again', async () => {
+    let projections = 0;
+    const counting: WorkshopRouteProjection = (error) => { projections += 1; return project(error); };
+    const inner = workshopRouteStep(() => Promise.reject(new AreaError('PACKAGE_NOT_FOUND')), counting);
+
+    const response = await respondWorkshopRoute('example', inner, {
+      request, subsystem: 'registry', operation: 'read_example', project: counting,
+    });
+
+    expect(response.status).toBe(404);
+    expect(projections).toBe(1);
   });
 
   it('answers a rejection that carries its response without reporting it', async () => {

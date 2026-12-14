@@ -40,6 +40,31 @@ import {
 import { ConsumerRegistryActionsContext } from '../ConsumerRegistryActionsContext';
 import { ReleaseShowcase } from './ReleaseShowcase';
 
+/** Counts the child lifetimes the controller opens and closes; the lifetimes behave as they do in production. */
+const lifetimes = vi.hoisted(() => ({ opened: 0, closed: 0 }));
+vi.mock('@daoyuan/effect-kit/lifetime', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@daoyuan/effect-kit/lifetime')>();
+  type Lifetime = ReturnType<typeof actual.createLifetime>;
+  const counted = (lifetime: Lifetime, child: boolean): Lifetime => new Proxy(lifetime, {
+    get(target, key) {
+      if (key === 'child') {
+        return () => {
+          lifetimes.opened += 1;
+          return counted(target.child(), true);
+        };
+      }
+      if (key === 'close' && child) {
+        return () => {
+          if (!target.closed) lifetimes.closed += 1;
+          target.close();
+        };
+      }
+      return Reflect.get(target, key) as unknown;
+    },
+  });
+  return { ...actual, createLifetime: (...args: Parameters<typeof actual.createLifetime>) => counted(actual.createLifetime(...args), false) };
+});
+
 const t = (key: keyof typeof registryMessages.en, parameters?: MessageParameters) => (
   translate(registryMessages, 'en', key, parameters)
 );
@@ -315,6 +340,8 @@ beforeAll(async () => {
 
 beforeEach(() => {
   content = createReleaseContent();
+  lifetimes.opened = 0;
+  lifetimes.closed = 0;
 });
 
 afterEach(() => {
@@ -498,6 +525,21 @@ describe('ReleaseShowcase entries', () => {
     expect(within(dialog).queryByText(/"scriptName"/u)).not.toBeInTheDocument();
   });
 
+  it('closes each settled section read while the release stays open', async () => {
+    renderShowcase();
+    const entries = await section('entries');
+    fireEvent.click(within(entries).getByRole('button', { name: NEXT_PAGE }));
+    expect(await within(entries).findByRole('button', { name: /^Entry 80/u })).toBeInTheDocument();
+    fireEvent.click(await entryTrigger(80));
+    expect(await screen.findByRole('dialog')).toBeInTheDocument();
+    content.viewFailure = new Error('section read failed');
+    fireEvent.click(await styleTrigger(0));
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+
+    expect(lifetimes.opened).toBeGreaterThanOrEqual(3);
+    await waitFor(() => expect(lifetimes.closed).toBe(lifetimes.opened));
+  });
+
   it('keeps the overview readable when one section fails to load', async () => {
     content.viewFailure = new Error('private query transport detail');
     renderShowcase();
@@ -513,15 +555,6 @@ describe('ReleaseShowcase entries', () => {
 });
 
 describe('ReleaseShowcase styles', () => {
-  it('opens a style as its source', async () => {
-    renderShowcase();
-
-    fireEvent.click(await styleTrigger(0));
-
-    const dialog = await screen.findByRole('dialog', { name: style(0).path });
-    expect(await within(dialog).findByText(/color: red/u)).toBeInTheDocument();
-  });
-
   it('pages forward and back through a style source', async () => {
     renderShowcase();
     fireEvent.click(await styleTrigger(0));

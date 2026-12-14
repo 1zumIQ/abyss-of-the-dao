@@ -3,6 +3,9 @@ import { ModalLoreRouteView } from '@/features/modal/lore/ModalLoreRouteView';
 import { resolveModalLorePage } from '@/features/modal/queries/route-resolution';
 import { notFoundOutsideRouteDomain, requirePublishedVersion, wikiCatalog } from '@/platform/catalog';
 import { resolveLoreCategory } from '@/shared/catalog/lore-reads';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 type ModalLorePageParams = {
   version: string;
@@ -16,11 +19,13 @@ type ModalLorePageProps = {
 
 // The slot renders no Suspense boundary, so the page applies the version rule
 // (and on published Datasets reads the request's catalog and manifest) first.
-export async function ModalLorePage({ params }: ModalLorePageProps) {
-  const routeParams = await params;
-  await requirePublishedVersion(routeParams.version);
-  if (!resolveLoreCategory(routeParams.category)) notFoundOutsideRouteDomain();
-  const resolution = await resolveModalLorePage(wikiCatalog, routeParams);
-  if (resolution.kind === 'not-found') notFound();
-  return <ModalLoreRouteView version={resolution.version} data={resolution.data} />;
+export function ModalLorePage({ params }: ModalLorePageProps) {
+  return runPromise(Effect.gen(function* () {
+    const routeParams = yield* portStep(() => params);
+    yield* portStep(() => requirePublishedVersion(routeParams.version));
+    if (!resolveLoreCategory(routeParams.category)) notFoundOutsideRouteDomain();
+    const resolution = yield* portStep(() => resolveModalLorePage(wikiCatalog, routeParams));
+    if (resolution.kind === 'not-found') notFound();
+    return <ModalLoreRouteView version={resolution.version} data={resolution.data} />;
+  }));
 }

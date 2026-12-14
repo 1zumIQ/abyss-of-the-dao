@@ -18,6 +18,9 @@ import {
   type PinnedWikiDataset,
   type WikiDatasetReader,
 } from '@daoyuan/data/dataset-reader';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 import { notFoundOutsideRouteDomain } from './response-cache';
 
@@ -117,51 +120,53 @@ function optional<Value>(found: Found<Value>): Value | null {
 
 /** Workshop content over the request's pinned catalog. */
 export function createWorkshopDatasets(reader: Pick<WikiDatasetReader, 'catalog'>): WorkshopDatasets {
-  async function readEntry<Kind extends WikiEntryKind>(
+  function readEntry<Kind extends WikiEntryKind>(
     rawSegment: string,
     kind: Kind,
     editionVersion?: string,
-  ): Promise<Found<WorkshopEntry<Kind>>> {
-    const entryId = parseWorkshopEntrySegment(rawSegment);
-    if (entryId === null) return OUTSIDE_DOMAIN;
-    const catalog = await reader.catalog();
-    const dataset = await catalog.workshopEntryDataset(entryId);
-    if (dataset === null) return null;
-    const workshopPackage = packageOf(dataset);
-    const summary = dataset.entries.find((entry) => entry.id === entryId && entry.kind === kind);
-    if (summary === undefined) return null;
-    const document = editionVersion === undefined
-      ? await dataset.entry(entryId, kind)
-      : await dataset.entryEdition(entryId, kind, editionVersion);
-    if (document === null) return null;
-    const citedEntries: WorkshopCitedEntry[] = [];
-    for (const citation of wikiEntryCitations(document)) {
-      const cited = citation.datasetId === dataset.datasetId ? dataset : await catalog.dataset(citation.datasetId);
-      const citedSummary = cited?.entries.find((entry) => entry.id === citation.id && entry.kind === citation.entryKind);
-      if (cited && citedSummary) citedEntries.push({ presentation: cited.presentation, summary: citedSummary });
-    }
-    return {
-      workshopPackage,
-      document,
-      packageEntries: dataset.entries,
-      citedEntries,
-      releases: [summary.source.version, ...(summary.editions ?? []).map(({ source }) => source.version)],
-    };
+  ): Effect.Effect<Found<WorkshopEntry<Kind>>, unknown> {
+    return Effect.gen(function* () {
+      const entryId = parseWorkshopEntrySegment(rawSegment);
+      if (entryId === null) return OUTSIDE_DOMAIN;
+      const catalog = yield* portStep(() => reader.catalog());
+      const dataset = yield* portStep(() => catalog.workshopEntryDataset(entryId));
+      if (dataset === null) return null;
+      const workshopPackage = packageOf(dataset);
+      const summary = dataset.entries.find((entry) => entry.id === entryId && entry.kind === kind);
+      if (summary === undefined) return null;
+      const document = editionVersion === undefined
+        ? yield* portStep(() => dataset.entry(entryId, kind))
+        : yield* portStep(() => dataset.entryEdition(entryId, kind, editionVersion));
+      if (document === null) return null;
+      const citedEntries: WorkshopCitedEntry[] = [];
+      for (const citation of wikiEntryCitations(document)) {
+        const cited = citation.datasetId === dataset.datasetId ? dataset : yield* portStep(() => catalog.dataset(citation.datasetId));
+        const citedSummary = cited?.entries.find((entry) => entry.id === citation.id && entry.kind === citation.entryKind);
+        if (cited && citedSummary) citedEntries.push({ presentation: cited.presentation, summary: citedSummary });
+      }
+      return {
+        workshopPackage,
+        document,
+        packageEntries: dataset.entries,
+        citedEntries,
+        releases: [summary.source.version, ...(summary.editions ?? []).map(({ source }) => source.version)],
+      };
+    }).pipe(Effect.withSpan('wiki.workshop-datasets.read-entry'));
   }
 
-  async function readIndex<Kind extends WikiEntryKind>(kind: Kind): Promise<WorkshopIndex<Kind> | null> {
-    return indexOf(await reader.catalog(), kind);
+  function readIndex<Kind extends WikiEntryKind>(kind: Kind): Promise<WorkshopIndex<Kind> | null> {
+    return runPromise(Effect.flatMap(portStep(() => reader.catalog()), (catalog) => portStep(() => indexOf(catalog, kind))));
   }
 
   return Object.freeze({
-    requireEntry: async <Kind extends WikiEntryKind>(rawSegment: string, kind: Kind) => (
-      required(await readEntry(rawSegment, kind))
+    requireEntry: <Kind extends WikiEntryKind>(rawSegment: string, kind: Kind) => (
+      runPromise(Effect.map(readEntry(rawSegment, kind), required))
     ),
-    requireEntryEdition: async <Kind extends WikiEntryKind>(rawSegment: string, kind: Kind, version: string) => (
-      required(await readEntry(rawSegment, kind, version))
+    requireEntryEdition: <Kind extends WikiEntryKind>(rawSegment: string, kind: Kind, version: string) => (
+      runPromise(Effect.map(readEntry(rawSegment, kind, version), required))
     ),
-    findEntry: async <Kind extends WikiEntryKind>(rawSegment: string, kind: Kind) => (
-      optional(await readEntry(rawSegment, kind))
+    findEntry: <Kind extends WikiEntryKind>(rawSegment: string, kind: Kind) => (
+      runPromise(Effect.map(readEntry(rawSegment, kind), optional))
     ),
     requireIndex: readIndex,
     findIndex: readIndex,

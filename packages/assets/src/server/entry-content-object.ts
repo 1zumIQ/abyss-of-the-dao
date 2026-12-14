@@ -2,12 +2,15 @@ import 'server-only';
 
 import { createHash } from 'node:crypto';
 
+import * as Effect from 'effect/Effect';
+
 import { WorkshopImageError } from '@daoyuan/domain/assets';
 import {
   WORKSHOP_ENTRY_CONTENT_MAX_BYTES,
   WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE,
 } from '@daoyuan/domain/entry-content/resource';
 import type { ServerOwnedBlobPathname, WorkshopBlobStorePort } from '@daoyuan/blob/workshop';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 export type EntryContentObjectIdentity = Readonly<{
   sha256: string;
@@ -22,7 +25,7 @@ export function identifyEntryContentBytes(canonicalBytes: Uint8Array): EntryCont
 }
 
 /** Writes canonical resource bytes through an integrity-checked put. */
-export async function putEntryContentObject(
+export const putEntryContentObject = Effect.fn('assets.put-entry-content-object')(function* (
   privateStore: Pick<WorkshopBlobStorePort<'private'>, 'put'>,
   record: Readonly<{
     pathname: ServerOwnedBlobPathname;
@@ -30,8 +33,8 @@ export async function putEntryContentObject(
     sha256: string;
     signal?: AbortSignal;
   }>,
-): Promise<Readonly<{ blobUrl: string; etag: string }>> {
-  const written = await privateStore.put({
+) {
+  const written = yield* portStep(() => privateStore.put({
     pathname: record.pathname,
     body: Buffer.from(record.canonicalBytes),
     contentType: WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE,
@@ -39,10 +42,12 @@ export async function putEntryContentObject(
     maximumSizeInBytes: WORKSHOP_ENTRY_CONTENT_MAX_BYTES,
     expectedSha256: record.sha256,
     ...(record.signal ? { signal: record.signal } : {}),
-  });
+  }));
   // The integrity-checked put already proved the pathname, bytes and ETag.
   if (written.contentType !== WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE) {
-    throw new WorkshopImageError('PRIVATE_IMAGE_NOT_AVAILABLE', 'The entry-content write metadata is invalid');
+    return yield* Effect.fail(
+      new WorkshopImageError('PRIVATE_IMAGE_NOT_AVAILABLE', 'The entry-content write metadata is invalid'),
+    );
   }
   return Object.freeze({ blobUrl: written.url, etag: written.etag });
-}
+});

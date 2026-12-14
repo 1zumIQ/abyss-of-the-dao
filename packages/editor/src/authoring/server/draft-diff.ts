@@ -20,6 +20,8 @@ import {
 } from '@daoyuan/domain/content-diff/computation';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { readDraftDiffBaseline } from './content-diff-baseline';
 import {
@@ -80,36 +82,38 @@ function projectAuthoringDraftForReviewDiff(
   }
 }
 
-export async function readDraftDiff(
+export function readDraftDiff(
   transaction: WorkshopDatabaseTransaction,
   actor: WorkshopActor,
   rawDraftId: string,
 ): Promise<WorkshopAuthoringDraftDiffReadModelV1 | null> {
-  const draftId = workshopDraftIdSchema.parse(rawDraftId);
-  const source = await readCurrentDraftSource(transaction, draftId);
-  if (!source || !canReadCurrentDraft(actor, source)) return null;
+  return runPromise(Effect.gen(function* () {
+    const draftId = workshopDraftIdSchema.parse(rawDraftId);
+    const source = yield* readCurrentDraftSource(transaction, draftId);
+    if (!source || !canReadCurrentDraft(actor, source)) return null;
 
-  const current = projectAuthoringDraftForReviewDiff(source);
-  let baseline = null;
-  if (source.baseReleaseId !== null) {
-    const persisted = await readDraftDiffBaseline(transaction, {
-      packageRecordId: source.packageRecordId,
+    const current = projectAuthoringDraftForReviewDiff(source);
+    let baseline = null;
+    if (source.baseReleaseId !== null) {
+      const persisted = yield* readDraftDiffBaseline(transaction, {
+        packageRecordId: source.packageRecordId,
+        baseReleaseId: source.baseReleaseId,
+      });
+      if (persisted === null) {
+        throw new WorkshopAuthoringDraftDiffError('DRAFT_DIFF_BASELINE_INVALID');
+      }
+      try {
+        baseline = projectSubmissionForReviewDiff(persisted);
+      } catch (cause) {
+        throw new WorkshopAuthoringDraftDiffError('DRAFT_DIFF_BASELINE_INVALID', { cause });
+      }
+    }
+
+    return {
+      draftId: source.draftId,
+      revision: source.revision,
       baseReleaseId: source.baseReleaseId,
-    });
-    if (persisted === null) {
-      throw new WorkshopAuthoringDraftDiffError('DRAFT_DIFF_BASELINE_INVALID');
-    }
-    try {
-      baseline = projectSubmissionForReviewDiff(persisted);
-    } catch (cause) {
-      throw new WorkshopAuthoringDraftDiffError('DRAFT_DIFF_BASELINE_INVALID', { cause });
-    }
-  }
-
-  return {
-    draftId: source.draftId,
-    revision: source.revision,
-    baseReleaseId: source.baseReleaseId,
-    diff: createReviewDiffFromProjections({ baseline, current }),
-  };
+      diff: createReviewDiffFromProjections({ baseline, current }),
+    };
+  }));
 }

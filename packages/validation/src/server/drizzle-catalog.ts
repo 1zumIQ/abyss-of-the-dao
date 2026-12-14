@@ -9,6 +9,8 @@ import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/con
 import { workshopTrustedCatalogIdentity } from '@daoyuan/database/workshop/schema';
 import type { TrustedPackageV2 } from '@daoyuan/domain/resolution/contracts';
 import { WorkshopValidationError } from '@daoyuan/validation/domain';
+import * as Effect from 'effect/Effect';
+import { awaitPort, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 import type { FrozenWorkshopValidationCatalog, WorkshopValidationCatalogPort } from './catalog';
 import { createPublishedWorkshopValidationCatalogPort } from './published-catalog';
@@ -21,15 +23,15 @@ const cachedCatalogs = new Map<string, Readonly<{
   catalog: FrozenWorkshopValidationCatalog;
 }>>();
 
-async function readIdentity(transaction: WorkshopDatabaseTransaction): Promise<string> {
-  const [identity] = await transaction.select({
+const readIdentity = Effect.fn('validation.read-identity')(function* (transaction: WorkshopDatabaseTransaction): Effect.fn.Return<string, unknown> {
+  const [identity] = yield* awaitPort(transaction.select({
     databaseId: workshopTrustedCatalogIdentity.databaseId,
     revision: workshopTrustedCatalogIdentity.revision,
   }).from(workshopTrustedCatalogIdentity)
-    .where(eq(workshopTrustedCatalogIdentity.singleton, true));
+    .where(eq(workshopTrustedCatalogIdentity.singleton, true)));
   if (!identity) throw new Error('The trusted Workshop catalog identity is unavailable');
   return `${identity.databaseId}:${identity.revision}`;
-}
+});
 
 function cacheCatalog(
   namespace: string,
@@ -65,25 +67,29 @@ export function createDrizzleWorkshopValidationCatalogPort(
   WorkshopValidationCatalogPort<WorkshopDatabaseTransaction> {
   const trustedPackages = createDrizzleWorkshopTrustedPackageCatalogReadPort();
   const publishedCatalog = createPublishedWorkshopValidationCatalogPort(
-    async (packages: readonly TrustedPackageV2[]) => packages,
+    (packages: readonly TrustedPackageV2[]) => Promise.resolve(packages),
   );
   return Object.freeze({
-    async readCurrent(transaction) {
-      try {
+    readCurrent: promiseFunction(Effect.fn('validation.read-current-catalog')(function* (
+      transaction: WorkshopDatabaseTransaction,
+    ): Effect.fn.Return<FrozenWorkshopValidationCatalog, unknown> {
+      return yield* Effect.gen(function* () {
         const namespace = resolveCacheNamespace(environment);
-        const identity = await readIdentity(transaction);
+        const identity = yield* readIdentity(transaction);
         const cached = cachedCatalogs.get(namespace);
         if (cached?.identity === identity) return cached.catalog;
 
-        const snapshot = await trustedPackages.loadSnapshot(transaction);
-        const catalog = await publishedCatalog.readCurrent(snapshot.packages);
+        const snapshot = yield* trustedPackages.loadSnapshot(transaction);
+        const catalog = yield* awaitPort(publishedCatalog.readCurrent(snapshot.packages));
         cacheCatalog(namespace, snapshot.identity, catalog);
         return catalog;
-      } catch (error) {
-        if (error instanceof WorkshopValidationError) throw error;
-        throw new WorkshopValidationError('CATALOG_SNAPSHOT_FAILED',
-          'The current trusted Workshop catalog could not be frozen', { cause: error });
-      }
-    },
+      }).pipe(
+        Effect.catchDefect(Effect.fail),
+        Effect.mapError((error) => error instanceof WorkshopValidationError
+          ? error
+          : new WorkshopValidationError('CATALOG_SNAPSHOT_FAILED',
+              'The current trusted Workshop catalog could not be frozen', { cause: error })),
+      );
+    })),
   });
 }

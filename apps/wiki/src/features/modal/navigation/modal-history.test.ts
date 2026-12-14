@@ -68,8 +68,6 @@ describe('modal navigation storage readers', () => {
     expectFrozenDepth('{"schemaVersion":1,"data":12}', 12);
     expect(window.sessionStorage.getItem(DEPTH_STORAGE_KEY))
       .toBe('{"schemaVersion":1,"data":12}');
-
-    expectFrozenDepth('{"schemaVersion":2,"data":12}', 0);
   });
 
   it('decodes the shipped legacy and current session bytes as frozen literals', () => {

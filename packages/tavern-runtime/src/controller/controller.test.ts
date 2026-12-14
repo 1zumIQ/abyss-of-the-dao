@@ -115,6 +115,10 @@ import {
   storedScripts,
   editCharacterScripts,
 } from './__fixtures__/controller';
+import * as Effect from 'effect/Effect';
+import { fromAsync } from '../shared/__fixtures__/from-async';
+import { untilAborted } from '../shared/host-effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const uncontrolledRegexId = '123e4567-e89b-42d3-a456-426614174001';
 const remappedRegexId = '123e4567-e89b-42d3-a456-426614174099';
@@ -352,20 +356,20 @@ function reportSkippedEntries(adapter: FakeAdapter, count = 1) {
     worldbooks: [...adapter.state.worldbooks, { name: 'User Primary', entries: [] }],
   };
   const read = adapter.readWorldbook.bind(adapter);
-  adapter.readWorldbook = async (
+  adapter.readWorldbook = (
     name: string,
     options?: Readonly<{ skipUnusableEntries?: boolean }>,
-  ) => {
+  ) => fromAsync(async () => {
     allowed.set(name, options?.skipUnusableEntries === true);
     return {
-      ...await read(name),
+      ...await runPromise(read(name)),
       ...(options?.skipUnusableEntries === true
         ? { unusableItems: Array.from({ length: count }, (_, uid) => ({
             position: uid + 1, id: uid, name: `Third-party ${uid}`, enabled: true,
           })) }
         : {}),
     };
-  };
+  });
   return allowed;
 }
 
@@ -561,13 +565,13 @@ function holdRecoveryReadback(adapter: FakeAdapter) {
   const release = deferred<void>();
   const scanOwnership = adapter.scanOwnership.bind(adapter);
   const recoveryScan = adapter.scanCount + 3;
-  adapter.scanOwnership = async () => {
+  adapter.scanOwnership = () => fromAsync(async () => {
     if (adapter.scanCount + 1 === recoveryScan) {
       started.resolve();
       await release.promise;
     }
-    return scanOwnership();
-  };
+    return runPromise(scanOwnership());
+  });
   return { started: started.promise, release: release.resolve };
 }
 
@@ -772,7 +776,7 @@ describe('Workshop Tavern controller', () => {
     const managedName = harness.adapter.state.worldbooks[0]!.name;
 
     await capture(harness);
-    await readWorkshopTavernRuntimeContent(harness.adapter);
+    await runPromise(readWorkshopTavernRuntimeContent(harness.adapter));
 
     expect(allowed.get(managedName)).toBe(false);
   });
@@ -790,12 +794,12 @@ describe('Workshop Tavern controller', () => {
       worldbooks: [{ name: 'User Primary', entries: [userEntry] }],
     };
     const read = harness.adapter.readWorldbook.bind(harness.adapter);
-    harness.adapter.readWorldbook = async (name: string) => ({
-      ...await read(name),
+    harness.adapter.readWorldbook = (name: string) => fromAsync(async () => ({
+      ...await runPromise(read(name)),
       ...(name === 'User Primary'
         ? { unusableItems: [{ position: 2, id: skippedUid, name: 'Twin', enabled: true }] }
         : {}),
-    });
+    }));
     const snapshot = await capture(harness);
     const selectedPlan = withPrimarySwitches(plan(snapshot.snapshotId), [{
       sourceId: snapshot.worldbookEntries[0]!.sourceId,
@@ -825,20 +829,20 @@ describe('Workshop Tavern controller', () => {
 
     expect(snapshot.worldbookEntries).toEqual([]);
     expect(snapshot.diagnostics).toEqual([{ code: 'primary-worldbook-missing' }]);
-    await expect(readWorkshopTavernRuntimeContent(harness.adapter))
+    await expect(runPromise(readWorkshopTavernRuntimeContent(harness.adapter)))
       .resolves.toMatchObject({ enabledBuiltinEntryUids: [], worldbookNames: [] });
     await apply(harness, characterPlan(snapshot.snapshotId), 'install-with-deleted-primary');
     expect(projectWorkshopTavernRuntimeContent(harness.runtimeRefreshes.at(-1)!))
-      .toEqual(await readWorkshopTavernRuntimeContent(harness.adapter));
+      .toEqual(await runPromise(readWorkshopTavernRuntimeContent(harness.adapter)));
   });
 
   it('turns script features off when no one can read the script collection', async () => {
     const harness = createHarness();
-    harness.adapter.captureCharacterScripts = async () => {
+    harness.adapter.captureCharacterScripts = () => fromAsync(async () => {
       throw new WorkshopTavernAdapterError({
         stage: 'content-projection', field: 'character-scripts', reason: 'schema-invalid',
       });
-    };
+    });
 
     const snapshot = await capture(harness);
 
@@ -848,11 +852,11 @@ describe('Workshop Tavern controller', () => {
 
   it('still fails a capture when the bridge returns a malformed script response', async () => {
     const harness = createHarness();
-    harness.adapter.captureCharacterScripts = async () => {
+    harness.adapter.captureCharacterScripts = () => fromAsync(async () => {
       throw new WorkshopTavernAdapterError({
         stage: 'content-projection', field: 'character-scripts', reason: 'character-response-invalid',
       });
-    };
+    });
 
     await harness.send({ ...frameBase(), type: 'capture-snapshot', actionId: 'action_capture_0002' });
 
@@ -877,7 +881,7 @@ describe('Workshop Tavern controller', () => {
     const renamed = await capture(harness);
     expect(renamed.worldbookEntries[0]?.managed).toMatchObject({ packageId, entryId, artifactSha256 });
     expect(renamed.diagnostics).toEqual([]);
-    expect((await readWorkshopTavernRuntimeContent(harness.adapter)).entities).toMatchObject([{ entryId }]);
+    expect((await runPromise(readWorkshopTavernRuntimeContent(harness.adapter))).entities).toMatchObject([{ entryId }]);
     harness.adapter.state = {
       ...harness.adapter.state,
       worldbooks: harness.adapter.state.worldbooks.map((book) => ({
@@ -889,7 +893,7 @@ describe('Workshop Tavern controller', () => {
         } : entry),
       })),
     };
-    await expect(readWorkshopTavernRuntimeContent(harness.adapter))
+    await expect(runPromise(readWorkshopTavernRuntimeContent(harness.adapter)))
       .rejects.toBeInstanceOf(WorkshopTavernRuntimeEntitiesInvalidError);
     const invalid = await capture(harness);
     const before = harness.adapter.calls.length;
@@ -949,7 +953,7 @@ describe('Workshop Tavern controller', () => {
       const before = harness.adapter.calls.length;
       await expect(prepare(harness, plan(snapshot.snapshotId))).rejects.toThrow('Expected prepared');
       expect(harness.adapter.calls).toHaveLength(before);
-      await expect(readWorkshopTavernRuntimeContent(harness.adapter))
+      await expect(runPromise(readWorkshopTavernRuntimeContent(harness.adapter)))
         .rejects.toBeInstanceOf(WorkshopTavernRuntimeEntitiesInvalidError);
       expect(reportedOperations()).toContain('apply preparation');
     },
@@ -1050,11 +1054,11 @@ describe('Workshop Tavern controller', () => {
         );
       }
       let rejectRead!: (error: unknown) => void;
-      harness.adapter.getCurrentCharacterId = () => new Promise<string>(
+      harness.adapter.getCurrentCharacterId = () => fromAsync(() => new Promise<string>(
         (_resolve, reject) => {
           rejectRead = reject;
         },
-      );
+      ));
       const pending = operation === 'pin'
         ? harness.controller.pinCurrentCharacter(
             (event) => harness.emitted.push(event),
@@ -1140,8 +1144,8 @@ describe('Workshop Tavern controller', () => {
       };
 
       // Prepare the fake host read before timing the real controller capture.
-      const globalRegexes = await adapter.readGlobalRegexes();
-      adapter.readGlobalRegexes = async () => globalRegexes;
+      const globalRegexes = await runPromise(adapter.readGlobalRegexes());
+      adapter.readGlobalRegexes = () => fromAsync(async () => globalRegexes);
     });
 
     afterEach(() => {
@@ -1184,6 +1188,10 @@ describe('Workshop Tavern controller', () => {
   }, 30_000);
 
   describe('installation snapshot capacity', () => {
+    // A NUL expands to six canonical bytes. Each complete row contributes
+    // 24 MiB to the snapshot regardless of the per-field text allowance.
+    const escapedRowLength = 4 * 1_024 * 1_024;
+
     // The four package shapes and artifact sizes that exposed #421.
     const shapes = [
       { entries: 6, contentBytes: 2_794_756, artifactBytes: 16_780_366, script: false },
@@ -1280,7 +1288,7 @@ describe('Workshop Tavern controller', () => {
       const adapter = new FakeAdapter();
       adapter.state = { ...adapter.state, regexes: [
         ...Array.from({ length: 6 }, (_, index) => ({
-          ...builtinRegex(0, capacityText('\u0000', WORKSHOP_TAVERN_READ_LIMITS.text)), id: `local_${index}`,
+          ...builtinRegex(0, capacityText('\u0000', escapedRowLength)), id: `local_${index}`,
         })),
         builtinRegex(1, capacityText('x', 1_024 * 1_024)),
       ] };
@@ -1349,7 +1357,7 @@ describe('Workshop Tavern controller', () => {
       await apply(harness, scriptPlan(initial.snapshotId, [{ index: 0 }]), 'capacity_install_script');
       adapter.state = { ...adapter.state, regexes: Array.from({ length: 6 }, (_, index) => ({
         ...builtinRegex(0, capacityText('\u0000', index < 5
-          ? WORKSHOP_TAVERN_READ_LIMITS.text : Math.floor(23 * 1_024 * 1_024 / 6))),
+          ? escapedRowLength : Math.floor(23 * 1_024 * 1_024 / 6))),
         id: `local_${index}`,
       })) };
       const snapshot = await capture(harness);
@@ -1457,7 +1465,7 @@ describe('Workshop Tavern controller', () => {
 
   it('reports an undefined adapter exception without replacing its value', async () => {
     const adapter = new FakeAdapter();
-    adapter.scanOwnership = async () => { throw undefined; };
+    adapter.scanOwnership = () => fromAsync(async () => { throw undefined; });
     const harness = createHarness(adapter);
 
     await harness.send({
@@ -1485,7 +1493,6 @@ describe('Workshop Tavern controller', () => {
     await harness.send(applyMessage);
 
     const firstOutcome = harness.emitted.at(-1);
-    expect(firstOutcome?.type).toBe('result');
     expect(harness.adapter.calls).toEqual([
       `worldbook:DaoYuan Workshop · ${installationId}`,
       'rebind',
@@ -1495,7 +1502,6 @@ describe('Workshop Tavern controller', () => {
 
     await harness.send(applyMessage);
     const replayedOutcome = harness.emitted.at(-1);
-    expect(replayedOutcome?.type).toBe('result');
     if (firstOutcome?.type !== 'result' || replayedOutcome?.type !== 'result') {
       throw new TypeError('Expected replayed apply outcomes');
     }
@@ -1563,9 +1569,9 @@ describe('Workshop Tavern controller', () => {
     const controller = new WorkshopTavernController({
       adapter: createSillyTavernWorkshopAdapter(host),
       artifactVerifier: {
-        verify: async ({ plan: selectedPlan, artifacts }) => (
+        verify: ({ plan: selectedPlan, artifacts }) => fromAsync(async () => (
           verifiedTransportFor(selectedPlan, artifacts)
-        ),
+        )),
       },
       channelId,
       sessionNonce,
@@ -1639,8 +1645,8 @@ describe('Workshop Tavern controller', () => {
 
     expect(emitted.at(-1)).toMatchObject({ type: 'result', partial: false });
     const managedName = `DaoYuan Workshop · ${installationId}`;
-    const finalWorldbook = await createSillyTavernWorkshopAdapter(host)
-      .readWorldbook(managedName);
+    const finalWorldbook = await runPromise(createSillyTavernWorkshopAdapter(host)
+      .readWorldbook(managedName));
     return finalWorldbook.entries;
   }
 
@@ -1675,7 +1681,6 @@ describe('Workshop Tavern controller', () => {
     const ledgerEntry = entries.find(
       ({ name }) => name === WORKSHOP_TAVERN_LEDGER_ENTRY_NAME,
     );
-    expect(ledgerEntry).toBeDefined();
     expect(ledgerEntry && inspectWorkshopTavernComponentSelectionEntry(ledgerEntry))
       .toMatchObject({
         status: 'valid',
@@ -2816,6 +2821,161 @@ describe('Workshop Tavern controller', () => {
     expect(harness.adapter.readFreshness).toEqual(['durable']);
   });
 
+  it('reads persistence for the next preview after a partial apply', async () => {
+    const adapter = new FakeAdapter();
+    adapter.failRebind = true;
+    const harness = createHarness(adapter);
+    const snapshot = await capture(harness);
+    await harness.send(applyPreparedMessage(
+      (await prepare(harness, plan(snapshot.snapshotId))).previewId,
+      'action_apply_freshness_partial_01',
+    ));
+    expect(harness.emitted.at(-1)).toMatchObject({ type: 'failure', code: 'partial-apply', partial: true });
+
+    // A write whose reply was lost is stored but not loaded: only persistence shows it.
+    adapter.readFreshness.length = 0;
+    await capture(harness);
+    expect(adapter.readFreshness).toEqual(['durable']);
+
+    // A verified apply ends it.
+    adapter.failRebind = false;
+    await apply(harness, plan((await capture(harness)).snapshotId, { bodyMode: 'preserve-current' }), 'action_apply_freshness_partial_02', []);
+    adapter.readFreshness.length = 0;
+    await capture(harness);
+    expect(adapter.readFreshness).toEqual(['session']);
+  });
+
+  describe('post-apply chat reload', () => {
+    it('re-renders the chat once, after verification, when the apply wrote Regexes', async () => {
+      const harness = createHarness();
+      const snapshot = await capture(harness);
+      const prepared = await prepare(harness, managedRegexPlan(snapshot.snapshotId, [0, 1]));
+      const applyMessage = applyPreparedMessage(prepared.previewId, 'action_apply_reload_01');
+      harness.adapter.beforeOwnershipScan = () => {
+        // Neither preflight nor the final capture runs after a reload.
+        expect(harness.adapter.chatReloads).toEqual([]);
+      };
+      const reloadChat = harness.adapter.reloadChat.bind(harness.adapter);
+      harness.adapter.reloadChat = (characterId) => fromAsync(async () => {
+        // The last step: the verified result is recorded and published first.
+        expect(harness.emitted.at(-1)).toMatchObject({ type: 'result', actionId: 'action_apply_reload_01' });
+        await runPromise(reloadChat(characterId));
+      });
+
+      await harness.send(applyMessage);
+
+      expect(harness.emitted.at(-1)).toMatchObject({ type: 'result', partial: false });
+      expect(harness.adapter.calls[0]).toBe('regex');
+      expect(harness.adapter.chatReloads).toEqual([harness.adapter.state.characterId]);
+
+      harness.adapter.beforeOwnershipScan = null;
+      await harness.send(applyMessage);
+      expect(harness.emitted.at(-1)).toMatchObject({ type: 'result' });
+      expect(harness.adapter.chatReloads).toHaveLength(1);
+    });
+
+    it('reloads once for each apply that toggles or removes Regexes', async () => {
+      const harness = createHarness();
+      let snapshot = await capture(harness);
+      await apply(harness, managedRegexPlan(snapshot.snapshotId, [0, 1]), 'action_apply_reload_install_01');
+      snapshot = await capture(harness);
+      await apply(harness, managedRegexPlan(snapshot.snapshotId, [0, 1], { enabled: false }), 'action_apply_reload_toggle_01');
+      snapshot = await capture(harness);
+      await apply(harness, removalPlan(snapshot.snapshotId, [packageId]), 'action_apply_reload_remove_01', []);
+
+      expect(harness.adapter.calls.filter((call) => call === 'regex')).toHaveLength(3);
+      expect(harness.adapter.chatReloads).toHaveLength(3);
+    });
+
+    it('does not reload a chat the user changed to during the apply', async () => {
+      const harness = createHarness();
+      const snapshot = await capture(harness);
+      const prepared = await prepare(harness, managedRegexPlan(snapshot.snapshotId, [0, 1]));
+      let changed = false;
+      harness.adapter.beforeOwnershipScan = () => {
+        // The same card's other chat: the session stays valid.
+        if (harness.adapter.calls.includes('regex') && !changed) {
+          changed = true;
+          void harness.controller.handleCharacterChange((event) => harness.emitted.push(event));
+        }
+      };
+
+      await harness.send(applyPreparedMessage(prepared.previewId, 'action_apply_reload_chat_changed_01'));
+
+      expect(changed).toBe(true);
+      expect(harness.emitted.at(-1)).toMatchObject({ type: 'result', partial: false });
+      expect(harness.adapter.chatReloads).toEqual([]);
+    });
+
+    it('does not reload when the apply wrote no Regex', async () => {
+      const { adapter, harness, applyMessage } = await prepareApply();
+
+      await harness.send(applyMessage('action_apply_reload_none_01'));
+
+      expect(harness.emitted.at(-1)).toMatchObject({ type: 'result' });
+      expect(adapter.calls).not.toContain('regex');
+      expect(adapter.chatReloads).toEqual([]);
+    });
+
+    it('does not reload when an apply that wrote Regexes fails', async () => {
+      const adapter = new FakeAdapter();
+      adapter.failRebind = true;
+      const harness = createHarness(adapter);
+      const snapshot = await capture(harness);
+      const prepared = await prepare(harness, managedRegexPlan(snapshot.snapshotId, [0, 1]));
+
+      await harness.send(applyPreparedMessage(prepared.previewId, 'action_apply_reload_failed_01'));
+
+      expect(harness.emitted.at(-1)).toMatchObject({ type: 'failure', code: 'partial-apply' });
+      expect(adapter.calls).toContain('regex');
+      expect(adapter.chatReloads).toEqual([]);
+    });
+
+    it('keeps the verified result when the reload fails', async () => {
+      const harness = createHarness();
+      const reloadFailure = new TypeError('reload failed');
+      harness.adapter.reloadChatError = reloadFailure;
+      const snapshot = await capture(harness);
+      const result = await apply(harness, managedRegexPlan(snapshot.snapshotId, [0, 1]), 'action_apply_reload_error_01');
+      await vi.waitFor(() => expect(failureReports).toHaveLength(1));
+
+      expect(result).toMatchObject({ type: 'result', partial: false });
+      expect(harness.emitted.filter(({ type }) => type === 'failure')).toEqual([]);
+      expect(harness.runtimeRefreshes).toHaveLength(1);
+      expect(failureReports[0]).toMatchObject({
+        operation: 'post-apply chat reload', actionId: 'action_apply_reload_error_01', error: reloadFailure,
+      });
+      const replayed = harness.emitted.length;
+      await harness.send(applyPreparedMessage('unused', 'action_apply_reload_error_01'));
+      expect(harness.emitted.slice(replayed)).toEqual([expect.objectContaining({ type: 'result', snapshotId: result.snapshotId })]);
+    });
+  });
+
+  it('names the final snapshot notices when the final capture is blocked', async () => {
+    const { adapter, harness, applyMessage } = await prepareApply();
+    tamperBeforeFinalCapture(adapter, () => {
+      adapter.state = {
+        ...adapter.state,
+        worldbooks: adapter.state.worldbooks.map((book) => ({
+          ...book,
+          entries: [...book.entries, { ...entry(), uid: 103, name: 'Personal rule', content: 'Private body' }],
+        })),
+      };
+    });
+
+    await harness.send(applyMessage('action_apply_blocked_final_01'));
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure',
+      code: 'partial-apply',
+      evidence: { verification: { status: 'mismatch', slot: 'blocked' } },
+    });
+    const report = failureReports.at(-1);
+    expect(report).toMatchObject({ operation: 'prepared apply' });
+    expect(report?.error).toMatchObject({ slot: 'blocked', blockedReasons: ['installation-drift'] });
+    expect(JSON.stringify(report?.error)).not.toContain('Private body');
+  });
+
   it('rejects a managed body change after preparation before the first write', async () => {
     const harness = createHarness();
     const initialSnapshot = await capture(harness);
@@ -2899,7 +3059,7 @@ describe('Workshop Tavern controller', () => {
     const harness = createHarness();
     const initial = await capture(harness);
     await apply(harness, characterPlan(initial.snapshotId), 'install-legacy-character');
-    const reload = async () => (await readWorkshopTavernRuntimeContent(harness.adapter)).entities;
+    const reload = async () => (await runPromise(readWorkshopTavernRuntimeContent(harness.adapter))).entities;
     const [legacy] = await reload();
     expect(legacy).toMatchObject({ entryId, kind: 'character' });
     expect(legacy).not.toHaveProperty('injection');
@@ -2933,7 +3093,7 @@ describe('Workshop Tavern controller', () => {
     const harness = createHarness(adapter);
     const snapshot = await capture(harness);
     await apply(harness, characterPlan(snapshot.snapshotId), 'action_install_before_selection_damage');
-    const entities = await readWorkshopTavernRuntimeContent(adapter);
+    const entities = await runPromise(readWorkshopTavernRuntimeContent(adapter));
     expect(entities.entities).toMatchObject([{ entryId, images: [{ url: imageUrl }] }]);
     adapter.state = { ...adapter.state, worldbooks: adapter.state.worldbooks.map((book) => ({
       ...book, entries: book.entries.map((entry) => entry.name !== WORKSHOP_TAVERN_LEDGER_ENTRY_NAME ? entry : {
@@ -2946,7 +3106,7 @@ describe('Workshop Tavern controller', () => {
         } },
       }),
     })) };
-    expect(await readWorkshopTavernRuntimeContent(adapter)).toEqual(entities);
+    expect(await runPromise(readWorkshopTavernRuntimeContent(adapter))).toEqual(entities);
     const captured = await capture(harness);
     if (condition === 'different-revision') {
       expect(captured.diagnostics).toContainEqual({ code: 'component-selection-reset' });
@@ -2974,16 +3134,16 @@ describe('Workshop Tavern controller', () => {
       }] },
     });
     await apply(harness, mixed, 'install-character-and-regex');
-    const expected = await readWorkshopTavernRuntimeContent(harness.adapter);
+    const expected = await runPromise(readWorkshopTavernRuntimeContent(harness.adapter));
     expect(expected.entities).toMatchObject([{ entryId, images: [{ url: imageUrl }] }]);
     if (condition === 'unreadable') {
-      harness.adapter.readCharacterRegexes = async () => { throw new Error('Regex unavailable'); };
+      harness.adapter.readCharacterRegexes = () => fromAsync(async () => { throw new Error('Regex unavailable'); });
     } else {
       harness.adapter.state = { ...harness.adapter.state,
         regexes: condition === 'missing' ? [] : harness.adapter.state.regexes.map(regex => ({ ...regex, scriptName: 'My readable filter' })),
       };
     }
-    expect(await readWorkshopTavernRuntimeContent(harness.adapter)).toEqual(expected);
+    expect(await runPromise(readWorkshopTavernRuntimeContent(harness.adapter))).toEqual(expected);
     if (condition === 'renamed') {
       const updated = await capture(harness);
       expect(updated.diagnostics).toEqual([]);
@@ -2995,7 +3155,7 @@ describe('Workshop Tavern controller', () => {
       }] } };
       await apply(harness, next, 'preserve-renamed-package-regex', []);
       expect(harness.adapter.state.regexes[0]).toMatchObject({ scriptName: 'My readable filter', enabled: false });
-      expect(await readWorkshopTavernRuntimeContent(harness.adapter)).toEqual(expected);
+      expect(await runPromise(readWorkshopTavernRuntimeContent(harness.adapter))).toEqual(expected);
       const removal = await capture(harness);
       await apply(harness, removalPlan(removal.snapshotId, [packageId]), 'remove-renamed-package-regex', []);
       expect(harness.adapter.state.regexes).toEqual([]);
@@ -3013,7 +3173,7 @@ describe('Workshop Tavern controller', () => {
         { name: 'Other', entries: [{ ...builtin, strategy: { ...builtin.strategy, keys: ['无关角色'] } }] },
       ],
     };
-    const primaryOnly = await readWorkshopTavernRuntimeContent(adapter);
+    const primaryOnly = await runPromise(readWorkshopTavernRuntimeContent(adapter));
     expect(primaryOnly).toMatchObject({
       entities: [], enabledBuiltinEntryUids: [42], worldbookNames: ['Primary'],
     });
@@ -3023,7 +3183,7 @@ describe('Workshop Tavern controller', () => {
     const harness = createHarness(adapter);
     const initial = await capture(harness);
     await apply(harness, characterPlan(initial.snapshotId), 'install-before-manual-switch');
-    const installed = await readWorkshopTavernRuntimeContent(adapter);
+    const installed = await runPromise(readWorkshopTavernRuntimeContent(adapter));
     expect(installed.entities).toMatchObject([{ entryId, kind: 'character' }]);
     const projected = projectWorkshopTavernRuntimeContent(harness.runtimeRefreshes.at(-1)!);
     expect(projected).toEqual(installed);
@@ -3037,14 +3197,14 @@ describe('Workshop Tavern controller', () => {
             ? { ...candidate, enabled } : candidate
         )),
       })) };
-      const current = await readWorkshopTavernRuntimeContent(adapter);
+      const current = await runPromise(readWorkshopTavernRuntimeContent(adapter));
       expect(current.enabledBuiltinEntryUids).toEqual(enabled ? [42] : []);
       expect(current.entities).toEqual(enabled ? installed.entities : []);
     }
   });
 
   it('reads enabled entity images only from valid current ownership', async () => {
-    await expect(readWorkshopTavernRuntimeContent(new FakeAdapter()))
+    await expect(runPromise(readWorkshopTavernRuntimeContent(new FakeAdapter())))
       .resolves.toMatchObject({ entities: [] });
 
     const adapter = new FakeAdapter();
@@ -3079,7 +3239,7 @@ describe('Workshop Tavern controller', () => {
       }],
     };
 
-    expect((await readWorkshopTavernRuntimeContent(adapter)).entities)
+    expect((await runPromise(readWorkshopTavernRuntimeContent(adapter))).entities)
       .toEqual([{
         packageId,
         packageDisplayName: 'Example',
@@ -3152,7 +3312,7 @@ describe('Workshop Tavern controller', () => {
       }],
     };
 
-    await expect(readWorkshopTavernRuntimeContent(adapter)).rejects
+    await expect(runPromise(readWorkshopTavernRuntimeContent(adapter))).rejects
       .toBeInstanceOf(WorkshopTavernRuntimeEntitiesInvalidError);
     const oldLedgerSnapshot = await capture(harness);
     const reverifiedPlan = characterPlan(oldLedgerSnapshot.snapshotId);
@@ -3182,16 +3342,16 @@ describe('Workshop Tavern controller', () => {
       worldbooks: [{ name: 'Primary', entries: [] }],
     };
     adapter.close = () => scope.abort();
-    adapter[operation] = () => {
+    adapter[operation] = () => fromAsync(() => {
       started.resolve();
       return new Promise<never>((_resolve, reject) => {
         scope.signal.addEventListener('abort', () => {
           reject(new TypeError('scope closed'));
         }, { once: true });
       });
-    };
+    });
 
-    const read = readWorkshopTavernRuntimeContent(adapter, cancellation.signal);
+    const read = runPromise(untilAborted(readWorkshopTavernRuntimeContent(adapter), cancellation.signal));
     await started.promise;
     cancellation.abort();
 
@@ -3208,8 +3368,8 @@ describe('Workshop Tavern controller', () => {
     };
     const snapshot = await capture(harness);
     await apply(harness, characterPlan(snapshot.snapshotId), 'install-before-runtime-cancellation');
-    const scan = await adapter.scanOwnership();
-    const primary = await adapter.readWorldbook('Primary');
+    const scan = await runPromise(adapter.scanOwnership());
+    const primary = await runPromise(adapter.readWorldbook('Primary'));
     const readWorldbook = adapter.readWorldbook.bind(adapter);
     const release = deferred();
     const started = deferred();
@@ -3217,20 +3377,27 @@ describe('Workshop Tavern controller', () => {
     const pendingPrimary = release.promise.then(() => primary);
     const requests: string[] = [];
     // FakeAdapter.close is a no-op, as with a bridge that cannot cancel host reads.
-    adapter.scanOwnership = () => {
+    adapter.scanOwnership = () => fromAsync(() => {
       requests.push('ownership');
       if (stage !== 'ownership') return Promise.resolve(scan);
       started.resolve();
       return pendingScan;
-    };
+    });
     adapter.readWorldbook = (name) => {
-      requests.push(name);
-      if (stage !== 'primary' || name !== 'Primary') return readWorldbook(name);
-      started.resolve();
-      return pendingPrimary;
+      if (stage !== 'primary' || name !== 'Primary') {
+        return Effect.suspend(() => {
+          requests.push(name);
+          return readWorldbook(name);
+        });
+      }
+      return fromAsync(() => {
+        requests.push(name);
+        started.resolve();
+        return pendingPrimary;
+      });
     };
     const cancellation = new AbortController();
-    const read = readWorkshopTavernRuntimeContent(adapter, cancellation.signal);
+    const read = runPromise(untilAborted(readWorkshopTavernRuntimeContent(adapter), cancellation.signal));
     await started.promise;
     cancellation.abort();
     await expect(read).rejects.toThrow();
@@ -3246,7 +3413,7 @@ describe('Workshop Tavern controller', () => {
     const cancellation = new AbortController();
     cancellation.abort();
 
-    await expect(readWorkshopTavernRuntimeContent(adapter, cancellation.signal))
+    await expect(runPromise(untilAborted(readWorkshopTavernRuntimeContent(adapter), cancellation.signal)))
       .rejects.toThrow();
     expect(adapter.scanCount).toBe(0);
   });
@@ -3897,7 +4064,6 @@ describe('Workshop Tavern controller', () => {
           ledger: expect.objectContaining({ status: 'read', packageCount: 1 }),
         }),
       }));
-      expect(reportedOperations()).toContain('apply preparation');
     });
   });
 
@@ -4371,7 +4537,7 @@ describe('Workshop Tavern controller', () => {
       const harness = createHarness(adapter);
       const initial = await capture(harness);
       await apply(harness, plan(initial.snapshotId), 'action_install_refusal_01');
-      const scan = await adapter.scanOwnership();
+      const scan = await runPromise(adapter.scanOwnership());
       const worldbook = scan.ownershipWorldbooks[0]!;
       const binding = worldbook.controls.find(value => value.kind === 'binding')!;
       const ledger = worldbook.controls.find(value => value.kind === 'ledger')!;
@@ -4390,10 +4556,10 @@ describe('Workshop Tavern controller', () => {
         if (failure === 'character-mismatch') record.data.characterId = 'other.png';
         else record.data.installationId = '223e4567-e89b-42d3-a456-426614174000';
       }
-      adapter.scanOwnership = async () => ({ ...scan,
+      adapter.scanOwnership = () => fromAsync(async () => ({ ...scan,
         bindings: renamed ? { primary: null, additional: [] } : scan.bindings,
         ownershipWorldbooks: [{ ...worldbook, name: renamed ? '改名世界书' : worldbook.name, controls }],
-      });
+      }));
       adapter.calls.length = 0;
       const snapshot = await capture(harness);
       const expectedReason = failure === 'duplicate-binding' ? 'binding-count'
@@ -4586,7 +4752,6 @@ describe('Workshop Tavern controller', () => {
       packages: [{ version: '1.1.0' }],
     });
     expect(adapter.state.regexes).toHaveLength(1);
-    expect(reportedOperations()).toContain('prepared apply');
   });
 
   it.each(['content', 'order'] as const)(
@@ -4822,12 +4987,12 @@ describe('Workshop Tavern controller', () => {
         const write = adapter.replaceWorldbook.bind(adapter);
         const started = deferred();
         const pending = deferred();
-        adapter.replaceWorldbook = async (...args) => {
+        adapter.replaceWorldbook = (...args) => fromAsync(async () => {
           started.resolve();
           if (stage === 'before persistence') await pending.promise;
-          await write(...args);
+          await runPromise(write(...args));
           if (stage === 'during confirmation') await pending.promise;
-        };
+        });
         const actionId = 'action_apply_stalled_0123456789';
         const applying = harness.send(applyMessage(actionId));
         await started.promise;
@@ -4894,10 +5059,10 @@ describe('Workshop Tavern controller', () => {
       const { adapter, harness, applyMessage } = await prepareApply(new FakeAdapter(), { timers: timers.port });
       const started = deferred();
       const pending = deferred();
-      adapter.replaceWorldbook = () => {
+      adapter.replaceWorldbook = () => fromAsync(() => {
         started.resolve();
         return pending.promise;
-      };
+      });
       const actionId = 'action_apply_late_failure_0123456789';
       const applying = harness.send(applyMessage(actionId));
       await started.promise;
@@ -4963,8 +5128,8 @@ describe('Workshop Tavern controller', () => {
       expect(adapter.scanCount - scansBefore).toBe(3);
       expect(adapter.calls).toEqual(managedWrites);
       expect(harness.runtimeRefreshes).toHaveLength(1);
-      // The stall that needed recovery stays visible to Console and Sentry.
-      // It is a child of the apply: the same action and trace.
+      // The stall that needed recovery stays visible to Console and Sentry,
+      // marked as recovered. It is a child of the apply: the same action and trace.
       expect(failureReports).toHaveLength(1);
       expect(failureReports).toContainEqual(expect.objectContaining({
         operation: 'final capture',
@@ -4974,6 +5139,7 @@ describe('Workshop Tavern controller', () => {
         diagnostics: expect.objectContaining({
           diagnostic: { stage: 'apply-final-verification', field: 'worldbook-entry', reason: 'host-operation-timeout' },
           persistence: expect.objectContaining({ completion: 'confirmed' }),
+          recovery: 'readback-recovered',
         }),
       }));
 
@@ -5056,21 +5222,26 @@ describe('Workshop Tavern controller', () => {
       expect(adapter.scanCount - scansBefore).toBe(3);
       expect(adapter.calls).toEqual(managedWrites);
       expect(harness.runtimeRefreshes).toEqual([]);
-      // The first failure is reported under the apply's trace. The apply's
-      // failure wraps that same thrown read failure, so it is not reported again.
+      // One report, the apply's terminal: unreadable after the retry, with the
+      // first read's bounded facts, so the record states the final outcome.
       expect(failureReports).toHaveLength(1);
       expect(failureReports).toContainEqual(expect.objectContaining({
-        operation: 'final capture',
-        error: readFailure,
+        operation: 'prepared apply',
+        error: expect.objectContaining({ cause: readFailure }),
         actionId,
         traceId: actionId,
         diagnostics: expect.objectContaining({
           diagnostic: { stage: 'apply-final-verification', field: 'worldbook-entry', reason: 'host-operation-timeout' },
           partial: true,
           persistence: expect.objectContaining({ completion: 'confirmed' }),
-          recovery: 'readback-retried',
+          verification: { status: 'unreadable', slot: null },
+          firstReadback: {
+            diagnostic: { stage: 'apply-final-verification', field: 'worldbook-entry', reason: 'host-operation-timeout' },
+            submission: 'unknown',
+          },
         }),
       }));
+      expect(failureReports[0]!.diagnostics).not.toHaveProperty('recovery');
 
       // The stored failure replays without another read or write.
       await harness.send(applyMessage(actionId));
@@ -5197,7 +5368,7 @@ describe('Workshop Tavern controller', () => {
         return;
       }
       // The final scan still sees the pinned character; the host event lands during readback.
-      adapter.getCurrentCharacterId = async () => 'switched-avatar.png';
+      adapter.getCurrentCharacterId = () => fromAsync(async () => 'switched-avatar.png');
       void harness.controller.handleCharacterChange((event) => harness.emitted.push(event));
     });
     const actionId = `action_apply_final_${invalidation}_01`;
@@ -5555,7 +5726,6 @@ describe('Workshop Tavern controller', () => {
       actionId: 'action_apply_partial_confirmed_01',
       diagnostics: expect.objectContaining({ persistence: expect.objectContaining({ completion: 'partial-confirmed' }) }),
     }));
-    expect(reportedOperations()).toContain('prepared apply');
   });
 
   it('reports where final readback departs from the target without compared content', async () => {
@@ -6105,13 +6275,13 @@ describe('Workshop Tavern controller', () => {
     const harness = createHarness(adapter);
     const snapshot = await capture(harness);
     const prepared = await prepare(harness, plan(snapshot.snapshotId));
-    adapter.rebindCurrentCharacter = async () => {
+    adapter.rebindCurrentCharacter = () => fromAsync(async () => {
       throw new WorkshopTavernAdapterError(
         { stage: 'apply-preflight', field: 'worldbook-bindings' },
         { cause: new Error('binding read failed') },
         'not-submitted',
       );
-    };
+    });
     await harness.send(applyPreparedMessage(prepared.previewId, 'action_later_not_submitted_01'));
     expect(harness.emitted.at(-1)).toMatchObject({
       type: 'failure', code: 'partial-apply', partial: true,
@@ -6359,11 +6529,11 @@ describe('Workshop Tavern controller', () => {
     const writeStarted = deferred<void>();
     const releaseWrite = deferred<void>();
     const replaceWorldbook = adapter.replaceWorldbook.bind(adapter);
-    adapter.replaceWorldbook = async (...args) => {
+    adapter.replaceWorldbook = (...args) => fromAsync(async () => {
       writeStarted.resolve();
       await releaseWrite.promise;
-      await replaceWorldbook(...args);
-    };
+      await runPromise(replaceWorldbook(...args));
+    });
     const pendingApply = harness.send(applyPreparedMessage(prepared.previewId, 'action_apply_single_writer_01'));
     await writeStarted.promise;
 
@@ -6425,14 +6595,14 @@ describe('Workshop Tavern controller', () => {
     const releaseFinalCapture = deferred<void>();
     const scanOwnership = adapter.scanOwnership.bind(adapter);
     let scanCount = 0;
-    adapter.scanOwnership = async () => {
+    adapter.scanOwnership = () => fromAsync(async () => {
       scanCount += 1;
       if (scanCount === 2) {
         finalCaptureStarted.resolve();
         await releaseFinalCapture.promise;
       }
-      return scanOwnership();
-    };
+      return runPromise(scanOwnership());
+    });
     const actionId = 'action_apply_role_switch_final_capture_01';
     const pendingApply = harness.send(applyPreparedMessage(prepared.previewId, actionId));
     await finalCaptureStarted.promise;

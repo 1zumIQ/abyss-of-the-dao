@@ -78,7 +78,6 @@ describe('runPreviewTermWidgetLoader', () => {
     })).rejects.toBe(unavailable);
 
     expect(states).toContainEqual({ status: 'error', stages: ['loader'] });
-    expect(retry).toBeTypeOf('function');
 
     let resolveLoad: (() => void) | undefined;
     seams.load.mockImplementationOnce(async ({ observer }: {

@@ -24,6 +24,8 @@ import {
   isAuthenticPrivateImageBlobPathname,
 } from '@daoyuan/blob/workshop';
 import { and, eq, sql } from 'drizzle-orm';
+import * as Effect from 'effect/Effect';
+import { awaitPort, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 import {
   reviewPersistenceFailure,
@@ -43,7 +45,7 @@ type ReviewReleaseAssetStorageSource = Extract<
   Readonly<{ kind: 'release_asset' }>
 >;
 
-async function readReleaseAssetSource(
+const readReleaseAssetSource = Effect.fn('review.read-release-asset-source')(function* (
   transaction: WorkshopDatabaseTransaction,
   input: Readonly<{
     packageRecordId: string;
@@ -53,8 +55,8 @@ async function readReleaseAssetSource(
       environment: 'preview' | 'production';
     }>;
   }>,
-): Promise<ReviewReleaseAssetStorageSource | null> {
-  const source = await readVerifiedPackageReleaseAssetIdentity(transaction, {
+): Effect.fn.Return<ReviewReleaseAssetStorageSource | null, unknown> {
+  const source = yield* readVerifiedPackageReleaseAssetIdentity(transaction, {
     packageRecordId: input.packageRecordId,
     releaseId: input.releaseId,
     assetId: input.assetId,
@@ -62,19 +64,19 @@ async function readReleaseAssetSource(
     frozen: input.frozen,
   });
   return source ? projectReviewReleaseAssetStorageSource(source) : null;
-}
+});
 
 /**
  * One image's entry of the frozen submission content and the rows that say
  * where its bytes live. The content, snapshot and report envelopes stay in
  * the database: the entry alone binds the preview to its frozen image.
  */
-async function readFrozenAssetRow(
+const readFrozenAssetRow = Effect.fn('review.read-frozen-asset-row')(function* (
   transaction: WorkshopDatabaseTransaction,
   submissionId: string,
   assetId: string,
 ) {
-  const [row] = await transaction.select({
+  const [row] = yield* awaitPort(transaction.select({
     packageRecordId: workshopSubmissions.packageRecordId,
     baseReleaseId: workshopPackageVersionWorkflows.baseReleaseId,
     schemaVersion: sql<unknown>`${workshopValidationRuns.submissionCandidateEnvelope} -> 'schemaVersion'`,
@@ -93,19 +95,19 @@ async function readFrozenAssetRow(
   ).leftJoin(
     workshopReleasePublications,
     eq(workshopReleasePublications.submissionId, workshopSubmissions.submissionId),
-  ).where(eq(workshopSubmissions.submissionId, submissionId));
+  ).where(eq(workshopSubmissions.submissionId, submissionId)));
   return row;
-}
+});
 
-async function readSubmissionAsset(
+const readSubmissionAsset = Effect.fn('review.read-submission-asset')(function* (
   transaction: WorkshopDatabaseTransaction,
   submission: ReviewSubmissionAccessRead,
   assetId: string,
-): Promise<ReviewPersistenceResult<ReviewSubmissionAssetRead>> {
+): Effect.fn.Return<ReviewPersistenceResult<ReviewSubmissionAssetRead>, unknown> {
   // The caller's access read found this live submission visible in this
   // transaction; only the image's frozen identity and its storage remain.
   const { submissionId } = submission.queueItem;
-  const row = await readFrozenAssetRow(transaction, submissionId, assetId);
+  const row = yield* readFrozenAssetRow(transaction, submissionId, assetId);
   if (!row) return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
   const entry = decodeFrozenSubmissionAssetEntry(row.schemaVersion, row.asset);
   if (!entry.ok) {
@@ -119,7 +121,7 @@ async function readSubmissionAsset(
     if (source.assetId !== assetId || row.baseReleaseId !== source.releaseId) {
       return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
     }
-    const storageSource = await readReleaseAssetSource(transaction, {
+    const storageSource = yield* readReleaseAssetSource(transaction, {
       packageRecordId,
       releaseId: source.releaseId,
       assetId,
@@ -135,13 +137,13 @@ async function readSubmissionAsset(
     }));
   }
 
-  const releasedTo = async (releaseId: string | null) => {
-    const storageSource = releaseId === null ? null : await readReleaseAssetSource(transaction, {
+  const releasedTo = Effect.fn('review.released-to')(function* (releaseId: string | null) {
+    const storageSource = releaseId === null ? null : (yield* readReleaseAssetSource(transaction, {
       packageRecordId,
       releaseId,
       assetId,
       frozen: source,
-    });
+    }));
     if (storageSource === null) {
       return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
     }
@@ -150,12 +152,12 @@ async function readSubmissionAsset(
       assetId,
       source: storageSource,
     }));
-  };
+  });
   // A succeeded publication released the draft image into its release.
-  if (row.publicationStatus === 'succeeded') return releasedTo(row.plannedReleaseId);
+  if (row.publicationStatus === 'succeeded') return yield* releasedTo(row.plannedReleaseId);
 
   const assetRecordId = assetId.slice('asset_'.length);
-  const [storage] = await transaction.select({
+  const [storage] = yield* awaitPort(transaction.select({
     referenceBlobId: workshopSubmissionPrivateImageReferences.blobId,
     privateObjectId: workshopPrivateImageObjects.privateObjectId,
     packageRecordId: workshopPrivateImageObjects.packageRecordId,
@@ -180,10 +182,10 @@ async function readSubmissionAsset(
   ).where(and(
     eq(workshopSubmissionPrivateImageReferences.submissionId, submissionId),
     eq(workshopSubmissionPrivateImageReferences.assetId, assetRecordId),
-  ));
+  )));
   // A rejected Submission's image leaves once its revision published it unchanged.
   if (!storage) {
-    return releasedTo(await readRevisionReleaseId(transaction, { packageRecordId, submissionId }));
+    return yield* releasedTo((yield* readRevisionReleaseId(transaction, { packageRecordId, submissionId })));
   }
   if (storage.etag === null || storage.packageRecordId === null) {
     return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
@@ -232,9 +234,9 @@ async function readSubmissionAsset(
       height: source.height,
     }),
   }));
-}
+});
 
 export function createDrizzleWorkshopReviewAssetPersistence():
 WorkshopReviewAssetPersistence<WorkshopDatabaseTransaction> {
-  return Object.freeze({ readSubmissionAsset });
+  return Object.freeze({ readSubmissionAsset: promiseFunction(readSubmissionAsset) });
 }

@@ -2,6 +2,8 @@ import 'server-only';
 
 import { createHash } from 'node:crypto';
 
+import * as Effect from 'effect/Effect';
+
 import {
   attachedNormalizedImageSchemaV1,
   cancelledImageUploadSchemaV1,
@@ -14,10 +16,12 @@ import { assetIdSchema, type AssetId } from '@daoyuan/domain/mod-content/primiti
 import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import { v7 as uuidV7 } from 'uuid';
 
+import { promiseFunction } from '@daoyuan/effect-kit/ports';
+
 import {
   deferCommittedCleanupOutbox,
+  imagePersistenceStep,
   runCommittedImageMutation,
-  unwrapImagePersistenceResult,
   type WorkshopCleanupOutboxDeferrer,
   type WorkshopImageClock,
   type WorkshopImageIdGenerator,
@@ -80,71 +84,78 @@ export function createWorkshopImageAttachmentOperations<Transaction>(
     now = () => new Date(),
   } = options;
 
-  return Object.freeze({
-    async cancelUpload(request, command, environment) {
-      const mutation = await runCommittedImageMutation(
-        requestIdentity,
-        request,
-        environment,
-        async (actor, transaction) => {
-          const cancelled = unwrapImagePersistenceResult(
-            await persistence.cancelUpload(transaction, {
-              actor,
-              environment: deploymentEnvironment,
-              uploadIntentId: command.data.uploadIntentId,
-              cancelledAt: now(),
-              gcOutboxId: generateId(),
-            }),
-          );
-          return Object.freeze({
-            value: cancelledImageUploadSchemaV1.parse({
-              schemaVersion: 1,
-              data: {
-                uploadIntentId: cancelled.uploadIntentId,
-                status: 'expired',
-              },
-            }),
-            gcOutboxId: cancelled.gcOutboxId,
-          });
-        },
-      );
-      deferCommittedCleanupOutbox(mutation.gcOutboxId, deferCleanupOutbox);
-      return mutation.value;
-    },
+  const cancelUpload = Effect.fn('assets.cancel-image-upload')(function* (
+    request: Request,
+    command: CancelImageUploadCommandV1,
+    environment?: Readonly<Record<string, string | undefined>>,
+  ) {
+    const mutation = yield* runCommittedImageMutation(
+      requestIdentity,
+      request,
+      environment,
+      (actor, transaction) => Effect.map(
+        imagePersistenceStep(() => persistence.cancelUpload(transaction, {
+          actor,
+          environment: deploymentEnvironment,
+          uploadIntentId: command.data.uploadIntentId,
+          cancelledAt: now(),
+          gcOutboxId: generateId(),
+        })),
+        (cancelled) => Object.freeze({
+          value: cancelledImageUploadSchemaV1.parse({
+            schemaVersion: 1,
+            data: {
+              uploadIntentId: cancelled.uploadIntentId,
+              status: 'expired',
+            },
+          }),
+          gcOutboxId: cancelled.gcOutboxId,
+        }),
+      ),
+    );
+    deferCommittedCleanupOutbox(mutation.gcOutboxId, deferCleanupOutbox);
+    return mutation.value;
+  });
 
-    async attachImage(request, command, environment) {
-      const mutation = await runCommittedImageMutation(
-        requestIdentity,
-        request,
-        environment,
-        async (actor, transaction) => {
-          const operation = command.data.operation.kind === 'create'
-            ? { ...command.data.operation, assetId: asAssetId(generateId) }
-            : command.data.operation;
-          const persisted = unwrapImagePersistenceResult(
-            await persistence.attachImage(transaction, {
-              actor,
-              environment: deploymentEnvironment,
-              draftId: command.data.draftId,
-              uploadIntentId: command.data.uploadIntentId,
-              expectedRevision: command.data.expectedRevision,
-              operation,
-              mutationFingerprint: attachMutationFingerprint(command.data),
-              attachedAt: now(),
-              gcOutboxId: generateId(),
-            }),
-          );
-          return Object.freeze({
-            value: attachedNormalizedImageSchemaV1.parse({
-              schemaVersion: 1,
-              data: { ...persisted.attachment, status: 'attached' },
-            }),
-            gcOutboxId: persisted.gcOutboxId,
-          });
-        },
-      );
-      deferCommittedCleanupOutbox(mutation.gcOutboxId, deferCleanupOutbox);
-      return mutation.value;
-    },
+  const attachImage = Effect.fn('assets.attach-image')(function* (
+    request: Request,
+    command: AttachNormalizedImageCommandV1,
+    environment?: Readonly<Record<string, string | undefined>>,
+  ) {
+    const mutation = yield* runCommittedImageMutation(
+      requestIdentity,
+      request,
+      environment,
+      (actor, transaction) => Effect.gen(function* () {
+        const operation = command.data.operation.kind === 'create'
+          ? { ...command.data.operation, assetId: asAssetId(generateId) }
+          : command.data.operation;
+        const persisted = yield* imagePersistenceStep(() => persistence.attachImage(transaction, {
+          actor,
+          environment: deploymentEnvironment,
+          draftId: command.data.draftId,
+          uploadIntentId: command.data.uploadIntentId,
+          expectedRevision: command.data.expectedRevision,
+          operation,
+          mutationFingerprint: attachMutationFingerprint(command.data),
+          attachedAt: now(),
+          gcOutboxId: generateId(),
+        }));
+        return Object.freeze({
+          value: attachedNormalizedImageSchemaV1.parse({
+            schemaVersion: 1,
+            data: { ...persisted.attachment, status: 'attached' },
+          }),
+          gcOutboxId: persisted.gcOutboxId,
+        });
+      }),
+    );
+    deferCommittedCleanupOutbox(mutation.gcOutboxId, deferCleanupOutbox);
+    return mutation.value;
+  });
+
+  return Object.freeze({
+    cancelUpload: promiseFunction(cancelUpload),
+    attachImage: promiseFunction(attachImage),
   });
 }

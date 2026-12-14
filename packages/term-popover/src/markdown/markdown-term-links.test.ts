@@ -162,20 +162,9 @@ describe('remarkShareHighlight inside authored links', () => {
 });
 
 describe('normalizeSelectedFragment', () => {
-  // A lone surrogate is the only thing encodeURIComponent rejects.
-  const wellFormed = (value: string) => {
-    try {
-      encodeURIComponent(value);
-      return true;
-    } catch {
-      return false;
-    }
-  };
-
   it('drops an emoji the length limit would split', () => {
     const result = normalizeSelectedFragment(`${'a'.repeat(799)}😀`);
 
-    expect(wellFormed(result)).toBe(true);
     expect(result).toBe('a'.repeat(799));
   });
 

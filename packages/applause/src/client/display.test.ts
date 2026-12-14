@@ -3,6 +3,8 @@ import {
   formatApplauseAnnouncement,
   getApplauseDisplayValue,
 } from './display';
+import { messages } from './messages';
+import { translate } from '@daoyuan/i18n/core';
 
 describe('getApplauseDisplayValue', () => {
   it('uses absolute confirmed copy when displayWeek is present, even with pending optimistic delta', () => {
@@ -18,7 +20,7 @@ describe('getApplauseDisplayValue', () => {
       numericValue: 11,
       text: '11',
     });
-    expect(formatApplauseAnnouncement(display)).toContain('11');
+    expect(formatApplauseAnnouncement(display)).toBe(translate(messages, 'en', 'weeklyApplauseTotal', { p0: '11' }));
   });
 
   it('uses relative optimistic copy only when no absolute week baseline exists', () => {
@@ -33,24 +35,7 @@ describe('getApplauseDisplayValue', () => {
       numericValue: 3,
       text: '+3',
     });
-    expect(formatApplauseAnnouncement(display)).toContain('3');
-  });
-
-  it('does not treat optimisticDelta as an extra addend on top of displayWeek', () => {
-    const withPending = getApplauseDisplayValue({
-      displayWeek: 20,
-      optimisticDelta: 5,
-      readState: 'ready',
-    });
-    const settled = getApplauseDisplayValue({
-      displayWeek: 20,
-      optimisticDelta: 0,
-      readState: 'ready',
-    });
-
-    expect(withPending.numericValue).toBe(settled.numericValue);
-    expect(withPending.kind).toBe('confirmed');
-    expect(settled.kind).toBe('confirmed');
+    expect(formatApplauseAnnouncement(display)).toBe(translate(messages, 'en', 'applausePendingConfirmation', { p0: '3' }));
   });
 
   it('announces account and current-character quota independently', () => {

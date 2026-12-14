@@ -1,3 +1,7 @@
+import * as Effect from 'effect/Effect';
+
+import { awaitPort } from '@daoyuan/effect-kit/ports';
+
 type Box = { x: number; y: number; width: number; height: number };
 
 export type CoverLayout = {
@@ -12,14 +16,16 @@ function frameChildren(element: HTMLElement): HTMLElement[] {
   });
 }
 
+const isCancelledMotion = (error: unknown) => error instanceof DOMException && error.name === 'AbortError';
+
 /**
- * The rejection handler for an animation's `finished`: it rejects with an
- * `AbortError` when the animation is cancelled, which means a newer motion or
+ * Settles a motion's `finished` that failed because the animation was
+ * cancelled: it fails with an `AbortError` then, which means a newer motion or
  * an unmount took over. Anything else is a failure and propagates.
  */
-export function ignoreCancelledMotion(error: unknown): void {
-  if (error instanceof DOMException && error.name === 'AbortError') return;
-  throw error;
+export function ignoreCancelledMotion<A>(motion: Effect.Effect<A, unknown>): Effect.Effect<A | void, unknown> {
+  // A cancelled motion was replaced or unmounted on purpose: nothing failed.
+  return motion.pipe(Effect.catchIf(isCancelledMotion, () => Effect.void));
 }
 
 export function captureCoverLayout(dialog: HTMLElement): CoverLayout {
@@ -109,9 +115,11 @@ export function animateCoverMotion(dialog: HTMLElement, before: CoverLayout, dur
     for (const animation of animations) animation.cancel();
     for (const [node, origin] of origins) node.style.transformOrigin = origin;
   };
-  const finished = Promise.all(animations.map((animation) => animation.finished)).then(
-    () => { cancel(); },
-    (error: unknown) => { cancel(); throw error; },
-  );
+  // The caller forks it at once; the first failed animation stops the others.
+  const finished: Effect.Effect<void, unknown> = Effect.forEach(
+    animations,
+    (animation) => awaitPort(animation.finished),
+    { concurrency: 'unbounded', discard: true },
+  ).pipe(Effect.ensuring(Effect.sync(cancel)));
   return { cancel, finished };
 }

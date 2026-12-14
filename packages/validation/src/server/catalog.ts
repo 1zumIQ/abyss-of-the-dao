@@ -5,6 +5,9 @@ import {
   type TrustedCatalogSnapshotDataV2,
 } from '@daoyuan/domain/resolution/contracts';
 import { WorkshopValidationError } from '@daoyuan/validation/domain';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 import { deepFreeze } from './deep-freeze';
 import { sha256CanonicalJson } from './canonical';
@@ -45,11 +48,11 @@ function freezeEnvelope(
 export function createWorkshopValidationCatalogPort<Transaction>(
   load: (transaction: Transaction) => unknown | Promise<unknown>,
 ): WorkshopValidationCatalogPort<Transaction> {
-  return createWorkshopValidationCatalogPortFromTrustedCatalog(async (transaction) => (
-    trustedCatalogSnapshotCodec.currentSchema.parse({
+  return createWorkshopValidationCatalogPortFromTrustedCatalog((transaction) => runPromise(
+    portStep(() => load(transaction)).pipe(Effect.map((data) => trustedCatalogSnapshotCodec.currentSchema.parse({
       schemaVersion: trustedCatalogSnapshotCodec.schemaVersion,
-      data: await load(transaction),
-    }).data
+      data,
+    }).data)),
   ));
 }
 
@@ -58,20 +61,19 @@ export function createWorkshopValidationCatalogPortFromTrustedCatalog<Transactio
   load: (transaction: Transaction) => TrustedCatalogSnapshotDataV2 | Promise<TrustedCatalogSnapshotDataV2>,
 ): WorkshopValidationCatalogPort<Transaction> {
   return Object.freeze({
-    async readCurrent(transaction) {
-      try {
-        return freezeEnvelope({
-          schemaVersion: trustedCatalogSnapshotCodec.schemaVersion,
-          data: await load(transaction),
-        });
-      } catch (error) {
-        if (error instanceof WorkshopValidationError) throw error;
-        throw new WorkshopValidationError(
-          'CATALOG_SNAPSHOT_FAILED',
-          'The current trusted Workshop catalog could not be frozen',
-          { cause: error },
-        );
-      }
-    },
+    readCurrent: promiseFunction((transaction: Transaction) => portStep(() => load(transaction)).pipe(
+      Effect.map((data) => freezeEnvelope({
+        schemaVersion: trustedCatalogSnapshotCodec.schemaVersion,
+        data,
+      })),
+      Effect.catchDefect(Effect.fail),
+      Effect.mapError((error) => error instanceof WorkshopValidationError
+        ? error
+        : new WorkshopValidationError(
+            'CATALOG_SNAPSHOT_FAILED',
+            'The current trusted Workshop catalog could not be frozen',
+            { cause: error },
+          )),
+    )),
   });
 }

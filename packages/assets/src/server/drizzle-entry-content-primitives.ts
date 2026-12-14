@@ -12,6 +12,8 @@ import {
   type WorkshopStoredEntryResourceKind,
 } from '@daoyuan/database/workshop/schema';
 import { and, eq, inArray, ne } from 'drizzle-orm';
+import * as Effect from 'effect/Effect';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 /** The private-resource kind each Regex/script entry kind is stored as. */
 export const ENTRY_RESOURCE_KIND = Object.freeze({
@@ -42,12 +44,12 @@ const LIVE_OBJECT_STATES = ['planned', 'active', 'pending_delete'] as const;
  * enter GC. Its own expiry settles the object later. Callers hold the object
  * row lock, which upload resolution also takes, so the answer cannot go stale.
  */
-export async function entryContentObjectHeldByReadyUpload(
+export const entryContentObjectHeldByReadyUpload = Effect.fn('assets.entry-content-object-held-by-ready-upload')(function* (
   transaction: WorkshopDatabaseTransaction,
   privateObjectId: string,
   exceptUploadIntentId?: string,
-): Promise<boolean> {
-  const [held] = await transaction
+): Effect.fn.Return<boolean, unknown> {
+  const [held] = yield* awaitPort(transaction
     .select({ uploadIntentId: workshopImageUploadIntents.uploadIntentId })
     .from(workshopImageUploadIntents)
     .where(and(
@@ -57,12 +59,12 @@ export async function entryContentObjectHeldByReadyUpload(
         ? undefined
         : ne(workshopImageUploadIntents.uploadIntentId, exceptUploadIntentId),
     ))
-    .limit(1);
+    .limit(1));
   return held !== undefined;
-}
+});
 
 /** Locks the package's live object holding these canonical bytes, if any. */
-export async function lockLiveEntryContentObject(
+export const lockLiveEntryContentObject = Effect.fn('assets.lock-live-entry-content-object')(function* (
   transaction: WorkshopDatabaseTransaction,
   record: Readonly<{
     environment: 'preview' | 'production';
@@ -71,7 +73,7 @@ export async function lockLiveEntryContentObject(
     sha256: string;
   }>,
 ) {
-  const [existing] = await transaction
+  const [existing] = yield* awaitPort(transaction
     .select()
     .from(workshopPrivateImageObjects)
     .where(and(
@@ -81,12 +83,12 @@ export async function lockLiveEntryContentObject(
       eq(workshopPrivateImageObjects.sha256, record.sha256),
       inArray(workshopPrivateImageObjects.state, LIVE_OBJECT_STATES),
     ))
-    .for('update');
+    .for('update'));
   return existing;
-}
+});
 
 /** Plans the object an entry-content upload is about to write. */
-export async function insertPlannedEntryContentObject(
+export const insertPlannedEntryContentObject = Effect.fn('assets.insert-planned-entry-content-object')(function* (
   transaction: WorkshopDatabaseTransaction,
   record: Readonly<{
     privateObjectId: string;
@@ -102,8 +104,8 @@ export async function insertPlannedEntryContentObject(
     contentVersion: number;
     plannedAt: Date;
   }>,
-): Promise<void> {
-  await transaction.insert(workshopPrivateImageObjects).values({
+): Effect.fn.Return<void, unknown> {
+  yield* awaitPort(transaction.insert(workshopPrivateImageObjects).values({
     privateObjectId: record.privateObjectId,
     sourceUploadIntentId: record.uploadIntentId,
     ownerProfileId: record.ownerProfileId,
@@ -120,5 +122,5 @@ export async function insertPlannedEntryContentObject(
     entryContentVersion: record.contentVersion,
     createdAt: record.plannedAt,
     updatedAt: record.plannedAt,
-  });
-}
+  }));
+});

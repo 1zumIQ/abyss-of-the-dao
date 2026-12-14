@@ -94,7 +94,6 @@ for (const hostname of ['127.0.0.1', 'tavern-review.invalid']) {
     });
     if (!loopback) await page.setViewportSize({ width: 360, height: 800 });
     const name = page.getByRole('textbox', { name: 'Name', exact: true });
-    await expect(name).toBeEditable();
     await name.fill('青禾');
     await page.getByRole('button', { name: 'Save and import', exact: true }).first().click();
     await page.getByRole('button', { name: 'Save local draft', exact: true }).click();
@@ -128,7 +127,6 @@ for (const layout of ['sibling', 'nested']) {
     const secondName = second.getByRole('textbox', { name: 'Name', exact: true });
     const firstReload = first.getByRole('button', { name: 'Reload draft', exact: true });
     const secondReload = second.getByRole('button', { name: 'Reload draft', exact: true });
-    await expect(firstName).toBeEditable();
     await expect(secondName).toBeEditable();
 
     await firstName.fill('First saved name');

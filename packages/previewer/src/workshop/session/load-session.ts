@@ -1,5 +1,9 @@
 'use client';
 
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import {
   listMissingEmbedCapabilities,
   readEmbedCapabilities,
@@ -45,45 +49,39 @@ const WORKSHOP_PREVIEW_REQUIRED_CAPABILITIES = Object.freeze([
   'cryptoRandomValues',
 ] as const satisfies readonly EmbedCapability[]);
 
-export async function loadBrowserWorkshopPreviewSession(input: Readonly<{
+export function loadBrowserWorkshopPreviewSession(input: Readonly<{
   capabilities: EmbedCapabilities;
   loadModule(): Promise<WorkshopPreviewSessionModule>;
   loadWorkerFactory(): Promise<WorkshopPreviewWorkerFactory>;
   loadRegistryResourceReader(): Promise<WorkshopPreviewRegistryResourceReader>;
   registryBytes: WorkshopPreviewRegistryBytesPort;
 }>): Promise<WorkshopPreviewSession> {
-  const missingCapabilities = listMissingEmbedCapabilities(
-    input.capabilities,
-    WORKSHOP_PREVIEW_REQUIRED_CAPABILITIES,
-  );
-  if (missingCapabilities.length > 0) {
-    throw new WorkshopPreviewBootstrapError('browser-capabilities', { missingCapabilities });
-  }
+  return runPromise(Effect.gen(function* () {
+    const missingCapabilities = listMissingEmbedCapabilities(
+      input.capabilities,
+      WORKSHOP_PREVIEW_REQUIRED_CAPABILITIES,
+    );
+    if (missingCapabilities.length > 0) {
+      return yield* Effect.fail(new WorkshopPreviewBootstrapError('browser-capabilities', { missingCapabilities }));
+    }
 
-  let sessionModule: WorkshopPreviewSessionModule;
-  let workerFactory: WorkshopPreviewWorkerFactory;
-  let registryResourceReader: WorkshopPreviewRegistryResourceReader;
-  try {
-    [sessionModule, workerFactory, registryResourceReader] = await Promise.all([
+    const [sessionModule, workerFactory, registryResourceReader] = yield* portStep(() => Promise.all([
       input.loadModule(),
       input.loadWorkerFactory(),
       input.loadRegistryResourceReader(),
-    ]);
-  } catch (error) {
-    throw new WorkshopPreviewBootstrapError('session-module-load', {
+    ])).pipe(Effect.mapError((error) => new WorkshopPreviewBootstrapError('session-module-load', {
       cause: error,
-    });
-  }
+    })));
 
-  try {
-    return sessionModule.createBrowserWorkshopPreviewSession(
-      input.registryBytes,
-      workerFactory,
-      registryResourceReader,
-    );
-  } catch (error) {
-    throw new WorkshopPreviewBootstrapError('session-create', { cause: error });
-  }
+    return yield* Effect.try({
+      try: () => sessionModule.createBrowserWorkshopPreviewSession(
+        input.registryBytes,
+        workerFactory,
+        registryResourceReader,
+      ),
+      catch: (error) => new WorkshopPreviewBootstrapError('session-create', { cause: error }),
+    });
+  }));
 }
 
 /**

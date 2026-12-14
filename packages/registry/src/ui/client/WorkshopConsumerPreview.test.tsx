@@ -188,4 +188,17 @@ describe('consumer preview login and request lifecycle', () => {
     expect(auth.state.requests[0]?.init?.signal?.aborted).toBe(true);
     await act(async () => pending.resolve(Response.json(asset())));
   });
+
+  it('cancels the request when the iframe unmounts while the body is still being read', async () => {
+    const bodyRead = deferred<void>();
+    // Headers arrived; the JSON body never finishes.
+    reply({ ok: true, status: 200, json: () => { bodyRead.resolve(); return new Promise(() => undefined); } } as unknown as Response);
+    const view = render(<WorkshopConsumerPreview entry={entry} />);
+    await act(async () => bodyRead.promise);
+    expect(auth.state.requests[0]?.init?.signal?.aborted).toBe(false);
+
+    view.unmount();
+
+    expect(auth.state.requests[0]?.init?.signal?.aborted).toBe(true);
+  });
 });

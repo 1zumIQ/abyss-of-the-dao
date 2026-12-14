@@ -239,7 +239,6 @@ describe('safe Workshop migration runner', () => {
     const timeoutOperations = session.operations.filter(
       ({ text }) => text.startsWith('SELECT set_config'),
     );
-    expect(timeoutOperations).toHaveLength(2);
     expect(timeoutOperations.map(({ values }) => values)).toEqual([
       ['5s', '5min', '30s', '15min'],
       ['5s', '5min', '30s', '15min'],

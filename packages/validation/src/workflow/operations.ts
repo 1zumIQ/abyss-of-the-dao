@@ -7,6 +7,9 @@ import {
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import type { WorkshopValidationService } from '@daoyuan/validation/server/service';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 export class ValidationWorkflowRetryError extends Error {
   readonly code = 'VALIDATION_WORKFLOW_RETRY';
@@ -63,20 +66,20 @@ export function createValidationWorkflowOperations(
     method: keyof ValidationWorkflowStepService,
     phase: 'execute_validation' | 'settle_validation',
   ) {
-    return async (
+    return (
       validationRunId: string,
       executionId: string,
       attempt?: number,
       finalAttempt?: boolean,
-    ) => {
+    ) => runPromise(Effect.gen(function* () {
       return requireSettled(
-        await stepService()[method](validationRunId, executionId, attempt, finalAttempt),
+        (yield* awaitPort(stepService()[method](validationRunId, executionId, attempt, finalAttempt))),
         phase,
         executionId,
         validationRunId,
         attempt,
       );
-    };
+    }));
   }
 
   return Object.freeze({

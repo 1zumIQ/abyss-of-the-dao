@@ -11,16 +11,18 @@ import {
 } from '@daoyuan/domain/content-diff/computation';
 import type { StoredSubmissionContentData } from '@daoyuan/domain/submission/content';
 import { and, eq } from 'drizzle-orm';
+import * as Effect from 'effect/Effect';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 /**
  * Reads a Draft's comparison baseline from the authoring snapshot of the exact
  * package + release address; Domain verifies the row and decodes its content.
  */
-export async function readDraftDiffBaseline(
+export const readDraftDiffBaseline = Effect.fn('editor.read-draft-diff-baseline')(function* (
   transaction: WorkshopDatabaseTransaction,
   address: ReleaseBaselineAddress,
-): Promise<StoredSubmissionContentData | null> {
-  const [row] = await transaction.select({
+): Effect.fn.Return<StoredSubmissionContentData | null, unknown> {
+  const [row] = yield* awaitPort(transaction.select({
     releaseId: workshopPackageReleaseAuthoringSnapshots.releaseId,
     packageRecordId: workshopPackageReleaseLineage.packageRecordId,
     sourceSubmissionId:
@@ -49,6 +51,6 @@ export async function readDraftDiffBaseline(
       workshopPackageReleaseAuthoringSnapshots.releaseId,
       address.baseReleaseId,
     ),
-  ));
+  )));
   return verifiedReleaseBaselineContent(row, address);
-}
+});

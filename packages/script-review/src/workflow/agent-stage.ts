@@ -12,6 +12,11 @@ import type { AgentModelUsage } from '@daoyuan/agent-runtime/usage';
 import { scriptReviewAgentSettingsPolicy } from '@daoyuan/script-review/domain/agent-settings';
 import type { ScriptReviewSdkManifestV1 } from '@daoyuan/script-review/domain/references';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
+import * as Effect from 'effect/Effect';
+import * as Result from 'effect/Result';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import {
   scriptReviewAgentAnswerSchema,
   scriptReviewAgentLocationProblemLines,
@@ -25,6 +30,7 @@ import {
   type ScriptReviewAgentPreparation,
   type ScriptReviewAgentViewReader,
 } from './agent-review';
+import { durableStep } from './durable-step';
 import type { ScriptReviewDerivedViewStore } from './sandbox';
 import { readScriptReviewSubject, type ScriptReviewSubjectReader } from './script-sources';
 import {
@@ -124,24 +130,25 @@ export function createScriptReviewAgentStage<Transaction>(
 ): Pick<ScriptReviewStages, 'configureAgent' | 'reviewWithAgent'> {
   const { runtime } = options;
 
-  async function readCitedOriginals(
+  function readCitedOriginals(
     input: Parameters<ScriptReviewStages['reviewWithAgent']>[0],
     comments: ScriptReviewAgentAnswer['comments'],
   ) {
-    const subject = await readScriptReviewSubject(options, input);
-    if (subject === null) return null;
-    const cited = new Set(comments.filter(comment => comment.view.kind === 'original').map(comment => comment.entryId));
-    return new Map(subject.scripts.filter(script => cited.has(script.entryId)).map(script => [script.entryId, script.content]));
+    return Effect.map(readScriptReviewSubject(options, input), (subject) => {
+      if (subject === null) return null;
+      const cited = new Set(comments.filter(comment => comment.view.kind === 'original').map(comment => comment.entryId));
+      return new Map(subject.scripts.filter(script => cited.has(script.entryId)).map(script => [script.entryId, script.content]));
+    });
   }
 
   /** Whether the answer passes, with its comments' cited code: problems go back to the Agent, other failures stand. */
-  async function gateAnswer(
+  const gateAnswer = Effect.fn('script-review.agent.gate-answer')(function* (
     input: Parameters<ScriptReviewStages['reviewWithAgent']>[0],
     answer: ScriptReviewAgentAnswer,
-  ): Promise<AgentAnswerVerdict<ScriptReviewStageResult<ScriptReviewAgentReview>>> {
-    const originals = await readCitedOriginals(input, answer.comments);
+  ): Effect.fn.Return<AgentAnswerVerdict<ScriptReviewStageResult<ScriptReviewAgentReview>>, unknown> {
+    const originals = yield* readCitedOriginals(input, answer.comments);
     if (originals === null) return { accepted: { outcome: 'failed', failure: SCRIPT_REVIEW_SOURCE_UNAVAILABLE } };
-    const readView: ScriptReviewAgentViewReader = async (entryId, view) => {
+    const readView: ScriptReviewAgentViewReader = (entryId, view) => runPromise(Effect.gen(function* () {
       if (view.kind === 'original') {
         const text = originals.get(entryId);
         originals.delete(entryId);
@@ -151,14 +158,14 @@ export function createScriptReviewAgentStage<Transaction>(
         candidate.entryId === entryId && candidate.derivedViewId === view.derivedViewId
       ));
       if (known === undefined) return null;
-      const text = await options.derivedViews.read(known);
-      if (text === null) throw new MissingDerivedViewError();
+      const text = yield* portStep(() => options.derivedViews.read(known));
+      if (text === null) return yield* Effect.fail(new MissingDerivedViewError());
       return text;
-    };
-    const result = await resolveScriptReviewAgentComments(answer.comments, readView).catch((error: unknown) => {
-      if (error instanceof MissingDerivedViewError) return null;
-      throw error;
-    });
+    }));
+    const result = yield* resolveScriptReviewAgentComments(answer.comments, readView).pipe(
+      // A derived view gone from the workspace fails the stage as missing below.
+      Effect.catchIf((error) => error instanceof MissingDerivedViewError, () => Effect.succeed(null)),
+    );
     if (result === null) return { accepted: FAILURES.derivedViewMissing };
     const { comments, problems } = result;
     const [first] = problems;
@@ -182,70 +189,97 @@ export function createScriptReviewAgentStage<Transaction>(
         },
       },
     };
+  });
+
+  /** A conversation that ended without an answer: a timeout or a spent budget fails the stage, anything else stands. */
+  function conversationFailure(
+    input: Parameters<ScriptReviewStages['reviewWithAgent']>[0],
+    error: unknown,
+  ): Effect.Effect<Failed, unknown> {
+    if (agentPromptTimedOut(error)) return Effect.succeed(FAILURES.timeout);
+    if (!agentBudgetExhausted(error)) return Effect.fail(error);
+    if (error.exhaustion !== 'unreadable') return Effect.succeed(FAILURES.budgetExhausted);
+    // A record that does not decode is treated as spent; it should never happen, so it is reported.
+    return Effect.sync(() => {
+      reportWorkshopFailure(error, {
+        level: 'warning',
+        boundary: 'workflow',
+        subsystem: 'script_review',
+        operation: 'run_script_review_analysis',
+        actionId: input.attemptId,
+        workItemId: input.submissionId,
+        errorProjection: { kind: 'ScriptReviewAnalysisError', phase: 'conversation_budget' },
+      });
+      return FAILURES.budgetUnreadable;
+    });
   }
 
   return Object.freeze({
-    async configureAgent(): Promise<ScriptReviewAgentConfiguration> {
-      const decoded = scriptReviewAgentSettingsPolicy.decode(await runtime.readSettings());
-      if (decoded.kind === 'unconfigured') return unavailable(FAILURES.unconfigured);
-      if (decoded.kind === 'invalid') return unavailable(settingsInvalid(decoded.problems));
-      const { settings } = decoded;
-      if (!(await runtime.credentialAvailable(settings.provider))) return unavailable(FAILURES.credentialMissing);
-      const manifest = await runtime.readSdkManifest(settings.sdkRevision);
-      if (manifest === null) return unavailable(FAILURES.referencesUnavailable);
-      return {
-        kind: 'configured',
-        settings,
-        references: [
-          { name: 'tavern-helper', revision: manifest.tavernHelper.revision },
-          // The commit fixes the instructions and project documents, which this name has always covered.
-          { name: 'project-documents', revision: settings.sdkRevision },
-        ],
-      };
+    configureAgent(): Promise<ScriptReviewAgentConfiguration> {
+      return runPromise(Effect.gen(function* (): Effect.fn.Return<ScriptReviewAgentConfiguration, unknown> {
+        const decoded = scriptReviewAgentSettingsPolicy.decode(yield* portStep(() => runtime.readSettings()));
+        if (decoded.kind === 'unconfigured') return unavailable(FAILURES.unconfigured);
+        if (decoded.kind === 'invalid') return unavailable(settingsInvalid(decoded.problems));
+        const { settings } = decoded;
+        if (!(yield* portStep(() => runtime.credentialAvailable(settings.provider)))) return unavailable(FAILURES.credentialMissing);
+        const manifest = yield* portStep(() => runtime.readSdkManifest(settings.sdkRevision));
+        if (manifest === null) return unavailable(FAILURES.referencesUnavailable);
+        return {
+          kind: 'configured',
+          settings,
+          references: [
+            { name: 'tavern-helper', revision: manifest.tavernHelper.revision },
+            // The commit fixes the instructions and project documents, which this name has always covered.
+            { name: 'project-documents', revision: settings.sdkRevision },
+          ],
+        };
+      }));
     },
 
-    async reviewWithAgent(input, step) {
-      const { settings, evidence, classification } = input;
-      const summaryMax = scriptReviewSummaryBudget(input.scriptEntryIds);
-      if (summaryMax === null) return FAILURES.tooManyScripts;
+    reviewWithAgent(input, step) {
+      return runPromise(Effect.gen(function* () {
+        const { settings, evidence, classification } = input;
+        const summaryMax = scriptReviewSummaryBudget(input.scriptEntryIds);
+        if (summaryMax === null) return FAILURES.tooManyScripts;
 
-      const answerContext: ScriptReviewAgentAnswerContext = {
-        scriptEntryIds: input.scriptEntryIds,
-        derivedViews: evidence.derivedViews,
-        toolComments: evidence.comments.length,
-        summaryMax,
-      };
-      const prepared = await step.do('prepare workspace', async () => {
-        const subject = await readScriptReviewSubject(options, input);
-        if (subject === null) return 'source_unavailable';
-        const classifies = input.stages.classification.outcome === 'not_applicable';
-        const sandboxed = await runtime.prepare({
-          settings,
-          answerContext,
-          files: scriptReviewAgentMaterials({ attemptId: input.attemptId, subject, evidence, classification, stages: input.stages, classifies }),
-          classifies,
-        });
-        return sandboxed ? 'prepared' : 'sandbox_unavailable';
-      });
-      if (prepared === 'source_unavailable') return { outcome: 'failed', failure: SCRIPT_REVIEW_SOURCE_UNAVAILABLE };
-      if (prepared === 'sandbox_unavailable') return FAILURES.sandboxUnavailable;
+        const answerContext: ScriptReviewAgentAnswerContext = {
+          scriptEntryIds: input.scriptEntryIds,
+          derivedViews: evidence.derivedViews,
+          toolComments: evidence.comments.length,
+          summaryMax,
+        };
+        const prepared = yield* durableStep(step, 'prepare workspace', Effect.gen(function* () {
+          const subject = yield* readScriptReviewSubject(options, input);
+          if (subject === null) return 'source_unavailable' as const;
+          const classifies = input.stages.classification.outcome === 'not_applicable';
+          const sandboxed = yield* portStep(() => runtime.prepare({
+            settings,
+            answerContext,
+            files: scriptReviewAgentMaterials({ attemptId: input.attemptId, subject, evidence, classification, stages: input.stages, classifies }),
+            classifies,
+          }));
+          return sandboxed ? 'prepared' as const : 'sandbox_unavailable' as const;
+        }));
+        if (prepared === 'source_unavailable') return { outcome: 'failed', failure: SCRIPT_REVIEW_SOURCE_UNAVAILABLE } as const;
+        if (prepared === 'sandbox_unavailable') return FAILURES.sandboxUnavailable;
 
-      try {
-        const reviewed = await runAgentConversation(step, {
+        const conversation = yield* Effect.result(portStep((signal) => runAgentConversation(step, {
           name: 'review',
           prompt: scriptReviewAgentPrompt(input.attemptId),
           output: scriptReviewAgentAnswerSchema(answerContext),
           timeoutMinutes: settings.promptTimeoutMinutes,
-          gate: (answer) => gateAnswer(input, answer),
+          gate: (answer) => runPromise(gateAnswer(input, answer), { signal }),
           clearConversation: () => runtime.clearTurn(),
           readBudget: () => runtime.readConversationBudget(),
-        });
+        })));
+        if (Result.isFailure(conversation)) return yield* conversationFailure(input, conversation.failure);
+        const reviewed = conversation.success;
         if (reviewed.outcome !== 'succeeded') return reviewed;
         // The settings name an alias at most; the report also records the
         // models that answered. They annotate an accepted review, so a failed
         // read keeps the review without them rather than failing the stage.
-        const usage = await step.do('read model usage', async () => runtime.readModelUsage())
-          .catch((error: unknown) => {
+        const usage = yield* portStep(() => step.do('read model usage', () => runtime.readModelUsage())).pipe(
+          Effect.catch((error) => Effect.sync(() => {
             reportWorkshopFailure(error, {
               level: 'warning',
               boundary: 'workflow',
@@ -256,25 +290,11 @@ export function createScriptReviewAgentStage<Transaction>(
               errorProjection: { kind: 'ScriptReviewAnalysisError', phase: 'model_usage' },
             });
             return null;
-          });
+          })),
+        );
         if (usage === null) return reviewed;
         return { ...reviewed, output: { ...reviewed.output, resolvedModels: [...usage.models] } };
-      } catch (error) {
-        if (agentPromptTimedOut(error)) return FAILURES.timeout;
-        if (!agentBudgetExhausted(error)) throw error;
-        if (error.exhaustion !== 'unreadable') return FAILURES.budgetExhausted;
-        // A record that does not decode is treated as spent; it should never happen, so it is reported.
-        reportWorkshopFailure(error, {
-          level: 'warning',
-          boundary: 'workflow',
-          subsystem: 'script_review',
-          operation: 'run_script_review_analysis',
-          actionId: input.attemptId,
-          workItemId: input.submissionId,
-          errorProjection: { kind: 'ScriptReviewAnalysisError', phase: 'conversation_budget' },
-        });
-        return FAILURES.budgetUnreadable;
-      }
+      }));
     },
   });
 }

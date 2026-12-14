@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 import { createTestCapabilityContext } from '../../../kernel/testing/capability-context';
 import retry from './retry';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const publicationId = '01890d57-02d8-7cc1-98a1-000000000001';
 const initialAttemptId = '01890d57-02d8-7cc1-98a1-000000000002';
@@ -57,10 +58,10 @@ afterEach(() => vi.unstubAllGlobals());
 it('plans without writes and retains the advisory retry hint', async () => {
   const remote = server();
   const { context } = await createTestCapabilityContext({}, { environment });
-  const plan = await retry.run(input, context);
+  const plan = await runPromise(retry.run(input, context));
   expect(plan.data).toMatchObject({ applied: false, canRetry: true, attemptId: clientRequestId, latestAttemptId: initialAttemptId });
   remote.state.canRetry = false;
-  const advisoryPlan = await retry.run(input, context);
+  const advisoryPlan = await runPromise(retry.run(input, context));
   expect(advisoryPlan.data).toMatchObject({ applied: false, canRetry: false });
   expect(remote.writes).toEqual([]);
 });
@@ -69,14 +70,14 @@ it('lets the server accept a false-hint retry and replay the exact request ID wi
   const remote = server();
   remote.state.canRetry = false;
   const { context } = await createTestCapabilityContext({}, { environment });
-  const result = await retry.run({ ...input, apply: true }, context);
+  const result = await runPromise(retry.run({ ...input, apply: true }, context));
   const expectedWrites = [{ method: 'POST', path: `${path}/attempts`, body: { schemaVersion: 1, data: { clientRequestId } } }];
   expect(remote.writes).toEqual(expectedWrites);
   expect(result.data).toMatchObject({ applied: true, changed: true, releasePublicationId: publicationId, packageId, version: '1.2.3', attemptId: clientRequestId, attemptStatus: 'pending' });
   const evidence = JSON.parse(await readFile(resolve(context.repositoryRoot, result.artifactPath!), 'utf8'));
   expect(evidence.receipt).toEqual({ releasePublicationId: publicationId, attemptId: clientRequestId, changed: true });
   expect(evidence.after.attempts.at(-1)).toMatchObject({ attemptId: clientRequestId, reason: 'manual_retry', status: 'pending' });
-  const replay = await retry.run({ ...input, apply: true }, context);
+  const replay = await runPromise(retry.run({ ...input, apply: true }, context));
   expect(replay.data).toMatchObject({ applied: true, changed: false, alreadyRegistered: true, canRetry: false, attemptCount: 2 });
   expect(remote.writes).toEqual([...expectedWrites, ...expectedWrites]);
 });
@@ -84,7 +85,7 @@ it('lets the server accept a false-hint retry and replay the exact request ID wi
 it('propagates the owning server state-conflict refusal without reporting a successful retry', async () => {
   server('conflict');
   const { context } = await createTestCapabilityContext({}, { environment });
-  await expect(retry.run({ ...input, apply: true }, context)).rejects.toThrow('PUBLICATION_NOT_RETRYABLE');
+  await expect(runPromise(retry.run({ ...input, apply: true }, context))).rejects.toThrow('PUBLICATION_NOT_RETRYABLE');
 });
 
 it.each([
@@ -93,5 +94,5 @@ it.each([
 ] as const)('refuses a different attempt in the $corruption instead of claiming the exact retry', async ({ corruption, error }) => {
   server(corruption);
   const { context } = await createTestCapabilityContext({}, { environment });
-  await expect(retry.run({ ...input, apply: true }, context)).rejects.toThrow(error);
+  await expect(runPromise(retry.run({ ...input, apply: true }, context))).rejects.toThrow(error);
 });

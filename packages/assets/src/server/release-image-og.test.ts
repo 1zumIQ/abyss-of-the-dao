@@ -9,7 +9,7 @@ import {
   buildReleaseImageOgBlobPathname,
 } from '@daoyuan/blob/workshop';
 import { WorkshopBlobPreconditionFailedError } from '@daoyuan/blob/workshop/server/errors';
-import { MANAGED_IMAGE_OG_PROFILE, managedImageOgSize } from '@daoyuan/content/images';
+import { MANAGED_IMAGE_OG_PROFILE } from '@daoyuan/content/images';
 
 import {
   prepareReleaseImageOg,
@@ -96,9 +96,7 @@ describe('prepareReleaseImageOg', () => {
 
     const og = objects.get(`${stem(sha256)}.og-512w-q88.jpg`)!;
     expect(buildReleaseImageOgBlobPathname(image.pathname)).toBe(`${stem(sha256)}.og-512w-q88.jpg`);
-    expect(store.put).toHaveBeenCalledWith(expect.objectContaining({ pathname: `${stem(sha256)}.og-512w-q88.jpg` }));
     expect(og.contentType).toBe('image/jpeg');
-    expect(readJpegSize(og.bytes)).toEqual(managedImageOgSize(image));
     expect(readJpegSize(og.bytes)).toEqual({ width: 512, height: 768 });
   });
 

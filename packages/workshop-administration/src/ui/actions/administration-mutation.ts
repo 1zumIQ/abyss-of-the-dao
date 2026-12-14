@@ -1,6 +1,11 @@
 'use client';
 import { useRef, useState } from 'react';
 import { v7 as uuidV7 } from 'uuid';
+import * as Effect from 'effect/Effect';
+import * as Outcome from 'effect/Result';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { refreshWorkshopProjection, WorkshopMutationError } from '@daoyuan/workshop-client/shell/client-http';
 
@@ -44,35 +49,40 @@ export function useAdministrationMutation(
   }
 
   function reload(): Promise<boolean> {
-    return refreshWorkshopProjection(onReadModelChanged).finally(release);
+    return runPromise(portStep(() => refreshWorkshopProjection(onReadModelChanged)).pipe(
+      Effect.ensuring(Effect.sync(release)),
+    ));
   }
 
-  async function run<Result>(
+  function run<Result>(
     intent: unknown,
     send: (mutationId: string) => Promise<Result>,
   ): Promise<AdministrationMutationOutcome<Result>> {
-    if (inFlight.current) return { status: 'ignored' };
-    const fingerprint = JSON.stringify(intent);
-    if (identity.current?.fingerprint !== fingerprint) {
-      identity.current = { fingerprint, mutationId: uuidV7() };
-    }
-    inFlight.current = true;
-    setPending(true);
-    try {
-      const value = await send(identity.current.mutationId);
-      identity.current = null;
-      return { status: 'committed', value, reloaded: reload() };
-    } catch (error) {
+    return runPromise(Effect.gen(function* () {
+      if (inFlight.current) return { status: 'ignored' as const };
+      const fingerprint = JSON.stringify(intent);
+      if (identity.current?.fingerprint !== fingerprint) {
+        identity.current = { fingerprint, mutationId: uuidV7() };
+      }
+      const { mutationId } = identity.current;
+      inFlight.current = true;
+      setPending(true);
+      const sent = yield* Effect.result(portStep(() => send(mutationId)));
+      if (Outcome.isSuccess(sent)) {
+        identity.current = null;
+        return { status: 'committed' as const, value: sent.success, reloaded: reload() };
+      }
+      const error = sent.failure;
       if (!(error instanceof WorkshopMutationError && error.outcomeUnknown)) {
         identity.current = null;
       }
       if (!reconciliationError(error)) {
         release();
-        return { status: 'failed', error };
+        return { status: 'failed' as const, error };
       }
       void reload();
-      return { status: 'reconciling', error };
-    }
+      return { status: 'reconciling' as const, error };
+    }));
   }
 
   return { pending, run };

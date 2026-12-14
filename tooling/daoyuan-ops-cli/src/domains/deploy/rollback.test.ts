@@ -6,6 +6,7 @@ import { describe, expect, it } from 'vitest';
 
 import { createTestCapabilityContext } from '../../kernel/testing/capability-context';
 import rollback from './rollback';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const version = '123e4567-e89b-42d3-a456-426614174000';
 const subject = {
@@ -32,7 +33,7 @@ async function workspace() {
 describe('deploy.rollback', () => {
   it('reports the Worker and version without --apply', async () => {
     const { context, steps } = await createTestCapabilityContext(subject);
-    expect(await rollback.run({ target: 'preview', worker: 'wiki', version, apply: false }, context)).toEqual({
+    expect(await runPromise(rollback.run({ target: 'preview', worker: 'wiki', version, apply: false }, context))).toEqual({
       status: 'passed',
       data: { target: 'preview', worker: 'daoyuan-wiki-preview', version, applied: false },
     });
@@ -42,7 +43,7 @@ describe('deploy.rollback', () => {
   it('blocks an applied rollback without the declared env file', async () => {
     const { root, invocation } = await workspace();
     const { context } = await createTestCapabilityContext(subject, { workspaceRoot: root, repositoryRoot: tmpdir() });
-    await expect(rollback.run({ target: 'preview', worker: 'wiki', version, apply: true }, context)).rejects.toMatchObject({
+    await expect(runPromise(rollback.run({ target: 'preview', worker: 'wiki', version, apply: true }, context))).rejects.toMatchObject({
       status: 'blocked',
     });
     await expect(invocation()).rejects.toThrow();
@@ -53,7 +54,7 @@ describe('deploy.rollback', () => {
     await writeFile(join(root, '.env.cloudflare.production'), `CLOUDFLARE_ACCOUNT_ID=${'a'.repeat(32)}\n`);
     const { context } = await createTestCapabilityContext(subject, { workspaceRoot: root, environment: { PATH: '/bin' } });
 
-    expect(await rollback.run({ target: 'production', worker: 'wiki', version, apply: true }, context)).toMatchObject({
+    expect(await runPromise(rollback.run({ target: 'production', worker: 'wiki', version, apply: true }, context))).toMatchObject({
       status: 'passed',
       data: { worker: 'daoyuan-wiki', applied: true },
     });

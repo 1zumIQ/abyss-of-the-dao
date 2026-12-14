@@ -70,6 +70,9 @@ import { attachCreatedResourceEntries } from '@daoyuan/editor/domain/entry-resou
 import type { DraftEntryIdentityFactory } from '@daoyuan/editor/domain/kinds';
 import { eq } from 'drizzle-orm';
 import { v4 as uuidV4, v7 as uuidV7 } from 'uuid';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 import { loadAuthoringDraftContext } from './draft-read-context';
 import { applyPreparedEntryContentUploads } from './prepared-entry-content';
@@ -124,28 +127,28 @@ export type WorkshopSectionMutationOptions = Readonly<{
   profile?: DraftUpdateProfileRecorder;
 }>;
 
-async function mutate<Result>(
+const mutate = Effect.fn('editor.mutate')(function* <Result>(
   transaction: WorkshopDatabaseTransaction,
   record: MutateAuthoringDraftRecord<Result>,
   profile?: DraftUpdateProfileRecorder,
-): Promise<MutatedAuthoringDraft<Result>> {
+): Effect.fn.Return<MutatedAuthoringDraft<Result>, unknown> {
   return unwrapWorkshopAuthoringPersistenceResult(
-    await persistWorkshopDraftMutation(transaction, record, profile),
+    (yield* persistWorkshopDraftMutation(transaction, record, profile)),
   );
-}
+});
 
 type DraftSectionChange = Omit<AuthoringDraftMutation<null>, 'identityDelta' | 'result'>
   & Partial<Pick<AuthoringDraftMutation<null>, 'identityDelta'>>;
 
 /** Persists a result-free section change; callers check capability and size first. */
-async function saveDraftChange(
+const saveDraftChange = Effect.fn('editor.save-draft-change')(function* (
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
   target: Readonly<{ draftId: string; expectedRevision: number }>,
   options: WorkshopSectionMutationOptions,
   reduce: (currentDraft: ReadonlyAuthoringDraftData) => DraftSectionChange,
-): Promise<SavedAuthoringDraft> {
-  return (await mutate(transaction, {
+): Effect.fn.Return<SavedAuthoringDraft, unknown> {
+  return (yield* mutate(transaction, {
     actor,
     draftId: target.draftId,
     expectedRevision: target.expectedRevision,
@@ -155,88 +158,92 @@ async function saveDraftChange(
       result: null,
     }),
   }, options.profile)).savedDraft;
-}
+});
 
-export async function updateWorkshopDraftBasic(
+export const updateWorkshopDraftBasic = promiseFunction(Effect.fn('editor.update-workshop-draft-basic')(function* (
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
   command: UpdateDraftBasicCommandV1,
   options: WorkshopSectionMutationOptions = {},
-): Promise<SavedAuthoringDraft> {
+): Effect.fn.Return<SavedAuthoringDraft, unknown> {
   requireWorkshopCapability(actor, 'edit_owned_mod');
-  return saveDraftChange(actor, transaction, command.data, options, (currentDraft) => ({
+  return yield* saveDraftChange(actor, transaction, command.data, options, (currentDraft) => ({
     draft: updateDraftBasic(currentDraft, command.data),
     changedSlices: BASIC_SLICE,
   }));
-}
+}));
 
-export async function updateWorkshopDraftReadme(
+export function updateWorkshopDraftReadme(
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
   command: UpdateDraftReadmeCommandV1,
   options: WorkshopSectionMutationOptions = {},
 ): Promise<SavedAuthoringDraft> {
-  requireWorkshopCapability(actor, 'edit_owned_mod');
-  requireWorkshopAuthoringReadmeSize(command.data.readme);
-  return saveDraftChange(actor, transaction, command.data, options, (currentDraft) => ({
-    draft: updateDraftReadme(currentDraft, command.data.readme),
-    changedSlices: README_SLICE,
+  return runPromise(Effect.gen(function* () {
+    requireWorkshopCapability(actor, 'edit_owned_mod');
+    requireWorkshopAuthoringReadmeSize(command.data.readme);
+    return yield* saveDraftChange(actor, transaction, command.data, options, (currentDraft) => ({
+      draft: updateDraftReadme(currentDraft, command.data.readme),
+      changedSlices: README_SLICE,
+    }));
   }));
 }
 
-export async function createWorkshopDraftStyle(
+export function createWorkshopDraftStyle(
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
   command: CreateDraftStyleCommandV1,
   options: WorkshopSectionMutationOptions = {},
 ): Promise<SavedAuthoringDraft> {
-  requireWorkshopCapability(actor, 'edit_owned_mod');
-  requireWorkshopAuthoringStyleSize(command.data.content);
-  return saveDraftChange(actor, transaction, command.data, options, (currentDraft) => ({
-    draft: createDraftStyle(currentDraft, command.data.path, command.data.content),
-    changedSlices: styleSlices(command.data.path, true),
+  return runPromise(Effect.gen(function* () {
+    requireWorkshopCapability(actor, 'edit_owned_mod');
+    requireWorkshopAuthoringStyleSize(command.data.content);
+    return yield* saveDraftChange(actor, transaction, command.data, options, (currentDraft) => ({
+      draft: createDraftStyle(currentDraft, command.data.path, command.data.content),
+      changedSlices: styleSlices(command.data.path, true),
+    }));
   }));
 }
 
-export async function updateWorkshopDraftStyle(
+export const updateWorkshopDraftStyle = Effect.fn('editor.update-workshop-draft-style')(function* (
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
   command: UpdateDraftStyleCommandV1,
   options: WorkshopSectionMutationOptions = {},
-): Promise<SavedAuthoringDraft> {
+): Effect.fn.Return<SavedAuthoringDraft, unknown> {
   requireWorkshopCapability(actor, 'edit_owned_mod');
   requireWorkshopAuthoringStyleSize(command.data.content);
-  return saveDraftChange(actor, transaction, command.data, options, (currentDraft) => ({
+  return yield* saveDraftChange(actor, transaction, command.data, options, (currentDraft) => ({
     draft: updateDraftStyle(currentDraft, command.data.path, command.data.content),
     changedSlices: styleSlices(command.data.path),
   }));
-}
+});
 
-export async function deleteWorkshopDraftStyle(
+export const deleteWorkshopDraftStyle = Effect.fn('editor.delete-workshop-draft-style')(function* (
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
   command: DeleteDraftStyleCommandV1,
   options: WorkshopSectionMutationOptions = {},
-): Promise<SavedAuthoringDraft> {
+): Effect.fn.Return<SavedAuthoringDraft, unknown> {
   requireWorkshopCapability(actor, 'edit_owned_mod');
-  return saveDraftChange(actor, transaction, command.data, options, (currentDraft) => ({
+  return yield* saveDraftChange(actor, transaction, command.data, options, (currentDraft) => ({
     draft: deleteDraftStyle(currentDraft, command.data.path),
     changedSlices: styleSlices(command.data.path, true),
   }));
-}
+});
 
-export async function reorderWorkshopDraftStyles(
+export const reorderWorkshopDraftStyles = Effect.fn('editor.reorder-workshop-draft-styles')(function* (
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
   command: ReorderDraftStylesCommandV1,
   options: WorkshopSectionMutationOptions = {},
-): Promise<SavedAuthoringDraft> {
+): Effect.fn.Return<SavedAuthoringDraft, unknown> {
   requireWorkshopCapability(actor, 'edit_owned_mod');
-  return saveDraftChange(actor, transaction, command.data, options, (currentDraft) => ({
+  return yield* saveDraftChange(actor, transaction, command.data, options, (currentDraft) => ({
     draft: reorderDraftStyles(currentDraft, command.data.styleOrder),
     changedSlices: ORDERING_SLICE,
   }));
-}
+});
 
 function entryIdentities(options: WorkshopSectionMutationOptions) {
   return Object.freeze({
@@ -245,31 +252,33 @@ function entryIdentities(options: WorkshopSectionMutationOptions) {
   });
 }
 
-export async function createWorkshopDraftEntry(
+export function createWorkshopDraftEntry(
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
   command: CreateDraftEntryCommand,
   options: WorkshopSectionMutationOptions = {},
 ): Promise<CreatedDraftEntry> {
-  requireWorkshopCapability(actor, 'edit_owned_mod');
-  const mutation = await mutate(transaction, {
-    actor,
-    draftId: command.data.draftId,
-    expectedRevision: command.data.expectedRevision,
-    reduce: (currentDraft) => {
-      const created = createDraftEntry(currentDraft, command.data, entryIdentities(options));
-      return {
-        draft: created.draft,
-        changedSlices: entrySlices([created.entryId], true),
-        identityDelta: {
-          ...EMPTY_IDENTITY_DELTA,
-          createdEntryIds: [created.entryId],
-        },
-        result: { entryId: created.entryId },
-      };
-    },
-  }, options.profile);
-  return createdDraftEntrySchemaV1.parse({ ...mutation.savedDraft, ...mutation.result });
+  return runPromise(Effect.gen(function* () {
+    requireWorkshopCapability(actor, 'edit_owned_mod');
+    const mutation = yield* mutate(transaction, {
+      actor,
+      draftId: command.data.draftId,
+      expectedRevision: command.data.expectedRevision,
+      reduce: (currentDraft) => {
+        const created = createDraftEntry(currentDraft, command.data, entryIdentities(options));
+        return {
+          draft: created.draft,
+          changedSlices: entrySlices([created.entryId], true),
+          identityDelta: {
+            ...EMPTY_IDENTITY_DELTA,
+            createdEntryIds: [created.entryId],
+          },
+          result: { entryId: created.entryId },
+        };
+      },
+    }, options.profile);
+    return createdDraftEntrySchemaV1.parse({ ...mutation.savedDraft, ...mutation.result });
+  }));
 }
 
 type ImportDraftEntriesData = ImportDraftEntriesCommand['data'];
@@ -328,55 +337,55 @@ function asAuthoringAttachmentFailure(error: unknown): unknown {
  * every attachment, and one refused upload changes nothing. A retried command
  * whose uploads this command already attached replays its saved revision.
  */
-export async function importWorkshopDraftEntries(
+export function importWorkshopDraftEntries(
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
   command: ImportDraftEntriesCommand,
   options: WorkshopDraftImportOptions = {},
 ): Promise<SavedAuthoringDraft> {
-  requireWorkshopCapability(actor, 'edit_owned_mod');
-  const identities = entryIdentities(options);
-  const attachments: readonly EntryContentCreateAttachmentV1[] = 'resourceAttachments' in command.data
-    ? (command.data as Readonly<{ resourceAttachments: readonly EntryContentCreateAttachmentV1[] }>).resourceAttachments
-    : [];
-  if (attachments.length === 0) {
-    return saveDraftChange(actor, transaction, command.data, options, (currentDraft) => {
-      const imported = reduceDraftImport(currentDraft, command.data, identities);
-      return {
-        draft: imported.draft,
-        changedSlices: entrySlices([
-          ...imported.createdEntryIds,
-          ...imported.deletedEntryIds,
-        ], true),
-        identityDelta: {
-          ...EMPTY_IDENTITY_DELTA,
-          createdEntryIds: imported.createdEntryIds,
-          deletedEntryIds: imported.deletedEntryIds,
-        },
-      };
-    });
-  }
+  return runPromise(Effect.gen(function* () {
+    requireWorkshopCapability(actor, 'edit_owned_mod');
+    const identities = entryIdentities(options);
+    const attachments: readonly EntryContentCreateAttachmentV1[] = 'resourceAttachments' in command.data
+      ? (command.data as Readonly<{ resourceAttachments: readonly EntryContentCreateAttachmentV1[] }>).resourceAttachments
+      : [];
+    if (attachments.length === 0) {
+      return yield* saveDraftChange(actor, transaction, command.data, options, (currentDraft) => {
+        const imported = reduceDraftImport(currentDraft, command.data, identities);
+        return {
+          draft: imported.draft,
+          changedSlices: entrySlices([
+            ...imported.createdEntryIds,
+            ...imported.deletedEntryIds,
+          ], true),
+          identityDelta: {
+            ...EMPTY_IDENTITY_DELTA,
+            createdEntryIds: imported.createdEntryIds,
+            deletedEntryIds: imported.deletedEntryIds,
+          },
+        };
+      });
+    }
 
-  if (options.entryContent === undefined) {
-    throw new Error('Importing entry-content uploads requires their entry-content scope');
-  }
-  const entryContent = await options.entryContent();
-  const { draftId, expectedRevision } = command.data;
-  const attachedAt = (entryContent.now ?? (() => new Date()))();
-  const context = await loadAuthoringDraftContext(transaction, actor, draftId);
-  if (!context) throw new WorkshopAuthoringError('DRAFT_NOT_FOUND', 'The Workshop Draft does not exist');
-  const owner = {
-    ownerProfileId: context.row.ownerProfileId ?? actor.profileId,
-    environment: entryContent.environment,
-  } as const;
-  const replayRecord = {
-    ...owner,
-    draftId,
-    uploadIntentIds: attachments.map((attachment) => attachment.uploadIntentId),
-    attachmentFingerprint: entryContentAttachmentFingerprint(command.data),
-  };
-  try {
-    const outcome = await applyPreparedEntryContentUploads(transaction, {
+    if (options.entryContent === undefined) {
+      throw new Error('Importing entry-content uploads requires their entry-content scope');
+    }
+    const entryContent = yield* awaitPort(options.entryContent());
+    const { draftId, expectedRevision } = command.data;
+    const attachedAt = (entryContent.now ?? (() => new Date()))();
+    const context = yield* loadAuthoringDraftContext(transaction, actor, draftId);
+    if (!context) throw new WorkshopAuthoringError('DRAFT_NOT_FOUND', 'The Workshop Draft does not exist');
+    const owner = {
+      ownerProfileId: context.row.ownerProfileId ?? actor.profileId,
+      environment: entryContent.environment,
+    } as const;
+    const replayRecord = {
+      ...owner,
+      draftId,
+      uploadIntentIds: attachments.map((attachment) => attachment.uploadIntentId),
+      attachmentFingerprint: entryContentAttachmentFingerprint(command.data),
+    };
+    return yield* applyPreparedEntryContentUploads(transaction, {
       ...replayRecord,
       actor,
       expectedRevision,
@@ -405,21 +414,22 @@ export async function importWorkshopDraftEntries(
         result: null,
         attachments: attached,
       };
-    }, options.profile);
-    return outcome.kind === 'replay'
-      ? outcome.value
-      : unwrapWorkshopAuthoringPersistenceResult(outcome.value).savedDraft;
-  } catch (error) {
-    throw asAuthoringAttachmentFailure(error);
-  }
+    }, options.profile).pipe(
+      Effect.map((outcome) => outcome.kind === 'replay'
+        ? outcome.value
+        : unwrapWorkshopAuthoringPersistenceResult(outcome.value).savedDraft),
+      Effect.catchDefect(Effect.fail),
+      Effect.mapError(asAuthoringAttachmentFailure),
+    );
+  }));
 }
 
 /** The saved revision of an import that already attached these uploads, while it is current. */
-async function readImportReplay(
+const readImportReplay = Effect.fn('editor.read-import-replay')(function* (
   transaction: WorkshopDatabaseTransaction,
   record: Parameters<typeof readEntryContentAttachmentReplay>[1],
-): Promise<SavedAuthoringDraft | null> {
-  const replay = await readEntryContentAttachmentReplay(transaction, record);
+): Effect.fn.Return<SavedAuthoringDraft | null, unknown> {
+  const replay = yield* readEntryContentAttachmentReplay(transaction, record);
   if (replay.kind === 'none') return null;
   if (replay.kind === 'conflict') {
     throw new WorkshopAuthoringError(
@@ -427,42 +437,44 @@ async function readImportReplay(
       'An entry-content upload of this import was attached by another command',
     );
   }
-  const [draft] = await transaction
+  const [draft] = yield* awaitPort(transaction
     .select({
       revision: workshopAuthoringDrafts.revision,
       payloadBytes: workshopAuthoringDrafts.payloadBytes,
     })
     .from(workshopAuthoringDrafts)
-    .where(eq(workshopAuthoringDrafts.draftId, record.draftId));
+    .where(eq(workshopAuthoringDrafts.draftId, record.draftId)));
   // A later revision makes the retried command stale; its CAS reports that.
   if (!draft || draft.revision !== replay.revision) return null;
   return { draftId: record.draftId, revision: replay.revision, changed: true, payloadBytes: draft.payloadBytes };
-}
+});
 
-export async function updateWorkshopDraftEntry(
+export function updateWorkshopDraftEntry(
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
   command: UpdateDraftEntryCommand,
   options: WorkshopSectionMutationOptions = {},
 ): Promise<SavedAuthoringDraft> {
-  requireWorkshopCapability(actor, 'edit_owned_mod');
-  requireWorkshopAuthoringEntrySize(command.data.entry);
-  return saveDraftChange(actor, transaction, command.data, options, (currentDraft) => ({
-    draft: updateDraftEntry(currentDraft, command.data.entryId, command.data.entry),
-    changedSlices: entrySlices([command.data.entryId]),
+  return runPromise(Effect.gen(function* () {
+    requireWorkshopCapability(actor, 'edit_owned_mod');
+    requireWorkshopAuthoringEntrySize(command.data.entry);
+    return yield* saveDraftChange(actor, transaction, command.data, options, (currentDraft) => ({
+      draft: updateDraftEntry(currentDraft, command.data.entryId, command.data.entry),
+      changedSlices: entrySlices([command.data.entryId]),
+    }));
   }));
 }
 
 /** Regex/script metadata saves touch only the entry reference, never its resource. */
-export async function updateWorkshopDraftEntryMetadata(
+export const updateWorkshopDraftEntryMetadata = Effect.fn('editor.update-workshop-draft-entry-metadata')(function* (
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
   command: UpdateDraftEntryMetadataCommandV3,
   options: WorkshopSectionMutationOptions & Readonly<{ scriptAuthoringEnabled: boolean }>,
-): Promise<SavedAuthoringDraft> {
+): Effect.fn.Return<SavedAuthoringDraft, unknown> {
   requireWorkshopCapability(actor, 'edit_owned_mod');
   const { entryId, name, enabled } = command.data;
-  return saveDraftChange(actor, transaction, command.data, options, (currentDraft) => {
+  return yield* saveDraftChange(actor, transaction, command.data, options, (currentDraft) => {
     // The Editor script availability governs every script resource authoring action.
     const entry = currentDraft.entries[entryId];
     if (entry && editorEntryKind(entry.type).requiresScriptEditing && !options.scriptAuthoringEnabled) {
@@ -476,28 +488,28 @@ export async function updateWorkshopDraftEntryMetadata(
       changedSlices: entrySlices([entryId]),
     };
   });
-}
+});
 
-export async function convertWorkshopDraftEntry(
+export const convertWorkshopDraftEntry = Effect.fn('editor.convert-workshop-draft-entry')(function* (
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
   command: ConvertDraftEntryCommandV1,
   options: WorkshopSectionMutationOptions = {},
-): Promise<SavedAuthoringDraft> {
+): Effect.fn.Return<SavedAuthoringDraft, unknown> {
   requireWorkshopCapability(actor, 'edit_owned_mod');
-  return saveDraftChange(actor, transaction, command.data, options, (currentDraft) => ({
+  return yield* saveDraftChange(actor, transaction, command.data, options, (currentDraft) => ({
     draft: convertDraftEntry(currentDraft, command.data.entryId, command.data),
     changedSlices: entrySlices([command.data.entryId]),
   }));
-}
+});
 
-export async function deleteWorkshopDraftEntry(
+export const deleteWorkshopDraftEntry = Effect.fn('editor.delete-workshop-draft-entry')(function* (
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
   command: DeleteDraftEntryCommandV1,
   options: WorkshopSectionMutationOptions = {},
-): Promise<SavedAuthoringDraft> {
-  return deleteWorkshopDraftEntries(actor, transaction, {
+): Effect.fn.Return<SavedAuthoringDraft, unknown> {
+  return yield* removeDraftEntries(actor, transaction, {
     schemaVersion: command.schemaVersion,
     data: {
       draftId: command.data.draftId,
@@ -505,16 +517,16 @@ export async function deleteWorkshopDraftEntry(
       entryIds: [command.data.entryId],
     },
   }, options);
-}
+});
 
-export async function deleteWorkshopDraftEntries(
+const removeDraftEntries = Effect.fn('editor.delete-workshop-draft-entries')(function* (
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
   command: DeleteDraftEntriesCommandV1,
   options: WorkshopSectionMutationOptions = {},
-): Promise<SavedAuthoringDraft> {
+): Effect.fn.Return<SavedAuthoringDraft, unknown> {
   requireWorkshopCapability(actor, 'edit_owned_mod');
-  return saveDraftChange(actor, transaction, command.data, options, (currentDraft) => ({
+  return yield* saveDraftChange(actor, transaction, command.data, options, (currentDraft) => ({
     draft: deleteDraftEntries(currentDraft, command.data.entryIds),
     changedSlices: entrySlices(command.data.entryIds, true),
     identityDelta: {
@@ -522,47 +534,49 @@ export async function deleteWorkshopDraftEntries(
       deletedEntryIds: command.data.entryIds,
     },
   }));
-}
+});
 
-export async function disableWorkshopDraftEntryRecursion(
+export const deleteWorkshopDraftEntries = promiseFunction(removeDraftEntries);
+
+export const disableWorkshopDraftEntryRecursion = promiseFunction(Effect.fn('editor.disable-workshop-draft-entry-recursion')(function* (
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
   command: DisableEntryRecursionCommandV1,
   options: WorkshopSectionMutationOptions = {},
-): Promise<SavedAuthoringDraft> {
+): Effect.fn.Return<SavedAuthoringDraft, unknown> {
   requireWorkshopCapability(actor, 'edit_owned_mod');
-  return saveDraftChange(actor, transaction, command.data, options, (currentDraft) => {
+  return yield* saveDraftChange(actor, transaction, command.data, options, (currentDraft) => {
     const { draft, affectedEntryIds } = disableDraftEntryRecursion(currentDraft);
     return { draft, changedSlices: entrySlices(affectedEntryIds) };
   });
-}
+}));
 
-export async function reorderWorkshopDraftEntries(
+export const reorderWorkshopDraftEntries = Effect.fn('editor.reorder-workshop-draft-entries')(function* (
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
   command: ReorderDraftEntriesCommand,
   options: WorkshopSectionMutationOptions = {},
-): Promise<SavedAuthoringDraft> {
+): Effect.fn.Return<SavedAuthoringDraft, unknown> {
   requireWorkshopCapability(actor, 'edit_owned_mod');
-  return saveDraftChange(actor, transaction, command.data, options, (currentDraft) => ({
+  return yield* saveDraftChange(actor, transaction, command.data, options, (currentDraft) => ({
     draft: reorderDraftEntries(currentDraft, command.data),
     changedSlices: ORDERING_SLICE,
   }));
-}
+});
 
-export async function updateWorkshopDraftOpeningPresets(
+export const updateWorkshopDraftOpeningPresets = promiseFunction(Effect.fn('editor.update-workshop-draft-opening-presets')(function* (
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
   command: UpdateDraftOpeningPresetsCommandV2,
   options: WorkshopSectionMutationOptions = {},
-): Promise<SavedAuthoringDraft> {
+): Effect.fn.Return<SavedAuthoringDraft, unknown> {
   requireWorkshopCapability(actor, 'edit_owned_mod');
   requireWorkshopAuthoringOpeningPresetsWriteSize({
     openingPresets: command.data.openingPresets,
     openingPresetOrder: command.data.openingPresetOrder,
   });
-  return saveDraftChange(actor, transaction, command.data, options, (currentDraft) => ({
+  return yield* saveDraftChange(actor, transaction, command.data, options, (currentDraft) => ({
     draft: updateDraftOpeningPresets(currentDraft, command.data),
     changedSlices: [{ kind: 'opening_presets', itemKey: '' }],
   }));
-}
+}));

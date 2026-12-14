@@ -1,11 +1,14 @@
 'use client';
 
+import * as Effect from 'effect/Effect';
 import {
   useCallback,
-  useEffect,
   useMemo,
   useState,
 } from 'react';
+
+import { useEffectRunner, useScopedEffect } from '@daoyuan/effect-kit/react';
+import { fork, type EffectRunner } from '@daoyuan/effect-kit/run';
 
 import type {
   WorkshopConsumerRegistryQueryResultV1,
@@ -36,6 +39,7 @@ import {
   useWorkshopConsumerRegistry,
 } from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
 import { presentWorkshopRegistryFailure } from './registry-failure-presentation';
+import { portCall } from './effect-port';
 
 type PinnedConsumerProjectionStatus =
   | 'loading'
@@ -79,8 +83,9 @@ type RegistryRetryScheduler = Readonly<{
   ): void;
 }>;
 
-function createRegistryRetryScheduler(): RegistryRetryScheduler {
-  let pending: Promise<unknown> | null = null;
+/** Runs one Registry retry at a time; a request while one runs is dropped. */
+function createRegistryRetryScheduler(runner: EffectRunner): RegistryRetryScheduler {
+  let pending = false;
   return Object.freeze({
     run(
       retry: () => Promise<boolean>,
@@ -88,22 +93,14 @@ function createRegistryRetryScheduler(): RegistryRetryScheduler {
       onSettled: (succeeded: boolean) => void,
     ): void {
       if (pending) return;
-      let operation: Promise<boolean>;
-      try {
-        operation = retry();
-      } catch {
-        onStarted();
-        onSettled(false);
-        return;
-      }
+      pending = true;
       onStarted();
-      const current = operation.then(
-        (succeeded) => onSettled(succeeded),
-        () => onSettled(false),
-      ).finally(() => {
-        if (pending === current) pending = null;
-      });
-      pending = current;
+      fork(portCall(() => retry()).pipe(
+        // A retry that could not run did not succeed; the session shows its failure.
+        Effect.orElseSucceed(() => false),
+        Effect.flatMap((succeeded) => Effect.sync(() => onSettled(succeeded))),
+        Effect.ensuring(Effect.sync(() => { pending = false; })),
+      ), { runner });
     },
   });
 }
@@ -133,7 +130,8 @@ function usePinnedConsumerProjection<Value>({
   const [settled, setSettled] = useState<SettledProjection<Value> | null>(null);
   const [requestRevision, setRequestRevision] = useState(0);
   const [retrying, setRetrying] = useState(false);
-  const [retryScheduler] = useState(createRegistryRetryScheduler);
+  const runner = useEffectRunner();
+  const [retryScheduler] = useState(() => createRegistryRetryScheduler(runner));
   const current = settled?.routeKey === routeKey ? settled : null;
   const failureCategory = presentWorkshopRegistryFailure(failureReason).category;
 
@@ -150,25 +148,29 @@ function usePinnedConsumerProjection<Value>({
     );
   }, [registryStatus, retryRegistry, retryScheduler]);
 
-  useEffect(() => {
-    let currentRequest = true;
-    void consumerRegistry.query(query).then((result) => {
-      if (!currentRequest) return;
-      const projection = decodeResult(result);
-      const cached = pinnedSession.rememberSuccess(
-        routeKey,
-        query.kind,
-        result,
-      );
-      setSettled(Object.freeze({
-        cacheRevision: cached.revision,
-        owner: 'registry',
-        routeKey,
-        projection,
-        status: projection === null ? 'not-found' : 'ready',
-      }));
-    }).catch(() => {
-      if (!currentRequest) return;
+  // A newer route, query or retry interrupts the read, so only the current one settles.
+  useScopedEffect(() => portCall(() => consumerRegistry.query(query)).pipe(
+    Effect.flatMap((result) => Effect.try({
+      try: () => {
+        const projection = decodeResult(result);
+        const cached = pinnedSession.rememberSuccess(
+          routeKey,
+          query.kind,
+          result,
+        );
+        setSettled(Object.freeze({
+          cacheRevision: cached.revision,
+          owner: 'registry',
+          routeKey,
+          projection,
+          status: projection === null ? 'not-found' : 'ready',
+        }));
+      },
+      catch: (cause) => cause,
+    })),
+    // Every failed read settles from the pinned cache or the server projection;
+    // the session records and reports the Registry's own failures.
+    Effect.catch(() => Effect.sync(() => {
       const cached = pinnedSession.rememberFailure(routeKey, query.kind);
       if (cached !== null) {
         const projection = cached.result === null
@@ -190,11 +192,8 @@ function usePinnedConsumerProjection<Value>({
         projection: serverProjection,
         status: 'failed',
       }));
-    });
-    return () => {
-      currentRequest = false;
-    };
-  }, [
+    })),
+  ), [
     consumerRegistry,
     decodeResult,
     pinnedSession,

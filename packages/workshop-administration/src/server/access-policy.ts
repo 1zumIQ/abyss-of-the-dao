@@ -13,6 +13,9 @@ import {
 import {
   verifyWorkshopOperatorBearer,
 } from '@daoyuan/workshop-governance/identity/server/operator-credential';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 type WorkshopActorReader = Pick<WorkshopReadOnlyRequestIdentity<unknown>, 'readActor'>;
@@ -24,83 +27,94 @@ type WorkshopActorReader = Pick<WorkshopReadOnlyRequestIdentity<unknown>, 'readA
  * administrator-only resource identifiers or invoking RBAC services.
  * The session is verified at the time `now` reads, the system clock by default.
  */
-export async function requirePrimaryAdministrationSession(
+export function requirePrimaryAdministrationSession(
   request: Request,
   environment: WorkshopEnvironment = process.env,
   now?: WorkshopIdentityClock,
 ): Promise<void> {
-  const operator = verifyWorkshopOperatorBearer(request, environment);
-  if (operator.kind === 'verified') return;
-  if (operator.kind === 'absent' && await hasWorkshopPrimarySession(request, environment, now)) return;
-  throw new WorkshopIdentityError(
-    'AUTHENTICATION_REQUIRED',
-    'A verified primary Discord session is required for Workshop administration',
-  );
+  return runPromise(primaryAdministrationSession(request, environment, now));
 }
 
-async function requireAdministrationCapability(
+const primaryAdministrationSession = Effect.fn('administration.require-primary-session')(function* (
+  request: Request,
+  environment: WorkshopEnvironment,
+  now: WorkshopIdentityClock | undefined,
+): Effect.fn.Return<void, unknown> {
+  const operator = verifyWorkshopOperatorBearer(request, environment);
+  if (operator.kind === 'verified') return;
+  if (
+    operator.kind === 'absent'
+    && (yield* portStep(() => hasWorkshopPrimarySession(request, environment, now)))
+  ) return;
+  return yield* Effect.fail(new WorkshopIdentityError(
+    'AUTHENTICATION_REQUIRED',
+    'A verified primary Discord session is required for Workshop administration',
+  ));
+});
+
+const requireAdministrationCapability = Effect.fn('administration.require-capability')(function* (
   request: Request,
   requestIdentity: WorkshopActorReader,
   environment: WorkshopEnvironment,
   capability: WorkshopCapability,
   deniedMessage: string,
   now: WorkshopIdentityClock | undefined,
-): Promise<string> {
-  await requirePrimaryAdministrationSession(request, environment, now);
-  const actor = await requestIdentity.readActor(request, environment);
-  if (!actor) throw new WorkshopIdentityError('FORBIDDEN', deniedMessage);
+): Effect.fn.Return<string, unknown> {
+  yield* primaryAdministrationSession(request, environment, now);
+  const actor = yield* portStep(() => requestIdentity.readActor(request, environment));
+  if (!actor) return yield* Effect.fail(new WorkshopIdentityError('FORBIDDEN', deniedMessage));
   requireWorkshopCapability(actor, capability);
   return actor.profileId;
-}
+});
 
-export async function requireCardManifestAdministrationAccess(
+export function requireCardManifestAdministrationAccess(
   request: Request,
   requestIdentity: WorkshopActorReader,
   environment: WorkshopEnvironment = process.env,
   now?: WorkshopIdentityClock,
 ): Promise<void> {
-  await requireAdministrationCapability(
+  return runPromise(Effect.asVoid(requireAdministrationCapability(
     request,
     requestIdentity,
     environment,
     'manage_dlc',
     'Workshop administration permission is required',
     now,
-  );
+  )));
 }
 
 /** Script Review's Agent settings are shown only to current active administrators with a primary session. */
-export async function requireScriptReviewAdministrationAccess(
+export function requireScriptReviewAdministrationAccess(
   request: Request,
   requestIdentity: WorkshopActorReader,
   environment: WorkshopEnvironment = process.env,
   now?: WorkshopIdentityClock,
 ): Promise<void> {
-  await requireAdministrationCapability(
+  return runPromise(Effect.asVoid(requireAdministrationCapability(
     request,
     requestIdentity,
     environment,
     'manage_script_review',
     'Script Review administration permission is required',
     now,
-  );
+  )));
 }
 
 /** Notifications are managed by current active administrators with a primary session. */
-export async function requireNotificationAdministrationAccess(
+export function requireNotificationAdministrationAccess(
   request: Request,
   requestIdentity: WorkshopActorReader,
   environment: WorkshopEnvironment = process.env,
   now?: WorkshopIdentityClock,
 ): Promise<void> {
-  await requireAdministrationCapability(
+  return runPromise(Effect.asVoid(requireAdministrationCapability(
     request,
     requestIdentity,
     environment,
     'manage_notifications',
     'Notification administration permission is required',
     now,
-  );
+  )));
 }
 
 /** Returns the authorized moderator or administrator profile ID for Wiki operations. */
@@ -110,12 +124,12 @@ export function requireWikiContentAdministrationAccess(
   environment: WorkshopEnvironment = process.env,
   now?: WorkshopIdentityClock,
 ): Promise<string> {
-  return requireAdministrationCapability(
+  return runPromise(requireAdministrationCapability(
     request,
     requestIdentity,
     environment,
     'moderate_packages',
     'Workshop moderation permission is required',
     now,
-  );
+  ));
 }

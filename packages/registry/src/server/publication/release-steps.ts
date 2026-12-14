@@ -8,6 +8,8 @@ import type {
 } from '@daoyuan/domain/registry/snapshot';
 import type { ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
 import { z } from 'zod';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import type { RegistryQueueWriteResult } from './metadata-queue';
 import { composeRegistryIndexPublicationV1 } from './index-composer';
@@ -34,6 +36,7 @@ import {
 import {
   type RegistrySnapshotWriter,
 } from './snapshot-writer';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 /** Prepares the durable handoff and publishes it on the Registry Queue. */
 export function createRegistryReleasePublicationSteps<Transaction>(
@@ -68,29 +71,29 @@ export function createRegistryReleasePublicationSteps<Transaction>(
     trustDomain: signingKeys.trustDomain,
   });
 
-  async function finalizeAfterCas(
+  const finalizeAfterCas = Effect.fn('registry.publication.finalize-after-cas')(function* (
     publicationFence: PublicationExecutionFenceV1,
     requestId: string,
     snapshotId: string,
     currentEtag: string,
     recovery: 'committed' | 'recovered',
-  ): Promise<RegistryQueueWriteResult> {
-    const committed = await runTransaction(async (transaction) => {
+  ): Effect.fn.Return<RegistryQueueWriteResult, unknown> {
+    const committed = yield* awaitPort(runTransaction((transaction) => runPromise(Effect.gen(function* () {
       const finalization = unwrapPublicationResult(
-        await publicationPersistence.readFinalization(transaction, publicationFence),
+        (yield* awaitPort(publicationPersistence.readFinalization(transaction, publicationFence))),
       );
 
       // readFinalization holds the package/core locks before the Registry request lock.
       // Moderation follows package -> request/snapshot, so reversing this order
       // would deadlock precisely in the post-CAS withdrawal race we fence.
-      const state = await registryPersistence.readPostCasReconciliationState(
+      const state = yield* awaitPort(registryPersistence.readPostCasReconciliationState(
         transaction,
         requestId,
-      );
+      ));
       requireReleaseRequestLineage(lineageScope, state.request, publicationFence);
 
       const { registry: registryFinalized, completed } = unwrapPublicationResult(
-        await publicationPersistence.finalizeReleasePostCas(
+        (yield* awaitPort(publicationPersistence.finalizeReleasePostCas(
           transaction,
           {
             fence: publicationFence,
@@ -103,13 +106,13 @@ export function createRegistryReleasePublicationSteps<Transaction>(
             { requestId, snapshotId, currentEtag },
             state,
           ),
-        ),
+        ))),
       );
       return Object.freeze({
         generation: registryFinalized.generation,
         cleanupOutboxIds: completed.cleanupOutboxIds,
       });
-    });
+    }))));
     for (const outboxId of committed.cleanupOutboxIds) {
       deferCleanupOutbox?.(outboxId);
     }
@@ -120,46 +123,46 @@ export function createRegistryReleasePublicationSteps<Transaction>(
       generation: committed.generation,
       recovery,
     });
-  }
+  });
 
-  async function prepareRegistryPublication(
+  const prepareRegistryPublication = Effect.fn('registry.publication.prepare-registry-publication')(function* (
     input: Readonly<{ fence: PublicationExecutionFenceV1 }>,
-  ): Promise<Readonly<{ registryRequestId: string }>> {
+  ): Effect.fn.Return<Readonly<{ registryRequestId: string }>, unknown> {
     const fence = publicationBusiness.parseExecutionFence(input.fence);
     const idempotencyKey = releaseRequestIdempotencyKey(fence);
-    const completed = await runTransaction(transaction => registryPersistence.readRequestByIdempotencyKey(transaction, {
+    const completed = yield* awaitPort(runTransaction(transaction => registryPersistence.readRequestByIdempotencyKey(transaction, {
       environment: blobPlatform.environment, idempotencyKey,
-    }));
+    })));
     if (completed !== null) {
       requireReleaseRequestLineage(lineageScope, completed, fence);
       return Object.freeze({ registryRequestId: completed.requestId });
     }
     // Verify the new release outside the transaction. The commit rechecks its
     // identity and eligibility, then freezes the current package history.
-    const { release, finalization } = await prepareReleaseDescriptor(fence);
-    const request = await runTransaction(async (transaction) => {
-      const replay = await registryPersistence.readRequestByIdempotencyKey(
+    const { release, finalization } = yield* prepareReleaseDescriptor(fence);
+    const request = yield* awaitPort(runTransaction((transaction) => runPromise(Effect.gen(function* () {
+      const replay = yield* awaitPort(registryPersistence.readRequestByIdempotencyKey(
         transaction,
         {
           environment: blobPlatform.environment,
           idempotencyKey,
         },
-      );
+      ));
       if (replay !== null) {
         requireReleaseRequestLineage(lineageScope, replay, fence);
         return replay;
       }
       // Keep the global package/publication -> Registry request lock order.
       // This recheck must precede lockNonterminalReleaseRequest.
-      const facts = await recheckReleasePublication(transaction, fence, finalization);
-      const nonterminal = await registryPersistence.lockNonterminalReleaseRequest(
+      const facts = yield* recheckReleasePublication(transaction, fence, finalization);
+      const nonterminal = yield* awaitPort(registryPersistence.lockNonterminalReleaseRequest(
         transaction,
         {
           environment: blobPlatform.environment,
           trustDomain: signingKeys.trustDomain,
           releasePublicationId: fence.releasePublicationId,
         },
-      );
+      ));
       if (nonterminal.status === 'reconciliation_required') {
         throw serviceError(
           'REGISTRY_RELEASE_REQUEST_RECONCILIATION_REQUIRED',
@@ -174,7 +177,7 @@ export function createRegistryReleasePublicationSteps<Transaction>(
         return nonterminal.request;
       }
       const projection = composeReleasePublicationProjection(facts, release);
-      const prepared = await registryPersistence.prepareRequest(transaction, {
+      const prepared = yield* awaitPort(registryPersistence.prepareRequest(transaction, {
         requestId: generateId(),
         environment: blobPlatform.environment,
         trustDomain: signingKeys.trustDomain,
@@ -184,27 +187,27 @@ export function createRegistryReleasePublicationSteps<Transaction>(
         packageRecordId: projection.source.package.packageRecordId,
         relatedPackageRecords: projection.relatedPackageRecords,
         releaseDocumentObjectId: generateId(),
-      });
+      }));
       return prepared.request;
-    });
+    }))));
     return Object.freeze({ registryRequestId: request.requestId });
-  }
+  });
 
-  async function sealRegistrySnapshot(
+  const sealRegistrySnapshot = Effect.fn('registry.publication.seal-registry-snapshot')(function* (
     request: RegistryPublicationRequestRead,
     publicationFence: PublicationExecutionFenceV1,
     onPhase: (phase: RegistryExecutionPhase) => void,
-  ): Promise<void> {
+  ): Effect.fn.Return<void, unknown> {
     requireReleaseRequestLineage(lineageScope, request, publicationFence);
     const { requestId } = request;
     const frozenReleaseSource = request.source;
-    const existingSnapshot = await runTransaction(transaction => (
+    const existingSnapshot = yield* awaitPort(runTransaction(transaction => (
       registryPersistence.readSnapshotByRequest(transaction, requestId)
-    ));
+    )));
     if (existingSnapshot?.status === 'ready') return;
 
     onPhase('compose');
-    let projection: Awaited<ReturnType<typeof projectReleasePublication>> | undefined = await projectReleasePublication(
+    let projection: Effect.Success<ReturnType<typeof projectReleasePublication>> | undefined = yield* projectReleasePublication(
       publicationFence,
       request.source.release.publishedAt,
     );
@@ -217,15 +220,15 @@ export function createRegistryReleasePublicationSteps<Transaction>(
       );
     }
     const { source, finalization } = projection;
-    const compositionBase = await loadCompositionBase();
+    const compositionBase = yield* loadCompositionBase();
     const sourceEnvelope = existingSnapshot?.status === 'building'
       && z.object({ schemaVersion: z.number() }).parse(request.sourceEnvelope).schemaVersion <= 2
       ? request.sourceEnvelope
       : projection.sourceEnvelope;
-    const composition = await composeRegistryIndexPublicationV1({
+    const composition = yield* awaitPort(composeRegistryIndexPublicationV1({
       base: compositionBase.base,
       sourceEnvelope,
-      resolveOpeningDirectory: (index, previous) => projectOpeningDirectory(index, previous, projection),
+      resolveOpeningDirectory: (index, previous) => runPromise(projectOpeningDirectory(index, previous, projection)),
       frozenIndexIdentity: existingSnapshot?.status === 'building'
         ? { sha256: existingSnapshot.indexSha256, byteLength: existingSnapshot.indexByteLength }
         : undefined,
@@ -235,7 +238,7 @@ export function createRegistryReleasePublicationSteps<Transaction>(
         packageRecordId: source.package.packageRecordId,
         version: source.release.version,
       },
-    });
+    }));
     if (composition.kind !== 'release_published') {
       throw serviceError(
         'REGISTRY_RELEASE_COMPOSITION_INVALID',
@@ -251,9 +254,9 @@ export function createRegistryReleasePublicationSteps<Transaction>(
         && pkg.packageId === source.package.packageId
       ),
     );
-    const releaseDocumentObject = await runTransaction((transaction) => (
+    const releaseDocumentObject = yield* awaitPort(runTransaction((transaction) => (
       registryPersistence.readReleaseDocumentObject(transaction, requestId)
-    ));
+    )));
     if (indexPackage === undefined) {
       throw serviceError(
         'REGISTRY_RELEASE_OBJECT_INVALID',
@@ -262,32 +265,32 @@ export function createRegistryReleasePublicationSteps<Transaction>(
         'Registry release object plan is incomplete',
       );
     }
-    await planAndSealRegistrySnapshot({
+    yield* planAndSealRegistrySnapshot({
       requestId,
       onPhase,
       compositionBase,
       composition,
-      beforeIndexPublication: async () => {
+      beforeIndexPublication: () => runPromise(Effect.gen(function* () {
         if (projection === undefined) throw releaseRequestInvalid();
         const { verifiedDocument } = projection;
         // The full document is no longer needed after this upload/readback.
         // Do not pin it across the independent final locked re-projection.
         projection = undefined;
-        const publishedDocument = await publishReleaseDocumentObjectV1({
+        const publishedDocument = yield* publishReleaseDocumentObjectV1({
           store: blobPlatform.publicStore,
           pathname: releaseDocumentObject.pathname as ServerOwnedBlobPathname,
           verifiedDocument,
           indexPackage,
           releaseVersion: source.release.version,
         });
-        await recordPublishedObject(
+        yield* recordPublishedObject(
           requestId,
           releaseDocumentObject.objectId,
           publishedDocument.destination,
         );
-      },
-      beforeSnapshotReady: async (transaction) => {
-        const sealFacts = await recheckReleasePublication(transaction, publicationFence, finalization);
+      })),
+      beforeSnapshotReady: (transaction) => runPromise(Effect.gen(function* () {
+        const sealFacts = yield* recheckReleasePublication(transaction, publicationFence, finalization);
         const sealProjection = composeReleasePublicationProjection(
           sealFacts, source.release,
           frozenReleaseSource.release.publishedAt,
@@ -300,13 +303,13 @@ export function createRegistryReleasePublicationSteps<Transaction>(
             'Frozen Registry release facts diverged before snapshot publication',
           );
         }
-      },
+      })),
     });
-  }
+  });
 
-  async function publishReleaseRequest(
+  const publishReleaseRequest = Effect.fn('registry.publication.publish-release-request')(function* (
     request: RegistryPublicationRequestRead,
-  ): Promise<RegistryQueueWriteResult> {
+  ): Effect.fn.Return<RegistryQueueWriteResult, unknown> {
     if (request.releasePublicationId === null) throw releaseRequestInvalid();
     const { releasePublicationId } = request;
     const attemptId = request.idempotencyKey.split(':').at(-1);
@@ -314,45 +317,50 @@ export function createRegistryReleasePublicationSteps<Transaction>(
       releasePublicationId: request.releasePublicationId, attemptId,
     }) !== request.idempotencyKey) throw releaseRequestInvalid();
 
-    const fence = unwrapPublicationResult(await runTransaction(transaction => (
+    const fence = unwrapPublicationResult((yield* awaitPort(runTransaction(transaction => (
       publicationPersistence.readRegistryHandoffFence(transaction, {
         releasePublicationId,
         attemptId,
       })
-    )));
+    )))));
     requireReleaseRequestLineage(lineageScope, request, fence);
     let phase: RegistryExecutionPhase = 'prepare';
-    try {
-      await sealRegistrySnapshot(request, fence, next => { phase = next; });
-    } catch (cause) {
-      const { failure } = classifyRegistryPublicationFailure(publicationBusiness, cause);
-      if (failure.retryable) throw cause;
-      const failureEnvelope = registryFailureEnvelope(failure, phase);
-      await runTransaction(async transaction => {
-        unwrapPublicationResult(await publicationPersistence.assertCurrentAttempt(transaction, fence));
-        await registryPersistence.recordPreCasFailure(transaction, {
+    // A terminal sealing failure is recorded on the request and the attempt;
+    // a retryable one propagates for redelivery.
+    const sealFailure = yield* sealRegistrySnapshot(request, fence, next => { phase = next; }).pipe(
+      Effect.as(undefined),
+      Effect.catchDefect(Effect.fail),
+      Effect.catch((cause) => Effect.gen(function* (): Effect.fn.Return<RegistryQueueWriteResult, unknown> {
+        const { failure } = classifyRegistryPublicationFailure(publicationBusiness, cause);
+        if (failure.retryable) return yield* Effect.fail(cause);
+        const failureEnvelope = registryFailureEnvelope(failure, phase);
+        yield* awaitPort(runTransaction(transaction => runPromise(Effect.gen(function* () {
+          unwrapPublicationResult((yield* awaitPort(publicationPersistence.assertCurrentAttempt(transaction, fence))));
+          yield* awaitPort(registryPersistence.recordPreCasFailure(transaction, {
+            requestId: request.requestId,
+            failureEnvelope,
+          }));
+          unwrapPublicationResult((yield* awaitPort(publicationPersistence.recordFailure(transaction, {
+            ...fence,
+            attemptStatus: 'running',
+            failure,
+          }))));
+        }))));
+        return Object.freeze({
+          status: 'failed',
           requestId: request.requestId,
-          failureEnvelope,
+          kind: request.kind,
+          failure: failureEnvelope.data,
+          cause,
         });
-        unwrapPublicationResult(await publicationPersistence.recordFailure(transaction, {
-          ...fence,
-          attemptStatus: 'running',
-          failure,
-        }));
-      });
-      return Object.freeze({
-        status: 'failed',
-        requestId: request.requestId,
-        kind: request.kind,
-        failure: failureEnvelope.data,
-        cause,
-      });
-    }
-    return switchPointerAndFinalize(
-      request.requestId,
-      (snapshotId, etag, recovery) => finalizeAfterCas(fence, request.requestId, snapshotId, etag, recovery),
+      })),
     );
-  }
+    if (sealFailure !== undefined) return sealFailure;
+    return yield* switchPointerAndFinalize(
+      request.requestId,
+      (snapshotId, etag, recovery) => runPromise(finalizeAfterCas(fence, request.requestId, snapshotId, etag, recovery)),
+    );
+  });
 
   return Object.freeze({ prepareRegistryPublication, publishReleaseRequest });
 }

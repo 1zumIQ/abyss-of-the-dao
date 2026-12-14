@@ -13,7 +13,6 @@ import {
 } from '@daoyuan/content/versioning';
 import RootPage from '../page';
 import VersionPage, {
-  dynamicParams,
   generateMetadata,
   generateStaticParams,
 } from '@/app/[locale]/(route-modal)/[version]/(gallery)/page';
@@ -60,7 +59,6 @@ vi.mock('@daoyuan/auth/wiki/client', () => ({
 describe('version app routes', () => {
   beforeEach(() => {
     redirectMock.mockClear();
-    notFoundMock.mockClear();
     mockCookiesGet.mockReset();
   });
 
@@ -91,7 +89,6 @@ describe('version app routes', () => {
     expect(generateStaticParams()).toEqual(
       PUBLISHED_VERSION_KEYS.map((version) => ({ version })),
     );
-    expect(dynamicParams).toBe(false);
   });
 
   it('renders the version gallery from server data', async () => {
@@ -125,6 +122,5 @@ describe('version app routes', () => {
 
   it('returns not found for invalid versions', async () => {
     await expect(VersionPage({ params: Promise.resolve({ version: 'latest' }) })).rejects.toThrow('NEXT_NOT_FOUND');
-    expect(notFoundMock).toHaveBeenCalled();
   });
 });

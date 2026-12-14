@@ -14,6 +14,8 @@ import {
   sql,
   type SQLWrapper,
 } from 'drizzle-orm';
+import * as Effect from 'effect/Effect';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 /**
  * Read-only relations other capabilities join to show a release publication
@@ -111,14 +113,14 @@ export function publicationEvidenceSelection(
  * has at most one revision. Its images whose private copies that release
  * replaced resolve against it, verified against their frozen identity.
  */
-export async function readRevisionReleaseId(
+export const readRevisionReleaseId = Effect.fn('publication.read-revision-release-id')(function* (
   transaction: WorkshopDatabaseTransaction,
   input: Readonly<{ packageRecordId: string; submissionId: string }>,
-): Promise<string | null> {
+): Effect.fn.Return<string | null, unknown> {
   const visited = new Set([input.submissionId]);
   let submissionId = input.submissionId;
   for (;;) {
-    const [revision] = await transaction.select({
+    const [revision] = yield* awaitPort(transaction.select({
       submissionId: workshopSubmissions.submissionId,
       publicationStatus: workshopReleasePublications.status,
       plannedReleaseId: workshopReleasePublications.plannedReleaseId,
@@ -134,10 +136,10 @@ export async function readRevisionReleaseId(
     ).where(and(
       eq(workshopPackageVersionWorkflows.packageRecordId, input.packageRecordId),
       eq(workshopPackageVersionWorkflows.revisedFromSubmissionId, submissionId),
-    )).limit(1);
+    )).limit(1));
     if (!revision || visited.has(revision.submissionId)) return null;
     if (revision.publicationStatus === 'succeeded') return revision.plannedReleaseId;
     visited.add(revision.submissionId);
     submissionId = revision.submissionId;
   }
-}
+});

@@ -710,8 +710,9 @@ verification scripts.
   # no values printed); today the Wiki's, including the DAOYUAN_ENABLE_AGENT_FRIENDLY flag
   daoyuan verify env [--worker wiki]
 
-  # Image delivery cache probe (verifies WebP delivery and CF-Cache-Status for images)
-  daoyuan verify image-cache --origin <origin> --image-url <url>
+  # Image delivery cache probe (verifies WebP delivery and CF-Cache-Status for images);
+  # --warm-sha256 requires the first GET to HIT with bytes another deployment cached
+  daoyuan verify image-cache --origin <origin> --image-url <url> [--warm-sha256 <digest>]
 
   # Smoke test SSR page revalidation and edge caching. Publishes one idempotent Registry
   # Queue refresh trigger; optionally scoped to one request and page/control pair

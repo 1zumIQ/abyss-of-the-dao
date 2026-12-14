@@ -19,6 +19,9 @@ import {
   type RetentionCredentials,
   type RetentionPlan,
 } from '@daoyuan/response-store-tooling/plan';
+import * as Effect from 'effect/Effect';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { step } from '../../../kernel/step';
 
 export const DEFAULT_MAX_PAGES = 10;
 
@@ -28,7 +31,7 @@ export type RetentionPreview = Readonly<{ inventory: Inventory; plan: RetentionP
  * Inventories every `runtime-cache/<version-id>/` prefix of a deployed app's
  * Response Store bucket and builds the plan of its retired versions. Read-only.
  */
-export async function previewResponseStoreRetention({
+export const previewResponseStoreRetention = Effect.fn('ops-cli.storage.preview-response-store-retention')(function* ({
   app,
   target,
   storage,
@@ -46,10 +49,10 @@ export async function previewResponseStoreRetention({
   maxPages?: number;
   now?: number;
   fetch?: typeof globalThis.fetch;
-}>): Promise<RetentionPreview> {
+}>): Effect.fn.Return<RetentionPreview, unknown> {
   const client = createCloudflareClient({ ...credentials, fetch });
   const policy = { rollbackDepth: ROLLBACK_DEPTH[target], retain: [...retain], settleMs: DEFAULT_SETTLE_MS };
-  const inventory = await takeInventory({
+  const inventory = yield* takeInventory({
     bucket: client.bucket(storage.bucket),
     source: client.deployments(storage.worker),
     policy,
@@ -71,18 +74,14 @@ export async function previewResponseStoreRetention({
         .map(({ versionId, layouts }) => ({ versionId: versionId!, layouts: [...layouts] })),
     },
   };
-}
+});
 
-export default defineOperation(responseStorePreviewContract, async (input, context) => {
+export default defineOperation(responseStorePreviewContract, Effect.fn('ops-cli.storage.response-store.preview')(function* (input, context) {
   // Response Store Workers are named for their App directory, which the persisted plan records.
   const app = input.worker;
-  const storage = await context.steps.run('resolve-storage', () => (
-    resolveStorageTarget(context.repositoryRoot, app, input.target)
-  ));
-  const credentials = await context.steps.run('resolve-credentials', () => (
-    resolveRetentionCredentials(context, app, input.target)
-  ));
-  const { inventory, plan } = await context.steps.run('take-inventory', () => previewResponseStoreRetention({
+  const storage = yield* step(context, 'resolve-storage', resolveStorageTarget(context.repositoryRoot, app, input.target));
+  const credentials = yield* step(context, 'resolve-credentials', resolveRetentionCredentials(context, app, input.target));
+  const { inventory, plan } = yield* step(context, 'take-inventory', previewResponseStoreRetention({
     app,
     target: input.target,
     storage,
@@ -92,12 +91,12 @@ export default defineOperation(responseStorePreviewContract, async (input, conte
   }));
   context.log.info(`${storage.worker} / ${storage.bucket}`);
   for (const line of formatInventory(inventory)) context.log.info(line);
-  const planPath = await context.steps.run('write-plan', async () => {
-    if (input.plan === undefined) return context.artifacts.writeJson('retention-plan.json', plan);
+  const planPath = yield* step(context, 'write-plan', Effect.gen(function* () {
+    if (input.plan === undefined) return yield* awaitPort(context.artifacts.writeJson('retention-plan.json', plan));
     const path = resolve(context.repositoryRoot, input.plan);
-    await writeRetentionPlan(path, plan);
+    yield* writeRetentionPlan(path, plan);
     return relative(context.repositoryRoot, path);
-  });
+  }));
   return {
     status: 'passed',
     artifactPath: planPath,
@@ -108,4 +107,4 @@ export default defineOperation(responseStorePreviewContract, async (input, conte
       ...summarizeInventory(inventory),
     },
   };
-});
+}));

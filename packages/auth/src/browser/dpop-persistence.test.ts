@@ -1,3 +1,4 @@
+import * as Effect from 'effect/Effect';
 import { IDBFactory } from 'fake-indexeddb';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
@@ -23,6 +24,7 @@ import {
   decodeDpopGrantMetadata,
   decodeDpopPersistentState,
 } from './dpop-persistence';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 
 function encodedJson(value: unknown): string {
@@ -190,7 +192,6 @@ describe('persistent DPoP browser credential', () => {
 
     const rebuilt = createDefaultDpopStoragePort({ indexedDB: factory });
     const restored = await rebuilt.read();
-    expect(restored.kind).toBe('success');
     if (restored.kind !== 'success' || !restored.state.credential) {
       throw new Error('Expected the persisted DPoP credential');
     }
@@ -369,7 +370,7 @@ describe('persistent DPoP browser credential', () => {
       getRandomValues: globalThis.crypto.getRandomValues.bind(globalThis.crypto),
     });
     async function fallbackCredential(): Promise<AuthDpopPersistentCredential> {
-      const material = await createFallbackDpopKeyMaterial();
+      const material = await runPromise(createFallbackDpopKeyMaterial());
       return { ...material, grant: grant(await thumbprint(material.publicJwk)) };
     }
     async function readRecord(factory: IDBFactory): Promise<Record<string, unknown>> {
@@ -428,7 +429,7 @@ describe('persistent DPoP browser credential', () => {
     it('rejects a stored public key that does not match the private key', async () => {
       const factory = new IDBFactory() as unknown as IDBFactory;
       const value = await fallbackCredential();
-      const other = await createFallbackDpopKeyMaterial();
+      const other = await runPromise(createFallbackDpopKeyMaterial());
       const port = createDefaultDpopStoragePort({ indexedDB: factory });
       const baseline = await port.read();
       if (baseline.kind !== 'success') throw new Error('Expected baseline');
@@ -489,7 +490,7 @@ describe('persistent DPoP browser credential', () => {
       vi.resetModules();
       vi.doMock('@daoyuan/crypto/ed25519-keys', async (importOriginal) => ({
         ...await importOriginal<typeof import('@daoyuan/crypto/ed25519-keys')>(),
-        deriveEd25519PublicKey: () => Promise.reject(
+        deriveEd25519PublicKey: () => Effect.fail(
           new CryptoOperationError('CRYPTO_UNAVAILABLE', 'Ed25519', 'export-key'),
         ),
       }));

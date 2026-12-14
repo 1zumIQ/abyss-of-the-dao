@@ -15,6 +15,8 @@ import {
 } from '@daoyuan/database/workshop/schema';
 import { and, asc, eq, inArray, sql } from 'drizzle-orm';
 import { z } from 'zod';
+import * as Effect from 'effect/Effect';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import { decodePersistedPublicationBuildPlan } from './canonical';
 
@@ -35,11 +37,11 @@ type LockedPublicationCleanupHandoff = Readonly<{
  * publication, so the returned inventory stays stable until the caller's
  * transaction either deletes the package or rolls back.
  */
-export async function lockPublicationCleanupHandoff(
+export const lockPublicationCleanupHandoff = Effect.fn('publication.lock-publication-cleanup-handoff')(function* (
   transaction: WorkshopDatabaseTransaction,
   packageRecordId: string,
-): Promise<LockedPublicationCleanupHandoff | null> {
-  const lockedPublications = await transaction
+): Effect.fn.Return<LockedPublicationCleanupHandoff | null, unknown> {
+  const lockedPublications = yield* awaitPort(transaction
     .select({
       releasePublicationId: workshopReleasePublications.releasePublicationId,
       inputEnvelope: workshopReleasePublications.inputEnvelope,
@@ -48,13 +50,13 @@ export async function lockPublicationCleanupHandoff(
     .from(workshopReleasePublications)
     .where(eq(workshopReleasePublications.packageRecordId, packageRecordId))
     .orderBy(asc(workshopReleasePublications.releasePublicationId))
-    .for('update');
+    .for('update'));
   const publicationIds = lockedPublications.map(({ releasePublicationId }) => (
     releasePublicationId
   ));
   if (publicationIds.length === 0) return null;
 
-  const lockedAttempts = await transaction
+  const lockedAttempts = yield* awaitPort(transaction
     .select({
       releasePublicationId: workshopPublicationAttempts.releasePublicationId,
       attemptId: workshopPublicationAttempts.attemptId,
@@ -68,8 +70,8 @@ export async function lockPublicationCleanupHandoff(
       asc(workshopPublicationAttempts.releasePublicationId),
       asc(workshopPublicationAttempts.attemptId),
     )
-    .for('update');
-  const lockedObjects = await transaction
+    .for('update'));
+  const lockedObjects = yield* awaitPort(transaction
     .select({
       objectId: workshopReleasePublicationObjects.objectId,
       releasePublicationId: workshopReleasePublicationObjects.releasePublicationId,
@@ -89,7 +91,7 @@ export async function lockPublicationCleanupHandoff(
       asc(workshopReleasePublicationObjects.releasePublicationId),
       asc(workshopReleasePublicationObjects.ordinal),
     )
-    .for('update');
+    .for('update'));
 
   const sourcePublicationIds = [...new Set(lockedObjects.map(({ releasePublicationId }) => releasePublicationId))].sort();
   if (sourcePublicationIds.length === 0) return null;
@@ -154,14 +156,14 @@ export async function lockPublicationCleanupHandoff(
     objects: Object.freeze(lockedObjects.map(({ objectId }) => Object.freeze({ objectId }))),
     workflowRunIds: Object.freeze(workflowRunIds),
   });
-}
+});
 
 /**
  * Copies the locked ledgers into records that deliberately have no FK back to
  * the package aggregate. Source columns are read again by INSERT ... SELECT so
  * the handoff cannot accidentally omit a newly added identity field.
  */
-export async function persistPublicationCleanupHandoff(
+export const persistPublicationCleanupHandoff = Effect.fn('publication.persist-publication-cleanup-handoff')(function* (
   transaction: WorkshopDatabaseTransaction,
   input: Readonly<{
     handoff: LockedPublicationCleanupHandoff;
@@ -170,7 +172,7 @@ export async function persistPublicationCleanupHandoff(
     requestedAt: Date;
     generateCleanupRecordId: () => string;
   }>,
-): Promise<void> {
+): Effect.fn.Return<void, unknown> {
   const {
     handoff,
     cleanupBatchId,
@@ -182,7 +184,7 @@ export async function persistPublicationCleanupHandoff(
     objectId,
     cleanupItemId: cleanupRecordIdSchema.parse(generateCleanupRecordId()),
   }));
-  await transaction.insert(workshopBlobCleanupBatches).values({
+  yield* awaitPort(transaction.insert(workshopBlobCleanupBatches).values({
     cleanupBatchId,
     sourcePackageRecordId: packageRecordId,
     environment: handoff.environment,
@@ -194,19 +196,19 @@ export async function persistPublicationCleanupHandoff(
     pendingWorkflowRunIds: [...handoff.workflowRunIds],
     requestedAt,
     updatedAt: requestedAt,
-  });
-  await transaction.insert(workshopBlobCleanupSources).values(
+  }));
+  yield* awaitPort(transaction.insert(workshopBlobCleanupSources).values(
     handoff.sourcePublicationIds.map((sourceReleasePublicationId) => ({
       cleanupBatchId,
       sourceReleasePublicationId,
     })),
-  );
+  ));
 
   if (cleanupItems.length > 0) {
     const itemIdMappings = sql.join(cleanupItems.map(({ objectId, cleanupItemId }) => (
       sql`(${objectId}::uuid, ${cleanupItemId}::uuid)`
     )), sql.raw(', '));
-    await transaction.execute(sql`
+    yield* awaitPort(transaction.execute(sql`
       insert into ${workshopBlobCleanupItems} (
         "cleanup_item_id", "cleanup_batch_id", "source_release_publication_id",
         "source_object_id", "source_object_status", "ordinal", "build_plan_hash",
@@ -255,9 +257,9 @@ export async function persistPublicationCleanupHandoff(
         on mapping.source_object_id = ${workshopReleasePublicationObjects.objectId}
       order by ${workshopReleasePublicationObjects.releasePublicationId},
         ${workshopReleasePublicationObjects.ordinal}
-    `);
+    `));
   }
-}
+});
 
 /** A Registry ReleaseDocument object, locked by Registry, that cleanup takes over. */
 type RegistryReleaseDocumentCleanupObject = Readonly<{
@@ -285,7 +287,7 @@ type RegistryReleaseDocumentCleanupObject = Readonly<{
  * creating the batch unless the publication handoff already did
  * (`existingBatch`). Returns whether it recorded any object.
  */
-export async function persistRegistryReleaseDocumentCleanup(
+export const persistRegistryReleaseDocumentCleanup = Effect.fn('publication.persist-registry-release-document-cleanup')(function* (
   transaction: WorkshopDatabaseTransaction,
   input: Readonly<{
     handoff: Readonly<{
@@ -299,13 +301,13 @@ export async function persistRegistryReleaseDocumentCleanup(
     existingBatch: boolean;
     generateCleanupRecordId: () => string;
   }>,
-): Promise<boolean> {
+): Effect.fn.Return<boolean, unknown> {
   if (input.handoff.objects.length === 0) return false;
   const sourcePublicationIds = [...new Set(input.handoff.objects.map(
     ({ releasePublicationId }) => releasePublicationId,
   ))].sort();
   if (!input.existingBatch) {
-    await transaction.insert(workshopBlobCleanupBatches).values({
+    yield* awaitPort(transaction.insert(workshopBlobCleanupBatches).values({
       cleanupBatchId: input.cleanupBatchId,
       sourcePackageRecordId: input.packageRecordId,
       environment: input.handoff.environment,
@@ -316,23 +318,24 @@ export async function persistRegistryReleaseDocumentCleanup(
       itemCount: input.handoff.objects.length,
       requestedAt: input.requestedAt,
       updatedAt: input.requestedAt,
-    });
+    }));
   }
 
-  const insertedSources = await transaction.insert(workshopBlobCleanupSources).values(
+  const insertedSources = yield* awaitPort(transaction.insert(workshopBlobCleanupSources).values(
     sourcePublicationIds.map((sourceReleasePublicationId) => ({
       cleanupBatchId: input.cleanupBatchId,
       sourceReleasePublicationId,
     })),
   ).onConflictDoNothing().returning({
     sourceReleasePublicationId: workshopBlobCleanupSources.sourceReleasePublicationId,
-  });
+  }));
   const items = input.handoff.objects.map((object) => ({
     cleanupItemId: cleanupRecordIdSchema.parse(input.generateCleanupRecordId()),
     cleanupBatchId: input.cleanupBatchId,
     sourceReleasePublicationId: object.releasePublicationId,
     sourceObjectId: object.objectId,
     sourceObjectStatus: object.status,
+    // The deletion trigger pins this Registry sort key. Cleanup breaks ties by item ID.
     ordinal: 101,
     buildPlanHash: null,
     objectInventoryHash: null,
@@ -360,14 +363,14 @@ export async function persistRegistryReleaseDocumentCleanup(
     createdAt: input.requestedAt,
     updatedAt: input.requestedAt,
   }));
-  await transaction.insert(workshopBlobCleanupItems).values(items);
+  yield* awaitPort(transaction.insert(workshopBlobCleanupItems).values(items));
   if (input.existingBatch) {
-    await transaction.update(workshopBlobCleanupBatches).set({
+    yield* awaitPort(transaction.update(workshopBlobCleanupBatches).set({
       sourcePublicationCount: sql`${workshopBlobCleanupBatches.sourcePublicationCount}
         + ${insertedSources.length}`,
       itemCount: sql`${workshopBlobCleanupBatches.itemCount} + ${items.length}`,
       updatedAt: input.requestedAt,
-    }).where(eq(workshopBlobCleanupBatches.cleanupBatchId, input.cleanupBatchId));
+    }).where(eq(workshopBlobCleanupBatches.cleanupBatchId, input.cleanupBatchId)));
   }
   return true;
-}
+});

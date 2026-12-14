@@ -24,6 +24,9 @@ import {
   workshopReviewHttpError,
 } from './http';
 import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 type DynamicParameters = Readonly<Record<string, string | string[]>>;
 
@@ -35,11 +38,11 @@ const presence = createDrizzleWorkshopReviewPresenceOperations();
  * Applies the zone, browser-mutation and parameter gates; neither presence request has a query
  * or a body.
  */
-async function admitPresenceRequest(
+const admitPresenceRequest = Effect.fn('workshop.api.admit-presence-request')(function* (
   request: Request,
   params: Promise<DynamicParameters>,
   operation: string,
-): Promise<string | Response> {
+): Effect.fn.Return<string | Response, unknown> {
   if (process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
     return workshopReviewHttpError('NOT_FOUND');
   }
@@ -47,13 +50,13 @@ async function admitPresenceRequest(
     request, process.env, 'review', operation, workshopReviewHttpError,
   );
   if (rejected) return rejected;
-  const parameters = await readWorkshopRouteParameters(params, submissionParametersSchema);
+  const parameters = yield* readWorkshopRouteParameters(params, submissionParametersSchema);
   if (!parameters) return workshopReviewHttpError('NOT_FOUND');
   if (!hasNoQueryParameters(request) || !hasNoRequestBody(request)) {
     return workshopReviewHttpError('INVALID_REQUEST');
   }
   return parameters.submissionId;
-}
+});
 
 /**
  * A submission page's presence: PUT renews the viewer's heartbeat and names the other reviewers
@@ -61,44 +64,48 @@ async function admitPresenceRequest(
  * still fails when another reviewer decided first.
  */
 export const workshopReviewPresenceHttpHandlers = Object.freeze({
-  async renew(request: Request, params: Promise<DynamicParameters>): Promise<Response> {
-    const submissionId = await admitPresenceRequest(request, params, 'renew_presence');
-    if (typeof submissionId !== 'string') return submissionId;
-    return respondWorkshopRoute('review', async () => {
-      const value = await runCommittedWorkshopMutation(
-        requestIdentity,
+  renew(request: Request, params: Promise<DynamicParameters>): Promise<Response> {
+    return runPromise(Effect.gen(function* () {
+      const submissionId = yield* admitPresenceRequest(request, params, 'renew_presence');
+      if (typeof submissionId !== 'string') return submissionId;
+      return yield* portStep(() => respondWorkshopRoute('review', Effect.gen(function* () {
+        const value = yield* portStep(() => runCommittedWorkshopMutation(
+          requestIdentity,
+          request,
+          (actor, transaction) => presence.renew(actor, transaction, submissionId),
+          process.env,
+        ));
+        return workshopBrowserJsonResponse(reviewSubmissionPresenceResponseSchemaV1, {
+          schemaVersion: WorkshopReviewProtocolSchemaVersion,
+          data: value,
+        }, { headers: WORKSHOP_API_NO_STORE_HEADERS });
+      }), {
         request,
-        (actor, transaction) => presence.renew(actor, transaction, submissionId),
-        process.env,
-      );
-      return workshopBrowserJsonResponse(reviewSubmissionPresenceResponseSchemaV1, {
-        schemaVersion: WorkshopReviewProtocolSchemaVersion,
-        data: value,
-      }, { headers: WORKSHOP_API_NO_STORE_HEADERS });
-    }, {
-      request,
-      subsystem: 'review',
-      operation: 'renew_presence',
-      project: projectWorkshopReviewHttpError,
-    });
+        subsystem: 'review',
+        operation: 'renew_presence',
+        project: projectWorkshopReviewHttpError,
+      }));
+    }));
   },
 
-  async leave(request: Request, params: Promise<DynamicParameters>): Promise<Response> {
-    const submissionId = await admitPresenceRequest(request, params, 'leave_presence');
-    if (typeof submissionId !== 'string') return submissionId;
-    return respondWorkshopRoute('review', async () => {
-      await runCommittedWorkshopMutation(
-        requestIdentity,
+  leave(request: Request, params: Promise<DynamicParameters>): Promise<Response> {
+    return runPromise(Effect.gen(function* () {
+      const submissionId = yield* admitPresenceRequest(request, params, 'leave_presence');
+      if (typeof submissionId !== 'string') return submissionId;
+      return yield* portStep(() => respondWorkshopRoute('review', Effect.gen(function* () {
+        yield* portStep(() => runCommittedWorkshopMutation(
+          requestIdentity,
+          request,
+          (actor, transaction) => presence.leave(actor, transaction, submissionId),
+          process.env,
+        ));
+        return new Response(null, { status: 204, headers: WORKSHOP_API_NO_STORE_HEADERS });
+      }), {
         request,
-        (actor, transaction) => presence.leave(actor, transaction, submissionId),
-        process.env,
-      );
-      return new Response(null, { status: 204, headers: WORKSHOP_API_NO_STORE_HEADERS });
-    }, {
-      request,
-      subsystem: 'review',
-      operation: 'leave_presence',
-      project: projectWorkshopReviewHttpError,
-    });
+        subsystem: 'review',
+        operation: 'leave_presence',
+        project: projectWorkshopReviewHttpError,
+      }));
+    }));
   },
 });

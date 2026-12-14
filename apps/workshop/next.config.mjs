@@ -71,7 +71,7 @@ const allowedOrigins = [
   ...new Set([
     '127.0.0.1:3000',
     `127.0.0.1:${workshopDevelopmentPort}`,
-    'preview.example.com',
+    ...(runtimeEnvironment === 'preview' && publicOrigin ? [new URL(publicOrigin).host] : []),
     'daoyuan.mayuworld.com',
   ]),
 ];

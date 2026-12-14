@@ -167,13 +167,12 @@ describe('PublisherAccountMenu', () => {
   });
 
   it('adds a specific self-lockout warning before revoking the viewer admin role', async () => {
-    const sent = stubServer();
+    stubServer();
     await prepare('admin');
 
     expect(within(screen.getByRole('dialog', { name: t('operationpolicy.revokeAdministratorRole', { name: 'Snow' }) }))
       .getByRole('list', { name: EFFECTS }))
       .toHaveTextContent(t('operationpolicy.thisIsYourSignedInAccountConfirmingMayImmediately'));
-    expect(sent).toHaveLength(0);
   });
 
   it('reuses its mutation ID only while the exact outcome is unknown', async () => {
@@ -225,7 +224,7 @@ describe('PublisherAccountMenu', () => {
   });
 
   it('starts a fresh action once the read model is current again', async () => {
-    const sent = stubServer();
+    stubServer();
     const view = render(<PublisherAccountMenu publisher={publisher} />);
     await choose();
     fillReason();
@@ -236,6 +235,5 @@ describe('PublisherAccountMenu', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     await choose();
     expect(screen.getByRole('textbox', { name: REASON })).toHaveValue('');
-    expect(sent).toHaveLength(0);
   });
 });

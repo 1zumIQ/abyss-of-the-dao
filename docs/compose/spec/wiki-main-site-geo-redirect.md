@@ -3,7 +3,7 @@
 ## Site policy
 
 The `mayuworld.com` zone redirects ordinary CN visits on the exact Production
-and Preview hosts, `daoyuan.mayuworld.com` and `preview.example.com`,
+and Preview hosts, using `daoyuan.mayuworld.com` and the host from `DAOYUAN_PREVIEW_ORIGIN`,
 to `https://status.daoyuan.mayuworld.com` with HTTP 302. It drops the original
 path and query. Other hosts, including the Scripts CDN, Workshop objects and
 check-ip, have separate delivery policies. Non-CN and unknown countries pass

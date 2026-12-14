@@ -11,6 +11,7 @@ import {
   buildCatalogSearchVersionArtifacts,
   decodeCatalogSearchPinyinDictionary,
 } from './catalog-search-artifacts';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const generatedAt = '2026-07-29T00:00:00.000Z';
 const dictionary = decodeCatalogSearchPinyinDictionary({
@@ -78,16 +79,16 @@ describe('Catalog search artifact builder', () => {
   });
 
   it('produces byte-identical payloads and a descriptor-derived revision', async () => {
-    const first = await buildCatalogSearchVersionArtifacts({
+    const first = await runPromise(buildCatalogSearchVersionArtifacts({
       sourceVersion: 'v52',
       generatedAt,
       projection: projection(),
-    });
-    const second = await buildCatalogSearchVersionArtifacts({
+    }));
+    const second = await runPromise(buildCatalogSearchVersionArtifacts({
       sourceVersion: 'v52',
       generatedAt,
       projection: projection(),
-    });
+    }));
 
     expect(second).toEqual(first);
     const descriptor = {
@@ -104,16 +105,16 @@ describe('Catalog search artifact builder', () => {
   });
 
   it('keeps the search revision stable across generatedAt-only differences', async () => {
-    const base = await buildCatalogSearchVersionArtifacts({
+    const base = await runPromise(buildCatalogSearchVersionArtifacts({
       sourceVersion: 'v52',
       generatedAt,
       projection: projection(),
-    });
-    const later = await buildCatalogSearchVersionArtifacts({
+    }));
+    const later = await runPromise(buildCatalogSearchVersionArtifacts({
       sourceVersion: 'v52',
       generatedAt: '2026-08-11T00:00:00.000Z',
       projection: projection(),
-    });
+    }));
 
     expect(later.searchRevision).toBe(base.searchRevision);
     expect(later.manifest.data.generatedAt).not.toBe(base.manifest.data.generatedAt);
@@ -121,13 +122,13 @@ describe('Catalog search artifact builder', () => {
 
   it('restores native Orama documents and proves the expected key closure', async () => {
     const documents = projection().characters;
-    const artifacts = await buildCatalogSearchVersionArtifacts({
+    const artifacts = await runPromise(buildCatalogSearchVersionArtifacts({
       sourceVersion: 'v52',
       generatedAt,
       projection: projection(),
-    });
+    }));
     const snapshot: unknown = JSON.parse(artifacts.scopes.characters.orama.bytes);
-    const restored = await restoreOramaSnapshot({
+    const restored = await runPromise(restoreOramaSnapshot({
       snapshot,
       documentCount: documents.length,
       validateDocuments: (value) => validateCatalogSearchDocumentClosure(
@@ -135,7 +136,7 @@ describe('Catalog search artifact builder', () => {
         value,
         new Set(['character:7']),
       ),
-    });
+    }));
 
     expect(restored.documents).toEqual(documents);
   });

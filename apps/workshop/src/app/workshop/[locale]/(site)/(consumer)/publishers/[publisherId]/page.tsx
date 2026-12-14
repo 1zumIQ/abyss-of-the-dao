@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
 import { DEFAULT_LOCALE, parseLocale, translate } from '@daoyuan/i18n/core';
-import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 
 import {
@@ -14,11 +13,14 @@ import { messages } from '@/app/workshop/_lib/application-messages';
 import {
   readWorkshopRuntimeEnvironment,
 } from '@daoyuan/schema/workshop-runtime-environment';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 import {
-  isPublicRegistryNotFound,
   loadPublicPublisher,
 } from '../../../../../_lib/public-registry';
+import { publicRegistryPageRead } from '../../../../../_lib/public-registry-page-read';
 import { createWorkshopPageMetadata } from '../../../../../_lib/workshop-metadata';
 
 interface PublisherPageProps {
@@ -31,51 +33,50 @@ export function generateStaticParams() {
   return [];
 }
 
-async function publisherPageData(publisherId: string) {
-  try {
-    return await loadPublicPublisher(publisherId, null);
-  } catch (error) {
-    if (isPublicRegistryNotFound(error)) notFound();
-    throw error;
-  }
-}
+const publisherPageData = Effect.fn('workshop.page.publisher-page-data')(function* (publisherId: string) {
+  return yield* publicRegistryPageRead(() => loadPublicPublisher(publisherId, null));
+});
 
-export async function generateMetadata({
+export function generateMetadata({
   params,
 }: PublisherPageProps): Promise<Metadata> {
-  const { publisherId, locale: routeLocale } = await params;
-  const locale = parseLocale(routeLocale) ?? DEFAULT_LOCALE;
-  const projection = await publisherPageData(publisherId);
-  const { publisher } = consumerPublisherPageCodec.decode(projection).data;
-  return createWorkshopPageMetadata(
-    {
-      publicSiteOrigin: process.env.PUBLIC_SITE_ORIGIN,
-      runtimeEnvironment: readWorkshopRuntimeEnvironment(process.env) ?? undefined,
-    },
-    workshopPublisherPagePath(publisher.publisherId),
-    locale,
-    {
-      title: publisher.currentDisplayName,
-      description: translate(messages, locale, 'metadata.publisherDescription', {
-        publisher: publisher.currentDisplayName,
-      }),
-    },
-  );
+  return runPromise(Effect.gen(function* () {
+    const { publisherId, locale: routeLocale } = yield* portStep(() => params);
+    const locale = parseLocale(routeLocale) ?? DEFAULT_LOCALE;
+    const projection = yield* publisherPageData(publisherId);
+    const { publisher } = consumerPublisherPageCodec.decode(projection).data;
+    return createWorkshopPageMetadata(
+      {
+        publicSiteOrigin: process.env.PUBLIC_SITE_ORIGIN,
+        runtimeEnvironment: readWorkshopRuntimeEnvironment(process.env) ?? undefined,
+      },
+      workshopPublisherPagePath(publisher.publisherId),
+      locale,
+      {
+        title: publisher.currentDisplayName,
+        description: translate(messages, locale, 'metadata.publisherDescription', {
+          publisher: publisher.currentDisplayName,
+        }),
+      },
+    );
+  }));
 }
 
 /**
  * Renders only the first publisher package page; the client walks the Registry
  * cursor chain from it, so the route stays ISR-cacheable.
  */
-export default async function PublisherPage({ params }: PublisherPageProps) {
-  const { publisherId } = await params;
-  const projection = await publisherPageData(publisherId);
-  return (
-    <Suspense fallback={<ConsumerPublisherPageFallback />}>
-      <ConsumerPublisherPage
-        initialProjection={projection}
-        publisherId={publisherId}
-      />
-    </Suspense>
-  );
+export default function PublisherPage({ params }: PublisherPageProps) {
+  return runPromise(Effect.gen(function* () {
+    const { publisherId } = yield* portStep(() => params);
+    const projection = yield* publisherPageData(publisherId);
+    return (
+      <Suspense fallback={<ConsumerPublisherPageFallback />}>
+        <ConsumerPublisherPage
+          initialProjection={projection}
+          publisherId={publisherId}
+        />
+      </Suspense>
+    );
+  }));
 }

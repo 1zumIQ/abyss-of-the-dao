@@ -7,6 +7,9 @@ import { VersionGallery } from '@/app/composition/VersionGallery';
 import { GalleryLoadingState } from '@/features/gallery/components/GalleryLoadingState';
 import { publishedVersionOfStaticRoute } from '@/platform/catalog';
 import { localizedPageMetadata } from '@/platform/publishing/metadata';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 export const dynamicParams = false;
 // Upstash intentionally performs an uncached fetch while Gallery regenerates;
@@ -22,11 +25,13 @@ export function generateStaticParams() {
   return PUBLISHED_VERSION_KEYS.map((version) => ({ version }));
 }
 
-export async function generateMetadata({ params }: { params: Promise<{ locale: string; version: string }> }): Promise<Metadata> {
-  const { locale: rawLocale, version: rawVersion } = await params;
-  const locale = parseLocale(rawLocale);
-  const version = normalizeVersionKey(rawVersion);
-  return locale && version ? localizedPageMetadata(versionPath(version), locale) : {};
+export function generateMetadata({ params }: { params: Promise<{ locale: string; version: string }> }): Promise<Metadata> {
+  return runPromise(Effect.gen(function* () {
+    const { locale: rawLocale, version: rawVersion } = yield* portStep(() => params);
+    const locale = parseLocale(rawLocale);
+    const version = normalizeVersionKey(rawVersion);
+    return locale && version ? localizedPageMetadata(versionPath(version), locale) : {};
+  }));
 }
 
 /**
@@ -40,13 +45,16 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
  * shell, and the boundary is its own, keyed by version so a version change
  * shows the skeleton as a segment boundary would.
  */
-export default async function VersionPage({ params }: { params: Promise<{ version: string }> }) {
-  const version = await publishedVersionOfStaticRoute((await params).version);
-  if (!version) notFound();
+export default function VersionPage({ params }: { params: Promise<{ version: string }> }) {
+  return runPromise(Effect.gen(function* () {
+    const routeParams = yield* portStep(() => params);
+    const version = yield* portStep(() => publishedVersionOfStaticRoute(routeParams.version));
+    if (!version) notFound();
 
-  return (
-    <Suspense key={version} fallback={<GalleryLoadingState />}>
-      <VersionGallery version={version} />
-    </Suspense>
-  );
+    return (
+      <Suspense key={version} fallback={<GalleryLoadingState />}>
+        <VersionGallery version={version} />
+      </Suspense>
+    );
+  }));
 }

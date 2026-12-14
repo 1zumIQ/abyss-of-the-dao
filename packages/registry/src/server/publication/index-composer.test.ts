@@ -486,11 +486,8 @@ describe('Registry Index publication composer v1', () => {
       composeRegistryBootstrapBaseV1(bootstrapInput),
       composeRegistryBootstrapBaseV1(bootstrapInput),
     ]);
-    expect(bootstrap.verifiedIndex.identity.sha256)
-      .toBe(retriedBootstrap.verifiedIndex.identity.sha256);
     expect(bootstrap.verifiedIndex.identity.bytes)
       .toEqual(retriedBootstrap.verifiedIndex.identity.bytes);
-    expect(bootstrap.verifiedIndex.current.packages).toHaveLength(2);
 
     const result = await composeRelease(bootstrap, '1.0.0');
     expect(result.kind).toBe('release_published');

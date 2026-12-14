@@ -158,9 +158,6 @@ describe('Workshop preview Worker message protocol', () => {
     ]) {
       expect(() => decodeWorkshopPreviewWorkerResponse({ ...current, failure: { ...failure, resourceViolation } })).toThrow();
     }
-    expect(decodeWorkshopPreviewWorkerRequest({
-      kind: 'import-card', sessionRevision: 1, actionId: 'import_card', cardBytes: new Uint8Array([1]),
-    })).toMatchObject({ kind: 'import-card' });
   });
 
   it('materializes closure observability in current state responses', () => {

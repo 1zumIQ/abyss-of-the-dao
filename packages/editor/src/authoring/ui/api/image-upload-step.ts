@@ -1,4 +1,5 @@
 'use client';
+import * as Effect from 'effect/Effect';
 
 export type ImageUploadStep = 'begin_image_upload' | 'normalize_image_upload' | 'attach_image_upload';
 
@@ -9,15 +10,12 @@ export function imageUploadFailureStep(error: unknown): ImageUploadStep | null {
   return typeof error === 'object' && error !== null ? failedUploadSteps.get(error) ?? null : null;
 }
 
-/** Runs one upload request and remembers it as the failed step of the first error it throws. */
-export async function recordImageUploadFailureStep<Value>(
+/** Runs one upload request and remembers it as the failed step of the first error it fails with. */
+export function recordImageUploadFailureStep<Value, Failure>(
   step: ImageUploadStep,
-  run: () => Promise<Value>,
-): Promise<Value> {
-  try {
-    return await run();
-  } catch (error) {
+  run: Effect.Effect<Value, Failure>,
+): Effect.Effect<Value, Failure> {
+  return run.pipe(Effect.tapError((error) => Effect.sync(() => {
     if (typeof error === 'object' && error !== null && !failedUploadSteps.has(error)) failedUploadSteps.set(error, step);
-    throw error;
-  }
+  })));
 }

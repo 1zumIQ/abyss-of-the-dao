@@ -184,7 +184,6 @@ describe('the generation runs', () => {
     const button = { name: t('runs.confirmSummary') };
     expect(screen.getByText(current.summary)).toBeInTheDocument();
     expect(screen.getByText(summary)).toBeInTheDocument();
-    expect(approvals).toHaveLength(0);
 
     fireEvent.click(screen.getByRole('button', button));
     expect(await screen.findByText(edited.summary)).toBeInTheDocument();

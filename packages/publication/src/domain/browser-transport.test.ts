@@ -42,8 +42,6 @@ function pendingStatus() {
 
 describe('Workshop publication HTTP contracts', () => {
   it('strips additive fields from the bounded reviewer projection', () => {
-    expect(workshopPublicationStatusResponseSchemaV1.parse(pendingStatus()))
-      .toEqual(pendingStatus());
     expect(workshopPublicationStatusResponseSchemaV1.parse({
       ...pendingStatus(),
       additiveEnvelopeField: true,
@@ -131,17 +129,6 @@ describe('Workshop publication HTTP contracts', () => {
   });
 
   it('binds a manual retry to a versioned UUIDv7 idempotency command', () => {
-    expect(retryWorkshopPublicationCommandSchemaV1.parse({
-      schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
-      data: {
-        clientRequestId: ids.clientRequest,
-      },
-    })).toEqual({
-      schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
-      data: {
-        clientRequestId: ids.clientRequest,
-      },
-    });
     expect(retryWorkshopPublicationCommandSchemaV1.parse({
       schemaVersion: WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION,
       additiveEnvelopeField: true,

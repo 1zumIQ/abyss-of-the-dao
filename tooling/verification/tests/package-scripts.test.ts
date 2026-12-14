@@ -1,16 +1,16 @@
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { execFileSync, spawn } from 'node:child_process';
-import { createRequire } from 'node:module';
-import { availableParallelism, tmpdir } from 'node:os';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { availableParallelism } from 'node:os';
 import { dirname, resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { gateVitestMaxWorkers } from '@daoyuan/config/testing/vitest-budget';
 
-import { vitestProbeMaxWorkers } from '@daoyuan/config/testing/vitest-budget';
-
 import { skippedInput, type DryRunTask } from '../check-affected.ts';
 import { fullWorkloads } from '../ci-plan/full.ts';
+import { groupedWorkspaces } from '../test-groups/plan.ts';
+import { pathInventory, pathInventoryCommand, pathInventoryVariable } from '../path-inventory.ts';
+import { unclassifiedSpecs, wikiSuites } from '../../../e2e/fixtures/wiki-suites';
+import { browserSuiteOwners, browserSuites, browserSuiteTasks, hashedFiles, wikiSuiteTasks } from './support/browser-suites.ts';
 
 type PackageJson = Readonly<{
   devDependencies?: Readonly<Record<string, string>>;
@@ -92,45 +92,6 @@ function scriptValues(pkg: PackageJson): string[] {
   return Object.values(pkg.scripts ?? {});
 }
 
-/** Every file in a task's cache key: its own inputs and those of the tasks it depends on. */
-function hashedFiles(tasks: readonly DryRunTask[], taskId: string): Set<string> {
-  const byId = new Map(tasks.map((task) => [task.taskId, task]));
-  const files = new Set<string>();
-  const pending = [taskId];
-  const seen = new Set(pending);
-  while (pending.length > 0) {
-    const task = byId.get(pending.pop()!)!;
-    for (const file of Object.keys(task.inputs)) files.add(resolve(root, task.directory, file));
-    for (const dependency of task.dependencies) {
-      if (!seen.has(dependency)) {
-        seen.add(dependency);
-        pending.push(dependency);
-      }
-    }
-  }
-  return files;
-}
-
-/**
- * Runs a command to completion without blocking the worker, so independent
- * processes a test starts run side by side.
- */
-function runProcess(command: string, args: readonly string[], cwd: string): Promise<Readonly<{
-  status: number | null;
-  stdout: string;
-  stderr: string;
-}>> {
-  return new Promise((resolvePromise, reject) => {
-    const child = spawn(command, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
-    let stdout = '';
-    let stderr = '';
-    child.stdout.setEncoding('utf8').on('data', (chunk: string) => { stdout += chunk; });
-    child.stderr.setEncoding('utf8').on('data', (chunk: string) => { stderr += chunk; });
-    child.once('error', reject);
-    child.once('close', (status) => resolvePromise({ status, stdout, stderr }));
-  });
-}
-
 function taskHashes(targets: string[], environment: NodeJS.ProcessEnv): Map<string, string> {
   const { tasks } = JSON.parse(execFileSync(resolve(root, 'node_modules/.bin/turbo'), [
     'run', ...targets, '--cache=local:r', '--dry=json',
@@ -145,31 +106,32 @@ function taskHashes(targets: string[], environment: NodeJS.ProcessEnv): Map<stri
 
 const upstreamStylesheet = resolve(root, 'packages/ui/src/styles/tokens.css');
 
-const browserSuiteOwners = ['ui', 'editor', 'notifications', 'previewer', 'registry', 'release-presentation', 'workshop-client'];
-let browserSuiteGraph: { tasks: DryRunTask[] } | undefined;
-/**
- * One hashing dry run for the browser and unit suites the browser-input tests
- * read. A task's inputs and dependencies are its own whichever other tasks the
- * run selects, so the tests share it.
- */
-function browserSuiteTasks(): DryRunTask[] {
-  browserSuiteGraph ??= JSON.parse(execFileSync(resolve(root, 'node_modules/.bin/turbo'), [
-    'run', 'test:unit', 'test:e2e', 'test:e2e:navigation', 'test:e2e:composition', 'test:e2e:transport',
-    'test:workflow:cloudflare', 'test:workshop-runtime', 'test:auth-cookie-flow',
-    'test:auth-dpop-flow', 'test:e2e:cloudflare-preview:default', 'test:wiki-apps', 'typecheck', 'lint', '--dry=json',
-    ...[...browserSuiteOwners, 'workshop', 'scripts', 'e2e', 'tavern-runtime'].map((owner) => `--filter=@daoyuan/${owner}`),
-  ], {
+const verificationTestTasks = [
+  'test:repo-config', 'test:repo-tasks', 'test:repo-runtime', 'test:repo-probes', 'test:repo-wiki-suites',
+  'test:repo-sources', 'test:repo-fixtures', 'test:repo-docs', 'test:repo-references', 'test:repo-imports',
+];
+// Each unit test group is a task of its own; the test-groups suite checks them.
+const groupTasks = [...new Set(groupedWorkspaces.flatMap((workspace) => Object.keys(
+  readJson<PackageJson>(`${workspace}/package.json`).scripts ?? {},
+).filter((name) => name.startsWith('test:unit:'))))].sort();
+const testTasks = ['test:unit', ...groupTasks, 'test:probes', ...verificationTestTasks, 'test:resolver-wasm', 'test:workflow:cloudflare'];
+const staticTasks = ['typecheck', 'lint', 'validate:module-boundaries', 'validate:unused'];
+
+/** Runs the affected gate's static and test tasks in every workspace with extra Turbo flags. */
+function gate(flags: readonly string[]): string {
+  return execFileSync(resolve(root, 'node_modules/.bin/turbo'), ['run', ...staticTasks, ...testTasks, ...flags], {
     cwd: root,
     encoding: 'utf8',
     maxBuffer: 64 * 1024 * 1024,
     stdio: ['ignore', 'pipe', 'pipe'],
-  })) as { tasks: DryRunTask[] };
-  return browserSuiteGraph.tasks;
+  });
 }
-
-const verificationTestTasks = ['test:repo-config', 'test:repo-tasks', 'test:repo-sources', 'test:repo-docs'];
-const testTasks = ['test:unit', 'test:probes', ...verificationTestTasks, 'test:resolver-wasm', 'test:workflow:cloudflare'];
-const staticTasks = ['typecheck', 'lint', 'validate:module-boundaries', 'validate:unused'];
+let gateGraph: { tasks: DryRunTask[] } | undefined;
+/** One hashing dry run of the gate, shared by the tests that read its cache keys. */
+function gateTasks(): DryRunTask[] {
+  gateGraph ??= JSON.parse(gate(['--dry=json'])) as { tasks: DryRunTask[] };
+  return gateGraph.tasks;
+}
 
 describe('monorepo operational safety', () => {
   it('keeps build cache inputs independent of tests and registrations', () => {
@@ -192,6 +154,7 @@ describe('monorepo operational safety', () => {
       expect([...files].filter((file) => file.endsWith('/frozen-fixtures.ts')), task).toEqual([]);
       expect([...files].filter((file) => file.endsWith('/knip.workspace.ts')), task).toEqual([]);
       expect([...files].filter((file) => file.endsWith('/lint-baseline.json')), task).toEqual([]);
+      expect([...files].filter((file) => file.endsWith('/oxlint-overrides.json')), task).toEqual([]);
       expect(files.has(resolve(root, 'packages/schema/src/text.test.ts')), task).toBe(false);
       expect(files.has(resolve(root, 'packages/applause/vitest-setup.ts')), task).toBe(false);
       for (const testSupport of [
@@ -352,6 +315,44 @@ describe('monorepo operational safety', () => {
     ['tavern-runtime#test:e2e:transport', 'packages/workshop-observability/src/failure/browser-reporter.ts'],
   ])('invalidates %s when its browser input %s changes', (task, file) => {
     expect(hashedFiles(browserSuiteTasks(), `@daoyuan/${task}`)).toContain(resolve(root, file));
+  });
+
+  // A suite reruns when a file it loads changes, and only then. Bundled suites
+  // follow each workspace's own `sources`, not its upstream `transit` chain.
+  // Wiki cross-zone and Cloudflare preview build the whole Workshop Worker, so
+  // they stay on Workshop's transit chain.
+  type BrowserSuite = keyof typeof browserSuites;
+  const everySuite = Object.keys(browserSuites) as BrowserSuite[];
+  it.each<[string, string, readonly BrowserSuite[]]>([
+    // #1121 changed only Script Review; composition renders its analysis section.
+    ['Script Review server', 'packages/script-review/src/server/report-storage.ts', ['composition', 'crossZone', 'cloudflarePreview']],
+    ['Script Review UI', 'packages/script-review/src/ui/AnalysisSection.tsx', ['composition', 'crossZone', 'cloudflarePreview']],
+    ['Workshop route', 'apps/workshop/src/app/workshop/[locale]/layout.tsx', ['crossZone', 'cloudflarePreview']],
+    ['Workshop route the DPoP fixture serves', 'apps/workshop/src/platform/registry/artifact-consumer.ts', ['dpop', 'crossZone', 'cloudflarePreview']],
+    ['Workshop database schema', 'packages/database/src/workshop/schema/index.ts', ['crossZone', 'cloudflarePreview']],
+    ['authoring UI', 'packages/editor/src/authoring/ui/api/request.ts', ['crossZone', 'cloudflarePreview']],
+    ['Workshop stylesheet', 'apps/workshop/src/app/globals.css', ['runtime', 'composition', 'wikiFixtures', 'wikiLayout', 'crossZone', 'cloudflarePreview']],
+    ['shared stylesheet', 'packages/ui/src/styles/tokens.css', everySuite.filter((suite) => suite !== 'cookie')],
+    ['auth contract', 'packages/auth/src/contracts/dpop-consumer.ts', everySuite],
+    ['Wiki auth route', 'apps/wiki/src/app/api/auth/session/route.ts', ['cookie', 'dpop', 'wikiFixtures', 'wikiPages', 'wikiRouting', 'wikiLayout', 'crossZone']],
+    ['Wiki gallery', 'apps/wiki/src/features/gallery/components/CharacterCard.tsx', ['wikiFixtures', 'wikiPages', 'wikiRouting', 'wikiLayout', 'crossZone']],
+    ['Workshop loader', 'apps/scripts/src/entrypoints/workshop-controller.ts', ['runtime', 'crossZone']],
+    ['Character Creator loader', 'apps/scripts/src/entrypoints/character-creator.ts', ['crossZone']],
+    ['cookie fixture', 'e2e/fixtures/cookie-auth-browser.ts', ['cookie']],
+    ['DPoP spec', 'e2e/auth/workshop-login.acceptance.ts', ['dpop']],
+    ['composition spec', 'apps/workshop/tooling/testing/browser-tests/composition/preview-panel.spec.ts', ['composition']],
+    ['Wiki fixtures spec', 'e2e/mobile-controls.spec.ts', ['wikiFixtures']],
+    ['Wiki page spec', 'e2e/wiki-sidebar-reflow.spec.ts', ['wikiPages']],
+    ['Wiki routing spec', 'e2e/gallery-modal-routing.spec.ts', ['wikiRouting']],
+    ['Wiki layout spec', 'e2e/modal-layout-parity.spec.ts', ['wikiLayout']],
+    ['modal fixture', 'e2e/fixtures/modal-layout-server.ts', ['wikiLayout', 'wikiFixtures']],
+    ['Playwright retries', 'packages/config/testing/playwright.ts', everySuite],
+    ['shared TypeScript configuration', 'packages/config/tsconfig/base.json', everySuite],
+  ])('reruns only the browser suites that load the %s', (_, file, expected) => {
+    const tasks = browserSuiteTasks();
+    const selected = everySuite.filter((suite) => hashedFiles(tasks, browserSuites[suite]).has(resolve(root, file)));
+    expect(existsSync(resolve(root, file)), file).toBe(true);
+    expect(selected).toEqual(everySuite.filter((suite) => expected.includes(suite)));
   });
 
   it('validates generated versions before building Catalog data', () => {
@@ -682,56 +683,6 @@ describe('monorepo operational safety', () => {
     expect(rootPackage.scripts).not.toHaveProperty('test:workflow');
   });
 
-  it('stops verification and Cloudflare builds under a different Node.js version', async () => {
-    const fixture = mkdtempSync(resolve(tmpdir(), 'daoyuan-check-runtime-'));
-    const guard = 'tooling/workers-builds/src/node-runtime.mjs';
-    const expectedVersion = '0.0.0';
-    try {
-      mkdirSync(dirname(resolve(fixture, guard)), { recursive: true });
-      copyFileSync(resolve(root, guard), resolve(fixture, guard));
-      writeFileSync(resolve(fixture, 'package.json'), JSON.stringify({
-        ...rootPackage,
-        devEngines: { runtime: { name: 'node', version: expectedVersion, onFail: 'download' } },
-      }));
-
-      // Each entry is its own pnpm run; they start together.
-      const scripts = ['check', 'check:test', 'check:affected', 'check:related', 'check:quick', 'check:ci', 'test', 'verify:local', 'build'];
-      const results = await Promise.all(scripts.map((script) => runProcess('pnpm', ['-s', 'run', script], fixture)));
-      for (const [index, result] of results.entries()) {
-        const script = scripts[index]!;
-        expect(result.status, script).toBe(1);
-        expect(result.stderr, script).toContain(`requires Node.js ${expectedVersion}`);
-        expect(result.stderr, script).toContain(`pnpm runtime set node ${expectedVersion}`);
-      }
-    } finally {
-      rmSync(fixture, { recursive: true, force: true });
-    }
-  });
-
-  const expectedNodeVersion = (rootPackage as { devEngines: { runtime: { version: string } } }).devEngines.runtime.version;
-
-  // Each starter runs in its own Node.js process, with its App's TSX loader.
-  it.concurrent.for([
-    'apps/wiki/tooling/build/workers-builds.ts',
-    'apps/workshop/tooling/build/workers-builds.ts',
-    'apps/check-ip/tooling/build/workers-builds.ts',
-    'apps/notification-worker/tooling/build/workers-builds.ts',
-  ])('stops the hosted Workers Builds starter before it reads its action under a different Node.js version', async (starter, { expect }) => {
-    const pathname = resolve(root, starter);
-    const app = resolve(dirname(pathname), '../..');
-    const tsx = pathToFileURL(createRequire(resolve(app, 'package.json')).resolve('tsx')).href;
-    const program = [
-      "Object.defineProperty(process.versions, 'node', { value: '0.0.0' });",
-      `process.argv[1] = ${JSON.stringify(pathname)};`,
-      `void import(${JSON.stringify(pathToFileURL(pathname).href)});`,
-    ].join(' ');
-    const result = await runProcess(process.execPath, ['--import', tsx, '--eval', program], app);
-
-    expect(result.status, starter).toBe(1);
-    expect(`${result.stdout}${result.stderr}`, starter)
-      .toContain(`Workers Build requires Node.js ${expectedNodeVersion}. Found 0.0.0`);
-  });
-
   it('declares all verification tasks and their cache inputs', () => {
     const complete = [
       rootPackage.scripts?.['check:static'],
@@ -768,6 +719,13 @@ describe('monorepo operational safety', () => {
       ]),
     });
     expect(turbo.tasks?.stylesheets).toEqual({ dependsOn: ['^stylesheets'], inputs: ['src/**/*.css'] });
+    // A workspace's own sources and stylesheets, without its upstream chain,
+    // for browser suites that bundle only part of a package's dependencies.
+    expect(turbo.tasks?.sources).toEqual({
+      env: turbo.tasks?.transit?.env,
+      inputs: turbo.tasks?.transit?.inputs?.filter((input) => input !== '!src/**/*.css'),
+    });
+    expect(appTurbo.previewer.tasks?.sources).toEqual(appTurbo.previewer.tasks?.transit);
     for (const task of ['build', 'lint', 'typecheck', 'test:unit']) {
       expect(turbo.tasks?.[task]?.inputs, task)
         .toEqual(expect.arrayContaining(agentConfiguration));
@@ -815,11 +773,18 @@ describe('monorepo operational safety', () => {
     }
     expect(appTurbo.scripts.tasks?.['build:script']?.inputs).toContain('!lint-baseline.json');
     expect(turbo.tasks?.lint?.inputs).not.toContain('!lint-baseline.json');
+    // So are a workspace's own Oxlint overrides; the root configuration stays an input of every lint.
+    for (const task of ['build', 'build:data', 'transit', 'typecheck', 'test:unit']) {
+      expect(turbo.tasks?.[task]?.inputs, task).toContain('!oxlint-overrides.json');
+    }
+    expect(appTurbo.scripts.tasks?.['build:script']?.inputs).toContain('!oxlint-overrides.json');
+    expect(turbo.tasks?.lint?.inputs).not.toContain('!oxlint-overrides.json');
     expect(turbo.tasks?.lint).toMatchObject({
       dependsOn: ['transit', '^boundaries'],
       inputs: expect.arrayContaining([
         '$TURBO_ROOT$/.oxlintrc.json',
         '$TURBO_ROOT$/tooling/verification/lint.mjs',
+        '$TURBO_ROOT$/tooling/verification/lint-config/oxlint.mjs',
         '$TURBO_ROOT$/tooling/verification/oxlint-boundaries.mjs',
         '$TURBO_ROOT$/tooling/verification/oxlint-compat.mjs',
         '$TURBO_ROOT$/tooling/verification/typed-rule-parser.mjs',
@@ -893,24 +858,30 @@ describe('monorepo operational safety', () => {
     // Verification's repository suites read files outside the workspace, so
     // each task's inputs name the files its Vitest project reads.
     for (const task of verificationTestTasks) {
-      expect(appTurbo.verification.tasks?.[task], task)
-        .toMatchObject({ dependsOn: ['transit'], env: ['CI', 'NODE_ENV'] });
+      expect(appTurbo.verification.tasks?.[task]?.dependsOn, task).toContain('transit');
+      expect(appTurbo.verification.tasks?.[task]?.env, task).toEqual(expect.arrayContaining(['CI', 'NODE_ENV']));
       expect(appTurbo.verification.tasks?.[task]?.cache, task).not.toBe(false);
     }
-    // These suites resolve Turbo's task graph, which lists every workspace file.
-    expect(appTurbo.verification.tasks?.['test:repo-tasks']?.inputs).toEqual(
-      expect.arrayContaining([
-        '$TURBO_DEFAULT$',
-        '$TURBO_ROOT$/.gitignore',
-        '$TURBO_ROOT$/.husky/*',
-        '$TURBO_ROOT$/package.json',
-        '$TURBO_ROOT$/turbo.json',
-        '$TURBO_ROOT$/apps/**',
-        '$TURBO_ROOT$/e2e/**',
-        '$TURBO_ROOT$/packages/**',
-        '$TURBO_ROOT$/tooling/**',
-      ]),
-    );
+    // Turbo's task graph and Markdown link targets depend on which paths exist,
+    // not on what the files say, so those suites hash the path inventory and
+    // the configuration they read rather than every file of every workspace.
+    const inventoried = verificationTestTasks
+      .filter((task) => appTurbo.verification.tasks?.[task]?.env?.includes(pathInventoryVariable));
+    expect(inventoried).toEqual(['test:repo-tasks', 'test:repo-docs']);
+    for (const task of inventoried) {
+      for (const tree of ['apps', 'e2e', 'packages', 'tooling']) {
+        expect(appTurbo.verification.tasks?.[task]?.inputs, task).not.toContain(`$TURBO_ROOT$/${tree}/**`);
+      }
+    }
+    expect(appTurbo.verification.tasks?.['test:repo-tasks']?.inputs).toEqual(expect.arrayContaining([
+      '$TURBO_DEFAULT$',
+      '$TURBO_ROOT$/.gitignore',
+      '$TURBO_ROOT$/.husky/*',
+      '$TURBO_ROOT$/package.json',
+      '$TURBO_ROOT$/turbo.json',
+      '$TURBO_ROOT$/apps/*/package.json',
+      '$TURBO_ROOT$/apps/*/turbo.json',
+    ]));
     expect(turbo.tasks?.['test:unit']).toMatchObject({
       dependsOn: ['transit'],
       env: ['CI', 'NODE_ENV'],
@@ -940,75 +911,14 @@ describe('monorepo operational safety', () => {
     }
   });
 
-  it('runs workerd and heap-capped probes as their own task on the probe budget', () => {
-    const probeOwners = [
-      'apps/wiki', 'apps/workshop',
-      'packages/agent-runtime', 'packages/notifications', 'packages/publication', 'packages/registry',
-    ];
-    const workspaces = ['apps', 'packages', 'tooling'].flatMap((parent) => readdirSync(resolve(root, parent))
-      .map((name) => `${parent}/${name}`)
-      .filter((directory) => existsSync(resolve(root, directory, 'package.json')))).sort();
-    expect(workspaces.filter((directory) => readJson<PackageJson>(`${directory}/package.json`).scripts?.['test:probes']))
-      .toEqual(probeOwners);
-    expect(turbo.tasks?.['test:probes']).toEqual(turbo.tasks?.['test:unit']);
-    for (const owner of probeOwners) {
-      const scripts = readJson<PackageJson>(`${owner}/package.json`).scripts;
-      const unitProjects = owner === 'apps/wiki' ? '--project node --project browser' : '--project unit';
-      expect(scripts?.['test:unit'], owner).toBe(`vitest run --config vitest.config.ts ${unitProjects}`);
-      // VITEST_MAX_WORKERS overrides a configured maxWorkers, so the script assigns the probe budget.
-      expect(scripts?.['test:probes'], owner)
-        .toBe(`VITEST_MAX_WORKERS=${vitestProbeMaxWorkers} vitest run --config vitest.config.ts --project probes`);
-      if (existsSync(resolve(root, owner, 'turbo.json'))) {
-        const tasks = readJson<TurboConfig>(`${owner}/turbo.json`).tasks;
-        expect(tasks?.['test:probes'], owner).toEqual(tasks?.['test:unit']);
-      }
-      // A suite that starts workerd or caps a subprocess heap is a probe.
-      const configuration = readFileSync(resolve(root, owner, 'vitest.config.ts'), 'utf8');
-      // Workshop's *.workers.test.ts run in the separate Cloudflare workflow suite.
-      const suites = ['src', 'tooling'].filter((dir) => existsSync(resolve(root, owner, dir)))
-        .flatMap((dir) => readdirSync(resolve(root, owner, dir), { recursive: true, encoding: 'utf8' })
-          .filter((file) => /\.test\.tsx?$/u.test(file)
-            && !(owner === 'apps/workshop' && file.endsWith('.workers.test.ts')))
-          .map((file) => `${dir}/${file}`));
-      const probes = suites.filter((file) => /new Miniflare\(|WorkerHarness\.start\(|--max-old-space-size/u
-        .test(readFileSync(resolve(root, owner, file), 'utf8')));
-      expect(probes.length, owner).toBeGreaterThan(0);
-      for (const probe of probes) expect(configuration, `${owner}: ${probe}`).toContain(`'${probe}'`);
-      // A listed probe that moved would leave the probe task without it.
-      for (const [, listed] of configuration.matchAll(/'((?:src|tooling)\/[^'*]+\.test\.tsx?)'/gu)) {
-        expect(suites, `${owner}: ${listed}`).toContain(listed);
-      }
-      // Wiki has two hand-written unit projects. Inspect Vitest's discovery so
-      // forgetting to exclude a probe from either project cannot run it twice.
-      if (owner === 'apps/wiki') {
-        const cwd = resolve(root, owner);
-        const files = JSON.parse(execFileSync(resolve(cwd, 'node_modules/.bin/vitest'),
-          ['list', '--filesOnly', '--json'], { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
-        )) as { file: string; projectName: string }[];
-        for (const probe of probes) {
-          expect(files.filter(({ file }) => file === resolve(cwd, probe)).map(({ projectName }) => projectName), probe)
-            .toEqual(['probes']);
-        }
-      }
-    }
-  });
+  // Read the selection without rehashing the workspace for every filter.
+  const selectedBy = (filters: readonly string[]) => new Set(Array.from(
+    gate([...filters, '--graph']).matchAll(/"\[root\] ([^"]+#[^"]+)"/gu),
+    (node) => node[1]!,
+  ));
 
-  it('widens the affected gate when its filter would skip a changed input', () => {
-    const gate = (flags: readonly string[]) => execFileSync(resolve(root, 'node_modules/.bin/turbo'), [
-      'run', ...staticTasks, ...testTasks, ...flags,
-    ], {
-      cwd: root,
-      encoding: 'utf8',
-      maxBuffer: 64 * 1024 * 1024,
-      stdio: ['ignore', 'pipe', 'pipe'],
-    });
-    const graph = (JSON.parse(gate(['--dry=json'])) as { tasks: DryRunTask[] }).tasks;
-    // Cache keys come from the one dry run above. Which tasks a filter selects
-    // is in Turbo's task graph, which it prints without hashing a file.
-    const selectedBy = (filters: readonly string[]) => new Set(Array.from(
-      gate([...filters, '--graph']).matchAll(/"\[root\] ([^"]+#[^"]+)"/gu),
-      (node) => node[1]!,
-    ));
+  it('includes shared configuration in the unfiltered gate', () => {
+    const graph = gateTasks();
     expect(selectedBy([])).toEqual(new Set(graph.map(({ taskId }) => taskId)));
     // Knip reads the root agent hooks, GitHub workflows and .gitignore; the CLI
     // suite imports every declaration, which reads its App's Wrangler file.
@@ -1017,23 +927,92 @@ describe('monorepo operational safety', () => {
     ));
     // The lint ratchet suites read the root Oxlint configuration.
     expect(hashedFiles(graph, '@daoyuan/verification#test:repo-config')).toContain(resolve(root, '.oxlintrc.json'));
+    // lint-config checks every workspace's Effect exemptions and baselines, so a
+    // change to either reruns it.
+    for (const file of ['packages/script-review/oxlint-overrides.json', 'packages/ui/lint-baseline.json']) {
+      expect(hashedFiles(graph, '@daoyuan/verification#test:repo-config'), file).toContain(resolve(root, file));
+    }
     expect([...hashedFiles(graph, '@daoyuan/ops-cli#test:unit')]).toEqual(expect.arrayContaining(
       ['apps/wiki/wrangler.jsonc', 'tooling/data-operations/daoyuan.config.ts'].map((file) => resolve(root, file)),
     ));
-    // A change to a workspace selects it and its dependents, as `...[<base>]` does.
-    const skippedBy = (file: string, workspace: string) => skippedInput(
-      [file],
-      graph,
-      selectedBy([`--filter=...${workspace}`, '--filter=@daoyuan/verification']),
-    );
-    expect(skippedBy('tooling/verification/lint.mjs', '@daoyuan/verification')).toMatch(/#lint, which the filter skips$/u);
-    expect(skippedBy('apps/wiki/daoyuan.config.ts', '@daoyuan/wiki'))
-      .toBe('apps/wiki/daoyuan.config.ts is in the cache key of @daoyuan/ops-cli#test:unit, which the filter skips');
-    // Scripts has no Wrangler file, the state its deletion would leave; the CLI's declared glob still names it.
-    expect(existsSync(resolve(root, 'apps/scripts/wrangler.jsonc'))).toBe(false);
-    expect(skippedBy('apps/scripts/wrangler.jsonc', '@daoyuan/scripts'))
-      .toBe('apps/scripts/wrangler.jsonc is in the cache key of @daoyuan/ops-cli#test:unit, which the filter skips');
-    expect(skippedBy('packages/schema/src/text.ts', '@daoyuan/schema')).toBeNull();
+  });
+
+  // A workspace change selects it and its dependents, as `...[<base>]` does.
+  const filterSelection = (workspace: string) => selectedBy([`--filter=...${workspace}`, '--filter=@daoyuan/verification']);
+
+  it('widens the Verification gate for the shared lint launcher', () => {
+    expect(skippedInput(['tooling/verification/lint.mjs'], gateTasks(), filterSelection('@daoyuan/verification')))
+      .toMatch(/#lint, which the filter skips$/u);
+  });
+
+  it.each([
+    ['@daoyuan/wiki', 'apps/wiki/daoyuan.config.ts'],
+    ['@daoyuan/scripts', 'apps/scripts/wrangler.jsonc'],
+  ])('widens the %s gate for inputs read by the CLI', (workspace, file) => {
+    // Deleting a file still affects a task whose declared glob names it.
+    if (workspace === '@daoyuan/scripts') expect(existsSync(resolve(root, file))).toBe(false);
+    expect(skippedInput([file], gateTasks(), filterSelection(workspace)))
+      .toBe(`${file} is in the cache key of @daoyuan/ops-cli#test:unit, which the filter skips`);
+  });
+
+  it('keeps the Schema gate narrow when its dependents cover the change', () => {
+    expect(skippedInput(['packages/schema/src/text.ts'], gateTasks(), filterSelection('@daoyuan/schema'))).toBeNull();
+  });
+
+  it('widens the Editor gate for shared lint rules only', () => {
+    const selected = filterSelection('@daoyuan/editor');
+    expect(skippedInput(['packages/editor/oxlint-overrides.json'], gateTasks(), selected)).toBeNull();
+    expect(skippedInput(['.oxlintrc.json'], gateTasks(), selected)).toMatch(/#lint, which the filter skips$/u);
+  });
+
+  it('reruns only a workspace’s lint for its own Oxlint overrides, and every lint for shared ones', () => {
+    const graph = gateTasks();
+    const lints = graph.filter(({ taskId }) => taskId.endsWith('#lint'));
+    expect(lints.length).toBeGreaterThan(60);
+    // A shared rule, plugin or the composition itself is in every lint's cache key.
+    for (const file of [
+      '.oxlintrc.json',
+      'tooling/verification/lint.mjs',
+      'tooling/verification/lint-config/oxlint.mjs',
+      'tooling/verification/effect-rules/oxlint-plugin.mjs',
+    ]) {
+      for (const { taskId } of lints) expect(hashedFiles(graph, taskId), `${taskId}: ${file}`).toContain(resolve(root, file));
+    }
+    // A workspace's overrides are in its own lint's cache key and those of the
+    // repository scanners that read every file (and the lint-config suite, which
+    // checks every workspace's Effect exemptions), never in a typecheck, build,
+    // unit, probe or browser suite, directly or through a task it depends on.
+    const scanners = ['test:repo-config', 'test:repo-sources', 'test:repo-references', 'validate:unused']
+      .map((task) => `@daoyuan/verification#${task}`);
+    const overrides = lints.filter(({ directory }) => existsSync(resolve(root, directory, 'oxlint-overrides.json')));
+    expect(overrides.map(({ directory }) => directory)).toContain('packages/editor');
+    for (const [tasks, everyLint] of [[graph, true], [browserSuiteTasks(), false]] as const) {
+      const keys = tasks.map(({ taskId }) => [taskId, hashedFiles(tasks, taskId)] as const);
+      for (const { taskId: lint, directory } of overrides) {
+        const file = resolve(root, directory, 'oxlint-overrides.json');
+        const reached = keys.filter(([, files]) => files.has(file)).map(([taskId]) => taskId)
+          .filter((taskId) => !scanners.includes(taskId));
+        // The browser run selects a few workspaces, so it may not include this lint.
+        expect(reached, file).toEqual(everyLint || reached.length > 0 ? [lint] : []);
+      }
+    }
+  });
+
+  it('keys the native lint smoke on the workspace overrides its fixtures load', () => {
+    // Each workspace path's overrides apply when the smoke lints a fixture or
+    // file there through lint.mjs or the staged check, so its cache key must hold them.
+    const smoke = readFileSync(resolve(root, 'tooling/verification/tests/native-lint.smoke.test.ts'), 'utf8');
+    const workspaces = new Set(Array.from(smoke.matchAll(/'((?:apps|packages|tooling)\/[^/']+)\/[^']*'/gu), (match) => match[1]!));
+    const overrides = [...workspaces].map((workspace) => resolve(root, workspace, 'oxlint-overrides.json')).filter((file) => existsSync(file));
+    expect(overrides.map((file) => file.slice(root.length + 1)).sort()).toEqual([
+      'packages/auth/oxlint-overrides.json',
+      'packages/character-creator/oxlint-overrides.json',
+    ]);
+    const { tasks } = JSON.parse(execFileSync(resolve(root, 'node_modules/.bin/turbo'), [
+      'run', 'test:smoke:native-lint', '--filter=@daoyuan/verification', '--dry=json',
+    ], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] })) as { tasks: DryRunTask[] };
+    const files = hashedFiles(tasks, '@daoyuan/verification#test:smoke:native-lint');
+    for (const file of overrides) expect(files, file).toContain(file);
   });
 
   it('caches the generated preview fixture but always checks external fixtures', () => {
@@ -1086,8 +1065,8 @@ describe('monorepo operational safety', () => {
     const changed = taskHashes(targets, { ...runner, DAOYUAN_CI_TOOLCHAIN: 'linux-arm64' });
     for (const [id, hash] of ordinary) expect(changed.get(id), id).not.toBe(hash);
 
-    const strict = taskHashes(['test:wiki-apps', 'test:built-cache'], { ...runner, DAOYUAN_BROWSER_RETRIES: '0' });
-    for (const id of ['@daoyuan/e2e#test:wiki-apps', '@daoyuan/wiki#test:built-cache']) {
+    const strict = taskHashes([...wikiSuiteTasks, 'test:built-cache'], { ...runner, DAOYUAN_BROWSER_RETRIES: '0' });
+    for (const id of [...wikiSuiteTasks.map((task) => `@daoyuan/e2e#${task}`), '@daoyuan/wiki#test:built-cache']) {
       expect(strict.get(id), id).not.toBe(ordinary.get(id));
     }
     const build = '@daoyuan/wiki#build:cloudflare:compile';
@@ -1152,34 +1131,59 @@ describe('monorepo operational safety', () => {
     }
   });
 
-  it('replays the Wiki browser suite unless the stack it starts changes', () => {
-    // A Turbo task, so an unchanged branch replays it during full verification; arguments still reach Playwright.
-    expect(rootPackage.scripts?.['test:e2e:wiki-apps'])
-      .toBe('turbo run test:wiki-apps --filter=@daoyuan/e2e --output-logs=new-only --');
+  it('replays each Wiki browser suite unless the stack it starts changes', () => {
+    // Turbo tasks, so an unchanged branch replays them during full verification;
+    // the runner sends its Playwright arguments to the suites they select.
+    expect(rootPackage.scripts?.['test:e2e:wiki-apps']).toBe('tsx e2e/run-wiki-suites.ts');
     expect(rootPackage.scripts?.['verify:local']?.split(' && ')).toContain('pnpm test:e2e:wiki-apps');
-    // The same run then measures the frame and long-task budgets on one worker,
-    // after the main project, so they are gated without a second server start.
-    expect(e2ePackage.scripts?.['test:wiki-apps']).toBe(
-      'DAOYUAN_E2E_OWN_SERVERS=true playwright test --config ../playwright.config.ts --project=chromium-mobile --project=chromium-mobile-performance',
-    );
-    const files = hashedFiles(browserSuiteTasks(), '@daoyuan/e2e#test:wiki-apps');
-    // The launcher runs every workspace's `dev:cloudflare`; the suite hashes each of those zones.
-    const zones = readdirSync(resolve(root, 'apps'))
-      .filter((app) => readJson<PackageJson>(`apps/${app}/package.json`).scripts?.['dev:cloudflare'] !== undefined);
-    expect(zones).toContain('wiki');
-    for (const zone of zones) expect(files, zone).toContain(resolve(root, `apps/${zone}/package.json`));
-    expect([...files]).toEqual(expect.arrayContaining([
+    // Every test file the Wiki configuration finds runs in exactly one suite, so a
+    // new one fails here instead of silently leaving every suite's hash and run.
+    expect(unclassifiedSpecs(resolve(root, 'e2e'))).toEqual([]);
+    const classified = Object.values(wikiSuites).flatMap((suite): readonly string[] => suite.specs);
+    expect(new Set(classified).size).toBe(classified.length);
+    expect(classified.filter((spec) => !existsSync(resolve(root, 'e2e', spec)))).toEqual([]);
+    const tasks = browserSuiteTasks();
+    const zoneSources = (zone: string) => resolve(root, `apps/${zone === 'notifications' ? 'notification-worker' : zone}/src`);
+    for (const [name, suite] of Object.entries(wikiSuites)) {
+      // The same run then measures the frame and long-task budgets on one worker,
+      // after the main project, so they are gated without a second server start.
+      expect(e2ePackage.scripts?.[`test:wiki-${name}`]).toBe(
+        `DAOYUAN_E2E_SUITE=${name} DAOYUAN_E2E_OWN_SERVERS=true playwright test --config ../playwright.config.ts --project=chromium-mobile --project=chromium-mobile-performance`,
+      );
+      const files = [...hashedFiles(tasks, `@daoyuan/e2e#test:wiki-${name}`)];
+      expect(files, name).toEqual(expect.arrayContaining([
+        'playwright.config.ts', 'e2e/fixtures/wiki-suites.ts', 'packages/config/testing/browser-fixture.ts',
+        ...suite.specs.map((spec) => `e2e/${spec}`),
+      ].map((file) => resolve(root, file))));
+      // Never another suite's specs, unit tests, other suites' entries or the operations CLI.
+      expect(files.filter((file) => /\.spec\.ts$/u.test(file) && !suite.specs.some((spec) => file === resolve(root, 'e2e', spec))), name)
+        .toEqual([]);
+      expect(files.filter((file) => /\.test\.|\.acceptance\.|\/[^/]+\.playwright\.config\.|\/tooling\/daoyuan-ops-cli\//u.test(file)), name)
+        .toEqual([]);
+      // Server code only of the zones the suite starts; a zone's stylesheets may still style a fixture.
+      for (const zone of ['wiki', 'workshop', 'scripts', 'check-ip', 'notifications'] as const) {
+        const sources = files.filter((file) => file.startsWith(`${zoneSources(zone)}/`) && !file.endsWith('.css'));
+        if ((suite.zones as readonly string[]).includes(zone)) expect(sources.length, `${name}: ${zone}`).toBeGreaterThan(0);
+        else if (zone !== 'wiki' || name !== 'fixtures') expect(sources, `${name}: ${zone}`).toEqual([]);
+      }
+      // The launcher and the route warmup only matter where a zone starts.
+      const launcher = ['e2e/fixtures/prewarm-development-routes.ts', 'tooling/dev/run-development.ts', 'turbo.json']
+        .map((file) => resolve(root, file));
+      expect(files.filter((file) => launcher.includes(file)).sort(), name).toEqual(suite.zones.length > 0 ? launcher : []);
+    }
+    expect([...hashedFiles(tasks, '@daoyuan/e2e#test:wiki-fixtures')]).toEqual(expect.arrayContaining([
+      'apps/wiki/tooling/testing/browser-fixtures/changelog-virtualization/app.tsx',
+    ].map((file) => resolve(root, file))));
+    expect([...hashedFiles(tasks, '@daoyuan/e2e#test:wiki-pages')]).toEqual(expect.arrayContaining([
       'apps/wiki/src/app/globals.css',
       'packages/ui/src/styles/tokens.css',
-      'tooling/dev/run-development.ts',
       'e2e/fixtures/catalog-asset-origin.ts',
-      'e2e/locale-routing.spec.ts',
       'e2e/android/modal-display-analysis.ts',
-      'playwright.config.ts',
     ].map((file) => resolve(root, file))));
-    // Never unit tests, other suites' entries or the operations CLI, which the suite does not start.
-    expect([...files].filter((file) => /\.test\.|\.acceptance\.|\/[^/]+\.playwright\.config\.|\/tooling\/daoyuan-ops-cli\//u.test(file)))
-      .toEqual([]);
+    expect([...hashedFiles(tasks, '@daoyuan/e2e#test:wiki-cross-zone')]).toEqual(expect.arrayContaining([
+      'apps/workshop/tooling/testing/browser-fixtures/cloudflare-preview/run-preview.ts',
+      'apps/workshop/tooling/testing/e2e/workshop-tavern-browser-fixture.ts',
+    ].map((file) => resolve(root, file))));
   });
 
   it('keeps resolver verification sensitive to generated artifact drift', () => {
@@ -1223,7 +1227,7 @@ describe('monorepo operational safety', () => {
 
   it('runs native lint smoke only at the end of the local push gate', () => {
     // Each Verification test task runs only its own Vitest project.
-    for (const task of ['test:unit', 'test:repo-config', 'test:repo-tasks', 'test:repo-sources', 'test:repo-docs', 'test:smoke:native-lint']) {
+    for (const task of ['test:unit', ...verificationTestTasks, 'test:smoke:native-lint']) {
       expect(verificationPackage.scripts?.[task], task)
         .toBe(`vitest run --config vitest.config.ts --project ${task.slice('test:'.length)}`);
     }
@@ -1283,7 +1287,7 @@ describe('monorepo operational safety', () => {
     expect(rootPackage.scripts).not.toHaveProperty('pretest');
     expect(rootPackage.scripts?.['precheck:test']).toBe('pnpm verify:runtime');
     const [budget] = rootPackage.scripts?.['check:test']?.split(' turbo run ') ?? [];
-    expect(budget).toBe('VITEST_MAX_WORKERS=$(node tooling/verification/vitest-workers.ts)');
+    expect(budget).toBe(`VITEST_MAX_WORKERS=$(node tooling/verification/vitest-workers.ts) ${pathInventoryVariable}=$(${pathInventoryCommand})`);
     // The cap the script exports to Turbo, resolved by its own shell and runtime.
     const exported = (override: string | undefined) => execFileSync('sh', [
       '-c', `${budget} node -e 'process.stdout.write(process.env.VITEST_MAX_WORKERS)'`,
@@ -1302,6 +1306,24 @@ describe('monorepo operational safety', () => {
     expect(turbo.globalPassThroughEnv).toEqual(expect.arrayContaining(['VITEST_MAX_WORKERS', 'DAOYUAN_BROWSER_RETRIES']));
   });
 
+  it('keys the path-list suites on the paths that exist, not on what the files say', () => {
+    // The gate exports the digest of this checkout's paths to Turbo.
+    const exported = execFileSync('sh', [
+      '-c', `${pathInventoryVariable}=$(${pathInventoryCommand}); printf %s "$${pathInventoryVariable}"`,
+    ], { cwd: root, encoding: 'utf8', env: { ...process.env, PATH: `${dirname(process.execPath)}:${process.env.PATH}` } });
+    expect(exported).toBe(pathInventory(root));
+    // A different path list misses only the suites that read it.
+    const targets = ['test:repo-tasks', 'test:repo-docs', 'test:repo-sources', 'test:repo-references', '--filter=@daoyuan/verification'];
+    const before = taskHashes(targets, { [pathInventoryVariable]: 'before' });
+    const after = taskHashes(targets, { [pathInventoryVariable]: 'after' });
+    for (const task of ['test:repo-tasks', 'test:repo-docs']) {
+      expect(after.get(`@daoyuan/verification#${task}`), task).not.toBe(before.get(`@daoyuan/verification#${task}`));
+    }
+    for (const task of ['test:repo-sources', 'test:repo-references']) {
+      expect(after.get(`@daoyuan/verification#${task}`), task).toBe(before.get(`@daoyuan/verification#${task}`));
+    }
+  });
+
   it('keeps apps sharing cloudflare-runtime.d.ts aligned on compatibility date and flags', () => {
     const runtimeHeader = readFileSync(
       resolve(root, 'packages/config/tsconfig/cloudflare-runtime.d.ts'),
@@ -1310,7 +1332,6 @@ describe('monorepo operational safety', () => {
     const headerMatch = runtimeHeader.match(
       /^\/\/ Runtime types generated with workerd@[^\s]+ (\d{4}-\d{2}-\d{2})(.*)$/mu,
     );
-    expect(headerMatch).not.toBeNull();
     const expectedDate = headerMatch![1]!;
     const expectedFlags = headerMatch![2]!.trim().split(/\s+/u).filter(Boolean).sort();
 

@@ -204,7 +204,6 @@ describe('Draft section mutation contracts', () => {
     const updated = updateDraftStyle(reordered, firstPath, ':root { color: blue; }');
     const deleted = deleteDraftStyle(updated, secondPath);
 
-    expect(updated.styles[firstPath]).toBe(':root { color: blue; }');
     expect(deleted.styles).toEqual({ [firstPath]: ':root { color: blue; }' });
     expect(deleted.ordering.styleOrder).toEqual([firstPath]);
   });

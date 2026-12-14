@@ -520,6 +520,52 @@ index 0000000000000000000000000000000000000000..4416a386982f45b3a02976a0c5f15c66
 +	return Array.isArray(tags) ? tags.filter(isHeaderTag) : [];
 +}
 +export { MAX_CACHE_TAG_HEADER_BYTES, decodeDurableEdgeTags, durableEdgeTags, edgeCacheTags, purgeTagForEntry };
+diff --git a/dist/index.js b/dist/index.js
+index acd3714cc43f7acc2f79981ae492a9ec7a6ca117..8a4d5ede0423c92a7ed5a24a52e282de01513bdd 100644
+--- a/dist/index.js
++++ b/dist/index.js
+@@ -1,6 +1,6 @@
+ import { ResponseStoreBinding, copyMutationResult, getWorkersResponseStore, validateResponseStoreLocationHint, validateResponseStorePurgeBatchWindow, validateResponseStoreShards } from "./binding.js";
+ import { CacheMetadata } from "./metadata-do.js";
+-import { WorkerEntrypoint, exports } from "cloudflare:workers";
++import { WorkerEntrypoint, env, exports } from "cloudflare:workers";
+ // src/index.ts
+ function createRevalidatorEntrypoint(options) {
+ 	return class ResponseStoreRevalidator extends WorkerEntrypoint {
+@@ -22,6 +22,23 @@ function createStoreFacade(getStore) {
+ 		purge: (options) => getStore().purge(options)
+ 	};
+ }
++// Patched (#985): Workers Cache keys a lookup by the request's
++// `Cloudflare-Workers-Version-Key` header. The self-contained store's binding keeps
++// its R2 objects and metadata under the Worker version, but an edge HIT returns
++// before the binding runs, so the lookup carries that version itself. A Worker
++// that shares its cache across versions (`cache.cross_version_cache`) then
++// still never serves another version's stored pages. The header, not
++// `ctx.props`, carries it: Cloudflare scopes purges by `ctx.props` as well, and
++// the binding's purges and invalidations, including those `CacheMetadata`
++// sends, run with empty props and must keep reaching every copy.
++const WORKERS_VERSION_KEY_HEADER = "Cloudflare-Workers-Version-Key";
++function versionKeyedLookup(request) {
++	const versionId = env.CF_VERSION_METADATA?.id;
++	if (!versionId) throw new Error("Workers Response Store requires a version_metadata binding");
++	const keyed = new Request(request);
++	keyed.headers.set(WORKERS_VERSION_KEY_HEADER, versionId);
++	return keyed;
++}
+ function createWorkersResponseStore(options) {
+ 	const locationHint = validateResponseStoreLocationHint(options.locationHint);
+ 	const purgeBatchWindow = validateResponseStorePurgeBatchWindow(options.purgeBatchWindow);
+@@ -38,7 +55,8 @@ function createWorkersResponseStore(options) {
+ 			ResponseStoreRevalidator,
+ 			ResponseStoreBinding
+ 		},
+-		...createStoreFacade(getStore)
++		...createStoreFacade(getStore),
++		fetch: (request) => getStore().fetch(versionKeyedLookup(request))
+ 	};
+ }
+ function createWorkersResponseStoreClient(options) {
 diff --git a/dist/metadata-do.d.ts b/dist/metadata-do.d.ts
 index b67a1b24702dddacc94792880c79d52652589fd1..ecc6fca53afc4b84e47725042d942041c8101da6 100644
 --- a/dist/metadata-do.d.ts

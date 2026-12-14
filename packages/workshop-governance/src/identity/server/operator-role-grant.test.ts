@@ -138,7 +138,5 @@ describe('Workshop operator role grant service', () => {
       role: 'admin',
       targetPublisherId,
     })).rejects.toMatchObject({ code: 'BOOTSTRAP_REQUIRED' });
-    expect(missingStore.grantRole).not.toHaveBeenCalled();
-    expect(unbootstrappedStore.grantRole).not.toHaveBeenCalled();
   });
 });

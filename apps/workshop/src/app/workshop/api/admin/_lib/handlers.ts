@@ -55,6 +55,9 @@ import {
   workshopPublisherAdminHttpError,
 } from './http';
 import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 type DynamicParameters = Readonly<Record<string, string>>;
@@ -173,43 +176,45 @@ export function createWorkshopPublisherAdminHttpHandlers<Transaction>(
   dependencies: WorkshopPublisherAdminHandlerDependencies<Transaction>,
 ) {
   /** Persistence re-reads the actor in the transaction and owns the `manage_roles` check. */
-  async function withActor<Result>(
+  function withActor<Result>(
     request: Request,
     operation: (actor: WorkshopActor, transaction: Transaction) => Promise<Result>,
-  ): Promise<Result> {
-    const actor = await dependencies.requestIdentity.readActor(
-      request,
-      dependencies.environment,
-    );
-    if (!actor) {
-      throw new WorkshopIdentityError(
-        'FORBIDDEN',
-        'Workshop administration permission is required',
-      );
-    }
-    return dependencies.runInTransaction((transaction) => operation(actor, transaction));
+  ): Effect.Effect<Result, unknown> {
+    return Effect.gen(function* () {
+      const actor = yield* portStep(() => dependencies.requestIdentity.readActor(
+        request,
+        dependencies.environment,
+      ));
+      if (!actor) {
+        return yield* Effect.fail(new WorkshopIdentityError(
+          'FORBIDDEN',
+          'Workshop administration permission is required',
+        ));
+      }
+      return yield* portStep(() => dependencies.runInTransaction((transaction) => operation(actor, transaction)));
+    }).pipe(Effect.withSpan('workshop.api.with-actor'));
   }
 
   /** Runs one administration operation as the actor and encodes its result. */
-  async function respondAsActor(
+  const respondAsActor = Effect.fn('workshop.api.respond-as-actor')(function* (
     request: Request,
     operation: string,
     schema: z.ZodType,
     run: (actor: WorkshopActor, transaction: Transaction) => Promise<unknown>,
-  ): Promise<Response> {
-    return respondWorkshopRoute('administration', async () => {
-      const data = await withActor(request, run);
+  ): Effect.fn.Return<Response, unknown> {
+    return yield* portStep(() => respondWorkshopRoute('administration', Effect.gen(function* () {
+      const data = yield* withActor(request, run);
       return workshopBrowserJsonResponse(schema, {
         schemaVersion: WORKSHOP_PUBLISHER_ADMIN_SCHEMA_VERSION,
         data,
       }, { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS });
-    }, {
+    }), {
       request,
       subsystem: 'administration',
       operation,
       project: projectWorkshopPublisherAdminHttpError,
-    });
-  }
+    }));
+  });
 
   function disabled(): Response | null {
     return isWorkshopEnabled(dependencies.environment)
@@ -242,202 +247,216 @@ export function createWorkshopPublisherAdminHttpHandlers<Transaction>(
     }
   }
 
-  async function assertPrimarySession(
+  const assertPrimarySession = Effect.fn('workshop.api.assert-primary-session')(function* (
     request: Request,
     operation: string,
-  ): Promise<Response | null> {
-    return respondWorkshopRoute('administration', async () => {
-      await dependencies.requirePrimarySession(
+  ): Effect.fn.Return<Response | null, unknown> {
+    return yield* portStep(() => respondWorkshopRoute('administration', Effect.gen(function* () {
+      yield* portStep(() => dependencies.requirePrimarySession(
         request,
         dependencies.environment,
-      );
+      ));
       return null;
-    }, {
+    }), {
       request,
       subsystem: 'administration',
       operation,
       project: projectWorkshopPublisherAdminHttpError,
-    });
+    }));
+  });
+
+  function listPublishers(request: Request): Promise<Response> {
+    return runPromise(Effect.gen(function* () {
+      const unavailable = disabled();
+      if (unavailable) return unavailable;
+      const unauthenticated = yield* assertPrimarySession(request, 'list_publishers');
+      if (unauthenticated) return unauthenticated;
+      const query = parsePublisherListQuery(request);
+      if (!query) return workshopPublisherAdminHttpError('INVALID_REQUEST');
+      return yield* respondAsActor(
+        request,
+        'list_publishers',
+        workshopPublisherListResponseSchemaV1,
+        (actor, transaction) => (
+          dependencies.administration.listPublishers(actor, transaction, query)
+        ),
+      );
+    }));
   }
 
-  async function listPublishers(request: Request): Promise<Response> {
-    const unavailable = disabled();
-    if (unavailable) return unavailable;
-    const unauthenticated = await assertPrimarySession(request, 'list_publishers');
-    if (unauthenticated) return unauthenticated;
-    const query = parsePublisherListQuery(request);
-    if (!query) return workshopPublisherAdminHttpError('INVALID_REQUEST');
-    return respondAsActor(
-      request,
-      'list_publishers',
-      workshopPublisherListResponseSchemaV1,
-      (actor, transaction) => (
-        dependencies.administration.listPublishers(actor, transaction, query)
-      ),
-    );
-  }
-
-  async function getPublisher(
+  function getPublisher(
     request: Request,
     params: Promise<DynamicParameters>,
   ): Promise<Response> {
-    const unavailable = disabled();
-    if (unavailable) return unavailable;
-    const unauthenticated = await assertPrimarySession(request, 'get_publisher');
-    if (unauthenticated) return unauthenticated;
-    const parameters = await readWorkshopRouteParameters(params, publisherParametersSchema);
-    if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
-    if (!hasNoQueryParameters(request)) {
-      return workshopPublisherAdminHttpError('INVALID_REQUEST');
-    }
-    return respondAsActor(
-      request,
-      'get_publisher',
-      workshopPublisherDetailResponseSchemaV1,
-      (actor, transaction) => (
-        dependencies.administration.getPublisher(actor, transaction, parameters.publisherId)
-      ),
-    );
+    return runPromise(Effect.gen(function* () {
+      const unavailable = disabled();
+      if (unavailable) return unavailable;
+      const unauthenticated = yield* assertPrimarySession(request, 'get_publisher');
+      if (unauthenticated) return unauthenticated;
+      const parameters = yield* readWorkshopRouteParameters(params, publisherParametersSchema);
+      if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
+      if (!hasNoQueryParameters(request)) {
+        return workshopPublisherAdminHttpError('INVALID_REQUEST');
+      }
+      return yield* respondAsActor(
+        request,
+        'get_publisher',
+        workshopPublisherDetailResponseSchemaV1,
+        (actor, transaction) => (
+          dependencies.administration.getPublisher(actor, transaction, parameters.publisherId)
+        ),
+      );
+    }));
   }
 
-  async function listPunishments(
+  function listPunishments(
     request: Request,
     params: Promise<DynamicParameters>,
   ): Promise<Response> {
-    const unavailable = disabled();
-    if (unavailable) return unavailable;
-    const unauthenticated = await assertPrimarySession(request, 'list_punishments');
-    if (unauthenticated) return unauthenticated;
-    const parameters = await readWorkshopRouteParameters(params, publisherParametersSchema);
-    if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
-    const query = parseHistoryQuery(request);
-    if (!query) return workshopPublisherAdminHttpError('INVALID_REQUEST');
-    return respondAsActor(
-      request,
-      'list_punishments',
-      workshopPublisherPunishmentHistoryResponseSchemaV1,
-      (actor, transaction) => (
-        dependencies.administration.listPunishments(actor, transaction, parameters.publisherId, query)
-      ),
-    );
+    return runPromise(Effect.gen(function* () {
+      const unavailable = disabled();
+      if (unavailable) return unavailable;
+      const unauthenticated = yield* assertPrimarySession(request, 'list_punishments');
+      if (unauthenticated) return unauthenticated;
+      const parameters = yield* readWorkshopRouteParameters(params, publisherParametersSchema);
+      if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
+      const query = parseHistoryQuery(request);
+      if (!query) return workshopPublisherAdminHttpError('INVALID_REQUEST');
+      return yield* respondAsActor(
+        request,
+        'list_punishments',
+        workshopPublisherPunishmentHistoryResponseSchemaV1,
+        (actor, transaction) => (
+          dependencies.administration.listPunishments(actor, transaction, parameters.publisherId, query)
+        ),
+      );
+    }));
   }
 
-  async function listWorks(
+  function listWorks(
     request: Request,
     params: Promise<DynamicParameters>,
   ): Promise<Response> {
-    const unavailable = disabled();
-    if (unavailable) return unavailable;
-    const unauthenticated = await assertPrimarySession(request, 'list_publisher_works');
-    if (unauthenticated) return unauthenticated;
-    const parameters = await readWorkshopRouteParameters(params, publisherParametersSchema);
-    if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
-    const query = parseWorksQuery(request);
-    if (!query) return workshopPublisherAdminHttpError('INVALID_REQUEST');
-    return respondAsActor(
-      request,
-      'list_publisher_works',
-      workshopPublisherWorksResponseSchemaV1,
-      (actor, transaction) => (
-        dependencies.administration.listWorks(actor, transaction, parameters.publisherId, query)
-      ),
-    );
+    return runPromise(Effect.gen(function* () {
+      const unavailable = disabled();
+      if (unavailable) return unavailable;
+      const unauthenticated = yield* assertPrimarySession(request, 'list_publisher_works');
+      if (unauthenticated) return unauthenticated;
+      const parameters = yield* readWorkshopRouteParameters(params, publisherParametersSchema);
+      if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
+      const query = parseWorksQuery(request);
+      if (!query) return workshopPublisherAdminHttpError('INVALID_REQUEST');
+      return yield* respondAsActor(
+        request,
+        'list_publisher_works',
+        workshopPublisherWorksResponseSchemaV1,
+        (actor, transaction) => (
+          dependencies.administration.listWorks(actor, transaction, parameters.publisherId, query)
+        ),
+      );
+    }));
   }
 
-  async function listRoleHistory(
+  function listRoleHistory(
     request: Request,
     params: Promise<DynamicParameters>,
   ): Promise<Response> {
-    const unavailable = disabled();
-    if (unavailable) return unavailable;
-    const unauthenticated = await assertPrimarySession(request, 'list_role_history');
-    if (unauthenticated) return unauthenticated;
-    const parameters = await readWorkshopRouteParameters(params, publisherParametersSchema);
-    if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
-    const query = parseHistoryQuery(request);
-    if (!query) return workshopPublisherAdminHttpError('INVALID_REQUEST');
-    return respondAsActor(
-      request,
-      'list_role_history',
-      workshopPublisherRoleHistoryResponseSchemaV1,
-      (actor, transaction) => (
-        dependencies.administration.listRoleHistory(actor, transaction, parameters.publisherId, query)
-      ),
-    );
+    return runPromise(Effect.gen(function* () {
+      const unavailable = disabled();
+      if (unavailable) return unavailable;
+      const unauthenticated = yield* assertPrimarySession(request, 'list_role_history');
+      if (unauthenticated) return unauthenticated;
+      const parameters = yield* readWorkshopRouteParameters(params, publisherParametersSchema);
+      if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
+      const query = parseHistoryQuery(request);
+      if (!query) return workshopPublisherAdminHttpError('INVALID_REQUEST');
+      return yield* respondAsActor(
+        request,
+        'list_role_history',
+        workshopPublisherRoleHistoryResponseSchemaV1,
+        (actor, transaction) => (
+          dependencies.administration.listRoleHistory(actor, transaction, parameters.publisherId, query)
+        ),
+      );
+    }));
   }
 
-  async function setStatus(
+  function setStatus(
     request: Request,
     params: Promise<DynamicParameters>,
   ): Promise<Response> {
-    const unavailable = disabled();
-    if (unavailable) return unavailable;
-    const unauthenticated = await assertPrimarySession(request, 'set_publisher_status');
-    if (unauthenticated) return unauthenticated;
-    const denied = assertMutationBoundary(request, 'set_publisher_status');
-    if (denied) return denied;
-    const parameters = await readWorkshopRouteParameters(params, publisherParametersSchema);
-    if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
-    if (!hasNoQueryParameters(request)) {
-      return workshopPublisherAdminHttpError('INVALID_REQUEST');
-    }
-    const body = await parseWorkshopJson(
-      request,
-      setWorkshopPublisherStatusCommandSchemaV1,
-    );
-    if (!body.ok) return workshopPublisherAdminHttpError(body.code, body.status);
-    if (body.value.data.publisherId !== parameters.publisherId) {
-      return workshopPublisherAdminHttpError('INVALID_REQUEST');
-    }
-    return respondAsActor(
-      request,
-      'set_publisher_status',
-      workshopPublisherAdminMutationResponseSchemaV1,
-      (actor, transaction) => (
-        dependencies.administration.setStatus(actor, transaction, body.value)
-      ),
-    );
+    return runPromise(Effect.gen(function* () {
+      const unavailable = disabled();
+      if (unavailable) return unavailable;
+      const unauthenticated = yield* assertPrimarySession(request, 'set_publisher_status');
+      if (unauthenticated) return unauthenticated;
+      const denied = assertMutationBoundary(request, 'set_publisher_status');
+      if (denied) return denied;
+      const parameters = yield* readWorkshopRouteParameters(params, publisherParametersSchema);
+      if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
+      if (!hasNoQueryParameters(request)) {
+        return workshopPublisherAdminHttpError('INVALID_REQUEST');
+      }
+      const body = yield* parseWorkshopJson(
+        request,
+        setWorkshopPublisherStatusCommandSchemaV1,
+      );
+      if (!body.ok) return workshopPublisherAdminHttpError(body.code, body.status);
+      if (body.value.data.publisherId !== parameters.publisherId) {
+        return workshopPublisherAdminHttpError('INVALID_REQUEST');
+      }
+      return yield* respondAsActor(
+        request,
+        'set_publisher_status',
+        workshopPublisherAdminMutationResponseSchemaV1,
+        (actor, transaction) => (
+          dependencies.administration.setStatus(actor, transaction, body.value)
+        ),
+      );
+    }));
   }
 
-  async function mutateRole(
+  function mutateRole(
     request: Request,
     params: Promise<DynamicParameters>,
     action: 'grant' | 'revoke',
   ): Promise<Response> {
-    const unavailable = disabled();
-    if (unavailable) return unavailable;
-    const operation = action === 'grant' ? 'grant_publisher_role' : 'revoke_publisher_role';
-    const unauthenticated = await assertPrimarySession(request, operation);
-    if (unauthenticated) return unauthenticated;
-    const denied = assertMutationBoundary(request, operation);
-    if (denied) return denied;
-    const parameters = await readWorkshopRouteParameters(params, publisherRoleParametersSchema);
-    if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
-    if (!hasNoQueryParameters(request)) {
-      return workshopPublisherAdminHttpError('INVALID_REQUEST');
-    }
-    const body = await parseWorkshopJson(
-      request,
-      publisherRoleMutationCommandSchemaV1,
-    );
-    if (!body.ok) return workshopPublisherAdminHttpError(body.code, body.status);
-    if (
-      body.value.data.publisherId !== parameters.publisherId
-      || body.value.data.role !== parameters.role
-      || body.value.data.action !== action
-    ) {
-      return workshopPublisherAdminHttpError('INVALID_REQUEST');
-    }
-    return respondAsActor(
-      request,
-      operation,
-      workshopPublisherAdminMutationResponseSchemaV1,
-      (actor, transaction) => (
-        action === 'grant'
-          ? dependencies.administration.grantRole(actor, transaction, body.value)
-          : dependencies.administration.revokeRole(actor, transaction, body.value)
-      ),
-    );
+    return runPromise(Effect.gen(function* () {
+      const unavailable = disabled();
+      if (unavailable) return unavailable;
+      const operation = action === 'grant' ? 'grant_publisher_role' : 'revoke_publisher_role';
+      const unauthenticated = yield* assertPrimarySession(request, operation);
+      if (unauthenticated) return unauthenticated;
+      const denied = assertMutationBoundary(request, operation);
+      if (denied) return denied;
+      const parameters = yield* readWorkshopRouteParameters(params, publisherRoleParametersSchema);
+      if (!parameters) return workshopPublisherAdminHttpError('NOT_FOUND');
+      if (!hasNoQueryParameters(request)) {
+        return workshopPublisherAdminHttpError('INVALID_REQUEST');
+      }
+      const body = yield* parseWorkshopJson(
+        request,
+        publisherRoleMutationCommandSchemaV1,
+      );
+      if (!body.ok) return workshopPublisherAdminHttpError(body.code, body.status);
+      if (
+        body.value.data.publisherId !== parameters.publisherId
+        || body.value.data.role !== parameters.role
+        || body.value.data.action !== action
+      ) {
+        return workshopPublisherAdminHttpError('INVALID_REQUEST');
+      }
+      return yield* respondAsActor(
+        request,
+        operation,
+        workshopPublisherAdminMutationResponseSchemaV1,
+        (actor, transaction) => (
+          action === 'grant'
+            ? dependencies.administration.grantRole(actor, transaction, body.value)
+            : dependencies.administration.revokeRole(actor, transaction, body.value)
+        ),
+      );
+    }));
   }
 
   return Object.freeze({

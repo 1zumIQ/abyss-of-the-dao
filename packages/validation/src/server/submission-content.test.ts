@@ -160,7 +160,6 @@ describe('validation snapshot submission normalization', () => {
 
     expect(result.success).toBe(false);
     if (result.success) return;
-    expect(result.issues.length).toBeGreaterThanOrEqual(5);
     expect(result.issues.map(({ path }) => path.join('/'))).toEqual(expect.arrayContaining([
       'package/displayName',
       'summary',

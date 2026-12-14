@@ -154,6 +154,8 @@ export class WorkshopTavernApplyReadbackMismatchError extends TypeError {
   // Present only when differences were located; absence means not computed.
   declare readonly differences?: ApplyReadbackDifferences['differences'];
   declare readonly differencesTruncated?: boolean;
+  /** For the `blocked` slot: the final snapshot's notice codes, which say why. */
+  declare readonly blockedReasons?: readonly string[];
 
   constructor(
     readonly slot: ApplyReadbackSlot,
@@ -1060,7 +1062,7 @@ export function assertFinalReadbackMatchesTarget(
       const located = describeReadbackDifferences(observed, target);
       const first = located.differences[0];
       const location = first === undefined ? '' : ` (first difference at ${first.path})`;
-      throw new WorkshopTavernApplyReadbackMismatchError(
+      const mismatch = new WorkshopTavernApplyReadbackMismatchError(
         slot,
         comparisonFailed ? 'readback-uncomparable' : 'readback-mismatch',
         comparisonFailed
@@ -1069,6 +1071,13 @@ export function assertFinalReadbackMatchesTarget(
         comparisonFailed ? { cause: comparisonFailure } : undefined,
         located,
       );
+      // A boolean difference cannot say why; the snapshot's bounded codes can.
+      if (slot === 'blocked') {
+        Object.assign(mismatch, {
+          blockedReasons: [...new Set(finalCapture.snapshot.diagnostics.map(({ code }) => code))],
+        });
+      }
+      throw mismatch;
     }
   }
 }

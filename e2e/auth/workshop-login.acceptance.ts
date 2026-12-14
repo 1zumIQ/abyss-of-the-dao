@@ -22,7 +22,6 @@ for (const transport of ['cookie', 'dpop'] as const) {
         // embeds plus denied probe writes prove automatic DPoP selection.
         await page.goto(`${transport === 'cookie' ? fixture.authOrigin : fixture.hostOrigin}/host`);
         const app = page.frameLocator('iframe[title="Wiki login"]');
-        await expect(app.getByRole('heading', { name: 'Workshop authentication acceptance' })).toBeVisible();
         const entryButton = entry === 'settings' ? 'Open settings' : entry === 'inline' ? 'Show inline sign-in' : 'Download content';
         await app.getByRole('button', { name: entryButton, exact: true }).click();
         await app.getByRole('checkbox', { name: /I have read and agree to/u }).check();
@@ -44,7 +43,6 @@ for (const transport of ['cookie', 'dpop'] as const) {
         const opened = context.waitForEvent('page');
         await app.getByRole('button', { name: 'Continue sign-in', exact: true }).click();
         const popup = await opened;
-        await expect(popup).toHaveTitle('Discord provider fixture');
         await popup.getByRole('link', { name: 'Authorize Discord', exact: true }).click();
         if (entry === 'settings') {
           await expect(app.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible();

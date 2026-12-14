@@ -1,10 +1,12 @@
 name: Check
+run-name: >-
+  ${{ inputs.candidate_pr && format('Check PR #{0} on current dev-cf', inputs.candidate_pr) || 'Check' }}
 
 on:
   pull_request:
     branches: [dev-cf]
     # Draft and Ready have the same coverage. Review state changes need no run.
-    types: [opened, synchronize, reopened, edited, labeled]
+    types: [opened, synchronize, reopened, edited]
   merge_group:
     branches: [dev-cf]
   push:
@@ -22,27 +24,54 @@ on:
         description: Ignore all cached task results
         type: boolean
         default: false
+  # Candidate inputs are only available to the cache-restricted caller.
+  workflow_call:
+    inputs:
+      full:
+        required: true
+        type: boolean
+      candidate_pr:
+        required: true
+        type: string
+      candidate_head:
+        required: true
+        type: string
+      candidate_base:
+        required: true
+        type: string
+    secrets:
+      TURBO_API:
+        required: false
+      TURBO_RO_TOKEN:
+        required: false
+      # Only the trusted write environment supplies this. Never forwarded by the caller.
+      TURBO_RW_TOKEN:
+        required: false
+      TURBO_REMOTE_CACHE_SIGNATURE_KEY:
+        required: false
 
 permissions:
   contents: read
 
-# Metadata changes must neither cancel a real check nor replace its result.
-# Let a narrower run publish its results before expanding coverage by label.
+# Unrelated metadata must not cancel a check. A current-base request is
+# independent of an ordinary PR run and of other PRs.
 concurrency:
   group: >-
     check-${{ github.event_name }}-${{
-      ((github.event.action == 'edited' && !github.event.changes.base) ||
-       (github.event.action == 'labeled' && github.event.label.name != 'run-full-e2e'))
-      && github.run_id || github.event.number || github.ref }}
-  cancel-in-progress: ${{ github.event.action != 'labeled' }}
+      (github.event.action == 'edited' && !github.event.changes.base)
+      && github.run_id || inputs.candidate_pr || github.event.number || github.ref }}
+  cancel-in-progress: ${{ !inputs.candidate_pr }}
 
 env:
   CHECK_FULL: >-
-    ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.event_name == 'schedule' || inputs.full }}
+    ${{ github.event_name == 'pull_request' || github.event_name == 'merge_group' || github.event_name == 'schedule' || inputs.full || inputs.candidate_pr != '' }}
   TURBO_LOG_ORDER: stream
   TURBO_FORCE: ${{ inputs.force && 'true' || 'false' }}
   TURBO_TELEMETRY_DISABLED: '1'
   pnpm_config_store_dir: /home/runner/pnpm-store
+  # Jog's registry mirror resets some connections in the first burst of a
+  # lockfile verification; pnpm's default first retry waits 10 seconds.
+  pnpm_config_fetch_retry_mintimeout: '1000'
   CARGO_TARGET_DIR: /home/runner/cargo-target
   HUSKY: '0'
   DAOYUAN_E2E_LOCAL_WORKSHOP: 'true'
@@ -53,42 +82,70 @@ env:
 jobs:
   plan:
     name: >-
-      ${{ ((github.event.action == 'edited' && !github.event.changes.base) ||
-          (github.event.action == 'labeled' && github.event.label.name != 'run-full-e2e'))
+      ${{ (github.event.action == 'edited' && !github.event.changes.base)
           && 'Ignored PR metadata' || 'pnpm check' }}
-    if: >-
-      (github.event.action != 'edited' || github.event.changes.base) &&
-      (github.event.action != 'labeled' || github.event.label.name == 'run-full-e2e')
+    if: github.event.action != 'edited' || github.event.changes.base
     runs-on: jog
-    permissions: &cache-permissions
+    # Actions read access finds earlier PR results and the daily warmup.
+    permissions:
+      actions: read
       contents: read
+      pull-requests: read
       id-token: write
     environment: &cache-access
       name: ${{ ((contains(fromJSON('["push","schedule"]'), github.event_name) && github.ref == 'refs/heads/dev-cf') || github.event_name == 'merge_group') && 'turbo-cache-write' || 'turbo-cache-read' }}
       deployment: false
     env: &turbo
-      TURBO_API: ${{ vars.TURBO_API }}
+      TURBO_API: ${{ secrets.TURBO_API }}
       TURBO_TEAM: ${{ vars.TURBO_TEAM }}
-      TURBO_TOKEN: ${{ secrets.TURBO_RW_TOKEN || secrets.TURBO_RO_TOKEN }}
+      TURBO_TOKEN: ${{ !inputs.candidate_pr && secrets.TURBO_RW_TOKEN || secrets.TURBO_RO_TOKEN }}
       TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}
-      TURBO_CACHE: ${{ secrets.TURBO_RW_TOKEN && 'local:rw,remote:rw' || secrets.TURBO_RO_TOKEN && 'local:rw,remote:r' || 'local:rw' }}
+      TURBO_CACHE: ${{ !inputs.candidate_pr && secrets.TURBO_RW_TOKEN && 'local:rw,remote:rw' || secrets.TURBO_RO_TOKEN && 'local:rw,remote:r' || 'local:rw' }}
     timeout-minutes: 30
     outputs:
-      full: ${{ env.CHECK_FULL }}
+      full: ${{ steps.warmup.outputs.full || env.CHECK_FULL }}
       revision: ${{ steps.plan.outputs.revision }}
+      fresh-revision: ${{ steps.current.outputs.revision }}
       reused: ${{ steps.plan.outputs.reused }}
       candidate: ${{ steps.plan.outputs.candidate }}
-      results-key: ${{ steps.previous.outputs.cache-primary-key }}
+      manifest: ${{ steps.plan.outputs.manifest }}
+      tree: ${{ steps.plan.outputs.tree }}
+      results-key: ${{ steps.results.outputs.key }}
       fanout: ${{ steps.plan.outputs.fanout }}
       matrix: ${{ steps.plan.outputs.matrix }}
       verify: ${{ steps.plan.outputs.verify }}
       workloads: ${{ steps.plan.outputs.workloads }}
     steps:
-      # The planner reads both parents of the proposed merge.
+      - name: Validate current-candidate dispatch
+        if: inputs.candidate_pr || inputs.candidate_base || inputs.candidate_head
+        env:
+          CANDIDATE_PR: ${{ inputs.candidate_pr }}
+          CANDIDATE_BASE: ${{ inputs.candidate_base }}
+          CANDIDATE_HEAD: ${{ inputs.candidate_head }}
+        run: |
+          [[ "$GITHUB_EVENT_NAME" = workflow_dispatch && "$GITHUB_REF" = refs/heads/dev-cf ]]
+          [[ "$GITHUB_WORKFLOW_REF" = "$GITHUB_REPOSITORY/.github/workflows/check-pr-candidate.yml@refs/heads/dev-cf" ]]
+          [[ "$CANDIDATE_BASE" = "$GITHUB_SHA" ]]
+          [[ "$CANDIDATE_PR" =~ ^[1-9][0-9]*$ && "$CANDIDATE_BASE" =~ ^[0-9a-f]{40}$ && "$CANDIDATE_HEAD" =~ ^[0-9a-f]{40}$ ]]
+      # The planner reads both parents of the proposed merge. The exceptional
+      # dispatch fetches history from the trusted base, not the stale merge ref.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
+          ref: ${{ inputs.candidate_base || '' }}
+          fetch-depth: ${{ inputs.candidate_pr && '0' || github.event_name == 'pull_request' && '2' || '1' }}
           persist-credentials: false
+      # A candidate cannot read the PR's Actions cache or Turbo namespace.
+      # Before the merge it downloads the newest results that an ordinary
+      # run and an earlier candidate of this PR published.
+      - name: Build current PR candidate
+        if: inputs.candidate_pr
+        id: current
+        uses: ./.github/actions/check-candidate
+        with:
+          pr: ${{ inputs.candidate_pr }}
+          base: ${{ inputs.candidate_base }}
+          head: ${{ inputs.candidate_head }}
+          results: ${{ env.TURBO_REMOTE_CACHE_SIGNATURE_KEY != '' }}
       # On a new lockfile seed the full store once before fanout.
       - name: Check for a warm workspace store
         id: store
@@ -100,6 +157,7 @@ jobs:
       - uses: ./.github/actions/check-setup
         with:
           plan-only: ${{ steps.store.outputs.cache-hit == 'true' }}
+          share-lockfile-verification: ${{ inputs.candidate_pr != '' }}
       - name: Restore signed results for this PR
         id: previous
         if: github.event_name == 'pull_request' && env.TURBO_REMOTE_CACHE_SIGNATURE_KEY
@@ -108,15 +166,60 @@ jobs:
           path: ${{ runner.temp }}/pr-checks
           key: pr-checks-v2-${{ runner.os }}-${{ runner.arch }}-${{ github.event.number }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: pr-checks-v2-${{ runner.os }}-${{ runner.arch }}-${{ github.event.number }}-
+      # The key a run's tags bind to and the name its results are saved under.
+      - name: Name this run's PR results
+        id: results
+        if: steps.previous.outputs.cache-primary-key || (inputs.candidate_pr && env.TURBO_REMOTE_CACHE_SIGNATURE_KEY)
+        env:
+          KEY: >-
+            ${{ steps.previous.outputs.cache-primary-key || format('pr-checks-v2-{0}-{1}-{2}-{3}-{4}',
+            runner.os, runner.arch, inputs.candidate_pr, github.run_id, github.run_attempt) }}
+        run: echo "key=$KEY" >> "$GITHUB_OUTPUT"
+      # GitHub can delay or drop the daily schedule. Every run reports the
+      # last warmup; one dev-cf push runs Full when it is overdue.
+      - name: Check the daily Full warmup
+        id: warmup
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/actions/check-setup/warmup.sh
+      # Merged PRs' Full results that the trusted promoter admitted. Trusted
+      # runs never read them, so the daily warmup still runs every task.
+      - name: Find promoted results of merged PRs
+        id: promoted
+        if: (github.event_name == 'pull_request' || inputs.candidate_pr) && vars.DAOYUAN_CHECK_PROMOTION != 'off'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/actions/check-setup/promoted.sh
+      - name: Download promoted results
+        id: promoted-download
+        if: steps.promoted.outputs.run
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: check-promoted-v1
+          run-id: ${{ steps.promoted.outputs.run }}
+          github-token: ${{ github.token }}
+          path: ${{ runner.temp }}/check-promoted
       - name: Plan
         id: plan
         env:
-          PR_RESULTS_KEY: ${{ steps.previous.outputs.cache-primary-key }}
+          CHECK_FULL: ${{ steps.warmup.outputs.full || env.CHECK_FULL }}
+          PR_RESULTS_KEY: ${{ steps.results.outputs.key }}
+          PR_RESULTS_REF: ${{ inputs.candidate_pr && format('refs/pull/{0}/merge', inputs.candidate_pr) || '' }}
           PR_PREVIOUS_KEY: ${{ steps.previous.outputs.cache-matched-key }}
+          PR_PREVIOUS_RESULTS: ${{ inputs.candidate_pr && format('{0}/pr-results', runner.temp) || '' }}
+          PR_PROMOTED_RESULTS: >-
+            ${{ steps.promoted-download.outcome == 'success' && format('{0}/check-promoted/promoted.json', runner.temp) || '' }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
-          FULL_LABEL: ${{ contains(github.event.pull_request.labels.*.name, 'run-full-e2e') }}
+          PR_BASE: ${{ inputs.candidate_base }}
+          FULL_LABEL: ${{ inputs.candidate_pr != '' || contains(github.event.pull_request.labels.*.name, 'run-full-e2e') }}
           VITEST_MAX_WORKERS: '1'
-        run: pnpm -s check:ci plan
+          CURRENT_REVISION: ${{ steps.current.outputs.revision }}
+        run: |
+          if [[ -n "$CURRENT_REVISION" ]]; then export GITHUB_SHA="$CURRENT_REVISION"; fi
+          pnpm -s check:ci plan
       - name: Restore the workspace store for inline checks
         id: inline
         if: steps.store.outputs.cache-hit == 'true' && (steps.plan.outputs.static || steps.plan.outputs.test)
@@ -128,6 +231,7 @@ jobs:
         if: steps.inline.outcome == 'success'
         run: bash tooling/agent-environment/bootstrap.sh --ci
       - uses: ./.github/actions/solver-toolchain
+        id: solver
         if: steps.plan.outputs.solver == 'true'
       - name: Verify generated solver artifacts against Git
         if: steps.plan.outputs.wasm == 'true'
@@ -144,6 +248,13 @@ jobs:
           CHECK_STATIC: ${{ steps.plan.outputs.static }}
           CHECK_TEST: ${{ steps.plan.outputs.test }}
         run: pnpm -s check:ci run
+      - &solver-save
+        uses: ./.github/actions/solver-toolchain/save
+        if: steps.solver.outputs.key
+        with:
+          key: ${{ steps.solver.outputs.key }}
+          hit: ${{ steps.solver.outputs.hit }}
+          home: ${{ steps.solver.outputs.home }}
       - &resources
         name: Report runner use
         if: ${{ !cancelled() }}
@@ -155,7 +266,10 @@ jobs:
     needs: plan
     if: needs.plan.outputs.fanout == 'true'
     runs-on: jog-4vcpu
-    permissions: *cache-permissions
+    permissions: &cache-permissions
+      contents: read
+      pull-requests: read
+      id-token: write
     environment: *cache-access
     env: *turbo
     timeout-minutes: 30
@@ -166,10 +280,21 @@ jobs:
       - &checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: ${{ matrix.depth }}
+          ref: ${{ inputs.candidate_base || '' }}
+          fetch-depth: ${{ inputs.candidate_pr && '0' || format('{0}', matrix.depth) }}
           persist-credentials: false
+      - &candidate
+        name: Rebuild and verify the planner's candidate
+        if: inputs.candidate_pr
+        uses: ./.github/actions/check-candidate
+        with:
+          pr: ${{ inputs.candidate_pr }}
+          base: ${{ inputs.candidate_base }}
+          head: ${{ inputs.candidate_head }}
+          expected: ${{ needs.plan.outputs.fresh-revision || 'missing' }}
       - uses: ./.github/actions/check-setup
       - uses: ./.github/actions/solver-toolchain
+        id: solver
         if: matrix.solver
       - name: Verify generated solver artifacts against Git
         if: matrix.wasm
@@ -179,6 +304,7 @@ jobs:
           CHECK_STATIC: ${{ matrix.static }}
           CHECK_TEST: ${{ matrix.test }}
         run: pnpm -s check:ci run
+      - *solver-save
       - *resources
 
   verify:
@@ -195,6 +321,7 @@ jobs:
       matrix: ${{ fromJSON(needs.plan.outputs.verify) }}
     steps:
       - *checkout
+      - *candidate
       - uses: ./.github/actions/check-setup
       - name: Install Playwright browsers
         if: matrix.browsers
@@ -203,10 +330,28 @@ jobs:
         env:
           ARGS: ${{ matrix.args }}
           PREVIEW: ${{ matrix.preview }}
+          # The summary is the promoter's evidence of which tasks ran here.
+          TURBO_RUN_SUMMARY: ${{ (github.event_name == 'pull_request' || inputs.candidate_pr) && 'true' || 'false' }}
         run: |
           if [[ "$PREVIEW" == true ]]; then export CLOUDFLARE_ENV=preview; fi
           read -ra args <<< "$ARGS"
           pnpm exec turbo run "${args[@]}"
+      # The planner lists the tasks it scheduled; a job can still restore
+      # some of them. Only tasks that ran here can be promoted after a merge.
+      - name: Record the tasks that ran here
+        id: executed
+        if: github.event_name == 'pull_request' || inputs.candidate_pr
+        run: bash .github/actions/check-setup/promote.sh executed
+      - name: Publish the tasks that ran here
+        if: steps.executed.outcome == 'success'
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: check-executed-v1-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/check-executed/executed.json
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: ignore
       - *resources
 
   result:
@@ -217,9 +362,11 @@ jobs:
     timeout-minutes: 2
     steps:
       - name: Require every selected job
+        env:
+          EXPECTED_REVISION: ${{ inputs.candidate_pr && (needs.plan.outputs.fresh-revision || 'missing') || github.sha }}
         run: |
           test "${{ needs.plan.result }}" = success
-          test "${{ needs.plan.outputs.revision }}" = "$GITHUB_SHA"
+          test "${{ needs.plan.outputs.revision }}" = "$EXPECTED_REVISION"
           [[ "${{ needs.plan.outputs.fanout }}" =~ ^(true|false)$ ]]
           test "${{ needs.shard.result }}" = "${{ needs.plan.outputs.fanout == 'true' && 'success' || 'skipped' }}"
 
@@ -234,21 +381,63 @@ jobs:
         env:
           REUSED: ${{ needs.plan.outputs.reused }}
           JOBS: ${{ needs.plan.outputs.workloads }}
+          VERIFIED_REVISION: ${{ needs.plan.outputs.revision }}
         run: |
           # Fast already requires the planner to succeed on this revision.
           test "${{ needs.result.result }}" = success
           [[ "$JOBS" =~ ^[0-9]+$ ]]
           test "${{ needs.verify.result }}" = "${{ needs.plan.outputs.workloads == '0' && 'skipped' || 'success' }}"
-          echo "Verified \`$GITHUB_SHA\`. Reused $REUSED selected Full workloads. Ran $JOBS matrix jobs." >> "$GITHUB_STEP_SUMMARY"
+          echo "Verified \`$VERIFIED_REVISION\`. Reused $REUSED selected Full workloads. Ran $JOBS matrix jobs." >> "$GITHUB_STEP_SUMMARY"
       - name: Record completed PR checks
-        if: github.event_name == 'pull_request' && needs.plan.outputs.candidate
+        if: (github.event_name == 'pull_request' || inputs.candidate_pr) && needs.plan.outputs.candidate && needs.plan.outputs.results-key
         env:
           PASSED: ${{ needs.plan.outputs.candidate }}
         run: printf '%s\n' "$PASSED" > "$RUNNER_TEMP/pr-checks"
         id: recorded
       - name: Save signed results for this PR
-        if: steps.recorded.outcome == 'success'
+        if: steps.recorded.outcome == 'success' && github.event_name == 'pull_request'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/pr-checks
           key: ${{ needs.plan.outputs.results-key }}
+      # The same bytes for this PR's current-base candidates, which run on
+      # dev-cf and cannot read the PR's cache scope.
+      - name: Publish signed results for this PR's candidates
+        if: steps.recorded.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ needs.plan.outputs.results-key }}
+          path: ${{ runner.temp }}/pr-checks
+          retention-days: 7
+          if-no-files-found: error
+      # After a merge, the promoter admits these Full results for other PRs
+      # when this run tested exactly the merged tree.
+      - name: Record this run's Full results for promotion
+        id: manifest
+        if: (github.event_name == 'pull_request' || inputs.candidate_pr) && needs.plan.outputs.manifest
+        env:
+          MANIFEST: ${{ needs.plan.outputs.manifest }}
+        run: printf '%s\n' "$MANIFEST" > "$RUNNER_TEMP/check-manifest.json"
+      - name: Publish this run's Full results for promotion
+        if: steps.manifest.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: check-manifest-v1-${{ needs.plan.outputs.tree }}
+          path: ${{ runner.temp }}/check-manifest.json
+          retention-days: 7
+          overwrite: true
+          if-no-files-found: error
+      - name: Record the recovered daily warmup
+        if: github.event_name == 'push'
+        id: warmup
+        env:
+          REVISION: ${{ needs.plan.outputs.revision }}
+        run: printf '%s\n' "$REVISION" > "$RUNNER_TEMP/check-full-warmup"
+      - name: Mark this push as the daily Full warmup
+        if: steps.warmup.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: check-full-warmup
+          path: ${{ runner.temp }}/check-full-warmup
+          retention-days: 7
+          if-no-files-found: error

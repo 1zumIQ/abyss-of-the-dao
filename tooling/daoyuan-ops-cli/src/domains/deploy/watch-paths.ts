@@ -1,6 +1,10 @@
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+
 const run = promisify(execFile);
 const GIT_TIMEOUT_MS = 15_000;
 
@@ -28,12 +32,21 @@ export type SourceComparison =
   | Readonly<{ known: true; watchedChanges: readonly string[] }>
   | Readonly<{ known: false; reason: string }>;
 
-async function git(repositoryRoot: string, arguments_: readonly string[], signal?: AbortSignal) {
-  return run('git', [...arguments_], { cwd: repositoryRoot, timeout: GIT_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024, ...(signal ? { signal } : {}) });
+/** Runs git in the repository; interrupting it or aborting `signal` stops the process. */
+function git(repositoryRoot: string, arguments_: readonly string[], signal?: AbortSignal) {
+  return portStep((interrupted) => run('git', [...arguments_], {
+    cwd: repositoryRoot, timeout: GIT_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024,
+    signal: signal ? AbortSignal.any([signal, interrupted]) : interrupted,
+  }));
 }
 
-async function hasCommit(repositoryRoot: string, commit: string, signal?: AbortSignal): Promise<boolean> {
-  return git(repositoryRoot, ['cat-file', '-e', `${commit}^{commit}`], signal).then(() => true, () => false);
+/** Whether git succeeds: a failed check is an answer, not an error. */
+function succeeds(command: Effect.Effect<unknown, unknown>): Effect.Effect<boolean> {
+  return command.pipe(Effect.as(true), Effect.catch(() => Effect.succeed(false)));
+}
+
+function hasCommit(repositoryRoot: string, commit: string, signal?: AbortSignal): Effect.Effect<boolean> {
+  return succeeds(git(repositoryRoot, ['cat-file', '-e', `${commit}^{commit}`], signal));
 }
 
 /**
@@ -42,24 +55,26 @@ async function hasCommit(repositoryRoot: string, commit: string, signal?: AbortS
  * Renames count as both of their paths. A git failure leaves the comparison
  * unknown rather than failing the caller.
  */
-export async function compareWatchedSources(
+export const compareWatchedSources = Effect.fn('ops-cli.deploy.compare-watched-sources')(function* (
   repositoryRoot: string,
   served: string,
   candidate: string,
   paths: WatchPaths,
   signal?: AbortSignal,
-): Promise<SourceComparison> {
+): Effect.fn.Return<SourceComparison, unknown> {
   for (const commit of [served, candidate]) {
-    if (!(await hasCommit(repositoryRoot, commit, signal))) {
+    if (!(yield* hasCommit(repositoryRoot, commit, signal))) {
       return { known: false, reason: `${commit} is not in the local repository; fetch it to compare watched sources` };
     }
   }
-  const descends = await git(repositoryRoot, ['merge-base', '--is-ancestor', served, candidate], signal).then(() => true, () => false);
+  const descends = yield* succeeds(git(repositoryRoot, ['merge-base', '--is-ancestor', served, candidate], signal));
   if (!descends) return { known: false, reason: `${candidate} does not descend from the served ${served}` };
-  try {
-    const { stdout } = await git(repositoryRoot, ['diff', '--name-only', '--no-renames', '-z', served, candidate], signal);
-    return { known: true, watchedChanges: stdout.split('\0').filter((file) => file && watches(paths, file)) };
-  } catch (error) {
-    return { known: false, reason: `git could not compare ${served} with ${candidate}: ${(error as Error).message}` };
-  }
-}
+  return yield* git(repositoryRoot, ['diff', '--name-only', '--no-renames', '-z', served, candidate], signal).pipe(
+    Effect.map(({ stdout }): SourceComparison => (
+      { known: true, watchedChanges: stdout.split('\0').filter((file) => file && watches(paths, file)) }
+    )),
+    Effect.catch((error) => Effect.succeed<SourceComparison>(
+      { known: false, reason: `git could not compare ${served} with ${candidate}: ${(error as Error).message}` },
+    )),
+  );
+});

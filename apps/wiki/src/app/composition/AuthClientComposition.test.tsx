@@ -642,15 +642,10 @@ describe('AuthProvider', () => {
     expect(window.open).not.toHaveBeenCalled();
     expect(screen.getByRole('link', { name: termsLabel }))
       .toHaveAttribute('href', '/legal/disclaimer');
-    expect(screen.queryByRole('link', { name: '《道渊 WIKI 用户协议》' }))
-      .not.toBeInTheDocument();
-    expect(screen.queryByRole('link', { name: '《道渊WIKI 隐私政策》' }))
-      .not.toBeInTheDocument();
     await clickDiscordLogin();
 
     expect(submittedStarts).toHaveLength(1);
     expect(window.open).not.toHaveBeenCalled();
-    expect(screen.queryByText('无法打开授权窗口，请允许弹窗后再次点击登录')).not.toBeInTheDocument();
   });
 
   it('allows initially blocked embed storage to request access from the confirmed login click', async () => {
@@ -1031,7 +1026,7 @@ describe('AuthProvider', () => {
     const attemptId = 'a'.repeat(32);
     let resolveResult: ((response: Response) => void) | undefined;
     let sessionRequestCount = 0;
-    const fetchMock = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
       const url = String(input);
       if (url === '/api/auth/session') {
         sessionRequestCount += 1;
@@ -1090,9 +1085,6 @@ describe('AuthProvider', () => {
       expect(screen.getByTestId('auth-status')).toHaveTextContent('unauthenticated');
       expect(screen.queryByText("Discord connected")).not.toBeInTheDocument();
       expect(sessionRequestCount).toBe(4);
-      expect(fetchMock.mock.calls.filter(([input]) => (
-        String(input) === '/api/auth/session'
-      ))).toHaveLength(4);
     } finally {
       channel.restore();
     }

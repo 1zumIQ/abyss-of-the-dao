@@ -43,8 +43,10 @@
     "test:unit": "vitest run --config vitest.config.ts"
   },
   "dependencies": {
+    "@daoyuan/effect-kit": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "@daoyuan/search": "workspace:*",
+    "effect": "catalog:",
     "react": "catalog:",
     "remark-gfm": "catalog:",
     "remark-parse": "catalog:",

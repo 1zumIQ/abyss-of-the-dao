@@ -51,6 +51,16 @@ export type WorkshopHttpFailureReporter = (
   request?: Request,
 ) => unknown;
 
+/**
+ * Whether a failure is the request's own cancellation: the client left, and
+ * the work ended with the reason of the request's aborted signal. Nobody reads
+ * the answer, and no service failed, so it is not reported. Any other failure
+ * of a cancelled request still is.
+ */
+function isRequestCancellation(error: unknown, request: Request | undefined): boolean {
+  return request?.signal.aborted === true && error === request.signal.reason;
+}
+
 export function reportWorkshopHttpFailure(
   reporter: WorkshopHttpFailureReporter,
   error: unknown,
@@ -60,6 +70,7 @@ export function reportWorkshopHttpFailure(
   request?: Request,
 ): Response {
   if (isWorkshopHttpRejection(error)) return error.response;
+  if (isRequestCancellation(error, request)) return outcome.response;
   try {
     const method = sanitizedWorkshopFailureSchema.shape.method.safeParse(request?.method);
     const result = reporter(error, {

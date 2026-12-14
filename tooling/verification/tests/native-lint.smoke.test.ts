@@ -1,6 +1,6 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, delimiter, join } from 'node:path';
+import { basename, delimiter, join, relative } from 'node:path';
 import { tmpdir } from 'node:os';
 import { describe, expect, it } from 'vitest';
 
@@ -65,6 +65,28 @@ describe('compiler, native and residual lint ownership', () => {
         rmSync(git, { recursive: true, force: true });
       }
     }, 'apps/wiki/src');
+  }, lintChildTimeout);
+
+  it('holds every workspace to the finished Effect migration from the shared configuration', () => {
+    withFixtures({ 'read.ts': 'export async function read(): Promise<number> { return 1; }\n' }, (directory) => {
+      const shared = nativeLint(directory);
+      expect(shared.status, shared.stdout + shared.stderr).toBe(1);
+      expect(shared.stdout + shared.stderr).toContain('no-async-outside-effect');
+    }, 'packages/tavern-runtime/src');
+  }, lintChildTimeout);
+
+  it('applies a workspace’s own overrides through its lint command', () => {
+    // Auth's oxlint-overrides.json exempts its browser adapters from no-raw-timers; the root file does not.
+    const workspace = join(root, 'packages/auth');
+    const adapters = 'packages/auth/src/browser/default-adapters.ts';
+    const shared = nativeLint(adapters);
+    expect(shared.status, shared.stdout + shared.stderr).toBe(1);
+    expect(shared.stdout + shared.stderr).toContain('no-raw-timers');
+    const result = spawnSync(process.execPath, [runner, relative(workspace, join(root, adapters)), '--max-warnings=0'], {
+      cwd: workspace,
+      encoding: 'utf8',
+    });
+    expect(result.status, result.stdout + result.stderr).toBe(0);
   }, lintChildTimeout);
 
   it('propagates errors from either lint engine and checks gitignored inputs', () => {
@@ -229,9 +251,10 @@ describe('compiler, native and residual lint ownership', () => {
 
   it('preserves byte-stream types across DOM and Worker declarations', () => {
     withFixtures({
-      'stream.ts': 'export async function read(response: Response) {\n'
-        + 'const reader = response.body?.getReader();\nif (!reader) return;\n'
-        + 'const result = await reader.read();\nif (!result.done) return result.value.byteLength;\n}\n',
+      // Typed without `async`, which Effect-owned source does not use: the read result is the reader's.
+      'stream.ts': 'export function reader(response: Response) { return response.body?.getReader(); }\n'
+        + 'type Read = Awaited<ReturnType<NonNullable<ReturnType<typeof reader>>[\'read\']>>;\n'
+        + 'export function size(result: Read) { return result.done ? undefined : result.value.byteLength; }\n',
     }, (directory) => {
       const result = nativeLint(directory);
       expect(result.status, result.stdout + result.stderr).toBe(0);

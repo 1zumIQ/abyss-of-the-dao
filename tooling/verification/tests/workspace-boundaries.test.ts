@@ -111,6 +111,15 @@ describe('workspace boundary registries', async () => {
       declaredBy: 'packages/tavern-runtime',
     });
   });
+
+  it('holds the Tavern bootstrap loader, and only it, of the Tavern Runtime package entry without Effect', () => {
+    const loader = full.entryClosures?.find((closure) => (
+      closure.entryId === 'tavern-runtime' && closure.forbiddenPackages.includes('effect')
+    ));
+    expect(loader?.entryFiles).toEqual(['packages/tavern-runtime/src/entrypoint/index.ts']);
+    expect(loader?.allowedRoots).not.toContain('packages/tavern-runtime/src/entrypoint/owner-bridge.ts');
+    expect(loader?.allowedRoots).not.toContain('packages/tavern-runtime/src/runtime/host.ts');
+  });
 });
 
 /**
@@ -256,13 +265,13 @@ describe('workspace boundary ownership', () => {
     fixtureRoot = undefined;
   });
 
-  const writeWorkspace = (dir: string, boundaries: string) => {
+  const writeWorkspace = (dir: string, boundaries: string, exports: Readonly<Record<string, string>> = { './entry': './src/entry.ts' }) => {
     fixtureRoot ??= mkdtempSync(path.join(tmpdir(), 'daoyuan-boundaries-'));
     writeFileSync(path.join(fixtureRoot, 'pnpm-workspace.yaml'), 'packages:\n  - packages/*\n');
     mkdirSync(path.join(fixtureRoot, dir, 'src'), { recursive: true });
     writeFileSync(path.join(fixtureRoot, dir, 'package.json'), JSON.stringify({
       name: `@fixture/${path.basename(dir)}`,
-      exports: { './entry': './src/entry.ts' },
+      exports,
     }));
     writeFileSync(path.join(fixtureRoot, dir, workspaceBoundaryFile), `export default ${boundaries};\n`);
   };
@@ -286,6 +295,31 @@ describe('workspace boundary ownership', () => {
     }`);
     await expect(loadModuleBoundaryConfig(fixtureRoot)).rejects.toThrow(
       'packages/b/module-boundaries.ts entry closure a.entry is not an area of the workspace.',
+    );
+  });
+
+  it('starts an entry closure at the selected import paths only', async () => {
+    writeWorkspace('packages/a', `{
+      packageEntries: { runtimeKind: 'browser-safe', grouping: 'package' },
+      entryClosures: [{ entry: 'a', importPaths: ['@fixture/a/loader'], allowedRoots: ['packages/a/src/loader.ts'], forbiddenPackages: ['effect'] }],
+    }`, { './loader': './src/loader.ts', './controller': './src/controller.ts' });
+    const { config } = await loadScopedModuleBoundaryConfig(path.join(fixtureRoot!, 'packages/a'), fixtureRoot);
+    expect(config.entryClosures).toEqual([{
+      entryId: 'a',
+      entryFiles: ['packages/a/src/loader.ts'],
+      allowedRoots: ['packages/a/src/loader.ts'],
+      forbiddenPackages: ['effect'],
+      declaredBy: 'packages/a',
+    }]);
+  });
+
+  it('rejects an entry closure import path the entry does not have', async () => {
+    writeWorkspace('packages/a', `{
+      packageEntries: { runtimeKind: 'browser-safe', grouping: 'package' },
+      entryClosures: [{ entry: 'a', importPaths: ['@fixture/a/missing'], allowedRoots: ['packages/a/src'] }],
+    }`, { './loader': './src/loader.ts' });
+    await expect(loadModuleBoundaryConfig(fixtureRoot)).rejects.toThrow(
+      'packages/a/module-boundaries.ts entry closure a has no import path @fixture/a/missing.',
     );
   });
 

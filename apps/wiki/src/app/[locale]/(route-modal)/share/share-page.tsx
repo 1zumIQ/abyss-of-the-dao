@@ -5,6 +5,9 @@ import { shareOgImagePathForLocale } from '@daoyuan/sharing/server/landing';
 import { VersionGallery } from '@/app/composition/VersionGallery';
 import { formatWikiTitle, WIKI_SITE_NAME } from '@/platform/publishing/metadata';
 import type { ShareLandingResult } from '@/platform/sharing/landing';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 const messages = defineMessages({
   en: {
@@ -72,19 +75,21 @@ export function metadataFromShareLanding(
   };
 }
 
-export async function ShareLandingBackground({ result }: {
+export function ShareLandingBackground({ result }: {
   result: Exclude<ShareLandingResult, { kind: 'invalid' }>;
 }) {
-  const initialShareToastMessage = result.kind === 'expired'
-    ? selectMessage(messages, 'expiredToast')
-    : undefined;
+  return runPromise(Effect.gen(function* () {
+    const initialShareToastMessage = result.kind === 'expired'
+      ? selectMessage(messages, 'expiredToast')
+      : undefined;
 
-  return (
-    <>
-      {await VersionGallery({
-        version: result.backgroundVersion,
-        initialShareToastMessage,
-      })}
-    </>
-  );
+    return (
+      <>
+        {(yield* portStep(() => VersionGallery({
+          version: result.backgroundVersion,
+          initialShareToastMessage,
+        })))}
+      </>
+    );
+  }));
 }

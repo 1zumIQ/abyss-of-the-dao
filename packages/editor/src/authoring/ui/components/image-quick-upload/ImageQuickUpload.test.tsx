@@ -9,6 +9,10 @@ import { LocaleProvider } from '@daoyuan/i18n/react';
 import { uiMessages } from '@daoyuan/ui/messages';
 
 import { ImageQuickUpload } from './ImageQuickUpload';
+import * as Effect from 'effect/Effect';
+
+import { runPromise } from '@daoyuan/effect-kit/run';
+
 import { recordImageUploadFailureStep } from '../../api/image-upload-step';
 import { WorkshopAuthoringApiError } from '../../failures';
 import { messages } from '../../messages';
@@ -104,7 +108,7 @@ describe('ImageQuickUpload feedback', () => {
     const user = userEvent.setup();
     const failureId = '0b6f1f8e-3c55-4c8f-9d3e-2f6a1b7c9d10';
     const rejection = new WorkshopAuthoringApiError(413, 'SOURCE_SIZE_EXCEEDED', 'The image is too large.', failureId);
-    renderInline(vi.fn(() => recordImageUploadFailureStep('normalize_image_upload', () => Promise.reject(rejection))));
+    renderInline(vi.fn(() => runPromise(recordImageUploadFailureStep('normalize_image_upload', Effect.fail(rejection)))));
     dropFile(coverFile());
     await user.click(uploadButton());
 

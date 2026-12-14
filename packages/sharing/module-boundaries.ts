@@ -11,7 +11,7 @@ export default {
     grouping: 'directory',
   },
   allowedEdges: {
-    'sharing.og': ['content.character.domain', 'content.versioning', 'i18n.core', 'sharing.domain', 'sharing.server'],
+    'sharing.og': ['content.character.domain', 'content.versioning', 'i18n.core', 'sharing.domain', 'sharing.server', 'effect-kit.ports', 'effect-kit.run'],
     'sharing.server': [
       'content.character.domain',
       'content.versioning',
@@ -21,6 +21,8 @@ export default {
       'schema.base64',
       'schema.versioned-envelope',
       'sharing.domain',
+      'effect-kit.ports',
+      'effect-kit.run',
     ],
     'sharing.ui': [
       'i18n.core',
@@ -31,9 +33,11 @@ export default {
       'sharing.client',
       'modal.frame',
       'ui.clipboard',
+      'effect-kit.ports',
+      'effect-kit.run',
     ],
     'sharing.domain': ['content.versioning', 'content.character.domain'],
-    'sharing.client': ['sharing.domain'],
+    'sharing.client': ['sharing.domain', 'effect-kit.run'],
   },
   entryFamilies: {
     'ui-entry-family': ['sharing.domain'],

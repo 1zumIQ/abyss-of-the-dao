@@ -1,6 +1,10 @@
 import 'server-only';
 
 import { env } from 'cloudflare:workers';
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { agentCredentialAvailable } from '@daoyuan/agent-runtime/model-access';
 import { readAgentSdkManifest } from '@daoyuan/agent-runtime/published-sdk';
@@ -74,17 +78,14 @@ const runOperation = createRunWikiGenerationOperation(
   withWorkshopDb, wikiGenerationRuntime, wikiGenerationLaneInstanceId,
 );
 
-export const runWorkshopWikiGenerationOperation: RunWikiGenerationOperation = async (operation, decode, admit) => {
-  try {
-    return await runOperation(operation, decode, admit);
-  } catch (cause) {
-    if (cause instanceof WikiGenerationOperationConflict) {
-      throw new WorkshopPublisherAdministrationError('MUTATION_ID_CONFLICT', cause.message, { cause });
-    }
-    // Admission or a previous invocation may have committed before its response was lost.
-    throw new WorkshopMutationOutcomeUnknownError(cause);
-  }
-};
+export const runWorkshopWikiGenerationOperation: RunWikiGenerationOperation = (operation, decode, admit) => runPromise(
+  portStep(() => runOperation(operation, decode, admit)).pipe(Effect.mapError((cause) => (
+    cause instanceof WikiGenerationOperationConflict
+      ? new WorkshopPublisherAdministrationError('MUTATION_ID_CONFLICT', cause.message, { cause })
+      // Admission or a previous invocation may have committed before its response was lost.
+      : new WorkshopMutationOutcomeUnknownError(cause)
+  ))),
+);
 
 /** A release publication, a yank, a withdrawal or a restoration that the Registry applied. */
 type WikiSourceEvent = Readonly<{ kind: 'availability_changed'; requestId: string }>;
@@ -97,8 +98,7 @@ type WikiSourceEvent = Readonly<{ kind: 'availability_changed'; requestId: strin
  * Nothing here can fail the event that called it: a missed start is repaired
  * by the scheduled publication and an operator's backfill.
  */
-export async function startWikiWorkAfterSourceEvent(event: WikiSourceEvent): Promise<void> {
-  await requestWikiPublication('source_event', { workItemId: event.requestId });
+export function startWikiWorkAfterSourceEvent(event: WikiSourceEvent): Promise<void> {
   const report = (error: unknown) => reportWorkshopFailure(error, {
     level: 'warning',
     boundary: 'maintenance',
@@ -106,19 +106,24 @@ export async function startWikiWorkAfterSourceEvent(event: WikiSourceEvent): Pro
     operation: 'start_wiki_generation_after_source_event',
     workItemId: event.requestId,
   });
-  try {
-    const packageId = await withWorkshopDb((database) => readWikiPackageOfRegistryRequest(database, event.requestId));
+  const generation = Effect.gen(function* () {
+    const packageId = yield* portStep(() => withWorkshopDb((database) => readWikiPackageOfRegistryRequest(database, event.requestId)));
     if (packageId === null) return;
-    const start = await startWorkshopWikiGeneration({
+    const start = yield* portStep(() => startWorkshopWikiGeneration({
       packageId,
       origin: { trigger: 'source_event', registryRequestId: event.requestId },
       apply: true,
-    });
+    }));
     // The flag being off is the default; any other reason needs an operator.
     if (start.status === 'unavailable' && start.reason !== 'disabled') {
       report(new Error(`Wiki generation is unavailable: ${start.reason}`));
     }
-  } catch (error) {
-    report(error);
-  }
+  });
+  return runPromise(Effect.gen(function* () {
+    yield* portStep(() => requestWikiPublication('source_event', { workItemId: event.requestId }));
+    yield* generation.pipe(
+      Effect.catchDefect(Effect.fail),
+      Effect.catch((error) => Effect.sync(() => { report(error); })),
+    );
+  }));
 }

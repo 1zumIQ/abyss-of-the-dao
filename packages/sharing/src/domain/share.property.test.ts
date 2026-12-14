@@ -27,7 +27,6 @@ describe('share payload normalization invariants', () => {
       [`${'a'.repeat(SHARE_MESSAGE_MAX_LENGTH - 2)} 😀`, SHARE_MESSAGE_MAX_LENGTH - 2],
     ] as const) {
       const msgBoundary = normalizeShareMessage(msgInput);
-      expect(msgBoundary).toBeDefined();
       expect(isWellFormedUnicode(msgBoundary!)).toBe(true);
       expect(msgBoundary!.length).toBe(expectedMsgLen);
       expect(normalizeShareMessage(msgBoundary)).toBe(msgBoundary);
@@ -38,7 +37,6 @@ describe('share payload normalization invariants', () => {
       [`${'a'.repeat(SHARE_FRAGMENT_MAX_LENGTH - 2)} 😀`, SHARE_FRAGMENT_MAX_LENGTH - 2],
     ] as const) {
       const fragBoundary = normalizeShareFragment(fragInput);
-      expect(fragBoundary).toBeDefined();
       expect(isWellFormedUnicode(fragBoundary!)).toBe(true);
       expect(fragBoundary!.length).toBe(expectedFragLen);
       expect(normalizeShareFragment(fragBoundary)).toBe(fragBoundary);

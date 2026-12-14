@@ -2,6 +2,9 @@ import 'server-only';
 
 import { headers } from 'next/headers';
 import { cache } from 'react';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 import { bindWorkshopReadOnlyRequestIdentity } from './read-only-identity-service';
 
 /** Page rendering can resolve an existing Profile without consuming API quota. */
@@ -14,8 +17,8 @@ export const workshopPageRequestIdentity = bindWorkshopReadOnlyRequestIdentity()
  * React's cache never outlives the request, so no verification is reused
  * across requests.
  */
-export const createPrivateWorkshopPageRequest = cache(async (pathname: string): Promise<Request> => {
-  const incoming = await headers();
+export const createPrivateWorkshopPageRequest = cache((pathname: string): Promise<Request> => runPromise(Effect.gen(function* () {
+  const incoming = yield* portStep(() => headers());
   const requestHeaders = new Headers();
   incoming.forEach((value, name) => requestHeaders.set(name, value));
   return new Request(`http://workshop.internal${pathname}`, {
@@ -23,4 +26,4 @@ export const createPrivateWorkshopPageRequest = cache(async (pathname: string): 
     headers: requestHeaders,
     cache: 'no-store',
   });
-});
+})));

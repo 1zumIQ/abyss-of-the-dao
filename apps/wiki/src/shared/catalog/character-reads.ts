@@ -1,5 +1,10 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+import * as Fiber from 'effect/Fiber';
+
+import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
+
 import type { VersionKey } from '@daoyuan/content/versioning';
 import type { DatasetIndex } from '@daoyuan/data/artifacts';
 import {
@@ -91,82 +96,79 @@ export function createCharacterReads(
   assetOrigin: () => string | null,
   publishedVersions: () => Promise<readonly VersionKey[]>,
 ) {
-  async function getVersionDataset(versionValue: unknown): Promise<CharacterData> {
+  const getVersionDataset = Effect.fn('wiki.character-reads.version-dataset')(function* (versionValue: unknown) {
     const version = requireWikiCatalogVersion(versionValue);
-    const dataset = await loadCharacterDataset(source, version);
-    return { ...dataset, characters: dataset.characters.map(projectCharacterAssetOrigin) };
-  }
+    const dataset = yield* portStep(() => loadCharacterDataset(source, version));
+    return { ...dataset, characters: dataset.characters.map(projectCharacterAssetOrigin) } satisfies CharacterData;
+  });
 
-  async function findDatasetCharacterByName(
+  const findDatasetCharacterByName = Effect.fn('wiki.character-reads.find-by-name')(function* (
     versionValue: unknown,
     nameValue: string,
-  ): Promise<CharacterRecord | null> {
-    return (await resolveCharacterRouteName(versionValue, nameValue))?.character ?? null;
-  }
+  ) {
+    return (yield* resolveCharacterRouteName(versionValue, nameValue))?.character ?? null;
+  });
 
-  async function getCharacterTermSummary(
+  const getCharacterTermSummary = Effect.fn('wiki.character-reads.term-summary')(function* (
     versionValue: unknown,
     character: CharacterRecord,
-  ): Promise<string> {
+  ) {
     const version = requireWikiCatalogVersion(versionValue);
-    return loadCharacterTermSummary(source, version, character);
-  }
+    return yield* portStep(() => loadCharacterTermSummary(source, version, character));
+  });
 
-  async function getCharacterNavigationEntries(
+  const getCharacterNavigationEntries = Effect.fn('wiki.character-reads.navigation-entries')(function* (
     versionValue: unknown,
-  ): Promise<CharacterNavigationEntry[]> {
+  ) {
     const version = requireWikiCatalogVersion(versionValue);
-    const index = await source.loadDatasetIndex(version);
+    const index = yield* portStep(() => source.loadDatasetIndex(version));
     return index.characters.map(toNavigationEntry);
-  }
+  });
 
-  async function resolveCharacterRouteName(
+  const resolveCharacterRouteName = Effect.fn('wiki.character-reads.resolve-route-name')(function* (
     versionValue: unknown,
     rawName: string,
-  ): Promise<CharacterRouteResolution | null> {
+  ) {
     const version = requireWikiCatalogVersion(versionValue);
     const decodedName = decodeCharacterRouteName(rawName).trim();
     if (!decodedName) return null;
 
-    const found = await findCharacterByName(source, version, decodedName);
+    const found = yield* portStep(() => findCharacterByName(source, version, decodedName));
     if (!found) return null;
     const character = projectCharacterAssetOrigin(found);
     return {
       character,
       canonicalName: character.name,
       matchedBy: character.name === decodedName ? 'name' : 'alias',
-    };
-  }
+    } satisfies CharacterRouteResolution;
+  });
 
   /** Every published version's index, oldest first, read together. */
-  async function loadPublishedIndexes(): Promise<Array<{ version: VersionKey; index: DatasetIndex }>> {
-    const versions = await publishedVersions();
-    return Promise.all(versions.map(async (version) => ({
-      version,
-      index: await source.loadDatasetIndex(version),
-    })));
-  }
+  const loadPublishedIndexes = Effect.fn('wiki.character-reads.published-indexes')(function* () {
+    const versions = yield* portStep(() => publishedVersions());
+    return yield* Effect.forEach(versions, (version) => Effect.map(
+      portStep(() => source.loadDatasetIndex(version)),
+      (index) => ({ version, index }),
+    ), { concurrency: 'unbounded' });
+  });
 
-  async function getCharacterRouteContext(
+  const getCharacterRouteContext = Effect.fn('wiki.character-reads.route-context')(function* (
     versionValue: unknown,
     rawName: string,
-  ): Promise<CharacterRouteContext | null> {
+  ) {
     // The availability and navigation reads do not depend on the resolved
     // name's records, so they start with the resolution instead of after it.
-    const resolving = resolveCharacterRouteName(versionValue, rawName);
-    const indexesLoading = loadPublishedIndexes();
-    const navigationLoading = getCharacterNavigationEntries(versionValue);
-    // A missing name settles before them; their outcome is then irrelevant.
-    // A resolved name awaits both below, where a failure surfaces to the caller.
-    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Only marks the early rejection handled; the read awaits this Promise below when it needs it.
-    indexesLoading.catch(() => undefined);
-    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Only marks the early rejection handled; the read awaits this Promise below when it needs it.
-    navigationLoading.catch(() => undefined);
-
-    const resolution = await resolving;
+    // A missing name settles before them, and ending the read stops them;
+    // a resolved name joins both below, where a failure surfaces to the caller.
+    const indexesLoading = yield* Effect.forkChild(loadPublishedIndexes(), { startImmediately: true });
+    const navigationLoading = yield* Effect.forkChild(getCharacterNavigationEntries(versionValue), { startImmediately: true });
+    const resolution = yield* resolveCharacterRouteName(versionValue, rawName);
     if (!resolution) return null;
 
-    const [indexes, charactersForNavigation] = await Promise.all([indexesLoading, navigationLoading]);
+    const [indexes, charactersForNavigation] = yield* Effect.all([
+      Fiber.join(indexesLoading),
+      Fiber.join(navigationLoading),
+    ]);
     const availability = availabilityOfName(indexes, resolution.canonicalName);
     if (!availability) return null;
 
@@ -174,20 +176,20 @@ export function createCharacterReads(
       ...resolution,
       versionsWithCharacter: availability.versions,
       charactersForNavigation,
-    };
-  }
+    } satisfies CharacterRouteContext;
+  });
 
-  async function getCharacterVersionAvailability(
+  const getCharacterVersionAvailability = Effect.fn('wiki.character-reads.version-availability')(function* (
     nameValue: string,
-  ): Promise<CharacterVersionAvailability | null> {
+  ) {
     if (!decodeCharacterRouteName(nameValue).trim()) return null;
-    return availabilityOfName(await loadPublishedIndexes(), nameValue);
-  }
+    return availabilityOfName(yield* loadPublishedIndexes(), nameValue);
+  });
 
-  async function getAllKnownCharacterLinks(): Promise<CharacterLinkEntry[]> {
+  const getAllKnownCharacterLinks = Effect.fn('wiki.character-reads.known-character-links')(function* () {
     const byName = new Map<string, Set<string>>();
 
-    for (const { index } of await loadPublishedIndexes()) {
+    for (const { index } of yield* loadPublishedIndexes()) {
       for (const character of index.characters) {
         const aliases = byName.get(character.name) ?? new Set<string>();
         for (const alias of character.aliases) {
@@ -197,11 +199,11 @@ export function createCharacterReads(
       }
     }
 
-    return Array.from(byName, ([name, aliases]) => ({
+    return Array.from(byName, ([name, aliases]): CharacterLinkEntry => ({
       name,
       aliases: Array.from(aliases),
     }));
-  }
+  });
 
   function projectCharacterAssetOrigin(character: CharacterRecord): CharacterRecord {
     return {
@@ -211,13 +213,13 @@ export function createCharacterReads(
   }
 
   return Object.freeze({
-    getVersionDataset,
-    findDatasetCharacterByName,
-    getCharacterTermSummary,
-    getCharacterNavigationEntries,
-    resolveCharacterRouteName,
-    getCharacterRouteContext,
-    getCharacterVersionAvailability,
-    getAllKnownCharacterLinks,
+    getVersionDataset: promiseFunction(getVersionDataset),
+    findDatasetCharacterByName: promiseFunction(findDatasetCharacterByName),
+    getCharacterTermSummary: promiseFunction(getCharacterTermSummary),
+    getCharacterNavigationEntries: promiseFunction(getCharacterNavigationEntries),
+    resolveCharacterRouteName: promiseFunction(resolveCharacterRouteName),
+    getCharacterRouteContext: promiseFunction(getCharacterRouteContext),
+    getCharacterVersionAvailability: promiseFunction(getCharacterVersionAvailability),
+    getAllKnownCharacterLinks: promiseFunction(getAllKnownCharacterLinks),
   });
 }

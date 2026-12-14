@@ -13,6 +13,9 @@ import {
   workshopPackageReleases,
   workshopPackages,
 } from '@daoyuan/database/workshop/schema';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { inTransaction, portStep } from '@daoyuan/effect-kit/ports';
 
 import {
   wikiSelectionFingerprint,
@@ -31,15 +34,17 @@ import {
 const selectionSnapshot = { isolationLevel: 'repeatable read', accessMode: 'read only' } as const;
 
 /** The public editorial heads and their earlier editions, without document bodies. */
-async function readSelectionMetadata(transaction: WorkshopDatabaseTransaction) {
-  const builtin = await transaction
+const readSelectionMetadata = Effect.fn('wiki-authoring.read-selection-metadata')(function* (
+  transaction: WorkshopDatabaseTransaction,
+) {
+  const builtin = yield* portStep(() => transaction
     .select({
       datasetId: wikiBuiltinDatasets.datasetId,
       manifestRevision: wikiBuiltinDatasets.manifestRevision,
     })
-    .from(wikiBuiltinDatasets);
+    .from(wikiBuiltinDatasets));
 
-  const heads = await transaction
+  const heads = yield* portStep(() => transaction
     .select({
       entryId: wikiEntries.entryId,
       revisionId: wikiEntryRevisions.revisionId,
@@ -64,10 +69,10 @@ async function readSelectionMetadata(transaction: WorkshopDatabaseTransaction) {
     .innerJoin(
       workshopPackageReleases,
       eq(workshopPackageReleases.releaseId, wikiEntryRevisions.sourceReleaseId),
-    );
+    ));
   if (heads.length === 0) return { builtin, entries: [] };
 
-  const available = await transaction
+  const available = yield* portStep(() => transaction
     .select({
       releaseId: workshopPackageReleases.releaseId,
       packageRecordId: workshopPackageReleases.packageRecordId,
@@ -82,7 +87,7 @@ async function readSelectionMetadata(transaction: WorkshopDatabaseTransaction) {
         workshopPackageReleases.packageRecordId,
         [...new Set(heads.map(({ packageRecordId }) => packageRecordId))],
       ),
-    ));
+    )));
   const latest = new Map<string, (typeof available)[number]>();
   for (const packageRecordId of new Set(available.map((release) => release.packageRecordId))) {
     const release = highestRelease(available.filter((candidate) => (
@@ -91,7 +96,7 @@ async function readSelectionMetadata(transaction: WorkshopDatabaseTransaction) {
     if (release !== null) latest.set(packageRecordId, release);
   }
 
-  const inLatest = new Set((await transaction
+  const inLatest = new Set((yield* portStep(() => transaction
     .select({ entryId: workshopPackageReleaseEntries.entryId })
     .from(workshopPackageReleaseEntries)
     .where(and(
@@ -100,8 +105,8 @@ async function readSelectionMetadata(transaction: WorkshopDatabaseTransaction) {
         [...latest.values()].map(({ releaseId }) => releaseId),
       ),
       inArray(workshopPackageReleaseEntries.entryId, heads.map(({ entryId }) => entryId)),
-    ))).map(({ entryId }) => entryId));
-  const yankedAgentSources = await readWikiYankedAgentSources(
+    )))).map(({ entryId }) => entryId));
+  const yankedAgentSources = yield* readWikiYankedAgentSources(
     transaction,
     heads.filter(({ entryId }) => !inLatest.has(entryId)).map(({ entryId }) => entryId),
   );
@@ -121,7 +126,7 @@ async function readSelectionMetadata(transaction: WorkshopDatabaseTransaction) {
   // release older than its head's, where that revision is listed. A
   // release the head trails is not one: its editor chose the older text.
   const availableVersions = new Map(available.map(({ releaseId, version }) => [releaseId, version]));
-  const history = await transaction
+  const history = yield* portStep(() => transaction
     .select({
       entryId: wikiEntryRevisions.entryId,
       revisionId: wikiEntryRevisions.revisionId,
@@ -130,7 +135,7 @@ async function readSelectionMetadata(transaction: WorkshopDatabaseTransaction) {
     })
     .from(wikiEntryRevisions)
     .where(inArray(wikiEntryRevisions.entryId, admitted.map(({ head }) => head.entryId)))
-    .orderBy(desc(wikiEntryRevisions.createdAt), desc(wikiEntryRevisions.revisionId));
+    .orderBy(desc(wikiEntryRevisions.createdAt), desc(wikiEntryRevisions.revisionId)));
   const headVersions = new Map(admitted.map(({ head }) => [head.entryId, head.sourceVersion]));
   const editions = new Map<string, Array<(typeof history)[number] & { version: string }>>();
   const seen = new Set<string>();
@@ -163,42 +168,46 @@ async function readSelectionMetadata(transaction: WorkshopDatabaseTransaction) {
     })),
   }));
   return { builtin, entries };
-}
+});
 
 /** Captures every public head and edition revision ID in one read-only snapshot. */
 export function readWikiPublicationSelections(
   database: WorkshopDatabase,
 ): Promise<WikiPublicationSelections<WikiSelectedEntryMetadata>> {
-  return database.transaction(readSelectionMetadata, selectionSnapshot);
+  return runPromise(inTransaction(database, readSelectionMetadata, selectionSnapshot));
 }
 
 /** Computes the publication fingerprint without fetching revision documents. */
-export async function readWikiPublicationFingerprint(database: WorkshopDatabase): Promise<string> {
-  return wikiSelectionFingerprint(await readWikiPublicationSelections(database));
+export function readWikiPublicationFingerprint(database: WorkshopDatabase): Promise<string> {
+  return runPromise(Effect.gen(function* () {
+    return wikiSelectionFingerprint(yield* inTransaction(database, readSelectionMetadata, selectionSnapshot));
+  }));
 }
 
 /** Reads one batch by its immutable revision IDs, even if newer revisions are now selected. */
-export async function readWikiPublicationEntries(
+export function readWikiPublicationEntries(
   database: Pick<WorkshopDatabase, 'select'>,
   entries: readonly WikiSelectedEntryMetadata[],
 ): Promise<readonly WikiSelectedEntry[]> {
-  const revisionIds = entries.flatMap(({ revisionId, editions }) => [
-    revisionId, ...editions.map(edition => edition.revisionId),
-  ]);
-  const rows = await database.select({ revisionId: wikiEntryRevisions.revisionId, document: wikiEntryRevisions.document })
-    .from(wikiEntryRevisions).where(inArray(wikiEntryRevisions.revisionId, revisionIds));
-  const documents = new Map(rows.map(({ revisionId, document }) => [revisionId, document]));
-  function documentOf(revisionId: string) {
-    const document = documents.get(revisionId);
-    // Maintenance can prune a revision that stopped being current after the snapshot.
-    // A retry captures fresh selections before any catalog pointer moves.
-    if (document === undefined) throw new Error(`Selected Wiki revision ${revisionId} is no longer stored`);
-    return document;
-  }
-  return entries.map(entry => ({
-    ...entry,
-    document: documentOf(entry.revisionId),
-    editions: entry.editions.map(edition => ({ ...edition, document: documentOf(edition.revisionId) })),
+  return runPromise(Effect.gen(function* () {
+    const revisionIds = entries.flatMap(({ revisionId, editions }) => [
+      revisionId, ...editions.map(edition => edition.revisionId),
+    ]);
+    const rows = yield* portStep(() => database.select({ revisionId: wikiEntryRevisions.revisionId, document: wikiEntryRevisions.document })
+      .from(wikiEntryRevisions).where(inArray(wikiEntryRevisions.revisionId, revisionIds)));
+    const documents = new Map(rows.map(({ revisionId, document }) => [revisionId, document]));
+    function documentOf(revisionId: string) {
+      const document = documents.get(revisionId);
+      // Maintenance can prune a revision that stopped being current after the snapshot.
+      // A retry captures fresh selections before any catalog pointer moves.
+      if (document === undefined) throw new Error(`Selected Wiki revision ${revisionId} is no longer stored`);
+      return document;
+    }
+    return entries.map(entry => ({
+      ...entry,
+      document: documentOf(entry.revisionId),
+      editions: entry.editions.map(edition => ({ ...edition, document: documentOf(edition.revisionId) })),
+    }));
   }));
 }
 
@@ -209,28 +218,30 @@ export async function readWikiPublicationEntries(
  * embeds the document for those releases. One read; nothing for an empty
  * list.
  */
-export async function readWikiContentEquivalentVersions(
+export function readWikiContentEquivalentVersions(
   database: WorkshopDatabase,
   sources: readonly Readonly<{ entryId: string; releaseId: string }>[],
 ): Promise<ReadonlyMap<string, readonly string[]>> {
-  const versions = new Map<string, string[]>();
-  if (sources.length === 0) return versions;
-  const sourceRelease = sql`(case ${workshopPackageReleaseEntries.entryId} ${sql.join(
-    sources.map(({ entryId, releaseId }) => sql`when ${entryId}::uuid then ${releaseId}::uuid`),
-    sql` `,
-  )} end)`;
-  const rows = await database
-    .select({ entryId: workshopPackageReleaseEntries.entryId, version: workshopPackageReleases.version })
-    .from(workshopPackageReleaseEntries)
-    .innerJoin(workshopPackageReleases, eq(workshopPackageReleases.releaseId, workshopPackageReleaseEntries.releaseId))
-    .where(and(
-      inArray(workshopPackageReleaseEntries.entryId, sources.map(({ entryId }) => entryId)),
-      wikiEntryContentEquals(workshopPackageReleaseEntries.entryId, workshopPackageReleaseEntries.releaseId, sourceRelease),
-    ));
-  for (const { entryId, version } of rows) {
-    const list = versions.get(entryId) ?? [];
-    list.push(version);
-    versions.set(entryId, list);
-  }
-  return versions;
+  return runPromise(Effect.gen(function* () {
+    const versions = new Map<string, string[]>();
+    if (sources.length === 0) return versions;
+    const sourceRelease = sql`(case ${workshopPackageReleaseEntries.entryId} ${sql.join(
+      sources.map(({ entryId, releaseId }) => sql`when ${entryId}::uuid then ${releaseId}::uuid`),
+      sql` `,
+    )} end)`;
+    const rows = yield* portStep(() => database
+      .select({ entryId: workshopPackageReleaseEntries.entryId, version: workshopPackageReleases.version })
+      .from(workshopPackageReleaseEntries)
+      .innerJoin(workshopPackageReleases, eq(workshopPackageReleases.releaseId, workshopPackageReleaseEntries.releaseId))
+      .where(and(
+        inArray(workshopPackageReleaseEntries.entryId, sources.map(({ entryId }) => entryId)),
+        wikiEntryContentEquals(workshopPackageReleaseEntries.entryId, workshopPackageReleaseEntries.releaseId, sourceRelease),
+      )));
+    for (const { entryId, version } of rows) {
+      const list = versions.get(entryId) ?? [];
+      list.push(version);
+      versions.set(entryId, list);
+    }
+    return versions;
+  }));
 }

@@ -18,7 +18,11 @@ import {
   readWorkshopBlobWithinLimit,
   WorkshopBlobReadLimitError,
   type ServerOwnedBlobPathname,
+  type WorkshopRegistryCurrentPointerStorePort,
 } from '@daoyuan/blob/workshop';
+import * as Effect from 'effect/Effect';
+import * as EffectResult from 'effect/Result';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import {
   composeRegistryBootstrapBaseV1,
@@ -50,6 +54,11 @@ import {
   type CurrentPointerObservation,
   type VerifiedRegistryReader,
 } from './verified-current';
+import { awaitPort, portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
+
+type CurrentPointerWrite =
+  | Awaited<ReturnType<WorkshopRegistryCurrentPointerStorePort['createIfAbsent']>>
+  | Awaited<ReturnType<WorkshopRegistryCurrentPointerStorePort['compareAndSwap']>>;
 
 const REGISTRY_CURRENT_CACHE_MAX_AGE_SECONDS = 60;
 
@@ -108,21 +117,21 @@ export function createRegistrySnapshotWriter<Transaction>(
   } = context;
   const { readCurrentPointer, readVerifiedCurrentOrEmpty } = reader;
 
-  async function loadCompositionBase(): Promise<Readonly<{
+  const loadCompositionBase = Effect.fn('registry.publication.load-composition-base')(function* (): Effect.fn.Return<Readonly<{
     base: RegistryIndexCompositionBaseV1;
     expectedPointer: CurrentPointerObservation | null;
-  }>> {
-    const current = await readVerifiedCurrentOrEmpty();
+  }>, unknown> {
+    const current = yield* readVerifiedCurrentOrEmpty();
     if (current.kind === 'current') {
       return Object.freeze({
         base: Object.freeze({ kind: 'previous', verifiedIndex: current.verifiedIndex }),
         expectedPointer: current.pointer,
       });
     }
-    const bootstrap = await composeRegistryBootstrapBaseV1({
-      cardManifests: await loadCardManifests(),
+    const bootstrap = yield* awaitPort(composeRegistryBootstrapBaseV1({
+      cardManifests: (yield* awaitPort(loadCardManifests())),
       packages: [],
-    });
+    }));
     return Object.freeze({
       base: Object.freeze({
         kind: 'bootstrap',
@@ -130,83 +139,80 @@ export function createRegistrySnapshotWriter<Transaction>(
       }),
       expectedPointer: null,
     });
-  }
+  });
 
-  async function recordPublishedObject(
+  const recordPublishedObject = Effect.fn('registry.publication.record-published-object')(function* (
     requestId: string,
     objectId: string,
     destination: Readonly<{ url: string; etag: string }>,
-  ): Promise<void> {
-    await runTransaction(async (transaction) => {
-      await registryPersistence.recordObjectWritten(transaction, {
+  ): Effect.fn.Return<void, unknown> {
+    yield* awaitPort(runTransaction((transaction) => runPromise(Effect.gen(function* () {
+      yield* awaitPort(registryPersistence.recordObjectWritten(transaction, {
         requestId,
         objectId,
         url: destination.url,
         etag: destination.etag,
-      });
-      await registryPersistence.recordObjectVerified(transaction, { requestId, objectId });
-    });
-  }
+      }));
+      yield* awaitPort(registryPersistence.recordObjectVerified(transaction, { requestId, objectId }));
+    }))));
+  });
 
   /** Null when no object is stored at the pathname. */
-  async function readPublishedOpeningDirectoryBytes(
+  const readPublishedOpeningDirectoryBytes = Effect.fn('registry.publication.read-published-opening-directory-bytes')(function* (
     locator: Readonly<{ pathname: string; byteLength: number }>,
-  ): Promise<Uint8Array | null> {
-    const object = await blobPlatform.publicStore.get(locator.pathname as ServerOwnedBlobPathname, {bodyTimeoutMs: 45_000});
-    return object === null ? null : readWorkshopBlobWithinLimit(object, locator.byteLength);
-  }
+  ): Effect.fn.Return<Uint8Array | null, unknown> {
+    const object = yield* awaitPort(blobPlatform.publicStore.get(locator.pathname as ServerOwnedBlobPathname, {bodyTimeoutMs: 45_000}));
+    return object === null ? null : (yield* awaitPort(readWorkshopBlobWithinLimit(object, locator.byteLength)));
+  });
 
   /** The writer-version directory the previous Index pins, or null when it is absent or not authentic. */
-  async function readReusableOpeningDirectory(
+  const readReusableOpeningDirectory = Effect.fn('registry.publication.read-reusable-opening-directory')(function* (
     locator: OpeningDirectoryLocator,
-  ): Promise<VerifiedOpeningDirectoryV1 | null> {
-    let bytes: Uint8Array | null;
-    try {
-      bytes = await readPublishedOpeningDirectoryBytes(locator);
-    } catch (error) {
-      // An object declared larger than the pinned directory is not the authentic object.
-      if (error instanceof WorkshopBlobReadLimitError && error.declaredSizeInBytes > error.maximumSizeInBytes) return null;
-      // Transport, including a stream that runs past its declared size: keep
-      // today's retry semantics; never switch paths on a transient failure.
-      throw error;
-    }
+  ): Effect.fn.Return<VerifiedOpeningDirectoryV1 | null, unknown> {
+    const bytes = yield* readPublishedOpeningDirectoryBytes(locator).pipe(
+      // An object declared larger than the pinned directory is not the authentic
+      // object. Transport, including a stream that runs past its declared size,
+      // keeps today's retry semantics: never switch paths on a transient failure.
+      Effect.catchIf(
+        (error) => error instanceof WorkshopBlobReadLimitError && error.declaredSizeInBytes > error.maximumSizeInBytes,
+        () => Effect.succeed(null),
+      ),
+    );
     if (bytes === null) return null;
-    try {
-      return await verifyWriterOpeningDirectoryCanonicalBytes(bytes, locator);
-    } catch {
+    return yield* portStep(() => verifyWriterOpeningDirectoryCanonicalBytes(bytes, locator)).pipe(
       // A damaged or other-version accelerator: rebuild from exact ReleaseDocuments.
-      return null;
-    }
-  }
+      Effect.orElseSucceed(() => null),
+    );
+  });
 
   /** `previous` is the verified Index `index` overlays, or null for a bootstrap base. */
-  async function projectOpeningDirectory(
+  const projectOpeningDirectory = Effect.fn('registry.publication.project-opening-directory')(function* (
     index: RegistryIndex,
     previous: RegistryIndex | null,
     incoming: ReleasePublicationProjection | undefined,
-  ): Promise<VerifiedOpeningDirectoryV1> {
-    return composeRegistryOpeningDirectory({
+  ): Effect.fn.Return<VerifiedOpeningDirectoryV1, unknown> {
+    return yield* composeRegistryOpeningDirectory({
       index,
       incoming: incoming === undefined ? undefined : {packageId: incoming.source.package.packageId, version: incoming.source.release.version, get bytes() { return incoming.verifiedDocument.identity.bytes; }},
-      previous: previous === null ? undefined : { index: previous, readOpeningDirectory: readReusableOpeningDirectory },
-      readReleaseDocument: async pathname => {
-        const object = await blobPlatform.publicStore.get(pathname as ServerOwnedBlobPathname, {bodyTimeoutMs: 45_000});
+      previous: previous === null ? undefined : { index: previous, readOpeningDirectory: promiseFunction(readReusableOpeningDirectory) },
+      readReleaseDocument: pathname => runPromise(Effect.gen(function* () {
+        const object = yield* awaitPort(blobPlatform.publicStore.get(pathname as ServerOwnedBlobPathname, {bodyTimeoutMs: 45_000}));
         if (object === null) throw serviceError('REGISTRY_OPENING_DIRECTORY_SOURCE_UNAVAILABLE', 'source_integrity', true, 'An exact opening directory release is unavailable');
-        return readWorkshopBlobWithinLimit(object, RELEASE_DOCUMENT_MAX_CANONICAL_BYTES);
-      },
+        return yield* awaitPort(readWorkshopBlobWithinLimit(object, RELEASE_DOCUMENT_MAX_CANONICAL_BYTES));
+      })),
     });
-  }
+  });
 
-  async function planAndSealRegistrySnapshot(input: Readonly<{
+  const planAndSealRegistrySnapshot = Effect.fn('registry.publication.plan-and-seal-registry-snapshot')(function* (input: Readonly<{
     requestId: string;
-    compositionBase: Awaited<ReturnType<typeof loadCompositionBase>>;
+    compositionBase: Effect.Success<ReturnType<typeof loadCompositionBase>>;
     composition: RegistryIndexPublicationCompositionV1;
     beforeIndexPublication?: (
       plan: PlanRegistryIndexSnapshotResult,
     ) => Promise<void>;
     beforeSnapshotReady?: (transaction: Transaction) => Promise<void>;
     onPhase?: (phase: RegistryExecutionPhase) => void;
-  }>): Promise<RegistryPublicationSnapshotRead> {
+  }>): Effect.fn.Return<RegistryPublicationSnapshotRead, unknown> {
     const {
       requestId,
       compositionBase,
@@ -215,7 +221,7 @@ export function createRegistrySnapshotWriter<Transaction>(
       beforeSnapshotReady,
       onPhase,
     } = input;
-    const plan = await runTransaction((transaction) => (
+    const plan = yield* awaitPort(runTransaction((transaction) => (
       registryPersistence.planIndexSnapshot(transaction, {
         requestId,
         indexObjectId: generateId(),
@@ -224,28 +230,28 @@ export function createRegistrySnapshotWriter<Transaction>(
         indexByteLength: composition.verifiedIndex.identity.byteLength,
         openingDirectory: composition.verifiedIndex.current.openingDirectory === null ? null : { ...composition.verifiedIndex.current.openingDirectory, objectId: generateId() },
       })
-    ));
+    )));
     if (!planMatchesCompositionBase(plan, compositionBase.expectedPointer)) {
       throw pointerUncertain();
     }
 
     onPhase?.('publish_objects');
-    await beforeIndexPublication?.(plan);
+    yield* awaitPort(beforeIndexPublication?.(plan));
     if (plan.openingDirectoryObject !== null) {
       const directoryObject = plan.openingDirectoryObject;
       if (composition.kind !== 'snapshot_renewal' || directoryObject.status !== 'verified') {
         let directory: VerifiedOpeningDirectoryV1;
         if (composition.kind === 'snapshot_renewal') {
-          const bytes = await readPublishedOpeningDirectoryBytes({pathname: directoryObject.pathname, byteLength: directoryObject.canonicalByteLength});
+          const bytes = yield* readPublishedOpeningDirectoryBytes({pathname: directoryObject.pathname, byteLength: directoryObject.canonicalByteLength});
           if (bytes === null) throw serviceError('REGISTRY_OPENING_DIRECTORY_SOURCE_UNAVAILABLE', 'source_integrity', true, 'Opening directory is unavailable');
-          directory = await verifyOpeningDirectoryCanonicalBytes(bytes, {sha256: directoryObject.canonicalSha256, byteLength: directoryObject.canonicalByteLength});
+          directory = yield* awaitPort(verifyOpeningDirectoryCanonicalBytes(bytes, {sha256: directoryObject.canonicalSha256, byteLength: directoryObject.canonicalByteLength}));
         } else {
           if (composition.openingDirectory === null) throw serviceError('REGISTRY_OPENING_DIRECTORY_SOURCE_INVALID', 'source_integrity', false, 'Opening directory is missing from the composition');
           directory = composition.openingDirectory;
         }
         if (openingDirectoryLocator(directory).pathname !== directoryObject.pathname) throw serviceError('REGISTRY_OPENING_DIRECTORY_SOURCE_INVALID', 'source_integrity', false, 'Opening directory identity diverged');
-        const publishedDirectory = await publishOpeningDirectoryObjectV1({store: blobPlatform.publicStore, pathname: directoryObject.pathname as ServerOwnedBlobPathname, verifiedDirectory: directory});
-        await recordPublishedObject(requestId, directoryObject.objectId, publishedDirectory.destination);
+        const publishedDirectory = yield* publishOpeningDirectoryObjectV1({store: blobPlatform.publicStore, pathname: directoryObject.pathname as ServerOwnedBlobPathname, verifiedDirectory: directory});
+        yield* recordPublishedObject(requestId, directoryObject.objectId, publishedDirectory.destination);
       }
     }
 
@@ -256,12 +262,12 @@ export function createRegistrySnapshotWriter<Transaction>(
       composition.kind !== 'snapshot_renewal'
       || plan.indexObject.status !== 'verified'
     ) {
-      const publishedIndex = await publishRegistryIndexObjectV1({
+      const publishedIndex = yield* publishRegistryIndexObjectV1({
         store: blobPlatform.publicStore,
         pathname: plan.indexObject.pathname as ServerOwnedBlobPathname,
         verifiedIndex: composition.verifiedIndex,
       });
-      await recordPublishedObject(
+      yield* recordPublishedObject(
         requestId,
         plan.indexObject.objectId,
         publishedIndex.destination,
@@ -270,9 +276,9 @@ export function createRegistrySnapshotWriter<Transaction>(
 
     onPhase?.('sign');
     let descriptor: RegistrySnapshotDescriptorWireV1;
-    const currentPlan = await runTransaction((transaction) => (
+    const currentPlan = yield* awaitPort(runTransaction((transaction) => (
       registryPersistence.readSnapshot(transaction, plan.snapshot.snapshotId)
-    ));
+    )));
     if (currentPlan?.descriptor !== null && currentPlan?.descriptor !== undefined) {
       descriptor = currentPlan.descriptor;
     } else {
@@ -293,25 +299,25 @@ export function createRegistrySnapshotWriter<Transaction>(
         throw signingConfigurationInvalid({ cause: error });
       }
     }
-    return runTransaction(async (transaction) => {
-      await beforeSnapshotReady?.(transaction);
-      return registryPersistence.recordSnapshotReady(transaction, {
+    return yield* awaitPort(runTransaction((transaction) => runPromise(Effect.gen(function* () {
+      yield* awaitPort(beforeSnapshotReady?.(transaction));
+      return yield* awaitPort(registryPersistence.recordSnapshotReady(transaction, {
         requestId,
         snapshotId: plan.snapshot.snapshotId,
         descriptorEnvelope: descriptor,
-      });
-    });
-  }
+      }));
+    }))));
+  });
 
-  async function readSwitchState(
+  const readSwitchState = Effect.fn('registry.publication.read-switch-state')(function* (
     requestId: string,
-  ): Promise<RegistryPostCasReconciliationState> {
-    return runTransaction((transaction) => (
+  ): Effect.fn.Return<RegistryPostCasReconciliationState, unknown> {
+    return yield* awaitPort(runTransaction((transaction) => (
       registryPersistence.readPostCasReconciliationState(transaction, requestId)
-    ));
-  }
+    )));
+  });
 
-  async function switchPointerAndFinalize<Result>(
+  const switchPointerAndFinalize = Effect.fn('registry.publication.switch-pointer-and-finalize')(function* <Result>(
     requestId: string,
     finalize: (
       snapshotId: string,
@@ -319,8 +325,8 @@ export function createRegistrySnapshotWriter<Transaction>(
       recovery: 'committed' | 'recovered',
     ) => Promise<Result>,
     beforeCas?: () => Promise<Result | undefined>,
-  ): Promise<Result> {
-    const state = await readSwitchState(requestId);
+  ): Effect.fn.Return<Result, unknown> {
+    const state = yield* readSwitchState(requestId);
     const descriptor = state.snapshot.descriptor;
     if (descriptor === null || state.snapshot.status !== 'ready') {
       throw snapshotNotReady();
@@ -329,57 +335,57 @@ export function createRegistrySnapshotWriter<Transaction>(
       registrySnapshotDescriptorWireSchemaV1,
       descriptor,
     );
-    let observed = await readCurrentPointer();
+    let observed = yield* readCurrentPointer();
     if (pointerMatchesDescriptor(observed, descriptor)) {
-      return finalize(
+      return yield* awaitPort(finalize(
         state.snapshot.snapshotId,
         observed!.etag,
         'recovered',
-      );
+      ));
     }
     if (!expectedPreviousPointerMatches(observed, state)) {
       throw pointerUncertain();
     }
 
-    const skipped = await beforeCas?.();
+    const skipped = yield* awaitPort(beforeCas?.());
     if (skipped !== undefined) return skipped;
 
-    let writeStatus: 'created' | 'swapped' | 'conflict';
-    try {
-      const write = state.snapshot.previousSnapshotId === null
-        ? await currentPointerStore.createIfAbsent({
-            body: Buffer.from(encoded.bytes),
-            contentType: 'application/json',
-            cacheControlMaxAge: REGISTRY_CURRENT_CACHE_MAX_AGE_SECONDS,
-            maximumSizeInBytes: REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
-          })
-        : await currentPointerStore.compareAndSwap({
-            body: Buffer.from(encoded.bytes),
-            contentType: 'application/json',
-            cacheControlMaxAge: REGISTRY_CURRENT_CACHE_MAX_AGE_SECONDS,
-            maximumSizeInBytes: REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
-            expectedEtag: state.snapshot.expectedCurrentEtag!,
-          });
-      writeStatus = write.status;
-    } catch (error) {
-      observed = await readCurrentPointer();
+    const write = yield* Effect.result<CurrentPointerWrite, unknown, never>(state.snapshot.previousSnapshotId === null
+      ? portStep(() => currentPointerStore.createIfAbsent({
+          body: Buffer.from(encoded.bytes),
+          contentType: 'application/json',
+          cacheControlMaxAge: REGISTRY_CURRENT_CACHE_MAX_AGE_SECONDS,
+          maximumSizeInBytes: REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
+        }))
+      : portStep(() => currentPointerStore.compareAndSwap({
+          body: Buffer.from(encoded.bytes),
+          contentType: 'application/json',
+          cacheControlMaxAge: REGISTRY_CURRENT_CACHE_MAX_AGE_SECONDS,
+          maximumSizeInBytes: REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
+          expectedEtag: state.snapshot.expectedCurrentEtag!,
+        })));
+    if (EffectResult.isFailure(write)) {
+      // An uncertain write may still have committed: the fresh pointer decides.
+      const error = write.failure;
+      observed = yield* readCurrentPointer();
       if (pointerMatchesDescriptor(observed, descriptor)) {
-        return finalize(
+        return yield* awaitPort(finalize(
           state.snapshot.snapshotId,
           observed!.etag,
           'recovered',
-        );
+        ));
       }
-      if (expectedPreviousPointerMatches(observed, state)) throw error;
-      throw pointerUncertain({ cause: error });
+      if (expectedPreviousPointerMatches(observed, state)) return yield* Effect.fail(error);
+      return yield* Effect.fail(pointerUncertain({ cause: error }));
     }
-    observed = await readCurrentPointer();
+    const writeStatus = write.success.status;
+    observed = yield* readCurrentPointer();
     if (pointerMatchesDescriptor(observed, descriptor)) {
-      return finalize(
+      return yield* awaitPort(finalize(
         state.snapshot.snapshotId,
         observed!.etag,
         writeStatus === 'conflict' ? 'recovered' : 'committed',
-      );
+      ));
     }
     if (expectedPreviousPointerMatches(observed, state)) {
       throw serviceError(
@@ -390,7 +396,7 @@ export function createRegistrySnapshotWriter<Transaction>(
       );
     }
     throw pointerUncertain();
-  }
+  });
 
   return Object.freeze({
     loadCompositionBase,

@@ -5,6 +5,9 @@
  * classifies them against the Worker's deployments and versions, and deletes
  * only whole prefixes that are still retired when the deletion runs.
  */
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 const CACHE_ROOT = 'runtime-cache/';
 // Upstream retains abandoned write reservations for one hour before its alarm
@@ -169,54 +172,69 @@ export type Inventory = Readonly<{
   looseObjects: readonly string[];
 }>;
 
-async function listRoot(bucket: CacheBucket): Promise<{ prefixes: string[]; objects: string[] }> {
+const listRoot = Effect.fn('response-store.list-root')(function* (bucket: CacheBucket) {
   const prefixes = new Set<string>();
   const objects: string[] = [];
   let cursor: string | undefined;
   do {
-    const page = await bucket.list({ prefix: CACHE_ROOT, delimiter: '/', cursor });
+    const page = yield* portStep(() => bucket.list({ prefix: CACHE_ROOT, delimiter: '/', cursor }));
     for (const prefix of page.prefixes) if (prefix.startsWith(CACHE_ROOT)) prefixes.add(prefix);
     objects.push(...page.objects.map(({ key }) => key));
     cursor = page.cursor;
   } while (cursor);
   return { prefixes: [...prefixes].sort(), objects };
-}
+});
 
-async function* listPrefix(
+/**
+ * Hands each page under `prefix` to `onPage`, for at most `maxPages` pages.
+ * Succeeds with false when that bound stopped the listing before its end.
+ */
+const listPrefix = Effect.fn('response-store.list-prefix')(function* (
   bucket: CacheBucket,
   prefix: string,
-  maxPages = Number.POSITIVE_INFINITY,
-): AsyncGenerator<ListedObject[], boolean> {
+  onPage: (objects: ListedObject[]) => void,
+  maxPages: number = Number.POSITIVE_INFINITY,
+) {
   let cursor: string | undefined;
   let pages = 0;
   do {
     if (pages === maxPages) return false;
-    const page = await bucket.list({ prefix, cursor });
+    const page = yield* portStep(() => bucket.list({ prefix, cursor }));
     pages += 1;
     // Never act on a key outside the requested prefix, whatever the API returns.
-    yield page.objects.filter(({ key }) => key.startsWith(prefix));
+    onPage(page.objects.filter(({ key }) => key.startsWith(prefix)));
     cursor = page.cursor;
   } while (cursor);
   return true;
-}
+});
 
-async function measurePrefix(bucket: CacheBucket, prefix: string, maxPages: number) {
+const measurePrefix = Effect.fn('response-store.measure-prefix')(function* (bucket: CacheBucket, prefix: string, maxPages: number) {
   let objects = 0;
   let bytes = 0;
   const layouts = new Set<string>();
-  const pages = listPrefix(bucket, prefix, maxPages);
-  for (;;) {
-    const next = await pages.next();
-    if (next.done) return { objects, bytes, complete: next.value, layouts: [...layouts].sort() };
-    for (const object of next.value) {
+  const complete = yield* listPrefix(bucket, prefix, (page) => {
+    for (const object of page) {
       objects += 1;
       bytes += object.size;
       layouts.add(objectLayout(prefix, object.key));
     }
-  }
-}
+  }, maxPages);
+  return { objects, bytes, complete, layouts: [...layouts].sort() };
+});
 
-export async function takeInventory({
+/** The deployment history and versions of the Worker, read together. */
+const readDeploymentSource = (source: DeploymentSource) => Effect.all([
+  portStep(() => source.deployments()),
+  portStep(() => source.versions()),
+], { concurrency: 'unbounded' });
+
+/** `classifyPrefixes`, with its refusal of a Worker without deployments as a failure. */
+const classify = (input: Parameters<typeof classifyPrefixes>[0]) => Effect.try({
+  try: () => classifyPrefixes(input),
+  catch: (error) => error,
+});
+
+export const takeInventory = Effect.fn('response-store.take-inventory')(function* ({
   bucket,
   source,
   policy,
@@ -228,20 +246,19 @@ export async function takeInventory({
   policy: RetentionPolicy;
   now: number;
   maxPagesPerPrefix: number;
-}>): Promise<Inventory> {
-  const [deployments, versions, root] = await Promise.all([
-    source.deployments(),
-    source.versions(),
+}>): Effect.fn.Return<Inventory, unknown> {
+  const [[deployments, versions], root] = yield* Effect.all([
+    readDeploymentSource(source),
     listRoot(bucket),
-  ]);
-  const classified = classifyPrefixes({
+  ], { concurrency: 'unbounded' });
+  const classified = yield* classify({
     prefixes: root.prefixes, deployments, versions, policy, now,
   });
   const prefixes: PrefixInventory[] = [];
   for (const classification of classified) {
     prefixes.push({
       ...classification,
-      ...await measurePrefix(bucket, classification.prefix, maxPagesPerPrefix),
+      ...yield* measurePrefix(bucket, classification.prefix, maxPagesPerPrefix),
     });
   }
   return {
@@ -249,7 +266,7 @@ export async function takeInventory({
     prefixes,
     looseObjects: root.objects,
   };
-}
+});
 
 export type RetirementTarget = Readonly<{ versionId: string; layouts: readonly string[] }>;
 
@@ -295,36 +312,42 @@ export class RetirementInterruptedError extends Error {
   }
 }
 
-async function deleteAll(
+const deleteAll = Effect.fn('response-store.delete-all')(function* (
   bucket: CacheBucket,
   objects: readonly ListedObject[],
-): Promise<{ deleted: ListedObject[]; failures: { key: string; message: string }[] }> {
+) {
   const deleted: ListedObject[] = [];
   const failures: { key: string; message: string }[] = [];
   for (let offset = 0; offset < objects.length; offset += DELETE_BATCH_SIZE) {
     const batch = objects.slice(offset, offset + DELETE_BATCH_SIZE);
-    try {
-      await bucket.delete(batch.map(({ key }) => key));
-      deleted.push(...batch);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      failures.push(...batch.map(({ key }) => ({ key, message })));
-    }
+    yield* portStep(() => bucket.delete(batch.map(({ key }) => key))).pipe(
+      Effect.match({
+        onSuccess: () => {
+          deleted.push(...batch);
+        },
+        onFailure: (error) => {
+          const message = error instanceof Error ? error.message : String(error);
+          failures.push(...batch.map(({ key }) => ({ key, message })));
+        },
+      }),
+    );
   }
   return { deleted, failures };
-}
+});
 
-async function collect(bucket: CacheBucket, prefix: string): Promise<ListedObject[]> {
+const collect = Effect.fn('response-store.collect')(function* (bucket: CacheBucket, prefix: string) {
   const objects: ListedObject[] = [];
-  for await (const page of listPrefix(bucket, prefix)) objects.push(...page);
+  yield* listPrefix(bucket, prefix, (page) => {
+    objects.push(...page);
+  });
   return objects;
-}
+});
 
 /**
  * Classify each planned version against fresh deployment data. Apply refuses
  * the whole run when any of them is no longer retired.
  */
-export async function classifyRetirementTargets({
+export const classifyRetirementTargets = Effect.fn('response-store.classify-retirement-targets')(function* ({
   source,
   policy,
   targets,
@@ -334,16 +357,16 @@ export async function classifyRetirementTargets({
   policy: RetentionPolicy;
   targets: readonly RetirementTarget[];
   now: number;
-}>): Promise<PrefixClassification[]> {
-  const [deployments, versions] = await Promise.all([source.deployments(), source.versions()]);
-  return classifyPrefixes({
+}>): Effect.fn.Return<PrefixClassification[], unknown> {
+  const [deployments, versions] = yield* readDeploymentSource(source);
+  return yield* classify({
     prefixes: targets.map(({ versionId }) => `${CACHE_ROOT}${versionId}/`),
     deployments,
     versions,
     policy,
     now,
   });
-}
+});
 
 /**
  * Delete the whole R2 prefix of each planned version after re-checking, with
@@ -351,7 +374,7 @@ export async function classifyRetirementTargets({
  * aborts the run before the first deletion. Repeating a completed run finds
  * no objects and reports `already-absent`.
  */
-export async function retireVersions({
+export const retireVersions = Effect.fn('response-store.retire-versions')(function* ({
   bucket,
   source,
   policy,
@@ -363,10 +386,10 @@ export async function retireVersions({
   policy: RetentionPolicy;
   targets: readonly RetirementTarget[];
   now: number;
-}>): Promise<RetirementReceipt> {
-  const current = await classifyRetirementTargets({ source, policy, targets, now });
+}>): Effect.fn.Return<RetirementReceipt, unknown> {
+  const current = yield* classifyRetirementTargets({ source, policy, targets, now });
   const blocked = current.filter((classification) => classification.class !== 'retired');
-  if (blocked.length > 0) throw new RetirementFenceError(blocked);
+  if (blocked.length > 0) return yield* Effect.fail(new RetirementFenceError(blocked));
 
   const metadataStorage = {
     outcome: 'deferred',
@@ -379,10 +402,10 @@ export async function retireVersions({
   for (const { prefix, versionId } of current) {
     let deleted: ListedObject[] = [];
     let failures: { key: string; message: string }[] = [];
-    try {
-      const objects = await collect(bucket, prefix);
-      ({ deleted, failures } = await deleteAll(bucket, objects));
-      const remaining = await collect(bucket, prefix);
+    yield* Effect.gen(function* () {
+      const objects = yield* collect(bucket, prefix);
+      ({ deleted, failures } = yield* deleteAll(bucket, objects));
+      const remaining = yield* collect(bucket, prefix);
       const remainingKeys = new Set(remaining.map(({ key }) => key));
       // Bulk API errors do not identify failed keys; readback accounts for
       // the successful deletions in a partially completed batch.
@@ -400,18 +423,21 @@ export async function retireVersions({
         remainingObjects,
         failures,
       });
-    } catch (error) {
-      receipts.push({
-        versionId: versionId!,
-        outcome: 'incomplete',
-        objectsDeleted: deleted.length,
-        bytesDeleted: deleted.reduce((total, { size }) => total + size, 0),
-        remainingObjects: null,
-        failures,
-        error: error instanceof Error ? error.message : String(error),
-      });
-      throw new RetirementInterruptedError({ versions: receipts, metadataStorage }, { cause: error });
-    }
+    }).pipe(
+      Effect.catchDefect(Effect.fail),
+      Effect.catch((error) => {
+        receipts.push({
+          versionId: versionId!,
+          outcome: 'incomplete',
+          objectsDeleted: deleted.length,
+          bytesDeleted: deleted.reduce((total, { size }) => total + size, 0),
+          remainingObjects: null,
+          failures,
+          error: error instanceof Error ? error.message : String(error),
+        });
+        return Effect.fail(new RetirementInterruptedError({ versions: receipts, metadataStorage }, { cause: error }));
+      }),
+    );
   }
   return { versions: receipts, metadataStorage };
-}
+});

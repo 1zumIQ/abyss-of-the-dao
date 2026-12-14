@@ -17,6 +17,7 @@ import {
 } from '@daoyuan/wiki-authoring/publication';
 import { createMemoryWikiDatasetStore, type MemoryWikiDatasetStore } from './testing/memory-store';
 import { selectedEdition, selectedEntry, selectionReaders } from './testing/selections';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const packageId = 'dlc:daoyuan.pack';
 /** The entry taken down, and one that stays published throughout. */
@@ -39,7 +40,7 @@ async function publish(store: MemoryWikiDatasetStore, entries: readonly WikiSele
 
 /** Every key the catalog in service reaches. */
 async function currentKeys(store: MemoryWikiDatasetStore): Promise<string[]> {
-  const { revision, catalog } = (await readCurrentWikiCatalog({ store, pointer: store.pointer }))!;
+  const { revision, catalog } = (await runPromise(readCurrentWikiCatalog({ store, pointer: store.pointer })))!;
   const keys = [wikiDatasetKeys.current, wikiDatasetKeys.catalog(revision)];
   for (const { manifest } of catalog.datasets) {
     keys.push(wikiDatasetKeys.dataset(manifest));
@@ -73,7 +74,7 @@ describe('takeDownWikiEntry', () => {
     await publish(store, [kept]);
     expect(valuesNamingEntry(store).length).toBeGreaterThan(0);
 
-    const result = await takeDownWikiEntry({ store, pointer: store.pointer, entry });
+    const result = await runPromise(takeDownWikiEntry({ store, pointer: store.pointer, entry }));
 
     expect(result).toMatchObject({ status: 'taken_down', catalogs: 2, remaining: 0 });
     expect(result.deleted).toBeGreaterThan(2);
@@ -81,11 +82,11 @@ describe('takeDownWikiEntry', () => {
     expect(store.values.has(listing)).toBe(false);
     expect(store.values.has(edited)).toBe(false);
     // The catalog in service is the one published before the entry existed: it and all it reaches stay.
-    expect(wikiDatasetKeys.catalog((await readCurrentWikiCatalog({ store, pointer: store.pointer }))!.revision)).toBe(before);
+    expect(wikiDatasetKeys.catalog((await runPromise(readCurrentWikiCatalog({ store, pointer: store.pointer })))!.revision)).toBe(before);
     expect((await currentKeys(store)).filter((key) => !store.values.has(key))).toEqual([]);
 
     // Nothing is left to take down.
-    expect(await takeDownWikiEntry({ store, pointer: store.pointer, entry })).toEqual({ status: 'taken_down', catalogs: 0, deleted: 0, remaining: 0 });
+    expect(await runPromise(takeDownWikiEntry({ store, pointer: store.pointer, entry }))).toEqual({ status: 'taken_down', catalogs: 0, deleted: 0, remaining: 0 });
   });
 
   it('keeps another package\'s projection that the catalog in service also names', async () => {
@@ -95,7 +96,7 @@ describe('takeDownWikiEntry', () => {
     await publish(store, [taken, kept, other]);
     await publish(store, [kept, other]);
 
-    await takeDownWikiEntry({ store, pointer: store.pointer, entry });
+    await runPromise(takeDownWikiEntry({ store, pointer: store.pointer, entry }));
 
     expect(valuesNamingEntry(store)).toEqual([]);
     expect((await currentKeys(store)).filter((key) => !store.values.has(key))).toEqual([]);
@@ -107,7 +108,7 @@ describe('takeDownWikiEntry', () => {
     await publish(store, [kept]);
     expect([...store.values.values()].some(({ value }) => value.includes('earlier taken body'))).toBe(true);
 
-    await takeDownWikiEntry({ store, pointer: store.pointer, entry });
+    await runPromise(takeDownWikiEntry({ store, pointer: store.pointer, entry }));
 
     expect(valuesNamingEntry(store)).toEqual([]);
   });
@@ -118,7 +119,7 @@ describe('takeDownWikiEntry', () => {
     await publish(store, [taken, kept]);
     const keys = [...store.values.keys()];
 
-    await expect(takeDownWikiEntry({ store, pointer: store.pointer, entry })).rejects.toBeInstanceOf(WikiTakedownRefusedError);
+    await expect(runPromise(takeDownWikiEntry({ store, pointer: store.pointer, entry }))).rejects.toBeInstanceOf(WikiTakedownRefusedError);
 
     expect([...store.values.keys()]).toEqual(keys);
   });
@@ -129,13 +130,13 @@ describe('takeDownWikiEntry', () => {
     await publish(store, [kept]);
 
     // The first run stops after the entry's document and the manifest that listed it.
-    const first = await takeDownWikiEntry({ store, pointer: store.pointer, entry, maxDeletes: 2 });
+    const first = await runPromise(takeDownWikiEntry({ store, pointer: store.pointer, entry, maxDeletes: 2 }));
     expect(first).toMatchObject({ status: 'taken_down', catalogs: 1, deleted: 2 });
     expect(first.remaining).toBeGreaterThan(0);
     expect(store.values.has(listing)).toBe(true);
 
     // The catalog that remains names a manifest that is gone: it is still found and removed.
-    const second = await takeDownWikiEntry({ store, pointer: store.pointer, entry });
+    const second = await runPromise(takeDownWikiEntry({ store, pointer: store.pointer, entry }));
     expect(second).toMatchObject({ status: 'taken_down', catalogs: 1, remaining: 0 });
     expect(store.values.has(listing)).toBe(false);
     expect(valuesNamingEntry(store)).toEqual([]);
@@ -158,10 +159,10 @@ describe('takeDownWikiEntry', () => {
       },
     };
 
-    await expect(takeDownWikiEntry({ store: failing, pointer: store.pointer, entry })).rejects.toThrow('unavailable');
+    await expect(runPromise(takeDownWikiEntry({ store: failing, pointer: store.pointer, entry }))).rejects.toThrow('unavailable');
     expect(store.values.has(listing)).toBe(true);
 
-    expect(await takeDownWikiEntry({ store: failing, pointer: store.pointer, entry }))
+    expect(await runPromise(takeDownWikiEntry({ store: failing, pointer: store.pointer, entry })))
       .toMatchObject({ status: 'taken_down', catalogs: 1, remaining: 0 });
     expect(store.values.has(listing)).toBe(false);
     expect(store.values.has(document)).toBe(false);
@@ -174,7 +175,7 @@ describe('takeDownWikiEntry', () => {
     await publish(store, [taken, other]);
     await publish(store, [other]);
 
-    await takeDownWikiEntry({ store, pointer: store.pointer, entry: { packageId: 'dlc:daoyuan.other', entryId: taken.entryId } });
+    await runPromise(takeDownWikiEntry({ store, pointer: store.pointer, entry: { packageId: 'dlc:daoyuan.other', entryId: taken.entryId } }));
 
     // The entry belongs to another package's Dataset: no catalog lists it there.
     expect(valuesNamingEntry(store).length).toBeGreaterThan(0);
@@ -188,7 +189,7 @@ describe('takeDownWikiEntry', () => {
     await store.put(unreadable, '{}', { metadata: { writtenAt: new Date(0).toISOString() } });
     const keys = [...store.values.keys()].sort();
 
-    await expect(takeDownWikiEntry({ store, pointer: store.pointer, entry })).rejects.toThrow(`Wiki takedown cannot read ${unreadable}`);
+    await expect(runPromise(takeDownWikiEntry({ store, pointer: store.pointer, entry }))).rejects.toThrow(`Wiki takedown cannot read ${unreadable}`);
 
     expect([...store.values.keys()].sort()).toEqual(keys);
   });
@@ -198,7 +199,7 @@ describe('takeDownWikiEntry', () => {
     const uploaded = wikiDatasetKeys.catalog('c'.repeat(64));
     await store.put(uploaded, '{}', { metadata: { writtenAt: new Date(0).toISOString() } });
 
-    expect(await takeDownWikiEntry({ store, pointer: store.pointer, entry })).toEqual({ status: 'no_catalog', catalogs: 0, deleted: 0, remaining: 0 });
+    expect(await runPromise(takeDownWikiEntry({ store, pointer: store.pointer, entry }))).toEqual({ status: 'no_catalog', catalogs: 0, deleted: 0, remaining: 0 });
     expect(store.values.has(uploaded)).toBe(true);
   });
 });

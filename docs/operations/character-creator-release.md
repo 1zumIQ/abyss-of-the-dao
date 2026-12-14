@@ -17,7 +17,7 @@ this runbook retains the current build/release commands and compatibility eviden
   iframe. The creator checks these host dependencies at startup; verify them
   before release.
 - Use `https://daoyuan.mayuworld.com` for Production and
-  `https://preview.example.com` for Preview. Current routing belongs to
+  the private `DAOYUAN_PREVIEW_ORIGIN` for Preview. Current routing belongs to
   [project structure](../architecture/project-structure.md). Historical Workshop
   subdomains are unsuitable creator origins.
 - Supported versions come from each `opening` flag in

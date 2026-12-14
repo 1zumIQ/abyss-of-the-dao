@@ -1,9 +1,12 @@
-import { constants } from 'node:fs';
+import { constants, existsSync, readFileSync } from 'node:fs';
 import { access, readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 import { parse } from 'dotenv';
+import * as Effect from 'effect/Effect';
 import { z } from 'zod';
+
+import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 import { blocked } from '@daoyuan/cli/operation';
 
@@ -15,8 +18,20 @@ import { blocked } from '@daoyuan/cli/operation';
 export const targetSchema = z.enum(['preview', 'production']).describe('Deployment target');
 export type Target = z.infer<typeof targetSchema>;
 
+const previewFile = resolve(import.meta.dirname, '../../../.env.preview-origins');
+
+/** Load private origins only when a Preview operation needs them. */
+export function previewOrigin(name: 'DAOYUAN_PREVIEW_ORIGIN' | 'DAOYUAN_PREVIEW_SCRIPTS_ORIGIN' = 'DAOYUAN_PREVIEW_ORIGIN'): string {
+  const value = process.env[name] ?? (existsSync(previewFile) ? parse(readFileSync(previewFile))[name] : undefined);
+  const parsed = z.url({ protocol: /^https$/u }).safeParse(value);
+  if (!parsed.success || new URL(parsed.data).origin !== value || value === TARGET_SITE_ORIGINS.production) {
+    throw new Error(`Set ${name} to the Preview HTTPS origin in .env.preview-origins or the environment.`);
+  }
+  return value;
+}
+
 export const TARGET_SITE_ORIGINS: Readonly<Record<Target, string>> = {
-  preview: 'https://preview.example.com',
+  get preview() { return previewOrigin(); },
   production: 'https://daoyuan.mayuworld.com',
 };
 
@@ -56,35 +71,41 @@ export type RequiredTargetEnvironmentFile = Readonly<{
  * unreadable file blocks the operation with its repository-relative name (or
  * the override variable), never its contents.
  */
-export async function requireTargetEnvironmentFile(options: RequiredTargetEnvironmentFile): Promise<string> {
-  const configured = options.override ? options.override.environment[options.override.name] : undefined;
-  const path = configured
-    ? resolve(options.workspaceRoot, configured)
-    : targetEnvironmentFile(options.workspaceRoot, options.kind, options.target);
-  try {
-    await access(path, constants.R_OK);
-  } catch {
-    if (configured) {
-      throw blocked(`${options.override!.name} names a missing or unreadable file`, { missing: [options.override!.name] });
-    }
-    const name = targetEnvironmentFileName(options.workspace, options.kind, options.target);
-    throw blocked(`${name} is missing or unreadable`, { missing: [name] });
-  }
-  return path;
-}
+export const requireTargetEnvironmentFile: (options: RequiredTargetEnvironmentFile) => Promise<string> = promiseFunction(
+  Effect.fn('cli.target.require-environment-file')(function* (options: RequiredTargetEnvironmentFile) {
+    const configured = options.override ? options.override.environment[options.override.name] : undefined;
+    const path = configured
+      ? resolve(options.workspaceRoot, configured)
+      : targetEnvironmentFile(options.workspaceRoot, options.kind, options.target);
+    yield* portStep(() => access(path, constants.R_OK)).pipe(Effect.catch(() => {
+      if (configured) {
+        return Effect.fail(blocked(`${options.override!.name} names a missing or unreadable file`, { missing: [options.override!.name] }));
+      }
+      const name = targetEnvironmentFileName(options.workspace, options.kind, options.target);
+      return Effect.fail(blocked(`${name} is missing or unreadable`, { missing: [name] }));
+    }));
+    return path;
+  }),
+);
 
 /** Parses a target environment file without exporting it into `process.env`. */
-export async function readTargetEnvironmentFile(
+export const readTargetEnvironmentFile: (
   workspaceRoot: string,
   kind: TargetEnvironmentKind,
   target: Target,
-): Promise<Readonly<Record<string, string>> | null> {
-  try {
-    return parse(await readFile(targetEnvironmentFile(workspaceRoot, kind, target), 'utf8'));
-  } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return null;
-    throw error;
-  }
+) => Promise<Readonly<Record<string, string>> | null> = promiseFunction(
+  (workspaceRoot: string, kind: TargetEnvironmentKind, target: Target) => readOptionalEnvironmentFile(
+    targetEnvironmentFile(workspaceRoot, kind, target),
+  ),
+);
+
+/** The parsed dotenv file at `path`, or null when there is none. */
+function readOptionalEnvironmentFile(path: string): Effect.Effect<Readonly<Record<string, string>> | null, unknown> {
+  return portStep(() => readFile(path, 'utf8')).pipe(
+    Effect.map((text): Readonly<Record<string, string>> | null => parse(text)),
+    // A missing file is optional configuration, reported as null.
+    Effect.catchIf((error) => (error as NodeJS.ErrnoException | undefined)?.code === 'ENOENT', () => Effect.succeed(null)),
+  );
 }
 
 /** The `--zone-id` flag of zone-scoped operations. */
@@ -107,21 +128,17 @@ export const CLOUDFLARE_ACCOUNT_CREDENTIAL_NAMES = ['CLOUDFLARE_ACCOUNT_ID', 'CL
 export type CloudflareAccountCredentials = Readonly<{ accountId: string; apiToken: string }>;
 
 /** Workers Builds requires a user-scoped token; account-scoped tokens are unsupported. */
-export async function resolveCloudflareBuildsApiToken(repositoryRoot: string, environment: Environment): Promise<string> {
-  const name = 'DAOYUAN_CLOUDFLARE_BUILDS_API_TOKEN';
-  let token = environment[name];
-  if (token === undefined) {
-    try {
-      token = parse(await readFile(resolve(repositoryRoot, '.env'), 'utf8'))[name];
-    } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+export const resolveCloudflareBuildsApiToken: (repositoryRoot: string, environment: Environment) => Promise<string> = promiseFunction(
+  Effect.fn('cli.target.resolve-builds-api-token')(function* (repositoryRoot: string, environment: Environment) {
+    const name = 'DAOYUAN_CLOUDFLARE_BUILDS_API_TOKEN';
+    const token = environment[name]
+      ?? (yield* readOptionalEnvironmentFile(resolve(repositoryRoot, '.env')))?.[name];
+    if (!token?.trim()) {
+      return yield* Effect.fail(blocked(`${name} requires a user-scoped Workers Builds API token in the environment or repository-root .env`, { missing: [name] }));
     }
-  }
-  if (!token?.trim()) {
-    throw blocked(`${name} requires a user-scoped Workers Builds API token in the environment or repository-root .env`, { missing: [name] });
-  }
-  return token;
-}
+    return token;
+  }),
+);
 
 const cloudflareAccountCredentialSchemas = {
   CLOUDFLARE_ACCOUNT_ID: z.string().regex(/^[0-9a-f]{32}$/u),

@@ -19,6 +19,8 @@ import {
   workshopReleasePublicationObjectLineage,
   workshopReleasePublications,
 } from '@daoyuan/database/workshop/schema';
+import * as Effect from 'effect/Effect';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import {
   decodePersistedPublicationBuildPlan,
@@ -48,20 +50,20 @@ export function iso(value: Date): string {
   return value.toISOString();
 }
 
-export async function readStatementTimestamp(
+export const readStatementTimestamp = Effect.fn('publication.read-statement-timestamp')(function* (
   transaction: WorkshopDatabaseTransaction,
-): Promise<string> {
-  const [row] = await transaction.select({
+): Effect.fn.Return<string, unknown> {
+  const [row] = yield* awaitPort(transaction.select({
     // Reuse the timestamp column decoder for the raw expression. Round upward
     // so replaying the value into a later guarded statement cannot move time
     // behind a previous microsecond-precision database update.
     timestamp: sql<Date>`date_trunc('milliseconds', statement_timestamp())
       + interval '1 millisecond'`
       .mapWith(workshopReleasePublications.updatedAt),
-  }).from(sql`(select 1) as workshop_publication_clock`);
+  }).from(sql`(select 1) as workshop_publication_clock`));
   if (!row) throw new TypeError('Publication database clock row is missing');
   return iso(row.timestamp);
-}
+});
 
 export type PublicationRow = typeof workshopReleasePublicationLineage.$inferSelect;
 const publicationStateColumns = {
@@ -260,53 +262,53 @@ export function exactFence(row: PublicationStateRow, fence: PublicationFence): b
     && row.activeAttemptId === fence.attemptId;
 }
 
-async function lockPublicationIdentity(
+const lockPublicationIdentity = Effect.fn('publication.lock-publication-identity')(function* (
   transaction: WorkshopDatabaseTransaction,
   releasePublicationId: string,
-): Promise<boolean> {
-  const [locked] = await transaction.select({
+): Effect.fn.Return<boolean, unknown> {
+  const [locked] = yield* awaitPort(transaction.select({
     releasePublicationId: workshopReleasePublications.releasePublicationId,
   }).from(workshopReleasePublications).where(eq(
     workshopReleasePublications.releasePublicationId,
     releasePublicationId,
-  )).for('update');
+  )).for('update'));
   return locked !== undefined;
-}
+});
 
 /** Attempt and object-ledger checks do not need the frozen catalog/build plan. */
-export async function lockPublicationState(
+export const lockPublicationState = Effect.fn('publication.lock-publication-state')(function* (
   transaction: WorkshopDatabaseTransaction,
   releasePublicationId: string,
-): Promise<PublicationStateRow | null> {
-  if (!await lockPublicationIdentity(transaction, releasePublicationId)) return null;
-  const [row] = await transaction.select(publicationStateColumns).from(
+): Effect.fn.Return<PublicationStateRow | null, unknown> {
+  if (!(yield* lockPublicationIdentity(transaction, releasePublicationId))) return null;
+  const [row] = yield* awaitPort(transaction.select(publicationStateColumns).from(
     workshopReleasePublicationLineage,
-  ).where(eq(workshopReleasePublicationLineage.releasePublicationId, releasePublicationId));
+  ).where(eq(workshopReleasePublicationLineage.releasePublicationId, releasePublicationId)));
   return row ?? null;
-}
+});
 
-export async function lockPublication(
+export const lockPublication = Effect.fn('publication.lock-publication')(function* (
   transaction: WorkshopDatabaseTransaction,
   releasePublicationId: string,
-): Promise<PublicationRow | null> {
-  if (!await lockPublicationIdentity(transaction, releasePublicationId)) return null;
-  const [row] = await transaction.select().from(
+): Effect.fn.Return<PublicationRow | null, unknown> {
+  if (!(yield* lockPublicationIdentity(transaction, releasePublicationId))) return null;
+  const [row] = yield* awaitPort(transaction.select().from(
     workshopReleasePublicationLineage,
   ).where(eq(
     workshopReleasePublicationLineage.releasePublicationId,
     releasePublicationId,
-  ));
+  )));
   return row ?? null;
-}
+});
 
-export async function lockAttempt(
+export const lockAttempt = Effect.fn('publication.lock-attempt')(function* (
   transaction: WorkshopDatabaseTransaction,
   releasePublicationId: string,
   attemptId: string,
-): Promise<AttemptRow | null> {
-  const [row] = await transaction.select().from(workshopPublicationAttempts).where(and(
+): Effect.fn.Return<AttemptRow | null, unknown> {
+  const [row] = yield* awaitPort(transaction.select().from(workshopPublicationAttempts).where(and(
     eq(workshopPublicationAttempts.releasePublicationId, releasePublicationId),
     eq(workshopPublicationAttempts.attemptId, attemptId),
-  )).for('update');
+  )).for('update'));
   return row ?? null;
-}
+});

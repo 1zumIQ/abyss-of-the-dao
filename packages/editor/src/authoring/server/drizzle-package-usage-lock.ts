@@ -6,6 +6,8 @@ import {
   workshopProfileUsage,
 } from '@daoyuan/database/workshop/schema';
 import { asc, eq, inArray } from 'drizzle-orm';
+import * as Effect from 'effect/Effect';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 type LockedWorkshopPackageUsage = Readonly<{
   unpublishedContentBytes: number;
@@ -17,22 +19,22 @@ type LockedWorkshopPackageUsage = Readonly<{
  * Locks every profile usage row that package deletion can update through FK cascade triggers.
  * The package root remains the only deleted domain row; dependent facts are not walked here.
  */
-export async function lockWorkshopPackageUsage(
+export const lockWorkshopPackageUsage = Effect.fn('editor.lock-workshop-package-usage')(function* (
   transaction: WorkshopDatabaseTransaction,
   packageRecordId: string,
   requiredProfileIds: readonly string[] = [],
-): Promise<ReadonlyMap<string, LockedWorkshopPackageUsage> | null> {
-  const owners = await transaction
+): Effect.fn.Return<ReadonlyMap<string, LockedWorkshopPackageUsage> | null, unknown> {
+  const owners = yield* awaitPort(transaction
     .selectDistinct({ profileId: workshopPrivateImageObjects.ownerProfileId })
     .from(workshopPrivateImageObjects)
-    .where(eq(workshopPrivateImageObjects.packageRecordId, packageRecordId));
+    .where(eq(workshopPrivateImageObjects.packageRecordId, packageRecordId)));
   const profileIds = [...new Set([
     ...requiredProfileIds,
     ...owners.map(({ profileId }) => profileId),
   ])].sort();
   if (profileIds.length === 0) return new Map();
 
-  const usageRows = await transaction
+  const usageRows = yield* awaitPort(transaction
     .select({
       profileId: workshopProfileUsage.profileId,
       unpublishedContentBytes: workshopProfileUsage.unpublishedContentBytes,
@@ -42,20 +44,20 @@ export async function lockWorkshopPackageUsage(
     .from(workshopProfileUsage)
     .where(inArray(workshopProfileUsage.profileId, profileIds))
     .orderBy(asc(workshopProfileUsage.profileId))
-    .for('update');
+    .for('update'));
   if (usageRows.length !== profileIds.length) return null;
   return new Map(usageRows.map(({ profileId, ...usage }) => [profileId, usage]));
-}
+});
 
 /**
  * Locks one profile's usage row before a change to its content allocation.
  * Null means the profile has no usage ledger.
  */
-export async function lockWorkshopProfileUsage(
+export const lockWorkshopProfileUsage = Effect.fn('editor.lock-workshop-profile-usage')(function* (
   transaction: WorkshopDatabaseTransaction,
   profileId: string,
-): Promise<LockedWorkshopPackageUsage | null> {
-  const [usage] = await transaction
+): Effect.fn.Return<LockedWorkshopPackageUsage | null, unknown> {
+  const [usage] = yield* awaitPort(transaction
     .select({
       unpublishedContentBytes: workshopProfileUsage.unpublishedContentBytes,
       unpublishedPrivateBlobBytes: workshopProfileUsage.unpublishedPrivateBlobBytes,
@@ -63,6 +65,6 @@ export async function lockWorkshopProfileUsage(
     })
     .from(workshopProfileUsage)
     .where(eq(workshopProfileUsage.profileId, profileId))
-    .for('update');
+    .for('update'));
   return usage ?? null;
-}
+});

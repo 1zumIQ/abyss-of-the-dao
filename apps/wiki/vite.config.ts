@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { cloudflare } from '@cloudflare/vite-plugin';
 import { developmentInspectorPort, developmentPortOffset } from '@daoyuan/config/development-ports';
 import { readLocalEnvironmentFile } from '@daoyuan/config/local-environment';
+import { setPreviewRouteHost } from '@daoyuan/workers-builds/wrangler-source';
 import { vinextBrowserSentryRelease } from '@daoyuan/cli/sentry';
 import { resolvePlatformProvider } from '@daoyuan/schema/platform-provider';
 import { defineConfig } from 'vite';
@@ -98,9 +99,14 @@ export default defineConfig({
       cache: wikiResponseStoreAdapter,
     }),
     cloudflare({
-      ...(localCloudflareVariables
-        ? { config: { vars: localCloudflareVariables } }
-        : {}),
+      config(config) {
+        if (localCloudflareVariables) return { vars: localCloudflareVariables };
+        if (process.env.CLOUDFLARE_ENV !== 'preview' || !process.env.NEXT_PUBLIC_SITE_URL) return;
+        const host = setPreviewRouteHost(config.routes, process.env.NEXT_PUBLIC_SITE_URL);
+        return {
+          vars: { ...config.vars, DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN: `https://workshop-objects.${host}` },
+        };
+      },
       // Fixed per-zone inspector port so simultaneous zone dev servers
       // never race for the same free port fallback.
       inspectorPort: developmentInspectorPort('wiki', process.env),

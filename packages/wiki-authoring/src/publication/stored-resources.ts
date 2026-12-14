@@ -8,6 +8,8 @@ import {
   type WikiDatasetManifest,
 } from '@daoyuan/content/wiki-dataset';
 import { sha256Utf8 } from '@daoyuan/schema/canonical-json-identity';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 import type { WikiCatalogPointerPort } from './pointer';
 import type { WikiDatasetStore } from './store';
@@ -22,14 +24,13 @@ import type { WikiDatasetStore } from './store';
 const STORE_CONCURRENCY = 8;
 
 /** Runs `operation` over `items` with at most `STORE_CONCURRENCY` in flight. */
-export async function forEachStoreOperation<Item>(
+export function forEachStoreOperation<Item>(
   items: Iterable<Item>,
-  operation: (item: Item) => Promise<void>,
-): Promise<void> {
-  const list = [...items];
-  for (let start = 0; start < list.length; start += STORE_CONCURRENCY) {
-    await Promise.all(list.slice(start, start + STORE_CONCURRENCY).map(operation));
-  }
+  operation: (item: Item) => Effect.Effect<unknown, unknown>,
+): Effect.Effect<void, unknown> {
+  return Effect.forEach(items, operation, { concurrency: STORE_CONCURRENCY, discard: true }).pipe(
+    Effect.withSpan('wiki-authoring.for-each-store-operation'),
+  );
 }
 
 type StoredCodec<Data> = Readonly<{
@@ -37,46 +38,48 @@ type StoredCodec<Data> = Readonly<{
 }>;
 
 /** A stored Envelope's data, or null when the key is absent or its bytes cannot be decoded. */
-export async function readStored<Data>(
+export function readStored<Data>(
   store: WikiDatasetStore,
   key: string,
   codec: StoredCodec<Data>,
-): Promise<Data | null> {
-  const json = await store.get(key);
-  if (json === null) return null;
-  const decoded = codec.safeDecodeJson(json);
-  return decoded.success ? decoded.data.data : null;
+): Effect.Effect<Data | null, unknown> {
+  return portStep(() => store.get(key)).pipe(Effect.map((json) => {
+    if (json === null) return null;
+    const decoded = codec.safeDecodeJson(json);
+    return decoded.success ? decoded.data.data : null;
+  }));
 }
 
 /**
  * A content-addressed Envelope's data, or null when the key is absent, its
  * bytes do not hash to `revision`, or they cannot be decoded.
  */
-export async function readVerifiedStored<Data>(
+export function readVerifiedStored<Data>(
   store: WikiDatasetStore,
   key: string,
   revision: string,
   codec: StoredCodec<Data>,
-): Promise<Data | null> {
-  const json = await store.get(key);
-  if (json === null || sha256Utf8(json) !== revision) return null;
-  const decoded = codec.safeDecodeJson(json);
-  return decoded.success ? decoded.data.data : null;
+): Effect.Effect<Data | null, unknown> {
+  return portStep(() => store.get(key)).pipe(Effect.map((json) => {
+    if (json === null || sha256Utf8(json) !== revision) return null;
+    const decoded = codec.safeDecodeJson(json);
+    return decoded.success ? decoded.data.data : null;
+  }));
 }
 
 /**
  * A stored Envelope's data for a task that deletes: deleting around a root it
  * cannot read could remove bytes that root references, so it fails instead.
  */
-export async function requireStored<Data>(
+export function requireStored<Data>(
   store: WikiDatasetStore,
   key: string,
   codec: StoredCodec<Data>,
   task: string,
-): Promise<Data> {
-  const data = await readStored(store, key, codec);
-  if (data === null) throw new Error(`Wiki ${task} cannot read ${key}`);
-  return data;
+): Effect.Effect<Data, unknown> {
+  return readStored(store, key, codec).pipe(Effect.flatMap((data) => (
+    data === null ? Effect.fail(new Error(`Wiki ${task} cannot read ${key}`)) : Effect.succeed(data)
+  )));
 }
 
 /**
@@ -85,23 +88,28 @@ export async function requireStored<Data>(
  * The pointer is read strongly consistently, so a deleting task never keeps
  * an older catalog for the current one.
  */
-export async function requireCurrentCatalogKey(pointer: WikiCatalogPointerPort): Promise<string | null> {
-  const catalog = await pointer.read();
+export const requireCurrentCatalogKey = Effect.fn('wiki-authoring.require-current-catalog-key')(function* (
+  pointer: WikiCatalogPointerPort,
+): Effect.fn.Return<string | null, unknown> {
+  const catalog = yield* portStep(() => pointer.read());
   return catalog === null ? null : wikiDatasetKeys.catalog(catalog);
-}
+});
 
 /** A listed key with its write time; null when its metadata carries none. */
 export type WikiStoredKey = Readonly<{ name: string; writtenAt: number | null }>;
 
 /** Every key of the namespace's Wiki prefix. */
-export async function listStoredKeys(store: WikiDatasetStore): Promise<WikiStoredKey[]> {
+export const listStoredKeys = Effect.fn('wiki-authoring.list-stored-keys')(function* (
+  store: WikiDatasetStore,
+): Effect.fn.Return<WikiStoredKey[], unknown> {
   const keys: WikiStoredKey[] = [];
   let cursor: string | undefined;
   do {
-    const page = await store.list({
+    const pageCursor = cursor;
+    const page = yield* portStep(() => store.list({
       prefix: wikiDatasetKeys.prefix,
-      ...(cursor === undefined ? {} : { cursor }),
-    });
+      ...(pageCursor === undefined ? {} : { cursor: pageCursor }),
+    }));
     for (const { name, metadata } of page.keys) {
       const decoded = wikiDatasetKeyMetadataSchema.safeParse(metadata);
       keys.push({ name, writtenAt: decoded.success ? Date.parse(decoded.data.writtenAt) : null });
@@ -109,7 +117,7 @@ export async function listStoredKeys(store: WikiDatasetStore): Promise<WikiStore
     cursor = page.cursor;
   } while (cursor !== undefined);
   return keys;
-}
+});
 
 /** The keys of the Dataset manifests a catalog lists. */
 export function catalogManifestKeys(catalog: WikiCatalog): string[] {

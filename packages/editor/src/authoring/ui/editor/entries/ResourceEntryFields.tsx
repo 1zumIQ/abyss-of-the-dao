@@ -10,9 +10,15 @@ import { Check, RefreshCw } from 'lucide-react';
 import { useRef, useState, type ChangeEvent } from 'react';
 
 import type { WorkshopEntryResourceReference } from '@daoyuan/domain/entry-content/resource';
+import { WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS } from '@daoyuan/domain/mod-content';
 import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
 import { parseTavernJsonImport } from '@daoyuan/editor/domain/tavern-json-import';
+import { presentFindingCode, type FindingPresentation } from '@daoyuan/rules/findings/presentation';
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
+import * as Effect from 'effect/Effect';
+import * as Result from 'effect/Result';
+import { fork, runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 
 import { getEntrySource } from '../../api/entries';
 import { entryContentNativeJson, type EntryContentImportCandidate } from '../../api/entry-content-upload';
@@ -20,7 +26,7 @@ import { presentAuthoringFailureNotice, workshopAuthoringFailureDetails, type Au
 import { messages } from './messages';
 import { entryTypeLabel } from './kinds';
 
-type FailureMessage = AuthoringFailureNotice<keyof typeof messages.en>;
+type FailureMessage = AuthoringFailureNotice<keyof typeof messages.en> | { finding: FindingPresentation };
 
 const KIB = 1024;
 
@@ -65,39 +71,58 @@ export function ResourceEntryFields({
   const [replaceMessage, setReplaceMessage] = useState<FailureMessage | null>(null);
   const [replaceOutcome, setReplaceOutcome] = useState<ResourceReplacementOutcome | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const renderedReplaceMessage = presentAuthoringFailureNotice(replaceMessage, messages, locale);
+  const renderedReplaceMessage = replaceMessage && 'finding' in replaceMessage
+    ? presentFindingCode(replaceMessage.finding, locale)
+    : presentAuthoringFailureNotice(replaceMessage, messages, locale);
   const replaceFailureDetails = replaceMessage !== null && 'error' in replaceMessage
     ? workshopAuthoringFailureDetails(replaceMessage.error, 'attach_entry_content')
     : null;
 
-  async function replaceFromFile(event: ChangeEvent<HTMLInputElement>): Promise<void> {
-    const input = event.currentTarget;
-    const file = input.files?.[0];
-    input.value = '';
-    if (!file || replacing) return;
-    setReplaceMessage(null);
-    setReplaceOutcome(null);
-    setReplacing(true);
-    try {
-      let text: string;
-      try {
-        text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
-      } catch {
-        setReplaceMessage({ messageKey: "resourceentry.replaceFileUnreadable" });
+  function replaceFromFile(event: ChangeEvent<HTMLInputElement>): Promise<void> {
+    return runPromise(Effect.gen(function* () {
+      const input = event.currentTarget;
+      const file = input.files?.[0];
+      input.value = '';
+      if (!file || replacing) return;
+      setReplaceMessage(null);
+      setReplaceOutcome(null);
+      if (file.size > WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS.utf8Bytes) {
+        setReplaceMessage({ messageKey: 'tavernjsonimportsession.theSelectedTavernJsonExceedsThe16MibImport' });
         return;
       }
-      const preview = parseTavernJsonImport(text, { mode: 'append', existingEntries: [], scriptEditingEnabled });
-      const [candidate] = preview.entries;
-      if (!preview.canImport || preview.entries.length !== 1 || candidate?.type !== entry.type) {
-        setReplaceMessage({ messageKey: "resourceentry.replaceNeedsOneEntry" });
-        return;
-      }
-      setReplaceOutcome(await replace(entryContentNativeJson(candidate as EntryContentImportCandidate)));
-    } catch (error) {
-      setReplaceMessage({ error, fallbackKey: "resourceentry.replaceFailed" });
-    } finally {
-      setReplacing(false);
-    }
+      setReplacing(true);
+      yield* Effect.gen(function* () {
+        const decoded = yield* Effect.result(portStep(() => file.arrayBuffer()).pipe(
+          Effect.flatMap((buffer) => Effect.try({
+            try: () => new TextDecoder('utf-8', { fatal: true }).decode(buffer),
+            catch: (cause) => cause,
+          })),
+        ));
+        if (Result.isFailure(decoded)) {
+          setReplaceMessage({ messageKey: "resourceentry.replaceFileUnreadable" });
+          return;
+        }
+        const text = decoded.success;
+        const preview = parseTavernJsonImport(text, { mode: 'append', existingEntries: [], scriptEditingEnabled });
+        const [candidate] = preview.entries;
+        if (!preview.canImport || preview.entries.length !== 1 || candidate?.type !== entry.type) {
+          const limit = preview.issues.find(({ code, diagnosticCode }) => (
+            code === 'entry-too-large' || diagnosticCode === 'string-too-large'
+          ));
+          setReplaceMessage(limit
+            ? { finding: { code: limit.diagnosticCode ?? limit.code, parameters: limit.presentationParameters } }
+            : { messageKey: 'resourceentry.replaceNeedsOneEntry' });
+          return;
+        }
+        setReplaceOutcome((yield* awaitPort(replace(entryContentNativeJson(candidate as EntryContentImportCandidate)))));
+      }).pipe(
+        Effect.catchDefect(Effect.fail),
+        Effect.catch((error) => Effect.sync(() => {
+          setReplaceMessage({ error, fallbackKey: "resourceentry.replaceFailed" });
+        })),
+        Effect.ensuring(Effect.sync(() => { setReplacing(false); })),
+      );
+    }));
   }
 
   return (
@@ -198,10 +223,12 @@ function EntrySourceView({ draftId, entryId }: Readonly<{ draftId: string; entry
 
   function fetchSource(): void {
     setSource({ state: 'loading' });
-    getEntrySource(draftId, entryId).then(
-      (loaded) => setSource({ state: 'loaded', json: JSON.stringify(loaded.entry, null, 2) }),
-      (error: unknown) => setSource({ state: 'failed', error }),
-    );
+    fork(portStep(() => getEntrySource(draftId, entryId)).pipe(
+      Effect.flatMap((loaded) => Effect.sync(() => {
+        setSource({ state: 'loaded', json: JSON.stringify(loaded.entry, null, 2) });
+      })),
+      Effect.catch((error: unknown) => Effect.sync(() => { setSource({ state: 'failed', error }); })),
+    ));
   }
 
   return (

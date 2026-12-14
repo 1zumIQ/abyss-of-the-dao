@@ -13,6 +13,9 @@ import { useImageComponents } from '@daoyuan/ui/image/components';
 import { HelpHint } from '@daoyuan/ui/help-hint';
 
 import { ConfirmDialog } from '@daoyuan/workshop-client/shell/ConfirmDialog';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { ImageQuickUpload } from '../../components/image-quick-upload';
 import {
   deleteCover,
@@ -73,57 +76,65 @@ export function PackageCoverControl({
     ? renderedMessage
     : saveMessage ?? renderedMessage;
 
-  async function uploadCover(
+  function uploadCover(
     file: File,
     onProgress: (percentage: number) => void,
   ): Promise<void> {
-    setMessage(null);
-    await controller.structural('attach_image', async (expectedRevision) => {
-      const outcome = await uploadAndAttachImage({
-        file,
-        draftId: initial.draftId,
-        expectedRevision,
-        operation: cover
-          ? { kind: 'replace', assetId: cover.assetId }
-          : {
-              kind: 'create',
-              label: translateCopy("packagecovercontrol.packageCover"),
-              path: WORKSHOP_DYMOD_COVER_ASSET_PATH,
-            },
-        onProgress,
-      });
-      return { revision: outcome.attached.revision };
-    });
-    setMessageTone('success');
-    setMessage({ messageKey: controller.readSnapshot().message
-      ? 'packagecovercontrol.coverUpdatedRefreshFailed'
-      : 'packagecovercontrol.coverUpdated' });
-  }
-
-  async function removeCurrentCover() {
-    if (!cover || removing) return;
-    setRemoving(true);
-    setMessage(null);
-    setRemoveError(null);
-    try {
-      await controller.structural('delete_draft_cover', async (expectedRevision) => {
-        const result = await deleteCover({
+    return runPromise(Effect.gen(function* () {
+      setMessage(null);
+      yield* awaitPort(controller.structural('attach_image', (expectedRevision) => runPromise(Effect.gen(function* () {
+        const outcome = yield* awaitPort(uploadAndAttachImage({
+          file,
           draftId: initial.draftId,
-          assetId: cover.assetId,
           expectedRevision,
-        });
-        return { revision: result.revision };
-      });
-      setRemoveOpen(false);
+          operation: cover
+            ? { kind: 'replace', assetId: cover.assetId }
+            : {
+                kind: 'create',
+                label: translateCopy("packagecovercontrol.packageCover"),
+                path: WORKSHOP_DYMOD_COVER_ASSET_PATH,
+              },
+          onProgress,
+        }));
+        return { revision: outcome.attached.revision };
+      }))));
       setMessageTone('success');
       setMessage({ messageKey: controller.readSnapshot().message
-        ? 'packagecovercontrol.coverRemovedRefreshFailed'
-        : 'packagecovercontrol.coverRemoved' });
-    } catch (error) {
-      setRemoveError({ error, fallbackKey: "packagecovercontrol.theCoverCouldNotBeRemoved" });
-    } finally {
-      setRemoving(false);
-    }
+        ? 'packagecovercontrol.coverUpdatedRefreshFailed'
+        : 'packagecovercontrol.coverUpdated' });
+    }));
+  }
+
+  function removeCurrentCover() {
+    return runPromise(Effect.gen(function* () {
+      if (!cover || removing) return;
+      setRemoving(true);
+      setMessage(null);
+      setRemoveError(null);
+      yield* Effect.gen(function* () {
+        yield* awaitPort(controller.structural('delete_draft_cover', (expectedRevision) => runPromise(Effect.gen(function* () {
+          const result = yield* awaitPort(deleteCover({
+            draftId: initial.draftId,
+            assetId: cover.assetId,
+            expectedRevision,
+          }));
+          return { revision: result.revision };
+        }))));
+        setRemoveOpen(false);
+        setMessageTone('success');
+        setMessage({ messageKey: controller.readSnapshot().message
+          ? 'packagecovercontrol.coverRemovedRefreshFailed'
+          : 'packagecovercontrol.coverRemoved' });
+      }).pipe(
+        Effect.catchDefect(Effect.fail),
+        Effect.catch((error) => Effect.sync(() => {
+          setRemoveError({ error, fallbackKey: "packagecovercontrol.theCoverCouldNotBeRemoved" });
+        })),
+        Effect.ensuring(Effect.sync(() => {
+          setRemoving(false);
+        })),
+      );
+    }));
   }
 
   return (

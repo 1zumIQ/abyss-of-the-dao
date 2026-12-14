@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { prepareSentrySourceMaps, SENTRY_SOURCE_MAPS_ENV } from '@daoyuan/cli/sentry';
+import { previewOrigin } from '@daoyuan/cli/target';
 import {
   PUBLISHED_VERSION_KEYS,
   TERM_INDEX_LATEST_VERSION_KEY,
@@ -51,9 +52,7 @@ const projectRoot = path.dirname(path.dirname(path.dirname(fileURLToPath(import.
 const DEFAULT_SCRIPT_ASSET_ORIGIN = 'http://127.0.0.1:3002';
 const DEFAULT_SCRIPT_APP_ORIGIN = 'http://127.0.0.1:3000';
 export const DEFAULT_SCRIPT_PROD_APP_ORIGIN = 'https://daoyuan.mayuworld.com';
-export const DEFAULT_SCRIPT_PREVIEW_APP_ORIGIN = 'https://preview.example.com';
 const DEFAULT_SCRIPT_PROD_ZONE_ORIGIN = 'https://scripts.daoyuan.mayuworld.com';
-const DEFAULT_SCRIPT_PREVIEW_ZONE_ORIGIN = 'https://preview.scripts.example.com';
 type BuildEnvironment = Readonly<Record<string, string | undefined>>;
 
 export type BuildScriptAssetsOptions = {
@@ -219,8 +218,9 @@ export async function buildScriptAssets(options: BuildScriptAssetsOptions = {}):
         workshopDefinitions,
       ],
     ] as const;
+    const regionalOrigin = { __DAOYUAN_REGIONAL_APP_ORIGIN__: JSON.stringify(appOrigin) };
     for (const [entryPoint, outfile, minify, define] of bundles) {
-      await buildWidgetBundle(build, entryPoint, outfile, minify, define,
+      await buildWidgetBundle(build, entryPoint, outfile, minify, { ...define, ...regionalOrigin },
         entryPoint === 'src/entrypoints/workshop-bootstrap.ts'
           ? ['./daoyuan-workshop-sentry.js'] : undefined,
         sourceMaps ? paths.sourceMapRoot : undefined);
@@ -230,7 +230,7 @@ export async function buildScriptAssets(options: BuildScriptAssetsOptions = {}):
       [paths.workshopControllerMinBundle, true],
     ] as const) {
       await buildWidgetBundle(build, 'src/entrypoints/workshop-controller.ts',
-        controllerFile, minify, workshopControllerDefinitions,
+        controllerFile, minify, { ...workshopControllerDefinitions, ...regionalOrigin },
         ['./daoyuan-workshop-sentry.js'], sourceMaps ? paths.sourceMapRoot : undefined);
     }
     await buildWidgetBundle(build,
@@ -403,13 +403,13 @@ function normalizeOrigin(origin: string): string {
 
 function defaultAssetOriginForBuild(env: BuildEnvironment): string {
   if (env.VERCEL_ENV === 'production') return DEFAULT_SCRIPT_PROD_ZONE_ORIGIN;
-  if (env.VERCEL_ENV === 'preview') return DEFAULT_SCRIPT_PREVIEW_ZONE_ORIGIN;
+  if (env.VERCEL_ENV === 'preview') return previewOrigin('DAOYUAN_PREVIEW_SCRIPTS_ORIGIN');
   return DEFAULT_SCRIPT_ASSET_ORIGIN;
 }
 
 function defaultCanonicalOriginForBuild(env: BuildEnvironment): string {
   if (env.VERCEL_ENV === 'production') return DEFAULT_SCRIPT_PROD_APP_ORIGIN;
-  if (env.VERCEL_ENV === 'preview') return DEFAULT_SCRIPT_PREVIEW_APP_ORIGIN;
+  if (env.VERCEL_ENV === 'preview') return previewOrigin();
   return DEFAULT_SCRIPT_APP_ORIGIN;
 }
 
@@ -422,7 +422,7 @@ function defaultAppOriginForBuild(env: BuildEnvironment): string {
     return DEFAULT_SCRIPT_PROD_APP_ORIGIN;
   }
   if (env.VERCEL_ENV === 'preview') {
-    return DEFAULT_SCRIPT_PREVIEW_APP_ORIGIN;
+    return previewOrigin();
   }
 
   return configuredOrigin(env.VERCEL_BRANCH_URL) ?? DEFAULT_SCRIPT_APP_ORIGIN;

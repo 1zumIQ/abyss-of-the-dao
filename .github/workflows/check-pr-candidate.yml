@@ -1,0 +1,41 @@
+name: Check PR candidate
+run-name: >-
+  ${{ format('Check PR #{0} on current dev-cf', inputs.candidate_pr) }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_pr:
+        description: PR number for a current-base verification
+        type: string
+        required: true
+      candidate_head:
+        description: Pinned PR head SHA
+        type: string
+        required: true
+      candidate_base:
+        description: Pinned dev-cf SHA
+        type: string
+        required: true
+
+# Actions read access finds and downloads this PR's earlier results.
+permissions:
+  actions: read
+  contents: read
+  pull-requests: read
+  id-token: write
+
+jobs:
+  check:
+    # Cap every called job, including implicit post-job saves by pnpm/setup.
+    cache-mode: read
+    uses: ./.github/workflows/check.yml
+    with:
+      full: true
+      candidate_pr: ${{ inputs.candidate_pr }}
+      candidate_head: ${{ inputs.candidate_head }}
+      candidate_base: ${{ inputs.candidate_base }}
+    secrets:
+      TURBO_API: ${{ secrets.TURBO_API }}
+      TURBO_RO_TOKEN: ${{ secrets.TURBO_RO_TOKEN }}
+      TURBO_REMOTE_CACHE_SIGNATURE_KEY: ${{ secrets.TURBO_REMOTE_CACHE_SIGNATURE_KEY }}

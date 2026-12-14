@@ -11,6 +11,9 @@ import { createWebMcpTool, type WebMcpTool } from '@daoyuan/webmcp/registration'
 import { z } from 'zod';
 
 import { registryTargetSearchQuerySchemaV1 } from '@daoyuan/registry/domain/contracts';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 
 import {
   abortableRead,
@@ -40,12 +43,10 @@ export function createReferenceReadTools(runtime: DraftToolRuntime): WebMcpTool[
       annotations: readToolAnnotations(),
       execute: (input, invocation) => safely(
         "Published works and components could not be searched.",
-        async () => ({
-          targets: await abortableRead(
-            runtime.api.searchRegistryTargets(input.query),
-            executeSignal(invocation),
-          ),
-        }),
+        abortableRead(
+          runtime.api.searchRegistryTargets(input.query),
+          executeSignal(invocation),
+        ).pipe(Effect.map((targets) => ({ targets }))),
       ),
     }),
 
@@ -63,23 +64,23 @@ export function createReleaseTools(runtime: DraftToolRuntime): WebMcpTool[] {
       annotations: mutationToolAnnotations(),
       execute: (input, invocation) => safely(
         "Draft validation could not be started.",
-        async () => {
+        Effect.gen(function* () {
           throwIfAborted(executeSignal(invocation));
-          return structural(
+          return yield* awaitPort(structural(
             runtime,
             'validate_draft',
             input.expectedRevision,
-            async (expectedRevision) => {
-              const run = await runtime.api.startValidation(
+            (expectedRevision) => runPromise(Effect.gen(function* () {
+              const run = yield* awaitPort(runtime.api.startValidation(
                 runtime.draftId,
                 expectedRevision,
-              );
+              ));
               runtime.applyReleaseCommand({ command: 'validate_draft', run });
               return run;
-            },
+            })),
             ['release'],
-          );
-        },
+          ));
+        }),
       ),
     }));
   }
@@ -93,23 +94,23 @@ export function createReleaseTools(runtime: DraftToolRuntime): WebMcpTool[] {
       annotations: mutationToolAnnotations(),
       execute: (input, invocation) => safely(
         "The current draft could not be submitted.",
-        async () => {
+        Effect.gen(function* () {
           throwIfAborted(executeSignal(invocation));
-          return structural(
+          return yield* awaitPort(structural(
             runtime,
             'submit_draft',
             input.expectedRevision,
-            async (expectedRevision) => {
-              const outcome = await runtime.api.submitDraft(
+            (expectedRevision) => runPromise(Effect.gen(function* () {
+              const outcome = yield* awaitPort(runtime.api.submitDraft(
                 runtime.draftId,
                 expectedRevision,
-              );
+              ));
               runtime.applyReleaseCommand({ command: 'submit_draft', outcome });
               return { ...outcome, revision: outcome.validation.revision };
-            },
+            })),
             ['release'],
-          );
-        },
+          ));
+        }),
       ),
     }));
   }
@@ -126,7 +127,7 @@ export function createWikiTools(runtime: DraftToolRuntime): WebMcpTool[] {
       annotations: readToolAnnotations(),
       execute: (input, invocation) => safely(
         "Published Wiki knowledge could not be searched.",
-        () => runtime.api.searchWikiKnowledge(input, executeSignal(invocation)),
+        portStep(() => runtime.api.searchWikiKnowledge(input, executeSignal(invocation))),
       ),
     }),
     createWebMcpTool({
@@ -137,7 +138,7 @@ export function createWikiTools(runtime: DraftToolRuntime): WebMcpTool[] {
       annotations: readToolAnnotations(),
       execute: (input, invocation) => safely(
         "Published Wiki details could not be loaded.",
-        () => runtime.api.readWikiKnowledge(input, executeSignal(invocation)),
+        portStep(() => runtime.api.readWikiKnowledge(input, executeSignal(invocation))),
       ),
     }),
   ];

@@ -1,5 +1,10 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
+
 import { sendWorkshopRegistryMetadataQueueMessage } from '#workshop/provider/registry-metadata-queue';
 import { deferWorkshopTask } from '#workshop/provider/request-lifecycle';
 import {
@@ -8,14 +13,14 @@ import {
 } from '@daoyuan/registry/domain/metadata-queue-message';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
-export async function publishWorkshopRegistryMetadataQueueMessage(
+export function publishWorkshopRegistryMetadataQueueMessage(
   data: RegistryMetadataQueueMessageDataV1,
   options: Readonly<{ delaySeconds?: number }> = {},
 ): Promise<void> {
-  await sendWorkshopRegistryMetadataQueueMessage(
+  return runPromise(portStep(() => sendWorkshopRegistryMetadataQueueMessage(
     registryMetadataQueueMessageCodec.encode(data),
     options,
-  );
+  )));
 }
 
 /**
@@ -24,20 +29,16 @@ export async function publishWorkshopRegistryMetadataQueueMessage(
  * scheduled reconciliation will send another wake-up.
  */
 export function deferWorkshopRegistryMetadataRequest(requestId: string): void {
-  deferWorkshopTask(async () => {
-    try {
-      await publishWorkshopRegistryMetadataQueueMessage({
-        kind: 'request_committed',
-        requestId,
-      });
-    } catch (error) {
-      reportWorkshopFailure(error, {
-        boundary: 'next-request',
-        subsystem: 'registry',
-        operation: 'publish_registry_metadata_request',
-        requestId,
-        retryable: true,
-      });
-    }
-  });
+  deferWorkshopTask(() => runPromise(portStep(() => publishWorkshopRegistryMetadataQueueMessage({
+    kind: 'request_committed',
+    requestId,
+  })).pipe(Effect.catch((error) => Effect.sync(() => {
+    reportWorkshopFailure(error, {
+      boundary: 'next-request',
+      subsystem: 'registry',
+      operation: 'publish_registry_metadata_request',
+      requestId,
+      retryable: true,
+    });
+  })))));
 }

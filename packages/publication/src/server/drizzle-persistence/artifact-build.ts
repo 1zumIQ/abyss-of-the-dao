@@ -18,6 +18,8 @@ import {
   workshopReleasePublicationObjects,
   workshopReleasePublications,
 } from '@daoyuan/database/workshop/schema';
+import * as Effect from 'effect/Effect';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import { decodePersistedPublicationBuild } from '../canonical';
 import type {
@@ -40,29 +42,29 @@ import {
 } from './shared';
 
 /** Reads the current immutable build without regenerating its signed bytes. */
-export async function readSealedBuild(
+export const readSealedBuild = Effect.fn('publication.read-sealed-build')(function* (
   transaction: WorkshopDatabaseTransaction,
   fence: SealPublicationBuildRecord['fence'],
-): Promise<PublicationPersistenceResult<PublicationBuildState>> {
-  const publication = await lockPublicationState(transaction, fence.releasePublicationId);
+): Effect.fn.Return<PublicationPersistenceResult<PublicationBuildState>, unknown> {
+  const publication = yield* lockPublicationState(transaction, fence.releasePublicationId);
   if (!publication) return failure('not_found');
   if (!exactFence(publication, fence)) {
     return failure('fence_lost');
   }
   if (publication.objectPlanSealedAt === null) return success(null);
 
-  const [buildRow] = await transaction.select().from(
+  const [buildRow] = yield* awaitPort(transaction.select().from(
     workshopPublicationBuilds,
   ).where(eq(
     workshopPublicationBuilds.releasePublicationId,
     publication.releasePublicationId,
-  )).for('update');
-  const rows = await transaction.select().from(
+  )).for('update'));
+  const rows = yield* awaitPort(transaction.select().from(
     workshopReleasePublicationObjectLineage,
   ).where(eq(
     workshopReleasePublicationObjectLineage.releasePublicationId,
     publication.releasePublicationId,
-  )).orderBy(asc(workshopReleasePublicationObjectLineage.ordinal));
+  )).orderBy(asc(workshopReleasePublicationObjectLineage.ordinal)));
   try {
     if (!buildRow || rows.length !== publication.objectPlanCount) {
       return failure('data_integrity');
@@ -75,7 +77,7 @@ export async function readSealedBuild(
   } catch (cause) {
     return failure('data_integrity', cause);
   }
-}
+});
 
 export function decodeBuildEnvelope(
   row: typeof workshopPublicationBuilds.$inferSelect,
@@ -148,11 +150,11 @@ function sealedResult(
 }
 
 /** Atomically inserts or exactly replays one complete object inventory and build. */
-export async function sealBuild(
+export const sealBuild = Effect.fn('publication.seal-build')(function* (
   transaction: WorkshopDatabaseTransaction,
   record: SealPublicationBuildRecord,
-): Promise<PublicationPersistenceResult<SealedPublicationBuildResult>> {
-  const publication = await lockPublication(
+): Effect.fn.Return<PublicationPersistenceResult<SealedPublicationBuildResult>, unknown> {
+  const publication = yield* lockPublication(
     transaction,
     record.fence.releasePublicationId,
   );
@@ -176,24 +178,24 @@ export async function sealBuild(
     return failure('data_integrity', cause);
   }
 
-  await transaction.select({
+  yield* awaitPort(transaction.select({
     objectId: workshopReleasePublicationObjects.objectId,
   }).from(workshopReleasePublicationObjects).where(eq(
     workshopReleasePublicationObjects.releasePublicationId,
     publication.releasePublicationId,
-  )).orderBy(asc(workshopReleasePublicationObjects.ordinal)).for('update');
-  const existingRows = await transaction.select().from(
+  )).orderBy(asc(workshopReleasePublicationObjects.ordinal)).for('update'));
+  const existingRows = yield* awaitPort(transaction.select().from(
     workshopReleasePublicationObjectLineage,
   ).where(eq(
     workshopReleasePublicationObjectLineage.releasePublicationId,
     publication.releasePublicationId,
-  )).orderBy(asc(workshopReleasePublicationObjectLineage.ordinal));
-  const [existingBuildRow] = await transaction.select().from(
+  )).orderBy(asc(workshopReleasePublicationObjectLineage.ordinal)));
+  const [existingBuildRow] = yield* awaitPort(transaction.select().from(
     workshopPublicationBuilds,
   ).where(eq(
     workshopPublicationBuilds.releasePublicationId,
     publication.releasePublicationId,
-  )).for('update');
+  )).for('update'));
 
   if (publication.objectPlanSealedAt !== null) {
     try {
@@ -231,7 +233,7 @@ export async function sealBuild(
   if (
     existingRows.length !== 0
     || existingBuildRow
-    || record.objects.length === 0
+    || record.objects.some((object, index) => object.ordinal !== index)
     || !artifact
     || record.objects.filter(({ object }) => object.kind === 'artifact').length !== 1
     || candidateBuild.releasePublicationId !== record.fence.releasePublicationId
@@ -246,7 +248,7 @@ export async function sealBuild(
 
   // One multi-row statement keeps the row guard per object while the
   // statement-level trusted-catalog trigger advances once for the inventory.
-  await transaction.insert(workshopReleasePublicationObjects).values(
+  yield* awaitPort(transaction.insert(workshopReleasePublicationObjects).values(
     record.objects.map((object) => {
       const descriptor = object.object;
       return {
@@ -286,8 +288,8 @@ export async function sealBuild(
         updatedAt: sql`statement_timestamp()`,
       };
     }),
-  );
-  await transaction.insert(workshopPublicationBuilds).values({
+  ));
+  yield* awaitPort(transaction.insert(workshopPublicationBuilds).values({
     buildId: candidateBuild.buildId,
     releasePublicationId: candidateBuild.releasePublicationId,
     plannedReleaseId: candidateBuild.buildPlan.data.plannedReleaseId,
@@ -300,8 +302,8 @@ export async function sealBuild(
     buildHash: record.build.hash,
     builtAt: new Date(candidateBuild.builtAt),
     createdAt: new Date(candidateBuild.builtAt),
-  });
-  const [sealed] = await transaction.update(workshopReleasePublications).set({
+  }));
+  const [sealed] = yield* awaitPort(transaction.update(workshopReleasePublications).set({
     objectPlanCount: record.objects.length,
     objectPlanHash: record.objectInventoryHash,
     objectPlanSealedAt: sql`statement_timestamp()`,
@@ -309,15 +311,15 @@ export async function sealBuild(
   }).where(and(
     eq(workshopReleasePublications.releasePublicationId, publication.releasePublicationId),
     isNull(workshopReleasePublications.objectPlanSealedAt),
-  )).returning({ releasePublicationId: workshopReleasePublications.releasePublicationId });
+  )).returning({ releasePublicationId: workshopReleasePublications.releasePublicationId }));
   if (!sealed) return failure('fence_lost');
 
-  const rows = await transaction.select().from(
+  const rows = yield* awaitPort(transaction.select().from(
     workshopReleasePublicationObjectLineage,
   ).where(eq(
     workshopReleasePublicationObjectLineage.releasePublicationId,
     publication.releasePublicationId,
-  )).orderBy(asc(workshopReleasePublicationObjectLineage.ordinal));
+  )).orderBy(asc(workshopReleasePublicationObjectLineage.ordinal)));
   try {
     const result = sealedResult({
       ...publication,
@@ -328,4 +330,4 @@ export async function sealBuild(
   } catch (cause) {
     return failure('data_integrity', cause);
   }
-}
+});

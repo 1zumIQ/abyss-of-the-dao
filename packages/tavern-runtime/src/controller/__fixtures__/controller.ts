@@ -26,6 +26,7 @@ import { createWorkshopTavernOwnerBridge } from '../../entrypoint/owner-bridge';
 import type { HostFailureReport, HostFailureReporter } from '../../host-operations/report';
 import { createTavernHelperHostFixture, type TavernHelperHostFixtureOptions } from '../../entrypoint/__fixtures__/tavern-helper-host';
 import { FakeAdapter } from './fake-adapter';
+import { fromAsync } from '../../shared/__fixtures__/from-async';
 
 
 export const channelId = 'channel_0123456789';
@@ -242,7 +243,7 @@ export function createHarness(
   };
   harness.controller = new WorkshopTavernController({
     adapter,
-    artifactVerifier: { verify },
+    artifactVerifier: { verify: (input) => fromAsync(() => verify(input)) },
     channelId,
     sessionNonce,
     releaseId: 'local-test',
@@ -253,10 +254,10 @@ export function createHarness(
     createScriptId: options.createScriptId,
     now: options.now,
     timers: options.timers,
-    onApplySucceeded: async (state) => {
+    onApplySucceeded: (state) => fromAsync(async () => {
       runtimeRefreshes.push(state);
       await harness.refreshRuntime(state);
-    },
+    }),
     reporter: recordFailure,
   });
   return harness;

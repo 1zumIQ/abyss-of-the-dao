@@ -1,6 +1,10 @@
 'use client';
 
+import * as Effect from 'effect/Effect';
+
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { useTimerSlot } from '@daoyuan/effect-kit/react';
+import { fork } from '@daoyuan/effect-kit/run';
 import { translate, type Locale } from '@daoyuan/i18n/core';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { modalMessages } from '@daoyuan/modal/messages';
@@ -165,9 +169,14 @@ export function ModalPortraitControls<Image extends ModalMediaImage>({
   useLayoutEffect(() => {
     if (!leaving) return;
     const animations = leavingRef.current?.getAnimations?.() ?? [];
-    void Promise.allSettled(animations.map((animation) => animation.finished)).then(() => {
+    fork(Effect.forEach(
+      animations,
+      // A cancelled or failed leave animation still ends the leave.
+      (animation) => Effect.ignore(awaitPort(animation.finished)),
+      { concurrency: 'unbounded', discard: true },
+    ).pipe(Effect.andThen(Effect.sync(() => {
       setPreviews((state) => state.leaving === leaving ? { ...state, leaving: null } : state);
-    });
+    }))));
   }, [leaving]);
 
   const clearTapPreviewTimer = useCallback(() => {

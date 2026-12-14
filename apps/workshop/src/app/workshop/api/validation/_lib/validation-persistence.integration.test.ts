@@ -127,7 +127,7 @@ function catalogPort() {
 
 function encodeQuotaFillerDraft(targetPayloadBytes: number) {
   const stylePaths = Array.from(
-    { length: 16 },
+    { length: Math.ceil(targetPayloadBytes / DYMOD_MAX_CSS_FILE_BYTES) },
     (_, index) => `assets/quota${index}.css`,
   );
   const baseDraft = authoringDraftDataSchema.parse({

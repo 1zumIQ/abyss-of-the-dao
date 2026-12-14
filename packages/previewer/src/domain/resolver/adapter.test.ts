@@ -650,7 +650,6 @@ describe('local PubGrub resolver adapter', () => {
       packages: [{ packageId: A_ID }],
     }));
 
-    expect(result).toMatchObject({ status: 'resolved' });
     if (result.status !== 'resolved') throw new TypeError('Expected resolution');
     expect(result.packages.map(({ packageId }) => packageId)).toEqual([
       B_ID,
@@ -717,7 +716,6 @@ describe('local PubGrub resolver adapter', () => {
     expect(result.metrics).toMatchObject({
       solverIterations: expect.any(Number),
       decisions: expect.any(Number),
-      wasmMemoryByteLength: expect.any(Number),
     });
     expect(result.metrics?.wasmMemoryByteLength).toBeGreaterThan(0);
   });
@@ -1157,7 +1155,6 @@ describe('local PubGrub resolver adapter', () => {
     await subject.resolve(action);
 
     expect(solverInputs).toHaveLength(2);
-    expect((solverInputs[0] as { nodes: unknown[] }).nodes).toHaveLength(2);
     expect((solverInputs[1] as { nodes: unknown[] }).nodes).toHaveLength(2);
     expect((solverInputs[0] as { nodes: { nodeId: string }[] }).nodes
       .map(({ nodeId }) => nodeId)).toEqual([A_ID, CORE_ID].sort());

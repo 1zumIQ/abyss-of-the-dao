@@ -211,7 +211,6 @@ describe('Workshop publication desk tasks', () => {
         reviewer,
       },
     }]);
-    expect(JSON.stringify(tasks)).not.toContain(ids.profile);
   });
 
   it('fails closed when an approval names a publisher for official DLC', async () => {

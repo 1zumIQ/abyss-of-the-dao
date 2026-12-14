@@ -13,6 +13,7 @@ import {
 } from '@daoyuan/editor/domain/section-size';
 import { encodeAuthoringDraftForStorage } from '@daoyuan/editor/drafts/draft-storage';
 import {
+  WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
   hasWorkshopPackageMutationCapability,
   type WorkshopActor,
 } from '@daoyuan/workshop-governance/identity/domain';
@@ -60,6 +61,9 @@ import {
   isNull,
 } from 'drizzle-orm';
 import { v7 as uuidV7 } from 'uuid';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort, inTransaction } from '@daoyuan/effect-kit/ports';
 
 import { lockWorkshopProfileUsage } from './drizzle-package-usage-lock';
 
@@ -184,21 +188,21 @@ function exactPrivateSource(
     && source.quotaReleasedAt === null;
 }
 
-async function createDraftFromRejectedSubmissionInSavepoint(
+const createDraftFromRejectedSubmissionInSavepoint = Effect.fn('editor.create-draft-from-rejected-submission-in-savepoint')(function* (
   transaction: WorkshopDatabaseTransaction,
   record: CreateDraftFromRejectedSubmissionRecord,
-): Promise<CreateDraftFromRejectedSubmissionResult> {
-  const [lookup] = await transaction.select({
+): Effect.fn.Return<CreateDraftFromRejectedSubmissionResult, unknown> {
+  const [lookup] = yield* awaitPort(transaction.select({
     packageRecordId: workshopSubmissions.packageRecordId,
     workItemId: workshopSubmissions.workItemId,
   }).from(workshopSubmissions).where(eq(
     workshopSubmissions.submissionId,
     record.submissionId,
-  )).limit(1);
+  )).limit(1));
   if (!lookup) return failure('SUBMISSION_NOT_FOUND');
 
   // Shared package mutations serialize here, before any profile usage or child row lock.
-  const [lockedPackage] = await transaction.select({
+  const [lockedPackage] = yield* awaitPort(transaction.select({
     packageRecordId: workshopPackages.packageRecordId,
     packageId: workshopPackages.packageId,
     packageType: workshopPackages.type,
@@ -207,7 +211,7 @@ async function createDraftFromRejectedSubmissionInSavepoint(
   }).from(workshopPackages).where(and(
     eq(workshopPackages.packageRecordId, lookup.packageRecordId),
     isNull(workshopPackages.deletedAt),
-  )).for('update');
+  )).for('update'));
   if (!lockedPackage) return failure('SUBMISSION_NOT_FOUND');
   if (!hasWorkshopPackageMutationCapability(
     record.actor,
@@ -220,14 +224,14 @@ async function createDraftFromRejectedSubmissionInSavepoint(
 
   // Only a MOD owner's content allocation changes; private references move
   // reference counts, not billed bytes.
-  if (
-    lockedPackage.ownerProfileId !== null
-    && !await lockWorkshopProfileUsage(transaction, lockedPackage.ownerProfileId)
-  ) {
+  const usage = lockedPackage.ownerProfileId === null
+    ? null
+    : yield* lockWorkshopProfileUsage(transaction, lockedPackage.ownerProfileId);
+  if (lockedPackage.packageType === 'mod' && !usage) {
     return failure('PROFILE_USAGE_NOT_FOUND');
   }
 
-  const [sourceWorkflow] = await transaction.select({
+  const [sourceWorkflow] = yield* awaitPort(transaction.select({
     workItemId: workshopPackageVersionWorkflows.workItemId,
     packageRecordId: workshopPackageVersionWorkflows.packageRecordId,
     baseReleaseId: workshopPackageVersionWorkflows.baseReleaseId,
@@ -236,17 +240,17 @@ async function createDraftFromRejectedSubmissionInSavepoint(
   }).from(workshopPackageVersionWorkflows).where(and(
     eq(workshopPackageVersionWorkflows.workItemId, lookup.workItemId),
     eq(workshopPackageVersionWorkflows.packageRecordId, lockedPackage.packageRecordId),
-  )).for('update');
+  )).for('update'));
   if (!sourceWorkflow) return failure('SUBMISSION_NOT_FOUND');
 
-  const [allocation] = await transaction.select({
+  const [allocation] = yield* awaitPort(transaction.select({
     workItemId: workshopUnpublishedQuotaAllocations.workItemId,
     contentOwnerProfileId: workshopUnpublishedQuotaAllocations.contentOwnerProfileId,
     contentBytes: workshopUnpublishedQuotaAllocations.contentBytes,
   }).from(workshopUnpublishedQuotaAllocations).where(eq(
     workshopUnpublishedQuotaAllocations.packageRecordId,
     lockedPackage.packageRecordId,
-  )).for('update');
+  )).for('update'));
   if (
     !allocation
     || allocation.contentOwnerProfileId !== (lockedPackage.packageType === 'mod'
@@ -256,27 +260,27 @@ async function createDraftFromRejectedSubmissionInSavepoint(
     return failure('SUBMISSION_DATA_INVALID');
   }
 
-  const [lockedSubmission] = await transaction.select({
+  const [lockedSubmission] = yield* awaitPort(transaction.select({
     submissionId: workshopSubmissions.submissionId,
   }).from(workshopSubmissions).where(and(
     eq(workshopSubmissions.submissionId, record.submissionId),
     eq(workshopSubmissions.packageRecordId, lockedPackage.packageRecordId),
     eq(workshopSubmissions.workItemId, sourceWorkflow.workItemId),
-  )).for('update');
+  )).for('update'));
   if (!lockedSubmission) return failure('SUBMISSION_NOT_FOUND');
-  const [submission] = await transaction.select().from(
+  const [submission] = yield* awaitPort(transaction.select().from(
     workshopSubmissionLineage,
   ).where(eq(
     workshopSubmissionLineage.submissionId,
     lockedSubmission.submissionId,
-  ));
+  )));
   if (
     !submission
     || submission.contentEnvelope === null
     || submission.payloadBytes === null
   ) return failure('SUBMISSION_NOT_FOUND');
 
-  const decision = await lockSubmissionReviewDecision(transaction, {
+  const decision = yield* lockSubmissionReviewDecision(transaction, {
     submissionId: submission.submissionId,
     packageRecordId: lockedPackage.packageRecordId,
   });
@@ -345,18 +349,18 @@ async function createDraftFromRejectedSubmissionInSavepoint(
     .map((entryId) => entryId.slice('entry_'.length));
   const assetIds = Object.keys(projectedDraft.assets)
     .map((assetId) => assetId.slice('asset_'.length));
-  const entryRows = entryIds.length === 0 ? [] : await transaction.select({
+  const entryRows = entryIds.length === 0 ? [] : (yield* awaitPort(transaction.select({
     id: workshopPackageEntryIdentities.entryId,
   }).from(workshopPackageEntryIdentities).where(and(
     eq(workshopPackageEntryIdentities.packageRecordId, lockedPackage.packageRecordId),
     inArray(workshopPackageEntryIdentities.entryId, entryIds),
-  ));
-  const assetRows = assetIds.length === 0 ? [] : await transaction.select({
+  ))));
+  const assetRows = assetIds.length === 0 ? [] : (yield* awaitPort(transaction.select({
     id: workshopPackageAssetIdentities.assetId,
   }).from(workshopPackageAssetIdentities).where(and(
     eq(workshopPackageAssetIdentities.packageRecordId, lockedPackage.packageRecordId),
     inArray(workshopPackageAssetIdentities.assetId, assetIds),
-  ));
+  ))));
   if (
     !exactIdentityRows(entryIds, entryRows)
     || !exactIdentityRows(assetIds, assetRows)
@@ -364,7 +368,7 @@ async function createDraftFromRejectedSubmissionInSavepoint(
     return failure('SUBMISSION_DATA_INVALID');
   }
 
-  const [existingRevision] = await transaction.select({
+  const [existingRevision] = yield* awaitPort(transaction.select({
     workItemId: workshopPackageVersionWorkflows.workItemId,
     packageRecordId: workshopPackageVersionWorkflows.packageRecordId,
     baseReleaseId: workshopPackageVersionWorkflows.baseReleaseId,
@@ -378,15 +382,15 @@ async function createDraftFromRejectedSubmissionInSavepoint(
       workshopPackageVersionWorkflows.packageRecordId,
       lockedPackage.packageRecordId,
     ),
-  )).for('update');
+  )).for('update'));
   if (existingRevision) {
-    const [existingDraft] = await transaction.select({
+    const [existingDraft] = yield* awaitPort(transaction.select({
       draftId: workshopAuthoringDrafts.draftId,
       payloadBytes: workshopAuthoringDrafts.payloadBytes,
     }).from(workshopAuthoringDrafts).where(eq(
       workshopAuthoringDrafts.workItemId,
       existingRevision.workItemId,
-    ));
+    )));
     if (
       !existingDraft
       || existingRevision.baseReleaseId !== sourceWorkflow.baseReleaseId
@@ -416,6 +420,16 @@ async function createDraftFromRejectedSubmissionInSavepoint(
     return failure('REJECTED_REVISION_CONFLICT');
   }
 
+  // Projection can change the canonical byte count of a frozen submission.
+  // Only the replacement allocation is charged, and replays above cost nothing.
+  if (lockedPackage.packageType === 'mod' && usage) {
+    const remaining = usage.unpublishedContentBytes - allocation.contentBytes;
+    if (remaining < 0) return failure('SUBMISSION_DATA_INVALID');
+    if (remaining + encodedDraft.payloadBytes > WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES) {
+      return failure('MUTABLE_DRAFT_QUOTA_EXCEEDED');
+    }
+  }
+
   const privateAssets = Object.entries(content.assets)
     .filter((entry): entry is [
       string,
@@ -424,7 +438,7 @@ async function createDraftFromRejectedSubmissionInSavepoint(
       }> },
     ] => entry[1].source.kind === 'draft_private')
     .sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0);
-  const privateSources = await transaction.select({
+  const privateSources = yield* awaitPort(transaction.select({
     assetId: workshopSubmissionPrivateImageReferences.assetId,
     privateObjectId: workshopSubmissionPrivateImageReferences.privateObjectId,
     blobId: workshopSubmissionPrivateImageReferences.blobId,
@@ -454,7 +468,7 @@ async function createDraftFromRejectedSubmissionInSavepoint(
   )).orderBy(
     asc(workshopPrivateImageObjects.privateObjectId),
     asc(workshopSubmissionPrivateImageReferences.assetId),
-  ).for('update', { of: workshopPrivateImageObjects });
+  ).for('update', { of: workshopPrivateImageObjects }));
   if (privateSources.length !== privateAssets.length) {
     return failure('SUBMISSION_DATA_INVALID');
   }
@@ -478,7 +492,7 @@ async function createDraftFromRejectedSubmissionInSavepoint(
       return failure('SUBMISSION_DATA_INVALID');
     }
   }
-  const [createdWorkflow] = await transaction.insert(
+  const [createdWorkflow] = yield* awaitPort(transaction.insert(
     workshopPackageVersionWorkflows,
   ).values({
     workItemId: record.workItemId,
@@ -490,12 +504,12 @@ async function createDraftFromRejectedSubmissionInSavepoint(
   }).returning({
     workItemId: workshopPackageVersionWorkflows.workItemId,
     createdAt: workshopPackageVersionWorkflows.createdAt,
-  });
+  }));
   if (!createdWorkflow) {
     throw new Error('Rejected revision workflow insert returned no row');
   }
 
-  const [createdDraft] = await transaction.insert(workshopAuthoringDrafts).values({
+  const [createdDraft] = yield* awaitPort(transaction.insert(workshopAuthoringDrafts).values({
     draftId: record.draftId,
     workItemId: createdWorkflow.workItemId,
     revision: 0,
@@ -506,12 +520,12 @@ async function createDraftFromRejectedSubmissionInSavepoint(
     basePayloadBytes: encodedDraft.payloadBytes,
     createdByProfileId: record.actor.profileId,
     updatedByProfileId: record.actor.profileId,
-  }).returning({ draftId: workshopAuthoringDrafts.draftId });
+  }).returning({ draftId: workshopAuthoringDrafts.draftId }));
   if (!createdDraft) {
     throw new Error('Rejected revision Draft insert returned no row');
   }
 
-  const [transferredAllocation] = await transaction.update(
+  const [transferredAllocation] = yield* awaitPort(transaction.update(
     workshopUnpublishedQuotaAllocations,
   ).set({
     workItemId: createdWorkflow.workItemId,
@@ -525,25 +539,25 @@ async function createDraftFromRejectedSubmissionInSavepoint(
     eq(workshopUnpublishedQuotaAllocations.workItemId, sourceWorkflow.workItemId),
   )).returning({
     packageRecordId: workshopUnpublishedQuotaAllocations.packageRecordId,
-  });
+  }));
   if (!transferredAllocation) {
     throw new Error('Rejected revision quota allocation transfer returned no row');
   }
 
   if (privateSources.length > 0) {
-    await transaction.insert(workshopDraftPrivateImageReferences).values(
+    yield* awaitPort(transaction.insert(workshopDraftPrivateImageReferences).values(
       privateSources.map((source) => ({
         draftId: createdDraft.draftId,
         assetId: source.assetId,
         privateObjectId: source.privateObjectId,
         packageRecordId: lockedPackage.packageRecordId,
       })),
-    );
+    ));
   }
 
   // The revision binds the submission's Regex/script resources by reference;
   // the submission keeps its own bindings.
-  await syncDraftEntryContentReferences(transaction, {
+  yield* syncDraftEntryContentReferences(transaction, {
     draftId: createdDraft.draftId,
     packageRecordId: lockedPackage.packageRecordId,
     before: new Map(),
@@ -558,25 +572,21 @@ async function createDraftFromRejectedSubmissionInSavepoint(
     revision: 0,
     createdAt: createdWorkflow.createdAt.toISOString(),
   }, true);
-}
+});
 
 /**
  * Atomically restores one editable Draft from an immutable rejected submission.
  * A nested transaction contains database-trigger failures so callers receive a
  * safe infrastructure outcome without leaving their request transaction aborted.
  */
-export const createDraftFromRejectedSubmission: CreateDraftFromRejectedSubmission = async (
+export const createDraftFromRejectedSubmission: CreateDraftFromRejectedSubmission = (
   transaction,
   record,
-) => {
-  try {
-    return await transaction.transaction((savepoint) => (
-      createDraftFromRejectedSubmissionInSavepoint(savepoint, record)
-    ));
-  } catch (cause) {
-    return failure('REJECTED_REVISION_INFRASTRUCTURE_FAILED', cause);
-  }
-};
+) => runPromise(inTransaction(transaction, (savepoint) => (
+  createDraftFromRejectedSubmissionInSavepoint(savepoint, record)
+)).pipe(
+  Effect.catch((cause) => Effect.succeed(failure('REJECTED_REVISION_INFRASTRUCTURE_FAILED', cause))),
+));
 
 const reviewReadPersistence = createDrizzleWorkshopReviewReadPersistence();
 
@@ -584,64 +594,66 @@ const reviewReadPersistence = createDrizzleWorkshopReviewReadPersistence();
  * Authoring owns the rejected-submission-to-Draft mutation, including its
  * author-visible CAS token. Review contributes only the immutable rejection read.
  */
-export async function createAuthorRejectedRevision(
+export function createAuthorRejectedRevision(
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
   command: CreateAuthorRejectedRevisionRequestCommandV1,
   generateId: () => string = uuidV7,
 ) {
-  const rejection = await readReviewSubmissionRejection(
-    reviewReadPersistence,
-    actor,
-    transaction,
-    command.submissionId,
-  );
-  if (!authorRejectionCasTokenMatches(rejection, command.revisionCasToken)) {
-    throw reviewFailure(
-      'REVIEW_REVISION_CONFLICT',
-      'The author rejection CAS token is stale',
+  return runPromise(Effect.gen(function* () {
+    const rejection = yield* readReviewSubmissionRejection(
+      reviewReadPersistence,
+      actor,
+      transaction,
+      command.submissionId,
     );
-  }
-  const created = await createDraftFromRejectedSubmission(transaction, {
-    actor,
-    submissionId: command.submissionId,
-    expectedSnapshotHash: rejection.snapshotHash,
-    workItemId: generateId(),
-    draftId: generateId(),
-  });
-  if (!created.ok) {
-    const code = created.code;
-    if (code === 'SUBMISSION_NOT_FOUND') {
-      throw reviewFailure('SUBMISSION_NOT_FOUND');
+    if (!authorRejectionCasTokenMatches(rejection, command.revisionCasToken)) {
+      throw reviewFailure(
+        'REVIEW_REVISION_CONFLICT',
+        'The author rejection CAS token is stale',
+      );
     }
-    if (code === 'SUBMISSION_SNAPSHOT_CONFLICT') {
-      throw reviewFailure('SUBMISSION_SNAPSHOT_CONFLICT');
+    const created = yield* awaitPort(createDraftFromRejectedSubmission(transaction, {
+      actor,
+      submissionId: command.submissionId,
+      expectedSnapshotHash: rejection.snapshotHash,
+      workItemId: generateId(),
+      draftId: generateId(),
+    }));
+    if (!created.ok) {
+      const code = created.code;
+      if (code === 'SUBMISSION_NOT_FOUND') {
+        throw reviewFailure('SUBMISSION_NOT_FOUND');
+      }
+      if (code === 'SUBMISSION_SNAPSHOT_CONFLICT') {
+        throw reviewFailure('SUBMISSION_SNAPSHOT_CONFLICT');
+      }
+      if (code === 'REJECTED_REVISION_FORBIDDEN') {
+        throw reviewFailure('SUBMISSION_NOT_FOUND');
+      }
+      if (
+        code === 'SUBMISSION_NOT_REJECTED'
+        || code === 'REJECTED_REVISION_CONFLICT'
+        || code === 'MUTABLE_DRAFT_QUOTA_EXCEEDED'
+      ) {
+        throw reviewFailure('REVIEW_REVISION_CONFLICT');
+      }
+      throw reviewFailure(
+        code === 'SUBMISSION_DATA_INVALID'
+          ? 'REVIEW_DATA_INTEGRITY_FAILED'
+          : 'REVIEW_INFRASTRUCTURE_FAILED',
+        undefined, { cause: created.cause },
+      );
     }
-    if (code === 'REJECTED_REVISION_FORBIDDEN') {
-      throw reviewFailure('SUBMISSION_NOT_FOUND');
-    }
-    if (
-      code === 'SUBMISSION_NOT_REJECTED'
-      || code === 'REJECTED_REVISION_CONFLICT'
-      || code === 'MUTABLE_DRAFT_QUOTA_EXCEEDED'
-    ) {
-      throw reviewFailure('REVIEW_REVISION_CONFLICT');
-    }
-    throw reviewFailure(
-      code === 'SUBMISSION_DATA_INVALID'
-        ? 'REVIEW_DATA_INTEGRITY_FAILED'
-        : 'REVIEW_INFRASTRUCTURE_FAILED',
-      undefined, { cause: created.cause },
-    );
-  }
-  return Object.freeze({
-    value: projectAuthorRejectedRevisionTransport(
-      rejectedRevisionReadModelSchemaV1.parse({
-        ...created.value,
-        reason: rejection.reason,
-        feedback: rejection.feedback,
-      }),
-    ),
-    changed: created.changed,
-  });
+    return Object.freeze({
+      value: projectAuthorRejectedRevisionTransport(
+        rejectedRevisionReadModelSchemaV1.parse({
+          ...created.value,
+          reason: rejection.reason,
+          feedback: rejection.feedback,
+        }),
+      ),
+      changed: created.changed,
+    });
+  }));
 }

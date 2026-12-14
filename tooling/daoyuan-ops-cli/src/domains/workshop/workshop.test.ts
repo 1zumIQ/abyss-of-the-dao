@@ -9,6 +9,7 @@ import packageCreate from './package/create';
 import draftGet from './draft/get';
 import entryImport from './draft/entry/import';
 import draftSubmit from './draft/submit';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const draft = '01890d57-02d8-7cc1-98a1-000000000001';
 const submission = '01890d57-02d8-7cc1-98a1-000000000002';
@@ -80,9 +81,9 @@ describe('Workshop CLI operations', () => {
     const remote = server();
     const { context } = await createTestCapabilityContext({}, { environment });
     const input = { target: 'preview' as const, type: 'mod' as const, slug: 'native', displayName: 'Native', clientRequestId: draft, apply: false };
-    await packageCreate.run(input, context);
+    await runPromise(packageCreate.run(input, context));
     expect(remote.mutations()).toEqual([]);
-    const result = await packageCreate.run({ ...input, apply: true }, context);
+    const result = await runPromise(packageCreate.run({ ...input, apply: true }, context));
     expect(remote.mutations()[0]?.body).toMatchObject({ data: { clientRequestId: draft, slug: 'native' } });
     expect(result.data).toMatchObject({ applied: true, draftId: draft, editorUrl: `https://preview.example.com/workshop/drafts/${draft}` });
   });
@@ -91,18 +92,18 @@ describe('Workshop CLI operations', () => {
     const remote = server();
     const { context } = await importContext();
     const input = { target: 'preview' as const, draft, expectedRevision: '0', file: 'native.json', apply: false };
-    await entryImport.run(input, context);
+    await runPromise(entryImport.run(input, context));
     expect(remote.mutations()).toEqual([]);
-    const saved = await entryImport.run({ ...input, apply: true }, context);
+    const saved = await runPromise(entryImport.run({ ...input, apply: true }, context));
     expect(remote.mutations().find(({ path }) => path.endsWith('/content'))?.body).toMatchObject({ content, enabled: false });
     expect(remote.mutations().find(({ path }) => path.endsWith('/entries/import'))?.body).toMatchObject({
       schemaVersion: 3, data: { expectedRevision: 0, mode: 'append', entries: [], resourceAttachments: [{ uploadIntentId: upload, enabled: false }] },
     });
     expect(saved.data).toMatchObject({ revision: 1, entries: [summary] });
-    const read = await draftGet.run({ target: 'preview', draft, scriptReview: false, diff: false, validationFindings: false }, context);
+    const read = await runPromise(draftGet.run({ target: 'preview', draft, scriptReview: false, diff: false, validationFindings: false }, context));
     expect(read.data).toMatchObject({ entries: [summary] });
     const writesBeforeRetry = remote.mutations();
-    await expect(entryImport.run({ ...input, apply: true }, context)).rejects.toThrow('at revision 1');
+    await expect(runPromise(entryImport.run({ ...input, apply: true }, context))).rejects.toThrow('at revision 1');
     expect(remote.mutations()).toEqual(writesBeforeRetry);
   });
 
@@ -110,7 +111,7 @@ describe('Workshop CLI operations', () => {
     const remote = server();
     remote.state.refuseImport = true;
     const { context } = await importContext();
-    await expect(entryImport.run({ target: 'preview', draft, expectedRevision: '0', file: 'native.json', apply: true }, context)).rejects.toThrow('HTTP 409');
+    await expect(runPromise(entryImport.run({ target: 'preview', draft, expectedRevision: '0', file: 'native.json', apply: true }, context))).rejects.toThrow('HTTP 409');
     expect(remote.mutations()).toContainEqual(expect.objectContaining({
       method: 'POST', path: `/workshop/api/assets/upload-intents/${upload}/cancel`,
     }));
@@ -119,7 +120,7 @@ describe('Workshop CLI operations', () => {
   it('keeps exact native source in its artifact and reports compact entry identity', async () => {
     server();
     const { context } = await createTestCapabilityContext({}, { environment });
-    const result = await draftGet.run({ target: 'preview', draft, entryId, scriptReview: false, diff: false, validationFindings: false }, context);
+    const result = await runPromise(draftGet.run({ target: 'preview', draft, entryId, scriptReview: false, diff: false, validationFindings: false }, context));
     const artifact = JSON.parse(await readFile(join(context.repositoryRoot, result.artifactPath!), 'utf8'));
     expect(artifact.entry.content.content).toBe('fetch("https://example.com/?text=native");');
     expect((result.data as { entry: object }).entry).not.toHaveProperty('content');
@@ -128,7 +129,7 @@ describe('Workshop CLI operations', () => {
   it('exports an editable relations section without losing unrelated dependencies or conflicts', async () => {
     server();
     const { context } = await createTestCapabilityContext({}, { environment });
-    const result = await draftGet.run({ target: 'preview', draft, section: 'relations', scriptReview: false, diff: false, validationFindings: false }, context);
+    const result = await runPromise(draftGet.run({ target: 'preview', draft, section: 'relations', scriptReview: false, diff: false, validationFindings: false }, context));
     const value = JSON.parse(await readFile(join(context.repositoryRoot, result.artifactPath!), 'utf8'));
     expect(value).toEqual({
       dependencies: { 'daoyuan.regex.workshop_character_injection': '*', 'mod:test.required': '^1.0.0' },
@@ -141,12 +142,12 @@ describe('Workshop CLI operations', () => {
     const remote = server();
     const { context } = await createTestCapabilityContext({}, { environment });
     const input = { target: 'preview' as const, draft, expectedRevision: '0', apply: false };
-    await draftSubmit.run(input, context);
+    await runPromise(draftSubmit.run(input, context));
     expect(remote.mutations()).toEqual([]);
-    const result = await draftSubmit.run({ ...input, apply: true }, context);
+    const result = await runPromise(draftSubmit.run({ ...input, apply: true }, context));
     expect(result.data).toMatchObject({ submissionId: submission, reviewUrl: `https://preview.example.com/workshop/review/submissions/${submission}` });
     remote.state.revision = 1;
-    await expect(draftSubmit.run({ ...input, apply: true }, context)).rejects.toThrow('at revision 1');
+    await expect(runPromise(draftSubmit.run({ ...input, apply: true }, context))).rejects.toThrow('at revision 1');
     expect(remote.mutations()).toHaveLength(1);
   });
 });

@@ -32,7 +32,9 @@ import {
   recomputeRegistryCardManifestDriftV1,
 } from './card-manifest-drift';
 import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
+import * as Effect from 'effect/Effect';
 import { serviceError } from './service-failure';
+import { awaitPort, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 const WORKSHOP_REGISTRY_RENEWAL_WINDOW_MILLISECONDS = 24 * 60 * 60 * 1_000;
 
@@ -251,10 +253,10 @@ function assertPackageDependencyTargets(
   }
 }
 
-async function validateCardManifestDrift(
+const validateCardManifestDrift = Effect.fn('registry.publication.validate-card-manifest-drift')(function* (
   target: NormalizedCardManifestSet,
   currentIndex: RegistryIndex | null,
-): Promise<void> {
+): Effect.fn.Return<void, unknown> {
   try {
     if (currentIndex === null || currentIndex.packages.length === 0) {
       for (const manifest of target.manifests) {
@@ -272,19 +274,20 @@ async function validateCardManifestDrift(
     throw catalogError(error);
   }
 
-  try {
-    await recomputeRegistryCardManifestDriftV1(
-      target.manifests,
-      currentIndex,
-    );
-  } catch (error) {
-    const code = error instanceof RegistryCardManifestDriftError
-      && error.code === 'REGISTRY_CARD_MANIFEST_DRIFT_INCOMPATIBLE'
-      ? 'REGISTRY_MAINTENANCE_DRIFT_INCOMPATIBLE'
-      : 'REGISTRY_MAINTENANCE_DRIFT_RECOMPUTATION_FAILED';
-    throw new WorkshopRegistryMaintenanceError(code, { cause: error });
-  }
-}
+  yield* recomputeRegistryCardManifestDriftV1(
+    target.manifests,
+    currentIndex,
+  ).pipe(
+    Effect.catchDefect(Effect.fail),
+    Effect.mapError((error) => {
+      const code = error instanceof RegistryCardManifestDriftError
+        && error.code === 'REGISTRY_CARD_MANIFEST_DRIFT_INCOMPATIBLE'
+        ? 'REGISTRY_MAINTENANCE_DRIFT_INCOMPATIBLE'
+        : 'REGISTRY_MAINTENANCE_DRIFT_RECOMPUTATION_FAILED';
+      return new WorkshopRegistryMaintenanceError(code, { cause: error });
+    }),
+  );
+});
 
 function maintenanceIdempotencyPrefix(
   kind: 'card-manifests' | 'snapshot-renewal',
@@ -297,12 +300,12 @@ function maintenanceIdempotencyPrefix(
   );
 }
 
-export async function revalidateQueuedCardManifestDrift(input: Readonly<{
+export const revalidateQueuedCardManifestDrift = Effect.fn('registry.publication.revalidate-queued-card-manifest-drift')(function* (input: Readonly<{
   idempotencyKey: string;
   target: NormalizedCardManifestSet;
   headDescriptorHash: string | null;
   currentIndex: RegistryIndex | null;
-}>): Promise<void> {
+}>): Effect.fn.Return<void, unknown> {
   const { idempotencyKey, target, headDescriptorHash, currentIndex } = input;
   const prefix = maintenanceIdempotencyPrefix(
     'card-manifests', headDescriptorHash ?? 'bootstrap', target.hash,
@@ -310,25 +313,25 @@ export async function revalidateQueuedCardManifestDrift(input: Readonly<{
   // Preparation proved compatibility against the head locked into this key.
   // Redrive can compose against a newer head containing additional releases.
   if (idempotencyKey.startsWith(`${prefix}:retry:`)) return;
-  try {
-    await validateCardManifestDrift(target, currentIndex);
-  } catch (cause) {
-    if (!(cause instanceof WorkshopRegistryMaintenanceError)) throw cause;
-    throw serviceError(
-      cause.code,
-      'source_integrity',
-      cause.code === 'REGISTRY_MAINTENANCE_DRIFT_RECOMPUTATION_FAILED',
-      'Queued CardManifest changes could not be verified against the current Registry',
-      { cause },
-    );
-  }
-}
+  yield* validateCardManifestDrift(target, currentIndex).pipe(
+    Effect.catchDefect(Effect.fail),
+    Effect.mapError((cause) => cause instanceof WorkshopRegistryMaintenanceError
+      ? serviceError(
+        cause.code,
+        'source_integrity',
+        cause.code === 'REGISTRY_MAINTENANCE_DRIFT_RECOMPUTATION_FAILED',
+        'Queued CardManifest changes could not be verified against the current Registry',
+        { cause },
+      )
+      : cause),
+  );
+});
 
-async function publishPreparedRequest(
+const publishPreparedRequest = Effect.fn('registry.publication.publish-prepared-request')(function* (
   publication: WorkshopRegistryMaintenancePublicationPort,
   prepared: RegistryMaintenancePreparedRequestV1,
-): Promise<Extract<RegistryQueueWriteResult, { status: 'succeeded' }>> {
-  const result = await publication.publishRequest(prepared.requestId);
+): Effect.fn.Return<Extract<RegistryQueueWriteResult, { status: 'succeeded' }>, unknown> {
+  const result = yield* awaitPort(publication.publishRequest(prepared.requestId));
   if (result.status === 'failed') {
     throw new WorkshopRegistryMaintenanceError(
       'REGISTRY_MAINTENANCE_PUBLICATION_FAILED',
@@ -339,7 +342,7 @@ async function publishPreparedRequest(
     throw new WorkshopRegistryMaintenanceError('REGISTRY_MAINTENANCE_REQUEST_DIVERGED');
   }
   return result;
-}
+});
 
 function isRenewalDue(
   base: CurrentRegistryMaintenanceBaseV1,
@@ -349,11 +352,11 @@ function isRenewalDue(
     <= WORKSHOP_REGISTRY_RENEWAL_WINDOW_MILLISECONDS;
 }
 
-async function publishSnapshotRenewal(
+const publishSnapshotRenewal = Effect.fn('registry.publication.publish-snapshot-renewal')(function* (
   publication: WorkshopRegistryMaintenancePublicationPort,
   base: CurrentRegistryMaintenanceBaseV1,
-): Promise<RegistryMaintenanceExecutionV1> {
-  const prepared = await publication.prepareMaintenanceRequest({
+): Effect.fn.Return<RegistryMaintenanceExecutionV1, unknown> {
+  const prepared = yield* awaitPort(publication.prepareMaintenanceRequest({
     idempotencyPrefix: maintenanceIdempotencyPrefix(
       'snapshot-renewal',
       base.descriptorHash,
@@ -368,8 +371,8 @@ async function publishSnapshotRenewal(
         byteLength: base.verifiedIndex.identity.byteLength,
       },
     }),
-  });
-  const published = await publishPreparedRequest(publication, prepared);
+  }));
+  const published = yield* publishPreparedRequest(publication, prepared);
   return Object.freeze({
     action: Object.freeze({
       kind: 'snapshot_renewal',
@@ -378,19 +381,17 @@ async function publishSnapshotRenewal(
       recovery: published.recovery,
     }),
   });
-}
+});
 
 export function createWorkshopRegistryMaintenanceService(
   options: CreateWorkshopRegistryMaintenanceServiceOptions,
 ): WorkshopRegistryMaintenanceService {
   const now = options.now ?? (() => new Date().toISOString());
 
-  async function runCardManifestReconciliation(): Promise<
-    RegistryMaintenanceExecutionV1
-  > {
-    const observedBase = await options.publication.readMaintenanceBase();
+  const runCardManifestReconciliation = Effect.fn('registry.publication.run-card-manifest-reconciliation')(function* (): Effect.fn.Return<RegistryMaintenanceExecutionV1, unknown> {
+    const observedBase = yield* awaitPort(options.publication.readMaintenanceBase());
     const target = createRegistryCardManifestSetV1(
-      await options.loadCardManifests(),
+      (yield* awaitPort(options.loadCardManifests())),
     );
     const observedAtEpochMilliseconds = Date.parse(now());
     const base = observedBase.kind === 'current'
@@ -404,14 +405,14 @@ export function createWorkshopRegistryMaintenanceService(
       : null;
 
     if (current?.hash !== target.hash) {
-      await validateCardManifestDrift(
+      yield* validateCardManifestDrift(
         target,
         base.kind === 'current' ? base.verifiedIndex.current : null,
       );
       const sourceChangedAt = base.kind === 'current'
         ? base.descriptor.createdAt
         : BOOTSTRAP_SOURCE_CHANGED_AT;
-      const prepared = await options.publication.prepareMaintenanceRequest({
+      const prepared = yield* awaitPort(options.publication.prepareMaintenanceRequest({
         idempotencyPrefix: maintenanceIdempotencyPrefix(
           'card-manifests',
           base.kind === 'current' ? base.descriptorHash : 'bootstrap',
@@ -425,8 +426,8 @@ export function createWorkshopRegistryMaintenanceService(
           kind: 'card_manifests_changed',
           cardManifests: [...target.manifests],
         }),
-      });
-      const published = await publishPreparedRequest(options.publication, prepared);
+      }));
+      const published = yield* publishPreparedRequest(options.publication, prepared);
       return Object.freeze({
         action: Object.freeze({
           kind: 'card_manifests_changed',
@@ -446,12 +447,10 @@ export function createWorkshopRegistryMaintenanceService(
     return Object.freeze({
       action: Object.freeze({ kind: 'none', reason: 'current' }),
     });
-  }
+  });
 
-  async function runScheduledMaintenance(): Promise<
-    RegistryMaintenanceExecutionV1
-  > {
-    const observedBase = await options.publication.readMaintenanceBase();
+  const runScheduledMaintenance = Effect.fn('registry.publication.run-scheduled-maintenance')(function* (): Effect.fn.Return<RegistryMaintenanceExecutionV1, unknown> {
+    const observedBase = yield* awaitPort(options.publication.readMaintenanceBase());
     if (observedBase.kind === 'empty') {
       return Object.freeze({
         action: Object.freeze({ kind: 'none', reason: 'registry_empty' }),
@@ -467,11 +466,11 @@ export function createWorkshopRegistryMaintenanceService(
         action: Object.freeze({ kind: 'none', reason: 'descriptor_fresh' }),
       });
     }
-    return publishSnapshotRenewal(options.publication, base);
-  }
+    return yield* publishSnapshotRenewal(options.publication, base);
+  });
 
   return Object.freeze({
-    runCardManifestReconciliation,
-    runScheduledMaintenance,
+    runCardManifestReconciliation: promiseFunction(runCardManifestReconciliation),
+    runScheduledMaintenance: promiseFunction(runScheduledMaintenance),
   });
 }

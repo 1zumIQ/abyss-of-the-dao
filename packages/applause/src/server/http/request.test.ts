@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/content/character/registry';
 import { APPLAUSE_MAX_BATCH_CHARACTERS, APPLAUSE_MAX_BATCH_DELTA } from '@daoyuan/applause/domain';
 import { APPLAUSE_SCHEMA_VERSION } from '@daoyuan/applause/protocol';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { parseApplausePostRequest, parseApplauseQuotaRequest } from './request';
+
+const parsePost = (request: Request) => runPromise(parseApplausePostRequest(request));
 
 const characterId = ACTIVE_APPLAUSE_CHARACTERS[0].characterId;
 
@@ -18,7 +21,7 @@ function post(body: BodyInit | null, headers: HeadersInit = { 'Content-Type': 'a
 describe('parseApplausePostRequest', () => {
   it('accepts the current envelope and preserves request order', async () => {
     const secondId = ACTIVE_APPLAUSE_CHARACTERS[1].characterId;
-    const parsed = await parseApplausePostRequest(post(JSON.stringify({
+    const parsed = await parsePost(post(JSON.stringify({
       schemaVersion: APPLAUSE_SCHEMA_VERSION,
       data: {
         increments: [
@@ -41,11 +44,11 @@ describe('parseApplausePostRequest', () => {
   });
 
   it('rejects the retired flat v1 body and strips additive unknown fields', async () => {
-    await expect(parseApplausePostRequest(post(JSON.stringify({
+    await expect(parsePost(post(JSON.stringify({
       schemaVersion: 1,
       increments: [{ characterId, delta: 1 }],
     })))).resolves.toMatchObject({ ok: false, status: 400 });
-    await expect(parseApplausePostRequest(post(JSON.stringify({
+    await expect(parsePost(post(JSON.stringify({
       schemaVersion: APPLAUSE_SCHEMA_VERSION,
       data: { increments: [{ characterId, delta: 1, futureIncrementField: true }] },
       futureRootField: true,
@@ -61,7 +64,7 @@ describe('parseApplausePostRequest', () => {
 
   it('accepts exactly 100 total delta and rejects 101 without changing schema version', async () => {
     const secondId = ACTIVE_APPLAUSE_CHARACTERS[1].characterId;
-    await expect(parseApplausePostRequest(post(JSON.stringify({
+    await expect(parsePost(post(JSON.stringify({
       schemaVersion: APPLAUSE_SCHEMA_VERSION,
       data: {
         increments: [
@@ -70,7 +73,7 @@ describe('parseApplausePostRequest', () => {
         ],
       },
     })))).resolves.toMatchObject({ ok: true, totalDelta: 100 });
-    await expect(parseApplausePostRequest(post(JSON.stringify({
+    await expect(parsePost(post(JSON.stringify({
       schemaVersion: APPLAUSE_SCHEMA_VERSION,
       data: {
         increments: [
@@ -82,7 +85,7 @@ describe('parseApplausePostRequest', () => {
   });
 
   it('takes the character and delta caps from the Applause domain', async () => {
-    const write = (increments: Array<{ characterId: number; delta: number }>) => parseApplausePostRequest(post(
+    const write = (increments: Array<{ characterId: number; delta: number }>) => parsePost(post(
       JSON.stringify({ schemaVersion: APPLAUSE_SCHEMA_VERSION, data: { increments } }),
     ));
     const ones = (count: number) => ACTIVE_APPLAUSE_CHARACTERS
@@ -108,12 +111,12 @@ describe('parseApplausePostRequest', () => {
   ])('rejects media type %s and encoding %s', async (contentType, encoding) => {
     const headers: Record<string, string> = { 'Content-Type': contentType };
     if (encoding) headers['Content-Encoding'] = encoding;
-    const parsed = await parseApplausePostRequest(post('{}', headers));
+    const parsed = await parsePost(post('{}', headers));
     expect(parsed).toMatchObject({ ok: false, status: 415, code: 'UNSUPPORTED_MEDIA_TYPE' });
   });
 
   it('rejects content length before reading and cancels a 4097-byte stream', async () => {
-    expect(await parseApplausePostRequest(post('{}', {
+    expect(await parsePost(post('{}', {
       'Content-Type': 'application/json',
       'Content-Length': '4097',
     }))).toMatchObject({ ok: false, status: 413 });
@@ -127,20 +130,20 @@ describe('parseApplausePostRequest', () => {
         cancelled = true;
       },
     });
-    expect(await parseApplausePostRequest(post(body))).toMatchObject({ ok: false, status: 413 });
+    expect(await parsePost(post(body))).toMatchObject({ ok: false, status: 413 });
     expect(cancelled).toBe(true);
   });
 
   it('rejects invalid UTF-8, shape, duplicate ids and hard limits', async () => {
-    expect(await parseApplausePostRequest(post(new Uint8Array([0xff])))).toMatchObject({ ok: false, status: 400 });
-    expect(await parseApplausePostRequest(post(JSON.stringify({ schemaVersion: APPLAUSE_SCHEMA_VERSION, data: { increments: [] }, extra: true })))).toMatchObject({ ok: false, status: 400 });
-    expect(await parseApplausePostRequest(post(JSON.stringify({
+    expect(await parsePost(post(new Uint8Array([0xff])))).toMatchObject({ ok: false, status: 400 });
+    expect(await parsePost(post(JSON.stringify({ schemaVersion: APPLAUSE_SCHEMA_VERSION, data: { increments: [] }, extra: true })))).toMatchObject({ ok: false, status: 400 });
+    expect(await parsePost(post(JSON.stringify({
       schemaVersion: APPLAUSE_SCHEMA_VERSION,
       data: {
         increments: [{ characterId, delta: 1 }, { characterId, delta: 1 }],
       },
     })))).toMatchObject({ ok: false, status: 400 });
-    expect(await parseApplausePostRequest(post(JSON.stringify({
+    expect(await parsePost(post(JSON.stringify({
       schemaVersion: APPLAUSE_SCHEMA_VERSION,
       data: {
         increments: [
@@ -149,7 +152,7 @@ describe('parseApplausePostRequest', () => {
         ],
       },
     })))).toMatchObject({ ok: false, status: 413 });
-    expect(await parseApplausePostRequest(post(JSON.stringify({
+    expect(await parsePost(post(JSON.stringify({
       schemaVersion: 4,
       data: { increments: [{ characterId, delta: 1 }] },
     })))).toMatchObject({ ok: false, status: 400 });

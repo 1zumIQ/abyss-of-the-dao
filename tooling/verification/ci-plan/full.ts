@@ -13,17 +13,26 @@ type Workload = {
   combined?: boolean;
 };
 
-// Start long suites first. Playwright arguments must reach both the
-// dry run and execution so that each shard has its own Turbo hash.
-const wikiShards = 2;
+// Start long suites first. Playwright arguments must reach both the dry run
+// and execution so that each job has its own Turbo hash. Each Wiki suite is a
+// task of its own that hashes only the zones it starts, so a change replays
+// only the suites whose runtime it reaches.
+const wikiSuite = (suite: string, workers: number): Workload => ({
+  name: `Wiki ${suite}`,
+  tasks: [`test:wiki-${suite}`],
+  browsers: 'chromium',
+  args: [
+    '--no-deps', `--workers=${workers}`, '--grep-invert', '@performance-budget',
+    ...(suite === 'layout' || suite === 'routing' ? ['--fully-parallel'] : []),
+  ],
+});
 export const fullWorkloads: Workload[] = [
-  ...Array.from({ length: wikiShards }, (_, index): Workload => ({
-    name: `Wiki apps (${index + 1}/${wikiShards})`,
-    tasks: ['test:wiki-apps'],
-    history: true,
-    runner: 'jog-4vcpu',
-    browsers: 'chromium',
-    args: ['--no-deps', '--workers=3', '--grep-invert', '@performance-budget', `--shard=${index + 1}/${wikiShards}`],
+  // Four cores leave capacity for the zones and the signed Workshop fixture.
+  { ...wikiSuite('cross-zone', 3), runner: 'jog-4vcpu', history: true },
+  // Each Wiki server serves hundreds of modules per fresh document. Keep
+  // two browsers per server and distribute long specs across both workers.
+  ...['pages', 'routing', 'layout'].map((suite): Workload => ({
+    ...wikiSuite(suite, 2), runner: 'jog-4vcpu', history: true,
   })),
   {
     name: 'Capabilities',
@@ -33,6 +42,8 @@ export const fullWorkloads: Workload[] = [
     runner: 'jog-4vcpu',
     concurrency: 2,
   },
+  // Self-contained fixtures start no server.
+  wikiSuite('fixtures', 2),
   { name: 'Workshop Cloudflare preview', tasks: ['test:e2e:cloudflare-preview:default'], browsers: 'chromium webkit' },
   { name: 'Auth', tasks: ['test:auth-cookie-flow', 'test:auth-dpop-flow'], browsers: 'chromium webkit' },
   {
@@ -50,7 +61,7 @@ export const fullWorkloads: Workload[] = [
   { name: 'Native lint smoke', tasks: ['test:smoke:native-lint'], shareWith: 'Character Creator' },
 ];
 
-// Skip whole dry runs (including both Wiki shards) when none of their
+// Skip whole dry runs when none of their
 // targets changed. Bare names such as "build" still need package resolution.
 export function selectedWorkloads(affected?: ReadonlySet<string>): Workload[] {
   if (!affected) return fullWorkloads;
@@ -84,6 +95,19 @@ export function turboArgs(job: Workload): string[] {
   return [...job.tasks, `--concurrency=${job.concurrency ?? 1}`, '--output-logs=new-only',
     ...(job.combined ? ['--continue=dependencies-successful'] : []),
     ...(job.args ? ['--', ...job.args] : [])];
+}
+
+// Jobs with identical Turbo options can share a dry run. Keep each job's
+// verification budget and execution decision independent.
+export function dryRunGroups(jobs: readonly Workload[]): Workload[][] {
+  const groups = new Map<string, Workload[]>();
+  for (const job of jobs) {
+    const key = JSON.stringify([job.preview, turboArgs({ ...job, tasks: [] })]);
+    const group = groups.get(key);
+    if (group) group.push(job);
+    else groups.set(key, [job]);
+  }
+  return [...groups.values()];
 }
 
 // Resolve bare task names against the current graph, including requested

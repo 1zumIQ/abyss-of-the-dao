@@ -4,9 +4,9 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 
 import { readSentryUploadConfiguration, recordSentryRelease, SENTRY_SOURCE_MAPS_ENV, uploadSentrySourceMaps } from '@daoyuan/cli/sentry';
+import { previewOrigin } from '@daoyuan/cli/target';
 import { parseSentryDsn } from '@daoyuan/monitoring/sentry';
 import {
-  DEFAULT_SCRIPT_PREVIEW_APP_ORIGIN,
   DEFAULT_SCRIPT_PROD_APP_ORIGIN,
   WORKSHOP_DYMOD_PUBLIC_KEY_REGISTRY_ENV,
   type ScriptChannel,
@@ -109,7 +109,7 @@ export function resolveScriptReleaseArgs(request: ScriptReleaseRequest): Release
   const channel = parseChannel(request.channel);
   const canonicalOrigin = request.canonicalOrigin ?? (channel === 'prod'
     ? DEFAULT_SCRIPT_PROD_APP_ORIGIN
-    : DEFAULT_SCRIPT_PREVIEW_APP_ORIGIN);
+    : previewOrigin());
   const appOrigin = request.appOrigin ?? (channel === 'prod'
     ? DEFAULT_SCRIPT_PROD_APP_ORIGIN
     : undefined);

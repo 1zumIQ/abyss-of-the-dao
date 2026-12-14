@@ -58,7 +58,6 @@ it('settles the validation run in a single execute step', async () => {
   });
   expect(harness.stepNames()).toEqual(['execute validation run']);
   expect(order).toEqual(['execute']);
-  expect(service.executeValidationAttempt).toHaveBeenCalledTimes(1);
   expect(service.executeValidationAttempt).toHaveBeenCalledWith(
     validationWorkflowTestRunId,
     instanceId,

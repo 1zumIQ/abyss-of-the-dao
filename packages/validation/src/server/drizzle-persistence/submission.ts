@@ -41,6 +41,8 @@ import {
   sql,
 } from 'drizzle-orm';
 import { v7 as uuidV7 } from 'uuid';
+import * as Effect from 'effect/Effect';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import {
   assertValidationSnapshotIdentityMatchesRow,
@@ -97,41 +99,41 @@ function requiredUsageProfileIds(
 }
 
 /** The ledgers a package's quota touches: required profiles and every private image owner. */
-async function readUsageLedgerProfileIds(
+const readUsageLedgerProfileIds = Effect.fn('validation.read-usage-ledger-profile-ids')(function* (
   transaction: WorkshopDatabaseTransaction,
   packageRecordId: string,
   requiredProfileIds: readonly string[],
-): Promise<readonly string[]> {
-  const objectOwners = await transaction.selectDistinct({
+): Effect.fn.Return<readonly string[], unknown> {
+  const objectOwners = yield* awaitPort(transaction.selectDistinct({
     profileId: workshopPrivateImageObjects.ownerProfileId,
   }).from(workshopPrivateImageObjects).where(eq(
     workshopPrivateImageObjects.packageRecordId,
     packageRecordId,
-  ));
+  )));
   return [...new Set([
     ...requiredProfileIds,
     ...objectOwners.map(({ profileId }) => profileId),
   ])].sort(compareBinaryText);
-}
+});
 
-async function lockUsageLedgers(
+const lockUsageLedgers = Effect.fn('validation.lock-usage-ledgers')(function* (
   transaction: WorkshopDatabaseTransaction,
   packageRecordId: string,
   requiredProfileIds: readonly string[],
-): Promise<LockedSubmissionTarget['lockedUsageLedgers'] | null> {
-  const profileIds = await readUsageLedgerProfileIds(
+): Effect.fn.Return<LockedSubmissionTarget['lockedUsageLedgers'] | null, unknown> {
+  const profileIds = yield* readUsageLedgerProfileIds(
     transaction,
     packageRecordId,
     requiredProfileIds,
   );
   if (profileIds.length === 0) return Object.freeze([]);
-  const usages = await transaction.select({
+  const usages = yield* awaitPort(transaction.select({
     profileId: workshopProfileUsage.profileId,
     unpublishedContentBytes: workshopProfileUsage.unpublishedContentBytes,
   }).from(workshopProfileUsage).where(inArray(
     workshopProfileUsage.profileId,
     profileIds,
-  )).orderBy(asc(workshopProfileUsage.profileId)).for('update');
+  )).orderBy(asc(workshopProfileUsage.profileId)).for('update'));
   if (
     usages.length !== profileIds.length
     || usages.some((usage, index) => usage.profileId !== profileIds[index])
@@ -139,16 +141,16 @@ async function lockUsageLedgers(
     return null;
   }
   return Object.freeze(usages);
-}
+});
 
 type SubmissionRow = typeof workshopSubmissions.$inferSelect;
 
-async function projectSubmittedVersion(
+const projectSubmittedVersion = Effect.fn('validation.project-submitted-version')(function* (
   transaction: WorkshopDatabaseTransaction,
   row: SubmissionRow,
   changed: boolean,
-): Promise<SubmittedVersionV1 | null> {
-  const [snapshot] = await transaction.select({
+): Effect.fn.Return<SubmittedVersionV1 | null, unknown> {
+  const [snapshot] = yield* awaitPort(transaction.select({
     ...validationSnapshotIdentitySelection,
     snapshotHash: workshopValidationSnapshots.snapshotHash,
     packageRecordId: workshopValidationSnapshots.packageRecordId,
@@ -161,7 +163,7 @@ async function projectSubmittedVersion(
   }).from(workshopValidationRuns).innerJoin(
     workshopValidationSnapshots,
     eq(workshopValidationSnapshots.snapshotId, workshopValidationRuns.snapshotId),
-  ).where(eq(workshopValidationRuns.validationRunId, row.validationRunId));
+  ).where(eq(workshopValidationRuns.validationRunId, row.validationRunId)));
   if (!snapshot) return null;
   try {
     const identity = decodeValidationSnapshotIdentity(snapshot);
@@ -187,7 +189,7 @@ async function projectSubmittedVersion(
   } catch {
     return null;
   }
-}
+});
 
 function sameTarget(
   target: LockedSubmissionTarget,
@@ -210,14 +212,14 @@ function sameTarget(
     && target.sourceDraftPayloadBytes === current.payloadBytes;
 }
 
-export async function beginSubmission(
+export const beginSubmission = Effect.fn('validation.begin-submission')(function* (
   { drafts }: DrizzleWorkshopValidationPersistenceOptions,
   transaction: WorkshopDatabaseTransaction,
   record: BeginValidationSubmissionRecord,
-): Promise<ValidationPersistenceResult<BeginValidationSubmissionResult>> {
-  const located = await drafts.locateDraft(transaction, record.draftId);
+): Effect.fn.Return<ValidationPersistenceResult<BeginValidationSubmissionResult>, unknown> {
+  const located = yield* awaitPort(drafts.locateDraft(transaction, record.draftId));
   if (!located) return failure('DRAFT_NOT_FOUND');
-  const packageRow = await drafts.lockDraftPackage(transaction, located);
+  const packageRow = yield* awaitPort(drafts.lockDraftPackage(transaction, located));
   if (
     !packageRow?.packageId
     || !hasWorkshopPackageMutationCapability(
@@ -230,25 +232,25 @@ export async function beginSubmission(
     return failure('DRAFT_NOT_FOUND');
   }
 
-  const usageLedgers = await lockUsageLedgers(
+  const usageLedgers = yield* lockUsageLedgers(
     transaction,
     packageRow.packageRecordId,
     requiredUsageProfileIds(packageRow.packageType, packageRow.ownerProfileId),
   );
   if (usageLedgers === null) return failure('SUBMISSION_CONFLICT');
 
-  const locked = await drafts.lockDraftWorkItem(transaction, located, packageRow);
+  const locked = yield* awaitPort(drafts.lockDraftWorkItem(transaction, located, packageRow));
   if (!locked) return failure('DRAFT_NOT_FOUND');
   const { workflow, draft } = locked;
   if (draft.revision !== record.expectedRevision) {
     return failure('DRAFT_REVISION_CONFLICT');
   }
 
-  const [existingSubmission] = await transaction.select().from(
+  const [existingSubmission] = yield* awaitPort(transaction.select().from(
     workshopSubmissions,
-  ).where(eq(workshopSubmissions.workItemId, workflow.workItemId));
+  ).where(eq(workshopSubmissions.workItemId, workflow.workItemId)));
   if (existingSubmission) {
-    const replay = await projectSubmittedVersion(
+    const replay = yield* projectSubmittedVersion(
       transaction,
       existingSubmission,
       false,
@@ -282,14 +284,14 @@ export async function beginSubmission(
     target,
   };
   return success(value);
-}
+});
 
-export async function loadSubmissionCandidate(
+export const loadSubmissionCandidate = Effect.fn('validation.load-submission-candidate')(function* (
   transaction: WorkshopDatabaseTransaction,
   record: LoadValidationSubmissionCandidateRecord,
-): Promise<ValidationPersistenceResult<ValidationSubmissionCandidate>> {
+): Effect.fn.Return<ValidationPersistenceResult<ValidationSubmissionCandidate>, unknown> {
   // Scan identity scalars; only the chosen run's report and envelopes are read.
-  const scanned = await transaction.select({
+  const scanned = yield* awaitPort(transaction.select({
     ...validationSnapshotIdentitySelection,
     validationRunId: workshopValidationRuns.validationRunId,
     status: workshopValidationRuns.status,
@@ -316,7 +318,7 @@ export async function loadSubmissionCandidate(
       workshopValidationRuns.rulesetVersion,
       record.registry.rulesetVersion,
     ),
-  )).orderBy(desc(workshopValidationRuns.createdAt));
+  )).orderBy(desc(workshopValidationRuns.createdAt)));
 
   let chosen: (typeof scanned)[number] | undefined;
   for (const row of scanned) {
@@ -335,7 +337,7 @@ export async function loadSubmissionCandidate(
     return failure('VALIDATION_RUN_STALE');
   }
 
-  const [candidateRow] = await transaction.select({
+  const [candidateRow] = yield* awaitPort(transaction.select({
     run: workshopValidationRuns,
     snapshotEnvelope: workshopValidationSnapshots.contentEnvelope,
     snapshotPayloadBytes: workshopValidationSnapshots.payloadBytes,
@@ -351,11 +353,11 @@ export async function loadSubmissionCandidate(
       workshopValidationSnapshots.snapshotId,
       workshopValidationRuns.snapshotId,
     ),
-  ).where(eq(workshopValidationRuns.validationRunId, chosen.validationRunId));
+  ).where(eq(workshopValidationRuns.validationRunId, chosen.validationRunId)));
   // The chosen run was removed between the scan and this read.
   if (!candidateRow) return failure('VALIDATION_RUN_STALE');
   return settleCandidate(record, candidateRow);
-}
+});
 
 type SubmissionCandidateRow = Readonly<{
   run: typeof workshopValidationRuns.$inferSelect;
@@ -467,11 +469,11 @@ function settleCandidate(
   return success(value);
 }
 
-export async function promoteSubmission(
+export const promoteSubmission = Effect.fn('validation.promote-submission')(function* (
   options: DrizzleWorkshopValidationPersistenceOptions,
   transaction: WorkshopDatabaseTransaction,
   record: PromoteValidationSubmissionRecord,
-): Promise<ValidationPersistenceResult<PromotedValidationSubmission>> {
+): Effect.fn.Return<ValidationPersistenceResult<PromotedValidationSubmission>, unknown> {
   if (
     record.actor.profileId !== record.target.actor.profileId
     || record.candidate.target !== record.target
@@ -505,7 +507,7 @@ export async function promoteSubmission(
   // The package, usage ledger, workflow and Draft rows stay locked from
   // beginSubmission. Private image owners are not locked, so the ledger set
   // must still cover every owner.
-  const usageProfileIds = await readUsageLedgerProfileIds(
+  const usageProfileIds = yield* readUsageLedgerProfileIds(
     transaction,
     target.packageRecordId,
     requiredUsageProfileIds(target.packageType, target.ownerProfileId),
@@ -519,21 +521,21 @@ export async function promoteSubmission(
     return failure('SUBMISSION_CONFLICT');
   }
 
-  const [allocation] = await transaction.select({
+  const [allocation] = yield* awaitPort(transaction.select({
     workItemId: workshopUnpublishedQuotaAllocations.workItemId,
     contentOwnerProfileId: workshopUnpublishedQuotaAllocations.contentOwnerProfileId,
     contentBytes: workshopUnpublishedQuotaAllocations.contentBytes,
   }).from(workshopUnpublishedQuotaAllocations).where(eq(
     workshopUnpublishedQuotaAllocations.packageRecordId,
     target.packageRecordId,
-  )).for('update');
+  )).for('update'));
   if (!allocation) return failure('DRAFT_NOT_FOUND');
 
   // beginSubmission found no Submission under the workflow lock, which still
   // holds the workflow in draft, so any Submission found now is a conflict.
-  const [existingSubmission] = await transaction.select({
+  const [existingSubmission] = yield* awaitPort(transaction.select({
     submissionId: workshopSubmissions.submissionId,
-  }).from(workshopSubmissions).where(eq(workshopSubmissions.workItemId, target.workItemId));
+  }).from(workshopSubmissions).where(eq(workshopSubmissions.workItemId, target.workItemId)));
   if (existingSubmission) return failure('SUBMISSION_CONFLICT');
   if (
     allocation.workItemId !== target.workItemId
@@ -593,7 +595,7 @@ export async function promoteSubmission(
       return failure('SOURCE_BINDING_INVALID');
     }
   } else {
-    const inherited = await loadInheritedReleaseValidationProjection(
+    const inherited = yield* loadInheritedReleaseValidationProjection(
       transaction,
       {
         baseReleaseId: record.candidate.snapshot.baseRelease.releaseId,
@@ -626,7 +628,7 @@ export async function promoteSubmission(
     }
   }
 
-  const sourceRows = privateAssetIds.length === 0 ? [] : await transaction.select({
+  const sourceRows = privateAssetIds.length === 0 ? [] : (yield* awaitPort(transaction.select({
     snapshotId: workshopValidationSnapshotPrivateImageSources.snapshotId,
     packageRecordId: workshopValidationSnapshotPrivateImageSources.packageRecordId,
     assetId: workshopValidationSnapshotPrivateImageSources.assetId,
@@ -658,7 +660,7 @@ export async function promoteSubmission(
       privateAssetIds.map((assetId) => assetId.slice('asset_'.length)),
     ),
   )).orderBy(asc(workshopValidationSnapshotPrivateImageSources.assetId))
-    .for('update', { of: workshopPrivateImageObjects });
+    .for('update', { of: workshopPrivateImageObjects })));
   if (sourceRows.length !== privateAssetIds.length) {
     return failure('SOURCE_BINDING_INVALID');
   }
@@ -695,7 +697,7 @@ export async function promoteSubmission(
     }
   }
 
-  const [inserted] = await transaction.insert(workshopSubmissions).values({
+  const [inserted] = yield* awaitPort(transaction.insert(workshopSubmissions).values({
     submissionId: record.submissionId,
     packageRecordId: target.packageRecordId,
     packageId: target.packageId,
@@ -707,17 +709,17 @@ export async function promoteSubmission(
     ).envelope,
     version: verifiedContent.data.package.version,
     submittedByProfileId: record.actor.profileId,
-  }).returning();
+  }).returning());
   if (!inserted) return failure('SUBMISSION_CONFLICT');
   // The submission retains its Regex/script resources under its own lifetime.
-  await insertFrozenEntryContentReferences(
+  yield* insertFrozenEntryContentReferences(
     transaction,
     { kind: 'submission', submissionId: inserted.submissionId },
     target.packageRecordId,
     collectDraftEntryContentSources(verifiedContent.data),
   );
 
-  const [updatedAllocation] = await transaction.update(
+  const [updatedAllocation] = yield* awaitPort(transaction.update(
     workshopUnpublishedQuotaAllocations,
   ).set({
     contentBytes: submissionContentBytes,
@@ -730,37 +732,37 @@ export async function promoteSubmission(
     eq(workshopUnpublishedQuotaAllocations.workItemId, target.workItemId),
   )).returning({
     packageRecordId: workshopUnpublishedQuotaAllocations.packageRecordId,
-  });
+  }));
   if (!updatedAllocation) return failure('SUBMISSION_CONFLICT');
 
   if (sourceRows.length > 0) {
-    await transaction.insert(workshopSubmissionPrivateImageReferences).values(
+    yield* awaitPort(transaction.insert(workshopSubmissionPrivateImageReferences).values(
       sourceRows.map((sourceRow) => ({
         submissionId: inserted.submissionId,
         assetId: sourceRow.assetId,
         privateObjectId: sourceRow.privateObjectId,
         blobId: sourceRow.blobId,
       })),
-    );
+    ));
   }
   const { drafts } = options;
-  const draftObjectIds = [...new Set((await drafts.readPrivateImageReferences(
+  const draftObjectIds = [...new Set((yield* awaitPort(drafts.readPrivateImageReferences(
     transaction,
     target.draftId,
-  )).map(({ privateObjectId }) => privateObjectId))];
+  ))).map(({ privateObjectId }) => privateObjectId))];
   const draftPrivateObjectIds = draftObjectIds.length === 0
     ? []
-    : (await transaction.select({
+    : (yield* awaitPort(transaction.select({
         privateObjectId: workshopPrivateImageObjects.privateObjectId,
       }).from(workshopPrivateImageObjects).where(inArray(
         workshopPrivateImageObjects.privateObjectId,
         draftObjectIds,
       )).orderBy(asc(workshopPrivateImageObjects.privateObjectId))
-        .for('update')).map(({ privateObjectId }) => privateObjectId);
-  await drafts.deletePrivateImageReferences(transaction, target.draftId);
+        .for('update'))).map(({ privateObjectId }) => privateObjectId);
+  yield* awaitPort(drafts.deletePrivateImageReferences(transaction, target.draftId));
   const finalPrivateObjects = draftPrivateObjectIds.length === 0
     ? []
-    : await transaction.select({
+    : (yield* awaitPort(transaction.select({
         privateObjectId: workshopPrivateImageObjects.privateObjectId,
         state: workshopPrivateImageObjects.state,
         referenceCount: workshopPrivateImageObjects.referenceCount,
@@ -769,7 +771,7 @@ export async function promoteSubmission(
         workshopPrivateImageObjects.privateObjectId,
         draftPrivateObjectIds,
       )).orderBy(asc(workshopPrivateImageObjects.privateObjectId))
-        .for('update');
+        .for('update')));
   const cleanupOutboxIds: string[] = [];
   for (const object of finalPrivateObjects) {
     if (
@@ -777,7 +779,7 @@ export async function promoteSubmission(
       || object.referenceCount !== 0
       || object.unreferencedAt === null
     ) continue;
-    const pendingDelete = await transitionDisposablePrivateImageToPendingDelete(
+    const pendingDelete = yield* transitionDisposablePrivateImageToPendingDelete(
       transaction,
       object.privateObjectId,
       object.unreferencedAt,
@@ -785,22 +787,22 @@ export async function promoteSubmission(
     if (!pendingDelete) {
       throw new Error('Submitted Draft private image could not enter GC');
     }
-    const scheduled = await scheduleAssetGcCleanup(transaction, {
+    const scheduled = yield* awaitPort(scheduleAssetGcCleanup(transaction, {
       outboxId: uuidV7(),
       privateObjectId: pendingDelete.privateObjectId,
       availableAt: pendingDelete.pendingDeleteAt,
-    });
+    }));
     if (scheduled.created) cleanupOutboxIds.push(scheduled.outboxId);
   }
 
-  const frozen = await drafts.freezeDraft(transaction, {
+  const frozen = yield* awaitPort(drafts.freezeDraft(transaction, {
     draftId: target.draftId,
     revision: target.revision,
     contentHash: target.sourceDraftHash,
-  });
+  }));
   if (!frozen) return failure('DRAFT_REVISION_CONFLICT');
 
-  const [awaitingReview] = await transaction.update(
+  const [awaitingReview] = yield* awaitPort(transaction.update(
     workshopPackageVersionWorkflows,
   ).set({
     status: 'awaiting_review',
@@ -811,14 +813,14 @@ export async function promoteSubmission(
       target.workItemId,
     ),
     eq(workshopPackageVersionWorkflows.status, 'draft'),
-  )).returning({ workItemId: workshopPackageVersionWorkflows.workItemId });
+  )).returning({ workItemId: workshopPackageVersionWorkflows.workItemId }));
   if (!awaitingReview) return failure('SUBMISSION_CONFLICT');
 
-  const projected = await projectSubmittedVersion(transaction, inserted, true);
+  const projected = yield* projectSubmittedVersion(transaction, inserted, true);
   return projected
     ? success(Object.freeze({
         submission: projected,
         cleanupOutboxIds: Object.freeze(cleanupOutboxIds),
       }))
     : failure('VALIDATION_INFRASTRUCTURE_FAILED');
-}
+});

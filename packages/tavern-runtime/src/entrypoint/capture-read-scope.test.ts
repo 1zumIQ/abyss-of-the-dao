@@ -29,6 +29,8 @@ import { createObservedTimers, type ObservedTimers } from '../host-operations/__
 import { createSillyTavernEmitter } from '../host-operations/__fixtures__/silly-tavern-emitter';
 import { createWorkshopTavernOwnerBridge } from './owner-bridge';
 import { persistedWorldbookEntry } from './__fixtures__/worldbook-entry';
+import { fromAsync } from '../shared/__fixtures__/from-async';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 /** Settles like a real fetch: an aborted request rejects with the abort reason. */
 async function untilSettledOrAborted(
@@ -325,7 +327,7 @@ function captureController(tavern: ReturnType<typeof createTavern>, installation
   let nextId = 0;
   return new WorkshopTavernController({
     adapter: tavern.adapter,
-    artifactVerifier: { verify: async () => { throw new Error('Capture does not verify artifacts'); } },
+    artifactVerifier: { verify: () => fromAsync(async () => { throw new Error('Capture does not verify artifacts'); }) },
     ...captureFrame,
     releaseId: 'local-test',
     generation: 1,
@@ -346,7 +348,7 @@ describe('Workshop Tavern capture read scope', () => {
     const sessionNonce = 'io_count_session_012345';
     const controller = new WorkshopTavernController({
       adapter: tavern.adapter,
-      artifactVerifier: { verify: async (input) => ({
+      artifactVerifier: { verify: (input) => fromAsync(async () => ({
         registry: {
           identity: input.plan.registry,
           validFromEpochMilliseconds: 0,
@@ -354,7 +356,7 @@ describe('Workshop Tavern capture read scope', () => {
           releases: [],
         },
         materials: [],
-      }) },
+      })) },
       channelId, sessionNonce, releaseId: 'io-count-test', generation: 1,
     });
     const messages: WorkshopTavernHostMessage[] = [];
@@ -446,7 +448,7 @@ describe('Workshop Tavern capture read scope', () => {
     ['unsynchronized current bindings', { charLore: [{ name: 'character', extraBooks: [] }] }, 'character-bindings-unsynchronized'],
   ] as const)('identifies %s without changing the read-only failure', async (_label, options, reason) => {
     const tavern = createTavern(options);
-    await expect(tavern.adapter.createReadScope().scanOwnership()).rejects.toMatchObject({
+    await expect(runPromise(tavern.adapter.createReadScope().scanOwnership())).rejects.toMatchObject({
       diagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason },
     });
     expect(tavern.writes).toEqual([]);
@@ -457,7 +459,7 @@ describe('Workshop Tavern capture read scope', () => {
     const deleted = 'DaoYuan Workshop · deleted';
     tavern.state.additional.push(deleted);
     tavern.memory.additional.push(deleted);
-    await expect(tavern.adapter.createReadScope().scanOwnership()).rejects.toMatchObject({
+    await expect(runPromise(tavern.adapter.createReadScope().scanOwnership())).rejects.toMatchObject({
       diagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'worldbook-binding-missing' },
     });
     expect(tavern.state.additional).toContain(deleted);
@@ -469,8 +471,8 @@ describe('Workshop Tavern capture read scope', () => {
       worldbookNames: ['First', 'Second', 'Third party\u0000', 'Duplicate', 'Duplicate'],
     });
     const reader = tavern.adapter.createReadScope();
-    expect((await reader.scanOwnership()).bindings.primary).toBe('First');
-    expect((await reader.readWorldbook('First')).entries[0])
+    expect((await runPromise(reader.scanOwnership())).bindings.primary).toBe('First');
+    expect((await runPromise(reader.readWorldbook('First'))).entries[0])
       .toMatchObject({ content: 'First content' });
     expect(tavern.count('worldinfo')).toBe(1);
     expect(tavern.writes).toEqual([]);
@@ -483,7 +485,7 @@ describe('Workshop Tavern capture read scope', () => {
     void preventRecursion;
     tavern.state.worldbooks.set('First', { entries: { 1: stored }, hostOnly: { revision: 1 } });
 
-    const { entries } = await tavern.adapter.createReadScope().readWorldbook('First');
+    const { entries } = await runPromise(tavern.adapter.createReadScope().readWorldbook('First'));
 
     expect(entries[0]?.recursion).toMatchObject({ preventIncoming: false, preventOutgoing: false });
   });
@@ -494,7 +496,7 @@ describe('Workshop Tavern capture read scope', () => {
     void depth;
     tavern.state.worldbooks.set('First', { entries: { 1: stored }, hostOnly: { revision: 1 } });
 
-    await expect(tavern.adapter.createReadScope().readWorldbook('First')).rejects.toMatchObject({
+    await expect(runPromise(tavern.adapter.createReadScope().readWorldbook('First'))).rejects.toMatchObject({
       diagnostic: {
         stage: 'content-projection',
         field: 'worldbook-entry',
@@ -519,8 +521,8 @@ describe('Workshop Tavern capture read scope', () => {
       hostOnly: { revision: 1 },
     });
 
-    const projection = await tavern.adapter.createReadScope()
-      .readWorldbook('First', { skipUnusableEntries: true });
+    const projection = await runPromise(tavern.adapter.createReadScope()
+      .readWorldbook('First', { skipUnusableEntries: true }));
 
     expect(projection.entries.map(({ uid }) => uid)).toEqual([1]);
     expect(projection.unusableItems).toEqual([
@@ -539,14 +541,14 @@ describe('Workshop Tavern capture read scope', () => {
     const liveRule = tavern.memory.characters[1].data.extensions.regex_scripts[0]!;
     liveRule.id = '485fe226-4992-4d30-91dc-4655da21f860';
 
-    const capture = await tavern.adapter.createReadScope().captureCharacterRegexes();
+    const capture = await runPromise(tavern.adapter.createReadScope().captureCharacterRegexes());
 
     expect(capture.rawRegexes).toStrictEqual([stored]);
     expect(capture.regexes).toEqual([]);
     expect(capture.unusableItems).toEqual([{ position: 1, id: null, name: 'No ID', enabled: true }]);
 
     liveRule.replaceString = 'local edit';
-    await expect(tavern.adapter.createReadScope().captureCharacterRegexes()).rejects.toMatchObject({
+    await expect(runPromise(tavern.adapter.createReadScope().captureCharacterRegexes())).rejects.toMatchObject({
       diagnostic: { reason: 'character-regexes-unsynchronized' },
     });
   });
@@ -557,7 +559,7 @@ describe('Workshop Tavern capture read scope', () => {
     tavern.syncCharacter();
     tavern.memory.characters[1].data.extensions.regex_scripts[0]!.id = 'local-id';
 
-    await expect(tavern.adapter.createReadScope().captureCharacterRegexes()).rejects.toMatchObject({
+    await expect(runPromise(tavern.adapter.createReadScope().captureCharacterRegexes())).rejects.toMatchObject({
       diagnostic: { reason: 'character-regexes-unsynchronized' },
     });
   });
@@ -579,7 +581,7 @@ describe('Workshop Tavern capture read scope', () => {
     tavern.memory.additional.push(name);
     tavern.state.worldbooks.set(name, { entries: { control: stored }, hostOnly: { revision: 1 } });
 
-    const scan = await tavern.adapter.createReadScope().scanOwnership();
+    const scan = await runPromise(tavern.adapter.createReadScope().scanOwnership());
 
     expect(scan.ownershipWorldbooks.find((book) => book.name === name)?.controls)
       .toMatchObject([{ kind: 'binding', status: 'valid' }]);
@@ -588,10 +590,10 @@ describe('Workshop Tavern capture read scope', () => {
   it.each(['First', 'DaoYuan Workshop · duplicate'])(
     'rejects duplicate names for a current read target: %s', async (name) => {
       const tavern = createTavern({ worldbookNames: ['First', name, name] });
-      await expect(tavern.adapter.createReadScope().scanOwnership()).rejects.toMatchObject({
+      await expect(runPromise(tavern.adapter.createReadScope().scanOwnership())).rejects.toMatchObject({
         diagnostic: { stage: 'ownership-scan', field: 'worldbook-names' },
       });
-      await expect(tavern.adapter.readWorldbook(name)).rejects.toBeInstanceOf(WorkshopTavernAdapterError);
+      await expect(runPromise(tavern.adapter.readWorldbook(name))).rejects.toBeInstanceOf(WorkshopTavernAdapterError);
       expect(tavern.count('worldinfo')).toBe(0);
       expect(tavern.writes).toEqual([]);
     },
@@ -611,10 +613,10 @@ describe('Workshop Tavern capture read scope', () => {
       disabledExtensions: null, character_allowed_regex: null, preset_allowed_regex: null,
       regex: [{ id: 'global', scriptName: 'Global', placement: [1] }],
     } });
-    expect(await tavern.adapter.readGlobalRegexes()).toEqual({
+    expect(await runPromise(tavern.adapter.readGlobalRegexes())).toEqual({
       regexes: [expect.objectContaining({ id: 'global' })], unusableItems: [],
     });
-    expect((await tavern.adapter.readEnvironment()).coverage.regexExecution).toBe(false);
+    expect((await runPromise(tavern.adapter.readEnvironment())).coverage.regexExecution).toBe(false);
   });
 
   it('reads active preset Regex independently of global Regex and execution settings', async () => {
@@ -625,10 +627,10 @@ describe('Workshop Tavern capture read scope', () => {
         readPresetExtensionField: () => [{ id: 'preset', scriptName: 'Preset', placement: [2] }],
       },
     });
-    expect(await tavern.adapter.readPresetRegexes()).toEqual({
+    expect(await runPromise(tavern.adapter.readPresetRegexes())).toEqual({
       regexes: [expect.objectContaining({ id: 'preset' })], unusableItems: [],
     });
-    await expect(tavern.adapter.readGlobalRegexes()).rejects.toBeInstanceOf(WorkshopTavernAdapterError);
+    await expect(runPromise(tavern.adapter.readGlobalRegexes())).rejects.toBeInstanceOf(WorkshopTavernAdapterError);
   });
 
   /** One capture through the real owner bridge, adapter and controller. */
@@ -708,7 +710,7 @@ describe('Workshop Tavern capture read scope', () => {
 
   it('captures execution without global Regex content or an inactive preset allowlist', async () => {
     const tavern = createTavern({ extensionSettings: { regex: 'invalid', preset_allowed_regex: null } });
-    expect(await tavern.adapter.readEnvironment()).toMatchObject({
+    expect(await runPromise(tavern.adapter.readEnvironment())).toMatchObject({
       environment: { regexExecution: { extensionEnabled: true, characterAllowed: true, activePreset: null } },
       coverage: { regexExecution: true },
     });
@@ -719,7 +721,7 @@ describe('Workshop Tavern capture read scope', () => {
       extensionSettings: { preset_allowed_regex: null },
       preset: { apiId: 'test-api', getSelectedPresetName: () => 'Active' },
     });
-    expect((await tavern.adapter.readEnvironment()).coverage.regexExecution).toBe(false);
+    expect((await runPromise(tavern.adapter.readEnvironment())).coverage.regexExecution).toBe(false);
   });
 
   it.each([
@@ -736,7 +738,7 @@ describe('Workshop Tavern capture read scope', () => {
     const original = persistedWorldbookEntry({ delayUntilRecursion });
     tavern.state.worldbooks.get('First')!.entries = { 1: original };
 
-    const result = await tavern.adapter.createReadScope().readWorldbook('First');
+    const result = await runPromise(tavern.adapter.createReadScope().readWorldbook('First'));
 
     expect(result.entries).toMatchObject([{ recursion: { delayUntil } }]);
     expect(JSON.parse(result.rawFingerprint)).toMatchObject({ entries: { 1: original } });
@@ -758,7 +760,7 @@ describe('Workshop Tavern capture read scope', () => {
         character.data.extensions.regex_scripts = [];
       }
 
-      const capture = await tavern.adapter.createReadScope().captureCharacterRegexes();
+      const capture = await runPromise(tavern.adapter.createReadScope().captureCharacterRegexes());
       expect(capture.rawRegexes).toEqual(tavern.state.regexes);
       expect(tavern.writes).toEqual([]);
     },
@@ -776,7 +778,7 @@ describe('Workshop Tavern capture read scope', () => {
       },
       hostOnly: { revision: 1 },
     });
-    const result = await tavern.adapter.createReadScope().readWorldbook('First');
+    const result = await runPromise(tavern.adapter.createReadScope().readWorldbook('First'));
     expect(result.entries.map(({ uid }) => uid)).toEqual([9, 2, 3]);
     expect(tavern.state.worldbooks.get('First')!.entries.a).not.toHaveProperty('displayIndex');
     expect(tavern.writes).toEqual([]);
@@ -807,14 +809,14 @@ describe('Workshop Tavern capture read scope', () => {
       hostOnly: { revision: 1 },
     });
     const reader = tavern.adapter.createReadScope();
-    const scan = await reader.scanOwnership();
+    const scan = await runPromise(reader.scanOwnership());
     expect(scan.ownershipWorldbooks).toEqual(discoverable ? [{
       name,
       controls: [{ kind: 'binding', status: 'valid', entry: expect.objectContaining({ uid: 7 }) }],
     }] : []);
     expect(tavern.count('worldinfo', name)).toBe(discoverable ? 1 : 0);
     expect(tavern.count('worldinfo', 'Second')).toBe(0);
-    await expect(reader.readWorldbook('Second')).rejects.toBeInstanceOf(WorkshopTavernAdapterError);
+    await expect(runPromise(reader.readWorldbook('Second'))).rejects.toBeInstanceOf(WorkshopTavernAdapterError);
     expect(tavern.writes).toEqual([]);
   });
 
@@ -823,7 +825,7 @@ describe('Workshop Tavern capture read scope', () => {
       { name: 'someone-else', extraBooks: null },
       { name: 'character', extraBooks: ['First', 'Second'] },
     ] });
-    await expect(tavern.adapter.createReadScope().scanOwnership()).resolves.toMatchObject({
+    await expect(runPromise(tavern.adapter.createReadScope().scanOwnership())).resolves.toMatchObject({
       bindings: { primary: 'First', additional: ['First', 'Second'] },
     });
   });
@@ -837,7 +839,7 @@ describe('Workshop Tavern capture read scope', () => {
       } },
     }) });
 
-    await expect(tavern.adapter.createReadScope().scanOwnership()).resolves.toMatchObject({
+    await expect(runPromise(tavern.adapter.createReadScope().scanOwnership())).resolves.toMatchObject({
       bindings: { primary: 'First', additional: ['First', 'Second'] },
     });
     expect(tavern.writes).toEqual([]);
@@ -851,7 +853,7 @@ describe('Workshop Tavern capture read scope', () => {
       { name: 'character', extraBooks: ['First', 'Second'] },
     ] });
 
-    await expect(tavern.adapter.createReadScope().scanOwnership()).resolves.toMatchObject({
+    await expect(runPromise(tavern.adapter.createReadScope().scanOwnership())).resolves.toMatchObject({
       bindings: { primary: 'First', additional: ['First', 'Second'] },
     });
     expect(tavern.writes).toEqual([]);
@@ -866,7 +868,7 @@ describe('Workshop Tavern capture read scope', () => {
       tavern.state.worldbooks.set(name, { entries: {}, hostOnly: { revision: 1 } });
     }
 
-    const scan = await tavern.adapter.createReadScope().scanOwnership();
+    const scan = await runPromise(tavern.adapter.createReadScope().scanOwnership());
 
     expect(scan.bindings.additional).toEqual(names);
     expect(scan.ownershipWorldbooks).toEqual([]);
@@ -882,7 +884,7 @@ describe('Workshop Tavern capture read scope', () => {
     tavern.state.additional = [...additional];
     tavern.memory.additional = [...additional];
 
-    await expect(tavern.adapter.createReadScope().scanOwnership()).rejects.toMatchObject({
+    await expect(runPromise(tavern.adapter.createReadScope().scanOwnership())).rejects.toMatchObject({
       diagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings' },
     });
     expect(tavern.writes).toEqual([]);
@@ -893,7 +895,7 @@ describe('Workshop Tavern capture read scope', () => {
     tavern.state.additional = ['First', '', 'First', 'Second'];
     tavern.memory.additional = ['First', '', 'First', 'Second'];
 
-    const { bindings } = await tavern.adapter.createReadScope().scanOwnership();
+    const { bindings } = await runPromise(tavern.adapter.createReadScope().scanOwnership());
 
     expect(bindings.additional).toEqual(['First', 'Second']);
     expect(tavern.writes).toEqual([]);
@@ -920,7 +922,7 @@ describe('Workshop Tavern capture read scope', () => {
       hostOnly: { revision: 1 },
     });
 
-    const scan = await tavern.adapter.createReadScope().scanOwnership();
+    const scan = await runPromise(tavern.adapter.createReadScope().scanOwnership());
 
     expect(scan.worldbookNames).toEqual([...tavern.state.worldbooks.keys()]);
     expect(scan.ownershipWorldbooks.at(-1)).toMatchObject({
@@ -957,7 +959,7 @@ describe('Workshop Tavern capture read scope', () => {
     for (const name of names) {
       tavern.state.worldbooks.set(name, { entries: {}, hostOnly: { revision: 1 } });
     }
-    const scan = tavern.adapter.createReadScope().scanOwnership();
+    const scan = runPromise(tavern.adapter.createReadScope().scanOwnership());
     try {
       await Promise.race([firstBatch, scan]);
       expect([...pending.keys()]).toEqual(names.slice(0, 4));
@@ -987,13 +989,13 @@ describe('Workshop Tavern capture read scope', () => {
       });
 
       const reader = tavern.adapter.createReadScope();
-      await expect(reader.scanOwnership()).resolves.toMatchObject({
+      await expect(runPromise(reader.scanOwnership())).resolves.toMatchObject({
         ownershipWorldbooks: [],
       });
-      await expect(reader.readWorldbook('First')).resolves.toMatchObject({
+      await expect(runPromise(reader.readWorldbook('First'))).resolves.toMatchObject({
         entries: [expect.objectContaining({ content: 'First content' })],
       });
-      await expect(reader.captureCharacterRegexes()).resolves.toMatchObject({
+      await expect(runPromise(reader.captureCharacterRegexes())).resolves.toMatchObject({
         target: { avatar: 'character.png' },
       });
       expect(tavern.count('worldinfo', 'Unbound')).toBe(0);
@@ -1009,7 +1011,7 @@ describe('Workshop Tavern capture read scope', () => {
       }
     } });
     tavern.state.worldbooks.set('DaoYuan Workshop · slow', { entries: {}, hostOnly: { revision: 1 } });
-    const result = Promise.allSettled([tavern.adapter.createReadScope().scanOwnership()]);
+    const result = Promise.allSettled([runPromise(tavern.adapter.createReadScope().scanOwnership())]);
 
     await clock.armed(readMs);
     clock.advance(readMs);
@@ -1026,7 +1028,7 @@ describe('Workshop Tavern capture read scope', () => {
     const tavern = createTavern({ settings: 'not valid JSON' });
     const list = tavern.bridge.getWorldbookNames as () => Promise<unknown>;
     await expect(list()).resolves.toEqual(['First', 'Second']);
-    await expect(tavern.adapter.scanOwnership()).rejects.toBeInstanceOf(WorkshopTavernAdapterError);
+    await expect(runPromise(tavern.adapter.scanOwnership())).rejects.toBeInstanceOf(WorkshopTavernAdapterError);
   });
 
   it.each([
@@ -1034,7 +1036,7 @@ describe('Workshop Tavern capture read scope', () => {
     [{ name: 'character', extraBooks: ['First'] }, { name: 'character', extraBooks: ['Second'] }],
   ])('rejects invalid or duplicate current character bindings: %j', async (...charLore) => {
     const tavern = createTavern({ charLore });
-    await expect(tavern.adapter.scanOwnership()).rejects.toBeInstanceOf(WorkshopTavernAdapterError);
+    await expect(runPromise(tavern.adapter.scanOwnership())).rejects.toBeInstanceOf(WorkshopTavernAdapterError);
     expect(tavern.writes).toEqual([]);
   });
 
@@ -1050,13 +1052,13 @@ describe('Workshop Tavern capture read scope', () => {
     ]) {
       expect(reader).not.toHaveProperty(mutation);
     }
-    const scan = await reader.scanOwnership();
+    const scan = await runPromise(reader.scanOwnership());
     const [first, repeatedFirst, second, regexCapture, managed] = await Promise.all([
-      reader.readWorldbook('First'),
-      reader.readWorldbook('First'),
-      reader.readWorldbook('Second'),
-      reader.captureCharacterRegexes(),
-      reader.readWorldbook(managedName),
+      runPromise(reader.readWorldbook('First')),
+      runPromise(reader.readWorldbook('First')),
+      runPromise(reader.readWorldbook('Second')),
+      runPromise(reader.captureCharacterRegexes()),
+      runPromise(reader.readWorldbook(managedName)),
     ]);
 
     expect(scan).toMatchObject({
@@ -1088,9 +1090,9 @@ describe('Workshop Tavern capture read scope', () => {
     const managedName = 'DaoYuan Workshop · shared';
     tavern.state.worldbooks.set(managedName, { entries: {}, hostOnly: { revision: 1 } });
     const firstScope = tavern.adapter.createReadScope();
-    await firstScope.scanOwnership();
-    const before = await firstScope.readWorldbook('First');
-    await firstScope.captureCharacterRegexes();
+    await runPromise(firstScope.scanOwnership());
+    const before = await runPromise(firstScope.readWorldbook('First'));
+    await runPromise(firstScope.captureCharacterRegexes());
 
     tavern.state.worldbooks.set('First', {
       entries: { 1: persistedWorldbookEntry({ content: 'Updated content' }) },
@@ -1102,9 +1104,9 @@ describe('Workshop Tavern capture read scope', () => {
     tavern.state.regexes[0]!.replaceString = 'updated';
     tavern.syncCharacter();
     const nextScope = tavern.adapter.createReadScope();
-    const scan = await nextScope.scanOwnership();
-    const after = await nextScope.readWorldbook('First');
-    const regexes = await nextScope.captureCharacterRegexes();
+    const scan = await runPromise(nextScope.scanOwnership());
+    const after = await runPromise(nextScope.readWorldbook('First'));
+    const regexes = await runPromise(nextScope.captureCharacterRegexes());
 
     expect(scan.worldbookNames).toEqual(['First', managedName]);
     expect(scan.bindings.additional).toEqual(['First']);
@@ -1124,8 +1126,8 @@ describe('Workshop Tavern capture read scope', () => {
       tavern.state.failedPath = `/api/${endpoint}/get`;
       const failedScope = tavern.adapter.createReadScope();
       const capture = endpoint === 'characters'
-        ? () => failedScope.captureCharacterRegexes()
-        : () => failedScope.readWorldbook('First');
+        ? () => runPromise<unknown, unknown>(failedScope.captureCharacterRegexes())
+        : () => runPromise<unknown, unknown>(failedScope.readWorldbook('First'));
       await expect(capture()).rejects.toBeInstanceOf(WorkshopTavernAdapterError);
       await expect(capture()).rejects.toBeInstanceOf(WorkshopTavernAdapterError);
       expect(tavern.count(endpoint)).toBe(1);
@@ -1133,10 +1135,10 @@ describe('Workshop Tavern capture read scope', () => {
       tavern.state.failedPath = '';
       const nextScope = tavern.adapter.createReadScope();
       if (endpoint === 'characters') {
-        expect((await nextScope.captureCharacterRegexes()).rawRegexes)
+        expect((await runPromise(nextScope.captureCharacterRegexes())).rawRegexes)
           .toEqual(tavern.state.regexes);
       } else {
-        expect((await nextScope.readWorldbook('First')).entries[0])
+        expect((await runPromise(nextScope.readWorldbook('First'))).entries[0])
           .toMatchObject({ content: 'First content' });
       }
       expect(tavern.count(endpoint)).toBe(2);
@@ -1146,14 +1148,14 @@ describe('Workshop Tavern capture read scope', () => {
   it.each(['open', 'closed'] as const)('keeps legacy mutation reads separate from an %s capture', async (lifetime) => {
     const tavern = createTavern({ legacyWrites: true });
     const reader = tavern.adapter.createReadScope();
-    const expected = await reader.readWorldbook('First');
+    const expected = await runPromise(reader.readWorldbook('First'));
     if (lifetime === 'closed') reader.close();
     const captureRequests = tavern.requests.length;
     // A host-only edit must invalidate the raw fingerprint even though the
     // Workshop content projection is unchanged.
     tavern.state.worldbooks.get('First')!.hostOnly!.revision = 2;
 
-    await expect(tavern.adapter.replaceWorldbook('First', expected, expected.entries))
+    await expect(runPromise(tavern.adapter.replaceWorldbook('First', expected, expected.entries)))
       .rejects.toBeInstanceOf(WorkshopTavernMutationConflictError);
     expect(tavern.writes).toEqual([]);
     expect(tavern.count('settings')).toBe(2);
@@ -1166,16 +1168,16 @@ describe('Workshop Tavern capture read scope', () => {
 
   it('rechecks persisted character Regexes before writing after a cached capture', async () => {
     const tavern = createTavern();
-    const captured = await tavern.adapter.createReadScope().captureCharacterRegexes();
+    const captured = await runPromise(tavern.adapter.createReadScope().captureCharacterRegexes());
     tavern.state.regexes[0]!.replaceString = 'changed by another client';
 
-    await expect(tavern.adapter.mutateCharacterRegexes({
+    await expect(runPromise(tavern.adapter.mutateCharacterRegexes({
       target: captured.target,
       expectedRawRegexes: captured.rawRegexes,
       removals: [],
       updates: [{ kind: 'enabled', expected: captured.regexes[0]!, enabled: false }],
       managedOrderIds: [captured.regexes[0]!.id],
-    })).rejects.toBeInstanceOf(WorkshopTavernMutationConflictError);
+    }))).rejects.toBeInstanceOf(WorkshopTavernMutationConflictError);
     expect(tavern.requests.every(({ pathname }) => pathname.endsWith('/get'))).toBe(true);
     expect(tavern.count('characters')).toBe(2);
   });
@@ -1184,17 +1186,17 @@ describe('Workshop Tavern capture read scope', () => {
     'keeps the %s synchronization guard when persisted reads are cached', async (change) => {
       const tavern = createTavern();
       const reader = tavern.adapter.createReadScope();
-      await reader.scanOwnership();
-      await reader.captureCharacterRegexes();
+      await runPromise(reader.scanOwnership());
+      await runPromise(reader.captureCharacterRegexes());
       if (change === 'avatar') tavern.memory.characters[1].avatar = 'other.png';
       if (change === 'regex memory') {
         tavern.memory.characters[1].data.extensions.regex_scripts[0]!.replaceString = 'unsaved';
       }
       if (change === 'bindings') tavern.memory.additional = ['Second'];
 
-      await expect(change === 'bindings'
+      await expect(runPromise<unknown, unknown>(change === 'bindings'
         ? reader.scanOwnership()
-        : reader.captureCharacterRegexes())
+        : reader.captureCharacterRegexes()))
         .rejects.toBeInstanceOf(WorkshopTavernAdapterError);
       expect(tavern.writes).toEqual([]);
     },
@@ -1218,8 +1220,8 @@ describe('Workshop Tavern capture read scope', () => {
     });
     const reader = tavern.adapter.createReadScope();
     const outcomes = Promise.allSettled([
-      reader.scanOwnership(),
-      reader.captureCharacterRegexes(),
+      runPromise(reader.scanOwnership()),
+      runPromise(reader.captureCharacterRegexes()),
     ]);
     await requestStarted;
     tavern.memory.characters[1].avatar = 'other.png';
@@ -1239,10 +1241,10 @@ describe('Workshop Tavern capture read scope', () => {
     delete oldBridge.createWorkshopReadScope;
     const oldAdapter = createSillyTavernWorkshopAdapter(oldBridge);
     const reader = oldAdapter.createReadScope();
-    expect((await reader.scanOwnership()).bindings.additional).toEqual(['First', 'Second']);
-    expect((await reader.readWorldbook('First')).entries[0])
+    expect((await runPromise(reader.scanOwnership())).bindings.additional).toEqual(['First', 'Second']);
+    expect((await runPromise(reader.readWorldbook('First'))).entries[0])
       .toMatchObject({ content: 'First content' });
-    expect((await reader.captureCharacterRegexes()).rawRegexes).toEqual(tavern.state.regexes);
+    expect((await runPromise(reader.captureCharacterRegexes())).rawRegexes).toEqual(tavern.state.regexes);
   });
 
   it('rejects a malformed optional owner capability rather than silently using legacy reads', () => {
@@ -1261,7 +1263,7 @@ describe('Workshop Tavern capture read scope', () => {
       entries: null as never, hostOnly: { revision: 1 },
     });
     for (const round of [1, 2]) {
-      expect(await readWorkshopTavernRuntimeContent(tavern.adapter)).toMatchObject({ entities: [], worldbookNames: ['First'] });
+      expect(await runPromise(readWorkshopTavernRuntimeContent(tavern.adapter))).toMatchObject({ entities: [], worldbookNames: ['First'] });
       // Runtime content reads loaded session bindings and names, never full settings or cards.
       expect(tavern.count('settings')).toBe(0);
       expect(tavern.count('characters')).toBe(0);
@@ -1290,7 +1292,6 @@ describe('Workshop Tavern capture read scope', () => {
         actionId: `action_capture_000${round}`,
       }, (event) => { emitted.push(event); });
       const result = emitted.at(-1);
-      expect(result?.type).toBe('snapshot');
       if (result?.type !== 'snapshot') throw new Error('Expected snapshot');
       const snapshot = decodeWorkshopTavernSnapshotBytes(result.snapshotBytes);
       expect(snapshot.worldbookEntries).toEqual([
@@ -1342,7 +1343,7 @@ describe('Workshop Tavern capture read cancellation', () => {
     const tavern = createTavern({ beforeResponse: async (pathname) => {
       if (pathname === '/api/characters/get' && hold) await never();
     } });
-    const expired = tavern.adapter.createReadScope().scanOwnership();
+    const expired = runPromise(tavern.adapter.createReadScope().scanOwnership());
     const outcome = expired.catch((error: unknown) => error);
     // The settings read is answered; the character read never is.
     await vi.waitFor(() => expect([tavern.answered('settings'), tavern.count('characters')]).toEqual([1, 1]));
@@ -1357,7 +1358,7 @@ describe('Workshop Tavern capture read cancellation', () => {
 
     hold = false;
     const retry = tavern.adapter.createReadScope();
-    await expect(retry.scanOwnership()).resolves.toMatchObject({
+    await expect(runPromise(retry.scanOwnership())).resolves.toMatchObject({
       bindings: { primary: 'First', additional: ['First', 'Second'] },
     });
     retry.close();
@@ -1455,8 +1456,8 @@ describe('Workshop Tavern capture read cancellation', () => {
       },
     });
     const reader = adapter.createReadScope();
-    expect((await reader.scanOwnership()).bindings.additional).toEqual(['First', 'Second']);
-    expect((await reader.readWorldbook('First')).entries[0]).toMatchObject({ content: 'First content' });
+    expect((await runPromise(reader.scanOwnership())).bindings.additional).toEqual(['First', 'Second']);
+    expect((await runPromise(reader.readWorldbook('First'))).entries[0]).toMatchObject({ content: 'First content' });
     reader.close();
     // Without consumer signals or close, owned requests run to completion.
     expect(tavern.requests.some((request) => request.signal?.aborted)).toBe(false);
@@ -1472,8 +1473,8 @@ describe('Workshop Tavern session reads', () => {
   it('answers bindings, names and character Regex without settings or character requests', async () => {
     const tavern = createTavern();
     const session = sessionScope(tavern);
-    const scan = await session.scanOwnership();
-    const regexes = await session.captureCharacterRegexes();
+    const scan = await runPromise(session.scanOwnership());
+    const regexes = await runPromise(session.captureCharacterRegexes());
     session.close();
     expect(scan).toMatchObject({
       characterId: 'character.png',
@@ -1484,8 +1485,8 @@ describe('Workshop Tavern session reads', () => {
     expect(tavern.requests).toEqual([]);
 
     const durable = tavern.adapter.createReadScope();
-    expect(await durable.scanOwnership()).toEqual(scan);
-    expect(await durable.captureCharacterRegexes()).toEqual(regexes);
+    expect(await runPromise(durable.scanOwnership())).toEqual(scan);
+    expect(await runPromise(durable.captureCharacterRegexes())).toEqual(regexes);
     durable.close();
     expect(tavern.count('settings')).toBe(1);
     expect(tavern.count('characters')).toBe(1);
@@ -1495,7 +1496,7 @@ describe('Workshop Tavern session reads', () => {
     const tavern = createTavern();
     const raw = tavern.memory.characters[1].data.extensions.regex_scripts as Record<string, unknown>[];
     Object.assign(raw[0]!, { substituteRegex: 2, placement: [1, 2], futureField: { kept: true } });
-    const capture = await sessionScope(tavern).captureCharacterRegexes();
+    const capture = await runPromise(sessionScope(tavern).captureCharacterRegexes());
     raw[0]!.replaceString = 'edited after capture';
 
     expect(capture.rawRegexes).toEqual([expect.objectContaining({
@@ -1508,8 +1509,8 @@ describe('Workshop Tavern session reads', () => {
     const tavern = createTavern();
     Object.assign(tavern.memory.characters[1], { shallow: true });
     const session = sessionScope(tavern);
-    await session.scanOwnership();
-    await session.captureCharacterRegexes();
+    await runPromise(session.scanOwnership());
+    await runPromise(session.captureCharacterRegexes());
     expect(tavern.count('characters')).toBe(1);
     expect(tavern.count('settings')).toBe(1);
   });
@@ -1517,18 +1518,18 @@ describe('Workshop Tavern session reads', () => {
   it('leaves memory and persistence disagreement to durable scopes', async () => {
     const tavern = createTavern({ charLore: [{ name: 'character', extraBooks: [] }] });
     tavern.memory.characters[1].data.extensions.regex_scripts[0]!.replaceString = 'unsaved';
-    await expect(sessionScope(tavern).scanOwnership()).resolves.toMatchObject({
+    await expect(runPromise(sessionScope(tavern).scanOwnership())).resolves.toMatchObject({
       bindings: { additional: ['First', 'Second'] },
     });
-    await expect(sessionScope(tavern).captureCharacterRegexes()).resolves.toMatchObject({
+    await expect(runPromise(sessionScope(tavern).captureCharacterRegexes())).resolves.toMatchObject({
       rawRegexes: [expect.objectContaining({ replaceString: 'unsaved' })],
     });
 
     // Apply preflight and final readback use durable scopes, which still reject both.
-    await expect(tavern.adapter.createReadScope().scanOwnership()).rejects.toMatchObject({
+    await expect(runPromise(tavern.adapter.createReadScope().scanOwnership())).rejects.toMatchObject({
       diagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'character-bindings-unsynchronized' },
     });
-    await expect(tavern.adapter.createReadScope().captureCharacterRegexes())
+    await expect(runPromise(tavern.adapter.createReadScope().captureCharacterRegexes()))
       .rejects.toBeInstanceOf(WorkshopTavernAdapterError);
     expect(tavern.writes).toEqual([]);
   });
@@ -1536,7 +1537,7 @@ describe('Workshop Tavern session reads', () => {
   it('rejects a session read when no current character is loaded', async () => {
     const tavern = createTavern();
     tavern.memory.characterId = 2;
-    await expect(sessionScope(tavern).scanOwnership()).rejects.toMatchObject({
+    await expect(runPromise(sessionScope(tavern).scanOwnership())).rejects.toMatchObject({
       diagnostic: { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'character-unavailable' },
     });
     expect(tavern.requests).toEqual([]);
@@ -1545,11 +1546,11 @@ describe('Workshop Tavern session reads', () => {
   it('keeps the name list its discovery saw for later existence checks', async () => {
     const tavern = createTavern();
     const session = sessionScope(tavern);
-    expect((await session.scanOwnership()).worldbookNames).toEqual(['First', 'Second']);
+    expect((await runPromise(session.scanOwnership())).worldbookNames).toEqual(['First', 'Second']);
     // A book deleted or created after discovery does not change this scope's view.
     tavern.memory.worldbookNames = ['Second', 'Created later'];
-    await expect(session.readWorldbook('First')).resolves.toMatchObject({ name: 'First' });
-    await expect(session.readWorldbook('Created later')).rejects.toBeInstanceOf(WorkshopTavernAdapterError);
+    await expect(runPromise(session.readWorldbook('First'))).resolves.toMatchObject({ name: 'First' });
+    await expect(runPromise(session.readWorldbook('Created later'))).rejects.toBeInstanceOf(WorkshopTavernAdapterError);
     session.close();
     expect(tavern.count('settings')).toBe(0);
     expect(tavern.count('worldinfo', 'Created later')).toBe(0);
@@ -1557,7 +1558,7 @@ describe('Workshop Tavern session reads', () => {
 
   it('lists names from settings when the loaded name getter is unavailable', async () => {
     const tavern = createTavern({ sessionNamesAvailable: false });
-    const scan = await sessionScope(tavern).scanOwnership();
+    const scan = await runPromise(sessionScope(tavern).scanOwnership());
     expect(scan.worldbookNames).toEqual(['First', 'Second']);
     expect(tavern.count('settings')).toBe(1);
     expect(tavern.count('characters')).toBe(0);
@@ -1567,7 +1568,7 @@ describe('Workshop Tavern session reads', () => {
     const tavern = createTavern({ beforeResponse: async (pathname) => {
       if (pathname === '/api/characters/get') await never();
     } });
-    const outcome = tavern.adapter.createReadScope().scanOwnership().catch((error: unknown) => error);
+    const outcome = runPromise(tavern.adapter.createReadScope().scanOwnership()).catch((error: unknown) => error);
     await vi.waitFor(() => expect([tavern.answered('settings'), tavern.count('characters')]).toEqual([1, 1]));
     clock.advance(HOST_READ_TIMEOUT_MS);
     const error = await outcome as { cause?: Record<string, unknown> };
@@ -1600,7 +1601,7 @@ describe('Workshop Tavern session reads', () => {
         return download.response;
       },
     });
-    const outcome = tavern.adapter.createReadScope().readWorldbook('First').catch((error: unknown) => error);
+    const outcome = runPromise(tavern.adapter.createReadScope().readWorldbook('First')).catch((error: unknown) => error);
     await clock.armed(1_000);
     clock.advance(1_000);
     await vi.waitFor(() => { expect(download).toBeDefined(); });
@@ -1655,7 +1656,7 @@ describe('Workshop Tavern session reads', () => {
           return download.response;
         },
       });
-      const outcome = tavern.adapter.createReadScope().scanOwnership().catch((error: unknown) => error);
+      const outcome = runPromise(tavern.adapter.createReadScope().scanOwnership()).catch((error: unknown) => error);
       await vi.waitFor(() => {
         expect(tavern.readScopes[0]?.describeWorkshopReads().requests)
           .toContainEqual(expect.objectContaining({ endpoint: 'settings', phase: 'settled' }));
@@ -1685,7 +1686,7 @@ describe('Workshop Tavern session reads', () => {
   it('names the owned request phase of a read that fails before its deadline', async () => {
     const tavern = createTavern();
     tavern.state.failedPath = '/api/characters/get';
-    const error = await tavern.adapter.createReadScope().scanOwnership()
+    const error = await runPromise(tavern.adapter.createReadScope().scanOwnership())
       .catch((caught: unknown) => caught) as { cause?: Record<string, unknown> };
     let failed: Record<string, unknown> | undefined = error.cause;
     while (failed !== undefined && !Object.hasOwn(failed, 'hostOperation')) {
@@ -1742,7 +1743,7 @@ describe('Workshop Tavern ownership discovery from the host cache', () => {
   const scan = async (tavern: ReturnType<typeof createTavern>, freshness: 'session' | 'durable') => {
     const reader = tavern.adapter.createReadScope({ freshness });
     try {
-      return await reader.scanOwnership();
+      return await runPromise(reader.scanOwnership());
     } finally {
       reader.close();
     }
@@ -1790,10 +1791,10 @@ describe('Workshop Tavern ownership discovery from the host cache', () => {
     ));
 
     const reader = tavern.adapter.createReadScope();
-    const discovered = await reader.scanOwnership();
+    const discovered = await runPromise(reader.scanOwnership());
     const [managed, repeated] = await Promise.all([
-      reader.readWorldbook(currentName),
-      reader.readWorldbook(currentName),
+      runPromise(reader.readWorldbook(currentName)),
+      runPromise(reader.readWorldbook(currentName)),
     ]);
     reader.close();
 
@@ -1889,10 +1890,10 @@ describe('Workshop Tavern ownership discovery from the host cache', () => {
     const secondFrame = Object.assign(Object.create(tavern.source) as Window, { parent: tavern.source });
     const secondRunner = recordReadScopes(createWorkshopTavernOwnerBridge(secondFrame));
     const second = createSillyTavernWorkshopAdapter(secondRunner.bridge).createReadScope({ freshness: 'session' });
-    const abandoned = first.scanOwnership().catch((error: unknown) => error);
+    const abandoned = runPromise(first.scanOwnership()).catch((error: unknown) => error);
     await vi.waitFor(() => expect(tavern.count('worldinfo', otherName)).toBe(1));
     first.close();
-    const current = second.scanOwnership();
+    const current = runPromise(second.scanOwnership());
     // The second scope's candidate read joins the pending load.
     await vi.waitFor(() => expect(secondRunner.scopes.at(-1)?.describeWorkshopReads().requests).toHaveLength(1));
     finish();

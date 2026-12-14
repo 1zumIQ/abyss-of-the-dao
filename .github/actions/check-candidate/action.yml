@@ -1,0 +1,68 @@
+name: Check current PR candidate
+description: Rebuild the pinned PR merge locally and verify every runner uses the same tree.
+inputs:
+  pr:
+    description: Pull request number.
+    required: true
+  base:
+    description: Exact current dev-cf commit requested by the dispatcher.
+    required: true
+  head:
+    description: Exact pull request head commit.
+    required: true
+  expected:
+    description: The planner's candidate revision; empty only in the planner.
+    required: false
+    default: ''
+  results:
+    description: Download this PR's newest signed results for the planner.
+    required: false
+    default: 'false'
+outputs:
+  revision:
+    description: Deterministic local two-parent merge revision.
+    value: ${{ steps.merge.outputs.revision }}
+runs:
+  using: composite
+  steps:
+    # Run the trusted script before the merge replaces this checkout.
+    - name: Find this PR's earlier results
+      id: results
+      if: inputs.results == 'true'
+      continue-on-error: true
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        CANDIDATE_PR: ${{ inputs.pr }}
+      run: bash "$GITHUB_ACTION_PATH/results.sh"
+    - name: Build the pinned merge candidate
+      id: merge
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        CANDIDATE_PR: ${{ inputs.pr }}
+        CANDIDATE_BASE: ${{ inputs.base }}
+        CANDIDATE_HEAD: ${{ inputs.head }}
+        CANDIDATE_EXPECTED: ${{ inputs.expected }}
+      run: bash "$GITHUB_ACTION_PATH/candidate.sh"
+
+    # Each directory is named after the key its tags were computed with.
+    - name: Download the PR run's results
+      if: steps.results.outputs.pr-name
+      continue-on-error: true
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: ${{ steps.results.outputs.pr-name }}
+        run-id: ${{ steps.results.outputs.pr-run }}
+        github-token: ${{ github.token }}
+        path: ${{ runner.temp }}/pr-results/${{ steps.results.outputs.pr-name }}
+
+    - name: Download the last candidate's results
+      if: steps.results.outputs.candidate-name
+      continue-on-error: true
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: ${{ steps.results.outputs.candidate-name }}
+        run-id: ${{ steps.results.outputs.candidate-run }}
+        github-token: ${{ github.token }}
+        path: ${{ runner.temp }}/pr-results/${{ steps.results.outputs.candidate-name }}

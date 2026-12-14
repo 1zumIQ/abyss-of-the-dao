@@ -40,9 +40,21 @@ and awaiting Promises.
 - **Edge:** the owner runs its core through `@daoyuan/effect-kit/run`:
   `runPromise` where a caller awaits, `fork` for background work. Nothing else
   calls `Effect.run*`.
+- **Next.js entries:** a page, layout, `generateMetadata` or route handler is a
+  plain function that returns `runPromise(...)`; React and Next.js await it,
+  and `notFound()` or `redirect()` thrown inside still reaches the framework
+  as raised. A `'use server'` action must stay an `async` function, so its
+  body only returns `runServerEffect(...)`.
 - **Not Effect:** pure functions, Zod decoding, React rendering, SWR reads,
   SQL and animation frames. A synchronous function that needs the time takes
   `now` as an argument.
+
+Promise ports (providers, stores, Drizzle queries) enter and leave Effect
+through `@daoyuan/effect-kit/ports`: `portStep` and `awaitPort` take a call
+as one step whose rejection stays the failure as raised, `onDatabase`,
+`inTransaction` and `withLent` run an Effect inside a callback that lends a
+database or transaction, and `promiseFunction` implements a port's Promise
+method with an Effect operation.
 
 An owner takes its runner as an option, defaulting to `liveRunner`:
 
@@ -179,6 +191,16 @@ Code that arms a timer in another realm (a host page, a display window)
 defaults to `windowTimers(thatWindow)` from the same entry, so the timer lives
 and dies with the window it belongs to.
 Add `effect` to an entry's `forbiddenPackages` only with a measured bundle size.
+
+Effect code that calls such a module, or a host page's functions, enters it
+through one small helper per kind of call instead of `try`/`await`. The Tavern
+runtime's `src/shared/host-effect.ts` is the model: `hostCall` turns a
+Promise-returning host call into an Effect whose failure stays as raised,
+`kernelTask` hands an Effect to a kernel function that takes a Promise
+callback, and `thrownAsFailure` keeps a host helper's thrown refusal a
+failure rather than a defect. A port between an Effect owner and such a host
+(the SillyTavern adapter) returns Effects; its test doubles build them with
+`Effect.tryPromise`, as `src/shared/__fixtures__/from-async.ts` does.
 
 ## Tests
 

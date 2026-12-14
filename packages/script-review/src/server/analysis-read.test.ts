@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
   scriptReviewAnalysisViewCodec,
-  scriptReviewViewToken,
   type ScriptReviewAvailableAnalysisView,
 } from '@daoyuan/script-review/domain/analysis-view';
 import type { ScriptReviewDecisionRecord } from '@daoyuan/script-review/domain/decision-evidence';
@@ -18,6 +17,7 @@ import { createScriptReviewAnalysisReader } from './analysis-read';
 import type { ScriptReviewAttempt, ScriptReviewPersistenceResult } from './persistence';
 import { writeScriptReviewReport, type ScriptReviewReportStore } from './report-storage';
 import { mintScriptReviewViewToken } from './view-token';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const { attemptId, submissionId, snapshotHash, badgeEntryId: scriptEntryId } = scriptReviewReportFixtureIds;
 const packageRecordId = '019b1022-8a8e-7a86-96e8-3d458ac36001';
@@ -69,10 +69,10 @@ async function settledAttempt(
   status: 'completed' | 'failed',
   overrides: Partial<ScriptReviewAttempt> = {},
 ): Promise<ScriptReviewAttempt> {
-  const report = await writeScriptReviewReport(store, {
+  const report = await runPromise(writeScriptReviewReport(store, {
     packageRecordId,
     report: status === 'completed' ? cleanScriptReviewReport() : failedScriptReviewReport(),
-  });
+  }));
   return attempt({
     status,
     report,
@@ -114,7 +114,6 @@ describe('Script Review analysis view', () => {
   it('shows no analysis for a scriptless submission', async () => {
     const view = await reader({ scripts: [] }).view();
     expect(view).toEqual({ state: 'not_applicable' });
-    expect(scriptReviewViewToken(view)).toBeNull();
   });
 
   it('shows unreadable attempts as unavailable beside the decision record', async () => {

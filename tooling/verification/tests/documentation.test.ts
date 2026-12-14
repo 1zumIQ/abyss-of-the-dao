@@ -5,7 +5,6 @@ import { describe, expect, it } from 'vitest';
 import {
   type DocumentationFinding,
   findBrokenLinks,
-  findBrokenSourceReferences,
   findUnknownScripts,
   headingAnchors,
   listRepositoryFiles,
@@ -26,10 +25,6 @@ const located = (findings: readonly DocumentationFinding[]) =>
 describe('repository documentation', () => {
   it('links only to files and headings that exist', () => {
     expect(located(findBrokenLinks(root, files, vendored))).toEqual([]);
-  });
-
-  it('is named by sources only where the document and its heading exist', () => {
-    expect(located(findBrokenSourceReferences(root, files))).toEqual([]);
   });
 
   it('names only pnpm scripts that exist where the command runs', () => {

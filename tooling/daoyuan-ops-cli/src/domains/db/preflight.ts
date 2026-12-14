@@ -1,14 +1,17 @@
 import { defineOperation } from '../../kernel/operation';
 import { provisionContext } from '../../kernel/provision-context';
 import { dbPreflightContract } from './contract';
+import * as Effect from 'effect/Effect';
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
+import { step } from '../../kernel/step';
 
-export default defineOperation(dbPreflightContract, async ({ target }, context) => {
+export default defineOperation(dbPreflightContract, Effect.fn('ops-cli.db.preflight')(function* ({ target }, context) {
   const database = context.subject.provision;
-  const connection = await context.steps.run('resolve-connection', () => (
+  const connection = yield* step(context, 'resolve-connection', portStep(() => (
     database.connection(target, 'preflight', provisionContext(context))
-  ));
-  const evidence = await context.steps.run('read-preflight', () => database.preflight(target, connection));
-  const artifactPath = await context.artifacts.writeJson('preflight.json', evidence);
+  )));
+  const evidence = yield* step(context, 'read-preflight', portStep(() => database.preflight(target, connection)));
+  const artifactPath = yield* awaitPort(context.artifacts.writeJson('preflight.json', evidence));
   return {
     status: 'passed',
     artifactPath,
@@ -20,4 +23,4 @@ export default defineOperation(dbPreflightContract, async ({ target }, context) 
       activity: evidence.data.activity,
     },
   };
-});
+}));

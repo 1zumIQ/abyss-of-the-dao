@@ -33,7 +33,7 @@ export type { TavernBodyProgress, TavernResponseObserver } from './http';
 
 /** SillyTavern context members a frame operation uses; `extensionPrompts` is a record, the rest are functions. */
 type TavernContextMember =
-  | 'getRequestHeaders' | 'selectCharacterById' | 'reloadCurrentChat' | 'saveSettingsDebounced'
+  | 'getRequestHeaders' | 'reloadCurrentChat' | 'saveSettingsDebounced'
   | 'getOneCharacter' | 'reloadWorldInfoEditor' | 'loadWorldInfo'
   | 'setExtensionPrompt' | 'extensionPrompts' | 'getCurrentChatId' | 'updateWorldInfoList';
 /** Tavern Helper functions projected into the script frame. */
@@ -104,8 +104,7 @@ export interface TavernFrame {
   removeExtensionPrompt(key: string): void;
   /** Reads the context once; a missing context is a state, and a throwing `getContext` propagates. */
   readCharacterRefresh(): TavernCharacterRefreshState;
-  /** Re-selects a character without switching the menu. */
-  selectCharacter(sessionIndex: string | number): Promise<void>;
+  /** Re-renders the current chat from storage; SillyTavern emits `chat_id_changed` while it does. */
   reloadChat(): Promise<void>;
   scheduleSettingsSave(): void;
   loadWorldbookDeletion(name: string): ReturnType<typeof loadWorldbookDeletion>;
@@ -199,7 +198,7 @@ function isObjectLike(value: unknown): value is object {
 }
 
 const contextMembers: ReadonlySet<string> = new Set<TavernContextMember>([
-  'getRequestHeaders', 'selectCharacterById', 'reloadCurrentChat', 'saveSettingsDebounced',
+  'getRequestHeaders', 'reloadCurrentChat', 'saveSettingsDebounced',
   'getOneCharacter', 'reloadWorldInfoEditor', 'loadWorldInfo',
   'setExtensionPrompt', 'extensionPrompts', 'getCurrentChatId', 'updateWorldInfoList',
 ]);
@@ -285,9 +284,6 @@ export function connectTavernFrame(
       return typeof refresh === 'function'
         ? Object.freeze({ status: 'present' as const, refresh: (refresh as (avatar: string) => unknown).bind(current) })
         : UNAVAILABLE;
-    },
-    selectCharacter: async (sessionIndex: string | number) => {
-      await callContext('selectCharacterById', sessionIndex, { switchMenu: false });
     },
     reloadChat: async () => {
       await callContext('reloadCurrentChat');

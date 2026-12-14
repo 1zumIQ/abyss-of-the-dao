@@ -4,6 +4,9 @@ import { and, eq, ne, notExists, type SQLWrapper } from 'drizzle-orm';
 
 import { workshopRegistryPublicationRequests } from '@daoyuan/database/workshop/schema';
 import type { PublicationRegistryHandoff } from '@daoyuan/publication/server/registry-handoff';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 /** A release request Registry has not failed: Registry owns that publication's settlement. */
 function heldReleaseRequest(releasePublicationId: string | SQLWrapper) {
@@ -21,11 +24,13 @@ export const registryPublicationHandoff: PublicationRegistryHandoff = Object.fre
       .from(workshopRegistryPublicationRequests)
       .where(heldReleaseRequest(releasePublicationId)),
   ),
-  async readRequestId(transaction, releasePublicationId) {
-    const [request] = await transaction.select({
-      requestId: workshopRegistryPublicationRequests.requestId,
-    }).from(workshopRegistryPublicationRequests)
-      .where(heldReleaseRequest(releasePublicationId)).limit(1);
-    return request?.requestId ?? null;
+  readRequestId(transaction, releasePublicationId) {
+    return runPromise(Effect.gen(function* () {
+      const [request] = yield* awaitPort(transaction.select({
+        requestId: workshopRegistryPublicationRequests.requestId,
+      }).from(workshopRegistryPublicationRequests)
+        .where(heldReleaseRequest(releasePublicationId)).limit(1));
+      return request?.requestId ?? null;
+    }));
   },
 });

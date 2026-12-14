@@ -9,21 +9,107 @@ This personal repository accepts merge groups but cannot enforce a native queue.
 | --- | --- |
 | PR opened, updated, reopened or retargeted to `dev-cf` | Both tiers for affected tasks, including relevant DB lineage, WASM, build and browser checks. Draft and Ready have the same coverage. |
 | Mark ready, convert to draft or remove a label | No new run. In-progress checks continue. |
-| Add `run-full-e2e` | Request all tasks including DB and WASM. Subsequent commits retain this scope while labelled. |
-| Push to `dev-cf` | Check the integrated revision and populate shared Fast results. |
+| Add `run-full-e2e` | Request a fresh current-base Check, including DB and WASM, on same-repository PRs. Subsequent commits keep the full scope while labelled. |
+| Push to `dev-cf` | Check the integrated revision and populate shared Fast results. When the daily warmup is overdue, one push also runs Full in its place. [Promote](#promoted-results-of-merged-prs) the merged PR's Full results for other PRs. |
 | Daily at 08:17 UTC | Warm Full results on the integrated default branch without running browsers on every merge. |
 | Merge group | Both tiers, unconditional DB, WASM and production dependency audit. |
 | Manual | Fast by default. Select `full` for both tiers or `force` to ignore Turbo hits. Manual access is read-only. |
 
 Keep an agent's PR in draft while iterating. New commits supersede stale work
 on the same PR. Different PRs can run concurrently. A title, description or
-unrelated label change leaves active checks alone. Adding the full label waits
-for any active run to publish its results. Both tiers still use the cache.
+unrelated label change leaves active checks alone. A full-label request is separate from an in-flight ordinary PR run. Both
+tiers still use the cache.
 
 The plan summary identifies the tested merge and its actual base. Review
 state changes leave the last result in place, including failures. If the
-base has moved, update the branch or request a fresh full check with the
-label before merging. Rerunning an old workflow checks its original revision.
+base has moved, request a fresh full check with the label before merging.
+Rerunning an old workflow checks its original revision.
+
+The [full-label dispatcher](../../.github/workflows/check-current-pr.yml)
+reads the actual `dev-cf` tip and current same-repository PR head, then
+dispatches [Check PR candidate](../../.github/workflows/check-pr-candidate.yml)
+with these exact SHAs. The dispatcher never checks out PR code. The candidate
+entry point calls Check with Full enabled and [read-only Actions cache access](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching#cache-access-in-reusable-workflows).
+This limit applies to every called job, including implicit post-job saves
+by pnpm/setup. The caller forwards only the Turbo reader and its configuration.
+Ordinary Check runs retain their existing cache policies.
+pnpm skips its lockfile check against registry metadata when its verification
+log for that lockfile is present, and pnpm/setup caches the log. A candidate
+cannot save it, so on a lockfile that `dev-cf` has not verified the planner
+shares its log with the run's later jobs as a one-day artifact.
+
+Before checkout, Check requires the candidate caller on `dev-cf` and the
+requested base SHA at dispatch. Before planning and each rebuild, it reads
+the open PR again to verify the repository, head and target. It compares the
+base with the live branch ref because the PR's base SHA can lag behind.
+Each runner constructs the same deterministic local merge without changing
+the PR branch. A stale request, merge conflict or revision mismatch fails
+the check. All selected Fast and Full jobs must pass.
+
+A candidate reuses results of the same PR. It runs on `dev-cf`, so it can
+read neither the PR's Actions cache nor its private Turbo namespace, and its
+own Turbo writes are disabled. Instead the final aggregate of every
+successful PR run and candidate also publishes its signed results as a
+seven-day run artifact named after their key. Before the merge replaces the
+trusted checkout, the candidate planner's
+[lookup](../../.github/actions/check-candidate/results.sh) reads the open PR
+again and downloads the newest such artifact from a successful Check of that
+PR's branch and from a successful earlier candidate titled with that PR.
+Each candidate checked the live PR head before running PR code, so its
+results come from that PR. The planner recomputes the complete plan on the
+current base and recomputes each tag from the PR's merge ref, toolchain,
+producer key, task and Turbo hash. A task whose exact tag is present skips
+execution as a `recorded` result. A Full job starts only for tasks without
+one. Another PR's file, a changed hash or toolchain, an altered tag, a
+different signing key or a forced run matches nothing, and a failed or
+missing lookup reuses nothing. A recorded result does not restore outputs:
+a job that needs them restores or rebuilds them through Turbo, and the WASM
+comparison still installs the solver. The candidate's own results then
+cover every task it checked, so a later candidate after a base advance
+repeats only what the advance changed. Replaying the December 13 runs from
+their logs, the second
+[#1139 candidate](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49166260975)
+after a documentation-only base advance would have reused 159 of its
+160 scheduled Fast tasks and all 27 Full tasks, starting no browser job
+instead of 13 Full jobs (2,215 runner seconds). The
+[#1133](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49153376267)
+and [#1137](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49160828587)
+candidates, whose PR runs checked only the affected tasks on an older base,
+would have reused 73 of 78 and 3 of 19 Fast tasks and 11 and 9 of 25 Full
+tasks.
+
+When editing Check, validate its Actions expressions and the complete
+parsed run name. A plain YAML scalar can silently lose everything after
+a space followed by `#`. Actionlint 1.7.12 predates `cache-mode`, so check
+the candidate caller separately. From the repository root with actionlint,
+PyYAML, Git and jq installed, run
+
+```bash
+actionlint .github/workflows/check{,-current-pr}.yml
+python3 - <<'PYTHON'
+import yaml
+
+with open(".github/workflows/check.yml") as workflow:
+    name = yaml.safe_load(workflow)["run-name"]
+assert name == "${{ inputs.candidate_pr && format('Check PR #{0} on current dev-cf', inputs.candidate_pr) || 'Check' }}", name
+with open(".github/workflows/check-pr-candidate.yml") as workflow:
+    caller = yaml.safe_load(workflow)
+assert caller["run-name"] == "${{ format('Check PR #{0} on current dev-cf', inputs.candidate_pr) }}"
+job = caller["jobs"]["check"]
+assert job["uses"] == "./.github/workflows/check.yml" and job["cache-mode"] == "read"
+assert job["with"]["full"] is True
+assert set(job["secrets"]) == {"TURBO_API", "TURBO_RO_TOKEN", "TURBO_REMOTE_CACHE_SIGNATURE_KEY"}
+PYTHON
+bash .github/actions/check-candidate/test.sh
+```
+
+Use the dispatched run's **Current PR candidate** log (PR, base, head,
+revision and tree), not its Actions event SHA, which points to the dispatch
+branch. The monitor must recheck current base and head before merging.
+A dispatch is additional evidence; it does not override GitHub's required
+native checks. The GitHub merge API's expected SHA protects the head, not
+the base. A branch policy is needed for atomic enforcement against other
+mergers.
 
 [Repository audits](../../.github/workflows/audit-nightly.yml) reports dependency,
 duplication and unused-code results in the PR summary. It also reports the
@@ -32,6 +118,85 @@ with its first parent. Ready and label changes do not repeat the report. The dai
 08:23 UTC and manual runs fail on command errors. Subscribe to GitHub Actions failure
 notifications. Duplicate counts follow the repository's advisory jscpd policy.
 Reproduce with `pnpm audit:prod`, `pnpm audit:duplicates` and `pnpm validate:unused`.
+
+## Daily Full warmup
+
+Pushes to `dev-cf` populate shared Fast results only. The 08:17 UTC schedule
+runs the complete Full plan on the integrated branch with the trusted writer,
+so later PRs and candidates can reuse unchanged browser results. GitHub can
+delay or drop a scheduled run. On December 13, 2026 the slot started 15.5
+hours late ([run 49181441471](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49181441471)
+at 23:53 UTC on `abfcb4961`), and the 08:23 Repository audits slot was late by
+the same amount. The run itself had write access and ran all 13 Full
+workloads.
+
+Every Check planner runs the [warmup check](../../.github/actions/check-setup/warmup.sh)
+and reports the newest successful warmup, its revision and its age in the job
+summary. A warmup is a successful scheduled Check on `dev-cf`, or a `dev-cf`
+push that ran Full in its place, which marks itself with a seven-day
+`check-full-warmup` artifact; the check confirms the event, workflow, branch
+and conclusion of the run behind a marker. When the newest warmup started more
+than 26 hours ago, every run warns. A `dev-cf` push then runs Full on its
+revision, unless a scheduled Check is queued or running. Pushes cancel each
+other, and the next push finds the recovery's marker, so at most one recovery
+runs per overdue day. A failed lookup reports an unknown age and never
+upgrades a push. Without pushes nothing changes on `dev-cf`, so the last
+warmup's hashes stay current until Turbo's seven-day retention.
+
+## Promoted results of merged PRs
+
+Between a merge and the next daily warmup, the merged PR's Full results are
+only in its private namespace, so a later PR with the same task hashes would
+run those browser jobs again. On December 12 to 14, 2026 that was 61 of 647
+Full jobs in PR runs and candidates (3.2 of 33.5 runner hours), mostly in
+PRs that change global inputs and plan every task.
+
+The final aggregate of every successful PR run and candidate publishes a
+seven-day `check-manifest-v1-<tree>` artifact named after the tree it tested.
+It lists the toolchain and the ID and Turbo hash of each output-free Full
+task the planner scheduled. Tasks with outputs, such as builds, never
+appear: a result alone cannot restore files. Neither do tasks the run reused
+from an earlier run of the PR, a signed artifact or another merged PR,
+because that evidence belongs to the run that produced it. The plan alone
+does not prove that a task ran: when the planner could only read shared
+results, a Full job can still restore the PR's earlier result. So each Full
+job of a PR run or candidate writes Turbo's run summary and publishes a
+seven-day `check-executed-v1-<job index>` artifact with the tasks that missed
+the cache and passed there.
+
+[Promote PR checks](../../.github/workflows/check-promote.yml) runs on each
+`dev-cf` push without checking out or running PR code. Its
+[script](../../.github/actions/check-setup/promote.sh) requires exactly one
+PR into `dev-cf` merged as the pushed commit and a manifest named after that
+commit's tree from a successful Check of that PR: a `pull_request` run of
+its branch at its merged head, or a current-base candidate titled with it.
+A candidate runs the Check workflow of the `dev-cf` commit it was dispatched
+on, so the promoter also requires that neither `check.yml` nor
+`check-pr-candidate.yml` changed between that commit and the merge.
+Equal trees and workflows mean the run used the merged workflow and planner,
+so its manifest is trusted, but only for the tasks that some job's
+`check-executed-v1` evidence names with the same hash. A base that moved
+after the last Check, a missing or mismatched manifest, missing evidence or
+any lookup failure promotes nothing.
+Admitted tasks join the previous records in the seven-day
+`check-promoted-v1` artifact, which keeps the newest entry per PR and drops
+entries older than seven days. Promoter runs never overlap. When a later
+push replaces a pending promotion, that merge stays unpromoted.
+
+A PR run's or candidate's planner [downloads](../../.github/actions/check-setup/promoted.sh)
+the newest records from a successful promoter push run on `dev-cf`. A task
+without a usable PR or signed result whose toolchain, task ID and Turbo hash
+match an entry admitted in the last seven days skips execution as `promoted`, and the Full summary names the
+PR and merge commit. Turbo's hash already covers the toolchain, retry
+setting, Playwright arguments and `CLOUDFLARE_ENV`. The PR does not record a
+promoted task in its own results or manifest. Pushes, the daily warmup and
+merge groups never read the records, so the warmup still executes and signs
+every task. A forced run ignores them, and missing or unreadable records
+schedule the task as before.
+
+Set the repository variable `DAOYUAN_CHECK_PROMOTION` to `off` to stop both
+the promoter and the planner lookup at once. Removing it resumes from the
+newest records still within retention.
 
 ## CI runs on Jog
 
@@ -61,7 +226,11 @@ planner unless Full jobs are waiting or the shard needs the pinned
 pre-rebaseline migration tree. Only that Fast shard fetches full history.
 Larger changes use up to six four-core Fast shards. Refresh the
 [weights](../../tooling/verification/ci-plan/weights.json) with
-`pnpm check:ci weights` after a representative run. Each shard divides its
+`pnpm check:ci weights` after a representative run, and the group tasks with
+`pnpm check:ci groups` after changing a unit test group. Workshop's and Editor's
+unit suites run as one task per [unit test group](../development/writing-tests.md#unit-test-groups)
+and the ungrouped `test:unit`, each with its own weight, so a change schedules
+only the groups whose loaded files or dependencies it touches. Each shard divides its
 cores among active Turbo tasks. Oxlint threads and concurrent TypeScript
 projects use that share via `DAOYUAN_STATIC_WORKERS`. Four cores allow two
 two-worker Vitest pools or one four-worker suite. Runtime probes stay serial.
@@ -77,10 +246,30 @@ job. An isolated smoke test never installs a browser.
 
 Check installs Chromium's headless shell and the requested WebKit builds
 with their system libraries. Builds and tests that use dataset history keep
-full checkouts. Two four-core Wiki shards use three workers each, leaving
-capacity for the local zones and signed Workshop fixture. Those zones and
-Chromium previously exhausted 8 GB on a two-core runner. Each shard's arguments
-are part of its Turbo hash. Capabilities runs two browser suites concurrently.
+full checkouts. The five [Wiki suites](../../e2e/fixtures/wiki-suites.ts)
+each have a job and a cache key. Verification's `test:repo-tasks` checks
+that every spec belongs to exactly one suite and that its hash includes
+the files it loads (see [browser suite inputs](#browser-suite-inputs)).
+
+| Job | Zones | Workers / cores | Coverage |
+| --- | --- | --- | --- |
+| Wiki pages | Wiki | 2 / 4 | Gallery, APIs, paint, scrolling and sidebar |
+| Wiki routing | Wiki | 2 / 4 | Modal navigation, history and background identity |
+| Wiki layout | Wiki | 2 / 4 | Layout parity and portrait switching |
+| Wiki cross-zone | Wiki, Scripts, signed Workshop fixture | 3 / 4 | Proxy, locale, embeds and sign-in |
+| Wiki fixtures | None | 2 / 2 | Standalone browser fixtures |
+
+Each Wiki-only job warms the routes it needs. Isolated CI shares one 180 s
+warmup budget across all routes. At the deadline the fixture closes the
+browser and runs the tests, which still enforce their own limits.
+Routing and layout distribute
+cases from the same file across workers, including the 38 parity cases.
+Two browsers per Wiki server leave resources for compilation and hydration.
+Full CI records Playwright traces on the first retry, keeping snapshot
+collection off the normal path through the 1,024-control keyboard test.
+Without retries the Wiki configuration retains traces on failure.
+Each job's arguments are part of its Turbo hash. Capabilities runs
+two browser suites concurrently.
 The focused Navigation cases already run in Capabilities and Workshop composition.
 
 Wiki cache acceptance and the three interaction and pixel checks depend on
@@ -130,6 +319,16 @@ branch scopes and restore the selected store before `pnpm/setup` so the
 pinned Node runtime can be reused too. A store hit still requires archive
 extraction and dependency linking on each fresh VM.
 
+The [solver toolchain](../../.github/actions/solver-toolchain/action.yml)
+keys Cargo's registry and native target directory on the toolchain file,
+lockfile, installed `rustc -vV` and a digest of the Cargo settings that choose
+the crate source. Cargo names registry directories after that source and
+hashes those paths into native fingerprints, so an archive made for crates.io
+redownloads and recompiles everything behind a mirror such as Jog's
+`jog-cache`. Only a job where Cargo actually ran saves a missing key, and a
+candidate never does. The resolver's WASM output stays in `solver/target`
+and is compiled in every job that builds it.
+
 Plan first checks for the exact workspace store key without downloading it.
 On a miss it primes the full store before fanout. On a hit,
 `bootstrap.sh --ci-plan` installs the root tools from a separate `pnpm-plan-` cache
@@ -144,6 +343,10 @@ between the first parent and the proposed merge. The root
 [`affectedUsingTaskInputs`](https://turborepo.dev/docs/reference/configuration#affectedusingtaskinputs)
 flag selects individual tasks and follows their dependencies across workspaces.
 Keep the task inputs current when moving fixtures or adding cross-package reads.
+Verification's `test:repo-tasks` and `test:repo-docs` read which paths exist
+and hash a digest of the path list rather than every file. The affected query
+matches changed files against task inputs, so the planner also selects them
+when the change adds, deletes or renames a path.
 The planner keeps the path-based DB and WASM requirements. Changes to the
 planner, Check workflow, task definitions or shared toolchain can request all
 tasks. A failed query fails planning. Daily and merge-group runs check the
@@ -154,8 +357,10 @@ can enter the signed results index. An unaffected workload is excluded from
 the cache hit count. A docs-only PR can pass Full with zero matrix jobs even
 on a cold cache. Full and integrity tasks hash the runner distribution,
 architecture, Node and pnpm versions through `DAOYUAN_CI_TOOLCHAIN`. Suites
-that honor the retry setting hash it too. Each Wiki shard passes its own
-arguments to planning and execution. A partial hit schedules only missing
+that honor the retry setting hash it too. Each Wiki suite passes its own
+arguments to planning and execution. Jobs with identical arguments and
+environments share a Turbo dry run. Their cache checks and job selection
+stay independent. A partial hit schedules only missing
 targets, such as one Auth flow. Turbo still restores or rebuilds dependencies
 on the consuming runner. The WASM Git comparison and dependency audit run
 whenever selected, regardless of prior results.
@@ -167,15 +372,23 @@ platform, PR, run and attempt. Each tag binds the key, merge ref, toolchain,
 task ID and Turbo hash. Only the final requested aggregate saves the index
 after every required job passes. Trusted and manual events never restore it.
 The index contains no commands, logs or build files. A changed hash, expired
-Turbo entry or forced run cannot reuse a tag.
+Turbo entry or forced run cannot reuse a tag. A current-base candidate reads
+the same index from run artifacts as described above. It cannot see the PR's
+Turbo entries, so it reuses a matching tag without one.
 
 For hits without a matching tag, the planner streams the compressed artifact
 and verifies [Turbo's signature](https://github.com/vercel/turborepo/blob/v2.11.14/crates/turborepo-cache/src/signature_authentication.rs#L75-L100)
 without extracting files. This also recovers successful tasks from a partially
 failed run. The first lookup on a PR and trusted runs can download build
-archives. Missing, corrupt or unavailable artifacts and reads exceeding the
-shared 30-second budget schedule the task. The summary identifies the
-certifying PR run and attempt or the uploader-reported SHA. That SHA is
+archives. Missing, expired, corrupt or unavailable artifacts and reads
+exceeding the budget schedule the task. Each lookup batch (each Fast stage,
+the shared Full targets and each Full job with its own arguments or
+environment) has 30 seconds from its first lookup, and the separate Full dry
+runs run concurrently. The Full summary names why each task was scheduled.
+The **Cache verification** table counts each batch's verdicts, when it
+started and the budget it had left, together with the job's cache access, so
+a PR authorization failure reads differently from a slow verification.
+The summary identifies the certifying PR run and attempt or the uploader-reported SHA. That SHA is
 unsigned diagnostic metadata. The Worker does not report which team supplied
 a download. A pnpm store hit only avoids dependency downloads.
 
@@ -184,9 +397,14 @@ and its Worker-only `TURBO_PR_SIGNING_KEY` before switching workflows.
 An eligible PR exchanges its GitHub Actions identity and reader credential
 for a short-lived token on each runner. The Worker checks the shared team
 first and restricts private writes and fallback reads to the signed PR ref.
-No other PR, trusted job or Workers Build reads those results. A failed
-exchange warns and falls back to shared reads. Without secrets, jobs use
-local Turbo only.
+No other PR, trusted job or Workers Build reads those results. Check setup's
+[exchange](../../.github/actions/check-setup/pr-cache.sh) logs the stage
+(`identity`, `exchange` or `response`), HTTP status, attempts and resulting
+cache mode, never a URL, header, credential or body. Timeouts, 429 and 5xx
+retry with a fresh identity for up to three attempts within 45 seconds. A
+401 retries once and any other 4xx is final. A failed exchange warns, adds
+the reason to the job summary and falls back to shared reads. Without
+secrets, jobs use local Turbo only.
 
 | Client | Access to `daoyuan-ci` |
 | --- | --- |
@@ -195,9 +413,10 @@ local Turbo only.
 | PR and manual jobs | Repository `TURBO_RO_TOKEN` for the shared team. Only a verified PR can also write to its private namespace. |
 | Workstations and Claude/Codex Cloud | Read-only token from the platform's private runtime configuration |
 
-Set repository variables `TURBO_API=https://turbo-cache.example.com`
-and `TURBO_TEAM=daoyuan-ci`. Set `TURBO_REMOTE_CACHE_SIGNATURE_KEY` as a
-secret for this team. Never reuse Production credentials. Read access covers
+Set the repository variable `TURBO_TEAM=daoyuan-ci`. Store the cache service
+origin in the `TURBO_API` Actions secret so GitHub masks it in logs. Store
+`TURBO_REMOTE_CACHE_SIGNATURE_KEY` as a secret for this team. Never reuse Production
+credentials. Read access covers
 all artifacts in a team, including any cached logs and source maps. Keep
 secrets out of task outputs. Turbo's signing key authenticates downloads.
 Only the Worker grants upload permission.
@@ -310,3 +529,125 @@ times its runner rate, including superseded attempts. Compare per-update
 and per-merged-change totals including trusted warmups, and verify actual
 charges separately. Separate cold starts, Ready transitions, targeted and
 documentation updates. Do not compare a cold Full run with a warm docs edit.
+
+### Wiki suite split
+
+[#1082](https://github.com/1zumIQ/abyss-of-the-dao/pull/1082) replaced the two
+Wiki apps shards with three suites. Its
+[cold run](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/48989848708)
+missed every Full target and took 480 s to the aggregate result:
+
+| Job | Runner | Tests | Route warmup | Job seconds |
+| --- | --- | ---: | ---: | ---: |
+| Wiki pages | `jog-4vcpu` | 87 | 12 routes, 16.5 s | 361 |
+| Wiki cross-zone | `jog-4vcpu` | 35 | 16 routes, 23.2 s | 243 |
+| Wiki fixtures | `jog` | 59 | none | 170 |
+
+The three jobs used 774 runner seconds ($0.02756). The two shards used 866
+seconds ($0.03464) in [#1080](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/48981464402)
+and 628 seconds ($0.02512) in an [#1078 update](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/48978060005),
+so a cold run costs about the same. The saving comes from partial changes. A
+Workshop or Scripts change reruns only cross-zone, a spec reruns only its
+suite, and Check-IP or notification changes rerun none. Replaying the changed
+paths of the 40 dev-cf merges before #1082 changed the old task's hash on 33.
+The new hashes changed on 26 (fixtures), 27 (pages) and 33 (cross-zone),
+mostly through the Wiki's own dependency graph.
+
+### Wiki pages before the second split
+
+The 100 Check runs from [49119469466](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49119469466)
+through [49221071968](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49221071968)
+(December 13–14, 2026 UTC) ended with 78 successes, five failures, nine
+cancellations and eight skips. Seven runs had a second attempt. The table
+uses only first-attempt jobs that finished with success or failure, even
+when a rerun changed the final result. Times include setup and cleanup and exclude queueing.
+
+| Job | Executions | Failures | Median seconds | Max seconds |
+| --- | ---: | ---: | ---: | ---: |
+| Wiki pages | 27 | 3 | 334 | 645 |
+| Wiki cross-zone | 32 | 0 | 280 | 428 |
+| Wiki fixtures | 28 | 2 | 119.5 | 240 |
+| Wiki performance | 21 | 1 | 163 | 215 |
+
+Wiki pages was the longest job in 24 of 27 runs where it completed.
+The median VM CPU busy fraction was 64.1%, median cgroup peak memory
+10,015 MiB and maximum 11,181 MiB. No VM reported an OOM kill.
+[490 s](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49122887046/job/151108398080),
+[645 s](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49200879583/job/151358626657)
+and [519 s](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49213323460/job/151398366342)
+all hit the 30 s Gallery routing limit. Changelog hydration and modal
+paint also failed on at least one attempt in each job. The Gallery test
+now checks history, version switching, direct navigation and internal
+URLs separately. The split keeps the existing timeout overrides for cold modal routes.
+
+Other first-attempt failures had different causes.
+
+- The [portrait keyboard test](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49219327001/job/151417514302)
+  timed out twice. An [earlier change](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49122238970)
+  failed viewport and quota assertions after capacity changes. See the
+  [portrait controls](https://github.com/1zumIQ/abyss-of-the-dao/commit/7e221cd9f)
+  and [quota fixture](https://github.com/1zumIQ/abyss-of-the-dao/commit/a7ad69e6a) fixes.
+- The affected-gate test timed out in [49120433748](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49120433748/job/151100850885)
+  and [49156373709](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49156373709/job/151215054390).
+  Each workspace filter now has its own test and the two Editor cases share one graph.
+- [Suite discovery](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49162094005/job/151233139844)
+  failed to import the suite registry. The focused selector now runs the pinned
+  Playwright CLI directly, with at most two concurrent listings.
+- Character Creator measured the Start button while the sheet was moving in
+  [49125680803](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49125680803/job/151117142349)
+  and [49128082654](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49128082654/job/151124952334).
+  [4733027f8](https://github.com/1zumIQ/abyss-of-the-dao/commit/4733027f8) waits for the animation.
+- [Miniflare](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49218132284/job/151413890162)
+  rejected `cross_version_cache`. The [follow-up](https://github.com/1zumIQ/abyss-of-the-dao/commit/bbd96e2264b34ad147a87ca52565d1d84133c04b)
+  maps the Wrangler setting to `crossVersionCache`.
+- [One failed push](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49124423904)
+  returned no jobs.
+
+For a cold comparison, measure the last of the three Wiki-only jobs and
+their combined runner seconds. Each extra job pays for setup and a Wiki
+server. Compare the Full aggregate separately since cross-zone may finish last.
+
+### Browser suite inputs
+
+[#1145](https://github.com/1zumIQ/abyss-of-the-dao/issues/1145) keyed the
+bundled browser suites on what they load. A suite that bundles a few modules
+of a package depends on that workspace's `sources` task instead of its
+`transit` chain. `sources` hashes the workspace's own files, stylesheets
+included, without its upstream packages. App files that a fixture bundles are
+inputs of their own, with `pnpm-lock.yaml` for the packages they resolve.
+
+| Suite | Hashes | Why it stays broad, if it does |
+| --- | --- | --- |
+| Auth cookie flow | Wiki auth routes and the packages they import | |
+| Auth DPoP | Wiki auth routes, the Workshop platform modules its fixtures serve, and the packages they load | |
+| Workshop runtime | The Scripts Workshop loaders, the viewport fixture, Workshop stylesheets and the packages they load | |
+| Workshop composition | Its fixtures, Workshop stylesheets and the packages they load | |
+| Wiki fixtures | Wiki sources without its upstream chain, Workshop stylesheets and the packages they load | |
+| Wiki pages, Wiki routing | Wiki transit and stylesheets and the development launcher | Start independent Wiki servers |
+| Wiki layout | The same Wiki inputs plus Workshop stylesheets and the packages its fixtures add | Compares the Wiki with a bundled Workshop fixture |
+| Wiki cross-zone, Workshop Cloudflare preview | Wiki, Scripts and Workshop transit and stylesheets | Build the whole Workshop Worker |
+
+Workshop's `globals.css` asks Tailwind to scan the Workshop app and ten
+packages for class names. A suite hashes the scanned packages it loads but not
+every scanned file. A change elsewhere alters its stylesheet only by adding a
+class its markup doesn't use, or by removing the last use of one it does.
+
+Verification's `test:repo-imports` bundles each suite's specs and fixtures,
+and the Auth fixtures' own bundles, and fails when a module they reach is
+missing from the suite's Turbo hash. Add the workspace's `sources`, or the app
+file, that it names. It hashes every source those bundles can reach, so
+`test:repo-tasks`, which reads only manifests and Turbo configuration, checks
+which suites a Script Review, Workshop, Wiki, auth, stylesheet, fixture or
+toolchain change selects.
+
+Replaying the changed paths of four December 13 PRs on the narrowed graph
+(append a newline to each file, commit, then run `turbo query affected` between
+the two commits) skips these Full jobs. Tests and runner seconds come from
+each PR's Check run. The complete plan at that revision scheduled 29 executable targets.
+
+| PR | Change | No longer selected | Tests skipped | Full runner seconds skipped |
+| --- | --- | --- | ---: | ---: |
+| [#1121](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49121922173) | Script Review | Auth DPoP, Workshop runtime | 78 of 211 | 332 of 1,135 |
+| [#1105](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49089485942) | Registry | Workshop runtime | 44 of 446 | 182 of 1,797 |
+| [#1106](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49090289067) | Editor server, Effect Kit | none: Effect Kit reaches every suite | 0 | 0 |
+| [#1107](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49091106548) | Authoring UI | Auth DPoP, Workshop runtime, Workshop composition | 132 of 273 | 572 of 1,284 |

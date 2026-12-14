@@ -97,6 +97,7 @@
         "$TURBO_ROOT$/e2e/fixtures/catalog-asset-origin-address.ts",
         "$TURBO_ROOT$/e2e/fixtures/settle.ts",
         "$TURBO_ROOT$/e2e/fixtures/standalone-selection.ts",
+        "$TURBO_ROOT$/e2e/fixtures/wiki-suites.ts",
         "$TURBO_ROOT$/packages/config/testing/{browser-fixture,playwright}.ts",
         "$TURBO_ROOT$/e2e/wiki-prefetch-budget.spec.ts"
       ],

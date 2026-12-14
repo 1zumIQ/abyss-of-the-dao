@@ -29,6 +29,10 @@ import {
   workshopApiIdentityErrorCode,
 } from '../../_lib/http';
 import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
+import * as Effect from 'effect/Effect';
+import * as Result from 'effect/Result';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 export type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 export type DynamicParameters = Readonly<Record<string, string | readonly string[]>>;
@@ -88,7 +92,7 @@ export function respondAuthoringRead(
   request: Request,
   read: () => Promise<Response>,
 ): Promise<Response> {
-  return respondWorkshopRoute('authoring', read, {
+  return respondWorkshopRoute('authoring', portStep(read), {
     request,
     subsystem: 'authoring',
     operation,
@@ -102,7 +106,7 @@ export type WorkshopDraftViewHandlerDependencies = Readonly<{
 }>;
 
 /** Reads one derived Draft view; failures outside its own errors are unavailable, never identity-specific. */
-export async function readDraftView<Result>(
+export function readDraftView<Result>(
   request: Request,
   params: Promise<DynamicParameters>,
   dependencies: WorkshopDraftViewHandlerDependencies,
@@ -118,37 +122,37 @@ export async function readDraftView<Result>(
     mapError: (error: unknown) => WorkshopHttpFailureOutcome;
   }>,
 ): Promise<Response> {
-  const rejected = preflightAuthoringRead(request, dependencies.environment);
-  if (rejected) return rejected;
-  let rawParameters: DynamicParameters;
-  try {
-    rawParameters = await params;
-  } catch (error) {
-    return mapAndReportWorkshopHttpFailure(
-      error,
-      'authoring',
-      options.parametersOperation,
-      () => workshopAuthoringHttpFailure('NOT_FOUND', 404),
-      request,
-    );
-  }
-  const parsed = workshopDraftLocatorSchema.safeParse(rawParameters);
-  if (!parsed.success) return workshopAuthoringHttpError('NOT_FOUND', 404);
+  return runPromise(Effect.gen(function* () {
+    const rejected = preflightAuthoringRead(request, dependencies.environment);
+    if (rejected) return rejected;
+    const rawParameters = yield* Effect.result(portStep(() => params));
+    if (Result.isFailure(rawParameters)) {
+      return mapAndReportWorkshopHttpFailure(
+        rawParameters.failure,
+        'authoring',
+        options.parametersOperation,
+        () => workshopAuthoringHttpFailure('NOT_FOUND', 404),
+        request,
+      );
+    }
+    const parsed = workshopDraftLocatorSchema.safeParse(rawParameters.success);
+    if (!parsed.success) return workshopAuthoringHttpError('NOT_FOUND', 404);
 
-  return respondWorkshopRoute('authoring', async () => {
-    const outcome = await dependencies.requestIdentity.withReadOnlyActor(
+    return yield* portStep(() => respondWorkshopRoute('authoring', Effect.gen(function* () {
+      const outcome = yield* portStep(() => dependencies.requestIdentity.withReadOnlyActor(
+        request,
+        (actor, transaction) => options.read(transaction, actor, parsed.data.draftId),
+        dependencies.environment,
+      ));
+      const result = outcome?.result ?? null;
+      return result === null
+        ? workshopAuthoringHttpError('NOT_FOUND', 404)
+        : options.respond(result);
+    }), {
       request,
-      (actor, transaction) => options.read(transaction, actor, parsed.data.draftId),
-      dependencies.environment,
-    );
-    const result = outcome?.result ?? null;
-    return result === null
-      ? workshopAuthoringHttpError('NOT_FOUND', 404)
-      : options.respond(result);
-  }, {
-    request,
-    subsystem: 'authoring',
-    operation: options.operation,
-    project: options.mapError,
-  });
+      subsystem: 'authoring',
+      operation: options.operation,
+      project: options.mapError,
+    }));
+  }));
 }

@@ -1,0 +1,13 @@
+{
+  "$schema": "../../tooling/verification/node_modules/oxlint/configuration_schema.json",
+  "overrides": [
+    {
+      "files": [
+        "src/authoring/ui/state/draft-editor-provider.tsx"
+      ],
+      "rules": {
+        "daoyuan-effect/no-raw-timers": "off"
+      }
+    }
+  ]
+}

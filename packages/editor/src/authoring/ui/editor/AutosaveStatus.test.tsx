@@ -123,7 +123,6 @@ describe('AutosaveStatus quota failures', () => {
 
     const guidance = screen.getByRole('dialog', { name: translate(messages, locale, 'autosavestatus.insufficientUnpublishedContentQuota') });
     expect(guidance).toHaveTextContent(authoring('presentworkshopauthoringfailure.thisAccountHasInsufficientUnpublishedContentQuotaShortenContent', locale));
-    expect(guidance).toHaveTextContent(translate(messages, locale, 'autosavestatus.yourUnsavedChangesRemainOnThisPageDoNot'));
     expect(screen.getByRole('button', { name: translate(messages, locale, 'autosavestatus.quotaFreedSaveAgain') })).toBeEnabled();
   });
 

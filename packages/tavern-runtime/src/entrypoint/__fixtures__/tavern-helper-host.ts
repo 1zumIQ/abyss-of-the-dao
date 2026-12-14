@@ -79,7 +79,11 @@ const HelperCharacterSettings = z.object({
 
 type HelperScriptTree = z.infer<typeof HelperScriptTree>;
 type HelperCharacterSettings = z.infer<typeof HelperCharacterSettings>;
-type CharacterCard = { name: string; avatar: string; data: { extensions: Record<string, unknown> } };
+type CharacterCard = {
+  name: string;
+  avatar: string;
+  data: { extensions: Record<string, unknown>; description?: string };
+};
 
 function clone<Value>(value: Value): Value {
   return structuredClone(value);
@@ -189,12 +193,47 @@ export function createTavernHelperHostFixture(options: TavernHelperHostFixtureOp
   /** SillyTavern's loaded `characters` list and current index. */
   const characters = [initialCard, ...otherCards].map(loadedCharacter);
   const characterId = 0;
-  const field = document.createElement('input');
-  field.id = 'character_json_data';
-  field.type = 'hidden';
-  field.value = characters[characterId]!.json_data;
-  document.body.replaceChildren(field);
-  const editor = { field, chatSaving: false };
+  // SillyTavern's character form, editing the current card: the hidden card
+  // JSON, the edited card's avatar and one visible field.
+  const form = document.createElement('form');
+  form.id = 'form_create';
+  form.setAttribute('actiontype', 'editcharacter');
+  const field = Object.assign(document.createElement('input'), {
+    id: 'character_json_data', name: 'json_data', type: 'hidden', value: characters[characterId]!.json_data,
+  });
+  const avatarField = Object.assign(document.createElement('input'), {
+    id: 'avatar_url_pole', name: 'avatar_url', type: 'hidden', value: avatar,
+  });
+  const description = Object.assign(document.createElement('textarea'), {
+    id: 'description_textarea', name: 'description',
+  });
+  form.append(field, avatarField, description);
+  document.body.replaceChildren(form);
+  const editor = {
+    form,
+    field,
+    description,
+    /**
+     * SillyTavern's native character save (`/api/characters/edit`,
+     * `charaFormatData`): the posted hidden card JSON is the base of the whole
+     * stored card, an empty one an empty card, and the visible fields replace
+     * theirs. The page then reloads the card, not the form.
+     */
+    nativeSave: () => {
+      const target = avatarField.value;
+      const base: unknown = field.value === '' ? {} : JSON.parse(field.value);
+      const card = isRecord(base) ? base : {};
+      const data = isRecord(card.data) ? card.data : {};
+      stored.set(target, persisted({
+        ...card,
+        name: stored.get(target)!.name,
+        avatar: target,
+        data: { ...data, description: description.value },
+      }) as CharacterCard);
+      const index = characters.findIndex((loaded) => loaded.avatar === target);
+      characters[index] = loadedCharacter(stored.get(target)!);
+    },
+  };
   const helperVersion = options.helperVersion ?? '4.11.3';
   const [major = 0, minor = 0] = helperVersion.split('.').map(Number);
   const keyedByAvatar = major > 4 || (major === 4 && minor >= 11);
@@ -302,10 +341,7 @@ export function createTavernHelperHostFixture(options: TavernHelperHostFixtureOp
     extensionSettings,
     getRequestHeaders: () => ({}),
     getOneCharacter,
-    // Native selection resolves without refreshing while a chat save is busy.
-    selectCharacterById: vi.fn(async () => {
-      if (!editor.chatSaving) editor.field.value = characters[characterId]!.json_data;
-    }),
+    selectCharacterById: vi.fn(async () => undefined),
     reloadCurrentChat: vi.fn(async () => undefined),
     saveSettingsDebounced: vi.fn(),
     getPresetManager: () => null,

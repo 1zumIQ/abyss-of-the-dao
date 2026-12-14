@@ -1,7 +1,11 @@
 import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 
+import * as Effect from 'effect/Effect';
+
+import { runPromise } from '@daoyuan/effect-kit/run';
+
 import {
-  readWorkshopAuthenticatedExactResourceBytes,
+  readAuthenticatedExactResource,
   type WorkshopAuthenticatedResourceFetch,
 } from './authenticated-resource-reader';
 
@@ -28,21 +32,37 @@ function requireReleaseDocumentResource(
   return Object.freeze({ ...input });
 }
 
-export async function fetchAuthenticatedReleaseDocumentBytes(
+/**
+ * Reads one ReleaseDocument's exact bytes. Without a caller `signal`, the read
+ * is cancelled by interrupting it.
+ */
+export function readReleaseDocumentBytes(
+  input: Readonly<{ url: string; byteLength: number }>,
+  options: Readonly<{
+    fetch?: WorkshopConsumerReleaseDocumentFetch;
+    signal?: AbortSignal;
+  }>,
+): Effect.Effect<Uint8Array, unknown> {
+  return Effect.try({
+    try: () => requireReleaseDocumentResource(input),
+    catch: (cause) => cause,
+  }).pipe(
+    Effect.flatMap((resource) => readAuthenticatedExactResource(resource, options)),
+    Effect.mapError((error) => {
+      if (options.signal?.aborted === true) return error;
+      if (error instanceof WorkshopConsumerReleaseDocumentReadError) return error;
+      return new WorkshopConsumerReleaseDocumentReadError({ cause: error });
+    }),
+  );
+}
+
+/** Promise form of `readReleaseDocumentBytes`; aborting rejects with the signal's reason. */
+export function fetchAuthenticatedReleaseDocumentBytes(
   input: Readonly<{ url: string; byteLength: number }>,
   options: Readonly<{
     fetch?: WorkshopConsumerReleaseDocumentFetch;
     signal: AbortSignal;
   }>,
 ): Promise<Uint8Array> {
-  try {
-    return await readWorkshopAuthenticatedExactResourceBytes(
-      requireReleaseDocumentResource(input),
-      options,
-    );
-  } catch (error) {
-    if (options.signal.aborted) throw error;
-    if (error instanceof WorkshopConsumerReleaseDocumentReadError) throw error;
-    throw new WorkshopConsumerReleaseDocumentReadError({ cause: error });
-  }
+  return runPromise(readReleaseDocumentBytes(input, options), { signal: options.signal });
 }

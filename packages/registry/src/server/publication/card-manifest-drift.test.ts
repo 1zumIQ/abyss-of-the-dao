@@ -15,6 +15,7 @@ import {
   RegistryCardManifestDriftError,
   recomputeRegistryCardManifestDriftV1,
 } from './card-manifest-drift';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const PACKAGE_RECORD_ID = '018f2000-0000-7000-8000-000000000002';
 const PUBLISHER_ID = `pub_v1_${'a'.repeat(32)}`;
@@ -79,7 +80,7 @@ describe('Registry CardManifest drift recomputation', () => {
     const pkg = index.packages[0];
     if (pkg.availability !== 'available') throw new Error('Expected available package');
     const pure: RegistryIndex = {...index, packages: [{...pkg, releases: pkg.releases.map(release => ({...release, dependencies: {}, counts: {...release.counts, dependencies: 0, worldbookEntries: 0, openingPresets: 1}}))}]};
-    await expect(recomputeRegistryCardManifestDriftV1([manifest], pure)).resolves.toMatchObject({packageCount: 0, releaseCount: 0});
+    await expect(runPromise(recomputeRegistryCardManifestDriftV1([manifest], pure))).resolves.toMatchObject({packageCount: 0, releaseCount: 0});
   });
 
   it('re-proves a compatible nonempty Registry with the publication resolver', async () => {
@@ -88,10 +89,10 @@ describe('Registry CardManifest drift recomputation', () => {
       loadPublishedCardManifest('5.2.0'),
     ]);
 
-    await expect(recomputeRegistryCardManifestDriftV1(
+    await expect(runPromise(recomputeRegistryCardManifestDriftV1(
       [v52, v51],
       registryIndex([v51]),
-    )).resolves.toEqual({
+    ))).resolves.toEqual({
       coreVersionCount: 2,
       packageCount: 1,
       releaseCount: 1,
@@ -104,10 +105,10 @@ describe('Registry CardManifest drift recomputation', () => {
       loadPublishedCardManifest('5.2.0'),
     ]);
 
-    await expect(recomputeRegistryCardManifestDriftV1(
+    await expect(runPromise(recomputeRegistryCardManifestDriftV1(
       [v52],
       registryIndex([v51], '>=5.1.0 <5.2.0'),
-    )).rejects.toMatchObject({
+    ))).rejects.toMatchObject({
       code: 'REGISTRY_CARD_MANIFEST_DRIFT_INCOMPATIBLE',
       reason: 'release_incompatible',
     });
@@ -134,10 +135,10 @@ describe('Registry CardManifest drift recomputation', () => {
       }],
     }));
 
-    await expect(recomputeRegistryCardManifestDriftV1(
+    await expect(runPromise(recomputeRegistryCardManifestDriftV1(
       [v52],
       withdrawn,
-    )).resolves.toMatchObject({
+    ))).resolves.toMatchObject({
       packageCount: 1,
       releaseCount: 1,
     });
@@ -151,10 +152,10 @@ describe('Registry CardManifest drift recomputation', () => {
     };
 
     try {
-      await recomputeRegistryCardManifestDriftV1(
+      await runPromise(recomputeRegistryCardManifestDriftV1(
         [malformed] as never,
         registryIndex([v52]),
-      );
+      ));
       throw new TypeError('Expected drift recomputation to fail');
     } catch (error) {
       expect(error).toBeInstanceOf(RegistryCardManifestDriftError);

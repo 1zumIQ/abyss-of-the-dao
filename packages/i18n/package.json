@@ -19,6 +19,7 @@
   "dependencies": {
     "@daoyuan/effect-kit": "workspace:*",
     "cookie": "catalog:",
+    "effect": "catalog:",
     "next": "catalog:",
     "next-intl": "catalog:",
     "react": "catalog:",

@@ -189,6 +189,134 @@ describe('Workshop Tavern controller character scripts', () => {
     }
   });
 
+  describe('Helper activation after a script write with an unknown outcome (#1102)', () => {
+    const cardSettings = { ...unrelatedSettings, scripts: [helperSavedUnrelated, folder] };
+    const scriptCalls = (adapter: FakeAdapter) => adapter.calls.filter((call) => call === 'scripts');
+    const scriptMerges = (host: ReturnType<typeof scriptHarness>['host']) => (
+      host.merges.filter((body) => JSON.stringify(body).includes('"tavern_helper"'))
+    );
+
+    /** Switches the card script, or changes nothing when it already has `enabled`. */
+    function cardScriptPlan(snapshot: Awaited<ReturnType<typeof capture>>, enabled: boolean) {
+      const source = snapshot.scripts.find(({ script }) => script.id === unrelatedId)!;
+      const selection = capturedComponentSelection(snapshot);
+      const switched = source.script.enabled !== enabled;
+      return currentPlan({
+        kind: 'source-target', snapshotId: snapshot.snapshotId,
+        registry: { trustDomain: 'preview', generation: '1', indexSha256 }, evidence: [],
+        source: { componentSelection: selection, packages: [], cardRegexes: [], primaryWorldbooks: [],
+          cardScripts: switched ? [{ sourceId: source.sourceId, enabled: source.script.enabled }] : [] },
+        target: { componentSelection: selection, packages: [], cardRegexes: [], primaryWorldbooks: [],
+          cardScripts: switched ? [{ sourceId: source.sourceId, enabled }] : [] },
+      });
+    }
+
+    /**
+     * Disables the card script; its write stores the target, then the write
+     * deadline refuses Helper activation. Records each capture's options.
+     */
+    async function disabledButStillRunning() {
+      const { adapter, host, harness } = scriptHarness({ tavernHelper: cardSettings });
+      const owner = adapter.scriptHost!;
+      const captureOptions: unknown[] = [];
+      let expired = false;
+      adapter.scriptHost = {
+        ...owner,
+        captureCharacterScripts: (options) => {
+          captureOptions.push(options);
+          return owner.captureCharacterScripts(options);
+        },
+        mutateCharacterScripts: (mutation) => owner.mutateCharacterScripts(mutation, () => {
+          if (expired) throw new TypeError('Host write deadline expired before submission');
+        }),
+      };
+      const initial = await capture(harness);
+      host.server.afterMerge = () => { expired = true; };
+      const prepared = await prepare(harness, cardScriptPlan(initial, false));
+      await harness.send(applyPreparedMessage(prepared.previewId, 'action_activation_01'));
+      host.server.afterMerge = null;
+      expired = false;
+      expect(harness.emitted.at(-1)).toMatchObject({
+        type: 'failure',
+        code: 'partial-apply',
+        evidence: { persistence: { writes: [{ target: 'character-scripts', outcome: 'unknown' }] } },
+      });
+      expect(storedScripts(host)).toEqual([{ ...helperSavedUnrelated, enabled: false }, folder]);
+      expect(host.helper.runningScripts().map(({ id }) => id)).toContain(unrelatedId);
+      return { adapter, host, harness, captureOptions };
+    }
+
+    it('warns while Helper runs the earlier scripts and has the next apply load the stored ones', async () => {
+      const { adapter, host, harness, captureOptions } = await disabledButStillRunning();
+      // Before the unknown outcome: the initial capture and the apply's preflight.
+      expect(captureOptions).toEqual([undefined, undefined]);
+
+      const stale = await capture(harness);
+      expect(captureOptions.at(-1)).toEqual({ compareActive: true });
+      expect(stale.diagnostics).toContainEqual({ code: 'script-activation-unconfirmed' });
+      // The stored change is shown, so it is not planned again.
+      expect(stale.scripts.find(({ script }) => script.id === unrelatedId)?.script.enabled).toBe(false);
+
+      expect(scriptMerges(host)).toHaveLength(1);
+      const result = await apply(harness, cardScriptPlan(stale, false), 'action_activation_02');
+
+      expect(result).toMatchObject({ type: 'result', partial: false });
+      expect(scriptCalls(adapter)).toHaveLength(2);
+      expect(scriptMerges(host)).toHaveLength(1);
+      expect(host.helper.runningScripts().map(({ id }) => id)).not.toContain(unrelatedId);
+      const confirmed = await capture(harness);
+      expect(confirmed.diagnostics).not.toContainEqual({ code: 'script-activation-unconfirmed' });
+      expect(captureOptions.at(-1)).toBeUndefined();
+    });
+
+    it('keeps the warning when unsaved edits refuse the activation, until a capture confirms Helper', async () => {
+      const { adapter, host, harness } = await disabledButStillRunning();
+      // A running script saves its data: Helper's save carries its whole, earlier collection.
+      const release = host.helper.holdSaves();
+      host.helper.replaceScriptData(unrelatedId, { notes: ['unsaved'] });
+      await host.helper.nextHeldSave();
+      const stale = await capture(harness);
+      expect(stale.diagnostics).toContainEqual({ code: 'script-activation-unconfirmed' });
+
+      const prepared = await prepare(harness, cardScriptPlan(stale, false));
+      await harness.send(applyPreparedMessage(prepared.previewId, 'action_activation_03'));
+
+      expect(harness.emitted.at(-1)).toMatchObject({
+        type: 'failure', code: 'stale', partial: false, diagnostic: { reason: 'conflict-cache-diverged' },
+      });
+      expect(scriptCalls(adapter)).toHaveLength(2);
+      expect(scriptMerges(host)).toHaveLength(1);
+      expect(host.helper.runningScripts().map(({ id }) => id)).toContain(unrelatedId);
+      expect((await capture(harness)).diagnostics).toContainEqual({ code: 'script-activation-unconfirmed' });
+
+      // Helper's save lands and stores the collection Helper runs.
+      release();
+      await host.helper.settle();
+      const settled = await capture(harness);
+      expect(settled.diagnostics).not.toContainEqual({ code: 'script-activation-unconfirmed' });
+      expect(settled.scripts.find(({ script }) => script.id === unrelatedId)?.script.enabled).toBe(true);
+    });
+
+    it('raises no warning when the failed write stored nothing', async () => {
+      const { adapter, host, harness } = scriptHarness({ tavernHelper: cardSettings });
+      const initial = await capture(harness);
+      host.server.nextMerge = 'http-error';
+      const prepared = await prepare(harness, cardScriptPlan(initial, false));
+      await harness.send(applyPreparedMessage(prepared.previewId, 'action_activation_04'));
+      expect(harness.emitted.at(-1)).toMatchObject({ type: 'failure', code: 'partial-apply' });
+
+      const next = await capture(harness);
+
+      expect(next.diagnostics).not.toContainEqual({ code: 'script-activation-unconfirmed' });
+      expect(next.scripts.find(({ script }) => script.id === unrelatedId)?.script.enabled).toBe(true);
+      const result = await apply(harness, cardScriptPlan(next, true), 'action_activation_05');
+      expect(result).toMatchObject({ type: 'result', partial: false });
+      // Nothing changed and Helper already runs the stored collection: only the failed write.
+      expect(scriptCalls(adapter)).toHaveLength(1);
+      expect(scriptMerges(host)).toHaveLength(1);
+    });
+  });
+
   it('changes a same-release switch with preserve-current, keeping code and data', async () => {
     const { host, harness } = scriptHarness({ tavernHelper: unrelatedSettings });
     const initial = await capture(harness);
@@ -358,36 +486,29 @@ describe('Workshop Tavern controller character scripts', () => {
     },
   );
 
-  it.each(['during editor refresh', 'after the host write'] as const)(
-    'accepts script startup changes to data and buttons %s', async (phase) => {
-      const { adapter, host, harness } = scriptHarness();
-      const initial = await capture(harness);
-      const id = managedScriptIds[0];
-      let release: (() => void) | null = null;
-      const startScript = () => {
-        // The new iframe starts, rewrites its own state and Helper's save is still in flight.
-        release = host.helper.holdSaves();
-        host.helper.replaceScriptData(id, { started: true });
-        host.helper.replaceScriptButtons(id, [{ name: 'Started', visible: false }]);
-      };
-      if (phase === 'during editor refresh') {
-        host.context.selectCharacterById.mockImplementation(async () => { startScript(); });
-      } else {
-        adapter.afterScriptMutation = startScript;
-      }
+  it('accepts script startup changes to data and buttons after the host write', async () => {
+    const { adapter, host, harness } = scriptHarness();
+    const initial = await capture(harness);
+    const id = managedScriptIds[0];
+    let release: (() => void) | null = null;
+    adapter.afterScriptMutation = () => {
+      // The new iframe starts, rewrites its own state and Helper's save is still in flight.
+      release = host.helper.holdSaves();
+      host.helper.replaceScriptData(id, { started: true });
+      host.helper.replaceScriptButtons(id, [{ name: 'Started', visible: false }]);
+    };
 
-      const result = await apply(harness, scriptPlan(initial.snapshotId, [{ index: 0 }]), 'action_scripts_startup_01');
-      release!();
-      await host.helper.settle();
+    const result = await apply(harness, scriptPlan(initial.snapshotId, [{ index: 0 }]), 'action_scripts_startup_01');
+    release!();
+    await host.helper.settle();
 
-      expect(result).toMatchObject({ type: 'result', partial: false });
-      expect(storedScripts(host)).toEqual([{
-        ...signedNativeScript(0, '1.0.0', id),
-        button: { enabled: true, buttons: [{ name: 'Started', visible: false }] },
-        data: { started: true },
-      }]);
-    },
-  );
+    expect(result).toMatchObject({ type: 'result', partial: false });
+    expect(storedScripts(host)).toEqual([{
+      ...signedNativeScript(0, '1.0.0', id),
+      button: { enabled: true, buttons: [{ name: 'Started', visible: false }] },
+      data: { started: true },
+    }]);
+  });
 
   /**
    * Makes a change in Helper and waits until its settings watcher has put the

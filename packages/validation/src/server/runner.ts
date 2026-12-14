@@ -4,6 +4,7 @@ import * as Clock from 'effect/Clock';
 import * as Data from 'effect/Data';
 import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
+import * as Result from 'effect/Result';
 
 import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import {
@@ -47,6 +48,7 @@ import type { EntryContentResolver } from '@daoyuan/domain/entry-content/resourc
 import { verifyLegacyEntryContentRecord } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import { materializeValidationSnapshot } from '@daoyuan/domain/submission/materialize';
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 const validationExecutionIdentitySchemaV1 = z.strictObject({
   validationRunId: z.uuidv7(),
@@ -136,9 +138,14 @@ const evaluateRule = Effect.fn('validation.evaluate-rule')(function* (
   const synchronousMs = yield* millisSince(startedAt);
   if (synchronousMs >= timeoutMs) {
     // The deadline owns the result, but the rule may still reject; observing
-    // that rejection keeps it from surfacing as unhandled.
-    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- the timeout reported for this rule decides the run; a rejection after its budget carries nothing that run can use
-    pending.catch(() => undefined);
+    // that rejection keeps it from surfacing as unhandled. The observer starts
+    // at once, so the rejection has a handler before this step returns. The
+    // timeout reported for this rule decides the run; a rejection after its
+    // budget carries nothing that run can use.
+    yield* Effect.forkDetach(
+      Effect.ignore(Effect.tryPromise({ try: () => pending, catch: (cause) => cause })),
+      { startImmediately: true },
+    );
     return yield* timedOut();
   }
   // Interrupting `Effect.promise` does not wait for the Promise, so a rule
@@ -347,10 +354,10 @@ const executeRuleset = Effect.fn('validation.run-ruleset')(function* (
  * persistence. The operation freezes that detached DB projection in place once
  * so every rule and the submission candidate observe the same immutable value.
  */
-export async function runValidationRuleset(
+export const evaluateValidationRuleset = Effect.fn('validation.evaluate-validation-ruleset')(function* (
   input: RunValidationRulesetInput,
   options: ValidationRunnerOptions = {},
-): Promise<ValidationExecutionReportDataV1> {
+): Effect.fn.Return<ValidationExecutionReportDataV1, unknown> {
   validationExecutionIdentitySchemaV1.parse({
     validationRunId: input.validationRunId,
     snapshotId: input.snapshotId,
@@ -358,18 +365,19 @@ export async function runValidationRuleset(
 
   // Rules read complete entries. A missing object may reappear on a retry;
   // bytes that fail their identity or contract will not.
-  let materialized: ValidationSnapshotDataV3;
-  try {
-    if (input.legacySnapshot && !await verifyLegacyEntryContentRecord(
+  const read = yield* Effect.result(Effect.gen(function* () {
+    if (input.legacySnapshot && !(yield* awaitPort(verifyLegacyEntryContentRecord(
       input.legacySnapshot.envelope,
       input.legacySnapshot,
       input.entryContent,
       canonicalJsonIdentity,
-    )) {
-      throw new EntryContentIntegrityError('Frozen validation snapshot does not match its recorded identity');
+    )))) {
+      return yield* Effect.fail(new EntryContentIntegrityError('Frozen validation snapshot does not match its recorded identity'));
     }
-    materialized = await materializeValidationSnapshot(input.snapshot, input.entryContent);
-  } catch (error) {
+    return yield* awaitPort(materializeValidationSnapshot(input.snapshot, input.entryContent));
+  }).pipe(Effect.catchDefect(Effect.fail)));
+  if (Result.isFailure(read)) {
+    const error = read.failure;
     const retryable = error instanceof EntryContentUnavailableError;
     const oversized = error instanceof DymodContentCompilerError && error.code === 'CONTENT_LIMIT_EXCEEDED';
     try {
@@ -404,6 +412,7 @@ export async function runValidationRuleset(
       retryable,
     });
   }
+  const materialized: ValidationSnapshotDataV3 = read.success;
   const snapshot = deepFreeze(materialized);
 
   const ruleTimeoutMs = process.env.NODE_ENV === 'test'
@@ -427,10 +436,17 @@ export async function runValidationRuleset(
       retryable: false,
     });
   }
-  const runner = options.runner ?? liveRunner;
-  return runPromise(executeRuleset(input, snapshot, {
+  return yield* executeRuleset(input, snapshot, {
     deadline: { ruleTimeoutMs, aggregateDeadlineAt },
     onFailure: options.onFailure,
-    runner,
-  }), { runner });
+    runner: options.runner ?? liveRunner,
+  });
+});
+
+/** Runs the ruleset with the options' runner, which owns the rules' clock. */
+export function runValidationRuleset(
+  input: RunValidationRulesetInput,
+  options: ValidationRunnerOptions = {},
+): Promise<ValidationExecutionReportDataV1> {
+  return runPromise(evaluateValidationRuleset(input, options), { runner: options.runner ?? liveRunner });
 }

@@ -1,20 +1,25 @@
 import { LoreRouteFrame } from '@/app/composition/lore/LoreRouteFrame';
 import { publishedVersionOfStaticRoute } from '@/platform/catalog';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
-export default async function LoreRoutesLayout({
+export default function LoreRoutesLayout({
   children,
   params,
 }: {
   children: React.ReactNode;
   params: Promise<{ version: string }>;
 }) {
-  const { version: rawVersion } = await params;
-  // Above every Suspense boundary of the segment: the version rule, and on
-  // published Datasets the request's catalog and the version's manifest, so
-  // unusable bytes fail the response status instead of a streamed shell.
-  const version = await publishedVersionOfStaticRoute(rawVersion);
-  // The route's static params reject this version; its not-found page renders here.
-  if (version === null) return children;
+  return runPromise(Effect.gen(function* () {
+    const { version: rawVersion } = yield* portStep(() => params);
+    // Above every Suspense boundary of the segment: the version rule, and on
+    // published Datasets the request's catalog and the version's manifest, so
+    // unusable bytes fail the response status instead of a streamed shell.
+    const version = yield* portStep(() => publishedVersionOfStaticRoute(rawVersion));
+    // The route's static params reject this version; its not-found page renders here.
+    if (version === null) return children;
 
-  return <LoreRouteFrame version={version}>{children}</LoreRouteFrame>;
+    return <LoreRouteFrame version={version}>{children}</LoreRouteFrame>;
+  }));
 }

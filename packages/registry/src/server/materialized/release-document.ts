@@ -14,6 +14,10 @@ import type {
   RegistryAvailablePackageReleaseV6,
   RegistryAvailablePackageV6,
 } from '@daoyuan/domain/registry/snapshot';
+import * as Effect from 'effect/Effect';
+
+import { runServerEffect } from '@daoyuan/monitoring/effect';
+
 import type { MaterializedRegistrySnapshot } from './registry-reader';
 
 type MaterializedReleaseDocumentFetchOptions = Readonly<{
@@ -85,34 +89,49 @@ function resolveImmutableContentUrl(contentBaseUrl: string, pathname: string): s
 }
 
 /** Loads one exact RD and retains the Index identities used to verify it. */
-export async function loadVerifiedMaterializedReleaseDocument(
+export const readVerifiedMaterializedReleaseDocument = Effect.fn(
+  'registry.materialized.read-release-document',
+)(function* (
+  snapshot: MaterializedRegistrySnapshot,
+  rawPackageId: string,
+  rawVersion: string,
+  fetchBytes: MaterializedReleaseDocumentByteFetcher,
+): Effect.fn.Return<VerifiedMaterializedReleaseDocumentV1, unknown> {
+  const workshopPackage = requireVisiblePackage(snapshot, rawPackageId);
+  const release = requireRelease(workshopPackage, rawVersion);
+  const verified = yield* Effect.suspend(() => {
+    const documentUrl = resolveImmutableContentUrl(
+      snapshot.descriptor.contentBaseUrl,
+      release.releaseDocument.pathname,
+    );
+    return Effect.tryPromise({
+      try: () => fetchBytes(documentUrl, Object.freeze({
+        cache: 'force-cache',
+        expectedByteLength: release.releaseDocument.byteLength,
+      })),
+      catch: (cause) => cause,
+    });
+  }).pipe(
+    Effect.flatMap((bytes) => Effect.tryPromise({
+      try: () => verifyReleaseDocumentBytesAgainstIndexReleaseV1(workshopPackage, release.version, bytes),
+      catch: (cause) => cause,
+    })),
+    Effect.catchDefect(Effect.fail),
+    Effect.mapError((cause) => new MaterializedReleaseDocumentReadError({ cause })),
+  );
+  return Object.freeze({
+    workshopPackage,
+    release,
+    document: verified.wire,
+  });
+}, Effect.catchDefect(Effect.fail));
+
+/** The Promise port of {@link readVerifiedMaterializedReleaseDocument} for hosts that inject it. */
+export function loadVerifiedMaterializedReleaseDocument(
   snapshot: MaterializedRegistrySnapshot,
   rawPackageId: string,
   rawVersion: string,
   fetchBytes: MaterializedReleaseDocumentByteFetcher,
 ): Promise<VerifiedMaterializedReleaseDocumentV1> {
-  const workshopPackage = requireVisiblePackage(snapshot, rawPackageId);
-  const release = requireRelease(workshopPackage, rawVersion);
-  try {
-    const documentUrl = resolveImmutableContentUrl(
-      snapshot.descriptor.contentBaseUrl,
-      release.releaseDocument.pathname,
-    );
-    const bytes = await fetchBytes(documentUrl, Object.freeze({
-      cache: 'force-cache',
-      expectedByteLength: release.releaseDocument.byteLength,
-    }));
-    const verified = await verifyReleaseDocumentBytesAgainstIndexReleaseV1(
-      workshopPackage,
-      release.version,
-      bytes,
-    );
-    return Object.freeze({
-      workshopPackage,
-      release,
-      document: verified.wire,
-    });
-  } catch (cause) {
-    throw new MaterializedReleaseDocumentReadError({ cause });
-  }
+  return runServerEffect(readVerifiedMaterializedReleaseDocument(snapshot, rawPackageId, rawVersion, fetchBytes));
 }
