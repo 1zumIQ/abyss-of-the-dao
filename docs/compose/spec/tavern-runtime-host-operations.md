@@ -158,7 +158,7 @@ outlives its frame, so reads rely on their signal and deadline. It
 names each capability Runtime uses (memory reads, Worldbook loads and saves,
 the Worldbook list reload,
 chat reload, character selection and refresh, settings saves, extension prompts,
-the Helper 4.9–4.11 binding writer, Worldbook deletion, script trees, Helper events,
+the native and Helper binding writers, Worldbook deletion, script trees, Helper events,
 the open button, the slash command, toasts and the character, settings and
 Worldbook HTTP reads and attribute merge) and holds no policy:
 
@@ -171,8 +171,9 @@ Worldbook HTTP reads and attribute merge) and holds no policy:
   follows the save can receive a response that began before it. The owner
   bridge therefore reloads the list before a deletion or a binding write that
   names an unlisted book, at most twice, since the second reload cannot join
-  a request older than the first. A book that stays unlisted is left for the
-  host function to refuse, and a failed reload is reported as not submitted.
+  a request older than the first. The native `charSetAuxWorlds` setter does
+  not check the list, so the owner [checks it at submission](./workshop-tavern-host-contract-failure-ownership.md#host-completion).
+  A failed reload is reported as not submitted.
 - Each host function is looked up when called, so nothing captured at bootstrap
   outlives a host that replaced it. `has(capability)` probes presence; callers use
   it where a missing function keeps a specific error, and bootstrap still fails
