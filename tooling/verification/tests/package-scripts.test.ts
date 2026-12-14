@@ -2,8 +2,9 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFile
 import { execFileSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { availableParallelism, tmpdir } from 'node:os';
-import { dirname, resolve } from 'node:path';
+import { dirname, relative, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { build } from 'esbuild';
 import { describe, expect, it } from 'vitest';
 import { gateVitestMaxWorkers } from '@daoyuan/config/testing/vitest-budget';
 
@@ -13,6 +14,7 @@ import { skippedInput, type DryRunTask } from '../check-affected.ts';
 import { fullWorkloads } from '../ci-plan/full.ts';
 import { wikiSuitesSelecting } from '../../../e2e/fixtures/wiki-suite-selection';
 import { unclassifiedSpecs, wikiSuites } from '../../../e2e/fixtures/wiki-suites';
+import { authFixtureFiles } from '../../../e2e/fixtures/cookie-auth-server';
 
 type PackageJson = Readonly<{
   devDependencies?: Readonly<Record<string, string>>;
@@ -373,6 +375,112 @@ describe('monorepo operational safety', () => {
   ])('invalidates %s when its browser input %s changes', (task, file) => {
     expect(hashedFiles(browserSuiteTasks(), `@daoyuan/${task}`)).toContain(resolve(root, file));
   });
+
+  // A suite reruns when a file it loads changes, and only then. Bundled suites
+  // follow each workspace's own `sources`, not its upstream `transit` chain.
+  // Wiki cross-zone and Cloudflare preview build the whole Workshop Worker, so
+  // they stay on Workshop's transit chain.
+  const browserSuites = {
+    cookie: '@daoyuan/e2e#test:auth-cookie-flow',
+    dpop: '@daoyuan/e2e#test:auth-dpop-flow',
+    runtime: '@daoyuan/e2e#test:workshop-runtime',
+    composition: '@daoyuan/workshop#test:e2e:composition',
+    wikiFixtures: '@daoyuan/e2e#test:wiki-fixtures',
+    wikiPages: '@daoyuan/e2e#test:wiki-pages',
+    crossZone: '@daoyuan/e2e#test:wiki-cross-zone',
+    cloudflarePreview: '@daoyuan/workshop#test:e2e:cloudflare-preview:default',
+  } as const;
+  type BrowserSuite = keyof typeof browserSuites;
+  const everySuite = Object.keys(browserSuites) as BrowserSuite[];
+  it.each<[string, string, readonly BrowserSuite[]]>([
+    // #1121 changed only Script Review; composition renders its analysis section.
+    ['Script Review server', 'packages/script-review/src/server/report-storage.ts', ['composition', 'crossZone', 'cloudflarePreview']],
+    ['Script Review UI', 'packages/script-review/src/ui/AnalysisSection.tsx', ['composition', 'crossZone', 'cloudflarePreview']],
+    ['Workshop route', 'apps/workshop/src/app/workshop/[locale]/layout.tsx', ['crossZone', 'cloudflarePreview']],
+    ['Workshop route the DPoP fixture serves', 'apps/workshop/src/platform/registry/artifact-consumer.ts', ['dpop', 'crossZone', 'cloudflarePreview']],
+    ['Workshop database schema', 'packages/database/src/workshop/schema/index.ts', ['crossZone', 'cloudflarePreview']],
+    ['authoring UI', 'packages/editor/src/authoring/ui/api/request.ts', ['crossZone', 'cloudflarePreview']],
+    ['Workshop stylesheet', 'apps/workshop/src/app/globals.css', ['runtime', 'composition', 'wikiFixtures', 'wikiPages', 'crossZone', 'cloudflarePreview']],
+    ['shared stylesheet', 'packages/ui/src/styles/tokens.css', everySuite.filter((suite) => suite !== 'cookie')],
+    ['auth contract', 'packages/auth/src/contracts/dpop-consumer.ts', everySuite],
+    ['Wiki auth route', 'apps/wiki/src/app/api/auth/session/route.ts', ['cookie', 'dpop', 'wikiFixtures', 'wikiPages', 'crossZone']],
+    ['Wiki gallery', 'apps/wiki/src/features/gallery/components/CharacterCard.tsx', ['wikiFixtures', 'wikiPages', 'crossZone']],
+    ['Workshop loader', 'apps/scripts/src/entrypoints/workshop-controller.ts', ['runtime', 'crossZone']],
+    ['Character Creator loader', 'apps/scripts/src/entrypoints/character-creator.ts', ['crossZone']],
+    ['cookie fixture', 'e2e/fixtures/cookie-auth-browser.ts', ['cookie']],
+    ['DPoP spec', 'e2e/auth/workshop-login.acceptance.ts', ['dpop']],
+    ['composition spec', 'apps/workshop/tooling/testing/browser-tests/composition/preview-panel.spec.ts', ['composition']],
+    ['Wiki fixtures spec', 'e2e/mobile-controls.spec.ts', ['wikiFixtures']],
+    ['Playwright retries', 'packages/config/testing/playwright.ts', everySuite],
+    ['shared TypeScript configuration', 'packages/config/tsconfig/base.json', everySuite],
+  ])('reruns only the browser suites that load the %s', (_, file, expected) => {
+    const tasks = browserSuiteTasks();
+    const selected = everySuite.filter((suite) => hashedFiles(tasks, browserSuites[suite]).has(resolve(root, file)));
+    expect(existsSync(resolve(root, file)), file).toBe(true);
+    expect(selected).toEqual(everySuite.filter((suite) => expected.includes(suite)));
+  });
+
+  /**
+   * The repository modules that a suite's own specs, fixtures and bundle
+   * entries reach through their imports. Each workspace's dependency hash
+   * covers packages from outside the repository.
+   */
+  async function importClosure(entries: readonly string[]): Promise<string[]> {
+    const { metafile } = await build({
+      absWorkingDir: root,
+      entryPoints: [...entries],
+      bundle: true,
+      write: false,
+      metafile: true,
+      outdir: 'closure',
+      platform: 'node',
+      format: 'esm',
+      logLevel: 'silent',
+      // The fixtures bundle Workshop modules with these conditions.
+      conditions: ['cloudflare', 'style'],
+      loader: Object.fromEntries(['.html', '.jpg', '.min.js', '.png', '.svg', '.wasm', '.webp', '.woff', '.woff2']
+        .map((extension) => [extension, 'empty' as const])),
+      plugins: [{
+        name: 'repository-modules',
+        setup(bundle) {
+          bundle.onResolve({ filter: /^[^./]/ }, ({ path }) => (
+            /^@(?:daoyuan)?\//u.test(path) ? undefined : { path, external: true }
+          ));
+        },
+      }],
+    });
+    return Object.keys(metafile.inputs).filter((input) => !input.includes(':') && !input.includes('/node_modules/'));
+  }
+
+  // The Auth fixtures replace their Redis repositories while bundling, so the
+  // next test reads those bundles instead of the static imports.
+  it.each(['runtime', 'composition', 'wikiFixtures', 'wikiPages', 'crossZone', 'cloudflarePreview'] as const)(
+    'hashes every repository module the %s suite imports', async (suite) => {
+      const tasks = browserSuiteTasks();
+      const task = tasks.find(({ taskId }) => taskId === browserSuites[suite])!;
+      const entries = Object.keys(task.inputs)
+        .map((file) => relative(root, resolve(root, task.directory, file)))
+        .filter((file) => /\.tsx?$/u.test(file) && !file.endsWith('.d.ts'));
+      const hashed = hashedFiles(tasks, task.taskId);
+      expect((await importClosure(entries)).filter((file) => !hashed.has(resolve(root, file)))).toEqual([]);
+    },
+    60_000,
+  );
+
+  it('hashes every repository module the Auth fixtures bundle', async () => {
+    const tasks = browserSuiteTasks();
+    const variants = [
+      [browserSuites.cookie, {}],
+      [browserSuites.dpop, { consumer: 'wiki' }],
+      [browserSuites.dpop, { consumer: 'workshop', workshopReact: true }],
+    ] as const;
+    for (const [suite, options] of variants) {
+      const hashed = hashedFiles(tasks, suite);
+      const files = await authFixtureFiles(options);
+      expect(files, suite).toContain('apps/wiki/src/app/api/auth/session/route.ts');
+      expect(files.filter((file) => !hashed.has(resolve(root, file))), suite).toEqual([]);
+    }
+  }, 120_000);
 
   it('validates generated versions before building Catalog data', () => {
     expect(rootPackage.scripts?.['build:data'])
@@ -788,6 +896,13 @@ describe('monorepo operational safety', () => {
       ]),
     });
     expect(turbo.tasks?.stylesheets).toEqual({ dependsOn: ['^stylesheets'], inputs: ['src/**/*.css'] });
+    // A workspace's own sources and stylesheets, without its upstream chain,
+    // for browser suites that bundle only part of a package's dependencies.
+    expect(turbo.tasks?.sources).toEqual({
+      env: turbo.tasks?.transit?.env,
+      inputs: turbo.tasks?.transit?.inputs?.filter((input) => input !== '!src/**/*.css'),
+    });
+    expect(appTurbo.previewer.tasks?.sources).toEqual(appTurbo.previewer.tasks?.transit);
     for (const task of ['build', 'lint', 'typecheck', 'test:unit']) {
       expect(turbo.tasks?.[task]?.inputs, task)
         .toEqual(expect.arrayContaining(agentConfiguration));
