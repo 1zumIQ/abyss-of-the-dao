@@ -44,7 +44,7 @@ const responseSchema = z.object({
  */
 export default defineOperation(wikiImagesContract, Effect.fn('ops-cli.wiki.images')(function* (input, context) {
   const credential = yield* step(context, 'resolve-credential', portStep(() => (
-    resolveOperatorCredential(input.target, context.environment)
+    resolveOperatorCredential(input.target, context.environment, context.repositoryRoot)
   )));
   const client = createOperatorClient(input.target, credential, context.signal);
   const request = () => client.json({
