@@ -55,6 +55,9 @@ regression passes. The build verifies the installed package version and capabili
 The `@cloudflare/workers-response-store@1.2.1` patch's purge acknowledgement and edge tag purge are
 designed and tested in [A04](../docs/development/vinext-patch-regression-tracking.md#a04--settle-queued-response-store-tombstones-before-acknowledging)
 and [A06](../docs/development/vinext-patch-regression-tracking.md#a06--purge-the-edge-by-a-purges-own-tags).
+Its version-keyed edge lookup, which keeps stored pages per Worker version when the Wiki shares
+its cache across versions, is [A07](../docs/development/vinext-patch-regression-tracking.md#a07--key-the-edge-page-lookup-by-worker-version).
+Remove A07 once upstream's self-contained store names the version in its edge lookup.
 
 The patch keeps its schema out of upstream's numbered migrations (`metadata_schema_migrations`,
 which 1.2.1 ends at 10). Its migrations are named rows in `daoyuan_patch_migrations`
@@ -76,8 +79,8 @@ pulls in, must port this patch before it merges:
 4. Run `apps/wiki/tooling/build/vinext/response-store-purge-retry.test.ts`. Every store test in
    it starts a `CacheMetadata` object, so an unported schema fails the whole file. Its upgrade
    case also starts the patched store on storage with upstream's schema, rows and queued
-   tombstones.
-5. Record the new patch hash in A06.
+   tombstones. Run `response-store-version-key.test.ts` beside it for A07.
+5. Record the new patch hash in A07.
 
 Remove the purge correction when an upstream release no longer acknowledges a purge or
 invalidate while earlier tombstones are queued in R2 or
