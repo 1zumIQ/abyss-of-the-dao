@@ -55,6 +55,9 @@
         "$TURBO_ROOT$/e2e/android/modal-display-analysis.ts",
         "$TURBO_ROOT$/e2e/fixtures/standalone-selection.ts",
         "$TURBO_ROOT$/e2e/fixtures/wiki-suites.ts",
+        "$TURBO_ROOT$/.github/actions/check-setup/pr-cache.sh",
+        "$TURBO_ROOT$/.github/actions/check-setup/warmup.sh",
+        "$TURBO_ROOT$/.github/actions/check-candidate/results.sh",
         "$TURBO_ROOT$/tooling/dev/*.ts"
       ]
     },

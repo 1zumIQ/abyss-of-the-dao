@@ -1,0 +1,42 @@
+# Saves what the solver's Cargo steps downloaded and compiled. A job calls
+# this after its last Cargo step, with the outputs of the solver toolchain
+# step. Only a job where Cargo ran can seed an archive, so one whose Turbo
+# tasks all hit the cache never saves an empty registry under a fresh key. A
+# PR candidate runs on dev-cf and never writes its cache.
+name: Save solver Cargo caches
+description: Save Cargo's registry and native build artifacts after the solver steps.
+inputs:
+  key:
+    description: The `key` output of the solver toolchain step.
+    required: true
+  hit:
+    description: The `hit` output of the solver toolchain step.
+    required: true
+  home:
+    description: The `home` output of the solver toolchain step.
+    required: true
+runs:
+  using: composite
+  steps:
+    - name: Check what Cargo produced
+      id: produced
+      if: inputs.hit != 'true' && !github.event.inputs.candidate_pr
+      shell: bash
+      env:
+        CARGO_HOME_DIR: ${{ inputs.home }}
+      run: |
+        if [[ -d "$CARGO_HOME_DIR/registry/cache" && -d "$CARGO_TARGET_DIR" ]]; then
+          echo 'save=true' >> "$GITHUB_OUTPUT"
+        else
+          echo 'Cargo did not run in this job; not saving its caches.'
+        fi
+
+    - name: Save Cargo caches
+      if: steps.produced.outputs.save == 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: |
+          ${{ inputs.home }}/registry
+          ${{ inputs.home }}/git
+          ${{ env.CARGO_TARGET_DIR }}
+        key: ${{ inputs.key }}

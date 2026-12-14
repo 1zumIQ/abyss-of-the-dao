@@ -31,6 +31,10 @@ GitHub's signature, expiry, audience `daoyuan-turbo-cache`, repository name
 and ID, `pull_request` event, `dev-cf` base and `refs/pull/N/merge` ref.
 The response contains a 40-minute `token` for Turbo. Keep the Worker signing
 key separate from the artifact signature key and all runner secrets.
+A token GitHub's keys reject returns 401. When the Worker cannot download
+GitHub's keys within 10 seconds, or gets an error or malformed key set, it
+returns 503 so that CI retries. Each isolate downloads the keys on its first
+exchange, so a slow download is an outage, not a rejected identity.
 
 The client keeps `slug=daoyuan-ci`. The Worker derives `daoyuan-ci-pr-N` from
 the verified token and directs uploads there. Batch queries, HEAD and GET
@@ -72,4 +76,4 @@ artifacts or changing the other clients' access.
 | --- | --- | --- |
 | Turbo v8 artifacts | Turbo clients and upstream API 5.1.0 | Opaque bytes and upstream metadata at `<team>/<hash>` in R2 expire after seven days. CI adds a team and an authorization policy. Existing bytes and format stay unchanged. |
 | PR token exchange v1 | Cache Worker and CI jobs | The uncached response contains one opaque `token` string. Only the Worker reads the signed merge ref. Tokens expire in 40 minutes. |
-| PR checks v2 | Check aggregate and [planner](../verification/ci-plan/cache.ts) | Immutable Actions caches under `pr-checks-v2-` hold space-separated HMAC-SHA256 tags scoped to the PR merge ref, toolchain, run key and current Turbo task. The former v1 JSON index uses a disjoint prefix and cannot reach this reader. Eviction or key rotation falls back to signed Turbo artifacts. |
+| PR checks v2 | Check aggregate and [planner](../verification/ci-plan/cache.ts) | Immutable Actions caches under `pr-checks-v2-` hold space-separated HMAC-SHA256 tags scoped to the PR merge ref, toolchain, run key and current Turbo task. The same bytes are also a seven-day run artifact named after the key, which current-base candidates of that PR read; a candidate's own tags use the PR's merge ref. The former v1 JSON index uses a disjoint prefix and cannot reach this reader. Eviction, expiry or key rotation falls back to signed Turbo artifacts. |
