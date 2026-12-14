@@ -6,13 +6,16 @@ import type { PlanDryRunTask } from './plan.ts';
 
 /**
  * Why the planner accepted or scheduled a task Turbo considered. Only `pr`,
- * `recorded`, `signed` and `local` let a task skip execution.
+ * `recorded`, `promoted`, `signed` and `local` let a task skip execution.
  *
  * - `pr`: an earlier successful run of this PR recorded the exact task and
  *   hash, and Turbo found its entry.
  * - `recorded`: the same evidence in a current-base candidate, which cannot
  *   read the PR's own Turbo entries. Only the result is reused: a job that
  *   needs the task's outputs restores or rebuilds them.
+ * - `promoted`: a merged PR passed the exact output-free task and hash on its
+ *   merged tree, and the trusted promoter on `dev-cf` admitted it. Only PR
+ *   runs and candidates accept it, never the trusted runs that warm Turbo.
  * - `absent`: Turbo's metadata query found no entry.
  * - `forced`: `TURBO_FORCE` ignores every entry.
  * - `unverifiable`: no reader or signing key can check the bytes, or the hit
@@ -22,17 +25,22 @@ import type { PlanDryRunTask } from './plan.ts';
  * - `invalid-signature`: the bytes do not match the signature key.
  * - `budget`: the batch's time budget ran out before the check finished.
  */
-export type Verdict = 'pr' | 'recorded' | 'signed' | 'local' | 'absent' | 'forced' | 'unverifiable' | 'expired'
-  | 'download-error' | 'invalid-signature' | 'budget';
-const verdicts: readonly Verdict[] = ['pr', 'recorded', 'signed', 'local', 'absent', 'forced', 'unverifiable',
-  'expired', 'download-error', 'invalid-signature', 'budget'];
+export type Verdict = 'pr' | 'recorded' | 'promoted' | 'signed' | 'local' | 'absent' | 'forced' | 'unverifiable'
+  | 'expired' | 'download-error' | 'invalid-signature' | 'budget';
+const verdicts: readonly Verdict[] = ['pr', 'recorded', 'promoted', 'signed', 'local', 'absent', 'forced',
+  'unverifiable', 'expired', 'download-error', 'invalid-signature', 'budget'];
 
 export type TurboTask = PlanDryRunTask & {
   hash: string;
-  resolvedTaskDefinition: { cache: boolean };
+  resolvedTaskDefinition: { cache: boolean; outputs?: readonly string[] };
   cache: { source?: string; sha?: string; timeSaved?: number; run?: string };
   verdict?: Verdict;
 };
+
+/** The merged PR whose passing run the promoter admitted for a task. */
+type PromotedSource = Readonly<{ pr: number; merge: string }>;
+/** Admitted results by toolchain, task ID and Turbo hash. */
+type PromotedResults = ReadonlyMap<string, PromotedSource>;
 
 /** The tags an earlier successful run saved, under the key it computed them with. */
 export type PreviousResults = Readonly<{ key: string; tags: string }>;
@@ -85,7 +93,7 @@ async function signedArtifact(
 }
 
 /** Each batch gets its own budget from its first lookup, not from planner start. */
-const verificationBudgetMs = 30_000;
+export const verificationBudgetMs = 30_000;
 
 /**
  * The PR whose results a run may record and reuse: an ordinary PR run's own
@@ -128,11 +136,82 @@ export function previousResults(env: NodeJS.ProcessEnv): PreviousResults[] {
   }
 }
 
+const skips: ReadonlySet<Verdict> = new Set(['pr', 'recorded', 'signed', 'local']);
+const promotedKey = (toolchain: string, taskId: string, hash: string) => JSON.stringify([toolchain, taskId, hash]);
+const isHash = (value: unknown): value is string => typeof value === 'string' && /^[a-f0-9]{16}$/u.test(value);
+const isTaskId = (value: unknown): value is string => typeof value === 'string' && /^[@\w./-]+#[\w:.-]+$/u.test(value);
+
+/**
+ * Only an output-free task can stand on another run's result: nothing needs
+ * to be restored from it. Turbo's hash already covers the toolchain, the
+ * retry setting, Playwright arguments and `CLOUDFLARE_ENV`.
+ */
+function outputFree(task: TurboTask): boolean {
+  const { cache, outputs } = task.resolvedTaskDefinition ?? {};
+  return cache === true && Array.isArray(outputs) && outputs.length === 0 && isHash(task.hash);
+}
+
+/**
+ * The Full tasks one successful run scheduled itself, for the promoter. Only
+ * PR runs and candidates publish one. A task it reused from an earlier run,
+ * a merged PR or a signed artifact is left out: that evidence stays with
+ * the run that produced it. A Full job can still restore a scheduled task,
+ * so the promoter keeps only tasks that the jobs' Turbo summaries show ran.
+ */
+export function checkManifest(
+  env: NodeJS.ProcessEnv, tested: Readonly<{ revision: string; tree: string }>, tasks: readonly TurboTask[],
+): string {
+  const { DAOYUAN_CI_TOOLCHAIN: toolchain, GITHUB_RUN_ID: run } = env;
+  if (!resultsRef(env) || !toolchain || !run || !/^[a-f0-9]{40}$/u.test(tested.tree)) return '';
+  const certified = tasks.filter((task) => outputFree(task) && task.cache.status !== 'HIT')
+    .map((task) => [task.taskId, task.hash]).sort();
+  return certified.length ? JSON.stringify({
+    version: 1, run: Number(run), revision: tested.revision, tree: tested.tree, toolchain, tasks: certified,
+  }) : '';
+}
+
+/** Like Turbo's artifacts, a promoted result lasts seven days from its admission. */
+const promotionSeconds = 7 * 24 * 3600;
+
+/**
+ * The promoter's newest admitted results, which a PR run or candidate
+ * downloads to `PR_PROMOTED_RESULTS`. Records of another toolchain, entries
+ * admitted more than seven days ago or without a time, a malformed file or
+ * any other event contribute nothing.
+ */
+export function promotedResults(env: NodeJS.ProcessEnv, now = Date.now()): PromotedResults {
+  const { PR_PROMOTED_RESULTS: file, DAOYUAN_CI_TOOLCHAIN: toolchain } = env;
+  const results = new Map<string, PromotedSource>();
+  if (!file || !toolchain || !resultsRef(env)) return results;
+  let state: unknown;
+  try {
+    state = JSON.parse(readFileSync(file, 'utf8'));
+  } catch {
+    return results;
+  }
+  const { version, entries } = (state ?? {}) as { version?: unknown; entries?: unknown };
+  if (version !== 1 || !Array.isArray(entries)) return results;
+  const seconds = now / 1000;
+  type Entry = { pr?: unknown; merge?: unknown; toolchain?: unknown; tasks?: unknown; promotedAt?: unknown };
+  for (const entry of entries as Entry[]) {
+    const { pr, merge, tasks, promotedAt } = entry ?? {};
+    if (entry?.toolchain !== toolchain || !Number.isSafeInteger(pr) || typeof merge !== 'string'
+      || !/^[a-f0-9]{40}$/u.test(merge) || !Array.isArray(tasks) || typeof promotedAt !== 'number'
+      || !(promotedAt > seconds - promotionSeconds && promotedAt <= seconds + 300)) continue;
+    for (const task of tasks as unknown[]) {
+      if (!Array.isArray(task) || task.length !== 2 || !isTaskId(task[0]) || !isHash(task[1])) continue;
+      results.set(promotedKey(toolchain, task[0], task[1]), { pr: pr as number, merge });
+    }
+  }
+  return results;
+}
+
 // The immutable key identifies the successful run and attempt. The file
 // contains only opaque tags. Recompute each from the current graph, never
 // read task names, commands or paths from the previous checkout.
 export function planCache(
   env: NodeJS.ProcessEnv, previous: readonly PreviousResults[] = [], request = fetch, budgetMs = verificationBudgetMs,
+  promoted: PromotedResults = new Map(),
 ) {
   const { PR_RESULTS_KEY, DAOYUAN_CI_TOOLCHAIN, TURBO_REMOTE_CACHE_SIGNATURE_KEY: key } = env;
   const ref = resultsRef(env);
@@ -152,7 +231,15 @@ export function planCache(
   let reused = 0;
 
   type Checked = { verdict: Verdict; run?: string };
-  async function check(task: TurboTask, signal: AbortSignal): Promise<Checked> {
+  // Trusted runs never read promoted results, so the daily warmup still
+  // executes and signs every task.
+  const promotion = (task: TurboTask): Checked | undefined => {
+    const source = resultsRef(env) && DAOYUAN_CI_TOOLCHAIN && outputFree(task)
+      ? promoted.get(promotedKey(DAOYUAN_CI_TOOLCHAIN, task.taskId, task.hash))
+      : undefined;
+    return source && { verdict: 'promoted', run: `#${source.pr} ${source.merge}` };
+  };
+  async function verdictOf(task: TurboTask, signal: AbortSignal): Promise<Checked> {
     const hit = task.cache.status === 'HIT';
     const evidence = tag && (candidate || (hit && task.cache.source === 'REMOTE'))
       ? saved.find(({ run, tags }) => tags.has(tag(task, run)))
@@ -165,6 +252,10 @@ export function planCache(
     return { verdict: await signedArtifact(task.hash, env, request, signal)
       .catch((): Verdict => (signal.aborted ? 'budget' : 'download-error')) };
   }
+  async function check(task: TurboTask, signal: AbortSignal): Promise<Checked> {
+    const checked = await verdictOf(task, signal);
+    return skips.has(checked.verdict) ? checked : promotion(task) ?? checked;
+  }
 
   async function verifyHits(tasks: readonly TurboTask[], label = 'tasks'): Promise<TurboTask[]> {
     const started = performance.now();
@@ -176,8 +267,10 @@ export function planCache(
         checked.set(task, { verdict: 'forced' });
         return;
       }
-      if (tag) current.push(tag(task, PR_RESULTS_KEY!));
-      checked.set(task, await check(task, signal));
+      const result = await check(task, signal);
+      // A promoted result stays the merged PR's: this run records only what it checked itself.
+      if (tag && result.verdict !== 'promoted') current.push(tag(task, PR_RESULTS_KEY!));
+      checked.set(task, result);
     }, { concurrency: 10 });
     const counts: Partial<Record<Verdict, number>> = {};
     for (const { verdict } of checked.values()) counts[verdict] = (counts[verdict] ?? 0) + 1;
@@ -190,6 +283,7 @@ export function planCache(
       const { verdict, run } = checked.get(task) ?? {};
       if (!verdict) return task;
       if (verdict === 'pr' || verdict === 'recorded') return { ...task, verdict, cache: { status: 'HIT', source: 'PR', run } };
+      if (verdict === 'promoted') return { ...task, verdict, cache: { status: 'HIT', source: 'PROMOTED', run } };
       if (verdict === 'signed' || verdict === 'local') return { ...task, verdict };
       return { ...task, verdict, cache: { status: 'MISS' } };
     });
