@@ -19,6 +19,7 @@
     "lint-baseline",
     "lint-config",
     "module-boundaries",
+    "test-groups",
     "test-profile",
     "tests",
     "vitest.config.ts",

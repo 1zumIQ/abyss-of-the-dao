@@ -29,6 +29,7 @@ const projects: Readonly<Record<string, readonly string[]>> = {
     'module-boundaries',
     'playwright-selection',
     'react-compiler-lint',
+    'test-group-closure',
     'test-profile',
     'workshop-auth-preview',
   ],
@@ -43,8 +44,9 @@ const projects: Readonly<Record<string, readonly string[]>> = {
     'workspace-boundaries',
     'workspace-entrypoints',
   ],
-  // Package scripts, hooks and Turbo's resolved task graph, which lists every workspace file.
-  'repo-tasks': ['package-scripts'],
+  // Package scripts, hooks and Turbo's resolved task graph, which lists every workspace file,
+  // and the unit test groups, which read the sources their suites import.
+  'repo-tasks': ['package-scripts', 'test-groups'],
   // Non-test sources: the import graph, lint resolution, codec scans against each
   // workspace's frozen-fixture registrations, tooling scans, the auth fixture bundle.
   'repo-sources': [
