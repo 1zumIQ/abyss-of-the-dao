@@ -201,6 +201,10 @@ between the first parent and the proposed merge. The root
 [`affectedUsingTaskInputs`](https://turborepo.dev/docs/reference/configuration#affectedusingtaskinputs)
 flag selects individual tasks and follows their dependencies across workspaces.
 Keep the task inputs current when moving fixtures or adding cross-package reads.
+Verification's `test:repo-tasks` and `test:repo-docs` read which paths exist
+and hash a digest of the path list rather than every file. The affected query
+matches changed files against task inputs, so the planner also selects them
+when the change adds, deletes or renames a path.
 The planner keeps the path-based DB and WASM requirements. Changes to the
 planner, Check workflow, task definitions or shared toolchain can request all
 tasks. A failed query fails planning. Daily and merge-group runs check the

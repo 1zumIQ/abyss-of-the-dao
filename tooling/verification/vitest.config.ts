@@ -27,6 +27,7 @@ const projects: Readonly<Record<string, readonly string[]>> = {
     'eslint-isolate-state',
     'local-environment',
     'module-boundaries',
+    'path-inventory',
     'playwright-selection',
     'react-compiler-lint',
     'test-profile',
@@ -43,22 +44,35 @@ const projects: Readonly<Record<string, readonly string[]>> = {
     'workspace-boundaries',
     'workspace-entrypoints',
   ],
-  // Package scripts, hooks and Turbo's resolved task graph, which lists every workspace file.
+  // Package scripts, hooks and Turbo's resolved task graph. The graph lists
+  // every file its globs match, so the task hashes the path inventory.
   'repo-tasks': ['package-scripts'],
+  // The Node.js runtime guards and the agent hooks, run as processes.
+  'repo-runtime': ['agent-hooks', 'runtime-guards'],
+  // The workerd and heap-capped suites each probe owner's test files declare.
+  'repo-probes': ['probe-suites'],
+  // The Wiki browser suites Playwright's own listing selects.
+  'repo-wiki-suites': ['wiki-suite-selection'],
   // Non-test sources: the import graph, lint resolution, codec scans against each
-  // workspace's frozen-fixture registrations, tooling scans, the auth fixture bundle.
+  // workspace's frozen-fixture registrations, tooling scans.
   'repo-sources': [
-    'cookie-auth-fixture',
     'eslint-module-boundaries',
     'runtime-boundaries',
     'schema-frozen-fixtures',
     'tooling-layout',
   ],
-  // Markdown everywhere, the sources that name a document, every manifest's scripts and the agent hook.
-  'repo-docs': ['agent-hooks', 'documentation'],
+  // The E2E cookie auth server, which bundles the Auth package's server sources.
+  'repo-fixtures': ['cookie-auth-fixture'],
+  // Markdown everywhere and every manifest's scripts, with the path inventory for link targets.
+  'repo-docs': ['documentation'],
+  // Every source file that names a document.
+  'repo-references': ['source-references'],
   // The native lint toolchain smoke runs last and alone in the full local gate.
   'smoke:native-lint': ['native-lint.smoke'],
 };
+
+/** Projects whose Turbo tasks hash the path inventory; see path-inventory.ts. */
+const inventoried = new Set(['repo-tasks', 'repo-docs']);
 
 const assigned = Object.values(projects).flat();
 const suites = readdirSync(new URL('./tests', import.meta.url))
@@ -81,7 +95,11 @@ export default defineDaoyuanVitestConfig({
     environment: 'node',
     projects: Object.entries(projects).map(([name, files]) => ({
       extends: true,
-      test: { name, include: files.map((file) => `tests/${file}.test.ts`) },
+      test: {
+        name,
+        include: files.map((file) => `tests/${file}.test.ts`),
+        ...(inventoried.has(name) && { globalSetup: ['tests/support/path-inventory-setup.ts'] }),
+      },
     })),
   },
 });
