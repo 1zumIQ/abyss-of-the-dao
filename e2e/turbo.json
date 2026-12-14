@@ -9,7 +9,7 @@
         "$TURBO_EXTENDS$",
         "$TURBO_ROOT$/playwright.config.ts",
         "$TURBO_ROOT$/packages/config/testing/benchmark.ts",
-        "$TURBO_ROOT$/packages/config/testing/{browser-fixture,playwright}.ts",
+        "$TURBO_ROOT$/packages/config/testing/{browser-fixture,browser-geometry,playwright}.ts",
         "$TURBO_ROOT$/packages/config/testing/text-contrast.ts"
       ]
     },
@@ -18,7 +18,7 @@
         "$TURBO_EXTENDS$",
         "$TURBO_ROOT$/playwright.config.ts",
         "$TURBO_ROOT$/packages/config/testing/benchmark.ts",
-        "$TURBO_ROOT$/packages/config/testing/{browser-fixture,playwright}.ts",
+        "$TURBO_ROOT$/packages/config/testing/{browser-fixture,browser-geometry,playwright}.ts",
         "$TURBO_ROOT$/packages/config/testing/text-contrast.ts"
       ]
     },
@@ -31,7 +31,6 @@
         "@daoyuan/http#sources",
         "@daoyuan/i18n#sources",
         "@daoyuan/monitoring#sources",
-        "@daoyuan/schema#sources",
         "@daoyuan/wiki-observability#sources"
       ],
       "env": [
@@ -52,9 +51,12 @@
         "fixtures/dpop-auth-repositories.ts",
         "$TURBO_ROOT$/tsconfig.json",
         "$TURBO_ROOT$/apps/wiki/{package.json,tsconfig.json}",
+        "$TURBO_ROOT$/packages/config/tsconfig/next.json",
         "$TURBO_ROOT$/apps/wiki/src/app/api/auth/**",
         "$TURBO_ROOT$/apps/wiki/src/platform/{auth,http}/server/**",
         "$TURBO_ROOT$/apps/wiki/src/platform/providers/cloudflare/{cache-headers,request-identity}.ts",
+        "$TURBO_ROOT$/packages/schema/package.json",
+        "$TURBO_ROOT$/packages/schema/src/{base64,runtime-environment,text,versioned-envelope}.ts",
         "$TURBO_ROOT$/pnpm-lock.yaml",
         "!$TURBO_ROOT$/apps/*/src/**/*.test.*"
       ],
@@ -80,11 +82,11 @@
         "@daoyuan/release-presentation#sources",
         "@daoyuan/schema#sources",
         "@daoyuan/search#sources",
-        "@daoyuan/ui#sources",
         "@daoyuan/wiki-observability#sources",
         "@daoyuan/workshop-client#sources",
         "@daoyuan/workshop-governance#sources",
-        "@daoyuan/workshop-observability#sources"
+        "@daoyuan/workshop-observability#sources",
+        "@daoyuan/registry#testing"
       ],
       "env": [
         "CI",
@@ -111,6 +113,7 @@
         "$TURBO_ROOT$/apps/workshop/tooling/testing/browser-fixtures/auth/**",
         "$TURBO_ROOT$/tsconfig.json",
         "$TURBO_ROOT$/apps/wiki/{package.json,tsconfig.json}",
+        "$TURBO_ROOT$/packages/config/tsconfig/next.json",
         "$TURBO_ROOT$/apps/wiki/src/app/api/auth/**",
         "$TURBO_ROOT$/apps/wiki/src/platform/{auth,http}/server/**",
         "$TURBO_ROOT$/apps/wiki/src/platform/providers/cloudflare/{cache-headers,request-identity}.ts",
@@ -118,8 +121,12 @@
         "$TURBO_ROOT$/apps/workshop/src/platform/{access,dymod-keys,registry}/**",
         "$TURBO_ROOT$/apps/workshop/src/platform/providers/{redis,site-rate-limit}.ts",
         "$TURBO_ROOT$/apps/workshop/src/platform/providers/cloudflare/**",
+        "$TURBO_ROOT$/packages/ui/package.json",
+        "$TURBO_ROOT$/packages/ui/src/**/*.{ts,tsx}",
+        "$TURBO_ROOT$/packages/ui/src/components/template-markdown.module.css",
         "$TURBO_ROOT$/pnpm-lock.yaml",
-        "!$TURBO_ROOT$/apps/*/src/**/*.test.*"
+        "!$TURBO_ROOT$/apps/*/src/**/*.test.*",
+        "!$TURBO_ROOT$/packages/ui/src/**/*.test.*"
       ],
       "outputs": []
     },
@@ -169,6 +176,7 @@
         "$TURBO_ROOT$/apps/workshop/tooling/testing/e2e/workshop-viewport-fixture.tsx",
         "$TURBO_ROOT$/tsconfig.json",
         "$TURBO_ROOT$/apps/scripts/{package.json,tsconfig.json}",
+        "$TURBO_ROOT$/packages/config/tsconfig/next.json",
         "$TURBO_ROOT$/apps/scripts/src/entrypoints/workshop-{bootstrap,controller}.ts",
         "$TURBO_ROOT$/apps/workshop/{package.json,tsconfig.json}",
         "$TURBO_ROOT$/apps/workshop/src/app/globals.css",
@@ -187,7 +195,7 @@
         "fixtures/**",
         "android/modal-display-analysis.ts",
         "$TURBO_ROOT$/packages/config/testing/benchmark.ts",
-        "$TURBO_ROOT$/packages/config/testing/{browser-fixture,playwright}.ts",
+        "$TURBO_ROOT$/packages/config/testing/{browser-fixture,browser-geometry,playwright}.ts",
         "$TURBO_ROOT$/packages/config/testing/text-contrast.ts",
         "$TURBO_ROOT$/playwright.config.ts",
         "$TURBO_ROOT$/tsconfig.json"
@@ -218,7 +226,8 @@
         "@daoyuan/ui#sources",
         "@daoyuan/wiki#sources",
         "@daoyuan/wiki-observability#sources",
-        "@daoyuan/workshop-client#sources"
+        "@daoyuan/workshop-client#sources",
+        "@daoyuan/registry#testing"
       ],
       "env": [
         "CI",
@@ -255,6 +264,7 @@
         "fixtures/modal-layout-server.ts",
         "fixtures/modal-layout-ssr.tsx",
         "$TURBO_ROOT$/apps/workshop/tsconfig.json",
+        "$TURBO_ROOT$/packages/config/tsconfig/next.json",
         "$TURBO_ROOT$/packages/release-presentation/src/ui/workshop-modal.css",
         "$TURBO_ROOT$/apps/wiki/tooling/testing/browser-fixtures/**",
         "$TURBO_ROOT$/apps/workshop/package.json",
@@ -399,7 +409,8 @@
         "@daoyuan/release-presentation#sources",
         "@daoyuan/workshop-client#sources",
         "@daoyuan/wiki#stylesheets",
-        "@daoyuan/wiki#transit"
+        "@daoyuan/wiki#transit",
+        "@daoyuan/registry#testing"
       ],
       "env": [
         "CI",
@@ -450,6 +461,7 @@
         "fixtures/modal-layout-server.ts",
         "fixtures/modal-layout-ssr.tsx",
         "$TURBO_ROOT$/apps/workshop/tsconfig.json",
+        "$TURBO_ROOT$/packages/config/tsconfig/next.json",
         "$TURBO_ROOT$/packages/release-presentation/src/ui/workshop-modal.css",
         "$TURBO_ROOT$/apps/wiki/{.env,.env.local,.env.development*,.env.preview*,.env.cloudflare.preview,.dev.vars*}",
         "$TURBO_ROOT$/apps/workshop/package.json",
@@ -532,6 +544,13 @@
         "!$TURBO_ROOT$/apps/workshop/tooling/testing/**/*.test.*"
       ],
       "outputs": []
+    },
+    "transit": {
+      "inputs": ["$TURBO_EXTENDS$", "$TURBO_ROOT$/packages/config/testing/{browser-fixture,browser-geometry,playwright}.ts"],
+      "dependsOn": [
+        "$TURBO_EXTENDS$",
+        "^testing"
+      ]
     }
   }
 }

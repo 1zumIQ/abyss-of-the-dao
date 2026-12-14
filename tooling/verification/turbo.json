@@ -3,6 +3,7 @@
   "extends": ["//"],
   "tasks": {
     "typecheck": {
+      "dependsOn": ["$TURBO_EXTENDS$", "@daoyuan/dev-tooling#transit", "@daoyuan/e2e#transit"],
       "inputs": [
         "$TURBO_EXTENDS$",
         "$TURBO_ROOT$/e2e/module-boundaries.ts",
@@ -20,8 +21,11 @@
     "test:smoke:native-lint": {
       "dependsOn": [
         "transit",
-        "@daoyuan/e2e#transit",
-        "@daoyuan/scripts#transit",
+        "@daoyuan/app-manifest#sources",
+        "@daoyuan/auth#transit",
+        "@daoyuan/character-creator#transit",
+        "@daoyuan/cloudflare-waf#sources",
+        "@daoyuan/tavern-runtime#transit",
         "@daoyuan/wiki#transit",
         "@daoyuan/workshop#transit"
       ],
@@ -37,6 +41,7 @@
         "$TURBO_ROOT$/packages/auth/oxlint-overrides.json",
         "$TURBO_ROOT$/packages/auth/src/browser/default-adapters.ts",
         "$TURBO_ROOT$/packages/character-creator/oxlint-overrides.json",
+        "$TURBO_ROOT$/packages/config/tsconfig/cloudflare-runtime.d.ts",
         "$TURBO_ROOT$/playwright.config.ts",
         "$TURBO_ROOT$/pnpm-workspace.yaml",
         "$TURBO_ROOT$/tsconfig.json",
@@ -44,11 +49,14 @@
         "$TURBO_ROOT$/packages/*/package.json",
         "$TURBO_ROOT$/tooling/*/package.json",
         "$TURBO_ROOT$/patches/**",
-        "$TURBO_ROOT$/packages/config/testing/**"
+        "$TURBO_ROOT$/packages/config/testing/**",
+        "!tests/{agent-hooks,android-modal-display-analysis,browser-suite-imports,change-surface,check-affected,ci-cache-access,ci-plan,commit-message,cookie-auth-fixture,development-launchers,development-ports,development-ports.property,documentation,eslint-entry-kind-narrowing,eslint-error-causes,eslint-isolate-state,eslint-module-boundaries,eslint-runtime-projects,eslint-tavern-host-access,lint-config,lint-ratchets,local-environment,module-boundaries,package-scripts,path-inventory,playwright-selection,probe-suites,react-compiler-lint,runtime-boundaries,runtime-guards,schema-frozen-fixtures,source-references,test-group-closure,test-groups,test-profile,tooling-layout,wiki-suite-selection,workshop-auth-preview,workspace-boundaries,workspace-entrypoints}.test.ts",
+        "!ci-plan/weights.json"
       ],
       "outputs": []
     },
     "test:unit": {
+      "dependsOn": ["$TURBO_EXTENDS$", "@daoyuan/dev-tooling#transit"],
       "inputs": [
         "$TURBO_EXTENDS$",
         "$TURBO_ROOT$/tsconfig.json",
@@ -60,11 +68,13 @@
         "$TURBO_ROOT$/.github/actions/check-setup/promote.sh",
         "$TURBO_ROOT$/.github/actions/check-setup/promoted.sh",
         "$TURBO_ROOT$/.github/actions/check-candidate/results.sh",
-        "$TURBO_ROOT$/tooling/dev/*.ts"
+        "$TURBO_ROOT$/tooling/dev/*.ts",
+        "!tests/{agent-hooks,browser-suite-imports,cookie-auth-fixture,documentation,eslint-entry-kind-narrowing,eslint-error-causes,eslint-module-boundaries,eslint-runtime-projects,eslint-tavern-host-access,lint-config,lint-ratchets,native-lint.smoke,package-scripts,probe-suites,runtime-boundaries,runtime-guards,schema-frozen-fixtures,source-references,test-groups,tooling-layout,wiki-suite-selection,workspace-boundaries,workspace-entrypoints}.test.ts",
+        "!ci-plan/weights.json"
       ]
     },
     "test:repo-config": {
-      "dependsOn": ["transit"],
+      "dependsOn": ["@daoyuan/build-analysis#transit", "@daoyuan/config#transit", "@daoyuan/effect-kit#transit", "@daoyuan/tavern-runtime#transit"],
       "env": ["CI", "NODE_ENV"],
       "inputs": [
         "$TURBO_DEFAULT$",
@@ -102,11 +112,15 @@
         "$TURBO_ROOT$/tooling/*/turbo.json",
         "$TURBO_ROOT$/packages/config/tsconfig/**",
         "$TURBO_ROOT$/packages/applause/src/client/ApplauseProvider.tsx",
-        "$TURBO_ROOT$/packages/applause/src/client/display.ts"
+        "$TURBO_ROOT$/packages/applause/src/client/display.ts",
+        "!tests/{agent-hooks,android-modal-display-analysis,browser-suite-imports,change-surface,check-affected,ci-cache-access,ci-plan,commit-message,cookie-auth-fixture,development-launchers,development-ports,development-ports.property,documentation,eslint-isolate-state,eslint-module-boundaries,local-environment,module-boundaries,native-lint.smoke,package-scripts,path-inventory,playwright-selection,probe-suites,react-compiler-lint,runtime-boundaries,runtime-guards,schema-frozen-fixtures,source-references,test-group-closure,test-groups,test-profile,tooling-layout,wiki-suite-selection,workshop-auth-preview}.test.ts",
+        "!ci-plan/weights.json",
+        "$TURBO_ROOT$/packages/config/testing/{fail-on-unexpected-console,install-synchronous-animation-frame,next-navigation,server-only,vitest-budget,vitest-config,vitest-profile-reporter,vitest-setup}.ts",
+        "$TURBO_ROOT$/packages/config/testing/setup/**"
       ]
     },
     "test:repo-tasks": {
-      "dependsOn": ["transit"],
+      "dependsOn": ["@daoyuan/build-analysis#transit", "@daoyuan/config#transit", "@daoyuan/e2e#sources"],
       "env": ["CI", "NODE_ENV", "DAOYUAN_PATH_INVENTORY"],
       "inputs": [
         "$TURBO_DEFAULT$",
@@ -128,11 +142,15 @@
         "$TURBO_ROOT$/apps/*/vercel.json",
         "$TURBO_ROOT$/apps/*/wrangler.jsonc",
         "$TURBO_ROOT$/e2e/fixtures/wiki-suites.ts",
-        "$TURBO_ROOT$/packages/config/tsconfig/cloudflare-runtime.d.ts"
+        "$TURBO_ROOT$/packages/config/tsconfig/cloudflare-runtime.d.ts",
+        "!tests/{agent-hooks,android-modal-display-analysis,browser-suite-imports,change-surface,check-affected,ci-cache-access,ci-plan,commit-message,cookie-auth-fixture,development-launchers,development-ports,development-ports.property,documentation,eslint-entry-kind-narrowing,eslint-error-causes,eslint-isolate-state,eslint-module-boundaries,eslint-runtime-projects,eslint-tavern-host-access,lint-config,lint-ratchets,local-environment,module-boundaries,native-lint.smoke,path-inventory,playwright-selection,probe-suites,react-compiler-lint,runtime-boundaries,runtime-guards,schema-frozen-fixtures,source-references,test-group-closure,test-groups,test-profile,tooling-layout,wiki-suite-selection,workshop-auth-preview,workspace-boundaries,workspace-entrypoints}.test.ts",
+        "!ci-plan/weights.json",
+        "$TURBO_ROOT$/packages/config/testing/{fail-on-unexpected-console,install-synchronous-animation-frame,next-navigation,server-only,vitest-budget,vitest-config,vitest-profile-reporter,vitest-setup}.ts",
+        "$TURBO_ROOT$/packages/config/testing/setup/**"
       ]
     },
     "test:repo-runtime": {
-      "dependsOn": ["transit"],
+      "dependsOn": ["@daoyuan/config#transit"],
       "env": ["CI", "NODE_ENV"],
       "inputs": [
         "$TURBO_DEFAULT$",
@@ -142,11 +160,15 @@
         "$TURBO_ROOT$/apps/*/tooling/build/workers-builds.ts",
         "$TURBO_ROOT$/tooling/workers-builds/src/node-runtime.*",
         "$TURBO_ROOT$/.agents/hooks/**",
-        "$TURBO_ROOT$/tooling/agent-environment/*.sh"
+        "$TURBO_ROOT$/tooling/agent-environment/*.sh",
+        "!tests/{android-modal-display-analysis,browser-suite-imports,change-surface,check-affected,ci-cache-access,ci-plan,commit-message,cookie-auth-fixture,development-launchers,development-ports,development-ports.property,documentation,eslint-entry-kind-narrowing,eslint-error-causes,eslint-isolate-state,eslint-module-boundaries,eslint-runtime-projects,eslint-tavern-host-access,lint-config,lint-ratchets,local-environment,module-boundaries,native-lint.smoke,package-scripts,path-inventory,playwright-selection,probe-suites,react-compiler-lint,runtime-boundaries,schema-frozen-fixtures,source-references,test-group-closure,test-groups,test-profile,tooling-layout,wiki-suite-selection,workshop-auth-preview,workspace-boundaries,workspace-entrypoints}.test.ts",
+        "!ci-plan/weights.json",
+        "$TURBO_ROOT$/packages/config/testing/{fail-on-unexpected-console,install-synchronous-animation-frame,next-navigation,server-only,vitest-budget,vitest-config,vitest-profile-reporter,vitest-setup}.ts",
+        "$TURBO_ROOT$/packages/config/testing/setup/**"
       ]
     },
     "test:repo-probes": {
-      "dependsOn": ["transit"],
+      "dependsOn": ["@daoyuan/config#transit"],
       "env": ["CI", "NODE_ENV"],
       "inputs": [
         "$TURBO_DEFAULT$",
@@ -167,11 +189,13 @@
         "$TURBO_ROOT$/packages/notifications/{src,tooling}/**/*.test.{ts,tsx}",
         "$TURBO_ROOT$/packages/publication/{src,tooling}/**/*.test.{ts,tsx}",
         "$TURBO_ROOT$/packages/registry/{src,tooling}/**/*.test.{ts,tsx}",
-        "$TURBO_ROOT$/packages/config/testing/**"
+        "$TURBO_ROOT$/packages/config/testing/**",
+        "!tests/{agent-hooks,android-modal-display-analysis,browser-suite-imports,change-surface,check-affected,ci-cache-access,ci-plan,commit-message,cookie-auth-fixture,development-launchers,development-ports,development-ports.property,documentation,eslint-entry-kind-narrowing,eslint-error-causes,eslint-isolate-state,eslint-module-boundaries,eslint-runtime-projects,eslint-tavern-host-access,lint-config,lint-ratchets,local-environment,module-boundaries,native-lint.smoke,package-scripts,path-inventory,playwright-selection,react-compiler-lint,runtime-boundaries,runtime-guards,schema-frozen-fixtures,source-references,test-group-closure,test-groups,test-profile,tooling-layout,wiki-suite-selection,workshop-auth-preview,workspace-boundaries,workspace-entrypoints}.test.ts",
+        "!ci-plan/weights.json"
       ]
     },
     "test:repo-wiki-suites": {
-      "dependsOn": ["transit", "@daoyuan/effect-kit#sources"],
+      "dependsOn": ["@daoyuan/config#transit", "@daoyuan/e2e#sources", "@daoyuan/effect-kit#sources"],
       "env": ["CI", "NODE_ENV"],
       "inputs": [
         "$TURBO_DEFAULT$",
@@ -182,7 +206,9 @@
         "!$TURBO_ROOT$/**/node_modules/**",
         "!$TURBO_ROOT$/**/test-results/**",
         "!$TURBO_ROOT$/**/.turbo/**",
-        "!$TURBO_ROOT$/**/README.md"
+        "!$TURBO_ROOT$/**/README.md",
+        "!tests/{agent-hooks,android-modal-display-analysis,browser-suite-imports,change-surface,check-affected,ci-cache-access,ci-plan,commit-message,cookie-auth-fixture,development-launchers,development-ports,development-ports.property,documentation,eslint-entry-kind-narrowing,eslint-error-causes,eslint-isolate-state,eslint-module-boundaries,eslint-runtime-projects,eslint-tavern-host-access,lint-config,lint-ratchets,local-environment,module-boundaries,native-lint.smoke,package-scripts,path-inventory,playwright-selection,probe-suites,react-compiler-lint,runtime-boundaries,runtime-guards,schema-frozen-fixtures,source-references,test-group-closure,test-groups,test-profile,tooling-layout,workshop-auth-preview,workspace-boundaries,workspace-entrypoints}.test.ts",
+        "!ci-plan/weights.json"
       ]
     },
     "test:repo-sources": {
@@ -234,7 +260,8 @@
     },
     "test:repo-fixtures": {
       "dependsOn": [
-        "transit",
+        "@daoyuan/config#transit",
+        "@daoyuan/e2e#sources",
         "@daoyuan/auth#transit",
         "@daoyuan/effect-kit#transit",
         "@daoyuan/applause#sources",
@@ -257,7 +284,8 @@
         "@daoyuan/wiki-observability#sources",
         "@daoyuan/workshop-client#sources",
         "@daoyuan/workshop-governance#sources",
-        "@daoyuan/workshop-observability#sources"
+        "@daoyuan/workshop-observability#sources",
+        "@daoyuan/registry#testing"
       ],
       "env": ["CI", "NODE_ENV"],
       "inputs": [
@@ -267,6 +295,7 @@
         "$TURBO_ROOT$/e2e/package.json",
         "$TURBO_ROOT$/e2e/fixtures/{cookie-auth-server,cookie-auth-browser,dpop-browser-acceptance,dpop-auth-repositories}.ts",
         "$TURBO_ROOT$/apps/wiki/{package.json,tsconfig.json}",
+        "$TURBO_ROOT$/packages/config/tsconfig/next.json",
         "$TURBO_ROOT$/apps/wiki/src/app/api/auth/**",
         "$TURBO_ROOT$/apps/wiki/src/platform/{auth,http}/server/**",
         "$TURBO_ROOT$/apps/wiki/src/platform/providers/cloudflare/{cache-headers,request-identity}.ts",
@@ -276,11 +305,15 @@
         "$TURBO_ROOT$/apps/workshop/src/platform/providers/{redis,site-rate-limit}.ts",
         "$TURBO_ROOT$/apps/workshop/src/platform/providers/cloudflare/**",
         "$TURBO_ROOT$/pnpm-lock.yaml",
-        "!$TURBO_ROOT$/apps/*/src/**/*.test.*"
+        "!$TURBO_ROOT$/apps/*/src/**/*.test.*",
+        "!tests/{agent-hooks,android-modal-display-analysis,browser-suite-imports,change-surface,check-affected,ci-cache-access,ci-plan,commit-message,development-launchers,development-ports,development-ports.property,documentation,eslint-entry-kind-narrowing,eslint-error-causes,eslint-isolate-state,eslint-module-boundaries,eslint-runtime-projects,eslint-tavern-host-access,lint-config,lint-ratchets,local-environment,module-boundaries,native-lint.smoke,package-scripts,path-inventory,playwright-selection,probe-suites,react-compiler-lint,runtime-boundaries,runtime-guards,schema-frozen-fixtures,source-references,test-group-closure,test-groups,test-profile,tooling-layout,wiki-suite-selection,workshop-auth-preview,workspace-boundaries,workspace-entrypoints}.test.ts",
+        "!ci-plan/weights.json",
+        "$TURBO_ROOT$/packages/config/testing/{fail-on-unexpected-console,install-synchronous-animation-frame,next-navigation,server-only,vitest-budget,vitest-config,vitest-profile-reporter,vitest-setup}.ts",
+        "$TURBO_ROOT$/packages/config/testing/setup/**"
       ]
     },
     "test:repo-docs": {
-      "dependsOn": ["transit"],
+      "dependsOn": ["@daoyuan/config#transit"],
       "env": ["CI", "NODE_ENV", "DAOYUAN_PATH_INVENTORY"],
       "inputs": [
         "$TURBO_DEFAULT$",
@@ -313,7 +346,11 @@
         "!$TURBO_ROOT$/apps/scripts/public/scripts/character-creator/**",
         "!$TURBO_ROOT$/apps/{wiki,workshop}/.tmp/**",
         "!$TURBO_ROOT$/packages/previewer/solver/target/**",
-        "!$TURBO_ROOT$/apps/workshop/src/app/.well-known/workflow/**"
+        "!$TURBO_ROOT$/apps/workshop/src/app/.well-known/workflow/**",
+        "!tests/{agent-hooks,android-modal-display-analysis,browser-suite-imports,change-surface,check-affected,ci-cache-access,ci-plan,commit-message,cookie-auth-fixture,development-launchers,development-ports,development-ports.property,eslint-entry-kind-narrowing,eslint-error-causes,eslint-isolate-state,eslint-module-boundaries,eslint-runtime-projects,eslint-tavern-host-access,lint-config,lint-ratchets,local-environment,module-boundaries,native-lint.smoke,package-scripts,path-inventory,playwright-selection,probe-suites,react-compiler-lint,runtime-boundaries,runtime-guards,schema-frozen-fixtures,source-references,test-group-closure,test-groups,test-profile,tooling-layout,wiki-suite-selection,workshop-auth-preview,workspace-boundaries,workspace-entrypoints}.test.ts",
+        "!ci-plan/weights.json",
+        "$TURBO_ROOT$/packages/config/testing/{fail-on-unexpected-console,install-synchronous-animation-frame,next-navigation,server-only,vitest-budget,vitest-config,vitest-profile-reporter,vitest-setup}.ts",
+        "$TURBO_ROOT$/packages/config/testing/setup/**"
       ]
     },
     "test:repo-references": {
@@ -388,7 +425,9 @@
         "!$TURBO_ROOT$/packages/previewer/solver/target/**",
         "!$TURBO_ROOT$/apps/workshop/src/app/.well-known/workflow/**",
         "!$TURBO_ROOT$/**/lint-baseline.json",
-        "!$TURBO_ROOT$/**/oxlint-overrides.json"
+        "!$TURBO_ROOT$/**/oxlint-overrides.json",
+        "!tests/{agent-hooks,android-modal-display-analysis,change-surface,check-affected,ci-cache-access,ci-plan,commit-message,cookie-auth-fixture,development-launchers,development-ports,development-ports.property,documentation,eslint-entry-kind-narrowing,eslint-error-causes,eslint-isolate-state,eslint-module-boundaries,eslint-runtime-projects,eslint-tavern-host-access,lint-config,lint-ratchets,local-environment,module-boundaries,native-lint.smoke,package-scripts,path-inventory,playwright-selection,probe-suites,react-compiler-lint,runtime-boundaries,runtime-guards,schema-frozen-fixtures,source-references,test-group-closure,test-profile,tooling-layout,wiki-suite-selection,workshop-auth-preview,workspace-boundaries,workspace-entrypoints}.test.ts",
+        "!ci-plan/weights.json"
       ]
     },
     "validate:unused": {
@@ -474,6 +513,15 @@
         "!$TURBO_ROOT$/apps/*/tooling/**/.*/**",
         "!$TURBO_ROOT$/packages/database/tooling/**/.*/**"
       ]
+    },
+    "transit": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "!ci-plan/weights.json"
+      ]
+    },
+    "lint": {
+      "dependsOn": ["$TURBO_EXTENDS$", "@daoyuan/dev-tooling#transit", "@daoyuan/e2e#transit"]
     }
   }
 }

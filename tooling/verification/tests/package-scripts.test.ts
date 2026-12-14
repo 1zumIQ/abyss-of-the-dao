@@ -149,7 +149,17 @@ describe('monorepo operational safety', () => {
       task.taskId,
       new Set(Object.keys(task.inputs).map((file) => resolve(root, task.directory, file))),
     ]));
+    // A scriptless node that no executable build depends on, such as the E2E
+    // workspace's, keys nothing that is built.
+    const feedsBuild = new Set<string>();
+    const pending = graph.tasks.filter(({ command }) => command !== '<NONEXISTENT>').map(({ taskId }) => taskId);
+    for (let taskId = pending.pop(); taskId; taskId = pending.pop()) {
+      if (feedsBuild.has(taskId)) continue;
+      feedsBuild.add(taskId);
+      pending.push(...graph.tasks.find((task) => task.taskId === taskId)!.dependencies);
+    }
     for (const [task, files] of inputs) {
+      if (!feedsBuild.has(task)) continue;
       expect([...files].filter((file) => file.endsWith('/module-boundaries.ts')), task).toEqual([]);
       expect([...files].filter((file) => file.endsWith('/frozen-fixtures.ts')), task).toEqual([]);
       expect([...files].filter((file) => file.endsWith('/knip.workspace.ts')), task).toEqual([]);
@@ -220,7 +230,6 @@ describe('monorepo operational safety', () => {
       '@daoyuan/workshop#test:e2e:composition',
       '@daoyuan/workshop#test:e2e:navigation',
       '@daoyuan/workshop#test:e2e:cloudflare-preview:default',
-      '@daoyuan/e2e#test:auth-dpop-flow',
       '@daoyuan/e2e#test:workshop-runtime',
     ]) {
       expect(hashedFiles(graph.tasks, task), task).toContain(upstreamStylesheet);
@@ -332,7 +341,12 @@ describe('monorepo operational safety', () => {
     ['Workshop database schema', 'packages/database/src/workshop/schema/index.ts', ['crossZone', 'cloudflarePreview']],
     ['authoring UI', 'packages/editor/src/authoring/ui/api/request.ts', ['crossZone', 'cloudflarePreview']],
     ['Workshop stylesheet', 'apps/workshop/src/app/globals.css', ['runtime', 'composition', 'wikiFixtures', 'wikiLayout', 'crossZone', 'cloudflarePreview']],
-    ['shared stylesheet', 'packages/ui/src/styles/tokens.css', everySuite.filter((suite) => suite !== 'cookie')],
+    // The Auth fixtures bundle only the stylesheets their modules import (#1190).
+    ['shared stylesheet', 'packages/ui/src/styles/tokens.css', everySuite.filter((suite) => suite !== 'cookie' && suite !== 'dpop')],
+    ['UI stylesheet the DPoP fixture bundles', 'packages/ui/src/components/template-markdown.module.css', everySuite.filter((suite) => suite !== 'cookie')],
+    ['UI stylesheet no Auth fixture bundles', 'packages/ui/src/components/help-hint.module.css', everySuite.filter((suite) => suite !== 'cookie' && suite !== 'dpop')],
+    ['schema module only the Workshop DPoP fixture bundles', 'packages/schema/src/discord-avatar.ts', everySuite.filter((suite) => suite !== 'cookie')],
+    ['P-256 signing', 'packages/crypto/src/p256.ts', everySuite],
     ['auth contract', 'packages/auth/src/contracts/dpop-consumer.ts', everySuite],
     ['Wiki auth route', 'apps/wiki/src/app/api/auth/session/route.ts', ['cookie', 'dpop', 'wikiFixtures', 'wikiPages', 'wikiRouting', 'wikiLayout', 'crossZone']],
     ['Wiki gallery', 'apps/wiki/src/features/gallery/components/CharacterCard.tsx', ['wikiFixtures', 'wikiPages', 'wikiRouting', 'wikiLayout', 'crossZone']],
@@ -730,7 +744,8 @@ describe('monorepo operational safety', () => {
       expect(turbo.tasks?.[task]?.inputs, task)
         .toEqual(expect.arrayContaining(agentConfiguration));
     }
-    expect(turbo.tasks?.typecheck?.dependsOn).toEqual(['transit']);
+    // Test helpers stay out of `transit`; static checks reach them through `^testing`.
+    expect(turbo.tasks?.typecheck?.dependsOn).toEqual(['transit', '^testing']);
     // The App typechecks run Verification's runner by path, without depending on the package.
     for (const app of [appTurbo.wiki, appTurbo.workshop]) {
       expect(app.tasks?.typecheck?.inputs).toContain('$TURBO_ROOT$/tooling/verification/run-parallel.ts');
@@ -780,7 +795,7 @@ describe('monorepo operational safety', () => {
     expect(appTurbo.scripts.tasks?.['build:script']?.inputs).toContain('!oxlint-overrides.json');
     expect(turbo.tasks?.lint?.inputs).not.toContain('!oxlint-overrides.json');
     expect(turbo.tasks?.lint).toMatchObject({
-      dependsOn: ['transit', '^boundaries'],
+      dependsOn: ['transit', '^boundaries', '^testing'],
       inputs: expect.arrayContaining([
         '$TURBO_ROOT$/.oxlintrc.json',
         '$TURBO_ROOT$/tooling/verification/lint.mjs',
@@ -856,9 +871,12 @@ describe('monorepo operational safety', () => {
     expect(appTurbo.verification.tasks?.['validate:module-boundaries']?.cache)
       .not.toBe(false);
     // Verification's repository suites read files outside the workspace, so
-    // each task's inputs name the files its Vitest project reads.
+    // each task's inputs name the files its Vitest project reads. A suite that
+    // loads only part of Verification's dependencies names their transits
+    // instead of Verification's own.
     for (const task of verificationTestTasks) {
-      expect(appTurbo.verification.tasks?.[task]?.dependsOn, task).toContain('transit');
+      expect(appTurbo.verification.tasks?.[task]?.dependsOn, task)
+        .toEqual(expect.arrayContaining([expect.stringMatching(/^(?:transit|@daoyuan\/config#transit)$/u)]));
       expect(appTurbo.verification.tasks?.[task]?.env, task).toEqual(expect.arrayContaining(['CI', 'NODE_ENV']));
       expect(appTurbo.verification.tasks?.[task]?.cache, task).not.toBe(false);
     }
@@ -883,7 +901,7 @@ describe('monorepo operational safety', () => {
       '$TURBO_ROOT$/apps/*/turbo.json',
     ]));
     expect(turbo.tasks?.['test:unit']).toMatchObject({
-      dependsOn: ['transit'],
+      dependsOn: ['transit', '^testing'],
       env: ['CI', 'NODE_ENV'],
       inputs: expect.arrayContaining([
         '$TURBO_DEFAULT$',
@@ -897,7 +915,7 @@ describe('monorepo operational safety', () => {
       '!solver/target/**',
     );
     expect(appTurbo.workshop.tasks?.['test:workflow:cloudflare']).toMatchObject({
-      dependsOn: ['transit'],
+      dependsOn: ['transit', '^testing'],
       env: ['CI', 'NODE_ENV'],
       inputs: expect.arrayContaining([
         '$TURBO_DEFAULT$',
