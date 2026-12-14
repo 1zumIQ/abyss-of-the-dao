@@ -147,7 +147,7 @@ with a `!` pattern and leave them in `test:unit`. Writing temporary files is
 fine.
 
 After changing a group or what its suites import, run
-`pnpm -s write:test-groups`. It rewrites the group tasks in the workspace's
+`pnpm check:ci groups`. It rewrites the group tasks in the workspace's
 `turbo.json` and their scripts. Name a new group in the root `check:test`
 command. Verification's `test-groups` suite fails when a suite is in two
 projects or none, the inventory differs from the ungrouped one, the written

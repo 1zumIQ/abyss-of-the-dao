@@ -15,7 +15,7 @@ export default defineDaoyuanVitestConfig({
 }, {
   heavy: true,
   // By layer: the draft model, the authoring server and the authoring UI.
-  // After a change here, run `pnpm -s write:test-groups`.
+  // After a change here, run `pnpm check:ci groups`.
   groups: {
     root: new URL('./', import.meta.url),
     suites: {
