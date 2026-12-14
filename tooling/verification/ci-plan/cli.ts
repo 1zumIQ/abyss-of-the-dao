@@ -4,13 +4,15 @@ import { availableParallelism } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { changedPathsSince, verificationCheckout } from '../change-surface/git.ts';
+import { changedPathsSince, pathListChangedSince, verificationCheckout } from '../change-surface/git.ts';
+import { pathInventory, pathInventoryVariable } from '../path-inventory.ts';
 import { planCache, type TurboTask } from './cache.ts';
 import { fullRunners, fullWorkloads, remainingWork, requestedTasks, selectedWorkloads, turboArgs } from './full.ts';
 import {
   checkPlanLimits,
   integrityChecks,
   missedTasks,
+  readsPathInventory,
   planShards,
   planStages,
   requiresCompletePlan,
@@ -102,16 +104,22 @@ function origin({ cache }: TurboTask): string {
   return `${cache.source} (reported SHA ${sha})`;
 }
 
-type Selection = { cache: ReturnType<typeof planCache>; affected?: ReadonlySet<string> };
+type Selection = {
+  cache: ReturnType<typeof planCache>;
+  affected?: ReadonlySet<string>;
+  /** Whether the change adds, deletes or renames a path, which tasks that read the path list observe. */
+  pathsMoved: boolean;
+};
 
-async function planStage(stage: PlanStage, database: boolean, { cache, affected }: Selection) {
+async function planStage(stage: PlanStage, database: boolean, { cache, affected, pathsMoved }: Selection) {
   const tasks = await dryRun(stage, database);
   const roots = tasks.filter((task) => task.command !== '<NONEXISTENT>' && !task.dependents.length);
   if (!roots.length) throw new Error(`Empty ${stage} verification plan`);
   if (stage === 'test') {
     requestedTasks([solverTask, ...(database ? databaseTasks : [])], roots);
   }
-  const checked = await cache.verifyHits(roots.filter(({ taskId }) => !affected || affected.has(taskId)));
+  const checked = await cache.verifyHits(roots.filter((task) => !affected || affected.has(task.taskId)
+    || (pathsMoved && readsPathInventory(task))));
   return { stage, tasks: [...tasks.filter((task) => task.dependents.length), ...checked], roots: checked };
 }
 
@@ -166,7 +174,8 @@ async function plan(): Promise<number> {
     affected?.add(wasmTask);
   }
   const cache = planCache(process.env, previousResults());
-  const selection = { cache, affected };
+  const pathsMoved = Boolean(affected && base && pathListChangedSince({ root }, base));
+  const selection = { cache, affected, pathsMoved };
   const weights = JSON.parse(readFileSync(weightsFile, 'utf8')) as Record<string, number>;
   // Overlap the independent remote lookups. Only one Full query runs
   // alongside the two Fast stages on the planning runner.
@@ -258,7 +267,7 @@ function run(): number {
     {
       tasks: tests,
       concurrency: Math.max(1, Math.floor(cores / workers)),
-      env: { VITEST_MAX_WORKERS: String(workers) },
+      env: { VITEST_MAX_WORKERS: String(workers), [pathInventoryVariable]: pathInventory(root) },
     },
   ];
   let status = 0;

@@ -29,7 +29,7 @@ const profileDirectory = process.env.DAOYUAN_TEST_PROFILE_DIR;
 /**
  * Splits a configuration's suites into the `unit` project and the `probes`
  * project, so every included suite lands in exactly one of them. Verification's
- * repo-tasks suite checks that each workerd or heap-capped suite is listed.
+ * repo-probes suite checks that each workerd or heap-capped suite is listed.
  */
 function withProbeProject(config: ViteUserConfig, probes: readonly string[]): ViteUserConfig {
   const { include, exclude, ...test } = config.test ?? {};
