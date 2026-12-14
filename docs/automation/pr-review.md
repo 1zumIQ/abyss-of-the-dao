@@ -9,8 +9,17 @@ cannot authorize writes. Never modify author branches, release or deploy.
 Keep one session per PR. Review the initial diff, then revisit changes,
 fixes and affected callers when the head or base changes. Report only
 material regressions on supported paths. Show the trigger, cause, impact
-and evidence. Distinguish baseline failures from incomplete verification.
-Post at most one English `COMMENT` per candidate.
+and evidence.
+
+Submit at most one English `COMMENT` review per candidate.
+
+- Lead with finding counts by severity. Include each finding as an inline
+  comment on the relevant diff line in that review. Prefix it with `[P1]`,
+  `[P2]` or `[P3]`. Describe it in the summary only if no such line exists.
+- Group test failures and significant gaps under separate headings as
+  applicable — **PR regression**, **Also fails on baseline**,
+  **Cause undetermined** or **Verification incomplete**.
+- Keep clean reviews to 1–2 sentences. Keep detailed logs in the session.
 
 ## Merge one at a time
 
