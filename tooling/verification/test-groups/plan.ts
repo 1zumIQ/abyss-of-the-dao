@@ -7,7 +7,7 @@ import { configurationEntries, suiteClosure, type ClosureMemo, type SuiteClosure
 /**
  * The workspaces whose Vitest configuration declares unit test groups. Each
  * group `<name>` is the Vitest project `unit:<name>` and the Turbo task
- * `test:unit:<name>`, whose definition `pnpm -s write:test-groups` derives
+ * `test:unit:<name>`, whose definition `pnpm check:ci groups` derives
  * from what the group's suites load:
  *
  * - each directory of the workspace that holds a loaded source, without

@@ -61,7 +61,7 @@ export default defineDaoyuanVitestConfig({
   ],
   // By the application module under test. Suites that read files or start
   // processes, and the operator tooling, stay in `unit`. After a change here,
-  // run `pnpm -s write:test-groups`.
+  // run `pnpm check:ci groups`.
   groups: {
     root: new URL('./', import.meta.url),
     suites: {

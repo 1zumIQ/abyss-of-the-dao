@@ -47,7 +47,7 @@ describe.each(groupedWorkspaces)('unit test groups of %s', (workspace) => {
   it('writes each group task from what its suites load', () => {
     const { turbo, manifest, problems } = writeGroups(root, analysis, readTransitInputs(root));
     expect(problems).toEqual([]);
-    const message = 'run pnpm -s write:test-groups';
+    const message = 'run pnpm check:ci groups';
     expect(readJson(resolve(root, workspace, 'turbo.json')), message).toEqual(turbo);
     expect(readJson(resolve(root, workspace, 'package.json')), message).toEqual(manifest);
   });
