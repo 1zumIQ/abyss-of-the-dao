@@ -29,6 +29,7 @@
     "@daoyuan/build-analysis": "workspace:*",
     "@daoyuan/config": "workspace:*",
     "@types/node": "catalog:",
+    "esbuild": "catalog:",
     "eslint": "catalog:",
     "tsx": "catalog:",
     "tsrs": "catalog:",
