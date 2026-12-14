@@ -492,7 +492,9 @@
       "dependsOn": [
         "$TURBO_EXTENDS$",
         "@daoyuan/character-creator#transit",
-        "@daoyuan/character-creator#stylesheets"
+        "@daoyuan/character-creator#stylesheets",
+        "@daoyuan/app-manifest#sources",
+        "@daoyuan/cloudflare-waf#sources"
       ],
       "inputs": [
         "$TURBO_EXTENDS$",
