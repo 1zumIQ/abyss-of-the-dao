@@ -125,6 +125,36 @@ Within a probe file, build a bundle or fixture once when its inputs are the
 same, and keep heap caps, shapes and lifecycle samples as they are: a slow
 probe gets its own budget, not a larger timeout.
 
+## Unit test groups
+
+Workshop splits its unit suites by the application module they test, under
+`groups` in its `defineDaoyuanVitestConfig` options. Each group is the Vitest
+project `unit:<name>` and the cached Turbo task `test:unit:<name>`. A group
+task hashes only what its suites load: the directories that hold the sources
+they import (without subdirectories or other suites), its own suites by
+name, and the `transit` task of each workspace package they reach. An edit
+to a registry handler reruns the groups that import it, and a dependency
+that only the review routes import reruns the review group alone. Suites no
+group claims stay in `test:unit`, which hashes the whole workspace minus the
+grouped suites.
+
+A grouped suite and the workspace sources it loads must not read files,
+list directories or start processes, and may load a computed module only
+when a string in the call names the file, as in
+`import(pathToFileURL(resolve(process.cwd(), 'src/proxy.ts')).href)`. No
+static analysis can tell what such a read depends on, so exclude those suites
+with a `!` pattern and leave them in `test:unit`. Writing temporary files is
+fine.
+
+After changing a group or what its suites import, run
+`pnpm -s write:test-groups`. It rewrites the group tasks in the workspace's
+`turbo.json` and their scripts. Name a new group in the root `check:test`
+command. Verification's `test-groups` suite fails when a suite is in two
+projects or none, the inventory differs from the ungrouped one, the written
+tasks are stale, a grouped suite reads files, or Turbo does not hash a file
+a group loads. `pnpm --filter @daoyuan/workshop test` still runs every unit
+project in one Vitest run.
+
 ## Browser suites
 
 - Run correctness checks in `pnpm check` or `pnpm verify:local`. Keep real
