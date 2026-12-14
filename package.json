@@ -86,7 +86,6 @@
     "check:related": "tsx tooling/verification/check-affected.ts --related",
     "precheck:ci": "pnpm verify:runtime",
     "check:ci": "tsx tooling/verification/ci-plan/cli.ts",
-    "write:test-groups": "tsx tooling/verification/test-groups/cli.ts",
     "audit:prod": "pnpm audit --prod --audit-level high",
     "verify": "pnpm verify:local",
     "preverify:local": "pnpm verify:runtime",
