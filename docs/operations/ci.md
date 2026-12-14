@@ -663,6 +663,7 @@ as a dependency on the owning workspace's `sources` or `testing`.
 | --- | --- |
 | Test helpers: `testing/**`, `src/**/testing/**`, `src/**/*-testing.ts`, `src/testing-*.ts` | The workspace's `testing` task. Lint, typecheck, unit, probe and Workshop workflow tasks depend on `^testing`; a browser suite that bundles a helper depends on that workspace's `testing` |
 | Config's `testing/**`, `postcss.mjs`, `tsconfig/next.json` and `tsconfig/cloudflare-runtime.d.ts` | Root lint and typecheck name `tsconfig/base.json` and the Vitest helpers; Next apps name `next.json`, their builds `postcss.mjs`, their checks the runtime declarations |
+| Config's `development-ports.ts` and `local-environment.ts` | The development launchers, the App Vite configurations and Workshop environment tooling, and the tests that load them |
 | Provisioning, release, firewall, CDN, credential and migration commands | Their own workspace's lint, typecheck and unit tests. Static checks that reach App Manifest or Cloudflare WAF depend on their `sources`; Operations CLI names the CLI credential modules |
 | Database `tooling/**` and `drizzle.config.ts` | Database's `testing` task and the `db:*` tasks that list them; Workshop builds name `deployment-compatibility.ts` |
 | Data's pinyin dictionary | Data's build and unit tests, and the Scripts and Data Operations unit tests that run the catalog builder |

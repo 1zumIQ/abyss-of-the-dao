@@ -8,21 +8,27 @@
       "inputs": [
         "$TURBO_EXTENDS$",
         "!daoyuan.config.ts",
-        "!tooling/build/provision.ts"
+        "!tooling/build/provision.ts",
+        "$TURBO_ROOT$/packages/config/development-ports.ts",
+        "$TURBO_ROOT$/packages/config/local-environment.ts"
       ]
     },
     "sources": {
       "inputs": [
         "$TURBO_EXTENDS$",
         "!daoyuan.config.ts",
-        "!tooling/build/provision.ts"
+        "!tooling/build/provision.ts",
+        "$TURBO_ROOT$/packages/config/development-ports.ts",
+        "$TURBO_ROOT$/packages/config/local-environment.ts"
       ]
     },
     "build": {
       "inputs": [
         "$TURBO_EXTENDS$",
         "!daoyuan.config.ts",
-        "!tooling/build/provision.ts"
+        "!tooling/build/provision.ts",
+        "$TURBO_ROOT$/packages/config/development-ports.ts",
+        "$TURBO_ROOT$/packages/config/local-environment.ts"
       ]
     },
     "lint": {
