@@ -171,7 +171,11 @@ planner unless Full jobs are waiting or the shard needs the pinned
 pre-rebaseline migration tree. Only that Fast shard fetches full history.
 Larger changes use up to six four-core Fast shards. Refresh the
 [weights](../../tooling/verification/ci-plan/weights.json) with
-`pnpm check:ci weights` after a representative run. Each shard divides its
+`pnpm check:ci weights` after a representative run, and the group tasks with
+`pnpm check:ci groups` after changing a unit test group. Workshop's and Editor's
+unit suites run as one task per [unit test group](../development/writing-tests.md#unit-test-groups)
+and the ungrouped `test:unit`, each with its own weight, so a change schedules
+only the groups whose loaded files or dependencies it touches. Each shard divides its
 cores among active Turbo tasks. Oxlint threads and concurrent TypeScript
 projects use that share via `DAOYUAN_STATIC_WORKERS`. Four cores allow two
 two-worker Vitest pools or one four-worker suite. Runtime probes stay serial.

@@ -11,6 +11,7 @@ import { vitestProbeMaxWorkers } from '@daoyuan/config/testing/vitest-budget';
 
 import { skippedInput, type DryRunTask } from '../check-affected.ts';
 import { fullWorkloads } from '../ci-plan/full.ts';
+import { groupedWorkspaces } from '../test-groups/plan.ts';
 import { wikiSuitesSelecting } from '../../../e2e/fixtures/wiki-suite-selection';
 import { unclassifiedSpecs, wikiSuites } from '../../../e2e/fixtures/wiki-suites';
 
@@ -171,7 +172,11 @@ function browserSuiteTasks(): DryRunTask[] {
 }
 
 const verificationTestTasks = ['test:repo-config', 'test:repo-tasks', 'test:repo-sources', 'test:repo-docs'];
-const testTasks = ['test:unit', 'test:probes', ...verificationTestTasks, 'test:resolver-wasm', 'test:workflow:cloudflare'];
+// Each unit test group is a task of its own; the test-groups suite checks them.
+const groupTasks = [...new Set(groupedWorkspaces.flatMap((workspace) => Object.keys(
+  readJson<PackageJson>(`${workspace}/package.json`).scripts ?? {},
+).filter((name) => name.startsWith('test:unit:'))))].sort();
+const testTasks = ['test:unit', ...groupTasks, 'test:probes', ...verificationTestTasks, 'test:resolver-wasm', 'test:workflow:cloudflare'];
 const staticTasks = ['typecheck', 'lint', 'validate:module-boundaries', 'validate:unused'];
 
 /** Runs the affected gate's static and test tasks in every workspace with extra Turbo flags. */
