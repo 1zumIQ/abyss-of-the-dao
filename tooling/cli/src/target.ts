@@ -100,7 +100,7 @@ export const readTargetEnvironmentFile: (
 );
 
 /** The parsed dotenv file at `path`, or null when there is none. */
-function readOptionalEnvironmentFile(path: string): Effect.Effect<Readonly<Record<string, string>> | null, unknown> {
+export function readOptionalEnvironmentFile(path: string): Effect.Effect<Readonly<Record<string, string>> | null, unknown> {
   return portStep(() => readFile(path, 'utf8')).pipe(
     Effect.map((text): Readonly<Record<string, string>> | null => parse(text)),
     // A missing file is optional configuration, reported as null.

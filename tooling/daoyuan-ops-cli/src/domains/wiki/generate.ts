@@ -59,7 +59,7 @@ const UNAVAILABLE: Readonly<Record<string, string>> = {
  */
 export default defineOperation(wikiGenerateContract, Effect.fn('ops-cli.wiki.generate')(function* (input, context) {
   const credential = yield* step(context, 'resolve-credential', portStep(() => (
-    resolveOperatorCredential(input.target, context.environment)
+    resolveOperatorCredential(input.target, context.environment, context.repositoryRoot)
   )));
   const client = createOperatorClient(input.target, credential, context.signal);
   const clientRequestId = input.apply ? input.clientRequestId ?? uuidV7() : undefined;

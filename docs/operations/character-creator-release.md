@@ -87,8 +87,8 @@ wrong origin can cause preset handshake timeouts; duplicated editor HTML can cau
 ## Release
 
 The release writes to the target Workshop: run it only with explicit authorization
-for that environment. It uses the operator token (`DAOYUAN_WORKSHOP_OPERATOR_TOKEN`
-or `daoyuan auth login`); `daoyuan auth whoami --target <env>` must report
+for that environment. It uses the [operator credentials for that target](../compose/spec/workshop-cli-operator-authority.md#cli-credential-management).
+`daoyuan auth whoami --target <env>` must report
 `workshop.actor`. Its configured active administrator can maintain the Creator package
 through the normal cross-publisher authoring permissions. Package ownership and quota
 remain with the original author; writes record the operator Profile. Approval uses
