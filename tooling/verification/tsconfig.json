@@ -24,6 +24,7 @@
     "tests",
     "vitest.config.ts",
     "check-affected.ts",
+    "path-inventory.ts",
     "vitest-workers.ts",
     "run-parallel.ts",
     "typed-rule-parser.d.mts",
