@@ -1,8 +1,10 @@
+import { execFileSync } from 'node:child_process';
 import { relative, resolve } from 'node:path';
 import { build } from 'esbuild';
 import { describe, expect, it } from 'vitest';
 
 import { authFixtureFiles } from '../../../e2e/fixtures/cookie-auth-server';
+import type { DryRunTask } from '../check-affected.ts';
 import { browserSuites, browserSuiteTasks, hashedFiles } from './support/browser-suites.ts';
 
 const root = process.cwd();
@@ -67,6 +69,21 @@ describe('browser suite inputs', () => {
       const files = await authFixtureFiles(options);
       expect(files, suite).toContain('apps/wiki/src/app/api/auth/session/route.ts');
       expect(files.filter((file) => !hashed.has(resolve(root, file))), suite).toEqual([]);
+    }
+  }, 120_000);
+
+  // Verification's cookie-auth-fixture suite starts the cookie, Wiki DPoP and
+  // Workshop variants, so its task must hash what all three bundle.
+  it('hashes every repository module the fixture lifecycle suite bundles', async () => {
+    const fixtureTask = '@daoyuan/verification#test:repo-fixtures';
+    const { tasks } = JSON.parse(execFileSync(resolve(root, 'node_modules/.bin/turbo'), [
+      'run', 'test:repo-fixtures', '--filter=@daoyuan/verification', '--dry=json',
+    ], { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'] })) as { tasks: DryRunTask[] };
+    const hashed = hashedFiles(tasks, fixtureTask);
+    expect(hashed).toContain(resolve(root, 'apps/wiki/src/app/api/auth/session/route.ts'));
+    for (const options of [{}, { consumer: 'wiki' }, { consumer: 'workshop', workshopReact: true }] as const) {
+      const files = await authFixtureFiles(options);
+      expect(files.filter((file) => !hashed.has(resolve(root, file))), JSON.stringify(options)).toEqual([]);
     }
   }, 120_000);
 });

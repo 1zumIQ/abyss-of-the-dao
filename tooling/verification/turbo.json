@@ -231,15 +231,50 @@
       ]
     },
     "test:repo-fixtures": {
-      "dependsOn": ["transit", "@daoyuan/auth#transit", "@daoyuan/effect-kit#transit"],
+      "dependsOn": [
+        "transit",
+        "@daoyuan/auth#transit",
+        "@daoyuan/effect-kit#transit",
+        "@daoyuan/applause#sources",
+        "@daoyuan/blob#sources",
+        "@daoyuan/config#sources",
+        "@daoyuan/content#sources",
+        "@daoyuan/crypto#sources",
+        "@daoyuan/domain#sources",
+        "@daoyuan/embed#sources",
+        "@daoyuan/http#sources",
+        "@daoyuan/i18n#sources",
+        "@daoyuan/modal#sources",
+        "@daoyuan/monitoring#sources",
+        "@daoyuan/redis#sources",
+        "@daoyuan/registry#sources",
+        "@daoyuan/release-presentation#sources",
+        "@daoyuan/schema#sources",
+        "@daoyuan/search#sources",
+        "@daoyuan/ui#sources",
+        "@daoyuan/wiki-observability#sources",
+        "@daoyuan/workshop-client#sources",
+        "@daoyuan/workshop-governance#sources",
+        "@daoyuan/workshop-observability#sources"
+      ],
       "env": ["CI", "NODE_ENV"],
       "inputs": [
         "$TURBO_DEFAULT$",
         "!**/README.md",
         "$TURBO_ROOT$/tsconfig.json",
-        "$TURBO_ROOT$/apps/wiki/package.json",
         "$TURBO_ROOT$/e2e/package.json",
-        "$TURBO_ROOT$/e2e/fixtures/cookie-auth-server.ts"
+        "$TURBO_ROOT$/e2e/fixtures/{cookie-auth-server,cookie-auth-browser,dpop-browser-acceptance,dpop-auth-repositories}.ts",
+        "$TURBO_ROOT$/apps/wiki/{package.json,tsconfig.json}",
+        "$TURBO_ROOT$/apps/wiki/src/app/api/auth/**",
+        "$TURBO_ROOT$/apps/wiki/src/platform/{auth,http}/server/**",
+        "$TURBO_ROOT$/apps/wiki/src/platform/providers/cloudflare/{cache-headers,request-identity}.ts",
+        "$TURBO_ROOT$/apps/workshop/{package.json,tsconfig.json}",
+        "$TURBO_ROOT$/apps/workshop/tooling/testing/browser-fixtures/auth/**",
+        "$TURBO_ROOT$/apps/workshop/src/platform/{access,dymod-keys,registry}/**",
+        "$TURBO_ROOT$/apps/workshop/src/platform/providers/{redis,site-rate-limit}.ts",
+        "$TURBO_ROOT$/apps/workshop/src/platform/providers/cloudflare/**",
+        "$TURBO_ROOT$/pnpm-lock.yaml",
+        "!$TURBO_ROOT$/apps/*/src/**/*.test.*"
       ]
     },
     "test:repo-docs": {
