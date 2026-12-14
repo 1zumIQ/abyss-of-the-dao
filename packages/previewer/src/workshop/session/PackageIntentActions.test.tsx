@@ -183,6 +183,52 @@ const installedOlder = { actual: '1.0.0', proposed: '1.0.0' } as const;
 const installedLatest = { actual: '3.0.0', proposed: '3.0.0' } as const;
 
 describe('directory card actions', () => {
+  it('moves the favorite into More when the primary button grows and restores it when space returns', async ({ onTestFinished }) => {
+    // jsdom has no layout. Supply the row and icon widths and deliver the button resize.
+    const observers = new Map<Element, () => void>();
+    vi.stubGlobal('ResizeObserver', class {
+      constructor(private readonly callback: () => void) {}
+      observe(element: Element) { observers.set(element, this.callback); }
+      unobserve(element: Element) { observers.delete(element); }
+      disconnect() {
+        for (const [element, callback] of observers) {
+          if (callback === this.callback) observers.delete(element);
+        }
+      }
+    });
+    vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+    onTestFinished(() => { vi.unstubAllGlobals(); });
+    const favorite = <button type="button" aria-pressed="false">{displayName}</button>;
+    await renderInSession(<>
+      <style>{`
+        [role="group"] { width: 150px; column-gap: 4px; }
+        button[aria-haspopup="dialog"], span:has(> button[aria-pressed]) { width: 32px; }
+      `}</style>
+      <DirectoryPackageIntentAction interactive item={item} favorite={favorite} />
+    </>, { ...installedLatest, hardPinned: true });
+    const row = within(screen.getByRole('group', { name: t('value_installation_plan', { value1: displayName }) }));
+    const unpin = row.getByRole('button', { name: t('unpin') });
+    const more = row.getByRole('button', { name: t('expand_additional_card_actions') });
+    const star = () => row.queryByRole('button', { name: displayName });
+    const sizeButton = (width: number) => act(() => {
+      unpin.style.width = `${width}px`;
+      observers.get(unpin)?.();
+    });
+
+    sizeButton(82);
+    expect(star()).toBeEnabled();
+    star()?.focus();
+    sizeButton(100);
+    expect(star()).toBeNull();
+    expect(more).toHaveFocus();
+    fireEvent.click(more);
+    const menu = screen.getByRole('dialog', { name: t('additional_card_actions') });
+    expect(within(menu).getByRole('button', { name: displayName })).toBeEnabled();
+    fireEvent.click(more);
+    sizeButton(82);
+    expect(star()).toBeEnabled();
+  });
+
   it.each([false, true])('offers an explicit update for an older installed version (pinned: %s)', async (hardPinned) => {
     const { setPackageIntent } = await renderInSession(<DirectoryCard />, {
       ...installedOlder,
