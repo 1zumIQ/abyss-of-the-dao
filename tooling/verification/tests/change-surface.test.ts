@@ -455,7 +455,8 @@ describe('change surface history', () => {
       const merge = git(['merge', '--no-edit', 'feature']);
       const event = { GITHUB_EVENT_NAME: 'pull_request', GITHUB_SHA: merge, PR_HEAD: head, PR_BASE: original };
       const checkout = verificationCheckout(repository, event);
-      expect(checkout).toEqual({ revision: merge, base });
+      const tree = execFileSync('git', ['rev-parse', `${merge}^{tree}`], { cwd: repository.root, encoding: 'utf8' }).trim();
+      expect(checkout).toEqual({ revision: merge, tree, base });
       expect(changedPathsSince(repository, checkout.base!)).toEqual(['packages/ui/change.ts']);
       expect(() => verificationCheckout(repository, { ...event, PR_HEAD: original })).toThrow();
       expect(() => verificationCheckout(repository, { ...event, GITHUB_SHA: head })).toThrow();
