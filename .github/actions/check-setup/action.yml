@@ -4,6 +4,9 @@ inputs:
   plan-only:
     description: Install just the root tools for Turbo dry runs.
     default: 'false'
+  share-lockfile-verification:
+    description: Hand pnpm's lockfile verification log to the run's later jobs.
+    default: 'false'
 runs:
   using: composite
   steps:
@@ -61,6 +64,44 @@ runs:
       with:
         install: false
 
+    # pnpm checks every lockfile entry against registry metadata unless its
+    # verification log for this lockfile is present, and pnpm/setup caches
+    # that log. A PR candidate's caches are read-only, so on a lockfile that
+    # dev-cf has not verified every job of the run repeated the check: 53
+    # candidate setups on December 13 logged 766 metadata retries. Its
+    # planner verifies first and shares the log with the run's other jobs.
+    - name: Locate the lockfile verification log
+      id: verification
+      if: github.event.inputs.candidate_pr
+      shell: bash
+      run: |
+        # pnpm/setup resolves the directory the same way.
+        cache=$(pnpm cache path 2>/dev/null || true)
+        [[ -n "$cache" ]] || cache=$(pnpm config get cacheDir 2>/dev/null || true)
+        [[ -n "$cache" && "$cache" != undefined ]] || cache="${XDG_CACHE_HOME:-$HOME/.cache}/pnpm"
+        echo "log=$cache/lockfile-verified.jsonl" >> "$GITHUB_OUTPUT"
+        if [[ -s "$cache/lockfile-verified.jsonl" ]]; then
+          echo 'present=true' >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Download the planner's lockfile verification log
+      id: shared-verification
+      if: steps.verification.outputs.log && !steps.verification.outputs.present && inputs.share-lockfile-verification != 'true'
+      continue-on-error: true
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: lockfile-verification-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/lockfile-verification
+
+    - name: Use the planner's lockfile verification log
+      if: steps.shared-verification.outcome == 'success'
+      shell: bash
+      env:
+        LOG: ${{ steps.verification.outputs.log }}
+      run: |
+        mkdir -p "$(dirname "$LOG")"
+        cp "$RUNNER_TEMP/lockfile-verification/lockfile-verified.jsonl" "$LOG"
+
     - name: Install dependencies
       shell: bash
       run: |
@@ -69,6 +110,30 @@ runs:
         distro=$(grep '^PRETTY_NAME=' /etc/os-release)
         toolchain="${distro#*=}/$RUNNER_ARCH/$(node --version)/$(pnpm --version)"
         echo "DAOYUAN_CI_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
+
+    # Copy the log out of the hidden cache directory before any later step
+    # runs workspace code.
+    - name: Stage the lockfile verification log
+      id: staged-verification
+      if: steps.verification.outputs.log && inputs.share-lockfile-verification == 'true'
+      shell: bash
+      env:
+        LOG: ${{ steps.verification.outputs.log }}
+      run: |
+        if [[ -s "$LOG" ]]; then
+          mkdir -p "$RUNNER_TEMP/lockfile-verification"
+          cp "$LOG" "$RUNNER_TEMP/lockfile-verification/lockfile-verified.jsonl"
+          echo 'staged=true' >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Share the lockfile verification log
+      if: steps.staged-verification.outputs.staged == 'true'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: lockfile-verification-${{ github.run_attempt }}
+        path: ${{ runner.temp }}/lockfile-verification/lockfile-verified.jsonl
+        retention-days: 1
+        if-no-files-found: error
 
     # Save before any inline checks add the rest of the workspace.
     - name: Save the planner store
