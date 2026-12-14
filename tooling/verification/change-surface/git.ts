@@ -29,11 +29,13 @@ export function verificationCheckout(repository: GitRepository, env: NodeJS.Proc
   if (env.GITHUB_SHA && revision !== env.GITHUB_SHA) {
     throw new Error(`Checked out ${revision}, expected workflow revision ${env.GITHUB_SHA}.`);
   }
-  if (env.GITHUB_EVENT_NAME !== 'pull_request') return { revision, base: env.PR_BASE };
+  // The tree identifies what a run tested, whichever commit later carries it.
+  const tree = gitText(repository, ['rev-parse', `${revision}^{tree}`]);
+  if (env.GITHUB_EVENT_NAME !== 'pull_request') return { revision, tree, base: env.PR_BASE };
   if (!head || head !== env.PR_HEAD) {
     throw new Error(`Merge ${revision} has second parent ${head ?? 'missing'}, expected PR head ${env.PR_HEAD}.`);
   }
-  return { revision, base };
+  return { revision, tree, base };
 }
 
 function revisionExists(repository: GitRepository, revision: string): boolean {

@@ -6,7 +6,16 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { changedPathsSince, pathListChangedSince, verificationCheckout } from '../change-surface/git.ts';
 import { pathInventory, pathInventoryVariable } from '../path-inventory.ts';
-import { planCache, previousResults, verificationSummary, type TurboTask, type Verdict } from './cache.ts';
+import {
+  checkManifest,
+  planCache,
+  previousResults,
+  promotedResults,
+  verificationBudgetMs,
+  verificationSummary,
+  type TurboTask,
+  type Verdict,
+} from './cache.ts';
 import { dryRunGroups, fullRunners, fullWorkloads, remainingWork, requestedTasks, selectedWorkloads, turboArgs } from './full.ts';
 import {
   checkPlanLimits,
@@ -91,13 +100,17 @@ function timings(tasks: readonly TurboTask[]): Record<string, number> {
 const needsSolver = (shard: Shard | undefined) => shard?.test.includes(solverTask) ?? false;
 
 const scheduledBecause: Readonly<Record<Verdict, string>> = {
-  pr: '', recorded: '', signed: '', local: '',
+  pr: '', recorded: '', promoted: '', signed: '', local: '',
   absent: 'no cache entry', forced: 'forced run', unverifiable: 'cannot verify',
   expired: 'entry expired', 'download-error': 'download failed', 'invalid-signature': 'invalid signature',
   budget: 'verification budget exhausted',
 };
 
 function origin({ cache, verdict }: TurboTask): string {
+  if (cache.source === 'PROMOTED') {
+    const [pr, merge] = cache.run?.split(' ') ?? [];
+    return `promoted from PR ${pr} (merge ${merge?.slice(0, 9)})`;
+  }
   const run = cache.run?.split('-').slice(-2).join('/');
   if (cache.source === 'PR') return `PR run ${run}${verdict === 'recorded' ? ', result only' : ''}`;
   const sha = cache.sha && /^[a-f0-9]{40}$/u.test(cache.sha) ? cache.sha.slice(0, 9) : 'unknown';
@@ -168,11 +181,12 @@ async function planFull(wasm: boolean, { cache, affected }: Selection) {
   }));
   const reused = `${eligible - selected.length} of ${eligible}`;
   const counts = `Selected ${eligible}/${fullWorkloads.length} Full workloads. Reused ${reused}. Scheduled ${include.length} jobs.`;
-  return { include, summary: [counts, '', ...summary], reused, wasmCached };
+  const checked = [...verified.values(), ...[...separate.values()].flat()];
+  return { include, summary: [counts, '', ...summary], reused, wasmCached, checked };
 }
 
 async function plan(): Promise<number> {
-  const { revision, base } = verificationCheckout({ root }, process.env);
+  const { revision, tree, base } = verificationCheckout({ root }, process.env);
   const paths = base ? changedPathsSince({ root }, base) : [];
   const complete = !base || requiresCompletePlan(paths, process.env);
   const checks = full && complete ? { database: true, wasm: true } : integrityChecks(full ? paths : []);
@@ -183,7 +197,8 @@ async function plan(): Promise<number> {
     affected?.add(solverTask);
     affected?.add(wasmTask);
   }
-  const cache = planCache(process.env, previousResults(process.env));
+  const cache = planCache(process.env, previousResults(process.env), fetch, verificationBudgetMs,
+    promotedResults(process.env));
   const pathsMoved = Boolean(affected && base && pathListChangedSince({ root }, base));
   const selection = { cache, affected, pathsMoved };
   const weights = JSON.parse(readFileSync(weightsFile, 'utf8')) as Record<string, number>;
@@ -191,7 +206,7 @@ async function plan(): Promise<number> {
   // alongside the two Fast stages on the planning runner.
   const [runs, verify] = await Promise.all([
     Promise.all(planStages.map((stage) => planStage(stage, checks.database, selection))),
-    full ? planFull(checks.wasm, selection) : { include: [], summary: [], reused: '', wasmCached: false },
+    full ? planFull(checks.wasm, selection) : { include: [], summary: [], reused: '', wasmCached: false, checked: [] },
   ]);
   const missed = runs.flatMap(({ stage, tasks }) => missedTasks(stage, tasks, weights));
   const shards = planShards(missed, checkPlanLimits);
@@ -208,6 +223,8 @@ async function plan(): Promise<number> {
   });
   output({
     revision,
+    tree,
+    manifest: checkManifest(process.env, { revision, tree }, verify.checked),
     candidate: cache.candidate(),
     reused: verify.reused,
     verify: JSON.stringify({ include: verify.include }),
