@@ -19,6 +19,7 @@ const projects: Readonly<Record<string, readonly string[]>> = {
     'android-modal-display-analysis',
     'change-surface',
     'check-affected',
+    'ci-cache-access',
     'ci-plan',
     'commit-message',
     'development-launchers',

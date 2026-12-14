@@ -18,7 +18,9 @@ on:
         type: string
         required: true
 
+# Actions read access finds and downloads this PR's earlier results.
 permissions:
+  actions: read
   contents: read
   pull-requests: read
   id-token: write

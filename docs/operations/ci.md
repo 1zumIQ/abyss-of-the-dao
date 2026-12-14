@@ -10,7 +10,7 @@ This personal repository accepts merge groups but cannot enforce a native queue.
 | PR opened, updated, reopened or retargeted to `dev-cf` | Both tiers for affected tasks, including relevant DB lineage, WASM, build and browser checks. Draft and Ready have the same coverage. |
 | Mark ready, convert to draft or remove a label | No new run. In-progress checks continue. |
 | Add `run-full-e2e` | Request a fresh current-base Check, including DB and WASM, on same-repository PRs. Subsequent commits keep the full scope while labelled. |
-| Push to `dev-cf` | Check the integrated revision and populate shared Fast results. |
+| Push to `dev-cf` | Check the integrated revision and populate shared Fast results. When the daily warmup is overdue, one push also runs Full in its place. |
 | Daily at 08:17 UTC | Warm Full results on the integrated default branch without running browsers on every merge. |
 | Merge group | Both tiers, unconditional DB, WASM and production dependency audit. |
 | Manual | Fast by default. Select `full` for both tiers or `force` to ignore Turbo hits. Manual access is read-only. |
@@ -33,6 +33,10 @@ entry point calls Check with Full enabled and [read-only Actions cache access](h
 This limit applies to every called job, including implicit post-job saves
 by pnpm/setup. The caller forwards only the Turbo reader and its configuration.
 Ordinary Check runs retain their existing cache policies.
+pnpm skips its lockfile check against registry metadata when its verification
+log for that lockfile is present, and pnpm/setup caches the log. A candidate
+cannot save it, so on a lockfile that `dev-cf` has not verified the planner
+shares its log with the run's later jobs as a one-day artifact.
 
 Before checkout, Check requires the candidate caller on `dev-cf` and the
 requested base SHA at dispatch. Before planning and each rebuild, it reads
@@ -41,6 +45,38 @@ base with the live branch ref because the PR's base SHA can lag behind.
 Each runner constructs the same deterministic local merge without changing
 the PR branch. A stale request, merge conflict or revision mismatch fails
 the check. All selected Fast and Full jobs must pass.
+
+A candidate reuses results of the same PR. It runs on `dev-cf`, so it can
+read neither the PR's Actions cache nor its private Turbo namespace, and its
+own Turbo writes are disabled. Instead the final aggregate of every
+successful PR run and candidate also publishes its signed results as a
+seven-day run artifact named after their key. Before the merge replaces the
+trusted checkout, the candidate planner's
+[lookup](../../.github/actions/check-candidate/results.sh) reads the open PR
+again and downloads the newest such artifact from a successful Check of that
+PR's branch and from a successful earlier candidate titled with that PR.
+Each candidate checked the live PR head before running PR code, so its
+results come from that PR. The planner recomputes the complete plan on the
+current base and recomputes each tag from the PR's merge ref, toolchain,
+producer key, task and Turbo hash. A task whose exact tag is present skips
+execution as a `recorded` result. A Full job starts only for tasks without
+one. Another PR's file, a changed hash or toolchain, an altered tag, a
+different signing key or a forced run matches nothing, and a failed or
+missing lookup reuses nothing. A recorded result does not restore outputs:
+a job that needs them restores or rebuilds them through Turbo, and the WASM
+comparison still installs the solver. The candidate's own results then
+cover every task it checked, so a later candidate after a base advance
+repeats only what the advance changed. Replaying the December 13 runs from
+their logs, the second
+[#1139 candidate](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49166260975)
+after a documentation-only base advance would have reused 159 of its
+160 scheduled Fast tasks and all 27 Full tasks, starting no browser job
+instead of 13 Full jobs (2,215 runner seconds). The
+[#1133](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49153376267)
+and [#1137](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49160828587)
+candidates, whose PR runs checked only the affected tasks on an older base,
+would have reused 73 of 78 and 3 of 19 Fast tasks and 11 and 9 of 25 Full
+tasks.
 
 When editing Check, validate its Actions expressions and the complete
 parsed run name. A plain YAML scalar can silently lose everything after
@@ -82,6 +118,30 @@ with its first parent. Ready and label changes do not repeat the report. The dai
 08:23 UTC and manual runs fail on command errors. Subscribe to GitHub Actions failure
 notifications. Duplicate counts follow the repository's advisory jscpd policy.
 Reproduce with `pnpm audit:prod`, `pnpm audit:duplicates` and `pnpm validate:unused`.
+
+## Daily Full warmup
+
+Pushes to `dev-cf` populate shared Fast results only. The 08:17 UTC schedule
+runs the complete Full plan on the integrated branch with the trusted writer,
+so later PRs and candidates can reuse unchanged browser results. GitHub can
+delay or drop a scheduled run. On December 13, 2026 the slot started 15.5
+hours late ([run 49181441471](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49181441471)
+at 23:53 UTC on `abfcb4961`), and the 08:23 Repository audits slot was late by
+the same amount. The run itself had write access and ran all 13 Full
+workloads.
+
+Every Check planner runs the [warmup check](../../.github/actions/check-setup/warmup.sh)
+and reports the newest successful warmup, its revision and its age in the job
+summary. A warmup is a successful scheduled Check on `dev-cf`, or a `dev-cf`
+push that ran Full in its place, which marks itself with a seven-day
+`check-full-warmup` artifact; the check confirms the event, workflow, branch
+and conclusion of the run behind a marker. When the newest warmup started more
+than 26 hours ago, every run warns. A `dev-cf` push then runs Full on its
+revision, unless a scheduled Check is queued or running. Pushes cancel each
+other, and the next push finds the recovery's marker, so at most one recovery
+runs per overdue day. A failed lookup reports an unknown age and never
+upgrades a push. Without pushes nothing changes on `dev-cf`, so the last
+warmup's hashes stay current until Turbo's seven-day retention.
 
 ## CI runs on Jog
 
@@ -187,6 +247,16 @@ branch scopes and restore the selected store before `pnpm/setup` so the
 pinned Node runtime can be reused too. A store hit still requires archive
 extraction and dependency linking on each fresh VM.
 
+The [solver toolchain](../../.github/actions/solver-toolchain/action.yml)
+keys Cargo's registry and native target directory on the toolchain file,
+lockfile, installed `rustc -vV` and a digest of the Cargo settings that choose
+the crate source. Cargo names registry directories after that source and
+hashes those paths into native fingerprints, so an archive made for crates.io
+redownloads and recompiles everything behind a mirror such as Jog's
+`jog-cache`. Only a job where Cargo actually ran saves a missing key, and a
+candidate never does. The resolver's WASM output stays in `solver/target`
+and is compiled in every job that builds it.
+
 Plan first checks for the exact workspace store key without downloading it.
 On a miss it primes the full store before fanout. On a hit,
 `bootstrap.sh --ci-plan` installs the root tools from a separate `pnpm-plan-` cache
@@ -224,15 +294,23 @@ platform, PR, run and attempt. Each tag binds the key, merge ref, toolchain,
 task ID and Turbo hash. Only the final requested aggregate saves the index
 after every required job passes. Trusted and manual events never restore it.
 The index contains no commands, logs or build files. A changed hash, expired
-Turbo entry or forced run cannot reuse a tag.
+Turbo entry or forced run cannot reuse a tag. A current-base candidate reads
+the same index from run artifacts as described above. It cannot see the PR's
+Turbo entries, so it reuses a matching tag without one.
 
 For hits without a matching tag, the planner streams the compressed artifact
 and verifies [Turbo's signature](https://github.com/vercel/turborepo/blob/v2.11.14/crates/turborepo-cache/src/signature_authentication.rs#L75-L100)
 without extracting files. This also recovers successful tasks from a partially
 failed run. The first lookup on a PR and trusted runs can download build
-archives. Missing, corrupt or unavailable artifacts and reads exceeding the
-shared 30-second budget schedule the task. The summary identifies the
-certifying PR run and attempt or the uploader-reported SHA. That SHA is
+archives. Missing, expired, corrupt or unavailable artifacts and reads
+exceeding the budget schedule the task. Each lookup batch (each Fast stage,
+the shared Full targets and each Full job with its own arguments or
+environment) has 30 seconds from its first lookup, and the separate Full dry
+runs run concurrently. The Full summary names why each task was scheduled.
+The **Cache verification** table counts each batch's verdicts, when it
+started and the budget it had left, together with the job's cache access, so
+a PR authorization failure reads differently from a slow verification.
+The summary identifies the certifying PR run and attempt or the uploader-reported SHA. That SHA is
 unsigned diagnostic metadata. The Worker does not report which team supplied
 a download. A pnpm store hit only avoids dependency downloads.
 
@@ -241,9 +319,14 @@ and its Worker-only `TURBO_PR_SIGNING_KEY` before switching workflows.
 An eligible PR exchanges its GitHub Actions identity and reader credential
 for a short-lived token on each runner. The Worker checks the shared team
 first and restricts private writes and fallback reads to the signed PR ref.
-No other PR, trusted job or Workers Build reads those results. A failed
-exchange warns and falls back to shared reads. Without secrets, jobs use
-local Turbo only.
+No other PR, trusted job or Workers Build reads those results. Check setup's
+[exchange](../../.github/actions/check-setup/pr-cache.sh) logs the stage
+(`identity`, `exchange` or `response`), HTTP status, attempts and resulting
+cache mode, never a URL, header, credential or body. Timeouts, 429 and 5xx
+retry with a fresh identity for up to three attempts within 45 seconds. A
+401 retries once and any other 4xx is final. A failed exchange warns, adds
+the reason to the job summary and falls back to shared reads. Without
+secrets, jobs use local Turbo only.
 
 | Client | Access to `daoyuan-ci` |
 | --- | --- |
