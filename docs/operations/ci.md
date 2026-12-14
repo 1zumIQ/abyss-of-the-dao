@@ -224,6 +224,10 @@ or WASM integrity checks. An ignored metadata event publishes no check with
 the name of the planner or either aggregate. Small changes run on the
 planner unless Full jobs are waiting or the shard needs the pinned
 pre-rebaseline migration tree. Only that Fast shard fetches full history.
+Check verifies every depth-zero checkout before using it. If the runner
+returns a shallow repository, Check fetches the missing history directly
+from GitHub for the checked-out SHA and verifies that HEAD stayed put.
+The Wiki seed still traces each input to its original content commit.
 Larger changes use up to six four-core Fast shards. Refresh the
 [weights](../../tooling/verification/ci-plan/weights.json) with
 `pnpm check:ci weights` after a representative run, and the group tasks with
