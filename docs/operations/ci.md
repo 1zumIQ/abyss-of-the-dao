@@ -154,8 +154,10 @@ PRs that change global inputs and plan every task.
 The final aggregate of every successful PR run and candidate publishes a
 seven-day `check-manifest-v1-<tree>` artifact named after the tree it tested.
 It lists the toolchain and the ID and Turbo hash of each output-free Full
-task the run executed or reused. Tasks with outputs, such as builds, never
-appear: a result alone cannot restore files.
+task the run executed itself. Tasks with outputs, such as builds, never
+appear: a result alone cannot restore files. Neither do tasks the run reused
+from an earlier run of the PR, a signed artifact or another merged PR,
+because that evidence belongs to the run that produced it.
 
 [Promote PR checks](../../.github/workflows/check-promote.yml) runs on each
 `dev-cf` push without checking out or running PR code. Its
@@ -163,8 +165,11 @@ appear: a result alone cannot restore files.
 PR into `dev-cf` merged as the pushed commit and a manifest named after that
 commit's tree from a successful Check of that PR: a `pull_request` run of
 its branch at its merged head, or a current-base candidate titled with it.
-Equal trees mean the run used the merged workflow and planner, so its
-manifest stands as published. A base that moved after the last Check, a
+A candidate runs the Check workflow of the `dev-cf` commit it was dispatched
+on, so the promoter also requires that neither `check.yml` nor
+`check-pr-candidate.yml` changed between that commit and the merge.
+Equal trees and workflows mean the run used the merged workflow and planner,
+so its manifest stands as published. A base that moved after the last Check, a
 missing or mismatched manifest, or any lookup failure promotes nothing.
 Admitted tasks join the previous records in the seven-day
 `check-promoted-v1` artifact, which keeps the newest entry per PR and drops
@@ -174,7 +179,7 @@ push replaces a pending promotion, that merge stays unpromoted.
 A PR run's or candidate's planner [downloads](../../.github/actions/check-setup/promoted.sh)
 the newest records from a successful promoter push run on `dev-cf`. A task
 without a usable PR or signed result whose toolchain, task ID and Turbo hash
-match a record skips execution as `promoted`, and the Full summary names the
+match an entry admitted in the last seven days skips execution as `promoted`, and the Full summary names the
 PR and merge commit. Turbo's hash already covers the toolchain, retry
 setting, Playwright arguments and `CLOUDFLARE_ENV`. The PR does not record a
 promoted task in its own results or manifest. Pushes, the daily warmup and
