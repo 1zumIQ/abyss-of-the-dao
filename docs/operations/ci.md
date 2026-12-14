@@ -33,6 +33,10 @@ entry point calls Check with Full enabled and [read-only Actions cache access](h
 This limit applies to every called job, including implicit post-job saves
 by pnpm/setup. The caller forwards only the Turbo reader and its configuration.
 Ordinary Check runs retain their existing cache policies.
+pnpm skips its lockfile check against registry metadata when its verification
+log for that lockfile is present, and pnpm/setup caches the log. A candidate
+cannot save it, so on a lockfile that `dev-cf` has not verified the planner
+shares its log with the run's later jobs as a one-day artifact.
 
 Before checkout, Check requires the candidate caller on `dev-cf` and the
 requested base SHA at dispatch. Before planning and each rebuild, it reads
@@ -186,6 +190,16 @@ enabled, Jog serves the existing `actions/cache` steps. Keep the default
 branch scopes and restore the selected store before `pnpm/setup` so the
 pinned Node runtime can be reused too. A store hit still requires archive
 extraction and dependency linking on each fresh VM.
+
+The [solver toolchain](../../.github/actions/solver-toolchain/action.yml)
+keys Cargo's registry and native target directory on the toolchain file,
+lockfile, installed `rustc -vV` and a digest of the Cargo settings that choose
+the crate source. Cargo names registry directories after that source and
+hashes those paths into native fingerprints, so an archive made for crates.io
+redownloads and recompiles everything behind a mirror such as Jog's
+`jog-cache`. Only a job where Cargo actually ran saves a missing key, and a
+candidate never does. The resolver's WASM output stays in `solver/target`
+and is compiled in every job that builds it.
 
 Plan first checks for the exact workspace store key without downloading it.
 On a miss it primes the full store before fanout. On a hit,
