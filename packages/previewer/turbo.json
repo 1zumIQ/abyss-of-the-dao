@@ -54,8 +54,7 @@
         "package.json",
         "solver/**",
         "!**/README.md",
-        "!solver/target/**",
-        "$TURBO_ROOT$/pnpm-lock.yaml"
+        "!solver/target/**"
       ],
       "outputs": [
         "generated/resolver/**",
@@ -71,8 +70,7 @@
         "package.json",
         "solver/**",
         "!**/README.md",
-        "!solver/target/**",
-        "$TURBO_ROOT$/pnpm-lock.yaml"
+        "!solver/target/**"
       ]
     },
     "test:e2e": {
