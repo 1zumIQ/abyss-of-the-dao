@@ -86,7 +86,9 @@ jobs:
           && 'Ignored PR metadata' || 'pnpm check' }}
     if: github.event.action != 'edited' || github.event.changes.base
     runs-on: jog
-    permissions: &cache-permissions
+    # Actions read access finds earlier PR results and the daily warmup.
+    permissions:
+      actions: read
       contents: read
       pull-requests: read
       id-token: write
@@ -101,12 +103,12 @@ jobs:
       TURBO_CACHE: ${{ !inputs.candidate_pr && secrets.TURBO_RW_TOKEN && 'local:rw,remote:rw' || secrets.TURBO_RO_TOKEN && 'local:rw,remote:r' || 'local:rw' }}
     timeout-minutes: 30
     outputs:
-      full: ${{ env.CHECK_FULL }}
+      full: ${{ steps.warmup.outputs.full || env.CHECK_FULL }}
       revision: ${{ steps.plan.outputs.revision }}
       fresh-revision: ${{ steps.current.outputs.revision }}
       reused: ${{ steps.plan.outputs.reused }}
       candidate: ${{ steps.plan.outputs.candidate }}
-      results-key: ${{ steps.previous.outputs.cache-primary-key }}
+      results-key: ${{ steps.results.outputs.key }}
       fanout: ${{ steps.plan.outputs.fanout }}
       matrix: ${{ steps.plan.outputs.matrix }}
       verify: ${{ steps.plan.outputs.verify }}
@@ -130,6 +132,9 @@ jobs:
           ref: ${{ inputs.candidate_base || '' }}
           fetch-depth: ${{ inputs.candidate_pr && '0' || github.event_name == 'pull_request' && '2' || '1' }}
           persist-credentials: false
+      # A candidate cannot read the PR's Actions cache or Turbo namespace.
+      # Before the merge it downloads the newest results that an ordinary
+      # run and an earlier candidate of this PR published.
       - name: Build current PR candidate
         if: inputs.candidate_pr
         id: current
@@ -138,6 +143,7 @@ jobs:
           pr: ${{ inputs.candidate_pr }}
           base: ${{ inputs.candidate_base }}
           head: ${{ inputs.candidate_head }}
+          results: ${{ env.TURBO_REMOTE_CACHE_SIGNATURE_KEY != '' }}
       # On a new lockfile seed the full store once before fanout.
       - name: Check for a warm workspace store
         id: store
@@ -158,11 +164,31 @@ jobs:
           path: ${{ runner.temp }}/pr-checks
           key: pr-checks-v2-${{ runner.os }}-${{ runner.arch }}-${{ github.event.number }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: pr-checks-v2-${{ runner.os }}-${{ runner.arch }}-${{ github.event.number }}-
+      # The key a run's tags bind to and the name its results are saved under.
+      - name: Name this run's PR results
+        id: results
+        if: steps.previous.outputs.cache-primary-key || (inputs.candidate_pr && env.TURBO_REMOTE_CACHE_SIGNATURE_KEY)
+        env:
+          KEY: >-
+            ${{ steps.previous.outputs.cache-primary-key || format('pr-checks-v2-{0}-{1}-{2}-{3}-{4}',
+            runner.os, runner.arch, inputs.candidate_pr, github.run_id, github.run_attempt) }}
+        run: echo "key=$KEY" >> "$GITHUB_OUTPUT"
+      # GitHub can delay or drop the daily schedule. Every run reports the
+      # last warmup; one dev-cf push runs Full when it is overdue.
+      - name: Check the daily Full warmup
+        id: warmup
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/actions/check-setup/warmup.sh
       - name: Plan
         id: plan
         env:
-          PR_RESULTS_KEY: ${{ steps.previous.outputs.cache-primary-key }}
+          CHECK_FULL: ${{ steps.warmup.outputs.full || env.CHECK_FULL }}
+          PR_RESULTS_KEY: ${{ steps.results.outputs.key }}
+          PR_RESULTS_REF: ${{ inputs.candidate_pr && format('refs/pull/{0}/merge', inputs.candidate_pr) || '' }}
           PR_PREVIOUS_KEY: ${{ steps.previous.outputs.cache-matched-key }}
+          PR_PREVIOUS_RESULTS: ${{ inputs.candidate_pr && format('{0}/pr-results', runner.temp) || '' }}
           PR_HEAD: ${{ github.event.pull_request.head.sha }}
           PR_BASE: ${{ inputs.candidate_base }}
           FULL_LABEL: ${{ inputs.candidate_pr != '' || contains(github.event.pull_request.labels.*.name, 'run-full-e2e') }}
@@ -217,7 +243,10 @@ jobs:
     needs: plan
     if: needs.plan.outputs.fanout == 'true'
     runs-on: jog-4vcpu
-    permissions: *cache-permissions
+    permissions: &cache-permissions
+      contents: read
+      pull-requests: read
+      id-token: write
     environment: *cache-access
     env: *turbo
     timeout-minutes: 30
@@ -319,14 +348,38 @@ jobs:
           test "${{ needs.verify.result }}" = "${{ needs.plan.outputs.workloads == '0' && 'skipped' || 'success' }}"
           echo "Verified \`$VERIFIED_REVISION\`. Reused $REUSED selected Full workloads. Ran $JOBS matrix jobs." >> "$GITHUB_STEP_SUMMARY"
       - name: Record completed PR checks
-        if: github.event_name == 'pull_request' && needs.plan.outputs.candidate
+        if: (github.event_name == 'pull_request' || inputs.candidate_pr) && needs.plan.outputs.candidate && needs.plan.outputs.results-key
         env:
           PASSED: ${{ needs.plan.outputs.candidate }}
         run: printf '%s\n' "$PASSED" > "$RUNNER_TEMP/pr-checks"
         id: recorded
       - name: Save signed results for this PR
-        if: steps.recorded.outcome == 'success'
+        if: steps.recorded.outcome == 'success' && github.event_name == 'pull_request'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/pr-checks
           key: ${{ needs.plan.outputs.results-key }}
+      # The same bytes for this PR's current-base candidates, which run on
+      # dev-cf and cannot read the PR's cache scope.
+      - name: Publish signed results for this PR's candidates
+        if: steps.recorded.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ needs.plan.outputs.results-key }}
+          path: ${{ runner.temp }}/pr-checks
+          retention-days: 7
+          if-no-files-found: error
+      - name: Record the recovered daily warmup
+        if: github.event_name == 'push'
+        id: warmup
+        env:
+          REVISION: ${{ needs.plan.outputs.revision }}
+        run: printf '%s\n' "$REVISION" > "$RUNNER_TEMP/check-full-warmup"
+      - name: Mark this push as the daily Full warmup
+        if: steps.warmup.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: check-full-warmup
+          path: ${{ runner.temp }}/check-full-warmup
+          retention-days: 7
+          if-no-files-found: error

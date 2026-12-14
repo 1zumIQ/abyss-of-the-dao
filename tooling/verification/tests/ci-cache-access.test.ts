@@ -143,3 +143,192 @@ describe('PR cache authorization in Check setup', () => {
     expect(run.stdout).not.toContain('::warning::');
   });
 });
+
+// A gh stand-in that answers `gh api` from routes keyed by path without the
+// query string, logs each call with its fields, and fails on unknown paths.
+const fakeGh = String.raw`#!/usr/bin/env bash
+path='' fields=''
+while (($#)); do
+  case $1 in
+    api) ;;
+    -X) shift ;;
+    -f) fields+=" $2"; shift ;;
+    *) path=$1 ;;
+  esac
+  shift
+done
+echo "@{path}@{fields}" >> "$FAKE/calls"
+key=@{path%%\?*}
+jq -e --arg key "$key" 'has($key)' "$FAKE/routes.json" > /dev/null || exit 1
+jq -c --arg key "$key" '.[$key]' "$FAKE/routes.json"
+`.replaceAll('@{', '${');
+
+const repository = '1zumIQ/abyss-of-the-dao';
+type Routes = Record<string, unknown>;
+
+function runScript(file: string, routes: Routes, env: Readonly<Record<string, string>> = {}) {
+  writeFileSync(path.join(dir, 'gh'), fakeGh);
+  chmodSync(path.join(dir, 'gh'), 0o755);
+  writeFileSync(path.join(dir, 'routes.json'), JSON.stringify(routes));
+  const files = { output: path.join(dir, 'output'), summary: path.join(dir, 'summary') };
+  for (const name of [files.output, files.summary, path.join(dir, 'calls')]) rmSync(name, { force: true });
+  const run = spawnSync('bash', [path.resolve(file)], {
+    encoding: 'utf8',
+    env: {
+      PATH: `${dir}:${process.env.PATH}`, FAKE: dir, GH_TOKEN: 'github-secret', GITHUB_REPOSITORY: repository,
+      GITHUB_OUTPUT: files.output, GITHUB_STEP_SUMMARY: files.summary, RUNNER_OS: 'Linux', RUNNER_ARCH: 'X64',
+      ...env,
+    },
+  });
+  const read = (name: string) => (existsSync(name) ? readFileSync(name, 'utf8') : '');
+  const outputs = Object.fromEntries(read(files.output).trim().split('\n').filter(Boolean)
+    .map((line) => [line.slice(0, line.indexOf('=')), line.slice(line.indexOf('=') + 1)]));
+  return { ...run, outputs, summary: read(files.summary), calls: read(path.join(dir, 'calls')).trim().split('\n') };
+}
+
+describe("A candidate's search for its PR's earlier results", () => {
+  const api = `repos/${repository}`;
+  const pull = { state: 'open', head: { ref: 'feature/x', repo: { full_name: repository } },
+    base: { ref: 'dev-cf', repo: { full_name: repository } } };
+  const native = (id: number, changes = {}) => ({
+    id, event: 'pull_request', path: '.github/workflows/check.yml', head_branch: 'feature/x', conclusion: 'success',
+    head_repository: { full_name: repository }, pull_requests: [{ number: 42 }], ...changes,
+  });
+  const candidate = (id: number, changes = {}) => ({
+    id, event: 'workflow_dispatch', path: '.github/workflows/check-pr-candidate.yml', head_branch: 'dev-cf',
+    conclusion: 'success', head_repository: { full_name: repository }, display_title: 'Check PR #42 on current dev-cf',
+    ...changes,
+  });
+  const artifacts = (...names: string[]) => ({ artifacts: names.map((name) => ({ name, expired: false })) });
+  const routes = (changes: Routes = {}): Routes => ({
+    [`${api}/pulls/42`]: pull,
+    [`${api}/actions/workflows/check.yml/runs`]: { workflow_runs: [native(30), native(20)] },
+    [`${api}/actions/workflows/check-pr-candidate.yml/runs`]: { workflow_runs: [candidate(31), candidate(21)] },
+    [`${api}/actions/runs/30/artifacts`]: artifacts(),
+    [`${api}/actions/runs/20/artifacts`]: artifacts('pr-checks-v2-Linux-X64-42-20-1', 'pr-checks-v2-Linux-X64-42-20-2'),
+    [`${api}/actions/runs/31/artifacts`]: artifacts('pr-checks-v2-Linux-X64-42-31-1'),
+    [`${api}/actions/runs/21/artifacts`]: artifacts('pr-checks-v2-Linux-X64-42-21-1'),
+    ...changes,
+  });
+  const find = (changes: Routes = {}, env = {}) => runScript('.github/actions/check-candidate/results.sh',
+    routes(changes), { CANDIDATE_PR: '42', GITHUB_RUN_ID: '99', ...env });
+
+  it("names the newest attempt's results of the newest PR run and candidate that published them", () => {
+    const run = find();
+    expect(run.status).toBe(0);
+    expect(run.outputs).toEqual({
+      'pr-run': '20', 'pr-name': 'pr-checks-v2-Linux-X64-42-20-2',
+      'candidate-run': '31', 'candidate-name': 'pr-checks-v2-Linux-X64-42-31-1',
+    });
+    expect(run.calls).toContain(`${api}/actions/workflows/check.yml/runs event=pull_request status=success branch=feature/x per_page=20`);
+    expect(run.stdout + run.stderr).not.toContain('github-secret');
+  });
+
+  it('ignores runs and artifacts of other PRs, branches, workflows, platforms and failed or expired results', () => {
+    const run = find({
+      [`${api}/actions/workflows/check.yml/runs`]: { workflow_runs: [
+        native(1, { pull_requests: [{ number: 43 }] }), native(2, { head_branch: 'feature/y' }),
+        native(3, { event: 'push' }), native(4, { conclusion: 'failure' }), native(5, { path: '.github/workflows/other.yml' }),
+        native(6, { head_repository: { full_name: 'someone/abyss-of-the-dao' } }), native(99), native(7),
+      ] },
+      [`${api}/actions/workflows/check-pr-candidate.yml/runs`]: { workflow_runs: [
+        candidate(8, { display_title: 'Check PR #421 on current dev-cf' }), candidate(9, { head_branch: 'feature/x' }),
+      ] },
+      ...Object.fromEntries([1, 2, 3, 4, 5, 6, 8, 9, 99].map((id) => [
+        `${api}/actions/runs/${id}/artifacts`, artifacts(`pr-checks-v2-Linux-X64-42-${id}-1`),
+      ])),
+      [`${api}/actions/runs/7/artifacts`]: { artifacts: [
+        { name: 'pr-checks-v2-Linux-X64-43-7-1', expired: false }, { name: 'pr-checks-v2-Linux-ARM64-42-7-1', expired: false },
+        { name: 'pr-checks-v2-Linux-X64-42-7-1', expired: true }, { name: 'pr-checks-v2-Linux-X64-42-7-1x', expired: false },
+      ] },
+    });
+    expect(run.outputs).toEqual({});
+    expect(run.stdout).toContain('no successful pr run of PR #42 has results.');
+    expect(run.stdout).toContain('no successful candidate run of PR #42 has results.');
+  });
+
+  it('reuses nothing for a closed, foreign or retargeted PR, or when GitHub fails', () => {
+    for (const changes of [
+      { [`${api}/pulls/42`]: { ...pull, state: 'closed' } },
+      { [`${api}/pulls/42`]: { ...pull, head: { ...pull.head, repo: { full_name: 'someone/abyss-of-the-dao' } } } },
+      { [`${api}/pulls/42`]: { ...pull, base: { ...pull.base, ref: 'main-cf' } } },
+    ]) {
+      const run = find(changes);
+      expect(run.status).toBe(0);
+      expect(run.outputs).toEqual({});
+      expect(run.calls).toEqual([`${api}/pulls/42`]);
+    }
+    const outage = find({ [`${api}/actions/workflows/check.yml/runs`]: undefined });
+    expect(outage.status).toBe(0);
+    expect(outage.stdout).toContain('pr lookup failed; none reused from it.');
+    expect(outage.outputs['candidate-name']).toBe('pr-checks-v2-Linux-X64-42-31-1');
+    expect(find({}, { CANDIDATE_PR: '42 ' }).outputs).toEqual({});
+  });
+});
+
+describe('The daily Full warmup check', () => {
+  const api = `repos/${repository}`;
+  const now = Date.parse('2026-12-14T12:00:00Z') / 1000;
+  const hoursAgo = (hours: number) => new Date((now - hours * 3600) * 1000).toISOString().replace('.000', '');
+  const run = (id: number, hours: number, changes = {}) => ({
+    id, event: 'schedule', path: '.github/workflows/check.yml', head_branch: 'dev-cf', head_sha: `${id}`.padEnd(40, 'a'),
+    status: 'completed', conclusion: 'success', run_started_at: hoursAgo(hours), ...changes,
+  });
+  const marker = (id: number) => ({ name: 'check-full-warmup', expired: false, workflow_run: { id, head_branch: 'dev-cf' } });
+  const check = (scheduled: unknown[], markers: { artifact: unknown; run?: unknown }[] = [], env = {}) => runScript(
+    '.github/actions/check-setup/warmup.sh',
+    {
+      [`${api}/actions/workflows/check.yml/runs`]: { workflow_runs: scheduled },
+      [`${api}/actions/artifacts`]: { artifacts: markers.map(({ artifact }) => artifact) },
+      ...Object.fromEntries(markers.filter((entry) => entry.run).map((entry) => [
+        `${api}/actions/runs/${(entry.run as { id: number }).id}`, entry.run,
+      ])),
+    },
+    { DAOYUAN_WARMUP_NOW: String(now), GITHUB_EVENT_NAME: 'push', GITHUB_REF: 'refs/heads/dev-cf', ...env },
+  );
+
+  it('reports the newest successful warmup and leaves a push Fast within the grace period', () => {
+    const result = check([run(3, 2, { conclusion: 'failure' }), run(2, 20.5), run(1, 44)]);
+    expect(result.status).toBe(0);
+    expect(result.summary).toContain('Daily Full warmup: run 2 on `2aaaaaaaa`, started 20.5 h ago.');
+    expect(result.outputs).toEqual({});
+    expect(result.stdout).not.toContain('::warning::');
+    expect(result.calls[0]).toBe(`${api}/actions/workflows/check.yml/runs event=schedule branch=dev-cf per_page=10`);
+  });
+
+  it('runs one dev-cf push as Full once the warmup is overdue, and only a push', () => {
+    const overdue = check([run(1, 27)]);
+    expect(overdue.outputs).toEqual({ full: 'true' });
+    expect(overdue.stdout).toContain('::warning::The daily Full warmup is overdue (more than 26 h).');
+    expect(overdue.summary).toContain('started 27.0 h ago. Overdue after 26 h. This push runs Full in its place.');
+    expect(check([]).outputs).toEqual({ full: 'true' });
+    expect(check([run(1, 27)], [], { GITHUB_EVENT_NAME: 'pull_request', GITHUB_REF: 'refs/pull/42/merge' }).outputs).toEqual({});
+    expect(check([run(1, 27)], [], { GITHUB_REF: 'refs/heads/claude/ci' }).outputs).toEqual({});
+  });
+
+  it('counts a recovered push as the warmup and never duplicates a queued or running schedule', () => {
+    const recovered = check([run(1, 30)], [{ artifact: marker(5), run: run(5, 3, { event: 'push' }) }]);
+    expect(recovered.outputs).toEqual({});
+    expect(recovered.summary).toContain('run 5 on `5aaaaaaaa`, started 3.0 h ago.');
+    const pending = check([run(2, 0.1, { status: 'in_progress', conclusion: null }), run(1, 30)]);
+    expect(pending.outputs).toEqual({});
+    expect(pending.summary).toContain('A scheduled Check is queued or running.');
+  });
+
+  it('ignores a marker that a candidate, a PR or a failed push uploaded', () => {
+    for (const changes of [
+      { event: 'workflow_dispatch', path: '.github/workflows/check-pr-candidate.yml' },
+      { event: 'pull_request', head_branch: 'feature/x' }, { event: 'push', conclusion: 'failure' },
+    ]) {
+      expect(check([run(1, 30)], [{ artifact: marker(5), run: run(5, 1, changes) }]).outputs).toEqual({ full: 'true' });
+    }
+  });
+
+  it('reports an unknown age without upgrading the push when GitHub fails', () => {
+    const result = runScript('.github/actions/check-setup/warmup.sh', {},
+      { GITHUB_EVENT_NAME: 'push', GITHUB_REF: 'refs/heads/dev-cf' });
+    expect(result.status).toBe(0);
+    expect(result.outputs).toEqual({});
+    expect(result.summary).toContain('Daily Full warmup: unknown (GitHub API lookup failed).');
+  });
+});
