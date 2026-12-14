@@ -55,109 +55,76 @@ function getSourceDateEpochTimestamp(sourceDateEpoch: string): Date {
 
 type SourceCommit = Readonly<{ commit: string; timestamp: string }>;
 
-/** The commit that last changed this content, following byte-identical moves. */
-function findSourceFileCommit(pathname: string, repositoryRoot: string): SourceCommit | undefined {
-  const git = (...args: string[]) => execFileSync('git', ['-C', repositoryRoot, ...args], {
+function git(repositoryRoot: string, ...args: string[]): string {
+  return execFileSync('git', ['-C', repositoryRoot, ...args], {
     encoding: 'utf8',
-    stdio: ['ignore', 'pipe', 'ignore'],
+    stdio: ['ignore', 'pipe', 'pipe'],
   });
+}
+
+/** The commit that last changed this content, following byte-identical moves. */
+function findSourceFileCommit(pathname: string, repositoryRoot: string): SourceCommit {
   let relativePath = path.relative(repositoryRoot, pathname).replaceAll(path.sep, '/');
   let revision = 'HEAD';
-  try {
-    for (;;) {
-      // Skip unrelated commits on this parent chain. --follow cannot track
-      // a rename on one merge parent and an edit on another reliably.
-      const [commit, parents = '', timestamp] = git(
-        'log', '-1', '--first-parent', '--no-patch', '--format=%H%x00%P%x00%cI',
-        revision, '--', relativePath,
-      ).trim().split('\0');
-      if (!commit || !timestamp) return undefined;
-
-      let unchangedParent: string | undefined;
-      for (const parent of parents.split(' ').filter(Boolean)) {
-        // Compare the whole trees: restricting the diff to the destination
-        // would hide a rename's source on this particular merge parent.
-        const changes = git(
-          'diff-tree', '-r', '--no-commit-id', '--name-status', '-z',
-          '--find-renames=100%', parent, commit,
-        ).split('\0');
-        let parentPath: string | undefined = relativePath;
-        for (let index = 0; index < changes.length - 1;) {
-          const status = changes[index++]!;
-          const from = changes[index++]!;
-          const to = status.startsWith('R') ? changes[index++]! : from;
-          if (to === relativePath) {
-            parentPath = status === 'R100' ? from : undefined;
-            break;
-          }
-        }
-        if (parentPath !== undefined) {
-          unchangedParent = parent;
-          relativePath = parentPath;
+  for (;;) {
+    // Skip unrelated commits on this parent chain. --follow cannot track
+    // a rename on one merge parent and an edit on another reliably.
+    const [commit, parents = '', timestamp] = git(repositoryRoot,
+      'log', '-1', '--first-parent', '--no-patch', '--format=%H%x00%P%x00%cI',
+      revision, '--', relativePath,
+    ).trim().split('\0');
+    if (!commit || !timestamp) {
+      throw new Error(`No Git history for ${relativePath} at ${revision}`);
+    }
+    let unchangedParent: string | undefined;
+    for (const parent of parents.split(' ').filter(Boolean)) {
+      // Compare the whole trees: restricting the diff to the destination
+      // would hide a rename's source on this particular merge parent.
+      const changes = git(repositoryRoot,
+        'diff-tree', '-r', '--no-commit-id', '--name-status', '-z',
+        '--find-renames=100%', parent, commit,
+      ).split('\0');
+      let parentPath: string | undefined = relativePath;
+      for (let index = 0; index < changes.length - 1;) {
+        const status = changes[index++]!;
+        const from = changes[index++]!;
+        const to = status.startsWith('R') ? changes[index++]! : from;
+        if (to === relativePath) {
+          parentPath = status === 'R100' ? from : undefined;
           break;
         }
       }
-      // New content differs from every parent; unchanged content inherits
-      // its parent's history, even when it arrived under another path.
-      if (unchangedParent === undefined) return { commit, timestamp };
-      revision = unchangedParent;
+      if (parentPath !== undefined) {
+        unchangedParent = parent;
+        relativePath = parentPath;
+        break;
+      }
     }
-  } catch {
-    // Missing history uses the explicit epoch fallback below.
-    return undefined;
+    // New content differs from every parent; unchanged content inherits
+    // its parent's history, even when it arrived under another path.
+    if (unchangedParent === undefined) return { commit, timestamp };
+    revision = unchangedParent;
   }
 }
 
-function hasCompleteGitHistory(repositoryRoot: string): boolean {
-  try {
-    return execFileSync('git', ['-C', repositoryRoot, 'rev-parse', '--is-shallow-repository'], {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    }).trim() === 'false';
-  } catch {
-    return false;
+function sourceCommits(pathnames: readonly string[], repositoryRoot: string): SourceCommit[] {
+  // A shallow boundary can look like an input's creation commit.
+  if (git(repositoryRoot, 'rev-parse', '--is-shallow-repository').trim() !== 'false') {
+    throw new Error('Catalog source history is shallow');
   }
-}
-
-function* findSourceCommits(pathnames: readonly string[], repositoryRoot: string): Generator<SourceCommit | undefined> {
-  if (pathnames.length === 0) {
-    throw new Error('At least one source file is required');
-  }
-  // A shallow boundary can look like an input's creation commit. Never use
-  // that checkout-dependent commit as source provenance.
-  const hasHistory = hasCompleteGitHistory(repositoryRoot);
-  for (const pathname of pathnames) {
-    yield hasHistory ? findSourceFileCommit(pathname, repositoryRoot) : undefined;
-  }
-}
-
-function missingSourcePaths(
-  pathnames: readonly string[],
-  commits: readonly (SourceCommit | undefined)[],
-  repositoryRoot: string,
-): string {
-  return pathnames
-    .filter((_, index) => !commits[index])
-    .map((pathname) => path.relative(repositoryRoot, pathname))
-    .join(', ');
+  return pathnames.map(pathname => findSourceFileCommit(pathname, repositoryRoot));
 }
 
 export function getGeneratedAtForSourceFiles(pathnames: string[], repositoryRoot = monorepoRoot): Date {
-  const epoch = process.env.SOURCE_DATE_EPOCH;
-  const commits = [];
-  for (const commit of findSourceCommits(pathnames, repositoryRoot)) {
-    // Full source history takes precedence. Once an input lacks history the
-    // fallback is final and the remaining inputs need no Git subprocesses.
-    if (!commit && epoch) return getSourceDateEpochTimestamp(epoch);
-    commits.push(commit);
-  }
-  if (commits.every((commit): commit is SourceCommit => Boolean(commit))) {
+  if (!pathnames.length) throw new Error('At least one source file is required');
+  try {
+    const commits = sourceCommits(pathnames, repositoryRoot);
     return new Date(Math.max(...commits.map(({ timestamp }) => Date.parse(timestamp))));
+  } catch (cause) {
+    const epoch = process.env.SOURCE_DATE_EPOCH;
+    if (epoch) return getSourceDateEpochTimestamp(epoch);
+    throw new Error('Cannot determine deterministic generatedAt. Run in a git checkout with full source history or set SOURCE_DATE_EPOCH.', { cause });
   }
-
-  throw new Error(
-    `Cannot determine deterministic generatedAt for ${missingSourcePaths(pathnames, commits, repositoryRoot)}. Run in a git checkout with full source history or set SOURCE_DATE_EPOCH.`,
-  );
 }
 
 /**
@@ -169,11 +136,13 @@ export function getSourceCommitForSourceFiles(
   pathnames: readonly string[],
   repositoryRoot = monorepoRoot,
 ): string {
-  const commits = [...findSourceCommits(pathnames, repositoryRoot)];
-  if (!commits.every((commit): commit is SourceCommit => Boolean(commit))) {
-    throw new Error(
-      `Cannot determine the source commit of ${missingSourcePaths(pathnames, commits, repositoryRoot)}. Run in a git checkout with full source history and commit the inputs.`,
-    );
+  if (!pathnames.length) throw new Error('At least one source file is required');
+  let commits: SourceCommit[];
+  try {
+    commits = sourceCommits(pathnames, repositoryRoot);
+  } catch (cause) {
+    const inputs = pathnames.map(file => path.relative(repositoryRoot, file)).join(', ');
+    throw new Error(`Cannot determine the source commit of ${inputs}. Run in a git checkout with full source history and commit the inputs.`, { cause });
   }
   // Equal commit times order by hash, so the choice never depends on input order.
   const [newest] = [...commits].sort((left, right) => (
