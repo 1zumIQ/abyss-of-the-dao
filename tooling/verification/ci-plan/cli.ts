@@ -5,7 +5,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { changedPathsSince, verificationCheckout } from '../change-surface/git.ts';
-import { planCache, type TurboTask } from './cache.ts';
+import { planCache, verificationSummary, type TurboTask, type Verdict } from './cache.ts';
 import { fullRunners, fullWorkloads, remainingWork, requestedTasks, selectedWorkloads, turboArgs } from './full.ts';
 import {
   checkPlanLimits,
@@ -96,6 +96,13 @@ function timings(tasks: readonly TurboTask[]): Record<string, number> {
 
 const needsSolver = (shard: Shard | undefined) => shard?.test.includes(solverTask) ?? false;
 
+const scheduledBecause: Readonly<Record<Verdict, string>> = {
+  pr: '', signed: '', local: '',
+  absent: 'no cache entry', forced: 'forced run', unverifiable: 'cannot verify',
+  expired: 'entry expired', 'download-error': 'download failed', 'invalid-signature': 'invalid signature',
+  budget: 'verification budget exhausted',
+};
+
 function origin({ cache }: TurboTask): string {
   if (cache.source === 'PR') return `PR run ${process.env.PR_PREVIOUS_KEY?.split('-').slice(-2).join('/')}`;
   const sha = cache.sha && /^[a-f0-9]{40}$/u.test(cache.sha) ? cache.sha.slice(0, 9) : 'unknown';
@@ -111,37 +118,40 @@ async function planStage(stage: PlanStage, database: boolean, { cache, affected 
   if (stage === 'test') {
     requestedTasks([solverTask, ...(database ? databaseTasks : [])], roots);
   }
-  const checked = await cache.verifyHits(roots.filter(({ taskId }) => !affected || affected.has(taskId)));
+  const checked = await cache.verifyHits(roots.filter(({ taskId }) => !affected || affected.has(taskId)), `Fast ${stage}`);
   return { stage, tasks: [...tasks.filter((task) => task.dependents.length), ...checked], roots: checked };
 }
 
 async function planFull(wasm: boolean, { cache, affected }: Selection) {
-  const selected = [];
-  const summary = [];
-  let eligible = 0;
   // One batch metadata request for all jobs with ordinary inputs. Preview
-  // and each Playwright shard need their own environment or arguments.
+  // and each Playwright shard need their own environment or arguments; plan
+  // those concurrently so a late dry run cannot start verifying after the
+  // others have finished.
   const workloads = selectedWorkloads(affected);
   const common = workloads.filter((job) => !job.preview && !job.args);
   const targets = [...(wasm ? [wasmTask] : []), ...common.flatMap((job) => job.tasks)];
   const shared = targets.length ? await query(turbo, ['run', '--dry=json', ...targets]) : [];
-  const checked = await cache.verifyHits(requestedTasks(targets, shared, affected));
-  const verified = new Map(checked.map((task) => [task.taskId, task]));
+  const verifyShared = cache.verifyHits(requestedTasks(targets, shared, affected), 'Full shared');
+  const separate = new Map(await Promise.all(workloads.filter((job) => !common.includes(job)).map(async (job) => {
+    const env = job.preview ? { ...process.env, CLOUDFLARE_ENV: 'preview' } : process.env;
+    const graph = await query(turbo, ['run', '--dry=json', ...turboArgs(job)], env);
+    return [job, await cache.verifyHits(requestedTasks(job.tasks, graph, affected), `Full ${job.name}`)] as const;
+  })));
+  const verified = new Map((await verifyShared).map((task) => [task.taskId, task]));
   const wasmCached = verified.get(wasmTask)?.cache.status === 'HIT';
+  const selected = [];
+  const summary = [];
+  let eligible = 0;
   for (const job of workloads) {
-    let tasks: TurboTask[];
-    if (common.includes(job)) {
-      tasks = requestedTasks(job.tasks, shared, affected).map((task) => verified.get(task.taskId)!);
-    } else {
-      const env = job.preview ? { ...process.env, CLOUDFLARE_ENV: 'preview' } : process.env;
-      const graph = await query(turbo, ['run', '--dry=json', ...turboArgs(job)], env);
-      tasks = await cache.verifyHits(requestedTasks(job.tasks, graph, affected));
-    }
+    const tasks = separate.get(job)
+      ?? requestedTasks(job.tasks, shared, affected).map((task) => verified.get(task.taskId)!);
     if (!tasks.length) continue;
     eligible++;
     const pending = remainingWork(job, tasks);
     summary.push(`- ${job.name} — ${tasks.length - (pending?.tasks.length ?? 0)}/${tasks.length} hits`,
-      ...tasks.map((task) => `  - \`${task.taskId}\` \`${task.hash}\` — ${task.cache.status === 'HIT' ? origin(task) : 'scheduled'}`));
+      ...tasks.map((task) => `  - \`${task.taskId}\` \`${task.hash}\` — ${task.cache.status === 'HIT'
+        ? origin(task)
+        : `scheduled${task.verdict ? ` (${scheduledBecause[task.verdict]})` : ''}`}`));
     if (pending) selected.push(pending);
   }
   const include = fullRunners(selected).map((job) => ({
@@ -232,6 +242,10 @@ async function plan(): Promise<number> {
       '',
     ] : []),
     ...(full ? ['### Full verification', '', ...verify.summary, ''] : []),
+    '### Cache verification',
+    '',
+    ...verificationSummary(cache.reports(), process.env),
+    '',
   ].join('\n');
   process.stderr.write(`${summary}\n`);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
