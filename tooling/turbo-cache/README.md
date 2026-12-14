@@ -31,6 +31,10 @@ GitHub's signature, expiry, audience `daoyuan-turbo-cache`, repository name
 and ID, `pull_request` event, `dev-cf` base and `refs/pull/N/merge` ref.
 The response contains a 40-minute `token` for Turbo. Keep the Worker signing
 key separate from the artifact signature key and all runner secrets.
+A token GitHub's keys reject returns 401. When the Worker cannot download
+GitHub's keys within 10 seconds, or gets an error or malformed key set, it
+returns 503 so that CI retries. Each isolate downloads the keys on its first
+exchange, so a slow download is an outage, not a rejected identity.
 
 The client keeps `slug=daoyuan-ci`. The Worker derives `daoyuan-ci-pr-N` from
 the verified token and directs uploads there. Batch queries, HEAD and GET

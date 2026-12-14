@@ -98,8 +98,8 @@
  });
 --- /dev/null
 +++ b/apps/api/src/utils/ci-pr.ts
-@@ -0,0 +1,72 @@
-+import { createRemoteJWKSet, jwtVerify, SignJWT } from 'jose';
+@@ -0,0 +1,91 @@
++import { createRemoteJWKSet, errors, jwtVerify, SignJWT } from 'jose';
 +import { HTTPError } from 'nitro';
 +
 +import type { PlatformEnv } from './env';
@@ -111,7 +111,12 @@
 +}
 +
 +const issuer = 'https://token.actions.githubusercontent.com';
-+const github = createRemoteJWKSet(new URL(issuer + '/.well-known/jwks'));
++// Each isolate fetches GitHub's keys on its first exchange. Jose's 5 s default
++// cut off slow fetches, which then read as a rejected identity. CI's exchange
++// request allows 15 s and retries a 503.
++const github = createRemoteJWKSet(new URL(issuer + '/.well-known/jwks'), {
++  timeoutDuration: 10_000,
++});
 +const audience = 'daoyuan-turbo-cache';
 +const mergeRef = /^refs\/pull\/([1-9]\d*)\/merge$/u;
 +export const prPrefix = 'daoyuan-ci-pr-';
@@ -132,6 +137,20 @@
 +  throw new HTTPError({ status: 401, message: 'Invalid PR cache credential' });
 +};
 +
++// Only a token that GitHub's current keys reject is the caller's fault. A slow,
++// failed or malformed key download is an outage the caller can retry.
++const rejectIdentity = (error: unknown): never => {
++  if (
++    error instanceof errors.JWKSTimeout ||
++    error instanceof errors.JWKSInvalid ||
++    !(error instanceof errors.JOSEError) ||
++    error.code === errors.JOSEError.code
++  ) {
++    throw new HTTPError({ status: 503, message: 'GitHub identity keys unavailable' });
++  }
++  return unauthorized();
++};
++
 +export async function exchange(env: PlatformEnv, identity: string) {
 +  const key = signingKey(env);
 +  const { payload } = await jwtVerify(identity, github, {
@@ -139,7 +158,7 @@
 +    audience,
 +    algorithms: ['RS256'],
 +    requiredClaims: ['exp'],
-+  }).catch(unauthorized);
++  }).catch(rejectIdentity);
 +  if (
 +    payload.repository_id !== '1262441547' ||
 +    payload.repository !== '1zumIQ/abyss-of-the-dao' ||
@@ -314,7 +333,7 @@
  });
 --- /dev/null
 +++ b/apps/api/tests/ci-access.test.ts
-@@ -0,0 +1,170 @@
+@@ -0,0 +1,207 @@
 +import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 +import * as v from 'valibot';
 +import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -484,4 +503,41 @@
 +    [own]: { size: 7 },
 +    [other]: null,
 +  });
++});
++
++test.each([
++  [
++    'times out',
++    1,
++    () => Promise.reject(new DOMException('The operation timed out.', 'TimeoutError')),
++  ],
++  ['fails', 2, () => Promise.resolve(new Response('unavailable', { status: 502 }))],
++])(
++  'an exchange is retryable while GitHub key download %s, then recovers',
++  async (_, later, outage) => {
++    // Each isolate's key set expires ten minutes after its last download.
++    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + later * 11 * 60_000 });
++    try {
++      vi.stubGlobal('fetch', outage);
++      expect((await exchange({})).status).toBe(503);
++      vi.stubGlobal('fetch', () => Promise.resolve(Response.json({ keys: [jwk] })));
++      expect((await exchange({})).status).toBe(200);
++    } finally {
++      vi.useRealTimers();
++    }
++  },
++);
++
++test('an identity signed by a key GitHub does not publish stays unauthorized', async () => {
++  const forged = await generateKeyPair('RS256');
++  const identity = await new SignJWT({ aud: 'daoyuan-turbo-cache' })
++    .setProtectedHeader({ alg: 'RS256' })
++    .setIssuer('https://token.actions.githubusercontent.com')
++    .setExpirationTime('5m')
++    .sign(forged.privateKey);
++  const response = await send('/v8/ci/pr-token', {
++    method: 'POST',
++    headers: { authorization: 'Bearer ' + identity, 'x-turbo-reader': 'fixture-reader' },
++  });
++  expect(response.status).toBe(401);
 +});
