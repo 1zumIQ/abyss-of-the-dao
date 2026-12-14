@@ -1,3 +1,5 @@
+import { pathInventoryVariable } from '../path-inventory.ts';
+
 /**
  * The Check workflow's plan: which `pnpm check` tasks miss the Turbo cache,
  * and how to split them over Jog runners. Every missed task belongs to
@@ -40,7 +42,18 @@ export type PlanDryRunTask = Readonly<{
   dependencies: readonly string[];
   dependents: readonly string[];
   cache: Readonly<{ status: string }>;
+  environmentVariables?: Readonly<{ specified?: Readonly<{ env?: readonly string[] }> }>;
 }>;
+
+/**
+ * A task that hashes the path inventory reads which files exist. Turbo's
+ * affected query matches changed files against task inputs, so it cannot see
+ * a path added elsewhere; a change that adds, deletes or renames a path
+ * selects these tasks too.
+ */
+export function readsPathInventory(task: PlanDryRunTask): boolean {
+  return task.environmentVariables?.specified?.env?.includes(pathInventoryVariable) ?? false;
+}
 
 export type MissedTask = Readonly<{ taskId: string; stage: PlanStage; weight: number }>;
 

@@ -259,19 +259,31 @@ tsrs owns type correctness and unused TypeScript bindings. File targets and the
 zero-warning threshold remain in place; see
 [native linting](./docs/development/native-linting.md) for the rule split.
 
-Verification's suites run as five cached Turbo tasks, one Vitest project each,
-grouped in `tooling/verification/vitest.config.ts` by the repository files they
-read: `test:unit` (its own modules and the E2E and development helpers it loads
-by path), `test:repo-config` (workspace manifests, boundary registries and
+Verification's suites run as eleven cached Turbo tasks, one Vitest project each,
+grouped in `tooling/verification/vitest.config.ts` by what they read:
+`test:unit` (its own modules and the E2E and development helpers it loads by
+path), `test:repo-config` (workspace manifests, boundary registries and
 TypeScript and ESLint configuration), `test:repo-tasks` (package scripts, hooks
-and Turbo's resolved task graph, which lists every workspace file),
+and Turbo's resolved task graph), `test:repo-runtime` (the Node.js runtime
+guards, the Workers Builds starters and the agent command hook),
+`test:repo-probes` (the workerd and heap-capped suites in each probe owner's
+tests), `test:repo-wiki-suites` (the Wiki browser suites Playwright selects),
 `test:repo-sources` (non-test sources: the import graph, lint resolution, codec
-scans against each workspace's `frozen-fixtures.ts` and tooling scans) and
-`test:repo-docs` (every Markdown link and heading anchor, the documents that
-sources name, the `pnpm` scripts that current instructions name, and the agent
-command hook). Each task's inputs name exactly those files, so an edit to a
-package's source or tests reruns only the tasks that read it. `pnpm check`,
-`pnpm test` and `pnpm check:affected` run all five.
+scans against each workspace's `frozen-fixtures.ts` and tooling scans),
+`test:repo-fixtures` (the E2E cookie auth server and the Auth sources it
+bundles), `test:repo-docs` (every Markdown link and heading anchor and the
+`pnpm` scripts that current instructions name), `test:repo-references` (the
+documents and headings that sources name) and `test:repo-imports` (the import
+closures of the browser suites, the Auth fixture bundles and the unit test
+groups, which read every source those suites load). Each task's inputs name exactly
+those files, so an edit to a package's source or tests reruns only the tasks
+that read it. Turbo's task graph and Markdown link targets depend on which
+paths exist, not on what the files say, so `test:repo-tasks` and
+`test:repo-docs` hash a digest of the repository's path list instead of every
+file. `pnpm check:test` exports it as `DAOYUAN_PATH_INVENTORY`: adding,
+deleting or renaming a file reruns them, editing one does not. Under Turbo
+without the current digest they fail rather than cache a pass under the wrong
+key. `pnpm check`, `pnpm test` and `pnpm check:affected` run all eleven.
 
 `pnpm verify` runs the complete local acceptance gate, also available as
 `pnpm verify:local`. `pnpm test:smoke:native-lint` checks the installed lint and
@@ -378,7 +390,7 @@ Before a focused package command, run `pnpm verify:runtime` once.
 | Wiki pages, modals or cross-zone routing | Add `pnpm test:e2e:wiki-apps` (starts the Wiki, Scripts and Workshop zones; free ports 3000–3004 first) |
 | Tavern host transport | Add `pnpm test:e2e:tavern-transport` |
 | Game version data | The [game version maintenance guide](./docs/operations/maintenance.md) |
-| Markdown only (`docs/`, any `README.md` or `AGENTS.md`, skills) | `pnpm --filter @daoyuan/verification test:repo-docs`. Every other task's inputs exclude `**/README.md`, `**/AGENTS.md` and `**/.claude/**`. The one exception, `apps/wiki/README.md` among the default inputs of the uncached Wiki `test:redis:provider` task, is outside `pnpm check` |
+| Markdown only (`docs/`, any `README.md` or `AGENTS.md`, skills) | `pnpm --filter @daoyuan/verification test:repo-docs`, plus `test:repo-references` when a heading under `docs/` changes. Every other task's inputs exclude `**/README.md`, `**/AGENTS.md` and `**/.claude/**`. The one exception, `apps/wiki/README.md` among the default inputs of the uncached Wiki `test:redis:provider` task, is outside `pnpm check` |
 
 Run the narrowest relevant checks first. Cloudflare is the current default for
 production artifacts, HTTP and browser verification. Changes crossing workspace,
@@ -432,7 +444,7 @@ those sources already passed. Shared verification transit keys exclude upstream
 tests and stylesheets; builds and browser suites hash upstream stylesheets
 through the `stylesheets` chain. Task inputs exclude README files and agent
 instructions (`AGENTS.md`, `CLAUDE.md`, `.claude/`), except those of
-`test:repo-docs`; product Markdown remains an input. App builds, and the Workshop Cloudflare preview suite that builds its
+`test:repo-docs` and `test:repo-references`; product Markdown remains an input. App builds, and the Workshop Cloudflare preview suite that builds its
 Worker, hash their App's ignored env files, which their build tools load:
 `.env*` except the checked-in `.env*.example` templates, plus `.dev.vars*` for
 the Wiki and Workshop Workers. The shared worktree cache therefore never replays
@@ -646,8 +658,8 @@ supersedes earlier pre-launch reset and reader-removal allowances.
 
 Remove obsolete task checklists and execution records once their useful
 requirements, rationale and verification evidence live with the current owner.
-`test:repo-docs` fails on a link, heading anchor or source reference that a
-removed or moved document leaves behind. Preserve unresolved
+`test:repo-docs` and `test:repo-references` fail on a link, heading anchor or
+source reference that a removed or moved document leaves behind. Preserve unresolved
 acceptance gaps; a local test or build does not establish deployment or device
 acceptance.
 

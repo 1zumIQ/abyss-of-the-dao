@@ -4,13 +4,15 @@ import { availableParallelism } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
-import { changedPathsSince, verificationCheckout } from '../change-surface/git.ts';
-import { planCache, type TurboTask } from './cache.ts';
+import { changedPathsSince, pathListChangedSince, verificationCheckout } from '../change-surface/git.ts';
+import { pathInventory, pathInventoryVariable } from '../path-inventory.ts';
+import { planCache, previousResults, verificationSummary, type TurboTask, type Verdict } from './cache.ts';
 import { fullRunners, fullWorkloads, remainingWork, requestedTasks, selectedWorkloads, turboArgs } from './full.ts';
 import {
   checkPlanLimits,
   integrityChecks,
   missedTasks,
+  readsPathInventory,
   planShards,
   planStages,
   requiresCompletePlan,
@@ -27,6 +29,8 @@ import {
  * - `run` runs one shard, given as `CHECK_STATIC` and `CHECK_TEST`.
  * - `weights` records how long each task took in this checkout's cache, the
  *   checked-in weights of tasks no runner has measured yet.
+ * - `groups` rewrites the `test:unit:<name>` tasks of the workspaces with unit
+ *   test groups from what each group loads.
  */
 const stageScripts: Readonly<Record<PlanStage, string>> = { static: 'check:static', test: 'check:test' };
 const weightsFile = fileURLToPath(new URL('./weights.json', import.meta.url));
@@ -37,16 +41,6 @@ const databaseTasks = ['db:check', 'db:verify-rebaseline', 'db:verify-current-li
 const root = process.cwd();
 const turbo = path.join(root, 'node_modules/.bin/turbo');
 const full = process.env.CHECK_FULL === 'true';
-
-function previousResults() {
-  const { PR_PREVIOUS_KEY, RUNNER_TEMP } = process.env;
-  if (process.env.GITHUB_EVENT_NAME !== 'pull_request' || !PR_PREVIOUS_KEY || !RUNNER_TEMP) return '';
-  try {
-    return readFileSync(path.join(RUNNER_TEMP, 'pr-checks'), 'utf8');
-  } catch {
-    return '';
-  }
-}
 
 function output(values: Readonly<Record<string, string | boolean>>): void {
   const lines = Object.entries(values).map(([name, value]) => `${name}=${value}\n`).join('');
@@ -96,52 +90,72 @@ function timings(tasks: readonly TurboTask[]): Record<string, number> {
 
 const needsSolver = (shard: Shard | undefined) => shard?.test.includes(solverTask) ?? false;
 
-function origin({ cache }: TurboTask): string {
-  if (cache.source === 'PR') return `PR run ${process.env.PR_PREVIOUS_KEY?.split('-').slice(-2).join('/')}`;
+const scheduledBecause: Readonly<Record<Verdict, string>> = {
+  pr: '', recorded: '', signed: '', local: '',
+  absent: 'no cache entry', forced: 'forced run', unverifiable: 'cannot verify',
+  expired: 'entry expired', 'download-error': 'download failed', 'invalid-signature': 'invalid signature',
+  budget: 'verification budget exhausted',
+};
+
+function origin({ cache, verdict }: TurboTask): string {
+  const run = cache.run?.split('-').slice(-2).join('/');
+  if (cache.source === 'PR') return `PR run ${run}${verdict === 'recorded' ? ', result only' : ''}`;
   const sha = cache.sha && /^[a-f0-9]{40}$/u.test(cache.sha) ? cache.sha.slice(0, 9) : 'unknown';
   return `${cache.source} (reported SHA ${sha})`;
 }
 
-type Selection = { cache: ReturnType<typeof planCache>; affected?: ReadonlySet<string> };
+type Selection = {
+  cache: ReturnType<typeof planCache>;
+  affected?: ReadonlySet<string>;
+  /** Whether the change adds, deletes or renames a path, which tasks that read the path list observe. */
+  pathsMoved: boolean;
+};
 
-async function planStage(stage: PlanStage, database: boolean, { cache, affected }: Selection) {
+async function planStage(stage: PlanStage, database: boolean, { cache, affected, pathsMoved }: Selection) {
   const tasks = await dryRun(stage, database);
   const roots = tasks.filter((task) => task.command !== '<NONEXISTENT>' && !task.dependents.length);
   if (!roots.length) throw new Error(`Empty ${stage} verification plan`);
   if (stage === 'test') {
     requestedTasks([solverTask, ...(database ? databaseTasks : [])], roots);
   }
-  const checked = await cache.verifyHits(roots.filter(({ taskId }) => !affected || affected.has(taskId)));
+  const checked = await cache.verifyHits(roots.filter((task) => !affected || affected.has(task.taskId)
+    || (pathsMoved && readsPathInventory(task))), `Fast ${stage}`);
   return { stage, tasks: [...tasks.filter((task) => task.dependents.length), ...checked], roots: checked };
 }
 
 async function planFull(wasm: boolean, { cache, affected }: Selection) {
-  const selected = [];
-  const summary = [];
-  let eligible = 0;
   // One batch metadata request for all jobs with ordinary inputs. Preview
-  // and each Playwright shard need their own environment or arguments.
+  // and each Playwright shard need their own environment or arguments; plan
+  // those concurrently so a late dry run cannot start verifying after the
+  // others have finished.
   const workloads = selectedWorkloads(affected);
   const common = workloads.filter((job) => !job.preview && !job.args);
   const targets = [...(wasm ? [wasmTask] : []), ...common.flatMap((job) => job.tasks)];
   const shared = targets.length ? await query(turbo, ['run', '--dry=json', ...targets]) : [];
-  const checked = await cache.verifyHits(requestedTasks(targets, shared, affected));
-  const verified = new Map(checked.map((task) => [task.taskId, task]));
-  const wasmCached = verified.get(wasmTask)?.cache.status === 'HIT';
+  const verifyShared = cache.verifyHits(requestedTasks(targets, shared, affected), 'Full shared');
+  const separate = new Map(await Promise.all(workloads.filter((job) => !common.includes(job)).map(async (job) => {
+    const env = job.preview ? { ...process.env, CLOUDFLARE_ENV: 'preview' } : process.env;
+    const graph = await query(turbo, ['run', '--dry=json', ...turboArgs(job)], env);
+    return [job, await cache.verifyHits(requestedTasks(job.tasks, graph, affected), `Full ${job.name}`)] as const;
+  })));
+  const verified = new Map((await verifyShared).map((task) => [task.taskId, task]));
+  // The Git comparison restores the generated WASM, which a recorded
+  // result alone cannot provide.
+  const generated = verified.get(wasmTask);
+  const wasmCached = generated?.cache.status === 'HIT' && generated.verdict !== 'recorded';
+  const selected = [];
+  const summary = [];
+  let eligible = 0;
   for (const job of workloads) {
-    let tasks: TurboTask[];
-    if (common.includes(job)) {
-      tasks = requestedTasks(job.tasks, shared, affected).map((task) => verified.get(task.taskId)!);
-    } else {
-      const env = job.preview ? { ...process.env, CLOUDFLARE_ENV: 'preview' } : process.env;
-      const graph = await query(turbo, ['run', '--dry=json', ...turboArgs(job)], env);
-      tasks = await cache.verifyHits(requestedTasks(job.tasks, graph, affected));
-    }
+    const tasks = separate.get(job)
+      ?? requestedTasks(job.tasks, shared, affected).map((task) => verified.get(task.taskId)!);
     if (!tasks.length) continue;
     eligible++;
     const pending = remainingWork(job, tasks);
     summary.push(`- ${job.name} — ${tasks.length - (pending?.tasks.length ?? 0)}/${tasks.length} hits`,
-      ...tasks.map((task) => `  - \`${task.taskId}\` \`${task.hash}\` — ${task.cache.status === 'HIT' ? origin(task) : 'scheduled'}`));
+      ...tasks.map((task) => `  - \`${task.taskId}\` \`${task.hash}\` — ${task.cache.status === 'HIT'
+        ? origin(task)
+        : `scheduled${task.verdict ? ` (${scheduledBecause[task.verdict]})` : ''}`}`));
     if (pending) selected.push(pending);
   }
   const include = fullRunners(selected).map((job) => ({
@@ -165,8 +179,9 @@ async function plan(): Promise<number> {
     affected?.add(solverTask);
     affected?.add(wasmTask);
   }
-  const cache = planCache(process.env, previousResults());
-  const selection = { cache, affected };
+  const cache = planCache(process.env, previousResults(process.env));
+  const pathsMoved = Boolean(affected && base && pathListChangedSince({ root }, base));
+  const selection = { cache, affected, pathsMoved };
   const weights = JSON.parse(readFileSync(weightsFile, 'utf8')) as Record<string, number>;
   // Overlap the independent remote lookups. Only one Full query runs
   // alongside the two Fast stages on the planning runner.
@@ -232,6 +247,10 @@ async function plan(): Promise<number> {
       '',
     ] : []),
     ...(full ? ['### Full verification', '', ...verify.summary, ''] : []),
+    '### Cache verification',
+    '',
+    ...verificationSummary(cache.reports(), process.env),
+    '',
   ].join('\n');
   process.stderr.write(`${summary}\n`);
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
@@ -258,7 +277,7 @@ function run(): number {
     {
       tasks: tests,
       concurrency: Math.max(1, Math.floor(cores / workers)),
-      env: { VITEST_MAX_WORKERS: String(workers) },
+      env: { VITEST_MAX_WORKERS: String(workers), [pathInventoryVariable]: pathInventory(root) },
     },
   ];
   let status = 0;
@@ -292,7 +311,9 @@ async function main(): Promise<number> {
     case 'plan': return plan();
     case 'run': return run();
     case 'weights': return weights();
-    default: throw new Error('Usage: check:ci <plan|run|weights>');
+    // Loaded on demand: the analysis loads TypeScript, which the other commands never need.
+    case 'groups': return (await import('../test-groups/write.ts')).writeTestGroups(root);
+    default: throw new Error('Usage: check:ci <plan|run|weights|groups>');
   }
 }
 
