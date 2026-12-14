@@ -150,7 +150,7 @@ describe('authoring failure copy', () => {
   it.each([
     ['IMAGE_EMPTY', /is empty/u, /不能为空/u],
     ['IMAGE_TOO_LARGE', /10 MiB/u, /10 MiB/u],
-    ['IMAGE_TYPE_UNSUPPORTED', /Only JPEG, PNG, and WebP/u, /仅支持 JPEG、PNG 和 WebP/u],
+    ['IMAGE_CONTENT_UNSUPPORTED', /isn’t a JPEG, PNG, or WebP image/u, /实际内容不是 JPEG、PNG 或 WebP/u],
     ['IMAGE_DIMENSIONS_UNREADABLE', /Couldn’t read the image size/u, /无法读取图片尺寸/u],
     ['IMAGE_EDGE_TOO_LARGE', /8192 pixels/u, /8192 像素/u],
     ['IMAGE_PIXEL_COUNT_TOO_LARGE', /40000000 pixels/u, /40000000/u],
@@ -197,6 +197,16 @@ describe('authoring failure copy', () => {
   it.each(['en', 'zh'] as const)('shows the entry budget for oversized uploads in %s', (locale) => {
     const error = new WorkshopAuthoringApiError(413, 'ENTRY_CONTENT_SIZE_EXCEEDED', 'private');
     expect(presentWorkshopAuthoringFailure(error, 'fallback', locale)).toContain('6 MiB');
+  });
+
+  // A mismatch can now only come from a stale page or a hand-made request, so it says to reload, not "unsupported type".
+  it.each([
+    ['en', /didn’t match its contents.*Reload/u],
+    ['zh', /与实际内容不一致.*刷新/u],
+  ] as const)('tells a signature mismatch apart from an unsupported type in %s', (locale, copy) => {
+    const mismatch = presentWorkshopAuthoringFailure(new WorkshopAuthoringApiError(415, 'SOURCE_MEDIA_TYPE_MISMATCH', 'private'), 'fallback', locale);
+    expect(mismatch).toMatch(copy);
+    expect(mismatch).not.toBe(presentWorkshopAuthoringFailure(new WorkshopAuthoringApiError(415, 'SOURCE_MEDIA_TYPE_UNSUPPORTED', 'private'), 'fallback', locale));
   });
 
   it('localizes typed image validation codes without exposing diagnostic prose', () => {
