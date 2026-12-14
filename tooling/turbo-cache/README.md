@@ -46,7 +46,7 @@ that Turbo invalidates. Trusted jobs and other PRs cannot consume those writes.
 
 Start from a fresh checkout of
 [upstream API 5.1.0](https://github.com/AdiRishi/turborepo-remote-cache-cloudflare/tree/fdbf76b8eedb1575aea7abd56e74b6568218212b).
-From the DaoYuan root with `UPSTREAM` set to that checkout's absolute path, run
+From the Abyss of the Dao root with `UPSTREAM` set to that checkout's absolute path, run
 the following in a clean build environment without provider credentials.
 
 ```bash
