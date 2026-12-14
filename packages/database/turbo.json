@@ -72,6 +72,34 @@
         "$TURBO_ROOT$/packages/config/tsconfig/**"
       ],
       "outputs": []
+    },
+    "transit": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "!tooling/**",
+        "!drizzle.config.ts"
+      ]
+    },
+    "sources": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "!tooling/**",
+        "!drizzle.config.ts"
+      ]
+    },
+    "build": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "!tooling/**",
+        "!drizzle.config.ts"
+      ]
+    },
+    "testing": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "tooling/**",
+        "!tooling/**/*.test.ts"
+      ]
     }
   }
 }

@@ -7,13 +7,29 @@
     "typecheck": {
       "inputs": [
         "$TURBO_EXTENDS$",
-        "$TURBO_ROOT$/packages/config/testing/browser-fixture.ts"
+        "$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
+        "$TURBO_ROOT$/apps/{wiki,workshop}/tooling/testing/browser-fixtures/error-pages/**"
       ]
     },
     "lint": {
       "inputs": [
         "$TURBO_EXTENDS$",
-        "$TURBO_ROOT$/packages/config/testing/browser-fixture.ts"
+        "$TURBO_ROOT$/packages/config/testing/browser-fixture.ts",
+        "$TURBO_ROOT$/apps/{wiki,workshop}/tooling/testing/browser-fixtures/error-pages/**"
+      ]
+    },
+    "transit": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "!error-pages-preview.ts",
+        "!error-pages/**"
+      ]
+    },
+    "sources": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "!error-pages-preview.ts",
+        "!error-pages/**"
       ]
     }
   }

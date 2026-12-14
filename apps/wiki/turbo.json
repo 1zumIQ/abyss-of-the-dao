@@ -9,7 +9,12 @@
         "$TURBO_EXTENDS$",
         ".env*",
         "!.env*.example",
-        ".dev.vars*"
+        ".dev.vars*",
+        "$TURBO_ROOT$/packages/config/postcss.mjs",
+        "!daoyuan.config.ts",
+        "!tooling/{applause/cloudflare-waf-rules,cloudflare/provision,cloudflare/verify-image-cache,firewall/sync-site-firewall,runtime/provision}.ts",
+        "!tooling/build/workers-builds.ts",
+        "!tooling/build/provision.ts"
       ],
       "env": [
         "CI",
@@ -35,16 +40,22 @@
       ]
     },
     "typecheck": {
+      "dependsOn": ["$TURBO_EXTENDS$", "@daoyuan/app-manifest#sources", "@daoyuan/cloudflare-waf#sources"],
       "inputs": [
         "$TURBO_EXTENDS$",
         "$TURBO_ROOT$/tooling/verification/run-parallel.ts",
-        "$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts"
+        "$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts",
+        "$TURBO_ROOT$/packages/config/tsconfig/cloudflare-runtime.d.ts",
+        "$TURBO_ROOT$/tooling/workers-builds/src/cache.ts"
       ]
     },
     "lint": {
+      "dependsOn": ["$TURBO_EXTENDS$", "@daoyuan/app-manifest#sources", "@daoyuan/cloudflare-waf#sources"],
       "inputs": [
         "$TURBO_EXTENDS$",
-        "$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts"
+        "$TURBO_ROOT$/packages/config/testing/fixture-app-router.ts",
+        "$TURBO_ROOT$/packages/config/tsconfig/cloudflare-runtime.d.ts",
+        "$TURBO_ROOT$/tooling/workers-builds/src/cache.ts"
       ]
     },
     "build:cloudflare:compile": {
@@ -52,7 +63,11 @@
         "$TURBO_EXTENDS$",
         ".env*",
         "!.env*.example",
-        ".dev.vars*"
+        ".dev.vars*",
+        "!daoyuan.config.ts",
+        "!tooling/{applause/cloudflare-waf-rules,cloudflare/provision,cloudflare/verify-image-cache,firewall/sync-site-firewall,runtime/provision}.ts",
+        "!tooling/build/workers-builds.ts",
+        "!tooling/build/provision.ts"
       ],
       "env": [
         "$TURBO_EXTENDS$",
@@ -98,10 +113,39 @@
         "$TURBO_ROOT$/e2e/fixtures/settle.ts",
         "$TURBO_ROOT$/e2e/fixtures/standalone-selection.ts",
         "$TURBO_ROOT$/e2e/fixtures/wiki-suites.ts",
-        "$TURBO_ROOT$/packages/config/testing/{browser-fixture,playwright}.ts",
+        "$TURBO_ROOT$/packages/config/testing/{browser-fixture,browser-geometry,playwright}.ts",
         "$TURBO_ROOT$/e2e/wiki-prefetch-budget.spec.ts"
       ],
       "outputs": []
+    },
+    "transit": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/packages/config/tsconfig/next.json",
+        "$TURBO_ROOT$/packages/config/postcss.mjs",
+        "!daoyuan.config.ts",
+        "!tooling/{applause/cloudflare-waf-rules,cloudflare/provision,cloudflare/verify-image-cache,firewall/sync-site-firewall,runtime/provision}.ts",
+        "!tooling/build/workers-builds.ts",
+        "!tooling/build/provision.ts"
+      ]
+    },
+    "sources": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/packages/config/tsconfig/next.json",
+        "$TURBO_ROOT$/packages/config/postcss.mjs",
+        "!daoyuan.config.ts",
+        "!tooling/{applause/cloudflare-waf-rules,cloudflare/provision,cloudflare/verify-image-cache,firewall/sync-site-firewall,runtime/provision}.ts",
+        "!tooling/build/workers-builds.ts",
+        "!tooling/build/provision.ts"
+      ]
+    },
+    "test:unit": {
+      "dependsOn": ["$TURBO_EXTENDS$", "@daoyuan/app-manifest#sources", "@daoyuan/cloudflare-waf#sources"],
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/tooling/workers-builds/src/cache.ts"
+      ]
     }
   }
 }
