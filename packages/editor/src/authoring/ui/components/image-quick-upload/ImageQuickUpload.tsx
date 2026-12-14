@@ -29,6 +29,9 @@ import {
   WorkshopOverlayHeader,
 } from '@daoyuan/workshop-client/shell/WorkshopOverlay';
 import { Dialog } from '@daoyuan/ui/dialog';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import './image-quick-upload.css';
 
@@ -146,26 +149,32 @@ export function ImageQuickUpload({
     setMessage(null);
   }
 
-  async function submit() {
-    if (!file || disabled || pending) return;
-    setPending(true);
-    setProgress(0);
-    setMessage(null);
-    try {
-      await onUpload(file, (nextProgress) => {
-        if (mountedRef.current) setProgress(nextProgress);
-      });
-      if (!mountedRef.current) return;
-      setFile(null);
-      setProgress(null);
-      if (presentation === 'dialog') setOpen(false);
-    } catch (error) {
-      if (!mountedRef.current) return;
-      setMessage({ error, fallbackKey: "imagequickupload.imageUploadFailed" });
-      setProgress(null);
-    } finally {
-      if (mountedRef.current) setPending(false);
-    }
+  function submit() {
+    return runPromise(Effect.gen(function* () {
+      if (!file || disabled || pending) return;
+      setPending(true);
+      setProgress(0);
+      setMessage(null);
+      return yield* Effect.gen(function* () {
+        yield* awaitPort(onUpload(file, (nextProgress) => {
+          if (mountedRef.current) setProgress(nextProgress);
+        }));
+        if (!mountedRef.current) return;
+        setFile(null);
+        setProgress(null);
+        if (presentation === 'dialog') setOpen(false);
+      }).pipe(
+        Effect.catchDefect(Effect.fail),
+        Effect.catch((error) => Effect.sync(() => {
+          if (!mountedRef.current) return;
+          setMessage({ error, fallbackKey: "imagequickupload.imageUploadFailed" });
+          setProgress(null);
+        })),
+        Effect.ensuring(Effect.sync(() => {
+          if (mountedRef.current) setPending(false);
+        })),
+      );
+    }));
   }
 
   const uploadLabel = pending

@@ -37,6 +37,9 @@ import {
   workshopPublisherAdminHttpError,
 } from '../../../_lib/http';
 import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
 
@@ -87,46 +90,48 @@ export type WikiReleaseImagesHandlerDependencies = Readonly<{
 export function createWikiReleaseImagesHttpHandlers(dependencies: WikiReleaseImagesHandlerDependencies) {
   return Object.freeze({
     /** Prepares the OG derivatives a release's entity images need and returns the complete images. */
-    async prepare(request: Request): Promise<Response> {
-      const { environment } = dependencies;
-      if (environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
-        return workshopPublisherAdminHttpError('NOT_FOUND');
-      }
-      const boundary = dependencies.evaluateMutationRequest(request, environment);
-      if (!boundary.ok) {
-        return workshopPublisherAdminHttpError(
-          boundary.reason === 'CONFIGURATION_INVALID' ? 'SERVICE_UNAVAILABLE' : 'NOT_FOUND',
-        );
-      }
-      return respondWorkshopRoute('administration', async () => {
-        await dependencies.requireAccess(request, environment);
-        if (request.method !== 'POST' || !hasNoQueryParameters(request)) {
-          return workshopPublisherAdminHttpError('INVALID_REQUEST');
+    prepare(request: Request): Promise<Response> {
+      return runPromise(Effect.gen(function* () {
+        const { environment } = dependencies;
+        if (environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+          return workshopPublisherAdminHttpError('NOT_FOUND');
         }
-        const command = await parseWorkshopJson(request, prepareCommandSchema);
-        if (!command.ok) return workshopPublisherAdminHttpError(command.code, command.status);
-        const { apply, ...identity } = command.value.data;
-        const release = await dependencies.loadRelease(identity);
-        if (release === null) return workshopPublisherAdminHttpError('NOT_FOUND');
-        const preparation = await prepareWikiReleaseImages({
-          contentBaseUrl: release.contentBaseUrl,
-          document: release.document,
-          publicStore: dependencies.publicStore(),
-          derive: dependencies.derive,
-          apply,
-          signal: request.signal,
-        });
-        return workshopBrowserJsonResponse(
-          wikiReleaseImagesResponseSchema,
-          { schemaVersion: 1, data: { ...identity, ...preparation } },
-          { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS },
-        );
-      }, {
-        request,
-        subsystem: 'administration',
-        operation: 'prepare_wiki_release_images',
-        project: projectWorkshopPublisherAdminHttpError,
-      });
+        const boundary = dependencies.evaluateMutationRequest(request, environment);
+        if (!boundary.ok) {
+          return workshopPublisherAdminHttpError(
+            boundary.reason === 'CONFIGURATION_INVALID' ? 'SERVICE_UNAVAILABLE' : 'NOT_FOUND',
+          );
+        }
+        return yield* portStep(() => respondWorkshopRoute('administration', Effect.gen(function* () {
+          yield* portStep(() => dependencies.requireAccess(request, environment));
+          if (request.method !== 'POST' || !hasNoQueryParameters(request)) {
+            return workshopPublisherAdminHttpError('INVALID_REQUEST');
+          }
+          const command = yield* parseWorkshopJson(request, prepareCommandSchema);
+          if (!command.ok) return workshopPublisherAdminHttpError(command.code, command.status);
+          const { apply, ...identity } = command.value.data;
+          const release = yield* portStep(() => dependencies.loadRelease(identity));
+          if (release === null) return workshopPublisherAdminHttpError('NOT_FOUND');
+          const preparation = yield* portStep(() => prepareWikiReleaseImages({
+            contentBaseUrl: release.contentBaseUrl,
+            document: release.document,
+            publicStore: dependencies.publicStore(),
+            derive: dependencies.derive,
+            apply,
+            signal: request.signal,
+          }));
+          return workshopBrowserJsonResponse(
+            wikiReleaseImagesResponseSchema,
+            { schemaVersion: 1, data: { ...identity, ...preparation } },
+            { headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS },
+          );
+        }), {
+          request,
+          subsystem: 'administration',
+          operation: 'prepare_wiki_release_images',
+          project: projectWorkshopPublisherAdminHttpError,
+        }));
+      }));
     },
   });
 }

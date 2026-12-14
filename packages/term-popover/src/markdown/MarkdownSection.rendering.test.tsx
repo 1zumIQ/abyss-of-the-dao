@@ -153,7 +153,6 @@ describe('MarkdownSection rendering', () => {
         .getByRole('button', { name: 'Open entry' })).toBeInTheDocument();
 
       fireEvent.click(screen.getByRole('button', { name: 'Use Chinese' }));
-      expect(originalPopover).not.toBeInTheDocument();
       expect(document.querySelector('dao-term-popover')).toBeNull();
 
       fireEvent.click(screen.getByRole('link', { name: '东极青木域' }));

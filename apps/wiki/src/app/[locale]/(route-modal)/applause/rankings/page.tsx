@@ -8,17 +8,22 @@ import { redirect } from 'next/navigation';
 import { formatWikiTitle } from '@/platform/publishing/metadata';
 import { enumerateWeeklyBoardParams } from '@/features/rankings/rankings-board';
 import { RankingsBoardUnavailable } from '@/features/rankings/RankingsBoardUnavailable';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 import { RankingsRouteFrame } from './_components/period-board';
 
-export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
-  const locale = parseLocale((await params).locale);
-  if (!locale) return {};
+export function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
+  return runPromise(Effect.gen(function* () {
+    const locale = parseLocale((yield* portStep(() => params)).locale);
+    if (!locale) return {};
 
-  return {
-    title: formatWikiTitle(translate(messages, locale, 'rankings')),
-    description: translate(messages, locale, 'popularityRankingsHistory'),
-  };
+    return {
+      title: formatWikiTitle(translate(messages, locale, 'rankings')),
+      description: translate(messages, locale, 'popularityRankingsHistory'),
+    };
+  }));
 }
 
 export const dynamic = 'force-static';

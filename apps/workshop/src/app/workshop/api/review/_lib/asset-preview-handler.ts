@@ -36,6 +36,9 @@ import {
   workshopReviewHttpError,
 } from './http';
 import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 const submissionAssetParametersSchema = getReviewAssetPreviewCommandSchemaV1.shape.data;
 
@@ -50,65 +53,67 @@ type DynamicParameters = Readonly<Record<string, string | string[]>>;
 const readPersistence = createDrizzleWorkshopReviewReadPersistence();
 const assetPersistence = createDrizzleWorkshopReviewAssetPersistence();
 
-export async function workshopReviewAssetPreviewHttpHandler(
+export function workshopReviewAssetPreviewHttpHandler(
   request: Request,
   params: Promise<DynamicParameters>,
 ): Promise<Response> {
-  if (process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
-    return workshopReviewHttpError('NOT_FOUND');
-  }
-  const parameters = await readWorkshopRouteParameters(params, submissionAssetParametersSchema);
-  if (!parameters) return workshopReviewHttpError('NOT_FOUND');
-  if (!hasNoQueryParameters(request)) return workshopReviewHttpError('INVALID_REQUEST');
-  const command = getReviewAssetPreviewCommandSchemaV1.parse({
-    schemaVersion: WorkshopReviewProtocolSchemaVersion,
-    data: parameters,
-  });
-
-  return respondWorkshopRoute('review', async () => {
-    const prepared = await workshopReadOnlyRequestIdentity.withReadOnlyActor(
-      request,
-      async (actor, transaction) => {
-        // Visibility and the one frozen image entry; the submission's
-        // content, snapshot and report are never loaded for a preview.
-        const submission = await readReviewSubmissionAccess(
-          readPersistence,
-          transaction,
-          command.data.submissionId,
-        );
-        requireVisibleReviewAccess(actor, submission);
-        return unwrapReviewPersistence(
-          await assetPersistence.readSubmissionAsset(
-            transaction,
-            submission,
-            assetIdSchema.parse(command.data.assetId),
-          ),
-        );
-      },
-      process.env,
-    );
-    if (!prepared) {
-      return await rejectMissingWorkshopActor(request, reviewActorDenials, process.env);
+  return runPromise(Effect.gen(function* () {
+    if (process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
+      return workshopReviewHttpError('NOT_FOUND');
     }
-    // The read-only database transaction is closed before Blob I/O starts.
-    const previewPort = createWorkshopReviewAssetPreviewPort(
-      createWorkshopBlobReadPlatform(),
-    );
-    // The port streams only bytes it verified against the frozen image identity.
-    const preview = await previewPort.open(prepared.result.source, {
-      signal: request.signal,
+    const parameters = yield* readWorkshopRouteParameters(params, submissionAssetParametersSchema);
+    if (!parameters) return workshopReviewHttpError('NOT_FOUND');
+    if (!hasNoQueryParameters(request)) return workshopReviewHttpError('INVALID_REQUEST');
+    const command = getReviewAssetPreviewCommandSchemaV1.parse({
+      schemaVersion: WorkshopReviewProtocolSchemaVersion,
+      data: parameters,
     });
-    return new Response(preview.stream, {
-      headers: {
-        ...REVIEW_PREVIEW_HEADERS,
-        'Content-Type': preview.metadata.contentType,
-        'Content-Length': String(preview.metadata.size),
-      },
-    });
-  }, {
-    request,
-    subsystem: 'review',
-    operation: 'get_asset_preview',
-    project: projectWorkshopReviewHttpError,
-  });
+
+    return yield* portStep(() => respondWorkshopRoute('review', Effect.gen(function* () {
+      const prepared = yield* portStep(() => workshopReadOnlyRequestIdentity.withReadOnlyActor(
+        request,
+        (actor, transaction) => runPromise(Effect.gen(function* () {
+          // Visibility and the one frozen image entry; the submission's
+          // content, snapshot and report are never loaded for a preview.
+          const submission = yield* portStep(() => readReviewSubmissionAccess(
+            readPersistence,
+            transaction,
+            command.data.submissionId,
+          ));
+          requireVisibleReviewAccess(actor, submission);
+          return unwrapReviewPersistence(
+            (yield* portStep(() => assetPersistence.readSubmissionAsset(
+              transaction,
+              submission,
+              assetIdSchema.parse(command.data.assetId),
+            ))),
+          );
+        })),
+        process.env,
+      ));
+      if (!prepared) {
+        return yield* portStep(() => rejectMissingWorkshopActor(request, reviewActorDenials, process.env));
+      }
+      // The read-only database transaction is closed before Blob I/O starts.
+      const previewPort = createWorkshopReviewAssetPreviewPort(
+        createWorkshopBlobReadPlatform(),
+      );
+      // The port streams only bytes it verified against the frozen image identity.
+      const preview = yield* portStep(() => previewPort.open(prepared.result.source, {
+        signal: request.signal,
+      }));
+      return new Response(preview.stream, {
+        headers: {
+          ...REVIEW_PREVIEW_HEADERS,
+          'Content-Type': preview.metadata.contentType,
+          'Content-Length': String(preview.metadata.size),
+        },
+      });
+    }), {
+      request,
+      subsystem: 'review',
+      operation: 'get_asset_preview',
+      project: projectWorkshopReviewHttpError,
+    }));
+  }));
 }

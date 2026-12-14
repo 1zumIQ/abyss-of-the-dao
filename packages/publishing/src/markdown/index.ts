@@ -48,6 +48,9 @@ import {
 import { workshopPackagePagePath } from '@daoyuan/content/workshop-identity';
 import type { CatalogSource } from '@daoyuan/data/server/catalog';
 import { absolutePublicUrl } from '@daoyuan/publishing/paths';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 type FrontmatterValue = string | string[];
 type FrontmatterRecord = Record<string, FrontmatterValue>;
@@ -144,95 +147,99 @@ export function createLlmsTxtResponse(text: string): Response {
   });
 }
 
-export async function renderCharacterMarkdown(data: CharacterMarkdownData): Promise<string> {
-  const { siteUrl, version, character, canonicalName } = data;
-  const canonicalUrl = absolutePublicUrl(siteUrl, characterPath(version, canonicalName));
-  const portrait = normalizeUrl(siteUrl, characterPrimaryPortraitFor(character)?.url);
-  const femalePortrait = hasFemalePortraitVariant(character)
-    ? normalizeUrl(siteUrl, characterPrimaryPortraitFor(character, 'female')?.url)
-    : undefined;
-  const affiliations = nonEmptyArray(characterAffiliations(character));
-  const frontmatter = frontmatterRecord({
-    type: 'character',
-    language: 'zh-CN',
-    version,
-    versionLabel: VERSION_LABELS[version],
-    title: canonicalName,
-    canonical: canonicalUrl,
-    aliases: nonEmptyArray(character.aliases),
-    gender: character.gender,
-    world: character.world,
-    realm: character.realm,
-    realmTier: character.realmTier,
-    affiliations,
-    identity: character.identity,
-    position: character.position,
-    portrait,
-    femalePortrait,
-  });
+export function renderCharacterMarkdown(data: CharacterMarkdownData): Promise<string> {
+  return runPromise(Effect.gen(function* () {
+    const { siteUrl, version, character, canonicalName } = data;
+    const canonicalUrl = absolutePublicUrl(siteUrl, characterPath(version, canonicalName));
+    const portrait = normalizeUrl(siteUrl, characterPrimaryPortraitFor(character)?.url);
+    const femalePortrait = hasFemalePortraitVariant(character)
+      ? normalizeUrl(siteUrl, characterPrimaryPortraitFor(character, 'female')?.url)
+      : undefined;
+    const affiliations = nonEmptyArray(characterAffiliations(character));
+    const frontmatter = frontmatterRecord({
+      type: 'character',
+      language: 'zh-CN',
+      version,
+      versionLabel: VERSION_LABELS[version],
+      title: canonicalName,
+      canonical: canonicalUrl,
+      aliases: nonEmptyArray(character.aliases),
+      gender: character.gender,
+      world: character.world,
+      realm: character.realm,
+      realmTier: character.realmTier,
+      affiliations,
+      identity: character.identity,
+      position: character.position,
+      portrait,
+      femalePortrait,
+    });
 
-  const metadata = metadataList([
-    ['Version', `${VERSION_LABELS[version]} (\`${version}\`)`],
-    ['Canonical', canonicalUrl],
-    ['Aliases', nonEmptyArray(character.aliases).join(', ')],
-    ['Gender', character.gender],
-    ['World', character.world],
-    ['Realm', character.realm],
-    ['Realm tier', character.realmTier],
-    ['Affiliations', affiliations.join(', ')],
-    ['Identity', character.identity],
-    ['Position', character.position],
-    ['Portrait', portrait],
-    ['Female portrait', femalePortrait],
-  ]);
-  const linkedProfile = await linkMarkdownTerms(normalizeMarkdownContent(character.rawText), {
-    matcher: versionTermMatcher(siteUrl, version, data.charactersForNavigation, data.loreEntriesForLinks),
-    excludeTerms: new Set([canonicalName, ...character.aliases]),
-  });
+    const metadata = metadataList([
+      ['Version', `${VERSION_LABELS[version]} (\`${version}\`)`],
+      ['Canonical', canonicalUrl],
+      ['Aliases', nonEmptyArray(character.aliases).join(', ')],
+      ['Gender', character.gender],
+      ['World', character.world],
+      ['Realm', character.realm],
+      ['Realm tier', character.realmTier],
+      ['Affiliations', affiliations.join(', ')],
+      ['Identity', character.identity],
+      ['Position', character.position],
+      ['Portrait', portrait],
+      ['Female portrait', femalePortrait],
+    ]);
+    const linkedProfile = yield* linkMarkdownTerms(normalizeMarkdownContent(character.rawText), {
+      matcher: versionTermMatcher(siteUrl, version, data.charactersForNavigation, data.loreEntriesForLinks),
+      excludeTerms: new Set([canonicalName, ...character.aliases]),
+    });
 
-  return joinMarkdownParts([
-    serializeFrontmatter(frontmatter),
-    `# ${canonicalName}`,
-    '## Metadata',
-    metadata,
-    '## Profile',
-    linkedProfile,
-  ]);
+    return joinMarkdownParts([
+      serializeFrontmatter(frontmatter),
+      `# ${canonicalName}`,
+      '## Metadata',
+      metadata,
+      '## Profile',
+      linkedProfile,
+    ]);
+  }));
 }
 
-export async function renderLoreMarkdown(data: LoreMarkdownData): Promise<string> {
-  const { siteUrl, version, entry } = data;
-  const canonicalUrl = absolutePublicUrl(siteUrl, loreEntryPath(version, entry));
-  const frontmatter = frontmatterRecord({
-    type: 'lore',
-    language: 'zh-CN',
-    version,
-    versionLabel: VERSION_LABELS[version],
-    title: entry.title,
-    canonical: canonicalUrl,
-    category: entry.category,
-    keys: nonEmptyArray(entry.keys),
-  });
+export function renderLoreMarkdown(data: LoreMarkdownData): Promise<string> {
+  return runPromise(Effect.gen(function* () {
+    const { siteUrl, version, entry } = data;
+    const canonicalUrl = absolutePublicUrl(siteUrl, loreEntryPath(version, entry));
+    const frontmatter = frontmatterRecord({
+      type: 'lore',
+      language: 'zh-CN',
+      version,
+      versionLabel: VERSION_LABELS[version],
+      title: entry.title,
+      canonical: canonicalUrl,
+      category: entry.category,
+      keys: nonEmptyArray(entry.keys),
+    });
 
-  const metadata = metadataList([
-    ['Version', `${VERSION_LABELS[version]} (\`${version}\`)`],
-    ['Canonical', canonicalUrl],
-    ['Category', entry.category],
-    ['Keys', nonEmptyArray(entry.keys).join(', ')],
-  ]);
-  const linkedEntry = await linkMarkdownTerms(normalizeMarkdownContent(entry.rawText), {
-    matcher: versionTermMatcher(siteUrl, version, data.characterLinks, data.loreEntriesForLinks),
-    excludeTerms: new Set([entry.title, ...entry.keys]),
-  });
+    const metadata = metadataList([
+      ['Version', `${VERSION_LABELS[version]} (\`${version}\`)`],
+      ['Canonical', canonicalUrl],
+      ['Category', entry.category],
+      ['Keys', nonEmptyArray(entry.keys).join(', ')],
+    ]);
+    const linkedEntry = yield* linkMarkdownTerms(normalizeMarkdownContent(entry.rawText), {
+      matcher: versionTermMatcher(siteUrl, version, data.characterLinks, data.loreEntriesForLinks),
+      excludeTerms: new Set([entry.title, ...entry.keys]),
+    });
 
-  return joinMarkdownParts([
-    serializeFrontmatter(frontmatter),
-    `# ${entry.title}`,
-    '## Metadata',
-    metadata,
-    '## Entry',
-    linkedEntry,
-  ]);
+    return joinMarkdownParts([
+      serializeFrontmatter(frontmatter),
+      `# ${entry.title}`,
+      '## Metadata',
+      metadata,
+      '## Entry',
+      linkedEntry,
+    ]);
+  }));
 }
 
 /**
@@ -373,39 +380,41 @@ type AgentMarkdownSitemapCatalog = Pick<CatalogSource, 'loadDatasetIndex' | 'loa
  * Lists the given versions in order, then the Workshop lists; the App passes
  * the versions it publishes, newest first, and its catalog's Workshop indexes.
  */
-export async function renderAgentMarkdownSitemap(
+export function renderAgentMarkdownSitemap(
   siteUrl: URL,
   catalog: AgentMarkdownSitemapCatalog,
   versions: readonly VersionKey[] = VERSION_SELECTOR_ORDER,
   workshop: WorkshopMarkdownSitemapIndexes = { characters: null, lore: null },
 ): Promise<string> {
-  const sections: string[] = ['# Daoyuan Markdown Sitemap'];
+  return runPromise(Effect.gen(function* () {
+    const sections: string[] = ['# Daoyuan Markdown Sitemap'];
 
-  for (const version of versions) {
-    const datasetIndex = await catalog.loadDatasetIndex(version);
-    const loreIndex = await catalog.loadLoreIndex(version);
-    const versionSections = [`## ${version}`, '### Characters'];
+    for (const version of versions) {
+      const datasetIndex = yield* portStep(() => catalog.loadDatasetIndex(version));
+      const loreIndex = yield* portStep(() => catalog.loadLoreIndex(version));
+      const versionSections = [`## ${version}`, '### Characters'];
 
-    versionSections.push(datasetIndex.characters
-      .map((character) => markdownListLink(character.name, absolutePublicUrl(siteUrl, characterPath(version, character.name))))
-      .join('\n'));
-    versionSections.push('### Lore');
-
-    for (const category of LORE_CATEGORIES) {
-      const entries = loreIndex.entries.filter((entry) => entry.category === category);
-      if (entries.length === 0) continue;
-
-      versionSections.push(`#### ${category}`);
-      versionSections.push(entries
-        .map((entry) => markdownListLink(entry.title, absolutePublicUrl(siteUrl, loreEntryPath(version, entry))))
+      versionSections.push(datasetIndex.characters
+        .map((character) => markdownListLink(character.name, absolutePublicUrl(siteUrl, characterPath(version, character.name))))
         .join('\n'));
+      versionSections.push('### Lore');
+
+      for (const category of LORE_CATEGORIES) {
+        const entries = loreIndex.entries.filter((entry) => entry.category === category);
+        if (entries.length === 0) continue;
+
+        versionSections.push(`#### ${category}`);
+        versionSections.push(entries
+          .map((entry) => markdownListLink(entry.title, absolutePublicUrl(siteUrl, loreEntryPath(version, entry))))
+          .join('\n'));
+      }
+
+      sections.push(joinMarkdownParts(versionSections));
     }
+    sections.push(...workshopSitemapSections(siteUrl, workshop));
 
-    sections.push(joinMarkdownParts(versionSections));
-  }
-  sections.push(...workshopSitemapSections(siteUrl, workshop));
-
-  return `${joinMarkdownParts(sections)}\n`;
+    return `${joinMarkdownParts(sections)}\n`;
+  }));
 }
 
 export function renderLlmsTxt(siteUrl: URL): string {
@@ -579,10 +588,10 @@ function loreTargets(
   }));
 }
 
-async function linkMarkdownTerms(markdown: string, options: {
+const linkMarkdownTerms = Effect.fn('publishing.link-markdown-terms')(function* (markdown: string, options: {
   matcher: ResolvedTermMatcher<AutoLinkTarget>;
   excludeTerms: ReadonlySet<string>;
-}): Promise<string> {
+}): Effect.fn.Return<string, unknown> {
   const processor = unified()
     .use(remarkParse)
     .use(() => (tree: Root) => {
@@ -594,9 +603,9 @@ async function linkMarkdownTerms(markdown: string, options: {
       rule: '-',
       ruleRepetition: 3,
     });
-  const file = await processor.process(markdown);
+  const file = yield* portStep(() => processor.process(markdown));
   return String(file).trim();
-}
+});
 
 function linkTextNodes(
   tree: Root,

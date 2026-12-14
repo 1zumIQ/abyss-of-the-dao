@@ -1,6 +1,6 @@
-import { digestSha256 } from '@daoyuan/crypto/sha256';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import type { WorkshopTavernMaintenanceSummaryV1 } from '@daoyuan/domain/tavern';
+import * as Effect from 'effect/Effect';
 
 import type {
   WorkshopTavernCharacterBindings,
@@ -8,7 +8,8 @@ import type {
   WorkshopTavernWorldbookProjection,
 } from '../../adapters';
 import { withoutBindingEntries } from '../../domain';
-import { bytesToHex, domainHash } from '../support';
+import { thrownAsFailure } from '../../shared/host-effect';
+import { domainHash, sha256Hex } from '../support';
 
 import { inspectCurrentCardOwnership, type InstallationMaintenanceView } from './classify';
 import { WorkshopTavernMaintenanceRejection, type ResolvedMaintenanceRepair } from './handles';
@@ -60,12 +61,12 @@ export function maintenanceTouchedWorldbooks(
  * card's links. Host values are not always canonical JSON, so this hashes
  * their deterministic serialization; differing key order only reads as stale.
  */
-export async function maintenanceFactsDigest(
+export function maintenanceFactsDigest(
   read: MaintenanceRead,
   includeLinks: boolean,
-): Promise<string> {
+): Effect.Effect<string, unknown> {
   const { scan, links } = read.view.observation;
-  const facts = JSON.stringify({
+  return sha256Hex(utf8Encoder.encode(JSON.stringify({
     characterId: scan.characterId,
     bindings: scan.bindings,
     workshopWorldbookNames: scan.workshopWorldbookNames,
@@ -73,8 +74,7 @@ export async function maintenanceFactsDigest(
     omittedBookCount: scan.omittedBookCount,
     links: includeLinks ? links : null,
     touched: [...read.books].map(([name, book]) => [name, book.rawFingerprint]),
-  });
-  return bytesToHex(new Uint8Array(await digestSha256(utf8Encoder.encode(facts))));
+  })));
 }
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
@@ -104,21 +104,21 @@ function withoutBinding(book: WorkshopTavernInstallationScanBook): WorkshopTaver
  * current card must leave it with at most one bound installation, no unbound
  * claimant and no missing or unreadable Workshop link.
  */
-export async function planMaintenanceRepairs(
+export const planMaintenanceRepairs = Effect.fn('tavern.maintenance.plan')(function* (
   read: MaintenanceRead,
   repairs: readonly ResolvedMaintenanceRepair[],
-): Promise<MaintenanceRepairPlan> {
+): Effect.fn.Return<MaintenanceRepairPlan, unknown> {
   const { scan } = read.view.observation;
   const fresh = new Map(read.view.records.map((record) => [`${record.kind}\u0000${record.worldbookName}`, record]));
   const names = { bind: [] as string[], unbind: [] as string[], detach: [] as string[], delete: [] as string[] };
   for (const { op, record } of repairs) {
     const current = fresh.get(`${record.kind}\u0000${record.worldbookName}`);
     if (current === undefined || !current.actions.includes(op)) {
-      throw new WorkshopTavernMaintenanceRejection('stale', {
+      return yield* Effect.fail(new WorkshopTavernMaintenanceRejection('stale', {
         stage: 'installation-maintenance',
         field: 'repair-target',
         reason: 'inspection-expired',
-      }, 'Workshop installation changed after inspection');
+      }, 'Workshop installation changed after inspection'));
     }
     names[op].push(record.worldbookName);
   }
@@ -142,14 +142,14 @@ export async function planMaintenanceRepairs(
       .filter(({ name }) => !deleted.has(name))
       .map((book) => (detached.has(book.name) ? withoutBinding(book) : book)),
   }).healthy) {
-    throw new WorkshopTavernMaintenanceRejection('input-invalid', {
+    return yield* Effect.fail(new WorkshopTavernMaintenanceRejection('input-invalid', {
       stage: 'installation-maintenance',
       field: 'repair-selection',
       reason: 'repair-postcondition',
-    }, 'Workshop installation repairs leave the current card unresolved');
+    }, 'Workshop installation repairs leave the current card unresolved'));
   }
-  const factsDigest = await maintenanceFactsDigest(read, names.delete.length > 0);
-  const planHash = await domainHash(MAINTENANCE_PLAN_HASH_DOMAIN, {
+  const factsDigest = yield* maintenanceFactsDigest(read, names.delete.length > 0);
+  const planHash = yield* domainHash(MAINTENANCE_PLAN_HASH_DOMAIN, {
     characterId: scan.characterId,
     bindings: scan.bindings,
     targetBindings,
@@ -174,4 +174,4 @@ export async function planMaintenanceRepairs(
     factsDigest,
     planHash,
   });
-}
+}, thrownAsFailure);

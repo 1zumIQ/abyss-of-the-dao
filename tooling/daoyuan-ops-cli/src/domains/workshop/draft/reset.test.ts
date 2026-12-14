@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 
 import { createTestCapabilityContext } from '../../../kernel/testing/capability-context';
 import reset from './reset';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const draftId = '01890d57-02d8-7cc1-98a1-000000000001';
 const releaseId = '01890d57-02d8-7cc1-98a1-000000000002';
@@ -48,10 +49,10 @@ afterEach(() => vi.unstubAllGlobals());
 it('plans without writes, applies the exact reset target and retains before/after evidence after zero-diff readback', async () => {
   const remote = server();
   const { context } = await createTestCapabilityContext({}, { environment });
-  const plan = await reset.run(input, context);
+  const plan = await runPromise(reset.run(input, context));
   expect(remote.writes).toEqual([]);
   expect(plan.data).toMatchObject({ applied: false, expectedRevision: 4, expectedReleaseId: releaseId, discardedChanges: { packageFieldChanges: 1 } });
-  const result = await reset.run({ ...input, apply: true }, context);
+  const result = await runPromise(reset.run({ ...input, apply: true }, context));
   expect(remote.writes).toEqual([{ method: 'POST', path: `/workshop/api/drafts/${draftId}/reset`,
     body: { schemaVersion: 1, data: { packageRecordId, expectedRevision: 4, expectedReleaseId: releaseId } },
   }]);
@@ -65,10 +66,10 @@ it('refuses baseline drift and a stale revision before writing, and rejects a no
   const remote = server();
   const { context } = await createTestCapabilityContext({}, { environment });
   remote.state.latestReleaseId = draftId;
-  await expect(reset.run({ ...input, apply: true }, context)).rejects.toThrow('current published release');
+  await expect(runPromise(reset.run({ ...input, apply: true }, context))).rejects.toThrow('current published release');
   remote.state.latestReleaseId = releaseId;
-  await expect(reset.run({ ...input, expectedRevision: '3', apply: true }, context)).rejects.toThrow('at revision 4');
+  await expect(runPromise(reset.run({ ...input, expectedRevision: '3', apply: true }, context))).rejects.toThrow('at revision 4');
   expect(remote.writes).toEqual([]);
   remote.state.corruptReadback = true;
-  await expect(reset.run({ ...input, apply: true }, context)).rejects.toThrow('did not read back');
+  await expect(runPromise(reset.run({ ...input, apply: true }, context))).rejects.toThrow('did not read back');
 });

@@ -3,6 +3,7 @@
 .env
 .env.local
 .env.sentry-build-plugin
+.env.preview-origins
 apps/notification-worker/.env.cloudflare.preview
 apps/notification-worker/.env.cloudflare.production
 apps/wiki/.env.local

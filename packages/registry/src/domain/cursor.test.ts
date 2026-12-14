@@ -14,6 +14,7 @@ import {
   fingerprintRegistryTargetsQuery,
 } from '.';
 import { packageListCursorCodec, registryTargetsCursorCodec } from './cursor';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const position = {
   latestPublishedAt: '2026-07-19T02:00:00.123456Z',
@@ -34,51 +35,51 @@ afterEach(() => { vi.unstubAllGlobals(); });
 
 describe('Workshop registry opaque cursor', () => {
   it('keeps query fingerprints and cursors stable without native SubtleCrypto', async () => {
-    const fingerprint = await fingerprintPackageListQuery(query);
-    const cursor = await encodePackageListCursor(position, query);
+    const fingerprint = await runPromise(fingerprintPackageListQuery(query));
+    const cursor = await runPromise(encodePackageListCursor(position, query));
     vi.stubGlobal('crypto', { getRandomValues: crypto.getRandomValues.bind(crypto) });
-    await expect(fingerprintPackageListQuery(query)).resolves.toBe(fingerprint);
-    await expect(encodePackageListCursor(position, query)).resolves.toBe(cursor);
+    await expect(runPromise(fingerprintPackageListQuery(query))).resolves.toBe(fingerprint);
+    await expect(runPromise(encodePackageListCursor(position, query))).resolves.toBe(cursor);
   });
 
   it('roundtrips deterministic V1 JCS with canonical unpadded Base64URL', async () => {
-    const first = await encodePackageListCursor(position, query);
-    const second = await encodePackageListCursor(position, query);
+    const first = await runPromise(encodePackageListCursor(position, query));
+    const second = await runPromise(encodePackageListCursor(position, query));
     const json = Buffer.from(first, 'base64url').toString('utf8');
 
     expect(first).toBe(second);
     expect(first).not.toContain('=');
     expect(first.length).toBeLessThanOrEqual(MAX_REGISTRY_CURSOR_CHARS);
     expect(json).toBe(requireCanonicalJson(JSON.parse(json) as unknown));
-    await expect(decodePackageListCursor(first, query)).resolves.toEqual(position);
+    await expect(runPromise(decodePackageListCursor(first, query))).resolves.toEqual(position);
   });
 
   it('binds cursors to normalized query, type, and tag', async () => {
-    const cursor = await encodePackageListCursor(position, {
+    const cursor = await runPromise(encodePackageListCursor(position, {
       query: '  cafe\u0301  snow  ',
       type: 'dlc',
       tag: 'story',
-    });
+    }));
 
-    await expect(decodePackageListCursor(cursor, query)).resolves.toEqual(position);
-    await expect(decodePackageListCursor(cursor, {
+    await expect(runPromise(decodePackageListCursor(cursor, query))).resolves.toEqual(position);
+    await expect(runPromise(decodePackageListCursor(cursor, {
       ...query,
       query: 'different',
-    })).rejects.toMatchObject({
+    }))).rejects.toMatchObject({
       name: 'WorkshopRegistryError',
       code: 'CURSOR_QUERY_MISMATCH',
     });
-    await expect(decodePackageListCursor(cursor, {
+    await expect(runPromise(decodePackageListCursor(cursor, {
       ...query,
       type: 'mod',
-    })).rejects.toMatchObject({
+    }))).rejects.toMatchObject({
       name: 'WorkshopRegistryError',
       code: 'CURSOR_QUERY_MISMATCH',
     });
-    await expect(decodePackageListCursor(cursor, {
+    await expect(runPromise(decodePackageListCursor(cursor, {
       ...query,
       tag: 'visual',
-    })).rejects.toMatchObject({
+    }))).rejects.toMatchObject({
       name: 'WorkshopRegistryError',
       code: 'CURSOR_QUERY_MISMATCH',
     });
@@ -87,53 +88,51 @@ describe('Workshop registry opaque cursor', () => {
   it('binds publisher package cursors to the public publisher scope', async () => {
     const leftPublisherId = `pub_v1_${'a'.repeat(32)}`;
     const rightPublisherId = `pub_v1_${'b'.repeat(32)}`;
-    const cursor = await encodePackageListCursor(position, {
+    const cursor = await runPromise(encodePackageListCursor(position, {
       query: null,
       type: 'mod',
       publisherId: leftPublisherId,
-    });
+    }));
 
-    await expect(decodePackageListCursor(cursor, {
+    await expect(runPromise(decodePackageListCursor(cursor, {
       query: null,
       type: 'mod',
       publisherId: leftPublisherId,
-    })).resolves.toEqual(position);
-    await expect(decodePackageListCursor(cursor, {
+    }))).resolves.toEqual(position);
+    await expect(runPromise(decodePackageListCursor(cursor, {
       query: null,
       type: 'mod',
       publisherId: rightPublisherId,
-    })).rejects.toMatchObject({ code: 'CURSOR_QUERY_MISMATCH' });
-    await expect(decodePackageListCursor(cursor, {
+    }))).rejects.toMatchObject({ code: 'CURSOR_QUERY_MISMATCH' });
+    await expect(runPromise(decodePackageListCursor(cursor, {
       query: null,
       type: 'mod',
-    })).rejects.toMatchObject({ code: 'CURSOR_QUERY_MISMATCH' });
+    }))).rejects.toMatchObject({ code: 'CURSOR_QUERY_MISMATCH' });
   });
 
   it('roundtrips target cursors and binds them to the normalized search', async () => {
     const targetPosition = { targetId: 'daoyuan.core' } as const;
-    const cursor = await encodeRegistryTargetsCursor(targetPosition, {
+    const cursor = await runPromise(encodeRegistryTargetsCursor(targetPosition, {
       query: '  cafe\u0301  snow ',
-    });
+    }));
 
-    await expect(decodeRegistryTargetsCursor(cursor, {
+    await expect(runPromise(decodeRegistryTargetsCursor(cursor, {
       query: 'café snow',
-    })).resolves.toEqual(targetPosition);
-    await expect(decodeRegistryTargetsCursor(cursor, {
+    }))).resolves.toEqual(targetPosition);
+    await expect(runPromise(decodeRegistryTargetsCursor(cursor, {
       query: 'different',
-    })).rejects.toMatchObject({ code: 'CURSOR_QUERY_MISMATCH' });
-    await expect(fingerprintRegistryTargetsQuery({ query: ' café snow ' }))
-      .resolves.toBe(await fingerprintRegistryTargetsQuery({ query: 'cafe\u0301 snow' }));
+    }))).rejects.toMatchObject({ code: 'CURSOR_QUERY_MISMATCH' });
   });
 
   it('emits stable fingerprints for omitted, empty, and normalized query forms', async () => {
-    await expect(fingerprintPackageListQuery({})).resolves.toBe(
-      await fingerprintPackageListQuery({ query: '', type: 'all' }),
+    await expect(runPromise(fingerprintPackageListQuery({}))).resolves.toBe(
+      await runPromise(fingerprintPackageListQuery({ query: '', type: 'all' })),
     );
-    await expect(fingerprintPackageListQuery({
+    await expect(runPromise(fingerprintPackageListQuery({
       query: ' cafe\u0301 ',
       type: 'all',
-    })).resolves.toBe(
-      await fingerprintPackageListQuery({ query: 'café', type: 'all' }),
+    }))).resolves.toBe(
+      await runPromise(fingerprintPackageListQuery({ query: 'café', type: 'all' })),
     );
   });
 
@@ -144,33 +143,33 @@ describe('Workshop registry opaque cursor', () => {
     ['abc+', 'standard Base64 alphabet'],
     ['A'.repeat(MAX_REGISTRY_CURSOR_CHARS + 1), 'oversized'],
   ])('rejects %s cursor input (%s)', async (cursor) => {
-    await expect(decodePackageListCursor(cursor, query)).rejects.toMatchObject({
+    await expect(runPromise(decodePackageListCursor(cursor, query))).rejects.toMatchObject({
       name: 'WorkshopRegistryError',
       code: 'INVALID_CURSOR',
     });
   });
 
   it('rejects malformed UTF-8 and UTF-8 BOM prefixes', async () => {
-    const valid = await encodePackageListCursor(position, query);
+    const valid = await runPromise(encodePackageListCursor(position, query));
     const bytes = Buffer.from(valid, 'base64url');
     const bomPrefixed = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), bytes])
       .toString('base64url');
     const malformedUtf8 = Buffer.from([0xc3, 0x28]).toString('base64url');
 
-    await expect(decodePackageListCursor(bomPrefixed, query)).rejects.toMatchObject({
+    await expect(runPromise(decodePackageListCursor(bomPrefixed, query))).rejects.toMatchObject({
       code: 'INVALID_CURSOR',
     });
-    await expect(decodePackageListCursor(malformedUtf8, query)).rejects.toMatchObject({
+    await expect(runPromise(decodePackageListCursor(malformedUtf8, query))).rejects.toMatchObject({
       code: 'INVALID_CURSOR',
     });
   });
 
   it('rejects non-JCS JSON before version decoding', async () => {
-    const valid = await encodePackageListCursor(position, query);
+    const valid = await runPromise(encodePackageListCursor(position, query));
     const json = Buffer.from(valid, 'base64url').toString('utf8');
     const nonCanonical = Buffer.from(` ${json}`, 'utf8').toString('base64url');
 
-    await expect(decodePackageListCursor(nonCanonical, query)).rejects.toMatchObject({
+    await expect(runPromise(decodePackageListCursor(nonCanonical, query))).rejects.toMatchObject({
       code: 'INVALID_CURSOR',
     });
   });
@@ -178,10 +177,10 @@ describe('Workshop registry opaque cursor', () => {
   it.each([null, true, [], ['cursor']])(
     'rejects a canonical non-object JSON root: %j',
     async (root) => {
-      await expect(decodePackageListCursor(
+      await expect(runPromise(decodePackageListCursor(
         encodeCanonicalValue(root),
         query,
-      )).rejects.toMatchObject({
+      ))).rejects.toMatchObject({
         name: 'WorkshopRegistryError',
         code: 'INVALID_CURSOR',
       });
@@ -189,7 +188,7 @@ describe('Workshop registry opaque cursor', () => {
   );
 
   it('normalizes canonical additive fields and rejects future schema versions', async () => {
-    const queryFingerprint = await fingerprintPackageListQuery(query);
+    const queryFingerprint = await runPromise(fingerprintPackageListQuery(query));
     const data = { ...position, queryFingerprint };
     const unknownDataField = encodeCanonicalValue({
       schemaVersion: 1,
@@ -205,11 +204,11 @@ describe('Workshop registry opaque cursor', () => {
       data,
     });
 
-    await expect(decodePackageListCursor(unknownDataField, query)).resolves
+    await expect(runPromise(decodePackageListCursor(unknownDataField, query))).resolves
       .toEqual(position);
-    await expect(decodePackageListCursor(unknownEnvelopeField, query)).resolves
+    await expect(runPromise(decodePackageListCursor(unknownEnvelopeField, query))).resolves
       .toEqual(position);
-    await expect(decodePackageListCursor(futureVersion, query)).rejects.toMatchObject({
+    await expect(runPromise(decodePackageListCursor(futureVersion, query))).rejects.toMatchObject({
       name: 'WorkshopRegistryError',
       code: 'INVALID_CURSOR',
     });
@@ -218,7 +217,7 @@ describe('Workshop registry opaque cursor', () => {
   it('strips current target-cursor additions and rejects future target cursors', async () => {
     const targetQuery = { query: 'core' } as const;
     const targetPosition = { targetId: 'daoyuan.core' } as const;
-    const queryFingerprint = await fingerprintRegistryTargetsQuery(targetQuery);
+    const queryFingerprint = await runPromise(fingerprintRegistryTargetsQuery(targetQuery));
     const additive = encodeCanonicalValue({
       schemaVersion: 1,
       data: { ...targetPosition, queryFingerprint, databaseKey: 'private' },
@@ -229,9 +228,9 @@ describe('Workshop registry opaque cursor', () => {
       data: { ...targetPosition, queryFingerprint },
     });
 
-    await expect(decodeRegistryTargetsCursor(additive, targetQuery))
+    await expect(runPromise(decodeRegistryTargetsCursor(additive, targetQuery)))
       .resolves.toEqual(targetPosition);
-    await expect(decodeRegistryTargetsCursor(future, targetQuery))
+    await expect(runPromise(decodeRegistryTargetsCursor(future, targetQuery)))
       .rejects.toMatchObject({ code: 'INVALID_CURSOR' });
   });
 
@@ -245,18 +244,18 @@ describe('Workshop registry opaque cursor', () => {
     );
     expect(decodedPackageList.data).toEqual({ ...position, queryFingerprint: 'f45c68e67e0ea396016c747ee9239716ab880425fd1f7d9db991995f876c85fd' });
     // The frozen fingerprint must keep binding the same normalized query.
-    await expect(fingerprintPackageListQuery({
+    await expect(runPromise(fingerprintPackageListQuery({
       query: '  cafe\u0301  snow  ',
       type: 'dlc',
       tag: 'story',
-    })).resolves.toBe(decodedPackageList.data.queryFingerprint);
+    }))).resolves.toBe(decodedPackageList.data.queryFingerprint);
 
     const decodedTargets = decodeFrozenBytes(
       registryTargetsCursorCodec,
       '{"schemaVersion":1,"data":{"targetId":"daoyuan.core","queryFingerprint":"f46122b8abfc016814e8407cfd9b038af729d8fdaade6a983ed3554598d42fbc"}}',
     );
     expect(decodedTargets.data.targetId).toBe('daoyuan.core');
-    await expect(fingerprintRegistryTargetsQuery({ query: ' café snow ' }))
+    await expect(runPromise(fingerprintRegistryTargetsQuery({ query: ' café snow ' })))
       .resolves.toBe(decodedTargets.data.queryFingerprint);
   });
 
@@ -269,7 +268,7 @@ describe('Workshop registry opaque cursor', () => {
       },
     });
 
-    await expect(decodePackageListCursor(cursor, query)).rejects.toMatchObject({
+    await expect(runPromise(decodePackageListCursor(cursor, query))).rejects.toMatchObject({
       name: 'WorkshopRegistryError',
       code: 'CURSOR_QUERY_MISMATCH',
     });

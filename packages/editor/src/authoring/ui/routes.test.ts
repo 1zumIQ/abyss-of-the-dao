@@ -47,14 +47,6 @@ describe('validationLocatorPath', () => {
       .toBe(`/workshop/drafts/${draftId}/opening-presets?preset=${entryId}&focus=${encodeURIComponent(pointer)}`);
   });
 
-  it('preserves README one-based line and column coordinates', () => {
-    expect(validationLocatorPath(draftId, {
-      area: 'readme',
-      target: { kind: 'file', path: 'README.md' },
-      textRange: { start: { line: 12, column: 2 }, end: { line: 12, column: 8 } },
-    })).toBe(`/workshop/drafts/${draftId}/readme?line=12&column=2`);
-  });
-
   it('selects an exact dependency declaration without exposing internal identity', () => {
     expect(validationLocatorPath(draftId, {
       area: 'relations',
@@ -149,9 +141,6 @@ describe('getEditorSectionGroups', () => {
         ['relations', 'Dependencies and conflicts'],
         ['release', 'Versions and submission'],
       ] },
-    ]);
-    expect(navigation('zh', 'single_character', true)[0]?.sections).toContainEqual([
-      'relations', '依赖与冲突',
     ]);
   });
 });

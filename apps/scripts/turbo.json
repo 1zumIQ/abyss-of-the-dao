@@ -7,12 +7,15 @@
     "build": {
       "inputs": [
         "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/.env.preview-origins",
         ".env*",
         "!.env*.example"
       ],
       "env": [
         "CI",
         "DAOYUAN_CI_TOOLCHAIN",
+        "DAOYUAN_PREVIEW_ORIGIN",
+        "DAOYUAN_PREVIEW_SCRIPTS_ORIGIN",
         "DAOYUAN_SCRIPTS_ZONE_ENABLED",
         "DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY",
         "NEXT_PUBLIC_CANONICAL_ORIGIN",
@@ -39,6 +42,7 @@
         "!frozen-fixtures.ts",
         "!knip.workspace.ts",
         "!lint-baseline.json",
+        "!oxlint-overrides.json",
         "!module-boundaries.ts",
         "!e2e/**",
         "!tooling/testing/**",
@@ -48,11 +52,14 @@
         "!vitest*setup.*",
         "!tsconfig.test.json",
         "!tsconfig.e2e.json",
+        "$TURBO_ROOT$/.env.preview-origins",
         ".env*",
         "!.env*.example"
       ],
       "env": [
         "CI",
+        "DAOYUAN_PREVIEW_ORIGIN",
+        "DAOYUAN_PREVIEW_SCRIPTS_ORIGIN",
         "DAOYUAN_SENTRY_SOURCE_MAPS",
         "NODE_ENV",
         "SOURCE_DATE_EPOCH",

@@ -7,7 +7,6 @@ its original language.
 
 [Wiki](https://daoyuan.mayuworld.com) ·
 [Workshop](https://daoyuan.mayuworld.com/workshop) ·
-[Preview](https://preview.example.com) ·
 [Check IP](https://check-ip.mayuworld.com)
 
 Use the [Workshop CLI authoring guide](./docs/operations/workshop-cli-authoring.md)
@@ -174,11 +173,17 @@ Secrets belong to the owning provider or ignored local files.
 
 | Purpose | Preview | Production |
 | --- | --- | --- |
-| Wiki public/auth/canonical | `https://preview.example.com` | `https://daoyuan.mayuworld.com` |
-| Workshop `PUBLIC_SITE_ORIGIN` | `https://preview.example.com` | `https://daoyuan.mayuworld.com` |
-| Scripts public/canonical | `https://preview.example.com` | `https://daoyuan.mayuworld.com` |
-| Scripts asset upstream (Vercel) | `https://preview.scripts.example.com` | `https://scripts.daoyuan.mayuworld.com` |
+| Wiki public/auth/canonical | `DAOYUAN_PREVIEW_ORIGIN` | `https://daoyuan.mayuworld.com` |
+| Workshop `PUBLIC_SITE_ORIGIN` | `DAOYUAN_PREVIEW_ORIGIN` | `https://daoyuan.mayuworld.com` |
+| Scripts public/canonical | `DAOYUAN_PREVIEW_ORIGIN` | `https://daoyuan.mayuworld.com` |
+| Scripts asset upstream (Vercel) | `DAOYUAN_PREVIEW_SCRIPTS_ORIGIN` | `https://scripts.daoyuan.mayuworld.com` |
 | Scripts CDN | `https://cdn.daoyuan.mayuworld.com/scripts/preview/` | `https://cdn.daoyuan.mayuworld.com/scripts/prod/` |
+
+For Preview operations, copy [.env.preview-origins.example](./.env.preview-origins.example)
+to the ignored `.env.preview-origins` at the repository root. Set the Wiki
+origin shared with Workshop and the separate Scripts asset origin. Environment
+variables take precedence. Export `DAOYUAN_PREVIEW_ORIGIN` for the shell
+example below. Local development on loopback needs neither value.
 
 Cloudflare Production ingress routes `/workshop*` directly to Workshop. Wiki has
 no Production `WORKSHOP_ZONE_ORIGIN`; that variable is for loopback
@@ -254,19 +259,31 @@ tsrs owns type correctness and unused TypeScript bindings. File targets and the
 zero-warning threshold remain in place; see
 [native linting](./docs/development/native-linting.md) for the rule split.
 
-Verification's suites run as five cached Turbo tasks, one Vitest project each,
-grouped in `tooling/verification/vitest.config.ts` by the repository files they
-read: `test:unit` (its own modules and the E2E and development helpers it loads
-by path), `test:repo-config` (workspace manifests, boundary registries and
+Verification's suites run as eleven cached Turbo tasks, one Vitest project each,
+grouped in `tooling/verification/vitest.config.ts` by what they read:
+`test:unit` (its own modules and the E2E and development helpers it loads by
+path), `test:repo-config` (workspace manifests, boundary registries and
 TypeScript and ESLint configuration), `test:repo-tasks` (package scripts, hooks
-and Turbo's resolved task graph, which lists every workspace file),
+and Turbo's resolved task graph), `test:repo-runtime` (the Node.js runtime
+guards, the Workers Builds starters and the agent command hook),
+`test:repo-probes` (the workerd and heap-capped suites in each probe owner's
+tests), `test:repo-wiki-suites` (the Wiki browser suites Playwright selects),
 `test:repo-sources` (non-test sources: the import graph, lint resolution, codec
-scans against each workspace's `frozen-fixtures.ts` and tooling scans) and
-`test:repo-docs` (every Markdown link and heading anchor, the documents that
-sources name, the `pnpm` scripts that current instructions name, and the agent
-command hook). Each task's inputs name exactly those files, so an edit to a
-package's source or tests reruns only the tasks that read it. `pnpm check`,
-`pnpm test` and `pnpm check:affected` run all five.
+scans against each workspace's `frozen-fixtures.ts` and tooling scans),
+`test:repo-fixtures` (the E2E cookie auth server and the Auth sources it
+bundles), `test:repo-docs` (every Markdown link and heading anchor and the
+`pnpm` scripts that current instructions name), `test:repo-references` (the
+documents and headings that sources name) and `test:repo-imports` (the import
+closures of the browser suites, the Auth fixture bundles and the unit test
+groups, which read every source those suites load). Each task's inputs name exactly
+those files, so an edit to a package's source or tests reruns only the tasks
+that read it. Turbo's task graph and Markdown link targets depend on which
+paths exist, not on what the files say, so `test:repo-tasks` and
+`test:repo-docs` hash a digest of the repository's path list instead of every
+file. `pnpm check:test` exports it as `DAOYUAN_PATH_INVENTORY`: adding,
+deleting or renaming a file reruns them, editing one does not. Under Turbo
+without the current digest they fail rather than cache a pass under the wrong
+key. `pnpm check`, `pnpm test` and `pnpm check:affected` run all eleven.
 
 `pnpm verify` runs the complete local acceptance gate, also available as
 `pnpm verify:local`. `pnpm test:smoke:native-lint` checks the installed lint and
@@ -293,11 +310,19 @@ others and `pnpm build` writes the default-target Worker there.
 The full gate runs this without an opt-in flag.
 `pnpm test:e2e:wiki-apps` runs the Wiki suite in `e2e/`, Playwright's
 `chromium-mobile` project and then its `@performance-budget` tests in
-`chromium-mobile-performance` on one worker, as E2E's cached `test:wiki-apps`
-task against every zone the development launcher starts. It hashes those
-zones' sources and stylesheets, the launcher, `e2e/` and `playwright.config.ts`,
-so an unchanged branch replays it from cache. Arguments after the command reach Playwright.
-The task always starts its own servers; to test another server, run
+`chromium-mobile-performance` on one worker, as five cached E2E tasks, one
+after another. [`wiki-suites.ts`](./e2e/fixtures/wiki-suites.ts) assigns every
+spec to one task. `test:wiki-fixtures` starts no zone. `test:wiki-pages`,
+`test:wiki-routing` and `test:wiki-layout` each start the Wiki.
+`test:wiki-cross-zone` starts the Wiki, Scripts and Workshop.
+Each hashes its own specs, the sources and stylesheets it loads,
+and, when it starts zones, the launcher, so an unchanged branch replays it from
+cache and a change replays only the suites it reaches. Arguments after the
+command reach Playwright in each suite where they select a test, so
+`pnpm test:e2e:wiki-apps mobile-controls.spec.ts` runs only the fixture suite;
+arguments that select no test fail. Run one whole suite with
+`pnpm exec turbo run test:wiki-pages --filter=@daoyuan/e2e`.
+Each task always starts its own servers; to test another server, run
 `pnpm test:e2e:apps --project=chromium-mobile` with `PLAYWRIGHT_BASE_URL`.
 The local suite includes development environment files in its cache key.
 These projects check behavior, geometry, visible pixels and valid sampling.
@@ -363,10 +388,10 @@ Before a focused package command, run `pnpm verify:runtime` once.
 | UI in a package with capability browser suites | Add `pnpm test:e2e:capabilities` |
 | Character Creator source or its Scripts build | Add `pnpm test:e2e:character-creator` |
 | Workshop review, administration or shell UI | Add `pnpm test:e2e:workshop-composition` |
-| Wiki pages, modals or cross-zone routing | Add `pnpm test:e2e:wiki-apps` (starts every zone; free ports 3000–3004 first) |
+| Wiki pages, modals or cross-zone routing | Add `pnpm test:e2e:wiki-apps` (starts the Wiki, Scripts and Workshop zones; free ports 3000–3004 first) |
 | Tavern host transport | Add `pnpm test:e2e:tavern-transport` |
 | Game version data | The [game version maintenance guide](./docs/operations/maintenance.md) |
-| Markdown only (`docs/`, any `README.md` or `AGENTS.md`, skills) | `pnpm --filter @daoyuan/verification test:repo-docs`. Every other task's inputs exclude `**/README.md`, `**/AGENTS.md` and `**/.claude/**`. The one exception, `apps/wiki/README.md` among the default inputs of the uncached Wiki `test:redis:provider` task, is outside `pnpm check` |
+| Markdown only (`docs/`, any `README.md` or `AGENTS.md`, skills) | `pnpm --filter @daoyuan/verification test:repo-docs`, plus `test:repo-references` when a heading under `docs/` changes. Every other task's inputs exclude `**/README.md`, `**/AGENTS.md` and `**/.claude/**`. The one exception, `apps/wiki/README.md` among the default inputs of the uncached Wiki `test:redis:provider` task, is outside `pnpm check` |
 
 Run the narrowest relevant checks first. Cloudflare is the current default for
 production artifacts, HTTP and browser verification. Changes crossing workspace,
@@ -420,7 +445,7 @@ those sources already passed. Shared verification transit keys exclude upstream
 tests and stylesheets; builds and browser suites hash upstream stylesheets
 through the `stylesheets` chain. Task inputs exclude README files and agent
 instructions (`AGENTS.md`, `CLAUDE.md`, `.claude/`), except those of
-`test:repo-docs`; product Markdown remains an input. App builds, and the Workshop Cloudflare preview suite that builds its
+`test:repo-docs` and `test:repo-references`; product Markdown remains an input. App builds, and the Workshop Cloudflare preview suite that builds its
 Worker, hash their App's ignored env files, which their build tools load:
 `.env*` except the checked-in `.env*.example` templates, plus `.dev.vars*` for
 the Wiki and Workshop Workers. The shared worktree cache therefore never replays
@@ -519,7 +544,7 @@ publish. The commands below are alternatives:
 pnpm -s daoyuan scripts release --channel prod --apply
 
 # Preview
-pnpm -s daoyuan scripts release --channel preview --app-origin https://preview.example.com --apply
+pnpm -s daoyuan scripts release --channel preview --app-origin "${DAOYUAN_PREVIEW_ORIGIN:?}" --apply
 ```
 
 Dry runs and plans are read-only. Every `--apply`, deploy write, release command
@@ -621,6 +646,7 @@ historical readers.
 | [Architecture](./docs/architecture) | Current system specifications and contracts |
 | [Integration guides](./docs/guides) | Public API and Widget usage |
 | [Operations](./docs/operations) | Release, monitoring and maintenance procedures; recorded remote state must be rechecked before acting |
+| [Automated PR review and merge](./docs/automation/pr-review.md) | Shared workflow for parallel review and serial merging |
 | [Development](./docs/development) | Repeatable local and Preview testing workflows |
 | [Feature specifications](./docs/compose/spec) | Retained feature contracts and acceptance boundaries, including completed features |
 | [Decisions](./docs/decisions) | Design rationale, alternatives and amendments; read each status and successor link before applying an older decision |
@@ -633,8 +659,8 @@ supersedes earlier pre-launch reset and reader-removal allowances.
 
 Remove obsolete task checklists and execution records once their useful
 requirements, rationale and verification evidence live with the current owner.
-`test:repo-docs` fails on a link, heading anchor or source reference that a
-removed or moved document leaves behind. Preserve unresolved
+`test:repo-docs` and `test:repo-references` fail on a link, heading anchor or
+source reference that a removed or moved document leaves behind. Preserve unresolved
 acceptance gaps; a local test or build does not establish deployment or device
 acceptance.
 

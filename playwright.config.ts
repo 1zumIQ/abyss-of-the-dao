@@ -6,6 +6,7 @@ import {
   catalogAssetOrigin,
 } from './e2e/fixtures/catalog-asset-origin-address';
 import { onlySelectsStandaloneFixtures } from './e2e/fixtures/standalone-selection';
+import { selectedWikiSuite, type DevelopmentZone } from './e2e/fixtures/wiki-suites';
 
 const builtWiki = process.env.DAOYUAN_E2E_BUILT_WIKI === 'true';
 const ownServers = builtWiki || process.env.DAOYUAN_E2E_OWN_SERVERS === 'true';
@@ -13,7 +14,14 @@ const reuseExistingServer = !ownServers && !process.env.CI;
 const externalBaseUrl = ownServers ? undefined : process.env.PLAYWRIGHT_BASE_URL;
 const baseURL = externalBaseUrl ?? 'http://127.0.0.1:3000';
 const wikiProvider = builtWiki ? 'cloudflare' : ownServers ? undefined : process.env.DAOYUAN_WIKI_PLATFORM_PROVIDER;
-const localWorkshop = ownServers && !builtWiki && process.env.DAOYUAN_E2E_LOCAL_WORKSHOP === 'true';
+// One Wiki suite runs only its specs and starts only the zones they open.
+// Without one, every spec runs against every zone.
+const suite = builtWiki ? undefined : selectedWikiSuite(process.env.DAOYUAN_E2E_SUITE);
+const zones: readonly DevelopmentZone[] = suite?.zones ?? ['wiki', 'workshop', 'scripts', 'check-ip', 'notifications'];
+// CI isolates the suites from external services: a generated session key and,
+// for Workshop, the signed local Worker instead of the development zone.
+const isolated = ownServers && !builtWiki && process.env.DAOYUAN_E2E_LOCAL_WORKSHOP === 'true';
+const localWorkshop = isolated && zones.includes('workshop');
 // Measure the optimized browser bundle. Keep assets and Worker bindings local.
 const builtWikiCommand = [
   'pnpm --filter @daoyuan/wiki seed:wiki-datasets &&',
@@ -23,13 +31,14 @@ const builtWikiCommand = [
   `--var DAOYUAN_ASSET_ORIGIN:${catalogAssetOrigin}`,
   '--var NEXT_PUBLIC_SITE_URL:http://127.0.0.1:3000 --var DAOYUAN_AUTH_ORIGIN:http://127.0.0.1:3000',
 ].join(' ');
-// By default every zone, from the development launcher `pnpm dev` runs. The
-// suite starts it directly, so its Turbo task keys on the zones and the
-// launcher, not on the operations CLI around it.
+// The development launcher `pnpm dev` runs, with only the selected zones.
+// The suite starts it directly, so its Turbo task keys on those zones and
+// the launcher, not on the operations CLI around it.
+const launchedZones = zones.filter((zone) => !(localWorkshop && zone === 'workshop'));
 const webServerCommand = wikiProvider === 'cloudflare'
   ? (builtWiki ? builtWikiCommand : 'pnpm --filter @daoyuan/wiki dev:cloudflare')
   : 'node --import tsx tooling/dev/run-development.ts'
-    + (localWorkshop ? ' --zone=wiki --zone=scripts --zone=check-ip --zone=notifications' : '');
+    + (suite || localWorkshop ? launchedZones.map((zone) => ` --zone=${zone}`).join('') : '');
 
 /**
  * Suites whose evidence the development servers cannot give. Each runs only in
@@ -71,6 +80,7 @@ const mobile = {
   viewport: { width: 390, height: 844 },
 };
 const startsServers = !externalBaseUrl
+  && zones.length > 0
   && !onlySelectsStandaloneFixtures(process.argv.slice(2), `${import.meta.dirname}/e2e`);
 const environmentTags = new RegExp(environmentSuites.map(({ tag }) => tag).join('|'), 'u');
 /** Absolute frame and long-task budgets, measured on an otherwise idle browser. */
@@ -79,6 +89,7 @@ const performanceBudget = /@performance-budget/u;
 export default defineConfig({
   retries,
   testDir: './e2e',
+  ...(suite ? { testMatch: suite.specs.map((spec) => new RegExp(`/e2e/${spec.replaceAll('.', '\\.')}$`, 'u')) } : {}),
   testIgnore: [
     ...(wikiProvider ? [] : ['**/auth/wiki-runtime.spec.ts']),
   ],
@@ -90,7 +101,9 @@ export default defineConfig({
   fullyParallel: false,
   use: {
     baseURL,
-    trace: 'retain-on-failure',
+    // Taking a DOM snapshot for every action (including 1,023 Tab presses)
+    // competes with the browser. Full CI records the diagnostic retry.
+    trace: retries ? 'on-first-retry' : 'retain-on-failure',
   },
   globalSetup: [
     // Specs build their static fixtures through one compiler for the run.
@@ -123,7 +136,7 @@ export default defineConfig({
             DAOYUAN_ASSET_ORIGIN: catalogAssetOrigin,
             // The real anonymous session and cookie-probe routes require a
             // 32-byte key. Generate one just for this isolated test server.
-            ...(localWorkshop ? { DAOYUAN_AUTH_SESSION_SECRET: randomBytes(32).toString('base64') } : {}),
+            ...(isolated ? { DAOYUAN_AUTH_SESSION_SECRET: randomBytes(32).toString('base64') } : {}),
           },
           url: 'http://127.0.0.1:3000/v51',
           reuseExistingServer,
@@ -133,10 +146,13 @@ export default defineConfig({
           // Let the dev launcher forward shutdown to Turbo's zone processes.
           gracefulShutdown: { signal: 'SIGTERM', timeout: 10_000 },
         },
-        // The launcher starts every zone, but the Wiki answers first; specs
-        // that open Workshop or Scripts pages would race their startup. These
-        // entries only wait for each zone behind the Wiki's proxy.
-        ...(wikiProvider ? [] : ['http://127.0.0.1:3000/workshop', 'http://127.0.0.1:3000/scripts/fixture.html']).map((url) => ({
+        // The Wiki answers first; specs that open Workshop or Scripts pages
+        // would race their startup. These entries only wait for each started
+        // zone behind the Wiki's proxy.
+        ...(wikiProvider ? [] : [
+          ...(zones.includes('workshop') ? ['http://127.0.0.1:3000/workshop'] : []),
+          ...(zones.includes('scripts') ? ['http://127.0.0.1:3000/scripts/fixture.html'] : []),
+        ]).map((url) => ({
           command: 'node -e "setInterval(() => {}, 1 << 30)"',
           url,
           reuseExistingServer: true,

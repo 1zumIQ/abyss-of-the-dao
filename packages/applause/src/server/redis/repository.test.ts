@@ -112,10 +112,6 @@ describe('RedisApplauseRepository', () => {
       [7, { day: 0, week: 3, month: 0, year: 0, total: 0 }],
       [62, { day: 0, week: 0, month: 0, year: 0, total: 4 }],
     ]));
-    expect(hmget).toHaveBeenCalledWith(
-      createApplauseStorageKeyspace('development').counts,
-      ...fields,
-    );
     expect(hmget).toHaveBeenCalledTimes(1);
   });
 

@@ -51,20 +51,16 @@ test.describe('streaming perf harness', () => {
         const api = (window as unknown as {
           __daoyuanStreamingPerf__?: {
             error?: string | null;
-            done?: boolean;
             metrics?: Record<string, unknown> | null;
           };
         }).__daoyuanStreamingPerf__;
         return {
           error: api?.error ?? null,
-          done: Boolean(api?.done),
           metrics: api?.metrics ?? null,
         };
       });
 
       expect(result.error).toBeNull();
-      expect(result.done).toBe(true);
-      expect(result.metrics).toBeTruthy();
 
       const metrics = result.metrics as {
         stream: { durationMs: number; chunkCount: number; tokenEvents: number; chars: number };

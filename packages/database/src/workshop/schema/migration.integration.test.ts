@@ -307,7 +307,6 @@ describe('Workshop PostgreSQL foundation', () => {
       where schemaname = 'public'
         and indexname = 'workshop_package_version_workflows_package_created_idx'
     `);
-    expect(indexes.rows).toHaveLength(1);
     expect(indexes.rows[0]?.indexdef).toMatch(
       /\(package_record_id, created_at\)$/u,
     );
@@ -789,19 +788,29 @@ describe('Workshop PostgreSQL foundation', () => {
       delete from workshop_private_image_objects
       where private_object_id = '${privateObjectId}'
     `)).rejects.toMatchObject(guardTriggerRejection('workshop_reject_row_update'));
+  });
 
-    // Stored and reserved bytes may fill the quota exactly.
+  it('keeps usage and the sum of stored and reserved bytes exact beyond product quotas', async () => {
     await database.exec(`
       update workshop_profile_usage
-      set unpublished_private_blob_bytes = 536870911,
+      set unpublished_content_bytes = 9007199254740991,
+          unpublished_private_blob_bytes = 9007199254740990,
           private_blob_reserved_bytes = 1
       where profile_id = '${profileId}';
     `);
-    await expect(database.exec(`
-      update workshop_profile_usage
-      set private_blob_reserved_bytes = 2
-      where profile_id = '${profileId}'
-    `)).rejects.toMatchObject(checkViolation('workshop_profile_usage_private_blob_total_range'));
+    for (const value of [-1, 9007199254740992]) {
+      await expect(database.exec(`
+        update workshop_profile_usage set unpublished_content_bytes = ${value}
+        where profile_id = '${profileId}'
+      `)).rejects.toMatchObject(checkViolation('workshop_profile_usage_unpublished_content_bytes_range'));
+    }
+    for (const [stored, reserved] of [[-1, 1], [1, -1], [9007199254740991, 1], [1, 9007199254740991]]) {
+      await expect(database.exec(`
+        update workshop_profile_usage
+        set unpublished_private_blob_bytes = ${stored}, private_blob_reserved_bytes = ${reserved}
+        where profile_id = '${profileId}'
+      `)).rejects.toMatchObject(checkViolation('workshop_profile_usage_private_blob_total_range'));
+    }
   });
 
   it('reconciles bounded upload reservations and preserves immutable facts', async () => {
@@ -809,6 +818,8 @@ describe('Workshop PostgreSQL foundation', () => {
     const clientRequestId = '01890d57-02d8-7cc1-98a1-123456789ba1';
     const privateObjectId = '01890d57-02d8-7cc1-98a1-123456789ba2';
 
+    // The HTTP source limit is independent of the stored declaration.
+    const declaredBytes = 16 * 1024 * 1024;
     await database.exec(`
       begin;
       insert into workshop_image_upload_intents (
@@ -817,12 +828,12 @@ describe('Workshop PostgreSQL foundation', () => {
         private_object_id, upload_deadline_at
       ) values (
         '${uploadIntentId}', '${clientRequestId}', '${profileId}',
-        '${packageRecordId}', '${draftId}', 'preview', 1024, 'image/png',
-        ${imageUploadPeakReservationBytes(1024)}, '${privateObjectId}',
+        '${packageRecordId}', '${draftId}', 'preview', ${declaredBytes}, 'image/png',
+        ${imageUploadPeakReservationBytes(declaredBytes)}, '${privateObjectId}',
         now() + interval '3 minutes'
       );
       update workshop_profile_usage
-      set private_blob_reserved_bytes = ${imageUploadPeakReservationBytes(1024)},
+      set private_blob_reserved_bytes = ${imageUploadPeakReservationBytes(declaredBytes)},
         updated_at = statement_timestamp()
       where profile_id = '${profileId}';
       commit;
@@ -840,7 +851,7 @@ describe('Workshop PostgreSQL foundation', () => {
       where upload_intent_id = $1
     `, [uploadIntentId]);
     expect(retained.rows).toEqual([{
-      declared_byte_length: 1024,
+      declared_byte_length: declaredBytes,
       declared_media_type: 'image/png',
       admission_seconds: 180,
     }]);
@@ -879,6 +890,21 @@ describe('Workshop PostgreSQL foundation', () => {
         now() + interval '3 minutes 1 second'
       )
     `)).rejects.toMatchObject(checkViolation('workshop_upload_intents_deadline'));
+  });
+
+  it('rejects an unsafe legacy image reservation even when the declared size is exact', async () => {
+    await expect(database.exec(`
+      insert into workshop_image_upload_intents (
+        upload_intent_id, client_request_id, owner_profile_id, package_record_id, draft_id,
+        environment, declared_byte_length, declared_media_type, reserved_bytes,
+        private_object_id, upload_deadline_at
+      ) values (
+        '01890d57-02d8-7cc1-98a1-123456789ba0', '01890d57-02d8-7cc1-98a1-123456789ba1',
+        '${profileId}', '${packageRecordId}', '${draftId}', 'preview',
+        9007199254740991, 'image/png', 9007199254740991 + ${normalizedImageReservationBytes},
+        '01890d57-02d8-7cc1-98a1-123456789ba2', now() + interval '3 minutes'
+      )
+    `)).rejects.toMatchObject(checkViolation('workshop_upload_intents_kind_declared_shape'));
   });
 
   it('shares content-addressed entry-content objects under their own invariants', async () => {
@@ -995,7 +1021,7 @@ describe('Workshop PostgreSQL foundation', () => {
       ) values (
         '01890d57-02d8-7cc1-98a1-123456789c04', '01890d57-02d8-7cc1-98a1-123456789c05',
         '${profileId}', '${packageRecordId}', '${draftId}', 'preview', 'script_entry',
-        ${3 * 1024 * 1024 + 19 + 1}, 'application/json', ${3 * 1024 * 1024 + 19 + 1},
+        9007199254740992, 'application/json', 9007199254740992,
         '01890d57-02d8-7cc1-98a1-123456789c06', now() + interval '3 minutes'
       )
     `)).rejects.toMatchObject(checkViolation('workshop_upload_intents_kind_declared_shape'));
@@ -1178,13 +1204,13 @@ describe('Workshop PostgreSQL foundation', () => {
       uploadIntentId: '01890d57-02d8-7cc1-98a1-123456789c30',
       clientRequestId: '01890d57-02d8-7cc1-98a1-123456789c31',
       privateObjectId: '01890d57-02d8-7cc1-98a1-123456789c32',
-      declaredByteLength: 512,
+      declaredByteLength: 32 * 1024 * 1024,
     };
     await processEntryContentUpload(reuploaded);
     await storeFreshEntryContent({
       ...reuploaded,
       sha256: regexSha256,
-      byteLength: 512,
+      byteLength: reuploaded.declaredByteLength,
     });
     await database.exec(`
       insert into workshop_draft_entry_content_references (

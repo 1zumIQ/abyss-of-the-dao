@@ -5,9 +5,10 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { runCommand } from '@daoyuan/cli/command';
+import { previewOrigin } from '@daoyuan/cli/target';
 import { formatCliFailure } from '@daoyuan/cli/failure';
 import { parse as parseDotenv } from 'dotenv';
-import { readWranglerSource, wranglerTargetEnvironment, wranglerWorkerName } from '@daoyuan/workers-builds/wrangler-source';
+import { readWranglerSource, setPreviewRouteHost, wranglerTargetEnvironment, wranglerWorkerName } from '@daoyuan/workers-builds/wrangler-source';
 import { z } from 'zod';
 
 const projectRoot = resolve(import.meta.dirname, '../..');
@@ -26,7 +27,10 @@ const deploymentInputSchema = z.strictObject({
 type DeploymentTarget = z.infer<typeof deploymentTargetSchema>;
 type DeploymentAction = z.infer<typeof actionSchema>;
 type DeploymentInput = z.infer<typeof deploymentInputSchema>;
-type WranglerEnvironment = Record<string, unknown> & { vars?: Record<string, string> };
+type WranglerEnvironment = Record<string, unknown> & {
+  vars?: Record<string, string>;
+  routes?: { pattern: string }[];
+};
 type WranglerConfig = WranglerEnvironment & {
   main: string;
   alias?: Record<string, string>;
@@ -47,6 +51,21 @@ export function parseDeploymentInput(target: DeploymentTarget, value: unknown): 
 
 function withSessionSecret<T extends WranglerEnvironment>(environment: T, input: DeploymentInput): T {
   return { ...environment, vars: { ...environment.vars, DAOYUAN_AUTH_SESSION_SECRET: input.DAOYUAN_AUTH_SESSION_SECRET } };
+}
+
+/** Use the same Preview route and cookie origin for hosted and operator deployments. */
+export function notificationWranglerConfig(target: DeploymentTarget, root: string) {
+  const source = readWranglerSource(root);
+  if (typeof source.main !== 'string') throw new Error('Wrangler config does not define a Worker entry.');
+  const config = { ...source, main: source.main } as WranglerConfig;
+  if (target === 'preview') {
+    const preview = config.env?.preview;
+    if (!preview) throw new Error('Missing Preview Worker configuration.');
+    const origin = previewOrigin();
+    setPreviewRouteHost(preview.routes, origin);
+    preview.vars = { ...preview.vars, DAOYUAN_AUTH_ORIGIN: origin };
+  }
+  return config;
 }
 
 /** The value becomes a plaintext Worker var, as in Wiki and Workshop, without entering git. */
@@ -123,9 +142,8 @@ export async function runNotificationWrangler(
 ): Promise<NotificationWranglerResult> {
   const root = options.projectRoot ?? projectRoot;
   const input = await readDeploymentInput(target, root);
-  const source = readWranglerSource(root);
-  if (typeof source.main !== 'string') throw new Error('Wrangler config does not define a Worker entry.');
-  const config = materializeWranglerConfig(target, { ...source, main: source.main } as WranglerConfig, input, root);
+  const source = notificationWranglerConfig(target, root);
+  const config = materializeWranglerConfig(target, source, input, root);
   const environment = wranglerTargetEnvironment(source, target);
   const worker = wranglerWorkerName(source, environment);
 

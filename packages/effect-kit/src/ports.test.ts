@@ -1,0 +1,249 @@
+import * as Cause from 'effect/Cause';
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import * as Fiber from 'effect/Fiber';
+import { describe, expect, it } from 'vitest';
+
+import {
+  awaitPort,
+  inTransaction,
+  onDatabase,
+  portStep,
+  promiseFunction,
+  settledPortStep,
+  withLent,
+  type DatabaseExecutor,
+  type TransactionalDatabase,
+} from '@daoyuan/effect-kit/ports';
+import { fork, runPromise } from '@daoyuan/effect-kit/run';
+
+class PortClosed extends Error {
+  readonly code = 'port-closed';
+}
+
+describe('portStep', () => {
+  it('fails with the rejection as raised', async () => {
+    const failure = new PortClosed('closed');
+
+    const error: unknown = await runPromise(portStep(() => Promise.reject(failure))).catch((caught: unknown) => caught);
+
+    expect(error).toBe(failure);
+  });
+
+  it('fails with a synchronous throw of the call and takes a plain value', async () => {
+    const failure = new PortClosed('closed');
+
+    const error: unknown = await runPromise(portStep(() => {
+      throw failure;
+    })).catch((caught: unknown) => caught);
+
+    expect(error).toBe(failure);
+    await expect(runPromise(portStep(() => 'ready'))).resolves.toBe('ready');
+  });
+
+  it('aborts the signal when the step is interrupted', async () => {
+    let seen: AbortSignal | undefined;
+    const fiber = fork(portStep((signal) => {
+      seen = signal;
+      return new Promise<never>(() => {});
+    }));
+    await Promise.resolve();
+
+    await runPromise(Fiber.interrupt(fiber));
+
+    expect(seen?.aborted).toBe(true);
+  });
+});
+
+describe('settledPortStep', () => {
+  it('fails with the rejection or synchronous throw as raised', async () => {
+    const failure = new PortClosed('closed');
+
+    await expect(runPromise(settledPortStep(() => Promise.reject(failure)))).rejects.toBe(failure);
+    await expect(runPromise(settledPortStep(() => {
+      throw failure;
+    }))).rejects.toBe(failure);
+    await expect(runPromise(settledPortStep(() => 'ready'))).resolves.toBe('ready');
+  });
+
+  it('aborts the signal on interruption and waits for the call to settle', async () => {
+    const events: string[] = [];
+    let finish: (() => void) | undefined;
+    const fiber = fork(settledPortStep((signal) => new Promise<void>((resolve) => {
+      signal.addEventListener('abort', () => {
+        events.push('aborted');
+        finish = () => {
+          events.push('settled');
+          resolve();
+        };
+      }, { once: true });
+    })));
+    await Promise.resolve();
+
+    const interrupted = runPromise(Fiber.interrupt(fiber)).then(() => events.push('interrupted'));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(events).toEqual(['aborted']);
+    finish?.();
+    await interrupted;
+
+    expect(events).toEqual(['aborted', 'settled', 'interrupted']);
+  });
+});
+
+describe('awaitPort', () => {
+  it('takes a plain value, a Promise and a thenable as await does', async () => {
+    const thenable: PromiseLike<string> = {
+      then: (onfulfilled) => Promise.resolve('lazy').then(onfulfilled),
+    };
+
+    await expect(runPromise(awaitPort(1))).resolves.toBe(1);
+    await expect(runPromise(awaitPort(Promise.resolve('eager')))).resolves.toBe('eager');
+    await expect(runPromise(awaitPort(thenable))).resolves.toBe('lazy');
+  });
+});
+
+describe('promiseFunction', () => {
+  it('runs the operation for each call', async () => {
+    const double = promiseFunction((value: number) => Effect.succeed(value * 2));
+
+    await expect(double(4)).resolves.toBe(8);
+  });
+});
+
+describe('lent resources', () => {
+  it('runs the operation on the database the executor opens', async () => {
+    const environments: unknown[] = [];
+    const execute: DatabaseExecutor<{ readonly name: string }, string> = (operation, environment) => {
+      environments.push(environment);
+      return operation({ name: 'workshop' });
+    };
+
+    const name = await runPromise(onDatabase(execute, (database) => Effect.succeed(database.name), 'preview'));
+
+    expect(name).toBe('workshop');
+    expect(environments).toEqual(['preview']);
+  });
+
+  it('rolls the transaction back with the failure as raised', async () => {
+    const failure = new PortClosed('closed');
+    const outcomes: string[] = [];
+    const database: TransactionalDatabase<'transaction', { readonly isolation: string }> = {
+      transaction: async (body, config) => {
+        outcomes.push(`begin ${config?.isolation}`);
+        try {
+          const result = await body('transaction');
+          outcomes.push('commit');
+          return result;
+        } catch (error) {
+          outcomes.push('rollback');
+          throw error;
+        }
+      },
+    };
+
+    const error: unknown = await runPromise(
+      inTransaction(database, () => Effect.fail(failure), { isolation: 'serializable' }),
+    ).catch((caught: unknown) => caught);
+
+    expect(error).toBe(failure);
+    expect(outcomes).toEqual(['begin serializable', 'rollback']);
+  });
+
+  it('interrupts the operation and waits for the lender to roll back', async () => {
+    const events: string[] = [];
+    const rollback = gate();
+    const transactions: TransactionalDatabase<'transaction', never> = {
+      transaction: async (body) => {
+        events.push('begin');
+        try {
+          return await body('transaction');
+        } catch (error) {
+          await rollback.opened;
+          events.push('rollback');
+          throw error;
+        }
+      },
+    };
+    const fiber = fork(inTransaction(transactions, () => Effect.never.pipe(
+      Effect.ensuring(Effect.sync(() => events.push('body interrupted'))),
+    )));
+    await settleTasks();
+
+    const interrupted = runPromise(Fiber.interrupt(fiber)).then(() => events.push('interrupt returned'));
+    await settleTasks();
+    expect(events).toEqual(['begin', 'body interrupted']);
+
+    rollback.open();
+    await interrupted;
+    expect(events).toEqual(['begin', 'body interrupted', 'rollback', 'interrupt returned']);
+  });
+
+  it('runs nothing in a callback the lender starts after interruption', async () => {
+    const events: string[] = [];
+    const begin = gate();
+    const transactions: TransactionalDatabase<'transaction', never> = {
+      transaction: async (body) => {
+        await begin.opened;
+        events.push('begin');
+        try {
+          const result = await body('transaction');
+          events.push('commit');
+          return result;
+        } catch (error) {
+          events.push('rollback');
+          throw error;
+        }
+      },
+    };
+    const fiber = fork(inTransaction(transactions, () => Effect.sync(() => events.push('body'))));
+    await settleTasks();
+
+    const interrupted = runPromise(Fiber.interrupt(fiber)).then(() => events.push('interrupt returned'));
+    await settleTasks();
+    begin.open();
+    await interrupted;
+
+    expect(events).toEqual(['begin', 'rollback', 'interrupt returned']);
+  });
+
+  it('keeps a failed cleanup as a defect of the interruption', async () => {
+    const cleanupFailure = new PortClosed('rollback failed');
+    const reported: unknown[] = [];
+    const fiber = fork(withLent(
+      async (use) => {
+        try {
+          return await use('connection');
+        } catch {
+          throw cleanupFailure;
+        }
+      },
+      () => Effect.never,
+    ), { onFailure: (report) => reported.push(report.primary?.error) });
+    await settleTasks();
+
+    await runPromise(Fiber.interrupt(fiber));
+    const exit = await runPromise(Fiber.await(fiber));
+
+    expect(reported).toEqual([cleanupFailure]);
+    expect(Exit.isFailure(exit) && Cause.hasInterrupts(exit.cause)).toBe(true);
+    expect(Exit.isFailure(exit) && exit.cause.reasons.some((reason) => (
+      Cause.isDieReason(reason) && reason.defect === cleanupFailure
+    ))).toBe(true);
+  });
+});
+
+/** A Promise the test opens by hand, standing in for a database round trip. */
+function gate(): Readonly<{ opened: Promise<void>; open: () => void }> {
+  let open = () => {};
+  const opened = new Promise<void>((resolve) => {
+    open = resolve;
+  });
+  return { opened, open };
+}
+
+/** Lets every pending Promise callback and Effect step run. */
+async function settleTasks(): Promise<void> {
+  for (let turn = 0; turn < 5; turn += 1) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+}

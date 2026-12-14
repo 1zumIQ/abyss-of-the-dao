@@ -26,6 +26,7 @@ import {
   updateWorkshopDraftEntry,
   updateWorkshopDraftReadme,
 } from './section-mutations';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const actor: WorkshopActor = {
   profileId: '01890d57-02d8-7cc1-98a1-123456789aaa',
@@ -93,7 +94,7 @@ describe('quick character creation persistence', () => {
       { validationCatalog: createDrizzleWorkshopValidationCatalogPort(() => 'quick-character-test') },
     ));
     expect(ownerBundle).toMatchObject({ section: 'relations', redirectSection: 'basic' });
-    const source = await transaction((tx) => readCurrentDraftSource(tx, created.draftId));
+    const source = await transaction((tx) => runPromise(readCurrentDraftSource(tx, created.draftId)));
     expect(source?.draft).toMatchObject({ dependencies: relations.data.dependencies, conflicts: relations.data.conflicts });
     await expect(transaction((tx) => createWorkshopDraftEntry(admin, tx, {
       schemaVersion: 1,
@@ -103,7 +104,7 @@ describe('quick character creation persistence', () => {
 
   it('persists the wildcard dependency, mode and entry identity, and replays the edited draft', async () => {
     const created = await create();
-    const source = await transaction((tx) => readCurrentDraftSource(tx, created.draftId));
+    const source = await transaction((tx) => runPromise(readCurrentDraftSource(tx, created.draftId)));
     expect(source?.draft.dependencies).toEqual({
       [WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop]: '*',
     });
@@ -120,7 +121,7 @@ describe('quick character creation persistence', () => {
     })));
     const usageBefore = await transaction((tx) => tx.select().from(workshopProfileUsage));
     await expect(create()).resolves.toEqual(created);
-    const reread = await transaction((tx) => readCurrentDraftSource(tx, created.draftId));
+    const reread = await transaction((tx) => runPromise(readCurrentDraftSource(tx, created.draftId)));
     expect(reread?.draft.entries[entryId]).toMatchObject({ content: { injection: { beautyRankings: false }, worldbook: { content: '已编辑的角色正文' } } });
     expect(await transaction((tx) => tx.select().from(workshopProfileUsage))).toEqual(usageBefore);
     const packages = await transaction((tx) => tx.select().from(workshopPackages));
@@ -164,22 +165,22 @@ describe('quick character creation persistence', () => {
 
   it('preserves the only character when callers try collection mutations through ordinary APIs', async () => {
     const created = await create();
-    const source = await transaction((tx) => readCurrentDraftSource(tx, created.draftId));
+    const source = await transaction((tx) => runPromise(readCurrentDraftSource(tx, created.draftId)));
     const entryId = Object.keys(source!.draft.entries)[0]!;
     const address = { draftId: created.draftId, expectedRevision: 0 };
     await expect(transaction((tx) => createWorkshopDraftEntry(actor, tx, {
       schemaVersion: 1, data: { ...address, type: 'character', label: '第二个角色' },
     }))).rejects.toMatchObject({ code: 'DRAFT_DATA_INVALID' });
-    await expect(transaction((tx) => deleteWorkshopDraftEntry(actor, tx, {
+    await expect(transaction((tx) => runPromise(deleteWorkshopDraftEntry(actor, tx, {
       schemaVersion: 1, data: { ...address, entryId },
-    }))).rejects.toMatchObject({ code: 'DRAFT_DATA_INVALID' });
-    await expect(transaction((tx) => convertWorkshopDraftEntry(actor, tx, {
+    })))).rejects.toMatchObject({ code: 'DRAFT_DATA_INVALID' });
+    await expect(transaction((tx) => runPromise(convertWorkshopDraftEntry(actor, tx, {
       schemaVersion: 1, data: { ...address, entryId, targetType: 'worldbook' },
-    }))).rejects.toMatchObject({ code: 'DRAFT_DATA_INVALID' });
+    })))).rejects.toMatchObject({ code: 'DRAFT_DATA_INVALID' });
     await expect(transaction((tx) => updateWorkshopDraftReadme(actor, tx, {
       schemaVersion: 1, data: { ...address, readme: '隐藏页面不能绕过精简编辑约束' },
     }))).rejects.toMatchObject({ code: 'DRAFT_DATA_INVALID' });
-    expect((await transaction((tx) => readCurrentDraftSource(tx, created.draftId)))?.revision).toBe(0);
+    expect((await transaction((tx) => runPromise(readCurrentDraftSource(tx, created.draftId))))?.revision).toBe(0);
   });
 
   it('keeps ordinary creation in full authoring mode', async () => {

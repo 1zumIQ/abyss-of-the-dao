@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'no
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { composeOxlintConfig } from '../lint-config/oxlint.mjs';
 import {
   baselineFileName,
   formatBaseline,
@@ -13,7 +14,13 @@ import {
 } from './baseline.mjs';
 
 /** The rules held to a baseline. Every other rule fails on its first violation. */
-const ratchetRules = ['daoyuan-effect/no-patched-time', 'daoyuan-errors/no-silent-swallow'] as const;
+const ratchetRules = [
+  'daoyuan-effect/no-patched-time',
+  'daoyuan-effect/no-promise-plumbing',
+  'daoyuan-effect/no-timer-seam',
+  'daoyuan-effect/no-try-await',
+  'daoyuan-errors/no-silent-swallow',
+] as const;
 
 const verificationRoot = fileURLToPath(new URL('../', import.meta.url));
 const oxlintBinary = path.join(verificationRoot, 'node_modules/.bin/oxlint');
@@ -52,12 +59,23 @@ export function lintTargets(lintScript: string | undefined): string[] {
   return targets;
 }
 
+/**
+ * A scope that holds a ratchet rule with `baseline: false` has finished with
+ * it: every site there fails, and no baseline may record one, so collection
+ * leaves it out.
+ */
+function holdsWithoutBaseline(setting: RuleSetting): boolean {
+  if (!Array.isArray(setting)) return false;
+  const options = setting[1] as { baseline?: unknown } | undefined;
+  return options?.baseline === false;
+}
+
 function keepRatchetRules(rules: Record<string, RuleSetting> | undefined): Record<string, RuleSetting> {
   const kept: Record<string, RuleSetting> = {};
   for (const [rule, setting] of Object.entries(rules ?? {})) {
     if (!(ratchetRules as readonly string[]).includes(rule)) continue;
     const severity = Array.isArray(setting) ? setting[0] : setting;
-    kept[rule] = severity === 'off' || severity === 0 ? 'off' : ['error', { baseline: false }];
+    kept[rule] = severity === 'off' || severity === 0 || holdsWithoutBaseline(setting) ? 'off' : ['error', { baseline: false }];
   }
   return kept;
 }
@@ -129,7 +147,8 @@ function collectViolations(
   workspaces: readonly WorkspaceLint[],
   sourceConfig = path.join(repoRoot, '.oxlintrc.json'),
 ): Map<string, Baseline> {
-  const source = JSON.parse(readFileSync(sourceConfig, 'utf8')) as OxlintConfig;
+  // The root configuration with every linted workspace's own overrides, as each lint command loads them.
+  const source = composeOxlintConfig(workspaces.map(({ dir }) => dir), repoRoot, sourceConfig) as OxlintConfig;
   // Oxlint resolves override globs and ignores relative to its configuration file.
   const configFile = path.join(repoRoot, `.oxlintrc.lint-baseline-${process.pid}.json`);
   const targets = workspaces.flatMap(({ dir, targets: own }) => own

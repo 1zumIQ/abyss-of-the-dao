@@ -1,3 +1,7 @@
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { openingDirectoryCodec, openingDirectorySchemaV1, type OpeningDirectoryV1 } from '@daoyuan/domain/opening/directory';
 
 import { registryOpeningDirectoryPathnameV1 } from '@daoyuan/domain/registry/authority';
@@ -20,8 +24,10 @@ export function authenticateOpeningDirectoryCanonicalBytes(bytes: Uint8Array, ex
   return authenticateRegistryCanonicalWireBytes({ lineage: 'opening-directory', currentSchemaVersion: 1, schema: openingDirectorySchemaV1, bytes, expectedIdentity, maxCanonicalByteLength: OPENING_DIRECTORY_MAX_CANONICAL_BYTES });
 }
 
-export async function verifyOpeningDirectoryCanonicalBytes(bytes: Uint8Array, expectedIdentity?: Readonly<{sha256: string; byteLength: number}>): Promise<VerifiedOpeningDirectoryV1> {
-  return (await authenticateOpeningDirectoryCanonicalBytes(bytes, expectedIdentity)).decode();
+export function verifyOpeningDirectoryCanonicalBytes(bytes: Uint8Array, expectedIdentity?: Readonly<{sha256: string; byteLength: number}>): Promise<VerifiedOpeningDirectoryV1> {
+  return runPromise(portStep(() => authenticateOpeningDirectoryCanonicalBytes(bytes, expectedIdentity)).pipe(
+    Effect.map((authenticated) => authenticated.decode()),
+  ));
 }
 
 /**
@@ -43,9 +49,10 @@ export function verifyWriterOpeningDirectoryCanonicalBytes(
   });
 }
 
-export async function identifyOpeningDirectory(input: unknown): Promise<VerifiedOpeningDirectoryV1> {
-  const encoded = encodeRegistryCanonicalJson(openingDirectorySchemaV1, input);
-  return verifyOpeningDirectoryCanonicalBytes(encoded.bytes);
+export function identifyOpeningDirectory(input: unknown): Promise<VerifiedOpeningDirectoryV1> {
+  return runPromise(portStep(() => verifyOpeningDirectoryCanonicalBytes(
+    encodeRegistryCanonicalJson(openingDirectorySchemaV1, input).bytes,
+  )));
 }
 
 export function openingDirectoryLocator(directory: VerifiedOpeningDirectoryV1) {

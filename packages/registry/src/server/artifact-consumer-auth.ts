@@ -15,6 +15,9 @@ import {
 import {
   resolveWorkshopDeploymentEnvironment,
 } from '@daoyuan/schema/workshop-runtime-environment';
+import * as Effect from 'effect/Effect';
+
+import { runServerEffect } from '@daoyuan/monitoring/effect';
 
 export type ArtifactConsumerResource = Readonly<{
   method: 'GET' | 'HEAD';
@@ -84,7 +87,12 @@ export function createArtifactConsumerAuthenticator(options: Readonly<{
   dpopVerifier?: ArtifactConsumerDpopVerifier;
   verifyOperator?: ArtifactConsumerOperatorVerifier;
 }> = {}): ArtifactConsumerAuthenticator {
-  return async (request, resource, environment = process.env, verifiedSession) => {
+  const authenticate = Effect.fn('registry.artifact-consumer.authenticate')(function* (
+    request: Request,
+    resource: ArtifactConsumerResource,
+    environment: Readonly<Record<string, string | undefined>>,
+    verifiedSession: Parameters<ArtifactConsumerAuthenticator>[3],
+  ): Effect.fn.Return<Awaited<ReturnType<ArtifactConsumerAuthenticator>>> {
     const subjectConfig = parseConsumerSubjectRuntimeConfigSchema(environment).config;
     if (!subjectConfig) {
       return Object.freeze({ kind: 'unavailable' });
@@ -116,45 +124,57 @@ export function createArtifactConsumerAuthenticator(options: Readonly<{
       return Object.freeze({ kind: 'unavailable', cause });
     }
 
-    try {
-      const session = verifiedSession === undefined
-        ? await readVerifiedAuthSession(request, environment, {
+    const unavailable = (cause: unknown) => Effect.succeed(Object.freeze({ kind: 'unavailable' as const, cause }));
+    const cookie = yield* (verifiedSession === undefined
+      ? Effect.tryPromise({
+          try: () => readVerifiedAuthSession(request, environment, {
             sources: AUTH_SESSION_PRIMARY_WITH_EMBED_FALLBACK,
-          })
-        : verifiedSession;
-      if (session) {
+          }),
+          catch: (cause) => cause,
+        })
+      : Effect.succeed(verifiedSession)
+    ).pipe(
+      Effect.map((session) => {
+        if (!session) return null;
         const subject = derivePseudonymousConsumerSubject(session.principal.subject, subjectConfig);
         return Object.freeze({
-          kind: 'authenticated',
+          kind: 'authenticated' as const,
           principal: Object.freeze({
             subject,
             identifier: identifier(subject, target, subjectConfig.hmacSecret),
-            transport: 'cookie',
+            transport: 'cookie' as const,
           }),
         });
-      }
-    } catch (cause) {
-      return Object.freeze({ kind: 'unavailable', cause });
-    }
+      }),
+      Effect.catchDefect(Effect.fail),
+      Effect.catch(unavailable),
+    );
+    if (cookie) return cookie;
 
     const carriesDpop = request.headers.has('authorization')
       || request.headers.has('dpop');
     if (!carriesDpop) return Object.freeze({ kind: 'unauthenticated' });
     if (!options.dpopVerifier) return Object.freeze({ kind: 'unavailable' });
 
-    try {
-      const result = await options.dpopVerifier(request, resource);
-      if (result.kind !== 'authenticated') return result;
-      return Object.freeze({
-        kind: 'authenticated',
+    const { dpopVerifier } = options;
+    return yield* Effect.tryPromise({
+      try: () => dpopVerifier(request, resource),
+      catch: (cause) => cause,
+    }).pipe(
+      Effect.map((result) => result.kind !== 'authenticated' ? result : Object.freeze({
+        kind: 'authenticated' as const,
         principal: Object.freeze({
           subject: result.subject,
           identifier: identifier(result.subject, target, subjectConfig.hmacSecret),
-          transport: 'dpop',
+          transport: 'dpop' as const,
         }),
-      });
-    } catch (cause) {
-      return Object.freeze({ kind: 'unavailable', cause });
-    }
-  };
+      })),
+      Effect.catchDefect(Effect.fail),
+      Effect.catch(unavailable),
+    );
+  });
+
+  return (request, resource, environment = process.env, verifiedSession) => runServerEffect(
+    authenticate(request, resource, environment, verifiedSession),
+  );
 }

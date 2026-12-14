@@ -1,7 +1,10 @@
 import 'server-only';
 
 import type { RuntimeCache } from '@daoyuan/cache/contracts';
-import { runFailurePhase, runFailurePhaseSync } from '@daoyuan/monitoring/failure-phase';
+import * as Effect from 'effect/Effect';
+
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { runServerEffect, withFailurePhase } from '@daoyuan/monitoring/effect';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import {
@@ -23,6 +26,7 @@ import type {
   AuthenticatedRegistryCurrent,
   MaterializedRegistrySnapshot,
 } from './materialized/registry-reader';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 const DOWNLOAD_RANKING_PROPAGATION_BUDGET_MS = 15_000 as const;
 const DOWNLOAD_RANKING_CACHE_HEADROOM_MS = 4_000 as const;
@@ -195,88 +199,97 @@ export function createDownloadRankingService(options: Readonly<{
     return latest && cacheFresh(latest, registryIdentity, nowMs) ? latest : undefined;
   }
 
-  async function fillSnapshot(
+  const fillSnapshot = Effect.fn('registry.download-rankings.fill-snapshot')(function* (
     key: string,
     registry: MaterializedRegistrySnapshot,
-  ): Promise<DownloadRankingSnapshotDataV2> {
-    const counts = await runFailurePhase('download_counts_snapshot', () => options.counts.readSnapshot());
-    const envelope = runFailurePhaseSync('download_counts_projection', () => (
-      projectSnapshot(registry, counts)
-    ));
+  ): Effect.fn.Return<DownloadRankingSnapshotDataV2, unknown> {
+    const counts = yield* portStep(() => options.counts.readSnapshot()).pipe(
+      withFailurePhase('download_counts_snapshot'),
+    );
+    const envelope = yield* Effect.sync(() => projectSnapshot(registry, counts)).pipe(
+      Effect.catchDefect(Effect.fail),
+      withFailurePhase('download_counts_projection'),
+    );
     const nowMs = now();
     const settled = freshLatest(registry.descriptor.indexSha256, nowMs);
     if (settled && !isNewerSnapshot(envelope.data, settled)) return settled;
     latest = envelope.data;
     if (sharedMaxAgeSeconds(Date.parse(envelope.data.asOf), nowMs) > 0) {
+      const writeCache = Effect.gen(function* () {
+        if (latest !== envelope.data) return;
+        const metadata = cacheMetadata(envelope.data, options.environment, now());
+        if (metadata.sharedMaxAgeSeconds <= 0) return;
+        yield* portStep(() => options.cache.set(key, envelope, {
+          name: 'workshop-artifact-download-rankings',
+          tags: [metadata.cacheTag],
+          ttl: metadata.sharedMaxAgeSeconds,
+        }));
+      }).pipe(
+        Effect.catchDefect(Effect.fail),
+        // A failed cache write never changes a successful authority read;
+        // later reads miss the cache until one write succeeds.
+        Effect.catch((error) => Effect.sync(
+          () => reportDownloadRankingCacheFailure(error, 'write_download_rankings_cache'),
+        )),
+      );
       try {
-        options.background.schedule(async () => {
-          try {
-            if (latest !== envelope.data) return;
-            const metadata = cacheMetadata(envelope.data, options.environment, now());
-            if (metadata.sharedMaxAgeSeconds <= 0) return;
-            await options.cache.set(key, envelope, {
-              name: 'workshop-artifact-download-rankings',
-              tags: [metadata.cacheTag],
-              ttl: metadata.sharedMaxAgeSeconds,
-            });
-          } catch (error) {
-            // A failed cache write never changes a successful authority read;
-            // later reads miss the cache until one write succeeds.
-            reportDownloadRankingCacheFailure(error, 'write_download_rankings_cache');
-          }
-        });
+        options.background.schedule(() => runPromise(writeCache));
       } catch (error) {
         // Scheduling is best effort: this read is already answered.
         reportDownloadRankingCacheFailure(error, 'schedule_download_rankings_cache_write');
       }
     }
     return envelope.data;
-  }
+  });
 
-  async function loadSnapshot(): Promise<DownloadRankingSnapshotRead> {
-    const current = await runFailurePhase('registry_read', options.readCurrent);
+  const loadSnapshot = Effect.fn('registry.download-rankings.load-snapshot')(function* (): Effect.fn.Return<
+    DownloadRankingSnapshotRead,
+    unknown
+  > {
+    const current = yield* portStep(() => options.readCurrent()).pipe(withFailurePhase('registry_read'));
     const registryIdentity = current.indexSha256;
     const served = (snapshot: DownloadRankingSnapshotDataV2, nowMs: number, hit: boolean) => {
       const metadata = cacheMetadata(snapshot, options.environment, nowMs);
       const phase = hit
         ? current.hasVerifiedIndex ? 'download_counts_projection_hit_warm' : 'download_counts_projection_hit_cold'
         : current.hasVerifiedIndex ? 'download_counts_projection_miss_warm' : 'download_counts_projection_miss_cold';
-      return runFailurePhase(phase, () => metadata);
+      return Effect.succeed(metadata).pipe(withFailurePhase(phase));
     };
     let nowMs = now();
     const remembered = freshLatest(registryIdentity, nowMs);
-    if (remembered) return served(remembered, nowMs, true);
+    if (remembered) return yield* served(remembered, nowMs, true);
 
     const key = runtimeCacheKey(options.environment, registryIdentity);
-    let cachedValue: unknown;
-    try {
-      cachedValue = await options.cache.get(key);
-    } catch (error) {
+    const cachedValue = yield* portStep(() => options.cache.get(key)).pipe(
       // Runtime Cache is a disposable read optimization: the read goes on to
       // the authority. Only the cache read itself is reported as one.
-      reportDownloadRankingCacheFailure(error, 'read_download_rankings_cache');
-    }
+      Effect.catch((error) => Effect.sync((): unknown => {
+        reportDownloadRankingCacheFailure(error, 'read_download_rankings_cache');
+        return undefined;
+      })),
+    );
     // The versioned key keeps old disposable entries out of the read path.
     const cached = downloadRankingSnapshotCodec.currentSchema.safeParse(cachedValue);
     nowMs = now();
     if (cached.success && cacheFresh(cached.data.data, registryIdentity, nowMs)) {
       const settled = freshLatest(registryIdentity, nowMs);
-      if (settled && !isNewerSnapshot(cached.data.data, settled)) return served(settled, nowMs, true);
+      if (settled && !isNewerSnapshot(cached.data.data, settled)) return yield* served(settled, nowMs, true);
       latest = cached.data.data;
-      return served(cached.data.data, nowMs, true);
+      return yield* served(cached.data.data, nowMs, true);
     }
 
-    const registry = await runFailurePhase('registry_read', current.loadSnapshot);
+    const registry = yield* portStep(() => current.loadSnapshot()).pipe(withFailurePhase('registry_read'));
     // Another request may have finished its projection while the Index was loading.
     nowMs = now();
     const filled = freshLatest(registryIdentity, nowMs);
-    if (filled) return served(filled, nowMs, false);
+    if (filled) return yield* served(filled, nowMs, false);
 
-    return served(await fillSnapshot(key, registry), now(), false);
-  }
+    const snapshot = yield* fillSnapshot(key, registry);
+    return yield* served(snapshot, now(), false);
+  });
 
   return Object.freeze({
-    async readPage({ pageNumber, pageSize }) {
+    readPage: ({ pageNumber, pageSize }) => runServerEffect(Effect.gen(function* () {
       if (
         !Number.isSafeInteger(pageNumber)
         || pageNumber < 1
@@ -287,7 +300,7 @@ export function createDownloadRankingService(options: Readonly<{
       ) {
         throw new TypeError('Download ranking page is invalid');
       }
-      const cache = await loadSnapshot();
+      const cache = yield* loadSnapshot();
       const offset = (pageNumber - 1) * pageSize;
       const data = downloadRankingPageDataSchemaV1.parse({
         asOf: cache.snapshot.asOf,
@@ -303,9 +316,9 @@ export function createDownloadRankingService(options: Readonly<{
         ),
       });
       return Object.freeze({ data, cache });
-    },
-    async readPackage(packageId) {
-      const cache = await loadSnapshot();
+    })),
+    readPackage: (packageId) => runServerEffect(Effect.gen(function* () {
+      const cache = yield* loadSnapshot();
       const downloadCount = cache.snapshot.visiblePackageCounts[packageId];
       if (downloadCount === undefined) {
         const error = new Error('Registry package is unavailable') as Error & {
@@ -322,8 +335,8 @@ export function createDownloadRankingService(options: Readonly<{
         }),
         cache,
       });
-    },
-    async readPackages(packageIds) {
+    })),
+    readPackages: (packageIds) => runServerEffect(Effect.gen(function* () {
       if (
         packageIds.length < 1
         || packageIds.length > PackageDownloadCountsMaxItems
@@ -333,7 +346,7 @@ export function createDownloadRankingService(options: Readonly<{
       ) {
         throw new TypeError('Package download count selection is invalid');
       }
-      const cache = await loadSnapshot();
+      const cache = yield* loadSnapshot();
       // The current Index decides which packages have a count. A package a
       // browser's pinned, older generation still lists but the current one
       // withdrew is left out of a successful response, never counted as zero.
@@ -350,6 +363,6 @@ export function createDownloadRankingService(options: Readonly<{
         }),
         cache,
       });
-    },
+    })),
   });
 }

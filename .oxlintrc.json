@@ -214,14 +214,6 @@
     },
     {
       "files": [
-        "packages/character-creator/src/**/*.{ts,vue}"
-      ],
-      "rules": {
-        "react/rules-of-hooks": "off"
-      }
-    },
-    {
-      "files": [
         "**/*.{js,jsx,mjs,cjs}"
       ],
       "rules": {
@@ -302,15 +294,29 @@
     },
     {
       "files": [
-        "apps/wiki/src/platform/providers/cloudflare/wiki-datasets.ts",
-        "packages/auth/src/browser/default-adapters.ts",
-        "packages/editor/src/authoring/ui/state/draft-editor-provider.tsx",
-        "packages/effect-kit/src/timer-port.ts",
-        "tooling/daoyuan-ops-cli/src/kernel/testing/fixture-operation.ts",
-        "tooling/daoyuan-ops-cli/src/kernel/testing/scripted-daoyuan.mjs"
+        "apps/*/src/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
+        "packages/*/src/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
+        "tooling/*/src/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
+        "tooling/daoyuan-ops-cli/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
+        "tooling/dev/**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}"
+      ],
+      "excludeFiles": [
+        "packages/effect-kit/**",
+        "**/*.test.{js,jsx,mjs,ts,tsx,mts,cts}",
+        "**/*.spec.{js,jsx,mjs,ts,tsx,mts,cts}",
+        "**/*.bench.ts",
+        "**/__fixtures__/**",
+        "**/__tests__/**",
+        "apps/*/src/**/testing/**",
+        "packages/*/src/**/testing/**",
+        "tooling/*/src/**/testing/**",
+        "packages/character-creator/src/**/fixtures/**"
       ],
       "rules": {
-        "daoyuan-effect/no-raw-timers": "off"
+        "daoyuan-effect/no-timer-seam": ["error", { "baseline": false }],
+        "daoyuan-effect/no-promise-plumbing": ["error", { "baseline": false }],
+        "daoyuan-effect/no-try-await": ["error", { "baseline": false }],
+        "daoyuan-effect/no-async-outside-effect": "error"
       }
     }
   ],

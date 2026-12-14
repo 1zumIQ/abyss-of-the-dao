@@ -20,9 +20,11 @@
   "dependencies": {
     "@daoyuan/content": "workspace:*",
     "@daoyuan/data": "workspace:*",
+    "@daoyuan/effect-kit": "workspace:*",
     "@daoyuan/schema": "workspace:*",
     "@daoyuan/search": "workspace:*",
     "@daoyuan/webmcp": "workspace:*",
+    "effect": "catalog:",
     "react": "catalog:",
     "remark-parse": "catalog:",
     "remark-stringify": "catalog:",

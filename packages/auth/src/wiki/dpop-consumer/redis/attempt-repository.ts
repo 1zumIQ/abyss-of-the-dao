@@ -1,5 +1,9 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import {
   DAOYUAN_WIKI_LEGAL_VERSION,
   boundDpopAttemptCodec,
@@ -168,31 +172,33 @@ export class RedisDpopAttemptRepository implements DpopAttemptRepository {
     );
   }
 
-  async claim(attemptId: string, claimDigest: string): Promise<BoundDpopAttemptEnvelope | null> {
-    return decodeClaimedAttempt(await this.claimScript.execute(
+  claim(attemptId: string, claimDigest: string): Promise<BoundDpopAttemptEnvelope | null> {
+    return runPromise(portStep(() => this.claimScript.execute(
       [this.attemptKey(attemptId), this.claimKey(attemptId)],
       [attemptId, DAOYUAN_WIKI_LEGAL_VERSION, secretDigestSchema.parse(claimDigest)],
-    ));
+    )).pipe(Effect.map(decodeClaimedAttempt)));
   }
 
-  async complete(
+  complete(
     attempt: BoundDpopAttemptEnvelope,
     result: DpopAttemptCompletion,
   ): Promise<boolean> {
-    const binding = boundDpopAttemptCodec.decode(attempt);
-    const completion = completionSchema.parse(result);
-    return didTransition(await this.completeScript.execute(
-      [this.attemptKey(binding.data.attemptId)],
-      [JSON.stringify(binding), JSON.stringify(completion)],
-    ));
+    return runPromise(portStep(() => {
+      const binding = boundDpopAttemptCodec.decode(attempt);
+      const completion = completionSchema.parse(result);
+      return this.completeScript.execute(
+        [this.attemptKey(binding.data.attemptId)],
+        [JSON.stringify(binding), JSON.stringify(completion)],
+      );
+    }).pipe(Effect.map(didTransition)));
   }
 
-  async read(attemptId: string): Promise<DpopAttemptState | null> {
-    return decodeState(await this.store.get(this.attemptKey(attemptId)));
+  read(attemptId: string): Promise<DpopAttemptState | null> {
+    return runPromise(portStep(() => this.store.get(this.attemptKey(attemptId))).pipe(Effect.map(decodeState)));
   }
 
-  async consume(attemptId: string): Promise<DpopAttemptState | null> {
-    return decodeState(await this.store.getAndDelete(this.attemptKey(attemptId)));
+  consume(attemptId: string): Promise<DpopAttemptState | null> {
+    return runPromise(portStep(() => this.store.getAndDelete(this.attemptKey(attemptId))).pipe(Effect.map(decodeState)));
   }
 
   private attemptKey(attemptId: string): string {

@@ -6,7 +6,7 @@ export default {
     grouping: 'file',
   },
   allowedEdges: {
-    'cache.cloudflare': ['cache.contracts'],
+    'cache.cloudflare': ['cache.contracts', 'effect-kit.ports', 'effect-kit.run'],
   },
   srcTopLevelRoots: ['packages/cache/src'],
   strictSourceRoots: ['packages/cache/src'],

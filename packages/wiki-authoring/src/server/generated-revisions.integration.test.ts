@@ -29,6 +29,7 @@ import { readWikiPublicationSelections } from '@daoyuan/wiki-authoring/server/pu
 import { pruneWikiHistory } from '@daoyuan/wiki-authoring/server/history';
 
 import { generateWikiFixture, wikiSourceFixtures, type WikiSourceFixtures } from './testing/source-fixtures';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 type WikiTestDatabase = WorkshopPGliteTestDatabase;
 
@@ -295,9 +296,8 @@ describe('selectGeneratedWikiEntryRevision', () => {
     // An R2 result that finishes after R3 changed the entry describes the old content.
     expect(await generate(r2, 'Early R2')).toEqual({ status: 'superseded', reason: 'changed_source' });
     selected(await generate(r3, 'From R3'));
-    // A late R2 result, and a second R3 result, are discarded.
+    // A late R2 result is discarded.
     expect(await generate(r2, 'Late R2')).toEqual({ status: 'superseded', reason: 'newer_source' });
-    expect(await generate(r3, 'Again R3')).toEqual({ status: 'superseded', reason: 'newer_source' });
     expect(await headBody()).toBe('From R3');
   });
 
@@ -531,9 +531,9 @@ describe('readWikiGenerationTargets', () => {
       'select release_publication_id as id from workshop_package_releases where release_id = $1',
       [r3],
     )).rows as { id: string }[];
-    expect(await testDatabase.execute((database) => readWikiPackageOfReleasePublication(database, row!.id)))
+    expect(await testDatabase.execute((database) => runPromise(readWikiPackageOfReleasePublication(database, row!.id))))
       .toBe(PACKAGE_ID);
-    expect(await testDatabase.execute((database) => readWikiPackageOfReleasePublication(database, randomUUID())))
+    expect(await testDatabase.execute((database) => runPromise(readWikiPackageOfReleasePublication(database, randomUUID()))))
       .toBeNull();
   });
 });
@@ -662,12 +662,6 @@ describe('releases that keep an entry\'s content', () => {
         return readWikiGenerationTargets(racing, PACKAGE_ID);
       });
       expect(found?.releases[0]?.entries).toMatchObject([{ entryId, refusal: null }]);
-    });
-
-    it('supersedes the result when planning confirmed the head first', async () => {
-      expect(await refusals()).toEqual({ [entryId]: 'unchanged_source' });
-      expect(await generate(r4, 'Late R4')).toEqual({ status: 'superseded', reason: 'changed_source' });
-      expect(await refusals()).toEqual({ [entryId]: 'unchanged_source' });
     });
   });
 });

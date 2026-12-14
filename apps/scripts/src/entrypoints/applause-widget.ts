@@ -4,12 +4,14 @@ import {
 } from '@daoyuan/content/versioning';
 import { initializeDaoyuanApplauseWidget } from '@daoyuan/applause/widget';
 
-void initializeDaoyuanApplauseWidget({
+const initialized = initializeDaoyuanApplauseWidget({
   versionPolicy: {
     defaultVersion: DEFAULT_VERSION_KEY,
     normalizeVersion: normalizeVersionKey,
   },
-}).catch((error: unknown) => {
+});
+// oxlint-disable-next-line daoyuan-effect/no-promise-plumbing -- the widget entry bundles no Effect, like the widget it loads
+void initialized.catch((error: unknown) => {
   console.error('[daoyuan-applause] Failed to initialize.', error);
 });
 

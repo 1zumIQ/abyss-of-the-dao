@@ -6,6 +6,7 @@ import {
   type DpopConsumerReplayPort,
 } from '@daoyuan/auth/server/dpop-consumer';
 import type { AuthEnvironment } from '@daoyuan/auth/session/config';
+import * as Effect from 'effect/Effect';
 import { matchConsumerPolicyResource } from './consumer-policy';
 
 type DpopVerifierConfig = Readonly<{
@@ -38,12 +39,12 @@ export type DpopConsumerAuthentication =
   | { kind: 'unauthorized' }
   | ({ kind: 'unavailable' } & DpopSecurityFailure);
 
-export async function authenticateDpopConsumerRequest(
+export const authenticateDpopConsumerRequest = Effect.fn('auth.authenticate-dpop-consumer-request')(function* (
   request: Request,
   config: DpopVerifierConfig,
   replay: DpopConsumerReplayPort,
-  now = new Date(),
-): Promise<DpopConsumerAuthentication> {
+  now: Date = new Date(),
+): Effect.fn.Return<DpopConsumerAuthentication, unknown> {
   let requestUrl: URL;
   try {
     requestUrl = new URL(request.url);
@@ -55,7 +56,7 @@ export async function authenticateDpopConsumerRequest(
     `${requestUrl.pathname}${requestUrl.search}`,
   );
   if (!policy) return { kind: 'unauthorized' };
-  const authentication = await authenticateSharedDpopConsumerRequest(request, {
+  const authentication = yield* authenticateSharedDpopConsumerRequest(request, {
     policy,
     tokenConfig: config,
     publicOrigin: config.authOrigin,
@@ -77,4 +78,4 @@ export async function authenticateDpopConsumerRequest(
     subject: authentication.subject,
     policyId: authentication.policyId,
   };
-}
+});

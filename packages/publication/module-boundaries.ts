@@ -41,6 +41,8 @@ export default {
       'i18n.core',
     ],
     'publication.workflow': [
+      'effect-kit.ports',
+      'effect-kit.run',
       'monitoring.tracing',
       'publication.domain',
       'publication.server',
@@ -48,6 +50,7 @@ export default {
       'workshop-observability.server',
     ],
     'publication.server': [
+      'effect-kit.ports',
       'effect-kit.run',
       'content.workshop-identity',
       'domain.entry-content.resource',

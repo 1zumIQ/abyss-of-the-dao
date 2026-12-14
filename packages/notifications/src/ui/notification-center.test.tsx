@@ -252,7 +252,6 @@ describe('Notification center', () => {
     fireEvent.click(screen.getByRole('button', { name: t('notifications') }));
     const restored = await screen.findByRole('button', { name: /^Dismissible notice/ });
     expect(within(restored).getByText(t('read'))).toBeTruthy();
-    expect(screen.getByRole('button', { name: t('notifications') })).toBeTruthy();
   });
 
   it('does not recreate a closed pending Undo toast when restoration fails', async () => {

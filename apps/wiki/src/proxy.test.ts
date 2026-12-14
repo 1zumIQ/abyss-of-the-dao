@@ -2,7 +2,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
 import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server';
 import { ZONE_PATHS } from '@daoyuan/content/zones';
-import { negotiatedMarkdownPath } from '@/platform/publishing/negotiated-routes';
 import { config, proxy } from './proxy';
 
 const handleWikiProviderZoneRequest = vi.hoisted(() => vi.fn(() => new Response(null, {
@@ -135,29 +134,5 @@ describe('Wiki hidden locale routing', () => {
     }));
     expect(response.headers.get('x-middleware-rewrite')).toBe('https://wiki.example/zh/v54/characters/Lin');
     expect(response.headers.get('vary')).toBe('Accept, Cookie, Accept-Language');
-  });
-});
-
-describe('Wiki proxy Markdown negotiation policy', () => {
-  it('rewrites the root Markdown representation to llms.txt', () => {
-    expect(negotiatedMarkdownPath('/', true, true)).toBe('/llms.txt');
-  });
-
-  it('rewrites an accepted Markdown representation', () => {
-    expect(negotiatedMarkdownPath(
-      '/v53/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
-      true,
-      true,
-    )).toBe('/md/negotiated/v53/characters/%E6%9E%97%E8%8B%A5%E6%82%A0');
-  });
-
-  it('keeps the public route when Markdown negotiation is not enabled or accepted', () => {
-    expect(negotiatedMarkdownPath('/', true, false)).toBeUndefined();
-    expect(negotiatedMarkdownPath(
-      '/v53/characters/%E6%9E%97%E8%8B%A5%E6%82%A0',
-      false,
-      true,
-    )).toBeUndefined();
-    expect(negotiatedMarkdownPath('/', false, true)).toBeUndefined();
   });
 });

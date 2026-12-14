@@ -184,8 +184,8 @@ describe('Workshop authoring Draft diff HTTP handler', () => {
   });
 
   it('projects near-limit full bodies away before API and RSC budgets', async () => {
-    const addedBody = `ENTRY_ADDED_SECRET_${'a'.repeat(900_000)}`;
-    const removedBody = `ENTRY_REMOVED_SECRET_${'b'.repeat(900_000)}`;
+    const addedBody = `ENTRY_ADDED_SECRET_${'a'.repeat(3_000_000)}`;
+    const removedBody = `ENTRY_REMOVED_SECRET_${'b'.repeat(3_000_000)}`;
     const changedBefore = `ENTRY_BEFORE_SECRET_${'c'.repeat(450_000)}`;
     const changedAfter = `ENTRY_AFTER_SECRET_${'d'.repeat(450_000)}`;
     const readmeBody = `README_BODY_SECRET_${'界'.repeat(300_000)}`;
@@ -508,9 +508,6 @@ describe('Workshop authoring Draft diff HTTP handler', () => {
         truncated: true,
       },
     });
-    expect(flattenedPointers).toHaveLength(
-      WORKSHOP_AUTHORING_DIFF_VISIBLE_LIMITS.entryFieldChanges,
-    );
     expect(flattenedPointers).toEqual(
       entries.flatMap((entry) => entry.fields.map((field) => field.pointer)).slice(
         0,
@@ -534,7 +531,7 @@ describe('Workshop authoring Draft diff HTTP handler', () => {
 
   it('bounds JSON-escaped control characters before browser serialization', () => {
     const escapedScalar = '\u0000'.repeat(
-      WORKSHOP_AUTHORING_DIFF_VISIBLE_LIMITS.metadataValueBytes,
+      WORKSHOP_AUTHORING_DIFF_VISIBLE_LIMITS.metadataValueBytes * 3,
     );
     const escapedLabel = '\u0000'.repeat(256);
     const packageChanges = Array.from(

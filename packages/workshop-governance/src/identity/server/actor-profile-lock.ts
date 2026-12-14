@@ -4,6 +4,8 @@ import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { WORKSHOP_PROFILE_ROW_LOCK, workshopPublisherProfiles } from '@daoyuan/database/workshop/schema';
 import { asc, inArray } from 'drizzle-orm';
+import * as Effect from 'effect/Effect';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import { readWorkshopCurrentActor } from './drizzle-read-only-profile-persistence';
 
@@ -14,23 +16,23 @@ import { readWorkshopCurrentActor } from './drizzle-read-only-profile-persistenc
  * capability against this actor. Returns null when the actor's row no longer
  * matches; the other Profile's existence is the caller's to judge.
  */
-export async function lockWorkshopActorWithProfile(
+export const lockWorkshopActorWithProfile = Effect.fn('governance.lock-workshop-actor-with-profile')(function* (
   transaction: WorkshopDatabaseTransaction,
   actor: Pick<WorkshopActor, 'profileId' | 'publisherId'>,
   otherProfileId: string | null,
-): Promise<Readonly<{ actor: WorkshopActor; otherProfileFound: boolean }> | null> {
-  const profiles = await transaction.select({
+): Effect.fn.Return<Readonly<{ actor: WorkshopActor; otherProfileFound: boolean }> | null, unknown> {
+  const profiles = yield* awaitPort(transaction.select({
     profileId: workshopPublisherProfiles.profileId,
     publisherId: workshopPublisherProfiles.publisherId,
     status: workshopPublisherProfiles.status,
   }).from(workshopPublisherProfiles).where(inArray(
     workshopPublisherProfiles.profileId,
     otherProfileId === null ? [actor.profileId] : [actor.profileId, otherProfileId],
-  )).orderBy(asc(workshopPublisherProfiles.profileId)).for(WORKSHOP_PROFILE_ROW_LOCK);
+  )).orderBy(asc(workshopPublisherProfiles.profileId)).for(WORKSHOP_PROFILE_ROW_LOCK));
   const actorProfile = profiles.find(({ profileId }) => profileId === actor.profileId);
   if (actorProfile?.publisherId !== actor.publisherId) return null;
   return Object.freeze({
-    actor: await readWorkshopCurrentActor(transaction, actorProfile),
+    actor: yield* readWorkshopCurrentActor(transaction, actorProfile),
     otherProfileFound: profiles.some(({ profileId }) => profileId === otherProfileId),
   });
-}
+});

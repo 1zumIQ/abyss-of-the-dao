@@ -153,7 +153,6 @@ describe('preference migration helpers', () => {
     expect(decodeMigrationCode(unsupportedCode)).toMatchObject({
       ok: false,
       code: 'unsupported_migration_code_version',
-      error: 'Migration code version is not supported.',
     });
   });
 

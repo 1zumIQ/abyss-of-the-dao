@@ -16,7 +16,10 @@ import type {
   MaterializedRegistrySnapshot,
 } from './registry-reader';
 
+import * as Effect from 'effect/Effect';
+
 import type { EffectRunner } from '@daoyuan/effect-kit/run';
+import { runServerEffect } from '@daoyuan/monitoring/effect';
 
 import { createColdReadLeases } from './cold-read-lease';
 
@@ -77,7 +80,8 @@ export function createMaterializedOpeningDirectoryReader(options: Readonly<{
   // leases of directories being read cold. Each request reads and verifies with
   // its own I/O, so a canceled request cannot strand another.
   const verifiedDirectories = new Map<string, VerifiedOpeningDirectoryV1>();
-  const coldReads = createColdReadLeases({ runner: options.runner });
+  const coldReads = createColdReadLeases();
+  const runOptions = options.runner === undefined ? {} : { runner: options.runner };
 
   function remember(sha256: string, directory: VerifiedOpeningDirectoryV1): void {
     verifiedDirectories.delete(sha256);
@@ -96,62 +100,75 @@ export function createMaterializedOpeningDirectoryReader(options: Readonly<{
     }
   }
 
-  return async () => {
-    let snapshot: MaterializedRegistrySnapshot;
-    try {
-      snapshot = await options.loadSnapshot();
-    } catch (cause) {
-      throw new MaterializedOpeningDirectoryReadError('unavailable', { cause });
-    }
-    assertFresh(snapshot);
-    if (snapshot.index.openingDirectory === null) {
-      throw new MaterializedOpeningDirectoryReadError('incompatible');
-    }
-    let locator;
-    let directoryUrl: string;
-    try {
-      locator = registryOpeningDirectoryLocatorSchemaV1.parse(snapshot.index.openingDirectory);
-      const base = registryContentBaseUrlSchema.parse(snapshot.descriptor.contentBaseUrl);
-      directoryUrl = new URL(locator.pathname, base).toString();
-      if (directoryUrl !== `${base}${locator.pathname}`) throw new TypeError('Invalid locator');
-    } catch (cause) {
-      throw new MaterializedOpeningDirectoryReadError('invalid-directory', { cause });
-    }
+  const unavailable = (cause: unknown) => new MaterializedOpeningDirectoryReadError('unavailable', { cause });
 
-    const { sha256 } = locator;
-    const directory = await coldReads.read(sha256, () => verifiedDirectories.get(sha256), async () => {
-      let bytes: Uint8Array;
-      try {
-        bytes = await options.fetchBytes(directoryUrl, {
-          cache: 'force-cache', expectedByteLength: locator.byteLength,
-        });
-      } catch (cause) {
-        throw new MaterializedOpeningDirectoryReadError('unavailable', { cause });
-      }
-      try {
-        const authenticated = await authenticateOpeningDirectoryCanonicalBytes(bytes, locator);
+  const verifyDirectory = Effect.fn('registry.materialized.verify-opening-directory')(function* (
+    directoryUrl: string,
+    locator: Readonly<{ sha256: string; byteLength: number }>,
+  ): Effect.fn.Return<VerifiedOpeningDirectoryV1, MaterializedOpeningDirectoryReadError> {
+    const bytes = yield* Effect.tryPromise({
+      try: () => options.fetchBytes(directoryUrl, {
+        cache: 'force-cache', expectedByteLength: locator.byteLength,
+      }),
+      catch: unavailable,
+    });
+    return yield* Effect.tryPromise({
+      try: () => authenticateOpeningDirectoryCanonicalBytes(bytes, locator),
+      catch: (cause) => cause,
+    }).pipe(
+      Effect.map((authenticated) => {
         // The digest was the last await: reuse a directory another request
         // settled meanwhile, or decode and remember it in one synchronous run.
-        const settled = verifiedDirectories.get(sha256);
+        const settled = verifiedDirectories.get(locator.sha256);
         if (settled) return settled;
         const verified = authenticated.decode();
-        remember(sha256, verified);
+        remember(locator.sha256, verified);
         return verified;
-      } catch (error) {
-        throw new MaterializedOpeningDirectoryReadError(
-          error instanceof UnsupportedRegistryWireSchemaVersionError
-            ? 'incompatible' : 'invalid-directory',
-          { cause: error },
-        );
-      }
+      }),
+      Effect.catchDefect(Effect.fail),
+      Effect.mapError((error) => new MaterializedOpeningDirectoryReadError(
+        error instanceof UnsupportedRegistryWireSchemaVersionError
+          ? 'incompatible' : 'invalid-directory',
+        { cause: error },
+      )),
+    );
+  });
+
+  const read = Effect.fn('registry.materialized.read-opening-directory')(function* (): Effect.fn.Return<
+    string,
+    unknown
+  > {
+    const snapshot = yield* Effect.tryPromise({ try: () => options.loadSnapshot(), catch: unavailable });
+    assertFresh(snapshot);
+    if (snapshot.index.openingDirectory === null) {
+      return yield* Effect.fail(new MaterializedOpeningDirectoryReadError('incompatible'));
+    }
+    const { locator, directoryUrl } = yield* Effect.try({
+      try: () => {
+        const parsed = registryOpeningDirectoryLocatorSchemaV1.parse(snapshot.index.openingDirectory);
+        const base = registryContentBaseUrlSchema.parse(snapshot.descriptor.contentBaseUrl);
+        const url = new URL(parsed.pathname, base).toString();
+        if (url !== `${base}${parsed.pathname}`) throw new TypeError('Invalid locator');
+        return { locator: parsed, directoryUrl: url };
+      },
+      catch: (cause) => new MaterializedOpeningDirectoryReadError('invalid-directory', { cause }),
     });
+
+    const { sha256 } = locator;
+    const directory = yield* coldReads.read(
+      sha256,
+      () => verifiedDirectories.get(sha256),
+      verifyDirectory(directoryUrl, locator),
+    );
     // Every read, cached or not, checks the directory against its own snapshot.
     if (directory.identity.byteLength !== locator.byteLength) {
-      throw new MaterializedOpeningDirectoryReadError('invalid-directory');
+      return yield* Effect.fail(new MaterializedOpeningDirectoryReadError('invalid-directory'));
     }
     assertCurrentDirectorySources(snapshot, directory);
     assertFresh(snapshot);
     remember(sha256, directory);
     return directory.identity.canonicalJson;
-  };
+  }, Effect.catchDefect(Effect.fail));
+
+  return () => runServerEffect(read(), runOptions);
 }

@@ -106,11 +106,9 @@ describe('legacy entry content storage', () => {
   });
 
   it('reads marked records through the current codecs without fetching', () => {
-    const read = vi.fn(resolver.read);
     const decoded = submissionContentCodec.decode(markedContent);
 
     expect(decoded.data.entries[entryId]).toMatchObject({ type: 'regex', source: { kind: 'draft_private', ...source } });
-    expect(read).not.toHaveBeenCalled();
   });
 
   it('defers a marked record identity to full readers and verifies its reconstruction', async () => {

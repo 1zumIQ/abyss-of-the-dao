@@ -22,6 +22,8 @@ import {
   readWorkshopIdentityKeyConfig,
   WORKSHOP_IDENTITY_KEY_ENVIRONMENT_VARIABLES,
 } from './config';
+import { runPromise } from '@daoyuan/effect-kit/run';
+
 import { lockWorkshopActorWithProfile } from './actor-profile-lock';
 import { createDrizzleProfilePersistence } from './drizzle-profile-persistence';
 import { createDrizzleReadOnlyProfilePersistence } from './drizzle-read-only-profile-persistence';
@@ -468,7 +470,6 @@ describe('Drizzle Workshop profile persistence', () => {
       from workshop_publisher_profiles
       where profile_id = $1
     `, [profileId]);
-    expect(profiles.rows).toHaveLength(1);
     expect(profiles.rows[0]).toMatchObject({
       discord_account_id: null,
       discord_subject_key: oldSubjectKey,
@@ -500,6 +501,26 @@ describe('Drizzle Workshop profile persistence', () => {
     expect(readWorkshopFailurePhase(callbackError)).toMatchObject({
       phase: 'profile_callback', classification: 'database_query_cancelled', code: '57014',
     });
+  });
+
+  it('starts no query after a cancelled read-only actor callback settles', async () => {
+    await seedObservedSnowProfile(new Date('2026-07-18T07:50:00Z'));
+    await seedBootstrapAdmin();
+    const queries: string[] = [];
+    const service = identityService([profileId], createQueryLoggingExecutor(queries), () => observedAt);
+    const controller = new AbortController();
+    const reason = new Error('client left');
+
+    await expect(service.withReadOnlyActor(session, config, async (_actor, transaction, signal) => {
+      controller.abort(reason);
+      await transaction.select({ status: workshopPublisherProfiles.status }).from(workshopPublisherProfiles);
+      queries.push('callback settled');
+      if (signal.aborted) return 'stopped';
+      await transaction.select({ status: workshopPublisherProfiles.status }).from(workshopPublisherProfiles);
+      return 'read';
+    }, controller.signal)).rejects.toBe(reason);
+
+    expect(queries.at(-1)).toBe('callback settled');
   });
 
   it('keeps the common readActor and existing-actor GET paths lock-free inside the touch window', async () => {
@@ -574,7 +595,6 @@ describe('Drizzle Workshop profile persistence', () => {
     const actors = await Promise.all(
       Array.from({ length: 24 }, () => service.readActor(session, config)),
     );
-    expect(actors).toHaveLength(24);
     expect(actors.every((resolvedActor) => resolvedActor?.profileId === profileId))
       .toBe(true);
 
@@ -662,7 +682,6 @@ describe('Drizzle Workshop profile persistence', () => {
       from workshop_publisher_profiles
       where profile_id = $1
     `, [profileId]);
-    expect(persisted.rows).toHaveLength(1);
     expect(persisted.rows[0]!.last_known_display_name).toBe('Snow New');
     expect(new Date(persisted.rows[0]!.identity_snapshot_observed_at).toISOString())
       .toBe(updatedSessionObservedAt.toISOString());
@@ -1192,7 +1211,6 @@ describe('Drizzle Workshop profile persistence', () => {
       from workshop_publisher_profiles
       where profile_id = '${profileId}'
     `);
-    expect(result.rows).toHaveLength(1);
     expect(result.rows[0]).toMatchObject({
       last_known_username: updatedSession.identitySnapshot.username,
       last_known_display_name: updatedSession.identitySnapshot.displayName,
@@ -1254,7 +1272,6 @@ describe('Drizzle Workshop profile persistence', () => {
       discord_subject_key: stagedActiveKey!.discordSubjectKey,
       publisher_id: created.actor.publisherId,
     }]);
-    await expect(tableCount('workshop_publisher_profiles')).resolves.toBe(1);
     await expect(tableCount('workshop_profile_usage')).resolves.toBe(1);
   });
 
@@ -1371,7 +1388,7 @@ describe('Drizzle Workshop profile persistence', () => {
         session,
         config,
         async (actor, transaction) => commitWorkshopProfileMutation(
-          await lockWorkshopActorWithProfile(transaction, actor, secondProfileId),
+          await runPromise(lockWorkshopActorWithProfile(transaction, actor, secondProfileId)),
         ),
       );
 

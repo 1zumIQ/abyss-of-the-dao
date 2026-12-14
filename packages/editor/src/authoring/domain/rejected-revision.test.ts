@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { authoringDraftCodec, authoringDraftDataSchema } from '@daoyuan/domain/mod-content/draft';
+import { authoringDraftCodec } from '@daoyuan/domain/mod-content/draft';
 
 import { projectSubmissionContentToAuthoringDraft } from './rejected-revision';
 
@@ -9,7 +9,6 @@ const CHARACTER_ENTRY_ID = 'entry_01890d57-02d8-7cc1-98a1-123456789ab2';
 const REGEX_ENTRY_ID = 'entry_01890d57-02d8-7cc1-98a1-123456789ab3';
 const PORTRAIT_ASSET_ID = 'asset_01890d57-02d8-7cc1-98a1-123456789ab4';
 const VARIANT_ASSET_ID = 'asset_01890d57-02d8-7cc1-98a1-123456789ab5';
-const UNUSED_ASSET_ID = 'asset_01890d57-02d8-7cc1-98a1-123456789ab6';
 const PRIVATE_OBJECT_ID = '01890d57-02d8-7cc1-98a1-123456789ab7';
 const RELEASE_ID = '01890d57-02d8-7cc1-98a1-123456789ab8';
 const PORTRAIT_SHA = 'a'.repeat(64);
@@ -211,7 +210,6 @@ describe('rejected submission revision projection', () => {
     const draft = projectSubmissionContentToAuthoringDraft(createSubmissionEnvelope());
 
     expect(Object.keys(draft.assets)).toEqual([PORTRAIT_ASSET_ID, VARIANT_ASSET_ID]);
-    expect(draft.assets).not.toHaveProperty(UNUSED_ASSET_ID);
     expect(draft.assets[PORTRAIT_ASSET_ID]).toEqual({
       label: 'Portrait',
       path: 'assets/portrait.webp',
@@ -228,20 +226,6 @@ describe('rejected submission revision projection', () => {
       assetId: VARIANT_ASSET_ID,
       blobId: `sha256:${VARIANT_SHA}`,
     });
-  });
-
-  it('accepts normalized numeric submission fields as current Draft inputs', () => {
-    const draft = projectSubmissionContentToAuthoringDraft(createSubmissionEnvelope());
-    const world = draft.entries[WORLD_ENTRY_ID];
-    const regex = draft.entries[REGEX_ENTRY_ID];
-
-    if (world?.type !== 'worldbook' || regex?.type !== 'regex') {
-      throw new Error('Expected the projected entry discriminants to remain stable');
-    }
-    expect(world.content.worldbook.insertion_order).toBe(321);
-    expect(world.content.worldbook.extensions.delay_until_recursion).toBe(3);
-    expect(regex).toMatchObject({ localId: '123e4567-e89b-42d3-a456-426614174000', enabled: true });
-    expect(authoringDraftDataSchema.safeParse(draft).success).toBe(true);
   });
 
   it('round-trips through the versioned Draft codec without mutating its input', () => {

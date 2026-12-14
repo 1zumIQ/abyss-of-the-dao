@@ -1,0 +1,16 @@
+{
+  "$schema": "../../tooling/verification/node_modules/oxlint/configuration_schema.json",
+  "overrides": [
+    {
+      "files": [
+        "src/sandbox/runner.ts"
+      ],
+      "rules": {
+        "daoyuan-effect/no-timer-seam": "off",
+        "daoyuan-effect/no-promise-plumbing": "off",
+        "daoyuan-effect/no-try-await": "off",
+        "daoyuan-effect/no-async-outside-effect": "off"
+      }
+    }
+  ]
+}

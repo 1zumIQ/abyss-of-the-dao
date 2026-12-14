@@ -52,6 +52,9 @@ import { workshopSubmissionPrivateImageReferences } from '@daoyuan/database/work
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { readRevisionReleaseId } from '@daoyuan/publication/server/publication-evidence';
 import { and, eq, inArray, sql } from 'drizzle-orm';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import {
   authoringReadIntegrityFailure,
@@ -193,11 +196,11 @@ export function projectAuthoringStyle(
   };
 }
 
-async function loadAssetDescriptors(
+const loadAssetDescriptors = Effect.fn('editor.load-asset-descriptors')(function* (
   transaction: WorkshopDatabaseTransaction,
   context: LoadedAuthoringDraftContext,
   draftAssets: AuthoringDraftData['assets'],
-): Promise<readonly WorkshopAuthoringAssetDescriptorV1[]> {
+): Effect.fn.Return<readonly WorkshopAuthoringAssetDescriptorV1[], unknown> {
   const { row } = context;
   const assets = Object.entries(draftAssets);
   if (assets.length === 0) return [];
@@ -210,17 +213,17 @@ async function loadAssetDescriptors(
   if (row.workItemReleaseId) releaseIds.add(row.workItemReleaseId);
   // A rejected version's private images leave once its revision publishes them unchanged.
   const revisionReleaseId = row.workflowStatus === 'rejected' && row.submissionId
-    ? await readRevisionReleaseId(transaction, {
+    ? (yield* readRevisionReleaseId(transaction, {
         packageRecordId: row.packageRecordId,
         submissionId: row.submissionId,
-      })
+      }))
     : null;
   if (revisionReleaseId) releaseIds.add(revisionReleaseId);
   assets.forEach(([, asset]) => {
     if (asset.source.kind === 'inherited_release') releaseIds.add(asset.source.releaseId);
   });
 
-  const privateRows = privateObjectIds.length === 0 ? [] : await transaction.select({
+  const privateRows = privateObjectIds.length === 0 ? [] : (yield* awaitPort(transaction.select({
     privateObjectId: workshopPrivateImageObjects.privateObjectId,
     packageRecordId: workshopPrivateImageObjects.packageRecordId,
     state: workshopPrivateImageObjects.state,
@@ -251,9 +254,9 @@ async function loadAssetDescriptors(
         ? eq(workshopSubmissionPrivateImageReferences.submissionId, row.submissionId)
         : sql`false`,
     ),
-  ).where(inArray(workshopPrivateImageObjects.privateObjectId, privateObjectIds));
+  ).where(inArray(workshopPrivateImageObjects.privateObjectId, privateObjectIds))));
 
-  const releaseRows = releaseIds.size === 0 ? [] : await transaction.select({
+  const releaseRows = releaseIds.size === 0 ? [] : (yield* awaitPort(transaction.select({
     releaseId: workshopPackageReleaseAssetLineage.releaseId,
     packageRecordId: workshopPackageReleaseAssetLineage.packageRecordId,
     assetId: workshopPackageReleaseAssetLineage.assetId,
@@ -267,7 +270,7 @@ async function loadAssetDescriptors(
   }).from(workshopPackageReleaseAssetLineage).where(and(
     inArray(workshopPackageReleaseAssetLineage.releaseId, [...releaseIds]),
     inArray(workshopPackageReleaseAssetLineage.assetId, assetUuids),
-  ));
+  ))));
 
   const privateById = new Map(privateRows.map((candidate) => [
     candidate.privateObjectId,
@@ -418,9 +421,9 @@ async function loadAssetDescriptors(
       },
     };
   }).sort((left, right) => left.path.localeCompare(right.path));
-}
+});
 
-export async function projectAuthoringAssets(
+export const projectAuthoringAssets = Effect.fn('editor.project-authoring-assets')(function* (
   transaction: WorkshopDatabaseTransaction,
   context: LoadedAuthoringDraftContext,
   assets: AuthoringDraftData['assets'],
@@ -429,11 +432,11 @@ export async function projectAuthoringAssets(
   return workshopAuthoringAssetsReadModelSchemaV1.parse({
     draftId: context.row.draftId,
     revision: context.row.revision,
-    assets: await loadAssetDescriptors(transaction, context, assets),
+    assets: (yield* loadAssetDescriptors(transaction, context, assets)),
   });
-}
+});
 
-async function withDraftContext<Result>(
+const withDraftContext = Effect.fn('editor.with-draft-context')(function* <Result>(
   transaction: WorkshopDatabaseTransaction,
   actor: WorkshopActor,
   draftId: string,
@@ -441,89 +444,96 @@ async function withDraftContext<Result>(
   project: (
     context: LoadedAuthoringDraftContext,
     projection: AuthoringDraftReadProjection,
-  ) => Result | Promise<Result>,
-) {
-  const context = await loadAuthoringDraftContext(transaction, actor, draftId);
+  ) => Result,
+): Effect.fn.Return<Result | null, unknown> {
+  const context = yield* loadAuthoringDraftContext(transaction, actor, draftId);
   if (!context) return null;
-  return project(context, await loadAuthoringDraftProjection(transaction, context, selection));
-}
+  return project(context, yield* loadAuthoringDraftProjection(transaction, context, selection));
+});
 
 export const readAuthoringEditorBasic = (
   transaction: WorkshopDatabaseTransaction,
   actor: WorkshopActor,
   draftId: string,
-) => withDraftContext(transaction, actor, draftId, { fixed: ['basic'] }, (context, content) => (
+) => runPromise(withDraftContext(transaction, actor, draftId, { fixed: ['basic'] }, (context, content) => (
   projectAuthoringEditorBasic(context, requireProjection(content.basic))
-));
+)));
 
 export const readAuthoringEditorRelations = (
   transaction: WorkshopDatabaseTransaction,
   actor: WorkshopActor,
   draftId: string,
-) => withDraftContext(transaction, actor, draftId, { fixed: ['relations'] }, (context, content) => (
+) => runPromise(withDraftContext(transaction, actor, draftId, { fixed: ['relations'] }, (context, content) => (
   projectAuthoringEditorRelations(context, requireProjection(content.relations))
-));
+)));
 
 export const readAuthoringEntryList = (
   transaction: WorkshopDatabaseTransaction,
   actor: WorkshopActor,
   draftId: string,
-) => withDraftContext(transaction, actor, draftId, { entryList: true }, (context, content) => (
+) => runPromise(withDraftContext(transaction, actor, draftId, { entryList: true }, (context, content) => (
   projectAuthoringEntryList(context, requireProjection(content.entryList))
-));
+)));
 
-export async function readAuthoringEntry(
+export function readAuthoringEntry(
   transaction: WorkshopDatabaseTransaction,
   actor: WorkshopActor,
   address: Readonly<{ draftId: string; entryId: string }>,
 ) {
-  return withDraftContext(
-    transaction,
-    actor,
-    address.draftId,
-    { entryId: entryIdSchema.parse(address.entryId) },
-    (context, content) => projectAuthoringEntry(context, requireProjection(content.entry)),
-  );
+  return runPromise(Effect.gen(function* () {
+    return yield* withDraftContext(
+      transaction,
+      actor,
+      address.draftId,
+      { entryId: entryIdSchema.parse(address.entryId) },
+      (context, content) => projectAuthoringEntry(context, requireProjection(content.entry)),
+    );
+  }));
 }
 
 export const readAuthoringReadme = (
   transaction: WorkshopDatabaseTransaction,
   actor: WorkshopActor,
   draftId: string,
-) => withDraftContext(transaction, actor, draftId, { fixed: ['readme'] }, (context, content) => (
+) => runPromise(withDraftContext(transaction, actor, draftId, { fixed: ['readme'] }, (context, content) => (
   projectAuthoringReadme(context, requireProjection(content.readme))
-));
+)));
 
 export const readAuthoringStyleList = (
   transaction: WorkshopDatabaseTransaction,
   actor: WorkshopActor,
   draftId: string,
-) => withDraftContext(transaction, actor, draftId, { styleList: true }, (context, content) => (
+) => runPromise(withDraftContext(transaction, actor, draftId, { styleList: true }, (context, content) => (
   projectAuthoringStyleList(context, requireProjection(content.styleList))
-));
+)));
 
-export async function readAuthoringStyle(
+export function readAuthoringStyle(
   transaction: WorkshopDatabaseTransaction,
   actor: WorkshopActor,
   address: Readonly<{ draftId: string; path: string }>,
 ) {
-  return withDraftContext(
-    transaction,
-    actor,
-    address.draftId,
-    { stylePath: draftStylePathSchemaV1.parse(address.path) },
-    (context, content) => projectAuthoringStyle(context, requireProjection(content.style)),
-  );
+  return runPromise(Effect.gen(function* () {
+    return yield* withDraftContext(
+      transaction,
+      actor,
+      address.draftId,
+      { stylePath: draftStylePathSchemaV1.parse(address.path) },
+      (context, content) => projectAuthoringStyle(context, requireProjection(content.style)),
+    );
+  }));
 }
 
-export async function readAuthoringAssets(
+export function readAuthoringAssets(
   transaction: WorkshopDatabaseTransaction,
   actor: WorkshopActor,
   draftId: string,
 ) {
-  return withDraftContext(transaction, actor, draftId, { fixed: ['assets'] }, (context, content) => (
-    projectAuthoringAssets(transaction, context, requireProjection(content.assets))
-  ));
+  return runPromise(Effect.gen(function* () {
+    const projected = yield* withDraftContext(transaction, actor, draftId, { fixed: ['assets'] }, (context, content) => (
+      projectAuthoringAssets(transaction, context, requireProjection(content.assets))
+    ));
+    return projected === null ? null : yield* projected;
+  }));
 }
 
 export function projectAuthoringOpeningPresets(
@@ -537,53 +547,57 @@ export const readAuthoringOpeningPresets = (
   transaction: WorkshopDatabaseTransaction,
   actor: WorkshopActor,
   draftId: string,
-) => withDraftContext(transaction, actor, draftId, { fixed: ['opening_presets'] }, (context, content) => (
+) => runPromise(withDraftContext(transaction, actor, draftId, { fixed: ['opening_presets'] }, (context, content) => (
   projectAuthoringOpeningPresets(context, requireProjection(content.openingPresets))
-));
+)));
 
 /**
  * The reference of one Regex/script entry, read from its section without any
  * resource. The caller resolves the resource after this read transaction.
  */
-export async function readAuthoringEntryResourceReference(
+export function readAuthoringEntryResourceReference(
   transaction: WorkshopDatabaseTransaction,
   actor: WorkshopActor,
   address: Readonly<{ draftId: string; entryId: string }>,
 ) {
-  return withDraftContext(
-    transaction,
-    actor,
-    address.draftId,
-    { entryId: entryIdSchema.parse(address.entryId) },
-    (context, content) => {
-      const value = requireProjection(content.entry);
-      if (!value || !isWorkshopEntryResourceReference(value.entry)) return null;
-      return Object.freeze({
-        draftId: context.row.draftId,
-        revision: context.row.revision,
-        packageRecordId: context.row.packageRecordId,
-        entryId: value.entryId,
-        reference: value.entry as WorkshopEntryResourceReference,
-      });
-    },
-  );
+  return runPromise(Effect.gen(function* () {
+    return yield* withDraftContext(
+      transaction,
+      actor,
+      address.draftId,
+      { entryId: entryIdSchema.parse(address.entryId) },
+      (context, content) => {
+        const value = requireProjection(content.entry);
+        if (!value || !isWorkshopEntryResourceReference(value.entry)) return null;
+        return Object.freeze({
+          draftId: context.row.draftId,
+          revision: context.row.revision,
+          packageRecordId: context.row.packageRecordId,
+          entryId: value.entryId,
+          reference: value.entry as WorkshopEntryResourceReference,
+        });
+      },
+    );
+  }));
 }
 
 /** The readonly materialized source of a reference read above. */
-export async function materializeAuthoringEntrySource(
+export function materializeAuthoringEntrySource(
   read: NonNullable<Awaited<ReturnType<typeof readAuthoringEntryResourceReference>>>,
   resolver: EntryContentResolver,
 ): Promise<WorkshopAuthoringEntrySource> {
-  const resource = await resolver.read(read.reference.source);
-  return workshopAuthoringEntrySourceSchemaV1.parse({
-    draftId: read.draftId,
-    revision: read.revision,
-    entryId: read.entryId,
-    contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
-    entry: materializeWorkshopEntryResource(
-      read.reference,
-      resource as WorkshopEntryResourceContent<WorkshopEntryResourceKind>,
-      CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
-    ),
-  });
+  return runPromise(Effect.gen(function* () {
+    const resource = yield* awaitPort(resolver.read(read.reference.source));
+    return workshopAuthoringEntrySourceSchemaV1.parse({
+      draftId: read.draftId,
+      revision: read.revision,
+      entryId: read.entryId,
+      contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+      entry: materializeWorkshopEntryResource(
+        read.reference,
+        resource as WorkshopEntryResourceContent<WorkshopEntryResourceKind>,
+        CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+      ),
+    });
+  }));
 }

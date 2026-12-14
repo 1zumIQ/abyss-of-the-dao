@@ -52,6 +52,7 @@ import { composeRegistryOpeningDirectory } from './opening-directory-composer';
 import { createEd25519RegistrySnapshotDescriptorSignerV1 } from './signer';
 import { projectReleaseThumbnail } from './release-projection';
 import { createWorkshopRegistryPublicationService } from './service';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 // The mocked projector stands in for the verified build facts, so the
 // incoming document's opening presets are chosen here.
@@ -1249,10 +1250,10 @@ describe('Workshop Registry publication orchestration', () => {
     const published = await verifyRegistryIndexCanonicalBytes(
       harness.publicObjects.get(harness.getSnapshot()!.indexPathname)!.bytes,
     );
-    const oracle = await composeRegistryOpeningDirectory({
+    const oracle = await runPromise(composeRegistryOpeningDirectory({
       index: published.current,
       readReleaseDocument: async (pathname) => harness.publicObjects.get(pathname)!.bytes,
-    });
+    }));
     expect(published.current.openingDirectory?.sha256).toBe(oracle.identity.sha256);
     expect(oracle.wire.data.sources).toHaveLength(3 + presets);
   });

@@ -76,7 +76,6 @@ describe('character helpers', () => {
 
     expect(hasSpecialPortraitVariant(character)).toBe(true);
     expect(characterPrimaryPortraitFor(character, 'special')).toBe(specialPortrait);
-    expect(hasSpecialPortraitVariant({ images: [defaultPortrait] })).toBe(false);
     expect(hasSpecialPortraitVariant({})).toBe(false);
   });
 

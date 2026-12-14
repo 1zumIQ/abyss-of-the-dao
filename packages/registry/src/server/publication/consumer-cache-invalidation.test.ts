@@ -86,6 +86,8 @@ function service(
     packageReadFailure?: Error;
     /** A failure of the transaction itself, such as a lost connection, which persistence never wraps. */
     transactionFailure?: Error;
+    /** Whether the runner throws that failure before it returns a Promise instead of rejecting. */
+    transactionThrows?: boolean;
   }> = {},
 ) {
   const facts = options.facts ?? packageFacts;
@@ -117,10 +119,12 @@ function service(
   } satisfies Pick<RegistryPublicationPersistence<undefined>, 'readConsumerCacheRequests' | 'readConsumerCachePackages'>;
   const resolver = createRegistryConsumerCacheInvalidationService({
     environment: 'production', trustDomain: 'production',
-    runTransaction: async (execute) => {
-      if (options.transactionFailure !== undefined) throw options.transactionFailure;
-      return execute(undefined);
-    },
+    runTransaction: options.transactionThrows === true
+      ? () => { throw options.transactionFailure; }
+      : async (execute) => {
+        if (options.transactionFailure !== undefined) throw options.transactionFailure;
+        return execute(undefined);
+      },
     registryPersistence,
   });
   return { ...resolver, packageReads: () => packageReads };
@@ -243,9 +247,13 @@ describe('Registry consumer cache invalidation dependencies', () => {
     expect(await service([request], { facts }).resolveConsumerCacheInvalidation(target)).toEqual({ kind: 'all' });
   });
 
-  it('keeps the full refresh and warns when stored scope facts are invalid', async () => {
-    const integrity = new RegistryPublicationPersistenceError('data_integrity', 'Stored Registry cache scope facts are invalid');
-    const resolver = service([published()], { packageReadFailure: integrity });
+  const integrity = new RegistryPublicationPersistenceError('data_integrity', 'Stored Registry cache scope facts are invalid');
+  it.each([
+    { failing: 'a storage read', options: { packageReadFailure: integrity } },
+    { failing: 'a rejected transaction', options: { transactionFailure: integrity } },
+    { failing: 'a transaction runner that throws before it returns a Promise', options: { transactionFailure: integrity, transactionThrows: true } },
+  ])('keeps the full refresh and warns when stored scope facts are invalid in $failing', async ({ options }) => {
+    const resolver = service([published()], options);
     expect(await resolver.resolveConsumerCacheInvalidation(target)).toEqual({ kind: 'all' });
     expect(reportWorkshopFailure).toHaveBeenCalledExactlyOnceWith(integrity, expect.objectContaining({
       level: 'warning',
@@ -262,6 +270,11 @@ describe('Registry consumer cache invalidation dependencies', () => {
   it.each([
     { failing: 'a storage read', failure: infrastructure, options: { packageReadFailure: infrastructure } },
     { failing: 'the transaction', failure: connectionReset, options: { transactionFailure: connectionReset } },
+    {
+      failing: 'a transaction runner that throws before it returns a Promise',
+      failure: connectionReset,
+      options: { transactionFailure: connectionReset, transactionThrows: true },
+    },
   ])('propagates a failure of $failing to the refresh caller', async ({ failure, options }) => {
     const resolver = service([published()], options);
     await expect(resolver.resolveConsumerCacheInvalidation(target)).rejects.toBe(failure);

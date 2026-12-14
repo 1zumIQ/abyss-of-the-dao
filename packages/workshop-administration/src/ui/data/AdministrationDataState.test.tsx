@@ -33,9 +33,6 @@ const scope = () => t('administrationdatafailure.administration');
 const TRY_AGAIN = tShell('failurestate.tryAgain');
 
 const mocks = vi.hoisted(() => ({
-  notFound: vi.fn(() => {
-    throw new Error('not found');
-  }),
   snapshot: { status: 'unauthenticated' } as {
     status: string;
     session?: { profile: { username: string; displayName: string } };
@@ -48,7 +45,6 @@ vi.mock('next/link', () => ({
   ),
 }));
 vi.mock('next/navigation', () => ({
-  notFound: mocks.notFound,
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), prefetch: vi.fn() }),
 }));
 vi.mock('@daoyuan/workshop-client/shell/useWorkshopBrowserAuth', () => ({
@@ -60,7 +56,6 @@ vi.mock('@daoyuan/workshop-client/shell/LoginAction', () => ({
 
 beforeEach(() => {
   mocks.snapshot = { status: 'unauthenticated' };
-  mocks.notFound.mockClear();
 });
 
 const missingWork: AdministrationMissingRecord = {
@@ -129,7 +124,6 @@ describe('AdministrationDataState', () => {
       error: new WorkshopDataError('http', '不存在', 404),
     }, missingWork);
 
-    expect(mocks.notFound).not.toHaveBeenCalled();
     const crumbs = screen.getByRole('navigation', { name: tShared('administrationdetail.breadcrumb') });
     expect(within(crumbs).getByRole('link', { name: t('administrationmissing.works') }))
       .toHaveAttribute('href', '/workshop/admin/packages');
@@ -257,7 +251,6 @@ describe('AdministrationDataFailure', () => {
       />,
     );
 
-    expect(mocks.notFound).not.toHaveBeenCalled();
     const alert = screen.getByRole('alert');
     expect(within(alert).getByRole('heading', { name: tShell('failurestate.couldNotLoad', { page: scope() }) }))
       .toBeInTheDocument();

@@ -16,6 +16,9 @@ import type {
 
 import type { ApplauseRankingSnapshots } from '@daoyuan/applause/server/ranking-snapshots';
 import { withholdFromResponseCache } from '@/platform/catalog/response-cache';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 export type {
   ApplauseBoardPeriodKind,
@@ -54,7 +57,7 @@ export function isBoardPeriodId(kind: ApplauseBoardPeriodKind, value: string): b
  * at prerender, Redis outage) resolves to `undefined` and the page renders a
  * skeleton instead of throwing.
  */
-export async function tryResolveRankingsBoard(
+export function tryResolveRankingsBoard(
   kind: ApplauseBoardPeriodKind,
   periodId: string,
   openReads: () => {
@@ -63,19 +66,22 @@ export async function tryResolveRankingsBoard(
   },
   now: () => Date = () => new Date(),
 ): Promise<ApplauseRankingsBoardData | undefined> {
-  try {
+  return runPromise(Effect.gen(function* () {
     const { repository, rankingSnapshots } = openReads();
     switch (kind) {
       case 'weekly':
-        return await resolveWeeklyRankingsBoard(periodId, rankingSnapshots, now);
+        return yield* portStep(() => resolveWeeklyRankingsBoard(periodId, rankingSnapshots, now));
       case 'monthly':
       case 'yearly':
-        return await resolvePeriodBoard(kind, periodId, repository, now);
+        return yield* resolvePeriodBoard(kind, periodId, repository, now);
     }
-  } catch {
-    withholdFromResponseCache();
-    return undefined;
-  }
+  }).pipe(
+    Effect.catchDefect(Effect.fail),
+    Effect.catch(() => Effect.sync(() => {
+      withholdFromResponseCache();
+      return undefined;
+    })),
+  ));
 }
 
 function pad2(value: number): string {
@@ -104,37 +110,39 @@ function projectEntries(
   })));
 }
 
-export async function resolveWeeklyRankingsBoard(
+export function resolveWeeklyRankingsBoard(
   weekId: string,
   rankingSnapshots: Pick<ApplauseRankingSnapshots, 'readWeekly'>,
   now: () => Date = () => new Date(),
 ): Promise<ApplauseRankingsBoardData> {
-  const snapshot = await rankingSnapshots.readWeekly(now(), weekId);
-  const counts = new Map(snapshot.characters.map(({ characterId, week }) => [characterId, week]));
-  return {
-    period: 'weekly',
-    periodId: weekId,
-    generatedAt: snapshot.asOf,
-    entries: projectEntries((characterId) => counts.get(characterId)),
-  };
+  return runPromise(Effect.gen(function* () {
+    const snapshot = yield* portStep(() => rankingSnapshots.readWeekly(now(), weekId));
+    const counts = new Map(snapshot.characters.map(({ characterId, week }) => [characterId, week]));
+    return {
+      period: 'weekly',
+      periodId: weekId,
+      generatedAt: snapshot.asOf,
+      entries: projectEntries((characterId) => counts.get(characterId)),
+    };
+  }));
 }
 
-async function resolvePeriodBoard(
+const resolvePeriodBoard = Effect.fn('wiki.rankings.resolve-period-board')(function* (
   kind: 'monthly' | 'yearly',
   periodId: string,
   repository: Pick<ApplauseRepository, 'readPeriodRankings'>,
   now: () => Date,
-): Promise<ApplauseRankingsBoardData> {
-  const counts = await repository.readPeriodRankings(
+): Effect.fn.Return<ApplauseRankingsBoardData, unknown> {
+  const counts = yield* portStep(() => repository.readPeriodRankings(
     ACTIVE_CHARACTER_IDS, kind === 'monthly' ? 'month' : 'year', periodId,
-  );
+  ));
   return {
     period: kind,
     periodId,
     generatedAt: now().toISOString(),
     entries: projectEntries((characterId) => counts.get(characterId)),
   };
-}
+});
 
 /** Closed week ids from the origin week through the week before the current one. */
 export function enumerateWeeklyBoardParams(now: Date): string[] {

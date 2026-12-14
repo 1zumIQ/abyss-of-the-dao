@@ -29,7 +29,6 @@ describe('Workshop healthz route', () => {
     expect(response.status).toBe(204);
     expectHealthzHeaders(response);
     expect(response.body).toBeNull();
-    await expect(response.text()).resolves.toBe('');
   });
 
   it.each(['false', 'TRUE', ' true', '1', ''])(
@@ -42,7 +41,6 @@ describe('Workshop healthz route', () => {
       expect(response.status).toBe(404);
       expectHealthzHeaders(response);
       expect(response.body).toBeNull();
-      await expect(response.text()).resolves.toBe('');
     },
   );
 

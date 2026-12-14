@@ -17,6 +17,7 @@ import {
   normalizeAuthReturnTo,
   oauthStateCookieName,
 } from './oauth-state';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const LEGACY_OAUTH_STATE_AUDIENCE = 'daoyuan-discord-oauth-state:v1';
 
@@ -40,14 +41,14 @@ describe('OAuth state and PKCE', () => {
     const pkce = createPkcePair();
     expect(pkce.verifier).toMatch(/^[A-Za-z0-9_-]{43,128}$/u);
     expect(pkce.challenge).toBe(createHash('sha256').update(pkce.verifier, 'ascii').digest('base64url'));
-    const created = await createOAuthState({
+    const created = await runPromise(createOAuthState({
       legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
       verifier: pkce.verifier,
       surface: 'embed',
       mode: 'popup',
       returnTo: '/embed/v52/characters/example?x=1',
       requestId: 'a'.repeat(32),
-    }, config, NOW);
+    }, config, NOW));
     expect(created.token).not.toContain(pkce.verifier);
     expect(oauthStateCookieName(config, created.value.state)).toMatch(/^daoyuan-oauth-development-/u);
     const { payload } = await jwtDecrypt(created.token, new Uint8Array(config.sessionSecret), {
@@ -61,12 +62,12 @@ describe('OAuth state and PKCE', () => {
       data: created.value,
     });
     expect(payload).not.toHaveProperty('state');
-    await expect(decryptOAuthState(created.token, config, NOW)).resolves.toEqual(created.value);
-    await expect(decryptOAuthState(
+    await expect(runPromise(decryptOAuthState(created.token, config, NOW))).resolves.toEqual(created.value);
+    await expect(runPromise(decryptOAuthState(
       created.token,
       config,
       new Date(NOW.getTime() + 11 * 60 * 1000),
-    )).rejects.toThrow();
+    ))).rejects.toThrow();
   });
 
   it('rejects a legacy flat state without current legal consent', async () => {
@@ -86,7 +87,7 @@ describe('OAuth state and PKCE', () => {
       .setExpirationTime(issuedAt + 10 * 60)
       .encrypt(new Uint8Array(config.sessionSecret));
 
-    await expect(decryptOAuthState(token, config, NOW)).rejects.toThrow();
+    await expect(runPromise(decryptOAuthState(token, config, NOW))).rejects.toThrow();
   });
 
   it('rejects an older versioned state without current legal consent', async () => {
@@ -107,18 +108,18 @@ describe('OAuth state and PKCE', () => {
       .setExpirationTime(issuedAt + 10 * 60)
       .encrypt(new Uint8Array(config.sessionSecret));
 
-    await expect(decryptOAuthState(token, config, NOW)).rejects.toThrow();
+    await expect(runPromise(decryptOAuthState(token, config, NOW))).rejects.toThrow();
   });
 
   it('writes an external state without a popup channel or poll secret', async () => {
-    const created = await createOAuthState({
+    const created = await runPromise(createOAuthState({
       legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
       verifier: 'v'.repeat(48),
       surface: 'embed',
       mode: 'external',
       returnTo: '/workshop/configurations?tavernSurface=1',
       attemptId: 'a'.repeat(32),
-    }, config, NOW);
+    }, config, NOW));
     const { payload } = await jwtDecrypt(created.token, new Uint8Array(config.sessionSecret), {
       issuer: 'daoyuan:development',
       audience: OAUTH_STATE_AUDIENCE,
@@ -136,7 +137,7 @@ describe('OAuth state and PKCE', () => {
     });
     expect(JSON.stringify(payload)).not.toContain('requestId');
     expect(JSON.stringify(payload)).not.toContain('pollSecret');
-    await expect(decryptOAuthState(created.token, config, NOW)).resolves.toEqual(created.value);
+    await expect(runPromise(decryptOAuthState(created.token, config, NOW))).resolves.toEqual(created.value);
   });
 
   it('binds DPoP OAuth state to the same versioned attempt without a poll secret', async () => {
@@ -146,14 +147,14 @@ describe('OAuth state and PKCE', () => {
       jkt: 'j'.repeat(43),
       legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
     });
-    const created = await createOAuthState({
+    const created = await runPromise(createOAuthState({
       legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
       verifier: 'v'.repeat(48),
       surface: 'embed',
       mode: 'dpop',
       returnTo: '/embed/applause',
       attempt,
-    }, config, NOW);
+    }, config, NOW));
     const { payload } = await jwtDecrypt(created.token, new Uint8Array(config.sessionSecret), {
       issuer: 'daoyuan:development',
       audience: OAUTH_STATE_AUDIENCE,
@@ -172,17 +173,17 @@ describe('OAuth state and PKCE', () => {
     expect(JSON.stringify(payload)).not.toContain('pollSecret');
     expect(JSON.stringify(payload)).not.toContain('scope');
     expect(JSON.stringify(payload)).not.toContain('audience');
-    await expect(decryptOAuthState(created.token, config, NOW)).resolves.toEqual(created.value);
+    await expect(runPromise(decryptOAuthState(created.token, config, NOW))).resolves.toEqual(created.value);
   });
 
   it('rejects a future envelope version around otherwise valid current state', async () => {
-    const current = await createOAuthState({
+    const current = await runPromise(createOAuthState({
       verifier: 'v'.repeat(48),
       surface: 'settings',
       mode: 'redirect',
       returnTo: '/v52',
       legalVersion: DAOYUAN_WIKI_LEGAL_VERSION,
-    }, config, NOW);
+    }, config, NOW));
     const issuedAt = Math.floor(NOW.getTime() / 1000);
     const token = await new EncryptJWT({
       schemaVersion: OAUTH_STATE_SCHEMA_VERSION + 1,
@@ -195,8 +196,8 @@ describe('OAuth state and PKCE', () => {
       .setExpirationTime(issuedAt + 10 * 60)
       .encrypt(new Uint8Array(config.sessionSecret));
 
-    await expect(decryptOAuthState(current.token, config, NOW)).resolves.toEqual(current.value);
-    await expect(decryptOAuthState(token, config, NOW)).rejects.toThrow();
+    await expect(runPromise(decryptOAuthState(current.token, config, NOW))).resolves.toEqual(current.value);
+    await expect(runPromise(decryptOAuthState(token, config, NOW))).rejects.toThrow();
   });
 
   it.each([

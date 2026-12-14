@@ -1,6 +1,10 @@
 'use client';
 
+import * as Effect from 'effect/Effect';
 import { useEffect, useRef, useState } from 'react';
+
+import { createLifetime, type Lifetime } from '@daoyuan/effect-kit/lifetime';
+import { useEffectRunner } from '@daoyuan/effect-kit/react';
 
 import {
   WorkshopConsumerReleaseContentCancelledError,
@@ -21,6 +25,8 @@ import {
   useWorkshopConsumerRegistry,
 } from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
 
+import { portCall } from '../effect-port';
+
 type ReleaseDocumentLoadState =
   | Readonly<{
     status: 'idle' | 'loading' | 'error' | 'expired';
@@ -37,6 +43,12 @@ type ReleaseContentView =
   | Readonly<{ kind: 'style-detail'; path: string; offset: number }>;
 
 type ReleaseContentViewKind = ReleaseContentView['kind'];
+
+/** What a view read reports back: whether its page was shown, and when it ended in any way. */
+type ViewReadHandlers = Readonly<{
+  onAccepted?: () => void;
+  onSettled?: () => void;
+}>;
 type ReleaseContentViewResult = Awaited<ReturnType<
   WorkshopConsumerReleaseContentClient['query']
 >>;
@@ -137,7 +149,9 @@ export function useReleaseDocumentController(
   version: string,
 ) {
   const { releaseContent } = useWorkshopConsumerRegistry();
-  const lifecycleController = useRef<AbortController | null>(null);
+  const runner = useEffectRunner();
+  /** The overview load's lifetime; every view read is nested in it. */
+  const loadLifetime = useRef<Lifetime | null>(null);
   const requestEpoch = useRef(0);
   const viewEpochs = useRef<Record<ReleaseContentViewKind, number>>({
     entries: 0,
@@ -147,9 +161,9 @@ export function useReleaseDocumentController(
     'entry-detail': 0,
     'style-detail': 0,
   });
-  const viewControllers = useRef<Record<
+  const viewLifetimes = useRef<Record<
     ReleaseContentViewKind,
-    AbortController | null
+    Lifetime | null
   >>({
     entries: null,
     assets: null,
@@ -183,16 +197,14 @@ export function useReleaseDocumentController(
   const [viewError, setViewError] = useState(false);
   useEffect(() => () => {
     requestEpoch.current += 1;
-    lifecycleController.current?.abort();
-    Object.values(viewControllers.current).forEach((controller) => {
-      controller?.abort();
-    });
+    // Closing the load interrupts it and every view read nested in it.
+    loadLifetime.current?.close();
   }, []);
 
   const invalidateView = (kind: ReleaseContentViewKind): void => {
     viewEpochs.current[kind] += 1;
-    viewControllers.current[kind]?.abort();
-    viewControllers.current[kind] = null;
+    viewLifetimes.current[kind]?.close();
+    viewLifetimes.current[kind] = null;
     setPendingViews((current) => {
       const next = new Set(current);
       next.delete(kind);
@@ -204,19 +216,29 @@ export function useReleaseDocumentController(
  * Idempotently load overview, README preview, and initial inventory pages after mount. Calls while ready or
  * loading do nothing; calls after failure retry.
  */
-  const load = async (): Promise<void> => {
+  const load = (): void => {
     if (loadState.status === 'ready' || loadState.status === 'loading') return;
     const epoch = ++requestEpoch.current;
-    lifecycleController.current?.abort();
-    const controller = new AbortController();
-    lifecycleController.current = controller;
+    loadLifetime.current?.close();
+    const lifetime = createLifetime(runner);
+    loadLifetime.current = lifetime;
     setViewError(false);
     setLoadState({ status: 'loading', overview: null });
-    try {
-      const overview = await releaseContent.open(packageId, version, {
-        signal: controller.signal,
-      });
-      if (epoch !== requestEpoch.current || controller.signal.aborted) return;
+    lifetime.await(portCall((signal) => releaseContent.open(packageId, version, { signal })), (outcome) => {
+      if (epoch !== requestEpoch.current) return;
+      if (outcome.kind === 'failed') {
+        const { error } = outcome;
+        if (error instanceof WorkshopConsumerReleaseContentCancelledError) return;
+        setLoadState({
+          status: error instanceof WorkshopConsumerReleaseContentError
+            && error.workerCode === 'SNAPSHOT_EXPIRED'
+            ? 'expired'
+            : 'error',
+          overview: null,
+        });
+        return;
+      }
+      const overview = outcome.value;
       setLoadState({ status: 'ready', overview });
       setEntryPage(initialEntryPage(overview));
       assetSlotsRef.current = initialAssetSlots(overview);
@@ -229,43 +251,59 @@ export function useReleaseDocumentController(
       setReadmeOffsets([]);
       setEntryDetailOffsets([]);
       setStyleDetailOffsets([]);
-    } catch (error) {
-      if (
-        error instanceof WorkshopConsumerReleaseContentCancelledError
-        || epoch !== requestEpoch.current
-      ) return;
-      setLoadState({
-        status: error instanceof WorkshopConsumerReleaseContentError
-          && error.workerCode === 'SNAPSHOT_EXPIRED'
-          ? 'expired'
-          : 'error',
-        overview: null,
-      });
-    }
+    });
   };
 
-  const query = async (view: ReleaseContentView): Promise<boolean> => {
-    const lifecycle = lifecycleController.current;
-    if (!lifecycle || lifecycle.signal.aborted) return false;
+  /**
+   * Reads one view page in its own lifetime, nested in the load: a newer read
+   * of the same kind or an invalidation closes it, and so does the load.
+   */
+  const query = (view: ReleaseContentView, { onAccepted, onSettled }: ViewReadHandlers = {}): void => {
+    const lifecycle = loadLifetime.current;
+    if (!lifecycle || lifecycle.closed) {
+      onSettled?.();
+      return;
+    }
     const expected = view.kind;
     const epoch = ++viewEpochs.current[expected];
-    viewControllers.current[expected]?.abort();
-    const controller = new AbortController();
-    viewControllers.current[expected] = controller;
-    const abortForLifecycle = () => controller.abort();
-    lifecycle.signal.addEventListener('abort', abortForLifecycle, { once: true });
+    viewLifetimes.current[expected]?.close();
+    const read = lifecycle.child();
+    viewLifetimes.current[expected] = read;
     setViewError(false);
     setPendingViews((current) => new Set(current).add(expected));
-    try {
-      const result = await releaseContent.query(packageId, version, view, {
-        signal: controller.signal,
-      });
+    const finish = Effect.sync(() => {
+      if (viewLifetimes.current[expected] === read) {
+        viewLifetimes.current[expected] = null;
+      }
+      if (viewEpochs.current[expected] === epoch) {
+        setPendingViews((current) => {
+          const next = new Set(current);
+          next.delete(expected);
+          return next;
+        });
+      }
+      onSettled?.();
+    });
+    read.await(portCall((signal) => releaseContent.query(packageId, version, view, { signal })).pipe(
+      Effect.ensuring(finish),
+    ), (outcome) => {
+      // The read's fiber has ended: detach its lifetime from the load's, or
+      // every settled page would stay registered there until the load closes.
+      read.close();
+      if (outcome.kind === 'failed') {
+        if (
+          !(outcome.error instanceof WorkshopConsumerReleaseContentCancelledError)
+          && viewEpochs.current[expected] === epoch
+        ) {
+          setViewError(true);
+        }
+        return;
+      }
+      const result = outcome.value;
       if (
-        lifecycle.signal.aborted
-        || controller.signal.aborted
-        || viewEpochs.current[expected] !== epoch
+        viewEpochs.current[expected] !== epoch
         || !matchesRequestedView(result, view, packageId, version)
-      ) return false;
+      ) return;
 
       if (result.kind === 'entries') setEntryPage(result.projection);
       if (result.kind === 'assets') {
@@ -280,30 +318,8 @@ export function useReleaseDocumentController(
       if (result.kind === 'styles') setStylePage(result.projection);
       if (result.kind === 'entry-detail') setEntryDetail(result.projection);
       if (result.kind === 'style-detail') setStyleDetail(result.projection);
-      return true;
-    } catch (error) {
-      if (
-        !(error instanceof WorkshopConsumerReleaseContentCancelledError)
-        && !lifecycle.signal.aborted
-        && !controller.signal.aborted
-        && viewEpochs.current[expected] === epoch
-      ) {
-        setViewError(true);
-      }
-      return false;
-    } finally {
-      lifecycle.signal.removeEventListener('abort', abortForLifecycle);
-      if (viewControllers.current[expected] === controller) {
-        viewControllers.current[expected] = null;
-      }
-      if (viewEpochs.current[expected] === epoch) {
-        setPendingViews((current) => {
-          const next = new Set(current);
-          next.delete(expected);
-          return next;
-        });
-      }
-    }
+      onAccepted?.();
+    });
   };
 
   const overview = loadState.status === 'ready' ? loadState.overview : null;
@@ -316,7 +332,7 @@ export function useReleaseDocumentController(
 
   const showReadmeContinuation = (offset: number): void => {
     setReadmeOffsets([offset]);
-    void query({ kind: 'readme', offset });
+    query({ kind: 'readme', offset });
   };
   const showPreviousReadme = (): void => {
     if (readmeOffsets.length === 1) {
@@ -327,15 +343,15 @@ export function useReleaseDocumentController(
     }
     const previous = readmeOffsets.at(-2);
     if (previous === undefined) return;
-    void query({ kind: 'readme', offset: previous }).then((accepted) => {
-      if (accepted) setReadmeOffsets((offsets) => offsets.slice(0, -1));
+    query({ kind: 'readme', offset: previous }, {
+      onAccepted: () => setReadmeOffsets((offsets) => offsets.slice(0, -1)),
     });
   };
   const showNextReadme = (): void => {
     const next = readmePage?.page?.nextOffset;
     if (next === null || next === undefined) return;
-    void query({ kind: 'readme', offset: next }).then((accepted) => {
-      if (accepted) setReadmeOffsets((offsets) => [...offsets, next]);
+    query({ kind: 'readme', offset: next }, {
+      onAccepted: () => setReadmeOffsets((offsets) => [...offsets, next]),
     });
   };
 
@@ -343,7 +359,7 @@ export function useReleaseDocumentController(
     invalidateView('entry-detail');
     setEntryDetail(null);
     setEntryDetailOffsets([]);
-    void query({ kind: 'entries', offset });
+    query({ kind: 'entries', offset });
   };
   const showEntryDetail = (entryId: string, offset = 0, collection?: 'opening-presets'): void => {
     invalidateView('style-detail');
@@ -353,7 +369,7 @@ export function useReleaseDocumentController(
     if (entryDetail?.entryId !== entryId || offset === 0) {
       setEntryDetailOffsets([0]);
     }
-    void query({ kind: 'entry-detail', entryId, offset, collection });
+    query({ kind: 'entry-detail', entryId, offset, collection });
   };
   const hideEntryDetail = (): void => {
     invalidateView('entry-detail');
@@ -364,14 +380,12 @@ export function useReleaseDocumentController(
     if (!entryDetail || entryDetail.presentation !== 'source') return;
     const previous = entryDetailOffsets.at(-2);
     if (previous === undefined) return;
-    void query({
+    query({
       kind: 'entry-detail',
       entryId: entryDetail.entryId,
       offset: previous,
-    }).then((accepted) => {
-      if (accepted) {
-        setEntryDetailOffsets((offsets) => offsets.slice(0, -1));
-      }
+    }, {
+      onAccepted: () => setEntryDetailOffsets((offsets) => offsets.slice(0, -1)),
     });
   };
   const showNextEntryDetail = (): void => {
@@ -381,12 +395,12 @@ export function useReleaseDocumentController(
       || entryDetail.page.nextOffset === null
     ) return;
     const next = entryDetail.page.nextOffset;
-    void query({
+    query({
       kind: 'entry-detail',
       entryId: entryDetail.entryId,
       offset: next,
-    }).then((accepted) => {
-      if (accepted) setEntryDetailOffsets((offsets) => [...offsets, next]);
+    }, {
+      onAccepted: () => setEntryDetailOffsets((offsets) => [...offsets, next]),
     });
   };
 
@@ -394,7 +408,7 @@ export function useReleaseDocumentController(
     invalidateView('style-detail');
     setStyleDetail(null);
     setStyleDetailOffsets([]);
-    void query({ kind: 'styles', offset });
+    query({ kind: 'styles', offset });
   };
   const showStyleDetail = (path: string, offset = 0): void => {
     invalidateView('entry-detail');
@@ -402,7 +416,7 @@ export function useReleaseDocumentController(
     setEntryDetailOffsets([]);
     if (styleDetail?.path !== path) setStyleDetail(null);
     if (styleDetail?.path !== path || offset === 0) setStyleDetailOffsets([0]);
-    void query({ kind: 'style-detail', path, offset });
+    query({ kind: 'style-detail', path, offset });
   };
   const hideStyleDetail = (): void => {
     invalidateView('style-detail');
@@ -413,25 +427,23 @@ export function useReleaseDocumentController(
     if (!styleDetail) return;
     const previous = styleDetailOffsets.at(-2);
     if (previous === undefined) return;
-    void query({
+    query({
       kind: 'style-detail',
       path: styleDetail.path,
       offset: previous,
-    }).then((accepted) => {
-      if (accepted) {
-        setStyleDetailOffsets((offsets) => offsets.slice(0, -1));
-      }
+    }, {
+      onAccepted: () => setStyleDetailOffsets((offsets) => offsets.slice(0, -1)),
     });
   };
   const showNextStyleDetail = (): void => {
     if (!styleDetail || styleDetail.page.nextOffset === null) return;
     const next = styleDetail.page.nextOffset;
-    void query({
+    query({
       kind: 'style-detail',
       path: styleDetail.path,
       offset: next,
-    }).then((accepted) => {
-      if (accepted) setStyleDetailOffsets((offsets) => [...offsets, next]);
+    }, {
+      onAccepted: () => setStyleDetailOffsets((offsets) => [...offsets, next]),
     });
   };
 
@@ -440,28 +452,27 @@ export function useReleaseDocumentController(
  * cancellation. The full inventory is capped at 100; an overview with its initial page needs at most one further
  * read.
  */
-  const ensureAssetItems = async (): Promise<void> => {
-    for (;;) {
-      const lifecycle = lifecycleController.current;
-      if (!lifecycle || lifecycle.signal.aborted) return;
-      const gapIndex = assetSlotsRef.current.indexOf(null);
-      if (gapIndex < 0) return;
-      const offset = Math.floor(
-        gapIndex / CONSUMER_RELEASE_ASSET_PAGE_ITEMS,
-      ) * CONSUMER_RELEASE_ASSET_PAGE_ITEMS;
-      if (pendingAssetOffsetsRef.current.has(offset)) return;
-      pendingAssetOffsetsRef.current = new Set(
-        pendingAssetOffsetsRef.current,
-      ).add(offset);
-      try {
-        const accepted = await query({ kind: 'assets', offset });
-        if (!accepted) return;
-      } finally {
+  const ensureAssetItems = (): void => {
+    const lifecycle = loadLifetime.current;
+    if (!lifecycle || lifecycle.closed) return;
+    const gapIndex = assetSlotsRef.current.indexOf(null);
+    if (gapIndex < 0) return;
+    const offset = Math.floor(
+      gapIndex / CONSUMER_RELEASE_ASSET_PAGE_ITEMS,
+    ) * CONSUMER_RELEASE_ASSET_PAGE_ITEMS;
+    if (pendingAssetOffsetsRef.current.has(offset)) return;
+    pendingAssetOffsetsRef.current = new Set(
+      pendingAssetOffsetsRef.current,
+    ).add(offset);
+    query({ kind: 'assets', offset }, {
+      // An accepted page may leave a later gap: read on from the next one.
+      onAccepted: ensureAssetItems,
+      onSettled: () => {
         const remaining = new Set(pendingAssetOffsetsRef.current);
         remaining.delete(offset);
         pendingAssetOffsetsRef.current = remaining;
-      }
-    }
+      },
+    });
   };
 
   return {

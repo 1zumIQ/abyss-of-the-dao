@@ -274,15 +274,14 @@ function compiledDigest(compiled: ReturnType<typeof compileDymodContent>): strin
 function createImageHeavyInput(
   imageCount: number,
   byteLength: number,
-): CompileDymodContentInput {
+) {
   if (imageCount < 2) throw new Error('Image-heavy fixture requires two entity images');
-  const content = createContent();
+  const content = createImagelessContent();
   const character = content.entries[characterEntryId];
   if (character?.type !== 'character') throw new Error('Expected Character fixture');
   const assets: SubmissionContentDataV1['assets'] = {};
   const verifiedPublicBlobs: CompileDymodContentInput['verifiedPublicBlobs'] = [];
   const assetIds: string[] = [];
-  const cssReferences: string[] = [];
 
   for (let index = 1; index <= imageCount; index += 1) {
     const suffix = String(index).padStart(12, '0');
@@ -300,11 +299,10 @@ function createImageHeavyInput(
       ...publicBlob(hash, index),
       byteLength,
     });
-    cssReferences.push(`.image_${index}{background:url("./image_${index}.webp")}`);
   }
 
   return {
-    submissionContent: {
+    submissionContent: asEntryContentV2({
       ...content,
       entries: {
         ...content.entries,
@@ -321,9 +319,8 @@ function createImageHeavyInput(
         },
       },
       readme: null,
-      styles: { 'assets/theme.css': cssReferences.join('\n') },
       assets,
-    },
+    }),
     verifiedPublicBlobs,
   };
 }
@@ -378,7 +375,6 @@ describe('dymod content compiler', () => {
     });
 
     expect(first).toEqual(second);
-    expect(first.manifestVersion).toBe(4);
     expect(input).toEqual(before);
     expect(first.files.map(({ path }) => path)).toEqual([
       'README.md',
@@ -896,9 +892,16 @@ describe('dymod content compiler', () => {
     );
   });
 
+  it('compiles 1,024 images totaling 1 GiB using only their metadata', () => {
+    const input = createImageHeavyInput(1_024, 1024 * 1024);
+    const compiled = compileDymodContent(input);
+    expect(compiled.manifestPayloadSource.blobs).toHaveLength(1_024);
+    expect(checkDymodContentWriterLimits(input.submissionContent)).toBe('within');
+  });
+
   it.each([
     ['image count', WORKSHOP_DYMOD_LIMITS.imageCount + 1, 1],
-    ['distinct image bytes', 13, WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES],
+    ['distinct image bytes', 129, WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES],
   ] as const)('rejects excess %s before payload output', (_name, count, byteLength) => {
     expect(() => compileDymodContent(createImageHeavyInput(count, byteLength)))
       .toThrow(expect.objectContaining({ code: 'CONTENT_LIMIT_EXCEEDED' }));

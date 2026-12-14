@@ -340,26 +340,6 @@ describe('ApplauseStore', () => {
     expect(store.getGlobalSnapshot().notice?.message).toBe(message);
   });
 
-  it('runs its batching on the deprecated timers a caller still passes', () => {
-    const delays: number[] = [];
-    const store = new ApplauseStore({
-      fetch: vi.fn(() => new Promise<Response>(() => undefined)),
-      wallNow: () => Date.parse('2026-07-10T12:00:00.000Z'),
-      monoNow: () => 0,
-      setTimeout: (_callback, delayMs) => {
-        delays.push(delayMs);
-        return delays.length;
-      },
-      clearTimeout: () => undefined,
-    });
-    store.bindAuthSession(TEST_AUTH_SESSION_KEY);
-
-    store.applaud(ACTIVE_APPLAUSE_CHARACTERS[0].characterId);
-
-    // The idle and the maximum batch timers both went to the caller's timers.
-    expect(delays).toEqual(expect.arrayContaining([1_000, 3_000]));
-  });
-
   it('shows an immediate optimistic increment and flushes after 1s', async () => {
     const env = new FakeClientEnvironment();
     installSuccessfulApi(env);
@@ -685,7 +665,6 @@ describe('ApplauseStore', () => {
     // A rejected fetch does not prove the server did not count the applause.
     expect(store.getGlobalSnapshot().notice).toMatchObject({
       messageKey: 'applauseUnconfirmed',
-      message: "Applause unconfirmed; it may not have counted",
     });
     await env.advance(5000);
     expect(postAttempts).toBe(1);

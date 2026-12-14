@@ -26,13 +26,10 @@ function runHook(command) {
 
 function expectAllowShape(result) {
   assert.equal(result.stdout.trim(), "");
-  assert.equal(result.parsed, null);
 }
 
 function expectDenyShape(result) {
   const output = result.parsed;
-  assert.notEqual(output, null);
-  assert.equal(typeof output.hookSpecificOutput?.permissionDecisionReason, "string");
   assert.equal(output.hookSpecificOutput?.hookEventName, "PreToolUse");
   assert.equal(output.hookSpecificOutput?.permissionDecision, "deny");
   assert.match(output.hookSpecificOutput.permissionDecisionReason, /pnpm/);

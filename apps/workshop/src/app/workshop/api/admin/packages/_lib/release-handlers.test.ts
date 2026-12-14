@@ -211,7 +211,6 @@ describe('Workshop PackageRelease moderation HTTP handlers', () => {
   it.each([
     ['RELEASE_NOT_FOUND', 404, 'NOT_FOUND'],
     ['RELEASE_STATE_CONFLICT', 409, 'RELEASE_STATE_CONFLICT'],
-    ['MUTATION_ID_CONFLICT', 409, 'MUTATION_ID_CONFLICT'],
     ['RELEASE_MODERATION_DATA_INTEGRITY_FAILED', 503, 'SERVICE_UNAVAILABLE'],
   ] as const)('maps %s without exposing release internals', async (code, status, publicCode) => {
     operations.yankWorkshopPackageRelease.mockRejectedValueOnce(

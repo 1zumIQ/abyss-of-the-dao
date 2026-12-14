@@ -5,6 +5,9 @@ import type { WorkshopDatabaseExecutor } from '@daoyuan/database/workshop/contra
 import { workshopPublisherProfiles, workshopRoleGrants } from '@daoyuan/database/workshop/schema';
 import type { NotificationPeopleDirectory } from '@daoyuan/notifications/administration/server';
 import { workshopAdminSearchPattern } from '@daoyuan/workshop-governance/identity/domain';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 /** The most profiles one search resolves to Discord accounts. */
 const PEOPLE_SEARCH_LIMIT = 100;
@@ -34,45 +37,53 @@ export function createWorkshopNotificationPeople(database: WorkshopDatabaseExecu
   byPublisherId(publisherId: string): Promise<Readonly<{ publisherId: string; displayName: string; username: string }> | null>;
 }> {
   return Object.freeze({
-    async byDiscordIds(discordIds) {
-      if (discordIds.length === 0) return [];
-      const rows = await database((db) => db.select(profileColumns).from(workshopPublisherProfiles)
-        .where(inArray(workshopPublisherProfiles.discordAccountId, [...discordIds])));
-      return rows.map(toPerson).filter((person) => person !== null);
+    byDiscordIds(discordIds) {
+      return runPromise(Effect.gen(function* () {
+        if (discordIds.length === 0) return [];
+        const rows = yield* portStep(() => database((db) => db.select(profileColumns).from(workshopPublisherProfiles)
+          .where(inArray(workshopPublisherProfiles.discordAccountId, [...discordIds]))));
+        return rows.map(toPerson).filter((person) => person !== null);
+      }));
     },
 
-    async search(text) {
-      const pattern = workshopAdminSearchPattern(text.replace(/^@/u, ''));
-      const rows = await database((db) => db.select(profileColumns).from(workshopPublisherProfiles)
-        .where(and(
-          isNotNull(workshopPublisherProfiles.discordAccountId),
-          or(
-            ilike(workshopPublisherProfiles.lastKnownDisplayName, pattern),
-            ilike(workshopPublisherProfiles.lastKnownUsername, pattern),
-          ),
-        ))
-        .orderBy(workshopPublisherProfiles.lastKnownDisplayName)
-        .limit(PEOPLE_SEARCH_LIMIT));
-      return rows.map(toPerson).filter((person) => person !== null);
+    search(text) {
+      return runPromise(Effect.gen(function* () {
+        const pattern = workshopAdminSearchPattern(text.replace(/^@/u, ''));
+        const rows = yield* portStep(() => database((db) => db.select(profileColumns).from(workshopPublisherProfiles)
+          .where(and(
+            isNotNull(workshopPublisherProfiles.discordAccountId),
+            or(
+              ilike(workshopPublisherProfiles.lastKnownDisplayName, pattern),
+              ilike(workshopPublisherProfiles.lastKnownUsername, pattern),
+            ),
+          ))
+          .orderBy(workshopPublisherProfiles.lastKnownDisplayName)
+          .limit(PEOPLE_SEARCH_LIMIT)));
+        return rows.map(toPerson).filter((person) => person !== null);
+      }));
     },
 
-    async roleMembers(role) {
-      const rows = await database((db) => db.selectDistinct(profileColumns).from(workshopPublisherProfiles)
-        .innerJoin(workshopRoleGrants, eq(workshopRoleGrants.profileId, workshopPublisherProfiles.profileId))
-        .where(and(
-          eq(workshopRoleGrants.role, role),
-          isNull(workshopRoleGrants.revokedAt),
-          eq(workshopPublisherProfiles.status, 'active'),
-          isNotNull(workshopPublisherProfiles.discordAccountId),
-        ))
-        .orderBy(workshopPublisherProfiles.lastKnownDisplayName, workshopPublisherProfiles.publisherId));
-      return rows.map(toPerson).filter((person) => person !== null);
+    roleMembers(role) {
+      return runPromise(Effect.gen(function* () {
+        const rows = yield* portStep(() => database((db) => db.selectDistinct(profileColumns).from(workshopPublisherProfiles)
+          .innerJoin(workshopRoleGrants, eq(workshopRoleGrants.profileId, workshopPublisherProfiles.profileId))
+          .where(and(
+            eq(workshopRoleGrants.role, role),
+            isNull(workshopRoleGrants.revokedAt),
+            eq(workshopPublisherProfiles.status, 'active'),
+            isNotNull(workshopPublisherProfiles.discordAccountId),
+          ))
+          .orderBy(workshopPublisherProfiles.lastKnownDisplayName, workshopPublisherProfiles.publisherId)));
+        return rows.map(toPerson).filter((person) => person !== null);
+      }));
     },
 
-    async byPublisherId(publisherId) {
-      const [row] = await database((db) => db.select(profileColumns).from(workshopPublisherProfiles)
-        .where(eq(workshopPublisherProfiles.publisherId, publisherId)).limit(1));
-      return row ? { publisherId: row.publisherId, displayName: row.displayName, username: row.username } : null;
+    byPublisherId(publisherId) {
+      return runPromise(Effect.gen(function* () {
+        const [row] = yield* portStep(() => database((db) => db.select(profileColumns).from(workshopPublisherProfiles)
+          .where(eq(workshopPublisherProfiles.publisherId, publisherId)).limit(1)));
+        return row ? { publisherId: row.publisherId, displayName: row.displayName, username: row.username } : null;
+      }));
     },
   });
 }

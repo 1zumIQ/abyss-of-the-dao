@@ -2,6 +2,11 @@ import 'server-only';
 
 import { AsyncLocalStorage } from 'node:async_hooks';
 
+import * as Effect from 'effect/Effect';
+
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
+
 /**
  * Invocation identity for runtime terminations. When Cloudflare ends an
  * invocation for memory, CPU or wall time, no application code runs, and the
@@ -254,12 +259,12 @@ export function readInvocationFacts(now: number = Date.now()): InvocationFacts {
  * `daoyuan.invocation.start`, which stays in the invocation's Workers Logs even
  * when the runtime ends it.
  */
-export async function runInvocation<Result>(
+export function runInvocation<Result>(
   marker: InvocationMarker,
   run: () => Result | Promise<Result>,
   options: RunInvocationOptions = {},
 ): Promise<Result> {
-  return await observeInvocation(marker, run, options);
+  return runPromise(portStep(() => observeInvocation(marker, run, options)));
 }
 
 /**
@@ -306,7 +311,7 @@ export function observeInvocation<Result>(
     end();
     return result;
   }
-  return Promise.resolve(result).finally(end) as Result;
+  return runPromise(awaitPort(result).pipe(Effect.ensuring(Effect.sync(end)))) as Result;
 }
 
 function isThenable(value: unknown): value is PromiseLike<unknown> {
@@ -344,16 +349,15 @@ export function enterInvocationOperation(operation: string): () => void {
   };
 }
 
-export async function runInvocationOperation<Result>(
+export function runInvocationOperation<Result>(
   operation: string,
   run: () => Promise<Result>,
 ): Promise<Result> {
-  const leave = enterInvocationOperation(operation);
-  try {
-    return await run();
-  } finally {
-    leave();
-  }
+  return runPromise(Effect.acquireUseRelease(
+    Effect.sync(() => enterInvocationOperation(operation)),
+    () => portStep(run),
+    (leave) => Effect.sync(leave),
+  ));
 }
 
 /**

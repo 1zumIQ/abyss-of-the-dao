@@ -10,6 +10,7 @@ import { registryAvailablePackageSchemaV6 } from '@daoyuan/domain/registry/snaps
 import { decodeReleaseDocumentWire, releaseDocumentCounts } from '@daoyuan/domain/registry/release-document';
 import { readVerifiedPublicationArtifact } from '@daoyuan/publication/server/verified-build-content';
 import type { WorkshopBlobStorePort, WorkshopBlobMetadata, ServerOwnedBlobPathname } from '@daoyuan/blob/workshop';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { encodeProjectedReleaseDocument } from '../src/server/publication/projected-document';
 import { projectReleaseDocumentWireV1 } from '../src/server/publication/release-document-projector';
@@ -83,8 +84,8 @@ const store: WorkshopBlobStorePort<'public'> = {
   async delete() { throw new Error('This fixture never deletes remote objects'); },
 };
 try {
-  const published = await publishReleaseDocumentObjectV1({ store, pathname, verifiedDocument: verified,
-    indexPackage, releaseVersion: current.package.version });
+  const published = await runPromise(publishReleaseDocumentObjectV1({ store, pathname, verifiedDocument: verified,
+    indexPackage, releaseVersion: current.package.version }));
   assert.equal(published.identity.sha256, verified.identity.sha256);
   sample('published-and-read-back');
 } finally {

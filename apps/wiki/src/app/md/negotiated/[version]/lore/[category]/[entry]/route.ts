@@ -2,6 +2,8 @@ import {
   handleLoreMarkdownRoute,
   type LoreMarkdownParams,
 } from '@/app/composition/publishing-server-composition';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 export const dynamic = 'force-static';
 // Catalog content: refreshed on catalog change, see "Page refresh" in
@@ -9,6 +11,6 @@ export const dynamic = 'force-static';
 // on demand; the handler answers unknown versions and entries with 404.
 export const revalidate = 31_536_000;
 
-export async function GET(_request: Request, { params }: { params: Promise<LoreMarkdownParams> }) {
-  return handleLoreMarkdownRoute(params, 'negotiated');
+export function GET(_request: Request, { params }: { params: Promise<LoreMarkdownParams> }) {
+  return runPromise(portStep(() => handleLoreMarkdownRoute(params, 'negotiated')));
 }

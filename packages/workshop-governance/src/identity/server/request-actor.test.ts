@@ -48,6 +48,7 @@ import {
   hasWorkshopSession,
   readWorkshopSessionKey,
 } from './read-only-identity';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 vi.mock('@daoyuan/auth/session/server', { spy: true });
 
@@ -123,7 +124,7 @@ function createFakeService() {
       readOnlyActorCallCount += 1;
       return {
         actor,
-        result: await callback(actor, {}),
+        result: await callback(actor, {}, new AbortController().signal),
       };
     },
     async withExistingActor<Result>(
@@ -237,6 +238,7 @@ describe('Workshop request identity composition', () => {
         discordSubjectLookup: expect.any(Object),
         publisher: expect.any(Object),
       }),
+      expect.any(AbortSignal),
     );
   });
 
@@ -275,7 +277,7 @@ describe('Workshop request identity composition', () => {
 
     await expect(identity.withReadOnlyActor(request, callback, env))
       .resolves.toEqual({ actor, result: 'read-result' });
-    expect(callback).toHaveBeenCalledWith(actor, expect.any(Object));
+    expect(callback).toHaveBeenCalledWith(actor, expect.any(Object), expect.any(AbortSignal));
     expect(fake.readOnlyActorCallCount()).toBe(1);
     expect(fake.existingActorCallCount()).toBe(0);
     expect(fake.mutationCallCount()).toBe(0);
@@ -330,13 +332,13 @@ describe('Workshop request identity composition', () => {
     const embedRequest = cookieRequest(`${sessionConfig.embedCookieName}=${token}`);
     const dpopRequest = await createRequest({ path: '/workshop/api/registry/opening-directory' });
     // A real, currently valid reader credential must still never become an actor.
-    await expect(authenticateDpopConsumerRequest(dpopRequest, {
+    await expect(runPromise(authenticateDpopConsumerRequest(dpopRequest, {
       policy: WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY,
       tokenConfig: sessionConfig,
       publicOrigin: ENVIRONMENT.DAOYUAN_AUTH_ORIGIN,
       clock: { now: () => NOW },
       replay: new MemoryReplayPort(),
-    })).resolves.toMatchObject({ kind: 'authenticated' });
+    }))).resolves.toMatchObject({ kind: 'authenticated' });
     await expect(identity.readActor(dpopRequest, env)).resolves.toBeNull();
 
     await expect(identity.withMutationActor(
@@ -447,7 +449,7 @@ describe('Workshop operator request identity composition', () => {
       },
       async withReadOnlyActor(profileId, callback) {
         profileIds.push(profileId);
-        return { actor: operatorActor, result: await callback(operatorActor, {}) };
+        return { actor: operatorActor, result: await callback(operatorActor, {}, new AbortController().signal) };
       },
       async withExistingActor(profileId, callback) {
         profileIds.push(profileId);

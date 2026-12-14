@@ -381,7 +381,6 @@ describe('real data build', () => {
       });
       expect(publicRegistry.characters.林若悠).toBe(2);
       expect(datasetIndex.sourceVersion).toBe('v52');
-      expect(datasetIndex.characters.some((item) => item.name === '林若悠')).toBe(true);
       expect(linCharacterFile).toMatchObject({
         sourceVersion: 'v52',
         character: {

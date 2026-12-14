@@ -5,6 +5,7 @@ import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
 import { validate as isUuid } from 'uuid';
 
+import { portStep } from '@daoyuan/effect-kit/ports';
 import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 
 import {
@@ -111,8 +112,10 @@ class SandboxUnavailable extends Data.TaggedError('SandboxUnavailable')<{
 
 /** Stops reading; a reader the platform already closed has nothing to cancel. */
 function stopReading(reader: ReadableStreamDefaultReader<Uint8Array>): Effect.Effect<void> {
-  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- A reader the platform already closed has nothing to cancel; the command's own outcome is reported.
-  return Effect.promise(() => reader.cancel().catch(() => undefined));
+  return portStep(() => reader.cancel()).pipe(
+    // A reader the platform already closed has nothing to cancel; the command's own outcome is reported.
+    Effect.ignore,
+  );
 }
 
 /** Keeps the first bytes of a process's output and drains the rest, so a noisy command cannot exhaust this object. */
@@ -178,7 +181,10 @@ function runProcess(
       stopReading,
     );
     // An exit code the runtime cannot report still ends the wait for the exit.
-    const exited = Effect.promise(() => child.exitCode.then(() => 'exited' as const, () => 'exited' as const));
+    const exited = portStep(() => child.exitCode).pipe(Effect.match({
+      onFailure: () => 'exited' as const,
+      onSuccess: () => 'exited' as const,
+    }));
     yield* Effect.forkScoped(Effect.raceFirst(
       exited,
       Effect.sleep(options.timeoutMs).pipe(Effect.as('deadline' as const)),
@@ -229,20 +235,22 @@ class WorkshopScriptReviewOutboundBase extends WorkerEntrypoint<
   CloudflareEnv,
   Readonly<{ attemptId: string; allow: readonly string[] }>
 > {
-  override async fetch(request: Request): Promise<Response> {
+  override fetch(request: Request): Promise<Response> {
     const { attemptId, allow } = this.ctx.props;
-    const allowed = agentSandboxOutboundAllowed(request, allow);
-    const { hostname, pathname } = new URL(request.url);
-    console.info(JSON.stringify({
-      ...checkoutPolicy(attemptId).telemetry,
-      method: request.method,
-      host: hostname,
-      path: pathname.slice(0, 512),
-      allowed,
+    return runPromise(Effect.gen(function* () {
+      const allowed = agentSandboxOutboundAllowed(request, allow);
+      const { hostname, pathname } = new URL(request.url);
+      console.info(JSON.stringify({
+        ...checkoutPolicy(attemptId).telemetry,
+        method: request.method,
+        host: hostname,
+        path: pathname.slice(0, 512),
+        allowed,
+      }));
+      if (!allowed) return new Response('The sandbox may not make this request\n', { status: 403 });
+      // A redirect comes back to the container, whose next request passes this check itself.
+      return yield* portStep(() => fetch(request, { redirect: 'manual' }));
     }));
-    if (!allowed) return new Response('The sandbox may not make this request\n', { status: 403 });
-    // A redirect comes back to the container, whose next request passes this check itself.
-    return fetch(request, { redirect: 'manual' });
   }
 }
 
@@ -274,9 +282,11 @@ export class WorkshopAgentSandbox extends DurableObject<CloudflareEnv> {
     }
   }
 
-  async release(): Promise<void> {
-    const container = this.ctx.container;
-    if (container?.running) await container.destroy();
+  release(): Promise<void> {
+    return this.runEffect(Effect.gen({ self: this }, function* () {
+      const container = this.ctx.container;
+      if (container?.running) yield* portStep(() => container.destroy());
+    }));
   }
 
   /**
@@ -285,123 +295,134 @@ export class WorkshopAgentSandbox extends DurableObject<CloudflareEnv> {
    * archive. `false` without a container runtime, as in local development
    * without Docker.
    */
-  async startCheckout(input: Parameters<AgentSandbox['startCheckout']>[0]): Promise<boolean> {
-    const container = this.ctx.container;
-    if (container === undefined) return false;
-    // A retried step starts over, so a failed earlier setup leaves nothing behind.
-    if (container.running) await container.destroy();
-    startWorkshopSandboxContainer(container);
-    await container.setInactivityTimeout(checkoutPolicy(input.attemptId).idleMs);
-    const outbound = this.ctx.exports.WorkshopScriptReviewOutbound({
-      props: { attemptId: input.attemptId, allow: input.allow },
-    });
-    await container.interceptAllOutboundHttp(outbound);
-    await container.interceptOutboundHttps('*', outbound);
-    await this.runEffect(runSetupProcess(container, 'preparation', ['sh', '-c', PREPARE_CONTAINER], {
-      cwd: '/',
-      user: ROOT_USER,
-      timeoutMs: SETUP_TIMEOUT_MS,
+  startCheckout(input: Parameters<AgentSandbox['startCheckout']>[0]): Promise<boolean> {
+    return this.runEffect(Effect.gen({ self: this }, function* () {
+      const container = this.ctx.container;
+      if (container === undefined) return false;
+      // A retried step starts over, so a failed earlier setup leaves nothing behind.
+      if (container.running) yield* portStep(() => container.destroy());
+      startWorkshopSandboxContainer(container);
+      yield* portStep(() => container.setInactivityTimeout(checkoutPolicy(input.attemptId).idleMs));
+      const outbound = this.ctx.exports.WorkshopScriptReviewOutbound({
+        props: { attemptId: input.attemptId, allow: input.allow },
+      });
+      yield* portStep(() => container.interceptAllOutboundHttp(outbound));
+      yield* portStep(() => container.interceptOutboundHttps('*', outbound));
+      yield* runSetupProcess(container, 'preparation', ['sh', '-c', PREPARE_CONTAINER], {
+        cwd: '/',
+        user: ROOT_USER,
+        timeoutMs: SETUP_TIMEOUT_MS,
+      });
+      const archive = yield* portStep(() => this.env.WORKSHOP_PRIVATE_OBJECTS.get(input.archiveKey));
+      if (archive === null) return yield* new SandboxUnavailable({ reason: 'archive_missing', revision: input.revision });
+      yield* runSetupProcess(container, 'unpacking', ['tar', '-xzf', '-', '--no-same-owner', '-C', AGENT_SANDBOX_SDK_ROOT], {
+        cwd: '/',
+        user: SANDBOX_USER,
+        stdin: archive.body,
+        timeoutMs: SETUP_TIMEOUT_MS,
+      });
+      return true;
     }));
-    const archive = await this.env.WORKSHOP_PRIVATE_OBJECTS.get(input.archiveKey);
-    if (archive === null) throw new SandboxUnavailable({ reason: 'archive_missing', revision: input.revision });
-    await this.runEffect(runSetupProcess(container, 'unpacking', ['tar', '-xzf', '-', '--no-same-owner', '-C', AGENT_SANDBOX_SDK_ROOT], {
-      cwd: '/',
-      user: SANDBOX_USER,
-      stdin: archive.body,
-      timeoutMs: SETUP_TIMEOUT_MS,
-    }));
-    return true;
   }
 
   /** Writes one file of the materials' copy. The path was validated by the Agent. */
-  async writeMaterial(path: string, content: string): Promise<void> {
-    const container = this.runningAgentContainer();
-    await this.runEffect(runSetupProcess(container, 'materials', ['sh', '-c', 'mkdir -p "$(dirname "$1")" && cat > "$1"', 'sh', path], {
-      cwd: '/',
-      user: SANDBOX_USER,
-      stdin: new Blob([content]).stream(),
-      timeoutMs: SETUP_TIMEOUT_MS,
-    }));
+  writeMaterial(path: string, content: string): Promise<void> {
+    return this.runEffect(Effect.suspend(() => runSetupProcess(
+      this.runningAgentContainer(),
+      'materials',
+      ['sh', '-c', 'mkdir -p "$(dirname "$1")" && cat > "$1"', 'sh', path],
+      {
+        cwd: '/',
+        user: SANDBOX_USER,
+        stdin: new Blob([content]).stream(),
+        timeoutMs: SETUP_TIMEOUT_MS,
+      },
+    )));
   }
 
   /** Runs the SDK's own setup, which installs its tools. */
-  async bootstrapCheckout(): Promise<void> {
-    await this.runEffect(runSetupProcess(this.runningAgentContainer(), 'bootstrap', ['bash', 'scripts/bootstrap.sh'], {
+  bootstrapCheckout(): Promise<void> {
+    return this.runEffect(Effect.suspend(() => runSetupProcess(this.runningAgentContainer(), 'bootstrap', ['bash', 'scripts/bootstrap.sh'], {
       cwd: AGENT_SANDBOX_SDK_ROOT,
       env: COMMAND_ENV,
       user: SANDBOX_USER,
       timeoutMs: BOOTSTRAP_TIMEOUT_MS,
-    }));
+    })));
   }
 
   /** Fixed read-only operations. All caller data is passed as argv, never interpreted as shell code. */
-  private async documentOperation(script: string, root: string, path: string, ...args: string[]): Promise<string | null> {
-    const allowedRoots: readonly string[] = [AGENT_SANDBOX_SDK_ROOT, ...AGENT_ANALYSIS_ROOTS];
-    if (!allowedRoots.includes(root)) return null;
-    const resolve = 'file=$(realpath -e -- "$2") || exit 44\n'
-      + 'case "$file" in "$1"|"$1"/*) ;; *) exit 44 ;; esac\n';
-    const result = await this.runEffect(runProcess(this.runningAgentContainer(),
-      ['bash', '-c', resolve + script, 'document', root, path, ...args], {
-        cwd: '/', env: COMMAND_ENV, user: SANDBOX_USER, timeoutMs: SETUP_TIMEOUT_MS,
-      }));
-    if (result.kind === 'exited' && result.exitCode === 44) return null;
-    if (result.kind !== 'exited') throw new SandboxDocumentOperationFailed({ reason: 'timed_out' });
-    if (result.exitCode !== 0) throw new SandboxDocumentOperationFailed({ reason: 'exited', exitCode: result.exitCode });
-    if (result.truncated) throw new SandboxDocumentOperationFailed({ reason: 'output_truncated' });
-    return result.output;
+  private documentOperation(script: string, root: string, path: string, ...args: string[]): Effect.Effect<string | null, unknown> {
+    return Effect.gen({ self: this }, function* () {
+      const allowedRoots: readonly string[] = [AGENT_SANDBOX_SDK_ROOT, ...AGENT_ANALYSIS_ROOTS];
+      if (!allowedRoots.includes(root)) return null;
+      const resolve = 'file=$(realpath -e -- "$2") || exit 44\n'
+        + 'case "$file" in "$1"|"$1"/*) ;; *) exit 44 ;; esac\n';
+      const result = yield* runProcess(this.runningAgentContainer(),
+        ['bash', '-c', resolve + script, 'document', root, path, ...args], {
+          cwd: '/', env: COMMAND_ENV, user: SANDBOX_USER, timeoutMs: SETUP_TIMEOUT_MS,
+        });
+      if (result.kind === 'exited' && result.exitCode === 44) return null;
+      if (result.kind !== 'exited') return yield* new SandboxDocumentOperationFailed({ reason: 'timed_out' });
+      if (result.exitCode !== 0) return yield* new SandboxDocumentOperationFailed({ reason: 'exited', exitCode: result.exitCode });
+      if (result.truncated) return yield* new SandboxDocumentOperationFailed({ reason: 'output_truncated' });
+      return result.output;
+    });
   }
 
-  async readDocumentBytes({ root, path, offset, startLine }: AgentDocumentRequest): Promise<{ offset: number; bytes: Uint8Array } | null> {
-    if (!Number.isSafeInteger(offset) || offset < 0
-      || (startLine !== undefined && (!Number.isSafeInteger(startLine) || startLine < 1))) {
-      throw new RangeError('Invalid document position');
-    }
-    const output = await this.documentOperation(
-      'set -eo pipefail\n[ -f "$file" ] || exit 44\n'
-        + 'start=$3\nif [ -n "$4" ]; then start=$(head -n "$4" -- "$file" | wc -c); fi\n'
-        + 'printf "%s\\n" "$start"\ndd if="$file" iflag=skip_bytes,count_bytes skip="$start" count="$5" status=none | base64 -w0',
-      root, path, String(offset), startLine === undefined ? '' : String(startLine - 1), String(AGENT_DOCUMENT_PAGE_BYTES + 1),
-    );
-    if (output === null) return null;
-    const split = output.indexOf('\n');
-    return {
-      offset: Number(output.slice(0, split)),
-      bytes: Uint8Array.from(atob(output.slice(split + 1)), (char) => char.charCodeAt(0)),
-    };
+  readDocumentBytes({ root, path, offset, startLine }: AgentDocumentRequest): Promise<{ offset: number; bytes: Uint8Array } | null> {
+    return this.runEffect(Effect.gen({ self: this }, function* () {
+      if (!Number.isSafeInteger(offset) || offset < 0
+        || (startLine !== undefined && (!Number.isSafeInteger(startLine) || startLine < 1))) {
+        return yield* Effect.fail(new RangeError('Invalid document position'));
+      }
+      const output = yield* this.documentOperation(
+        'set -eo pipefail\n[ -f "$file" ] || exit 44\n'
+          + 'start=$3\nif [ -n "$4" ]; then start=$(head -n "$4" -- "$file" | wc -c); fi\n'
+          + 'printf "%s\\n" "$start"\ndd if="$file" iflag=skip_bytes,count_bytes skip="$start" count="$5" status=none | base64 -w0',
+        root, path, String(offset), startLine === undefined ? '' : String(startLine - 1), String(AGENT_DOCUMENT_PAGE_BYTES + 1),
+      );
+      if (output === null) return null;
+      const split = output.indexOf('\n');
+      return {
+        offset: Number(output.slice(0, split)),
+        bytes: Uint8Array.from(atob(output.slice(split + 1)), (char) => char.charCodeAt(0)),
+      };
+    }));
   }
 
-  async searchSdkDocuments(directory: string, query: string): Promise<string[]> {
-    const output = await this.documentOperation(
+  searchSdkDocuments(directory: string, query: string): Promise<string[]> {
+    return this.runEffect(this.documentOperation(
       '[ -d "$file" ] || exit 44\n'
         + 'rg --null --files-with-matches --fixed-strings --ignore-case --sort path -e "$3" -- "$file" | head -z -n 30\n'
         + 'case ${PIPESTATUS[0]} in 0|1|141) exit 0 ;; *) exit 1 ;; esac',
       AGENT_SANDBOX_SDK_ROOT, directory, query,
-    );
-    return output?.split('\0').filter(Boolean) ?? [];
+    ).pipe(Effect.map((output) => output?.split('\0').filter(Boolean) ?? [])));
   }
 
   /** Runs one of the Agent's commands. A stopped container stays stopped: its files are gone. */
-  async runCommand(command: AgentSandboxCommand): Promise<AgentSandboxCommandResult> {
-    const container = this.ctx.container;
-    if (!container?.running) {
-      return {
-        kind: 'stopped',
-        message: 'The sandbox has stopped. Its scratch files will not come back. The immutable Agent workspace is still readable.',
-      };
-    }
-    const { cwd, timeoutMs } = agentSandboxCommandLimits(command);
-    // `timeout` signals the command's whole process group, where killing bash alone
-    // would leave its children running. The abort is only a backstop.
-    const argv = ['timeout', '--kill-after=5s', `${timeoutMs / 1000}s`, 'bash', '-c', command.command];
-    const result = await this.runEffect(runProcess(container, argv, {
-      cwd,
-      env: COMMAND_ENV,
-      user: SANDBOX_USER,
-      timeoutMs: timeoutMs + COMMAND_KILL_MARGIN_MS,
+  runCommand(command: AgentSandboxCommand): Promise<AgentSandboxCommandResult> {
+    return this.runEffect(Effect.gen({ self: this }, function* () {
+      const container = this.ctx.container;
+      if (!container?.running) {
+        return {
+          kind: 'stopped',
+          message: 'The sandbox has stopped. Its scratch files will not come back. The immutable Agent workspace is still readable.',
+        } as const;
+      }
+      const { cwd, timeoutMs } = agentSandboxCommandLimits(command);
+      // `timeout` signals the command's whole process group, where killing bash alone
+      // would leave its children running. The abort is only a backstop.
+      const argv = ['timeout', '--kill-after=5s', `${timeoutMs / 1000}s`, 'bash', '-c', command.command];
+      const result = yield* runProcess(container, argv, {
+        cwd,
+        env: COMMAND_ENV,
+        user: SANDBOX_USER,
+        timeoutMs: timeoutMs + COMMAND_KILL_MARGIN_MS,
+      });
+      return result.kind === 'exited' && result.exitCode === TIMEOUT_EXIT_CODE
+        ? { kind: 'timed_out', output: result.output, truncated: result.truncated } as const
+        : result;
     }));
-    return result.kind === 'exited' && result.exitCode === TIMEOUT_EXIT_CODE
-      ? { kind: 'timed_out', output: result.output, truncated: result.truncated }
-      : result;
   }
 
   /** The current checkout; a stopped container has lost its files. */

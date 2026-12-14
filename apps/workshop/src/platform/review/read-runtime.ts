@@ -1,19 +1,24 @@
 import 'server-only';
 
+
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
+
 import { createDrizzleWorkshopReviewReadOperations } from '@daoyuan/review/server/read-operations';
 import { workshopValidationCatalog } from '@/platform/validation/catalog';
 
 export const workshopReviewReadOperations = createDrizzleWorkshopReviewReadOperations({
   catalog: workshopValidationCatalog,
   // Only raw entry reads need Blob; keep DB-only reads outside its static closure.
-  entryContent: async (packageRecordId) => {
-    const [{ createEntryContentResolver }, { createWorkshopBlobReadPlatform }] = await Promise.all([
-      import('@daoyuan/assets/server/entry-content-read-operations'),
-      import('#workshop/provider/blob-read'),
-    ]);
-    return createEntryContentResolver({
+  entryContent: (packageRecordId) => runPromise(Effect.all([
+    portStep(() => import('@daoyuan/assets/server/entry-content-read-operations')),
+    portStep(() => import('#workshop/provider/blob-read')),
+  ], { concurrency: 'unbounded' }).pipe(
+    Effect.map(([{ createEntryContentResolver }, { createWorkshopBlobReadPlatform }]) => createEntryContentResolver({
       privateStore: createWorkshopBlobReadPlatform().privateStore,
       packageRecordId,
-    });
-  },
+    })),
+  )),
 });

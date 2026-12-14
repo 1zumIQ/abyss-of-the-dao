@@ -1,3 +1,4 @@
+import { previewOrigin } from '@daoyuan/cli/target';
 import {
   CLOUDFLARE_WAF_PHASES,
   createCloudflareWafPlanner,
@@ -5,7 +6,7 @@ import {
 } from '@daoyuan/cloudflare-waf/rules';
 
 const hosts = {
-  preview: 'preview.example.com',
+  preview: new URL(previewOrigin()).hostname,
   production: 'daoyuan.mayuworld.com',
 } as const;
 const artifactPath = '(http.request.uri.path strict wildcard '

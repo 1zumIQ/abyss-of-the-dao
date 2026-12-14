@@ -1,6 +1,9 @@
 import 'server-only';
 
 import { wikiResponseHeaders } from '../response-headers';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 /**
  * Serve the public character registry with the CORS contract the asset
@@ -21,23 +24,25 @@ type AssetFetcher = Readonly<{
   fetch(request: Request): Promise<Response>;
 }>;
 
-export async function serveCharacterRegistryAsset(
+export function serveCharacterRegistryAsset(
   request: Request,
   assets: AssetFetcher,
 ): Promise<Response | null> {
-  const pathname = new URL(request.url).pathname;
-  if (pathname !== CHARACTER_REGISTRY_PATH) return null;
-  if (request.method !== 'GET' && request.method !== 'HEAD') return null;
+  return runPromise(Effect.gen(function* () {
+    const pathname = new URL(request.url).pathname;
+    if (pathname !== CHARACTER_REGISTRY_PATH) return null;
+    if (request.method !== 'GET' && request.method !== 'HEAD') return null;
 
-  const response = await assets.fetch(request);
-  const headers = wikiResponseHeaders(response.headers);
-  for (const [key, value] of Object.entries(CHARACTER_REGISTRY_HEADERS)) {
-    headers.set(key, value);
-  }
-  if (!response.ok && response.status !== 304) headers.set('Cache-Control', 'no-store');
-  return new Response(response.body, {
-    status: response.status,
-    statusText: response.statusText,
-    headers,
-  });
+    const response = yield* portStep(() => assets.fetch(request));
+    const headers = wikiResponseHeaders(response.headers);
+    for (const [key, value] of Object.entries(CHARACTER_REGISTRY_HEADERS)) {
+      headers.set(key, value);
+    }
+    if (!response.ok && response.status !== 304) headers.set('Cache-Control', 'no-store');
+    return new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
+  }));
 }

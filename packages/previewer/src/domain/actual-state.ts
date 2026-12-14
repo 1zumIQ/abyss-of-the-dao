@@ -84,6 +84,7 @@ export const localPreviewActualDiagnosticCodes = [
   'TAVERN_CHARACTER_REGEX_NOT_ALLOWED',
   'TAVERN_EXTERNAL_REGEX_ID_CONFLICT',
   'TAVERN_CHARACTER_SCRIPTS_DISABLED',
+  'TAVERN_SCRIPT_ACTIVATION_UNCONFIRMED',
 ] as const;
 
 export type LocalPreviewActualDiagnosticCode =
@@ -272,6 +273,7 @@ export const localPreviewActualDiagnosticEffectsV1 = {
   TAVERN_CHARACTER_REGEX_NOT_ALLOWED: 'warning',
   TAVERN_EXTERNAL_REGEX_ID_CONFLICT: 'warning',
   TAVERN_CHARACTER_SCRIPTS_DISABLED: 'warning',
+  TAVERN_SCRIPT_ACTIVATION_UNCONFIRMED: 'warning',
 } as const satisfies Readonly<Record<
   LocalPreviewActualDiagnosticCode,
   LocalPreviewActualDiagnosticEffect
@@ -915,6 +917,7 @@ const tavernCaptureDiagnosticCode = {
   'resource-limit-exceeded': 'TAVERN_RESOURCE_LIMIT_EXCEEDED',
   'third-party-scripts-unreadable': 'TAVERN_THIRD_PARTY_SCRIPTS_UNREADABLE',
   'primary-worldbook-missing': 'TAVERN_PRIMARY_WORLDBOOK_MISSING',
+  'script-activation-unconfirmed': 'TAVERN_SCRIPT_ACTIVATION_UNCONFIRMED',
 } as const satisfies Readonly<Record<
   WorkshopTavernSnapshotNoticeCode,
   LocalPreviewActualDiagnosticCode

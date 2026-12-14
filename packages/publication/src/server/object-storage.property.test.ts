@@ -4,6 +4,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import { PublicationObjectStorageError, verifyPublicationObjectStream } from './object-storage';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const sha256 = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
 
@@ -79,10 +80,10 @@ describe('publication object readback verification', () => {
             },
           });
 
-          const outcome = await verifyPublicationObjectStream(stream, {
+          const outcome = await runPromise(verifyPublicationObjectStream(stream, {
             sha256: sha256(object),
             byteLength: object.length,
-          }).then(() => null, (error: unknown) => error);
+          })).then(() => null, (error: unknown) => error);
 
           const readBeforeInterruption = chunks.slice(0, interruptAt ?? chunks.length)
             .reduce((sum, chunk) => sum + chunk.byteLength, 0);

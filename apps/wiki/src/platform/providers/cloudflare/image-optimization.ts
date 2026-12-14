@@ -11,7 +11,6 @@ import { withFailurePhase } from '@daoyuan/monitoring/effect';
 import {
   readFailurePhase,
   readRuntimeFailureFacts,
-  runFailurePhase,
 } from '@daoyuan/monitoring/failure-phase';
 
 import { parseBareHttpOriginConfig } from '@/platform/assets/config';
@@ -24,8 +23,39 @@ import {
   WIKI_CLOUDFLARE_IMAGE_SOURCE_PREFIX,
   WIKI_IMAGE_QUALITY,
 } from '@/platform/image';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 import { wikiResponseHeaders } from '../response-headers';
+
+/**
+ * What IMAGES produces for a canonical URL beyond the width and quality the
+ * URL names. The transform reads these options, and the image cache identity
+ * names them.
+ */
+const IMAGE_OUTPUT = { fit: 'scale-down', format: 'image/webp', anim: false } as const;
+/**
+ * Raise to move every optimized image to new edge cache entries when output
+ * bytes change for a reason `IMAGE_OUTPUT` does not name, such as the source
+ * read, the Images service, or fills a bad release left behind. The next
+ * request for each image refills it once, as every deployment did before
+ * the cache was shared across versions.
+ */
+const IMAGE_CACHE_REVISION = 1;
+
+/**
+ * Props of the cached `WikiImageBinding` invocation. Workers Cache keys an
+ * entry by the URL and these props, not by the Worker version
+ * (`cache.cross_version_cache`), so a deployment keeps warm images until the
+ * output or revision changes.
+ */
+export const WIKI_IMAGE_CACHE_PROPS: Readonly<{ output: string }> = Object.freeze({
+  output: [
+    IMAGE_CACHE_REVISION,
+    IMAGE_OUTPUT.fit,
+    IMAGE_OUTPUT.format,
+    IMAGE_OUTPUT.anim ? 'animated' : 'static',
+  ].join(':'),
+});
 
 const IMAGE_CACHE_CONTROL = 'public, max-age=31536000, immutable';
 const IMAGE_CDN_CACHE_CONTROL = 'public, s-maxage=31536000, immutable';
@@ -197,15 +227,15 @@ function sourceResponseTelemetry(
  * source stream into its upload, so a stalled or dropped source connection surfaces only as a
  * late transform failure (9504 download timeout or a lost connection).
  */
-async function readImageSource(
+const readImageSource = Effect.fn('wiki.image.read-source')(function* (
   source: Response,
   body: ReadableStream<Uint8Array>,
   telemetry: SourceFailureTelemetry,
   clock: Clock.Clock,
-): Promise<Uint8Array<ArrayBuffer>> {
+): Effect.fn.Return<Uint8Array<ArrayBuffer>, unknown> {
   if (contentLengthExceedsLimit(source.headers.get('Content-Length'), MAX_SOURCE_BYTES)) {
-    await body.cancel();
-    throw new Error(`Image source exceeds ${MAX_SOURCE_BYTES} bytes`);
+    yield* portStep(() => body.cancel());
+    return yield* Effect.fail(new Error(`Image source exceeds ${MAX_SOURCE_BYTES} bytes`));
   }
   const bodyStartedAt = clock.monotonicTimeNanosUnsafe();
   telemetry.sourceBodyBytes = 0;
@@ -216,11 +246,11 @@ async function readImageSource(
       controller.enqueue(chunk);
     },
   }));
-  const bytes = await readBoundedRequestBody({ body: observedBody }, MAX_SOURCE_BYTES);
-  if (bytes === 'too-large') throw new Error(`Image source exceeds ${MAX_SOURCE_BYTES} bytes`);
-  if (bytes === null) throw new Error('Image source is empty');
+  const bytes = yield* portStep(() => readBoundedRequestBody({ body: observedBody }, MAX_SOURCE_BYTES));
+  if (bytes === 'too-large') return yield* Effect.fail(new Error(`Image source exceeds ${MAX_SOURCE_BYTES} bytes`));
+  if (bytes === null) return yield* Effect.fail(new Error('Image source is empty'));
   return bytes;
-}
+});
 
 function optimizedImageResponse(response: Response): Response {
   const headers = wikiResponseHeaders(response.headers);
@@ -229,7 +259,7 @@ function optimizedImageResponse(response: Response): Response {
   headers.set('Cloudflare-CDN-Cache-Control', IMAGE_CDN_CACHE_CONTROL);
   headers.set('Content-Disposition', 'inline');
   headers.set('Content-Security-Policy', IMAGE_CONTENT_SECURITY_POLICY);
-  headers.set('Content-Type', 'image/webp');
+  headers.set('Content-Type', IMAGE_OUTPUT.format);
   headers.set('X-Content-Type-Options', 'nosniff');
   return new Response(response.body, {
     status: 200,
@@ -317,8 +347,9 @@ function readSource(
     const sourceType = source.headers.get('Content-Type')?.split(';', 1)[0]?.trim();
     const sourceBody = source.body;
     if (source.status !== 200 || !sourceBody || !sourceType?.startsWith('image/')) {
-      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Discarding the rejected source body is cleanup; the source rejection logged below is the failure, and a cancel error cannot replace it.
-      yield* Effect.promise(() => sourceBody?.cancel().catch(() => undefined) ?? Promise.resolve());
+      // Discarding the rejected source body is cleanup; the source rejection
+      // logged below is the failure, and a cancel error cannot replace it.
+      yield* portStep(() => sourceBody?.cancel()).pipe(Effect.ignore);
       // A missing source is an expected 404, not an image pipeline failure.
       if (source.status === 404) return errorResponse(404, 'Image source unavailable');
       const failureId = logImageFailure('source_response', imageRequest, {
@@ -329,70 +360,76 @@ function readSource(
       return errorResponse(502, 'Image source unavailable', undefined, failureId);
     }
     Object.assign(telemetry, sourceResponseTelemetry(source, sourceType), { sourceFetchDurationMs });
-    return yield* Effect.tryPromise({
-      try: () => readImageSource(source, sourceBody, telemetry, clock),
-      catch: (cause) => cause,
-    }).pipe(withFailurePhase('wiki.image.source_body'));
+    return yield* readImageSource(source, sourceBody, telemetry, clock).pipe(
+      Effect.catchDefect(Effect.fail),
+      withFailurePhase('wiki.image.source_body'),
+    );
   }));
 }
 
-export async function handleWikiImageOptimization(
+export function handleWikiImageOptimization(
   request: Request,
   environment: WikiImageOptimizationEnvironment,
   { runner = liveRunner }: Readonly<{ runner?: EffectRunner }> = {},
 ): Promise<Response | undefined> {
-  const imageRequest = resolveWikiImageOptimizationRequest(request);
-  if (!imageRequest || imageRequest instanceof Response) return imageRequest;
+  return runPromise(Effect.gen(function* () {
+    const imageRequest = resolveWikiImageOptimizationRequest(request);
+    if (!imageRequest || imageRequest instanceof Response) return imageRequest;
 
-  const originVariable = imageRequest.assetPath.startsWith('/packages/')
-    ? 'DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN' : 'DAOYUAN_ASSET_ORIGIN';
-  const { origin: assetOrigin } = parseBareHttpOriginConfig(
-    { [originVariable]: environment[originVariable] }, originVariable,
-  );
-  if (!assetOrigin) {
-    // A deployment without its asset origin cannot serve any image.
-    const failureId = logImageFailure('config', imageRequest, {});
-    return errorResponse(503, 'Image origin unavailable', undefined, failureId);
-  }
-
-  let stage: ImageFailureStage = 'source';
-  const sourceTelemetry: SourceFailureTelemetry = {};
-  try {
-    const sourced = await runPromise(readSource(assetOrigin, imageRequest, sourceTelemetry), { runner });
-    if (sourced instanceof Response) return sourced;
-    stage = 'transform';
-    const transformed = await runFailurePhase('wiki.image.transform', () => environment.IMAGES
-      .input(new Blob([sourced]).stream())
-      .transform({
-        width: imageRequest.width,
-        fit: 'scale-down',
-      })
-      .output({
-        format: 'image/webp',
-        quality: WIKI_IMAGE_QUALITY,
-        anim: false,
-      }));
-    const response = transformed.response();
-    if (!response.ok || !response.body) {
-      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Discarding the rejected transform body is cleanup; the transform rejection logged next is the failure, and a cancel error cannot replace it.
-      await response.body?.cancel().catch(() => undefined);
-      const failureId = logImageFailure('transform_response', imageRequest, {
-        providerStatus: response.status,
-        rejection: response.ok ? 'missing_body' : 'status',
-      });
-      return errorResponse(502, 'Image transformation failed', undefined, failureId);
-    }
-    return optimizedImageResponse(response);
-  } catch (error) {
-    const failureId = logImageFailure(stage, imageRequest, {
-      ...(stage === 'source' ? { source: sourceTelemetry } : {}),
-      error,
-    });
-    return errorResponse(
-      502,
-      stage === 'source' ? 'Image source unavailable' : 'Image transformation failed',
-      undefined,
-      failureId,
+    const originVariable = imageRequest.assetPath.startsWith('/packages/')
+      ? 'DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN' : 'DAOYUAN_ASSET_ORIGIN';
+    const { origin: assetOrigin } = parseBareHttpOriginConfig(
+      { [originVariable]: environment[originVariable] }, originVariable,
     );
-  }
+    if (!assetOrigin) {
+      // A deployment without its asset origin cannot serve any image.
+      const failureId = logImageFailure('config', imageRequest, {});
+      return errorResponse(503, 'Image origin unavailable', undefined, failureId);
+    }
+
+    let stage: ImageFailureStage = 'source';
+    const sourceTelemetry: SourceFailureTelemetry = {};
+    return yield* Effect.gen(function* () {
+      const sourced = yield* readSource(assetOrigin, imageRequest, sourceTelemetry);
+      if (sourced instanceof Response) return sourced;
+      stage = 'transform';
+      const transformed = yield* portStep(() => environment.IMAGES
+        .input(new Blob([sourced]).stream())
+        .transform({
+          width: imageRequest.width,
+          fit: IMAGE_OUTPUT.fit,
+        })
+        .output({
+          format: IMAGE_OUTPUT.format,
+          quality: WIKI_IMAGE_QUALITY,
+          anim: IMAGE_OUTPUT.anim,
+        })).pipe(withFailurePhase('wiki.image.transform'));
+      const response = transformed.response();
+      if (!response.ok || !response.body) {
+        // Discarding the rejected transform body is cleanup; the transform
+        // rejection logged next is the failure, and a cancel error cannot replace it.
+        yield* portStep(() => response.body?.cancel()).pipe(Effect.ignore);
+        const failureId = logImageFailure('transform_response', imageRequest, {
+          providerStatus: response.status,
+          rejection: response.ok ? 'missing_body' : 'status',
+        });
+        return errorResponse(502, 'Image transformation failed', undefined, failureId);
+      }
+      return optimizedImageResponse(response);
+    }).pipe(
+      Effect.catchDefect(Effect.fail),
+      Effect.catch((error) => Effect.sync(() => {
+        const failureId = logImageFailure(stage, imageRequest, {
+          ...(stage === 'source' ? { source: sourceTelemetry } : {}),
+          error,
+        });
+        return errorResponse(
+          502,
+          stage === 'source' ? 'Image source unavailable' : 'Image transformation failed',
+          undefined,
+          failureId,
+        );
+      })),
+    );
+  }), { runner });
 }

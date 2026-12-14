@@ -53,12 +53,18 @@ function standInImage(path: string, { width, height }: ImageSize): Promise<Buffe
   const digest = createHash('sha256').update(path).digest();
   const light = [96 + (digest[0]! % 160), 96 + (digest[1]! % 160), 96 + (digest[2]! % 160)];
   const dark = light.map((channel) => channel - 80);
+  // A burst of cold thumbnails shares this server. Compute the two distinct
+  // scanlines once so per-pixel work doesn't block the next request.
+  const even = Buffer.alloc(width * 3);
+  const odd = Buffer.alloc(width * 3);
+  for (let x = 0; x < width; x += 1) {
+    const startsLight = Math.floor(x / CELL_PX) % 2 === 0;
+    even.set(startsLight ? light : dark, x * 3);
+    odd.set(startsLight ? dark : light, x * 3);
+  }
   const pixels = Buffer.alloc(width * height * 3);
   for (let y = 0; y < height; y += 1) {
-    for (let x = 0; x < width; x += 1) {
-      const colour = (Math.floor(x / CELL_PX) + Math.floor(y / CELL_PX)) % 2 === 0 ? light : dark;
-      pixels.set(colour, (y * width + x) * 3);
-    }
+    pixels.set(Math.floor(y / CELL_PX) % 2 === 0 ? even : odd, y * width * 3);
   }
   return sharp(pixels, { raw: { width, height, channels: 3 } }).webp({ quality: 80 }).toBuffer();
 }

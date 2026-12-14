@@ -27,6 +27,9 @@ import type {
 } from '@daoyuan/validation/server/catalog';
 
 import { createReviewDiff, createReviewDiffMetadata } from '@daoyuan/domain/content-diff/computation';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import { createDrizzleWorkshopContentDiffBaselinePort } from './drizzle-baseline';
 
@@ -138,24 +141,24 @@ type CreateWorkshopReviewReadOperationsOptions<Transaction> = Readonly<{
   entryContent: ReviewEntryContentResolverFactory;
 }>;
 
-async function readDiffContent<Transaction>(
+const readDiffContent = Effect.fn('review.read-diff-content')(function* <Transaction>(
   transaction: Transaction,
   submission: ReviewSubmissionRead,
   baseline: ReviewBaselinePort<Transaction>,
 ) {
   let baselineContent = null;
   if (submission.baseReleaseId !== null) {
-    const persisted = await baseline.readBaseline(transaction, {
+    const persisted = yield* awaitPort(baseline.readBaseline(transaction, {
       packageRecordId: submission.queueItem.packageRecordId,
       baseReleaseId: submission.baseReleaseId,
-    });
+    }));
     if (persisted === null) {
       throw reviewFailure('REVIEW_DATA_INTEGRITY_FAILED');
     }
     baselineContent = persisted;
   }
   return { baseline: baselineContent, current: submission.content };
-}
+});
 
 function initialSectionQueries(submission: ReviewSubmissionRead): ReviewSubmissionSectionQueryV2[] {
   const content = submission.content;
@@ -173,218 +176,236 @@ function initialSectionQueries(submission: ReviewSubmissionRead): ReviewSubmissi
 export function createWorkshopReviewReadOperations<Transaction>(
   options: CreateWorkshopReviewReadOperationsOptions<Transaction>,
 ): WorkshopReviewReadOperations<Transaction> {
-  async function readVisibleSubmission(
+  const readVisibleSubmission = Effect.fn('review.read-visible-submission')(function* (
     actor: WorkshopActor,
     transaction: Transaction,
     submissionId: unknown,
-  ): Promise<ReviewSubmissionRead> {
-    const submission = await readReviewSubmission(
+  ): Effect.fn.Return<ReviewSubmissionRead, unknown> {
+    const submission = yield* readReviewSubmission(
       options.persistence,
       transaction,
       submissionId,
     );
     requireVisibleReviewAccess(actor, submission);
     return submission;
-  }
+  });
 
   /** Admits the actor to a live submission before any of its sources is read. */
-  async function readVisibleSubmissionAccess(
+  const readVisibleSubmissionAccess = Effect.fn('review.read-visible-submission-access')(function* (
     actor: WorkshopActor,
     transaction: Transaction,
     rawSubmissionId: unknown,
-  ): Promise<ReviewSubmissionAccessRead> {
-    const access = await readReviewSubmissionAccess(
+  ): Effect.fn.Return<ReviewSubmissionAccessRead, unknown> {
+    const access = yield* awaitPort(readReviewSubmissionAccess(
       options.persistence,
       transaction,
       rawSubmissionId,
-    );
+    ));
     requireVisibleReviewAccess(actor, access);
     return access;
-  }
+  });
 
-  async function readVisibleContent(
+  const readVisibleContent = Effect.fn('review.read-visible-content')(function* (
     actor: WorkshopActor,
     transaction: Transaction,
     rawSubmissionId: unknown,
-  ): Promise<ReviewSubmissionContentRead> {
-    return unwrapReviewPersistence(await options.persistence.readSubmissionContent(
+  ): Effect.fn.Return<ReviewSubmissionContentRead, unknown> {
+    return unwrapReviewPersistence((yield* awaitPort(options.persistence.readSubmissionContent(
       transaction,
-      await readVisibleSubmissionAccess(actor, transaction, rawSubmissionId),
-    ));
-  }
+      (yield* readVisibleSubmissionAccess(actor, transaction, rawSubmissionId)),
+    ))));
+  });
 
   return Object.freeze({
-    async listQueue(actor, transaction, rawQuery) {
-      const query = listReviewQueueQuerySchemaV1.parse(rawQuery);
-      const allowedPackageTypes = allowedReviewPackageTypes(actor);
-      if (allowedPackageTypes.length === 0) {
-        throw reviewFailure('REVIEW_FORBIDDEN');
-      }
-      // Rows whose checks ran under another rule set or catalog are flagged, as the detail does.
-      const currentCatalog = await options.catalog.readCurrent(transaction);
-      const queue = unwrapReviewPersistence(await options.persistence.listQueue(
-        transaction,
-        {
-          ...query.data,
-          allowedPackageTypes,
-          currentRulesetVersion: options.currentRulesetVersion,
-          currentCatalogHash: currentCatalog.catalogHash,
-        },
-      ));
-      return projectReviewQueueTransport(queue, actor);
+    listQueue(actor, transaction, rawQuery) {
+      return runPromise(Effect.gen(function* () {
+        const query = listReviewQueueQuerySchemaV1.parse(rawQuery);
+        const allowedPackageTypes = allowedReviewPackageTypes(actor);
+        if (allowedPackageTypes.length === 0) {
+          throw reviewFailure('REVIEW_FORBIDDEN');
+        }
+        // Rows whose checks ran under another rule set or catalog are flagged, as the detail does.
+        const currentCatalog = yield* awaitPort(options.catalog.readCurrent(transaction));
+        const queue = unwrapReviewPersistence((yield* awaitPort(options.persistence.listQueue(
+          transaction,
+          {
+            ...query.data,
+            allowedPackageTypes,
+            currentRulesetVersion: options.currentRulesetVersion,
+            currentCatalogHash: currentCatalog.catalogHash,
+          },
+        ))));
+        return projectReviewQueueTransport(queue, actor);
+      }));
     },
 
-    async listDecisions(actor, transaction, rawQuery) {
-      const query = listReviewDecisionsQuerySchemaV1.parse(rawQuery);
-      const allowedPackageTypes = allowedReviewPackageTypes(actor);
-      if (allowedPackageTypes.length === 0) {
-        throw reviewFailure('REVIEW_FORBIDDEN');
-      }
-      const decisions = unwrapReviewPersistence(await options.persistence.listDecisions(
-        transaction,
-        { ...query.data, allowedPackageTypes },
-      ));
-      return projectReviewDecisionsTransport(decisions, allowedPackageTypes);
+    listDecisions(actor, transaction, rawQuery) {
+      return runPromise(Effect.gen(function* () {
+        const query = listReviewDecisionsQuerySchemaV1.parse(rawQuery);
+        const allowedPackageTypes = allowedReviewPackageTypes(actor);
+        if (allowedPackageTypes.length === 0) {
+          throw reviewFailure('REVIEW_FORBIDDEN');
+        }
+        const decisions = unwrapReviewPersistence((yield* awaitPort(options.persistence.listDecisions(
+          transaction,
+          { ...query.data, allowedPackageTypes },
+        ))));
+        return projectReviewDecisionsTransport(decisions, allowedPackageTypes);
+      }));
     },
 
-    async getSubmission(actor, transaction, submissionId, queryOptions) {
-      const submission = await readVisibleSubmission(actor, transaction, submissionId);
-      const currentCatalog = await options.catalog.readCurrent(transaction);
-      let resolutionEvidence;
-      try {
-        resolutionEvidence = resolveSubmissionPublicationCandidate(
-          submission.content,
-          trustedCatalogSnapshotCodec.decode(submission.validationSnapshot.trustedCatalog).data,
-        );
-      } catch (cause) {
-        throw reviewFailure('REVIEW_DATA_INTEGRITY_FAILED', undefined, { cause });
-      }
-      const report = submission.validationReportEnvelope.data;
-      const staleReasons: Array<'ruleset_changed' | 'catalog_changed'> = [];
-      if (report.rulesetVersion !== options.currentRulesetVersion) {
-        staleReasons.push('ruleset_changed');
-      }
-      if (report.catalogHash !== currentCatalog.catalogHash) {
-        staleReasons.push('catalog_changed');
-      }
-      return projectReviewSubmissionDetailTransport({
-        submission: submission.queueItem,
-        publisher: submission.owner,
-        content: submission.contentEnvelope,
-        validationReport: submission.validationReportEnvelope,
-        decision: submission.decision,
-        diff: createReviewDiffMetadata(await readDiffContent(
-          transaction, submission, options.baseline,
-        )),
-        resolutionEvidence,
-        ...(queryOptions?.includeInitialSections ? {
-          initialSections: initialSectionQueries(submission).map((query) => (
-            projectReviewSubmissionSectionTransport({
-              content: submission.contentEnvelope,
-              validationReport: submission.validationReportEnvelope,
-              decision: submission.decision,
-            }, query)
-          )),
-        } : {}),
-        validationEvidence: {
-          isStale: staleReasons.length > 0,
-          staleReasons,
-        },
-      });
+    getSubmission(actor, transaction, submissionId, queryOptions) {
+      return runPromise(Effect.gen(function* () {
+        const submission = yield* readVisibleSubmission(actor, transaction, submissionId);
+        const currentCatalog = yield* awaitPort(options.catalog.readCurrent(transaction));
+        let resolutionEvidence;
+        try {
+          resolutionEvidence = resolveSubmissionPublicationCandidate(
+            submission.content,
+            trustedCatalogSnapshotCodec.decode(submission.validationSnapshot.trustedCatalog).data,
+          );
+        } catch (cause) {
+          throw reviewFailure('REVIEW_DATA_INTEGRITY_FAILED', undefined, { cause });
+        }
+        const report = submission.validationReportEnvelope.data;
+        const staleReasons: Array<'ruleset_changed' | 'catalog_changed'> = [];
+        if (report.rulesetVersion !== options.currentRulesetVersion) {
+          staleReasons.push('ruleset_changed');
+        }
+        if (report.catalogHash !== currentCatalog.catalogHash) {
+          staleReasons.push('catalog_changed');
+        }
+        return projectReviewSubmissionDetailTransport({
+          submission: submission.queueItem,
+          publisher: submission.owner,
+          content: submission.contentEnvelope,
+          validationReport: submission.validationReportEnvelope,
+          decision: submission.decision,
+          diff: createReviewDiffMetadata((yield* readDiffContent(
+            transaction, submission, options.baseline,
+          ))),
+          resolutionEvidence,
+          ...(queryOptions?.includeInitialSections ? {
+            initialSections: initialSectionQueries(submission).map((query) => (
+              projectReviewSubmissionSectionTransport({
+                content: submission.contentEnvelope,
+                validationReport: submission.validationReportEnvelope,
+                decision: submission.decision,
+              }, query)
+            )),
+          } : {}),
+          validationEvidence: {
+            isStale: staleReasons.length > 0,
+            staleReasons,
+          },
+        });
+      }));
     },
 
     // A section reads and verifies only the source it serves.
-    async getSubmissionSection(actor, transaction, submissionId, rawQuery) {
-      const query = reviewSubmissionSectionQuerySchemaV2.parse(rawQuery);
-      if (isReviewContentSectionQuery(query)) {
-        return projectReviewContentSectionTransport(
-          (await readVisibleContent(actor, transaction, submissionId)).contentEnvelope,
-          query,
+    getSubmissionSection(actor, transaction, submissionId, rawQuery) {
+      return runPromise(Effect.gen(function* () {
+        const query = reviewSubmissionSectionQuerySchemaV2.parse(rawQuery);
+        if (isReviewContentSectionQuery(query)) {
+          return projectReviewContentSectionTransport(
+            (yield* readVisibleContent(actor, transaction, submissionId)).contentEnvelope,
+            query,
+          );
+        }
+        const access = yield* readVisibleSubmissionAccess(actor, transaction, submissionId);
+        return query.kind === 'validation'
+          ? projectReviewValidationSectionTransport(
+            unwrapReviewPersistence((yield* awaitPort(options.persistence.readSubmissionValidationReport(
+              transaction,
+              access,
+            )))),
+            query.offset,
+          )
+          : projectReviewFeedbackSectionTransport(
+            unwrapReviewPersistence((yield* awaitPort(options.persistence.readSubmissionDecision(
+              transaction,
+              access,
+            )))),
+            query.offset,
+          );
+      }));
+    },
+
+    getSubmissionReadme(actor, transaction, submissionId) {
+      return runPromise(Effect.gen(function* () {
+        return (yield* readVisibleContent(actor, transaction, submissionId)).content.readme;
+      }));
+    },
+
+    openSubmissionEntry(actor, transaction, submissionId, entryId) {
+      return runPromise(Effect.gen(function* () {
+        const submission = yield* readVisibleContent(actor, transaction, submissionId);
+        const { content } = submission;
+        const entry = Object.hasOwn(content.entries, entryId) ? content.entries[entryId] : undefined;
+        if (!entry) {
+          throw new WorkshopReviewError('SUBMISSION_NOT_FOUND', 'Review entry not found');
+        }
+        // The explicit raw read returns the native body; summaries and section
+        // previews stay reference-only and never read resources.
+        return () => runPromise(Effect.gen(function* () {
+          const native = (yield* readNativeSubmissionEntries(submission, [entryId], options.entryContent))[entryId]!;
+          return reviewSubmissionEntryRawTransportSchemaV2.parse({
+            contentVersion: content.contentVersion,
+            entryId,
+            type: native.type,
+            content: native.content,
+          });
+        }));
+      }));
+    },
+
+    getSubmissionStyle(actor, transaction, submissionId, path) {
+      return runPromise(Effect.gen(function* () {
+        const source = (yield* readVisibleContent(
+          actor,
+          transaction,
+          submissionId,
+        )).content.styles[path];
+        if (source === undefined) {
+          throw new WorkshopReviewError('SUBMISSION_NOT_FOUND', 'Review style not found');
+        }
+        return source;
+      }));
+    },
+
+    getDiff(actor, transaction, submissionId) {
+      return runPromise(Effect.gen(function* () {
+        const submission = yield* readReviewSubmission(
+          options.persistence,
+          transaction,
+          submissionId,
         );
-      }
-      const access = await readVisibleSubmissionAccess(actor, transaction, submissionId);
-      return query.kind === 'validation'
-        ? projectReviewValidationSectionTransport(
-          unwrapReviewPersistence(await options.persistence.readSubmissionValidationReport(
-            transaction,
-            access,
-          )),
-          query.offset,
-        )
-        : projectReviewFeedbackSectionTransport(
-          unwrapReviewPersistence(await options.persistence.readSubmissionDecision(
-            transaction,
-            access,
-          )),
-          query.offset,
+        if (!canReadSubmissionDiff(actor, submission)) {
+          throw reviewFailure('SUBMISSION_NOT_FOUND');
+        }
+        return projectReviewDiffTransport(
+          createReviewDiff((yield* readDiffContent(transaction, submission, options.baseline))),
         );
-    },
-
-    async getSubmissionReadme(actor, transaction, submissionId) {
-      return (await readVisibleContent(actor, transaction, submissionId)).content.readme;
-    },
-
-    async openSubmissionEntry(actor, transaction, submissionId, entryId) {
-      const submission = await readVisibleContent(actor, transaction, submissionId);
-      const { content } = submission;
-      const entry = Object.hasOwn(content.entries, entryId) ? content.entries[entryId] : undefined;
-      if (!entry) {
-        throw new WorkshopReviewError('SUBMISSION_NOT_FOUND', 'Review entry not found');
-      }
-      // The explicit raw read returns the native body; summaries and section
-      // previews stay reference-only and never read resources.
-      return async () => {
-        const native = (await readNativeSubmissionEntries(submission, [entryId], options.entryContent))[entryId]!;
-        return reviewSubmissionEntryRawTransportSchemaV2.parse({
-          contentVersion: content.contentVersion,
-          entryId,
-          type: native.type,
-          content: native.content,
-        });
-      };
-    },
-
-    async getSubmissionStyle(actor, transaction, submissionId, path) {
-      const source = (await readVisibleContent(
-        actor,
-        transaction,
-        submissionId,
-      )).content.styles[path];
-      if (source === undefined) {
-        throw new WorkshopReviewError('SUBMISSION_NOT_FOUND', 'Review style not found');
-      }
-      return source;
-    },
-
-    async getDiff(actor, transaction, submissionId) {
-      const submission = await readReviewSubmission(
-        options.persistence,
-        transaction,
-        submissionId,
-      );
-      if (!canReadSubmissionDiff(actor, submission)) {
-        throw reviewFailure('SUBMISSION_NOT_FOUND');
-      }
-      return projectReviewDiffTransport(
-        createReviewDiff(await readDiffContent(transaction, submission, options.baseline)),
-      );
+      }));
     },
 
     getRejection(actor, transaction, submissionId) {
-      return readReviewSubmissionRejection(
+      return runPromise(readReviewSubmissionRejection(
         options.persistence,
         actor,
         transaction,
         submissionId,
-      );
+      ));
     },
 
-    async authorizeSubmissionAccess(actor, transaction, rawSubmissionId) {
-      const access = await readVisibleSubmissionAccess(actor, transaction, rawSubmissionId);
-      return Object.freeze({
-        submissionId: access.queueItem.submissionId,
-        snapshotHash: access.queueItem.snapshotHash,
-      });
+    authorizeSubmissionAccess(actor, transaction, rawSubmissionId) {
+      return runPromise(Effect.gen(function* () {
+        const access = yield* readVisibleSubmissionAccess(actor, transaction, rawSubmissionId);
+        return Object.freeze({
+          submissionId: access.queueItem.submissionId,
+          snapshotHash: access.queueItem.snapshotHash,
+        });
+      }));
     },
   });
 }

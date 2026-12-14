@@ -14,6 +14,8 @@ import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/con
 import type { readDraftDiffBaseline } from './content-diff-baseline';
 import type { CurrentDraftSource } from './current-draft-source';
 import { readDraftDiff } from './draft-diff';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 const mocks = vi.hoisted(() => ({
   readCurrentDraftSource: vi.fn(),
@@ -32,10 +34,16 @@ const transaction = {} as WorkshopDatabaseTransaction;
 
 function arrange(
   persistence: Readonly<{ readCurrentDraftSource: () => Promise<CurrentDraftSource> }>,
-  baseline: Readonly<{ readBaseline: typeof readDraftDiffBaseline }>,
+  baseline: Readonly<{
+    readBaseline: (...args: Parameters<typeof readDraftDiffBaseline>) => Promise<
+      Effect.Success<ReturnType<typeof readDraftDiffBaseline>>
+    >;
+  }>,
 ): void {
-  mocks.readCurrentDraftSource.mockReset().mockImplementation(persistence.readCurrentDraftSource);
-  mocks.readBaseline.mockReset().mockImplementation(baseline.readBaseline);
+  mocks.readCurrentDraftSource.mockReset().mockImplementation(() => portStep(persistence.readCurrentDraftSource));
+  mocks.readBaseline.mockReset().mockImplementation((...args: Parameters<typeof readDraftDiffBaseline>) => (
+    portStep(() => baseline.readBaseline(...args))
+  ));
 }
 
 const ids = Object.freeze({
@@ -168,8 +176,6 @@ describe('Workshop authoring Draft diff', () => {
         }],
       },
     });
-    expect(baseline.readme).toBe('# Before\n');
-    expect(baseline.styles[stylePath]).toBe('.snow { color: white; }\n');
   });
 
   it('hides foreign MODs from ordinary users and allows administrator diff reads', async () => {

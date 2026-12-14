@@ -2,7 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { getPreviousBeijingWeekId } from '@daoyuan/applause/domain';
 import { modalMessages } from '@daoyuan/modal/messages';
-import { wikiModal } from './fixtures/app-copy';
+import { wikiGallery, wikiModal } from './fixtures/app-copy';
 import { changelogUpdateLink } from './fixtures/changelog';
 import { copy } from './fixtures/copy';
 
@@ -23,11 +23,11 @@ const EMBED_TARGET_NAME = '侯小妹';
 const EMBED_SOURCE_PATH = `/embed/v53/characters/${encodeURIComponent(EMBED_SOURCE_NAME)}`;
 const EMBED_TARGET_PATH = `/embed/v53/characters/${encodeURIComponent(EMBED_TARGET_NAME)}`;
 
-async function expectLocation(page: Page, pathname: string, search = '') {
+async function expectLocation(page: Page, pathname: string, search = '', timeout?: number) {
   await expect.poll(() => {
     const url = new URL(page.url());
     return `${url.pathname}${url.search}`;
-  }).toBe(`${pathname}${search}`);
+  }, { timeout }).toBe(`${pathname}${search}`);
 }
 
 async function expandModalDetails(dialog: Locator) {
@@ -40,7 +40,8 @@ async function expectModalRouteReady(
   accessibleName: string,
   pathname: string,
 ): Promise<Locator> {
-  await expectLocation(page, pathname);
+  // A cold modal loads its client modules before replacing the transport URL.
+  await expectLocation(page, pathname, '', 20_000);
   const dialog = page.getByRole('dialog', { name: accessibleName, exact: true });
   await expect(dialog).toBeVisible();
   return dialog;
@@ -97,7 +98,9 @@ test('Embed touch navigation reuses one RSC identity and preserves portrait hist
   await expect(page.getByRole('dialog', { name: EMBED_SOURCE_NAME, exact: true })).toBeVisible();
 });
 
-test('Gallery modal keeps background state across target routes and history', async ({ page, request }) => {
+test('Gallery modal keeps background state across target routes and history', async ({ page }) => {
+  // The history chain spans multiple cold modal routes.
+  test.setTimeout(90_000);
   const requestedUrls: string[] = [];
   page.on('request', (pageRequest) => {
     requestedUrls.push(pageRequest.url());
@@ -170,8 +173,13 @@ test('Gallery modal keeps background state across target routes and history', as
   await page.goBack();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expectLocation(page, '/v51', `?q=${TARGET_NAME_SEGMENT}`);
+});
 
+test('switching Gallery versions clears the filter and opens the new version’s result', async ({ page }) => {
+  await page.goto(BACKGROUND_PATH, { waitUntil: 'domcontentloaded' });
+  const search = page.getByRole('searchbox', { name: wikiGallery('searchCharacters') });
   await page.setViewportSize({ width: 1280, height: 900 });
+  await expect(search).toHaveValue(TARGET_NAME);
   await page.getByRole('button', { name: 'Version', exact: true }).click();
   await page.getByRole('menuitem', { name: /Older versions/ }).click();
   await page.getByRole('menuitemradio', { name: '4.9', exact: true }).click();
@@ -182,11 +190,15 @@ test('Gallery modal keeps background state across target routes and history', as
   await expectLocation(page, '/v49', `?q=${TARGET_NAME_SEGMENT}`);
   await page.getByRole('link').and(page.locator(`[href="${V49_CHARACTER_PATH}"]`)).click();
   await expectModalRouteReady(page, TARGET_NAME, V49_CHARACTER_PATH);
+});
 
+test('a direct character URL opens its detail page', async ({ page }) => {
   await page.goto(V51_CHARACTER_PATH, { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('main', { name: `${TARGET_NAME} detail page` })).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
+});
 
+test('hidden modal routes reject direct document requests', async ({ request }) => {
   const oldHiddenRoute = await request.get(
     `/v49/modal/v51/characters/${TARGET_NAME_SEGMENT}`,
     { maxRedirects: 0 },
@@ -444,8 +456,8 @@ test('desktop lore route and embed surfaces keep body scrolling actionable', asy
 });
 
 test('changelog linked history returns to the previous modal layer', async ({ page }) => {
+  test.setTimeout(60_000);
   const characterLink = await changelogUpdateLink(page, TARGET_NAME);
-  await expect(characterLink).toHaveAttribute('href', V50_CHARACTER_PATH);
   await characterLink.click();
 
   const characterDialog = await expectModalRouteReady(page, TARGET_NAME, V50_CHARACTER_PATH);

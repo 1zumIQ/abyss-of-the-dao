@@ -8,6 +8,9 @@ import {
   parseWorkshopReviewDecisionsQuery,
   parseWorkshopReviewQueueQuery,
 } from '@/app/workshop/api/review/_lib/query';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 type ReviewQueuePageProps = Readonly<{
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -50,10 +53,12 @@ function deskQuery(
   return null;
 }
 
-export default async function WorkshopReviewQueuePage({
+export default function WorkshopReviewQueuePage({
   searchParams,
 }: ReviewQueuePageProps) {
-  const desk = deskQuery(await searchParams);
-  if (!desk) notFound();
-  return <QueueData desk={desk} />;
+  return runPromise(Effect.gen(function* () {
+    const desk = deskQuery((yield* portStep(() => searchParams)));
+    if (!desk) notFound();
+    return <QueueData desk={desk} />;
+  }));
 }

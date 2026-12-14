@@ -10,6 +10,9 @@ import { Button } from '@daoyuan/ui/button';
 import { MobileShellDock, MobileShellDockAction } from '@daoyuan/ui/mobile-shell';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@daoyuan/ui/dialog';
 import { deleteNotificationCommandCodec, type AdminNotification } from '@daoyuan/notifications/contracts';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { AdministrationTabs, useAdministrationNumberFormat } from './administration-list';
 import { AnnouncementList } from './announcement-list';
 import { NotificationAdministrationClientError } from './client';
@@ -111,31 +114,41 @@ function NotificationManagement() {
     returnToList();
   }
 
-  async function open(id: string, action: 'edit' | 'delete') {
-    if (opening) return;
-    setOpening(true);
-    setOpeningError(null);
-    setNotice(null);
-    try {
-      const notification = await loadNotification(id);
-      if (action === 'edit') openEditor(notification);
-      else { setDeleting(notification); setDeleteError(null); }
-    } catch (error) { setOpeningError(error); }
-    finally { setOpening(false); }
+  function open(id: string, action: 'edit' | 'delete') {
+    return runPromise(Effect.gen(function* () {
+      if (opening) return;
+      setOpening(true);
+      setOpeningError(null);
+      setNotice(null);
+      yield* Effect.gen(function* () {
+        const notification = yield* awaitPort(loadNotification(id));
+        if (action === 'edit') openEditor(notification);
+        else { setDeleting(notification); setDeleteError(null); }
+      }).pipe(
+        Effect.catchDefect(Effect.fail),
+        Effect.catch((error) => Effect.sync(() => { setOpeningError(error); })),
+        Effect.ensuring(Effect.sync(() => { setOpening(false); })),
+      );
+    }));
   }
 
-  async function remove() {
-    if (!deleting || deleteBusy) return;
-    setDeleteBusy(true);
-    setDeleteError(null);
-    try {
-      await deleteNotification(deleting.id, deleteNotificationCommandCodec.encode({ expectedContentRevision: deleting.contentRevision }));
-      setDeleting(null);
-      setNotice('deleted');
-      void refreshLists();
-      returnToList();
-    } catch (error) { setDeleteError(error); }
-    finally { setDeleteBusy(false); }
+  function remove() {
+    return runPromise(Effect.gen(function* () {
+      if (!deleting || deleteBusy) return;
+      setDeleteBusy(true);
+      setDeleteError(null);
+      yield* Effect.gen(function* () {
+        yield* awaitPort(deleteNotification(deleting.id, deleteNotificationCommandCodec.encode({ expectedContentRevision: deleting.contentRevision })));
+        setDeleting(null);
+        setNotice('deleted');
+        void refreshLists();
+        returnToList();
+      }).pipe(
+        Effect.catchDefect(Effect.fail),
+        Effect.catch((error) => Effect.sync(() => { setDeleteError(error); })),
+        Effect.ensuring(Effect.sync(() => { setDeleteBusy(false); })),
+      );
+    }));
   }
 
   const renderTabs = (counts: NotificationListTabs) => <div ref={tabsRef}>

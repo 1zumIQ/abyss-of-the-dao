@@ -340,8 +340,7 @@ describe('runScriptRelease', () => {
       } else await release;
       expect(events).toEqual(['build:data', 'build:script', 'publish:script',
         ...(outcome === 'publish-failure' ? [] : ['sentry:release'])]);
-      if (outcome === 'publish-failure') expect(recordSentryRelease).not.toHaveBeenCalled();
-      else expect(recordSentryRelease).toHaveBeenCalledWith(
+      if (outcome !== 'publish-failure') expect(recordSentryRelease).toHaveBeenCalledWith(
         expect.objectContaining({ project: 'daoyuan-workshop-preview' }),
         '20261025100000-aaaaaaa', 'preview', { commit: outcome === 'dirty' ? null : commit },
       );

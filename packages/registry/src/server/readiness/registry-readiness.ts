@@ -1,7 +1,7 @@
 import 'server-only';
 import * as Effect from 'effect/Effect';
-import { fork, liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
-import { timerSleep } from '@daoyuan/effect-kit/timers';
+import type { EffectRunner } from '@daoyuan/effect-kit/run';
+import { runServerEffect } from '@daoyuan/monitoring/effect';
 
 import { decodeCanonicalBase64Url } from '@daoyuan/schema/base64';
 import type { DymodPublicKeyRegistryDataV1 } from '@daoyuan/domain/dymod/key-registry';
@@ -68,44 +68,32 @@ function readinessDeadlineError(): WorkshopRegistryReadinessError {
   return readinessError('Workshop Registry readiness deadline exceeded');
 }
 
-function settleWithinRegistryReadinessDeadline<Value>(
-  operation: Promise<Value>,
-  signal: AbortSignal,
-): Promise<Value> {
-  if (signal.aborted) return Promise.reject(readinessDeadlineError());
-  return new Promise<Value>((resolve, reject) => {
-    const abort = () => {
-      reject(readinessDeadlineError());
-    };
-    signal.addEventListener('abort', abort, { once: true });
-    void operation.then(
-      (value) => {
-        signal.removeEventListener('abort', abort);
-        resolve(value);
-      },
-      (error: unknown) => {
-        signal.removeEventListener('abort', abort);
-        reject(error instanceof Error
-          ? error
-          : readinessError('Workshop Registry readiness operation failed'));
-      },
-    );
+/**
+ * One provider or verification step. The probe's deadline interrupts it even
+ * when the provider ignores its AbortSignal; a rejection that is not an Error
+ * becomes a readiness failure.
+ */
+function readinessStep<Value>(operation: () => PromiseLike<Value>): Effect.Effect<Value, unknown> {
+  return Effect.tryPromise({
+    try: operation,
+    catch: (error) => error instanceof Error
+      ? error
+      : readinessError('Workshop Registry readiness operation failed'),
   });
 }
 
 function rejectRegistryBlob(
   blob: WorkshopBlobRead,
   object: 'current pointer' | 'public Index',
-): never {
+): Effect.Effect<never, WorkshopRegistryReadinessError> {
   const error = readinessError(
     `Workshop Registry readiness object is invalid: ${object}`,
   );
-  try {
-    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- keep one stable readiness failure even when provider cleanup also fails
-    void blob.stream.cancel(error).catch(() => undefined);
-    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- keep one stable readiness failure even when provider cleanup also fails
-  } catch {}
-  throw error;
+  // Cancel the body without waiting: the readiness failure stays the one
+  // stable error even when provider cleanup also fails.
+  return Effect.forkDetach(Effect.ignore(readinessStep(() => blob.stream.cancel(error))), { startImmediately: true }).pipe(
+    Effect.andThen(Effect.fail(error)),
+  );
 }
 
 function decodeTrustedPublicKey(value: string): Uint8Array {
@@ -133,17 +121,14 @@ type VerifiedCurrentRegistryPointer = Readonly<{
   currentEtag: string;
 }>;
 
-async function readCurrentRegistryDescriptor(
+const readCurrentRegistryDescriptor = Effect.fn('registry.readiness.read-current-pointer')(function* (
   blobPort: WorkshopRegistryReadinessBlobPort,
   signal: AbortSignal,
-): Promise<VerifiedCurrentRegistryPointer> {
-  const current = await settleWithinRegistryReadinessDeadline(
-    blobPort.readCurrentPointerFresh({
-      bodyTimeoutMs: REGISTRY_READINESS_DEADLINE_MILLISECONDS,
-      signal,
-    }),
+): Effect.fn.Return<VerifiedCurrentRegistryPointer, unknown> {
+  const current = yield* readinessStep(() => blobPort.readCurrentPointerFresh({
+    bodyTimeoutMs: REGISTRY_READINESS_DEADLINE_MILLISECONDS,
     signal,
-  );
+  }));
   if (current === null) {
     throw readinessError('Workshop Registry current pointer is unavailable');
   }
@@ -155,41 +140,32 @@ async function readCurrentRegistryDescriptor(
       current.metadata.pathname,
     )
   ) {
-    return rejectRegistryBlob(current, 'current pointer');
+    return yield* rejectRegistryBlob(current, 'current pointer');
   }
-  const bytes = await settleWithinRegistryReadinessDeadline(
-    readWorkshopBlobWithinLimit(
-      current,
-      REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
-    ),
-    signal,
-  );
-  const verified = await settleWithinRegistryReadinessDeadline(
-    decodeRegistrySnapshotDescriptorCanonicalBytesV1(bytes),
-    signal,
-  );
+  const bytes = yield* readinessStep(() => readWorkshopBlobWithinLimit(
+    current,
+    REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
+  ));
+  const verified = yield* readinessStep(() => decodeRegistrySnapshotDescriptorCanonicalBytesV1(bytes));
   return Object.freeze({
     descriptor: verified.wire,
     descriptorHash: verified.identity.sha256,
     currentEtag: current.metadata.etag,
   });
-}
+});
 
-async function readAuthenticatedRegistryIndex(
+const readAuthenticatedRegistryIndex = Effect.fn('registry.readiness.read-index')(function* (
   blobPort: WorkshopRegistryReadinessBlobPort,
   descriptor: RegistrySnapshotDescriptorWireV1,
   durableIndex: WorkshopRegistryReadinessDurableState['indexObject'],
   publicOrigin: string,
   signal: AbortSignal,
-): Promise<Uint8Array> {
+): Effect.fn.Return<Uint8Array, unknown> {
   const pathname = descriptor.indexPath as ServerOwnedBlobPathname;
-  const index = await settleWithinRegistryReadinessDeadline(
-    blobPort.readPublicIndexFresh(pathname, {
-      bodyTimeoutMs: REGISTRY_READINESS_DEADLINE_MILLISECONDS,
-      signal,
-    }),
+  const index = yield* readinessStep(() => blobPort.readPublicIndexFresh(pathname, {
+    bodyTimeoutMs: REGISTRY_READINESS_DEADLINE_MILLISECONDS,
     signal,
-  );
+  }));
   if (index === null) {
     throw readinessError('Workshop Registry Index is unavailable');
   }
@@ -207,31 +183,27 @@ async function readAuthenticatedRegistryIndex(
       index.metadata.downloadUrl,
     )
   ) {
-    return rejectRegistryBlob(index, 'public Index');
+    return yield* rejectRegistryBlob(index, 'public Index');
   }
-  return settleWithinRegistryReadinessDeadline(
-    readWorkshopBlobWithinLimit(
-      index,
-      REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-    ),
-    signal,
-  );
-}
+  return yield* readinessStep(() => readWorkshopBlobWithinLimit(
+    index,
+    REGISTRY_INDEX_MAX_CANONICAL_BYTES,
+  ));
+});
 
-async function readDurableRegistryState(
+const readDurableRegistryState = Effect.fn('registry.readiness.read-durable-state')(function* (
   database: WorkshopRegistryReadinessDatabasePort,
   signal: AbortSignal,
   generation?: string,
-): Promise<WorkshopRegistryReadinessDurableState> {
-  const durable = await settleWithinRegistryReadinessDeadline(
-    database.readState({ signal, ...(generation === undefined ? {} : { generation }) }),
-    signal,
+): Effect.fn.Return<WorkshopRegistryReadinessDurableState, unknown> {
+  const durable = yield* readinessStep(
+    () => database.readState({ signal, ...(generation === undefined ? {} : { generation }) }),
   );
   if (durable === null) {
     throw readinessError('Workshop Registry durable snapshot is unavailable');
   }
   return durable;
-}
+});
 
 function registryDescriptorDiagnostics(
   descriptor: RegistrySnapshotDescriptorWireV1,
@@ -297,111 +269,111 @@ function assertDurableRegistryStateMatchesPointer(
   }
 }
 
+const probeRegistryReadiness = Effect.fn('registry.readiness.probe')(function* (
+  resolveConfiguration: () => WorkshopRegistryReadinessConfiguration,
+  observedAtEpochMilliseconds: number,
+  signal: AbortSignal,
+): Effect.fn.Return<void, unknown> {
+  const {
+    publication,
+    blobEnvironment,
+    blob: blobPort,
+    database: databasePort,
+    publicKeys,
+  } = resolveConfiguration();
+  if (
+    blobEnvironment !== publication.environment
+    || blobPort.environment !== publication.environment
+    || databasePort.environment !== publication.environment
+    || publicKeys.trustDomain !== publication.trustDomain
+  ) {
+    throw readinessError('Workshop Registry readiness environment is invalid');
+  }
+
+  // Sample the durable lower bound before reading the mutable pointer. If a
+  // publication advances it, pin that exact generation instead of comparing
+  // two independent latest reads. Published snapshots remain immutable even
+  // when another publication has already advanced the head again.
+  let durable = yield* readDurableRegistryState(databasePort, signal);
+  const pointer = yield* readCurrentRegistryDescriptor(blobPort, signal);
+  const { descriptor } = pointer;
+  const expectedContentBaseUrl = `${publication.publicOrigin}/`;
+  const trustedKey = publicKeys.keys[descriptor.signature.keyId];
+  if (
+    descriptor.trustDomain !== publication.trustDomain
+    || descriptor.contentBaseUrl !== expectedContentBaseUrl
+    || trustedKey === undefined
+  ) {
+    throw readinessError('Workshop Registry readiness trust boundary is invalid');
+  }
+  yield* readinessStep(() => verifyRegistrySnapshotDescriptorSignaturePrimitiveV1(
+    descriptor,
+    {
+      trustDomain: publication.trustDomain,
+      keyId: descriptor.signature.keyId,
+      rawPublicKey: decodeTrustedPublicKey(trustedKey.value),
+    },
+  ));
+  assertRegistrySnapshotDescriptorFreshAtV1(
+    descriptor,
+    observedAtEpochMilliseconds,
+  );
+
+  if (BigInt(descriptor.generation) > BigInt(durable.snapshot.generation)) {
+    durable = yield* readDurableRegistryState(databasePort, signal, descriptor.generation);
+  }
+
+  const expectedIndexUrl = publicationObjectUrlSchema.parse(
+    `${publication.publicOrigin}/${descriptor.indexPath}`,
+  );
+  assertDurableRegistryStateMatchesPointer(
+    durable,
+    pointer,
+    publication.environment,
+    publication.trustDomain,
+    expectedIndexUrl,
+  );
+
+  const indexBytes = yield* readAuthenticatedRegistryIndex(
+    blobPort,
+    descriptor,
+    durable.indexObject,
+    publication.publicOrigin,
+    signal,
+  );
+  yield* readinessStep(() => verifyRegistryIndexBytesAgainstDescriptorV1(
+    descriptor,
+    indexBytes,
+  ));
+});
+
 /**
  * Audits one uncached, finalized Registry generation using a durable lower
  * bound and the exact generation observed by the pointer. No verified snapshot cache or
  * anonymous public URL participates in this readiness decision.
  */
-export async function probeWorkshopRegistryReadiness(
+export function probeWorkshopRegistryReadiness(
   /** Resolved inside the probe, so configuration failures are readiness failures. */
   resolveConfiguration: () => WorkshopRegistryReadinessConfiguration,
   observedAtEpochMilliseconds: number = Date.now(),
   /** Runs the probe's deadline; tests pass a runner with a virtual clock. */
-  { runner = liveRunner }: Readonly<{ runner?: EffectRunner }> = {},
+  { runner }: Readonly<{ runner?: EffectRunner }> = {},
 ): Promise<void> {
-  const controller = new AbortController();
-  const timeout = fork(timerSleep(REGISTRY_READINESS_DEADLINE_MILLISECONDS).pipe(
-    Effect.andThen(Effect.sync(() => controller.abort())),
-  ), { runner });
-  try {
-    const {
-      publication,
-      blobEnvironment,
-      blob: blobPort,
-      database: databasePort,
-      publicKeys,
-    } = resolveConfiguration();
-    if (
-      blobEnvironment !== publication.environment
-      || blobPort.environment !== publication.environment
-      || databasePort.environment !== publication.environment
-      || publicKeys.trustDomain !== publication.trustDomain
-    ) {
-      throw readinessError('Workshop Registry readiness environment is invalid');
-    }
-
-    // Sample the durable lower bound before reading the mutable pointer. If a
-    // publication advances it, pin that exact generation instead of comparing
-    // two independent latest reads. Published snapshots remain immutable even
-    // when another publication has already advanced the head again.
-    let durable = await readDurableRegistryState(databasePort, controller.signal);
-    const pointer = await readCurrentRegistryDescriptor(blobPort, controller.signal);
-    const { descriptor } = pointer;
-    const expectedContentBaseUrl = `${publication.publicOrigin}/`;
-    const trustedKey = publicKeys.keys[descriptor.signature.keyId];
-    if (
-      descriptor.trustDomain !== publication.trustDomain
-      || descriptor.contentBaseUrl !== expectedContentBaseUrl
-      || trustedKey === undefined
-    ) {
-      throw readinessError('Workshop Registry readiness trust boundary is invalid');
-    }
-    await settleWithinRegistryReadinessDeadline(
-      verifyRegistrySnapshotDescriptorSignaturePrimitiveV1(
-        descriptor,
-        {
-          trustDomain: publication.trustDomain,
-          keyId: descriptor.signature.keyId,
-          rawPublicKey: decodeTrustedPublicKey(trustedKey.value),
-        },
-      ),
-      controller.signal,
+  // Every provider read shares one signal, which the deadline or the end of the probe aborts.
+  const probe = Effect.suspend(() => {
+    const controller = new AbortController();
+    return probeRegistryReadiness(resolveConfiguration, observedAtEpochMilliseconds, controller.signal).pipe(
+      Effect.timeoutOrElse({
+        duration: REGISTRY_READINESS_DEADLINE_MILLISECONDS,
+        orElse: () => Effect.fail(readinessDeadlineError()),
+      }),
+      Effect.ensuring(Effect.sync(() => controller.abort())),
     );
-    assertRegistrySnapshotDescriptorFreshAtV1(
-      descriptor,
-      observedAtEpochMilliseconds,
-    );
-
-    if (BigInt(descriptor.generation) > BigInt(durable.snapshot.generation)) {
-      durable = await readDurableRegistryState(
-        databasePort, controller.signal, descriptor.generation,
-      );
-    }
-
-    const expectedIndexUrl = publicationObjectUrlSchema.parse(
-      `${publication.publicOrigin}/${descriptor.indexPath}`,
-    );
-    assertDurableRegistryStateMatchesPointer(
-      durable,
-      pointer,
-      publication.environment,
-      publication.trustDomain,
-      expectedIndexUrl,
-    );
-
-    const indexBytes = await readAuthenticatedRegistryIndex(
-      blobPort,
-      descriptor,
-      durable.indexObject,
-      publication.publicOrigin,
-      controller.signal,
-    );
-    await settleWithinRegistryReadinessDeadline(
-      verifyRegistryIndexBytesAgainstDescriptorV1(
-        descriptor,
-        indexBytes,
-      ),
-      controller.signal,
-    );
-  } catch (error) {
-    if (error instanceof WorkshopRegistryReadinessError) {
-      throw error;
-    }
-    throw readinessError('Workshop Registry readiness verification failed', {
-      cause: error,
-    });
-  } finally {
-    timeout.interruptUnsafe();
-    controller.abort();
-  }
+  }).pipe(
+    Effect.catchDefect(Effect.fail),
+    Effect.mapError((error) => error instanceof WorkshopRegistryReadinessError
+      ? error
+      : readinessError('Workshop Registry readiness verification failed', { cause: error })),
+  );
+  return runServerEffect(probe, runner === undefined ? {} : { runner });
 }

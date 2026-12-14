@@ -6,6 +6,11 @@ import type {
   WorkshopDatabaseEnvironment,
   WorkshopDatabaseExecutor,
 } from '@daoyuan/database/workshop/contract';
+import * as Effect from 'effect/Effect';
+
+import { runServerEffect } from '@daoyuan/monitoring/effect';
+
+import { onDatabase, portStep } from '@daoyuan/effect-kit/ports';
 
 type RegistryReadinessDatabaseRow = Readonly<{
   snapshotId: string;
@@ -72,8 +77,8 @@ export function createDrizzleRegistryReadinessDatabasePort(
 ): WorkshopRegistryReadinessDatabasePort {
   return Object.freeze({
     environment,
-    readState: async ({ generation }) => execute(async (database) => {
-      const result = await database.execute<RegistryReadinessDatabaseRow>(sql`
+    readState: ({ generation }) => runServerEffect(onDatabase(execute, (database) => portStep(
+      () => database.execute<RegistryReadinessDatabaseRow>(sql`
         select
           snapshot.snapshot_id as "snapshotId",
           snapshot.index_object_id as "snapshotIndexObjectId",
@@ -105,8 +110,8 @@ export function createDrizzleRegistryReadinessDatabasePort(
                 where trust_domain = ${environment})`
             : sql`snapshot.generation = ${generation}::bigint`}
         limit 1
-      `);
-
+      `),
+    ).pipe(Effect.map((result) => {
       const [row] = result.rows;
       if (!row) return null;
       return Object.freeze({
@@ -134,6 +139,6 @@ export function createDrizzleRegistryReadinessDatabasePort(
           etag: row.indexObjectEtag,
         }),
       });
-    }),
+    })))),
   });
 }

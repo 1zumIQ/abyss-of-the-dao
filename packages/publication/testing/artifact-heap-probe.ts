@@ -9,6 +9,7 @@ import {
   publicationArtifactTestPayloadBytes,
   verifiedPublicationArtifactTestBuildPlan,
 } from './artifact-fixtures';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 /**
  * Run in a child process under a heap limit by the artifact heap test: one
@@ -48,7 +49,7 @@ const data = {
 const envelope = submissionContentCodec.encode(data);
 const contentHash = hashPublicationArtifactTestValue(envelope);
 
-const built = await buildPublicationArtifact({
+const built = await runPromise(buildPublicationArtifact({
   ...base,
   buildPlan: verifiedPublicationArtifactTestBuildPlan({
     ...base.buildPlan.data,
@@ -60,5 +61,5 @@ const built = await buildPublicationArtifact({
     hash: contentHash,
     payloadBytes: publicationArtifactTestPayloadBytes(envelope),
   },
-});
+}));
 process.stdout.write(`${built.artifactByteLength}\n`);

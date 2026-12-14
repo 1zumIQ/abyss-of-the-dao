@@ -10,7 +10,7 @@ The bridge factory exposes scopes from `entrypoint/capture-read-scope.ts`, which
 
 ## Freshness
 
-A scope is either `durable` or `session`. Durable is the default, and an older bridge that ignores the option always provides it. Apply preflight and final readback always use durable scopes. Snapshot previews and runtime content refreshes use session scopes. After an apply ends `stale`, previews use durable scopes until another apply outcome replaces it, so a stale session view cannot keep repeating.
+A scope is either `durable` or `session`. Durable is the default, and an older bridge that ignores the option always provides it. Apply preflight and final readback always use durable scopes. Snapshot previews and runtime content refreshes use session scopes. After an apply ends `stale`, or fails after it may have written part of its target, previews use durable scopes until another apply outcome replaces it. A stale session view cannot keep repeating, and a write whose reply was lost is shown as stored rather than planned again; a loaded edit that persistence lacks is refused rather than overwritten.
 
 | Read | Session source | Durable source |
 | --- | --- | --- |

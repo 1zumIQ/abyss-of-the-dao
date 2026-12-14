@@ -30,6 +30,8 @@ import { entryIdSchema, sha256Schema } from '@daoyuan/domain/mod-content/primiti
 import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
 import { workshopAuthoringDrafts as drafts, workshopAuthoringDraftSlices as slices } from '@daoyuan/database/workshop/schema';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import * as Effect from 'effect/Effect';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import { AuthoringDraftSliceIntegrityError, decodeAuthoringDraftSliceFromStorage } from './draft-slice-storage';
 
@@ -296,11 +298,11 @@ function requireExactOrder(order: readonly string[], items: ReadonlyMap<string, 
  * Full materialization remains the write/execution integrity boundary; summaries
  * validate their projected fields, rather than hashing unselected bodies.
  */
-export async function readAuthoringDraftProjections(
+export const readAuthoringDraftProjections = Effect.fn('editor.read-authoring-draft-projections')(function* (
   transaction: WorkshopDatabaseTransaction,
   draftIds: readonly string[],
   selection: AuthoringDraftReadSelection,
-): Promise<ReadonlyMap<string, AuthoringDraftReadProjection>> {
+): Effect.fn.Return<ReadonlyMap<string, AuthoringDraftReadProjection>, unknown> {
   if (draftIds.length === 0) return new Map();
   const columns: SQL[] = [];
   const needsOrdering = selection.entryList || selection.styleList || selection.entryId === null || selection.stylePath === null;
@@ -319,12 +321,12 @@ export async function readAuthoringDraftProjections(
     const key = selection.stylePath === null ? sql`${currentAuthoringDraftFixedValueSql('ordering')} #>> '{styleOrder,0}'` : sql`${draftStylePathSchemaV1.parse(selection.stylePath)}::text`;
     columns.push(sql`'style', case when ${key} is not null then ${sourceSection('style', key)} end`);
   }
-  const rows = await transaction.select({
+  const rows = yield* awaitPort(transaction.select({
     draftId: drafts.draftId,
     revision: drafts.revision,
     baseVersion: sql<unknown>`${drafts.contentEnvelope} -> 'schemaVersion'`,
     content: sql<unknown>`jsonb_build_object(${sql.join(columns, sql`, `)})`,
-  }).from(drafts).where(inArray(drafts.draftId, [...draftIds]));
+  }).from(drafts).where(inArray(drafts.draftId, [...draftIds])));
 
   return new Map(rows.map((row) => {
     const baseVersion = versionSchema.parse(row.baseVersion);
@@ -390,4 +392,4 @@ export async function readAuthoringDraftProjections(
     }
     return [row.draftId, result];
   }));
-}
+});

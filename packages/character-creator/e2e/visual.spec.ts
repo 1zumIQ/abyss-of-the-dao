@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page, type TestInfo } from '@playwright/test';
-import { expectContained, expectContainedHorizontally, expectDisjoint, expectNoOverflow, expectNoPageOverflow } from '@daoyuan/config/testing/browser-geometry';
+import { expectContained, expectContainedHorizontally, expectDisjoint, expectNoOverflow, expectNoPageOverflow, settleAnimations } from '@daoyuan/config/testing/browser-geometry';
 import { DEFAULT_OPENING_CORE_VERSION } from '@daoyuan/content/versioning/cards';
 import { workshopDymodVersionSchemaV1 } from '@daoyuan/domain/dymod/identity-contracts';
 import { OPENING_LINE_MAX_LENGTH, OPENING_NAME_MAX_LENGTH } from '@daoyuan/domain/opening/contracts';
@@ -182,7 +182,6 @@ test('the gallery help panel stays within the page and step explanations are sho
   const note = page.getByRole('note');
   await expect(note).toBeVisible();
   const bounds = await note.boundingBox();
-  expect(bounds).not.toBeNull();
   expect(bounds!.x, 'help: left edge').toBeGreaterThanOrEqual(0);
   expect(bounds!.x + bounds!.width, 'help: right edge').toBeLessThanOrEqual(page.viewportSize()!.width);
   await assertNoHorizontalOverflow(page, 'gallery help');
@@ -504,6 +503,8 @@ test.describe('accepted values at their limits keep the controls inside the fram
       const controls = surface === 'dock' ? page : page.getByRole(surface === 'sheet' ? 'dialog' : 'complementary');
       const start = controls.getByRole('button', { name: ccText('Start game') });
       await start.hover();
+      // Hover can finish while the sheet is still sliding into place.
+      if (surface === 'sheet') await settleAnimations(page);
       const startBox = (await start.boundingBox())!;
       await start.dblclick();
       const starting = controls.getByRole('button', { name: ccText('Starting story…') });
@@ -571,6 +572,15 @@ test.describe('accepted values at their limits keep the controls inside the fram
     await expectContainedHorizontally(text, results);
     await expectContainedHorizontally(await textBounds(history), history);
     await expectContained(results, roll);
+  });
+
+  test('Undo and Workshop presets keep separate click targets in a narrow header', async ({ page }, testInfo) => {
+    runAt(testInfo, ['message-280', 'mobile-360']);
+    await openEditor(page);
+    const undo = page.getByRole('button', { name: ccText('Undo'), exact: true });
+    const presets = page.getByRole('button', { name: ccText('Workshop presets'), exact: true });
+    await expectDisjoint(undo, presets);
+    await expect(presets).toBeInViewport({ ratio: 1 });
   });
 
   test('preset type labels fit their own buttons in a narrow message', async ({ page }, testInfo) => {

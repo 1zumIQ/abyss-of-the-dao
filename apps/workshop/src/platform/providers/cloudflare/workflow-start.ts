@@ -2,6 +2,10 @@ import 'server-only';
 
 import { env } from 'cloudflare:workers';
 import { getAgentByName } from 'agents';
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { publicationWorkflowInputCodec } from '@daoyuan/publication/domain';
 import { publicationWorkflowRunId } from '@daoyuan/publication/domain/attempt';
@@ -45,20 +49,35 @@ export function workshopWorkflowInstanceId(work: WorkshopWorkflowExecution): str
   }
 }
 
-export async function readWorkshopWorkflowStatus(
+const readWorkflowStatus = Effect.fn('workshop.workflow.read-status')(function* (
   kind: WorkshopWorkflowExecution['kind'],
   id: string,
   bindings: WorkshopWorkflowBindings,
 ) {
-  const instance = await workflowBinding(kind, bindings).get(id);
-  return (await instance.status()).status;
+  const instance = yield* portStep(() => workflowBinding(kind, bindings).get(id));
+  return (yield* portStep(() => instance.status())).status;
+});
+
+export function readWorkshopWorkflowStatus(
+  kind: WorkshopWorkflowExecution['kind'],
+  id: string,
+  bindings: WorkshopWorkflowBindings,
+): Promise<Effect.Success<ReturnType<typeof readWorkflowStatus>>> {
+  return runPromise(readWorkflowStatus(kind, id, bindings));
 }
 
 /** The caller has read a current, pending business execution. */
-export async function startWorkshopWorkflow(
+export function startWorkshopWorkflow(
   work: WorkshopWorkflowStart,
   bindings: WorkshopWorkflowBindings = env,
 ): Promise<void> {
+  return runPromise(startWorkflow(work, bindings));
+}
+
+const startWorkflow = Effect.fn('workshop.workflow.start')(function* (
+  work: WorkshopWorkflowStart,
+  bindings: WorkshopWorkflowBindings,
+) {
   const id = workshopWorkflowInstanceId(work);
   const params = work.kind === 'script_review' ? undefined
     : work.kind === 'validation'
@@ -67,17 +86,16 @@ export async function startWorkshopWorkflow(
         releasePublicationId: work.releasePublicationId,
         attemptId: work.attemptId,
       });
-  try {
-    if (work.kind === 'script_review') {
-      const agent = await getAgentByName(bindings.WORKSHOP_SCRIPT_REVIEW_AGENT, work.attemptId);
-      await agent.startAnalysis();
-    } else {
-      await workflowBinding(work.kind, bindings).create({ id, params });
-    }
-  } catch (error) {
+  const start = work.kind === 'script_review'
+    ? portStep(() => getAgentByName(bindings.WORKSHOP_SCRIPT_REVIEW_AGENT, work.attemptId)).pipe(
+        Effect.andThen((agent) => portStep(() => agent.startAnalysis())),
+      )
+    : portStep(() => workflowBinding(work.kind, bindings).create({ id, params }));
+  yield* start.pipe(Effect.catch((error) => readWorkflowStatus(work.kind, id, bindings).pipe(
+    // A status that cannot be read leaves the start's own failure standing.
+    Effect.orElseSucceed(() => 'unknown' as const),
     // A lost response and an ID collision both resolve to the original
     // instance. Its state, including terminal state, belongs to Workflows.
-    const status = await readWorkshopWorkflowStatus(work.kind, id, bindings).catch(() => 'unknown');
-    if (status === 'unknown') throw error;
-  }
-}
+    Effect.flatMap((status) => (status === 'unknown' ? Effect.fail(error) : Effect.void)),
+  )));
+});

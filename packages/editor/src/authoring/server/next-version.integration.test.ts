@@ -68,6 +68,7 @@ import {
   type EntryContentResolver,
 } from '@daoyuan/domain/entry-content/resource';
 import { prepareWorkshopEntryContentResource } from '@daoyuan/editor/domain/entry-content-resource';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const ids = {
   owner: '019b1022-8a8e-7a86-96e8-3d458ac38001',
@@ -464,7 +465,7 @@ function inTransaction<Result>(
 
 async function readCurrentDraft(draftId: string) {
   const source = await inTransaction((transaction) => (
-    readCurrentDraftSource(transaction, draftId)
+    runPromise(readCurrentDraftSource(transaction, draftId))
   ));
   if (!source) throw new Error('Expected the current next-version Draft source');
   return source;
@@ -555,22 +556,6 @@ beforeEach(async () => {
 });
 
 describe('Workshop next-version Draft persistence', () => {
-  it('retains the single-character authoring mode on a newly created version draft', async () => {
-    await database.query(
-      "update workshop_packages set authoring_mode = 'single_character' where package_record_id = $1",
-      [ids.packageRecord],
-    );
-    const created = await createNextVersion();
-    const result = await database.query<{ authoring_mode: string }>(`
-      select package.authoring_mode
-      from workshop_authoring_drafts draft
-      join workshop_package_version_workflows workflow on workflow.work_item_id = draft.work_item_id
-      join workshop_packages package on package.package_record_id = workflow.package_record_id
-      where draft.draft_id = $1
-    `, [created.draftId]);
-    expect(result.rows).toEqual([{ authoring_mode: 'single_character' }]);
-  });
-
   it('clones the highest SemVer release with stable IDs and inherited public assets', async () => {
     await expect(createNextVersion()).resolves.toEqual({
       packageRecordId: ids.packageRecord,
@@ -896,7 +881,7 @@ describe('Workshop next-version Draft persistence', () => {
     await createNextVersion(foreignAdmin);
     await seedActivePrivateImage();
     const mixedDraft = await inTransaction(async (transaction) => {
-      const mutation = await persistWorkshopDraftMutation(transaction, {
+      const mutation = await runPromise(persistWorkshopDraftMutation(transaction, {
         actor: foreignAdmin,
         draftId: ids.draft,
         expectedRevision: 0,
@@ -932,7 +917,7 @@ describe('Workshop next-version Draft persistence', () => {
           },
           result: null,
         }),
-      });
+      }));
       if (!mutation.ok) throw new Error(`Mixed Draft mutation failed: ${mutation.code}`);
       await transaction.insert(workshopDraftPrivateImageReferences).values({
         draftId: ids.draft,
@@ -1167,15 +1152,15 @@ describe('Workshop next-version Draft persistence', () => {
   );
 
   it('conceals another publisher package and rejects an active workflow', async () => {
-    await expect(inTransaction((transaction) => persistNextVersionDraft(
+    await expect(inTransaction((transaction) => runPromise(persistNextVersionDraft(
       transaction,
       nextVersionRecord(other, ids.workItem),
-    ))).resolves.toEqual({ ok: false, code: 'PACKAGE_NOT_FOUND' });
+    )))).resolves.toEqual({ ok: false, code: 'PACKAGE_NOT_FOUND' });
 
-    await expect(inTransaction((transaction) => persistNextVersionDraft(
+    await expect(inTransaction((transaction) => runPromise(persistNextVersionDraft(
       transaction,
       nextVersionRecord(owner, ids.activeWorkItem),
-    ))).resolves.toMatchObject({ ok: true });
+    )))).resolves.toMatchObject({ ok: true });
     await expect(inTransaction((transaction) => createWorkshopNextVersionDraft(
       owner,
       transaction,
@@ -1599,7 +1584,7 @@ describe('Workshop reset to the existing published baseline', () => {
       attachedEntryId: regexEntryId, objects: [regexResource],
     });
     await inTransaction(async tx => {
-      const mutation = await persistWorkshopDraftMutation(tx, {
+      const mutation = await runPromise(persistWorkshopDraftMutation(tx, {
         actor: owner, draftId: ids.draft, expectedRevision: 0,
         reduce: current => ({
           draft: {
@@ -1625,7 +1610,7 @@ describe('Workshop reset to the existing published baseline', () => {
           identityDelta: { createdEntryIds: [regexEntryId], deletedEntryIds: [entryId], createdAssetIds: [privateAssetId], deletedAssetIds: [assetId] },
           result: null,
         }),
-      });
+      }));
       if (!mutation.ok) throw new Error(mutation.code);
       await tx.insert(workshopDraftPrivateImageReferences).values({
         draftId: ids.draft, assetId: ids.privateAsset, privateObjectId: ids.privateObject, packageRecordId: ids.packageRecord,

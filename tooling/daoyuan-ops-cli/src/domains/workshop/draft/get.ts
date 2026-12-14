@@ -1,4 +1,6 @@
 import { failed } from '@daoyuan/cli/operation';
+import * as Effect from 'effect/Effect';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import { defineOperation } from '../../../kernel/operation';
 import { contentDigest } from '../../creator/artifact';
@@ -8,29 +10,30 @@ import {
 } from '../client';
 import { workshopDraftGetContract } from '../contract';
 import { describeDraft, describeRun, operatorClient, requireRevision } from '../stages';
+import { step } from '../../../kernel/step';
 
-export default defineOperation(workshopDraftGetContract, async (input, context) => {
-  const client = await operatorClient(input.target, context);
-  const editor = await context.steps.run('read-draft', () => readDraftEditor(client, input.draft));
-  const entries = await context.steps.run('read-entries', () => readDraftEntries(client, input.draft));
+export default defineOperation(workshopDraftGetContract, Effect.fn('ops-cli.workshop.draft.get')(function* (input, context) {
+  const client = yield* operatorClient(input.target, context);
+  const editor = yield* step(context, 'read-draft', readDraftEditor(client, input.draft));
+  const entries = yield* step(context, 'read-entries', readDraftEntries(client, input.draft));
   const entry = input.entryId === undefined ? null
-    : await context.steps.run('read-entry', () => readDraftEntry(client, input.draft, input.entryId!));
-  const entryPath = entry === null ? undefined : await context.artifacts.writeJson('entry.json', entry);
+    : (yield* step(context, 'read-entry', readDraftEntry(client, input.draft, input.entryId!)));
+  const entryPath = entry === null ? undefined : (yield* awaitPort(context.artifacts.writeJson('entry.json', entry)));
   const section = input.section === undefined ? null
-    : await context.steps.run('read-section', () => readDraftSection(client, input.draft, input.section!));
-  const sectionPath = section === null ? undefined : await context.artifacts.writeJson('section.json',
-    Object.fromEntries(Object.entries(section).filter(([key]) => key !== 'draftId' && key !== 'revision')));
-  const diff = !input.diff ? null : await context.steps.run('read-diff', async () => {
-    const current = await readDraftDiff(client, input.draft);
-    if (current.data.draftId !== input.draft) throw failed('The diff identifies a different draft');
+    : (yield* step(context, 'read-section', readDraftSection(client, input.draft, input.section!)));
+  const sectionPath = section === null ? undefined : (yield* awaitPort(context.artifacts.writeJson('section.json',
+    Object.fromEntries(Object.entries(section).filter(([key]) => key !== 'draftId' && key !== 'revision')))));
+  const diff = !input.diff ? null : (yield* step(context, 'read-diff', Effect.gen(function* () {
+    const current = yield* readDraftDiff(client, input.draft);
+    if (current.data.draftId !== input.draft) return yield* Effect.fail(failed('The diff identifies a different draft'));
     requireRevision(editor, current.data.revision, input.target);
     return current;
-  });
-  const diffPath = diff === null ? undefined : await context.artifacts.writeJson('diff.json', diff);
-  const validationFindings = !input.validationFindings ? null : await context.steps.run('read-validation-findings', async () => {
+  })));
+  const diffPath = diff === null ? undefined : (yield* awaitPort(context.artifacts.writeJson('diff.json', diff)));
+  const validationFindings = !input.validationFindings ? null : (yield* step(context, 'read-validation-findings', Effect.gen(function* () {
     const run = editor.validation;
     if (editor.draft.draftId !== input.draft || run?.status !== 'completed') {
-      throw failed('The requested draft has no completed validation findings');
+      return yield* Effect.fail(failed('The requested draft has no completed validation findings'));
     }
     requireRevision(editor, run.revision, input.target);
     const findings: DraftValidationFinding[] = [];
@@ -38,25 +41,25 @@ export default defineOperation(workshopDraftGetContract, async (input, context) 
     let offset = 0;
     let total: number | null = null;
     for (;;) {
-      const page = await readDraftValidationFindings(client, input.draft, offset);
-      if (page.validationRunId !== run.validationRunId) throw failed('The findings identify a different validation run');
+      const page = yield* readDraftValidationFindings(client, input.draft, offset);
+      if (page.validationRunId !== run.validationRunId) return yield* Effect.fail(failed('The findings identify a different validation run'));
       total ??= page.total;
       findings.push(...page.findings);
       const nextOffset = findings.length < total ? findings.length : null;
       if (page.total !== total || findings.length > total || page.nextOffset !== nextOffset
         || (nextOffset !== null && nextOffset <= offset)) {
-        throw failed('The validation findings pagination is incomplete or inconsistent');
+        return yield* Effect.fail(failed('The validation findings pagination is incomplete or inconsistent'));
       }
       pageReads.push({ offset, count: page.findings.length, total: page.total, nextOffset: page.nextOffset });
       if (nextOffset === null) break;
       offset = nextOffset;
     }
-    const current = await readDraftEditor(client, input.draft);
+    const current = yield* readDraftEditor(client, input.draft);
     requireRevision(current, editor.draft.revision, input.target);
     if (current.draft.draftId !== input.draft || current.validation?.validationRunId !== run.validationRunId
       || current.validation.revision !== run.revision || current.validation.status !== 'completed'
       || current.validation.rulesetVersion !== run.rulesetVersion) {
-      throw failed('The draft validation changed while reading findings');
+      return yield* Effect.fail(failed('The draft validation changed while reading findings'));
     }
     return {
       target: input.target, draftId: input.draft, revision: editor.draft.revision,
@@ -64,12 +67,12 @@ export default defineOperation(workshopDraftGetContract, async (input, context) 
       pages: pageReads.length, count: findings.length, total,
       nextOffset: null, complete: true, truncated: false, pageReads, findings,
     };
-  });
+  })));
   const validationFindingsPath = validationFindings === null ? undefined
-    : await context.artifacts.writeJson('validation-findings.json', validationFindings);
+    : (yield* awaitPort(context.artifacts.writeJson('validation-findings.json', validationFindings)));
   const artifactPath = sectionPath ?? entryPath ?? diffPath ?? validationFindingsPath;
   const scriptReview = input.scriptReview && editor.submission !== null
-    ? await context.steps.run('read-script-review', () => readScriptReview(client, editor.submission!.submissionId))
+    ? (yield* step(context, 'read-script-review', readScriptReview(client, editor.submission!.submissionId)))
     : null;
   return {
     status: 'passed',
@@ -94,4 +97,4 @@ export default defineOperation(workshopDraftGetContract, async (input, context) 
       },
     },
   };
-});
+}));

@@ -3,13 +3,15 @@ import { readRegexArtifact } from '../artifact';
 import { creatorPublicationVerifyContract } from '../contract';
 import { verifyPublishedRegex } from '../release-verification';
 import { operatorClient } from '../../workshop/stages';
+import * as Effect from 'effect/Effect';
+import { step } from '../../../kernel/step';
 
-export default defineOperation(creatorPublicationVerifyContract, async (input, context) => {
-  const artifact = await context.steps.run('read-artifact', () => readRegexArtifact(context.repositoryRoot, input.artifact));
-  const client = await operatorClient(input.target, context);
-  const verified = await verifyPublishedRegex(client, { packageId: input.package, version: input.version }, artifact, {
+export default defineOperation(creatorPublicationVerifyContract, Effect.fn('ops-cli.creator.publication.verify')(function* (input, context) {
+  const artifact = yield* step(context, 'read-artifact', readRegexArtifact(context.repositoryRoot, input.artifact));
+  const client = yield* operatorClient(input.target, context);
+  const verified = yield* verifyPublishedRegex(client, { packageId: input.package, version: input.version }, artifact, {
     signal: context.signal,
-    step: (name, run) => context.steps.run(name, run),
+    step: (name, run) => step(context, name, run),
   });
   return { status: 'passed', data: { target: input.target, artifact: artifact.path, ...verified } };
-});
+}));

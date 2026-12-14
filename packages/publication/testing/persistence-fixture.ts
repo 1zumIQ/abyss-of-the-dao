@@ -1,3 +1,4 @@
+import { promiseFunction } from '@daoyuan/effect-kit/ports';
 import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 import { createHash, generateKeyPairSync } from 'node:crypto';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
@@ -23,6 +24,7 @@ import {
   type PublicationBuildProfile,
 } from '@daoyuan/publication/domain/build-plan';
 import {
+  PUBLICATION_MAX_ASSET_OBJECTS,
   publicStoreIdentityForEnvironment,
 } from '@daoyuan/publication/domain/shared';
 import {
@@ -1644,7 +1646,7 @@ function createObservableStepService(options: StepServiceOptions) {
     } },
     // Node tests verify frozen bytes with the Sharp reference verifier;
     // Workers verify them through the Images binding.
-    verifyImage: verifyNormalizedPublicationImage,
+    verifyImage: promiseFunction(verifyNormalizedPublicationImage),
     generateId: () => {
       const id = generatedIds.shift();
       if (!id) throw new Error('Publication integration ID sequence exhausted');
@@ -1702,7 +1704,7 @@ async function captureZeroImageSealRecord(): Promise<SealPublicationBuildRecord>
 }
 
 const maximumInventoryAssetIds = Array.from(
-  { length: 100 },
+  { length: PUBLICATION_MAX_ASSET_OBJECTS },
   (_, index) => publicationFixtureUuid(0x6000 + index),
 );
 
@@ -1715,7 +1717,7 @@ async function seedMaximumInventoryAssetIdentities(): Promise<void> {
   });
 }
 
-/** Extends a captured zero-image record to the 100-image archive limit. */
+/** Extends a captured zero-image record to the current image limit. */
 function withMaximumAssetInventory(
   record: SealPublicationBuildRecord,
 ): SealPublicationBuildRecord {

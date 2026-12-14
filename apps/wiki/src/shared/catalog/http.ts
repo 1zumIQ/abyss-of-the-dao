@@ -1,4 +1,8 @@
 'use client';
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { readFailureIdHeader, readRayIdHeader } from '@daoyuan/monitoring/failure-reference';
 import { reportWikiClientFailure } from '@daoyuan/wiki-observability/client';
 
@@ -66,38 +70,35 @@ function declaredResponseBytes(response: Response): number | undefined {
   return raw && /^\d+$/u.test(raw) ? Number(raw) : undefined;
 }
 
-async function readJsonSource(
+const readJsonSource = Effect.fn('wiki.catalog-http.read-json-source')(function* (
   response: Response,
   workload: WikiCatalogResponseWorkload,
-): Promise<string> {
+) {
   if (workload.declaredResponseBytes !== undefined
     && (!Number.isSafeInteger(workload.declaredResponseBytes)
       || workload.declaredResponseBytes > WIKI_CATALOG_RESPONSE_MAX_BYTES)) {
-    throw new WikiCatalogDataError(
+    return yield* Effect.fail(new WikiCatalogDataError(
       'decode',
       "The server returned too much Wiki catalog data",
       response.status,
-    );
+    ));
   }
 
-  let source: string;
-  try {
-    source = await response.text();
-  } catch (cause) {
-    throw new WikiCatalogDataError('network', "Wiki catalog transfer was interrupted. Try again later.", response.status, { cause });
-  }
+  const source = yield* portStep(() => response.text()).pipe(Effect.mapError((cause) => (
+    new WikiCatalogDataError('network', "Wiki catalog transfer was interrupted. Try again later.", response.status, { cause })
+  )));
 
   workload.responseBytes = UTF8_ENCODER.encode(source).byteLength;
   if (workload.responseBytes > WIKI_CATALOG_RESPONSE_MAX_BYTES) {
-    throw new WikiCatalogDataError(
+    return yield* Effect.fail(new WikiCatalogDataError(
       'decode',
       "The server returned too much Wiki catalog data",
       response.status,
-    );
+    ));
   }
 
   return source;
-}
+});
 
 function parseUnknownJson(source: string, status: number): unknown {
   try {
@@ -107,16 +108,14 @@ function parseUnknownJson(source: string, status: number): unknown {
   }
 }
 
-async function fetchWikiCatalogResource(pathname: string): Promise<Response> {
-  try {
-    return await fetch(pathname, {
-      cache: 'force-cache',
-      credentials: 'omit',
-      headers: { Accept: 'application/json' },
-    });
-  } catch (cause) {
-    throw new WikiCatalogDataError('network', "The network connection was interrupted. Try again later.", undefined, { cause });
-  }
+function fetchWikiCatalogResource(pathname: string): Effect.Effect<Response, WikiCatalogDataError> {
+  return portStep(() => fetch(pathname, {
+    cache: 'force-cache',
+    credentials: 'omit',
+    headers: { Accept: 'application/json' },
+  })).pipe(Effect.mapError((cause) => (
+    new WikiCatalogDataError('network', "The network connection was interrupted. Try again later.", undefined, { cause })
+  )));
 }
 
 function decodeIdentifiedData<Data extends IdentifiedWikiCatalogData>(
@@ -143,22 +142,24 @@ function decodeIdentifiedData<Data extends IdentifiedWikiCatalogData>(
   return data;
 }
 
-async function decodeWikiCatalogResponse<Data extends IdentifiedWikiCatalogData>(
+function decodeWikiCatalogResponse<Data extends IdentifiedWikiCatalogData>(
   response: Response,
   decoder: VersionedEnvelopeDecoder<Data>,
   expectedIdentity: WikiCatalogDataIdentity,
-): Promise<Data> {
+): Effect.Effect<Data, unknown> {
   const workload = {
     declaredResponseBytes: declaredResponseBytes(response),
     responseByteLimit: WIKI_CATALOG_RESPONSE_MAX_BYTES,
   };
-  try {
-    const source = await readJsonSource(response, workload);
+  return Effect.gen(function* () {
+    const source = yield* readJsonSource(response, workload);
     return decodeIdentifiedData(parseUnknownJson(source, response.status), decoder, expectedIdentity, response.status);
-  } catch (error) {
-    if (error instanceof WikiCatalogDataError) error.workload = workload;
-    throw error;
-  }
+  }).pipe(
+    Effect.catchDefect(Effect.fail),
+    Effect.tapError((error) => Effect.sync(() => {
+      if (error instanceof WikiCatalogDataError) error.workload = workload;
+    })),
+  );
 }
 
 /** Keeps the response's server failure ID and Ray ID on its error, so reports can name them. */
@@ -167,7 +168,7 @@ function identifyResponse(error: WikiCatalogDataError, failureId: string | null,
   if (requestId !== null) error.requestId = requestId;
 }
 
-export async function requestWikiCatalogData<
+export function requestWikiCatalogData<
   Data extends IdentifiedWikiCatalogData,
 >(
   pathname: string,
@@ -175,66 +176,73 @@ export async function requestWikiCatalogData<
   expectedIdentity: WikiCatalogDataIdentity,
 ): Promise<Data> {
   let response: Response | undefined;
-  try {
-    response = await fetchWikiCatalogResource(pathname);
+  return runPromise(Effect.gen(function* () {
+    const fetched = yield* fetchWikiCatalogResource(pathname);
+    response = fetched;
 
-    if (!response.ok) {
-      throw new WikiCatalogDataError(
+    if (!fetched.ok) {
+      return yield* Effect.fail(new WikiCatalogDataError(
         'http',
         "Wiki catalog data is temporarily unavailable",
-        response.status,
-      );
+        fetched.status,
+      ));
     }
 
     if (
-      response.headers.get(WIKI_CATALOG_PROJECTION_REVISION_HEADER)
+      fetched.headers.get(WIKI_CATALOG_PROJECTION_REVISION_HEADER)
       !== expectedIdentity.revision
     ) {
-      throw new WikiCatalogDataError(
+      return yield* Effect.fail(new WikiCatalogDataError(
         'identity',
         "Wiki catalog cache version mismatch",
-        response.status,
-      );
+        fetched.status,
+      ));
     }
 
-    return await decodeWikiCatalogResponse(response, decoder, expectedIdentity);
-  } catch (error) {
-    const failureId = response === undefined ? null : readFailureIdHeader(response.headers);
-    const requestId = response === undefined ? null : readRayIdHeader(response.headers);
-    if (error instanceof WikiCatalogDataError) identifyResponse(error, failureId, requestId);
-    // A failure the server recorded keeps its ID, so the browser and server events share it.
-    reportWikiClientFailure(error, 'catalog_data_read', {
-      ...(failureId === null ? {} : { failureId }),
-      details: { pathname, ...expectedIdentity, ...(requestId === null ? {} : { requestId }) },
-      logToConsole: false,
-    });
-    throw error;
-  }
+    return yield* decodeWikiCatalogResponse(fetched, decoder, expectedIdentity);
+  }).pipe(
+    Effect.catchDefect(Effect.fail),
+    Effect.tapError((error) => Effect.sync(() => {
+      const failureId = response === undefined ? null : readFailureIdHeader(response.headers);
+      const requestId = response === undefined ? null : readRayIdHeader(response.headers);
+      if (error instanceof WikiCatalogDataError) identifyResponse(error, failureId, requestId);
+      // A failure the server recorded keeps its ID, so the browser and server events share it.
+      reportWikiClientFailure(error, 'catalog_data_read', {
+        ...(failureId === null ? {} : { failureId }),
+        details: { pathname, ...expectedIdentity, ...(requestId === null ? {} : { requestId }) },
+        logToConsole: false,
+      });
+    })),
+  ));
 }
 
-export async function requestWikiCatalogAssetData<
+export function requestWikiCatalogAssetData<
   Data extends IdentifiedWikiCatalogData,
 >(
   pathname: string,
   decoder: VersionedEnvelopeDecoder<Data>,
   expectedIdentity: WikiCatalogDataIdentity,
 ): Promise<Data> {
-  const response = await fetchWikiCatalogResource(pathname);
-  try {
-    if (!response.ok) {
-      throw new WikiCatalogDataError(
-        'http',
-        "Wiki catalog data is temporarily unavailable",
-        response.status,
-      );
-    }
+  return runPromise(Effect.gen(function* () {
+    const response = yield* fetchWikiCatalogResource(pathname);
+    return yield* Effect.gen(function* () {
+      if (!response.ok) {
+        return yield* Effect.fail(new WikiCatalogDataError(
+          'http',
+          "Wiki catalog data is temporarily unavailable",
+          response.status,
+        ));
+      }
 
-    return await decodeWikiCatalogResponse(response, decoder, expectedIdentity);
-  } catch (error) {
-    // The surface that shows this failure reports it; its report names the response.
-    if (error instanceof WikiCatalogDataError) {
-      identifyResponse(error, readFailureIdHeader(response.headers), readRayIdHeader(response.headers));
-    }
-    throw error;
-  }
+      return yield* decodeWikiCatalogResponse(response, decoder, expectedIdentity);
+    }).pipe(
+      Effect.catchDefect(Effect.fail),
+      // The surface that shows this failure reports it; its report names the response.
+      Effect.tapError((error) => Effect.sync(() => {
+        if (error instanceof WikiCatalogDataError) {
+          identifyResponse(error, readFailureIdHeader(response.headers), readRayIdHeader(response.headers));
+        }
+      })),
+    );
+  }));
 }

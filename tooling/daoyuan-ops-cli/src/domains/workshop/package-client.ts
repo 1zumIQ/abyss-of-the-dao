@@ -3,6 +3,8 @@ import type { OperatorClient } from '@daoyuan/cli/operator';
 import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, workshopEntityEntryKindSchemaAt } from '@daoyuan/domain/entry-content';
 import { packageTypeSchemaV1 } from '@daoyuan/domain/mod-content/manifest';
 import { z } from 'zod';
+import * as Effect from 'effect/Effect';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 // Mirrors @daoyuan/registry/domain/contracts and @daoyuan/editor/authoring/domain/dashboard-page.
 // See client.ts for why the CLI keeps small local projections of these wire contracts.
@@ -58,54 +60,54 @@ const targetsResponse = envelope(1, z.object({
   nextCursor: z.string().nullable(),
 }));
 
-export async function searchDependencyTargets(client: OperatorClient, query: string, cursor: string | null) {
+export const searchDependencyTargets = Effect.fn('ops-cli.workshop.search-dependency-targets')(function* (client: OperatorClient, query: string, cursor: string | null) {
   const parameters = new URLSearchParams({ schemaVersion: '1', query, limit: '50' });
   if (cursor !== null) parameters.set('cursor', cursor);
-  return (await client.json({ path: `/workshop/api/registry/targets?${parameters}`, schema: targetsResponse })).data.data;
-}
+  return (yield* awaitPort(client.json({ path: `/workshop/api/registry/targets?${parameters}`, schema: targetsResponse }))).data.data;
+});
 
-export async function readPackageList(client: OperatorClient, input: Readonly<{
+export const readPackageList = Effect.fn('ops-cli.workshop.read-package-list')(function* (client: OperatorClient, input: Readonly<{
   type: string; query?: string; cursor: string | null;
 }>) {
   const query = new URLSearchParams({ schemaVersion: '1', type: input.type, limit: '100' });
   if (input.query !== undefined) query.set('query', input.query);
   if (input.cursor !== null) query.set('cursor', input.cursor);
-  return (await client.json({ path: `/workshop/api/registry/packages?${query}`, schema: listResponse })).data.data;
-}
+  return (yield* awaitPort(client.json({ path: `/workshop/api/registry/packages?${query}`, schema: listResponse }))).data.data;
+});
 
-export async function readAuthoringPackages(client: OperatorClient, input: Readonly<{
+export const readAuthoringPackages = Effect.fn('ops-cli.workshop.read-authoring-packages')(function* (client: OperatorClient, input: Readonly<{
   type: string; query?: string; ownership: 'mine' | 'others'; offset: number;
 }>) {
   const query = new URLSearchParams({ type: input.type, ownership: input.ownership, offset: String(input.offset), limit: '100' });
   if (input.query !== undefined) query.set('query', input.query);
-  return (await client.json({ path: `/workshop/api/authoring/dashboard/packages?${query}`, schema: dashboardResponse })).data.data;
-}
+  return (yield* awaitPort(client.json({ path: `/workshop/api/authoring/dashboard/packages?${query}`, schema: dashboardResponse }))).data.data;
+});
 
-export async function readPublishedPackage(client: OperatorClient, input: Readonly<{
+export const readPublishedPackage = Effect.fn('ops-cli.workshop.read-published-package')(function* (client: OperatorClient, input: Readonly<{
   package: string; version?: string; readme: boolean; entryId?: string;
 }>) {
   let version = input.version;
   if (version === undefined) {
-    const detail = (await client.json({ path: packagePath(input.package), schema: packageResponse })).data.data;
-    if (detail.packageId !== input.package) throw failed('The package response has a different package identity');
-    if (detail.latestRelease === null) throw failed(`${input.package} has no available release`);
+    const detail = (yield* awaitPort(client.json({ path: packagePath(input.package), schema: packageResponse }))).data.data;
+    if (detail.packageId !== input.package) return yield* Effect.fail(failed('The package response has a different package identity'));
+    if (detail.latestRelease === null) return yield* Effect.fail(failed(`${input.package} has no available release`));
     version = detail.latestRelease.version;
   }
   const path = `${packagePath(input.package)}/releases/${encodeURIComponent(version)}`;
-  const overview = (await client.json({ path, schema: releaseResponse })).data.data;
-  const relations = (await client.json({ path: `${path}/relations`, schema: relationsResponse })).data.data;
-  const entries = (await client.json({ path: `${path}/entries`, schema: entriesResponse })).data.data;
+  const overview = (yield* awaitPort(client.json({ path, schema: releaseResponse }))).data.data;
+  const relations = (yield* awaitPort(client.json({ path: `${path}/relations`, schema: relationsResponse }))).data.data;
+  const entries = (yield* awaitPort(client.json({ path: `${path}/entries`, schema: entriesResponse }))).data.data;
   const readme = input.readme
-    ? (await client.json({ path: `${path}/readme`, schema: readmeResponse })).data.data : null;
+    ? (yield* awaitPort(client.json({ path: `${path}/readme`, schema: readmeResponse }))).data.data : null;
   for (const part of [overview, relations, entries, ...(readme === null ? [] : [readme])]) {
-    if (part.packageId !== input.package || part.version !== version) throw failed('The release partitions have different package or version identities');
+    if (part.packageId !== input.package || part.version !== version) return yield* Effect.fail(failed('The release partitions have different package or version identities'));
   }
-  if (relations.availability !== overview.availability) throw failed('The release availability changed between partition reads; read the package again');
-  const entryPreview = input.entryId === undefined ? null : (await client.json({
+  if (relations.availability !== overview.availability) return yield* Effect.fail(failed('The release availability changed between partition reads; read the package again'));
+  const entryPreview = input.entryId === undefined ? null : (yield* awaitPort(client.json({
     path: `${path}/entries/${encodeURIComponent(input.entryId)}/preview`, schema: entryPreviewResponse,
-  })).data.data;
+  }))).data.data;
   if (entryPreview !== null && (entryPreview.packageId !== input.package || entryPreview.version !== version || entryPreview.entryId !== input.entryId)) {
-    throw failed('The entry preview has a different package, version or entry identity');
+    return yield* Effect.fail(failed('The entry preview has a different package, version or entry identity'));
   }
   return { overview, relations, entries: entries.entries, readme, entryPreview };
-}
+});

@@ -1,6 +1,8 @@
 import 'server-only';
 
 import * as Clock from 'effect/Clock';
+import * as Duration from 'effect/Duration';
+import * as Effect from 'effect/Effect';
 import sharp, { type Sharp } from 'sharp';
 import {
   inspectStaticImage,
@@ -27,9 +29,9 @@ import type {
   NormalizeWorkshopImageOptions,
 } from './image-normalizer-contract';
 
-import { liveRunner, type EffectRunner } from '@daoyuan/effect-kit/run';
-
-import { runWorkshopAssetCallWithin } from './deadline';
+import { nextEvent } from '@daoyuan/effect-kit/dom';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import {
   requireWorkshopImageComputeTimeout,
   requireWorkshopImageDimensions,
@@ -79,27 +81,24 @@ function normalizationAbortReason(signal: AbortSignal): Error {
     : new DOMException('Image normalization aborted', 'AbortError');
 }
 
-async function runSharpOperation<Result>(
+/** Runs one libvips operation for the data package's Promise pipeline runner. */
+function runSharpOperation<Result>(
   pipeline: Sharp,
   operation: () => Promise<Result>,
   signal: AbortSignal,
   remainingMs: () => number,
 ): Promise<Result> {
-  signal.throwIfAborted();
-  const remaining = remainingMs();
-  if (remaining <= 0) throw normalizationDeadlineError();
-  pipeline.timeout({ seconds: Math.max(1, Math.ceil(remaining / 1_000)) });
-
-  return new Promise<Result>((resolve, reject) => {
-    const abort = () => {
+  return runPromise(Effect.suspend(() => {
+    if (signal.aborted) return Effect.fail(signal.reason);
+    const remaining = remainingMs();
+    if (remaining <= 0) return Effect.fail(normalizationDeadlineError());
+    pipeline.timeout({ seconds: Math.max(1, Math.ceil(remaining / 1_000)) });
+    const aborted = nextEvent(signal, 'abort').pipe(Effect.flatMap(() => {
       pipeline.destroy();
-      reject(normalizationAbortReason(signal));
-    };
-    signal.addEventListener('abort', abort, { once: true });
-    operation().then(resolve, reject).finally(() => {
-      signal.removeEventListener('abort', abort);
-    });
-  });
+      return Effect.fail(normalizationAbortReason(signal));
+    }));
+    return portStep(() => operation()).pipe(Effect.raceFirst(aborted));
+  }));
 }
 
 function sourceDecodeError(error: unknown): WorkshopImageError {
@@ -157,10 +156,19 @@ export type NormalizeWorkshopImageRunOptions = NormalizeWorkshopImageOptions & R
  * and the call fails with `NORMALIZATION_FAILED` at `compute_deadline`; the
  * caller's abort fails it with the caller's reason.
  */
-export async function normalizeWorkshopImage(
+export function normalizeWorkshopImage(
   input: NormalizeWorkshopImageInput,
   options: NormalizeWorkshopImageRunOptions = {},
 ): Promise<NormalizedWorkshopImage> {
+  const runner = options.runner ?? liveRunner;
+  return runPromise(normalizeWithinComputeDeadline(input, options, runner), { runner });
+}
+
+const normalizeWithinComputeDeadline = Effect.fn('assets.normalize-workshop-image')(function* (
+  input: NormalizeWorkshopImageInput,
+  options: NormalizeWorkshopImageOptions,
+  runner: EffectRunner,
+) {
   const declaredMediaType = requireWorkshopImageInput(input);
   const sourceBytes = Buffer.from(
     input.bytes.buffer,
@@ -168,89 +176,80 @@ export async function normalizeWorkshopImage(
     input.bytes.byteLength,
   );
   const timeoutMs = requireWorkshopImageComputeTimeout(options.timeoutMs);
-  const runner = options.runner ?? liveRunner;
+  // libvips pipelines read the remaining budget synchronously, on the same clock as the deadline.
   const clockMs = () => runner.runSync(Clock.currentTimeMillis);
-  const deadlineAt = clockMs() + timeoutMs;
-  return runWorkshopAssetCallWithin(
-    (signal) => normalizeWithinDeadline(sourceBytes, declaredMediaType, signal, () => deadlineAt - clockMs()),
-    { operation: 'image_normalize_compute', durationMs: timeoutMs, expired: normalizationDeadlineError },
-    { runner, ...(options.signal === undefined ? {} : { signal: options.signal }) },
+  const deadlineAt = (yield* Clock.currentTimeMillis) + timeoutMs;
+  // Aborted when the caller aborts or the deadline interrupts the work: it destroys every running pipeline.
+  const pipelines = new AbortController();
+  const signal = options.signal === undefined
+    ? pipelines.signal
+    : AbortSignal.any([options.signal, pipelines.signal]);
+  return yield* normalizeWithinDeadline(sourceBytes, declaredMediaType, signal, () => deadlineAt - clockMs()).pipe(
+    Effect.onInterrupt(() => Effect.sync(() => pipelines.abort())),
+    Effect.timeoutOrElse({
+      duration: Duration.millis(timeoutMs),
+      orElse: () => Effect.fail(normalizationDeadlineError()),
+    }),
+    Effect.withSpan('assets.image_normalize_compute'),
   );
-}
+});
 
-async function normalizeWithinDeadline(
+const normalizeWithinDeadline = Effect.fn('assets.normalize-within-deadline')(function* (
   sourceBytes: Buffer,
   declaredMediaType: WorkshopSourceImageMediaType,
   signal: AbortSignal,
   remainingMs: () => number,
-): Promise<NormalizedWorkshopImage> {
-  let sourceMetadata: Awaited<ReturnType<ReturnType<typeof sharp>['metadata']>>;
-  try {
-    sourceMetadata = await inspectStaticImage(
-      sourceBytes,
-      SOURCE_DECODE_OPTIONS,
-      (pipeline, operation) => runSharpOperation(
-        pipeline,
-        operation,
-        signal,
-        remainingMs,
-      ),
-    );
-  } catch (error) {
-    if (signal.aborted) throw normalizationAbortReason(signal);
-    throw sourceDecodeError(error);
-  }
+) {
+  const runSharp = <Result>(pipeline: Sharp, operation: () => Promise<Result>) => runSharpOperation(
+    pipeline,
+    operation,
+    signal,
+    remainingMs,
+  );
+  const sourceMetadata = yield* portStep(() => inspectStaticImage(sourceBytes, SOURCE_DECODE_OPTIONS, runSharp)).pipe(
+    Effect.mapError((error) => signal.aborted ? normalizationAbortReason(signal) : sourceDecodeError(error)),
+  );
 
   const sourceMediaType = readSourceMediaType(sourceMetadata.format);
   if (sourceMediaType !== declaredMediaType) {
-    throw new WorkshopImageError(
+    return yield* Effect.fail(new WorkshopImageError(
       'SOURCE_MEDIA_TYPE_MISMATCH',
       'Declared source media type does not match the decoded image',
-    );
+    ));
   }
 
   if ((sourceMetadata.pages ?? 1) !== 1) {
-    throw new WorkshopImageError(
+    return yield* Effect.fail(new WorkshopImageError(
       'SOURCE_ANIMATION_NOT_ALLOWED',
       'Animated images are not supported',
-    );
+    ));
   }
   requireWorkshopImageDimensions(sourceMetadata.width, sourceMetadata.height);
 
-  let normalized: Awaited<ReturnType<typeof normalizeStaticWebp>>;
-  try {
-    normalized = await normalizeStaticWebp(
-      sourceBytes,
-      {
-        image: WORKSHOP_IMAGE_NORMALIZER_OPTIONS,
-        lqip: WORKSHOP_IMAGE_LQIP_OPTIONS,
-        blurDataURLMaxLength: WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH,
-      },
-      SOURCE_DECODE_OPTIONS,
-      (pipeline, operation) => runSharpOperation(
-        pipeline,
-        operation,
-        signal,
-        remainingMs,
-      ),
-    );
-  } catch (error) {
-    if (signal.aborted) throw normalizationAbortReason(signal);
-    throw normalizationError(error, 'main_transform');
-  }
+  const normalized = yield* portStep(() => normalizeStaticWebp(
+    sourceBytes,
+    {
+      image: WORKSHOP_IMAGE_NORMALIZER_OPTIONS,
+      lqip: WORKSHOP_IMAGE_LQIP_OPTIONS,
+      blurDataURLMaxLength: WORKSHOP_IMAGE_BLUR_DATA_URL_MAX_LENGTH,
+    },
+    SOURCE_DECODE_OPTIONS,
+    runSharp,
+  )).pipe(
+    Effect.mapError((error) => signal.aborted ? normalizationAbortReason(signal) : normalizationError(error, 'main_transform')),
+  );
 
   if (normalized.bytes.byteLength > WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES) {
-    throw new WorkshopImageError(
+    return yield* Effect.fail(new WorkshopImageError(
       'NORMALIZED_SIZE_EXCEEDED',
       `Normalized image must not exceed ${WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES} bytes`,
-    );
+    ));
   }
 
   const bytes = normalized.bytes;
   const sha256 = normalized.metadata.sha256;
-  let metadata: NormalizedWorkshopImage['metadata'];
-  try {
-    metadata = normalizedPrivateImageMetadataSchemaV1.parse({
+  const metadata = yield* Effect.try({
+    try: (): NormalizedWorkshopImage['metadata'] => normalizedPrivateImageMetadataSchemaV1.parse({
       normalizerVersion: WORKSHOP_DYMOD_IMAGE_NORMALIZER_VERSION,
       blobId: `sha256:${sha256}`,
       sha256,
@@ -259,10 +258,9 @@ async function normalizeWithinDeadline(
       height: normalized.metadata.height,
       byteLength: bytes.byteLength,
       blurDataURL: normalized.metadata.blurDataURL,
-    });
-  } catch (error) {
-    throw normalizationError(error, 'normalizer_output_validation');
-  }
+    }),
+    catch: (error) => normalizationError(error, 'normalizer_output_validation'),
+  });
 
-  return Object.freeze({ bytes, metadata: Object.freeze(metadata) });
-}
+  return Object.freeze({ bytes, metadata: Object.freeze(metadata) }) satisfies NormalizedWorkshopImage;
+});

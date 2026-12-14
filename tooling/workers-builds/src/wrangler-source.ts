@@ -18,6 +18,28 @@ export function readWranglerSource(projectRoot: string): WranglerSource {
   return parsed.data;
 }
 
+/**
+ * Replace the host in place. Returning another routes array from the Cloudflare
+ * Vite config callback appends the example routes to the deployed routes.
+ */
+export function setPreviewRouteHost(
+  routes: readonly (string | { pattern: string })[] | undefined,
+  origin: string,
+): string {
+  const url = new URL(origin);
+  if (url.protocol !== 'https:' || url.origin !== origin || url.hostname === 'daoyuan.mayuworld.com') {
+    throw new Error('Expected a bare Preview HTTPS origin.');
+  }
+  if (!routes?.length) throw new Error('Missing Preview route templates.');
+  for (const route of routes) {
+    if (typeof route === 'string' || !/^preview\.example\.com(?:\/|$)/u.test(route.pattern)) {
+      throw new Error('Unexpected Preview route template.');
+    }
+    route.pattern = url.hostname + route.pattern.slice('preview.example.com'.length);
+  }
+  return url.hostname;
+}
+
 /** Deployed targets select named environments; a top-level Production config needs no --env. */
 export function wranglerTargetEnvironment(config: WranglerSource, target: 'preview' | 'production'): string {
   return target === 'production' && !config.env?.production ? '' : target;

@@ -37,6 +37,9 @@ import {
   workshopValidationHttpError,
 } from './http';
 import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 const draftMutationBodySchemaV1 = createEnvelopeSchema(
   WORKSHOP_VALIDATION_HTTP_SCHEMA_VERSION,
@@ -75,108 +78,112 @@ export function createWorkshopValidationHttpHandlers(
     );
   }
 
-  async function validateDraft(
+  function validateDraft(
     request: Request,
     params: Promise<DynamicParameters>,
   ): Promise<Response> {
-    const unavailable = disabled();
-    if (unavailable) return unavailable;
-    const denied = assertMutationBoundary(request, 'validate_draft');
-    if (denied) return denied;
+    return runPromise(Effect.gen(function* () {
+      const unavailable = disabled();
+      if (unavailable) return unavailable;
+      const denied = assertMutationBoundary(request, 'validate_draft');
+      if (denied) return denied;
 
-    const parameters = await readWorkshopRouteParameters(params, workshopDraftLocatorSchema);
-    if (!parameters) return workshopValidationHttpError('NOT_FOUND');
-    if (!hasNoQueryParameters(request)) {
-      return workshopValidationHttpError('INVALID_REQUEST');
-    }
+      const parameters = yield* readWorkshopRouteParameters(params, workshopDraftLocatorSchema);
+      if (!parameters) return workshopValidationHttpError('NOT_FOUND');
+      if (!hasNoQueryParameters(request)) {
+        return workshopValidationHttpError('INVALID_REQUEST');
+      }
 
-    const body = await parseWorkshopJson(
-      request,
-      draftMutationBodySchemaV1,
-    );
-    if (!body.ok) return workshopValidationHttpError(body.code, body.status);
-
-    return respondWorkshopRoute('validation', async () => {
-      const command = runFailurePhaseSync('request_decode', () => validateDraftCommandSchemaV1.parse({
-        schemaVersion: body.value.schemaVersion,
-        data: { draftId: parameters.draftId, ...body.value.data },
-      }));
-      const service = runFailurePhaseSync('runtime_initialization', () => (
-        dependencies.getRequestService()
-      ));
-      const run = await service.validateDraft(
+      const body = yield* parseWorkshopJson(
         request,
-        command,
-        dependencies.environment,
+        draftMutationBodySchemaV1,
       );
-      return workshopBrowserJsonResponse(workshopAuthorValidationRunTransportResponseSchemaV1, {
-        schemaVersion: WORKSHOP_VALIDATION_HTTP_SCHEMA_VERSION,
-        data: runFailurePhaseSync('response_projection', () => (
-          projectWorkshopAuthorValidationRunTransport(run)
-        )),
-      }, {
-        status: run.status === 'queued' || run.status === 'running' ? 202 : 200,
-        headers: {
-          ...WORKSHOP_API_NO_STORE_HEADERS,
-          ...(run.status === 'queued' || run.status === 'running'
-            ? {
-                Location:
-                  `/workshop/api/validation-runs/${run.validationRunId}`,
-              }
-            : {}),
-        },
-      });
-    }, {
-      request,
-      subsystem: 'validation',
-      operation: 'validate_draft',
-      project: projectWorkshopValidationHttpError,
-    });
+      if (!body.ok) return workshopValidationHttpError(body.code, body.status);
+
+      return yield* portStep(() => respondWorkshopRoute('validation', Effect.gen(function* () {
+        const command = runFailurePhaseSync('request_decode', () => validateDraftCommandSchemaV1.parse({
+          schemaVersion: body.value.schemaVersion,
+          data: { draftId: parameters.draftId, ...body.value.data },
+        }));
+        const service = runFailurePhaseSync('runtime_initialization', () => (
+          dependencies.getRequestService()
+        ));
+        const run = yield* portStep(() => service.validateDraft(
+          request,
+          command,
+          dependencies.environment,
+        ));
+        return workshopBrowserJsonResponse(workshopAuthorValidationRunTransportResponseSchemaV1, {
+          schemaVersion: WORKSHOP_VALIDATION_HTTP_SCHEMA_VERSION,
+          data: runFailurePhaseSync('response_projection', () => (
+            projectWorkshopAuthorValidationRunTransport(run)
+          )),
+        }, {
+          status: run.status === 'queued' || run.status === 'running' ? 202 : 200,
+          headers: {
+            ...WORKSHOP_API_NO_STORE_HEADERS,
+            ...(run.status === 'queued' || run.status === 'running'
+              ? {
+                  Location:
+                    `/workshop/api/validation-runs/${run.validationRunId}`,
+                }
+              : {}),
+          },
+        });
+      }), {
+        request,
+        subsystem: 'validation',
+        operation: 'validate_draft',
+        project: projectWorkshopValidationHttpError,
+      }));
+    }));
   }
 
-  async function submitDraft(
+  function submitDraft(
     request: Request,
     params: Promise<DynamicParameters>,
   ): Promise<Response> {
-    const unavailable = disabled();
-    if (unavailable) return unavailable;
-    const denied = assertMutationBoundary(request, 'submit_draft');
-    if (denied) return denied;
+    return runPromise(Effect.gen(function* () {
+      const unavailable = disabled();
+      if (unavailable) return unavailable;
+      const denied = assertMutationBoundary(request, 'submit_draft');
+      if (denied) return denied;
 
-    const parameters = await readWorkshopRouteParameters(params, workshopDraftLocatorSchema);
-    if (!parameters) return workshopValidationHttpError('NOT_FOUND');
-    if (!hasNoQueryParameters(request)) {
-      return workshopValidationHttpError('INVALID_REQUEST');
-    }
+      const parameters = yield* readWorkshopRouteParameters(params, workshopDraftLocatorSchema);
+      if (!parameters) return workshopValidationHttpError('NOT_FOUND');
+      if (!hasNoQueryParameters(request)) {
+        return workshopValidationHttpError('INVALID_REQUEST');
+      }
 
-    const body = await parseWorkshopJson(
-      request,
-      draftMutationBodySchemaV1,
-    );
-    if (!body.ok) return workshopValidationHttpError(body.code, body.status);
-
-    return respondWorkshopRoute('validation', async () => {
-      const command = runFailurePhaseSync('request_decode', () => submitDraftCommandSchemaV1.parse({
-        schemaVersion: body.value.schemaVersion,
-        data: { draftId: parameters.draftId, ...body.value.data },
-      }));
-      const service = runFailurePhaseSync('runtime_initialization', () => (
-        dependencies.getRequestService()
-      ));
-      const outcome = await service.submitDraft(
+      const body = yield* parseWorkshopJson(
         request,
-        command,
-        dependencies.environment,
+        draftMutationBodySchemaV1,
       );
-      return runFailurePhaseSync('response_projection', () => (
-        workshopSubmitDraftHttpResponse(outcome)
-      ));
-    }, {
-      request,
-      subsystem: 'validation',
-      operation: 'submit_draft',
-      project: projectWorkshopValidationHttpError,
-    });
+      if (!body.ok) return workshopValidationHttpError(body.code, body.status);
+
+      return yield* portStep(() => respondWorkshopRoute('validation', Effect.gen(function* () {
+        const command = runFailurePhaseSync('request_decode', () => submitDraftCommandSchemaV1.parse({
+          schemaVersion: body.value.schemaVersion,
+          data: { draftId: parameters.draftId, ...body.value.data },
+        }));
+        const service = runFailurePhaseSync('runtime_initialization', () => (
+          dependencies.getRequestService()
+        ));
+        const outcome = yield* portStep(() => service.submitDraft(
+          request,
+          command,
+          dependencies.environment,
+        ));
+        return runFailurePhaseSync('response_projection', () => (
+          workshopSubmitDraftHttpResponse(outcome)
+        ));
+      }), {
+        request,
+        subsystem: 'validation',
+        operation: 'submit_draft',
+        project: projectWorkshopValidationHttpError,
+      }));
+    }));
   }
 
   return Object.freeze({

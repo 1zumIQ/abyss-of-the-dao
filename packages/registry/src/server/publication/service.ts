@@ -5,6 +5,8 @@ import { v7 as uuidV7 } from 'uuid';
 import type { PublicationExecutionFenceV1 } from '@daoyuan/publication/domain/attempt';
 import type { RegistryQueueWriteResult, WorkshopRegistryQueueWriter } from './metadata-queue';
 import { registryContentBaseUrlSchema } from '@daoyuan/domain/registry/authority';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 import {
   createRegistryConsumerCacheInvalidationService,
@@ -22,6 +24,7 @@ import {
 } from './service-failure';
 import { createRegistrySnapshotWriter } from './snapshot-writer';
 import { createVerifiedRegistryReader } from './verified-current';
+import { awaitPort, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 type WorkshopRegistryPublicationService =
   & WorkshopRegistryQueueWriter
@@ -76,43 +79,48 @@ export function createWorkshopRegistryPublicationService<Transaction>(
   const { registryPersistence, runTransaction, blobPlatform } = context;
   const { environment } = blobPlatform;
 
-  async function publishRequest(requestId: string): Promise<RegistryQueueWriteResult> {
-    const request = await runTransaction(async transaction => {
-      const observed = await registryPersistence.readRequest(transaction, requestId);
+  const publishRequest = Effect.fn('registry.publication.publish-request')(function* (requestId: string): Effect.fn.Return<RegistryQueueWriteResult, unknown> {
+    const request = yield* awaitPort(runTransaction(transaction => runPromise(Effect.gen(function* () {
+      const observed = yield* awaitPort(registryPersistence.readRequest(transaction, requestId));
       if (observed === null) return null;
       if (observed.environment !== environment || observed.trustDomain !== context.signingKeys.trustDomain) {
         throw serviceError('REGISTRY_REQUEST_ENVIRONMENT_INVALID', 'source_integrity', false,
           'Registry request does not belong to this environment');
       }
       if (observed.status === 'failed') return null;
-      if (observed.status !== 'succeeded') return registryPersistence.startRequest(transaction, requestId);
+      if (observed.status !== 'succeeded') return yield* awaitPort(registryPersistence.startRequest(transaction, requestId));
       if (observed.kind === 'snapshot_renewal') return null;
-      const snapshot = await registryPersistence.readSnapshotByRequest(transaction, requestId);
+      const snapshot = yield* awaitPort(registryPersistence.readSnapshotByRequest(transaction, requestId));
       return snapshot?.status === 'published' ? { refreshRequestId: requestId } : null;
-    });
+    }))));
     if (request === null) return { status: 'unchanged' };
     if ('refreshRequestId' in request) {
       return { status: 'unchanged', refreshRequestId: request.refreshRequestId };
     }
-    return request.kind === 'release_published'
+    return yield* (request.kind === 'release_published'
       ? release.publishReleaseRequest(request)
-      : metadata.publishMetadataRequest(request);
-  }
+      : metadata.publishMetadataRequest(request));
+  });
+
+  const recoverReadySnapshot = Effect.fn('registry.publication.recover-ready-snapshot')(function* (): Effect.fn.Return<
+    RegistryQueueWriteResult,
+    unknown
+  > {
+    const requestId = yield* awaitPort(runTransaction(transaction => (
+      registryPersistence.readReadySnapshotRequestId(transaction, environment)
+    )));
+    return requestId === null ? { status: 'unchanged' } : yield* publishRequest(requestId);
+  });
 
   return Object.freeze({
-    prepareRegistryPublication: release.prepareRegistryPublication,
-    publishRequest,
-    async recoverReadySnapshot() {
-      const requestId = await runTransaction(transaction => (
-        registryPersistence.readReadySnapshotRequestId(transaction, environment)
-      ));
-      return requestId === null ? { status: 'unchanged' as const } : publishRequest(requestId);
-    },
+    prepareRegistryPublication: promiseFunction(release.prepareRegistryPublication),
+    publishRequest: promiseFunction(publishRequest),
+    recoverReadySnapshot: promiseFunction(recoverReadySnapshot),
     readPendingRequestIds: (afterRequestId?: string) => runTransaction(transaction => (
       registryPersistence.readPendingRequestIds(transaction, environment, afterRequestId)
     )),
-    readMaintenanceBase: metadata.readMaintenanceBase,
-    prepareMaintenanceRequest: metadata.prepareMaintenanceRequest,
+    readMaintenanceBase: promiseFunction(metadata.readMaintenanceBase),
+    prepareMaintenanceRequest: promiseFunction(metadata.prepareMaintenanceRequest),
     classifyFailure: (_phase: unknown, error: unknown) => classifyRegistryPublicationFailure(
       options.publicationBusiness,
       error,

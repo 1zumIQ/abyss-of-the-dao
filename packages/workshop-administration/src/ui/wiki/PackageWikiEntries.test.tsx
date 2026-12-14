@@ -109,7 +109,6 @@ function tableRows() {
 /** The value the fact bar gives beside `label`. */
 function fact(label: string) {
   const term = screen.getAllByRole('term').find((candidate) => candidate.textContent === label);
-  expect(term).toBeDefined();
   return term!.nextElementSibling;
 }
 

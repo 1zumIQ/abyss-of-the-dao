@@ -1,4 +1,4 @@
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, posix, resolve } from 'node:path';
 
@@ -157,15 +157,32 @@ const SOURCE_TEXT = /\.(?:[cm]?[jt]sx?|vue|rs|css|sh|ya?ml|toml|jsonc?)$/u;
 const DOCUMENT_REFERENCE =
   /(?<![\w./-])(docs\/(?:architecture|archive|compose|decisions|development|guides|operations|todos)\/[\w./-]+?\.md)(#[\w-]+)?/gu;
 
+/**
+ * The tracked or new, unignored files whose text contains `needle`. Git
+ * searches the working tree, so a caller reads only the files that match.
+ */
+function filesContaining(root: string, needle: string): Set<string> {
+  const search = spawnSync('git', ['grep', '-l', '-z', '-F', '--untracked', '-e', needle], {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  // Git exits with 1 when nothing matches.
+  if (search.error || (search.status !== 0 && search.status !== 1)) {
+    throw new Error(`git grep failed: ${search.error?.message ?? search.stderr}`);
+  }
+  return new Set(search.stdout.split('\0').filter(Boolean));
+}
+
 /** Source comments and configuration that name a document under `docs/` must name one that exists. */
 export function findBrokenSourceReferences(root: string, files: readonly string[]): DocumentationFinding[] {
   const known = new Set(files);
+  const naming = filesContaining(root, 'docs/');
   const anchorCache = new Map<string, Set<string>>();
   const findings: DocumentationFinding[] = [];
   for (const file of files) {
-    if (!SOURCE_TEXT.test(file) || file === 'pnpm-lock.yaml') continue;
+    if (!SOURCE_TEXT.test(file) || file === 'pnpm-lock.yaml' || !naming.has(file)) continue;
     const text = readFileSync(resolve(root, file), 'utf8');
-    if (!text.includes('docs/')) continue;
     for (const match of text.matchAll(DOCUMENT_REFERENCE)) {
       const document = match[1]!;
       // A glob or a template placeholder is a pattern, not a reference.

@@ -3,7 +3,7 @@
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import { createVirtualTimers, type VirtualTimers } from '@daoyuan/effect-kit/testing/virtual-timers';
+import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 import { LocaleAddress } from '@daoyuan/i18n/address';
 import { setClientLocale } from '@daoyuan/i18n/browser';
 import { LocaleProvider } from '@daoyuan/i18n/react';
@@ -15,16 +15,16 @@ const address = () => `${window.location.pathname}${window.location.search}${win
 /** Idle callbacks the test runs by hand: jsdom has none, and the browser's idle time is not a clock. */
 let idle = new Map<number, IdleRequestCallback>();
 let nextIdleHandle = 1;
-/** The fallback's timers where the browser has no idle callback, as in Safari. */
-let timers: VirtualTimers = createVirtualTimers();
+/** The fallback's clock where the browser has no idle callback, as in Safari. */
+let clock: TestRunner = makeTestRunner();
 
 type Path = 'idle callback' | 'timer fallback';
 let path: Path = 'idle callback';
 
 /** The document becomes idle: the address settles, on whichever path the browser offers. */
-const settle = () => act(() => {
+const settle = () => act(async () => {
   if (path === 'timer fallback') {
-    timers.advance(0);
+    await clock.advance(1);
     return;
   }
   const due = [...idle.values()];
@@ -35,7 +35,7 @@ const settle = () => act(() => {
 function Address(props: Readonly<{ basePath?: '' | '/workshop'; locale: 'en' | 'zh'; paused?: boolean }>) {
   return (
     <LocaleProvider initialLocale={props.locale} localeAddress={props.basePath ?? ''}>
-      <LocaleAddress {...props} timers={timers.port} />
+      <LocaleAddress {...props} runner={clock.runner} />
     </LocaleProvider>
   );
 }
@@ -47,8 +47,9 @@ async function renderAt(pathname: string, initialLocale: 'en' | 'zh', basePath: 
   return view;
 }
 
-afterEach(() => {
+afterEach(async () => {
   cleanup();
+  await clock.dispose();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
   window.history.replaceState(null, '', '/');
@@ -59,7 +60,7 @@ describe.each<Path>(['idle callback', 'timer fallback'])('with the %s', (current
   beforeEach(() => {
     path = current;
     idle = new Map();
-    timers = createVirtualTimers();
+    clock = makeTestRunner();
     if (current === 'idle callback') {
       vi.stubGlobal('requestIdleCallback', (callback: IdleRequestCallback) => {
         const handle = nextIdleHandle++;

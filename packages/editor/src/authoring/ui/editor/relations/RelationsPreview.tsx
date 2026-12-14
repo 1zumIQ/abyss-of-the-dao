@@ -13,6 +13,7 @@ import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import { presentWorkshopAuthoringFailure } from '../../api/request';
 import { useDraftResolutionPreviewProjection } from '../data/relations-data';
 import { presentResolutionIssue } from './resolution-issue-presentation';
+import { retryRead } from '../data/retry-read';
 
 type ResolvedAttempt = Extract<WorkshopDraftResolutionPreviewAttemptV1, { status: 'resolved' }>;
 
@@ -119,8 +120,7 @@ export function RelationsPreview({
         {projectionSafe && previewState.error ? (
           <Button
             disabled={checking}
-            // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- a failed retry lands in the read's SWR error state, which this view shows, and its request transport reports it
-            onClick={() => { void previewState.mutate().catch(() => undefined); }}
+            onClick={() => { retryRead(() => previewState.mutate()); }}
             size="sm"
             type="button"
             variant="outline"

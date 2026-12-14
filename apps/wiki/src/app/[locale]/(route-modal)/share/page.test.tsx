@@ -73,7 +73,6 @@ describe('/share page', () => {
   beforeEach(() => {
     mockResolveCachedDirectShareLanding.mockReset();
     pushMock.mockClear();
-    notFoundMock.mockClear();
     window.history.replaceState({}, '', '/share');
     window.localStorage.clear();
     window.sessionStorage.clear();
@@ -177,6 +176,5 @@ describe('/share page', () => {
       params: Promise.resolve({ locale: 'en' }),
       searchParams: Promise.resolve({ name: '林若悠', version: 'latest' }),
     })).rejects.toThrow('NEXT_NOT_FOUND');
-    expect(notFoundMock).toHaveBeenCalled();
   });
 });

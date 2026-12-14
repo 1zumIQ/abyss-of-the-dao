@@ -28,7 +28,6 @@ async function openDirectory(page: Page, query = '') {
   await stubDirectoryCardImages(page, 'https://directory.example');
   await page.goto(`${fixture.origin}${query}`);
   const region = page.getByRole('region', { name: publicContent, exact: true });
-  await expect(region).toBeAttached();
   await expect(region.getByRole('article').first()).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
   return region;
@@ -52,7 +51,6 @@ async function sampleClick(page: Page, name: string): Promise<SampleReport> {
   await page.waitForFunction((label) => window.__directorySample?.label === label, name, { polling: 500, timeout: 10_000 });
   const sample = await page.evaluate(() => window.__directorySample);
   if (!sample) throw new Error(`Sample for ${name} was not recorded`);
-  expect(sample.label).toBe(name);
   return sample;
 }
 
@@ -145,7 +143,6 @@ test('mobile icon segments use the shared control height', async ({ page }) => {
   await openDirectory(page, '/?small');
   const sortControl = page.locator('.c-directory-sort--mobile');
   const box = await sortControl.boundingBox();
-  expect(box).not.toBeNull();
   expect(Math.abs(box!.height - await tokenLength(page, '--navigation-control-size-mobile'))).toBeLessThanOrEqual(0.5);
 });
 

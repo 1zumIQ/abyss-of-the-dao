@@ -1,5 +1,7 @@
 import { isDeepStrictEqual } from 'node:util';
 
+import * as Effect from 'effect/Effect';
+
 import type { ImagesProvision } from '@daoyuan/app-manifest/provisions';
 import { blocked, failed } from '@daoyuan/cli/operation';
 import { REGISTERED_VERSION_KEYS, type ConcreteVersionKey } from '@daoyuan/content/versioning';
@@ -18,6 +20,8 @@ import {
   syncImageAssetsWithSummary,
   type SourceImageEntry,
 } from '@daoyuan/data/image-sync';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 type CleanupClient = Awaited<ReturnType<typeof createImageCleanupR2Client>>;
 
@@ -66,17 +70,13 @@ export const catalogImages = {
   writeManifest: (manifest) => writeImageAssetManifest(manifest as ImageAssetManifest, IMAGE_ASSET_MANIFEST_PATH),
   cleanupDirectory: (directory) => normalizeImageCleanupDirectory(directory ?? DEFAULT_IMAGE_CLEANUP_DIRECTORY),
   readCleanupManifest: () => readImageAssetManifest(IMAGE_ASSET_CLEANUP_MANIFEST_PATH),
-  async cleanupClient(context) {
-    try {
-      return await createImageCleanupR2Client({ environment: context.environment });
-    } catch {
-      // Wrangler output can carry the token, so the cause is not kept.
-      throw blocked(
-        'Cloudflare R2 credentials are unavailable: set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, or log in with wrangler for a single account',
-        { missing: ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID'] },
-      );
-    }
-  },
+  cleanupClient: (context) => runPromise(portStep(() => createImageCleanupR2Client({ environment: context.environment })).pipe(
+    // Wrangler output can carry the token, so the cause is not kept.
+    Effect.mapError(() => blocked(
+      'Cloudflare R2 credentials are unavailable: set CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, or log in with wrangler for a single account',
+      { missing: ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID'] },
+    )),
+  )),
   clean: ({ manifest, directory, apply, client }) => cleanUnusedImageAssets({
     manifest: manifest as ImageAssetManifest,
     directory,

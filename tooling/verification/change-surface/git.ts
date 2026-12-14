@@ -29,11 +29,13 @@ export function verificationCheckout(repository: GitRepository, env: NodeJS.Proc
   if (env.GITHUB_SHA && revision !== env.GITHUB_SHA) {
     throw new Error(`Checked out ${revision}, expected workflow revision ${env.GITHUB_SHA}.`);
   }
-  if (env.GITHUB_EVENT_NAME !== 'pull_request') return { revision, base: env.PR_BASE };
+  // The tree identifies what a run tested, whichever commit later carries it.
+  const tree = gitText(repository, ['rev-parse', `${revision}^{tree}`]);
+  if (env.GITHUB_EVENT_NAME !== 'pull_request') return { revision, tree, base: env.PR_BASE };
   if (!head || head !== env.PR_HEAD) {
     throw new Error(`Merge ${revision} has second parent ${head ?? 'missing'}, expected PR head ${env.PR_HEAD}.`);
   }
-  return { revision, base };
+  return { revision, tree, base };
 }
 
 function revisionExists(repository: GitRepository, revision: string): boolean {
@@ -125,6 +127,16 @@ export function changedPathsSince(repository: GitRepository, base: string): stri
     ...list(['diff', '--name-only', '--no-renames', '-z', base]),
     ...list(['ls-files', '-z', '--others', '--exclude-standard']),
   ])].sort();
+}
+
+/**
+ * Whether a path was added or removed between `base` and the working tree,
+ * compared as {@link changedPathsSince} compares them: a rename removes one
+ * path and adds another, and an untracked file is new.
+ */
+export function pathListChangedSince(repository: GitRepository, base: string): boolean {
+  return git(repository, ['diff', '--name-only', '--no-renames', '--diff-filter=AD', '-z', base]).length > 0
+    || git(repository, ['ls-files', '-z', '--others', '--exclude-standard']).length > 0;
 }
 
 /** First-parent merges reachable from `ref` and committed in the window, oldest first. */

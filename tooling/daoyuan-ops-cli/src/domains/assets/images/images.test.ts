@@ -5,6 +5,7 @@ import { createTestCapabilityContext } from '../../../kernel/testing/capability-
 import { imagesSyncContract, imagesVerifyContract } from '../contract';
 import clean from './clean';
 import sync from './sync';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 function images(overrides: Partial<ImagesProvision> = {}): ImagesProvision {
   return {
@@ -35,7 +36,7 @@ describe('assets.images operations', () => {
   it('blocks sync without an asset origin before reading the catalog', async () => {
     const provision = images();
     const { context, steps } = await createTestCapabilityContext({ provision });
-    await expect(sync.run({ versions: ['v53'], all: false, force: false, apply: false }, context)).rejects.toMatchObject({
+    await expect(runPromise(sync.run({ versions: ['v53'], all: false, force: false, apply: false }, context))).rejects.toMatchObject({
       status: 'blocked',
       missing: ['DAOYUAN_ASSET_ORIGIN'],
     });
@@ -50,7 +51,7 @@ describe('assets.images operations', () => {
       },
     });
     const { context, steps } = await createTestCapabilityContext({ provision });
-    await expect(clean.run({ apply: false }, context)).rejects.toMatchObject({ status: 'blocked' });
+    await expect(runPromise(clean.run({ apply: false }, context))).rejects.toMatchObject({ status: 'blocked' });
     expect(steps.map((step) => [step.name, step.status])).toEqual([['read-manifest', 'passed'], ['resolve-credentials', 'blocked']]);
   });
 
@@ -61,6 +62,6 @@ describe('assets.images operations', () => {
       },
     });
     const { context } = await createTestCapabilityContext({ provision });
-    await expect(clean.run({ directory: 'scripts', apply: false }, context)).resolves.toMatchObject({ status: 'failed' });
+    await expect(runPromise(clean.run({ directory: 'scripts', apply: false }, context))).resolves.toMatchObject({ status: 'failed' });
   });
 });

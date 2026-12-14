@@ -5,6 +5,9 @@ import { getDataCacheHandler } from 'vinext/shims/cache';
 
 import type { WikiPageRefreshPlan } from '@/platform/catalog/page-refresh';
 import { WIKI_ROOT_LAYOUT_CACHE_TAG } from '@/platform/catalog/page-refresh-target';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 /**
  * The cache tags of a refresh plan. A stored page carries its internal
@@ -25,8 +28,10 @@ export function wikiPageRefreshTags(plan: WikiPageRefreshPlan): string[] {
  * Response Store call, so a rejected purge fails the refresh and its caller
  * retries.
  */
-export async function purgeWikiPages(plan: WikiPageRefreshPlan): Promise<void> {
-  const tags = wikiPageRefreshTags(plan);
-  if (tags.length === 0) return;
-  await getDataCacheHandler().revalidateTag(tags, { expire: 0 });
+export function purgeWikiPages(plan: WikiPageRefreshPlan): Promise<void> {
+  return runPromise(Effect.gen(function* () {
+    const tags = wikiPageRefreshTags(plan);
+    if (tags.length === 0) return;
+    yield* portStep(() => getDataCacheHandler().revalidateTag(tags, { expire: 0 }));
+  }));
 }

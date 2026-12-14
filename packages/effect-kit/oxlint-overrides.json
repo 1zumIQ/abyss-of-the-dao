@@ -1,0 +1,13 @@
+{
+  "$schema": "../../tooling/verification/node_modules/oxlint/configuration_schema.json",
+  "overrides": [
+    {
+      "files": [
+        "src/timer-port.ts"
+      ],
+      "rules": {
+        "daoyuan-effect/no-raw-timers": "off"
+      }
+    }
+  ]
+}

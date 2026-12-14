@@ -189,7 +189,7 @@ establishes this remote reconciliation or real-event acceptance.
 ## Scripts CDN release
 
 `daoyuan scripts release --channel preview|prod` (Preview also takes
-`--app-origin https://preview.example.com`) resolves the existing
+`--app-origin "$DAOYUAN_PREVIEW_ORIGIN"`) resolves the existing
 environment-specific Workshop DSN. With a DSN configured, it requires the
 upload credential before building. esbuild writes JavaScript and maps to the
 private `apps/scripts/.sentry-sourcemaps/<channel>` directory. After Debug ID

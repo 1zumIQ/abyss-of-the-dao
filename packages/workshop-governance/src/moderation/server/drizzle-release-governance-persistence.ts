@@ -28,6 +28,8 @@ import {
   type SQL,
 } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
+import * as Effect from 'effect/Effect';
+import { awaitPort, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 import type { WorkshopPackageReleaseReadPersistence } from './persistence';
 
@@ -102,11 +104,11 @@ function releaseCursorCondition(cursor: Readonly<{
  * The character and Worldbook entries of the work's highest available release by SemVer, the
  * release the Wiki entries tab lists; zero while every release is withdrawn.
  */
-async function readWikiEntryCount(
+const readWikiEntryCount = Effect.fn('governance.read-wiki-entry-count')(function* (
   transaction: WorkshopDatabaseTransaction,
   packageRecordId: string,
-): Promise<number> {
-  const releases = await transaction.select({
+): Effect.fn.Return<number, unknown> {
+  const releases = yield* awaitPort(transaction.select({
     version: workshopPackageReleases.version,
     entryCount: sql<number>`(count(${workshopPackageReleaseEntries.entryId}))::integer`,
   }).from(workshopPackageReleases).leftJoin(
@@ -118,21 +120,21 @@ async function readWikiEntryCount(
   ).where(and(
     eq(workshopPackageReleases.packageRecordId, packageRecordId),
     isNull(workshopPackageReleases.yankedAt),
-  )).groupBy(workshopPackageReleases.releaseId);
+  )).groupBy(workshopPackageReleases.releaseId));
   let highest: (typeof releases)[number] | undefined;
   for (const release of releases) {
     if (highest === undefined || semver.gt(release.version, highest.version)) highest = release;
   }
   return highest?.entryCount ?? 0;
-}
+});
 
 /** The work a work page heads with, or null when the published package does not exist. */
-async function readPackage(
+const readPackage = Effect.fn('governance.read-package')(function* (
   transaction: WorkshopDatabaseTransaction,
   packageRecordId: string,
 ) {
   const latestRelease = latestReleaseOfPackage(transaction);
-  const [packageRow] = await transaction.select({
+  const [packageRow] = yield* awaitPort(transaction.select({
     packageRecordId: workshopPackages.packageRecordId,
     packageId: workshopPackages.packageId,
     packageType: workshopPackages.type,
@@ -160,7 +162,7 @@ async function readPackage(
       eq(workshopPackages.packageRecordId, packageRecordId),
       isNotNull(workshopPackages.firstPublishedAt),
       isNotNull(workshopPackages.packageId),
-    )).limit(1);
+    )).limit(1));
   if (
     packageRow === undefined
     || packageRow.packageId === null
@@ -182,7 +184,7 @@ async function readPackage(
     firstPublishedAt: packageRow.firstPublishedAt.toISOString(),
     latestVersion: packageRow.latestVersion,
     releaseCount: packageRow.releaseCount,
-    wikiEntryCount: await readWikiEntryCount(transaction, packageRecordId),
+    wikiEntryCount: yield* readWikiEntryCount(transaction, packageRecordId),
     availability: packageRow.deletedAt === null ? 'available' : 'withdrawn',
     availabilityRevision: packageRow.availabilityRevision,
     availabilityUpdatedAt: packageRow.availabilityUpdatedAt.toISOString(),
@@ -192,23 +194,23 @@ async function readPackage(
       username: packageRow.unlistedByUsername,
     }),
   });
-}
+});
 
 /** The record ID of the published work with this package ID, or null when none is published. */
-async function findPackageRecordId(
+const findPackageRecordId = Effect.fn('governance.find-package-record-id')(function* (
   transaction: WorkshopDatabaseTransaction,
   packageId: string,
-): Promise<string | null> {
-  const [row] = await transaction.select({
+): Effect.fn.Return<string | null, unknown> {
+  const [row] = yield* awaitPort(transaction.select({
     packageRecordId: workshopPackages.packageRecordId,
   }).from(workshopPackages).where(and(
     eq(workshopPackages.packageId, packageId),
     isNotNull(workshopPackages.firstPublishedAt),
-  )).limit(1);
+  )).limit(1));
   return row?.packageRecordId ?? null;
-}
+});
 
-async function readPackageReleases(
+const readPackageReleases = Effect.fn('governance.read-package-releases')(function* (
   transaction: WorkshopDatabaseTransaction,
   packageRecordId: string,
   query: Parameters<
@@ -217,10 +219,10 @@ async function readPackageReleases(
     ]
   >[2],
 ) {
-  const packageSummary = await readPackage(transaction, packageRecordId);
+  const packageSummary = yield* readPackage(transaction, packageRecordId);
   if (packageSummary === null) return null;
 
-  const releaseRows = await transaction.select({
+  const releaseRows = yield* awaitPort(transaction.select({
     releaseId: workshopPackageReleases.releaseId,
     version: workshopPackageReleases.version,
     publishedAt: releasePublishedAtMilliseconds,
@@ -239,7 +241,7 @@ async function readPackageReleases(
   )).orderBy(
     desc(releasePublishedAtMilliseconds),
     desc(workshopPackageReleases.releaseId),
-  ).limit(query.limit + 1);
+  ).limit(query.limit + 1));
 
   const page = releaseRows.slice(0, query.limit).map((row) => (
     workshopPackageReleaseGovernanceItemSchemaV1.parse({
@@ -265,9 +267,13 @@ async function readPackageReleases(
       ? { publishedAt: last.publishedAt, releaseId: last.releaseId }
       : null,
   });
-}
+});
 
 export function createDrizzleWorkshopPackageReleaseReadPersistence():
 WorkshopPackageReleaseReadPersistence<WorkshopDatabaseTransaction> {
-  return Object.freeze({ findPackageRecordId, readPackage, readPackageReleases });
+  return Object.freeze({
+    findPackageRecordId: promiseFunction(findPackageRecordId),
+    readPackage: promiseFunction(readPackage),
+    readPackageReleases: promiseFunction(readPackageReleases),
+  });
 }

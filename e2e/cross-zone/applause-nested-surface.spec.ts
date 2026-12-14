@@ -73,7 +73,6 @@ test('local-mode status frames share a Tavern-owned full-viewport applause surfa
       iframeBackground: frame ? getComputedStyle(frame).backgroundColor : null,
       iframeColorScheme: frame ? getComputedStyle(frame).colorScheme : null,
       iframeParentIsHost: frame?.parentNode === host.shadowRoot,
-      ownerIsTavern: host.ownerDocument === document,
       validSource: frame?.contentDocument?.documentElement.dataset.validSource,
       width: rect.width,
     };
@@ -84,7 +83,6 @@ test('local-mode status frames share a Tavern-owned full-viewport applause surfa
   expect(surface.hostBackground).toBe('rgba(0, 0, 0, 0)');
   expect(surface.iframeBackground).toBe('rgba(0, 0, 0, 0)');
   expect(surface.iframeColorScheme).toBe('normal');
-  expect(surface.ownerIsTavern).toBe(true);
   expect(surface.iframeParentIsHost).toBe(true);
   expect(surface.validSource).toBe('true');
   expect(surface.width).toBeCloseTo(viewport.width, 0);

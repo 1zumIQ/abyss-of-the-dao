@@ -1,5 +1,7 @@
 /** @vitest-environment node */
 
+import { createHash } from 'node:crypto';
+
 import { describe, expect, it } from 'vitest';
 
 import { encodeAuthSessionResponse } from '@daoyuan/auth/contracts';
@@ -96,6 +98,27 @@ describe('deployed Wiki image cache verification', () => {
       expect(receipt.verified).toBe(false);
       expect(receipt.error).toContain('Cache hit unverified');
     }
+  });
+
+  it('proves a warm entry from another deployment only by a first-request HIT with its bytes', async () => {
+    const warmSha256 = createHash('sha256').update('RIFF0000WEBPimage-bytes').digest('hex');
+    expect(() => imageCacheOptions({ origin: ORIGIN, imageUrl: IMAGE_URL, warmSha256: 'A'.repeat(64) }))
+      .toThrow('warm image digest');
+    const options = imageCacheOptions({ origin: ORIGIN, imageUrl: IMAGE_URL, warmSha256 });
+    const warm = (request: Request) => deployment().fetch(request).then((response) => {
+      if (response.headers.get('Content-Type') === 'image/webp') response.headers.set('X-Wiki-Image-Cache', 'HIT');
+      return response;
+    });
+
+    const reused = await verifyImageCache(options, warm);
+    expect(reused).toMatchObject({ verified: true, warmSha256 });
+    expect(reused.observations[0]).toMatchObject({ imageCacheStatus: 'HIT', sha256: warmSha256 });
+
+    // A refill misses once and hits afterwards, which the plain probe accepts.
+    const refilled = await verifyImageCache(options, deployment().fetch);
+    expect(refilled.error).toContain('first GET did not report X-Wiki-Image-Cache: HIT');
+    const otherBytes = await verifyImageCache({ ...options, warmSha256: 'f'.repeat(64) }, warm);
+    expect(otherBytes.error).toContain('other bytes than the warm digest');
   });
 
   it('rejects a run whose repeated image requests change Cloudflare POP', async () => {

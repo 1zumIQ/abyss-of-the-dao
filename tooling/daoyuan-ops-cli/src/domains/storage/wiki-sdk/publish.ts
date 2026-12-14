@@ -1,10 +1,13 @@
 import { defineOperation } from '../../../kernel/operation';
 import { provisionContext } from '../../../kernel/provision-context';
 import { storageWikiSdkPublishContract } from '../contract';
+import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { step } from '../../../kernel/step';
 
-export default defineOperation(storageWikiSdkPublishContract, async ({ target, commit, apply }, context) => {
-  const publication = await context.steps.run(apply ? 'publish-sdk' : 'plan-sdk', () => (
+export default defineOperation(storageWikiSdkPublishContract, Effect.fn('ops-cli.storage.wiki-sdk.publish')(function* ({ target, commit, apply }, context) {
+  const publication = yield* step(context, apply ? 'publish-sdk' : 'plan-sdk', portStep(() => (
     context.subject.provision.publishSdk({ target, commit, apply }, provisionContext(context))
-  ));
+  )));
   return { status: 'passed', data: { target, ...publication } };
-});
+}));

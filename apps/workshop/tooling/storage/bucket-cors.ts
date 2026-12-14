@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { promisify } from 'node:util';
 
+import { previewOrigin } from '@daoyuan/cli/target';
 import { z } from 'zod';
 
 const execFileAsync = promisify(execFile);
@@ -17,18 +18,6 @@ const cloudflareCredentialsSchema = z.object({
   CLOUDFLARE_ACCOUNT_ID: z.string().regex(/^[a-f0-9]{32}$/u),
   CLOUDFLARE_API_TOKEN: z.string().min(1),
 });
-
-const workshopBrowserOrigins = Object.freeze({
-  preview: Object.freeze([
-    'https://preview.example.com',
-    'http://127.0.0.1:3000',
-    'http://127.0.0.1:3001',
-    'http://localhost:3001',
-  ]),
-  production: Object.freeze([
-    'https://daoyuan.mayuworld.com',
-  ]),
-} as const);
 
 const corsRuleSchema = z.strictObject({
   allowed: z.strictObject({
@@ -69,7 +58,8 @@ export type BucketCorsSyncResult = Readonly<{
 export function workshopBucketCorsOrigins(
   target: BucketCorsTarget,
 ): readonly string[] {
-  return workshopBrowserOrigins[target];
+  if (target === 'production') return ['https://daoyuan.mayuworld.com'];
+  return [previewOrigin(), 'http://127.0.0.1:3000', 'http://127.0.0.1:3001', 'http://localhost:3001'];
 }
 
 function fingerprint(policy: BucketCorsPolicy): string {

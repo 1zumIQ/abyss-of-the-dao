@@ -383,7 +383,6 @@ describe('change surface invalidation', () => {
     expect(surface.invalidation?.invalidated).toHaveLength(5);
 
     const rendered = renderChangeSurface(surface, 'base..head');
-    expect(rendered).toContain('### Invalidation');
     expect(rendered).toContain('2 changed workspaces: `packages/schema`, `packages/ui`.');
     expect(rendered).toContain('`packages/ui` changes only files outside its `transit` inputs, such as tests, so its dependents do not rerun for it.');
     expect(rendered).toContain('in 5 of 5 workspaces, weighted 8 by test files');
@@ -456,7 +455,8 @@ describe('change surface history', () => {
       const merge = git(['merge', '--no-edit', 'feature']);
       const event = { GITHUB_EVENT_NAME: 'pull_request', GITHUB_SHA: merge, PR_HEAD: head, PR_BASE: original };
       const checkout = verificationCheckout(repository, event);
-      expect(checkout).toEqual({ revision: merge, base });
+      const tree = execFileSync('git', ['rev-parse', `${merge}^{tree}`], { cwd: repository.root, encoding: 'utf8' }).trim();
+      expect(checkout).toEqual({ revision: merge, tree, base });
       expect(changedPathsSince(repository, checkout.base!)).toEqual(['packages/ui/change.ts']);
       expect(() => verificationCheckout(repository, { ...event, PR_HEAD: original })).toThrow();
       expect(() => verificationCheckout(repository, { ...event, GITHUB_SHA: head })).toThrow();

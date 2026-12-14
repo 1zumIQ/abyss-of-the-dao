@@ -34,6 +34,9 @@ import {
   signingConfigurationInvalid,
 } from './service-failure';
 import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 export type CurrentPointerObservation = Readonly<{
   descriptor: RegistrySnapshotDescriptorWireV1;
@@ -94,52 +97,52 @@ export function createVerifiedRegistryReader<Transaction>(
   } = context;
 
   /** Verifies a descriptor signature against this trust domain's public keys. */
-  async function verifyDescriptorSignature(
+  const verifyDescriptorSignature = Effect.fn('registry.publication.verify-descriptor-signature')(function* (
     descriptor: RegistrySnapshotDescriptorWireV1,
     untrusted: () => Error,
-  ): Promise<void> {
+  ): Effect.fn.Return<void, unknown> {
     const publicKey = trustedPublicKeys.getPublicKey(descriptor.signature.keyId);
     if (!publicKey) throw untrusted();
-    await verifyRegistrySnapshotDescriptorSignaturePrimitiveV1(descriptor, {
+    yield* awaitPort(verifyRegistrySnapshotDescriptorSignaturePrimitiveV1(descriptor, {
       trustDomain: descriptor.trustDomain,
       keyId: descriptor.signature.keyId,
       rawPublicKey: rawEd25519PublicKey(publicKey),
-    });
-  }
+    }));
+  });
 
   /** Reads the exact Index a verified descriptor names, within the canonical size bound. */
-  async function readDescriptorIndex(
+  const readDescriptorIndex = Effect.fn('registry.publication.read-descriptor-index')(function* (
     descriptor: RegistrySnapshotDescriptorWireV1,
     unavailable: () => Error,
-  ): Promise<VerifiedRegistryIndex> {
+  ): Effect.fn.Return<VerifiedRegistryIndex, unknown> {
     const pathname = descriptor.indexPath as ServerOwnedBlobPathname;
-    const indexBlob = await blobPlatform.publicStore.get(pathname, {
+    const indexBlob = yield* awaitPort(blobPlatform.publicStore.get(pathname, {
       bodyTimeoutMs: 45_000,
-    });
+    }));
     if (
       indexBlob === null
       || indexBlob.metadata.pathname !== pathname
       || indexBlob.metadata.contentType !== 'application/json'
       || indexBlob.metadata.size !== descriptor.indexByteLength
     ) {
-      if (indexBlob !== null) await indexBlob.stream.cancel();
+      if (indexBlob !== null) yield* awaitPort(indexBlob.stream.cancel());
       throw unavailable();
     }
-    const indexBytes = await readWorkshopBlobWithinLimit(
+    const indexBytes = yield* awaitPort(readWorkshopBlobWithinLimit(
       indexBlob,
       REGISTRY_INDEX_MAX_CANONICAL_BYTES,
-    );
-    return verifyRegistryIndexBytesAgainstDescriptorV1(descriptor, indexBytes);
-  }
+    ));
+    return yield* awaitPort(verifyRegistryIndexBytesAgainstDescriptorV1(descriptor, indexBytes));
+  });
 
-  async function readCurrentPointer(): Promise<CurrentPointerObservation | null> {
-    const blob = await currentPointerStore.readFresh({});
+  const readCurrentPointer = Effect.fn('registry.publication.read-current-pointer')(function* (): Effect.fn.Return<CurrentPointerObservation | null, unknown> {
+    const blob = yield* awaitPort(currentPointerStore.readFresh({}));
     if (blob === null) return null;
-    const bytes = await readWorkshopBlobWithinLimit(
+    const bytes = yield* awaitPort(readWorkshopBlobWithinLimit(
       blob,
       REGISTRY_SNAPSHOT_DESCRIPTOR_MAX_CANONICAL_BYTES,
-    );
-    const verified = await decodeRegistrySnapshotDescriptorCanonicalBytesV1(bytes);
+    ));
+    const verified = yield* awaitPort(decodeRegistrySnapshotDescriptorCanonicalBytesV1(bytes));
     const descriptor = verified.wire;
     const untrusted = () => serviceError(
       'REGISTRY_CURRENT_POINTER_UNTRUSTED',
@@ -153,23 +156,23 @@ export function createVerifiedRegistryReader<Transaction>(
     ) {
       throw untrusted();
     }
-    await verifyDescriptorSignature(descriptor, untrusted);
+    yield* verifyDescriptorSignature(descriptor, untrusted);
     return Object.freeze({
       descriptor,
       descriptorHash: verified.identity.sha256,
       canonicalJson: verified.identity.canonicalJson,
       etag: blob.metadata.etag,
     });
-  }
+  });
 
-  async function readVerifiedCurrentIndex(
+  const readVerifiedCurrentIndex = Effect.fn('registry.publication.read-verified-current-index')(function* (
     head: RegistryPublicationHeadRead,
     snapshot: RegistryPublicationSnapshotRead,
-  ): Promise<Readonly<{
+  ): Effect.fn.Return<Readonly<{
     pointer: CurrentPointerObservation;
     verifiedIndex: VerifiedRegistryIndex;
-  }>> {
-    const pointer = await readCurrentPointer();
+  }>, unknown> {
+    const pointer = yield* readCurrentPointer();
     if (
       pointer === null
       || snapshot.status !== 'published'
@@ -189,53 +192,53 @@ export function createVerifiedRegistryReader<Transaction>(
         'The Registry current pointer diverged from its durable head',
       );
     }
-    const verifiedIndex = await readDescriptorIndex(pointer.descriptor, () => serviceError(
+    const verifiedIndex = yield* readDescriptorIndex(pointer.descriptor, () => serviceError(
       'REGISTRY_CURRENT_INDEX_UNAVAILABLE',
       'source_integrity',
       false,
       'The Registry current Index failed identity verification',
     ));
     return Object.freeze({ pointer, verifiedIndex });
-  }
+  });
 
   /** Reads the durable head with its snapshot; a head without one is corrupt. */
-  async function readDurableHead(transaction: Transaction): Promise<Readonly<{
+  const readDurableHead = Effect.fn('registry.publication.read-durable-head')(function* (transaction: Transaction): Effect.fn.Return<Readonly<{
     head: RegistryPublicationHeadRead;
     snapshot: RegistryPublicationSnapshotRead;
-  }> | null> {
-    const head = await registryPersistence.readHead(
+  }> | null, unknown> {
+    const head = yield* awaitPort(registryPersistence.readHead(
       transaction,
       blobPlatform.environment,
-    );
+    ));
     if (head === null) return null;
-    const snapshot = await registryPersistence.readSnapshot(transaction, head.snapshotId);
+    const snapshot = yield* awaitPort(registryPersistence.readSnapshot(transaction, head.snapshotId));
     if (snapshot === null) throw durableHeadInvalid();
     return Object.freeze({ head, snapshot });
-  }
+  });
 
   /**
    * Returns the verified current Index, or `empty` only for a Registry that has
    * never published: an orphan pointer or published releases without a durable
    * head require an explicit history migration instead of a fresh bootstrap.
    */
-  async function readVerifiedCurrentOrEmpty(): Promise<
-    | Readonly<{
+  const readVerifiedCurrentOrEmpty = Effect.fn('registry.publication.read-verified-current-or-empty')(function* (): Effect.fn.Return<| Readonly<{
         kind: 'current';
         pointer: CurrentPointerObservation;
         verifiedIndex: VerifiedRegistryIndex;
       }>
-    | Readonly<{ kind: 'empty' }>
-  > {
-    const durable = await runTransaction(async (transaction) => (
-      await readDurableHead(transaction) ?? Object.freeze({
-        hasPublishedReleases: await registryPersistence.hasPublishedReleases(transaction),
+    | Readonly<{ kind: 'empty' }>, unknown> {
+    const durable = yield* awaitPort(runTransaction((transaction) => runPromise(Effect.gen(function* () {
+  return (
+      (yield* readDurableHead(transaction)) ?? Object.freeze({
+        hasPublishedReleases: (yield* awaitPort(registryPersistence.hasPublishedReleases(transaction))),
       })
-    ));
+    );
+}))));
     if ('head' in durable) {
-      const current = await readVerifiedCurrentIndex(durable.head, durable.snapshot);
+      const current = yield* readVerifiedCurrentIndex(durable.head, durable.snapshot);
       return Object.freeze({ kind: 'current', ...current });
     }
-    const currentPointer = await readCurrentPointer();
+    const currentPointer = yield* readCurrentPointer();
     if (currentPointer !== null || durable.hasPublishedReleases) {
       throw serviceError(
         'REGISTRY_BOOTSTRAP_REQUIRES_MIGRATION',
@@ -245,16 +248,16 @@ export function createVerifiedRegistryReader<Transaction>(
       );
     }
     return Object.freeze({ kind: 'empty' });
-  }
+  });
 
-  async function verifyDurableHeadPointer(): Promise<void> {
-    const durable = await runTransaction(readDurableHead);
+  const verifyDurableHeadPointer = Effect.fn('registry.publication.verify-durable-head-pointer')(function* (): Effect.fn.Return<void, unknown> {
+    const durable = yield* awaitPort(runTransaction((transaction) => runPromise(readDurableHead(transaction))));
     if (durable === null) {
-      if (await readCurrentPointer() !== null) throw pointerUncertain();
+      if ((yield* readCurrentPointer()) !== null) throw pointerUncertain();
       return;
     }
-    await readVerifiedCurrentIndex(durable.head, durable.snapshot);
-  }
+    yield* readVerifiedCurrentIndex(durable.head, durable.snapshot);
+  });
 
   return Object.freeze({
     readCurrentPointer,

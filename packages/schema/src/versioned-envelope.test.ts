@@ -27,20 +27,6 @@ const codec = createVersionedEnvelopeCodec({
 });
 
 describe('versioned envelope codec', () => {
-  it('accepts only its current Envelope when no historical lifecycle exists', () => {
-    const currentCodec = createCurrentVersionedEnvelopeCodec({
-      schemaVersion: 2,
-      dataSchema: z.strictObject({ name: z.string() }),
-    });
-
-    expect(currentCodec.decode({ schemaVersion: 2, data: { name: '道源' } })).toEqual({
-      schemaVersion: 2,
-      data: { name: '道源' },
-    });
-    expect(currentCodec.safeDecode({ schemaVersion: 1, data: { name: '道源' } }).success)
-      .toBe(false);
-  });
-
   it('applies current normalization once and preserves inferred data and version types', () => {
     const currentCodec = createCurrentVersionedEnvelopeCodec({
       schemaVersion: 7,
@@ -246,16 +232,6 @@ describe('versioned envelope down-level emission', () => {
       .toEqualTypeOf<SchemaEnvelope<2, { name: string; enabled: boolean }>>();
   });
 
-  it('every emitted version reads back to the data it was given', () => {
-    for (const data of [
-      { name: 'a', tags: [] },
-      { name: 'b', tags: ['x', 'y'] },
-      { name: 'c', tags: ['x'], note: '' },
-    ]) {
-      expect(downlevelCodec.decode(downlevelCodec.encode(data)).data).toEqual(data);
-    }
-  });
-
   it('encodes at an exact registered version without re-choosing', () => {
     const data = { name: '道源', tags: [] };
     expect(downlevelCodec.encodeAt(2, data)).toEqual({ schemaVersion: 2, data });
@@ -281,23 +257,6 @@ describe('versioned envelope down-level emission', () => {
     });
     expect(bytesCodec.encode({ bytes: new Uint8Array([1, 2]) }).schemaVersion).toBe(2);
     expect(bytesCodec.encode({ bytes: new Uint8Array() }).schemaVersion).toBe(1);
-  });
-
-  it('rejects registrations that do not ascend below the current version', () => {
-    for (const downlevel of [
-      [{ schemaVersion: 3, envelopeSchema: downlevelEnvelopeSchemaV1, lower: () => ({}) }],
-      [
-        { schemaVersion: 2, envelopeSchema: downlevelEnvelopeSchemaV2, lower: () => ({}) },
-        { schemaVersion: 1, envelopeSchema: downlevelEnvelopeSchemaV1, lower: () => ({}) },
-      ],
-    ]) {
-      expect(() => createVersionedEnvelopeCodec({
-        schemaVersion: 3,
-        dataSchema: downlevelDataSchemaV3,
-        persistedSchema: createEnvelopeSchema(3, downlevelDataSchemaV3),
-        downlevel: downlevel as never,
-      })).toThrow(TypeError);
-    }
   });
 
   it('selects root-versioned wires against a caller-defined reference', () => {

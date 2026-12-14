@@ -28,13 +28,13 @@ function sqliteStorage() {
 it('keeps the WikiSummaryAgent\'s own rows under its own defaults and key prefix', async () => {
   const { database, storage } = sqliteStorage();
   const settings = new WorkshopWikiAgentSettings({ storage, waitUntil: () => undefined } as never, {} as never);
-  await expect(settings.readAgentSettings()).resolves.toEqual({ agent: null, providers: [] });
+  expect(settings.readAgentSettings()).toEqual({ agent: null, providers: [] });
 
   database.exec(`INSERT INTO providers (provider, access, api_key_secret)
     VALUES ('anthropic', 'anthropic', 'WIKI_AGENT_KEY_ANTHROPIC')`);
   database.exec(`INSERT INTO agent (id, provider, model, sdk_revision)
     VALUES (1, 'anthropic', 'claude-opus-5-5', 'ce2ff60fb88551e927fe5f645aef80ef5b0b4aa8')`);
-  const rows = await settings.readAgentSettings();
+  const rows = settings.readAgentSettings();
   expect(rows.agent).toMatchObject({ max_steps: 400, prompt_timeout_minutes: 60 });
   expect(wikiAgentSettingsPolicy.decode(rows)).toMatchObject({
     kind: 'configured',

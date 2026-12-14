@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { build } from 'esbuild';
+import { build, type Metafile } from 'esbuild';
 import type { DpopBrowserScenario } from './dpop-browser-acceptance';
 
 export type AuthHttpEvidence = {
@@ -49,7 +49,18 @@ type BrowserVariant = 'cookie' | 'dpop' | 'workshop';
 const browserBundles = new Map<BrowserVariant, ReturnType<typeof buildBrowserBundle>>();
 // The route bundle embeds no origin or secret: those are arguments of the
 // factory it exports. Its only input besides the checkout is the variant.
-const routeBundles = new Map<boolean, Promise<string>>();
+const routeBundles = new Map<boolean, ReturnType<typeof buildRouteBundle>>();
+
+/**
+ * The checked-in files a bundle read, relative to the root. Installed packages,
+ * generated entries and the provider stub this fixture writes are left out.
+ */
+function bundledFiles(metafile: Metafile, workingDirectory: string): string[] {
+  return Object.keys(metafile.inputs)
+    .filter(input => !input.includes(':') && !input.startsWith('<'))
+    .map(input => path.relative(root, path.resolve(workingDirectory, input)))
+    .filter(file => !file.startsWith('..') && !file.split('/').includes('node_modules'));
+}
 
 async function createCertificate(directory: string) {
   const certificatePath = path.join(directory, 'certificate.pem');
@@ -70,7 +81,7 @@ async function buildBrowserBundle(variant: BrowserVariant) {
       ? 'apps/workshop/tooling/testing/browser-fixtures/auth/app.tsx' : variant === 'dpop'
       ? 'e2e/fixtures/dpop-browser-acceptance.ts'
       : 'e2e/fixtures/cookie-auth-browser.ts'],
-    bundle: true, format: 'esm', target: 'es2022', write: false, outfile: 'browser.js',
+    bundle: true, format: 'esm', target: 'es2022', write: false, outfile: 'browser.js', metafile: true,
     ...(variant === 'workshop' ? {
       tsconfig: path.join(root, 'apps/workshop/tsconfig.json'),
       define: {
@@ -92,6 +103,7 @@ async function buildBrowserBundle(variant: BrowserVariant) {
   return {
     js: browser.outputFiles.find(file => file.path.endsWith('/browser.js'))!.text,
     css: browser.outputFiles.find(file => file.path.endsWith('/browser.css'))?.text ?? '',
+    files: bundledFiles(browser.metafile, root),
   };
 }
 
@@ -107,7 +119,7 @@ function getBrowserBundle(variant: BrowserVariant) {
   return bundle;
 }
 
-async function buildRouteBundle(workshopReact: boolean): Promise<string> {
+async function buildRouteBundle(workshopReact: boolean): Promise<{ text: string; files: string[] }> {
   const directory = await mkdtemp(path.join(tmpdir(), 'daoyuan-cookie-auth-routes-'));
   try {
     // Only provider HTTP is injected. The production token exchange still checks
@@ -140,6 +152,7 @@ async function buildRouteBundle(workshopReact: boolean): Promise<string> {
       ${workshopReact ? `import { createAuthenticatedPreviewFixture, previewFixtureEntry, previewFixturePath } from ${JSON.stringify(path.join(root, 'apps/workshop/tooling/testing/browser-fixtures/auth/preview-fixture.ts'))};` : ''}
       import { NextRequest } from 'next/server';
       import { authenticateDpopConsumerRequest, getDpopConsumerPolicy, SYSTEM_DPOP_CONSUMER_CLOCK } from '@daoyuan/auth/server/dpop-consumer';
+      import { runPromise } from '@daoyuan/effect-kit/run';
       import { decodeAuthSessionResponse, WIKI_APPLAUSE_CONSUMER_POLICY_ID, WORKSHOP_ARTIFACT_DOWNLOAD_CONSUMER_POLICY_ID } from '@daoyuan/auth/contracts';
       import { readDpopConsumerRuntimeConfig } from ${JSON.stringify(path.join(root, 'apps/wiki/src/platform/auth/server/config.ts'))};
       import { createRuntimeDpopReplayPort } from ${JSON.stringify(path.join(root, 'e2e/fixtures/dpop-auth-repositories.ts'))};
@@ -178,11 +191,11 @@ async function buildRouteBundle(workshopReact: boolean): Promise<string> {
             return new Response(null, { status: current?.authenticated ? 204 : 401 });
           }
           const config = readDpopConsumerRuntimeConfig();
-          const result = await authenticateDpopConsumerRequest(request, {
+          const result = await runPromise(authenticateDpopConsumerRequest(request, {
             policy: getDpopConsumerPolicy(resourcePolicyId), tokenConfig: config,
             publicOrigin: config.authOrigin, clock: SYSTEM_DPOP_CONSUMER_CLOCK,
             replay: createRuntimeDpopReplayPort(),
-          });
+          }));
           return new Response(null, { status: result.kind === 'authenticated' ? 204 : 401 });
         }
         const handler = routes[request.nextUrl.pathname]?.[request.method];
@@ -192,7 +205,7 @@ async function buildRouteBundle(workshopReact: boolean): Promise<string> {
     const wikiRequire = createRequire(path.join(root, 'apps/wiki/package.json'));
     const bundle = await build({
       stdin: { contents: source, resolveDir: path.join(root, 'e2e'), loader: 'ts' },
-      outfile: 'routes.cjs', write: false, bundle: true, platform: 'node', format: 'cjs',
+      outfile: 'routes.cjs', write: false, bundle: true, platform: 'node', format: 'cjs', metafile: true,
       tsconfig: path.join(root, 'apps/wiki/tsconfig.json'),
       logOverride: { 'empty-import-meta': 'silent' },
       inject: [providerPath],
@@ -224,7 +237,7 @@ async function buildRouteBundle(workshopReact: boolean): Promise<string> {
         }));
       } }],
     });
-    return bundle.outputFiles[0]!.text;
+    return { text: bundle.outputFiles[0]!.text, files: bundledFiles(bundle.metafile, process.cwd()) };
   } finally {
     await rm(directory, { recursive: true, force: true });
   }
@@ -240,6 +253,21 @@ function getRouteBundle(workshopReact: boolean) {
     routeBundles.set(workshopReact, bundle);
   }
   return bundle;
+}
+
+/**
+ * Every repository file the browser and route bundles of one fixture variant
+ * read, after this fixture's resolution overrides. The Auth suites' cache keys
+ * must cover them.
+ */
+export async function authFixtureFiles(
+  options: Readonly<{ consumer?: DpopBrowserScenario; workshopReact?: boolean }> = {},
+): Promise<string[]> {
+  const [browser, routes] = await Promise.all([
+    getBrowserBundle(options.workshopReact ? 'workshop' : options.consumer ? 'dpop' : 'cookie'),
+    getRouteBundle(Boolean(options.workshopReact)),
+  ]);
+  return [...new Set([...browser.files, ...routes.files])].sort();
 }
 
 export async function startCookieAuthFixture(
@@ -402,7 +430,7 @@ export async function startCookieAuthFixture(
       if (!httpAddress || typeof httpAddress === 'string') throw new Error('Missing fixture HTTP address');
       httpHostOrigin = `http://tavern-http.invalid:${httpAddress.port}`;
     }
-    await writeFile(routePath, await getRouteBundle(Boolean(options.workshopReact)));
+    await writeFile(routePath, (await getRouteBundle(Boolean(options.workshopReact))).text);
     const routes = (require(routePath) as AuthRouteFactory)({
       DAOYUAN_ENVIRONMENT: 'preview', VERCEL_ENV: 'preview', DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true', DAOYUAN_AUTH_ORIGIN: authOrigin,
       DAOYUAN_AUTH_SESSION_SECRET: randomBytes(32).toString('base64'),

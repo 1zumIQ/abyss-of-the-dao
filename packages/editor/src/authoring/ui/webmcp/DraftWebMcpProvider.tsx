@@ -14,6 +14,11 @@ import {
   type PropsWithChildren,
 } from 'react';
 import type { z } from 'zod';
+import * as Effect from 'effect/Effect';
+
+import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { useEffectRunner } from '@daoyuan/effect-kit/react';
+import { fork } from '@daoyuan/effect-kit/run';
 
 import type { WorkshopAuthoringEditorReadModelV1 } from '@daoyuan/editor/authoring/domain';
 
@@ -74,6 +79,7 @@ export function DraftWebMcpProvider({
   applyReleaseCommand = ignoreReleaseCommand,
   scriptEditingEnabled = false,
 }: DraftWebMcpProviderProps) {
+  const runner = useEffectRunner();
   const bindingSequence = useRef(0);
   const bindingRef = useRef<CurrentDraftSectionBinding | null>(null);
   const structuralAnchorSequence = useRef(0);
@@ -124,7 +130,8 @@ export function DraftWebMcpProvider({
   useEffect(() => {
     if (!editor || !getWebMcpModelContext(document)) return undefined;
     const controller = new AbortController();
-    void import('./workshop-draft-tools').then(async ({ createWorkshopDraftTools }) => {
+    fork(Effect.gen(function* () {
+      const { createWorkshopDraftTools } = yield* awaitPort(import('./workshop-draft-tools'));
       if (controller.signal.aborted) return;
       const tools = createWorkshopDraftTools({
         coordinator,
@@ -138,12 +145,13 @@ export function DraftWebMcpProvider({
         applyReleaseCommand,
         api,
       });
-      await registerWebMcpTools(document, tools, controller);
-    }).catch((error: unknown) => {
+      yield* awaitPort(registerWebMcpTools(document, tools, controller));
+    }).pipe(Effect.catch((error: unknown) => Effect.sync(() => {
       if (!controller.signal.aborted) reportRegistrationFailure(error);
-    });
+    }))), { runner });
     return () => controller.abort();
   }, [
+    runner,
     api,
     coordinator,
     currentBinding,

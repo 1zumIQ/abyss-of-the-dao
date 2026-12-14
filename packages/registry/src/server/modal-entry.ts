@@ -18,6 +18,11 @@ import type {
 } from './materialized/release-document';
 import type { WorkshopMaterializedRegistryRuntime } from './materialized/read-runtime';
 import type { MaterializedRegistrySnapshot } from './materialized/registry-reader';
+import * as Effect from 'effect/Effect';
+
+import { runServerEffect } from '@daoyuan/monitoring/effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 type WorkshopModalEntryProjection = Readonly<{
   asset: WorkshopModalAssetEnvelopeV4;
@@ -33,25 +38,30 @@ export type WorkshopModalEntryDependencies = Readonly<{
   now?: () => number;
 }>;
 
-export async function loadWorkshopModalEntryWithDependencies(
+const isMissingRelease = (error: unknown): error is WorkshopRegistryError => (
+  error instanceof WorkshopRegistryError
+  && (error.code === 'PACKAGE_NOT_FOUND' || error.code === 'RELEASE_NOT_FOUND')
+);
+
+const loadModalEntry = Effect.fn('registry.modal-entry.load')(function* (
   params: WorkshopModalEntryRouteParams,
   dependencies: WorkshopModalEntryDependencies,
-): Promise<WorkshopModalEntryProjection | null> {
+): Effect.fn.Return<WorkshopModalEntryProjection | null, unknown> {
   const identities = decodeWorkshopPreviewRouteParams(params);
   if (!identities) return null;
 
-  try {
-    const snapshot = await dependencies.loadSnapshot();
+  return yield* Effect.gen(function* () {
+    const snapshot = yield* portStep(() => dependencies.loadSnapshot());
     const now = dependencies.now ?? Date.now;
     assertRegistrySnapshotDescriptorFreshAtV1(snapshot.descriptor, now());
     projectMaterializedArtifactAdmission(snapshot, identities);
     const runtime = dependencies.getRuntime();
-    const verified = await dependencies.loadVerified(
+    const verified = yield* portStep(() => dependencies.loadVerified(
       snapshot,
       identities.packageId,
       identities.version,
       runtime.fetchReleaseDocumentBytes,
-    );
+    ));
     assertRegistrySnapshotDescriptorFreshAtV1(snapshot.descriptor, now());
     const entry = verified.document.entries[identities.entryId];
     // Only Worldbook and Character entities have a modal asset.
@@ -67,13 +77,16 @@ export async function loadWorkshopModalEntryWithDependencies(
         identities.entryId,
       ),
     });
-  } catch (error) {
-    if (
-      error instanceof WorkshopRegistryError
-      && (error.code === 'PACKAGE_NOT_FOUND' || error.code === 'RELEASE_NOT_FOUND')
-    ) {
-      return null;
-    }
-    throw error;
-  }
+  }).pipe(
+    Effect.catchDefect(Effect.fail),
+    // A package or release the current Index no longer has is a missing modal, not a failure.
+    Effect.catchIf(isMissingRelease, () => Effect.succeed(null)),
+  );
+});
+
+export function loadWorkshopModalEntryWithDependencies(
+  params: WorkshopModalEntryRouteParams,
+  dependencies: WorkshopModalEntryDependencies,
+): Promise<WorkshopModalEntryProjection | null> {
+  return runServerEffect(loadModalEntry(params, dependencies));
 }

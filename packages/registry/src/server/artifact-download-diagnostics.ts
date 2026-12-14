@@ -1,7 +1,9 @@
 import 'server-only';
 
+import * as Effect from 'effect/Effect';
 import { z } from 'zod';
 
+import { runServerEffect } from '@daoyuan/monitoring/effect';
 import { readFailureErrorChain } from '@daoyuan/monitoring/failure-phase';
 
 type DownloadPhase = 'limiter' | 'file-check' | 'signing' | 'counting';
@@ -55,18 +57,34 @@ export type ArtifactDownloadStepClock = () => number;
 const monotonicMillis: ArtifactDownloadStepClock = () => performance.now();
 
 /** Runs one download step; a failure becomes its `ArtifactDownloadStepError`, timed on `now`. */
-export async function runArtifactDownloadStep<T>(
+export function artifactDownloadStep<T>(
+  phase: DownloadPhase,
+  operation: Effect.Effect<T, unknown>,
+  diagnostics?: ArtifactDownloadStepError['diagnostics'],
+  now: ArtifactDownloadStepClock = monotonicMillis,
+): Effect.Effect<T, ArtifactDownloadStepError> {
+  return Effect.suspend(() => {
+    const startedAt = now();
+    return operation.pipe(
+      Effect.catchDefect(Effect.fail),
+      Effect.mapError((cause) => new ArtifactDownloadStepError(
+        phase, Math.max(0, Math.round(now() - startedAt)), cause, diagnostics,
+      )),
+    );
+  });
+}
+
+/** {@link artifactDownloadStep} for a Promise operation, as the Workshop route calls it. */
+export function runArtifactDownloadStep<T>(
   phase: DownloadPhase,
   operation: () => Promise<T>,
   diagnostics?: ArtifactDownloadStepError['diagnostics'],
   now: ArtifactDownloadStepClock = monotonicMillis,
 ): Promise<T> {
-  const startedAt = now();
-  try {
-    return await operation();
-  } catch (cause) {
-    throw new ArtifactDownloadStepError(
-      phase, Math.max(0, Math.round(now() - startedAt)), cause, diagnostics,
-    );
-  }
+  return runServerEffect(artifactDownloadStep(
+    phase,
+    Effect.tryPromise({ try: operation, catch: (cause) => cause }),
+    diagnostics,
+    now,
+  ));
 }

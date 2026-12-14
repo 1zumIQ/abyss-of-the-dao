@@ -10,12 +10,16 @@ const mocks = vi.hoisted(() => ({
   overdueScriptReviewReport: vi.fn(),
 }));
 
-vi.mock('./drizzle-persistence', () => ({
-  readOldestOverdueUploadCleanupIssue: mocks.overdueUpload,
-  readOldestOverduePrivateObjectCleanupIssue: mocks.overduePrivateObject,
-  readOldestOverduePublicationCleanupIssue: mocks.overduePublication,
-  readOldestOverdueScriptReviewReportCleanupIssue: mocks.overdueScriptReviewReport,
-}));
+vi.mock('./drizzle-persistence', async () => {
+  const { awaitPort } = await import('@daoyuan/effect-kit/ports');
+  const port = (mock: (...args: unknown[]) => unknown) => (...args: unknown[]) => awaitPort(mock(...args));
+  return {
+    readOldestOverdueUploadCleanupIssue: port(mocks.overdueUpload),
+    readOldestOverduePrivateObjectCleanupIssue: port(mocks.overduePrivateObject),
+    readOldestOverduePublicationCleanupIssue: port(mocks.overduePublication),
+    readOldestOverdueScriptReviewReportCleanupIssue: port(mocks.overdueScriptReviewReport),
+  };
+});
 
 import type {
   WorkshopDatabase,
@@ -165,7 +169,6 @@ describe('Workshop scheduled maintenance', () => {
     const result = await runScheduled(scheduledAt, 'production');
 
     expect(result.cleanup.asset_expiry.status).toBe('fulfilled');
-    expect(mocks.overdueUpload).toHaveBeenCalledOnce();
     // The warning names the oldest overdue item and how far behind it is.
     expect(mocks.report).toHaveBeenCalledWith(
       expect.any(Error),

@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+import { rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -7,6 +9,8 @@ import { withoutApplicationVariables } from '@daoyuan/workers-builds/environment
 import { assertWorkersBuildNodeRuntime } from '@daoyuan/workers-builds/node-runtime';
 import { readWranglerSource, wranglerTargetEnvironment } from '@daoyuan/workers-builds/wrangler-source';
 import { z } from 'zod';
+
+import { notificationWranglerConfig } from './run-wrangler';
 
 const projectRoot = resolve(import.meta.dirname, '../..');
 const monorepoRoot = resolve(projectRoot, '../..');
@@ -35,6 +39,27 @@ export function wranglerArguments(target: WorkersBuildTarget, action: 'prepare' 
   return action === 'deploy' ? ['deploy', environment] : ['versions', 'upload', environment];
 }
 
+async function runBuildWrangler(
+  target: WorkersBuildTarget,
+  action: 'prepare' | 'deploy' | 'upload',
+  environment: NodeJS.ProcessEnv,
+): Promise<void> {
+  const args = wranglerArguments(target, action);
+  const cli = resolve(projectRoot, 'node_modules/.bin/wrangler');
+  if (target === 'production') return runCommand(cli, args, { cwd: projectRoot, environment });
+  // Place the temporary file beside the source so Wrangler resolves relative entrypoints identically.
+  const path = resolve(projectRoot, `.env.wrangler-${randomUUID()}.json`);
+  const config = notificationWranglerConfig(target, projectRoot);
+  await writeFile(path, JSON.stringify(config), { flag: 'wx', mode: 0o600 });
+  try {
+    await runCommand(cli, [...args, '--config', path], {
+      cwd: projectRoot, environment: { ...environment, WRANGLER_LOG: 'error' },
+    });
+  } finally {
+    await rm(path, { force: true });
+  }
+}
+
 async function prepare(target: WorkersBuildTarget): Promise<void> {
   const environment = workersBuildCheckEnvironment(process.env);
   await runCommand(
@@ -42,20 +67,14 @@ async function prepare(target: WorkersBuildTarget): Promise<void> {
     ['run', 'typecheck', 'lint', '--filter=@daoyuan/notification-worker...'],
     { cwd: monorepoRoot, environment },
   );
-  await runCommand(resolve(projectRoot, 'node_modules/.bin/wrangler'), wranglerArguments(target, 'prepare'), {
-    cwd: projectRoot,
-    environment,
-  });
+  await runBuildWrangler(target, 'prepare', environment);
 }
 
 async function publish(target: WorkersBuildTarget, action: 'deploy' | 'upload'): Promise<void> {
-  await runCommand(resolve(projectRoot, 'node_modules/.bin/wrangler'), wranglerArguments(target, action), {
-    cwd: projectRoot,
-    environment: {
-      ...process.env,
-      CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
-      CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
-    },
+  await runBuildWrangler(target, action, {
+    ...process.env,
+    CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
+    CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
   });
 }
 

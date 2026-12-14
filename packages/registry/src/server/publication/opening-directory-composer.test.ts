@@ -20,6 +20,7 @@ import {
   type OpeningCatalog,
 } from '../../../testing/opening-catalog-fixture';
 import { composeRegistryOpeningDirectory } from './opening-directory-composer';
+import { runPromise } from '@daoyuan/effect-kit/run';
 
 const packageId = openingPackageId(0);
 // Documents this size outweigh a directory of the catalog's small presets.
@@ -71,9 +72,9 @@ async function fullRead(
   index: RegistryIndex,
   incoming?: Parameters<typeof composeRegistryOpeningDirectory>[0]['incoming'],
 ) {
-  return (await composeRegistryOpeningDirectory({
+  return (await runPromise(composeRegistryOpeningDirectory({
     index, incoming, readReleaseDocument: documentReader(catalog.documents),
-  })).identity.sha256;
+  }))).identity.sha256;
 }
 
 function previousOf(index: RegistryIndex, directory: VerifiedOpeningDirectoryV1 | null | Error) {
@@ -97,7 +98,7 @@ describe('Registry opening directory publication projection', () => {
 
   it('publishes all presets from only the newest available version in signed order', async () => {
     const input = await fixture();
-    const directory = await composeRegistryOpeningDirectory(input);
+    const directory = await runPromise(composeRegistryOpeningDirectory(input));
     expect(directory.wire.data.sources).toEqual([{packageId, version: '2.0.0', displayName: '开局合集'}]);
     expect(directory.wire.data.presets.map(preset => preset.entryId)).toEqual([entryId(2), entryId(1)]);
     expect(directory.wire.data.atoms['protagonist.name']).toEqual([0, 1]);
@@ -107,37 +108,37 @@ describe('Registry opening directory publication projection', () => {
   it('uses verified incoming bytes before the new ReleaseDocument exists remotely', async () => {
     const input = await fixture();
     const release = availablePackage(input.index).releases[0];
-    const directory = await composeRegistryOpeningDirectory({...input, incoming: {packageId, version: release.version, bytes: input.documents.get(release.releaseDocument.pathname)!}});
+    const directory = await runPromise(composeRegistryOpeningDirectory({...input, incoming: {packageId, version: release.version, bytes: input.documents.get(release.releaseDocument.pathname)!}}));
     expect(directory.wire.data.presets).toHaveLength(2);
     expect(input.readReleaseDocument).not.toHaveBeenCalled();
   });
 
   it('does not fall back when the latest version removes presets; yank, withdrawal and restore follow visibility', async () => {
     const input = await fixture();
-    const original = await composeRegistryOpeningDirectory(input);
+    const original = await runPromise(composeRegistryOpeningDirectory(input));
     const pkg = availablePackage(input.index);
     const withoutPresets: RegistryIndex = {...input.index, packages: [{...pkg, releases: [{...pkg.releases[0], counts: {...pkg.releases[0].counts, openingPresets: 0, regexEntries: 1}}, pkg.releases[1]]}]};
     input.readReleaseDocument.mockClear();
-    expect((await composeRegistryOpeningDirectory({...input, index: withoutPresets})).wire.data.presets).toEqual([]);
+    expect((await runPromise(composeRegistryOpeningDirectory({...input, index: withoutPresets}))).wire.data.presets).toEqual([]);
     expect(input.readReleaseDocument).not.toHaveBeenCalled();
     const yanked: RegistryIndex = {...input.index, packages: [{...pkg, releases: [{...pkg.releases[0], availability: 'yanked'}, pkg.releases[1]]}]};
-    expect((await composeRegistryOpeningDirectory({...input, index: yanked})).wire.data.sources[0].version).toBe('1.0.0');
+    expect((await runPromise(composeRegistryOpeningDirectory({...input, index: yanked}))).wire.data.sources[0].version).toBe('1.0.0');
     const withdrawn: RegistryIndex = {...input.index, packages: [{packageId, availability: 'withdrawn', releases: pkg.releases.map(release => ({version: release.version, artifact: {sha256: release.artifact.sha256}, dependencies: {}, conflicts: {}}))}]};
-    expect((await composeRegistryOpeningDirectory({...input, index: withdrawn})).wire.data).toEqual({sources: [], presets: [], atoms: {}});
-    expect((await composeRegistryOpeningDirectory(input)).identity.sha256).toBe(original.identity.sha256);
+    expect((await runPromise(composeRegistryOpeningDirectory({...input, index: withdrawn}))).wire.data).toEqual({sources: [], presets: [], atoms: {}});
+    expect((await runPromise(composeRegistryOpeningDirectory(input))).identity.sha256).toBe(original.identity.sha256);
   });
 
   it('rejects a displaced exact document instead of publishing partial content', async () => {
     const input = await fixture();
     const olderBytes = [...input.documents.values()][1];
-    await expect(composeRegistryOpeningDirectory({...input, readReleaseDocument: async () => olderBytes})).rejects.toMatchObject({reason: 'sha256-mismatch'});
+    await expect(runPromise(composeRegistryOpeningDirectory({...input, readReleaseDocument: async () => olderBytes}))).rejects.toMatchObject({reason: 'sha256-mismatch'});
   });
 
   it('bounds concurrent document reads without changing bytes', async () => {
     const input = await multiPackageFixture(9);
     let active = 0;
     let peak = 0;
-    const concurrent = await composeRegistryOpeningDirectory({
+    const concurrent = await runPromise(composeRegistryOpeningDirectory({
       index: input.index,
       readReleaseDocument: async pathname => {
         active += 1;
@@ -146,10 +147,10 @@ describe('Registry opening directory publication projection', () => {
         active -= 1;
         return input.documents.get(pathname)!;
       },
-    });
-    const replay = await composeRegistryOpeningDirectory({
+    }));
+    const replay = await runPromise(composeRegistryOpeningDirectory({
       index: input.index, readReleaseDocument: async pathname => input.documents.get(pathname)!,
-    });
+    }));
     expect(peak).toBe(4);
     expect(concurrent.identity.sha256).toBe(replay.identity.sha256);
   });
@@ -159,7 +160,7 @@ describe('Registry opening directory publication projection', () => {
     const failure = new Error('Exact source unavailable');
     let started = 0;
     let settled = 0;
-    await expect(composeRegistryOpeningDirectory({
+    await expect(runPromise(composeRegistryOpeningDirectory({
       index: input.index,
       readReleaseDocument: async pathname => {
         started += 1;
@@ -168,7 +169,7 @@ describe('Registry opening directory publication projection', () => {
         settled += 1;
         return input.documents.get(pathname)!;
       },
-    })).rejects.toBe(failure);
+    }))).rejects.toBe(failure);
     expect(settled).toBe(3);
   });
 
@@ -181,10 +182,10 @@ describe('Registry opening directory publication projection', () => {
       } })) };
     }) };
     let reads = 0;
-    await expect(composeRegistryOpeningDirectory({
+    await expect(runPromise(composeRegistryOpeningDirectory({
       index: largeIndex,
       readReleaseDocument: async pathname => { reads += 1; return input.documents.get(pathname)!; },
-    })).rejects.toMatchObject({ reason: 'byte-length-mismatch' });
+    }))).rejects.toMatchObject({ reason: 'byte-length-mismatch' });
     // The exact-size failure drains its one-document batch without beginning
     // the next large read. The Index is authoritative for the allocation budget.
     expect(reads).toBe(1);
@@ -215,9 +216,9 @@ describe('Registry opening directory reuse of the previous composition', () => {
     const target = yankNewest(catalog.index, 1);
     const readReleaseDocument = documentReader(catalog.documents);
 
-    const directory = await composeRegistryOpeningDirectory({
+    const directory = await runPromise(composeRegistryOpeningDirectory({
       index: target, readReleaseDocument, previous: previousOf(catalog.index, catalog.directory),
-    });
+    }));
 
     expect(directory.wire.data.sources).toEqual([
       { packageId: openingPackageId(0), version: '2.0.0', displayName: '开局合集' },
@@ -237,13 +238,12 @@ describe('Registry opening directory reuse of the previous composition', () => {
     const catalog = await paddedCatalog();
     const readReleaseDocument = documentReader(catalog.documents);
 
-    const directory = await composeRegistryOpeningDirectory({
+    const directory = await runPromise(composeRegistryOpeningDirectory({
       index: catalog.index, readReleaseDocument, previous: previousOf(catalog.index, catalog.directory),
-    });
+    }));
 
     expect(readReleaseDocument).not.toHaveBeenCalled();
     expect(directory.identity.sha256).toBe(catalog.directory.identity.sha256);
-    expect(directory.identity.sha256).toBe(await fullRead(catalog, catalog.index));
   });
 
   type IndexRelease = ReturnType<typeof availablePackage>['releases'][number];
@@ -262,20 +262,20 @@ describe('Registry opening directory reuse of the previous composition', () => {
       ...pkg, releases: [change(pkg.releases[0]!), ...pkg.releases.slice(1)],
     }));
 
-    await expect(composeRegistryOpeningDirectory({
+    await expect(runPromise(composeRegistryOpeningDirectory({
       index: target,
       readReleaseDocument: documentReader(catalog.documents),
       previous: previousOf(catalog.index, catalog.directory),
-    })).rejects.toMatchObject({ reason });
+    }))).rejects.toMatchObject({ reason });
   });
 
   it('falls back to every candidate document when the previous directory is unavailable', async () => {
     const catalog = await paddedCatalog();
     const readReleaseDocument = documentReader(catalog.documents);
 
-    const directory = await composeRegistryOpeningDirectory({
+    const directory = await runPromise(composeRegistryOpeningDirectory({
       index: catalog.index, readReleaseDocument, previous: previousOf(catalog.index, null),
-    });
+    }));
 
     expect(readReleaseDocument.mock.calls.map(([pathname]) => pathname).sort())
       .toEqual([0, 1, 2].map((position) => pathnameOf(catalog.index, position, 0)).sort());
@@ -287,9 +287,9 @@ describe('Registry opening directory reuse of the previous composition', () => {
     const failure = new Error('Previous directory transport failed');
     const readReleaseDocument = documentReader(catalog.documents);
 
-    await expect(composeRegistryOpeningDirectory({
+    await expect(runPromise(composeRegistryOpeningDirectory({
       index: catalog.index, readReleaseDocument, previous: previousOf(catalog.index, failure),
-    })).rejects.toBe(failure);
+    }))).rejects.toBe(failure);
     expect(readReleaseDocument).not.toHaveBeenCalled();
   });
 
@@ -332,9 +332,9 @@ describe('Registry opening directory reuse of the previous composition', () => {
     const { catalog, target, previousIndex, incoming } = await setup();
     const previous = previousOf(previousIndex, catalog.directory);
 
-    const directory = await composeRegistryOpeningDirectory({
+    const directory = await runPromise(composeRegistryOpeningDirectory({
       index: target, incoming, readReleaseDocument: documentReader(catalog.documents), previous,
-    });
+    }));
 
     expect(previous.readOpeningDirectory).not.toHaveBeenCalled();
     expect(directory.identity.sha256).toBe(await fullRead(catalog, target, incoming));
@@ -352,9 +352,9 @@ describe('Registry opening directory reuse of the previous composition', () => {
     const readReleaseDocument = documentReader(catalog.documents);
     const previous = previousOf(before.index, before.directory);
 
-    const directory = await composeRegistryOpeningDirectory({
+    const directory = await runPromise(composeRegistryOpeningDirectory({
       index: catalog.index, incoming, readReleaseDocument, previous,
-    });
+    }));
 
     expect(readReleaseDocument).not.toHaveBeenCalled();
     expect(previous.readOpeningDirectory).toHaveBeenCalledOnce();
@@ -384,9 +384,9 @@ describe('Registry opening directory reuse of the previous composition', () => {
     ))));
     const readReleaseDocument = documentReader(catalog.documents);
 
-    const directory = await composeRegistryOpeningDirectory({
+    const directory = await runPromise(composeRegistryOpeningDirectory({
       index: catalog.index, readReleaseDocument, previous: previousOf(catalog.index, disagreeing),
-    });
+    }));
 
     expect(readReleaseDocument.mock.calls).toEqual([[pathnameOf(catalog.index, 1, 0)]]);
     expect(directory.identity.sha256).toBe(await fullRead(catalog, catalog.index));

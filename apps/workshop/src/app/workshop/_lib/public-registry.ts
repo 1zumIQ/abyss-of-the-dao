@@ -21,6 +21,9 @@ import {
   loadWorkshopMaterializedRegistryContext,
 } from '@/platform/registry/materialized-runtime';
 import { assertWorkshopBrowserJsonSize } from '@daoyuan/workshop-client/server/browser-json';
+import * as Effect from 'effect/Effect';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { portStep } from '@daoyuan/effect-kit/ports';
 
 function registryContext() {
   if (process.env.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') notFound();
@@ -39,15 +42,15 @@ export function isPublicRegistryNotFound(
   );
 }
 
-export const loadPublicPackageDirectory = cache(async (
+export const loadPublicPackageDirectory = cache((
   query: string | null,
   type: PackageListQueryScopeV1['type'],
   tag: PackageListQueryScopeV1['tag'],
   cursor: string | null,
-) => {
-  const registry = (await registryContext()).query;
+) => runPromise(Effect.gen(function* () {
+  const registry = (yield* portStep(() => registryContext())).query;
   return assertWorkshopBrowserJsonSize(
-    consumerDirectoryPageCodec.encode(await registry.getConsumerDirectoryPage(
+    consumerDirectoryPageCodec.encode((yield* portStep(() => registry.getConsumerDirectoryPage(
       packageListQueryCodec.encode({
         query,
         type,
@@ -55,38 +58,38 @@ export const loadPublicPackageDirectory = cache(async (
         cursor,
         limit: 60,
       }),
-    )),
+    )))),
   );
-});
+})));
 
-export const loadLatestPublicPackage = cache(async (packageId: string) => {
-  const registry = (await registryContext()).query;
+export const loadLatestPublicPackage = cache((packageId: string) => runPromise(Effect.gen(function* () {
+  const registry = (yield* portStep(() => registryContext())).query;
   return assertWorkshopBrowserJsonSize(
     consumerPackagePageCodec.encode(registry.getConsumerPackagePage(packageId)),
   );
-});
+})));
 
-export const loadExactPublicPackageRelease = cache(async (
+export const loadExactPublicPackageRelease = cache((
   packageId: string,
   version: string,
-) => {
-  const registry = (await registryContext()).query;
+) => runPromise(Effect.gen(function* () {
+  const registry = (yield* portStep(() => registryContext())).query;
   return assertWorkshopBrowserJsonSize(
     consumerExactReleasePageCodec.encode(
       registry.getConsumerExactReleasePage(packageId, version),
     ),
   );
-});
+})));
 
-export const loadPublicPublisher = cache(async (
+export const loadPublicPublisher = cache((
   publisherId: string,
   cursor: string | null,
-) => {
-  const registry = (await registryContext()).query;
+) => runPromise(Effect.gen(function* () {
+  const registry = (yield* portStep(() => registryContext())).query;
   return assertWorkshopBrowserJsonSize(
-    consumerPublisherPageCodec.encode(await registry.getConsumerPublisherPage(
+    consumerPublisherPageCodec.encode((yield* portStep(() => registry.getConsumerPublisherPage(
       publisherId,
       publisherPackageListQueryCodec.encode({ query: null, cursor, limit: 60 }),
-    )),
+    )))),
   );
-});
+})));

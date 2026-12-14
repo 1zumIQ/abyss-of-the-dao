@@ -1,3 +1,4 @@
+import * as Effect from 'effect/Effect';
 import { z } from 'zod';
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { workshopTavernCharacterIdSchema } from '../domain/durable-state';
@@ -13,8 +14,13 @@ const bindingState = z.object({
 type BindingState = z.infer<typeof bindingState>;
 const bindingCodec = createSingleVersionEnvelopeCodec({ schemaVersion: 1, dataSchema: bindingState });
 
-function access(database: IDBDatabase, update?: (state: BindingState) => BindingState): Promise<BindingState> {
-  return new Promise((resolve, reject) => {
+/**
+ * One transaction on the reservation. A failed `update`, a mutation conflict
+ * included, aborts it and is its failure. IndexedDB cannot cancel a
+ * transaction it has queued, so interruption only stops waiting for it.
+ */
+function access(database: IDBDatabase, update?: (state: BindingState) => BindingState): Effect.Effect<BindingState, Error> {
+  return Effect.callback<BindingState, Error>((resume) => {
     const transaction = database.transaction('writes', update ? 'readwrite' : 'readonly');
     const store = transaction.objectStore('writes');
     const read = store.get('settings');
@@ -31,45 +37,54 @@ function access(database: IDBDatabase, update?: (state: BindingState) => Binding
         transaction.abort();
       }
     };
-    transaction.oncomplete = () => resolve(state);
-    transaction.onabort = () => reject(failure ?? transaction.error ?? new Error('Binding write transaction aborted'));
+    transaction.oncomplete = () => { resume(Effect.succeed(state)); };
+    transaction.onabort = () => {
+      resume(Effect.fail(failure ?? transaction.error ?? new Error('Binding write transaction aborted')));
+    };
   });
 }
 
-/** Optimistic preparation leaves no reservation if the page closes during a read. */
-export async function prepareBindingWrite(factory: IDBFactory) {
-  const db = await new Promise<IDBDatabase>((resolve, reject) => {
+function openReservations(factory: IDBFactory): Effect.Effect<IDBDatabase, Error> {
+  return Effect.callback<IDBDatabase, Error>((resume) => {
     const request = factory.open('daoyuan-workshop-binding-writes', 1);
     request.onupgradeneeded = () => { request.result.createObjectStore('writes'); };
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error('Binding write storage is unavailable'));
+    request.onsuccess = () => { resume(Effect.succeed(request.result)); };
+    request.onerror = () => { resume(Effect.fail(request.error ?? new Error('Binding write storage is unavailable'))); };
     request.onblocked = () => {
       request.onsuccess = () => request.result.close();
-      reject(new Error('Binding write storage upgrade blocked'));
+      resume(Effect.fail(new Error('Binding write storage upgrade blocked')));
     };
   });
-  try {
-    const before = await access(db);
-    return {
-      close: () => db.close(),
-      pending: before.pending,
-      claim: (target: z.infer<typeof pendingBinding>, readback?: string) => access(db, current => {
-        // Only a fresh settings read that proves the previous write landed can
-        // replace an unacknowledged claim. A newer generation invalidates that read.
-        if (current.generation !== before.generation || (before.pending && before.pending.digest !== readback)) {
-          throwMutationConflict('Another Workshop tab changed the binding write');
-        }
-        return { generation: before.generation + 1, pending: target };
-      }),
-      async release() {
-        try {
-          await access(db, state => state.generation === before.generation + 1
-            ? { generation: state.generation, pending: false } : state);
-        } finally { db.close(); }
-      },
-    };
-  } catch (error) {
-    db.close();
-    throw error;
-  }
 }
+
+export type BindingWriteSlot = Readonly<{
+  close(): void;
+  pending: BindingState['pending'];
+  claim(target: z.infer<typeof pendingBinding>, readback?: string): Effect.Effect<BindingState, Error>;
+  /** Clears this slot's claim, unless a newer write replaced it, and closes the slot. */
+  release: Effect.Effect<void, Error>;
+}>;
+
+/** Optimistic preparation leaves no reservation if the page closes during a read. */
+export const prepareBindingWrite = Effect.fn('tavern.binding-write-slot')(function* (factory: IDBFactory) {
+  const db = yield* openReservations(factory);
+  const before = yield* access(db).pipe(Effect.onError(() => Effect.sync(() => { db.close(); })));
+  const slot: BindingWriteSlot = {
+    close: () => db.close(),
+    pending: before.pending,
+    claim: (target, readback) => access(db, current => {
+      // Only a fresh settings read that proves the previous write landed can
+      // replace an unacknowledged claim. A newer generation invalidates that read.
+      if (current.generation !== before.generation || (before.pending && before.pending.digest !== readback)) {
+        throwMutationConflict('Another Workshop tab changed the binding write');
+      }
+      return { generation: before.generation + 1, pending: target };
+    }),
+    release: access(db, state => state.generation === before.generation + 1
+      ? { generation: state.generation, pending: false } : state).pipe(
+      Effect.asVoid,
+      Effect.ensuring(Effect.sync(() => { db.close(); })),
+    ),
+  };
+  return slot;
+});
