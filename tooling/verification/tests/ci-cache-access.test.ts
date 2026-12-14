@@ -380,6 +380,7 @@ describe('Promoted results of merged PRs', () => {
     const merge = 'a'.repeat(40);
     const head = 'b'.repeat(40);
     const tree = 'c'.repeat(40);
+    const base = 'd'.repeat(40);
     const toolchain = '"Ubuntu 24.04.5 LTS"/X64/v24.24.0/11.29.1';
     const pull = (changes = {}) => ({
       number: 42, merged_at: '2026-12-14T08:00:00Z', merge_commit_sha: merge,
@@ -392,8 +393,12 @@ describe('Promoted results of merged PRs', () => {
     });
     const candidate = (id: number, changes = {}) => ({
       id, path: '.github/workflows/check-pr-candidate.yml', event: 'workflow_dispatch', head_branch: 'dev-cf',
-      display_title: 'Check PR #42 on current dev-cf', conclusion: 'success',
+      head_sha: base, display_title: 'Check PR #42 on current dev-cf', conclusion: 'success',
       head_repository: { full_name: repository }, ...changes,
+    });
+    // The candidate ran on base; the merge changed these files since.
+    const compare = (...files: { filename: string; previous_filename?: string }[]) => ({
+      [`${api}/compare/${base}...${merge}`]: { files: [{ filename: 'e2e/wiki.spec.ts' }, ...files] },
     });
     const manifests = (...ids: number[]) => ({ artifacts: ids.map((id) => ({
       name: `check-manifest-v1-${tree}`, expired: false, workflow_run: { id },
@@ -412,8 +417,20 @@ describe('Promoted results of merged PRs', () => {
       expect(run.status).toBe(0);
       expect(run.outputs).toEqual({ run: '5', pr: '42', tree });
       expect(run.calls).toContain(`${api}/actions/artifacts name=check-manifest-v1-${tree} per_page=10`);
-      expect(select({ [`${api}/actions/runs/6`]: candidate(6), [`${api}/actions/runs/5`]: native(5) }).outputs)
+      expect(select({ [`${api}/actions/runs/6`]: candidate(6), [`${api}/actions/runs/5`]: native(5), ...compare() }).outputs)
         .toEqual({ run: '6', pr: '42', tree });
+    });
+
+    it('skips a candidate that ran a different Check workflow than the merged one', () => {
+      for (const changed of [
+        compare({ filename: '.github/workflows/check.yml' }), compare({ filename: '.github/workflows/check-pr-candidate.yml' }),
+        compare({ filename: '.github/workflows/checks.yml', previous_filename: '.github/workflows/check.yml' }),
+        { [`${api}/compare/${base}...${merge}`]: { files: Array.from({ length: 300 }, (_, n) => ({ filename: `f${n}` })) } }, {},
+      ]) {
+        const run = select({ [`${api}/actions/runs/6`]: candidate(6), [`${api}/actions/runs/5`]: native(5), ...changed });
+        expect(run.outputs).toEqual({ run: '5', pr: '42', tree });
+        expect(run.stdout).toContain('candidate run 6 used a different Check workflow; skipped.');
+      }
     });
 
     it("never promotes another PR's, a failed or a foreign run's manifest", () => {
