@@ -100,7 +100,7 @@ const cleanPackage = Effect.fn('ops-cli.acceptance.clean-package')(function* (re
   const target = resource.target as 'preview' | 'production';
   let client = clients.get(target);
   if (!client) {
-    client = createOperatorClient(target, (yield* awaitPort(resolveOperatorCredential(target, context.environment))), context.signal);
+    client = createOperatorClient(target, (yield* awaitPort(resolveOperatorCredential(target, context.environment, context.repositoryRoot))), context.signal);
     clients.set(target, client);
   }
   const { readBack } = packageOperations(resource);
