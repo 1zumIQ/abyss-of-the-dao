@@ -3,8 +3,6 @@ import { messages } from './messages';
 import { translate, DEFAULT_LOCALE, type Locale, type LocalizedMessages } from '@daoyuan/i18n/core';
 import {
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
-  WORKSHOP_SOURCE_IMAGE_MAX_EDGE,
-  WORKSHOP_SOURCE_IMAGE_MAX_PIXELS,
 } from '@daoyuan/domain/assets';
 
 import { WORKSHOP_ENTRY_SOURCE_MAX_BYTES } from '@daoyuan/domain/entry-content/resource';
@@ -103,22 +101,16 @@ export class WorkshopAuthoringValidationError extends Error {
 }
 
 export type WorkshopAuthoringValidationErrorCode =
-  | 'IMAGE_EMPTY' | 'IMAGE_TOO_LARGE' | 'IMAGE_CONTENT_UNSUPPORTED'
-  | 'IMAGE_DIMENSIONS_UNREADABLE' | 'IMAGE_EDGE_TOO_LARGE'
-  | 'IMAGE_PIXEL_COUNT_TOO_LARGE';
+  | 'IMAGE_EMPTY' | 'IMAGE_TOO_LARGE' | 'IMAGE_CONTENT_UNSUPPORTED' | 'IMAGE_UNREADABLE';
 
 function presentImageValidationFailure(code: WorkshopAuthoringValidationErrorCode, locale: Locale): string {
   const keyByCode = {
     IMAGE_EMPTY: 'failure.imageEmpty',
     IMAGE_TOO_LARGE: 'failure.imageTooLarge',
     IMAGE_CONTENT_UNSUPPORTED: 'failure.imageContentUnsupported',
-    IMAGE_DIMENSIONS_UNREADABLE: 'failure.imageDimensionsUnreadable',
-    IMAGE_EDGE_TOO_LARGE: 'failure.imageEdgeTooLarge',
-    IMAGE_PIXEL_COUNT_TOO_LARGE: 'failure.imagePixelCountTooLarge',
+    IMAGE_UNREADABLE: 'failure.imageUnreadable',
   } as const;
-  const params = code === 'IMAGE_TOO_LARGE' ? { value1: WORKSHOP_RAW_IMAGE_MAX_BYTES / (1024 * 1024) }
-    : code === 'IMAGE_EDGE_TOO_LARGE' ? { value1: WORKSHOP_SOURCE_IMAGE_MAX_EDGE }
-      : code === 'IMAGE_PIXEL_COUNT_TOO_LARGE' ? { value1: WORKSHOP_SOURCE_IMAGE_MAX_PIXELS } : undefined;
+  const params = code === 'IMAGE_TOO_LARGE' ? { value1: WORKSHOP_RAW_IMAGE_MAX_BYTES / (1024 * 1024) } : undefined;
   return translate(messages, locale, keyByCode[code], params);
 }
 
