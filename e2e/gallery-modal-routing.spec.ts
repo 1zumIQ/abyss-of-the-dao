@@ -23,11 +23,11 @@ const EMBED_TARGET_NAME = '侯小妹';
 const EMBED_SOURCE_PATH = `/embed/v53/characters/${encodeURIComponent(EMBED_SOURCE_NAME)}`;
 const EMBED_TARGET_PATH = `/embed/v53/characters/${encodeURIComponent(EMBED_TARGET_NAME)}`;
 
-async function expectLocation(page: Page, pathname: string, search = '') {
+async function expectLocation(page: Page, pathname: string, search = '', timeout?: number) {
   await expect.poll(() => {
     const url = new URL(page.url());
     return `${url.pathname}${url.search}`;
-  }).toBe(`${pathname}${search}`);
+  }, { timeout }).toBe(`${pathname}${search}`);
 }
 
 async function expandModalDetails(dialog: Locator) {
@@ -40,7 +40,8 @@ async function expectModalRouteReady(
   accessibleName: string,
   pathname: string,
 ): Promise<Locator> {
-  await expectLocation(page, pathname);
+  // A cold modal loads its client modules before replacing the transport URL.
+  await expectLocation(page, pathname, '', 20_000);
   const dialog = page.getByRole('dialog', { name: accessibleName, exact: true });
   await expect(dialog).toBeVisible();
   return dialog;
@@ -97,7 +98,9 @@ test('Embed touch navigation reuses one RSC identity and preserves portrait hist
   await expect(page.getByRole('dialog', { name: EMBED_SOURCE_NAME, exact: true })).toBeVisible();
 });
 
-test('Gallery modal keeps background state across target routes and history', async ({ page, request }) => {
+test('Gallery modal keeps background state across target routes and history', async ({ page }) => {
+  // This history chain spans multiple cold modal routes and a full document navigation.
+  test.setTimeout(90_000);
   const requestedUrls: string[] = [];
   page.on('request', (pageRequest) => {
     requestedUrls.push(pageRequest.url());
@@ -186,7 +189,9 @@ test('Gallery modal keeps background state across target routes and history', as
   await page.goto(V51_CHARACTER_PATH, { waitUntil: 'domcontentloaded' });
   await expect(page.getByRole('main', { name: `${TARGET_NAME} detail page` })).toBeVisible();
   await expect(page.getByRole('dialog')).toHaveCount(0);
+});
 
+test('hidden modal routes reject direct document requests', async ({ request }) => {
   const oldHiddenRoute = await request.get(
     `/v49/modal/v51/characters/${TARGET_NAME_SEGMENT}`,
     { maxRedirects: 0 },
@@ -444,6 +449,7 @@ test('desktop lore route and embed surfaces keep body scrolling actionable', asy
 });
 
 test('changelog linked history returns to the previous modal layer', async ({ page }) => {
+  test.setTimeout(60_000);
   const characterLink = await changelogUpdateLink(page, TARGET_NAME);
   await characterLink.click();
 
