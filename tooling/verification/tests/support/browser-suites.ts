@@ -59,6 +59,8 @@ export const browserSuites = {
   composition: '@daoyuan/workshop#test:e2e:composition',
   wikiFixtures: '@daoyuan/e2e#test:wiki-fixtures',
   wikiPages: '@daoyuan/e2e#test:wiki-pages',
+  wikiRouting: '@daoyuan/e2e#test:wiki-routing',
+  wikiLayout: '@daoyuan/e2e#test:wiki-layout',
   crossZone: '@daoyuan/e2e#test:wiki-cross-zone',
   cloudflarePreview: '@daoyuan/workshop#test:e2e:cloudflare-preview:default',
 } as const;

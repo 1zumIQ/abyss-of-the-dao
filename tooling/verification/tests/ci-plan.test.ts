@@ -13,7 +13,7 @@ import {
   verificationSummary,
   type TurboTask,
 } from '../ci-plan/cache.ts';
-import { fullRunners, fullWorkloads, remainingWork, requestedTasks, selectedWorkloads, turboArgs } from '../ci-plan/full.ts';
+import { dryRunGroups, fullRunners, fullWorkloads, remainingWork, requestedTasks, selectedWorkloads, turboArgs } from '../ci-plan/full.ts';
 import { wikiSuites } from '../../../e2e/fixtures/wiki-suites';
 import {
   defaultWeight,
@@ -368,6 +368,18 @@ describe('Check workflow plan', () => {
     const test = ['@daoyuan/database#db:verify-current-lineage'];
     expect(shardDepth({ static: [], test })).toBe(1);
     expect(shardDepth({ static: [], test: [...test, '@daoyuan/database#db:verify-rebaseline'] })).toBe(0);
+  });
+
+  it('shares planning only across matching arguments and environments', () => {
+    const jobs = fullWorkloads.filter((job) => job.args);
+    const groups = dryRunGroups(jobs);
+    expect(groups.flat().map((job) => job.name).sort()).toEqual(jobs.map((job) => job.name).sort());
+    expect(groups.length).toBeLessThan(jobs.length);
+    for (const group of groups) {
+      expect(new Set(group.map((job) => JSON.stringify(job.args))).size).toBe(1);
+    }
+    const first = jobs[0]!;
+    expect(dryRunGroups([first, { ...first, preview: true }])).toHaveLength(2);
   });
 
   it('runs each Wiki suite as its own job with the ordinary Playwright selection', () => {
