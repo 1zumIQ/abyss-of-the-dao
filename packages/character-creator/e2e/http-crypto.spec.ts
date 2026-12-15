@@ -144,6 +144,29 @@ test('undo restores the saved name after an oversized paste and survives reload'
   await saveAndReload();
 });
 
+test('undo restores a clipped IME selection through Creator autosave', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Native IME composition requires the Chromium DevTools Protocol.');
+  await page.goto(`http://127.0.0.1:${port}/`);
+  const name = page.getByRole('textbox', { name: 'Name', exact: true });
+  const original = '青'.repeat(OPENING_NAME_MAX_LENGTH - 2) + '山中';
+  await name.fill(original);
+  await expect(page.getByTitle(ccText('Draft saved locally'))).toBeVisible();
+  await page.reload();
+  await expect(name).toHaveValue(original);
+  await name.focus();
+  await name.evaluate((field: HTMLInputElement) => field.setSelectionRange(field.value.length - 2, field.value.length - 1));
+  const session = await page.context().newCDPSession(page);
+  await session.send('Input.imeSetComposition', { text: 'linhai', selectionStart: 6, selectionEnd: 6 });
+  await session.send('Input.insertText', { text: '林海' });
+  await expect(name).toHaveValue(original.replace('山', '林'));
+  await expect(page.getByTitle(ccText('Draft saved locally'))).toBeVisible();
+  await name.press('ControlOrMeta+z');
+  await expect(name).toHaveValue(original);
+  await expect(page.getByTitle(ccText('Draft saved locally'))).toBeVisible();
+  await page.reload();
+  await expect(name).toHaveValue(original);
+});
+
 test('loads both presets when one package title fills the code point limit', async ({ page }) => {
   // A host library must never decide which Workshop packages the creator can read.
   await page.addInitScript(() => {
