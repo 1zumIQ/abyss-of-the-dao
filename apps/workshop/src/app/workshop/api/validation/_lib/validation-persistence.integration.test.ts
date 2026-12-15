@@ -4,7 +4,10 @@ import { authoringDraftCodec, authoringDraftDataSchema } from '@daoyuan/domain/m
 import {
   createDrizzleWorkshopImagePreviewPersistence,
 } from '@daoyuan/editor/authoring/server/drizzle-image-preview-persistence';
-import { readAuthoringEditorPageBundle } from '@daoyuan/editor/authoring/server/editor-query';
+import {
+  readAuthoringEditorPageBundle,
+  readAuthoringEditorShell,
+} from '@daoyuan/editor/authoring/server/editor-query';
 import { DYMOD_MAX_CSS_FILE_BYTES } from '@daoyuan/domain/dymod/build-profile';
 import {
   WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
@@ -1903,6 +1906,20 @@ describe('Drizzle Workshop validation persistence', () => {
         });
       },
     );
+
+    it('counts only the submitted image in the frozen editor shell', async () => {
+      await promotePrivateAssetRun();
+
+      await expect(inTransaction((transaction) => readAuthoringEditorShell(
+        transaction,
+        actor,
+        validationTestIds.draftId,
+        { validationCatalog: catalogPort() },
+      ))).resolves.toMatchObject({
+        draft: { frozen: true },
+        contentSummary: { assetCount: 1 },
+      });
+    });
 
     it('hides the submitted private image preview from another publisher', async () => {
       await promotePrivateAssetRun();
