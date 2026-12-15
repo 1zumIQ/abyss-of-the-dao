@@ -49,7 +49,7 @@ export default {
       'release-presentation.ui',
       'ui.badge',
     ],
-    'registry.action-slots': ['registry.domain'],
+    'registry.action-slots': ['domain.registry', 'registry.domain'],
     'registry.client.snapshot-bytes': ['registry.client'],
     'registry.client': [
       'effect-kit.dom',
