@@ -77,6 +77,7 @@ import {
   withoutHostAssignedRegexIds,
   readPersistedCharacter,
   readPersistedTavernSettings,
+  BindingSettings,
   decodePersistedCharLore,
   additionalBindingsFromRows,
   assertCharacterScriptTreesWritable,
@@ -1091,14 +1092,19 @@ const reloadUnlistedWorldbookNames = Effect.fn('tavern.reload-worldbook-names')(
   write: HostOperationScope,
   frame: TavernFrame,
   worldbookNames: readonly string[],
+  readListSettings?: ReturnType<TavernFrame['observeNativeSaves']>['readListSettings'],
 ) {
   if (!frame.has('getWorldbookNames')) return;
+  let settings: unknown;
   for (let reloads = 0; reloads < WORLDBOOK_LIST_RELOADS; reloads += 1) {
     const listed: unknown = frame.readWorldbookNames();
-    if (!Array.isArray(listed) || worldbookNames.every((name) => listed.includes(name))) return;
+    if (!Array.isArray(listed) || worldbookNames.every((name) => listed.includes(name))) break;
     if (!frame.has('updateWorldInfoList')) return;
-    yield* writes.read(write, 'updateWorldInfoList', hostCall(() => frame.reloadWorldbookNames()));
+    settings = yield* writes.read(write, 'updateWorldInfoList', hostCall(() => (
+      readListSettings ? readListSettings(frame.reloadWorldbookNames) : frame.reloadWorldbookNames()
+    )));
   }
+  return settings;
 }, thrownAsFailure);
 
 /**
@@ -1525,6 +1531,7 @@ const saveAndConfirmAdditionalBindings = Effect.fn('tavern.confirm-additional-bi
   target: readonly string[],
   otherRows: readonly unknown[],
   submit: Effect.Effect<void, unknown>,
+  settingsGeneration: (() => number | undefined) | undefined,
   /** On the write's `timers.now()` clock. */
   deadline: number,
 ) {
@@ -1536,15 +1543,17 @@ const saveAndConfirmAdditionalBindings = Effect.fn('tavern.confirm-additional-bi
     const saved = yield* hostCall(() => saves.next(deadline));
     // Saves that keep arriving past the deadline get one last read, not more.
     const expired = saved === null || write.timers.now() >= deadline;
-    const rows = decodePersistedCharLore(yield* writes.read(
+    const revision = settingsGeneration?.();
+    const settings = new BindingSettings(yield* writes.read(
       write,
       'readPersistedSettings',
       hostCall((signal) => readPersistedTavernSettings(frame, signal)),
     ));
+    const { rows } = settings;
     const persisted = additionalBindingsFromRows(rows, characterId);
     // Both sides in the form SillyTavern reads: a distinct, non-empty set.
     if (sameHostValue(distinctWorldbookNames(persisted), expected)
-      && sameHostValue(otherCharacterRows(rows, characterId), otherRows)) return;
+      && sameHostValue(otherCharacterRows(rows, characterId), otherRows)) return { settings, revision };
     if (expired) {
       // The readback decoded, so a mismatch is not malformed settings.
       throw new WorkshopTavernHostError('readback-mismatch', 'SillyTavern settings persistence was not confirmed');
@@ -1585,6 +1594,7 @@ const rebindWorkshopCharacterWorldbooks = Effect.fn('tavern.rebind-character-wor
   targetBindingsInput: unknown,
   saves: ReturnType<TavernFrame['observeNativeSaves']>,
   assertCanSubmit?: () => void,
+  onConfirmed?: (settings: BindingSettings, revision: number) => void,
 ) {
   if (typeof expectedCharacterId !== 'string') {
     throw new TypeError('Workshop character binding target is invalid');
@@ -1628,13 +1638,20 @@ const rebindWorkshopCharacterWorldbooks = Effect.fn('tavern.rebind-character-wor
           return undefined;
         })),
       );
-      yield* reloadUnlistedWorldbookNames(writes, write, frame, targetBindings.additional);
-      assertCanSubmit?.();
-      const checkWrites = yield* writes.read(write, 'checkSettingsWrites', hostCall(saves.checkSettingsWrites));
       const live = yield* writes.read(write, 'loadCharacterBindingRows', hostCall(() => frame.loadCharacterBindings()));
-      const settings = yield* writes.read(
-        write, 'readPersistedSettings', hostCall((signal) => readPersistedTavernSettings(frame, signal)),
+      const checkWrites = yield* writes.read(write, 'checkSettingsWrites', hostCall(saves.checkSettingsWrites));
+      const reloaded = yield* reloadUnlistedWorldbookNames(
+        writes, write, frame, targetBindings.additional, saves.readListSettings,
       );
+      assertCanSubmit?.();
+      // Only stock's exact adopted list proves which response was used.
+      // Revision-aware hosts can coalesce a reload with a pre-save request.
+      const settings = isRecord(reloaded) && typeof reloaded.settings === 'string' && reloaded.tauritavern_settings_revision == null
+        && Array.isArray(reloaded.world_names) && reloaded.world_names === live.nativeSetter()?.worldNames
+        ? reloaded
+        : yield* writes.read(
+          write, 'readPersistedSettings', hostCall((signal) => readPersistedTavernSettings(frame, signal)),
+        );
       // This top-level revision is supplied by the Tauri settings endpoint, outside the user settings JSON.
       const revisionAware = isRecord(settings) && settings.tauritavern_settings_revision != null;
       if (!revisionAware && !slot) {
@@ -1642,6 +1659,9 @@ const rebindWorkshopCharacterWorldbooks = Effect.fn('tavern.rebind-character-wor
         throwMutationConflict('Exclusive access to Tavern settings is unavailable');
       }
       const rows = decodePersistedCharLore(settings);
+      // The native list can change while the cross-tab claim is acquired.
+      const persistedNames = isRecord(settings) && Array.isArray(settings.world_names)
+        ? (settings.world_names as unknown[]).slice() : undefined;
       const additional = additionalBindingsFromRows(rows, expectedCharacterId);
       if (!sameHostValue(distinctWorldbookNames(additional), expectedBindings.additional)) {
         throwMutationConflict('Workshop character bindings changed');
@@ -1676,7 +1696,7 @@ const rebindWorkshopCharacterWorldbooks = Effect.fn('tavern.rebind-character-wor
         // charSetAuxWorlds schedules settings itself but accepts missing books.
         const key = workshopTavernCharacterLinkKey(expectedCharacterId);
         const listed = (names: unknown) => Array.isArray(names) && target.every(name => name === '' || names.includes(name));
-        if (!key || !listed(native.worldNames) || !isRecord(settings) || !listed(settings.world_names)) {
+        if (!key || !listed(native.worldNames) || !listed(persistedNames)) {
           throwMutationConflict('Workshop character binding target is unavailable');
         }
         yield* hostCall(() => {
@@ -1692,14 +1712,14 @@ const rebindWorkshopCharacterWorldbooks = Effect.fn('tavern.rebind-character-wor
         claimed = true;
       }
       const deadline = write.timers.now() + HOST_READ_TIMEOUT_MS;
-      yield* saveAndConfirmAdditionalBindings(
+      const confirmed = yield* saveAndConfirmAdditionalBindings(
         writes,
         write,
         frame,
         expectedCharacterId,
         targetBindings.additional,
         otherCharacterRows(rows, expectedCharacterId),
-        submit, deadline,
+        submit, saves.settingsGeneration, deadline,
       );
       drain = finish?.();
       finish = undefined;
@@ -1708,6 +1728,8 @@ const rebindWorkshopCharacterWorldbooks = Effect.fn('tavern.rebind-character-wor
         yield* hostCall(() => withHostReadDeadline(write, {
           hostOperation: 'waitForSettingsReceipt', timeoutMs: Math.max(0, deadline - write.timers.now()),
         }, () => receipt));
+      } else if (receipt === undefined && claimed && confirmed.revision !== undefined) {
+        onConfirmed?.(confirmed.settings, confirmed.revision);
       }
     }),
   )));
@@ -1762,9 +1784,18 @@ export function createWorkshopTavernOwnerBridge(
   const owner: WorldbookLoadOwner = frame.ownerWindow;
   const events = frame.ownerEvents;
   const hostWorldbookLoads = owner[pendingWorldbooks] ??= new Map<string, Promise<unknown>>();
-  bridge.createWorkshopReadScope = (scopeOptions?: unknown) => (
-    createWorkshopReadScope(frame, readScopeFreshness(scopeOptions), hostWorldbookLoads, runner, timers)
-  );
+  // A key belongs to one apply, never to the whole page. Older adapters,
+  // standalone bindings and repair actions supply no key.
+  const bindingReads = new WeakMap<object, { settings: BindingSettings; revision: number }>();
+  bridge.createWorkshopReadScope = (scopeOptions?: unknown) => {
+    const freshness = readScopeFreshness(scopeOptions);
+    const key = isRecord(scopeOptions) ? scopeOptions.bindingReadback : undefined;
+    const saved = isRecord(key) ? bindingReads.get(key) : undefined;
+    if (isRecord(key)) bindingReads.delete(key);
+    const settings = freshness === 'durable' && saved && saved.revision === nativeSaves.settingsGeneration?.()
+      ? saved.settings : undefined;
+    return createWorkshopReadScope(frame, freshness, hostWorldbookLoads, runner, timers, settings);
+  };
   bridge.createOrReplaceWorldbook = durableWorldbookWriter(writes, frame, persistedWorldbooks);
   bridge.captureWorkshopRegexExecution = () => (
     captureWorkshopRegexExecution(frame)
@@ -1803,8 +1834,10 @@ export function createWorkshopTavernOwnerBridge(
     expectedBindings: unknown,
     targetBindings: unknown,
     assertCanSubmit?: () => void,
+    bindingReadback?: unknown,
   ) => run(rebindWorkshopCharacterWorldbooks(
     writes, frame, expectedCharacterId, expectedBindings, targetBindings, nativeSaves, assertCanSubmit,
+    isRecord(bindingReadback) ? (settings, revision) => { bindingReads.set(bindingReadback, { settings, revision }); } : undefined,
   ));
   bridge.rebindWorkshopCharacterWorldbooks = rebind;
   // Additive live ABI for installation maintenance; older adapters ignore it.
@@ -1837,7 +1870,7 @@ export function createWorkshopTavernOwnerBridge(
     rebindWorkshopCharacterWorldbooks: rebind,
   });
   const chatRefresh = createWorkshopChatRefresh(frame, options.loadSillyTavernScript ?? loadSillyTavernScript, runner);
-  // The refresh's own reload is no chat change: listeners would only read
+  // The refresh's own notification is no chat change: listeners would only read
   // again what the verified apply just captured.
   bridge.onChatChanged = (listener: unknown): TavernEventSubscription => {
     if (typeof listener !== 'function') {

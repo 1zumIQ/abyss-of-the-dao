@@ -1271,7 +1271,22 @@ export function readPersistedTavernSettings(
   return frame.fetchSettings({ signal, onResponse });
 }
 
+/** The two settings fields used by a capture. Keep the already decoded rows
+ * and drop the potentially very large settings string and preset arrays.
+ * Only this owner constructs the projection. Host JSON still goes through
+ * the normal decoders, including the world_names check at list access. */
+export class BindingSettings {
+  readonly world_names: unknown;
+  readonly rows: readonly unknown[];
+
+  constructor(response: unknown) {
+    this.world_names = isRecord(response) ? response.world_names : undefined;
+    this.rows = decodePersistedCharLore(response);
+  }
+}
+
 export function decodePersistedCharLore(input: unknown): readonly unknown[] {
+  if (input instanceof BindingSettings) return input.rows;
   if (!isRecord(input) || typeof input.settings !== 'string') {
     throw new WorkshopTavernHostError('settings-response-invalid', 'SillyTavern settings persistence was not confirmed');
   }

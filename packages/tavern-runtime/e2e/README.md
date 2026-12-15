@@ -133,26 +133,26 @@ Helper's value without a Workshop write. The same apply after the save settles
 must keep both switches and the variable, checked again after a reload
 ([#883](https://github.com/1zumIQ/abyss-of-the-dao/issues/883)).
 
-Another case holds a native chat save, carrying a message not stored yet,
-across a first mixed installation. Nothing waits on it or reports SillyTavern's
-"still saving" notice. The Worldbook binding leaves the character form
-untouched and the signed scripts survive a reload.
-The final chat refresh waits while the save is in flight, then reloads the chat
-once from storage that holds the message, and the next chat save stores it
-beside a later one
+Another case holds a native chat save carrying a new message across a
+first mixed installation. The verified result does not wait on it. The
+Worldbook binding leaves the character form untouched and the signed scripts
+survive a reload. The first installation checks the
+[four settings reads](../../../docs/compose/spec/workshop-tavern-capture-read-scope.md#freshness)
+and one settings save. The chat refresh waits for the busy save to settle,
+then repaints the live chat. The next chat save stores the message beside
+a later one
 ([#1091](https://github.com/1zumIQ/abyss-of-the-dao/issues/1091)).
 
 Every Regex apply ends with one chat refresh
 ([#1099](https://github.com/1zumIQ/abyss-of-the-dao/issues/1099)). The cases
 record the page's requests and check that the Regex, script and Worldbook
-writes come in that order, that a durable card read follows them, and that
-exactly one chat load comes after it. On a card SillyTavern has never asked
-about, the install's refresh opens the embedded-Regex prompt while storage
-already holds the Regex and the script. Allowing it is kept and every shown
-reply is rewritten after one more chat load, SillyTavern's own consent reload,
-as when it opens such a card itself; nothing is written. The removal's refresh
-shows the replies as before. On a card
-with two scoped Regexes, the native Regex panel lists the installed third after
+writes come in that order and a durable card read follows them. Authorized
+cards update the visible messages and Regex panel without a chat request.
+On a card SillyTavern has never asked about, a native chat load opens the
+embedded-Regex prompt while storage already holds the Regex and the script.
+Allowing it triggers SillyTavern's own consent reload. The shown replies
+change without another package write and return to their original form on
+removal. On a card with two scoped Regexes the native panel lists the installed third after
 the refresh, so reordering the first two through the panel's sortable handler
 stores all three in the new order.
 
@@ -265,12 +265,40 @@ the installation, including controls with WARN logging or direct Node launch.
 This explains one shorter pause during binding. The 30-second failures and
 the repeated 17,881-byte prefix did not recur.
 
-With the same imported card and the two optimizations, the first installation
+At `e0064ad6a`, with the same imported card, the first installation
 made eight character reads and six settings reads, down from nine and seven.
 The six Worldbook reads stayed unchanged. A separate two-tab check on
 SillyTavern 1.19.0 confirmed that binding and unbinding preserved a newer
 description saved by the other tab. For a directly copied PNG with no stored
 chat, both install and removal kept the original chat file.
+
+### Large settings during first binding
+
+A follow-up on Windows 11 used the same Node, SillyTavern, Helper and Edge
+versions, direct Node launch and a separate browser profile per run. A local
+signed mixed package changed a Worldbook, a scoped Regex and a script. The
+20.9 MB card ran 13 scripts with MVU ready. The settings files grew through
+image data in global variables. A separate profile kept the small settings
+file and added presets. No CPU quota, response delay or browser request
+interception was used.
+
+| Settings response | First install at `e0064ad6a` | With shared reads and in-memory repaint |
+| --- | ---: | ---: |
+| 4.21 MB | 8.63 s | 8.36 s |
+| 129.25 MB | 17.45 s | 15.42 s |
+| 256.96 MB | 26.64 s | 22.27 s |
+| 141.43 MB from a preset-heavy profile | 19.65 s | 15.68 s |
+
+The two global-variable profiles report the mean of two runs in opposite
+orders. The others are individual observations. The operation times exclude
+post-result observation windows. Counting delayed saves as well, installation
+went from six settings reads and two saves to four reads and one save.
+Removal kept its two reads and dropped its one save. The authorized chat and
+Regex panel updated without a chat load. A separate 256 MB run used the
+Scripts bootstrap, a separately built controller and the browser bridge
+in a cross-origin test page. It confirmed the same request counts and
+completed installation in 26.40 s before and 22.90 s after the change.
+These runs did not reproduce the reported 30-second timeout on a single read.
 
 ### Frame startup regressions
 

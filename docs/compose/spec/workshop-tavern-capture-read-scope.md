@@ -28,13 +28,31 @@ Every read resolves the current character from the loaded session, so a missing 
 
 Session values describe what this Tavern page uses. They are not durable evidence. Unsaved bindings, duplicate or malformed `charLore` records, unsaved Regex edits, and changes from another tab or device stay invisible until a durable scope reads persistence. Durable scopes keep rejecting those disagreements. A current owner exposes the optional live `applyWorldbookWrites` capability, which the adapter selects for apply Worldbook writes. Those writes carry the preflight capture's expected state instead of opening owner read scopes: a managed replacement gets the captured `rawFingerprint`, while an enabled-state switch parses its serialized raw JSON, applies the `disable` changes to the whole raw book and preserves fields Workshop does not model. Existing-book replacements rely on the durable preflight and final comparison. Before creating a managed book, the writer rereads the durable name index to reject names that differ only by case or accents. Character Regex and script writers keep their dedicated durable activation checks. An older adapter keeps its uncached owner reads, last-moment preconditions and durable confirmation.
 
-When apply creates a book, the following binding step checks the page's list and
-reloads it if the name is missing. Starting a second reload at creation would
-download all settings twice in parallel. A stale first list can still trigger the
-[second lookup](./tavern-runtime-host-operations.md#tavern-frame). Standalone
-creation and hosts without a list reader keep the best-effort refresh. Binding
-still reads persisted settings before submission and after `settings_updated`
-to verify the saved links, including the other characters' rows.
+On a stock first install with a new book, four settings reads cover six checks.
+
+| Read | Purpose |
+| --- | --- |
+| Durable preflight | Compare the current bindings and index with the prepared plan before any write. |
+| Before creation | Reject a name collision introduced during the intervening character and primary-book writes. The native edit endpoint can overwrite a file. |
+| After creation | Reload the page's Worldbook list and check persisted bindings against the live rows before submission. |
+| After the settings save | Confirm the target and the other characters' rows. These settings begin the final durable capture. |
+
+The binding step owns the list refresh when a new name is missing. The page
+observer watches only the settings request started synchronously by that
+refresh. It uses the JSON the host reads once, without a second response
+body. Reuse requires the exact returned names array in the active World Info
+module and a quiet write generation. A copied or stale list, an unobserved
+request or a revision-aware host keeps the independent admission read. A stale
+list can still trigger a [second lookup](./tavern-runtime-host-operations.md#tavern-frame).
+Standalone creation and hosts without a list reader keep the best-effort refresh.
+
+Binding is the last apply write. Only its matching post-save read with a
+settled native receipt can supply the index and decoded binding rows to the
+first final capture. A one-use identity keeps those fields inside the owner
+and drops the rest of the settings and presets. A pending or intervening
+observed write, an older bridge, a repair or a retry takes a fresh read.
+The final capture still checks live bindings and fetches the card and books
+from persistence. The preflight response never crosses a write.
 
 Final capture independently rereads the persisted books after the [native save](./workshop-tavern-host-contract-failure-ownership.md#worldbook-mutation-reads) acknowledges the submitted document. The final readback confirms the entries the apply planned to change; it cannot detect an edit made elsewhere to another entry of the same primary Worldbook between preflight and the save. An enabled-state switch saves the whole book built from the preflight copy, so such an edit is replaced and the apply still succeeds. This window, from the preflight until the primary-Worldbook save that follows the Regex and script writes, is accepted: closing it needs a full Worldbook read before each write, which the last rule of this specification excludes.
 

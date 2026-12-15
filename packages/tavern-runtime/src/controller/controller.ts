@@ -692,12 +692,13 @@ export class WorkshopTavernController {
     scope: HostOperationScope,
     freshness: WorkshopTavernReadFreshness,
     read: (reader: ReturnType<WorkshopTavernAdapter['createReadScope']>) => Effect.Effect<A, unknown>,
+    bindingReadback?: object,
   ): Effect.Effect<A, unknown> {
     return Effect.acquireUseRelease(
       Effect.try({
         try: () => {
           scope.throwIfEnded();
-          const reader = this.#adapter.createReadScope({ freshness });
+          const reader = this.#adapter.createReadScope(bindingReadback ? { freshness, bindingReadback } : { freshness });
           return { reader, withdraw: scope.defer(() => reader.close()) };
         },
         catch: (error) => error,
@@ -715,11 +716,13 @@ export class WorkshopTavernController {
     scope: HostOperationScope,
     installationHint?: string,
     freshness: WorkshopTavernReadFreshness = 'durable',
+    bindingReadback?: object,
   ): Effect.Effect<CaptureRecord, unknown> {
     return this.#withReadScope(
       scope,
       freshness,
       (reader) => this.#captureFrom(reader, installationHint, this.#scriptActivationUnconfirmed),
+      bindingReadback,
     ).pipe(Effect.tap((capture) => Effect.sync(() => {
       if (capture.characterScriptCapture?.activeMatchesStored === true) this.#scriptActivationUnconfirmed = false;
     })));
@@ -1360,7 +1363,11 @@ export class WorkshopTavernController {
         );
       }
 
+      // Binding is the last write. Its post-save settings read can start this
+      // apply's final capture only. Recovery always starts a fresh capture.
+      let bindingReadback: object | undefined;
       if (prepared.capture.managedWorldbook?.bound !== true) {
+        bindingReadback = {};
         yield* writeMutation(
           'worldbook-bindings', 'character-binding',
           (assertCanSubmit) => this.#adapter.rebindCurrentCharacter(
@@ -1368,6 +1375,7 @@ export class WorkshopTavernController {
             preflight.state.bindings,
             prepared.targetState.bindings,
             assertCanSubmit,
+            bindingReadback,
           ),
         );
       }
@@ -1389,8 +1397,10 @@ export class WorkshopTavernController {
         actionEpoch,
         writes,
         (scope) => Effect.suspend(() => {
+          const readback = bindingReadback;
+          bindingReadback = undefined;
           this.#onApplyReadbackStarted();
-          return this.#captureCurrent(scope, prepared.capture.installationId);
+          return this.#captureCurrent(scope, prepared.capture.installationId, 'durable', readback);
         }),
       ).pipe(Effect.tapError(() => Effect.sync(() => { finalCaptureFailed = true; })));
       if (!this.#isActionCurrent(actionEpoch)) {
