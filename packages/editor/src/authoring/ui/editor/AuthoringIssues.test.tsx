@@ -37,6 +37,7 @@ import {
   useAuthoringValidation,
 } from './AuthoringIssues';
 import { DraftEditorProvider, useDraftEditorLifecycle } from '../state';
+import { AuthoringIssuesDrawer } from './AuthoringIssuesDrawer';
 import { LoadMoreFindingsButton } from './LoadMoreFindingsButton';
 import { messages } from './messages';
 
@@ -237,6 +238,35 @@ describe('Authoring validation findings', () => {
   });
 });
 
+describe('Unavailable validation evidence', () => {
+  const unavailableEditor = {
+    ...editor(null),
+    validationUnavailable: true,
+  } as WorkshopAuthoringEditorReadModelV1;
+
+  it('opens the issue list to say the results could not be loaded', () => {
+    render(
+      <clock.Provider>
+        <WorkshopDataProvider>
+          <DraftEditorProvider draftId={draftId} revision={7}>
+            <AuthoringIssuesProvider editor={unavailableEditor}>
+              <AuthoringIssuesDrawer draftId={draftId} />
+            </AuthoringIssuesProvider>
+          </DraftEditorProvider>
+        </WorkshopDataProvider>
+      </clock.Provider>,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: t('compactissuesindicator.checksUnavailable') }));
+
+    expect(screen.getByRole('status')).toHaveTextContent(
+      t('authoringissuesdrawer.validationResultsCouldNotBeLoaded'),
+    );
+    expect(screen.queryByText(t('authoringissuesdrawer.noValidationIssues'))).toBeNull();
+    expect(api.getValidationFindings).not.toHaveBeenCalled();
+  });
+});
+
 describe('Authoring validation run polling', () => {
   beforeEach(() => {
     Object.defineProperty(document, 'visibilityState', {
@@ -309,6 +339,23 @@ describe('Authoring validation run polling', () => {
       validationRunId: secondRunId,
       status: 'completed',
       canSubmit: true,
+    });
+  });
+
+  it('replaces unavailable evidence with the run a release command reported', () => {
+    const { result } = renderValidation({
+      ...editor(null),
+      validationUnavailable: true,
+    } as WorkshopAuthoringEditorReadModelV1);
+    expect(result.current.validation).toMatchObject({ validation: null, validationUnavailable: true });
+
+    act(() => result.current.lifecycle.applyReleaseCommand({
+      command: 'validate_draft',
+      run: queuedValidation(secondRunId),
+    }));
+    expect(result.current.validation).toMatchObject({
+      validation: { validationRunId: secondRunId, status: 'queued' },
+      validationUnavailable: false,
     });
   });
 
