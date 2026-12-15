@@ -206,6 +206,7 @@ function ManagementPages() {
                 allowedPackageTypes: ['mod', 'dlc'],
                 lanes: { waiting: 0, overdue: 0, stale: 0, scripts: 0 },
                 items: [],
+                unavailable: [],
                 nextCursor: null,
               }}
             />

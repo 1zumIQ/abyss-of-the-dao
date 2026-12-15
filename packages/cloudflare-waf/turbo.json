@@ -1,0 +1,14 @@
+{
+  "$schema": "https://turborepo.com/schema.json",
+  "extends": [
+    "//"
+  ],
+  "tasks": {
+    "transit": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "!src/**"
+      ]
+    }
+  }
+}

@@ -173,17 +173,15 @@ catalog:
   wrangler: 4.173.1
   yaml: ^2.9.1
   uuid: ^14.0.3
-  # Exact: patches/zod@4.4.3.patch must keep applying (see audit).
-  zod: 4.4.3
+  zod: 4.6.6
 
 overrides:
   # Vulnerable transitive releases that their dependents still pin: satori
   # (vinext's `@vercel/og`) fflate 0.7.3, webpack (Sentry's Next.js plugin)
-  # terser 5.49, and `@vercel/blob`'s CLI configuration zod 4.1.11, which goes
-  # to the locally patched 4.4.3 (see audit). Each stays on its major.
+  # terser 5.49, and Zod 4 pins in Vercel CLI config, MCP and React Hooks.
   'fflate@>=0.7.0 <0.7.5': 0.7.5
   'terser@>=5.0.0 <5.51.3': 5.51.3
-  zod@4.1.11: 4.4.3
+  'zod@>=4.0.0 <4.6.6': 4.6.6
   # The last @cloudflare/vite-plugin 1.x pins a Miniflare 5 beta; Wrangler
   # 4.173 runs the stable release. One Miniflare keeps every local Worker on the
   # same workerd. Remove when the plugin moves (2.x needs cloudflare.config.ts).
@@ -232,7 +230,6 @@ patchedDependencies:
   decode-named-character-reference@1.3.0: patches/decode-named-character-reference@1.3.0.patch
   '@base-ui/react@1.9.0': patches/@base-ui__react@1.9.0.patch
   eslint-plugin-react-hooks@7.1.1: patches/eslint-plugin-react-hooks@7.1.1.patch
-  zod@4.4.3: patches/zod@4.4.3.patch
   picomatch@2.3.2: patches/picomatch@2.3.2.patch
   picomatch@4.0.7: patches/picomatch@4.0.7.patch
   '@cloudflare/workers-response-store@1.2.1': patches/@cloudflare__workers-response-store@1.2.1.patch
@@ -242,18 +239,8 @@ audit:
   # tooling matching repository-owned source paths, never request input.
   # Remove this exception when upstream ships a fix; see
   # docs/architecture/project-structure.md.
-  # zod's patched releases (4.6.6+) also measure string lengths in code
-  # points instead of UTF-16 units, which changes shipped length contracts.
-  # zod 4.4.3 carries the upstream size-bound fix (colinhacks/zod#6652) as a
-  # local patch, and the transitive 4.1.11 is overridden to it; Miniflare's
-  # own zod is a fixed 4.6 release. pnpm ignores by advisory ID, so this would
-  # also hide any other unpatched zod: none is installed.
-  # Remove the patch, override and this exception together once the
-  # repository adopts a patched zod release with an audited UTF-16 to
-  # code-point migration; see docs/architecture/project-structure.md.
   # Both locked picomatch versions carry the local repeated-extglob fix.
   # Remove this exception with the patches after adopting fixed releases.
   ignore:
     - GHSA-vfj7-8cjw-p6xm
-    - GHSA-mrhx-c7xc-m3w5
     - GHSA-fc5q-39xc-vjpf

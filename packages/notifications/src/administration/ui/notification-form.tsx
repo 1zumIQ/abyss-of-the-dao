@@ -1,5 +1,7 @@
 'use client';
 
+import { codePointLimit } from '@daoyuan/ui/code-point-limit';
+import { codePointLength } from '@daoyuan/schema/text';
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { Plus } from 'lucide-react';
 import useSWR from 'swr';
@@ -73,6 +75,7 @@ export function NotificationForm({ notification, initialAudience = 'global', onS
   const [current, setCurrent] = useState(notification);
   const [title, setTitle] = useState(notification?.title ?? '');
   const [body, setBody] = useState(notification?.body ?? '');
+  const bodyLength = codePointLength(body);
   const [polls, setPolls] = useState<NotificationPoll[]>(notification?.polls ?? []);
   const [imageText, setImageText] = useState<Record<string, string>>(() => optionImageText(notification?.polls ?? []));
   const [deadline, setDeadline] = useState(localDateTime(notification?.closesAt ?? null));
@@ -247,7 +250,7 @@ export function NotificationForm({ notification, initialAudience = 'global', onS
                   required
                   className="c-notification-form__input"
                   id={`${formId}-title`}
-                  maxLength={NOTIFICATION_LIMITS.title}
+                  {...codePointLimit(NOTIFICATION_LIMITS.title)}
                   value={title}
                   onChange={(event) => setTitle(event.target.value)}
                 />
@@ -266,13 +269,13 @@ export function NotificationForm({ notification, initialAudience = 'global', onS
                   disabled={frozen}
                   aria-labelledby={`${formId}-body-label`}
                   aria-describedby={`${formId}-body-hint ${formId}-body-count`}
-                  aria-invalid={body.length > NOTIFICATION_LIMITS.body}
+                  aria-invalid={bodyLength > NOTIFICATION_LIMITS.body}
                 /> : null}
                 {view !== 'source' ? <NotificationPreview title={title} body={body} polls={polls} imageText={imageText} /> : null}
               </div>
               <div className="c-notification-form__hint-row">
                 <span id={`${formId}-body-hint`}>{copy('markdownHint')}</span>
-                <span id={`${formId}-body-count`}>{copy('bodyCount', { count: number(body.length), limit: number(NOTIFICATION_LIMITS.body) })}</span>
+                <span id={`${formId}-body-count`}>{copy('bodyCount', { count: number(bodyLength), limit: number(NOTIFICATION_LIMITS.body) })}</span>
               </div>
             </div>
             {current && polls.length ? <p className="c-notification-form__hint">{copy('publishedPollsHint')}</p> : null}
@@ -281,7 +284,7 @@ export function NotificationForm({ notification, initialAudience = 'global', onS
               <div className="c-notification-form__poll-heading">
                 <label className="c-notification-form__field c-notification-form__question">
                   <span>{copy('question')}</span>
-                  <Input required maxLength={NOTIFICATION_LIMITS.question} value={poll.question} onChange={(event) => updatePoll(index, { question: event.target.value })} />
+                  <Input required {...codePointLimit(NOTIFICATION_LIMITS.question)} value={poll.question} onChange={(event) => updatePoll(index, { question: event.target.value })} />
                 </label>
                 {!current ? <label className="c-notification-form__field">
                   <span>{copy('votingType')}</span>
@@ -292,7 +295,7 @@ export function NotificationForm({ notification, initialAudience = 'global', onS
                 {poll.options.map((option, optionIndex) => <div key={option.id} className="c-notification-form__option">
                   <div className="c-notification-form__option-row">
                     <span className="c-notification-form__option-number" aria-hidden="true">{optionIndex + 1}</span>
-                    <Input aria-label={copy('option', { number: optionIndex + 1 })} required maxLength={NOTIFICATION_LIMITS.optionLabel} value={option.label} onChange={(event) => updatePoll(index, { options: poll.options.map((item, position) => position === optionIndex ? { ...item, label: event.target.value } : item) })} />
+                    <Input aria-label={copy('option', { number: optionIndex + 1 })} required {...codePointLimit(NOTIFICATION_LIMITS.optionLabel)} value={option.label} onChange={(event) => updatePoll(index, { options: poll.options.map((item, position) => position === optionIndex ? { ...item, label: event.target.value } : item) })} />
                     {!current && poll.options.length > 2 ? <Button type="button" variant="ghost" size="sm" onClick={() => updatePoll(index, { options: poll.options.filter((item) => item.id !== option.id) })}>{copy('removeOption', { number: optionIndex + 1 })}</Button> : null}
                   </div>
                   <details className="c-disclosure c-notification-form__images" open={!!option.images?.length}>
@@ -300,7 +303,7 @@ export function NotificationForm({ notification, initialAudience = 'global', onS
                     <div className="c-disclosure__body">
                       <label className="c-notification-form__field">
                         <span>{copy('optionImages', { number: optionIndex + 1 })}</span>
-                        <Textarea rows={2} maxLength={NOTIFICATION_LIMITS.optionImages * (NOTIFICATION_LIMITS.optionImageSrc + 1)} value={imageText[option.id] ?? ''} onChange={(event) => setImageText((currentText) => ({ ...currentText, [option.id]: event.target.value }))} />
+                        <Textarea rows={2} {...codePointLimit(NOTIFICATION_LIMITS.optionImages * (NOTIFICATION_LIMITS.optionImageSrc + 1))} value={imageText[option.id] ?? ''} onChange={(event) => setImageText((currentText) => ({ ...currentText, [option.id]: event.target.value }))} />
                       </label>
                       <p className="c-notification-form__hint">{copy('imagesHint')}</p>
                     </div>

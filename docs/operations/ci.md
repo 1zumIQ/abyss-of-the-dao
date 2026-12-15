@@ -259,6 +259,11 @@ the files it loads (see [browser suite inputs](#browser-suite-inputs)).
 | Wiki cross-zone | Wiki, Scripts, signed Workshop fixture | 3 / 4 | Proxy, locale, embeds and sign-in |
 | Wiki fixtures | None | 2 / 2 | Standalone browser fixtures |
 
+The root Playwright config keeps commit metadata and disables automatic PR
+diff capture. Playwright's depth-one fetch of the PR base marks a full
+checkout as shallow before the Wiki server starts. The Wiki seed requires
+complete Git history to trace each card through renames to its source commit.
+
 Each Wiki-only job warms the routes it needs. Isolated CI shares one 180 s
 warmup budget across all routes. At the deadline the fixture closes the
 browser and runs the tests, which still enforce their own limits.
@@ -618,8 +623,8 @@ inputs of their own, with `pnpm-lock.yaml` for the packages they resolve.
 
 | Suite | Hashes | Why it stays broad, if it does |
 | --- | --- | --- |
-| Auth cookie flow | Wiki auth routes and the packages they import | |
-| Auth DPoP | Wiki auth routes, the Workshop platform modules its fixtures serve, and the packages they load | |
+| Auth cookie flow | Wiki auth routes, the packages they import and the four Schema modules they bundle | |
+| Auth DPoP | Wiki auth routes, the Workshop platform modules its fixtures serve, the packages they load, and UI scripts plus the one stylesheet they import | |
 | Workshop runtime | The Scripts Workshop loaders, the viewport fixture, Workshop stylesheets and the packages they load | |
 | Workshop composition | Its fixtures, Workshop stylesheets and the packages they load | |
 | Wiki fixtures | Wiki sources without its upstream chain, Workshop stylesheets and the packages they load | |
@@ -651,3 +656,33 @@ each PR's Check run. The complete plan at that revision scheduled 29 executable 
 | [#1105](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49089485942) | Registry | Workshop runtime | 44 of 446 | 182 of 1,797 |
 | [#1106](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49090289067) | Editor server, Effect Kit | none: Effect Kit reaches every suite | 0 | 0 |
 | [#1107](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49091106548) | Authoring UI | Auth DPoP, Workshop runtime, Workshop composition | 132 of 273 | 572 of 1,284 |
+
+### Files that only some tasks load
+
+[#1173](https://github.com/1zumIQ/abyss-of-the-dao/issues/1173) took files
+out of the `transit` and `sources` of the workspace that owns them when only
+a few tasks load them. Each task that does load one names it, as an input or
+as a dependency on the owning workspace's `sources` or `testing`.
+
+| Files | Who hashes them |
+| --- | --- |
+| Test helpers: `testing/**`, `src/**/testing/**`, `src/**/*-testing.ts`, `src/testing-*.ts` | The workspace's `testing` task. Lint, typecheck, unit, probe and Workshop workflow tasks depend on `^testing`; a browser suite that bundles a helper depends on that workspace's `testing` |
+| Config's `testing/**`, `postcss.mjs`, `tsconfig/next.json` and `tsconfig/cloudflare-runtime.d.ts` | Root lint and typecheck name `tsconfig/base.json` and the Vitest helpers; Next apps name `next.json`, their builds `postcss.mjs`, their checks the runtime declarations |
+| Config's `development-ports.ts` and `local-environment.ts` | The development launchers, the App Vite configurations and Workshop environment tooling, and the tests that load them |
+| Provisioning, release, firewall, CDN, credential and migration commands | Their own workspace's lint, typecheck and unit tests. Static checks that reach App Manifest or Cloudflare WAF depend on their `sources`; Operations CLI names the CLI credential modules |
+| Database `tooling/**` and `drizzle.config.ts` | Database's `testing` task and the `db:*` tasks that list them; Workshop builds name `deployment-compatibility.ts` |
+| Data's pinyin dictionary | Data's build and unit tests, and the Scripts and Data Operations unit tests that run the catalog builder |
+| UI `components.json` | Nothing: only the shadcn generator reads it |
+
+Data's build runs one integration suite, so it hashes that suite, the modules
+it loads and the datasets it reads instead of every unit test.
+
+Verification's `test:repo-imports` follows the imports of every shared
+`transit`, lint, typecheck and unit task, and fails when one reaches a
+repository module its hash leaves out. Name the file it reports, or depend on
+the owning workspace's `sources` or `testing`.
+
+Some broad edges stay because a task loads the file. Wiki and Workshop Vite
+configurations load the module-boundary plugins, so `import-graph.ts` keys
+their builds. The native typed-lint smoke reads each typed program, and Data's
+build runs Vitest with the shared reporter.

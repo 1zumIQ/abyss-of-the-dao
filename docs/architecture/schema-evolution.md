@@ -286,7 +286,7 @@ projection. Raising a floor follows reader retirement.
 | Package Installation Ledger | v2 for a legacy entity/Regex inventory, v3 with scripts, v4 with Character injection metadata | An earlier Scripts runtime after a rollback |
 | DPoP IndexedDB state | v2 when the state has no Ed25519 fallback key | A cached page or rollback build that reads only v2 and would erase any other record |
 | Host messages | v9; v10 for a failure that names the write conflict that refused it | A Workshop page released since host v9 or v10 that has not reloaded since the Workshop deploy |
-| Opening chat draft | v4 unless a fixed first turn breaks the fixed-opening format rules | A Character Creator release that reads only v4, after a rollback or in an older card |
+| Opening chat draft | v4 when the creator can round-trip the draft through v4 | Older cards and rollback readers can read drafts within their own text limits. Downgrade support excludes strings that fit the Unicode code point limit but exceed an older UTF-16 limit. See [Character Creator](../../packages/character-creator/README.md#wire-lineages) |
 
 The host snapshot registers nothing: snapshot v6 is always written. Host
 messages register v9 and v10 below v11, so a page that reads v9 fails the

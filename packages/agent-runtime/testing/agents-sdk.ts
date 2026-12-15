@@ -10,6 +10,8 @@
 export class Think<Env = unknown> {
   protected readonly ctx: unknown;
   protected readonly env: Env;
+  /** A constructed test Agent counts as started; the workerd suites run the real startup. */
+  readonly lifecycle = { isStarted: () => true, start: () => Promise.resolve() };
 
   constructor(ctx: unknown, env: Env) {
     this.ctx = ctx;

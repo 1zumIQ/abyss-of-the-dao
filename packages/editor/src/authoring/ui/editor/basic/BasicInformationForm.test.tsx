@@ -4,6 +4,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
+import { WORKSHOP_PACKAGE_TITLE_MAX_LENGTH } from '@daoyuan/domain/mod-content/primitives';
 import { workshopPackageTagLabel } from '@daoyuan/release-presentation/domain/package-tags';
 import type {
   WorkshopAuthoringAssetsReadModelV1,
@@ -92,6 +93,17 @@ describe('BasicInformationForm', () => {
     expect(api.saveBasicSection).toHaveBeenCalledWith(draftId, 7, {
       version: '1.0.0', displayName: 'Snow', summary: '角色简介', tags: [],
     });
+  });
+
+  it('counts a supplementary character once when editing and saving the title', async () => {
+    renderForm();
+    const input = screen.getByRole('textbox', { name: t('basicinformationform.workName') });
+    const title = '书'.repeat(WORKSHOP_PACKAGE_TITLE_MAX_LENGTH - 1) + '𠮷';
+    fireEvent.change(input, { target: { value: title } });
+    expect(screen.getByText(`${WORKSHOP_PACKAGE_TITLE_MAX_LENGTH} / ${WORKSHOP_PACKAGE_TITLE_MAX_LENGTH}`)).toBeVisible();
+    fireEvent.change(input, { target: { value: title + '字' } });
+    await waitForAutosave();
+    expect(api.saveBasicSection).toHaveBeenCalledWith(draftId, 7, expect.objectContaining({ displayName: title }));
   });
 
   it('associates invalid version feedback with the field', async () => {

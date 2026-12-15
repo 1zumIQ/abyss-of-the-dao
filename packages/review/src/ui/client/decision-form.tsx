@@ -1,4 +1,5 @@
 'use client';
+import { codePointLimit } from '@daoyuan/ui/code-point-limit';
 import { translateDiagnosticCode } from '@daoyuan/i18n/core';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from './messages';
@@ -18,7 +19,7 @@ import { Check, X } from 'lucide-react';
 import { type KeyboardEvent, useRef, useState } from 'react';
 import { useWorkshopDataReload } from '@daoyuan/workshop-client/data';
 
-import { reviewDecisionTransportCodec } from '@daoyuan/review/domain';
+import { MAX_REVIEW_NOTE_CHARS, MAX_REVIEW_REASON_CHARS, reviewDecisionTransportCodec } from '@daoyuan/review/domain';
 
 import {
   buildApproveCommand,
@@ -270,7 +271,7 @@ export function ReviewDecisionForm({
               <Textarea
                 disabled={disabled || committedAction !== null}
                 id="review-approval-note"
-                maxLength={2_000}
+                {...codePointLimit(MAX_REVIEW_NOTE_CHARS)}
                 onChange={(event) => setNote(event.currentTarget.value)}
                 value={note}
               />
@@ -309,7 +310,7 @@ export function ReviewDecisionForm({
               <Textarea
                 disabled={disabled || committedAction !== null}
                 id="review-rejection-reason"
-                maxLength={4_000}
+                {...codePointLimit(MAX_REVIEW_REASON_CHARS)}
                 onChange={(event) => setReason(event.currentTarget.value)}
                 required
                 value={reason}

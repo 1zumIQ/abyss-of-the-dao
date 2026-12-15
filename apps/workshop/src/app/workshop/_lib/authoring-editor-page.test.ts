@@ -74,6 +74,25 @@ describe('Workshop draft editor page failure reporting', () => {
     expect(JSON.stringify(reports)).not.toContain('private malformed draft');
   });
 
+  it('reports why a shell shows its validation evidence as unavailable', async () => {
+    const error = new WorkshopAuthoringReadModelError(
+      'AUTHORING_READ_MODEL_INTEGRITY_FAILED', 'private malformed report',
+    );
+    const shell = { section: 'shell' } as Awaited<ReturnType<typeof operations.read>>;
+    operations.read.mockImplementation(async (_transaction, _actor, _draftId, _request, options) => {
+      options.reportValidationUnavailable?.(error);
+      return shell;
+    });
+
+    await expect(loadEditorPageBundle('draft-id', 'shell')).resolves.toBe(shell);
+    expect(reports).toMatchObject([{
+      boundary: 'next-request', subsystem: 'authoring', operation: 'read_editor_validation_evidence',
+      routeType: 'render', method: 'GET',
+      error: { kind: 'WorkshopAuthoringReadModelError', code: 'AUTHORING_READ_MODEL_INTEGRITY_FAILED' },
+    }]);
+    expect(JSON.stringify(reports)).not.toContain('private malformed report');
+  });
+
   it('preserves identity-read diagnostics before the editor query', async () => {
     const error = Object.assign(new Error('private identity connection'), { code: 'ECONNRESET' });
     recordFailurePhase(error, 'profile_prepare', 3);

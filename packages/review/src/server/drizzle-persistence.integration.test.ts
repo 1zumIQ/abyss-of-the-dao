@@ -12,7 +12,7 @@ import type {
 } from '@daoyuan/workshop-governance/identity/server/read-only-identity';
 import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
 import { reviewFeedbackSchemaV1 } from '@daoyuan/review/domain/feedback';
-import { reviewDecisionReadModelSchemaV1 } from '@daoyuan/review/domain';
+import { reviewDecidedItemSchemaV1, reviewDecisionReadModelSchemaV1 } from '@daoyuan/review/domain';
 import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution/contracts';
 import {
   PUBLICATION_BUILD_PROFILE_V3,
@@ -1482,6 +1482,7 @@ describe('Drizzle Workshop review persistence', () => {
           decidedAt: expect.any(String),
           reviewer: { publisherId: reviewerPublisherId, displayName: 'Reviewer', username: 'reviewer' },
         }],
+        unavailable: [],
         nextCursor: null,
       },
     });
@@ -2156,6 +2157,339 @@ describe('Workshop review section reads', () => {
     for (const [index, kind] of kinds.entries()) {
       await expect(readSection({ kind, offset: 0 })).resolves.toEqual(detail.initialSections?.[index]);
     }
+  });
+});
+
+/** A second waiting submission in its own package, submitted a second after the fixture's. */
+const second = {
+  packageRecord: '019b1022-8a8e-7a86-96e8-3d458ac372a4',
+  packageId: `mod:${ownerPublisherId}.frost`,
+  workItem: '019b1022-8a8e-7a86-96e8-3d458ac372a5',
+  run: '019b1022-8a8e-7a86-96e8-3d458ac372a8',
+  submission: '019b1022-8a8e-7a86-96e8-3d458ac372a9',
+  decision: '019b1022-8a8e-7a86-96e8-3d458ac372af',
+  decisionAudit: '019b1022-8a8e-7a86-96e8-3d458ac372b0',
+  submittedAt: '2026-07-19T00:00:01.000000Z',
+} as const;
+
+/** Copies one row with some columns replaced, triggers and foreign keys off. */
+async function copyFixtureRow(
+  table: string,
+  key: string,
+  id: string,
+  changes: Readonly<Record<string, unknown>>,
+): Promise<void> {
+  await replicaQuery(`
+    insert into ${table}
+    select (jsonb_populate_record(null::${table}, to_jsonb(source) || $2::jsonb)).*
+    from ${table} source where ${key} = $1
+  `, [id, JSON.stringify(changes)]);
+}
+
+async function seedSecondWaitingSubmission(submissionId: string = second.submission): Promise<void> {
+  await withReplicaFixtureWrites(database, () => seedWorkshopPackage(testDatabase, {
+    packageRecordId: second.packageRecord, slug: 'frost', ownerProfileId: ids.owner, publisherId: ownerPublisherId,
+  }));
+  await copyFixtureRow('workshop_package_version_workflows', 'work_item_id', ids.workItem, {
+    work_item_id: second.workItem, package_record_id: second.packageRecord,
+  });
+  // One run per snapshot and rule set: the copy names an earlier rule set.
+  await copyFixtureRow('workshop_validation_runs', 'validation_run_id', ids.run, {
+    validation_run_id: second.run, ruleset_version: 'review-adapter-v0',
+  });
+  const summary = encodedQueueSummary.envelope as { data: object };
+  await copyFixtureRow('workshop_submissions', 'submission_id', ids.submission, {
+    submission_id: submissionId,
+    package_record_id: second.packageRecord,
+    package_id: second.packageId,
+    work_item_id: second.workItem,
+    validation_run_id: second.run,
+    review_queue_summary_envelope: { ...summary, data: { ...summary.data, packageId: second.packageId } },
+    submitted_at: second.submittedAt,
+  });
+}
+
+/** Decides the second submission with a copy of the fixture's decision, decided a second later. */
+async function seedSecondDecision(submissionId: string = second.submission): Promise<void> {
+  await copyFixtureRow('workshop_review_decisions', 'decision_id', ids.decision, {
+    decision_id: second.decision,
+    submission_id: submissionId,
+    package_record_id: second.packageRecord,
+    audit_event_id: second.decisionAudit,
+  });
+  await replicaQuery(`
+    update workshop_review_decisions set decided_at = decided_at + interval '1 second'
+    where decision_id = $1
+  `, [second.decision]);
+}
+
+/** A stored queue summary its codec no longer accepts, which PostgreSQL's identity check allows. */
+async function corruptQueueSummary(submissionId: string): Promise<void> {
+  await replicaQuery(`
+    update workshop_submissions
+    set review_queue_summary_envelope = jsonb_set(
+      review_queue_summary_envelope, '{data,displayName}', '" padded "'::jsonb
+    ) where submission_id = $1
+  `, [submissionId]);
+}
+
+/** Counts every run of one schema, nested or not, while the operation runs. */
+async function countSchemaRuns<Result>(
+  schema: unknown,
+  operation: () => Promise<Result>,
+): Promise<Readonly<{ result: Result; runs: number }>> {
+  const internals = (schema as { _zod: { run: (...parameters: unknown[]) => unknown } })._zod;
+  const run = internals.run;
+  let runs = 0;
+  internals.run = (...parameters) => {
+    runs += 1;
+    return run.apply(internals, parameters);
+  };
+  try {
+    return { result: await operation(), runs };
+  } finally {
+    internals.run = run;
+  }
+}
+
+describe('Workshop review desk pages', () => {
+  const reads = createTestReviewReads();
+  const decisionsQuery = (data: Partial<{ cursor: { decidedAt: string; decisionId: string } | null; limit: number }> = {}) => ({
+    schemaVersion: 1 as const,
+    data: { packageType: 'all' as const, cursor: null, limit: 30, ...data },
+  });
+
+  function listDecisions(data: Parameters<typeof decisionsQuery>[0] = {}) {
+    return inTransaction((transaction) => reads.listDecisions(reviewer, transaction, decisionsQuery(data)));
+  }
+
+  it('decodes each Decided row once on its way to the response', async () => {
+    await expect(countSchemaRuns(reviewDecidedItemSchemaV1, () => listDecisions()))
+      .resolves.toEqual({ result: { allowedPackageTypes: ['mod'], items: [], unavailable: [], nextCursor: null }, runs: 0 });
+
+    await expect(persistApproval()).resolves.toMatchObject({ ok: true });
+    await seedSecondWaitingSubmission();
+    await seedSecondDecision();
+    const populated = await countSchemaRuns(reviewDecidedItemSchemaV1, () => listDecisions());
+    expect(populated.result.items.map(({ decisionId }) => decisionId)).toEqual([second.decision, ids.decision]);
+    // Five runs a row before #1216: two in persistence, two in the projection, one in the response.
+    expect(populated.runs).toBe(2);
+
+    const first = await countSchemaRuns(reviewDecidedItemSchemaV1, () => listDecisions({ limit: 1 }));
+    expect(first.result.items.map(({ decisionId }) => decisionId)).toEqual([second.decision]);
+    expect(first.runs).toBe(1);
+    const next = await countSchemaRuns(reviewDecidedItemSchemaV1, () => listDecisions({
+      limit: 1,
+      cursor: first.result.nextCursor,
+    }));
+    expect(next.result).toMatchObject({ items: [{ decisionId: ids.decision }], nextCursor: null });
+    expect(next.runs).toBe(1);
+  });
+
+  it('names a waiting submission that fails verification by ID and keeps the rest of the page', async () => {
+    await seedSecondWaitingSubmission();
+    await corruptQueueSummary(second.submission);
+
+    const page = await listQueue();
+    expect(page).toMatchObject({
+      ok: true,
+      value: {
+        lanes: { waiting: 2 },
+        items: [{ submission: { submissionId: ids.submission } }],
+        unavailable: [{ submissionId: second.submission, submittedAt: second.submittedAt }],
+        nextCursor: null,
+      },
+    });
+
+    // Pages still advance past it in order.
+    const first = await listQueue({ limit: 1 });
+    expect(first).toMatchObject({
+      ok: true,
+      value: { items: [{ submission: { submissionId: ids.submission } }], unavailable: [] },
+    });
+    const cursor = first.ok ? first.value.nextCursor : null;
+    expect(cursor).not.toBeNull();
+    await expect(listQueue({ limit: 1, cursor })).resolves.toMatchObject({
+      ok: true,
+      value: { items: [], unavailable: [{ submissionId: second.submission }], nextCursor: null },
+    });
+
+    // An unverifiable oldest row no longer hides the queue behind it.
+    await corruptQueueSummary(ids.submission);
+    await expect(listQueue()).resolves.toMatchObject({
+      ok: true,
+      value: {
+        items: [],
+        unavailable: [{ submissionId: ids.submission }, { submissionId: second.submission }],
+      },
+    });
+  });
+
+  it('names a decision whose submission fails verification by ID and keeps the rest of the page', async () => {
+    await expect(persistApproval()).resolves.toMatchObject({ ok: true });
+    await seedSecondWaitingSubmission();
+    await seedSecondDecision();
+    await corruptQueueSummary(second.submission);
+
+    const page = await listDecisions();
+    expect(page.items.map(({ decisionId }) => decisionId)).toEqual([ids.decision]);
+    expect(page.unavailable).toEqual([{
+      decisionId: second.decision,
+      submissionId: second.submission,
+      decidedAt: expect.any(String),
+    }]);
+
+    const first = await listDecisions({ limit: 1 });
+    expect(first).toMatchObject({ items: [], unavailable: [{ decisionId: second.decision }] });
+    await expect(listDecisions({ limit: 1, cursor: first.nextCursor })).resolves.toMatchObject({
+      items: [{ decisionId: ids.decision }],
+      unavailable: [],
+      nextCursor: null,
+    });
+  });
+
+  it('never names an unverifiable row of a package type the viewer does not review', async () => {
+    await expect(persistApproval()).resolves.toMatchObject({ ok: true });
+    await seedSecondWaitingSubmission();
+    await seedSecondDecision();
+    await corruptQueueSummary(second.submission);
+    await replicaQuery(`
+      update workshop_packages set type = 'dlc', owner_profile_id = null, publisher_id = null
+      where package_record_id = $1
+    `, [second.packageRecord]);
+
+    await expect(listQueue()).resolves.toMatchObject({ ok: true, value: { unavailable: [] } });
+    await expect(listDecisions()).resolves.toMatchObject({ unavailable: [] });
+  });
+
+  it('fails the page when a row cannot even be named', async () => {
+    // A version 4 UUID is a valid column value but no review submission ID.
+    const unnamed = '019b1022-8a8e-4a86-96e8-3d458ac372a9';
+    await seedSecondWaitingSubmission(unnamed);
+    await expect(listQueue()).resolves.toMatchObject({ ok: false, code: 'REVIEW_DATA_INTEGRITY_FAILED' });
+
+    await expect(persistApproval()).resolves.toMatchObject({ ok: true });
+    await seedSecondDecision(unnamed);
+    await expect(listDecisions()).rejects.toMatchObject({ code: 'REVIEW_DATA_INTEGRITY_FAILED' });
+  });
+});
+
+describe('Workshop review diff and rejection reads', () => {
+  const reads = createTestReviewReads();
+  const author: WorkshopActor = { profileId: ids.owner, publisherId: ownerPublisherId, status: 'active', roles: [] };
+  const stranger: WorkshopActor = {
+    profileId: '019b1022-8a8e-7a86-96e8-3d458ac372ee',
+    publisherId: `pub_v1_${'c'.repeat(32)}`,
+    status: 'active',
+    roles: [],
+  };
+  const envelopeColumns = {
+    summary: '"review_queue_summary_envelope"',
+    content: '"submission_candidate_envelope"',
+    report: '"report_envelope"',
+    snapshot: '"content_envelope"',
+    decision: '"details_envelope"',
+  } as const;
+  const corruptSource = {
+    content: `
+      update workshop_validation_runs
+      set submission_candidate_envelope = '{"schemaVersion":1,"data":{"poison":true}}'::jsonb
+      where validation_run_id = '${ids.run}'
+    `,
+    report: `
+      update workshop_validation_runs
+      set report_envelope = '{"schemaVersion":1,"data":{"poison":true}}'::jsonb
+      where validation_run_id = '${ids.run}'
+    `,
+    snapshot: tamperDisplayName.snapshot,
+    decision: `
+      update workshop_review_decisions
+      set details_envelope = jsonb_set(details_envelope, '{data,reason}', '"tampered"'::jsonb)
+      where decision_id = '${ids.decision}'
+    `,
+  } as const;
+
+  type ViewRead = (
+    viewer: WorkshopActor,
+    transaction: WorkshopDatabaseTransaction,
+    submissionId?: string,
+  ) => Promise<unknown>;
+  const views: readonly Readonly<{
+    view: string;
+    read: ViewRead;
+    reads: readonly (keyof typeof corruptSource)[];
+    unrelated: readonly (keyof typeof corruptSource)[];
+  }>[] = [
+    {
+      view: 'diff',
+      read: (viewer, transaction, submissionId = ids.submission) => (
+        reads.getDiff(viewer, transaction, submissionId)
+      ),
+      reads: ['content'],
+      unrelated: ['report', 'snapshot', 'decision'],
+    },
+    {
+      view: 'rejection',
+      read: (viewer, transaction, submissionId = ids.submission) => (
+        reads.getRejection(viewer, transaction, submissionId)
+      ),
+      reads: ['decision'],
+      unrelated: ['content', 'report', 'snapshot'],
+    },
+  ];
+
+  async function envelopesRead(viewer: WorkshopActor, read: ViewRead) {
+    const queries: QueryLogEntry[] = [];
+    const settled = await inLoggedTransaction(database, queries, (transaction) => read(viewer, transaction))
+      .then(() => 'served', (error: { code?: unknown }) => error.code);
+    const sources = Object.entries(envelopeColumns)
+      .filter(([, column]) => queries.some(({ query }) => query.includes(column)))
+      .map(([source]) => source);
+    return { settled, sources };
+  }
+
+  it.each(views)('serves the $view to its author and a reviewer reading only its own source', async ({ read, reads: own }) => {
+    await expect(persistRejection()).resolves.toMatchObject({ ok: true });
+    // Before #1224 each read the summary, content, report, snapshot and decision envelopes.
+    for (const viewer of [author, reviewer]) {
+      await expect(envelopesRead(viewer, read)).resolves.toEqual({ settled: 'served', sources: own });
+    }
+  });
+
+  it.each(views)('serves the $view unchanged when sources it does not show are corrupt', async ({ read, unrelated }) => {
+    await expect(persistRejection()).resolves.toMatchObject({ ok: true });
+    const served = await inTransaction((transaction) => read(author, transaction));
+
+    for (const source of unrelated) await replicaQuery(corruptSource[source]);
+
+    await expect(inTransaction((transaction) => read(author, transaction))).resolves.toEqual(served);
+    // The detail verifies every source, so its failure shows the corruption took effect.
+    await expect(inTransaction((transaction) => (
+      reads.getSubmission(reviewer, transaction, ids.submission)
+    ))).rejects.toMatchObject({ code: 'REVIEW_DATA_INTEGRITY_FAILED' });
+  });
+
+  it.each(views)('fails the $view when its own source is corrupt', async ({ read, reads: own }) => {
+    await expect(persistRejection()).resolves.toMatchObject({ ok: true });
+    for (const source of own) await replicaQuery(corruptSource[source]);
+
+    await expect(inTransaction((transaction) => read(author, transaction)))
+      .rejects.toMatchObject({ code: 'REVIEW_DATA_INTEGRITY_FAILED' });
+  });
+
+  it.each(views)('hides the $view from other publishers, a missing submission and a deleted package before reading any source', async ({ read }) => {
+    await expect(persistRejection()).resolves.toMatchObject({ ok: true });
+    await expect(envelopesRead(stranger, read)).resolves.toEqual({ settled: 'SUBMISSION_NOT_FOUND', sources: [] });
+    await expect(inTransaction((transaction) => (
+      read(reviewer, transaction, '019b1022-8a8e-7a86-96e8-3d458ac372ff')
+    ))).rejects.toMatchObject({ code: 'SUBMISSION_NOT_FOUND' });
+    await deleteFixturePackage();
+    await expect(envelopesRead(author, read)).resolves.toEqual({ settled: 'SUBMISSION_NOT_FOUND', sources: [] });
+  });
+
+  it('serves no rejection for a submission without one', async () => {
+    await expect(inTransaction((transaction) => reads.getRejection(author, transaction, ids.submission)))
+      .rejects.toMatchObject({ code: 'SUBMISSION_NOT_REVIEWABLE' });
   });
 });
 

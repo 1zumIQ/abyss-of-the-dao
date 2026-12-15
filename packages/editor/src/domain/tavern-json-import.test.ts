@@ -157,11 +157,11 @@ describe('parseTavernJsonImport', () => {
     for (const comment of comments) {
       const displayName = deriveTavernWorldbookImportDisplayName(comment);
       expect(comment.startsWith(displayName)).toBe(true);
-      expect(displayName.length).toBeLessThanOrEqual(IMAGE_NAME_MAX_LENGTH);
+      expect(Array.from(displayName).length).toBeLessThanOrEqual(IMAGE_NAME_MAX_LENGTH);
       expect(workshopDymodEntityDisplayNameSchemaV1.parse(displayName)).toBe(displayName);
     }
     expect(deriveTavernWorldbookImportDisplayName(`${'名'.repeat(IMAGE_NAME_MAX_LENGTH - 1)}😀尾`))
-      .toBe('名'.repeat(IMAGE_NAME_MAX_LENGTH - 1));
+      .toBe(`${'名'.repeat(IMAGE_NAME_MAX_LENGTH - 1)}😀`);
   });
 
   it('rejects an imported memo above the entry text capacity', () => {

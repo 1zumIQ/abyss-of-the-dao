@@ -146,7 +146,6 @@ export function PackageCreateForm({ type }: PackageCreateFormProps) {
               aria-invalid={displayName.length > 0 && !displayNameResult.success}
               aria-describedby={displayNameError ? 'package-display-name-error' : undefined}
               placeholder={type === 'dlc' ? translateCopy("packagecreateform.forExampleWinterChapter") : translateCopy("packagecreateform.forExampleSnowSceneryEnhancement")}
-              maxLength={WORKSHOP_PACKAGE_TITLE_MAX_LENGTH}
               required
             />
           </InputFeedback>

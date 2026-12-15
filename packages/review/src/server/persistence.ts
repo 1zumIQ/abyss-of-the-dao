@@ -51,7 +51,10 @@ export type ReviewPersistenceResult<Value> =
  * A full submission read satisfies it.
  */
 export type ReviewSubmissionAccessRead = Readonly<{
-  queueItem: Readonly<Pick<ReviewQueueItemV1, 'submissionId' | 'snapshotHash' | 'packageType'>>;
+  queueItem: Readonly<Pick<
+    ReviewQueueItemV1,
+    'submissionId' | 'snapshotHash' | 'packageType' | 'ownerProfileId'
+  >>;
 }>;
 
 export type ReviewSubmissionRead = Readonly<{
@@ -80,9 +83,13 @@ export type ReviewSubmissionRead = Readonly<{
   decision: ReviewDecisionReadModelV1 | null;
 }>;
 
-/** A visible submission's verified frozen content, without its snapshot, report or decision. */
+/**
+ * A visible submission's verified frozen content and the release its version workflow builds on,
+ * without its snapshot, report or decision.
+ */
 export type ReviewSubmissionContentRead = Readonly<{
   queueItem: Readonly<Pick<ReviewQueueItemV1, 'submissionId' | 'packageRecordId'>>;
+  baseReleaseId: ReviewSubmissionRead['baseReleaseId'];
   contentEnvelope: ReviewSubmissionRead['contentEnvelope'];
   content: ReviewSubmissionRead['content'];
   storedContent: ReviewSubmissionRead['storedContent'];

@@ -43,7 +43,7 @@ export function requireRevision(editor: DraftEditor, revision: number, target: T
 
 /** Resolves the operator credential as its own step and returns a client for the target. */
 export const operatorClient = Effect.fn('ops-cli.workshop.operator-client')(function* (target: Target, context: OperationContext): Effect.fn.Return<OperatorClient, unknown> {
-  const credential = yield* step(context, 'resolve-credential', portStep(() => resolveOperatorCredential(target, context.environment)));
+  const credential = yield* step(context, 'resolve-credential', portStep(() => resolveOperatorCredential(target, context.environment, context.repositoryRoot)));
   return createOperatorClient(target, credential, context.signal);
 });
 

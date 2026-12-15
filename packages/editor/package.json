@@ -29,6 +29,7 @@
     "./authoring/server/section-mutations": "./src/authoring/server/section-mutations.ts",
     "./authoring/server/section-read-query": "./src/authoring/server/section-read-query.ts",
     "./authoring/server/section-reads": "./src/authoring/server/section-reads.ts",
+    "./authoring/server/verified-validation-reports": "./src/authoring/server/verified-validation-reports.ts",
     "./authoring/ui/components/PromptDialog": "./src/authoring/ui/components/PromptDialog.tsx",
     "./authoring/ui/components/markdown-view/AuthoringMarkdownPreview": "./src/authoring/ui/components/markdown-view/AuthoringMarkdownPreview.tsx",
     "./authoring/ui/create/CharacterCreateForm": "./src/authoring/ui/create/CharacterCreateForm.tsx",

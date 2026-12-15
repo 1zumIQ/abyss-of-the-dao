@@ -106,11 +106,23 @@ export interface TavernFrame {
   readCharacterRefresh(): TavernCharacterRefreshState;
   /** Re-renders the current chat from storage; SillyTavern emits `chat_id_changed` while it does. */
   reloadChat(): Promise<void>;
+  /** The active script's in-memory renderer and the event the scoped Regex panel listens for. */
+  readChatRenderer(script: unknown): Readonly<{
+    redisplay(): unknown;
+    notify(chatId: unknown): unknown;
+  }> | undefined;
   scheduleSettingsSave(): void;
   loadWorldbookDeletion(name: string): ReturnType<typeof loadWorldbookDeletion>;
   observeNativeSaves(): ReturnType<typeof observeNativeSaves>;
-  /** A synchronous view of the active module's binding rows, including later replacements. */
-  loadCharacterBindingRows(): Promise<() => unknown>;
+  /** Read from the same active World Info module at submission, after any intervening saves. */
+  loadCharacterBindings(): Promise<Readonly<{
+    rows(): unknown;
+    nativeSetter(): Readonly<{
+      menuType: unknown;
+      worldNames: unknown;
+      set(key: string, names: readonly string[]): unknown;
+    }> | undefined;
+  }>>;
   /** SillyTavern's cached Worldbook load; it cannot be aborted. */
   loadWorldbook(name: string): Promise<unknown>;
   /**
@@ -133,7 +145,7 @@ export interface TavernFrame {
   /** The current character's bindings. */
   readCharacterWorldbooks(): unknown;
   readWorldbookNames(): unknown;
-  /** Tavern Helper 4.9-4.11 `setCurrentCharLorebooks`; the caller saves settings. */
+  /** Compatibility path through Tavern Helper's `setCurrentCharLorebooks`. */
   setCharacterAdditionalWorldbooks(names: readonly string[], submit?: TavernSubmitOptions): Promise<void>;
   /** `deleteWorldbook`, resolving with its raw result (`true` once SillyTavern deleted the file). */
   deleteWorldbook(name: string, submit?: TavernSubmitOptions): Promise<unknown>;
@@ -288,14 +300,39 @@ export function connectTavernFrame(
     reloadChat: async () => {
       await callContext('reloadCurrentChat');
     },
+    readChatRenderer: (script: unknown) => {
+      if (!isHostRecord(script) || typeof script.redisplayChat !== 'function' || !Array.isArray(script.chat)) return;
+      const current = context();
+      const events = script.eventSource;
+      if (script.chat !== current.chat || events !== current.eventSource || !isHostRecord(events) || typeof events.emit !== 'function') return;
+      // SillyTavern can show only the tail of a long chat. Preserve that slice.
+      const first = owner.document.querySelector('#chat > .mes[mesid]')?.getAttribute('mesid');
+      const startIndex = first ? Number(first) : -1;
+      if (!Number.isInteger(startIndex) || startIndex < 0 || startIndex >= script.chat.length) return;
+      return {
+        redisplay: () => requireHostFunction(script, 'redisplayChat')({ startIndex, fade: false }),
+        notify: (chatId: unknown) => requireHostFunction(events, 'emit').call(events, 'chat_id_changed', chatId),
+      };
+    },
     loadWorldbookDeletion: (name: string) => loadWorldbookDeletion(owner, context(), loadWorldInfo, name),
     observeNativeSaves: () => observeNativeSaves(owner, context()),
-    loadCharacterBindingRows: async () => {
+    loadCharacterBindings: async () => {
       const module = await loadActiveWorldInfoModule(owner, context(), loadWorldInfo);
-      return () => {
-        if (!isHostRecord(module.world_info)) throw hostCapabilityUnavailable('World Info settings');
-        const rows = module.world_info.charLore;
-        return rows === undefined ? [] : rows;
+      return {
+        rows: () => {
+          if (!isHostRecord(module.world_info)) throw hostCapabilityUnavailable('World Info settings');
+          const rows = module.world_info.charLore;
+          return rows === undefined ? [] : rows;
+        },
+        nativeSetter: () => {
+          const set = module.charSetAuxWorlds;
+          if (typeof set !== 'function') return undefined;
+          return {
+            menuType: context().menuType,
+            worldNames: module.world_names,
+            set: (key: string, names: readonly string[]): unknown => set.call(module, key, names),
+          };
+        },
       };
     },
     scheduleSettingsSave: () => {

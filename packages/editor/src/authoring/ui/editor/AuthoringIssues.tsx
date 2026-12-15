@@ -56,6 +56,8 @@ export type AuthoringIssue = Readonly<{
 export type AuthoringIssuesContextValue = Readonly<{
   issues: readonly AuthoringIssue[];
   validation: AuthoringValidationView | null;
+  /** The editor could not verify the latest run, and no later run replaced it. */
+  validationUnavailable: boolean;
   /** Human-readable message when run polling gave up; null while healthy. */
   pollFailure: string | null;
   pollFailureDetails: WorkshopFailureDetailsData | null;
@@ -125,7 +127,7 @@ type ValidationFindingsKeyLoader = (
 ) => ValidationFindingsKey | null;
 
 type AuthoringValidationState = Readonly<{
-  observedEditorValidation: WorkshopAuthoringEditorReadModelV1['validation'];
+  observedEditor: WorkshopAuthoringEditorReadModelV1;
   observedCommittedRun: ReturnType<typeof useDraftCommittedValidationRun>;
   value: AuthoringValidationView | null;
 }>;
@@ -164,29 +166,43 @@ export function AuthoringIssuesProvider({
   const revision = useDraftCoordinatorSelector((snapshot) => snapshot.revision);
   const committedRun = useDraftCommittedValidationRun();
   const [validationState, setValidationState] = useState<AuthoringValidationState>(() => ({
-    observedEditorValidation: editor.validation,
+    observedEditor: editor,
     observedCommittedRun: committedRun,
     value: editor.validation,
   }));
+  const newCommittedRun = validationState.observedCommittedRun !== committedRun && committedRun !== null
+    ? committedRun
+    : null;
   // Adopt whichever source changed last: a refreshed editor read model or the
   // run a validate/submit command just returned (from the page or an agent).
-  if (validationState.observedEditorValidation !== editor.validation) {
+  // Every editor read model that could not verify its evidence withdraws an
+  // earlier result, even when its validation stays null; a run a command
+  // returned in the same update still counts.
+  if (
+    validationState.observedEditor.validation !== editor.validation
+    || (validationState.observedEditor !== editor && editor.validationUnavailable)
+  ) {
+    const fromEditor = laterValidation(validationState.value, editor.validation);
     setValidationState({
-      observedEditorValidation: editor.validation,
+      observedEditor: editor,
       observedCommittedRun: committedRun,
-      value: laterValidation(validationState.value, editor.validation),
+      value: newCommittedRun && editor.validationUnavailable
+        ? laterValidation(fromEditor, authoringValidationFromRun(newCommittedRun.run).validation)
+        : fromEditor,
     });
-  } else if (validationState.observedCommittedRun !== committedRun && committedRun !== null) {
+  } else if (newCommittedRun) {
     setValidationState({
       ...validationState,
+      observedEditor: editor,
       observedCommittedRun: committedRun,
       value: laterValidation(
         validationState.value,
-        authoringValidationFromRun(committedRun.run).validation,
+        authoringValidationFromRun(newCommittedRun.run).validation,
       ),
     });
   }
   const validation = validationState.value;
+  const validationUnavailable = validation === null && editor.validationUnavailable;
   const validationRunId = validation?.validationRunId;
   const replaceValidationRun = useCallback((run: WorkshopAuthorValidationRunTransportV1) => {
     const result = authoringValidationFromRun(run);
@@ -313,6 +329,7 @@ export function AuthoringIssuesProvider({
   const contextValue = useMemo<AuthoringIssuesContextValue>(() => ({
     issues,
     validation,
+    validationUnavailable,
     pollFailure,
     pollFailureDetails,
     retryPoll: validationPoll.retry,
@@ -334,6 +351,7 @@ export function AuthoringIssuesProvider({
     totalFindings,
     validation,
     validationPoll.retry,
+    validationUnavailable,
   ]);
 
   return (

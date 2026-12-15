@@ -6,7 +6,6 @@ import {
 } from '@daoyuan/workshop-governance/identity/domain';
 import {
   listWorkshopPackageGovernanceQuerySchemaV1,
-  workshopPackageGovernanceReadModelSchemaV1,
   type WorkshopPackageGovernanceReadModelV1,
 } from '@daoyuan/workshop-governance/moderation/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
@@ -30,8 +29,7 @@ export function listWorkshopPublishedPackages(
   return runPromise(Effect.gen(function* () {
     requireWorkshopCapability(actor, 'moderate_packages');
     const query = listWorkshopPackageGovernanceQuerySchemaV1.parse(rawQuery);
-    return workshopPackageGovernanceReadModelSchemaV1.parse(
-      (yield* awaitPort(persistence.listPublishedPackages(transaction, query))),
-    );
+    // The persistence adapter validates the read model it builds from rows.
+    return yield* awaitPort(persistence.listPublishedPackages(transaction, query));
   }));
 }

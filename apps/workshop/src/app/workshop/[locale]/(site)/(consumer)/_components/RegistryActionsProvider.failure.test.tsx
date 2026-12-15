@@ -9,6 +9,7 @@ import { registryMessages } from '@daoyuan/registry/messages';
 
 import { createWorkshopConsumerRegistrySession } from '@daoyuan/registry/client/consumer-session';
 import { createWorkshopRegistrySnapshotClient } from '@daoyuan/registry/client';
+import { WorkshopRegistrySnapshotUnavailableError } from '@daoyuan/domain/registry/consumer-failure';
 import { consumerDirectoryPageCodec } from '@daoyuan/registry/domain/public-index-query';
 import { presentWorkshopRegistryFailure } from '@daoyuan/registry/ui/client/registry-failure-presentation';
 import { WorkshopPreviewSessionBoundary } from '@daoyuan/previewer/workshop/session/WorkshopPreviewSession';
@@ -38,9 +39,11 @@ afterEach(() => {
 });
 
 /** Renders the directory over a Registry whose current pointer answers 503, with the console and clipboard captured. */
-function renderUnavailableDirectory({ content, serverReported }: Readonly<{
+function renderUnavailableDirectory({ content, serverReported, notYetValid = false }: Readonly<{
   content: 'missing' | 'server';
   serverReported: boolean;
+  /** The descriptor verified but starts after this device's clock. */
+  notYetValid?: boolean;
 }>) {
   vi.stubEnv('NEXT_PUBLIC_DAOYUAN_WORKSHOP_REGISTRY_BUILD_PUBLIC_KEY_REGISTRY', JSON.stringify({
     schemaVersion: 1,
@@ -54,7 +57,9 @@ function renderUnavailableDirectory({ content, serverReported }: Readonly<{
   const writeText = vi.fn(async (_text: string) => undefined);
   vi.stubGlobal('navigator', { clipboard: { writeText } });
   const session = createWorkshopConsumerRegistrySession({
-    createSnapshotClient: () => createWorkshopRegistrySnapshotClient({
+    createSnapshotClient: () => notYetValid ? {
+      load: () => Promise.reject(new WorkshopRegistrySnapshotUnavailableError('DESCRIPTOR_NOT_YET_VALID')),
+    } : createWorkshopRegistrySnapshotClient({
       currentUrl: 'https://workshop.example/workshop-static/registry/v1/current.json',
       cacheStorage: null,
       fetch: async () => new Response(null, {
@@ -137,4 +142,12 @@ it.each([
   expect(writeText.mock.calls[0]?.[0]).not.toContain('https://');
   expect(log).toHaveBeenCalledTimes(1);
   expect(log.mock.calls[0]?.[0]).toContain(displayedId!);
+});
+
+it.each(['missing', 'server'] as const)('asks to correct the device clock for a not-yet-valid directory with %s content', async (content) => {
+  // #1201: the descriptor was signed after the device's clock, so a reload alone fails again.
+  renderUnavailableDirectory({ content, serverReported: false, notYetValid: true });
+
+  expect(await screen.findAllByText(t('registryClockBehindDescription'), { exact: false }, { timeout: 3_000 })).not.toHaveLength(0);
+  expect(screen.queryByText(t('the_current_directory_expired_or_is_temporarily_unavailable_reload_it_'))).not.toBeInTheDocument();
 });

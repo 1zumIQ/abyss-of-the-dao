@@ -378,7 +378,8 @@ export type WorkshopTavernReadFreshness = 'session' | 'durable';
 export type WorkshopTavernWriteResult = void | 'submitted';
 
 export type WorkshopTavernAdapter = ReadAdapter & Readonly<{
-  createReadScope(options?: Readonly<{ freshness?: WorkshopTavernReadFreshness }>): ReadAdapter;
+  /** An apply can identify its last binding write to the first final read only. */
+  createReadScope(options?: Readonly<{ freshness?: WorkshopTavernReadFreshness; bindingReadback?: object }>): ReadAdapter;
   /** Character Regex writes resolve after the owning host confirms persistence. */
   mutateCharacterRegexes(
     mutation: WorkshopTavernCharacterRegexMutation,
@@ -424,6 +425,8 @@ export type WorkshopTavernAdapter = ReadAdapter & Readonly<{
     expectedBindings: WorkshopTavernCharacterBindings,
     targetBindings: WorkshopTavernCharacterBindings,
     assertCanSubmit?: () => void,
+    /** Opaque per-apply identity. No settings data crosses the bridge. */
+    bindingReadback?: object,
   ): WorkshopTavernAdapterEffect<void>;
   /**
    * Installation maintenance, or null when this adapter cannot inspect.
@@ -1850,9 +1853,9 @@ export function createSillyTavernWorkshopAdapter(
       // A cached controller can still receive a bridge from an older release.
       if (host.createWorkshopReadScope === undefined) return reader;
       // Older bridges ignore the options, which keeps their scopes durable.
-      const scope = host.createWorkshopReadScope(
-        options?.freshness === 'session' ? { freshness: 'session' } : undefined,
-      );
+      const scope = host.createWorkshopReadScope(options?.freshness === 'session'
+        ? { freshness: 'session' }
+        : options?.bindingReadback ? { bindingReadback: options.bindingReadback } : undefined);
       const names = [
         'getCharWorldbookNames',
         'getWorldbookNames',
@@ -2095,6 +2098,7 @@ export function createSillyTavernWorkshopAdapter(
       expectedBindings: WorkshopTavernCharacterBindings,
       targetBindings: WorkshopTavernCharacterBindings,
       assertCanSubmit?: () => void,
+      bindingReadback?: object,
     ): Effect.Effect<void, AdapterFailure> {
       return write('worldbook-bindings', () => (
         host.applyWorldbookWrites?.rebindWorkshopCharacterWorldbooks ?? host.rebindWorkshopCharacterWorldbooks
@@ -2103,6 +2107,7 @@ export function createSillyTavernWorkshopAdapter(
         workshopTavernCharacterBindingsSchema.parse(expectedBindings),
         workshopTavernCharacterBindingsSchema.parse(targetBindings),
         assertCanSubmit,
+        ...(bindingReadback ? [bindingReadback] : []),
       ));
     },
 

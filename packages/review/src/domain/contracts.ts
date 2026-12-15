@@ -45,6 +45,7 @@ const ReviewDecisionSchemaVersion = 1 as const;
 const ReviewFeedbackSchemaVersion = 1 as const;
 
 export const MAX_REVIEW_REASON_CHARS = 4_000;
+export const MAX_REVIEW_FEEDBACK_MESSAGE_CHARS = 1_000;
 export const MAX_REVIEW_NOTE_CHARS = 2_000;
 export const MAX_REVIEW_FEEDBACK_ITEMS = 256;
 export const MAX_REVIEW_QUEUE_PAGE_SIZE = 100;
@@ -67,7 +68,7 @@ export const reviewSubmissionLineageSchemaV1 = z.strictObject({
 });
 
 const reviewFeedbackInputSchemaV1 = z.strictObject({
-  message: workshopNormalizedLabelSchema.max(1_000),
+  message: workshopNormalizedLabelSchema.max(MAX_REVIEW_FEEDBACK_MESSAGE_CHARS),
   locator: validationLocatorSchemaV1,
   relatedLocators: z.array(validationLocatorSchemaV1).max(32).default([]),
 });
@@ -274,11 +275,36 @@ export const reviewQueueLaneCountsSchemaV1 = z.strictObject({
   scripts: reviewCountSchema,
 });
 
+/**
+ * A waiting submission on the page whose stored summary or joined names failed verification. The
+ * desk names it only by its relational identity and offers no review link, so one unverifiable
+ * row neither hides the rest of the page nor disappears from it.
+ */
+export const reviewUnavailableQueueItemSchemaV1 = z.strictObject({
+  submissionId: reviewSubmissionIdSchema,
+  submittedAt: z.iso.datetime({ offset: true }),
+});
+
+/** Bounds a desk page whose rows are split between verified items and unavailable ones. */
+export function refineReviewDeskPageSize(
+  page: Readonly<{ items: readonly unknown[]; unavailable: readonly unknown[] }>,
+  context: z.RefinementCtx,
+): void {
+  if (page.items.length + page.unavailable.length > MAX_REVIEW_QUEUE_PAGE_SIZE) {
+    context.addIssue({
+      code: 'custom',
+      path: ['unavailable'],
+      message: 'A desk page lists at most one page of rows',
+    });
+  }
+}
+
 export const reviewQueueReadModelSchemaV1 = z.object({
   lanes: reviewQueueLaneCountsSchemaV1,
   items: z.array(reviewQueueRowSchemaV1).max(MAX_REVIEW_QUEUE_PAGE_SIZE),
+  unavailable: z.array(reviewUnavailableQueueItemSchemaV1).max(MAX_REVIEW_QUEUE_PAGE_SIZE),
   nextCursor: reviewQueueCursorSchemaV1.nullable(),
-});
+}).superRefine(refineReviewDeskPageSize);
 
 const reviewValidationEvidenceSchemaV1 = z.strictObject({
   isStale: z.boolean(),
@@ -428,6 +454,8 @@ export type ReviewDecisionReadModelV1 = z.infer<typeof reviewDecisionReadModelSc
 export type ListReviewQueueQueryV1 = z.infer<typeof listReviewQueueQuerySchemaV1>;
 export type ReviewQueueItemV1 = z.infer<typeof reviewQueueItemSchemaV1>;
 export type ReviewQueueReadModelV1 = z.infer<typeof reviewQueueReadModelSchemaV1>;
+export type ReviewQueueRowV1 = z.infer<typeof reviewQueueRowSchemaV1>;
+export type ReviewUnavailableQueueItemV1 = z.infer<typeof reviewUnavailableQueueItemSchemaV1>;
 export type SubmissionRejectionReadModelV1 = z.infer<
   typeof submissionRejectionReadModelSchemaV1
 >;

@@ -12,7 +12,7 @@ export const WorkshopModerationHttpErrorSchemaVersion = 1 as const;
 const WorkshopPackageAvailabilityCommandSchemaVersion = 1 as const;
 const WorkshopPackageModerationHttpSchemaVersion = 1 as const;
 const WorkshopModerationAuditSchemaVersion = 1 as const;
-const WORKSHOP_MODERATION_REASON_MAX_LENGTH = 1_000;
+export const WORKSHOP_MODERATION_REASON_MAX_LENGTH = 1_000;
 
 export const workshopModerationPackageRecordIdSchema = z.uuidv7();
 export const workshopModerationMutationIdSchema = z.uuidv7();

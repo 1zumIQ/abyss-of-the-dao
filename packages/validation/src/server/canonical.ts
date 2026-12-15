@@ -28,7 +28,7 @@ import {
   type ValidationExecutionReportDataV1,
   type ValidationSnapshotRelationalLineage,
 } from '@daoyuan/validation/domain';
-import { canonicalJsonIdentity, canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
+import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 import { workshopValidationSnapshots } from '@daoyuan/database/workshop/schema';
 
 import { deepFreeze } from './deep-freeze';
@@ -313,18 +313,22 @@ export function encodeValidationExecutionReport(
   });
 }
 
-/** Verifies the persisted report bytes once; the parsed envelope is not hashed again. */
+/**
+ * Verifies the persisted report bytes once; the parsed envelope is not hashed
+ * again. `payloadBytes` is the length of the verified canonical bytes.
+ */
 export function decodeValidationExecutionReport(
   persisted: unknown,
   expectedReportHash: string,
 ) {
-  const reportHash = canonicalJsonSha256(persisted);
+  const { sha256: reportHash, payloadBytes } = canonicalJsonIdentity(persisted);
   if (!equalHash(reportHash, expectedReportHash)) {
     throw new ValidationCanonicalError('REPORT_HASH_MISMATCH');
   }
   return Object.freeze({
     envelope: deepFreeze(validationExecutionReportCodec.decode(persisted)),
     reportHash,
+    payloadBytes,
   });
 }
 

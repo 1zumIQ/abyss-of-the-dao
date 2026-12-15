@@ -13,6 +13,7 @@ import { saveReadmeSection } from './readme';
 import { FAILURE_ID_HEADER } from '@daoyuan/monitoring/failure-reference';
 import { WORKSHOP_FAILURE_ID_HEADER } from '@daoyuan/workshop-observability/support';
 import { submitDraft } from './release';
+import { messages } from '../messages';
 import {
   presentWorkshopAuthoringFailure,
   WorkshopAuthoringApiError,
@@ -453,20 +454,22 @@ describe('Workshop authoring image upload preflight', () => {
     vi.stubGlobal('XMLHttpRequest', MockXMLHttpRequest);
   }
 
+  const PNG_SIGNATURE = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  const JPEG_SIGNATURE = new Uint8Array([0xff, 0xd8, 0xff, 0xe0]);
+  const WEBP_SIGNATURE = new Uint8Array([0x52, 0x49, 0x46, 0x46, 0x04, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50]);
+
   function validFile(): File {
-    vi.stubGlobal('createImageBitmap', vi.fn().mockResolvedValue({
-      close: vi.fn(),
-      height: 1,
-      width: 1,
-    }));
     return new File(
-      [new Uint8Array([0x89, 0x50, 0x4e, 0x47])],
+      [PNG_SIGNATURE],
       'source.png',
       { type: 'image/png' },
     );
   }
 
-  it('posts the exact file to normalization with the absolute deadline and progress', async () => {
+  // #1208: a browser that cannot decode the image must not block it; the Worker inspects the bytes.
+  it('posts the exact file to normalization with the absolute deadline and progress without decoding it', async () => {
+    const decode = vi.fn().mockRejectedValue(new DOMException('The source image could not be decoded.', 'InvalidStateError'));
+    vi.stubGlobal('createImageBitmap', decode);
     const onProgress = vi.fn();
     installXhr((request) => {
       request.upload.dispatchEvent(progressEvent(2, 4));
@@ -479,7 +482,7 @@ describe('Workshop authoring image upload preflight', () => {
       if (pathname === '/workshop/api/assets/upload-intents') {
         const command = JSON.parse(String(init?.body)) as { data: Record<string, unknown> };
         expect(command.data.declaredMediaType).toBe('image/png');
-        expect(command.data.declaredByteLength).toBe(4);
+        expect(command.data.declaredByteLength).toBe(8);
         return new Response(JSON.stringify(begunEnvelope()), {
           status: 201,
           headers: { 'Content-Type': 'application/json' },
@@ -525,6 +528,7 @@ describe('Workshop authoring image upload preflight', () => {
     expect(xhr?.requestHeaders.get('content-type')).toBe('image/png');
     expect(onProgress).toHaveBeenNthCalledWith(1, 50);
     expect(onProgress).toHaveBeenNthCalledWith(2, 100);
+    expect(decode).not.toHaveBeenCalled();
     expect(fetch.mock.calls.some(([pathname]) => String(pathname).endsWith('/cancel')))
       .toBe(false);
   });
@@ -642,42 +646,123 @@ describe('Workshop authoring image upload preflight', () => {
     expect(MockXMLHttpRequest.instances).toHaveLength(0);
   });
 
-  it('rejects invalid source dimensions before creating an intent or sending bytes', async () => {
-    const close = vi.fn();
-    const decode = vi.fn().mockResolvedValue({
-      close,
-      height: 5_000,
-      width: 8_001,
+  it('surfaces a server dimension rejection once, without attaching or uploading again', async () => {
+    installXhr((request) => {
+      request.status = 422;
+      request.response = {
+        schemaVersion: 1,
+        data: {
+          code: 'SOURCE_PIXEL_LIMIT_EXCEEDED',
+          message: 'Source image must not exceed 40000000 pixels',
+        },
+      };
+      request.dispatchEvent(new Event('load'));
     });
-    vi.stubGlobal('createImageBitmap', decode);
+    const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => {
+      const pathname = String(input);
+      if (pathname === '/workshop/api/assets/upload-intents') {
+        return new Response(JSON.stringify(begunEnvelope()), {
+          status: 201,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (pathname.endsWith('/cancel')) {
+        return new Response(JSON.stringify({
+          schemaVersion: 1,
+          data: { uploadIntentId, status: 'cancelled' },
+        }), {
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      throw new Error(`Unexpected request: ${pathname}`);
+    });
+
+    const failure = await uploadAndAttachImage({
+      draftId,
+      expectedRevision: 7,
+      file: validFile(),
+      operation: { kind: 'create', label: 'Oversized', path: 'assets/oversized.webp' },
+      now: () => uploadStartedAt,
+    }).then(() => null, (error: unknown) => error);
+
+    expect(failure).toMatchObject({ name: 'WorkshopAuthoringApiError', code: 'SOURCE_PIXEL_LIMIT_EXCEEDED', status: 422 });
+    expect(presentWorkshopAuthoringFailure(failure, undefined, 'en')).toBe(messages.en['failure.imageDimensionsInvalid']);
+    expect(MockXMLHttpRequest.instances).toHaveLength(1);
+    expect(fetch.mock.calls.some(([pathname]) => String(pathname).endsWith('/attach'))).toBe(false);
+    expect(fetch.mock.calls.some(([pathname]) => String(pathname).endsWith('/cancel'))).toBe(true);
+  });
+
+  it('stops on an unreadable file before creating an intent, without blaming its dimensions', async () => {
     const fetch = vi.spyOn(globalThis, 'fetch');
-    const file = new File(
-      [new Uint8Array([0x89, 0x50, 0x4e, 0x47])],
-      'oversized.png',
-      { type: 'image/png' },
-    );
+    const file = validFile();
+    vi.spyOn(file, 'slice').mockReturnValue(Object.assign(new Blob([PNG_SIGNATURE]), {
+      arrayBuffer: () => Promise.reject(new DOMException('The file could not be read.', 'NotReadableError')),
+    }));
 
     await expect(uploadAndAttachImage({
       draftId,
       expectedRevision: 7,
       file,
-      operation: {
-        kind: 'create',
-        label: 'Oversized',
-        path: 'assets/oversized.webp',
-      },
-    })).rejects.toMatchObject({ code: 'IMAGE_PIXEL_COUNT_TOO_LARGE', message: 'Images can have up to 40000000 pixels.' });
+      operation: { kind: 'create', label: 'Unreadable', path: 'assets/unreadable.webp' },
+    })).rejects.toMatchObject({ code: 'IMAGE_UNREADABLE' });
 
-    expect(decode).toHaveBeenCalledWith(file);
-    expect(close).toHaveBeenCalledTimes(1);
     expect(fetch).not.toHaveBeenCalled();
   });
 
-  it('rejects an invalid media declaration without decoding or network I/O', async () => {
-    const decode = vi.fn();
-    vi.stubGlobal('createImageBitmap', decode);
+  // #1205: Android pickers can name a PNG `1000000001.jpg`, so the browser labels it image/jpeg.
+  it.each([
+    ['a PNG named .jpg', PNG_SIGNATURE, '1000000001.jpg', 'image/jpeg', 'image/png'],
+    ['a WebP named .jpg', WEBP_SIGNATURE, '1000000001.jpg', 'image/jpeg', 'image/webp'],
+    ['a JPEG named .png', JPEG_SIGNATURE, 'photo.png', 'image/png', 'image/jpeg'],
+    ['a PNG without a type', PNG_SIGNATURE, 'photo', '', 'image/png'],
+    ['a correctly labelled PNG', PNG_SIGNATURE, 'photo.png', 'image/png', 'image/png'],
+  ] as const)('declares the type read from the bytes of %s and sends them unchanged', async (_name, signature, name, label, detected) => {
+    installXhr((request) => {
+      request.status = 200;
+      request.response = normalizedEnvelope;
+      request.dispatchEvent(new Event('load'));
+    });
+    const declared: unknown[] = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (input, init) => {
+      const pathname = String(input);
+      if (pathname === '/workshop/api/assets/upload-intents') {
+        declared.push((JSON.parse(String(init?.body)) as { data: Record<string, unknown> }).data.declaredMediaType);
+        return new Response(JSON.stringify(begunEnvelope()), {
+          status: 201,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (pathname.endsWith('/attach')) {
+        return new Response(JSON.stringify(attachedEnvelope), {
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      throw new Error(`Unexpected request: ${pathname}`);
+    });
+    const file = new File([signature, new Uint8Array(32)], name, { type: label });
+
+    await expect(uploadAndAttachImage({
+      draftId,
+      expectedRevision: 7,
+      file,
+      operation: { kind: 'create', label: 'Source', path: 'assets/source.webp' },
+      now: () => uploadStartedAt,
+    })).resolves.toMatchObject({ attached: attachedEnvelope.data });
+
+    const xhr = MockXMLHttpRequest.instances[0];
+    expect(declared).toEqual([detected]);
+    expect(xhr?.requestHeaders.get('content-type')).toBe(detected);
+    expect(xhr?.body).toBe(file);
+  });
+
+  it.each([
+    ['GIF bytes labelled JPEG', new TextEncoder().encode('GIF89a'), 'image/jpeg'],
+    ['HEIC bytes named .jpg', new Uint8Array([0, 0, 0, 0x18, 0x66, 0x74, 0x79, 0x70, 0x68, 0x65, 0x69, 0x63]), 'image/jpeg'],
+    ['a truncated PNG signature', PNG_SIGNATURE.subarray(0, 4), 'image/png'],
+    ['text labelled GIF', new TextEncoder().encode('not an image'), 'image/gif'],
+  ] as const)('rejects %s by content without network I/O', async (_name, bytes, type) => {
     const fetch = vi.spyOn(globalThis, 'fetch');
-    const file = new File(['not an image'], 'source.gif', { type: 'image/gif' });
+    const file = new File([bytes], 'source.jpg', { type });
 
     await expect(uploadAndAttachImage({
       draftId,
@@ -688,9 +773,8 @@ describe('Workshop authoring image upload preflight', () => {
         label: 'Invalid',
         path: 'assets/invalid.webp',
       },
-    })).rejects.toThrow("Only JPEG, PNG, and WebP images are supported");
+    })).rejects.toMatchObject({ code: 'IMAGE_CONTENT_UNSUPPORTED' });
 
-    expect(decode).not.toHaveBeenCalled();
     expect(fetch).not.toHaveBeenCalled();
   });
 });

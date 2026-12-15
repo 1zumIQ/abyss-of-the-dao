@@ -1,4 +1,5 @@
 'use client';
+import { codePointLimit } from '@daoyuan/ui/code-point-limit';
 import { workshopPackageLocalNameOf } from '@daoyuan/content/workshop-identity';
 import { useRef, useState } from 'react';
 import { v7 as uuidV7 } from 'uuid';
@@ -368,12 +369,12 @@ function WikiEntryEditor({
         >
           <Field>
             <FieldLabel htmlFor="wiki-entry-title">{t('form.title')}</FieldLabel>
-            <Input {...field('title')} maxLength={WIKI_ENTRY_TEXT_LIMITS.title} required />
+            <Input {...field('title')} {...codePointLimit(WIKI_ENTRY_TEXT_LIMITS.title)} required />
           </Field>
           {kind === 'lore' ? (
             <Field>
               <FieldLabel htmlFor="wiki-entry-category">{t('form.category')}</FieldLabel>
-              <Input {...field('category')} maxLength={WIKI_ENTRY_TEXT_LIMITS.name} required />
+              <Input {...field('category')} {...codePointLimit(WIKI_ENTRY_TEXT_LIMITS.name)} required />
             </Field>
           ) : (
             <>
@@ -391,7 +392,7 @@ function WikiEntryEditor({
                         {...input}
                         id={id}
                         list={suggestions.length === 0 ? undefined : `${id}-values`}
-                        maxLength={WIKI_ENTRY_TEXT_LIMITS.title}
+                        {...codePointLimit(WIKI_ENTRY_TEXT_LIMITS.title)}
                       />
                       {suggestions.length === 0 ? null : (
                         <datalist id={`${id}-values`}>
@@ -421,14 +422,14 @@ function WikiEntryEditor({
           </Field>
           <Field>
             <FieldLabel htmlFor="wiki-entry-summary">{t('form.summary')}</FieldLabel>
-            <Textarea {...field('summary')} maxLength={WIKI_ENTRY_TEXT_LIMITS.summary} rows={3} />
+            <Textarea {...field('summary')} {...codePointLimit(WIKI_ENTRY_TEXT_LIMITS.summary)} rows={3} />
           </Field>
           <Field>
             <FieldLabel htmlFor="wiki-entry-body">{t('form.body')}</FieldLabel>
             <Textarea
               {...field('body')}
               className="c-admin-wiki-body"
-              maxLength={WIKI_ENTRY_TEXT_LIMITS.body}
+              {...codePointLimit(WIKI_ENTRY_TEXT_LIMITS.body)}
               rows={24}
             />
             {view.head === null ? null : (

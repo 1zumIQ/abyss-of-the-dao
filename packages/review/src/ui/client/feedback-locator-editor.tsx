@@ -1,4 +1,6 @@
 'use client';
+import { MAX_REVIEW_FEEDBACK_MESSAGE_CHARS } from '@daoyuan/review/domain';
+import { codePointLimit } from '@daoyuan/ui/code-point-limit';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
@@ -233,7 +235,7 @@ export function FeedbackLocatorEditor({
         <FieldLabel htmlFor={`${prefix}-message`}>{translateCopy("feedbacklocatoreditor.issueDescription")}</FieldLabel>
         <Textarea
           id={`${prefix}-message`}
-          maxLength={1_000}
+          {...codePointLimit(MAX_REVIEW_FEEDBACK_MESSAGE_CHARS)}
           onChange={(event) => update({ message: event.currentTarget.value })}
           required
           value={feedback.message}

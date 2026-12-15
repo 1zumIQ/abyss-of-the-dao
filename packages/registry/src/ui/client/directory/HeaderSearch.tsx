@@ -1,5 +1,7 @@
 'use client';
 
+import { MAX_REGISTRY_SEARCH_QUERY_CHARS } from '@daoyuan/registry/domain/search-limits';
+import { codePointLimit } from '@daoyuan/ui/code-point-limit';
 import { publicPageRoute } from '@daoyuan/workshop-client/navigation';
 
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
@@ -34,7 +36,7 @@ function SearchForm({ value = '', type, tag, onSubmit, action = publicPageRoute(
   return (
     <Form action={action} prefetch={false} role="search" className="c-topbar__search" onSubmit={onSubmit}>
       <SearchModeSwitch value={mode} onValueChange={onSearchModeChange ?? setLocalMode} options={getDirectorySearchModes(locale)} />
-      <input key={value} ref={inputRef} type="search" name="query" maxLength={256}
+      <input key={value} ref={inputRef} type="search" name="query" {...codePointLimit(MAX_REGISTRY_SEARCH_QUERY_CHARS)}
         aria-label={translateCopy("searchform.searchPublicContent")} placeholder={mode === 'brief' ? translateCopy("searchform.searchTitlesDescriptionsOrAuthors") : translateCopy("searchform.searchTitlesDescriptionsAuthorsAndEntries")} defaultValue={value} />
       {onClearFilters && hasQuery ? (
         <button type="button" className="c-topbar__search-clear" aria-label={translateCopy("searchform.clearFilters")} title={translateCopy("searchform.clearFilters")}

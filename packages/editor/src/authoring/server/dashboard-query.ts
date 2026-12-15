@@ -365,6 +365,49 @@ function dashboardThumbnailPreview(
   };
 }
 
+/**
+ * Reads card names, and the Draft assets that feed only an editable card's
+ * thumbnail. A Draft whose assets section cannot be decoded loses its
+ * thumbnail rather than the page: only then are editable cards read again,
+ * names together and assets one Draft at a time.
+ */
+const readDashboardCardContent = Effect.fn('editor.dashboard.read-card-content')(function* (
+  transaction: WorkshopDatabaseTransaction,
+  rows: readonly DashboardRow[],
+): Effect.fn.Return<ReadonlyMap<string, AuthoringDraftReadProjection>, unknown> {
+  const draftIds = (editable: boolean) => rows.flatMap((row) => (
+    row.draftId && dashboardUsesDraftAssets(row) === editable ? [row.draftId] : []
+  ));
+  const editableIds = draftIds(true);
+  const readEditable = readAuthoringDraftProjections(
+    transaction,
+    editableIds,
+    { fixed: ['basic', 'assets'] },
+  ).pipe(Effect.catchDefect(() => Effect.gen(function* () {
+    const basics = yield* readAuthoringDraftProjections(transaction, editableIds, { fixed: ['basic'] });
+    const assets = new Map(yield* Effect.forEach(editableIds, (draftId) => readAuthoringDraftProjections(
+      transaction,
+      [draftId],
+      { fixed: ['assets'] },
+    ).pipe(
+      Effect.map((projections) => [draftId, projections.get(draftId)?.assets] as const),
+      // Only this card's thumbnail is unavailable; the editor's Assets section
+      // decodes the same section and fails closed there.
+      Effect.catchDefect(() => Effect.succeed([draftId, undefined] as const)),
+    )));
+    return new Map([...basics].map(([draftId, draft]) => [
+      draftId,
+      { ...draft, assets: assets.get(draftId) },
+    ] as const));
+  })));
+  // Frozen cards render their Submission's assets and never read the Draft's.
+  const [editable, frozen] = yield* Effect.all([
+    readEditable,
+    readAuthoringDraftProjections(transaction, draftIds(false), { fixed: ['basic'] }),
+  ], { concurrency: 'unbounded' });
+  return new Map([...editable, ...frozen]);
+});
+
 function projectDashboardPackage(
   row: DashboardRow,
   actor: WorkshopActor,
@@ -382,7 +425,6 @@ function projectDashboardPackage(
     || row.basePayloadBytes === null
     || !row.draftUpdatedAt
     || !draft?.basic
-    || (dashboardUsesDraftAssets(row) && !draft.assets)
     || draft.revision !== row.revision
   ) {
     return authoringReadIntegrityFailure('Workshop package card lineage is incomplete');
@@ -669,21 +711,13 @@ export function readAuthoringDashboardPage(
       return authoringReadIntegrityFailure('Workshop profile usage ledger is missing');
     }
     const typedRows = rows as readonly DashboardRow[];
-    const draftIds = (selectAssets: boolean) => typedRows.flatMap((row) => (
-      row.draftId && dashboardUsesDraftAssets(row) === selectAssets ? [row.draftId] : []
-    ));
-    // Frozen cards never read their Draft assets, so an undecodable unused
-    // section cannot fail the page.
-    const [withAssets, basicOnly] = yield* Effect.all([
-      readAuthoringDraftProjections(transaction, draftIds(true), { fixed: ['basic', 'assets'] }),
-      readAuthoringDraftProjections(transaction, draftIds(false), { fixed: ['basic'] }),
-    ], { concurrency: 'unbounded' }).pipe(
+    const projected = yield* readDashboardCardContent(transaction, typedRows).pipe(
       Effect.catchDefect(Effect.fail),
-      Effect.catch(() => Effect.sync(() => authoringReadIntegrityFailure(
+      Effect.catch((cause) => Effect.sync(() => authoringReadIntegrityFailure(
         'Workshop package card content projection is invalid',
+        { cause },
       ))),
     );
-    const projected = new Map([...withAssets, ...basicOnly]);
     const packages = typedRows.map((row) => projectDashboardPackage(
       row,
       actor,

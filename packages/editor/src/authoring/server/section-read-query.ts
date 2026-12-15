@@ -48,7 +48,11 @@ import type {
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import { workshopDraftPrivateImageReferences, workshopPrivateImageObjects } from '@daoyuan/database/workshop/schema';
 import { workshopPackageReleaseAssetLineage } from '@daoyuan/database/workshop/schema';
-import { workshopSubmissionPrivateImageReferences } from '@daoyuan/database/workshop/schema';
+import {
+  workshopSubmissionLineage,
+  workshopSubmissionPrivateImageReferences,
+} from '@daoyuan/database/workshop/schema';
+import { decodeFrozenSubmissionAssetEntry } from '@daoyuan/domain/submission/content';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { readRevisionReleaseId } from '@daoyuan/publication/server/publication-evidence';
 import { and, eq, inArray, sql } from 'drizzle-orm';
@@ -196,13 +200,81 @@ export function projectAuthoringStyle(
   };
 }
 
+/**
+ * The asset IDs the frozen Draft's sealed Submission retained, or null while
+ * the Draft is editable. Promotion omits unused images from the Submission,
+ * moves only retained references and queues the rest for cleanup, while the
+ * frozen Draft keeps its full asset list; reads must not resolve the omitted ones.
+ */
+const readSubmittedAssetIds = Effect.fn('editor.read-submitted-asset-ids')(function* (
+  transaction: WorkshopDatabaseTransaction,
+  row: LoadedAuthoringDraftContext['row'],
+  draftAssets: AuthoringDraftData['assets'],
+): Effect.fn.Return<ReadonlySet<string> | null, unknown> {
+  if (row.frozenAt === null) return null;
+  if (
+    row.submissionId === null
+    || row.submissionDraftId !== row.draftId
+    || row.submissionRevision !== row.revision
+  ) {
+    return authoringReadIntegrityFailure('Frozen Workshop Draft is not bound to its Submission');
+  }
+  // Only the asset members of the sealed content, never its entries.
+  const [submission] = yield* awaitPort(transaction.select({
+    schemaVersion: sql<unknown>`${workshopSubmissionLineage.contentEnvelope} -> 'schemaVersion'`,
+    assets: sql<unknown>`${workshopSubmissionLineage.contentEnvelope} #> '{data,assets}'`,
+  }).from(workshopSubmissionLineage).where(and(
+    eq(workshopSubmissionLineage.submissionId, row.submissionId),
+    eq(workshopSubmissionLineage.workItemId, row.workItemId),
+    eq(workshopSubmissionLineage.packageRecordId, row.packageRecordId),
+  )));
+  if (
+    !submission
+    || typeof submission.assets !== 'object'
+    || submission.assets === null
+    || Array.isArray(submission.assets)
+  ) {
+    return authoringReadIntegrityFailure('Workshop Submission assets are missing');
+  }
+  const submitted = Object.entries(submission.assets);
+  for (const [assetId, entry] of submitted) {
+    const decoded = decodeFrozenSubmissionAssetEntry(submission.schemaVersion, entry);
+    const draftAsset = Object.hasOwn(draftAssets, assetId)
+      ? draftAssets[assetId as keyof typeof draftAssets]
+      : undefined;
+    if (
+      !decoded.ok
+      || !draftAsset
+      || decoded.asset.label !== draftAsset.label
+      || decoded.asset.path !== draftAsset.path
+      || decoded.asset.blobId !== draftAsset.blobId
+      || decoded.asset.source.kind !== draftAsset.source.kind
+    ) {
+      return authoringReadIntegrityFailure(
+        'Submitted Workshop asset does not match its frozen Draft identity',
+      );
+    }
+  }
+  return new Set(submitted.map(([assetId]) => assetId));
+});
+
+type AuthoringAssetSelection = (asset: AuthoringDraftData['assets'][string]) => boolean;
+
+const everyAsset: AuthoringAssetSelection = () => true;
+
 const loadAssetDescriptors = Effect.fn('editor.load-asset-descriptors')(function* (
   transaction: WorkshopDatabaseTransaction,
   context: LoadedAuthoringDraftContext,
   draftAssets: AuthoringDraftData['assets'],
+  selected: AuthoringAssetSelection,
 ): Effect.fn.Return<readonly WorkshopAuthoringAssetDescriptorV1[], unknown> {
   const { row } = context;
-  const assets = Object.entries(draftAssets);
+  if (!Object.values(draftAssets).some(selected)) return [];
+  // Submission membership is checked against the complete Draft asset list.
+  const submittedAssetIds = yield* readSubmittedAssetIds(transaction, row, draftAssets);
+  const assets = Object.entries(draftAssets).filter(([assetId, asset]) => (
+    selected(asset) && (submittedAssetIds?.has(assetId) ?? true)
+  ));
   if (assets.length === 0) return [];
 
   const privateObjectIds = assets.flatMap(([, asset]) => (
@@ -423,16 +495,18 @@ const loadAssetDescriptors = Effect.fn('editor.load-asset-descriptors')(function
   }).sort((left, right) => left.path.localeCompare(right.path));
 });
 
+/** The descriptors of the Draft's images, or only of those `selected` accepts. */
 export const projectAuthoringAssets = Effect.fn('editor.project-authoring-assets')(function* (
   transaction: WorkshopDatabaseTransaction,
   context: LoadedAuthoringDraftContext,
   assets: AuthoringDraftData['assets'],
+  selected: AuthoringAssetSelection = everyAsset,
 ) {
   // Descriptors join relational image rows, so this projection keeps its parse.
   return workshopAuthoringAssetsReadModelSchemaV1.parse({
     draftId: context.row.draftId,
     revision: context.row.revision,
-    assets: (yield* loadAssetDescriptors(transaction, context, assets)),
+    assets: (yield* loadAssetDescriptors(transaction, context, assets, selected)),
   });
 });
 

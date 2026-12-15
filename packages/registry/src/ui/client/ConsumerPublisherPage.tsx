@@ -103,7 +103,7 @@ export function ConsumerPublisherPage({ initialProjection, publisherId }: Consum
       : <div className="c-directory__banner c-app-entrance__lead"><h1>{t("publisher_s_packages")}</h1></div>}>
     {page === null ? <ConsumerMissingContent checking={pinned.status === 'loading'} failureReason={pinned.failureReason}
       failureId={pinned.failureId} onRetry={pinned.retry} unavailable={pinned.unavailable} /> : <>
-      <RegistryStatus failureCategory={pinned.failureCategory} failureId={pinned.failureId}
+      <RegistryStatus failureReason={pinned.failureReason} failureId={pinned.failureId}
         interactive={pinned.interactive} onRetry={pinned.retry} status={pinned.status} />
       <ConsumerPackageDirectory status={<DirectoryEntrySearchStatus search={entrySearch} />} items={visibleItems} sort={sort}
         onSortChange={setSort}

@@ -26,7 +26,7 @@ const characterIdArb = fc.oneof(
   fc.string({ unit: 'grapheme', minLength: 1, maxLength: 40 }),
   fc.string({ unit: 'grapheme-ascii', minLength: 1, maxLength: 40 }).map((stem) => `${stem}.png`),
   fc.constant('x'.repeat(WORKSHOP_TAVERN_HOST_IDENTITY_LIMITS.characterId)),
-).filter((value) => value.length <= WORKSHOP_TAVERN_HOST_IDENTITY_LIMITS.characterId
+).filter((value) => Array.from(value).length <= WORKSHOP_TAVERN_HOST_IDENTITY_LIMITS.characterId
   && !/[\p{Cc}\p{Cs}]/u.test(value));
 const uidArb = fc.oneof(fc.nat({ max: 1_000 }), fc.constant(Number.MAX_SAFE_INTEGER));
 

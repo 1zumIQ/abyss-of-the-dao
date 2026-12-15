@@ -414,7 +414,7 @@ const queueQuery = {
 };
 const emptyQueuePage = {
   ok: true as const,
-  value: { lanes: { waiting: 0, overdue: 0, stale: 0, scripts: 0 }, items: [], nextCursor: null },
+  value: { lanes: { waiting: 0, overdue: 0, stale: 0, scripts: 0 }, items: [], unavailable: [], nextCursor: null },
 };
 
 describe('Workshop review operations authorization', () => {
@@ -651,7 +651,7 @@ describe('Workshop review operations authorization', () => {
     const review = service(persistenceMock({
       listDecisions: async (_transaction, query) => {
         seen.push(query.allowedPackageTypes);
-        return { ok: true, value: { items: [], nextCursor: null } };
+        return { ok: true, value: { items: [], unavailable: [], nextCursor: null } };
       },
     }));
     const decisionsQuery = {
@@ -662,7 +662,7 @@ describe('Workshop review operations authorization', () => {
     await expect(review.listDecisions(actor([]), null, decisionsQuery))
       .rejects.toMatchObject({ code: 'REVIEW_FORBIDDEN' });
     await expect(review.listDecisions(actor(['moderator']), null, decisionsQuery))
-      .resolves.toEqual({ allowedPackageTypes: ['mod'], items: [], nextCursor: null });
+      .resolves.toEqual({ allowedPackageTypes: ['mod'], items: [], unavailable: [], nextCursor: null });
     await review.listDecisions(actor(['admin']), null, decisionsQuery);
     expect(seen).toEqual([['mod'], ['mod', 'dlc']]);
   });
@@ -689,6 +689,7 @@ describe('Workshop review operations authorization', () => {
     const dlc = submissionRead({ packageType: 'dlc' });
     const review = service(persistenceMock({
       readSubmission: async () => ({ ok: true, value: dlc }),
+      ...sourceReads(dlc),
     }));
 
     await expect(review.getSubmission(moderator, null, ids.submission))
@@ -697,7 +698,7 @@ describe('Workshop review operations authorization', () => {
       .rejects.toMatchObject({ code: 'SUBMISSION_NOT_FOUND' });
   });
 
-  it('lets an active MOD owner read the frozen rejection reason without review access', async () => {
+  it('lets an active MOD owner read the frozen rejection reason without review access or content', async () => {
     const owner = actor([], { profileId: ids.publisher });
     const source = submissionRead({ ownerProfileId: owner.profileId });
     const decision = reviewDecisionReadModelSchemaV1.parse({
@@ -709,9 +710,9 @@ describe('Workshop review operations authorization', () => {
       ownerProfileId: owner.profileId,
       decision,
     });
-    const review = service(persistenceMock({
-      readSubmission: async () => ({ ok: true, value: rejected }),
-    }));
+    // Only the access and decision reads: any other read would fail the mock.
+    const { readSubmissionAccess, readSubmissionDecision } = sourceReads(rejected);
+    const review = service(persistenceMock({ readSubmissionAccess, readSubmissionDecision }));
 
     await expect(review.getRejection(owner, null, ids.submission)).resolves.toEqual({
       decisionId: decision.decisionId,
@@ -1525,7 +1526,7 @@ describe('Workshop review submission access gate', () => {
     const gate = service(persistenceMock({
       readSubmissionAccess: async () => ({
         ok: true,
-        value: { queueItem: { submissionId, snapshotHash, packageType } },
+        value: { queueItem: { submissionId, snapshotHash, packageType, ownerProfileId: submission.queueItem.ownerProfileId } },
       }),
     }));
     const detail = service(persistenceMock({

@@ -13,9 +13,9 @@ this runbook retains the current build/release commands and compatibility eviden
 
 ## Host and release requirements
 
-- Tavern Helper supplies Zod v4 through the `z` global and Vue 3.5+ in the message
-  iframe. The creator checks these host dependencies at startup; verify them
-  before release.
+- Tavern Helper supplies Vue 3.5+ and Tavern APIs in the message iframe.
+  The creator bundles the workspace Zod so directory and draft limits stay
+  independent of the host's Zod. Card MVU validation still runs in the host.
 - Use `https://daoyuan.mayuworld.com` for Production and
   the private `DAOYUAN_PREVIEW_ORIGIN` for Preview. Current routing belongs to
   [project structure](../architecture/project-structure.md). Historical Workshop
@@ -87,8 +87,8 @@ wrong origin can cause preset handshake timeouts; duplicated editor HTML can cau
 ## Release
 
 The release writes to the target Workshop: run it only with explicit authorization
-for that environment. It uses the operator token (`DAOYUAN_WORKSHOP_OPERATOR_TOKEN`
-or `daoyuan auth login`); `daoyuan auth whoami --target <env>` must report
+for that environment. It uses the [operator credentials for that target](../compose/spec/workshop-cli-operator-authority.md#cli-credential-management).
+`daoyuan auth whoami --target <env>` must report
 `workshop.actor`. Its configured active administrator can maintain the Creator package
 through the normal cross-publisher authoring permissions. Package ownership and quota
 remain with the original author; writes record the operator Profile. Approval uses
