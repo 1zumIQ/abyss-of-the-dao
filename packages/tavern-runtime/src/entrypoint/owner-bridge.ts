@@ -1092,19 +1092,14 @@ const reloadUnlistedWorldbookNames = Effect.fn('tavern.reload-worldbook-names')(
   write: HostOperationScope,
   frame: TavernFrame,
   worldbookNames: readonly string[],
-  readListSettings?: ReturnType<TavernFrame['observeNativeSaves']>['readListSettings'],
 ) {
   if (!frame.has('getWorldbookNames')) return;
-  let settings: unknown;
   for (let reloads = 0; reloads < WORLDBOOK_LIST_RELOADS; reloads += 1) {
     const listed: unknown = frame.readWorldbookNames();
-    if (!Array.isArray(listed) || worldbookNames.every((name) => listed.includes(name))) break;
+    if (!Array.isArray(listed) || worldbookNames.every((name) => listed.includes(name))) return;
     if (!frame.has('updateWorldInfoList')) return;
-    settings = yield* writes.read(write, 'updateWorldInfoList', hostCall(() => (
-      readListSettings ? readListSettings(frame.reloadWorldbookNames) : frame.reloadWorldbookNames()
-    )));
+    yield* writes.read(write, 'updateWorldInfoList', hostCall(() => frame.reloadWorldbookNames()));
   }
-  return settings;
 }, thrownAsFailure);
 
 /**
@@ -1638,20 +1633,15 @@ const rebindWorkshopCharacterWorldbooks = Effect.fn('tavern.rebind-character-wor
           return undefined;
         })),
       );
-      const live = yield* writes.read(write, 'loadCharacterBindingRows', hostCall(() => frame.loadCharacterBindings()));
-      const checkWrites = yield* writes.read(write, 'checkSettingsWrites', hostCall(saves.checkSettingsWrites));
-      const reloaded = yield* reloadUnlistedWorldbookNames(
-        writes, write, frame, targetBindings.additional, saves.readListSettings,
-      );
+      yield* reloadUnlistedWorldbookNames(writes, write, frame, targetBindings.additional);
       assertCanSubmit?.();
-      // Only stock's exact adopted list proves which response was used.
-      // Revision-aware hosts can coalesce a reload with a pre-save request.
-      const settings = isRecord(reloaded) && typeof reloaded.settings === 'string' && reloaded.tauritavern_settings_revision == null
-        && Array.isArray(reloaded.world_names) && reloaded.world_names === live.nativeSetter()?.worldNames
-        ? reloaded
-        : yield* writes.read(
-          write, 'readPersistedSettings', hostCall((signal) => readPersistedTavernSettings(frame, signal)),
-        );
+      const live = yield* writes.read(write, 'loadCharacterBindingRows', hostCall(() => frame.loadCharacterBindings()));
+      // A different tab can save links while the native list is downloading.
+      // Fence this page's writes around a fresh read after the list settles.
+      const checkWrites = yield* writes.read(write, 'checkSettingsWrites', hostCall(saves.checkSettingsWrites));
+      const settings = yield* writes.read(
+        write, 'readPersistedSettings', hostCall((signal) => readPersistedTavernSettings(frame, signal)),
+      );
       // This top-level revision is supplied by the Tauri settings endpoint, outside the user settings JSON.
       const revisionAware = isRecord(settings) && settings.tauritavern_settings_revision != null;
       if (!revisionAware && !slot) {
@@ -1659,9 +1649,7 @@ const rebindWorkshopCharacterWorldbooks = Effect.fn('tavern.rebind-character-wor
         throwMutationConflict('Exclusive access to Tavern settings is unavailable');
       }
       const rows = decodePersistedCharLore(settings);
-      // The native list can change while the cross-tab claim is acquired.
-      const persistedNames = isRecord(settings) && Array.isArray(settings.world_names)
-        ? (settings.world_names as unknown[]).slice() : undefined;
+      const persistedNames = isRecord(settings) ? settings.world_names : undefined;
       const additional = additionalBindingsFromRows(rows, expectedCharacterId);
       if (!sameHostValue(distinctWorldbookNames(additional), expectedBindings.additional)) {
         throwMutationConflict('Workshop character bindings changed');

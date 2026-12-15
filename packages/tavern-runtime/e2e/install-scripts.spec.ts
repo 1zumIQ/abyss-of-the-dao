@@ -331,7 +331,8 @@ test('first installation keeps its scripts and unsaved chat messages through a b
   expect(observed.settings.slice(indexRead)).toEqual([
     '/api/settings/get', // Preflight
     '/api/settings/get', // Last-moment name collision check
-    '/api/settings/get', // Native list reload and binding admission
+    '/api/settings/get', // Native list reload
+    '/api/settings/get', // Fresh links after the list reload, before the whole-file save
     '/api/settings/save',
     '/api/settings/get', // Binding confirmation and final verification
   ]);
