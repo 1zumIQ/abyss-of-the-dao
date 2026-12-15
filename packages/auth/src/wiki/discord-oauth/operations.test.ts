@@ -57,12 +57,14 @@ const external = { create: vi.fn(), claim: vi.fn(), complete: vi.fn(), read: vi.
 const dpop = { create: vi.fn(), claim: vi.fn(), complete: vi.fn(), read: vi.fn(), consume: vi.fn() };
 const embed = { storeOneTimeGrant: vi.fn(), consumeOneTimeGrant: vi.fn() };
 const reportFailure = vi.fn();
+const reportWarning = vi.fn();
 const dependencies = {
   createDpopAttemptRepository: () => dpop,
   createExternalEmbedAttemptRepository: () => external,
   createEmbedGrantRepository: () => embed,
   resolveDpopSubject: () => 'f'.repeat(64),
   reportFailure,
+  reportWarning,
   noStoreHeaders: { 'Cache-Control': 'private, no-store' },
 };
 
@@ -250,8 +252,34 @@ describe('OAuth completion', () => {
     (mode === 'external' ? external : dpop).complete.mockResolvedValueOnce(false);
     const result = await callback(mode, { error: 'access_denied' });
     expect(result.sessionToken).toBeUndefined();
-    expect(reportFailure).toHaveBeenCalledWith(expect.objectContaining({ stage: `${mode}-relay`, reason: 'attempt-unavailable' }), undefined);
+    expect(reportWarning).toHaveBeenCalledWith(expect.objectContaining({
+      stage: `${mode}-relay`, reason: 'attempt-unavailable', attemptState: 'missing',
+    }));
+    expect(reportFailure).not.toHaveBeenCalled();
     expect(await result.response.text()).toContain('失败，请返回原页面');
+  });
+
+  // #1198: an expired or already settled attempt is expected; a refusal the store cannot explain is a failure.
+  it.each([
+    { stored: null, attemptState: 'missing', report: 'warning' },
+    { stored: { status: 'completed' }, attemptState: 'completed', report: 'warning' },
+    { stored: { status: 'started' }, attemptState: 'started', report: 'failure' },
+    { stored: new Error('store unavailable'), attemptState: 'unreadable', report: 'failure' },
+  ] as const)('classifies an unavailable signed-in attempt that reads as $attemptState', async ({ stored, attemptState, report }) => {
+    successfulDiscord();
+    external.complete.mockResolvedValueOnce(false);
+    if (stored instanceof Error) external.read.mockRejectedValueOnce(stored);
+    else external.read.mockResolvedValueOnce(stored);
+    const result = await callback('external', { code: 'private-code' });
+    expect(result.response.status).toBe(400);
+    const facts = expect.objectContaining({ stage: 'external-relay', reason: 'attempt-unavailable', attemptState });
+    if (report === 'warning') {
+      expect(reportWarning).toHaveBeenCalledExactlyOnceWith(facts);
+      expect(reportFailure).not.toHaveBeenCalled();
+    } else {
+      expect(reportFailure).toHaveBeenCalledExactlyOnceWith(facts);
+      expect(reportWarning).not.toHaveBeenCalled();
+    }
   });
 
   it('keeps a completed external relay when the success page fails to render', async () => {

@@ -57,7 +57,7 @@ export function ConsumerExactReleasePage({
     <div data-registry-source={pinned.source}>
       <div className="l-container">
         <RegistryStatus
-          failureCategory={pinned.failureCategory}
+          failureReason={pinned.failureReason}
           failureId={pinned.failureId}
           interactive={pinned.interactive}
           onRetry={pinned.retry}
