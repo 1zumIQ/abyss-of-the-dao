@@ -25,7 +25,7 @@ import {
   readWorkshopModerationQuery,
   respondWorkshopModerationRoute,
   workshopModerationHttpError,
-  workshopModerationJsonResponse,
+  workshopModerationValidatedJsonResponse,
   type WorkshopModerationHandlerDependencies,
 } from './http';
 
@@ -93,7 +93,8 @@ export function createPackageGovernanceHandlers(
         const query = parsePackageGovernanceQuery(request);
         if (!query) return workshopModerationHttpError('INVALID_REQUEST');
         return yield* portStep(() => respondWorkshopModerationRoute('list_published_packages', request, () => runPromise(Effect.gen(function* () {
-          return workshopModerationJsonResponse(
+          // The persistence adapter validated the page it built.
+          return workshopModerationValidatedJsonResponse(
             workshopPackageGovernanceResponseCodec,
             (yield* portStep(() => read(
               request,

@@ -32,7 +32,10 @@ import type {
   WorkshopRequestIdentity,
 } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import { z } from 'zod';
-import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
+import {
+  workshopBrowserJsonResponse,
+  workshopValidatedBrowserJsonResponse,
+} from '@daoyuan/workshop-client/server/browser-json';
 import type { WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';
 import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
@@ -208,14 +211,22 @@ export function respondWorkshopModerationRoute<Result extends Response | null>(
   });
 }
 
+/** The codec validates while it encodes; the response only serializes and bounds the result. */
 export function workshopModerationJsonResponse<Data>(
-  codec: Readonly<{
-    currentSchema: z.ZodType<unknown>;
-    encode: (data: Data) => unknown;
-  }>,
+  codec: Readonly<{ encode: (data: Data) => unknown }>,
   data: Data,
 ): Response {
-  return workshopBrowserJsonResponse(codec.currentSchema, codec.encode(data), {
+  return workshopValidatedBrowserJsonResponse(codec.encode(data), {
+    headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS,
+  });
+}
+
+/** Sends a read model its producer already validated in its codec's current Envelope. */
+export function workshopModerationValidatedJsonResponse<Data>(
+  codec: Readonly<{ schemaVersion: number }>,
+  data: Data,
+): Response {
+  return workshopValidatedBrowserJsonResponse({ schemaVersion: codec.schemaVersion, data }, {
     headers: WORKSHOP_ADMIN_API_NO_STORE_HEADERS,
   });
 }
