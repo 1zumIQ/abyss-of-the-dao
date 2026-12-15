@@ -137,7 +137,7 @@ Another case holds a native chat save carrying a new message across a
 first mixed installation. The verified result does not wait on it. The
 Worldbook binding leaves the character form untouched and the signed scripts
 survive a reload. The first installation checks the
-[four settings reads](../../../docs/compose/spec/workshop-tavern-capture-read-scope.md#freshness)
+[five settings reads](../../../docs/compose/spec/workshop-tavern-capture-read-scope.md#freshness)
 and one settings save. The chat refresh waits for the busy save to settle,
 then repaints the live chat. The next chat save stores the message beside
 a later one
@@ -274,31 +274,25 @@ chat, both install and removal kept the original chat file.
 
 ### Large settings during first binding
 
-A follow-up on Windows 11 used the same Node, SillyTavern, Helper and Edge
+A Windows 11 comparison used the same Node, SillyTavern, Helper and Edge
 versions, direct Node launch and a separate browser profile per run. A local
-signed mixed package changed a Worldbook, a scoped Regex and a script. The
-20.9 MB card ran 13 scripts with MVU ready. The settings files grew through
-image data in global variables. A separate profile kept the small settings
-file and added presets. No CPU quota, response delay or browser request
-interception was used.
+signed package changed a Worldbook, a scoped Regex and a script. The 20.9 MB
+card ran 13 scripts with MVU ready. Image data in global variables increased
+the settings size. No CPU quota, response delay or request interception was
+used. Each row reports the mean of two pairs in opposite orders.
 
-| Settings response | First install at `e0064ad6a` | With shared reads and in-memory repaint |
+| Settings response | First install at `e0064ad6a` | With shared post-save verification and in-memory repaint |
 | --- | ---: | ---: |
-| 4.21 MB | 8.63 s | 8.36 s |
-| 129.25 MB | 17.45 s | 15.42 s |
-| 256.96 MB | 26.64 s | 22.27 s |
-| 141.43 MB from a preset-heavy profile | 19.65 s | 15.68 s |
+| 129.25 MB | 17.76 s | 16.84 s |
+| 256.96 MB | 26.59 s | 24.43 s |
 
-The two global-variable profiles report the mean of two runs in opposite
-orders. The others are individual observations. The operation times exclude
-post-result observation windows. Counting delayed saves as well, installation
-went from six settings reads and two saves to four reads and one save.
-Removal kept its two reads and dropped its one save. The authorized chat and
-Regex panel updated without a chat load. A separate 256 MB run used the
-Scripts bootstrap, a separately built controller and the browser bridge
-in a cross-origin test page. It confirmed the same request counts and
-completed installation in 26.40 s before and 22.90 s after the change.
-These runs did not reproduce the reported 30-second timeout on a single read.
+The operation times exclude the observation window for deferred saves.
+Counting those saves, installation went from six settings reads and two
+saves to five reads and one save. After the native list refresh the owner
+still reads settings independently to catch links saved by another tab.
+The first final capture reuses only the post-save settings read. Removal
+kept its two reads and dropped its one save. The authorized chat and Regex
+panel updated without a chat load. No individual read reached 30 seconds.
 
 ### Frame startup regressions
 

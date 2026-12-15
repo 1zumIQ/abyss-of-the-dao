@@ -28,22 +28,23 @@ Every read resolves the current character from the loaded session, so a missing 
 
 Session values describe what this Tavern page uses. They are not durable evidence. Unsaved bindings, duplicate or malformed `charLore` records, unsaved Regex edits, and changes from another tab or device stay invisible until a durable scope reads persistence. Durable scopes keep rejecting those disagreements. A current owner exposes the optional live `applyWorldbookWrites` capability, which the adapter selects for apply Worldbook writes. Those writes carry the preflight capture's expected state instead of opening owner read scopes: a managed replacement gets the captured `rawFingerprint`, while an enabled-state switch parses its serialized raw JSON, applies the `disable` changes to the whole raw book and preserves fields Workshop does not model. Existing-book replacements rely on the durable preflight and final comparison. Before creating a managed book, the writer rereads the durable name index to reject names that differ only by case or accents. Character Regex and script writers keep their dedicated durable activation checks. An older adapter keeps its uncached owner reads, last-moment preconditions and durable confirmation.
 
-On a stock first install with a new book, four settings reads cover six checks.
+On a stock first install with a new book, five settings reads cover six checks.
 
 | Read | Purpose |
 | --- | --- |
 | Durable preflight | Compare the current bindings and index with the prepared plan before any write. |
 | Before creation | Reject a name collision introduced during the intervening character and primary-book writes. The native edit endpoint can overwrite a file. |
-| After creation | Reload the page's Worldbook list and check persisted bindings against the live rows before submission. |
+| After creation | Reload the page's Worldbook list so the native UI can select the new book. |
+| Before binding | Read settings again and check every persisted binding against the live rows before the whole-file save. |
 | After the settings save | Confirm the target and the other characters' rows. These settings begin the final durable capture. |
 
-The binding step owns the list refresh when a new name is missing. The page
-observer watches only the settings request started synchronously by that
-refresh. It uses the JSON the host reads once, without a second response
-body. Reuse requires the exact returned names array in the active World Info
-module and a quiet write generation. A copied or stale list, an unobserved
-request or a revision-aware host keeps the independent admission read. A stale
+The binding step refreshes the list when a new name is missing. A stale
 list can still trigger a [second lookup](./tavern-runtime-host-operations.md#tavern-frame).
+Another tab can save links through the native UI while the list downloads.
+Those saves bypass this page's observer and the Workshop reservation. After
+the reload, the owner starts a new write check and reads settings independently.
+A local save that finished during the refresh is part of that fresh snapshot.
+A pending save or one that overlaps the read still blocks a stock binding.
 Standalone creation and hosts without a list reader keep the best-effort refresh.
 
 Binding is the last apply write. Only its matching post-save read with a

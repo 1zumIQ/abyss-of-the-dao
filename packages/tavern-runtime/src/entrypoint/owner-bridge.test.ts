@@ -297,6 +297,48 @@ function settingsTab(file: { json: string; indexedDB: IDBFactory }, name: string
 describe('native whole-file settings saves', () => {
   const file = () => ({ json: JSON.stringify({ world_info_settings: { world_info: {} } }), indexedDB: new IDBFactory() });
 
+  function unlistedBook(disk: ReturnType<typeof file>, duringReload: () => Promise<void>) {
+    const tab = settingsTab(disk, 'A');
+    const { host } = tab;
+    host.page.listedWorldbooks = [];
+    host.context.menuType = 'character_edit';
+    const load = host.loadWorldInfoModule;
+    host.loadWorldInfoModule = async () => ({
+      ...await load(),
+      get world_names() { return host.page.listedWorldbooks; },
+      charSetAuxWorlds: (_key: string, additional: string[]) => {
+        tab.setRows({ additional });
+        return tab.save();
+      },
+    });
+    const respond = host.hooks.respond!;
+    host.hooks.respond = request => request.pathname === '/api/settings/get'
+      ? jsonResponse({ settings: disk.json, world_names: ['Book A'] }) : respond(request);
+    host.hooks.reloadWorldbookList = async () => {
+      const response = await host.window.fetch('/api/settings/get', { method: 'POST' });
+      await duringReload();
+      host.page.listedWorldbooks = (await response.json() as { world_names: string[] }).world_names;
+    };
+    return tab;
+  }
+
+  it.each(['A', 'B'])('preserves links another tab saves for %s during the native list refresh', async name => {
+    const disk = file();
+    const other = settingsTab(disk, name);
+    other.live.charLore = [{ name, extraBooks: ['Private notes'] }];
+    const tab = unlistedBook(disk, () => other.save());
+
+    await expect(tab.bind(tab.writers('apply'))).rejects.toMatchObject(MUTATION_CONFLICT);
+    expect(tab.host.requestPaths()).not.toContain('/api/settings/save');
+    expect(await tab.saved()).toEqual([{ name, extraBooks: ['Private notes'] }]);
+  });
+
+  it('admits a binding after an unrelated settings save finishes during the list refresh', async () => {
+    const tab = unlistedBook(file(), () => tab.save());
+    await tab.bind(tab.writers('apply'));
+    expect(await tab.saved()).toEqual([{ name: 'A', extraBooks: ['Book A'] }]);
+  });
+
   it.each(['none', 'settings', 'delete'])('uses a binding confirmation once, with intervening write %s', async change => {
     const tab = settingsTab(file(), 'A');
     const bridge = tab.writers();
@@ -418,18 +460,20 @@ describe('native whole-file settings saves', () => {
     expect(tab.host.requestPaths().filter(path => path === '/api/settings/save')).toHaveLength(2);
   });
 
-  it('refuses a settings POST dispatched during the final settings read', async () => {
+  it.each(['pending', 'finished'])('refuses a %s save that overlapped the pre-binding read', async state => {
     const tab = settingsTab(file(), 'A');
     const writers = tab.writers();
     const respond = tab.host.hooks.respond!;
     const delivery = gate();
     let old!: Promise<void>;
-    tab.host.hooks.respond = request => {
+    tab.host.hooks.respond = async request => {
+      const response = respond(request);
       if (request.pathname === '/api/settings/get') {
-        tab.holdDelivery(delivery.promise);
+        if (state === 'pending') tab.holdDelivery(delivery.promise);
         old = tab.save();
+        if (state === 'finished') await old;
       }
-      return respond(request);
+      return response!;
     };
     await expect(tab.bind(writers)).rejects.toMatchObject(MUTATION_CONFLICT);
     expect(tab.setRows).not.toHaveBeenCalled();
@@ -1414,45 +1458,6 @@ describe('Workshop Tavern lifecycle bridge', () => {
     await rebind(ownerBridge(host));
     expect(host.writesOf('setCurrentCharLorebooks')).toEqual([[{ additional: targetBindings.additional }]]);
     expect(host.persistedAdditional()).toEqual(targetBindings.additional);
-  });
-
-  it('admits a binding against the fresh settings the native list reload actually installed', async () => {
-    const { host } = nativeBindingsHost();
-    host.page.listedWorldbooks = ['Existing'];
-    host.hooks.respond = request => ({ ...jsonResponse(structuredClone(host.persisted(request))), status: 200 });
-    host.hooks.reloadWorldbookList = async () => {
-      const response = await host.window.fetch('/api/settings/get', { method: 'POST', body: '{}' });
-      const data = await response.json() as { world_names: string[] };
-      host.page.listedWorldbooks = data.world_names;
-    };
-
-    await rebind(writersOf(host, 'apply'));
-
-    expect(host.persistedAdditional()).toEqual(targetBindings.additional);
-    // One native reload before submission and one independent read after save.
-    expect(host.requestPaths()).toEqual(['/api/settings/get', '/api/settings/get']);
-  });
-
-  it.each(['replaced', 'names-only', 'revision-aware'])('rechecks stale links after a %s list response', async kind => {
-    const { host, set } = nativeBindingsHost();
-    host.page.listedWorldbooks = ['Existing'];
-    host.hooks.respond = request => {
-      const data = structuredClone(host.persisted(request)) as Record<string, unknown>;
-      if (kind === 'revision-aware') data.tauritavern_settings_revision = { token: 'base' };
-      if (kind === 'names-only' && host.requests.length === 1) delete data.settings;
-      return { ...jsonResponse(data), status: 200 };
-    };
-    host.hooks.reloadWorldbookList = async () => {
-      const response = await host.window.fetch('/api/settings/get', { method: 'POST', body: '{}' });
-      const data = await response.json() as { world_names: string[] };
-      host.page.listedWorldbooks = kind === 'replaced' ? [...data.world_names] : data.world_names;
-      // A competing tab saved new links after this response began.
-      host.setPersistedAdditional(['Other']);
-    };
-
-    await expect(rebind(writersOf(host, 'apply'))).rejects.toMatchObject(MUTATION_CONFLICT);
-    expect(set).not.toHaveBeenCalled();
-    expect(host.persistedAdditional()).toEqual(['Other']);
   });
 
   it('keeps the links of a card selected while the host Worldbook list reloads', async () => {
