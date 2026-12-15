@@ -6,19 +6,49 @@ import { WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES } from '@daoyuan/domain/assets';
 import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import { assetPathSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 
-/** Supported image types are shared by file-input accept, drag-and-drop, and paste. */
-export const WORKSHOP_IMAGE_ACCEPT = WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES.join(',');
+/**
+ * Shared by file-input accept, drag-and-drop, and paste. The extensions let
+ * pickers offer files whose MIME type the platform doesn't know.
+ */
+export const WORKSHOP_IMAGE_ACCEPT = [
+  ...WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES,
+  '.jpg',
+  '.jpeg',
+  '.png',
+  '.webp',
+].join(',');
 
-const ACCEPTED_TYPES: ReadonlySet<string> = new Set(WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES);
+/**
+ * `File.type` is only a label from the file name or the picker, so it only
+ * ranks candidates: the upload reads the bytes and decides. Non-standard
+ * aliases of the supported types still count as labelled images.
+ */
+const LABELLED_IMAGE_TYPES: ReadonlySet<string> = new Set([
+  ...WORKSHOP_SOURCE_IMAGE_MEDIA_TYPES,
+  'image/jpg',
+  'image/pjpeg',
+  'image/x-png',
+]);
 
-/** Select the first supported image from a file list, DataTransfer, or clipboardData. Process one image at a time and ignore unsupported types. */
+/** Platforms report these when they can't tell; the bytes may still be a supported image. */
+const UNLABELLED_TYPES: ReadonlySet<string> = new Set(['', 'application/octet-stream']);
+
+/**
+ * Select one image from a file list, DataTransfer, or clipboardData: the first
+ * file labelled as a supported image, else the first file with no usable label.
+ * Files labelled as another format (GIF, SVG, text) are ignored.
+ */
 export function pickImageFile(files: ArrayLike<File> | null | undefined): File | null {
   if (!files) return null;
+  let unlabelled: File | null = null;
   for (let index = 0; index < files.length; index += 1) {
     const file = files[index];
-    if (file && ACCEPTED_TYPES.has(file.type)) return file;
+    if (!file) continue;
+    const type = file.type.toLowerCase();
+    if (LABELLED_IMAGE_TYPES.has(type)) return file;
+    if (unlabelled === null && UNLABELLED_TYPES.has(type)) unlabelled = file;
   }
-  return null;
+  return unlabelled;
 }
 
 export function formatBytes(value: number): string {

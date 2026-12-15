@@ -5,6 +5,7 @@ import {
   WORKSHOP_SOURCE_IMAGE_MAX_EDGE,
   WORKSHOP_SOURCE_IMAGE_MAX_PIXELS,
   WorkshopImageError,
+  detectWorkshopSourceImageMediaType,
   workshopSourceImageMediaTypeSchema,
   type WorkshopSourceImageMediaType,
 } from '@daoyuan/domain/assets';
@@ -13,34 +14,8 @@ import type { NormalizeWorkshopImageInput } from './image-normalizer-contract';
 export const WORKSHOP_IMAGE_NORMALIZATION_COMPUTE_DEADLINE_MS = 45_000;
 
 export function readWorkshopImageSignature(bytes: Uint8Array): WorkshopSourceImageMediaType {
-  if (
-    bytes.byteLength >= 3
-    && bytes[0] === 0xff
-    && bytes[1] === 0xd8
-    && bytes[2] === 0xff
-  ) return 'image/jpeg';
-  if (
-    bytes.byteLength >= 8
-    && bytes[0] === 0x89
-    && bytes[1] === 0x50
-    && bytes[2] === 0x4e
-    && bytes[3] === 0x47
-    && bytes[4] === 0x0d
-    && bytes[5] === 0x0a
-    && bytes[6] === 0x1a
-    && bytes[7] === 0x0a
-  ) return 'image/png';
-  if (
-    bytes.byteLength >= 12
-    && bytes[0] === 0x52
-    && bytes[1] === 0x49
-    && bytes[2] === 0x46
-    && bytes[3] === 0x46
-    && bytes[8] === 0x57
-    && bytes[9] === 0x45
-    && bytes[10] === 0x42
-    && bytes[11] === 0x50
-  ) return 'image/webp';
+  const detected = detectWorkshopSourceImageMediaType(bytes);
+  if (detected !== null) return detected;
   throw new WorkshopImageError(
     'SOURCE_DECODE_FAILED',
     'Source image signature must be JPEG, PNG, or WebP',
@@ -65,10 +40,12 @@ export function requireWorkshopImageInput(input: NormalizeWorkshopImageInput): W
       `Source image must not exceed ${WORKSHOP_RAW_IMAGE_MAX_BYTES} bytes`,
     );
   }
-  if (readWorkshopImageSignature(input.bytes) !== mediaType.data) {
+  const detected = readWorkshopImageSignature(input.bytes);
+  if (detected !== mediaType.data) {
+    // Both values come from the three-member allowlist, so the log stays bounded.
     throw new WorkshopImageError(
       'SOURCE_MEDIA_TYPE_MISMATCH',
-      'Declared source media type does not match the image signature',
+      `Declared source media type ${mediaType.data} does not match the ${detected} image signature`,
     );
   }
   return mediaType.data;

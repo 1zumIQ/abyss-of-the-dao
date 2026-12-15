@@ -19,12 +19,21 @@ describe('pickImageFile', () => {
     expect(pickImageFile([])).toBeNull();
   });
 
-  it('accepts jpeg, png, and webp only', () => {
+  it('accepts jpeg, png, and webp labels and their aliases, and ignores other formats', () => {
     expect(pickImageFile([fakeFile('image/jpeg')])?.type).toBe('image/jpeg');
     expect(pickImageFile([fakeFile('image/png')])?.type).toBe('image/png');
     expect(pickImageFile([fakeFile('image/webp')])?.type).toBe('image/webp');
+    expect(pickImageFile([fakeFile('image/jpg')])?.type).toBe('image/jpg');
+    expect(pickImageFile([fakeFile('IMAGE/PNG')])?.type).toBe('IMAGE/PNG');
     expect(pickImageFile([fakeFile('image/gif')])).toBeNull();
     expect(pickImageFile([fakeFile('image/svg+xml')])).toBeNull();
+  });
+
+  // The upload reads the bytes, so a file the platform could not label still reaches it.
+  it('falls back to an unlabelled file only when no file is labelled as a supported image', () => {
+    expect(pickImageFile([fakeFile('', 'photo')])?.name).toBe('photo');
+    expect(pickImageFile([fakeFile('application/octet-stream', 'photo.bin')])?.name).toBe('photo.bin');
+    expect(pickImageFile([fakeFile('', 'unknown'), fakeFile('image/png', 'labelled')])?.name).toBe('labelled');
   });
 
   it('picks the first supported file, matching the single-file upload flow', () => {
