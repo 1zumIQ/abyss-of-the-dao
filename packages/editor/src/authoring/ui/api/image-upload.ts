@@ -17,11 +17,11 @@ import {
   cancelledImageUploadSchemaV1,
   normalizedImageUploadSchemaV1,
   WORKSHOP_RAW_IMAGE_MAX_BYTES,
-  WORKSHOP_SOURCE_IMAGE_MAX_EDGE,
-  WORKSHOP_SOURCE_IMAGE_MAX_PIXELS,
-  workshopSourceImageMediaTypeSchema,
+  detectWorkshopSourceImageMediaType,
+  WORKSHOP_SOURCE_IMAGE_SIGNATURE_BYTE_LENGTH,
   type AttachedNormalizedImageV1,
   type NormalizedImageUploadV1,
+  type WorkshopSourceImageMediaType,
 } from '@daoyuan/domain/assets';
 
 import {
@@ -61,31 +61,36 @@ function cancelImageUploadBestEffort(uploadIntentId: string): Effect.Effect<void
   ));
 }
 
-/** Early browser feedback; the Worker inspects the uploaded bytes authoritatively. */
+/**
+ * Early browser feedback from the size and the file's magic number only. The
+ * Worker inspects the uploaded bytes authoritatively, dimensions included, so
+ * the browser never decodes the image: a decoder that rejects a readable file
+ * would otherwise block it before the server could look (#1208).
+ * `File.type` comes from the file name or the picker (Android pickers can label
+ * a PNG `.jpg`), so it is never trusted: the detected type is what the intent
+ * and request declare.
+ */
 const validateSourceImageBeforeUpload = Effect.fn('editor.authoring.validate-source-image-before-upload')(function* (file: File) {
   if (file.size <= 0) return yield* Effect.fail(new WorkshopAuthoringValidationError('IMAGE_EMPTY'));
   if (file.size > WORKSHOP_RAW_IMAGE_MAX_BYTES) {
     return yield* Effect.fail(new WorkshopAuthoringValidationError('IMAGE_TOO_LARGE'));
   }
-  if (!workshopSourceImageMediaTypeSchema.safeParse(file.type).success) {
-    return yield* Effect.fail(new WorkshopAuthoringValidationError('IMAGE_TYPE_UNSUPPORTED'));
+  const head = yield* portStep(() => file.slice(0, WORKSHOP_SOURCE_IMAGE_SIGNATURE_BYTE_LENGTH).arrayBuffer()).pipe(
+    Effect.mapError((error) => (
+      new WorkshopAuthoringValidationError('IMAGE_UNREADABLE', undefined, { cause: error })
+    )),
+  );
+  const mediaType = detectWorkshopSourceImageMediaType(new Uint8Array(head));
+  if (mediaType === null) {
+    return yield* Effect.fail(new WorkshopAuthoringValidationError('IMAGE_CONTENT_UNSUPPORTED'));
   }
-  const bitmap = yield* portStep(() => createImageBitmap(file)).pipe(Effect.mapError((error) => (
-    new WorkshopAuthoringValidationError('IMAGE_DIMENSIONS_UNREADABLE', undefined, { cause: error })
-  )));
-  const { width, height } = bitmap;
-  bitmap.close();
-  if (width > WORKSHOP_SOURCE_IMAGE_MAX_EDGE || height > WORKSHOP_SOURCE_IMAGE_MAX_EDGE) {
-    return yield* Effect.fail(new WorkshopAuthoringValidationError('IMAGE_EDGE_TOO_LARGE'));
-  }
-  if (width * height > WORKSHOP_SOURCE_IMAGE_MAX_PIXELS) {
-    return yield* Effect.fail(new WorkshopAuthoringValidationError('IMAGE_PIXEL_COUNT_TOO_LARGE'));
-  }
+  return mediaType;
 });
 
 function normalizeImageUpload(
   pathname: string,
   file: File,
+  mediaType: WorkshopSourceImageMediaType,
   deadlineAt: string,
   onProgress: ((percentage: number) => void) | undefined,
   now: () => number,
@@ -111,7 +116,7 @@ function normalizeImageUpload(
     request.withCredentials = true;
     request.timeout = Math.max(1, Math.floor(remainingMs));
     request.responseType = 'json';
-    request.setRequestHeader('Content-Type', file.type);
+    request.setRequestHeader('Content-Type', mediaType);
     request.upload.addEventListener('progress', (event) => {
       if (event.lengthComputable && event.total > 0) {
         onProgress?.(Math.min(100, (event.loaded / event.total) * 100));
@@ -179,7 +184,7 @@ export function uploadAndAttachImage(input: ImageUploadInput): Promise<ImageUplo
 }
 
 const uploadAndAttach = Effect.fn('editor.authoring.upload-and-attach-image')(function* (input: ImageUploadInput) {
-  yield* validateSourceImageBeforeUpload(input.file);
+  const mediaType = yield* validateSourceImageBeforeUpload(input.file);
   const clientRequestId = uuidV7();
   const begun = yield* recordImageUploadFailureStep('begin_image_upload', portStep(() => requestEnvelope(
     '/workshop/api/assets/upload-intents',
@@ -190,7 +195,7 @@ const uploadAndAttach = Effect.fn('editor.authoring.upload-and-attach-image')(fu
         draftId: input.draftId,
         clientRequestId,
         declaredByteLength: input.file.size,
-        declaredMediaType: input.file.type,
+        declaredMediaType: mediaType,
       },
     }),
   )));
@@ -198,6 +203,7 @@ const uploadAndAttach = Effect.fn('editor.authoring.upload-and-attach-image')(fu
     const normalized = yield* recordImageUploadFailureStep('normalize_image_upload', Effect.suspend(() => normalizeImageUpload(
       `/workshop/api/assets/upload-intents/${encoded(begun.data.uploadIntentId)}/normalize`,
       input.file,
+      mediaType,
       begun.data.uploadDeadlineAt,
       input.onProgress,
       input.now ?? Date.now,
