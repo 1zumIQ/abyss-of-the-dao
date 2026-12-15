@@ -12,4 +12,13 @@ describe('Registry verification failure guidance', () => {
       expect(message).not.toMatch(/content validation failed|trust configuration mismatch/iu);
     },
   );
+
+  it('asks for a clock correction when a signed descriptor has not started for this device', () => {
+    // #1201: Production devices whose clock ran a day behind rejected every newly signed directory.
+    const { category, title, description } = presentWorkshopRegistryFailure('DESCRIPTOR_NOT_YET_VALID', 'en');
+
+    expect(category).toBe('freshness');
+    expect(`${title}. ${description}`).toMatch(/date and time/u);
+    expect(presentWorkshopRegistryFailure('DESCRIPTOR_EXPIRED', 'en').title).not.toMatch(/date and time/u);
+  });
 });
