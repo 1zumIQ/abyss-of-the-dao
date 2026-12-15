@@ -3,11 +3,16 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { createHash } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import { workshopModerationAuditCodec } from '@daoyuan/workshop-governance/moderation/domain';
+import {
+  workshopModerationAuditCodec,
+  workshopPackageGovernanceItemSchemaV1,
+  workshopPackageGovernanceReadModelSchemaV1,
+  workshopPackageGovernanceResponseCodec,
+} from '@daoyuan/workshop-governance/moderation/domain';
 import {
   registrySnapshotPublicationSourceCodec,
 } from '@daoyuan/registry/domain/snapshot-publication';
@@ -37,6 +42,7 @@ import {
   restoreWorkshopPackage,
   softDeleteWorkshopPackage,
 } from './moderation-commands';
+import { workshopModerationValidatedJsonResponse } from './http';
 
 const ids = {
   owner: '019b1022-8a8e-7a86-96e8-3d458ac39101',
@@ -780,6 +786,33 @@ describe('Drizzle Workshop moderation persistence', () => {
         },
       })
     ))).rejects.toMatchObject({ code: 'PACKAGE_STATE_CONFLICT' });
+  });
+
+  it('validates a listed page once from its rows to the response', async () => {
+    const pageParse = vi.spyOn(workshopPackageGovernanceReadModelSchemaV1, 'parse');
+    const itemParse = vi.spyOn(workshopPackageGovernanceItemSchemaV1, 'parse');
+    const envelopeParse = vi.spyOn(workshopPackageGovernanceResponseCodec.currentSchema, 'parse');
+    try {
+      const page = await inTransaction((transaction) => listWorkshopPublishedPackages(moderator, transaction, {
+        search: '', packageType: 'all', deletion: 'all', cursor: null, limit: 1,
+      }));
+      const response = workshopModerationValidatedJsonResponse(workshopPackageGovernanceResponseCodec, page);
+      await expect(response.json()).resolves.toEqual({
+        schemaVersion: 1,
+        data: {
+          items: [expect.objectContaining({
+            packageRecordId: ids.dlcPackage,
+            availability: 'available',
+            availabilityRevision: 0,
+            availabilityUpdatedAt: '2026-07-19T01:00:00.000Z',
+          })],
+          nextCursor: { firstPublishedAt: page.items[0]!.firstPublishedAt, packageId: dlcPackageId },
+        },
+      });
+      expect([pageParse, itemParse, envelopeParse].map((spy) => spy.mock.calls.length)).toEqual([1, 0, 0]);
+    } finally {
+      vi.restoreAllMocks();
+    }
   });
 
   it('names works by their latest release and publisher and searches those names', async () => {
