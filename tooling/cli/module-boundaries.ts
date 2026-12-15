@@ -2,6 +2,9 @@ import type { WorkspaceBoundaries } from '../../tooling/verification/module-boun
 
 export default {
   packageEntries: { runtimeKind: 'build', grouping: 'file' },
+  privateAreas: [
+    { id: 'cli.sentry-lookup', sourceRoot: 'tooling/cli/src/sentry-lookup.ts', runtimeKind: 'build' },
+  ],
   allowedEdges: {
     'cli.command': ['effect-kit.ports'],
     'cli.credentials': ['cli.operation', 'cli.target', 'effect-kit.ports'],
