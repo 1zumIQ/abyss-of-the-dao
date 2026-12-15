@@ -1,6 +1,6 @@
 ---
 name: daoyuan-start
-description: Start DaoYuan development services, wait for readiness and inspect logs. Use as the Codex Cloud Start Skill or whenever an agent needs to run the project.
+description: Start DaoYuan development services, check readiness, inspect logs or query Sentry issues in a local checkout, Codex Cloud or Claude Code Cloud.
 ---
 
 # Start DaoYuan
@@ -8,6 +8,9 @@ description: Start DaoYuan development services, wait for readiness and inspect 
 Run from the repository root. Follow the
 [local development guide](../../../README.md#local-development); in a cloud task,
 also follow the [cloud runbook](../../../docs/operations/cloud-development.md).
+
+For [Sentry issue lookup](#sentry-issue-lookup) alone, install dependencies
+as in step 1 if needed and skip the service launcher.
 
 1. Synchronize the checkout after a repository refresh or dependency change:
 
@@ -55,3 +58,27 @@ also follow the [cloud runbook](../../../docs/operations/cloud-development.md).
 
 Use the README's checks-by-change table for change acceptance. The cloud runbook
 defines the additional cloud smoke test.
+
+## Sentry issue lookup
+
+Use the workspace's `sentry` CLI from the repository root. Set `SENTRY_AUTH_TOKEN`
+in the local root `.env` or the cloud environment. The environment takes
+precedence. The command stops when the token is missing or blank, and forces it
+so a saved CLI login cannot mask missing access or query as another account.
+
+```bash
+node --env-file-if-exists=.env -e '
+if (!process.env.SENTRY_AUTH_TOKEN?.trim()) {
+  console.error("SENTRY_AUTH_TOKEN is missing or blank: report missing Sentry access.");
+  process.exit(1);
+}
+const { status } = require("node:child_process").spawnSync(process.execPath,
+  [require("sentry").getPath(), ...process.argv.slice(1)],
+  { stdio: "inherit", env: { ...process.env, SENTRY_FORCE_ENV_TOKEN: "1" } });
+process.exit(status ?? 1);
+' issue list mayuworld/daoyuan-workshop-preview --limit 5
+```
+
+For Production queries use `mayuworld/daoyuan-workshop`. Keep investigations
+read-only. If authentication fails, report the missing access without
+printing credentials. A DSN only sends events.
