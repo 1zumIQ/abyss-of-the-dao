@@ -3,7 +3,6 @@ import 'server-only';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { workshopAdminSearchPattern } from '@daoyuan/workshop-governance/identity/domain';
 import {
-  workshopPackageGovernanceItemSchemaV1,
   workshopPackageGovernanceReadModelSchemaV1,
 } from '@daoyuan/workshop-governance/moderation/domain';
 import {
@@ -125,7 +124,7 @@ WorkshopPackageGovernancePersistence<WorkshopDatabaseTransaction> {
           if (row.firstPublishedAt === null) {
             throw new TypeError('Published Workshop package governance row is incomplete');
           }
-          return workshopPackageGovernanceItemSchemaV1.parse({
+          return {
             packageRecordId: row.packageRecordId,
             packageId: row.packageId,
             packageType: row.packageType,
@@ -137,9 +136,10 @@ WorkshopPackageGovernancePersistence<WorkshopDatabaseTransaction> {
             availability: row.deletedAt === null ? 'available' : 'withdrawn',
             availabilityRevision: row.availabilityRevision,
             availabilityUpdatedAt: row.availabilityUpdatedAt.toISOString(),
-          });
+          };
         });
         const last = rows.length > query.limit ? items.at(-1) : undefined;
+        // The one validation of this read model; the service and route send it as is.
         return workshopPackageGovernanceReadModelSchemaV1.parse({
           items,
           nextCursor: last ? {

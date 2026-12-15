@@ -7,7 +7,6 @@ import {
   ConsumerPublisherPageFallback,
 } from '@daoyuan/registry/ui/client/ConsumerPublisherPage';
 
-import { consumerPublisherPageCodec } from '@daoyuan/registry/domain/public-index-query';
 import { workshopPublisherPagePath } from '@daoyuan/registry/domain/routes';
 import { messages } from '@/app/workshop/_lib/application-messages';
 import {
@@ -44,7 +43,7 @@ export function generateMetadata({
     const { publisherId, locale: routeLocale } = yield* portStep(() => params);
     const locale = parseLocale(routeLocale) ?? DEFAULT_LOCALE;
     const projection = yield* publisherPageData(publisherId);
-    const { publisher } = consumerPublisherPageCodec.decode(projection).data;
+    const { publisher } = projection.data;
     return createWorkshopPageMetadata(
       {
         publicSiteOrigin: process.env.PUBLIC_SITE_ORIGIN,
