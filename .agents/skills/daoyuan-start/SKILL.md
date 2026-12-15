@@ -63,11 +63,20 @@ defines the additional cloud smoke test.
 
 Use the workspace's `sentry` CLI from the repository root. Set `SENTRY_AUTH_TOKEN`
 in the local root `.env` or the cloud environment. The environment takes
-precedence. Force this token so a saved CLI login cannot mask missing access.
+precedence. The command stops when the token is missing or blank, and forces it
+so a saved CLI login cannot mask missing access or query as another account.
 
 ```bash
-cli=$(pnpm --filter @daoyuan/cli exec node -p "require('sentry').getPath()")
-SENTRY_FORCE_ENV_TOKEN=1 node --env-file-if-exists=.env "$cli" issue list mayuworld/daoyuan-workshop-preview --limit 5
+node --env-file-if-exists=.env -e '
+if (!process.env.SENTRY_AUTH_TOKEN?.trim()) {
+  console.error("SENTRY_AUTH_TOKEN is missing or blank: report missing Sentry access.");
+  process.exit(1);
+}
+const { status } = require("node:child_process").spawnSync(process.execPath,
+  [require("sentry").getPath(), ...process.argv.slice(1)],
+  { stdio: "inherit", env: { ...process.env, SENTRY_FORCE_ENV_TOKEN: "1" } });
+process.exit(status ?? 1);
+' issue list mayuworld/daoyuan-workshop-preview --limit 5
 ```
 
 For Production queries use `mayuworld/daoyuan-workshop`. Keep investigations
