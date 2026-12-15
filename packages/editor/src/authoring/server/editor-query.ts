@@ -125,6 +125,8 @@ type EditorEvidenceRow = Readonly<{
   revisedDecidedAt: Date | null;
   /** The work item holding the package's unpublished quota allocation, if any. */
   allocationWorkItemId: string | null;
+  /** How many assets a frozen Draft's sealed Submission retained; null while editable. */
+  submittedAssetCount: number | null;
 }> & PublicationEvidenceRow & ValidationSnapshotIdentityRow;
 
 type EditorContextRow = DraftContextRow & EditorEvidenceRow;
@@ -501,6 +503,15 @@ const loadEditorEvidence = Effect.fn('editor.load-editor-evidence')(function* (
     revisedDecisionDetailsHash: revisedDecision.detailsHash,
     revisedDecidedAt: revisedDecision.decidedAt,
     allocationWorkItemId: workshopUnpublishedQuotaAllocations.workItemId,
+    // Submission omits unused assets, so the frozen Draft's own count can be larger.
+    submittedAssetCount: sql<number | null>`case
+      when ${workshopAuthoringDrafts.frozenAt} is not null
+        and jsonb_typeof(${workshopSubmissionLineage.contentEnvelope} #> '{data,assets}') = 'object'
+      then (
+        select count(*)::int
+        from jsonb_object_keys(${workshopSubmissionLineage.contentEnvelope} #> '{data,assets}')
+      )
+    end`,
     ...publicationEvidenceSelection(publication, latestAttempt),
   }).from(workshopAuthoringDrafts).innerJoin(
     workshopPackageVersionWorkflows,
@@ -688,7 +699,9 @@ const readEditorShell = Effect.fn('editor.read-editor-shell')(function* (
       dependencyCount: summary.dependencyCount,
       conflictCount: summary.conflictCount,
       entryCount: summary.entryCount,
-      assetCount: summary.assetCount,
+      assetCount: row.frozenAt === null
+        ? summary.assetCount
+        : row.submittedAssetCount ?? integrityFailure('Workshop Submission assets are missing'),
       styleCount: summary.styleCount,
       hasReadme: summary.hasReadme,
     },
