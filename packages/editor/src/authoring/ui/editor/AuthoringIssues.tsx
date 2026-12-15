@@ -56,6 +56,8 @@ export type AuthoringIssue = Readonly<{
 export type AuthoringIssuesContextValue = Readonly<{
   issues: readonly AuthoringIssue[];
   validation: AuthoringValidationView | null;
+  /** The editor could not verify the latest run, and no later run replaced it. */
+  validationUnavailable: boolean;
   /** Human-readable message when run polling gave up; null while healthy. */
   pollFailure: string | null;
   pollFailureDetails: WorkshopFailureDetailsData | null;
@@ -187,6 +189,7 @@ export function AuthoringIssuesProvider({
     });
   }
   const validation = validationState.value;
+  const validationUnavailable = validation === null && editor.validationUnavailable;
   const validationRunId = validation?.validationRunId;
   const replaceValidationRun = useCallback((run: WorkshopAuthorValidationRunTransportV1) => {
     const result = authoringValidationFromRun(run);
@@ -313,6 +316,7 @@ export function AuthoringIssuesProvider({
   const contextValue = useMemo<AuthoringIssuesContextValue>(() => ({
     issues,
     validation,
+    validationUnavailable,
     pollFailure,
     pollFailureDetails,
     retryPoll: validationPoll.retry,
@@ -334,6 +338,7 @@ export function AuthoringIssuesProvider({
     totalFindings,
     validation,
     validationPoll.retry,
+    validationUnavailable,
   ]);
 
   return (

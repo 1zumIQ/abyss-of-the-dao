@@ -1318,6 +1318,27 @@ describe('Workshop authoring private read models', () => {
       return inTransaction((transaction) => model.readEditorShell(transaction, owner, ids.activeDraft));
     }
 
+    /**
+     * Reads a shell whose validation evidence cannot be verified, checks that
+     * it shows its content without that evidence, and returns the one failure
+     * it reported.
+     */
+    async function readUnavailableShell(options: Partial<AuthoringEditorQueryOptions> = {}) {
+      const reported: unknown[] = [];
+      const shell = await readShell(createReadModel({
+        ...editorQueryOptions,
+        ...options,
+        reportValidationUnavailable: (error) => { reported.push(error); },
+      }));
+      expect(shell).toMatchObject({
+        draft: { draftId: ids.activeDraft },
+        validation: null,
+        validationUnavailable: true,
+      });
+      expect(reported).toHaveLength(1);
+      return reported[0];
+    }
+
     function readFindings(offset = 0, model = readModel) {
       return inTransaction((transaction) => (
         model.readValidationFindings(transaction, owner, { draftId: ids.activeDraft, offset })
@@ -1731,10 +1752,11 @@ describe('Workshop authoring private read models', () => {
         ['a gate', { ...largeReportData, summary: { ...largeReportData.summary, gate: 'passed' } }],
         ['an error count', { ...largeReportData, summary: { ...largeReportData.summary, errorCount: 1023 } }],
         ['a Draft', { ...largeReportData, draftId: ids.removedDraft }],
-      ])('rejects the shell when the report states %s its run does not', async (_mismatch, invalidMetadata) => {
+      ])('shows validation unavailable when the report states %s its run does not', async (_mismatch, invalidMetadata) => {
         await replaceReportData(invalidMetadata);
 
-        await expect(readShell()).rejects.toMatchObject({ code: 'AUTHORING_READ_MODEL_INTEGRITY_FAILED' });
+        await expect(readUnavailableShell())
+          .resolves.toMatchObject({ code: 'AUTHORING_READ_MODEL_INTEGRITY_FAILED' });
       });
     });
 
@@ -1749,6 +1771,7 @@ describe('Workshop authoring private read models', () => {
           isStale: true,
           canSubmit: false,
         },
+        validationUnavailable: false,
       });
     });
 
@@ -1867,34 +1890,35 @@ describe('Workshop authoring private read models', () => {
       });
     });
 
-    it('fails closed on an undecodable report', async () => {
+    it('shows validation unavailable for an undecodable report', async () => {
       await replaceReportData({});
 
-      await expect(readShell()).rejects.toMatchObject({
+      await expect(readUnavailableShell()).resolves.toMatchObject({
         code: 'AUTHORING_READ_MODEL_INTEGRITY_FAILED', cause: expect.any(Error),
       });
     });
 
-    it('fails closed when the snapshot lineage disagrees with its run', async () => {
+    it('shows validation unavailable when the snapshot lineage disagrees with its run', async () => {
       await withReplicaFixtureWrites(database, () => database.query(`
         update workshop_validation_snapshots
         set content_envelope = jsonb_set(content_envelope, '{data,revision}', 'null')
         where snapshot_id = $1
       `, [ids.snapshot]));
 
-      await expect(readShell()).rejects.toMatchObject({
+      await expect(readUnavailableShell()).resolves.toMatchObject({
         code: 'AUTHORING_READ_MODEL_INTEGRITY_FAILED',
         cause: { code: 'SNAPSHOT_LINEAGE_MISMATCH' },
       });
     });
 
-    it('stops the shell and findings, but no leaf page, while the current catalog is unavailable', async () => {
+    it('shows validation unavailable and stops findings, but no leaf page, while the current catalog is unavailable', async () => {
       const catalogFailure = new Error('The current trusted catalog is unavailable');
-      const unavailable = createReadModel({
-        validationCatalog: { readCurrent: async () => { throw catalogFailure; } },
-      });
+      const validationCatalog: AuthoringEditorQueryOptions['validationCatalog'] = {
+        readCurrent: async () => { throw catalogFailure; },
+      };
+      const unavailable = createReadModel({ validationCatalog });
 
-      await expect(readShell(unavailable)).rejects.toBe(catalogFailure);
+      await expect(readUnavailableShell({ validationCatalog })).resolves.toBe(catalogFailure);
       await expect(readFindings(0, unavailable)).rejects.toBe(catalogFailure);
       const pages = await inTransaction(async (transaction) => Promise.all((
         ['basic', 'relations', 'entries', 'readme', 'assets', 'opening-presets'] as const
@@ -1904,14 +1928,31 @@ describe('Workshop authoring private read models', () => {
       expect(pages.every((page) => page?.editable === true)).toBe(true);
     });
 
-    it('rejects the shell for a report of another catalog while sections stay readable', async () => {
+    it('fails closed when a failed catalog statement aborted the transaction', async () => {
+      const reported: unknown[] = [];
+      const model = createReadModel({
+        validationCatalog: {
+          readCurrent: async (transaction) => {
+            await transaction.execute(sql`select 1 / 0`);
+            throw new Error('unreachable');
+          },
+        },
+        reportValidationUnavailable: (error) => { reported.push(error); },
+      });
+
+      await expect(readShell(model)).rejects.toMatchObject({ cause: { code: '22012' } });
+      expect(reported).toEqual([]);
+    });
+
+    it('shows validation unavailable for a report of another catalog while sections stay readable', async () => {
       await editDraftAfterValidation();
       await storeFailedReport(encodeValidationExecutionReport({
         ...failedReport.envelope.data,
         catalogHash: 'a'.repeat(64),
       }));
 
-      await expect(readShell()).rejects.toMatchObject({ code: 'AUTHORING_READ_MODEL_INTEGRITY_FAILED' });
+      await expect(readUnavailableShell())
+        .resolves.toMatchObject({ code: 'AUTHORING_READ_MODEL_INTEGRITY_FAILED' });
       await expect(inTransaction(
         (transaction) => readModel.readEditorBasic(transaction, owner, ids.activeDraft),
       )).resolves.toMatchObject({

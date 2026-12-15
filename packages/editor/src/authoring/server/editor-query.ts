@@ -52,6 +52,7 @@ import { reviewDecisionEvidenceSubquery } from '@daoyuan/review/decision-evidenc
 import { and, eq, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 import * as Effect from 'effect/Effect';
+import * as Result from 'effect/Result';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
@@ -134,16 +135,19 @@ type EditorEvidenceRow = Readonly<{
 
 type EditorContextRow = DraftContextRow & EditorEvidenceRow;
 
-type LoadedEditorContext = Readonly<{
+type EditorEvidenceContext = Readonly<{
   actor: WorkshopActor;
   row: EditorContextRow;
   lineage: VerifiedEditorLineage;
-  validation: Readonly<{
-    model: WorkshopAuthoringValidationReadModelV1;
-    /** The catalog the run's snapshot names, which its report must match. */
-    catalogHash: string;
-  }> | null;
 }>;
+
+type VerifiedValidation = Readonly<{
+  model: WorkshopAuthoringValidationReadModelV1;
+  /** The catalog the run's snapshot names, which its report must match. */
+  catalogHash: string;
+}> | null;
+
+type LoadedEditorContext = EditorEvidenceContext & Readonly<{ validation: VerifiedValidation }>;
 
 type CurrentValidationIdentity = Readonly<{
   rulesetVersion: string;
@@ -169,7 +173,7 @@ function reportLineageMatchesRun(
 function decodeValidation(
   row: EditorContextRow,
   current: CurrentValidationIdentity | null,
-): LoadedEditorContext['validation'] {
+): VerifiedValidation {
   if (row.validationRunId === null) return null;
   const purpose = row.workflowStatus === 'draft' ? 'draft_gate' : 'submission_evidence';
   // A draft gate compares against the current ruleset and catalog.
@@ -459,12 +463,11 @@ const loadEditorEvidence = Effect.fn('editor.load-editor-evidence')(function* (
   return row as EditorEvidenceRow;
 });
 
-const loadEditorContext = Effect.fn('editor.load-editor-context')(function* (
+const loadEditorEvidenceContext = Effect.fn('editor.load-editor-evidence-context')(function* (
   transaction: WorkshopDatabaseTransaction,
   actor: WorkshopActor,
   draftId: string,
-  validationCatalog: WorkshopValidationCatalogPort<WorkshopDatabaseTransaction>,
-): Effect.fn.Return<LoadedEditorContext | null, unknown> {
+): Effect.fn.Return<EditorEvidenceContext | null, unknown> {
   const context = yield* loadDraftContext(transaction, actor, draftId);
   if (!context) return null;
   const evidence = yield* loadEditorEvidence(transaction, context);
@@ -485,18 +488,32 @@ const loadEditorContext = Effect.fn('editor.load-editor-context')(function* (
   ) {
     return integrityFailure('Workshop submission validation evidence does not match its bound run');
   }
+  return { ...context, row, lineage };
+});
+
+const loadValidation = Effect.fn('editor.load-validation')(function* (
+  transaction: WorkshopDatabaseTransaction,
+  row: EditorContextRow,
+  validationCatalog: WorkshopValidationCatalogPort<WorkshopDatabaseTransaction>,
+): Effect.fn.Return<VerifiedValidation, unknown> {
   const currentValidation = row.workflowStatus === 'draft' && row.validationRunId
     ? {
         rulesetVersion: ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION,
         catalogHash: (yield* awaitPort(validationCatalog.readCurrent(transaction))).catalogHash,
       }
     : null;
-  return {
-    ...context,
-    row,
-    lineage,
-    validation: decodeValidation(row, currentValidation),
-  };
+  return decodeValidation(row, currentValidation);
+});
+
+const loadEditorContext = Effect.fn('editor.load-editor-context')(function* (
+  transaction: WorkshopDatabaseTransaction,
+  actor: WorkshopActor,
+  draftId: string,
+  validationCatalog: WorkshopValidationCatalogPort<WorkshopDatabaseTransaction>,
+): Effect.fn.Return<LoadedEditorContext | null, unknown> {
+  const context = yield* loadEditorEvidenceContext(transaction, actor, draftId);
+  if (!context) return null;
+  return { ...context, validation: yield* loadValidation(transaction, context.row, validationCatalog) };
 });
 
 function canEditDraft(context: LoadedDraftContext): boolean {
@@ -507,7 +524,7 @@ function canEditDraft(context: LoadedDraftContext): boolean {
     && canMutatePackage(actor, row.packageType);
 }
 
-function editorPermissions(context: LoadedEditorContext) {
+function editorPermissions(context: EditorEvidenceContext) {
   const { actor, row } = context;
   const removed = row.deletedAt !== null;
   const canMutate = canMutatePackage(actor, row.packageType);
@@ -552,12 +569,27 @@ function submissionDescriptor(row: EditorContextRow) {
 
 const readEditorShell = Effect.fn('editor.read-editor-shell')(function* (
   transaction: WorkshopDatabaseTransaction,
-  context: LoadedEditorContext,
+  context: EditorEvidenceContext,
+  options: AuthoringEditorQueryOptions,
 ) {
   const { row, lineage } = context;
   if (!row.packageId) return integrityFailure('Workshop package ID is missing');
   const content = yield* loadDraftProjection(transaction, context, { summary: true });
   const summary = requireProjection(content.summary);
+  // Content stays readable while validation evidence cannot be verified, and
+  // nothing is submitted on its strength. A failed statement aborts the
+  // transaction, though, so the shell fails unless the transaction still answers.
+  const validation = yield* loadValidation(transaction, row, options.validationCatalog).pipe(
+    Effect.catchDefect(Effect.fail),
+    Effect.result,
+  );
+  if (Result.isFailure(validation)) {
+    yield* awaitPort(transaction.execute(sql`select 1`)).pipe(
+      Effect.catchDefect(Effect.fail),
+      Effect.mapError(() => validation.failure),
+    );
+    options.reportValidationUnavailable?.(validation.failure);
+  }
   return workshopAuthoringEditorReadModelSchemaV1.parse({
     package: {
       packageRecordId: row.packageRecordId,
@@ -594,7 +626,8 @@ const readEditorShell = Effect.fn('editor.read-editor-shell')(function* (
       row.latestReleaseVersion,
       row.latestReleasePublishedAt,
     ),
-    validation: context.validation?.model ?? null,
+    validation: Result.isSuccess(validation) ? validation.success?.model ?? null : null,
+    validationUnavailable: Result.isFailure(validation),
     submission: submissionDescriptor(row),
     rejection: lineage.rejection ?? projectEditorRejection(row),
     publication: lineage.publication,
@@ -610,6 +643,11 @@ const readEditorShell = Effect.fn('editor.read-editor-shell')(function* (
 export type AuthoringEditorQueryOptions = Readonly<{
   validationCatalog: WorkshopValidationCatalogPort<WorkshopDatabaseTransaction>;
   verifiedReports?: VerifiedValidationReportCache;
+  /**
+   * Receives the failure behind a shell whose validation evidence could not be
+   * read or verified, which the shell then reports as unavailable.
+   */
+  reportValidationUnavailable?: (error: unknown) => void;
 }>;
 
 export function readAuthoringEditorShell(
@@ -619,13 +657,8 @@ export function readAuthoringEditorShell(
   options: AuthoringEditorQueryOptions,
 ) {
   return runPromise(Effect.gen(function* () {
-    const context = yield* loadEditorContext(
-      transaction,
-      actor,
-      draftId,
-      options.validationCatalog,
-    );
-    return context ? (yield* readEditorShell(transaction, context)) : null;
+    const context = yield* loadEditorEvidenceContext(transaction, actor, draftId);
+    return context ? (yield* readEditorShell(transaction, context, options)) : null;
   }));
 }
 
@@ -672,12 +705,12 @@ export function readAuthoringEditorPageBundle(
 ): Promise<WorkshopAuthoringEditorPageResult | null> {
   return runPromise(Effect.gen(function* () {
     if (request.section === 'shell') {
-      const context = yield* loadEditorContext(transaction, actor, draftId, options.validationCatalog);
+      const context = yield* loadEditorEvidenceContext(transaction, actor, draftId);
       return context ? {
         section: request.section,
         authoringMode: context.row.authoringMode,
         canManageRelations: hasWorkshopCapability(actor, 'edit_any_mod'),
-        editor: (yield* readEditorShell(transaction, context)),
+        editor: (yield* readEditorShell(transaction, context, options)),
       } : null;
     }
     const context = yield* loadDraftContext(transaction, actor, draftId);
