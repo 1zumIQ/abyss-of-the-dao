@@ -97,6 +97,7 @@ import {
   readAuthoringValidationFindings,
   type AuthoringEditorQueryOptions,
 } from './editor-query';
+import { createVerifiedValidationReportCache } from './verified-validation-reports';
 import {
   readAuthoringAssets,
   readAuthoringEditorBasic,
@@ -787,9 +788,9 @@ describe('Workshop authoring private read models', () => {
       styles: await readModel.readEditorPageBundle(transaction, owner, ids.activeDraft, { section: 'assets', path: 'assets/deleted.css' }),
     }));
     expect(pages.shell?.contentSummary).toMatchObject({ entryCount: 0, styleCount: 0 });
-    expect(pages.entries?.entryList.entries).toEqual([]);
+    expect(pages.entries?.entryList?.entries).toEqual([]);
     expect(pages.entries?.selectedEntry).toBeNull();
-    expect(pages.styles?.styleList.styles).toEqual([]);
+    expect(pages.styles?.styleList?.styles).toEqual([]);
     expect(pages.styles?.selectedStyle).toBeNull();
   });
 
@@ -1317,10 +1318,29 @@ describe('Workshop authoring private read models', () => {
       return inTransaction((transaction) => model.readEditorShell(transaction, owner, ids.activeDraft));
     }
 
-    function readFindings() {
+    function readFindings(offset = 0, model = readModel) {
       return inTransaction((transaction) => (
-        readModel.readValidationFindings(transaction, owner, { draftId: ids.activeDraft, offset: 0 })
+        model.readValidationFindings(transaction, owner, { draftId: ids.activeDraft, offset })
       ));
+    }
+
+    /** Reads one findings page and measures the bytes its selects return. */
+    async function readLoggedFindings(offset: number, model = readModel) {
+      const queries: QueryLogEntry[] = [];
+      const page = await inLoggedTransaction(database, queries, (transaction) => (
+        model.readValidationFindings(transaction, owner, { draftId: ids.activeDraft, offset })
+      ));
+      const statementBytes: number[] = [];
+      for (const query of queries.filter(({ query }) => /^select\b/iu.test(query.trim()))) {
+        const result = await database.query(query.query, [...query.params]);
+        statementBytes.push(Buffer.byteLength(JSON.stringify(result.rows)));
+      }
+      return {
+        page,
+        wireBytes: statementBytes.reduce((total, bytes) => total + bytes, 0),
+        // Only the complete 1 MiB report envelope returns this much from one select.
+        completeReportReads: statementBytes.filter((bytes) => bytes > 1024 * 1024).length,
+      };
     }
 
     function readSections() {
@@ -1462,6 +1482,95 @@ describe('Workshop authoring private read models', () => {
       )).length).toBeLessThanOrEqual(1);
     });
 
+    async function readBasicPage(actor: WorkshopActor) {
+      const queries: QueryLogEntry[] = [];
+      const page = await inLoggedTransaction(database, queries, (transaction) => (
+        readModel.readEditorPageBundle(transaction, actor, ids.activeDraft, { section: 'basic' })
+      ));
+      return { page, queries };
+    }
+
+    describe('with a cover beside an unrelated image', () => {
+      const cover = {
+        assetId: 'asset_019b1022-8a8e-7a86-96e8-3d458ac39028',
+        privateObjectId: '019b1022-8a8e-7a86-96e8-3d458ac39029',
+        sourceIntent: '019b1022-8a8e-7a86-96e8-3d458ac3902a',
+        sha256: 'e'.repeat(64),
+      } as const;
+
+      beforeEach(async () => {
+        await withReplicaFixtureWrites(database, async () => {
+          await storeAuthoringDraft(testDatabase, ids.activeDraft, {
+            ...draft,
+            assets: {
+              ...draft.assets,
+              [cover.assetId]: {
+                label: 'Cover',
+                path: WORKSHOP_DYMOD_COVER_ASSET_PATH,
+                blobId: `sha256:${cover.sha256}`,
+                source: {
+                  kind: 'draft_private',
+                  privateObjectId: cover.privateObjectId,
+                  blobId: `sha256:${cover.sha256}`,
+                },
+              },
+            },
+          }, { revision: 7, updatedAt: new Date('2026-07-19T04:00:00Z') });
+          await seedPrivateImageObject(testDatabase, {
+            privateObjectId: cover.privateObjectId,
+            sourceUploadIntentId: cover.sourceIntent,
+            ownerProfileId: ids.owner,
+            packageRecordId: ids.package,
+            pathname: `packages/${ids.package}/drafts/${ids.activeDraft}/assets/${cover.privateObjectId}/${cover.sha256}.webp`,
+            blobUrl: 'https://private.example/cover.webp',
+            sha256: cover.sha256,
+            width: 1600,
+            height: 900,
+            byteLength: 8192,
+            referenceCount: 1,
+            mutableReferenceCount: 1,
+          });
+          await seedRows(testDatabase, workshopDraftPrivateImageReferences, {
+            draftId: ids.activeDraft,
+            assetId: cover.assetId.slice('asset_'.length),
+            privateObjectId: cover.privateObjectId,
+            packageRecordId: ids.package,
+          });
+        });
+      });
+
+      it('reads every image for the editable page and only the verified cover when read-only', async () => {
+        const editable = await readBasicPage(owner);
+        expect(editable.page).toMatchObject({ editable: true });
+        expect(editable.page?.assets?.assets.map(({ assetId: id }) => id).sort())
+          .toEqual([assetId, cover.assetId].sort());
+
+        const readOnly = await readBasicPage(bannedOwner);
+        expect(readOnly.page).toMatchObject({ editable: false });
+        expect(readOnly.page?.assets?.assets).toEqual([
+          editable.page?.assets?.assets.find(({ assetId: id }) => id === cover.assetId),
+        ]);
+        expect(readOnly.queries.some(({ params }) => params.includes(ids.privateObject))).toBe(false);
+      });
+
+      it('keeps the read-only cover binding verified', async () => {
+        await withReplicaFixtureWrites(database, () => testDatabase.execute((db) => (
+          db.delete(workshopDraftPrivateImageReferences)
+            .where(eq(workshopDraftPrivateImageReferences.privateObjectId, cover.privateObjectId))
+        )));
+
+        await expect(readBasicPage(bannedOwner)).rejects
+          .toMatchObject({ code: 'AUTHORING_READ_MODEL_INTEGRITY_FAILED' });
+      });
+    });
+
+    it('reads no image for a read-only page without a cover', async () => {
+      const { page, queries } = await readBasicPage(bannedOwner);
+
+      expect(page).toMatchObject({ editable: false, assets: { assets: [] } });
+      expect(queries.some(({ params }) => params.includes(ids.privateObject))).toBe(false);
+    });
+
     it('bundles the basic page from its section reads with at most one Draft content load', async () => {
       const sections = await readSections();
       const bundleQueries: QueryLogEntry[] = [];
@@ -1543,6 +1652,79 @@ describe('Workshop authoring private read models', () => {
 
         await expect(readShell()).resolves.toEqual(shell);
         await expect(readFindings()).rejects.toMatchObject({ code: 'AUTHORING_READ_MODEL_INTEGRITY_FAILED' });
+      });
+
+      it('verifies the report once while paging every finding', async () => {
+        const cachedModel = createReadModel({
+          ...editorQueryOptions,
+          verifiedReports: createVerifiedValidationReportCache(),
+        });
+        const pages = [];
+        for (let offset: number | null = 0; offset !== null;) {
+          const read = await readLoggedFindings(offset, cachedModel);
+          pages.push(read);
+          offset = read.page?.nextOffset ?? null;
+        }
+
+        expect(pages.map(({ page }) => page?.findings.length)).toEqual([...Array(10).fill(100), 24]);
+        expect(pages.flatMap(({ page }) => page?.findings ?? [])).toEqual(largeReportData.findings);
+        expect(pages.at(-1)?.page).toMatchObject({ total: 1024, nextOffset: null });
+        expect(pages.map(({ completeReportReads }) => completeReportReads)).toEqual([1, ...Array(10).fill(0)]);
+        expect(pages[0]!.wireBytes).toBeGreaterThan(1024 * 1024);
+        for (const { wireBytes } of pages.slice(1)) expect(wireBytes).toBeLessThan(4096);
+      });
+
+      it('verifies the complete report on every page without a cache', async () => {
+        const first = await readLoggedFindings(0);
+        const last = await readLoggedFindings(1000);
+
+        expect(first.page).toMatchObject({ total: 1024, nextOffset: 100 });
+        expect(last.page?.findings).toHaveLength(24);
+        expect([first.completeReportReads, last.completeReportReads]).toEqual([1, 1]);
+      });
+
+      it('returns an empty last page at or past the end', async () => {
+        for (const offset of [1024, 5000]) {
+          await expect(readFindings(offset)).resolves.toEqual({
+            validationRunId: ids.validationRun, findings: [], total: 1024, nextOffset: null,
+          });
+        }
+      });
+
+      it('reads a changed report instead of the one it verified before', async () => {
+        const cachedModel = createReadModel({
+          ...editorQueryOptions,
+          verifiedReports: createVerifiedValidationReportCache(),
+        });
+        await expect(readFindings(0, cachedModel)).resolves.toMatchObject({ total: 1024 });
+        await storeReport(encodeValidationExecutionReport(blockedReportData), { errorCount: 1 });
+
+        await expect(readFindings(0, cachedModel)).resolves.toEqual({
+          validationRunId: ids.validationRun, findings: [finding], total: 1, nextOffset: null,
+        });
+      });
+
+      it('rejects findings whose bytes do not match the report hash, and keeps rejecting them', async () => {
+        const cache = createVerifiedValidationReportCache();
+        const cachedModel = createReadModel({ ...editorQueryOptions, verifiedReports: cache });
+        await replaceReportData({ ...largeReportData, findings: largeReportData.findings.slice(1) });
+
+        for (let attempt = 0; attempt < 2; attempt += 1) {
+          await expect(readFindings(0, cachedModel))
+            .rejects.toMatchObject({ code: 'AUTHORING_READ_MODEL_INTEGRITY_FAILED' });
+        }
+      });
+
+      it('still checks run lineage before serving a verified report', async () => {
+        const cachedModel = createReadModel({
+          ...editorQueryOptions,
+          verifiedReports: createVerifiedValidationReportCache(),
+        });
+        await expect(readFindings(0, cachedModel)).resolves.toMatchObject({ total: 1024 });
+        await updateValidationRun({ errorCount: 1023 });
+
+        await expect(readFindings(0, cachedModel))
+          .rejects.toMatchObject({ code: 'AUTHORING_READ_MODEL_INTEGRITY_FAILED' });
       });
 
       it.each([
@@ -1704,6 +1886,22 @@ describe('Workshop authoring private read models', () => {
         code: 'AUTHORING_READ_MODEL_INTEGRITY_FAILED',
         cause: { code: 'SNAPSHOT_LINEAGE_MISMATCH' },
       });
+    });
+
+    it('stops the shell and findings, but no leaf page, while the current catalog is unavailable', async () => {
+      const catalogFailure = new Error('The current trusted catalog is unavailable');
+      const unavailable = createReadModel({
+        validationCatalog: { readCurrent: async () => { throw catalogFailure; } },
+      });
+
+      await expect(readShell(unavailable)).rejects.toBe(catalogFailure);
+      await expect(readFindings(0, unavailable)).rejects.toBe(catalogFailure);
+      const pages = await inTransaction(async (transaction) => Promise.all((
+        ['basic', 'relations', 'entries', 'readme', 'assets', 'opening-presets'] as const
+      ).map((section) => unavailable.readEditorPageBundle(transaction, owner, ids.activeDraft, { section }))));
+      expect(pages.map((page) => page?.section))
+        .toEqual(['basic', 'relations', 'entries', 'readme', 'assets', 'opening-presets']);
+      expect(pages.every((page) => page?.editable === true)).toBe(true);
     });
 
     it('rejects the shell for a report of another catalog while sections stay readable', async () => {

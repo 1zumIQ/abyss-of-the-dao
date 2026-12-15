@@ -8,6 +8,7 @@ import { workshopPackages, workshopPackageEntryIdentities } from '@daoyuan/datab
 import { workshopProfileUsage } from '@daoyuan/database/workshop/schema';
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing/workshop/file-database';
+import { inLoggedTransaction, type QueryLogEntry } from '@daoyuan/database/testing/workshop/query-log';
 import {
   seedWorkshopProfileUsage,
   seedWorkshopPublisherProfile,
@@ -101,6 +102,21 @@ describe('quick character creation persistence', () => {
       data: { draftId: created.draftId, expectedRevision: 1, type: 'character', label: 'Extra' },
     }))).rejects.toMatchObject({ code: 'DRAFT_DATA_INVALID' });
   });
+
+  it.each(['entries', 'readme', 'assets', 'relations', 'opening-presets'] as const)(
+    'redirects the hidden %s section to basic without reading its content',
+    async (section) => {
+      const created = await create();
+      const entries: QueryLogEntry[] = [];
+      const bundle = await inLoggedTransaction(testDatabase.database, entries, (tx) => (
+        readAuthoringEditorPageBundle(tx, actor, created.draftId, { section }, {
+          validationCatalog: createDrizzleWorkshopValidationCatalogPort(() => 'quick-character-test'),
+        })
+      ));
+      expect(bundle).toEqual({ section, authoringMode: 'single_character', redirectSection: 'basic' });
+      expect(entries.filter(({ query }) => query.includes('workshop_authoring_draft_slices'))).toEqual([]);
+    },
+  );
 
   it('persists the wildcard dependency, mode and entry identity, and replays the edited draft', async () => {
     const created = await create();

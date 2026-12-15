@@ -12,15 +12,13 @@ import {
 import type {
   AuthoringDraftReadSelection,
 } from '@daoyuan/editor/drafts/draft-read-projection';
+import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import { hasWorkshopCapability, type WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
-import { reviewDecisionDetailsCodec } from '@daoyuan/review/domain';
-import type { ValidationExecutionReportDataV1 } from '@daoyuan/validation/domain';
 import {
   assertValidationSnapshotIdentityMatchesRow,
   decodeValidationExecutionReport,
   decodeValidationExecutionReportMetadata,
   decodeValidationSnapshotIdentity,
-  sha256CanonicalJson,
   validationExecutionReportMetadataProjection,
   type ValidationExecutionReportMetadata,
   type ValidationSnapshotIdentity,
@@ -40,6 +38,7 @@ import {
   workshopAuthoringDrafts,
   workshopPackageVersionWorkflows,
   workshopUnpublishedQuotaAllocations,
+  workshopValidationRunLineage,
 } from '@daoyuan/database/workshop/schema';
 import { workshopSubmissionLineage } from '@daoyuan/database/workshop/schema';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
@@ -67,11 +66,11 @@ import {
   type LoadedAuthoringDraftContext as LoadedDraftContext,
 } from './draft-read-context';
 import {
-  latestAuthoringValidationSubquery as latestValidationSubquery,
-  projectAuthoringPublication as projectPublication,
-} from './publication-read-evidence';
-import { projectAuthorPublicationStage } from './publication-projection';
-import { decodeAuthoringRejection } from './rejection-read-evidence';
+  projectEditorRejection,
+  verifyEditorLineage,
+  type VerifiedEditorLineage,
+} from './editor-lineage';
+import { latestAuthoringValidationSubquery as latestValidationSubquery } from './publication-read-evidence';
 import {
   projectAuthoringAssets as readAssets,
   projectAuthoringEditorBasic as readEditorBasic,
@@ -83,11 +82,15 @@ import {
   projectAuthoringStyle as readStyle,
   projectAuthoringStyleList as readStyleList,
 } from './section-read-query';
-import {
-  WorkshopAuthoringReadModelError,
-  type WorkshopAuthoringEditorPageBundle,
-  type WorkshopAuthoringEditorPageRequest,
-  type WorkshopAuthoringEditorPageSection,
+import type {
+  VerifiedValidationFindings,
+  VerifiedValidationReportCache,
+} from './verified-validation-reports';
+import type {
+  WorkshopAuthoringEditorPageRedirect,
+  WorkshopAuthoringEditorPageRequest,
+  WorkshopAuthoringEditorPageResult,
+  WorkshopAuthoringEditorPageSection,
 } from './read-model';
 
 type EditorEvidenceRow = Readonly<{
@@ -134,11 +137,11 @@ type EditorContextRow = DraftContextRow & EditorEvidenceRow;
 type LoadedEditorContext = Readonly<{
   actor: WorkshopActor;
   row: EditorContextRow;
-  /** The rejection the lineage check already decoded for a rejected workflow. */
-  rejection: AuthoringRejection | undefined;
+  lineage: VerifiedEditorLineage;
   validation: Readonly<{
     model: WorkshopAuthoringValidationReadModelV1;
-    report: ValidationExecutionReportDataV1 | null;
+    /** The catalog the run's snapshot names, which its report must match. */
+    catalogHash: string;
   }> | null;
 }>;
 
@@ -147,16 +150,32 @@ type CurrentValidationIdentity = Readonly<{
   catalogHash: string;
 }>;
 
+function reportLineageMatchesRun(
+  report: ValidationExecutionReportMetadata,
+  row: EditorContextRow,
+  catalogHash: string,
+): boolean {
+  return report.status === row.validationStatus
+    && report.validationRunId === row.validationRunId
+    && report.snapshotId === row.validationSnapshotId
+    && report.draftId === row.draftId
+    && report.revision === row.validationRevision
+    && report.snapshotHash === row.validationSnapshotHash
+    && report.rulesetVersion === row.validationRulesetVersion
+    && report.sourceDraftHash === row.persistedSnapshotSourceDraftHash
+    && report.catalogHash === catalogHash;
+}
+
 function decodeValidation(
   row: EditorContextRow,
   current: CurrentValidationIdentity | null,
-  includeFindings: boolean,
 ): LoadedEditorContext['validation'] {
   if (row.validationRunId === null) return null;
   const purpose = row.workflowStatus === 'draft' ? 'draft_gate' : 'submission_evidence';
-  if (purpose === 'draft_gate' && !current) {
-    return integrityFailure('Current Workshop validation identity is missing');
-  }
+  // A draft gate compares against the current ruleset and catalog.
+  const gate = purpose === 'draft_gate'
+    ? current ?? integrityFailure('Current Workshop validation identity is missing')
+    : null;
   if (
     !row.validationSnapshotId
     || row.validationRevision === null
@@ -211,13 +230,12 @@ function decodeValidation(
   const staleReasons: Array<
     'revision_changed' | 'ruleset_changed' | 'catalog_changed' | 'workflow_not_editable'
   > = [];
-  if (purpose === 'draft_gate') {
-    if (!current) return integrityFailure('Current Workshop validation identity is missing');
+  if (gate) {
     if (row.validationRevision !== row.revision) staleReasons.push('revision_changed');
-    if (row.validationRulesetVersion !== current.rulesetVersion) {
+    if (row.validationRulesetVersion !== gate.rulesetVersion) {
       staleReasons.push('ruleset_changed');
     }
-    if (snapshot.catalogHash !== current.catalogHash) staleReasons.push('catalog_changed');
+    if (snapshot.catalogHash !== gate.catalogHash) staleReasons.push('catalog_changed');
     if (row.deletedAt !== null) staleReasons.push('workflow_not_editable');
   }
   const isStale = staleReasons.length > 0;
@@ -231,6 +249,7 @@ function decodeValidation(
     isStale,
     queuedAt: row.validationCreatedAt.toISOString(),
   } as const;
+  const { catalogHash } = snapshot;
 
   if (purpose === 'submission_evidence' && row.validationStatus !== 'completed') {
     return integrityFailure('Workshop submission is not bound to a completed validation report');
@@ -240,7 +259,7 @@ function decodeValidation(
     if (row.validationReportEnvelope !== null || row.validationStartedAt !== null) {
       return integrityFailure('Queued Workshop validation carries terminal data');
     }
-    return { model: { ...identity, status: 'queued', canSubmit: false }, report: null };
+    return { model: { ...identity, status: 'queued', canSubmit: false }, catalogHash };
   }
   if (row.validationStatus === 'running') {
     if (
@@ -257,7 +276,7 @@ function decodeValidation(
         startedAt: row.validationStartedAt.toISOString(),
         canSubmit: false,
       },
-      report: null,
+      catalogHash,
     };
   }
   if (
@@ -269,29 +288,12 @@ function decodeValidation(
   }
 
   let report: ValidationExecutionReportMetadata;
-  let fullReport: ValidationExecutionReportDataV1 | null = null;
   try {
-    if (includeFindings) {
-      fullReport = decodeValidationExecutionReport(row.validationReportEnvelope, row.validationReportHash).envelope.data;
-      report = fullReport;
-    } else {
-      report = decodeValidationExecutionReportMetadata(row.validationReportEnvelope);
-    }
+    report = decodeValidationExecutionReportMetadata(row.validationReportEnvelope);
   } catch (error) {
-    if (error instanceof WorkshopAuthoringReadModelError) throw error;
     return integrityFailure('Workshop validation report is not current-readable', { cause: error });
   }
-  if (
-    report.status !== row.validationStatus
-    || report.validationRunId !== row.validationRunId
-    || report.snapshotId !== row.validationSnapshotId
-    || report.draftId !== row.draftId
-    || report.revision !== row.validationRevision
-    || report.snapshotHash !== row.validationSnapshotHash
-    || report.rulesetVersion !== row.validationRulesetVersion
-    || report.sourceDraftHash !== row.persistedSnapshotSourceDraftHash
-    || report.catalogHash !== snapshot.catalogHash
-  ) {
+  if (!reportLineageMatchesRun(report, row, catalogHash)) {
     return integrityFailure('Workshop validation report does not match its run lineage');
   }
 
@@ -311,7 +313,7 @@ function decodeValidation(
         failure: report.failure,
         canSubmit: false,
       },
-      report: fullReport,
+      catalogHash,
     };
   }
   if (
@@ -335,128 +337,13 @@ function decodeValidation(
       summary: report.summary,
       canSubmit: purpose === 'draft_gate' && report.summary.gate === 'passed' && !isStale,
     },
-    report: fullReport,
+    catalogHash,
   };
-}
-
-type AuthoringRejection = ReturnType<typeof projectRejection>;
-
-// The editor response carries only the rejection text.
-function decodeRejection(
-  evidence: Parameters<typeof decodeAuthoringRejection>[0],
-) {
-  const { reason, feedback } = decodeAuthoringRejection(evidence);
-  return { reason, feedback };
-}
-
-function projectRejection(row: EditorContextRow) {
-  if (row.revisedFromSubmissionId) {
-    if (row.revisedSubmissionId !== row.revisedFromSubmissionId) {
-      return integrityFailure('Workshop revision source submission is missing');
-    }
-    return decodeRejection({
-      submissionId: row.revisedSubmissionId,
-      decisionId: row.revisedDecisionId,
-      outcome: row.revisedDecisionOutcome,
-      detailsEnvelope: row.revisedDecisionDetailsEnvelope,
-      detailsHash: row.revisedDecisionDetailsHash,
-      decidedAt: row.revisedDecidedAt,
-    });
-  }
-  if (row.decisionId === null && row.decisionOutcome === null) return null;
-  if (row.decisionOutcome !== 'rejected') return null;
-  return decodeRejection({
-    submissionId: row.submissionId,
-    decisionId: row.decisionId,
-    outcome: row.decisionOutcome,
-    detailsEnvelope: row.decisionDetailsEnvelope,
-    detailsHash: row.decisionDetailsHash,
-    decidedAt: row.decidedAt,
-  });
-}
-
-function assertApprovedDecision(row: EditorContextRow): void {
-  if (
-    !row.submissionId
-    || !row.decisionId
-    || row.decisionOutcome !== 'approved'
-    || row.decisionDetailsEnvelope === null
-    || !row.decisionDetailsHash
-    || !row.decidedAt
-  ) {
-    return integrityFailure('Approved Workshop decision lineage is incomplete');
-  }
-  try {
-    if (
-      sha256CanonicalJson(row.decisionDetailsEnvelope).sha256
-      !== row.decisionDetailsHash
-      || reviewDecisionDetailsCodec.decode(row.decisionDetailsEnvelope).data.outcome
-        !== 'approved'
-    ) {
-      return integrityFailure('Approved Workshop decision details do not match');
-    }
-  } catch (error) {
-    if (error instanceof WorkshopAuthoringReadModelError) throw error;
-    return integrityFailure('Approved Workshop decision is not current-readable', { cause: error });
-  }
-}
-
-/** Returns the rejection it decodes for a rejected workflow, so reads decode it once. */
-function assertEditorLineageByStatus(row: EditorContextRow): AuthoringRejection | undefined {
-  const hasSubmission = row.submissionId !== null;
-  const hasDecision = row.decisionId !== null || row.decisionOutcome !== null;
-  const hasPublication = row.releasePublicationId !== null;
-
-  if (row.workflowStatus === 'draft') {
-    if (hasSubmission || hasDecision || hasPublication) {
-      return integrityFailure('Editable Workshop workflow carries terminal evidence', {
-        releasePublicationId: row.releasePublicationId ?? undefined,
-      });
-    }
-    return;
-  }
-  if (!hasSubmission) {
-    return integrityFailure('Non-draft Workshop workflow has no submission', {
-      releasePublicationId: row.releasePublicationId ?? undefined,
-    });
-  }
-  if (row.workflowStatus === 'awaiting_review') {
-    if (hasDecision || hasPublication) {
-      return integrityFailure('Pending Workshop review carries a decision', {
-        releasePublicationId: row.releasePublicationId ?? undefined,
-      });
-    }
-    return;
-  }
-  if (row.workflowStatus === 'rejected') {
-    if (row.decisionOutcome !== 'rejected' || hasPublication) {
-      return integrityFailure('Rejected Workshop workflow lineage is inconsistent', {
-        releasePublicationId: row.releasePublicationId ?? undefined,
-      });
-    }
-    return projectRejection(row);
-  }
-
-  assertApprovedDecision(row);
-  const publication = projectPublication(row);
-  if (!hasPublication || !publication) {
-    return integrityFailure('Approved Workshop publication state is inconsistent', {
-      releasePublicationId: row.releasePublicationId ?? undefined,
-    });
-  }
-  try {
-    projectAuthorPublicationStage(row.workflowStatus, publication.status);
-  } catch (cause) {
-    return integrityFailure('Approved Workshop publication state is inconsistent', {
-      cause, releasePublicationId: publication.releasePublicationId,
-    });
-  }
 }
 
 const loadEditorEvidence = Effect.fn('editor.load-editor-evidence')(function* (
   transaction: WorkshopDatabaseTransaction,
   context: LoadedDraftContext,
-  includeFindings: boolean,
 ): Effect.fn.Return<EditorEvidenceRow, unknown> {
   const revisedSubmission = alias(workshopSubmissionLineage, 'authoring_revised_submission');
   const decision = reviewDecisionEvidenceSubquery(transaction, 'authoring_review_decision');
@@ -473,9 +360,9 @@ const loadEditorEvidence = Effect.fn('editor.load-editor-evidence')(function* (
     validationRulesetVersion: latestValidation.rulesetVersion,
     validationSnapshotHash: latestValidation.snapshotHash,
     validationStatus: latestValidation.status,
-    validationReportEnvelope: includeFindings
-      ? latestValidation.reportEnvelope
-      : validationExecutionReportMetadataProjection(sql`${latestValidation.reportEnvelope}`),
+    validationReportEnvelope: validationExecutionReportMetadataProjection(
+      sql`${latestValidation.reportEnvelope}`,
+    ),
     validationReportHash: latestValidation.reportHash,
     validationErrorCount: latestValidation.errorCount,
     validationWarningCount: latestValidation.warningCount,
@@ -577,13 +464,12 @@ const loadEditorContext = Effect.fn('editor.load-editor-context')(function* (
   actor: WorkshopActor,
   draftId: string,
   validationCatalog: WorkshopValidationCatalogPort<WorkshopDatabaseTransaction>,
-  includeFindings: boolean = false,
 ): Effect.fn.Return<LoadedEditorContext | null, unknown> {
   const context = yield* loadDraftContext(transaction, actor, draftId);
   if (!context) return null;
-  const evidence = yield* loadEditorEvidence(transaction, context, includeFindings);
+  const evidence = yield* loadEditorEvidence(transaction, context);
   const row: EditorContextRow = { ...context.row, ...evidence };
-  const rejection = assertEditorLineageByStatus(row);
+  const lineage = verifyEditorLineage(row);
   if (
     row.submissionId !== null
     && (
@@ -608,8 +494,8 @@ const loadEditorContext = Effect.fn('editor.load-editor-context')(function* (
   return {
     ...context,
     row,
-    rejection,
-    validation: decodeValidation(row, currentValidation, includeFindings),
+    lineage,
+    validation: decodeValidation(row, currentValidation),
   };
 });
 
@@ -668,17 +554,10 @@ const readEditorShell = Effect.fn('editor.read-editor-shell')(function* (
   transaction: WorkshopDatabaseTransaction,
   context: LoadedEditorContext,
 ) {
-  const { row } = context;
+  const { row, lineage } = context;
   if (!row.packageId) return integrityFailure('Workshop package ID is missing');
   const content = yield* loadDraftProjection(transaction, context, { summary: true });
   const summary = requireProjection(content.summary);
-  const stage = row.workflowStatus === 'approved' || row.workflowStatus === 'published'
-    ? projectAuthorPublicationStage(
-        row.workflowStatus,
-        projectPublication(row)?.status
-          ?? integrityFailure('Approved Workshop editor has no publication'),
-      )
-    : row.workflowStatus;
   return workshopAuthoringEditorReadModelSchemaV1.parse({
     package: {
       packageRecordId: row.packageRecordId,
@@ -687,7 +566,7 @@ const readEditorShell = Effect.fn('editor.read-editor-shell')(function* (
       slug: row.slug,
       removedAt: row.deletedAt?.toISOString() ?? null,
     },
-    stage,
+    stage: lineage.stage,
     draft: {
       draftId: row.draftId,
       revision: row.revision,
@@ -717,15 +596,20 @@ const readEditorShell = Effect.fn('editor.read-editor-shell')(function* (
     ),
     validation: context.validation?.model ?? null,
     submission: submissionDescriptor(row),
-    rejection: context.rejection ?? projectRejection(row),
-    publication: projectPublication(row),
+    rejection: lineage.rejection ?? projectEditorRejection(row),
+    publication: lineage.publication,
     permissions: editorPermissions(context),
   });
 });
 
-/** The platform binds the trusted validation catalog over its database cache namespace. */
+/**
+ * The platform binds the trusted validation catalog over its database cache
+ * namespace. Findings reads reuse reports in `verifiedReports` when given,
+ * and otherwise verify the complete report on every read.
+ */
 export type AuthoringEditorQueryOptions = Readonly<{
   validationCatalog: WorkshopValidationCatalogPort<WorkshopDatabaseTransaction>;
+  verifiedReports?: VerifiedValidationReportCache;
 }>;
 
 export function readAuthoringEditorShell(
@@ -743,6 +627,10 @@ export function readAuthoringEditorShell(
     );
     return context ? (yield* readEditorShell(transaction, context)) : null;
   }));
+}
+
+function isCoverAsset(asset: Readonly<{ path: string }>): boolean {
+  return asset.path === WORKSHOP_DYMOD_COVER_ASSET_PATH;
 }
 
 function editorPageSelection(
@@ -774,14 +662,14 @@ export function readAuthoringEditorPageBundle<Section extends WorkshopAuthoringE
   draftId: string,
   request: WorkshopAuthoringEditorPageRequest<Section>,
   options: AuthoringEditorQueryOptions,
-): Promise<WorkshopAuthoringEditorPageBundle<Section> | null>;
+): Promise<WorkshopAuthoringEditorPageResult<Section> | null>;
 export function readAuthoringEditorPageBundle(
   transaction: WorkshopDatabaseTransaction,
   actor: WorkshopActor,
   draftId: string,
   request: WorkshopAuthoringEditorPageRequest,
   options: AuthoringEditorQueryOptions,
-): Promise<WorkshopAuthoringEditorPageBundle | null> {
+): Promise<WorkshopAuthoringEditorPageResult | null> {
   return runPromise(Effect.gen(function* () {
     if (request.section === 'shell') {
       const context = yield* loadEditorContext(transaction, actor, draftId, options.validationCatalog);
@@ -794,33 +682,49 @@ export function readAuthoringEditorPageBundle(
     }
     const context = yield* loadDraftContext(transaction, actor, draftId);
     if (!context) return null;
-    const content = yield* loadDraftProjection(
-      transaction,
-      context,
-      editorPageSelection(request, context.row.authoringMode),
-    );
     const shownSection = authoringModeSection(
       context.row.authoringMode,
       request.section,
       hasWorkshopCapability(actor, 'edit_any_mod'),
     );
+    // A section the authoring mode hides redirects before its content is read.
+    if (shownSection !== request.section) {
+      const redirect: WorkshopAuthoringEditorPageRedirect = {
+        section: request.section,
+        authoringMode: context.row.authoringMode,
+        redirectSection: shownSection,
+      };
+      return redirect;
+    }
+    const content = yield* loadDraftProjection(
+      transaction,
+      context,
+      editorPageSelection(request, context.row.authoringMode),
+    );
     const common = {
       authoringMode: context.row.authoringMode,
       packageId: context.row.packageId ?? integrityFailure('Workshop package ID is missing'),
       editable: canEditDraft(context),
-      redirectSection: shownSection === request.section ? null : shownSection,
+      redirectSection: null,
     };
     switch (request.section) {
-      case 'basic':
+      case 'basic': {
+        const singleCharacter = context.row.authoringMode === 'single_character';
+        const assets = requireProjection(content.assets);
         return {
           ...common,
           section: 'basic',
           basic: readEditorBasic(context, requireProjection(content.basic)),
-          entry: context.row.authoringMode === 'single_character'
-            ? readEntry(context, requireProjection(content.entry))
-            : null,
-          assets: (yield* readAssets(transaction, context, requireProjection(content.assets))),
+          entry: singleCharacter ? readEntry(context, requireProjection(content.entry)) : null,
+          // Read-only full-mode Basic information shows only the cover.
+          assets: (yield* readAssets(
+            transaction,
+            context,
+            assets,
+            singleCharacter || common.editable ? undefined : isCoverAsset,
+          )),
         };
+      }
       case 'relations':
         return {
           ...common,
@@ -861,6 +765,49 @@ export function readAuthoringEditorPageBundle(
   }));
 }
 
+/**
+ * The completed report's findings, verified against the run's report hash.
+ * The caller has already checked access and the report's lineage metadata.
+ */
+const readVerifiedFindings = Effect.fn('editor.read-verified-findings')(function* (
+  transaction: WorkshopDatabaseTransaction,
+  row: EditorContextRow,
+  catalogHash: string,
+  verifiedReports: VerifiedValidationReportCache | undefined,
+): Effect.fn.Return<VerifiedValidationFindings, unknown> {
+  if (!row.validationRunId || !row.validationReportHash) {
+    return integrityFailure('Terminal Workshop validation report is incomplete');
+  }
+  const identity = { validationRunId: row.validationRunId, reportHash: row.validationReportHash };
+  const cached = verifiedReports?.get(identity);
+  if (cached) return cached;
+  const [stored] = yield* awaitPort(transaction.select({
+    reportEnvelope: workshopValidationRunLineage.reportEnvelope,
+  }).from(workshopValidationRunLineage).where(and(
+    eq(workshopValidationRunLineage.validationRunId, identity.validationRunId),
+    eq(workshopValidationRunLineage.reportHash, identity.reportHash),
+  )).limit(1));
+  if (!stored) return integrityFailure('Workshop validation report changed while it was read');
+  let decoded: ReturnType<typeof decodeValidationExecutionReport>;
+  try {
+    decoded = decodeValidationExecutionReport(stored.reportEnvelope, identity.reportHash);
+  } catch (error) {
+    return integrityFailure('Workshop validation report is not current-readable', { cause: error });
+  }
+  const report = decoded.envelope.data;
+  if (
+    report.status !== 'completed'
+    || !reportLineageMatchesRun(report, row, catalogHash)
+    || report.summary.errorCount !== row.validationErrorCount
+    || report.summary.warningCount !== row.validationWarningCount
+    || report.summary.infoCount !== row.validationInfoCount
+  ) {
+    return integrityFailure('Workshop validation report does not match its run lineage');
+  }
+  verifiedReports?.set(identity, report.findings, decoded.payloadBytes);
+  return report.findings;
+});
+
 export function readAuthoringValidationFindings(
   transaction: WorkshopDatabaseTransaction,
   actor: WorkshopActor,
@@ -874,22 +821,25 @@ export function readAuthoringValidationFindings(
       actor,
       address.draftId,
       options.validationCatalog,
-      true,
     );
-    if (!context) return null;
-    const report = context.validation?.report;
-    if (!report || report.status !== 'completed') return null;
-    const findings = report.findings.slice(
+    if (!context?.validation || context.validation.model.status !== 'completed') return null;
+    const allFindings = yield* readVerifiedFindings(
+      transaction,
+      context.row,
+      context.validation.catalogHash,
+      options.verifiedReports,
+    );
+    const findings = allFindings.slice(
       address.offset,
       address.offset + WORKSHOP_EDITOR_VALIDATION_FINDINGS_PAGE_SIZE,
     );
-    const nextOffset = address.offset + findings.length < report.findings.length
+    const nextOffset = address.offset + findings.length < allFindings.length
       ? address.offset + findings.length
       : null;
     return workshopAuthoringValidationFindingsPageSchemaV1.parse({
-      validationRunId: report.validationRunId,
+      validationRunId: context.row.validationRunId,
       findings,
-      total: report.findings.length,
+      total: allFindings.length,
       nextOffset,
     });
   }));
