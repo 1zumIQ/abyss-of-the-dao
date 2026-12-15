@@ -46,6 +46,7 @@ const t = (key: keyof typeof messages.en, parameters?: MessageParameters) => (
 );
 
 const api = vi.hoisted(() => ({
+  getEditorShell: vi.fn(),
   getDraftDiff: vi.fn(),
   getValidationRun: vi.fn(),
   getValidationFindings: vi.fn(),
@@ -53,6 +54,7 @@ const api = vi.hoisted(() => ({
 
 vi.mock('../api/validation-findings', () => api);
 vi.mock('../api/release', () => api);
+vi.mock('../api/editor-shell', () => api);
 
 const draftId = '01890d57-02d8-7cc1-98a1-123456789a00';
 const firstRunId = '01890d57-02d8-7cc1-98a1-123456789a01';
@@ -355,6 +357,84 @@ describe('Authoring validation run polling', () => {
     }));
     expect(result.current.validation).toMatchObject({
       validation: { validationRunId: secondRunId, status: 'queued' },
+      validationUnavailable: false,
+    });
+  });
+
+  it('withdraws a command result when a later editor read cannot verify its evidence', async () => {
+    const shell = (overrides: Partial<WorkshopAuthoringEditorReadModelV1>) => ({
+      ...editor(null),
+      draft: { draftId, revision: 7, frozen: false },
+      permissions: { canEdit: true, canValidate: true, canSubmit: true },
+      validationUnavailable: false,
+      ...overrides,
+    } as WorkshopAuthoringEditorReadModelV1);
+    // The provider follows the editor lifecycle, as the editor shell wires it.
+    function LifecycleIssues({ children }: Readonly<{ children: ReactNode }>) {
+      const { editor: current } = useDraftEditorLifecycle();
+      return <AuthoringIssuesProvider editor={current}>{children}</AuthoringIssuesProvider>;
+    }
+    const { result } = renderHook(() => ({
+      validation: useAuthoringValidation(),
+      lifecycle: useDraftEditorLifecycle(),
+    }), {
+      wrapper: ({ children }: Readonly<{ children: ReactNode }>) => (
+        <clock.Provider>
+          <WorkshopDataProvider>
+            <DraftEditorProvider draftId={draftId} editor={shell({})} revision={7}>
+              <LifecycleIssues>{children}</LifecycleIssues>
+            </DraftEditorProvider>
+          </WorkshopDataProvider>
+        </clock.Provider>
+      ),
+    });
+    const validate = (runId: string) => act(() => result.current.lifecycle.applyReleaseCommand({
+      command: 'validate_draft',
+      run: validation(runId),
+    }));
+    const refreshUnavailable = () => act(() => {
+      result.current.lifecycle.replaceEditor(shell({ validationUnavailable: true }));
+    });
+
+    validate(firstRunId);
+    expect(result.current.validation).toMatchObject({
+      validation: { validationRunId: firstRunId, canSubmit: true },
+      validationUnavailable: false,
+    });
+
+    refreshUnavailable();
+    expect(result.current.validation).toMatchObject({ validation: null, validationUnavailable: true });
+
+    validate(secondRunId);
+    expect(result.current.validation).toMatchObject({
+      validation: { validationRunId: secondRunId },
+      validationUnavailable: false,
+    });
+
+    refreshUnavailable();
+    expect(result.current.validation).toMatchObject({ validation: null, validationUnavailable: true });
+
+    // Submitting also freezes the editor read model in place; its unverified
+    // shell must not withdraw the submission's own evidence. The refresh that
+    // follows stays pending here.
+    api.getEditorShell.mockReturnValue(new Promise(() => {}));
+    await act(async () => result.current.lifecycle.applyReleaseCommand({
+      command: 'submit_draft',
+      outcome: {
+        outcome: 'submitted',
+        submission: {
+          submissionId: '01890d57-02d8-7cc1-98a1-123456789a03',
+          version: '1.0.0',
+          workItemStatus: 'awaiting_review',
+          submittedAt: '2026-08-29T00:01:00+08:00',
+          changed: true,
+        },
+        validation: { ...validation(secondRunId), purpose: 'submission_evidence', canSubmit: false },
+      },
+    }));
+    expect(result.current.lifecycle.editor.draft.frozen).toBe(true);
+    expect(result.current.validation).toMatchObject({
+      validation: { validationRunId: secondRunId, purpose: 'submission_evidence' },
       validationUnavailable: false,
     });
   });
