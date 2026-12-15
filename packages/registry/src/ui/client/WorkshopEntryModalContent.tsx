@@ -1,5 +1,6 @@
 'use client';
 
+import { truncateCodePoints } from '@daoyuan/schema/text';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { registryMessages } from '@daoyuan/registry/messages';
 
@@ -191,7 +192,7 @@ export function WorkshopEntryModalContent({
             role="img"
             aria-label={t("value_image_unavailable", { value1: displayName })}
           >
-            {displayName.slice(0, 2)}
+            {truncateCodePoints(displayName, 2)}
           </span>
         ),
       } : undefined}

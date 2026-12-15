@@ -1,4 +1,5 @@
 'use client';
+import { codePointLimit } from '@daoyuan/ui/code-point-limit';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 import {
@@ -112,7 +113,7 @@ export function OpeningPresetForm({ entryId, value, disabled, onChange, focusPoi
       </header>
       <Field>
         <FieldLabel htmlFor={`${idPrefix}-title`}>{translateCopy("presetName")}</FieldLabel>
-        <Input id={`${idPrefix}-title`} value={value.displayName} disabled={disabled} maxLength={IMAGE_NAME_MAX_LENGTH} onChange={(event) => onChange({ ...value, displayName: event.currentTarget.value })} />
+        <Input id={`${idPrefix}-title`} value={value.displayName} disabled={disabled} {...codePointLimit(IMAGE_NAME_MAX_LENGTH)} onChange={(event) => onChange({ ...value, displayName: event.currentTarget.value })} />
       </Field>
       {value.scope === 'complete' ? (
         <Field>
@@ -198,7 +199,7 @@ export function OpeningPresetForm({ entryId, value, disabled, onChange, focusPoi
               </Field>
               <Field>
                 <FieldLabel htmlFor={`${idPrefix}-opening-text`}>{opening.kind === 'fixed' ? translateCopy("openingpresetform.openingContent") : translateCopy("openingpresetform.scenarioDescription")}</FieldLabel>
-                <Textarea id={`${idPrefix}-opening-text`} disabled={disabled} rows={6} maxLength={OPENING_TEXT_MAX_LENGTH} value={opening.kind === 'fixed' ? opening.text : opening.scene} onChange={(event) => {
+                <Textarea id={`${idPrefix}-opening-text`} disabled={disabled} rows={6} {...codePointLimit(OPENING_TEXT_MAX_LENGTH)} value={opening.kind === 'fixed' ? opening.text : opening.scene} onChange={(event) => {
                   const next = opening.kind === 'fixed' ? { ...opening, text: event.currentTarget.value } : { ...opening, scene: event.currentTarget.value };
                   updateOpening(next);
                 }} />

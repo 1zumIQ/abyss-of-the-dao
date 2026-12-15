@@ -24,6 +24,7 @@
     "./domain/public-index-query": "./src/domain/public-index-query.ts",
     "./domain/release-document-presentation": "./src/domain/release-document-presentation.ts",
     "./domain/routes": "./src/domain/routes.ts",
+    "./domain/search-limits": "./src/domain/search-limits.ts",
     "./domain/snapshot-publication": "./src/domain/snapshot-publication.ts",
     "./messages": "./src/messages/index.ts",
     "./server/artifact-consumer-auth": "./src/server/artifact-consumer-auth.ts",

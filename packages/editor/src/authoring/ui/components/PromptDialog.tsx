@@ -1,4 +1,5 @@
 'use client';
+import { codePointLimit } from '@daoyuan/ui/code-point-limit';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '../messages';
 
@@ -88,7 +89,7 @@ function PromptDialogContent({
               id={inputId}
               defaultValue={initialValue}
               placeholder={placeholder}
-              maxLength={maxLength}
+              {...codePointLimit(maxLength)}
               disabled={busy}
               aria-invalid={error ? true : undefined}
               aria-describedby={error ? errorId : undefined}

@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { formatCardCoreVersionLabel } from '@daoyuan/content/versioning/cards';
 import { regexEntrySchemaV1 } from '@daoyuan/domain/entry-content/kind-content';
+import { OPENING_NAME_MAX_LENGTH } from '@daoyuan/domain/opening/contracts';
 import { buildOpeningDirectory } from '@daoyuan/domain/opening/directory-projection';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { ccText } from '../src/i18n';
@@ -112,6 +113,60 @@ for (const hostname of ['127.0.0.1', 'tavern-review.invalid']) {
   });
 }
 
+test('undo restores the saved name after an oversized paste and survives reload', async ({ page }) => {
+  await page.goto(`http://127.0.0.1:${port}/`);
+  const name = page.getByRole('textbox', { name: 'Name', exact: true });
+  const saveAndReload = async () => {
+    await page.getByRole('button', { name: 'Save and import', exact: true }).first().click();
+    await page.getByRole('button', { name: 'Save local draft', exact: true }).click();
+    await page.reload();
+    await expect(name).toHaveValue('青禾');
+  };
+  await name.fill('青禾');
+  await saveAndReload();
+
+  const fullName = '𠮷'.repeat(OPENING_NAME_MAX_LENGTH);
+  await page.evaluate((text) => {
+    const source = document.createElement('textarea');
+    document.body.append(source);
+    source.value = text;
+    source.select();
+    if (!document.execCommand('copy')) throw new Error('Could not copy the test name');
+    source.remove();
+  }, fullName + '余');
+  await name.selectText();
+  await name.press('ControlOrMeta+v');
+  await expect(name).toHaveValue(fullName);
+  await name.press('x');
+  await expect(name).toHaveValue(fullName);
+  await name.press('ControlOrMeta+z');
+  await expect(name).toHaveValue('青禾');
+  await saveAndReload();
+});
+
+test('undo restores a clipped IME selection through Creator autosave', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Native IME composition requires the Chromium DevTools Protocol.');
+  await page.goto(`http://127.0.0.1:${port}/`);
+  const name = page.getByRole('textbox', { name: 'Name', exact: true });
+  const original = '青'.repeat(OPENING_NAME_MAX_LENGTH - 2) + '山中';
+  await name.fill(original);
+  await expect(page.getByTitle(ccText('Draft saved locally'))).toBeVisible();
+  await page.reload();
+  await expect(name).toHaveValue(original);
+  await name.focus();
+  await name.evaluate((field: HTMLInputElement) => field.setSelectionRange(field.value.length - 2, field.value.length - 1));
+  const session = await page.context().newCDPSession(page);
+  await session.send('Input.imeSetComposition', { text: 'linhai', selectionStart: 6, selectionEnd: 6 });
+  await session.send('Input.insertText', { text: '林海' });
+  await expect(name).toHaveValue(original.replace('山', '林'));
+  await expect(page.getByTitle(ccText('Draft saved locally'))).toBeVisible();
+  await name.press('ControlOrMeta+z');
+  await expect(name).toHaveValue(original);
+  await expect(page.getByTitle(ccText('Draft saved locally'))).toBeVisible();
+  await page.reload();
+  await expect(name).toHaveValue(original);
+});
+
 test('loads both presets when one package title fills the code point limit', async ({ page }) => {
   // A host library must never decide which Workshop packages the creator can read.
   await page.addInitScript(() => {
@@ -167,7 +222,9 @@ for (const layout of ['sibling', 'nested']) {
     const secondReload = second.getByRole('button', { name: 'Reload draft', exact: true });
     await expect(secondName).toBeEditable();
 
-    await firstName.fill('First saved name');
+    const fullName = '𠮷'.repeat(OPENING_NAME_MAX_LENGTH);
+    await firstName.fill(fullName + '余');
+    await expect(firstName).toHaveValue(fullName);
     await first.getByRole('button', { name: 'Save and import', exact: true }).first().click();
     await first.getByRole('button', { name: 'Save local draft', exact: true }).click();
     await first.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
@@ -175,7 +232,7 @@ for (const layout of ['sibling', 'nested']) {
     await expect(secondName).toHaveValue('');
     await expect(firstReload).toHaveCount(0);
     await secondReload.click();
-    await expect(secondName).toHaveValue('First saved name');
+    await expect(secondName).toHaveValue(fullName);
     await expect(secondReload).toHaveCount(0);
 
     await secondName.fill('Second saved name');
@@ -183,7 +240,7 @@ for (const layout of ['sibling', 'nested']) {
     await second.getByRole('button', { name: 'Save local draft', exact: true }).click();
     await second.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
     await expect(firstReload).toBeVisible();
-    await expect(firstName).toHaveValue('First saved name');
+    await expect(firstName).toHaveValue(fullName);
     await expect(secondReload).toHaveCount(0);
     await firstReload.click();
     await expect(firstName).toHaveValue('Second saved name');

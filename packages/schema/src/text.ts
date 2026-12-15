@@ -76,3 +76,19 @@ export function compareUtf16CodeUnits(left: string, right: string): number {
   if (left > right) return 1;
   return 0;
 }
+
+/** The unit used by Zod string bounds, independent of UTF-8 byte budgets. */
+export const codePointLength = z.util.codePointLength;
+
+/** Keep a whole-code-point prefix without allocating an array for long text. */
+export function truncateCodePoints(value: string, maximum: number): string {
+  if (value.length <= maximum) return value;
+  let end = 0;
+  let count = 0;
+  for (const character of value) {
+    if (count >= maximum) break;
+    end += character.length;
+    count++;
+  }
+  return value.slice(0, end);
+}

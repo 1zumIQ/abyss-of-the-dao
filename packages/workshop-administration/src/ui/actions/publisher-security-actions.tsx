@@ -22,6 +22,7 @@ import {
 import type { ReactNode } from 'react';
 
 import {
+  WORKSHOP_ADMIN_REASON_MAX_CHARS,
   workshopPublisherAdminMutationResponseSchemaV1,
   type WorkshopPublisherDetailReadModelV1,
 } from '@daoyuan/workshop-governance/identity/domain';
@@ -39,9 +40,6 @@ import { useModerationReasonAction } from './moderation-reason-action';
 import { ModerationReasonDialog, type ModerationReasonEffect } from './moderation-reason-dialog';
 
 type AdministrationMessageKey = keyof (typeof messages)['en'];
-
-/** The account's own reason limit, longer than a work's. */
-const PUBLISHER_REASON_MAX_LENGTH = 2000;
 
 type AdministeredPublisher = Pick<
   WorkshopPublisherDetailReadModelV1,
@@ -282,7 +280,7 @@ function usePublisherAdministrationAction({
         reasonId={`publisher-reason-${slot}`}
         reasonInvalid={reasonInvalid}
         reasonLabel={translateCopy("publishersecurityactionsform.reason")}
-        reasonMaxLength={PUBLISHER_REASON_MAX_LENGTH}
+        reasonMaxLength={WORKSHOP_ADMIN_REASON_MAX_CHARS}
         target={{
           title: publisher.displayName,
           context,

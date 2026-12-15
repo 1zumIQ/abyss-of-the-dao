@@ -1,4 +1,5 @@
 'use client';
+import { codePointLength, truncateCodePoints } from '@daoyuan/schema/text';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
@@ -94,8 +95,8 @@ export function OpeningPresetsWorkspace({ initial, editable, source, selectedPre
     if (!selected || !selectedId || atLimit || !editable) return;
     const entryId = `entry_${uuidV7()}`;
     const content = structuredClone(selected);
-    const suffixLength = translateCopy("openingpresetsworkspace.copy", { value1: '' }).length;
-    content.displayName = translateCopy("openingpresetsworkspace.copy", { value1: content.displayName.slice(0, IMAGE_NAME_MAX_LENGTH - suffixLength).replace(/[\uD800-\uDBFF]$/u, '') });
+    const suffixLength = codePointLength(translateCopy("openingpresetsworkspace.copy", { value1: '' }));
+    content.displayName = translateCopy("openingpresetsworkspace.copy", { value1: truncateCodePoints(content.displayName, IMAGE_NAME_MAX_LENGTH - suffixLength) });
     const order = [...collection.openingPresetOrder];
     order.splice(order.indexOf(selectedId) + 1, 0, entryId);
     controller.update({ openingPresets: { ...collection.openingPresets, [entryId]: content }, openingPresetOrder: order });

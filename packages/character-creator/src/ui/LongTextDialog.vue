@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { textLimit } from './text-limit';
+import { codePointLength } from '@daoyuan/schema/text';
 import { ccText } from '../i18n';
 import { onMounted, ref } from 'vue';
 import CreatorDialog from './CreatorDialog.vue';
@@ -26,12 +28,12 @@ onMounted(() => {
       class="cc-textarea cc-textarea--fill"
       :aria-label="title"
       :value="value"
-      :maxlength="max"
+      v-bind="textLimit(max)"
       :disabled="disabled"
       @input="emit('input', ($event.target as HTMLTextAreaElement).value)"
     />
     <template #footer>
-      <span class="cc-dialog__meta">{{ value.length }} / {{ max }}</span>
+      <span class="cc-dialog__meta">{{ codePointLength(value) }} / {{ max }}</span>
       <button
         type="button"
         class="cc-button cc-button--primary"

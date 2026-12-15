@@ -1,4 +1,5 @@
 'use client';
+import { codePointLimit } from '@daoyuan/ui/code-point-limit';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
@@ -251,7 +252,7 @@ export function EntryImagesEditor({
                 <Input
                   id={`${idPrefix}-image-${currentPage}-theme`}
                   value={image.theme}
-                  maxLength={IMAGE_NAME_MAX_LENGTH}
+                  {...codePointLimit(IMAGE_NAME_MAX_LENGTH)}
                   disabled={disabled}
                   placeholder={translateCopy("entryimageseditor.forExampleDefaultNight")}
                   onChange={(event) => updateImage(currentPage, {
@@ -280,7 +281,7 @@ export function EntryImagesEditor({
                 <Textarea
                   id={`${idPrefix}-image-${currentPage}-comment`}
                   value={image.comment ?? ''}
-                  maxLength={IMAGE_COMMENT_MAX_LENGTH}
+                  {...codePointLimit(IMAGE_COMMENT_MAX_LENGTH)}
                   disabled={disabled}
                   placeholder={translateCopy("entryimageseditor.describeTheImageSPurposeOrSetting")}
                   onChange={(event) => updateImage(

@@ -4515,6 +4515,9 @@ importers:
       '@daoyuan/monitoring':
         specifier: workspace:*
         version: link:../monitoring
+      '@daoyuan/schema':
+        specifier: workspace:*
+        version: link:../schema
       '@tanstack/react-virtual':
         specifier: 'catalog:'
         version: 3.14.34(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
