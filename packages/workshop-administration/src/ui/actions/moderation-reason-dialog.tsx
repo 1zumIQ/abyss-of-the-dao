@@ -1,4 +1,7 @@
 'use client';
+import { WORKSHOP_MODERATION_REASON_MAX_LENGTH } from '@daoyuan/workshop-governance/moderation/domain';
+import { codePointLimit } from '@daoyuan/ui/code-point-limit';
+import { codePointLength } from '@daoyuan/schema/text';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '../shared-messages';
 
@@ -21,9 +24,6 @@ import type { WorkshopMutationFailureDetails } from '@daoyuan/workshop-client/sh
 import { AdministrationIdChip } from '../administration-detail';
 import { AdministrationCoverMark, type AdministrationCover } from '../administration-list';
 import './moderation-reason-dialog.css';
-
-/** The moderation reason limit; account actions pass their own, longer one. */
-const DEFAULT_REASON_MAX_LENGTH = 1000;
 
 /**
  * What the action acts on, as the dialog's target card shows it: the identity a list shows, one
@@ -138,7 +138,7 @@ function ModerationReasonForm({
   reasonId,
   reasonInvalid = error !== null,
   reasonLabel,
-  reasonMaxLength = DEFAULT_REASON_MAX_LENGTH,
+  reasonMaxLength = WORKSHOP_MODERATION_REASON_MAX_LENGTH,
   reasonPlaceholder,
   target,
 }: ModerationReasonFormProps) {
@@ -184,7 +184,7 @@ function ModerationReasonForm({
             aria-invalid={error && reasonInvalid ? true : undefined}
             disabled={pending}
             id={reasonId}
-            maxLength={reasonMaxLength}
+            {...codePointLimit(reasonMaxLength)}
             name="reason"
             onChange={(event) => setReason(event.currentTarget.value)}
             placeholder={reasonPlaceholder}
@@ -196,7 +196,7 @@ function ModerationReasonForm({
             <span id={reasonDescriptionId}>{reasonDescription}</span>
             <span aria-hidden="true">
               {translateCopy('moderationreasondialog.count', {
-                count: reason.length,
+                count: codePointLength(reason),
                 max: reasonMaxLength,
               })}
             </span>

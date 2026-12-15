@@ -164,6 +164,7 @@ export default {
       'ui.button',
       'embed.host',
       'ui.field',
+      'ui.code-point-limit',
       'ui.input',
       'ui.loading-icon',
       'ui.mobile-shell',
@@ -177,6 +178,7 @@ export default {
       'workshop-client.shell',
     ],
     'review.ui.kinds': [
+      'schema.text',
       'i18n.core',
       'i18n.react',
       'modal.entry',

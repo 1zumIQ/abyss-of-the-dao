@@ -1,5 +1,6 @@
 'use client';
 
+import { codePointLimit } from '@daoyuan/ui/code-point-limit';
 import { useId, useState } from 'react';
 import useSWR from 'swr';
 import { X } from 'lucide-react';
@@ -90,7 +91,7 @@ export function RecipientPicker({ value, disabled, onChange }: Readonly<{
         aria-label={copy('addRecipient')}
         autoComplete="off"
         disabled={disabled || full}
-        maxLength={NOTIFICATION_ADMIN_SEARCH_MAX_CHARS * 4}
+        {...codePointLimit(NOTIFICATION_ADMIN_SEARCH_MAX_CHARS)}
         placeholder={copy('recipientPlaceholder')}
         role="combobox"
         value={text}

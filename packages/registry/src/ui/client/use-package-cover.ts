@@ -7,10 +7,10 @@ import { useScopedEffect } from '@daoyuan/effect-kit/react';
 
 import {
   MAX_PACKAGE_LIST_PAGE_SIZE,
-  MAX_REGISTRY_SEARCH_QUERY_CHARS,
   packageListQueryCodec,
   type PublicThumbnailV1,
 } from '@daoyuan/registry/domain/contracts';
+import { MAX_REGISTRY_SEARCH_QUERY_CHARS } from '@daoyuan/registry/domain/search-limits';
 import { consumerDirectoryPageCodec } from '@daoyuan/registry/domain/public-index-query';
 
 import { useWorkshopConsumerRegistry } from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';

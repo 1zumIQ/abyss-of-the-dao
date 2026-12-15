@@ -1,4 +1,5 @@
 'use client';
+import { codePointLimit } from '@daoyuan/ui/code-point-limit';
 import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from '../messages';
@@ -301,7 +302,7 @@ function AdvancedTextField({ disabled, field, idPrefix, label, onChange, value }
         <Input
           id={controlId}
           value={value}
-          maxLength={WORKSHOP_CONTENT_NAME_MAX_LENGTH}
+          {...codePointLimit(WORKSHOP_CONTENT_NAME_MAX_LENGTH)}
           disabled={disabled}
           onChange={(event) => onChange(event.currentTarget.value)}
         />
@@ -589,7 +590,7 @@ export const WorldbookFields = forwardRef<
       </div>
       {variant === 'full' ? <Field>
         <FieldLabel htmlFor={`${idPrefix}-comment`}>{translateCopy("worldbookfields.entryNameNote")}</FieldLabel>
-        <Input id={`${idPrefix}-comment`} value={content.comment} maxLength={WORKSHOP_CONTENT_NAME_MAX_LENGTH} disabled={disabled} onChange={(event) => onChange({ ...content, comment: event.currentTarget.value })} />
+        <Input id={`${idPrefix}-comment`} value={content.comment} {...codePointLimit(WORKSHOP_CONTENT_NAME_MAX_LENGTH)} disabled={disabled} onChange={(event) => onChange({ ...content, comment: event.currentTarget.value })} />
       </Field> : null}
       <Field>
         <div className="c-entries-field-label-row c-entries-markdown__head">

@@ -1,4 +1,5 @@
 'use client';
+import { codePointLimit } from '@daoyuan/ui/code-point-limit';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
@@ -714,7 +715,7 @@ export function AssetStylesWorkspace({
               <>
                 <div className="c-assets-upload__field">
                   <span className="c-assets-upload__label" id="asset-upload-label-label">{translateCopy("assetstylesworkspace.imageName")}</span>
-                  <Input aria-labelledby="asset-upload-label-label" value={label} maxLength={WORKSHOP_ASSET_LABEL_MAX_LENGTH} disabled={!editable} placeholder={translateCopy("assetstylesworkspace.forExampleMainCharacterPortrait")} onChange={(event) => setLabel(event.currentTarget.value)} />
+                  <Input aria-labelledby="asset-upload-label-label" value={label} {...codePointLimit(WORKSHOP_ASSET_LABEL_MAX_LENGTH)} disabled={!editable} placeholder={translateCopy("assetstylesworkspace.forExampleMainCharacterPortrait")} onChange={(event) => setLabel(event.currentTarget.value)} />
                 </div>
                 <div className="c-assets-upload__field">
                   <span className="c-assets-upload__label" id="asset-upload-path-label">{translateCopy("assetstylesworkspace.filePath")}</span>

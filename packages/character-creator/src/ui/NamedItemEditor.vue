@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { textLimit } from './text-limit';
+import { codePointLength } from '@daoyuan/schema/text';
 import { ccText, CreatorError } from '../i18n';
 import { ref, watch } from 'vue';
 import {
@@ -65,7 +67,7 @@ function submit() {
           v-model="fields[field.key]"
           v-autosize
           class="cc-textarea"
-          :maxlength="field.max"
+          v-bind="textLimit(field.max)"
           rows="3"
           :disabled="disabled"
         />
@@ -73,7 +75,7 @@ function submit() {
           v-else
           :id="id"
           v-model="fields[field.key]"
-          :maxlength="field.max"
+          v-bind="textLimit(field.max)"
           :disabled="disabled"
         >
       </PresetField>
@@ -86,7 +88,7 @@ function submit() {
         <span class="cc-field__heading">{{ kind === 'technique' ? ccText('Technique name') : ccText('Fortune name') }}<span class="cc-required">{{ ccText('Required') }}</span></span>
         <input
           v-model="fields.name"
-          :maxlength="OPENING_NAME_MAX_LENGTH"
+          v-bind="textLimit(OPENING_NAME_MAX_LENGTH)"
           :disabled="disabled"
         >
       </label>
@@ -95,7 +97,7 @@ function submit() {
           <span class="cc-field__heading">{{ ccText('Type') }}</span>
           <input
             v-model="fields.type"
-            :maxlength="OPENING_LINE_MAX_LENGTH"
+            v-bind="textLimit(OPENING_LINE_MAX_LENGTH)"
             :disabled="disabled"
           >
         </label>
@@ -103,7 +105,7 @@ function submit() {
           <span class="cc-field__heading">{{ ccText('Technique realm') }}</span>
           <input
             v-model="fields.realm"
-            :maxlength="OPENING_LINE_MAX_LENGTH"
+            v-bind="textLimit(OPENING_LINE_MAX_LENGTH)"
             :disabled="disabled"
           >
         </label>
@@ -121,13 +123,13 @@ function submit() {
         </label>
       </template>
       <div class="cc-field cc-field--full">
-        <span class="cc-field__heading"><label :for="`${formId}-description`">{{ kind === 'technique' ? ccText('Technique description') : ccText('Fortune effect') }}</label><span class="cc-field__count">{{ (fields.description ?? '').length }} / {{ OPENING_PARAGRAPH_MAX_LENGTH }}</span></span>
+        <span class="cc-field__heading"><label :for="`${formId}-description`">{{ kind === 'technique' ? ccText('Technique description') : ccText('Fortune effect') }}</label><span class="cc-field__count">{{ codePointLength(fields.description ?? '') }} / {{ OPENING_PARAGRAPH_MAX_LENGTH }}</span></span>
         <textarea
           :id="`${formId}-description`"
           v-model="fields.description"
           v-autosize
           class="cc-textarea cc-textarea--tall"
-          :maxlength="OPENING_PARAGRAPH_MAX_LENGTH"
+          v-bind="textLimit(OPENING_PARAGRAPH_MAX_LENGTH)"
           rows="6"
           :disabled="disabled"
         />

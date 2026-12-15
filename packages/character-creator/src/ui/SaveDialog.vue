@@ -4,6 +4,8 @@ export type DraftBackup = 'original' | 'earlier' | 'uncertain';
 </script>
 
 <script setup lang="ts">
+import { textLimit } from './text-limit';
+import { codePointLength, truncateCodePoints } from '@daoyuan/schema/text';
 import { ccText, CreatorError, type CreatorMessage } from '../i18n';
 import { creatorFailureOf, isCreatorFailure, type CreatorFeedback } from '../diagnostics';
 import FailureDetails from './FailureDetails.vue';
@@ -38,8 +40,7 @@ const emit = defineEmits<{ close: []; select: [preset: OpeningPresetData]; reset
 /** A default preset name the preset contract accepts: normalized, trimmed and within the limit with its suffix. */
 function defaultLabel(name: string): string {
   const suffix = ccText('’s opening');
-  let base = name.normalize('NFC').trim();
-  while (base && base.length + suffix.length > IMAGE_NAME_MAX_LENGTH) base = Array.from(base).slice(0, -1).join('').trimEnd();
+  const base = truncateCodePoints(name.normalize('NFC').trim(), IMAGE_NAME_MAX_LENGTH - codePointLength(suffix)).trimEnd();
   return base ? `${base}${suffix}` : ccText('My opening');
 }
 const label = ref(defaultLabel(props.draft.protagonist.name));
@@ -120,7 +121,7 @@ function select(preset: OpeningPresetData) { emit('close'); emit('select', prese
         <span>{{ ccText('Preset name') }}</span>
         <input
           v-model="label"
-          :maxlength="IMAGE_NAME_MAX_LENGTH"
+          v-bind="textLimit(IMAGE_NAME_MAX_LENGTH)"
         >
       </label>
       <div class="cc-editor-actions">
