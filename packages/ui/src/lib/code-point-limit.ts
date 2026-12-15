@@ -20,19 +20,24 @@ function fitInsertion({ currentTarget: field }: TextEdit, maximum: number): bool
 export function codePointLimit(maximum: number | undefined) {
   if (maximum === undefined) return {};
   return {
-    onPaste(event: Pick<ClipboardEvent, 'currentTarget' | 'clipboardData' | 'defaultPrevented' | 'preventDefault'>) {
-      if (event.defaultPrevented || !event.clipboardData) return;
-      const field = event.currentTarget;
-      if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) return;
-      const { value, selectionStart, selectionEnd } = field;
-      if (field.readOnly || field.disabled || selectionStart === null || selectionEnd === null) return;
-      const text = event.clipboardData.getData('text/plain').replace(/\r\n?|\n/g, field instanceof HTMLTextAreaElement ? '\n' : '');
-      const available = maximum - codePointLength(value.slice(0, selectionStart)) - codePointLength(value.slice(selectionEnd));
-      const fitted = truncateCodePoints(text, available);
-      if (fitted === text) return;
-      // Post-paste setRangeText breaks native Undo. Insert the fitting prefix as
-      // one browser edit so undo/redo also reach the form through input events.
-      if (!fitted || field.ownerDocument.execCommand?.('insertText', false, fitted)) event.preventDefault();
+    // Use native beforeinput for both frameworks. React's synthetic event
+    // does not carry all edit types (notably paste and line breaks).
+    onFocusCapture({ currentTarget: field }: TextEdit) {
+      const beforeInput = (event: Event) => {
+        if (!(event instanceof InputEvent) || event.defaultPrevented || !event.cancelable || event.isComposing) return;
+        const { value, selectionStart, selectionEnd } = field;
+        if (selectionStart === null || selectionEnd === null) return;
+        const text = event.inputType === 'insertLineBreak' ? '\n' : event.data;
+        if (!text || value.length + text.length <= maximum) return;
+        const available = maximum - codePointLength(value.slice(0, selectionStart)) - codePointLength(value.slice(selectionEnd));
+        const fitted = truncateCodePoints(text, available);
+        if (fitted === text) return;
+        // Reject overflow before the browser records it. A partial paste
+        // must remain a single undoable edit.
+        if (!fitted || field.ownerDocument.execCommand?.('insertText', false, fitted)) event.preventDefault();
+      };
+      field.addEventListener('beforeinput', beforeInput);
+      field.addEventListener('blur', () => field.removeEventListener('beforeinput', beforeInput), { once: true });
     },
     onInputCapture(event: TextEdit & { nativeEvent?: Event }) {
       const input = event.nativeEvent ?? event;
