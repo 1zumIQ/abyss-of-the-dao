@@ -4,6 +4,7 @@ import { authoringDraftCodec, authoringDraftDataSchema } from '@daoyuan/domain/m
 import {
   createDrizzleWorkshopImagePreviewPersistence,
 } from '@daoyuan/editor/authoring/server/drizzle-image-preview-persistence';
+import { readAuthoringEditorPageBundle } from '@daoyuan/editor/authoring/server/editor-query';
 import { DYMOD_MAX_CSS_FILE_BYTES } from '@daoyuan/domain/dymod/build-profile';
 import {
   WORKSHOP_UNPUBLISHED_CONTENT_QUOTA_BYTES,
@@ -1882,6 +1883,26 @@ describe('Drizzle Workshop validation persistence', () => {
         },
       });
     });
+
+    // #1211: promotion queues the unused image for cleanup while the frozen Draft still lists it.
+    it.each(['basic', 'entries', 'readme', 'assets'] as const)(
+      'reopens the %s page read-only with only the submitted image',
+      async (section) => {
+        await promotePrivateAssetRun();
+
+        await expect(inTransaction((transaction) => readAuthoringEditorPageBundle(
+          transaction,
+          actor,
+          validationTestIds.draftId,
+          { section },
+          { validationCatalog: catalogPort() },
+        ))).resolves.toMatchObject({
+          section,
+          editable: false,
+          assets: { assets: [{ assetId: usedAssetKey, source: 'draft_private' }] },
+        });
+      },
+    );
 
     it('hides the submitted private image preview from another publisher', async () => {
       await promotePrivateAssetRun();
