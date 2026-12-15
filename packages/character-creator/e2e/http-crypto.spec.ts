@@ -137,6 +137,8 @@ test('undo restores the saved name after an oversized paste and survives reload'
   await name.selectText();
   await name.press('ControlOrMeta+v');
   await expect(name).toHaveValue(fullName);
+  await name.press('x');
+  await expect(name).toHaveValue(fullName);
   await name.press('ControlOrMeta+z');
   await expect(name).toHaveValue('青禾');
   await saveAndReload();
