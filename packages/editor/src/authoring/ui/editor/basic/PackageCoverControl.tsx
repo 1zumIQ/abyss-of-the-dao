@@ -5,7 +5,7 @@ import { messages } from './messages';
 
 import { Button } from '@daoyuan/ui/button';
 import { FeedbackStatus } from '@daoyuan/ui/feedback';
-import { useState } from 'react';
+import { useState, type ComponentProps, type ReactNode } from 'react';
 
 import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import type { WorkshopAuthoringAssetsReadModelV1 } from '@daoyuan/editor/authoring/domain';
@@ -47,13 +47,115 @@ function formatBytes(byteLength: number, locale: import('@daoyuan/i18n/core').Lo
   return byteFormatters[locale].format(byteLength / 1_024);
 }
 
+type CoverAsset = WorkshopAuthoringAssetsReadModelV1['assets'][number];
+
+function findCover(assets: WorkshopAuthoringAssetsReadModelV1['assets']): CoverAsset | null {
+  return assets.find((asset) => asset.path === WORKSHOP_DYMOD_COVER_ASSET_PATH) ?? null;
+}
+
+/**
+ * The cover of a Draft. An editable Draft shares the Draft's image state; a
+ * read-only one shows the cover it was given, which may be all it was given,
+ * and never registers that as the Draft's images.
+ */
 export function PackageCoverControl({
   editable,
   initial,
 }: PackageCoverControlProps) {
+  return editable
+    ? <EditablePackageCover initial={initial} />
+    : <ReadOnlyPackageCover cover={findCover(initial.assets)} />;
+}
+
+// A disabled upload control never starts an upload.
+const ignoreUpload = () => runPromise(Effect.void);
+
+function ReadOnlyPackageCover({ cover }: Readonly<{ cover: CoverAsset | null }>) {
+  const translateCopy = useTranslations(messages);
+  return (
+    <CoverPanel cover={cover} message={null} tone="success">
+      {cover ? (
+        <Button type="button" variant="outline" size="sm" disabled>
+          {translateCopy("packagecovercontrol.remove")}
+        </Button>
+      ) : null}
+      <ImageQuickUpload
+        ariaLabel={translateCopy("packagecovercontrol.uploadWorkCover")}
+        pickerAriaLabel={translateCopy("packagecovercontrol.selectCoverImage")}
+        dialogDescription={translateCopy("packagecovercontrol.shownOnDirectoryCardsCroppedTo169From")}
+        disabled
+        onUpload={ignoreUpload}
+        presentation="dialog"
+      />
+    </CoverPanel>
+  );
+}
+
+function CoverPanel({ cover, message, tone, children }: Readonly<{
+  cover: CoverAsset | null;
+  message: ComponentProps<typeof FeedbackStatus>['message'];
+  tone: 'success' | 'error';
+  children: ReactNode;
+}>) {
   const translateCopy = useTranslations(messages);
   const { locale } = useLocale();
   const { ThumbnailImage } = useImageComponents();
+  return (
+    <section className="c-basic-cover" aria-labelledby="basic-cover-title">
+      <div className="c-basic-cover__head">
+        <div className="c-basic-cover__title">
+          <h3 id="basic-cover-title">{translateCopy("packagecovercontrol.workCover")}</h3>
+          <HelpHint label={translateCopy("packagecovercontrol.workCover")} size="compact">
+            <p>{translateCopy("packagecovercontrol.shownOnDirectoryCardsCroppedTo169From")}</p>
+            <p>{translateCopy("packagecovercontrol.withoutACoverThePublicDirectoryUsesTheFirst")}</p>
+          </HelpHint>
+        </div>
+        <FeedbackStatus
+          className="w-0 flex-1"
+          label={translateCopy("packagecovercontrol.workCoverActions")}
+          message={message}
+          tone={tone}
+        />
+      </div>
+      <div className={`c-basic-cover__body${cover ? '' : ' c-basic-cover__body--empty'}`}>
+        <div className="c-basic-cover__preview">
+          {cover ? (
+            <ThumbnailImage
+              source={{
+                url: draftAssetPreviewPath(cover.previewTarget),
+                width: cover.width,
+                height: cover.height,
+              }}
+              alt=""
+              fill
+              sizes="10rem"
+              unoptimized
+              fallback={<span>{translateCopy("packagecovercontrol.coverFailedToLoad")}</span>}
+            />
+          ) : (
+            <span>{translateCopy("packagecovercontrol.noWorkCoverSet")}</span>
+          )}
+        </div>
+        {cover ? (
+          <div className="c-basic-cover__metadata">
+            <code className="c-mono">{WORKSHOP_DYMOD_COVER_ASSET_PATH}</code>
+            <span>
+              {cover.width} × {cover.height}{' '}
+              <span className="c-basic-cover__bytes">· {formatBytes(cover.byteLength, locale)}</span>
+            </span>
+          </div>
+        ) : null}
+        <div className="c-basic-cover__actions">{children}</div>
+      </div>
+    </section>
+  );
+}
+
+function EditablePackageCover({
+  initial,
+}: Readonly<{ initial: WorkshopAuthoringAssetsReadModelV1 }>) {
+  const translateCopy = useTranslations(messages);
+  const { locale } = useLocale();
   const controller = useDraftAssets(initial);
   const [removeOpen, setRemoveOpen] = useState(false);
   const [removing, setRemoving] = useState(false);
@@ -63,9 +165,7 @@ export function PackageCoverControl({
   const presentMessage = (failure: FailureMessage | null) => presentAuthoringFailureNotice(failure, messages, locale);
   const renderedMessage = presentMessage(message);
   const [messageTone, setMessageTone] = useState<'success' | 'error'>('success');
-  const cover = controller.snapshot.value.find(
-    (asset) => asset.path === WORKSHOP_DYMOD_COVER_ASSET_PATH,
-  ) ?? null;
+  const cover = findCover(controller.snapshot.value);
 
   const saveMessage = presentDraftSaveMessage(controller.snapshot.message, locale);
   const committedRefreshFailed = message !== null && 'messageKey' in message && (
@@ -138,71 +238,31 @@ export function PackageCoverControl({
   }
 
   return (
-    <section className="c-basic-cover" aria-labelledby="basic-cover-title">
-      <div className="c-basic-cover__head">
-        <div className="c-basic-cover__title">
-          <h3 id="basic-cover-title">{translateCopy("packagecovercontrol.workCover")}</h3>
-          <HelpHint label={translateCopy("packagecovercontrol.workCover")} size="compact">
-            <p>{translateCopy("packagecovercontrol.shownOnDirectoryCardsCroppedTo169From")}</p>
-            <p>{translateCopy("packagecovercontrol.withoutACoverThePublicDirectoryUsesTheFirst")}</p>
-          </HelpHint>
-        </div>
-        <FeedbackStatus
-          className="w-0 flex-1"
-          label={translateCopy("packagecovercontrol.workCoverActions")}
-          message={statusMessage}
-          tone={saveMessage || committedRefreshFailed ? 'error' : messageTone}
-        />
-      </div>
-      <div className={`c-basic-cover__body${cover ? '' : ' c-basic-cover__body--empty'}`}>
-        <div className="c-basic-cover__preview">
-          {cover ? (
-            <ThumbnailImage
-              source={{
-                url: draftAssetPreviewPath(cover.previewTarget),
-                width: cover.width,
-                height: cover.height,
-              }}
-              alt=""
-              fill
-              sizes="10rem"
-              unoptimized
-              fallback={<span>{translateCopy("packagecovercontrol.coverFailedToLoad")}</span>}
-            />
-          ) : (
-            <span>{translateCopy("packagecovercontrol.noWorkCoverSet")}</span>
-          )}
-        </div>
+    <>
+      <CoverPanel
+        cover={cover}
+        message={statusMessage}
+        tone={saveMessage || committedRefreshFailed ? 'error' : messageTone}
+      >
         {cover ? (
-          <div className="c-basic-cover__metadata">
-            <code className="c-mono">{WORKSHOP_DYMOD_COVER_ASSET_PATH}</code>
-            <span>
-              {cover.width} × {cover.height}{' '}
-              <span className="c-basic-cover__bytes">· {formatBytes(cover.byteLength, locale)}</span>
-            </span>
-          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={removing}
+            onClick={() => setRemoveOpen(true)}
+          >
+            {translateCopy("packagecovercontrol.remove")}</Button>
         ) : null}
-        <div className="c-basic-cover__actions">
-          {cover ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={!editable || removing}
-              onClick={() => setRemoveOpen(true)}
-            >
-              {translateCopy("packagecovercontrol.remove")}</Button>
-          ) : null}
-          <ImageQuickUpload
-            ariaLabel={translateCopy("packagecovercontrol.uploadWorkCover")}
-            pickerAriaLabel={translateCopy("packagecovercontrol.selectCoverImage")}
-            dialogDescription={translateCopy("packagecovercontrol.shownOnDirectoryCardsCroppedTo169From")}
-            disabled={!editable}
-            onUpload={uploadCover}
-            presentation="dialog"
-          />
-        </div>
-      </div>
+        <ImageQuickUpload
+          ariaLabel={translateCopy("packagecovercontrol.uploadWorkCover")}
+          pickerAriaLabel={translateCopy("packagecovercontrol.selectCoverImage")}
+          dialogDescription={translateCopy("packagecovercontrol.shownOnDirectoryCardsCroppedTo169From")}
+          disabled={false}
+          onUpload={uploadCover}
+          presentation="dialog"
+        />
+      </CoverPanel>
 
       <ConfirmDialog
         open={removeOpen}
@@ -222,6 +282,6 @@ export function PackageCoverControl({
         error={presentMessage(removeError)}
         onConfirm={() => void removeCurrentCover()}
       />
-    </section>
+    </>
   );
 }
