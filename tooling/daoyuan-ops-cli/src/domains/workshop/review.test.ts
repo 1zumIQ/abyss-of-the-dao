@@ -8,6 +8,7 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 
 const id = '01890d57-02d8-7cc1-98a1-000000000002';
 const nextId = '01890d57-02d8-7cc1-98a1-000000000003';
+const unavailableId = '01890d57-02d8-7cc1-98a1-000000000004';
 const queuePath = '/workshop/api/review/submissions';
 const submissionPath = `${queuePath}/${id}`;
 const publisherId = `pub_v1_${'b'.repeat(32)}`;
@@ -121,8 +122,9 @@ describe('generic Workshop review commands', () => {
       .rejects.toThrow('not confirmed by readback');
   });
 
-  it('follows cursors and reports the submission of each desk row', async () => {
+  it('follows cursors and reports the submission of each desk row and each unavailable row', async () => {
     const nextCursor = { submissionId: id, submittedAt: queueSubmission.submittedAt };
+    const unavailableRow = { submissionId: unavailableId, submittedAt: queueSubmission.submittedAt };
     const encodedCursor = Buffer.from(JSON.stringify(nextCursor)).toString('base64url');
     const cursors: (string | null)[] = [];
     vi.stubGlobal('fetch', async (raw: string, init?: RequestInit) => {
@@ -144,6 +146,8 @@ describe('generic Workshop review commands', () => {
             baseVersion: null, checks: { warningCount: 0, infoCount: 0, staleReasons: [] },
             contents: { imageCount: 0, scriptCount: 0, regexCount: 0 }, reviewers: [],
           }],
+          // The first page is shaped as a Workshop deployed before unavailable rows sends it.
+          ...(cursor === null ? {} : { unavailable: [unavailableRow] }),
         },
       });
     });
@@ -153,6 +157,7 @@ describe('generic Workshop review commands', () => {
     expect(result.data).toEqual({
       target: 'preview', packageType: 'all', pages: 2, count: 2, complete: true, nextCursor: null,
       items: [queueSubmission, { ...queueSubmission, submissionId: nextId }],
+      unavailable: [unavailableRow],
     });
   });
 });

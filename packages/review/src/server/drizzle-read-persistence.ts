@@ -14,12 +14,17 @@ import {
   reviewDecisionsReadModelSchemaV1,
   reviewPublicationApprovalSchemaV1,
   reviewQueueReadModelSchemaV1,
+  reviewQueueRowSchemaV1,
   reviewSubmissionLineageSchemaV1,
+  type ReviewDecidedItemV1,
   type ReviewDecisionReadModelV1,
   type ReviewDecisionsReadModelV1,
   type ReviewPublicationApprovalV1,
   type ReviewQueueLaneV1,
+  type ReviewQueueRowV1,
   type ReviewSubmissionLineageV1,
+  type ReviewUnavailableDecisionV1,
+  type ReviewUnavailableQueueItemV1,
   type WorkshopReviewErrorCode,
 } from '@daoyuan/review/domain';
 import {
@@ -65,6 +70,7 @@ import {
 } from 'drizzle-orm';
 import { alias, type SelectedFields } from 'drizzle-orm/pg-core';
 import * as Effect from 'effect/Effect';
+import { z } from 'zod';
 import { awaitPort, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 import { hashPersistedReviewEnvelope } from './canonical';
@@ -169,6 +175,7 @@ const readSubmissionAccess = Effect.fn('review.read-submission-access')(function
     submissionId: workshopSubmissions.submissionId,
     snapshotHash: workshopValidationSnapshots.snapshotHash,
     packageType: workshopPackages.type,
+    ownerProfileId: workshopPackages.ownerProfileId,
   }).from(workshopSubmissions).innerJoin(
     workshopValidationRuns,
     eq(workshopValidationRuns.validationRunId, workshopSubmissions.validationRunId),
@@ -200,7 +207,11 @@ const readSubmissionAccess = Effect.fn('review.read-submission-access')(function
     return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED', identity.error);
   }
   return reviewPersistenceSuccess(Object.freeze({
-    queueItem: Object.freeze({ ...identity.data, packageType: row.packageType }),
+    queueItem: Object.freeze({
+      ...identity.data,
+      packageType: row.packageType,
+      ownerProfileId: row.ownerProfileId,
+    }),
   }));
 });
 
@@ -704,72 +715,116 @@ const listQueue = Effect.fn('review.list-queue')(function* (
     asc(workshopSubmissions.submissionId),
   ).limit(query.limit + 1));
 
-  try {
-    const page = rows.slice(0, query.limit);
-    const items = page.map((row) => {
-      const summary = submissionReviewQueueSummaryCodec.decode(
-        row.reviewQueueSummaryEnvelope,
-      ).data;
-      if (
-        summary.packageId !== row.packageId
-        || summary.version !== row.version
-        || summary.packageType !== row.packageType
-      ) {
-        throw new TypeError('Queue submission summary identity is inconsistent');
-      }
-      return {
-        submission: {
-          submissionId: row.submissionId,
-          packageRecordId: row.packageRecordId,
-          workItemId: row.workItemId,
-          snapshotId: row.snapshotId,
-          snapshotHash: row.snapshotHash,
-          validationRunId: row.validationRunId,
-          rulesetVersion: row.rulesetVersion,
-          reportHash: row.reportHash,
-          contentHash: row.contentHash,
-          packageId: row.packageId,
-          version: row.version,
-          packageType: row.packageType,
-          displayName: summary.displayName,
-          ownerProfileId: row.ownerProfileId,
-          submittedAt: row.submittedAt,
-        },
-        publisher: reviewAccountReference({
-          publisherId: row.ownerPublisherId,
-          displayName: row.ownerDisplayName,
-          username: row.ownerUsername,
-        }),
-        baseVersion: row.baseVersion,
-        checks: {
-          warningCount: row.warningCount,
-          infoCount: row.infoCount,
-          staleReasons: [
-            ...(row.rulesetVersion === query.currentRulesetVersion ? [] : ['ruleset_changed']),
-            ...(row.reportCatalogHash === query.currentCatalogHash ? [] : ['catalog_changed']),
-          ],
-        },
-        contents: {
-          imageCount: row.imageCount,
-          scriptCount: row.scriptCount,
-          regexCount: row.regexCount,
-        },
-        reviewers: row.reviewers,
-      };
-    });
-    const last = page.at(-1);
-    // The page's one decode: its rows, counts and cursor enter typed here.
-    return reviewPersistenceSuccess(reviewQueueReadModelSchemaV1.parse({
-      lanes: laneCounts,
-      items,
-      nextCursor: rows.length > query.limit && last
-        ? { submittedAt: last.submittedAt, submissionId: last.submissionId }
-        : null,
-    }));
-  } catch (cause) {
-    return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED', cause);
+  const page = rows.slice(0, query.limit);
+  const items: ReviewQueueRowV1[] = [];
+  const unavailable: ReviewUnavailableQueueItemV1[] = [];
+  for (const row of page) {
+    const item = verifyQueueRow(row, query);
+    if (item) items.push(item);
+    else unavailable.push({ submissionId: row.submissionId, submittedAt: row.submittedAt });
   }
+  const last = page.at(-1);
+  // Each row was decoded once above. The page keeps an unverifiable row by its identity and
+  // fails only when that identity, the lane counts or the cursor cannot be trusted.
+  const verified = reviewQueuePageSchemaV1.safeParse({
+    lanes: laneCounts,
+    unavailable,
+    nextCursor: rows.length > query.limit && last
+      ? { submittedAt: last.submittedAt, submissionId: last.submissionId }
+      : null,
+  });
+  if (!verified.success) return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED', verified.error);
+  return reviewPersistenceSuccess({ ...verified.data, items });
 });
+
+/** Everything of a queue page but its verified rows, which each decode on their own. */
+const reviewQueuePageSchemaV1 = z.strictObject({
+  lanes: reviewQueueReadModelSchemaV1.shape.lanes,
+  unavailable: reviewQueueReadModelSchemaV1.shape.unavailable,
+  nextCursor: reviewQueueReadModelSchemaV1.shape.nextCursor,
+});
+
+type QueueRow = Readonly<{
+  submissionId: string;
+  packageRecordId: string;
+  workItemId: string;
+  snapshotId: string;
+  snapshotHash: string;
+  validationRunId: string;
+  rulesetVersion: string;
+  reportHash: string | null;
+  contentHash: string;
+  packageId: string;
+  version: string;
+  submittedAt: string;
+  packageType: WorkshopPackageType;
+  ownerProfileId: string | null;
+  reviewQueueSummaryEnvelope: unknown;
+  ownerPublisherId: string | null;
+  ownerDisplayName: string | null;
+  ownerUsername: string | null;
+  baseVersion: string | null;
+  warningCount: number | null;
+  infoCount: number | null;
+  reportCatalogHash: string | null;
+  imageCount: number;
+  scriptCount: number;
+  regexCount: number;
+  reviewers: unknown;
+}>;
+
+/** One queue row decoded and bound to its summary, or null when either fails verification. */
+function verifyQueueRow(row: QueueRow, query: QueueLaneQuery): ReviewQueueRowV1 | null {
+  const summary = submissionReviewQueueSummaryCodec.safeDecode(row.reviewQueueSummaryEnvelope);
+  if (
+    !summary.success
+    || summary.data.data.packageId !== row.packageId
+    || summary.data.data.version !== row.version
+    || summary.data.data.packageType !== row.packageType
+  ) {
+    return null;
+  }
+  const parsed = reviewQueueRowSchemaV1.safeParse({
+    submission: {
+      submissionId: row.submissionId,
+      packageRecordId: row.packageRecordId,
+      workItemId: row.workItemId,
+      snapshotId: row.snapshotId,
+      snapshotHash: row.snapshotHash,
+      validationRunId: row.validationRunId,
+      rulesetVersion: row.rulesetVersion,
+      reportHash: row.reportHash,
+      contentHash: row.contentHash,
+      packageId: row.packageId,
+      version: row.version,
+      packageType: row.packageType,
+      displayName: summary.data.data.displayName,
+      ownerProfileId: row.ownerProfileId,
+      submittedAt: row.submittedAt,
+    },
+    publisher: reviewAccountReference({
+      publisherId: row.ownerPublisherId,
+      displayName: row.ownerDisplayName,
+      username: row.ownerUsername,
+    }),
+    baseVersion: row.baseVersion,
+    checks: {
+      warningCount: row.warningCount,
+      infoCount: row.infoCount,
+      staleReasons: [
+        ...(row.rulesetVersion === query.currentRulesetVersion ? [] : ['ruleset_changed']),
+        ...(row.reportCatalogHash === query.currentCatalogHash ? [] : ['catalog_changed']),
+      ],
+    },
+    contents: {
+      imageCount: row.imageCount,
+      scriptCount: row.scriptCount,
+      regexCount: row.regexCount,
+    },
+    reviewers: row.reviewers,
+  });
+  return parsed.success ? parsed.data : null;
+}
 
 const decisionOwnerProfile = alias(workshopPublisherProfiles, 'review_decision_owner');
 const decisionReviewerProfile = alias(workshopPublisherProfiles, 'review_decision_reviewer');
@@ -846,44 +901,85 @@ const listDecisions = Effect.fn('review.list-decisions')(function* (
     desc(workshopReviewDecisions.decisionId),
   ).limit(query.limit + 1));
 
-  try {
-    const items = rows.slice(0, query.limit).map((row) => {
-      const summary = submissionReviewQueueSummaryCodec.decode(row.reviewQueueSummaryEnvelope).data;
-      if (summary.packageId !== row.packageId || summary.version !== row.version) {
-        throw new TypeError('Decided submission summary identity is inconsistent');
-      }
-      return reviewDecidedItemSchemaV1.parse({
+  const page = rows.slice(0, query.limit);
+  const items: ReviewDecidedItemV1[] = [];
+  const unavailable: ReviewUnavailableDecisionV1[] = [];
+  for (const row of page) {
+    const item = verifyDecidedRow(row);
+    if (item) items.push(item);
+    else {
+      unavailable.push({
         decisionId: row.decisionId,
         submissionId: row.submissionId,
-        packageId: row.packageId,
-        packageType: row.packageType,
-        version: row.version,
-        displayName: summary.displayName,
-        publisher: reviewAccountReference({
-          publisherId: row.ownerPublisherId,
-          displayName: row.ownerDisplayName,
-          username: row.ownerUsername,
-        }),
-        outcome: row.outcome,
         decidedAt: row.decidedAt,
-        reviewer: {
-          publisherId: row.reviewerPublisherId,
-          displayName: row.reviewerDisplayName,
-          username: row.reviewerUsername,
-        },
       });
-    });
-    const last = items.at(-1);
-    return reviewPersistenceSuccess(reviewDecisionsReadModelSchemaV1.parse({
-      items,
-      nextCursor: rows.length > query.limit && last
-        ? { decidedAt: last.decidedAt, decisionId: last.decisionId }
-        : null,
-    }));
-  } catch (cause) {
-    return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED', cause);
+    }
   }
+  const last = page.at(-1);
+  // Each row was decoded once above; the rest of the page fails closed.
+  const verified = reviewDecisionsPageSchemaV1.safeParse({
+    unavailable,
+    nextCursor: rows.length > query.limit && last
+      ? { decidedAt: last.decidedAt, decisionId: last.decisionId }
+      : null,
+  });
+  if (!verified.success) return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED', verified.error);
+  return reviewPersistenceSuccess({ ...verified.data, items });
 });
+
+/** Everything of a Decided page but its verified rows, which each decode on their own. */
+const reviewDecisionsPageSchemaV1 = z.strictObject({
+  unavailable: reviewDecisionsReadModelSchemaV1.shape.unavailable,
+  nextCursor: reviewDecisionsReadModelSchemaV1.shape.nextCursor,
+});
+
+/** One Decided row decoded and bound to its summary, or null when either fails verification. */
+function verifyDecidedRow(row: Readonly<{
+  decisionId: string;
+  submissionId: string;
+  outcome: string;
+  decidedAt: string;
+  packageId: string;
+  version: string;
+  reviewQueueSummaryEnvelope: unknown;
+  packageType: WorkshopPackageType;
+  ownerPublisherId: string | null;
+  ownerDisplayName: string | null;
+  ownerUsername: string | null;
+  reviewerPublisherId: string;
+  reviewerDisplayName: string;
+  reviewerUsername: string;
+}>): ReviewDecidedItemV1 | null {
+  const summary = submissionReviewQueueSummaryCodec.safeDecode(row.reviewQueueSummaryEnvelope);
+  if (
+    !summary.success
+    || summary.data.data.packageId !== row.packageId
+    || summary.data.data.version !== row.version
+  ) {
+    return null;
+  }
+  const parsed = reviewDecidedItemSchemaV1.safeParse({
+    decisionId: row.decisionId,
+    submissionId: row.submissionId,
+    packageId: row.packageId,
+    packageType: row.packageType,
+    version: row.version,
+    displayName: summary.data.data.displayName,
+    publisher: reviewAccountReference({
+      publisherId: row.ownerPublisherId,
+      displayName: row.ownerDisplayName,
+      username: row.ownerUsername,
+    }),
+    outcome: row.outcome,
+    decidedAt: row.decidedAt,
+    reviewer: {
+      publisherId: row.reviewerPublisherId,
+      displayName: row.reviewerDisplayName,
+      username: row.reviewerUsername,
+    },
+  });
+  return parsed.success ? parsed.data : null;
+}
 
 const publicationOwnerProfile = alias(workshopPublisherProfiles, 'review_publication_owner');
 const publicationReviewerProfile = alias(workshopPublisherProfiles, 'review_publication_reviewer');
@@ -983,6 +1079,7 @@ const readSubmissionContent = Effect.fn('review.read-submission-content')(functi
   const row = yield* readSubmissionSource(transaction, submission.queueItem.submissionId, {
     contentEnvelope: workshopValidationRuns.submissionCandidateEnvelope,
     payloadBytes: workshopValidationRuns.submissionPayloadBytes,
+    baseReleaseId: workshopPackageVersionWorkflows.baseReleaseId,
   });
   // The caller found this submission in the same snapshot, so a missing row is drift.
   const lineage = row ? submissionLineage(row) : null;
@@ -995,6 +1092,7 @@ const readSubmissionContent = Effect.fn('review.read-submission-content')(functi
         submissionId: lineage.submissionId,
         packageRecordId: lineage.packageRecordId,
       }),
+      baseReleaseId: row.baseReleaseId,
       ...verified.value,
     }));
   } catch (cause) {
