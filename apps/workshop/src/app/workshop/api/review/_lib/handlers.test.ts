@@ -1,7 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
-import { WorkshopReviewError, type ReviewQueueTransportV1 } from '@daoyuan/review/domain';
+import {
+  reviewDecidedItemSchemaV1,
+  WorkshopReviewError,
+  type ReviewDecisionsTransportV1,
+  type ReviewQueueTransportV1,
+} from '@daoyuan/review/domain';
 import { ReviewDecisionAnalysisRejectedError } from '@daoyuan/review/server/decision-participant';
 import { WorkshopMutationOutcomeUnknownError } from '@daoyuan/workshop-governance/identity/server/mutation-outcome';
 import {
@@ -33,6 +38,12 @@ const mocks = vi.hoisted(() => ({
   openPreview: vi.fn(),
   renewPresence: vi.fn(),
   leavePresence: vi.fn(),
+  reportFailure: vi.fn(),
+}));
+
+vi.mock('@daoyuan/workshop-observability/server/reporter', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@daoyuan/workshop-observability/server/reporter')>(),
+  reportWorkshopFailure: mocks.reportFailure,
 }));
 
 vi.mock('@daoyuan/workshop-governance/identity/server/read-only-identity', async (importOriginal) => ({
@@ -120,6 +131,7 @@ const queue: ReviewQueueTransportV1 = {
   allowedPackageTypes: ['mod'],
   lanes: { waiting: 0, overdue: 0, stale: 0, scripts: 0 },
   items: [],
+  unavailable: [],
   nextCursor: null,
 };
 const transaction = { active: false };
@@ -185,7 +197,7 @@ beforeEach(() => {
     };
   });
   mocks.listQueue.mockResolvedValue(queue);
-  mocks.listDecisions.mockResolvedValue({ allowedPackageTypes: ['mod'], items: [], nextCursor: null });
+  mocks.listDecisions.mockResolvedValue({ allowedPackageTypes: ['mod'], items: [], unavailable: [], nextCursor: null });
 });
 
 afterEach(() => {
@@ -274,7 +286,7 @@ describe('Workshop review HTTP handlers', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
       schemaVersion: 1,
-      data: { allowedPackageTypes: ['mod'], items: [], nextCursor: null },
+      data: { allowedPackageTypes: ['mod'], items: [], unavailable: [], nextCursor: null },
     });
     expectPrivateNoStore(response);
     expect(mocks.listDecisions).toHaveBeenCalledWith(
@@ -286,6 +298,69 @@ describe('Workshop review HTTP handlers', () => {
       request('/workshop/api/review/decisions?lane=overdue'),
     );
     expect(invalid.status).toBe(400);
+  });
+
+  it('sends a Decided page as read, without decoding its rows again, and reports its unverifiable rows', async () => {
+    const decisions = {
+      allowedPackageTypes: ['mod'],
+      items: [{
+        decisionId: '01890d57-02d8-7cc1-98a1-123456789a06',
+        submissionId: ids.submissionId,
+        packageId: `mod:${publisherId}.snow`,
+        packageType: 'mod',
+        version: '1.0.0',
+        displayName: 'Snow',
+        publisher: { publisherId, displayName: 'Snow Studio', username: 'snow' },
+        outcome: 'approved',
+        decidedAt: '2026-07-19T00:00:00.000Z',
+        reviewer: { publisherId, displayName: 'Snow Studio', username: 'snow' },
+      }],
+      unavailable: [{
+        decisionId: '01890d57-02d8-7cc1-98a1-123456789a07',
+        submissionId: '01890d57-02d8-7cc1-98a1-123456789a08',
+        decidedAt: '2026-07-18T00:00:00.000Z',
+      }],
+      nextCursor: null,
+    } satisfies ReviewDecisionsTransportV1;
+    mocks.listDecisions.mockResolvedValue(decisions);
+    const item = (reviewDecidedItemSchemaV1 as unknown as { _zod: { run: (...parameters: unknown[]) => unknown } })._zod;
+    const run = item.run;
+    const runs = vi.fn((...parameters: unknown[]) => run.apply(item, parameters));
+    item.run = runs;
+    const decisionsRequest = request('/workshop/api/review/decisions');
+    try {
+      const response = await workshopReviewReadHttpHandlers.listDecisions(decisionsRequest);
+      expect(response.status).toBe(200);
+      await expect(response.json()).resolves.toEqual({ schemaVersion: 1, data: decisions });
+      expectPrivateNoStore(response);
+    } finally {
+      item.run = run;
+    }
+    expect(runs).not.toHaveBeenCalled();
+    expect(mocks.reportFailure).toHaveBeenCalledWith(
+      expect.objectContaining({ code: 'REVIEW_DATA_INTEGRITY_FAILED' }),
+      expect.objectContaining({ level: 'warning', subsystem: 'review', operation: 'list_decisions' }),
+      decisionsRequest,
+    );
+  });
+
+  it('reports the unverifiable rows of a queue page it serves', async () => {
+    const unavailableQueue = {
+      ...queue,
+      unavailable: [{ submissionId: ids.submissionId, submittedAt: '2026-07-19T00:00:00.000Z' }],
+    };
+    mocks.listQueue.mockResolvedValue(unavailableQueue);
+    const queueRequest = request('/workshop/api/review/submissions');
+
+    const response = await workshopReviewReadHttpHandlers.listQueue(queueRequest);
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ schemaVersion: 1, data: unavailableQueue });
+    expect(mocks.reportFailure).toHaveBeenCalledWith(
+      expect.objectContaining({ code: 'REVIEW_DATA_INTEGRITY_FAILED' }),
+      expect.objectContaining({ level: 'warning', subsystem: 'review', operation: 'list_queue' }),
+      queueRequest,
+    );
   });
 
   it('serves the complete opening-preset section through the existing protected no-store route', async () => {
