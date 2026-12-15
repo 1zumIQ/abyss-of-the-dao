@@ -113,6 +113,35 @@ for (const hostname of ['127.0.0.1', 'tavern-review.invalid']) {
   });
 }
 
+test('undo restores the saved name after an oversized paste and survives reload', async ({ page }) => {
+  await page.goto(`http://127.0.0.1:${port}/`);
+  const name = page.getByRole('textbox', { name: 'Name', exact: true });
+  const saveAndReload = async () => {
+    await page.getByRole('button', { name: 'Save and import', exact: true }).first().click();
+    await page.getByRole('button', { name: 'Save local draft', exact: true }).click();
+    await page.reload();
+    await expect(name).toHaveValue('青禾');
+  };
+  await name.fill('青禾');
+  await saveAndReload();
+
+  const fullName = '𠮷'.repeat(OPENING_NAME_MAX_LENGTH);
+  await page.evaluate((text) => {
+    const source = document.createElement('textarea');
+    document.body.append(source);
+    source.value = text;
+    source.select();
+    if (!document.execCommand('copy')) throw new Error('Could not copy the test name');
+    source.remove();
+  }, fullName + '余');
+  await name.selectText();
+  await name.press('ControlOrMeta+v');
+  await expect(name).toHaveValue(fullName);
+  await name.press('ControlOrMeta+z');
+  await expect(name).toHaveValue('青禾');
+  await saveAndReload();
+});
+
 test('loads both presets when one package title fills the code point limit', async ({ page }) => {
   // A host library must never decide which Workshop packages the creator can read.
   await page.addInitScript(() => {

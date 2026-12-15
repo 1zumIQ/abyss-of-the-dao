@@ -69,6 +69,7 @@ export function RecipientPicker({ value, disabled, onChange }: Readonly<{
     return true;
   }
 
+  const searchLimit = codePointLimit(NOTIFICATION_ADMIN_SEARCH_MAX_CHARS);
   const option = suggestions[Math.min(active, suggestions.length - 1)];
   return <div className="c-notification-form__field">
     <span className="c-notification-form__label" id={`${listId}-label`}>{copy('recipients')}</span>
@@ -91,12 +92,15 @@ export function RecipientPicker({ value, disabled, onChange }: Readonly<{
         aria-label={copy('addRecipient')}
         autoComplete="off"
         disabled={disabled || full}
-        {...codePointLimit(NOTIFICATION_ADMIN_SEARCH_MAX_CHARS)}
+        {...searchLimit}
         placeholder={copy('recipientPlaceholder')}
         role="combobox"
         value={text}
         onChange={(event) => { setText(event.currentTarget.value); setActive(0); setNavigated(false); }}
-        onPaste={(event) => { if (addPasted(event.clipboardData.getData('text'))) event.preventDefault(); }}
+        onPaste={(event) => {
+          if (addPasted(event.clipboardData.getData('text'))) event.preventDefault();
+          else searchLimit.onPaste?.(event);
+        }}
         onKeyDown={(event) => {
           if (event.key === 'ArrowDown') { event.preventDefault(); setNavigated(true); if (navigated) setActive((index) => Math.min(index + 1, suggestions.length - 1)); }
           if (event.key === 'ArrowUp') { event.preventDefault(); setNavigated(true); setActive((index) => Math.max(index - 1, 0)); }
