@@ -70,6 +70,7 @@ function queue(
     allowedPackageTypes,
     lanes: { waiting: items.length, overdue: 1, stale: 0, scripts: 1 },
     items,
+    unavailable: [],
     nextCursor: null,
   };
 }
@@ -215,6 +216,30 @@ describe('ReviewQueue rows', () => {
 
     expect(phoneRows().getByRole('link', { name: new RegExp(`雷劫重制.*v1\\.0\\.0 · ${t('reviewqueue.newWork')} · 雷霆工作室.*3 days`, 'u') }))
       .toHaveAttribute('href', `/workshop/review/submissions/${ids.older}`);
+  });
+
+  describe('unverifiable rows', () => {
+    const unavailable = { submissionId: ids.older, submittedAt: '2026-07-18T00:00:00.000Z' };
+
+    it('names an unverifiable row by ID beside the verified rows, without opening it', () => {
+      render(<ReviewQueue now={now} query={query()} queue={{ ...queue(['mod'], [newerWork]), unavailable: [unavailable] }} />);
+
+      const notice = screen.getByText(t('desklist.unavailableRow', { count: 1 })).closest('section')!;
+      expect(within(notice).getByText(ids.older)).toBeVisible();
+      expect(within(notice).queryByRole('link')).not.toBeInTheDocument();
+      expect(tableRows()).toHaveLength(1);
+      // It still waits, so the queue's oldest wait is its own.
+      expect(screen.getByRole('link', { name: new RegExp(t('reviewqueue.oldestWaited', { value1: '4 days' }), 'u') }))
+        .toBeVisible();
+    });
+
+    it('does not call a page empty when every row on it is unverifiable', () => {
+      render(<ReviewQueue now={now} query={query()} queue={{ ...queue(['mod'], []), unavailable: [unavailable] }} />);
+
+      expect(screen.getByText(t('desklist.unavailableRow', { count: 1 }))).toBeVisible();
+      expect(screen.queryByText(t('reviewqueue.noPendingSubmissions'))).not.toBeInTheDocument();
+      expect(screen.queryByRole('table')).not.toBeInTheDocument();
+    });
   });
 
   it('says when a lane holds nothing', () => {

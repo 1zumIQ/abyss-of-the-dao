@@ -78,6 +78,7 @@ export default {
       'ui.button',
       'ui.cn',
       'ui.help-hint',
+      'ui.notice',
       'ui.refresh-action-button',
       'workshop-client.shell',
       'workshop-client.static-ui',

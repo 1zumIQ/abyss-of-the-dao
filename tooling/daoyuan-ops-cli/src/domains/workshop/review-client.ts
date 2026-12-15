@@ -22,6 +22,11 @@ const queueItemSchema = z.object({
 }).transform(({ submission }) => submission);
 const queueSchema = envelope(1, z.object({
   items: z.array(queueItemSchema),
+  // Rows the Workshop could not verify, by identity only; a Workshop deployed before it sends none.
+  unavailable: z.array(z.object({
+    submissionId: z.uuidv7(),
+    submittedAt: z.iso.datetime({ offset: true }),
+  })).default([]),
   nextCursor: reviewQueueCursorSchema.nullable(),
 }));
 const diffSchema = envelope(2, z.record(z.string(), z.unknown()));
@@ -34,7 +39,7 @@ export const listReviewSubmissions = Effect.fn('ops-cli.workshop.list-review-sub
   const query = new URLSearchParams({ schemaVersion: '1', packageType: input.packageType, limit: String(input.limit) });
   if (input.cursor !== null) query.set('cursor', input.cursor);
   const page = (yield* awaitPort(client.json({ path: `/workshop/api/review/submissions?${query}`, schema: queueSchema }))).data.data;
-  return { items: page.items, nextCursor: encodeCursor(page.nextCursor) };
+  return { items: page.items, unavailable: page.unavailable, nextCursor: encodeCursor(page.nextCursor) };
 });
 
 export const readReviewDiff = Effect.fn('ops-cli.workshop.read-review-diff')(function* (client: OperatorClient, submissionId: string) {
