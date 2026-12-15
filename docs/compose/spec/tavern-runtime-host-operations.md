@@ -157,7 +157,7 @@ and the read fails as `host-json-invalid`. A request made through the page
 outlives its frame, so reads rely on their signal and deadline. It
 names each capability Runtime uses (memory reads, Worldbook loads and saves,
 the Worldbook list reload,
-chat reload, character selection and refresh, settings saves, extension prompts,
+in-memory chat rendering and reload, character selection and refresh, settings saves, extension prompts,
 the native and Helper binding writers, Worldbook deletion, script trees, Helper events,
 the open button, the slash command, toasts and the character, settings and
 Worldbook HTTP reads and attribute merge) and holds no policy:

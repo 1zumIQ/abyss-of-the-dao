@@ -205,10 +205,13 @@ function mixedWithoutScript(): ScriptInstallTarget {
  */
 function observeSteps(page: Page) {
   const steps: string[] = [];
+  const settings: string[] = [];
   const observe = (request: Request) => {
     if (request.method() !== 'POST') return;
     const { pathname } = new URL(request.url());
-    if (pathname === '/api/characters/merge-attributes') {
+    if (pathname === '/api/settings/get' || pathname === '/api/settings/save') {
+      settings.push(pathname);
+    } else if (pathname === '/api/characters/merge-attributes') {
       const extensions = object.parse(object.parse(object.parse(request.postDataJSON()).data).extensions);
       if (extensions.regex_scripts !== undefined) steps.push('regex');
       if (extensions.tavern_helper !== undefined) steps.push('scripts');
@@ -223,22 +226,19 @@ function observeSteps(page: Page) {
     }
   };
   page.on('request', observe);
-  return { steps, stop: () => { page.off('request', observe); } };
+  return { steps, settings, stop: () => { page.off('request', observe); } };
 }
 
-/**
- * The apply wrote in this order, then a durable read preceded exactly one chat
- * reload, and nothing loaded the chat again in the second after it.
- */
-async function expectOneRefreshAfter(page: Page, observed: ReturnType<typeof observeSteps>, writes: readonly string[]) {
-  await expect.poll(() => observed.steps.filter(step => step === 'chat-load').length).toBe(1);
-  await page.waitForTimeout(1_000);
+/** Check the whole write order and any delayed reload after the visible result. */
+async function expectRefresh(page: Page, observed: ReturnType<typeof observeSteps>, mode: 'consent' | 'redisplay') {
+  const writes = ['regex', 'scripts', 'worldbook'];
+  await page.waitForTimeout(1_100);
   observed.stop();
   const { steps } = observed;
-  expect(steps.filter(step => step === 'chat-load')).toHaveLength(1);
+  expect(steps.filter(step => step === 'chat-load')).toHaveLength(mode === 'consent' ? 1 : 0);
   const written = steps.filter(step => writes.includes(step));
   expect(written.filter((step, index) => step !== written[index - 1]), steps.join(' ')).toEqual(writes);
-  const refresh = steps.indexOf('chat-load');
+  const refresh = mode === 'consent' ? steps.indexOf('chat-load') : steps.length;
   const lastWrite = Math.max(...writes.map(step => steps.lastIndexOf(step)));
   expect(refresh, steps.join(' ')).toBeGreaterThan(lastWrite);
   expect(steps.slice(lastWrite + 1, refresh), steps.join(' ')).toContain('readback');
@@ -293,10 +293,8 @@ test('first installation keeps its scripts and unsaved chat messages through a b
       scriptWrites += 1;
       // Start an actual native chat save after Regex has finished, carrying
       // message B, which is not stored yet. It stays in flight for the rest of
-      // the installation; the script writer reconciles the editor form itself,
-      // so it neither reselects the character nor waits. The final chat
-      // refresh reads the chat back from storage, so it waits for this save:
-      // reloading earlier would drop B from the page.
+      // the installation. The verified result can be published immediately,
+      // but the chat refresh still waits for the native save.
       await Promise.all([
         page.waitForRequest('**/api/chats/save'),
         page.evaluate(message => {
@@ -312,8 +310,6 @@ test('first installation keeps its scripts and unsaved chat messages through a b
   let installed: ApplyResult;
   const heldChatSaveLanded = page.waitForResponse(response => new URL(response.url()).pathname === '/api/chats/save');
   heldChatSaveLanded.catch(() => undefined);
-  const chatReloaded = page.waitForResponse(response => new URL(response.url()).pathname === '/api/chats/get');
-  chatReloaded.catch(() => undefined);
   try {
     installed = await apply(page, [{
       release: 'mixed@1.0.0',
@@ -328,10 +324,17 @@ test('first installation keeps its scripts and unsaved chat messages through a b
     releaseChatSave();
   }
   expect((await heldChatSaveLanded).ok()).toBe(true);
-  // Then it reloads the chat once, from storage that now holds B.
-  expect((await chatReloaded).ok()).toBe(true);
-  await expectOneRefreshAfter(page, observed, ['regex', 'scripts', 'worldbook']);
+  // Repaint the live chat, including B, without a chat load or its settings save.
   await expect.poll(() => shownMessages(page)).toContain(chatMessages[0]);
+  await expectRefresh(page, observed, 'redisplay');
+  const indexRead = observed.settings.indexOf('/api/settings/get');
+  expect(observed.settings.slice(indexRead)).toEqual([
+    '/api/settings/get', // Preflight
+    '/api/settings/get', // Last-moment name collision check
+    '/api/settings/get', // Native list reload and binding admission
+    '/api/settings/save',
+    '/api/settings/get', // Binding confirmation and final verification
+  ]);
   // The page still holds B, so the next save stores it beside C.
   await page.evaluate(async message => {
     const context = Reflect.get(window, 'SillyTavern').getContext();
@@ -385,7 +388,7 @@ test('a Regex install and its removal each end with one chat refresh that re-ren
   // The refresh's chat load asks for consent to the card's first Regex.
   const consent = page.locator('dialog.popup[open]').filter({ has: page.locator('[data-i18n="This character has embedded regex script(s)."]') });
   await expect(consent).toBeVisible();
-  await expectOneRefreshAfter(page, installation, ['regex', 'scripts', 'worldbook']);
+  await expectRefresh(page, installation, 'consent');
   expect(storedAtRefresh?.regexes).toHaveLength(1);
   expect(storedAtRefresh?.scripts).toHaveLength(1);
   await page.unroute('**/api/chats/get');
@@ -406,8 +409,8 @@ test('a Regex install and its removal each end with one chat refresh that re-ren
   // Removal re-renders the same replies without the Regex.
   const removal = observeSteps(page);
   expectApplied(await apply(page, []));
-  await expectOneRefreshAfter(page, removal, ['regex', 'scripts', 'worldbook']);
   await expect.poll(shownReplies).toEqual([...replies]);
+  await expectRefresh(page, removal, 'redisplay');
   expect(await storedRegexes(page, avatar)).toEqual([]);
   expect(await allowsCardRegexes(page, avatar)).toBe(true);
 });
@@ -430,12 +433,12 @@ test('after a Regex install the native Regex panel lists every row, so reorderin
 
   const installation = observeSteps(page);
   expectApplied(await apply(page, mixedWithoutScript()));
-  await expectOneRefreshAfter(page, installation, ['regex', 'scripts', 'worldbook']);
   const installedIds = (await storedRegexes(page, avatar)).map(regex => regex.id);
   expect(installedIds.slice(0, 2)).toEqual([a.id, b.id]);
   expect(installedIds).toHaveLength(3);
   const c = installedIds[2]!;
   await expect.poll(panelRows).toEqual([a.id, b.id, c]);
+  await expectRefresh(page, installation, 'redisplay');
 
   // Dragging B above A ends in the panel's sortable stop handler, which
   // stores the rows the panel shows in their new order.

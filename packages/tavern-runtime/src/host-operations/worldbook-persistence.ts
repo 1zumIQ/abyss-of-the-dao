@@ -24,9 +24,15 @@ export const loadWorldInfoModule: WorldInfoModuleLoader = (owner, module = 'worl
 const nativeSaves = Symbol.for('@daoyuan/workshop/tavern/native-saves');
 const allBooks = Symbol('unknown Worldbook');
 const conditionalSettings = Symbol('revision-bearing settings save');
-type SaveTarget = string | typeof allBooks | typeof conditionalSettings | null; // null denotes unversioned settings.
+const indexChange = Symbol('settings or Worldbook index change');
+const indexWrites = new Set(['/api/worldinfo/delete', '/api/worldinfo/import', '/api/settings/restore-snapshot']);
+type SaveTarget = string | typeof allBooks | typeof conditionalSettings | typeof indexChange | null; // null denotes unversioned settings.
 type NativeSaveObservation = Readonly<{
   assertWorldbookIdle(name: string): void;
+  /** Older page observers do not expose a native list reload's settings. */
+  readListSettings?(reload: () => Promise<void>): Promise<unknown>;
+  /** Unavailable while a settings or Worldbook save can still land. */
+  settingsGeneration?(): number | undefined;
   /** A promise drains observed work. Null keeps an unconfirmed claim when
    * the debounce has yet to dispatch or the response was indeterminate. */
   beginBindingSave(): () => Promise<void> | null | undefined;
@@ -37,15 +43,16 @@ function nativeSaveTarget(owner: Window, input: RequestInfo | URL, init?: Reques
   const request = typeof input === 'object' && 'url' in input ? input : undefined;
   if ((init?.method ?? request?.method)?.toUpperCase() !== 'POST') return;
   const href = typeof input === 'string' ? input : request?.url ?? (input as URL).href;
-  // The two native writers use root-relative paths. Accept equivalent same-origin URLs.
+  // Native writers use root-relative paths. Accept equivalent same-origin URLs.
   let path = href;
-  if (path !== '/api/settings/save' && path !== '/api/worldinfo/edit') {
+  if (path !== '/api/settings/save' && path !== '/api/worldinfo/edit' && !indexWrites.has(path)) {
     const base = owner.document?.baseURI;
     if (!base) return;
     const url = new URL(href, base);
     if (url.origin !== new URL(owner.location?.href ?? base).origin) return;
     path = url.pathname;
   }
+  if (indexWrites.has(path)) return indexChange;
   if (path === '/api/settings/save') {
     // The revision-aware route rejects malformed and null revision headers.
     return new Headers(init?.headers ?? request?.headers).has('X-TauriTavern-Settings-Revision') ? conditionalSettings : null;
@@ -120,12 +127,32 @@ export function observeNativeSaves(
   const uncertain = new Set<SaveTarget>();
   let settingsRevision = 0;
   let conditionalRevision = 0;
+  let saveRevision = 0;
+  let observeList: ((settings: unknown) => void) | undefined;
   const original = owner.fetch;
   owner.fetch = function (this: Window, ...args: Parameters<typeof fetch>) {
+    // Stock updateWorldInfoList starts this fetch synchronously and calls
+    // json() once. Observe its result without cloning or consuming a body.
+    if (observeList && args[0] === '/api/settings/get' && args[1]?.method === 'POST') {
+      const observe = observeList;
+      observeList = undefined;
+      return original.apply(this, args).then(response => {
+        if (response.status === 200 && !response.redirected && Object.isExtensible(response)) {
+          const json = response.json;
+          Reflect.set(response, 'json', async function (this: Response) {
+            const data: unknown = await json.call(this);
+            observe(data);
+            return data;
+          });
+        }
+        return response;
+      });
+    }
     let target: SaveTarget | undefined;
     // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Arguments no save target can be read from are not a Tavern save; the host's own fetch receives them unchanged and rejects them to its caller.
     try { target = nativeSaveTarget(owner, ...args); } catch { /* Delegate invalid fetch arguments unchanged. */ }
     if (target === undefined) return original.apply(this, args);
+    saveRevision++;
     if (target === null) settingsRevision++;
     if (target === conditionalSettings) conditionalRevision++;
     const write = {};
@@ -157,8 +184,21 @@ export function observeNativeSaves(
       throwMutationConflict('An earlier Tavern save is unconfirmed');
     }
   };
+  const settingsGeneration = () => pending.size || compressions.size || uncertain.size ? undefined : saveRevision;
   return page[nativeSaves] = {
     assertWorldbookIdle: assertIdle,
+    settingsGeneration,
+    async readListSettings(reload) {
+      const generation = settingsGeneration();
+      if (generation === undefined) return reload();
+      let settings: unknown;
+      let reloading: Promise<void>;
+      observeList = data => { settings = data; };
+      try { reloading = reload(); }
+      finally { observeList = undefined; }
+      await reloading;
+      return generation === settingsGeneration() ? settings : undefined;
+    },
     beginBindingSave() {
       const receipts = new Set<Promise<void>>();
       let dispatched = false;
