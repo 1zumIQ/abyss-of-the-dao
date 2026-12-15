@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { translate } from '@daoyuan/i18n/core';
+import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
+import {
+  consumerExactReleasePageCodec,
+  consumerPackagePageCodec,
+  consumerPublisherPageCodec,
+} from '@daoyuan/registry/domain/public-index-query';
 
 import { messages } from '@/app/workshop/_lib/application-messages';
 
@@ -171,6 +177,132 @@ describe('Workshop public page routes', () => {
       'missing-publisher',
       null,
     );
+    expect(routeState.notFound).toHaveBeenCalledOnce();
+  });
+});
+
+describe('Workshop public page metadata', () => {
+  const origin = 'https://daoyuan.example';
+  const publisherId = `pub_v1_${'a'.repeat(32)}`;
+  const packageId = `mod:${publisherId}.snow`;
+  const publisher = { publisherId, currentDisplayName: 'Snow Author', currentAvatarUrl: null };
+  const releaseSummary = {
+    version: '1.2.0',
+    displayName: 'Snowfield',
+    summary: 'A quiet field of snow.',
+    tags: ['story'] as ['story'],
+    publishedAt: '2026-07-20T00:00:00.000Z',
+  };
+  const release = {
+    ...releaseSummary,
+    packageId,
+    type: 'mod' as const,
+    publisher,
+    availability: 'available' as const,
+    contentCounts: { openingPresets: 0, worldbook: 1, character: 0, regex: 0, script: 0, styles: 0, assets: 0 },
+    relationCounts: { dependencies: 0, conflicts: 0 },
+    relations: { dependencies: [], conflicts: [], totalCount: 0, truncated: false },
+    artifact: { sha256: 'a'.repeat(64), byteLength: 2_048, mediaType: DYMOD_ARTIFACT_MEDIA_TYPE },
+  };
+  const history = {
+    packageId,
+    type: 'mod' as const,
+    releases: [{ ...releaseSummary, availability: 'available' as const }],
+  };
+  const projections = {
+    package: consumerPackagePageCodec.encode({
+      detail: { packageId, type: 'mod', publisher, latestRelease: release },
+      history,
+    }),
+    release: consumerExactReleasePageCodec.encode({
+      package: { packageId, type: 'mod', publisher, latestRelease: { ...releaseSummary, availability: 'available' } },
+      release,
+      history,
+    }),
+    // The first of several publisher pages: the client follows its cursor.
+    publisher: consumerPublisherPageCodec.encode({
+      publisher,
+      packages: {
+        items: [{
+          packageId,
+          type: 'mod',
+          publisher,
+          thumbnail: null,
+          latestRelease: releaseSummary,
+          recentAvailableVersions: ['1.2.0'],
+        }],
+        nextCursor: 'publisher_next',
+      },
+    }),
+  };
+  const encodedPackage = encodeURIComponent(packageId);
+
+  beforeEach(() => {
+    vi.stubEnv('PUBLIC_SITE_ORIGIN', origin);
+    routeState.loadPackage.mockReset().mockResolvedValue(projections.package);
+    routeState.loadExactRelease.mockReset().mockResolvedValue(projections.release);
+    routeState.loadPublisher.mockReset().mockResolvedValue(projections.publisher);
+    routeState.notFound.mockClear();
+    return () => {
+      vi.unstubAllEnvs();
+      vi.restoreAllMocks();
+    };
+  });
+
+  it.each([
+    ['en', ''],
+    ['zh', '/zh'],
+  ] as const)('names package, release and publisher pages from their loaded projections (%s)', async (locale, prefix) => {
+    const decodes = [consumerPackagePageCodec, consumerExactReleasePageCodec, consumerPublisherPageCodec]
+      .map((codec) => vi.spyOn(codec.decodedSchema, 'parse'));
+
+    const [packageMetadata, releaseMetadata, publisherMetadata] = await Promise.all([
+      packageRoute.generateMetadata({ params: Promise.resolve({ locale, packageId: encodedPackage }) }),
+      exactReleaseRoute.generateMetadata({
+        params: Promise.resolve({ locale, packageId: encodedPackage, version: '1.2.0' }),
+      }),
+      publisherRoute.generateMetadata({ params: Promise.resolve({ locale, publisherId }) }),
+    ]);
+
+    expect(packageMetadata).toMatchObject({
+      title: 'Snowfield',
+      description: 'A quiet field of snow.',
+      alternates: { canonical: `${origin}/workshop${prefix}/packages/${encodedPackage}` },
+    });
+    expect(releaseMetadata).toMatchObject({
+      title: 'Snowfield v1.2.0',
+      description: 'A quiet field of snow.',
+      alternates: { canonical: `${origin}/workshop${prefix}/packages/${encodedPackage}/releases/1.2.0` },
+    });
+    expect(publisherMetadata).toMatchObject({
+      title: 'Snow Author',
+      description: translate(messages, locale, 'metadata.publisherDescription', { publisher: 'Snow Author' }),
+      alternates: { canonical: `${origin}/workshop${prefix}/publishers/${publisherId}` },
+    });
+    expect(routeState.loadPublisher).toHaveBeenCalledWith(publisherId, null);
+    expect(decodes.map((spy) => spy.mock.calls.length)).toEqual([0, 0, 0]);
+  });
+
+  it('describes a package with no selectable version in the route language', async () => {
+    routeState.loadPackage.mockResolvedValue(consumerPackagePageCodec.encode({
+      detail: { packageId, type: 'mod', publisher, latestRelease: null },
+      history: { ...history, releases: [{ ...releaseSummary, availability: 'yanked' }] },
+    }));
+
+    await expect(packageRoute.generateMetadata({
+      params: Promise.resolve({ locale: 'zh', packageId: encodedPackage }),
+    })).resolves.toMatchObject({
+      title: 'snow',
+      description: translate(messages, 'zh', 'metadata.noSelectableVersion'),
+    });
+  });
+
+  it('answers a missing page with notFound', async () => {
+    routeState.loadPublisher.mockRejectedValue(routeState.missing);
+
+    await expect(publisherRoute.generateMetadata({
+      params: Promise.resolve({ locale: 'en', publisherId }),
+    })).rejects.toBe(routeState.notFoundError);
     expect(routeState.notFound).toHaveBeenCalledOnce();
   });
 });

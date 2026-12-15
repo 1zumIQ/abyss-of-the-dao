@@ -6,7 +6,6 @@ import {
   workshopExactReleasePagePath,
 } from '@daoyuan/content/workshop-identity';
 
-import { consumerExactReleasePageCodec } from '@daoyuan/registry/domain/public-index-query';
 import { ConsumerExactReleasePage } from '@daoyuan/registry/ui/client/ConsumerExactReleasePage';
 import {
   readWorkshopRuntimeEnvironment,
@@ -45,7 +44,7 @@ export function generateMetadata({
     const version = decodeCanonicalWorkshopRouteSegment(route.version);
     if (packageId === null || version === null) notFound();
     const projection = yield* exactReleasePageData(packageId, version);
-    const { release } = consumerExactReleasePageCodec.decode(projection).data;
+    const { release } = projection.data;
     return createWorkshopPageMetadata(
       {
         publicSiteOrigin: process.env.PUBLIC_SITE_ORIGIN,
