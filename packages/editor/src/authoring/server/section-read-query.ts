@@ -258,16 +258,22 @@ const readSubmittedAssetIds = Effect.fn('editor.read-submitted-asset-ids')(funct
   return new Set(submitted.map(([assetId]) => assetId));
 });
 
+type AuthoringAssetSelection = (asset: AuthoringDraftData['assets'][string]) => boolean;
+
+const everyAsset: AuthoringAssetSelection = () => true;
+
 const loadAssetDescriptors = Effect.fn('editor.load-asset-descriptors')(function* (
   transaction: WorkshopDatabaseTransaction,
   context: LoadedAuthoringDraftContext,
   draftAssets: AuthoringDraftData['assets'],
+  selected: AuthoringAssetSelection,
 ): Effect.fn.Return<readonly WorkshopAuthoringAssetDescriptorV1[], unknown> {
   const { row } = context;
-  if (Object.keys(draftAssets).length === 0) return [];
+  if (!Object.values(draftAssets).some(selected)) return [];
+  // Submission membership is checked against the complete Draft asset list.
   const submittedAssetIds = yield* readSubmittedAssetIds(transaction, row, draftAssets);
-  const assets = Object.entries(draftAssets).filter(([assetId]) => (
-    submittedAssetIds?.has(assetId) ?? true
+  const assets = Object.entries(draftAssets).filter(([assetId, asset]) => (
+    selected(asset) && (submittedAssetIds?.has(assetId) ?? true)
   ));
   if (assets.length === 0) return [];
 
@@ -489,16 +495,18 @@ const loadAssetDescriptors = Effect.fn('editor.load-asset-descriptors')(function
   }).sort((left, right) => left.path.localeCompare(right.path));
 });
 
+/** The descriptors of the Draft's images, or only of those `selected` accepts. */
 export const projectAuthoringAssets = Effect.fn('editor.project-authoring-assets')(function* (
   transaction: WorkshopDatabaseTransaction,
   context: LoadedAuthoringDraftContext,
   assets: AuthoringDraftData['assets'],
+  selected: AuthoringAssetSelection = everyAsset,
 ) {
   // Descriptors join relational image rows, so this projection keeps its parse.
   return workshopAuthoringAssetsReadModelSchemaV1.parse({
     draftId: context.row.draftId,
     revision: context.row.revision,
-    assets: (yield* loadAssetDescriptors(transaction, context, assets)),
+    assets: (yield* loadAssetDescriptors(transaction, context, assets, selected)),
   });
 });
 

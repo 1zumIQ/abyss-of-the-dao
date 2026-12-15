@@ -218,6 +218,7 @@ function editorReadModel(feedback: readonly ReviewFeedback[] = []): WorkshopAuth
     baseRelease: null,
     latestRelease: null,
     validation: null,
+    validationUnavailable: false,
     submission: null,
     rejection: feedback.length === 0 ? null : {
       reason: 'Changes requested',

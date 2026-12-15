@@ -126,14 +126,14 @@ export function workshopAuthoringEditorPageRequest(
 type EditorLeafContext = Readonly<{
   packageId: string;
   editable: boolean;
-  /** The section the draft's authoring mode shows instead, when it does not show this one. */
-  redirectSection: WorkshopDraftEditorSection | null;
+  redirectSection: null;
 }>;
 
 type EditorPageContent = {
   shell: Readonly<{ editor: WorkshopAuthoringEditorReadModelV1; canManageRelations: boolean }>;
   basic: Readonly<{
     basic: WorkshopAuthoringEditorBasicV1;
+    /** Every image, except that a read-only full-mode page carries only the cover. */
     assets: WorkshopAuthoringAssetsReadModelV1;
     entry: WorkshopAuthoringEntryReadModel | null;
   }> & EditorLeafContext;
@@ -167,3 +167,21 @@ export type WorkshopAuthoringEditorPageBundle<
     authoringMode: WorkshopAuthoringMode;
   }> & EditorPageContent[Key];
 }[Section];
+
+/**
+ * A leaf the draft's authoring mode does not show: `redirectSection` names the
+ * section it shows instead, and none of the leaf's content was read.
+ */
+export type WorkshopAuthoringEditorPageRedirect<
+  Section extends WorkshopAuthoringEditorPageSection = WorkshopAuthoringEditorPageSection,
+> = {
+  [Key in Exclude<Section, 'shell'>]: Readonly<{
+    section: Key;
+    authoringMode: WorkshopAuthoringMode;
+    redirectSection: WorkshopDraftEditorSection;
+  }> & Readonly<Partial<Record<Exclude<keyof EditorPageContent[Key], 'redirectSection'>, undefined>>>;
+}[Exclude<Section, 'shell'>];
+
+export type WorkshopAuthoringEditorPageResult<
+  Section extends WorkshopAuthoringEditorPageSection = WorkshopAuthoringEditorPageSection,
+> = WorkshopAuthoringEditorPageBundle<Section> | WorkshopAuthoringEditorPageRedirect<Section>;

@@ -2,6 +2,7 @@ import 'server-only';
 
 import { workshopDraftLocatorSchema } from '@daoyuan/editor/domain/contracts';
 import { readAuthoringValidationFindings } from '@daoyuan/editor/authoring/server/editor-query';
+import { createVerifiedValidationReportCache } from '@daoyuan/editor/authoring/server/verified-validation-reports';
 import { workshopValidationCatalog } from '@/platform/validation/catalog';
 import { workshopReadOnlyRequestIdentity } from '@/app/workshop/_lib/read-only-request-identity';
 import { z } from 'zod';
@@ -19,6 +20,9 @@ import {
 } from './read-http';
 
 const findingsOffsetSchema = z.coerce.number().int().nonnegative().safe();
+
+/** Pages of one report share its verification within this process. */
+const verifiedReports = createVerifiedValidationReportCache();
 
 function readFindingsOffset(request: Request): number | null {
   const search = new URL(request.url).searchParams;
@@ -48,7 +52,7 @@ export function getWorkshopAuthoringValidationFindings(
           transaction,
           actor,
           { draftId: parameters.draftId, offset },
-          { validationCatalog: workshopValidationCatalog },
+          { validationCatalog: workshopValidationCatalog, verifiedReports },
         ),
         process.env,
       ));

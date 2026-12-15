@@ -84,6 +84,7 @@ const editor = {
   baseRelease: null,
   latestRelease: null,
   validation: null,
+  validationUnavailable: false,
   submission: null,
   rejection: null,
   publication: null,
@@ -166,6 +167,34 @@ describe('Workshop authoring browser transport read models', () => {
     value,
   ) => {
     expect(schema.parse({ ...value, sameVersionAddition: true })).toEqual(value);
+  });
+
+  it('carries no validation state beside unavailable validation evidence', () => {
+    const queued = {
+      purpose: 'draft_gate',
+      validationRunId: '01890d57-02d8-7cc1-98a1-123456789abc',
+      revision: 7,
+      rulesetVersion: 'authoring-v1',
+      matchesDraftRevision: true,
+      staleReasons: [],
+      isStale: false,
+      queuedAt: timestamp,
+      status: 'queued',
+      canSubmit: false,
+    } as const;
+    expect(workshopAuthoringEditorReadModelSchemaV1.safeParse({
+      ...editor,
+      validation: queued,
+    }).success).toBe(true);
+    expect(workshopAuthoringEditorReadModelSchemaV1.safeParse({
+      ...editor,
+      validationUnavailable: true,
+    }).success).toBe(true);
+    expect(workshopAuthoringEditorReadModelSchemaV1.safeParse({
+      ...editor,
+      validation: queued,
+      validationUnavailable: true,
+    }).success).toBe(false);
   });
 
   it('keeps nested package identity and permission partitions strict', () => {

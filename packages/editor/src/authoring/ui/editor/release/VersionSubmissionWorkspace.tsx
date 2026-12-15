@@ -122,8 +122,10 @@ function committedValidationOutcome(
 
 function validationStatus(
   validation: AuthoringValidationView | null,
+  unavailable: boolean,
   currentRevision: number, locale: Locale = DEFAULT_LOCALE,
 ) {
+  if (unavailable) return translate(messages, locale, "validationstatus.unavailable");
   if (!validation) return translate(messages, locale, "validationstatus.notValidated");
   if (validation.status === 'queued') return translate(messages, locale, "validationstatus.queued");
   if (validation.status === 'running') return translate(messages, locale, "validationstatus.running");
@@ -142,8 +144,10 @@ function validationStatus(
 // interrupted report needs attention.
 function validationBadgeVariant(
   validation: AuthoringValidationView | null,
+  unavailable: boolean,
   currentRevision: number,
 ): 'outline' | 'info' | 'success' | 'warning' | 'destructive' {
+  if (unavailable) return 'warning';
   if (!validation) return 'outline';
   if (validation.status === 'queued' || validation.status === 'running') return 'info';
   if (validation.status === 'failed') return 'warning';
@@ -162,8 +166,12 @@ function canSubmitValidation(
 
 function submissionReadinessDescription(
   validation: AuthoringValidationView | null,
+  unavailable: boolean,
   currentRevision: number, locale: Locale = DEFAULT_LOCALE,
 ): string {
+  if (unavailable) {
+    return translate(messages, locale, "submissionreadinessdescription.validationResultsCouldNotBeLoaded");
+  }
   if (!validation) return translate(messages, locale, "submissionreadinessdescription.validateFirstAfterItPassesSubmitForReview");
   if (validation.status === 'queued' || validation.status === 'running') {
     return translate(messages, locale, "submissionreadinessdescription.validationIsRunningPleaseWait");
@@ -717,8 +725,19 @@ export function VersionSubmissionWorkspace({
 
           <ReleaseCard
             badge={(
-              <Badge variant={validationBadgeVariant(validationState.validation, currentRevision)}>
-                {validationStatus(validationState.validation, currentRevision, locale)}
+              <Badge
+                variant={validationBadgeVariant(
+                  validationState.validation,
+                  validationState.validationUnavailable,
+                  currentRevision,
+                )}
+              >
+                {validationStatus(
+                  validationState.validation,
+                  validationState.validationUnavailable,
+                  currentRevision,
+                  locale,
+                )}
               </Badge>
             )}
             className="c-release-validation"
@@ -758,6 +777,7 @@ export function VersionSubmissionWorkspace({
               )}
               description={submissionReadinessDescription(
                 validationState.validation,
+                validationState.validationUnavailable,
                 currentRevision, locale,
               )}
             />

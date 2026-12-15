@@ -19,6 +19,7 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
+import { editorValidationUnavailableReporter } from './editor-validation-unavailable';
 import { privateWorkshopPageLoader } from './private-page-loader';
 import { createPrivateWorkshopPageRequest, workshopPageRequestIdentity } from './private-page-request';
 
@@ -33,6 +34,7 @@ const loadSelectedEditorPage = privateWorkshopPageLoader(
       (actor, transaction) => runFailurePhase('draft_read', () => (
         readAuthoringEditorPageBundle(transaction, actor, draftId, page, {
           validationCatalog: workshopValidationCatalog,
+          reportValidationUnavailable: editorValidationUnavailableReporter(request, 'render'),
         })
       )),
     )).pipe(Effect.tapError((error) => Effect.sync(() => {
