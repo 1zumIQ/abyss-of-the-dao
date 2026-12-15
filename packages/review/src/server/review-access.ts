@@ -111,9 +111,10 @@ export function readReviewSubmissionAccess<Transaction>(
   }));
 }
 
+/** The MOD's owner and the actors who review the package type see its diff and rejection. */
 export function canReadSubmissionDiff(
   actor: WorkshopActor,
-  submission: ReviewSubmissionRead,
+  submission: ReviewSubmissionAccessRead,
 ): boolean {
   if (actor.status !== 'active') return false;
   return submission.queueItem.packageType === 'mod'
@@ -121,21 +122,27 @@ export function canReadSubmissionDiff(
     || canReviewSubmission(actor, submission);
 }
 
+/**
+ * A rejection is its decision bound to the submission's lineage: the author and reviewers read it
+ * without the submission's content, validation report or snapshot, which it does not show.
+ */
 export const readReviewSubmissionRejection = Effect.fn('review.read-review-submission-rejection')(function* <Transaction>(
-  persistence: Pick<WorkshopReviewReadPersistence<Transaction>, 'readSubmission'>,
+  persistence: Pick<WorkshopReviewReadPersistence<Transaction>, 'readSubmissionAccess' | 'readSubmissionDecision'>,
   actor: WorkshopActor,
   transaction: Transaction,
   rawSubmissionId: unknown,
 ): Effect.fn.Return<SubmissionRejectionReadModelV1, unknown> {
-  const submission = yield* readReviewSubmission(
+  const access = yield* awaitPort(readReviewSubmissionAccess(
     persistence,
     transaction,
     rawSubmissionId,
-  );
-  if (!canReadSubmissionDiff(actor, submission)) {
+  ));
+  if (!canReadSubmissionDiff(actor, access)) {
     throw reviewFailure('SUBMISSION_NOT_FOUND');
   }
-  const decision = submission.decision;
+  const decision = unwrapReviewPersistence(
+    (yield* awaitPort(persistence.readSubmissionDecision(transaction, access))),
+  );
   if (decision?.outcome !== 'rejected') {
     throw reviewFailure('SUBMISSION_NOT_REVIEWABLE');
   }

@@ -27,7 +27,7 @@ import {
   AdministrationStackRow,
   AdministrationToolbar,
 } from '@daoyuan/workshop-administration/ui/administration-list';
-import { DeskTypeFilter } from './desk-list';
+import { DeskTypeFilter, DeskUnavailableRows } from './desk-list';
 import { formatAbsoluteTime, formatWaitingDuration } from './display/format';
 
 type ReviewQueueProps = Readonly<{
@@ -57,7 +57,12 @@ export function ReviewQueue({ queue, query, pager, now = new Date() }: ReviewQue
   );
   // Pages run oldest first, so the first page of the whole queue (or of its overdue lane, which
   // holds the oldest submission whenever it holds any) opens with the longest wait.
-  const oldest = cursor === null && (lane === 'all' || lane === 'overdue') ? queue.items[0] : undefined;
+  // An unverifiable row still waits, so it counts when it is the oldest.
+  const oldest = cursor === null && (lane === 'all' || lane === 'overdue')
+    ? [queue.items[0]?.submission.submittedAt, queue.unavailable[0]?.submittedAt]
+      .filter((submittedAt) => submittedAt !== undefined)
+      .sort()[0]
+    : undefined;
   const lanes: readonly Readonly<{
     lane: ReviewQueueLaneV1;
     count: number;
@@ -70,7 +75,7 @@ export function ReviewQueue({ queue, query, pager, now = new Date() }: ReviewQue
       label: translateCopy('reviewqueue.waiting'),
       meta: oldest
         ? translateCopy('reviewqueue.oldestWaited', {
-          value1: formatWaitingDuration(oldest.submission.submittedAt, now, locale),
+          value1: formatWaitingDuration(oldest, now, locale),
         })
         : translateCopy('reviewqueue.oldestFirst'),
     },
@@ -176,7 +181,11 @@ export function ReviewQueue({ queue, query, pager, now = new Date() }: ReviewQue
         </span>
       </AdministrationToolbar>
 
-      {queue.items.length === 0 ? (
+      <DeskUnavailableRows
+        rows={queue.unavailable.map((row) => ({ id: row.submissionId, at: row.submittedAt }))}
+      />
+
+      {queue.items.length === 0 && queue.unavailable.length === 0 ? (
         <div className="c-empty">
           <p className="c-empty__title">
             {lane === 'all' && packageType === 'all'
@@ -184,7 +193,8 @@ export function ReviewQueue({ queue, query, pager, now = new Date() }: ReviewQue
               : translateCopy("reviewqueue.noWaitingSubmissionMatchesThisView")}
           </p>
         </div>
-      ) : (
+      ) : null}
+      {queue.items.length > 0 ? (
         <AdministrationList
           label={translateCopy('reviewqueue.waitingSubmissions')}
           rows={queue.items.map((row) => (
@@ -318,7 +328,7 @@ export function ReviewQueue({ queue, query, pager, now = new Date() }: ReviewQue
             </table>
           )}
         />
-      )}
+      ) : null}
 
       {pager}
     </section>
