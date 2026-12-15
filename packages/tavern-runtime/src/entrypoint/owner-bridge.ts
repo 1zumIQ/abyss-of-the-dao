@@ -1056,6 +1056,23 @@ function durableWorldbookWriter(
   );
 }
 
+/**
+ * Tavern Helper's `setCurrentCharLorebooks` refuses the whole target when
+ * SillyTavern's list lacks any of its books, after the caller has counted the
+ * write as submitted, so its refusal would leave the binding's outcome
+ * unknown. The same list, read as the setter is called, refuses it before
+ * submission instead. A card can keep a link to a book deleted outside
+ * SillyTavern's editor, which does not prune `charLore`; that link is the
+ * user's, so it is neither dropped nor rebound, and nothing is written until
+ * the user removes it or the book returns (#1196).
+ */
+function assertTargetWorldbooksListed(frame: TavernFrame, target: readonly string[]): void {
+  if (!frame.has('getWorldbookNames')) return;
+  const listed: unknown = frame.readWorldbookNames();
+  if (!Array.isArray(listed) || target.every((name) => listed.includes(name))) return;
+  throw new WorkshopTavernHostError('worldbook-missing', 'SillyTavern does not list a Worldbook the character binding names');
+}
+
 /** A host list reload joins at most one request that began before the write it follows. */
 const WORLDBOOK_LIST_RELOADS = 2;
 
@@ -1650,6 +1667,7 @@ const rebindWorkshopCharacterWorldbooks = Effect.fn('tavern.rebind-character-wor
         ) {
           throwMutationConflict('Workshop character binding target changed');
         }
+        assertTargetWorldbooksListed(frame, targetBindings.additional);
         submitted();
         if (claimed) finish = saves.beginBindingSave();
       };

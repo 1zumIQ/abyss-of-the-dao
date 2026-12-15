@@ -1340,6 +1340,27 @@ describe('Workshop Tavern lifecycle bridge', () => {
     expect(host.persistedAdditional()).toEqual(targetBindings.additional);
   });
 
+  // #1196: Helper refused these targets after the write was counted, so install and maintenance outcomes were unknown.
+  it.each([
+    { case: 'a link the card already had to a deleted book', listed: ['Managed'] },
+    { case: 'a managed book deleted after the apply was prepared', listed: ['Existing'] },
+  ])('refuses $case before submission and keeps every link', async ({ listed }) => {
+    const host = bindingsHost();
+    host.page.listedWorldbooks = listed;
+    const writer = createApplyWriter(() => true, clock.port);
+    const adapter = adapterOf(ownerBridge(host));
+
+    const failure = await runPromise(writer.write('character-binding', (guard) => adapter.rebindCurrentCharacter(
+      'character.png', currentBindings, targetBindings, guard,
+    ))).catch((error: unknown) => error);
+
+    expect(failure).toMatchObject({ submission: 'not-submitted', diagnostic: { reason: 'worldbook-missing' } });
+    expect(writer.state).toMatchObject({ mutated: false });
+    expect(host.writesOf('setCurrentCharLorebooks')).toEqual([]);
+    expect(host.requestPaths()).not.toContain('/api/settings/save');
+    expect(host.persistedAdditional()).toEqual(currentBindings.additional);
+  });
+
   it('keeps the links of a card selected while the host Worldbook list reloads', async () => {
     const host = bindingsHost();
     host.page.listedWorldbooks = ['Existing'];
