@@ -176,9 +176,21 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
   /** The same runner owns the synchronous Think hooks and the Agent's Promise boundaries. */
   protected readonly effectRunner: EffectRunner = liveRunner;
 
+  /**
+   * Runs an Agent operation at a Promise boundary once the Agent has started.
+   * The Agents SDK starts an object before an `async` RPC method only, and
+   * these methods return Promises without being `async`. A Workflow's stub
+   * reaches a new instance after the object was evicted, as after a lane
+   * waited for admission (#1195), and Think's workspace exists only once the
+   * object has started. Starting from inside startup returns at once.
+   */
   protected runAgentEffect<A, E>(operation: Effect.Effect<A, E>, signal?: AbortSignal): Promise<A> {
-    return runPromise(operation, { runner: this.effectRunner, signal });
+    return runPromise(Effect.andThen(this.started, operation), { runner: this.effectRunner, signal });
   }
+
+  private readonly started = Effect.suspend(() => (
+    this.lifecycle.isStarted() ? Effect.void : portStep(() => this.lifecycle.start())
+  ));
 
   /** Whether a turn offers and may run a tool. */
   protected abstract toolOffered(name: string): boolean;
@@ -465,7 +477,7 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
 
   /** What the attempt's model requests spent so far, as the provider reported it. */
   readModelUsage(): Promise<AgentModelUsage> {
-    return runPromise(Effect.sync(() => readAgentModelUsage(this.ctx.storage.kv.get(this.storageKey(USAGE_KEY)))));
+    return this.runAgentEffect(Effect.sync(() => readAgentModelUsage(this.ctx.storage.kv.get(this.storageKey(USAGE_KEY)))));
   }
 
   /**
@@ -491,7 +503,7 @@ export abstract class AttemptAgent<Env extends Cloudflare.Env & AgentModelEnv> e
    * not decode, which counts as spent.
    */
   readConversationBudget(): Promise<AgentConversationBudget | null> {
-    return runPromise(Effect.sync(() => this.conversationBudget()));
+    return this.runAgentEffect(Effect.sync(() => this.conversationBudget()));
   }
 
   private budgetRecord(): ConversationBudgetRecord | 'unreadable' | null {

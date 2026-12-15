@@ -191,6 +191,68 @@ describe('browser local Preview WASM resolver kernel', () => {
     expect(workers[1]?.terminated).toBe(true);
   });
 
+  // #1200: a Worker that failed to load, then one whose WASM download was cut off, before a selection that succeeds.
+  it('starts a fresh resolver Worker after a startup failure and ignores the failed Worker', async () => {
+    class StartupWorker {
+      readonly listeners = new Map<string, Set<(event: Event) => void>>();
+      readonly requests: ReturnType<typeof decodeWorkshopResolverWorkerRequest>[] = [];
+      terminated = false;
+
+      addEventListener(type: string, listener: (event: Event) => void): void {
+        const listeners = this.listeners.get(type) ?? new Set();
+        listeners.add(listener);
+        this.listeners.set(type, listeners);
+      }
+
+      removeEventListener(type: string, listener: (event: Event) => void): void {
+        this.listeners.get(type)?.delete(listener);
+      }
+
+      postMessage(message: unknown): void {
+        this.requests.push(decodeWorkshopResolverWorkerRequest(message));
+      }
+
+      terminate(): void {
+        this.terminated = true;
+      }
+
+      emit(type: string, event: Event): void {
+        for (const listener of this.listeners.get(type) ?? []) listener(event);
+      }
+
+      reply(response: Parameters<typeof encodeWorkshopResolverWorkerResponse>[0]): void {
+        this.emit('message', new MessageEvent('message', { data: encodeWorkshopResolverWorkerResponse(response) }));
+      }
+    }
+    const workers: StartupWorker[] = [];
+    const subject = createTerminableLocalPreviewSolverKernelV1({
+      workerFactory: () => {
+        const worker = new StartupWorker();
+        workers.push(worker);
+        return worker as unknown as WorkshopResolverWorkerLike;
+      },
+    });
+
+    const unloaded = subject.solve(solverInput);
+    workers[0]!.emit('error', new Event('error'));
+    await expect(unloaded).rejects.toMatchObject({ stage: 'worker-load' });
+    expect(workers[0]!.terminated).toBe(true);
+
+    const interrupted = subject.solve(solverInput);
+    expect(workers).toHaveLength(2);
+    workers[1]!.reply({ kind: 'error', requestId: workers[1]!.requests[0]!.requestId, stage: 'wasm-initialization' });
+    await expect(interrupted).rejects.toMatchObject({ stage: 'wasm-initialization' });
+    expect(workers[1]!.terminated).toBe(true);
+
+    const selected = subject.solve(solverInput);
+    expect(workers).toHaveLength(3);
+    // A reply from a failed Worker never settles a later selection.
+    workers[1]!.reply({ kind: 'result', requestId: workers[2]!.requests[0]!.requestId, output: { status: 'stale' }, memoryByteLength: 1 });
+    workers[2]!.reply({ kind: 'result', requestId: workers[2]!.requests[0]!.requestId, output: { status: 'resolved' }, memoryByteLength: 65_536 });
+    await expect(selected).resolves.toEqual({ status: 'resolved' });
+    expect(subject.memoryByteLength()).toBe(65_536);
+  });
+
   it.each([
     ['error', 'worker-load'],
     ['messageerror', 'worker-communication'],

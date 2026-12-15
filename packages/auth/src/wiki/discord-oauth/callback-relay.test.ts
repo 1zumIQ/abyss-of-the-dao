@@ -205,6 +205,7 @@ function callbackDependencies(
     createEmbedGrantRepository: unused,
     resolveDpopSubject,
     reportFailure,
+    reportWarning: () => undefined,
     noStoreHeaders: { 'Cache-Control': 'private, no-store' },
   };
 }

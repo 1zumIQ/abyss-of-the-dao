@@ -13,7 +13,7 @@ import {
   setAuthCookie,
 } from '@/platform/auth/server';
 import { AUTH_NO_STORE_HEADERS } from '@/platform/auth/server/response';
-import { logWikiServerFailure } from '@daoyuan/wiki-observability/server';
+import { logWikiServerFailure, logWikiServerWarning } from '@daoyuan/wiki-observability/server';
 import {
   createRuntimeDpopAttemptRepository,
   createRuntimeEmbedGrantRepository,
@@ -38,6 +38,7 @@ const completeCallback = Effect.fn('wiki.auth.discord-callback')(function* (requ
     createEmbedGrantRepository: () => createRuntimeEmbedGrantRepository(config.environment),
     resolveDpopSubject: discordId => derivePseudonymousConsumerSubject(discordId, readConsumerSubjectRuntimeConfig()),
     reportFailure: logWikiServerFailure,
+    reportWarning: logWikiServerWarning,
     noStoreHeaders: AUTH_NO_STORE_HEADERS,
   }));
   const response = new NextResponse(result.response.body, {
