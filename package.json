@@ -110,6 +110,7 @@
     "husky": "catalog:",
     "node-addon-api": "catalog:",
     "node-gyp": "catalog:",
+    "sentry": "catalog:",
     "sharp": "catalog:",
     "tsx": "catalog:",
     "turbo": "catalog:",
