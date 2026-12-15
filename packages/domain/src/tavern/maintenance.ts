@@ -26,10 +26,9 @@ export const workshopTavernMaintenanceHandleSchemaV1 = z.string()
 
 /** Presentation only: at most 80 code points, never a control or lone surrogate. */
 export const workshopTavernMaintenanceDisplayNameSchemaV1 = z.string()
-  .max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.displayName * 2)
+  .max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.displayName)
   .refine(
-    (value) => !/[\p{Cc}\p{Cs}]/u.test(value)
-      && Array.from(value).length <= WORKSHOP_TAVERN_MAINTENANCE_LIMITS.displayName,
+    (value) => !/[\p{Cc}\p{Cs}]/u.test(value),
     'Expected a bounded display name without control characters',
   );
 

@@ -5,7 +5,6 @@ import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import {
   authorSubmissionRejectionTransportResponseSchemaV1,
   getReviewSubmissionCommandSchemaV1,
-  reviewDecisionsResponseSchemaV1,
   reviewDiffDataTransportCodec,
   reviewDiffDataTransportResponseSchemaV2,
   reviewQueueTransportResponseSchemaV1,
@@ -13,9 +12,11 @@ import {
   reviewSubmissionSectionTransportCodec,
   reviewSubmissionSectionQuerySchemaV2,
   reviewSubmissionSectionTransportResponseSchemaV3,
+  WorkshopReviewError,
   WorkshopReviewProtocolSchemaVersion,
   type ReviewSubmissionSectionQueryV2,
 } from '@daoyuan/review/domain';
+import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import {
   workshopReviewReadOperations,
 } from '@/platform/review/read-runtime';
@@ -129,6 +130,22 @@ function noStoreJson<Data>(
   }, { headers: WORKSHOP_API_NO_STORE_HEADERS });
 }
 
+/**
+ * A desk page answers with its unverifiable rows named by ID only, so the integrity failure that
+ * used to fail the page is reported here instead.
+ */
+function reportUnavailableDeskRows(
+  request: Request,
+  operation: 'list_queue' | 'list_decisions',
+  page: Readonly<{ unavailable: readonly unknown[] }>,
+): void {
+  if (page.unavailable.length === 0) return;
+  reportWorkshopFailure(new WorkshopReviewError(
+    'REVIEW_DATA_INTEGRITY_FAILED',
+    `The review desk page lists ${page.unavailable.length} unverifiable rows by ID only`,
+  ), { level: 'warning', boundary: 'http', subsystem: 'review', operation }, request);
+}
+
 function listQueue(request: Request): Promise<Response> {
   return runPromise(Effect.gen(function* () {
     if (environment.DAOYUAN_WORKSHOP_ZONE_ENABLED !== 'true') {
@@ -137,13 +154,12 @@ function listQueue(request: Request): Promise<Response> {
     const query = parseWorkshopReviewQueueQuery(request);
     if (!query) return workshopReviewHttpError('INVALID_REQUEST');
     return yield* portStep(() => respond(request, 'list_queue', () => runPromise(Effect.gen(function* () {
-    return noStoreJson(
-      reviewQueueTransportResponseSchemaV1,
-      (yield* portStep(() => readAsActor(request, (actor, transaction) => (
+      const queue = yield* portStep(() => readAsActor(request, (actor, transaction) => (
         workshopReviewReadOperations.listQueue(actor, transaction, query)
-      )))),
-    );
-  }))));
+      )));
+      reportUnavailableDeskRows(request, 'list_queue', queue);
+      return noStoreJson(reviewQueueTransportResponseSchemaV1, queue);
+    }))));
   }));
 }
 
@@ -155,13 +171,16 @@ function listDecisions(request: Request): Promise<Response> {
     const query = parseWorkshopReviewDecisionsQuery(request);
     if (!query) return workshopReviewHttpError('INVALID_REQUEST');
     return yield* portStep(() => respond(request, 'list_decisions', () => runPromise(Effect.gen(function* () {
-    return noStoreJson(
-      reviewDecisionsResponseSchemaV1,
-      (yield* portStep(() => readAsActor(request, (actor, transaction) => (
+      const decisions = yield* portStep(() => readAsActor(request, (actor, transaction) => (
         workshopReviewReadOperations.listDecisions(actor, transaction, query)
-      )))),
-    );
-  }))));
+      )));
+      reportUnavailableDeskRows(request, 'list_decisions', decisions);
+      // Persistence decoded each row once and the projection checked what it added.
+      return workshopValidatedBrowserJsonResponse(
+        { schemaVersion: WorkshopReviewProtocolSchemaVersion, data: decisions },
+        { headers: WORKSHOP_API_NO_STORE_HEADERS },
+      );
+    }))));
   }));
 }
 

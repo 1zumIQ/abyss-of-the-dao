@@ -26,7 +26,7 @@ const whoamiResponseSchema = z.object({
 
 export default defineOperation(authWhoamiContract, Effect.fn('ops-cli.auth.whoami')(function* (input, context) {
   const credential = yield* step(context, 'resolve-credential', portStep(() => (
-    resolveOperatorCredential(input.target, context.environment)
+    resolveOperatorCredential(input.target, context.environment, context.repositoryRoot)
   )));
   const client = createOperatorClient(input.target, credential, context.signal);
   const endpoint = client.url(OPERATOR_WHOAMI_PATH);

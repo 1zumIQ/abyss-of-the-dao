@@ -94,23 +94,6 @@ includes the revision in active R2 object bytes. A missing marker or a
 truncated revision prefix is a cache miss. See the retirement criteria in
 [A05](../docs/development/vinext-patch-regression-tracking.md#a05--isolate-response-store-io-and-fence-r2-revisions).
 
-## zod size bounds before elements
-
-`zod@4.4.3` backports [colinhacks/zod#6652](https://github.com/colinhacks/zod/pull/6652)
-(commit `a0ebf970`) for `GHSA-mrhx-c7xc-m3w5`: an array, set or map that exceeds a leading
-`.max()`, `.length()` or `.size()` bound is rejected with that bound's issue before any element
-is parsed, instead of collecting one issue per failing element. The upstream compiled-parser
-change has no counterpart in 4.4.3. As upstream, that issue aborts its schema, so a plain `z.union`
-reports the rejection as `invalid_union` containing the bound's `too_big`; objects, optionals and
-discriminated unions still report `too_big` directly. The catalog pins zod exactly and an override routes the
-vulnerable transitive 4.1.11 to this version; other copies already use a fixed upstream release.
-
-Upstream ships the fix only in 4.6.6 and later, which also measure string `min`/`max`/`length` in
-code points instead of UTF-16 units. Remove this patch, its override and the audit exception
-together when the repository adopts a patched zod release with an audited UTF-16 to code-point
-migration. The exception is advisory-wide, so it would also hide any other unpatched zod; since the
-`vercel` CLI left the lockfile, none is installed.
-
 ## Picomatch repeated extglobs
 
 Both locked versions, `picomatch@2.3.2` and `picomatch@4.0.7`, reuse the

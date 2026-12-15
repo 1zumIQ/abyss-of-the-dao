@@ -12,7 +12,7 @@ import type { WorkshopAuthoringAssetsReadModelV1 } from '@daoyuan/editor/authori
 
 import { DraftMutationRequestError } from '../../failures';
 import { messages as authoringMessages } from '../../messages';
-import { DraftEditorProvider } from '../../state';
+import { DraftEditorProvider, useDraftSectionSnapshot } from '../../state';
 import { useDraftAssets } from '../use-draft-assets';
 import { messages } from './messages';
 import { PackageCoverControl } from './PackageCoverControl';
@@ -135,6 +135,28 @@ describe('PackageCoverControl', () => {
       server.assets = [];
       return { revision: 8 };
     });
+  });
+
+  it('shows a read-only cover without registering it as the Draft images', () => {
+    const shared: unknown[] = [];
+    function SharedAssets() {
+      shared.push(useDraftSectionSnapshot('assets'));
+      return null;
+    }
+    render(
+      <LocaleProvider>
+        <DraftEditorProvider draftId={draftId} revision={7}>
+          <PackageCoverControl editable={false} initial={assets(true)} />
+          <SharedAssets />
+        </DraftEditorProvider>
+      </LocaleProvider>,
+    );
+
+    expect(screen.getByText('assets/cover.webp')).toBeVisible();
+    expect(screen.getByRole('button', { name: t('packagecovercontrol.remove') })).toBeDisabled();
+    expect(screen.getByRole('button', { name: authoring('en', 'imagequickupload.upload') })).toBeDisabled();
+    expect(shared.every((snapshot) => snapshot === undefined)).toBe(true);
+    expect(api.getAssets).not.toHaveBeenCalled();
   });
 
   it('creates only the reserved cover path at the current revision', async () => {

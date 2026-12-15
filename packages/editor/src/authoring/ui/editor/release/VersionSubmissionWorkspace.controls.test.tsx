@@ -137,6 +137,7 @@ function editorModel(overrides: Partial<Editor> = {}): Editor {
     baseRelease: null,
     latestRelease: null,
     validation: null,
+    validationUnavailable: false,
     submission: null,
     rejection: null,
     publication: null,
@@ -610,6 +611,16 @@ describe('VersionSubmissionWorkspace release gate', () => {
     expect(submitButton()).toBeDisabled();
     expect(screen.getByText(t('submissionreadinessdescription.validateFirstAfterItPassesSubmitForReview')))
       .toBeInTheDocument();
+  });
+
+  it('keeps submission closed but validation open while the evidence is unavailable', async () => {
+    await renderWorkspace(editorModel({ validation: null, validationUnavailable: true }));
+
+    expect(screen.getByText(t('validationstatus.unavailable'))).toBeInTheDocument();
+    expect(screen.getByText(t('submissionreadinessdescription.validationResultsCouldNotBeLoaded')))
+      .toBeInTheDocument();
+    expect(validateButton()).toBeEnabled();
+    expect(submitButton()).toBeDisabled();
   });
 
   it('enables both release actions for a completed passing validation', async () => {

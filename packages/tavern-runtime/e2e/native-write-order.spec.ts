@@ -26,7 +26,7 @@ type Tavern = Window & {
   };
   Ordering: {
     createWorkshopTavernOwnerBridge(source: Window): Owner;
-    createSillyTavernWorkshopAdapter(owner: Owner): { scanInstallations(): Promise<{ books: { name: string }[] }> };
+    scanInstallations(owner: Owner): Promise<{ books: { name: string }[] }>;
   };
   owner: Owner;
   older: Promise<unknown>;
@@ -46,7 +46,9 @@ test.beforeAll(async ({ request }) => {
   });
   bundle = (await build({ stdin: { contents: [
     "export { createWorkshopTavernOwnerBridge } from './src/entrypoint/owner-bridge';",
-    "export { createSillyTavernWorkshopAdapter } from './src/adapters';",
+    "import { createSillyTavernWorkshopAdapter } from './src/adapters';",
+    "import { runPromise } from '@daoyuan/effect-kit/run';",
+    "export const scanInstallations = owner => runPromise(createSillyTavernWorkshopAdapter(owner).scanInstallations());",
   ].join('\n'), resolveDir: path.resolve(import.meta.dirname, '..') },
   bundle: true, write: false, platform: 'browser', format: 'iife', globalName: 'Ordering' })).outputFiles[0]!.text;
 });
@@ -89,25 +91,24 @@ async function attach(page: Page) {
   });
 }
 
-test('an idle stock tab binds with a single native settings POST without Web Locks', async ({ page, request }) => {
+test('an idle stock tab binds with one settings save and no character save without Web Locks', async ({ page, request }) => {
   await page.addInitScript(() => Object.defineProperty(navigator, 'locks', { value: undefined }));
   const name = 'DaoYuan Workshop · ' + randomUUID();
   await post(request, '/api/worldinfo/edit', { name, data: { entries: {} } });
   await open(page); await attach(page);
-  let saves = 0;
-  page.on('request', r => { if (new URL(r.url()).pathname === '/api/settings/save') saves++; });
+  const saves: string[] = [];
+  page.on('request', request => {
+    const { pathname } = new URL(request.url());
+    if (pathname === '/api/settings/save' || pathname === '/api/characters/edit') saves.push(pathname);
+  });
   await page.evaluate(async (bookName) => {
     const host = window as unknown as Tavern;
     const before = host.TavernHelper.getCharWorldbookNames('current');
     await host.owner.rebindWorkshopCharacterWorldbooks(host.TavernHelper.getCurrentCharacterId(), before,
       { primary: before.primary, additional: [...before.additional, bookName] });
   }, name);
-  expect(saves).toBe(1);
-  const id = await page.evaluate(() => (window as unknown as Tavern).TavernHelper.getCurrentCharacterId());
-  const raw = await post(request, '/api/settings/get', {});
-  const rows = z.array(z.object({ name: z.string(), extraBooks: z.array(z.string()).optional() }))
-    .parse(JSON.parse(raw.settings).world_info_settings.world_info.charLore);
-  expect(rows.find(row => row.name === id.replace(/\.[^/.]+$/u, ''))?.extraBooks).toContain(name);
+  expect(await savedAdditional(request, page)).toContain(name);
+  expect(saves).toEqual(['/api/settings/save']);
 });
 
 /** Binds one more book to the current card, or deletes a book, reporting a refusal as data. */
@@ -200,7 +201,7 @@ test('keeps a confirmed deletion absent after a native save queued in the same p
   const index = (await post(request, '/api/settings/get', {})).world_names;
   const books = await page.evaluate(async () => {
     const host = window as unknown as Tavern;
-    return (await host.Ordering.createSillyTavernWorkshopAdapter(host.owner).scanInstallations()).books.map(book => book.name);
+    return (await host.Ordering.scanInstallations(host.owner)).books.map(book => book.name);
   });
   expect({ indexed: index.includes(name), inspected: books.includes(name) }).toEqual({ indexed: false, inspected: false });
 });

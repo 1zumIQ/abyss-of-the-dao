@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { textLimit } from './text-limit';
+import { codePointLength } from '@daoyuan/schema/text';
 import { ccText } from '../i18n';
 import { computed, useId } from 'vue';
 import { OPENING_TEXT_MAX_LENGTH, validateOpeningFirstText } from '@daoyuan/domain/opening/contracts';
@@ -78,7 +80,7 @@ const options = [
       id="cc-opening-text"
       class="cc-editor-panel__text"
       :value="draft.opening.kind === 'fixed' ? draft.opening.text : draft.opening.scene"
-      :maxlength="OPENING_TEXT_MAX_LENGTH"
+      v-bind="textLimit(OPENING_TEXT_MAX_LENGTH)"
       :placeholder="draft.opening.kind === 'generated' ? ccText('Leave empty to use only the character and training settings') : ccText('Write the first turn')"
       rows="9"
       :disabled="disabled"
@@ -104,7 +106,7 @@ const options = [
     <div class="cc-panel__foot">
       <span class="cc-quiet">{{ draft.opening.kind === 'generated' ? ccText('Combined with the character, training and companion settings') : ccText('Written unchanged as the first turn') }}</span>
       <span class="cc-spacer" />
-      <span class="cc-meter__text">{{ (draft.opening.kind === 'fixed' ? draft.opening.text : draft.opening.scene).length }} / {{ OPENING_TEXT_MAX_LENGTH.toLocaleString('en') }}</span>
+      <span class="cc-meter__text">{{ codePointLength(draft.opening.kind === 'fixed' ? draft.opening.text : draft.opening.scene) }} / {{ OPENING_TEXT_MAX_LENGTH.toLocaleString('en') }}</span>
     </div>
   </section>
 </template>

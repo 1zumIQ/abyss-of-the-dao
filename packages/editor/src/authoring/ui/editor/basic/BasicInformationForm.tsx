@@ -1,4 +1,6 @@
 'use client';
+import { codePointLimit } from '@daoyuan/ui/code-point-limit';
+import { codePointLength } from '@daoyuan/schema/text';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
@@ -218,16 +220,16 @@ export function BasicInformationForm({
                   <HelpHint label={translateCopy("basicinformationform.workName")} size="compact">
                     {translateCopy("basicinformationform.shownInTheDirectoryAndWorkDetailsYouCan")}</HelpHint>
                 </div>
-                <span className="c-basic__count">{value.displayName.length} / {WORKSHOP_PACKAGE_TITLE_MAX_LENGTH}</span>
+                <span className="c-basic__count">{codePointLength(value.displayName)} / {WORKSHOP_PACKAGE_TITLE_MAX_LENGTH}</span>
               </div>
               <InputFeedback label={translateCopy("basicinformationform.workName")} message={displayNameError} descriptionId="draft-display-name-error">
                 <InputGroupInput
                   id="draft-display-name"
                   value={value.displayName}
                   disabled={!editable}
-                  maxLength={WORKSHOP_PACKAGE_TITLE_MAX_LENGTH}
                   aria-describedby={displayNameError ? 'draft-display-name-error' : undefined}
                   aria-invalid={displayNameError !== null}
+                  {...codePointLimit(WORKSHOP_PACKAGE_TITLE_MAX_LENGTH)}
                   onChange={(event) => change('displayName', event.currentTarget.value)}
                   onBlur={() => blur('displayName')}
                 />
@@ -242,7 +244,7 @@ export function BasicInformationForm({
                   {variant === 'full' ? translateCopy("basicinformationform.brieflyDescribeTheWorkForDirectoryCardsAddA") : translateCopy("basicinformationform.introduceThisCharacterInOneSentence")}
                 </HelpHint>
               </div>
-              <span className="c-basic__count">{value.summary.length} / {WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH}</span>
+              <span className="c-basic__count">{codePointLength(value.summary)} / {WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH}</span>
             </div>
             <InputFeedback label={translateCopy("basicinformationform.shortDescription")} message={summaryError} descriptionId="draft-summary-error">
               <InputGroupTextarea
@@ -250,9 +252,9 @@ export function BasicInformationForm({
                 className="c-basic__summary"
                 value={value.summary}
                 disabled={!editable}
-                maxLength={WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH}
                 aria-describedby={summaryError ? 'draft-summary-error' : undefined}
                 aria-invalid={summaryError !== null}
+                {...codePointLimit(WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH)}
                 onChange={(event) => change('summary', event.currentTarget.value)}
                 onBlur={() => blur('summary')}
               />

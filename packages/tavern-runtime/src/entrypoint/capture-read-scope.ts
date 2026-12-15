@@ -21,6 +21,7 @@ import type {
   TavernResponseObserver,
 } from '../host-operations/tavern-frame';
 import {
+  type BindingSettings,
   sessionWorldbookNamesSchema,
   type PersistedWorldbookStore,
   type PersistedSettingsReader,
@@ -408,6 +409,7 @@ export function createWorkshopReadScope(
   hostLoads: Map<string, Promise<unknown>>,
   runner: EffectRunner = liveRunner,
   timers: TimerPort = runnerTimers(runner),
+  bindingSettings?: BindingSettings,
 ) {
   const reads = new Map<string, SharedRead<unknown>>();
   let closed = false;
@@ -442,7 +444,8 @@ export function createWorkshopReadScope(
   });
   const readSettings: PersistedSettingsReader = () => share(
     'settings',
-    track('settings', (onResponse) => hostCall((signal) => readPersistedTavernSettings(frame, signal, onResponse))),
+    bindingSettings ? Effect.succeed(bindingSettings)
+      : track('settings', (onResponse) => hostCall((signal) => readPersistedTavernSettings(frame, signal, onResponse))),
   );
   const readCharacter: PersistedCharacterReader = (avatar) => share(
     `character:${avatar}`,

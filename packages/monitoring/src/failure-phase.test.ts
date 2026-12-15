@@ -217,7 +217,7 @@ describe('shared failure-phase diagnostics', () => {
     expect(serialized.cause).toEqual({
       name: 'ZodError',
       message: '3 issues',
-      stack: expect.stringMatching(/^ZodError: 3 issues\n/u),
+      stack: expect.stringMatching(/^ZodError: 3 issues(?:\n    at |$)/u),
       properties: {
         issues: [
           { path: ['runId'], code: 'invalid_format', message: expect.any(String) },
@@ -230,6 +230,12 @@ describe('shared failure-phase diagnostics', () => {
     expect(logged.split('invalid_format')).toHaveLength(2);
     expect(logged).not.toContain('_zod');
     expect(logged).not.toContain('private-input-value');
+  });
+
+  it('keeps call frames when replacing a lazy Zod stack header', () => {
+    const error = z.number().safeParse('private', { reportInput: true }).error!;
+    error.stack = `ZodError: ${error.message}\n    at parseInput (input.ts:7:3)`;
+    expect(serializeFailure(error).stack).toBe('ZodError: 1 issue\n    at parseInput (input.ts:7:3)');
   });
 
   it('bounds circular causes and serializes primitive throws', () => {

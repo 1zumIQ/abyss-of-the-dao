@@ -42,6 +42,8 @@ export function isPublicRegistryNotFound(
   );
 }
 
+// Each loader returns its codec's current Envelope, validated while encoding.
+// Pages hand it to the client, which decodes it; metadata reads its data as is.
 export const loadPublicPackageDirectory = cache((
   query: string | null,
   type: PackageListQueryScopeV1['type'],

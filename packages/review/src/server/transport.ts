@@ -60,8 +60,7 @@ import {
   type AuthorSubmissionRejectionTransportV1,
   type RejectedRevisionReadModelV1,
   type SubmissionRejectionReadModelV1,
-  reviewDecisionsReadModelSchemaV1,
-  reviewDecisionsTransportSchemaV1,
+  reviewAllowedPackageTypesSchemaV1,
   type ReviewDecisionsReadModelV1,
   type ReviewDecisionsTransportV1,
 } from '@daoyuan/review/domain';
@@ -183,19 +182,26 @@ export function projectReviewQueueTransport(
         viewer: reviewer.publisherId === viewer.publisherId,
       })),
     })),
+    unavailable: queue.unavailable,
     nextCursor: queue.nextCursor,
   };
 }
 
+/**
+ * Adds the viewer's package types to the Decided page persistence decoded. Only the added field
+ * is checked here: the rows entered typed at the persistence boundary, and the response sends
+ * this value without parsing it again.
+ */
 export function projectReviewDecisionsTransport(
-  rawDecisions: ReviewDecisionsReadModelV1,
+  decisions: ReviewDecisionsReadModelV1,
   allowedPackageTypes: readonly WorkshopPackageType[],
 ): ReviewDecisionsTransportV1 {
-  const decisions = reviewDecisionsReadModelSchemaV1.parse(rawDecisions);
-  return reviewDecisionsTransportSchemaV1.parse({
-    allowedPackageTypes: WORKSHOP_PACKAGE_TYPES.filter((type) => allowedPackageTypes.includes(type)),
+  return {
+    allowedPackageTypes: reviewAllowedPackageTypesSchemaV1.parse(
+      WORKSHOP_PACKAGE_TYPES.filter((type) => allowedPackageTypes.includes(type)),
+    ),
     ...decisions,
-  });
+  };
 }
 
 export function projectReviewDecisionTransport(

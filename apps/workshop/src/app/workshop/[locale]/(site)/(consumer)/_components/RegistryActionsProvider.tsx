@@ -4,7 +4,7 @@ import { useMemo, type ReactNode } from 'react';
 import { useLocale } from '@daoyuan/i18n/react';
 import type { ConsumerRegistryActions, ConsumerRegistryStatusProps } from '@daoyuan/registry/action-slots';
 import { ConsumerRegistryActionsContext } from '@daoyuan/registry/ui/client/ConsumerRegistryActionsContext';
-import { presentWorkshopRegistryFailureCategory } from '@daoyuan/registry/ui/client/registry-failure-presentation';
+import { presentWorkshopRegistryFailure } from '@daoyuan/registry/ui/client/registry-failure-presentation';
 import { usePackageInstallationState } from '@daoyuan/previewer/workshop/session/usePackageInstallationState';
 import {
   DirectoryPackageIntentAction,
@@ -17,11 +17,11 @@ import {
 import { PackageWikiLink } from './PackageWikiLink';
 import { useWikiEntryEmbed } from './use-wiki-package-publication';
 
-function RegistryStatus({ failureCategory, ...props }: ConsumerRegistryStatusProps) {
+function RegistryStatus({ failureReason, ...props }: ConsumerRegistryStatusProps) {
   const { locale } = useLocale();
   return <PackageIntentRegistryStatus
     {...props}
-    failurePresentation={presentWorkshopRegistryFailureCategory(failureCategory, locale)}
+    failurePresentation={presentWorkshopRegistryFailure(failureReason, locale)}
   />;
 }
 

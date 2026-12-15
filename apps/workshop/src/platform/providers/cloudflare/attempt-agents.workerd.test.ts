@@ -72,6 +72,13 @@ export class Prompt extends ThinkWorkflow {
 export default {
   async fetch(request, env) {
     const [, task, action] = new URL(request.url).pathname.split('/');
+    if (action === 'cold') {
+      // A plain stub, as a Workflow holds one after the object was evicted: native RPC does not start it.
+      const agent = env.REVIEW.get(env.REVIEW.idFromName('cold'));
+      const view = { entryId: 'entry_019b1022-8a8e-7a86-96e8-3d458ac37301', derivedViewId: 'view' };
+      await agent.writeDerivedView(view, 'derived');
+      return Response.json(await agent.readDerivedView(view));
+    }
     if (action === 'start') return Response.json(await (await getAgentByName(env[task], task)).start(task));
     return Response.json(await (await env.PROMPT.get(task)).status());
   },
@@ -171,3 +178,9 @@ it.each(['REVIEW', 'SUMMARY'] as const)('completes a %s prompt through the prepa
     tool_choice: 'required', reasoning_effort: 'high',
   });
 }, 30_000);
+
+// #1195: a lane that waited for admission reached an evicted Agent whose workspace did not exist yet.
+it('starts a cold attempt Agent before a Promise-returning RPC method uses its workspace', async () => {
+  const response = await runtime.dispatchFetch('http://probe/REVIEW/cold');
+  expect(await response.text()).toBe(JSON.stringify('derived'));
+});

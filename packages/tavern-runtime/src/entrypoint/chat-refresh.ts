@@ -37,16 +37,14 @@ type ChatIdentity = Readonly<{ characterId: unknown; chatId: unknown }>;
 type ChatSaveWait = 'settled' | 'chat-changed' | 'timed-out';
 
 export type WorkshopChatRefresh = Readonly<{
-  /** Whether a `chat_id_changed` now comes from this refresh's own reload. */
+  /** Whether a `chat_id_changed` comes from this refresh. */
   isOwnReload(): boolean;
   /**
-   * Reloads the current chat once, if `expectedCharacterId` is still current.
-   * A native chat save in flight carries messages storage may not hold yet,
-   * and the reload reads the chat back from storage, so the reload waits for
-   * that save to land and then reloads only the chat it was asked for. A
-   * failed reload, or a save that does not land, leaves a notice that reloads
-   * the chat on click; nothing is written again. The failure is what the
-   * host's reload raised.
+   * Repaints the displayed part of an authorized chat in place when the
+   * active script exposes its renderer. The native reload remains available
+   * for consent and other hosts. Both paths wait for any chat save already
+   * in flight and only refresh the same chat. A failure or a save that does
+   * not land offers a manual refresh without repeating the installation.
    *
    * A chat load asks for consent to a card's Regexes the first time it has
    * some, and SillyTavern reloads the chat once more when the user allows
@@ -77,11 +75,9 @@ export function createWorkshopChatRefresh(
   };
   // Without SillyTavern's module no save can be detected; the reload then runs
   // as on a settled chat, which is what the apply expects.
-  const readChatSaving = hostCall(() => loadScript(frame.ownerWindow)).pipe(
-    Effect.map((script): () => boolean => (isHostRecord(script) && typeof script.isChatSaving === 'boolean'
-      ? () => script.isChatSaving === true
-      : () => false)),
-    Effect.orElseSucceed(() => () => false),
+  const readScript = hostCall(() => loadScript(frame.ownerWindow)).pipe(
+    Effect.map(script => isHostRecord(script) ? script : undefined),
+    Effect.orElseSucceed(() => undefined),
   );
   /** Polls SillyTavern's save flag, as its own waits do, for at most a minute. */
   const waitForChatSave = (isChatSaving: () => boolean, chat: ChatIdentity) => Effect.sync((): ChatSaveWait | 'saving' => {
@@ -114,7 +110,16 @@ export function createWorkshopChatRefresh(
       // The recorded result stands without the notice.
     }
   };
-  const reloadAsOwn = (chat: ChatIdentity, allowedBefore: boolean) => Effect.gen(function* () {
+  // A full chat load selects the character again and fires CHAT_LOADED.
+  // Both schedule a whole settings save. For an already authorized card,
+  // repaint the displayed slice and refresh the Regex panel as Helper does.
+  const reloadAsOwn = (chat: ChatIdentity, allowedBefore: boolean, script?: Record<string, unknown>) => Effect.gen(function* () {
+    const renderer = allowedBefore ? frame.readChatRenderer(script) : undefined;
+    if (renderer) {
+      yield* hostCall(renderer.redisplay);
+      if (isCurrent(chat)) yield* hostCall(() => renderer.notify(chat.chatId));
+      return;
+    }
     yield* hostCall(() => frame.reloadChat());
     if (!allowedBefore && allowsCardRegexes(chat.characterId) && isCurrent(chat)) {
       yield* hostCall(() => frame.reloadChat());
@@ -125,8 +130,8 @@ export function createWorkshopChatRefresh(
     Effect.ensuring(Effect.sync(() => { if (ownReload === chat) ownReload = null; })),
   );
   const reload: (chat: ChatIdentity) => Effect.Effect<void, unknown> = Effect.fn('tavern.chat-refresh')(function* (chat: ChatIdentity) {
-    const isChatSaving = yield* readChatSaving;
-    const wait = yield* waitForChatSave(isChatSaving, chat);
+    const script = yield* readScript;
+    const wait = yield* waitForChatSave(() => script?.isChatSaving === true, chat);
     if (wait === 'timed-out') {
       offerReload(chat);
       return;
@@ -134,7 +139,7 @@ export function createWorkshopChatRefresh(
     if (wait === 'chat-changed' || !isCurrent(chat)) return;
     const allowedBefore = allowsCardRegexes(chat.characterId);
     ownReload = chat;
-    yield* reloadAsOwn(chat, allowedBefore);
+    yield* reloadAsOwn(chat, allowedBefore, script);
   });
   return Object.freeze({
     isOwnReload: () => ownReload !== null && isCurrent(ownReload),

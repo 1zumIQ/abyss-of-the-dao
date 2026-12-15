@@ -71,6 +71,7 @@ function queue(waitingCount = 0): ReviewQueueTransportV1 {
     allowedPackageTypes: ['mod'],
     lanes: { waiting: waitingCount, overdue: 0, stale: 0, scripts: 0 },
     items: [],
+    unavailable: [],
     nextCursor: null,
   };
 }
@@ -412,6 +413,7 @@ describe('Review desk Decided tab', () => {
       decidedAt: '2026-07-19T00:00:00.000Z',
       reviewer,
     }],
+    unavailable: [],
     nextCursor: null,
   };
 
@@ -428,6 +430,27 @@ describe('Review desk Decided tab', () => {
     expect(within(row).getByText('@moxuan')).toBeVisible();
     expect(within(row).getByRole('link', { name: tu('reviewdecisions.openDecisionOf', { value1: '灵兽图鉴 v1.3.0' }) }))
       .toHaveAttribute('href', '/workshop/review/submissions/01890d57-02d8-7cc1-98a1-123456789a02');
+  });
+
+  it('names an unverifiable decision by its submission ID without opening it', async () => {
+    const unavailableSubmission = '01890d57-02d8-7cc1-98a1-123456789a03';
+    serve({
+      [decisionsPath]: ok({
+        ...decisions,
+        unavailable: [{
+          decisionId: '01890d57-02d8-7cc1-98a1-123456789a04',
+          submissionId: unavailableSubmission,
+          decidedAt: '2026-07-18T00:00:00.000Z',
+        }],
+      }),
+      [operationsPath]: ok({ items: [], nextCursor: null }),
+    });
+    renderDesk(decided);
+
+    await screen.findByRole('row', { name: /灵兽图鉴/u });
+    const notice = screen.getByText(tu('desklist.unavailableRow', { count: 1 })).closest('section')!;
+    expect(within(notice).getByText(unavailableSubmission)).toBeVisible();
+    expect(within(notice).queryByRole('link')).not.toBeInTheDocument();
   });
 
   it('marks the Decided tab current and filters by the types the viewer reviews', async () => {

@@ -1,9 +1,8 @@
 'use client';
 import { translate } from '@daoyuan/i18n/core';
-
+import { registryTargetSearchQuerySchemaV1 } from '@daoyuan/registry/domain/contracts';
 
 import { messages } from '../relations/messages';
-
 
 import { useMemo, useState } from 'react';
 import useSWR from 'swr';
@@ -54,31 +53,27 @@ export function useDraftResolutionPreviewProjection(
 
 const SEARCH_DEBOUNCE = '280 millis';
 
-function useDebouncedSearchQuery(query: string): string {
-  const normalized = useMemo(
-    () => query.normalize('NFC').trim(),
+export function useRegistryTargetSearch(query: string) {
+  const normalizedQuery = useMemo(
+    () => registryTargetSearchQuerySchemaV1.safeParse(query).data ?? '',
     [query],
   );
-  const [debounced, setDebounced] = useState(normalized);
+  const [debounced, setDebounced] = useState(normalizedQuery);
   useScopedEffect(() => {
-    if (normalized.length < 2) return Effect.void;
-    return Effect.sleep(SEARCH_DEBOUNCE).pipe(Effect.andThen(Effect.sync(() => setDebounced(normalized))));
-  }, [normalized]);
-  return normalized.length >= 2 && debounced === normalized ? debounced : '';
-}
+    if (!normalizedQuery || normalizedQuery === debounced) return Effect.void;
+    return Effect.sleep(SEARCH_DEBOUNCE).pipe(Effect.andThen(Effect.sync(() => setDebounced(normalizedQuery))));
+  }, [normalizedQuery, debounced]);
 
-export function useRegistryTargetSearch(query: string) {
-  const debounced = useDebouncedSearchQuery(query);
+  const ready = normalizedQuery !== '' && normalizedQuery === debounced;
   const state = useSWR(
-    debounced.length >= 2
-      ? authoringDataKeys.registryTargetSearch(debounced)
-      : null,
+    ready ? authoringDataKeys.registryTargetSearch(debounced) : null,
     () => searchRegistryTargets(debounced),
     { keepPreviousData: false },
   );
   return {
     ...state,
     data: shouldWithdrawWorkshopData(state.error) ? undefined : state.data,
-    normalizedQuery: debounced,
+    normalizedQuery,
+    isLoading: normalizedQuery !== '' && (!ready || state.isLoading),
   };
 }

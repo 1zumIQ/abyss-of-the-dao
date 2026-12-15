@@ -8,7 +8,49 @@
       "inputs": [
         "$TURBO_EXTENDS$",
         ".env*",
-        "!.env*.example"
+        "!.env*.example",
+        "!daoyuan.config.ts",
+        "!tooling/build/provision.ts",
+        "$TURBO_ROOT$/packages/config/development-ports.ts"
+      ]
+    },
+    "transit": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/packages/config/tsconfig/next.json",
+        "!daoyuan.config.ts",
+        "!tooling/build/provision.ts",
+        "$TURBO_ROOT$/packages/config/development-ports.ts"
+      ]
+    },
+    "sources": {
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/packages/config/tsconfig/next.json",
+        "!daoyuan.config.ts",
+        "!tooling/build/provision.ts",
+        "$TURBO_ROOT$/packages/config/development-ports.ts"
+      ]
+    },
+    "typecheck": {
+      "dependsOn": ["$TURBO_EXTENDS$", "@daoyuan/app-manifest#sources", "@daoyuan/cloudflare-waf#sources"],
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/packages/config/tsconfig/cloudflare-runtime.d.ts"
+      ]
+    },
+    "lint": {
+      "dependsOn": ["$TURBO_EXTENDS$", "@daoyuan/app-manifest#sources", "@daoyuan/cloudflare-waf#sources"],
+      "inputs": [
+        "$TURBO_EXTENDS$",
+        "$TURBO_ROOT$/packages/config/tsconfig/cloudflare-runtime.d.ts"
+      ]
+    },
+    "test:unit": {
+      "dependsOn": [
+        "$TURBO_EXTENDS$",
+        "@daoyuan/app-manifest#sources",
+        "@daoyuan/cloudflare-waf#sources"
       ]
     }
   }

@@ -44,6 +44,31 @@ function streamedResponse(
   };
 }
 
+describe('Tavern loopback reads', () => {
+  it.each([
+    ['http://localhost:8000', '/api/characters/get', 'bytes=0-'],
+    ['https://[::1]', '/api/settings/get', 'bytes=0-'],
+    ['https://tavern.example', '/api/worldinfo/get', null],
+    ['http://127.0.0.1:8000', '/api/worldinfo/edit', null],
+  ])('negotiates a full local read only where applicable on %s%s', async (origin, path, range) => {
+    const source = {
+      location: new URL(origin),
+      fetch: async (_url: string, request: RequestInit) => Response.json(new Headers(request.headers).get('range')),
+    } as unknown as Window;
+    await expect(postTavernJson(source, { getRequestHeaders: () => ({}) }, path, {})).resolves.toBe(range);
+  });
+
+  it('rejects partial content even when it parses as a complete Worldbook', async () => {
+    const source = {
+      location: new URL('http://localhost:8000'),
+      fetch: async () => Response.json({ entries: {} }, { status: 206 }),
+    } as unknown as Window;
+    const read = postTavernJson(source, { getRequestHeaders: () => ({}) }, '/api/worldinfo/get', { name: 'book' });
+    await expect(read)
+      .rejects.toMatchObject({ reason: 'host-response-invalid', providerStatus: 206 });
+  });
+});
+
 describe('Tavern persistence diagnostics', () => {
   it.each([
     ['network rejection', async (): Promise<unknown> => { throw new Error('private endpoint'); }, 'host-request-failed'],

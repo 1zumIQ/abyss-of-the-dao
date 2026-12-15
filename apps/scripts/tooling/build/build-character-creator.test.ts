@@ -99,7 +99,6 @@ describe('self-contained character creator Regex build', () => {
       runScripts: 'dangerously', beforeParse(window) {
         prepareBrowser(window);
         Object.defineProperty(window, 'Vue', { value: { version: '3.5.42', createApp() {}, shallowRef() {} } });
-        Object.defineProperty(window, 'z', { value: { object() {}, uuidv4() {} } });
       },
     });
     try {

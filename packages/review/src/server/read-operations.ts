@@ -143,7 +143,7 @@ type CreateWorkshopReviewReadOperationsOptions<Transaction> = Readonly<{
 
 const readDiffContent = Effect.fn('review.read-diff-content')(function* <Transaction>(
   transaction: Transaction,
-  submission: ReviewSubmissionRead,
+  submission: Pick<ReviewSubmissionContentRead, 'queueItem' | 'baseReleaseId' | 'content'>,
   baseline: ReviewBaselinePort<Transaction>,
 ) {
   let baselineContent = null;
@@ -373,16 +373,21 @@ export function createWorkshopReviewReadOperations<Transaction>(
       }));
     },
 
+    // A diff compares the verified frozen content with its baseline release, so the report,
+    // snapshot and decision it does not show neither load nor block it.
     getDiff(actor, transaction, submissionId) {
       return runPromise(Effect.gen(function* () {
-        const submission = yield* readReviewSubmission(
+        const access = yield* awaitPort(readReviewSubmissionAccess(
           options.persistence,
           transaction,
           submissionId,
-        );
-        if (!canReadSubmissionDiff(actor, submission)) {
+        ));
+        if (!canReadSubmissionDiff(actor, access)) {
           throw reviewFailure('SUBMISSION_NOT_FOUND');
         }
+        const submission = unwrapReviewPersistence((yield* awaitPort(
+          options.persistence.readSubmissionContent(transaction, access),
+        )));
         return projectReviewDiffTransport(
           createReviewDiff((yield* readDiffContent(transaction, submission, options.baseline))),
         );

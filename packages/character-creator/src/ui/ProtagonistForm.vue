@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { textLimit } from './text-limit';
+import { codePointLength } from '@daoyuan/schema/text';
 import { ccText } from '../i18n';
 import { ref } from 'vue';
 import {
@@ -54,7 +56,7 @@ const expandedLabel = () => expanded.value === 'identity' ? ccText('Identity') :
         :id="id"
         class="cc-cell__input cc-cell__input--name"
         :value="draft.protagonist.name"
-        :maxlength="OPENING_NAME_MAX_LENGTH"
+        v-bind="textLimit(OPENING_NAME_MAX_LENGTH)"
         required
         :disabled="disabled"
         @input="input('name', $event)"
@@ -73,7 +75,7 @@ const expandedLabel = () => expanded.value === 'identity' ? ccText('Identity') :
         :id="id"
         class="cc-cell__input"
         :value="draft.protagonist.gender"
-        :maxlength="OPENING_LINE_MAX_LENGTH"
+        v-bind="textLimit(OPENING_LINE_MAX_LENGTH)"
         list="cc-genders"
         :disabled="disabled"
         @input="input('gender', $event)"
@@ -92,7 +94,7 @@ const expandedLabel = () => expanded.value === 'identity' ? ccText('Identity') :
         :id="id"
         class="cc-cell__input"
         :value="draft.protagonist.race"
-        :maxlength="OPENING_LINE_MAX_LENGTH"
+        v-bind="textLimit(OPENING_LINE_MAX_LENGTH)"
         :disabled="disabled"
         @input="input('race', $event)"
       >
@@ -132,7 +134,7 @@ const expandedLabel = () => expanded.value === 'identity' ? ccText('Identity') :
         :id="id"
         class="cc-cell__input"
         :value="draft.protagonist.realm"
-        :maxlength="OPENING_LINE_MAX_LENGTH"
+        v-bind="textLimit(OPENING_LINE_MAX_LENGTH)"
         :disabled="disabled || draft.mode === 'hard'"
         @input="input('realm', $event)"
       >
@@ -152,7 +154,7 @@ const expandedLabel = () => expanded.value === 'identity' ? ccText('Identity') :
         v-autosize
         class="cc-cell__input cc-cell__input--grow"
         :value="draft.protagonist.spiritRoot"
-        :maxlength="OPENING_PARAGRAPH_MAX_LENGTH"
+        v-bind="textLimit(OPENING_PARAGRAPH_MAX_LENGTH)"
         rows="1"
         :disabled="disabled"
         @input="input('spiritRoot', $event)"
@@ -193,7 +195,7 @@ const expandedLabel = () => expanded.value === 'identity' ? ccText('Identity') :
         v-autosize
         class="cc-cell__input cc-cell__input--grow"
         :value="draft.protagonist.identity"
-        :maxlength="OPENING_PARAGRAPH_MAX_LENGTH"
+        v-bind="textLimit(OPENING_PARAGRAPH_MAX_LENGTH)"
         rows="1"
         :disabled="disabled"
         @input="input('identity', $event)"
@@ -205,7 +207,7 @@ const expandedLabel = () => expanded.value === 'identity' ? ccText('Identity') :
       input-id="cc-appearance"
       :span="6"
       preset
-      :count="`${draft.protagonist.appearance.length} / ${OPENING_PARAGRAPH_MAX_LENGTH}`"
+      :count="`${codePointLength(draft.protagonist.appearance)} / ${OPENING_PARAGRAPH_MAX_LENGTH}`"
       expand
       :disabled="disabled"
       @preset="emit('field', 'protagonist.appearance')"
@@ -216,7 +218,7 @@ const expandedLabel = () => expanded.value === 'identity' ? ccText('Identity') :
         v-autosize
         class="cc-cell__input cc-cell__input--prose"
         :value="draft.protagonist.appearance"
-        :maxlength="OPENING_PARAGRAPH_MAX_LENGTH"
+        v-bind="textLimit(OPENING_PARAGRAPH_MAX_LENGTH)"
         rows="3"
         :disabled="disabled"
         @input="input('appearance', $event)"

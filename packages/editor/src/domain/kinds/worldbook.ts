@@ -1,3 +1,4 @@
+import { truncateCodePoints } from '@daoyuan/schema/text';
 import { IMAGE_NAME_MAX_LENGTH } from '@daoyuan/content/images/limits';
 
 import type { EditorEntryKind } from './behavior';
@@ -10,17 +11,7 @@ import { blankEntity, entitySummary, nextAvailableWorldbookLocalId } from './ent
  * cannot disagree about which candidate produces a valid Draft entry.
  */
 export function deriveTavernWorldbookImportDisplayName(comment: string): string {
-  const name = comment.trim();
-  if (name.length <= IMAGE_NAME_MAX_LENGTH) return name;
-  // Long memos, including extension-managed metadata, stay verbatim in the
-  // Worldbook comment; only the separate display name keeps a whole-code-point
-  // prefix that fits the entity name capacity.
-  let prefix = '';
-  for (const character of name) {
-    if (prefix.length + character.length > IMAGE_NAME_MAX_LENGTH) break;
-    prefix += character;
-  }
-  return prefix.trimEnd();
+  return truncateCodePoints(comment.trim(), IMAGE_NAME_MAX_LENGTH).trimEnd();
 }
 
 // Tavern JSON field of each Draft Worldbook field, for import findings.

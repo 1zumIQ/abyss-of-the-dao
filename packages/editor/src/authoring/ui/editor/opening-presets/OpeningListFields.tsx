@@ -1,4 +1,5 @@
 'use client';
+import { codePointLength, truncateCodePoints } from '@daoyuan/schema/text';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 import {
@@ -17,10 +18,13 @@ import { OpeningCompanionFields, OpeningTextField } from './OpeningTextFields';
 
 function nextOpeningItemName(label: string, existing: readonly { name: string }[]): string {
   const names = new Set(existing.map((item) => item.name.trim()));
-  const base = label.slice(0, 128).replace(/[\uD800-\uDBFF]$/u, '');
+  const base = truncateCodePoints(label, OPENING_NAME_MAX_LENGTH).trimEnd();
   let suffix = 1;
   let name = base;
-  while (names.has(name)) name = `${base.slice(0, 116).replace(/[\uD800-\uDBFF]$/u, '')} ${++suffix}`;
+  while (names.has(name)) {
+    const ending = ` ${++suffix}`;
+    name = truncateCodePoints(base, OPENING_NAME_MAX_LENGTH - codePointLength(ending)).trimEnd() + ending;
+  }
   return name;
 }
 

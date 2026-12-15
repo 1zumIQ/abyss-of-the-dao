@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { pauseSenderCommandCodec, notificationRecipientDirectoryCodec, sendNotificationCommandCodec, adminAnnouncementPageCodec, adminAnnouncementQueryCodec, adminMessageListCodec, adminMessagePageCodec, adminMessageQueryCodec, adminNotificationCodec, createNotificationCommandCodec, notificationSendRequestCodec, notificationSendResultCodec, retractNotificationsCommandCodec, retractNotificationsRequestCodec, retractNotificationsResultCodec, deleteNotificationCommandCodec, deleteNotificationResultCodec, notificationErrorCodec } from '@daoyuan/notifications/contracts';
+import { NOTIFICATION_ADMIN_SEARCH_MAX_CHARS, pauseSenderCommandCodec, notificationRecipientDirectoryCodec, sendNotificationCommandCodec, adminAnnouncementPageCodec, adminAnnouncementQueryCodec, adminMessageListCodec, adminMessagePageCodec, adminMessageQueryCodec, adminNotificationCodec, createNotificationCommandCodec, notificationSendRequestCodec, notificationSendResultCodec, retractNotificationsCommandCodec, retractNotificationsRequestCodec, retractNotificationsResultCodec, deleteNotificationCommandCodec, deleteNotificationResultCodec, notificationErrorCodec } from '@daoyuan/notifications/contracts';
 import { createNotificationAdministrationHandlers, type NotificationAdministrationFailureReport } from './handlers';
 
 afterEach(() => {
@@ -144,6 +144,14 @@ describe('notification administration HTTP boundary', () => {
     expect((await handlers.send(sendRequest({ type: 'role', role: 'moderator' }))).status).toBe(400);
     expect(backend.send).toHaveBeenCalledOnce();
   });
+  it('applies the same code-point budget to recipient and list searches', async () => {
+    const { handlers } = setup();
+    const lookup = (q: string) => handlers.recipients(listRequest(`/people?${new URLSearchParams({ q })}`));
+    const query = '𠮷'.repeat(NOTIFICATION_ADMIN_SEARCH_MAX_CHARS);
+    expect((await lookup(query)).status).toBe(200);
+    expect((await lookup(query + 'a')).status).toBe(400);
+  });
+
   it('answers the recipient directory with matches, role sizes and the sender', async () => {
     const { handlers } = setup();
     const response = await handlers.recipients(listRequest(`/people?${new URLSearchParams({ q: '清风' })}`));

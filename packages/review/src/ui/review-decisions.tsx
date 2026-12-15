@@ -24,7 +24,7 @@ import {
   AdministrationList,
   AdministrationStackRow,
 } from '@daoyuan/workshop-administration/ui/administration-list';
-import { DeskTypeFilter } from './desk-list';
+import { DeskTypeFilter, DeskUnavailableRows } from './desk-list';
 import { formatAbsoluteTime, formatRelativeTime } from './display/format';
 
 /**
@@ -62,11 +62,15 @@ export function ReviewDecisions({
         />
         <span className="c-toolbar__spacer" />
       </div>
-      {decisions.items.length === 0 ? (
+      <DeskUnavailableRows
+        rows={decisions.unavailable.map((row) => ({ id: row.submissionId, at: row.decidedAt }))}
+      />
+      {decisions.items.length === 0 && decisions.unavailable.length === 0 ? (
         <div className="c-empty">
           <p className="c-empty__title">{translateCopy('reviewdecisions.noDecisionsInTheLastThirtyDays')}</p>
         </div>
-      ) : (
+      ) : null}
+      {decisions.items.length > 0 ? (
         <AdministrationList
           label={translateCopy('reviewdecisions.recentDecisions')}
           rows={decisions.items.map((item) => (
@@ -140,7 +144,7 @@ export function ReviewDecisions({
             </table>
           )}
         />
-      )}
+      ) : null}
       {pager}
     </section>
   );

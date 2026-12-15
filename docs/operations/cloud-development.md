@@ -302,7 +302,9 @@ Only tasks that use the corresponding optional integration need these hosts:
 - The exact non-Production host in `DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN` and any
   asset/font origins the task exercises, including an `*.r2.dev` host only when
   that is the configured public bucket URL.
-- The Sentry DSN host only when Sentry is explicitly enabled.
+- The Sentry DSN host for error reporting. For [Sentry issue lookup](../../.agents/skills/daoyuan-start/SKILL.md#sentry-issue-lookup)
+  allow `sentry.io` and the organization's regional API host. Set
+  `SENTRY_AUTH_TOKEN` in the task environment on either platform.
 
 Allowing a domain does not authorize an operation. Proxy values and CA bundle
 paths stay in the platform environment. Never commit proxy credentials,

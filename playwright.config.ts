@@ -87,6 +87,9 @@ const environmentTags = new RegExp(environmentSuites.map(({ tag }) => tag).join(
 const performanceBudget = /@performance-budget/u;
 
 export default defineConfig({
+  // Playwright fetches the PR base at depth one for its report, making the
+  // checkout shallow before the Wiki seed can trace catalog source commits.
+  captureGitInfo: { diff: false },
   retries,
   testDir: './e2e',
   ...(suite ? { testMatch: suite.specs.map((spec) => new RegExp(`/e2e/${spec.replaceAll('.', '\\.')}$`, 'u')) } : {}),

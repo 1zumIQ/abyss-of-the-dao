@@ -1,4 +1,5 @@
 'use client';
+import { codePointLimit } from '@daoyuan/ui/code-point-limit';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import type { MessageParameters } from '@daoyuan/i18n/core';
 import { messages } from './messages';
@@ -716,7 +717,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
                 <Button type="button" disabled={orderingDisabled} onClick={() => void addEntry()}>{translateCopy("entryworkspace.importEntryFile")}</Button>
               ) : (
                 <div className="c-entries-browser__create-fields">
-                  <Input aria-label={translateCopy("entryworkspace.newEntryName")} value={newLabel} maxLength={editorEntryKind(newType).labelMaxLength} disabled={orderingDisabled} placeholder={newEntryPlaceholder} onChange={(event) => setNewLabel(event.currentTarget.value)} />
+                  <Input aria-label={translateCopy("entryworkspace.newEntryName")} value={newLabel} {...codePointLimit(editorEntryKind(newType).labelMaxLength)} disabled={orderingDisabled} placeholder={newEntryPlaceholder} onChange={(event) => setNewLabel(event.currentTarget.value)} />
                   <Button type="button" disabled={!newLabel || orderingDisabled} onClick={() => void addEntry()}>{creating ? translateCopy("entryworkspace.creating") : translateCopy("entryworkspace.create")}</Button>
                 </div>
               )}

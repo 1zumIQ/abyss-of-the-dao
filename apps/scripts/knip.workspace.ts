@@ -3,7 +3,6 @@ import type { WorkspaceKnipConfig } from '../../tooling/verification/code-health
 export default {
   entry: [
     'src/entrypoints/*.ts',
-    'tooling/build/zod-global-shim.ts',
     'e2e/**/*.{config,spec}.ts',
     'e2e/character-creator/{seed-fixture,serve-fixture,run-artifact-acceptance}.ts',
   ],

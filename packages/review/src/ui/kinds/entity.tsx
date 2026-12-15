@@ -1,3 +1,4 @@
+import { truncateCodePoints } from '@daoyuan/schema/text';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { ModalEntryLayout } from '@daoyuan/modal/entry';
 import { MODAL_FRAME_ACTION_CLASS_NAME } from '@daoyuan/modal/frame';
@@ -326,7 +327,7 @@ function EntityModal({
         className="c-workshop-modal__image-fallback"
         role="img"
       >
-        {entity.displayName.slice(0, 2)}
+        {truncateCodePoints(entity.displayName, 2)}
       </span>
     ),
   } : undefined;

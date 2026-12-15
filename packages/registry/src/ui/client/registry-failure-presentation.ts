@@ -64,8 +64,15 @@ export function presentWorkshopRegistryFailure(
     case 'INDEX_SOURCE_UNAVAILABLE':
       return presentWorkshopRegistryFailureCategory('connectivity', locale);
     case 'DESCRIPTOR_EXPIRED':
-    case 'DESCRIPTOR_NOT_YET_VALID':
       return presentWorkshopRegistryFailureCategory('freshness', locale);
+    case 'DESCRIPTOR_NOT_YET_VALID':
+      // A descriptor is signed when it is published, so only a device clock
+      // behind the signer rejects it, and reloading alone cannot help (#1201).
+      return {
+        category: 'freshness',
+        title: translate(registryMessages, locale, 'registryClockBehindTitle'),
+        description: translate(registryMessages, locale, 'registryClockBehindDescription'),
+      };
     case 'DESCRIPTOR_RESPONSE_INVALID':
     case 'INDEX_RESPONSE_INVALID':
     case 'INDEX_INTEGRITY_INVALID':

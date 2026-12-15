@@ -1,0 +1,46 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 1
+    groups:
+      actions:
+        patterns: ['*']
+      actions-security:
+        applies-to: security-updates
+        patterns: ['*']
+    commit-message:
+      prefix: 'ci(deps)'
+
+  # The workspace catalog and the Script Review image share exact tool pins.
+  # Keep routine upgrades manual. A zero limit still allows security fixes.
+  - package-ecosystem: npm
+    directories:
+      - /
+      - /apps/workshop/containers/script-review
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    groups:
+      pnpm-security:
+        applies-to: security-updates
+        patterns: ['*']
+    commit-message:
+      prefix: 'fix(deps)'
+
+  # Routine solver upgrades need a coordinated WASM rebuild.
+  - package-ecosystem: cargo
+    directory: /packages/previewer/solver
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 0
+    groups:
+      solver-security:
+        applies-to: security-updates
+        patterns: ['*']
+    commit-message:
+      prefix: 'fix(deps)'

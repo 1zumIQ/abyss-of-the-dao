@@ -68,7 +68,9 @@ import {
   MAX_REVIEW_NOTE_CHARS,
   MAX_REVIEW_QUEUE_PAGE_SIZE,
   MAX_REVIEW_REASON_CHARS,
+  refineReviewDeskPageSize,
   reviewQueueCursorSchemaV1,
+  reviewUnavailableQueueItemSchemaV1,
   reviewQueueLaneCountsSchemaV1,
   reviewDecisionActionSchemaV1,
   reviewSubmissionIdSchema,
@@ -237,8 +239,12 @@ export const reviewQueueTransportSchemaV1 = z.object({
   lanes: reviewQueueLaneCountsSchemaV1,
   items: z.array(reviewQueueRowTransportSchemaV1)
     .max(MAX_REVIEW_QUEUE_PAGE_SIZE),
+  /** Rows of this page that failed verification, by identity only; added in place, absent before. */
+  unavailable: z.array(reviewUnavailableQueueItemSchemaV1)
+    .max(MAX_REVIEW_QUEUE_PAGE_SIZE)
+    .default([]),
   nextCursor: reviewQueueCursorSchemaV1.nullable(),
-});
+}).superRefine(refineReviewDeskPageSize);
 
 export const reviewQueueTransportResponseSchemaV1 = createEnvelopeSchema(
   WorkshopReviewProtocolSchemaVersion,

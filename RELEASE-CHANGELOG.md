@@ -4,6 +4,65 @@ Website: [daoyuan.mayuworld.com](https://daoyuan.mayuworld.com).
 These notes describe user-visible releases; current implementation and deployment
 contracts belong to architecture specifications and operational runbooks.
 
+## Production update — December 14, 2026
+
+Update the Workshop plugin in Tavern before installing larger releases. Older
+versions may reject them. If the Workshop editor is open, save your draft and
+refresh the page to load the new limits.
+
+- **Workshop capacity.** Each release can reference up to 1,024 images,
+  including the cover. Distinct images can total up to 1 GiB after WebP
+  conversion. Each Worldbook entry, Regex or script can use up to 6 MiB,
+  including its settings and JSON encoding.
+  [Content limits](https://github.com/1zumIQ/abyss-of-the-dao/pull/1122).
+- **Private storage.** The final allowance is 512 MiB per author, including
+  unpublished images, Regex, scripts and pending upload reservations. Existing
+  assets are retained. If you are over the limit, free enough space for the
+  next upload before starting it.
+  [Storage adjustment](https://github.com/1zumIQ/abyss-of-the-dao/pull/1171).
+- **Tavern installation.** Workshop avoids repeatedly selecting the character
+  while installing Regex and scripts. After a verified Regex change, it waits
+  for the chat to finish saving before refreshing the list. This prevents
+  reordering an outdated list from dropping newly installed Regex. If Tavern
+  Helper fails to load a saved script, apply the package again to retry loading
+  it without reinstalling.
+- **Character Creator 1.1.3.** Long titles wrap on narrow screens so the Undo
+  button remains accessible.
+  [Get Character Creator 1.1.3](https://daoyuan.mayuworld.com/workshop/packages/mod%3Apub_v1_aeedc0cffcda71d0619f761d2860ad6b.opening/releases/1.1.3).
+- **Wiki and sign-in.** Portrait navigation keeps four-digit labels visible.
+  The Wiki can reuse unchanged optimized images across deployments. If a
+  temporary network error interrupts the initial session check, returning to
+  the tab retries it.
+  [December 14 release](https://github.com/1zumIQ/abyss-of-the-dao/pull/1170).
+
+## Production update — December 12, 2026
+
+- **Character Creator 1.1.2.** Double-clicking Start no longer triggers Stop.
+  If a model reports an error during streaming, the Creator keeps your settings
+  for a retry without saving a partial first turn. If another window has already
+  saved a new first turn, the Creator prompts you to refresh before overwriting it.
+  [Get Character Creator 1.1.2](https://daoyuan.mayuworld.com/workshop/packages/mod%3Apub_v1_aeedc0cffcda71d0619f761d2860ad6b.opening/releases/1.1.2).
+- **Workshop storage.** The private allowance increased from 128 MiB to
+  512 MiB. Published Regex and scripts no longer count toward private storage.
+  Images from a rejected submission are now released from the author's quota
+  when the revised package is published.
+- **Tavern and Wiki.** Workshop reduces false conflicts on unchanged Worldbook
+  entries and checks for pending character saves before writing. If the Wiki
+  search index fails to load, the next search retries without a page refresh.
+  [December 12 release](https://github.com/1zumIQ/abyss-of-the-dao/pull/1081).
+
+## Production update — December 5, 2026
+
+- **DaoYuan 5.6.** The Wiki now opens version 5.6 by default. The character
+  catalog, Tavern Term Widget and Character Creator opening data now include
+  the 5.6 card.
+  [DaoYuan 5.6 support](https://github.com/1zumIQ/abyss-of-the-dao/pull/858).
+- **Character Creator 1.1.1 and Workshop.** This release improves draft
+  handling and keyboard navigation in the Creator, adds image previews to
+  polls and improves sign-in recovery in Workshop.
+  [Get Character Creator 1.1.1](https://daoyuan.mayuworld.com/workshop/packages/mod%3Apub_v1_aeedc0cffcda71d0619f761d2860ad6b.opening/releases/1.1.1),
+  [December 5 release](https://github.com/1zumIQ/abyss-of-the-dao/pull/871).
+
 ## Production update — December 3, 2026
 
 - **Character Creator 1.1.0.** The opening editor brings fortunes, techniques

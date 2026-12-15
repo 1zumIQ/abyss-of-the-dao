@@ -234,21 +234,11 @@ export function RelationsEditor({
   const searchResultsRef = useRef<HTMLDivElement>(null);
   const pendingRelationFocusIdRef = useRef<string | null>(null);
   const searchState = useRegistryTargetSearch(query);
-  const normalizedQuery = query.normalize('NFC').trim();
   const results = useMemo(
-    () => searchState.normalizedQuery === normalizedQuery
-      ? (searchState.data ?? []).filter(({ targetId }) => targetId !== packageId)
-      : [],
-    [
-      normalizedQuery,
-      packageId,
-      searchState.data,
-      searchState.normalizedQuery,
-    ],
+    () => (searchState.data ?? []).filter(({ targetId }) => targetId !== packageId),
+    [packageId, searchState.data],
   );
-  const searching = normalizedQuery.length >= 2
-    && (normalizedQuery !== searchState.normalizedQuery
-      || searchState.isLoading || searchState.isValidating);
+  const searching = searchState.isLoading || searchState.isValidating;
   const searchMessage = searchState.error
     ? presentWorkshopAuthoringFailure(searchState.error, translateCopy("relationseditor.publishedTargetsCouldNotBeSearched"), locale)
     : null;
@@ -307,7 +297,7 @@ export function RelationsEditor({
     if (event.key === 'ArrowDown' && searchResultsVisible) {
       event.preventDefault();
       focusSearchResult(0);
-    } else if (event.key === 'Escape' && resultsOpen) {
+    } else if (event.key === 'Escape' && resultsOpen && searchState.normalizedQuery) {
       event.preventDefault();
       setResultsOpen(false);
     }
@@ -456,10 +446,9 @@ export function RelationsEditor({
               disabled={!editable}
               id="relation-search"
               onChange={(event) => {
-                const nextQuery = event.currentTarget.value;
-                setQuery(nextQuery);
+                setQuery(event.currentTarget.value);
                 setSelected(null);
-                setResultsOpen(nextQuery.trim().length >= 2);
+                setResultsOpen(true);
               }}
               onFocus={() => {
                 if (results.length > 0) setResultsOpen(true);
@@ -505,7 +494,7 @@ export function RelationsEditor({
           tone="info"
           message={searching
             ? translateCopy("relationseditor.searching")
-            : !searchMessage && normalizedQuery.length >= 2 && results.length === 0
+            : !searchMessage && searchState.normalizedQuery && results.length === 0
               ? translateCopy("relationseditor.noMatchingPublishedWorkOrComponentTryAnotherName")
               : null}
         />

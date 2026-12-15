@@ -18,8 +18,8 @@ export const WIKI_ENTRY_TEXT_LIMITS = Object.freeze({
   body: 200_000,
 });
 
-/** The most UTF-16 code units the text of one entry can hold under the limits above. */
-export const WIKI_ENTRY_TEXT_MAX_CODE_UNITS = WIKI_ENTRY_TEXT_LIMITS.title
+/** The most Unicode code points the text of one entry can hold under the limits above. */
+export const WIKI_ENTRY_TEXT_MAX_CODE_POINTS = WIKI_ENTRY_TEXT_LIMITS.title
   + (WIKI_ENTRY_TEXT_LIMITS.aliases + WIKI_ENTRY_TEXT_LIMITS.keywords) * WIKI_ENTRY_TEXT_LIMITS.name
   + WIKI_ENTRY_TEXT_LIMITS.summary
   + WIKI_ENTRY_TEXT_LIMITS.body

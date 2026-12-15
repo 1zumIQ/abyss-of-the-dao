@@ -55,17 +55,14 @@ export const workshopPublisherProfiles = pgTable('workshop_publisher_profiles', 
     'workshop_publisher_profiles_security_revision_range',
     jsSafeNonnegativeIntegerCheck(table.securityRevision),
   ),
-  check(
-    'workshop_publisher_profiles_public_display_name',
-    sql`${table.publicDisplayName} is not distinct from
-      workshop_try_public_display_name(${table.publicDisplayName})`,
-  ),
+  // Auth picks the first usable name, including the length check after NFC.
+  // Bind the result to its source without repeating that admission policy.
   check(
     'workshop_publisher_profiles_public_projection_source',
-    sql`${table.publicDisplayName} is not distinct from coalesce(
+    sql`(${table.publicDisplayName} in (
       workshop_try_public_display_name(${table.lastKnownDisplayName}),
       workshop_try_public_display_name(${table.lastKnownUsername})
-    )`,
+    )) is true`,
   ),
   check(
     'workshop_publisher_profiles_public_projection_revision_range',

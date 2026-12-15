@@ -27,9 +27,6 @@ import {
   type ConsumerPackagePageV1,
   type ConsumerPublisherPageV1,
 } from '@daoyuan/registry/domain/public-index-query';
-import type {
-  WorkshopRegistryFailureCategory,
-} from '@daoyuan/registry/action-slots';
 
 import {
   readPinnedRoute,
@@ -38,7 +35,6 @@ import {
 import {
   useWorkshopConsumerRegistry,
 } from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
-import { presentWorkshopRegistryFailure } from './registry-failure-presentation';
 import { portCall } from './effect-port';
 
 type PinnedConsumerProjectionStatus =
@@ -49,7 +45,6 @@ type PinnedConsumerProjectionStatus =
 
 type PinnedConsumerProjection<Value> = Readonly<{
   projection: Value | null;
-  failureCategory: WorkshopRegistryFailureCategory;
   failureReason: WorkshopRegistrySnapshotFailureReason | null;
   failureId?: string | null;
   source: 'server' | 'registry' | 'none';
@@ -133,7 +128,6 @@ function usePinnedConsumerProjection<Value>({
   const runner = useEffectRunner();
   const [retryScheduler] = useState(() => createRegistryRetryScheduler(runner));
   const current = settled?.routeKey === routeKey ? settled : null;
-  const failureCategory = presentWorkshopRegistryFailure(failureReason).category;
 
   const retry = useCallback((): void => {
     retryScheduler.run(
@@ -215,7 +209,6 @@ function usePinnedConsumerProjection<Value>({
     const ready = cached.status === 'ready';
     return Object.freeze({
       projection: current.projection,
-      failureCategory,
       failureReason,
       failureId,
       source: current.projection === null ? 'none' : 'registry',
@@ -235,7 +228,6 @@ function usePinnedConsumerProjection<Value>({
     if (cached.status === 'closed') {
       return Object.freeze({
         projection: null,
-        failureCategory,
         failureReason,
         failureId,
         source: 'none',
@@ -248,7 +240,6 @@ function usePinnedConsumerProjection<Value>({
     const cacheOnly = cached.status === 'ready';
     return Object.freeze({
       projection,
-      failureCategory,
       failureReason,
       failureId,
       source: projection === null ? 'none' : 'registry',
@@ -265,7 +256,6 @@ function usePinnedConsumerProjection<Value>({
     const supersededServerFailure = current?.owner === 'server';
     return Object.freeze({
       projection: null,
-      failureCategory,
       failureReason,
       failureId,
       source: 'none',
@@ -279,7 +269,6 @@ function usePinnedConsumerProjection<Value>({
   if (current?.owner === 'server') {
     return Object.freeze({
       projection: current.projection,
-      failureCategory,
       failureReason,
       failureId,
       source: current.projection === null ? 'none' : 'server',
@@ -292,7 +281,6 @@ function usePinnedConsumerProjection<Value>({
 
   return Object.freeze({
     projection: serverProjection,
-    failureCategory,
     failureReason,
     failureId,
     source: serverProjection === null ? 'none' : 'server',

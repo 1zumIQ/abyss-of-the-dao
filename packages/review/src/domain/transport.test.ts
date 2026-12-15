@@ -84,6 +84,7 @@ function internalQueue(): ReviewQueueReadModelV1 {
         { publisherId, displayName: 'Snow Studio', username: 'snowstudio' },
       ],
     }],
+    unavailable: [],
     nextCursor: null,
   };
 }
