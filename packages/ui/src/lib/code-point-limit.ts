@@ -20,6 +20,20 @@ function fitInsertion({ currentTarget: field }: TextEdit, maximum: number): bool
 export function codePointLimit(maximum: number | undefined) {
   if (maximum === undefined) return {};
   return {
+    onPaste(event: Pick<ClipboardEvent, 'currentTarget' | 'clipboardData' | 'defaultPrevented' | 'preventDefault'>) {
+      if (event.defaultPrevented || !event.clipboardData) return;
+      const field = event.currentTarget;
+      if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) return;
+      const { value, selectionStart, selectionEnd } = field;
+      if (field.readOnly || field.disabled || selectionStart === null || selectionEnd === null) return;
+      const text = event.clipboardData.getData('text/plain').replace(/\r\n?|\n/g, field instanceof HTMLTextAreaElement ? '\n' : '');
+      const available = maximum - codePointLength(value.slice(0, selectionStart)) - codePointLength(value.slice(selectionEnd));
+      const fitted = truncateCodePoints(text, available);
+      if (fitted === text) return;
+      // Post-paste setRangeText breaks native Undo. Insert the fitting prefix as
+      // one browser edit so undo/redo also reach the form through input events.
+      if (!fitted || field.ownerDocument.execCommand?.('insertText', false, fitted)) event.preventDefault();
+    },
     onInputCapture(event: TextEdit & { nativeEvent?: Event }) {
       const input = event.nativeEvent ?? event;
       if (!('isComposing' in input && input.isComposing)) fitInsertion(event, maximum);
