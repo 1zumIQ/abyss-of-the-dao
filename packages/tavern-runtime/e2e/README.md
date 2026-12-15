@@ -133,25 +133,26 @@ Helper's value without a Workshop write. The same apply after the save settles
 must keep both switches and the variable, checked again after a reload
 ([#883](https://github.com/1zumIQ/abyss-of-the-dao/issues/883)).
 
-Another case holds a native chat save, carrying a message not stored yet,
-across a first mixed installation. Nothing waits on it or reports SillyTavern's
-"still saving" notice, and the Worldbook binding's form save keeps the scripts.
-The final chat refresh waits while the save is in flight, then reloads the chat
-once from storage that holds the message, and the next chat save stores it
-beside a later one
+Another case holds a native chat save carrying a new message across a
+first mixed installation. The verified result does not wait on it. The
+Worldbook binding leaves the character form untouched and the signed scripts
+survive a reload. The first installation checks the
+[five settings reads](../../../docs/compose/spec/workshop-tavern-capture-read-scope.md#freshness)
+and one settings save. The chat refresh waits for the busy save to settle,
+then repaints the live chat. The next chat save stores the message beside
+a later one
 ([#1091](https://github.com/1zumIQ/abyss-of-the-dao/issues/1091)).
 
 Every Regex apply ends with one chat refresh
 ([#1099](https://github.com/1zumIQ/abyss-of-the-dao/issues/1099)). The cases
 record the page's requests and check that the Regex, script and Worldbook
-writes come in that order, that a durable card read follows them, and that
-exactly one chat load comes after it. On a card SillyTavern has never asked
-about, the install's refresh opens the embedded-Regex prompt while storage
-already holds the Regex and the script. Allowing it is kept and every shown
-reply is rewritten after one more chat load, SillyTavern's own consent reload,
-as when it opens such a card itself; nothing is written. The removal's refresh
-shows the replies as before. On a card
-with two scoped Regexes, the native Regex panel lists the installed third after
+writes come in that order and a durable card read follows them. Authorized
+cards update the visible messages and Regex panel without a chat request.
+On a card SillyTavern has never asked about, a native chat load opens the
+embedded-Regex prompt while storage already holds the Regex and the script.
+Allowing it triggers SillyTavern's own consent reload. The shown replies
+change without another package write and return to their original form on
+removal. On a card with two scoped Regexes the native panel lists the installed third after
 the refresh, so reordering the first two through the panel's sortable handler
 stores all three in the new order.
 
@@ -169,11 +170,12 @@ keeps the switch
 
 `native-write-order.spec.ts` drives the production owner bridge against stock
 SillyTavern and Tavern Helper. It verifies that an idle tab persists a binding
-with one native settings POST when Web Locks are unavailable; that a tab whose
+with one settings POST and no character form POST when Web Locks are unavailable
+([#159](https://github.com/1zumIQ/abyss-of-the-dao/issues/159)). A tab whose
 settings predate another card's confirmed binding reports a conflict and leaves
-that binding saved ([#884](https://github.com/1zumIQ/abyss-of-the-dao/issues/884));
-that a binding refused while an earlier settings POST of the same tab is
-undelivered succeeds after that POST settles and stays saved; and that a
+that binding saved ([#884](https://github.com/1zumIQ/abyss-of-the-dao/issues/884)).
+A binding refused while an earlier settings POST of the same tab is
+undelivered succeeds after that POST settles and stays saved. A
 Worldbook save the page queued on its debounce before a confirmed deletion
 cannot recreate the book ([#882](https://github.com/1zumIQ/abyss-of-the-dao/issues/882)).
 Each outcome is checked with an independent settings read, and the deletion
@@ -206,6 +208,91 @@ capture finish, and that uninstall releases an unfinished read. Responses contin
 finish in about 3.3 seconds if left alone. The test does not inject a permanently
 pending host function or a lost response.
 `pnpm verify:local` runs it through `pnpm test:e2e:tavern-transport`.
+
+### Loopback response compression
+
+For [#318](https://github.com/1zumIQ/abyss-of-the-dao/issues/318) the server
+also checks the browser's actual `Accept-Encoding` on foreground and background
+reads. The [HTTP reader](../src/host-operations/http.ts) requests identity on
+loopback. The regression checks negotiation and cancellation without a timing
+threshold.
+
+On December 14, 2026, an isolated SillyTavern 1.19.1 (`82b64a45c`) with Helper
+4.13.0 (`9ae1ea4f`) served Edge 159 on macOS. The test used a local copy of
+Scripts `20261214093500-800f5ad` and a locally built Preview controller. Both
+ran in the same native host with a Helper script iframe. This stress test
+limited Linux Node 24.23.0 to 4% of **one** logical CPU and started three
+other character reads alongside each operation. All payloads were synthetic.
+
+Each pair shows Brotli → identity, in milliseconds. Server times start at
+request arrival. Browser times start at the client call and include queueing.
+The last column measures decoded body completion and JSON parse completion.
+
+| Read | Handler | First server body write | Browser headers | Body / parsed |
+| --- | ---: | ---: | ---: | ---: |
+| Character, 11.79 MB | 4,900 → 2,300 | 11,202 → 2,300 | 21,065 → 7,434 | timeout → 7,641 / 7,647 |
+| Settings, 3.73 MB | 5,502 → 5,000 | 6,499 → 5,001 | 21,564 → 13,431 | timeout → 13,541 / 13,548 |
+| Runtime Worldbook, 12.16 MB | 5,605 → 1,699 | 7,701 → 1,700 | 13,947 → 3,428 | timeout → 14,135 / 14,138 |
+
+The binding scan stopped before any write, 2 ms late. Its two requests and
+the separate runtime read all closed on the server with compression still
+incomplete. The Worldbook sent 177 chunks before cancellation, and the browser
+had decoded 3,948,325 bytes. No browser long task overlapped the failed reads.
+The same handler took about 700 ms in both runs with a smaller 3.68 MB book.
+Node wrote 153 compressed chunks over 19.9 seconds from request arrival, or
+handed off the full body at 700 ms and finished at 3.2 seconds with identity.
+This demonstrates a performance improvement under extreme CPU contention.
+The December 14 reports include two transfers stopping at exactly 17,881
+decoded bytes and a character/settings pair whose last chunks arrived 8 ms
+apart. This experiment reproduced neither pattern. The reported machines'
+effective CPU share, the cause of those stalls and the cause of late timers
+in hidden tabs remain unknown.
+
+### Windows binding and read overlap
+
+On December 14, 2026, the same host and Helper versions ran on Windows 11
+with Node 22.12.0, Edge 159 and
+[Launcher 1.0.8](https://github.com/al01cn/sillyTavern-launcher/releases/tag/v1.0.8).
+A local signed mixed install used a 20.9 MB card assembled from real card
+and extension data, 13 enabled character scripts and a 369-entry primary book.
+No CPU quota, response delay or extra log traffic was applied.
+
+The original binding triggered a character form POST and a native card GET.
+During that GET, two synchronous PNG text decodes took 786 and 500 ms.
+The overlapping settings response had a 1,486 ms server write gap and
+a 1,487 ms browser receive gap. No stdout or stderr writes occurred during
+the installation, including controls with WARN logging or direct Node launch.
+This explains one shorter pause during binding. The 30-second failures and
+the repeated 17,881-byte prefix did not recur.
+
+At `e0064ad6a`, with the same imported card, the first installation
+made eight character reads and six settings reads, down from nine and seven.
+The six Worldbook reads stayed unchanged. A separate two-tab check on
+SillyTavern 1.19.0 confirmed that binding and unbinding preserved a newer
+description saved by the other tab. For a directly copied PNG with no stored
+chat, both install and removal kept the original chat file.
+
+### Large settings during first binding
+
+A Windows 11 comparison used the same Node, SillyTavern, Helper and Edge
+versions, direct Node launch and a separate browser profile per run. A local
+signed package changed a Worldbook, a scoped Regex and a script. The 20.9 MB
+card ran 13 scripts with MVU ready. Image data in global variables increased
+the settings size. No CPU quota, response delay or request interception was
+used. Each row reports the mean of two pairs in opposite orders.
+
+| Settings response | First install at `e0064ad6a` | With shared post-save verification and in-memory repaint |
+| --- | ---: | ---: |
+| 129.25 MB | 17.76 s | 16.84 s |
+| 256.96 MB | 26.59 s | 24.43 s |
+
+The operation times exclude the observation window for deferred saves.
+Counting those saves, installation went from six settings reads and two
+saves to five reads and one save. After the native list refresh the owner
+still reads settings independently to catch links saved by another tab.
+The first final capture reuses only the post-save settings read. Removal
+kept its two reads and dropped its one save. The authorized chat and Regex
+panel updated without a chat load. No individual read reached 30 seconds.
 
 ### Frame startup regressions
 
