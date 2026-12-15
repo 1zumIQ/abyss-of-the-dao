@@ -138,7 +138,7 @@ export function ConsumerDirectoryPage({
       />}
       banner={result === null ? <DirectoryHead lead={metaLead} /> : null}>
       {result !== null ? <RegistryStatus
-        failureCategory={pinned.failureCategory}
+        failureReason={pinned.failureReason}
         failureId={pinned.failureId}
         interactive={pinned.interactive}
         onRetry={pinned.retry}
