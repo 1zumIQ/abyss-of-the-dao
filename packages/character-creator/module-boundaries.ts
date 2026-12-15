@@ -14,6 +14,8 @@ export default {
       'rules.opening',
       'content.versioning',
       'content.workshop-identity',
+      'schema.text',
+      'ui.code-point-limit',
       'ui.clipboard',
       'ui.tokens',
       'ui.segmented-styles',

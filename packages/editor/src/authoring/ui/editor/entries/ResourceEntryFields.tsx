@@ -1,4 +1,5 @@
 'use client';
+import { codePointLimit } from '@daoyuan/ui/code-point-limit';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import { FeedbackHint } from '@daoyuan/ui/feedback';
@@ -132,7 +133,7 @@ export function ResourceEntryFields({
         <Input
           id={`${idPrefix}-name`}
           value={entry.name}
-          maxLength={editorEntryKind(entry.type).labelMaxLength}
+          {...codePointLimit(editorEntryKind(entry.type).labelMaxLength)}
           disabled={!editable}
           onChange={(event) => update({ ...entry, name: event.currentTarget.value })}
         />

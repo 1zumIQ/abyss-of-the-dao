@@ -45,6 +45,7 @@ const ReviewDecisionSchemaVersion = 1 as const;
 const ReviewFeedbackSchemaVersion = 1 as const;
 
 export const MAX_REVIEW_REASON_CHARS = 4_000;
+export const MAX_REVIEW_FEEDBACK_MESSAGE_CHARS = 1_000;
 export const MAX_REVIEW_NOTE_CHARS = 2_000;
 export const MAX_REVIEW_FEEDBACK_ITEMS = 256;
 export const MAX_REVIEW_QUEUE_PAGE_SIZE = 100;
@@ -67,7 +68,7 @@ export const reviewSubmissionLineageSchemaV1 = z.strictObject({
 });
 
 const reviewFeedbackInputSchemaV1 = z.strictObject({
-  message: workshopNormalizedLabelSchema.max(1_000),
+  message: workshopNormalizedLabelSchema.max(MAX_REVIEW_FEEDBACK_MESSAGE_CHARS),
   locator: validationLocatorSchemaV1,
   relatedLocators: z.array(validationLocatorSchemaV1).max(32).default([]),
 });

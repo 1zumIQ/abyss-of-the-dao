@@ -1,4 +1,5 @@
 'use client';
+import { codePointLimit } from '@daoyuan/ui/code-point-limit';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 import { Checkbox } from '@daoyuan/ui/checkbox';
@@ -33,7 +34,7 @@ export function OpeningTextField({
     'aria-label': label,
     disabled: disabled || (optional && !provided),
     value: value ?? '',
-    maxLength: maxLength ?? (paragraph ? OPENING_PARAGRAPH_MAX_LENGTH : OPENING_LINE_MAX_LENGTH),
+    ...codePointLimit(maxLength ?? (paragraph ? OPENING_PARAGRAPH_MAX_LENGTH : OPENING_LINE_MAX_LENGTH)),
     onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange(event.currentTarget.value),
   };
   return (

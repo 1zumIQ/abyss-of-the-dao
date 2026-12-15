@@ -231,7 +231,7 @@ describe('OpeningPresetsWorkspace', () => {
   });
 
   describe('copying a preset', () => {
-    const originalName = '青'.repeat(94) + '🌙边界名字';
+    const originalName = '𠮷'.repeat(150) + '🌙边界名字';
     const initial = { ...empty, openingPresetOrder: [firstId, secondId], openingPresets: {
       [firstId]: { displayName: originalName, scope: 'complete', values: { mode: 'simple', protagonist: { name: '林青' } } },
       [secondId]: { displayName: '山门', scope: 'partial', values: { protagonist: { race: '狐族' } } },
@@ -248,10 +248,10 @@ describe('OpeningPresetsWorkspace', () => {
       return persisted.openingPresetOrder.find((id) => id !== firstId && id !== secondId)!;
     }
 
-    it('names the copy within the length limit without splitting a character', () => {
+    it('preserves a complete name when its code points and the copy suffix fit', () => {
       const copiedName = copyFirstPreset();
 
-      expect(new TextDecoder().decode(new TextEncoder().encode(copiedName))).toBe(copiedName);
+      expect(copiedName).toBe(t('openingpresetsworkspace.copy', { value1: originalName }));
     });
 
     it('saves an edited copy independently of its original', async () => {

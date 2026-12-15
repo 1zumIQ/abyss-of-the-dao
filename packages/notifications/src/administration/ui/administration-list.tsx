@@ -1,5 +1,6 @@
 'use client';
 
+import { codePointLimit } from '@daoyuan/ui/code-point-limit';
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Ellipsis, Search } from 'lucide-react';
 import * as Effect from 'effect/Effect';
@@ -89,7 +90,7 @@ export function AdministrationSearch({ label, placeholder, value, onCommit, shor
     <input
       ref={inputRef}
       aria-keyshortcuts="/"
-      maxLength={NOTIFICATION_ADMIN_SEARCH_MAX_CHARS}
+      {...codePointLimit(NOTIFICATION_ADMIN_SEARCH_MAX_CHARS)}
       placeholder={placeholder}
       type="search"
       value={draft}

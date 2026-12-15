@@ -1,4 +1,5 @@
 'use client';
+import { codePointLimit } from '@daoyuan/ui/code-point-limit';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Field, FieldLabel } from '@daoyuan/ui/field';
 import { HelpHint } from '@daoyuan/ui/help-hint';
@@ -43,7 +44,7 @@ export function EntityFields({
         <Input
           id={`${idPrefix}-display-name`}
           value={entry.content.displayName}
-          maxLength={IMAGE_NAME_MAX_LENGTH}
+          {...codePointLimit(IMAGE_NAME_MAX_LENGTH)}
           disabled={!editable}
           onBlur={() => {
             if (!editable) return;
