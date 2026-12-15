@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 
-import { reviewPublicationTasksResponseSchemaV1 } from './desk';
+import { MAX_REVIEW_QUEUE_PAGE_SIZE } from './contracts';
+import { reviewDecisionsResponseSchemaV1, reviewPublicationTasksResponseSchemaV1 } from './desk';
+import { reviewQueueTransportResponseSchemaV1 } from './transport';
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const operation = {
@@ -54,5 +56,38 @@ describe('Review desk publication tasks', () => {
     expect(reviewPublicationTasksResponseSchemaV1.safeParse(JSON.parse(
       '{"schemaVersion":1,"data":{"items":[{"releasePublicationId":"01890d57-02d8-7cc1-98a1-123456789a01","latestAttemptId":"01890d57-02d8-7cc1-98a1-123456789a02","packageId":"mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.example","packageType":"mod","version":"1.0.0","status":"pending","canRetry":false,"failure":null,"createdAt":"2026-07-19T01:00:00.000Z","updatedAt":"2026-07-19T01:00:00.000Z"}],"nextCursor":null}}',
     )).success).toBe(false);
+  });
+});
+
+describe('Review desk unavailable rows', () => {
+  const unavailableDecision = {
+    decisionId: '01890d57-02d8-7cc1-98a1-123456789a04',
+    submissionId: '01890d57-02d8-7cc1-98a1-123456789a05',
+    decidedAt: '2026-07-19T00:00:00.000Z',
+  };
+
+  it('reads the queue and Decided bytes sent before unavailable rows as having none', () => {
+    const queue = JSON.parse(
+      '{"schemaVersion":1,"data":{"allowedPackageTypes":["mod"],"lanes":{"waiting":0,"overdue":0,"stale":0,"scripts":0},"items":[],"nextCursor":null}}',
+    ) as unknown;
+    const decisions = JSON.parse(
+      '{"schemaVersion":1,"data":{"allowedPackageTypes":["mod"],"items":[],"nextCursor":null}}',
+    ) as unknown;
+    expect(reviewQueueTransportResponseSchemaV1.parse(queue).data.unavailable).toEqual([]);
+    expect(reviewDecisionsResponseSchemaV1.parse(decisions).data.unavailable).toEqual([]);
+  });
+
+  it('counts unavailable rows within the page size', () => {
+    const page = (unavailable: number) => ({
+      schemaVersion: 1,
+      data: {
+        allowedPackageTypes: ['mod'],
+        items: [],
+        unavailable: Array.from({ length: unavailable }, () => unavailableDecision),
+        nextCursor: null,
+      },
+    });
+    expect(reviewDecisionsResponseSchemaV1.safeParse(page(MAX_REVIEW_QUEUE_PAGE_SIZE)).success).toBe(true);
+    expect(reviewDecisionsResponseSchemaV1.safeParse(page(MAX_REVIEW_QUEUE_PAGE_SIZE + 1)).success).toBe(false);
   });
 });

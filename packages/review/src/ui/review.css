@@ -70,6 +70,14 @@
   color: var(--warning);
 }
 
+/* Rows of a desk page that failed verification, named by ID only. */
+.c-review-desk__unavailable {
+  display: grid;
+  gap: var(--space-1);
+  margin-top: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
 /* Triage lanes: each counts waiting submissions and filters the list to them. */
 .c-review-lanes {
   display: grid;
