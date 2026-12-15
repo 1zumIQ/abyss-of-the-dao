@@ -7,7 +7,6 @@ import {
   workshopPackagePagePath,
 } from '@daoyuan/content/workshop-identity';
 
-import { consumerPackagePageCodec } from '@daoyuan/registry/domain/public-index-query';
 import { messages } from '@/app/workshop/_lib/application-messages';
 import { ConsumerPackagePage } from '@daoyuan/registry/ui/client/ConsumerPackagePage';
 import {
@@ -44,7 +43,7 @@ export function generateMetadata({ params }: PackagePageProps): Promise<Metadata
     const packageId = decodeCanonicalWorkshopRouteSegment(routePackageId);
     if (packageId === null) notFound();
     const projection = yield* packagePageData(packageId);
-    const { detail } = consumerPackagePageCodec.decode(projection).data;
+    const { detail } = projection.data;
     const latestRelease = detail.latestRelease;
     return createWorkshopPageMetadata(
       {

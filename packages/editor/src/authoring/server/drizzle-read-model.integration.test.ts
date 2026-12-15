@@ -90,7 +90,7 @@ import {
   storeAuthoringDraftEnvelope,
 } from './__fixtures__/authoring-seed';
 import { readAuthoringDashboardPage } from './dashboard-query';
-import { DEFAULT_AUTHORING_DASHBOARD_QUERY } from '@daoyuan/editor/authoring/domain/dashboard-page';
+import { DEFAULT_AUTHORING_DASHBOARD_QUERY, type WorkshopAuthoringDashboardQueryV1 } from '@daoyuan/editor/authoring/domain/dashboard-page';
 import {
   readAuthoringEditorPageBundle,
   readAuthoringEditorShell,
@@ -926,6 +926,75 @@ describe('Workshop authoring private read models', () => {
     expect(dashboard.packages.find(({ slug }) => slug === 'snow')).toMatchObject({
       stage: 'awaiting_review',
       thumbnailPreview: { kind: 'draft_asset', draftId: ids.terminalDraft, assetId: coverAssetId },
+    });
+  });
+
+  describe('a second editable card beside one whose Draft content cannot be read', () => {
+    const rain = {
+      package: '019b1022-8a8e-7a86-96e8-3d458ac3902e',
+      workItem: '019b1022-8a8e-7a86-96e8-3d458ac3902f',
+      draft: '019b1022-8a8e-7a86-96e8-3d458ac39030',
+    } as const;
+    const rainCover = privateDraftAsset('Rain cover', WORKSHOP_DYMOD_COVER_ASSET_PATH, coverPrivateObjectId, '9'.repeat(64));
+
+    beforeEach(() => withReplicaFixtureWrites(database, async () => {
+      await seedWorkshopPackage(testDatabase, {
+        packageRecordId: rain.package, slug: 'rain', ownerProfileId: ids.owner, publisherId: ownerPublisherId,
+      });
+      await seedWorkshopVersionWorkflow(testDatabase, {
+        workItemId: rain.workItem, packageRecordId: rain.package, createdByProfileId: ids.owner,
+      });
+      await insertDraft(rain.draft, rain.workItem, 'Rain', false);
+      await storeAuthoringDraft(testDatabase, rain.draft, {
+        ...createValidationFixtureDraft(), displayName: 'Rain', assets: { [coverAssetId]: rainCover },
+      });
+    }));
+
+    const readPage = (actor: WorkshopActor, query: Partial<WorkshopAuthoringDashboardQueryV1> = {}) => inTransaction(
+      (transaction) => readAuthoringDashboardPage(transaction, actor, { ...DEFAULT_AUTHORING_DASHBOARD_QUERY, ...query }),
+    );
+
+    it('drops only the thumbnail of a card whose Draft assets cannot decode', async () => {
+      const before = await readPage(owner);
+      await insertActiveDraftSliceEnvelope({ kind: 'assets', itemKey: '' }, {
+        schemaVersion: 4, data: { present: true, value: null },
+      });
+
+      const page = await readPage(owner, { sort: 'name' });
+      expect(page.packages).toEqual([
+        expect.objectContaining({
+          slug: 'snow', thumbnailPreview: null, actions: [{ kind: 'edit', draftId: ids.activeDraft }],
+        }),
+        expect.objectContaining({
+          slug: 'rain', thumbnailPreview: expect.objectContaining({ draftId: rain.draft, assetId: coverAssetId }),
+        }),
+      ]);
+      expect({ usage: page.usage, counts: page.counts, pagination: page.pagination })
+        .toEqual({ usage: before.usage, counts: before.counts, pagination: before.pagination });
+      for (const [offset, slug] of [[0, 'snow'], [1, 'rain']] as const) {
+        await expect(readPage(owner, { sort: 'name', limit: 1, offset })).resolves.toMatchObject({
+          packages: [{ slug }], pagination: { totalCount: 2 },
+        });
+      }
+      await expect(readPage(admin, { ownership: 'others', query: 'snow' }))
+        .resolves.toMatchObject({ packages: [{ slug: 'snow', thumbnailPreview: null }] });
+    });
+
+    it('fails closed when a card name or the usage ledger cannot be verified', async () => {
+      await insertActiveDraftSliceEnvelope({ kind: 'basic', itemKey: '' }, {
+        schemaVersion: 4, data: { present: true, value: null },
+      });
+      await expect(readPage(owner)).rejects.toMatchObject({
+        code: 'AUTHORING_READ_MODEL_INTEGRITY_FAILED', cause: expect.anything(),
+      });
+      await expect(readPage(owner, { query: 'rain' })).resolves.toMatchObject({ packages: [{ slug: 'rain' }] });
+
+      await withReplicaFixtureWrites(database, () => database.query(
+        'delete from workshop_profile_usage where profile_id = $1',
+        [ids.owner],
+      ));
+      await expect(readPage(owner, { query: 'rain' }))
+        .rejects.toMatchObject({ code: 'AUTHORING_READ_MODEL_INTEGRITY_FAILED' });
     });
   });
 
