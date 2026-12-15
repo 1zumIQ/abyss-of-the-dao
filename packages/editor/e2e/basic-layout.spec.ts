@@ -1,4 +1,6 @@
 import { expect, test } from '@playwright/test';
+import { WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH } from '@daoyuan/domain/mod-content/primitives';
+import { messages } from '../src/authoring/ui/editor/basic/messages';
 
 import { startEntryLayoutFixture } from './fixtures/entry-layout/server';
 import type { StaticReactSpa } from '@daoyuan/config/testing/browser-fixture';
@@ -64,3 +66,33 @@ for (const [width, cover] of cases) {
     }
   });
 }
+
+test('undoing a clipped IME replacement autosaves the original summary', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Native IME composition requires the Chromium DevTools Protocol.');
+  await page.goto(`${fixture.origin}/workshop/drafts/layout/basic`);
+  const summary = page.getByRole('textbox', { name: messages.en['basicinformationform.shortDescription'] });
+  const original = '𠮷'.repeat(WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH - 5) + '走进山中。';
+  const session = await page.context().newCDPSession(page);
+  const writes: string[] = [];
+  await page.route('**/workshop/api/drafts/*/basic', async (route) => {
+    const { data } = route.request().postDataJSON() as { data: { expectedRevision: number; summary: string } };
+    writes.push(data.summary);
+    await route.fulfill({ json: { schemaVersion: 1, data: {
+      draftId: '019f7920-0000-7000-8000-000000000001',
+      revision: data.expectedRevision + 1,
+      changed: true,
+      payloadBytes: new TextEncoder().encode(data.summary).length,
+    } } });
+  });
+  await summary.fill(original);
+  await summary.evaluate((field: HTMLTextAreaElement) => {
+    const start = field.value.indexOf('山');
+    field.setSelectionRange(start, start + 1);
+  });
+  await session.send('Input.imeSetComposition', { text: 'linhai', selectionStart: 6, selectionEnd: 6 });
+  await session.send('Input.insertText', { text: '林海' });
+  await expect(summary).toHaveValue(original.replace('山', '林'));
+  await summary.press('ControlOrMeta+z');
+  await expect(summary).toHaveValue(original);
+  await expect.poll(() => writes, { timeout: 15_000 }).toEqual([original]);
+});
