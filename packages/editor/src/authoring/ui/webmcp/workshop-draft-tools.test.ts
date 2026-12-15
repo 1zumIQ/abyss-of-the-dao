@@ -60,6 +60,7 @@ function editor(
     baseRelease: null,
     latestRelease: null,
     validation: null,
+    validationUnavailable: false,
     submission: null,
     rejection: null,
     publication: null,

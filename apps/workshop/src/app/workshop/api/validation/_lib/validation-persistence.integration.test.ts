@@ -1,3 +1,4 @@
+import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { authoringDraftCodec, authoringDraftDataSchema } from '@daoyuan/domain/mod-content/draft';
@@ -1565,7 +1566,7 @@ describe('Drizzle Workshop validation persistence', () => {
      * only the README uses `usedAssetKey`. Triggers stay off while the
      * fixture installs the attached state directly.
      */
-    async function seedDraftWithPrivateAssets() {
+    async function seedDraftWithPrivateAssets(second: 'unused' | 'cover' = 'unused') {
       await installActivePrivateAsset({
         assetId: usedAssetId,
         privateObjectId: usedObjectId,
@@ -1582,7 +1583,9 @@ describe('Drizzle Workshop validation persistence', () => {
       });
       const draft = authoringDraftDataSchema.parse({
         ...createValidValidationDraft(),
-        readme: '![Snow](assets/snow.webp)',
+        readme: second === 'cover'
+          ? '![Snow](assets/snow.webp) ![Cover](assets/cover.webp)'
+          : '![Snow](assets/snow.webp)',
         assets: {
           [usedAssetKey]: {
             label: 'Snow',
@@ -1595,8 +1598,8 @@ describe('Drizzle Workshop validation persistence', () => {
             },
           },
           [unusedAssetKey]: {
-            label: 'Unused',
-            path: 'assets/unused.webp',
+            label: second === 'cover' ? 'Cover' : 'Unused',
+            path: second === 'cover' ? WORKSHOP_DYMOD_COVER_ASSET_PATH : 'assets/unused.webp',
             blobId: `sha256:${'e'.repeat(64)}`,
             source: {
               kind: 'draft_private',
@@ -1669,8 +1672,8 @@ describe('Drizzle Workshop validation persistence', () => {
     }
 
     /** Validates revision 8 in Preview and records its passing candidate. */
-    async function finalizePrivateAssetRun() {
-      const { draftPayloadBytes } = await seedDraftWithPrivateAssets();
+    async function finalizePrivateAssetRun(second: 'unused' | 'cover' = 'unused') {
+      const { draftPayloadBytes } = await seedDraftWithPrivateAssets(second);
       const prepared = await prepareOwnerRun(8);
       if (!prepared.ok) throw new Error(`Expected a prepared run, got ${prepared.code}`);
       const started = await beginOwnerExecution();
@@ -1700,8 +1703,8 @@ describe('Drizzle Workshop validation persistence', () => {
     }
 
     /** A promotion refused over quota, after which the filler package is deleted. */
-    async function refusePromotionOverQuotaThenFreeQuota() {
-      const run = await finalizePrivateAssetRun();
+    async function refusePromotionOverQuotaThenFreeQuota(second: 'unused' | 'cover' = 'unused') {
+      const run = await finalizePrivateAssetRun(second);
       await seedQuotaFillerPackage(run.candidate.payloadBytes);
       const refused = await promoteOwnerRun(8);
       if (refused.ok) throw new Error('Expected the over-quota promotion to be refused');
@@ -1714,8 +1717,8 @@ describe('Drizzle Workshop validation persistence', () => {
       return run;
     }
 
-    async function promotePrivateAssetRun() {
-      const run = await refusePromotionOverQuotaThenFreeQuota();
+    async function promotePrivateAssetRun(second: 'unused' | 'cover' = 'unused') {
+      const run = await refusePromotionOverQuotaThenFreeQuota(second);
       const submitted = await promoteOwnerRun(8);
       if (!submitted.ok) throw new Error(`Expected promotion, got ${submitted.code}`);
       return run;
@@ -1887,25 +1890,53 @@ describe('Drizzle Workshop validation persistence', () => {
       });
     });
 
+    function readFrozenPage(section: 'basic' | 'entries' | 'readme' | 'assets') {
+      return inTransaction((transaction) => readAuthoringEditorPageBundle(
+        transaction,
+        actor,
+        validationTestIds.draftId,
+        { section },
+        { validationCatalog: catalogPort() },
+      ));
+    }
+
     // #1211: promotion queues the unused image for cleanup while the frozen Draft still lists it.
-    it.each(['basic', 'entries', 'readme', 'assets'] as const)(
+    it.each(['entries', 'readme', 'assets'] as const)(
       'reopens the %s page read-only with only the submitted image',
       async (section) => {
         await promotePrivateAssetRun();
 
-        await expect(inTransaction((transaction) => readAuthoringEditorPageBundle(
-          transaction,
-          actor,
-          validationTestIds.draftId,
-          { section },
-          { validationCatalog: catalogPort() },
-        ))).resolves.toMatchObject({
+        await expect(readFrozenPage(section)).resolves.toMatchObject({
           section,
           editable: false,
           assets: { assets: [{ assetId: usedAssetKey, source: 'draft_private' }] },
         });
       },
     );
+
+    // #1218: read-only Basic information resolves only the cover.
+    it('reopens the basic page read-only without a cover image', async () => {
+      await promotePrivateAssetRun();
+
+      await expect(readFrozenPage('basic')).resolves.toMatchObject({
+        section: 'basic',
+        editable: false,
+        assets: { assets: [] },
+      });
+    });
+
+    it('reopens the basic page read-only with only the cover beside another submitted image', async () => {
+      await promotePrivateAssetRun('cover');
+
+      await expect(readFrozenPage('basic')).resolves.toMatchObject({
+        section: 'basic',
+        editable: false,
+        assets: { assets: [{ assetId: unusedAssetKey, path: WORKSHOP_DYMOD_COVER_ASSET_PATH }] },
+      });
+      const library = await readFrozenPage('assets');
+      expect(library?.assets?.assets.map(({ assetId }) => assetId).sort())
+        .toEqual([usedAssetKey, unusedAssetKey].sort());
+    });
 
     it('counts only the submitted image in the frozen editor shell', async () => {
       await promotePrivateAssetRun();

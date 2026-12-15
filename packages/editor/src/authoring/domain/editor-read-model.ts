@@ -369,10 +369,19 @@ export const workshopAuthoringEditorReadModelSchemaV1 = z.object({
   baseRelease: workshopAuthoringReleaseDescriptorSchemaV1.nullable(),
   latestRelease: workshopAuthoringReleaseDescriptorSchemaV1.nullable(),
   validation: workshopAuthoringValidationReadModelSchemaV1.nullable(),
+  /**
+   * The latest validation run's evidence could not be read or verified. Its
+   * content stays readable, but `validation` is null and nothing can be
+   * submitted on its strength.
+   */
+  validationUnavailable: z.boolean(),
   submission: workshopAuthoringSubmissionDescriptorSchemaV1.nullable(),
   rejection: workshopAuthoringRejectionSchemaV1.nullable(),
   publication: workshopAuthoringPublicationSchemaV1.nullable(),
   permissions: workshopAuthoringEditorPermissionsSchemaV1,
+}).refine((editor) => !editor.validationUnavailable || editor.validation === null, {
+  path: ['validation'],
+  message: 'Unavailable validation evidence carries no validation state',
 });
 
 export type WorkshopAuthoringAssetDescriptorV1 = z.infer<

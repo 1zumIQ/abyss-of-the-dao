@@ -58,9 +58,11 @@ function IssuesIcon() {
 function CompactIssuesIndicator({
   count,
   mobileShell,
+  unavailable,
 }: {
   count: number;
   mobileShell: boolean;
+  unavailable: boolean;
 }) {
   const translateCopy = useTranslations(messages);
   if (mobileShell) {
@@ -86,7 +88,11 @@ function CompactIssuesIndicator({
       <span className="c-ed-topbar__issues-value" aria-hidden="true">
         {count > 0 ? count : null}
         <span className="c-ed-topbar__issues-label">
-          {count > 0 ? translateCopy("compactissuesindicator.issues") : translateCopy("compactissuesindicator.noIssues")}
+          {count > 0
+            ? translateCopy("compactissuesindicator.issues")
+            : unavailable
+              ? translateCopy("compactissuesindicator.checksUnavailable")
+              : translateCopy("compactissuesindicator.noIssues")}
         </span>
       </span>
     </>
@@ -95,8 +101,10 @@ function CompactIssuesIndicator({
 
 function validationStatus(
   validation: AuthoringValidationView | null,
+  unavailable: boolean,
   currentRevision: number, locale: Locale = DEFAULT_LOCALE,
 ): string {
+  if (unavailable) return translate(messages, locale, "validationstatus.resultsUnavailable");
   if (!validation) return translate(messages, locale, "validationstatus.aFullCheckHasNotBeenRunYet");
   if (validation.purpose === 'submission_evidence') return translate(messages, locale, "validationstatus.checksAtSubmissionReadOnly");
   if (validation.status === 'queued') return translate(messages, locale, "validationstatus.waitingForChecks");
@@ -155,6 +163,7 @@ export function AuthoringIssuesDrawer({
   const {
     issues,
     validation,
+    validationUnavailable,
     findings,
     nextOffset,
     totalFindings,
@@ -163,7 +172,11 @@ export function AuthoringIssuesDrawer({
     loadMoreFindings,
   } = useAuthoringValidation();
   const stale = isAuthoringValidationStale(validation, revision);
-  const triggerLabel = issues.length > 0 ? translateCopy("authoringissuesdrawer.issues", { value1: String(issues.length) }) : translateCopy("compactissuesindicator.noIssues");
+  const triggerLabel = issues.length > 0
+    ? translateCopy("authoringissuesdrawer.issues", { value1: String(issues.length) })
+    : validationUnavailable
+      ? translateCopy("compactissuesindicator.checksUnavailable")
+      : translateCopy("compactissuesindicator.noIssues");
   const triggerClassName = mobileShell
     ? 'c-mobile-topbar__action c-ed-mobile-chrome__issues'
     : compact
@@ -183,7 +196,7 @@ export function AuthoringIssuesDrawer({
   return (
     <SideDrawer open={open} onOpenChange={setOpen} swipeDirection="right">
       <SideDrawerTrigger
-        disabled={issues.length === 0}
+        disabled={issues.length === 0 && !validationUnavailable}
         render={(
           <Button
             type="button"
@@ -197,7 +210,11 @@ export function AuthoringIssuesDrawer({
         )}
       >
         {compact ? (
-          <CompactIssuesIndicator count={issues.length} mobileShell={mobileShell} />
+          <CompactIssuesIndicator
+            count={issues.length}
+            mobileShell={mobileShell}
+            unavailable={validationUnavailable}
+          />
         ) : triggerLabel}
       </SideDrawerTrigger>
       <WorkshopSideDrawerContent
@@ -208,7 +225,7 @@ export function AuthoringIssuesDrawer({
         <WorkshopOverlayHeader>
           <WorkshopSideDrawerTitle>{translateCopy("authoringissuesdrawer.issueList")}</WorkshopSideDrawerTitle>
           <WorkshopSideDrawerDescription>
-            {validationStatus(validation, revision, locale)}
+            {validationStatus(validation, validationUnavailable, revision, locale)}
           </WorkshopSideDrawerDescription>
         </WorkshopOverlayHeader>
         <WorkshopOverlayBody className="c-ed-issues__body">
@@ -216,7 +233,11 @@ export function AuthoringIssuesDrawer({
             <p className="c-workshop-notice" data-tone="warning" role="status">
               {translateCopy("authoringissuesdrawer.contentChangedAfterTheLatestCheckRunChecksAgain")}</p>
           ) : null}
-          {groups.length === 0 ? (
+          {validationUnavailable ? (
+            <p className="c-workshop-notice" data-tone="warning" role="status">
+              {translateCopy("authoringissuesdrawer.validationResultsCouldNotBeLoaded")}</p>
+          ) : null}
+          {groups.length === 0 && validationUnavailable ? null : groups.length === 0 ? (
             <div className="c-empty">
               <p className="c-empty__title">{translateCopy("authoringissuesdrawer.noValidationIssues")}</p>
             </div>

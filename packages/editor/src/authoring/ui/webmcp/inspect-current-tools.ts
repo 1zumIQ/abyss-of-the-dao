@@ -96,6 +96,7 @@ function sanitizeEditor(editor: WorkshopAuthoringEditorReadModelV1) {
     baseRelease: release(editor.baseRelease),
     latestRelease: release(editor.latestRelease),
     validation: editor.validation,
+    validationUnavailable: editor.validationUnavailable,
     submission: editor.submission,
     rejection: editor.rejection,
     publication: editor.publication,
@@ -310,6 +311,7 @@ const inspect = Effect.fn('editor.webmcp.inspect')(function* (
         view: input.view,
         revision: loaded.draft.revision,
         validation: loaded.validation,
+        validationUnavailable: loaded.validationUnavailable,
       };
     }
     case 'validation_run': {
