@@ -516,9 +516,6 @@ importers:
       node-gyp:
         specifier: 'catalog:'
         version: 13.2.0
-      sentry:
-        specifier: 'catalog:'
-        version: 4.8.0
       sharp:
         specifier: 'catalog:'
         version: 0.35.6(@types/node@24.19.5)
