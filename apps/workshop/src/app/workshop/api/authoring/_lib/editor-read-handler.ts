@@ -3,6 +3,7 @@ import 'server-only';
 import { workshopDraftLocatorSchema } from '@daoyuan/editor/domain/contracts';
 import { readAuthoringEditorShell } from '@daoyuan/editor/authoring/server/editor-query';
 import { workshopValidationCatalog } from '@/platform/validation/catalog';
+import { editorValidationUnavailableReporter } from '@/app/workshop/_lib/editor-validation-unavailable';
 import { workshopReadOnlyRequestIdentity } from '@/app/workshop/_lib/read-only-request-identity';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -33,7 +34,10 @@ export function getWorkshopAuthoringEditor(
           transaction,
           actor,
           parameters.draftId,
-          { validationCatalog: workshopValidationCatalog },
+          {
+            validationCatalog: workshopValidationCatalog,
+            reportValidationUnavailable: editorValidationUnavailableReporter(request, 'route'),
+          },
         ),
         process.env,
       ));
