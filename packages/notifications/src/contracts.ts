@@ -180,7 +180,7 @@ export function parseAdminNotificationCursor(value: string): AdminNotificationCu
   return parsed.success ? parsed.data : null;
 }
 
-const adminNotificationSearchSchema = wellFormedUnicodeTextSchema.trim().max(NOTIFICATION_ADMIN_SEARCH_MAX_CHARS);
+export const adminNotificationSearchSchema = wellFormedUnicodeTextSchema.trim().max(NOTIFICATION_ADMIN_SEARCH_MAX_CHARS);
 export const adminAnnouncementPollFilterSchema = z.enum(['all', 'open', 'ended', 'none']);
 const discordIdSchema = z.string().regex(/^\d{17,20}$/);
 

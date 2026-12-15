@@ -39,7 +39,7 @@ export default {
   ],
   allowedEdges: {
     'editor.ui': ['domain.entry-content', 'i18n.core', 'rule-engine.engine', 'rules.entry', 'rules.findings'],
-    'editor.ui.components.keyword-chips': ['editor.ui', 'i18n.react', 'domain.dymod'],
+    'editor.ui.components.keyword-chips': ['ui.code-point-limit', 'editor.ui', 'i18n.react', 'domain.dymod'],
     'editor.ui.components.sortable-list': ['editor.ui', 'i18n.react'],
     'editor.domain': [
       'effect-kit.ports',
@@ -61,6 +61,7 @@ export default {
       'editor.domain.kinds',
     ],
     'editor.domain.kinds': [
+      'schema.text',
       'content.images',
       'domain.dymod',
       'domain.entry-content',
@@ -128,6 +129,7 @@ export default {
       'ui.grid-reflow',
       'ui.help-hint',
       'ui.image-components',
+      'ui.code-point-limit',
       'ui.input',
       'ui.input-group',
       'ui.live-grid-reflow',
@@ -247,6 +249,7 @@ export default {
       'ui.feedback',
       'ui.field',
       'ui.help-hint',
+      'ui.code-point-limit',
       'ui.input',
       'ui.input-group',
       'ui.loading-icon',

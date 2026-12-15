@@ -40,6 +40,8 @@ export default {
       'ui.dialog',
       'ui.dropdown-menu',
       'ui.field',
+      'schema.text',
+      'ui.code-point-limit',
       'ui.input',
       'ui.mobile-shell',
       'ui.native-select',

@@ -1,4 +1,5 @@
 'use client';
+import { codePointLimit } from '@daoyuan/ui/code-point-limit';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from '@daoyuan/editor/ui/messages';
 
@@ -95,7 +96,7 @@ export function StringChips({
           disabled={disabled}
           placeholder={values.length === 0 ? placeholder : translateCopy("stringchips.addAnother", { value1: String(itemLabel) })}
           autoComplete="off"
-          maxLength={maxLength}
+          {...codePointLimit(maxLength)}
           onChange={(event) => {
             const raw = event.currentTarget.value;
             if (!/[,，]/u.test(raw)) {

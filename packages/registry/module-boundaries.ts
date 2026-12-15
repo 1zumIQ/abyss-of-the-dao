@@ -101,6 +101,8 @@ export default {
       'ui.app-entrance',
       'ui.badge',
       'ui.button',
+      'schema.text',
+      'ui.code-point-limit',
       'ui.filter-sheet',
       'ui.grid-geometry',
       'ui.grid-reflow',

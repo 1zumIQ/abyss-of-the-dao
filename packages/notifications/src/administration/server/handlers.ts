@@ -13,7 +13,7 @@ import {
   adminMessagePageCodec,
   adminMessageQueryCodec,
   adminMessageQuerySchema,
-  NOTIFICATION_ADMIN_SEARCH_MAX_CHARS,
+  adminNotificationSearchSchema,
   NOTIFICATION_SEND_RECIPIENT_LIMIT,
   notificationRecipientDirectoryCodec,
   notificationSendRequestCodec,
@@ -312,8 +312,10 @@ export function createNotificationAdministrationHandlers(dependencies: Notificat
     /** People to address by name or @username, each role's size, and who the form sends as. */
     recipients: (request: Request) => execute(request, 'recipients', () => Effect.gen(function* () {
       const parameters = readListQuery(request, ['q']);
-      const search = parameters?.q?.trim() ?? '';
-      if (!parameters || search.length > NOTIFICATION_ADMIN_SEARCH_MAX_CHARS) return invalidRequest();
+      if (!parameters) return invalidRequest();
+      const parsed = adminNotificationSearchSchema.safeParse(parameters.q ?? '');
+      if (!parsed.success) return invalidRequest();
+      const search = parsed.data;
       const [found, moderators, admins, sender] = yield* Effect.all([
         search === '' ? Effect.succeed([]) : portStep(() => people.search(search)),
         portStep(() => people.roleMembers('moderator')),

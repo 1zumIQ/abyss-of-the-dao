@@ -42,6 +42,7 @@ export default {
     { id: 'ui.select-control-styles', sourceRoot: 'packages/ui/src/lib/select-control-styles.ts', runtimeKind: 'browser-safe' },
   ],
   allowedEdges: {
+    'ui.code-point-limit': ['schema.text'],
     'ui.code-block-highlighter': ['effect-kit.ports'],
     'ui.image-client': ['effect-kit.ports', 'effect-kit.run'],
     'ui.filter-sheet': ['ui.cn', 'ui.drawer'],

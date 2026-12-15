@@ -1,4 +1,5 @@
 'use client';
+import { codePointLimit } from '@daoyuan/ui/code-point-limit';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import { writeClipboardText } from '@daoyuan/ui/clipboard';
@@ -173,7 +174,7 @@ export function AdministrationSearchField({
       <input
         ref={inputRef}
         aria-keyshortcuts="/"
-        maxLength={WORKSHOP_ADMIN_SEARCH_MAX_CHARS}
+        {...codePointLimit(WORKSHOP_ADMIN_SEARCH_MAX_CHARS)}
         onChange={(event) => {
           setText(event.currentTarget.value);
           if (!composingRef.current) search.onValueChange(event.currentTarget.value);

@@ -40,6 +40,8 @@ export default {
       'ui.diagnostics-upload',
       'ui.dialog',
       'ui.dropdown-menu',
+      'schema.text',
+      'ui.code-point-limit',
       'ui.input',
       'ui.markdown',
       'ui.markdown-view-tabs',
