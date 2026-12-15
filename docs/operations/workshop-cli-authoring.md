@@ -30,7 +30,7 @@ use the normal next-version or rejected-revision Draft flow before making change
 | `workshop draft entry convert` | Convert one existing Worldbook or Character entry to `--target-type worldbook\|character` at `--expected-revision`, retaining its entry ID and label and applying Editor's derived fields. |
 | `workshop draft validate` | Start or reuse validation of the current draft revision and wait for its gate result. |
 | `workshop draft submit` | Submit `--expected-revision` and return `submissionId` and `reviewUrl`. |
-| `workshop submission list` | Read the review queue; `--all` follows all pages, and `--cursor` resumes a page sequence. |
+| `workshop submission list` | Read the review queue; `--all` follows all pages, and `--cursor` resumes a page sequence. `unavailable` lists, by ID, waiting submissions whose stored records failed verification. |
 | `workshop submission status` | Read the submission and validation summary, save detail and the first findings page to an artifact, and return its `mutationToken`. `--diff` and `--script-review` include the review diff and advisory analysis. |
 | `workshop submission approve` | Approve an explicitly reviewed submission using its `--mutation-token`; return its release publication ID and verify the decision by readback. |
 | `workshop submission reject` | Reject an explicitly reviewed submission using its `--mutation-token` and `--reason`, then verify the decision by readback. |

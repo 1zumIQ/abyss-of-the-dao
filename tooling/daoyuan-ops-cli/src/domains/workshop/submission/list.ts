@@ -11,6 +11,8 @@ import { step } from '../../../kernel/step';
 export default defineOperation(workshopSubmissionListContract, Effect.fn('ops-cli.workshop.submission.list')(function* (input, context) {
   const client = yield* operatorClient(input.target, context);
   const items: unknown[] = [];
+  // Waiting submissions the Workshop could not verify, which it names without listing them.
+  const unavailable: unknown[] = [];
   const cursors = new Set<string>();
   let nextCursor = input.cursor ?? null;
   let pages = 0;
@@ -20,13 +22,14 @@ export default defineOperation(workshopSubmissionListContract, Effect.fn('ops-cl
       packageType: input.packageType, limit: Number(input.limit), cursor: nextCursor,
     }));
     items.push(...page.items);
+    unavailable.push(...page.unavailable);
     nextCursor = page.nextCursor;
     if (nextCursor !== null) {
       if (cursors.has(nextCursor)) return yield* Effect.fail(failed('The review queue returned a repeated pagination cursor'));
       cursors.add(nextCursor);
     }
   } while (input.all && nextCursor !== null);
-  const data = { target: input.target, packageType: input.packageType, pages, count: items.length, complete: nextCursor === null, nextCursor, items };
+  const data = { target: input.target, packageType: input.packageType, pages, count: items.length, complete: nextCursor === null, nextCursor, items, unavailable };
   const artifactPath = yield* awaitPort(context.artifacts.writeJson('review-queue.json', data));
   return { status: 'passed', artifactPath, data };
 }));
