@@ -7,7 +7,26 @@ if [[ ${1:-} == --only-shell ]]; then
   options+=(--only-shell)
   shift
 fi
-pnpm exec playwright install-deps "$@" &
+install_system_dependencies() {
+  # The hosted image also registers third-party feeds. A 403 from one of
+  # them can block apt update even though Playwright uses only Ubuntu.
+  if [[ ${RUNNER_ENVIRONMENT:-} == github-hosted ]]; then
+    for source in /etc/apt/sources.list.d/ubuntu.{sources,list} /etc/apt/sources.list; do
+      [[ -r "$source" ]] || continue
+      grep -Eq '^(Types:|deb)[[:space:]]' "$source" || continue
+      config=$(sudo mktemp /etc/apt/apt.conf.d/99-playwright-XXXXXXXX)
+      trap 'sudo unlink "$config"' EXIT
+      # Keep the image's mirrors and signing keys. Limit this override to
+      # the dependency install on this job's disposable VM.
+      printf 'Dir::Etc::SourceList "%s";\nDir::Etc::SourceParts "-";\nAcquire::Languages "none";\n' "$source" \
+        | sudo tee "$config" >/dev/null
+      break
+    done
+  fi
+  pnpm exec playwright install-deps "$@"
+}
+
+install_system_dependencies "$@" &
 deps=$!
 # Defer host validation until both installs finish. The second install reuses
 # the downloaded executables and runs Playwright's normal dependency checks.
