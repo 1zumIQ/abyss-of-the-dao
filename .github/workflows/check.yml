@@ -69,9 +69,6 @@ env:
   TURBO_FORCE: ${{ inputs.force && 'true' || 'false' }}
   TURBO_TELEMETRY_DISABLED: '1'
   pnpm_config_store_dir: /home/runner/pnpm-store
-  # Jog's registry mirror resets some connections in the first burst of a
-  # lockfile verification; pnpm's default first retry waits 10 seconds.
-  pnpm_config_fetch_retry_mintimeout: '1000'
   CARGO_TARGET_DIR: /home/runner/cargo-target
   HUSKY: '0'
   DAOYUAN_E2E_LOCAL_WORKSHOP: 'true'
@@ -85,7 +82,7 @@ jobs:
       ${{ (github.event.action == 'edited' && !github.event.changes.base)
           && 'Ignored PR metadata' || 'pnpm check' }}
     if: github.event.action != 'edited' || github.event.changes.base
-    runs-on: jog
+    runs-on: ubuntu-24.04
     # Actions read access finds earlier PR results and the daily warmup.
     permissions:
       actions: read
@@ -108,7 +105,11 @@ jobs:
       fresh-revision: ${{ steps.current.outputs.revision }}
       reused: ${{ steps.plan.outputs.reused }}
       candidate: ${{ steps.plan.outputs.candidate }}
-      manifest: ${{ steps.plan.outputs.manifest }}
+      # Only collect execution evidence when this run can promote results.
+      manifest: >-
+        ${{ vars.DAOYUAN_CHECK_PROMOTION != 'off' && (inputs.candidate_pr != '' ||
+            (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository))
+            && steps.plan.outputs.manifest || '' }}
       tree: ${{ steps.plan.outputs.tree }}
       results-key: ${{ steps.results.outputs.key }}
       fanout: ${{ steps.plan.outputs.fanout }}
@@ -151,8 +152,8 @@ jobs:
         id: store
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: /home/runner/pnpm-store
-          key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
+          path: ${{ env.pnpm_config_store_dir }}
+          key: pnpm-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
           lookup-only: true
       - uses: ./.github/actions/check-setup
         with:
@@ -225,7 +226,7 @@ jobs:
         if: steps.store.outputs.cache-hit == 'true' && (steps.plan.outputs.static || steps.plan.outputs.test)
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
-          path: /home/runner/pnpm-store
+          path: ${{ env.pnpm_config_store_dir }}
           key: ${{ steps.store.outputs.cache-primary-key }}
       - name: Install workspace dependencies for inline checks
         if: steps.inline.outcome == 'success'
@@ -265,7 +266,7 @@ jobs:
     name: pnpm check (shard ${{ matrix.shard }})
     needs: plan
     if: needs.plan.outputs.fanout == 'true'
-    runs-on: jog-4vcpu
+    runs-on: ubuntu-24.04
     permissions: &cache-permissions
       contents: read
       pull-requests: read
@@ -311,7 +312,7 @@ jobs:
     name: ${{ matrix.name }}
     needs: plan
     if: needs.plan.outputs.workloads > 0
-    runs-on: ${{ matrix.runner }}
+    runs-on: ubuntu-24.04
     permissions: *cache-permissions
     environment: *cache-access
     env: *turbo
@@ -331,7 +332,7 @@ jobs:
           ARGS: ${{ matrix.args }}
           PREVIEW: ${{ matrix.preview }}
           # The summary is the promoter's evidence of which tasks ran here.
-          TURBO_RUN_SUMMARY: ${{ (github.event_name == 'pull_request' || inputs.candidate_pr) && 'true' || 'false' }}
+          TURBO_RUN_SUMMARY: ${{ needs.plan.outputs.manifest && 'true' || 'false' }}
         run: |
           if [[ "$PREVIEW" == true ]]; then export CLOUDFLARE_ENV=preview; fi
           read -ra args <<< "$ARGS"
@@ -340,7 +341,7 @@ jobs:
       # some of them. Only tasks that ran here can be promoted after a merge.
       - name: Record the tasks that ran here
         id: executed
-        if: github.event_name == 'pull_request' || inputs.candidate_pr
+        if: needs.plan.outputs.manifest
         run: bash .github/actions/check-setup/promote.sh executed
       - name: Publish the tasks that ran here
         if: steps.executed.outcome == 'success'
@@ -358,7 +359,7 @@ jobs:
     name: ${{ needs.plan.result == 'skipped' && 'Metadata only' || 'Fast verification' }}
     needs: [plan, shard]
     if: ${{ !cancelled() && needs.plan.result != 'skipped' }}
-    runs-on: jog
+    runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
       - name: Require every selected job
@@ -374,7 +375,7 @@ jobs:
     name: ${{ needs.plan.outputs.full == 'true' && 'Full verification' || 'No full checks requested' }}
     needs: [plan, verify, result]
     if: ${{ !cancelled() && needs.plan.outputs.full == 'true' }}
-    runs-on: jog
+    runs-on: ubuntu-24.04
     timeout-minutes: 2
     steps:
       - name: Require all selected workloads
@@ -414,7 +415,7 @@ jobs:
       # when this run tested exactly the merged tree.
       - name: Record this run's Full results for promotion
         id: manifest
-        if: (github.event_name == 'pull_request' || inputs.candidate_pr) && needs.plan.outputs.manifest
+        if: needs.plan.outputs.manifest
         env:
           MANIFEST: ${{ needs.plan.outputs.manifest }}
         run: printf '%s\n' "$MANIFEST" > "$RUNNER_TEMP/check-manifest.json"

@@ -58,14 +58,14 @@ const noGraphEdits: GraphEdits = { create: [], remove: {}, add: {}, relocate: {}
 export type Invalidation = {
   /** Workspaces that own a changed file. */
   changed: readonly string[];
-  /** The changed workspaces with a changed `transit` input, whose dependents rerun too. */
+  /** Workspaces whose local or repository-root `transit` inputs changed. */
   transitChanged: readonly string[];
   /** The changed workspaces and the transitive dependents of `transitChanged`, heaviest first. */
   invalidated: readonly Readonly<{ workspace: string; testWeight: number }>[];
   /** The invalidated workspaces' test weights, summed. */
   weight: number;
   workspaceCount: number;
-  /** Changed files that no workspace owns, such as root configuration and docs. */
+  /** Changed files with neither an owner nor a matching transit input. */
   unattributedFiles: number;
 };
 
@@ -223,22 +223,7 @@ function workspaceDirectoryOf(graph: WorkspaceGraph, filePath: string): string |
   return null;
 }
 
-/**
- * Whether a path is a `transit` input of its owner. It is matched against the
- * owner's inputs at its place in the workspace directory that holds it, so a
- * relocated test stays a test; a relocated path outside every workspace
- * directory counts as an input.
- */
-function isOwnTransitInput(graph: WorkspaceGraph, owner: string, filePath: string): boolean {
-  const dir = workspaceDirectoryOf(graph, filePath);
-  return dir === null || isTransitInput(graph.transitInputs.get(owner)!, filePath.slice(dir.length + 1));
-}
-
-/**
- * The workspaces a change invalidates. A renamed file changes both its old
- * and its new owner. A file reaches its owner's dependents only when it is a
- * `transit` input of the owner.
- */
+/** Both sides of a rename can affect an owner and other workspaces that name the path. */
 export function invalidationOf(graph: WorkspaceGraph, files: readonly ChangedFile[]): Invalidation {
   const changed = new Set<string>();
   const transitChanged = new Set<string>();
@@ -247,10 +232,22 @@ export function invalidationOf(graph: WorkspaceGraph, files: readonly ChangedFil
     let attributed = false;
     for (const filePath of file.previousPath ? [file.previousPath, file.path] : [file.path]) {
       const owner = ownerOf(graph, filePath);
-      if (!owner) continue;
-      attributed = true;
-      changed.add(owner);
-      if (isOwnTransitInput(graph, owner, filePath)) transitChanged.add(owner);
+      const dir = workspaceDirectoryOf(graph, filePath);
+      if (owner) {
+        attributed = true;
+        changed.add(owner);
+        // Relocated paths outside every workspace count as inputs of their new owner.
+        if (!dir) transitChanged.add(owner);
+      }
+      // Keep a relocated path's original relative position for local globs.
+      // Root globs can match the same file in several workspaces.
+      for (const [workspace, inputs] of graph.transitInputs) {
+        const relative = workspace === owner && dir ? filePath.slice(dir.length + 1) : undefined;
+        if (isTransitInput(inputs, filePath, relative)) {
+          attributed = true;
+          transitChanged.add(workspace);
+        }
+      }
     }
     if (!attributed) unattributedFiles += 1;
   }
