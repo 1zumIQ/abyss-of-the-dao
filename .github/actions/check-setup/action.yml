@@ -24,33 +24,15 @@ runs:
         PR_HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name }}
       run: bash "$GITHUB_ACTION_PATH/pr-cache.sh"
 
-    # pnpm/setup provisions the pinned Node through this same store.
-    # Restore it first so the runtime can be reused on a fresh Jog VM.
+    # Restore the pinned Node runtime before pnpm/setup. Keep the planner's
+    # root-only install separate from the store shared by execution jobs.
     - name: Restore the pnpm store
-      if: inputs.plan-only != 'true' && !github.event.inputs.candidate_pr
-      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: /home/runner/pnpm-store
-        key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-        restore-keys: pnpm-store-${{ runner.os }}-
-
-    # A dispatch runs on dev-cf. Never save candidate dependencies in its cache.
-    - name: Restore the pnpm store for a PR candidate
-      if: inputs.plan-only != 'true' && github.event.inputs.candidate_pr
+      id: store
       uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: /home/runner/pnpm-store
-        key: pnpm-store-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-        restore-keys: pnpm-store-${{ runner.os }}-
-
-    - name: Restore the planner store
-      if: inputs.plan-only == 'true'
-      id: planner
-      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-      with:
-        path: /home/runner/pnpm-store
-        key: pnpm-plan-${{ runner.os }}-${{ hashFiles('pnpm-lock.yaml') }}
-        restore-keys: pnpm-plan-${{ runner.os }}-
+        path: ${{ env.pnpm_config_store_dir }}
+        key: pnpm-${{ inputs.plan-only == 'true' && 'plan' || 'store' }}-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: pnpm-${{ inputs.plan-only == 'true' && 'plan' || 'store' }}-${{ runner.os }}-${{ runner.arch }}-
 
     - uses: pnpm/setup@fbda4c85fc2e1e08721cd8763afea8f48d60f024 # v3.0.0
       with:
@@ -100,7 +82,7 @@ runs:
         bash tooling/agent-environment/bootstrap.sh ${{ inputs.plan-only == 'true' && '--ci-plan' || '--ci' }}
         # Planning and execution must use the same platform-specific Turbo keys.
         distro=$(grep '^PRETTY_NAME=' /etc/os-release)
-        toolchain="${distro#*=}/$RUNNER_ARCH/$(node --version)/$(pnpm --version)"
+        toolchain="$RUNNER_ENVIRONMENT/${distro#*=}/$RUNNER_ARCH/$(node --version)/$(pnpm --version)"
         echo "DAOYUAN_CI_TOOLCHAIN=$toolchain" >> "$GITHUB_ENV"
 
     # Copy the log out of the hidden cache directory before any later step
@@ -127,10 +109,11 @@ runs:
         retention-days: 1
         if-no-files-found: error
 
-    # Save before any inline checks add the rest of the workspace.
-    - name: Save the planner store
-      if: inputs.plan-only == 'true' && steps.planner.outputs.cache-hit != 'true' && !github.event.inputs.candidate_pr
+    # Save only installed dependencies, before inline checks expand the
+    # planner store. A candidate must never seed the dev-cf cache.
+    - name: Save the pnpm store
+      if: steps.store.outputs.cache-hit != 'true' && !github.event.inputs.candidate_pr
       uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
       with:
-        path: /home/runner/pnpm-store
-        key: ${{ steps.planner.outputs.cache-primary-key }}
+        path: ${{ env.pnpm_config_store_dir }}
+        key: ${{ steps.store.outputs.cache-primary-key }}

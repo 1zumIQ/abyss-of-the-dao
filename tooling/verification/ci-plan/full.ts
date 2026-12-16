@@ -3,7 +3,6 @@ import type { PlanDryRunTask } from './plan.ts';
 type Workload = {
   name: string;
   tasks: string[];
-  runner?: 'jog-4vcpu';
   browsers?: 'chromium' | 'chromium webkit';
   concurrency?: number;
   args?: string[];
@@ -28,22 +27,21 @@ const wikiSuite = (suite: string, workers: number): Workload => ({
 });
 export const fullWorkloads: Workload[] = [
   // Four cores leave capacity for the zones and the signed Workshop fixture.
-  { ...wikiSuite('cross-zone', 3), runner: 'jog-4vcpu', history: true },
+  { ...wikiSuite('cross-zone', 3), history: true },
   // Each Wiki server serves hundreds of modules per fresh document. Keep
   // two browsers per server and distribute long specs across both workers.
   ...['pages', 'routing', 'layout'].map((suite): Workload => ({
-    ...wikiSuite(suite, 2), runner: 'jog-4vcpu', history: true,
+    ...wikiSuite(suite, 2), history: true,
   })),
   {
     name: 'Capabilities',
     tasks: ['ui', 'editor', 'previewer', 'registry', 'release-presentation', 'notifications', 'workshop-client']
       .map((owner) => `@daoyuan/${owner}#test:e2e`),
     browsers: 'chromium',
-    runner: 'jog-4vcpu',
     concurrency: 2,
   },
-  // Self-contained fixtures start no server.
-  wikiSuite('fixtures', 2),
+  // Standalone fixtures can use all four cores without competing with a Wiki server.
+  wikiSuite('fixtures', 4),
   { name: 'Workshop Cloudflare preview', tasks: ['test:e2e:cloudflare-preview:default'], browsers: 'chromium webkit' },
   { name: 'Auth', tasks: ['test:auth-cookie-flow', 'test:auth-dpop-flow'], browsers: 'chromium webkit' },
   {
