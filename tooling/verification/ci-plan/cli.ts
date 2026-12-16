@@ -176,7 +176,7 @@ async function planFull(wasm: boolean, { cache, affected }: Selection) {
     if (pending) selected.push(pending);
   }
   const include = fullRunners(selected).map((job) => ({
-    name: job.name, runner: job.runner ?? 'jog', browsers: job.browsers,
+    name: job.name, browsers: job.browsers,
     preview: job.preview, depth: job.history ? 0 : 1, args: turboArgs(job).join(' '),
   }));
   const reused = `${eligible - selected.length} of ${eligible}`;

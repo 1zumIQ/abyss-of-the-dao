@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Jog dedicates a VM to each job. Compare VM counters over the check and
+# Compare counters on the GitHub-hosted VM over the check and
 # report the runner cgroup's lifetime memory peak when the kernel exposes it.
 [[ -n $RUNNER_TEMP && -n $GITHUB_STEP_SUMMARY ]] || exit 0
 baseline="$RUNNER_TEMP/check-resources"
