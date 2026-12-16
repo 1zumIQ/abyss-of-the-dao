@@ -8,13 +8,10 @@ import type {
 
 export const APPLAUSE_SCHEMA_VERSION = 3 as const;
 export const APPLAUSE_MAX_WRITE_RETRY_AFTER_SECONDS = 172_800;
-// A successful applause write must be observable through the complete
-// write -> Runtime Cache -> CDN -> active-client path within this budget.
-export const APPLAUSE_FULL_CHAIN_FRESH_MS = 15_000;
-// Reserve the final four seconds for a cache miss and one active client
-// request. This keeps shared entries useful for up to eleven seconds while
-// preventing cache age plus delivery time from exceeding the 15s contract.
-export const APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS = 4_000;
+export {
+  LIVE_STATS_FRESHNESS_MS as APPLAUSE_FULL_CHAIN_FRESH_MS,
+  LIVE_STATS_HEADROOM_MS as APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS,
+} from '@daoyuan/cache/live-stats';
 export const APPLAUSE_ORIGIN_AGE_HEADER = 'X-Applause-Origin-Age';
 
 /** Normalized application DTO. Serialize only through the protocol encoders. */

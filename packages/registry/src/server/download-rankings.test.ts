@@ -12,7 +12,6 @@ import {
 } from '@daoyuan/registry/domain';
 
 import {
-  DOWNLOAD_RANKING_MAX_SHARED_AGE_SECONDS,
   createDownloadRankingService,
 } from './download-rankings';
 import type { MaterializedRegistrySnapshot } from './materialized/registry-reader';
@@ -262,14 +261,14 @@ describe('download ranking service', () => {
       ],
     });
     expect(page.cache.sharedMaxAgeSeconds)
-      .toBe(DOWNLOAD_RANKING_MAX_SHARED_AGE_SECONDS);
+      .toBe(296);
     expect(fixture.backgroundTasks).toHaveLength(1);
     await fixture.backgroundTasks[0]?.();
     expect(fixture.cache.set).toHaveBeenCalledWith(
       `workshop:artifact-download-rankings:v1:schema-2:preview:${registrySnapshot().descriptor.indexSha256}`,
       expect.objectContaining({ schemaVersion: 2 }),
       expect.objectContaining({
-        ttl: DOWNLOAD_RANKING_MAX_SHARED_AGE_SECONDS,
+        ttl: 296,
         tags: ['workshop-artifact-download-rankings:v1:preview'],
       }),
     );
@@ -324,7 +323,7 @@ describe('download ranking service', () => {
     const fixture = createFixture({ cacheValue: cached, now: () => nowMs });
 
     await fixture.service.readPage({ pageNumber: 1, pageSize: 1 });
-    nowMs += 10_000;
+    nowMs += 295_000;
     await expect(fixture.service.readPackage(betaPackageId)).resolves.toMatchObject({
       data: { downloadCount: 3 },
       cache: { sharedMaxAgeSeconds: 1 },
@@ -405,11 +404,11 @@ describe('download ranking service', () => {
   });
 
   it.each([
-    ['fresh at the last whole shared second', 10_000, false, 1],
-    ['inside the final partial shared second', 10_500, true, 0],
-    ['at the four-second safety headroom', 11_000, true, 0],
-    ['at the complete authority budget', 15_000, true, 0],
-    ['future authority timestamp', -1, true, 11],
+    ['fresh at the last whole shared second', 295_000, false, 1],
+    ['inside the final partial shared second', 295_500, true, 0],
+    ['at the four-second safety headroom', 296_000, true, 0],
+    ['at the complete authority budget', 300_000, true, 0],
+    ['future authority timestamp', -1, true, 296],
   ] as const)('%s evaluates freshness after the cache lookup', async (_name, ageMs, misses, ttl) => {
     const cached = downloadRankingSnapshotCodec.encode({
       asOf: new Date(authorityNow).toISOString(),
