@@ -2,7 +2,7 @@ import 'server-only';
 
 import {
   prePublicationPackageCandidateSchemaV1,
-  resolvePrePublicationCandidate,
+  resolveParsedPrePublicationCandidate,
 } from '@daoyuan/domain/resolution';
 import type { TrustedCatalogSnapshotDataV2 } from '@daoyuan/domain/resolution/contracts';
 import { workshopEntryDefaultEnabled } from '@daoyuan/domain/entry-content/facts';
@@ -26,7 +26,7 @@ export function resolveSubmissionPublicationCandidate(
       defaultEnabled: workshopEntryDefaultEnabled(entry),
     })),
   });
-  return resolvePrePublicationCandidate(candidate, catalog);
+  return resolveParsedPrePublicationCandidate(candidate, catalog);
 }
 
 /**

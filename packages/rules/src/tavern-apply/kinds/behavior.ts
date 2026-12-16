@@ -32,10 +32,9 @@ export type WorkshopTavernMarkerSourceInputV1<
   package: WorkshopTavernSignedMarkerPackageV1;
   entryId: string;
   signed: WorkshopTavernSignedMarkerEntryV1;
-  /** Every captured character Regex. */
-  observedRegexes: readonly Regex[];
-  /** Every captured entry of the managed Worldbook. */
-  observedWorldbookEntries: readonly WorldbookEntry[];
+  /** Missing markers return undefined, ambiguous markers return null. */
+  regexByMarker: (marker: string) => Regex | null | undefined;
+  worldbookByMarker: (marker: string) => WorldbookEntry | null | undefined;
 }>;
 
 /** Why no captured entry is the signed marker source; each side maps it. */
