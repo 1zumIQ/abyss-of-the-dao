@@ -18,6 +18,8 @@ export type DashboardTypeFilter = typeof AUTHORING_DASHBOARD_TYPE_FILTERS[number
 export type DashboardSort = 'updated' | 'name';
 
 export interface DashboardFilterMenuProps {
+  /** Selected filters, the overview stat included; Reset clears them all. */
+  activeFilterCount: number;
   onClearFilters: () => void;
   onSortChange: (value: DashboardSort) => void;
   onStageChange: (value: DashboardStageFilter) => void;
@@ -47,6 +49,7 @@ function keepMenuOpen(event: Event) {
 }
 
 export function FilterMenu({
+  activeFilterCount,
   onClearFilters,
   onSortChange,
   onStageChange,
@@ -57,7 +60,6 @@ export function FilterMenu({
 }: DashboardFilterMenuProps) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
-  const activeFilterCount = Number(stage !== 'all') + Number(type !== 'all');
   const summary = [
     getTypeCopy(locale)[type],
     stage === 'all' ? translateCopy("dashboardfiltermenu.allStatuses") : getDashboardStageCopy(locale)[stage],

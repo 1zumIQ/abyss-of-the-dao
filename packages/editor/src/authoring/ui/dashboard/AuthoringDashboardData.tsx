@@ -9,8 +9,9 @@ import { DataFailure } from '@daoyuan/workshop-client/shell/DataFailure';
 import { StaleData } from '@daoyuan/workshop-client/shell/StaleData';
 import { useWorkshopBrowserAuth } from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
 import {
+  normalizeAuthoringDashboardQuery,
+  sameAuthoringDashboardQuery,
   type WorkshopAuthoringDashboardPageV1,
-  type WorkshopAuthoringDashboardQueryV1,
 } from '@daoyuan/editor/authoring/domain/dashboard-page';
 
 import { getAuthoringDashboardPage } from '../api/dashboard';
@@ -33,21 +34,20 @@ function initialStateMatchesAuthority(
   return true;
 }
 
-function sameQuery(
-  left: WorkshopAuthoringDashboardQueryV1,
-  right: WorkshopAuthoringDashboardQueryV1,
-): boolean {
-  return left.ownership === right.ownership
-    && left.query === right.query
-    && left.type === right.type
-    && left.stage === right.stage
-    && left.sort === right.sort
-    && left.stat === right.stat
-    && left.offset === right.offset
-    && left.limit === right.limit;
+/**
+ * Each session gets its own list state. The data provider rotates its cache scope with the session, but
+ * SWR would keep showing the previous key's page while the new scope loads: remounting drops it. Until
+ * the browser confirms a session the server-rendered one stands in, so confirming it keeps the list and
+ * any search being typed.
+ */
+export function AuthoringDashboardData({
+  initial,
+}: Readonly<{ initial: AuthoringDashboardInitialState }>) {
+  const { snapshot } = useWorkshopBrowserAuth();
+  return <SessionAuthoringDashboard key={snapshot.session?.sessionKey ?? initial.sessionKey ?? ''} initial={initial} />;
 }
 
-export function AuthoringDashboardData({
+function SessionAuthoringDashboard({
   initial,
 }: Readonly<{ initial: AuthoringDashboardInitialState }>) {
   const translateCopy = useTranslations(messages);
@@ -56,19 +56,17 @@ export function AuthoringDashboardData({
   const authenticationRequired = snapshot.status === 'unauthenticated'
     || (initialActive && initial.kind === 'unauthenticated');
   const [query, setQuery] = useDashboardQueryState();
-  const requestQuery = query.query === query.query.trim().normalize('NFC')
-    ? query
-    : { ...query, query: query.query.trim().normalize('NFC') };
+  const request = normalizeAuthoringDashboardQuery(query);
   const initialPage = initialActive && initial.kind === 'ready'
-    && sameQuery(initial.dashboard.query, requestQuery)
+    && sameAuthoringDashboardQuery(initial.dashboard.query, request)
     ? initial.dashboard
     : undefined;
-  const { data, error, isLoading, mutate } = useSWR<
+  const { data, error, mutate } = useSWR<
     WorkshopAuthoringDashboardPageV1,
     WorkshopDataError
   >(
-    authenticationRequired ? null : authoringDataKeys.dashboardPage(requestQuery),
-    () => getAuthoringDashboardPage(requestQuery),
+    authenticationRequired ? null : authoringDataKeys.dashboardPage(request),
+    () => getAuthoringDashboardPage(request),
     {
       fallbackData: initialPage,
       keepPreviousData: true,
@@ -105,25 +103,9 @@ export function AuthoringDashboardData({
     );
   }
 
-  const pageMatchesQuery = sameQuery(data.query, requestQuery);
-  // SWR may retain the previous key's data during a page transition. In
-  // particular, never show an author's rows after switching to administrator scope.
-  const visibleDashboard = pageMatchesQuery
-    ? data
-    : {
-        ...data,
-        packages: [],
-        counts: {
-          ...data.counts,
-          ownedModCount: 0,
-          manageableDlcCount: 0,
-          mutableDraftCount: 0,
-          pendingReviewCount: 0,
-          publishedPackageCount: 0,
-          modCount: 0,
-        },
-      };
-
+  // While the next page loads SWR keeps the previous one: its rows and total answer another query, and
+  // its counts another ownership scope. Permissions and usage belong to the session.
+  const rowsCurrent = sameAuthoringDashboardQuery(data.query, request);
   return (
     <StaleData
       error={error}
@@ -133,13 +115,12 @@ export function AuthoringDashboardData({
       subject={translateCopy('authoringdashboarddata.staleSubject')}
     >
       <AuthoringDashboard
-        dashboard={visibleDashboard}
+        dashboard={data}
+        counts={data.query.ownership === request.ownership ? data.counts : null}
+        list={rowsCurrent ? { packages: data.packages, totalCount: data.pagination.totalCount } : null}
         query={query}
         onQueryChange={setQuery}
-        totalCount={pageMatchesQuery ? data.pagination.totalCount : 0}
-        modCount={pageMatchesQuery ? data.counts.modCount : 0}
-        isLoading={isLoading || !pageMatchesQuery}
-        actionsDisabled={Boolean(error) || !pageMatchesQuery}
+        actionsDisabled={Boolean(error)}
       />
     </StaleData>
   );
