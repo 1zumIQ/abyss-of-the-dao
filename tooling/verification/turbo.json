@@ -63,6 +63,7 @@
         "$TURBO_ROOT$/e2e/android/modal-display-analysis.ts",
         "$TURBO_ROOT$/e2e/fixtures/standalone-selection.ts",
         "$TURBO_ROOT$/e2e/fixtures/wiki-suites.ts",
+        "$TURBO_ROOT$/.github/actions/check-setup/install-browsers.sh",
         "$TURBO_ROOT$/.github/actions/check-setup/pr-cache.sh",
         "$TURBO_ROOT$/.github/actions/check-setup/warmup.sh",
         "$TURBO_ROOT$/.github/actions/check-setup/promote.sh",
@@ -114,7 +115,8 @@
         "$TURBO_ROOT$/packages/applause/src/client/ApplauseProvider.tsx",
         "$TURBO_ROOT$/packages/applause/src/client/display.ts",
         "!tests/{agent-hooks,android-modal-display-analysis,browser-suite-imports,change-surface,check-affected,ci-cache-access,ci-plan,commit-message,cookie-auth-fixture,development-launchers,development-ports,development-ports.property,documentation,eslint-isolate-state,eslint-module-boundaries,local-environment,module-boundaries,native-lint.smoke,package-scripts,path-inventory,playwright-selection,probe-suites,react-compiler-lint,runtime-boundaries,runtime-guards,schema-frozen-fixtures,source-references,test-group-closure,test-groups,test-profile,tooling-layout,wiki-suite-selection,workshop-auth-preview}.test.ts",
-        "!ci-plan/weights.json",
+        "!{ci-plan,test-groups,test-profile}/**",
+        "!change-surface/{cli,git,replay,report}.ts",
         "$TURBO_ROOT$/packages/config/testing/{fail-on-unexpected-console,install-synchronous-animation-frame,next-navigation,server-only,vitest-budget,vitest-config,vitest-profile-reporter,vitest-setup}.ts",
         "$TURBO_ROOT$/packages/config/testing/setup/**"
       ]
@@ -144,7 +146,9 @@
         "$TURBO_ROOT$/e2e/fixtures/wiki-suites.ts",
         "$TURBO_ROOT$/packages/config/tsconfig/cloudflare-runtime.d.ts",
         "!tests/{agent-hooks,android-modal-display-analysis,browser-suite-imports,change-surface,check-affected,ci-cache-access,ci-plan,commit-message,cookie-auth-fixture,development-launchers,development-ports,development-ports.property,documentation,eslint-entry-kind-narrowing,eslint-error-causes,eslint-isolate-state,eslint-module-boundaries,eslint-runtime-projects,eslint-tavern-host-access,lint-config,lint-ratchets,local-environment,module-boundaries,path-inventory,playwright-selection,probe-suites,react-compiler-lint,runtime-boundaries,runtime-guards,schema-frozen-fixtures,source-references,test-group-closure,test-groups,test-profile,tooling-layout,wiki-suite-selection,workshop-auth-preview,workspace-boundaries,workspace-entrypoints}.test.ts",
-        "!ci-plan/weights.json",
+        "!ci-plan/{cache.ts,cli.ts,plan.ts,weights.json}",
+        "!change-surface/{classify,cli,invalidation,replay,report,transit-inputs}.ts",
+        "!test-profile/**",
         "$TURBO_ROOT$/packages/config/testing/{fail-on-unexpected-console,install-synchronous-animation-frame,next-navigation,server-only,vitest-budget,vitest-config,vitest-profile-reporter,vitest-setup}.ts",
         "$TURBO_ROOT$/packages/config/testing/setup/**"
       ]
@@ -163,7 +167,7 @@
         "$TURBO_ROOT$/.agents/hooks/**",
         "$TURBO_ROOT$/tooling/agent-environment/*.sh",
         "!tests/{android-modal-display-analysis,browser-suite-imports,change-surface,check-affected,ci-cache-access,ci-plan,commit-message,cookie-auth-fixture,development-launchers,development-ports,development-ports.property,documentation,eslint-entry-kind-narrowing,eslint-error-causes,eslint-isolate-state,eslint-module-boundaries,eslint-runtime-projects,eslint-tavern-host-access,lint-config,lint-ratchets,local-environment,module-boundaries,native-lint.smoke,package-scripts,path-inventory,playwright-selection,probe-suites,react-compiler-lint,runtime-boundaries,schema-frozen-fixtures,source-references,test-group-closure,test-groups,test-profile,tooling-layout,wiki-suite-selection,workshop-auth-preview,workspace-boundaries,workspace-entrypoints}.test.ts",
-        "!ci-plan/weights.json",
+        "!{change-surface,ci-plan,test-groups,test-profile}/**",
         "$TURBO_ROOT$/packages/config/testing/{fail-on-unexpected-console,install-synchronous-animation-frame,next-navigation,server-only,vitest-budget,vitest-config,vitest-profile-reporter,vitest-setup}.ts",
         "$TURBO_ROOT$/packages/config/testing/setup/**"
       ]
@@ -192,7 +196,7 @@
         "$TURBO_ROOT$/packages/registry/{src,tooling}/**/*.test.{ts,tsx}",
         "$TURBO_ROOT$/packages/config/testing/**",
         "!tests/{agent-hooks,android-modal-display-analysis,browser-suite-imports,change-surface,check-affected,ci-cache-access,ci-plan,commit-message,cookie-auth-fixture,development-launchers,development-ports,development-ports.property,documentation,eslint-entry-kind-narrowing,eslint-error-causes,eslint-isolate-state,eslint-module-boundaries,eslint-runtime-projects,eslint-tavern-host-access,lint-config,lint-ratchets,local-environment,module-boundaries,native-lint.smoke,package-scripts,path-inventory,playwright-selection,react-compiler-lint,runtime-boundaries,runtime-guards,schema-frozen-fixtures,source-references,test-group-closure,test-groups,test-profile,tooling-layout,wiki-suite-selection,workshop-auth-preview,workspace-boundaries,workspace-entrypoints}.test.ts",
-        "!ci-plan/weights.json"
+        "!{change-surface,ci-plan,test-groups,test-profile}/**"
       ]
     },
     "test:repo-wiki-suites": {
@@ -209,7 +213,7 @@
         "!$TURBO_ROOT$/**/.turbo/**",
         "!$TURBO_ROOT$/**/README.md",
         "!tests/{agent-hooks,android-modal-display-analysis,browser-suite-imports,change-surface,check-affected,ci-cache-access,ci-plan,commit-message,cookie-auth-fixture,development-launchers,development-ports,development-ports.property,documentation,eslint-entry-kind-narrowing,eslint-error-causes,eslint-isolate-state,eslint-module-boundaries,eslint-runtime-projects,eslint-tavern-host-access,lint-config,lint-ratchets,local-environment,module-boundaries,native-lint.smoke,package-scripts,path-inventory,playwright-selection,probe-suites,react-compiler-lint,runtime-boundaries,runtime-guards,schema-frozen-fixtures,source-references,test-group-closure,test-groups,test-profile,tooling-layout,workshop-auth-preview,workspace-boundaries,workspace-entrypoints}.test.ts",
-        "!ci-plan/weights.json"
+        "!{change-surface,ci-plan,test-groups,test-profile}/**"
       ]
     },
     "test:repo-sources": {
@@ -308,7 +312,7 @@
         "$TURBO_ROOT$/pnpm-lock.yaml",
         "!$TURBO_ROOT$/apps/*/src/**/*.test.*",
         "!tests/{agent-hooks,android-modal-display-analysis,browser-suite-imports,change-surface,check-affected,ci-cache-access,ci-plan,commit-message,development-launchers,development-ports,development-ports.property,documentation,eslint-entry-kind-narrowing,eslint-error-causes,eslint-isolate-state,eslint-module-boundaries,eslint-runtime-projects,eslint-tavern-host-access,lint-config,lint-ratchets,local-environment,module-boundaries,native-lint.smoke,package-scripts,path-inventory,playwright-selection,probe-suites,react-compiler-lint,runtime-boundaries,runtime-guards,schema-frozen-fixtures,source-references,test-group-closure,test-groups,test-profile,tooling-layout,wiki-suite-selection,workshop-auth-preview,workspace-boundaries,workspace-entrypoints}.test.ts",
-        "!ci-plan/weights.json",
+        "!{change-surface,ci-plan,test-groups,test-profile}/**",
         "$TURBO_ROOT$/packages/config/testing/{fail-on-unexpected-console,install-synchronous-animation-frame,next-navigation,server-only,vitest-budget,vitest-config,vitest-profile-reporter,vitest-setup}.ts",
         "$TURBO_ROOT$/packages/config/testing/setup/**"
       ]
@@ -349,7 +353,7 @@
         "!$TURBO_ROOT$/packages/previewer/solver/target/**",
         "!$TURBO_ROOT$/apps/workshop/src/app/.well-known/workflow/**",
         "!tests/{agent-hooks,android-modal-display-analysis,browser-suite-imports,change-surface,check-affected,ci-cache-access,ci-plan,commit-message,cookie-auth-fixture,development-launchers,development-ports,development-ports.property,eslint-entry-kind-narrowing,eslint-error-causes,eslint-isolate-state,eslint-module-boundaries,eslint-runtime-projects,eslint-tavern-host-access,lint-config,lint-ratchets,local-environment,module-boundaries,native-lint.smoke,package-scripts,path-inventory,playwright-selection,probe-suites,react-compiler-lint,runtime-boundaries,runtime-guards,schema-frozen-fixtures,source-references,test-group-closure,test-groups,test-profile,tooling-layout,wiki-suite-selection,workshop-auth-preview,workspace-boundaries,workspace-entrypoints}.test.ts",
-        "!ci-plan/weights.json",
+        "!{change-surface,ci-plan,test-groups,test-profile}/**",
         "$TURBO_ROOT$/packages/config/testing/{fail-on-unexpected-console,install-synchronous-animation-frame,next-navigation,server-only,vitest-budget,vitest-config,vitest-profile-reporter,vitest-setup}.ts",
         "$TURBO_ROOT$/packages/config/testing/setup/**"
       ]

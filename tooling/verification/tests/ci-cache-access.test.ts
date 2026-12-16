@@ -47,6 +47,43 @@ beforeEach(() => {
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
+describe('Playwright setup', () => {
+  function install(args: string[], fail = '') {
+    const pnpm = path.join(dir, 'pnpm');
+    writeFileSync(pnpm, `#!/usr/bin/env bash
+set -eu
+if [[ $3 == install-deps ]]; then
+  phase=deps
+elif [[ -v PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS ]]; then
+  phase=download
+else
+  phase=validate
+  [[ -f $FAKE/deps && -f $FAKE/download ]] || exit 2
+fi
+if [[ $phase == "$FAIL" ]]; then exit 3; fi
+echo "$*" > "$FAKE/$phase"
+`, { mode: 0o755 });
+    return spawnSync('bash', ['.github/actions/check-setup/install-browsers.sh', ...args], {
+      env: { PATH: `${dir}:${process.env.PATH}`, FAKE: dir, FAIL: fail },
+    }).status;
+  }
+
+  it.each([['chromium'], ['--only-shell', 'chromium'], ['--only-shell', 'chromium', 'webkit']])(
+    'validates the requested browsers after both installs for %s',
+    (...args) => {
+      expect(install(args)).toBe(0);
+      const command = (step: string) => readFileSync(path.join(dir, step), 'utf8').trim();
+      expect(command('deps')).toBe(`exec playwright install-deps ${args.filter((arg) => arg !== '--only-shell').join(' ')}`);
+      expect(command('download')).toBe(`exec playwright install ${args.join(' ')}`);
+      expect(command('validate')).toBe(command('download'));
+    },
+  );
+
+  it.each(['deps', 'download', 'validate'])('fails the job when %s fails', (phase) => {
+    expect(install(['--only-shell', 'chromium'], phase)).toBe(3);
+  });
+});
+
 function authorize(
   responses: { identity?: string[]; exchange?: string[] },
   env: Readonly<Record<string, string>> = {},

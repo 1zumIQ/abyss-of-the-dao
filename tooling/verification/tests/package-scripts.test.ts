@@ -206,6 +206,34 @@ describe('monorepo operational safety', () => {
     }
   });
 
+  it('isolates the two long capability suites without dropping or repeating any target', () => {
+    const jobs = fullWorkloads.filter((job) => job.tasks.some((task) => task.endsWith('#test:e2e')));
+    const targets = browserSuiteOwners.map((owner) => `@daoyuan/${owner}#test:e2e`);
+    expect(jobs.flatMap((job) => job.tasks).sort()).toEqual(targets.sort());
+    const long = jobs.find((job) => job.tasks.includes('@daoyuan/editor#test:e2e'))!;
+    expect([...long.tasks].sort()).toEqual(['@daoyuan/editor#test:e2e', '@daoyuan/previewer#test:e2e']);
+    expect(long.concurrency).toBeGreaterThanOrEqual(long.tasks.length);
+    for (const job of jobs) expect(job.browsers).toBe('chromium');
+  });
+
+  it('limits planner, report and profiler edits to the repository suites that read them', () => {
+    const tasks = gateTasks();
+    const inputs = verificationTestTasks.map((name) => ({
+      name, files: hashedFiles(tasks, `@daoyuan/verification#${name}`),
+    }));
+    const readers = (file: string) => inputs
+      .filter(({ files }) => files.has(resolve(root, 'tooling/verification', file)))
+      .map(({ name }) => name).sort();
+    const scanners = ['test:repo-imports', 'test:repo-references', 'test:repo-sources'];
+    expect(readers('test-profile/ci-runs.ts')).toEqual(scanners);
+    expect(readers('ci-plan/cli.ts')).toEqual(scanners);
+    expect(readers('change-surface/report.ts')).toEqual(scanners);
+    expect(readers('change-surface/invalidation.ts')).toEqual(['test:repo-config', ...scanners]);
+    for (const file of ['ci-plan/full.ts', 'change-surface/git.ts', 'test-groups/plan.ts']) {
+      expect(readers(file), file).toEqual([...scanners, 'test:repo-tasks']);
+    }
+  });
+
   it('isolates capability browser inputs from unit tests and unrelated navigation fixtures', () => {
     const owners = browserSuiteOwners;
     const graph = { tasks: browserSuiteTasks() };
