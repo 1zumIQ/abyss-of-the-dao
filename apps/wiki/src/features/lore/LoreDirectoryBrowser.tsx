@@ -9,15 +9,19 @@ import { Button } from '@daoyuan/ui/button';
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@daoyuan/ui/input-group';
 import { IntentPrefetchLink } from '@daoyuan/ui/intent-prefetch-link';
 import { loreCategoryHref, loreEntryHref, loreIndexHref, type LoreListEntry, type LoreListGroup, type LoreSource } from './lore-source';
+import { LoreDirectoryNotice } from './LoreDirectoryNotice';
 import { messages } from './messages';
+import type { WorkshopLoreDirectoryNotice } from './useWorkshopLoreDirectory';
 
 /** Browse large directories without expanding every category's entries at once. */
-export function LoreDirectoryBrowser({ source, groups, currentCategory, currentEntryId, searchQuery }: {
+export function LoreDirectoryBrowser({ source, groups, currentCategory, currentEntryId, searchQuery, notice = null }: {
   source: LoreSource;
   groups: readonly LoreListGroup[];
   currentCategory?: string;
   currentEntryId?: LoreListEntry['id'];
   searchQuery: string;
+  /** Why a directory the browser loads has no entries yet. */
+  notice?: WorkshopLoreDirectoryNotice | null;
 }) {
   const t = useTranslations(messages);
   const [category, setCategory] = useState(currentCategory);
@@ -70,7 +74,7 @@ export function LoreDirectoryBrowser({ source, groups, currentCategory, currentE
               </li>
             ))}
           </ol>
-        </nav> : <p role="status" className="c-lore-directory__empty">{t('noMatchingLore')}</p>}
+        </nav> : notice ? <LoreDirectoryNotice notice={notice} /> : <p role="status" className="c-lore-directory__empty">{t('noMatchingLore')}</p>}
       </div>
     </div>
   );

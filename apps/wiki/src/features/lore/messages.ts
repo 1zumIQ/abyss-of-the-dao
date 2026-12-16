@@ -3,6 +3,8 @@ import { defineMessages } from '@daoyuan/i18n/core';
 export const messages = defineMessages({
   en: {
     loadingLoreSearch: "Preparing search",
+    loadingLoreDirectory: "Loading the directory",
+    loreDirectoryUnavailable: "Directory unavailable",
     updatingSearchResults: "Updating results",
     searchUnavailable: "Search unavailable",
     loreContent: "Lore content",
@@ -60,6 +62,8 @@ export const messages = defineMessages({
   },
   zh: {
     loadingLoreSearch: "搜索准备中",
+    loadingLoreDirectory: "目录加载中",
+    loreDirectoryUnavailable: "目录暂不可用",
     updatingSearchResults: "结果更新中",
     searchUnavailable: "搜索暂不可用",
     loreContent: "设定正文",

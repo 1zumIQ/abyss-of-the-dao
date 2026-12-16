@@ -1,4 +1,4 @@
-import { writeFile } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -8,6 +8,7 @@ import { makeTestRunner, type TestRunner } from '@daoyuan/effect-kit/testing';
 import { createTestCapabilityContext } from '../../kernel/testing/capability-context';
 import { gitHistory } from '../../kernel/testing/git-history';
 import { settleOnTestClock, startAtWallTime } from '../../kernel/testing/test-clock';
+import { SHARED_BUILD_INPUTS } from './build-inputs';
 import status from './status';
 import wait from './wait';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -113,6 +114,31 @@ describe('deploy.status', () => {
         observedAt: expect.any(String),
         deployment: { id: 'dep-active', versions: [{ versionId: v1, percentage: 100, source: { available: true, build: { commit: candidate, buildId: 'build-1' } } }] },
         latestBuild: { buildId: 'build-1', active: true },
+      },
+    });
+  });
+
+  it('compares the active build\'s trigger with the watch paths the Worker\'s dependencies need', async () => {
+    provider({ versions: [{ version_id: v1, percentage: 100 }], builds: { [v1]: { commit: candidate, watch: ['apps/wiki/*', 'packages/*', ...SHARED_BUILD_INPUTS] } } });
+    const { context: run } = await context();
+    const workspaceRoot = join(run.repositoryRoot, 'apps/wiki');
+    const read = () => runPromise(status.run({ target: 'preview', worker: 'wiki' }, { ...run, workspaceRoot }), { runner: run.runner });
+    expect((await read()).data).toMatchObject({ watchPaths: { available: false } });
+
+    await writeFile(join(run.repositoryRoot, 'pnpm-workspace.yaml'), 'packages:\n  - apps/*\n  - packages/*\n');
+    for (const [directory, manifest] of [
+      ['apps/wiki', { name: '@daoyuan/wiki', dependencies: { '@daoyuan/content': 'workspace:*' } }],
+      ['packages/content', { name: '@daoyuan/content' }],
+      ['packages/domain', { name: '@daoyuan/domain' }],
+    ] as const) {
+      await mkdir(join(run.repositoryRoot, directory), { recursive: true });
+      await writeFile(join(run.repositoryRoot, directory, 'package.json'), JSON.stringify(manifest));
+    }
+    expect((await read()).data).toMatchObject({
+      watchPaths: {
+        available: true,
+        expected: ['apps/wiki/*', 'packages/content/*', ...SHARED_BUILD_INPUTS].sort(),
+        trigger: { unwatched: [], excluded: [], extra: ['packages/*'] },
       },
     });
   });

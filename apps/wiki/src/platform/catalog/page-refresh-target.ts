@@ -12,8 +12,6 @@ import { z } from 'zod';
 /** The internal route the refresh entrypoint dispatches to; public requests never reach it. */
 export const WIKI_PAGE_REFRESH_ROUTE_PATH = '/api/internal/page-refresh';
 
-/** Builtin character Modal and embed responses reference the entire published catalog. */
-export const WIKI_CATALOG_PIN_CACHE_TAG = 'wiki:catalog-pin';
 export const WIKI_ROOT_LAYOUT_CACHE_TAG = '_N_T_/layout';
 
 /** Beyond this many unrefreshed transitions, a full refresh is cheaper than planning each. */
