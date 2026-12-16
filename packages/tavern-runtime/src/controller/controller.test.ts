@@ -1427,16 +1427,21 @@ describe('Workshop Tavern controller', () => {
     expect(harness.runtimeRefreshes).toHaveLength(1);
     const callCount = harness.adapter.calls.length;
 
+    if (firstOutcome?.type !== 'result') throw new TypeError('Expected apply result');
+    const delivered = structuredClone(firstOutcome.snapshotBytes, { transfer: [firstOutcome.snapshotBytes.buffer] });
     await harness.send(applyMessage);
     const replayedOutcome = harness.emitted.at(-1);
-    if (firstOutcome?.type !== 'result' || replayedOutcome?.type !== 'result') {
+    if (replayedOutcome?.type !== 'result') {
       throw new TypeError('Expected replayed apply outcomes');
     }
     expect(replayedOutcome).toMatchObject({
       sourceSnapshotId: firstOutcome.sourceSnapshotId,
       snapshotId: firstOutcome.snapshotId,
     });
-    expect(replayedOutcome.snapshotBytes).toEqual(firstOutcome.snapshotBytes);
+    expect([...replayedOutcome.snapshotBytes]).toEqual([...delivered]);
+    harness.controller.acknowledgeResult(applyMessage.actionId);
+    await harness.send(applyMessage);
+    expect(harness.emitted.at(-1)).toMatchObject({ type: 'failure', code: 'stale', partial: false });
     expect(harness.adapter.calls).toHaveLength(callCount);
     expect(harness.runtimeRefreshes).toHaveLength(1);
   });
@@ -2789,6 +2794,49 @@ describe('Workshop Tavern controller', () => {
       expect(harness.adapter.calls.filter((call) => call === 'regex')).toHaveLength(3);
       expect(harness.adapter.chatReloads).toHaveLength(3);
     });
+
+    it('delivers and replays the result without waiting for import, then refreshes once', async () => {
+      const harness = createHarness();
+      const snapshot = await capture(harness);
+      const prepared = await prepare(harness, managedRegexPlan(snapshot.snapshotId, [0, 1]));
+      const message = applyPreparedMessage(prepared.previewId, 'action_apply_import_01');
+      const imported = deferred();
+      await harness.controller.handle(
+        message, event => harness.emitted.push(event), () => Effect.promise(() => imported.promise),
+      );
+      expect(harness.emitted.at(-1)).toMatchObject({ type: 'result' });
+      await harness.send(message);
+      expect(harness.adapter.chatReloads).toEqual([]);
+      harness.controller.acknowledgeResult(message.actionId);
+      imported.resolve();
+      await vi.waitFor(() => expect(harness.adapter.chatReloads).toEqual([harness.adapter.state.characterId]));
+    });
+
+    it.each(['dismiss', 'switch chat', 'invalidate'] as const)(
+      'settles the acknowledged Regex refresh on %s before import finishes',
+      async (ending) => {
+        const harness = createHarness();
+        const { controller, adapter } = harness;
+        const snapshot = await capture(harness);
+        const prepared = await prepare(harness, managedRegexPlan(snapshot.snapshotId, [0, 1]));
+        const message = applyPreparedMessage(prepared.previewId, 'action_close_import_01');
+        const finished = deferred();
+        await controller.handle(message, event => harness.emitted.push(event), signal => Effect.withFiber(fiber => {
+          // Wait for the detached refresh to finish even when it should skip repainting.
+          fiber.addObserver(() => finished.resolve());
+          return Effect.callback<void>(resume => {
+            signal.addEventListener('abort', () => resume(Effect.void), { once: true });
+          });
+        }));
+        controller.acknowledgeResult(message.actionId);
+        expect(adapter.chatReloads).toEqual([]);
+        if (ending === 'switch chat') await controller.handleCharacterChange(() => undefined);
+        if (ending !== 'invalidate') controller.onModalDismissed();
+        controller.invalidate();
+        await finished.promise;
+        expect(adapter.chatReloads).toEqual(ending === 'dismiss' ? [adapter.state.characterId] : []);
+      },
+    );
 
     it('does not reload a chat the user changed to during the apply', async () => {
       const harness = createHarness();

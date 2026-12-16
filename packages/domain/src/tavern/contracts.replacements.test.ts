@@ -7,6 +7,7 @@ import {
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   WorkshopTavernUnsupportedPlanError,
+  createWorkshopTavernSnapshotWriter,
   decodeWorkshopTavernSnapshotBytes,
   encodeWorkshopTavernSnapshotBytes,
   encodeWorkshopTavernSnapshotBytesV6,
@@ -590,11 +591,15 @@ describe('snapshot Envelope v7', () => {
       ownerVersion: '5.6.0',
       declarations: [declaration(poolRelease, 'entry-slot-0')],
     }]));
-    const bytes = encodeWorkshopTavernSnapshotBytes(value);
+    const encode = createWorkshopTavernSnapshotWriter(value, measureWorkshopTavernSnapshotBytes(value));
+    const bytes = encode();
 
     expect(written(bytes).schemaVersion).toBe(7);
     expect(decodeWorkshopTavernSnapshotBytes(bytes)).toEqual(value);
     expect(measureWorkshopTavernSnapshotBytes(value)).toBe(bytes.byteLength);
+    const transferred = structuredClone(bytes, { transfer: [bytes.buffer] });
+    value.installation!.replacements.length = 0;
+    expect(encode()).toEqual(transferred);
   });
 
   it.each([

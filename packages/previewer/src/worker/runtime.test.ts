@@ -868,14 +868,10 @@ function createCardBytes(
   return Uint8Array.from(encoder.encode(JSON.stringify({
     data: {
       name: `PRIVATE_CARD_${privateSuffix}`,
-      character_book: {
-        entries: includeCoreEntry ? [{
-          id: 7,
-          comment: 'Core Lore',
-          content: 'official',
-          enabled: true,
-        }] : [],
-      },
+      // SillyTavern omits an empty Worldbook even when the card has installed Regexes.
+      character_book: includeCoreEntry ? {
+        entries: [{ id: 7, comment: 'Core Lore', content: 'official', enabled: true }],
+      } : undefined,
       extensions: {
         regex_scripts: [{
           id: '00000000-0000-4000-8000-000000000001',

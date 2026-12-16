@@ -1102,7 +1102,7 @@ function describeReadbackDifferences(
 }
 
 export function assertFinalReadbackMatchesTarget(
-  prepared: PreparedRecord,
+  prepared: Pick<PreparedRecord, 'targetState' | 'scope'>,
   finalCapture: CaptureRecord,
 ): void {
   if (finalCapture.characterId !== prepared.targetState.characterId) {

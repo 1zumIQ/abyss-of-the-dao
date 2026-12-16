@@ -1,5 +1,7 @@
 import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
+  tavernRegexCardContent,
+  tavernRegexSource,
   workshopTavernRegexSchemaV1,
   workshopTavernRegexSchemaV2,
   type WorkshopTavernRegexV1,
@@ -28,19 +30,6 @@ export { workshopDymodRegexEntrySchemaV1 };
 export const workshopDymodRegexObservableSourceSchemaV1 =
   workshopDymodRegexEntrySchemaV1.strip();
 
-/**
- * Each Workshop placement and the Tavern source flag it sets, in ascending
- * placement order. The forward projection keeps only which flags are set, so
- * the inverse lists each set flag's placement once, in this order.
- */
-const placementSourceFlags = Object.freeze([
-  [1, 'userInput'],
-  [2, 'aiOutput'],
-  [3, 'slashCommand'],
-  [5, 'worldInfo'],
-  [6, 'reasoning'],
-] as const);
-
 function regexFieldsCandidate(
   source: WorkshopDymodRegexEntryV1,
 ) {
@@ -48,10 +37,7 @@ function regexFieldsCandidate(
     findRegex: source.findRegex,
     replaceString: source.replaceString,
     trimStrings: [...source.trimStrings],
-    source: Object.fromEntries(placementSourceFlags.map(([placement, flag]) => [
-      flag,
-      source.placement.includes(placement),
-    ])) as Record<typeof placementSourceFlags[number][1], boolean>,
+    source: tavernRegexSource(source.placement),
     destination: {
       display: source.markdownOnly,
       prompt: source.promptOnly,
@@ -130,18 +116,7 @@ function restoreRegexSource(
     id: parsed.id,
     scriptName: parsed.scriptName,
     disabled: !parsed.enabled,
-    runOnEdit: parsed.runOnEdit,
-    findRegex: parsed.findRegex,
-    trimStrings: [...parsed.trimStrings],
-    replaceString: parsed.replaceString,
-    placement: placementSourceFlags
-      .filter(([, flag]) => parsed.source[flag])
-      .map(([placement]) => placement),
-    substituteRegex: parsed.substituteRegex,
-    minDepth: parsed.minDepth,
-    maxDepth: parsed.maxDepth,
-    markdownOnly: parsed.destination.display,
-    promptOnly: parsed.destination.prompt,
+    ...tavernRegexCardContent(parsed),
   });
   if (!candidate.success) throw new WorkshopTavernOriginalUnrepresentableError('regex');
   const { id: _id, scriptName: _scriptName, enabled: _enabled, ...fields } = parsed;

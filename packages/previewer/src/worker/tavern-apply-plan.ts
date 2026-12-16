@@ -1,3 +1,4 @@
+import { pinnedRegistryLookupV1 } from '@daoyuan/previewer/domain/pinned-registry';
 import {
   isWorkshopTavernEntryInventoryContainedV1,
   isWorkshopTavernEntryInventoryExactV1,
@@ -502,16 +503,17 @@ function createBuiltinCardChanges(
   });
 }
 
+function listedRelease(index: RegistryIndex, packageId: string, version: string) {
+  const lookup = pinnedRegistryLookupV1(index);
+  const pkg = lookup.registryPackage(packageId);
+  return pkg?.availability === 'available' ? lookup.release(pkg, version) : undefined;
+}
+
 function requireAvailableEvidenceRelease(
   input: Pick<TavernPlanBaseInput, 'index'>,
   release: WorkshopTavernPlanReleaseV1,
 ): WorkshopTavernReleaseIdentityV1 {
-  const registryPackage = input.index.packages.find(
-    ({ packageId }) => packageId === release.packageId,
-  );
-  const registryRelease = registryPackage?.availability === 'available'
-    ? registryPackage.releases.find(({ version }) => version === release.version)
-    : undefined;
+  const registryRelease = listedRelease(input.index, release.packageId, release.version);
   const identity: WorkshopTavernReleaseIdentityV1 | null =
     registryRelease?.availability === 'available'
       ? {
@@ -602,14 +604,7 @@ function requireSignedSourceReleaseEvidence(
       recognized.packageId,
     );
   }
-  const registryPackage = input.index.packages.find(
-    (pkg) => pkg.packageId === recognized.packageId,
-  );
-  const registryRelease = registryPackage?.availability === 'available'
-    ? registryPackage.releases.find(
-        ({ version }) => version === recognized.version,
-      )
-    : undefined;
+  const registryRelease = listedRelease(input.index, recognized.packageId, recognized.version);
   const hydrated = documents.get(workshopTavernReleaseCoordinateKeyV1(
     recognized.packageId,
     recognized.version,
@@ -712,14 +707,10 @@ export function createSourcePackages(
   const installedByPackageId = installedPackageLookup(input.snapshot);
 
   for (const installed of installation?.packages ?? []) {
-    const registryPackage = input.index.packages.find(
-      ({ packageId }) => packageId === installed.packageId,
-    );
+    const lookup = pinnedRegistryLookupV1(input.index);
+    const registryPackage = lookup.registryPackage(installed.packageId);
     const withdrawn = registryPackage?.availability === 'withdrawn'
-      && registryPackage.releases.some((release) => (
-        release.version === installed.version
-        && release.artifact.sha256 === installed.artifactSha256
-      ));
+      && lookup.release(registryPackage, installed.version)?.artifact.sha256 === installed.artifactSha256;
     if (!withdrawn) continue;
     if (!isWorkshopTavernLedgerPackageInventoryExactV1(
       input.snapshot,
@@ -993,12 +984,7 @@ function createTargetPackage(
       proposed.id,
     );
   }
-  const registryPackage = input.index.packages.find(({ packageId }) => packageId === proposed.id);
-  const indexRelease = registryPackage?.availability === 'available'
-    ? registryPackage.releases.find(
-        ({ version }) => version === proposed.version,
-      )
-    : undefined;
+  const indexRelease = listedRelease(input.index, proposed.id, proposed.version);
   const hydrated = input.evidenceClosure?.releases.find(({ packageId, version }) => (
     packageId === proposed.id && version === proposed.version
   ));

@@ -13,10 +13,7 @@ import type { WorkshopTavernObservableEntryV2, WorkshopTavernRegexV1 } from '@da
 import type { WorkshopTavernSignedMarkerEntryV1 } from '@daoyuan/rules/tavern-apply';
 
 import type { LocalJsonObject } from '@daoyuan/previewer/domain/bounded-json';
-import type {
-  LocalEntryContentIdentityV1,
-  LocalSnapshotV1,
-} from '@daoyuan/previewer/domain/local-snapshot';
+import type { LocalEntryContentIdentityV1, LocalSnapshotV1 } from '@daoyuan/previewer/domain/local-snapshot';
 
 /** The native body a signed release entry of each kind controls. */
 type PreviewerEntryBodies = Readonly<{
@@ -82,19 +79,6 @@ type ManagedSourceMarker = NonNullable<
   | CapturedTavern['scriptSources'][number]['managed']
 >;
 
-/** The card records of a local snapshot, by source array. */
-type PreviewerCardRecords = Readonly<{
-  worldbooks: readonly unknown[];
-  regexes: readonly unknown[];
-}>;
-
-/** A local record of an installed entry, with its projected switch and identity. */
-type PreviewerLocatedSource = Readonly<{
-  raw: LocalJsonObject;
-  enabled: boolean | null;
-  contentIdentity: LocalEntryContentIdentityV1 | null;
-}>;
-
 /**
  * Where installed entries are observed in a card file or Tavern capture: the
  * Tavern collection of their kind's order group. Worldbook and character
@@ -103,17 +87,8 @@ type PreviewerLocatedSource = Readonly<{
 export type PreviewerEntrySource = Readonly<{
   kind: WorkshopEntryOrderGroup;
   projections(snapshot: LocalSnapshotV1): readonly LocalSourceProjection[];
-  /**
-   * The card records and field holding a release marker. A script carries no
-   * marker, so only a captured Ledger proves it.
-   */
-  marker: Readonly<{ records: keyof PreviewerCardRecords; field: 'comment' | 'scriptName' }> | null;
-  /** The local record at a source index; null when it is absent or not a record. */
-  locate(
-    snapshot: LocalSnapshotV1,
-    sourceIndex: number,
-    cardRecords: () => PreviewerCardRecords,
-  ): PreviewerLocatedSource | null;
+  /** A script has no marker. Only a captured Ledger proves it. */
+  markerField: 'comment' | 'scriptName' | null;
   /** The managed marker a Tavern capture recorded for a source, with its placement checks. */
   managed(snapshot: LocalSnapshotV1, sourceIndex: number): Readonly<{
     marker: ManagedSourceMarker;

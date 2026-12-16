@@ -1,3 +1,4 @@
+import { pinnedRegistryLookupV1 } from '@daoyuan/previewer/domain/pinned-registry';
 import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import { DAOYUAN_CORE_ID } from '@daoyuan/domain/entry-patch';
 import { registryReleaseRuntimeEntryCount } from '@daoyuan/domain/registry/snapshot';
@@ -237,41 +238,25 @@ function resolvePackageIntentAction(
   direction: WorkshopPreviewPackageIntentDirection;
 }> | null {
   const registry = requireWorkshopPreviewRegistry(context.registry);
-  const pkg = registry.index.current.packages.find(
-    (candidate) => candidate.packageId === request.packageId,
-  );
+  const lookup = pinnedRegistryLookupV1(registry.index.current);
+  const pkg = lookup.registryPackage(request.packageId);
   if (!pkg) throw new PackageSelectionError();
-  if (pkg.availability === 'available' && (request.intent.operation === 'add-unlocked' || request.intent.operation === 'pin')) {
-    const requestedVersion = request.intent.operation === 'pin' ? request.intent.version : null;
-    const candidates = pkg.releases.filter(release => release.availability === 'available' && (requestedVersion === null || release.version === requestedVersion));
-    if (candidates.length > 0 && candidates.every(release => registryReleaseRuntimeEntryCount(release.counts) === 0)) throw new PresetOnlyPackageSelectionError();
+  const pinnedRelease = request.intent.operation === 'pin' && pkg.availability === 'available'
+    ? lookup.release(pkg, request.intent.version)
+    : undefined;
+  if (request.intent.operation === 'pin' || request.intent.operation === 'add-unlocked') {
+    if (pkg.availability !== 'available') throw new PackageSelectionError();
+    const candidates = request.intent.operation === 'pin'
+      ? (pinnedRelease?.availability === 'available' ? [pinnedRelease] : [])
+      : pkg.releases.filter(release => release.availability === 'available');
+    if (!candidates.length) throw new PackageSelectionError();
+    if (candidates.every(release => registryReleaseRuntimeEntryCount(release.counts) === 0)) {
+      throw new PresetOnlyPackageSelectionError();
+    }
   }
   // The request and the pinned Index decode the same package ID.
   const packageType = workshopPackageTypeOf(pkg.packageId);
   if (packageType === undefined) throw new TypeError('Expected a decoded package ID');
-  if (
-    request.intent.operation === 'add-unlocked'
-    && (
-      pkg.availability !== 'available'
-      || !pkg.releases.some(({ availability }) => availability === 'available')
-    )
-  ) {
-    throw new PackageSelectionError();
-  }
-  const pinVersion = request.intent.operation === 'pin'
-    ? request.intent.version
-    : null;
-  const pinnedRelease = pinVersion !== null && pkg.availability === 'available'
-    ? pkg.releases.find((release) => (
-        release.version === pinVersion
-        && release.availability === 'available'
-      ))
-    : null;
-  if (request.intent.operation === 'pin') {
-    if (pkg.availability !== 'available' || !pinnedRelease) {
-      throw new PackageSelectionError();
-    }
-  }
 
   const proposal = context.proposalState ?? createLocalPreviewProposalStateV1(
     context.actualState,
