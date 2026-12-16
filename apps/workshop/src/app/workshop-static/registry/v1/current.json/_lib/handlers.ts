@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { matchesIfNoneMatch } from '@/platform/http/if-none-match';
+import { matchesIfNoneMatch } from '@daoyuan/cache/if-none-match';
 
 import { createHash } from 'node:crypto';
 

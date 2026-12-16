@@ -97,7 +97,7 @@ describe('Applause ranking cache', () => {
       {
         name: 'applause-weekly-rankings',
         tags: ['applause-rankings:v2:preview', 'applause-rankings:v2:preview:weekly'],
-        ttl: 11,
+        ttl: 296,
       },
     );
     expect(runtime.set).toHaveBeenCalledWith(
@@ -109,7 +109,7 @@ describe('Applause ranking cache', () => {
       {
         name: 'applause-full-rankings',
         tags: ['applause-rankings:v2:preview', 'applause-rankings:v2:preview:full'],
-        ttl: 11,
+        ttl: 296,
       },
     );
     for (const identity of [
@@ -146,7 +146,7 @@ describe('Applause ranking cache', () => {
     await cache.setFull(full);
     await cache.setWeekly(weekly);
     expect(runtime.set.mock.calls[0][2]).toEqual(expect.objectContaining({ ttl: 5 }));
-    expect(runtime.set.mock.calls[1][2]).toEqual(expect.objectContaining({ ttl: 11 }));
+    expect(runtime.set.mock.calls[1][2]).toEqual(expect.objectContaining({ ttl: 296 }));
   });
 
   it('parses typed DTOs and treats null, malformed, mismatched, and expired values as misses', async () => {
@@ -206,7 +206,7 @@ describe('Applause ranking cache', () => {
     const cache = createApplauseRankingCache({
       environment: 'development',
       cache: runtime.boundary,
-      now: () => AS_OF_MS + 10_500,
+      now: () => AS_OF_MS + 295_500,
     });
 
     await cache.setWeekly(weeklySnapshot());

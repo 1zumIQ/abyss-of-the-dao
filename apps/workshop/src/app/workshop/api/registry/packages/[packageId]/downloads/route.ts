@@ -3,7 +3,7 @@ import {
 } from '../../../_lib/download-ranking-runtime-handler';
 
 export const runtime = 'nodejs';
-export const dynamic = 'auto';
+export const dynamic = 'force-dynamic';
 
 type PackageDownloadCountRouteContext = Readonly<{
   params: Promise<Readonly<{ packageId: string }>>;

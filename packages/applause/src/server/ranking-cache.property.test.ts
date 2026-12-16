@@ -14,7 +14,8 @@ import {
 import { getBeijingPeriods } from '@daoyuan/applause/domain';
 import { ACTIVE_APPLAUSE_CHARACTERS } from '@daoyuan/content/character/registry';
 
-import { createApplauseRankingCache, getApplauseRankingSharedMaxAgeSeconds } from './ranking-cache';
+import { liveStatsTtlSeconds } from '@daoyuan/cache/live-stats';
+import { createApplauseRankingCache } from './ranking-cache';
 
 function fullSnapshot(asOfMs: number): ApplauseRankingResponse {
   return {
@@ -34,16 +35,16 @@ const instantArb = fc.integer({ min: Date.UTC(2025, 0, 1), max: Date.UTC(2030, 0
 describe('Applause ranking shared freshness', () => {
   it('shares whole seconds that end, with delivery headroom, inside both the snapshot and the full-chain budget', () => {
     fc.assert(
-      fc.property(instantArb, fc.integer({ min: -60_000, max: 60_000 }), (nowMs, remainingMs) => {
+      fc.property(instantArb, fc.integer({ min: -60_000, max: 360_000 }), (nowMs, remainingMs) => {
         const freshUntilMs = nowMs + remainingMs;
-        const seconds = getApplauseRankingSharedMaxAgeSeconds(freshUntilMs, nowMs);
+        const seconds = liveStatsTtlSeconds(freshUntilMs, nowMs);
         const budgetMs = Math.min(remainingMs, APPLAUSE_FULL_CHAIN_FRESH_MS) - APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS;
         expect(Number.isSafeInteger(seconds) && seconds >= 0).toBe(true);
         // Never past the budget, and the longest whole-second lifetime within it.
         if (seconds > 0) expect(seconds * 1_000).toBeLessThanOrEqual(budgetMs);
         expect((seconds + 1) * 1_000).toBeGreaterThan(budgetMs);
         // A later response never shares longer.
-        expect(getApplauseRankingSharedMaxAgeSeconds(freshUntilMs, nowMs + 1)).toBeLessThanOrEqual(seconds);
+        expect(liveStatsTtlSeconds(freshUntilMs, nowMs + 1)).toBeLessThanOrEqual(seconds);
       }),
       { numRuns: 300, seed: 20261218 },
     );

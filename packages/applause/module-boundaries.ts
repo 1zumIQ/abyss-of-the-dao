@@ -46,13 +46,14 @@ export default {
       'i18n.react',
       'shared-auth.contracts',
     ],
-    'applause.protocol': ['content.character.registry', 'applause.domain'],
+    'applause.protocol': ['cache.live-stats', 'content.character.registry', 'applause.domain'],
     'applause.rank-badge': ['applause.domain', 'i18n.core'],
     'applause.server': [
       'applause.application',
       'applause.domain',
       'applause.protocol',
       'cache.contracts',
+      'cache.live-stats',
       'content.character.domain',
       'content.character.registry',
       'effect-kit.ports',
@@ -93,6 +94,7 @@ export default {
     'applause.application': ['applause.domain'],
     'applause.server.redis.scripts': ['applause.domain'],
     'applause.server.http': [
+      'cache.stats-response',
       'applause.application',
       'applause.domain',
       'applause.protocol',
