@@ -17,8 +17,7 @@ import { workshopEntryDefaultEnabled } from '@daoyuan/domain/entry-content/facts
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
   prePublicationPackageCandidateSchemaV1,
-  resolvePrePublicationCandidate,
-  type PrePublicationPackageCandidateV1,
+  resolveParsedPrePublicationCandidate,
   type PrePublicationCandidateResolutionV1,
 } from '@daoyuan/domain/resolution';
 import type { ResolverIssueV1 } from '@daoyuan/domain/resolution/contracts';
@@ -79,7 +78,7 @@ function projectDraftVersion(
 function parseResolutionCandidate(
   source: CurrentDraftSource,
   version: string,
-): PrePublicationPackageCandidateV1 {
+) {
   return prePublicationPackageCandidateSchemaV1.parse({
     id: source.packageId,
     type: source.packageType,
@@ -146,7 +145,7 @@ export function readDraftResolutionPreview(
     if (!source || !canReadCurrentDraft(actor, source)) return null;
 
     const version = projectDraftVersion(source.draft.version);
-    let candidate: PrePublicationPackageCandidateV1;
+    let candidate: ReturnType<typeof parseResolutionCandidate>;
     try {
       // The placeholder exists only to let the authoritative resolver inspect
       // the dependency graph while an author is between valid version values.
@@ -161,7 +160,7 @@ export function readDraftResolutionPreview(
     } catch (error) {
       throw new WorkshopDraftResolutionPreviewError({ cause: error });
     }
-    const rawResolution = resolvePrePublicationCandidate(
+    const rawResolution = resolveParsedPrePublicationCandidate(
       candidate,
       (yield* awaitPort(loadTrustedCatalog(transaction))),
     );
