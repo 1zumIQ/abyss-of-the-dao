@@ -299,7 +299,7 @@
           "class_name": "WorkshopScriptReviewSandbox",
           "scheduling_policy": "durable_object",
           "images": {
-            "script-review": { "image": "registry.cloudflare.com/b6b67d619b10f984642b2391e7e15d3e/daoyuan-workshop-script-review@sha256:f28cd40713de99f604975cc55bdb400bf249097e6523a9357014fdada95f7598" }
+            "script-review": { "image": "registry.cloudflare.com/b6b67d619b10f984642b2391e7e15d3e/daoyuan-workshop-script-review@sha256:57e2119a9695566eb44396bbf3a61179b19510f67cb1b2752a67acac0c629447" }
           }
         }
       ],
@@ -503,7 +503,7 @@
           "class_name": "WorkshopScriptReviewSandbox",
           "scheduling_policy": "durable_object",
           "images": {
-            "script-review": { "image": "registry.cloudflare.com/b6b67d619b10f984642b2391e7e15d3e/daoyuan-workshop-script-review@sha256:f28cd40713de99f604975cc55bdb400bf249097e6523a9357014fdada95f7598" }
+            "script-review": { "image": "registry.cloudflare.com/b6b67d619b10f984642b2391e7e15d3e/daoyuan-workshop-script-review@sha256:57e2119a9695566eb44396bbf3a61179b19510f67cb1b2752a67acac0c629447" }
           }
         }
       ],
