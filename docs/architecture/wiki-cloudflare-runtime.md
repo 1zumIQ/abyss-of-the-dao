@@ -63,6 +63,23 @@ The existing completed-response admission, private/dynamic vetoes, locale identi
 tagging and ISR regeneration remain authoritative. Other routes retain vinext's
 contextual-slot cache restrictions. No application-owned cache is added.
 
+A canonical App page's document and RSC payload are two stored parts. The
+`@vinext/cloudflare` adapter captures the other part from the render that
+stores the requested one (`putOtherPagePart`), so a document miss also stores
+the RSC payload an in-app navigation to that page later reads, and the reverse.
+The second part costs one R2 write and its metadata calls, never a second
+render. Admission stays paired
+([#1256](https://github.com/1zumIQ/abyss-of-the-dao/issues/1256)): storing
+only the requested part would turn each first in-app navigation after a
+document visit (and each first reload after a navigation) into a full render
+with its Dataset reads. A bulk document traversal on 2026-12-14 made about
+4,300 publications whose second part a crawler never reads, roughly $0.02 a
+day of R2 Class A writes. Workshop Lore pages made 3,898 of its 8,613
+publication calls; since #1249 those pages stay stored across unrelated
+Lore directory and search changes, so fewer of them are filled again. Revisit admission only with a measurement of how often the second part
+is read before invalidation or a version switch, separating first fills,
+later hits and refills after a purge.
+
 ### 6.1 Image delivery
 
 UI imports a neutral image adapter: Unpic responsive URL plus the Wiki endpoint/IMAGES binding/Workers Cache. Wiki and Workshop share the size candidates and URL protocol through `@daoyuan/ui/image/cloudflare`. Only immutable Catalog source mappings and canonical published Workshop release-image paths are transformable; no arbitrary URL proxy. Validate canonical source/size/format bounds before I/O and key cache by actual source/transform identity. Configured source origins, the image endpoint and platform transform/cache binding stay in Wiki. Catalog images use `DAOYUAN_ASSET_ORIGIN`; published Workshop images use `DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN`, declared separately for Production and Preview in Wiki's Wrangler configuration. Draft/private images retain their authenticated delivery and never enter this public cache. Content/Data own Catalog image identity and deterministic source facts; Wiki browsing owns thumbnail prewarm state and selection behavior. Modal thumbnail prewarm is in `apps/wiki/src/features/modal` over the bound adapter's image requests, not a provider concern. Optimized bytes never alter canonical object/hash identity. Reject untrusted origins/paths/query/unsupported dimensions and preserve safe fallback/accessibility.

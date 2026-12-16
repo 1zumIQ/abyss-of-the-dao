@@ -135,6 +135,51 @@ has three steps. This workflow applies them as follows.
 No scheduler runs this workflow. Add one only after a demonstrated operational
 need.
 
+## Pending tombstones of a superseded version
+
+A purge queues tombstones on the `CacheMetadata` object of the version that
+ran it, and that object's alarm keeps writing them to the version's own prefix
+after a deployment moves traffic away: it runs the newest code but drains the
+queue it holds. On 2026-12-14 a builtin publication's purge on `0e6f934a`
+kept writing eight-byte markers under that prefix through two later
+deployments, about 22,857 successful PUTs over an hour, the last at 10:49:19
+UTC, while the retried refresh ran on the new version
+([#1255](https://github.com/1zumIQ/abyss-of-the-dao/issues/1255)).
+
+The decision is to keep draining until the queue is empty. A traffic switch
+does not end what the old version can still serve:
+
+- **Rollback.** The version stays `rollback-protected` (above). A rollback
+  serves its prefix again, and only the tombstones keep the purged pages from
+  returning there.
+- **Preview URLs and requests in flight.** Both apps keep `preview_urls: true`,
+  and requests that started before the switch finish on the old version
+  within the one-hour reservation window. Each still reads and refills that
+  prefix.
+- **Revision fencing.** A tombstone replaces the object's revision prefix, so
+  a render that started before the purge loses its conditional write instead
+  of publishing old content.
+- **Edge scope.** The drain's edge purges use `runtime-cache-<key-hash>` tags,
+  which every version's edge copies carry (above), so dropping queued work
+  would also drop edge invalidation the old version requested.
+
+The drain ends by itself, and its cost is small: 22,857 Class A operations
+cost about $0.10 at R2's $4.50 per million, and each marker stores eight
+bytes. The point where the remaining work stops mattering is the prefix's
+retirement, not the switch: once this runbook classifies the version
+`retired`, apply deletes its whole prefix, tombstones included, and an
+unfinished drain only rewrites objects that are deleted again. Ending a drain
+earlier would need a reproduction of a deployment during a partly settled
+purge that shows no resurrection after a rollback and no lost edge work;
+nothing is changed until then.
+
+To measure a drain, query R2 Analytics for the `CACHE_BODIES` bucket:
+successful `PutObject` grouped by second and object name, counting objects
+whose `sum.responseObjectSize` equals `8 × sum.requests` as markers, and
+attribute them to a prefix by the object name's version segment. Workers
+Logs of the `CacheMetadata` alarm give the running script version. Totals are
+estimates under [adaptive sampling](https://developers.cloudflare.com/analytics/graphql-api/sampling/).
+
 ## Verification
 
 `tooling/response-store` tests seed a local Miniflare R2 bucket with active,
