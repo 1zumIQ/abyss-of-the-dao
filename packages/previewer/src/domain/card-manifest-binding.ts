@@ -539,35 +539,21 @@ function hasExactMembers(
     && expected.every((entryId) => actual.includes(entryId));
 }
 
-function bindRegexImplementationGroups(input: Readonly<{
-  manifest: CardManifestDataV1;
-  sourceBindings: readonly LocalManagedEntryBindingV1[];
-  regexCandidates: readonly LocalSourceCandidate[];
-}>): Readonly<{
-  entries: readonly LocalManagedEntryBindingV1[];
-  groups: readonly LocalRegexImplementationGroupBindingV1[];
-  diagnostics: readonly LocalCardManifestBindingDiagnostic[];
-}> {
-  const definitions = new Map(input.manifest.entries.map((entry) => (
+export function reviewedRegexImplementation(manifest: CardManifestDataV1) {
+  const definitions = new Map(manifest.entries.map((entry) => (
     [entry.entryId, entry] as const
   )));
-  const bindings = new Map(input.sourceBindings.map((entry) => (
-    [entry.entryId, entry] as const
-  )));
-  const candidates = new Map(input.regexCandidates.map((candidate) => (
-    [candidate.sourceIndex, candidate] as const
-  )));
-  const owners = entryOwners(input.manifest);
+  const owners = entryOwners(manifest);
   const reviewed = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT;
   const sourceComponentId = reviewed.componentIds.legacy;
   const generatedComponentId = reviewed.componentIds.workshop;
-  const sourceComponent = input.manifest.components.find(
+  const sourceComponent = manifest.components.find(
     ({ id }) => id === sourceComponentId,
   );
-  const generatedComponent = input.manifest.components.find(
+  const generatedComponent = manifest.components.find(
     ({ id }) => id === generatedComponentId,
   );
-  const generatedDefinitions = input.manifest.entries.filter(
+  const generatedDefinitions = manifest.entries.filter(
     (entry): entry is BuildGeneratedRegexDefinitionV1 => (
       entry.provenance === 'build-generated'
     ),
@@ -575,35 +561,25 @@ function bindRegexImplementationGroups(input: Readonly<{
   const hasImplementationSurface = generatedDefinitions.length > 0
     || sourceComponent !== undefined
     || generatedComponent !== undefined;
-  if (!hasImplementationSurface) {
-    return Object.freeze({
-      entries: input.sourceBindings,
-      groups: Object.freeze([]),
-      diagnostics: Object.freeze([]),
-    });
-  }
-
+  if (!hasImplementationSurface) return null;
   const pairs: Array<Readonly<{
     source: SourceBackedReplacementRegexDefinitionV1;
     generated: BuildGeneratedRegexDefinitionV1;
-    sourceBinding: LocalManagedEntryBindingV1;
     slotIndex: number;
   }>> = [];
   for (const [slotIndex, relation] of reviewed.members.entries()) {
     const source = definitions.get(relation.sourceEntryId);
     const generated = definitions.get(relation.generatedEntryId);
-    const sourceBinding = bindings.get(relation.sourceEntryId);
     if (
       source?.provenance !== 'source-backed'
       || source.kind !== 'regex'
       || !isReplacementSourceRegex(source)
       || generated?.provenance !== 'build-generated'
       || generated.derivedFromEntryId !== relation.sourceEntryId
-      || !sourceBinding
     ) {
       continue;
     }
-    pairs.push({ source, generated, sourceBinding, slotIndex });
+    pairs.push({ source, generated, slotIndex });
   }
 
   const reviewedSourceEntryIds = reviewed.members.map(({ sourceEntryId }) => (
@@ -627,6 +603,42 @@ function bindRegexImplementationGroups(input: Readonly<{
       && owners.get(generatedEntryId)?.[0] === generatedComponentId
     ))
     && pairs.length === reviewed.members.length;
+
+  return { pairs, structureIsExact };
+}
+
+function bindRegexImplementationGroups(input: Readonly<{
+  manifest: CardManifestDataV1;
+  sourceBindings: readonly LocalManagedEntryBindingV1[];
+  regexCandidates: readonly LocalSourceCandidate[];
+}>): Readonly<{
+  entries: readonly LocalManagedEntryBindingV1[];
+  groups: readonly LocalRegexImplementationGroupBindingV1[];
+  diagnostics: readonly LocalCardManifestBindingDiagnostic[];
+}> {
+  const reviewed = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT;
+  const sourceComponentId = reviewed.componentIds.legacy;
+  const generatedComponentId = reviewed.componentIds.workshop;
+  const implementation = reviewedRegexImplementation(input.manifest);
+  if (!implementation) {
+    return Object.freeze({
+      entries: input.sourceBindings,
+      groups: Object.freeze([]),
+      diagnostics: Object.freeze([]),
+    });
+  }
+
+  const bindings = new Map(input.sourceBindings.map((entry) => (
+    [entry.entryId, entry] as const
+  )));
+  const candidates = new Map(input.regexCandidates.map((candidate) => (
+    [candidate.sourceIndex, candidate] as const
+  )));
+  const pairs = implementation.pairs.flatMap((pair) => {
+    const sourceBinding = bindings.get(pair.source.entryId);
+    return sourceBinding ? [{ ...pair, sourceBinding }] : [];
+  });
+  const structureIsExact = implementation.structureIsExact && pairs.length === reviewed.members.length;
 
   const implementationBindings = new Map<BuiltinEntryId, LocalManagedEntryBindingV1>();
   const members = pairs.map((pair): LocalRegexImplementationMemberBindingV1 => {

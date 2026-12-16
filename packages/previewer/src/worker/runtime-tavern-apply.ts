@@ -101,6 +101,7 @@ export function respondToTavernApplyRequest(
         recognition,
         evidenceClosure: state.evidenceClosure,
         removePackageIds: capability.removePackageIds,
+        packageContent: state.packageContent,
       });
     } else {
       const input = proposalPlanInput(state);

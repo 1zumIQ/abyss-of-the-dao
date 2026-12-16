@@ -308,10 +308,13 @@ function observedWorldbookEntry(
   return { ...projectWorkshopDymodWorldbookToTavernV2(content, name, enabled), uid };
 }
 
-type MarkerSourceVectorInputV1 = WorkshopTavernMarkerSourceInputV1<
+type MarkerSourceVectorInputV1 = Omit<WorkshopTavernMarkerSourceInputV1<
   WorkshopTavernObservedRegexV1,
   WorkshopTavernObservedWorldbookEntryV2
->;
+>, 'regexByMarker' | 'worldbookByMarker'> & Readonly<{
+  observedRegexes: readonly WorkshopTavernObservedRegexV1[];
+  observedWorldbookEntries: readonly WorkshopTavernObservedWorldbookEntryV2[];
+}>;
 
 const markerRegex: MarkerSourceVectorInputV1 = Object.freeze({
   release,
