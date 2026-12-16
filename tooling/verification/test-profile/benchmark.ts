@@ -33,7 +33,7 @@ const comparison = compatible
   : base ? 'Absolute samples only. The base lacks this benchmark or uses another Playwright version.' : 'Absolute samples only. No base supplied.';
 const build = 'Wiki Preview bundle on local Wrangler and Registry production React fixture';
 const host = {
-  runner: process.env.RUNNER_NAME?.startsWith('jog-') ? 'Jog' : process.env.CI ? 'CI' : 'local',
+  runner: process.env.RUNNER_ENVIRONMENT ?? (process.env.CI ? 'CI' : 'local'),
   platform: `${process.platform} ${process.arch}`, node: process.version, cpu: cpus()[0]?.model,
   cores: availableParallelism(), build,
 };

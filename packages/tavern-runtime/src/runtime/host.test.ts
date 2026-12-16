@@ -605,6 +605,8 @@ function nextRawMutationTerminal(childPort: FakeMessagePort): Promise<Readonly<{
 function deferControllerMutation(
   terminal: 'result' | 'partial-failure' | 'maintenance-result' = 'result',
 ) {
+  vi.spyOn(workshopController.WorkshopTavernController.prototype, 'resultWriter')
+    .mockReturnValue(() => new Uint8Array([1]));
   let finishMutation: (() => void) | null = null;
   let invalidateSession: (() => void) | null = null;
   const handle = vi.spyOn(

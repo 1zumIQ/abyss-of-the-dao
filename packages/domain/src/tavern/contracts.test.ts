@@ -389,8 +389,8 @@ describe('Workshop Tavern protocol codecs', () => {
     )))).toContainEqual(zodIssue(['data', 'coverage'], 'unrecognized_keys', { keys: ['characterScripts', 'scriptExecution'] }));
     expect(zodIssuesThrownBy(() => decodeWorkshopTavernSnapshotBytes(new TextEncoder().encode(
       JSON.stringify({ schemaVersion: 8, data: current }),
-    )))).toContainEqual(zodIssue(['schemaVersion'], 'invalid_value', { values: [7] }));
-    // Non-canonical bytes fail before the schema reads them (a TypeError, not a ZodError).
+    )))).toContainEqual(zodIssue(['schemaVersion'], 'invalid_union', { discriminator: 'schemaVersion' }));
+    // Whitespace preserves the decoded shape but fails canonical comparison.
     expect(() => decodeWorkshopTavernSnapshotBytes(new TextEncoder().encode(
       ` ${new TextDecoder().decode(v3Bytes)}`,
     ))).toThrow(TypeError);
@@ -2034,7 +2034,10 @@ describe('Workshop Tavern protocol codecs', () => {
     });
     const bytes = encodeWorkshopTavernSnapshotBytesV1(snapshot);
     expect(decodeWorkshopTavernSnapshotBytesV1(bytes)).toEqual(snapshot);
-    // Non-canonical bytes fail before the schema reads them (a TypeError, not a ZodError).
+    // Preserve the historical UTF-8 BOM handling even for a view into a larger buffer.
+    const framed = Uint8Array.of(0, 0xef, 0xbb, 0xbf, ...bytes, 0);
+    expect(decodeWorkshopTavernSnapshotBytesV1(framed.subarray(1, -1))).toEqual(snapshot);
+    // Whitespace preserves the decoded shape but fails canonical comparison.
     expect(() => decodeWorkshopTavernSnapshotBytesV1(
       new TextEncoder().encode(` ${new TextDecoder().decode(bytes)}`),
     )).toThrow(TypeError);

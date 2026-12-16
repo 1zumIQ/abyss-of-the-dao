@@ -157,7 +157,7 @@ function relationMaps(
 ): RelationMaps | null {
   // The core relates to nothing; only packages declare relations.
   if (node.version === null || node.kind !== 'package') return null;
-  const lookup = pinnedRegistryLookupV1(index);
+  const lookup = pinnedRegistryLookupV1(index.current);
   const registryPackage = lookup.registryPackage(node.id);
   const release = registryPackage && lookup.release(registryPackage, node.version);
   return release ? normalizeReleaseRelations(release) : null;

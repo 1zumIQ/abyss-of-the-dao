@@ -701,6 +701,7 @@ export class WorkshopPreviewSession {
 
   importTavernSnapshot(
     snapshot: Readonly<{ snapshotId: string; snapshotBytes: Uint8Array }>,
+    onImported?: () => void,
   ): Promise<WorkshopPreviewWorkerViewState> {
     return runPromise(Effect.suspend(() => {
       const importGeneration = this.#supersedePendingCardImports();
@@ -713,6 +714,8 @@ export class WorkshopPreviewSession {
           snapshotId: snapshot.snapshotId,
           snapshotBytes: snapshot.snapshotBytes,
         });
+        // Release chat repaint before release-document downloads and proposal solving.
+        onImported?.();
         return yield* this.#reconcileImport(importGeneration, state, (next) => {
           stage = next;
         });

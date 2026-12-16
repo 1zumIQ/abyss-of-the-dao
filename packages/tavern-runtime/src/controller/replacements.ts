@@ -356,7 +356,7 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
     || plan.target.packages.some(({ release }) => release.packageId === WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId);
   const card = needsCard && input.coreCardSource !== null
     ? yield* input.coreCardSource.resolve({
-        cardName: capture.snapshot.cardName,
+        cardName: capture.state.cardName,
         targetIds: new Set(plan.target.replacements.filter(({ target }) => isCoreTarget(target)).map(({ target }) => target.entryId)),
       })
     : null;

@@ -11,7 +11,7 @@ import {
 import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 
-import type { VerifiedPinnedRegistryIndexV1 } from './pinned-registry';
+import { pinnedRegistryLookupV1, type VerifiedPinnedRegistryIndexV1 } from './pinned-registry';
 
 /**
  * The one closure budget a preview verifies. It derives from the Tavern host
@@ -172,13 +172,14 @@ function resolveSelections(
 
   const hydratable: HydratableSelection[] = [];
   const withdrawn: WithdrawnReleaseDocumentGapV1[] = [];
+  const lookup = pinnedRegistryLookupV1(index);
   let resolvedCount = 0;
   for (const pkg of index.packages) {
     const selection = selectedByPackageId.get(pkg.packageId);
     if (!selection) continue;
 
     if (pkg.availability === 'withdrawn') {
-      const release = pkg.releases.find(({ version }) => version === selection.version);
+      const release = lookup.release(pkg, selection.version);
       if (!release) fail('selection-not-in-snapshot');
       resolvedCount += 1;
       withdrawn.push(Object.freeze({
@@ -189,7 +190,7 @@ function resolveSelections(
       continue;
     }
 
-    const release = pkg.releases.find(({ version }) => version === selection.version);
+    const release = lookup.release(pkg, selection.version);
     if (!release) fail('selection-not-in-snapshot');
     resolvedCount += 1;
     hydratable.push(Object.freeze({

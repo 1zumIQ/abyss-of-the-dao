@@ -1,3 +1,4 @@
+import { pinnedRegistryLookupV1 } from '@daoyuan/previewer/domain/pinned-registry';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 import type { LocalCardManifestBindingV1 } from '@daoyuan/previewer/domain/card-manifest-binding';
@@ -157,22 +158,13 @@ export class WorkshopPreviewReleaseDocuments<Proposal> {
     const { registry, selections } = input;
     const verified = verifiedReleaseKeys(this.#verified, registry);
     const resources: PendingReleaseDocumentResource[] = [];
+    const lookup = pinnedRegistryLookupV1(registry.index.current);
     for (const selection of selections) {
       if (verified.has(releaseKey(selection))) continue;
-      const pkg = registry.index.current.packages.find(
-        (candidate) => candidate.packageId === selection.packageId,
-      );
-      if (!pkg) throw new PackageSelectionError();
-      if (pkg.availability === 'withdrawn') {
-        if (!pkg.releases.some(({ version }) => version === selection.version)) {
-          throw new PackageSelectionError();
-        }
-        continue;
-      }
-      const release = pkg?.releases.find(
-        (candidate) => candidate.version === selection.version,
-      );
+      const pkg = lookup.registryPackage(selection.packageId);
+      const release = pkg && lookup.release(pkg, selection.version);
       if (!release) throw new PackageSelectionError();
+      if (!('releaseDocument' in release)) continue;
       resources.push(Object.freeze({
         packageId: selection.packageId,
         version: selection.version,

@@ -168,6 +168,7 @@ type WorkshopPreviewWorkerRuntimeOptions = Readonly<{
   now?: () => number;
   timer?: WorkshopPreviewWorkerTimer;
   hooks?: WorkshopPreviewWorkerAnalysisHooksV1;
+  ownsTransfers?: boolean;
 }>;
 
 export class WorkshopPreviewWorkerRuntime {
@@ -178,6 +179,7 @@ export class WorkshopPreviewWorkerRuntime {
   readonly #readCoreOriginals: WorkshopPreviewCoreOriginalsReader | null;
   readonly #now: () => number;
   readonly #hooks: WorkshopPreviewWorkerAnalysisHooksV1;
+  readonly #ownsTransfers: boolean;
   readonly #expiry: WorkshopPreviewSnapshotExpiry;
 
   #disposed = false;
@@ -224,6 +226,7 @@ export class WorkshopPreviewWorkerRuntime {
     this.#tavernApplyPreflight = new WorkshopTavernApplyPreflight(options.reportFailure);
     this.#now = options.now ?? Date.now;
     this.#hooks = options.hooks ?? Object.freeze({});
+    this.#ownsTransfers = options.ownsTransfers === true;
     this.#expiry = new WorkshopPreviewSnapshotExpiry({
       now: this.#now,
       timer: options.timer,
@@ -550,9 +553,16 @@ export class WorkshopPreviewWorkerRuntime {
       return { kind: 'state' };
     }
     if (request.kind === 'import-tavern-snapshot') {
-      const snapshot = decodeWorkshopTavernSnapshotBytes(
-        request.snapshotBytes,
-      );
+      const transferredBytes = request.snapshotBytes.byteLength;
+      const snapshot = decodeWorkshopTavernSnapshotBytes(request.snapshotBytes);
+      // A browser MessageEvent still references its buffer during synchronous
+      // projection. Only the dedicated Worker owns that incoming transfer.
+      const buffer = request.snapshotBytes.buffer;
+      if (this.#ownsTransfers && buffer instanceof ArrayBuffer) {
+        // transfer is newer than our minimum browser target.
+        (buffer as ArrayBuffer & { transfer?(length: number): ArrayBuffer }).transfer?.(0);
+      }
+      request.snapshotBytes = new Uint8Array(0);
       if (snapshot.snapshotId !== request.snapshotId) {
         throw new LocalSnapshotDecodeError(
           'LOCAL_SNAPSHOT_CARD_INVALID',
@@ -565,7 +575,7 @@ export class WorkshopPreviewWorkerRuntime {
         actionEpoch,
         createLocalSnapshotFromVerifiedWorkshopTavern(
           snapshot,
-          request.snapshotBytes.byteLength,
+          transferredBytes,
         ),
       );
       return { kind: 'state' };
@@ -1152,10 +1162,11 @@ export type WorkshopPreviewWorkerHost = Readonly<{
 
 export function attachWorkshopPreviewWorker(
   host: WorkshopPreviewWorkerHost,
-  options: Omit<WorkshopPreviewWorkerRuntimeOptions, 'postMessage'>,
+  options: Omit<WorkshopPreviewWorkerRuntimeOptions, 'postMessage' | 'ownsTransfers'>,
 ): () => void {
   const runtime = new WorkshopPreviewWorkerRuntime({
     ...options,
+    ownsTransfers: true,
     postMessage: (message, transfer) => host.postMessage(message, transfer),
   });
   const onMessage = (event: MessageEvent<unknown>): void => {

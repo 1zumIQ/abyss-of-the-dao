@@ -72,7 +72,7 @@ export function localPreviewViewModelNodeLabel(
   if (kind === 'component') {
     // Only a historical relation names a component: it keeps the name the
     // card manifest it was published against gave it.
-    const lookup = index ? pinnedRegistryLookupV1(index) : null;
+    const lookup = index ? pinnedRegistryLookupV1(index.current) : null;
     const manifest = version === null
       ? lookup?.latestManifestWithComponent(ownerId)
       : lookup?.manifest(version);
@@ -81,7 +81,7 @@ export function localPreviewViewModelNodeLabel(
       ? { kind: 'unrecognized', subject: 'component' }
       : { kind: 'named', name };
   }
-  const lookup = index ? pinnedRegistryLookupV1(index) : null;
+  const lookup = index ? pinnedRegistryLookupV1(index.current) : null;
   const pkg = lookup?.registryPackage(ownerId);
   const release = pkg?.availability === 'available'
     ? version === null

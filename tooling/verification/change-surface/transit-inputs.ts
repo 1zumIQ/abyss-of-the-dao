@@ -1,18 +1,19 @@
 import { Minimatch } from 'minimatch';
 
+type TransitPattern = (file: string, relativePath?: string) => boolean;
+
 /**
  * The paths that are inputs of a workspace's `transit` task, as Turbo
  * resolves them from the root turbo.json and the workspace's own turbo.json.
  * A change to an input changes the workspace's `transit` hash and, through
- * `^transit`, every dependent's; a change to any other file of the workspace
- * reruns only the workspace's own tasks.
+ * `^transit`, every dependent's. A file can be a root input of several workspaces.
  */
 export type TransitInputs = Readonly<{
   /** `$TURBO_DEFAULT$`: every file Git tracks in the workspace, which includes every path a diff names. */
   tracked: boolean;
-  include: readonly Minimatch[];
+  include: readonly TransitPattern[];
   /** `!` patterns, which remove matching paths whatever includes them. */
-  exclude: readonly Minimatch[];
+  exclude: readonly TransitPattern[];
 }>;
 
 const defaultInputs = '$TURBO_DEFAULT$';
@@ -38,15 +39,15 @@ export function workspaceTransitInputs(
   const patterns = inputs.filter((input) => input !== defaultInputs);
   return {
     tracked: inputs.includes(defaultInputs),
-    include: patterns.filter((input) => !input.startsWith('!')).map((input) => turboGlob(input, source)),
-    exclude: patterns.filter((input) => input.startsWith('!')).map((input) => turboGlob(input.slice(1), source)),
+    include: patterns.filter((input) => !input.startsWith('!')).map(turboGlob),
+    exclude: patterns.filter((input) => input.startsWith('!')).map((input) => turboGlob(input.slice(1))),
   };
 }
 
-/** Whether a path, relative to the workspace directory, is one of the inputs. */
-export function isTransitInput(inputs: TransitInputs, relativePath: string): boolean {
-  return (inputs.tracked || inputs.include.some((glob) => glob.match(relativePath)))
-    && !inputs.exclude.some((glob) => glob.match(relativePath));
+/** Only the file's owner receives a workspace-relative path. */
+export function isTransitInput(inputs: TransitInputs, file: string, relativePath?: string): boolean {
+  return ((relativePath !== undefined && inputs.tracked) || inputs.include.some((matches) => matches(file, relativePath)))
+    && !inputs.exclude.some((matches) => matches(file, relativePath));
 }
 
 function transitInputList(text: string, source: string): readonly string[] | undefined {
@@ -60,9 +61,11 @@ function transitInputList(text: string, source: string): readonly string[] | und
 }
 
 /** Turbo includes dotfiles and handles exclusions separately from matching. */
-function turboGlob(pattern: string, source: string): Minimatch {
-  if (pattern.startsWith('$TURBO_ROOT$/')) {
-    throw new RangeError(`${source}: the change-surface report requires workspace-relative transit inputs, got ${pattern}.`);
-  }
-  return new Minimatch(pattern, { dot: true, nonegate: true, nocomment: true, noext: true });
+function turboGlob(pattern: string): TransitPattern {
+  const prefix = '$TURBO_ROOT$/';
+  const fromRoot = pattern.startsWith(prefix);
+  const glob = new Minimatch(fromRoot ? pattern.slice(prefix.length) : pattern, {
+    dot: true, nonegate: true, nocomment: true, noext: true,
+  });
+  return fromRoot ? (file) => glob.match(file) : (_, relative) => relative !== undefined && glob.match(relative);
 }

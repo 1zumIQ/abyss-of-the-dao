@@ -1,5 +1,6 @@
-import type {
-  WorkshopTavernObservableEntryV2,
+import {
+  tavernRegexCardContent,
+  type WorkshopTavernObservableEntryV2,
 } from '@daoyuan/domain/tavern';
 
 import type { LocalJsonObject } from './bounded-json';
@@ -28,21 +29,6 @@ const secondaryLogic = Object.freeze({
   and_all: 3,
 } as const);
 
-function toRegexPlacements(
-  source: Extract<
-    WorkshopTavernObservableEntryV2,
-    { kind: 'regex' }
-  >['content']['source'],
-): number[] {
-  const placements: number[] = [];
-  if (source.userInput) placements.push(1);
-  if (source.aiOutput) placements.push(2);
-  if (source.slashCommand) placements.push(3);
-  if (source.worldInfo) placements.push(5);
-  if (source.reasoning) placements.push(6);
-  return placements;
-}
-
 function toDymodRecursionDelay(value: number | null): boolean | number {
   if (value === null) return false;
   return value === 1 ? true : value;
@@ -56,21 +42,7 @@ function toDymodRecursionDelay(value: number | null): boolean | number {
 export function projectWorkshopTavernObservableToCompatibilityContentV1(
   observable: WorkshopTavernObservableEntryV2,
 ): LocalJsonObject {
-  if (observable.kind === 'regex') {
-    const content = observable.content;
-    return {
-      runOnEdit: content.runOnEdit,
-      findRegex: content.findRegex,
-      trimStrings: [...content.trimStrings],
-      replaceString: content.replaceString,
-      placement: toRegexPlacements(content.source),
-      substituteRegex: content.substituteRegex,
-      minDepth: content.minDepth,
-      maxDepth: content.maxDepth,
-      markdownOnly: content.destination.display,
-      promptOnly: content.destination.prompt,
-    };
-  }
+  if (observable.kind === 'regex') return tavernRegexCardContent(observable.content);
 
   const content = observable.content;
   const position = worldbookPosition[content.position.type];

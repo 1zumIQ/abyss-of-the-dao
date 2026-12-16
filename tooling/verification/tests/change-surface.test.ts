@@ -310,10 +310,27 @@ describe('change surface invalidation', () => {
     expect(reached('packages/ui/package.json')).toEqual(['apps/wiki', 'packages/ui']);
   });
 
-  it('rejects a transit input outside the workspace the report models', () => {
-    expect(() => graphOf(undefined, { workspaceTurbo: {
-      'packages/ui': transitConfig(['$TURBO_DEFAULT$', '$TURBO_ROOT$/packages/config/testing/**']),
-    } })).toThrow(RangeError);
+  it('propagates a renamed root input through its consumer without changing file ownership', () => {
+    const graph = graphOf(undefined, { workspaceTurbo: {
+      ...turboConfigs,
+      'packages/ui': transitConfig(['$TURBO_EXTENDS$', '$TURBO_ROOT$/packages/domain/{config,ports}.ts']),
+    } });
+    const result = invalidationOf(graph, [{ previousPath: 'packages/domain/ports.ts', path: 'packages/domain/old.ts' }]);
+    expect(result.changed).toEqual(['packages/domain']);
+    expect(result.transitChanged).toEqual(['packages/ui']);
+    expect(result.invalidated.map(({ workspace }) => workspace).sort()).toEqual(['apps/wiki', 'packages/domain', 'packages/ui']);
+  });
+
+  it('reports root inputs outside any workspace and respects root exclusions', () => {
+    const graph = graphOf(undefined, { workspaceTurbo: {
+      ...turboConfigs,
+      'packages/ui': transitConfig(['$TURBO_ROOT$/config/**', '!$TURBO_ROOT$/config/private/**']),
+    } });
+    const surface = summarizeChange([{ path: 'config/shared.ts' }], areas, { graph });
+    expect(surface.invalidation).toMatchObject({ changed: [], transitChanged: ['packages/ui'], unattributedFiles: 0 });
+    expect(renderChangeSurface(surface, 'base..head')).toContain('in 2 of 5 workspaces');
+    expect(invalidationOf(graph, [{ path: 'config/private/key.ts' }]).invalidated).toEqual([]);
+    expect(invalidationOf(graph, [{ path: 'packages/domain/config/shared.ts' }]).transitChanged).toEqual([]);
   });
 
   it('rejects transit inputs that are not a list of strings', () => {
