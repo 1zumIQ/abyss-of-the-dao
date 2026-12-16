@@ -275,9 +275,10 @@ browser and runs the tests, which still enforce their own limits.
 Routing and layout distribute
 cases from the same file across workers, including the 38 parity cases.
 Two browsers per Wiki server leave resources for compilation and hydration.
-Full CI records Playwright traces on the first retry, keeping snapshot
-collection off the normal path through the 1,024-control keyboard test.
-Without retries the Wiki configuration retains traces on failure.
+In Full CI, Wiki and Capabilities record Playwright traces on the first retry.
+Passing tests avoid collecting DOM snapshots during keyboard navigation,
+repeated page loads and CPU-throttled interactions. Without retries, both
+retain traces on failure.
 Each job's arguments are part of its Turbo hash. Capabilities runs
 two browser suites concurrently.
 The focused Navigation cases already run in Capabilities and Workshop composition.
