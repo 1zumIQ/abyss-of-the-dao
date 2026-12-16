@@ -1172,8 +1172,7 @@ describe('Workshop Tavern capture read scope', () => {
     tavern.state.regexes[0]!.replaceString = 'changed by another client';
 
     await expect(runPromise(tavern.adapter.mutateCharacterRegexes({
-      target: captured.target,
-      expectedRawRegexes: captured.rawRegexes,
+      capture: captured,
       removals: [],
       updates: [{ kind: 'enabled', expected: captured.regexes[0]!, enabled: false }],
       managedOrderIds: [captured.regexes[0]!.id],

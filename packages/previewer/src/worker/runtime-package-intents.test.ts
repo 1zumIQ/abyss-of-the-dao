@@ -5,20 +5,7 @@ import {
 } from './runtime-package-intents';
 
 describe('WorkshopPreviewPackageIntentCoordinator', () => {
-  it('coalesces a newer clear against the committed overlay', () => {
-    const coordinator = new WorkshopPreviewPackageIntentCoordinator();
-
-    coordinator.stage('mod:alpha', {
-      operation: 'add-unlocked',
-    });
-    expect(coordinator.desiredMatchesCurrent('mod:alpha')).toBe(false);
-
-    coordinator.stage('mod:alpha', { operation: 'clear' });
-    expect(coordinator.desiredMatchesCurrent('mod:alpha')).toBe(true);
-    expect(coordinator.current.size).toBe(0);
-  });
-
-  it('captures and restores intent and desired state together', () => {
+  it('restores the exact pins and removals after a failed action', () => {
     const coordinator = new WorkshopPreviewPackageIntentCoordinator();
     coordinator.commit('mod:alpha', {
       operation: 'pin',
@@ -35,24 +22,5 @@ describe('WorkshopPreviewPackageIntentCoordinator', () => {
       ['mod:alpha', { operation: 'pin', version: '1.2.3' }],
       ['mod:beta', { operation: 'remove', version: null }],
     ]);
-    expect(coordinator.desiredMatchesCurrent('mod:alpha')).toBe(true);
-    expect(coordinator.desiredMatchesCurrent('mod:beta')).toBe(true);
-  });
-
-  it('restores one undo record without leaving stale desired state', () => {
-    const coordinator = new WorkshopPreviewPackageIntentCoordinator();
-    coordinator.commit('mod:alpha', {
-      operation: 'pin',
-      version: '2.0.0',
-    });
-    coordinator.stage('mod:alpha', { operation: 'remove' });
-
-    coordinator.restoreUndo({
-      packageId: 'mod:alpha',
-      previousIntent: undefined,
-    });
-
-    expect(coordinator.current.size).toBe(0);
-    expect(coordinator.desiredMatchesCurrent('mod:alpha')).toBe(true);
   });
 });

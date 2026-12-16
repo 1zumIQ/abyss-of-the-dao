@@ -1,6 +1,4 @@
 import {
-  parseWorkshopManagedEntryMarkerV1,
-  workshopTavernObservedRegexSchemaV1,
   workshopTavernWorldbookEntrySchemaV2,
   type WorkshopTavernApplyPlanV2,
   type WorkshopTavernCardRegexStateV1,
@@ -42,13 +40,9 @@ import {
   type FailureReason,
 } from './support';
 import {
-  capturedScriptIdCounts,
-  capturedTopLevelScripts,
   createSnapshotProjection,
   findWorldbook,
   inventoryMaps,
-  managedIdentityForRegex,
-  managedIdentityForScript,
   type CaptureRecord,
 } from './inventory';
 
@@ -65,7 +59,8 @@ export type PreparedPlan = Readonly<{
 type ApplyReadbackScope = Readonly<{
   managedName: string;
   compareManagedRegexBodies: boolean;
-  cardScripts: readonly Readonly<{ sourceId: string; scriptId: string }>[];
+  managedOrderIds: readonly string[];
+  cardScripts: ReadonlyMap<string, string>;
   cardRegexes: readonly Readonly<{
     sourceId: string;
     identity: Readonly<{ id: string; scriptName: string }>;
@@ -263,27 +258,18 @@ function buildManagedWorldbook(
 }
 
 function requireUniqueRegexLocator(
-  regexes: readonly WorkshopTavernObservedRegexV1[],
+  capture: CaptureRecord,
   locator: Readonly<{ id: string; scriptName: string }>,
 ): WorkshopTavernObservedRegexV1 {
-  const matches = regexes.filter((regex) => (
-    regex.id === locator.id
-  ));
-  if (matches.length !== 1 || matches[0]!.scriptName !== locator.scriptName) {
-    throw new TypeError('Regex target locator is ambiguous');
-  }
-  return matches[0]!;
+  const match = capture.characterRegexCapture.byId.get(locator.id)?.regex;
+  if (!match || match.scriptName !== locator.scriptName) throw new TypeError('Regex target locator is ambiguous');
+  return match;
 }
 
 function cardRegexObservable(
   state: WorkshopTavernCardRegexStateV1,
 ): WorkshopTavernObservedRegexV1 {
-  return workshopTavernObservedRegexSchemaV1.parse({
-    id: state.sourceIdentity.id,
-    scriptName: state.sourceIdentity.scriptName,
-    enabled: state.enabled,
-    ...state.content,
-  });
+  return { ...state.sourceIdentity, enabled: state.enabled, ...state.content };
 }
 
 export function createApplyReadbackScope(
@@ -296,7 +282,7 @@ export function createApplyReadbackScope(
   const cardRegexes = plan.source.cardRegexes.map((state) => {
     const sourceRef = capture.sources.get(state.sourceId);
     const current = requireUniqueRegexLocator(
-      capture.state.regexes,
+      capture,
       state.sourceIdentity,
     );
     if (
@@ -312,18 +298,17 @@ export function createApplyReadbackScope(
       identity: state.sourceIdentity,
     });
   });
-  const scriptIdCounts = capturedScriptIdCounts(capture.state);
-  const cardScripts = (plan.source.cardScripts ?? []).map((state) => {
+  const scripts = capture.locators.scripts;
+  const cardScripts = new Map<string, string>();
+  for (const state of plan.source.cardScripts ?? []) {
     const ref = capture.sources.get(state.sourceId);
-    const matches = ref?.kind === 'script' ? capturedTopLevelScripts(capture.state).filter((script) => script.id === ref.scriptId) : [];
-    const script = matches[0];
-    if (ref?.kind !== 'script' || matches.length !== 1 || script?.enabled !== state.enabled
-      || scriptIdCounts.get(ref.scriptId) !== 1
-      || (capture.inventory !== null && managedIdentityForScript(script, capture.inventory, scriptIdCounts) !== null)) {
+    const script = ref?.kind === 'script' && scripts.byId.get(ref.scriptId);
+    if (!script || script.enabled !== state.enabled
+      || capture.inventory?.managedScripts.has(script.id)) {
       throw new TypeError('Card script source does not match the captured plan');
     }
-    return Object.freeze({ sourceId: state.sourceId, scriptId: ref.scriptId });
-  });
+    cardScripts.set(state.sourceId, script.id);
+  }
   const physicalPrimaryTargets = new Set<string>();
   const primaryWorldbooks = plan.source.primaryWorldbooks.map((state) => {
     const sourceRef = capture.sources.get(state.sourceId);
@@ -334,15 +319,8 @@ export function createApplyReadbackScope(
       throw new TypeError('Primary Worldbook source is not captured');
     }
     const key = `${sourceRef.worldbookName}\u0000${sourceRef.uid}`;
-    const worldbook = findWorldbook(capture.state, sourceRef.worldbookName);
-    const matches = worldbook?.entries.filter(({ uid }) => uid === sourceRef.uid) ?? [];
-    if (
-      physicalPrimaryTargets.has(key)
-      || matches.length !== 1
-      // The host addresses by UID and would refuse a twin the capture skipped, mid-apply.
-      || worldbook?.unusableItems.some(({ id }) => id === sourceRef.uid) === true
-      || matches[0]!.enabled !== state.enabled
-    ) {
+    const entry = capture.locators.primaryEntry(sourceRef.worldbookName, sourceRef.uid);
+    if (physicalPrimaryTargets.has(key) || entry?.enabled !== state.enabled) {
       throw new TypeError('Primary Worldbook source does not match the plan');
     }
     physicalPrimaryTargets.add(key);
@@ -352,20 +330,16 @@ export function createApplyReadbackScope(
       uid: sourceRef.uid,
     });
   });
-  const targetRegexIds = target.regexes.map(({ regex }) => regex.id);
-  const targetRegexIdSet = new Set(targetRegexIds);
   const compareManagedRegexBodies = cardRegexes.length > 0
-    || source.regexes.some(({ regex }) => !targetRegexIdSet.has(regex.id))
+    || source.regexes.some(({ regex }) => !target.regexIds.has(regex.id))
     || target.regexes.some(({ mutation }) => mutation !== 'none')
-    || !canonicalJsonEquals(
-      capture.state.regexes.filter(({ id }) => targetRegexIdSet.has(id)).map(({ id }) => id),
-      targetRegexIds,
-    );
+    || regexOrderChanged(capture.state.regexes, target.regexIds);
   return Object.freeze({
     compareManagedRegexBodies,
+    managedOrderIds: Object.freeze([...target.regexIds]),
     managedName: capture.managedWorldbook?.name
       ?? workshopTavernWorldbookName(capture.installationId),
-    cardScripts: Object.freeze(cardScripts),
+    cardScripts,
     cardRegexes: Object.freeze(cardRegexes),
     primaryWorldbooks: Object.freeze(primaryWorldbooks),
   });
@@ -403,6 +377,7 @@ export function buildTargetState(
   sourceState: NormalizedApplyState,
   scope: ApplyReadbackScope,
 ): NormalizedApplyState {
+  const sourceScripts = new Map(sourceState.cardScripts.map((entry) => [entry.sourceId, entry]));
   const sourcePrimary = new Map(sourceState.primaryWorldbooks.map((entry) => (
     [entry.sourceId, entry] as const
   )));
@@ -478,7 +453,7 @@ export function buildTargetState(
       omitTavernHelperScriptRuntimeStateV1,
     )),
     cardScripts: Object.freeze((prepared.plan.target.cardScripts ?? []).map((state) => {
-      const source = sourceState.cardScripts.find((entry) => entry.sourceId === state.sourceId);
+      const source = sourceScripts.get(state.sourceId);
       if (!source || typeof source.script !== 'object' || source.script === null) throw new TypeError('Card script target has no source');
       return { sourceId: state.sourceId, script: { ...source.script, enabled: state.enabled } };
     })),
@@ -579,12 +554,9 @@ function buildRegexMutation(
   prepared: PreparedRecord,
   capture: CaptureRecord,
 ): WorkshopTavernCharacterRegexMutation {
-  const desiredPackageIds = new Set(
-    prepared.target.regexes.map(({ regex }) => regex.id),
-  );
   const removals = prepared.source.regexes
-    .filter(({ regex }) => !desiredPackageIds.has(regex.id))
-    .map(({ regex }) => requireUniqueRegexLocator(capture.state.regexes, regex));
+    .filter(({ regex }) => !prepared.target.regexIds.has(regex.id))
+    .map(({ regex }) => requireUniqueRegexLocator(capture, regex));
   const updates: WorkshopTavernCharacterRegexMutation['updates'][number][] = [];
   const targetCardRegexes = new Map(prepared.plan.target.cardRegexes.map(
     (state) => [state.sourceId, state] as const,
@@ -595,7 +567,7 @@ function buildRegexMutation(
       throw new TypeError('Card Regex target is unavailable');
     }
     const expected = requireUniqueRegexLocator(
-      capture.state.regexes,
+      capture,
       source.sourceIdentity,
     );
     const desired = cardRegexObservable(target);
@@ -631,31 +603,22 @@ function buildRegexMutation(
     updates.push({
       kind: 'content',
       expected: target.expected,
-      preserveUnknownFields:
-        target.mutation === 'content-preserving-unknown',
+      preserveUnknownFields: false,
       regex: target.regex,
     });
   }
   return Object.freeze({
-    target: capture.characterRegexCapture.target,
-    expectedRawRegexes: capture.characterRegexCapture.rawRegexes,
+    capture: capture.characterRegexCapture,
     removals: Object.freeze(removals.map((expected) => ({ expected }))),
     updates: Object.freeze(updates),
-    managedOrderIds: Object.freeze(prepared.target.regexes.map(
-      ({ regex }) => regex.id,
-    )),
+    managedOrderIds: prepared.scope.managedOrderIds,
   });
 }
 
 function capturedManagedScripts(
   capture: CaptureRecord,
 ): readonly WorkshopTavernObservedScriptV1[] {
-  const inventory = capture.inventory;
-  if (inventory === null) return [];
-  const counts = capturedScriptIdCounts(capture.state);
-  return capturedTopLevelScripts(capture.state).filter((script) => (
-    managedIdentityForScript(script, inventory, counts) !== null
-  ));
+  return capture.inventory ? Array.from(capture.inventory.managedScripts.values()) : [];
 }
 
 /**
@@ -666,10 +629,9 @@ function capturedManagedScripts(
 function targetScriptOrder(
   prepared: PreparedPlan,
 ): readonly WorkshopTavernObservedScriptV1[] {
-  const targets = new Map(prepared.target.scripts.map(({ script }) => [script.id, script]));
   return [
     ...capturedManagedScripts(prepared.capture).flatMap(({ id }) => {
-      const target = targets.get(id);
+      const target = prepared.target.scriptsById.get(id);
       return target === undefined ? [] : [target];
     }),
     ...prepared.target.scripts
@@ -691,18 +653,17 @@ function buildScriptMutation(
   if (scriptCapture === null) {
     throw new TypeError('Character script collection is unavailable');
   }
-  const targetIds = new Set(prepared.target.scripts.map(({ script }) => script.id));
   const mutation: WorkshopTavernCharacterScriptMutation = Object.freeze({
     target: scriptCapture.target,
     expectedRawTrees: scriptCapture.rawTrees,
     removals: Object.freeze(prepared.source.scripts
-      .filter(({ script }) => !targetIds.has(script.id))
+      .filter(({ script }) => !prepared.target.scriptsById.has(script.id))
       .map(({ script }) => script.id)),
     updates: Object.freeze([...(prepared.plan.target.cardScripts ?? []).flatMap((state) => {
-      const source = prepared.scope.cardScripts.find((entry) => entry.sourceId === state.sourceId);
-      if (!source) throw new TypeError('Card script target has no captured source');
-      const current = capturedTopLevelScripts(capture.state).find(script => script.id === source.scriptId);
-      return current?.enabled === state.enabled ? [] : [{ kind: 'enabled' as const, id: source.scriptId, enabled: state.enabled }];
+      const id = prepared.scope.cardScripts.get(state.sourceId);
+      if (!id) throw new TypeError('Card script target has no captured source');
+      const current = capture.locators.scripts.byId.get(id);
+      return current?.enabled === state.enabled ? [] : [{ kind: 'enabled' as const, id, enabled: state.enabled }];
     }), ...prepared.target.scripts.flatMap(
       (target): WorkshopTavernCharacterScriptMutation['updates'][number][] => {
         if (target.mutation === 'none') return [];
@@ -756,16 +717,25 @@ export function scriptMutationChangesState(
   return mutation.removals.length > 0 || mutation.updates.length > 0;
 }
 
-export function regexMutationChangesState(
-  capture: CaptureRecord,
-  mutation: WorkshopTavernCharacterRegexMutation,
+/** The target ID set keeps the order established during materialization. */
+function regexOrderChanged(
+  regexes: readonly WorkshopTavernObservedRegexV1[],
+  desired: ReadonlySet<string>,
 ): boolean {
-  if (mutation.removals.length > 0 || mutation.updates.length > 0) return true;
-  const desired = new Set(mutation.managedOrderIds);
-  const currentOrder = capture.state.regexes
-    .filter(({ id }) => desired.has(id))
-    .map(({ id }) => id);
-  return !canonicalJsonEquals(currentOrder, mutation.managedOrderIds);
+  if (desired.size === 0) return false;
+  const order = desired.values();
+  for (const { id } of regexes) {
+    if (desired.has(id) && order.next().value !== id) return true;
+  }
+  return !order.next().done;
+}
+
+export function regexMutationChangesState(
+  mutation: WorkshopTavernCharacterRegexMutation,
+  target: MaterializedApplyTarget,
+): boolean {
+  return mutation.removals.length > 0 || mutation.updates.length > 0
+    || regexOrderChanged(mutation.capture.regexes, target.regexIds);
 }
 
 export function preflightMatches(
@@ -784,16 +754,14 @@ export function preflightMatches(
     // An unreadable twin still occupies its physical locator. Optional
     // observations outside the write set do not make a plan stale.
     const regexIds = new Set([
-      ...prepared.target.regexes.map(({ regex }) => regex.id),
+      ...prepared.target.regexIds,
       ...prepared.scope.cardRegexes.map(({ identity }) => identity.id),
     ]);
     if (prepared.target.regexes.some(({ regex, expected }) => (
-      expected === null && preflight.state.regexes.some(({ id }) => regex.id === id)
+      expected === null && preflight.characterRegexCapture.byId.has(regex.id)
     ))) return false;
     return !preflight.state.unusableItems.some(({ scope, id }) => (
       scope === 'characterRegexes' && typeof id === 'string' && regexIds.has(id)
-    ) || (
-      scope === 'primaryWorldbook' && prepared.scope.primaryWorldbooks.some(({ uid }) => uid === id)
     ));
   } catch {
     return false;
@@ -824,16 +792,12 @@ function primaryWorldbookChanges(
     byWorldbook.set(source.worldbookName, switches);
   }
   return new Map([...byWorldbook].map(([name, switches]) => {
-    const worldbook = findWorldbook(fresh.state, name);
-    if (!worldbook) throw new TypeError('Primary Worldbook disappeared');
     return [
       name,
       [...switches].map(([uid, enabled]) => {
-        const matches = worldbook.entries.filter((candidate) => candidate.uid === uid);
-        if (matches.length !== 1) {
-          throw new TypeError('Primary Worldbook target is ambiguous');
-        }
-        return { uid, expectedEnabled: matches[0]!.enabled, enabled };
+        const entry = fresh.locators.primaryEntry(name, uid);
+        if (!entry) throw new TypeError('Primary Worldbook target is ambiguous');
+        return { uid, expectedEnabled: entry.enabled, enabled };
       }),
     ] as const;
   }));
@@ -849,41 +813,32 @@ const finalReadbackSlotReaders = Object.freeze({
       : Object.freeze({ name: managed.name, entries: managed.entries });
   },
   workshopRegexes: (capture: CaptureRecord, scope: ApplyReadbackScope) => managedRegexReadback(
-    capture.state.regexes.filter(
-      (regex) => parseWorkshopManagedEntryMarkerV1(regex.scriptName) !== null
-        || (
-          capture.inventory !== null
-          && managedIdentityForRegex(regex, capture.inventory) !== null
-        ),
-    ),
+    capture.locators.workshopRegexes,
     scope,
   ),
   workshopScripts: (capture: CaptureRecord) => Object.freeze(
     capturedManagedScripts(capture).map(omitTavernHelperScriptRuntimeStateV1),
   ),
-  cardScripts: (capture: CaptureRecord, scope: ApplyReadbackScope) => Object.freeze(scope.cardScripts.map(({ sourceId, scriptId }) => {
-    const matches = capturedTopLevelScripts(capture.state).filter((script) => script.id === scriptId);
-    if (matches.length !== 1 || capturedScriptIdCounts(capture.state).get(scriptId) !== 1) {
-      throw new TypeError('Card script readback is ambiguous');
-    }
-    return { sourceId, script: omitTavernHelperScriptRuntimeStateV1(matches[0]) };
-  })),
+  cardScripts: (capture: CaptureRecord, scope: ApplyReadbackScope) => Object.freeze(
+    Array.from(scope.cardScripts, ([sourceId, scriptId]) => {
+      const script = capture.locators.scripts.byId.get(scriptId);
+      if (!script) throw new TypeError('Card script readback is ambiguous');
+      return { sourceId, script: omitTavernHelperScriptRuntimeStateV1(script) };
+    }),
+  ),
   cardRegexes: (capture: CaptureRecord, scope: ApplyReadbackScope) => Object.freeze(
     scope.cardRegexes.map(({ sourceId, identity }) => ({
       sourceId,
-      regex: requireUniqueRegexLocator(capture.state.regexes, identity),
+      regex: requireUniqueRegexLocator(capture, identity),
     })),
   ),
   primaryWorldbooks: (capture: CaptureRecord, scope: ApplyReadbackScope) => Object.freeze(
     scope.primaryWorldbooks.map((source) => {
-      const matches = findWorldbook(capture.state, source.worldbookName)
-        ?.entries.filter(({ uid }) => uid === source.uid) ?? [];
-      if (matches.length !== 1) {
-        throw new TypeError('Primary Worldbook readback is ambiguous');
-      }
+      const entry = capture.locators.primaryEntry(source.worldbookName, source.uid);
+      if (!entry) throw new TypeError('Primary Worldbook readback is ambiguous');
       return {
         ...source,
-        entry: { ...matches[0]!, name: matches[0]!.name.split(/\r?\n/u, 1)[0]! },
+        entry: { ...entry, name: entry.name.split(/\r?\n/u, 1)[0]! },
       };
     }),
   ),

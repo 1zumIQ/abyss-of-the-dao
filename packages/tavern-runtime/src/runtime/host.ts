@@ -1572,6 +1572,39 @@ function scheduleTerminalReplay(
   });
 }
 
+/** Both the live attempt and terminal replay authenticate their own port messages. */
+function decodeAttemptMessage(
+  state: HostState,
+  session: ActiveSession,
+  attempt: ConnectionAttempt,
+  data: unknown,
+) {
+  const decoded = workshopTavernFrameMessageCodec.safeDecode(data);
+  if (!decoded.success) {
+    failConnection(
+      state,
+      session,
+      'frame message decoding',
+      new WorkshopTavernRuntimeError('frame-message-invalid', { cause: decoded.error }),
+    );
+    return null;
+  }
+  const message = decoded.data.data;
+  if (
+    message.channelId !== attempt.channelId
+    || message.sessionNonce !== attempt.sessionNonce
+  ) {
+    failConnection(
+      state,
+      session,
+      'frame message identity',
+      new WorkshopTavernRuntimeError('frame-message-mismatched'),
+    );
+    return null;
+  }
+  return message;
+}
+
 function startTerminalReplayAttempt(
   state: HostState,
   session: ActiveSession,
@@ -1620,29 +1653,8 @@ function startTerminalReplayAttempt(
     ) {
       return;
     }
-    const decoded = workshopTavernFrameMessageCodec.safeDecode(event.data);
-    if (!decoded.success) {
-      failConnection(
-        state,
-        session,
-        'frame message decoding',
-        new WorkshopTavernRuntimeError('frame-message-invalid', { cause: decoded.error }),
-      );
-      return;
-    }
-    const message = decoded.data.data;
-    if (
-      message.channelId !== attempt.channelId
-      || message.sessionNonce !== attempt.sessionNonce
-    ) {
-      failConnection(
-        state,
-        session,
-        'frame message identity',
-        new WorkshopTavernRuntimeError('frame-message-mismatched'),
-      );
-      return;
-    }
+    const message = decodeAttemptMessage(state, session, attempt, event.data);
+    if (!message) return;
     if (!attempt.handshakeReceived) {
       if (
         message.type !== 'handshake'
@@ -1976,29 +1988,8 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
     ) {
       return;
     }
-    const decoded = workshopTavernFrameMessageCodec.safeDecode(event.data);
-    if (!decoded.success) {
-      failConnection(
-        state,
-        session,
-        'frame message decoding',
-        new WorkshopTavernRuntimeError('frame-message-invalid', { cause: decoded.error }),
-      );
-      return;
-    }
-    const message = decoded.data.data;
-    if (
-      message.channelId !== attempt.channelId
-      || message.sessionNonce !== attempt.sessionNonce
-    ) {
-      failConnection(
-        state,
-        session,
-        'frame message identity',
-        new WorkshopTavernRuntimeError('frame-message-mismatched'),
-      );
-      return;
-    }
+    const message = decodeAttemptMessage(state, session, attempt, event.data);
+    if (!message) return;
     if (message.type === 'terminal-ack') {
       finishMutationTerminal(state, session, message.actionId);
       return;

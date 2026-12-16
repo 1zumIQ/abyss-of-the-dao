@@ -20,17 +20,9 @@ export function matchesWorkshopTavernSignedMarkerWorldbookEntryV1(
   marker: string,
   signed: WorkshopDymodWorldbookEntryV1,
 ): boolean {
-  if (canonicalJsonEquals(candidate, {
-    ...projectWorkshopDymodWorldbookToTavernV2(signed, marker, candidate.enabled),
-    uid: candidate.uid,
-  })) {
-    return true;
-  }
-  const legacy = projectWorkshopDymodWorldbookToLegacyTavernV1Observation(
-    signed,
-    marker,
-    candidate.enabled,
-  );
+  const current = projectWorkshopDymodWorldbookToTavernV2(signed, marker, candidate.enabled);
+  if (canonicalJsonEquals(candidate, { ...current, uid: candidate.uid })) return true;
+  const legacy = projectWorkshopDymodWorldbookToLegacyTavernV1Observation(signed, current);
   return legacy !== null
     && canonicalJsonEquals(candidate, { ...legacy, uid: candidate.uid });
 }

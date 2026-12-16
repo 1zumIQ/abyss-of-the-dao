@@ -146,7 +146,7 @@ export function compareIsoInstants(left: string, right: string): number {
   return compareIsoInstantKeys(isoInstantSortKey(left), isoInstantSortKey(right));
 }
 
-const validatePackageType = (
+export const validatePackageType = (
   value: Readonly<{ packageId: string; type: WorkshopPackageType }>,
   context: z.RefinementCtx,
 ) => {
@@ -159,7 +159,7 @@ const validatePackageType = (
   }
 };
 
-const validatePublisherProjection = (
+export const validatePublisherProjection = (
   value: Readonly<{
     packageId: string;
     type: WorkshopPackageType;

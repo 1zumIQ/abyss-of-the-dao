@@ -5,12 +5,9 @@ import valueParser, {
   type FunctionNode,
   type Node as CssValueNode,
 } from 'postcss-value-parser';
-import remarkGfm from 'remark-gfm';
-import remarkParse from 'remark-parse';
-import { unified } from 'unified';
 import { visit } from 'unist-util-visit';
 
-import { forEachMarkdownSegment } from './markdown-segments';
+import { forEachMarkdownSegment, workshopMarkdownParser } from './markdown-segments';
 
 export type WorkshopResourceReferenceTextRange = Readonly<{
   start: Readonly<{ line: number; column: number }>;
@@ -33,17 +30,6 @@ export type WorkshopCssResourceInspection = Readonly<{
   }>[];
   importRanges: readonly WorkshopResourceReferenceTextRange[];
 }>;
-
-function unwrapDefaultExport<Value>(value: Value): Value {
-  if (typeof value === 'object' && value !== null && 'default' in value) {
-    return (value as { readonly default: Value }).default;
-  }
-  return value;
-}
-
-const markdownProcessor = unified()
-  .use(unwrapDefaultExport(remarkParse))
-  .use(unwrapDefaultExport(remarkGfm));
 
 /** Every CommonMark resource/HTML or GFM autolink needs one of these characters. */
 export function mayHaveWorkshopMarkdownResources(source: string): boolean {
@@ -72,7 +58,7 @@ export function inspectWorkshopMarkdownResources(
   const rawHtmlRanges: WorkshopResourceReferenceTextRange[] = [];
   forEachMarkdownSegment(
     source,
-    (segment) => markdownProcessor.parse(segment) as Root,
+    (segment) => workshopMarkdownParser.parse(segment) as Root,
     ({ tree, lineOffset }) => {
       const getDefinition = definitions(tree);
       visit(tree, (node: Nodes) => {

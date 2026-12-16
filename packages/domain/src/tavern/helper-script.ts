@@ -168,7 +168,8 @@ export function projectScriptEntryToObservedTavernHelperScriptV1(
   enabled: boolean,
 ): WorkshopTavernObservedScriptV1 {
   const { type, ...script } = projectScriptEntryToTavernHelperScriptV1(entry, enabled);
-  return workshopTavernObservedScriptSchemaV1.parse({ ...script, id });
+  // Projection already validated the script. Installation supplies only its host ID.
+  return { id: workshopTavernObservedScriptSchemaV1.shape.id.parse(id), ...script };
 }
 
 /**
@@ -198,6 +199,8 @@ export type TavernHelperUnusableScriptV1 = Readonly<{
 const stableNativeIdSchema = z.unknown().refine(value => value !== undefined, 'A stable script ID is required')
   .pipe(z.coerce.string());
 const nativeIdSchema = stableNativeIdSchema.pipe(workshopTavernObservedScriptSchemaV1.shape.id);
+const diagnosticIdSchema = stableNativeIdSchema.pipe(boundedIdentifierSchema);
+const readableTextSchema = z.coerce.string();
 const nativeScriptSchema = z.object({
   type: z.literal('script').default('script'),
   id: stableNativeIdSchema,
@@ -238,23 +241,31 @@ export function parseTavernHelperNativeScriptV1(input: unknown): TavernHelperNat
 
 function readableScriptText(value: unknown, limit: number): string | null {
   if (value === undefined || typeof value === 'object' || typeof value === 'function') return null;
-  const parsed = z.coerce.string().safeParse(value);
+  const parsed = readableTextSchema.safeParse(value);
   return parsed.success ? parsed.data.replace(/[\p{Cc}\p{Cs}]/gu, '').slice(0, limit)
     .replace(/[\ud800-\udbff]$/u, '') : null;
 }
 
-/** IDs remain occupied even when other fields of their item cannot be parsed. */
+/** Only top-level scripts are writable. All other IDs still occupy the namespace. */
+export function visitTavernHelperScriptIdsV1(
+  input: readonly unknown[],
+  visit: (id: string, writableIndex: number | null) => void,
+): void {
+  const add = (raw: unknown, index: number | null) => {
+    if (!isNativeRecord(raw)) return;
+    const id = stableNativeIdSchema.safeParse(raw.id);
+    if (id.success) visit(id.data, index);
+  };
+  input.forEach((raw, index) => {
+    if (!isNativeRecord(raw)) return;
+    add(raw, raw.type === 'script' ? index : null);
+    if (Array.isArray(raw.scripts)) raw.scripts.forEach(item => add(item, null));
+  });
+}
+
 export function collectTavernHelperScriptIdsV1(input: readonly unknown[]): readonly string[] {
   const ids: string[] = [];
-  const add = (raw: unknown) => {
-    if (!isNativeRecord(raw) || raw.id === undefined) return;
-    const id = z.coerce.string().safeParse(raw.id);
-    if (id.success) ids.push(id.data);
-  };
-  for (const raw of input) {
-    add(raw);
-    if (isNativeRecord(raw) && Array.isArray(raw.scripts)) raw.scripts.forEach(add);
-  }
+  visitTavernHelperScriptIdsV1(input, id => ids.push(id));
   return ids;
 }
 
@@ -286,16 +297,17 @@ export function inspectTavernHelperScriptTreesV1(input: unknown): TavernHelperSc
   let activationSafe = true;
   const fail = (raw: unknown, position: number) => {
     const record = isNativeRecord(raw) ? raw : {};
-    const id = stableNativeIdSchema.pipe(boundedIdentifierSchema).safeParse(record.id);
+    const id = diagnosticIdSchema.safeParse(record.id);
     unusableItems.push({ position, id: id.success ? id.data : null,
       name: readableScriptText(record.name, 160),
       enabled: typeof record.enabled === 'boolean' ? record.enabled : null });
   };
-  const script = (raw: unknown, position: number) => {
+  const script = (raw: unknown, position: number, nativeMembers?: TavernHelperNativeScriptV1[]) => {
     const parsed = nativeScriptSchema.safeParse(raw);
     if (!parsed.success) {
       activationSafe = false; fail(raw, position); return null;
     }
+    nativeMembers?.push(parsed.data);
     const { type, ...native } = parsed.data;
     try {
       const observed = workshopTavernObservedScriptSchemaV1.parse(native);
@@ -323,13 +335,12 @@ export function inspectTavernHelperScriptTreesV1(input: unknown): TavernHelperSc
     const folder = nativeFolderSchema.safeParse(raw);
     if (!folder.success) { activationSafe = false; fail(raw, position); }
     const members = Array.isArray(raw.scripts) ? raw.scripts : [];
-    members.forEach((member: unknown) => { script(member, position); });
     const id = nativeIdSchema.safeParse(raw.id);
-    if (!id.success && folder.success) {
-      const nativeMembers = members.map(member => nativeScriptSchema.safeParse(member));
+    const nativeMembers: TavernHelperNativeScriptV1[] | undefined = !id.success && folder.success ? [] : undefined;
+    members.forEach((member: unknown) => { script(member, position, nativeMembers); });
+    if (nativeMembers && folder.success) {
       activationSafe &&= folder.data.icon !== undefined && folder.data.color !== undefined
-        && nativeMembers.every(member => member.success)
-        && sameScriptValue(raw, { ...folder.data, scripts: nativeMembers.map(member => member.data) });
+        && sameScriptValue(raw, { ...folder.data, scripts: nativeMembers });
       fail(raw, position);
     }
     if (id.success) trees.push({ kind: 'folder', id: id.data, scriptIds: collectTavernHelperScriptIdsV1(members) });

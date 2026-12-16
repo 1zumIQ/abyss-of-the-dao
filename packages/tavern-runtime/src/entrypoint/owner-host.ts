@@ -13,7 +13,7 @@ import {
 } from '@daoyuan/domain/tavern';
 import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
 import {
-  collectTavernHelperScriptIdsV1,
+  visitTavernHelperScriptIdsV1,
   inspectTavernHelperScriptTreesV1,
   omitTavernHelperScriptRuntimeStateV1,
   parseTavernHelperNativeScriptV1,
@@ -34,7 +34,7 @@ import {
   type CharacterScriptDifference,
   type CharacterScriptSynchronization,
 } from '../domain/character-script-synchronization';
-import { WORKSHOP_TAVERN_WORLD_BOOK_EXTRA_KEYS } from '../domain/managed-worldbook-entry';
+import { WORKSHOP_TAVERN_WORLD_BOOK_EXTRA_KEYS, worldbookImplicitFields } from '../domain/managed-worldbook-entry';
 import { WorkshopTavernHostError } from '../host-operations/errors';
 import type { TavernFrame, TavernResponseObserver } from '../host-operations/tavern-frame';
 
@@ -738,29 +738,6 @@ export const readWorkshopWorldbookState: (
   } as const;
 }, thrownAsFailure);
 
-// These Helper fields keep their native names in both directions. Older
-// Helper-facing callers can omit them, as can older persisted books.
-function worldbookImplicitFields(raw: Readonly<Record<string, unknown>>) {
-  return {
-    outletName: raw.outletName ?? '',
-    group: raw.group ?? '',
-    groupOverride: raw.groupOverride ?? false,
-    groupWeight: raw.groupWeight ?? 100,
-    useGroupScoring: raw.useGroupScoring ?? null,
-    matchWholeWords: raw.matchWholeWords ?? null,
-    caseSensitive: raw.caseSensitive ?? null,
-    automationId: raw.automationId ?? '',
-    matchPersonaDescription: raw.matchPersonaDescription ?? false,
-    matchCharacterDescription: raw.matchCharacterDescription ?? false,
-    matchCharacterPersonality: raw.matchCharacterPersonality ?? false,
-    matchCharacterDepthPrompt: raw.matchCharacterDepthPrompt ?? false,
-    matchScenario: raw.matchScenario ?? false,
-    matchCreatorNotes: raw.matchCreatorNotes ?? false,
-    triggers: raw.triggers ?? [],
-    ignoreBudget: raw.ignoreBudget ?? false,
-  };
-}
-
 function projectPersistedWorldbookEntry(
   raw: Readonly<Record<string, unknown>>,
 ): Readonly<Record<string, unknown>> {
@@ -1235,10 +1212,10 @@ export function readTavernHelperScopeScriptIds(frame: TavernFrame): Readonly<{
     try {
       const trees: unknown = frame.readScriptTrees(type);
       if (Array.isArray(trees)) {
-        const scopeIds = collectTavernHelperScriptIdsV1(trees);
-        const remaining = WORKSHOP_TAVERN_READ_LIMITS.entries * 2 - ids.length;
-        if (scopeIds.length > remaining) complete = false;
-        ids.push(...scopeIds.slice(0, remaining));
+        visitTavernHelperScriptIdsV1(trees, (id) => {
+          if (ids.length < WORKSHOP_TAVERN_READ_LIMITS.entries * 2) ids.push(id);
+          else complete = false;
+        });
       } else complete = false;
     } catch { complete = false; }
   }

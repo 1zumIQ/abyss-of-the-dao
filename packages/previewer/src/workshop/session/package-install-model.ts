@@ -1,5 +1,6 @@
 import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
 import { packageInstallMessages } from './package-install-messages';
+import type { WorkshopPreviewPackageIntentCommandState } from './WorkshopPreviewContexts';
 
 // Pure presentation model for the consumer install actions. The directory
 // card and the exact-release actions both derive their copy and intents here
@@ -44,7 +45,7 @@ type PackageInstallViewModel = Readonly<{
 }>;
 
 /** Whether the intent adds to the install plan and needs a supported card. */
-export function packageInstallIntentNeedsSupportedCard(
+function packageInstallIntentNeedsSupportedCard(
   intent: WorkshopPreviewPackageIntent,
 ): boolean {
   return intent.operation === 'add-unlocked' || intent.operation === 'pin';
@@ -101,22 +102,50 @@ export function installStatusText(
   return [statusText, note].filter(Boolean).join(' · ');
 }
 
-/** A failed command replaces the primary action with retry, replaying its last intent instead of adding a separate retry button. */
-export function primaryWithRetry(
+/** Both surfaces retry the failed intent and keep removal available on unsupported cards. */
+export function packageInstallControls(
   model: PackageInstallViewModel,
-  lastIntent: WorkshopPreviewPackageIntent | null,
-  commandStatus: 'idle' | 'pending' | 'failed',
-  locale: Locale = DEFAULT_LOCALE,
-): PackageInstallPrimaryAction | null {
-  if (commandStatus === 'failed' && lastIntent !== null) {
-    return Object.freeze({
-      label: translate(packageInstallMessages, locale, 'retry'),
-      icon: null,
-      intent: lastIntent,
-      disabled: false,
-    });
-  }
-  return model.primary;
+  state: WorkshopPreviewPackageIntentCommandState,
+  interactive: boolean,
+  unsupportedCard: boolean,
+  locale: Locale,
+) {
+  const pending = state.status === 'pending';
+  const disabled = !interactive || pending;
+  const intentDisabled = (intent: WorkshopPreviewPackageIntent) => (
+    disabled || (unsupportedCard && packageInstallIntentNeedsSupportedCard(intent))
+  );
+  const primary = state.status === 'failed' && state.lastIntent
+    ? {
+        label: translate(packageInstallMessages, locale, 'retry'),
+        icon: null,
+        intent: state.lastIntent,
+        disabled: false,
+      }
+    : model.primary;
+  return {
+    pending, disabled, intentDisabled, primary,
+    candidateDisabled: disabled || unsupportedCard,
+    primaryDisabled: !primary?.intent || primary.disabled || intentDisabled(primary.intent),
+  };
+}
+
+function unpin(selection: ConsumerPackageSelection, locale: Locale): PackageInstallPrimaryAction {
+  return {
+    label: translate(packageInstallMessages, locale, 'unpin'),
+    icon: 'pin-off',
+    intent: selection.actual ? { operation: 'clear' } : { operation: 'add-unlocked' },
+    disabled: false,
+  };
+}
+
+function undoUninstall(locale: Locale): PackageInstallPrimaryAction {
+  return {
+    label: translate(packageInstallMessages, locale, 'undo_uninstall'),
+    icon: null,
+    intent: { operation: 'clear' },
+    disabled: false,
+  };
 }
 
 function packageIntentKey(
@@ -167,12 +196,7 @@ export function presentDirectoryPackageInstall(
   const removed = selection.actual && !selection.proposed;
   let primary: PackageInstallPrimaryAction;
   if (removed) {
-    primary = {
-      label: translate(packageInstallMessages, locale, 'undo_uninstall'),
-      icon: null,
-      intent: Object.freeze({ operation: 'clear' as const }),
-      disabled: false,
-    };
+    primary = undoUninstall(locale);
   } else if (updateVersion !== null) {
     primary = {
       label: translate(packageInstallMessages, locale, 'update'),
@@ -181,16 +205,7 @@ export function presentDirectoryPackageInstall(
       disabled: false,
     };
   } else if (selection.hardPinned) {
-    primary = {
-      label: translate(packageInstallMessages, locale, 'unpin'),
-      icon: 'pin-off',
-      intent: Object.freeze(
-        selection.actual
-          ? { operation: 'clear' as const }
-          : { operation: 'add-unlocked' as const },
-      ),
-      disabled: false,
-    };
+    primary = unpin(selection, locale);
   } else if (selection.actual || selection.proposed) {
     primary = {
       label: selection.actual
@@ -258,26 +273,10 @@ export function presentReleasePackageInstall(
   const removing = selection.intent?.operation === 'remove';
   const retainingInstalledRelease = removing && installed && !selection.proposed;
 
-  let primary: PackageInstallPrimaryAction | null = retainingInstalledRelease
-    ? {
-      label: translate(packageInstallMessages, locale, 'undo_uninstall'),
-      icon: null,
-      intent: Object.freeze({ operation: 'clear' as const }),
-      disabled: false,
-    }
-    : null;
+  let primary: PackageInstallPrimaryAction | null = retainingInstalledRelease ? undoUninstall(locale) : null;
   if (!retainingInstalledRelease && context.availability === 'available') {
     if (selection.hardPinned && selected) {
-      primary = {
-        label: translate(packageInstallMessages, locale, 'unpin'),
-        icon: 'pin-off',
-        intent: Object.freeze(
-          selection.actual
-            ? { operation: 'clear' as const }
-            : { operation: 'add-unlocked' as const },
-        ),
-        disabled: false,
-      };
+      primary = unpin(selection, locale);
     } else if (selected) {
       primary = {
         label: installed

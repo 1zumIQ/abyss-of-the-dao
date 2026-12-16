@@ -226,9 +226,8 @@ export type WorkshopManagedEntryMarkerV1 = z.infer<
   typeof workshopManagedEntryMarkerSchemaV1
 >;
 
-function splitWorkshopManagedEntryMarker(
-  value: string,
-): readonly string[] | null {
+/** Shared marker syntax. Each reader applies its own namespace and identity rules. */
+export function splitWorkshopManagedEntryMarker(value: string) {
   if (!value.startsWith('[') || !value.endsWith(']')) return null;
   const segments: string[] = [];
   let cursor = 0;
@@ -239,15 +238,7 @@ function splitWorkshopManagedEntryMarker(
     segments.push(value.slice(cursor + 1, end));
     cursor = end + 1;
   }
-  return segments.length === 5 ? segments : null;
-}
-
-export function parseWorkshopManagedEntryMarkerV1(
-  input: unknown,
-): WorkshopManagedEntryMarkerV1 | null {
-  if (typeof input !== 'string') return null;
-  const segments = splitWorkshopManagedEntryMarker(input);
-  if (!segments) return null;
+  if (segments.length !== 5) return null;
   const [namespace, title, version, artifactClaim, entryId] = segments;
   const separator = artifactClaim.indexOf('#');
   if (
@@ -257,14 +248,21 @@ export function parseWorkshopManagedEntryMarkerV1(
   ) {
     return null;
   }
-  const parsed = workshopManagedEntryMarkerSchemaV1.safeParse({
-    title,
-    packageType: namespace.toLowerCase(),
-    version,
+  return {
+    namespace, title, version, entryId,
     packageId: artifactClaim.slice(0, separator),
     artifactSha256Prefix: artifactClaim.slice(separator + 1),
-    entryId,
-  });
+  };
+}
+
+export function parseWorkshopManagedEntryMarkerV1(
+  input: unknown,
+): WorkshopManagedEntryMarkerV1 | null {
+  if (typeof input !== 'string') return null;
+  const fields = splitWorkshopManagedEntryMarker(input);
+  if (!fields) return null;
+  const { namespace, ...marker } = fields;
+  const parsed = workshopManagedEntryMarkerSchemaV1.safeParse({ ...marker, packageType: namespace.toLowerCase() });
   return parsed.success ? parsed.data : null;
 }
 
@@ -408,26 +406,7 @@ export function projectVerifiedTavernWorldbook(
 export function projectWorkshopTavernRegexObservableV1(
   input: WorkshopTavernObservedRegexV1 | WorkshopTavernRegexV1,
 ): WorkshopTavernObservableEntryV1 {
-  const parsed = workshopTavernObservedRegexSchemaV1.parse({
-    ...input,
-    substituteRegex: 'substituteRegex' in input
-      ? input.substituteRegex
-      : 0,
-  });
-  return createWorkshopTavernObservableEntryV1({
-    kind: 'regex',
-    content: {
-      findRegex: parsed.findRegex,
-      replaceString: parsed.replaceString,
-      trimStrings: parsed.trimStrings,
-      source: parsed.source,
-      destination: parsed.destination,
-      runOnEdit: parsed.runOnEdit,
-      substituteRegex: parsed.substituteRegex,
-      minDepth: parsed.minDepth,
-      maxDepth: parsed.maxDepth,
-    },
-  });
+  return projectVerifiedTavernRegex(workshopTavernObservedRegexSchemaV1.parse(input));
 }
 
 export function projectWorkshopTavernRegexObservableV2(
@@ -437,19 +416,18 @@ export function projectWorkshopTavernRegexObservableV2(
 }
 
 export function projectVerifiedTavernRegex(
-  { id: _id, scriptName: _name, enabled: _enabled, ...content }: WorkshopTavernObservedRegexV1,
-): WorkshopTavernObservableEntryV2 {
-  return { kind: 'regex', content };
+  { id: _id, scriptName: _name, enabled: _enabled, ...content }: WorkshopTavernObservedRegexV1 | WorkshopTavernRegexV1,
+): Extract<WorkshopTavernObservableEntryV2, { kind: 'regex' }> {
+  return { kind: 'regex', content: { substituteRegex: 0, ...content } };
 }
 
 /** Explicitly preserves the shipped CardManifest V1 observable hash lineage. */
 export function projectWorkshopTavernObservableV2ToV1(
   input: WorkshopTavernObservableEntryV2,
 ): WorkshopTavernObservableEntryV1 {
-  const parsed = workshopTavernObservableEntrySchemaV2.parse(input);
-  // Regex has the same schema in both versions. Worldbook V2 adds fields.
-  if (parsed.kind === 'regex') return parsed;
-  const { strategy, position, content, probability, recursion, effect } = parsed.content;
+  // Callers pass a decoded V2 entry. Regex has the same schema in both versions.
+  if (input.kind === 'regex') return input;
+  const { strategy, position, content, probability, recursion, effect } = input.content;
   return {
     kind: 'worldbook',
     content: { strategy, position, content, probability, recursion, effect },
@@ -1419,11 +1397,23 @@ export function isWorkshopTavernEntryInventoryContainedV1(
   entries: readonly WorkshopTavernEntryInventoryIdentityV1[],
   inventory: readonly WorkshopTavernEntryInventoryIdentityV1[],
 ): boolean {
-  const kinds = new Map(inventory.map(({ entryId, kind }) => (
-    [entryId, kind] as const
-  )));
-  return kinds.size === inventory.length
-    && entries.every(({ entryId, kind }) => kinds.get(entryId) === kind);
+  return selectWorkshopTavernInventoryEntries(entries, inventory) !== null;
+}
+
+/** Return the matching inventory entries in source order, preserving sparse recovery sources. */
+export function selectWorkshopTavernInventoryEntries<Entry extends WorkshopTavernEntryInventoryIdentityV1>(
+  entries: readonly WorkshopTavernEntryInventoryIdentityV1[],
+  inventory: readonly Entry[],
+): Entry[] | null {
+  const byId = new Map(inventory.map((entry) => [entry.entryId, entry]));
+  if (byId.size !== inventory.length) return null;
+  const selected: Entry[] = [];
+  for (const { entryId, kind } of entries) {
+    const match = byId.get(entryId);
+    if (!match || match.kind !== kind) return null;
+    selected.push(match);
+  }
+  return selected;
 }
 
 const workshopTavernCardRegexStateSchemaV1 = z.strictObject({
@@ -1711,7 +1701,7 @@ const workshopTavernApplyTargetSchemaV2 = workshopTavernApplyTargetSchemaV1.exte
     .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages),
 });
 
-function evidenceReleaseKey(
+export function workshopTavernEvidenceReleaseKeyV1(
   release: z.infer<typeof workshopTavernReleaseIdentitySchemaV1>,
 ): string {
   return workshopTavernPlanReleaseKeyV1({
@@ -1869,7 +1859,7 @@ function addSourceTargetApplyPlanIssues(
 
   const evidenceKeys = new Set<string>();
   for (const [index, release] of plan.evidence.entries()) {
-    const key = evidenceReleaseKey(release);
+    const key = workshopTavernEvidenceReleaseKeyV1(release);
     if (evidenceKeys.has(key) || !selectedReleaseKeys.has(key)) {
       context.addIssue({
         code: 'custom',

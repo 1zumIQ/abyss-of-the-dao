@@ -19,6 +19,29 @@ export const WORKSHOP_TAVERN_WORLD_BOOK_EXTRA_KEYS = Object.freeze([
   WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY,
 ]);
 
+// These Helper fields keep their native names in both directions. Older
+// Helper-facing callers can omit them, as can older persisted books.
+export function worldbookImplicitFields(raw: Readonly<Record<string, unknown>>) {
+  return {
+    outletName: raw.outletName ?? '',
+    group: raw.group ?? '',
+    groupOverride: raw.groupOverride ?? false,
+    groupWeight: raw.groupWeight ?? 100,
+    useGroupScoring: raw.useGroupScoring ?? null,
+    matchWholeWords: raw.matchWholeWords ?? null,
+    caseSensitive: raw.caseSensitive ?? null,
+    automationId: raw.automationId ?? '',
+    matchPersonaDescription: raw.matchPersonaDescription ?? false,
+    matchCharacterDescription: raw.matchCharacterDescription ?? false,
+    matchCharacterPersonality: raw.matchCharacterPersonality ?? false,
+    matchCharacterDepthPrompt: raw.matchCharacterDepthPrompt ?? false,
+    matchScenario: raw.matchScenario ?? false,
+    matchCreatorNotes: raw.matchCreatorNotes ?? false,
+    triggers: raw.triggers ?? [],
+    ignoreBudget: raw.ignoreBudget ?? false,
+  };
+}
+
 const identityFields = workshopTavernSnapshotWorldbookEntrySchemaV2
   .shape.managed.unwrap().shape;
 const managedWorldbookIdentitySchema = z.object({

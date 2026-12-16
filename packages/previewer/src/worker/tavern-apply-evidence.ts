@@ -1,17 +1,18 @@
 import { projectWorkshopDymodRegexToTavernV2 } from '@daoyuan/rules/tavern-projection';
 import {
-  workshopTavernObservedRegexSchemaV1,
+  workshopTavernReleaseCoordinateKeyV1,
   type WorkshopTavernObservedRegexV1,
 } from '@daoyuan/domain/tavern';
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 
-import type { InstalledPackageRecognitionV1 } from '@daoyuan/previewer/domain/installed-package-recognition';
+import { capturedInstallationIndex, type InstalledPackageRecognitionV1 } from '@daoyuan/previewer/domain/installed-package-recognition';
 import {
   capturedHostPositionsV1,
   type LocalSnapshotV1,
 } from '@daoyuan/previewer/domain/local-snapshot';
+import { observedCharacterRegex } from '@daoyuan/previewer/domain/package-release-content';
 import { ledgerRegexEntry, signedRegexBody } from '../domain/kinds';
-import type { HydratedReleaseDocumentClosureV1 } from '@daoyuan/previewer/domain/release-document-closure';
+import { hydratedReleaseLookup, type HydratedReleaseDocumentClosureV1 } from '@daoyuan/previewer/domain/release-document-closure';
 import {
   WORKSHOP_TAVERN_APPLY_EVIDENCE_ENTRY_LIMIT,
   WORKSHOP_TAVERN_APPLY_EVIDENCE_ITEM_LIMIT,
@@ -155,30 +156,10 @@ function signedRegexDefinition(
   version: string,
   entryId: string,
 ) {
-  const definition = closure?.releases.find((release) => (
-    release.packageId === packageId && release.version === version
-  ))?.document.entries[entryId];
+  const definition = hydratedReleaseLookup(closure).get(
+    workshopTavernReleaseCoordinateKeyV1(packageId, version),
+  )?.document.entries[entryId];
   return signedRegexBody(definition);
-}
-
-/** The captured character Regex at one position, as the stand-in rule observes it. */
-function observedCharacterRegex(
-  snapshot: LocalSnapshotV1,
-  sourceIndex: number,
-): WorkshopTavernObservedRegexV1 | null {
-  const projection = snapshot.projection.regexes[sourceIndex];
-  if (
-    !projection?.locator
-    || projection.enabled === null
-    || projection.contentIdentity.kind !== 'tavern-observable'
-    || projection.contentIdentity.value.kind !== 'regex'
-  ) return null;
-  return {
-    id: projection.locator.sourceId,
-    scriptName: projection.locator.sourceName,
-    enabled: projection.enabled,
-    ...projection.contentIdentity.value.content,
-  };
 }
 
 /**
@@ -194,12 +175,7 @@ function signedContentComparison(
   }
   let expected: Readonly<Record<string, unknown>>;
   try {
-    expected = workshopTavernObservedRegexSchemaV1.parse(projectWorkshopDymodRegexToTavernV2(
-      signed,
-      candidate.scriptName,
-      candidate.id,
-      candidate.enabled,
-    ));
+    expected = projectWorkshopDymodRegexToTavernV2(signed, candidate.scriptName, candidate.id, candidate.enabled);
   } catch {
     return { status: 'unavailable', differingFields: [] };
   }
@@ -233,12 +209,9 @@ export function workshopTavernRegexIdentityEvidence(
   const capture = capturedTavernApplyState(input.snapshot);
   if (capture === null) return undefined;
   const installation = input.snapshot.tavern?.installation ?? null;
-  const ledgerPackage = installation?.packages.find(
-    ({ packageId }) => packageId === check.release.packageId,
-  );
-  const ledgerEntry = ledgerPackage?.entries.find(
-    ({ entryId }) => entryId === check.entryId,
-  );
+  const indexed = capturedInstallationIndex(input.snapshot).packages.get(check.release.packageId);
+  const ledgerPackage = indexed?.installed;
+  const ledgerEntry = indexed?.entries.get(check.entryId);
   const recordedRegexId = ledgerRegexEntry(ledgerEntry)?.regexId ?? null;
   const signedDefinition = signedRegexDefinition(
     input.evidenceClosure,

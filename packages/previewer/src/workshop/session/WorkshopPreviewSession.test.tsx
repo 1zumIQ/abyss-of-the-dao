@@ -4,6 +4,7 @@ import { tavernApplyResponseFor } from '../../../testing/tavern-apply';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { StrictMode, type ComponentProps, type ReactNode } from 'react';
+import { usePackageInstallationState } from './usePackageInstallationState';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { workshopTavernImportSettledCodec } from '@daoyuan/domain/tavern';
@@ -825,12 +826,21 @@ describe('Workshop preview session lifecycle', () => {
     const session = createObservableSessionPort();
     const createSession = vi.fn<WorkshopPreviewSessionFactory>(() => session.port);
     const selections = new Map<string, ReturnType<typeof useWorkshopPreviewPackage>['selection']>();
+    function Directory() {
+      const { installedPackageIds, isPackageUpdatable } = usePackageInstallationState();
+      return (
+        <output aria-label="Installed packages">
+          {[...installedPackageIds].map(id => isPackageUpdatable(id, '2.0.0') ? `${id} update` : id).join(',')}
+        </output>
+      );
+    }
     function PackageSelectionConsumer({ packageId }: Readonly<{ packageId: string }>) {
       selections.set(packageId, useWorkshopPreviewPackage(packageId).selection);
       return null;
     }
     renderWithNotices(boundary(createSession, <>
       <ClientConsumer />
+      <Directory />
       <PackageSelectionConsumer packageId="dlc:daoyuan.a" />
       <PackageSelectionConsumer packageId="dlc:daoyuan.b" />
     </>));
@@ -848,6 +858,11 @@ describe('Workshop preview session lifecycle', () => {
     expect(selections.get('dlc:daoyuan.b')).toMatchObject({
       actualVersion: null, actual: false, proposed: false, intent: null,
     });
+    // A pending removal is still installed, but cannot be updated from the directory.
+    const directory = screen.getByLabelText('Installed packages');
+    expect(directory.textContent).toBe('dlc:daoyuan.a');
+    await session.publish(READY_STATE);
+    expect(directory.textContent).toBe('');
   });
 
   it('reports repair outcome from the session undo depth change', async () => {
@@ -2076,7 +2091,7 @@ describe('Workshop preview package migration', () => {
     const { port, batches } = batchingPort(['mod:pub.two'], installed);
     renderMigration(port);
 
-    expect(await settle(startMigration())).toEqual({ status: 'completed', added: ['One', 'Two'], failed: [] });
+    expect(await settle(startMigration())).toEqual({ status: 'completed', added: ['Two'], failed: [] });
     expect(batches).toEqual([[
       { packageId: 'mod:pub.two', intent: { operation: 'add-unlocked' } },
     ]]);

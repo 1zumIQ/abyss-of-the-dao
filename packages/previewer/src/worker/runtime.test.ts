@@ -1715,6 +1715,27 @@ describe('Workshop preview Worker runtime', () => {
     expect(packageIntentSelections(undone)).toEqual([]);
   });
 
+  it('distinguishes excluding a dependency from cancelling its manual installation', async () => {
+    const { fixture, harness } = await prepareInstalledPackageUpdate('snapshot_manual_dependency');
+    const dependency = fixturePackageId(2);
+    const root = fixturePackageId(1);
+    const select = async (id: string, operation: 'add-unlocked' | 'remove' | 'clear') => {
+      const responses = await harness.send({ kind: 'set-package-intent', packageId: id, intent: { operation } });
+      return (await commitProposalReleaseDocuments(harness, responses, (plan) => fixtureDocumentsForPlan(fixture, plan))).state;
+    };
+    await select(dependency, 'add-unlocked');
+    await select(root, 'add-unlocked');
+    const excluded = await select(dependency, 'remove');
+    expect(excluded.projection.capabilities.tavernApply).toBeNull();
+    expect(excluded.projection.graph.verdict).toMatchObject({ verdict: 'invalid' });
+    await harness.send({ kind: 'undo' });
+    const cancelled = await select(dependency, 'clear');
+    expect(cancelled.projection.packages).toContainEqual(expect.objectContaining({
+      packageId: dependency, proposed: true, intent: null,
+    }));
+    expect(cancelled.projection.capabilities.tavernApply).toEqual({ mode: 'source-target' });
+  });
+
   it('updates an installed package and its full transitive closure only after real WASM hydration', async () => {
     const snapshotId = 'snapshot_package_update';
     const { fixture, harness, initialState } = await prepareInstalledPackageUpdate(
@@ -2411,6 +2432,35 @@ describe('Workshop preview Worker runtime', () => {
       },
       releaseDocuments: [],
     }));
+  });
+
+  it('withholds unsupported-card removal when a physical source is outside the ledger', async () => {
+    const { card, fixture, harness } = await bootRegexWorker(2);
+    const snapshotId = 'snapshot_unsupported_unrecorded_source';
+    await harness.send({
+      kind: 'import-tavern-snapshot',
+      snapshotId,
+      snapshotBytes: await installedPackageTavernSnapshotBytes(
+        card, fixture, snapshotId, 'PRIVATE_UNSUPPORTED_CARD', true, [0, 1], { ledgerPackageIndexes: [0] },
+      ),
+    });
+    const plan = releaseDocumentFetchPlan(await harness.send({ kind: 'prepare-actual-release-documents' }));
+    await harness.send({
+      kind: 'complete-actual-release-documents',
+      requestId: plan.requestId,
+      documents: fixtureDocumentsForPlan(fixture, plan),
+    });
+    const { projection } = finalState(await harness.send({
+      kind: 'set-package-intent', packageId, intent: { operation: 'remove' },
+    }));
+    expect(projection.capabilities.tavernApply).toBeNull();
+    expect(projection.overlay.items).toContainEqual(expect.objectContaining({
+      code: 'TAVERN_APPLY_PLAN_INVALID',
+      details: expect.arrayContaining([expect.objectContaining({ reason: 'removal-target-not-ledger-bound' })]),
+    }));
+    expect(await harness.createTavernApplyPlan(snapshotId)).toContainEqual(
+      expect.objectContaining({ type: 'error', code: 'not-valid' }),
+    );
   });
 
   it('prepares signed recovery for a retained package when removing another on an unsupported card', async () => {

@@ -23,10 +23,9 @@ import { RefreshActionButton } from '@daoyuan/ui/refresh-action-button';
 import {
   describePackageInstallState,
   installStatusText,
-  packageInstallIntentNeedsSupportedCard,
+  packageInstallControls,
   presentDirectoryPackageInstall,
   presentReleasePackageInstall,
-  primaryWithRetry,
   retryAlternates,
   type PackageInstallActionIcon,
 } from './package-install-model';
@@ -250,24 +249,8 @@ export function DirectoryPackageIntentAction({
   const { locale } = useLocale();
   const { command, selection } = useWorkshopPreviewPackage(item.packageId);
   const model = presentDirectoryPackageInstall(selection, item.latestRelease.version, locale);
-  const pending = command.state.status === 'pending';
-  const disabled = !interactive || pending;
-  const candidateDisabled = disabled || selection.unsupportedCard;
-  const primary = primaryWithRetry(
-    model,
-    command.state.lastIntent,
-    command.state.status,
-    locale,
-  );
-  const primaryDisabled = primary === null
-    || primary.disabled
-    || primary.intent === null
-    || disabled
-    || (
-      primary.intent !== null
-      && packageInstallIntentNeedsSupportedCard(primary.intent)
-      && candidateDisabled
-    );
+  const { pending, disabled, candidateDisabled, intentDisabled, primary, primaryDisabled } =
+    packageInstallControls(model, command.state, interactive, selection.unsupportedCard, locale);
   const secondaryActions = [
     ...retryAlternates(model, primary?.intent ?? null),
     ...model.secondary.filter((action) => action.intent.operation !== 'remove'),
@@ -410,11 +393,7 @@ export function DirectoryPackageIntentAction({
             size="sm"
             variant={action.tone}
             type="button"
-            disabled={
-              packageInstallIntentNeedsSupportedCard(action.intent)
-                ? candidateDisabled
-                : disabled
-            }
+            disabled={intentDisabled(action.intent)}
             onClick={() => void command.execute(action.intent)}
           >
             <ActionGlyph icon={action.icon} />
@@ -483,23 +462,8 @@ export function ExactReleaseIntentActions({
   const { locale } = useLocale();
   const { command, selection } = useWorkshopPreviewPackage(packageId);
   const model = presentReleasePackageInstall(selection, { version, availability }, locale);
-  const pending = command.state.status === 'pending';
-  const disabled = !interactive || pending;
-  const candidateDisabled = disabled || selection.unsupportedCard;
-  const primary = primaryWithRetry(
-    model,
-    command.state.lastIntent,
-    command.state.status,
-    locale,
-  );
-  const primaryDisabled = primary === null
-    || primary.disabled
-    || primary.intent === null
-    || (
-      packageInstallIntentNeedsSupportedCard(primary.intent)
-        ? candidateDisabled
-        : disabled
-    );
+  const { pending, intentDisabled, primary, primaryDisabled } =
+    packageInstallControls(model, command.state, interactive, selection.unsupportedCard, locale);
 
   return (
     <div className="c-pub-release-actions">
@@ -534,11 +498,7 @@ export function ExactReleaseIntentActions({
             aria-busy={pending && primary?.intent == null}
             title={pending && primary?.intent == null ? t("updating_installation_plan") : undefined}
             type="button"
-            disabled={
-              packageInstallIntentNeedsSupportedCard(action.intent)
-                ? candidateDisabled
-                : disabled
-            }
+            disabled={intentDisabled(action.intent)}
             onClick={() => void command.execute(action.intent)}
           >
             <ActionGlyph icon={action.icon} pending={pending && primary?.intent == null} />
