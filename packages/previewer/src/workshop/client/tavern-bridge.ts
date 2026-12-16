@@ -93,6 +93,7 @@ export type WorkshopTavernBridgeClient = Readonly<{
   applyPrepared(
     previewId: string,
     onState?: (state: WorkshopTavernApplyStateV1) => void,
+    openImportPort?: () => MessagePort,
   ): Promise<WorkshopTavernApplyResultV1>;
   cancelPrepared(): Promise<void>;
   /** Rejects with an `unsupported` transport failure unless the host announced maintenance. */
@@ -245,6 +246,7 @@ type DeferredSessionInvalidation = Readonly<{
 type ActionDelivery = Readonly<{
   message: ReturnType<typeof workshopTavernFrameMessageCodec.encode>;
   transfer?: Transferable[];
+  onNotDelivered?: () => void;
 }>;
 
 /**
@@ -593,17 +595,19 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       });
     }
     pendingActions.set(actionId, pending);
+    let delivery: ActionDelivery | undefined;
     try {
       pending.timer = timers.deadline(WORKSHOP_TAVERN_OPERATION_TIMEOUT_MS, () => {
         onActionDeadline(actionId, pending, startedAt);
       });
-      const delivery = createDelivery(actionId, active);
+      delivery = createDelivery(actionId, active);
       if (delivery.transfer) {
         active.port.postMessage(delivery.message, delivery.transfer);
       } else {
         active.port.postMessage(delivery.message);
       }
     } catch (cause) {
+      delivery?.onNotDelivered?.();
       settlePending(actionId, pending, (current) => {
         current.reject(new WorkshopTavernBridgeTransportError(
           operation,
@@ -1399,6 +1403,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     applyPrepared(
       previewId: string,
       onState?: (state: WorkshopTavernApplyStateV1) => void,
+      openImportPort?: () => MessagePort,
     ): Promise<WorkshopTavernApplyResultV1> {
       return dispatchAction<WorkshopTavernApplyResultV1>(
         'apply',
@@ -1410,16 +1415,18 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
           admitted: false,
           ...(onState ? { onState } : {}),
         }),
-        (actionId, active) => ({
-          message: workshopTavernFrameMessageCodec.encode({
+        (actionId, active) => {
+          const message = workshopTavernFrameMessageCodec.encode({
             source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
             channelId: active.channelId,
             sessionNonce: active.sessionNonce,
             type: 'apply-prepared',
             actionId,
             previewId,
-          }),
-        }),
+          });
+          const port = openImportPort?.();
+          return port ? { message, transfer: [port], onNotDelivered: () => port.close() } : { message };
+        },
       );
     },
     cancelPrepared(): Promise<void> {

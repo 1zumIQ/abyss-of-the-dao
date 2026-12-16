@@ -6,6 +6,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { StrictMode, type ComponentProps, type ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { workshopTavernImportSettledCodec } from '@daoyuan/domain/tavern';
 import { uiMessages } from '@daoyuan/ui/messages';
 import { ToastProvider } from '@daoyuan/ui/toast';
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
@@ -1330,7 +1331,7 @@ describe('Workshop preview Tavern operations', () => {
     expect(importTavernSnapshot).toHaveBeenNthCalledWith(2, {
       snapshotId: 'snapshot-final',
       snapshotBytes: tavernBridge.finalSnapshotBytes,
-    });
+    }, expect.any(Function));
   });
 
   it('does not let a late capture overwrite newer Preview work', async () => {
@@ -1421,7 +1422,7 @@ describe('Workshop preview Tavern operations', () => {
     expect(importTavernSnapshot).toHaveBeenNthCalledWith(2, {
       snapshotId: 'snapshot-final',
       snapshotBytes: tavernBridge.finalSnapshotBytes,
-    });
+    }, expect.any(Function));
   });
 
   it('keeps durable Tavern apply success when the local preview changes in flight', async () => {
@@ -1455,6 +1456,17 @@ describe('Workshop preview Tavern operations', () => {
   });
 
   it('asks for a reread when the applied readback cannot be imported', async () => {
+    const completion = deferred<unknown>();
+    tavernBridge.client.applyPrepared.mockImplementationOnce(async (_preview, _onState, openImportPort) => {
+      const port = openImportPort?.();
+      if (!port) throw new Error('Expected the import completion port');
+      const receiver = structuredClone(port, { transfer: [port] });
+      receiver.onmessage = event => {
+        completion.resolve(event.data);
+        receiver.close();
+      };
+      return finalReadback();
+    });
     const importTavernSnapshot = vi.fn(async ({ snapshotId }: { snapshotId: string }) => {
       if (snapshotId === 'snapshot-final') {
         throw new WorkshopPreviewWorkerActionError({ category: 'internal', code: 'INTERNAL', stage: null });
@@ -1467,6 +1479,7 @@ describe('Workshop preview Tavern operations', () => {
     });
 
     expect(await settle(startApplyFlow())).toBe('applied');
+    expect(workshopTavernImportSettledCodec.decode(await completion.promise).data.type).toBe('import-settled');
     expect(importTavernSnapshot).toHaveBeenCalledTimes(2);
     expect(preview().tavern).toMatchObject({
       snapshotAvailable: false,

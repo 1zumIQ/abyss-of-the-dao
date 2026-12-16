@@ -1,3 +1,4 @@
+import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import {
   workshopTavernRegexEnabledFromDisabled,
   type WorkshopTavernEnvironmentV1,
@@ -329,21 +330,6 @@ function countVisibleEntries(value: unknown): Readonly<{
   };
 }
 
-function freezeJsonTree(root: LocalJsonObject): LocalJsonObject {
-  const pending: object[] = [root];
-  while (pending.length > 0) {
-    const current = pending.pop();
-    if (current === undefined || Object.isFrozen(current)) continue;
-    for (const value of Object.values(
-      current as Readonly<Record<string, unknown>>,
-    )) {
-      if (typeof value === 'object' && value !== null) pending.push(value);
-    }
-    Object.freeze(current);
-  }
-  return root;
-}
-
 function projectWorldbookEntry(
   entry: unknown,
   sourceIndex: number,
@@ -497,7 +483,7 @@ function createSnapshot(document: BoundedLocalJsonDocument): LocalSnapshotV1 {
       scriptExecution: null,
     }),
     externalRegexes: [],
-    raw: freezeJsonTree(document.value),
+    raw: deepFreeze(document.value),
     projection,
     resourceUsage,
     tavern: null,

@@ -281,54 +281,93 @@ test('the inspector tabs move with the arrow keys and carry each tab’s own con
   await shot(page, 'group-1600');
 });
 
-const desktopTavern = ['read', 'reading', 'loaded', 'verifying', 'confirm', 'saving', 'failed'] as const;
+async function expectDesktopBoard(page: Page, name: string) {
+  await expectFlatAndStill(page);
+  await expectNoPageOverflow(page);
+  await shot(page, `board-${name}`);
+}
 
-test('the Tavern task steps through the command bar, each busy step in its place', async ({ page }) => {
-  await page.setViewportSize({ width: 1600, height: 1000 });
-  const widths = new Map<string, number>();
-  for (const step of desktopTavern) {
-    await page.goto(`${fixture.origin}/?page=1&mode=tavern&step=${step}`);
+// Reuse each loaded board for its command-bar checks. Only the width comparisons
+// need two states in the same test.
+test.describe('desktop Tavern command bar', () => {
+  test.use({ viewport: { width: 1600, height: 1000 } });
+
+  async function openTask(page: Page, step: string, session = 'connected') {
+    await page.goto(`${fixture.origin}/?page=1&mode=tavern&step=${step}&session=${session}`);
     const task = commandBarTask(page);
     await expect(task).toBeVisible();
-    // Wider fallback fonts can make the idle label exceed the button's minimum width.
-    const read = task.getByRole('button').first();
-    if (step === 'read' || step === 'reading') {
-      await read.evaluate((button) => { button.style.letterSpacing = '0.12em'; });
-    }
-    widths.set(step, (await bounds(read)).width);
-    if (step === 'confirm') {
-      await expect(task.getByRole('button', { name: tavern('cancel_apply') })).toBeVisible();
-      await expect(task.getByRole('button', { name: tavern('confirm_apply_to_sillytavern') })).toBeEnabled();
-      await expect(page.getByText(tavern('value_this_preview_is_locked_and_confirmation_will_apply_the_adjustmen', {
-        value1: tavern('diff.summary.counts', { adjustments: 4, entries: 14 }),
-      }))).toBeVisible();
-    }
-    if (step === 'saving') {
-      await expect(page.getByText(tavern('writing_to_sillytavern_keep_tavern_open'))).toBeVisible();
-      await expect(task.getByRole('button', { name: tavern('applying_to_sillytavern') })).toBeDisabled();
-    }
-    if (step === 'failed') {
-      // A failed save turns the toast into a warning with an outline "Copy failure details" button, as the board words it.
-      await expect(toasts(page).getByRole('button', { name: tavern('copy_failure_details'), includeHidden: true })).toBeVisible();
-    }
-    if (step === 'loaded' || step === 'confirm') {
-      // Checks carry the runtime notice only Tavern can give.
-      await page.getByRole('tab', { name: checksTab }).click();
-      await expect(page.getByText(graph('character_scripts_are_turned_off'))).toBeVisible();
-    }
-    await expectFlatAndStill(page);
-    await shot(page, `tavern-${step}-1600`);
+    return task;
   }
-  // Read character → Reading and Read again → its busy states keep the first step's width.
-  expect(widths.get('reading')).toBe(widths.get('read'));
-  expect(widths.get('verifying')).toBe(widths.get('loaded'));
+
+  async function checkRuntimeNotice(page: Page) {
+    await page.getByRole('tab', { name: checksTab }).click();
+    await expect(page.getByText(graph('character_scripts_are_turned_off'))).toBeVisible();
+  }
+
+  for (const [idle, busy, board] of [
+    ['read', 'reading', 'ConfigDeskTavernRead'],
+    ['loaded', 'verifying', 'ConfigDeskTavernLoaded'],
+  ] as const) {
+    test(`${busy} keeps the ${idle} button width`, async ({ page }) => {
+      const measureStep = async (step: typeof idle | typeof busy) => {
+        const task = await openTask(page, step);
+        if (step === idle) await expectDesktopBoard(page, board);
+        const read = task.getByRole('button').first();
+        // Wider fallback fonts can make the idle label exceed the button's minimum width.
+        if (idle === 'read') await read.evaluate(button => { button.style.letterSpacing = '0.12em'; });
+        const { width } = await bounds(read);
+        if (step === 'loaded') await checkRuntimeNotice(page);
+        await expectFlatAndStill(page);
+        await shot(page, `tavern-${step}-1600`);
+        return width;
+      };
+      const before = await measureStep(idle);
+      expect(await measureStep(busy)).toBe(before);
+    });
+  }
+
+  test('confirmation shows the adjustments and the runtime notice', async ({ page }) => {
+    const task = await openTask(page, 'confirm');
+    await expect(task.getByRole('button', { name: tavern('cancel_apply') })).toBeVisible();
+    await expect(task.getByRole('button', { name: tavern('confirm_apply_to_sillytavern') })).toBeEnabled();
+    await expect(page.getByText(tavern('value_this_preview_is_locked_and_confirmation_will_apply_the_adjustmen', {
+      value1: tavern('diff.summary.counts', { adjustments: 4, entries: 14 }),
+    }))).toBeVisible();
+    await checkRuntimeNotice(page);
+    await expectFlatAndStill(page);
+    await shot(page, 'tavern-confirm-1600');
+    await page.getByRole('tab', { name: adjustmentsTab }).click();
+    await page.getByRole('button', { name: workbench('map.legend') }).click();
+    await expect(page.getByRole('dialog', { name: workbench('map.legend') })).toBeVisible();
+    await expectDesktopBoard(page, 'ConfigDeskTavern');
+  });
+
+  test('saving disables apply and asks to keep Tavern open', async ({ page }) => {
+    const task = await openTask(page, 'saving');
+    await expect(page.getByText(tavern('writing_to_sillytavern_keep_tavern_open'))).toBeVisible();
+    await expect(task.getByRole('button', { name: tavern('applying_to_sillytavern') })).toBeDisabled();
+    await expectFlatAndStill(page);
+    await shot(page, 'tavern-saving-1600');
+    await page.getByRole('tab', { name: adjustmentsTab }).click();
+    await expectDesktopBoard(page, 'ConfigDeskTavernSaving');
+  });
+
+  test('a failed save offers to copy failure details', async ({ page }) => {
+    await openTask(page, 'failed');
+    await expect(toasts(page).getByRole('button', { name: tavern('copy_failure_details'), includeHidden: true })).toBeVisible();
+    await expectDesktopBoard(page, 'ConfigDeskTavernFailed');
+    await shot(page, 'tavern-failed-1600');
+  });
 
   for (const session of ['connecting', 'expired'] as const) {
-    await page.goto(`${fixture.origin}/?page=1&mode=tavern&step=loaded&session=${session}`);
-    await expect(commandBarTask(page).getByRole('button', {
-      name: tavern(session === 'connecting' ? 'connecting' : 'session_expired'),
-    })).toBeDisabled();
-    await shot(page, `tavern-${session}-1600`);
+    test(`the task is disabled while the session is ${session}`, async ({ page }) => {
+      const task = await openTask(page, 'loaded', session);
+      await expect(task.getByRole('button', {
+        name: tavern(session === 'connecting' ? 'connecting' : 'session_expired'),
+      })).toBeDisabled();
+      if (session === 'connecting') await expectDesktopBoard(page, 'ConfigDeskTavernConnecting');
+      await shot(page, `tavern-${session}-1600`);
+    });
   }
 });
 
@@ -401,24 +440,6 @@ const boards: readonly Readonly<{
   { name: 'ConfigDeskTablet', query: 'mode=file', viewport: { width: 1024, height: 768 } },
   { name: 'ConfigDeskEmpty', query: 'mode=empty' },
   { name: 'ConfigDeskLight', query: 'mode=file', theme: 'light', arrange: focusQingyun },
-  {
-    name: 'ConfigDeskTavern',
-    query: 'mode=tavern&step=confirm',
-    arrange: async (page) => {
-      await page.getByRole('tab', { name: adjustmentsTab }).click();
-      await page.getByRole('button', { name: workbench('map.legend') }).click();
-      await expect(page.getByRole('dialog', { name: workbench('map.legend') })).toBeVisible();
-    },
-  },
-  { name: 'ConfigDeskTavernConnecting', query: 'mode=tavern&step=read&session=connecting' },
-  { name: 'ConfigDeskTavernRead', query: 'mode=tavern&step=read' },
-  { name: 'ConfigDeskTavernLoaded', query: 'mode=tavern&step=loaded' },
-  {
-    name: 'ConfigDeskTavernSaving',
-    query: 'mode=tavern&step=saving',
-    arrange: async (page) => { await page.getByRole('tab', { name: adjustmentsTab }).click(); },
-  },
-  { name: 'ConfigDeskTavernFailed', query: 'mode=tavern&step=failed' },
 ];
 
 for (const board of boards) {
@@ -428,9 +449,7 @@ for (const board of boards) {
     if (board.theme) await setTheme(page, board.theme);
     await expect(page.locator('[class*="commandBar_"]').first()).toBeVisible();
     await board.arrange?.(page);
-    await expectFlatAndStill(page);
-    await expectNoPageOverflow(page);
-    await shot(page, `board-${board.name}`);
+    await expectDesktopBoard(page, board.name);
   });
 }
 

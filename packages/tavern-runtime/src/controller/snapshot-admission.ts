@@ -1,8 +1,9 @@
 import {
   WorkshopTavernSnapshotLimitError,
   countWorkshopTavernSnapshotRecords,
-  encodeWorkshopTavernSnapshotBytes,
+  createWorkshopTavernSnapshotWriter,
   measureWorkshopTavernSnapshotBytes,
+  measureWorkshopTavernSnapshotWithRegexScope,
   type WorkshopTavernFailureDiagnostic,
   type WorkshopTavernSnapshotV4,
 } from '@daoyuan/domain/tavern';
@@ -30,22 +31,25 @@ function withSnapshotDiagnostic<Result>(
   }
 }
 
-/** Encode an admitted snapshot at the point where it will be sent. */
-export function encodeAdmittedWorkshopTavernSnapshot(snapshot: WorkshopTavernSnapshotV4): Uint8Array {
-  return withSnapshotDiagnostic('snapshot-encoding', () => encodeWorkshopTavernSnapshotBytes(snapshot));
+/** Keep the validated projection for replay, never the transferred buffer. */
+export function encodeAdmittedWorkshopTavernSnapshot(snapshot: WorkshopTavernSnapshotV4, length: number) {
+  return withSnapshotDiagnostic('snapshot-encoding', () => {
+    const encode = createWorkshopTavernSnapshotWriter(snapshot, length);
+    return { encode, bytes: encode() };
+  });
 }
 
 /** Admit the projected snapshot without allocating wire bytes. */
 export function admitWorkshopTavernSnapshotSize(
   snapshot: WorkshopTavernSnapshotV4,
   stage: WorkshopTavernSnapshotAdmissionStage,
-): void {
+): number {
   if (countWorkshopTavernSnapshotRecords(snapshot) > WORKSHOP_TAVERN_READ_LIMITS.entries) {
     throw new WorkshopTavernAdapterError({
       stage, field: 'snapshot', reason: 'size-limit-exceeded',
     });
   }
-  withSnapshotDiagnostic(stage, () => measureWorkshopTavernSnapshotBytes(snapshot));
+  return withSnapshotDiagnostic(stage, () => measureWorkshopTavernSnapshotBytes(snapshot));
 }
 
 /** A complete snapshot that admission refused for its records or bytes. */
@@ -55,4 +59,18 @@ export function isWorkshopTavernSnapshotCapacityError(
   return error instanceof WorkshopTavernAdapterError
     && error.diagnostic.field === 'snapshot'
     && error.diagnostic.reason === 'size-limit-exceeded';
+}
+
+/** An optional scope must fit in full, including unusable records. */
+export function admitExternalRegexScope(
+  snapshot: WorkshopTavernSnapshotV4,
+  length: number,
+  external: WorkshopTavernSnapshotV4['externalRegexes'],
+  unusable: WorkshopTavernSnapshotV4['unusableItems'],
+): number | null {
+  const records = countWorkshopTavernSnapshotRecords(snapshot) + external.length + unusable.length;
+  if (records > WORKSHOP_TAVERN_READ_LIMITS.entries) return null;
+  const total = withSnapshotDiagnostic('snapshot-encoding', () =>
+    measureWorkshopTavernSnapshotWithRegexScope(snapshot, length, external, unusable));
+  return total <= WORKSHOP_TAVERN_READ_LIMITS.snapshotBytes ? total : null;
 }

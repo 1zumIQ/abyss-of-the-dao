@@ -48,7 +48,7 @@ export function localPreviewViewModelNodeLabel(
   index: VerifiedPinnedRegistryIndexV1 | null | undefined,
 ): LocalPreviewViewModelNodeLabelV1 {
   if (kind === 'component') {
-    const lookup = index ? pinnedRegistryLookupV1(index) : null;
+    const lookup = index ? pinnedRegistryLookupV1(index.current) : null;
     const manifest = version === null
       ? lookup?.latestManifestWithComponent(ownerId)
       : lookup?.manifest(version);
@@ -57,7 +57,7 @@ export function localPreviewViewModelNodeLabel(
       ? { kind: 'unrecognized', subject: 'component' }
       : { kind: 'named', name };
   }
-  const lookup = index ? pinnedRegistryLookupV1(index) : null;
+  const lookup = index ? pinnedRegistryLookupV1(index.current) : null;
   const pkg = lookup?.registryPackage(ownerId);
   const release = pkg?.availability === 'available'
     ? version === null

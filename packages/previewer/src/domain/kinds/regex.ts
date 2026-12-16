@@ -6,7 +6,7 @@ import type { ReleaseDocumentEntry } from '@daoyuan/domain/registry/release-docu
 import type { WorkshopTavernSignedRegexEvidenceV1 } from '@daoyuan/rules/tavern-apply';
 import { projectWorkshopDymodRegexObservableV2 } from '@daoyuan/rules/tavern-projection';
 
-import { isLocalJsonObject, isRecord } from '@daoyuan/previewer/domain/bounded-json';
+import { isRecord } from '@daoyuan/previewer/domain/bounded-json';
 
 import type { PreviewerEntryKind } from './behavior';
 import {
@@ -50,19 +50,7 @@ export const regexPreviewerKind: PreviewerEntryKind<'regex'> = {
   source: {
     kind: 'regex',
     projections: (snapshot) => snapshot.projection.regexes,
-    marker: { records: 'regexes', field: 'scriptName' },
-    locate(snapshot, sourceIndex, cardRecords) {
-      const raw = cardRecords().regexes[sourceIndex];
-      if (!isLocalJsonObject(raw)) return null;
-      const projection = snapshot.projection.regexes.find(
-        (candidate) => candidate.sourceIndex === sourceIndex,
-      );
-      return {
-        raw,
-        enabled: projection?.enabled ?? null,
-        contentIdentity: projection?.contentIdentity ?? null,
-      };
-    },
+    markerField: 'scriptName',
     managed(snapshot, sourceIndex) {
       const source = snapshot.tavern?.regexSources[sourceIndex];
       if (source?.managed === undefined || source.managed === null) return null;
