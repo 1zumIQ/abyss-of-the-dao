@@ -127,7 +127,12 @@ function publishCatalog(remote: Remote, selections: ReadonlyMap<string, string>)
  */
 function provision(
   produced: readonly WikiBuiltinDataset[],
-  options: Readonly<{ beforeSelect?: (selections: Map<string, string>) => void; events?: string[] }> = {},
+  options: Readonly<{
+    beforeSelect?: (selections: Map<string, string>) => void;
+    events?: string[];
+    /** Stored manifests that publish the produced content apart from provenance. */
+    provenanceOnly?: ReadonlySet<string>;
+  }> = {},
 ) {
   const selections = new Map<string, string>();
   const events = options.events ?? [];
@@ -136,6 +141,10 @@ function provision(
     credentials: () => Promise.resolve({ accountId, apiToken: 'test-token' }),
     destination: () => Promise.resolve({ namespaceId, workflowName }),
     produce: () => Promise.resolve(produced),
+    // Judged from the stored manifest, as the producer does.
+    publishesProduced: async ({ manifestRevision, read }) => (
+      (await read(wikiDatasetKeys.dataset(manifestRevision))) !== null && (options.provenanceOnly?.has(manifestRevision) ?? false)
+    ),
     database: () => Promise.resolve({}),
     readSelections: () => Promise.resolve([...selections].map(([datasetId, manifestRevision]) => ({ datasetId, manifestRevision }))),
     select: (_database, { datasetId, expected, manifestRevision }) => {
@@ -265,6 +274,54 @@ describe('wiki publish', () => {
     expect(remote.bulk).toHaveLength(uploads);
     expect(events).toEqual([]);
     expect(remote.starts).toHaveLength(1);
+  });
+
+  it('keeps a published selection that differs from the checkout only in provenance', async () => {
+    const remote = cloudflare();
+    const earlier = [dataset('v54', 'a'), dataset('v55', 'commit 1')];
+    await run(publish, provision(earlier, { events: remote.events }).wiki, { apply: true });
+    const produced = [dataset('v54', 'a'), dataset('v55', 'commit 2')];
+    const { wiki, selections, events } = provision(produced, { provenanceOnly: new Set([earlier[1]!.manifestRevision]) });
+    for (const { datasetId, manifestRevision } of earlier) selections.set(datasetId, manifestRevision);
+    const catalog = publishCatalog(remote, selections);
+    const uploads = remote.bulk.length;
+
+    const result = await run(publish, wiki, { apply: true });
+
+    expect(result).toMatchObject({
+      status: 'passed',
+      data: {
+        upload: { keys: 0 },
+        datasets: [
+          { datasetId: 'builtin:v54', state: 'unchanged', selection: 'unchanged' },
+          { datasetId: 'builtin:v55', state: 'provenance-only', selection: 'unchanged' },
+        ],
+        publication: { state: 'current', catalog },
+      },
+    });
+    expect(remote.bulk).toHaveLength(uploads);
+    expect(events).toEqual([]);
+    expect(selections.get('builtin:v55')).toBe(earlier[1]!.manifestRevision);
+    expect(await run(status, wiki, {})).toMatchObject({
+      data: { inSync: true, datasets: [{ state: 'in-sync' }, { datasetId: 'builtin:v55', state: 'provenance-only' }] },
+    });
+  });
+
+  it('selects a changed Dataset whose stored manifest publishes other content', async () => {
+    const remote = cloudflare();
+    const earlier = [dataset('v55', 'old body')];
+    await run(publish, provision(earlier, { events: remote.events }).wiki, { apply: true });
+    const produced = [dataset('v55', 'new body')];
+    const { wiki, selections } = provision(produced);
+    selections.set('builtin:v55', earlier[0]!.manifestRevision);
+    publishCatalog(remote, selections);
+
+    const result = await run(publish, wiki, { apply: true });
+
+    expect(result).toMatchObject({
+      data: { datasets: [{ state: 'changed', selection: 'selected' }], publication: { state: 'started' } },
+    });
+    expect(selections.get('builtin:v55')).toBe(produced[0]!.manifestRevision);
   });
 
   it('starts a run for selections the catalog lacks, with nothing to upload or select', async () => {

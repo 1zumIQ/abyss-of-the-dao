@@ -27,11 +27,13 @@ The notification Workers' prepare step runs the checks and a Wrangler dry run, a
 Wrangler bundles again at deploy or upload. Builds need no session secret:
 `keep_vars` retains `DAOYUAN_AUTH_SESSION_SECRET` from the first hand deployment.
 
-Each trigger includes its own `apps/wiki/*`, `apps/workshop/*`, `apps/check-ip/*` or
-`apps/notification-worker/*` path and the following shared build inputs:
+Each trigger watches its own `apps/wiki/*`, `apps/workshop/*`, `apps/check-ip/*` or
+`apps/notification-worker/*` path, one `<workspace>/*` rule for every
+workspace the app depends on, directly or through another workspace (any
+dependency field, since a build installs and may build each with its own dev
+dependencies), and the following shared build inputs:
 
 ```text
-packages/*
 tooling/cli/**
 tooling/verification/**
 patches/**
@@ -44,7 +46,23 @@ eslint.config.mjs
 .oxlintrc.json
 ```
 
-Apply the shared list to Production and active Preview triggers. Shared CLI execution, lint rules and compiler configuration can change
+The dependency rules come from the workspace graph
+([derivation](../../tooling/daoyuan-ops-cli/src/domains/deploy/build-inputs.ts)),
+and `daoyuan deploy status --target <target> --worker <worker>` reports them as
+`watchPaths.expected`, with the rules the active build's trigger lacks
+(`unwatched`) or adds (`extra`). A trigger that watched all of `packages/*`
+started a new Wiki version, with an empty Response Store, for the
+Workshop-only quota change of #1171, which touched `packages/domain` and
+`packages/editor` and no Wiki input
+([#1257](https://github.com/1zumIQ/abyss-of-the-dao/issues/1257)). With the
+derived rules a change outside them builds no new version, and `deploy wait`
+reports that Worker `unchanged` while the others deploy: the served version
+already holds the candidate's watched sources. Excluding a path is safe only
+while no build reads it. Workers Builds builds anyway for a push of 20 or more
+commits or 3,000 or more files, and a dependency added to a Worker needs its
+rule before the change ships; `deploy status` names it as `unwatched`.
+
+Apply the derived list to Production and active Preview triggers. Shared CLI execution, lint rules and compiler configuration can change
 without an app or lockfile edit. Runtime version is rooted in package.json
 devEngines.runtime and lockfile, not retired .node-version. Changed Dashboard
 bootstrap values need explicit operation; local declarations alone do not update

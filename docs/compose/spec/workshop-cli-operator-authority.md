@@ -371,6 +371,12 @@ Used by CD and agents to coordinate, verify, and recover Cloudflare Workers Buil
   inferred from the newest build or a branch head. The newest builds
   (`GET …/builds/workers/<tag>/builds`) are reported beside the active versions, so a
   newer successful but inactive build is visible as `latestBuild.active: false`.
+  `watchPaths` compares the trigger behind the active version with the watch
+  paths derived from the Worker's workspace dependencies
+  ([runtime](../../architecture/cloudflare-workers-builds-runtime.md#topology-and-triggers)):
+  `extra` rules start builds that deploy nothing new, `unwatched` rules miss
+  inputs the Worker deploys. A repository whose workspaces cannot be read
+  reports `available: false`.
 
   `deploy wait` succeeds when the candidate's versions carry at least `--traffic`
   percent (`active`). It also succeeds with `unchanged` when no build of the
