@@ -8,6 +8,7 @@ import type {
   WorkshopTavernPlanReleaseV1,
 } from '@daoyuan/domain/tavern';
 import {
+  indexWorkshopTavernMarkers,
   resolveWorkshopTavernUnrecordedLedgerRegexV1,
   type WorkshopTavernSignedRegexEvidenceV1,
   type WorkshopTavernUnrecordedLedgerRegexResultV1,
@@ -599,18 +600,13 @@ function observedManagedWorldbookEntries(
 }
 
 /** The captured Tavern entries the shared apply rules read. */
-export type LocalPreviewTavernObservationsV1 = Readonly<{
-  observedRegexes: readonly WorkshopTavernObservedRegexV1[];
-  observedWorldbookEntries: readonly WorkshopTavernObservedWorldbookEntryV2[];
-}>;
+export type LocalPreviewTavernObservationsV1 = ReturnType<typeof localPreviewTavernObservationsV1>;
 
-export function localPreviewTavernObservationsV1(
-  snapshot: LocalSnapshotV1,
-): LocalPreviewTavernObservationsV1 {
-  return Object.freeze({
-    observedRegexes: observedTavernRegexes(snapshot),
-    observedWorldbookEntries: observedManagedWorldbookEntries(snapshot),
-  });
+export function localPreviewTavernObservationsV1(snapshot: LocalSnapshotV1) {
+  return indexWorkshopTavernMarkers(
+    observedTavernRegexes(snapshot),
+    observedManagedWorldbookEntries(snapshot),
+  );
 }
 
 type UnrecordedLedgerRegexContext = Readonly<{

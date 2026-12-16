@@ -1,4 +1,4 @@
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 
 import { workshopPackageNameOf } from '@daoyuan/content/workshop-identity';
 
@@ -109,10 +109,6 @@ function fail(reason: RegistrySnapshotLinkageFailure): never {
   throw new RegistrySnapshotLinkageVerificationError(reason);
 }
 
-function canonicalValuesEqual(left: unknown, right: unknown): boolean {
-  return requireCanonicalJson(left) === requireCanonicalJson(right);
-}
-
 function findIndexRelease(
   pkg: RegistryAvailablePackageV6,
   releaseVersion: string,
@@ -152,7 +148,7 @@ export function releaseDocumentLinkageUnchangedV1(
   previous: IndexReleaseSelection,
   next: IndexReleaseSelection,
 ): boolean {
-  return canonicalValuesEqual(
+  return canonicalJsonEquals(
     { package: expectedPackageIdentity(previous.pkg, previous.release), release: previous.release },
     { package: expectedPackageIdentity(next.pkg, next.release), release: next.release },
   );
@@ -182,12 +178,12 @@ function assertDecodedReleaseDocumentMatchesIndexRelease(
   release: RegistryAvailablePackageReleaseV6;
   document: ReleaseDocument;
 }> {
-  if (!canonicalValuesEqual(document.package, expectedPackageIdentity(pkg, release))) {
+  if (!canonicalJsonEquals(document.package, expectedPackageIdentity(pkg, release))) {
     fail('package-identity-mismatch');
   }
   if (
     document.summary !== release.summary
-    || !canonicalValuesEqual(document.tags, release.tags)
+    || !canonicalJsonEquals(document.tags, release.tags)
   ) {
     fail('release-presentation-mismatch');
   }
@@ -196,16 +192,16 @@ function assertDecodedReleaseDocumentMatchesIndexRelease(
     byteLength: release.artifact.byteLength,
     mediaType: release.artifact.mediaType,
   };
-  if (!canonicalValuesEqual(document.artifact, releaseArtifactIdentity)) {
+  if (!canonicalJsonEquals(document.artifact, releaseArtifactIdentity)) {
     fail('artifact-identity-mismatch');
   }
   if (
-    !canonicalValuesEqual(document.dependencies, release.dependencies)
-    || !canonicalValuesEqual(document.conflicts, release.conflicts)
+    !canonicalJsonEquals(document.dependencies, release.dependencies)
+    || !canonicalJsonEquals(document.conflicts, release.conflicts)
   ) {
     fail('relations-mismatch');
   }
-  if (!canonicalValuesEqual(releaseDocumentCounts(document), release.counts)) {
+  if (!canonicalJsonEquals(releaseDocumentCounts(document), release.counts)) {
     fail('counts-mismatch');
   }
 

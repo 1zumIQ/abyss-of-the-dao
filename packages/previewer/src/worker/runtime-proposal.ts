@@ -485,9 +485,7 @@ export function commitWorkshopPreviewProposalAction(
     session,
   );
   if (pending.mutation.kind === 'intents') {
-    for (const { packageId, intent } of pending.mutation.intents) {
-      target.packageIntents.commit(packageId, intent);
-    }
+    target.packageIntents.commitBatch(pending.mutation.intents);
   }
   addWorkshopPreviewPhysicalPackageContent(target.packageContent, {
     snapshot: session.snapshot,

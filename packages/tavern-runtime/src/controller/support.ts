@@ -353,8 +353,8 @@ export function applyHash(
   );
 }
 
-export function nextFreeUid(used: Set<number>): number {
-  for (let uid = 0; uid <= 1_000_000; uid += 1) {
+export function nextFreeUid(used: Set<number>, start = 0): number {
+  for (let uid = start; uid <= 1_000_000; uid += 1) {
     if (!used.has(uid)) {
       used.add(uid);
       return uid;

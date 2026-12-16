@@ -197,14 +197,13 @@ export const regexTavernRuntimeKind: TavernRuntimeEntryKind<'regex'> = {
     regexes.push({ identity: { ...identity, kind: 'regex' }, regex });
   },
   markerSource(context, { pkg, verified, entry, signed, identity }) {
-    const { capture, managedWorldbookEntries, claimedRegexIds, regexes } = context;
+    const { capture, markers, claimedRegexIds, regexes } = context;
     const result = resolveWorkshopTavernMarkerSourceEntryV1({
       release: pkg.release,
       package: verified.material.package,
       entryId: entry.entryId,
       signed,
-      observedRegexes: capture.state.regexes,
-      observedWorldbookEntries: managedWorldbookEntries,
+      ...markers,
     });
     const current = result.status === 'exact' && result.kind === 'regex'
       ? result.regex
