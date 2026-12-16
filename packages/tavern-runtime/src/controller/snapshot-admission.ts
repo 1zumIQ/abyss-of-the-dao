@@ -1,9 +1,9 @@
-import { canonicalJsonByteLength } from '@daoyuan/schema/canonical-json';
 import {
   WorkshopTavernSnapshotLimitError,
   countWorkshopTavernSnapshotRecords,
   createWorkshopTavernSnapshotWriter,
   measureWorkshopTavernSnapshotBytes,
+  measureWorkshopTavernSnapshotWithRegexScope,
   type WorkshopTavernFailureDiagnostic,
   type WorkshopTavernSnapshotV4,
 } from '@daoyuan/domain/tavern';
@@ -61,7 +61,7 @@ export function isWorkshopTavernSnapshotCapacityError(
     && error.diagnostic.reason === 'size-limit-exceeded';
 }
 
-/** Only two arrays grow and one coverage flag changes from false to true. */
+/** An optional scope must fit in full, including unusable records. */
 export function admitExternalRegexScope(
   snapshot: WorkshopTavernSnapshotV4,
   length: number,
@@ -70,11 +70,7 @@ export function admitExternalRegexScope(
 ): number | null {
   const records = countWorkshopTavernSnapshotRecords(snapshot) + external.length + unusable.length;
   if (records > WORKSHOP_TAVERN_READ_LIMITS.entries) return null;
-  const growth = (before: number, items: readonly unknown[]) => items.length === 0
-    ? 0
-    : canonicalJsonByteLength(items) - 2 + (before > 0 ? 1 : 0);
-  const total = withSnapshotDiagnostic('snapshot-encoding', () => length - 1
-    + growth(snapshot.externalRegexes.length, external)
-    + growth(snapshot.unusableItems.length, unusable));
+  const total = withSnapshotDiagnostic('snapshot-encoding', () =>
+    measureWorkshopTavernSnapshotWithRegexScope(snapshot, length, external, unusable));
   return total <= WORKSHOP_TAVERN_READ_LIMITS.snapshotBytes ? total : null;
 }

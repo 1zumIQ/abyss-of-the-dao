@@ -6,7 +6,6 @@ import {
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import {
-  canonicalizeJson,
   canonicalJsonByteLength,
   canonicalJsonEquals,
   matchesCanonicalJsonBytes,
@@ -76,6 +75,8 @@ export {
   workshopTavernWorldbookEntrySchemaV2,
 } from './worldbook';
 export {
+  tavernRegexCardContent,
+  tavernRegexSource,
   workshopTavernObservedRegexSchemaV1,
   workshopTavernRegexEnabledFromDisabled,
   workshopTavernRegexSchemaV1,
@@ -1223,12 +1224,13 @@ export function encodeWorkshopTavernSnapshotBytesV5(input: unknown): Uint8Array 
   ));
 }
 
+function snapshotEnvelope(data: WorkshopTavernSnapshotV4) {
+  return { schemaVersion: WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION, data };
+}
+
 /** The private schema output is the replay source. Each send owns a fresh buffer. */
 export function createWorkshopTavernSnapshotWriter(input: unknown, admittedLength?: number) {
-  const envelope = {
-    schemaVersion: WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION,
-    data: workshopTavernSnapshotSchemaV4.parse(input),
-  };
+  const envelope = snapshotEnvelope(workshopTavernSnapshotSchemaV4.parse(input));
   const length = admittedLength ?? canonicalJsonByteLength(envelope);
   return () => encodeBoundedCanonicalSnapshot(envelope, WORKSHOP_TAVERN_READ_LIMITS.snapshotBytes, length);
 }
@@ -1244,12 +1246,26 @@ export function encodeWorkshopTavernSnapshotBytes(input: unknown): Uint8Array {
  */
 export function measureWorkshopTavernSnapshotBytes(snapshot: WorkshopTavernSnapshotV4): number {
   const limit = WORKSHOP_TAVERN_READ_LIMITS.snapshotBytes;
-  const byteLength = canonicalJsonByteLength({
-    schemaVersion: WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION,
-    data: snapshot,
-  });
+  const byteLength = canonicalJsonByteLength(snapshotEnvelope(snapshot));
   if (byteLength > limit) throw new WorkshopTavernSnapshotLimitError(limit, byteLength);
   return byteLength;
+}
+
+/** Extending an array drops the new brackets and may need one joining comma. */
+function arrayGrowth(before: number, items: readonly unknown[]): number {
+  return items.length === 0 ? 0 : canonicalJsonByteLength(items) - 2 + (before > 0 ? 1 : 0);
+}
+
+/** A newly covered scope flips one flag from false to true, saving one byte. */
+export function measureWorkshopTavernSnapshotWithRegexScope(
+  snapshot: WorkshopTavernSnapshotV4,
+  byteLength: number,
+  external: WorkshopTavernSnapshotV4['externalRegexes'],
+  unusable: WorkshopTavernSnapshotV4['unusableItems'],
+): number {
+  return byteLength - 1
+    + arrayGrowth(snapshot.externalRegexes.length, external)
+    + arrayGrowth(snapshot.unusableItems.length, unusable);
 }
 
 /** Reads shipped raw V1 and Envelope V2-V6 bytes into the current data shape. */
@@ -1473,7 +1489,7 @@ function isWorkshopTavernCardRegexReviewedUpgradeV1(
     && desired.componentId === initial.componentId
     && desired.entryId === initial.entryId
     && upgraded !== null
-    && canonicalizeJson(upgraded) === canonicalizeJson(desired.content);
+    && canonicalJsonEquals(upgraded, desired.content);
 }
 
 function addCardRegexTransitionIssues(

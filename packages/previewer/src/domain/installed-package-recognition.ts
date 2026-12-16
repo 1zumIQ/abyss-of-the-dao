@@ -13,7 +13,7 @@ import {
   safeParsePackageReleaseMarker,
   type PackageReleaseMarkerIdentity,
 } from './package-release-marker';
-import type { VerifiedPinnedRegistryIndexV1 } from './pinned-registry';
+import { pinnedRegistryLookupV1, type VerifiedPinnedRegistryIndexV1 } from './pinned-registry';
 
 export type InstalledPackageReleaseRecognitionStatus =
   | 'available'
@@ -130,12 +130,6 @@ type RecognitionState =
   | KnownInstalledPackageReleaseRecognitionV1
   | UnverifiedInstalledPackageReleaseRecognitionV1;
 
-type RegistryReleaseRecognitionFact = Readonly<{
-  packageAvailability: 'available' | 'withdrawn';
-  releaseAvailability: 'available' | 'yanked' | null;
-  artifactSha256: string;
-}>;
-
 export const installedPackageReleaseRecognitionDiagnosticEffects = {
   PACKAGE_RELEASE_NOT_IN_SNAPSHOT: 'no-verdict',
   PACKAGE_RELEASE_ARTIFACT_MISMATCH: 'blocking',
@@ -153,25 +147,6 @@ const diagnosticOrder = new Map(
     [code, index] as const
   )),
 );
-
-function readLocalSourceArrays(snapshot: LocalSnapshotV1): Readonly<{
-  worldbooks: readonly unknown[];
-  regexes: readonly unknown[];
-}> {
-  const data = snapshot.raw.data;
-  if (!isRecord(data)) throw new TypeError('LocalSnapshot data projection invariant failed');
-  const characterBook = data.character_book;
-  const extensions = data.extensions;
-  if (!isRecord(characterBook) || !isRecord(extensions)) {
-    throw new TypeError('LocalSnapshot entry-container invariant failed');
-  }
-  const worldbooks = characterBook.entries;
-  const regexes = extensions.regex_scripts;
-  if (!Array.isArray(worldbooks) || !Array.isArray(regexes)) {
-    throw new TypeError('LocalSnapshot entry-array invariant failed');
-  }
-  return { worldbooks, regexes };
-}
 
 function readMarkerText(
   value: unknown,
@@ -226,7 +201,6 @@ function readManagedObservation(
 }
 
 function collectMarkerObservations(snapshot: LocalSnapshotV1): readonly MarkerObservation[] {
-  const rawEntries = snapshot.format === 'workshop-tavern-snapshot' ? null : readLocalSourceArrays(snapshot);
   const observations: MarkerObservation[] = [];
 
   for (const source of PREVIEWER_ENTRY_SOURCES) {
@@ -237,10 +211,11 @@ function collectMarkerObservations(snapshot: LocalSnapshotV1): readonly MarkerOb
         continue;
       }
       // Name, code or an imported ID never prove a script; the Ledger alone does.
-      if (source.marker === null) continue;
-      const markerText = rawEntries === null
-        ? projection.locator?.sourceName ?? null
-        : readMarkerText(rawEntries[source.marker.records][projection.sourceIndex], source.marker.field);
+      if (source.markerField === null) continue;
+      // A file can have a valid marker even if its physical ID is invalid.
+      const markerText = projection.contentIdentity.kind === 'source-record'
+        ? readMarkerText(projection.contentIdentity.value, source.markerField)
+        : projection.locator?.sourceName ?? null;
       if (markerText === null) continue;
       const marker = safeParsePackageReleaseMarker(markerText);
       if (!marker.success) continue;
@@ -262,10 +237,6 @@ function createObservationKey(identity: ObservedPackageReleaseIdentity): string 
     identity.version,
     identity.artifactSha256Prefix,
   ].join('\u0000');
-}
-
-function createRegistryReleaseKey(packageId: string, version: string): string {
-  return `${packageId}\u0000${version}`;
 }
 
 function sourceKindOrder(kind: MarkerSourceKind): number {
@@ -299,47 +270,14 @@ function compareGroups(
     );
 }
 
-function createRegistryReleaseLookup(
-  index: VerifiedPinnedRegistryIndexV1['current'],
-): ReadonlyMap<string, RegistryReleaseRecognitionFact> {
-  const lookup = new Map<string, RegistryReleaseRecognitionFact>();
-  for (const registryPackage of index.packages) {
-    if (registryPackage.availability === 'withdrawn') {
-      for (const release of registryPackage.releases) {
-        lookup.set(
-          createRegistryReleaseKey(registryPackage.packageId, release.version),
-          Object.freeze({
-            packageAvailability: 'withdrawn',
-            releaseAvailability: null,
-            artifactSha256: release.artifact.sha256,
-          }),
-        );
-      }
-      continue;
-    }
-    for (const release of registryPackage.releases) {
-      lookup.set(
-        createRegistryReleaseKey(registryPackage.packageId, release.version),
-        Object.freeze({
-          packageAvailability: 'available',
-          releaseAvailability: release.availability,
-          artifactSha256: release.artifact.sha256,
-        }),
-      );
-    }
-  }
-  return lookup;
-}
-
 function classifyRecognitionState(
   identity: ObservedPackageReleaseIdentity,
   observedArtifactSha256s: ReadonlySet<string>,
-  registryReleaseLookup: ReadonlyMap<string, RegistryReleaseRecognitionFact>,
+  index: VerifiedPinnedRegistryIndexV1,
 ): RecognitionState {
-  const registryRelease = registryReleaseLookup.get(createRegistryReleaseKey(
-    identity.packageId,
-    identity.version,
-  ));
+  const lookup = pinnedRegistryLookupV1(index.current);
+  const pkg = lookup.registryPackage(identity.packageId);
+  const registryRelease = pkg && lookup.release(pkg, identity.version);
   if (!registryRelease) {
     return Object.freeze({
       status: 'not-in-snapshot',
@@ -349,7 +287,7 @@ function classifyRecognitionState(
     });
   }
 
-  const { artifactSha256 } = registryRelease;
+  const artifactSha256 = registryRelease.artifact.sha256;
   if (
     !artifactSha256.startsWith(identity.artifactSha256Prefix)
     || [...observedArtifactSha256s].some((observed) => observed !== artifactSha256)
@@ -362,7 +300,7 @@ function classifyRecognitionState(
     });
   }
 
-  if (registryRelease.packageAvailability === 'withdrawn') {
+  if (pkg.availability === 'withdrawn') {
     return Object.freeze({
       status: 'withdrawn',
       artifactSha256,
@@ -370,7 +308,7 @@ function classifyRecognitionState(
       entryVerification: 'unverified-withdrawn',
     });
   }
-  if (registryRelease.releaseAvailability === 'yanked') {
+  if ('availability' in registryRelease && registryRelease.availability === 'yanked') {
     return Object.freeze({
       status: 'yanked',
       artifactSha256,
@@ -526,9 +464,7 @@ export function recognizeInstalledPackageReleases(
   snapshot: LocalSnapshotV1,
   pinnedIndex: VerifiedPinnedRegistryIndexV1,
 ): InstalledPackageRecognitionV1 {
-  const index = pinnedIndex.current;
   const observations = collectMarkerObservations(snapshot);
-  const registryReleaseLookup = createRegistryReleaseLookup(index);
   const groupsByKey = new Map<string, MutableRecognitionGroup>();
 
   for (const observation of observations) {
@@ -564,7 +500,7 @@ export function recognizeInstalledPackageReleases(
     const state = classifyRecognitionState(
       group.identity,
       group.artifactSha256s,
-      registryReleaseLookup,
+      pinnedIndex,
     );
     if (state.status === 'not-in-snapshot') {
       group.diagnosticCodes.add('PACKAGE_RELEASE_NOT_IN_SNAPSHOT');

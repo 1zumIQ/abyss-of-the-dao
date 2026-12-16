@@ -1274,7 +1274,12 @@ function unmanagedMarkerSourceScenario(
   return {
     entryId,
     input: {
-      index: { packages: [release.indexPackage] } as unknown as RegistryIndex,
+      index: {
+        schemaVersion: RegistryIndexSchemaVersion,
+        openingDirectory: null,
+        cardManifests: [base.manifest],
+        packages: [release.indexPackage],
+      } as RegistryIndex,
       snapshot,
       recognition,
       evidenceClosure: {
