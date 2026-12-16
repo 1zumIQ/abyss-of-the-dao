@@ -49,8 +49,9 @@ eslint.config.mjs
 The dependency rules come from the workspace graph
 ([derivation](../../tooling/daoyuan-ops-cli/src/domains/deploy/build-inputs.ts)),
 and `daoyuan deploy status --target <target> --worker <worker>` reports them as
-`watchPaths.expected`, with the rules the active build's trigger lacks
-(`unwatched`) or adds (`extra`). A trigger that watched all of `packages/*`
+`watchPaths.expected`, with the derived inputs the active build's trigger
+does not cover (`unwatched`), its excludes that can drop their files
+(`excluded`) and its includes beyond them (`extra`), compared by coverage. A trigger that watched all of `packages/*`
 started a new Wiki version, with an empty Response Store, for the
 Workshop-only quota change of #1171, which touched `packages/domain` and
 `packages/editor` and no Wiki input
