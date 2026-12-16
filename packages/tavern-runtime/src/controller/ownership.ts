@@ -36,22 +36,27 @@ export function evaluateWorkshopWorldbookControls(
   worldbook: WorkshopTavernOwnershipScan['ownershipWorldbooks'][number],
   characterId: string,
 ): WorkshopWorldbookControls {
-  const named = (kind: 'binding' | 'ledger') => worldbook.controls.filter((entry) => entry.kind === kind);
-  const valid = (kind: 'binding' | 'ledger') => named(kind).flatMap((candidate) => (
-    candidate.status === 'valid' ? [candidate.entry] : []
-  ));
-  const bindings = valid('binding').flatMap((entry) => {
-    const data = decodeWorkshopTavernBindingEntry(entry);
-    return data === null ? [] : [{ entry, data }];
-  });
-  const ledgers = valid('ledger').flatMap((entry) => {
-    const data = decodeWorkshopTavernLedgerEntry(entry);
-    return data === null ? [] : [{ entry, data }];
-  });
+  let bindingCount = 0;
+  let ledgerCount = 0;
+  const bindings: Decoded<WorkshopTavernCharacterBindingV1>[] = [];
+  const ledgers: Decoded<WorkshopTavernInstallationLedger>[] = [];
+  for (const control of worldbook.controls) {
+    if (control.kind === 'binding') {
+      bindingCount++;
+      if (control.status !== 'valid') continue;
+      const data = decodeWorkshopTavernBindingEntry(control.entry);
+      if (data) bindings.push({ entry: control.entry, data });
+    } else {
+      ledgerCount++;
+      if (control.status !== 'valid') continue;
+      const data = decodeWorkshopTavernLedgerEntry(control.entry);
+      if (data) ledgers.push({ entry: control.entry, data });
+    }
+  }
   return {
     name: worldbook.name,
-    bindingCount: named('binding').length,
-    ledgerCount: named('ledger').length,
+    bindingCount,
+    ledgerCount,
     bindings,
     ledgers,
     claimsCharacter: bindings.some(({ data }) => data.characterId === characterId),

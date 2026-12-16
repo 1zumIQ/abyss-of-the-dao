@@ -11,8 +11,10 @@ import {
 
 import { WorkshopRegistryError } from '@daoyuan/registry/domain/errors';
 import {
+  indexReleaseImages,
   projectWorkshopModalAsset,
 } from '@daoyuan/registry/domain/modal-entry-presentation';
+import { projectOrderedReleaseAssets } from '@daoyuan/registry/domain/release-document-presentation';
 import type {
   loadVerifiedMaterializedReleaseDocument,
 } from './materialized/release-document';
@@ -70,10 +72,10 @@ const loadModalEntry = Effect.fn('registry.modal-entry.load')(function* (
     return Object.freeze({
       ...identities,
       asset: projectWorkshopModalAsset(
-        snapshot.descriptor.contentBaseUrl,
+        indexReleaseImages(projectOrderedReleaseAssets(snapshot.descriptor.contentBaseUrl, verified.document)),
         identities.packageId,
         identities.version,
-        verified.document,
+        entry,
         identities.entryId,
       ),
     });

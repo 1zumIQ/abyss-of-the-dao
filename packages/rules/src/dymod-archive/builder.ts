@@ -2,8 +2,6 @@ import 'server-only';
 
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 
-import { createHash } from 'node:crypto';
-
 import { canonicalJsonEquals, requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import { writeDymodArchiveContainer } from '@daoyuan/domain/dymod/archive';
@@ -43,9 +41,12 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 
 import {
   assertDymodArchiveClosure,
-  type DymodArchiveContentFile,
+  assertFileInventory,
+  parseVerificationContext,
+  sha256,
   type DymodArchiveVerificationContextV1,
 } from './closure';
+import type { DymodArchiveContentFile } from './zip/read';
 import {
   verifyDymodArchiveSnapshot,
   type DymodManifestSignatureVerifier,
@@ -138,10 +139,6 @@ function snapshotFiles(
   return Object.freeze(snapshots);
 }
 
-function sha256(bytes: Uint8Array): string {
-  return createHash('sha256').update(bytes).digest('hex');
-}
-
 function encodeAndAssertArchiveSize(
   manifest: DymodManifestWire,
   files: readonly DymodArchiveContentFile[],
@@ -170,21 +167,7 @@ const assembleSignedDymodArchive = Effect.fn('rules.assemble-signed-dymod-archiv
 ): Effect.fn.Return<BuiltDymodArchive, unknown> {
   const { canonical, manifestBytes } = encodeAndAssertArchiveSize(manifest, files);
 
-  const filesByPath = new Map(files.map((file) => [file.path, file]));
-  const orderedFiles: DymodArchiveContentFile[] = [{
-    path: 'manifest.json',
-    bytes: manifestBytes,
-  }];
-  for (const declared of manifest.payload.files) {
-    const file = filesByPath.get(declared.path);
-    if (file === undefined) {
-      throw new DymodArchiveError(
-        'FILE_INVENTORY_INVALID',
-        `Missing build input for ${declared.path}`,
-      );
-    }
-    orderedFiles.push(file);
-  }
+  const orderedFiles = [{ path: 'manifest.json', bytes: manifestBytes }, ...files];
 
   // The writer's fresh buffer never leaves this function; callers get copies.
   const artifactBytes = yield* portStep(() => writeDymodArchiveContainer(orderedFiles, options.signal));
@@ -193,10 +176,9 @@ const assembleSignedDymodArchive = Effect.fn('rules.assemble-signed-dymod-archiv
     signatureVerifier: options.signatureVerifier,
     verificationContext: options.verificationContext,
     signal: options.signal,
-  }, { canonical, context: verifiedContext }));
+  }, 'owned', { canonical, manifest, context: verifiedContext }));
   return Object.freeze({
     ...verified,
-    manifest: verified.manifest,
     get artifactBytes() {
       return Uint8Array.from(artifactBytes);
     },
@@ -251,7 +233,7 @@ export function buildDymodArchive(
         { cause: error },
       );
     }
-    const payload = deepFreeze(structuredClone(parsedPayload));
+    const payload = deepFreeze(parsedPayload);
     const expectedSigningKeyId = dymodKeyIdSchema.parse(options.expectedSigningKeyId);
     if (options.manifestSigner.keyId !== expectedSigningKeyId) {
       throw new DymodArchiveError(
@@ -271,9 +253,10 @@ export function buildDymodArchive(
     encodeAndAssertArchiveSize(provisionalManifest, files);
     // Every content, resource, and dependency invariant must pass before the
     // platform private key is allowed to sign any bytes.
-    const verifiedContext = assertDymodArchiveClosure(provisionalManifest, files, options.verificationContext);
+    const verifiedContext = parseVerificationContext(options.verificationContext);
+    assertDymodArchiveClosure(provisionalManifest, files, verifiedContext);
     const { signature: provisionalSignature, ...signingInput } = provisionalManifest;
-    const signedManifest = dymodManifestCodec.decodeWire((yield* portStep(() => Promise.resolve(
+    const signedManifest = deepFreeze(dymodManifestCodec.decodeWire(yield* portStep(() => Promise.resolve(
       options.manifestSigner.sign(signingInput),
     ))));
     if (
@@ -298,13 +281,14 @@ export function rebuildSignedDymodArchive(
   return runPromise(Effect.gen(function* () {
     options.signal?.throwIfAborted();
     const files = snapshotFiles(input.files, options.filesOwned);
-    const manifest = dymodManifestCodec.decodeWire(input.manifest);
+    const manifest = deepFreeze(dymodManifestCodec.decodeWire(input.manifest));
     if (manifest.signature.keyId !== options.expectedSigningKeyId) {
       throw new DymodArchiveError('SIGNATURE_INVALID', 'Manifest key differs from the frozen plan');
     }
     options.signatureVerifier.verify(manifest);
-    // A fresh build proved this closure before signing the same payload and files.
-    const verifiedContext = assertDymodArchiveClosure(manifest, files, options.verificationContext);
+    const verifiedContext = parseVerificationContext(options.verificationContext);
+    assertFileInventory(manifest, files);
+    assertDymodArchiveClosure(manifest, files, verifiedContext);
     return yield* assembleSignedDymodArchive(manifest, files, options, verifiedContext);
   }));
 }

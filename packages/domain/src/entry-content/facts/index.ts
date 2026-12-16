@@ -148,9 +148,11 @@ export function isWorkshopEntityEntryKind(kind: string): kind is WorkshopEntityE
     && WORKSHOP_ENTRY_KIND_FACTS[kind as WorkshopEntryKind].entity;
 }
 
+export type WorkshopEntityEntry<Entry> = Extract<Entry, Readonly<{ type: WorkshopEntityEntryKind }>>;
+
 export function isWorkshopEntityEntry<Entry extends Readonly<{ type: WorkshopEntryKind }>>(
   entry: Entry,
-): entry is Extract<Entry, Readonly<{ type: WorkshopEntityEntryKind }>> {
+): entry is WorkshopEntityEntry<Entry> {
   return isWorkshopEntityEntryKind(entry.type);
 }
 

@@ -303,7 +303,7 @@ export function workshopTavernApplyEvidenceOmissionV1(
   const kind = typeof evidence === 'object' && evidence !== null
     ? (evidence as { kind?: unknown }).kind
     : undefined;
-  const kinds = workshopTavernApplyEvidenceOmissionSchemaV1.shape.kind.unwrap();
+  const parsedKind = workshopTavernApplyEvidenceOmissionSchemaV1.shape.kind.safeParse(kind);
   const paths = [...new Set(error.issues.map(({ path }) => (
     path.map((segment) => (typeof segment === 'symbol' ? '?' : String(segment)))
       .join('.')
@@ -312,7 +312,7 @@ export function workshopTavernApplyEvidenceOmissionV1(
   )))];
   return {
     reason: 'schema-invalid',
-    kind: kinds.safeParse(kind).success ? kinds.parse(kind) : null,
+    kind: parsedKind.success ? parsedKind.data : null,
     issueCount: Math.max(1, error.issues.length),
     paths: paths.slice(0, WORKSHOP_TAVERN_APPLY_EVIDENCE_ITEM_LIMIT),
   };

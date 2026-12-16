@@ -1,29 +1,12 @@
 import type { Nodes, Root } from 'mdast';
-import remarkGfm from 'remark-gfm';
-import remarkParse from 'remark-parse';
-import { unified } from 'unified';
+import { workshopMarkdownParser } from '@daoyuan/domain/dymod/markdown-segments';
 
 import {
   MAX_SAFE_MARKDOWN_AST_NODES,
   MAX_README_PREVIEW_BYTES,
 } from './limits';
 
-const utf8Decoder = new TextDecoder('utf-8', {
-  fatal: true,
-  ignoreBOM: true,
-});
 const utf8Encoder = new TextEncoder();
-
-function unwrapDefaultExport<Value>(value: Value): Value {
-  if (typeof value === 'object' && value !== null && 'default' in value) {
-    return (value as { readonly default: Value }).default;
-  }
-  return value;
-}
-
-const parser = unified()
-  .use(unwrapDefaultExport(remarkParse))
-  .use(unwrapDefaultExport(remarkGfm));
 
 function countNodes(node: Nodes | Root): number {
   return 1 + ('children' in node
@@ -41,20 +24,11 @@ export function createReadmePreview(source: string | null): Readonly<{
   previewTruncated: boolean;
 }> {
   if (source === null) return Object.freeze({ preview: null, previewTruncated: false });
-  const bytes = utf8Encoder.encode(source);
-  const byteTruncated = bytes.byteLength > MAX_README_PREVIEW_BYTES;
-  let byteEnd = Math.min(bytes.byteLength, MAX_README_PREVIEW_BYTES);
-  let prefix = '';
-  while (byteEnd > 0) {
-    try {
-      prefix = utf8Decoder.decode(bytes.subarray(0, byteEnd));
-      break;
-    } catch {
-      byteEnd -= 1;
-    }
-  }
+  const { read } = utf8Encoder.encodeInto(source, new Uint8Array(Math.min(source.length * 3, MAX_README_PREVIEW_BYTES)));
+  const byteTruncated = read < source.length;
+  const prefix = source.slice(0, read);
 
-  const tree = parser.parse(prefix) as Root;
+  const tree = workshopMarkdownParser.parse(prefix) as Root;
   let acceptedNodes = 1;
   let acceptedChildren = 0;
   let previewEnd = 0;

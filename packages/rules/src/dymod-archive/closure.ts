@@ -31,32 +31,21 @@ import {
   inspectMarkdownResourceReferences,
 } from '@daoyuan/domain/resource-references';
 import {
-  DYMOD_ARCHIVE_BUILD_PROFILE_V2,
-  getDymodEntryByteLimit,
-} from '@daoyuan/domain/dymod/build-profile';
-import {
   dymodEntryDocumentSchema,
   type DymodEntryDocumentV1,
   type DymodEntryDocumentsV1,
 } from '@daoyuan/domain/dymod/manifest-wire';
-import {
-  dymodManifestCodec,
-} from '@daoyuan/domain/dymod/manifest-codec';
 import { resolvePrePublicationCandidate } from '@daoyuan/domain/resolution';
 import { trustedCatalogSnapshotDataSchemaV2 } from '@daoyuan/domain/resolution/contracts';
 
 import {
   compareDymodUtf8Paths,
   DymodArchiveError,
-  isDymodArchivePayloadPath,
 } from '@daoyuan/domain/dymod/archive-profile';
 
-const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
+import type { DymodArchiveContentFile } from './zip/read';
 
-export type DymodArchiveContentFile = Readonly<{
-  path: string;
-  bytes: Uint8Array;
-}>;
+const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
 
 export const DymodArchiveVerificationContextSchemaVersion = 1 as const;
 
@@ -101,7 +90,7 @@ export function decodeDymodArchiveVerificationContext(
   return context;
 }
 
-function sha256(bytes: Uint8Array): string {
+export function sha256(bytes: Uint8Array): string {
   return createHash('sha256').update(bytes).digest('hex');
 }
 
@@ -423,42 +412,32 @@ export function parseVerificationContext(
   }
 }
 
-export function assertDymodArchiveClosure(
-  manifestInput: DymodManifestWire,
-  filesInput: readonly DymodArchiveContentFile[],
-  verificationContextInput: DymodArchiveVerificationContextV1,
-): DymodArchiveVerificationContextV1 {
-  const verificationContext = parseVerificationContext(verificationContextInput);
-  let manifest: DymodManifestWire;
-  try {
-    manifest = dymodManifestCodec.decodeWire(manifestInput);
-  } catch (error) {
-    throw new DymodArchiveError('MANIFEST_INVALID', 'Manifest does not match a supported schema', {
-      cause: error,
-    });
+/** Both the ZIP reader and the build input snapshot supply bounded files in strict path order. */
+export function assertFileInventory(
+  manifest: DymodManifestWire,
+  files: readonly DymodArchiveContentFile[],
+): void {
+  const declared = manifest.payload.files;
+  if (declared.length !== files.length || files.some((file, index) => file.path !== declared[index].path)) {
+    throw new DymodArchiveError('FILE_INVENTORY_INVALID', 'Archive content must exactly match manifest.payload.files');
   }
+  for (const [index, { path, bytes }] of files.entries()) {
+    const file = declared[index];
+    if (bytes.byteLength !== file.byteLength || sha256(bytes) !== file.sha256) {
+      throw new DymodArchiveError(
+        'FILE_INTEGRITY_INVALID',
+        `${path} does not match its declared length and SHA-256`,
+      );
+    }
+  }
+}
 
-  const { limits } = DYMOD_ARCHIVE_BUILD_PROFILE_V2;
-  const declaredFiles = manifest.payload.files;
-  if (declaredFiles.length + 1 > limits.maxArchiveEntries) {
-    throw new DymodArchiveError(
-      'ARCHIVE_ENTRY_LIMIT_EXCEEDED',
-      `Archive exceeds ${limits.maxArchiveEntries} entries`,
-    );
-  }
-  const declaredPaths = declaredFiles.map(({ path }) => path);
-  if (
-    new Set(declaredPaths).size !== declaredPaths.length
-    || declaredPaths.some((path) => !isDymodArchivePayloadPath(path))
-    || declaredPaths.some((path, index) => (
-      index > 0 && compareDymodUtf8Paths(declaredPaths[index - 1], path) >= 0
-    ))
-  ) {
-    throw new DymodArchiveError(
-      'FILE_INVENTORY_INVALID',
-      'Manifest files must be unique, supported, and UTF-8 lexicographically sorted',
-    );
-  }
+/** The caller has decoded the manifest and bound the file inventory to these bytes. */
+export function assertDymodArchiveClosure(
+  manifest: DymodManifestWire,
+  files: readonly DymodArchiveContentFile[],
+  verificationContext: DymodArchiveVerificationContextV1,
+): void {
   if (manifest.payload.blobs.some((blob, index, blobs) => (
     index > 0 && compareDymodUtf8Paths(blobs[index - 1].blobId, blob.blobId) >= 0
   ))) {
@@ -468,67 +447,21 @@ export function assertDymodArchiveClosure(
     );
   }
 
-  const files = new Map<string, Uint8Array>();
-  for (const file of filesInput) {
-    if (files.has(file.path)) {
-      throw new DymodArchiveError(
-        'FILE_INVENTORY_INVALID',
-        `Duplicate content file: ${file.path}`,
-      );
-    }
-    files.set(file.path, file.bytes);
-  }
-  if (
-    files.size !== declaredPaths.length
-    || declaredPaths.some((path) => !files.has(path))
-  ) {
-    throw new DymodArchiveError(
-      'FILE_INVENTORY_INVALID',
-      'Archive content must exactly match manifest.payload.files',
-    );
-  }
-
-  let payloadBytes = 0;
   const entryDocuments: Record<string, DymodEntryDocumentV1> = {};
   const indexedEntriesByPath = new Map(Object.entries(manifest.payload.entries).map(
     ([entryId, index]) => [index.path, { entryId, index }] as const,
   ));
   const textFiles = new Map<string, string>();
-  for (const declared of declaredFiles) {
-    const bytes = files.get(declared.path);
-    if (bytes === undefined) {
-      throw new DymodArchiveError('FILE_INVENTORY_INVALID', `Missing file: ${declared.path}`);
-    }
-    const byteLimit = getDymodEntryByteLimit(declared.path);
-    if (byteLimit === undefined || bytes.byteLength > byteLimit) {
-      throw new DymodArchiveError(
-        'ARCHIVE_ENTRY_LIMIT_EXCEEDED',
-        `${declared.path} exceeds its byte limit`,
-      );
-    }
-    payloadBytes += bytes.byteLength;
-    if (payloadBytes > limits.maxPayloadFileBytes) {
-      throw new DymodArchiveError(
-        'ARCHIVE_ENTRY_LIMIT_EXCEEDED',
-        'Payload files exceed the aggregate byte limit',
-      );
-    }
-    if (bytes.byteLength !== declared.byteLength || sha256(bytes) !== declared.sha256) {
-      throw new DymodArchiveError(
-        'FILE_INTEGRITY_INVALID',
-        `${declared.path} does not match its declared length and SHA-256`,
-      );
-    }
-
-    const indexedEntry = indexedEntriesByPath.get(declared.path);
+  for (const { path, bytes } of files) {
+    const indexedEntry = indexedEntriesByPath.get(path);
     if (indexedEntry !== undefined) {
       entryDocuments[indexedEntry.entryId] = decodeCanonicalEntryJson(
-        declared.path,
+        path,
         bytes,
         dymodEntryDocumentSchema(indexedEntry.index.type, 'contentVersion' in manifest.payload ? manifest.payload.contentVersion : 1),
       );
     } else {
-      textFiles.set(declared.path, assertTextContent(declared.path, bytes));
+      textFiles.set(path, assertTextContent(path, bytes));
     }
   }
 
@@ -547,5 +480,4 @@ export function assertDymodArchiveClosure(
     verificationContext,
   );
   assertDependencyClosure(semanticResult.manifest, verificationContext);
-  return verificationContext;
 }

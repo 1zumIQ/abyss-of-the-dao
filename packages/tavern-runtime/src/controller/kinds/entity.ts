@@ -42,8 +42,8 @@ function exactReusableEntityMetadata(
 export function entityTavernRuntimeKind(): TavernRuntimeEntryKind<WorkshopEntityEntryKind> {
   return {
     scope: 'worldbook',
-    ledgerSource({ capture, managedEntries, claimedWorldbookEntries, worldbookEntries }, { pkg, entry, identity }) {
-      const current = managedEntries.worldbooks.get(
+    ledgerSource({ capture, claimedWorldbookEntries, worldbookEntries }, { pkg, entry, identity }) {
+      const current = capture.inventory?.worldbookClaims.get(
         entryKey(pkg.release.packageId, entry.entryId),
       ) ?? null;
       if (current === null || current.enabled !== entry.enabled) {
@@ -61,11 +61,11 @@ export function entityTavernRuntimeKind(): TavernRuntimeEntryKind<WorkshopEntity
       claimedWorldbookEntries.add(physicalKey);
       worldbookEntries.push({ identity, entry: current });
     },
-    markerSource(context, { pkg, verified, entry, signed, identity }) {
+    markerSource(context, { pkg, material, entry, signed, identity }) {
       const { capture, markers, claimedWorldbookEntries, worldbookEntries } = context;
       const result = resolveWorkshopTavernMarkerSourceEntryV1({
         release: pkg.release,
-        package: verified.material.package,
+        package: material.package,
         entryId: entry.entryId,
         signed,
         ...markers,

@@ -23,6 +23,7 @@ import { evaluateWorkshopWorldbookControls, workshopWorldbookOwnershipReasons } 
 /** What one durable maintenance read observed, before classification. */
 export type MaintenanceObservation = Readonly<{
   scan: WorkshopTavernInstallationScan;
+  readControls: ReturnType<typeof installationControlReader>;
   links: WorkshopTavernCharacterLinks;
   canDetachBindings: boolean;
   canDeleteWorldbooks: boolean;
@@ -56,6 +57,7 @@ export type InstallationMaintenanceView = Readonly<{
     displayName: string;
     managedWorldbookName: string | null;
     ownershipBlocked: boolean;
+    healthy: boolean;
   }>;
   /** Records the current card links or claims come first. */
   records: readonly ClassifiedInstallationRecord[];
@@ -71,7 +73,7 @@ export function inspectCurrentCardOwnership(input: Readonly<{
   bindings: WorkshopTavernCharacterBindings;
   workshopWorldbookNames: readonly string[];
   books: readonly WorkshopTavernInstallationScanBook[];
-}>): Readonly<{
+}>, readControls?: MaintenanceObservation['readControls']): Readonly<{
   managedWorldbookName: string | null;
   ownershipBlocked: boolean;
   healthy: boolean;
@@ -88,9 +90,9 @@ export function inspectCurrentCardOwnership(input: Readonly<{
     bindings: input.bindings,
     worldbookNames: input.workshopWorldbookNames,
     ownershipWorldbooks: input.books.flatMap((book) => (
-      book.status === 'read' ? [{ name: book.name, controls: book.controls }] : []
+      book.status === 'read' ? [book] : []
     )),
-  });
+  }, readControls);
   const ownershipBlocked = linkBlocked || ownership.ownershipBlocked;
   return {
     managedWorldbookName: ownership.managed?.name ?? null,
@@ -100,18 +102,31 @@ export function inspectCurrentCardOwnership(input: Readonly<{
   };
 }
 
-/**
- * Every character other than the current one that a valid Binding claims.
- * Their links decide whether such a book is bound, orphaned or ambiguous.
- */
-export function otherClaimantIds(scan: WorkshopTavernInstallationScan): readonly string[] {
-  return [...new Set(scan.books.flatMap((book) => (
-    book.status === 'read'
-      ? evaluateWorkshopWorldbookControls(book, scan.characterId).bindings.flatMap(({ data }) => (
-          data.characterId === scan.characterId ? [] : [data.characterId]
-        ))
-      : []
-  )))];
+/** A simulated detach gets new controls. A fresh durable scan gets a new reader. */
+export function installationControlReader(characterId: string) {
+  type Book = Parameters<typeof evaluateWorkshopWorldbookControls>[0];
+  const decoded = new Map<Book['controls'], ReturnType<typeof evaluateWorkshopWorldbookControls>>();
+  return (book: Book) => {
+    const cached = decoded.get(book.controls);
+    if (cached?.name === book.name) return cached;
+    const controls = evaluateWorkshopWorldbookControls(book, characterId);
+    decoded.set(book.controls, controls);
+    return controls;
+  };
+}
+
+export function otherClaimantIds(
+  scan: WorkshopTavernInstallationScan,
+  readControls: MaintenanceObservation['readControls'],
+): readonly string[] {
+  const ids = new Set<string>();
+  for (const book of scan.books) {
+    if (book.status !== 'read') continue;
+    for (const { data } of readControls(book).bindings) {
+      if (data.characterId !== scan.characterId) ids.add(data.characterId);
+    }
+  }
+  return [...ids];
 }
 
 type Draft = {
@@ -147,7 +162,9 @@ function classifyContext(observation: MaintenanceObservation): ClassifyContext {
   for (const card of links.cards) {
     if (card.characterKey === currentKey) continue;
     for (const name of card.worldbookNames) {
-      otherLinkers.set(name, [...otherLinkers.get(name) ?? [], card.characterKey]);
+      const linkers = otherLinkers.get(name);
+      if (linkers) linkers.push(card.characterKey);
+      else otherLinkers.set(name, [card.characterKey]);
     }
   }
   return {
@@ -195,7 +212,7 @@ function classifyBook(context: ClassifyContext, book: WorkshopTavernInstallation
       diagnostic: book.diagnostic,
     };
   }
-  const controls = evaluateWorkshopWorldbookControls(book, scan.characterId);
+  const controls = context.observation.readControls(book);
   const ledger = controls.ledgers.length === 1 && controls.ledgerCount === 1 ? controls.ledgers[0].data : null;
   const claimantId = controls.bindings.length === 1 && controls.bindingCount === 1
     ? controls.bindings[0].data.characterId
@@ -245,8 +262,7 @@ function classifyBook(context: ClassifyContext, book: WorkshopTavernInstallation
     };
   }
   const draft = { ...base, owner, claimantId, claimsCurrent, ledger };
-  const otherNonClaimants = (otherLinkers.get(book.name) ?? []).filter((key) => key !== claimantKey);
-  if ((currentLinks.has(book.name) && !claimsCurrent) || otherNonClaimants.length > 0) {
+  if ((currentLinks.has(book.name) && !claimsCurrent) || otherLinkers.get(book.name)?.some((key) => key !== claimantKey)) {
     return { ...draft, status: 'ambiguous', reasons: ['character-mismatch'] };
   }
   if (linkedByClaimant || (!claimsCurrent && !links.complete)) {
@@ -357,7 +373,7 @@ export function classifyInstallations(observation: MaintenanceObservation): Inst
   const relevant = (record: ClassifiedInstallationRecord) => (
     record.owner.linkedByCurrentCard || record.owner.relation === 'current'
   );
-  const ownership = inspectCurrentCardOwnership(scan);
+  const ownership = inspectCurrentCardOwnership(scan, observation.readControls);
   return {
     observation,
     coverage: {
@@ -368,8 +384,7 @@ export function classifyInstallations(observation: MaintenanceObservation): Inst
     },
     currentCard: {
       displayName: scan.cardName,
-      managedWorldbookName: ownership.managedWorldbookName,
-      ownershipBlocked: ownership.ownershipBlocked,
+      ...ownership,
     },
     records: [...records.filter(relevant), ...records.filter((record) => !relevant(record))],
   };
