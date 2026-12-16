@@ -35,12 +35,9 @@ export function matchesWorkshopTavernSignedMarkerRegexV1(
 
 export const regexTavernApplyKind: RulesTavernApplyKind<'regex'> = {
   markerSource(input, marker) {
-    const matches = input.observedRegexes.filter(
-      ({ scriptName }) => scriptName === marker,
-    );
-    if (matches.length === 0) return markerSourceRejected('marker-source-absent');
-    if (matches.length > 1) return markerSourceRejected('marker-source-ambiguous');
-    const regex = matches[0]!;
+    const regex = input.regexByMarker(marker);
+    if (regex === undefined) return markerSourceRejected('marker-source-absent');
+    if (regex === null) return markerSourceRejected('marker-source-ambiguous');
     return matchesWorkshopTavernSignedMarkerRegexV1(regex, marker, input.signed.content)
       ? Object.freeze({ status: 'exact', kind: 'regex', regex })
       : markerSourceRejected('marker-source-not-signed');

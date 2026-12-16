@@ -1092,29 +1092,29 @@ describe('Workshop preview client session', () => {
     const firstPending = session.createTavernApplyPlan('snapshot-test');
     await vi.waitFor(() => expect(fake.tavernApplyRequests).toHaveLength(1));
     fake.emitTavernApply(tavernApplyResponseFor(fake.tavernApplyRequests[0]!));
-    const first = await firstPending;
+    const first = (await firstPending).copyRegistrySnapshot();
 
-    expect(first.registrySnapshot).toEqual({
+    expect(first).toEqual({
       descriptorBytes: new Uint8Array([1, 2]),
       indexBytes: new Uint8Array([3, 4]),
     });
-    first.registrySnapshot.descriptorBytes.fill(92);
-    first.registrySnapshot.indexBytes.fill(93);
+    first.descriptorBytes.fill(92);
+    first.indexBytes.fill(93);
 
     const secondPending = session.createTavernApplyPlan('snapshot-test');
     await vi.waitFor(() => expect(fake.tavernApplyRequests).toHaveLength(2));
     fake.emitTavernApply(tavernApplyResponseFor(fake.tavernApplyRequests[1]!));
-    const second = await secondPending;
+    const second = (await secondPending).copyRegistrySnapshot();
 
-    expect(second.registrySnapshot).toEqual({
+    expect(second).toEqual({
       descriptorBytes: new Uint8Array([1, 2]),
       indexBytes: new Uint8Array([3, 4]),
     });
-    expect(second.registrySnapshot.descriptorBytes).not.toBe(
-      first.registrySnapshot.descriptorBytes,
+    expect(second.descriptorBytes).not.toBe(
+      first.descriptorBytes,
     );
-    expect(second.registrySnapshot.indexBytes).not.toBe(
-      first.registrySnapshot.indexBytes,
+    expect(second.indexBytes).not.toBe(
+      first.indexBytes,
     );
   });
 

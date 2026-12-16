@@ -20,7 +20,6 @@ import {
 } from '../../domain';
 import {
   entryKey,
-  nextFreeUid,
   replacementWrites,
   targetMaterializationFailure,
 } from '../support';
@@ -155,14 +154,13 @@ export function entityTavernRuntimeKind(): TavernRuntimeEntryKind<WorkshopEntity
       worldbookEntries.push({ identity, entry: current });
     },
     markerSource(context, { pkg, verified, entry, signed, identity }) {
-      const { capture, managedWorldbookEntries, claimedWorldbookEntries, worldbookEntries } = context;
+      const { capture, markers, claimedWorldbookEntries, worldbookEntries } = context;
       const result = resolveWorkshopTavernMarkerSourceEntryV1({
         release: pkg.release,
         package: verified.material.package,
         entryId: entry.entryId,
         signed,
-        observedRegexes: capture.state.regexes,
-        observedWorldbookEntries: managedWorldbookEntries,
+        ...markers,
       });
       const current = result.status === 'exact' && result.kind === 'worldbook'
         ? result.entry
@@ -193,7 +191,7 @@ export function entityTavernRuntimeKind(): TavernRuntimeEntryKind<WorkshopEntity
       };
     },
     target(context, { pkg, packageDisplayName, entry, identity, sourceKey, sourceInventoryEntry, signed }) {
-      const { sourceWorldbooks, usedUids, worldbookEntries } = context;
+      const { sourceWorldbooks, allocateUid, worldbookEntries } = context;
       const replacement = context.replacements.get(sourceKey);
       const replaced = replacement?.content as EntityContent | undefined;
       const current = sourceWorldbooks.get(sourceKey)?.entry ?? null;
@@ -235,7 +233,7 @@ export function entityTavernRuntimeKind(): TavernRuntimeEntryKind<WorkshopEntity
         : signed === undefined
           ? (reusableMetadata?.kind === 'character' ? reusableMetadata.injection : undefined)
           : (signed.kind === 'character' ? signed.content.injection : undefined);
-      const uid = current?.uid ?? nextFreeUid(usedUids);
+      const uid = current?.uid ?? allocateUid();
       const entryIdentity = workshopTavernEntryIdentityCodec.encode({
         ...identity,
         kind: entry.kind,

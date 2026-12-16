@@ -18,6 +18,7 @@ import type {
   WorkshopDymodVerifiedTransport,
 } from '@daoyuan/rules/transport/verifier';
 import type { WorkshopTavernInstallationLedger } from '../domain';
+import { indexWorkshopTavernMarkers } from '@daoyuan/rules/tavern-apply';
 
 import {
   inspectWorkshopTavernEntryIdentity,
@@ -26,6 +27,7 @@ import {
 } from '../domain';
 
 import {
+  nextFreeUid,
   differingRegexFields,
   observedRegexEvidence,
   targetMaterializationFailure,
@@ -235,7 +237,7 @@ export function materializeApplySource(
     capture,
     evidence,
     managedEntries,
-    managedWorldbookEntries,
+    markers: indexWorkshopTavernMarkers(capture.state.regexes, managedWorldbookEntries),
     worldbookEntries,
     regexes,
     scripts,
@@ -454,6 +456,7 @@ export function materializeApplyTarget(
   const existingWorldbook = capture.managedWorldbook
     ? findWorldbook(capture.state, capture.managedWorldbook.name)
     : undefined;
+  let nextUid = 0;
   const usedUids = new Set(existingWorldbook?.entries.map(({ uid }) => uid) ?? []);
   const occupiedRegexIds = new Set([
     ...capture.state.regexes.map(({ id }) => id),
@@ -480,7 +483,11 @@ export function materializeApplyTarget(
     sourceRegexes,
     sourceScripts,
     ledgerPackages,
-    usedUids,
+    allocateUid() {
+      const uid = nextFreeUid(usedUids, nextUid);
+      nextUid = uid + 1;
+      return uid;
+    },
     occupiedRegexIds,
     occupiedScriptIds,
     createRegexId,
@@ -562,6 +569,12 @@ export function materializeApplyTarget(
     });
   }
 
+  const capturedById = new Map<string, WorkshopTavernObservedRegexV1 | null>();
+  if (regexes.length) {
+    for (const regex of capture.state.regexes) {
+      capturedById.set(regex.id, capturedById.has(regex.id) ? null : regex);
+    }
+  }
   const desiredRegexIds = new Set<string>();
   for (const target of regexes) {
     if (
@@ -583,15 +596,10 @@ export function materializeApplyTarget(
       );
     }
     desiredRegexIds.add(target.regex.id);
-    const collisions = capture.state.regexes.filter((candidate) => (
-      candidate.id === target.regex.id
-    ));
-    if (
-      collisions.length !== (target.expected === null ? 0 : 1)
-      || (
-        target.expected !== null
-        && !canonicalJsonEquals(collisions[0], target.expected)
-      )
+    const captured = capturedById.get(target.regex.id);
+    if (target.expected === null
+      ? captured !== undefined
+      : !captured || !canonicalJsonEquals(captured, target.expected)
     ) {
       targetMaterializationFailure(
         'regexes',
@@ -606,8 +614,8 @@ export function materializeApplyTarget(
           comparedRegexId: target.regex.id,
           ...observedRegexEvidence(capture.state.regexes, [target.regex.id]),
           // Which fields of the one occupant differ from the Regex the plan expected there.
-          ...(collisions.length === 1 && target.expected !== null
-            ? { differingFields: differingRegexFields(collisions[0]!, target.expected) }
+          ...(captured && target.expected !== null
+            ? { differingFields: differingRegexFields(captured, target.expected) }
             : {}),
         },
       );

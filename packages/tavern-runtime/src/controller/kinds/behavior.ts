@@ -1,4 +1,5 @@
 import type { BuiltinOf, CoreKindOriginal } from './core';
+import type { indexWorkshopTavernMarkers } from '@daoyuan/rules/tavern-apply';
 import type {
   WorkshopTavernApplyPlan,
   WorkshopTavernObservedRegexV1,
@@ -68,7 +69,9 @@ export type SourceMaterialization = Readonly<{
     regexes: ReadonlyMap<string, WorkshopTavernObservedRegexV1 | null>;
     scripts: ReadonlyMap<string, WorkshopTavernObservedScriptV1 | null>;
   }>;
-  managedWorldbookEntries: readonly WorkshopTavernHostWorldbookEntry[];
+  markers: ReturnType<typeof indexWorkshopTavernMarkers<
+    WorkshopTavernObservedRegexV1, WorkshopTavernHostWorldbookEntry
+  >>;
   worldbookEntries: ResolvedWorldbookEntry[];
   regexes: MaterializedSourceRegexEntry[];
   scripts: MaterializedSourceScriptEntry[];
@@ -102,7 +105,7 @@ export type TargetMaterialization = Readonly<{
   sourceRegexes: ReadonlyMap<string, MaterializedSourceRegexEntry>;
   sourceScripts: ReadonlyMap<string, MaterializedSourceScriptEntry>;
   ledgerPackages: ReadonlyMap<string, LedgerPackage>;
-  usedUids: Set<number>;
+  allocateUid: () => number;
   occupiedRegexIds: Set<string>;
   occupiedScriptIds: Set<string>;
   createRegexId: () => string;

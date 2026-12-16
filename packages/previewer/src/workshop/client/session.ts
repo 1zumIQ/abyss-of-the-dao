@@ -94,7 +94,7 @@ type WorkshopPreviewRegistryBytesV1 = Readonly<z.infer<
 
 export type WorkshopTavernApplyPlanDraftV1 = Readonly<{
   workerResponse: WorkshopTavernApplyPlanWorkerResponse;
-  registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1;
+  copyRegistrySnapshot: () => WorkshopTavernRegistrySnapshotTransferV1;
 }>;
 
 /** Public Registry transport only. Implementations must never accept local state. */
@@ -888,7 +888,7 @@ export class WorkshopPreviewSession {
       }
       return Object.freeze({
         workerResponse,
-        registrySnapshot: Object.freeze({
+        copyRegistrySnapshot: () => Object.freeze({
           descriptorBytes: Uint8Array.from(registrySnapshot.descriptorBytes),
           indexBytes: Uint8Array.from(registrySnapshot.indexBytes),
         }),

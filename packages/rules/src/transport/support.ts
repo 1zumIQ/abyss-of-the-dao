@@ -2,7 +2,7 @@ import { normalizeReleaseRelations } from '@daoyuan/domain/resolution/historical
 import { replacementLoadOrder } from '@daoyuan/domain/resolution/replacement-targets';
 import { compareWorkshopEntryPatchDeclarations } from '@daoyuan/domain/entry-patch';
 import { decodeCanonicalBase64Url } from '@daoyuan/schema/base64';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { matchesCanonicalJsonText, safeCanonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import {
   Uint8ArrayReader,
   Uint8ArrayWriter,
@@ -131,14 +131,16 @@ export type WorkshopDymodVerifiedTransport = Readonly<{
   materials: readonly WorkshopDymodVerifiedReleaseMaterial[];
 }>;
 
+type TransportInput = Readonly<{
+  plan: WorkshopTavernApplyPlan;
+  registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1;
+  artifacts: readonly z.infer<typeof workshopTavernArtifactTransferSchemaV1>[];
+}>;
+
 export type WorkshopDymodTransportVerifier = Readonly<{
-  verify(input: Readonly<{
-    plan: WorkshopTavernApplyPlan;
-    registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1;
-    artifacts: readonly z.infer<
-      typeof workshopTavernArtifactTransferSchemaV1
-    >[];
-  }>): Promise<WorkshopDymodVerifiedTransport>;
+  verify(input: TransportInput): Promise<WorkshopDymodVerifiedTransport>;
+  /** Only for the Controller after its frame codec has admitted the whole message. */
+  verifyDecoded(input: TransportInput): Effect.Effect<WorkshopDymodVerifiedTransport, Error>;
 }>;
 
 export type WorkshopDymodTransportVerifierOptions = Readonly<{
@@ -252,13 +254,7 @@ export function sha256(bytes: Uint8Array): Promise<string> {
   return runPromise(Effect.map(portStep(() => digestSha256(bytes)), (digest) => bytesToHex(new Uint8Array(digest))));
 }
 
-export function sameJson(left: unknown, right: unknown): boolean {
-  try {
-    return requireCanonicalJson(left) === requireCanonicalJson(right);
-  } catch {
-    return false;
-  }
-}
+export const sameJson = safeCanonicalJsonEquals;
 
 function decodeUtf8(bytes: Uint8Array): string {
   if (
@@ -298,7 +294,7 @@ export function decodeCanonicalJson<Output>(
     return stage === 'registry-snapshot' ? failRegistry(error) : fail(error);
   }
   const parsed = schema.safeParse(input);
-  if (!parsed.success || requireCanonicalJson(parsed.data) !== text) {
+  if (!parsed.success || !matchesCanonicalJsonText(parsed.data, text)) {
     const cause = parsed.success ? undefined : parsed.error;
     return stage === 'registry-snapshot' ? failRegistry(cause) : fail(cause);
   }

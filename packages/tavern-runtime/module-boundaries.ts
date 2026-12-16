@@ -52,6 +52,7 @@ export default {
       'monitoring.sentry-collection',
       'monitoring.sentry-error-data',
       'embed.protocol',
+      'rules.tavern-apply',
       'content.images',
       'card-data.character-pools',
       // In-place replacement: the registered card's built-in originals, the

@@ -17,7 +17,7 @@ type WorkshopTavernArtifactDownloadInputV1 = Readonly<{
 
 type WorkshopTavernApplyPreparationV1 = Readonly<{
   plan: WorkshopTavernApplyPlan;
-  registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1;
+  copyRegistrySnapshot: () => WorkshopTavernRegistrySnapshotTransferV1;
   downloads: readonly WorkshopTavernArtifactDownloadInputV1[];
 }>;
 
@@ -71,12 +71,9 @@ export function createWorkshopTavernApplyPreparation(
   if (documents.size !== 0) {
     throw new TypeError('Workshop Tavern ReleaseDocument is not selected');
   }
-  // Session validates the Registry port value and copies its bytes into this
-  // typed snapshot before placing it in the draft.
-  const registrySnapshot = draft.registrySnapshot;
   return Object.freeze({
     plan: response.plan,
-    registrySnapshot,
+    copyRegistrySnapshot: draft.copyRegistrySnapshot,
     downloads: Object.freeze(downloads),
   });
 }
