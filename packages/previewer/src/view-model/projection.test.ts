@@ -756,6 +756,7 @@ describe('local preview projection historical diagnostics', () => {
       proposalState: {
         ...baseline,
         packages: [],
+        hardExclusions: [SOURCE_ID],
         resolution: { status: 'resolved', diagnosticCodes: [], incompleteReason: null },
       },
       closure: {

@@ -122,16 +122,17 @@ export const planMaintenanceRepairs = Effect.fn('tavern.maintenance.plan')(funct
     }
     names[op].push(record.worldbookName);
   }
+  const linked = new Set(scan.bindings.additional);
   const removed = new Set([...names.unbind, ...names.detach, ...names.delete]);
   const targetBindings: WorkshopTavernCharacterBindings = {
     primary: scan.bindings.primary,
     additional: [
       ...scan.bindings.additional.filter((name) => !removed.has(name)),
-      ...names.bind.filter((name) => !scan.bindings.additional.includes(name)),
+      ...names.bind.filter((name) => !linked.has(name)),
     ],
   };
   const touchesCurrentCard = names.bind.length + names.unbind.length + names.detach.length > 0
-    || names.delete.some((name) => scan.bindings.additional.includes(name));
+    || names.delete.some((name) => linked.has(name));
   const deleted = new Set(names.delete);
   const detached = new Set(names.detach);
   if (touchesCurrentCard && !inspectCurrentCardOwnership({
@@ -141,7 +142,7 @@ export const planMaintenanceRepairs = Effect.fn('tavern.maintenance.plan')(funct
     books: scan.books
       .filter(({ name }) => !deleted.has(name))
       .map((book) => (detached.has(book.name) ? withoutBinding(book) : book)),
-  }).healthy) {
+  }, read.view.observation.readControls).healthy) {
     return yield* Effect.fail(new WorkshopTavernMaintenanceRejection('input-invalid', {
       stage: 'installation-maintenance',
       field: 'repair-selection',

@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  workshopTavernReleaseCoordinateKeyV1 as releaseKey,
   type WorkshopTavernApplyPlanV2,
   type WorkshopTavernRegistrySnapshotTransferV1,
   type WorkshopTavernReleaseIdentityV1,
@@ -20,10 +21,6 @@ type WorkshopTavernApplyPreparationV1 = Readonly<{
   copyRegistrySnapshot: () => WorkshopTavernRegistrySnapshotTransferV1;
   downloads: readonly WorkshopTavernArtifactDownloadInputV1[];
 }>;
-
-function releaseKey(packageId: string, version: string): string {
-  return `${packageId}\u0000${version}`;
-}
 
 /**
  * Prepares the Worker-owned final plan after Session decodes its response. The

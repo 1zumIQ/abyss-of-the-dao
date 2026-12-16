@@ -3,12 +3,13 @@ import 'server-only';
 import { Buffer } from 'node:buffer';
 import type { Nodes, Root } from 'mdast';
 import { definitions } from 'mdast-util-definitions';
-import remarkGfm from 'remark-gfm';
-import remarkParse from 'remark-parse';
 import remarkStringify from 'remark-stringify';
-import { unified } from 'unified';
 import { visit } from 'unist-util-visit';
-import { forEachMarkdownSegment } from '@daoyuan/domain/dymod/markdown-segments';
+import {
+  forEachMarkdownSegment,
+  unwrapRemarkPlugin,
+  workshopMarkdownParser,
+} from '@daoyuan/domain/dymod/markdown-segments';
 import {
   inspectWorkshopMarkdownResources,
   mayHaveWorkshopMarkdownResources,
@@ -23,17 +24,8 @@ import type {
 import { assertResourceReferenceBytes, ResourceReferenceRewriteError } from './contracts';
 import { createResourceDestinationRewrite } from './rewrite-destination';
 
-function unwrapDefaultExport<Value>(value: Value): Value {
-  if (typeof value === 'object' && value !== null && 'default' in value) {
-    return (value as { readonly default: Value }).default;
-  }
-  return value;
-}
-
-const markdownProcessor = unified()
-  .use(unwrapDefaultExport(remarkParse))
-  .use(unwrapDefaultExport(remarkGfm))
-  .use(unwrapDefaultExport(remarkStringify), {
+const markdownProcessor = workshopMarkdownParser()
+  .use(unwrapRemarkPlugin(remarkStringify), {
     bullet: '-',
     fences: true,
     listItemIndent: 'one',

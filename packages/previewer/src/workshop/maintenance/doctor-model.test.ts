@@ -4,7 +4,7 @@ import type {
 } from '@daoyuan/domain/tavern';
 import { describe, expect, it } from 'vitest';
 
-import { buildWorkshopDeleteRepairs, buildWorkshopDoctorModel } from './doctor-model';
+import { buildWorkshopDoctorModel } from './doctor-model';
 import { buildWorkshopMigrationSources } from './migration-model';
 
 function record(
@@ -84,7 +84,7 @@ describe('Workshop doctor model', () => {
     // The readable installation keeps its result, and nothing repairs the unread book.
     expect(model.claimants).toEqual([bound]);
     expect(model.options).toEqual([]);
-    expect(model.deletable).toEqual([bound]);
+    expect(model.deletable).toEqual([{ record: bound, repairs: [{ op: 'delete', handle: bound.handle }] }]);
   });
 
   it('removes every stray link in one set', () => {
@@ -179,15 +179,15 @@ describe('Workshop doctor model', () => {
       owner: { relation: 'none', displayName: null, linkedByCurrentCard: true, linkingCardCount: 1 },
       actions: ['unbind', 'delete'],
     });
-    const current = inspection([orphan, linkedInvalid, dangling]);
-
-    expect(buildWorkshopDeleteRepairs(current, 'orphan_01234')).toEqual([{ op: 'delete', handle: 'orphan_01234' }]);
-    expect(buildWorkshopDeleteRepairs(current, 'invalid_0123')).toEqual([
-      { op: 'delete', handle: 'invalid_0123' },
-      { op: 'bind', handle: 'orphan_01234' },
-      { op: 'unbind', handle: 'dangling_0123' },
+    const model = buildWorkshopDoctorModel(inspection([orphan, linkedInvalid, dangling]));
+    expect(model.deletable).toEqual([
+      { record: orphan, repairs: [{ op: 'delete', handle: 'orphan_01234' }] },
+      { record: linkedInvalid, repairs: [
+        { op: 'delete', handle: 'invalid_0123' },
+        { op: 'bind', handle: 'orphan_01234' },
+        { op: 'unbind', handle: 'dangling_0123' },
+      ] },
     ]);
-    expect(buildWorkshopDeleteRepairs(current, 'dangling_0123')).toBeNull();
   });
 
   it('asks for a choice before deleting a linked book while several candidates remain', () => {
@@ -202,9 +202,9 @@ describe('Workshop doctor model', () => {
       owner: { relation: 'none', displayName: null, linkedByCurrentCard: true, linkingCardCount: 1 },
       actions: ['unbind', 'delete'],
     });
-    expect(buildWorkshopDeleteRepairs(inspection([...candidates, linkedInvalid]), 'invalid_0123')).toBeNull();
-    expect(buildWorkshopDeleteRepairs(inspection([...candidates, linkedInvalid]), 'first_012345'))
-      .toEqual([{ op: 'delete', handle: 'first_012345' }]);
+    const model = buildWorkshopDoctorModel(inspection([...candidates, linkedInvalid]));
+    expect(model.deletable.find(({ record }) => record === linkedInvalid)?.repairs).toBeNull();
+    expect(model.deletable[0]?.repairs).toEqual([{ op: 'delete', handle: 'first_012345' }]);
   });
 });
 
@@ -340,11 +340,12 @@ describe('Workshop doctor model against the host postcondition', () => {
     const model = buildWorkshopDoctorModel(inspection([primary, dangling]));
     expect(model.unrepairable).toEqual([primary]);
     expect(model.options).toEqual([{ kind: 'remove-links', keep: null, repairs: null }]);
-    expect(buildWorkshopDeleteRepairs(inspection([primary, record('linked_01234', {
+    const linked = buildWorkshopDoctorModel(inspection([primary, record('linked_01234', {
       status: 'detached',
       owner: { relation: 'none', displayName: null, linkedByCurrentCard: true, linkingCardCount: 1 },
       actions: ['unbind', 'delete'],
-    })]), 'linked_01234')).toBeNull();
+    })]));
+    expect(linked.deletable[0]?.repairs).toBeNull();
   });
 });
 

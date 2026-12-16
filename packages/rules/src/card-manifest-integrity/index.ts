@@ -358,18 +358,17 @@ export function validateDecodedCardManifestCatalogIntegrity(
 }
 
 /**
- * Builds the exact, case-sensitive name admission index for a full manifest
+ * Builds the exact, case-sensitive name index for a decoded manifest
  * catalog. Names are never normalized, parsed for versions, or inferred from
  * source contents at this boundary.
  */
 export function createCardManifestExactNameIndex(
-  manifestInputs: readonly unknown[],
+  manifests: readonly CardManifestDataV1[],
 ): CardManifestExactNameIndex {
   const matchesByName = new Map<string, CardManifestExactNameMatch>();
   const coreVersions = new Set<string>();
 
-  for (const manifestInput of manifestInputs) {
-    const manifest = parseManifest(manifestInput);
+  for (const manifest of manifests) {
     if (coreVersions.has(manifest.coreVersion)) {
       throw new CardManifestCatalogIntegrityError(
         `Duplicate CardManifest core version: ${manifest.coreVersion}`,

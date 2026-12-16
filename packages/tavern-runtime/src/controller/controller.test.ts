@@ -4562,11 +4562,7 @@ describe('Workshop Tavern controller', () => {
         });
       },
     });
-    adapter.mutateCharacterRegexes = mutation => hostAdapter.mutateCharacterRegexes({
-      ...mutation,
-      expectedRawRegexes: [{ ...target, disabled: false, placement: [1, 2, 5],
-        markdownOnly: true, promptOnly: true }],
-    });
+    adapter.mutateCharacterRegexes = mutation => hostAdapter.mutateCharacterRegexes(mutation);
     await harness.send(applyPreparedMessage(prepared.previewId, 'action_regex_submission_01'));
     expect(harness.emitted.at(-1)).toMatchObject({ type: 'failure',
       code: submitted ? 'partial-apply' : 'write-failed', partial: submitted,

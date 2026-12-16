@@ -1105,6 +1105,39 @@ export type RegistryAvailablePackageV1 = z.infer<
 export type RegistryPackageV1 = z.infer<typeof registryPackageSchemaV1>;
 export type RegistryIndexWireSchemaVersion = 1 | 2 | 3 | 4 | 5 | 6;
 export type RegistryIndex = Omit<RegistryIndexCurrentObject, 'openingDirectory'> & { openingDirectory: RegistryIndexCurrentObject['openingDirectory'] | null };
+/** The verified snapshot codec freezes its arrays. Editable inputs must stay live. */
+function lookupRegistryItem<Item>(identify: (item: Item) => string) {
+  const indexes = new WeakMap<readonly Item[], ReadonlyMap<string, Item>>();
+  return (items: readonly Item[], key: string): Item | undefined => {
+    if (!Object.isFrozen(items)) return items.find(item => identify(item) === key);
+    let index = indexes.get(items);
+    if (!index) {
+      const byKey = new Map<string, Item>();
+      for (const item of items) {
+        const id = identify(item);
+        if (!byKey.has(id)) byKey.set(id, item);
+      }
+      indexes.set(items, byKey);
+      index = byKey;
+    }
+    return index.get(key);
+  };
+}
+
+const packageById = lookupRegistryItem<RegistryPackageV6>(pkg => pkg.packageId);
+const releaseByVersion = lookupRegistryItem<RegistryPackageV6['releases'][number]>(release => release.version);
+
+export function registryPackageById(index: RegistryIndex, packageId: string) {
+  return packageById(index.packages, packageId);
+}
+
+export function registryReleaseByVersion<Package extends RegistryPackageV6>(
+  pkg: Package,
+  version: string,
+): Package['releases'][number] | undefined {
+  return releaseByVersion(pkg.releases, version) as Package['releases'][number] | undefined;
+}
+
 type DecodedRegistryIndex = Readonly<{
   sourceSchemaVersion: RegistryIndexWireSchemaVersion;
   current: RegistryIndex;

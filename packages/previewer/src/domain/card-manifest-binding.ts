@@ -1,6 +1,6 @@
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 import {
-  projectWorkshopTavernRegexObservableV1,
+  projectVerifiedTavernRegex,
   projectWorkshopTavernObservableV2ToV1,
   workshopTavernObservableHashPayloadV1,
   type WorkshopTavernObservableEntryV2,
@@ -15,9 +15,8 @@ import {
   projectWorkshopDymodRegexObservableV2,
 } from '@daoyuan/rules/tavern-projection';
 import {
-  cardManifestCodec,
-  computeCardManifestHash,
-  sourceContentHashSchema,
+  CARD_MANIFEST_SCHEMA_VERSION,
+  computeDecodedCardManifestHash,
   type BuiltinEntryId,
   type CardCoreVersion,
   type CardManifestDataV1,
@@ -43,7 +42,7 @@ import {
   type LocalRegexProjectionV1,
   type LocalSnapshotV1,
 } from './local-snapshot';
-import type { VerifiedPinnedRegistryIndexV1 } from './pinned-registry';
+import { cardManifestEntries, type VerifiedPinnedRegistryIndexV1 } from './pinned-registry';
 
 /**
  * `outdated` is a Workshop-generated body that exactly equals an earlier
@@ -345,7 +344,7 @@ async function computeLocalIdentityHash(
         ),
   );
   const bytes = utf8Encoder.encode(canonical);
-  return sourceContentHashSchema.parse(`sha256:${await digestSha256Hex(bytes)}`);
+  return `sha256:${await digestSha256Hex(bytes)}`;
 }
 
 /**
@@ -484,13 +483,7 @@ function manifestRegexObservableContent(
     tavernRegex: BuildGeneratedRegexDefinitionV1['tavernRegex'];
   }>,
 ): LocalRegexObservableContentV1 {
-  const observable = projectWorkshopTavernRegexObservableV1(
-    definition.tavernRegex,
-  );
-  if (observable.kind !== 'regex') {
-    throw new TypeError('CardManifest Regex observable projection invariant failed');
-  }
-  return observable.content;
+  return projectVerifiedTavernRegex(definition.tavernRegex).content;
 }
 
 function observableContentEqual(
@@ -534,15 +527,23 @@ function hasExactMembers(
   actual: readonly string[],
   expected: readonly string[],
 ): boolean {
-  return actual.length === expected.length
-    && new Set(actual).size === expected.length
-    && expected.every((entryId) => actual.includes(entryId));
+  const ids = new Set(actual);
+  return actual.length === expected.length && ids.size === expected.length && expected.every((id) => ids.has(id));
 }
 
+const reviewedImplementations = new WeakMap<CardManifestDataV1, ReturnType<typeof inspectRegexImplementation>>();
+
 export function reviewedRegexImplementation(manifest: CardManifestDataV1) {
-  const definitions = new Map(manifest.entries.map((entry) => (
-    [entry.entryId, entry] as const
-  )));
+  let implementation = reviewedImplementations.get(manifest);
+  if (implementation === undefined) {
+    implementation = inspectRegexImplementation(manifest);
+    reviewedImplementations.set(manifest, implementation);
+  }
+  return implementation;
+}
+
+function inspectRegexImplementation(manifest: CardManifestDataV1) {
+  const definitions = cardManifestEntries(manifest);
   const owners = entryOwners(manifest);
   const reviewed = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT;
   const sourceComponentId = reviewed.componentIds.legacy;
@@ -821,10 +822,10 @@ function prepareLocalCardManifestV1(
   return Object.freeze({
     manifest,
     loadCardManifestHash(): Promise<SourceContentHash> {
-      cardManifestHashPromise ??= Promise.resolve().then(() => (
-        computeCardManifestHash(cardManifestCodec.encode(manifest))
-      ));
-      return cardManifestHashPromise;
+      return cardManifestHashPromise ??= computeDecodedCardManifestHash({
+        schemaVersion: CARD_MANIFEST_SCHEMA_VERSION,
+        data: manifest,
+      });
     },
   });
 }
