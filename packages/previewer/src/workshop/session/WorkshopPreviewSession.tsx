@@ -89,6 +89,7 @@ type WorkshopPreviewSessionPort = Readonly<{
   ): Promise<WorkshopPreviewWorkerViewState>;
   importTavernSnapshot(
     snapshot: WorkshopTavernCapturedSnapshotV1,
+    onImported?: () => void,
   ): Promise<WorkshopPreviewWorkerViewState>;
   setPackageIntent(
     packageId: string,

@@ -1512,6 +1512,9 @@ describe('Workshop Tavern controller', () => {
       snapshotId: firstOutcome.snapshotId,
     });
     expect([...replayedOutcome.snapshotBytes]).toEqual([...delivered]);
+    harness.controller.acknowledgeResult(applyMessage.actionId);
+    await harness.send(applyMessage);
+    expect(harness.emitted.at(-1)).toMatchObject({ type: 'failure', code: 'stale', partial: false });
     expect(harness.adapter.calls).toHaveLength(callCount);
     expect(harness.runtimeRefreshes).toHaveLength(1);
   });
@@ -2901,6 +2904,7 @@ describe('Workshop Tavern controller', () => {
       expect(harness.emitted.at(-1)).toMatchObject({ type: 'result' });
       await harness.send(message);
       expect(harness.adapter.chatReloads).toEqual([]);
+      harness.controller.acknowledgeResult(message.actionId);
       imported.resolve();
       await vi.waitFor(() => expect(harness.adapter.chatReloads).toEqual([harness.adapter.state.characterId]));
     });

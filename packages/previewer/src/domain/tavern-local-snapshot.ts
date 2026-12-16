@@ -1,11 +1,11 @@
+import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import {
   countWorkshopTavernSnapshotRecords,
   measureWorkshopTavernSnapshotBytes,
   normalizeWorkshopTavernSnapshot,
-  projectWorkshopTavernRegexObservableV2,
-  projectWorkshopTavernWorldbookObservableV2,
+  projectVerifiedTavernRegex,
+  projectVerifiedTavernWorldbook,
   workshopTavernUnusableRegexSchemaV1,
-  type WorkshopTavernObservableEntryV2,
   type WorkshopTavernObservedRegexV1,
   type WorkshopTavernObservedWorldbookEntryV2,
   type WorkshopTavernSnapshotV4,
@@ -24,60 +24,40 @@ import {
   projectLocalCharacterScriptsV1,
   resolveLocalRegexEffectiveEnabledV1,
 } from './local-snapshot';
-import {
-  projectWorkshopTavernObservableToCompatibilityContentV1,
-} from './tavern-content-compatibility';
+import { projectWorkshopTavernObservableToCompatibilityContentV1 } from './tavern-content-compatibility';
 
-function freezeTree<Value>(value: Value): Readonly<Value> {
-  if (typeof value !== 'object' || value === null) return value;
-  const pending: object[] = [value];
-  const visited = new WeakSet<object>();
-  while (pending.length > 0) {
-    const current = pending.pop();
-    if (current === undefined || visited.has(current)) continue;
-    visited.add(current);
-    for (const nested of Object.values(
-      current as Readonly<Record<string, unknown>>,
-    )) {
-      if (typeof nested === 'object' && nested !== null) pending.push(nested);
-    }
-    Object.freeze(current);
+/** Only restore/edit needs the lossy card shape of an observed Tavern entry. */
+export function tavernCompatibilityRecord(
+  projection: LocalWorldbookProjectionV1 | LocalRegexProjectionV1,
+): LocalJsonObject {
+  const { locator, enabled, contentIdentity } = projection;
+  if (!locator || enabled === null || contentIdentity.kind !== 'tavern-observable') {
+    throw new TypeError('Missing verified Tavern entry projection');
   }
-  return value;
+  const content = projectWorkshopTavernObservableToCompatibilityContentV1(contentIdentity.value);
+  return deepFreeze(projection.kind === 'worldbook'
+    ? { id: locator.sourceId, comment: locator.sourceName, enabled, ...content }
+    : { id: locator.sourceId, scriptName: locator.sourceName, disabled: !enabled, ...content });
 }
 
-/**
- * Compatibility body used only by the existing restore/edit workspace.
- * Current equality and built-in identity never use this lossy shape; both use
- * contentIdentity at their owning versioned boundary.
- */
-function toCompatibilityWorldbookRecord(
-  entry: WorkshopTavernObservedWorldbookEntryV2,
-  observable: WorkshopTavernObservableEntryV2,
-): LocalJsonObject {
-  return {
-    id: entry.uid,
-    comment: entry.name,
-    enabled: entry.enabled,
-    ...projectWorkshopTavernObservableToCompatibilityContentV1(observable),
-  };
-}
-
-function toCompatibilityRegexRecord(
-  regex: WorkshopTavernObservedRegexV1,
-  observable: WorkshopTavernObservableEntryV2,
-): LocalJsonObject {
-  return {
-    id: regex.id,
-    scriptName: regex.scriptName,
-    disabled: !regex.enabled,
-    ...projectWorkshopTavernObservableToCompatibilityContentV1(observable),
-  };
+/** Keep the card compatibility view available to explicit callers without retaining a second tree. */
+function compatibilityCard(projection: LocalCardProjectionV1): LocalJsonObject {
+  return deepFreeze({
+    data: {
+      name: projection.cardName,
+      character_book: { entries: projection.worldbooks.map(tavernCompatibilityRecord) },
+      extensions: {
+        regex_scripts: projection.regexes.map(tavernCompatibilityRecord),
+        tavern_helper: { scripts: projection.scripts.map(({ contentIdentity }) => ({
+          type: 'script', ...contentIdentity.value,
+        })) },
+      },
+    },
+  }) as LocalJsonObject;
 }
 
 function projectWorldbook(
   entry: WorkshopTavernObservedWorldbookEntryV2,
-  observable: WorkshopTavernObservableEntryV2,
   sourceIndex: number,
 ): LocalWorldbookProjectionV1 {
   return Object.freeze({
@@ -90,7 +70,7 @@ function projectWorldbook(
     enabled: entry.enabled,
     contentIdentity: Object.freeze({
       kind: 'tavern-observable',
-      value: observable,
+      value: projectVerifiedTavernWorldbook(entry),
     }),
     diagnostics: Object.freeze([]),
   });
@@ -98,7 +78,6 @@ function projectWorldbook(
 
 function projectRegex(
   regex: WorkshopTavernObservedRegexV1,
-  observable: WorkshopTavernObservableEntryV2,
   sourceIndex: number,
   execution: WorkshopTavernSnapshotV4['environment']['regexExecution'],
 ): LocalRegexProjectionV1 {
@@ -117,7 +96,7 @@ function projectRegex(
     ),
     contentIdentity: Object.freeze({
       kind: 'tavern-observable',
-      value: observable,
+      value: projectVerifiedTavernRegex(regex),
     }),
     diagnostics: Object.freeze([]),
   });
@@ -145,33 +124,12 @@ export function createLocalSnapshotFromVerifiedWorkshopTavern(
   transferredBytes: number,
 ): LocalSnapshotV1 {
   const localEntries = countWorkshopTavernSnapshotRecords(snapshot);
-  const worldbookRecords: LocalJsonObject[] = [];
-  const worldbooks = snapshot.worldbookEntries.map(({ entry }, index) => {
-    const observable = projectWorkshopTavernWorldbookObservableV2(entry);
-    worldbookRecords.push(toCompatibilityWorldbookRecord(entry, observable));
-    return projectWorldbook(entry, observable, index);
-  });
-  const regexRecords: LocalJsonObject[] = [];
-  const regexes = snapshot.regexes.map(({ regex }, index) => {
-    const observable = projectWorkshopTavernRegexObservableV2(regex);
-    regexRecords.push(toCompatibilityRegexRecord(regex, observable));
-    return projectRegex(regex, observable, index, snapshot.environment.regexExecution);
-  });
-  // The captured top-level scripts in Helper's native shape, which a card
-  // file of the same character carries in the same extension field.
-  const scriptRecords = snapshot.scripts.map(({ script }) => ({ type: 'script', ...script }));
-  const raw = freezeTree({
-    data: {
-      name: snapshot.cardName,
-      character_book: { entries: worldbookRecords },
-      extensions: {
-        regex_scripts: regexRecords,
-        tavern_helper: { scripts: scriptRecords },
-      },
-    },
-  }) as LocalJsonObject;
+  const worldbooks = snapshot.worldbookEntries.map(({ entry }, index) => projectWorldbook(entry, index));
+  const regexes = snapshot.regexes.map(({ regex }, index) => (
+    projectRegex(regex, index, snapshot.environment.regexExecution)
+  ));
   const scripts = projectLocalCharacterScriptsV1(
-    snapshot.scripts.map(({ script }) => script),
+    snapshot.scripts.map(({ script }) => deepFreeze(script)),
     snapshot.environment.scriptExecution,
   );
   const projection: LocalCardProjectionV1 = Object.freeze({
@@ -218,10 +176,10 @@ export function createLocalSnapshotFromVerifiedWorkshopTavern(
       return [{ id, name, position, enabled }];
     }),
     format: 'workshop-tavern-snapshot',
-    coverage: freezeTree(snapshot.coverage),
-    environment: freezeTree(snapshot.environment),
+    coverage: deepFreeze(snapshot.coverage),
+    environment: deepFreeze(snapshot.environment),
     externalRegexes,
-    raw,
+    get raw(): LocalJsonObject { return compatibilityCard(this.projection); },
     projection,
     resourceUsage: Object.freeze({
       utf8Bytes: transferredBytes,
@@ -234,24 +192,24 @@ export function createLocalSnapshotFromVerifiedWorkshopTavern(
       snapshotId: snapshot.snapshotId,
       installation: snapshot.installation === null
         ? null
-        : freezeTree(snapshot.installation),
+        : deepFreeze(snapshot.installation),
       componentSelection: snapshot.componentSelection === null
         ? null
-        : freezeTree(snapshot.componentSelection),
-      diagnostics: freezeTree(snapshot.diagnostics),
-      unusableItems: freezeTree(snapshot.unusableItems),
+        : deepFreeze(snapshot.componentSelection),
+      diagnostics: deepFreeze(snapshot.diagnostics),
+      unusableItems: deepFreeze(snapshot.unusableItems),
       worldbookSources: Object.freeze(snapshot.worldbookEntries.map((entry) => (
         Object.freeze({
           sourceId: entry.sourceId,
           source: entry.source,
-          managed: entry.managed === null ? null : freezeTree(entry.managed),
+          managed: entry.managed === null ? null : deepFreeze(entry.managed),
         })
       ))),
       regexSources: Object.freeze(snapshot.regexes.map(({ sourceId, managed }) => (
-        Object.freeze({ sourceId, managed: managed === null ? null : freezeTree(managed) })
+        Object.freeze({ sourceId, managed: managed === null ? null : deepFreeze(managed) })
       ))),
       scriptSources: Object.freeze(snapshot.scripts.map(({ sourceId, managed }) => (
-        Object.freeze({ sourceId, managed: managed === null ? null : freezeTree(managed) })
+        Object.freeze({ sourceId, managed: managed === null ? null : deepFreeze(managed) })
       ))),
     }),
   });

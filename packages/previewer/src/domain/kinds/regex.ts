@@ -1,3 +1,4 @@
+import { tavernCompatibilityRecord } from '@daoyuan/previewer/domain/tavern-local-snapshot';
 import {
   regexEntrySchemaV1,
   type RegexEntryV1,
@@ -52,11 +53,13 @@ export const regexPreviewerKind: PreviewerEntryKind<'regex'> = {
     projections: (snapshot) => snapshot.projection.regexes,
     marker: { records: 'regexes', field: 'scriptName' },
     locate(snapshot, sourceIndex, cardRecords) {
-      const raw = cardRecords().regexes[sourceIndex];
+      const tavern = snapshot.format === 'workshop-tavern-snapshot';
+      const entries = snapshot.projection.regexes;
+      const projection = tavern ? entries[sourceIndex] : entries.find(candidate => candidate.sourceIndex === sourceIndex);
+      const raw = tavern
+        ? projection && tavernCompatibilityRecord(projection)
+        : cardRecords().regexes[sourceIndex];
       if (!isLocalJsonObject(raw)) return null;
-      const projection = snapshot.projection.regexes.find(
-        (candidate) => candidate.sourceIndex === sourceIndex,
-      );
       return {
         raw,
         enabled: projection?.enabled ?? null,

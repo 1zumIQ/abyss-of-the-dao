@@ -1,5 +1,4 @@
 import { collectTavernHelperScriptIdsV1 } from '@daoyuan/domain/tavern/helper-script';
-import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import * as Effect from 'effect/Effect';
 import * as Latch from 'effect/Latch';
 import * as Result from 'effect/Result';
@@ -7,7 +6,6 @@ import { v4 as uuidv4 } from 'uuid';
 import {
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
-  workshopTavernHostMessageDataSchemaV7,
   type WorkshopTavernApplyPlanV2,
   type WorkshopTavernArtifactTransferV1,
   type WorkshopTavernFailureDiagnostic,
@@ -80,6 +78,7 @@ import {
   verifyMaintenanceResult,
 } from './maintenance/repair-apply';
 import {
+  admitExternalRegexScope,
   admitWorkshopTavernSnapshotSize,
   encodeAdmittedWorkshopTavernSnapshot,
   isWorkshopTavernSnapshotCapacityError,
@@ -172,9 +171,8 @@ type MutationRefusal = Readonly<{
   expected: boolean;
 }>;
 
-// The host may replay the terminal after transferring its original buffer.
-// Each delivery owns its buffer. Replays encode the same frozen snapshot.
-type Emit = (message: WorkshopTavernHostMessage, encodeSnapshot?: () => Uint8Array) => void;
+type Emit = (message: WorkshopTavernHostMessage) => void;
+type ImportWait = (signal: AbortSignal) => Effect.Effect<void>;
 type HostMessageBody =
   WorkshopTavernHostMessage extends infer Message
     ? Message extends WorkshopTavernHostMessage
@@ -221,12 +219,19 @@ type ControllerOptions = Readonly<{
   timers?: TimerPort;
 }>;
 
+type FullCapture = CaptureRecord & { snapshot: WorkshopTavernSnapshotV4; byteLength: number };
+
+function retainCapture({ snapshot, byteLength: _length, ...capture }: FullCapture): CaptureRecord {
+  const { snapshotId, installation, diagnostics } = snapshot;
+  return { ...capture, snapshot: { snapshotId, installation, diagnostics } };
+}
+
 type ApplyOutcome =
   | Readonly<{
     kind: 'result';
     sourceSnapshotId: string;
     snapshotId: string;
-    snapshot: WorkshopTavernSnapshotV4;
+    encode: (() => Uint8Array) | null;
   }>
   | Readonly<{
     kind: 'maintenance-result';
@@ -338,11 +343,13 @@ export class WorkshopTavernController {
   #pendingActionCount = 0;
   #activeApplyActionId: string | null = null;
   #activeApplyMutating = false;
+  #activeImportWait?: ImportWait;
+  readonly #closedSignal = new AbortController();
   #pendingSessionInvalidation: SessionInvalidationReason | null = null;
   /**
-   * The latest mutation's terminal, replayed when its action ID is sent again.
-   * A later mutation replaces it: the frame prepares another apply only after
-   * it received this one, and the host keeps the terminal until it is acknowledged.
+   * The latest mutation's terminal. A verified snapshot can be replayed until
+   * its ACK. Keep the consumed identity until the next mutation to reject a
+   * duplicate without executing another write.
    */
   #lastOutcome: Readonly<{ actionId: string; outcome: ApplyOutcome }> | null = null;
   /**
@@ -382,6 +389,9 @@ export class WorkshopTavernController {
 
   invalidate(): void {
     this.#closed = true;
+    this.#closedSignal.abort();
+    // A verified result can still be handing its replay writer to the host.
+    if (!this.#activeApplyMutating) this.#lastOutcome = null;
     this.#actionEpoch += 1;
     this.#capture = null;
     this.#prepared = null;
@@ -498,7 +508,7 @@ export class WorkshopTavernController {
   handle(
     message: WorkshopTavernFrameMessage,
     emit: Emit,
-    importSettled: () => Effect.Effect<void> = () => Effect.void,
+    importSettled?: ImportWait,
   ): Promise<void> {
     if (
       message.channelId !== this.#channelId
@@ -521,6 +531,7 @@ export class WorkshopTavernController {
         return Promise.resolve();
       }
       this.#activeApplyActionId = message.actionId;
+      this.#activeImportWait = importSettled;
       this.#activeApplyMutating = false;
     }
     const actionEpoch = this.#actionEpoch;
@@ -531,13 +542,15 @@ export class WorkshopTavernController {
     const settled = Latch.makeUnsafe(false);
     this.#actionQueue = settled.await;
     const action = previous.pipe(
-      Effect.andThen(Effect.suspend(() => this.#handleMessage(message, emit, actionEpoch, importSettled))),
+      Effect.andThen(Effect.suspend(() => this.#handleMessage(message, emit, actionEpoch))),
       Effect.ensuring(Effect.sync(() => {
         if (
           isMutationAction(message.type)
           && this.#activeApplyActionId === message.actionId
         ) {
           this.#activeApplyActionId = null;
+          this.#activeImportWait = undefined;
+          if (this.#closed) this.#lastOutcome = null;
           this.#activeApplyMutating = false;
         }
         this.#pendingActionCount -= 1;
@@ -554,7 +567,6 @@ export class WorkshopTavernController {
     message: WorkshopTavernFrameMessage,
     emit: Emit,
     actionEpoch: number,
-    importSettled: () => Effect.Effect<void>,
   ): Effect.fn.Return<void> {
     if (this.#closed) {
       this.#emitFailure(emit, message.actionId, 'session-invalid', false);
@@ -590,7 +602,7 @@ export class WorkshopTavernController {
       case 'inspect-installations':
       case 'prepare-maintenance':
       case 'apply-maintenance':
-        yield* this.#runAction(message, emit, actionEpoch, importSettled);
+        yield* this.#runAction(message, emit, actionEpoch);
         return;
       case 'cancel':
         return;
@@ -604,12 +616,7 @@ export class WorkshopTavernController {
    * action reports its own failure through the scope; anything it leaves
    * running when it settles is released.
    */
-  #runAction(
-    message: BusinessAction,
-    emit: Emit,
-    actionEpoch: number,
-    importSettled: () => Effect.Effect<void>,
-  ): Effect.Effect<void> {
+  #runAction(message: BusinessAction, emit: Emit, actionEpoch: number): Effect.Effect<void> {
     return Effect.acquireUseRelease(
       Effect.sync(() => {
         const scope = this.#operation(actionOperations[message.type], message.actionId);
@@ -623,7 +630,7 @@ export class WorkshopTavernController {
           case 'prepare-apply':
             return this.#prepare(scope, message, emit, actionEpoch);
           case 'apply-prepared':
-            return this.#apply(scope, message, emit, actionEpoch, importSettled);
+            return this.#apply(scope, message, emit, actionEpoch);
           case 'inspect-installations':
             return this.#inspectInstallations(scope, message, emit, actionEpoch);
           case 'prepare-maintenance':
@@ -693,6 +700,19 @@ export class WorkshopTavernController {
     this.#lastOutcome = { actionId, outcome };
   }
 
+  /** Capture the encoder before the host transfers the result. It survives session invalidation. */
+  resultWriter(actionId: string): () => Uint8Array {
+    const outcome = this.#outcomeOf(actionId);
+    if (outcome?.kind !== 'result' || !outcome.encode) throw new TypeError('No pending Tavern result');
+    return outcome.encode;
+  }
+
+  /** Keep the consumed action identity, but release the replay tree at the matching ACK. */
+  acknowledgeResult(actionId: string): void {
+    const outcome = this.#outcomeOf(actionId);
+    if (outcome?.kind === 'result') this.#recordOutcome(actionId, { ...outcome, encode: null });
+  }
+
   #outcomeOf(actionId: string): ApplyOutcome | undefined {
     return this.#lastOutcome?.actionId === actionId ? this.#lastOutcome.outcome : undefined;
   }
@@ -728,13 +748,13 @@ export class WorkshopTavernController {
   #captureCurrent(
     scope: HostOperationScope,
     installationHint?: string,
-    freshness: WorkshopTavernReadFreshness = 'durable',
+    freshness: WorkshopTavernReadFreshness | 'preflight' = 'durable',
     bindingReadback?: object,
-  ): Effect.Effect<CaptureRecord, unknown> {
+  ): Effect.Effect<FullCapture, unknown> {
     return this.#withReadScope(
       scope,
-      freshness,
-      (reader) => this.#captureFrom(reader, installationHint, this.#scriptActivationUnconfirmed),
+      freshness === 'preflight' ? 'durable' : freshness,
+      (reader) => this.#captureFrom(reader, installationHint, this.#scriptActivationUnconfirmed, freshness === 'preflight'),
       bindingReadback,
     ).pipe(Effect.tap((capture) => Effect.sync(() => {
       if (capture.characterScriptCapture?.activeMatchesStored === true) this.#scriptActivationUnconfirmed = false;
@@ -746,7 +766,8 @@ export class WorkshopTavernController {
     reader: ReturnType<WorkshopTavernAdapter['createReadScope']>,
     installationHint?: string,
     compareActiveScripts = false,
-  ): Effect.fn.Return<CaptureRecord, unknown> {
+    preflight = false,
+  ): Effect.fn.Return<FullCapture, unknown> {
     const scan = yield* reader.scanOwnership();
     if (
       this.#sessionCharacterId === null
@@ -800,8 +821,8 @@ export class WorkshopTavernController {
         }),
       ),
       Effect.all([
-        settle(reader.readGlobalRegexes()),
-        settle(reader.readPresetRegexes()),
+        preflight ? Effect.succeed(null) : settle(reader.readGlobalRegexes()),
+        preflight ? Effect.succeed(null) : settle(reader.readPresetRegexes()),
         settle(reader.readEnvironment()),
       ], { concurrency: 'unbounded' }),
     ], { concurrency: 'unbounded' });
@@ -919,7 +940,7 @@ export class WorkshopTavernController {
       this.#createOpaqueId,
       diagnostics,
     );
-    admitWorkshopTavernSnapshotSize(snapshot, 'snapshot-encoding');
+    let byteLength = admitWorkshopTavernSnapshotSize(snapshot, 'snapshot-encoding');
     // Admit each optional scope whole, unusable items included, only after
     // required content: a covered scope is accounted for item by item. The
     // snapshot and CAS read set must describe the same captured coverage.
@@ -927,26 +948,18 @@ export class WorkshopTavernController {
       ['global', 'globalRegexes', globalRegexCapture],
       ['preset', 'presetRegexes', presetRegexCapture],
     ] as const) {
-      if (Result.isFailure(result)) continue;
-      const { regexes: scopeRegexes, unusableItems } = result.success;
-      const candidate: WorkshopTavernSnapshotV4 = {
+      if (result === null || Result.isFailure(result)) continue;
+      const external = result.success.regexes.map(regex => ({ scope, regex }));
+      const unusable = result.success.unusableItems.map(item => ({ ...item, scope: coverageKey }));
+      const length = admitExternalRegexScope(snapshot, byteLength, external, unusable);
+      if (length === null) continue;
+      byteLength = length;
+      snapshot = {
         ...snapshot,
-        externalRegexes: [
-          ...snapshot.externalRegexes,
-          ...scopeRegexes.map((regex) => ({ scope, regex })),
-        ],
-        unusableItems: [
-          ...snapshot.unusableItems,
-          ...unusableItems.map((item) => ({ ...item, scope: coverageKey })),
-        ],
+        externalRegexes: [...snapshot.externalRegexes, ...external],
+        unusableItems: [...snapshot.unusableItems, ...unusable],
         coverage: { ...snapshot.coverage, [coverageKey]: true },
       };
-      try {
-        admitWorkshopTavernSnapshotSize(candidate, 'snapshot-encoding');
-        snapshot = candidate;
-      } catch (error) {
-        if (!isWorkshopTavernSnapshotCapacityError(error)) throw error;
-      }
     }
     state = Object.freeze({
       ...state,
@@ -959,6 +972,7 @@ export class WorkshopTavernController {
       characterRegexCapture,
       characterScriptCapture,
       snapshot,
+      byteLength,
       characterId: state.characterId,
       installationId,
       expectedRevision,
@@ -1033,8 +1047,8 @@ export class WorkshopTavernController {
       if (!this.#isActionCurrent(actionEpoch)) return null;
       const capture = yield* this.#captureCurrent(action, undefined, this.#previewFreshness());
       if (!this.#isActionCurrent(actionEpoch)) return null;
-      const { bytes: snapshotBytes } = encodeAdmittedWorkshopTavernSnapshot(capture.snapshot);
-      this.#capture = capture;
+      const { bytes: snapshotBytes } = encodeAdmittedWorkshopTavernSnapshot(capture.snapshot, capture.byteLength);
+      this.#capture = retainCapture(capture);
       this.#prepared = null;
       this.#emit(emit, {
         type: 'snapshot',
@@ -1239,7 +1253,6 @@ export class WorkshopTavernController {
     }>,
     emit: Emit,
     actionEpoch: number,
-    importSettled: () => Effect.Effect<void>,
   ): Effect.fn.Return<void> {
     const prior = this.#outcomeOf(message.actionId);
     if (prior) {
@@ -1247,11 +1260,21 @@ export class WorkshopTavernController {
       return;
     }
 
-    const prepared = this.#prepared;
-    if (!prepared || prepared.previewId !== message.previewId) {
+    let pending = this.#prepared;
+    if (!pending || pending.previewId !== message.previewId) {
       this.#emitFailure(emit, message.actionId, 'stale', false);
       return;
     }
+    const { characterId, installationId, snapshot: { snapshotId: sourceSnapshotId } } = pending.capture;
+    const ledger = capturedLedgerEvidence(pending.capture);
+    const report = {
+      scope: {
+        cardRegexCount: pending.scope.cardRegexes.length,
+        primaryWorldbookEntryCount: pending.scope.primaryWorldbooks.length,
+      },
+      environment: pending.capture.state.environment,
+      coverage: pending.capture.state.coverage,
+    };
     this.#prepared = null;
     // The write changes what any inspection or prepared repair was decided from.
     this.#clearMaintenance();
@@ -1282,10 +1305,9 @@ export class WorkshopTavernController {
     const invalidated = () => Effect.fail(new TypeError('Controller session was invalidated'));
     // End the preflight and mutation scope before building the durable snapshot.
     const persist = Effect.gen({ self: this }, function* () {
-      const preflight = yield* this.#captureCurrent(
-        action,
-        prepared.capture.installationId,
-      );
+      const prepared = pending!;
+      pending = null;
+      const preflight = yield* this.#captureCurrent(action, installationId, 'preflight');
       if (!this.#isActionCurrent(actionEpoch)) return yield* invalidated();
       if (!preflightMatches(prepared, preflight)) {
         this.#refuseApply(emit, message.actionId, prepared, writes, 'stale', failureDiagnostic);
@@ -1324,6 +1346,7 @@ export class WorkshopTavernController {
       );
       if (!this.#isActionCurrent(actionEpoch)) return yield* invalidated();
 
+      this.#capture = null;
       this.#activeApplyMutating = true;
       this.#emit(emit, {
         type: 'apply-state',
@@ -1395,10 +1418,10 @@ export class WorkshopTavernController {
         );
       }
 
-      return { bindingReadback };
+      return { bindingReadback, targetState: prepared.targetState, scope: prepared.scope };
     });
 
-    const applied = settle(Effect.gen({ self: this }, function* () {
+    const verify = Effect.gen({ self: this }, function* () {
       const persisted = yield* persist;
       if (!persisted) return;
       if (this.#closed) return yield* invalidated();
@@ -1421,7 +1444,7 @@ export class WorkshopTavernController {
           const readback = persisted.bindingReadback;
           persisted.bindingReadback = undefined;
           this.#onApplyReadbackStarted();
-          return this.#captureCurrent(scope, prepared.capture.installationId, 'durable', readback);
+          return this.#captureCurrent(scope, installationId, 'durable', readback);
         }),
       ).pipe(Effect.tapError(() => Effect.sync(() => { finalCaptureFailed = true; })));
       if (!this.#isActionCurrent(actionEpoch)) {
@@ -1430,16 +1453,22 @@ export class WorkshopTavernController {
           this.#pendingSessionInvalidation ?? 'session-closed',
         ));
       }
-      assertFinalReadbackMatchesTarget(prepared, finalCapture);
-      const { snapshot, bytes } = encodeAdmittedWorkshopTavernSnapshot(finalCapture.snapshot);
+      assertFinalReadbackMatchesTarget(persisted, finalCapture);
+      return finalCapture;
+    });
+
+    const applied = settle(Effect.gen({ self: this }, function* () {
+      const finalCapture = yield* verify;
+      if (!finalCapture) return;
+      const { encode, bytes } = encodeAdmittedWorkshopTavernSnapshot(finalCapture.snapshot, finalCapture.byteLength);
       // The complete durable comparison confirms the submitted Worldbook writes.
       writer.confirmSubmitted();
-      this.#capture = { ...finalCapture, snapshot: deepFreeze(snapshot) };
+      this.#capture = retainCapture(finalCapture);
       const outcome: ApplyOutcome = {
         kind: 'result',
-        sourceSnapshotId: prepared.capture.snapshot.snapshotId,
-        snapshotId: snapshot.snapshotId,
-        snapshot,
+        sourceSnapshotId,
+        snapshotId: finalCapture.snapshot.snapshotId,
+        encode,
       };
       this.#recordOutcome(message.actionId, outcome);
       // Publish from the state we just verified, before the terminal can
@@ -1457,7 +1486,7 @@ export class WorkshopTavernController {
       // failure leaves the recorded result as it is and submits nothing again.
       if (writes.some(({ target }) => target === 'character-regexes')) {
         yield* this.#refreshChatAfterImport(
-          message.actionId, prepared.capture.characterId, chatChanges, importSettled,
+          message.actionId, characterId, chatChanges,
         );
       }
     }));
@@ -1475,15 +1504,8 @@ export class WorkshopTavernController {
         error,
         progress: { writer, failureDiagnostic, finalVerificationReached, finalCaptureFailed },
         refusal: capacityRefusal ? { diagnostic: error.diagnostic, expected: true } : null,
-        ledger: capturedLedgerEvidence(prepared.capture),
-        report: {
-          scope: {
-            cardRegexCount: prepared.scope.cardRegexes.length,
-            primaryWorldbookEntryCount: prepared.scope.primaryWorldbooks.length,
-          },
-          environment: prepared.capture.state.environment,
-          coverage: prepared.capture.state.coverage,
-        },
+        ledger,
+        report,
       });
     })), Effect.ensuring(this.#releaseMutation(writer)));
   });
@@ -1493,14 +1515,13 @@ export class WorkshopTavernController {
     actionId: string,
     characterId: string,
     chatChanges: number,
-    importSettled: () => Effect.Effect<void>,
   ): Effect.Effect<void> {
     const reloadChat = this.#adapter.reloadChat;
     if (!reloadChat || this.#chatChanges !== chatChanges) return Effect.void;
     return this.#runDetached(
       'post-apply chat reload',
       actionId,
-      importSettled().pipe(Effect.andThen(() =>
+      (this.#activeImportWait?.(this.#closedSignal.signal) ?? Effect.void).pipe(Effect.andThen(() =>
         !this.#closed && this.#chatChanges === chatChanges && this.#lastOutcome?.actionId === actionId
           ? reloadChat.call(this.#adapter, characterId)
           : Effect.void,
@@ -1600,7 +1621,12 @@ export class WorkshopTavernController {
   #emitOutcome(emit: Emit, actionId: string, prior: ApplyOutcome, bytes?: Uint8Array): void {
     switch (prior.kind) {
       case 'result': {
-        const encode = () => encodeAdmittedWorkshopTavernSnapshot(prior.snapshot).bytes;
+        const { encode } = prior;
+        // Already consumed by this frame. Never execute its action ID again.
+        if (!encode) {
+          this.#emitFailure(emit, actionId, 'stale', false);
+          return;
+        }
         this.#emit(emit, {
           type: 'result',
           actionId,
@@ -1608,7 +1634,7 @@ export class WorkshopTavernController {
           snapshotId: prior.snapshotId,
           snapshotBytes: bytes ?? encode(),
           partial: false,
-        }, encode);
+        });
         return;
       }
       case 'maintenance-result':
@@ -1883,17 +1909,14 @@ export class WorkshopTavernController {
     })), Effect.ensuring(this.#releaseMutation(writer)));
   });
 
-  #emit(
-    emit: Emit,
-    message: HostMessageBody,
-    encodeSnapshot?: () => Uint8Array,
-  ): void {
-    emit(workshopTavernHostMessageDataSchemaV7.parse({
+  #emit(emit: Emit, message: HostMessageBody): void {
+    // The host codec validates the complete message at the transport boundary.
+    emit({
       source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
       channelId: this.#channelId,
       sessionNonce: this.#sessionNonce,
       ...message,
-    }), encodeSnapshot);
+    });
   }
 
   #emitFailure(
