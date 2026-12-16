@@ -10,7 +10,6 @@ export { ledgerScriptEntry } from './script';
 export type {
   SourceMaterialization,
   TargetMaterialization,
-  VerifiedEvidence,
 } from './behavior';
 
 type TavernRuntimeEntryKinds = { readonly [Kind in TavernRuntimeKind]: TavernRuntimeEntryKind<Kind> };

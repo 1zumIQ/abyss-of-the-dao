@@ -7,5 +7,5 @@ export default defineConfig({
   outputDir: '/tmp/daoyuan-notifications-playwright-results',
   expect: { timeout: 10_000 },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
-  use: { trace: 'retain-on-failure' }, timeout: 30_000,
+  timeout: 30_000,
 });

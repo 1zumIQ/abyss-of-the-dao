@@ -22,6 +22,31 @@ export type {
 export { matchesWorkshopTavernSignedMarkerRegexV1 } from './kinds/regex';
 export { matchesWorkshopTavernSignedMarkerWorldbookEntryV1 } from './kinds/worldbook';
 
+/** Build an index only when a captured collection needs marker recovery. */
+function markerLookup<T>(entries: readonly T[], name: (entry: T) => string) {
+  let index: Map<string, T | null> | undefined;
+  return (marker: string) => {
+    if (!index) {
+      index = new Map();
+      for (const entry of entries) {
+        const key = name(entry);
+        index.set(key, index.has(key) ? null : entry);
+      }
+    }
+    return index.get(marker);
+  };
+}
+
+export function indexWorkshopTavernMarkers<
+  Regex extends WorkshopTavernObservedRegexV1,
+  WorldbookEntry extends WorkshopTavernObservedWorldbookEntryV2,
+>(regexes: readonly Regex[], worldbooks: readonly WorldbookEntry[]) {
+  return {
+    regexByMarker: markerLookup(regexes, (entry) => entry.scriptName),
+    worldbookByMarker: markerLookup(worldbooks, (entry) => entry.name),
+  };
+}
+
 /** The exact marker a release writes on one of its entries. */
 export function formatWorkshopTavernSignedEntryMarkerV1(
   release: WorkshopTavernPlanReleaseV1,

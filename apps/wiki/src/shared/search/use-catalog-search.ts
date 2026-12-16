@@ -9,7 +9,7 @@ import { useScopedEffect } from '@daoyuan/effect-kit/react';
 import { fork } from '@daoyuan/effect-kit/run';
 import type { SearchHit } from '@daoyuan/search/ranking';
 import type { WikiCatalogSearchProvider } from './search-provider';
-import { useCatalogSearchSession } from './CatalogSearchSessionProvider';
+import { useCatalogSearchSession, useCatalogSearchSessionRefresh } from './CatalogSearchSessionProvider';
 import type { CatalogSearchSession } from './search-session';
 import type { CatalogSearchIdentity } from './search-source';
 
@@ -106,6 +106,7 @@ export function useCatalogSearch({
 }> {
   const router = useRouter();
   const session = useCatalogSearchSession(identity.sourceVersion);
+  const refreshSession = useCatalogSearchSessionRefresh();
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<Readonly<{
     loader: CatalogSearchProviderLoader;
@@ -113,13 +114,14 @@ export function useCatalogSearch({
     includeContent: boolean;
     state: Extract<CatalogSearchState, { status: 'ready' | 'error' }>;
   }> | null>(null);
-  // The session whose resources were gone. The page is refreshed once to
-  // resolve current revisions; it supplies a new session object when that lands.
+  // The session whose resources were gone. The page, or the session alone
+  // when the page loaded it itself, is refreshed once to resolve current
+  // revisions; it supplies a new session object when that lands.
   const [staleSession, setStaleSession] = useState<CatalogSearchSession | null>(null);
   const refreshRequested = useRef(false);
-  const latest = useRef({ session, router });
+  const latest = useRef({ session, router, refreshSession });
   useEffect(() => {
-    latest.current = { session, router };
+    latest.current = { session, router, refreshSession };
   });
   const refreshed = staleSession !== null && session !== staleSession;
   const awaitingRefresh = staleSession !== null && session === staleSession;
@@ -157,12 +159,12 @@ export function useCatalogSearch({
         && !providerLoader.refreshed
       ) {
         if (refreshRequested.current) return;
-        const { session: current, router: navigation } = latest.current;
+        const { session: current, router: navigation, refreshSession: resolve } = latest.current;
         if (current !== null) {
           refreshRequested.current = true;
           setStaleSession(current);
           // A retained provider would keep requesting the gone resources.
-          fork(providerLoader.reset.pipe(Effect.ensuring(Effect.sync(() => navigation.refresh()))));
+          fork(providerLoader.reset.pipe(Effect.ensuring(Effect.sync(() => (resolve === null ? navigation.refresh() : resolve())))));
           return;
         }
       }

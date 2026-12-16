@@ -20,13 +20,11 @@ import type { RegistrySnapshotDescriptorWireV1 } from '@daoyuan/domain/registry/
 import type { WorkshopPreviewWorkerFailureReporter } from './failure-reporter';
 
 import { RegistryAcceptanceError, RegistryNotReadyError } from './runtime-errors';
-import {
-  copyWorkshopPreviewPackageIntent,
-  type WorkshopPreviewPackageIntent,
-} from './runtime-package-intents';
+import type { WorkshopPreviewPackageIntent } from './runtime-package-intents';
 
 export type WorkshopPreviewRegistryState = Readonly<{
   descriptor: RegistrySnapshotDescriptorWireV1;
+  expiresAtEpochMilliseconds: number;
   index: VerifiedPinnedRegistryIndexV1;
   cardManifestCatalog: PreparedLocalCardManifestCatalogV1;
 }>;
@@ -117,6 +115,7 @@ export async function acceptWorkshopPreviewRegistrySnapshot(
   return {
     registry: Object.freeze({
       descriptor: accepted.descriptor,
+      expiresAtEpochMilliseconds: Date.parse(accepted.descriptor.expiresAt),
       index: accepted.index,
       cardManifestCatalog,
     }),
@@ -156,11 +155,7 @@ export async function analyzeWorkshopPreviewSnapshot(
       snapshot,
       binding,
       recognition,
-      stagedPackageIntents: new Map(
-        [...context.packageIntents].map(([packageId, intent]) => (
-          [packageId, copyWorkshopPreviewPackageIntent(intent)!] as const
-        )),
-      ),
+      stagedPackageIntents: new Map(context.packageIntents),
     }));
   }
   return { binding, recognition };

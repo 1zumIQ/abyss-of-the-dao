@@ -198,17 +198,18 @@ export const localPreviewDiagnosticCategoriesV1 = {
   LocalPreviewDiagnosticCategoryV1
 >>;
 
+function graphReferences(graph: LocalPreviewDiagnosticGraphV1) {
+  return {
+    nodes: new Set(graph.nodes.map(({ nodeId }) => nodeId)),
+    edges: new Set(graph.edges.map(({ edgeId }) => edgeId)),
+    unresolved: new Set(graph.unresolvedRelations.map(({ relationId }) => relationId)),
+  };
+}
+
 function validReferences(
-  graph: LocalPreviewDiagnosticGraphV1,
+  { nodes, edges, unresolved }: ReturnType<typeof graphReferences>,
   evidence: LocalPreviewDiagnosticEvidenceV1,
-): Readonly<{
-  nodeIds: readonly string[];
-  edgeIds: readonly string[];
-  unresolvedRelationIds: readonly string[];
-}> {
-  const nodes = new Set(graph.nodes.map(({ nodeId }) => nodeId));
-  const edges = new Set(graph.edges.map(({ edgeId }) => edgeId));
-  const unresolved = new Set(graph.unresolvedRelations.map(({ relationId }) => relationId));
+) {
   return {
     nodeIds: uniqueSortedViewModelText(evidence.nodeIds.filter((id) => nodes.has(id))),
     edgeIds: uniqueSortedViewModelText(evidence.edgeIds.filter((id) => edges.has(id))),
@@ -237,24 +238,15 @@ function derivedConflictReferences(
 
 function derivedDependencyReferences(
   graph: LocalPreviewDiagnosticGraphV1,
-  code:
-    | 'DEPENDENCY_MISSING'
-    | 'DEPENDENCY_RANGE_UNSATISFIED'
-    | 'DEPENDENCY_CYCLE',
+  code: 'DEPENDENCY_MISSING' | 'DEPENDENCY_RANGE_UNSATISFIED' | 'DEPENDENCY_CYCLE',
+  nodeIds: readonly string[],
 ): ReturnType<typeof validReferences> {
-  const cycleNodeIds = new Set(graph.nodes
-    .filter(({ diagnosticCodes }) => diagnosticCodes.includes('DEPENDENCY_CYCLE'))
-    .map(({ nodeId }) => nodeId));
-  const edges = graph.edges.filter((edge) => {
-    if (edge.kind !== 'dependency') return false;
-    if (code === 'DEPENDENCY_CYCLE') {
-      return cycleNodeIds.has(edge.sourceNodeId)
-        && cycleNodeIds.has(edge.targetNodeId)
-        && edge.declarations.proposed.length > 0;
-    }
-    return code === 'DEPENDENCY_RANGE_UNSATISFIED'
-      && edge.satisfaction.proposed === 'unsatisfied';
-  });
+  const cycle = code === 'DEPENDENCY_CYCLE' ? new Set(nodeIds) : null;
+  const edges = code === 'DEPENDENCY_MISSING' ? [] : graph.edges.filter((edge) => (
+    edge.kind === 'dependency' && (cycle
+      ? cycle.has(edge.sourceNodeId) && cycle.has(edge.targetNodeId) && edge.declarations.proposed.length > 0
+      : edge.satisfaction.proposed === 'unsatisfied')
+  ));
   const unresolved = code === 'DEPENDENCY_MISSING'
     ? graph.unresolvedRelations.filter((relation) => (
         relation.kind === 'dependency'
@@ -264,9 +256,7 @@ function derivedDependencyReferences(
     : [];
   return {
     nodeIds: uniqueSortedViewModelText([
-      ...graph.nodes
-        .filter(({ diagnosticCodes }) => diagnosticCodes.includes(code))
-        .map(({ nodeId }) => nodeId),
+      ...nodeIds,
       ...edges.flatMap(({ sourceNodeId, targetNodeId }) => [sourceNodeId, targetNodeId]),
       ...unresolved.map(({ declaredByNodeId }) => declaredByNodeId),
     ]),
@@ -280,27 +270,19 @@ function derivedDependencyReferences(
 function referencesForCode(
   graph: LocalPreviewDiagnosticGraphV1,
   code: LocalPreviewVerdictDiagnosticCode,
-  explicitCodes: ReadonlySet<LocalPreviewVerdictDiagnosticCode>,
-  explicit: ReturnType<typeof validReferences> | null,
+  conflicts: ReturnType<typeof validReferences>,
 ): ReturnType<typeof validReferences> {
-  if (explicit && explicitCodes.has(code)) return explicit;
+  if (code === 'DEPENDENCY_CONFLICT' || code === 'DECLARED_CONFLICT') return conflicts;
   const nodeIds = graph.nodes
-    .filter(({ diagnosticCodes }) => diagnosticCodes.includes(code))
+    .filter(({ diagnosticCodes, availability }) => diagnosticCodes.includes(code)
+      || (code === 'UNAVAILABLE_PACKAGE_RELEASE' && availability.proposed !== null && availability.proposed !== 'available'))
     .map(({ nodeId }) => nodeId);
-  if (code === 'DEPENDENCY_CONFLICT' || code === 'DECLARED_CONFLICT') {
-    return derivedConflictReferences(graph);
-  }
   if (
     code === 'DEPENDENCY_MISSING'
     || code === 'DEPENDENCY_RANGE_UNSATISFIED'
     || code === 'DEPENDENCY_CYCLE'
   ) {
-    return derivedDependencyReferences(graph, code);
-  }
-  if (code === 'UNAVAILABLE_PACKAGE_RELEASE') {
-    nodeIds.push(...graph.nodes.filter(({ availability }) => (
-      availability.proposed !== null && availability.proposed !== 'available'
-    )).map(({ nodeId }) => nodeId));
+    return derivedDependencyReferences(graph, code, nodeIds);
   }
   return {
     nodeIds: uniqueSortedViewModelText(nodeIds),
@@ -386,12 +368,11 @@ function requireUnsatisfiableDependencyExplanations(
 export function createLocalPreviewDiagnosticOverlayViewModelV1(
   input: LocalPreviewDiagnosticOverlayInputV1,
 ): LocalPreviewDiagnosticOverlayViewModelV1 {
-  const diagnosticEvidence = input.diagnosticEvidence
-    ? validReferences(input.graph, input.diagnosticEvidence)
-    : null;
-  const explicitConflict = input.minimumConflict
-    ? validReferences(input.graph, input.minimumConflict)
-    : null;
+  const index = input.diagnosticEvidence || input.minimumConflict ? graphReferences(input.graph) : null;
+  const diagnosticEvidence = index && input.diagnosticEvidence
+    ? validReferences(index, input.diagnosticEvidence) : null;
+  const explicitConflict = index && input.minimumConflict ? validReferences(index, input.minimumConflict) : null;
+  const derived = derivedConflictReferences(input.graph);
   const diagnosticEvidenceCodes = new Set(
     input.diagnosticEvidence?.diagnosticCodes ?? [],
   );
@@ -412,19 +393,10 @@ export function createLocalPreviewDiagnosticOverlayViewModelV1(
       .flatMap((diagnostic) => diagnostic.subjects ?? []);
     const titleVariant = code === 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS'
       ? locatorDiagnosticTitleVariant(subjects) : null;
-    const usesConflictEvidence = conflictEvidenceCodes.has(code);
-    const explicitCodes = usesConflictEvidence
-      ? conflictEvidenceCodes
-      : diagnosticEvidenceCodes;
-    const explicit = usesConflictEvidence
+    const explicit = conflictEvidenceCodes.has(code)
       ? explicitConflict
       : diagnosticEvidenceCodes.has(code) ? diagnosticEvidence : null;
-    const references = referencesForCode(
-      input.graph,
-      code,
-      explicitCodes,
-      explicit,
-    );
+    const references = explicit ?? referencesForCode(input.graph, code, derived);
     const explanations = code === 'DEPENDENCY_UNSATISFIABLE'
       ? unsatisfiableDependencyExplanations
       : Object.freeze([]);
@@ -445,7 +417,6 @@ export function createLocalPreviewDiagnosticOverlayViewModelV1(
     Number(right.severity === 'blocked') - Number(left.severity === 'blocked')
     || compareViewModelText(left.code, right.code)
   ));
-  const derived = derivedConflictReferences(input.graph);
   const conflictReferences = explicitConflict ?? derived;
   const hasConflict = derived.edgeIds.length > 0
     || conflictEvidenceCodes.has('DEPENDENCY_CONFLICT')

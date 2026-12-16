@@ -67,7 +67,6 @@ const source: LoreEntrySource = {
   kind: 'workshop',
   workshop: { packageId: TEMPLATE_PACKAGE_ID, packageTitle: 'Template Characters', document: skySect, packageEntries: [], releases: ['1.2.0'] },
 };
-const emptyWorkshopList = { source: { kind: 'workshop', packages: [] }, groups: [] } as const;
 const linId = `workshop:${workshopEntryUuid(1)}`;
 const cloudCityId = `workshop:${workshopEntryUuid(3)}`;
 /** The Sky Sect with the package's other entries, which its body names. */
@@ -207,7 +206,7 @@ describe('the Lore Modal of a Workshop Lore entry', () => {
 
 describe('the Lore entry page of a Workshop Lore entry', () => {
   it('shows its summary, badges, facts and body once, with no steps between entries', async () => {
-    await render(<WorkshopLoreEntryPage {...emptyWorkshopList} workshop={source.workshop} />);
+    await render(<WorkshopLoreEntryPage workshop={source.workshop} />);
 
     expect(screen.getAllByRole('heading', { name: 'Sky Sect' })).toHaveLength(2);
     expect(screen.getByRole('heading', { level: 1, name: 'Sky Sect' })).toBeInTheDocument();
@@ -224,7 +223,7 @@ describe('the Lore entry page of a Workshop Lore entry', () => {
 
   it('steps to its neighbours in its category of the Workshop Lore list', async () => {
     const cloudCity = { id: cloudCityId, packageId: TEMPLATE_PACKAGE_ID, category: 'Factions', title: 'Cloud City', keys: [] };
-    await render(<WorkshopLoreEntryPage {...emptyWorkshopList} workshop={source.workshop} nextEntry={cloudCity} />);
+    await render(<WorkshopLoreEntryPage workshop={source.workshop} nextEntry={cloudCity} />);
 
     const navigation = screen.getByRole('navigation', { name: loreEntryNavigation });
     expect(within(navigation).getByRole('link', { name: /Cloud City/u }))
@@ -233,7 +232,7 @@ describe('the Lore entry page of a Workshop Lore entry', () => {
   });
 
   it('links the names of its package\'s other entries to their pages', async () => {
-    await render(<WorkshopLoreEntryPage {...emptyWorkshopList} workshop={linkingSource.workshop} />);
+    await render(<WorkshopLoreEntryPage workshop={linkingSource.workshop} />);
 
     expect(screen.getByRole('link', { name: 'Lin' })).toHaveAttribute('href', `/characters/workshop/${workshopEntryUuid(1)}`);
     expect(screen.getByRole('link', { name: 'Cloud City' })).toHaveAttribute('href', `/lore/workshop/${workshopEntryUuid(3)}`);

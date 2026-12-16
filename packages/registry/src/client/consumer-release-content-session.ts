@@ -8,6 +8,8 @@ import {
   REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
   RegistryClientProfileLimitExceededError,
   verifyReleaseDocumentBytesAgainstIndexReleaseV1,
+  registryPackageById,
+  registryReleaseByVersion,
   type RegistryAvailablePackageV6,
   registryReleaseRuntimeEntryCount,
 } from '@daoyuan/domain/registry/snapshot';
@@ -16,6 +18,8 @@ import {
   releaseDocumentMatchesEntryQuery,
   consumerReleaseEntryIdSchemaV1,
   consumerReleaseStylePathSchemaV1,
+  projectOrderedReleaseAssets,
+  type ConsumerReleaseAssetItemV1,
   projectConsumerReleaseAssetPage,
   projectConsumerReleaseContent,
   projectConsumerReleaseEntryDetailPage,
@@ -25,6 +29,8 @@ import {
   projectConsumerReleaseStylePage,
   type ConsumerReleaseContentV1,
 } from '@daoyuan/registry/domain/release-document-presentation';
+import { indexReleaseImages, type ReleaseImagesByUrl } from '@daoyuan/registry/domain/modal-entry-presentation';
+import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import * as Cause from 'effect/Cause';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
@@ -92,12 +98,12 @@ const releaseContentViewSchemaV1 = z.discriminatedUnion('kind', [
 ]);
 
 type CachedReleaseDocument = Readonly<{
-  workshopPackage: RegistryAvailablePackageV6;
-  version: string;
   document: Awaited<
     ReturnType<typeof verifyReleaseDocumentBytesAgainstIndexReleaseV1>
   >['wire'];
   overview: ConsumerReleaseContentV1;
+  assets: readonly ConsumerReleaseAssetItemV1[];
+  imagesByUrl: ReleaseImagesByUrl;
   byteLength: number;
 }>;
 
@@ -145,18 +151,6 @@ function consumerFailure(cause: Cause.Cause<unknown>): Error {
   return error instanceof Error ? error : new WorkshopConsumerReleaseContentError('INTERNAL');
 }
 
-function freezeTree<Output>(value: Output): Output {
-  const visited = new WeakSet<object>();
-  const freeze = (input: unknown): void => {
-    if (typeof input !== 'object' || input === null || visited.has(input)) return;
-    visited.add(input);
-    for (const child of Object.values(input)) freeze(child);
-    Object.freeze(input);
-  };
-  freeze(value);
-  return value;
-}
-
 class WorkshopConsumerReleaseContentSession
 implements WorkshopConsumerReleaseContentSessionPort {
   readonly #handle: WorkshopRegistrySnapshotHandle;
@@ -167,7 +161,6 @@ implements WorkshopConsumerReleaseContentSessionPort {
   readonly #inFlight = new Map<string, InFlightReleaseDocument>();
   #cachedBytes = 0;
   #pendingBytes = 0;
-  #epoch = 0;
   #disposed = false;
 
   constructor(options: WorkshopConsumerReleaseContentSessionOptions) {
@@ -252,16 +245,11 @@ implements WorkshopConsumerReleaseContentSessionPort {
         : { kind: 'join', pending: existing };
     }
 
-    const workshopPackage = this.#handle.index.packages.find((candidate) => (
-      candidate.packageId === packageId
-      && candidate.availability === 'available'
-    ));
+    const workshopPackage = registryPackageById(this.#handle.index, packageId);
     if (!workshopPackage || workshopPackage.availability !== 'available') {
       throw new WorkshopConsumerReleaseContentError('RELEASE_NOT_FOUND');
     }
-    const release = workshopPackage.releases.find((candidate) => (
-      candidate.version === version
-    ));
+    const release = registryReleaseByVersion(workshopPackage, version);
     if (!release) {
       throw new WorkshopConsumerReleaseContentError('RELEASE_NOT_FOUND');
     }
@@ -291,7 +279,6 @@ implements WorkshopConsumerReleaseContentSessionPort {
       throw new WorkshopConsumerReleaseContentError('INTERNAL');
     }
 
-    const epoch = this.#epoch;
     const byteLength = release.releaseDocument.byteLength;
     let pendingBytesReserved = true;
     this.#pendingBytes += byteLength;
@@ -306,7 +293,7 @@ implements WorkshopConsumerReleaseContentSessionPort {
     );
     let stage: 'fetch' | 'verify' | 'project' = 'fetch';
     const current = Effect.try({
-      try: () => this.#assertCurrent(epoch, true),
+      try: () => this.#assertCurrent(),
       catch: (cause) => cause,
     });
     const read = current.pipe(
@@ -327,19 +314,16 @@ implements WorkshopConsumerReleaseContentSessionPort {
       Effect.flatMap((verified) => Effect.try({
         try: () => {
           stage = 'project';
-          const overview = freezeTree(projectConsumerReleaseContent(
-            this.#handle.descriptor.contentBaseUrl,
-            release,
-            verified.wire,
-          ));
+          const assets = projectOrderedReleaseAssets(this.#handle.descriptor.contentBaseUrl, verified.wire);
+          const overview = deepFreeze(projectConsumerReleaseContent(assets, release, verified.wire));
           const entry = Object.freeze({
-            workshopPackage,
-            version: release.version,
             document: verified.wire,
+            assets,
+            imagesByUrl: indexReleaseImages(assets),
             overview,
             byteLength: verified.identity.byteLength,
           });
-          this.#assertCurrent(epoch, true);
+          this.#assertCurrent();
           releasePendingBytes();
           this.#cacheDocument(key, entry);
           return entry;
@@ -444,7 +428,8 @@ implements WorkshopConsumerReleaseContentSessionPort {
     if (options.signal?.aborted) {
       throw new WorkshopConsumerReleaseContentCancelledError();
     }
-    const cached = this.#cache.get(releaseContentKey(packageId, version));
+    const key = releaseContentKey(packageId, version);
+    const cached = this.#cache.get(key);
     if (!cached) {
       throw new WorkshopConsumerReleaseContentError('CONTENT_NOT_LOADED');
     }
@@ -470,10 +455,9 @@ implements WorkshopConsumerReleaseContentSessionPort {
         result = {
           kind: 'assets',
           projection: projectConsumerReleaseAssetPage(
-            this.#handle.descriptor.contentBaseUrl,
             packageId,
             version,
-            cached.document,
+            cached.assets,
             view.offset,
           ),
         };
@@ -495,13 +479,14 @@ implements WorkshopConsumerReleaseContentSessionPort {
             version,
             cached.document,
             view.offset,
+            cached.overview.readme.totalByteLength,
           ),
         };
       } else if (view.kind === 'entry-detail') {
         result = {
           kind: 'entry-detail',
           projection: projectConsumerReleaseEntryDetailPage(
-            this.#handle.descriptor.contentBaseUrl,
+            cached.imagesByUrl,
             packageId,
             version,
             cached.document,
@@ -525,8 +510,8 @@ implements WorkshopConsumerReleaseContentSessionPort {
       if (options.signal?.aborted) {
         throw new WorkshopConsumerReleaseContentCancelledError();
       }
-      this.#touch(releaseContentKey(packageId, version), cached);
-      return freezeTree(result);
+      this.#touch(key, cached);
+      return deepFreeze(result);
     } catch (error) {
       if (error instanceof WorkshopConsumerReleaseContentCancelledError) {
         throw error;
@@ -551,7 +536,6 @@ implements WorkshopConsumerReleaseContentSessionPort {
   dispose(): void {
     if (this.#disposed) return;
     this.#disposed = true;
-    this.#epoch += 1;
     for (const pending of this.#inFlight.values()) this.#abandon(pending);
     this.#inFlight.clear();
     this.#cache.clear();
@@ -570,14 +554,9 @@ implements WorkshopConsumerReleaseContentSessionPort {
     }
   }
 
-  #assertCurrent(
-    epoch: number,
-    requireFresh: boolean,
-  ): void {
-    if (this.#disposed || this.#epoch !== epoch) {
-      throw new WorkshopConsumerReleaseContentError('INTERNAL');
-    }
-    if (requireFresh) this.#assertFresh();
+  #assertCurrent(): void {
+    this.#assertActive();
+    this.#assertFresh();
   }
 
   /**

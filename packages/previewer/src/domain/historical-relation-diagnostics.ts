@@ -143,7 +143,7 @@ function relationMaps(
   index: VerifiedPinnedRegistryIndexV1,
 ): RelationMaps | null {
   if (node.version === null) return null;
-  const lookup = pinnedRegistryLookupV1(index);
+  const lookup = pinnedRegistryLookupV1(index.current);
   if (node.kind === 'component') {
     const manifest = lookup.manifest(node.version);
     const component = manifest && lookup.component(manifest, node.id);

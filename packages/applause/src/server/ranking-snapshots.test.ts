@@ -254,17 +254,17 @@ describe('ApplauseRankingSnapshotService', () => {
   it.each([
     {
       scenario: 'serves a cached week with one whole shareable second left',
-      responseAt: '2026-07-10T12:00:10.000Z', cached: true, cacheControl: 'public, s-maxage=1',
+      responseAt: '2026-07-10T12:04:55.000Z', cached: true,
     },
     {
       scenario: 'refreshes a cached week with half a shareable second left',
-      responseAt: '2026-07-10T12:00:10.500Z', cached: false, cacheControl: 'public, s-maxage=11',
+      responseAt: '2026-07-10T12:04:55.500Z', cached: false,
     },
     {
       scenario: 'returns no-store for a fresh weekly snapshot just before rollover',
-      responseAt: '2026-07-12T15:59:55.500Z', cached: false, cacheControl: 'no-store',
+      responseAt: '2026-07-12T15:59:55.500Z', cached: false,
     },
-  ])('$scenario', async ({ responseAt, cached, cacheControl }) => {
+  ])('$scenario', async ({ responseAt, cached }) => {
     let nowMs = AS_OF_MS;
     const repository = createRepository();
     const service = new ApplauseRankingSnapshotService(
@@ -283,7 +283,7 @@ describe('ApplauseRankingSnapshotService', () => {
     const response = await handlers.weeklyGet(new Request('https://example.test/api/v1/characters/applause/rankings/weekly'));
 
     expect(response.status).toBe(200);
-    expect(response.headers.get('CDN-Cache-Control')).toBe(cacheControl);
+    expect(response.headers.get('CDN-Cache-Control')).toBe('no-store');
     expect(await response.json()).toMatchObject({ data: { asOf: cached ? AS_OF : responseAt } });
     expect(repository.readPeriodRankings).toHaveBeenCalledTimes(cached ? 1 : 2);
   });
@@ -301,7 +301,7 @@ describe('ApplauseRankingSnapshotService', () => {
 
     await service.readFull(new Date(nowMs));
     await backgroundTasks.flush();
-    nowMs += 10_500;
+    nowMs += 295_500;
     const refreshed = await service.readFull(new Date(nowMs));
 
     expect(refreshed.asOf).toBe(new Date(nowMs).toISOString());

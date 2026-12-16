@@ -47,10 +47,10 @@ function removalDraft(): WorkshopTavernApplyPlanDraftV1 {
       },
       releaseDocuments: [],
     },
-    registrySnapshot: {
+    copyRegistrySnapshot: () => ({
       descriptorBytes: new Uint8Array([1]),
       indexBytes: new Uint8Array([2]),
-    },
+    }),
   };
 }
 

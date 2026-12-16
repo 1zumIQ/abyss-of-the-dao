@@ -2,7 +2,6 @@ import type { ScriptEntryV1 } from '@daoyuan/domain/entry-content/kind-content';
 import { observeTavernHelperScriptTreesV1 } from '@daoyuan/domain/tavern/helper-script';
 import { hasIncompleteCharacterScriptObservationV1 } from '@daoyuan/previewer/domain/local-snapshot';
 
-import type { LocalJsonObject } from '@daoyuan/previewer/domain/bounded-json';
 import type { PreviewerEntryKind } from './behavior';
 import { contentFields, pickFields } from './fields';
 
@@ -36,19 +35,7 @@ export const scriptPreviewerKind: PreviewerEntryKind<'script'> = {
   source: {
     kind: 'script',
     projections: (snapshot) => snapshot.projection.scripts,
-    marker: null,
-    locate(snapshot, sourceIndex) {
-      // A script record is the script as Helper loaded it, in both snapshot formats.
-      const projection = snapshot.projection.scripts.find(
-        (candidate) => candidate.sourceIndex === sourceIndex,
-      );
-      if (projection === undefined) return null;
-      return {
-        raw: Object.freeze({ type: 'script', ...projection.contentIdentity.value }) as LocalJsonObject,
-        enabled: projection.enabled,
-        contentIdentity: projection.contentIdentity,
-      };
-    },
+    markerField: null,
     managed(snapshot, sourceIndex) {
       const source = snapshot.tavern?.scriptSources[sourceIndex];
       if (source?.managed === undefined || source.managed === null) return null;

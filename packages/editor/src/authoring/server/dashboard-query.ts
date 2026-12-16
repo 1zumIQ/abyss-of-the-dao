@@ -368,8 +368,8 @@ function dashboardThumbnailPreview(
 /**
  * Reads card names, and the Draft assets that feed only an editable card's
  * thumbnail. A Draft whose assets section cannot be decoded loses its
- * thumbnail rather than the page: only then are editable cards read again,
- * names together and assets one Draft at a time.
+ * thumbnail rather than the page; the editor's Assets section decodes the same
+ * section and fails closed there.
  */
 const readDashboardCardContent = Effect.fn('editor.dashboard.read-card-content')(function* (
   transaction: WorkshopDatabaseTransaction,
@@ -378,31 +378,9 @@ const readDashboardCardContent = Effect.fn('editor.dashboard.read-card-content')
   const draftIds = (editable: boolean) => rows.flatMap((row) => (
     row.draftId && dashboardUsesDraftAssets(row) === editable ? [row.draftId] : []
   ));
-  const editableIds = draftIds(true);
-  const readEditable = readAuthoringDraftProjections(
-    transaction,
-    editableIds,
-    { fixed: ['basic', 'assets'] },
-  ).pipe(Effect.catchDefect(() => Effect.gen(function* () {
-    const basics = yield* readAuthoringDraftProjections(transaction, editableIds, { fixed: ['basic'] });
-    const assets = new Map(yield* Effect.forEach(editableIds, (draftId) => readAuthoringDraftProjections(
-      transaction,
-      [draftId],
-      { fixed: ['assets'] },
-    ).pipe(
-      Effect.map((projections) => [draftId, projections.get(draftId)?.assets] as const),
-      // Only this card's thumbnail is unavailable; the editor's Assets section
-      // decodes the same section and fails closed there.
-      Effect.catchDefect(() => Effect.succeed([draftId, undefined] as const)),
-    )));
-    return new Map([...basics].map(([draftId, draft]) => [
-      draftId,
-      { ...draft, assets: assets.get(draftId) },
-    ] as const));
-  })));
   // Frozen cards render their Submission's assets and never read the Draft's.
   const [editable, frozen] = yield* Effect.all([
-    readEditable,
+    readAuthoringDraftProjections(transaction, draftIds(true), { fixed: ['basic'], optionalFixed: ['assets'] }),
     readAuthoringDraftProjections(transaction, draftIds(false), { fixed: ['basic'] }),
   ], { concurrency: 'unbounded' });
   return new Map([...editable, ...frozen]);

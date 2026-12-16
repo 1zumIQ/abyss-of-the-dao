@@ -60,7 +60,7 @@ describe('Wiki Cloudflare ranking cache', () => {
     await cache.setWeekly(weeklySnapshot());
     await cache.setFull(fullSnapshot());
 
-    current = Date.parse(AS_OF) + 1_000;
+    current = Date.parse(AS_OF) + 295_000;
     const otherInstance = createWikiProviderRankingCache({ environment: 'preview', now });
     await expect(otherInstance.getWeekly(PERIODS.week)).resolves.toEqual(weeklySnapshot());
     await expect(otherInstance.getFull(PERIODS)).resolves.toEqual(fullSnapshot());
@@ -69,7 +69,7 @@ describe('Wiki Cloudflare ranking cache', () => {
     await expect(production.getFull(PERIODS)).resolves.toBeUndefined();
 
     // Even if an edge entry survives, the owner enforces the delivery headroom.
-    current = Date.parse(AS_OF) + 11_000;
+    current = Date.parse(AS_OF) + 296_000;
     await expect(otherInstance.getWeekly(PERIODS.week)).resolves.toBeUndefined();
     await expect(otherInstance.getFull(PERIODS)).resolves.toBeUndefined();
   });

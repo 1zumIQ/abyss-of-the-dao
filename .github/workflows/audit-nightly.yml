@@ -19,7 +19,7 @@ jobs:
   audits:
     if: github.event.action != 'edited' || github.event.changes.base
     name: Dependency, duplication and unused code reports
-    runs-on: jog
+    runs-on: ubuntu-24.04
     timeout-minutes: 15
     # Keep PRs advisory even if setup fails. Scheduled and manual runs
     # propagate failures through the usual Actions notifications.

@@ -48,9 +48,9 @@ the check. All selected Fast and Full jobs must pass.
 
 A candidate reuses results of the same PR. It runs on `dev-cf`, so it can
 read neither the PR's Actions cache nor its private Turbo namespace, and its
-own Turbo writes are disabled. Instead the final aggregate of every
-successful PR run and candidate also publishes its signed results as a
-seven-day run artifact named after their key. Before the merge replaces the
+own Turbo writes are disabled. When a signing key is available, the final
+aggregate of a successful same-repository PR run or candidate publishes its
+signed results as a seven-day artifact named after their key. Before the merge replaces the
 trusted checkout, the candidate planner's
 [lookup](../../.github/actions/check-candidate/results.sh) reads the open PR
 again and downloads the newest such artifact from a successful Check of that
@@ -85,9 +85,15 @@ the candidate caller separately. From the repository root with actionlint,
 PyYAML, Git and jq installed, run
 
 ```bash
-actionlint .github/workflows/check{,-current-pr}.yml
+actionlint .github/workflows/{audit-nightly,benchmark,check,check-current-pr,check-promote}.yml
 python3 - <<'PYTHON'
+from pathlib import Path
 import yaml
+
+for path in Path(".github/workflows").glob("*.yml"):
+    for job_id, job in yaml.safe_load(path.read_text())["jobs"].items():
+        if "uses" not in job:
+            assert job["runs-on"] == "ubuntu-24.04", (path, job_id)
 
 with open(".github/workflows/check.yml") as workflow:
     name = yaml.safe_load(workflow)["run-name"]
@@ -151,7 +157,7 @@ run those browser jobs again. On December 12 to 14, 2026 that was 61 of 647
 Full jobs in PR runs and candidates (3.2 of 33.5 runner hours), mostly in
 PRs that change global inputs and plan every task.
 
-The final aggregate of every successful PR run and candidate publishes a
+The final aggregate of a successful same-repository PR run or candidate publishes a
 seven-day `check-manifest-v1-<tree>` artifact named after the tree it tested.
 It lists the toolchain and the ID and Turbo hash of each output-free Full
 task the planner scheduled. Tasks with outputs, such as builds, never
@@ -160,7 +166,7 @@ from an earlier run of the PR, a signed artifact or another merged PR,
 because that evidence belongs to the run that produced it. The plan alone
 does not prove that a task ran: when the planner could only read shared
 results, a Full job can still restore the PR's earlier result. So each Full
-job of a PR run or candidate writes Turbo's run summary and publishes a
+job of a run with a manifest writes Turbo's run summary and publishes a
 seven-day `check-executed-v1-<job index>` artifact with the tasks that missed
 the cache and passed there.
 
@@ -194,24 +200,22 @@ merge groups never read the records, so the warmup still executes and signs
 every task. A forced run ignores them, and missing or unreadable records
 schedule the task as before.
 
-Set the repository variable `DAOYUAN_CHECK_PROMOTION` to `off` to stop both
-the promoter and the planner lookup at once. Removing it resumes from the
-newest records still within retention.
+Set the repository variable `DAOYUAN_CHECK_PROMOTION` to `off` to stop the
+promoter, the planner lookup and the collection of execution evidence.
+Removing it resumes from the newest records still within retention.
 
-## CI runs on Jog
+## GitHub-hosted runners
 
-Use one [Jog runner label](https://usejog.com/llms.txt) per job. The standard
-`jog` runner matches the previous private Ubuntu 24.04 machine with two CPUs
-and 8 GB RAM. Other standard sizes are `jog-4vcpu`, `jog-8vcpu`,
-`jog-16vcpu` and `jog-32vcpu`. Keep existing `jog-max`, `jog-max-4vcpu`,
-`jog-max-8vcpu`, `jog-max-16vcpu` and `jog-max-32vcpu` labels. Max costs
-twice the standard rate and requires explicit approval.
+All workflows use the standard [GitHub-hosted Ubuntu 24.04 runner](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
+In a public repository its x64 VM has four CPUs and 16 GB of RAM.
+Keep `runs-on: ubuntu-24.04` in the workflows so the planner and every
+execution job use the same image. The Full matrix selects tasks, browsers
+and checkout depth. It cannot change the runner label.
 
-Keep jobs on Jog when debugging failures. Install missing tools in the job,
-as the browser matrix does with Playwright. Keep check names stable. For a
-job that waits three minutes, inspect [account status](https://usejog.com/account/1zumiq),
-repository access and size limits. JOG-101 or JOG-102 requires account credit.
-Confirm execution with the job API's `runner_name` beginning with `jog-`.
+Fork PRs run the same affected checks without repository secrets. They use
+local Turbo storage and can read promoted results. They skip the PR token
+exchange and publish no promotion evidence. The label dispatcher and the
+promoter accept only same-repository branches.
 
 The planning job selects affected tasks before verifying cached results,
 allocating execution runners or installing browsers. On a PR it verifies the checkout SHA and the proposed merge's
@@ -224,7 +228,11 @@ or WASM integrity checks. An ignored metadata event publishes no check with
 the name of the planner or either aggregate. Small changes run on the
 planner unless Full jobs are waiting or the shard needs the pinned
 pre-rebaseline migration tree. Only that Fast shard fetches full history.
-Larger changes use up to six four-core Fast shards. Refresh the
+Fast targets 120 units of estimated work per four-core shard, capped at six
+shards. The two [initial](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49716460658)
+[checks](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49717532936)
+of #1233 carried weights of 159 and 65. The former now splits across two
+runners, while the latter still needs one. Refresh the
 [weights](../../tooling/verification/ci-plan/weights.json) with
 `pnpm check:ci weights` after a representative run, and the group tasks with
 `pnpm check:ci groups` after changing a unit test group. Workshop's and Editor's
@@ -238,15 +246,26 @@ The generated WASM comparison against Git accompanies the solver on one runner
 and still runs when the artifact is restored.
 
 GitHub schedules the [Full matrix](../../tooling/verification/ci-plan/full.ts)
-as runners become available. Once the planner has assigned six jobs, it can
+as runners become available. A cold Check can run six Fast shards and up to
+14 Full jobs at once. Once the planner has assigned six Full jobs, it can
 pair Tavern transport with Workshop runtime and Native lint smoke with
 Character Creator to share setup. Each pair runs serially with independent
 Turbo hashes. A failed task leaves unrelated tasks runnable and fails the
 job. An isolated smoke test never installs a browser.
 
-Check installs Chromium's headless shell and the requested WebKit builds
-with their system libraries. Builds and tests that use dataset history keep
-full checkouts. The five [Wiki suites](../../e2e/fixtures/wiki-suites.ts)
+Check installs Chromium's headless shell and the requested WebKit builds.
+The [installer](../../.github/actions/check-setup/install-browsers.sh) downloads
+the pinned binaries while Playwright installs the system libraries. Once
+both finish, Playwright validates the host using the downloaded binaries.
+On #1233, downloading Chromium and FFmpeg took about four seconds in
+Capabilities and the system packages took 23 seconds. Auth also needed
+WebKit and spent about ten seconds on downloads and 49 on system packages.
+During installation on hosted VMs, apt uses the Ubuntu source and its
+signing keys from the runner image. This keeps failures in unrelated feeds
+from blocking browser jobs. The installer removes the temporary apt
+configuration on exit.
+
+Builds and tests that use dataset history keep full checkouts. The five [Wiki suites](../../e2e/fixtures/wiki-suites.ts)
 each have a job and a cache key. Verification's `test:repo-tasks` checks
 that every spec belongs to exactly one suite and that its hash includes
 the files it loads (see [browser suite inputs](#browser-suite-inputs)).
@@ -257,7 +276,7 @@ the files it loads (see [browser suite inputs](#browser-suite-inputs)).
 | Wiki routing | Wiki | 2 / 4 | Modal navigation, history and background identity |
 | Wiki layout | Wiki | 2 / 4 | Layout parity and portrait switching |
 | Wiki cross-zone | Wiki, Scripts, signed Workshop fixture | 3 / 4 | Proxy, locale, embeds and sign-in |
-| Wiki fixtures | None | 2 / 2 | Standalone browser fixtures |
+| Wiki fixtures | None | 4 / 4 | Standalone browser fixtures |
 
 The root Playwright config keeps commit metadata and disables automatic PR
 diff capture. Playwright's depth-one fetch of the PR base marks a full
@@ -270,15 +289,20 @@ browser and runs the tests, which still enforce their own limits.
 Routing and layout distribute
 cases from the same file across workers, including the 38 parity cases.
 Two browsers per Wiki server leave resources for compilation and hydration.
-Full CI records Playwright traces on the first retry, keeping snapshot
-collection off the normal path through the 1,024-control keyboard test.
-Without retries the Wiki configuration retains traces on failure.
-Each job's arguments are part of its Turbo hash. Capabilities runs
-two browser suites concurrently.
-The focused Navigation cases already run in Capabilities and Workshop composition.
+In Full CI, Wiki, Editor & Previewer and Capabilities record Playwright
+traces on the first retry. Passing tests avoid collecting DOM snapshots
+during keyboard navigation, repeated page loads and CPU-throttled
+interactions. Without retries, these suites retain traces on failure.
+Each job's arguments are part of its Turbo hash. In the
+[original Capabilities job](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49716460658/job/153149817457),
+Editor started 199 seconds into a 356-second job. Editor & Previewer now
+starts both long suites together. Capabilities runs Registry, Notifications,
+Workshop Client, UI and Release Presentation, two at a time. Each suite keeps
+its own Turbo task, so a partial hit still runs only the misses.
+The focused Navigation cases run in Editor & Previewer and Workshop composition.
 
 Wiki cache acceptance and the three interaction and pixel checks depend on
-one local Preview compilation. They run serially on a two-core runner. Reproduce the interaction
+one local Preview compilation. They run serially on the same VM. Reproduce the interaction
 checks with `pnpm test:perf:wiki`. Only the separate benchmark measures speed
 targets. Use `pnpm verify:local` for the complete local release gate.
 
@@ -297,7 +321,7 @@ bindings and catalog image fixtures, then the Registry production React
 fixture. It uses one browser worker, no Turbo replay, no retries and no
 tracing. No application is deployed.
 
-PRs compare the proposed merge and its first parent on the same Jog runner.
+PRs compare the proposed merge and its first parent on the same GitHub-hosted VM.
 For local comparisons use `pnpm benchmark --base-dir /path/to/base` with
 dependencies installed in both checkouts. Manual runs can supply a full
 `base_sha`. Each compatible revision gets one warmup followed by at least
@@ -318,20 +342,20 @@ desktop Chromium or set a new gate from one runner.
 
 The [cache Worker](../../tooling/turbo-cache/README.md) serves signed Turbo
 artifacts from the existing private R2 bucket for seven days. The pnpm store
-and Cargo use separate Actions caches. With [Jog Cache](https://usejog.com/docs/runners/#cache)
-enabled, Jog serves the existing `actions/cache` steps. Keep the default
-branch scopes and restore the selected store before `pnpm/setup` so the
-pinned Node runtime can be reused too. A store hit still requires archive
+and Cargo use separate GitHub Actions caches. The planner and workspace
+stores each have their own key based on OS, architecture and lockfile.
+Restore the selected store before `pnpm/setup` to reuse the pinned Node
+runtime. Save a missing key after dependency setup, before running checks.
+Candidates only restore caches. A store hit still requires archive
 extraction and dependency linking on each fresh VM.
 
 The [solver toolchain](../../.github/actions/solver-toolchain/action.yml)
 keys Cargo's registry and native target directory on the toolchain file,
 lockfile, installed `rustc -vV` and a digest of the Cargo settings that choose
 the crate source. Cargo names registry directories after that source and
-hashes those paths into native fingerprints, so an archive made for crates.io
-redownloads and recompiles everything behind a mirror such as Jog's
-`jog-cache`. Only a job where Cargo actually ran saves a missing key, and a
-candidate never does. The resolver's WASM output stays in `solver/target`
+hashes those paths into native fingerprints. Switching registries therefore
+requires a separate cache entry. Only a job where Cargo actually ran saves
+a missing key, and a candidate never does. The resolver's WASM output stays in `solver/target`
 and is compiled in every job that builds it.
 
 Plan first checks for the exact workspace store key without downloading it.
@@ -352,6 +376,11 @@ Verification's `test:repo-tasks` and `test:repo-docs` read which paths exist
 and hash a digest of the path list rather than every file. The affected query
 matches changed files against task inputs, so the planner also selects them
 when the change adds, deletes or renames a path.
+Verification's runtime, probe, Wiki selection, fixture and documentation
+checks ignore changes to the CI planner, change reports, test groups and
+profiling tools. The configuration suite still hashes the workspace graph
+it imports. The task suite hashes the Full workload list, Git helper and test
+group definitions. Source, reference and import scans retain their broad inputs.
 The planner keeps the path-based DB and WASM requirements. Changes to the
 planner, Check workflow, task definitions or shared toolchain can request all
 tasks. A failed query fails planning. Daily and merge-group runs check the
@@ -360,8 +389,8 @@ integrated tree without a PR filter.
 Both tiers resolve executable targets with `--dry=json`. Only selected targets
 can enter the signed results index. An unaffected workload is excluded from
 the cache hit count. A docs-only PR can pass Full with zero matrix jobs even
-on a cold cache. Full and integrity tasks hash the runner distribution,
-architecture, Node and pnpm versions through `DAOYUAN_CI_TOOLCHAIN`. Suites
+on a cold cache. Full and integrity tasks hash the runner environment,
+distribution, architecture, Node and pnpm versions through `DAOYUAN_CI_TOOLCHAIN`. Suites
 that honor the retry setting hash it too. Each Wiki suite passes its own
 arguments to planning and execution. Jobs with identical arguments and
 environments share a Turbo dry run. Their cache checks and job selection
@@ -461,9 +490,11 @@ pnpm exec node tooling/verification/test-profile/ci-runs.ts 48957587907 48957673
 
 The JSON includes each attempt, initial wait, job queues, runner names,
 setup and execution steps, and total runner seconds.
-Post-job work contributes to runner time. Sum the per-attempt cost estimates
-and use the final attempt's elapsed time for the whole run. Unknown runner
-rates return `null`. Check browser logs separately for test retries and the
+Post-job work contributes to runner time. Use the final attempt's elapsed
+time for the whole run. Standard `ubuntu-24.04` compute is free when the
+run API reports a public repository. The estimate excludes storage, keeps
+historical Jog rates for the older samples below and returns `null` for
+unknown rates. Check browser logs separately for test retries and the
 runner report for CPU, memory, throttling, I/O and OOM counters.
 
 | Measurement | Target | First measurements |

@@ -97,7 +97,10 @@ const signed: WorkshopTavernSignedRegexEvidenceV1 = Object.freeze({
   package: signedPackage,
   entry: Object.freeze({ kind: 'regex', content: signedRegex }),
 });
-const base: WorkshopTavernUnrecordedLedgerRegexInputV1 = Object.freeze({
+type UnrecordedRegexVectorInput = Omit<WorkshopTavernUnrecordedLedgerRegexInputV1, 'observedRegexIds' | 'regexByMarker'> & {
+  observedRegexes: readonly WorkshopTavernObservedRegexV1[];
+};
+const base: UnrecordedRegexVectorInput = Object.freeze({
   release,
   entryId,
   recordedRegexId,
@@ -118,7 +121,7 @@ export const workshopTavernUnrecordedLedgerRegexFixtureV1 = Object.freeze({
 });
 
 export const workshopTavernUnrecordedLedgerRegexVectorsV1: readonly WorkshopTavernApplyRuleVectorV1<
-  WorkshopTavernUnrecordedLedgerRegexInputV1,
+  UnrecordedRegexVectorInput,
   WorkshopTavernUnrecordedLedgerRegexExpectedV1
 >[] = Object.freeze([
   {
@@ -308,10 +311,13 @@ function observedWorldbookEntry(
   return { ...projectWorkshopDymodWorldbookToTavernV2(content, name, enabled), uid };
 }
 
-type MarkerSourceVectorInputV1 = WorkshopTavernMarkerSourceInputV1<
+type MarkerSourceVectorInputV1 = Omit<WorkshopTavernMarkerSourceInputV1<
   WorkshopTavernObservedRegexV1,
   WorkshopTavernObservedWorldbookEntryV2
->;
+>, 'regexByMarker' | 'worldbookByMarker'> & Readonly<{
+  observedRegexes: readonly WorkshopTavernObservedRegexV1[];
+  observedWorldbookEntries: readonly WorkshopTavernObservedWorldbookEntryV2[];
+}>;
 
 const markerRegex: MarkerSourceVectorInputV1 = Object.freeze({
   release,

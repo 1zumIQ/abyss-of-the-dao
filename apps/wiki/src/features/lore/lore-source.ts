@@ -31,6 +31,7 @@ import {
 import { WORKSHOP_SEARCH_SOURCE } from '@daoyuan/content/workshop-search';
 import { useCatalogSearchSession } from '@/shared/search/CatalogSearchSessionProvider';
 import { navigateCatalogLocation, useCatalogLocationSearch } from '@/shared/search/SearchHighlight';
+import type { CatalogSearchSession } from '@/shared/search/search-session';
 import type { CatalogSearchIdentity } from '@/shared/search/search-source';
 import { messages as workshopMessages } from '@/shared/workshop/messages';
 import { workshopEntryTermLinks, type WorkshopEntryView } from '@/shared/workshop/workshop-entry';
@@ -107,6 +108,12 @@ export type WorkshopLoreList = Readonly<{
   source: WorkshopLoreSource;
   groups: readonly LoreListGroup<WorkshopLoreEntry>[];
 }>;
+
+/**
+ * The Workshop list a Workshop Lore entry page loads in the browser, with the
+ * Workshop search session the server pinned for it; null without a Workshop search.
+ */
+export type WorkshopLoreDirectory = WorkshopLoreList & Readonly<{ searchSession: CatalogSearchSession | null }>;
 
 /**
  * Where the reader is in a list: a builtin route's category and entry, the

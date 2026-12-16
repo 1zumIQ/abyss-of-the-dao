@@ -8,6 +8,23 @@ import { summarize, type RunEvidence } from '../test-profile/summary.ts';
 
 const resources = { exitCode: 0, peakRssMiB: 512, peakProcesses: 6, peakNodeProcesses: 4, playwright: undefined, turbo: undefined };
 
+it.each([
+  [false, 'ubuntu-24.04', 0],
+  [true, 'ubuntu-24.04', null],
+  [false, 'custom-large', null],
+] as const)('measures runner time and estimates only known rates for private=%s on %s', (isPrivate, label, estimatedUsd) => {
+  const start = '2026-12-15T00:00:00Z';
+  const run = {
+    id: 1, event: 'push', head_sha: 'head', created_at: start, run_started_at: start,
+    run_attempt: 1, conclusion: 'success', repository: { private: isPrivate },
+  };
+  const summary = measureAttempt(run, [{
+    name: 'Auth', created_at: start, started_at: start, completed_at: '2026-12-15T00:01:00Z',
+    conclusion: 'success', runner_name: 'GitHub Actions 123', labels: [label], steps: [],
+  }]);
+  expect(summary).toMatchObject({ runnerSeconds: 60, estimatedUsd, jobs: [{ estimatedUsd }] });
+});
+
 it('charges overlapping and cancelled work by runner size while timing a retry from its own start', () => {
   const at = (second: number) => new Date(second * 1000).toISOString();
   const run = {

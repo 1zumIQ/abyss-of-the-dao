@@ -33,7 +33,7 @@ export function serveWorkshopWikiBrowsing(
     const visibility = pathname === WORKSHOP_WIKI_VISIBILITY_PATH;
     const sitemap = pathname === '/sitemap.xml' || pathname === '/sitemap.md';
     const workshopPage = workshopRouteKindOfPath(page) !== null;
-    const workshopData = /^\/api\/v1\/workshop-(?:entries|search)(?:\/|$)/u.test(pathname);
+    const workshopData = /^\/api\/v1\/workshop-(?:entries|lore|search)(?:\/|$)/u.test(pathname);
     if (!visibility && !sitemap && !workshopPage && !workshopData) return yield* portStep(() => dispatch(request));
 
     const enabled = yield* browsingEnabled(flags);

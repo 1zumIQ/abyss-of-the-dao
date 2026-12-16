@@ -3,7 +3,7 @@ import {
   type LocalPreviewActualStateV1,
 } from '@daoyuan/previewer/domain/actual-state';
 import type { LocalCardManifestBindingV1 } from '@daoyuan/previewer/domain/card-manifest-binding';
-import type { InstalledPackageRecognitionV1 } from '@daoyuan/previewer/domain/installed-package-recognition';
+import { recognizedReleasesByPackage, type InstalledPackageRecognitionV1 } from '@daoyuan/previewer/domain/installed-package-recognition';
 import type { LocalSnapshotV1 } from '@daoyuan/previewer/domain/local-snapshot';
 import {
   createLocalPreviewPackageContentStateV1,
@@ -48,15 +48,8 @@ export function rebuildWorkshopPreviewActualReleases(
     }
     return;
   }
-  const releasesByPackageId = new Map<
-    string,
-    InstalledPackageRecognitionV1['releases'][number][]
-  >();
-  for (const release of evidence.recognition?.releases ?? []) {
-    const releases = releasesByPackageId.get(release.packageId);
-    if (releases === undefined) releasesByPackageId.set(release.packageId, [release]);
-    else releases.push(release);
-  }
+  if (!evidence.recognition) return;
+  const releasesByPackageId = recognizedReleasesByPackage(evidence.recognition);
   for (const [packageId, releases] of releasesByPackageId) {
     const release = releases.length === 1 ? releases[0] : undefined;
     if (
@@ -138,12 +131,12 @@ export function addWorkshopPreviewPhysicalPackageContent(
 ): void {
   const { snapshot, recognition } = session;
   if (!snapshot || !recognition) return;
+  const byPackage = recognizedReleasesByPackage(recognition);
   for (const release of session.evidenceClosure?.releases ?? []) {
     const key = localPreviewPackageContentKeyV1(release.packageId, release.version);
     if (packageContent.has(key)) continue;
-    const releaseRecognition = recognition.releases.find((candidate) => (
-      candidate.packageId === release.packageId
-      && candidate.version === release.version
+    const releaseRecognition = byPackage.get(release.packageId)?.find((candidate) => (
+      candidate.version === release.version
       && candidate.status === release.availability
     ));
     if (!releaseRecognition) continue;
@@ -160,10 +153,11 @@ export function addWorkshopPreviewPhysicalPackageContent(
  * release. A partial apply can leave a new package or version outside the
  * Ledger; its source evidence must survive changes to the target selection.
  */
-export function workshopPreviewActualEvidenceSelections(
+export function workshopPreviewEvidenceSelections(
   session: WorkshopPreviewCardEvidence & Readonly<{
     actualReleases: ReadonlyMap<string, string>;
   }>,
+  targetSelections: readonly ReleaseSelection[] = [],
 ): readonly ReleaseSelection[] {
   const selections = new Map<string, ReleaseSelection>();
   for (const [packageId, version] of session.actualReleases) {
@@ -178,6 +172,9 @@ export function workshopPreviewActualEvidenceSelections(
       localPreviewPackageContentKeyV1(release.packageId, release.version),
       Object.freeze({ packageId: release.packageId, version: release.version }),
     );
+  }
+  for (const selection of targetSelections) {
+    selections.set(localPreviewPackageContentKeyV1(selection.packageId, selection.version), selection);
   }
   return [...selections.values()];
 }
@@ -200,21 +197,8 @@ export function composeWorkshopPreviewEvidenceClosure(
     ),
   );
   if (sources.length === 0) return null;
-  const selections = new Map<string, ReleaseSelection>();
-  for (const selection of workshopPreviewActualEvidenceSelections(session)) {
-    selections.set(
-      localPreviewPackageContentKeyV1(selection.packageId, selection.version),
-      selection,
-    );
-  }
-  for (const selection of targetSelections) {
-    selections.set(
-      localPreviewPackageContentKeyV1(selection.packageId, selection.version),
-      selection,
-    );
-  }
   return composeHydratedReleaseDocumentEvidenceV1({
     sources,
-    selections: [...selections.values()],
+    selections: workshopPreviewEvidenceSelections(session, targetSelections),
   });
 }

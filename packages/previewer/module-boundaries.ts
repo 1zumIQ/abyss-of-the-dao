@@ -107,7 +107,6 @@ export default {
       'content.workshop-identity',
       'crypto.errors',
       'domain.entry-content',
-      'domain.entry-content.facts',
       'domain.registry',
       'domain.registry-limits',
       'domain.tavern',

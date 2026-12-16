@@ -1,3 +1,4 @@
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
@@ -1726,6 +1727,16 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
         keys: { [registrySnapshotSigningKeyId]: untrusted.data.keys[registrySnapshotSigningKeyId]! },
       },
     }, regexFixture.transfer)).rejects.toMatchObject(rejected);
+  });
+
+  it('checks the artifact digest after the host has decoded the frame', async () => {
+    const artifactBytes = Uint8Array.from(fixture.transfer.artifactBytes);
+    artifactBytes[0]! ^= 1;
+    await expect(runPromise(transportVerifier().verifyDecoded({
+      plan: fixture.plan,
+      registrySnapshot: fixture.registrySnapshot,
+      artifacts: [{ ...fixture.transfer, artifactBytes }],
+    }))).rejects.toMatchObject({ stage: 'artifacts' });
   });
 
   it('rejects artifact corruption even when outer hashes are recomputed', async () => {

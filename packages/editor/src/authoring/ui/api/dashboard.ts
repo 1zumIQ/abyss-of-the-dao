@@ -1,5 +1,6 @@
 'use client';
 import {
+  AUTHORING_DASHBOARD_QUERY_FIELDS,
   workshopAuthoringDashboardPageEnvelopeReaderSchema,
   type WorkshopAuthoringDashboardQueryV1,
   type WorkshopAuthoringDashboardPageV1,
@@ -10,16 +11,9 @@ import { requestVersionedData } from './request';
 export function getAuthoringDashboardPage(
   query: WorkshopAuthoringDashboardQueryV1,
 ): Promise<WorkshopAuthoringDashboardPageV1> {
-  const parameters = new URLSearchParams({
-    ownership: query.ownership,
-    query: query.query,
-    type: query.type,
-    stage: query.stage,
-    sort: query.sort,
-    stat: query.stat,
-    offset: String(query.offset),
-    limit: String(query.limit),
-  });
+  const parameters = new URLSearchParams(
+    AUTHORING_DASHBOARD_QUERY_FIELDS.map((field) => [field, String(query[field])]),
+  );
   return requestVersionedData(
     `/workshop/api/authoring/dashboard/packages?${parameters.toString()}`,
     workshopAuthoringDashboardPageEnvelopeReaderSchema,

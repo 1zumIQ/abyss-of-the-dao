@@ -8,6 +8,7 @@ import * as Fiber from 'effect/Fiber';
 import { useMemo, useSyncExternalStore } from 'react';
 import useSWR from 'swr';
 
+import { LIVE_STATS_FRESHNESS_MS } from '@daoyuan/cache/live-stats';
 import { useEffectRunner } from '@daoyuan/effect-kit/react';
 import { fork, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 
@@ -27,7 +28,6 @@ import { useWorkshopConsumerRegistry } from '@daoyuan/registry/ui/client/session
 
 import { portCall } from './effect-port';
 
-const COUNT_FRESHNESS_MS = 15_000;
 // A null value means a successful read omitted the package: the current Registry
 // no longer lists it, so this page's pinned generation has no count to rank.
 type Count = Readonly<{ value: number | null; expiresAt: number }>;
@@ -102,7 +102,7 @@ class DownloadCountCache {
     )).pipe(
       Effect.flatMap(({ data: { items, asOf } }) => Effect.sync(() => {
         const values = new Map(items.map(({ packageId, downloadCount }) => [packageId, downloadCount]));
-        const expiresAt = Math.min(Date.parse(asOf), now()) + COUNT_FRESHNESS_MS;
+        const expiresAt = Math.min(Date.parse(asOf), now()) + LIVE_STATS_FRESHNESS_MS;
         this.#publish(packageIds, (id) => ({ value: values.get(id) ?? null, expiresAt }));
       })),
       Effect.catchDefect(Effect.fail),

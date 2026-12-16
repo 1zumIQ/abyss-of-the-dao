@@ -7,7 +7,7 @@ import {
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { projectWorkshopDymodWorldbookObservableV2 } from '@daoyuan/rules/tavern-projection';
 
-import { isLocalJsonObject, isRecord } from '@daoyuan/previewer/domain/bounded-json';
+import { isRecord } from '@daoyuan/previewer/domain/bounded-json';
 
 import type { PreviewerEntryKind, PreviewerEntrySource } from './behavior';
 import {
@@ -48,19 +48,7 @@ function controlledWorldbookContent(entry: WorldbookEntryV1) {
 const worldbookSource: PreviewerEntrySource = {
   kind: 'worldbook',
   projections: (snapshot) => snapshot.projection.worldbooks,
-  marker: { records: 'worldbooks', field: 'comment' },
-  locate(snapshot, sourceIndex, cardRecords) {
-    const raw = cardRecords().worldbooks[sourceIndex];
-    if (!isLocalJsonObject(raw)) return null;
-    const projection = snapshot.projection.worldbooks.find(
-      (candidate) => candidate.sourceIndex === sourceIndex,
-    );
-    return {
-      raw,
-      enabled: projection?.enabled ?? null,
-      contentIdentity: projection?.contentIdentity ?? null,
-    };
-  },
+  markerField: 'comment',
   managed(snapshot, sourceIndex) {
     const source = snapshot.tavern?.worldbookSources[sourceIndex];
     if (source?.managed === undefined || source.managed === null) return null;

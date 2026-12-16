@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { regexPlacementSchemaV1, type RegexPlacementV1 } from '@daoyuan/domain/entry-content/kind-content';
 import {
   workshopContentKeywordsSchema,
   workshopContentNameSchema,
@@ -66,3 +67,46 @@ export const workshopTavernObservedRegexSchemaV1 =
     minDepth: finiteSafeNumberSchema.nullable(),
     maxDepth: finiteSafeNumberSchema.nullable(),
   });
+
+type RegexContent = Omit<z.infer<typeof workshopTavernObservedRegexSchemaV1>, 'id' | 'scriptName' | 'enabled'>;
+
+const sourceByPlacement = {
+  1: 'userInput',
+  2: 'aiOutput',
+  3: 'slashCommand',
+  5: 'worldInfo',
+  6: 'reasoning',
+} as const satisfies Record<RegexPlacementV1, keyof RegexContent['source']>;
+
+const placements = regexPlacementSchemaV1.options.map(option => option.value);
+
+function isTavernRegexPlacement(value: unknown): value is RegexPlacementV1 {
+  return typeof value === 'number' && Object.hasOwn(sourceByPlacement, value);
+}
+
+/** Host lists may be unordered or repeat a placement. Unknown positions are unreadable. */
+export function tavernRegexSource(input: unknown): RegexContent['source'] | null {
+  if (!Array.isArray(input)) return null;
+  const source = { userInput: false, aiOutput: false, slashCommand: false, worldInfo: false, reasoning: false };
+  for (const placement of input) {
+    if (!isTavernRegexPlacement(placement)) return null;
+    source[sourceByPlacement[placement]] = true;
+  }
+  return source;
+}
+
+/** Native content shared by host writes and card restore. Identity and switches belong to the caller. */
+export function tavernRegexCardContent(content: RegexContent) {
+  return {
+    runOnEdit: content.runOnEdit,
+    findRegex: content.findRegex,
+    trimStrings: [...content.trimStrings],
+    replaceString: content.replaceString,
+    placement: placements.filter(placement => content.source[sourceByPlacement[placement]]),
+    substituteRegex: content.substituteRegex,
+    minDepth: content.minDepth,
+    maxDepth: content.maxDepth,
+    markdownOnly: content.destination.display,
+    promptOnly: content.destination.prompt,
+  };
+}

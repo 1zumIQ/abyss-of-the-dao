@@ -51,6 +51,7 @@ type WorkshopPreviewPackageContentUndo = Readonly<{
 
 export type WorkshopPreviewWorkerUndo =
   | WorkshopPreviewProposalUndo
+  | Readonly<{ kind: 'switch'; previous: readonly [string, LocalPreviewPackageContentStateV1] | null }>
   | WorkshopPreviewDirectIntentUndo
   | WorkshopPreviewPackageContentUndo;
 

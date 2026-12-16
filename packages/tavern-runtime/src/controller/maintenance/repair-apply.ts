@@ -8,7 +8,6 @@ import type {
 import { thrownAsFailure } from '../../shared/host-effect';
 import type { createApplyWriter } from '../apply-writer';
 
-import { inspectCurrentCardOwnership } from './classify';
 import type { MaintenanceRead, MaintenanceRepairPlan } from './repair-plan';
 
 /** Console/Sentry-only: the final durable inspection does not show the planned result. */
@@ -94,7 +93,7 @@ export function verifyMaintenanceResult(
       throw new WorkshopTavernMaintenanceVerificationError('detached');
     }
   }
-  if (plan.touchesCurrentCard && !inspectCurrentCardOwnership(scan).healthy) {
+  if (plan.touchesCurrentCard && !final.view.currentCard.healthy) {
     throw new WorkshopTavernMaintenanceVerificationError('postcondition');
   }
 }

@@ -9,7 +9,7 @@ import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 import type { WorkshopTavernRecordedCacheConflictEvidenceV1 } from '@daoyuan/domain/tavern';
-import { collectTavernHelperScriptIdsV1, inspectTavernHelperScriptTreesV1 } from '@daoyuan/domain/tavern/helper-script';
+import { inspectTavernHelperScriptTreesV1, visitTavernHelperScriptIdsV1 } from '@daoyuan/domain/tavern/helper-script';
 
 import { withHostReadDeadline } from '../host-operations/deadline';
 import {
@@ -228,9 +228,6 @@ function parseCharacterRegexMutation(input: unknown): CharacterRegexMutation {
       expected: removal.expected,
     };
   });
-  if (new Set(removals.map(({ id }) => id)).size !== removals.length) {
-    throw new TypeError('Workshop character Regex mutation is invalid');
-  }
   const updates = input.updates.map((update): CharacterRegexMutation['updates'][number] => {
     if (
       !isRecord(update)
@@ -270,8 +267,7 @@ function parseCharacterRegexMutation(input: unknown): CharacterRegexMutation {
     ...updates.map(({ id }) => id),
   ];
   if (
-    new Set(updates.map(({ id }) => id)).size !== updates.length
-    || new Set(mutationIds).size !== mutationIds.length
+    new Set(mutationIds).size !== mutationIds.length
     || managedOrderIds.some((id) => typeof id !== 'string')
     || new Set(managedOrderIds).size !== managedOrderIds.length
   ) {
@@ -339,13 +335,6 @@ function parseCharacterScriptMutation(input: unknown): CharacterScriptMutation {
   };
 }
 
-/** Every ID a collection holds: top-level items and folder members. */
-function characterScriptIdCounts(trees: readonly unknown[]): ReadonlyMap<string, number> {
-  const counts = new Map<string, number>();
-  for (const id of collectTavernHelperScriptIdsV1(trees)) counts.set(id, (counts.get(id) ?? 0) + 1);
-  return counts;
-}
-
 /**
  * Applies removals and updates by host ID to the stored collection. Every
  * other item, folders included, keeps its position and stored value; new
@@ -355,15 +344,16 @@ function applyCharacterScriptMutation(
   stored: readonly unknown[],
   mutation: CharacterScriptMutation,
 ): unknown[] {
-  const counts = characterScriptIdCounts(stored);
+  const positions = new Map<string, number | null>();
+  visitTavernHelperScriptIdsV1(stored, (id, index) => {
+    positions.set(id, positions.has(id) ? null : index);
+  });
   const topLevelScriptIndex = (id: string): number => {
-    const indexes = stored.flatMap((item, index) => (
-      isRecord(item) && item.type === 'script' && String(item.id) === id ? [index] : []
-    ));
-    if (indexes.length !== 1 || counts.get(id) !== 1) {
+    const index = positions.get(id);
+    if (index == null) {
       throwMutationConflict('Workshop character script target changed');
     }
-    return indexes[0]!;
+    return index;
   };
   const replacements = new Map<number, unknown>();
   const removed = new Set<number>();
@@ -371,7 +361,7 @@ function applyCharacterScriptMutation(
   for (const id of mutation.removals) removed.add(topLevelScriptIndex(id));
   for (const update of mutation.updates) {
     if (update.mode === 'replace' && !update.existing) {
-      if (counts.has(update.id)) {
+      if (positions.has(update.id)) {
         throwMutationConflict('Workshop character script target changed', 'target-exists');
       }
       appended.push(update.fields);
@@ -1085,8 +1075,14 @@ function durableWorldbookWriter(
 function assertTargetWorldbooksListed(frame: TavernFrame, target: readonly string[]): void {
   if (!frame.has('getWorldbookNames')) return;
   const listed: unknown = frame.readWorldbookNames();
-  if (!Array.isArray(listed) || target.every((name) => listed.includes(name))) return;
+  if (!Array.isArray(listed) || listsAllWorldbooks(listed, target)) return;
   throw new WorkshopTavernHostError('worldbook-missing', 'SillyTavern does not list a Worldbook the character binding names');
+}
+
+function listsAllWorldbooks(listed: readonly unknown[], names: readonly string[]): boolean {
+  if (names.length < 2) return names.length === 0 || listed.includes(names[0]);
+  const known = new Set(listed);
+  return names.every((name) => known.has(name));
 }
 
 /** A host list reload joins at most one request that began before the write it follows. */
@@ -1113,7 +1109,7 @@ const reloadUnlistedWorldbookNames = Effect.fn('tavern.reload-worldbook-names')(
   if (!frame.has('getWorldbookNames')) return;
   for (let reloads = 0; reloads < WORLDBOOK_LIST_RELOADS; reloads += 1) {
     const listed: unknown = frame.readWorldbookNames();
-    if (!Array.isArray(listed) || worldbookNames.every((name) => listed.includes(name))) return;
+    if (!Array.isArray(listed) || listsAllWorldbooks(listed, worldbookNames)) return;
     if (!frame.has('updateWorldInfoList')) return;
     yield* writes.read(write, 'updateWorldInfoList', hostCall(() => frame.reloadWorldbookNames()));
   }
@@ -1271,17 +1267,13 @@ function applyCharacterRegexMutation(
   mutation: CharacterRegexMutation,
 ): readonly unknown[] {
   const incompatible = (): never => throwMutationConflict('Workshop character Regex mutation is incompatible');
-  const positions = new Map<unknown, number[]>();
+  const positions = new Map<unknown, number | null>();
   stored.forEach((raw, index) => {
-    if (!isRecord(raw)) return;
-    const found = positions.get(raw.id);
-    if (found === undefined) positions.set(raw.id, [index]);
-    else found.push(index);
+    if (isRecord(raw)) positions.set(raw.id, positions.has(raw.id) ? null : index);
   });
-  // An ID held twice is ambiguous, so no change may address it.
   const positionOf = (id: string): number | undefined => {
-    const found = positions.get(id);
-    return found === undefined ? undefined : found.length === 1 ? found[0] : incompatible();
+    const index = positions.get(id);
+    return index === null ? incompatible() : index;
   };
   const next: unknown[] = [...stored];
   const removed = new Set<number>();
@@ -1701,7 +1693,8 @@ const rebindWorkshopCharacterWorldbooks = Effect.fn('tavern.rebind-character-wor
         }
         // charSetAuxWorlds schedules settings itself but accepts missing books.
         const key = workshopTavernCharacterLinkKey(expectedCharacterId);
-        const listed = (names: unknown) => Array.isArray(names) && target.every(name => name === '' || names.includes(name));
+        const nonempty = target.filter(Boolean);
+        const listed = (names: unknown) => Array.isArray(names) && listsAllWorldbooks(names, nonempty);
         if (!key || !listed(native.worldNames) || !listed(persistedNames)) {
           throwMutationConflict('Workshop character binding target is unavailable');
         }

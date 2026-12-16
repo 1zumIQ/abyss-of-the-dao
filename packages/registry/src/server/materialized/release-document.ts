@@ -8,7 +8,11 @@ import {
 import type {
   ReleaseDocument,
 } from '@daoyuan/domain/registry/release-document';
-import { verifyReleaseDocumentBytesAgainstIndexReleaseV1 } from '@daoyuan/domain/registry/snapshot';
+import {
+  registryPackageById,
+  registryReleaseByVersion,
+  verifyReleaseDocumentBytesAgainstIndexReleaseV1,
+} from '@daoyuan/domain/registry/snapshot';
 import { registryContentBaseUrlSchema } from '@daoyuan/domain/registry/authority';
 import type {
   RegistryAvailablePackageReleaseV6,
@@ -57,9 +61,7 @@ function requireVisiblePackage(
 ): RegistryAvailablePackageV6 {
   const packageId = packageIdSchemaV1.safeParse(rawPackageId);
   if (!packageId.success) throw registryNotFound('PACKAGE_NOT_FOUND');
-  const workshopPackage = snapshot.index.packages.find((candidate) => (
-    candidate.packageId === packageId.data
-  ));
+  const workshopPackage = registryPackageById(snapshot.index, packageId.data);
   if (!workshopPackage || workshopPackage.availability !== 'available') {
     throw registryNotFound('PACKAGE_NOT_FOUND');
   }
@@ -72,9 +74,7 @@ function requireRelease(
 ): RegistryAvailablePackageReleaseV6 {
   const version = packageVersionSchema.safeParse(rawVersion);
   if (!version.success) throw registryNotFound('RELEASE_NOT_FOUND');
-  const release = workshopPackage.releases.find((candidate) => (
-    candidate.version === version.data
-  ));
+  const release = registryReleaseByVersion(workshopPackage, version.data);
   if (!release) throw registryNotFound('RELEASE_NOT_FOUND');
   return release;
 }
@@ -96,9 +96,13 @@ export const readVerifiedMaterializedReleaseDocument = Effect.fn(
   rawPackageId: string,
   rawVersion: string,
   fetchBytes: MaterializedReleaseDocumentByteFetcher,
+  admission: 'listed' | 'available' = 'listed',
 ): Effect.fn.Return<VerifiedMaterializedReleaseDocumentV1, unknown> {
   const workshopPackage = requireVisiblePackage(snapshot, rawPackageId);
   const release = requireRelease(workshopPackage, rawVersion);
+  if (admission === 'available' && release.availability !== 'available') {
+    throw registryNotFound('RELEASE_NOT_FOUND');
+  }
   const verified = yield* Effect.suspend(() => {
     const documentUrl = resolveImmutableContentUrl(
       snapshot.descriptor.contentBaseUrl,
@@ -132,6 +136,7 @@ export function loadVerifiedMaterializedReleaseDocument(
   rawPackageId: string,
   rawVersion: string,
   fetchBytes: MaterializedReleaseDocumentByteFetcher,
+  admission: 'listed' | 'available' = 'listed',
 ): Promise<VerifiedMaterializedReleaseDocumentV1> {
-  return runServerEffect(readVerifiedMaterializedReleaseDocument(snapshot, rawPackageId, rawVersion, fetchBytes));
+  return runServerEffect(readVerifiedMaterializedReleaseDocument(snapshot, rawPackageId, rawVersion, fetchBytes, admission));
 }

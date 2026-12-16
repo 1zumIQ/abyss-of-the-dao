@@ -2,7 +2,7 @@ import { pathInventoryVariable } from '../path-inventory.ts';
 
 /**
  * The Check workflow's plan: which `pnpm check` tasks miss the Turbo cache,
- * and how to split them over Jog runners. Every missed task belongs to
+ * and how to split them across runners. Every missed task belongs to
  * exactly one shard, regardless of the timing estimates.
  */
 
@@ -12,6 +12,7 @@ export function requiresCompletePlan(paths: readonly string[], env: NodeJS.Proce
   return env.FULL_LABEL === 'true' || env.TURBO_FORCE === 'true' || paths.some((file) => [
     'package.json', 'pnpm-workspace.yaml', 'tsconfig.json', 'turbo.json', '.gitattributes',
     '.github/workflows/check.yml', '.github/actions/check-setup/action.yml',
+    '.github/actions/check-setup/install-browsers.sh',
   ].includes(file) || file.endsWith('/turbo.json') || file.startsWith('tooling/verification/ci-plan/')
     || (file.startsWith('patches/') && file.endsWith('.patch')));
 }
@@ -70,7 +71,7 @@ export type PlanLimits = Readonly<{
  * Weights estimate task seconds. Reserve time for planning and setup.
  * Cap fanout even when a branch starts without remote entries.
  */
-export const checkPlanLimits: PlanLimits = { targetWeight: 300, maxShards: 6 };
+export const checkPlanLimits: PlanLimits = { targetWeight: 120, maxShards: 6 };
 
 // The rebaseline check archives migrations from a pinned historical commit.
 export function shardDepth(shard: Shard): 0 | 1 {
