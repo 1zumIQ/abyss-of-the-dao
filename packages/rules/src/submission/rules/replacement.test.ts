@@ -21,9 +21,7 @@ import { entryLocator } from '../findings';
 import {
   analyzeSubmissionReplacements,
   createWorkshopReplacementOriginals,
-  WorkshopReplacementSourceUnavailableError,
   workshopReplacementOriginalRequests,
-  workshopSubmissionScriptEntrySources,
   type WorkshopReplacementOriginal,
   type WorkshopReplacementOriginalRequest,
   type WorkshopValidationRuleInput,
@@ -468,10 +466,9 @@ describe('content rules on a patched result', () => {
       entries: { [firstId]: replacement('script', coreScript, [{ op: 'replace', path: '/content', value: 'const x = 1;' }]) },
     }));
     expect(await codes(input)).toEqual([]);
-    expect(workshopSubmissionScriptEntrySources(input)).toContainEqual({ entryId: firstId, content: 'const x = 1;' });
   });
 
-  it('reviews the patched script code and supplies it as the entry source', async () => {
+  it('reviews the patched script code', async () => {
     const code = 'import "https://example.com/helper.js";\nlet rounds = 0;';
     const input = withOriginals(snapshotWith({
       draft: createValidScriptValidationDraft(),
@@ -483,19 +480,6 @@ describe('content rules on a patched result', () => {
       code: 'script_static_import_unsupported',
       locator: expect.objectContaining({ target: { kind: 'entry', entryId: firstId } }),
     })]);
-    // Sources come in binary entry ID order.
-    expect(workshopSubmissionScriptEntrySources(input)).toEqual([
-      { entryId: firstId, content: code },
-      { entryId: validationTestIds.scriptEntryId, content: scriptOriginal().content },
-    ]);
-  });
-
-  it('refuses a script replacement source without a checked patched result', () => {
-    const snapshot = snapshotWith({
-      entries: { [firstId]: replacement('script', coreScript, [{ op: 'replace', path: '/content', value: 'let x = 1;' }]) },
-    });
-
-    expect(() => workshopSubmissionScriptEntrySources(snapshot)).toThrow(WorkshopReplacementSourceUnavailableError);
   });
 });
 

@@ -27,7 +27,8 @@ import {
   type WorkshopTavernHostWorldbookEntry,
   type WorkshopTavernInstallationLedger,
 } from '../domain';
-import { controlledCoreRecord, type CoreTargetWrite, type ReplacementResolution } from './replacements';
+import { controlledCoreRecord } from './kinds';
+import type { CoreTargetWrite, ReplacementResolution } from './replacements';
 
 import {
   isControlEntry,

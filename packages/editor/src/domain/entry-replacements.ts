@@ -1,12 +1,10 @@
 import semver from 'semver';
-import { z } from 'zod';
 
 import {
-  CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
-  workshopEntryKindSchemaAt,
   authoredPatchImageFailure,
-  workshopPatchedEntryContentSchemaAt,
+  workshopPatchedEntryContentSchema,
   type WorkshopDraftReplacementEntry,
+  type WorkshopEntryKind,
 } from '@daoyuan/domain/entry-content';
 import {
   isWorkshopEntityEntry,
@@ -16,89 +14,22 @@ import {
   workshopEntryIdentityPointers,
   type WorkshopEntryDefaultSource,
 } from '@daoyuan/domain/entry-content/facts';
-import type { WorkshopDraftEntry as KindedDraftEntry } from '@daoyuan/domain/entry-content';
 import {
   evaluateWorkshopEntryPatch,
   generateWorkshopEntryPatch,
   parseWorkshopEntryPatchPointer,
   readWorkshopEntryPatchSlot,
-  WORKSHOP_ENTRY_PATCH_LIMITS,
   WORKSHOP_ENTRY_PATCH_MISSING,
-  workshopEntryPatchOperationSchema,
-  workshopEntryPatchTargetSchema,
   type WorkshopEntryPatchFailure,
   type WorkshopEntryPatchJson,
   type WorkshopEntryPatchOperation,
   type WorkshopEntryPatchTarget,
 } from '@daoyuan/domain/entry-patch';
 import type { AuthoringDraftEntry, ReadonlyAuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
-import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
-import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 
-import { WorkshopAuthoringError, workshopDraftIdSchema } from './contracts';
-import { requireWorkshopAuthoringEntrySize } from './section-size';
-
-/** The entry kinds of the current entry-content version. */
-type WorkshopEntryKind = KindedDraftEntry['type'];
-
-/**
- * Replacement commands V1 create and update `{ type, operation: 'replace',
- * target, patch }` entries of entry-content 4. The server reads the exact
- * original the author edited (`ownerVersion`) and checks the patch against it
- * before the Draft changes; entry IDs stay server-generated. Independent of
- * the entry commands, whose bodies are additions.
- */
-export const WORKSHOP_REPLACEMENT_COMMAND_SCHEMA_VERSION = 1 as const;
-
-/** An incomplete Draft may hold a replacement the author has not edited yet. */
-const draftReplacementPatchSchema = z.array(workshopEntryPatchOperationSchema)
-  .max(WORKSHOP_ENTRY_PATCH_LIMITS.operations);
-
-const replacementMutationShape = {
-  expectedRevision: z.number().int().nonnegative().safe(),
-  contentVersion: z.literal(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
-  /** The exact version of the target's owner whose original the patch was generated from. */
-  ownerVersion: packageVersionSchema,
-  patch: draftReplacementPatchSchema,
-} as const;
-
-const createDraftReplacementDataShape = {
-  ...replacementMutationShape,
-  type: workshopEntryKindSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
-  target: workshopEntryPatchTargetSchema,
-} as const;
-
-export const createDraftReplacementBodySchemaV1 = createEnvelopeSchema(
-  WORKSHOP_REPLACEMENT_COMMAND_SCHEMA_VERSION,
-  z.object(createDraftReplacementDataShape),
-);
-export const createDraftReplacementCommandSchemaV1 = createEnvelopeSchema(
-  WORKSHOP_REPLACEMENT_COMMAND_SCHEMA_VERSION,
-  z.object({ ...createDraftReplacementDataShape, draftId: workshopDraftIdSchema }),
-);
-
-/**
- * An update keeps the replacement's type and target; only its patch changes.
- * It restates the stored target, which the server checks, so the original is
- * read without first reading the Draft.
- */
-const updateDraftReplacementDataShape = {
-  ...replacementMutationShape,
-  target: workshopEntryPatchTargetSchema,
-} as const;
-export const updateDraftReplacementBodySchemaV1 = createEnvelopeSchema(
-  WORKSHOP_REPLACEMENT_COMMAND_SCHEMA_VERSION,
-  z.object(updateDraftReplacementDataShape),
-);
-export const updateDraftReplacementCommandSchemaV1 = createEnvelopeSchema(
-  WORKSHOP_REPLACEMENT_COMMAND_SCHEMA_VERSION,
-  z.object({ ...updateDraftReplacementDataShape, draftId: workshopDraftIdSchema, entryId: entryIdSchema }),
-);
-
-export type CreateDraftReplacementCommandV1 = z.infer<typeof createDraftReplacementCommandSchemaV1>;
-export type UpdateDraftReplacementCommandV1 = z.infer<typeof updateDraftReplacementCommandSchemaV1>;
+import { WorkshopAuthoringError } from './contracts';
 
 /** The exact original of a target at one owner version, as normalized Entry Content of its kind. */
 export type DraftReplacementOriginal = Readonly<{
@@ -143,7 +74,7 @@ export function evaluateDraftReplacement(input: Readonly<{
     original,
     patch: input.patch,
     identityPointers: workshopEntryIdentityPointers(kind),
-    contentSchema: workshopPatchedEntryContentSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, kind, 'authored'),
+    contentSchema: workshopPatchedEntryContentSchema(kind, 'draft'),
   });
   if (!evaluated.ok) return evaluated;
   if (isWorkshopEntityEntry({ type: kind })) {
@@ -168,13 +99,13 @@ function withSlot(
 ): WorkshopEntryPatchJson {
   const [head, ...rest] = tokens;
   if (head === undefined) return value === WORKSHOP_ENTRY_PATCH_MISSING ? document : value;
-  if (!isPatchObject(document)) return document;
+  if (!isPatchObject(document)) throw new TypeError('Expected an entry object');
   if (rest.length === 0) {
     const { [head]: _removed, ...others } = document;
     return value === WORKSHOP_ENTRY_PATCH_MISSING ? others : { ...others, [head]: value };
   }
   const child = document[head];
-  if (child === undefined) return document;
+  if (child === undefined) throw new TypeError('Missing entry field');
   return { ...document, [head]: withSlot(child, rest, value) };
 }
 
@@ -291,7 +222,6 @@ export function createDraftReplacement(
     target: { packageId: input.target.packageId, entryId: input.target.entryId },
     patch: [...input.patch],
   } as WorkshopDraftReplacementEntry;
-  requireWorkshopAuthoringEntrySize(entry);
   return Object.freeze({
     entryId,
     draft: { ...current, entries: { ...current.entries, [entryId]: entry as AuthoringDraftEntry } },
@@ -303,6 +233,7 @@ export function updateDraftReplacement(
   current: ReadonlyAuthoringDraftData,
   entryId: string,
   input: Readonly<{
+    type: WorkshopEntryKind;
     /** The target the command restates; it must be the stored one. */
     target: WorkshopEntryPatchTarget;
     patch: readonly WorkshopEntryPatchOperation[];
@@ -314,16 +245,15 @@ export function updateDraftReplacement(
   if (!isWorkshopReplacementEntry(entry)) {
     throw new WorkshopAuthoringError('ENTRY_CONVERSION_INVALID', 'An addition never becomes a replacement');
   }
-  if (!canonicalJsonEquals(entry.target, input.target)) {
+  if (input.type !== entry.type || !canonicalJsonEquals(entry.target, input.target)) {
     throw new WorkshopAuthoringError(
       'REPLACEMENT_TARGET_INVALID',
       'A replacement keeps its target; replace another entry with a new replacement',
       { check: { reason: 'replacement_target_changed', expected: {}, observed: {} } },
     );
   }
-  requireEvaluation(input.original, entry.type, input.patch, current);
   if (canonicalJsonEquals(entry.patch, input.patch)) return current;
+  requireEvaluation(input.original, entry.type, input.patch, current);
   const next = { ...entry, patch: [...input.patch] } as WorkshopDraftReplacementEntry;
-  requireWorkshopAuthoringEntrySize(next);
   return { ...current, entries: { ...current.entries, [entryId]: next as AuthoringDraftEntry } };
 }

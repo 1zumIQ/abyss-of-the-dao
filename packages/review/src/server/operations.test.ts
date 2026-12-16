@@ -1631,7 +1631,6 @@ describe('Workshop review of in-place replacements', () => {
     expect(originals.requests).toEqual([{
       submissionId: ids.submission,
       target,
-      ownerRange: submission.content.dependencies['daoyuan.core'],
     }]);
   });
 

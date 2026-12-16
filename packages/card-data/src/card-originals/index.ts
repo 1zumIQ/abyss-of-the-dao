@@ -9,8 +9,7 @@ import {
   type CardOriginalsDocumentDataV1,
 } from '@daoyuan/domain/card-manifest/originals';
 import {
-  CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
-  workshopPatchedEntryContentSchemaAt,
+  workshopPatchedEntryContentSchema,
 } from '@daoyuan/domain/entry-content';
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import {
@@ -168,7 +167,7 @@ export async function verifyCardOriginal(
   digest: CardOriginalsDigest,
 ): Promise<WorkshopEntryPatchJson | null> {
   if (original?.status !== 'available' || original.kind !== entry.kind) return null;
-  const parsed = workshopPatchedEntryContentSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, entry.kind, 'published')
+  const parsed = workshopPatchedEntryContentSchema(entry.kind, 'published')
     .safeParse(original.content);
   if (!parsed.success) return null;
   const verify = VERIFY_SOURCE[entry.sourceBinding.sourceType] as (
@@ -188,10 +187,19 @@ export async function verifyCardOriginal(
  * Every original of a document that proves itself against the card's
  * manifest. A document of another card or core version proves nothing.
  */
-export async function verifyCardOriginalsDocument(
+export function verifyCardOriginalsDocument(
   card: CardOriginalsCard,
   document: CardOriginalsDocumentDataV1,
   digest: CardOriginalsDigest,
+): Promise<VerifiedCardOriginals> {
+  return verifyRequestedOriginals(card, document, digest, new Map());
+}
+
+async function verifyRequestedOriginals(
+  card: CardOriginalsCard,
+  document: CardOriginalsDocumentDataV1,
+  digest: CardOriginalsDigest,
+  checks: Map<string, Promise<WorkshopEntryPatchJson | null>>,
 ): Promise<VerifiedCardOriginals> {
   if (document.coreVersion !== card.coreVersion || document.cardManifestHash !== card.cardManifestHash) {
     return EMPTY_ORIGINALS;
@@ -199,7 +207,9 @@ export async function verifyCardOriginalsDocument(
   const verified = new Map<string, WorkshopEntryPatchJson>();
   for (const entry of card.entries) {
     const original = Object.hasOwn(document.originals, entry.entryId) ? document.originals[entry.entryId] : undefined;
-    const content = await verifyCardOriginal(entry, original, digest);
+    const check = checks.get(entry.entryId) ?? verifyCardOriginal(entry, original, digest);
+    checks.set(entry.entryId, check);
+    const content = await check;
     if (content !== null) verified.set(entry.entryId, content);
   }
   return verified;
@@ -263,22 +273,27 @@ export function createWorkshopCardOriginalsReader(options: Readonly<{
   timers?: TimerPort;
 }>): WorkshopCardOriginalsReader {
   const timers = options.timers ?? systemTimers;
-  const kept = new Map<string, Promise<VerifiedCardOriginals>>();
+  const kept = new Map<string, {
+    document: Promise<CardOriginalsDocumentDataV1>;
+    checks: Map<string, Promise<WorkshopEntryPatchJson | null>>;
+  }>();
   return Object.freeze({
-    load(card: CardOriginalsCard): Promise<VerifiedCardOriginals> {
-      const key = `${card.coreVersion}\n${card.cardManifestHash}`;
-      const known = kept.get(key);
-      if (known !== undefined) return known;
-      const loading = (async () => {
-        const url = workshopCardOriginalsDocumentUrl(options.workshopOrigin, card.cardManifestHash);
-        const document = await downloadDocument(url, options.fetch, timers);
-        return verifyCardOriginalsDocument(card, document, options.digestSha256Hex);
-      })().catch(() => {
-        kept.delete(key);
+    async load(card: CardOriginalsCard): Promise<VerifiedCardOriginals> {
+      const key = card.cardManifestHash;
+      let cached = kept.get(key);
+      try {
+        if (!cached) {
+          const url = workshopCardOriginalsDocumentUrl(options.workshopOrigin, key);
+          cached = { document: downloadDocument(url, options.fetch, timers), checks: new Map() };
+          kept.set(key, cached);
+        }
+        const originals = await verifyRequestedOriginals(card, await cached.document, options.digestSha256Hex, cached.checks);
+        if (originals === EMPTY_ORIGINALS && kept.get(key) === cached) kept.delete(key);
+        return originals;
+      } catch {
+        if (kept.get(key) === cached) kept.delete(key);
         return EMPTY_ORIGINALS;
-      });
-      kept.set(key, loading);
-      return loading;
+      }
     },
   });
 }

@@ -44,7 +44,7 @@ import {
   isWorkshopReplacementEntry,
   workshopReplacementEntries,
 } from '@daoyuan/domain/entry-content/facts';
-import { normalizeReleaseRelations } from '@daoyuan/domain/resolution/historical-relations';
+import { interpretedDependencyTargetId, releaseIneligibleComponentIds } from '@daoyuan/registry/domain';
 
 import * as Effect from 'effect/Effect';
 
@@ -122,22 +122,6 @@ function orderedReleaseEntries(document: ReleaseDocument) {
       target: entry.target,
     })),
   ];
-}
-
-/**
- * The node resolution reads one signed dependency as, when it differs from
- * the declared target: a historical card component reads as the core or the
- * official character-pool DLC.
- */
-function interpretedDependencyTargetId(targetId: string, range: string): string | null {
-  const [interpreted] = normalizeReleaseRelations({ dependencies: { [targetId]: range }, conflicts: {} }).dependencies;
-  return interpreted === undefined || interpreted.targetId === targetId ? null : interpreted.targetId;
-}
-
-/** The card components a release's signed conflicts name, by ascending binary ID. */
-function releaseIneligibleComponentIds(conflicts: Readonly<Record<string, string>>): string[] {
-  return [...normalizeReleaseRelations({ dependencies: {}, conflicts }).ineligibleComponentIds]
-    .sort(compareBinaryText);
 }
 
 function orderedReleaseAssets(

@@ -765,7 +765,7 @@ describe('Workshop Tavern protocol codecs', () => {
         evidence: plan.evidence,
         target: {
           ...emptyPlanV3.target,
-          packages: [{ ...plan.target.packages[0], patches: [] }],
+          packages: plan.target.packages,
         },
       },
     });
@@ -843,7 +843,6 @@ describe('Workshop Tavern protocol codecs', () => {
               { entryId: 'worldbook-entry', kind: 'worldbook', enabled: true },
               { entryId: 'regex-entry', kind: 'regex', enabled: false },
             ],
-            patches: [],
           }],
           primaryWorldbooks: [{ sourceId: 'primary_0123456789', enabled: true }],
         },
@@ -858,7 +857,6 @@ describe('Workshop Tavern protocol codecs', () => {
               { entryId: 'character-entry', kind: 'character', enabled: true, body: { mode: 'restore-signed' } },
               { entryId: 'regex-entry', kind: 'regex', enabled: true, body: { mode: 'restore-signed' } },
             ],
-            patches: [],
           }],
           primaryWorldbooks: [{ sourceId: 'primary_0123456789', enabled: false }],
         },

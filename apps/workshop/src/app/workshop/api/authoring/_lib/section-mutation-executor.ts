@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { WorkshopAuthoringError } from '@daoyuan/editor/domain/contracts';
 import { createWorkshopRegistryBackedRequestIdentity } from '@/app/workshop/_lib/request-identity-runtime';
 import type { WorkshopAuthoringCommand } from '@daoyuan/editor/authoring/server/section-commands';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
@@ -87,11 +88,19 @@ export function createWorkshopSectionMutationExecutor(
           parsed.command,
           parameters as object,
         ));
+        const prepared = command.prepare
+          ? yield* portStep(() => command.prepare!(assembled, check => runPromise(Effect.gen(function* () {
+            const outcome = yield* portStep(() => dependencies.requestIdentity.withExistingActor(
+              request, check, dependencies.environment,
+            ));
+            if (!outcome) throw new WorkshopAuthoringError('DRAFT_NOT_FOUND', 'The Workshop Draft does not exist');
+          }))))
+          : null;
         const result = yield* portStep(() => runCommittedWorkshopMutation(
           dependencies.requestIdentity,
           request,
           (actor, transaction) => runFailurePhase('draft_persistence', () => (
-            command.invoke(actor, transaction, assembled)
+            prepared ? prepared(actor, transaction) : command.invoke(actor, transaction, assembled)
           )),
           dependencies.environment,
         ));

@@ -152,6 +152,12 @@ target kind's schema, resource limits and normal review rules, including
 script and executable content review. Repeat the relevant checks against
 the resolved target during preflight.
 
+Pin a Script replacement to the exact owner version when its resulting
+code depends on the original. A final literal assignment of the entire code
+may use a range because Script Review sees the same code at every version.
+Decode each original at its published version. Check the effective result
+against the replacement vocabulary, even for an older original.
+
 Protect owner, entry ID, kind, physical UID, source binding and identifying
 names, including worldbook lookup comments, Regex script names and Script
 names. Check identity even for operations on parent paths, root replacement

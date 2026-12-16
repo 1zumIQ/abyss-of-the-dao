@@ -24,14 +24,14 @@ export function createWorkshopValidationExecutionService(
     /** The environment's private store that holds Regex/script resources. */
     entryContentStore: Parameters<typeof createEntryContentResolver>[0]['privateStore'];
     /** The environment's originals of built-in and published entries that replacements patch. */
-    replacementOriginals: ValidationReplacementOriginalReader;
+    replacementOriginals: () => ValidationReplacementOriginalReader;
   }>,
 ): WorkshopValidationService<WorkshopDatabaseTransaction> {
   return createWorkshopValidationService<WorkshopDatabaseTransaction>({
     ...createDrizzleValidationPorts(environment, bindings),
     registry: activeWorkshopValidationRuleset,
     replacementOriginals: {
-      read: bindings.replacementOriginals,
+      createReader: bindings.replacementOriginals,
       requests: workshopReplacementOriginalRequests,
       create: createWorkshopReplacementOriginals,
     },

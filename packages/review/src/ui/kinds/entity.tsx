@@ -9,8 +9,7 @@ import {
 import { ArrowRight } from 'lucide-react';
 
 import {
-  CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
-  workshopPatchedEntryContentSchemaAt,
+  workshopPatchedEntryContentSchema,
 } from '@daoyuan/domain/entry-content';
 import {
   characterEntrySchemaV3,
@@ -414,7 +413,7 @@ function parseEntity(content: unknown, kind: string): WorldbookEntityV1 | null {
 function parseEntityBody(content: unknown, kind: 'worldbook' | 'character'): ReviewEntity | null {
   const submitted = parseEntity(content, kind);
   if (submitted !== null) return submitted;
-  const patched = workshopPatchedEntryContentSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, kind, 'authored')
+  const patched = workshopPatchedEntryContentSchema(kind, 'authored')
     .safeParse(content);
   return patched.success ? patched.data as ReviewEntity : null;
 }

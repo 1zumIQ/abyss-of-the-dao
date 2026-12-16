@@ -14,7 +14,7 @@ import {
   workshopEntryPatchAssetIds,
   workshopEntryReferenceUnion,
   workshopEntryUnion,
-  workshopPatchedEntryContentSchemaAt,
+  workshopPatchedEntryContentSchema,
   workshopTaggedEntryBodyUnion,
   workshopTaggedEntryUnion,
   type WorkshopEntryContentForm,
@@ -307,6 +307,16 @@ describe('patch images', () => {
     expect(authored).toEqual(before);
   });
 
+  it('removes deleted assets from field, image and list operations without touching other references', () => {
+    const retained = sourceImage(secondAssetId);
+    expect(mapWorkshopEntryPatchImages([
+      { op: 'replace', path: '/images/0/assetId', value: assetId },
+      { op: 'add', path: '/images/-', value: sourceImage(assetId) },
+      { op: 'replace', path: '/images', value: [retained, sourceImage(assetId)] },
+    ], image => image.assetId === assetId ? undefined : image))
+      .toEqual([{ op: 'replace', path: '/images', value: [retained] }]);
+  });
+
   it('lists the declaring package\'s assets a patch names, in document order', () => {
     expect(workshopEntryPatchAssetIds(authored)).toEqual([assetId, secondAssetId, thirdAssetId]);
     expect(workshopEntryPatchAssetIds(patch as never)).toEqual([]);
@@ -314,8 +324,8 @@ describe('patch images', () => {
 
   it('lets an authored result name a package asset or a published image, and a published result only the latter', () => {
     const withImages = (images: unknown[]) => ({ ...entity, images });
-    const authoredSchema = workshopPatchedEntryContentSchemaAt(4, 'character', 'authored');
-    const publishedSchema = workshopPatchedEntryContentSchemaAt(4, 'character', 'published');
+    const authoredSchema = workshopPatchedEntryContentSchema('character', 'authored');
+    const publishedSchema = workshopPatchedEntryContentSchema('character', 'published');
 
     expect(authoredSchema.safeParse(withImages([sourceImage(assetId), publishedImage])).success).toBe(true);
     expect(publishedSchema.safeParse(withImages([publishedImage])).success).toBe(true);
@@ -326,7 +336,7 @@ describe('patch images', () => {
 
   it.each(['regex', 'script'] as const)('checks a patched %s against its published body', (kind) => {
     for (const form of ['authored', 'published'] as const) {
-      const schema = workshopPatchedEntryContentSchemaAt(4, kind, form);
+      const schema = workshopPatchedEntryContentSchema(kind, form);
       expect(schema.safeParse(bodies[kind]).success).toBe(true);
       expect(schema.safeParse(entity).success).toBe(false);
     }

@@ -4,7 +4,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 import { OPENING_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
-import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
+import { loadPublishedCardCoreSnapshot } from '@daoyuan/card-data/manifests';
 import { buildDymodArchive } from '@daoyuan/rules/dymod-archive';
 import { compileDymodContent } from '@daoyuan/domain/dymod/compiler';
 import { identifyOpeningDirectory, openingDirectoryLocator } from '@daoyuan/domain/registry/opening-directory';
@@ -92,7 +92,7 @@ function content(release: typeof releases[number]): SubmissionContentData {
   });
 }
 
-const manifests = await Promise.all(OPENING_CORE_VERSIONS.map(loadPublishedCardManifest));
+const manifests = (await Promise.all(OPENING_CORE_VERSIONS.map(loadPublishedCardCoreSnapshot))).map(({ published }) => published.data);
 const trustedCatalog = await createPublishedWorkshopTrustedCatalogLoader({ loadTrustedPackages: async () => [] })(null);
 const built = await Promise.all(releases.map(async release => {
   const fixture = createDymodTestBuild();

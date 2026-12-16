@@ -66,7 +66,6 @@ import { useEntryImageUpload } from './use-entry-image-upload';
 import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
 import { EntryEditor } from './EntryEditor';
 import { ReplacementPickerDialog, type ReplacementPick } from './ReplacementPickerDialog';
-import { createReplacement } from '../../api/replacements';
 import { editorEntryForm, entryOrderGroupTitle, entryTypeLabel } from './kinds';
 import { importTavernEntries, type TavernImportFailure } from './entry-import';
 import { isWorkshopEntryResourceKind } from '@daoyuan/domain/entry-content/resource';
@@ -449,13 +448,11 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
         yield* awaitPort(flushSelected());
         let createdId = '';
         yield* awaitPort(listController.structural('create_draft_replacement', (expectedRevision) => runPromise(Effect.gen(function* () {
-          const created = yield* awaitPort(createReplacement({
+          const created = yield* awaitPort(createEntry({
             draftId: initialList.draftId,
             expectedRevision,
-            type: pick.type,
-            target: pick.target,
             ownerVersion: pick.ownerVersion,
-            patch: [],
+            entry: { type: pick.type, operation: 'replace', target: pick.target, patch: [] },
           }));
           createdId = created.entryId;
           return created;
@@ -973,7 +970,6 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
         onOpenChange={setImportOpen}
       />
       <ReplacementPickerDialog
-        draftId={initialList.draftId}
         open={replaceOpen}
         scriptEditingEnabled={scriptEditingEnabled}
         creating={creatingReplacement}

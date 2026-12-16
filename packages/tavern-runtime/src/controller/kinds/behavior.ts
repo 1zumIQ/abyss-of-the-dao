@@ -1,9 +1,9 @@
+import type { BuiltinOf, CoreKindOriginal } from './core';
 import type {
   WorkshopTavernApplyPlan,
   WorkshopTavernObservedRegexV1,
 } from '@daoyuan/domain/tavern';
 import type { WorkshopTavernObservedScriptV1 } from '@daoyuan/domain/tavern/helper-script';
-import type { WorkshopDymodVerifiedRegistryRelease } from '@daoyuan/rules/transport/verifier';
 
 import type {
   WorkshopTavernHostWorldbookEntry,
@@ -18,7 +18,11 @@ import type {
   ResolvedScriptEntry,
   ResolvedWorldbookEntry,
 } from '../support';
-import type { VerifiedAddedEntry, VerifiedRelease } from './verified-release';
+import type {
+  WorkshopDymodVerifiedRegistryRelease,
+  WorkshopDymodVerifiedReleaseEntry as VerifiedMaterialEntry,
+  WorkshopDymodVerifiedReleaseMaterial as VerifiedRelease,
+} from '@daoyuan/rules/transport/verifier';
 
 export type VerifiedEvidence = Readonly<{
   release: WorkshopDymodVerifiedRegistryRelease;
@@ -53,8 +57,6 @@ type PlanSourcePackage = WorkshopTavernApplyPlan['source']['packages'][number];
 export type TavernRuntimeKind = PlanSourcePackage['entries'][number]['kind'];
 
 type PlanTargetPackage = WorkshopTavernApplyPlan['target']['packages'][number];
-
-type VerifiedMaterialEntry = VerifiedAddedEntry;
 
 /** Plan source materialization state shared by every entry. */
 export type SourceMaterialization = Readonly<{
@@ -129,6 +131,7 @@ type TargetEntry<Kind extends TavernRuntimeKind> = Readonly<{
  * entry and Ledger inventory entry a target entry becomes.
  */
 export type TavernRuntimeEntryKind<Kind extends TavernRuntimeKind> = Readonly<{
+  coreOriginal: CoreKindOriginal<BuiltinOf<Kind>>;
   /** The capture scope failures about entries of this kind name. */
   scope: 'worldbook' | 'regexes' | 'character-scripts';
   /** Claims the captured entry the Ledger records for a source entry. */

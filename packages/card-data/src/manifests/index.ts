@@ -15,6 +15,7 @@ export {
 export {
   isPublishedCardCoreVersion,
   loadPublishedCardCoreSnapshot,
+  loadVerifiedCardCoreSnapshot,
   loadPublishedCardManifest,
   loadPublishedCardManifestReviewedSnapshot,
   loadPublishedCardManifestSnapshot,

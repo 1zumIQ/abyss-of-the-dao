@@ -57,7 +57,7 @@ function replacementRunInput(replacementOriginals?: ValidationReplacementOrigina
     entryContent: store.resolver,
     ...(replacementOriginals === undefined ? {} : {
       replacementOriginals: {
-        read: replacementOriginals,
+        createReader: () => replacementOriginals,
         requests: workshopReplacementOriginalRequests,
         create: createWorkshopReplacementOriginals,
       },

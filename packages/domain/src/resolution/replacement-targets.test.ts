@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 
 import {
   analyzeReplacementTargets,
-  isCoreReplacementTarget,
   type ReplacementTargetNode,
 } from './replacement-targets';
 
@@ -156,8 +155,5 @@ describe('replacement target analysis', () => {
     ]);
   });
 
-  it('tells a core target from a package target', () => {
-    expect(isCoreReplacementTarget({ packageId: CORE, entryId: SLOT })).toBe(true);
-    expect(isCoreReplacementTarget({ packageId: CHARACTERS_MOD, entryId: entryId('52') })).toBe(false);
-  });
+
 });

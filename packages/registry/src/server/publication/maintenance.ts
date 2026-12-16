@@ -9,6 +9,8 @@ import {
 import {
   createCardManifestExactNameIndex,
   validateCardManifestCatalogIntegrity,
+  validateDecodedCardManifestCoreIntegrity,
+  validateCardManifestCoreTargetIntegrity,
   validateCardManifestCatalogTargetIntegrity,
   type CardManifestExternalNodeV1,
 } from '@daoyuan/rules/card-manifest-integrity';
@@ -262,6 +264,7 @@ const validateCardManifestDrift = Effect.fn('registry.publication.validate-card-
     if (currentIndex === null || currentIndex.packages.length === 0) {
       for (const manifest of target.manifests) {
         if ('components' in manifest) validateCardManifestCatalogIntegrity(manifest);
+        else validateDecodedCardManifestCoreIntegrity(manifest);
       }
       return;
     }
@@ -269,6 +272,7 @@ const validateCardManifestDrift = Effect.fn('registry.publication.validate-card-
     const externalTargets = packageTargetStubs(currentIndex);
     for (const manifest of target.manifests) {
       if ('components' in manifest) validateCardManifestCatalogTargetIntegrity(manifest, externalTargets);
+      else validateCardManifestCoreTargetIntegrity(manifest, externalTargets);
     }
     assertPackageDependencyTargets(target.manifests, currentIndex);
   } catch (error) {

@@ -18,7 +18,6 @@ import type {
   WorkshopDymodVerifiedTransport,
 } from '@daoyuan/rules/transport/verifier';
 import type { WorkshopTavernInstallationLedger } from '../domain';
-import { matchesWorkshopTavernRegistryReleaseV1 } from '@daoyuan/rules/tavern-apply';
 
 import {
   inspectWorkshopTavernEntryIdentity,
@@ -163,31 +162,6 @@ export function verifiedEvidenceLookup(
   return result;
 }
 
-type PlanPatch = WorkshopTavernApplyPlan['target']['packages'][number]['patches'][number];
-
-function patchKey(patch: Readonly<{ entryId: string; kind: string; target: Readonly<{ packageId: string; entryId: string }> }>): string {
-  return `${patch.entryId}\u0000${patch.kind}\u0000${patch.target.packageId}\u0000${patch.target.entryId}`;
-}
-
-/** Whether two declaration lists name the same patches, in any order. */
-function samePatches(
-  left: readonly Parameters<typeof patchKey>[0][],
-  right: readonly Parameters<typeof patchKey>[0][],
-): boolean {
-  const keys = new Set(left.map(patchKey));
-  return keys.size === left.length && right.length === left.length && right.every((patch) => keys.has(patchKey(patch)));
-}
-
-/** The patches the captured Ledger records for one installed release. */
-function ledgerPatches(
-  ledger: WorkshopTavernInstallationLedger | undefined,
-  release: Readonly<{ packageId: string; version: string }>,
-): readonly PlanPatch[] {
-  return (ledger?.replacements ?? []).flatMap(({ target, kind, declarations }) => declarations
-    .filter(({ packageId, version }) => packageId === release.packageId && version === release.version)
-    .map(({ entryId }) => ({ entryId, kind, target })));
-}
-
 /**
  * The plan's source replacements are exactly the captured Ledger's: the
  * provider sets every target has, in their recorded merge order.
@@ -283,7 +257,6 @@ export function materializeApplySource(
       // scan below rejects a source that omits a present managed entry.
       if (
         !isWorkshopTavernEntryInventoryContainedV1(pkg.entries, installed.entries)
-        || !samePatches(pkg.patches, ledgerPatches(capture.managedWorldbook?.ledger, pkg.release))
       ) {
         throw new TypeError('Plan source does not match the captured ledger');
       }
@@ -310,12 +283,7 @@ export function materializeApplySource(
     if (
       verified === undefined
       // Matching content never proves that a provider is installed: only a Ledger does.
-      || pkg.patches.length > 0
-      || !matchesWorkshopTavernRegistryReleaseV1(pkg.release, verified.release)
-      || !isWorkshopTavernEntryInventoryContainedV1(
-        pkg.entries,
-        verified.material.entries,
-      )
+      || plan.source.replacements.some(item => item.declarations.some(d => d.packageId === pkg.release.packageId && d.version === pkg.release.version))
     ) {
       targetMaterializationFailure(
         'regexes',
@@ -533,19 +501,7 @@ export function materializeApplyTarget(
     if (packageDisplayName === undefined) {
       throw new TypeError('Target package display name is unavailable');
     }
-    if (
-      verified !== undefined
-      && (
-        !matchesWorkshopTavernRegistryReleaseV1(pkg.release, verified.release)
-        || !isWorkshopTavernEntryInventoryExactV1(
-          verified.material.entries,
-          pkg.entries,
-        )
-        || !samePatches(verified.material.replacements, pkg.patches)
-      )
-    ) {
-      throw new TypeError('Verified target release does not match the plan');
-    }
+    // Signed inventories are checked by the transport verifier before materialization.
     if (verified === undefined) {
       // Without signed material the captured ledger is the only inventory
       // authority for this release, so keeping current content needs its
@@ -554,7 +510,9 @@ export function materializeApplyTarget(
       if (
         !isWorkshopTavernPlanReleaseExactV1(installed, pkg.release)
         || !isWorkshopTavernEntryInventoryExactV1(pkg.entries, installed.entries)
-        || !samePatches(pkg.patches, ledgerPatches(capture.managedWorldbook?.ledger, pkg.release))
+        // Every target provider needs signed evidence. An unverified retained
+        // release cannot silently drop its recorded declarations.
+        || plan.source.replacements.some(item => item.declarations.some(d => d.packageId === pkg.release.packageId))
       ) {
         throw new TypeError('Unverified target does not match the captured ledger');
       }

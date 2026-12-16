@@ -78,17 +78,16 @@ function patchOnlyPlan(): PlanInput {
     source: { ...emptyScopes() },
     target: {
       ...emptyScopes(),
+      coreVersion: '5.6.0',
       packages: [{
         release: poolRelease,
         installationOwnership: 'automatic',
         contentVersion: 4,
         entries: [],
-        patches: [{ entryId: 'entry-slot-0', kind: 'regex', target: { packageId: CORE, entryId: SLOT } }],
       }],
       replacements: [{
         target: { packageId: CORE, entryId: SLOT },
         kind: 'regex',
-        ownerVersion: '5.6.0',
         declarations: [declaration(poolRelease, 'entry-slot-0')],
         contentSha256: '1'.repeat(64),
         write: 'reconcile',
@@ -110,18 +109,15 @@ function packageTargetPlan(): PlanInput {
         installationOwnership: 'automatic',
         contentVersion: 3,
         entries: [{ entryId: 'character-entry', kind: 'character', enabled: true, body: { mode: 'restore-signed' } }],
-        patches: [],
       }, {
         release: artRelease,
         installationOwnership: 'manual',
         contentVersion: 4,
         entries: [],
-        patches: [{ entryId: 'art-patch', kind: 'character', target }],
       }],
       replacements: [{
         target,
         kind: 'character',
-        ownerVersion: charactersRelease.version,
         declarations: [declaration(artRelease, 'art-patch')],
         contentSha256: '2'.repeat(64),
         write: 'reconcile',
@@ -138,7 +134,7 @@ type MutablePlan = {
   evidence: unknown[];
   source: Record<string, unknown[]>;
   target: {
-    packages: Array<Record<string, unknown> & { entries: unknown[]; patches: Array<Record<string, unknown>> }>;
+    packages: Array<Record<string, unknown> & { entries: unknown[] }>;
     replacements: Array<Record<string, unknown> & { declarations: unknown[] }>;
   } & Record<string, unknown[]>;
 };
@@ -160,7 +156,6 @@ describe('plan V3 replacements', () => {
 
   it('rejects a target package that neither adds nor replaces an entry', () => {
     const plan = edit(patchOnlyPlan(), (draft) => {
-      draft.target.packages[0]!.patches = [];
       draft.target.replacements = [];
     });
     expect(issuesOf(plan)).toContainEqual(zodIssue(['target', 'packages', 0], 'custom'));
@@ -179,16 +174,15 @@ describe('plan V3 replacements', () => {
         { entryId: 'entry-slot-0', kind: 'regex', enabled: true, body: { mode: 'restore-signed' } },
       ];
     });
-    expect(issuesOf(plan)).toContainEqual(zodIssue(['target', 'packages', 0, 'patches', 0, 'entryId'], 'custom'));
+    expect(issuesOf(plan)).toContainEqual(zodIssue(['target', 'replacements', 0, 'declarations'], 'custom'));
   });
 
   it('rejects a patch of an entry of its own package', () => {
     const plan = edit(patchOnlyPlan(), (draft) => {
       const target = { packageId: poolRelease.packageId, entryId: 'own-entry' };
-      draft.target.packages[0]!.patches[0]!.target = target;
       draft.target.replacements[0]!.target = target;
     });
-    expect(issuesOf(plan)).toContainEqual(zodIssue(['target', 'packages', 0, 'patches', 0, 'target'], 'custom'));
+    expect(issuesOf(plan)).toContainEqual(zodIssue(['target', 'replacements', 0, 'declarations'], 'custom'));
   });
 
   it('rejects a target named by two replacements', () => {
@@ -224,16 +218,6 @@ describe('plan V3 replacements', () => {
   });
 
   it.each([
-    ['an undeclared patch', (draft: MutablePlan) => {
-      draft.target.replacements[0]!.declarations = [declaration(poolRelease, 'entry-slot-9')];
-    }],
-    ['a patch of another kind', (draft: MutablePlan) => {
-      draft.target.packages[0]!.patches[0]!.kind = 'worldbook';
-      draft.target.packages[0]!.patches[0]!.target = { packageId: CORE, entryId: 'daoyuan.worldbook.境界' };
-    }],
-    ['a patch of another target', (draft: MutablePlan) => {
-      draft.target.packages[0]!.patches[0]!.target = { packageId: CORE, entryId: 'daoyuan.regex.other' };
-    }],
     ['the same patch twice', (draft: MutablePlan) => {
       draft.target.replacements[0]!.declarations.push(declaration(poolRelease, 'entry-slot-0'));
     }],
@@ -243,17 +227,6 @@ describe('plan V3 replacements', () => {
   ])('rejects a replacement that names %s', (_name, change) => {
     expect(issuesOf(edit(patchOnlyPlan(), change)))
       .toContainEqual(zodIssue(['target', 'replacements', 0, 'declarations'], 'custom'));
-  });
-
-  it('rejects a declared patch that takes part in no replacement', () => {
-    const plan = edit(patchOnlyPlan(), (draft) => {
-      draft.target.packages[0]!.patches.push({
-        entryId: 'entry-slot-1',
-        kind: 'regex',
-        target: { packageId: CORE, entryId: 'daoyuan.regex.玄天界高阶随机npc注入' },
-      });
-    });
-    expect(issuesOf(plan)).toContainEqual(zodIssue(['target', 'replacements'], 'custom'));
   });
 
   describe('owner versions', () => {
@@ -269,28 +242,13 @@ describe('plan V3 replacements', () => {
       expect(workshopTavernApplyPlanSchemaV3.safeParse(plan).success).toBe(true);
     });
 
-    it('rejects a package target whose owner version is not the release the plan installs', () => {
-      const plan = edit(packageTargetPlan(), (draft) => {
-        draft.target.replacements[0]!.ownerVersion = '0.9.0';
-      });
-      expect(issuesOf(plan)).toContainEqual(zodIssue(['target', 'replacements', 0, 'ownerVersion'], 'custom'));
-    });
-
-    it('rejects core targets of one side that name two core versions', () => {
-      const plan = edit(patchOnlyPlan(), (draft) => {
-        draft.target.packages[0]!.patches.push({
-          entryId: 'entry-slot-1',
-          kind: 'regex',
-          target: { packageId: CORE, entryId: 'daoyuan.regex.玄天界高阶随机npc注入' },
-        });
-        draft.target.replacements.push({
-          ...draft.target.replacements[0]!,
-          target: { packageId: CORE, entryId: 'daoyuan.regex.玄天界高阶随机npc注入' },
-          ownerVersion: '5.5.0',
-          declarations: [declaration(poolRelease, 'entry-slot-1')],
-        });
-      });
-      expect(issuesOf(plan)).toContainEqual(zodIssue(['target', 'replacements', 1, 'ownerVersion'], 'custom'));
+    it('requires one core version exactly when a built-in target is present', () => {
+      const core = patchOnlyPlan();
+      delete core.target.coreVersion;
+      expect(issuesOf(core)).toContainEqual(zodIssue(['target', 'coreVersion'], 'custom'));
+      const pkg = packageTargetPlan();
+      pkg.target.coreVersion = '5.6.0';
+      expect(issuesOf(pkg)).toContainEqual(zodIssue(['target', 'coreVersion'], 'custom'));
     });
 
     it('rejects a recorded package target whose owner version is not the recorded release', () => {
@@ -301,13 +259,11 @@ describe('plan V3 replacements', () => {
           installationOwnership: 'automatic',
           contentVersion: 3,
           entries: [{ entryId: 'character-entry', kind: 'character', enabled: true }],
-          patches: [],
         }, {
           release: artRelease,
           installationOwnership: 'manual',
           contentVersion: 4,
           entries: [],
-          patches: [{ entryId: 'art-patch', kind: 'character', target }],
         }];
         draft.source.replacements = [{
           target,
@@ -371,8 +327,8 @@ describe('plan V3 replacements', () => {
       }));
     });
 
-    expect(workshopTavernApplyPlanSchemaV3.safeParse(withRecorded(LIMIT - 2)).success).toBe(true);
-    expect(issuesOf(withRecorded(LIMIT - 1))).toContainEqual(zodIssue(['target'], 'custom'));
+    expect(workshopTavernApplyPlanSchemaV3.safeParse(withRecorded((LIMIT - 2) / 2)).success).toBe(true);
+    expect(issuesOf(withRecorded(LIMIT / 2))).toContainEqual(zodIssue(['target'], 'custom'));
   });
 });
 
@@ -477,7 +433,6 @@ describe('frame Envelope v3', () => {
             release: charactersRelease,
             contentVersion: 2,
             entries: [{ entryId: 'script-entry', kind: 'script', enabled: true }],
-            patches: [],
           }],
           cardRegexes: [{ ...cardRegex, enabled: true }],
           cardScripts: [{ sourceId: 'script_0123456789', enabled: false }],

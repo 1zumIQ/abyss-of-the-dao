@@ -14,9 +14,12 @@ import {
   type AuthoringDraftEntry,
   type ReadonlyAuthoringDraftData,
 } from '@daoyuan/domain/mod-content/draft';
+import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import {
   byWorkshopEntryContentVersion,
+  workshopDraftEntrySchema,
+  type WorkshopDraftReplacementEntry,
   workshopEntityEntryKindSchemaAt,
   workshopEntryKindSchemaAt,
   workshopEntryOrderingShapeAt,
@@ -80,7 +83,8 @@ const draftMutationAddressSchemaV1 = draftMutationBodySchemaV1.extend({
  * change through resource attachment and the metadata command. A V3 import
  * names its Regex/script entries as ready uploads it attaches atomically. V1/V2 bodies
  * that name a Regex/script body are rejected explicitly rather than ignored.
- * Writers send V3.
+ * Writers send V3. Entry content 4 also admits a replacement of any kind
+ * with the exact owner version used for editing.
  */
 export const WorkshopAuthoringEntryCommandSchemaVersion = 3 as const;
 const WorkshopAuthoringEntryCommandSchemaVersionV2 = 2 as const;
@@ -137,20 +141,36 @@ function createInlineDraftEntryDataSchemaAt(version: WorkshopEntryContentVersion
   return draftMutationBodySchemaV1.extend({
     contentVersion: z.literal(version),
     type: inlineEntryKindSchemaAt(version),
+    entry: z.never().optional(),
     label: workshopDymodEntityDisplayNameSchemaV1,
   });
 }
+// Both POST and PUT carry the same replacement entry. The version selects
+// the original for this edit only and never becomes a Draft field.
+const replacementData = z.strictObject({
+  ...draftMutationBodySchemaV1.shape,
+  contentVersion: z.literal(4),
+  ownerVersion: packageVersionSchema,
+  entry: workshopDraftEntrySchema.refine(
+    (entry): entry is WorkshopDraftReplacementEntry => isWorkshopReplacementEntry(entry),
+    'Only a replacement has an original owner version',
+  ),
+});
+const replacementBody = createEnvelopeSchema(WorkshopAuthoringEntryCommandSchemaVersion, replacementData);
+
 const createDraftEntryBodySchemaV3 = createEnvelopeSchema(
   WorkshopAuthoringEntryCommandSchemaVersion,
   byWorkshopEntryContentVersion(createInlineDraftEntryDataSchemaAt),
 );
 export const createDraftEntryBodySchema = z.union([
+  replacementBody,
   createDraftEntryBodySchemaV1,
   createDraftEntryBodySchemaV2,
   createDraftEntryBodySchemaV3,
 ]);
 
 export const createDraftEntryCommandSchema = z.union([
+  createEnvelopeSchema(WorkshopAuthoringEntryCommandSchemaVersion, replacementData.extend(draftAddressShape)),
   createEnvelopeSchema(
     WorkshopAuthoringCommandSchemaVersion,
     z.discriminatedUnion('type', [
@@ -178,7 +198,8 @@ function updateDraftEntryDataSchemaAt<Address extends z.ZodRawShape>(
   return draftMutationBodySchemaV1.extend({
     ...address,
     contentVersion: z.literal(version),
-    entry: workshopEntryUnion(version, 'draft'),
+    entry: workshopEntryUnion(version, 'draft').refine(entry => !isWorkshopReplacementEntry(entry),
+      'A replacement requires its exact owner version'),
   });
 }
 
@@ -194,6 +215,7 @@ function updateInlineDraftEntryDataSchemaAt<Address extends z.ZodRawShape>(
 }
 
 export const updateDraftEntryBodySchema = z.union([
+  replacementBody,
   createEnvelopeSchema(WorkshopAuthoringCommandSchemaVersion, updateDraftEntryBodyDataSchemaV1),
   createEnvelopeSchema(
     WorkshopAuthoringEntryCommandSchemaVersionV2,
@@ -211,6 +233,7 @@ const entryAddressShape = {
 } as const;
 
 export const updateDraftEntryCommandSchema = z.union([
+  createEnvelopeSchema(WorkshopAuthoringEntryCommandSchemaVersion, replacementData.extend(entryAddressShape)),
   createEnvelopeSchema(
     WorkshopAuthoringCommandSchemaVersion,
     updateDraftEntryBodyDataSchemaV1.extend(entryAddressShape),
@@ -578,8 +601,7 @@ export function createDraftEntry(
 
 /**
  * Replaces the body of an addition. An entry of a command version without
- * operations is an addition. A replacement changes only through the
- * replacement commands, which check its patch against the target's original.
+ * operations is an addition. Replacements use the checked original instead.
  */
 export function updateDraftEntry(
   current: ReadonlyAuthoringDraftData,
@@ -594,7 +616,7 @@ export function updateDraftEntry(
   if (isWorkshopReplacementEntry(currentEntry) || isWorkshopReplacementEntry(nextEntry)) {
     throw new WorkshopAuthoringError(
       'ENTRY_CONVERSION_INVALID',
-      'A replacement changes only through the replacement commands',
+      'An entry cannot change its operation',
     );
   }
   requireInlineEntryKind(currentEntry.type);

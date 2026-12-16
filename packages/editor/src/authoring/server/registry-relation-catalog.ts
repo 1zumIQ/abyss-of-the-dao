@@ -25,8 +25,8 @@ export type WorkshopAuthoringRegistryRelationLookup<Transaction> = Readonly<{
 /**
  * New relations name only `daoyuan.core`, which the exact registered card
  * always supplies, and published packages. A card component is no relation
- * target: an existing Draft that still names one must replace it with core or
- * the official character-pool DLC before its relations save again.
+ * target. The mutation can preserve unchanged historical declarations while
+ * an author removes them one at a time.
  */
 export function createWorkshopAuthoringRegistryRelationCatalog<Transaction>(
   lookup: WorkshopAuthoringRegistryRelationLookup<Transaction>,

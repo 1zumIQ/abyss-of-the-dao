@@ -53,7 +53,6 @@ export default {
     'card-data.character-pool-dlc': [
       'domain.entry-content',
       'domain.entry-patch',
-      'domain.mod-content',
       'domain.tavern',
     ],
     'card-data.manifests.build': [

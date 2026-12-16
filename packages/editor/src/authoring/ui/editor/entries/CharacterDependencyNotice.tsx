@@ -30,8 +30,7 @@ type RelationsValue = Pick<WorkshopAuthoringEditorRelationsV1, 'dependencies' | 
  * replacement that turns participation on for its target; existing local
  * edits remain authoritative.
  */
-export function CharacterDependencyNotice({ draftId }: Readonly<{ draftId: string }>) {
-  const translateCopy = useTranslations(messages);
+export function useDraftRelations(draftId: string) {
   const local = useDraftSectionSnapshot<RelationsValue>('relations');
   const revision = useDraftCoordinatorSelector((snapshot) => snapshot.revision);
   const read = useSWR(
@@ -47,6 +46,12 @@ export function CharacterDependencyNotice({ draftId }: Readonly<{ draftId: strin
   const relations = local?.value
     ?? (!read.error && !read.isValidating && read.data?.revision === revision ? read.data : undefined);
 
+  return { local, read, relations };
+}
+
+export function CharacterDependencyNotice({ draftId }: Readonly<{ draftId: string }>) {
+  const translateCopy = useTranslations(messages);
+  const { local, read, relations } = useDraftRelations(draftId);
   if (!local && read.error) {
     return (
       <Notice

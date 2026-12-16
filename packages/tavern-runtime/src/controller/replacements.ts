@@ -1,31 +1,18 @@
-import { projectScriptEntryToObservedTavernHelperScriptV1, type WorkshopTavernObservedScriptV1 } from '@daoyuan/domain/tavern/helper-script';
 import type { ImageV2 } from '@daoyuan/content/images';
-import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 import type { CardBuiltinEntry } from '@daoyuan/domain/card-manifest';
 import {
-  CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
-  workshopPatchedEntryContentSchemaAt,
-  type WorkshopEntryContentVersion,
+  workshopPatchedEntryContentSchema,
 } from '@daoyuan/domain/entry-content';
 import { isWorkshopEntityEntryKind, workshopEntryIdentityPointers } from '@daoyuan/domain/entry-content/facts';
 import {
   DAOYUAN_CORE_ID,
   mergeWorkshopEntryPatches,
   type WorkshopEntryPatchDeclaration,
-  type WorkshopEntryPatchDeclarationRef,
   type WorkshopEntryPatchJson,
 } from '@daoyuan/domain/entry-patch';
 import {
-  projectWorkshopTavernObservableV2ToV1,
-  projectWorkshopTavernRegexObservableV1,
-  projectWorkshopTavernRegexObservableV2,
-  projectWorkshopTavernWorldbookObservableV2,
-  workshopTavernObservableHashPayloadV1,
-  workshopTavernObservedRegexSchemaV1,
   workshopTavernPlanReleaseKeyV1,
   type WorkshopTavernApplyPlan,
-  type WorkshopTavernObservableEntryV1,
-  type WorkshopTavernObservedRegexV1,
   type WorkshopTavernReplacementDeclarationV1,
   type WorkshopTavernReplacementRecordV1,
   type WorkshopTavernReplacementTargetV1,
@@ -35,26 +22,18 @@ import {
   invalidCharacterPoolSlots,
 } from '@daoyuan/domain/tavern/character-regex-contract';
 import { workshopReplacementContentSha256 } from '@daoyuan/domain/tavern/replacement-content';
-import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
-import {
-  projectTavernOriginalToWorkshopEntryContent,
-  projectWorkshopDymodRegexToTavernV2,
-  projectWorkshopDymodWorldbookToTavernV2,
-} from '@daoyuan/rules/tavern-projection';
-import type { WorkshopDymodVerifiedTransport } from '@daoyuan/rules/transport/verifier';
 import * as Effect from 'effect/Effect';
 
-import type { WorkshopTavernHostWorldbookEntry } from '../domain';
 import type { CaptureRecord } from './inventory';
 import { capturedTopLevelScripts, capturedScriptIdCounts, findWorldbook } from './inventory';
-import type { TavernRuntimeKind, VerifiedEvidence } from './kinds';
+import {
+  controlledCoreRecord, replacementFailure, tavernRuntimeEntryKind, writtenCoreRecord,
+  type CoreCapture, type CoreReplacementRecord, type TavernRuntimeKind, type VerifiedEvidence,
+} from './kinds';
 import {
   entryKey,
   replacementWrites,
-  targetMaterializationFailure,
-  type FailureReason,
   type PackageTargetReplacement,
-  type ReplacementEvidence,
 } from './support';
 
 /**
@@ -76,7 +55,7 @@ export type WorkshopTavernPinnedCard = Readonly<{
 
 /**
  * Port: the registered card source the originals of built-in targets come
- * from. Plan V3 pins no card, so the host identifies the card exactly as
+ * from. The host independently identifies the card as
  * preview does, by the captured card name. Null when no registered card has
  * that name; every built-in target's original is then unavailable and the
  * plan is refused before any write.
@@ -84,19 +63,12 @@ export type WorkshopTavernPinnedCard = Readonly<{
 export type WorkshopTavernCoreCardSource = Readonly<{
   resolve(input: Readonly<{
     cardName: string;
-    verification: WorkshopDymodVerifiedTransport;
+    targetIds: ReadonlySet<string>;
   }>): Effect.Effect<WorkshopTavernPinnedCard | null, unknown>;
 }>;
 
 type PlanReplacement = WorkshopTavernApplyPlan['target']['replacements'][number];
 
-/** The captured built-in record a core target writes in place. */
-type CoreReplacementRecord =
-  | Readonly<{ kind: 'script'; script: WorkshopTavernObservedScriptV1 }>
-  | Readonly<{ kind: 'regex'; regex: WorkshopTavernObservedRegexV1 }>
-  | Readonly<{ kind: 'worldbook'; worldbookName: string; entry: WorkshopTavernHostWorldbookEntry }>;
-
-/** One replacement target as this apply leaves it. */
 type ResolvedReplacement = Readonly<{
   target: WorkshopTavernReplacementTargetV1;
   kind: TavernRuntimeKind;
@@ -126,33 +98,6 @@ export type ReplacementResolution = Readonly<{
   coreTargets: readonly CoreTargetWrite[];
 }>;
 
-const CONTRIBUTOR_EVIDENCE_LIMIT = 8;
-
-function replacementFailure(
-  reason: Extract<FailureReason, `replacement-${string}`> | 'host-capability-unavailable',
-  message: string,
-  target: WorkshopTavernReplacementTargetV1,
-  detail: Readonly<{ pointer?: string; contributors?: readonly WorkshopEntryPatchDeclarationRef[] }> = {},
-): never {
-  const contributors = detail.contributors ?? [];
-  const evidence: ReplacementEvidence = {
-    kind: 'replacement',
-    target: { packageId: target.packageId, entryId: target.entryId },
-    ...(detail.pointer === undefined ? {} : { pointer: detail.pointer }),
-    contributors: contributors.slice(0, CONTRIBUTOR_EVIDENCE_LIMIT).map(({ packageId, version, entryId }) => (
-      { packageId, version, entryId }
-    )),
-    omittedContributorCount: Math.max(0, contributors.length - CONTRIBUTOR_EVIDENCE_LIMIT),
-  };
-  return targetMaterializationFailure(
-    'replacements',
-    reason,
-    message,
-    { packageId: target.packageId, entryId: target.entryId },
-    evidence,
-  );
-}
-
 function isCoreTarget(target: WorkshopTavernReplacementTargetV1): boolean {
   return target.packageId === DAOYUAN_CORE_ID;
 }
@@ -163,7 +108,6 @@ function targetKey(target: WorkshopTavernReplacementTargetV1): string {
 
 type PlanPackage = Readonly<{
   release: Readonly<{ packageId: string; version: string; artifactSha256: string; releaseDocumentSha256: string }>;
-  contentVersion: WorkshopEntryContentVersion;
   entries: readonly Readonly<{ entryId: string }>[];
 }>;
 
@@ -177,230 +121,16 @@ function sidePackage(side: Side, packageId: string): PlanPackage | undefined {
   return side.packages.find(({ release }) => release.packageId === packageId);
 }
 
-/** A target's exact published original and the Entry Content version its merged results validate at. */
-type Original = Readonly<{ original: WorkshopEntryPatchJson; contentVersion: WorkshopEntryContentVersion }>;
-
-/** A built-in target's original and the captured record it is written in place of. */
-type CoreOriginal = Original & Readonly<{ record: CoreReplacementRecord }>;
-
-const observableHash = Effect.fn('tavern.controller.replacement-observable-hash')(function* (
-  entry: WorkshopTavernObservableEntryV1,
-) {
-  const payload = canonicalizeJson(workshopTavernObservableHashPayloadV1(entry));
-  return `sha256:${yield* Effect.promise(() => digestSha256Hex(new TextEncoder().encode(payload)))}`;
-});
-
-/**
- * The behavior of a built-in record Workshop controls: everything apart from
- * its identity, native switch and unmanaged host metadata.
- */
-export function controlledCoreRecord(record: CoreReplacementRecord): unknown {
-  if (record.kind === 'script') {
-    const { enabled: _enabled, ...body } = record.script;
-    return body;
-  }
-  if (record.kind === 'regex') return projectWorkshopTavernRegexObservableV2(record.regex);
-  const { extra: _extra, ...observed } = record.entry;
-  return projectWorkshopTavernWorldbookObservableV2(observed);
-}
-
-/** A built-in record rewritten in place with `content`: its identity, name and live switch stay. */
-function writtenCoreRecord(record: CoreReplacementRecord, content: WorkshopEntryPatchJson): CoreReplacementRecord {
-  if (record.kind === 'script') {
-    return { kind: 'script', script: projectScriptEntryToObservedTavernHelperScriptV1(
-      content as Parameters<typeof projectScriptEntryToObservedTavernHelperScriptV1>[0],
-      record.script.id, record.script.enabled,
-    ) };
-  }
-  if (record.kind === 'regex') {
-    return {
-      kind: 'regex',
-      regex: workshopTavernObservedRegexSchemaV1.parse(projectWorkshopDymodRegexToTavernV2(
-        content as Parameters<typeof projectWorkshopDymodRegexToTavernV2>[0],
-        record.regex.scriptName,
-        record.regex.id,
-        record.regex.enabled,
-      )),
-    };
-  }
-  const entity = content as Readonly<{ worldbook: Parameters<typeof projectWorkshopDymodWorldbookToTavernV2>[0] }>;
-  return {
-    kind: 'worldbook',
-    worldbookName: record.worldbookName,
-    entry: {
-      ...projectWorkshopDymodWorldbookToTavernV2(entity.worldbook, record.entry.name, record.entry.enabled),
-      uid: record.entry.uid,
-      ...(record.entry.extra === undefined ? {} : { extra: record.entry.extra }),
-    },
-  };
-}
-
-function uniqueRegex(
-  capture: CaptureRecord,
-  binding: Readonly<{ sourceId: string; sourceName: string }>,
-): WorkshopTavernObservedRegexV1 | null {
-  const matches = capture.state.regexes.filter(({ id }) => id === binding.sourceId);
-  return matches.length === 1 && matches[0]!.scriptName === binding.sourceName ? matches[0]! : null;
-}
-
-function primaryWorldbookEntry(
-  capture: CaptureRecord,
-  binding: Readonly<{ sourceId: number; sourceName: string }>,
-): Readonly<{ worldbookName: string; entry: WorkshopTavernHostWorldbookEntry }> | null {
-  const primary = capture.state.bindings.primary;
-  const book = primary === null ? undefined : findWorldbook(capture.state, primary);
-  if (book === undefined || book.unusableItems.some(({ id }) => id === binding.sourceId)) return null;
-  const matches = book.entries.filter((entry) => entry.uid === binding.sourceId);
-  return matches.length === 1 && matches[0]!.name === binding.sourceName
-    ? { worldbookName: book.name, entry: matches[0]! }
-    : null;
-}
-
-/** Restores a published original from a Tavern value; a value no content projects to has none. */
-function restoredOriginal(
-  target: WorkshopTavernReplacementTargetV1,
-  restore: () => unknown,
-): WorkshopEntryPatchJson {
-  try {
-    return restore() as WorkshopEntryPatchJson;
-  } catch (cause) {
-    return replacementFailure(
-      'replacement-original-unavailable',
-      `The built-in entry's original cannot be restored: ${cause instanceof Error ? cause.message : 'invalid value'}`,
-      target,
-    );
-  }
-}
-
-type CoreKindOriginal<Definition extends CardBuiltinEntry> = (input: Readonly<{
-  definition: Definition;
-  capture: CaptureRecord;
-  target: WorkshopTavernReplacementTargetV1;
-  /** The verified published original from the card originals document, when it proved itself. */
-  published: WorkshopEntryPatchJson | undefined;
-}>) => Effect.Effect<CoreOriginal, unknown>;
-
-type BuiltinOf<Kind extends CardBuiltinEntry['kind']> = Extract<CardBuiltinEntry, Readonly<{ kind: Kind }>>;
-
-const regexCoreOriginal: CoreKindOriginal<BuiltinOf<'regex'>> = Effect.fn('tavern.controller.core-regex-original')(function* ({
-  definition, capture, target, published,
-}) {
-  const binding = definition.sourceBinding;
-  const regex = uniqueRegex(capture, binding);
-  if (regex === null) {
-    return replacementFailure('replacement-target-unavailable', 'The built-in Regex is not uniquely present', target);
-  }
-  const record = { kind: 'regex', regex } as const;
-  if (published !== undefined) {
-    return { original: published, contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, record };
-  }
-  const stated = definition.tavernRegex;
-  // The CardManifest states the Tavern original of some Regex. For another,
-  // the captured Regex is its original only while its observable behavior
-  // hashes to the manifest's.
-  if (stated === undefined && (
-    binding.tavernObservableHash === undefined
-    || (yield* observableHash(projectWorkshopTavernRegexObservableV1(regex))) !== binding.tavernObservableHash
-  )) {
-    return replacementFailure(
-      'replacement-original-unavailable',
-      'The captured built-in Regex is not its published original',
-      target,
-    );
-  }
-  const tavernRegex = stated ?? { ...regex, enabled: definition.defaultEnabled };
-  return {
-    original: restoredOriginal(target, () => projectTavernOriginalToWorkshopEntryContent({ kind: 'regex', tavernRegex })),
-    contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
-    record,
-  };
-});
-
-/**
- * A built-in Worldbook or Character entry's original is the verified one of
- * the card originals document. Without it, the captured record in the primary
- * Worldbook stands for it only while its Tavern observable behavior hashes to
- * the manifest's: the record is then the unmodified original. Its identity is
- * the record's UID and name with the manifest's default switch.
- */
-const entityCoreOriginal: CoreKindOriginal<BuiltinOf<'worldbook' | 'character'>> = Effect.fn(
-  'tavern.controller.core-entity-original',
-)(function* ({ definition, capture, target, published }) {
-  const binding = definition.sourceBinding;
-  const located = primaryWorldbookEntry(capture, binding);
-  if (located === null) {
-    return replacementFailure(
-      'replacement-target-unavailable',
-      'The built-in Worldbook entry is not uniquely present',
-      target,
-    );
-  }
-  const record = { kind: 'worldbook', worldbookName: located.worldbookName, entry: located.entry } as const;
-  if (published !== undefined) {
-    return { original: published, contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, record };
-  }
-  const { extra: _extra, ...observed } = located.entry;
-  const observable = projectWorkshopTavernWorldbookObservableV2(observed);
-  if (
-    observable.kind !== 'worldbook'
-    || binding.tavernObservableHash === undefined
-    || (yield* observableHash(projectWorkshopTavernObservableV2ToV1(observable))) !== binding.tavernObservableHash
-  ) {
-    return replacementFailure(
-      'replacement-original-unavailable',
-      'The captured built-in entry is not its published original',
-      target,
-    );
-  }
-  return {
-    original: restoredOriginal(target, () => projectTavernOriginalToWorkshopEntryContent({
-      kind: definition.kind,
-      observable,
-      identity: {
-        id: located.entry.uid,
-        comment: located.entry.name,
-        enabled: definition.defaultEnabled,
-        displayName: located.entry.name,
-      },
-    })),
-    contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
-    record,
-  };
-});
-
-/** How a built-in entry of each CardManifest kind yields its original. */
-const coreKindOriginals: Readonly<{
-  [Kind in CardBuiltinEntry['kind']]: CoreKindOriginal<BuiltinOf<Kind>>;
-}> = {
-  regex: regexCoreOriginal,
-  worldbook: entityCoreOriginal,
-  character: entityCoreOriginal,
-  script: Effect.fn('tavern.controller.core-script-original')(function* ({ definition, capture, target, published }) {
-    const binding = definition.sourceBinding;
-    const script = capturedTopLevelScripts(capture.state).find(item => item.id === binding.sourceId);
-    if (!script || script.name !== binding.sourceName || capturedScriptIdCounts(capture.state).get(script.id) !== 1
-      || capture.inventory?.scriptsById.has(script.id)) {
-      return replacementFailure('replacement-target-unavailable', 'The built-in script is not uniquely present', target);
-    }
-    const record = { kind: 'script', script } as const;
-    if (published !== undefined) return { record, original: published, contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION };
-    const source = { ...script, enabled: definition.defaultEnabled };
-    const hash = yield* Effect.promise(() => digestSha256Hex(new TextEncoder().encode(canonicalizeJson(source))));
-    if (`sha256:${hash}` !== binding.contentHash) {
-      return replacementFailure('replacement-original-unavailable', 'The captured script differs from the published original', target);
-    }
-    const { id: _id, ...body } = source;
-    return { record, original: body as WorkshopEntryPatchJson, contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION };
-  }),
-};
+/** A target's decoded published original. */
+type Original = Readonly<{ original: WorkshopEntryPatchJson }>;
 
 const coreOriginal = Effect.fn('tavern.controller.core-original')(function* (
   card: WorkshopTavernPinnedCard | null,
-  capture: CaptureRecord,
+  capture: CoreCapture | null,
   target: WorkshopTavernReplacementTargetV1,
   kind: TavernRuntimeKind,
 ) {
-  if (card === null) {
+  if (card === null || capture === null) {
     return replacementFailure(
       'replacement-original-unavailable',
       'The registered card source of this card is unavailable',
@@ -415,8 +145,9 @@ const coreOriginal = Effect.fn('tavern.controller.core-original')(function* (
       target,
     );
   }
-  const original = coreKindOriginals[definition.kind] as CoreKindOriginal<CardBuiltinEntry>;
-  return yield* original({ definition, capture, target, published: card.originals?.get(definition.entryId) });
+  return yield* tavernRuntimeEntryKind(definition.kind).coreOriginal({
+    definition, capture, target, published: card.originals?.get(definition.entryId),
+  });
 });
 
 /** A package target's original: the exact owner release's signed entry. */
@@ -444,7 +175,7 @@ function packageOriginal(
       ? replacementFailure('replacement-target-unavailable', 'The exact owner release has no such entry', target)
       : undefined;
   }
-  return { original: signed.content as unknown as WorkshopEntryPatchJson, contentVersion: owner.contentVersion };
+  return { original: signed.content as unknown as WorkshopEntryPatchJson };
 }
 
 /** The signed patches of the declarations, in merge order. */
@@ -497,7 +228,7 @@ function merge(
     original: owner.original,
     declarations,
     identityPointers: workshopEntryIdentityPointers(kind),
-    contentSchema: workshopPatchedEntryContentSchemaAt(owner.contentVersion, kind, 'published'),
+    contentSchema: workshopPatchedEntryContentSchema(kind, 'published'),
   });
   switch (result.status) {
     case 'merged':
@@ -619,7 +350,6 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
     capture: CaptureRecord;
     plan: WorkshopTavernApplyPlan;
     evidence: ReadonlyMap<string, VerifiedEvidence>;
-    verification: WorkshopDymodVerifiedTransport;
     coreCardSource: WorkshopTavernCoreCardSource | null;
     /** Whether the host can rewrite a primary Worldbook entry's content in place. */
     rewritesWorldbookEntries: boolean;
@@ -632,29 +362,37 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
   const sourceReplacements = new Map(plan.source.replacements.map((replacement) => (
     [targetKey(replacement.target), replacement] as const
   )));
-  const needsCard = [...plan.target.replacements, ...plan.source.replacements].some(({ target }) => isCoreTarget(target))
+  const needsCard = plan.target.coreVersion !== undefined
     || plan.target.packages.some(({ release }) => release.packageId === WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId);
   const card = needsCard && input.coreCardSource !== null
-    ? yield* input.coreCardSource.resolve({ cardName: capture.snapshot.cardName, verification: input.verification })
+    ? yield* input.coreCardSource.resolve({
+        cardName: capture.snapshot.cardName,
+        targetIds: new Set(plan.target.replacements.filter(({ target }) => isCoreTarget(target)).map(({ target }) => target.entryId)),
+      })
     : null;
+  if (card && plan.target.coreVersion !== undefined && card.coreVersion !== plan.target.coreVersion) {
+    const first = plan.target.replacements.find(({ target }) => isCoreTarget(target))!;
+    return replacementFailure('replacement-content-mismatch',
+      'The plan was reviewed against another core version of this card',
+      first.target, { contributors: first.declarations });
+  }
 
+  const primary = capture.state.bindings.primary;
+  const coreCapture = card && {
+    regexes: capture.state.regexes,
+    primary: primary === null ? undefined : findWorldbook(capture.state, primary),
+    scripts: capturedTopLevelScripts(capture.state),
+    scriptIdCounts: capturedScriptIdCounts(capture.state),
+    managedScripts: capture.inventory?.scriptsById,
+  };
   const replacements: ResolvedReplacement[] = [];
   const packageTargets = new Map<string, PackageTargetReplacement>();
   const coreTargets: CoreTargetWrite[] = [];
   for (const replacement of plan.target.replacements) {
     const { target } = replacement;
     const kind = replacement.kind as TavernRuntimeKind;
-    const core = isCoreTarget(target) ? yield* coreOriginal(card, capture, target, kind) : null;
-    // A built-in target's owner is the card this session's character is; the
-    // plan schema already binds a package target's owner version to its release.
-    if (core !== null && card!.coreVersion !== replacement.ownerVersion) {
-      return replacementFailure(
-        'replacement-content-mismatch',
-        'The plan was reviewed against another core version of this card',
-        target,
-        { contributors: replacement.declarations },
-      );
-    }
+    const core = isCoreTarget(target) ? yield* coreOriginal(card, coreCapture, target, kind) : null;
+    const ownerVersion = core ? plan.target.coreVersion! : sidePackage(targetSide, target.packageId)!.release.version;
     const owner = core ?? packageOriginal(targetSide, target, kind, true)!;
     const merged = merge(target, kind, owner, declarationPatches(targetSide, target, kind, replacement.declarations, true)!);
     if (merged.status === 'failed') return merged.fail();
@@ -679,7 +417,7 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
     // the target takes the content recomputed from the new original whatever
     // it holds, and no local edit is preserved.
     const recorded = sourceReplacements.get(targetKey(target));
-    const ownerChanged = recorded !== undefined && recorded.ownerVersion !== replacement.ownerVersion;
+    const ownerChanged = recorded !== undefined && recorded.ownerVersion !== ownerVersion;
     const sourceOwner = ownerChanged ? undefined : core ?? packageOriginal(sourceSide, target, kind, false);
     const sourcePatches = sourceOwner === undefined
       ? undefined
@@ -692,7 +430,7 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
     const resolved: ResolvedReplacement = Object.freeze({
       target,
       kind,
-      ownerVersion: replacement.ownerVersion,
+      ownerVersion,
       declarations: replacement.declarations,
       content: merged.content,
       contentSha256,

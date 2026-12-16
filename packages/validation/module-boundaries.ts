@@ -36,6 +36,7 @@ export default {
       'schema.text',
     ],
     'validation.server': [
+      'domain.entry-patch',
       'schema.deep-freeze',
       'content.workshop-identity',
       'domain.entry-content.resource',

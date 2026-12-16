@@ -586,7 +586,6 @@ async function createVerifierFixture(
           enabled: script.enabled,
           body: { mode: 'restore-signed' as const },
         }] : [])],
-        patches: [],
       }],
       cardRegexes: [],
       primaryWorldbooks: [],
@@ -780,19 +779,14 @@ async function createReplacementFixture(withAddition: boolean): Promise<Verifier
           enabled: true,
           body: { mode: 'restore-signed' },
         }] : [],
-        patches: replacementEntryIds.map((entryId, index) => ({
-          entryId,
-          kind: replacementKinds[index],
-          target: replacementTargets[index],
-        })),
       }],
       cardRegexes: [],
       primaryWorldbooks: [],
       cardScripts: [],
+      coreVersion: '5.6.0',
       replacements: replacementEntryIds.map((entryId, index) => ({
         target: replacementTargets[index],
         kind: replacementKinds[index],
-        ownerVersion: '5.6.0',
         declarations: [{ packageId: release.packageId, version: release.version, entryId }],
         contentSha256: 'd'.repeat(64),
         write: 'reconcile',
@@ -1097,7 +1091,6 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
           release: selected.release,
           contentVersion: selected.contentVersion,
           entries: selected.entries.map(({ body: _body, ...entry }) => entry),
-          patches: selected.patches,
         }],
       },
       target: { ...regexFixture.plan.target, packages: [] },
@@ -1134,7 +1127,6 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
             body: _body,
             ...entry
           }) => entry),
-          patches: [],
         }],
       },
       target: { ...orderedFixture.plan.target, packages: [] },
@@ -1160,7 +1152,6 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
       release: pkg.release,
       contentVersion: pkg.contentVersion,
       entries: pkg.entries.map(({ body: _body, ...entry }) => entry),
-      patches: pkg.patches,
     }));
     plan.target.packages[0]!.entries[0]!.body.mode = 'preserve-current';
     plan.evidence = [];
@@ -1203,7 +1194,6 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
           release: selected.release,
           contentVersion: selected.contentVersion,
           entries: selected.entries.map(({ body: _body, ...entry }) => entry),
-          patches: selected.patches,
         }],
       },
       target: { ...fixture.plan.target, packages: [] },
@@ -1366,7 +1356,6 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
       release: pkg.release,
       contentVersion: pkg.contentVersion,
       entries: pkg.entries.map(({ body: _body, ...entry }) => entry),
-      patches: pkg.patches,
     }));
     preservePlan.target.packages[0]!.entries[0]!.body.mode = 'preserve-current';
     preservePlan.evidence = [];
@@ -1890,19 +1879,17 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
 
     it('rejects plan patches that drift from the signed replacements', async () => {
       const reordered = structuredClone(mixed.plan);
-      reordered.target.packages[0]!.patches.reverse();
+      reordered.target.replacements.reverse();
+      await expect(verifyFixture({ ...mixed, plan: reordered })).resolves.toMatchObject({ materials: [{}] });
       const missing = structuredClone(mixed.plan);
-      missing.target.packages[0]!.patches.pop();
       missing.target.replacements[1] = { ...missing.target.replacements[1]!, declarations: [], write: 'restore' };
       const retargeted = structuredClone(mixed.plan);
       const otherTarget = { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.other' };
-      retargeted.target.packages[0]!.patches[1]!.target = otherTarget;
       retargeted.target.replacements[1] = { ...retargeted.target.replacements[1]!, target: otherTarget };
       const additionAsPatch = structuredClone(mixed.plan);
       additionAsPatch.target.packages[0]!.entries = [];
 
       for (const [label, plan] of [
-        ['reordered', reordered],
         ['missing', missing],
         ['retargeted', retargeted],
         ['missing addition', additionAsPatch],
@@ -1925,7 +1912,6 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
             release: selected.release,
             contentVersion: selected.contentVersion,
             entries: [],
-            patches: selected.patches.slice(1),
           }],
           replacements: [{
             target: replacementTargets[1],
@@ -1942,13 +1928,12 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
   it('rejects patches for a release signed below entry-content 4', async () => {
     // The plan schema admits no patch at an entry-content version without
     // operations, and a shipped release declares no replacement.
-    const plan = structuredClone(fixture.plan) as unknown as {
-      target: { packages: { patches: unknown[] }[] };
-    };
-    plan.target.packages[0]!.patches = [{
-      entryId: replacementEntryIds[0],
-      kind: 'worldbook',
-      target: replacementTargets[0],
+    const plan = structuredClone(fixture.plan);
+    const { packageId, version } = plan.target.packages[0]!.release;
+    plan.target.coreVersion = '5.6.0';
+    plan.target.replacements = [{
+      target: replacementTargets[0], kind: 'worldbook', contentSha256: 'a'.repeat(64), write: 'reconcile',
+      declarations: [{ packageId, version, entryId: replacementEntryIds[0] }],
     }];
     expect(workshopTavernApplyPlanSchemaV3.safeParse(plan).success).toBe(false);
   });

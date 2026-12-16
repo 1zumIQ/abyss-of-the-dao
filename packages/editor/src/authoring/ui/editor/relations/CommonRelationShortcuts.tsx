@@ -111,20 +111,17 @@ function CommonRelationShortcut({
 }
 
 export function CommonRelationShortcuts({
-  kind,
   value,
   editable,
   onAdd,
 }: Readonly<{
-  kind: RelationKind;
   value: RelationsValue;
   editable: boolean;
   onAdd: (kind: RelationKind, targetId: string, range: string) => void;
 }>) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
-  const items = getCommonRelations(locale).filter((item) => item.kind === kind);
-  if (items.length === 0) return null;
+  const items = getCommonRelations(locale);
   return (
     <div aria-label={translateCopy("commonrelationshortcuts.commonRelations")} className="c-relations-shortcuts" role="group">
       <p className="c-relations-shortcuts__label">{translateCopy('commonrelationshortcuts.commonDependencies')}</p>

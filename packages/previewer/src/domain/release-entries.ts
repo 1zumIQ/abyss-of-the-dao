@@ -32,13 +32,3 @@ export function localPreviewInstallableAddedEntryV1(
     ? undefined
     : entry as LocalPreviewInstallableAddedEntryV1;
 }
-
-/** `[entryId, kind]` of every replacement a release declares, by binary entry ID. */
-export function localPreviewReplacementEntryKindsV1(
-  entries: Readonly<Record<string, ReleaseDocumentEntry>>,
-): [string, ReleaseDocumentEntry['type']][] {
-  return Object.entries(entries)
-    .filter(([, entry]) => isWorkshopReplacementEntry(entry))
-    .map(([entryId, entry]) => [entryId, entry.type] as [string, ReleaseDocumentEntry['type']])
-    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
-}

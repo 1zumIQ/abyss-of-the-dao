@@ -1,4 +1,5 @@
 import 'server-only';
+import { DAOYUAN_CORE_ID } from '@daoyuan/domain/card-manifest';
 
 import {
   insertFrozenEntryContentReferences,
@@ -875,6 +876,11 @@ const materializeVerifiedRelease = Effect.fn('publication.materialize-verified-r
     ))
       ? success(Object.freeze({ releaseId: existingRelease.releaseId, changed: false }))
       : failure('data_integrity');
+  }
+  // An existing release may predate the single-core cutover. Only new
+  // releases have to satisfy the current relation vocabulary.
+  if (release.relations.some(relation => relation.targetKind === 'component' && relation.targetId !== DAOYUAN_CORE_ID)) {
+    return failure('data_integrity');
   }
   const sourcePackage = packages.find(({ packageRecordId }) => (
     packageRecordId === release.sourceLineage.packageRecordId

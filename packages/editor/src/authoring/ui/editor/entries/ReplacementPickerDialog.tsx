@@ -1,4 +1,5 @@
 'use client';
+import type { WorkshopEntryKind } from '@daoyuan/domain/entry-content';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { Button } from '@daoyuan/ui/button';
 import { Dialog, DialogClose } from '@daoyuan/ui/dialog';
@@ -18,7 +19,6 @@ import {
 import { useMemo, useState } from 'react';
 import useSWR from 'swr';
 
-import type { WorkshopDraftEntry as KindedDraftEntry } from '@daoyuan/domain/entry-content';
 import type { WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -34,9 +34,6 @@ import { messages as relationMessages } from '../relations/messages';
 import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
 import { entryTypeLabel } from './kinds';
 import { messages } from './messages';
-
-/** The entry kinds of the current entry-content version. */
-type WorkshopEntryKind = KindedDraftEntry['type'];
 
 export type ReplacementPick = Readonly<{
   type: WorkshopEntryKind;
@@ -54,12 +51,10 @@ function ownerLabel(target: AuthoringRelationTarget, coreLabel: string): string 
  * published versions and one of that version's entries.
  */
 function ReplacementPickerSession({
-  draftId,
   scriptEditingEnabled,
   creating,
   onPick,
 }: Readonly<{
-  draftId: string;
   scriptEditingEnabled: boolean;
   creating: boolean;
   onPick: (pick: ReplacementPick) => Promise<void>;
@@ -78,7 +73,7 @@ function ReplacementPickerSession({
     : owner?.availableVersions[0] ?? null;
   const targets = useSWR(
     owner && ownerVersion ? authoringDataKeys.replacementTargets(owner.targetId, ownerVersion) : null,
-    () => listReplacementTargets(draftId, owner!.targetId, ownerVersion!),
+    () => listReplacementTargets(owner!.targetId, ownerVersion!),
     { revalidateOnFocus: false, revalidateOnReconnect: false },
   );
   const [filter, setFilter] = useState('');
@@ -229,14 +224,12 @@ function ReplacementPickerSession({
 }
 
 export function ReplacementPickerDialog({
-  draftId,
   scriptEditingEnabled,
   open,
   creating,
   onOpenChange,
   onPick,
 }: Readonly<{
-  draftId: string;
   scriptEditingEnabled: boolean;
   open: boolean;
   creating: boolean;
@@ -250,7 +243,7 @@ export function ReplacementPickerDialog({
         if (!creating || nextOpen) onOpenChange(nextOpen);
       }}
     >
-      {open ? <ReplacementPickerSession draftId={draftId} scriptEditingEnabled={scriptEditingEnabled} creating={creating} onPick={onPick} /> : null}
+      {open ? <ReplacementPickerSession scriptEditingEnabled={scriptEditingEnabled} creating={creating} onPick={onPick} /> : null}
     </Dialog>
   );
 }

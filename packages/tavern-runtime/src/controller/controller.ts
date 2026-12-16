@@ -1110,7 +1110,6 @@ export class WorkshopTavernController {
         capture,
         plan,
         evidence,
-        verification,
         coreCardSource: this.#coreCardSource,
         rewritesWorldbookEntries: this.#adapter.rewritesWorldbookEntries === true,
       });

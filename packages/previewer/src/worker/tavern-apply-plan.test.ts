@@ -1445,7 +1445,6 @@ async function withReplacements(
       }),
       restores: new Set(restores.map((target) => localPreviewReplacementTargetKey(target))),
     },
-    previous: null,
   });
   return { input: { ...input, replacements: view.plan }, view };
 }
@@ -1559,7 +1558,6 @@ describe('Workshop Tavern built-in switch plan', () => {
     expect(result.plan.target.packages).toEqual([expect.objectContaining({
       release: expect.objectContaining({ packageId: CHARACTER_PACKAGE_ID }),
       entries: [expect.objectContaining({ entryId: CHARACTER_ENTRY_ID, enabled: true })],
-      patches: [],
     })]);
     expect(result.plan.source.cardRegexes).toEqual([]);
     expect(result.plan.target.cardRegexes).toEqual([]);
@@ -1640,18 +1638,12 @@ describe('Workshop Tavern in-place replacement plan', () => {
       installationOwnership: 'manual',
       contentVersion: 4,
       entries: [],
-      patches: POOL_SOURCE_ENTRY_IDS.map((entryId, index) => ({
-        entryId: poolPatchEntryId(index),
-        kind: 'regex',
-        target: { packageId: 'daoyuan.core', entryId },
-      })),
     }]);
     const expected = await Promise.all(POOL_SOURCE_ENTRY_IDS.map(async (entryId, index) => {
       const target = { packageId: 'daoyuan.core', entryId };
       return {
         target,
         kind: 'regex',
-        ownerVersion: CORE_VERSION,
         declarations: [{ packageId: DLC_PACKAGE_ID, version: CORE_VERSION, entryId: poolPatchEntryId(index) }],
         contentSha256: await workshopReplacementContentSha256({
           target,
@@ -1685,7 +1677,6 @@ describe('Workshop Tavern in-place replacement plan', () => {
     expect(keptPlan.source.packages).toEqual([expect.objectContaining({
       release: expect.objectContaining({ packageId: DLC_PACKAGE_ID }),
       entries: [],
-      patches: expect.arrayContaining([expect.objectContaining({ target: first })]),
     })]);
     expect(keptPlan.source.replacements).toHaveLength(8);
     expect(keptPlan.target.replacements.map(({ write }) => write)).toEqual(Array(8).fill('reconcile'));
@@ -1721,8 +1712,8 @@ describe('Workshop Tavern in-place replacement plan', () => {
 
     expect(result.plan.source.replacements.map(({ ownerVersion }) => ownerVersion)).toEqual(Array(8).fill('5.1.0'));
     // The host recomputes each target from the final card's original and writes it.
-    expect(result.plan.target.replacements.map(({ ownerVersion, write }) => [ownerVersion, write]))
-      .toEqual(Array(8).fill([CORE_VERSION, 'reconcile']));
+    expect(result.plan.target.coreVersion).toBe(CORE_VERSION);
+    expect(result.plan.target.replacements.map(({ write }) => write)).toEqual(Array(8).fill('reconcile'));
   });
 
   it('restores each original when the last provider leaves while the core stays', async () => {
@@ -1746,7 +1737,6 @@ describe('Workshop Tavern in-place replacement plan', () => {
       expect(replacement).toEqual({
         target: { packageId: 'daoyuan.core', entryId: POOL_SOURCE_ENTRY_IDS[slot] },
         kind: 'regex',
-        ownerVersion: CORE_VERSION,
         declarations: [],
         contentSha256: await workshopReplacementContentSha256({
           target: replacement.target,
@@ -1823,7 +1813,6 @@ describe('Workshop Tavern in-place replacement plan', () => {
     expect(left.target.replacements).toEqual([{
       target: { packageId: OWNER_PACKAGE_ID, entryId: OWNER_ENTRY_ID },
       kind: 'worldbook',
-      ownerVersion: '1.0.0',
       declarations: [
         { packageId: PROVIDER_B_PACKAGE_ID, version: '1.0.0', entryId: 'entry_018f0000-0000-7000-8000-000000000702' },
         { packageId: PROVIDER_C_PACKAGE_ID, version: '1.0.0', entryId: 'entry_018f0000-0000-7000-8000-000000000703' },
@@ -2127,7 +2116,6 @@ describe('Workshop Tavern package apply plan', () => {
         enabled: true,
       }],
       // An unmanaged source never claims installed patches: only a Ledger does.
-      patches: [],
     }]);
     expect(result.plan.evidence).toEqual([expect.objectContaining({
       packageId: BODY_PACKAGE_ID,
@@ -2282,7 +2270,6 @@ describe('Workshop Tavern package apply plan', () => {
         kind: 'worldbook',
         enabled: true,
       }],
-      patches: [],
     }]);
     expect(result.plan.target.packages[0]?.entries.map(({ entryId, body }) => ({
       entryId,

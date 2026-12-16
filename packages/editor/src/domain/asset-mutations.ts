@@ -13,7 +13,8 @@ import {
   savedAuthoringDraftSchemaV1,
   workshopDraftIdSchema,
 } from './contracts';
-import { isAddedEntityEntry, withoutPatchAssetImages } from './entry-operations';
+import { mapWorkshopEntryPatchImages } from '@daoyuan/domain/entry-content';
+import { isAddedEntityEntry } from './entry-operations';
 
 const draftAssetMutationBodySchemaV1 = z.object({
   expectedRevision: z.number().int().nonnegative().safe(),
@@ -209,7 +210,7 @@ function deleteDraftAssetWithScope(
   const entries = { ...rewritten.entries };
   for (const [entryId, entry] of Object.entries(entries)) {
     if (isWorkshopReplacementEntry(entry)) {
-      const patch = withoutPatchAssetImages(entry.patch, assetId);
+      const patch = mapWorkshopEntryPatchImages(entry.patch, image => image.assetId === assetId ? undefined : image);
       if (!canonicalJsonEquals(patch, entry.patch)) {
         entries[entryId] = { ...entry, patch };
       }

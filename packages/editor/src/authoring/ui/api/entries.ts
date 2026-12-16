@@ -29,7 +29,7 @@ import {
   requestData,
   requestVersionedData,
 } from './request';
-import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, type WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
+import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, type WorkshopDraftAddedEntry, type WorkshopDraftReplacementEntry } from '@daoyuan/domain/entry-content';
 import type { WorkshopEntryOrderingKey } from '@daoyuan/domain/entry-content/facts';
 
 /** Entry commands carry the entry-content version their kinds and bodies belong to. */
@@ -56,13 +56,15 @@ export function getEntry(
   );
 }
 
+type ReplacementEdit = Readonly<{
+  ownerVersion: string;
+  entry: WorkshopDraftReplacementEntry;
+}>;
+
 export function createEntry(input: Readonly<{
   draftId: string;
   expectedRevision: number;
-  /** Regex/script entries are created from an uploaded resource instead. */
-  type: WorkshopEntityEntryKind;
-  label: string;
-}>) {
+} & (ReplacementEdit | { type: WorkshopEntityEntryKind; label: string })>) {
   const { draftId, ...data } = input;
   return requestData(
     draftPath(draftId, '/entries'),
@@ -94,8 +96,7 @@ export function updateEntry(input: Readonly<{
   draftId: string;
   entryId: string;
   expectedRevision: number;
-  entry: WorkshopDraftEntry;
-}>): Promise<DraftSectionSaveResult> {
+} & (ReplacementEdit | { entry: WorkshopDraftAddedEntry })>): Promise<DraftSectionSaveResult> {
   const { draftId, entryId, ...data } = input;
   return requestData(
     draftPath(draftId, `/entries/${encoded(entryId)}`),

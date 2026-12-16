@@ -41,7 +41,7 @@ import {
   workshopEntryOrderingKeysAt,
   workshopEntryOrderingShapeAt,
   type WorkshopEntryContentVersion,
-  type WorkshopEntryKindAt,
+  type WorkshopEntryKind,
 } from '@daoyuan/domain/entry-content';
 import { workshopEntryOrderingKey } from '@daoyuan/domain/entry-content/facts';
 import { lowerDownlevelExactly, type DownlevelVersion } from '@daoyuan/schema/versioned-envelope';
@@ -67,9 +67,6 @@ import {
   UnsupportedRegistryWireSchemaVersionError,
   type RegistryCanonicalIdentity,
 } from './snapshot-codec';
-
-/** Kinds of every readable entry-content version. */
-type WorkshopEntryKind = WorkshopEntryKindAt<WorkshopEntryContentVersion>;
 
 const releaseDocumentAssetBaseShape = {
   label: normalizedTextSchema

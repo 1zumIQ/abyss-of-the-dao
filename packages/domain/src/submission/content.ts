@@ -42,6 +42,7 @@ import {
   workshopEntryOrderingShapeAt,
   workshopEntryUnion,
   type WorkshopEntryContentVersion,
+  type WorkshopReleasedReplacementEntry,
 } from '@daoyuan/domain/entry-content';
 import {
   workshopPackageTagsSchema,
@@ -58,6 +59,16 @@ import {
 } from './validation-snapshot';
 import { submissionEntry } from './kinds';
 import { readLegacyEntryContentRecord } from './legacy-entry-content-storage';
+
+// Review and Script Review resolve the same frozen submission baseline.
+export type SubmissionOriginalRequest = Readonly<{
+  submissionId: string;
+  target: WorkshopReleasedReplacementEntry['target'];
+}>;
+export type SubmissionOriginal =
+  | Readonly<{ status: 'available'; ownerVersion: string; content: unknown }>
+  | Readonly<{ status: 'unavailable' }>;
+export type SubmissionOriginalReader = (request: SubmissionOriginalRequest) => Promise<SubmissionOriginal>;
 
 const SubmissionContentSchemaVersion = 4 as const;
 const SubmissionReviewQueueSummarySchemaVersion = 1 as const;

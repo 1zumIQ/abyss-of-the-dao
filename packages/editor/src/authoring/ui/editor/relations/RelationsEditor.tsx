@@ -652,7 +652,9 @@ export function RelationsEditor({
                     </Button>
                   </div>
                 </div>
-                <CommonRelationShortcuts editable={editable} kind={relationKind} onAdd={addRelation} value={value} />
+                {relationKind === 'dependencies' ? (
+                  <CommonRelationShortcuts editable={editable} onAdd={addRelation} value={value} />
+                ) : null}
                 {addingKind === relationKind ? addForm : null}
                 {entries.length === 0 ? (
                   <p className="c-relations-list__empty">
@@ -695,7 +697,7 @@ export function RelationsEditor({
                               aria-invalid={invalid || retired}
                               aria-label={translateCopy("relationseditor.applicableVersionRangeFor", { value1: String(commonRelationName(targetId, locale) ?? targetId) })}
                               autoCapitalize="none"
-                              disabled={!editable}
+                              disabled={!editable || retired}
                               id={relationFieldId(locator)}
                               onBlur={() => blurRelationRangeInput(relationKind, targetId)}
                               onChange={(event) => changeRelationRange(

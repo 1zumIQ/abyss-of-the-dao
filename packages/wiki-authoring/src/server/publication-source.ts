@@ -25,6 +25,7 @@ import {
 } from '../publication/projection';
 import {
   highestRelease,
+  wikiDocumentedReleaseEntries,
   readWikiYankedAgentSources,
   wikiEntryContentEquals,
   wikiEntryMember,
@@ -100,6 +101,7 @@ const readSelectionMetadata = Effect.fn('wiki-authoring.read-selection-metadata'
     .select({ entryId: workshopPackageReleaseEntries.entryId })
     .from(workshopPackageReleaseEntries)
     .where(and(
+      wikiDocumentedReleaseEntries(),
       inArray(
         workshopPackageReleaseEntries.releaseId,
         [...latest.values()].map(({ releaseId }) => releaseId),
@@ -234,6 +236,7 @@ export function readWikiContentEquivalentVersions(
       .from(workshopPackageReleaseEntries)
       .innerJoin(workshopPackageReleases, eq(workshopPackageReleases.releaseId, workshopPackageReleaseEntries.releaseId))
       .where(and(
+        wikiDocumentedReleaseEntries(),
         inArray(workshopPackageReleaseEntries.entryId, sources.map(({ entryId }) => entryId)),
         wikiEntryContentEquals(workshopPackageReleaseEntries.entryId, workshopPackageReleaseEntries.releaseId, sourceRelease),
       )));

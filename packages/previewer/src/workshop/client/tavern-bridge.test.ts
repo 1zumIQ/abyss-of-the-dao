@@ -292,7 +292,6 @@ function plan(): WorkshopTavernApplyPlan {
           enabled: true,
           body: { mode: 'restore-signed' },
         }],
-        patches: [],
       }],
       cardRegexes: [],
       primaryWorldbooks: [],

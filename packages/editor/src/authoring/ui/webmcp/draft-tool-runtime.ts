@@ -36,16 +36,15 @@ import type {
   getEntrySource,
   importEntries,
   reorderEntries,
+  updateEntry,
   updateEntryMetadata,
 } from '../api/entries';
 import type { getEditorShell } from '../api/editor-shell';
 import type { getOpeningPresets, saveOpeningPresets } from '../api/opening-presets';
 import type { getReadmeSection } from '../api/readme';
 import type {
-  createReplacement,
   getReplacementOriginal,
   listReplacementTargets,
-  updateReplacement,
 } from '../api/replacements';
 import type {
   getDraftResolutionPreview,
@@ -134,8 +133,7 @@ export interface WorkshopDraftToolApi {
   reorderEntries: typeof reorderEntries;
   getReplacementOriginal: typeof getReplacementOriginal;
   listReplacementTargets: typeof listReplacementTargets;
-  createReplacement: typeof createReplacement;
-  updateReplacement: typeof updateReplacement;
+  updateEntry: typeof updateEntry;
   renameAsset: typeof renameAsset;
   deleteAsset: typeof deleteAsset;
   deleteCover: typeof deleteCover;

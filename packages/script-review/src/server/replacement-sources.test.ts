@@ -58,7 +58,7 @@ describe('Script Review replacement sources', () => {
       ok: true,
       value: { [replacementId]: { ...original, content: 'fetch(secret);' } },
     });
-    expect(reader.requests).toEqual([{ submissionId, target, ownerRange: '^1.0.0' }]);
+    expect(reader.requests).toEqual([{ submissionId, target }]);
   });
 
   it.each([
@@ -92,7 +92,4 @@ describe('Script Review replacement sources', () => {
     expect(reader.requests).toEqual([]);
   });
 
-  it('treats a replacement without a dependency on its owner as a data integrity failure', async () => {
-    await expect(read(content([], {}))).resolves.toMatchObject({ ok: false, code: 'data_integrity' });
-  });
 });

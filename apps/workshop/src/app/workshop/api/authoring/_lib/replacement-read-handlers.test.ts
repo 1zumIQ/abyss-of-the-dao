@@ -16,7 +16,6 @@ import {
 import { createWorkshopReplacementReadHttpHandlers } from './replacement-read-handlers';
 
 const origin = 'https://daoyuan.example';
-const draftId = '01890d57-02d8-7cc1-98a1-123456789abe';
 const environment = Object.freeze({ DAOYUAN_WORKSHOP_ZONE_ENABLED: 'true' });
 const actor: WorkshopActor = {
   profileId: '01890d57-02d8-7cc1-98a1-123456789aaa',
@@ -24,17 +23,7 @@ const actor: WorkshopActor = {
   status: 'active',
   roles: [],
 };
-const transaction = {} as WorkshopDatabaseTransaction;
-const requestIdentity = {
-  readActor: vi.fn(async () => actor),
-  withReadOnlyActor: vi.fn(async (
-    _request: Request,
-    read: (actor: WorkshopActor, transaction: WorkshopDatabaseTransaction) => Promise<unknown>,
-  ): Promise<Readonly<{ actor: WorkshopActor; result: unknown }> | null> => ({
-    actor,
-    result: await read(actor, transaction),
-  })),
-};
+const requestIdentity = { readActor: vi.fn(async () => actor) };
 
 const target = { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.workshop_slot_1' } as const;
 const regexContent = {
@@ -59,10 +48,10 @@ const memoryOriginals = createInMemoryWorkshopReplacementOriginalReader({
       'daoyuan.regex.patched_elsewhere': { replacement: true },
     },
   },
-}) as WorkshopReplacementOriginalReader<WorkshopDatabaseTransaction>;
+}) as WorkshopReplacementOriginalReader;
 
 function handlersWith(
-  originals: WorkshopReplacementOriginalReader<WorkshopDatabaseTransaction> = memoryOriginals,
+  originals: WorkshopReplacementOriginalReader = memoryOriginals,
   handlerEnvironment: Readonly<Record<string, string | undefined>> = environment,
 ) {
   return createWorkshopReplacementReadHttpHandlers({
@@ -73,20 +62,18 @@ function handlersWith(
 }
 
 function originalRequest(query: string, init?: RequestInit) {
-  return new Request(`${origin}/workshop/api/drafts/${draftId}/replacement-originals?${query}`, init);
+  return new Request(`${origin}/workshop/api/authoring/entry-originals?${query}`, init);
 }
 
-const params = () => Promise.resolve({ draftId });
 
 beforeEach(() => {
-  requestIdentity.withReadOnlyActor.mockClear();
+  requestIdentity.readActor.mockClear();
 });
 
 describe('Workshop replacement original HTTP reads', () => {
   it('returns the exact original of one owner version as a private V1 read model', async () => {
     const response = await handlersWith().getReplacementOriginal(
       originalRequest(new URLSearchParams({ ...target, ownerVersion: '5.2.0' }).toString()),
-      params(),
     );
 
     expect(response.status).toBe(200);
@@ -95,17 +82,15 @@ describe('Workshop replacement original HTTP reads', () => {
       schemaVersion: 1,
       data: { target, ownerVersion: '5.2.0', kind: 'regex', content: regexContent },
     });
-    expect(requestIdentity.withReadOnlyActor).toHaveBeenCalledWith(
+    expect(requestIdentity.readActor).toHaveBeenCalledWith(
       expect.any(Request),
-      expect.any(Function),
       environment,
     );
   });
 
   it('lists the additions of an owner version as targets', async () => {
     const response = await handlersWith().listReplacementTargets(
-      new Request(`${origin}/workshop/api/drafts/${draftId}/replacement-targets?ownerId=daoyuan.core&ownerVersion=5.2.0`),
-      params(),
+      new Request(`${origin}/workshop/api/authoring/entry-targets?ownerId=daoyuan.core&ownerVersion=5.2.0`),
     );
 
     expect(response.status).toBe(200);
@@ -126,7 +111,6 @@ describe('Workshop replacement original HTTP reads', () => {
   ])('answers %s as an unavailable original', async (_case, query) => {
     const response = await handlersWith().getReplacementOriginal(
       originalRequest(new URLSearchParams(query).toString()),
-      params(),
     );
 
     expect(response.status).toBe(422);
@@ -137,46 +121,43 @@ describe('Workshop replacement original HTTP reads', () => {
   });
 
   it('fails closed on a read outage without exposing its details', async () => {
-    const failing: WorkshopReplacementOriginalReader<WorkshopDatabaseTransaction> = {
+    const failing: WorkshopReplacementOriginalReader = {
       read: async () => { throw new Error('registry fetch detail'); },
       listTargets: async () => { throw new Error('registry fetch detail'); },
     };
 
     const response = await handlersWith(failing).getReplacementOriginal(
       originalRequest(new URLSearchParams({ ...target, ownerVersion: '5.2.0' }).toString()),
-      params(),
     );
 
     expect(response.status).toBe(503);
     await expect(response.text()).resolves.not.toContain('registry fetch detail');
   });
 
-  it('strictly rejects query, method and path shape before reading', async () => {
+  it('strictly rejects query and method before reading', async () => {
     const read = vi.fn(memoryOriginals.read);
     const handlers = handlersWith({ ...memoryOriginals, read });
     const valid = new URLSearchParams({ ...target, ownerVersion: '5.2.0' }).toString();
 
     const responses = await Promise.all([
-      handlers.getReplacementOriginal(originalRequest(`entryId=${target.entryId}&ownerVersion=5.2.0`), params()),
-      handlers.getReplacementOriginal(originalRequest(`${valid}&extra=1`), params()),
-      handlers.getReplacementOriginal(originalRequest(`${valid}&ownerVersion=5.2.0`), params()),
-      handlers.getReplacementOriginal(originalRequest(`${valid.replace('5.2.0', 'latest')}`), params()),
-      handlers.getReplacementOriginal(originalRequest(valid, { method: 'POST', body: '{}' }), params()),
-      handlers.getReplacementOriginal(originalRequest(valid), Promise.resolve({ draftId: 'not-a-draft' })),
+      handlers.getReplacementOriginal(originalRequest(`entryId=${target.entryId}&ownerVersion=5.2.0`)),
+      handlers.getReplacementOriginal(originalRequest(`${valid}&extra=1`)),
+      handlers.getReplacementOriginal(originalRequest(`${valid}&ownerVersion=5.2.0`)),
+      handlers.getReplacementOriginal(originalRequest(`${valid.replace('5.2.0', 'latest')}`)),
+      handlers.getReplacementOriginal(originalRequest(valid, { method: 'POST', body: '{}' })),
     ]);
 
-    expect(responses.map(({ status }) => status)).toEqual([400, 400, 400, 400, 400, 404]);
+    expect(responses.map(({ status }) => status)).toEqual([400, 400, 400, 400, 400]);
     expect(read).not.toHaveBeenCalled();
-    expect(requestIdentity.withReadOnlyActor).not.toHaveBeenCalled();
+    expect(requestIdentity.readActor).not.toHaveBeenCalled();
   });
 
   it('is hidden while the Workshop zone is not exactly enabled', async () => {
     const response = await handlersWith(memoryOriginals, inexactZoneFlagEnvironment).listReplacementTargets(
-      new Request(`${origin}/workshop/api/drafts/${draftId}/replacement-targets?ownerId=daoyuan.core&ownerVersion=5.2.0`),
-      params(),
+      new Request(`${origin}/workshop/api/authoring/entry-targets?ownerId=daoyuan.core&ownerVersion=5.2.0`),
     );
 
     expect(response.status).toBe(404);
-    expect(requestIdentity.withReadOnlyActor).not.toHaveBeenCalled();
+    expect(requestIdentity.readActor).not.toHaveBeenCalled();
   });
 });

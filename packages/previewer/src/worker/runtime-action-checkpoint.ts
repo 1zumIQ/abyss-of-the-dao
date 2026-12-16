@@ -1,3 +1,4 @@
+import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import type {
   HydratedReleaseDocumentClosureV1,
 } from '@daoyuan/previewer/domain/release-document-closure';
@@ -72,12 +73,14 @@ export type WorkshopPreviewWorkerUndo =
  * installed analysis, and the targets the player asked to restore, by key.
  */
 export type WorkshopPreviewReplacementSession = Readonly<{
+  originals: ReadonlyMap<string, WorkshopEntryPatchJson> | null;
   core: LocalPreviewCoreReplacementSource | null;
   installed: LocalPreviewReplacementAnalysis | null;
   restores: ReadonlySet<string>;
 }>;
 
 export const EMPTY_WORKSHOP_PREVIEW_REPLACEMENT_SESSION: WorkshopPreviewReplacementSession = Object.freeze({
+  originals: null,
   core: null,
   installed: null,
   restores: Object.freeze(new Set<string>()),

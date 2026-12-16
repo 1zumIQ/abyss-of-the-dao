@@ -2,7 +2,7 @@ import 'server-only';
 
 import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-content';
 import { isWorkshopReplacementEntry, workshopEntryOrderGroup } from '@daoyuan/domain/entry-content/facts';
-import { cardComponentIdSchema, DAOYUAN_CORE_ID } from '@daoyuan/domain/card-manifest';
+import { cardComponentIdSchema } from '@daoyuan/domain/card-manifest';
 import {
   packageReleaseAuthoringSnapshotCodec,
 } from '@daoyuan/domain/submission/published-authoring-snapshot';
@@ -40,10 +40,7 @@ function projectRelations(
     for (const [targetId, versionRange] of Object.entries(entries)) {
       const componentId = cardComponentIdSchema.safeParse(targetId);
       if (componentId.success) {
-        // The card is one core: a new release relates to `daoyuan.core`,
-        // which storage keeps as its one component-kind target, and to
-        // packages. A release naming any other card component cannot form.
-        if (componentId.data !== DAOYUAN_CORE_ID) throw new PublicationReleaseProjectionError();
+        // Replay must reproduce the signed historical relation exactly.
         relations.push({
           relationKind,
           targetKind: 'component',

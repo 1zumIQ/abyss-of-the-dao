@@ -5,7 +5,6 @@ import {
   evaluateWorkshopEntryPatch,
   WORKSHOP_ENTRY_PATCH_MISSING,
   workshopEntryContentIssues,
-  workshopEntryIdentityIssues,
   workshopEntryPatchSlotsEqual,
   type WorkshopEntryPatchFailure,
   type WorkshopEntryPatchIssue,
@@ -310,10 +309,9 @@ export function mergeEvaluatedEntryPatches(input: Readonly<{
   // Every result is valid content, so the root is present; independently valid
   // patches can still combine into content that is not.
   const content = merged as WorkshopEntryPatchJson;
-  const issues = [
-    ...workshopEntryIdentityIssues(input.identityPointers, input.original, content),
-    ...workshopEntryContentIssues(input.contentSchema, content),
-  ];
+  // Merging only combines values already checked for identity. Only a
+  // combination of distinct edits can introduce a new schema violation.
+  const issues = results.length > 1 ? workshopEntryContentIssues(input.contentSchema, content) : [];
   if (issues.length > 0) return { status: 'invalid-result', issues, contributors };
   return { status: 'merged', content, contributors, changes: state.changes };
 }

@@ -72,12 +72,12 @@ function harness(dependencies: Record<string, string> = { 'daoyuan.core': '^5.6.
       draftId, revision: server.revision, contentVersion: 4, entryId: replacementId,
       entry: { type: 'regex', operation: 'replace', target, patch: server.patch },
     })),
-    createReplacement: vi.fn(async (input: Readonly<{ expectedRevision: number; patch: unknown[] }>) => {
-      server.patch = input.patch;
+    createEntry: vi.fn(async (input: Readonly<{ expectedRevision: number; entry: { patch: unknown[] } }>) => {
+      server.patch = input.entry.patch;
       return { ...await bump(input), entryId: replacementId };
     }),
-    updateReplacement: vi.fn(async (input: Readonly<{ expectedRevision: number; patch: unknown[] }>) => {
-      server.patch = input.patch;
+    updateEntry: vi.fn(async (input: Readonly<{ expectedRevision: number; entry: { patch: unknown[] } }>) => {
+      server.patch = input.entry.patch;
       return bump(input);
     }),
   };
@@ -112,14 +112,14 @@ describe('replacement WebMCP tools', () => {
     const h = harness({});
     const result = await h.manage.execute({
       action: 'create_replacement', expectedRevision: 3, target, ownerVersion: '5.6.0',
-      edited: { ...regexContent, scriptName: 'Renamed', disabled: false },
+      edited: { ...regexContent, disabled: false },
     });
     expect(result).toMatchObject({
       ok: true,
       data: { entryId: replacementId, operation: 'replace', target, patchOperations: 1, ownerDependencyMissing: true },
     });
-    expect(h.api.createReplacement).toHaveBeenCalledWith(expect.objectContaining({
-      type: 'regex', target, ownerVersion: '5.6.0', patch: [{ op: 'replace', path: '/disabled', value: false }],
+    expect(h.api.createEntry).toHaveBeenCalledWith(expect.objectContaining({
+      ownerVersion: '5.6.0', entry: { operation: 'replace', type: 'regex', target, patch: [{ op: 'replace', path: '/disabled', value: false }] },
     }));
   });
 
@@ -140,13 +140,16 @@ describe('replacement WebMCP tools', () => {
       });
   });
 
-  it('rejects a patch that changes an identifying field before any write', async () => {
+  it.each([
+    { edited: { ...regexContent, scriptName: 'Renamed' } },
+    { patch: [{ op: 'replace', path: '/scriptName', value: 'Renamed' }] },
+  ])('rejects an identity change before writing %j', async change => {
     const h = harness();
     await expect(h.manage.execute({
       action: 'create_replacement', expectedRevision: 3, target, ownerVersion: '5.6.0',
-      patch: [{ op: 'replace', path: '/scriptName', value: 'Renamed' }],
+      ...change,
     })).resolves.toMatchObject({ ok: false, error: { code: 'REPLACEMENT_PATCH_INVALID' } });
-    expect(h.api.createReplacement).not.toHaveBeenCalled();
+    expect(h.api.createEntry).not.toHaveBeenCalled();
   });
 });
 

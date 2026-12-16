@@ -15,11 +15,9 @@ import {
   type WorkshopEntryContentVersion,
 } from '@daoyuan/domain/entry-content';
 import {
-  isWorkshopReplacementEntry,
   workshopReleaseInventoryEntryIds,
 } from '@daoyuan/domain/entry-content/facts';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
-import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import {
   matchesWorkshopTavernRegistryReleaseV1,
   preservesWorkshopTavernLedgerRegexV1,
@@ -79,11 +77,11 @@ import {
   workshopTavernUnavailableInputEvidence,
 } from './tavern-apply-evidence';
 
+import { workshopEntryPatchTargetKey } from '@daoyuan/domain/entry-patch';
 import {
   planWorkshopPreviewReplacements,
   workshopPreviewLedgerReplacements,
   workshopPreviewProposalReplacementReleases,
-  workshopPreviewReplacementContentKey,
   workshopPreviewRetainedReleases,
   type WorkshopPreviewPlannedReplacement,
   type WorkshopPreviewReplacementPlanInput,
@@ -290,45 +288,6 @@ function installableInventory(
     const added = localPreviewInstallableAddedEntryV1(definition);
     return added === undefined ? [] : [[entryId, added]];
   });
-}
-
-type PlanPatch = WorkshopTavernPlanTargetPackageV3['patches'][number];
-
-function patchOrder(left: PlanPatch, right: PlanPatch): number {
-  return compareUtf16CodeUnits(left.entryId, right.entryId);
-}
-
-/** The replacements a signed release declares, by binary entry ID. */
-function signedPatches(document: ReleaseDocument): readonly PlanPatch[] {
-  return Object.entries(document.entries).flatMap(([entryId, entry]) => (
-    isWorkshopReplacementEntry(entry)
-      ? [{
-          entryId,
-          kind: entry.type,
-          target: { packageId: entry.target.packageId, entryId: entry.target.entryId },
-        } as PlanPatch]
-      : []
-  )).sort(patchOrder);
-}
-
-/**
- * The replacements the captured Ledger records for one installed release.
- * Only the Ledger proves an installed provider: content that matches a
- * patched body never does.
- */
-function ledgerPatches(
-  snapshot: LocalSnapshotV1,
-  release: Readonly<{ packageId: string; version: string }>,
-): readonly PlanPatch[] {
-  return workshopPreviewLedgerReplacements(snapshot).flatMap(({ target, kind, declarations }) => (
-    declarations
-      .filter(({ packageId, version }) => packageId === release.packageId && version === release.version)
-      .map(({ entryId }) => ({
-        entryId,
-        kind,
-        target: { packageId: target.packageId, entryId: target.entryId },
-      }) as PlanPatch)
-  )).sort(patchOrder);
 }
 
 /**
@@ -580,12 +539,10 @@ function requireAvailableEvidenceRelease(
 function planPackageContentVersion(
   document: ReleaseDocument | undefined,
   entries: readonly Readonly<{ kind: WorkshopTavernPlanSourcePackageV3['entries'][number]['kind'] }>[],
-  patches: readonly PlanPatch[] = [],
+  hasReplacements: boolean,
 ): WorkshopEntryContentVersion {
-  return document?.contentVersion ?? lowestWorkshopEntryContentVersion([
-    ...entries.map(({ kind }) => ({ type: kind })),
-    ...patches.map(({ kind }) => ({ type: kind, operation: 'replace' as const })),
-  ]);
+  return document?.contentVersion ?? (hasReplacements ? 4
+    : lowestWorkshopEntryContentVersion(entries.map(({ kind }) => ({ type: kind }))));
 }
 
 function hydratedReleaseLookup(
@@ -750,6 +707,8 @@ export function createSourcePackages(
     throw new WorkshopTavernApplyPlanFailure('source-evidence-unavailable', evidence === undefined ? undefined : { evidence });
   }
   const installation = input.snapshot.tavern?.installation;
+  const providers = new Set(workshopPreviewLedgerReplacements(input.snapshot).flatMap(({ declarations }) =>
+    declarations.map(({ packageId, version }) => workshopTavernReleaseCoordinateKeyV1(packageId, version))));
   const installedByPackageId = installedPackageLookup(input.snapshot);
 
   for (const installed of installation?.packages ?? []) {
@@ -972,17 +931,16 @@ export function createSourcePackages(
     signedDocument ??= documents.get(workshopTavernReleaseCoordinateKeyV1(release.packageId, release.version))
       ?.document;
     // Only a Ledger-recorded release has installed patches.
-    const patches = exactInstalled === undefined ? [] : ledgerPatches(input.snapshot, release);
+    const provides = exactInstalled !== undefined && providers.has(workshopTavernReleaseCoordinateKeyV1(release.packageId, release.version));
     // The plan schema checks the kinds against the tag when the plan is built.
     packages.push({
       release,
-      contentVersion: planPackageContentVersion(signedDocument, inventory, patches),
+      contentVersion: planPackageContentVersion(signedDocument, inventory, provides),
       entries: inventory.map(({ entryId, kind }) => ({
         entryId,
         kind,
         enabled: sourceEntryEnabled(input, recognized, entryId, kind),
       })),
-      patches,
     } as WorkshopTavernPlanSourcePackageV3);
   }
   // A Ledger release that only patches other entries has no physical entry
@@ -996,17 +954,15 @@ export function createSourcePackages(
       artifactSha256: installed.artifactSha256,
       releaseDocumentSha256: installed.releaseDocumentSha256,
     };
-    const patches = ledgerPatches(input.snapshot, release);
-    if (patches.length === 0) continue;
+    if (!providers.has(workshopTavernReleaseCoordinateKeyV1(release.packageId, release.version))) continue;
     packages.push({
       release,
       contentVersion: planPackageContentVersion(
         documents.get(workshopTavernReleaseCoordinateKeyV1(release.packageId, release.version))?.document,
         [],
-        patches,
+        true,
       ),
       entries: [],
-      patches,
     } as unknown as WorkshopTavernPlanSourcePackageV3);
   }
   return Object.freeze(packages);
@@ -1316,7 +1272,6 @@ function createTargetPackage(
     installationOwnership: proposed.installationOwnership,
     contentVersion: document.contentVersion,
     entries,
-    patches: signedPatches(document),
   } as WorkshopTavernPlanTargetPackageV3;
 }
 
@@ -1430,7 +1385,6 @@ function removalTargetPackages(
           ...entry,
           body: { mode: 'preserve-current' as const },
         })),
-        patches: source.patches,
       } as WorkshopTavernPlanTargetPackageV3;
     }));
 }
@@ -1468,14 +1422,13 @@ function createReplacementLists(
   targetPackages: readonly WorkshopTavernPlanTargetPackageV3[],
 ): PlanReplacementLists {
   const records = workshopPreviewLedgerReplacements(input.snapshot);
-  const releases = input.mode === 'proposal'
-    ? workshopPreviewProposalReplacementReleases(input.proposal, input.evidenceClosure)
-    : workshopPreviewRetainedReleases(input.snapshot, input.evidenceClosure, new Set(input.removePackageIds));
-  const planned = planWorkshopPreviewReplacements({
-    core: input.replacements?.core ?? null,
+  const planned = input.replacements?.planned ?? planWorkshopPreviewReplacements({
+    core: null,
     source: records,
-    releases,
-    restores: input.mode === 'proposal' ? input.replacements?.restores ?? new Set() : new Set(),
+    releases: input.mode === 'proposal'
+      ? workshopPreviewProposalReplacementReleases(input.proposal, input.evidenceClosure)
+      : workshopPreviewRetainedReleases(input.snapshot, input.evidenceClosure, new Set(input.removePackageIds)),
+    restores: new Set(),
   });
   if (planned.status === 'blocked') {
     return replacementRejection(planned.target, 'Workshop Tavern in-place replacement cannot be planned');
@@ -1484,7 +1437,7 @@ function createReplacementLists(
   const targetVersions = new Map(targetPackages.map(({ release }) => [release.packageId, release.version] as const));
   const evidenceKeys = new Set<string>();
   const target = planned.replacements.map((replacement: WorkshopPreviewPlannedReplacement) => {
-    const contentSha256 = hashes.get(workshopPreviewReplacementContentKey(replacement));
+    const contentSha256 = hashes.get(workshopEntryPatchTargetKey(replacement.target));
     if (contentSha256 === undefined) {
       return replacementRejection(replacement.target, 'Workshop Tavern replacement content is not verified');
     }
@@ -1498,7 +1451,6 @@ function createReplacementLists(
     return {
       target: { packageId: replacement.target.packageId, entryId: replacement.target.entryId },
       kind: replacement.kind,
-      ownerVersion: replacement.ownerVersion,
       declarations: replacement.declarations.map(({ packageId, version, entryId }) => ({ packageId, version, entryId })),
       contentSha256,
       write: replacement.write,
@@ -1685,6 +1637,9 @@ export function createWorkshopTavernApplyPlanDraft(
       },
       target: {
         packages: targetPackages,
+        ...(input.mode === 'proposal' && input.binding.status === 'exact'
+          && replacements.target.some(({ target }) => target.packageId === 'daoyuan.core')
+          && { coreVersion: input.binding.coreVersion }),
         cardRegexes: cardChanges.builtinRegexChanges.map((change) => ({
           sourceId: change.sourceId,
           entryId: change.entryId,

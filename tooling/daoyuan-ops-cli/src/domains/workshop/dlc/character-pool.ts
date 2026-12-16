@@ -134,7 +134,7 @@ export default defineOperation(workshopDlcCharacterPoolContract, Effect.fn('ops-
     return current;
   }));
   const targets = yield* step(context, 'read-replacement-targets', Effect.gen(function* () {
-    const list = yield* readReplacementTargets(client, input.draft, { ownerId: owner!, ownerVersion: release.version });
+    const list = yield* readReplacementTargets(client, { ownerId: owner!, ownerVersion: release.version });
     if (list.ownerId !== owner || list.ownerVersion !== release.version) {
       return yield* Effect.fail(failed(`The replacement targets identify ${list.ownerId} ${list.ownerVersion}, not ${owner} ${release.version}`));
     }
@@ -174,9 +174,9 @@ export default defineOperation(workshopDlcCharacterPoolContract, Effect.fn('ops-
   const slots: Plan['slots'][number][] = [];
   for (const slot of plan.slots) {
     const entry = release.entries[slot.slotIndex]!;
-    const command = { expectedRevision: current, target: entry.target, ownerVersion: release.version, patch: entry.patch };
+    const command = { expectedRevision: current, ownerVersion: release.version, entry };
     if (slot.action === 'create') {
-      const created = yield* step(context, `create-slot-${slot.slotIndex}`, createDraftReplacement(client, input.draft, { ...command, type: entry.type }));
+      const created = yield* step(context, `create-slot-${slot.slotIndex}`, createDraftReplacement(client, input.draft, command));
       advance(created);
       slots.push({ ...slot, entryId: created.entryId });
     } else {

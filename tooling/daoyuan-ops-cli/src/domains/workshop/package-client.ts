@@ -27,19 +27,23 @@ const release = z.looseObject({
   relationCounts: z.object({ dependencies: z.number(), conflicts: z.number() }),
   publishedAt: z.string(),
 });
-const packageResponse = envelope(3, z.looseObject({ packageId: z.string(), latestRelease: release.nullable() }));
-const releaseResponse = envelope(3, release);
+const packageResponse = envelope(4, z.looseObject({ packageId: z.string(), latestRelease: release.nullable() }));
+const releaseResponse = envelope(4, release);
 const identity = { packageId: z.string(), version: z.string() };
-const relationsResponse = envelope(1, z.looseObject({
+const relationsResponse = envelope(2, z.looseObject({
   ...identity,
   availability: z.enum(['available', 'yanked']),
-  dependencies: z.array(z.object({ targetId: z.string(), range: z.string() })),
-  conflicts: z.array(z.object({ targetId: z.string(), range: z.string() })),
+  dependencies: z.array(z.object({ targetId: z.string(), range: z.string(), interpretedTargetId: z.string().nullable() })),
+  conflicts: z.array(z.object({ targetId: z.string(), range: z.string(), interpretedTargetId: z.null() })),
+  ineligibleComponentIds: z.array(z.string()),
   truncated: z.boolean(),
 }));
-const entriesResponse = envelope(3, z.looseObject({
+const entriesResponse = envelope(4, z.looseObject({
   ...identity,
-  entries: z.array(z.object({ entryId: z.string(), kind: z.string(), ordinal: z.number(), defaultEnabled: z.boolean() })),
+  entries: z.array(z.discriminatedUnion('operation', [
+    z.object({ operation: z.literal('add'), entryId: z.string(), kind: z.string(), ordinal: z.number(), defaultEnabled: z.boolean() }),
+    z.object({ operation: z.literal('replace'), entryId: z.string(), kind: z.string(), target: z.object({ packageId: z.string(), entryId: z.string() }) }),
+  ])),
 }));
 const readmeResponse = envelope(1, z.looseObject({ ...identity, preview: z.string().nullable(), previewTruncated: z.boolean(), rawUrl: z.string() }));
 // @daoyuan/domain/modal-asset `workshopModalAssetCodecV4`.
@@ -50,10 +54,10 @@ const entryPreviewResponse = envelope(4, z.looseObject({
 }));
 const packagePath = (id: string) => `/workshop/api/registry/packages/${encodeURIComponent(id)}`;
 
-// @daoyuan/registry/domain/contracts `registryTargetsResponseEnvelopeSchemaV1`.
-const targetsResponse = envelope(1, z.object({
+// @daoyuan/registry/domain/contracts `registryTargetsResponseEnvelopeSchema`.
+const targetsResponse = envelope(2, z.object({
   targets: z.array(z.looseObject({
-    kind: z.enum(['component', 'package']), targetId: z.string(),
+    kind: z.enum(['core', 'package']), targetId: z.string(),
     availableVersions: z.array(z.string()), availableVersionsTruncated: z.boolean(),
     knownCoreDependencyPath: z.array(z.looseObject({ declaredById: z.string(), targetId: z.string(), range: z.string() })),
   })),

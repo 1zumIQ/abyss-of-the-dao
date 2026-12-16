@@ -135,11 +135,6 @@ export function analyzeReplacementTargets(nodes: readonly ReplacementTargetNode[
   };
 }
 
-/** Whether a target belongs to the exact card rather than to a package. */
-export function isCoreReplacementTarget(target: WorkshopEntryPatchTarget): boolean {
-  return target.packageId === DAOYUAN_CORE_ID;
-}
-
 /** Recover append order from exact signed relations, independent of plan or selection order. */
 export function replacementLoadOrder(
   coreVersion: string | null,

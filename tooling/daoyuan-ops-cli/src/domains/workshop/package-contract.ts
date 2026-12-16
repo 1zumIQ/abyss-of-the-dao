@@ -44,7 +44,7 @@ export const workshopTargetSearchContract = defineOperationContract({
   summary: 'Search live dependency targets, available versions and their known path to core',
   input: z.strictObject({
     target: targetSchema,
-    query: z.string().trim().min(2).max(256).describe('Component or package ID/name to find'),
+    query: z.string().trim().min(2).max(256).describe('Core or package ID/name to find'),
     all: switchFlag('Read every matching target page'),
   }),
   mutating: false, runsIn: inCli(), timeoutMs: 120_000,

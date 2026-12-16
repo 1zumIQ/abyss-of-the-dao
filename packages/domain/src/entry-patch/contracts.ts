@@ -86,14 +86,20 @@ const valueSchema = z.custom<WorkshopEntryPatchJson>(
  * of its `op` and nothing else, because the signed patch is evaluated as
  * written.
  */
-export const workshopEntryPatchOperationSchema = z.discriminatedUnion('op', [
-  z.strictObject({ op: z.literal('add'), path: pointerSchema, value: valueSchema }),
-  z.strictObject({ op: z.literal('remove'), path: pointerSchema }),
-  z.strictObject({ op: z.literal('replace'), path: pointerSchema, value: valueSchema }),
-  z.strictObject({ op: z.literal('move'), from: pointerSchema, path: pointerSchema }),
-  z.strictObject({ op: z.literal('copy'), from: pointerSchema, path: pointerSchema }),
-  z.strictObject({ op: z.literal('test'), path: pointerSchema, value: valueSchema }),
-]);
+function patchOperation(value: z.ZodType<WorkshopEntryPatchJson>) {
+  return z.discriminatedUnion('op', [
+    z.strictObject({ op: z.literal('add'), path: pointerSchema, value }),
+    z.strictObject({ op: z.literal('remove'), path: pointerSchema }),
+    z.strictObject({ op: z.literal('replace'), path: pointerSchema, value }),
+    z.strictObject({ op: z.literal('move'), from: pointerSchema, path: pointerSchema }),
+    z.strictObject({ op: z.literal('copy'), from: pointerSchema, path: pointerSchema }),
+    z.strictObject({ op: z.literal('test'), path: pointerSchema, value }),
+  ]);
+}
+
+export const workshopEntryPatchOperationSchema = patchOperation(valueSchema);
+// Tool descriptors need a JSON Schema for the input side of the strict value check.
+export const workshopEntryPatchToolOperationSchema = patchOperation(z.json().pipe(valueSchema));
 
 /** The ordered operations of one `replace` entry, evaluated in document order. */
 export const workshopEntryPatchSchema = z.array(workshopEntryPatchOperationSchema)

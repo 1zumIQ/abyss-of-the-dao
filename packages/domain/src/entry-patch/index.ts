@@ -11,6 +11,7 @@ export {
   formatWorkshopEntryPatchPointer,
   parseWorkshopEntryPatchPointer,
   workshopEntryPatchOperationSchema,
+  workshopEntryPatchToolOperationSchema,
   workshopBuiltinEntryIdKind,
   workshopEntryPatchSchema,
   workshopEntryPatchTargetKey,

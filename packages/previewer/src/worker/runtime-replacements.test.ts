@@ -171,13 +171,18 @@ describe('built-in originals from the card originals document', () => {
     expect(removal).toEqual({
       status: 'planned',
       replacements: [{
-        target: loreTarget, kind: 'worldbook', ownerVersion: '5.2.0', declarations: [], content: documentOriginal, write: 'reconcile',
+        target: loreTarget, kind: 'worldbook', declarations: [], content: documentOriginal, write: 'reconcile',
       }],
     });
     if (removal.status !== 'planned') throw new Error('Expected a planned removal');
     expect(await workshopReplacementContentSha256({ target: loreTarget, kind: 'worldbook', content: removal.replacements[0]!.content }))
       .toBe(await workshopReplacementContentSha256({ target: loreTarget, kind: 'worldbook', content: structuredClone(documentOriginal) }));
   });
+});
+
+it('blocks removing the last core patch when the card is unavailable', () => {
+  expect(planWorkshopPreviewReplacements({ core: null, source: ledger('1.0.0'), releases: [], restores: new Set() }))
+    .toMatchObject({ status: 'blocked', target: loreTarget });
 });
 
 describe('a card replaced while patches remain', () => {
@@ -235,7 +240,7 @@ describe('a card replaced while patches remain', () => {
     });
     expect(plan).toMatchObject({
       status: 'planned',
-      replacements: [{ target: loreTarget, ownerVersion: '5.2.0', write: 'reconcile', content: withContent('Patched lore') }],
+      replacements: [{ target: loreTarget, write: 'reconcile', content: withContent('Patched lore') }],
     });
     if (plan.status !== 'planned') throw new Error('Expected a plan');
     // The host derives the same hash from the same verified original and patch.

@@ -6,17 +6,13 @@ import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import {
   lowestWorkshopEntryContentVersion,
   workshopEntryContentVersionHasOperations,
-  type WorkshopEntryContentVersion,
-  type WorkshopEntryKindAt,
+  type WorkshopEntryKind,
 } from '@daoyuan/domain/entry-content';
 import type { WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
 import {
   type TrustedPackageReleaseV2,
   type TrustedPackageV2,
 } from '@daoyuan/domain/resolution/contracts';
-
-/** Kinds of every readable entry-content version. */
-type WorkshopEntryKind = WorkshopEntryKindAt<WorkshopEntryContentVersion>;
 
 export interface WorkshopTrustedPackageCatalogReadPort<Transaction> {
   loadTrustedPackages(transaction: Transaction): Promise<readonly TrustedPackageV2[]>;

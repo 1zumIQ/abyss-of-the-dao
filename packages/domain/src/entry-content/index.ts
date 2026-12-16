@@ -1,14 +1,11 @@
 import { imageSchemaV2 } from '@daoyuan/content/images';
 import {
-  parseWorkshopEntryPatchPointer,
   workshopBuiltinEntryIdKind,
   workshopEntryPatchOperationSchema,
   workshopEntryPatchSchema,
   workshopEntryPatchTargetSchema,
   DAOYUAN_CORE_ID,
   WORKSHOP_ENTRY_PATCH_LIMITS,
-  type WorkshopEntryPatchJson,
-  type WorkshopEntryPatchOperation,
 } from '@daoyuan/domain/entry-patch';
 import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import { z } from 'zod';
@@ -17,6 +14,7 @@ import {
   draftCharacterEntrySchemaV1,
   draftRegexEntrySchemaV1,
   draftScriptEntrySchemaV1,
+  draftSourceImageSchemaV1,
   draftWorldbookEntitySchemaV1,
 } from '@daoyuan/domain/entry-content/draft-content';
 import {
@@ -46,6 +44,8 @@ import {
  * built-in or package entry in place.
  */
 export const WORKSHOP_ENTRY_CONTENT_VERSIONS = Object.freeze([1, 2, 3, 4] as const);
+export type { WorkshopEntryKind };
+export { normalizeDraftEntityContent } from '@daoyuan/domain/entry-content/draft-content';
 export type WorkshopEntryContentVersion = typeof WORKSHOP_ENTRY_CONTENT_VERSIONS[number];
 export const CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION = 4 as const;
 
@@ -709,112 +709,42 @@ export const replacementScriptContentSchema = scriptEntrySchemaV1.extend({
   content: z.string().refine(text => scriptEntrySchemaV1.shape.content.safeParse(text.replaceAll('\r\n', '\n')).success),
 });
 
+const draftPatchImages = z.array(z.union([
+  draftSourceImageSchemaV1,
+  draftSourceImageSchemaV1.omit({ assetId: true }).extend({ url: imageSchemaV2.shape.url }),
+]));
+const authoredPatchImages = z.array(authoredPatchImageSchema);
+const patchedBodies = {
+  draft: {
+    ...draftContentV3,
+    worldbook: draftContentV3.worldbook.extend({ images: draftPatchImages }),
+    character: draftContentV3.character.extend({ images: draftPatchImages }),
+  },
+  authored: {
+    ...publishedContentV3,
+    worldbook: publishedContentV3.worldbook.extend({ images: authoredPatchImages }),
+    character: publishedContentV3.character.extend({ images: authoredPatchImages }),
+  },
+  published: publishedContentV3,
+};
+
 /**
- * The content a target must be after its patches: the published body of its
- * kind. `authored` is that body before publication resolves the declaring
- * package's new assets, so its images may still name an asset. Authoring and
- * review evaluate a patch against `authored`; preview, Tavern preflight and
- * restoration against `published`.
+ * The original's version governs its decoding. Effective content uses the
+ * current patch vocabulary. Draft forms admit incomplete input, submitted
+ * images may name managed assets, and installation requires published URLs.
  */
-export function workshopPatchedEntryContentSchemaAt(
-  version: WorkshopEntryContentVersion,
+export function workshopPatchedEntryContentSchema(
   kind: WorkshopEntryKind,
-  form: 'authored' | 'published',
+  form: keyof typeof patchedBodies,
 ): z.ZodType {
-  const published = workshopPublishedEntrySchemaAt(version, kind);
-  if (kind === 'script') return replacementScriptContentSchema;
-  if (form === 'published' || !WORKSHOP_ENTRY_KIND_FACTS[kind].entity) return published;
-  return (published as typeof publishedWorldbookEntitySchemaV1).extend({ images: z.array(authoredPatchImageSchema) });
+  return kind === 'script' ? replacementScriptContentSchema : patchedBodies[form][kind];
 }
 
-type PatchImage = { [key: string]: WorkshopEntryPatchJson };
-
-function isPatchImage(value: WorkshopEntryPatchJson): value is PatchImage {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-/**
- * The images an operation's value holds, wherever the operation points: at
- * the whole entity, at its image list or at one image. Deeper paths hold an
- * image's own fields, never an image.
- */
-function mapPatchValueImages(
-  path: string,
-  value: WorkshopEntryPatchJson,
-  mapImage: (image: PatchImage) => WorkshopEntryPatchJson,
-): WorkshopEntryPatchJson {
-  const mapList = (list: WorkshopEntryPatchJson): WorkshopEntryPatchJson => (
-    Array.isArray(list) ? list.map((image) => (isPatchImage(image) ? mapImage(image) : image)) : list
-  );
-  const tokens = parseWorkshopEntryPatchPointer(path) ?? [];
-  if (tokens.length === 0) {
-    return isPatchImage(value) && 'images' in value ? { ...value, images: mapList(value.images!) } : value;
-  }
-  if (tokens[0] !== 'images') return value;
-  if (tokens.length === 1) return mapList(value);
-  return tokens.length === 2 && isPatchImage(value) ? mapImage(value) : value;
-}
-
-/**
- * A patch with every image its values hold replaced by `mapImage`. Publication
- * resolves the declaring package's assets to their URLs through it; images
- * that already name a URL are the target's own and pass through unchanged.
- * Only Worldbook and Character content has images.
- */
-export function mapWorkshopEntryPatchImages(
-  patch: readonly WorkshopEntryPatchOperation[],
-  mapImage: (image: Readonly<Record<string, WorkshopEntryPatchJson>>) => WorkshopEntryPatchJson,
-): WorkshopEntryPatchOperation[] {
-  return patch.map((operation) => {
-    if (!('value' in operation)) return operation;
-    const tokens = parseWorkshopEntryPatchPointer(operation.path);
-    const field = tokens?.[2];
-    if (tokens?.length === 3 && tokens[0] === 'images' && (field === 'assetId' || field === 'url')) {
-      const mapped = mapImage({ [field]: operation.value });
-      if (!isPatchImage(mapped)) return operation;
-      const key = 'url' in mapped ? 'url' : field;
-      return { ...operation, path: `/images/${tokens[1]}/${key}`, value: mapped[key]! };
-    }
-    return { ...operation, value: mapPatchValueImages(operation.path, operation.value, mapImage) };
-  });
-}
-
-/** The declaring package's assets that an authored patch names, in document order. */
-export function workshopEntryPatchAssetIds(patch: readonly WorkshopEntryPatchOperation[]): string[] {
-  const assetIds: string[] = [];
-  mapWorkshopEntryPatchImages(patch, (image) => {
-    if (typeof image.assetId === 'string') assetIds.push(image.assetId);
-    return image;
-  });
-  return assetIds;
-}
-
-/**
- * Check provenance on the independently evaluated body, so copies and moves
- * are judged by the resource they retain. Metadata and position may change.
- */
-export function authoredPatchImageFailure(
-  original: WorkshopEntryPatchJson,
-  result: WorkshopEntryPatchJson,
-  patch: readonly WorkshopEntryPatchOperation[],
-  assetIds: ReadonlySet<string>,
-) {
-  if (!isPatchImage(result) || !Array.isArray(result.images)) return null;
-  const originals = isPatchImage(original) && Array.isArray(original.images) ? original.images : [];
-  const urls = new Set(originals.flatMap(image => isPatchImage(image) && typeof image.url === 'string' ? [image.url] : []));
-  for (const [index, image] of result.images.entries()) {
-    const pointer = `/images/${index}`;
-    if (isPatchImage(image) && typeof image.assetId === 'string') {
-      if (!assetIds.has(image.assetId)) return { reason: 'asset-missing', pointer, assetId: image.assetId } as const;
-    } else if (!isPatchImage(image) || typeof image.url !== 'string' || !urls.has(image.url)) {
-      return { reason: 'image-provenance', pointer } as const;
-    }
-  }
-  for (const assetId of workshopEntryPatchAssetIds(patch)) {
-    if (!assetIds.has(assetId)) return { reason: 'asset-missing', pointer: '', assetId } as const;
-  }
-  return null;
-}
+export {
+  authoredPatchImageFailure,
+  mapWorkshopEntryPatchImages,
+  workshopEntryPatchAssetIds,
+} from './patch-images';
 
 /** Current released and Draft entry unions and their types. */
 export const workshopReleasedEntrySchema = workshopEntryUnion(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, 'released');

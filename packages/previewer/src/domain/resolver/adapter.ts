@@ -795,6 +795,7 @@ type SolverAttempt = Readonly<{
   wire: LocalPreviewSolverInputV1;
   output: LocalPreviewSolverOutputV1;
   graphReasons?: readonly LocalPreviewResolutionReasonV1[];
+  packages?: readonly LocalPreviewResolvedPackageSelectionV1[];
 }>;
 
 type SolverRequestBudget = Readonly<{
@@ -928,7 +929,7 @@ async function solveWithAcyclicLoadOrder(
       const resolved = resolvedPackagesAndGraph(compiled, candidate.wire, candidate.output.selections);
       // Cycle exclusions only guide this search; the result keeps the
       // original wire, which still admits the selected assignment.
-      if (resolved.valid) return { wire, output: candidate.output };
+      if (resolved.valid) return { wire, output: candidate.output, packages: resolved.packages };
       graphReasons ??= resolved.graphReasons;
       const cycle = resolved.graphReasons.find(reason => reason.kind === 'dependency-cycle');
       if (!cycle) throw new ResolverAdapterInputError('Selected graph has no valid load order');
@@ -1042,7 +1043,7 @@ export function createLocalPreviewResolverV1(input: Readonly<{
           isCancelled: () => input.isCancelled?.() ?? false,
         },
       );
-      const { output, wire } = solved.attempt;
+      const { output, packages } = solved.attempt;
       if (output.status === 'rejected') {
         // The outcome stays incomplete; the solver's reason is not discarded.
         try {
@@ -1084,11 +1085,11 @@ export function createLocalPreviewResolverV1(input: Readonly<{
         });
       }
 
-      const resolved = resolvedPackagesAndGraph(compiled, wire, output.selections);
+      if (!packages) throw new ResolverAdapterInputError('Resolved attempt omitted its packages');
       return Object.freeze({
         result: localPreviewResolutionResultSchemaV1.parse({
           status: 'resolved',
-          packages: resolved.packages,
+          packages,
           diagnosticCodes: [],
         }),
         reasons: Object.freeze([]),

@@ -176,7 +176,10 @@ export function verifiedTransportFor(
         }
         return fixture;
       }),
-      replacements: selected.patches.map((patch) => {
+      replacements: (selectedPlan.target.packages.some(pkg => pkg === selected) ? selectedPlan.target : selectedPlan.source)
+        .replacements.flatMap(({ declarations, kind }) => declarations.filter(d =>
+          d.packageId === selected.release.packageId && d.version === selected.release.version)
+          .map(d => ({ entryId: d.entryId, kind }))).map((patch) => {
         const fixture = signedPatchFixtures.get(signedEntryKey(selected.release, patch.entryId));
         if (!fixture || fixture.kind !== patch.kind) {
           throw new TypeError('Signed patch fixture is unavailable');
@@ -317,15 +320,9 @@ type CurrentPlanInput = Readonly<{
 export function currentPlan(input: object): WorkshopTavernApplyPlan {
   const plan = input as CurrentPlanInput;
   const tag = <Package extends Readonly<{ entries: readonly Readonly<{ kind: WorkshopEntryKind }>[] }>>(pkg: Package) => {
-    const patches = (pkg as Readonly<{ patches?: readonly Readonly<{ kind: WorkshopEntryKind }>[] }>).patches ?? [];
-    return {
+    return 'contentVersion' in pkg ? pkg : {
       ...pkg,
-      patches,
-      ...('contentVersion' in pkg ? {} : {
-        contentVersion: patches.length > 0
-          ? 4
-          : lowestWorkshopEntryContentVersion(pkg.entries.map(({ kind }) => ({ type: kind }))),
-      }),
+      contentVersion: lowestWorkshopEntryContentVersion(pkg.entries.map(({ kind }) => ({ type: kind }))),
     };
   };
   const side = (state: CurrentPlanInput['source']) => ({
@@ -366,11 +363,10 @@ export function capturedSourcePackages(
         enabled,
       }];
     });
-    const patches = (snapshot.installation?.replacements ?? []).flatMap(({ target, kind, declarations }) => declarations
-      .filter((declaration) => declaration.packageId === pkg.packageId && declaration.version === pkg.version)
-      .map((declaration) => ({ entryId: declaration.entryId, kind, target })));
-    return entries.length === 0 && patches.length === 0 && pkg.entries.length > 0 ? [] : [{
-      patches,
+    const provides = snapshot.installation?.replacements.some(({ declarations }) => declarations
+      .some(d => d.packageId === pkg.packageId && d.version === pkg.version));
+    return entries.length === 0 && !provides && pkg.entries.length > 0 ? [] : [{
+      ...(provides && { contentVersion: 4 }),
       release: {
         packageId: pkg.packageId,
         version: pkg.version,
@@ -401,8 +397,7 @@ export function fixtureRelease(version: string, sha256: string, documentSha256: 
 export function buildPackagePlan(
   snapshot: ReturnType<typeof capturedSnapshot>,
   evidence: WorkshopTavernApplyPlan['evidence'],
-  targetPackages: (Omit<WorkshopTavernApplyPlan['target']['packages'][number], 'contentVersion' | 'patches'>
-    & Readonly<{ patches?: WorkshopTavernApplyPlan['target']['packages'][number]['patches'] }>)[],
+  targetPackages: Omit<WorkshopTavernApplyPlan['target']['packages'][number], 'contentVersion'>[],
   sourcePackages = capturedSourcePackages(snapshot),
 ) {
   return currentPlan({

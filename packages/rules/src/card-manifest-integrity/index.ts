@@ -481,44 +481,10 @@ function validateCharacterPoolTargets(manifest: CardManifestData): void {
   }
 }
 
-function validateCoreStructure(manifest: CardManifestData): void {
-  const entryIds = new Set<string>();
-  for (const { entryId } of manifest.entries) {
-    if (entryIds.has(entryId)) {
-      throw new CardManifestCatalogIntegrityError(`Duplicate managed entry ID: ${entryId}`);
-    }
-    entryIds.add(entryId);
-  }
-  const groupIds = new Set<string>();
-  for (const group of manifest.entryGroups) {
-    if (group.id === DAOYUAN_CORE_ID) {
-      throw new CardManifestCatalogIntegrityError('An Entry Group cannot take the core ID');
-    }
-    if (groupIds.has(group.id)) {
-      throw new CardManifestCatalogIntegrityError(`Duplicate Entry Group ID: ${group.id}`);
-    }
-    groupIds.add(group.id);
-    if (group.memberEntryIds.length === 0) {
-      throw new CardManifestCatalogIntegrityError(`Entry Group ${group.id} has no members`);
-    }
-    const members = new Set<string>();
-    for (const entryId of group.memberEntryIds) {
-      if (!entryIds.has(entryId)) {
-        throw new CardManifestCatalogIntegrityError(`Entry Group ${group.id} names unknown entry ${entryId}`);
-      }
-      if (members.has(entryId)) {
-        throw new CardManifestCatalogIntegrityError(`Entry Group ${group.id} repeats entry ${entryId}`);
-      }
-      members.add(entryId);
-    }
-  }
-}
-
 function validateDecodedCoreTargets(
   manifest: CardManifestData,
   externalNodeInventoryInput: unknown,
 ): CardManifestCoreTargets {
-  validateCoreStructure(manifest);
   validateCharacterPoolTargets(manifest);
   const externalNodes = parseExternalNodes(externalNodeInventoryInput);
   const nodes: readonly CatalogNode[] = [
@@ -592,6 +558,9 @@ export function validatePersistedCardManifestIntegrity(
   }
   if (envelope.schemaVersion === 1) {
     validateDecodedCardManifestCatalogIntegrity(envelope.data, externalNodeInventoryInput);
+    const card = normalizeCardManifest(envelope);
+    validateCharacterPoolTargets(card);
+    return card;
   }
   return validateDecodedCardManifestCoreIntegrity(normalizeCardManifest(envelope), externalNodeInventoryInput);
 }

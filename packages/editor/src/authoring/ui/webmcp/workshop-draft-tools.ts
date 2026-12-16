@@ -28,16 +28,15 @@ import {
   getEntrySource,
   importEntries,
   reorderEntries,
+  updateEntry,
   updateEntryMetadata,
 } from '../api/entries';
 import { getEditorShell } from '../api/editor-shell';
 import { getOpeningPresets, saveOpeningPresets } from '../api/opening-presets';
 import { getReadmeSection } from '../api/readme';
 import {
-  createReplacement,
   getReplacementOriginal,
   listReplacementTargets,
-  updateReplacement,
 } from '../api/replacements';
 import {
   getDraftResolutionPreview,
@@ -91,6 +90,7 @@ const defaultWorkshopDraftToolApi: WorkshopDraftToolApi = {
   getDraftResolutionPreview,
   createEntry,
   importEntries,
+  updateEntry,
   updateEntryMetadata,
   getEntrySource,
   convertEntry,
@@ -98,8 +98,6 @@ const defaultWorkshopDraftToolApi: WorkshopDraftToolApi = {
   reorderEntries,
   getReplacementOriginal,
   listReplacementTargets,
-  createReplacement,
-  updateReplacement,
   renameAsset,
   deleteAsset,
   deleteCover,

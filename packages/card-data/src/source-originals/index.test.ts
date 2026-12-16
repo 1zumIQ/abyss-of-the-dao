@@ -1,10 +1,9 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 
 import {
-  UnsupportedCardCoreVersionError,
   loadPublishedCardCoreSnapshot,
   type PublishedCardCoreSnapshot,
 } from '@daoyuan/card-data/manifests';
@@ -16,8 +15,7 @@ import { catalogDataCardSourcePath } from '@daoyuan/data/paths';
 import type { CardBuiltinEntry } from '@daoyuan/domain/card-manifest';
 import { workshopDymodEntityDisplayNameSchemaV1 } from '@daoyuan/domain/dymod/identity-contracts';
 import {
-  CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
-  workshopPatchedEntryContentSchemaAt,
+  workshopPatchedEntryContentSchema,
 } from '@daoyuan/domain/entry-content';
 import { workshopTavernObservableHashPayloadV1 } from '@daoyuan/domain/tavern';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
@@ -29,7 +27,6 @@ import {
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 
 import {
-  createRegisteredCardSourceOriginalsReader,
   deriveRegisteredCardSourceOriginals,
   type RegisteredCardSourceOriginal,
   type RegisteredCardSourceOriginals,
@@ -120,7 +117,7 @@ describe.each(CARD_MANIFEST_CORE_VERSIONS)('registered card source originals of 
     expect(originals.cardManifestHash).toBe(core.cardManifestHash);
     expect(Object.keys(originals.originals)).toEqual(core.card.entries.map(({ entryId }) => entryId));
     const contentSchemaOf = (kind: CardBuiltinEntry['kind']) => (
-      workshopPatchedEntryContentSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, kind, 'published')
+      workshopPatchedEntryContentSchema(kind, 'published')
     );
     let availableCount = 0;
     for (const entry of core.card.entries) {
@@ -222,43 +219,5 @@ describe('an original that cannot be verified', () => {
     expect(Object.values(originals.originals).every((original) => (
       original.status === 'unavailable' && original.reason === 'source-unavailable'
     ))).toBe(true);
-  });
-});
-
-describe('the registered card source originals reader', () => {
-  it('reads each exact published core once and keeps its verified originals', async () => {
-    const readSource = vi.fn(async (coreVersion: string) => readRegisteredCardSource(coreVersion));
-    const reader = createRegisteredCardSourceOriginalsReader({ readSource });
-
-    const first = await reader.load('5.5.7');
-    expect(first.coreVersion).toBe('5.5.7');
-    expect(first.cardManifestHash).toBe((await loadPublishedCardCoreSnapshot('5.5.7')).cardManifestHash);
-    expect(available(first.original(WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[0].sourceEntryId)))
-      .toMatchObject({ scriptName: expect.any(String) });
-    await expect(reader.load('5.5.7')).resolves.toBe(first);
-    expect(readSource).toHaveBeenCalledTimes(1);
-  });
-
-  it('reports a source it cannot read as unavailable and reads it again next time', async () => {
-    const readSource = vi.fn()
-      .mockRejectedValueOnce(new Error('source storage is unavailable'))
-      .mockImplementation(async (coreVersion: string) => readRegisteredCardSource(coreVersion));
-    const reader = createRegisteredCardSourceOriginalsReader({ readSource });
-
-    const unread = await reader.load('5.6.0');
-    expect(Object.values(unread.originals).every((original) => (
-      original.status === 'unavailable' && original.reason === 'source-unavailable'
-    ))).toBe(true);
-    const read = await reader.load('5.6.0');
-    expect(read.original('daoyuan.worldbook.玄天界介绍')?.status).toBe('available');
-    expect(readSource).toHaveBeenCalledTimes(2);
-  });
-
-  it('rejects a core version that is not published', async () => {
-    const readSource = vi.fn(async () => ({}));
-    const reader = createRegisteredCardSourceOriginalsReader({ readSource });
-
-    await expect(reader.load('5.6')).rejects.toBeInstanceOf(UnsupportedCardCoreVersionError);
-    expect(readSource).not.toHaveBeenCalled();
   });
 });

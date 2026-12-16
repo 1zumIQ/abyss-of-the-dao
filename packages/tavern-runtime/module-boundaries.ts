@@ -52,7 +52,6 @@ export default {
       'monitoring.sentry-collection',
       'monitoring.sentry-error-data',
       'embed.protocol',
-      'rules.tavern-apply',
       'content.images',
       'card-data.character-pools',
       // In-place replacement: the registered card's built-in originals, the
@@ -63,9 +62,12 @@ export default {
       'domain.card-manifest',
       'domain.entry-content',
       'domain.entry-patch',
-      'rules.tavern-projection',
     ],
     'tavern-runtime.controller.kinds': [
+      'schema.canonical-json',
+      'domain.card-manifest',
+      'domain.entry-patch',
+      'crypto.sha256',
       'content.images',
       'domain.entry-content.facts',
       'domain.tavern',

@@ -93,12 +93,7 @@ export function ResourceEntryFields({
       }
       setReplacing(true);
       yield* Effect.gen(function* () {
-        const decoded = yield* Effect.result(portStep(() => file.arrayBuffer()).pipe(
-          Effect.flatMap((buffer) => Effect.try({
-            try: () => new TextDecoder('utf-8', { fatal: true }).decode(buffer),
-            catch: (cause) => cause,
-          })),
-        ));
+        const decoded = yield* Effect.result(readEntryFile(file));
         if (Result.isFailure(decoded)) {
           setReplaceMessage({ messageKey: "resourceentry.replaceFileUnreadable" });
           return;
@@ -251,5 +246,14 @@ function EntrySourceView({ draftId, entryId }: Readonly<{ draftId: string; entry
       ) : null}
       {source.state === 'loaded' ? <pre className="c-mono">{source.json}</pre> : null}
     </details>
+  );
+}
+
+export function readEntryFile(file: File) {
+  return portStep(() => file.arrayBuffer()).pipe(
+    Effect.flatMap(buffer => Effect.try({
+      try: () => new TextDecoder('utf-8', { fatal: true }).decode(buffer),
+      catch: cause => cause,
+    })),
   );
 }

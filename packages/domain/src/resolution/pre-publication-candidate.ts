@@ -331,10 +331,9 @@ function resolvedAttempt(
  * older published release can never make an invalid candidate appear valid.
  */
 export function resolvePrePublicationCandidate(
-  candidateValue: PrePublicationPackageCandidateV1,
+  candidate: PrePublicationPackageCandidateV1,
   snapshot: TrustedCatalogSnapshotDataV2,
 ): PrePublicationCandidateResolutionV1 {
-  const candidate = prePublicationPackageCandidateSchemaV1.parse(candidateValue);
   const catalog = catalogWithCandidate(candidate, snapshot);
   const { packagesById, resolve } = prepareWorkshopCatalog(catalog);
   const attempts = [...catalog.cardManifests]
@@ -359,9 +358,9 @@ export function resolvePrePublicationCandidate(
     attempt.status === 'resolved' ? [attempt.coreVersion] : []
   ));
 
-  return prePublicationCandidateResolutionSchemaV1.parse({
+  return {
     resolvable: compatibleCoreVersions.length > 0,
     compatibleCoreVersions,
     attempts,
-  });
+  };
 }

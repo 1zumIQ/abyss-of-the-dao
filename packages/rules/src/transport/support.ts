@@ -19,7 +19,6 @@ import {
   type WorkshopTavernApplyPlan,
   type WorkshopTavernPlanSourcePackageV3,
   type WorkshopTavernPlanTargetPackageV3,
-  type WorkshopTavernReplacementTargetV1,
   type WorkshopTavernArtifactIdentityV1,
   type WorkshopTavernRegistryIdentityV1,
   type WorkshopTavernRegistrySnapshotTransferV1,
@@ -71,20 +70,13 @@ export { REGISTRY_INDEX_MAX_RELEASES };
 // installs: the physical entries a release adds, and its replacements apart.
 type WorkshopDymodReleaseEntry = WorkshopInstallableEntry<WorkshopAddedEntry<WorkshopReleaseDocument['entries'][string]>>;
 
-/**
- * One `replacements[].declarations` item of the plan target that names this
- * exact release, with the target and kind of the replacement it takes part in.
- */
-export type WorkshopTavernVerifiedPlanDeclaration = Readonly<{
-  entryId: string;
-  kind: string;
-  target: WorkshopTavernReplacementTargetV1;
+type ProviderInventory = Readonly<{
+  declarations: readonly Readonly<{ entryId: string; kind: string; target: WorkshopTavernApplyPlan['target']['replacements'][number]['target'] }>[];
 }>;
 
 export type WorkshopTavernVerifiedPlanSelection = Readonly<{
-  source: WorkshopTavernPlanSourcePackageV3 | null;
-  target: WorkshopTavernPlanTargetPackageV3 | null;
-  declarations: readonly WorkshopTavernVerifiedPlanDeclaration[];
+  source: (WorkshopTavernPlanSourcePackageV3 & ProviderInventory) | null;
+  target: (WorkshopTavernPlanTargetPackageV3 & ProviderInventory) | null;
 }>;
 
 type VerifiedReleaseEntry<Entry extends WorkshopDymodReleaseEntry> = Entry extends unknown
@@ -452,31 +444,34 @@ export function createVerifiedRegistrySnapshot(
 export function createPlanSelections(
   plan: WorkshopTavernApplyPlan,
 ): ReadonlyMap<string, WorkshopTavernVerifiedPlanSelection> {
-  const source = new Map(plan.source.packages.map((pkg) => [
-    releaseKey(pkg.release), pkg,
-  ]));
-  const target = new Map(plan.target.packages.map((pkg) => [
-    releaseKey(pkg.release), pkg,
-  ]));
-  // A declaration names its release by coordinate; the evidence fixes its bytes.
-  const coordinate = (packageId: string, version: string) => `${packageId}\u0000${version}`;
-  const declarations = new Map<string, WorkshopTavernVerifiedPlanDeclaration[]>();
-  for (const replacement of plan.target.replacements) {
-    for (const declaration of replacement.declarations) {
-      const key = coordinate(declaration.packageId, declaration.version);
-      declarations.set(key, [...declarations.get(key) ?? [], Object.freeze({
-        entryId: declaration.entryId,
-        kind: replacement.kind,
-        target: replacement.target,
-      })]);
+  // The wire groups by target. Verification compares each release with its
+  // own signed inventory, independent of the order of unrelated targets.
+  function byRelease<Package extends WorkshopTavernPlanSourcePackageV3 | WorkshopTavernPlanTargetPackageV3>(
+    packages: readonly Package[],
+    replacements: WorkshopTavernApplyPlan['source' | 'target']['replacements'],
+  ) {
+    const providers = new Map<string, ProviderInventory['declarations'][number][]>();
+    for (const { kind, target, declarations } of replacements) {
+      for (const { packageId, version, entryId } of declarations) {
+        const key = `${packageId}\u0000${version}`;
+        const entries = providers.get(key) ?? [];
+        entries.push({ entryId, kind, target });
+        providers.set(key, entries);
+      }
     }
+    return new Map(packages.map(pkg => {
+      const { packageId, version } = pkg.release;
+      const declarations = providers.get(`${packageId}\u0000${version}`) ?? [];
+      return [releaseKey(pkg.release), { ...pkg, declarations }] as const;
+    }));
   }
+  const source = byRelease(plan.source.packages, plan.source.replacements);
+  const target = byRelease(plan.target.packages, plan.target.replacements);
   return new Map(plan.evidence.map((release) => {
     const key = releaseKey(release);
     return [key, Object.freeze({
       source: source.get(key) ?? null,
       target: target.get(key) ?? null,
-      declarations: Object.freeze(declarations.get(coordinate(release.packageId, release.version)) ?? []),
     })];
   }));
 }

@@ -49,9 +49,9 @@ const selectedCardChecks = Effect.fn('data-operations.selected-card-checks')(fun
   });
   if (!card.manifest) return checks;
   // Generated modules load lazily so a stale projection cannot break the other checks.
-  const { loadPublishedCardManifestSnapshot } = yield* portStep(() => import('@daoyuan/card-data/manifests'));
-  checks.push(yield* portStep(() => loadPublishedCardManifestSnapshot(coreVersion)).pipe(Effect.match({
-    onSuccess: ({ manifest, cardManifestHash }): VersionCheck => (manifest.coreVersion === coreVersion && manifest.source.formalName === card.formalName
+  const { loadVerifiedCardCoreSnapshot } = yield* portStep(() => import('@daoyuan/card-data/manifests'));
+  checks.push(yield* portStep(() => loadVerifiedCardCoreSnapshot(coreVersion)).pipe(Effect.match({
+    onSuccess: ({ card: manifest, cardManifestHash }): VersionCheck => (manifest.coreVersion === coreVersion && manifest.source.formalName === card.formalName
       ? { name: 'manifest', status: 'passed', detail: `Manifest ${coreVersion} loads as ${card.formalName} (${cardManifestHash})` }
       : { name: 'manifest', status: 'failed', detail: `Manifest ${coreVersion} does not identify ${card.formalName}` }),
     onFailure: (error): VersionCheck => ({ name: 'manifest', status: 'failed', detail: (error as Error).message }),

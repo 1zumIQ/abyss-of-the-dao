@@ -70,6 +70,9 @@ export default {
       'workshop-governance.identity.domain',
     ],
     'review.ui': [
+      'domain.entry-patch',
+      'schema.canonical-json',
+      'schema.text',
       'content.workshop-identity',
       'domain.resolution',
       'i18n.core',

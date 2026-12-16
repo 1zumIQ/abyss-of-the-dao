@@ -2,17 +2,13 @@ import 'server-only';
 
 import semver from 'semver';
 
-import { authoredPatchImageFailure, workshopPatchedEntryContentSchemaAt } from '@daoyuan/domain/entry-content';
+import { authoredPatchImageFailure, workshopPatchedEntryContentSchema, type WorkshopEntryKind } from '@daoyuan/domain/entry-content';
 import {
   workshopEntryIdentityPointers,
   requiresExactReplacementOwner,
   workshopReplacementEntries,
-  workshopScriptEntrySources,
 } from '@daoyuan/domain/entry-content/facts';
-import type { WorkshopEntryContentVersion, WorkshopEntryKindAt } from '@daoyuan/domain/entry-content';
 
-/** Kinds of every readable entry-content version. */
-type WorkshopEntryKind = WorkshopEntryKindAt<WorkshopEntryContentVersion>;
 import {
   evaluateWorkshopEntryPatch,
   mergeEvaluatedEntryPatches,
@@ -295,7 +291,7 @@ function analyzeReplacement(
     original: original.content,
     patch: entry.patch,
     identityPointers: workshopEntryIdentityPointers(kind),
-    contentSchema: workshopPatchedEntryContentSchemaAt(input.draft.data.contentVersion, kind, 'authored'),
+    contentSchema: workshopPatchedEntryContentSchema(kind, 'authored'),
   });
   if (!evaluation.ok) return {
     ...base, evaluation: null, findings: patchFailureFindings(entryId, target, owner.version, evaluation.failure),
@@ -382,7 +378,7 @@ function mergeReplacements(
         content: evaluation!.content,
       })),
       identityPointers: workshopEntryIdentityPointers(first.kind),
-      contentSchema: workshopPatchedEntryContentSchemaAt(input.draft.data.contentVersion, first.kind, 'authored'),
+      contentSchema: workshopPatchedEntryContentSchema(first.kind, 'authored'),
     });
     const at = `${targetName(first.target)} at ${ownerVersion}`;
     if (result.status === 'merged') {
@@ -440,38 +436,4 @@ export function analyzeSubmissionReplacements(
   const analysis = Object.freeze({ replacements, ...mergeReplacements(input, replacements) });
   if (reusable) frozenAnalyses.set(input, analysis);
   return analysis;
-}
-
-export class WorkshopReplacementSourceUnavailableError extends TypeError {
-  override readonly name = 'WorkshopReplacementSourceUnavailableError';
-}
-
-/**
- * Each script entry's reviewed code, sorted by entry ID, as Script Review
- * analyses it: an addition's own code, and for a script replacement the code
- * of its patched target at the highest owner version it was checked against.
- * A replacement whose patched result is unavailable cannot be submitted (the
- * replacement rule blocks it), so asking for its source throws.
- */
-export function workshopSubmissionScriptEntrySources(
-  input: WorkshopValidationRuleInput,
-): readonly Readonly<{ entryId: string; content: string }>[] {
-  const analysis = analyzeSubmissionReplacements(input);
-  const entries = input.draft.data.entries;
-  return workshopScriptEntrySources(
-    entries as Parameters<typeof workshopScriptEntrySources>[0],
-    (entryId) => {
-      const replacement = analysis.replacements.find((candidate) => candidate.entryId === entryId);
-      const content = replacement?.evaluation?.content;
-      const code = typeof content === 'object' && content !== null && !Array.isArray(content)
-        ? content.content
-        : undefined;
-      if (typeof code !== 'string') {
-        throw new WorkshopReplacementSourceUnavailableError(
-          `Script replacement ${entryId} has no checked patched result`,
-        );
-      }
-      return code;
-    },
-  );
 }
