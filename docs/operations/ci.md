@@ -289,9 +289,10 @@ browser and runs the tests, which still enforce their own limits.
 Routing and layout distribute
 cases from the same file across workers, including the 38 parity cases.
 Two browsers per Wiki server leave resources for compilation and hydration.
-Full CI records Playwright traces on the first retry, keeping snapshot
-collection off the normal path through the 1,024-control keyboard test.
-Without retries the Wiki configuration retains traces on failure.
+In Full CI, Wiki, Editor & Previewer and Capabilities record Playwright
+traces on the first retry. Passing tests avoid collecting DOM snapshots
+during keyboard navigation, repeated page loads and CPU-throttled
+interactions. Without retries, these suites retain traces on failure.
 Each job's arguments are part of its Turbo hash. In the
 [original Capabilities job](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49716460658/job/153149817457),
 Editor started 199 seconds into a 356-second job. Editor & Previewer now

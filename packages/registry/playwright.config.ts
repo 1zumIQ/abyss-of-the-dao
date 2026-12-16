@@ -23,5 +23,4 @@ export default defineConfig({
     { name: 'chromium', grepInvert: performanceBudget, use: { ...devices['Desktop Chrome'] } },
   ],
   reporter: 'line',
-  use: { trace: 'retain-on-failure' },
 });
