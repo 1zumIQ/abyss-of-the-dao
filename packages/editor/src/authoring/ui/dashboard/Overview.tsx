@@ -5,6 +5,7 @@ import { memo } from 'react';
 import type {
   WorkshopAuthoringDashboardV1,
 } from '@daoyuan/editor/authoring/domain';
+import type { WorkshopAuthoringDashboardPageV1 } from '@daoyuan/editor/authoring/domain/dashboard-page';
 
 import {
   StatIcon,
@@ -16,24 +17,25 @@ export type DashboardStatFilter = 'owned' | 'dlc' | 'drafts' | 'review' | 'publi
 
 export interface OverviewProps {
   activeStat: DashboardStatFilter | null;
-  dashboard: WorkshopAuthoringDashboardV1;
-  modCount: number;
+  /** Null while another ownership scope's counts load. */
+  counts: WorkshopAuthoringDashboardPageV1['counts'] | null;
+  usage: WorkshopAuthoringDashboardV1['usage'];
   onToggleStat: (stat: DashboardStatFilter) => void;
 }
 
 export const Overview = memo(function Overview({
   activeStat,
-  dashboard,
-  modCount,
+  counts,
+  usage,
   onToggleStat,
 }: OverviewProps) {
   const translateCopy = useTranslations(messages);
-  const items: readonly { key: DashboardStatFilter; label: string; icon: StatIconName; count: number }[] = [
-    { key: 'owned', label: 'MOD', icon: 'layers', count: modCount },
-    { key: 'dlc', label: 'DLC', icon: 'puzzle', count: dashboard.counts.manageableDlcCount },
-    { key: 'drafts', label: translateCopy('dashboardStatItems.drafting'), icon: 'file', count: dashboard.counts.mutableDraftCount },
-    { key: 'review', label: translateCopy('dashboardStatItems.inReview'), icon: 'clock', count: dashboard.counts.pendingReviewCount },
-    { key: 'published', label: translateCopy('dashboardStatItems.published'), icon: 'check', count: dashboard.counts.publishedPackageCount },
+  const items: readonly { key: DashboardStatFilter; label: string; icon: StatIconName; count: number | undefined }[] = [
+    { key: 'owned', label: 'MOD', icon: 'layers', count: counts?.modCount },
+    { key: 'dlc', label: 'DLC', icon: 'puzzle', count: counts?.manageableDlcCount },
+    { key: 'drafts', label: translateCopy('dashboardStatItems.drafting'), icon: 'file', count: counts?.mutableDraftCount },
+    { key: 'review', label: translateCopy('dashboardStatItems.inReview'), icon: 'clock', count: counts?.pendingReviewCount },
+    { key: 'published', label: translateCopy('dashboardStatItems.published'), icon: 'check', count: counts?.publishedPackageCount },
   ];
   return (
     <section className="c-dashboard-overview" aria-label={translateCopy("dashboardoverview.creationOverviewAndUsage")}>
@@ -41,6 +43,7 @@ export const Overview = memo(function Overview({
         className="c-dashboard-overview__stats"
         role="group"
         aria-label={translateCopy("dashboardoverview.selectAStatisticToFilterYourWorks")}
+        aria-busy={counts === null}
       >
         {items.map((item) => (
           <button
@@ -57,7 +60,7 @@ export const Overview = memo(function Overview({
             />
             <span className="c-dashboard-overview__stat-label">{item.label}</span>
             <strong className="c-dashboard-overview__stat-value">
-              {item.count}
+              {item.count ?? '–'}
             </strong>
           </button>
         ))}
@@ -67,18 +70,18 @@ export const Overview = memo(function Overview({
         <QuotaMeter
           compact
           label={translateCopy("dashboardoverview.unpublishedContent")}
-          usedBytes={dashboard.usage.unpublishedContentBytes}
-          quotaBytes={dashboard.usage.unpublishedContentQuotaBytes}
+          usedBytes={usage.unpublishedContentBytes}
+          quotaBytes={usage.unpublishedContentQuotaBytes}
           detail={translateCopy("dashboardoverview.includesDraftsAndContentInReviewPublishingOrFailed")}
         />
         <QuotaMeter
           compact
           label={translateCopy("dashboardoverview.assetStorage")}
-          usedBytes={dashboard.usage.privateBlobUsedBytes}
-          quotaBytes={dashboard.usage.privateBlobQuotaBytes}
+          usedBytes={usage.privateBlobUsedBytes}
+          quotaBytes={usage.privateBlobQuotaBytes}
           breakdown={[
-            { label: translateCopy("dashboardoverview.savedAssets"), bytes: dashboard.usage.unpublishedPrivateBlobBytes },
-            { label: translateCopy("dashboardoverview.reservedUploadSpace"), bytes: dashboard.usage.privateBlobReservedBytes },
+            { label: translateCopy("dashboardoverview.savedAssets"), bytes: usage.unpublishedPrivateBlobBytes },
+            { label: translateCopy("dashboardoverview.reservedUploadSpace"), bytes: usage.privateBlobReservedBytes },
           ]}
           detail={translateCopy("dashboardoverview.assetStorageQuotaDescription")}
         />

@@ -1,9 +1,9 @@
 /** @vitest-environment jsdom */
 import type { BrowserAuthFacade, BrowserAuthSnapshot } from '@daoyuan/auth/browser';
 import { translate } from '@daoyuan/i18n/core';
-import { WorkshopDataProvider } from '@daoyuan/workshop-client/data';
+import { DataScopeBridge } from '@daoyuan/workshop-client/shell/DataScopeBridge';
 import { WorkshopBrowserAuthProvider } from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { NuqsTestingAdapter, type OnUrlUpdateFunction } from 'nuqs/adapters/testing';
 import type { ComponentProps } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -48,6 +48,7 @@ function page(
   return {
     ...result,
     permissions: { canCreateMod: true, canCreateDlc: true },
+    counts: { ...result.counts, mutableDraftCount: 3 },
     query,
     packages: [{
       packageRecordId: '019b1022-8a8e-7a86-96e8-3d458ac39003',
@@ -67,6 +68,9 @@ const ssrMine: AuthoringDashboardInitialState = { kind: 'ready', sessionKey, das
 /** In-memory dashboard API: each ownership scope has one work; reads can be held or refused. */
 function createDashboardServer() {
   const names = { mine: 'My refreshed MOD', others: 'Other author MOD' };
+  const name = (ownership: 'mine' | 'others') => auth.snapshot.session?.sessionKey === sessionKey
+    ? names[ownership]
+    : `${auth.snapshot.session?.sessionKey}: ${names[ownership]}`;
   /** The query parameters of every read, as the browser sent them. */
   const reads: Record<string, string>[] = [];
   const holds = new Map<'mine' | 'others', Promise<void>>();
@@ -81,7 +85,7 @@ function createDashboardServer() {
     reads.push(parameters);
     const query = workshopAuthoringDashboardQuerySchemaV1.parse(parameters);
     const response = refusal === null
-      ? Response.json({ schemaVersion: 1, data: page(query, names[query.ownership]) })
+      ? Response.json({ schemaVersion: 1, data: page(query, name(query.ownership)) })
       : Response.json({ schemaVersion: 1, data: { code: 'FORBIDDEN', message: 'Access revoked' } }, { status: refusal });
     const hold = holds.get(query.ownership);
     if (hold) {
@@ -104,24 +108,39 @@ function createDashboardServer() {
   };
 }
 
-/** An auth facade reporting one signed-in session. */
+const sessionSnapshot = (key: string): BrowserAuthSnapshot => ({
+  status: 'authenticated',
+  sessionRevision: 1,
+  consumerAuthorizations: [],
+  flow: { generation: 0, phase: 'idle' },
+  session: { sessionKey: key } as NonNullable<BrowserAuthSnapshot['session']>,
+});
+
+/** The signed-in session the auth facade reports; `signInAs` replaces it. */
+const auth = {
+  snapshot: sessionSnapshot(sessionKey),
+  listeners: new Set<() => void>(),
+  signInAs(key: string) {
+    act(() => {
+      auth.snapshot = sessionSnapshot(key);
+      for (const listener of auth.listeners) listener();
+    });
+  },
+};
+
 function signedInFacade(): BrowserAuthFacade {
-  const snapshot: BrowserAuthSnapshot = {
-    status: 'authenticated',
-    sessionRevision: 1,
-    consumerAuthorizations: [],
-    flow: { generation: 0, phase: 'idle' },
-    session: { sessionKey } as NonNullable<BrowserAuthSnapshot['session']>,
-  };
   return {
     start: () => undefined,
     stop: () => undefined,
     setSurface: () => undefined,
     loadSession: async () => ({ kind: 'authenticated' }),
-    subscribe: () => () => undefined,
+    subscribe: (listener: () => void) => {
+      auth.listeners.add(listener);
+      return () => auth.listeners.delete(listener);
+    },
     subscribeLoginResults: () => () => undefined,
     subscribeSessionChanges: () => () => undefined,
-    getSnapshot: () => snapshot,
+    getSnapshot: () => auth.snapshot,
   } as unknown as BrowserAuthFacade;
 }
 
@@ -135,19 +154,22 @@ function mount(
   // URL update while notifying the mounted dashboard.
   return render(<NuqsTestingAdapter hasMemory resetUrlUpdateQueueOnMount={false} searchParams={url.searchParams} onUrlUpdate={url.onUrlUpdate}>
     <WorkshopBrowserAuthProvider createFacade={signedInFacade}>
-      <WorkshopDataProvider>
+      <DataScopeBridge>
         <AuthoringDashboardData initial={initial} />
-      </WorkshopDataProvider>
+      </DataScopeBridge>
     </WorkshopBrowserAuthProvider>
   </NuqsTestingAdapter>);
 }
 
+const stats = () => screen.getByRole('group', { name: t('dashboardoverview.selectAStatisticToFilterYourWorks') });
 const newWork = () => screen.getByRole('button', { name: t('dashboardcreateaction.newWork') });
 const switchTo = (key: 'authoringdashboard.otherAuthors' | 'authoringdashboard.myWorks') => {
   fireEvent.click(screen.getByRole('button', { name: t(key) }));
 };
 
 beforeEach(() => {
+  auth.snapshot = sessionSnapshot(sessionKey);
+  auth.listeners.clear();
   server = createDashboardServer();
   vi.stubGlobal('fetch', server.fetch);
 });
@@ -164,7 +186,7 @@ describe('Dashboard query changes with the real SWR cache', () => {
     expect(server.reads).toEqual([]);
   });
 
-  it('hides the previous ownership rows and pauses creation until the new scope loads', async () => {
+  it('hides the previous ownership rows and counts until the new scope loads', async () => {
     const release = server.hold('others');
     mount(ssrMine);
     await screen.findByRole('heading', { name: 'My SSR MOD' });
@@ -172,11 +194,52 @@ describe('Dashboard query changes with the real SWR cache', () => {
     switchTo('authoringdashboard.otherAuthors');
 
     expect(screen.queryByRole('heading', { name: 'My SSR MOD' })).not.toBeInTheDocument();
-    expect(newWork()).toBeDisabled();
+    expect(stats()).toHaveAttribute('aria-busy', 'true');
+    expect(within(stats()).getByRole('button', { name: /^Drafting/u })).not.toHaveTextContent('3');
 
     await release();
     expect(await screen.findByRole('heading', { name: 'Other author MOD' })).toBeInTheDocument();
-    await waitFor(() => expect(newWork()).toBeEnabled());
+    expect(stats()).toHaveAttribute('aria-busy', 'false');
+  });
+
+  it('keeps counts and creation while a same-scope filter loads', async () => {
+    const release = server.hold('mine');
+    mount(ssrMine);
+    await screen.findByRole('heading', { name: 'My SSR MOD' });
+
+    fireEvent.click(within(stats()).getByRole('button', { name: /^Drafting/u }));
+
+    expect(await screen.findByText(t('authoringdashboarddata.loadingYourWorks'))).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'My SSR MOD' })).not.toBeInTheDocument();
+    expect(within(stats()).getByRole('button', { name: /^Drafting/u })).toHaveTextContent('3');
+    expect(newWork()).toBeEnabled();
+
+    await release();
+    expect(await screen.findByRole('heading', { name: 'My refreshed MOD' })).toBeInTheDocument();
+  });
+
+  it('never shows the previous session’s rows after another account signs in', async () => {
+    const release = server.hold('mine');
+    mount(ssrMine);
+    await screen.findByRole('heading', { name: 'My SSR MOD' });
+
+    auth.signInAs('other-session');
+
+    expect(screen.queryByRole('heading', { name: 'My SSR MOD' })).not.toBeInTheDocument();
+    await release();
+    expect(await screen.findByRole('heading', { name: 'other-session: My refreshed MOD' })).toBeInTheDocument();
+  });
+
+  it('reads equivalent searches once', async () => {
+    mount(ssrMine, { searchParams: '?query=%20Cafe%CC%81' });
+    await screen.findByRole('heading', { name: 'My refreshed MOD' });
+
+    fireEvent.change(screen.getByRole('searchbox', { name: t('authoringdashboard.searchWorks') }), {
+      target: { value: 'Caf\u00e9 ' },
+    });
+    await act(() => new Promise((resolve) => { setTimeout(resolve, 300); }));
+
+    expect(server.reads).toEqual([expect.objectContaining({ query: 'Caf\u00e9' })]);
   });
 
   it('returns from other authors to a fresh page of the author’s own works', async () => {

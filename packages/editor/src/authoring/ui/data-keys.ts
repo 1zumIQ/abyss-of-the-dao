@@ -1,4 +1,7 @@
-import type { WorkshopAuthoringDashboardQueryV1 } from '@daoyuan/editor/authoring/domain/dashboard-page';
+import {
+  AUTHORING_DASHBOARD_QUERY_FIELDS,
+  type WorkshopAuthoringDashboardQueryV1,
+} from '@daoyuan/editor/authoring/domain/dashboard-page';
 
 /**
  * Authoring SWR keys describe resource identity only. Authentication
@@ -11,14 +14,7 @@ export const authoringDataKeys = Object.freeze({
       'workshop-data',
       'authoring',
       'dashboard-page',
-      query.ownership,
-      query.query,
-      query.type,
-      query.stage,
-      query.sort,
-      query.stat,
-      query.offset,
-      query.limit,
+      ...AUTHORING_DASHBOARD_QUERY_FIELDS.map((field) => query[field]),
     ] as const
   ),
   validationRun: (draftId: string, validationRunId: string) => (
