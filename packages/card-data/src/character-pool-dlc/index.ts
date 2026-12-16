@@ -1,17 +1,11 @@
 import {
   lowestWorkshopEntryContentVersion,
-  workshopReplacementEntrySchema,
   type WorkshopEntryContentVersion,
 } from '@daoyuan/domain/entry-content';
 import {
   DAOYUAN_CORE_ID,
   type WorkshopEntryPatchOperation,
 } from '@daoyuan/domain/entry-patch';
-import {
-  packageVersionSchema,
-  semverRangeSchema,
-} from '@daoyuan/domain/mod-content/manifest';
-import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   workshopCharacterPoolSlotPatch,
@@ -49,8 +43,6 @@ export type WorkshopCharacterPoolDlcRelease = Readonly<{
   entries: readonly WorkshopCharacterPoolDlcReplacement[];
 }>;
 
-const regexReplacementSchema = workshopReplacementEntrySchema('regex', 'released');
-
 function isCharacterPoolDlcCoreVersion(coreVersion: string): coreVersion is WorkshopCharacterPoolDlcCoreVersion {
   return (coreVersions as readonly string[]).includes(coreVersion);
 }
@@ -77,7 +69,6 @@ export function buildWorkshopCharacterPoolDlcRelease(coreVersion: string): Works
       target: { packageId: DAOYUAN_CORE_ID, entryId: sourceEntryId },
       patch: workshopCharacterPoolSlotPatch(coreVersion, slotIndex).map((operation) => ({ ...operation })),
     } as const;
-    regexReplacementSchema.parse(entry);
     return Object.freeze({
       ...entry,
       target: Object.freeze(entry.target),
@@ -85,10 +76,10 @@ export function buildWorkshopCharacterPoolDlcRelease(coreVersion: string): Works
     });
   });
   const release = {
-    packageId: packageIdSchemaV1.parse(dlcPackageId) as typeof dlcPackageId,
-    version: packageVersionSchema.parse(coreVersion) as WorkshopCharacterPoolDlcCoreVersion,
+    packageId: dlcPackageId,
+    version: coreVersion,
     contentVersion: lowestWorkshopEntryContentVersion(entries),
-    dependencies: Object.freeze({ [DAOYUAN_CORE_ID]: semverRangeSchema.parse(coreVersion) as typeof coreVersion }),
+    dependencies: Object.freeze({ [DAOYUAN_CORE_ID]: coreVersion }),
     conflicts: Object.freeze({}),
     entries: Object.freeze(entries),
   };

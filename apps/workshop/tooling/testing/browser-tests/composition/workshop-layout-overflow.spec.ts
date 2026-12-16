@@ -368,7 +368,8 @@ for (const width of [390, 1280]) {
       });
       const target = relations.getByRole('term');
       const version = relations.getByRole('definition');
-      await expect(target).toHaveText(dependency.targetId);
+      await expect(target.getByRole('code')).toHaveText(dependency.targetId);
+      if (range === 'short') await expect(target.getByText(display('relationspanel.historicalCardComponent'))).toBeVisible();
       await expect(version).toHaveText(dependency.range);
       // A description list groups each term with its definition; that group is the row.
       const row = target.locator('xpath=parent::div');

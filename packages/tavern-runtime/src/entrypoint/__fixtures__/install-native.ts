@@ -112,10 +112,6 @@ export function createInstallHarness(sourceWindow: () => Window, input: unknown,
           if (enabled === undefined) throw new Error('Installed entry has no native readback');
           return { entryId: entry.entryId, kind: entry.kind, enabled };
         }),
-        // The Ledger records each package's patches with the target they replace.
-        patches: installedReplacements.flatMap(({ target, kind, declarations }) => declarations
-          .filter(declaration => declaration.packageId === pkg.packageId && declaration.version === pkg.version)
-          .map(declaration => ({ entryId: declaration.entryId, kind, target }))),
       })) ?? [];
       const selected = fixture.packages.filter(pkg => installed || pkg.kind === 'regular');
       const creator = fixture.packages.find(pkg => pkg.kind === 'creator')!;
@@ -124,14 +120,13 @@ export function createInstallHarness(sourceWindow: () => Window, input: unknown,
         evidence: installed ? selected.map(pkg => pkg.release) : [],
         source: { packages: sourcePackages, cardRegexes: [], primaryWorldbooks: [], cardScripts: [],
           replacements: installedReplacements.map(({ target, kind, ownerVersion, declarations }) => ({ target, kind, ownerVersion, declarations })) },
-        target: { packages: selected.map(pkg => ({
+        target: { coreVersion: version, packages: selected.map(pkg => ({
           release: { packageId: pkg.release.packageId, version: pkg.release.version, artifactSha256: pkg.release.artifact.sha256, releaseDocumentSha256: pkg.release.releaseDocumentSha256 }, installationOwnership: 'manual',
           contentVersion: pkg.contentVersion,
           entries: pkg.kind === 'creator' ? [] : [{ entryId: pkg.entryId, kind: 'worldbook', enabled: true, body: { mode: installed ? 'restore-signed' : 'preserve-current' } }],
-          patches: pkg.kind === 'creator' ? [{ entryId: pkg.entryId, kind: 'regex', target: fixture.target }] : [],
         })), cardRegexes: [], primaryWorldbooks: [], cardScripts: [], replacements: [{
           // The card's exact core version owns the built-in creator.
-          target: fixture.target, kind: 'regex', ownerVersion: version,
+          target: fixture.target, kind: 'regex',
           declarations: installed ? [{ packageId: creator.release.packageId, version: creator.release.version, entryId: creator.entryId }] : [],
           contentSha256: (installed ? resolution.installed : resolution.restored).contentSha256, write: 'reconcile',
         }] },

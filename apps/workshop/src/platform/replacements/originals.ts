@@ -1,3 +1,4 @@
+import type { WorkshopEntryKind } from '@daoyuan/domain/entry-content';
 import 'server-only';
 
 import * as Effect from 'effect/Effect';
@@ -8,7 +9,6 @@ import {
   workshopEntryLabel,
   type WorkshopEntryFactSource,
 } from '@daoyuan/domain/entry-content/facts';
-import type { WorkshopEntryKind } from '@daoyuan/domain/entry-content/kinds';
 import {
   DAOYUAN_CORE_ID,
   type WorkshopEntryPatchJson,
@@ -76,7 +76,7 @@ export type WorkshopReplacementOriginalReader = Readonly<{
   read(input: Readonly<{
     target: WorkshopEntryPatchTarget;
     ownerVersion: string;
-    releases: WorkshopReplacementReleaseScope;
+    releases?: WorkshopReplacementReleaseScope;
   }>): Promise<WorkshopReplacementOriginalResult>;
   /** The additions of one exact owner version; a package's in key order, the core's in manifest order. */
   listTargets(input: Readonly<{ ownerId: string; ownerVersion: string }>): Promise<WorkshopReplacementTargetsResult>;
@@ -98,16 +98,10 @@ const readCoreOriginal = Effect.fn('workshop.replacement-originals.read-core')(f
   target: WorkshopEntryPatchTarget,
   ownerVersion: string,
 ): Effect.fn.Return<WorkshopReplacementOriginalResult, unknown> {
-  const entries = yield* portStep(() => sources.listCoreEntries(ownerVersion));
-  if (entries === null) return unavailable('owner-version-unavailable', `Core ${ownerVersion} is not a published card version`);
-  const entry = entries.find(({ entryId }) => entryId === target.entryId);
-  if (entry === undefined) return unavailable('target-missing', `${targetName(target, ownerVersion)} does not exist`);
   const original = yield* portStep(() => sources.readCoreOriginal({ coreVersion: ownerVersion, entryId: target.entryId }));
   if (original.status === 'unavailable') {
+    if (original.reason === 'entry-missing') return unavailable('target-missing', targetName(target, ownerVersion));
     return unavailable('owner-version-unavailable', `${targetName(target, ownerVersion)} has no verified original: ${original.reason}`);
-  }
-  if (original.kind !== entry.kind) {
-    return unavailable('owner-version-unavailable', `${targetName(target, ownerVersion)} source is not a ${entry.kind} entry`);
   }
   return Object.freeze({ status: 'available', kind: original.kind, ownerVersion, content: original.content });
 });
@@ -170,7 +164,7 @@ export function createWorkshopReplacementOriginalReader(
   sources: WorkshopReplacementOriginalSources,
 ): WorkshopReplacementOriginalReader {
   return Object.freeze({
-    read: promiseFunction(({ target, ownerVersion, releases }: Parameters<WorkshopReplacementOriginalReader['read']>[0]) => (
+    read: promiseFunction(({ target, ownerVersion, releases = 'available' }: Parameters<WorkshopReplacementOriginalReader['read']>[0]) => (
       target.packageId === DAOYUAN_CORE_ID
         ? readCoreOriginal(sources, target, ownerVersion)
         : readPackageOriginal(sources, target, ownerVersion, releases)

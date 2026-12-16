@@ -5,11 +5,7 @@ import {
   scopeRule,
   type RuleBinding,
 } from '@daoyuan/rule-engine/engine';
-import type { WorkshopDraftAddedEntry } from '@daoyuan/domain/entry-content';
-import type { WorkshopEntryContentVersion, WorkshopEntryKindAt } from '@daoyuan/domain/entry-content';
-
-/** Kinds of every readable entry-content version. */
-type WorkshopEntryKind = WorkshopEntryKindAt<WorkshopEntryContentVersion>;
+import type { WorkshopDraftAddedEntry, WorkshopEntryKind } from '@daoyuan/domain/entry-content';
 
 import { rulesEntryKind, type AuthoringEntryFinding } from './kinds';
 
@@ -26,7 +22,7 @@ export {
  * The addition the entry rules judge for a replacement's patched result, so
  * that a patch is held to the content rules of the entry it produces. Pass
  * only content that already passed the kind's patched-content schema
- * (`workshopPatchedEntryContentSchemaAt`); identity fields, including the
+ * (`workshopPatchedEntryContentSchema`); identity fields, including the
  * name, are the target's and cannot be changed by the patch.
  */
 export function patchedEntryAsAddition(kind: WorkshopEntryKind, content: unknown): WorkshopDraftAddedEntry {

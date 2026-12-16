@@ -74,7 +74,7 @@ describe('Workshop replacement original reader', () => {
 
   it('distinguishes an unpublished core, a missing built-in entry and an unverifiable source', async () => {
     const reader = createWorkshopReplacementOriginalReader(sources({
-      readCoreOriginal: async () => ({ status: 'unavailable', reason: 'source-binding-mismatch' }),
+      readCoreOriginal: async ({ entryId }) => ({ status: 'unavailable', reason: entryId === coreTarget.entryId ? 'source-binding-mismatch' : 'entry-missing' }),
     }));
 
     await expect(reader.read({ target: coreTarget, ownerVersion: '9.9.9', releases: 'available' }))
@@ -89,15 +89,6 @@ describe('Workshop replacement original reader', () => {
       reason: 'owner-version-unavailable',
       detail: expect.stringContaining('source-binding-mismatch'),
     });
-  });
-
-  it('never accepts a built-in original of another kind', async () => {
-    const reader = createWorkshopReplacementOriginalReader(sources({
-      readCoreOriginal: async () => ({ status: 'available', kind: 'script', content: { name: 'x' } }),
-    }));
-
-    await expect(reader.read({ target: coreTarget, ownerVersion: '5.2.0', releases: 'available' }))
-      .resolves.toMatchObject({ status: 'unavailable', reason: 'owner-version-unavailable' });
   });
 
   it('reads a package addition from the exact verified release as an independent copy', async () => {

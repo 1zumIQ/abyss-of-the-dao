@@ -2,13 +2,13 @@
 import { z } from 'zod';
 
 import {
-  draftReplacementPatch,
   evaluateDraftReplacement,
   type DraftReplacementOriginal,
 } from '@daoyuan/editor/domain/entry-replacements';
-import { isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
+import { isWorkshopEntityEntryKind, isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
 import {
-  workshopEntryPatchOperationSchema,
+  generateWorkshopEntryPatch,
+  workshopEntryPatchToolOperationSchema,
   workshopEntryPatchTargetSchema,
   WORKSHOP_ENTRY_PATCH_LIMITS,
   type WorkshopEntryPatchJson,
@@ -58,32 +58,9 @@ export const replacementInspectViews = [
 const editedSchema = z.json().describe(
   "The complete edited content of the target, in the shape view=replacement returns as original. Identifying fields (names, Worldbook UID and comment, Regex ID and script name) keep the original's values. New images name this draft's assets by assetId.",
 );
-/** RFC 6902 operations as a tool contract states them; the signed operation schema checks them on use. */
-const pointerInputSchema = z.string().describe("JSON Pointer into the original entry content.");
-const patchOperationInputSchema = z.discriminatedUnion('op', [
-  z.strictObject({ op: z.literal('add'), path: pointerInputSchema, value: z.json() }),
-  z.strictObject({ op: z.literal('remove'), path: pointerInputSchema }),
-  z.strictObject({ op: z.literal('replace'), path: pointerInputSchema, value: z.json() }),
-  z.strictObject({ op: z.literal('move'), from: pointerInputSchema, path: pointerInputSchema }),
-  z.strictObject({ op: z.literal('copy'), from: pointerInputSchema, path: pointerInputSchema }),
-  z.strictObject({ op: z.literal('test'), path: pointerInputSchema, value: z.json() }),
-]);
-const patchSchema = z.array(patchOperationInputSchema)
+const patchSchema = z.array(workshopEntryPatchToolOperationSchema)
   .max(WORKSHOP_ENTRY_PATCH_LIMITS.operations)
   .describe("An explicit RFC 6902 patch against the original, instead of edited.");
-const checkedPatchSchema = z.array(workshopEntryPatchOperationSchema).max(WORKSHOP_ENTRY_PATCH_LIMITS.operations);
-
-function checkedPatch(patch: unknown): WorkshopEntryPatchOperation[] {
-  const parsed = checkedPatchSchema.safeParse(patch);
-  if (!parsed.success) {
-    throw new WorkshopWebMcpError(
-      'REPLACEMENT_PATCH_INVALID',
-      "The patch is not a valid RFC 6902 patch: use JSON Pointers and strict JSON values.",
-      { issues: parsed.error.issues.slice(0, 10).map(({ path, message }) => ({ path, message })) },
-    );
-  }
-  return parsed.data;
-}
 
 function oneChange<Shape extends z.ZodRawShape>(shape: Shape) {
   return z.strictObject({ ...shape, edited: editedSchema.optional(), patch: patchSchema.optional() })
@@ -128,7 +105,7 @@ const readOriginal = Effect.fn('editor.webmcp.read-replacement-original')(functi
   ownerVersion: string,
   signal: AbortSignal,
 ) {
-  return yield* abortableRead(runtime.api.getReplacementOriginal(runtime.draftId, target, ownerVersion), signal);
+  return yield* abortableRead(runtime.api.getReplacementOriginal(target, ownerVersion), signal);
 });
 
 const readStoredReplacement = Effect.fn('editor.webmcp.read-replacement')(function* (
@@ -150,7 +127,7 @@ function requireApplicable(
   original: DraftReplacementOriginal,
   patch: readonly WorkshopEntryPatchOperation[],
   assetIds: ReadonlySet<string>,
-): WorkshopEntryPatchJson {
+): void {
   const evaluated = evaluateDraftReplacement({ original, patch, assetIds });
   if (!evaluated.ok) {
     throw new WorkshopWebMcpError(
@@ -159,7 +136,6 @@ function requireApplicable(
       { failure: evaluated.failure },
     );
   }
-  return evaluated.content;
 }
 
 const ownerDependencyMissing = Effect.fn('editor.webmcp.replacement-owner-dependency')(function* (
@@ -178,7 +154,7 @@ export const inspectReplacement = Effect.fn('editor.webmcp.inspect-replacement')
 ) {
   if (input.view === 'replacement_targets') {
     const listed = yield* abortableRead(
-      runtime.api.listReplacementTargets(runtime.draftId, input.ownerId, input.ownerVersion),
+      runtime.api.listReplacementTargets(input.ownerId, input.ownerVersion),
       signal,
     );
     return { view: input.view, ...listed };
@@ -188,7 +164,7 @@ export const inspectReplacement = Effect.fn('editor.webmcp.inspect-replacement')
   const evaluated = evaluateDraftReplacement({
     original,
     patch: stored.entry.patch,
-    assetIds: yield* readAssetIds(runtime, signal),
+    assetIds: isWorkshopEntityEntryKind(original.kind) ? yield* readAssetIds(runtime, signal) : new Set<string>(),
   });
   return {
     view: input.view,
@@ -214,11 +190,18 @@ export const manageReplacement = Effect.fn('editor.webmcp.manage-replacement')(f
     ? yield* readStoredReplacement(runtime, input.entryId, signal)
     : null;
   const target = stored?.entry.target ?? (input as Extract<ReplacementManageInput, { action: 'create_replacement' }>).target;
-  const original = yield* readOriginal(runtime, target, input.ownerVersion, signal);
-  const patch = input.patch !== undefined ? checkedPatch(input.patch) : (input.edited === undefined
+  // An explicit update already has its target and patch. The server evaluates
+  // both against the exact original before committing the change.
+  const original = !stored || input.edited !== undefined
+    ? yield* readOriginal(runtime, target, input.ownerVersion, signal)
+    : null;
+  const patch = input.patch ?? (input.edited === undefined
     ? stored?.entry.patch ?? []
-    : draftReplacementPatch(original, input.edited as WorkshopEntryPatchJson));
-  requireApplicable(original, patch, yield* readAssetIds(runtime, signal));
+    : generateWorkshopEntryPatch(original!.content, input.edited as WorkshopEntryPatchJson));
+  if (original) {
+    const assets = isWorkshopEntityEntryKind(original.kind) ? yield* readAssetIds(runtime, signal) : new Set<string>();
+    requireApplicable(original, patch, assets);
+  }
   const missing = yield* ownerDependencyMissing(runtime, target.packageId, signal);
   throwIfAborted(signal);
   if (input.action === 'create_replacement') {
@@ -226,13 +209,11 @@ export const manageReplacement = Effect.fn('editor.webmcp.manage-replacement')(f
       runtime,
       'create_draft_replacement',
       input.expectedRevision,
-      (expectedRevision) => runtime.api.createReplacement({
+      (expectedRevision) => runtime.api.createEntry({
         draftId: runtime.draftId,
         expectedRevision,
-        type: original.kind,
-        target,
         ownerVersion: input.ownerVersion,
-        patch,
+        entry: { type: original!.kind, operation: 'replace', target, patch: [...patch] },
       }),
       ['entries'],
     ));
@@ -254,13 +235,12 @@ export const manageReplacement = Effect.fn('editor.webmcp.manage-replacement')(f
     runtime,
     'update_draft_replacement',
     input.expectedRevision,
-    (expectedRevision) => runtime.api.updateReplacement({
+    (expectedRevision) => runtime.api.updateEntry({
       draftId: runtime.draftId,
       entryId: input.entryId,
       expectedRevision,
-      target,
       ownerVersion: input.ownerVersion,
-      patch,
+      entry: { ...stored!.entry, patch: [...patch] },
     }),
     ['entries', ...(binding ? [binding.sectionId] : [])],
   ));

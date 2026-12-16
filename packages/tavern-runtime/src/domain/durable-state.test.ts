@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { workshopTavernCapturedComponentSelectionSchemaV1 } from '@daoyuan/domain/tavern';
 import { describe, expect, it } from 'vitest';
 import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 
@@ -13,7 +14,6 @@ import {
   decodeWorkshopTavernBindingEntry,
   decodeWorkshopTavernLedgerEntry,
   toWorkshopTavernInstallationSummary,
-  workshopTavernComponentSelectionCodec,
   workshopTavernInstallationLedgerDataSchemaV1,
 } from './durable-state';
 
@@ -407,7 +407,10 @@ describe('Workshop Tavern durable state', () => {
       });
 
     // The frozen codec still recognizes the shipped sidecar bytes ...
-    expect(workshopTavernComponentSelectionCodec.decode(frozenShippedSelectionV1Envelope).data)
+    expect(createCurrentVersionedEnvelopeCodec({
+      schemaVersion: 1,
+      dataSchema: workshopTavernCapturedComponentSelectionSchemaV1,
+    }).decode(frozenShippedSelectionV1Envelope).data)
       .toEqual(frozenShippedSelectionV1Envelope.data);
     // ... and the Ledger they sit beside reads exactly as without them.
     expect(decodeWorkshopTavernLedgerEntry({

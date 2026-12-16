@@ -11,8 +11,7 @@ import {
 } from '@daoyuan/content/versioning/cards';
 import { CARD_MANIFEST_SCHEMA_VERSION } from '@daoyuan/domain/card-manifest';
 import {
-  CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
-  workshopPatchedEntryContentSchemaAt,
+  workshopPatchedEntryContentSchema,
   workshopReplacementEntrySchema,
 } from '@daoyuan/domain/entry-content';
 import { workshopEntryIdentityPointers } from '@daoyuan/domain/entry-content/facts';
@@ -35,7 +34,7 @@ import {
 
 const { dlcPackageId, members } = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT;
 const REGEX_IDENTITY = workshopEntryIdentityPointers('regex');
-const REGEX_PUBLISHED = workshopPatchedEntryContentSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, 'regex', 'published');
+const REGEX_PUBLISHED = workshopPatchedEntryContentSchema('regex', 'published');
 
 async function exactCard(coreVersion: CardManifestCoreVersion) {
   const core = await loadPublishedCardCoreSnapshot(coreVersion);

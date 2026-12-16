@@ -62,8 +62,6 @@ type Harness = ReturnType<typeof createHarness>;
 type PlanTargetPackage = WorkshopTavernApplyPlan['target']['packages'][number];
 type PlanReplacement = WorkshopTavernApplyPlan['target']['replacements'][number];
 type Declaration = PlanReplacement['declarations'][number];
-/** A target replacement before `replacementPlan` names the owner version the plan installs. */
-type PendingReplacement = Omit<PlanReplacement, 'ownerVersion'> & Readonly<{ ownerVersion?: string }>;
 type PatchOperation = Readonly<Record<string, unknown>>;
 
 const characterTarget = { packageId, entryId } as const;
@@ -121,7 +119,7 @@ async function contentSha256(
 
 /**
  * One target replacement of a plan, with the expected content the host must
- * derive. Its owner version defaults to the one the plan installs.
+ * derive.
  */
 async function planReplacement(
   target: Readonly<{ packageId: string; entryId: string }>,
@@ -129,7 +127,7 @@ async function planReplacement(
   declarations: readonly Declaration[],
   expected: unknown,
   write: PlanReplacement['write'] = 'reconcile',
-): Promise<PendingReplacement> {
+): Promise<PlanReplacement> {
   return {
     target: { ...target },
     kind,
@@ -144,26 +142,20 @@ async function planReplacement(
 type TargetPackageSpec = Readonly<{
   release: WorkshopTavernReleaseIdentityV1;
   entries?: PlanTargetPackage['entries'];
-  patches?: readonly Readonly<{ entryId: string; kind: 'character' | 'worldbook' | 'regex' | 'script'; target: Readonly<{ packageId: string; entryId: string }> }>[];
 }>;
 
 /**
- * A plan from the captured installation to `packages`, verifying every named
- * release. A replacement without an owner version names the target package's
- * release, or `coreVersion` (default: the pinned card's) for a built-in target.
+ * A plan from the captured installation to the selected packages.
  */
 function replacementPlan(
   snapshot: Snapshot,
   packages: readonly TargetPackageSpec[],
-  replacements: readonly PendingReplacement[],
+  replacements: readonly PlanReplacement[],
   extra: Readonly<{
     cardRegexes?: Readonly<{ source: unknown[]; target: unknown[] }>;
     coreVersion?: string;
   }> = {},
 ): WorkshopTavernApplyPlan {
-  const ownerVersion = ({ target }: PendingReplacement) => (target.packageId === 'daoyuan.core'
-    ? extra.coreVersion ?? coreVersion
-    : packages.find(({ release: identity }) => identity.packageId === target.packageId)?.release.version ?? '0.0.0');
   return currentPlan({
     kind: 'source-target',
     snapshotId: snapshot.snapshotId,
@@ -176,18 +168,16 @@ function replacementPlan(
       replacements: capturedSourceReplacements(snapshot),
     },
     target: {
-      packages: packages.map(({ release: identity, entries = [], patches = [] }) => ({
+      ...(replacements.some(({ target }) => target.packageId === 'daoyuan.core') && { coreVersion: extra.coreVersion ?? coreVersion }),
+      packages: packages.map(({ release: identity, entries = [] }) => ({
         release: planRelease(identity),
         installationOwnership: 'manual' as const,
         entries,
-        patches: patches.map(({ entryId: id, kind, target }) => ({ entryId: id, kind, target: { ...target } })),
+        ...(replacements.some(r => r.declarations.some(d => d.packageId === identity.packageId)) && { contentVersion: 4 }),
       })),
       cardRegexes: extra.cardRegexes?.target ?? [],
       primaryWorldbooks: [],
-      replacements: replacements.map((replacement) => ({
-        ...replacement,
-        ownerVersion: replacement.ownerVersion ?? ownerVersion(replacement),
-      })),
+      replacements,
     },
   });
 }
@@ -250,8 +240,8 @@ describe('In-place replacement of package entries', () => {
     const patchB = signPatch(artB, 2, 'character', characterTarget, [{ op: 'add', path: '/images/-', value: summerImage }]);
     const both = async (snapshot: Snapshot) => replacementPlan(snapshot, [
       { release: ownerV1, entries: [ownerEntry(snapshot, 'character')] },
-      { release: artA, patches: [patchA] },
-      { release: artB, patches: [patchB] },
+      { release: artA },
+      { release: artB },
     ], [await planReplacement(characterTarget, 'character', [patchA, patchB], signedCharacter([portrait, winterImage, summerImage]))]);
 
     await apply(harness, await both(await capture(harness)), 'action_install_art');
@@ -282,7 +272,7 @@ describe('In-place replacement of package entries', () => {
     const withoutA = await capture(harness);
     await apply(harness, replacementPlan(withoutA, [
       { release: ownerV1, entries: [ownerEntry(withoutA, 'character')] },
-      { release: artB, patches: [patchB] },
+      { release: artB },
     ], [await planReplacement(characterTarget, 'character', [patchB], signedCharacter([portrait, summerImage]))]), 'action_remove_art_a');
     expect(await runtimeImages(adapter)).toEqual([[portrait.url, summerImage.url]]);
     expect(managedLedger(adapter).packages.map(({ packageId: id }) => id)).toEqual([packageId, artB.packageId]);
@@ -296,7 +286,7 @@ describe('In-place replacement of package entries', () => {
     const upgrade = await capture(harness);
     await apply(harness, replacementPlan(upgrade, [
       { release: ownerV2, entries: [ownerEntry(upgrade, 'character', 'restore-signed')] },
-      { release: artB, patches: [patchB] },
+      { release: artB },
     ], [await planReplacement(characterTarget, 'character', [patchB], signedCharacter([upgradedPortrait, summerImage]))]), 'action_upgrade_owner');
     expect(await runtimeImages(adapter)).toEqual([[upgradedPortrait.url, summerImage.url]]);
 
@@ -327,7 +317,7 @@ describe('In-place replacement of package entries', () => {
     const snapshot = await capture(harness);
     await apply(harness, replacementPlan(snapshot, [
       { release: ownerV1, entries: [ownerEntry(snapshot, 'worldbook')] },
-      { release: loreFix, patches: [fix] },
+      { release: loreFix },
     ], [await planReplacement(characterTarget, 'worldbook', [fix], patched)]), 'action_install_fix');
 
     // Same UID, same name EJS looks it up by, still off: only the body changed.
@@ -356,7 +346,7 @@ describe('In-place replacement of package entries', () => {
       const snapshot = await capture(harness);
       return replacementPlan(snapshot, [
         { release: ownerV1, entries: [ownerEntry(snapshot, 'worldbook')] },
-        { release: loreFix, patches: [fix] },
+        { release: loreFix },
       ], [await planReplacement(characterTarget, 'worldbook', [fix], patched, write)]);
     };
     await apply(harness, await withFix('reconcile'), 'action_install_fix');
@@ -399,7 +389,7 @@ describe('In-place replacement of package entries', () => {
     const installing = await capture(harness);
     await apply(harness, replacementPlan(installing, [
       { release: ownerV1, entries: [ownerEntry(installing, 'worldbook')] },
-      { release: loreFix, patches: [keyFix] },
+      { release: loreFix },
     ], [await planReplacement(characterTarget, 'worldbook', [keyFix], withKey(original))]), 'action_install_fix');
     adapter.state = {
       ...adapter.state,
@@ -419,7 +409,7 @@ describe('In-place replacement of package entries', () => {
     expect(upgrade.installation?.replacements.map(({ ownerVersion }) => ownerVersion)).toEqual([ownerV1.version]);
     await apply(harness, replacementPlan(upgrade, [
       { release: ownerV2, entries: [ownerEntry(upgrade, 'worldbook', 'restore-signed')] },
-      { release: loreFix, patches: [keyFix] },
+      { release: loreFix },
     ], [await planReplacement(characterTarget, 'worldbook', [keyFix], withKey(originalV2))]), 'action_upgrade_owner');
 
     expect(managedEntry(adapter)).toMatchObject({
@@ -456,8 +446,8 @@ describe('In-place replacement of package entries', () => {
       ]);
       const emitted = await refusedPreparation(harness, replacementPlan(snapshot, [
         { release: ownerV1, entries: [ownerEntry(snapshot, 'worldbook')] },
-        { release: loreFix, patches: [first] },
-        { release: loreOther, patches: [second] },
+        { release: loreFix },
+        { release: loreOther },
       ], [await planReplacement(characterTarget, 'worldbook', [first, second], withContent('first description'))]));
 
       expect(emitted).toMatchObject({
@@ -497,7 +487,7 @@ describe('In-place replacement of package entries', () => {
       ]);
       const emitted = await refusedPreparation(harness, replacementPlan(snapshot, [
         { release: ownerV1, entries: [ownerEntry(snapshot, 'worldbook')] },
-        { release: loreFix, patches: [stale] },
+        { release: loreFix },
       ], [await planReplacement(characterTarget, 'worldbook', [stale], withContent('patched content'))]));
       expect(emitted).toMatchObject({
         type: 'failure',
@@ -513,7 +503,7 @@ describe('In-place replacement of package entries', () => {
       ]);
       const emitted = await refusedPreparation(harness, replacementPlan(snapshot, [
         { release: ownerV1, entries: [ownerEntry(snapshot, 'worldbook')] },
-        { release: loreFix, patches: [fix] },
+        { release: loreFix },
       ], [await planReplacement(characterTarget, 'worldbook', [fix], withContent('what preview showed'))]));
       expect(emitted).toMatchObject({
         type: 'failure',
@@ -530,7 +520,7 @@ describe('In-place replacement of package entries', () => {
       const installing = await capture(harness);
       await apply(harness, replacementPlan(installing, [
         { release: ownerV1, entries: [ownerEntry(installing, 'worldbook')] },
-        { release: loreFix, patches: [fix] },
+        { release: loreFix },
       ], [await planReplacement(characterTarget, 'worldbook', [fix], withContent('patched content'))]), 'action_install_fix');
       const snapshot = await capture(harness);
       const calls = harness.adapter.calls.length;
@@ -615,7 +605,7 @@ it('patches and restores a disabled built-in Helper script in place through the 
   const harness = createHarness(adapter, { coreCardSource: { resolve: () => Effect.succeed(card) } });
   const content = 'const patched = true;';
   const patch = signPatch(loreFix, 3, 'script', target, [{ op: 'replace', path: '/content', value: content }]);
-  const install = replacementPlan(await capture(harness), [{ release: loreFix, patches: [patch] }], [
+  const install = replacementPlan(await capture(harness), [{ release: loreFix }], [
     await planReplacement(target, 'script', [patch], { ...original, content }),
   ]);
   await apply(harness, install, 'install-script-replacement');
@@ -654,7 +644,7 @@ describe('Official character-pool DLC', () => {
     originals: readonly WorkshopTavernObservedRegexV1[],
     patches = slotPatches(),
   ) {
-    return replacementPlan(snapshot, [{ release: dlc, patches }], await Promise.all(patches.map((patch, index) => {
+    return replacementPlan(snapshot, [{ release: dlc }], await Promise.all(patches.map((patch, index) => {
       const [findRegex, replaceString] = workshopCharacterPoolSlotPatch(coreVersion, index);
       return planReplacement(slotTarget(index), 'regex', [patch], {
         ...slotOriginal(originals[index]!),
@@ -734,7 +724,7 @@ describe('Official character-pool DLC', () => {
     const patches = slotPatches();
     // The release signs another body for the first slot.
     const tampered = signPatch(dlc, 0x10, 'regex', slotTarget(0), [{ op: 'replace', path: '/replaceString', value: 'other body' }]);
-    const selected = replacementPlan(snapshot, [{ release: dlc, patches }], await Promise.all(patches.map((patch, index) => {
+    const selected = replacementPlan(snapshot, [{ release: dlc }], await Promise.all(patches.map((patch, index) => {
       const [findRegex, replaceString] = workshopCharacterPoolSlotPatch(coreVersion, index);
       return planReplacement(slotTarget(index), 'regex', [patch], index === 0
         ? { ...slotOriginal(originals[0]!), replaceString: 'other body' }
@@ -757,7 +747,7 @@ describe('Official character-pool DLC', () => {
     const patches = members.map((_, index) => signPatch(
       otherCore, 0x10 + index, 'regex', slotTarget(index), workshopCharacterPoolSlotPatch('5.5.7', index),
     ));
-    const emitted = await refusedPreparation(harness, replacementPlan(snapshot, [{ release: otherCore, patches }], await Promise.all(
+    const emitted = await refusedPreparation(harness, replacementPlan(snapshot, [{ release: otherCore }], await Promise.all(
       patches.map((patch, index) => {
         const [findRegex, replaceString] = workshopCharacterPoolSlotPatch('5.5.7', index);
         return planReplacement(slotTarget(index), 'regex', [patch], {
@@ -877,7 +867,7 @@ describe('In-place replacement of built-in Worldbook entries', () => {
       { op: 'replace', path: '/worldbook/content', value: 'patched resource' },
     ]);
     const patched = { ...original, worldbook: { ...original.worldbook, content: 'patched resource' } };
-    await apply(harness, replacementPlan(await capture(harness), [{ release: loreFix, patches: [fix] }], [
+    await apply(harness, replacementPlan(await capture(harness), [{ release: loreFix }], [
       await planReplacement(resourceTarget, 'worldbook', [fix], patched),
     ]), 'action_patch_resource');
 
@@ -912,7 +902,7 @@ describe('In-place replacement of built-in Worldbook entries', () => {
     const fix = signPatch(loreFix, 3, 'worldbook', resourceTarget, [
       { op: 'replace', path: '/worldbook/content', value: 'patched resource' },
     ]);
-    await apply(harness, replacementPlan(await capture(harness), [{ release: loreFix, patches: [fix] }], [
+    await apply(harness, replacementPlan(await capture(harness), [{ release: loreFix }], [
       await planReplacement(resourceTarget, 'worldbook', [fix], {
         ...original, worldbook: { ...original.worldbook, content: 'patched resource' },
       }),
@@ -924,7 +914,7 @@ describe('In-place replacement of built-in Worldbook entries', () => {
     const fixV2 = signPatch(fixV2Release, 6, 'worldbook', resourceTarget, [
       { op: 'add', path: '/worldbook/keys/-', value: 'resource key' },
     ]);
-    await apply(harness, replacementPlan(await capture(harness), [{ release: fixV2Release, patches: [fixV2] }], [
+    await apply(harness, replacementPlan(await capture(harness), [{ release: fixV2Release }], [
       await planReplacement(resourceTarget, 'worldbook', [fixV2], {
         ...original, worldbook: { ...original.worldbook, keys: [...original.worldbook.keys, 'resource key'] },
       }),
@@ -946,7 +936,7 @@ describe('In-place replacement of built-in Worldbook entries', () => {
     };
     const fixedV1 = { ...original, worldbook: { ...original.worldbook, keys: [...original.worldbook.keys, 'resource key'] } };
     editResource({ content: 'my local edit' });
-    await apply(harness, replacementPlan(await capture(harness), [{ release: fixV2Release, patches: [fixV2] }], [
+    await apply(harness, replacementPlan(await capture(harness), [{ release: fixV2Release }], [
       await planReplacement(resourceTarget, 'worldbook', [fixV2], fixedV1),
     ]), 'action_reconcile_local_edit');
     expect(primaryEntry(adapter)).toMatchObject({ content: 'my local edit' });
@@ -961,7 +951,7 @@ describe('In-place replacement of built-in Worldbook entries', () => {
     editResource({ content: 'resource of the next version', strategy: resource.strategy });
     const replaced = await capture(harness);
     expect(replaced.installation?.replacements.map(({ ownerVersion }) => ownerVersion)).toEqual([coreVersion]);
-    await apply(harness, replacementPlan(replaced, [{ release: fixV2Release, patches: [fixV2] }], [
+    await apply(harness, replacementPlan(replaced, [{ release: fixV2Release }], [
       await planReplacement(resourceTarget, 'worldbook', [fixV2], {
         ...originalV2, worldbook: { ...originalV2.worldbook, keys: [...originalV2.worldbook.keys, 'resource key'] },
       }),
@@ -984,7 +974,7 @@ describe('In-place replacement of built-in Worldbook entries', () => {
     const fix = signPatch(loreFix, 3, 'worldbook', resourceTarget, [
       { op: 'replace', path: '/worldbook/content', value: 'patched resource' },
     ]);
-    const emitted = await refusedPreparation(harness, replacementPlan(await capture(harness), [{ release: loreFix, patches: [fix] }], [
+    const emitted = await refusedPreparation(harness, replacementPlan(await capture(harness), [{ release: loreFix }], [
       await planReplacement(resourceTarget, 'worldbook', [fix], {
         ...original, worldbook: { ...original.worldbook, content: 'patched resource' },
       }),
@@ -1002,7 +992,7 @@ describe('In-place replacement of built-in Worldbook entries', () => {
     const fix = signPatch(loreFix, 3, 'worldbook', resourceTarget, [
       { op: 'replace', path: '/worldbook/content', value: 'patched resource' },
     ]);
-    const emitted = await refusedPreparation(harness, replacementPlan(await capture(harness), [{ release: loreFix, patches: [fix] }], [
+    const emitted = await refusedPreparation(harness, replacementPlan(await capture(harness), [{ release: loreFix }], [
       await planReplacement(resourceTarget, 'worldbook', [fix], {
         ...original, worldbook: { ...original.worldbook, content: 'patched resource' },
       }),
@@ -1023,7 +1013,7 @@ describe('In-place replacement of built-in Worldbook entries', () => {
     const fix = signPatch(loreFix, 3, 'worldbook', resourceTarget, [
       { op: 'replace', path: '/worldbook/content', value: 'patched resource' },
     ]);
-    const emitted = await refusedPreparation(harness, replacementPlan(await capture(harness), [{ release: loreFix, patches: [fix] }], [
+    const emitted = await refusedPreparation(harness, replacementPlan(await capture(harness), [{ release: loreFix }], [
       await planReplacement(resourceTarget, 'worldbook', [fix], {
         ...original, worldbook: { ...original.worldbook, content: 'patched resource' },
       }),

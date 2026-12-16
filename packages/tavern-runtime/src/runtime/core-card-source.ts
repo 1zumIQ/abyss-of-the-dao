@@ -22,19 +22,19 @@ export function createPublishedWorkshopTavernCoreCardSource(
   options: Readonly<{ originals?: WorkshopCardOriginalsReader }> = {},
 ): WorkshopTavernCoreCardSource {
   return {
-    resolve: Effect.fn('tavern.runtime.resolve-core-card')(function* ({ cardName }) {
+    resolve: Effect.fn('tavern.runtime.resolve-core-card')(function* ({ cardName, targetIds }) {
       const registration = CARD_MANIFEST_REGISTRY.find(({ formalName, aliases }) => (
         formalName === cardName || (aliases as readonly string[]).includes(cardName)
       ));
       if (registration === undefined) return null;
       const { card, cardManifestHash } = yield* Effect.tryPromise(() => loadPublishedCardCoreSnapshot(registration.coreVersion));
       const reader = options.originals;
-      if (reader === undefined) return { coreVersion: card.coreVersion, entries: card.entries };
+      if (reader === undefined || targetIds.size === 0) return { coreVersion: card.coreVersion, entries: card.entries };
       // The reader never rejects: an unreadable document reads as no originals.
       const originals = yield* Effect.promise(() => reader.load({
         coreVersion: card.coreVersion,
         cardManifestHash,
-        entries: card.entries,
+        entries: card.entries.filter(entry => targetIds.has(entry.entryId)),
       }));
       return { coreVersion: card.coreVersion, entries: card.entries, originals };
     }),

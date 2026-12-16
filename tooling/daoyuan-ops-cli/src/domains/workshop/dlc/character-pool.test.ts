@@ -44,15 +44,15 @@ function server() {
         state.conflicts = body.data.conflicts as Record<string, string>;
         return answer({ ...draft, revision: state.revision, changed: true, payloadBytes: 1 });
       }
-      if (path.endsWith('/replacements')) {
+      if (path.endsWith('/entries')) {
         const entryId = entryIdOf(state.created++);
-        const { type, target, patch } = body.data as Omit<Replacement, 'entryId'>;
+        const { type, target, patch } = body.data.entry as Omit<Replacement, 'entryId'>;
         state.replacements.push({ entryId, type, target, patch });
         return answer({ ...draft, revision: state.revision, changed: true, payloadBytes: 1, entryId }, 1, 201);
       }
-      const replacement = state.replacements.find(({ entryId }) => path.endsWith(`/replacements/${entryId}`));
+      const replacement = state.replacements.find(({ entryId }) => path.endsWith(`/entries/${entryId}`));
       if (replacement !== undefined) {
-        replacement.patch = body.data.patch as unknown[];
+        replacement.patch = (body.data.entry as Replacement).patch;
         return answer({ ...draft, revision: state.revision, changed: true, payloadBytes: 1 });
       }
       throw new Error(`Unexpected ${method} ${path}`);
@@ -64,14 +64,14 @@ function server() {
     });
     if (path.endsWith('/basic')) return answer({ ...draft, version: state.version, displayName: 'Character pool', summary: '', tags: [] });
     if (path.endsWith('/relations')) return answer({ ...draft, dependencies: state.dependencies, conflicts: state.conflicts });
-    if (path.endsWith('/replacement-targets')) {
+    if (path.endsWith('/entry-targets')) {
       expect(Object.fromEntries(url.searchParams)).toEqual({ ownerId: 'daoyuan.core', ownerVersion: coreVersion });
       return answer({ ownerId: 'daoyuan.core', ownerVersion: coreVersion, entries: state.offeredTargets });
     }
     if (path.endsWith('/entries')) return answer({ ...draft, contentVersion: 4, entries: [
       ...state.additions.map((addition, order) => ({ ...addition, operation: 'add', order })),
-      ...state.replacements.map(({ entryId, type, target }, index) => ({
-        entryId, type, operation: 'replace', target, order: state.additions.length + index,
+      ...state.replacements.map(({ entryId, type, target }) => ({
+        entryId, type, operation: 'replace', target,
       })),
     ] }, 3);
     const replacement = state.replacements.find(({ entryId }) => path.endsWith(`/entries/${entryId}`));
@@ -107,13 +107,12 @@ it('plans every slot without writing, then writes the relations and eight replac
 
   const result = await runPromise(characterPool.run({ ...input, apply: true }, context));
   expect(remote.writes.map(({ method, path, body }) => [method, path.replace(`/workshop/api/drafts/${draftId}`, ''), body.data.expectedRevision]))
-    .toEqual([['PUT', '/relations', 3], ...release.entries.map((_, index) => ['POST', '/replacements', 4 + index])]);
+    .toEqual([['PUT', '/relations', 3], ...release.entries.map((_, index) => ['POST', '/entries', 4 + index])]);
   expect(remote.writes[0]!.body).toEqual({ schemaVersion: 1, data: {
     expectedRevision: 3, dependencies: { 'daoyuan.core': coreVersion }, conflicts: {},
   } });
-  expect(remote.writes[1]!.body).toEqual({ schemaVersion: 1, data: {
-    expectedRevision: 4, contentVersion: 4, type: 'regex', ownerVersion: coreVersion,
-    target: release.entries[0]!.target, patch: release.entries[0]!.patch,
+  expect(remote.writes[1]!.body).toEqual({ schemaVersion: 3, data: {
+    expectedRevision: 4, contentVersion: 4, ownerVersion: coreVersion, entry: release.entries[0],
   } });
   expect(result).toMatchObject({ status: 'passed', data: { applied: true, revision: 12, changed: true } });
   expect((result.data as { slots: { entryId: string }[] }).slots.map(({ entryId }) => entryId))
@@ -134,10 +133,9 @@ it('updates only changed slots, leaves identical ones and creates missing ones',
 
   const result = await runPromise(characterPool.run({ ...input, apply: true }, context));
   expect(remote.writes[0]).toEqual({
-    method: 'PUT', path: `/workshop/api/drafts/${draftId}/replacements/${stored(1).entryId}`,
-    body: { schemaVersion: 1, data: {
-      expectedRevision: 3, contentVersion: 4, ownerVersion: coreVersion,
-      target: release.entries[1]!.target, patch: release.entries[1]!.patch,
+    method: 'PUT', path: `/workshop/api/drafts/${draftId}/entries/${stored(1).entryId}`,
+    body: { schemaVersion: 3, data: {
+      expectedRevision: 3, contentVersion: 4, ownerVersion: coreVersion, entry: release.entries[1],
     } },
   });
   expect(remote.writes.filter(({ method }) => method === 'POST')).toHaveLength(6);

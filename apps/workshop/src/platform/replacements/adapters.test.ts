@@ -1,9 +1,8 @@
+import { workshopEntryPatchTargetKey } from '@daoyuan/domain/entry-patch';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
 import {
-  createWorkshopEditorReplacementOriginalReader,
   createWorkshopSubmissionReplacementOriginalReader,
   createWorkshopValidationReplacementOriginalReader,
 } from './adapters';
@@ -11,7 +10,6 @@ import type { WorkshopReplacementOriginalReader, WorkshopReplacementOriginalResu
 
 const target = { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.creator' } as const;
 const content = { scriptName: 'Creator', findRegex: '/a/g' };
-const transaction = {} as WorkshopDatabaseTransaction;
 
 function reader(result: WorkshopReplacementOriginalResult): WorkshopReplacementOriginalReader {
   return {
@@ -30,26 +28,6 @@ const missing: WorkshopReplacementOriginalResult = {
   reason: 'target-missing',
   detail: 'daoyuan.core@5.2.0 entry daoyuan.regex.creator does not exist',
 };
-
-describe('editor replacement original port', () => {
-  it('reads available releases only and keeps the reason, not the detail', async () => {
-    const originals = reader(missing);
-    const port = createWorkshopEditorReplacementOriginalReader(originals);
-
-    await expect(port.read(transaction, { target, ownerVersion: '5.2.0' }))
-      .resolves.toEqual({ status: 'unavailable', reason: 'target-missing' });
-    expect(originals.read).toHaveBeenCalledExactlyOnceWith({ target, ownerVersion: '5.2.0', releases: 'available' });
-    await expect(port.listTargets(transaction, { ownerId: 'daoyuan.core', ownerVersion: '9.9.9' }))
-      .resolves.toEqual({ status: 'unavailable', reason: 'owner-version-unavailable' });
-  });
-
-  it('answers an available original with its kind and content', async () => {
-    const port = createWorkshopEditorReplacementOriginalReader(reader(available));
-
-    await expect(port.read(transaction, { target, ownerVersion: '5.2.0' }))
-      .resolves.toEqual({ status: 'available', kind: 'regex', content });
-  });
-});
 
 describe('validation replacement original port', () => {
   it('supplies the original with its exact owner version', async () => {
@@ -71,24 +49,22 @@ describe('validation replacement original port', () => {
 describe('Review and Script Review replacement original port', () => {
   const submissionId = '01890d57-02d8-7cc1-98a1-123456789abf';
   const otherTarget = { packageId: 'dlc:daoyuan.winter', entryId: 'entry_regex' } as const;
-  // As validation lists them: by target, highest owner version first.
-  const requests = [
-    { target, ownerVersion: '5.3.0' },
-    { target, ownerVersion: '5.2.0' },
-    { target: otherTarget, ownerVersion: '1.0.0' },
-  ];
+  const requests = new Map([
+    [workshopEntryPatchTargetKey(target), { target, ownerVersion: '5.3.0' }],
+    [workshopEntryPatchTargetKey(otherTarget), { target: otherTarget, ownerVersion: '1.0.0' }],
+  ]);
 
   it('reads the newest owner version the frozen snapshot chose, yanked releases included', async () => {
     const originals = reader({ ...available, ownerVersion: '5.3.0' } as WorkshopReplacementOriginalResult);
     const readRequests = vi.fn(async () => requests);
     const port = createWorkshopSubmissionReplacementOriginalReader(originals, readRequests);
 
-    await expect(port({ submissionId, target, ownerRange: '>=5.2.0' }))
-      .resolves.toEqual({ status: 'available', ownerVersion: '5.3.0', content });
+    await expect(port({ submissionId, target }))
+      .resolves.toMatchObject({ status: 'available', ownerVersion: '5.3.0', content });
     expect(readRequests).toHaveBeenCalledExactlyOnceWith(submissionId);
     expect(originals.read).toHaveBeenCalledExactlyOnceWith({ target, ownerVersion: '5.3.0', releases: 'listed' });
 
-    await port({ submissionId, target: otherTarget, ownerRange: '^1.0.0' });
+    await port({ submissionId, target: otherTarget });
     expect(originals.read).toHaveBeenLastCalledWith({ target: otherTarget, ownerVersion: '1.0.0', releases: 'listed' });
   });
 
@@ -96,9 +72,9 @@ describe('Review and Script Review replacement original port', () => {
     const originals = reader(missing);
     const port = createWorkshopSubmissionReplacementOriginalReader(originals, async () => requests);
 
-    await expect(port({ submissionId, target: { ...target, entryId: 'daoyuan.regex.other' }, ownerRange: '*' }))
-      .resolves.toEqual({ status: 'unavailable' });
+    await expect(port({ submissionId, target: { ...target, entryId: 'daoyuan.regex.other' } }))
+      .resolves.toMatchObject({ status: 'unavailable' });
     expect(originals.read).not.toHaveBeenCalled();
-    await expect(port({ submissionId, target, ownerRange: '*' })).resolves.toEqual({ status: 'unavailable' });
+    await expect(port({ submissionId, target })).resolves.toMatchObject({ status: 'unavailable' });
   });
 });

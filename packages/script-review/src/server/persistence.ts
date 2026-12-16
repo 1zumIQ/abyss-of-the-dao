@@ -1,4 +1,10 @@
 import 'server-only';
+import type {
+  SubmissionOriginal as ScriptReviewReplacementOriginal,
+  SubmissionOriginalRequest as ScriptReviewReplacementOriginalRequest,
+  SubmissionOriginalReader as ScriptReviewReplacementOriginalReader,
+} from '@daoyuan/domain/submission/content';
+
 
 import type {
   ScriptReviewAttemptReason,
@@ -6,7 +12,6 @@ import type {
   ScriptReviewFailureDataV1,
   ScriptReviewToolStage,
 } from '@daoyuan/script-review/domain/attempt';
-import type { WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
 import type {
   ScriptReviewDecisionAnalysisState,
   ScriptReviewDecisionRecord,
@@ -50,41 +55,7 @@ export type ScriptReviewSubject = Readonly<{
   scripts: readonly ScriptReviewSubjectScript[];
 }>;
 
-/**
- * Asks for the exact published original of the entry a script replacement
- * patches. `ownerRange` is the submission's direct dependency range on the
- * target owner (`daoyuan.core` or the target Mod or DLC), which Submission
- * Content requires for every replacement.
- */
-export type ScriptReviewReplacementOriginalRequest = Readonly<{
-  submissionId: string;
-  target: WorkshopEntryPatchTarget;
-  ownerRange: string;
-}>;
-
-/**
- * The target's original as normalized Entry Content (the script body:
- * `name`, `content`, `button`, ...), with the exact owner version it was read
- * from, or `unavailable` when no admitted owner version can supply a verified
- * original (missing, withdrawn, another kind, or unreadable).
- */
-export type ScriptReviewReplacementOriginal =
-  | Readonly<{ status: 'available'; ownerVersion: string; content: unknown }>
-  | Readonly<{ status: 'unavailable' }>;
-
-/**
- * Reads replacement originals for Script Review; the app composition
- * implements it over registered card source and verified release content.
- * It must answer the same original for the same submission every time, for
- * example the newest owner version the range admits in the submission's
- * frozen validation catalog, so every stage and retry of an attempt analyses
- * the same patched code. It runs after the transaction that read the
- * submission and may fetch private storage; a thrown error reads as
- * unavailable.
- */
-export type ScriptReviewReplacementOriginalReader = (
-  request: ScriptReviewReplacementOriginalRequest,
-) => Promise<ScriptReviewReplacementOriginal>;
+export type { ScriptReviewReplacementOriginal, ScriptReviewReplacementOriginalRequest, ScriptReviewReplacementOriginalReader };
 
 /** Exact private R2 object holding one attempt's formal report body. */
 export type ScriptReviewReportDescriptor = Readonly<{

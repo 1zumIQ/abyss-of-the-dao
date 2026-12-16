@@ -3,7 +3,6 @@ import 'server-only';
 import {
   convertDraftEntry,
   createDraftEntry,
-  createdDraftEntrySchemaV1,
   deleteDraftEntries,
   disableDraftEntryRecursion,
   importDraftEntries,
@@ -24,8 +23,7 @@ import {
 import {
   createDraftReplacement,
   updateDraftReplacement,
-  type CreateDraftReplacementCommandV1,
-  type UpdateDraftReplacementCommandV1,
+  type DraftReplacementOriginal,
 } from '@daoyuan/editor/domain/entry-replacements';
 import {
   updateDraftOpeningPresets,
@@ -81,7 +79,6 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 import { loadAuthoringDraftContext } from './draft-read-context';
-import { readReplacementOriginal, type WorkshopReplacementOriginalReader } from './replacement-originals';
 import { applyPreparedEntryContentUploads } from './prepared-entry-content';
 
 import {
@@ -259,11 +256,20 @@ function entryIdentities(options: WorkshopSectionMutationOptions) {
   });
 }
 
+type EntryMutationOptions = WorkshopSectionMutationOptions & Readonly<{ original?: DraftReplacementOriginal }>;
+
+function requireOriginal(options: EntryMutationOptions): DraftReplacementOriginal {
+  if (options.original === undefined) {
+    throw new WorkshopAuthoringError('REPLACEMENT_ORIGINAL_UNAVAILABLE', 'A replacement requires its exact original');
+  }
+  return options.original;
+}
+
 export function createWorkshopDraftEntry(
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
   command: CreateDraftEntryCommand,
-  options: WorkshopSectionMutationOptions = {},
+  options: EntryMutationOptions = {},
 ): Promise<CreatedDraftEntry> {
   return runPromise(Effect.gen(function* () {
     requireWorkshopCapability(actor, 'edit_owned_mod');
@@ -272,10 +278,13 @@ export function createWorkshopDraftEntry(
       draftId: command.data.draftId,
       expectedRevision: command.data.expectedRevision,
       reduce: (currentDraft) => {
-        const created = createDraftEntry(currentDraft, command.data, entryIdentities(options));
+        const identities = entryIdentities(options);
+        const created = 'ownerVersion' in command.data
+          ? createDraftReplacement(currentDraft, { ...command.data.entry, original: requireOriginal(options) }, identities)
+          : createDraftEntry(currentDraft, command.data, identities);
         return {
           draft: created.draft,
-          changedSlices: entrySlices([created.entryId], true),
+          changedSlices: entrySlices([created.entryId], !('ownerVersion' in command.data)),
           identityDelta: {
             ...EMPTY_IDENTITY_DELTA,
             createdEntryIds: [created.entryId],
@@ -284,7 +293,7 @@ export function createWorkshopDraftEntry(
         };
       },
     }, options.profile);
-    return createdDraftEntrySchemaV1.parse({ ...mutation.savedDraft, ...mutation.result });
+    return { ...mutation.savedDraft, ...mutation.result };
   }));
 }
 
@@ -460,89 +469,16 @@ export function updateWorkshopDraftEntry(
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
   command: UpdateDraftEntryCommand,
-  options: WorkshopSectionMutationOptions = {},
+  options: EntryMutationOptions = {},
 ): Promise<SavedAuthoringDraft> {
   return runPromise(Effect.gen(function* () {
     requireWorkshopCapability(actor, 'edit_owned_mod');
-    requireWorkshopAuthoringEntrySize(command.data.entry);
-    return yield* saveDraftChange(actor, transaction, command.data, options, (currentDraft) => ({
-      draft: updateDraftEntry(currentDraft, command.data.entryId, command.data.entry),
-      changedSlices: entrySlices([command.data.entryId]),
-    }));
-  }));
-}
-
-export type WorkshopReplacementMutationOptions = WorkshopSectionMutationOptions & Readonly<{
-  originals: WorkshopReplacementOriginalReader<WorkshopDatabaseTransaction>;
-  scriptAuthoringEnabled: () => Promise<boolean>;
-}>;
-
-const editableOriginal = Effect.fn('editor.editable-replacement-original')(function* (
-  options: WorkshopReplacementMutationOptions,
-  transaction: WorkshopDatabaseTransaction,
-  target: CreateDraftReplacementCommandV1['data']['target'],
-  ownerVersion: string,
-) {
-  const original = yield* awaitPort(readReplacementOriginal(options.originals, transaction, target, ownerVersion));
-  if (editorEntryKind(original.kind).requiresScriptEditing && !(yield* awaitPort(options.scriptAuthoringEnabled()))) {
-    return yield* Effect.fail(new WorkshopAuthoringError('SCRIPT_AUTHORING_UNAVAILABLE', 'Script authoring is not available'));
-  }
-  return original;
-});
-
-/**
- * Adds a replacement of an existing built-in or package entry. The patch is
- * checked against the exact original the author edited before the Draft
- * changes; the entry ID is server-generated and the entry takes no ordering
- * slot. The direct dependency on the target owner is the author's to declare.
- */
-export function createWorkshopDraftReplacement(
-  actor: WorkshopActor,
-  transaction: WorkshopDatabaseTransaction,
-  command: CreateDraftReplacementCommandV1,
-  options: WorkshopReplacementMutationOptions,
-): Promise<CreatedDraftEntry> {
-  return runPromise(Effect.gen(function* () {
-    requireWorkshopCapability(actor, 'edit_owned_mod');
-    const { target, ownerVersion, type, patch } = command.data;
-    const original = yield* editableOriginal(options, transaction, target, ownerVersion);
-    const mutation = yield* mutate(transaction, {
-      actor,
-      draftId: command.data.draftId,
-      expectedRevision: command.data.expectedRevision,
-      reduce: (currentDraft) => {
-        const created = createDraftReplacement(currentDraft, { type, target, patch, original }, entryIdentities(options));
-        return {
-          draft: created.draft,
-          changedSlices: entrySlices([created.entryId]),
-          identityDelta: { ...EMPTY_IDENTITY_DELTA, createdEntryIds: [created.entryId] },
-          result: { entryId: created.entryId },
-        };
-      },
-    }, options.profile);
-    return createdDraftEntrySchemaV1.parse({ ...mutation.savedDraft, ...mutation.result });
-  }));
-}
-
-/**
- * Replaces the patch of an existing replacement after checking it against
- * the exact original the author edited; its type and target never change.
- */
-export function updateWorkshopDraftReplacement(
-  actor: WorkshopActor,
-  transaction: WorkshopDatabaseTransaction,
-  command: UpdateDraftReplacementCommandV1,
-  options: WorkshopReplacementMutationOptions,
-): Promise<SavedAuthoringDraft> {
-  return runPromise(Effect.gen(function* () {
-    requireWorkshopCapability(actor, 'edit_owned_mod');
-    const { entryId, target, ownerVersion, patch } = command.data;
-    // The command restates the stored target, which never changes for an
-    // entry ID, so the original is read before the Draft is locked.
-    const original = yield* editableOriginal(options, transaction, target, ownerVersion);
-    return yield* saveDraftChange(actor, transaction, command.data, options, (currentDraft) => ({
-      draft: updateDraftReplacement(currentDraft, entryId, { target, patch, original }),
-      changedSlices: entrySlices([entryId]),
+    const data = command.data;
+    return yield* saveDraftChange(actor, transaction, data, options, (currentDraft) => ({
+      draft: 'ownerVersion' in data
+        ? updateDraftReplacement(currentDraft, data.entryId, { ...data.entry, original: requireOriginal(options) })
+        : updateDraftEntry(currentDraft, data.entryId, data.entry),
+      changedSlices: entrySlices([data.entryId]),
     }));
   }));
 }

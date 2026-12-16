@@ -252,7 +252,6 @@ function workshopAuthoringEntrySummarySchemaAt<V extends WorkshopEntryContentVer
     localId: editorEntryKind(kind).summary.localId,
   }), () => ({
     entryId: entryIdSchema,
-    order: z.number().int().nonnegative().safe(),
     target: workshopEntryPatchTargetSchema,
   }));
 }

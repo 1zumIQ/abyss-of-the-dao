@@ -72,7 +72,6 @@ type AuthoringDraftReadEntryList = readonly (
     type: WorkshopDraftEntry['type'];
     operation: 'replace';
     target: WorkshopEntryPatchTarget;
-    order: number;
   }>
 )[];
 type AuthoringDraftReadStyleList = readonly Readonly<{
@@ -331,7 +330,10 @@ export const readAuthoringDraftProjections = Effect.fn('editor.read-authoring-dr
   if (needsOrdering) columns.push(sql`'ordering', ${sourceSection('ordering')}`);
   if (selection.entryId !== undefined) {
     const key = selection.entryId === null
-      ? sql`coalesce(${currentAuthoringDraftFixedValueSql('ordering')} #>> '{worldbookOrder,0}', ${currentAuthoringDraftFixedValueSql('ordering')} #>> '{regexOrder,0}', ${currentAuthoringDraftFixedValueSql('ordering')} #>> '{scriptOrder,0}')`
+      ? sql`coalesce(${currentAuthoringDraftFixedValueSql('ordering')} #>> '{worldbookOrder,0}', ${currentAuthoringDraftFixedValueSql('ordering')} #>> '{regexOrder,0}', ${currentAuthoringDraftFixedValueSql('ordering')} #>> '{scriptOrder,0}',
+        (select item_key from (${collectionRows('entry')}) as current_entry
+          where present = 'true'::jsonb and item_value ->> 'operation' = 'replace'
+          order by item_key collate "C" limit 1))`
       : sql`${entryIdSchema.parse(selection.entryId)}::text`;
     columns.push(sql`'entry', case when ${key} is not null then ${sourceSection('entry', key)} end`);
   }
@@ -398,7 +400,7 @@ export const readAuthoringDraftProjections = Effect.fn('editor.read-authoring-dr
           }
           return { entryId, ...entry, label: Array.from(entry.label).slice(0, 120).join(''), order: index };
         }),
-        ...replacements.map(([entryId, entry], index) => ({ entryId, ...entry, order: order.length + index })),
+        ...replacements.map(([entryId, entry]) => ({ entryId, ...entry })),
       ];
     }
     if (selection.styleList) {

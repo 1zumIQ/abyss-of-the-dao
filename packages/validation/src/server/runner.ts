@@ -89,7 +89,7 @@ export type ValidationReplacementOriginalReader = (
  * runner never loads rule code itself.
  */
 export type ValidationReplacementOriginalSource = Readonly<{
-  read: ValidationReplacementOriginalReader;
+  createReader: () => ValidationReplacementOriginalReader;
   requests: (snapshot: ValidationSnapshotDataV3) => readonly WorkshopReplacementOriginalRequest[];
   create: (
     originals: Iterable<readonly [WorkshopReplacementOriginalRequest, WorkshopReplacementOriginal]>,
@@ -263,6 +263,42 @@ function failedReport(
   });
 }
 
+function reportRunnerFailure(
+  input: RunValidationRulesetInput,
+  onFailure: ValidationRunnerOptions['onFailure'],
+  error: unknown,
+  code: ValidationRunnerFailureDiagnostics['code'],
+  ruleTimeoutMs: number,
+  elapsedMs = 0,
+  completedRuleCount = 0,
+  findingCount = 0,
+): void {
+  const { draft: { data: draft }, assetSources } = input.snapshot;
+  try {
+    onFailure?.(error, {
+      kind: 'ValidationRuleExecutionError',
+      code,
+      ...(error instanceof RuleExecutionError ? { phase: error.phase } : {}),
+      durationMs: Math.max(0, Math.round(elapsedMs)),
+      counters: {
+        ruleCount: input.registry.rules.length,
+        completedRuleCount,
+        findingCount,
+        entryCount: Object.keys(draft.entries).length,
+        regexCount: draft.ordering.regexOrder.length,
+        styleCount: Object.keys(draft.styles).length,
+        assetCount: Object.keys(assetSources).length,
+        assetBytes: Object.values(assetSources).reduce((total, asset) => total + asset.byteLength, 0),
+        openingPresetCount: Object.keys(draft.openingPresets).length,
+        ruleTimeoutMs,
+      },
+    });
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- diagnostic failures must not change validation or durable retry results
+  } catch {
+    // The original failure still settles the run.
+  }
+}
+
 type RulesetExecution = Readonly<{
   deadline: RuleDeadline;
   onFailure: ValidationRunnerOptions['onFailure'];
@@ -288,32 +324,7 @@ const executeRuleset = Effect.fn('validation.run-ruleset')(function* (
   const observeFailure = (error: unknown, code: ValidationRunnerFailureDiagnostics['code']) => Effect.flatMap(
     millisSince(executionStartedAt),
     (elapsedMs) => Effect.sync(() => {
-      const draft = snapshot.draft.data;
-      const entries = Object.values(draft.entries);
-      try {
-        onFailure?.(error, {
-          kind: 'ValidationRuleExecutionError',
-          code,
-          ...(error instanceof RuleExecutionError ? { phase: error.phase } : {}),
-          durationMs: Math.max(0, Math.round(elapsedMs)),
-          counters: {
-            ruleCount: input.registry.rules.length,
-            completedRuleCount,
-            findingCount,
-            entryCount: entries.length,
-            // A valid Draft orders every Regex entry exactly once.
-            regexCount: draft.ordering.regexOrder.length,
-            styleCount: Object.keys(draft.styles).length,
-            assetCount: Object.keys(snapshot.assetSources).length,
-            assetBytes: Object.values(snapshot.assetSources).reduce((total, asset) => total + asset.byteLength, 0),
-            openingPresetCount: Object.keys(draft.openingPresets).length,
-            ruleTimeoutMs: deadline.ruleTimeoutMs,
-          },
-        });
-      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- the failure itself still settles the run; a diagnostic callback that throws cannot change validation or durable retry results
-      } catch {
-        // See the directive above.
-      }
+      reportRunnerFailure(input, onFailure, error, code, deadline.ruleTimeoutMs, elapsedMs, completedRuleCount, findingCount);
     }),
   );
 
@@ -364,7 +375,7 @@ const executeRuleset = Effect.fn('validation.run-ruleset')(function* (
   });
 
   return yield* Effect.tryPromise({
-    try: () => runRuleset(input.registry, replacementOriginals === undefined ? snapshot : { ...snapshot, replacementOriginals }, {
+    try: () => runRuleset(input.registry, replacementOriginals === undefined ? snapshot : Object.freeze({ ...snapshot, replacementOriginals }), {
       evaluate: (operation, rule) => runPromise(evaluateRule(operation, rule.ruleId, deadline), { runner }),
       normalizeFindings(findings) {
         const normalized = sortRuleFindings(findings.map(finding => validationRuleFindingSchemaV1.parse(finding)));
@@ -418,28 +429,7 @@ export const evaluateValidationRuleset = Effect.fn('validation.evaluate-validati
     const error = read.failure;
     const retryable = error instanceof EntryContentUnavailableError;
     const oversized = error instanceof DymodContentCompilerError && error.code === 'CONTENT_LIMIT_EXCEEDED';
-    try {
-      options.onFailure?.(error, {
-      kind: 'ValidationRuleExecutionError',
-      code: 'runner_input_invalid',
-      durationMs: 0,
-      counters: {
-        ruleCount: input.registry.rules.length,
-        completedRuleCount: 0,
-        findingCount: 0,
-        entryCount: Object.keys(input.snapshot.draft.data.entries).length,
-        regexCount: input.snapshot.draft.data.ordering.regexOrder.length,
-        styleCount: Object.keys(input.snapshot.draft.data.styles).length,
-        assetCount: Object.keys(input.snapshot.assetSources).length,
-        assetBytes: Object.values(input.snapshot.assetSources).reduce((total, asset) => total + asset.byteLength, 0),
-        openingPresetCount: Object.keys(input.snapshot.draft.data.openingPresets).length,
-        ruleTimeoutMs: VALIDATION_RULE_TIMEOUT_MS,
-      },
-      });
-    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- the failed report below still settles the run; a diagnostic callback that throws cannot change validation or durable retry results
-    } catch {
-      // See the directive above.
-    }
+    reportRunnerFailure(input, options.onFailure, error, 'runner_input_invalid', VALIDATION_RULE_TIMEOUT_MS);
     return failedReport(input, input.snapshot, {
       code: 'runner_input_invalid',
       message: oversized
@@ -479,7 +469,7 @@ export const evaluateValidationRuleset = Effect.fn('validation.evaluate-validati
   const requests = source === undefined ? [] : source.requests(snapshot);
   let replacementOriginals: WorkshopReplacementOriginals | undefined;
   if (source !== undefined && requests.length > 0) {
-    const reader = source.read;
+    const reader = source.createReader();
     const originals = yield* Effect.result(Effect.forEach(
       requests,
       (request) => portStep(() => reader(request)).pipe(
@@ -488,28 +478,7 @@ export const evaluateValidationRuleset = Effect.fn('validation.evaluate-validati
       { concurrency: REPLACEMENT_ORIGINAL_READ_CONCURRENCY },
     ).pipe(Effect.catchDefect(Effect.fail)));
     if (Result.isFailure(originals)) {
-      try {
-        options.onFailure?.(originals.failure, {
-          kind: 'ValidationRuleExecutionError',
-          code: 'runner_input_invalid',
-          durationMs: 0,
-          counters: {
-            ruleCount: input.registry.rules.length,
-            completedRuleCount: 0,
-            findingCount: 0,
-            entryCount: Object.keys(snapshot.draft.data.entries).length,
-            regexCount: snapshot.draft.data.ordering.regexOrder.length,
-            styleCount: Object.keys(snapshot.draft.data.styles).length,
-            assetCount: Object.keys(snapshot.assetSources).length,
-            assetBytes: Object.values(snapshot.assetSources).reduce((total, asset) => total + asset.byteLength, 0),
-            openingPresetCount: Object.keys(snapshot.draft.data.openingPresets).length,
-            ruleTimeoutMs,
-          },
-        });
-      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- the failed report below still settles the run; a diagnostic callback that throws cannot change validation or durable retry results
-      } catch {
-        // See the directive above.
-      }
+      reportRunnerFailure(input, options.onFailure, originals.failure, 'runner_input_invalid', ruleTimeoutMs);
       return failedReport(input, snapshot, {
         code: 'runner_input_invalid',
         message: 'Validation could not read the entries that replacements patch',

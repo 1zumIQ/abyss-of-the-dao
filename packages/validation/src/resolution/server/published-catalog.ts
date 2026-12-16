@@ -58,6 +58,7 @@ export function createPublishedTrustedCardManifestLoader(
       (coreVersion) => portStep(() => sources.loadSnapshot(coreVersion)).pipe(Effect.map(projectPublishedCardManifest)),
       { concurrency: 'unbounded' },
     ).pipe(
+      Effect.map(cards => trustedCatalogSnapshotDataSchemaV2.shape.cardManifests.parse(cards)),
       Effect.catchDefect(Effect.fail),
       Effect.tapError(() => Effect.sync(() => {
         cardManifests = undefined;
@@ -71,6 +72,8 @@ const loadPublishedCardManifests = createPublishedTrustedCardManifestLoader({
   coreVersions: CARD_MANIFEST_CORE_VERSIONS,
   loadSnapshot: loadPublishedCardCoreSnapshot,
 });
+
+const packageCatalog = trustedCatalogSnapshotDataSchemaV2.pick({ packages: true });
 
 function normalizeTrustedPackages(
   packages: readonly TrustedPackageV2[],
@@ -95,9 +98,9 @@ export function createPublishedWorkshopTrustedCatalogLoader<Transaction>(
   return (transaction) => runPromise(Effect.gen(function* () {
     const cardManifests = yield* portStep(loadPublishedCardManifests);
     const trustedPackages = yield* portStep(() => packages.loadTrustedPackages(transaction));
-    return trustedCatalogSnapshotDataSchemaV2.parse({
-      cardManifests,
-      packages: normalizeTrustedPackages(trustedPackages),
-    });
+    return {
+      cardManifests: [...cardManifests],
+      ...packageCatalog.parse({ packages: normalizeTrustedPackages(trustedPackages) }),
+    };
   }));
 }

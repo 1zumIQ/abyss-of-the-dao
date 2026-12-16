@@ -1,5 +1,4 @@
 import {
-  workshopTavernCapturedComponentSelectionSchemaV1,
   workshopTavernCapturedInstallationSummarySchemaV3,
   workshopTavernInstallationSummarySchemaV1,
   workshopTavernInstallationSummarySchemaV2,
@@ -178,16 +177,6 @@ export const workshopTavernInstallationLedgerCodec =
       envelopeSchema: ledgerEnvelopeV4,
       lower: lowerLedgerV4,
     }],
-  });
-
-/**
- * The frozen v1 sidecar codec. Only its historical-bytes test reads it: the
- * runtime neither writes nor interprets a sidecar.
- */
-export const workshopTavernComponentSelectionCodec =
-  createCurrentVersionedEnvelopeCodec({
-    schemaVersion: 1,
-    dataSchema: workshopTavernCapturedComponentSelectionSchemaV1,
   });
 
 export type WorkshopTavernCharacterBindingV1 = z.infer<

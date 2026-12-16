@@ -141,6 +141,18 @@ describe('Workshop card originals reader', () => {
       .toBe(`${ORIGIN}/workshop/cards/originals/v1/${'cd'.repeat(32)}.json`);
   });
 
+  it('verifies only requested targets and reuses the downloaded document', async () => {
+    const { core, json } = await documentOf('5.6.0');
+    const card = cardOf(core);
+    const fetch = vi.fn<CardOriginalsFetch>(() => Promise.resolve(new Response(json)));
+    const reader = createWorkshopCardOriginalsReader({ workshopOrigin: ORIGIN, fetch, digestSha256Hex: digest });
+    for (const entry of card.entries.filter(item => item.kind === 'regex' && item.tavernRegex).slice(0, 2)) {
+      const result = await reader.load({ ...card, entries: [entry] });
+      expect([...result.keys()]).toEqual([entry.entryId]);
+    }
+    expect(fetch).toHaveBeenCalledOnce();
+  });
+
   it('downloads, verifies and keeps one card\'s originals', async () => {
     const { core, json, document } = await documentOf('5.6.0');
     const fetch = vi.fn<CardOriginalsFetch>(() => Promise.resolve(new Response(json)));
@@ -149,7 +161,7 @@ describe('Workshop card originals reader', () => {
     const first = await reader.load(cardOf(core));
     const second = await reader.load(cardOf(core));
 
-    expect(second).toBe(first);
+    expect(second).toEqual(first);
     expect(first).toEqual(await verifyCardOriginalsDocument(cardOf(core), document, digest));
     expect(fetch).toHaveBeenCalledOnce();
     expect(fetch).toHaveBeenCalledWith(

@@ -27,7 +27,6 @@ vi.mock('../../api/replacements', async (importOriginal) => ({
   listReplacementTargets: api.listReplacementTargets,
 }));
 
-const draftId = '019f7920-0000-7000-8000-000000000001';
 const clock = installEffectTestClock();
 
 function core(): RegistryTarget {
@@ -40,7 +39,7 @@ function core(): RegistryTarget {
 beforeEach(() => {
   vi.resetAllMocks();
   api.searchRegistryTargets.mockResolvedValue([core()]);
-  api.listReplacementTargets.mockImplementation(async (_draftId: string, ownerId: string, ownerVersion: string) => ({
+  api.listReplacementTargets.mockImplementation(async (ownerId: string, ownerVersion: string) => ({
     ownerId,
     ownerVersion,
     entries: [
@@ -58,7 +57,7 @@ describe('ReplacementPickerDialog', () => {
     render(
       <clock.Provider>
         <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false, dedupingInterval: 0 }}>
-          <ReplacementPickerDialog scriptEditingEnabled draftId={draftId} open creating={false} onOpenChange={vi.fn()} onPick={onPick} />
+          <ReplacementPickerDialog scriptEditingEnabled open creating={false} onOpenChange={vi.fn()} onPick={onPick} />
         </SWRConfig>
       </clock.Provider>,
     );
@@ -67,7 +66,7 @@ describe('ReplacementPickerDialog', () => {
     const version = await screen.findByRole('combobox', { name: t('replacementpicker.version') });
     await waitFor(() => expect(version).toHaveValue('5.7.0'));
     await user.selectOptions(version, '5.6.0');
-    await waitFor(() => expect(api.listReplacementTargets).toHaveBeenCalledWith(draftId, 'daoyuan.core', '5.6.0'));
+    await waitFor(() => expect(api.listReplacementTargets).toHaveBeenCalledWith('daoyuan.core', '5.6.0'));
 
     await user.type(screen.getByRole('textbox', { name: t('replacementpicker.filter') }), 'slot');
     const entry = screen.getByRole('combobox', { name: t('replacementpicker.entry') });

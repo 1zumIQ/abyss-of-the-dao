@@ -20,7 +20,7 @@ import {
   type WorkshopReplacementOriginalReader,
 } from './replacement-originals';
 import { createWorkshopDraftSectionCommands } from './section-commands';
-import { createWorkshopDraftReplacement, updateWorkshopDraftReplacement } from './section-mutations';
+import type { WorkshopEntryPatchOperation } from '@daoyuan/domain/entry-patch';
 
 const actor: WorkshopActor = {
   profileId: '01890d57-02d8-7cc1-98a1-123456789aaa',
@@ -54,9 +54,11 @@ const originals = createInMemoryWorkshopReplacementOriginalReader({
       [target.entryId]: { kind: 'regex', content: { ...regexContent, replaceString: 'c' } },
     },
   },
-}) as WorkshopReplacementOriginalReader<WorkshopDatabaseTransaction>;
+}) as WorkshopReplacementOriginalReader;
 
-const options = { originals, scriptAuthoringEnabled: async () => true };
+const entries = createWorkshopDraftSectionCommands({
+  scriptAuthoringEnabled: async () => true, deploymentEnvironment: () => 'preview', replacementOriginals: originals,
+});
 
 let testDatabase: WorkshopPGliteTestDatabase;
 
@@ -82,32 +84,34 @@ async function draft() {
   }));
 }
 
-function createCommand(draftId: string, expectedRevision: number, patch: unknown[] = []) {
+function createCommand(draftId: string, expectedRevision: number, patch: WorkshopEntryPatchOperation[] = []) {
   return {
-    schemaVersion: 1 as const,
+    schemaVersion: 3 as const,
     data: {
-      draftId, expectedRevision, contentVersion: 4 as const, type: 'regex' as const, target,
-      ownerVersion: '5.6.0', patch: patch as never,
+      draftId, expectedRevision, contentVersion: 4 as const, ownerVersion: '5.6.0',
+      entry: { operation: 'replace' as const, type: 'regex' as const, target, patch },
     },
   };
+}
+
+const checkAccess = (check: (actor: WorkshopActor, tx: WorkshopDatabaseTransaction) => Promise<void>) =>
+  transaction(tx => check(actor, tx));
+
+async function create(command: ReturnType<typeof createCommand>) {
+  const save = await entries.createEntry.prepare(entries.createEntry.commandSchema.parse(command), checkAccess);
+  return transaction(tx => save(actor, tx));
 }
 
 describe('replacement commands', () => {
   it('create a server-identified replacement without an ordering slot and update its checked patch', async () => {
     const { draftId } = await draft();
-    const created = await transaction((tx) => createWorkshopDraftReplacement(actor, tx, createCommand(draftId, 0), {
-      ...options,
-      generateEntryId: () => '019f7920-0000-7000-8000-0000000000aa',
-    }));
-    expect(created).toMatchObject({ entryId: 'entry_019f7920-0000-7000-8000-0000000000aa', revision: 1, changed: true });
-
-    const saved = await transaction((tx) => updateWorkshopDraftReplacement(actor, tx, {
-      schemaVersion: 1,
-      data: {
-        draftId, entryId: created.entryId, expectedRevision: 1, contentVersion: 4, target, ownerVersion: '5.6.0',
-        patch: [{ op: 'replace', path: '/disabled', value: false }],
-      },
-    }, options));
+    const created = await create(createCommand(draftId, 0));
+    expect(created).toMatchObject({ entryId: expect.stringMatching(/^entry_/u), revision: 1, changed: true });
+    const command = createCommand(draftId, 1, [{ op: 'replace', path: '/disabled', value: false }]);
+    const save = await entries.updateEntry.prepare(entries.updateEntry.commandSchema.parse({
+      ...command, data: { ...command.data, entryId: created.entryId },
+    }), checkAccess);
+    const saved = await transaction(tx => save(actor, tx));
     expect(saved).toMatchObject({ revision: 2, changed: true });
 
     const source = await transaction((tx) => runPromise(readCurrentDraftSource(tx, draftId)));
@@ -117,39 +121,35 @@ describe('replacement commands', () => {
     expect(source?.draft.ordering.regexOrder).toEqual([]);
 
     const list = await transaction((tx) => readAuthoringEntryList(tx, actor, draftId));
-    expect(list?.entries).toEqual([{ entryId: created.entryId, type: 'regex', operation: 'replace', target, order: 0 }]);
+    expect(list?.entries).toEqual([{ entryId: created.entryId, type: 'regex', operation: 'replace', target }]);
     const read = await transaction((tx) => readAuthoringEntry(tx, actor, { draftId, entryId: created.entryId }));
     expect(read?.entry).toMatchObject({ operation: 'replace', target });
   });
 
-  it('check the patch against the exact original the author edited', async () => {
+  it('checks the patch on the exact original the author edited', async () => {
     const { draftId } = await draft();
-    await expect(transaction((tx) => createWorkshopDraftReplacement(actor, tx, createCommand(draftId, 0, [
-      { op: 'test', path: '/replaceString', value: 'c' },
-    ]), options))).rejects.toMatchObject({ code: 'REPLACEMENT_PATCH_INVALID' });
-    await expect(transaction((tx) => createWorkshopDraftReplacement(actor, tx, {
-      ...createCommand(draftId, 0, [{ op: 'test', path: '/replaceString', value: 'c' }]),
-      data: { ...createCommand(draftId, 0).data, ownerVersion: '5.7.0', patch: [{ op: 'test', path: '/replaceString', value: 'c' }] },
-    }, options))).resolves.toMatchObject({ revision: 1 });
-    await expect(transaction((tx) => createWorkshopDraftReplacement(actor, tx, createCommand(draftId, 1, [
+    const command = createCommand(draftId, 0, [{ op: 'test', path: '/replaceString', value: 'c' }]);
+    await expect(create(command)).rejects.toMatchObject({ code: 'REPLACEMENT_PATCH_INVALID' });
+    await expect(create({ ...command, data: { ...command.data, ownerVersion: '5.7.0' } })).resolves.toMatchObject({ revision: 1 });
+    await expect(create(createCommand(draftId, 1, [
       { op: 'replace', path: '/scriptName', value: 'Renamed' },
-    ]), options))).rejects.toMatchObject({ code: 'REPLACEMENT_PATCH_INVALID', check: { reason: 'replacement_identity_changed' } });
+    ]))).rejects.toMatchObject({ code: 'REPLACEMENT_PATCH_INVALID', check: { reason: 'replacement_identity_changed' } });
   });
 
-  it('reject an unavailable original, another kind and a stale revision', async () => {
+  it('rejects an unavailable original before the mutation', async () => {
     const { draftId } = await draft();
-    await expect(transaction((tx) => createWorkshopDraftReplacement(actor, tx, {
-      ...createCommand(draftId, 0),
-      data: { ...createCommand(draftId, 0).data, ownerVersion: '9.9.9' },
-    }, options))).rejects.toMatchObject({ code: 'REPLACEMENT_ORIGINAL_UNAVAILABLE' });
-    await expect(transaction((tx) => createWorkshopDraftReplacement(actor, tx, {
-      ...createCommand(draftId, 0),
-      data: { ...createCommand(draftId, 0).data, target: { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.patched_elsewhere' } },
-    }, options))).rejects.toMatchObject({
-      code: 'REPLACEMENT_ORIGINAL_UNAVAILABLE',
-      check: { reason: 'replacement_target_is_replacement' },
+    const command = createCommand(draftId, 0);
+    await expect(create({ ...command, data: { ...command.data, ownerVersion: '9.9.9' } }))
+      .rejects.toMatchObject({ code: 'REPLACEMENT_ORIGINAL_UNAVAILABLE' });
+  });
+
+  it('rejects a stale replacement before reading external content', async () => {
+    const { draftId } = await draft();
+    const commands = createWorkshopDraftSectionCommands({
+      scriptAuthoringEnabled: async () => true, deploymentEnvironment: () => 'preview',
+      replacementOriginals: { ...originals, read: async () => { throw new Error('Unexpected external read'); } },
     });
-    await expect(transaction((tx) => createWorkshopDraftReplacement(actor, tx, createCommand(draftId, 3), options)))
+    await expect(commands.createEntry.prepare(createCommand(draftId, 1), check => transaction(tx => check(actor, tx))))
       .rejects.toMatchObject({ code: 'DRAFT_REVISION_CONFLICT' });
   });
 
@@ -165,10 +165,10 @@ describe('replacement commands', () => {
     const commands = createWorkshopDraftSectionCommands({
       scriptAuthoringEnabled: async () => false, deploymentEnvironment: () => 'preview', replacementOriginals: scripts,
     });
-    const command = commands.createReplacement.commandSchema.parse({
-      schemaVersion: 1, data: { ...createCommand(draftId, 0).data, type: 'script', target: { packageId: 'daoyuan.core', entryId }, patch: [] },
+    const command = commands.createEntry.commandSchema.parse({
+      schemaVersion: 3, data: { ...createCommand(draftId, 0).data, entry: { operation: 'replace', type: 'script', target: { packageId: 'daoyuan.core', entryId }, patch: [] } },
     });
-    await expect(transaction(tx => commands.createReplacement.invoke(actor, tx, command)))
+    await expect(commands.createEntry.prepare(command, checkAccess))
       .rejects.toMatchObject({ code: 'SCRIPT_AUTHORING_UNAVAILABLE' });
   });
 
@@ -178,20 +178,20 @@ describe('replacement commands', () => {
       scriptAuthoringEnabled: async () => true,
       deploymentEnvironment: () => 'preview',
     });
-    const command = commands.createReplacement.commandSchema.parse(createCommand(draftId, 0));
-    await expect(transaction((tx) => commands.createReplacement.invoke(actor, tx, command)))
+    const command = commands.createEntry.commandSchema.parse(createCommand(draftId, 0));
+    await expect(commands.createEntry.prepare(command, checkAccess))
       .rejects.toMatchObject({ code: 'REPLACEMENT_ORIGINAL_UNAVAILABLE' });
   });
 });
 
 describe('replacement original reads', () => {
   it('read one exact original and list the additions an owner version offers', async () => {
-    await expect(transaction((tx) => readWorkshopReplacementOriginal(actor, tx, {
+    await expect(readWorkshopReplacementOriginal(actor, {
       packageId: 'daoyuan.core', entryId: target.entryId, ownerVersion: '5.7.0',
-    }, originals))).resolves.toEqual({ target, ownerVersion: '5.7.0', kind: 'regex', content: { ...regexContent, replaceString: 'c' } });
-    await expect(transaction((tx) => listWorkshopReplacementTargets(actor, tx, {
+    }, originals)).resolves.toEqual({ target, ownerVersion: '5.7.0', kind: 'regex', content: { ...regexContent, replaceString: 'c' } });
+    await expect(listWorkshopReplacementTargets(actor, {
       ownerId: 'daoyuan.core', ownerVersion: '5.6.0',
-    }, originals))).resolves.toEqual({
+    }, originals)).resolves.toEqual({
       ownerId: 'daoyuan.core',
       ownerVersion: '5.6.0',
       entries: [{ entryId: target.entryId, kind: 'regex', label: 'Workshop slot 1' }],
@@ -202,8 +202,8 @@ describe('replacement original reads', () => {
     const broken = createInMemoryWorkshopReplacementOriginalReader({
       'daoyuan.core': { '5.6.0': { [target.entryId]: { kind: 'regex', content: { scriptName: 'x' } } } },
     });
-    await expect(transaction((tx) => readWorkshopReplacementOriginal(actor, tx, {
+    await expect(readWorkshopReplacementOriginal(actor, {
       packageId: 'daoyuan.core', entryId: target.entryId, ownerVersion: '5.6.0',
-    }, broken))).rejects.toMatchObject({ code: 'REPLACEMENT_ORIGINAL_UNAVAILABLE', check: { reason: 'replacement_content_invalid' } });
+    }, broken)).rejects.toMatchObject({ code: 'REPLACEMENT_ORIGINAL_UNAVAILABLE', check: { reason: 'replacement_content_invalid' } });
   });
 });

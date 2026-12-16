@@ -14,7 +14,6 @@ import {
   localPreviewReplacementEffectiveDefaults,
   localPreviewReplacementLoadOrder,
   localPreviewReplacementOriginal,
-  localPreviewReplacementsBlock,
   localPreviewReplacementTargetKey,
   type LocalPreviewCoreReplacementSource,
   type LocalPreviewReplacementRelease,
@@ -119,7 +118,6 @@ const declaration = (packageId: string, entryId = PATCH_ID, version = '1.0.0') =
 describe('local preview in-place replacement analysis', () => {
   it('is the shared empty analysis when no selected release replaces anything', () => {
     expect(analyze([owner()])).toBe(EMPTY_LOCAL_PREVIEW_REPLACEMENT_ANALYSIS_V1);
-    expect(localPreviewReplacementsBlock(EMPTY_LOCAL_PREVIEW_REPLACEMENT_ANALYSIS_V1)).toBe(false);
   });
 
   it('merges code and metadata on a built-in script while protecting its name', () => {
@@ -240,6 +238,15 @@ describe('local preview in-place replacement analysis', () => {
     });
   });
 
+  it.each([1, 2] as const)('allows a patch to configure injection on a v%i character', contentVersion => {
+    const original = owner();
+    const result = analyze([
+      { ...original, document: { ...original.document, contentVersion } },
+      patch(MOD_A, [{ op: 'add', path: '/injection', value: { automaticEncounters: false } }]),
+    ]);
+    expect(only(result)).toMatchObject({ status: 'merged', expected: { injection: { automaticEncounters: false } } });
+  });
+
   it('derives identical content from the same releases in any selection order', () => {
     const releases = [
       owner(),
@@ -286,9 +293,6 @@ describe('local preview in-place replacement analysis', () => {
         status: 'invalid-patch',
         failures: [{ declaration: declaration(MOD_A), failure: { reason: 'identity-changed' } }],
       });
-      expect(localPreviewReplacementsBlock(analyze([owner(), patch(MOD_A, [{
-        op: 'replace', path: '/displayName', value: 'Mei',
-      }])]))).toBe(true);
     });
 
     it('distinguishes valid patches whose combination is invalid', () => {
@@ -310,7 +314,6 @@ describe('local preview in-place replacement analysis', () => {
         patch(MOD_A, [{ op: 'replace', path: '/replaceString', value: 'x' }], { to: builtinTarget, type: 'regex' }),
       ], core({ [BUILTIN_REGEX_ID]: null }));
       expect(only(analysis)).toMatchObject({ status: 'original-unavailable', original: null, expected: null });
-      expect(localPreviewReplacementsBlock(analysis)).toBe(true);
     });
 
     it.each([
@@ -334,7 +337,6 @@ describe('local preview in-place replacement analysis', () => {
         target: to ?? target,
         ownerVersion: '1.0.0',
       });
-      expect(localPreviewReplacementsBlock(analysis)).toBe(true);
     });
 
     it('reports a target of another kind', () => {
@@ -387,7 +389,6 @@ describe('local preview in-place replacement analysis', () => {
           replaceString: workshopCharacterPoolSlotPatch(CORE_VERSION, index)[1].value,
         });
       }
-      expect(localPreviewReplacementsBlock(analysis)).toBe(false);
     });
 
     it('blocks a merged slot that is not the runtime template of the exact core', () => {
@@ -398,7 +399,6 @@ describe('local preview in-place replacement analysis', () => {
       expect(analysis.issues).toEqual([{
         kind: 'character-pool-slot', entryId: members[3]!.sourceEntryId, coreVersion: CORE_VERSION,
       }]);
-      expect(localPreviewReplacementsBlock(analysis)).toBe(true);
     });
 
     it('blocks a slot the DLC leaves unpatched', () => {

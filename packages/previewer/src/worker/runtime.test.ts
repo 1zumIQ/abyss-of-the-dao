@@ -2915,17 +2915,16 @@ describe('Workshop preview Worker runtime', () => {
     });
   });
 
-  it('reads the card originals document of an exact card before an import commits, once it proves originals', async () => {
+  it('imports an exact card without downloading originals when no core entry is patched', async () => {
     const card = await customRegexCardFixture();
     const fixture = await createSignedFixture(1, '', false, card.manifest);
     const reads: Parameters<WorkshopPreviewCoreOriginalsReader>[0][] = [];
-    let proved: Awaited<ReturnType<WorkshopPreviewCoreOriginalsReader>> = new Map();
     const harness = createHarness({
       fixture,
       resolverKernel,
       readCoreOriginals: (input) => {
         reads.push(input);
-        return Promise.resolve(proved);
+        return Promise.resolve(new Map());
       },
     });
     await harness.bootstrap();
@@ -2935,18 +2934,8 @@ describe('Workshop preview Worker runtime', () => {
       snapshotBytes: customRegexSnapshotBytes(card, snapshotId),
     });
 
-    await importCard('snapshot_originals_unreadable');
-    expect(reads).toEqual([{
-      coreVersion: card.manifest.coreVersion,
-      cardManifestHash: expect.stringMatching(/^sha256:[0-9a-f]{64}$/u),
-      entries: expect.arrayContaining([expect.objectContaining({ entryId: card.unrelatedEntryId })]),
-    }]);
-
-    // A document that proved nothing is asked for again; a proving one is kept.
-    proved = new Map([[card.unrelatedEntryId, {}]]);
-    await importCard('snapshot_originals_proved');
-    await importCard('snapshot_originals_kept');
-    expect(reads).toHaveLength(2);
+    await importCard('snapshot_without_replacements');
+    expect(reads).toEqual([]);
   });
 
   it('applies an Entry Group batch as ordinary switch edits with one undo frame', async () => {
@@ -3768,7 +3757,6 @@ describe('Workshop preview Worker runtime', () => {
         contentVersion: 1,
         entries: [expect.objectContaining({ entryId, kind: 'regex' })],
         // A physical release the Ledger does not record has no installed patches.
-        patches: [],
       }]);
       expect(applyPlan.plan.target.packages.map(({ release }) => release.version))
         .toEqual(operation === 'remove' ? [] : ['1.0.1']);
@@ -3906,7 +3894,6 @@ describe('Workshop preview Worker runtime', () => {
       release: expect.objectContaining({ packageId, version }),
       contentVersion: 1,
       entries: [expect.objectContaining({ entryId, kind: 'regex' })],
-      patches: [],
     }]);
     expect(applyPlan.plan.evidence).toEqual([
       expect.objectContaining({ packageId, version }),

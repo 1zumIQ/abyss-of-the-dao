@@ -1,11 +1,15 @@
+import * as Effect from 'effect/Effect';
+import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
+import { observableHash, replacementFailure, restoredOriginal, type CoreCapture, type BuiltinOf, type CoreKindOriginal } from './core';
 import {
   formatWorkshopManagedEntryMarkerV1,
+  projectWorkshopTavernRegexObservableV1,
   projectWorkshopTavernRegexObservableV2,
   workshopTavernObservedRegexSchemaV1,
   type WorkshopTavernObservedRegexV1,
   type WorkshopTavernPlanReleaseV1,
 } from '@daoyuan/domain/tavern';
-import { projectWorkshopDymodRegexToTavernV2 } from '@daoyuan/rules/tavern-projection';
+import { projectTavernOriginalToWorkshopEntryContent, projectWorkshopDymodRegexToTavernV2 } from '@daoyuan/rules/tavern-projection';
 import {
   preservesWorkshopTavernLedgerRegexV1,
   resolveWorkshopTavernMarkerSourceEntryV1,
@@ -23,8 +27,55 @@ import type { CapturedHost, TavernRuntimeEntryKind, TavernRuntimeKind, VerifiedE
 
 type RegexContent = Parameters<typeof projectWorkshopDymodRegexToTavernV2>[0];
 
+function uniqueRegex(
+  capture: CoreCapture,
+  binding: Readonly<{ sourceId: string; sourceName: string }>,
+): WorkshopTavernObservedRegexV1 | null {
+  const matches = capture.regexes.filter(({ id }) => id === binding.sourceId);
+  return matches.length === 1 && matches[0]!.scriptName === binding.sourceName ? matches[0]! : null;
+}
+
+const regexCoreOriginal: CoreKindOriginal<BuiltinOf<'regex'>> = Effect.fn('tavern.controller.core-regex-original')(function* ({
+  definition, capture, target, published,
+}) {
+  const binding = definition.sourceBinding;
+  const regex = uniqueRegex(capture, binding);
+  if (regex === null) {
+    return replacementFailure('replacement-target-unavailable', 'The built-in Regex is not uniquely present', target);
+  }
+  const record = { kind: 'regex', regex } as const;
+  if (published !== undefined) {
+    return { original: published, record };
+  }
+  const stated = definition.tavernRegex;
+  // The CardManifest states the Tavern original of some Regex. For another,
+  // the captured Regex is its original only while its observable behavior
+  // hashes to the manifest's.
+  if (stated === undefined && (
+    binding.tavernObservableHash === undefined
+    || (yield* observableHash(projectWorkshopTavernRegexObservableV1(regex))) !== binding.tavernObservableHash
+  )) {
+    return replacementFailure(
+      'replacement-original-unavailable',
+      'The captured built-in Regex is not its published original',
+      target,
+    );
+  }
+  const tavernRegex = stated ?? { ...regex, enabled: definition.defaultEnabled };
+  return {
+    original: restoredOriginal(target, () => projectTavernOriginalToWorkshopEntryContent({ kind: 'regex', tavernRegex })),
+    record,
+  };
+});
+
+export function writtenCoreRegex(regex: WorkshopTavernObservedRegexV1, content: WorkshopEntryPatchJson) {
+  return workshopTavernObservedRegexSchemaV1.parse(projectWorkshopDymodRegexToTavernV2(
+    content as RegexContent, regex.scriptName, regex.id, regex.enabled,
+  ));
+}
+
 /** A Regex's behavior apart from its identity and switch: what an in-place replacement controls. */
-function controlledRegex(regex: WorkshopTavernObservedRegexV1): unknown {
+export function controlledRegex(regex: WorkshopTavernObservedRegexV1): unknown {
   return projectWorkshopTavernRegexObservableV2(regex);
 }
 
@@ -91,6 +142,7 @@ function unrecordedLedgerRegex(
 /** A Regex is a character Regex, located by the ID its Ledger records or its marker. */
 export const regexTavernRuntimeKind: TavernRuntimeEntryKind<'regex'> = {
   scope: 'regexes',
+  coreOriginal: regexCoreOriginal,
   ledgerSource(context, { pkg, installed, selectedReleaseKey, entry, identity }) {
     const { capture, evidence, managedEntries, claimedRegexIds, regexes } = context;
     const recorded = managedEntries.regexes.get(

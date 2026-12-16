@@ -1,11 +1,16 @@
+import type { WorkshopTavernHostWorldbookEntry } from '../../domain';
+import * as Effect from 'effect/Effect';
+import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
+import { observableHash, replacementFailure, restoredOriginal, type CoreCapture, type BuiltinOf, type CoreKindOriginal, type CoreReplacementRecord } from './core';
 import {
   observableWorkshopTavernWorldbookSecondaryKeys,
+  projectWorkshopTavernObservableV2ToV1,
   projectWorkshopTavernWorldbookObservableV2,
 } from '@daoyuan/domain/tavern';
 import type { ImageV2 } from '@daoyuan/content/images';
 import { isWorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
 import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/kinds';
-import { projectWorkshopDymodWorldbookToTavernV2 } from '@daoyuan/rules/tavern-projection';
+import { projectTavernOriginalToWorkshopEntryContent, projectWorkshopDymodWorldbookToTavernV2 } from '@daoyuan/rules/tavern-projection';
 import { resolveWorkshopTavernMarkerSourceEntryV1 } from '@daoyuan/rules/tavern-apply';
 
 import {
@@ -20,12 +25,91 @@ import {
   targetMaterializationFailure,
 } from '../support';
 import type { LedgerInventoryEntry, TavernRuntimeEntryKind, TavernRuntimeKind } from './behavior';
-import type { VerifiedAddedEntry } from './verified-release';
+import type { WorkshopDymodVerifiedReleaseEntry as VerifiedAddedEntry } from '@daoyuan/rules/transport/verifier';
 
 type EntityContent = Extract<VerifiedAddedEntry, Readonly<{ kind: WorkshopEntityEntryKind }>>['content'];
 
+function primaryWorldbookEntry(
+  capture: CoreCapture,
+  binding: Readonly<{ sourceId: number; sourceName: string }>,
+): Readonly<{ worldbookName: string; entry: WorkshopTavernHostWorldbookEntry }> | null {
+  const book = capture.primary;
+  if (book === undefined || book.unusableItems.some(({ id }) => id === binding.sourceId)) return null;
+  const matches = book.entries.filter((entry) => entry.uid === binding.sourceId);
+  return matches.length === 1 && matches[0]!.name === binding.sourceName
+    ? { worldbookName: book.name, entry: matches[0]! }
+    : null;
+}
+
+/**
+ * A built-in Worldbook or Character entry's original is the verified one of
+ * the card originals document. Without it, the captured record in the primary
+ * Worldbook stands for it only while its Tavern observable behavior hashes to
+ * the manifest's: the record is then the unmodified original. Its identity is
+ * the record's UID and name with the manifest's default switch.
+ */
+const entityCoreOriginal: CoreKindOriginal<BuiltinOf<WorkshopEntityEntryKind>> = Effect.fn(
+  'tavern.controller.core-entity-original',
+)(function* ({ definition, capture, target, published }) {
+  const binding = definition.sourceBinding;
+  const located = primaryWorldbookEntry(capture, binding);
+  if (located === null) {
+    return replacementFailure(
+      'replacement-target-unavailable',
+      'The built-in Worldbook entry is not uniquely present',
+      target,
+    );
+  }
+  const record = { kind: 'worldbook', worldbookName: located.worldbookName, entry: located.entry } as const;
+  if (published !== undefined) {
+    return { original: published, record };
+  }
+  const { extra: _extra, ...observed } = located.entry;
+  const observable = projectWorkshopTavernWorldbookObservableV2(observed);
+  if (
+    observable.kind !== 'worldbook'
+    || binding.tavernObservableHash === undefined
+    || (yield* observableHash(projectWorkshopTavernObservableV2ToV1(observable))) !== binding.tavernObservableHash
+  ) {
+    return replacementFailure(
+      'replacement-original-unavailable',
+      'The captured built-in entry is not its published original',
+      target,
+    );
+  }
+  return {
+    original: restoredOriginal(target, () => projectTavernOriginalToWorkshopEntryContent({
+      kind: definition.kind,
+      observable,
+      identity: {
+        id: located.entry.uid,
+        comment: located.entry.name,
+        enabled: definition.defaultEnabled,
+        displayName: located.entry.name,
+      },
+    })),
+    record,
+  };
+});
+
+export function writtenCoreEntity(
+  record: Extract<CoreReplacementRecord, { kind: 'worldbook' }>,
+  content: WorkshopEntryPatchJson,
+): CoreReplacementRecord {
+  const entity = content as Readonly<{ worldbook: Parameters<typeof projectWorkshopDymodWorldbookToTavernV2>[0] }>;
+  return {
+    kind: 'worldbook',
+    worldbookName: record.worldbookName,
+    entry: {
+      ...projectWorkshopDymodWorldbookToTavernV2(entity.worldbook, record.entry.name, record.entry.enabled),
+      uid: record.entry.uid,
+      ...(record.entry.extra === undefined ? {} : { extra: record.entry.extra }),
+    },
+  };
+}
+
 /** The behavior an entry's Worldbook record has, apart from its identity, switch and host metadata. */
-function controlledEntityEntry(entry: Parameters<typeof projectWorkshopTavernWorldbookObservableV2>[0]
+export function controlledEntityEntry(entry: Parameters<typeof projectWorkshopTavernWorldbookObservableV2>[0]
   & Readonly<{ extra?: unknown }>): unknown {
   const { extra: _extra, ...observed } = entry;
   return projectWorkshopTavernWorldbookObservableV2(observed);
@@ -55,6 +139,7 @@ function exactReusableEntityMetadata(
 export function entityTavernRuntimeKind(): TavernRuntimeEntryKind<WorkshopEntityEntryKind> {
   return {
     scope: 'worldbook',
+    coreOriginal: entityCoreOriginal,
     ledgerSource({ capture, managedEntries, claimedWorldbookEntries, worldbookEntries }, { pkg, entry, identity }) {
       const current = managedEntries.worldbooks.get(
         entryKey(pkg.release.packageId, entry.entryId),

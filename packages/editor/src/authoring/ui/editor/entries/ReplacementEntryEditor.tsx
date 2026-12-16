@@ -1,5 +1,4 @@
 'use client';
-import { translate } from '@daoyuan/i18n/core';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
@@ -11,12 +10,12 @@ import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
 import { Notice } from '@daoyuan/ui/notice';
 import { SettingsToggleRow } from '@daoyuan/ui/settings-toggle-row';
 import { RefreshCw } from 'lucide-react';
-import { memo, useMemo, useRef, useState, type ChangeEvent, type RefObject } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type ChangeEvent, type RefObject } from 'react';
 import useSWR from 'swr';
 
 import type {
   WorkshopAuthoringAssetsReadModelV1,
-  WorkshopAuthoringEditorRelationsV1,
+  EditorTextPosition,
   WorkshopAuthoringEntryReadModel,
   WorkshopAuthoringMode,
   WorkshopReplacementOriginalV1,
@@ -31,7 +30,7 @@ import {
 } from '@daoyuan/editor/domain/entry-replacements';
 import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
 import { parseTavernJsonImport } from '@daoyuan/editor/domain/tavern-json-import';
-import type { WorkshopDraftReplacementEntry } from '@daoyuan/domain/entry-content';
+import { normalizeDraftEntityContent, type WorkshopDraftReplacementEntry, type WorkshopEntryKind } from '@daoyuan/domain/entry-content';
 import {
   isWorkshopEntityEntry,
   requiresExactReplacementOwner,
@@ -40,27 +39,24 @@ import {
   type WorkshopEntryFactSource,
 } from '@daoyuan/domain/entry-content/facts';
 import { isWorkshopEntryResourceKind } from '@daoyuan/domain/entry-content/resource';
-import type { WorkshopDraftEntry as KindedDraftEntry } from '@daoyuan/domain/entry-content';
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import { WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS } from '@daoyuan/domain/mod-content';
-import { WorkshopDataError } from '@daoyuan/workshop-client/data';
-import { ConfirmDialog } from '@daoyuan/workshop-client/shell/ConfirmDialog';
+import { EntryDeleteDialog, useEntryDeletion } from './EntryDeletion';
+import { readEntryFile } from './ResourceEntryFields';
+import { entryContentPathForPointer, focusEditorElement } from '../navigation';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 
-import { deleteEntry, getEntry } from '../../api/entries';
+import { getEntry, updateEntry } from '../../api/entries';
 import { getRelationsSection, saveRelationsSection } from '../../api/relations';
-import { getReplacementOriginal, updateReplacement } from '../../api/replacements';
+import { getReplacementOriginal } from '../../api/replacements';
 import { authoringDataKeys } from '../../data-keys';
 import { presentAuthoringFailureNotice, presentDraftSaveMessage } from '../../failures';
 import {
   useAutosave,
-  useDraftCoordinator,
   useDraftScriptEditingEnabled,
-  useDraftCoordinatorSelector,
   useDraftSection,
-  useDraftSectionSnapshot,
 } from '../../state';
 import { settleDraftCommand } from '../../state/unanswered-failures';
 import { useDraftWebMcpSectionPort } from '../../webmcp/DraftWebMcpProvider';
@@ -68,19 +64,17 @@ import { workshopDraftWebMcpValueSchemas } from '../../webmcp/draft-tool-contrac
 import { useAuthoringFieldIssues } from '../AuthoringIssues';
 import { useRegistryTargetSearch } from '../data/relations-data';
 import { retryRead } from '../data/retry-read';
-import { CharacterDependencyNotice } from './CharacterDependencyNotice';
+import { CharacterDependencyNotice, useDraftRelations } from './CharacterDependencyNotice';
 import { editorEntryForm, entryTypeLabel } from './kinds';
 import type { EditorEntityEntry } from './kinds/behavior';
 import type { WorldbookFieldsHandle } from './kinds/EntryFields';
 import { messages } from './messages';
 
-/** The entry kinds of the current entry-content version. */
-type WorkshopEntryKind = KindedDraftEntry['type'];
-
 type ReplacementReadModel = WorkshopAuthoringEntryReadModel & Readonly<{ entry: WorkshopDraftReplacementEntry }>;
-type RelationsValue = Pick<WorkshopAuthoringEditorRelationsV1, 'dependencies' | 'conflicts'>;
 
 export interface ReplacementEntryEditorProps {
+  focusPointer?: string | null;
+  textPosition?: EditorTextPosition | null;
   initialOwnerVersion?: string;
   assets: WorkshopAuthoringAssetsReadModelV1['assets'];
   editable: boolean;
@@ -98,26 +92,6 @@ function useOwnerVersions(ownerId: string) {
     ? search.data?.find((candidate) => candidate.targetId === ownerId)
     : undefined;
   return { versions: target?.availableVersions ?? [], search };
-}
-
-/** The Draft's relations: a mounted section's local value first, else the saved one of this revision. */
-function useDraftRelations(draftId: string): Readonly<{ relations: RelationsValue | undefined }> {
-  const local = useDraftSectionSnapshot<RelationsValue>('relations');
-  const revision = useDraftCoordinatorSelector((snapshot) => snapshot.revision);
-  const read = useSWR(
-    local ? null : authoringDataKeys.draftRelations(draftId, revision),
-    () => runPromise(Effect.gen(function* () {
-      const relations = yield* awaitPort(getRelationsSection(draftId));
-      if (relations.revision !== revision) {
-        throw new WorkshopDataError('decode', translate(messages, 'en', 'characterdependencynotice.theDraftVersionForDependencySettingsHasChanged'), 200);
-      }
-      return relations;
-    })),
-  );
-  return {
-    relations: local?.value
-      ?? (!read.error && !read.isValidating && read.data?.revision === revision ? read.data : undefined),
-  };
 }
 
 function patchImages(content: WorkshopEntryPatchJson | null): readonly WorkshopEntryPatchJson[] {
@@ -157,6 +131,8 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
   editable: sectionEditable,
   initial,
   initialOwnerVersion,
+  focusPointer = null,
+  textPosition = null,
   onDeleted,
   onEntryCollectionMutationPendingChange,
   onUploadImage,
@@ -164,7 +140,6 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
 }: ReplacementEntryEditorProps) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
-  const coordinator = useDraftCoordinator();
   const { draftId, entryId } = initial;
   const { target, type: kind } = initial.entry;
   const scriptEditingEnabled = useDraftScriptEditingEnabled();
@@ -181,7 +156,7 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
   ownerVersionRef.current = ownerVersion;
   const originalRead = useSWR(
     ownerVersion === null ? null : authoringDataKeys.replacementOriginal(target.packageId, target.entryId, ownerVersion),
-    () => getReplacementOriginal(draftId, target, ownerVersion!),
+    () => getReplacementOriginal(target, ownerVersion!),
     { revalidateOnFocus: false, revalidateOnReconnect: false },
   );
   const original: WorkshopReplacementOriginalV1 | undefined = originalRead.data?.ownerVersion === ownerVersion
@@ -194,13 +169,12 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
       return { revision: loaded.revision, value: loaded.entry as WorkshopDraftReplacementEntry };
     })),
     // The patch is checked against the original the author edited.
-    save: (entry: WorkshopDraftReplacementEntry, expectedRevision: number) => updateReplacement({
+    save: (entry: WorkshopDraftReplacementEntry, expectedRevision: number) => updateEntry({
       draftId,
       entryId,
       expectedRevision,
-      target: entry.target,
       ownerVersion: ownerVersionRef.current!,
-      patch: entry.patch,
+      entry,
     }),
   }), [draftId, entryId]);
   const controller = useDraftSection<WorkshopDraftReplacementEntry>(sectionId, {
@@ -255,23 +229,20 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
     );
   }
 
+  const deleteEntryNow = useEntryDeletion({
+    draftId, entryId, controller, onDeleted, onPendingChange: onEntryCollectionMutationPendingChange,
+  });
+
   function removeEntry() {
     if (deleting) return;
     setDeleting(true);
-    onEntryCollectionMutationPendingChange?.(true);
     settleDraftCommand(
       Effect.gen(function* () {
-        yield* awaitPort(coordinator.flush('entries'));
-        yield* awaitPort(controller.structural(
-          'delete_draft_entry',
-          (expectedRevision) => deleteEntry({ draftId, entryId, expectedRevision }),
-          ['entries'],
-        ));
+        yield* awaitPort(deleteEntryNow());
         setDeleteOpen(false);
         onDeleted?.(entryId);
       }).pipe(Effect.ensuring(Effect.sync(() => {
         setDeleting(false);
-        onEntryCollectionMutationPendingChange?.(false);
       }))),
       'delete_draft_entry',
     );
@@ -422,6 +393,8 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
               assets={assets}
               onUploadImage={onUploadImage}
               flush={controller.flush}
+              focusPointer={focusPointer}
+              textPosition={textPosition}
               worldbookFieldsRef={worldbookFieldsRef}
               draftId={draftId}
             />
@@ -437,17 +410,10 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
         </>
       ) : null}
 
-      <ConfirmDialog
+      <EntryDeleteDialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
-        onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          if (deleteButtonRef.current?.isConnected) deleteButtonRef.current.focus({ preventScroll: true });
-        }}
-        title={translateCopy('deleteEntry2')}
-        description={translateCopy('entryeditor.theEntryWillBeRemovedFromTheCurrentDraft')}
-        confirmLabel={translateCopy('entryeditor.deleteEntry')}
-        destructive
+        returnFocusRef={deleteButtonRef}
         busy={deleting}
         onConfirm={removeEntry}
       />
@@ -471,6 +437,8 @@ function ReplacementEntityFields({
   onUploadImage,
   flush,
   worldbookFieldsRef,
+  focusPointer,
+  textPosition,
   draftId,
 }: Readonly<{
   kind: WorkshopEntityEntryKind;
@@ -483,6 +451,8 @@ function ReplacementEntityFields({
   assets: WorkshopAuthoringAssetsReadModelV1['assets'];
   onUploadImage: (file: File, onProgress: (percentage: number) => void) => Promise<string>;
   flush: () => Promise<void>;
+  focusPointer: string | null;
+  textPosition: EditorTextPosition | null;
   worldbookFieldsRef: RefObject<WorldbookFieldsHandle | null>;
   draftId: string;
 }>) {
@@ -495,6 +465,17 @@ function ReplacementEntityFields({
     operation: 'add',
     content: edited,
   } as unknown as EditorEntityEntry;
+  const focusTargetId = focusPointer
+    ? Form.fieldId(formEntry as never, `entry-${entryId}`, entryContentPathForPointer(focusPointer))
+    : null;
+  useEffect(() => {
+    if (!focusTargetId) return;
+    const frame = window.requestAnimationFrame(() => {
+      if (focusTargetId === `entry-${entryId}-worldbook-content`) worldbookFieldsRef.current?.focusContent(textPosition);
+      else focusEditorElement(focusTargetId);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [entryId, focusTargetId, textPosition, worldbookFieldsRef]);
   const originalEntry = { type: kind, operation: 'add', content: original } as unknown as EditorEntityEntry;
   // A replacement that turns participation on for its target needs the
   // character-pool DLC like a new participating Character.
@@ -508,14 +489,14 @@ function ReplacementEntityFields({
       ) : null}
       <Form.Fields
         entry={formEntry as never}
-        update={(next) => change(next.content as WorkshopEntryPatchJson)}
+        update={(next) => change(normalizeDraftEntityContent(next.content))}
         flush={flush}
         editable={editable}
         idPrefix={`entry-${entryId}`}
         entryId={entryId}
         variant={variant}
-        focusTargetId={null}
-        textPosition={null}
+        focusTargetId={focusTargetId}
+        textPosition={textPosition}
         assets={assets}
         onUploadImage={onUploadImage}
         worldbookFieldsRef={worldbookFieldsRef}
@@ -561,7 +542,7 @@ function ReplacementResourceFields({
         return;
       }
       setStatus('reading');
-      const text = yield* portStep(() => file.text()).pipe(Effect.orElseSucceed(() => null));
+      const text = yield* readEntryFile(file).pipe(Effect.orElseSucceed(() => null));
       const preview = text === null
         ? null
         : parseTavernJsonImport(text, { mode: 'append', existingEntries: [], scriptEditingEnabled: true });

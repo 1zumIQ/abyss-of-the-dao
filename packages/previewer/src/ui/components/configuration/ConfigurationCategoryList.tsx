@@ -42,7 +42,7 @@ const ROW_HEIGHT = { overlay: 40, sheet: 52 } as const;
 const FALLBACK_ROWS = 40;
 const OVERSCAN = 6;
 const STATUS_RANK: Readonly<Record<ConfigurationItemStatusV1, number>> = { action: 0, changed: 1, warning: 2, inactive: 3, ok: 4 };
-const TYPE_RANK = { core: 0, component: 1, dlc: 2, mod: 3, group: 4 } as const;
+const TYPE_RANK = { core: 0, dlc: 1, mod: 2, group: 3 } as const;
 // The collator String#localeCompare would build for each comparison.
 const rowNameCollator = new Intl.Collator();
 

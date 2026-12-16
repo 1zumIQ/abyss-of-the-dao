@@ -12,7 +12,7 @@ import { catalogDataCardSourcePath } from '@daoyuan/data/paths';
 import { initSync, solve_json as solveJson } from '@daoyuan/previewer/resolver-wasm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
-import { workshopPatchedEntryContentSchemaAt } from '@daoyuan/domain/entry-content';
+import { workshopPatchedEntryContentSchema } from '@daoyuan/domain/entry-content';
 import { workshopEntryIdentityPointers } from '@daoyuan/domain/entry-content/facts';
 import { regexEntrySchemaV1 } from '@daoyuan/domain/entry-content/kind-content';
 import {
@@ -45,7 +45,7 @@ const scriptsRoot = path.resolve(workshopRoot, '../scripts');
 const historicalCreatorComponentId = 'daoyuan.character_creator';
 const supportedCoreVersions = ['5.2.0', '5.3.0'] as const;
 const supportedCoreRange = supportedCoreVersions.join(' || ');
-const regexSchema = workshopPatchedEntryContentSchemaAt(dymodTestContentVersion, 'regex', 'published');
+const regexSchema = workshopPatchedEntryContentSchema('regex', 'published');
 let outputDirectory: string;
 let compiledFixture: Awaited<ReturnType<typeof createCompiledFixture>>;
 

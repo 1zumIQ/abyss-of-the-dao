@@ -2106,36 +2106,12 @@ export const workshopTavernApplyPlanSchemaV2 = z.strictObject({
   addSourceTargetApplyPlanIssues(plan, context, true)
 ));
 
-/**
- * A `replace` entry a plan package declares: its own entry ID, its kind and
- * the existing entry it patches. The host checks each against the signed
- * ReleaseDocument; the ordered patch itself stays in that signed evidence.
- */
-function workshopTavernPlanPatchSchemaAt(version: WorkshopEntryContentVersion) {
-  return z.strictObject({
-    entryId: boundedIdentifierSchema,
-    kind: installableWorkshopEntryKindSchemaAt(version),
-    target: workshopTavernReplacementTargetSchemaV1,
-  });
-}
-
-/** Only a release of a version with operations declares replacements. */
-function workshopTavernPlanPatchesSchemaAt(version: WorkshopEntryContentVersion) {
-  return z.array(workshopTavernPlanPatchSchemaAt(version))
-    .max(workshopEntryContentVersionHasOperations(version) ? WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries : 0);
-}
-
-/**
- * Plan V3 packages. `entries` are the physical entries a package adds;
- * `patches` are its replacements, which own no physical entry. A release that
- * only patches other entries is installable with an empty `entries`.
- */
+// Only physical additions have a slot. A patch-only provider has no entries.
 export const workshopTavernPlanSourcePackageSchemaV3 = byWorkshopEntryContentVersion(
   (version: WorkshopEntryContentVersion) => workshopTavernPlanSourcePackageSchemaV1.extend({
     contentVersion: z.literal(version),
     entries: z.array(workshopTavernPlanSourceEntrySchemaAt(version))
       .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
-    patches: workshopTavernPlanPatchesSchemaAt(version),
   }),
 );
 
@@ -2146,7 +2122,6 @@ export const workshopTavernPlanTargetPackageSchemaV3 = byWorkshopEntryContentVer
       body: workshopTavernPlanEntryBodySchemaV1,
     }))
       .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
-    patches: workshopTavernPlanPatchesSchemaAt(version),
   }),
 );
 
@@ -2163,9 +2138,8 @@ const workshopTavernCardRegexSwitchSchemaV1 = z.strictObject({
 
 /**
  * One existing entry the plan keeps in step with its providers.
- * `ownerVersion` is the exact owner version the plan installs, whose original
- * the expected content is computed from. `declarations` is the complete final
- * provider set in merge order; empty restores the owner's original. `contentSha256` is the SHA-256 of the canonical expected
+ * Owner versions come from the selected packages and the single target core.
+ * An empty provider set restores the original. The hash covers the expected
  * content, which preview and host each derive from the same verified releases
  * and must agree on before any write. `reconcile` writes only when the
  * expected content changes between source and target, preserving local
@@ -2175,7 +2149,6 @@ const workshopTavernCardRegexSwitchSchemaV1 = z.strictObject({
 export const workshopTavernPlanReplacementSchemaV1 = z.strictObject({
   target: workshopTavernReplacementTargetSchemaV1,
   kind: installableEntryKindSchema,
-  ownerVersion: boundedIdentifierSchema,
   declarations: z.array(workshopTavernReplacementDeclarationSchemaV1)
     .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
   contentSha256: lowercaseSha256Schema,
@@ -2212,6 +2185,7 @@ const workshopTavernApplySourceSchemaV3 = z.strictObject({
 });
 
 const workshopTavernApplyTargetSchemaV3 = z.strictObject({
+  coreVersion: boundedIdentifierSchema.optional(),
   packages: z.array(workshopTavernPlanTargetPackageSchemaV3)
     .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages),
   cardRegexes: z.array(workshopTavernCardRegexSwitchSchemaV1)
@@ -2226,45 +2200,8 @@ function replacementTargetKey(target: z.infer<typeof workshopTavernReplacementTa
   return `${target.packageId}\u0000${target.entryId}`;
 }
 
-/**
- * Each replacement of one plan side names the owner version that side
- * installs: the release version of a target package on that side, and one
- * card core version for every `daoyuan.core` target.
- */
-function addReplacementOwnerVersionIssues(
-  side: 'source' | 'target',
-  packages: readonly Readonly<{ release: Readonly<{ packageId: string; version: string }> }>[],
-  replacements: readonly Readonly<{
-    target: z.infer<typeof workshopTavernReplacementTargetSchemaV1>;
-    ownerVersion: string;
-  }>[],
-  context: z.RefinementCtx,
-): void {
-  const ownerVersions = new Map(packages.map(({ release }) => [release.packageId, release.version] as const));
-  let coreVersion: string | undefined;
-  replacements.forEach((replacement, index) => {
-    const { packageId } = replacement.target;
-    const expected = packageId === 'daoyuan.core'
-      ? coreVersion ??= replacement.ownerVersion
-      : ownerVersions.get(packageId);
-    // A source target whose owner the source does not list has nothing to compare;
-    // the target side lists every package owner (`addPlanReplacementIssues`).
-    if (expected !== undefined && expected !== replacement.ownerVersion) {
-      context.addIssue({
-        code: 'custom',
-        path: [side, 'replacements', index, 'ownerVersion'],
-        message: 'A replacement names the owner version its plan side installs',
-      });
-    }
-  });
-}
-
-/**
- * Replacement rules of a plan V3. Every patch a target package declares takes
- * part in exactly one replacement, and a replacement names only such patches:
- * the provider set is complete, so nothing is silently dropped. A target a
- * package owns must be a physical entry of that package in the target.
- */
+// The source restates the Ledger. Target declarations are checked against
+// signed ReleaseDocuments by the transport verifier.
 function addPlanReplacementIssues(
   plan: Readonly<{
     evidence: readonly z.infer<typeof workshopTavernReleaseIdentitySchemaV1>[];
@@ -2273,8 +2210,12 @@ function addPlanReplacementIssues(
   }>,
   context: z.RefinementCtx,
 ): void {
-  // The host re-derives each expected content from signed material, so every
-  // provider and every package owner of a replacement must be in the evidence.
+  const sourceVersions = new Map(plan.source.packages.map(({ release }) => [release.packageId, release.version]));
+  const packages = new Map(plan.target.packages.map(pkg => [pkg.release.packageId, pkg]));
+  const needsCore = plan.target.replacements.some(({ target }) => target.packageId === 'daoyuan.core');
+  if (needsCore !== (plan.target.coreVersion !== undefined)) {
+    context.addIssue({ code: 'custom', path: ['target', 'coreVersion'], message: 'Only built-in targets require a core version' });
+  }
   const evidenced = new Set(plan.evidence.map(evidenceReleaseKey));
   const hasEvidence = new Map(plan.target.packages.map((pkg) => [
     pkg.release.packageId,
@@ -2291,44 +2232,20 @@ function addPlanReplacementIssues(
       });
     }
     sourceTargets.add(key);
+    const owner = replacement.target.packageId;
+    if (owner === 'daoyuan.core' && !sourceVersions.has(owner)) sourceVersions.set(owner, replacement.ownerVersion);
+    if (sourceVersions.has(owner) && sourceVersions.get(owner) !== replacement.ownerVersion) {
+      context.addIssue({ code: 'custom', path: ['source', 'replacements', index, 'ownerVersion'], message: 'Recorded owner version mismatch' });
+    }
   });
 
-  const declared = new Map<string, Readonly<{ kind: string; targetKey: string }>>();
+  const providers = new Set<string>();
   const ownedEntries = new Map<string, string>();
-  plan.target.packages.forEach((pkg, packageIndex) => {
-    if (pkg.entries.length + pkg.patches.length === 0) {
-      context.addIssue({
-        code: 'custom',
-        path: ['target', 'packages', packageIndex],
-        message: 'A target package must add or replace at least one entry',
-      });
-    }
+  for (const pkg of packages.values()) {
     for (const entry of pkg.entries) {
-      ownedEntries.set(`${pkg.release.packageId}\u0000${entry.entryId}`, entry.kind);
+      ownedEntries.set(replacementTargetKey({ packageId: pkg.release.packageId, entryId: entry.entryId }), entry.kind);
     }
-    pkg.patches.forEach((patch, patchIndex) => {
-      const key = `${pkg.release.packageId}\u0000${pkg.release.version}\u0000${patch.entryId}`;
-      if (declared.has(key) || pkg.entries.some(({ entryId }) => entryId === patch.entryId)) {
-        context.addIssue({
-          code: 'custom',
-          path: ['target', 'packages', packageIndex, 'patches', patchIndex, 'entryId'],
-          message: 'Plan entry IDs must be unique',
-        });
-      }
-      if (patch.target.packageId === pkg.release.packageId) {
-        context.addIssue({
-          code: 'custom',
-          path: ['target', 'packages', packageIndex, 'patches', patchIndex, 'target'],
-          message: 'A replacement cannot target an entry of its own package',
-        });
-      }
-      declared.set(key, { kind: patch.kind, targetKey: replacementTargetKey(patch.target) });
-    });
-  });
-
-  addReplacementOwnerVersionIssues('source', plan.source.packages, plan.source.replacements, context);
-  addReplacementOwnerVersionIssues('target', plan.target.packages, plan.target.replacements, context);
-
+  }
   const targets = new Set<string>();
   const used = new Set<string>();
   plan.target.replacements.forEach((replacement, index) => {
@@ -2348,19 +2265,17 @@ function addPlanReplacementIssues(
     }
     for (const declaration of replacement.declarations) {
       const key = `${declaration.packageId}\u0000${declaration.version}\u0000${declaration.entryId}`;
-      const patch = declared.get(key);
-      if (
-        patch === undefined
-        || patch.kind !== replacement.kind
-        || patch.targetKey !== targetKey
-        || used.has(key)
-      ) {
+      const provider = packages.get(declaration.packageId);
+      if (!provider || provider.release.version !== declaration.version
+        || !workshopEntryContentVersionHasOperations(provider.contentVersion)
+        || declaration.packageId === replacement.target.packageId
+        || ownedEntries.has(replacementTargetKey(declaration)) || used.has(key)) {
         context.addIssue({
-          code: 'custom',
-          path: [...path, 'declarations'],
-          message: 'A replacement names each patch its target packages declare for it exactly once',
+          code: 'custom', path: [...path, 'declarations'],
+          message: 'A patch must name a unique declaration of a selected provider other than its owner',
         });
       }
+      providers.add(declaration.packageId);
       used.add(key);
     }
     const evidenceOwners = [
@@ -2382,13 +2297,11 @@ function addPlanReplacementIssues(
       });
     }
   });
-  if (used.size !== declared.size) {
-    context.addIssue({
-      code: 'custom',
-      path: ['target', 'replacements'],
-      message: 'Every declared patch must take part in a replacement',
-    });
-  }
+  plan.target.packages.forEach((pkg, index) => {
+    if (pkg.entries.length === 0 && !providers.has(pkg.release.packageId)) {
+      context.addIssue({ code: 'custom', path: ['target', 'packages', index], message: 'An installed package must add or replace an entry' });
+    }
+  });
 }
 
 /** A built-in Regex switch keeps its captured identity and flips its switch. */
@@ -2438,14 +2351,17 @@ export const workshopTavernApplyPlanSchemaV3 = z.strictObject({
   const logicalEntryKeys = new Set<string>();
   for (const state of [plan.source, plan.target]) {
     for (const pkg of state.packages) {
-      for (const entry of [...pkg.entries, ...pkg.patches]) {
+      for (const entry of pkg.entries) {
         logicalEntryKeys.add(`${pkg.release.packageId}\u0000${entry.entryId}`);
       }
     }
     for (const entry of state.cardRegexes) logicalEntryKeys.add(`card-regex\u0000${entry.sourceId}`);
     for (const entry of state.cardScripts) logicalEntryKeys.add(`card-script\u0000${entry.sourceId}`);
     for (const entry of state.primaryWorldbooks) logicalEntryKeys.add(`primary-worldbook\u0000${entry.sourceId}`);
-    for (const { target } of state.replacements) logicalEntryKeys.add(`replacement\u0000${replacementTargetKey(target)}`);
+    for (const { target, declarations } of state.replacements) {
+      logicalEntryKeys.add(`replacement\u0000${replacementTargetKey(target)}`);
+      for (const declaration of declarations) logicalEntryKeys.add(replacementTargetKey(declaration));
+    }
   }
   if (logicalEntryKeys.size > WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries) {
     context.addIssue({
@@ -3452,14 +3368,14 @@ function migrateWorkshopTavernApplyPlanV2(plan: WorkshopTavernApplyPlanV2): Work
     registry: plan.registry,
     evidence: plan.evidence,
     source: {
-      packages: plan.source.packages.map((pkg) => ({ ...pkg, patches: [] })),
+      packages: plan.source.packages,
       cardRegexes: plan.source.cardRegexes.map(cardRegexSwitch),
       primaryWorldbooks: plan.source.primaryWorldbooks,
       cardScripts: plan.source.cardScripts ?? [],
       replacements: [],
     },
     target: {
-      packages: plan.target.packages.map((pkg) => ({ ...pkg, patches: [] })),
+      packages: plan.target.packages,
       cardRegexes: plan.target.cardRegexes.map(cardRegexSwitch),
       primaryWorldbooks: plan.target.primaryWorldbooks,
       cardScripts: plan.target.cardScripts ?? [],

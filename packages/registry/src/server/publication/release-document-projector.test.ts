@@ -662,7 +662,6 @@ async function signedProjectionFixture() {
         // ReleaseDocument v1-v2 imply entry-content 1.
         contentVersion: 'contentVersion' in projected ? projected.contentVersion : 1,
         entries: packageEntries,
-        patches: [],
       }],
       cardRegexes: [],
       primaryWorldbooks: [],

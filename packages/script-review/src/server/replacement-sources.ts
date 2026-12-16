@@ -1,7 +1,7 @@
 import 'server-only';
 
 import {
-  workshopPatchedEntryContentSchemaAt,
+  workshopPatchedEntryContentSchema,
   type WorkshopEntryContentVersion,
 } from '@daoyuan/domain/entry-content';
 import {
@@ -75,19 +75,12 @@ export const readScriptReviewReplacementBodies = Effect.fn('script-review.read-r
   if (readOriginal === undefined) {
     return failure('replacement_original_unavailable', new Error('Script Review cannot read replacement originals'));
   }
-  const contentSchema = workshopPatchedEntryContentSchemaAt(content.contentVersion, 'script', 'authored');
+  const contentSchema = workshopPatchedEntryContentSchema('script', 'authored');
   const identityPointers = workshopEntryIdentityPointers('script');
   const bodies: Record<string, ScriptReviewScriptBody> = {};
   for (const entryId of entryIds) {
     const entry = content.entries[entryId] as ScriptReplacement;
-    const ownerRange = Object.hasOwn(content.dependencies, entry.target.packageId)
-      ? content.dependencies[entry.target.packageId]
-      : undefined;
-    // Submission Content requires a direct dependency on every target owner.
-    if (ownerRange === undefined) {
-      return failure('data_integrity', new Error(`Script replacement ${entryId} has no dependency on its target owner`));
-    }
-    const original = yield* portStep(() => readOriginal({ submissionId, target: entry.target, ownerRange })).pipe(
+    const original = yield* portStep(() => readOriginal({ submissionId, target: entry.target })).pipe(
       Effect.catchDefect(Effect.fail),
       Effect.catch((cause) => Effect.succeed<ScriptReviewReplacementOriginal | Readonly<{ status: 'failed'; cause: unknown }>>(
         { status: 'failed', cause },

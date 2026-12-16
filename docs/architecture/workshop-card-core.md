@@ -97,6 +97,11 @@ their `<kind>Entries` keys and count both operations.
 - `generateWorkshopEntryPatch` produces a patch from an edited copy for the
   editor, expressing appends to those arrays as `add …/-`.
 
+The editor checks intermediate values against Draft schemas so unfinished
+numbers and image selections survive autosave. Submission checks complete
+authored content. Preview and Tavern check the published effective body at
+the patch vocabulary, regardless of the original release's wire version.
+
 A change to the default switch pointer changes the entry's effective default,
 which initialization and explicit resets use. Live switches survive patch
 changes and restores.
@@ -160,7 +165,10 @@ failed read retries the run.
 
 Preview and Tavern preflight derive the same merged content from the same
 verified releases: registered card source for built-ins, verified release
-content for package entries. Apply plan V3 carries each target's declarations,
+content for package entries. Apply plan V3 lists only additions in package inventories. The source keeps
+the recorded owner version. The target takes it from the selected owner
+release or the single `target.coreVersion` for built-ins. Each target carries
+its declarations,
 merged `contentSha256` (`workshopReplacementContentSha256`) and whether to
 `reconcile` or `restore`. The Tavern host writes each changed target once in
 place, keeping its owner, book, UID, identity and live switch. The Installation
@@ -177,8 +185,8 @@ published CardManifest (`@daoyuan/domain/card-manifest/originals`). The
 Workshop build derives it from the exact registered `source.json` with
 `@daoyuan/card-data/source-originals` and serves it as a static asset at
 `/workshop/cards/originals/v1/<manifest hash>.json`; the server reads it
-through the `ASSETS` binding. Preview and the Tavern host download it with
-`@daoyuan/card-data/card-originals` and verify Worldbook, Character and Regex originals against the binding's
+through the `ASSETS` binding. Preview and the Tavern host download it on demand for built-in targets with
+`@daoyuan/card-data/card-originals` and verify the requested Worldbook, Character and Regex originals against the binding's
 `tavernObservableHash`. A Script reproduces the complete Helper record with
 its registered ID and default switch for comparison with `contentHash`.
 CRLF code keeps its original line endings. A verified original takes priority

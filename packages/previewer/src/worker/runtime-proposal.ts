@@ -399,13 +399,9 @@ function releaseDefaultsForClosure(
   selections: readonly LocalPreviewResolvedPackageSelectionV1[],
   closure: HydratedReleaseDocumentClosureV1,
   core: LocalPreviewCoreReplacementSource | null,
-): LocalPreviewReleaseDefaultsResultV1 {
+): { defaults: LocalPreviewReleaseDefaultsResultV1; analysis?: LocalPreviewReplacementAnalysis } {
   if (closure.status !== 'complete') {
-    return {
-      status: 'incomplete',
-      releases: [],
-      reason: 'resolution-incomplete',
-    };
+    return { defaults: { status: 'incomplete', releases: [], reason: 'resolution-incomplete' } };
   }
   const documents = new Map(closure.releases.map((release) => (
     [localPreviewPackageContentKeyV1(release.packageId, release.version), release] as const
@@ -418,14 +414,15 @@ function releaseDefaultsForClosure(
     if (!release) throw new PackageSelectionError();
     return { selection, document: release.document };
   });
-  const effective = localPreviewReplacementEffectiveDefaults(analyzeLocalPreviewReplacements({
+  const analysis = analyzeLocalPreviewReplacements({
     core,
     releases: selected.map(({ selection, document }) => ({
       packageId: selection.packageId,
       version: selection.version,
       document,
     })),
-  }));
+  });
+  const effective = localPreviewReplacementEffectiveDefaults(analysis);
   const releases = selected.map(({ selection, document }) => ({
     packageId: selection.packageId,
     packageType: selection.packageType,
@@ -449,7 +446,7 @@ function releaseDefaultsForClosure(
     }));
     return defaultEnabled === undefined ? [] : [{ entryId, defaultEnabled }];
   });
-  return { status: 'complete', releases, coreDefaults };
+  return { defaults: { status: 'complete', releases, coreDefaults }, analysis };
 }
 
 /**
@@ -476,6 +473,7 @@ export function commitWorkshopPreviewProposalAction(
 ): Readonly<{
   proposalState: LocalPreviewProposalStateV1;
   evidenceClosure: HydratedReleaseDocumentClosureV1 | null;
+  analysis?: LocalPreviewReplacementAnalysis;
 }> {
   const releaseDefaults = pending.prepared.result.status === 'resolved'
     ? hydratedTargetEvidence === null
@@ -488,7 +486,7 @@ export function commitWorkshopPreviewProposalAction(
     : null;
   let proposalState = commitPreparedLocalPreviewProposalActionV1(
     pending.prepared,
-    releaseDefaults,
+    releaseDefaults?.defaults ?? null,
   );
   const targetSelections = pending.prepared.result.status === 'resolved'
     ? pending.prepared.result.packages.map(({ packageId, version }) => ({
@@ -531,7 +529,7 @@ export function commitWorkshopPreviewProposalAction(
   } else {
     target.undo.push(pending.undo);
   }
-  return { proposalState, evidenceClosure };
+  return { proposalState, evidenceClosure, analysis: releaseDefaults?.analysis };
 }
 
 function synchronizePackageContentFromProposal(

@@ -53,7 +53,7 @@ import {
   addWorkshopReplacementOwnerIssues,
   withWorkshopEntryOperations,
   type WorkshopEntryContentVersion,
-  type WorkshopEntryKindAt,
+  type WorkshopEntryKind,
 } from '@daoyuan/domain/entry-content';
 import {
   workshopEntryArchiveDirectory,
@@ -72,7 +72,6 @@ const workshopDymodRegexEntrySchemaV1 = workshopEntryContentSchemaAt(1, 'release
 const workshopDymodScriptEntrySchemaV1 = workshopEntryContentSchemaAt(2, 'released', 'script');
 const workshopDymodWorldbookEntrySchemaV1 = workshopEntryContentSchemaAt(1, 'released', 'worldbook').shape.worldbook;
 const publishedWorldbookEntitySchemaV1 = workshopEntryContentSchemaAt(1, 'published', 'worldbook');
-type WorkshopEntryKind = WorkshopEntryKindAt<WorkshopEntryContentVersion>;
 
 export { workshopDymodDisplayLabelSchemaV1 } from './text-contracts';
 export {
@@ -273,7 +272,6 @@ function validateManifestRelations(payload: ManifestRelations, context: z.Refine
     }
   }
 }
-
 
 export const workshopDymodManifestSchemaV1 = z.strictObject({
   schemaVersion: z.literal(1),
@@ -653,7 +651,6 @@ export function normalizeWorkshopReleaseDocument(document: z.infer<typeof worksh
     ordering,
   } as WorkshopReleaseDocument;
 }
-
 
 const rawPublicKeySchema = canonicalBase64UrlBytesSchema(32);
 export const workshopDymodPublicKeyRegistryEnvelopeSchemaV1 = z.strictObject({

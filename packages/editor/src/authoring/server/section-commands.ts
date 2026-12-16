@@ -1,8 +1,11 @@
 import 'server-only';
 
 import type { z } from 'zod';
+import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
+import { drizzleDraftAdmission } from './drizzle-draft-admission';
 
 import {
+  WorkshopAuthoringError,
   savedAuthoringDraftSchemaV1,
   workshopDraftEntryLocatorSchema,
   workshopDraftLocatorSchema,
@@ -28,17 +31,11 @@ import {
   updateDraftEntryCommandSchema,
   updateDraftEntryMetadataBodySchemaV3,
   updateDraftEntryMetadataCommandSchemaV3,
+  type CreateDraftEntryCommand,
+  type UpdateDraftEntryCommand,
   type ImportDraftEntriesCommand,
   type UpdateDraftEntryMetadataCommandV3,
 } from '@daoyuan/editor/domain/entry-mutations';
-import {
-  createDraftReplacementBodySchemaV1,
-  createDraftReplacementCommandSchemaV1,
-  updateDraftReplacementBodySchemaV1,
-  updateDraftReplacementCommandSchemaV1,
-  type CreateDraftReplacementCommandV1,
-  type UpdateDraftReplacementCommandV1,
-} from '@daoyuan/editor/domain/entry-replacements';
 import {
   createDraftStyleBodySchemaV1,
   createDraftStyleCommandSchemaV1,
@@ -63,7 +60,7 @@ import {
   WORKSHOP_AUTHORING_STYLE_SOURCE_MAX_BYTES,
 } from '@daoyuan/editor/domain/section-size';
 import { WORKSHOP_TAVERN_JSON_IMPORT_MAX_COMMAND_BYTES } from '@daoyuan/editor/domain/tavern-json-import';
-import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
+import { hasWorkshopPackageMutationCapability, type WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -72,7 +69,6 @@ import { awaitPort, promiseFunction } from '@daoyuan/effect-kit/ports';
 import {
   convertWorkshopDraftEntry,
   createWorkshopDraftEntry,
-  createWorkshopDraftReplacement,
   createWorkshopDraftStyle,
   deleteWorkshopDraftEntries,
   deleteWorkshopDraftEntry,
@@ -85,15 +81,18 @@ import {
   updateWorkshopDraftEntry,
   updateWorkshopDraftEntryMetadata,
   updateWorkshopDraftOpeningPresets,
-  updateWorkshopDraftReplacement,
   updateWorkshopDraftReadme,
   updateWorkshopDraftStyle,
   type WorkshopDraftImportEntryContent,
 } from './section-mutations';
 import {
+  readReplacementOriginal,
   unavailableWorkshopReplacementOriginalReader,
   type WorkshopReplacementOriginalReader,
 } from './replacement-originals';
+
+type DraftAccessCheck = (actor: WorkshopActor, transaction: WorkshopDatabaseTransaction) => Promise<void>;
+type CheckDraftAccess = (check: DraftAccessCheck) => Promise<void>;
 
 /**
  * One authoring command as an HTTP route delivers it: the request body, the
@@ -113,6 +112,10 @@ export type WorkshopAuthoringCommand<
   operation: string;
   maxBytes: number;
   resultSchema: z.ZodType<Result>;
+  /** Resolve immutable external inputs after access checks and before opening the write transaction. */
+  prepare?(command: Command, checkAccess: CheckDraftAccess): Promise<(
+    actor: WorkshopActor, transaction: WorkshopDatabaseTransaction,
+  ) => Promise<Result>>;
   invoke(
     actor: WorkshopActor,
     transaction: WorkshopDatabaseTransaction,
@@ -130,7 +133,7 @@ export type WorkshopDraftSectionCommandPorts = Readonly<{
    * Exact originals of replacement targets. Until the App connects one, every
    * replacement command fails with `REPLACEMENT_ORIGINAL_UNAVAILABLE`.
    */
-  replacementOriginals?: WorkshopReplacementOriginalReader<WorkshopDatabaseTransaction>;
+  replacementOriginals?: WorkshopReplacementOriginalReader;
 }>;
 
 const ENTRY_COMMAND_MAX_BYTES = WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES + WORKSHOP_AUTHORING_COMMAND_MAX_BYTES;
@@ -144,6 +147,35 @@ const TAVERN_IMPORT_COMMAND_MAX_BYTES =
 /** The Draft section commands, keyed by command, with the App's ports bound once. */
 export function createWorkshopDraftSectionCommands(ports: WorkshopDraftSectionCommandPorts) {
   const originals = ports.replacementOriginals ?? unavailableWorkshopReplacementOriginalReader;
+
+  function prepareEntry<Command extends CreateDraftEntryCommand | UpdateDraftEntryCommand, Result>(
+    save: (actor: WorkshopActor, transaction: WorkshopDatabaseTransaction, command: Command,
+      options?: Parameters<typeof createWorkshopDraftEntry>[3]) => Promise<Result>,
+  ) {
+    return (command: Command, checkAccess: CheckDraftAccess) => runPromise(Effect.gen(function* () {
+      if (!('ownerVersion' in command.data)) {
+        return (actor: WorkshopActor, transaction: WorkshopDatabaseTransaction) => save(actor, transaction, command);
+      }
+      const { draftId, expectedRevision, entry: { target }, ownerVersion } = command.data;
+      yield* awaitPort(checkAccess((actor, transaction) => runPromise(Effect.gen(function* () {
+        const owner = yield* awaitPort(drizzleDraftAdmission.readDraftPackage(transaction, draftId));
+        if (!owner || !hasWorkshopPackageMutationCapability(actor, owner.packageType, owner.ownerProfileId, 'edit_owned_mod')) {
+          throw new WorkshopAuthoringError('DRAFT_NOT_FOUND', 'The Workshop Draft does not exist');
+        }
+        const draft = yield* awaitPort(drizzleDraftAdmission.readDraftState(transaction, draftId));
+        if (!draft || draft.frozen) throw new WorkshopAuthoringError('DRAFT_NOT_EDITABLE', 'The draft is not editable');
+        if (draft.revision !== expectedRevision) throw new WorkshopAuthoringError('DRAFT_REVISION_CONFLICT', 'The draft revision is stale');
+      }))));
+      const original = yield* awaitPort(readReplacementOriginal(originals, target, ownerVersion));
+      if (editorEntryKind(original.kind).requiresScriptEditing && !(yield* awaitPort(ports.scriptAuthoringEnabled()))) {
+        throw new WorkshopAuthoringError('SCRIPT_AUTHORING_UNAVAILABLE', 'Script authoring is not available');
+      }
+      // The ordinary writer rechecks the actor, target, and revision under its locks.
+      return (actor: WorkshopActor, transaction: WorkshopDatabaseTransaction) =>
+        save(actor, transaction, command, { original });
+    }));
+  }
+
   return {
     updateBasic: {
       bodySchema: updateDraftBasicBodySchemaV1,
@@ -213,31 +245,10 @@ export function createWorkshopDraftSectionCommands(ports: WorkshopDraftSectionCo
       parametersSchema: workshopDraftLocatorSchema,
       commandSchema: createDraftEntryCommandSchema,
       operation: 'create_entry',
-      maxBytes: WORKSHOP_AUTHORING_COMMAND_MAX_BYTES,
+      prepare: prepareEntry(createWorkshopDraftEntry),
+      maxBytes: ENTRY_COMMAND_MAX_BYTES,
       resultSchema: createdDraftEntrySchemaV1,
       invoke: createWorkshopDraftEntry,
-    },
-    createReplacement: {
-      bodySchema: createDraftReplacementBodySchemaV1,
-      parametersSchema: workshopDraftLocatorSchema,
-      commandSchema: createDraftReplacementCommandSchemaV1,
-      operation: 'create_replacement',
-      maxBytes: ENTRY_COMMAND_MAX_BYTES,
-      resultSchema: createdDraftEntrySchemaV1,
-      invoke: (actor, transaction, command: CreateDraftReplacementCommandV1) => (
-        createWorkshopDraftReplacement(actor, transaction, command, { originals, scriptAuthoringEnabled: ports.scriptAuthoringEnabled })
-      ),
-    },
-    updateReplacement: {
-      bodySchema: updateDraftReplacementBodySchemaV1,
-      parametersSchema: workshopDraftEntryLocatorSchema,
-      commandSchema: updateDraftReplacementCommandSchemaV1,
-      operation: 'update_replacement',
-      maxBytes: ENTRY_COMMAND_MAX_BYTES,
-      resultSchema: savedAuthoringDraftSchemaV1,
-      invoke: (actor, transaction, command: UpdateDraftReplacementCommandV1) => (
-        updateWorkshopDraftReplacement(actor, transaction, command, { originals, scriptAuthoringEnabled: ports.scriptAuthoringEnabled })
-      ),
     },
     importEntries: {
       bodySchema: importDraftEntriesBodySchema,
@@ -266,6 +277,7 @@ export function createWorkshopDraftSectionCommands(ports: WorkshopDraftSectionCo
       parametersSchema: workshopDraftEntryLocatorSchema,
       commandSchema: updateDraftEntryCommandSchema,
       operation: 'updateEntry',
+      prepare: prepareEntry(updateWorkshopDraftEntry),
       maxBytes: ENTRY_COMMAND_MAX_BYTES,
       resultSchema: savedAuthoringDraftSchemaV1,
       invoke: updateWorkshopDraftEntry,

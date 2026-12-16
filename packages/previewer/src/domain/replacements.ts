@@ -1,8 +1,6 @@
 import type { CardBuiltinEntry } from '@daoyuan/domain/card-manifest';
 import {
-  CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
-  workshopPatchedEntryContentSchemaAt,
-  type WorkshopEntryContentVersion,
+  workshopPatchedEntryContentSchema,
 } from '@daoyuan/domain/entry-content';
 import {
   isWorkshopReplacementEntry,
@@ -113,8 +111,7 @@ export { workshopEntryPatchTargetKey as localPreviewReplacementTargetKey };
 /**
  * The resolver load order of one configuration, derived from its exact
  * releases alone: the order the user selected packages in never matters. A
- * graph without a valid order (which a resolved configuration never has)
- * falls back to the core, then binary package ID.
+ * cycle cannot supply a deterministic order for patch appends.
  */
 export function localPreviewReplacementLoadOrder(
   coreVersion: string | null,
@@ -123,11 +120,8 @@ export function localPreviewReplacementLoadOrder(
   const ordered = replacementLoadOrder(coreVersion, releases.map(({ packageId, version, document }) => ({
     packageId, version, dependencies: document.dependencies,
   })));
-  if (ordered !== null) return ordered;
-  return [
-    ...(coreVersion === null ? [] : [DAOYUAN_CORE_ID]),
-    ...releases.map(({ packageId }) => packageId).sort(compareBinaryText),
-  ];
+  if (ordered === null) throw new TypeError('Replacement dependencies have a cycle');
+  return ordered;
 }
 
 type ReleaseEntry = ReleaseDocument['entries'][string];
@@ -137,20 +131,13 @@ function replacementOf(entry: ReleaseEntry): Readonly<{
   patch: WorkshopEntryPatch;
 }> | null {
   return isWorkshopReplacementEntry(entry)
-    ? entry as unknown as Readonly<{ target: WorkshopEntryPatchTarget; patch: WorkshopEntryPatch }>
+    ? entry
     : null;
 }
 
 function addedContent(entry: ReleaseEntry | undefined): WorkshopEntryPatchJson | null {
   if (entry === undefined || isWorkshopReplacementEntry(entry)) return null;
-  return (entry as unknown as Readonly<{ content: WorkshopEntryPatchJson }>).content;
-}
-
-function contentVersionOf(
-  target: WorkshopEntryPatchTarget,
-  documents: ReadonlyMap<string, ReleaseDocument>,
-): WorkshopEntryContentVersion {
-  return documents.get(target.packageId)?.contentVersion ?? CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION;
+  return entry.content as WorkshopEntryPatchJson;
 }
 
 /**
@@ -226,7 +213,7 @@ export function analyzeLocalPreviewReplacements(input: Readonly<{
         patch: replacementOf(documents.get(declaration.packageId)!.entries[declaration.entryId]!)!.patch,
       })),
       identityPointers: workshopEntryIdentityPointers(kind),
-      contentSchema: workshopPatchedEntryContentSchemaAt(contentVersionOf(group.target, documents), kind, 'published'),
+      contentSchema: workshopPatchedEntryContentSchema(kind, 'published'),
     });
     switch (result.status) {
       case 'merged':
@@ -256,11 +243,6 @@ export function analyzeLocalPreviewReplacements(input: Readonly<{
   }
 
   return deepFreezeLocalPreviewValue({ loadOrder, targets, issues });
-}
-
-/** Whether a replacement analysis blocks writing the configuration it describes. */
-export function localPreviewReplacementsBlock(analysis: LocalPreviewReplacementAnalysis): boolean {
-  return analysis.issues.length > 0 || analysis.targets.some(({ status }) => status !== 'merged');
 }
 
 /**

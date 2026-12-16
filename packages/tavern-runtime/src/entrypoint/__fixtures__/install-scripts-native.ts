@@ -100,7 +100,6 @@ export function createScriptInstallHarness(sourceWindow: () => Window, input: un
               release: { packageId: pkg.packageId, version: pkg.version, artifactSha256: pkg.artifactSha256, releaseDocumentSha256: pkg.releaseDocumentSha256 },
               contentVersion: signedContentVersion(pkg.packageId, pkg.version),
               entries,
-              patches: [],
             }];
           }),
         },
@@ -114,7 +113,6 @@ export function createScriptInstallHarness(sourceWindow: () => Window, input: un
               entryId: entry.entryId, kind: item.fixture.entries.find(candidate => candidate.entryId === entry.entryId)!.kind,
               enabled: entry.enabled, body: { mode: entry.body },
             })),
-            patches: [],
           })),
         },
       });

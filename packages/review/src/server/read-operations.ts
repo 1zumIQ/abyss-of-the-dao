@@ -273,7 +273,9 @@ export function createWorkshopReviewReadOperations<Transaction>(
         try {
           resolutionEvidence = resolveSubmissionPublicationCandidate(
             submission.content,
-            trustedCatalogSnapshotCodec.decode(submission.validationSnapshot.trustedCatalog).data,
+            submission.validationSnapshot.trustedCatalog.schemaVersion === 2
+              ? submission.validationSnapshot.trustedCatalog.data
+              : trustedCatalogSnapshotCodec.decode(submission.validationSnapshot.trustedCatalog).data,
           );
         } catch (cause) {
           throw reviewFailure('REVIEW_DATA_INTEGRITY_FAILED', undefined, { cause });
@@ -359,7 +361,7 @@ export function createWorkshopReviewReadOperations<Transaction>(
         // A replacement shows what its patch makes of its target's original.
         if (isWorkshopReplacementEntry(entry)) {
           return () => runPromise(Effect.gen(function* () {
-            return reviewSubmissionEntryRawTransportSchemaV3.parse({
+            return {
               contentVersion: content.contentVersion,
               entryId,
               type: entry.type,
@@ -368,11 +370,9 @@ export function createWorkshopReviewReadOperations<Transaction>(
               patch: entry.patch,
               effect: yield* readReviewReplacementEffect({
                 submissionId: submission.queueItem.submissionId,
-                contentVersion: content.contentVersion,
-                dependencies: content.dependencies,
                 entry,
               }, options.replacementOriginals),
-            });
+            } as const;
           }));
         }
         // The explicit raw read returns the native body; summaries and section

@@ -54,9 +54,9 @@ export const cardComponentDescriptionSchema = normalizedTextSchema
 
 export const cardComponentIdSchema = z.string().regex(
   /^daoyuan\.[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*$/u,
-  'Expected a stable DaoYuan CardComponent ID',
+  'Expected a stable DaoYuan group or component ID',
 ).refine((value) => value.normalize('NFC') === value, {
-  message: 'CardComponent ID must use NFC normalization',
+  message: 'Group or component ID must use NFC normalization',
 });
 
 export const resolverNodeIdSchema = z.union([

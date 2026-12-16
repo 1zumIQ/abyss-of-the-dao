@@ -52,7 +52,7 @@ function server() {
     });
     if (path.endsWith('/entries') && state.replacement) return answer({ draftId: draft, revision: state.revision, contentVersion: 4, entries: [
       { ...summary, operation: 'add', order: 0 },
-      { entryId: replacementId, type: 'regex', operation: 'replace', target: { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.slot' }, order: 1 },
+      { entryId: replacementId, type: 'regex', operation: 'replace', target: { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.slot' } },
     ] }, 200, 3);
     if (path.endsWith('/entries')) return answer({ draftId: draft, revision: state.revision, entries: state.revision > 0 ? [summary] : [] }, 200, 2);
     if (path.endsWith('/authoring/mods')) return answer({ packageRecordId: draft, packageId: 'mod:test.native', draftId: draft, revision: 0 }, 201);

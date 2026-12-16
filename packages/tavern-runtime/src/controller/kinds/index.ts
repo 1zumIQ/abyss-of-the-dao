@@ -1,7 +1,10 @@
+import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
+import type { CoreReplacementRecord } from './core';
+import { controlledEntityEntry, writtenCoreEntity } from './entity';
 import type { TavernRuntimeEntryKind, TavernRuntimeKind } from './behavior';
 import { characterTavernRuntimeKind } from './character';
-import { regexTavernRuntimeKind } from './regex';
-import { scriptTavernRuntimeKind } from './script';
+import { controlledRegex, regexTavernRuntimeKind, writtenCoreRegex } from './regex';
+import { controlledScript, scriptTavernRuntimeKind, writtenCoreScript } from './script';
 import { worldbookTavernRuntimeKind } from './worldbook';
 
 export { ledgerWorldbookEntry } from './entity';
@@ -29,4 +32,23 @@ export function tavernRuntimeEntryKind<Kind extends TavernRuntimeKind>(
 ): TavernRuntimeEntryKind<Kind> {
   const kinds: TavernRuntimeEntryKinds = TAVERN_RUNTIME_ENTRY_KINDS;
   return kinds[kind];
+}
+
+export { replacementFailure, type CoreCapture, type CoreReplacementRecord } from './core';
+
+/** Readback and preflight compare the same controlled host fields. */
+export function controlledCoreRecord(record: CoreReplacementRecord): unknown {
+  switch (record.kind) {
+    case 'script': return controlledScript(record.script);
+    case 'regex': return controlledRegex(record.regex);
+    case 'worldbook': return controlledEntityEntry(record.entry);
+  }
+}
+
+export function writtenCoreRecord(record: CoreReplacementRecord, content: WorkshopEntryPatchJson): CoreReplacementRecord {
+  switch (record.kind) {
+    case 'script': return { kind: 'script', script: writtenCoreScript(record.script, content) };
+    case 'regex': return { kind: 'regex', regex: writtenCoreRegex(record.regex, content) };
+    case 'worldbook': return writtenCoreEntity(record, content);
+  }
 }

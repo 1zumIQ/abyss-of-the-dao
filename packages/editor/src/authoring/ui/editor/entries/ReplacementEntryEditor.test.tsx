@@ -29,7 +29,7 @@ const api = vi.hoisted(() => ({
   getEntry: vi.fn(),
   deleteEntry: vi.fn(),
   getReplacementOriginal: vi.fn(),
-  updateReplacement: vi.fn(),
+  updateEntry: vi.fn(),
   getRelationsSection: vi.fn(),
   saveRelationsSection: vi.fn(),
   searchRegistryTargets: vi.fn(),
@@ -37,12 +37,12 @@ const api = vi.hoisted(() => ({
 vi.mock('../../api/entries', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../api/entries')>(),
   getEntry: api.getEntry,
+  updateEntry: api.updateEntry,
   deleteEntry: api.deleteEntry,
 }));
 vi.mock('../../api/replacements', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../api/replacements')>(),
   getReplacementOriginal: api.getReplacementOriginal,
-  updateReplacement: api.updateReplacement,
 }));
 vi.mock('../../api/relations', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../api/relations')>(),
@@ -142,8 +142,8 @@ beforeEach(() => {
   vi.resetAllMocks();
   api.searchRegistryTargets.mockResolvedValue([coreTarget()]);
   api.getRelationsSection.mockResolvedValue({ draftId, revision: 1, dependencies: { 'daoyuan.core': '~5.6.0' }, conflicts: {} });
-  api.getReplacementOriginal.mockImplementation(async (_draftId: string, _target: unknown, ownerVersion: string) => original(ownerVersion));
-  api.updateReplacement.mockImplementation(async ({ expectedRevision }: { expectedRevision: number }) => ({
+  api.getReplacementOriginal.mockImplementation(async (_target: unknown, ownerVersion: string) => original(ownerVersion));
+  api.updateEntry.mockImplementation(async ({ expectedRevision }: { expectedRevision: number }) => ({
     draftId, revision: expectedRevision + 1, changed: true, payloadBytes: 1,
   }));
 });
@@ -158,13 +158,28 @@ describe('a replacement in the entry editor', () => {
     renderReplacement();
     await settled();
 
-    expect(api.getReplacementOriginal).toHaveBeenCalledWith(draftId, target, '5.6.0');
+    expect(api.getReplacementOriginal).toHaveBeenCalledWith(target, '5.6.0');
     expect(screen.getByRole('textbox', { name: t('entryeditor.characterName') })).toHaveValue('白雪');
     expect(screen.getByRole('textbox', { name: t('entryeditor.characterName') })).toBeDisabled();
     expect(screen.getByRole('textbox', { name: t('worldbookfields.entryNameNote') })).toBeDisabled();
     expect(screen.getByText(t('replacemententry.identityLocked'))).toBeVisible();
     expect(screen.getByText(t('replacemententry.retainedImages', { value1: 1 }))).toBeVisible();
     expect(screen.getByText(t('replacemententry.changes', { value1: 0 }))).toBeInTheDocument();
+  });
+
+  it('keeps the form mounted while clearing an order and saves the completed number', async () => {
+    const user = userEvent.setup();
+    renderReplacement();
+    await settled();
+    const order = screen.getByRole('textbox', { name: t('worldbookfields.insertionOrder') });
+    await user.clear(order);
+    expect(order).toHaveFocus();
+    await user.type(order, '42');
+    await user.click(screen.getByRole('button', { name: 'Save replacement' }));
+    await clock.advance(1_000);
+    expect(api.updateEntry.mock.calls.at(-1)?.[0].entry.patch).toContainEqual({
+      op: 'replace', path: '/worldbook/insertion_order', value: 42,
+    });
   });
 
   it('saves the patch generated from the author’s edits against the exact original', async () => {
@@ -176,11 +191,11 @@ describe('a replacement in the entry editor', () => {
     await user.click(screen.getByRole('button', { name: 'Save replacement' }));
     await clock.advance(1_000);
 
-    await waitFor(() => expect(api.updateReplacement).toHaveBeenCalled());
-    const saved = api.updateReplacement.mock.calls.at(-1)![0];
-    expect(saved).toMatchObject({ draftId, entryId, target, ownerVersion: '5.6.0' });
+    await waitFor(() => expect(api.updateEntry).toHaveBeenCalled());
+    const saved = api.updateEntry.mock.calls.at(-1)![0];
+    expect(saved).toMatchObject({ draftId, entryId, entry: { target }, ownerVersion: '5.6.0' });
     // An appended keyword stays an append, so it merges with other providers' keywords.
-    expect(saved.patch).toEqual([{ op: 'add', path: '/worldbook/keys/-', value: '雪' }]);
+    expect(saved.entry.patch).toEqual([{ op: 'add', path: '/worldbook/keys/-', value: '雪' }]);
   });
 
   it('reopens a stored patch on the original and reports one that no longer applies, starting again as the same replacement', async () => {
@@ -195,7 +210,7 @@ describe('a replacement in the entry editor', () => {
     expect(await screen.findByRole('textbox', { name: t('entryeditor.characterName') })).toHaveValue('白雪');
     await user.click(screen.getByRole('button', { name: 'Save replacement' }));
     await clock.advance(1_000);
-    await waitFor(() => expect(api.updateReplacement).toHaveBeenCalledWith(expect.objectContaining({ target, patch: [] })));
+    await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith(expect.objectContaining({ entry: expect.objectContaining({ target, patch: [] }) })));
   });
 
   it('offers the missing direct dependency on the target owner and adds it once', async () => {

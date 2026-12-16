@@ -1,10 +1,8 @@
+import type { WorkshopEntryKind } from '@daoyuan/domain/entry-content';
 import 'server-only';
 
 import { workshopAddedEntries } from '@daoyuan/domain/entry-content/facts';
-import type { WorkshopEntryContentVersion, WorkshopEntryKindAt } from '@daoyuan/domain/entry-content';
 
-/** Kinds of every readable entry-content version. */
-type WorkshopEntryKind = WorkshopEntryKindAt<WorkshopEntryContentVersion>;
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 import { defineRule } from '@daoyuan/rule-engine/engine';

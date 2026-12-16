@@ -3,7 +3,7 @@ import { z } from 'zod';
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   workshopEntryKindSchemaAt,
-  workshopPatchedEntryContentSchemaAt,
+  workshopPatchedEntryContentSchema,
 } from '@daoyuan/domain/entry-content';
 import { workshopEntryPatchTargetSchema, type WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
@@ -43,7 +43,7 @@ export const workshopReplacementOriginalSchemaV1 = z.object({
   kind: kindSchema,
   content: patchJsonSchema,
 }).superRefine((original, context) => {
-  const parsed = workshopPatchedEntryContentSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, original.kind, 'published')
+  const parsed = workshopPatchedEntryContentSchema(original.kind, 'published')
     .safeParse(original.content);
   if (!parsed.success) {
     context.addIssue({ code: 'custom', path: ['content'], message: 'The original is not published content of its kind' });

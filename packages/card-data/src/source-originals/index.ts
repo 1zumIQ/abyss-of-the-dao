@@ -22,8 +22,7 @@ import {
   type CardOriginalV1,
 } from '@daoyuan/domain/card-manifest/originals';
 import {
-  CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
-  workshopPatchedEntryContentSchemaAt,
+  workshopPatchedEntryContentSchema,
 } from '@daoyuan/domain/entry-content';
 import { replacementScriptContentSchema } from '@daoyuan/domain/entry-content';
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
@@ -52,19 +51,7 @@ import {
  * Why a built-in entry's original cannot be supplied. An unavailable original
  * blocks every change that needs it; it is never guessed.
  */
-export type RegisteredCardSourceOriginalUnavailableReason =
-  /** The registered card source could not be read or is not a card source. */
-  | 'source-unavailable'
-  /** The source has no record under the bound ID and name. */
-  | 'source-entry-missing'
-  /** The bound record is not the exact record the manifest binds. */
-  | 'source-binding-mismatch'
-  /** The manifest states no Tavern observable hash, or the record or its restored content observes another. */
-  | 'observable-mismatch'
-  /** No published Entry Content projects to the record. */
-  | 'unrepresentable'
-  /** The manifest's own `tavernRegex` is not the Regex the source binds. */
-  | 'manifest-regex-mismatch';
+export type RegisteredCardSourceOriginalUnavailableReason = import('@daoyuan/domain/card-manifest/originals').CardOriginalUnavailableReason;
 
 /** One built-in entry's exact original as published Entry Content, or why it is unavailable. */
 export type RegisteredCardSourceOriginal =
@@ -257,7 +244,7 @@ function originalOf(entry: CardBuiltinEntry, records: SourceRecords | null): Reg
   }
   // A patch evaluates against the original under the published schema of
   // its kind; an original that schema rejects could never be patched.
-  if (!workshopPatchedEntryContentSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, entry.kind, 'published')
+  if (!workshopPatchedEntryContentSchema(entry.kind, 'published')
     .safeParse(derivation.content).success) {
     return Object.freeze({ ...identity, status: 'unavailable', reason: 'unrepresentable' });
   }
@@ -299,53 +286,6 @@ export function deriveRegisteredCardSourceOriginals(
     cardManifestHash: core.cardManifestHash,
     originals,
     original: (entryId: string) => (Object.hasOwn(originals, entryId) ? originals[entryId] : undefined),
-  });
-}
-
-/** Port: the raw registered card source (`source.json`) of one exact core version. */
-export type RegisteredCardSourceRead = (coreVersion: CardCoreVersion) => Promise<unknown>;
-
-export type RegisteredCardSourceOriginalsReaderOptions = Readonly<{
-  readSource: RegisteredCardSourceRead;
-  /** The published single core of an exact version; defaults to the published CardManifests. */
-  loadCore?: (coreVersion: unknown) => Promise<RegisteredCardCore>;
-}>;
-
-export type RegisteredCardSourceOriginalsReader = Readonly<{
-  /**
-   * The originals of one exact published core version. Rejects with
-   * `UnsupportedCardCoreVersionError` for a version that is not published.
-   * A source that cannot be read makes every original unavailable; that
-   * result is not kept, so a later read retries.
-   */
-  load(coreVersion: unknown): Promise<RegisteredCardSourceOriginals>;
-}>;
-
-/** Reads, verifies and keeps the registered card source originals of each exact core version. */
-export function createRegisteredCardSourceOriginalsReader(
-  options: RegisteredCardSourceOriginalsReaderOptions,
-): RegisteredCardSourceOriginalsReader {
-  const loadCore = options.loadCore ?? loadPublishedCardCoreSnapshot;
-  const kept = new Map<CardCoreVersion, RegisteredCardSourceOriginals>();
-
-  const load = Effect.fn('card-data.load-source-originals')(function* (coreVersion: unknown) {
-    const core = yield* portStep(() => loadCore(coreVersion));
-    const known = kept.get(core.card.coreVersion);
-    if (known?.cardManifestHash === core.cardManifestHash) return known;
-    const rawSource = yield* portStep(() => options.readSource(core.card.coreVersion)).pipe(
-      Effect.map((value): Readonly<{ value: unknown }> | null => ({ value })),
-      // An unreadable source is a result, not a failure: every original is
-      // then unavailable, which blocks each change that needs one, and the
-      // next read retries because this result is not kept.
-      Effect.catch(() => Effect.succeed(null)),
-    );
-    const originals = deriveRegisteredCardSourceOriginals(core, rawSource?.value);
-    if (rawSource !== null) kept.set(core.card.coreVersion, originals);
-    return originals;
-  });
-
-  return Object.freeze({
-    load: (coreVersion: unknown) => runPromise(load(coreVersion)),
   });
 }
 

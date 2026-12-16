@@ -7,7 +7,7 @@ import { FeedbackHint } from '@daoyuan/ui/feedback';
 
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
-import { memo, useCallback, useEffect, useMemo, useRef, useState, type FocusEvent, type RefObject } from 'react';
+import { memo, useCallback, useEffect, useMemo, useRef, useState, type FocusEvent } from 'react';
 
 import type {
   EditorTextPosition,
@@ -29,10 +29,10 @@ import {
 import { ENTRY_RECURSION_ACTIVATION_FINDING_CODE } from '@daoyuan/rules/entry';
 import { Notice } from '@daoyuan/ui/notice';
 
-import { convertEntry, deleteEntry, getEntry, updateEntry, updateEntryMetadata } from '../../api/entries';
+import { convertEntry, getEntry, updateEntry, updateEntryMetadata } from '../../api/entries';
 import { attachEntryContent, prepareEntryContent } from '../../api/entry-content-upload';
 import { presentDraftSaveMessage } from '../../failures';
-import { ConfirmDialog } from '@daoyuan/workshop-client/shell/ConfirmDialog';
+import { EntryDeleteDialog, useEntryDeletion } from './EntryDeletion';
 import {
   useAutosave,
   useDraftCoordinator,
@@ -86,6 +86,8 @@ export const EntryEditor = memo(function EntryEditor(props: EntryEditorProps) {
   if (isWorkshopReplacementEntry(entry)) {
     return (
       <ReplacementEntryEditor
+        focusPointer={props.focusPointer}
+        textPosition={props.textPosition}
         initialOwnerVersion={props.initialOwnerVersion}
         assets={props.assets}
         editable={props.editable}
@@ -118,61 +120,6 @@ function EntryTitle({ entryId, label, type }: Readonly<{
       </div>
       <p className="c-entries-editor__id">{translateCopy("entryeditor.entryId")}<code className="c-mono">{entryId}</code></p>
     </div>
-  );
-}
-
-/** Deletes one entry after flushing the ordering, which a deletion would otherwise invalidate. */
-function useEntryDeletion({ draftId, entryId, controller, onDeleted, onPendingChange }: Readonly<{
-  draftId: string;
-  entryId: string;
-  controller: Pick<ReturnType<typeof useDraftSection>, 'structural'>;
-  onDeleted?: (entryId: string) => void;
-  onPendingChange?: (pending: boolean) => void;
-}>) {
-  const coordinator = useDraftCoordinator();
-  return useCallback(() => runPromise(Effect.gen(function* () {
-    onPendingChange?.(true);
-    yield* Effect.gen(function* () {
-      yield* awaitPort(coordinator.flush('entries'));
-      yield* awaitPort(controller.structural(
-        'delete_draft_entry',
-        (expectedRevision) => deleteEntry({ draftId, entryId, expectedRevision }),
-        ['entries'],
-      ));
-      onDeleted?.(entryId);
-    }).pipe(
-      Effect.ensuring(Effect.sync(() => {
-        onPendingChange?.(false);
-      })),
-    );
-  })), [controller, coordinator, draftId, entryId, onDeleted, onPendingChange]);
-}
-
-function EntryDeleteDialog({ open, onOpenChange, busy, returnFocusRef, onConfirm }: Readonly<{
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  busy: boolean;
-  returnFocusRef: RefObject<HTMLButtonElement | null>;
-  onConfirm: () => void;
-}>) {
-  const translateCopy = useTranslations(messages);
-  return (
-    <ConfirmDialog
-      open={open}
-      onOpenChange={onOpenChange}
-      onCloseAutoFocus={(event) => {
-        event.preventDefault();
-        if (returnFocusRef.current?.isConnected) {
-          returnFocusRef.current.focus({ preventScroll: true });
-        }
-      }}
-      title={translateCopy("deleteEntry2")}
-      description={translateCopy("entryeditor.theEntryWillBeRemovedFromTheCurrentDraft")}
-      confirmLabel={translateCopy("entryeditor.deleteEntry")}
-      destructive
-      busy={busy}
-      onConfirm={onConfirm}
-    />
   );
 }
 

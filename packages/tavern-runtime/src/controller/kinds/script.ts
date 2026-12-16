@@ -1,3 +1,8 @@
+import { digestSha256Hex } from '@daoyuan/crypto/sha256';
+import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
+import * as Effect from 'effect/Effect';
+import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
+import { replacementFailure, type BuiltinOf, type CoreKindOriginal } from './core';
 import {
   projectScriptEntryToObservedTavernHelperScriptV1,
   type WorkshopTavernObservedScriptV1,
@@ -8,8 +13,30 @@ import type { TavernRuntimeEntryKind, TavernRuntimeKind } from './behavior';
 
 type ScriptContent = Parameters<typeof projectScriptEntryToObservedTavernHelperScriptV1>[0];
 
+const scriptCoreOriginal: CoreKindOriginal<BuiltinOf<'script'>> = Effect.fn('tavern.controller.core-script-original')(function* ({ definition, capture, target, published }) {
+  const binding = definition.sourceBinding;
+  const script = capture.scripts.find(item => item.id === binding.sourceId);
+  if (!script || script.name !== binding.sourceName || capture.scriptIdCounts.get(script.id) !== 1
+    || capture.managedScripts?.has(script.id)) {
+    return replacementFailure('replacement-target-unavailable', 'The built-in script is not uniquely present', target);
+  }
+  const record = { kind: 'script', script } as const;
+  if (published !== undefined) return { record, original: published };
+  const source = { ...script, enabled: definition.defaultEnabled };
+  const hash = yield* Effect.promise(() => digestSha256Hex(new TextEncoder().encode(canonicalizeJson(source))));
+  if (`sha256:${hash}` !== binding.contentHash) {
+    return replacementFailure('replacement-original-unavailable', 'The captured script differs from the published original', target);
+  }
+  const { id: _id, ...body } = source;
+  return { record, original: body as WorkshopEntryPatchJson };
+});
+
+export function writtenCoreScript(script: WorkshopTavernObservedScriptV1, content: WorkshopEntryPatchJson) {
+  return projectScriptEntryToObservedTavernHelperScriptV1(content as ScriptContent, script.id, script.enabled);
+}
+
 /** A script apart from its switch: what an in-place replacement controls. */
-function controlledScript(script: WorkshopTavernObservedScriptV1): unknown {
+export function controlledScript(script: WorkshopTavernObservedScriptV1): unknown {
   const { enabled: _enabled, ...content } = script;
   return content;
 }
@@ -48,6 +75,7 @@ function allocateManagedScriptId(
  */
 export const scriptTavernRuntimeKind: TavernRuntimeEntryKind<'script'> = {
   scope: 'character-scripts',
+  coreOriginal: scriptCoreOriginal,
   ledgerSource({ managedEntries, claimedScriptIds, scripts }, { pkg, entry, identity }) {
     // Only the Ledger proves a script; an absent or ambiguous one is not
     // in the source, and a changed switch means the plan is stale.

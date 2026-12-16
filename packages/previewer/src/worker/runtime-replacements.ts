@@ -6,7 +6,6 @@ import {
 } from '@daoyuan/domain/entry-patch';
 import type { ReleaseDocumentEntry } from '@daoyuan/domain/registry/release-document';
 import { workshopReplacementContentSha256 } from '@daoyuan/domain/tavern/replacement-content';
-import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 import { deepFreezeLocalPreviewValue } from '@daoyuan/previewer/domain/actual-state';
@@ -271,8 +270,6 @@ function createWorkshopPreviewReplacementPreview(input: Readonly<{
 export type WorkshopPreviewPlannedReplacement = Readonly<{
   target: WorkshopEntryPatchTarget;
   kind: ReleaseDocumentEntry['type'];
-  /** The final owner's exact version: the card's core version or the owner release's. */
-  ownerVersion: string;
   /** The final provider set in merge order; empty restores the owner's original. */
   declarations: readonly WorkshopEntryPatchDeclarationRef[];
   /** The expected content after the apply. */
@@ -317,12 +314,10 @@ export function planWorkshopPreviewReplacements(input: Readonly<{
       : blocked(input.source[0]!.target);
   }
   const analysis = input.analysis ?? analyzeLocalPreviewReplacements({ core: input.core, releases });
-  if (analysis === null) return blocked(null);
-  for (const issue of analysis.issues) {
-    return blocked(issue.kind === 'target'
-      ? issue.target
-      : { packageId: DAOYUAN_CORE_ID, entryId: issue.entryId });
-  }
+  const issue = analysis.issues[0];
+  if (issue) return blocked(issue.kind === 'target'
+    ? issue.target
+    : { packageId: DAOYUAN_CORE_ID, entryId: issue.entryId });
   const planned: WorkshopPreviewPlannedReplacement[] = [];
   const listed = new Set<string>();
   for (const target of analysis.targets) {
@@ -332,28 +327,24 @@ export function planWorkshopPreviewReplacements(input: Readonly<{
     planned.push(Object.freeze({
       target: target.target,
       kind: target.kind,
-      ownerVersion: target.ownerVersion,
       declarations: target.declarations,
       content: target.expected,
       write: input.restores.has(key) ? 'restore' : 'reconcile',
     }));
   }
-  const finalVersions = new Map(releases.map(({ packageId, version }) => [packageId, version] as const));
+  const retained = new Set(releases.map(({ packageId }) => packageId));
   for (const record of input.source) {
     const key = localPreviewReplacementTargetKey(record.target);
     if (listed.has(key)) continue;
-    const ownerVersion = isCoreTarget(record.target)
-      ? input.core?.version
-      : finalVersions.get(record.target.packageId);
-    // The owner package leaves with its entries: nothing to restore.
-    if (ownerVersion === undefined) continue;
+    // Only removal of a package owner releases its target. A missing card
+    // still needs an original and must block restoration.
+    if (!isCoreTarget(record.target) && !retained.has(record.target.packageId)) continue;
     const original = localPreviewReplacementOriginal({ core: input.core, releases, target: record.target });
     if (original === null) return blocked(record.target);
     listed.add(key);
     planned.push(Object.freeze({
       target: Object.freeze({ packageId: record.target.packageId, entryId: record.target.entryId }),
       kind: record.kind,
-      ownerVersion,
       declarations: Object.freeze([]),
       content: original,
       write: input.restores.has(key) ? 'restore' : 'reconcile',
@@ -366,46 +357,9 @@ export function planWorkshopPreviewReplacements(input: Readonly<{
   return Object.freeze({ status: 'planned', replacements: Object.freeze(planned) });
 }
 
-/** The key under which the expected-content hash of one planned target is kept. */
-export function workshopPreviewReplacementContentKey(
-  replacement: Pick<WorkshopPreviewPlannedReplacement, 'target' | 'kind' | 'content'>,
-): string {
-  return canonicalizeJson({
-    target: { packageId: replacement.target.packageId, entryId: replacement.target.entryId },
-    kind: replacement.kind,
-    content: replacement.content,
-  });
-}
-
-/**
- * Hashes every planned target's expected content with the one function the
- * Tavern host also uses. The digest is asynchronous, so the Worker computes it
- * after each commit and a plan, built synchronously, only reads it.
- */
-async function hashWorkshopPreviewPlannedReplacements(
-  plan: WorkshopPreviewReplacementPlan,
-  previous: ReadonlyMap<string, string> = new Map(),
-): Promise<ReadonlyMap<string, string>> {
-  const hashes = new Map<string, string>();
-  if (plan.status !== 'planned') return hashes;
-  for (const replacement of plan.replacements) {
-    const key = workshopPreviewReplacementContentKey(replacement);
-    if (hashes.has(key)) continue;
-    hashes.set(key, previous.get(key) ?? await workshopReplacementContentSha256({
-      target: replacement.target,
-      kind: replacement.kind,
-      content: replacement.content,
-    }));
-  }
-  return hashes;
-}
-
 /** What a Tavern apply plan reads of replacements, derived after each commit. */
 export type WorkshopPreviewReplacementPlanInput = Readonly<{
-  core: LocalPreviewCoreReplacementSource | null;
-  /** Targets to restore: requested by the player and still edited. */
-  restores: ReadonlySet<string>;
-  /** Expected-content hashes of every target the current plans list. */
+  planned: WorkshopPreviewReplacementPlan;
   contentSha256: ReadonlyMap<string, string>;
 }>;
 
@@ -424,8 +378,7 @@ type WorkshopPreviewReplacementSessionInput = Readonly<{
 /**
  * Derives the replacement preview of the committed state and hashes the
  * expected content of every target a plan built now would list: the
- * proposal's, or an unsupported card's removal. Hashes of unchanged content
- * are reused.
+ * proposal's, or an unsupported card's removal. Planning and hashing share the same analysis.
  */
 export async function refreshWorkshopPreviewReplacementView(input: Readonly<{
   snapshot: LocalSnapshotV1 | null;
@@ -435,13 +388,13 @@ export async function refreshWorkshopPreviewReplacementView(input: Readonly<{
   packageContent: ReadonlyMap<string, LocalPreviewPackageContentStateV1>;
   packageIntents: ReadonlyMap<string, Readonly<{ operation: string }>>;
   replacements: WorkshopPreviewReplacementSessionInput;
-  previous: WorkshopPreviewReplacementView | null;
+  proposed?: LocalPreviewReplacementAnalysis;
 }>): Promise<WorkshopPreviewReplacementView> {
   const { core, installed, restores } = input.replacements;
   const proposalReleases = workshopPreviewProposalReplacementReleases(input.proposal, input.evidenceClosure);
   const proposed = proposalReleases === null
     ? null
-    : analyzeLocalPreviewReplacements({ core, releases: proposalReleases });
+    : input.proposed ?? analyzeLocalPreviewReplacements({ core, releases: proposalReleases });
   const observed = workshopPreviewReplacementObservations({
     snapshot: input.snapshot,
     binding: input.binding,
@@ -452,40 +405,35 @@ export async function refreshWorkshopPreviewReplacementView(input: Readonly<{
   });
   const preview = createWorkshopPreviewReplacementPreview({ installed, proposed, observed, restores });
   const source = workshopPreviewLedgerReplacements(input.snapshot);
-  const plans: WorkshopPreviewReplacementPlan[] = [];
-  if (input.binding?.status === 'exact' && proposalReleases !== null) {
-    plans.push(planWorkshopPreviewReplacements({
+  let planned: WorkshopPreviewReplacementPlan = { status: 'planned', replacements: [] };
+  if (input.binding?.status === 'exact') {
+    planned = planWorkshopPreviewReplacements({
       core,
       source,
       releases: proposalReleases,
       analysis: proposed,
       restores: preview.restores,
-    }));
+    });
   }
   const removals = new Set([...input.packageIntents]
     .filter(([, intent]) => intent.operation === 'remove')
     .map(([packageId]) => packageId));
   if (input.binding?.status === 'unsupported-card' && removals.size > 0) {
-    plans.push(planWorkshopPreviewReplacements({
+    planned = planWorkshopPreviewReplacements({
       core,
       source,
       releases: workshopPreviewRetainedReleases(input.snapshot, input.evidenceClosure, removals),
       restores: new Set(),
-    }));
+    });
   }
   const contentSha256 = new Map<string, string>();
-  for (const plan of plans) {
-    for (const [key, hash] of await hashWorkshopPreviewPlannedReplacements(
-      plan,
-      input.previous?.plan.contentSha256,
-    )) {
-      contentSha256.set(key, hash);
+  if (planned.status === 'planned') {
+    for (const replacement of planned.replacements) {
+      const { target, kind, content } = replacement;
+      contentSha256.set(localPreviewReplacementTargetKey(target), await workshopReplacementContentSha256({ target, kind, content }));
     }
   }
-  return Object.freeze({
-    preview,
-    plan: Object.freeze({ core, restores: preview.restores, contentSha256 }),
-  });
+  return { preview, plan: { planned, contentSha256 } };
 }
 
 /** The Ledger's releases that a package removal keeps, or null when one is unverified. */

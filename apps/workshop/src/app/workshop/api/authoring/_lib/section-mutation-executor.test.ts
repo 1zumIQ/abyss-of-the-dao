@@ -29,8 +29,7 @@ const operations = vi.hoisted(() => ({
   deleteEntries: vi.fn<typeof import('@daoyuan/editor/authoring/server/section-mutations').deleteWorkshopDraftEntries>(),
   disableEntryRecursion: vi.fn<typeof import('@daoyuan/editor/authoring/server/section-mutations').disableWorkshopDraftEntryRecursion>(),
   updateRelations: vi.fn<typeof import('@daoyuan/editor/authoring/server/relation-mutation').updateWorkshopDraftRelations>(),
-  createReplacement: vi.fn<typeof import('@daoyuan/editor/authoring/server/section-mutations').createWorkshopDraftReplacement>(),
-  updateReplacement: vi.fn<typeof import('@daoyuan/editor/authoring/server/section-mutations').updateWorkshopDraftReplacement>(),
+  updateEntry: vi.fn<typeof import('@daoyuan/editor/authoring/server/section-mutations').updateWorkshopDraftEntry>(),
 }));
 
 vi.mock('@daoyuan/editor/authoring/server/section-mutations', async (importOriginal) => ({
@@ -40,8 +39,7 @@ vi.mock('@daoyuan/editor/authoring/server/section-mutations', async (importOrigi
   importWorkshopDraftEntries: operations.importEntries,
   deleteWorkshopDraftEntries: operations.deleteEntries,
   disableWorkshopDraftEntryRecursion: operations.disableEntryRecursion,
-  createWorkshopDraftReplacement: operations.createReplacement,
-  updateWorkshopDraftReplacement: operations.updateReplacement,
+  updateWorkshopDraftEntry: operations.updateEntry,
 }));
 
 vi.mock('@daoyuan/editor/authoring/server/relation-mutation', () => ({
@@ -72,7 +70,9 @@ function requestWith(method: string, suffix: string, data: unknown, headers: Hea
 function requestIdentity(): WorkshopRequestIdentity<WorkshopDatabaseTransaction> {
   return {
     readActor: vi.fn(async () => actor),
-    withExistingActor: vi.fn(async () => null),
+    async withExistingActor(_request, callback) {
+      return { actor, created: false, lookupKeyRotated: false, result: await callback(actor, transaction) };
+    },
     async withMutationActor<Result>(
       _request: Request,
       mutation: WorkshopProfileMutation<WorkshopDatabaseTransaction, Result>,
@@ -84,7 +84,25 @@ function requestIdentity(): WorkshopRequestIdentity<WorkshopDatabaseTransaction>
   };
 }
 
+vi.mock('@daoyuan/editor/authoring/server/drizzle-draft-admission', () => ({
+  drizzleDraftAdmission: {
+    readDraftPackage: async () => ({ packageType: 'mod', ownerProfileId: actor.profileId }),
+    readDraftState: async () => ({ revision: 3, frozen: false }),
+  },
+}));
+
 const commands = createWorkshopDraftSectionCommands({
+  replacementOriginals: {
+    listTargets: async () => ({ status: 'available', entries: [] }),
+    read: async () => ({
+      status: 'available', kind: 'regex',
+      content: {
+        id: '550e8400-e29b-41d4-a716-446655440000', scriptName: 'Creator', disabled: false, runOnEdit: false,
+        findRegex: '/a/g', trimStrings: [], replaceString: 'b', placement: [2], substituteRegex: 0,
+        minDepth: null, maxDepth: null, markdownOnly: false, promptOnly: false,
+      },
+    }),
+  },
   scriptAuthoringEnabled: async () => true,
   deploymentEnvironment: () => 'preview',
 });
@@ -100,8 +118,7 @@ beforeEach(() => {
   operations.deleteEntries.mockReset().mockResolvedValue(saved);
   operations.disableEntryRecursion.mockReset().mockResolvedValue(saved);
   operations.updateRelations.mockReset().mockResolvedValue(saved);
-  operations.createReplacement.mockReset().mockResolvedValue({ ...saved, entryId });
-  operations.updateReplacement.mockReset().mockResolvedValue(saved);
+  operations.updateEntry.mockReset().mockResolvedValue(saved);
 });
 
 afterEach(() => installWorkshopFailureReporter(() => undefined));
@@ -460,46 +477,45 @@ describe('Workshop replacement command HTTP execution', () => {
     expectedRevision: 3,
     contentVersion: 4,
     ownerVersion: '5.2.0',
-    target,
-    patch: [{ op: 'replace', path: '/findRegex', value: '/creator/' }],
+    entry: { operation: 'replace', type: 'regex', target, patch: [{ op: 'replace', path: '/findRegex', value: '/creator/' }] },
   };
 
   it('creates a replacement from the path and body and answers 201 with the created entry', async () => {
     const response = await executor().run(
-      requestWith('POST', '/replacements', { ...replacement, type: 'regex' }), parameters(),
-      'POST', commands.createReplacement, 201,
+      requestWith('POST', '/entries', replacement, {}, 3), parameters(),
+      'POST', commands.createEntry, 201,
     );
 
     expect(response.status).toBe(201);
     await expect(response.json()).resolves.toEqual({ schemaVersion: 1, data: { ...saved, entryId } });
-    expect(operations.createReplacement).toHaveBeenCalledExactlyOnceWith(actor, transaction, {
-      schemaVersion: 1,
-      data: { ...replacement, type: 'regex', draftId },
-    }, expect.objectContaining({ originals: expect.any(Object) }));
+    expect(operations.createEntry).toHaveBeenCalledExactlyOnceWith(actor, transaction, {
+      schemaVersion: 3,
+      data: { ...replacement, draftId },
+    }, expect.objectContaining({ original: expect.objectContaining({ target }) }));
   });
 
   it('updates a replacement named by the path and returns the committed Draft', async () => {
     const response = await executor().run(
-      requestWith('PUT', `/replacements/${entryId}`, replacement), Promise.resolve({ draftId, entryId }),
-      'PUT', commands.updateReplacement,
+      requestWith('PUT', `/entries/${entryId}`, replacement, {}, 3), Promise.resolve({ draftId, entryId }),
+      'PUT', commands.updateEntry,
     );
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toEqual({ schemaVersion: 1, data: saved });
-    expect(operations.updateReplacement).toHaveBeenCalledExactlyOnceWith(actor, transaction, {
-      schemaVersion: 1,
+    expect(operations.updateEntry).toHaveBeenCalledExactlyOnceWith(actor, transaction, {
+      schemaVersion: 3,
       data: { ...replacement, draftId, entryId },
-    }, expect.objectContaining({ originals: expect.any(Object) }));
+    }, expect.objectContaining({ original: expect.objectContaining({ target }) }));
   });
 
   it('projects an unavailable original as its own 422 without driver details', async () => {
-    operations.updateReplacement.mockRejectedValueOnce(
+    operations.updateEntry.mockRejectedValueOnce(
       new WorkshopAuthoringError('REPLACEMENT_ORIGINAL_UNAVAILABLE', 'private owner detail'),
     );
 
     const response = await executor().run(
-      requestWith('PUT', `/replacements/${entryId}`, replacement), Promise.resolve({ draftId, entryId }),
-      'PUT', commands.updateReplacement,
+      requestWith('PUT', `/entries/${entryId}`, replacement, {}, 3), Promise.resolve({ draftId, entryId }),
+      'PUT', commands.updateEntry,
     );
 
     expect(response.status).toBe(422);
@@ -512,11 +528,11 @@ describe('Workshop replacement command HTTP execution', () => {
   it('rejects a command without its owner version before mutation', async () => {
     const { ownerVersion: _ownerVersion, ...withoutOwnerVersion } = replacement;
     const response = await executor().run(
-      requestWith('POST', '/replacements', { ...withoutOwnerVersion, type: 'regex' }), parameters(),
-      'POST', commands.createReplacement, 201,
+      requestWith('POST', '/entries', withoutOwnerVersion, {}, 3), parameters(),
+      'POST', commands.createEntry, 201,
     );
 
     expect(response.status).toBe(400);
-    expect(operations.createReplacement).not.toHaveBeenCalled();
+    expect(operations.createEntry).not.toHaveBeenCalled();
   });
 });

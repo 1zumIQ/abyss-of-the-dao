@@ -30,7 +30,7 @@ import {
   workshopEntryKindSchemaAt,
   workshopEntryOrderGroupSchemaAt,
   type WorkshopEntryContentVersion,
-  type WorkshopEntryKindAt,
+  type WorkshopEntryKind,
 } from '@daoyuan/domain/entry-content';
 import {
   WORKSHOP_ENTRY_ORDER_GROUPS,
@@ -90,9 +90,6 @@ import {
   releaseArtifactPathname,
   releaseAssetPathname,
 } from './shared';
-
-/** Kinds of every readable entry-content version. */
-type WorkshopEntryKind = WorkshopEntryKindAt<WorkshopEntryContentVersion>;
 
 const PackageReleaseSchemaVersion = 7 as const;
 

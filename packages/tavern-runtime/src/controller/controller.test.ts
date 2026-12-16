@@ -289,7 +289,6 @@ function managedRegexPlan(
     )))
       ? {
           release: planRelease(selectedRelease),
-          patches: [],
           entries: markerOrder.map((index) => ({
             entryId: managedRegexEntryIds[index],
             kind: 'regex' as const,
@@ -3998,7 +3997,6 @@ describe('Workshop Tavern controller', () => {
               release: planRelease(signedPlan.evidence[0]!),
               contentVersion: 1,
               entries: [{ entryId, kind: 'worldbook', enabled: true }],
-              patches: [],
             }],
           },
         },

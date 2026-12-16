@@ -5,10 +5,9 @@ import type { WorkshopEntryPatchJson, WorkshopEntryPatchOperation } from '@daoyu
 
 import { createBlankAuthoringDraft } from './blank-draft';
 import { WorkshopAuthoringError } from './contracts';
-import { createDraftEntry } from './entry-mutations';
+import { createDraftEntry, createDraftEntryCommandSchema } from './entry-mutations';
 import {
   createDraftReplacement,
-  createDraftReplacementCommandSchemaV1,
   draftReplacementPatch,
   evaluateDraftReplacement,
   replacementDefaultEnabled,
@@ -113,6 +112,19 @@ describe('evaluateDraftReplacement', () => {
     })).toMatchObject({ ok: false, failure: { reason: 'identity-changed' } });
   });
 
+  it('saves an incomplete number and image while editing a replacement', () => {
+    const original = characterOriginal();
+    const patch: WorkshopEntryPatchOperation[] = [
+      { op: 'replace', path: '/worldbook/insertion_order', value: '' },
+      { op: 'add', path: '/images/-', value: { assetId: null, theme: '', tags: [] } },
+    ];
+    const { draft, entryId } = createDraftReplacement(draftWithAsset(), {
+      type: 'character', target: coreTarget, original, patch: [],
+    }, { entryId: () => 'entry_019f7920-0000-7000-8000-000000000003' });
+    expect(updateDraftReplacement(draft, entryId, { type: 'character', target: coreTarget, original, patch }).entries[entryId])
+      .toMatchObject({ patch });
+  });
+
   it('keeps the target images by published URL and takes new images from the Draft assets', () => {
     const original = characterOriginal();
     const added = { assetId, theme: 'Winter', tags: [] };
@@ -149,7 +161,7 @@ describe('evaluateDraftReplacement', () => {
     })).toMatchObject({ ok: false, failure: { reason: 'operation-failed', operationIndex: 0 } });
     expect(evaluateDraftReplacement({
       original: characterOriginal(),
-      patch: [{ op: 'replace', path: '/worldbook/insertion_order', value: 'first' }],
+      patch: [{ op: 'replace', path: '/worldbook/insertion_order', value: false }],
       assetIds: new Set(),
     })).toMatchObject({ ok: false, failure: { reason: 'content-invalid' } });
   });
@@ -215,11 +227,11 @@ describe('replacement Draft mutations', () => {
 
   it('accepts the command only at the current entry-content version', () => {
     const data = {
-      draftId, expectedRevision: 0, contentVersion: 4, type: 'regex', target: { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.slot' },
-      ownerVersion: '5.6.0', patch: [],
+      draftId, expectedRevision: 0, contentVersion: 4, ownerVersion: '5.6.0',
+      entry: { operation: 'replace', type: 'regex', target: { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.slot' }, patch: [] },
     };
-    expect(createDraftReplacementCommandSchemaV1.safeParse({ schemaVersion: 1, data }).success).toBe(true);
-    expect(createDraftReplacementCommandSchemaV1.safeParse({ schemaVersion: 1, data: { ...data, contentVersion: 3 } }).success)
+    expect(createDraftEntryCommandSchema.safeParse({ schemaVersion: 3, data }).success).toBe(true);
+    expect(createDraftEntryCommandSchema.safeParse({ schemaVersion: 3, data: { ...data, contentVersion: 3 } }).success)
       .toBe(false);
   });
 
@@ -240,12 +252,12 @@ describe('replacement Draft mutations', () => {
     const { draft } = createDraftReplacement(draftWithAsset(), { type: 'character', target: coreTarget, patch: [], original }, identities);
     const patch: WorkshopEntryPatchOperation[] = [{ op: 'add', path: '/images/-', value: { assetId, theme: 'Winter', tags: [] } }];
 
-    const updated = updateDraftReplacement(draft, replacementId, { target: coreTarget, patch: [...patch], original });
+    const updated = updateDraftReplacement(draft, replacementId, { type: 'character', target: coreTarget, patch: [...patch], original });
 
     expect(updated.entries[replacementId]).toEqual({ type: 'character', operation: 'replace', target: coreTarget, patch });
-    expect(updateDraftReplacement(updated, replacementId, { target: coreTarget, patch: [...patch], original })).toBe(updated);
+    expect(updateDraftReplacement(updated, replacementId, { type: 'character', target: coreTarget, patch: [...patch], original })).toBe(updated);
     expect(failureOf(() => updateDraftReplacement(updated, replacementId, {
-      target: { packageId: 'daoyuan.core', entryId: 'daoyuan.character.other' }, patch: [], original,
+      type: 'character', target: { packageId: 'daoyuan.core', entryId: 'daoyuan.character.other' }, patch: [], original,
     }))).toMatchObject({ code: 'REPLACEMENT_TARGET_INVALID' });
   });
 
@@ -255,7 +267,7 @@ describe('replacement Draft mutations', () => {
       regexId: () => '550e8400-e29b-41d4-a716-446655440000',
     });
     expect(failureOf(() => updateDraftReplacement(draft, entryId, {
-      target: coreTarget, patch: [], original: characterOriginal(),
+      type: 'character', target: coreTarget, patch: [], original: characterOriginal(),
     }))).toMatchObject({ code: 'ENTRY_CONVERSION_INVALID' });
   });
 });

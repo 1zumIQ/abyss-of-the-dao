@@ -1,11 +1,8 @@
 import 'server-only';
-import * as Effect from 'effect/Effect';
-import { portStep } from '@daoyuan/effect-kit/ports';
-import { runPromise } from '@daoyuan/effect-kit/run';
 
 import {
   loadPublishedCardCoreSnapshot,
-  loadPublishedCardManifestSnapshot,
+  loadVerifiedCardCoreSnapshot,
   type PublishedCardCoreSnapshot,
 } from '@daoyuan/card-data/manifests';
 import { CARD_MANIFEST_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
@@ -53,11 +50,7 @@ export function createPublishedWorkshopRegistryCardCatalogLoaders(
 
 const publishedCatalogLoaders = createPublishedWorkshopRegistryCardCatalogLoaders({
   coreVersions: CARD_MANIFEST_CORE_VERSIONS,
-  loadSnapshot: coreVersion => runPromise(Effect.gen(function* () {
-    const snapshot = yield* portStep(() => loadPublishedCardCoreSnapshot(coreVersion));
-    if (snapshot.published.schemaVersion === 1) yield* portStep(() => loadPublishedCardManifestSnapshot(coreVersion));
-    return snapshot;
-  })),
+  loadSnapshot: loadVerifiedCardCoreSnapshot,
   loadReviewedSnapshot: loadPublishedCardCoreSnapshot,
 });
 

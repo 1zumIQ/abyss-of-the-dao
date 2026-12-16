@@ -156,6 +156,7 @@
     "packages/domain/src/entry-content/index.ts",
     "packages/domain/src/entry-content/kind-content/index.ts",
     "packages/domain/src/entry-content/kinds/index.ts",
+    "packages/domain/src/entry-content/patch-images.ts",
     "packages/domain/src/entry-content/resource/index.ts",
     "packages/domain/src/entry-index/index.ts",
     "packages/domain/src/entry-patch/apply.ts",

@@ -99,7 +99,6 @@ function installBridgeFixture(): void {
               enabled: true,
               body: { mode: 'restore-signed' },
             }],
-            patches: [],
           }],
           cardRegexes: [],
           primaryWorldbooks: [],

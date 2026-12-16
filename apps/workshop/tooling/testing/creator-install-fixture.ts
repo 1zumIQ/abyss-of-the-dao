@@ -4,11 +4,11 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 import { OPENING_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
-import { loadPublishedCardCoreSnapshot, loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
+import { loadPublishedCardCoreSnapshot } from '@daoyuan/card-data/manifests';
 import { deriveRegisteredCardSourceOriginals } from '@daoyuan/card-data/source-originals';
 import { catalogDataCardSourcePath } from '@daoyuan/data/paths';
 import { initSync, solve_json as solveJson } from '@daoyuan/previewer/resolver-wasm';
-import { workshopPatchedEntryContentSchemaAt } from '@daoyuan/domain/entry-content';
+import { workshopPatchedEntryContentSchema } from '@daoyuan/domain/entry-content';
 import { workshopEntryIdentityPointers } from '@daoyuan/domain/entry-content/facts';
 import { regexEntrySchemaV1 } from '@daoyuan/domain/entry-content/kind-content';
 import {
@@ -36,11 +36,11 @@ if (!regexPath || !outputPath) throw new Error('Usage: creator-install-fixture.t
 const regex = regexEntrySchemaV1.parse(JSON.parse(await readFile(regexPath, 'utf8')));
 // The retired card component's only member is the reviewed built-in creator Regex.
 const historicalCreatorComponentId = 'daoyuan.character_creator';
-const creatorEntryIds = new Set((await Promise.all(OPENING_CORE_VERSIONS.map(loadPublishedCardManifest)))
-  .map(manifest => z.tuple([z.string()]).parse(manifest.components.find(component => component.id === historicalCreatorComponentId)?.memberEntryIds)[0]));
+const creatorEntryIds = new Set((await Promise.all(OPENING_CORE_VERSIONS.map(loadPublishedCardCoreSnapshot)))
+  .map(({ card }) => z.tuple([z.string()]).parse(card.entryGroups.find(group => group.id === historicalCreatorComponentId)?.memberEntryIds)[0]));
 if (creatorEntryIds.size !== 1) throw new Error('The built-in creator Regex must keep one stable entry ID');
 const target = { packageId: DAOYUAN_CORE_ID, entryId: [...creatorEntryIds][0]! };
-const regexSchema = workshopPatchedEntryContentSchemaAt(dymodTestContentVersion, 'regex', 'published');
+const regexSchema = workshopPatchedEntryContentSchema('regex', 'published');
 const identityPointers = workshopEntryIdentityPointers('regex');
 // Each core's exact published original, from its registered card source.
 const originals = await Promise.all(OPENING_CORE_VERSIONS.map(async version => {
@@ -80,7 +80,7 @@ const creator = packages.find(pkg => pkg.kind === 'creator')!;
 if (creator.contentVersion !== 4) throw new Error('A replacement release must be entry-content 4');
 const directory = await identifyOpeningDirectory({ schemaVersion: 1, data: { sources: [], presets: [], atoms: {} } });
 const now = Date.now();
-const manifests = await Promise.all(OPENING_CORE_VERSIONS.map(loadPublishedCardManifest));
+const manifests = (await Promise.all(OPENING_CORE_VERSIONS.map(loadPublishedCardCoreSnapshot))).map(({ published }) => published.data);
 const index = encodeRegistryIndexWire({ schemaVersion: RegistryIndexSchemaVersion, cardManifests: manifests, openingDirectory: openingDirectoryLocator(directory), packages: packages.map(pkg => ({
   packageId: pkg.content.package.id, type: 'mod', publisher: { publisherId: pkg.content.package.type === 'mod' ? pkg.content.package.publisherId : '', currentDisplayName: 'Local acceptance', currentAvatarUrl: null }, availability: 'available',
   releases: [{ contentVersion: pkg.contentVersion, version: '1.0.0', availability: 'available', displayName: pkg.content.package.displayName, summary: pkg.content.summary, tags: pkg.content.tags, publishedAt: new Date(now - 1000).toISOString(),

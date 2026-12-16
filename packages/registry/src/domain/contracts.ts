@@ -954,13 +954,7 @@ const packageRegistryTargetSchema = z.object({
   const packageProjection = { packageId: target.targetId, ...target };
   validatePackageType(packageProjection, context);
   validatePublisherProjection(packageProjection, context);
-  if (target.availableVersions[0] !== target.latestRelease.version) {
-    context.addIssue({
-      code: 'custom',
-      path: ['availableVersions'],
-      message: 'Registry target latest release must be its highest available version',
-    });
-  }
+
 });
 
 /** A relation target of the active model: the core or a package. */

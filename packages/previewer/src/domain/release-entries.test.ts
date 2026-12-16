@@ -5,7 +5,6 @@ import type { ReleaseDocumentEntry } from '@daoyuan/domain/registry/release-docu
 import {
   localPreviewInstallableAddedEntriesV1,
   localPreviewInstallableAddedEntryV1,
-  localPreviewReplacementEntryKindsV1,
 } from './release-entries';
 
 const ADDED_ID = 'entry_019ac375-2a81-7c02-9019-7ed13a459251';
@@ -44,10 +43,5 @@ describe('local preview release entries', () => {
     expect(localPreviewInstallableAddedEntryV1(undefined)).toBeUndefined();
   });
 
-  it('names every replacement with its kind by binary entry ID', () => {
-    expect(localPreviewReplacementEntryKindsV1(entries)).toEqual([
-      [PATCH_A_ID, 'regex'],
-      [PATCH_B_ID, 'worldbook'],
-    ]);
-  });
+
 });

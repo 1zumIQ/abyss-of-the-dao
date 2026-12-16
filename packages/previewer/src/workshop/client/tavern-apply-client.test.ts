@@ -33,7 +33,6 @@ function removalDraft(): WorkshopTavernApplyPlanDraftV1 {
               kind: 'regex',
               enabled: true,
             }],
-            patches: [],
           }],
           cardRegexes: [],
           primaryWorldbooks: [],

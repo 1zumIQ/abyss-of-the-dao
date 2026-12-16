@@ -13,7 +13,6 @@ import {
 } from '@daoyuan/rules/findings';
 
 import { isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
-import { workshopEntryPatchTargetSchema } from '@daoyuan/domain/entry-patch';
 
 import { ruleFinding } from '../findings';
 import type { WorkshopValidationRuleInput } from '../replacements';
@@ -35,8 +34,7 @@ function ownedByReplacementRule(snapshot: WorkshopValidationRuleInput, path: rea
   if (area !== 'entries' || typeof entryId !== 'string' || field !== 'target' || member !== 'packageId') return false;
   const entry = snapshot.draft.data.entries[entryId];
   return entry !== undefined
-    && isWorkshopReplacementEntry(entry)
-    && workshopEntryPatchTargetSchema.safeParse(entry.target).success;
+    && isWorkshopReplacementEntry(entry);
 }
 
 /** Version 4 leaves replacement owner issues to the replacement rule. */

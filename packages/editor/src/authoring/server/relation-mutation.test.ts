@@ -4,6 +4,7 @@ import { createBlankAuthoringDraft } from '@daoyuan/editor/domain/blank-draft';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 
+import { createWorkshopAuthoringRegistryRelationCatalog } from './registry-relation-catalog';
 import { updateWorkshopDraftRelations } from './relation-mutation';
 import * as Effect from 'effect/Effect';
 
@@ -49,12 +50,12 @@ describe('Workshop Draft relations mutation', () => {
     const targetCalls: string[][] = [];
 
     await expect(updateWorkshopDraftRelations(actor, transaction, command, {
-      relationCatalog: {
-        async areAvailableTargets(_transaction, targetIds) {
+      relationCatalog: createWorkshopAuthoringRegistryRelationCatalog({
+        async readAvailableTargetPackageIds(_transaction, targetIds) {
           targetCalls.push([...targetIds]);
-          return true;
+          return targetIds;
         },
-      },
+      }),
     })).resolves.toMatchObject({ revision: 1 });
     expect(targetCalls).toEqual([[
       'dlc:daoyuan.snow',
@@ -72,6 +73,25 @@ describe('Workshop Draft relations mutation', () => {
       },
       changedSlices: [{ kind: 'relations', itemKey: '' }],
     });
+  });
+
+  it('allows unchanged retired relations during migration but rejects adding one', async () => {
+    const dependencies = { 'daoyuan.realm.xuantian': '^5.2.0' };
+    const migrating = { ...command, data: { ...command.data, dependencies } };
+    const options = { relationCatalog: { areAvailableTargets: async () => true } };
+    persistWorkshopDraftMutation.mockImplementationOnce((_transaction, record) => Effect.sync(() => {
+      const mutation = record.reduce({
+        ...createBlankAuthoringDraft('Snow'),
+        dependencies: { ...dependencies, 'daoyuan.realm.other': '*' },
+      });
+      return {
+        ok: true as const,
+        value: { savedDraft: { draftId, revision: 1, changed: true, payloadBytes: 512 }, result: mutation.result },
+      };
+    }));
+    await expect(updateWorkshopDraftRelations(actor, transaction, migrating, options)).resolves.toMatchObject({ revision: 1 });
+    await expect(updateWorkshopDraftRelations(actor, transaction, migrating, options))
+      .rejects.toMatchObject({ code: 'RELATION_TARGET_UNAVAILABLE' });
   });
 
   it('rejects an unavailable target without mutating the Draft', async () => {

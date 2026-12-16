@@ -1,5 +1,5 @@
 import type { SubmissionEntryKind } from './behavior';
-import { normalizeInteger, normalizeNullableInteger } from './numbers';
+import { normalizeInteger, normalizeNullableInteger } from '@daoyuan/domain/entry-content/draft-content';
 
 export const regexSubmissionKind: SubmissionEntryKind<'regex'> = {
   releasedEntry: (entry) => ({

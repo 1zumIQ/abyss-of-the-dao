@@ -255,6 +255,7 @@ export const readWikiEntryGenerationSource = Effect.fn('wiki-authoring.read-wiki
       eq(workshopPackageReleases.packageRecordId, workshopPackageEntryIdentities.packageRecordId),
     )
     .leftJoin(workshopPackageReleaseEntries, and(
+      wikiDocumentedReleaseEntries(),
       eq(workshopPackageReleaseEntries.releaseId, workshopPackageReleases.releaseId),
       eq(workshopPackageReleaseEntries.entryId, entryId),
     ))

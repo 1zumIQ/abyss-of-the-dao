@@ -575,7 +575,6 @@ function tavernArtifactApplyDraft(releaseCount = 2) {
               enabled: true,
               body: { mode: 'restore-signed' as const },
             }],
-            patches: [],
           })),
         },
       },

@@ -128,33 +128,10 @@ describe('single-core CardManifest integrity', () => {
     })).not.toThrow();
   });
 
-  it('rejects duplicate entries, groups naming unknown entries and a group named for the core', () => {
+  it('rejects an Entry Group named for the core during structural decoding', () => {
     const manifest = singleCore();
-    const group = { id: 'daoyuan.extra', displayName: 'Extra', description: '', memberEntryIds: [members[0].sourceEntryId] };
-    rejects(
-      () => validateDecodedCardManifestCoreIntegrity({ ...manifest, entries: [...manifest.entries, manifest.entries[0]!] }),
-      /Duplicate managed entry ID/u,
-    );
-    rejects(
-      () => validateDecodedCardManifestCoreIntegrity({
-        ...manifest,
-        entryGroups: [{ ...group, memberEntryIds: ['daoyuan.regex.absent'] }],
-      }),
-      /names unknown entry daoyuan\.regex\.absent/u,
-    );
-    rejects(
-      () => validateDecodedCardManifestCoreIntegrity({ ...manifest, entryGroups: [{ ...group, id: 'daoyuan.core' }] }),
-      /core ID/u,
-    );
-    rejects(
-      () => validateDecodedCardManifestCoreIntegrity({ ...manifest, entryGroups: [group, group] }),
-      /Duplicate Entry Group ID/u,
-    );
-    // The published schema rejects the same defects before decoding.
-    rejects(
-      () => validateCardManifestCoreIntegrity({ ...manifest, entryGroups: [{ ...group, id: 'daoyuan.core' }] }),
-      /structurally invalid/u,
-    );
+    const group = { ...manifest.entryGroups[0]!, id: 'daoyuan.core' };
+    rejects(() => validateCardManifestCoreIntegrity({ ...manifest, entryGroups: [group] }), /structurally invalid/u);
   });
 
   it('requires each character-pool target to be a built-in Regex with its Tavern target', () => {

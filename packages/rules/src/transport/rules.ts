@@ -4,8 +4,6 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import {
   type WorkshopTavernApplyPlan,
-  type WorkshopTavernPlanSourcePackageV3,
-  type WorkshopTavernPlanTargetPackageV3,
   type WorkshopTavernRegistrySnapshotTransferV1,
   type WorkshopTavernArtifactTransferV1,
 } from '@daoyuan/domain/tavern';
@@ -652,28 +650,16 @@ const planInventoryRule = defineRule<Readonly<{
   document: WorkshopReleaseDocument;
 }>, TransportFinding>({
   ruleId: 'installation.plan.inventory',
-  // V2 judges plan V3 packages: physical additions in `entries`, replacements
-  // in `patches`, and every replacement declaration of the plan target.
+  // Check physical slots in order and the complete target provider set.
   ruleVersion: '2',
   target: 'Ordered source and target entry and patch inventory',
   evaluate({ selection, document }) {
-    // Orderings hold exactly the additions; a replacement has no slot.
-    const additionIds = workshopAddedEntries(document.entries).map(([entryId]) => entryId);
     const signedEntryIds = workshopReleaseInventoryEntryIds(document.ordering);
-    if (
-      new Set(signedEntryIds).size !== signedEntryIds.length
-      || signedEntryIds.length !== additionIds.length
-      || signedEntryIds.some((entryId) => {
-        const entry = document.entries[entryId];
-        return entry === undefined || isWorkshopReplacementEntry(entry);
-      })
-    ) return rejected;
     // A plan names exactly the entries the host installs.
     const orderedEntryIds = signedEntryIds.filter((entryId) => {
       const entry = document.entries[entryId];
       return entry !== undefined && isWorkshopInstallableEntry(entry);
     });
-    // Replacements in binary entry ID order, as plan packages list them.
     const replacements = workshopReplacementEntries(document.entries)
       .filter(([, entry]) => isWorkshopInstallableEntry(entry));
     const matchesInventory = <Planned extends Readonly<{ entryId: string }>>(
@@ -689,7 +675,7 @@ const planInventoryRule = defineRule<Readonly<{
         && planned.every((intent, index) => matches(intent, expectedEntryIds[index]!));
     };
     const matchesPlanInventory = (
-      planned: WorkshopTavernPlanSourcePackageV3 | WorkshopTavernPlanTargetPackageV3,
+      planned: NonNullable<WorkshopTavernVerifiedPlanSelection['source' | 'target']>,
       exact: boolean,
     ) => (
       // A plan package names the entry-content version its release was signed with.
@@ -698,30 +684,18 @@ const planInventoryRule = defineRule<Readonly<{
         const entry = document.entries[entryId];
         return entry !== undefined && intent.entryId === entryId && intent.kind === entry.type;
       })
-      && matchesInventory(planned.patches, replacements.map(([entryId]) => entryId), exact, (intent, entryId) => {
+      && (!exact || planned.declarations.length === replacements.length)
+      && new Set(planned.declarations.map(item => item.entryId)).size === planned.declarations.length
+      && planned.declarations.every(({ entryId, kind, target }) => {
         const entry = document.entries[entryId];
-        return entry !== undefined
-          && isWorkshopReplacementEntry(entry)
-          && intent.entryId === entryId
-          && intent.kind === entry.type
-          && sameJson(intent.target, entry.target);
+        return entry !== undefined && isWorkshopReplacementEntry(entry)
+          && kind === entry.type && sameJson(target, entry.target);
       })
     );
     if (
       (selection.source !== null && !matchesPlanInventory(selection.source, false))
       || (selection.target !== null && !matchesPlanInventory(selection.target, true))
     ) return rejected;
-    // Each provider a target replacement names is a replacement this exact
-    // release declares for that same target.
-    for (const declaration of selection.declarations) {
-      const entry = document.entries[declaration.entryId];
-      if (
-        entry === undefined
-        || !isWorkshopReplacementEntry(entry)
-        || entry.type !== declaration.kind
-        || !sameJson(entry.target, declaration.target)
-      ) return rejected;
-    }
     return [];
   },
 });

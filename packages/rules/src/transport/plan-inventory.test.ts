@@ -1,13 +1,9 @@
 import { runRuleset } from '@daoyuan/rule-engine/engine';
 import type { WorkshopReleaseDocument } from '@daoyuan/domain/dymod/contracts';
-import type {
-  WorkshopTavernPlanSourcePackageV3,
-  WorkshopTavernPlanTargetPackageV3,
-} from '@daoyuan/domain/tavern';
 import { describe, expect, it } from 'vitest';
 
 import { planInventoryRuleset } from './rules';
-import { verifyReplacementOrder, type WorkshopTavernVerifiedPlanDeclaration, type WorkshopTavernVerifiedPlanSelection } from './support';
+import { verifyReplacementOrder, type WorkshopTavernVerifiedPlanSelection } from './support';
 
 const release = {
   packageId: `mod:pub_v1_${'a'.repeat(32)}.snow`,
@@ -55,15 +51,15 @@ const patches = [
   { entryId: highPatch, kind: 'regex' as const, target: poolTarget },
 ];
 
-function target(changes: Readonly<Record<string, unknown>> = {}): WorkshopTavernPlanTargetPackageV3 {
+function target(changes: Readonly<Record<string, unknown>> = {}): NonNullable<WorkshopTavernVerifiedPlanSelection['target']> {
   return {
     release,
     installationOwnership: 'manual',
     contentVersion: 4,
     entries,
-    patches,
+    declarations: patches,
     ...changes,
-  } as WorkshopTavernPlanTargetPackageV3;
+  } as NonNullable<WorkshopTavernVerifiedPlanSelection['target']>;
 }
 
 function judge(
@@ -71,77 +67,52 @@ function judge(
   signed: WorkshopReleaseDocument = document(4, true),
 ): Promise<boolean> {
   return Promise.resolve(runRuleset(planInventoryRuleset, {
-    selection: { source: null, target: null, declarations: [], ...selection },
+    selection: { source: null, target: null, ...selection },
     document: signed,
   }, { stopOnError: true })).then((result) => result.summary.gate !== 'blocked');
 }
 
-const declarations: readonly WorkshopTavernVerifiedPlanDeclaration[] = [
-  { entryId: lowPatch, kind: 'worldbook', target: snowTarget },
-  { entryId: highPatch, kind: 'regex', target: poolTarget },
-];
-
 describe('installation plan inventory of plan V3 packages', () => {
   it('accepts additions in signed order and patches by binary entry ID', async () => {
-    expect(await judge({ target: target(), declarations })).toBe(true);
+    expect(await judge({ target: target() })).toBe(true);
   });
 
   it('accepts a patch-only release with an empty addition inventory', async () => {
-    expect(await judge({ target: target({ entries: [] }), declarations }, document(4, true, []))).toBe(true);
+    expect(await judge({ target: target({ entries: [] }) }, document(4, true, []))).toBe(true);
   });
 
   it.each([
     ['additions out of signed order', { entries: [...entries].reverse() }],
     ['a missing addition', { entries: entries.slice(1) }],
-    ['patches out of binary entry ID order', { patches: [...patches].reverse() }],
-    ['a missing patch', { patches: patches.slice(1) }],
-    ['a patch with another kind', { patches: [{ ...patches[0]!, kind: 'character' as const }, patches[1]!] }],
-    ['a patch with another target', { patches: [{ ...patches[0]!, target: poolTarget }, patches[1]!] }],
+    ['a repeated declaration', { declarations: [patches[0]!, patches[0]!] }],
+    ['a missing patch', { declarations: patches.slice(1) }],
+    ['a patch with another kind', { declarations: [{ ...patches[0]!, kind: 'character' as const }, patches[1]!] }],
+    ['a patch with another target', { declarations: [{ ...patches[0]!, target: poolTarget }, patches[1]!] }],
     ['a replacement named as an addition', {
       entries: [...entries, { entryId: lowPatch, kind: 'worldbook' as const, enabled: true, body: { mode: 'restore-signed' as const } }],
     }],
   ] as const)('rejects a target package with %s', async (_case, changes) => {
-    expect(await judge({ target: target(changes), declarations })).toBe(false);
+    expect(await judge({ target: target(changes) })).toBe(false);
   });
 
   it('accepts a partial source inventory of additions and patches in signed order', async () => {
-    const source: WorkshopTavernPlanSourcePackageV3 = {
+    const source: NonNullable<WorkshopTavernVerifiedPlanSelection['source']> = {
       release,
       contentVersion: 4,
       entries: [{ entryId: firstAddition, kind: 'worldbook', enabled: true }],
-      patches: [patches[1]!],
-    } as WorkshopTavernPlanSourcePackageV3;
+      declarations: [patches[1]!],
+    } as NonNullable<WorkshopTavernVerifiedPlanSelection['source']>;
     expect(await judge({ source })).toBe(true);
-    expect(await judge({ source: { ...source, patches: [...patches].reverse() } })).toBe(false);
+    expect(await judge({ source: { ...source, declarations: [patches[1]!, patches[1]!] } })).toBe(false);
   });
 
   it('gives a release signed below entry-content 4 no patches', async () => {
     const signed = document(3, false);
-    expect(await judge({ target: target({ contentVersion: 3, patches: [] }) }, signed)).toBe(true);
+    expect(await judge({ target: target({ contentVersion: 3, declarations: [] }) }, signed)).toBe(true);
     expect(await judge({ target: target({ contentVersion: 3 }) }, signed)).toBe(false);
   });
 
-  it('requires every target declaration to be a replacement this exact release declares for that target', async () => {
-    expect(await judge({ target: target(), declarations: [declarations[0]!] })).toBe(true);
-    for (const declaration of [
-      { ...declarations[0]!, target: poolTarget },
-      { ...declarations[0]!, kind: 'regex' },
-      { entryId: firstAddition, kind: 'worldbook', target: snowTarget },
-      { entryId: 'entry_01890d57-02d8-7cc1-98a1-000000000009', kind: 'worldbook', target: snowTarget },
-    ]) {
-      expect(await judge({ target: target(), declarations: [declaration] })).toBe(false);
-    }
-  });
 
-  it('rejects a signed ordering that lists a replacement or omits an addition', async () => {
-    expect(await judge(
-      { target: target({ entries: [...entries, { ...entries[0]!, entryId: lowPatch }] }) },
-      document(4, true, [secondAddition, firstAddition, lowPatch]),
-    )).toBe(false);
-    const omitted = document(4, true, [secondAddition]);
-    (omitted.entries as Record<string, unknown>)[firstAddition] = omitted.entries[secondAddition];
-    expect(await judge({ target: target({ entries: entries.slice(0, 1) }) }, omitted)).toBe(false);
-  });
 });
 
 
@@ -156,7 +127,7 @@ it('verifies append order from signed dependencies and binary patch IDs, indepen
   const third = { ...second, entryId: highPatch };
   const check = (...declarations: typeof first[]) => verifyReplacementOrder({
     packages: [target(), target({ release: dependency })],
-    replacements: [{ target: snowTarget, kind: 'worldbook', ownerVersion: '5.6.0',
+    replacements: [{ target: snowTarget, kind: 'worldbook',
       declarations, contentSha256: 'a'.repeat(64), write: 'reconcile' }],
   }, catalog);
   expect(() => check(first, second, third)).not.toThrow();

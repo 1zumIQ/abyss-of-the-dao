@@ -513,9 +513,6 @@ const replacementTargetListResponseSchema = envelope([1], z.looseObject({
 }));
 // @daoyuan/editor/domain/entry-mutations `createdDraftEntrySchemaV1`, in the version-1 authoring envelope.
 const createdEntryResponseSchema = envelope([1], z.looseObject({ revision: revisionSchema, changed: z.boolean(), entryId: z.string() }));
-// @daoyuan/editor/domain/entry-replacements `WORKSHOP_REPLACEMENT_COMMAND_SCHEMA_VERSION`.
-const REPLACEMENT_COMMAND_VERSION = 1;
-
 export type ReplacementTarget = z.infer<typeof replacementTargetSchema>;
 export type DraftReplacement = z.infer<typeof replacementResponseSchema>['data'];
 
@@ -527,33 +524,32 @@ export const readDraftReplacement = Effect.fn('ops-cli.workshop.read-draft-repla
 });
 
 /** The entries one exact owner version offers as replacement targets. */
-export const readReplacementTargets = Effect.fn('ops-cli.workshop.read-replacement-targets')(function* (client: OperatorClient, draftId: string, owner: Readonly<{
+export const readReplacementTargets = Effect.fn('ops-cli.workshop.read-replacement-targets')(function* (client: OperatorClient, owner: Readonly<{
   ownerId: string; ownerVersion: string;
 }>) {
   return (yield* awaitPort(client.json({
-    path: `${draftPath(draftId)}/replacement-targets?${new URLSearchParams(owner).toString()}`,
+    path: `/workshop/api/authoring/entry-targets?${new URLSearchParams(owner).toString()}`,
     schema: replacementTargetListResponseSchema,
   }))).data.data;
 });
 
 type ReplacementCommand = Readonly<{
-  expectedRevision: number; target: ReplacementTarget; ownerVersion: string; patch: readonly unknown[];
+  expectedRevision: number; ownerVersion: string;
+  entry: Readonly<{ operation: 'replace'; type: string; target: ReplacementTarget; patch: readonly unknown[] }>;
 }>;
 
-/** @daoyuan/editor/domain/entry-replacements `createDraftReplacementBodySchemaV1`; the server assigns the entry ID. */
-export const createDraftReplacement = Effect.fn('ops-cli.workshop.create-draft-replacement')(function* (client: OperatorClient, draftId: string, command: ReplacementCommand & Readonly<{ type: string }>) {
+export const createDraftReplacement = Effect.fn('ops-cli.workshop.create-draft-replacement')(function* (client: OperatorClient, draftId: string, command: ReplacementCommand) {
   return (yield* awaitPort(client.json({
-    method: 'POST', path: `${draftPath(draftId)}/replacements`,
-    body: { schemaVersion: REPLACEMENT_COMMAND_VERSION, data: { ...command, contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } },
+    method: 'POST', path: `${draftPath(draftId)}/entries`,
+    body: { schemaVersion: 3, data: { ...command, contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } },
     schema: createdEntryResponseSchema, statuses: [200, 201],
   }))).data.data;
 });
 
-/** @daoyuan/editor/domain/entry-replacements `updateDraftReplacementBodySchemaV1`: restates the stored target, changes only the patch. */
 export const updateDraftReplacement = Effect.fn('ops-cli.workshop.update-draft-replacement')(function* (client: OperatorClient, draftId: string, entryId: string, command: ReplacementCommand) {
   return (yield* awaitPort(client.json({
-    method: 'PUT', path: `${draftPath(draftId)}/replacements/${segment(entryId)}`,
-    body: { schemaVersion: REPLACEMENT_COMMAND_VERSION, data: { ...command, contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } },
+    method: 'PUT', path: `${draftPath(draftId)}/entries/${segment(entryId)}`,
+    body: { schemaVersion: 3, data: { ...command, contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } },
     schema: savedDraftResponseSchema,
   }))).data.data;
 });

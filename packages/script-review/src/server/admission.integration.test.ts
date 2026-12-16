@@ -227,7 +227,7 @@ describe('Script Review admission of committed submissions', () => {
           [validationTestIds.scriptEntryId]: 'let rounds = 0;\neventOn("message_sent", () => { rounds += 1; });',
           [replacementId]: 'fetch(secret);',
         });
-      expect(originals.requests).toEqual([{ submissionId: ids.submission, target, ownerRange: '^5.2.0' }]);
+      expect(originals.requests).toEqual([{ submissionId: ids.submission, target }]);
       const subject = await readSubject(originals);
       expect(subject.ok && subject.value.scripts.find(({ entryId }) => entryId === replacementId)).toEqual({
         entryId: replacementId,
