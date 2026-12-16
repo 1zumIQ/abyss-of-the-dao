@@ -226,7 +226,7 @@ function readManagedObservation(
 }
 
 function collectMarkerObservations(snapshot: LocalSnapshotV1): readonly MarkerObservation[] {
-  const rawEntries = readLocalSourceArrays(snapshot);
+  const rawEntries = snapshot.format === 'workshop-tavern-snapshot' ? null : readLocalSourceArrays(snapshot);
   const observations: MarkerObservation[] = [];
 
   for (const source of PREVIEWER_ENTRY_SOURCES) {
@@ -238,10 +238,9 @@ function collectMarkerObservations(snapshot: LocalSnapshotV1): readonly MarkerOb
       }
       // Name, code or an imported ID never prove a script; the Ledger alone does.
       if (source.marker === null) continue;
-      const markerText = readMarkerText(
-        rawEntries[source.marker.records][projection.sourceIndex],
-        source.marker.field,
-      );
+      const markerText = rawEntries === null
+        ? projection.locator?.sourceName ?? null
+        : readMarkerText(rawEntries[source.marker.records][projection.sourceIndex], source.marker.field);
       if (markerText === null) continue;
       const marker = safeParsePackageReleaseMarker(markerText);
       if (!marker.success) continue;

@@ -1331,7 +1331,7 @@ describe('Workshop preview Tavern operations', () => {
     expect(importTavernSnapshot).toHaveBeenNthCalledWith(2, {
       snapshotId: 'snapshot-final',
       snapshotBytes: tavernBridge.finalSnapshotBytes,
-    });
+    }, expect.any(Function));
   });
 
   it('does not let a late capture overwrite newer Preview work', async () => {
@@ -1422,7 +1422,7 @@ describe('Workshop preview Tavern operations', () => {
     expect(importTavernSnapshot).toHaveBeenNthCalledWith(2, {
       snapshotId: 'snapshot-final',
       snapshotBytes: tavernBridge.finalSnapshotBytes,
-    });
+    }, expect.any(Function));
   });
 
   it('keeps durable Tavern apply success when the local preview changes in flight', async () => {
@@ -1457,7 +1457,8 @@ describe('Workshop preview Tavern operations', () => {
 
   it('asks for a reread when the applied readback cannot be imported', async () => {
     const completion = deferred<unknown>();
-    tavernBridge.client.applyPrepared.mockImplementationOnce(async (_preview, _onState, port) => {
+    tavernBridge.client.applyPrepared.mockImplementationOnce(async (_preview, _onState, openImportPort) => {
+      const port = openImportPort?.();
       if (!port) throw new Error('Expected the import completion port');
       const receiver = structuredClone(port, { transfer: [port] });
       receiver.onmessage = event => {

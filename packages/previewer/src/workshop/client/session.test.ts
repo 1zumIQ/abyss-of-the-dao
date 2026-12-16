@@ -531,15 +531,19 @@ describe('Workshop preview client session', () => {
       await nextMicrotask();
       fake.emit(responseFor(fake.requests[0]!));
       await started;
+      const imported = vi.fn();
       const outcome = session.importTavernSnapshot({
         snapshotId: 'snapshot_profile_limit',
         snapshotBytes: new Uint8Array([1]),
-      }).catch((error: unknown) => error);
+      }, imported).catch((error: unknown) => error);
       await vi.waitFor(() => expect(fake.requests[1]?.kind).toBe('import-tavern-snapshot'));
+      expect(imported).not.toHaveBeenCalled();
       fake.emit(responseFor(fake.requests[1]!));
       await vi.waitFor(() => expect(
         fake.requests[2]?.kind,
       ).toBe('prepare-actual-release-documents'));
+      // A slow or failed release download must not delay repaint of the verified chat.
+      expect(imported).toHaveBeenCalledOnce();
       const request = fake.requests[2]!;
       fake.emit({ kind: 'release-document-fetch-plan', sessionRevision: request.sessionRevision,
         actionId: request.actionId, requestId: request.actionId, resources: [] });

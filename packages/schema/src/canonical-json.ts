@@ -100,7 +100,6 @@ function visitMembers(
   state: Traversal,
   visit: (key: string, value: unknown) => void,
   inspectKey: (key: string) => void = checkKey,
-  canonicalOrder = false,
 ): number {
   if (state.active.has(input)) rejectNonJsonInput('circular references are not JSON values');
   state.active.add(input);
@@ -116,9 +115,6 @@ function visitMembers(
   if (array) {
     if (keys.some((key) => typeof key === 'symbol')) rejectNonJsonInput('symbol-keyed properties are not JSON values');
     if (keys.length !== length + 1) rejectNonJsonInput('sparse arrays and custom array properties are not JSON values');
-  } else if (canonicalOrder) {
-    if (keys.some(key => typeof key === 'symbol')) rejectNonJsonInput('symbol-keyed properties are not JSON values');
-    keys.sort();
   }
   for (let i = 0; i < length; i++) {
     const key = array ? String(i) : keys[i];
@@ -170,19 +166,21 @@ type FieldOrder = { keys: readonly string[]; indexes: number[] };
 
 // Wide records (notably Worldbook extensions) repeat the same field order.
 // Compare every key before reusing an order. Each serialization owns its plans.
+function wideFieldOrder(keys: string[], orders: Map<number, FieldOrder>): number[] {
+  const order = orders.get(keys.length);
+  if (order && keys.every((key, i) => key === order.keys[i])) return order.indexes;
+  const indexes = keys.map((_, i) => i).sort((a, b) =>
+    keys[a]! < keys[b]! ? -1 : keys[a] === keys[b] ? 0 : 1);
+  if (keys.length <= 128) orders.set(keys.length, { keys, indexes });
+  return indexes;
+}
+
 function orderedFields(keys: string[], fields: string[], orders: Map<number, FieldOrder>): string {
   let first = 1;
   while (first < keys.length && keys[first - 1]! <= keys[first]!) first++;
   if (first < keys.length) {
     if (keys.length > 16) {
-      let order = orders.get(keys.length);
-      if (!order || !keys.every((key, i) => key === order!.keys[i])) {
-        const indexes = fields.map((_, i) => i).sort((a, b) =>
-          keys[a]! < keys[b]! ? -1 : keys[a] === keys[b] ? 0 : 1);
-        order = { keys, indexes };
-        if (keys.length <= 128) orders.set(keys.length, order);
-      }
-      return order.indexes.map(i => fields[i]).join(',');
+      return wideFieldOrder(keys, orders).map(i => fields[i]).join(',');
     }
     for (let i = first; i < keys.length; i++) {
       const key = keys[i]!;
@@ -325,69 +323,95 @@ export function canonicalJsonByteLength(input: unknown): number {
 // Bound both the escaped text of a single large field and the accumulation
 // of small tokens. JSON string escaping is independent across scalar boundaries.
 const chunkSize = 16 * 1024;
-function writeCanonicalChunks(input: unknown, write: (chunk: string) => void): void {
-  const state = traversal();
+// Only for JSON.parse results, or plain schema data admitted by a strict measurement.
+function writeParsedChunks(input: unknown, write: (chunk: string) => boolean): boolean {
+  const orders = new Map<number, FieldOrder>();
   let buffer = '';
-  function append(token: string): void {
+  function append(token: string): boolean {
     buffer += token;
-    if (buffer.length >= chunkSize) {
-      write(buffer);
-      buffer = '';
-    }
+    if (buffer.length < chunkSize) return true;
+    const accepted = write(buffer);
+    buffer = '';
+    return accepted;
   }
-  function visit(value: unknown): void {
+  function visit(value: unknown): boolean {
     if (typeof value === 'string' && value.length > chunkSize) {
-      assertPrimitive(value);
-      append('"');
+      if (!append('"')) return false;
       for (let start = 0; start < value.length;) {
         let end = Math.min(start + chunkSize, value.length);
         const last = value.charCodeAt(end - 1);
-        if (last >= 0xd800 && last <= 0xdbff) end--;
-        append(JSON.stringify(value.slice(start, end)).slice(1, -1));
+        if (end < value.length && last >= 0xd800 && last <= 0xdbff) end--;
+        const part = value.slice(start, end);
+        assertPrimitive(part);
+        if (!append(needsEscape.test(part) ? JSON.stringify(part).slice(1, -1) : part)) return false;
         start = end;
       }
-      append('"');
-    } else if (value === null || typeof value !== 'object') {
-      append(primitiveJson(value));
-    } else {
-      const array = Array.isArray(value);
-      append(array ? '[' : '{');
-      let first = true;
-      visitMembers(value, state, (key, item) => {
-        if (!first) append(',');
-        first = false;
-        if (!array) append(keyPrefix(key));
-        visit(item);
-      }, checkKey, true);
-      append(array ? ']' : '}');
+      return append('"');
     }
+    if (value === null || typeof value !== 'object') return append(primitiveJson(value));
+    if (Array.isArray(value)) {
+      if (!append('[')) return false;
+      for (let i = 0; i < value.length; i++) {
+        if ((i && !append(',')) || !visit(value[i])) return false;
+      }
+      return append(']');
+    }
+    const record = value as Record<string, unknown>;
+    const keys = Object.keys(record);
+    let order: number[] | undefined;
+    for (let i = 1; i < keys.length; i++) {
+      if (keys[i - 1]! <= keys[i]!) continue;
+      if (keys.length > 16) order = wideFieldOrder(keys, orders);
+      else keys.sort();
+      break;
+    }
+    if (!append('{')) return false;
+    for (let i = 0; i < keys.length; i++) {
+      const key = keys[order ? order[i]! : i]!;
+      if ((i && !append(',')) || !append(keyPrefix(key)) || !visit(record[key])) return false;
+    }
+    return append('}');
   }
-  visit(input);
-  if (buffer) write(buffer);
+  return visit(input) && (!buffer || write(buffer));
 }
 
 const encoder = new TextEncoder();
 
-/** Fill an exactly measured destination without materializing the full JSON string. */
-export function writeCanonicalJsonBytes(input: unknown, bytes: Uint8Array): void {
+/** Fill the exact destination for already measured plain JSON data. */
+export function writeParsedCanonicalJsonBytes(input: unknown, bytes: Uint8Array): void {
   let offset = 0;
-  writeCanonicalChunks(input, chunk => {
+  const complete = writeParsedChunks(input, chunk => {
     const { read, written } = encoder.encodeInto(chunk, bytes.subarray(offset));
-    if (read !== chunk.length) throw new RangeError('Canonical JSON exceeds its measured length');
     offset += written;
+    return read === chunk.length;
   });
-  if (offset !== bytes.length) throw new RangeError('Canonical JSON length changed');
+  if (!complete || offset !== bytes.length) throw new RangeError('Canonical JSON length changed');
 }
 
-/** Compare canonical text exactly, including key order, escapes and trailing data. */
-export function matchesCanonicalJsonText(input: unknown, text: string): boolean {
+/** Compare parsed JSON against its exact UTF-8 wire representation, stopping at the first mismatch. */
+export function matchesCanonicalJsonBytes(input: unknown, bytes: Uint8Array): boolean {
+  const scratch = new Uint8Array(Math.min(64 * 1024, bytes.length + 4));
+  // Chunks (and subarray inputs) need not begin on an aligned boundary.
+  const expected = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const actual = new DataView(scratch.buffer);
   let offset = 0;
-  let matches = true;
-  writeCanonicalChunks(input, chunk => {
-    matches &&= text.startsWith(chunk, offset);
-    offset += chunk.length;
-  });
-  return matches && offset === text.length;
+  return writeParsedChunks(input, chunk => {
+    let start = 0;
+    while (start < chunk.length) {
+      const { read, written } = encoder.encodeInto(chunk.slice(start), scratch);
+      if (offset + written > bytes.length) return false;
+      let i = 0;
+      for (; i + 4 <= written; i += 4) {
+        if (actual.getUint32(i) !== expected.getUint32(offset + i)) return false;
+      }
+      for (; i < written; i++) {
+        if (scratch[i] !== bytes[offset + i]) return false;
+      }
+      offset += written;
+      start += read;
+    }
+    return true;
+  }) && offset === bytes.length;
 }
 
 function compareValidatedLeft(

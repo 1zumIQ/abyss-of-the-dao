@@ -1,3 +1,4 @@
+import { tavernCompatibilityRecord } from '@daoyuan/previewer/domain/tavern-local-snapshot';
 import { isWorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
 import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/kinds';
 import {
@@ -50,11 +51,13 @@ const worldbookSource: PreviewerEntrySource = {
   projections: (snapshot) => snapshot.projection.worldbooks,
   marker: { records: 'worldbooks', field: 'comment' },
   locate(snapshot, sourceIndex, cardRecords) {
-    const raw = cardRecords().worldbooks[sourceIndex];
+    const tavern = snapshot.format === 'workshop-tavern-snapshot';
+    const entries = snapshot.projection.worldbooks;
+    const projection = tavern ? entries[sourceIndex] : entries.find(candidate => candidate.sourceIndex === sourceIndex);
+    const raw = tavern
+      ? projection && tavernCompatibilityRecord(projection)
+      : cardRecords().worldbooks[sourceIndex];
     if (!isLocalJsonObject(raw)) return null;
-    const projection = snapshot.projection.worldbooks.find(
-      (candidate) => candidate.sourceIndex === sourceIndex,
-    );
     return {
       raw,
       enabled: projection?.enabled ?? null,

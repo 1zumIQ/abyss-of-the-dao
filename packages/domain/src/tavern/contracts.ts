@@ -9,8 +9,8 @@ import {
   canonicalizeJson,
   canonicalJsonByteLength,
   canonicalJsonEquals,
-  matchesCanonicalJsonText,
-  writeCanonicalJsonBytes,
+  matchesCanonicalJsonBytes,
+  writeParsedCanonicalJsonBytes,
 } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 import { characterInjectionSchema } from '@daoyuan/domain/entry-content/kind-content';
@@ -394,12 +394,14 @@ export function projectWorkshopTavernWorldbookObservableV2(
   const parsed = current.success
     ? current.data
     : migrateWorkshopTavernObservedWorldbookEntryV1(workshopTavernObservedWorldbookEntrySchemaV1.parse(input));
-  return createWorkshopTavernObservableEntryV2({
-    kind: 'worldbook',
-    content: workshopTavernWorldbookObservableContentSchemaV2.strip().parse(
-      parsed,
-    ),
-  });
+  return projectVerifiedTavernWorldbook(parsed);
+}
+
+/** The observable schema is the observed entry minus these three locator/switch fields. */
+export function projectVerifiedTavernWorldbook(
+  { uid: _uid, name: _name, enabled: _enabled, ...content }: WorkshopTavernObservedWorldbookEntryV2,
+): WorkshopTavernObservableEntryV2 {
+  return { kind: 'worldbook', content };
 }
 
 export function projectWorkshopTavernRegexObservableV1(
@@ -430,21 +432,13 @@ export function projectWorkshopTavernRegexObservableV1(
 export function projectWorkshopTavernRegexObservableV2(
   input: WorkshopTavernObservedRegexV1 | WorkshopTavernRegexV2,
 ): WorkshopTavernObservableEntryV2 {
-  const parsed = workshopTavernObservedRegexSchemaV1.parse(input);
-  return createWorkshopTavernObservableEntryV2({
-    kind: 'regex',
-    content: {
-      findRegex: parsed.findRegex,
-      replaceString: parsed.replaceString,
-      trimStrings: parsed.trimStrings,
-      source: parsed.source,
-      destination: parsed.destination,
-      runOnEdit: parsed.runOnEdit,
-      substituteRegex: parsed.substituteRegex,
-      minDepth: parsed.minDepth,
-      maxDepth: parsed.maxDepth,
-    },
-  });
+  return projectVerifiedTavernRegex(workshopTavernObservedRegexSchemaV1.parse(input));
+}
+
+export function projectVerifiedTavernRegex(
+  { id: _id, scriptName: _name, enabled: _enabled, ...content }: WorkshopTavernObservedRegexV1,
+): WorkshopTavernObservableEntryV2 {
+  return { kind: 'regex', content };
 }
 
 /** Explicitly preserves the shipped CardManifest V1 observable hash lineage. */
@@ -1141,11 +1135,11 @@ export class WorkshopTavernSnapshotLimitError extends TypeError {
 function encodeBoundedCanonicalSnapshot(
   snapshot: unknown,
   byteLimit: number = WORKSHOP_TAVERN_READ_LIMITS.snapshotBytes,
+  length = canonicalJsonByteLength(snapshot),
 ): Uint8Array {
-  const length = canonicalJsonByteLength(snapshot);
   if (length > byteLimit) throw new WorkshopTavernSnapshotLimitError(byteLimit, length);
   const bytes = new Uint8Array(length);
-  writeCanonicalJsonBytes(snapshot, bytes);
+  writeParsedCanonicalJsonBytes(snapshot, bytes);
   return bytes;
 }
 
@@ -1166,25 +1160,28 @@ export function encodeWorkshopTavernSnapshotBytesV1(
   );
 }
 
-/** Decodes one transferred canonical snapshot exactly once at its owner. */
-export function decodeWorkshopTavernSnapshotBytesV1(
-  input: unknown,
-): WorkshopTavernSnapshotV1 {
-  const bytes = transferableSnapshotBytesSchema.parse(input);
-  let raw: unknown;
-  let canonical: string;
+function parseSnapshotJson(bytes: Uint8Array): unknown {
   try {
-    canonical = fatalUtf8Decoder.decode(bytes);
-    raw = JSON.parse(canonical) as unknown;
+    return JSON.parse(fatalUtf8Decoder.decode(bytes)) as unknown;
   } catch {
     // eslint-disable-next-line daoyuan-errors/caught-error-cause -- JSON.parse's SyntaxError quotes the user's Tavern chat content.
     throw new TypeError('Workshop Tavern snapshot bytes are invalid');
   }
-  const snapshot = workshopTavernSnapshotSchemaV1.parse(raw);
-  if (!matchesCanonicalJsonText(snapshot, canonical)) {
+}
+
+function decodeCanonicalSnapshot<T>(input: unknown, schema: z.ZodType<T>): T {
+  const bytes = transferableSnapshotBytesSchema.parse(input);
+  const parsed = schema.parse(parseSnapshotJson(bytes));
+  // Preserve TextDecoder's historical treatment of a leading UTF-8 BOM.
+  const start = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0;
+  if (!matchesCanonicalJsonBytes(parsed, bytes.subarray(start))) {
     throw new TypeError('Workshop Tavern snapshot bytes are not canonical');
   }
-  return snapshot;
+  return parsed;
+}
+
+export function decodeWorkshopTavernSnapshotBytesV1(input: unknown): WorkshopTavernSnapshotV1 {
+  return decodeCanonicalSnapshot(input, workshopTavernSnapshotSchemaV1);
 }
 
 /** Preserves the shipped V2 Envelope for historical compatibility fixtures. */
@@ -1226,18 +1223,18 @@ export function encodeWorkshopTavernSnapshotBytesV5(input: unknown): Uint8Array 
   ));
 }
 
-/** Envelope v6. Return the validated projection so the controller can replay it after transfer. */
-export function encodeWorkshopTavernSnapshot(input: unknown) {
-  const snapshot = workshopTavernSnapshotSchemaV4.parse(input);
-  const bytes = encodeBoundedCanonicalSnapshot({
+/** The private schema output is the replay source. Each send owns a fresh buffer. */
+export function createWorkshopTavernSnapshotWriter(input: unknown, admittedLength?: number) {
+  const envelope = {
     schemaVersion: WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION,
-    data: snapshot,
-  });
-  return { snapshot, bytes };
+    data: workshopTavernSnapshotSchemaV4.parse(input),
+  };
+  const length = admittedLength ?? canonicalJsonByteLength(envelope);
+  return () => encodeBoundedCanonicalSnapshot(envelope, WORKSHOP_TAVERN_READ_LIMITS.snapshotBytes, length);
 }
 
 export function encodeWorkshopTavernSnapshotBytes(input: unknown): Uint8Array {
-  return encodeWorkshopTavernSnapshot(input).bytes;
+  return createWorkshopTavernSnapshotWriter(input)();
 }
 
 /**
@@ -1259,20 +1256,7 @@ export function measureWorkshopTavernSnapshotBytes(snapshot: WorkshopTavernSnaps
 export function decodeWorkshopTavernSnapshotBytes(
   input: unknown,
 ): WorkshopTavernSnapshotV4 {
-  const bytes = transferableSnapshotBytesSchema.parse(input);
-  let raw: unknown;
-  let canonical: string;
-  try {
-    canonical = fatalUtf8Decoder.decode(bytes);
-    raw = JSON.parse(canonical) as unknown;
-  } catch {
-    // eslint-disable-next-line daoyuan-errors/caught-error-cause -- JSON.parse's SyntaxError quotes the user's Tavern chat content.
-    throw new TypeError('Workshop Tavern snapshot bytes are invalid');
-  }
-  const persisted = workshopTavernSnapshotPersistedSchema.parse(raw);
-  if (!matchesCanonicalJsonText(persisted, canonical)) {
-    throw new TypeError('Workshop Tavern snapshot bytes are not canonical');
-  }
+  const persisted = decodeCanonicalSnapshot(input, workshopTavernSnapshotPersistedSchema);
   if ('schemaVersion' in persisted && persisted.schemaVersion === WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION) return persisted.data;
   return workshopTavernSnapshotCodec.decode(persisted).data;
 }
