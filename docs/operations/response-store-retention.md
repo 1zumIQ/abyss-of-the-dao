@@ -132,8 +132,12 @@ has three steps. This workflow applies them as follows.
    administrative path. Never delete the shared namespace while active versions
    use it.
 
-No scheduler runs this workflow. Add one only after a demonstrated operational
-need.
+The [scheduled cleanup](./ci.md#scheduled-cache-maintenance) uses this same
+classifier with a rollback depth of zero on both targets. It leaves current,
+candidate, settling and unknown versions alone. An older rollback starts cold.
+The operator CLI retains its default rollback window for manual plans.
+A manual `--retain` applies to that plan alone. Pause the scheduled job before
+deliberately warming an older rollback target.
 
 ## Pending tombstones of a superseded version
 
