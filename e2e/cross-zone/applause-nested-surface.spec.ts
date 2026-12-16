@@ -100,7 +100,7 @@ test('local-mode status frames share a Tavern-owned full-viewport applause surfa
   await page.locator('#chat').evaluate((chat) => chat.insertAdjacentHTML('beforeend', '<iframe id="status-c"></iframe>'));
   await installStatusFrame(page, '#status-c', bundleUrl, baseURL, 2);
   const remounted = page.frameLocator('#status-c');
-  await remounted.locator('daoyuan-applause').click();
+  await remounted.getByRole('button').click();
   await expect.poll(() => remounted.locator('body').evaluate(() => (
     (window as Window & { __applauseActions?: unknown[] }).__applauseActions?.length ?? 0
   ))).toBe(1);
