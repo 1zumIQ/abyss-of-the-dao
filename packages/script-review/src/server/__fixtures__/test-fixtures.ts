@@ -51,9 +51,10 @@ const scriptReviewTestEntryContent = createTestEntryContentStore();
 export function createScriptReviewTestAttemptPersistence(options: Readonly<{
   replacementOriginals?: ScriptReviewReplacementOriginalReader;
 }> = {}) {
+  const { replacementOriginals } = options;
   return createDrizzleScriptReviewAttemptPersistence({
     entryContent: () => scriptReviewTestEntryContent.resolver,
-    ...options,
+    replacementOriginals: replacementOriginals && (() => replacementOriginals),
   });
 }
 

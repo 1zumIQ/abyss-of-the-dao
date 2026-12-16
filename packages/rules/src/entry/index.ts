@@ -7,6 +7,7 @@ import {
 } from '@daoyuan/rule-engine/engine';
 import type { WorkshopDraftAddedEntry, WorkshopEntryKind } from '@daoyuan/domain/entry-content';
 
+import { entryTavernProjections } from './kinds/effective';
 import { rulesEntryKind, type AuthoringEntryFinding } from './kinds';
 
 export {
@@ -64,13 +65,22 @@ const entryContentSchemaRule = defineRule<WorkshopDraftAddedEntry, AuthoringEntr
   },
 });
 
+type InstallabilityEntry = WorkshopDraftAddedEntry | Readonly<{
+  operation: 'replace';
+  type: WorkshopEntryKind;
+  /** Already evaluated against the original and checked by the patched body schema. */
+  content: unknown;
+}>;
+
 export const authoringTavernInstallabilityBinding: RuleBinding<
-  WorkshopDraftAddedEntry,
+  InstallabilityEntry,
   AuthoringEntryFinding
 > = scopeRule(tavernInstallabilityRule, {
   // Incomplete authoring fields, including source images, keep the same strict
   // entry gate as publishing. Field diagnostics own these failures.
-  select: (entry: WorkshopDraftAddedEntry) => rulesEntryKind(entry.type).tavernProjections(entry),
+  select: (entry: InstallabilityEntry) => entry.operation === 'replace'
+    ? entryTavernProjections(entry.type, entry.content)
+    : rulesEntryKind(entry.type).tavernProjections(entry),
   mapFinding: (finding, scope): AuthoringEntryFinding => ({
     ...finding,
     path: [...scope, ...finding.path],

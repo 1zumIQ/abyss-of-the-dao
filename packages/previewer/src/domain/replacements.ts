@@ -1,14 +1,11 @@
 import type { CardBuiltinEntry } from '@daoyuan/domain/card-manifest';
-import { effectiveReplacementSchema } from '@daoyuan/rules/entry/effective';
+import { mergePublishedReplacements } from '@daoyuan/rules/entry/effective';
 import {
   isWorkshopReplacementEntry,
   workshopEntryDefaultEnabled,
-  workshopEntryIdentityPointers,
 } from '@daoyuan/domain/entry-content/facts';
 import {
-  mergeWorkshopEntryPatches,
   workshopEntryPatchTargetKey,
-  type WorkshopEntryPatch,
   type WorkshopEntryPatchDeclarationRef,
   type WorkshopEntryPatchFailure,
   type WorkshopEntryPatchJson,
@@ -27,7 +24,7 @@ import {
   compareBinaryText,
 } from '@daoyuan/domain/resolution/graph';
 import {
-  invalidCharacterPoolSlots,
+  characterPoolSlotIssues,
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
 } from '@daoyuan/domain/tavern/character-regex-contract';
 
@@ -108,15 +105,6 @@ export { workshopEntryPatchTargetKey as localPreviewReplacementTargetKey };
 
 type ReleaseEntry = ReleaseDocument['entries'][string];
 
-function replacementOf(entry: ReleaseEntry): Readonly<{
-  target: WorkshopEntryPatchTarget;
-  patch: WorkshopEntryPatch;
-}> | null {
-  return isWorkshopReplacementEntry(entry)
-    ? entry
-    : null;
-}
-
 function addedContent(entry: ReleaseEntry | undefined): WorkshopEntryPatchJson | null {
   if (entry === undefined || isWorkshopReplacementEntry(entry)) return null;
   return entry.content as WorkshopEntryPatchJson;
@@ -135,25 +123,34 @@ export function analyzeLocalPreviewReplacements(input: Readonly<{
   core: LocalPreviewCoreReplacementSource | null;
   releases: readonly LocalPreviewReplacementRelease[];
 }>): LocalPreviewReplacementAnalysis {
-  const hasReplacement = input.releases.some(({ document }) => (
-    Object.values(document.entries).some((entry) => isWorkshopReplacementEntry(entry))
-  ));
-  if (!hasReplacement) return EMPTY_LOCAL_PREVIEW_REPLACEMENT_ANALYSIS_V1;
+  const pool = input.releases.find(release => release.packageId === WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId);
+  const providers = input.releases.map(({ packageId, version, document }) => {
+    const replacements = [];
+    for (const [entryId, entry] of Object.entries(document.entries)) {
+      if (isWorkshopReplacementEntry(entry)) replacements.push({ entryId, kind: entry.type, target: entry.target });
+    }
+    return { packageId, version, document, replacements };
+  });
+  if (!pool && providers.every(item => !item.replacements.length)) return EMPTY_LOCAL_PREVIEW_REPLACEMENT_ANALYSIS_V1;
 
-  const releases = input.releases.map(({ packageId, version, document }) => ({
-    packageId, version, document, dependencies: normalizeReleaseRelations(document).dependencies,
+  const releases = providers.map(release => ({
+    ...release, dependencies: normalizeReleaseRelations(release.document).dependencies,
   }));
   const loadOrder = input.resolvedOrder ?? replacementLoadOrder(input.core?.version ?? null, releases);
   if (!loadOrder) throw new TypeError('Replacement dependencies have a cycle');
   const position = new Map(loadOrder.map((id, index) => [id, index] as const));
   const owners = new Map(releases.map(({ packageId, document }) => [packageId, document.entries] as const));
+  const builtins = new Map(input.core?.entries.map(entry => [entry.entryId, entry.kind]));
   const nodes: ReplacementTargetNode[] = [
     ...(input.core === null ? [] : [{
       id: DAOYUAN_CORE_ID,
       version: input.core.version,
       loadOrder: position.get(DAOYUAN_CORE_ID) ?? 0,
       dependencyIds: [],
-      entries: input.core.entries.map(({ entryId, kind }) => ({ entryId, kind, operation: 'add' as const })),
+      entry: (id: string) => {
+        const kind = builtins.get(id);
+        return kind && { kind, operation: 'add' as const };
+      },
       replacements: [],
     }]),
     ...releases.map((release): ReplacementTargetNode => ({
@@ -162,15 +159,11 @@ export function analyzeLocalPreviewReplacements(input: Readonly<{
       loadOrder: position.get(release.packageId) ?? loadOrder.length,
       dependencyIds: [...new Set(release.dependencies
         .map(({ targetId }) => targetId))],
-      entries: Object.entries(release.document.entries).map(([entryId, entry]) => ({
-        entryId,
-        kind: entry.type,
-        operation: isWorkshopReplacementEntry(entry) ? 'replace' as const : 'add' as const,
-      })),
-      replacements: Object.entries(release.document.entries).flatMap(([entryId, entry]) => {
-        const replacement = replacementOf(entry);
-        return replacement === null ? [] : [{ entryId, kind: entry.type, target: replacement.target }];
-      }),
+      entry(id) {
+        const entry = release.document.entries[id];
+        return entry && { kind: entry.type, operation: entry.operation };
+      },
+      replacements: release.replacements,
     })),
   ];
   const analysis = analyzeReplacementTargets(nodes);
@@ -192,15 +185,11 @@ export function analyzeLocalPreviewReplacements(input: Readonly<{
       invalidPointers: [],
     };
     if (original === null) return { ...base, status: 'original-unavailable' };
-    const result = mergeWorkshopEntryPatches({
-      original,
-      declarations: group.declarations.map((declaration) => ({
-        ...declaration,
-        patch: replacementOf(owners.get(declaration.packageId)![declaration.entryId]!)!.patch,
-      })),
-      identityPointers: workshopEntryIdentityPointers(kind),
-      contentSchema: effectiveReplacementSchema(kind, 'published'),
-    });
+    const result = mergePublishedReplacements(kind, original, group.declarations.map(declaration => ({
+      ...declaration,
+      // Only declarations collected from replacement entries reach this group.
+      patch: (owners.get(declaration.packageId)![declaration.entryId]! as Extract<ReleaseEntry, { operation: 'replace' }>).patch,
+    })));
     switch (result.status) {
       case 'merged':
         return { ...base, status: 'merged', expected: result.content, changes: result.changes };
@@ -218,13 +207,9 @@ export function analyzeLocalPreviewReplacements(input: Readonly<{
   });
 
   const issues: LocalPreviewReplacementIssue[] = analysis.issues.map((issue) => ({ kind: 'target', ...issue }));
-  const contract = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT;
-  if (input.core !== null && owners.has(contract.dlcPackageId)) {
-    const byTarget = new Map(targets.map((target) => [workshopEntryPatchTargetKey(target.target), target]));
-    const invalid = invalidCharacterPoolSlots(input.core.version, entryId =>
-      byTarget.get(workshopEntryPatchTargetKey({ packageId: DAOYUAN_CORE_ID, entryId }))?.expected);
-    for (const { sourceEntryId } of invalid) {
-      issues.push({ kind: 'character-pool-slot', entryId: sourceEntryId, coreVersion: input.core.version });
+  if (pool) {
+    for (const { entryId } of characterPoolSlotIssues(input.core?.version, pool.version, targets, item => item.expected)) {
+      issues.push({ kind: 'character-pool-slot', entryId, coreVersion: input.core?.version ?? pool.version });
     }
   }
 

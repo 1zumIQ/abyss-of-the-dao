@@ -19,6 +19,7 @@ import type { HydratedReleaseDocumentClosureV1 } from '@daoyuan/previewer/domain
 
 import {
   planWorkshopPreviewReplacements,
+  refreshWorkshopPreviewReplacementView,
   workshopPreviewCoreReplacementSource,
   workshopPreviewInstalledReplacements,
   workshopPreviewReplacementObservations,
@@ -178,6 +179,36 @@ describe('built-in originals from the card originals document', () => {
     expect(await workshopReplacementContentSha256({ target: loreTarget, kind: 'worldbook', content: removal.replacements[0]!.content }))
       .toBe(await workshopReplacementContentSha256({ target: loreTarget, kind: 'worldbook', content: structuredClone(documentOriginal) }));
   });
+});
+
+it('reuses signed results on restore and undo, but invalidates them when the selected version changes', async () => {
+  const captured = snapshot('My edit');
+  const card = binding('modified');
+  const core = workshopPreviewCoreReplacementSource(card, captured, documentOriginals);
+  const releases = ['1.0.0', '2.0.0'].map(version =>
+    fix(version, [{ op: 'replace', path: '/worldbook/content', value: version }]));
+  const proposal = (version: string) => ({ packages: [{ id: FIX, version }] }) as unknown as
+    NonNullable<Parameters<typeof refreshWorkshopPreviewReplacementView>[0]['proposal']>;
+  const input = {
+    snapshot: captured, binding: card, proposal: proposal('1.0.0'),
+    evidenceClosure: { releases } as unknown as HydratedReleaseDocumentClosureV1,
+    packageContent: new Map(), packageIntents: new Map(),
+    replacements: { core, installed: analyzeLocalPreviewReplacements({ core, releases: [] }), restores: new Set<string>() },
+  };
+  const first = await refreshWorkshopPreviewReplacementView(input);
+  const key = 'daoyuan.core\u0000' + LORE_ID;
+  const previous = { ...input, proposalState: input.proposal, replacementView: first };
+  const restored = await refreshWorkshopPreviewReplacementView({
+    ...input, previous, replacements: { ...input.replacements, restores: new Set([key]) },
+  });
+  expect(restored.preview.proposed).toBe(first.preview.proposed);
+  expect(restored.plan.contentSha256).toBe(first.plan.contentSha256);
+  expect(restored.plan.planned).toMatchObject({ replacements: [{ write: 'restore' }] });
+  const undo = await refreshWorkshopPreviewReplacementView({ ...input, previous: { ...previous, replacementView: restored } });
+  expect(undo.plan.planned).toMatchObject({ replacements: [{ write: 'reconcile' }] });
+  const upgraded = await refreshWorkshopPreviewReplacementView({ ...input, previous, proposal: proposal('2.0.0') });
+  expect(upgraded.plan.planned).toMatchObject({ replacements: [{ content: withContent('2.0.0') }] });
+  expect(upgraded.plan.contentSha256.get(key)).not.toBe(first.plan.contentSha256.get(key));
 });
 
 it('skips restoration when an owner upgrade removes the patched addition', () => {

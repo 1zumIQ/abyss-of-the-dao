@@ -3,7 +3,7 @@ import 'server-only';
 import { effectiveReplacementSchema } from '@daoyuan/rules/entry/effective';
 import semver from 'semver';
 
-import { authoredPatchImageFailure, workshopPatchedEntryContentSchema, type WorkshopEntryKind } from '@daoyuan/domain/entry-content';
+import { authoredPatchImageFailure, replacementOwnerIssue, workshopPatchedEntryContentSchema, type WorkshopEntryKind } from '@daoyuan/domain/entry-content';
 import {
   workshopEntryIdentityPointers,
   requiresExactReplacementOwner,
@@ -26,7 +26,7 @@ import {
   trustedCatalogSnapshotCodec,
   type TrustedCatalogSnapshotDataV2,
 } from '@daoyuan/domain/resolution/contracts';
-import { replacementTargetIssue } from '@daoyuan/domain/resolution/replacement-targets';
+import { groupReplacementDeclarations, replacementTargetIssue, type ReplacementOwnerEntry } from '@daoyuan/domain/resolution/replacement-targets';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import type { StoredValidationSnapshotData, ValidationSnapshotDataV3 } from '@daoyuan/domain/submission/validation-snapshot';
 import type { ValidationRuleFindingV1 } from '@daoyuan/rules/findings';
@@ -115,16 +115,16 @@ export function snapshotTrustedCatalog(snapshot: OriginalSnapshot): TrustedCatal
     : trustedCatalogSnapshotCodec.decode(snapshot.trustedCatalog).data;
 }
 
-type OwnerEntry = Readonly<{ kind: string; operation: 'add' | 'replace' }> | undefined;
-
 /** Review and validation use the highest available match in the same frozen catalog. */
-function ownerBaseline(catalog: TrustedCatalogSnapshotDataV2, ownerId: string, range: string, entryId: string) {
+function ownerBaseline(catalog: TrustedCatalogSnapshotDataV2, ownerId: string, range: string) {
   if (ownerId === DAOYUAN_CORE_ID) {
     const version = replacementOwnerVersion(catalog.cardManifests.map(card => card.coreVersion), range);
     const card = catalog.cardManifests.find(candidate => candidate.coreVersion === version);
     if (!card) return undefined;
-    const entry = trustedCardCoreEntries(card).find(candidate => candidate.entryId === entryId);
-    return { version: card.coreVersion, entry: entry && { kind: entry.kind, operation: 'add' as const } };
+    const entries = new Map(trustedCardCoreEntries(card).map(entry => [
+      entry.entryId, { kind: entry.kind, operation: 'add' as const },
+    ]));
+    return { version: card.coreVersion, entries };
   }
   const owner = catalog.packages.find(candidate => candidate.id === ownerId);
   if (owner?.availability !== 'available') return undefined;
@@ -132,10 +132,10 @@ function ownerBaseline(catalog: TrustedCatalogSnapshotDataV2, ownerId: string, r
   const version = replacementOwnerVersion(available.map(release => release.version), range);
   const release = available.find(candidate => candidate.version === version);
   if (!release) return undefined;
-  const entry = release.entries.find(candidate => candidate.entryId === entryId);
-  return { version: release.version, entry: entry && {
-    kind: entry.kind, operation: entry.operation === 'replace' ? 'replace' as const : 'add' as const,
-  } };
+  const entries = new Map(release.entries.map(entry => [
+    entry.entryId, { kind: entry.kind, operation: entry.operation === 'replace' ? 'replace' as const : 'add' as const },
+  ]));
+  return { version: release.version, entries };
 }
 
 function targetName(target: WorkshopEntryPatchTarget): string {
@@ -189,18 +189,19 @@ type OwnerSelection =
 function selectOwnerBaseline(
   input: OriginalSnapshot,
   catalog: TrustedCatalogSnapshotDataV2,
-  target: WorkshopEntryPatchTarget,
+  ownerId: string,
 ): OwnerSelection {
-  if (target.packageId === input.packageId) return { status: 'self-target' };
-  const range = input.draft.data.dependencies[target.packageId];
-  if (range === undefined) return { status: 'dependency-missing' };
-  if (!semverRangeSchema.safeParse(range).success) return { status: 'range-invalid' };
-  return { status: 'selected', range, owner: ownerBaseline(catalog, target.packageId, range, target.entryId) };
+  const range = input.draft.data.dependencies[ownerId];
+  const issue = replacementOwnerIssue(input.packageId, ownerId, range !== undefined);
+  if (issue) return { status: issue };
+  const parsed = semverRangeSchema.safeParse(range);
+  if (!parsed.success) return { status: 'range-invalid' };
+  return { status: 'selected', range: parsed.data, owner: ownerBaseline(catalog, ownerId, parsed.data) };
 }
 
 type TargetIssue = NonNullable<ReturnType<typeof replacementTargetIssue>>;
 
-function targetIssueMessage(issue: TargetIssue, at: string, ownerEntry: OwnerEntry, kind: WorkshopEntryKind): string {
+function targetIssueMessage(issue: TargetIssue, at: string, ownerEntry: ReplacementOwnerEntry | undefined, kind: WorkshopEntryKind): string {
   switch (issue) {
     case 'target-missing':
       return `The target ${at} does not exist`;
@@ -215,8 +216,7 @@ type PreparedReplacement = WorkshopReplacementAnalysis
   | (Omit<WorkshopReplacementAnalysis, 'findings' | 'evaluation'> & { ownerVersion: string });
 
 function prepareReplacement(
-  input: OriginalSnapshot,
-  catalog: TrustedCatalogSnapshotDataV2,
+  selection: OwnerSelection,
   entryId: string,
   entry: ReplacementEntry,
 ): PreparedReplacement {
@@ -224,7 +224,6 @@ function prepareReplacement(
   const kind: WorkshopEntryKind = entry.type;
   const base = { entryId, kind, target, patch: entry.patch };
   const targetLocator = entryLocator(entryId, '/target/packageId');
-  const selection = selectOwnerBaseline(input, catalog, target);
   switch (selection.status) {
     case 'self-target':
       return {
@@ -271,10 +270,11 @@ function prepareReplacement(
     };
   }
 
-  const issue = replacementTargetIssue(owner.entry, kind);
+  const targetEntry = owner.entries.get(target.entryId);
+  const issue = replacementTargetIssue(targetEntry, kind);
   if (issue) return { ...base, evaluation: null, findings: [ruleFinding(
     `replacement_${issue.replaceAll('-', '_')}`,
-    targetIssueMessage(issue, `${targetName(target)} at ${owner.version}`, owner.entry, kind),
+    targetIssueMessage(issue, `${targetName(target)} at ${owner.version}`, targetEntry, kind),
     entryLocator(entryId, '/target/entryId'),
   )] };
   return { ...base, ownerVersion: owner.version };
@@ -323,7 +323,13 @@ function requestKey({ target, ownerVersion }: WorkshopReplacementOriginalRequest
 export function prepareSubmissionReplacements(input: OriginalSnapshot) {
   const entries = workshopReplacementEntries<OriginalSnapshot['draft']['data']['entries'][string]>(input.draft.data.entries);
   const catalog = entries.length ? snapshotTrustedCatalog(input) : null;
-  const declarations = catalog ? entries.map(([id, entry]) => prepareReplacement(input, catalog, id, entry)) : [];
+  const owners = new Map<string, OwnerSelection>();
+  const declarations = catalog ? entries.map(([id, entry]) => {
+    const ownerId = entry.target.packageId;
+    const selection = owners.get(ownerId) ?? selectOwnerBaseline(input, catalog, ownerId);
+    owners.set(ownerId, selection);
+    return prepareReplacement(selection, id, entry);
+  }) : [];
   const requests = new Map<string, WorkshopReplacementOriginalRequest>();
   for (const declaration of declarations) {
     if (!('ownerVersion' in declaration)) continue;
@@ -367,20 +373,16 @@ function mergeReplacements(
   input: WorkshopValidationRuleInput,
   replacements: readonly WorkshopReplacementAnalysis[],
 ): Pick<WorkshopSubmissionReplacementAnalysis, 'merges' | 'mergeFindings'> {
-  const groups = new Map<string, WorkshopReplacementAnalysis[]>();
-  for (const replacement of replacements) {
-    const key = workshopEntryPatchTargetKey(replacement.target);
-    groups.set(key, [...(groups.get(key) ?? []), replacement]);
-  }
+  const groups = groupReplacementDeclarations(replacements, ({ entryId }) => ({
+    packageId: input.packageId, entryId, loadOrder: 0,
+  }));
   const merges: WorkshopReplacementMerge[] = [];
   const mergeFindings: ValidationRuleFindingV1[] = [];
-  for (const group of groups.values()) {
+  for (const group of groups) {
     // Each member that failed on its own already has its findings.
-    if (group.length < 2 || group.some(({ findings }) => findings.length > 0)) continue;
+    if (group.length < 2 || group.some(({ evaluation }) => !evaluation)) continue;
     const first = group[0]!;
-    const baseline = first.evaluation;
-    if (!baseline) continue;
-    const { original, ownerVersion } = baseline;
+    const { original, ownerVersion } = first.evaluation!;
     const result = mergeEvaluatedEntryPatches({
       original,
       evaluations: group.map(({ entryId, patch, evaluation }) => ({

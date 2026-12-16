@@ -74,6 +74,20 @@ describe('Script Review replacement sources', () => {
     await expect(read(content([]), reader)).resolves.toMatchObject({ ok: false, code: 'replacement_original_unavailable' });
   });
 
+  it('reads a shared target once and evaluates both scripts independently', async () => {
+    const reader = originals();
+    const first = content([{ op: 'replace', path: '/content', value: 'first();' }]);
+    const second = content([{ op: 'replace', path: '/info', value: 'second' }]);
+    const result = await read({
+      ...first, entries: { ...first.entries, [addedId]: second.entries[replacementId]! },
+    }, reader);
+    expect(result).toMatchObject({ ok: true, value: {
+      [replacementId]: { content: 'first();', info: '' },
+      [addedId]: { content: original.content, info: 'second' },
+    } });
+    expect(reader.requests).toEqual([{ submissionId, target }]);
+  });
+
   it('fails closed without a reader', async () => {
     await expect(runPromise(readScriptReviewReplacementBodies(submissionId, content([]), undefined)))
       .resolves.toMatchObject({ ok: false, code: 'replacement_original_unavailable' });

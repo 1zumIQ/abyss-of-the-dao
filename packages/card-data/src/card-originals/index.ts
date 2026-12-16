@@ -8,9 +8,7 @@ import {
   type CardOriginalV1,
   type CardOriginalsDocumentDataV1,
 } from '@daoyuan/domain/card-manifest/originals';
-import {
-  workshopPatchedEntryContentSchema,
-} from '@daoyuan/domain/entry-content';
+import { isPublishedOriginalContent } from '@daoyuan/domain/entry-content';
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import {
   projectWorkshopTavernObservableV2ToV1,
@@ -167,9 +165,7 @@ export async function verifyCardOriginal(
   digest: CardOriginalsDigest,
 ): Promise<WorkshopEntryPatchJson | null> {
   if (original?.status !== 'available' || original.kind !== entry.kind) return null;
-  const parsed = workshopPatchedEntryContentSchema(entry.kind, 'published')
-    .safeParse(original.content);
-  if (!parsed.success) return null;
+  if (!isPublishedOriginalContent(entry.kind, original.content)) return null;
   const verify = VERIFY_SOURCE[entry.sourceBinding.sourceType] as (
     entry: CardBuiltinEntry,
     content: Readonly<Record<string, unknown>>,

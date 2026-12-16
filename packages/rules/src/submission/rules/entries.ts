@@ -60,10 +60,16 @@ export const characterAuthoringRule = scopeRule(
   snapshotEntryScope,
 );
 
-export const tavernInstallabilityRule = scopeRule(
-  authoringTavernInstallabilityBinding,
-  snapshotEntryScope,
-);
+// A patched body already passed its own content schema. Re-parsing it as an
+// addition would also impose the wrong vocabulary on inherited images.
+export const tavernInstallabilityRule = scopeRule(authoringTavernInstallabilityBinding, {
+  ...entryFindingScope,
+  select: (input: WorkshopValidationRuleInput) => [
+    ...addedEntries(input),
+    ...analyzeSubmissionReplacements(input).replacements.flatMap(({ entryId, kind, evaluation }) =>
+      evaluation ? [{ input: { operation: 'replace' as const, type: kind, content: evaluation.content }, scope: entryId }] : []),
+  ],
+});
 
 export const scriptCodeRule = scopeRule(
   authoringScriptCodeRule,

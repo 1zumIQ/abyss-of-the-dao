@@ -1,10 +1,9 @@
 import type { ImageV2 } from '@daoyuan/content/images';
 import type { CardBuiltinEntry } from '@daoyuan/domain/card-manifest';
-import { effectiveReplacementSchema } from '@daoyuan/rules/entry/effective';
-import { isWorkshopEntityEntryKind, workshopEntryIdentityPointers } from '@daoyuan/domain/entry-content/facts';
+import { mergePublishedReplacements } from '@daoyuan/rules/entry/effective';
+import { isWorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
 import {
   DAOYUAN_CORE_ID,
-  mergeWorkshopEntryPatches,
   replacementTargetsToRestore,
   workshopEntryPatchTargetKey as targetKey,
   type WorkshopEntryPatchDeclaration,
@@ -19,7 +18,7 @@ import {
 } from '@daoyuan/domain/tavern';
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
-  invalidCharacterPoolSlots,
+  characterPoolSlotIssues,
 } from '@daoyuan/domain/tavern/character-regex-contract';
 import { workshopReplacementContentSha256 } from '@daoyuan/domain/tavern/replacement-content';
 import * as Effect from 'effect/Effect';
@@ -219,12 +218,7 @@ function merge(
   declarations: readonly WorkshopEntryPatchDeclaration[],
 ): Merged {
   if (declarations.length === 0) return { status: 'merged', content: owner.original };
-  const result = mergeWorkshopEntryPatches({
-    original: owner.original,
-    declarations,
-    identityPointers: workshopEntryIdentityPointers(kind),
-    contentSchema: effectiveReplacementSchema(kind, 'published'),
-  });
+  const result = mergePublishedReplacements(kind, owner.original, declarations);
   switch (result.status) {
     case 'merged':
       return { status: 'merged', content: result.content };
@@ -285,17 +279,15 @@ function assertCharacterPoolSlots(
   const contract = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT;
   const dlc = plan.target.packages.find(({ release }) => release.packageId === contract.dlcPackageId);
   if (dlc === undefined) return;
-  const slots = new Map(replacements.filter(item => isCoreTarget(item.target)).map(item => [item.target.entryId, item]));
-  const [invalid] = invalidCharacterPoolSlots(dlc.release.version, id => slots.get(id)?.content);
-  if (!card || card.coreVersion !== dlc.release.version || (invalid && !slots.has(invalid.sourceEntryId))) {
+  const [invalid] = characterPoolSlotIssues(card?.coreVersion, dlc.release.version, replacements, item => item.content);
+  if (!invalid) return;
+  if (invalid.reason !== 'template') {
     return replacementFailure('replacement-target-unavailable', 'The character-pool release does not patch this card version’s slot',
-      { packageId: DAOYUAN_CORE_ID, entryId: (invalid ?? contract.members[0]!).sourceEntryId });
+      { packageId: DAOYUAN_CORE_ID, entryId: invalid.entryId });
   }
-  if (invalid) {
-    const resolved = slots.get(invalid.sourceEntryId)!;
-    return replacementFailure('replacement-patch-invalid', 'A character-pool slot does not end with its reviewed body',
-      resolved.target, { pointer: '/replaceString', contributors: resolved.declarations });
-  }
+  const resolved = replacements.find(item => isCoreTarget(item.target) && item.target.entryId === invalid.entryId)!;
+  return replacementFailure('replacement-patch-invalid', 'A character-pool slot does not end with its reviewed body',
+    resolved.target, { pointer: '/replaceString', contributors: resolved.declarations });
 }
 
 /**
@@ -384,7 +376,8 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
     const core = isCoreTarget(target) ? yield* coreOriginal(card, coreCapture, target, kind) : null;
     const ownerVersion = core ? plan.target.coreVersion! : sidePackage(targetSide, target.packageId)!.release.version;
     const owner = core ?? packageOriginal(targetSide, target, kind, true)!;
-    const merged = merge(target, kind, owner, declarationPatches(targetSide, target, kind, replacement.declarations, true)!);
+    const patches = declarationPatches(targetSide, target, kind, replacement.declarations, true)!;
+    const merged = merge(target, kind, owner, patches);
     if (merged.status === 'failed') return merged.fail();
     const contentSha256 = yield* Effect.promise(() => workshopReplacementContentSha256({
       target,
@@ -414,7 +407,11 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
       : declarationPatches(sourceSide, target, kind, recorded?.declarations ?? [], false);
     const sourceMerged = sourceOwner === undefined || sourcePatches === undefined
       ? undefined
-      : merge(target, kind, sourceOwner, sourcePatches);
+      // Identical object references prove both sides used the same verified material, in order.
+      : sourceOwner.original === owner.original && sourcePatches.length === patches.length
+        && sourcePatches.every((item, index) => item.patch === patches[index]!.patch)
+        ? merged
+        : merge(target, kind, sourceOwner, sourcePatches);
     const sourceContent = sourceMerged?.status === 'merged' ? sourceMerged.content : undefined;
 
     const resolved: ResolvedReplacement = Object.freeze({

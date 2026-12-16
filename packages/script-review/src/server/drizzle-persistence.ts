@@ -236,7 +236,7 @@ type SubmittedScriptEntries = Readonly<{
 
 type ScriptSourceReaders = Readonly<{
   entryContent: EntryContentResolverFactory | undefined;
-  replacementOriginals: ScriptReviewReplacementOriginalReader | undefined;
+  replacementOriginals: (() => ScriptReviewReplacementOriginalReader) | undefined;
 }>;
 
 /**
@@ -293,7 +293,7 @@ const readSubmittedScriptEntries = Effect.fn('script-review.read-submitted-scrip
     added = materialized.value;
   }
 
-  const patched = yield* readScriptReviewReplacementBodies(submissionId, content, readers.replacementOriginals).pipe(
+  const patched = yield* readScriptReviewReplacementBodies(submissionId, content, readers.replacementOriginals?.()).pipe(
     Effect.catchDefect(Effect.fail),
     Effect.catch((cause) => Effect.succeed(failure<Readonly<Record<string, ScriptReviewScriptBody>>>('data_integrity', cause))),
   );
@@ -548,7 +548,7 @@ const listSubmissionAttempts = Effect.fn('script-review.list-submission-attempts
  */
 export function createDrizzleScriptReviewAttemptPersistence(options: Readonly<{
   entryContent?: EntryContentResolverFactory;
-  replacementOriginals?: ScriptReviewReplacementOriginalReader;
+  replacementOriginals?: () => ScriptReviewReplacementOriginalReader;
 }> = {}): ScriptReviewAttemptPersistence<WorkshopDatabaseTransaction> {
   const readers: ScriptSourceReaders = {
     entryContent: options.entryContent,

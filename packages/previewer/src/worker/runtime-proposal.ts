@@ -29,6 +29,7 @@ import {
 } from '@daoyuan/previewer/domain/proposal';
 import {
   hydratedReleaseDocumentClosuresEquivalentV1,
+  hydratedReleaseLookup,
   type HydratedReleaseDocumentClosureV1,
 } from '@daoyuan/previewer/domain/release-document-closure';
 import { localPreviewInstallableAddedEntriesV1 } from '@daoyuan/previewer/domain/release-entries';
@@ -388,9 +389,7 @@ function releaseDefaultsForClosure(
   if (closure.status !== 'complete') {
     return { defaults: { status: 'incomplete', releases: [], reason: 'resolution-incomplete' } };
   }
-  const documents = new Map(closure.releases.map((release) => (
-    [localPreviewPackageContentKeyV1(release.packageId, release.version), release] as const
-  )));
+  const documents = hydratedReleaseLookup(closure);
   const selected = selections.map((selection) => {
     const release = documents.get(localPreviewPackageContentKeyV1(
       selection.packageId,

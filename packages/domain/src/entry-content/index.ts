@@ -1,5 +1,6 @@
 import { imageSchemaV2 } from '@daoyuan/content/images';
 import {
+  type WorkshopEntryPatchJson,
   workshopBuiltinEntryIdKind,
   workshopEntryPatchOperationSchema,
   workshopEntryPatchSchema,
@@ -628,6 +629,12 @@ export function addWorkshopEntryOrderingIssues(
   }
 }
 
+/** Self-references never count as a direct owner dependency. */
+export function replacementOwnerIssue(packageId: string, ownerId: string, direct: boolean) {
+  if (ownerId === packageId) return 'self-target';
+  return direct ? null : 'dependency-missing';
+}
+
 /**
  * A replacement patches an entry of another owner, which its package depends
  * on directly: `daoyuan.core` or the target's Mod or DLC. A transitive path
@@ -649,19 +656,14 @@ export function addWorkshopReplacementOwnerIssues(
   for (const [entryId, entry] of Object.entries(release.entries)) {
     if (entry.operation !== 'replace' || entry.target === undefined) continue;
     const owner = entry.target.packageId;
-    if (owner === release.packageId) {
-      context.addIssue({
-        code: 'custom',
-        path: [...path, entryId, 'target', 'packageId'],
-        message: 'A replacement cannot target an entry of its own package',
-      });
-    } else if (!Object.hasOwn(release.dependencies, owner)) {
-      context.addIssue({
-        code: 'custom',
-        path: [...path, entryId, 'target', 'packageId'],
-        message: 'A replacement requires a direct dependency on its target owner',
-      });
-    }
+    const issue = replacementOwnerIssue(release.packageId, owner, Object.hasOwn(release.dependencies, owner));
+    if (issue) context.addIssue({
+      code: 'custom',
+      path: [...path, entryId, 'target', 'packageId'],
+      message: issue === 'self-target'
+        ? 'A replacement cannot target an entry of its own package'
+        : 'A replacement requires a direct dependency on its target owner',
+    });
   }
 }
 
@@ -738,6 +740,14 @@ export function workshopPatchedEntryContentSchema(
   form: keyof typeof patchedBodies,
 ): z.ZodType {
   return kind === 'script' ? replacementScriptContentSchema : patchedBodies[form][kind];
+}
+
+/**
+ * Check untyped originals from a card document or an editor response without rewriting
+ * the source bytes. A verified ReleaseDocument already used its own published schema.
+ */
+export function isPublishedOriginalContent(kind: WorkshopEntryKind, content: unknown): content is WorkshopEntryPatchJson {
+  return workshopPatchedEntryContentSchema(kind, 'published').safeParse(content).success;
 }
 
 export {

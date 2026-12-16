@@ -78,6 +78,7 @@ const relationMapSchemaV1 = z.record(z.string().min(1), semverRangeSchema)
         context.addIssue({
           code: 'custom',
           path: [targetId],
+          params: { relation: 'target' },
           message: 'Relation target must be a known CardComponent or package ID',
         });
       }

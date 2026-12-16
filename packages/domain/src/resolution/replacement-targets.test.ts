@@ -20,10 +20,10 @@ function core(): ReplacementTargetNode {
     version: '5.6.0',
     loadOrder: 0,
     dependencyIds: [],
-    entries: [
+    entry: id => ([
       { entryId: SLOT, kind: 'regex', operation: 'add' },
       { entryId: LOOKUP, kind: 'worldbook', operation: 'add' },
-    ],
+    ] as const).find(item => item.entryId === id),
     replacements: [],
   };
 }
@@ -38,7 +38,7 @@ function node(
     version: '1.0.0',
     loadOrder,
     dependencyIds: [CORE],
-    entries: [],
+    entry: () => undefined,
     replacements: [],
     ...options,
   };
@@ -78,7 +78,7 @@ describe('replacement target analysis', () => {
       core(),
       node(POOL_DLC, 1, {
         version: '5.6.0',
-        entries: [{ entryId: entryId('60'), kind: 'regex', operation: 'replace' }],
+        entry: id => id === entryId('60') ? { kind: 'regex', operation: 'replace' } : undefined,
         replacements: [{ entryId: entryId('60'), kind: 'regex', target: patched }],
       }),
       node(ART_MOD, 2, {
@@ -101,7 +101,7 @@ describe('replacement target analysis', () => {
     const { groups, issues } = analyzeReplacementTargets([
       core(),
       node(CHARACTERS_MOD, 1, {
-        entries: [{ entryId: entryId('52'), kind: 'character', operation: 'add' }],
+        entry: id => id === entryId('52') ? { kind: 'character', operation: 'add' } : undefined,
       }),
       node(STORY_MOD, 3, {
         dependencyIds: [CHARACTERS_MOD],

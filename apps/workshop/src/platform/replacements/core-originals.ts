@@ -3,7 +3,8 @@ import 'server-only';
 import { env } from 'cloudflare:workers';
 import * as Effect from 'effect/Effect';
 
-import { workshopCardOriginalsDocumentPublicPathname } from '@daoyuan/card-data/card-originals';
+import { digestSha256Hex } from '@daoyuan/crypto/sha256';
+import { verifyCardOriginal, workshopCardOriginalsDocumentPublicPathname } from '@daoyuan/card-data/card-originals';
 import {
   UnsupportedCardCoreVersionError,
   loadPublishedCardCoreSnapshot,
@@ -135,9 +136,11 @@ const readOriginal = Effect.fn('workshop.core-originals.read-original')(function
       `The card originals document of ${core.cardManifestHash} does not state ${entry.entryId}`,
     ));
   }
-  return original.status === 'available'
-    ? { status: 'available', kind: entry.kind, content: original.content as WorkshopEntryPatchJson } as const
-    : { status: 'unavailable', reason: original.reason } as const;
+  if (original.status === 'unavailable') return { status: 'unavailable', reason: original.reason } as const;
+  const content = yield* portStep(() => verifyCardOriginal(entry, original, digestSha256Hex));
+  return content === null
+    ? { status: 'unavailable', reason: 'source-binding-mismatch' } as const
+    : { status: 'available', kind: entry.kind, content } as const;
 });
 
 /**

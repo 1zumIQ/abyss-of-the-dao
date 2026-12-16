@@ -26,12 +26,6 @@ type WorkshopReplacementTargetEntry = Readonly<{
   label: string;
 }>;
 
-/** One exact release the current Registry lists, with its verified ReleaseDocument. */
-export type WorkshopReplacementOwnerRelease = Readonly<{
-  availability: 'available' | 'yanked';
-  document: ReleaseDocument;
-}>;
-
 /**
  * Where originals come from. Built-in entries come from the registered card
  * source of the exact core version; package entries from the verified
@@ -44,7 +38,10 @@ export type WorkshopReplacementOriginalSources = Readonly<{
   /** The built-in entries of an exact published core version, or null when that version is not published. */
   listCoreEntries(coreVersion: string): Promise<readonly WorkshopReplacementTargetEntry[] | null>;
   /** One exact release the current Registry lists, or null when it lists no such release. */
-  loadRelease(identity: Readonly<{ packageId: string; version: string }>): Promise<WorkshopReplacementOwnerRelease | null>;
+  loadRelease(
+    identity: Readonly<{ packageId: string; version: string }>,
+    scope: WorkshopReplacementReleaseScope,
+  ): Promise<ReleaseDocument | null>;
 }>;
 
 /**
@@ -112,14 +109,11 @@ const readPackageOriginal = Effect.fn('workshop.replacement-originals.read-packa
   ownerVersion: string,
   scope: WorkshopReplacementReleaseScope,
 ): Effect.fn.Return<WorkshopReplacementOriginalResult, unknown> {
-  const release = yield* portStep(() => sources.loadRelease({ packageId: target.packageId, version: ownerVersion }));
-  if (release === null) {
-    return unavailable('owner-version-unavailable', `${target.packageId}@${ownerVersion} is not a release of the current Registry`);
+  const document = yield* portStep(() => sources.loadRelease({ packageId: target.packageId, version: ownerVersion }, scope));
+  if (document === null) {
+    return unavailable('owner-version-unavailable', `${target.packageId}@${ownerVersion} is not ${scope} in the current Registry`);
   }
-  if (scope === 'available' && release.availability !== 'available') {
-    return unavailable('owner-version-unavailable', `${target.packageId}@${ownerVersion} is ${release.availability}`);
-  }
-  const entries = release.document.entries;
+  const { entries } = document;
   const entry = Object.hasOwn(entries, target.entryId) ? entries[target.entryId] : undefined;
   if (entry === undefined) return unavailable('target-missing', `${targetName(target, ownerVersion)} does not exist`);
   if (isWorkshopReplacementEntry(entry)) {
@@ -148,15 +142,15 @@ const listTargets = Effect.fn('workshop.replacement-originals.list-targets')(fun
       ? { status: 'unavailable', reason: 'owner-version-unavailable', detail: `Core ${ownerVersion} is not a published card version` }
       : { status: 'available', entries };
   }
-  const release = yield* portStep(() => sources.loadRelease({ packageId: ownerId, version: ownerVersion }));
-  if (release === null || release.availability !== 'available') {
+  const release = yield* portStep(() => sources.loadRelease({ packageId: ownerId, version: ownerVersion }, 'available'));
+  if (release === null) {
     return {
       status: 'unavailable',
       reason: 'owner-version-unavailable',
       detail: `${ownerId}@${ownerVersion} is not an available release`,
     };
   }
-  return { status: 'available', entries: releaseTargets(release.document) };
+  return { status: 'available', entries: releaseTargets(release) };
 });
 
 /** Composes the reader of exact replacement originals over its sources. */
@@ -172,5 +166,19 @@ export function createWorkshopReplacementOriginalReader(
     listTargets: promiseFunction(({ ownerId, ownerVersion }: Parameters<WorkshopReplacementOriginalReader['listTargets']>[0]) => (
       listTargets(sources, ownerId, ownerVersion)
     )),
+  });
+}
+
+/** Share exact verified releases only within one read, including concurrent requests. */
+export function createOperationOriginalReader(sources: WorkshopReplacementOriginalSources) {
+  const releases = new Map<string, ReturnType<typeof sources.loadRelease>>();
+  return createWorkshopReplacementOriginalReader({
+    ...sources,
+    loadRelease(identity, scope) {
+      const key = `${scope}:${identity.packageId}@${identity.version}`;
+      const pending = releases.get(key) ?? sources.loadRelease(identity, scope);
+      releases.set(key, pending);
+      return pending;
+    },
   });
 }

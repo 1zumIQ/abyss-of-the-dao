@@ -215,7 +215,6 @@ export default {
       'rules.submission',
       'schema.canonical-json',
       'schema.canonical-json-identity',
-      'schema.text',
       'validation.domain',
       'validation.resolution.server',
       'validation.server',

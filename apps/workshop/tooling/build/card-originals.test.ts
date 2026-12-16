@@ -104,6 +104,19 @@ describe('Workshop core originals reader', () => {
     });
   });
 
+  it('rejects a valid Regex body from a document whose bytes disagree with the pinned card', async () => {
+    const { reader, env } = await freshReader();
+    env.ASSETS = {
+      async fetch(request) {
+        const envelope = JSON.parse(await (await staticAssets().fetch(request)).text());
+        envelope.data.originals[POOL_ENTRY_ID].content.replaceString = 'unrelated template';
+        return Response.json(envelope);
+      },
+    };
+    await expect(reader.readWorkshopCoreOriginal({ coreVersion: '5.6.0', entryId: POOL_ENTRY_ID }))
+      .resolves.toMatchObject({ status: 'unavailable', reason: 'source-binding-mismatch' });
+  });
+
   it('names why an original is unavailable', async () => {
     const { reader } = await freshReader();
 
