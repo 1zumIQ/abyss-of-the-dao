@@ -53,6 +53,7 @@ vi.mock('@/shared/search/CatalogSearchSessionProvider', () => ({
     searchRevision: `sha256:${'a'.repeat(64)}`,
     token: 'a'.repeat(64),
   }),
+  useCatalogSearchSessionRefresh: () => null,
 }));
 
 vi.mock('@/shared/search/search-provider', async () => {

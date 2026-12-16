@@ -61,7 +61,7 @@ export type ModalLinksAssetData = z.infer<typeof modalLinksAssetDataSchema>;
  * Dataset manifest (links) it was projected from.
  */
 const MODAL_ASSET_PATHNAME = new RegExp([
-  String.raw`^\/api\/v1\/catalog\/modal\/(?:characters\/[a-f0-9]{64}\/v\d+\/\d+|links\/[a-f0-9]{64}\/v\d+)`,
+  String.raw`^\/api\/v1\/catalog\/modal\/(?:builtin-characters\/v\d+\/\d+|characters\/[a-f0-9]{64}\/v\d+\/\d+|links\/[a-f0-9]{64}\/v\d+)`,
   String.raw`\.[a-f0-9]{64}\.json$`,
 ].join(''), 'u');
 
@@ -119,9 +119,12 @@ function requirePin(pin: string): string {
   return pin;
 }
 
-/** A character asset projected from one published catalog revision. */
+/**
+ * A builtin character asset, named by its version, its character ID and the
+ * digest of its bytes alone. The route rebuilds it from the builtin Datasets
+ * the current catalog lists, so an unrelated catalog change keeps the URL.
+ */
 export function publishedModalCharacterAssetPath(
-  catalogRevision: string,
   version: VersionKey,
   characterId: number,
   revision: `sha256:${string}`,
@@ -129,7 +132,7 @@ export function publishedModalCharacterAssetPath(
   if (!Number.isSafeInteger(characterId) || characterId < 0) {
     throw new Error('Invalid modal character asset id');
   }
-  return `${PUBLISHED_MODAL_ASSET_PREFIX}/characters/${requirePin(catalogRevision)}/${version}/${characterId}.${revisionDigest(revision)}.json`;
+  return `${PUBLISHED_MODAL_ASSET_PREFIX}/builtin-characters/${version}/${characterId}.${revisionDigest(revision)}.json`;
 }
 
 /** A links asset projected from one published Dataset manifest revision. */

@@ -314,3 +314,91 @@ export function produceBuiltinWikiDatasets(
     return datasets;
   }));
 }
+
+/** A published builtin Dataset: its manifest revision and the stored text of the keys it reaches. */
+export type PublishedBuiltinWikiDataset = Readonly<{
+  manifestRevision: string;
+  /** A published key's stored text; null when it holds none. */
+  read(key: string): Promise<string | null>;
+}>;
+
+/**
+ * A resource's bytes as readers compare them: canonical JSON without the
+ * `data.generatedAt` that generated artifacts copy from the commit time of
+ * their source inputs. Null for bytes that are not JSON.
+ */
+function withoutGenerationTime(text: string): string | null {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return null;
+  }
+  if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+    const { data, ...envelope } = value as Record<string, unknown>;
+    if (typeof data === 'object' && data !== null && !Array.isArray(data)) {
+      const { generatedAt: _generatedAt, ...rest } = data as Record<string, unknown>;
+      return canonicalJsonIdentity({ ...envelope, data: rest }).canonicalJson;
+    }
+  }
+  return canonicalJsonIdentity(value).canonicalJson;
+}
+
+/** The one source commit every entry of a builtin manifest names; null when they name none or several. */
+function publishedSourceRevision(manifest: WikiDatasetManifest): string | null {
+  const revisions = new Set(manifest.entries.map(({ source }) => (source.kind === 'builtin' ? source.gitRevision : null)));
+  const [revision] = revisions;
+  return revisions.size === 1 && revision !== null && revision !== undefined ? revision : null;
+}
+
+function sameJson(left: unknown, right: unknown): boolean {
+  return canonicalJsonIdentity(left).canonicalJson === canonicalJsonIdentity(right).canonicalJson;
+}
+
+/**
+ * Whether a published builtin manifest already publishes what this checkout
+ * produces for its version, apart from provenance. Provenance is the source
+ * commit each entry names and the generation times the index resources copy
+ * from it. Both follow the Git history of the source inputs, so rewriting or
+ * re-merging that history changes them, and every manifest with them, while
+ * nothing the Wiki renders changes. The check produces the version again under
+ * the published source commit: the result must be the published manifest,
+ * except for named resources whose bytes differ only in `data.generatedAt`.
+ * It is false whenever that cannot be shown: a key that is missing or
+ * unreadable, entries that disagree on their commit, or a version this
+ * checkout does not produce.
+ */
+export function publishesSameBuiltinContent(published: PublishedBuiltinWikiDataset): Promise<boolean> {
+  return runPromise(Effect.gen(function* () {
+    const manifestText = yield* awaitPort(published.read(wikiDatasetKeys.dataset(published.manifestRevision)));
+    const decoded = manifestText === null ? null : wikiDatasetManifestCodec.safeDecodeJson(manifestText);
+    if (decoded === null || !decoded.success) return false;
+    const manifest = decoded.data.data;
+    const gitRevision = publishedSourceRevision(manifest);
+    const presented = manifest.presentation.kind === 'builtin' ? manifest.presentation.version : null;
+    const version = REGISTERED_VERSION_KEYS.find((candidate) => candidate === presented);
+    if (gitRevision === null || version === undefined) return false;
+
+    const changelog = yield* awaitPort(readFile(catalogDataPath('generated', 'catalog', 'changelog.json'), 'utf8'));
+    const replay = yield* produceDataset(version, gitRevision, changelog);
+    if (replay.manifestRevision === published.manifestRevision) return true;
+    const replayed = new Map(replay.resources.map(({ key, value }) => [key, value]));
+    const replayManifest = wikiDatasetManifestCodec.decodeJson(replayed.get(wikiDatasetKeys.dataset(replay.manifestRevision))!).data;
+    const { resources: replayResources, ...replayRest } = replayManifest;
+    const { resources: publishedResources, ...publishedRest } = manifest;
+    if (!sameJson(replayRest, publishedRest)) return false;
+    if (!sameJson(replayResources.map(({ name }) => name), publishedResources.map(({ name }) => name))) return false;
+
+    for (const [index, { resource }] of publishedResources.entries()) {
+      const replayRevision = replayResources[index]!.resource;
+      if (replayRevision === resource) continue;
+      const publishedText = yield* awaitPort(published.read(wikiDatasetKeys.resource(resource)));
+      if (publishedText === null) return false;
+      const ownBytes = withoutGenerationTime(publishedText);
+      if (ownBytes === null || ownBytes !== withoutGenerationTime(replayed.get(wikiDatasetKeys.resource(replayRevision))!)) {
+        return false;
+      }
+    }
+    return true;
+  }));
+}

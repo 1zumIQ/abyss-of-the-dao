@@ -805,8 +805,8 @@ test('route modal keeps the Gallery stable through RSC, static assets, and final
     await routeResponseGate;
     await route.continue();
   });
-  // Modal assets pin the catalog (characters) or the Dataset manifest (links) they come from.
-  const v53CharacterAsset = /^\/api\/v1\/catalog\/modal\/characters\/[a-f0-9]{64}\/v53\//u;
+  // A character asset is named by its digest; the links asset pins the Dataset manifest it comes from.
+  const v53CharacterAsset = /^\/api\/v1\/catalog\/modal\/builtin-characters\/v53\//u;
   const v53LinksAsset = /^\/api\/v1\/catalog\/modal\/links\/[a-f0-9]{64}\/v53\./u;
   await page.route('**/api/v1/catalog/modal/**', async (route) => {
     const pathname = new URL(route.request().url()).pathname;

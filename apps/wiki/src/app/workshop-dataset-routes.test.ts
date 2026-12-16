@@ -57,6 +57,7 @@ import WorkshopGalleryPage, { generateMetadata as galleryMetadata } from './[loc
 import { generateMetadata as loreListMetadata } from './[locale]/lore/workshop/page';
 import { GET as getWorkshopSearchResource } from './api/v1/workshop-search/[resource]/route';
 import { GET as getWorkshopEntryEdition } from './api/v1/workshop-entries/[kind]/[entryId]/releases/[version]/route';
+import { GET as getWorkshopLoreDirectory } from './api/v1/workshop-lore/directory/route';
 import { generateMetadata as characterMetadata } from './[locale]/characters/workshop/[entryId]/page';
 import { WorkshopEntryRoute } from './composition/workshop-entry-route';
 import { WorkshopLoreRoute } from './composition/lore/WorkshopLoreRoute';
@@ -319,22 +320,30 @@ describe('Workshop list pages', () => {
     expect(html).toContain('id="lore-directory"');
   });
 
-  it('hand an entry page its package\'s other entries, its neighbours and the Workshop Lore directory', async () => {
+  it('hand an entry page its package\'s other entries and its neighbours, and the Workshop Lore directory to its browser', async () => {
     const su = workshopCharacter({ index: 3, title: 'Su', aliases: ['Little Su'] });
     const city = workshopLore({ index: 4, title: 'Cloud City', category: 'Places / Factions', aliases: ['The City'] });
     publishWorkshopDatasets(harness.store!, [{ ...template, documents: [lin, sect, su, city] }]);
     type Element = { type: unknown; props: Record<string, unknown> & { children?: Element } };
 
     const lorePage = await WorkshopLorePage({ params: Promise.resolve({ locale: 'en', entryId: workshopEntryUuid(2) }) }) as Element;
-    const catalog = lorePage.props.children!.props.children!;
-    expect(catalog.props.groups).toEqual([{
-      category: 'Places / Factions',
-      count: 2,
-      entries: [
-        { id: sect.id, packageId: TEMPLATE_PACKAGE_ID, category: 'Places / Factions', title: 'Sky Sect', keys: [] },
-        { id: city.id, packageId: TEMPLATE_PACKAGE_ID, category: 'Places / Factions', title: 'Cloud City', keys: ['The City'] },
-      ],
-    }]);
+    const catalog = lorePage.props.children!;
+    // The stored page renders no other entry of the directory, which the browser loads beside it.
+    expect(catalog.props).not.toHaveProperty('groups');
+    expect(catalog.props).not.toHaveProperty('source');
+    const directory = await getWorkshopLoreDirectory();
+    expect(await directory.json()).toEqual({
+      source: { kind: 'workshop', packages: [{ packageId: TEMPLATE_PACKAGE_ID, title: 'Template Characters' }] },
+      groups: [{
+        category: 'Places / Factions',
+        count: 2,
+        entries: [
+          { id: sect.id, packageId: TEMPLATE_PACKAGE_ID, category: 'Places / Factions', title: 'Sky Sect', keys: [] },
+          { id: city.id, packageId: TEMPLATE_PACKAGE_ID, category: 'Places / Factions', title: 'Cloud City', keys: ['The City'] },
+        ],
+      }],
+      searchSession: null,
+    });
     expect(catalog.props).toMatchObject({
       previousEntry: null,
       nextEntry: { id: city.id, title: 'Cloud City' },
@@ -399,7 +408,7 @@ describe('Workshop entry editions', () => {
 });
 
 describe('Workshop search', () => {
-  it('hands both lists the session of the catalog\'s search, whose token names its resources', async () => {
+  it('hands both lists and the Lore directory the session of the catalog\'s search, whose token names its resources', async () => {
     const search = await buildFixtureWorkshopSearch([template]);
     publishWorkshopDatasets(harness.store!, [template], { search });
 
@@ -410,6 +419,7 @@ describe('Workshop search', () => {
       token: createHash('sha256').update(search.manifest).digest('hex'),
     });
     await expect(renderedLoreList()).resolves.toMatchObject({ session });
+    await expect((await getWorkshopLoreDirectory()).json()).resolves.toMatchObject({ searchSession: session });
 
     const response = await getWorkshopSearchResource(
       new Request(SITE),

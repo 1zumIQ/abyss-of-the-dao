@@ -35,7 +35,7 @@ const identity = {
   revision: `sha256:${digest}` as const,
 };
 const characterAsset = {
-  pathname: `/api/v1/catalog/modal/characters/${'c'.repeat(64)}/${DEFAULT_VERSION_KEY}/2.${digest}.json`,
+  pathname: `/api/v1/catalog/modal/builtin-characters/${DEFAULT_VERSION_KEY}/2.${digest}.json`,
   identity,
 };
 const linksAsset = {

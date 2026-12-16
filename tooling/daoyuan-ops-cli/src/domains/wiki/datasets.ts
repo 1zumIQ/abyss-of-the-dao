@@ -8,15 +8,20 @@ import {
 } from '@daoyuan/content/wiki-dataset';
 import { workshopWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 
-import type { WikiBuiltinDataset, WikiBuiltinSelection } from '@daoyuan/app-manifest/provisions';
+import type { WikiBuiltinDataset, WikiBuiltinSelection, WikiPublicationProvision } from '@daoyuan/app-manifest/provisions';
 import * as Effect from 'effect/Effect';
+import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 import type { KvPair, ListedKey, WikiCloudflareClient } from './cloudflare';
 
-/** A produced Dataset against its selection: `new` has none, `changed` has another manifest. */
+/**
+ * A produced Dataset against its selection: `new` has none, `changed` has
+ * another manifest, and `provenance-only` has another manifest that already
+ * publishes this checkout's content, so the selection stays.
+ */
 export type DatasetPlan = Readonly<{
   datasetId: string;
-  state: 'unchanged' | 'new' | 'changed';
+  state: 'unchanged' | 'new' | 'changed' | 'provenance-only';
   produced: string;
   selected: string | null;
   entries: number;
@@ -46,6 +51,23 @@ export function planDatasets(
     };
   });
 }
+
+/**
+ * The Datasets whose stored manifest, `stored` of each, differs from the
+ * produced one only in provenance, which `publishesProduced` judges by
+ * reading the namespace.
+ */
+export const provenanceOnlyDatasets = Effect.fn('ops-cli.wiki.provenance-only-datasets')(function* (
+  client: WikiCloudflareClient,
+  datasets: readonly Readonly<{ datasetId: string; stored: string }>[],
+  publishesProduced: WikiPublicationProvision['publishesProduced'],
+): Effect.fn.Return<Set<string>, unknown> {
+  const read = promiseFunction((key: string) => client.getValue(key));
+  const same = yield* Effect.forEach(datasets, ({ datasetId, stored }) => (
+    portStep(() => publishesProduced({ manifestRevision: stored, read })).pipe(Effect.map((matches) => (matches ? [datasetId] : [])))
+  ));
+  return new Set(same.flat());
+});
 
 /** Selected Datasets this checkout no longer produces; publication keeps projecting them. */
 export function unproducedSelections(
