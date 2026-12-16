@@ -10,5 +10,4 @@ export default defineConfig({
   fullyParallel: false,
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   reporter: 'line',
-  use: { trace: 'retain-on-failure' },
 });
