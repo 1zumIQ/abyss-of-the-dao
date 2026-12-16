@@ -12,6 +12,7 @@ import {
   canonicalJsonEquals,
   canonicalizeJson,
   canonicalizeParsedJson,
+  matchesCanonicalJsonText,
   safeCanonicalJsonEquals,
 } from '@daoyuan/schema/canonical-json';
 import { isWellFormedUnicode } from '@daoyuan/schema/text';
@@ -173,6 +174,21 @@ describe('RFC 8785 canonical JSON & canonical base64', () => {
         expect(() => assertStrictJson(value)).not.toThrow();
       }),
       { numRuns: 200, seed: 20261206 },
+    );
+  });
+
+  it('matches long JSON strings across plain runs and canonical escapes', () => {
+    const padding = '雪'.repeat(16_385);
+    const part = fc.oneof(wellFormedStringArb, fc.constantFrom('\n', '"', '\\', '\0', 'a'.repeat(64)));
+    fc.assert(
+      fc.property(fc.array(part, { maxLength: 50 }), parts => {
+        const value = [padding, padding + parts.join('') + '\t', padding + '😀'];
+        const text = JSON.stringify(value);
+        expect(matchesCanonicalJsonText(value, text)).toBe(true);
+        expect(matchesCanonicalJsonText(value, text.replaceAll('\\t', '\\u0009'))).toBe(false);
+        expect(matchesCanonicalJsonText(value, JSON.stringify([...value.slice(0, 2), padding + '😁']))).toBe(false);
+      }),
+      { numRuns: 100, seed: 20261215 },
     );
   });
 

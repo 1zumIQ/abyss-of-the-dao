@@ -4,13 +4,14 @@ import { parseAsString, useQueryStates } from 'nuqs';
 import { useCallback, useMemo } from 'react';
 
 import {
+  AUTHORING_DASHBOARD_QUERY_FIELDS,
   DEFAULT_AUTHORING_DASHBOARD_QUERY,
   workshopAuthoringDashboardQuerySchemaV1,
   type WorkshopAuthoringDashboardQueryV1,
 } from '@daoyuan/editor/authoring/domain/dashboard-page';
 
-const URL_KEYS = ['ownership', 'query', 'type', 'stage', 'sort', 'stat', 'offset'] as const;
-type UrlKey = (typeof URL_KEYS)[number];
+type UrlKey = Exclude<(typeof AUTHORING_DASHBOARD_QUERY_FIELDS)[number], 'limit'>;
+const URL_KEYS = AUTHORING_DASHBOARD_QUERY_FIELDS.filter((key): key is UrlKey => key !== 'limit');
 
 const parsers = Object.fromEntries(URL_KEYS.map((key) => [key, parseAsString])) as Record<UrlKey, typeof parseAsString>;
 

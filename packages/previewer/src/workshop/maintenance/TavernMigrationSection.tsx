@@ -37,7 +37,6 @@ import { NavigationLink } from '@daoyuan/workshop-client/shell/NavigationLink';
 import { useWorkshopBrowserAuth } from '@daoyuan/workshop-client/shell/useWorkshopBrowserAuth';
 
 import {
-  buildWorkshopDeleteRepairs,
   buildWorkshopDoctorModel,
   type WorkshopDoctorModel,
   type WorkshopDoctorOption,
@@ -389,7 +388,7 @@ function DoctorView({
   doctor: WorkshopDoctorModel;
   busy: boolean;
   onRepair(option: WorkshopDoctorOption): void;
-  onDelete(record: WorkshopTavernInstallationRecordV1): void;
+  onDelete(record: WorkshopTavernInstallationRecordV1, repairs: readonly WorkshopTavernMaintenanceRepairV1[] | null): void;
   t: Translate;
 }>) {
   const cardName = inspection.currentCard.displayName;
@@ -490,9 +489,7 @@ function DoctorView({
           <div className="c-disclosure__body">
             <p className={styles.groupDescription}>{t('doctor.deleteDescription')}</p>
             <ul className={styles.rows}>
-            {doctor.deletable.map((record) => {
-              const repairs = buildWorkshopDeleteRepairs(inspection, record.handle);
-              return (
+              {doctor.deletable.map(({ record, repairs }) => (
                 <RecordRow
                   action={(
                     <>
@@ -505,7 +502,7 @@ function DoctorView({
                         aria-label={t('doctor.deleteLabel', { name: record.worldbookName })}
                         className={styles.endAction}
                         disabled={busy || repairs === null}
-                        onClick={() => onDelete(record)}
+                        onClick={() => onDelete(record, repairs)}
                         size="sm"
                         type="button"
                         variant="destructive"
@@ -521,8 +518,7 @@ function DoctorView({
                   record={record}
                   t={t}
                 />
-              );
-            })}
+              ))}
             </ul>
           </div>
         </details>
@@ -668,10 +664,6 @@ export function TavernMigrationSection({
   const prepare = (intent: WorkshopMaintenanceIntent, repairs: readonly WorkshopTavernMaintenanceRepairV1[] | null) => {
     if (repairs !== null) void store.prepare(intent, repairs);
   };
-  const deleteRecord = (record: WorkshopTavernInstallationRecordV1) => prepare(
-    { kind: 'delete', handle: record.handle, worldbookName: record.worldbookName },
-    inspection === null ? null : buildWorkshopDeleteRepairs(inspection, record.handle),
-  );
   const pending = operation.status === 'prepared' || operation.status === 'applying' ? operation : null;
   const progress = phaseText(state, t);
   const counts: Readonly<Record<View, number | null>> = {
@@ -744,7 +736,10 @@ export function TavernMigrationSection({
               busy={busy}
               doctor={doctor}
               inspection={inspection}
-              onDelete={deleteRecord}
+              onDelete={(record, repairs) => prepare(
+                { kind: 'delete', handle: record.handle, worldbookName: record.worldbookName },
+                repairs,
+              )}
               onRepair={(option) => prepare({ kind: 'repair', keepHandle: option.keep?.handle ?? null }, option.repairs)}
               t={t}
             />

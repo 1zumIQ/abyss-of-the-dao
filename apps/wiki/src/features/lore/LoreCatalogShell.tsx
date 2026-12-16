@@ -40,12 +40,15 @@ import {
   type LoreListGroup,
   type LoreSource,
 } from './lore-source';
+import type { WorkshopLoreDirectoryNotice } from './useWorkshopLoreDirectory';
 
 type LoreCatalogShellProps = {
   source: LoreSource;
   /** Every entry of the source, which its search index holds; a Workshop package narrows what is shown. */
   groups: readonly LoreListGroup[];
   entryTitle?: string;
+  /** Why a page that loads its directory in the browser has none to show yet. */
+  directoryNotice?: WorkshopLoreDirectoryNotice | null;
   children: ReactNode;
 };
 
@@ -55,6 +58,7 @@ export function LoreCatalogShell({
   source,
   groups,
   entryTitle,
+  directoryNotice = null,
   children,
 }: LoreCatalogShellProps) {
   const t = useTranslations(messages);
@@ -113,13 +117,15 @@ export function LoreCatalogShell({
   const showSearchPage = isSearching
     && !isEntryRoute
     && searchState !== 'loading';
-  const directoryStatusLabel = searchState === 'loading'
-    ? t('loadingLoreSearch')
-    : isSearchUpdating
-      ? t('updatingSearchResults')
-      : searchState === 'error'
-        ? t('searchUnavailable')
-        : undefined;
+  const directoryStatusLabel = directoryNotice
+    ? t(directoryNotice.state === 'loading' ? 'loadingLoreDirectory' : 'loreDirectoryUnavailable')
+    : searchState === 'loading'
+      ? t('loadingLoreSearch')
+      : isSearchUpdating
+        ? t('updatingSearchResults')
+        : searchState === 'error'
+          ? t('searchUnavailable')
+          : undefined;
   const inlineSearchState = isEntryRoute
     && (searchState === 'loading' || searchState === 'error')
     ? searchState
@@ -148,6 +154,7 @@ export function LoreCatalogShell({
           resultCount={filteredEntries.length}
           totalCount={totalCount}
           searchStatusLabel={directoryStatusLabel}
+          directoryNotice={directoryNotice}
         />
         <LoreSearchNavigationProvider
           isActive={searchState === 'ready'}
@@ -200,6 +207,7 @@ export function LoreCatalogShell({
               onSearchIntent={searchIndex.preload}
               filteredGroups={filteredGroups}
               searchStatusLabel={directoryStatusLabel}
+              directoryNotice={directoryNotice}
             />
           </section>
         </LoreSearchNavigationProvider>

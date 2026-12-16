@@ -1,0 +1,127 @@
+import { Uint8ArrayReader, Uint8ArrayWriter, ZipReader, type Entry, type FileEntry } from '@zip.js/zip.js';
+import * as Effect from 'effect/Effect';
+
+import { portStep } from '@daoyuan/effect-kit/ports';
+import { DYMOD_ARCHIVE_BUILD_PROFILE_V2 } from '@daoyuan/domain/dymod/build-profile';
+import {
+  DymodArchiveError,
+  inspectDymodRawZipProfile,
+  type DymodRawZipEntry,
+} from '@daoyuan/domain/dymod/archive-profile';
+
+export type DymodArchiveContentFile = Readonly<{ path: string; bytes: Uint8Array }>;
+
+function assertFileEntries(entries: Entry[], directory: readonly DymodRawZipEntry[]): asserts entries is FileEntry[] {
+  const profile = DYMOD_ARCHIVE_BUILD_PROFILE_V2;
+  for (const [index, entry] of entries.entries()) {
+    const raw = directory[index];
+    if (
+      entry.directory
+      || entry.filename !== raw.path
+      || entry.rawFilename.byteLength !== raw.pathBytes.byteLength
+      || !entry.rawFilename.every((value, index) => value === raw.pathBytes[index])
+      || !entry.filenameUTF8
+      || entry.encrypted
+      || entry.compressionMethod !== profile.compressionMethod
+      || entry.compressedSize !== raw.byteLength
+      || entry.uncompressedSize !== raw.byteLength
+      || entry.signature !== raw.crc32
+      || entry.version !== profile.versionNeededToExtract
+      || entry.versionMadeBy !== profile.versionMadeBy
+      || entry.externalFileAttributes !== profile.externalFileAttributes
+      || entry.internalFileAttributes !== profile.internalFileAttributes
+      || entry.diskNumberStart !== 0
+      || entry.rawExtraField.byteLength !== 0
+      || entry.rawComment.byteLength !== 0
+      || entry.comment !== ''
+      || entry.zip64 === true
+    ) {
+      throw new DymodArchiveError(
+        'ARCHIVE_METADATA_INVALID',
+        `zip.js metadata disagrees with the canonical profile for ${raw.path}`,
+      );
+    }
+  }
+}
+
+function extractStoredEntry(
+  entry: FileEntry,
+  raw: DymodRawZipEntry,
+  signal: AbortSignal | undefined,
+): Effect.Effect<Uint8Array, unknown> {
+  return Effect.gen(function* () {
+    signal?.throwIfAborted();
+    const bytes = yield* portStep(() => entry.getData(new Uint8ArrayWriter(Math.max(1, raw.byteLength)), {
+      signal,
+    })).pipe(Effect.mapError((error) => new DymodArchiveError(
+      'FILE_INTEGRITY_INVALID',
+      `Stored entry ${raw.path} failed CRC or structural verification`,
+      { cause: error },
+    )));
+    const local = entry.localDirectory;
+    if (
+      bytes.byteLength !== raw.byteLength
+      || local === undefined
+      || local.rawExtraField.byteLength !== 0
+      || local.version !== DYMOD_ARCHIVE_BUILD_PROFILE_V2.versionNeededToExtract
+      || local.compressionMethod !== DYMOD_ARCHIVE_BUILD_PROFILE_V2.compressionMethod
+      || local.encrypted
+      || local.bitFlag.dataDescriptor
+      || !local.bitFlag.languageEncodingFlag
+    ) {
+      throw new DymodArchiveError(
+        'ARCHIVE_METADATA_INVALID',
+        `Local metadata is not canonical for ${raw.path}`,
+      );
+    }
+    return bytes;
+  });
+}
+
+/** Read the manifest first. The raw profile guarantees unique paths in canonical order. */
+export function readDymodZip<Manifest>(
+  snapshot: Uint8Array,
+  decodeManifest: (bytes: Uint8Array) => Manifest,
+  signal?: AbortSignal,
+): Effect.Effect<Readonly<{ manifest: Manifest; files: readonly DymodArchiveContentFile[] }>, unknown> {
+  return Effect.suspend(() => {
+    const rawProfile = inspectDymodRawZipProfile(snapshot);
+    const zipReader = new ZipReader(new Uint8ArrayReader(snapshot), {
+      checkAmbiguity: true,
+      checkOverlappingEntry: true,
+      checkSignature: true,
+      maxAppendedDataSize: 0,
+      strictness: 'strict',
+      useWebWorkers: false,
+    });
+    return Effect.gen(function* () {
+      const entries = yield* portStep(() => zipReader.getEntries()).pipe(Effect.mapError((error) => new DymodArchiveError(
+        'ARCHIVE_STRUCTURE_INVALID',
+        'zip.js rejected the archive structure',
+        { cause: error },
+      )));
+      if (
+        zipReader.comment.byteLength !== 0
+        || entries.length !== rawProfile.entries.length
+      ) {
+        throw new DymodArchiveError(
+          'ARCHIVE_STRUCTURE_INVALID',
+          'Archive directory does not match its canonical raw profile',
+        );
+      }
+      assertFileEntries(entries, rawProfile.entries);
+
+      const manifest = decodeManifest(yield* extractStoredEntry(entries[0], rawProfile.entries[0], signal));
+      const files: DymodArchiveContentFile[] = [];
+      for (let index = 1; index < entries.length; index += 1) {
+        const raw = rawProfile.entries[index];
+        const bytes = yield* extractStoredEntry(entries[index], raw, signal);
+        files.push({ path: raw.path, bytes });
+      }
+      return { manifest, files };
+    }).pipe(
+      // A close failure cannot change the result of verification.
+      Effect.ensuring(portStep(() => zipReader.close()).pipe(Effect.ignore)),
+    );
+  });
+}

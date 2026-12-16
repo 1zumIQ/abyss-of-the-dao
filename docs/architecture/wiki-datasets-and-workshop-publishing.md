@@ -303,7 +303,8 @@ The boolean `workshop-wiki-browsing` controls public access to both Workshop
 lists and their entries. Wiki's `WIKI_FLAGS` binding uses the environment's
 Workshop Flagship app. Its default variation is `off` (false) and its
 unconditional rule serves `on` (true) when enabled. The Worker checks before
-serving HTML, RSC, embeds, Markdown, search resources and release editions.
+serving HTML, RSC, embeds, Markdown, search resources, release editions and
+the Lore directory.
 A closed or unavailable flag returns an uncached 404. The two public sitemaps
 then serve their builtin-only copies. Clients check
 `HEAD /api/v1/workshop-wiki/visibility` before showing a Wiki entry point.
@@ -589,12 +590,23 @@ them and the Gallery as before. Freshness comes from the pointer:
 
 | A transition changes | Its refresh purges |
 | --- | --- |
-| A builtin Dataset (added, removed or a new manifest), or a catalog that is no longer stored | Every stored response, through the root layout's implicit tag |
+| A builtin Dataset (added, removed or a new manifest), or a catalog that is no longer stored | Every stored response, through the root layout's implicit tag. A rebuild that differs only in provenance (source commit and generation times) never reaches this row: `wiki publish` keeps the selected manifest ([runbook](../operations/wiki-datasets.md#publication)) |
 | A Workshop Dataset (added, removed or a new manifest) | Every entry page it had or has, since an entry page shows its Dataset's other entries and title, with their embed and Modal transport pages and edition API responses; both Workshop lists; both sitemaps |
-| The Workshop Lore index or Workshop search manifest | Each Workshop Lore entry page, which renders beside the Lore directory and pins the search by its manifest revision, but not its embed or Modal transport, which render the entry alone; both Workshop lists, which also pin the search; both sitemaps. A new search format or reprojection without a Dataset change takes this row |
+| The Workshop Lore index or Workshop search manifest | The Lore directory route (`/api/v1/workshop-lore/directory`), which every Workshop Lore entry page loads in the browser for its directory and search session; each Workshop Lore entry page whose neighbours in its category changed (their ID, package, category, title or aliases), but not its embed or Modal transport; both Workshop lists, which also pin the search; both sitemaps. A search-only change refreshes no entry page. A new search format or reprojection without a Dataset change takes this row |
 | The Workshop character index | Each Workshop character page whose neighbours changed, but not its embed or Modal transport; both Workshop lists; both sitemaps |
 | An entry's title or kind, or its presence | The entry pages and historical edition responses of unchanged Workshop Datasets that cite it, found in the new catalog's citation index; a catalog without one is a full refresh |
-| The catalog revision advances without a builtin Dataset change | Builtin character Modal and embed responses that reference the previous catalog revision, via the shared catalog-pin tag. Workshop pages carry no catalog revision, so a catalog whose Workshop Datasets, indexes and search are unchanged purges no Workshop page |
+| The catalog revision advances without a builtin or Workshop change | Nothing. No page carries the catalog revision: builtin character Modal and embed responses reference their character asset by digest, which only a builtin change alters ([runtime](./wiki-cloudflare-runtime.md)), and Workshop pages render from the Datasets, indexes and search the rows above compare |
+
+A Workshop Lore entry page renders only what its entry, its Dataset and its
+neighbours say: the document, its package's title and other entries (which
+its body links), its citations, its release list and the previous and next
+entries of its category in the Lore index. Its directory, package choice and
+search load from the Lore directory route after the stored page, so an
+unrelated publication changes that one response and not every entry page
+([#1249](https://github.com/1zumIQ/abyss-of-the-dao/issues/1249)). An entry
+page therefore still refreshes when its own Dataset changes, when a neighbour
+is renamed, added, removed or moved, and when an entry it cites changes its
+title, kind or presence.
 
 The citing pages come from the new catalog's
 [citation index](#workshop-gallery-resources), without reading entry

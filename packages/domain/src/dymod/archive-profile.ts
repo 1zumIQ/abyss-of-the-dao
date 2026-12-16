@@ -2,8 +2,7 @@ import {
   DYMOD_ARCHIVE_BUILD_PROFILE_V2,
   getDymodEntryByteLimit,
 } from '@daoyuan/domain/dymod/build-profile';
-import { workshopDymodEntryDocumentPathSchemaAt } from '@daoyuan/domain/dymod/contracts';
-import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-content';
+export { isDymodArchiveEntryDocumentPath } from '@daoyuan/domain/dymod/build-profile';
 
 type DymodArchiveErrorCode =
   | 'ARTIFACT_EMPTY'
@@ -49,14 +48,6 @@ const DOS_EPOCH_TIME = 0;
 const DOS_EPOCH_DATE = 0x0021;
 
 const manifestPath = 'manifest.json';
-const entryDocumentPath = workshopDymodEntryDocumentPathSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION);
-const otherPayloadPath = /^(?:README\.md|assets\/[a-z][a-z0-9_-]*\.css)$/u;
-
-/** An entry document path of any current kind, `<archive directory>/<entry ID>.json`. */
-export function isDymodArchiveEntryDocumentPath(path: string): boolean {
-  return entryDocumentPath.safeParse(path).success;
-}
-
 /**
  * The single archive payload path rule. Entry documents of kinds introduced
  * after entry-content 1 (`scripts/`) exist only in Manifest v3; the v1/v2
@@ -64,7 +55,7 @@ export function isDymodArchiveEntryDocumentPath(path: string): boolean {
  * this rule reject the archive outright.
  */
 export function isDymodArchivePayloadPath(path: string): boolean {
-  return isDymodArchiveEntryDocumentPath(path) || otherPayloadPath.test(path);
+  return path !== manifestPath && getDymodEntryByteLimit(path) !== undefined;
 }
 
 const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
@@ -178,12 +169,7 @@ function assertCanonicalMetadata(fields: Readonly<{
   }
 }
 
-/**
- * Parses only the small ZIP structure needed to prove the canonical V1 profile.
- * zip.js remains the content reader and CRC authority; this preflight closes
- * metadata gaps that its public API intentionally accepts (ZIP64 and extras).
- */
-export function inspectDymodRawZipProfile(bytes: Uint8Array): DymodRawZipProfile {
+export function assertDymodArtifactSize(bytes: Uint8Array): void {
   const { limits } = DYMOD_ARCHIVE_BUILD_PROFILE_V2;
   if (bytes.byteLength === 0) {
     throw new DymodArchiveError('ARTIFACT_EMPTY', 'Dymod artifact cannot be empty');
@@ -194,6 +180,15 @@ export function inspectDymodRawZipProfile(bytes: Uint8Array): DymodRawZipProfile
       `Dymod artifact exceeds ${limits.maxArtifactBytes} bytes`,
     );
   }
+}
+
+/**
+ * Parse the canonical raw ZIP profile. zip.js reads content and checks CRC,
+ * but accepts metadata such as ZIP64 and extra fields outside this profile.
+ */
+export function inspectDymodRawZipProfile(bytes: Uint8Array): DymodRawZipProfile {
+  assertDymodArtifactSize(bytes);
+  const { limits } = DYMOD_ARCHIVE_BUILD_PROFILE_V2;
   if (bytes.byteLength < END_OF_CENTRAL_DIRECTORY_BYTES) {
     throw structureError('Archive is too short to contain an end record');
   }
@@ -240,7 +235,6 @@ export function inspectDymodRawZipProfile(bytes: Uint8Array): DymodRawZipProfile
   let expectedLocalOffset = 0;
   let payloadBytes = 0;
   let totalBytes = 0;
-  const seenPaths = new Set<string>();
 
   for (let index = 0; index < entryCount; index += 1) {
     ensureRange(centralCursor, CENTRAL_FILE_HEADER_BYTES, endOffset, 'Central directory entry');
@@ -300,20 +294,16 @@ export function inspectDymodRawZipProfile(bytes: Uint8Array): DymodRawZipProfile
       throw pathError(`Archive entry path must be 1-${limits.maxEntryPathBytes} UTF-8 bytes`);
     }
     const path = decodeCanonicalPath(pathBytes);
-    const allowed = index === 0 ? path === manifestPath : isDymodArchivePayloadPath(path);
-    if (!allowed || (index > 0 && path === manifestPath)) {
+    const entryLimit = getDymodEntryByteLimit(path);
+    if (entryLimit === undefined || (index === 0) !== (path === manifestPath)) {
       throw pathError(`Unsupported archive path: ${path}`);
     }
-    if (seenPaths.has(path)) {
-      throw pathError(`Duplicate archive path: ${path}`);
-    }
-    seenPaths.add(path);
+    // Strict order also rules out duplicates, including non-adjacent ones.
     if (index > 1 && compareDymodUtf8Paths(entries[index - 1].path, path) >= 0) {
       throw pathError('Payload entries must use strict UTF-8 lexicographic order');
     }
 
-    const entryLimit = getDymodEntryByteLimit(path);
-    if (entryLimit === undefined || uncompressedSize > entryLimit) {
+    if (uncompressedSize > entryLimit) {
       throw new DymodArchiveError(
         'ARCHIVE_ENTRY_LIMIT_EXCEEDED',
         `Archive entry ${path} exceeds its byte limit`,

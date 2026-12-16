@@ -1,3 +1,5 @@
+import { workshopTavernReleaseCoordinateKeyV1 } from '@daoyuan/domain/tavern';
+import { pinnedRegistryLookupV1 } from '@daoyuan/previewer/domain/pinned-registry';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 import type { LocalCardManifestBindingV1 } from '@daoyuan/previewer/domain/card-manifest-binding';
@@ -6,11 +8,12 @@ import type { LocalSnapshotV1 } from '@daoyuan/previewer/domain/local-snapshot';
 import {
   composeHydratedReleaseDocumentEvidenceV1,
   hydrateExactReleaseDocumentClosureV1,
+  hydratedReleaseLookup,
   type HydratedReleaseDocumentClosureV1,
 } from '@daoyuan/previewer/domain/release-document-closure';
 
 import type { WorkshopPreviewWorkerRequest } from './protocol';
-import { workshopPreviewActualEvidenceSelections } from './runtime-actual-state';
+import { workshopPreviewEvidenceSelections } from './runtime-actual-state';
 import { CardAnalysisError, PackageSelectionError } from './runtime-errors';
 import type { WorkshopPreviewRegistryState } from './runtime-registry';
 
@@ -50,40 +53,6 @@ export type WorkshopPreviewReleaseDocumentFetchPlan = Readonly<{
   resources: readonly Readonly<{ url: string; byteLength: number }>[];
 }>;
 
-/**
- * An exact closure holds one release per package, but the actual lane can
- * need both releases of a package split by a partial upgrade. Each layer is
- * hydrated exactly, then the authenticated layers compose into one closure.
- */
-async function hydrateReleaseDocumentLayers(
-  input: Parameters<typeof hydrateExactReleaseDocumentClosureV1>[0],
-): Promise<HydratedReleaseDocumentClosureV1> {
-  const layers: (typeof input.selections[number])[][] = [];
-  for (const selection of input.selections) {
-    const layer = layers.find((candidate) => candidate.every(
-      ({ packageId }) => packageId !== selection.packageId,
-    ));
-    if (layer === undefined) layers.push([selection]);
-    else layer.push(selection);
-  }
-  if (layers.length <= 1) return hydrateExactReleaseDocumentClosureV1(input);
-  const sources = await Promise.all(layers.map((selections) => (
-    hydrateExactReleaseDocumentClosureV1({
-      index: input.index,
-      selections,
-      documents: input.documents.filter((document) => selections.some(
-        ({ packageId, version }) => (
-          packageId === document.packageId && version === document.version
-        ),
-      )),
-    })
-  )));
-  return composeHydratedReleaseDocumentEvidenceV1({
-    sources,
-    selections: input.selections,
-  });
-}
-
 /** The releases the actual lane fetches, in a stable order. */
 export function workshopPreviewActualReleaseDocumentSelections(
   session: Readonly<{
@@ -96,14 +65,10 @@ export function workshopPreviewActualReleaseDocumentSelections(
   if (!session.snapshot || !session.binding || !session.recognition) {
     throw new CardAnalysisError();
   }
-  return [...workshopPreviewActualEvidenceSelections(session)].sort((left, right) => (
+  return [...workshopPreviewEvidenceSelections(session)].sort((left, right) => (
     compareUtf16CodeUnits(left.packageId, right.packageId)
       || compareUtf16CodeUnits(left.version, right.version)
   ));
-}
-
-function releaseKey({ packageId, version }: ReleaseSelection): string {
-  return `${packageId}\u0000${version}`;
 }
 
 /**
@@ -114,15 +79,15 @@ function releaseKey({ packageId, version }: ReleaseSelection): string {
 function verifiedReleaseKeys(
   closure: HydratedReleaseDocumentClosureV1 | null,
   registry: WorkshopPreviewRegistryState,
-): ReadonlySet<string> {
+) {
   if (
     closure === null
     || closure.registryIndexIdentity.sha256 !== registry.index.identity.sha256
     || closure.registryIndexIdentity.byteLength !== registry.index.identity.byteLength
   ) {
-    return new Set();
+    return hydratedReleaseLookup(null);
   }
-  return new Set(closure.releases.map(releaseKey));
+  return hydratedReleaseLookup(closure);
 }
 
 /**
@@ -157,22 +122,13 @@ export class WorkshopPreviewReleaseDocuments<Proposal> {
     const { registry, selections } = input;
     const verified = verifiedReleaseKeys(this.#verified, registry);
     const resources: PendingReleaseDocumentResource[] = [];
+    const lookup = pinnedRegistryLookupV1(registry.index.current);
     for (const selection of selections) {
-      if (verified.has(releaseKey(selection))) continue;
-      const pkg = registry.index.current.packages.find(
-        (candidate) => candidate.packageId === selection.packageId,
-      );
-      if (!pkg) throw new PackageSelectionError();
-      if (pkg.availability === 'withdrawn') {
-        if (!pkg.releases.some(({ version }) => version === selection.version)) {
-          throw new PackageSelectionError();
-        }
-        continue;
-      }
-      const release = pkg?.releases.find(
-        (candidate) => candidate.version === selection.version,
-      );
+      if (verified.has(workshopTavernReleaseCoordinateKeyV1(selection.packageId, selection.version))) continue;
+      const pkg = lookup.registryPackage(selection.packageId);
+      const release = pkg && lookup.release(pkg, selection.version);
       if (!release) throw new PackageSelectionError();
+      if (!('releaseDocument' in release)) continue;
       resources.push(Object.freeze({
         packageId: selection.packageId,
         version: selection.version,
@@ -259,13 +215,14 @@ export async function hydratePendingReleaseDocuments<Proposal>(
   pending: PendingReleaseDocumentHydration<Proposal>,
   documents: Parameters<typeof hydrateExactReleaseDocumentClosureV1>[0]['documents'],
 ): Promise<HydratedReleaseDocumentClosureV1> {
-  const reused = new Set(pending.reused?.releases.map(releaseKey));
-  const closure = await hydrateReleaseDocumentLayers({
-    index: pending.registry.index,
-    selections: pending.selections.filter((selection) => (
-      !reused.has(releaseKey(selection))
-    )),
-    documents,
+  const reused = hydratedReleaseLookup(pending.reused);
+  const selections = pending.reused === null ? pending.selections
+    : pending.selections.filter(({ packageId, version }) => !reused.has(workshopTavernReleaseCoordinateKeyV1(packageId, version)));
+  if (!selections.length && pending.reused && !documents.length) {
+    return composeHydratedReleaseDocumentEvidenceV1({ sources: [pending.reused], selections: pending.selections });
+  }
+  const closure = await hydrateExactReleaseDocumentClosureV1({
+    index: pending.registry.index, selections, documents, lane: pending.lane,
   });
   return pending.reused === null
     ? closure

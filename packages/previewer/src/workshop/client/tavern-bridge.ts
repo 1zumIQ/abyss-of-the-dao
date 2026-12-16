@@ -87,12 +87,13 @@ export type WorkshopTavernBridgeClient = Readonly<{
   captureSnapshot(): Promise<WorkshopTavernCapturedSnapshotV1>;
   prepareApply(
     plan: WorkshopTavernApplyPlanV2,
-    registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1,
+    copyRegistrySnapshot: () => WorkshopTavernRegistrySnapshotTransferV1,
     artifacts: readonly WorkshopTavernArtifactTransferV1[],
   ): Promise<WorkshopTavernPreparedApplyV1>;
   applyPrepared(
     previewId: string,
     onState?: (state: WorkshopTavernApplyStateV1) => void,
+    openImportPort?: () => MessagePort,
   ): Promise<WorkshopTavernApplyResultV1>;
   cancelPrepared(): Promise<void>;
   /** Rejects with an `unsupported` transport failure unless the host announced maintenance. */
@@ -245,6 +246,7 @@ type DeferredSessionInvalidation = Readonly<{
 type ActionDelivery = Readonly<{
   message: ReturnType<typeof workshopTavernFrameMessageCodec.encode>;
   transfer?: Transferable[];
+  onNotDelivered?: () => void;
 }>;
 
 /**
@@ -270,21 +272,10 @@ const UNAVAILABLE_STATE: WorkshopTavernBridgeState =
 const CONNECTING_STATE: WorkshopTavernBridgeState =
   Object.freeze({ status: 'connecting' });
 
-function randomActionId(): string {
+function randomBridgeId(prefix: 'action' | 'document'): string {
   const bytes = new Uint8Array(18);
   globalThis.crypto.getRandomValues(bytes);
-  return `action_${[...bytes]
-    .map((value) => value.toString(16).padStart(2, '0'))
-    .join('')}`;
-}
-
-/** Names this document in discovery, so a host can tell it from a document it replaced. */
-function randomDocumentId(): string {
-  const bytes = new Uint8Array(18);
-  globalThis.crypto.getRandomValues(bytes);
-  return `document_${[...bytes]
-    .map((value) => value.toString(16).padStart(2, '0'))
-    .join('')}`;
+  return `${prefix}_${Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')}`;
 }
 
 /**
@@ -311,8 +302,8 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
   /** Runs the bridge's deadlines; tests pass a runner with a virtual clock. */
   runner?: EffectRunner;
 }>): WorkshopTavernBridgeClient {
-  const createActionId = options.createActionId ?? randomActionId;
-  const documentId = randomDocumentId();
+  const createActionId = options.createActionId ?? (() => randomBridgeId('action'));
+  const documentId = randomBridgeId('document');
   const timers = bridgeClock(options.runner ?? liveRunner);
   const listeners = new Set<() => void>();
   const terminalListeners = new Set<(terminal: WorkshopTavernMutationTerminal) => void>();
@@ -593,17 +584,19 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       });
     }
     pendingActions.set(actionId, pending);
+    let delivery: ActionDelivery | undefined;
     try {
       pending.timer = timers.deadline(WORKSHOP_TAVERN_OPERATION_TIMEOUT_MS, () => {
         onActionDeadline(actionId, pending, startedAt);
       });
-      const delivery = createDelivery(actionId, active);
+      delivery = createDelivery(actionId, active);
       if (delivery.transfer) {
         active.port.postMessage(delivery.message, delivery.transfer);
       } else {
         active.port.postMessage(delivery.message);
       }
     } catch (cause) {
+      delivery?.onNotDelivered?.();
       settlePending(actionId, pending, (current) => {
         current.reject(new WorkshopTavernBridgeTransportError(
           operation,
@@ -1355,7 +1348,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     },
     prepareApply(
       plan: WorkshopTavernApplyPlanV2,
-      registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1,
+      copyRegistrySnapshot: () => WorkshopTavernRegistrySnapshotTransferV1,
       artifacts: readonly WorkshopTavernArtifactTransferV1[],
     ): Promise<WorkshopTavernPreparedApplyV1> {
       return dispatchAction<WorkshopTavernPreparedApplyV1>(
@@ -1367,10 +1360,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
           reject,
         }),
         (actionId, active) => {
-          const registrySnapshotTransfer = {
-            descriptorBytes: Uint8Array.from(registrySnapshot.descriptorBytes),
-            indexBytes: Uint8Array.from(registrySnapshot.indexBytes),
-          };
+          const registrySnapshotTransfer = copyRegistrySnapshot();
           return {
             message: workshopTavernFrameMessageCodec.encode({
               source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
@@ -1399,6 +1389,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     applyPrepared(
       previewId: string,
       onState?: (state: WorkshopTavernApplyStateV1) => void,
+      openImportPort?: () => MessagePort,
     ): Promise<WorkshopTavernApplyResultV1> {
       return dispatchAction<WorkshopTavernApplyResultV1>(
         'apply',
@@ -1410,16 +1401,18 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
           admitted: false,
           ...(onState ? { onState } : {}),
         }),
-        (actionId, active) => ({
-          message: workshopTavernFrameMessageCodec.encode({
+        (actionId, active) => {
+          const message = workshopTavernFrameMessageCodec.encode({
             source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
             channelId: active.channelId,
             sessionNonce: active.sessionNonce,
             type: 'apply-prepared',
             actionId,
             previewId,
-          }),
-        }),
+          });
+          const port = openImportPort?.();
+          return port ? { message, transfer: [port], onNotDelivered: () => port.close() } : { message };
+        },
       );
     },
     cancelPrepared(): Promise<void> {

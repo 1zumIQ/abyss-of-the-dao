@@ -1,11 +1,14 @@
-import type { VerifiedRegistryIndex } from '@daoyuan/domain/registry/snapshot';
+import {
+  registryPackageById,
+  registryReleaseByVersion,
+  type VerifiedRegistryIndex,
+} from '@daoyuan/domain/registry/snapshot';
 
 /** Descriptor-bound Registry Index owned by one pinned preview session. */
 export type VerifiedPinnedRegistryIndexV1 = VerifiedRegistryIndex;
 
 type RegistryIndexCurrent = VerifiedRegistryIndex['current'];
 type RegistryPackage = RegistryIndexCurrent['packages'][number];
-type RegistryRelease = RegistryPackage['releases'][number];
 type RegistryCardManifest = RegistryIndexCurrent['cardManifests'][number];
 type RegistryComponent = RegistryCardManifest['components'][number];
 
@@ -23,6 +26,7 @@ export type PinnedRegistryLookupV1 = Readonly<{
   /** The last manifest that lists the component. */
   latestManifestWithComponent(componentId: string): RegistryCardManifest | undefined;
   component(manifest: RegistryCardManifest, componentId: string): RegistryComponent | undefined;
+  entry(manifest: RegistryCardManifest, entryId: string): RegistryCardManifest['entries'][number] | undefined;
 }>;
 
 function firstBy<Item>(
@@ -37,17 +41,26 @@ function firstBy<Item>(
   return byKey;
 }
 
+const manifestEntries = new WeakMap<RegistryCardManifest, ReadonlyMap<string, RegistryCardManifest['entries'][number]>>();
+
+/** A card binding, its installation plan and entry details share the pinned manifest. */
+export function cardManifestEntries(manifest: RegistryCardManifest) {
+  let entries = manifestEntries.get(manifest);
+  if (!entries) {
+    entries = firstBy(manifest.entries, (entry) => entry.entryId);
+    manifestEntries.set(manifest, entries);
+  }
+  return entries;
+}
+
 const pinnedRegistryLookups = new WeakMap<RegistryIndexCurrent, PinnedRegistryLookupV1>();
 
 /** The lookups of a verified index, built once per index. */
 export function pinnedRegistryLookupV1(
-  index: VerifiedPinnedRegistryIndexV1,
+  current: RegistryIndexCurrent,
 ): PinnedRegistryLookupV1 {
-  const current = index.current;
   const cached = pinnedRegistryLookups.get(current);
   if (cached !== undefined) return cached;
-  const packages = firstBy(current.packages, ({ packageId }) => packageId);
-  const releases = new Map<RegistryPackage, Map<string, RegistryRelease>>();
   const manifests = firstBy(current.cardManifests, ({ coreVersion }) => coreVersion);
   const components = new Map<RegistryCardManifest, Map<string, RegistryComponent>>();
   const latestManifests = new Map<string, RegistryCardManifest>();
@@ -55,18 +68,11 @@ export function pinnedRegistryLookupV1(
     for (const { id } of manifest.components) latestManifests.set(id, manifest);
   }
   const lookup: PinnedRegistryLookupV1 = Object.freeze({
-    registryPackage: (packageId: string) => packages.get(packageId),
-    release<Package extends RegistryPackage>(registryPackage: Package, version: string) {
-      let byVersion = releases.get(registryPackage);
-      if (byVersion === undefined) {
-        const releaseList: readonly RegistryRelease[] = registryPackage.releases;
-        byVersion = firstBy(releaseList, (release) => release.version);
-        releases.set(registryPackage, byVersion);
-      }
-      return byVersion.get(version) as Package['releases'][number] | undefined;
-    },
+    registryPackage: (packageId: string) => registryPackageById(current, packageId),
+    release: registryReleaseByVersion,
     manifest: (coreVersion: string) => manifests.get(coreVersion),
     latestManifestWithComponent: (componentId: string) => latestManifests.get(componentId),
+    entry: (manifest, entryId) => cardManifestEntries(manifest).get(entryId),
     component(manifest: RegistryCardManifest, componentId: string) {
       let byId = components.get(manifest);
       if (byId === undefined) {

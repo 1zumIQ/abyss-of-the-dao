@@ -1,4 +1,5 @@
 import { zodIssues } from '../../testing/zod-issues';
+import { indexReleaseImages } from './modal-entry-presentation';
 import { regexIndexRelease } from '../../testing/index-release';
 import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 
@@ -16,6 +17,7 @@ import {
   consumerReleaseEntryDetailPageSchemaV1,
   consumerReleaseStylePageSchemaV1,
   projectConsumerReleaseAssetPage,
+  projectOrderedReleaseAssets,
   projectConsumerReleaseContent,
   projectConsumerReleaseEntryDetailPage,
   projectConsumerReleaseEntryPage,
@@ -166,7 +168,7 @@ describe('consumer ReleaseDocument presentation', () => {
   it('cross-checks one exact release and returns only bounded presentation fields', () => {
     const current = fixture();
     const projection = projectConsumerReleaseContent(
-      contentBaseUrl,
+      projectOrderedReleaseAssets(contentBaseUrl, current.document),
       current.workshopPackage.releases[0],
       current.document,
     );
@@ -220,7 +222,7 @@ describe('consumer ReleaseDocument presentation', () => {
     };
 
     const overview = projectConsumerReleaseContent(
-      contentBaseUrl,
+      projectOrderedReleaseAssets(contentBaseUrl, scripted),
       current.workshopPackage.releases[0],
       scripted,
     );
@@ -240,7 +242,7 @@ describe('consumer ReleaseDocument presentation', () => {
     }
 
     const detail = projectConsumerReleaseEntryDetailPage(
-      contentBaseUrl,
+      indexReleaseImages(projectOrderedReleaseAssets(contentBaseUrl, scripted)),
       packageId,
       version,
       scripted,
@@ -339,7 +341,7 @@ describe('consumer ReleaseDocument presentation', () => {
     });
 
     const overview = projectConsumerReleaseContent(
-      contentBaseUrl,
+      projectOrderedReleaseAssets(contentBaseUrl, document),
       workshopPackage.releases[0],
       document,
     );
@@ -386,8 +388,9 @@ describe('consumer ReleaseDocument presentation', () => {
 
   it('keeps yanked content readable without creating any install field', () => {
     const current = fixture('yanked');
+    const assets = projectOrderedReleaseAssets(contentBaseUrl, current.document);
     const projection = projectConsumerReleaseContent(
-      contentBaseUrl,
+      assets,
       current.workshopPackage.releases[0],
       current.document,
     );
@@ -414,10 +417,9 @@ describe('consumer ReleaseDocument presentation', () => {
     ]);
 
     const secondAssetPage = projectConsumerReleaseAssetPage(
-      contentBaseUrl,
       packageId,
       version,
-      current.document,
+      projectOrderedReleaseAssets(contentBaseUrl, current.document),
       50,
     );
     expect(secondAssetPage).toMatchObject({
@@ -446,7 +448,7 @@ describe('consumer ReleaseDocument presentation', () => {
       },
     });
     const detail = projectConsumerReleaseEntryDetailPage(
-      contentBaseUrl,
+      indexReleaseImages(projectOrderedReleaseAssets(contentBaseUrl, detailDocument)),
       packageId,
       version,
       detailDocument,
@@ -609,7 +611,7 @@ describe('consumer ReleaseDocument presentation', () => {
 
     for (const selectedEntryId of [worldbookEntryId, characterEntryId]) {
       const detail = projectConsumerReleaseEntryDetailPage(
-        contentBaseUrl,
+        indexReleaseImages(projectOrderedReleaseAssets(contentBaseUrl, document)),
         packageId,
         version,
         document,
@@ -640,7 +642,7 @@ describe('consumer ReleaseDocument presentation', () => {
     }
 
     const modalDetail = projectConsumerReleaseEntryDetailPage(
-      contentBaseUrl,
+      indexReleaseImages(projectOrderedReleaseAssets(contentBaseUrl, document)),
       packageId,
       version,
       document,
@@ -671,7 +673,7 @@ describe('consumer ReleaseDocument presentation', () => {
       let pages = 0;
       for (;;) {
         const detail = projectConsumerReleaseEntryDetailPage(
-          contentBaseUrl,
+          indexReleaseImages(projectOrderedReleaseAssets(contentBaseUrl, document)),
           packageId,
           version,
           document,
@@ -727,7 +729,7 @@ describe('consumer ReleaseDocument presentation', () => {
   it('provides bounded raw README continuation pages without a server URL', () => {
     const current = fixture();
     const overview = projectConsumerReleaseContent(
-      contentBaseUrl,
+      projectOrderedReleaseAssets(contentBaseUrl, current.document),
       current.workshopPackage.releases[0],
       current.document,
     );
@@ -794,7 +796,7 @@ describe('consumer ReleaseDocument presentation', () => {
       .toThrow(expect.objectContaining({ code: 'REGISTRY_SNAPSHOT_LINKAGE_INVALID', reason: 'relations-mismatch' }));
 
     const projection = projectConsumerReleaseContent(
-      contentBaseUrl,
+      projectOrderedReleaseAssets(contentBaseUrl, current.document),
       current.workshopPackage.releases[0],
       current.document,
     );
@@ -838,22 +840,24 @@ describe('opening preset consumer projection', () => {
       ...workshopPackage,
       releases: workshopPackage.releases.map((release) => ({ ...release, counts: { ...release.counts, openingPresets: 2 } })),
     });
-    const overview = projectConsumerReleaseContent(contentBaseUrl, currentPackage.releases[0], document);
+    const assets = projectOrderedReleaseAssets(contentBaseUrl, document);
+    const images = indexReleaseImages(assets);
+    const overview = projectConsumerReleaseContent(assets, currentPackage.releases[0], document);
     expect(overview.openingPresets).toEqual([
       { entryId: otherId, displayName: '旧友', scope: 'partial' },
       { entryId: sharedId, displayName: '狐族开局', scope: 'complete' },
     ]);
     expect(JSON.stringify(overview)).not.toContain('失忆后');
-    const detail = projectConsumerReleaseEntryDetailPage(contentBaseUrl, packageId, version, document, sharedId, 0, 'opening-presets');
+    const detail = projectConsumerReleaseEntryDetailPage(images, packageId, version, document, sharedId, 0, 'opening-presets');
     expect(detail).toMatchObject({ presentation: 'opening-preset', preset: document.openingPresets[sharedId] });
-    expect(projectConsumerReleaseEntryDetailPage(contentBaseUrl, packageId, version, document, sharedId, 0)).toMatchObject({ presentation: 'source', kind: 'regex' });
-    expect(() => projectConsumerReleaseEntryDetailPage(contentBaseUrl, packageId, version, document, entryId(998), 0, 'opening-presets')).toThrow(ReleaseDocumentPresentationError);
-    expect(() => projectConsumerReleaseEntryDetailPage(contentBaseUrl, packageId, version, document, sharedId, 1, 'opening-presets')).toThrow(ReleaseDocumentPresentationError);
+    expect(projectConsumerReleaseEntryDetailPage(images, packageId, version, document, sharedId, 0)).toMatchObject({ presentation: 'source', kind: 'regex' });
+    expect(() => projectConsumerReleaseEntryDetailPage(images, packageId, version, document, entryId(998), 0, 'opening-presets')).toThrow(ReleaseDocumentPresentationError);
+    expect(() => projectConsumerReleaseEntryDetailPage(images, packageId, version, document, sharedId, 1, 'opening-presets')).toThrow(ReleaseDocumentPresentationError);
   });
 
   it('keeps historical v1 release documents readable without an opening section', () => {
     const { document, workshopPackage } = fixture();
-    expect(projectConsumerReleaseContent(contentBaseUrl, workshopPackage.releases[0], document).openingPresets).toEqual([]);
+    expect(projectConsumerReleaseContent(projectOrderedReleaseAssets(contentBaseUrl, document), workshopPackage.releases[0], document).openingPresets).toEqual([]);
   });
 });
 
@@ -869,7 +873,7 @@ describe('legal release inventories and opening search', () => {
       const release = { ...current.workshopPackage.releases[0], counts: { ...current.workshopPackage.releases[0].counts,
         worldbookEntries: 0, characterEntries: 0, regexEntries: 0, openingPresets: 1 } };
       assertReleaseDocumentMatchesIndexReleaseV1({ ...current.workshopPackage, releases: [release] }, version, document);
-      const overview = projectConsumerReleaseContent(contentBaseUrl, release, document);
+      const overview = projectConsumerReleaseContent(projectOrderedReleaseAssets(contentBaseUrl, document), release, document);
       expect(overview.entries).toEqual({ items: [], totalCount: 0, truncated: false });
       const page = projectConsumerReleaseEntryPage(packageId, version, document, 0);
       expect(page).toMatchObject({ items: [], totalCount: 0, nextOffset: null });
@@ -908,7 +912,7 @@ describe('legal release inventories and opening search', () => {
     const document = decodeReleaseDocumentWire({ ...current.document, styles, ordering: { ...current.document.ordering, styleOrder: Object.keys(styles) } });
     const release = { ...current.workshopPackage.releases[0], counts: { ...current.workshopPackage.releases[0].counts, styles: 4097 } };
     assertReleaseDocumentMatchesIndexReleaseV1({ ...current.workshopPackage, releases: [release] }, version, document);
-    expect(projectConsumerReleaseContent(contentBaseUrl, release, document).styles).toMatchObject({ totalCount: 4097, truncated: true });
+    expect(projectConsumerReleaseContent(projectOrderedReleaseAssets(contentBaseUrl, document), release, document).styles).toMatchObject({ totalCount: 4097, truncated: true });
     const page = projectConsumerReleaseStylePage(packageId, version, document, 4096);
     expect(page).toMatchObject({ totalCount: 4097, nextOffset: null, items: [{ path: 'assets/s4096.css', ordinal: 4096, byteLength: 0 }] });
     expect(() => projectConsumerReleaseStylePage(packageId, version, document, 4098)).toThrow(ReleaseDocumentPresentationError);

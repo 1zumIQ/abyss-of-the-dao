@@ -3,7 +3,7 @@ import {
   runRuleset,
   type Ruleset,
 } from '@daoyuan/rule-engine/engine';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { assertStrictJson } from '@daoyuan/schema/canonical-json';
 
 import { CryptoOperationError } from '@daoyuan/crypto/errors';
 
@@ -16,15 +16,16 @@ import {
 } from '@daoyuan/domain/tavern';
 import { registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry/authority';
 import {
+  workshopDymodManifestWireSchema,
   workshopDymodPublicKeyRegistryEnvelopeSchemaV1,
   workshopReleaseDocumentPersistedSchema,
   normalizeWorkshopReleaseDocument,
   type WorkshopDymodPublicKeyRegistryEnvelopeV1,
-  type WorkshopReleaseDocument,
 } from '@daoyuan/domain/dymod/contracts';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
+import { readDymodZip } from '../dymod-archive/zip/read';
 import {
   WorkshopDymodVerificationError,
   workshopDymodVerificationFailure,
@@ -35,7 +36,6 @@ import {
   manifestSignatureRuleset,
   planInventoryRuleset,
   registryDescriptorRuleset,
-  registryIndexRuleset,
   registryMembershipRuleset,
   releaseBytesRuleset,
   releaseIdentityRuleset,
@@ -45,16 +45,14 @@ import {
 } from './rules';
 import {
   createPlanSelections,
-  createVerifiedRegistrySnapshot,
+  createVerifiedRegistryAuthority,
   createVerifiedReleaseEntries,
   decodeArchiveContents,
   decodeCanonicalJson,
   decodeRegistryIndex,
-  decodeRegistryPackages,
-  indexMemberships,
-  readArchive,
+  selectRegistryMemberships,
   releaseKey,
-  type RegistryReleaseMembership,
+  type WorkshopDymodVerifiedRegistryRelease,
   type WorkshopDymodTransportVerifier,
   type WorkshopDymodTransportVerifierOptions,
   type WorkshopDymodVerifiedReleaseMaterial,
@@ -105,23 +103,24 @@ function requireRules<Input>(
  * the signed contents. It returns the decoded document for caller rules.
  */
 const verifyReleaseBytes = Effect.fn('rules.verify-release-bytes')(function* (
-  membership: RegistryReleaseMembership,
+  release: WorkshopDymodVerifiedRegistryRelease,
   transfer: WorkshopTavernArtifactTransferV1,
   registry: WorkshopDymodPublicKeyRegistryEnvelopeV1,
-): Effect.fn.Return<Readonly<{
-  document: WorkshopReleaseDocument;
-  material: WorkshopDymodVerifiedReleaseMaterial;
-}>, unknown> {
-  yield* requireRules(releaseBytesRuleset, { membership, transfer });
+  selection?: WorkshopTavernVerifiedPlanSelection,
+): Effect.fn.Return<WorkshopDymodVerifiedReleaseMaterial, unknown> {
+  yield* requireRules(releaseBytesRuleset, { release, transfer });
   const document = normalizeWorkshopReleaseDocument(decodeCanonicalJson(
     transfer.releaseDocumentBytes,
     workshopReleaseDocumentPersistedSchema,
   ));
-  yield* requireRules(releaseIdentityRuleset, { document, membership });
+  yield* requireRules(releaseIdentityRuleset, { document, release });
 
   // Bounded ZIP decoding supplies untrusted bytes. No content interpretation
   // or signed material escapes this stage until its manifest signature passes.
-  const archive = yield* portStep(() => readArchive(transfer.artifactBytes));
+  const archive = yield* readDymodZip(
+    Uint8Array.from(transfer.artifactBytes),
+    (bytes) => decodeCanonicalJson(bytes, workshopDymodManifestWireSchema),
+  );
   yield* requireRules(manifestSignatureRuleset, {
     manifest: archive.manifest,
     registry,
@@ -133,29 +132,15 @@ const verifyReleaseBytes = Effect.fn('rules.verify-release-bytes')(function* (
     manifest: archive.manifest,
     ...contents,
   });
-  return Object.freeze({
-    document,
-    material: Object.freeze({
-      release: membership.release,
-      package: document.package,
-      entries: createVerifiedReleaseEntries(document),
-    }),
-  });
-});
-
-const verifyArtifact = Effect.fn('rules.verify-artifact')(function* (
-  selection: WorkshopTavernVerifiedPlanSelection,
-  membership: RegistryReleaseMembership,
-  transfer: WorkshopTavernArtifactTransferV1,
-  registry: WorkshopDymodPublicKeyRegistryEnvelopeV1,
-): Effect.fn.Return<WorkshopDymodVerifiedReleaseMaterial, unknown> {
-  const { document, material } = yield* verifyReleaseBytes(membership, transfer, registry);
-  yield* requireRules(planInventoryRuleset, { selection, document });
-  return material;
+  const entries = createVerifiedReleaseEntries(document);
+  if (selection) {
+    yield* requireRules(planInventoryRuleset, { selection, contentVersion: document.contentVersion, entries });
+  }
+  return Object.freeze({ release, package: document.package, entries });
 });
 
 function parsePublicKeyRegistry(input: unknown): WorkshopDymodPublicKeyRegistryEnvelopeV1 {
-  requireCanonicalJson(input);
+  assertStrictJson(input);
   return workshopDymodPublicKeyRegistryEnvelopeSchemaV1.parse(input);
 }
 
@@ -181,15 +166,7 @@ export function verifyWorkshopDymodRelease(
   return runPromise(Effect.gen(function* () {
     const registry = parsePublicKeyRegistry(publicKeyRegistryInput);
     const transfer = workshopTavernArtifactTransferSchemaV1.parse(rawInput);
-    const membership: RegistryReleaseMembership = Object.freeze({
-      release: transfer.release,
-      releaseDocument: Object.freeze({
-        sha256: transfer.release.releaseDocumentSha256,
-        byteLength: transfer.releaseDocumentBytes.byteLength,
-        mediaType: 'application/json' as const,
-      }),
-    });
-    return (yield* verifyReleaseBytes(membership, transfer, registry)).material;
+    return yield* verifyReleaseBytes(transfer.release, transfer, registry);
   }).pipe(
     Effect.catchDefect(Effect.fail),
     Effect.mapError((error) => verificationFailure(error, 'artifacts')),
@@ -207,73 +184,64 @@ export function createWorkshopDymodTransportVerifier(
   options: WorkshopDymodTransportVerifierOptions = {},
 ): WorkshopDymodTransportVerifier {
   const now = options.now ?? Date.now;
-  return Object.freeze({
-    verify(rawInput) {
-      let stage: WorkshopDymodVerificationStage = 'registry-snapshot';
-      return runPromise(Effect.gen(function* () {
-        const plan = workshopTavernApplyPlanSchemaV2.parse(rawInput.plan);
-        const registrySnapshot =
-          workshopTavernRegistrySnapshotTransferSchemaV1.parse(
-            rawInput.registrySnapshot,
-          );
-        const registry = parsePublicKeyRegistry(publicKeyRegistryInput);
-        const descriptor = decodeCanonicalJson(
-          registrySnapshot.descriptorBytes,
-          registrySnapshotDescriptorWireSchemaV1,
-          stage,
-        );
-        yield* requireRules(registryDescriptorRuleset, {
-          descriptor,
-          registry,
-          plan,
-          transfer: registrySnapshot,
-          observedAtEpochMilliseconds: now(),
-        }, stage);
-        const index = decodeRegistryIndex(registrySnapshot.indexBytes);
-        yield* requireRules(registryIndexRuleset, index, stage);
-        const packages = decodeRegistryPackages(index);
-        const memberships = indexMemberships(packages);
-        yield* requireRules(registryMembershipRuleset, {
-          packages,
-          memberships,
-          evidence: plan.evidence,
-        }, stage);
-        const verifiedRegistry = createVerifiedRegistrySnapshot(
-          descriptor,
-          plan.evidence,
-          memberships,
-        );
+  type Input = Parameters<WorkshopDymodTransportVerifier['verify']>[0];
+  const verify = (
+    readProof: () => Pick<Input, 'plan' | 'registrySnapshot'>,
+    readArtifacts: () => Input['artifacts'],
+  ) => Effect.suspend(() => {
+    let stage: WorkshopDymodVerificationStage = 'registry-snapshot';
+    return Effect.gen(function* () {
+      const { plan, registrySnapshot } = readProof();
+      const registry = parsePublicKeyRegistry(publicKeyRegistryInput);
+      const descriptor = decodeCanonicalJson(
+        registrySnapshot.descriptorBytes,
+        registrySnapshotDescriptorWireSchemaV1,
+        stage,
+      );
+      yield* requireRules(registryDescriptorRuleset, {
+        descriptor,
+        registry,
+        plan,
+        transfer: registrySnapshot,
+        observedAtEpochMilliseconds: now(),
+      }, stage);
+      const index = decodeRegistryIndex(registrySnapshot.indexBytes);
+      const selections = createPlanSelections(plan);
+      const memberships = selectRegistryMemberships(index, selections);
+      yield* requireRules(registryMembershipRuleset, { memberships, evidence: plan.evidence }, stage);
 
-        // This boundary also applies when preservation/removal needs no artifact.
-        stage = 'artifacts';
-        const artifacts = workshopTavernArtifactTransfersSchemaV1.parse(
-          rawInput.artifacts,
-        );
-        const selections = createPlanSelections(plan);
-        yield* requireRules(transferSelectionRuleset, {
-          plan,
-          selections,
-          memberships: verifiedRegistry.memberships,
-          artifacts,
-        });
-        const materials: WorkshopDymodVerifiedReleaseMaterial[] = [];
-        for (const artifact of artifacts) {
-          const key = releaseKey(artifact.release);
-          materials.push(yield* verifyArtifact(
-            selections.get(key)!,
-            verifiedRegistry.memberships.get(key)!,
-            artifact,
-            registry,
-          ));
-        }
-        return Object.freeze({
-          registry: verifiedRegistry.authority,
-          materials: Object.freeze(materials),
-        });
-      }).pipe(
-        Effect.catchDefect(Effect.fail),
-        Effect.mapError((error) => verificationFailure(error, stage)),
-      ));
+      // This boundary also applies when preservation/removal needs no artifact.
+      stage = 'artifacts';
+      const artifacts = readArtifacts();
+      yield* requireRules(transferSelectionRuleset, { memberships, artifacts });
+      const materials: WorkshopDymodVerifiedReleaseMaterial[] = [];
+      for (const artifact of artifacts) {
+        const key = releaseKey(artifact.release);
+        materials.push(yield* verifyReleaseBytes(
+          memberships.get(key)!.release,
+          artifact,
+          registry,
+          selections.get(key),
+        ));
+      }
+      return Object.freeze({
+        registry: createVerifiedRegistryAuthority(descriptor, plan.evidence, memberships),
+        materials: Object.freeze(materials),
+      });
+    }).pipe(
+      Effect.catchDefect(Effect.fail),
+      Effect.mapError((error) => verificationFailure(error, stage)),
+    );
+  });
+  return Object.freeze({
+    verify(input) {
+      return runPromise(verify(() => ({
+        plan: workshopTavernApplyPlanSchemaV2.parse(input.plan),
+        registrySnapshot: workshopTavernRegistrySnapshotTransferSchemaV1.parse(input.registrySnapshot),
+      }), () => workshopTavernArtifactTransfersSchemaV1.parse(input.artifacts)));
+    },
+    verifyDecoded(input) {
+      return verify(() => input, () => input.artifacts);
     },
   });
 }

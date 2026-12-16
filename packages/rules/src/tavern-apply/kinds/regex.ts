@@ -2,10 +2,7 @@ import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 
 import type { WorkshopDymodRegexEntryV1 } from '@daoyuan/domain/dymod/contracts';
 import { projectWorkshopDymodRegexToTavernV2 } from '@daoyuan/rules/tavern-projection';
-import {
-  workshopTavernObservedRegexSchemaV1,
-  type WorkshopTavernObservedRegexV1,
-} from '@daoyuan/domain/tavern';
+import type { WorkshopTavernObservedRegexV1 } from '@daoyuan/domain/tavern';
 
 import type { WorkshopEntryKind } from '@daoyuan/domain/entry-content/kinds';
 
@@ -22,25 +19,15 @@ export function matchesWorkshopTavernSignedMarkerRegexV1(
 ): boolean {
   return canonicalJsonEquals(
     candidate,
-    workshopTavernObservedRegexSchemaV1.parse({
-      ...projectWorkshopDymodRegexToTavernV2(
-        signed,
-        marker,
-        candidate.id,
-        candidate.enabled,
-      ),
-    }),
+    projectWorkshopDymodRegexToTavernV2(signed, marker, candidate.id, candidate.enabled),
   );
 }
 
 export const regexTavernApplyKind: RulesTavernApplyKind<'regex'> = {
   markerSource(input, marker) {
-    const matches = input.observedRegexes.filter(
-      ({ scriptName }) => scriptName === marker,
-    );
-    if (matches.length === 0) return markerSourceRejected('marker-source-absent');
-    if (matches.length > 1) return markerSourceRejected('marker-source-ambiguous');
-    const regex = matches[0]!;
+    const regex = input.regexByMarker(marker);
+    if (regex === undefined) return markerSourceRejected('marker-source-absent');
+    if (regex === null) return markerSourceRejected('marker-source-ambiguous');
     return matchesWorkshopTavernSignedMarkerRegexV1(regex, marker, input.signed.content)
       ? Object.freeze({ status: 'exact', kind: 'regex', regex })
       : markerSourceRejected('marker-source-not-signed');

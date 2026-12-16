@@ -14,7 +14,6 @@ import {
 } from '../../domain';
 import {
   entryKey,
-  nextFreeUid,
   targetMaterializationFailure,
 } from '../support';
 import type { LedgerInventoryEntry, TavernRuntimeEntryKind, TavernRuntimeKind } from './behavior';
@@ -43,8 +42,8 @@ function exactReusableEntityMetadata(
 export function entityTavernRuntimeKind(): TavernRuntimeEntryKind<WorkshopEntityEntryKind> {
   return {
     scope: 'worldbook',
-    ledgerSource({ capture, managedEntries, claimedWorldbookEntries, worldbookEntries }, { pkg, entry, identity }) {
-      const current = managedEntries.worldbooks.get(
+    ledgerSource({ capture, claimedWorldbookEntries, worldbookEntries }, { pkg, entry, identity }) {
+      const current = capture.inventory?.worldbookClaims.get(
         entryKey(pkg.release.packageId, entry.entryId),
       ) ?? null;
       if (current === null || current.enabled !== entry.enabled) {
@@ -62,15 +61,14 @@ export function entityTavernRuntimeKind(): TavernRuntimeEntryKind<WorkshopEntity
       claimedWorldbookEntries.add(physicalKey);
       worldbookEntries.push({ identity, entry: current });
     },
-    markerSource(context, { pkg, verified, entry, signed, identity }) {
-      const { capture, managedWorldbookEntries, claimedWorldbookEntries, worldbookEntries } = context;
+    markerSource(context, { pkg, material, entry, signed, identity }) {
+      const { capture, markers, claimedWorldbookEntries, worldbookEntries } = context;
       const result = resolveWorkshopTavernMarkerSourceEntryV1({
         release: pkg.release,
-        package: verified.material.package,
+        package: material.package,
         entryId: entry.entryId,
         signed,
-        observedRegexes: capture.state.regexes,
-        observedWorldbookEntries: managedWorldbookEntries,
+        ...markers,
       });
       const current = result.status === 'exact' && result.kind === 'worldbook'
         ? result.entry
@@ -101,7 +99,7 @@ export function entityTavernRuntimeKind(): TavernRuntimeEntryKind<WorkshopEntity
       };
     },
     target(context, { pkg, packageDisplayName, entry, identity, sourceKey, sourceInventoryEntry, signed }) {
-      const { sourceWorldbooks, usedUids, worldbookEntries } = context;
+      const { sourceWorldbooks, allocateUid, worldbookEntries } = context;
       const current = sourceWorldbooks.get(sourceKey)?.entry ?? null;
       if (
         entry.body.mode === 'preserve-current'
@@ -136,7 +134,7 @@ export function entityTavernRuntimeKind(): TavernRuntimeEntryKind<WorkshopEntity
       const injection = signed === undefined
         ? (reusableMetadata?.kind === 'character' ? reusableMetadata.injection : undefined)
         : (signed.kind === 'character' ? signed.content.injection : undefined);
-      const uid = current?.uid ?? nextFreeUid(usedUids);
+      const uid = current?.uid ?? allocateUid();
       const entryIdentity = workshopTavernEntryIdentityCodec.encode({
         ...identity,
         kind: entry.kind,

@@ -94,7 +94,7 @@ type WorkshopPreviewRegistryBytesV1 = Readonly<z.infer<
 
 export type WorkshopTavernApplyPlanDraftV1 = Readonly<{
   workerResponse: WorkshopTavernApplyPlanWorkerResponse;
-  registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1;
+  copyRegistrySnapshot: () => WorkshopTavernRegistrySnapshotTransferV1;
 }>;
 
 /** Public Registry transport only. Implementations must never accept local state. */
@@ -698,6 +698,7 @@ export class WorkshopPreviewSession {
 
   importTavernSnapshot(
     snapshot: Readonly<{ snapshotId: string; snapshotBytes: Uint8Array }>,
+    onImported?: () => void,
   ): Promise<WorkshopPreviewWorkerViewState> {
     return runPromise(Effect.suspend(() => {
       const importGeneration = this.#supersedePendingCardImports();
@@ -710,6 +711,8 @@ export class WorkshopPreviewSession {
           snapshotId: snapshot.snapshotId,
           snapshotBytes: snapshot.snapshotBytes,
         });
+        // Release chat repaint before release-document downloads and proposal solving.
+        onImported?.();
         return yield* this.#reconcileImport(importGeneration, state, (next) => {
           stage = next;
         });
@@ -875,7 +878,7 @@ export class WorkshopPreviewSession {
       }
       return Object.freeze({
         workerResponse,
-        registrySnapshot: Object.freeze({
+        copyRegistrySnapshot: () => Object.freeze({
           descriptorBytes: Uint8Array.from(registrySnapshot.descriptorBytes),
           indexBytes: Uint8Array.from(registrySnapshot.indexBytes),
         }),

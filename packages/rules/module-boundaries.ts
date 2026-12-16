@@ -20,6 +20,8 @@ export default {
     },
   ],
   privateAreas: [
+    // The server archive verifier and the browser transport use the same strict ZIP reader.
+    { id: 'rules.dymod-archive.zip', sourceRoot: 'packages/rules/src/dymod-archive/zip', runtimeKind: 'browser-safe' },
     // Per-kind content validation, installability and publication constraints.
     { id: 'rules.entry.kinds', sourceRoot: 'packages/rules/src/entry/kinds', runtimeKind: 'browser-safe' },
     // Per-kind Tavern projection and installability.
@@ -84,7 +86,9 @@ export default {
       'rules.tavern-projection.kinds',
     ],
     'rules.tavern-projection.kinds': ['domain.tavern'],
+    'rules.dymod-archive.zip': ['domain.dymod', 'effect-kit.ports'],
     'rules.transport': [
+      'rules.dymod-archive.zip',
       'effect-kit.ports',
       'effect-kit.run',
       'content.workshop-identity',
@@ -94,7 +98,6 @@ export default {
       'domain.dymod',
       'domain.entry-content',
       'domain.entry-content.facts',
-      'domain.normalized-image',
       'domain.registry',
       'domain.registry-limits',
       'domain.tavern',
@@ -103,6 +106,7 @@ export default {
       'schema.canonical-json',
     ],
     'rules.dymod-archive': [
+      'rules.dymod-archive.zip',
       'effect-kit.ports',
       'effect-kit.run',
       'content.workshop-identity',

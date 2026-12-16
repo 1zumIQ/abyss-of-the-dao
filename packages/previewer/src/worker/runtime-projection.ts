@@ -1,16 +1,14 @@
 import type { LocalPreviewActualStateV1 } from '@daoyuan/previewer/domain/actual-state';
-import type { LocalCardManifestBindingV1 } from '@daoyuan/previewer/domain/card-manifest-binding';
-import type { LocalSnapshotV1 } from '@daoyuan/previewer/domain/local-snapshot';
 import {
   projectLocalPreviewPackageContentInventoryV1,
+  type LocalPreviewPackageContentInventoryV1,
   type LocalPreviewPackageContentStateV1,
 } from '@daoyuan/previewer/domain/package-release-content';
 import type { LocalPreviewProposalStateV1 } from '@daoyuan/previewer/domain/proposal';
-import type { HydratedReleaseDocumentClosureV1 } from '@daoyuan/previewer/domain/release-document-closure';
 import {
   createEmptyLocalPreviewProjectionV1,
   createLocalPreviewEffectiveProposalStateV1,
-  createLocalPreviewInteractionNodeV1,
+  createLocalPreviewInteractionReader,
   createLocalPreviewProjectionV1,
   localPreviewProjectionSchemaV1,
   type LocalPreviewInteractionNodeV1,
@@ -22,31 +20,28 @@ import {
   type WorkshopPreviewPackageIntentDirection,
   type WorkshopPreviewWorkerViewState,
 } from './protocol';
+import { preflightTavernApplyPlan, type WorkshopTavernApplyState } from './runtime-tavern-apply';
 import type { WorkshopPreviewPackageIntent } from './runtime-package-intents';
-import type { WorkshopPreviewRegistryState } from './runtime-registry';
 
 /** The Worker state a projection reads, at projection time. */
-export type WorkshopPreviewProjectionState = Readonly<{
-  registry: WorkshopPreviewRegistryState | null;
-  snapshot: LocalSnapshotV1 | null;
+export type WorkshopPreviewProjectionState = WorkshopTavernApplyState & Readonly<{
   actualState: LocalPreviewActualStateV1 | null;
-  proposalState: LocalPreviewProposalStateV1 | null;
-  evidenceClosure: HydratedReleaseDocumentClosureV1 | null;
-  packageContent: ReadonlyMap<string, LocalPreviewPackageContentStateV1>;
   packageIntents: ReadonlyMap<string, WorkshopPreviewPackageIntent>;
-  latestRevision: number;
-  readOnly: boolean;
-  preflightTavernApplyPlan: NonNullable<Parameters<typeof createLocalPreviewProjectionV1>[0]['preflightTavernApplyPlan']>;
-  /** The other Worker values the Tavern apply preflight reads. */
-  preflightSource: readonly unknown[];
 }>;
 
+// Unchanged immutable workspaces share their bounded inventory across projections and undo.
+const inventories = new WeakMap<LocalPreviewPackageContentStateV1, LocalPreviewPackageContentInventoryV1>();
+
 function createProjectionInput(state: WorkshopPreviewProjectionState) {
-  const packageContent = new Map(
-    [...state.packageContent].map(([key, content]) => (
-      [key, projectLocalPreviewPackageContentInventoryV1(content)] as const
-    )),
-  );
+  const packageContent = new Map<string, LocalPreviewPackageContentInventoryV1>();
+  for (const [key, content] of state.packageContent) {
+    let inventory = inventories.get(content);
+    if (!inventory) {
+      inventory = projectLocalPreviewPackageContentInventoryV1(content);
+      inventories.set(content, inventory);
+    }
+    packageContent.set(key, inventory);
+  }
   return {
     registryIndex: state.registry?.index ?? null,
     actual: state.actualState,
@@ -63,7 +58,6 @@ function createProjectionInput(state: WorkshopPreviewProjectionState) {
           ({ packageId }) => packageId,
         ) ?? [])
       : null,
-    preflightTavernApplyPlan: () => state.preflightTavernApplyPlan(),
     missingActualReason: state.snapshot !== null && state.registry === null
       ? 'network-incomplete'
       : 'pending-card-context',
@@ -91,7 +85,8 @@ function projectionSource(state: WorkshopPreviewProjectionState): readonly unkno
     state.evidenceClosure,
     state.latestRevision,
     state.readOnly,
-    ...state.preflightSource,
+    state.recognition,
+    state.binding,
   ];
   for (const map of [state.packageContent, state.packageIntents]) {
     source.push(map.size);
@@ -113,11 +108,13 @@ function sameSource(left: readonly unknown[], right: readonly unknown[]): boolea
  */
 export class WorkshopPreviewProjectionMemo {
   #source: readonly unknown[] = [];
+  #readNode: ReturnType<typeof createLocalPreviewInteractionReader> | null = null;
   #projected: Readonly<{
     input: WorkshopPreviewProjectionInput;
     projection: LocalPreviewProjectionV1;
+    effectiveState: LocalPreviewProposalStateV1;
+    draft: ReturnType<typeof preflightTavernApplyPlan>['draft'];
   }> | null = null;
-  #effectiveState: LocalPreviewProposalStateV1 | null = null;
 
   #project(state: WorkshopPreviewProjectionState) {
     const source = projectionSource(state);
@@ -125,14 +122,31 @@ export class WorkshopPreviewProjectionMemo {
       return this.#projected;
     }
     const input = createProjectionInput(state);
-    const projected = Object.freeze({
-      input,
-      projection: createLocalPreviewProjectionV1(input),
-    });
+    const effective = createLocalPreviewEffectiveProposalStateV1(input);
+    let draft: ReturnType<typeof preflightTavernApplyPlan>['draft'] = null;
+    const projection = createLocalPreviewProjectionV1({
+      ...input,
+      preflightTavernApplyPlan(capability) {
+        const result = preflightTavernApplyPlan(state, capability);
+        draft = result.draft;
+        return result.rejection;
+      },
+    }, effective);
+    const projected = { input, projection, effectiveState: effective.state, draft };
+    this.#readNode = null;
     this.#source = source;
     this.#projected = projected;
-    this.#effectiveState = null;
     return projected;
+  }
+
+  clear(): void {
+    this.#readNode = null;
+    this.#source = [];
+    this.#projected = null;
+  }
+
+  draft(state: WorkshopPreviewProjectionState) {
+    return this.#project(state).draft;
   }
 
   projection(state: WorkshopPreviewProjectionState): LocalPreviewProjectionV1 {
@@ -145,16 +159,16 @@ export class WorkshopPreviewProjectionMemo {
     kind: LocalPreviewInteractionNodeV1['kind'],
     ownerId: string,
   ): LocalPreviewInteractionNodeV1 | null {
-    const { input, projection } = this.#project(state);
-    this.#effectiveState ??= createLocalPreviewEffectiveProposalStateV1(input);
-    return createLocalPreviewInteractionNodeV1({
-      state: this.#effectiveState,
+    const { input, projection, effectiveState } = this.#project(state);
+    this.#readNode ??= createLocalPreviewInteractionReader({
+      state: effectiveState,
       graph: projection.graph,
       packageContent: input.packageContent,
       closure: input.closure,
       registryIndex: input.registryIndex,
       readOnly: state.readOnly,
-    }, kind, ownerId);
+    });
+    return this.#readNode(kind, ownerId);
   }
 }
 
@@ -164,7 +178,6 @@ export class WorkshopPreviewProjectionMemo {
  */
 export function createWorkshopPreviewViewState(
   state: WorkshopPreviewProjectionState & Readonly<{
-    binding: LocalCardManifestBindingV1 | null;
     registryAttempted: boolean;
     baseline: number;
     undoDepth: number;

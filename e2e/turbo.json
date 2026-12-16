@@ -206,6 +206,7 @@
       "dependsOn": [
         "@daoyuan/applause#sources",
         "@daoyuan/auth#sources",
+        "@daoyuan/cache#sources",
         "@daoyuan/config#sources",
         "@daoyuan/content#sources",
         "@daoyuan/crypto#sources",

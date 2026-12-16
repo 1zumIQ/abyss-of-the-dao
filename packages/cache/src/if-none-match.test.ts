@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { matchesIfNoneMatch } from './if-none-match';
+import { matchesIfNoneMatch } from '@daoyuan/cache/if-none-match';
 
 describe('If-None-Match weak comparison', () => {
   it('matches when any listed entity-tag matches the current one', () => {

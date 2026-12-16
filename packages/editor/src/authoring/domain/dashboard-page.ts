@@ -26,6 +26,29 @@ export type WorkshopAuthoringDashboardQueryV1 = z.infer<typeof workshopAuthoring
 
 export const DEFAULT_AUTHORING_DASHBOARD_QUERY = workshopAuthoringDashboardQuerySchemaV1.parse({});
 
+/** Every field of a Dashboard request, in the order its cache key and HTTP parameters list them. */
+export const AUTHORING_DASHBOARD_QUERY_FIELDS = Object.freeze([
+  'ownership', 'query', 'type', 'stage', 'sort', 'stat', 'offset', 'limit',
+] as const satisfies readonly (keyof WorkshopAuthoringDashboardQueryV1)[]);
+
+/**
+ * The request for a query whose search text is still as typed: the text is normalized as the server
+ * parses it, so equivalent searches share one cache entry and read.
+ */
+export function normalizeAuthoringDashboardQuery(
+  query: WorkshopAuthoringDashboardQueryV1,
+): WorkshopAuthoringDashboardQueryV1 {
+  const text = workshopAuthoringDashboardQuerySchemaV1.shape.query.parse(query.query);
+  return text === query.query ? query : { ...query, query: text };
+}
+
+export function sameAuthoringDashboardQuery(
+  left: WorkshopAuthoringDashboardQueryV1,
+  right: WorkshopAuthoringDashboardQueryV1,
+): boolean {
+  return AUTHORING_DASHBOARD_QUERY_FIELDS.every((field) => left[field] === right[field]);
+}
+
 /** Paged Dashboard read contract. */
 export const workshopAuthoringDashboardPageSchemaV1 = workshopAuthoringDashboardSchemaV1.extend({
   query: workshopAuthoringDashboardQuerySchemaV1,

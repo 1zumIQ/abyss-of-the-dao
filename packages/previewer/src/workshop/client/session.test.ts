@@ -531,15 +531,19 @@ describe('Workshop preview client session', () => {
       await nextMicrotask();
       fake.emit(responseFor(fake.requests[0]!));
       await started;
+      const imported = vi.fn();
       const outcome = session.importTavernSnapshot({
         snapshotId: 'snapshot_profile_limit',
         snapshotBytes: new Uint8Array([1]),
-      }).catch((error: unknown) => error);
+      }, imported).catch((error: unknown) => error);
       await vi.waitFor(() => expect(fake.requests[1]?.kind).toBe('import-tavern-snapshot'));
+      expect(imported).not.toHaveBeenCalled();
       fake.emit(responseFor(fake.requests[1]!));
       await vi.waitFor(() => expect(
         fake.requests[2]?.kind,
       ).toBe('prepare-actual-release-documents'));
+      // A slow or failed release download must not delay repaint of the verified chat.
+      expect(imported).toHaveBeenCalledOnce();
       const request = fake.requests[2]!;
       fake.emit({ kind: 'release-document-fetch-plan', sessionRevision: request.sessionRevision,
         actionId: request.actionId, requestId: request.actionId, resources: [] });
@@ -1043,29 +1047,29 @@ describe('Workshop preview client session', () => {
     const firstPending = session.createTavernApplyPlan('snapshot-test');
     await vi.waitFor(() => expect(fake.tavernApplyRequests).toHaveLength(1));
     fake.emitTavernApply(tavernApplyResponseFor(fake.tavernApplyRequests[0]!));
-    const first = await firstPending;
+    const first = (await firstPending).copyRegistrySnapshot();
 
-    expect(first.registrySnapshot).toEqual({
+    expect(first).toEqual({
       descriptorBytes: new Uint8Array([1, 2]),
       indexBytes: new Uint8Array([3, 4]),
     });
-    first.registrySnapshot.descriptorBytes.fill(92);
-    first.registrySnapshot.indexBytes.fill(93);
+    first.descriptorBytes.fill(92);
+    first.indexBytes.fill(93);
 
     const secondPending = session.createTavernApplyPlan('snapshot-test');
     await vi.waitFor(() => expect(fake.tavernApplyRequests).toHaveLength(2));
     fake.emitTavernApply(tavernApplyResponseFor(fake.tavernApplyRequests[1]!));
-    const second = await secondPending;
+    const second = (await secondPending).copyRegistrySnapshot();
 
-    expect(second.registrySnapshot).toEqual({
+    expect(second).toEqual({
       descriptorBytes: new Uint8Array([1, 2]),
       indexBytes: new Uint8Array([3, 4]),
     });
-    expect(second.registrySnapshot.descriptorBytes).not.toBe(
-      first.registrySnapshot.descriptorBytes,
+    expect(second.descriptorBytes).not.toBe(
+      first.descriptorBytes,
     );
-    expect(second.registrySnapshot.indexBytes).not.toBe(
-      first.registrySnapshot.indexBytes,
+    expect(second.indexBytes).not.toBe(
+      first.indexBytes,
     );
   });
 

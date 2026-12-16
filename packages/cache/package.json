@@ -4,6 +4,9 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./live-stats": "./src/live-stats.ts",
+    "./if-none-match": "./src/if-none-match.ts",
+    "./stats-response": "./src/stats-response.ts",
     "./contracts": "./src/contracts.ts",
     "./cloudflare": "./src/cloudflare.ts"
   },

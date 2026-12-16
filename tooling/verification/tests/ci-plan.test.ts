@@ -16,6 +16,7 @@ import {
 import { dryRunGroups, fullRunners, fullWorkloads, remainingWork, requestedTasks, selectedWorkloads, turboArgs } from '../ci-plan/full.ts';
 import { wikiSuites } from '../../../e2e/fixtures/wiki-suites';
 import {
+  checkPlanLimits,
   defaultWeight,
   integrityChecks,
   missedTasks,
@@ -429,6 +430,15 @@ describe('Check workflow plan', () => {
     ['pnpm-lock.yaml', true, true],
   ] as const)('selects integrity checks for %s', (file, database, wasm) => {
     expect(integrityChecks(['README.md', file])).toEqual({ database, wasm });
+  });
+
+  it('splits a medium Fast workload but keeps the smaller follow-up in one job', () => {
+    // The two hosted checks on PR #1233 carried total weights of 159 and 65.
+    const tasks = (weights: number[]) => weights.map((weight, i): MissedTask => ({
+      taskId: `workspace-${i}#test:unit`, stage: 'test', weight,
+    }));
+    expect(planShards(tasks([60, 34, 30, 20, 15]), checkPlanLimits)).toHaveLength(2);
+    expect(planShards(tasks([30, 20, 15]), checkPlanLimits)).toHaveLength(1);
   });
 
   it('puts every missed task in exactly one shard, under its own stage', () => {

@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 type Run = {
   id: number;
   event: string;
+  repository?: { private: boolean };
   head_sha: string;
   created_at: string;
   run_started_at: string;
@@ -17,8 +18,8 @@ type Job = Step & {
   steps: Step[];
 };
 
-// https://usejog.com/docs/pricing/ — USD per minute before credits.
-const rates = new Map([['jog', 0.0012], ['jog-4vcpu', 0.0024]]);
+// Historical Jog runs used these USD rates per minute before credits.
+const legacyRates = new Map([['jog', 0.0012], ['jog-4vcpu', 0.0024]]);
 const seconds = (from: string, to: string) => Math.max(0, Date.parse(to) - Date.parse(from)) / 1000;
 const setup = /^(Set up |Run actions\/checkout|Run \.\/\.github\/actions\/|Check for a warm |Restore |Install )/u;
 const checks = /^(Plan$|Run pnpm check$|Verify |Require |Audit |Report change surface|Report duplicate code|Check for unused code)/u;
@@ -29,7 +30,10 @@ export function measureAttempt(run: Run, input: Job[]) {
   const assigned = input.filter((job) => job.runner_name && job.conclusion !== 'skipped');
   const jobs = assigned.map((job) => {
     const runnerSeconds = seconds(job.started_at, job.completed_at);
-    const rate = job.runner_name?.startsWith('jog-') && rates.get(job.labels[0]);
+    // Standard GitHub-hosted minutes are free for public repositories.
+    const rate = run.repository?.private === false && job.labels.length === 1 && job.labels[0] === 'ubuntu-24.04'
+      ? 0
+      : job.runner_name?.startsWith('jog-') ? legacyRates.get(job.labels[0]) : undefined;
     let setupSeconds = 0;
     let executionSeconds = 0;
     for (const step of job.steps) {
@@ -41,7 +45,7 @@ export function measureAttempt(run: Run, input: Job[]) {
     return {
       name: job.name, conclusion: job.conclusion, runner: job.runner_name, label: job.labels[0],
       queueSeconds: seconds(job.created_at, job.started_at), setupSeconds, executionSeconds, runnerSeconds,
-      estimatedUsd: rate ? Number((runnerSeconds * rate / 60).toFixed(6)) : null,
+      estimatedUsd: rate === undefined ? null : Number((runnerSeconds * rate / 60).toFixed(6)),
     };
   });
   // A cancelled attempt may have no aggregate. Never bill skipped matrix placeholders.

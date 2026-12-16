@@ -106,7 +106,6 @@ import {
 } from './runtime-release-documents';
 import {
   respondToTavernApplyRequest,
-  WorkshopTavernApplyPreflight,
 } from './runtime-tavern-apply';
 import {
   decodeWorkshopTavernApplyWorkerRequest,
@@ -138,6 +137,7 @@ type WorkshopPreviewWorkerRuntimeOptions = Readonly<{
   now?: () => number;
   timer?: WorkshopPreviewWorkerTimer;
   hooks?: WorkshopPreviewWorkerAnalysisHooksV1;
+  ownsTransfers?: boolean;
 }>;
 
 export class WorkshopPreviewWorkerRuntime {
@@ -147,6 +147,7 @@ export class WorkshopPreviewWorkerRuntime {
   readonly #reportFailure: WorkshopPreviewWorkerFailureReporter;
   readonly #now: () => number;
   readonly #hooks: WorkshopPreviewWorkerAnalysisHooksV1;
+  readonly #ownsTransfers: boolean;
   readonly #expiry: WorkshopPreviewSnapshotExpiry;
 
   #disposed = false;
@@ -173,7 +174,6 @@ export class WorkshopPreviewWorkerRuntime {
   readonly #packageIntentCoordinator =
     new WorkshopPreviewPackageIntentCoordinator();
   readonly #releaseDocuments = new WorkshopPreviewReleaseDocuments<PendingProposalCommit>();
-  readonly #tavernApplyPreflight: WorkshopTavernApplyPreflight;
   readonly #undo = new Array<WorkshopPreviewWorkerUndo>();
   readonly #packageContent = new Map<
     string,
@@ -186,19 +186,19 @@ export class WorkshopPreviewWorkerRuntime {
     this.#acceptRegistrySnapshotBytes = options.acceptRegistrySnapshotBytes;
     this.#resolverKernel = options.resolverKernel;
     this.#reportFailure = options.reportFailure;
-    this.#tavernApplyPreflight = new WorkshopTavernApplyPreflight(options.reportFailure);
     this.#now = options.now ?? Date.now;
     this.#hooks = options.hooks ?? Object.freeze({});
+    this.#ownsTransfers = options.ownsTransfers === true;
     this.#expiry = new WorkshopPreviewSnapshotExpiry({
       now: this.#now,
       timer: options.timer,
-      expiresAt: () => this.#registry?.descriptor.expiresAt ?? null,
+      expiresAt: () => this.#registry?.expiresAtEpochMilliseconds ?? null,
       isReadOnly: () => this.#readOnly,
       isDisposed: () => this.#disposed,
       enterReadOnly: () => {
         this.#resolverKernel.cancelCurrent?.();
         this.#readOnly = true;
-        this.#tavernApplyPreflight.clear();
+        this.#projections.clear();
         this.#pendingHydration = null;
         this.#sessionEpoch += 1;
       },
@@ -228,7 +228,7 @@ export class WorkshopPreviewWorkerRuntime {
     this.#actualState = null;
     this.#proposalState = null;
     this.#pendingHydration = null;
-    this.#tavernApplyPreflight.clear();
+    this.#projections.clear();
     this.#packageContent.clear();
     this.#packageIntentCoordinator.clear();
     this.#undo.length = 0;
@@ -362,15 +362,11 @@ export class WorkshopPreviewWorkerRuntime {
   ): boolean {
     if (this.#disposed) return false;
     this.#expiry.expireIfNecessary(true);
+    const state = this.#projectionState();
     const { response, transfer } = respondToTavernApplyRequest(request, {
-      ...this.#tavernApplyState(),
-      latestRevision: this.#latestRevision,
-      reportFailure: this.#reportFailure,
-      readOnly: this.#readOnly,
-      createProjection: () => this.#projections.projection(
-        this.#projectionState(),
-      ),
-    }, this.#tavernApplyPreflight);
+      ...state,
+      currentDraft: () => this.#projections.draft(state),
+    });
     this.#emitTavernApply(response, transfer);
     return true;
   }
@@ -383,14 +379,9 @@ export class WorkshopPreviewWorkerRuntime {
     this.#emitLocalPreviewDetail(respondToLocalPreviewDetailRequest(request, {
       latestRevision: this.#latestRevision,
       reportFailure: this.#reportFailure,
-      createInteractionProjection: ({ nodeKind, ownerId }) => {
-        const node = this.#projections.interactionNode(
-          this.#projectionState(),
-          nodeKind,
-          ownerId,
-        );
-        return { nodes: node === null ? [] : [node] };
-      },
+      interactionNode: ({ nodeKind, ownerId }) => this.#projections.interactionNode(
+        this.#projectionState(), nodeKind, ownerId,
+      ),
       readPackageContent: (packageId, version) => this.#packageContent.get(
         localPreviewPackageContentKeyV1(packageId, version),
       ),
@@ -467,15 +458,6 @@ export class WorkshopPreviewWorkerRuntime {
     if (!continuesHydration) {
       this.#pendingHydration = null;
     }
-    if (request.kind === 'set-package-intent') {
-      this.#packageIntentCoordinator.stage(request.packageId, request.intent);
-    } else if (request.kind === 'set-package-intents') {
-      for (const { packageId, intent } of request.intents) {
-        this.#packageIntentCoordinator.stage(packageId, intent);
-      }
-    } else if (!continuesHydration) {
-      this.#packageIntentCoordinator.synchronizeDesired();
-    }
   }
 
   #isCurrent(request: WorkshopPreviewWorkerRequest): boolean {
@@ -505,9 +487,16 @@ export class WorkshopPreviewWorkerRuntime {
       return { kind: 'state' };
     }
     if (request.kind === 'import-tavern-snapshot') {
-      const snapshot = decodeWorkshopTavernSnapshotBytes(
-        request.snapshotBytes,
-      );
+      const transferredBytes = request.snapshotBytes.byteLength;
+      const snapshot = decodeWorkshopTavernSnapshotBytes(request.snapshotBytes);
+      // A browser MessageEvent still references its buffer during synchronous
+      // projection. Only the dedicated Worker owns that incoming transfer.
+      const buffer = request.snapshotBytes.buffer;
+      if (this.#ownsTransfers && buffer instanceof ArrayBuffer) {
+        // transfer is newer than our minimum browser target.
+        (buffer as ArrayBuffer & { transfer?(length: number): ArrayBuffer }).transfer?.(0);
+      }
+      request.snapshotBytes = new Uint8Array(0);
       if (snapshot.snapshotId !== request.snapshotId) {
         throw new LocalSnapshotDecodeError(
           'LOCAL_SNAPSHOT_CARD_INVALID',
@@ -520,7 +509,7 @@ export class WorkshopPreviewWorkerRuntime {
         actionEpoch,
         createLocalSnapshotFromVerifiedWorkshopTavern(
           snapshot,
-          request.snapshotBytes.byteLength,
+          transferredBytes,
         ),
       );
       return { kind: 'state' };
@@ -669,7 +658,6 @@ export class WorkshopPreviewWorkerRuntime {
   #packageIntentContext(): Parameters<typeof executeWorkshopPreviewPackageIntent>[1] {
     return {
       registry: this.#registry,
-      snapshot: this.#snapshot,
       binding: this.#binding,
       actualState: this.#actualState,
       proposalState: this.#proposalState,
@@ -781,7 +769,6 @@ export class WorkshopPreviewWorkerRuntime {
       {
         actualState: this.#actualState,
         proposalState: this.#proposalState,
-        evidenceClosure: this.#evidenceClosure,
       },
       { packageContent: this.#packageContent, undo: this.#undo },
     );
@@ -800,14 +787,16 @@ export class WorkshopPreviewWorkerRuntime {
     }
     if (!this.#proposalState) throw new UndoUnavailableError();
     this.#proposalState = undoLocalPreviewProposalActionV1(this.#proposalState);
+    if (undo.kind === 'switch') {
+      if (undo.previous) this.#packageContent.set(...undo.previous);
+      return;
+    }
     this.#evidenceClosure = undo.previousEvidenceClosure;
     this.#packageContent.clear();
     for (const [key, content] of undo.previousPackageContent) {
       this.#packageContent.set(key, content);
     }
-    for (const intent of undo.intents) {
-      this.#packageIntentCoordinator.restoreUndo(intent);
-    }
+    if (undo.intents.length) this.#packageIntentCoordinator.restoreUndo(...undo.intents);
   }
 
   #prepareActualReleaseDocuments(
@@ -953,7 +942,6 @@ export class WorkshopPreviewWorkerRuntime {
   ): WorkshopPreviewWorkerViewState {
     const state = createWorkshopPreviewViewState({
       ...this.#projectionState(),
-      binding: this.#binding,
       registryAttempted: this.#registryAttempted,
       baseline: this.#baseline,
       undoDepth: this.#undo.length,
@@ -965,7 +953,6 @@ export class WorkshopPreviewWorkerRuntime {
 
   /** The Worker state a projection reads, at call time. */
   #projectionState(): WorkshopPreviewProjectionState {
-    const tavernApply = this.#tavernApplyState();
     return {
       registry: this.#registry,
       snapshot: this.#snapshot,
@@ -976,23 +963,9 @@ export class WorkshopPreviewWorkerRuntime {
       packageIntents: this.#packageIntentCoordinator.current,
       latestRevision: this.#latestRevision,
       readOnly: this.#readOnly,
-      preflightTavernApplyPlan: () => (
-        this.#tavernApplyPreflight.plan(tavernApply)
-      ),
-      preflightSource: [this.#recognition, this.#binding],
-    };
-  }
-
-  /** The Worker state a Tavern apply plan is built from, at call time. */
-  #tavernApplyState() {
-    return {
-      registry: this.#registry,
-      snapshot: this.#snapshot,
-      recognition: this.#recognition,
       binding: this.#binding,
-      proposal: this.#proposalState,
-      evidenceClosure: this.#evidenceClosure,
-      packageContent: this.#packageContent,
+      recognition: this.#recognition,
+      reportFailure: this.#reportFailure,
     };
   }
 
@@ -1009,7 +982,8 @@ export class WorkshopPreviewWorkerRuntime {
     response: WorkshopLocalPreviewDetailResponse,
   ): void {
     if (this.#disposed) return;
-    this.#postMessage(encodeWorkshopLocalPreviewDetailResponse(response));
+    // Success payloads are schema-projected at their respective owners.
+    this.#postMessage(response.status === 'success' ? response : encodeWorkshopLocalPreviewDetailResponse(response));
   }
 
   #emitTavernApply(
@@ -1018,7 +992,8 @@ export class WorkshopPreviewWorkerRuntime {
   ): void {
     if (this.#disposed) return;
     this.#postMessage(
-      encodeWorkshopTavernApplyWorkerResponse(response),
+      // The draft and transfer fields were validated separately before transfer.
+      response.type === 'apply-plan' ? response : encodeWorkshopTavernApplyWorkerResponse(response),
       transfer,
     );
   }
@@ -1041,10 +1016,11 @@ export type WorkshopPreviewWorkerHost = Readonly<{
 
 export function attachWorkshopPreviewWorker(
   host: WorkshopPreviewWorkerHost,
-  options: Omit<WorkshopPreviewWorkerRuntimeOptions, 'postMessage'>,
+  options: Omit<WorkshopPreviewWorkerRuntimeOptions, 'postMessage' | 'ownsTransfers'>,
 ): () => void {
   const runtime = new WorkshopPreviewWorkerRuntime({
     ...options,
+    ownsTransfers: true,
     postMessage: (message, transfer) => host.postMessage(message, transfer),
   });
   const onMessage = (event: MessageEvent<unknown>): void => {

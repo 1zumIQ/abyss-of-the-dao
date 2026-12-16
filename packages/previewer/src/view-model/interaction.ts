@@ -21,11 +21,12 @@ import {
   type LocalPreviewProposedEntryV1,
 } from '@daoyuan/previewer/domain/proposal';
 import {
+  hydratedReleaseLookup,
   type HydratedReleaseDocumentClosureV1,
 } from '@daoyuan/previewer/domain/release-document-closure';
-import { type VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
+import { pinnedRegistryLookupV1, type VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
 
-import type { LocalPreviewGraphViewModelV1 } from './graph';
+import { graphStateIndex, type LocalPreviewGraphViewModelV1 } from './graph';
 import { localPreviewViewModelProfileV1 } from './profile';
 import {
   compareViewModelText,
@@ -192,28 +193,25 @@ type LocalPreviewInteractionProjectionInputV1 = Readonly<{
   readOnly: boolean;
 }>;
 
-function componentEntryTitle(
-  index: VerifiedPinnedRegistryIndexV1 | null | undefined,
-  componentId: string,
-  version: string | null,
-  entryId: string,
-): string | null {
-  if (!index || version === null) return null;
-  const titles = new Set(index.current.cardManifests.flatMap((manifest) => {
-    if (manifest.coreVersion !== version) return [];
-    const component = manifest.components.find(({ id }) => id === componentId);
-    if (!component?.memberEntryIds.includes(entryId)) return [];
-    const entry = manifest.entries.find((candidate) => candidate.entryId === entryId);
-    if (!entry) return [];
-    if (entry.kind === 'regex' && entry.tavernRegex !== undefined) {
-      return [entry.tavernRegex.scriptName];
-    }
-    return entry.provenance === 'source-backed'
-      ? [entry.sourceBinding.sourceName]
-      : [];
-  }).filter((title) => title.length > 0));
-  return titles.size === 1 ? [...titles][0]! : null;
+/** All owners in a graph have distinct IDs. Only the selected node needs an entry inventory. */
+function indexInteraction(input: LocalPreviewInteractionProjectionInputV1) {
+  const { state, graph } = input;
+  const owners = graphStateIndex(state);
+  const dependencyTargets = new Set<string>();
+  for (const edge of graph.edges) {
+    if (edge.kind === 'dependency' && edge.sourceNodeId !== edge.targetNodeId
+      && edge.declarations.proposed.length) dependencyTargets.add(edge.targetNodeId);
+  }
+  return {
+    ...input,
+    actual: (id: string) => owners.actualPackages.get(id) ?? owners.actualComponents.get(id),
+    proposed: (id: string) => owners.proposedPackages.get(id) ?? owners.proposedComponents.get(id),
+    dependencyTargets,
+    registry: input.registryIndex && pinnedRegistryLookupV1(input.registryIndex.current),
+  };
 }
+
+type InteractionIndex = ReturnType<typeof indexInteraction>;
 
 function componentContentStatus(
   entry: LocalPreviewActualEntryV1 | undefined,
@@ -252,15 +250,11 @@ function publicContentStatus(
 }
 
 function nodeEntries(
-  input: LocalPreviewInteractionProjectionInputV1,
+  input: InteractionIndex,
   node: LocalPreviewGraphViewModelV1['nodes'][number],
 ): readonly LocalPreviewInteractionEntryV1[] {
-  const actualNode = node.kind === 'component'
-    ? input.state.actual?.components.find(({ id }) => id === node.ownerId)
-    : input.state.actual?.packages.find(({ id }) => id === node.ownerId);
-  const proposedNode = node.kind === 'component'
-    ? input.state.components.find(({ id }) => id === node.ownerId)
-    : input.state.packages.find(({ id }) => id === node.ownerId);
+  const actualNode = input.actual(node.ownerId);
+  const proposedNode = input.proposed(node.ownerId);
   const actualEntries = new Map((actualNode?.entries ?? []).map((entry) => (
     [entry.entryId, entry] as const
   )));
@@ -281,30 +275,34 @@ function nodeEntries(
   ])].sort(compareViewModelText);
   // Prefer the current version inventory's title; use the proposed inventory only when no current version exists.
   const titleByEntryId = new Map<string, string>();
-  if (node.kind === 'component') {
-    for (const entryId of entryIds) {
-      const title = componentEntryTitle(
-        input.registryIndex,
-        node.ownerId,
-        proposedVersion ?? actualVersion,
-        entryId,
-      );
-      if (title !== null) titleByEntryId.set(entryId, title);
+  const componentVersion = proposedVersion ?? actualVersion;
+  if (node.kind === 'component' && componentVersion && input.registry) {
+    const manifest = input.registry.manifest(componentVersion);
+    const component = manifest && input.registry.component(manifest, node.ownerId);
+    if (manifest && component) {
+      for (const entryId of component.memberEntryIds) {
+        const entry = input.registry.entry(manifest, entryId);
+        const title = entry?.kind === 'regex' && entry.tavernRegex
+          ? entry.tavernRegex.scriptName
+          : entry?.provenance === 'source-backed' ? entry.sourceBinding.sourceName : null;
+        if (title) titleByEntryId.set(entryId, title);
+      }
     }
   }
-  for (const entry of [...inventory?.entries ?? [], ...proposedInventory?.entries ?? []]) {
-    if (entry.title.length > 0 && !titleByEntryId.has(entry.entryId)) {
-      titleByEntryId.set(entry.entryId, entry.title);
+  const contentByEntryId = new Map<string, LocalPreviewPackageContentInventoryV1['entries'][number]>();
+  for (const entry of inventory?.entries ?? []) {
+    contentByEntryId.set(entry.entryId, entry);
+    if (entry.title) titleByEntryId.set(entry.entryId, entry.title);
+  }
+  if (proposedInventory !== inventory) {
+    for (const entry of proposedInventory?.entries ?? []) {
+      if (entry.title && !titleByEntryId.has(entry.entryId)) titleByEntryId.set(entry.entryId, entry.title);
     }
   }
-  const release = node.kind === 'package'
-    ? input.closure?.releases.find(({ packageId, version }) => (
-        packageId === node.ownerId && version === (actualVersion ?? proposedVersion)
-      ))
+  const packageVersion = actualVersion ?? proposedVersion;
+  const release = node.kind === 'package' && packageVersion !== null
+    ? hydratedReleaseLookup(input.closure ?? null).get(localPreviewPackageContentKeyV1(node.ownerId, packageVersion))
     : undefined;
-  const contentByEntryId = new Map(inventory?.entries.map((entry) => (
-    [entry.entryId, entry] as const
-  )) ?? []);
   return Object.freeze(entryIds.map((entryId): LocalPreviewInteractionEntryV1 => {
     const actual = actualEntries.get(entryId);
     const proposed = proposedEntries.get(entryId);
@@ -395,22 +393,19 @@ function nodeContentStatus(
 }
 
 function nodeNotice(
-  input: LocalPreviewInteractionProjectionInputV1,
+  input: InteractionIndex,
   graphNode: LocalPreviewGraphViewModelV1['nodes'][number],
 ): LocalPreviewInteractionNodeV1['notice'] {
   if (graphNode.kind !== 'package') return null;
+  const proposed = input.proposed(graphNode.ownerId);
   const unusedAutomaticPackage = graphNode.membership.proposed
-    && input.state.packages.find(({ id }) => id === graphNode.ownerId)?.installationOwnership === 'automatic'
-    && !input.graph.edges.some((edge) => (
-      edge.kind === 'dependency'
-      && edge.targetNodeId === graphNode.nodeId
-      && edge.sourceNodeId !== graphNode.nodeId
-      && edge.declarations.proposed.length > 0
-    ));
-  const pkg = input.registryIndex?.current.packages.find(({ packageId }) => packageId === graphNode.ownerId);
+    && proposed?.kind === 'package'
+    && proposed.installationOwnership === 'automatic'
+    && !input.dependencyTargets.has(graphNode.nodeId);
+  const pkg = input.registry?.registryPackage(graphNode.ownerId);
   const version = graphNode.versions.proposed ?? graphNode.versions.actual;
-  const openingPresetCount = pkg?.availability === 'available'
-    ? pkg.releases.find((release) => release.version === version)?.counts.openingPresets ?? 0
+  const openingPresetCount = pkg?.availability === 'available' && version !== null
+    ? input.registry?.release(pkg, version)?.counts.openingPresets ?? 0
     : 0;
   return unusedAutomaticPackage || openingPresetCount > 0
     ? { unusedAutomaticPackage, openingPresetCount }
@@ -418,13 +413,11 @@ function nodeNotice(
 }
 
 function interactionNode(
-  input: LocalPreviewInteractionProjectionInputV1,
+  input: InteractionIndex,
   graphNode: LocalPreviewGraphViewModelV1['nodes'][number],
 ): LocalPreviewInteractionNodeV1 {
   const entries = nodeEntries(input, graphNode);
-  const proposedNode = graphNode.kind === 'component'
-    ? input.state.components.find(({ id }) => id === graphNode.ownerId)
-    : input.state.packages.find(({ id }) => id === graphNode.ownerId);
+  const proposedNode = input.proposed(graphNode.ownerId);
   const editableEntries = (proposedNode?.entries.length ?? 0) > 0
     && proposedNode!.entries.every((entry) => (
       entry.editable
@@ -479,7 +472,8 @@ function interactionNode(
 export function createLocalPreviewInteractionProjectionV1(
   input: LocalPreviewInteractionProjectionInputV1,
 ): LocalPreviewInteractionProjectionV1 {
-  const nodes = input.graph.nodes.map((graphNode) => interactionNode(input, graphNode));
+  const index = indexInteraction(input);
+  const nodes = input.graph.nodes.map((graphNode) => interactionNode(index, graphNode));
   const projection = localPreviewInteractionProjectionSchemaV1.parse({
     schemaVersion: 1,
     readOnly: input.readOnly,
@@ -488,49 +482,28 @@ export function createLocalPreviewInteractionProjectionV1(
   return freezeLocalPreviewViewModel(projection);
 }
 
-/** The entry IDs a node's interaction entries enumerate, without building them. */
-function nodeEntryCount(
-  input: LocalPreviewInteractionProjectionInputV1,
-  node: LocalPreviewGraphViewModelV1['nodes'][number],
-): number {
-  const actualNode = node.kind === 'component'
-    ? input.state.actual?.components.find(({ id }) => id === node.ownerId)
-    : input.state.actual?.packages.find(({ id }) => id === node.ownerId);
-  const proposedNode = node.kind === 'component'
-    ? input.state.components.find(({ id }) => id === node.ownerId)
-    : input.state.packages.find(({ id }) => id === node.ownerId);
-  return new Set([
-    ...(actualNode?.entries ?? []).map(({ entryId }) => entryId),
-    ...(proposedNode?.entries ?? []).map(({ entryId }) => entryId),
-  ]).size;
-}
-
-/**
- * Builds one node of createLocalPreviewInteractionProjectionV1, or null when
- * the graph has no such node. Only the requested node's entries are built;
- * the projection-wide budgets are still checked.
- */
-export function createLocalPreviewInteractionNodeV1(
-  input: LocalPreviewInteractionProjectionInputV1,
-  kind: LocalPreviewInteractionNodeV1['kind'],
-  ownerId: string,
-): LocalPreviewInteractionNodeV1 | null {
+/** Check whole-projection limits once, then build only the requested node's details. */
+export function createLocalPreviewInteractionReader(input: LocalPreviewInteractionProjectionInputV1) {
   const nodes = input.graph.nodes;
   if (nodes.length > localPreviewViewModelProfileV1.graphNodes) {
     throw new TypeError('Interaction nodes exceed the local preview profile');
   }
-  const totalEntries = nodes.reduce(
-    (total, graphNode) => total + nodeEntryCount(input, graphNode),
-    0,
-  );
+  const index = indexInteraction(input);
+  const byId = new Map<string, typeof nodes[number]>();
+  let totalEntries = 0;
+  for (const node of nodes) {
+    byId.set(node.nodeId, node);
+    const ids = new Set(index.actual(node.ownerId)?.entries.map(({ entryId }) => entryId));
+    for (const { entryId } of index.proposed(node.ownerId)?.entries ?? []) ids.add(entryId);
+    totalEntries += ids.size;
+  }
   if (totalEntries > localPreviewViewModelProfileV1.diffEntryItems) {
     throw new TypeError('Interaction entries exceed the local preview profile');
   }
-  const graphNode = nodes.find((candidate) => (
-    candidate.kind === kind && candidate.ownerId === ownerId
-  ));
-  if (graphNode === undefined) return null;
-  return freezeLocalPreviewViewModel(
-    localPreviewInteractionNodeSchemaV1.parse(interactionNode(input, graphNode)),
-  );
+  return (kind: LocalPreviewInteractionNodeV1['kind'], ownerId: string) => {
+    const graphNode = byId.get(localPreviewViewModelNodeId(kind, ownerId));
+    return graphNode === undefined ? null : freezeLocalPreviewViewModel(
+      localPreviewInteractionNodeSchemaV1.parse(interactionNode(index, graphNode)),
+    );
+  };
 }

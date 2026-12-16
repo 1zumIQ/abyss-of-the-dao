@@ -2,6 +2,7 @@ import 'server-only';
 
 import { createHash } from 'node:crypto';
 import * as Effect from 'effect/Effect';
+import { liveStatsTtlSeconds } from '@daoyuan/cache/live-stats';
 import type { RuntimeCache } from '@daoyuan/cache/contracts';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -64,13 +65,7 @@ export function getApplauseRankingSnapshotFreshUntilMs(snapshot: RankingSnapshot
   return weekEndMs === null ? null : Math.min(freshUntilMs, weekEndMs);
 }
 
-/** Live snapshots can be shared only for whole seconds left after delivery headroom. */
-export function getApplauseRankingSharedMaxAgeSeconds(freshUntilMs: number, nowMs: number): number {
-  const remainingMs = Math.min(freshUntilMs - nowMs, APPLAUSE_FULL_CHAIN_FRESH_MS);
-  return Math.max(0, Math.floor((remainingMs - APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS) / 1_000));
-}
-
-export function getApplauseRankingCacheTag(environment: ApplauseEnvironment): string {
+function getApplauseRankingCacheTag(environment: ApplauseEnvironment): string {
   return `${CACHE_TAG_ROOT}:${environment}`;
 }
 
@@ -108,11 +103,11 @@ export function createApplauseRankingCache(options: {
       // Closed-week boards can reuse counts throughout the correction window.
       const end = getApplausePeriodEndMs('week', snapshot.periods.week);
       if (end === null || asOf < end) return 0;
-      const remainingMs = asOf + APPLAUSE_FULL_CHAIN_FRESH_MS - APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS - nowMs;
+      const remainingMs = asOf + 15_000 - APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS - nowMs;
       return Math.max(0, Math.ceil(remainingMs / 1_000));
     }
     const freshUntilMs = getApplauseRankingSnapshotFreshUntilMs(snapshot);
-    return freshUntilMs === null ? 0 : getApplauseRankingSharedMaxAgeSeconds(freshUntilMs, nowMs);
+    return freshUntilMs === null ? 0 : liveStatsTtlSeconds(freshUntilMs, nowMs);
   }
 
   function set(

@@ -7,7 +7,7 @@ import { z } from 'zod';
 import { blocked, failed } from '@daoyuan/cli/operation';
 import type { Target } from '@daoyuan/cli/target';
 import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
-import { produceBuiltinWikiDatasets } from '@daoyuan/data/wiki-datasets';
+import { produceBuiltinWikiDatasets, publishesSameBuiltinContent } from '@daoyuan/data/wiki-datasets';
 import type { WikiPublicationDestination, WikiPublicationProvision } from '@daoyuan/app-manifest/provisions';
 import {
   WIKI_DATASET_RETENTION_MS,
@@ -75,6 +75,7 @@ export const workshopWikiPublication = {
   credentials: workshopCloudflareCredentials,
   destination: (target, context) => readWikiPublicationDestination(context.workspaceRoot, target),
   produce: () => produceBuiltinWikiDatasets(),
+  publishesProduced: (request) => publishesSameBuiltinContent(request),
   async database(target, context) {
     const environment = await workshopWritableDatabaseEnvironment(target, `wiki:publication:${target}`, context);
     return { environment } satisfies WikiDatabase;

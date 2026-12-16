@@ -1,5 +1,6 @@
 import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
+  tavernRegexSource,
   workshopTavernRegexSchemaV1,
   workshopTavernRegexSchemaV2,
   type WorkshopTavernRegexV1,
@@ -32,13 +33,7 @@ function regexFieldsCandidate(
     findRegex: source.findRegex,
     replaceString: source.replaceString,
     trimStrings: [...source.trimStrings],
-    source: {
-      userInput: source.placement.includes(1),
-      aiOutput: source.placement.includes(2),
-      slashCommand: source.placement.includes(3),
-      worldInfo: source.placement.includes(5),
-      reasoning: source.placement.includes(6),
-    },
+    source: tavernRegexSource(source.placement),
     destination: {
       display: source.markdownOnly,
       prompt: source.promptOnly,

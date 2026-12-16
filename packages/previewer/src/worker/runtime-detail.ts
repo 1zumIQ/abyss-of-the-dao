@@ -1,7 +1,7 @@
 import type { LocalPreviewClosureBudgetNameV1 } from '@daoyuan/previewer/domain/release-document-closure';
 import {
   projectLocalPreviewPackageContentEntryDetailV1,
-  projectLocalPreviewPackageContentInventoryV1,
+  LocalPreviewPackageContentInvariantError,
   type LocalPreviewPackageContentStateV1,
 } from '@daoyuan/previewer/domain/package-release-content';
 import {
@@ -59,13 +59,12 @@ export function profileViolationForError(
 type WorkshopLocalPreviewDetailRequestState = Readonly<{
   latestRevision: number;
   reportFailure: WorkshopPreviewWorkerFailureReporter;
-  /** Interaction nodes that include the requested one when the graph has it. */
-  createInteractionProjection(
+  interactionNode(
     request: Readonly<{
       nodeKind: LocalPreviewInteractionNodeV1['kind'];
       ownerId: string;
     }>,
-  ): Readonly<{ nodes: readonly LocalPreviewInteractionNodeV1[] }>;
+  ): LocalPreviewInteractionNodeV1 | null;
   readPackageContent(
     packageId: string,
     version: string,
@@ -101,10 +100,7 @@ export function respondToLocalPreviewDetailRequest(
 
   try {
     if (request.kind === 'node') {
-      const node = state.createInteractionProjection(request).nodes.find((candidate) => (
-        candidate.kind === request.nodeKind
-        && candidate.ownerId === request.ownerId
-      ));
+      const node = state.interactionNode(request);
       if (!node) return fail('PREVIEW_NOT_READY');
       return {
         channel: 'local-preview-detail',
@@ -117,11 +113,8 @@ export function respondToLocalPreviewDetailRequest(
 
     const content = state.readPackageContent(request.packageId, request.version);
     if (!content) return fail('PACKAGE_NOT_FOUND');
-    const entry = projectLocalPreviewPackageContentInventoryV1(content).entries.find(
-      (candidate) => candidate.entryId === request.entryId,
-    );
-    if (!entry) return fail('ENTRY_NOT_FOUND');
-    if (entry.actualContentStatus === 'unverified') return fail('CONTENT_UNVERIFIED');
+    const detail = projectLocalPreviewPackageContentEntryDetailV1(content, request.entryId);
+    if (detail.entry.actualContentStatus === 'unverified') return fail('CONTENT_UNVERIFIED');
     return {
       channel: 'local-preview-detail',
       requestId: request.requestId,
@@ -129,13 +122,13 @@ export function respondToLocalPreviewDetailRequest(
       status: 'success',
       result: {
         kind: 'package-entry-content',
-        detail: projectLocalPreviewPackageContentEntryDetailV1(
-          content,
-          request.entryId,
-        ),
+        detail,
       },
     };
   } catch (error) {
+    if (error instanceof LocalPreviewPackageContentInvariantError && error.code === 'ENTRY_UNKNOWN') {
+      return fail('ENTRY_NOT_FOUND');
+    }
     const profileViolation = profileViolationForError(error);
     if (profileViolation !== null) return fail('CLIENT_PROFILE_LIMIT_EXCEEDED', error);
     // The page reports this failure under the Worker record's ID.

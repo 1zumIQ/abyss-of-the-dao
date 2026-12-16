@@ -20,17 +20,9 @@ export function matchesWorkshopTavernSignedMarkerWorldbookEntryV1(
   marker: string,
   signed: WorkshopDymodWorldbookEntryV1,
 ): boolean {
-  if (canonicalJsonEquals(candidate, {
-    ...projectWorkshopDymodWorldbookToTavernV2(signed, marker, candidate.enabled),
-    uid: candidate.uid,
-  })) {
-    return true;
-  }
-  const legacy = projectWorkshopDymodWorldbookToLegacyTavernV1Observation(
-    signed,
-    marker,
-    candidate.enabled,
-  );
+  const current = projectWorkshopDymodWorldbookToTavernV2(signed, marker, candidate.enabled);
+  if (canonicalJsonEquals(candidate, { ...current, uid: candidate.uid })) return true;
+  const legacy = projectWorkshopDymodWorldbookToLegacyTavernV1Observation(signed, current);
   return legacy !== null
     && canonicalJsonEquals(candidate, { ...legacy, uid: candidate.uid });
 }
@@ -38,12 +30,9 @@ export function matchesWorkshopTavernSignedMarkerWorldbookEntryV1(
 /** Worldbook and Character entries are both written as one managed Worldbook entry. */
 export const worldbookTavernApplyKind: RulesTavernApplyKind<WorkshopEntityEntryKind> = {
   markerSource(input, marker) {
-    const matches = input.observedWorldbookEntries.filter(
-      ({ name }) => name === marker,
-    );
-    if (matches.length === 0) return markerSourceRejected('marker-source-absent');
-    if (matches.length > 1) return markerSourceRejected('marker-source-ambiguous');
-    const entry = matches[0]!;
+    const entry = input.worldbookByMarker(marker);
+    if (entry === undefined) return markerSourceRejected('marker-source-absent');
+    if (entry === null) return markerSourceRejected('marker-source-ambiguous');
     return matchesWorkshopTavernSignedMarkerWorldbookEntryV1(
       entry,
       marker,

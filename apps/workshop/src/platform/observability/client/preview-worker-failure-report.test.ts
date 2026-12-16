@@ -54,7 +54,6 @@ import {
 import { respondToLocalPreviewDetailRequest } from '@daoyuan/previewer/worker/runtime-detail';
 import {
   respondToTavernApplyRequest,
-  WorkshopTavernApplyPreflight,
   workshopTavernApplyPlanErrorResponse,
 } from '@daoyuan/previewer/worker/runtime-tavern-apply';
 import { WorkshopTavernApplyPlanFailure } from '@daoyuan/previewer/worker/tavern-apply-plan';
@@ -318,7 +317,6 @@ describe('Local Preview Worker failures through the real Worker replies and Sent
     const unexpected = new TypeError('Plan projection read a missing entry', {
       cause: new RangeError('Entry index 4 is out of range'),
     });
-    const preflight = new WorkshopTavernApplyPreflight(reportCaughtWorkshopBrowserFailure);
     const session = createSession({
       apply: (request) => respondToTavernApplyRequest(request, {
         reportFailure: reportCaughtWorkshopBrowserFailure,
@@ -326,13 +324,8 @@ describe('Local Preview Worker failures through the real Worker replies and Sent
         latestRevision: request.sessionRevision,
         registry: { descriptor: {}, index: { current: {} } },
         snapshot: { format: 'workshop-tavern-snapshot', tavern: { snapshotId: request.snapshotId } },
-        recognition: null,
-        binding: null,
-        proposal: null,
-        evidenceClosure: null,
-        packageContent: new Map(),
-        createProjection: () => { throw unexpected; },
-      } as unknown as Parameters<typeof respondToTavernApplyRequest>[1], preflight).response,
+        currentDraft: () => { throw unexpected; },
+      } as unknown as Parameters<typeof respondToTavernApplyRequest>[1]).response,
     });
     try {
       const error = await session.createTavernApplyPlan('snapshot_unexpected_fixture').catch((reason: unknown) => reason);
@@ -362,7 +355,7 @@ describe('Local Preview Worker failures through the real Worker replies and Sent
       detail: (request) => respondToLocalPreviewDetailRequest(request, {
         reportFailure: reportCaughtWorkshopBrowserFailure,
         latestRevision: request.sessionRevision,
-        createInteractionProjection: () => { throw projectionFailure; },
+        interactionNode: () => { throw projectionFailure; },
         readPackageContent: () => undefined,
       }),
     });
@@ -398,7 +391,7 @@ describe('Local Preview Worker failures through the real Worker replies and Sent
       detail: (request) => respondToLocalPreviewDetailRequest(request, {
         reportFailure: reportCaughtWorkshopBrowserFailure,
         latestRevision: request.sessionRevision,
-        createInteractionProjection: () => { throw new TypeError('Graph node owner is missing'); },
+        interactionNode: () => { throw new TypeError('Graph node owner is missing'); },
         readPackageContent: () => undefined,
       }),
     });

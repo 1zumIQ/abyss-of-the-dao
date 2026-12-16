@@ -23,7 +23,7 @@ type WorkshopPreviewSnapshotExpiryPort = Readonly<{
   now(): number;
   timer?: WorkshopPreviewWorkerTimer;
   /** The accepted Registry snapshot's expiry, or null before bootstrap. */
-  expiresAt(): string | null;
+  expiresAt(): number | null;
   isReadOnly(): boolean;
   isDisposed(): boolean;
   /** Makes the session read-only and invalidates in-flight actions. */
@@ -50,7 +50,7 @@ export class WorkshopPreviewSnapshotExpiry {
   hasExpired(): boolean {
     const expiresAt = this.#port.expiresAt();
     return expiresAt !== null
-      && this.#port.now() >= Date.parse(expiresAt);
+      && this.#port.now() >= expiresAt;
   }
 
   commit(emit: boolean): void {
@@ -68,7 +68,7 @@ export class WorkshopPreviewSnapshotExpiry {
       || this.#port.isReadOnly()
       || this.#port.isDisposed()
     ) return;
-    const remaining = Date.parse(expiresAt) - this.#port.now();
+    const remaining = expiresAt - this.#port.now();
     if (remaining <= 0) {
       this.expireIfNecessary(true);
       return;

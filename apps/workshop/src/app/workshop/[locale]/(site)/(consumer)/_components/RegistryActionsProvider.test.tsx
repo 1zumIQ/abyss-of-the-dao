@@ -41,7 +41,7 @@ const ConsumerDirectoryPage = withPreviewActions(DirectoryPage);
 const ConsumerExactReleasePage = withPreviewActions(ExactReleasePage);
 
 const mockedPreview = vi.hoisted(() => ({
-  packages: [] as { packageId: string; actual: boolean; proposed: boolean }[],
+  packages: new Map<string, WorkshopPreviewPackageSelection>(),
   query: vi.fn(),
   setPackageIntent: vi.fn(),
   value: {} as Record<string, unknown>,
@@ -65,7 +65,10 @@ const mockedNavigation = vi.hoisted(() => ({
 }));
 
 vi.mock('@daoyuan/previewer/workshop/session/WorkshopPreviewSession', () => ({
-  useWorkshopPreview: () => ({ state: { projection: { packages: mockedPreview.packages } } }),
+  useWorkshopPreviewPackageStore: () => ({
+    subscribe: () => () => undefined,
+    getPackageSelections: () => mockedPreview.packages,
+  }),
   useWorkshopPreviewPackage: (packageId: string) => ({
     command: {
       execute: (intent: unknown) => (
@@ -274,16 +277,14 @@ describe('consumer Registry pages bound to preview actions', () => {
       actions: { setPackageIntent: mockedPreview.setPackageIntent },
       selection: previewSelection(),
     };
-    mockedPreview.packages = [];
+    mockedPreview.packages.clear();
   });
 
   it('filters actual installations while excluding pending installs', async () => {
     const installed = directoryPage('dlc:daoyuan.installed', 'Installed item', '1.0.0');
     const pending = directoryPage('dlc:daoyuan.pending', 'Pending item', '1.0.0');
-    mockedPreview.packages = [
-      { packageId: installed.items[0]!.packageId, actual: true, proposed: false },
-      { packageId: pending.items[0]!.packageId, actual: false, proposed: true },
-    ];
+    mockedPreview.packages.set(installed.items[0]!.packageId, previewSelection({ actual: true }));
+    mockedPreview.packages.set(pending.items[0]!.packageId, previewSelection({ proposed: true }));
     mockedRegistry.query.mockReturnValue(new Promise(() => undefined));
     renderPage(<ConsumerDirectoryPage initialProjection={consumerDirectoryPageCodec.encode({
       items: [...installed.items, ...pending.items], nextCursor: null,

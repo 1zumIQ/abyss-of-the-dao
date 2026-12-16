@@ -845,6 +845,32 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
     </div>
   );
 
+  const categoryList = listView ? (
+    <ConfigurationCategoryList
+      key={panel?.id}
+      leading={phone && panel?.kind === 'category' ? (
+        <ConfigurationPhoneBack onBack={() => {
+          setPanel(null);
+          setPhoneSheet('browse');
+        }} />
+      ) : null}
+      onClose={() => setPanel(null)}
+      onSelect={(id) => {
+        if (!listView.groups) return selectItem(id);
+        const group = groupsById.get(id);
+        if (group) selectGroup(group);
+      }}
+      publishers={publisherOptions}
+      rows={listView.rows}
+      selectedId={mapSelectedId}
+      title={listView.title}
+      filterPlaceholder={!phone ? undefined : panel?.kind === 'category'
+        ? t(`phone.filter.${panel.id}`, { count: listView.rows.length })
+        : t('phone.filter.group', { title: listView.title })}
+      variant={phone ? 'sheet' : 'overlay'}
+    />
+  ) : null;
+
   if (phone) {
     const activeSheet: ConfigurationPhoneSheet | null = phoneSheet ?? (listView ? 'category' : inspectorSelection ? 'item' : null);
     const closePhoneSheet = () => {
@@ -871,33 +897,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
               }}
             />
           ) : null}
-          category={listView ? (
-            <ConfigurationCategoryList
-              key={panel?.kind === 'group' ? panel.id : panel?.id}
-              leading={panel?.kind === 'category' ? (
-                <ConfigurationPhoneBack onBack={() => {
-                  setPanel(null);
-                  setPhoneSheet('browse');
-                }} />
-              ) : null}
-              onClose={() => setPanel(null)}
-              onSelect={(id) => {
-                if (listView.groups) {
-                  const group = groupsById.get(id);
-                  if (group) selectGroup(group);
-                } else selectItem(id);
-              }}
-              publishers={publisherOptions}
-              rows={listView.rows}
-              selectedId={mapSelectedId}
-              title={listView.title}
-              // The phone filter names what it holds in the plural: "Filter 247 MODs".
-              filterPlaceholder={panel?.kind === 'category'
-                ? t(`phone.filter.${panel.id}`, { count: listView.rows.length })
-                : t('phone.filter.group', { title: listView.title })}
-              variant="sheet"
-            />
-          ) : null}
+          category={categoryList}
           checks={{
             count: configurationChecksSummary(graph, overlay).toResolve || overlay.items.length,
             adjustments: diff.summary.changedNodes,
@@ -1050,22 +1050,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
             selectedId={mapSelectedId}
             stats={stats}
           >
-            {listView ? (
-              <ConfigurationCategoryList
-                key={panel?.kind === 'group' ? panel.id : panel?.id}
-                onClose={() => setPanel(null)}
-                onSelect={(id) => {
-                  if (listView.groups) {
-                    const group = groupsById.get(id);
-                    if (group) selectGroup(group);
-                  } else selectItem(id);
-                }}
-                publishers={publisherOptions}
-                rows={listView.rows}
-                selectedId={mapSelectedId}
-                title={listView.title}
-              />
-            ) : null}
+            {categoryList}
           </ConfigurationMap>
         ) : (
           <section aria-labelledby="configuration-map-title" className={cn(styles.panel, styles.map)}>

@@ -12,7 +12,7 @@ import { runWithExecutionContext } from 'vinext/shims/request-context';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import * as searchRoute from '@/app/api/v1/catalog/[version]/search/[resource]/route';
-import * as modalCharacterRoute from '@/app/api/v1/catalog/modal/characters/[catalog]/[version]/[asset]/route';
+import * as modalCharacterRoute from '@/app/api/v1/catalog/modal/builtin-characters/[version]/[asset]/route';
 import * as modalLinksRoute from '@/app/api/v1/catalog/modal/links/[manifest]/[asset]/route';
 import {
   createMemoryWikiDatasetStore,
@@ -120,8 +120,10 @@ function fixture() {
 
   const entries = new Map<string, { response: Response; expiresAt: number }>();
   const sharedPolicies: string[] = [];
+  let lookups = 0;
   const store: Store = {
     fetch: async request => {
+      lookups++;
       const entry = entries.get(request.url);
       return entry && entry.expiresAt > now ? entry.response.clone()
         : new Response(null, { status: 404, headers: { 'X-Workers-Response-Store': 'MISS' } });
@@ -147,7 +149,7 @@ function fixture() {
   const search = route('/api/v1/catalog/[version]/search/[resource]', searchRoute, true);
   const rankings = route(rankingsPath, rankingsRoute);
   const weekly = route(`${rankingsPath}/weekly`, weeklyRoute);
-  const modalCharacter = route('/api/v1/catalog/modal/characters/[catalog]/[version]/[asset]', modalCharacterRoute, true);
+  const modalCharacter = route('/api/v1/catalog/modal/builtin-characters/[version]/[asset]', modalCharacterRoute, true);
   const modalLinks = route('/api/v1/catalog/modal/links/[manifest]/[asset]', modalLinksRoute, true);
   const options: CreateAppRscHandlerOptions<Route> = {
     basePath: '', buildId: 'public-json-cache-test',
@@ -157,8 +159,8 @@ function fixture() {
     matchRoute(pathname): AppRscRouteMatch<Route> | null {
       if (pathname === rankingsPath) return { route: rankings, params: {} };
       if (pathname === `${rankingsPath}/weekly`) return { route: weekly, params: {} };
-      const character = /^\/api\/v1\/catalog\/modal\/characters\/([^/]+)\/([^/]+)\/([^/]+)$/u.exec(pathname);
-      if (character) return { route: modalCharacter, params: { catalog: character[1]!, version: character[2]!, asset: character[3]! } };
+      const character = /^\/api\/v1\/catalog\/modal\/builtin-characters\/([^/]+)\/([^/]+)$/u.exec(pathname);
+      if (character) return { route: modalCharacter, params: { version: character[1]!, asset: character[2]! } };
       const links = /^\/api\/v1\/catalog\/modal\/links\/([^/]+)\/([^/]+)$/u.exec(pathname);
       if (links) return { route: modalLinks, params: { manifest: links[1]!, asset: links[2]! } };
       const match = /^\/api\/v1\/catalog\/([^/]+)\/search\/([^/]+)$/u.exec(pathname);
@@ -184,6 +186,7 @@ function fixture() {
   });
   return {
     sharedPolicies,
+    get lookups() { return lookups; },
     advance(milliseconds: number) { now += milliseconds; },
     renewSnapshot() { snapshotAt = now; },
     async fetch(path: string, method = 'GET', headers?: HeadersInit) {
@@ -222,7 +225,14 @@ describe('published Modal JSON response caching', () => {
     paths = { character: assets.characterAsset.pathname, links: assets.linksAsset.pathname };
   });
 
-  it.each(['character', 'links'] as const)('reuses the published %s bytes and rejects bad pins', async (kind) => {
+  it.each([
+    // A character URL names no catalog: a digest the current catalog no longer projects is gone.
+    { kind: 'character', invalid: [[/\.[a-f0-9]{64}\.json$/u, `.${'0'.repeat(64)}.json`, 410]] },
+    { kind: 'links', invalid: [
+      [/\.[a-f0-9]{64}\.json$/u, `.${'0'.repeat(64)}.json`, 404],
+      [/\/[a-f0-9]{64}\//u, `/${'0'.repeat(64)}/`, 410],
+    ] },
+  ] as const)('reuses the published $kind bytes and rejects bad references', async ({ kind, invalid: cases }) => {
     const cache = fixture();
     const path = paths[kind];
     const first = await cache.fetch(path);
@@ -234,11 +244,8 @@ describe('published Modal JSON response caching', () => {
     expect(first.response.headers.get('ETag')).toMatch(/^W\/"sha256:[a-f0-9]{64}"$/u);
     expect(hit.response.headers.get('ETag')).toBe(first.response.headers.get('ETag'));
 
-    for (const [invalid, status] of [
-      [path.replace(/\.[a-f0-9]{64}\.json$/u, `.${'0'.repeat(64)}.json`), 404],
-      [path.replace(/\/[a-f0-9]{64}\//u, `/${'0'.repeat(64)}/`), 410],
-    ] as const) {
-      const response = (await cache.fetch(invalid)).response;
+    for (const [pattern, replacement, status] of cases) {
+      const response = (await cache.fetch(path.replace(pattern, replacement))).response;
       expect(response.status).toBe(status);
       expect(response.headers.get('Cache-Control')).toContain('no-store');
       expect(response.headers.get('X-Vinext-Cache')).toBe('BYPASS');
@@ -349,26 +356,27 @@ describe('public Wiki JSON response caching', () => {
     expect(hit.body).toBe(first.body);
   });
 
-  it.each([rankingsPath, `${rankingsPath}/weekly`])('shares %s only within the snapshot remaining TTL', async path => {
+  it.each([rankingsPath, `${rankingsPath}/weekly`])('bypasses the Response Store for %s and validates the snapshot directly', async path => {
     const cache = fixture();
     const first = await cache.fetch(path);
     expect(first.response.status).toBe(200);
-    expect(first.response.headers.get('X-Vinext-Cache')).toBe('MISS');
+    expect(first.response.headers.get('X-Vinext-Cache')).toBe('BYPASS');
     expect(first.response.headers.get(APPLAUSE_ORIGIN_AGE_HEADER)).toBe('4');
-    expect(cache.sharedPolicies).toEqual(['public, s-maxage=7']);
-    cache.advance(6_000);
-    const hit = await cache.fetch(path);
-    expect(hit.response.headers.get('X-Vinext-Cache')).toBe('HIT');
-    expect(hit.body).toBe(first.body);
-    cache.advance(1_000);
+    const etag = first.response.headers.get('ETag')!;
+    cache.advance(60_000);
+    const validated = await cache.fetch(path, 'GET', { 'If-None-Match': `W/${etag}` });
+    expect(validated.response.status).toBe(304);
+    expect(validated.response.headers.get(APPLAUSE_ORIGIN_AGE_HEADER)).toBe('64');
+    expect(validated.body).toBe('');
     cache.renewSnapshot();
-    const refreshed = await cache.fetch(path);
-    expect(refreshed.response.headers.get('X-Vinext-Cache')).toBe('MISS');
+    const refreshed = await cache.fetch(path, 'GET', { 'If-None-Match': etag });
+    expect(refreshed.response.status).toBe(200);
     expect(refreshed.body).not.toBe(first.body);
-    expect(cache.sharedPolicies).toEqual(['public, s-maxage=7', 'public, s-maxage=11']);
     const head = await cache.fetch(path, 'HEAD');
-    expect(head.response.status).toBe(200);
+    expect(head.response.headers.get('ETag')).toBe(refreshed.response.headers.get('ETag'));
     expect(head.body).toBe('');
+    expect(cache.lookups).toBe(0);
+    expect(cache.sharedPolicies).toEqual([]);
     const rejected = await cache.fetch(`${path}?unexpected=1`);
     expect(rejected.response.status).toBe(400);
     expect(rejected.response.headers.get('X-Vinext-Cache')).toBe('BYPASS');

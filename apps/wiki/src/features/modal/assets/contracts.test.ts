@@ -123,19 +123,22 @@ describe('Wiki Modal asset contracts', () => {
     })).toThrow('revision digest');
   });
 
-  it('admits published asset routes that pin their catalog or Dataset manifest', () => {
+  it('admits published asset routes: builtin characters by digest, links by Dataset manifest, legacy catalog pins', () => {
     const pin = 'c'.repeat(64);
     const identity = { sourceVersion: 'v52' as const, revision: REVISION };
-    const character = publishedModalCharacterAssetPath(pin, 'v52', 2, REVISION);
+    const character = publishedModalCharacterAssetPath('v52', 2, REVISION);
     const links = publishedModalLinksAssetPath(pin, 'v52', REVISION);
-    expect(character).toBe(`/api/v1/catalog/modal/characters/${pin}/v52/2.${'a'.repeat(64)}.json`);
+    expect(character).toBe(`/api/v1/catalog/modal/builtin-characters/v52/2.${'a'.repeat(64)}.json`);
     expect(links).toBe(`/api/v1/catalog/modal/links/${pin}/v52.${'a'.repeat(64)}.json`);
-    for (const pathname of [character, links]) {
+    // Pages of earlier deployments still name their catalog.
+    const legacy = `/api/v1/catalog/modal/characters/${pin}/v52/2.${'a'.repeat(64)}.json`;
+    for (const pathname of [character, links, legacy]) {
       expect(wikiCatalogAssetReferenceSchema.parse({ pathname, identity })).toEqual({ pathname, identity });
     }
     for (const pathname of [
       `/api/v1/catalog/modal/characters/${pin}/v52/2.${'b'.repeat(64)}.json`,
       `/api/v1/catalog/modal/characters/short/v52/2.${'a'.repeat(64)}.json`,
+      `/api/v1/catalog/modal/builtin-characters/${pin}/v52/2.${'a'.repeat(64)}.json`,
       `/api/v1/catalog/modal/links/${pin}/v52/2.${'a'.repeat(64)}.json`,
       `/api/v1/catalog/v52/search/manifest.${'a'.repeat(64)}.json`,
       // Deployment Modal assets were retired with the asset catalog.
@@ -144,5 +147,6 @@ describe('Wiki Modal asset contracts', () => {
       expect(wikiCatalogAssetReferenceSchema.safeParse({ pathname, identity }).success).toBe(false);
     }
     expect(() => publishedModalLinksAssetPath('latest', 'v52', REVISION)).toThrow();
+    expect(() => publishedModalCharacterAssetPath('v52', -1, REVISION)).toThrow();
   });
 });

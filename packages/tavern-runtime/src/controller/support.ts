@@ -36,8 +36,7 @@ export type ResolvedRegexEntry = Readonly<{
   identity: PlanEntryIdentity & Readonly<{ kind: 'regex' }>;
   expected: WorkshopTavernObservedRegexV1 | null;
   regex: WorkshopTavernObservedRegexV1;
-  mutation: 'none' | 'enabled' | 'content-preserving-unknown'
-    | 'content-restoring-signed';
+  mutation: 'none' | 'enabled' | 'content-restoring-signed';
 }>;
 
 export type MaterializedSourceRegexEntry = Readonly<{
@@ -74,7 +73,9 @@ export type MaterializedApplyTarget = Readonly<{
   packages: WorkshopTavernInstallationLedger['packages'];
   worldbookEntries: readonly ResolvedWorldbookEntry[];
   regexes: readonly ResolvedRegexEntry[];
+  regexIds: ReadonlySet<string>;
   scripts: readonly ResolvedScriptEntry[];
+  scriptsById: ReadonlyMap<string, WorkshopTavernObservedScriptV1>;
 }>;
 
 export type FailureField = NonNullable<
@@ -284,8 +285,31 @@ export function applyHash(
   );
 }
 
-export function nextFreeUid(used: Set<number>): number {
-  for (let uid = 0; uid <= 1_000_000; uid += 1) {
+/** Reuse a vacant preferred locator before generating a new character-scoped ID. */
+export function allocateManagedId(
+  kind: 'script' | 'regex',
+  preferredId: string | null,
+  occupied: Set<string>,
+  createId: () => string,
+): string {
+  if (preferredId !== null && !occupied.has(preferredId)) {
+    occupied.add(preferredId);
+    return preferredId;
+  }
+  for (let attempt = 0; attempt < 32; attempt++) {
+    const id = createId();
+    if (!occupied.has(id)) {
+      occupied.add(id);
+      return id;
+    }
+  }
+  return kind === 'script'
+    ? targetMaterializationFailure('character-scripts', 'script-id-allocation-exhausted', 'Managed script identity allocation is exhausted')
+    : targetMaterializationFailure('regexes', 'regex-id-allocation-exhausted', 'Managed Regex identity allocation is exhausted');
+}
+
+export function nextFreeUid(used: Set<number>, start = 0): number {
+  for (let uid = start; uid <= 1_000_000; uid += 1) {
     if (!used.has(uid)) {
       used.add(uid);
       return uid;

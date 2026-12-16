@@ -198,6 +198,15 @@ describe('verified materialized ReleaseDocument reads', () => {
     expect(verified.release).toMatchObject({ version, availability: 'available' });
   });
 
+  it('rejects a yanked release before fetching bytes for an available-only read', async () => {
+    const current = await fixture({ releaseAvailability: 'yanked' });
+    const fetchBytes = vi.fn(async () => current.bytes);
+    await expect(loadVerifiedMaterializedReleaseDocument(
+      current.snapshot, packageId, version, fetchBytes, 'available',
+    )).rejects.toMatchObject({ code: 'RELEASE_NOT_FOUND' });
+    expect(fetchBytes).not.toHaveBeenCalled();
+  });
+
   it('keeps the verified document readable for a yanked release', async () => {
     const current = await fixture({ releaseAvailability: 'yanked' });
     const verified = await loadVerifiedMaterializedReleaseDocument(

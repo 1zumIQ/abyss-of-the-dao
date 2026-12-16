@@ -310,6 +310,10 @@ describe('active Workshop validation rules', () => {
         'relation_prerelease_forbidden',
         'relation_overlap',
       ]));
+    expect(findings.find(({ code }) => code === 'relation_overlap')).toMatchObject({
+      locator: { target: { relation: 'dependency', targetId: 'unknown' } },
+      relatedLocators: [{ target: { relation: 'conflict', targetId: 'unknown' } }],
+    });
   });
 
   it('runs the complete resolver and rejects a frozen catalog graph with no core closure', async () => {
