@@ -25,10 +25,8 @@ runs:
       run: rustup toolchain install || rustup show
 
     # Cargo keeps registry files under a directory named after the source it
-    # downloads from, and native fingerprints hash those source paths. A runner
-    # that replaces crates.io with its own mirror therefore needs its own
-    # archive: Jog's `jog-cache` mirror made the crates.io archive redownload
-    # every crate and recompile every host dependency. Only digests are logged.
+    # downloads from, and native fingerprints hash those source paths.
+    # Changing registry mirrors therefore requires a separate archive.
     - name: Identify the Cargo cache
       id: identity
       shell: bash

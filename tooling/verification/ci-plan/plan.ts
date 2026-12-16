@@ -2,7 +2,7 @@ import { pathInventoryVariable } from '../path-inventory.ts';
 
 /**
  * The Check workflow's plan: which `pnpm check` tasks miss the Turbo cache,
- * and how to split them over Jog runners. Every missed task belongs to
+ * and how to split them across runners. Every missed task belongs to
  * exactly one shard, regardless of the timing estimates.
  */
 
