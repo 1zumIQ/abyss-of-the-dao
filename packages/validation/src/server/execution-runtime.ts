@@ -5,7 +5,7 @@ import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/con
 import {
   activeWorkshopValidationRuleset,
   createWorkshopReplacementOriginals,
-  workshopReplacementOriginalRequests,
+  prepareSubmissionReplacements,
 } from '@daoyuan/rules/submission';
 import { createEntryContentResolver } from '@daoyuan/assets/server/entry-content-read-operations';
 import {
@@ -32,7 +32,7 @@ export function createWorkshopValidationExecutionService(
     registry: activeWorkshopValidationRuleset,
     replacementOriginals: {
       createReader: bindings.replacementOriginals,
-      requests: workshopReplacementOriginalRequests,
+      prepare: prepareSubmissionReplacements,
       create: createWorkshopReplacementOriginals,
     },
     createEntryContentResolver: (packageRecordId) => createEntryContentResolver({

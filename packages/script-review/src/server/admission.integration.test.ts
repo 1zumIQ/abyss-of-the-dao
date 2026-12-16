@@ -214,7 +214,7 @@ describe('Script Review admission of committed submissions', () => {
 
     it('is a script entry reviewed as its patched target', async () => {
       await seedSubmission(replacementDraft());
-      const originals = createInMemoryScriptReviewReplacementOriginals([{ target, ownerVersion: '5.2.0', content: original }]);
+      const originals = createInMemoryScriptReviewReplacementOriginals([{ target, kind: 'script', ownerVersion: '5.2.0', content: original }]);
 
       await expect(scriptEntryIds()).resolves.toEqual({
         ok: true,
@@ -257,7 +257,7 @@ describe('Script Review admission of committed submissions', () => {
         { op: 'test', path: '/content', value: 'other();' },
         { op: 'replace', path: '/content', value: 'fetch(secret);' },
       ]));
-      const originals = createInMemoryScriptReviewReplacementOriginals([{ target, ownerVersion: '5.2.0', content: original }]);
+      const originals = createInMemoryScriptReviewReplacementOriginals([{ target, kind: 'script', ownerVersion: '5.2.0', content: original }]);
       await expect(readSources(originals)).resolves.toMatchObject({ ok: false, code: 'replacement_patch_invalid' });
       await expect(readSubject(originals)).resolves.toMatchObject({ ok: false, code: 'replacement_patch_invalid' });
     });

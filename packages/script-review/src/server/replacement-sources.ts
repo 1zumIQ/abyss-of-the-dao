@@ -1,17 +1,9 @@
 import 'server-only';
 
+import { evaluateSubmissionReplacement } from '@daoyuan/domain/submission/content';
+import type { WorkshopEntryContentVersion } from '@daoyuan/domain/entry-content';
+import { isWorkshopReplacementEntry, workshopScriptEntryIds } from '@daoyuan/domain/entry-content/facts';
 import {
-  workshopPatchedEntryContentSchema,
-  type WorkshopEntryContentVersion,
-} from '@daoyuan/domain/entry-content';
-import {
-  isWorkshopReplacementEntry,
-  workshopEntryIdentityPointers,
-  workshopScriptEntryIds,
-} from '@daoyuan/domain/entry-content/facts';
-import {
-  evaluateWorkshopEntryPatch,
-  type WorkshopEntryPatchJson,
   type WorkshopEntryPatchOperation,
   type WorkshopEntryPatchTarget,
 } from '@daoyuan/domain/entry-patch';
@@ -75,8 +67,6 @@ export const readScriptReviewReplacementBodies = Effect.fn('script-review.read-r
   if (readOriginal === undefined) {
     return failure('replacement_original_unavailable', new Error('Script Review cannot read replacement originals'));
   }
-  const contentSchema = workshopPatchedEntryContentSchema('script', 'authored');
-  const identityPointers = workshopEntryIdentityPointers('script');
   const bodies: Record<string, ScriptReviewScriptBody> = {};
   for (const entryId of entryIds) {
     const entry = content.entries[entryId] as ScriptReplacement;
@@ -89,16 +79,9 @@ export const readScriptReviewReplacementBodies = Effect.fn('script-review.read-r
     if (original.status !== 'available') {
       return failure('replacement_original_unavailable', 'cause' in original ? original.cause : undefined);
     }
-    // An original that is not a valid script body cannot be the target of a script replacement.
-    if (!contentSchema.safeParse(original.content).success) {
-      return failure('replacement_original_unavailable', new Error(`The original of script replacement ${entryId} is not a script body`));
-    }
-    const evaluated = evaluateWorkshopEntryPatch({
-      original: original.content as WorkshopEntryPatchJson,
-      patch: entry.patch,
-      identityPointers,
-      contentSchema,
-    });
+    const result = evaluateSubmissionReplacement(entry, original);
+    if (!result) return failure('replacement_original_unavailable');
+    const evaluated = result.evaluation;
     if (!evaluated.ok) return failure('replacement_patch_invalid', evaluated.failure);
     bodies[entryId] = evaluated.content as unknown as ScriptReviewScriptBody;
   }

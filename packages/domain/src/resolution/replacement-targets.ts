@@ -7,7 +7,7 @@ import {
 
 import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import { analyzeSelectedDependencyGraph, compareBinaryText, type SelectedResolutionNode } from './graph';
-import { normalizeReleaseRelations, DAOYUAN_CORE_ID } from './historical-relations';
+import { DAOYUAN_CORE_ID } from './historical-relations';
 
 /** One entry of an exact selected owner: an addition, or a patch of another entry. */
 export type ReplacementOwnerEntry = Readonly<{
@@ -69,6 +69,13 @@ export type ReplacementTargetGroup = Readonly<{
   declarations: readonly (WorkshopEntryPatchDeclarationRef & Readonly<{ loadOrder: number }>)[];
 }>;
 
+/** Validation and installation accept the same physical targets. */
+export function replacementTargetIssue(entry: Pick<ReplacementOwnerEntry, 'kind' | 'operation'> | undefined, kind: string) {
+  if (!entry) return 'target-missing';
+  if (entry.operation === 'replace') return 'target-is-replacement';
+  return entry.kind === kind ? null : 'target-kind-mismatch';
+}
+
 /**
  * Checks every selected replacement against the exact selected version of its
  * target owner and groups the valid ones by target. Run it on a resolved
@@ -102,22 +109,15 @@ export function analyzeReplacementTargets(nodes: readonly ReplacementTargetNode[
         continue;
       }
       const entry = owner.entries.find(({ entryId }) => entryId === replacement.target.entryId);
-      if (entry === undefined) {
-        issue('target-missing');
-        continue;
-      }
-      if (entry.operation === 'replace') {
-        issue('target-is-replacement');
-        continue;
-      }
-      if (entry.kind !== replacement.kind) {
-        issue('target-kind-mismatch');
+      const reason = replacementTargetIssue(entry, replacement.kind);
+      if (reason) {
+        issue(reason);
         continue;
       }
       const key = workshopEntryPatchTargetKey(replacement.target);
       const group = groups.get(key) ?? {
         target: replacement.target,
-        kind: entry.kind,
+        kind: replacement.kind,
         ownerVersion: owner.version,
         declarations: [],
       };
@@ -141,14 +141,14 @@ export function replacementLoadOrder(
   releases: readonly Readonly<{
     packageId: string;
     version: string;
-    dependencies: Readonly<Record<string, string>>;
+    dependencies: SelectedResolutionNode['dependencies'];
   }>[],
 ): readonly string[] | null {
   const nodes: SelectedResolutionNode[] = releases.map(release => ({
     id: release.packageId,
     kind: workshopPackageTypeOf(release.packageId) ?? 'mod',
     version: release.version,
-    dependencies: normalizeReleaseRelations({ dependencies: release.dependencies, conflicts: {} }).dependencies,
+    dependencies: release.dependencies,
     conflicts: [],
   }));
   if (coreVersion !== null) nodes.push({

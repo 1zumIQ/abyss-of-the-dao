@@ -1,3 +1,4 @@
+import { replacementOwnerVersion } from '@daoyuan/domain/mod-content/manifest';
 import { describe, expect, it } from 'vitest';
 
 import { authoringDraftDataSchema } from '@daoyuan/domain/mod-content/draft';
@@ -11,7 +12,6 @@ import {
   draftReplacementPatch,
   evaluateDraftReplacement,
   replacementDefaultEnabled,
-  replacementOwnerVersion,
   updateDraftReplacement,
   withReplacementDefaultEnabled,
   type DraftReplacementOriginal,
@@ -198,11 +198,11 @@ describe('the replacement edited form', () => {
     expect(withReplacementDefaultEnabled('character', character.content, true)).toBe(character.content);
   });
 
-  it('reopens at the highest owner version the Draft dependency admits, else the latest', () => {
+  it('reopens at the highest owner version the Draft dependency admits without silently substituting another version', () => {
     const versions = ['5.7.0', '5.6.1', '5.6.0', '5.5.7'];
     expect(replacementOwnerVersion(versions, '~5.6.0')).toBe('5.6.1');
-    expect(replacementOwnerVersion(versions, '^9.0.0')).toBe('5.7.0');
-    expect(replacementOwnerVersion(versions, undefined)).toBe('5.7.0');
+    expect(replacementOwnerVersion(versions, '^9.0.0')).toBeNull();
+    expect(replacementOwnerVersion(versions, undefined)).toBeNull();
     expect(replacementOwnerVersion([], '^5.6.0')).toBeNull();
   });
 });

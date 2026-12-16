@@ -1,5 +1,7 @@
+import { isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
 import {
   DAOYUAN_CORE_ID,
+  replacementTargetsToRestore,
   type WorkshopEntryPatchDeclarationRef,
   type WorkshopEntryPatchJson,
   type WorkshopEntryPatchTarget,
@@ -289,8 +291,8 @@ function blocked(target: WorkshopEntryPatchTarget | null): WorkshopPreviewReplac
 /**
  * The replacements a source-target plan lists: every target with a provider
  * in the final configuration, with its merged content; every target the
- * Ledger records that loses its last provider while its owner stays, restored
- * to the final owner's original; never a target whose owner package leaves.
+ * Ledger records that loses its last provider while the entry survives,
+ * restored to the final owner's original.
  * Any target that cannot be merged, or whose original is unavailable, blocks
  * the whole plan before any write.
  */
@@ -319,11 +321,9 @@ export function planWorkshopPreviewReplacements(input: Readonly<{
     ? issue.target
     : { packageId: DAOYUAN_CORE_ID, entryId: issue.entryId });
   const planned: WorkshopPreviewPlannedReplacement[] = [];
-  const listed = new Set<string>();
   for (const target of analysis.targets) {
     if (target.status !== 'merged' || target.expected === null) return blocked(target.target);
     const key = localPreviewReplacementTargetKey(target.target);
-    listed.add(key);
     planned.push(Object.freeze({
       target: target.target,
       kind: target.kind,
@@ -332,16 +332,15 @@ export function planWorkshopPreviewReplacements(input: Readonly<{
       write: input.restores.has(key) ? 'restore' : 'reconcile',
     }));
   }
-  const retained = new Set(releases.map(({ packageId }) => packageId));
-  for (const record of input.source) {
+  const owners = new Map((input.source.length ? releases : []).map(({ packageId, document }) => [packageId, document.entries]));
+  const restores = replacementTargetsToRestore(input.source, planned, target => {
+    const entry = owners.get(target.packageId)?.[target.entryId];
+    return entry !== undefined && !isWorkshopReplacementEntry(entry);
+  });
+  for (const record of restores) {
     const key = localPreviewReplacementTargetKey(record.target);
-    if (listed.has(key)) continue;
-    // Only removal of a package owner releases its target. A missing card
-    // still needs an original and must block restoration.
-    if (!isCoreTarget(record.target) && !retained.has(record.target.packageId)) continue;
-    const original = localPreviewReplacementOriginal({ core: input.core, releases, target: record.target });
+    const original = localPreviewReplacementOriginal({ core: input.core, owners, target: record.target });
     if (original === null) return blocked(record.target);
-    listed.add(key);
     planned.push(Object.freeze({
       target: Object.freeze({ packageId: record.target.packageId, entryId: record.target.entryId }),
       kind: record.kind,

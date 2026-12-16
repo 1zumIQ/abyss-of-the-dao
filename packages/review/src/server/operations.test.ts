@@ -1608,7 +1608,7 @@ describe('Workshop review of in-place replacements', () => {
   ];
 
   it('evaluates the patch on the exact original the owner range admits, after the read transaction', async () => {
-    const originals = createInMemoryReviewReplacementOriginals([{ target, ownerVersion: '5.2.0', content: original }]);
+    const originals = createInMemoryReviewReplacementOriginals([{ target, kind: 'worldbook', ownerVersion: '5.2.0', content: original }]);
     const submission = withReplacement(rewrite);
     const review = service(persistenceMock(contentReads(submission)), { replacementOriginals: originals });
     const opened = await review.openSubmissionEntry(actor(['moderator']), null, ids.submission, replacementId);
@@ -1644,12 +1644,12 @@ describe('Workshop review of in-place replacements', () => {
       throw new Error('Release content is withdrawn');
     })).toMatchObject({ effect: unavailable });
     expect(await readRaw(submission, createInMemoryReviewReplacementOriginals([{
-      target, ownerVersion: '5.2.0', content: { name: 'Not a Worldbook entity' },
+      target, kind: 'worldbook', ownerVersion: '5.2.0', content: { name: 'Not a Worldbook entity' },
     }]))).toMatchObject({ effect: unavailable });
   });
 
   it('reports a patch that does not apply, keeping the original it was evaluated on', async () => {
-    const originals = createInMemoryReviewReplacementOriginals([{ target, ownerVersion: '5.2.0', content: original }]);
+    const originals = createInMemoryReviewReplacementOriginals([{ target, kind: 'worldbook', ownerVersion: '5.2.0', content: original }]);
     expect(await readRaw(withReplacement([
       { op: 'test', path: '/worldbook/content', value: 'Some other text.' },
       { op: 'replace', path: '/worldbook/content', value: 'A field of fresh snow.' },

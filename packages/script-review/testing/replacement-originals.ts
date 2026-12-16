@@ -7,6 +7,7 @@ import type {
 
 export type InMemoryScriptReviewReplacementOriginal = Readonly<{
   target: WorkshopEntryPatchTarget;
+  kind: import('@daoyuan/domain/entry-content').WorkshopEntryKind;
   ownerVersion: string;
   /** The target's Entry Content, as the app composition would read it. */
   content: unknown;
@@ -27,7 +28,7 @@ export function createInMemoryScriptReviewReplacementOriginals(
     const original = byTarget.get(workshopEntryPatchTargetKey(request.target));
     return original === undefined
       ? { status: 'unavailable' }
-      : { status: 'available', ownerVersion: original.ownerVersion, content: structuredClone(original.content) };
+      : { status: 'available', kind: original.kind, ownerVersion: original.ownerVersion, content: structuredClone(original.content) };
   };
   return Object.assign(read, { requests });
 }

@@ -52,6 +52,7 @@ export default {
   ],
   allowedEdges: {
     'previewer.domain': [
+      'rules.entry',
       'content.workshop-identity',
       'crypto.sha256',
       'domain.entry-content',

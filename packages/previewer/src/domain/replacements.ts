@@ -1,7 +1,5 @@
 import type { CardBuiltinEntry } from '@daoyuan/domain/card-manifest';
-import {
-  workshopPatchedEntryContentSchema,
-} from '@daoyuan/domain/entry-content';
+import { effectiveReplacementSchema } from '@daoyuan/rules/entry/effective';
 import {
   isWorkshopReplacementEntry,
   workshopEntryDefaultEnabled,
@@ -108,22 +106,6 @@ export const EMPTY_LOCAL_PREVIEW_REPLACEMENT_ANALYSIS_V1: LocalPreviewReplacemen
 
 export { workshopEntryPatchTargetKey as localPreviewReplacementTargetKey };
 
-/**
- * The resolver load order of one configuration, derived from its exact
- * releases alone: the order the user selected packages in never matters. A
- * cycle cannot supply a deterministic order for patch appends.
- */
-export function localPreviewReplacementLoadOrder(
-  coreVersion: string | null,
-  releases: readonly LocalPreviewReplacementRelease[],
-): readonly string[] {
-  const ordered = replacementLoadOrder(coreVersion, releases.map(({ packageId, version, document }) => ({
-    packageId, version, dependencies: document.dependencies,
-  })));
-  if (ordered === null) throw new TypeError('Replacement dependencies have a cycle');
-  return ordered;
-}
-
 type ReleaseEntry = ReleaseDocument['entries'][string];
 
 function replacementOf(entry: ReleaseEntry): Readonly<{
@@ -148,6 +130,8 @@ function addedContent(entry: ReleaseEntry | undefined): WorkshopEntryPatchJson |
  * already solved; content never changes it.
  */
 export function analyzeLocalPreviewReplacements(input: Readonly<{
+  /** Fresh proposals already have the resolver's order. Ledger reads reconstruct it. */
+  resolvedOrder?: readonly string[];
   core: LocalPreviewCoreReplacementSource | null;
   releases: readonly LocalPreviewReplacementRelease[];
 }>): LocalPreviewReplacementAnalysis {
@@ -156,9 +140,13 @@ export function analyzeLocalPreviewReplacements(input: Readonly<{
   ));
   if (!hasReplacement) return EMPTY_LOCAL_PREVIEW_REPLACEMENT_ANALYSIS_V1;
 
-  const loadOrder = localPreviewReplacementLoadOrder(input.core?.version ?? null, input.releases);
+  const releases = input.releases.map(({ packageId, version, document }) => ({
+    packageId, version, document, dependencies: normalizeReleaseRelations(document).dependencies,
+  }));
+  const loadOrder = input.resolvedOrder ?? replacementLoadOrder(input.core?.version ?? null, releases);
+  if (!loadOrder) throw new TypeError('Replacement dependencies have a cycle');
   const position = new Map(loadOrder.map((id, index) => [id, index] as const));
-  const documents = new Map(input.releases.map(({ packageId, document }) => [packageId, document] as const));
+  const owners = new Map(releases.map(({ packageId, document }) => [packageId, document.entries] as const));
   const nodes: ReplacementTargetNode[] = [
     ...(input.core === null ? [] : [{
       id: DAOYUAN_CORE_ID,
@@ -168,11 +156,11 @@ export function analyzeLocalPreviewReplacements(input: Readonly<{
       entries: input.core.entries.map(({ entryId, kind }) => ({ entryId, kind, operation: 'add' as const })),
       replacements: [],
     }]),
-    ...input.releases.map((release): ReplacementTargetNode => ({
+    ...releases.map((release): ReplacementTargetNode => ({
       id: release.packageId,
       version: release.version,
       loadOrder: position.get(release.packageId) ?? loadOrder.length,
-      dependencyIds: [...new Set(normalizeReleaseRelations(release.document).dependencies
+      dependencyIds: [...new Set(release.dependencies
         .map(({ targetId }) => targetId))],
       entries: Object.entries(release.document.entries).map(([entryId, entry]) => ({
         entryId,
@@ -189,9 +177,7 @@ export function analyzeLocalPreviewReplacements(input: Readonly<{
 
   const targets = analysis.groups.map((group): LocalPreviewReplacementTarget => {
     const kind = group.kind as WorkshopEntryKind;
-    const original = group.target.packageId === DAOYUAN_CORE_ID
-      ? input.core?.original(group.target.entryId) ?? null
-      : addedContent(documents.get(group.target.packageId)?.entries[group.target.entryId]);
+    const original = localPreviewReplacementOriginal({ core: input.core, owners, target: group.target });
     const declarations = group.declarations.map(({ packageId, version, entryId }) => ({ packageId, version, entryId }));
     const base = {
       target: group.target,
@@ -210,10 +196,10 @@ export function analyzeLocalPreviewReplacements(input: Readonly<{
       original,
       declarations: group.declarations.map((declaration) => ({
         ...declaration,
-        patch: replacementOf(documents.get(declaration.packageId)!.entries[declaration.entryId]!)!.patch,
+        patch: replacementOf(owners.get(declaration.packageId)![declaration.entryId]!)!.patch,
       })),
       identityPointers: workshopEntryIdentityPointers(kind),
-      contentSchema: workshopPatchedEntryContentSchema(kind, 'published'),
+      contentSchema: effectiveReplacementSchema(kind, 'published'),
     });
     switch (result.status) {
       case 'merged':
@@ -233,7 +219,7 @@ export function analyzeLocalPreviewReplacements(input: Readonly<{
 
   const issues: LocalPreviewReplacementIssue[] = analysis.issues.map((issue) => ({ kind: 'target', ...issue }));
   const contract = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT;
-  if (input.core !== null && documents.has(contract.dlcPackageId)) {
+  if (input.core !== null && owners.has(contract.dlcPackageId)) {
     const byTarget = new Map(targets.map((target) => [workshopEntryPatchTargetKey(target.target), target]));
     const invalid = invalidCharacterPoolSlots(input.core.version, entryId =>
       byTarget.get(workshopEntryPatchTargetKey({ packageId: DAOYUAN_CORE_ID, entryId }))?.expected);
@@ -270,14 +256,13 @@ export function localPreviewReplacementEffectiveDefaults(
  */
 export function localPreviewReplacementOriginal(input: Readonly<{
   core: LocalPreviewCoreReplacementSource | null;
-  releases: readonly LocalPreviewReplacementRelease[];
+  owners: ReadonlyMap<string, ReleaseDocument['entries']>;
   target: WorkshopEntryPatchTarget;
 }>): WorkshopEntryPatchJson | null {
   if (input.target.packageId === DAOYUAN_CORE_ID) {
     return input.core?.original(input.target.entryId) ?? null;
   }
-  const owner = input.releases.find(({ packageId }) => packageId === input.target.packageId);
-  return addedContent(owner?.document.entries[input.target.entryId]);
+  return addedContent(input.owners.get(input.target.packageId)?.[input.target.entryId]);
 }
 
 /**

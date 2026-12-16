@@ -165,6 +165,10 @@ export function prepareWorkshopDymodTavernProjection(
   return rulesTavernProjection(input.kind).prepare(input.content);
 }
 
+export function tavernInstallabilityFindings(facts: WorkshopDymodTavernProjectionFacts) {
+  return rulesTavernProjection(facts.kind).installabilityFindings(facts);
+}
+
 export const tavernInstallabilityRule = defineRule<
   WorkshopDymodTavernProjectionFacts,
   WorkshopDymodTavernIncompatibilityFinding
@@ -172,7 +176,7 @@ export const tavernInstallabilityRule = defineRule<
   ruleId: 'tavern.installability',
   ruleVersion: '1',
   target: 'entries',
-  evaluate: (facts) => rulesTavernProjection(facts.kind).installabilityFindings(facts),
+  evaluate: tavernInstallabilityFindings,
 });
 
 export const tavernInstallabilityCheckRuleset = defineRuleset({
@@ -343,6 +347,11 @@ export function projectTavernRegexToWorkshopDymodRegexV1(
   tavernRegex: WorkshopTavernRegexV1 | WorkshopTavernRegexV2,
 ): WorkshopDymodRegexEntryV1 {
   return rulesTavernProjection('regex').restoreOriginal({ kind: 'regex', tavernRegex });
+}
+
+/** A registered Worldbook entry uses its bound name for both identity fields. */
+export function builtinWorldbookIdentity(id: number, name: string, enabled: boolean): WorkshopTavernWorldbookOriginalIdentity {
+  return { id, comment: name, displayName: name, enabled };
 }
 
 /**

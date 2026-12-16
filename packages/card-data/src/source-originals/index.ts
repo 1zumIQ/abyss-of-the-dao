@@ -24,14 +24,14 @@ import {
 import {
   workshopPatchedEntryContentSchema,
 } from '@daoyuan/domain/entry-content';
-import { replacementScriptContentSchema } from '@daoyuan/domain/entry-content';
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import {
+  builtinScriptOriginal,
   projectScriptEntryToObservedTavernHelperScriptV1,
   type WorkshopTavernObservedScriptV1,
 } from '@daoyuan/domain/tavern/helper-script';
 import {
-  projectTavernOriginalToWorkshopEntryContent,
+  builtinWorldbookIdentity, projectTavernOriginalToWorkshopEntryContent,
   projectWorkshopDymodRegexObservableV1,
   projectWorkshopDymodWorldbookObservableV2,
 } from '@daoyuan/rules/tavern-projection';
@@ -163,12 +163,7 @@ const ORIGINAL_OF_SOURCE: { readonly [T in CardSourceType]: (
       return projectTavernOriginalToWorkshopEntryContent({
         kind: entry.kind,
         observable,
-        identity: {
-          id: binding.sourceId,
-          comment: binding.sourceName,
-          enabled: entry.defaultEnabled,
-          displayName: binding.sourceName,
-        },
+        identity: builtinWorldbookIdentity(binding.sourceId, binding.sourceName, entry.defaultEnabled),
       });
     });
     if (content === null) return { unavailable: 'unrepresentable' };
@@ -210,24 +205,17 @@ const ORIGINAL_OF_SOURCE: { readonly [T in CardSourceType]: (
   // A script has no observable hash: its binding names the record Tavern
   // Helper loads, and its body is that record without the host ID. The body
   // is the original only when projecting it back yields the record again.
-  // PORT: Rules exports no inverse script projection; deduplicate there.
   script(entry, records) {
     const { sourceBinding: binding } = entry;
     const record = records.scripts.get(binding.sourceId);
     if (record?.name !== binding.sourceName) return { unavailable: 'source-entry-missing' };
     if (!sameRecord(record, binding)) return { unavailable: 'source-binding-mismatch' };
-    const { id, ...body } = record;
-    const content = replacementScriptContentSchema.safeParse(body);
-    if (
-      !content.success
-      || !canonicalJsonEquals(
-        restored(() => projectScriptEntryToObservedTavernHelperScriptV1(content.data, id, content.data.enabled)),
-        record,
-      )
-    ) {
-      return { unavailable: 'unrepresentable' };
-    }
-    return { content: content.data as unknown as WorkshopEntryPatchJson };
+    const content = builtinScriptOriginal(record, entry.defaultEnabled);
+    if (!canonicalJsonEquals(
+      restored(() => projectScriptEntryToObservedTavernHelperScriptV1(content, record.id, content.enabled)),
+      record,
+    )) return { unavailable: 'unrepresentable' };
+    return { content: content as WorkshopEntryPatchJson };
   },
 };
 

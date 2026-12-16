@@ -1,5 +1,3 @@
-import semver from 'semver';
-
 import {
   authoredPatchImageFailure,
   workshopPatchedEntryContentSchema,
@@ -78,7 +76,7 @@ export function evaluateDraftReplacement(input: Readonly<{
   });
   if (!evaluated.ok) return evaluated;
   if (isWorkshopEntityEntry({ type: kind })) {
-    const failure = authoredPatchImageFailure(original, evaluated.content, input.patch, input.assetIds);
+    const failure = authoredPatchImageFailure(original, evaluated.content, { patch: input.patch, ids: input.assetIds });
     if (failure !== null) return { ok: false, failure };
   }
   return evaluated;
@@ -144,23 +142,6 @@ export function withReplacementDefaultEnabled(
   const pointer = workshopEntryDefaultPointer(kind);
   const current = readWorkshopEntryPatchSlot(content, pointer);
   return withSlot(content, parseWorkshopEntryPatchPointer(pointer) ?? [], current !== true);
-}
-
-/**
- * The owner version a replacement reopens at: the highest available version
- * the Draft's direct dependency on the owner admits, or the latest available
- * when the Draft states none or none satisfies it. `availableVersions` is the
- * Registry's page, highest first.
- */
-export function replacementOwnerVersion(
-  availableVersions: readonly string[],
-  declaredRange: string | undefined,
-): string | null {
-  if (declaredRange !== undefined && semver.validRange(declaredRange) !== null) {
-    const satisfying = availableVersions.find((version) => semver.satisfies(version, declaredRange));
-    if (satisfying !== undefined) return satisfying;
-  }
-  return availableVersions[0] ?? null;
 }
 
 function requireEvaluation(

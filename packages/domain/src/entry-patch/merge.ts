@@ -290,7 +290,6 @@ export function mergeWorkshopEntryPatches(input: Readonly<{
 /** Combine results already checked against the same original within one analysis. */
 export function mergeEvaluatedEntryPatches(input: Readonly<{
   original: WorkshopEntryPatchJson;
-  identityPointers: readonly string[];
   contentSchema: z.ZodType;
   evaluations: readonly Readonly<{ declaration: WorkshopEntryPatchDeclaration; content: WorkshopEntryPatchJson }>[];
 }>): Exclude<WorkshopEntryMergeResult, { status: 'invalid-patch' }> {
@@ -311,7 +310,8 @@ export function mergeEvaluatedEntryPatches(input: Readonly<{
   const content = merged as WorkshopEntryPatchJson;
   // Merging only combines values already checked for identity. Only a
   // combination of distinct edits can introduce a new schema violation.
-  const issues = results.length > 1 ? workshopEntryContentIssues(input.contentSchema, content) : [];
+  const combined = results.length > 1 && !results.some(result => result.value === content);
+  const issues = combined ? workshopEntryContentIssues(input.contentSchema, content) : [];
   if (issues.length > 0) return { status: 'invalid-result', issues, contributors };
   return { status: 'merged', content, contributors, changes: state.changes };
 }
