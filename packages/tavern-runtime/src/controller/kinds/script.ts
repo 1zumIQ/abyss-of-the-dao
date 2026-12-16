@@ -4,6 +4,7 @@ import * as Effect from 'effect/Effect';
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import { replacementFailure, type BuiltinOf, type CoreKindOriginal } from './core';
 import {
+  builtinScriptOriginal,
   projectScriptEntryToObservedTavernHelperScriptV1,
   type WorkshopTavernObservedScriptV1,
 } from '@daoyuan/domain/tavern/helper-script';
@@ -27,8 +28,7 @@ const scriptCoreOriginal: CoreKindOriginal<BuiltinOf<'script'>> = Effect.fn('tav
   if (`sha256:${hash}` !== binding.contentHash) {
     return replacementFailure('replacement-original-unavailable', 'The captured script differs from the published original', target);
   }
-  const { id: _id, ...body } = source;
-  return { record, original: body as WorkshopEntryPatchJson };
+  return { record, original: builtinScriptOriginal(script, definition.defaultEnabled) as WorkshopEntryPatchJson };
 });
 
 export function writtenCoreScript(script: WorkshopTavernObservedScriptV1, content: WorkshopEntryPatchJson) {

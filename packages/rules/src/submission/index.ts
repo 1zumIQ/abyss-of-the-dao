@@ -26,6 +26,7 @@ import { ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION } from './ruleset-version';
 
 export {
   analyzeSubmissionReplacements,
+  prepareSubmissionReplacements,
   createWorkshopReplacementOriginals,
   workshopReplacementOriginalRequests,
   type WorkshopReplacementAnalysis,

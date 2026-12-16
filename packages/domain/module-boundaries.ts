@@ -145,6 +145,7 @@ export default {
       'domain.mod-content',
     ],
     'domain.submission': [
+      'domain.entry-patch',
       'schema.deep-freeze',
       'content.workshop-identity',
       'domain.assets',

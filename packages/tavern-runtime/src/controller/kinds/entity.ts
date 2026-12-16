@@ -10,7 +10,7 @@ import {
 import type { ImageV2 } from '@daoyuan/content/images';
 import { isWorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
 import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/kinds';
-import { projectTavernOriginalToWorkshopEntryContent, projectWorkshopDymodWorldbookToTavernV2 } from '@daoyuan/rules/tavern-projection';
+import { builtinWorldbookIdentity, projectTavernOriginalToWorkshopEntryContent, projectWorkshopDymodWorldbookToTavernV2 } from '@daoyuan/rules/tavern-projection';
 import { resolveWorkshopTavernMarkerSourceEntryV1 } from '@daoyuan/rules/tavern-apply';
 
 import {
@@ -81,12 +81,7 @@ const entityCoreOriginal: CoreKindOriginal<BuiltinOf<WorkshopEntityEntryKind>> =
     original: restoredOriginal(target, () => projectTavernOriginalToWorkshopEntryContent({
       kind: definition.kind,
       observable,
-      identity: {
-        id: located.entry.uid,
-        comment: located.entry.name,
-        enabled: definition.defaultEnabled,
-        displayName: located.entry.name,
-      },
+      identity: builtinWorldbookIdentity(located.entry.uid, located.entry.name, definition.defaultEnabled),
     })),
     record,
   };

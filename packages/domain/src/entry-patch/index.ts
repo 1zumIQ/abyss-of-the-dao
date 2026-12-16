@@ -15,6 +15,7 @@ export {
   workshopBuiltinEntryIdKind,
   workshopEntryPatchSchema,
   workshopEntryPatchTargetKey,
+  replacementTargetsToRestore,
   workshopEntryPatchTargetSchema,
   type WorkshopEntryPatch,
   type WorkshopEntryPatchDeclarationRef,

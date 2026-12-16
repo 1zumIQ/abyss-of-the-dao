@@ -75,8 +75,7 @@ export function workshopEntryPatchAssetIds(patch: readonly WorkshopEntryPatchOpe
 export function authoredPatchImageFailure(
   original: WorkshopEntryPatchJson,
   result: WorkshopEntryPatchJson,
-  patch: readonly WorkshopEntryPatchOperation[],
-  assetIds: ReadonlySet<string>,
+  assets?: Readonly<{ patch: readonly WorkshopEntryPatchOperation[]; ids: ReadonlySet<string> }>,
 ) {
   if (!isPatchImage(result) || !Array.isArray(result.images)) return null;
   const originals = isPatchImage(original) && Array.isArray(original.images) ? original.images : [];
@@ -86,14 +85,14 @@ export function authoredPatchImageFailure(
     if (isPatchImage(image) && image.assetId === null) continue;
     const pointer = `/images/${index}`;
     if (isPatchImage(image) && typeof image.assetId === 'string') {
-      if (!assetIds.has(image.assetId)) missing ??= { reason: 'asset-missing', pointer, assetId: image.assetId };
+      if (assets && !assets.ids.has(image.assetId)) missing ??= { reason: 'asset-missing', pointer, assetId: image.assetId };
     } else if (!isPatchImage(image) || typeof image.url !== 'string' || !urls.has(image.url)) {
       return { reason: 'image-provenance', pointer } as const;
     }
   }
-  if (missing) return missing;
-  for (const assetId of workshopEntryPatchAssetIds(patch)) {
-    if (!assetIds.has(assetId)) return { reason: 'asset-missing', pointer: '', assetId } as const;
+  if (!assets || missing) return missing ?? null;
+  for (const assetId of workshopEntryPatchAssetIds(assets.patch)) {
+    if (!assets.ids.has(assetId)) return { reason: 'asset-missing', pointer: '', assetId } as const;
   }
   return null;
 }

@@ -4,7 +4,7 @@ import {
   workshopEntryLocalId,
 } from '@daoyuan/domain/entry-content/facts';
 import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/kinds';
-import { prepareWorkshopDymodTavernProjection } from '@daoyuan/rules/tavern-projection';
+import { entryTavernProjections } from './effective';
 
 import {
   signedDocumentFacts,
@@ -44,10 +44,7 @@ export function entityRulesKind(
     parseContent: (content) => released.safeParse(content),
     tavernProjections(entry) {
       const parsed = released.safeParse(entry.content);
-      return parsed.success ? [{
-        input: prepareWorkshopDymodTavernProjection({ kind, content: parsed.data.worldbook }),
-        scope: ['content', 'worldbook'],
-      }] : [];
+      return parsed.success ? entryTavernProjections(kind, parsed.data) : [];
     },
     signedDocument: {
       ...signedDocumentFacts(

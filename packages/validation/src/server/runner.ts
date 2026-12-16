@@ -82,18 +82,11 @@ export type ValidationReplacementOriginalReader = (
   request: WorkshopReplacementOriginalRequest,
 ) => Promise<WorkshopReplacementOriginal>;
 
-/**
- * Supplies a run's replacement originals. `requests` and `create` are the
- * rules' own (`workshopReplacementOriginalRequests`,
- * `createWorkshopReplacementOriginals`), injected with the ruleset so the
- * runner never loads rule code itself.
- */
+/** Inject the rules' baseline selection and original lookup with the ruleset. */
 export type ValidationReplacementOriginalSource = Readonly<{
   createReader: () => ValidationReplacementOriginalReader;
-  requests: (snapshot: ValidationSnapshotDataV3) => readonly WorkshopReplacementOriginalRequest[];
-  create: (
-    originals: Iterable<readonly [WorkshopReplacementOriginalRequest, WorkshopReplacementOriginal]>,
-  ) => WorkshopReplacementOriginals;
+  prepare: typeof import('@daoyuan/rules/submission').prepareSubmissionReplacements;
+  create: typeof import('@daoyuan/rules/submission').createWorkshopReplacementOriginals;
 }>;
 
 export type ValidationRunnerFailureDiagnostics = Readonly<{
@@ -466,12 +459,12 @@ export const evaluateValidationRuleset = Effect.fn('validation.evaluate-validati
   }
   // Every original is read before rules run: the rules' port is synchronous.
   const source = input.replacementOriginals;
-  const requests = source === undefined ? [] : source.requests(snapshot);
+  const prepared = source?.prepare(snapshot);
   let replacementOriginals: WorkshopReplacementOriginals | undefined;
-  if (source !== undefined && requests.length > 0) {
+  if (source && prepared?.requests.length) {
     const reader = source.createReader();
     const originals = yield* Effect.result(Effect.forEach(
-      requests,
+      prepared.requests,
       (request) => portStep(() => reader(request)).pipe(
         Effect.map((original) => [request, deepFreeze(original)] as const),
       ),
@@ -485,7 +478,10 @@ export const evaluateValidationRuleset = Effect.fn('validation.evaluate-validati
         retryable: true,
       });
     }
-    replacementOriginals = source.create(originals.success);
+    replacementOriginals = source.create(originals.success, prepared.declarations);
+  } else if (source && prepared?.declarations.length) {
+    // All declarations already have findings. No reader is needed.
+    replacementOriginals = source.create([], prepared.declarations);
   }
   return yield* executeRuleset(input, snapshot, replacementOriginals, {
     deadline: { ruleTimeoutMs, aggregateDeadlineAt },

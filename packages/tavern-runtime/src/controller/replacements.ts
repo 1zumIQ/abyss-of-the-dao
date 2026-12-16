@@ -1,12 +1,12 @@
 import type { ImageV2 } from '@daoyuan/content/images';
 import type { CardBuiltinEntry } from '@daoyuan/domain/card-manifest';
-import {
-  workshopPatchedEntryContentSchema,
-} from '@daoyuan/domain/entry-content';
+import { effectiveReplacementSchema } from '@daoyuan/rules/entry/effective';
 import { isWorkshopEntityEntryKind, workshopEntryIdentityPointers } from '@daoyuan/domain/entry-content/facts';
 import {
   DAOYUAN_CORE_ID,
   mergeWorkshopEntryPatches,
+  replacementTargetsToRestore,
+  workshopEntryPatchTargetKey as targetKey,
   type WorkshopEntryPatchDeclaration,
   type WorkshopEntryPatchJson,
 } from '@daoyuan/domain/entry-patch';
@@ -31,7 +31,6 @@ import {
   type CoreCapture, type CoreReplacementRecord, type TavernRuntimeKind, type VerifiedEvidence,
 } from './kinds';
 import {
-  entryKey,
   replacementWrites,
   type PackageTargetReplacement,
 } from './support';
@@ -100,10 +99,6 @@ export type ReplacementResolution = Readonly<{
 
 function isCoreTarget(target: WorkshopTavernReplacementTargetV1): boolean {
   return target.packageId === DAOYUAN_CORE_ID;
-}
-
-function targetKey(target: WorkshopTavernReplacementTargetV1): string {
-  return entryKey(target.packageId, target.entryId);
 }
 
 type PlanPackage = Readonly<{
@@ -228,7 +223,7 @@ function merge(
     original: owner.original,
     declarations,
     identityPointers: workshopEntryIdentityPointers(kind),
-    contentSchema: workshopPatchedEntryContentSchema(kind, 'published'),
+    contentSchema: effectiveReplacementSchema(kind, 'published'),
   });
   switch (result.status) {
     case 'merged':
@@ -270,15 +265,10 @@ function merge(
  * goes: otherwise a removed provider's edit would silently stay.
  */
 function assertSourceTargetsReconciled(plan: WorkshopTavernApplyPlan): void {
-  const reconciled = new Set(plan.target.replacements.map(({ target }) => targetKey(target)));
-  for (const { target } of plan.source.replacements) {
-    const ownerStays = isCoreTarget(target) || plan.target.packages.some(({ release, entries }) => (
-      release.packageId === target.packageId && entries.some(({ entryId }) => entryId === target.entryId)
-    ));
-    if (ownerStays && !reconciled.has(targetKey(target))) {
-      throw new TypeError('Plan omits an installed replacement target whose owner stays');
-    }
-  }
+  const missing = replacementTargetsToRestore(plan.source.replacements, plan.target.replacements, target =>
+    plan.target.packages.some(({ release, entries }) => release.packageId === target.packageId
+      && entries.some(({ entryId }) => entryId === target.entryId)));
+  if (missing.length) throw new TypeError('Plan omits an installed replacement target whose owner stays');
 }
 
 /**

@@ -34,6 +34,8 @@ import {
   semverRangeSchema,
 } from '@daoyuan/domain/mod-content/manifest';
 import {
+  workshopPatchedEntryContentSchema,
+  type WorkshopEntryKind,
   addWorkshopReplacementOwnerIssues,
   atCurrentWorkshopEntryContentVersion,
   byWorkshopEntryContentVersion,
@@ -57,6 +59,8 @@ import {
   type StoredValidationSnapshotData,
   type ValidationSnapshotDataV3,
 } from './validation-snapshot';
+import { workshopEntryIdentityPointers } from '@daoyuan/domain/entry-content/facts';
+import { evaluateWorkshopEntryPatch, type WorkshopEntryPatchJson, type WorkshopEntryPatchOperation } from '@daoyuan/domain/entry-patch';
 import { submissionEntry } from './kinds';
 import { readLegacyEntryContentRecord } from './legacy-entry-content-storage';
 
@@ -66,9 +70,28 @@ export type SubmissionOriginalRequest = Readonly<{
   target: WorkshopReleasedReplacementEntry['target'];
 }>;
 export type SubmissionOriginal =
-  | Readonly<{ status: 'available'; ownerVersion: string; content: unknown }>
+  | Readonly<{ status: 'available'; kind: WorkshopEntryKind; ownerVersion: string; content: unknown }>
   | Readonly<{ status: 'unavailable' }>;
 export type SubmissionOriginalReader = (request: SubmissionOriginalRequest) => Promise<SubmissionOriginal>;
+
+/** Both review paths evaluate the same frozen original, but report failures differently. */
+export function evaluateSubmissionReplacement(
+  entry: Readonly<{ type: WorkshopEntryKind; patch: readonly WorkshopEntryPatchOperation[] }>,
+  original: Extract<SubmissionOriginal, { status: 'available' }>,
+) {
+  if (original.kind !== entry.type || !packageVersionSchema.safeParse(original.ownerVersion).success
+    || !workshopPatchedEntryContentSchema(entry.type, 'published').safeParse(original.content).success) return null;
+  const content = original.content as WorkshopEntryPatchJson;
+  return {
+    original: content,
+    evaluation: evaluateWorkshopEntryPatch({
+      original: content,
+      patch: entry.patch,
+      identityPointers: workshopEntryIdentityPointers(entry.type),
+      contentSchema: workshopPatchedEntryContentSchema(entry.type, 'authored'),
+    }),
+  };
+}
 
 const SubmissionContentSchemaVersion = 4 as const;
 const SubmissionReviewQueueSummarySchemaVersion = 1 as const;

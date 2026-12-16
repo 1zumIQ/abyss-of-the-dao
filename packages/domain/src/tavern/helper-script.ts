@@ -161,6 +161,12 @@ export const workshopTavernObservedScriptSchemaV1 = z.strictObject({
 
 export type WorkshopTavernObservedScriptV1 = z.infer<typeof workshopTavernObservedScriptSchemaV1>;
 
+/** The bound host ID and live switch are not part of a built-in script's original. */
+export function builtinScriptOriginal<T extends Readonly<Record<string, unknown>>>(record: T, defaultEnabled: boolean) {
+  const { id: _id, ...body } = record;
+  return { ...body, enabled: defaultEnabled };
+}
+
 /** A released script installed under the host `id` its Ledger records. */
 export function projectScriptEntryToObservedTavernHelperScriptV1(
   entry: ScriptEntryV1,

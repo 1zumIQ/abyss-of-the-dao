@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import type { WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 import {
   createStoredValidationSnapshot,
@@ -10,14 +11,14 @@ import {
 import {
   activeWorkshopValidationRuleset,
   createWorkshopReplacementOriginals,
-  workshopReplacementOriginalRequests,
+  prepareSubmissionReplacements,
   type WorkshopReplacementOriginal,
 } from '@daoyuan/rules/submission';
 
 import { encodeValidationSnapshot } from './canonical';
 import { runValidationRuleset, type ValidationReplacementOriginalReader } from './runner';
 
-const target = {
+const target: WorkshopEntryPatchTarget = {
   packageId: 'daoyuan.core',
   entryId: WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[0].sourceEntryId,
 };
@@ -39,12 +40,12 @@ const originalRegex = {
   promptOnly: false,
 };
 
-function replacementRunInput(replacementOriginals?: ValidationReplacementOriginalReader) {
+function replacementRunInput(replacementOriginals?: ValidationReplacementOriginalReader, patchTarget = target) {
   const draft = createValidValidationDraft();
   draft.entries[replacementId] = {
     type: 'regex',
     operation: 'replace',
-    target,
+    target: patchTarget,
     patch: [{ op: 'replace', path: '/replaceString', value: 'patched' }],
   };
   const { snapshot, store } = createStoredValidationSnapshot(createValidValidationSnapshot({ draft }));
@@ -58,7 +59,7 @@ function replacementRunInput(replacementOriginals?: ValidationReplacementOrigina
     ...(replacementOriginals === undefined ? {} : {
       replacementOriginals: {
         createReader: () => replacementOriginals,
-        requests: workshopReplacementOriginalRequests,
+        prepare: prepareSubmissionReplacements,
         create: createWorkshopReplacementOriginals,
       },
     }),
@@ -82,6 +83,19 @@ describe('validation runner replacement originals', () => {
     expect(report.status).toBe('completed');
     if (report.status !== 'completed') return;
     expect(replacementFindings(report.findings)).toEqual([]);
+  });
+
+  it('reports a missing target without attempting to read its original', async () => {
+    const reader = vi.fn<ValidationReplacementOriginalReader>();
+    const report = await runValidationRuleset(replacementRunInput(reader, {
+      ...target, entryId: 'daoyuan.regex.unknown',
+    }));
+    expect(reader).not.toHaveBeenCalled();
+    expect(report).toMatchObject({
+      status: 'completed',
+      findings: expect.arrayContaining([expect.objectContaining({ code: 'replacement_target_missing' })]),
+      summary: { gate: 'blocked' },
+    });
   });
 
   it('blocks a replacement whose original cannot be supplied', async () => {

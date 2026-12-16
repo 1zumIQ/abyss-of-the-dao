@@ -44,6 +44,11 @@ export const newPackageLocalNameSchema = z.string()
 
 export const packageVersionSchema = workshopDymodVersionSchemaV1;
 
+/** Highest available owner version admitted by the declared dependency. */
+export function replacementOwnerVersion(versions: readonly string[], range: string | undefined): string | null {
+  return range ? semver.maxSatisfying([...versions], range) : null;
+}
+
 export const semverRangeSchema = z.string().min(1).refine(
   (value) => semver.validRange(value) !== null,
   'Expected a valid SemVer range',

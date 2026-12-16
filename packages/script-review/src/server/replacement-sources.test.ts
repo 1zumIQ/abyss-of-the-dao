@@ -39,7 +39,7 @@ function content(
 }
 
 const originals = () => createInMemoryScriptReviewReplacementOriginals([
-  { target, ownerVersion: '1.2.0', content: original },
+  { target, kind: 'script', ownerVersion: '1.2.0', content: original },
 ]);
 
 function read(entries: ScriptReviewReplacementContent, reader: ScriptReviewReplacementOriginalReader = originals()) {
@@ -62,10 +62,13 @@ describe('Script Review replacement sources', () => {
   });
 
   it.each([
+    ['a mismatched target kind', createInMemoryScriptReviewReplacementOriginals([
+      { target, kind: 'regex', ownerVersion: '1.2.0', content: original },
+    ])],
     ['an unknown target', createInMemoryScriptReviewReplacementOriginals([])],
     ['a failing reader', vi.fn<ScriptReviewReplacementOriginalReader>(async () => { throw new Error('storage unavailable'); })],
     ['an original that is not a script', createInMemoryScriptReviewReplacementOriginals([
-      { target, ownerVersion: '1.2.0', content: { displayName: 'Not a script' } },
+      { target, kind: 'script', ownerVersion: '1.2.0', content: { displayName: 'Not a script' } },
     ])],
   ])('fails closed when the original is unavailable: %s', async (_case, reader) => {
     await expect(read(content([]), reader)).resolves.toMatchObject({ ok: false, code: 'replacement_original_unavailable' });

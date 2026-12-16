@@ -2,7 +2,8 @@ import { characterRequiresPoolInjection } from '@daoyuan/domain/entry-content/fa
 import { isValidCharacterName } from '@daoyuan/domain/mod-content/character-name';
 
 import { entityPatchedResultAsAddition, entityRulesKind } from './entity';
-import type { AuthoringEntryFinding, RulesEntryKind } from './behavior';
+import { characterContentFindings } from './effective';
+import type { RulesEntryKind } from './behavior';
 
 export const characterRulesKind: RulesEntryKind<'character'> = {
   ...entityRulesKind('character'),
@@ -15,29 +16,6 @@ export const characterRulesKind: RulesEntryKind<'character'> = {
       path: ['content', 'displayName'],
     }]
   ),
-  authoringFindings: (entry) => {
-    const { worldbook } = entry.content;
-    if (!worldbook.enabled) return [];
-    const findings: AuthoringEntryFinding[] = [];
-    if (
-      !worldbook.constant
-      && !worldbook.extensions.vectorized
-      && !worldbook.keys.some((key) => key.trim().length > 0)
-    ) {
-      findings.push({
-        code: 'character_keyword_trigger_requires_primary_keyword',
-        message: 'Enabled keyword-triggered Characters require at least one primary keyword.',
-        path: ['content', 'worldbook', 'keys'],
-      });
-    }
-    if (worldbook.content.trim().length === 0) {
-      findings.push({
-        code: 'character_body_required',
-        message: 'Enabled Characters require non-whitespace body content.',
-        path: ['content', 'worldbook', 'content'],
-      });
-    }
-    return findings;
-  },
+  authoringFindings: (entry) => characterContentFindings(entry.content.worldbook),
   requiresCharacterInjection: (entry) => characterRequiresPoolInjection(entry.content),
 };

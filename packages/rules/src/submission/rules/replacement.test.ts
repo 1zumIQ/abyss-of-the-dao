@@ -432,6 +432,27 @@ describe('entry replacement rule', () => {
 });
 
 describe('content rules on a patched result', () => {
+  it('rejects a combined keyword trigger without keys even when each change is valid', async () => {
+    const original = characterOriginal();
+    const input = withOriginals(snapshotWith({
+      entries: {
+        [firstId]: replacement('character', ownerCharacter, [{ op: 'replace', path: '/worldbook/constant', value: false }]),
+        [secondId]: replacement('character', ownerCharacter, [{ op: 'replace', path: '/worldbook/keys', value: [] }]),
+      },
+    }), originalTable({
+      [`${ownerId} ${ownerCharacterId}@1.1.0`]: {
+        kind: 'character',
+        content: { ...original, worldbook: { ...original.worldbook, enabled: true, constant: true } },
+      },
+    }));
+    expect(await characterAuthoringRule.evaluate(input)).toEqual([]);
+    expect(await entryReplacementRule.evaluate(input)).toMatchObject([{
+      code: 'replacement_merged_content_invalid',
+      locator: entryLocator(firstId, '/content/worldbook/keys'),
+      relatedLocators: [entryLocator(secondId, '/content/worldbook/keys')],
+    }]);
+  });
+
   it('judges the patched Character as the addition it produces, but never its identifying name', async () => {
     const input = withOriginals(snapshotWith({
       entries: {

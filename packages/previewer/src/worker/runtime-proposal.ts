@@ -416,6 +416,7 @@ function releaseDefaultsForClosure(
   });
   const analysis = analyzeLocalPreviewReplacements({
     core,
+    resolvedOrder: [...(core ? [DAOYUAN_CORE_ID] : []), ...selections.map(({ packageId }) => packageId)],
     releases: selected.map(({ selection, document }) => ({
       packageId: selection.packageId,
       version: selection.version,

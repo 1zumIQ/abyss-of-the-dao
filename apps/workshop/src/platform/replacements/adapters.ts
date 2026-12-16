@@ -47,9 +47,7 @@ const readSubmissionOriginal = Effect.fn('workshop.replacement-originals.submiss
   const request = requests.get(key);
   if (request === undefined) return { status: 'unavailable' };
   const read = yield* awaitPort(originals.read({ target, ownerVersion: request.ownerVersion, releases: 'listed' }));
-  return read.status === 'available'
-    ? { status: 'available', ownerVersion: read.ownerVersion, content: read.content }
-    : { status: 'unavailable' };
+  return read;
 });
 
 /**

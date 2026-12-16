@@ -329,6 +329,8 @@
     "packages/registry/src/domain/search-limits.ts",
     "packages/rule-engine/src/engine.ts",
     "packages/rules/src/card-manifest-integrity/index.ts",
+    "packages/rules/src/entry/effective.ts",
+    "packages/rules/src/entry/kinds/effective.ts",
     "packages/rules/src/opening/index.ts",
     "packages/rules/src/tavern-apply/index.ts",
     "packages/rules/src/tavern-apply/kinds/behavior.ts",

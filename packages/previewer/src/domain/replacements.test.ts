@@ -12,7 +12,6 @@ import {
   analyzeLocalPreviewReplacements,
   EMPTY_LOCAL_PREVIEW_REPLACEMENT_ANALYSIS_V1,
   localPreviewReplacementEffectiveDefaults,
-  localPreviewReplacementLoadOrder,
   localPreviewReplacementOriginal,
   localPreviewReplacementTargetKey,
   type LocalPreviewCoreReplacementSource,
@@ -135,6 +134,15 @@ describe('local preview in-place replacement analysis', () => {
   });
 
   describe('the merge table', () => {
+    it('blocks a keyword trigger whose last key is removed by another provider', () => {
+      const original = owner({ ...character, worldbook: { ...character.worldbook, enabled: true, constant: true } });
+      const trigger = patch(MOD_A, [{ op: 'replace', path: '/worldbook/constant', value: false }]);
+      const clear = patch(MOD_B, [{ op: 'replace', path: '/worldbook/keys', value: [] }]);
+      expect(only(analyze([original, trigger, clear]))).toMatchObject({
+        status: 'invalid-result', invalidPointers: ['/worldbook/keys'],
+      });
+    });
+
     it('keeps a revised description and two appended outfits in load order', () => {
       const result = only(analyze([
         owner(),
@@ -436,19 +444,19 @@ describe('local preview in-place replacement analysis', () => {
   });
 
   it('reads the exact published original of a target from its owner', () => {
-    const releases = [owner()];
-    expect(localPreviewReplacementOriginal({ core: core(), releases, target })).toEqual(character);
-    expect(localPreviewReplacementOriginal({ core: core(), releases, target: builtinTarget })).toEqual(regex);
-    expect(localPreviewReplacementOriginal({ core: null, releases, target: builtinTarget })).toBeNull();
+    const owners = new Map([[OWNER, owner().document.entries]]);
+    expect(localPreviewReplacementOriginal({ core: core(), owners, target })).toEqual(character);
+    expect(localPreviewReplacementOriginal({ core: core(), owners, target: builtinTarget })).toEqual(regex);
+    expect(localPreviewReplacementOriginal({ core: null, owners, target: builtinTarget })).toBeNull();
     expect(localPreviewReplacementOriginal({
-      core: core(), releases: [], target,
+      core: core(), owners: new Map(), target,
     })).toBeNull();
   });
 
   it('orders the core first, then dependencies before dependents, whatever the input order', () => {
-    const dependent = release(MOD_A, {}, { [CORE]: '^5.0.0', [MOD_B]: '^1.0.0' });
+    const dependent = release(MOD_A, patch(MOD_A, [], { to: builtinTarget, type: 'regex' }).document.entries, { [CORE]: '^5.0.0', [MOD_B]: '^1.0.0' });
     const dependency = release(MOD_B, {}, { [CORE]: '^5.0.0' });
-    expect(localPreviewReplacementLoadOrder(CORE_VERSION, [dependent, dependency])).toEqual([CORE, MOD_B, MOD_A]);
-    expect(localPreviewReplacementLoadOrder(CORE_VERSION, [dependency, dependent])).toEqual([CORE, MOD_B, MOD_A]);
+    expect(analyze([dependent, dependency]).loadOrder).toEqual([CORE, MOD_B, MOD_A]);
+    expect(analyze([dependency, dependent]).loadOrder).toEqual([CORE, MOD_B, MOD_A]);
   });
 });

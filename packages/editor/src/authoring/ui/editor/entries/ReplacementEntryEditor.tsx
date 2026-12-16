@@ -1,4 +1,5 @@
 'use client';
+import { replacementOwnerVersion } from '@daoyuan/domain/mod-content/manifest';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
@@ -24,7 +25,6 @@ import {
   draftReplacementPatch,
   evaluateDraftReplacement,
   replacementDefaultEnabled,
-  replacementOwnerVersion,
   withReplacementDefaultEnabled,
   type DraftReplacementFailure,
 } from '@daoyuan/editor/domain/entry-replacements';
@@ -151,7 +151,8 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
   const [chosenVersion, setChosenVersion] = useState<string | null>(initialOwnerVersion ?? null);
   const declaredRange = relations?.dependencies[target.packageId];
   const baseline = replacementOwnerVersion(owner.versions, declaredRange);
-  const ownerVersion = chosenVersion ?? baseline;
+  // A candidate outside the dependency range is editable, but needs a new dependency.
+  const ownerVersion = chosenVersion ?? baseline ?? owner.versions[0] ?? null;
   const ownerVersionRef = useRef(ownerVersion);
   ownerVersionRef.current = ownerVersion;
   const originalRead = useSWR(

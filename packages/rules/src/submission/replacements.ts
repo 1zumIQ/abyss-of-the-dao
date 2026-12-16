@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { effectiveReplacementSchema } from '@daoyuan/rules/entry/effective';
 import semver from 'semver';
 
 import { authoredPatchImageFailure, workshopPatchedEntryContentSchema, type WorkshopEntryKind } from '@daoyuan/domain/entry-content';
@@ -19,12 +20,13 @@ import {
   type WorkshopEntryPatchJson,
   type WorkshopEntryPatchTarget,
 } from '@daoyuan/domain/entry-patch';
-import { semverRangeSchema } from '@daoyuan/domain/mod-content/manifest';
+import { replacementOwnerVersion, semverRangeSchema } from '@daoyuan/domain/mod-content/manifest';
 import {
   trustedCardCoreEntries,
   trustedCatalogSnapshotCodec,
   type TrustedCatalogSnapshotDataV2,
 } from '@daoyuan/domain/resolution/contracts';
+import { replacementTargetIssue } from '@daoyuan/domain/resolution/replacement-targets';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import type { StoredValidationSnapshotData, ValidationSnapshotDataV3 } from '@daoyuan/domain/submission/validation-snapshot';
 import type { ValidationRuleFindingV1 } from '@daoyuan/rules/findings';
@@ -56,6 +58,7 @@ export type WorkshopReplacementOriginal =
  * `createWorkshopReplacementOriginals` serves them.
  */
 export type WorkshopReplacementOriginals = Readonly<{
+  declarations?: readonly PreparedReplacement[];
   get(request: WorkshopReplacementOriginalRequest): WorkshopReplacementOriginal;
 }>;
 
@@ -117,7 +120,7 @@ type OwnerEntry = Readonly<{ kind: string; operation: 'add' | 'replace' }> | und
 /** Review and validation use the highest available match in the same frozen catalog. */
 function ownerBaseline(catalog: TrustedCatalogSnapshotDataV2, ownerId: string, range: string, entryId: string) {
   if (ownerId === DAOYUAN_CORE_ID) {
-    const version = semver.maxSatisfying(catalog.cardManifests.map(card => card.coreVersion), range);
+    const version = replacementOwnerVersion(catalog.cardManifests.map(card => card.coreVersion), range);
     const card = catalog.cardManifests.find(candidate => candidate.coreVersion === version);
     if (!card) return undefined;
     const entry = trustedCardCoreEntries(card).find(candidate => candidate.entryId === entryId);
@@ -126,7 +129,7 @@ function ownerBaseline(catalog: TrustedCatalogSnapshotDataV2, ownerId: string, r
   const owner = catalog.packages.find(candidate => candidate.id === ownerId);
   if (owner?.availability !== 'available') return undefined;
   const available = owner.releases.filter(release => release.availability === 'available');
-  const version = semver.maxSatisfying(available.map(release => release.version), range);
+  const version = replacementOwnerVersion(available.map(release => release.version), range);
   const release = available.find(candidate => candidate.version === version);
   if (!release) return undefined;
   const entry = release.entries.find(candidate => candidate.entryId === entryId);
@@ -195,32 +198,28 @@ function selectOwnerBaseline(
   return { status: 'selected', range, owner: ownerBaseline(catalog, target.packageId, range, target.entryId) };
 }
 
-type TargetIssue = 'replacement_target_missing' | 'replacement_target_is_replacement' | 'replacement_target_kind_mismatch';
-
-/** Why an owner version's entry cannot be a target of a replacement of `kind`, if it cannot. */
-function targetIssue(ownerEntry: OwnerEntry, kind: WorkshopEntryKind): TargetIssue | null {
-  if (ownerEntry === undefined) return 'replacement_target_missing';
-  if (ownerEntry.operation === 'replace') return 'replacement_target_is_replacement';
-  return ownerEntry.kind === kind ? null : 'replacement_target_kind_mismatch';
-}
+type TargetIssue = NonNullable<ReturnType<typeof replacementTargetIssue>>;
 
 function targetIssueMessage(issue: TargetIssue, at: string, ownerEntry: OwnerEntry, kind: WorkshopEntryKind): string {
   switch (issue) {
-    case 'replacement_target_missing':
+    case 'target-missing':
       return `The target ${at} does not exist`;
-    case 'replacement_target_is_replacement':
+    case 'target-is-replacement':
       return `The target ${at} is itself a replacement; target the entry it patches instead`;
-    case 'replacement_target_kind_mismatch':
+    case 'target-kind-mismatch':
       return `The target ${at} is a ${ownerEntry?.kind ?? 'different'} entry, not a ${kind} entry`;
   }
 }
 
-function analyzeReplacement(
-  input: WorkshopValidationRuleInput,
+type PreparedReplacement = WorkshopReplacementAnalysis
+  | (Omit<WorkshopReplacementAnalysis, 'findings' | 'evaluation'> & { ownerVersion: string });
+
+function prepareReplacement(
+  input: OriginalSnapshot,
   catalog: TrustedCatalogSnapshotDataV2,
   entryId: string,
   entry: ReplacementEntry,
-): WorkshopReplacementAnalysis {
+): PreparedReplacement {
   const { target } = entry;
   const kind: WorkshopEntryKind = entry.type;
   const base = { entryId, kind, target, patch: entry.patch };
@@ -272,33 +271,38 @@ function analyzeReplacement(
     };
   }
 
-  const issue = targetIssue(owner.entry, kind);
+  const issue = replacementTargetIssue(owner.entry, kind);
   if (issue) return { ...base, evaluation: null, findings: [ruleFinding(
-    issue,
+    `replacement_${issue.replaceAll('-', '_')}`,
     targetIssueMessage(issue, `${targetName(target)} at ${owner.version}`, owner.entry, kind),
     entryLocator(entryId, '/target/entryId'),
   )] };
-  const original = input.replacementOriginals?.get({ target, ownerVersion: owner.version });
-  if (!original || 'unavailable' in original || original.kind !== kind || original.ownerVersion !== owner.version) {
+  return { ...base, ownerVersion: owner.version };
+}
+
+function evaluateReplacement(input: WorkshopValidationRuleInput, prepared: PreparedReplacement): WorkshopReplacementAnalysis {
+  if (!('ownerVersion' in prepared)) return prepared;
+  const { ownerVersion, ...base } = prepared;
+  const { entryId, target, kind, patch } = base;
+  const original = input.replacementOriginals?.get({ target, ownerVersion });
+  if (!original || 'unavailable' in original || original.kind !== kind || original.ownerVersion !== ownerVersion) {
     const reason = original && 'unavailable' in original ? original.unavailable : 'no matching original was supplied';
     return { ...base, evaluation: null, findings: [ruleFinding(
       'replacement_original_unavailable',
-      `The original of ${targetName(target)} at ${owner.version} is unavailable (${reason})`,
+      `The original of ${targetName(target)} at ${ownerVersion} is unavailable (${reason})`,
       entryLocator(entryId, '/target'),
     )] };
   }
   const evaluation = evaluateWorkshopEntryPatch({
     original: original.content,
-    patch: entry.patch,
+    patch,
     identityPointers: workshopEntryIdentityPointers(kind),
     contentSchema: workshopPatchedEntryContentSchema(kind, 'authored'),
   });
   if (!evaluation.ok) return {
-    ...base, evaluation: null, findings: patchFailureFindings(entryId, target, owner.version, evaluation.failure),
+    ...base, evaluation: null, findings: patchFailureFindings(entryId, target, ownerVersion, evaluation.failure),
   };
-  const imageIssue = authoredPatchImageFailure(
-    original.content, evaluation.content, entry.patch, new Set(Object.keys(input.draft.data.assets)),
-  );
+  const imageIssue = authoredPatchImageFailure(original.content, evaluation.content);
   if (imageIssue?.reason === 'image-provenance') {
     return { ...base, evaluation: null, findings: [ruleFinding(
       'replacement_content_invalid',
@@ -307,7 +311,7 @@ function analyzeReplacement(
     )] };
   }
   return { ...base, findings: [], evaluation: {
-    ownerVersion: owner.version, original: original.content, content: evaluation.content,
+    ownerVersion, original: original.content, content: evaluation.content,
   } };
 }
 
@@ -315,21 +319,25 @@ function requestKey({ target, ownerVersion }: WorkshopReplacementOriginalRequest
   return `${workshopEntryPatchTargetKey(target)}\u0000${ownerVersion}`;
 }
 
-/** One request per target on the frozen review baseline, in binary target order. */
-export function workshopReplacementOriginalRequests(
-  input: OriginalSnapshot,
-): readonly WorkshopReplacementOriginalRequest[] {
-  const declared = workshopReplacementEntries<OriginalSnapshot['draft']['data']['entries'][string]>(input.draft.data.entries);
-  if (!declared.length) return [];
-  const catalog = snapshotTrustedCatalog(input);
+/** Resolve every declaration once and share its frozen baseline with the rules. */
+export function prepareSubmissionReplacements(input: OriginalSnapshot) {
+  const entries = workshopReplacementEntries<OriginalSnapshot['draft']['data']['entries'][string]>(input.draft.data.entries);
+  const catalog = entries.length ? snapshotTrustedCatalog(input) : null;
+  const declarations = catalog ? entries.map(([id, entry]) => prepareReplacement(input, catalog, id, entry)) : [];
   const requests = new Map<string, WorkshopReplacementOriginalRequest>();
-  for (const [, entry] of declared) {
-    const selection = selectOwnerBaseline(input, catalog, entry.target);
-    if (selection.status !== 'selected' || !selection.owner || targetIssue(selection.owner.entry, entry.type)) continue;
-    if (requiresExactReplacementOwner(entry) && !semver.valid(selection.range)) continue;
-    requests.set(workshopEntryPatchTargetKey(entry.target), { target: entry.target, ownerVersion: selection.owner.version });
+  for (const declaration of declarations) {
+    if (!('ownerVersion' in declaration)) continue;
+    const { target, ownerVersion } = declaration;
+    requests.set(workshopEntryPatchTargetKey(target), { target, ownerVersion });
   }
-  return [...requests].sort(([a], [b]) => compareBinaryText(a, b)).map(([, request]) => request);
+  return {
+    declarations,
+    requests: [...requests].sort(([a], [b]) => compareBinaryText(a, b)).map(([, request]) => request),
+  };
+}
+
+export function workshopReplacementOriginalRequests(input: OriginalSnapshot) {
+  return prepareSubmissionReplacements(input).requests;
 }
 
 /**
@@ -339,6 +347,7 @@ export function workshopReplacementOriginalRequests(
  */
 export function createWorkshopReplacementOriginals(
   entries: Iterable<readonly [WorkshopReplacementOriginalRequest, WorkshopReplacementOriginal]>,
+  declarations?: readonly PreparedReplacement[],
 ): WorkshopReplacementOriginals {
   const originals = new Map<string, WorkshopReplacementOriginal>();
   for (const [request, original] of entries) {
@@ -349,6 +358,7 @@ export function createWorkshopReplacementOriginals(
     originals.set(key, original);
   }
   return Object.freeze({
+    ...(declarations && { declarations }),
     get: (request: WorkshopReplacementOriginalRequest) => originals.get(requestKey(request)) ?? { unavailable: 'not supplied' },
   });
 }
@@ -377,8 +387,7 @@ function mergeReplacements(
         declaration: { packageId: input.packageId, version: input.draft.data.version, entryId, loadOrder: 0, patch },
         content: evaluation!.content,
       })),
-      identityPointers: workshopEntryIdentityPointers(first.kind),
-      contentSchema: workshopPatchedEntryContentSchema(first.kind, 'authored'),
+      contentSchema: effectiveReplacementSchema(first.kind, 'authored'),
     });
     const at = `${targetName(first.target)} at ${ownerVersion}`;
     if (result.status === 'merged') {
@@ -428,11 +437,8 @@ export function analyzeSubmissionReplacements(
   const reusable = Object.isFrozen(input);
   const cached = reusable ? frozenAnalyses.get(input) : undefined;
   if (cached) return cached;
-  const declared = workshopReplacementEntries<SnapshotEntry>(input.draft.data.entries);
-  const catalog = declared.length === 0 ? null : snapshotTrustedCatalog(input);
-  const replacements = catalog === null
-    ? []
-    : declared.map(([entryId, entry]) => analyzeReplacement(input, catalog, entryId, entry));
+  const declarations = input.replacementOriginals?.declarations ?? prepareSubmissionReplacements(input).declarations;
+  const replacements = declarations.map(declaration => evaluateReplacement(input, declaration));
   const analysis = Object.freeze({ replacements, ...mergeReplacements(input, replacements) });
   if (reusable) frozenAnalyses.set(input, analysis);
   return analysis;

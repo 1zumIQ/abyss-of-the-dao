@@ -5,20 +5,13 @@ import type {
   SubmissionOriginalReader as ReviewReplacementOriginalReader,
 } from '@daoyuan/domain/submission/content';
 
+import { evaluateSubmissionReplacement } from '@daoyuan/domain/submission/content';
+import type { WorkshopEntryKind } from '@daoyuan/domain/entry-content';
 import {
-  workshopPatchedEntryContentSchema,
-  type WorkshopEntryKind,
-} from '@daoyuan/domain/entry-content';
-
-import { workshopEntryIdentityPointers } from '@daoyuan/domain/entry-content/facts';
-import {
-  evaluateWorkshopEntryPatch,
   type WorkshopEntryPatchFailure,
-  type WorkshopEntryPatchJson,
   type WorkshopEntryPatchOperation,
   type WorkshopEntryPatchTarget,
 } from '@daoyuan/domain/entry-patch';
-import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import {
   WORKSHOP_REVIEW_REPLACEMENT_ISSUE_MAX_ITEMS,
   type ReviewReplacementEffectTransport,
@@ -88,18 +81,9 @@ export const readReviewReplacementEffect = Effect.fn('review.read-replacement-ef
     Effect.catch(() => Effect.succeed<ReviewReplacementOriginal>({ status: 'unavailable' })),
   );
   if (original.status !== 'available') return unavailable;
-  const contentSchema = workshopPatchedEntryContentSchema(entry.type, 'authored');
-  // An original that is not valid content of the replacement's kind is not its target.
-  if (!packageVersionSchema.safeParse(original.ownerVersion).success || !workshopPatchedEntryContentSchema(entry.type, 'published').safeParse(original.content).success) {
-    return unavailable;
-  }
-  const originalContent = original.content as WorkshopEntryPatchJson;
-  const evaluated = evaluateWorkshopEntryPatch({
-    original: originalContent,
-    patch: entry.patch,
-    identityPointers: workshopEntryIdentityPointers(entry.type),
-    contentSchema,
-  });
+  const result = evaluateSubmissionReplacement(entry, original);
+  if (!result) return unavailable;
+  const { original: originalContent, evaluation: evaluated } = result;
   return evaluated.ok
     ? { status: 'patched', ownerVersion: original.ownerVersion, original: originalContent, result: evaluated.content }
     : {

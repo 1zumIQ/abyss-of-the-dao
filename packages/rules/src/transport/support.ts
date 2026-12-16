@@ -1,3 +1,4 @@
+import { normalizeReleaseRelations } from '@daoyuan/domain/resolution/historical-relations';
 import { replacementLoadOrder } from '@daoyuan/domain/resolution/replacement-targets';
 import { compareWorkshopEntryPatchDeclarations } from '@daoyuan/domain/entry-patch';
 import { decodeCanonicalBase64Url } from '@daoyuan/schema/base64';
@@ -387,7 +388,9 @@ export function verifyReplacementOrder(
   const selected = target.packages.map(({ release: { packageId, version } }) => {
     const release = byId.get(packageId)?.releases.find(candidate => candidate.version === version);
     if (!release) return failRegistry();
-    return { packageId, version, dependencies: release.dependencies };
+    return { packageId, version, dependencies: normalizeReleaseRelations({
+      dependencies: release.dependencies, conflicts: {},
+    }).dependencies };
   });
   // Core is always first. Its version does not participate in topological sorting.
   const order = replacementLoadOrder('', selected);

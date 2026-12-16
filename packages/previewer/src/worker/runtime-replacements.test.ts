@@ -180,6 +180,17 @@ describe('built-in originals from the card originals document', () => {
   });
 });
 
+it('skips restoration when an owner upgrade removes the patched addition', () => {
+  const ownerId = 'dlc:daoyuan.lore';
+  const entryId = 'entry_019ac375-2a81-7c02-9019-7ed13a459252';
+  const owner = fix('2.0.0', []);
+  const source = [{ ...ledger('1.0.0')[0]!, target: { packageId: ownerId, entryId }, ownerVersion: '1.0.0' }];
+  const release = { ...owner, packageId: ownerId, document: { ...owner.document, entries: {} } };
+  expect(planWorkshopPreviewReplacements({
+    core: null, source, releases: [release], restores: new Set(),
+  })).toEqual({ status: 'planned', replacements: [] });
+});
+
 it('blocks removing the last core patch when the card is unavailable', () => {
   expect(planWorkshopPreviewReplacements({ core: null, source: ledger('1.0.0'), releases: [], restores: new Set() }))
     .toMatchObject({ status: 'blocked', target: loreTarget });

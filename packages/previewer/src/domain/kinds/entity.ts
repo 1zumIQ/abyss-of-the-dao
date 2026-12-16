@@ -7,7 +7,7 @@ import {
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import {
-  projectTavernOriginalToWorkshopEntryContent,
+  builtinWorldbookIdentity, projectTavernOriginalToWorkshopEntryContent,
   projectWorkshopDymodWorldbookObservableV2,
 } from '@daoyuan/rules/tavern-projection';
 
@@ -126,12 +126,7 @@ export function entityPreviewerKind(
           return projectTavernOriginalToWorkshopEntryContent({
             kind,
             observable: capture.identity.value,
-            identity: {
-              id: capture.sourceId,
-              comment: capture.sourceName,
-              enabled: entry.defaultEnabled,
-              displayName: capture.sourceName,
-            },
+            identity: builtinWorldbookIdentity(capture.sourceId, capture.sourceName, entry.defaultEnabled),
           }) as WorkshopEntryPatchJson;
         } catch {
           return null;

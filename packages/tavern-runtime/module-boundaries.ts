@@ -60,7 +60,7 @@ export default {
       'card-data.card-originals',
       'content.versioning',
       'domain.card-manifest',
-      'domain.entry-content',
+      'rules.entry',
       'domain.entry-patch',
     ],
     'tavern-runtime.controller.kinds': [

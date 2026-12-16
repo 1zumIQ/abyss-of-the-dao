@@ -172,3 +172,15 @@ export type WorkshopEntryPatchDeclarationRef = Readonly<{
   version: string;
   entryId: string;
 }>;
+
+/** A previously patched target needs restoration only while its physical entry survives. */
+export function replacementTargetsToRestore<T extends { target: WorkshopEntryPatchTarget }>(
+  source: readonly T[],
+  planned: readonly { target: WorkshopEntryPatchTarget }[],
+  hasAddition: (target: WorkshopEntryPatchTarget) => boolean,
+): T[] {
+  if (!source.length) return [];
+  const covered = new Set(planned.map(({ target }) => workshopEntryPatchTargetKey(target)));
+  return source.filter(({ target }) => !covered.has(workshopEntryPatchTargetKey(target))
+    && (target.packageId === DAOYUAN_CORE_ID || hasAddition(target)));
+}
