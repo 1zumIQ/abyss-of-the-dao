@@ -6,7 +6,7 @@ import {
   canonicalJsonEquals,
   canonicalizeJson,
   canonicalizeParsedJson,
-  matchesCanonicalJsonBytes,
+  matchesCanonicalJsonText,
   writeParsedCanonicalJsonBytes,
   requireCanonicalJson,
 } from '@daoyuan/schema/canonical-json';
@@ -14,18 +14,14 @@ import {
 describe('canonical JSON', () => {
   it('streams the same bytes across surrogate, escape and field boundaries', () => {
     const body = '雪'.repeat(16383) + '😀\n"\\\u0000'.repeat(8000);
-    const value = { z: [body, -0, 1e-12], a: { 2: false, 10: null } };
+    const value = { z: [body, '界'.repeat(20_000), -0, 1e-12], a: { 2: false, 10: null } };
     const text = canonicalizeJson(value);
     const bytes = new Uint8Array(canonicalJsonByteLength(value));
     writeParsedCanonicalJsonBytes(value, bytes);
     expect(new TextDecoder().decode(bytes)).toBe(text);
-    expect(matchesCanonicalJsonBytes(value, bytes)).toBe(true);
-    expect(matchesCanonicalJsonBytes(value, new TextEncoder().encode(text + ' '))).toBe(false);
-    const shifted = new Uint8Array(bytes.length + 1);
-    shifted.set(bytes, 1);
-    expect(matchesCanonicalJsonBytes(value, shifted.subarray(1))).toBe(true);
-    shifted[shifted.length - 2] = 0;
-    expect(matchesCanonicalJsonBytes(value, shifted.subarray(1))).toBe(false);
+    expect(matchesCanonicalJsonText(value, text)).toBe(true);
+    expect(matchesCanonicalJsonText(value, text + ' ')).toBe(false);
+    expect(matchesCanonicalJsonText(value, text.replace('😀', '\\ud83d\\ude00'))).toBe(false);
   });
 
   it.each([

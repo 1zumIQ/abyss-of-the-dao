@@ -309,7 +309,11 @@ export function canonicalJsonByteLength(input: unknown): number {
 // of small tokens. JSON string escaping is independent across scalar boundaries.
 const chunkSize = 16 * 1024;
 // Only for JSON.parse results, or plain schema data admitted by a strict measurement.
-function writeParsedChunks(input: unknown, write: (chunk: string) => boolean): boolean {
+function writeParsedChunks(
+  input: unknown,
+  write: (chunk: string) => boolean,
+  compareStringBody?: (value: string) => boolean,
+): boolean {
   const orders = new Map<number, FieldOrder>();
   let buffer = '';
   function append(token: string): boolean {
@@ -322,6 +326,12 @@ function writeParsedChunks(input: unknown, write: (chunk: string) => boolean): b
   function visit(value: unknown): boolean {
     if (typeof value === 'string' && value.length > chunkSize) {
       if (!append('"')) return false;
+      if (compareStringBody) {
+        if (buffer && !write(buffer)) return false;
+        buffer = '';
+        assertPrimitive(value);
+        return compareStringBody(value) && append('"');
+      }
       for (let start = 0; start < value.length;) {
         let end = Math.min(start + chunkSize, value.length);
         const last = value.charCodeAt(end - 1);
@@ -367,30 +377,53 @@ export function writeParsedCanonicalJsonBytes(input: unknown, bytes: Uint8Array)
   if (!complete || offset !== bytes.length) throw new RangeError('Canonical JSON length changed');
 }
 
-/** Compare parsed JSON against its exact UTF-8 wire representation, stopping at the first mismatch. */
-export function matchesCanonicalJsonBytes(input: unknown, bytes: Uint8Array): boolean {
-  const scratch = new Uint8Array(Math.min(64 * 1024, bytes.length + 4));
-  // Chunks (and subarray inputs) need not begin on an aligned boundary.
-  const expected = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const actual = new DataView(scratch.buffer);
+// Let JSON.stringify choose the canonical spelling of each mandatory escape.
+const stringEscapes = new Map(
+  [...Array.from({ length: 32 }, (_, i) => String.fromCharCode(i)), '"', '\\']
+    .map(c => [c, JSON.stringify(c).slice(1, -1)] as const),
+);
+
+/** Compare schema output with the text already accepted by JSON.parse. */
+export function matchesCanonicalJsonText(input: unknown, text: string): boolean {
   let offset = 0;
-  return writeParsedChunks(input, chunk => {
-    let start = 0;
-    while (start < chunk.length) {
-      const { read, written } = encoder.encodeInto(chunk.slice(start), scratch);
-      if (offset + written > bytes.length) return false;
-      let i = 0;
-      for (; i + 4 <= written; i += 4) {
-        if (actual.getUint32(i) !== expected.getUint32(offset + i)) return false;
+  let nextEscape = -1;
+
+  function match(chunk: string): boolean {
+    const end = offset + chunk.length;
+    if (text.slice(offset, end) !== chunk) return false;
+    offset = end;
+    return true;
+  }
+
+  function matchStringBody(value: string): boolean {
+    // JSON.parse ruled out literal control characters. A raw span may not cross
+    // a closing quote. Cache the next backslash across adjacent long strings.
+    for (let pos = 0; pos < value.length;) {
+      if (nextEscape < offset) {
+        nextEscape = text.indexOf('\\', offset);
+        if (nextEscape < 0) nextEscape = text.length;
       }
-      for (; i < written; i++) {
-        if (scratch[i] !== bytes[offset + i]) return false;
+      const length = Math.min(nextEscape - offset, value.length - pos);
+      if (length < 64) {
+        // Avoid two temporary slices per short run in escape-heavy text.
+        for (let i = 0; i < length; i++) {
+          const code = value.charCodeAt(pos + i);
+          if (code === 34 || code !== text.charCodeAt(offset++)) return false;
+        }
+      } else {
+        const part = value.slice(pos, pos + length);
+        if (part.includes('"') || !match(part)) return false;
       }
-      offset += written;
-      start += read;
+      pos += length;
+      if (pos === value.length) break;
+      const escape = stringEscapes.get(value[pos++]!);
+      if (!escape || !text.startsWith(escape, offset)) return false;
+      offset += escape.length;
     }
     return true;
-  }) && offset === bytes.length;
+  }
+
+  return writeParsedChunks(input, match, matchStringBody) && offset === text.length;
 }
 
 function compareValidatedLeft(
