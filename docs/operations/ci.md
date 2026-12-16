@@ -260,8 +260,12 @@ both finish, Playwright validates the host using the downloaded binaries.
 On #1233, downloading Chromium and FFmpeg took about four seconds in
 Capabilities and the system packages took 23 seconds. Auth also needed
 WebKit and spent about ten seconds on downloads and 49 on system packages.
-Each VM installs its own libraries. Builds and tests that use dataset history keep
-full checkouts. The five [Wiki suites](../../e2e/fixtures/wiki-suites.ts)
+During installation on hosted VMs, apt uses the Ubuntu source and its
+signing keys from the runner image. This keeps failures in unrelated feeds
+from blocking browser jobs. The installer removes the temporary apt
+configuration on exit.
+
+Builds and tests that use dataset history keep full checkouts. The five [Wiki suites](../../e2e/fixtures/wiki-suites.ts)
 each have a job and a cache key. Verification's `test:repo-tasks` checks
 that every spec belongs to exactly one suite and that its hash includes
 the files it loads (see [browser suite inputs](#browser-suite-inputs)).
