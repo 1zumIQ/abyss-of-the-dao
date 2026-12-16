@@ -58,7 +58,7 @@ describe('intercepted character modal route', () => {
     expect(await screen.findByRole('dialog', { name: '林若悠' })).toHaveAttribute('aria-busy', 'true');
     const requested = fetchMock.mock.calls.map(([pathname]) => String(pathname));
     expect(requested).toEqual(expect.arrayContaining([
-      expect.stringMatching(/^\/api\/v1\/catalog\/modal\/characters\/[a-f0-9]{64}\/v51\//u),
+      expect.stringMatching(/^\/api\/v1\/catalog\/modal\/builtin-characters\/v51\//u),
       expect.stringMatching(/^\/api\/v1\/catalog\/modal\/links\/[a-f0-9]{64}\/v51\./u),
     ]));
   });

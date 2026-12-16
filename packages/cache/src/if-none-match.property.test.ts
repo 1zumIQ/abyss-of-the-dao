@@ -1,7 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
-import { matchesIfNoneMatch } from './if-none-match';
+import { matchesIfNoneMatch } from '@daoyuan/cache/if-none-match';
 
 const opaqueArb = fc.stringMatching(/^[!#-~]{0,32}$/u);
 

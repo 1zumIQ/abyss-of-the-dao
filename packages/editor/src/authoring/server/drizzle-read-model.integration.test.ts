@@ -957,12 +957,20 @@ describe('Workshop authoring private read models', () => {
     );
 
     it('drops only the thumbnail of a card whose Draft assets cannot decode', async () => {
-      const before = await readPage(owner);
+      const healthyQueries: QueryLogEntry[] = [];
+      const before = await inLoggedTransaction(database, healthyQueries, (transaction) => (
+        readAuthoringDashboardPage(transaction, owner, { ...DEFAULT_AUTHORING_DASHBOARD_QUERY, sort: 'name' })
+      ));
       await insertActiveDraftSliceEnvelope({ kind: 'assets', itemKey: '' }, {
         schemaVersion: 4, data: { present: true, value: null },
       });
 
-      const page = await readPage(owner, { sort: 'name' });
+      const queries: QueryLogEntry[] = [];
+      const page = await inLoggedTransaction(database, queries, (transaction) => (
+        readAuthoringDashboardPage(transaction, owner, { ...DEFAULT_AUTHORING_DASHBOARD_QUERY, sort: 'name' })
+      ));
+      // The bad section costs no extra reads: the cards keep their one bulk projection.
+      expect(queries).toHaveLength(healthyQueries.length);
       expect(page.packages).toEqual([
         expect.objectContaining({
           slug: 'snow', thumbnailPreview: null, actions: [{ kind: 'edit', draftId: ids.activeDraft }],

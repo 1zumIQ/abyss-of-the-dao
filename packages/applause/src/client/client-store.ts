@@ -111,6 +111,7 @@ type Freshness = {
 };
 
 type FreshnessOptions = {
+  budgetMs?: number;
   rejectFutureTimestamp: boolean;
   responseDate?: string | null;
 };
@@ -266,10 +267,7 @@ function computeFreshness(
     : 0;
   const wallAgeMs = Math.max(clientWallAgeMs, responseWallAgeMs);
   const observedAgeMs = Math.max(cacheAgeMs, wallAgeMs);
-  const remainingMs = Math.min(
-    APPLAUSE_FULL_CHAIN_FRESH_MS,
-    APPLAUSE_FULL_CHAIN_FRESH_MS - observedAgeMs,
-  );
+  const remainingMs = (options.budgetMs ?? APPLAUSE_FULL_CHAIN_FRESH_MS) - observedAgeMs;
   if (remainingMs <= 0) return null;
   const serverAtReceiptMs = authorityAtMs + observedAgeMs;
   const periodDeadlinesMono = Object.fromEntries(APPLAUSE_PERIOD_KEYS.map((period) => {
@@ -2777,7 +2775,7 @@ export class ApplauseStore implements ApplauseStorePort {
       0,
       response.periods,
       this.env,
-      { rejectFutureTimestamp: false },
+      { rejectFutureTimestamp: false, budgetMs: 15_000 },
     );
     // Only this batch's generation may release inFlight. A stale 200 (e.g. after
     // service-cooldown generation bump + a newer batch sealed) must still merge

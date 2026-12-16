@@ -103,10 +103,8 @@ describe('applause API handlers', () => {
     const response = await handlers.weeklyGet(new Request(WEEKLY_URL));
     expect(response.status).toBe(200);
     expect(response.headers.get('Cache-Control')).toBe('public, max-age=0, must-revalidate');
-    expect(response.headers.get('Cloudflare-CDN-Cache-Control')).toBe('public, s-maxage=11');
-    expect(response.headers.get('Cache-Tag')).toBe(
-      'applause-rankings:v2:development',
-    );
+    expect(response.headers.get('Cloudflare-CDN-Cache-Control')).toBe('no-store');
+    expect(response.headers.get('Cache-Tag')).toBeNull();
     expect(response.headers.get(APPLAUSE_ORIGIN_AGE_HEADER)).toBe('0');
     expect(response.headers.has('Access-Control-Allow-Origin')).toBe(false);
     const body = await response.json();
@@ -128,7 +126,7 @@ describe('applause API handlers', () => {
     );
   });
 
-  it('preserves a cached snapshot age and only grants the remaining CDN lifetime', async () => {
+  it('preserves a cached snapshot age and forbids shared response storage', async () => {
     const cachedAt = new Date(NOW.getTime() - 4_000);
     const periods = { week: '2026-W28' } as const;
     const readWeekly = vi.fn(async () => ({
@@ -147,7 +145,7 @@ describe('applause API handlers', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get(APPLAUSE_ORIGIN_AGE_HEADER)).toBe('4');
-    expect(response.headers.get('Cloudflare-CDN-Cache-Control')).toBe('public, s-maxage=7');
+    expect(response.headers.get('Cloudflare-CDN-Cache-Control')).toBe('no-store');
     expect((await response.json()).data.asOf).toBe(cachedAt.toISOString());
   });
 
@@ -170,7 +168,7 @@ describe('applause API handlers', () => {
     const response = await handlers.weeklyGet(new Request(WEEKLY_URL));
 
     expect(response.status).toBe(200);
-    expect(response.headers.get(APPLAUSE_ORIGIN_AGE_HEADER)).toBe('12');
+    expect(response.headers.get(APPLAUSE_ORIGIN_AGE_HEADER)).toBe('297');
     expect(response.headers.get('Cloudflare-CDN-Cache-Control')).toBe('no-store');
   });
 

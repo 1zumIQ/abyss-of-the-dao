@@ -7,7 +7,7 @@ import { useState } from 'react';
 
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 
-import type { WorkshopAuthoringDashboardPackageV1 } from '@daoyuan/editor/authoring/domain';
+import type { WorkshopAuthoringDashboardPackageV1, WorkshopAuthoringDashboardV1 } from '@daoyuan/editor/authoring/domain';
 import { createUnprovisionedAuthoringDashboard } from '@daoyuan/editor/authoring/domain';
 import { DEFAULT_AUTHORING_DASHBOARD_QUERY, type WorkshopAuthoringDashboardQueryV1 } from '@daoyuan/editor/authoring/domain/dashboard-page';
 
@@ -72,10 +72,16 @@ let hasTransientDashboardStage:
 let authoringDashboardRefreshInterval:
   typeof import('./AuthoringDashboard').authoringDashboardRefreshInterval;
 
-type DashboardHarnessProps = Omit<ComponentProps<typeof AuthoringDashboard>,
-  'query' | 'onQueryChange' | 'totalCount' | 'modCount'>
-  & Partial<Pick<ComponentProps<typeof AuthoringDashboard>,
-    'query' | 'onQueryChange' | 'totalCount' | 'modCount'>>;
+/** A loaded page of `dashboard`'s rows, or a loading one. */
+type DashboardHarnessProps = Readonly<{
+  dashboard: WorkshopAuthoringDashboardV1;
+  actionsDisabled?: boolean;
+  query?: WorkshopAuthoringDashboardQueryV1;
+  onQueryChange?: (next: WorkshopAuthoringDashboardQueryV1) => void;
+  totalCount?: number;
+  modCount?: number;
+  isLoading?: boolean;
+}>;
 
 const clock = installEffectTestClock();
 
@@ -86,13 +92,18 @@ function DashboardHarness(props: DashboardHarnessProps) {
     if (!props.query) setLocalQuery(next);
     props.onQueryChange?.(next);
   };
+  const { dashboard } = props;
   return <clock.Provider>
     <AuthoringDashboard
-      {...props}
+      dashboard={dashboard}
+      counts={{ ...dashboard.counts, modCount: props.modCount ?? dashboard.counts.ownedModCount }}
+      list={props.isLoading ? null : {
+        packages: dashboard.packages,
+        totalCount: props.totalCount ?? dashboard.packages.length,
+      }}
+      actionsDisabled={props.actionsDisabled}
       query={query}
       onQueryChange={onQueryChange}
-      totalCount={props.totalCount ?? props.dashboard.packages.length}
-      modCount={props.modCount ?? props.dashboard.counts.ownedModCount}
     />
   </clock.Provider>;
 }
@@ -502,6 +513,38 @@ describe('AuthoringDashboard server queries', () => {
   });
 });
 
+describe('AuthoringDashboard overview and menu filters', () => {
+  // `hidden` reaches the overview while the open menu hides the page from assistive technology.
+  const statButton = (name: RegExp) => within(screen.getByRole('group', {
+    name: t('dashboardoverview.selectAStatisticToFilterYourWorks'),
+    hidden: true,
+  })).getByRole('button', { name, hidden: true });
+
+  it('clears a stat the menu contradicts and keeps a compatible one', async () => {
+    render(<DashboardHarness dashboard={dashboardOf(dashboardPackage({}), officialDlc)} />);
+    fireEvent.click(statButton(/^DLC/u));
+    await openMenu(filtersButton());
+
+    fireEvent.click(screen.getByRole('menuitemradio', { name: 'MOD' }));
+    expect(statButton(/^DLC/u)).toHaveAttribute('aria-pressed', 'false');
+
+    fireEvent.click(statButton(/^MOD/u));
+    expect(statButton(/^MOD/u)).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('menuitemradio', { name: 'MOD', hidden: true })).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('resets the overview stat with the menu filters', async () => {
+    const onQueryChange = vi.fn();
+    render(<DashboardHarness dashboard={dashboardOf(dashboardPackage({}))} onQueryChange={onQueryChange} />);
+    fireEvent.click(statButton(/^MOD/u));
+    await openMenu(filtersButton());
+
+    fireEvent.click(screen.getByRole('menuitem', { name: t('dashboardfiltermenu.resetConditions') }));
+
+    expect(onQueryChange).toHaveBeenLastCalledWith(DEFAULT_AUTHORING_DASHBOARD_QUERY);
+  });
+});
+
 describe('AuthoringDashboard pagination', () => {
   const secondPage: WorkshopAuthoringDashboardQueryV1 = {
     ownership: 'mine', query: '', type: 'all', stage: 'all', sort: 'updated', stat: 'all', offset: 40, limit: 40,
@@ -537,11 +580,11 @@ describe('AuthoringDashboard pagination', () => {
     expect(screen.getByRole('button', { name: t('authoringdashboard.nextPage') })).toBeDisabled();
   });
 
-  it('disables page navigation while a page is loading', () => {
-    render(<DashboardHarness dashboard={dashboard} query={secondPage} totalCount={81} isLoading />);
+  // The total belongs to the page being loaded, so navigation waits for it.
+  it('hides page navigation while a page is loading', () => {
+    render(<DashboardHarness dashboard={dashboard} query={secondPage} isLoading />);
 
-    expect(screen.getByRole('button', { name: t('authoringdashboard.previousPage') })).toBeDisabled();
-    expect(screen.getByRole('button', { name: t('authoringdashboard.nextPage') })).toBeDisabled();
+    expect(screen.queryByRole('navigation', { name: t('authoringdashboard.workPages') })).not.toBeInTheDocument();
   });
 });
 

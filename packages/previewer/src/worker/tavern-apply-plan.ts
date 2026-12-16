@@ -1,4 +1,4 @@
-import { pinnedRegistryLookupV1 } from '@daoyuan/previewer/domain/pinned-registry';
+import { cardManifestEntries, pinnedRegistryLookupV1 } from '@daoyuan/previewer/domain/pinned-registry';
 import {
   isWorkshopTavernEntryInventoryContainedV1,
   isWorkshopTavernEntryInventoryExactV1,
@@ -15,24 +15,26 @@ import {
   lowestWorkshopEntryContentVersion,
   type WorkshopEntryContentVersion,
 } from '@daoyuan/domain/entry-content';
-import {
-  workshopReleaseInventoryEntryIds,
-} from '@daoyuan/domain/entry-content/facts';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import {
   matchesWorkshopTavernRegistryReleaseV1,
   preservesWorkshopTavernLedgerRegexV1,
   resolveWorkshopTavernMarkerSourceEntryV1,
+  resolveWorkshopTavernUnrecordedLedgerRegexV1,
 } from '@daoyuan/rules/tavern-apply';
 
 import {
   hydratedReleaseLookup,
+  previewReleaseEntries,
   type HydratedReleaseDocumentClosureV1,
   type HydratedReleaseDocumentV1,
 } from '@daoyuan/previewer/domain/release-document-closure';
-import { ledgerRegexEntry, previewerEntryKind, previewerEntrySource } from '../domain/kinds';
+import { ledgerRegexEntry, previewerEntryKind, previewerEntrySource, signedRegexEvidenceEntry } from '../domain/kinds';
 import {
+  capturedInstallationIndex,
   installedEntrySourceKindV1,
+  matchesInstalledRelease,
+  recognizedReleasesByPackage,
   isWorkshopTavernLedgerPackageInventoryExactV1,
   type InstalledPackageRecognitionV1,
   type InstalledPackageReleaseRecognitionV1,
@@ -46,18 +48,14 @@ import {
   createLocalPreviewPackageContentStateV1,
   localPreviewPackageContentKeyV1,
   localPreviewTavernObservationsV1,
-  localPreviewUnrecordedLedgerRegexEntryIdsV1,
   projectLocalPreviewPackageBodyIntentV1,
-  resolveLocalPreviewUnrecordedLedgerRegexesV1,
   type LocalPreviewPackageContentStateV1,
-  type LocalPreviewTavernObservationsV1,
 } from '@daoyuan/previewer/domain/package-release-content';
 import type {
   LocalSnapshotV1,
 } from '@daoyuan/previewer/domain/local-snapshot';
 import {
   localPreviewInstallableAddedEntryV1,
-  type LocalPreviewInstallableAddedEntryV1,
 } from '@daoyuan/previewer/domain/release-entries';
 import {
   assertRegistryPreviewClosureBudgetUsageV1,
@@ -135,10 +133,6 @@ type TavernLogicalApplyPlan = Readonly<{
     hydrated: HydratedReleaseDocumentV1;
   }>[];
 }>;
-
-type TavernInstalledPackage = NonNullable<
-  NonNullable<LocalSnapshotV1['tavern']>['installation']
->['packages'][number];
 
 type SignedSourceReleaseEvidence = Readonly<{
   release: WorkshopTavernPlanReleaseV1;
@@ -237,33 +231,13 @@ function withPlanFailureReason<Result>(
   }
 }
 
-function exactInstalledRelease(
-  input: TavernPlanBaseInput,
-  release: WorkshopTavernPlanReleaseV1,
-): TavernInstalledPackage | null {
-  const candidates = input.snapshot.tavern?.installation?.packages.filter(
-    ({ packageId }) => packageId === release.packageId,
-  ) ?? [];
-  if (candidates.length > 1) {
-    return packageRejection(
-      'installed-package-ambiguous',
-      'Workshop Tavern installed package identity is ambiguous',
-      release.packageId,
-    );
-  }
-  const installed = candidates[0];
-  return isWorkshopTavernPlanReleaseExactV1(installed, release) ? installed : null;
-}
-
 function exactRecognizedRelease(
   input: TavernPlanBaseInput,
   release: WorkshopTavernPlanReleaseV1,
 ): InstalledPackageReleaseRecognitionV1 | null {
-  const candidates = input.recognition.releases.filter((candidate) => (
-    candidate.packageId === release.packageId
-    && candidate.version === release.version
-    && candidate.artifactSha256 === release.artifactSha256
-  ));
+  const candidates = recognizedReleasesByPackage(input.recognition).get(release.packageId)?.filter(
+    (candidate) => candidate.version === release.version && candidate.artifactSha256 === release.artifactSha256,
+  ) ?? [];
   if (candidates.length > 1) {
     return packageRejection(
       'physical-release-ambiguous',
@@ -272,69 +246,6 @@ function exactRecognizedRelease(
     );
   }
   return candidates[0] ?? null;
-}
-
-/**
- * The signed inventory order of the physical entries the host installs: a
- * release's additions. Entries of other kinds never reach a plan, and a
- * replacement owns no physical entry; an ordered ID the document lacks keeps
- * an undefined definition so the caller rejects it.
- */
-function installableInventory(
-  document: ReleaseDocument,
-): readonly (readonly [string, LocalPreviewInstallableAddedEntryV1 | undefined])[] {
-  return workshopReleaseInventoryEntryIds(document.ordering).flatMap((
-    entryId,
-  ): (readonly [string, LocalPreviewInstallableAddedEntryV1 | undefined])[] => {
-    const definition = document.entries[entryId];
-    if (definition === undefined) return [[entryId, undefined]];
-    const added = localPreviewInstallableAddedEntryV1(definition);
-    return added === undefined ? [] : [[entryId, added]];
-  });
-}
-
-/**
- * Whether the ledger lists the signed release completely and in order, which
- * current content needs before it can stand for that release. The host checks
- * plan targets against the verified material with the same exact rule. It is
- * not the host's validateExistingInventory (Scripts controller/inventory.ts),
- * which compares the captured physical entries with the Ledger at capture.
- */
-function installedReleaseInventoryMatchesDocument(
-  installed: TavernInstalledPackage,
-  orderedEntries: ReturnType<typeof installableInventory>,
-): boolean {
-  const signed: Readonly<{
-    entryId: string;
-    kind: TavernInstalledPackage['entries'][number]['kind'];
-  }>[] = [];
-  for (const [entryId, definition] of orderedEntries) {
-    if (definition === undefined) return false;
-    signed.push({ entryId, kind: definition.type });
-  }
-  return isWorkshopTavernEntryInventoryExactV1(installed.entries, signed);
-}
-
-/**
- * Whether the Ledger's entity metadata equals the signed ReleaseDocument, so
- * the plan may omit evidence for the release. The host, which then has no
- * signed material, only checks that the reused metadata is present
- * (exactReusableEntityMetadata in Scripts controller/plan-materialization.ts);
- * the two differ on purpose.
- */
-function installedReleaseMetadataIsReusable(
-  installed: TavernInstalledPackage,
-  document: ReleaseDocument,
-): boolean {
-  return installed.entries.every((entry) => {
-    const definition = localPreviewInstallableAddedEntryV1(document.entries[entry.entryId]);
-    if (
-      definition === undefined
-      || entry.kind !== definition.type
-    ) return false;
-    // Only Worldbook and character entries record entity metadata.
-    return previewerEntryKind(definition.type).reusesLedgerMetadata(entry, definition);
-  });
 }
 
 type CurrentRegexId = Readonly<{ regexId: string; sourceIndex: number }>;
@@ -413,9 +324,7 @@ function createBuiltinCardChanges(
     return planFailure('card-recognition-invalid');
   }
   const tavern = input.snapshot.tavern;
-  const definitions = new Map(input.binding.manifest.entries.map((entry) => (
-    [entry.entryId, entry] as const
-  )));
+  const definitions = cardManifestEntries(input.binding.manifest);
   const bindings = new Map(input.binding.entries.map((entry) => (
     [entry.entryId, entry] as const
   )));
@@ -459,6 +368,7 @@ function createBuiltinCardChanges(
       const source = tavern?.regexSources[binding.sourceIndex];
       if (
         definition?.kind !== 'regex'
+        || definition.provenance !== 'source-backed'
         || definition.sourceBinding.sourceType !== 'regex'
         || !projection?.locator
         || !source
@@ -547,37 +457,6 @@ function planPackageContentVersion(
 ): WorkshopEntryContentVersion {
   return document?.contentVersion ?? (hasReplacements ? 4
     : lowestWorkshopEntryContentVersion(entries.map(({ kind }) => ({ type: kind }))));
-}
-
-function installedPackageLookup(
-  snapshot: LocalSnapshotV1,
-): ReadonlyMap<string, TavernInstalledPackage> {
-  const packages = snapshot.tavern?.installation?.packages ?? [];
-  const installed = new Map(packages.map((pkg) => (
-    [pkg.packageId, pkg] as const
-  )));
-  if (installed.size !== packages.length) {
-    throw new WorkshopTavernApplyPlanFailure('installed-package-ambiguous', {
-      cause: new TypeError('Workshop Tavern installed package inventory is ambiguous'),
-    });
-  }
-  return installed;
-}
-
-function exactInstalledPackageForRecognition(
-  installedByPackageId: ReadonlyMap<string, TavernInstalledPackage>,
-  recognized: InstalledPackageReleaseRecognitionV1,
-): TavernInstalledPackage | undefined {
-  const installed = installedByPackageId.get(recognized.packageId);
-  return installed !== undefined
-    && recognized.version === installed.version
-    && installed.artifactSha256.startsWith(recognized.artifactSha256Prefix)
-    && (
-      recognized.artifactSha256 === null
-      || recognized.artifactSha256 === installed.artifactSha256
-    )
-    ? installed
-    : undefined;
 }
 
 function requireSignedSourceReleaseEvidence(
@@ -695,10 +574,13 @@ export function createSourcePackages(
   const installation = input.snapshot.tavern?.installation;
   const providers = new Set(workshopPreviewLedgerReplacements(input.snapshot).flatMap(({ declarations }) =>
     declarations.map(({ packageId, version }) => workshopTavernReleaseCoordinateKeyV1(packageId, version))));
-  const installedByPackageId = installedPackageLookup(input.snapshot);
+  const { packages: installedByPackageId, physicalEntries, regexIds, observedRegexIds } = capturedInstallationIndex(input.snapshot);
+  if (installedByPackageId.size !== (installation?.packages.length ?? 0)) {
+    return planFailure('installed-package-ambiguous');
+  }
+  const lookup = pinnedRegistryLookupV1(input.index);
 
   for (const installed of installation?.packages ?? []) {
-    const lookup = pinnedRegistryLookupV1(input.index);
     const registryPackage = lookup.registryPackage(installed.packageId);
     const withdrawn = registryPackage?.availability === 'withdrawn'
       && lookup.release(registryPackage, installed.version)?.artifact.sha256 === installed.artifactSha256;
@@ -721,8 +603,7 @@ export function createSourcePackages(
             entryId,
             kind: installedEntrySourceKindV1(kind),
           })),
-          observed: input.recognition.releases
-            .filter(({ packageId }) => packageId === installed.packageId)
+          observed: (recognizedReleasesByPackage(input.recognition).get(installed.packageId) ?? [])
             .flatMap(({ entries }) => entries.map(({ entryId, sources }) => (
               sources.length === 1 ? { entryId, kind: sources[0]!.kind } : entryId
             ))),
@@ -733,13 +614,10 @@ export function createSourcePackages(
   }
   const documents = hydratedReleaseLookup(input.evidenceClosure);
   const packages: WorkshopTavernPlanSourcePackageV3[] = [];
-  let observations: LocalPreviewTavernObservationsV1 | undefined;
 
   for (const recognized of input.recognition.releases) {
-    const exactInstalled = exactInstalledPackageForRecognition(
-      installedByPackageId,
-      recognized,
-    );
+    const installed = installedByPackageId.get(recognized.packageId)?.installed;
+    const exactInstalled = installed && matchesInstalledRelease(installed, recognized) ? installed : undefined;
     const allowedLedgerDiagnostic = exactInstalled !== undefined
       && recognized.diagnostics.every(
         ({ code }) => code === 'PACKAGE_RELEASE_NOT_IN_SNAPSHOT',
@@ -752,7 +630,7 @@ export function createSourcePackages(
       );
     }
 
-    const claims = new Map(recognized.entries.map((entry) => [entry.entryId, entry]));
+    const { claims, split } = physicalEntries(recognized);
     let release: WorkshopTavernPlanReleaseV1;
     let signedDocument: ReleaseDocument | undefined;
     let inventory: readonly Readonly<{
@@ -778,10 +656,7 @@ export function createSourcePackages(
       // The Controller admits a Regex the Ledger does not record only as the
       // shared rule's stand-in, so the source carries the signed release the
       // rule is evaluated against here.
-      if (localPreviewUnrecordedLedgerRegexEntryIdsV1(
-        input.snapshot,
-        recognized,
-      ).size > 0) {
+      if (split.size > 0) {
         const key = workshopTavernReleaseCoordinateKeyV1(
           release.packageId,
           release.version,
@@ -797,19 +672,27 @@ export function createSourcePackages(
           );
         }
         const evidence = requireAvailableEvidenceRelease(input, release);
-        for (const [entryId, result] of resolveLocalPreviewUnrecordedLedgerRegexesV1(
-          input.snapshot,
-          recognized,
-          {
-            release: {
-              packageId: evidence.packageId,
-              version: evidence.version,
-              artifactSha256: evidence.artifact.sha256,
-              releaseDocumentSha256: evidence.releaseDocumentSha256,
+        const markers = localPreviewTavernObservationsV1(input.snapshot);
+        for (const [entryId, recordedRegexId] of split) {
+          const definition = hydrated.document.entries[entryId];
+          const result = resolveWorkshopTavernUnrecordedLedgerRegexV1({
+            release,
+            entryId,
+            recordedRegexId,
+            ledgerRegexIds: regexIds,
+            observedRegexIds,
+            ...markers,
+            signed: {
+              release: {
+                packageId: evidence.packageId,
+                version: evidence.version,
+                artifactSha256: evidence.artifact.sha256,
+                releaseDocumentSha256: evidence.releaseDocumentSha256,
+              },
+              package: hydrated.document.package,
+              entry: definition && signedRegexEvidenceEntry(definition),
             },
-            document: hydrated.document,
-          },
-        )) {
+          });
           if (result.status !== 'stand-in') {
             return packageRejection(
               'unrecorded-regex-not-signed',
@@ -836,11 +719,9 @@ export function createSourcePackages(
       );
       const document = signed.hydrated.document;
       signedDocument = document;
-      const orderedEntries = installableInventory(document)
+      const orderedEntries = previewReleaseEntries(document).signedOrder
         .filter(([entryId]) => claims.has(entryId));
-      const observed = observations ??= localPreviewTavernObservationsV1(
-        input.snapshot,
-      );
+      const observed = localPreviewTavernObservationsV1(input.snapshot);
       inventory = orderedEntries.map(([entryId, definition]) => {
         if (definition === undefined) {
           return packageRejection(
@@ -1000,12 +881,11 @@ function createTargetPackage(
     artifactSha256: indexRelease.artifact.sha256,
     releaseDocumentSha256: indexRelease.releaseDocument.sha256,
   };
-  const installed = exactInstalledRelease(input, release);
+  const ledger = capturedInstallationIndex(input.snapshot).packages.get(proposed.id);
+  const installed = isWorkshopTavernPlanReleaseExactV1(ledger?.installed, release) ? ledger.installed : null;
   const recognized = exactRecognizedRelease(input, release);
-  const physicalEntryIds = new Set(
-    recognized?.entries.map(({ entryId }) => entryId) ?? [],
-  );
-  if (physicalEntryIds.size !== (recognized?.entries.length ?? 0)) {
+  const physical = recognized && capturedInstallationIndex(input.snapshot).physicalEntries(recognized).claims;
+  if (physical && physical.size !== recognized.entries.length) {
     return packageRejection(
       'physical-inventory-ambiguous',
       'Workshop Tavern physical entry inventory is ambiguous',
@@ -1014,7 +894,7 @@ function createTargetPackage(
       workshopTavernEntryInventoryEvidence(input.snapshot, {
         comparison: 'physical-unique',
         release,
-        expected: [...physicalEntryIds],
+        expected: [...physical.keys()],
         observed: recognized?.entries.map(({ entryId }) => entryId) ?? [],
         ordered: false,
       }),
@@ -1041,8 +921,7 @@ function createTargetPackage(
   const enabledByEntryId = new Map(proposed.entries.map((entry) => (
     [entry.entryId, entry.enabled] as const
   )));
-  const orderedEntries = installableInventory(document);
-  const orderedEntryIds = orderedEntries.map(([entryId]) => entryId);
+  const orderedEntries = previewReleaseEntries(document).signedOrder;
   // Only a host that captured and can write Helper's character collection
   // installs scripts; an older Scripts host never receives such a plan.
   const unsupportedScript = input.snapshot.coverage.characterScripts
@@ -1063,18 +942,11 @@ function createTargetPackage(
       unsupportedScript,
     );
   }
-  const physicalInventoryIsExact = physicalEntryIds.size === orderedEntryIds.length
-    && orderedEntryIds.every((entryId) => physicalEntryIds.has(entryId));
-  // The host decides recoverability at capture (validateRecoverableInventory
-  // in Scripts controller/inventory.ts) and reports it as this diagnostic, so
-  // Local Preview reads the verdict instead of deriving its own.
-  const recoveryRequired = input.snapshot.tavern?.diagnostics.some(
-    ({ code }) => code === 'installation-recovery-required',
-  ) ?? false;
+  // The host reports recoverability from inspectInstallationInventory at capture.
   if (
     installed !== null
-    && !physicalInventoryIsExact
-    && !recoveryRequired
+    && ((physical?.size ?? 0) !== orderedEntries.length || orderedEntries.some(([id]) => !physical?.has(id)))
+    && !input.snapshot.tavern?.diagnostics.some(({ code }) => code === 'installation-recovery-required')
   ) {
     return packageRejection(
       'physical-inventory-not-recoverable',
@@ -1084,20 +956,20 @@ function createTargetPackage(
       workshopTavernEntryInventoryEvidence(input.snapshot, {
         comparison: 'physical-against-signed',
         release,
-        expected: orderedEntryIds,
-        observed: [...physicalEntryIds],
+        expected: orderedEntries.map(([id]) => id),
+        observed: [...physical?.keys() ?? []],
         ordered: false,
       }),
     );
   }
-  if (bodyIntent !== null) {
+  if (bodyIntent !== null && physical) {
     if (
       bodyIntent.packageId !== proposed.id
       || bodyIntent.version !== proposed.version
       || intentByEntryId.size !== bodyIntent.entries.length
-      || intentByEntryId.size !== physicalEntryIds.size
+      || intentByEntryId.size !== physical.size
       || bodyIntent.entries.some(({ entryId }) => (
-        !physicalEntryIds.has(entryId)
+        !physical.has(entryId)
         || document.entries[entryId] === undefined
       ))
     ) {
@@ -1109,7 +981,7 @@ function createTargetPackage(
         workshopTavernEntryInventoryEvidence(input.snapshot, {
           comparison: 'body-intent-against-physical',
           release,
-          expected: [...physicalEntryIds],
+          expected: [...physical.keys()],
           observed: bodyIntent.entries.map(({ entryId }) => entryId),
           ordered: false,
         }),
@@ -1118,6 +990,7 @@ function createTargetPackage(
   }
 
   const entries: WorkshopTavernPlanTargetPackageV3['entries'][number][] = [];
+  let needsEvidence = installed === null;
   for (const [entryId, definition] of orderedEntries) {
     const enabled = enabledByEntryId.get(entryId);
     const intent = intentByEntryId.get(entryId);
@@ -1133,12 +1006,12 @@ function createTargetPackage(
         entryId,
       );
     }
-    entries.push({
-      entryId,
-      kind: definition.type,
-      enabled,
-      body: intent?.body ?? { mode: 'restore-signed' },
-    });
+    const body = intent?.body ?? { mode: 'restore-signed' as const };
+    const recorded = installed?.entries[entries.length];
+    // Preserved bodies can still need signed display metadata. Inventory order is checked below.
+    if (!needsEvidence && (body.mode === 'restore-signed' || !recorded || recorded.kind !== definition.type
+      || !previewerEntryKind(definition.type).reusesLedgerMetadata(recorded, definition))) needsEvidence = true;
+    entries.push({ entryId, kind: definition.type, enabled, body });
   }
   if (
     entries.length !== proposed.entries.length
@@ -1159,7 +1032,7 @@ function createTargetPackage(
     );
   }
 
-  if (installed !== null && !installedReleaseInventoryMatchesDocument(installed, orderedEntries)) {
+  if (installed !== null && !isWorkshopTavernEntryInventoryExactV1(installed.entries, entries)) {
     return packageRejection(
       'installed-inventory-mismatch',
       'Workshop Tavern installed inventory does not match the target release',
@@ -1176,34 +1049,13 @@ function createTargetPackage(
       }),
     );
   }
-  const ledgerPackage = input.snapshot.tavern?.installation?.packages.find(
-    ({ packageId }) => packageId === proposed.id,
-  );
-  const recordedEntries = ledgerPackage && new Map(ledgerPackage.entries.map((entry) => [entry.entryId, entry]));
   for (const entry of entries) {
     if (entry.body.mode !== 'preserve-current') continue;
-    const recordedEntry = recordedEntries?.get(entry.entryId);
+    const recordedEntry = ledger?.entries.get(entry.entryId);
     const current = installedRegexIds.get(`${proposed.id}\u0000${entry.entryId}`);
-    if (!physicalEntryIds.has(entry.entryId)) {
-      return packageRejection(
-        'preserved-entry-not-physical',
-        'Workshop Tavern preserve intent does not match physical inventory',
-        proposed.id,
-        entry.entryId,
-        workshopTavernEntryInventoryEvidence(input.snapshot, {
-          comparison: 'preserve-intent-against-physical',
-          release,
-          expected: entries
-            .filter(({ body }) => body.mode === 'preserve-current')
-            .map(({ entryId }) => entryId),
-          observed: [...physicalEntryIds],
-          ordered: false,
-        }),
-      );
-    }
     if (!preservesWorkshopTavernLedgerRegexV1({
       release,
-      installed: ledgerPackage,
+      installed: ledger?.installed,
       recordedRegexId: ledgerRegexEntry(recordedEntry)?.regexId ?? null,
       currentRegexId: current?.regexId ?? null,
     })) {
@@ -1221,11 +1073,7 @@ function createTargetPackage(
       );
     }
   }
-  if (
-    entries.some(({ body }) => body.mode === 'restore-signed')
-    || installed === null
-    || !installedReleaseMetadataIsReusable(installed, document)
-  ) {
+  if (needsEvidence) {
     evidenceKeys.add(workshopTavernReleaseCoordinateKeyV1(
       release.packageId,
       release.version,
@@ -1246,10 +1094,7 @@ function removalTargetPackages(
   evidenceKeys: Set<string>,
 ): readonly WorkshopTavernPlanTargetPackageV3[] {
   const installed = input.snapshot.tavern?.installation?.packages ?? [];
-  const installedById = new Map(installed.map((pkg) => (
-    [pkg.packageId, pkg] as const
-  )));
-  const installedIds = new Set(installedById.keys());
+  const installedIds = capturedInstallationIndex(input.snapshot).packages;
   const removals = new Set(input.removePackageIds);
   if (
     removals.size === 0
@@ -1306,7 +1151,7 @@ function removalTargetPackages(
           workshopTavernReleaseCoordinateKeyV1(installedPackage.packageId, installedPackage.version),
         );
         if (hydrated?.availability !== 'available'
-          || !installedReleaseInventoryMatchesDocument(installedPackage, installableInventory(hydrated.document))) {
+          || installedPackage.entries.some(({ entryId }) => !hydrated.document.entries[entryId])) {
           return packageRejection(
             'retained-package-evidence-unavailable',
             'Workshop Tavern retained package recovery evidence is unavailable',
@@ -1462,6 +1307,31 @@ function isEvidenceReleaseAvailable(
   }
 }
 
+/** The source is independent of proposed switches, pins and removals. */
+function buildPlanSource(input: TavernPlanInput) {
+  const installedRegexIds = withPlanFailureReason('card-recognition-invalid', () => currentRegexIds(input));
+  const sourceEvidence = new Set<string>();
+  const sourcePackages = withPlanFailureReason(
+    'plan-contract-invalid', () => createSourcePackages(input, sourceEvidence), 'source',
+  );
+  return {
+    index: input.index, recognition: input.recognition, closure: input.evidenceClosure, mode: input.mode,
+    installedRegexIds, sourcePackages, sourceEvidence,
+  };
+}
+
+// Never key physical state by a public document that can outlive the capture.
+const planSources = new WeakMap<LocalSnapshotV1, ReturnType<typeof buildPlanSource>>();
+
+function planSource(input: TavernPlanInput) {
+  const prior = planSources.get(input.snapshot);
+  if (prior && prior.index === input.index && prior.recognition === input.recognition
+    && prior.closure === input.evidenceClosure && prior.mode === input.mode) return prior;
+  const source = buildPlanSource(input);
+  planSources.set(input.snapshot, source);
+  return source;
+}
+
 /**
  * Creates the logical source/target plan and selects its signed evidence.
  * Preflight can validate the plan and its transfer budget without copying bytes.
@@ -1489,16 +1359,8 @@ export function createWorkshopTavernApplyPlanDraft(
     return planFailure('proposal-plan-invalid');
   }
 
-  const installedRegexIds = withPlanFailureReason(
-    'card-recognition-invalid',
-    () => currentRegexIds(input),
-  );
-  const evidenceKeys = new Set<string>();
-  const sourcePackages = withPlanFailureReason(
-    'plan-contract-invalid',
-    () => createSourcePackages(input, evidenceKeys),
-    'source',
-  );
+  const { installedRegexIds, sourcePackages, sourceEvidence } = planSource(input);
+  const evidenceKeys = new Set(sourceEvidence);
   const targetPackages = withPlanFailureReason(
     'package-plan-invalid',
     () => input.mode === 'proposal'

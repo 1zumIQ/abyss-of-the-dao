@@ -24,10 +24,10 @@ import { workshopReplacementContentSha256 } from '@daoyuan/domain/tavern/replace
 import * as Effect from 'effect/Effect';
 
 import type { CaptureRecord } from './inventory';
-import { capturedTopLevelScripts, capturedScriptIdCounts, findWorldbook } from './inventory';
+import type { WorkshopDymodVerifiedReleaseMaterial } from '@daoyuan/rules/transport/verifier';
 import {
   controlledCoreRecord, replacementFailure, tavernRuntimeEntryKind, writtenCoreRecord,
-  type CoreCapture, type CoreReplacementRecord, type TavernRuntimeKind, type VerifiedEvidence,
+  type CoreCapture, type CoreReplacementRecord, type TavernRuntimeKind,
 } from './kinds';
 import {
   replacementWrites,
@@ -108,7 +108,7 @@ type PlanPackage = Readonly<{
 /** What one side of the plan (source or target) derives expected content from. */
 type Side = Readonly<{
   packages: readonly PlanPackage[];
-  evidence: ReadonlyMap<string, VerifiedEvidence>;
+  evidence: ReadonlyMap<string, WorkshopDymodVerifiedReleaseMaterial>;
 }>;
 
 function sidePackage(side: Side, packageId: string): PlanPackage | undefined {
@@ -163,7 +163,7 @@ function packageOriginal(
       ? replacementFailure('replacement-original-unavailable', 'The target owner release is not verified', target)
       : undefined;
   }
-  const signed = verified.material.entries.find(({ entryId }) => entryId === target.entryId);
+  const signed = verified.entries.find(({ entryId }) => entryId === target.entryId);
   if (signed === undefined || signed.kind !== kind) {
     return strict
       ? replacementFailure('replacement-target-unavailable', 'The exact owner release has no such entry', target)
@@ -186,7 +186,7 @@ function declarationPatches(
     const verified = pkg?.release.version === declaration.version
       ? side.evidence.get(workshopTavernPlanReleaseKeyV1(pkg.release))
       : undefined;
-    const signed = verified?.material.replacements.find(({ entryId }) => entryId === declaration.entryId);
+    const signed = verified?.replacements.find(({ entryId }) => entryId === declaration.entryId);
     if (
       signed === undefined
       || signed.kind !== kind
@@ -331,7 +331,7 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
   input: Readonly<{
     capture: CaptureRecord;
     plan: WorkshopTavernApplyPlan;
-    evidence: ReadonlyMap<string, VerifiedEvidence>;
+    evidence: ReadonlyMap<string, WorkshopDymodVerifiedReleaseMaterial>;
     coreCardSource: WorkshopTavernCoreCardSource | null;
     /** Whether the host can rewrite a primary Worldbook entry's content in place. */
     rewritesWorldbookEntries: boolean;
@@ -359,12 +359,11 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
       first.target, { contributors: first.declarations });
   }
 
-  const primary = capture.state.bindings.primary;
   const coreCapture = card && {
-    regexes: capture.state.regexes,
-    primary: primary === null ? undefined : findWorldbook(capture.state, primary),
-    scripts: capturedTopLevelScripts(capture.state),
-    scriptIdCounts: capturedScriptIdCounts(capture.state),
+    regexes: capture.characterRegexCapture.byId,
+    primary: capture.state.bindings.primary,
+    primaryEntry: capture.locators.primaryEntry,
+    scripts: capture.locators.scripts.byId,
     managedScripts: capture.inventory?.scriptsById,
   };
   const replacements: ResolvedReplacement[] = [];

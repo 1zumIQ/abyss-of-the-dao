@@ -454,6 +454,16 @@ export interface WikiPublicationProvision extends StorageCredentials {
   destination(target: Target, context: ProvisionContext): Promise<WikiPublicationDestination>;
   /** Every builtin Dataset of this checkout; the same checkout yields the same bytes. */
   produce(context: ProvisionContext): Promise<readonly WikiBuiltinDataset[]>;
+  /**
+   * Whether a stored builtin manifest already publishes what this checkout
+   * produces for its version, apart from provenance: the source commit and the
+   * generation times that follow the source inputs' Git history. `read` reads
+   * the target namespace. False when that cannot be shown.
+   */
+  publishesProduced(request: Readonly<{
+    manifestRevision: string;
+    read(key: string): Promise<string | null>;
+  }>): Promise<boolean>;
   /** The target database; blocks on missing configuration and fails on a mismatched target. */
   database(target: Target, context: ProvisionContext): Promise<unknown>;
   readSelections(database: unknown): Promise<readonly WikiBuiltinSelection[]>;

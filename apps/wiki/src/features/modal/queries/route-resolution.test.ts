@@ -20,7 +20,7 @@ describe('modal route descriptor resolution', () => {
       canonicalName: '林若悠',
       matchedBy: 'name' as const,
       characterAsset: {
-        pathname: `/api/v1/catalog/modal/characters/${'c'.repeat(64)}/v53/2.${'a'.repeat(64)}.json`,
+        pathname: `/api/v1/catalog/modal/builtin-characters/v53/2.${'a'.repeat(64)}.json`,
         identity: {
           sourceVersion: 'v53' as const,
           generatedAt: '2026-08-07T15:34:40.000Z',

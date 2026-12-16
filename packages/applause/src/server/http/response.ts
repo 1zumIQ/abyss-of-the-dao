@@ -22,7 +22,7 @@ import {
   APPLAUSE_QUOTA_POLICY,
 } from '@daoyuan/applause/domain';
 import type { ApplauseQuotaSnapshot } from '@daoyuan/applause/application';
-import { getApplauseRankingSharedMaxAgeSeconds } from '@daoyuan/applause/server/ranking-cache';
+import { statsJsonResponse } from '@daoyuan/cache/stats-response';
 
 /** CDN directives a deployment adds for a shared Cache-Control value and optional cache tag. */
 export type ApplauseCdnCacheHeaders = (
@@ -31,11 +31,6 @@ export type ApplauseCdnCacheHeaders = (
 ) => Readonly<Record<string, string>>;
 
 const APPLAUSE_BROWSER_CACHE_CONTROL = 'public, max-age=0, must-revalidate';
-
-export type ApplauseSuccessCachePolicy = {
-  originAgeSeconds: number;
-  sharedMaxAgeSeconds: number;
-};
 
 export type ApplauseQuotaResponseMetadata = {
   characters: Array<{
@@ -112,23 +107,6 @@ function setQuotaHeaders(headers: Headers, quota: ApplauseQuotaSnapshot): void {
   headers.set('RateLimit', metadata.rateLimit);
 }
 
-export function getApplauseSuccessCachePolicy(
-  snapshotAtMs: number,
-  freshUntilMs: number,
-  responseAtMs: number,
-): ApplauseSuccessCachePolicy {
-  if (![snapshotAtMs, freshUntilMs, responseAtMs].every(Number.isFinite)) {
-    throw new Error('Invalid applause cache policy timestamp');
-  }
-  if (snapshotAtMs > responseAtMs || freshUntilMs < snapshotAtMs) {
-    throw new Error('Invalid applause cache policy ordering');
-  }
-  return {
-    originAgeSeconds: Math.max(0, Math.ceil((responseAtMs - snapshotAtMs) / 1000)),
-    sharedMaxAgeSeconds: getApplauseRankingSharedMaxAgeSeconds(freshUntilMs, responseAtMs),
-  };
-}
-
 const ERROR_MESSAGES: Record<ApplauseErrorCode, string> = {
   INVALID_REQUEST: "Invalid request format",
   METHOD_NOT_ALLOWED: "Request method is not supported",
@@ -141,9 +119,7 @@ const ERROR_MESSAGES: Record<ApplauseErrorCode, string> = {
 };
 
 function bodyResponse(
-  body: EncodedApplauseRankingResponse
-    | EncodedApplauseWeeklyResponse
-    | EncodedApplausePostResponse
+  body: EncodedApplausePostResponse
     | EncodedApplauseErrorResponse,
   init: ResponseInit,
   head: boolean,
@@ -155,28 +131,18 @@ function bodyResponse(
 }
 
 export function applauseSuccessResponse(
+  request: Request,
   body: EncodedApplauseRankingResponse | EncodedApplauseWeeklyResponse,
   head: boolean,
-  cachePolicy: ApplauseSuccessCachePolicy,
-  cacheTag: string,
+  ageSeconds: number,
   cdnCacheHeaders: ApplauseCdnCacheHeaders,
-  metadataHeaders?: HeadersInit,
 ): Response {
-  const sharedCacheControl = cachePolicy.sharedMaxAgeSeconds > 0
-    ? `public, s-maxage=${cachePolicy.sharedMaxAgeSeconds}`
-    : 'no-store';
-  const headers = new Headers(metadataHeaders);
-  headers.set('Cache-Control', APPLAUSE_BROWSER_CACHE_CONTROL);
-  for (const [name, value] of Object.entries(
-    cdnCacheHeaders(sharedCacheControl, cacheTag),
-  )) {
-    headers.set(name, value);
-  }
-  headers.set(APPLAUSE_ORIGIN_AGE_HEADER, String(cachePolicy.originAgeSeconds));
-  return bodyResponse(body, {
-    status: 200,
-    headers,
-  }, head);
+  const headers = new Headers({
+    'Cache-Control': APPLAUSE_BROWSER_CACHE_CONTROL,
+    [APPLAUSE_ORIGIN_AGE_HEADER]: String(ageSeconds),
+    ...cdnCacheHeaders('no-store'),
+  });
+  return statsJsonResponse(request, JSON.stringify(applauseHttpResponseSchema.parse(body)), headers, head);
 }
 
 export function applausePostSuccessResponse(

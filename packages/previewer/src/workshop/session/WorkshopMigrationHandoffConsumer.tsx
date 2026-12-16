@@ -25,8 +25,9 @@ import { workshopPreviewUiFailureDetails } from './failure-details';
 export const workshopMigrationHandoffMessages = defineMessages({
   en: {
     copying: 'Copying from {source}',
-    copyingDescription: 'Reading the character, then adding {count} extensions.',
+    copyingDescription: 'Reading the character, then checking {count} extensions.',
     copied: 'Extensions from {source} ready',
+    alreadySelected: 'All selected extensions are already in the preview.',
     copiedDescription: '{count} extensions added to the preview. Review, then save; the source worldbook is unchanged.',
     partlyCopied: 'Some extensions from {source} weren’t added',
     partlyCopiedDescription: '{added} of {total} added. Not added: {failed}. Review before saving.',
@@ -37,8 +38,9 @@ export const workshopMigrationHandoffMessages = defineMessages({
   },
   zh: {
     copying: '正在从 {source} 复制',
-    copyingDescription: '正在读取角色，随后加入 {count} 个扩展。',
+    copyingDescription: '正在读取角色，随后检查 {count} 个扩展。',
     copied: '{source} 的扩展已就绪',
+    alreadySelected: '所选扩展均已在预览中。',
     copiedDescription: '已将 {count} 个扩展加入预览。检查后再保存；来源世界书不变。',
     partlyCopied: '部分 {source} 的扩展未加入',
     partlyCopiedDescription: '已加入 {added}/{total} 个扩展。未加入：{failed}。保存前请检查预览。',
@@ -105,10 +107,12 @@ export function WorkshopMigrationHandoffConsumer({ preview }: Readonly<{
         return;
       }
       const description = outcome.failed.length === 0
-        ? t('copiedDescription', { count: outcome.added.length })
+        ? outcome.added.length === 0
+          ? t('alreadySelected')
+          : t('copiedDescription', { count: outcome.added.length })
         : t('partlyCopiedDescription', {
             added: outcome.added.length,
-            total,
+            total: outcome.added.length + outcome.failed.length,
             failed: outcome.failed.join(', '),
           });
       showToast({

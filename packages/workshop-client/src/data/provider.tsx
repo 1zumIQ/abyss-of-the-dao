@@ -35,6 +35,11 @@ export function workshopDataRetryDelay(
   return Math.max(error.retryAfterMilliseconds ?? 0, exponentialDelay);
 }
 
+/**
+ * Whether scheduled work (a retry timer or a poll) should skip its read: the
+ * page is hidden or offline. SWR's own periodic refresh is gated by
+ * `refreshWhenHidden` and `refreshWhenOffline`, and explicit reads always run.
+ */
 export function isWorkshopDataPaused(): boolean {
   if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
     return true;
@@ -44,7 +49,7 @@ export function isWorkshopDataPaused(): boolean {
 
 type WorkshopDataRetryConfiguration = Pick<
   SWRConfiguration<unknown, WorkshopDataError>,
-  'isPaused' | 'shouldRetryOnError' | 'onErrorRetry'
+  'shouldRetryOnError' | 'onErrorRetry'
 >;
 
 /**
@@ -56,7 +61,6 @@ export function createWorkshopDataRetryConfiguration(
   runner: EffectRunner = liveRunner,
 ) {
   return {
-    isPaused: isWorkshopDataPaused,
     shouldRetryOnError: isRetryableWorkshopDataError,
     onErrorRetry(error, _key, _configuration: unknown, revalidate, context) {
       if (

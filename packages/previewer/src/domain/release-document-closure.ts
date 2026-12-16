@@ -8,6 +8,10 @@ import {
   type RegistryAvailablePackageV6,
   type RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
+import { localPreviewInstallableAddedEntriesV1, localPreviewInstallableAddedEntryV1, type LocalPreviewInstallableAddedEntryV1 as InstallableReleaseEntry } from './release-entries';
+import { workshopReleaseInventoryEntryIds } from '@daoyuan/domain/entry-content/facts';
+import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
+import { workshopTavernReleaseCoordinateKeyV1 as createReleaseKey } from '@daoyuan/domain/tavern';
 import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 
@@ -82,11 +86,32 @@ type WithdrawnReleaseDocumentGapV1 = Readonly<{
   verification: 'unverified-withdrawn';
 }>;
 
-type ReleaseDocumentClosureBudgetUsageV1 = Readonly<{
-  releases: number;
-  releaseDocumentBytes: number;
-  entries: number;
+type ReleaseEntries = Readonly<{
+  count: number;
+  installable: readonly (readonly [string, InstallableReleaseEntry])[];
+  signedOrder: readonly (readonly [string, InstallableReleaseEntry | undefined])[];
 }>;
+const entryFacts = new WeakMap<ReleaseDocument, ReleaseEntries>();
+
+/** The private preview order is by entry ID. Installation keeps the document's signed order. */
+export function previewReleaseEntries(document: ReleaseDocument): ReleaseEntries {
+  const cached = entryFacts.get(document);
+  if (cached) return cached;
+  let ordered: ReleaseEntries['signedOrder'] | undefined;
+  const facts = {
+    count: Object.keys(document.entries).length,
+    installable: localPreviewInstallableAddedEntriesV1(document.entries).sort(([a], [b]) => compareBinaryText(a, b)),
+    get signedOrder() {
+      // Retain a missing definition so the planner can identify the malformed release.
+      return ordered ??= workshopReleaseInventoryEntryIds(document.ordering).flatMap((entryId) => {
+        const entry = localPreviewInstallableAddedEntryV1(document.entries[entryId]);
+        return !document.entries[entryId] || entry ? [[entryId, entry] as const] : [];
+      });
+    },
+  };
+  entryFacts.set(document, facts);
+  return facts;
+}
 
 type HydratedReleaseDocumentClosureBaseV1 = Readonly<{
   registryIndexIdentity: Readonly<{
@@ -95,7 +120,7 @@ type HydratedReleaseDocumentClosureBaseV1 = Readonly<{
   }>;
   releases: readonly HydratedReleaseDocumentV1[];
   withdrawn: readonly WithdrawnReleaseDocumentGapV1[];
-  usage: ReleaseDocumentClosureBudgetUsageV1;
+  usage: LocalPreviewClosureUsageV1;
 }>;
 
 export type HydratedReleaseDocumentClosureV1 =
@@ -137,18 +162,8 @@ type HydratableSelection = Readonly<{
   availability: 'available' | 'yanked';
 }>;
 
-type StableReleaseDocumentBytes = Readonly<{
-  packageId: string;
-  version: string;
-  bytes: Uint8Array;
-}>;
-
 function fail(reason: ReleaseDocumentClosureHydrationFailureReason): never {
   throw new ReleaseDocumentClosureHydrationError(reason);
-}
-
-function createReleaseKey(packageId: string, version: string): string {
-  return `${packageId}\u0000${version}`;
 }
 
 const releaseIndexes = new WeakMap<
@@ -172,9 +187,14 @@ export function hydratedReleaseLookup(
   return index;
 }
 
+function compareSelections(left: ExactPackageReleaseSelectionV1, right: ExactPackageReleaseSelectionV1) {
+  return compareBinaryText(left.packageId, right.packageId) || compareBinaryText(left.version, right.version);
+}
+
 function resolveSelections(
   index: RegistryIndex,
   selections: readonly ExactPackageReleaseSelectionV1[],
+  lane: 'actual' | 'proposal',
 ): Readonly<{
   hydratable: readonly HydratableSelection[];
   withdrawn: readonly WithdrawnReleaseDocumentGapV1[];
@@ -185,24 +205,21 @@ function resolveSelections(
     releaseDocumentBytes: 0,
   });
 
-  const selectedByPackageId = new Map<string, ExactPackageReleaseSelectionV1>();
-  for (const selection of selections) {
-    if (selectedByPackageId.has(selection.packageId)) fail('duplicate-selection');
-    selectedByPackageId.set(selection.packageId, selection);
-  }
-
   const hydratable: HydratableSelection[] = [];
   const withdrawn: WithdrawnReleaseDocumentGapV1[] = [];
   const lookup = pinnedRegistryLookupV1(index);
-  let resolvedCount = 0;
-  for (const pkg of index.packages) {
-    const selection = selectedByPackageId.get(pkg.packageId);
-    if (!selection) continue;
-
+  // Registry packages are in strict binary ID order. Visit only selected releases.
+  const ordered = [...selections].sort(compareSelections);
+  for (const [position, selection] of ordered.entries()) {
+    const previous = ordered[position - 1];
+    if (previous?.packageId === selection.packageId && (
+      lane === 'proposal' || previous.version === selection.version
+    )) fail('duplicate-selection');
+    const pkg = lookup.registryPackage(selection.packageId);
+    if (!pkg) fail('selection-not-in-snapshot');
     if (pkg.availability === 'withdrawn') {
       const release = lookup.release(pkg, selection.version);
       if (!release) fail('selection-not-in-snapshot');
-      resolvedCount += 1;
       withdrawn.push(Object.freeze({
         packageId: pkg.packageId,
         version: release.version,
@@ -213,7 +230,6 @@ function resolveSelections(
 
     const release = lookup.release(pkg, selection.version);
     if (!release) fail('selection-not-in-snapshot');
-    resolvedCount += 1;
     hydratable.push(Object.freeze({
       package: pkg,
       packageId: pkg.packageId,
@@ -222,7 +238,6 @@ function resolveSelections(
     }));
   }
 
-  if (resolvedCount !== selections.length) fail('selection-not-in-snapshot');
   return Object.freeze({
     hydratable: Object.freeze(hydratable),
     withdrawn: Object.freeze(withdrawn),
@@ -233,10 +248,10 @@ function snapshotDocumentInputs(
   inputs: readonly ExactReleaseDocumentBytesV1[],
   expectedKeys: ReadonlySet<string>,
   releaseCount: number,
-): ReadonlyMap<string, StableReleaseDocumentBytes> {
+): ReadonlyMap<string, Uint8Array> {
   if (inputs.length > REGISTRY_PREVIEW_MAX_RELEASES) fail('unexpected-document');
 
-  const inputsByRelease = new Map<string, StableReleaseDocumentBytes>();
+  const inputsByRelease = new Map<string, Uint8Array>();
   let totalBytes = 0;
   for (const input of inputs) {
     const key = createReleaseKey(input.packageId, input.version);
@@ -253,13 +268,7 @@ function snapshotDocumentInputs(
       entries: 0,
       releaseDocumentBytes: totalBytes,
     });
-    inputsByRelease.set(key, Object.freeze({
-      packageId: input.packageId,
-      version: input.version,
-      // The Worker owns this transferred buffer; retaining it avoids another
-      // closure-sized allocation before canonical verification.
-      bytes: input.bytes,
-    }));
+    inputsByRelease.set(key, input.bytes);
   }
 
   if (inputsByRelease.size !== expectedKeys.size) fail('missing-document');
@@ -267,7 +276,8 @@ function snapshotDocumentInputs(
 }
 
 /**
- * Hydrates one solver-selected exact closure without performing network I/O.
+ * Hydrates one exact closure without network I/O. Only captured physical evidence
+ * can contain several versions of the same package after an interrupted upgrade.
  *
  * `index` must be the descriptor-bound verification handle owned by the current
  * generation-pinned browser session, not a merely decoded Registry object.
@@ -279,9 +289,9 @@ export async function hydrateExactReleaseDocumentClosureV1(input: Readonly<{
   index: VerifiedPinnedRegistryIndexV1;
   selections: readonly ExactPackageReleaseSelectionV1[];
   documents: readonly ExactReleaseDocumentBytesV1[];
+  lane?: 'actual' | 'proposal';
 }>): Promise<HydratedReleaseDocumentClosureV1> {
-  const index = input.index.current;
-  const resolved = resolveSelections(index, input.selections);
+  const resolved = resolveSelections(input.index.current, input.selections, input.lane ?? 'proposal');
   const expectedKeys = new Set(resolved.hydratable.map(({ packageId, version }) => (
     createReleaseKey(packageId, version)
   )));
@@ -306,7 +316,7 @@ export async function hydrateExactReleaseDocumentClosureV1(input: Readonly<{
       verified = await verifyReleaseDocumentBytesAgainstIndexReleaseV1(
         selection.package,
         selection.version,
-        documentInput.bytes,
+        documentInput,
       );
     } catch {
       fail('document-verification-failed');
@@ -314,7 +324,7 @@ export async function hydrateExactReleaseDocumentClosureV1(input: Readonly<{
 
     const document = verified.wire;
     releaseDocumentBytes += verified.identity.byteLength;
-    entries += Object.keys(document.entries).length;
+    entries += previewReleaseEntries(document).count;
     assertRegistryPreviewClosureBudgetUsageV1({
       releases: input.selections.length,
       entries,
@@ -385,8 +395,8 @@ export function composeHydratedReleaseDocumentEvidenceV1(input: Readonly<{
     ) {
       fail('index-verification-required');
     }
-    for (const release of source.releases) {
-      const key = createReleaseKey(release.packageId, release.version);
+    for (const [key, release] of hydratedReleaseLookup(source)) {
+      if (withdrawn.has(key)) fail('document-verification-failed');
       const existing = releases.get(key);
       if (
         existing !== undefined
@@ -403,32 +413,22 @@ export function composeHydratedReleaseDocumentEvidenceV1(input: Readonly<{
     }
   }
 
-  const selectedKeys = new Set<string>();
-  const stableSelections = [...input.selections].sort((left, right) => (
-    left.packageId < right.packageId
-      ? -1
-      : left.packageId > right.packageId
-        ? 1
-        : left.version < right.version
-          ? -1
-          : left.version > right.version
-            ? 1
-            : 0
-  ));
+  const stableSelections = [...input.selections].sort(compareSelections);
   const selectedReleases: HydratedReleaseDocumentV1[] = [];
   const selectedWithdrawn: WithdrawnReleaseDocumentGapV1[] = [];
   let releaseDocumentBytes = 0;
   let entries = 0;
+  let previousKey: string | undefined;
   for (const selection of stableSelections) {
     const key = createReleaseKey(selection.packageId, selection.version);
-    if (selectedKeys.has(key)) fail('duplicate-selection');
-    selectedKeys.add(key);
+    if (key === previousKey) fail('duplicate-selection');
+    previousKey = key;
     const release = releases.get(key);
     const gap = withdrawn.get(key);
     if ((release === undefined) === (gap === undefined)) fail('missing-document');
     if (release !== undefined) {
       releaseDocumentBytes += release.canonicalByteLength;
-      entries += Object.keys(release.document.entries).length;
+      entries += previewReleaseEntries(release.document).count;
       assertRegistryPreviewClosureBudgetUsageV1({
         releases: stableSelections.length,
         entries,

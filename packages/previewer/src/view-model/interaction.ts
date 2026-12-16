@@ -23,11 +23,12 @@ import {
   type LocalPreviewProposedEntryV1,
 } from '@daoyuan/previewer/domain/proposal';
 import {
+  hydratedReleaseLookup,
   type HydratedReleaseDocumentClosureV1,
 } from '@daoyuan/previewer/domain/release-document-closure';
-import { type VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
+import { pinnedRegistryLookupV1, type VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
 
-import type { LocalPreviewGraphViewModelV1 } from './graph';
+import { graphStateIndex, type LocalPreviewGraphViewModelV1 } from './graph';
 import type { LocalPreviewReplacementTargetViewModel } from './replacements';
 import { localPreviewViewModelProfileV1 } from './profile';
 import {
@@ -252,24 +253,35 @@ type LocalPreviewInteractionProjectionInputV1 = Readonly<{
   readOnly: boolean;
 }>;
 
+function indexInteraction(input: LocalPreviewInteractionProjectionInputV1) {
+  const { state, graph } = input;
+  const owners = graphStateIndex(state);
+  const dependencyTargets = new Set<string>();
+  for (const edge of graph.edges) {
+    if (edge.kind === 'dependency' && edge.sourceNodeId !== edge.targetNodeId
+      && edge.declarations.proposed.length) dependencyTargets.add(edge.targetNodeId);
+  }
+  return {
+    ...input,
+    actual: (id: string) => state.actual?.core?.id === id ? state.actual.core : owners.actualPackages.get(id),
+    proposed: (id: string) => state.core?.id === id ? state.core : owners.proposedPackages.get(id),
+    dependencyTargets,
+    registry: input.registryIndex && pinnedRegistryLookupV1(input.registryIndex.current),
+  };
+}
+
+type InteractionIndex = ReturnType<typeof indexInteraction>;
+
 function coreEntryTitle(
-  index: VerifiedPinnedRegistryIndexV1 | null | undefined,
+  registry: InteractionIndex['registry'],
   version: string | null,
   entryId: string,
 ): string | null {
-  if (!index || version === null) return null;
-  const titles = new Set(index.current.cardManifests.flatMap((manifest) => {
-    if (manifest.coreVersion !== version) return [];
-    const entry = manifest.entries.find((candidate) => candidate.entryId === entryId);
-    if (!entry) return [];
-    if (entry.kind === 'regex' && entry.tavernRegex !== undefined) {
-      return [entry.tavernRegex.scriptName];
-    }
-    return entry.provenance === 'source-backed'
-      ? [entry.sourceBinding.sourceName]
-      : [];
-  }).filter((title) => title.length > 0));
-  return titles.size === 1 ? [...titles][0]! : null;
+  const manifest = version === null ? undefined : registry?.manifest(version);
+  const entry = manifest && registry?.entry(manifest, entryId);
+  if (!entry) return null;
+  if (entry.kind === 'regex' && entry.tavernRegex !== undefined) return entry.tavernRegex.scriptName || null;
+  return entry.provenance === 'source-backed' ? entry.sourceBinding.sourceName || null : null;
 }
 
 function coreContentStatus(
@@ -318,18 +330,15 @@ function publicContentStatus(
 type GraphNode = LocalPreviewGraphViewModelV1['nodes'][number];
 
 function ownerEntries(
-  input: LocalPreviewInteractionProjectionInputV1,
+  input: InteractionIndex,
   node: Pick<GraphNode, 'kind' | 'ownerId'>,
 ): Readonly<{
   actual: readonly LocalPreviewActualEntryV1[];
   proposed: readonly LocalPreviewProposedEntryV1[];
 }> {
-  if (node.kind === 'core') {
-    return { actual: input.state.actual?.core?.entries ?? [], proposed: input.state.core?.entries ?? [] };
-  }
   return {
-    actual: input.state.actual?.packages.find(({ id }) => id === node.ownerId)?.entries ?? [],
-    proposed: input.state.packages.find(({ id }) => id === node.ownerId)?.entries ?? [],
+    actual: input.actual(node.ownerId)?.entries ?? [],
+    proposed: input.proposed(node.ownerId)?.entries ?? [],
   };
 }
 
@@ -343,7 +352,7 @@ function replacementsOfOwner(
 }
 
 function nodeEntries(
-  input: LocalPreviewInteractionProjectionInputV1,
+  input: InteractionIndex,
   node: GraphNode,
 ): readonly LocalPreviewInteractionEntryV1[] {
   const owned = ownerEntries(input, node);
@@ -370,23 +379,24 @@ function nodeEntries(
   const titleByEntryId = new Map<string, string>();
   if (node.kind === 'core') {
     for (const entryId of entryIds) {
-      const title = coreEntryTitle(input.registryIndex, proposedVersion ?? actualVersion, entryId);
+      const title = coreEntryTitle(input.registry, proposedVersion ?? actualVersion, entryId);
       if (title !== null) titleByEntryId.set(entryId, title);
     }
   }
-  for (const entry of [...inventory?.entries ?? [], ...proposedInventory?.entries ?? []]) {
-    if (entry.title.length > 0 && !titleByEntryId.has(entry.entryId)) {
-      titleByEntryId.set(entry.entryId, entry.title);
+  const contentByEntryId = new Map<string, LocalPreviewPackageContentInventoryV1['entries'][number]>();
+  for (const entry of inventory?.entries ?? []) {
+    contentByEntryId.set(entry.entryId, entry);
+    if (entry.title) titleByEntryId.set(entry.entryId, entry.title);
+  }
+  if (proposedInventory !== inventory) {
+    for (const entry of proposedInventory?.entries ?? []) {
+      if (entry.title && !titleByEntryId.has(entry.entryId)) titleByEntryId.set(entry.entryId, entry.title);
     }
   }
-  const release = node.kind === 'package'
-    ? input.closure?.releases.find(({ packageId, version }) => (
-        packageId === node.ownerId && version === (actualVersion ?? proposedVersion)
-      ))
+  const packageVersion = actualVersion ?? proposedVersion;
+  const release = node.kind === 'package' && packageVersion !== null
+    ? hydratedReleaseLookup(input.closure ?? null).get(localPreviewPackageContentKeyV1(node.ownerId, packageVersion))
     : undefined;
-  const contentByEntryId = new Map(inventory?.entries.map((entry) => (
-    [entry.entryId, entry] as const
-  )) ?? []);
   return Object.freeze(entryIds.map((entryId): LocalPreviewInteractionEntryV1 => {
     const actual = actualEntries.get(entryId);
     const proposed = proposedEntries.get(entryId);
@@ -543,22 +553,19 @@ function nodeContentStatus(
 }
 
 function nodeNotice(
-  input: LocalPreviewInteractionProjectionInputV1,
+  input: InteractionIndex,
   graphNode: GraphNode,
 ): LocalPreviewInteractionNodeV1['notice'] {
   if (graphNode.kind !== 'package') return null;
+  const proposed = input.proposed(graphNode.ownerId);
   const unusedAutomaticPackage = graphNode.membership.proposed
-    && input.state.packages.find(({ id }) => id === graphNode.ownerId)?.installationOwnership === 'automatic'
-    && !input.graph.edges.some((edge) => (
-      edge.kind === 'dependency'
-      && edge.targetNodeId === graphNode.nodeId
-      && edge.sourceNodeId !== graphNode.nodeId
-      && edge.declarations.proposed.length > 0
-    ));
-  const pkg = input.registryIndex?.current.packages.find(({ packageId }) => packageId === graphNode.ownerId);
+    && proposed?.kind === 'package'
+    && proposed.installationOwnership === 'automatic'
+    && !input.dependencyTargets.has(graphNode.nodeId);
+  const pkg = input.registry?.registryPackage(graphNode.ownerId);
   const version = graphNode.versions.proposed ?? graphNode.versions.actual;
-  const openingPresetCount = pkg?.availability === 'available'
-    ? pkg.releases.find((release) => release.version === version)?.counts.openingPresets ?? 0
+  const openingPresetCount = pkg?.availability === 'available' && version !== null
+    ? input.registry?.release(pkg, version)?.counts.openingPresets ?? 0
     : 0;
   return unusedAutomaticPackage || openingPresetCount > 0
     ? { unusedAutomaticPackage, openingPresetCount }
@@ -566,7 +573,7 @@ function nodeNotice(
 }
 
 function interactionNode(
-  input: LocalPreviewInteractionProjectionInputV1,
+  input: InteractionIndex,
   graphNode: GraphNode,
 ): LocalPreviewInteractionNodeV1 {
   const entries = nodeEntries(input, graphNode);
@@ -627,7 +634,8 @@ function interactionNode(
 export function createLocalPreviewInteractionProjectionV1(
   input: LocalPreviewInteractionProjectionInputV1,
 ): LocalPreviewInteractionProjectionV1 {
-  const nodes = input.graph.nodes.map((graphNode) => interactionNode(input, graphNode));
+  const index = indexInteraction(input);
+  const nodes = input.graph.nodes.map((graphNode) => interactionNode(index, graphNode));
   const projection = localPreviewInteractionProjectionSchemaV1.parse({
     schemaVersion: 1,
     readOnly: input.readOnly,
@@ -636,44 +644,28 @@ export function createLocalPreviewInteractionProjectionV1(
   return freezeLocalPreviewViewModel(projection);
 }
 
-/** The entry IDs a node's interaction entries enumerate, without building them. */
-function nodeEntryCount(
-  input: LocalPreviewInteractionProjectionInputV1,
-  node: GraphNode,
-): number {
-  const owned = ownerEntries(input, node);
-  return new Set([
-    ...owned.actual.map(({ entryId }) => entryId),
-    ...owned.proposed.map(({ entryId }) => entryId),
-  ]).size;
-}
-
-/**
- * Builds one node of createLocalPreviewInteractionProjectionV1, or null when
- * the graph has no such node. Only the requested node's entries are built;
- * the projection-wide budgets are still checked.
- */
-export function createLocalPreviewInteractionNodeV1(
-  input: LocalPreviewInteractionProjectionInputV1,
-  kind: LocalPreviewInteractionNodeV1['kind'],
-  ownerId: string,
-): LocalPreviewInteractionNodeV1 | null {
+/** Check whole-projection limits once, then build only the requested node's details. */
+export function createLocalPreviewInteractionReader(input: LocalPreviewInteractionProjectionInputV1) {
   const nodes = input.graph.nodes;
   if (nodes.length > localPreviewViewModelProfileV1.graphNodes) {
     throw new TypeError('Interaction nodes exceed the local preview profile');
   }
-  const totalEntries = nodes.reduce(
-    (total, graphNode) => total + nodeEntryCount(input, graphNode),
-    0,
-  );
+  const index = indexInteraction(input);
+  const byId = new Map<string, typeof nodes[number]>();
+  let totalEntries = 0;
+  for (const node of nodes) {
+    byId.set(node.nodeId, node);
+    const ids = new Set(index.actual(node.ownerId)?.entries.map(({ entryId }) => entryId));
+    for (const { entryId } of index.proposed(node.ownerId)?.entries ?? []) ids.add(entryId);
+    totalEntries += ids.size;
+  }
   if (totalEntries > localPreviewViewModelProfileV1.diffEntryItems) {
     throw new TypeError('Interaction entries exceed the local preview profile');
   }
-  const graphNode = nodes.find((candidate) => (
-    candidate.kind === kind && candidate.ownerId === ownerId
-  ));
-  if (graphNode === undefined) return null;
-  return freezeLocalPreviewViewModel(
-    localPreviewInteractionNodeSchemaV1.parse(interactionNode(input, graphNode)),
-  );
+  return (kind: LocalPreviewInteractionNodeV1['kind'], ownerId: string) => {
+    const graphNode = byId.get(localPreviewViewModelNodeId(kind, ownerId));
+    return graphNode === undefined ? null : freezeLocalPreviewViewModel(
+      localPreviewInteractionNodeSchemaV1.parse(interactionNode(index, graphNode)),
+    );
+  };
 }

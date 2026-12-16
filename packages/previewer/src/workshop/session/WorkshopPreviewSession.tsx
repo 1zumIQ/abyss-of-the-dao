@@ -355,6 +355,8 @@ class WorkshopPreviewReactStore {
     return () => this.#listeners.delete(listener);
   };
 
+  readonly getPackageSelections = (): ReadonlyMap<string, WorkshopPreviewPackageSelection> => this.#packageSelections;
+
   #getPackageSelection(packageId: string): WorkshopPreviewPackageSelection {
     return this.#packageSelections.get(packageId)
       ?? emptyWorkshopPreviewPackageSelection(this.#unsupportedCard);
@@ -581,7 +583,7 @@ class WorkshopPreviewReactStore {
     ) {
       return { changed: false, changedPackageIds: [] };
     }
-    const changedPackageIds = new Set(this.#indexPackageSelections(state));
+    const changedPackageIds = this.#indexPackageSelections(state);
     if (state.baseline !== this.#snapshot.state.baseline) {
       for (const packageId of this.#retireFailedPackageCommands()) {
         changedPackageIds.add(packageId);
@@ -613,47 +615,32 @@ class WorkshopPreviewReactStore {
     return retired;
   }
 
-  #indexPackageSelections(
-    state: WorkshopPreviewWorkerViewState,
-  ): readonly string[] {
-    const projectedByPackageId = new Map(
-      state.projection.packages.map((selection) => (
-        [selection.packageId, selection] as const
-      )),
-    );
-    const unsupportedCard = state.card?.status === 'unsupported-card';
-    const packageIds = new Set([
-      ...this.#packageSelections.keys(),
-      ...projectedByPackageId.keys(),
-    ]);
-    if (unsupportedCard !== this.#unsupportedCard) {
-      for (const packageId of this.#packageListeners.keys()) {
-        packageIds.add(packageId);
-      }
-    }
+  #indexPackageSelections(state: WorkshopPreviewWorkerViewState): Set<string> {
+    const changed = new Set<string>();
+    const unsupported = state.card?.status === 'unsupported-card';
+    const packages = state.projection.packages;
+    if (packages === this.#snapshot.state.projection.packages && unsupported === this.#unsupportedCard) return changed;
 
-    const nextSelections = new Map<string, WorkshopPreviewPackageSelection>();
-    const changedPackageIds: string[] = [];
-    for (const packageId of packageIds) {
-      const projected = projectedByPackageId.get(packageId);
-      const previous = this.#getPackageSelection(packageId);
-      const next = projected
-        ? createWorkshopPreviewPackageSelection(projected, unsupportedCard)
-        : emptyWorkshopPreviewPackageSelection(unsupportedCard);
-      const stable = equalWorkshopPreviewPackageSelection(previous, next)
-        ? previous
-        : next;
-      if (stable !== previous) changedPackageIds.push(packageId);
-      if (projected !== undefined) {
-        nextSelections.set(packageId, stable);
+    const previous = this.#packageSelections;
+    const next = new Map<string, WorkshopPreviewPackageSelection>();
+    for (const projected of packages) {
+      const { packageId } = projected;
+      const prior = this.#getPackageSelection(packageId);
+      const selection = createWorkshopPreviewPackageSelection(projected, unsupported);
+      if (equalWorkshopPreviewPackageSelection(prior, selection)) next.set(packageId, prior);
+      else {
+        next.set(packageId, selection);
+        changed.add(packageId);
       }
     }
-    this.#packageSelections = nextSelections;
-    this.#unsupportedCard = unsupportedCard;
-    for (const packageId of changedPackageIds) {
-      this.#packageSnapshots.delete(packageId);
+    for (const id of previous.keys()) if (!next.has(id)) changed.add(id);
+    if (unsupported !== this.#unsupportedCard) {
+      for (const id of this.#packageListeners.keys()) changed.add(id);
     }
-    return changedPackageIds;
+    if (changed.size > 0) this.#packageSelections = next;
+    this.#unsupportedCard = unsupported;
+    for (const id of changed) this.#packageSnapshots.delete(id);
+    return changed;
   }
 
   #isSessionWritable(session: WorkshopPreviewSessionPort): boolean {
@@ -1028,7 +1015,7 @@ class WorkshopPreviewReactStore {
       // The page's own first read started after the handoff; migration joins it.
       const captured = yield* awaitPort(this.#tavern.captureCurrent());
       if (!this.#isHandoffSession(handoff)) return { status: 'blocked', reason: 'session-changed' };
-      const { card, projection } = this.#snapshot.state;
+      const { card } = this.#snapshot.state;
       if (!captured || card === null) return {
         status: 'blocked',
         reason: 'read-failed',
@@ -1037,10 +1024,10 @@ class WorkshopPreviewReactStore {
       };
       if (card.status === 'unsupported-card') return { status: 'blocked', reason: 'card-unsupported' };
       // Keep versions and pins for packages already selected on the target.
-      const selected = new Set(projection.packages.filter(({ proposed }) => proposed).map(({ packageId }) => packageId));
-      const commands = handoff.packages
-        .filter(({ packageId }) => !selected.has(packageId))
-        .map(({ packageId }) => ({ packageId, intent: { operation: 'add-unlocked' as const } }));
+      const missing = handoff.packages.filter(({ packageId }) => !this.#getPackageSelection(packageId).proposed);
+      const commands = missing.map(({ packageId }) => ({
+        packageId, intent: { operation: 'add-unlocked' as const },
+      }));
       let failure: WorkshopPreviewUiError | undefined;
       const settled = yield* this.#runPackageIntentCommands(
         commands,
@@ -1056,11 +1043,8 @@ class WorkshopPreviewReactStore {
       );
       const added: string[] = [];
       const failed: string[] = [];
-      commands.forEach(({ packageId }, index) => {
-        if (settled?.[index] === true) selected.add(packageId);
-      });
-      handoff.packages.forEach(({ packageId, displayName }) => {
-        (selected.has(packageId) ? added : failed).push(displayName);
+      missing.forEach(({ displayName }, index) => {
+        (settled?.[index] ? added : failed).push(displayName);
       });
       return { status: 'completed', added, failed, ...(failure ? { failure } : {}) };
     });
@@ -1201,15 +1185,16 @@ type WorkshopPreviewPackage = Readonly<{
   command: WorkshopPreviewPackageCommand;
 }>;
 
+export function useWorkshopPreviewPackageStore() {
+  const store = useContext(WorkshopPreviewPackageStoreContext);
+  if (!store) throw new Error('Package selectors require WorkshopPreviewProvider');
+  return store;
+}
+
 export function useWorkshopPreviewPackage(
   packageId: string,
 ): WorkshopPreviewPackage {
-  const store = useContext(WorkshopPreviewPackageStoreContext);
-  if (!store) {
-    throw new Error(
-      'useWorkshopPreviewPackage must be used within WorkshopPreviewProvider',
-    );
-  }
+  const store = useWorkshopPreviewPackageStore();
   const subscribe = useCallback(
     (listener: () => void) => store.subscribePackage(
       packageId,

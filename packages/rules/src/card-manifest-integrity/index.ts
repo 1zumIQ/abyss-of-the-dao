@@ -137,12 +137,6 @@ function parseManifest(manifestInput: unknown): CardManifestDataV1 {
   );
 }
 
-/** Manifest data of either published version, as the exact-name index reads it. */
-function parseAnyManifest(manifestInput: unknown): CardManifestData | CardManifestDataV1 {
-  const current = cardManifestDataSchemaV2.safeParse(manifestInput);
-  return current.success ? current.data : parseManifest(manifestInput);
-}
-
 function parseExternalNodes(
   externalNodeInventoryInput: unknown,
 ): readonly CardManifestExternalNodeV1[] {
@@ -404,19 +398,17 @@ export function validateDecodedCardManifestCatalogIntegrity(
 }
 
 /**
- * Builds the exact, case-sensitive name admission index for a full manifest
- * catalog of shipped v1 and single-core v2 manifest data. Names are never
- * normalized, parsed for versions, or inferred from source contents at this
- * boundary.
+ * Builds the exact, case-sensitive name index for a decoded manifest
+ * catalog. Names are never normalized, parsed for versions, or inferred from
+ * source contents at this boundary.
  */
 export function createCardManifestExactNameIndex(
-  manifestInputs: readonly unknown[],
+  manifests: readonly (CardManifestData | CardManifestDataV1)[],
 ): CardManifestExactNameIndex {
   const matchesByName = new Map<string, CardManifestExactNameMatch>();
   const coreVersions = new Set<string>();
 
-  for (const manifestInput of manifestInputs) {
-    const manifest = parseAnyManifest(manifestInput);
+  for (const manifest of manifests) {
     if (coreVersions.has(manifest.coreVersion)) {
       throw new CardManifestCatalogIntegrityError(
         `Duplicate CardManifest core version: ${manifest.coreVersion}`,

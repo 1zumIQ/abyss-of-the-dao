@@ -455,7 +455,11 @@ function relationDeclaration(
   };
 }
 
-function edgeCoordinates(fact: RelationFact): Readonly<{
+export function directedRelationId(kind: RelationFact['kind'], source: string, target: string): string {
+  return `${kind}:${source}->${target}`;
+}
+
+export function edgeCoordinates(fact: Pick<RelationFact, 'kind' | 'declaredByNodeId' | 'targetNodeId'>): Readonly<{
   key: string;
   sourceNodeId: string;
   targetNodeId: string;
@@ -465,7 +469,7 @@ function edgeCoordinates(fact: RelationFact): Readonly<{
   }
   if (fact.kind === 'dependency') {
     return {
-      key: `dependency:${fact.declaredByNodeId}->${fact.targetNodeId}`,
+      key: directedRelationId(fact.kind, fact.declaredByNodeId, fact.targetNodeId),
       sourceNodeId: fact.declaredByNodeId,
       targetNodeId: fact.targetNodeId,
     };
@@ -670,7 +674,7 @@ function addUnresolvedFacts(
   for (const fact of facts) {
     if (fact.targetNodeId !== null) continue;
     const targetNodeId = localPreviewViewModelNodeId(fact.targetKind, fact.targetOwnerId);
-    const key = `${fact.kind}:${fact.declaredByNodeId}->${targetNodeId}`;
+    const key = directedRelationId(fact.kind, fact.declaredByNodeId, targetNodeId);
     const relation = accumulators.get(key) ?? {
       kind: fact.kind,
       declaredByNodeId: fact.declaredByNodeId,
@@ -742,7 +746,6 @@ function buildUnresolvedRelations(
 type GraphStateIndex = Readonly<{
   actualPackages: ReadonlyMap<string, NonNullable<LocalPreviewProposalStateV1['actual']>['packages'][number]>;
   proposedPackages: ReadonlyMap<string, LocalPreviewProposalStateV1['packages'][number]>;
-  hardExclusions: ReadonlySet<string>;
 }>;
 
 /** First item per ID, as `find` over the list returns it. */
@@ -757,13 +760,12 @@ function firstById<Item extends Readonly<{ id: string }>>(
 const graphStateIndexes = new WeakMap<LocalPreviewProposalStateV1, GraphStateIndex>();
 
 /** Per-node lookups into the proposal state, built once per state. */
-function graphStateIndex(state: LocalPreviewProposalStateV1): GraphStateIndex {
+export function graphStateIndex(state: LocalPreviewProposalStateV1): GraphStateIndex {
   const cached = graphStateIndexes.get(state);
   if (cached !== undefined) return cached;
   const index: GraphStateIndex = {
     actualPackages: firstById(state.actual?.packages ?? []),
     proposedPackages: firstById(state.packages),
-    hardExclusions: new Set(state.hardExclusions),
   };
   // A state that is not frozen may still change, so only a frozen one keeps its index.
   if (Object.isFrozen(state)) graphStateIndexes.set(state, index);
@@ -939,17 +941,8 @@ function assertDiffCoversState(
   }
 }
 
-function canChangeNodeMembership(
-  input: LocalPreviewGraphViewModelInputV1,
-  node: GraphSideNode,
-  proposed: GraphSideNode | undefined,
-): boolean {
-  // The core is required: only packages join or leave a configuration.
-  if (input.readOnly || proposed === undefined || node.kind !== 'package') return false;
-  const index = graphStateIndex(input.state);
-  if (index.hardExclusions.has(node.ownerId)) return false;
-  if (index.actualPackages.has(node.ownerId)) return true;
-  return index.proposedPackages.get(node.ownerId)?.provenance === 'user';
+function canChangeNodeMembership(diff: LocalPreviewNodeDiffV1): boolean {
+  return diff.kind === 'package' && !diff.hardExcluded && (diff.change !== 'added' || diff.provenance === 'user');
 }
 
 /**
@@ -1042,6 +1035,7 @@ export function createLocalPreviewGraphViewModelV1(
     ? pinnedRegistryLookupV1(input.registryIndex.current)
     : null;
   const replacementCodesByOwnerId = localPreviewReplacementNodeCodes(input.replacements?.proposed ?? null);
+  const index = graphStateIndex(input.state);
   const nodes = input.diff.nodes
     .filter((diff) => visibleNodeIds.has(localPreviewViewModelNodeId(diff.kind, diff.id)))
     .map((diff): LocalPreviewGraphNodeViewModelV1 => {
@@ -1075,7 +1069,7 @@ export function createLocalPreviewGraphViewModelV1(
       proposedActualCodes.includes(code)
     ));
     const availability = diff.kind === 'package'
-      ? graphStateIndex(input.state).proposedPackages.get(diff.id)?.availability ?? null
+      ? index.proposedPackages.get(diff.id)?.availability ?? null
       : null;
     const attention = strongestAttention([
       diff.kind === 'core'
@@ -1119,7 +1113,7 @@ export function createLocalPreviewGraphViewModelV1(
       label: nodeLabel(representative, input.registryIndex),
       publisherName: registryPackage?.availability === 'available' ? registryPackage.publisher?.currentDisplayName ?? null : null,
       required: representative.required,
-      canChangeMembership: canChangeNodeMembership(input, representative, proposed),
+      canChangeMembership: !input.readOnly && proposed !== undefined && canChangeNodeMembership(diff),
       membership: { actual: actual !== undefined, proposed: proposed !== undefined },
       versions: { actual: actual?.version ?? null, proposed: proposed?.version ?? null },
       availableUpdateVersion,

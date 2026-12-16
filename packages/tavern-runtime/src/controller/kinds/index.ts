@@ -14,7 +14,6 @@ export type {
   TavernRuntimeKind,
   SourceMaterialization,
   TargetMaterialization,
-  VerifiedEvidence,
 } from './behavior';
 
 type TavernRuntimeEntryKinds = { readonly [Kind in TavernRuntimeKind]: TavernRuntimeEntryKind<Kind> };

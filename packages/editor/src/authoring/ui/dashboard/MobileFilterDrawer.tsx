@@ -28,7 +28,8 @@ interface MobileFilterDrawerProps extends DashboardFilterMenuProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onReturnFocus: () => void;
-  resultCount: number;
+  /** The filtered total, or null while it loads. */
+  resultCount: number | null;
 }
 
 export function MobileFilterDrawer({
@@ -36,6 +37,7 @@ export function MobileFilterDrawer({
   onOpenChange,
   onReturnFocus,
   resultCount,
+  activeFilterCount,
   onClearFilters,
   onSortChange,
   onStageChange,
@@ -58,12 +60,12 @@ export function MobileFilterDrawer({
         onReturnFocus();
       }}
       footer={<>
-        <Button type="button" variant="outline" disabled={stage === 'all' && type === 'all'} onClick={onClearFilters}>
+        <Button type="button" variant="outline" disabled={activeFilterCount === 0} onClick={onClearFilters}>
           <RotateCcw aria-hidden="true" />
           {t('dashboardfiltermenu.resetConditions')}
         </Button>
         <Button type="button" onClick={() => onOpenChange(false)}>
-          <span aria-live="polite">{t('dashboardfiltermenu.showWorks', { count: resultCount })}</span>
+          <span aria-live="polite">{t('dashboardfiltermenu.showWorks', { count: resultCount ?? '…' })}</span>
         </Button>
       </>}
     >

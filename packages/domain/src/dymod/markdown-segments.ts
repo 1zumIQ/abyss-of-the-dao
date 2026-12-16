@@ -1,4 +1,20 @@
 import type { Root } from 'mdast';
+import remarkGfm from 'remark-gfm';
+import remarkParse from 'remark-parse';
+import { unified } from 'unified';
+
+export function unwrapRemarkPlugin<Value>(plugin: Value): Value {
+  if (typeof plugin === 'object' && plugin !== null && 'default' in plugin) {
+    return (plugin as { readonly default: Value }).default;
+  }
+  return plugin;
+}
+
+/** README previews and resource inspection use the same Markdown grammar. */
+export const workshopMarkdownParser = unified()
+  .use(unwrapRemarkPlugin(remarkParse))
+  .use(unwrapRemarkPlugin(remarkGfm))
+  .freeze();
 
 /**
  * micromark keeps every parse event of a document alive until the whole AST is

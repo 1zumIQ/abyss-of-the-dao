@@ -3,11 +3,8 @@ import type { z } from 'zod';
 
 import {
   workshopTavernRegexSchemaV1,
-  workshopTavernRegexSchemaV2,
   workshopTavernWorldbookEntrySchemaV1,
-  workshopTavernWorldbookEntrySchemaV2,
   createWorkshopTavernObservableEntryV1,
-  createWorkshopTavernObservableEntryV2,
   type WorkshopTavernObservableEntryV1,
   type WorkshopTavernObservableEntryV2,
   type WorkshopTavernRegexV1,
@@ -44,8 +41,9 @@ import {
   workshopDymodWorldbookObservableSourceSchemaV1,
 } from './kinds/worldbook';
 
-const worldbookProjectionSchemaV1 = workshopTavernWorldbookEntrySchemaV1.omit({ uid: true });
-const worldbookProjectionSchemaV2 = workshopTavernWorldbookEntrySchemaV2.omit({ uid: true });
+// The field projectors have already parsed the body. Only locators and switches are new.
+const worldbookLocator = workshopTavernWorldbookEntrySchemaV1.pick({ name: true, enabled: true });
+const regexLocator = workshopTavernRegexSchemaV1.pick({ id: true, scriptName: true, enabled: true });
 
 export type {
   WorkshopDymodTavernInstallabilityInput,
@@ -100,10 +98,7 @@ export function projectWorkshopDymodWorldbookObservableV2(
   const source = workshopDymodWorldbookObservableSourceSchemaV1.parse(rawSource);
   const projection = resolveWorldbookFieldsV2(source);
   if (!projection.success) incompatible(projection.findings);
-  return createWorkshopTavernObservableEntryV2({
-    kind: 'worldbook',
-    content: projection.target,
-  });
+  return { kind: 'worldbook', content: projection.target };
 }
 
 /**
@@ -129,10 +124,7 @@ export function projectWorkshopDymodRegexObservableV2(
   const source = workshopDymodRegexObservableSourceSchemaV1.parse(rawSource);
   const projection = resolveRegexFieldsV2(source);
   if (!projection.success) incompatible(projection.findings);
-  return createWorkshopTavernObservableEntryV2({
-    kind: 'regex',
-    content: projection.target,
-  });
+  return { kind: 'regex', content: projection.target };
 }
 
 type ProjectionResult<T> =
@@ -234,28 +226,19 @@ export function projectWorkshopDymodWorldbookToTavernV1(
       'Workshop entry uses settings unavailable in Tavern Worldbook V1',
     );
   }
-  const projected = worldbookProjectionSchemaV1
-    .parse({
-      name: marker,
-      enabled,
-      ...projectWorldbookFieldsV1(source),
-    });
-  return projected;
+  const fields = projectWorldbookFieldsV1(source);
+  return { ...worldbookLocator.parse({ name: marker, enabled }), ...fields };
 }
 
+/** A decoded release supplies the body. The host still checks its target fields. */
 export function projectWorkshopDymodWorldbookToTavernV2(
-  rawSource: WorkshopDymodWorldbookEntryV1,
+  source: WorkshopDymodWorldbookEntryV1,
   marker: string,
   enabled: boolean,
 ): Omit<WorkshopTavernWorldbookEntryV2, 'uid'> {
-  const source = workshopDymodWorldbookEntrySchemaV1.parse(rawSource);
   const projection = resolveWorldbookFieldsV2(source);
   if (!projection.success) incompatible(projection.findings);
-  return worldbookProjectionSchemaV2.parse({
-    name: marker,
-    enabled,
-    ...projection.target,
-  });
+  return { ...worldbookLocator.parse({ name: marker, enabled }), ...projection.target };
 }
 
 /**
@@ -264,36 +247,13 @@ export function projectWorkshopDymodWorldbookToTavernV2(
  * only possible when the signed source was representable by that writer.
  */
 export function projectWorkshopDymodWorldbookToLegacyTavernV1Observation(
-  rawSource: WorkshopDymodWorldbookEntryV1,
-  marker: string,
-  enabled: boolean,
+  source: WorkshopDymodWorldbookEntryV1,
+  current: Omit<WorkshopTavernWorldbookEntryV2, 'uid'>,
 ): Omit<WorkshopTavernWorldbookEntryV2, 'uid'> | null {
-  const source = workshopDymodWorldbookEntrySchemaV1.parse(rawSource);
-  const projection = resolveWorldbookFieldsV2(source);
-  if (!projection.success) incompatible(projection.findings);
   if (!isLegacyWorldbookV1Source(source)) return null;
-
-  return worldbookProjectionSchemaV2.parse({
-    name: marker,
-    enabled,
-    ...projectWorldbookFieldsV1(source),
-    group: '',
-    groupOverride: false,
-    groupWeight: 100,
-    useGroupScoring: 'same_as_global',
-    outletName: '',
-    matchWholeWords: null,
-    caseSensitive: null,
-    automationId: '',
-    matchPersonaDescription: false,
-    matchCharacterDescription: false,
-    matchCharacterPersonality: false,
-    matchCharacterDepthPrompt: false,
-    matchScenario: false,
-    matchCreatorNotes: false,
-    triggers: [],
-    ignoreBudget: false,
-  });
+  // The legacy writer chose its own activation mode and secondary keys.
+  // Its missing group scoring setting was read back as the global default.
+  return { ...current, ...projectWorldbookFieldsV1(source), useGroupScoring: 'same_as_global' };
 }
 
 export function projectWorkshopDymodRegexToTavernV1(
@@ -308,29 +268,19 @@ export function projectWorkshopDymodRegexToTavernV1(
       'Workshop entry uses settings unavailable in Tavern Regex V1',
     );
   }
-  return workshopTavernRegexSchemaV1.parse({
-    id,
-    scriptName: marker,
-    enabled,
-    ...projectRegexFieldsV1(source),
-  });
+  const fields = projectRegexFieldsV1(source);
+  return { ...regexLocator.parse({ id, scriptName: marker, enabled }), ...fields };
 }
 
 export function projectWorkshopDymodRegexToTavernV2(
-  rawSource: WorkshopDymodRegexEntryV1,
+  source: WorkshopDymodRegexEntryV1,
   marker: string,
   id: string,
   enabled: boolean,
 ): WorkshopTavernRegexV2 {
-  const source = workshopDymodRegexEntrySchemaV1.parse(rawSource);
   const projection = resolveRegexFieldsV2(source);
   if (!projection.success) incompatible(projection.findings);
-  return workshopTavernRegexSchemaV2.parse({
-    id,
-    scriptName: marker,
-    enabled,
-    ...projection.target,
-  });
+  return { ...regexLocator.parse({ id, scriptName: marker, enabled }), ...projection.target };
 }
 
 /**

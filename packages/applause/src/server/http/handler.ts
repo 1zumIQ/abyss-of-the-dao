@@ -26,7 +26,6 @@ import { getBeijingPeriods } from '@daoyuan/applause/domain';
 import type { ApplauseEnvironment, ApplauseRepository } from '@daoyuan/applause/application';
 import { BoundedExpiryCache } from '@daoyuan/applause/server/expiry-cache';
 import {
-  getApplauseRankingCacheTag,
   getApplauseRankingSnapshotFreshUntilMs,
 } from '@daoyuan/applause/server/ranking-cache';
 import type { ApplauseRankingSnapshots } from '@daoyuan/applause/server/ranking-snapshots';
@@ -37,7 +36,6 @@ import {
   applauseQuotaResponse,
   applauseSuccessResponse,
   getApplauseQuotaResponseMetadata,
-  getApplauseSuccessCachePolicy,
   type ApplauseCdnCacheHeaders,
 } from './response';
 import type { DpopSecurityFailure } from '@daoyuan/auth/wiki/dpop-consumer';
@@ -126,8 +124,7 @@ function rankingSnapshotResponse(
   body: EncodedApplauseRankingResponse | EncodedApplauseWeeklyResponse,
   responseAt: Date,
   head: boolean,
-  environment: ApplauseEnvironment,
-  metadataHeaders?: HeadersInit,
+  request: Request,
 ): Response {
   const snapshotAtMs = parseCanonicalIsoTimestamp(snapshot.asOf);
   const freshUntilMs = getApplauseRankingSnapshotFreshUntilMs(snapshot);
@@ -135,14 +132,11 @@ function rankingSnapshotResponse(
   if (snapshotAtMs === null || freshUntilMs === null || !Number.isFinite(responseAtMs)) {
     throw new Error('Invalid applause ranking snapshot cache metadata');
   }
-  return applauseSuccessResponse(
-    body,
-    head,
-    getApplauseSuccessCachePolicy(snapshotAtMs, freshUntilMs, responseAtMs),
-    getApplauseRankingCacheTag(environment),
-    cdnCacheHeaders,
-    metadataHeaders,
-  );
+  if (snapshotAtMs > responseAtMs || freshUntilMs < snapshotAtMs) {
+    throw new Error('Invalid applause cache policy ordering');
+  }
+  const ageSeconds = Math.ceil((responseAtMs - snapshotAtMs) / 1_000);
+  return applauseSuccessResponse(request, body, head, ageSeconds, cdnCacheHeaders);
 }
 
 function hasQueryParameters(request: Request): boolean {
@@ -327,7 +321,7 @@ export function createApplauseHandlers(overrides: ApplauseHandlerDependencies) {
         encodeApplauseWeeklyResponse(snapshot),
         deps.now(),
         head,
-        services.config.environment,
+        request,
       );
     }).pipe(
       Effect.catchDefect(Effect.fail),
@@ -369,7 +363,7 @@ export function createApplauseHandlers(overrides: ApplauseHandlerDependencies) {
         encodeApplauseRankingResponse(snapshot),
         deps.now(),
         head,
-        services.config.environment,
+        request,
       );
     }).pipe(
       Effect.catchDefect(Effect.fail),

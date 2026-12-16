@@ -3,30 +3,15 @@ import {
   type WorkshopModalAssetEnvelopeV4,
 } from '@daoyuan/domain/modal-asset';
 
-import {
-  releaseDocumentAssetEntries,
-  type ReleaseDocument,
-} from '@daoyuan/domain/registry/release-document';
-import { registryContentBaseUrlSchema } from '@daoyuan/domain/registry/authority';
-import { isWorkshopEntityEntry, isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
+import type { ReleaseDocumentEntry } from '@daoyuan/domain/registry/release-document';
+import type { WorkshopAddedEntry, WorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
 
-class WorkshopModalEntryPresentationError extends Error {
-  constructor(options?: ErrorOptions) {
-    super('Workshop modal entry cannot be projected safely', options);
-    this.name = 'WorkshopModalEntryPresentationError';
-  }
-}
+type ReleaseImage = Readonly<{ url: string; width: number; height: number }>;
 
-function resolveImmutableContentUrl(
-  contentBaseUrl: string,
-  pathname: string,
-): string {
-  const canonicalBaseUrl = registryContentBaseUrlSchema.parse(contentBaseUrl);
-  const resolved = new URL(pathname, canonicalBaseUrl).toString();
-  if (resolved !== `${canonicalBaseUrl}${pathname}`) {
-    throw new WorkshopModalEntryPresentationError();
-  }
-  return resolved;
+export type ReleaseImagesByUrl = ReadonlyMap<string, ReleaseImage>;
+
+export function indexReleaseImages(assets: readonly ReleaseImage[]): ReleaseImagesByUrl {
+  return new Map(assets.map(asset => [asset.url, asset]));
 }
 
 /**
@@ -36,27 +21,16 @@ function resolveImmutableContentUrl(
  * of its own, so it has no ModalAsset whatever its kind.
  */
 export function projectWorkshopModalAsset(
-  contentBaseUrl: string,
+  dimensionsByUrl: ReleaseImagesByUrl,
   packageId: string,
   version: string,
-  document: ReleaseDocument,
+  entry: WorkshopEntityEntry<WorkshopAddedEntry<ReleaseDocumentEntry>>,
   entryId: string,
 ): WorkshopModalAssetEnvelopeV4 {
-  const entry = document.entries[entryId];
-  // Only Worldbook and Character additions have a shared ModalAsset.
-  if (!entry || isWorkshopReplacementEntry(entry) || !isWorkshopEntityEntry(entry)) {
-    throw new WorkshopModalEntryPresentationError();
-  }
-  const dimensionsByUrl = new Map(
-    releaseDocumentAssetEntries(document).map(([, asset]) => [
-      resolveImmutableContentUrl(contentBaseUrl, asset.pathname),
-      { width: asset.width, height: asset.height },
-    ]),
-  );
   const images = entry.content.images.map((image) => {
     const dimensions = dimensionsByUrl.get(image.url);
     if (!dimensions) return image;
-    return { ...image, ...dimensions };
+    return { ...image, width: dimensions.width, height: dimensions.height };
   });
 
   return workshopModalAssetCodecV4.encode({

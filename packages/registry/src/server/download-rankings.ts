@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { LIVE_STATS_FRESHNESS_MS, liveStatsTtlSeconds } from '@daoyuan/cache/live-stats';
 import type { RuntimeCache } from '@daoyuan/cache/contracts';
 import * as Effect from 'effect/Effect';
 
@@ -27,10 +28,6 @@ import type {
   MaterializedRegistrySnapshot,
 } from './materialized/registry-reader';
 import { portStep } from '@daoyuan/effect-kit/ports';
-
-const DOWNLOAD_RANKING_PROPAGATION_BUDGET_MS = 15_000 as const;
-const DOWNLOAD_RANKING_CACHE_HEADROOM_MS = 4_000 as const;
-export const DOWNLOAD_RANKING_MAX_SHARED_AGE_SECONDS = 11 as const;
 
 type DownloadRankingBackgroundScheduler = Readonly<{
   schedule(task: () => Promise<void>): void;
@@ -110,16 +107,7 @@ function projectSnapshot(
 }
 
 function sharedMaxAgeSeconds(authorityMs: number, nowMs: number): number {
-  const remainingSharedMs = Math.max(
-    0,
-    authorityMs + DOWNLOAD_RANKING_PROPAGATION_BUDGET_MS
-      - DOWNLOAD_RANKING_CACHE_HEADROOM_MS
-      - nowMs,
-  );
-  return Math.min(
-    DOWNLOAD_RANKING_MAX_SHARED_AGE_SECONDS,
-    Math.floor(remainingSharedMs / 1_000),
-  );
+  return liveStatsTtlSeconds(authorityMs + LIVE_STATS_FRESHNESS_MS, nowMs);
 }
 
 function cacheFresh(
@@ -128,8 +116,6 @@ function cacheFresh(
   nowMs: number,
 ): boolean {
   const authorityMs = Date.parse(snapshot.asOf);
-  // A hit must still be shareable: a zero TTL becomes no-store, which the
-  // response-store regenerator rejects as uncacheable.
   return snapshot.registryIdentity === registryIdentity
     && Number.isFinite(authorityMs)
     && authorityMs <= nowMs

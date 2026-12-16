@@ -40,6 +40,11 @@ import { AuthoringDraftSliceIntegrityError, decodeAuthoringDraftSliceFromStorage
 type FixedKind = 'basic' | 'relations' | 'readme' | 'assets' | 'opening_presets';
 export type AuthoringDraftReadSelection = Readonly<{
   fixed?: readonly FixedKind[];
+  /**
+   * Fixed sections a caller can show without: one that does not decode stays unset on that Draft's
+   * projection alone, and the reader that edits the section still fails closed on it.
+   */
+  optionalFixed?: readonly FixedKind[];
   summary?: boolean;
   entryList?: boolean;
   styleList?: boolean;
@@ -293,6 +298,16 @@ function decodeSection(
     : { present: false }, baseVersion);
 }
 
+function decodeOptionalSection(
+  ...source: Parameters<typeof decodeSection>
+): ParsedAuthoringDraftSliceV1 | undefined {
+  try {
+    return decodeSection(...source);
+  } catch {
+    return undefined;
+  }
+}
+
 function collectionItems(value: unknown, revision: number) {
   const collection = collectionSchema.parse(value);
   for (const item of collection.items) {
@@ -323,7 +338,9 @@ export const readAuthoringDraftProjections = Effect.fn('editor.read-authoring-dr
   if (draftIds.length === 0) return new Map();
   const columns: SQL[] = [];
   const needsOrdering = selection.entryList || selection.styleList || selection.entryId === null || selection.stylePath === null;
-  if (selection.fixed?.length) columns.push(sql`'fixed', jsonb_build_array(${sql.join(selection.fixed.map((kind) => sourceSection(kind)), sql`, `)})`);
+  const fixed = [...selection.fixed ?? [], ...selection.optionalFixed ?? []];
+  const requiredFixedCount = selection.fixed?.length ?? 0;
+  if (fixed.length) columns.push(sql`'fixed', jsonb_build_array(${sql.join(fixed.map((kind) => sourceSection(kind)), sql`, `)})`);
   if (selection.summary) columns.push(sql`'summary', ${summaryProjection()}`);
   if (selection.entryList) columns.push(sql`'entryList', ${collectionProjection('entry')}`);
   if (selection.styleList) columns.push(sql`'styleList', ${collectionProjection('style')}`);
@@ -354,9 +371,11 @@ export const readAuthoringDraftProjections = Effect.fn('editor.read-authoring-dr
     const result: { -readonly [Key in keyof AuthoringDraftReadProjection]: AuthoringDraftReadProjection[Key] } = {
       draftId: row.draftId, revision: row.revision,
     };
-    for (const value of raw.fixed ?? []) {
-      const section = decodeSection(value, row.revision, baseVersion);
-      switch (section.kind) {
+    for (const [index, value] of (raw.fixed ?? []).entries()) {
+      const section = index < requiredFixedCount
+        ? decodeSection(value, row.revision, baseVersion)
+        : decodeOptionalSection(value, row.revision, baseVersion);
+      switch (section?.kind) {
         case 'basic': result.basic = section.value; break;
         case 'relations': result.relations = section.value; break;
         case 'readme': result.readme = section.value; break;

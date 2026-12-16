@@ -33,7 +33,13 @@ import {
   producedWikiDatasetValues,
   putCanonicalWikiDatasetValue as putCanonical,
 } from '@daoyuan/data/testing/wiki-dataset-store';
-import { produceBuiltinWikiDatasets, type ProducedBuiltinWikiDataset } from '@daoyuan/data/wiki-datasets';
+import {
+  produceBuiltinWikiDatasets,
+  publishesSameBuiltinContent,
+  type ProducedBuiltinWikiDataset,
+} from '@daoyuan/data/wiki-datasets';
+import { WIKI_DATASET_RESOURCES } from '@daoyuan/content/wiki-dataset';
+import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 
 const gitRevision = '0123456789abcdef0123456789abcdef01234567';
 const sourceRevision = () => gitRevision;
@@ -281,5 +287,70 @@ describe('Dataset catalog source over the produced Datasets', () => {
     // A manifest describing another Dataset is not the one the catalog lists.
     memory.publish([{ datasetId: 'builtin:v55', source: 'builtin', manifest: v54.manifestRevision }]);
     await expect(read.loadLoreIndex('v55')).rejects.toBeInstanceOf(WikiDatasetUnavailableError);
+  });
+});
+
+describe('publishesSameBuiltinContent', () => {
+  const otherRevision = 'fedcba9876543210fedcba9876543210fedcba98';
+
+  /** A namespace holding the produced Dataset, with a manifest rewritten by `edit` stored beside it. */
+  function published(produced: ProducedBuiltinWikiDataset, edit: (manifest: WikiDatasetManifest, values: Map<string, string>) => WikiDatasetManifest = (manifest) => manifest) {
+    const values = new Map(produced.resources.map(({ key, value }) => [key, value]));
+    const { canonicalJson, sha256 } = canonicalJsonIdentity(wikiDatasetManifestCodec.encode(edit(manifestOf(produced), values)));
+    values.set(wikiDatasetKeys.dataset(sha256), canonicalJson);
+    return { manifestRevision: sha256, values, read: async (key: string) => values.get(key) ?? null };
+  }
+
+  /** Stores the named resource again with another generation time and references that copy. */
+  function regenerated(name: string, generatedAt: string) {
+    return (manifest: WikiDatasetManifest, values: Map<string, string>): WikiDatasetManifest => ({
+      ...manifest,
+      resources: manifest.resources.map((reference) => {
+        if (reference.name !== name) return reference;
+        const value = JSON.parse(values.get(wikiDatasetKeys.resource(reference.resource))!) as { data: Record<string, unknown> };
+        const text = `${JSON.stringify({ ...value, data: { ...value.data, generatedAt } }, null, 2)}\n`;
+        const revision = createHash('sha256').update(text).digest('hex');
+        values.set(wikiDatasetKeys.resource(revision), text);
+        return { ...reference, resource: revision };
+      }),
+    });
+  }
+
+  it('accepts a manifest published under another source commit and generation time', async () => {
+    const [earlier] = await produceBuiltinWikiDatasets({ versions: ['v55'], sourceRevision: () => otherRevision });
+    // The same content under another commit changes every document, so every manifest revision differs.
+    expect(earlier!.manifestRevision).not.toBe(dataset('v55').manifestRevision);
+    const namespace = published(earlier!, regenerated(WIKI_DATASET_RESOURCES.datasetIndex, '2020-01-01T00:00:00.000Z'));
+    expect(namespace.manifestRevision).not.toBe(earlier!.manifestRevision);
+
+    await expect(publishesSameBuiltinContent(namespace)).resolves.toBe(true);
+  });
+
+  it('rejects a manifest whose rendered content differs', async () => {
+    const renamed = published(dataset('v55'), (manifest) => ({
+      ...manifest,
+      entries: manifest.entries.map((entry, index) => (index === 0 ? { ...entry, title: `${entry.title}!` } : entry)),
+    }));
+    const changedIndex = published(dataset('v55'), (manifest, values) => {
+      const reference = manifest.resources.find(({ name }) => name === WIKI_DATASET_RESOURCES.loreIndex)!;
+      const value = JSON.parse(values.get(wikiDatasetKeys.resource(reference.resource))!) as { data: { stats: object } };
+      const text = JSON.stringify({ ...value, data: { ...value.data, stats: { ...value.data.stats, loreCount: -1 } } });
+      const revision = createHash('sha256').update(text).digest('hex');
+      values.set(wikiDatasetKeys.resource(revision), text);
+      return { ...manifest, resources: manifest.resources.map((item) => (item === reference ? { ...item, resource: revision } : item)) };
+    });
+
+    await expect(publishesSameBuiltinContent(renamed)).resolves.toBe(false);
+    await expect(publishesSameBuiltinContent(changedIndex)).resolves.toBe(false);
+  });
+
+  it('rejects what it cannot read', async () => {
+    const namespace = published(dataset('v55'), regenerated(WIKI_DATASET_RESOURCES.datasetIndex, '2020-01-01T00:00:00.000Z'));
+    const manifest = wikiDatasetManifestCodec.decodeJson(namespace.values.get(wikiDatasetKeys.dataset(namespace.manifestRevision))!).data;
+    const index = manifest.resources.find(({ name }) => name === WIKI_DATASET_RESOURCES.datasetIndex)!;
+    namespace.values.delete(wikiDatasetKeys.resource(index.resource));
+
+    await expect(publishesSameBuiltinContent(namespace)).resolves.toBe(false);
+    await expect(publishesSameBuiltinContent({ manifestRevision: 'e'.repeat(64), read: async () => null })).resolves.toBe(false);
   });
 });

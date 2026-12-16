@@ -92,14 +92,13 @@ import {
 
 import {
   respondToTavernApplyRequest,
-  WorkshopTavernApplyPreflight,
   workshopTavernApplyPlanErrorResponse,
 } from '@daoyuan/previewer/worker/runtime-tavern-apply';
 import {
   decodeWorkshopTavernApplyWorkerResponse,
   encodeWorkshopTavernApplyWorkerResponse,
 } from '@daoyuan/previewer/worker/tavern-apply-protocol';
-import { createEmptyLocalPreviewProjectionV1 } from '@daoyuan/previewer/view-model/empty-projection';
+import { WorkshopPreviewProjectionMemo } from './runtime-projection';
 
 function sourceRejection(input: Parameters<typeof createSourcePackages>[0]) {
   try {
@@ -988,6 +987,7 @@ function bodyPlanScenario(
       entries: 2,
     },
   };
+  const manifest = base.manifest;
   const binding: LocalCardManifestBindingV1 = {
     ...base.binding,
     coverage: snapshot.coverage,
@@ -1026,7 +1026,7 @@ function bodyPlanScenario(
   );
   const input = planInput({
     snapshot,
-    manifest: base.manifest,
+    manifest,
     binding,
     recognition,
     closure,
@@ -2171,10 +2171,20 @@ describe('Workshop Tavern package apply plan', () => {
       { kind: 'restore-entry-original', entryId: BODY_WORLDBOOK_ENTRY_ID },
     )]]);
     const reportFailure = () => null;
-    const preflight = new WorkshopTavernApplyPreflight(reportFailure);
+    const projections = new WorkshopPreviewProjectionMemo();
     const state = {
       ...input,
-      registry: { descriptor: input.descriptor, index: { current: input.index } },
+      registry: {
+        descriptor: input.descriptor,
+        index: {
+          current: input.index,
+          sourceSchemaVersion: RegistryIndexSchemaVersion,
+          identity: { ...input.evidenceClosure!.registryIndexIdentity, canonicalJson: '{}', bytes: new Uint8Array([1]) },
+        },
+      },
+      actualState: input.proposal.actual,
+      proposalState: input.proposal,
+      packageIntents: new Map(),
       evidenceClosure: {
         ...input.evidenceClosure!,
         releases: [{
@@ -2185,13 +2195,10 @@ describe('Workshop Tavern package apply plan', () => {
       },
       packageContent,
       replacements: null,
+      replacementPlan: null,
       reportFailure,
       readOnly: false,
       latestRevision: 3,
-      createProjection: () => ({
-        ...createEmptyLocalPreviewProjectionV1(),
-        capabilities: { repair: false, tavernApply: { mode: 'source-target' as const } },
-      }),
     };
     const save = (requestId: string, sessionRevision = state.latestRevision) => {
       const { response, transfer } = respondToTavernApplyRequest({
@@ -2200,11 +2207,11 @@ describe('Workshop Tavern package apply plan', () => {
         requestId,
         sessionRevision,
         snapshotId: input.snapshotId,
-      }, state, preflight);
+      }, { ...state, currentDraft: () => projections.draft(state) });
       return structuredClone(response, { transfer: [...transfer] });
     };
 
-    expect(preflight.plan(state)).toBeNull();
+    expect(projections.projection(state).capabilities.tavernApply).toEqual({ mode: 'source-target' });
     expect(byteCopies).toBe(0);
     expect(save('request_stale', 2)).toMatchObject({ type: 'error', code: 'snapshot-invalid' });
     const first = save('request_first');

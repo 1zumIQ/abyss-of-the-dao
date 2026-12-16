@@ -24,6 +24,7 @@ import { decodeRegistrySnapshotDescriptorWire } from './snapshot-descriptor';
 import {
   decodeRegistryAvailablePackage,
   authenticateRegistryIndexCanonicalBytes,
+  registryReleaseByVersion,
   type RegistryAvailablePackageReleaseV6,
   type RegistryAvailablePackageV6,
   type RegistryIndex,
@@ -113,7 +114,7 @@ function findIndexRelease(
   pkg: RegistryAvailablePackageV6,
   releaseVersion: string,
 ): RegistryAvailablePackageReleaseV6 {
-  const release = pkg.releases.find(({ version }) => version === releaseVersion);
+  const release = registryReleaseByVersion(pkg, releaseVersion);
   if (!release) fail('package-release-not-found');
   return release;
 }

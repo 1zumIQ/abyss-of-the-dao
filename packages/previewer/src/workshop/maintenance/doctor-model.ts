@@ -44,7 +44,10 @@ export type WorkshopDoctorModel = Readonly<{
   unchecked: readonly WorkshopTavernInstallationRecordV1[];
   options: readonly WorkshopDoctorOption[];
   /** Books the host allows deleting. */
-  deletable: readonly WorkshopTavernInstallationRecordV1[];
+  deletable: readonly Readonly<{
+    record: WorkshopTavernInstallationRecordV1;
+    repairs: readonly WorkshopTavernMaintenanceRepairV1[] | null;
+  }>[];
 }>;
 
 type CurrentCardProblems = Pick<WorkshopDoctorModel, 'claimants' | 'strayLinks' | 'brokenClaims'>;
@@ -93,17 +96,16 @@ function offers(
 /**
  * Completes the current card around one kept claimant (or none): bind the
  * kept one when the card does not link it, release every other claimant and
- * every broken claim, and unlink every stray link. Records in `excluded`
- * already have their repair.
+ * every broken claim, and unlink every stray link. The deleted record already has its repair.
  */
 function completeRepairs(
   keep: WorkshopTavernInstallationRecordV1 | null,
   problems: CurrentCardProblems,
-  excluded: ReadonlySet<string> = new Set(),
+  excludedHandle?: string,
 ): WorkshopTavernMaintenanceRepairV1[] | null {
   const repairs: WorkshopTavernMaintenanceRepairV1[] = [];
   for (const claimant of problems.claimants) {
-    if (excluded.has(claimant.handle)) continue;
+    if (claimant.handle === excludedHandle) continue;
     if (claimant.handle === keep?.handle) {
       if (claimant.owner.linkedByCurrentCard) continue;
       if (!offers(claimant, 'bind')) return null;
@@ -114,11 +116,11 @@ function completeRepairs(
     repairs.push({ op: 'detach', handle: claimant.handle });
   }
   for (const claim of problems.brokenClaims) {
-    if (excluded.has(claim.handle)) continue;
+    if (claim.handle === excludedHandle) continue;
     repairs.push({ op: 'detach', handle: claim.handle });
   }
   for (const link of problems.strayLinks) {
-    if (excluded.has(link.handle)) continue;
+    if (link.handle === excludedHandle) continue;
     repairs.push({ op: 'unbind', handle: link.handle });
   }
   return repairs;
@@ -150,7 +152,7 @@ export function buildWorkshopDoctorModel(
     && !record.actions.some((action) => REPAIR_OPERATIONS.has(action))
   ));
   const unchecked = records.filter((record) => record.status === 'unreadable' && !concernsCurrentCard(record));
-  const problems = { claimants, strayLinks, brokenClaims };
+  const problems = { claimants, strayLinks, brokenClaims, unrepairable };
   const claimantsSettled = claimants.length === 0 || (claimants.length === 1 && isSettled(claimants[0]!));
   const unlinkedOrReleased = strayLinks.length > 0 || brokenClaims.length > 0;
   const healthy = claimantsSettled && !unlinkedOrReleased && unrepairable.length === 0 && unchecked.length === 0;
@@ -185,7 +187,10 @@ export function buildWorkshopDoctorModel(
     unrepairable: Object.freeze(unrepairable),
     unchecked: Object.freeze(unchecked),
     options: Object.freeze(options.map((option) => Object.freeze(option))),
-    deletable: Object.freeze(records.filter((record) => offers(record, 'delete'))),
+    deletable: Object.freeze(records.filter((record) => offers(record, 'delete')).map((record) => ({
+      record,
+      repairs: deleteRepairs(problems, record),
+    }))),
   });
 }
 
@@ -197,20 +202,19 @@ export function buildWorkshopDoctorModel(
  * or when several claimants remain and the user must choose which to keep
  * first. A book the card does not link is deleted alone.
  */
-export function buildWorkshopDeleteRepairs(
-  inspection: WorkshopTavernInstallationInspectionV1,
-  handle: string,
+function deleteRepairs(
+  model: CurrentCardProblems & Pick<WorkshopDoctorModel, 'unrepairable'>,
+  target: WorkshopTavernInstallationRecordV1,
 ): readonly WorkshopTavernMaintenanceRepairV1[] | null {
-  const target = inspection.records.find((record) => record.handle === handle);
-  if (target === undefined || !offers(target, 'delete')) return null;
+  const { handle } = target;
   const deletion: WorkshopTavernMaintenanceRepairV1 = { op: 'delete', handle };
   if (!target.owner.linkedByCurrentCard) return bounded([deletion]);
-  const model = buildWorkshopDoctorModel(inspection);
+  if (model.claimants.length > 2) return null;
   const remaining = model.claimants.filter((record) => record.handle !== handle);
   if (
     remaining.length > 1
     || model.unrepairable.some((record) => record.handle !== handle && blocksEverySet(record))
   ) return null;
-  const completion = completeRepairs(remaining[0] ?? null, model, new Set([handle]));
+  const completion = completeRepairs(remaining[0] ?? null, model, handle);
   return completion === null ? null : bounded([deletion, ...completion]);
 }

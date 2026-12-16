@@ -13,7 +13,7 @@ import {
 } from '@daoyuan/previewer/domain/package-release-content';
 
 import type { LocalPreviewGraphViewModelV1 } from './graph';
-import { createLocalPreviewInteractionNodeV1, createLocalPreviewInteractionProjectionV1 } from './interaction';
+import { createLocalPreviewInteractionReader, createLocalPreviewInteractionProjectionV1 } from './interaction';
 import type { LocalPreviewReplacementTargetViewModel } from './replacements';
 
 const PACKAGE_ID = 'dlc:daoyuan.interaction_test';
@@ -237,12 +237,12 @@ function coreGraph(
 }
 
 function coreNode(state: LocalPreviewProposalStateV1, readOnly = false, graphView = coreGraph()) {
-  return createLocalPreviewInteractionNodeV1({
+  return createLocalPreviewInteractionReader({
     state,
     graph: graphView,
     packageContent: new Map(),
     readOnly,
-  }, 'core', CORE_ID)!;
+  })('core', CORE_ID)!;
 }
 
 let actionCount = 0;
@@ -797,12 +797,12 @@ describe('local preview interaction projection', () => {
         })),
         replacements: [poolTarget()],
       };
-      const node = createLocalPreviewInteractionNodeV1({
+      const node = createLocalPreviewInteractionReader({
         state,
         graph: graphView,
         packageContent: new Map(),
         readOnly: false,
-      }, 'package', 'dlc:daoyuan.workshop_character_pool')!;
+      })('package', 'dlc:daoyuan.workshop_character_pool')!;
       expect(node.entries).toEqual([]);
       expect(node.entryGroups).toEqual([]);
       expect(node.patches).toEqual([{

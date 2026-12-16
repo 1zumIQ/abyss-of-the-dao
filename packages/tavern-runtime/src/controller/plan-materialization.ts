@@ -1,29 +1,24 @@
 import {
-  isWorkshopTavernEntryInventoryContainedV1,
+  selectWorkshopTavernInventoryEntries,
   isWorkshopTavernEntryInventoryExactV1,
   isWorkshopTavernPlanReleaseExactV1,
   parseWorkshopManagedEntryMarkerV1,
   workshopTavernPlanReleaseKeyV1,
-  workshopTavernReleaseCoordinateKeyV1,
+  workshopTavernEvidenceReleaseKeyV1,
   type WorkshopTavernApplyPlan,
   type WorkshopTavernPlanReleaseV1,
-  type WorkshopTavernObservedRegexV1,
 } from '@daoyuan/domain/tavern';
-import type { WorkshopTavernObservedScriptV1 } from '@daoyuan/domain/tavern/helper-script';
 import { isWorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import type {
-  WorkshopDymodVerifiedRegistryRelease,
   WorkshopDymodVerifiedReleaseMaterial,
   WorkshopDymodVerifiedTransport,
 } from '@daoyuan/rules/transport/verifier';
 import type { WorkshopTavernInstallationLedger } from '../domain';
-import { indexWorkshopTavernMarkers } from '@daoyuan/rules/tavern-apply';
 
 import {
   inspectWorkshopTavernEntryIdentity,
   workshopTavernWorldbookName,
-  type WorkshopTavernHostWorldbookEntry,
 } from '../domain';
 
 import {
@@ -31,7 +26,6 @@ import {
   differingRegexFields,
   observedRegexEvidence,
   targetMaterializationFailure,
-  isControlEntry,
   entryKey,
   type PlanEntryIdentity,
   type ResolvedWorldbookEntry,
@@ -44,19 +38,13 @@ import {
   type MaterializedApplyTarget,
 } from './support';
 import {
-  capturedScriptIdCounts,
-  capturedTopLevelScripts,
   findWorldbook,
-  managedIdentityForWorldbookEntry,
-  managedIdentityForRegex,
-  managedIdentityForScript,
   type CaptureRecord,
 } from './inventory';
 import {
   tavernRuntimeEntryKind,
   type SourceMaterialization,
   type TargetMaterialization,
-  type VerifiedEvidence,
 } from './kinds';
 
 export function assertPlanClosure(
@@ -68,100 +56,13 @@ export function assertPlanClosure(
   }
 }
 
-/** Index each captured physical entry once; null preserves ambiguous matches. */
-function indexManagedSourceEntries(capture: CaptureRecord) {
-  const worldbooks = new Map<string, WorkshopTavernHostWorldbookEntry | null>();
-  const regexes = new Map<string, WorkshopTavernObservedRegexV1 | null>();
-  const scripts = new Map<string, WorkshopTavernObservedScriptV1 | null>();
-  const { managedWorldbook: managed, inventory } = capture;
-  if (managed && inventory) {
-    const scriptIdCounts = capturedScriptIdCounts(capture.state);
-    for (const script of capturedTopLevelScripts(capture.state)) {
-      const identity = managedIdentityForScript(script, inventory, scriptIdCounts);
-      if (!identity) continue;
-      const key = entryKey(identity.packageId, identity.entryId);
-      scripts.set(key, scripts.has(key) ? null : script);
-    }
-    const worldbook = findWorldbook(capture.state, managed.name);
-    for (const entry of worldbook?.entries ?? []) {
-      if (isControlEntry(entry)) continue;
-      const identity = managedIdentityForWorldbookEntry(entry, inventory);
-      if (!identity) continue;
-      const key = entryKey(identity.packageId, identity.entryId);
-      worldbooks.set(key, worldbooks.has(key) ? null : entry);
-    }
-    for (const regex of capture.state.regexes) {
-      const identity = managedIdentityForRegex(regex, inventory);
-      if (!identity) continue;
-      const key = entryKey(identity.packageId, identity.entryId);
-      regexes.set(key, regexes.has(key) ? null : regex);
-    }
-  }
-  return { worldbooks, regexes, scripts };
-}
-
+/** The transport verifier bound each material to this plan, including both hashes and entry order. */
 export function verifiedEvidenceLookup(
-  plan: WorkshopTavernApplyPlan,
   verification: WorkshopDymodVerifiedTransport,
-): ReadonlyMap<string, VerifiedEvidence> {
-  if (!canonicalJsonEquals(plan.registry, verification.registry.identity)) {
-    throw new TypeError('Verified Registry identity does not match the plan');
-  }
-  const releases = new Map<string, WorkshopDymodVerifiedRegistryRelease>();
-  for (const release of verification.registry.releases) {
-    const key = workshopTavernReleaseCoordinateKeyV1(
-      release.packageId,
-      release.version,
-    );
-    if (releases.has(key)) {
-      throw new TypeError('Verified Registry release is duplicated');
-    }
-    releases.set(key, release);
-  }
-  const materials = new Map<string, WorkshopDymodVerifiedReleaseMaterial>();
-  for (const material of verification.materials) {
-    const key = workshopTavernReleaseCoordinateKeyV1(
-      material.release.packageId,
-      material.release.version,
-    );
-    if (materials.has(key)) {
-      throw new TypeError('Verified release material is duplicated');
-    }
-    materials.set(key, material);
-  }
-  if (
-    releases.size !== plan.evidence.length
-    || materials.size !== plan.evidence.length
-  ) {
-    throw new TypeError('Verified evidence closure is not exact');
-  }
-
-  const result = new Map<string, VerifiedEvidence>();
-  for (const evidence of plan.evidence) {
-    const key = workshopTavernReleaseCoordinateKeyV1(
-      evidence.packageId,
-      evidence.version,
-    );
-    const release = releases.get(key);
-    const material = materials.get(key);
-    if (
-      release === undefined
-      || material === undefined
-      || !canonicalJsonEquals(release, evidence)
-      || !canonicalJsonEquals(material.release, release)
-      || material.package.id !== release.packageId
-      || material.package.version !== release.version
-    ) {
-      throw new TypeError('Verified evidence does not match the plan');
-    }
-    result.set(workshopTavernPlanReleaseKeyV1({
-      packageId: release.packageId,
-      version: release.version,
-      artifactSha256: release.artifact.sha256,
-      releaseDocumentSha256: release.releaseDocumentSha256,
-    }), { release, material });
-  }
-  return result;
+): ReadonlyMap<string, WorkshopDymodVerifiedReleaseMaterial> {
+  return new Map(verification.materials.map(material => [
+    workshopTavernEvidenceReleaseKeyV1(material.release), material,
+  ]));
 }
 
 /**
@@ -207,25 +108,10 @@ function planIdentity(
 export function materializeApplySource(
   capture: CaptureRecord,
   plan: WorkshopTavernApplyPlan,
-  evidence: ReadonlyMap<string, VerifiedEvidence>,
+  evidence: ReadonlyMap<string, WorkshopDymodVerifiedReleaseMaterial>,
 ): MaterializedApplySource {
   assertSourceReplacements(capture, plan);
-  const currentPackages = new Map(
-    capture.managedWorldbook?.ledger.packages.map((pkg) => [pkg.packageId, pkg])
-      ?? [],
-  );
-  if (
-    currentPackages.size
-      !== (capture.managedWorldbook?.ledger.packages.length ?? 0)
-  ) {
-    throw new TypeError('Installed package inventory is ambiguous');
-  }
-
-  const managedEntries = indexManagedSourceEntries(capture);
-  const managedWorldbookEntries = capture.managedWorldbook === null
-    ? []
-    : findWorldbook(capture.state, capture.managedWorldbook.name)?.entries ?? [];
-  const selectedReleaseKeys = new Set<string>();
+  const currentPackages = capture.inventory?.releases;
   const packages: MaterializedApplySource['packages'][number][] = [];
   const worldbookEntries: ResolvedWorldbookEntry[] = [];
   const regexes: MaterializedSourceRegexEntry[] = [];
@@ -235,9 +121,7 @@ export function materializeApplySource(
   const claimedScriptIds = new Set<string>();
   const context: SourceMaterialization = {
     capture,
-    evidence,
-    managedEntries,
-    markers: indexWorkshopTavernMarkers(capture.state.regexes, managedWorldbookEntries),
+    markers: capture.locators.markers,
     worldbookEntries,
     regexes,
     scripts,
@@ -247,46 +131,34 @@ export function materializeApplySource(
   };
 
   for (const pkg of plan.source.packages) {
-    const selectedReleaseKey = workshopTavernPlanReleaseKeyV1(pkg.release);
-    if (selectedReleaseKeys.has(selectedReleaseKey)) {
-      throw new TypeError('Plan source release inventory is duplicated');
-    }
-    selectedReleaseKeys.add(selectedReleaseKey);
-    const installed = currentPackages.get(pkg.release.packageId);
+    const material = evidence.get(workshopTavernPlanReleaseKeyV1(pkg.release));
+    // A source may cover only some signed entries after a partial installation.
+    const signedEntries = material && new Map(material.entries.map(entry => [entry.entryId, entry]));
+    const installed = currentPackages?.get(pkg.release.packageId);
     if (isWorkshopTavernPlanReleaseExactV1(installed, pkg.release)) {
       // The source describes captured physical entries, so it may be a subset
       // of the ledger after a partial apply or local deletion. The coverage
       // scan below rejects a source that omits a present managed entry.
-      if (
-        !isWorkshopTavernEntryInventoryContainedV1(pkg.entries, installed.entries)
-      ) {
-        throw new TypeError('Plan source does not match the captured ledger');
-      }
-      for (const entry of pkg.entries) {
+      const entries = selectWorkshopTavernInventoryEntries(pkg.entries, installed.entries);
+      if (!entries) throw new TypeError('Plan source does not match the captured ledger');
+      for (const [index, entry] of pkg.entries.entries()) {
         tavernRuntimeEntryKind(entry.kind).ledgerSource(context, {
           pkg,
-          installed,
-          selectedReleaseKey,
+          recorded: entries[index]!,
+          material,
+          signed: signedEntries?.get(entry.entryId),
           entry,
           identity: planIdentity(pkg.release, entry),
         });
       }
-      const installedEntries = new Map(installed.entries.map((entry) => (
-        [entry.entryId, entry] as const
-      )));
-      packages.push({
-        ...installed,
-        entries: pkg.entries.map((entry) => installedEntries.get(entry.entryId)!),
-      });
+      packages.push({ ...installed, entries });
       continue;
     }
 
-    const verified = evidence.get(workshopTavernPlanReleaseKeyV1(pkg.release));
-    if (
-      verified === undefined
-      // Matching content never proves that a provider is installed: only a Ledger does.
-      || plan.source.replacements.some(item => item.declarations.some(d => d.packageId === pkg.release.packageId && d.version === pkg.release.version))
-    ) {
+    // Matching content never proves that a provider is installed: only a Ledger does.
+    if (!material || !signedEntries || plan.source.replacements.some(item =>
+      item.declarations.some(d => d.packageId === pkg.release.packageId && d.version === pkg.release.version)
+    )) {
       targetMaterializationFailure(
         'regexes',
         'source-marker-package-unverified',
@@ -294,20 +166,14 @@ export function materializeApplySource(
         { packageId: pkg.release.packageId },
       );
     }
-    const materialEntries = new Map(verified.material.entries.map((entry) => (
-      [entry.entryId, entry] as const
-    )));
     const inventory: MaterializedApplySource[
       'packages'
     ][number]['entries'][number][] = [];
     for (const entry of pkg.entries) {
-      const signed = materialEntries.get(entry.entryId);
+      const signed = signedEntries.get(entry.entryId)!;
       const kind = tavernRuntimeEntryKind(entry.kind);
       // A script carries no marker, so only a Ledger can place one in the source.
-      if (
-        kind.markerSource === undefined
-        || (signed !== undefined && tavernRuntimeEntryKind(signed.kind).markerSource === undefined)
-      ) {
+      if (kind.markerSource === undefined) {
         targetMaterializationFailure(
           'character-scripts',
           'source-script-ledger-mismatch',
@@ -315,17 +181,9 @@ export function materializeApplySource(
           { packageId: pkg.release.packageId, entryId: entry.entryId },
         );
       }
-      if (signed?.kind !== entry.kind) {
-        targetMaterializationFailure(
-          kind.scope,
-          'source-marker-kind-mismatch',
-          'Plan source marker entry has the wrong signed kind',
-          { packageId: pkg.release.packageId, entryId: entry.entryId },
-        );
-      }
       inventory.push(kind.markerSource(context, {
         pkg,
-        verified,
+        material,
         entry,
         signed,
         identity: planIdentity(pkg.release, entry),
@@ -333,7 +191,7 @@ export function materializeApplySource(
     }
     packages.push({
       packageId: pkg.release.packageId,
-      displayName: verified.material.package.displayName,
+      displayName: material.package.displayName,
       installationOwnership: 'manual',
       version: pkg.release.version,
       artifactSha256: pkg.release.artifactSha256,
@@ -342,11 +200,7 @@ export function materializeApplySource(
     });
   }
 
-  if (capture.state.regexes.some((regex) => (
-    (parseWorkshopManagedEntryMarkerV1(regex.scriptName) !== null
-      || (capture.inventory !== null && managedIdentityForRegex(regex, capture.inventory) !== null))
-    && !claimedRegexIds.has(regex.id)
-  ))) {
+  if (capture.locators.workshopRegexes.some(regex => !claimedRegexIds.has(regex.id))) {
     targetMaterializationFailure(
       'regexes',
       'source-marker-regex-uncovered',
@@ -354,9 +208,7 @@ export function materializeApplySource(
     );
   }
   assertWorldbookSourceCoverage(capture, plan.target.packages, worldbookEntries);
-  if ([...managedEntries.scripts.values()].some((script) => (
-    script !== null && !claimedScriptIds.has(script.id)
-  ))) {
+  if (claimedScriptIds.size !== (capture.inventory?.managedScripts.size ?? 0)) {
     targetMaterializationFailure(
       'character-scripts',
       'source-script-uncovered',
@@ -431,7 +283,7 @@ export function materializeApplyTarget(
   capture: CaptureRecord,
   plan: WorkshopTavernApplyPlan,
   source: MaterializedApplySource,
-  evidence: ReadonlyMap<string, VerifiedEvidence>,
+  evidence: ReadonlyMap<string, WorkshopDymodVerifiedReleaseMaterial>,
   createRegexId: () => string,
   createScriptId: () => string,
   replacements: Readonly<{
@@ -440,12 +292,7 @@ export function materializeApplyTarget(
   }> = { packageTargets: new Map(), records: [] },
 ): MaterializedApplyTarget {
   const sourcePackages = new Map(source.packages.map((pkg) => (
-    [workshopTavernPlanReleaseKeyV1({
-      packageId: pkg.packageId,
-      version: pkg.version,
-      artifactSha256: pkg.artifactSha256,
-      releaseDocumentSha256: pkg.releaseDocumentSha256,
-    }), pkg] as const
+    [workshopTavernPlanReleaseKeyV1(pkg), pkg] as const
   )));
   const sourceWorldbooks = new Map(source.worldbookEntries.map((entry) => (
     [entryKey(entry.identity.packageId, entry.identity.entryId), entry] as const
@@ -459,20 +306,17 @@ export function materializeApplyTarget(
   let nextUid = 0;
   const usedUids = new Set(existingWorldbook?.entries.map(({ uid }) => uid) ?? []);
   const occupiedRegexIds = new Set([
-    ...capture.state.regexes.map(({ id }) => id),
+    ...capture.characterRegexCapture.byId.keys(),
     ...capture.characterRegexCapture.unusableItems.flatMap(({ id }) => typeof id === 'string' ? [id] : []),
   ]);
   const sourceScripts = new Map(source.scripts.map((entry) => (
     [entryKey(entry.identity.packageId, entry.identity.entryId), entry] as const
   )));
   const occupiedScriptIds = new Set([
-    ...capturedScriptIdCounts(capture.state).keys(),
+    ...capture.locators.scripts.counts.keys(),
     ...(capture.characterScriptCapture?.hostScriptIds ?? []),
   ]);
-  const ledgerPackages = new Map(
-    capture.managedWorldbook?.ledger.packages.map((pkg) => [pkg.packageId, pkg])
-      ?? [],
-  );
+  const ledgerPackages: TargetMaterialization['ledgerPackages'] = capture.inventory?.releases ?? new Map();
   const packages: MaterializedApplyTarget['packages'][number][] = [];
   const worldbookEntries: ResolvedWorldbookEntry[] = [];
   const regexes: ResolvedRegexEntry[] = [];
@@ -501,15 +345,13 @@ export function materializeApplyTarget(
   for (const pkg of plan.target.packages) {
     const releaseKey = workshopTavernPlanReleaseKeyV1(pkg.release);
     const sourcePackage = sourcePackages.get(releaseKey);
-    const verified = evidence.get(releaseKey);
-    const material = verified?.material;
+    const material = evidence.get(releaseKey);
     const packageDisplayName = material?.package.displayName
       ?? sourcePackage?.displayName;
     if (packageDisplayName === undefined) {
       throw new TypeError('Target package display name is unavailable');
     }
-    // Signed inventories are checked by the transport verifier before materialization.
-    if (verified === undefined) {
+    if (material === undefined) {
       // Without signed material the captured ledger is the only inventory
       // authority for this release, so keeping current content needs its
       // complete, ordered inventory. Workshop omits evidence only then.
@@ -524,29 +366,18 @@ export function materializeApplyTarget(
         throw new TypeError('Unverified target does not match the captured ledger');
       }
     }
-    if (pkg.entries.some(({ body }) => body.mode === 'restore-signed')) {
-      if (material === undefined) {
-        throw new TypeError('Signed target body is unavailable');
-      }
-    }
-    if (
-      sourcePackage === undefined
-      && pkg.entries.some(({ body }) => body.mode === 'preserve-current')
-    ) {
-      throw new TypeError('Preserved target release is absent from source');
-    }
     const sourceInventory = new Map(sourcePackage?.entries.map((entry) => (
-      [entry.entryId, entry] as const
-    )) ?? []);
-    const materialEntries = new Map(material?.entries.map((entry) => (
       [entry.entryId, entry] as const
     )) ?? []);
     const inventory: MaterializedApplyTarget[
       'packages'
     ][number]['entries'][number][] = [];
 
-    for (const entry of pkg.entries) {
-      const signed = materialEntries.get(entry.entryId);
+    // The verifier checked signed target order. For preservation the Ledger check above did so.
+    for (const [index, entry] of pkg.entries.entries()) {
+      if (!material && entry.body.mode === 'restore-signed') throw new TypeError('Signed target body is unavailable');
+      if (!sourcePackage && entry.body.mode === 'preserve-current') throw new TypeError('Preserved target release is absent from source');
+      const signed = material?.entries[index];
       inventory.push(tavernRuntimeEntryKind(entry.kind).target(context, {
         pkg,
         material,
@@ -569,12 +400,6 @@ export function materializeApplyTarget(
     });
   }
 
-  const capturedById = new Map<string, WorkshopTavernObservedRegexV1 | null>();
-  if (regexes.length) {
-    for (const regex of capture.state.regexes) {
-      capturedById.set(regex.id, capturedById.has(regex.id) ? null : regex);
-    }
-  }
   const desiredRegexIds = new Set<string>();
   for (const target of regexes) {
     if (
@@ -596,7 +421,8 @@ export function materializeApplyTarget(
       );
     }
     desiredRegexIds.add(target.regex.id);
-    const captured = capturedById.get(target.regex.id);
+    const match = capture.characterRegexCapture.byId.get(target.regex.id);
+    const captured = match && match.regex;
     if (target.expected === null
       ? captured !== undefined
       : !captured || !canonicalJsonEquals(captured, target.expected)
@@ -629,6 +455,8 @@ export function materializeApplyTarget(
     replacements: replacements.records,
     worldbookEntries: Object.freeze(worldbookEntries),
     regexes: Object.freeze(regexes),
+    regexIds: desiredRegexIds,
     scripts: Object.freeze(scripts),
+    scriptsById: new Map(scripts.map(({ script }) => [script.id, script])),
   });
 }

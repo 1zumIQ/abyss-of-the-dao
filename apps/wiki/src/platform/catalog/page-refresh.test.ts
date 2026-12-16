@@ -35,6 +35,8 @@ const mod = (...documents: WikiEntryDocument[]): WorkshopDatasetFixture => ({
   documents,
 });
 
+const DIRECTORY = '/api/v1/workshop-lore/directory';
+
 /** The pages of one Workshop entry: its page, embed and Modal transport. */
 function entryPages(kind: 'characters' | 'lore', index: number): string[] {
   const path = `/${kind}/workshop/${workshopEntryUuid(index)}`;
@@ -64,7 +66,6 @@ describe('planWikiPageRefresh', () => {
 
     expect(result.kind).toBe('scoped');
     if (result.kind !== 'scoped') return;
-    expect(result.tags).toContain('wiki:catalog-pin');
     expect(result.pages).toEqual(expect.arrayContaining([
       '/characters/workshop',
       '/lore/workshop',
@@ -81,19 +82,48 @@ describe('planWikiPageRefresh', () => {
     ]));
   });
 
-  it('refreshes every Workshop Lore page but not its embed or Modal transport when the Lore directory changes', async () => {
-    const before = publishWorkshopDatasets(memory, [template(lin, sect), mod(yun, gate)]);
-    const after = publishWorkshopDatasets(memory, [template(lin, sect), mod(yun, { ...gate, title: 'Sun Gate' })]);
+  // Factions holds an entry of each package; the vault, alone in its category, is the unrelated control.
+  const guild = workshopLore({ index: 5, title: 'Merchant Guild', category: 'Factions' });
+  const vault = workshopLore({ index: 6, title: 'Old Vault', category: 'Archives' });
+  const pavilion = workshopLore({ index: 7, title: 'Cloud Pavilion', category: 'Factions' });
+  it.each([
+    { change: 'a renamed neighbour', mod: [yun, gate, { ...guild, title: 'Sky Guild' }] },
+    { change: 'a neighbour with new aliases', mod: [yun, gate, { ...guild, aliases: ['The Guild'] }] },
+    { change: 'an added neighbour', mod: [yun, gate, pavilion, guild] },
+    { change: 'a removed neighbour', mod: [yun, gate] },
+  ])('refreshes the Lore directory and the page, not the transport, of an entry of another package with $change', async ({ mod: documents }) => {
+    const before = publishWorkshopDatasets(memory, [template(lin, sect, vault), mod(yun, gate, guild)]);
+    const after = publishWorkshopDatasets(memory, [template(lin, sect, vault), mod(...documents)]);
 
     const result = await plan(before, after);
 
     expect(result.kind).toBe('scoped');
     if (result.kind !== 'scoped') return;
+    expect(result.routes).toContain(DIRECTORY);
     const [page, ...transport] = entryPages('lore', 2);
     expect(result.pages).toContain(page);
-    for (const path of transport) expect(result.pages).not.toContain(path);
-    // The template's character neither cites the renamed entry nor steps to it.
-    expect(result.pages).not.toContain(entryPages('characters', 1)[0]);
+    // The vault's neighbours are unchanged; the template's character neither cites the guild nor steps to it.
+    for (const path of [...transport, ...entryPages('lore', 6), ...entryPages('characters', 1)]) {
+      expect(result.pages).not.toContain(path);
+    }
+  });
+
+  it('refreshes the Lore directory but no Lore page of another package when an entry with no neighbour there changes', async () => {
+    const before = publishWorkshopDatasets(memory, [template(lin, sect), mod(yun, gate)]);
+    const after = publishWorkshopDatasets(memory, [template(lin, sect), mod(yun, { ...gate, title: 'Sun Gate' })]);
+
+    const result = await plan(before, after);
+
+    expect(result).toEqual({
+      kind: 'scoped',
+      pages: [
+        '/characters/workshop',
+        ...entryPages('characters', 3),
+        '/lore/workshop',
+        ...entryPages('lore', 4),
+      ].sort(),
+      routes: expect.arrayContaining([DIRECTORY, '/sitemap.md', '/sitemap.xml']),
+    });
   });
 
   it('keeps every page of an unchanged package when only a character\'s body changes', async () => {
@@ -112,7 +142,6 @@ describe('planWikiPageRefresh', () => {
 
     expect(result.kind).toBe('scoped');
     if (result.kind !== 'scoped') return;
-    expect(result.tags).toContain('wiki:catalog-pin');
     expect(result.pages).toEqual(expect.arrayContaining([
       '/characters/workshop',
       '/lore/workshop',
@@ -125,17 +154,9 @@ describe('planWikiPageRefresh', () => {
   });
 
   it.each([
-    {
-      search: 'published',
-      present: entryPages('lore', 4).slice(0, 1),
-      absent: [...entryPages('lore', 4).slice(1), ...entryPages('characters', 3)],
-    },
-    {
-      search: 'absent',
-      present: [],
-      absent: [...entryPages('lore', 4), ...entryPages('characters', 3)],
-    },
-  ] as const)('refreshes an unchanged Lore entry page, never its embed or Modal transport, on a search-field edit only when a Workshop search is published ($search)', async ({ search, present, absent }) => {
+    { search: 'published', routes: [DIRECTORY] },
+    { search: 'absent', routes: [] },
+  ] as const)('refreshes the Lore directory, but no page of another package, on a search-field edit only when a Workshop search is published ($search)', async ({ search, routes }) => {
     const datasets = [template(lin, sect), mod(yun, gate)];
     // A summary is a search field that neither the Lore nor the character index lists.
     const edited = [template(lin, { ...sect, summary: 'A sect above the clouds.' }), mod(yun, gate)];
@@ -151,11 +172,11 @@ describe('planWikiPageRefresh', () => {
 
     expect(result.kind).toBe('scoped');
     if (result.kind !== 'scoped') return;
-    for (const path of present) expect(result.pages).toContain(path);
-    for (const path of absent) expect(result.pages).not.toContain(path);
+    expect(result.routes.filter((route) => route === DIRECTORY)).toEqual(routes);
+    for (const path of [...entryPages('lore', 4), ...entryPages('characters', 3)]) expect(result.pages).not.toContain(path);
   });
 
-  it('refreshes each Lore entry page and both lists, but no transport or character page, when only the Workshop search changes', async () => {
+  it('refreshes the Lore directory and both lists, but no entry page, when only the Workshop search changes', async () => {
     const datasets = [template(lin, sect), mod(yun, gate)];
     const [searchBefore, searchAfter] = await Promise.all([
       buildFixtureWorkshopSearch(datasets),
@@ -167,18 +188,14 @@ describe('planWikiPageRefresh', () => {
 
     const result = await plan(before, after);
 
-    expect(result.kind).toBe('scoped');
-    if (result.kind !== 'scoped') return;
-    const [lore2, ...transport2] = entryPages('lore', 2);
-    const [lore4, ...transport4] = entryPages('lore', 4);
-    for (const path of [lore2, lore4, '/characters/workshop', '/lore/workshop']) expect(result.pages).toContain(path);
-    for (const route of ['/sitemap.xml', '/sitemap.md']) expect(result.routes).toContain(route);
-    for (const path of [...transport2, ...transport4, ...entryPages('characters', 1), ...entryPages('characters', 3)]) {
-      expect(result.pages).not.toContain(path);
-    }
+    await expect(plan(before, after)).resolves.toEqual({
+      kind: 'scoped',
+      pages: ['/characters/workshop', '/lore/workshop'],
+      routes: [DIRECTORY, '/sitemap.md', '/sitemap.xml'],
+    });
   });
 
-  it('refreshes only the catalog pin when a catalog keeps its Workshop Datasets, character and Lore indexes and search', async () => {
+  it('refreshes nothing, builtin Modal and embed pages included, when a catalog keeps its Workshop Datasets, character and Lore indexes and search', async () => {
     const datasets = [template(lin, sect), mod(yun, gate)];
     const search = await buildFixtureWorkshopSearch(datasets);
     const before = publishWorkshopDatasets(memory, datasets, { search });
@@ -186,7 +203,8 @@ describe('planWikiPageRefresh', () => {
     const after = publishWorkshopDatasets(memory, datasets, { search, citations: false });
     expect(after).not.toBe(before);
 
-    await expect(plan(before, after)).resolves.toEqual({ kind: 'scoped', pages: [], routes: [], tags: ['wiki:catalog-pin'] });
+    // Builtin character pages reference assets by digest, which no Workshop change alters.
+    await expect(plan(before, after)).resolves.toEqual({ kind: 'scoped', pages: [], routes: [] });
   });
 
   it('refreshes a character page of another package whose neighbour changed, but not its embed or Modal transport', async () => {
@@ -208,7 +226,7 @@ describe('planWikiPageRefresh', () => {
     const before = publishWorkshopDatasets(memory, [template(lin)]);
     const after = publishWorkshopDatasets(memory, [template(lin)]);
 
-    await expect(plan(before, after)).resolves.toEqual({ kind: 'scoped', pages: [], routes: [], tags: [] });
+    await expect(plan(before, after)).resolves.toEqual({ kind: 'scoped', pages: [], routes: [] });
   });
 
   it('refreshes only the historical edition that cites a changed entry', async () => {

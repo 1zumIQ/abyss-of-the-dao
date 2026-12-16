@@ -231,6 +231,7 @@ export function createLocalPreviewDiffV1(
     const kind = afterNode?.kind ?? beforeNode?.kind;
     const id = afterNode?.id ?? beforeNode?.id;
     if (!kind || !id) throw new TypeError('Local preview diff node invariant failed');
+    const hardPinned = kind === 'package' && pins.has(id);
     return Object.freeze({
       kind,
       id,
@@ -247,9 +248,9 @@ export function createLocalPreviewDiffV1(
       installationOwnershipChanged: beforeNode !== undefined
         && afterNode !== undefined
         && beforeNode.installationOwnership !== afterNode.installationOwnership,
-      hardPinned: kind === 'package' && pins.has(id),
+      hardPinned,
       hardExcluded: kind === 'package' && exclusions.has(id),
-      provenance: kind === 'package' ? afterNode?.provenance ?? null : null,
+      provenance: hardPinned && change === 'added' ? 'user' : afterNode?.provenance ?? null,
       entries: entryDiff(id, beforeNode?.entries ?? [], afterNode?.entries ?? [], beforeExpected, afterExpected),
     });
   }));

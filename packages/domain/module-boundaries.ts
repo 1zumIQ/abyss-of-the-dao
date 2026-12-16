@@ -137,6 +137,7 @@ export default {
       'domain.dymod',
       'domain.tavern',
     ],
+    'domain.readme-preview': ['domain.dymod'],
     'domain.resource-references': [
       'domain.entry-content.resource',
       'domain.dymod',

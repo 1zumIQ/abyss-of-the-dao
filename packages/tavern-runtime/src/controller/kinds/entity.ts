@@ -32,12 +32,10 @@ function primaryWorldbookEntry(
   capture: CoreCapture,
   binding: Readonly<{ sourceId: number; sourceName: string }>,
 ): Readonly<{ worldbookName: string; entry: WorkshopTavernHostWorldbookEntry }> | null {
-  const book = capture.primary;
-  if (book === undefined || book.unusableItems.some(({ id }) => id === binding.sourceId)) return null;
-  const matches = book.entries.filter((entry) => entry.uid === binding.sourceId);
-  return matches.length === 1 && matches[0]!.name === binding.sourceName
-    ? { worldbookName: book.name, entry: matches[0]! }
-    : null;
+  const worldbookName = capture.primary;
+  if (worldbookName === null) return null;
+  const entry = capture.primaryEntry(worldbookName, binding.sourceId);
+  return entry?.name === binding.sourceName ? { worldbookName, entry } : null;
 }
 
 /**
@@ -134,8 +132,8 @@ export function entityTavernRuntimeKind(): TavernRuntimeEntryKind<WorkshopEntity
   return {
     scope: 'worldbook',
     coreOriginal: entityCoreOriginal,
-    ledgerSource({ capture, managedEntries, claimedWorldbookEntries, worldbookEntries }, { pkg, entry, identity }) {
-      const current = managedEntries.worldbooks.get(
+    ledgerSource({ capture, claimedWorldbookEntries, worldbookEntries }, { pkg, entry, identity }) {
+      const current = capture.inventory?.worldbookClaims.get(
         entryKey(pkg.release.packageId, entry.entryId),
       ) ?? null;
       if (current === null || current.enabled !== entry.enabled) {
@@ -153,11 +151,11 @@ export function entityTavernRuntimeKind(): TavernRuntimeEntryKind<WorkshopEntity
       claimedWorldbookEntries.add(physicalKey);
       worldbookEntries.push({ identity, entry: current });
     },
-    markerSource(context, { pkg, verified, entry, signed, identity }) {
+    markerSource(context, { pkg, material, entry, signed, identity }) {
       const { capture, markers, claimedWorldbookEntries, worldbookEntries } = context;
       const result = resolveWorkshopTavernMarkerSourceEntryV1({
         release: pkg.release,
-        package: verified.material.package,
+        package: material.package,
         entryId: entry.entryId,
         signed,
         ...markers,

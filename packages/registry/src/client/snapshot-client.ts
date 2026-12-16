@@ -25,7 +25,6 @@ import {
 } from './lkg-cache';
 import {
   getWorkshopRegistryBuildTrustRoot,
-  snapshotWorkshopRegistryBuildTrustRoot,
   type StableWorkshopRegistryBuildTrustRoot,
 } from './trust-root';
 import {
@@ -615,9 +614,7 @@ export async function acceptWorkshopRegistrySnapshotBytesCapability(
   input: WorkshopRegistrySnapshotBytesAcceptanceInput,
 ): Promise<WorkshopRegistryVerifiedSnapshotCapability> {
   try {
-    const trustRoot = snapshotWorkshopRegistryBuildTrustRoot(
-      getWorkshopRegistryBuildTrustRoot(),
-    );
+    const trustRoot = getWorkshopRegistryBuildTrustRoot();
     return issueVerifiedSnapshotCapability(await verifyCompleteSnapshotBytes(
       input.descriptorBytes,
       input.indexBytes,
@@ -644,9 +641,7 @@ export function createWorkshopRegistrySnapshotClient(
   const currentUrl = validateCurrentUrl(options.currentUrl);
   let trustRoot: StableWorkshopRegistryBuildTrustRoot;
   try {
-    trustRoot = snapshotWorkshopRegistryBuildTrustRoot(
-      getWorkshopRegistryBuildTrustRoot(),
-    );
+    trustRoot = getWorkshopRegistryBuildTrustRoot();
   } catch (error) {
     throw asWorkshopRegistrySnapshotUnavailableError(error, 'BUILD_TRUST_INVALID');
   }

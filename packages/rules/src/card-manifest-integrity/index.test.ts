@@ -212,7 +212,7 @@ describe('single-core CardManifest integrity', () => {
 
 describe('CardManifest exact names', () => {
   it('indexes shipped v1 and single-core manifests together', () => {
-    const current = { ...singleCore(), coreVersion: '5.3.0', source: { ...shippedV1.source, formalName: '《道渊》v5.3', catalogVersion: 'v53' } };
+    const current = { ...singleCore(), coreVersion: '5.3.0', source: { ...shippedV1.source, formalName: '《道渊》v5.3', catalogVersion: 'v53' as const } };
     const index = createCardManifestExactNameIndex([shippedV1, current]);
     expect(index.find('《道渊》v5.2')).toEqual({ coreVersion: '5.2.0', kind: 'formal', name: '《道渊》v5.2' });
     expect(index.find('《道渊》v5.3')).toEqual({ coreVersion: '5.3.0', kind: 'formal', name: '《道渊》v5.3' });

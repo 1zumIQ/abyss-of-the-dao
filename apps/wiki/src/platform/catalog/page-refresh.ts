@@ -1,6 +1,10 @@
 import 'server-only';
 
-import type { WikiDatasetEntrySummary, WikiWorkshopCharacterIndex } from '@daoyuan/content/wiki-dataset';
+import type {
+  WikiDatasetEntrySummary,
+  WikiWorkshopCharacterIndex,
+  WikiWorkshopLoreIndex,
+} from '@daoyuan/content/wiki-dataset';
 import { WIKI_ENTRY_KINDS, type WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import {
   workshopEntryEditionPath,
@@ -11,11 +15,12 @@ import {
 import type { PinnedWikiCatalog, PinnedWikiDataset, WikiDatasetReader } from '@daoyuan/data/dataset-reader';
 
 import { listNeighbours } from '@/shared/catalog/list-neighbours';
+import { WORKSHOP_LORE_DIRECTORY_PATH } from '@/shared/workshop/lore-directory';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
-import { WIKI_CATALOG_PIN_CACHE_TAG, type WikiCatalogTransition, type WikiPageRefreshTarget } from './page-refresh-target';
+import type { WikiCatalogTransition, WikiPageRefreshTarget } from './page-refresh-target';
 
 /**
  * Which stored pages a catalog change makes stale. The catalog pointer
@@ -33,7 +38,7 @@ import { WIKI_CATALOG_PIN_CACHE_TAG, type WikiCatalogTransition, type WikiPageRe
  */
 export type WikiPageRefreshPlan =
   | Readonly<{ kind: 'all' }>
-  | Readonly<{ kind: 'scoped'; pages: readonly string[]; routes: readonly string[]; tags: readonly string[] }>;
+  | Readonly<{ kind: 'scoped'; pages: readonly string[]; routes: readonly string[] }>;
 
 const ALL: WikiPageRefreshPlan = Object.freeze({ kind: 'all' });
 
@@ -66,6 +71,21 @@ function neighbourFacts(index: WikiWorkshopCharacterIndex | null, id: string): s
   return JSON.stringify([previous?.id, previous?.title, next?.id, next?.title]);
 }
 
+/**
+ * What a Lore entry page shows of its neighbours in its category of the Lore
+ * index: everything the page renders of them, its aliases as their keys.
+ */
+function loreNeighbourFacts(index: WikiWorkshopLoreIndex | null, id: string): string {
+  const lore = index?.lore ?? [];
+  const category = lore.find((entry) => entry.id === id)?.category;
+  const entries = lore.filter((entry) => entry.category === category);
+  const { previous, next } = listNeighbours(entries, entries.findIndex((entry) => entry.id === id));
+  const facts = (entry: (typeof entries)[number] | null) => (
+    entry && [entry.id, entry.packageId, entry.category, entry.title, entry.aliases]
+  );
+  return JSON.stringify([facts(previous), facts(next)]);
+}
+
 /** What a citing page shows of a cited entry: its link and title. */
 function citedFacts(entry: WikiDatasetEntrySummary | undefined): string | null {
   return entry === undefined ? null : JSON.stringify([entry.kind, entry.title]);
@@ -74,7 +94,6 @@ function citedFacts(entry: WikiDatasetEntrySummary | undefined): string | null {
 class PageSet {
   readonly pages = new Set<string>();
   readonly routes = new Set<string>();
-  readonly tags = new Set<string>();
 
   entry(kind: WikiEntryKind, id: string, summaries: readonly (WikiDatasetEntrySummary | undefined)[]): void {
     const path = workshopEntryPath(kind, id);
@@ -111,7 +130,6 @@ const planTransition = Effect.fn('wiki.page-refresh.plan-transition')(function* 
   ], { concurrency: 'unbounded' });
   if (before === null || after === null) return false;
   if (!sameMap(manifestsBySource(before, 'builtin'), manifestsBySource(after, 'builtin'))) return false;
-  if (previous !== current) pages.tags.add(WIKI_CATALOG_PIN_CACHE_TAG);
 
   const workshopBefore = manifestsBySource(before, 'workshop');
   const workshopAfter = manifestsBySource(after, 'workshop');
@@ -125,7 +143,7 @@ const planTransition = Effect.fn('wiki.page-refresh.plan-transition')(function* 
   ], { concurrency: 'unbounded' });
   const charactersChanged = JSON.stringify(charactersBefore) !== JSON.stringify(charactersAfter);
   const loreDirectoryChanged = JSON.stringify(loreBefore) !== JSON.stringify(loreAfter);
-  // Lore entry pages and both lists pin the Workshop search by its manifest revision.
+  // Both lists and the Lore directory pin the Workshop search by its manifest revision.
   const searchChanged = (before.workshopSearch?.manifestRevision ?? null)
     !== (after.workshopSearch?.manifestRevision ?? null);
   if (changed.length === 0 && !charactersChanged && !loreDirectoryChanged && !searchChanged) return true;
@@ -150,10 +168,14 @@ const planTransition = Effect.fn('wiki.page-refresh.plan-transition')(function* 
     }
   }
 
-  // A Lore entry's page renders beside the whole Workshop Lore directory and
-  // pins the Workshop search; its embed and Modal transport render the entry alone.
-  if (loreDirectoryChanged || searchChanged) {
-    for (const { id } of [...loreBefore?.lore ?? [], ...loreAfter?.lore ?? []]) pages.detail('lore', id);
+  // A Lore entry's page loads the Workshop Lore directory and search session
+  // from one route, and renders its neighbours in its category itself; its
+  // embed and Modal transport render the entry alone.
+  if (loreDirectoryChanged || searchChanged) pages.routes.add(WORKSHOP_LORE_DIRECTORY_PATH);
+  if (loreDirectoryChanged) {
+    for (const { id } of [...loreBefore?.lore ?? [], ...loreAfter?.lore ?? []]) {
+      if (loreNeighbourFacts(loreBefore, id) !== loreNeighbourFacts(loreAfter, id)) pages.detail('lore', id);
+    }
   }
 
   // A character's page links its neighbours in the character index by title;
@@ -215,6 +237,6 @@ export function planWikiPageRefresh(
       })),
     );
     if (!scoped) return ALL;
-    return { kind: 'scoped', pages: [...pages.pages].sort(), routes: [...pages.routes].sort(), tags: [...pages.tags].sort() };
+    return { kind: 'scoped', pages: [...pages.pages].sort(), routes: [...pages.routes].sort() };
   }));
 }

@@ -7,7 +7,6 @@ import {
   projectWorkshopTavernRegexObservableV2,
   workshopTavernObservedRegexSchemaV1,
   type WorkshopTavernObservedRegexV1,
-  type WorkshopTavernPlanReleaseV1,
 } from '@daoyuan/domain/tavern';
 import { projectTavernOriginalToWorkshopEntryContent, projectWorkshopDymodRegexToTavernV2 } from '@daoyuan/rules/tavern-projection';
 import {
@@ -17,13 +16,14 @@ import {
 } from '@daoyuan/rules/tavern-apply';
 
 import {
+  allocateManagedId,
   entryKey,
   observedRegexEvidence,
   replacementWrites,
   targetMaterializationFailure,
   type ResolvedRegexEntry,
 } from '../support';
-import type { CapturedHost, TavernRuntimeEntryKind, TavernRuntimeKind, VerifiedEvidence } from './behavior';
+import type { TavernRuntimeEntryKind, TavernRuntimeKind } from './behavior';
 
 type RegexContent = Parameters<typeof projectWorkshopDymodRegexToTavernV2>[0];
 
@@ -31,8 +31,8 @@ function uniqueRegex(
   capture: CoreCapture,
   binding: Readonly<{ sourceId: string; sourceName: string }>,
 ): WorkshopTavernObservedRegexV1 | null {
-  const matches = capture.regexes.filter(({ id }) => id === binding.sourceId);
-  return matches.length === 1 && matches[0]!.scriptName === binding.sourceName ? matches[0]! : null;
+  const regex = capture.regexes.get(binding.sourceId)?.regex;
+  return regex?.scriptName === binding.sourceName ? regex : null;
 }
 
 const regexCoreOriginal: CoreKindOriginal<BuiltinOf<'regex'>> = Effect.fn('tavern.controller.core-regex-original')(function* ({
@@ -79,85 +79,28 @@ export function controlledRegex(regex: WorkshopTavernObservedRegexV1): unknown {
   return projectWorkshopTavernRegexObservableV2(regex);
 }
 
-function allocateManagedRegexId(
-  preferredId: string,
-  occupiedIds: Set<string>,
-  createRegexId: () => string,
-): string {
-  if (!occupiedIds.has(preferredId)) {
-    occupiedIds.add(preferredId);
-    return preferredId;
-  }
-  for (let attempt = 0; attempt < 32; attempt += 1) {
-    const candidate = createRegexId();
-    if (!occupiedIds.has(candidate)) {
-      occupiedIds.add(candidate);
-      return candidate;
-    }
-  }
-  return targetMaterializationFailure(
-    'regexes',
-    'regex-id-allocation-exhausted',
-    'Managed Regex identity allocation is exhausted',
-  );
-}
-
-/**
- * Adapts the captured Ledger and the verified material to the shared
- * unrecorded Ledger Regex rule; any outcome but a stand-in is no Regex.
- */
-function unrecordedLedgerRegex(
-  capture: CapturedHost,
-  release: WorkshopTavernPlanReleaseV1,
-  entryId: string,
-  verified: VerifiedEvidence | undefined,
-): WorkshopTavernObservedRegexV1 | null {
-  const inventory = capture.inventory;
-  const recorded = inventory?.entries.get(entryKey(release.packageId, entryId));
-  if (inventory === null || recorded?.kind !== 'regex') return null;
-  const result = resolveWorkshopTavernUnrecordedLedgerRegexV1({
-    release,
-    entryId,
-    recordedRegexId: recorded.regexId,
-    ledgerRegexIds: inventory.regexesById,
-    observedRegexes: capture.state.regexes,
-    signed: verified === undefined
-      ? null
-      : {
-          release: {
-            packageId: verified.release.packageId,
-            version: verified.release.version,
-            artifactSha256: verified.release.artifact.sha256,
-            releaseDocumentSha256: verified.release.releaseDocumentSha256,
-          },
-          package: verified.material.package,
-          entry: verified.material.entries.find(
-            (candidate) => candidate.entryId === entryId,
-          ),
-        },
-  });
-  return result.status === 'stand-in' ? result.regex : null;
-}
 
 /** A Regex is a character Regex, located by the ID its Ledger records or its marker. */
 export const regexTavernRuntimeKind: TavernRuntimeEntryKind<'regex'> = {
   scope: 'regexes',
   coreOriginal: regexCoreOriginal,
-  ledgerSource(context, { pkg, installed, selectedReleaseKey, entry, identity }) {
-    const { capture, evidence, managedEntries, claimedRegexIds, regexes } = context;
-    const recorded = managedEntries.regexes.get(
-      entryKey(pkg.release.packageId, entry.entryId),
-    );
-    const regex = recorded === undefined
-      ? unrecordedLedgerRegex(
-          capture,
-          pkg.release,
-          entry.entryId,
-          evidence.get(selectedReleaseKey),
-        )
-      : recorded;
-    const ledgerEntry = installed.entries.find(({ entryId }) => entryId === entry.entryId);
-    const recordedRegexId = ledgerEntry?.kind === 'regex' ? ledgerEntry.regexId : null;
+  ledgerSource(context, { pkg, recorded: ledgerEntry, material, signed, entry, identity }) {
+    const { capture, claimedRegexIds, regexes, markers } = context;
+    const recordedRegexId = ledgerEntry.kind === 'regex' ? ledgerEntry.regexId : null;
+    const recorded = capture.inventory?.observedRegexes.get(entryKey(pkg.release.packageId, entry.entryId));
+    let regex = recorded ?? null;
+    if (recorded === undefined && recordedRegexId !== null && capture.inventory) {
+      const result = resolveWorkshopTavernUnrecordedLedgerRegexV1({
+        release: pkg.release,
+        entryId: entry.entryId,
+        recordedRegexId,
+        ledgerRegexIds: capture.inventory.regexesById,
+        observedRegexIds: capture.characterRegexCapture.byId,
+        ...markers,
+        signed: material ? { release: pkg.release, package: material.package, entry: signed } : null,
+      });
+      regex = result.status === 'stand-in' ? result.regex : null;
+    }
     const sourceEvidence = (
       check: 'ledger-recorded-regex-id' | 'source-regex-switch' | 'source-regex-unclaimed',
     ) => ({
@@ -196,11 +139,11 @@ export const regexTavernRuntimeKind: TavernRuntimeEntryKind<'regex'> = {
     claimedRegexIds.add(regex.id);
     regexes.push({ identity: { ...identity, kind: 'regex' }, regex });
   },
-  markerSource(context, { pkg, verified, entry, signed, identity }) {
+  markerSource(context, { pkg, material, entry, signed, identity }) {
     const { capture, markers, claimedRegexIds, regexes } = context;
     const result = resolveWorkshopTavernMarkerSourceEntryV1({
       release: pkg.release,
-      package: verified.material.package,
+      package: material.package,
       entryId: entry.entryId,
       signed,
       ...markers,
@@ -308,7 +251,8 @@ export const regexTavernRuntimeKind: TavernRuntimeEntryKind<'regex'> = {
     // Reuse the absent ledger ID first, so an interrupted restore leaves
     // the Regex where the old Ledger already points.
     const regexId = current?.id ?? (signed?.kind === 'regex'
-      ? allocateManagedRegexId(
+      ? allocateManagedId(
+          'regex',
           recordedRegexId !== null && !occupiedRegexIds.has(recordedRegexId)
             ? recordedRegexId
             : signed.content.id,
@@ -349,19 +293,9 @@ export const regexTavernRuntimeKind: TavernRuntimeEntryKind<'regex'> = {
     const target = writeReplacement
       ? expectedTarget!
       : entry.body.mode === 'preserve-current'
-      ? workshopTavernObservedRegexSchemaV1.parse({
-          ...current!,
-          enabled: entry.enabled,
-        })
+      ? { ...current!, enabled: entry.enabled }
       : signed?.kind === 'regex'
-        ? workshopTavernObservedRegexSchemaV1.parse({
-            ...projectWorkshopDymodRegexToTavernV2(
-              signed.content,
-              marker!,
-              regexId,
-              entry.enabled,
-            ),
-          })
+        ? projectWorkshopDymodRegexToTavernV2(signed.content, marker!, regexId, entry.enabled)
         : targetMaterializationFailure(
             'regexes',
             'signed-regex-body-unavailable',
@@ -371,11 +305,7 @@ export const regexTavernRuntimeKind: TavernRuntimeEntryKind<'regex'> = {
     const mutation: ResolvedRegexEntry['mutation'] =
       entry.body.mode === 'restore-signed' || writeReplacement
         ? 'content-restoring-signed'
-        : current?.scriptName !== target.scriptName
-          ? 'content-preserving-unknown'
-          : current?.enabled !== target.enabled
-            ? 'enabled'
-            : 'none';
+        : current?.enabled !== target.enabled ? 'enabled' : 'none';
     regexes.push({
       identity: { ...identity, kind: 'regex' },
       expected: current,

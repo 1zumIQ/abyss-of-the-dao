@@ -35,7 +35,6 @@ import {
   WORKSHOP_REGISTRY_BUILD_TRUST_ENVIRONMENT_VARIABLES,
   decodeWorkshopRegistryBuildTrustRootConstants,
   getWorkshopRegistryBuildTrustRoot,
-  type WorkshopRegistryBuildTrustRoot,
 } from './trust-root';
 
 const currentUrl = 'https://workshop.example/workshop-static/registry/v1/current.json';
@@ -44,6 +43,9 @@ const utf8Encoder = new TextEncoder();
 
 type SignedChain = Awaited<ReturnType<typeof createSignedChain>>;
 type Descriptor = SignedChain['descriptor'];
+type BuildTrustFixture = Pick<Descriptor, 'trustDomain' | 'contentBaseUrl'> & {
+  keys: readonly { keyId: string; rawPublicKey: Uint8Array }[];
+};
 
 type StoredResponse = Readonly<{
   status: number;
@@ -147,8 +149,8 @@ class BlockingRegistryCacheStorage implements WorkshopRegistryCacheStorage {
 
 function trustRoot(
   chain: SignedChain,
-  overrides: Partial<WorkshopRegistryBuildTrustRoot> = {},
-): WorkshopRegistryBuildTrustRoot {
+  overrides: Partial<BuildTrustFixture> = {},
+): BuildTrustFixture {
   return {
     trustDomain: 'preview',
     contentBaseUrl,
@@ -183,7 +185,7 @@ function chainFetch(
   });
 }
 
-function installBuildTrustRoot(root: WorkshopRegistryBuildTrustRoot): void {
+function installBuildTrustRoot(root: BuildTrustFixture): void {
   const publicKeyRegistryJson = dymodPublicKeyRegistryCodec.encodeJson({
     trustDomain: root.trustDomain,
     keys: Object.fromEntries(root.keys.map((key) => [
@@ -211,7 +213,7 @@ function createClient(
   options: Readonly<{
     fetch?: WorkshopRegistryFetch;
     storage?: WorkshopRegistryCacheStorage | null;
-    root?: WorkshopRegistryBuildTrustRoot;
+    root?: BuildTrustFixture;
     now?: () => number;
     clock?: VirtualTimers;
   }> = {},
@@ -828,9 +830,11 @@ describe('Workshop Registry build trust root constants', () => {
     });
 
     expect(root).toMatchObject({ trustDomain: 'preview', contentBaseUrl });
-    expect(root.keys).toHaveLength(1);
-    expect(root.keys[0]!.rawPublicKey).toEqual(chain.rawPublicKey);
-    expect(root.keys[0]!.rawPublicKey).not.toBe(chain.rawPublicKey);
+    const key = root.findRawPublicKey(keyId)!;
+    expect(key).toEqual(chain.rawPublicKey);
+    key.fill(0);
+    expect(root.findRawPublicKey(keyId)).toEqual(chain.rawPublicKey);
+    expect(root.findRawPublicKey('constructor')).toBeNull();
     expect(() => decodeWorkshopRegistryBuildTrustRootConstants({
       publicKeyRegistryJson: JSON.stringify({
         schemaVersion: 2,
