@@ -87,7 +87,7 @@ export type WorkshopTavernBridgeClient = Readonly<{
   captureSnapshot(): Promise<WorkshopTavernCapturedSnapshotV1>;
   prepareApply(
     plan: WorkshopTavernApplyPlanV2,
-    registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1,
+    copyRegistrySnapshot: () => WorkshopTavernRegistrySnapshotTransferV1,
     artifacts: readonly WorkshopTavernArtifactTransferV1[],
   ): Promise<WorkshopTavernPreparedApplyV1>;
   applyPrepared(
@@ -1359,7 +1359,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     },
     prepareApply(
       plan: WorkshopTavernApplyPlanV2,
-      registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1,
+      copyRegistrySnapshot: () => WorkshopTavernRegistrySnapshotTransferV1,
       artifacts: readonly WorkshopTavernArtifactTransferV1[],
     ): Promise<WorkshopTavernPreparedApplyV1> {
       return dispatchAction<WorkshopTavernPreparedApplyV1>(
@@ -1371,10 +1371,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
           reject,
         }),
         (actionId, active) => {
-          const registrySnapshotTransfer = {
-            descriptorBytes: Uint8Array.from(registrySnapshot.descriptorBytes),
-            indexBytes: Uint8Array.from(registrySnapshot.indexBytes),
-          };
+          const registrySnapshotTransfer = copyRegistrySnapshot();
           return {
             message: workshopTavernFrameMessageCodec.encode({
               source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
