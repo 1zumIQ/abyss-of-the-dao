@@ -228,7 +228,11 @@ or WASM integrity checks. An ignored metadata event publishes no check with
 the name of the planner or either aggregate. Small changes run on the
 planner unless Full jobs are waiting or the shard needs the pinned
 pre-rebaseline migration tree. Only that Fast shard fetches full history.
-Larger changes use up to six four-core Fast shards. Refresh the
+Fast targets 120 units of estimated work per four-core shard, capped at six
+shards. The two [initial](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49716460658)
+[checks](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49717532936)
+of #1233 carried weights of 159 and 65. The former now splits across two
+runners, while the latter still needs one. Refresh the
 [weights](../../tooling/verification/ci-plan/weights.json) with
 `pnpm check:ci weights` after a representative run, and the group tasks with
 `pnpm check:ci groups` after changing a unit test group. Workshop's and Editor's
@@ -243,15 +247,25 @@ and still runs when the artifact is restored.
 
 GitHub schedules the [Full matrix](../../tooling/verification/ci-plan/full.ts)
 as runners become available. A cold Check can run six Fast shards and up to
-13 Full jobs at once. Once the planner has assigned six Full jobs, it can
+14 Full jobs at once. Once the planner has assigned six Full jobs, it can
 pair Tavern transport with Workshop runtime and Native lint smoke with
 Character Creator to share setup. Each pair runs serially with independent
 Turbo hashes. A failed task leaves unrelated tasks runnable and fails the
 job. An isolated smoke test never installs a browser.
 
-Check installs Chromium's headless shell and the requested WebKit builds
-with their system libraries. Builds and tests that use dataset history keep
-full checkouts. The five [Wiki suites](../../e2e/fixtures/wiki-suites.ts)
+Check installs Chromium's headless shell and the requested WebKit builds.
+The [installer](../../.github/actions/check-setup/install-browsers.sh) downloads
+the pinned binaries while Playwright installs the system libraries. Once
+both finish, Playwright validates the host using the downloaded binaries.
+On #1233, downloading Chromium and FFmpeg took about four seconds in
+Capabilities and the system packages took 23 seconds. Auth also needed
+WebKit and spent about ten seconds on downloads and 49 on system packages.
+During installation on hosted VMs, apt uses the Ubuntu source and its
+signing keys from the runner image. This keeps failures in unrelated feeds
+from blocking browser jobs. The installer removes the temporary apt
+configuration on exit.
+
+Builds and tests that use dataset history keep full checkouts. The five [Wiki suites](../../e2e/fixtures/wiki-suites.ts)
 each have a job and a cache key. Verification's `test:repo-tasks` checks
 that every spec belongs to exactly one suite and that its hash includes
 the files it loads (see [browser suite inputs](#browser-suite-inputs)).
@@ -278,9 +292,13 @@ Two browsers per Wiki server leave resources for compilation and hydration.
 Full CI records Playwright traces on the first retry, keeping snapshot
 collection off the normal path through the 1,024-control keyboard test.
 Without retries the Wiki configuration retains traces on failure.
-Each job's arguments are part of its Turbo hash. Capabilities runs
-two browser suites concurrently.
-The focused Navigation cases already run in Capabilities and Workshop composition.
+Each job's arguments are part of its Turbo hash. In the
+[original Capabilities job](https://github.com/1zumIQ/abyss-of-the-dao/actions/runs/49716460658/job/153149817457),
+Editor started 199 seconds into a 356-second job. Editor & Previewer now
+starts both long suites together. Capabilities runs Registry, Notifications,
+Workshop Client, UI and Release Presentation, two at a time. Each suite keeps
+its own Turbo task, so a partial hit still runs only the misses.
+The focused Navigation cases run in Editor & Previewer and Workshop composition.
 
 Wiki cache acceptance and the three interaction and pixel checks depend on
 one local Preview compilation. They run serially on the same VM. Reproduce the interaction
@@ -357,6 +375,11 @@ Verification's `test:repo-tasks` and `test:repo-docs` read which paths exist
 and hash a digest of the path list rather than every file. The affected query
 matches changed files against task inputs, so the planner also selects them
 when the change adds, deletes or renames a path.
+Verification's runtime, probe, Wiki selection, fixture and documentation
+checks ignore changes to the CI planner, change reports, test groups and
+profiling tools. The configuration suite still hashes the workspace graph
+it imports. The task suite hashes the Full workload list, Git helper and test
+group definitions. Source, reference and import scans retain their broad inputs.
 The planner keeps the path-based DB and WASM requirements. Changes to the
 planner, Check workflow, task definitions or shared toolchain can request all
 tasks. A failed query fails planning. Daily and merge-group runs check the
