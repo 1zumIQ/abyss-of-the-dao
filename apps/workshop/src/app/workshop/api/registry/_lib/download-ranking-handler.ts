@@ -11,7 +11,8 @@ import type {
   DownloadRankingSnapshotRead,
 } from '@daoyuan/registry/server/download-rankings';
 import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
-import { workshopValidatedBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
+import { statsJsonResponse } from '@daoyuan/cache/stats-response';
+import { encodeValidatedWorkshopBrowserJson } from '@daoyuan/workshop-client/server/browser-json';
 import {
   createWorkshopProviderCacheHeaders,
 } from '#workshop/provider/cache-headers';
@@ -74,12 +75,7 @@ function publicCacheHeaders(cache: DownloadRankingSnapshotRead): Headers {
     'Cache-Control': cache.sharedMaxAgeSeconds > 0
       ? 'public, max-age=0, must-revalidate'
       : 'no-store',
-    ...createWorkshopProviderCacheHeaders(
-      cache.sharedMaxAgeSeconds > 0
-        ? `public, s-maxage=${cache.sharedMaxAgeSeconds}`
-        : 'no-store',
-      cache.cacheTag,
-    ),
+    ...createWorkshopProviderCacheHeaders('no-store'),
     'X-Daoyuan-Authority-Age': String(cache.authorityAgeSeconds),
     'X-Daoyuan-Authority-As-Of': cache.snapshot.asOf,
   });
@@ -115,15 +111,8 @@ export function createDownloadRankingHttpHandlers(options: Readonly<{
       return yield* portStep(() => respondWorkshopRoute('registry', Effect.gen(function* () {
         const { data, cache } = yield* portStep(() => read());
         const headers = publicCacheHeaders(cache);
-        if (request.method === 'HEAD') {
-          headers.set('Content-Length', '0');
-          return new Response(null, { status: 200, headers });
-        }
-        // The service validated `data`; consumers decode the Envelope.
-        return workshopValidatedBrowserJsonResponse(
-          { schemaVersion: 1, data },
-          { status: 200, headers },
-        );
+        const { json } = encodeValidatedWorkshopBrowserJson({ schemaVersion: 1, data });
+        return statsJsonResponse(request, json, headers, request.method === 'HEAD');
       }), {
         request,
         subsystem: 'registry',

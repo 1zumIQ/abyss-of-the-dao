@@ -3,7 +3,7 @@ import 'server-only';
 import * as Effect from 'effect/Effect';
 
 import { withWorkshopDb } from '@/platform/database';
-import { matchesIfNoneMatch } from '@/platform/http/if-none-match';
+import { matchesIfNoneMatch } from '@daoyuan/cache/if-none-match';
 
 import { assertDymodPublicKeyRegistryCoversPublishedKeys, type PublishedSigningKeyIdReader } from '@daoyuan/registry/server/published-key-preflight';
 import { readDymodPublicKeyRegistryDocument, type DymodPublicKeyRegistryDocument } from '@/platform/dymod-keys/public-key-registry';
