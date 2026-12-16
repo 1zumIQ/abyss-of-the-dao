@@ -25,7 +25,16 @@ const wikiSuite = (suite: string, workers: number): Workload => ({
     ...(suite === 'layout' || suite === 'routing' ? ['--fully-parallel'] : []),
   ],
 });
+const capabilities = (name: string, owners: string[]): Workload => ({
+  name,
+  tasks: owners.map((owner) => `@daoyuan/${owner}#test:e2e`),
+  browsers: 'chromium',
+  concurrency: 2,
+});
+
 export const fullWorkloads: Workload[] = [
+  // Both long suites can start immediately. Each runs two Playwright workers.
+  capabilities('Editor & Previewer', ['editor', 'previewer']),
   // Four cores leave capacity for the zones and the signed Workshop fixture.
   { ...wikiSuite('cross-zone', 3), history: true },
   // Each Wiki server serves hundreds of modules per fresh document. Keep
@@ -33,13 +42,7 @@ export const fullWorkloads: Workload[] = [
   ...['pages', 'routing', 'layout'].map((suite): Workload => ({
     ...wikiSuite(suite, 2), history: true,
   })),
-  {
-    name: 'Capabilities',
-    tasks: ['ui', 'editor', 'previewer', 'registry', 'release-presentation', 'notifications', 'workshop-client']
-      .map((owner) => `@daoyuan/${owner}#test:e2e`),
-    browsers: 'chromium',
-    concurrency: 2,
-  },
+  capabilities('Capabilities', ['registry', 'notifications', 'workshop-client', 'ui', 'release-presentation']),
   // Standalone fixtures can use all four cores without competing with a Wiki server.
   wikiSuite('fixtures', 4),
   { name: 'Workshop Cloudflare preview', tasks: ['test:e2e:cloudflare-preview:default'], browsers: 'chromium webkit' },
