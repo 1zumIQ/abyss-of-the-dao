@@ -1190,7 +1190,14 @@ async function prepareInstalledPackageUpdate(
     requestId: actualPlan.requestId,
     documents: fixtureDocumentsForPlan(fixture, actualPlan),
   }));
-  return { card, fixture, harness, initialState };
+  const select = async (
+    id: string,
+    intent: Extract<WorkerRequestPayload, { kind: 'set-package-intent' }>['intent'],
+  ) => {
+    const responses = await harness.send({ kind: 'set-package-intent', packageId: id, intent });
+    return (await commitProposalReleaseDocuments(harness, responses, (plan) => fixtureDocumentsForPlan(fixture, plan))).state;
+  };
+  return { card, fixture, harness, initialState, select };
 }
 
 async function prepareWithdrawnPackageRemoval(
@@ -1715,21 +1722,34 @@ describe('Workshop preview Worker runtime', () => {
     expect(packageIntentSelections(undone)).toEqual([]);
   });
 
+  it('allows cancelling a pinned dependency after cancelling its parent', async () => {
+    const { select } = await prepareInstalledPackageUpdate('snapshot_pinned_dependency');
+    const root = fixturePackageId(1);
+    const dependency = fixturePackageId(2);
+    const added = await select(root, { operation: 'add-unlocked' });
+    expect(added.projection.graph.nodes.find(({ ownerId }) => ownerId === dependency))
+      .toMatchObject({ canChangeMembership: false });
+
+    await select(dependency, { operation: 'pin', version: '1.0.0' });
+    const pinned = await select(root, { operation: 'clear' });
+    expect(pinned.projection.graph.nodes.find(({ ownerId }) => ownerId === dependency))
+      .toMatchObject({ hardPinned: true, canChangeMembership: true });
+
+    const cancelled = await select(dependency, { operation: 'clear' });
+    expect(cancelled.projection.packages.some(({ packageId }) => packageId === dependency)).toBe(false);
+  });
+
   it('distinguishes excluding a dependency from cancelling its manual installation', async () => {
-    const { fixture, harness } = await prepareInstalledPackageUpdate('snapshot_manual_dependency');
+    const { select, harness } = await prepareInstalledPackageUpdate('snapshot_manual_dependency');
     const dependency = fixturePackageId(2);
     const root = fixturePackageId(1);
-    const select = async (id: string, operation: 'add-unlocked' | 'remove' | 'clear') => {
-      const responses = await harness.send({ kind: 'set-package-intent', packageId: id, intent: { operation } });
-      return (await commitProposalReleaseDocuments(harness, responses, (plan) => fixtureDocumentsForPlan(fixture, plan))).state;
-    };
-    await select(dependency, 'add-unlocked');
-    await select(root, 'add-unlocked');
-    const excluded = await select(dependency, 'remove');
+    await select(dependency, { operation: 'add-unlocked' });
+    await select(root, { operation: 'add-unlocked' });
+    const excluded = await select(dependency, { operation: 'remove' });
     expect(excluded.projection.capabilities.tavernApply).toBeNull();
     expect(excluded.projection.graph.verdict).toMatchObject({ verdict: 'invalid' });
     await harness.send({ kind: 'undo' });
-    const cancelled = await select(dependency, 'clear');
+    const cancelled = await select(dependency, { operation: 'clear' });
     expect(cancelled.projection.packages).toContainEqual(expect.objectContaining({
       packageId: dependency, proposed: true, intent: null,
     }));
