@@ -374,9 +374,11 @@ Used by CD and agents to coordinate, verify, and recover Cloudflare Workers Buil
   `watchPaths` compares the trigger behind the active version with the watch
   paths derived from the Worker's workspace dependencies
   ([runtime](../../architecture/cloudflare-workers-builds-runtime.md#topology-and-triggers)):
-  `extra` rules start builds that deploy nothing new, `unwatched` rules miss
-  inputs the Worker deploys. A repository whose workspaces cannot be read
-  reports `available: false`.
+  `extra` includes start builds that deploy nothing new; derived inputs no
+  include covers (`unwatched`) and excludes that can drop a derived input's
+  files (`excluded`) miss changes the Worker deploys. Rules are compared by
+  coverage, so `packages/*` covers `packages/content/*`. A repository whose
+  workspaces cannot be read reports `available: false`.
 
   `deploy wait` succeeds when the candidate's versions carry at least `--traffic`
   percent (`active`). It also succeeds with `unchanged` when no build of the

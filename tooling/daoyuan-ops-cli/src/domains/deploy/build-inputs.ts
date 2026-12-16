@@ -5,7 +5,7 @@ import * as Effect from 'effect/Effect';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
 
-import type { WatchPaths } from './watch-paths';
+import { watches, type WatchPaths } from './watch-paths';
 
 /**
  * The build watch paths a Worker's Workers Builds trigger needs: the Worker's
@@ -111,19 +111,51 @@ export const deriveWatchPaths = Effect.fn('ops-cli.deploy.derive-watch-paths')(f
   return { includes: [...includes, ...SHARED_BUILD_INPUTS].sort(), excludes: [] };
 });
 
-/** How a trigger's watch paths differ from the derived ones, rule by rule. */
+/**
+ * How a trigger's watch paths differ from the derived ones, by coverage
+ * rather than spelling: `packages/*` covers `packages/content/*`.
+ */
 export type WatchPathDrift = Readonly<{
-  /** Derived rules the trigger lacks: a change there would not build the Worker. */
+  /** Derived includes no trigger include covers: a change there would not build the Worker. */
   unwatched: readonly string[];
-  /** Trigger rules beyond the derived ones: a change there builds the Worker for nothing it deploys. */
+  /** Trigger excludes that can match a derived include: a change there would not build the Worker either. */
+  excluded: readonly string[];
+  /** Trigger includes no derived include covers: a change there builds the Worker for nothing it deploys. */
   extra: readonly string[];
 }>;
 
+/** The rule's text before its first `*`. */
+function literalPrefix(rule: string): string {
+  const star = rule.indexOf('*');
+  return star === -1 ? rule : rule.slice(0, star);
+}
+
+/** A rule whose only wildcards end it: every path that starts with its prefix. */
+function isPrefixRule(rule: string): boolean {
+  return /^[^*]*\*+$/u.test(rule);
+}
+
+/** Whether `outer` matches every path `inner` matches; false when that cannot be shown simply. */
+function covers(outer: string, inner: string): boolean {
+  if (outer === inner) return true;
+  if (!inner.includes('*')) return watches({ includes: [outer], excludes: [] }, inner);
+  return isPrefixRule(outer) && isPrefixRule(inner) && literalPrefix(inner).startsWith(literalPrefix(outer));
+}
+
+/** Whether two rules can match a common path; true when that cannot be ruled out simply. */
+function overlaps(left: string, right: string): boolean {
+  if (!left.includes('*')) return watches({ includes: [right], excludes: [] }, left);
+  if (!right.includes('*')) return watches({ includes: [left], excludes: [] }, right);
+  if (!isPrefixRule(left) || !isPrefixRule(right)) return true;
+  const [a, b] = [literalPrefix(left), literalPrefix(right)];
+  return a.startsWith(b) || b.startsWith(a);
+}
+
 export function watchPathDrift(expected: WatchPaths, trigger: WatchPaths): WatchPathDrift {
-  const expectedRules = new Set(expected.includes);
-  const triggerRules = new Set(trigger.includes.length ? trigger.includes : ['*']);
+  const includes = trigger.includes.length ? trigger.includes : ['*'];
   return {
-    unwatched: expected.includes.filter((rule) => !triggerRules.has(rule)),
-    extra: [...triggerRules].filter((rule) => !expectedRules.has(rule)).sort(),
+    unwatched: expected.includes.filter((rule) => !includes.some((outer) => covers(outer, rule))),
+    excluded: [...trigger.excludes].filter((rule) => expected.includes.some((input) => overlaps(rule, input))).sort(),
+    extra: [...includes].filter((rule) => !expected.includes.some((outer) => covers(outer, rule))).sort(),
   };
 }

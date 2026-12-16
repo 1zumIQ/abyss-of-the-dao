@@ -15,8 +15,9 @@ import { step } from '../../kernel/step';
  * What the Worker serves now. The newest build is reported beside the
  * active versions, never in place of them: a successful build can be inactive.
  * `watchPaths` compares the trigger of the build behind the active version
- * with the paths the Worker's dependencies need: `extra` rules start builds
- * that deploy nothing new, `unwatched` ones miss changes it would deploy.
+ * with the paths the Worker's dependencies need: `extra` includes start
+ * builds that deploy nothing new; `unwatched` inputs and `excluded` rules
+ * miss changes it would deploy.
  */
 export default defineOperation(deployStatusContract, Effect.fn('ops-cli.deploy.status')(function* ({ target }, context) {
   // Targets without a Worker for `target` are skipped before the run.
@@ -41,7 +42,7 @@ export default defineOperation(deployStatusContract, Effect.fn('ops-cli.deploy.s
     Effect.map((expected) => ({
       available: true as const,
       expected: expected.includes,
-      trigger: trigger && { includes: trigger.includes, ...watchPathDrift(expected, trigger) },
+      trigger: trigger && { ...trigger, ...watchPathDrift(expected, trigger) },
     })),
     Effect.catch((error) => Effect.succeed({
       available: false as const,

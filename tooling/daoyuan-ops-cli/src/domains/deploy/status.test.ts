@@ -138,7 +138,7 @@ describe('deploy.status', () => {
       watchPaths: {
         available: true,
         expected: ['apps/wiki/*', 'packages/content/*', ...SHARED_BUILD_INPUTS].sort(),
-        trigger: { unwatched: ['packages/content/*'], extra: ['packages/*'] },
+        trigger: { unwatched: [], excluded: [], extra: ['packages/*'] },
       },
     });
   });

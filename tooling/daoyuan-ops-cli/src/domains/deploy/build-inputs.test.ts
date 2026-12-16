@@ -82,13 +82,25 @@ describe('deriveWatchPaths', () => {
 });
 
 describe('watchPathDrift', () => {
-  it('names the derived rules a trigger lacks and the rules it adds', () => {
-    const expected = { includes: ['apps/wiki/*', 'package.json', 'packages/content/*', 'tooling/workers-builds/*'], excludes: [] };
+  const expected = { includes: ['apps/wiki/*', 'package.json', 'packages/content/*', 'packages/data/*', 'tooling/workers-builds/*'], excludes: [] };
+
+  it('compares coverage, not spelling: a broader include covers a derived one and is itself extra', () => {
     expect(watchPathDrift(expected, { includes: ['apps/wiki/*', 'packages/*', 'package.json'], excludes: [] })).toEqual({
-      unwatched: ['packages/content/*', 'tooling/workers-builds/*'],
+      unwatched: ['tooling/workers-builds/*'],
+      excluded: [],
       extra: ['packages/*'],
     });
     // A trigger without includes builds for every path.
-    expect(watchPathDrift(expected, { includes: [], excludes: [] })).toMatchObject({ extra: ['*'] });
+    expect(watchPathDrift(expected, { includes: [], excludes: [] })).toEqual({ unwatched: [], excluded: [], extra: ['*'] });
+  });
+
+  it('reports excludes that drop paths of a derived input, even when every include matches', () => {
+    const trigger = { includes: expected.includes, excludes: ['docs/*', 'packages/data/generated/*', '*.md', 'package.json'] };
+    expect(watches(trigger, 'packages/data/generated/catalog/v53/index.json')).toBe(false);
+    expect(watchPathDrift(expected, trigger)).toEqual({
+      unwatched: [],
+      excluded: ['*.md', 'package.json', 'packages/data/generated/*'],
+      extra: [],
+    });
   });
 });
