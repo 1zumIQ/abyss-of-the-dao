@@ -6,7 +6,12 @@ import { buildDymodArchive } from '@daoyuan/rules/dymod-archive';
 import { createDymodTestBuild } from '@daoyuan/rules/testing/dymod-archive-fixtures';
 import { dymodManifestPayloadSourceSchemaV1, dymodManifestPayloadSourceSchemaV2, type DymodManifestWire } from '@daoyuan/domain/dymod/manifest-wire';
 import { readVerifiedPublicationArtifact } from '@daoyuan/publication/server/verified-build-content';
-import { createEd25519DymodManifestVerifier } from '@daoyuan/domain/dymod/signing';
+import { createEd25519DymodManifestSigner, createEd25519DymodManifestVerifier } from '@daoyuan/domain/dymod/signing';
+import { compileDymodContent } from '@daoyuan/domain/dymod/compiler';
+import { writeDymodArchiveContainer } from '@daoyuan/domain/dymod/archive';
+import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
+import { submissionContentDataSchema } from '@daoyuan/domain/submission/content';
+import type { PublicationArtifactContent } from '@daoyuan/publication/server/verified-build-content';
 
 function evidence(manifest: DymodManifestWire, bytes: Uint8Array) {
   const text = requireCanonicalJson(manifest);
@@ -20,7 +25,71 @@ function evidence(manifest: DymodManifestWire, bytes: Uint8Array) {
   };
 }
 
+/** The native body of an added entry. */
+function addedContent(entry: PublicationArtifactContent['entries'][string] | undefined) {
+  if (entry?.operation !== 'add') throw new Error('Expected an added entry');
+  return entry.content;
+}
+
+/**
+ * Compiles, signs and writes an entry-content 4 artifact with one addition
+ * and one replacement of a built-in entry, without the Rules closure.
+ */
+async function replacementArtifact() {
+  const additionId = 'entry_01890d57-02d8-7cc1-98a1-123456789b01';
+  const replacementId = 'entry_01890d57-02d8-7cc1-98a1-123456789b02';
+  const target = { packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.snow_mountain' };
+  const patch = [{ op: 'replace', path: '/worldbook/content', value: 'Snow falls on the mountain.' }];
+  const publisherId = `pub_v1_${'a'.repeat(32)}`;
+  const compiled = compileDymodContent({
+    submissionContent: submissionContentDataSchema.parse({
+      contentVersion: 4,
+      package: { type: 'mod', id: `mod:${publisherId}.snow`, name: `${publisherId}.snow`, version: '1.0.0', displayName: 'Snow', publisherId },
+      summary: 'Snow package',
+      tags: ['story'],
+      dependencies: { 'daoyuan.core': '^5.2.0' },
+      conflicts: {},
+      openingPresets: {},
+      entries: {
+        [additionId]: { type: 'worldbook', operation: 'add', content: { displayName: 'Snow', worldbook: createDymodTestWorldbook(), images: [] } },
+        [replacementId]: { type: 'worldbook', operation: 'replace', target, patch },
+      },
+      ordering: { worldbookOrder: [additionId], regexOrder: [], styleOrder: [], openingPresetOrder: [], scriptOrder: [] },
+      readme: null,
+      styles: {},
+      assets: {},
+    }),
+    verifiedPublicBlobs: [],
+  });
+  const { privateKey, publicKey } = generateKeyPairSync('ed25519');
+  const keyId = 'workshop-preview-2026-01';
+  const manifest = createEd25519DymodManifestSigner({ trustDomain: 'preview', keyId, privateKey }).sign({
+    schemaVersion: compiled.manifestVersion,
+    payload: {
+      ...compiled.manifestPayloadSource,
+      files: compiled.files.map(({ path, bytes }) => ({
+        path, sha256: createHash('sha256').update(bytes).digest('hex'), byteLength: bytes.byteLength,
+      })),
+    },
+  } as Parameters<ReturnType<typeof createEd25519DymodManifestSigner>['sign']>[0]);
+  const bytes = await writeDymodArchiveContainer([
+    { path: 'manifest.json', bytes: new TextEncoder().encode(requireCanonicalJson(manifest)) },
+    ...compiled.files.map(({ path, bytes: body }) => ({ path, bytes: body })),
+  ]);
+  const verifier = createEd25519DymodManifestVerifier({ trustDomain: 'preview', keyIds: [keyId], getPublicKey: () => publicKey });
+  return { additionId, replacementId, target, patch, manifest, bytes, verifier };
+}
+
 describe('verified publication build content', () => {
+  it('reads a replacement as its signed target and patch beside an addition', async () => {
+    const artifact = await replacementArtifact();
+    const content = readVerifiedPublicationArtifact(artifact.bytes, evidence(artifact.manifest, artifact.bytes), artifact.verifier);
+    expect(content.entries[artifact.replacementId]).toEqual({
+      type: 'worldbook', operation: 'replace', target: artifact.target, patch: artifact.patch,
+    });
+    expect(content.entries[artifact.additionId]).toMatchObject({ type: 'worldbook', operation: 'add', defaultEnabled: true });
+  });
+
   it('reads the original signed files without compiling the source again', async () => {
     const fixture = createDymodTestBuild({ assetCount: 1 });
     const built = await buildDymodArchive(fixture.input, fixture.options);
@@ -28,7 +97,7 @@ describe('verified publication build content', () => {
     const content = readVerifiedPublicationArtifact(bytes, evidence(built.manifest, bytes), fixture.options.signatureVerifier);
     expect(Object.keys(content.entries)).toEqual(Object.keys(built.manifest.payload.entries));
     const file = fixture.input.files.find(file => file.path.startsWith('worldbooks/'))!;
-    expect(Object.values(content.entries)[0]!.content).toEqual(JSON.parse(new TextDecoder().decode(file.bytes)));
+    expect(addedContent(Object.values(content.entries)[0])).toEqual(JSON.parse(new TextDecoder().decode(file.bytes)));
     expect(content.readme).toContain(fixture.input.manifestPayloadSource.blobs[0]!.url);
   });
 
@@ -43,7 +112,7 @@ describe('verified publication build content', () => {
     const bytes = built.artifactBytes;
     const content = readVerifiedPublicationArtifact(bytes, evidence(built.manifest, bytes), fixture.options.signatureVerifier);
     expect(Object.keys(content.entries)).toEqual(Object.keys(built.manifest.payload.entries));
-    expect(Object.values(content.entries)[0]!.content).toEqual(
+    expect(addedContent(Object.values(content.entries)[0])).toEqual(
       JSON.parse(new TextDecoder().decode(fixture.input.files[0]!.bytes)),
     );
     expect(built.manifest.schemaVersion).toBe(version);

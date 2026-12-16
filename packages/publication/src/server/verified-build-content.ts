@@ -5,7 +5,8 @@ import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import { createHash } from 'node:crypto';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { inspectDymodRawZipProfile } from '@daoyuan/domain/dymod/archive-profile';
-import { dymodEntryDocumentSchema } from '@daoyuan/domain/dymod/manifest-wire';
+import { dymodEntryDocumentSchema, dymodReplacementDocumentSchema } from '@daoyuan/domain/dymod/manifest-wire';
+import { isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
 import type { DymodManifestVerifier } from '@daoyuan/domain/dymod/signing';
 import { normalizedTextSchema } from '@daoyuan/schema/text';
 import type { CompiledDymodContent } from '@daoyuan/domain/dymod/compiler';
@@ -66,11 +67,25 @@ export function readVerifiedPublicationArtifact(
       const text = decode(file);
       const indexed = entryByPath.get(file.path);
       if (indexed !== undefined) {
-        const content = dymodEntryDocumentSchema(indexed.entry.type, 'contentVersion' in manifest.payload ? manifest.payload.contentVersion : 1).parse(JSON.parse(text));
+        const { entry } = indexed;
+        if (isWorkshopReplacementEntry(entry)) {
+          // A replacement's signed document is its target and ordered patch.
+          const document = dymodReplacementDocumentSchema.parse(JSON.parse(text));
+          if (requireCanonicalJson(document) !== text) throw new PublicationArtifactInputError();
+          entries[indexed.entryId] = {
+            type: entry.type,
+            operation: 'replace',
+            target: document.target,
+            patch: document.patch,
+          };
+          continue;
+        }
+        const content = dymodEntryDocumentSchema(entry.type, 'contentVersion' in manifest.payload ? manifest.payload.contentVersion : 1).parse(JSON.parse(text));
         if (requireCanonicalJson(content) !== text) throw new PublicationArtifactInputError();
         entries[indexed.entryId] = {
-          type: indexed.entry.type,
-          defaultEnabled: indexed.entry.defaultEnabled,
+          type: entry.type,
+          operation: 'add',
+          defaultEnabled: entry.defaultEnabled,
           content,
         };
       } else if (file.path === 'README.md') {

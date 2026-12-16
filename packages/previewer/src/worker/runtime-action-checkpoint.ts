@@ -20,8 +20,14 @@ import type {
   LocalSnapshotV1,
 } from '@daoyuan/previewer/domain/local-snapshot';
 import type {
+  LocalPreviewCoreReplacementSource,
+  LocalPreviewReplacementAnalysis,
+} from '@daoyuan/previewer/domain/replacements';
+import type {
   LocalPreviewProjectionV1,
 } from '@daoyuan/previewer/view-model';
+
+import type { WorkshopPreviewReplacementView } from './runtime-replacements';
 
 import {
   type WorkshopPreviewPackageIntentCheckpoint,
@@ -49,10 +55,33 @@ type WorkshopPreviewPackageContentUndo = Readonly<{
   previousPackageContent: LocalPreviewPackageContentStateV1;
 }>;
 
+/** Restore intents are undone like switch edits; nothing else changes with them. */
+type WorkshopPreviewReplacementRestoreUndo = Readonly<{
+  kind: 'replacement-restore';
+  previousRestores: ReadonlySet<string>;
+}>;
+
 export type WorkshopPreviewWorkerUndo =
   | WorkshopPreviewProposalUndo
   | WorkshopPreviewDirectIntentUndo
-  | WorkshopPreviewPackageContentUndo;
+  | WorkshopPreviewPackageContentUndo
+  | WorkshopPreviewReplacementRestoreUndo;
+
+/**
+ * The Worker's replacement state: the card as owner of built-in targets, the
+ * installed analysis, and the targets the player asked to restore, by key.
+ */
+export type WorkshopPreviewReplacementSession = Readonly<{
+  core: LocalPreviewCoreReplacementSource | null;
+  installed: LocalPreviewReplacementAnalysis | null;
+  restores: ReadonlySet<string>;
+}>;
+
+export const EMPTY_WORKSHOP_PREVIEW_REPLACEMENT_SESSION: WorkshopPreviewReplacementSession = Object.freeze({
+  core: null,
+  installed: null,
+  restores: Object.freeze(new Set<string>()),
+});
 
 export type WorkshopPreviewWorkerActionCheckpoint = Readonly<{
   sessionEpoch: number;
@@ -71,6 +100,8 @@ export type WorkshopPreviewWorkerActionCheckpoint = Readonly<{
   packageIntentState: WorkshopPreviewPackageIntentCheckpoint;
   undo: readonly WorkshopPreviewWorkerUndo[];
   actualReleases: readonly (readonly [string, string])[];
+  replacements: WorkshopPreviewReplacementSession;
+  replacementView: WorkshopPreviewReplacementView | null;
   lastStableProjection: LocalPreviewProjectionV1;
 }>;
 
@@ -89,6 +120,8 @@ type WorkshopPreviewWorkerCheckpointSource = Readonly<{
   packageIntents: WorkshopPreviewPackageIntentCoordinator;
   undo: readonly WorkshopPreviewWorkerUndo[];
   actualReleases: ReadonlyMap<string, string>;
+  replacements: WorkshopPreviewReplacementSession;
+  replacementView: WorkshopPreviewReplacementView | null;
   lastStableProjection: LocalPreviewProjectionV1;
 }>;
 
@@ -110,6 +143,8 @@ export function createWorkshopPreviewWorkerActionCheckpoint(
     packageIntentState: source.packageIntents.capture(),
     undo: Object.freeze([...source.undo]),
     actualReleases: Object.freeze([...source.actualReleases]),
+    replacements: source.replacements,
+    replacementView: source.replacementView,
     lastStableProjection: source.lastStableProjection,
   });
 }

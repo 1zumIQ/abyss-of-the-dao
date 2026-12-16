@@ -20,8 +20,7 @@ import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   installableWorkshopEntryKindSchemaAt,
 } from '@daoyuan/domain/entry-content';
-import { workshopEntryLabel, workshopInstallableEntries, type WorkshopInstallableEntry } from '@daoyuan/domain/entry-content/facts';
-import type { ReleaseDocumentEntry as SignedReleaseEntry } from '@daoyuan/domain/registry/release-document';
+import { workshopEntryLabel } from '@daoyuan/domain/entry-content/facts';
 
 import { deepFreezeLocalPreviewValue } from './actual-state';
 import {
@@ -41,6 +40,10 @@ import type {
 } from './local-snapshot';
 import type { HydratedReleaseDocumentV1 } from './release-document-closure';
 import {
+  localPreviewInstallableAddedEntriesV1,
+  type LocalPreviewInstallableAddedEntryV1,
+} from './release-entries';
+import {
   projectWorkshopTavernObservableToCompatibilityContentV1,
 } from './tavern-content-compatibility';
 import {
@@ -54,8 +57,9 @@ import {
   type PreviewerEntryBody,
 } from './kinds';
 
-// Package content is installation content: only entries the host installs.
-type ReleaseDocumentEntry = WorkshopInstallableEntry<SignedReleaseEntry>;
+// Package content is installation content: only the physical entries the
+// host installs, which a release adds.
+type ReleaseDocumentEntry = LocalPreviewInstallableAddedEntryV1;
 
 type LocalPreviewPackageControlledContentV1 = Readonly<{
   kind: ReleaseDocumentEntry['type'];
@@ -771,6 +775,13 @@ export function createLocalPreviewPackageContentStateV1(input: Readonly<{
   snapshot: LocalSnapshotV1;
   recognition: InstalledPackageReleaseRecognitionV1;
   release: HydratedReleaseDocumentV1;
+  /**
+   * The expected content of this release's entries that installed or
+   * proposed packages patch in place, by entry ID. Such an entry is compared
+   * with, and restored to, that merged content rather than its signed body:
+   * a valid combination of patches is never a local edit.
+   */
+  expectedContent?: ReadonlyMap<string, unknown>;
 }>): LocalPreviewPackageContentStateV1 {
   if (
     input.recognition.status !== 'available'
@@ -798,13 +809,15 @@ export function createLocalPreviewPackageContentStateV1(input: Readonly<{
     input.snapshot,
     input.recognition,
   );
-  const entries = workshopInstallableEntries(document.entries)
+  const entries = localPreviewInstallableAddedEntriesV1(document.entries)
     .sort(([left], [right]) => compareUtf16CodeUnits(left, right))
     .map(([entryId, definition]) => createEntryState(
       input.snapshot,
       claims,
       entryId,
-      definition,
+      input.expectedContent?.has(entryId)
+        ? { ...definition, content: input.expectedContent.get(entryId) } as ReleaseDocumentEntry
+        : definition,
     ))
     .map((entry) => (
       unrecorded.has(entry.entryId) ? restoreEntryOriginal(entry) : entry

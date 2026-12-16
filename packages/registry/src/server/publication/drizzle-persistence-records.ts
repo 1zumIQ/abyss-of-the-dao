@@ -17,11 +17,10 @@ import { z } from 'zod';
 
 import {
   registrySnapshotPublicationSourceCodec,
-  type RegistrySnapshotPublicationSourceDataV5,
-  type RegistrySnapshotPublicationSourceEnvelopeV5,
+  type RegistrySnapshotPublicationSourceEnvelopeV6,
   type RegistrySnapshotPublicationSourceReadData,
 } from '@daoyuan/registry/domain/snapshot-publication';
-import { cardComponentIdSchema } from '@daoyuan/domain/card-manifest';
+import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import {
@@ -241,8 +240,8 @@ function canonicalHash(value: unknown): string {
 }
 
 export function normalizeSource(input: unknown): Readonly<{
-  envelope: RegistrySnapshotPublicationSourceEnvelopeV5;
-  source: RegistrySnapshotPublicationSourceDataV5;
+  envelope: RegistrySnapshotPublicationSourceEnvelopeV6;
+  source: RegistrySnapshotPublicationSourceReadData;
   hash: string;
 }> {
   try {
@@ -967,6 +966,13 @@ export function sourcePackageId(
   }
 }
 
+/**
+ * The packages a published release's signed relations name, whose rows the
+ * request locks. Only signed package IDs count, as the finalized publication
+ * recorded them: `daoyuan.core` and the card components of historical
+ * relations own no package row, even where resolution reads a component
+ * dependency as the official character-pool DLC.
+ */
 export function releasePackageRelationIds(
   source: RegistrySnapshotPublicationSourceReadData,
 ): readonly string[] {
@@ -974,6 +980,6 @@ export function releasePackageRelationIds(
   return Object.freeze([...new Set([
     ...Object.keys(source.release.dependencies),
     ...Object.keys(source.release.conflicts),
-  ].filter((targetId) => !cardComponentIdSchema.safeParse(targetId).success))]
+  ].filter((targetId) => workshopPackageTypeOf(targetId) !== undefined))]
     .sort(compareBinaryText));
 }

@@ -16,9 +16,9 @@ import {
   workshopAuthoringEditorReadModelSchemaV1,
   workshopAuthoringEditorRelationsSchemaV1,
   workshopAuthoringEntryListCodec,
-  workshopAuthoringEntryListSchemaV2,
+  workshopAuthoringEntryListSchemaV3,
   workshopAuthoringEntryReadModelCodec,
-  workshopAuthoringEntryReadModelSchemaV3,
+  workshopAuthoringEntryReadModelSchemaV4,
   workshopAuthoringReadmeReadModelSchemaV1,
   workshopAuthoringStyleListSchemaV1,
   workshopAuthoringStyleReadModelSchemaV1,
@@ -125,12 +125,12 @@ const transportRoots = [
   ],
   [
     'entry list',
-    workshopAuthoringEntryListSchemaV2,
+    workshopAuthoringEntryListSchemaV3,
     { draftId, revision: 7, contentVersion: dymodTestContentVersion, entries: [] },
   ],
   [
     'entry detail',
-    workshopAuthoringEntryReadModelSchemaV3,
+    workshopAuthoringEntryReadModelSchemaV4,
     { draftId, revision: 7, contentVersion: dymodTestContentVersion, entryId, entry },
   ],
   [
@@ -240,7 +240,7 @@ describe('Workshop authoring entry HTTP lineage', () => {
       draftId,
       revision: 4,
       contentVersion: dymodTestContentVersion,
-      entries: [{ entryId, label: 'Round counter', order: 0, type: 'script', localId: null }],
+      entries: [{ entryId, label: 'Round counter', order: 0, type: 'script', operation: 'add', localId: null }],
     };
     const read = {
       draftId,
@@ -249,6 +249,7 @@ describe('Workshop authoring entry HTTP lineage', () => {
       entryId,
       entry: {
         type: 'script',
+        operation: 'add',
         name: 'Round counter',
         enabled: false,
         source: {
@@ -259,24 +260,25 @@ describe('Workshop authoring entry HTTP lineage', () => {
         },
       },
     };
-    expect(workshopAuthoringEntryListCodec.decode({ schemaVersion: 2, data: list }).data).toEqual(list);
-    expect(workshopAuthoringEntryReadModelCodec.decode({ schemaVersion: 3, data: read }).data).toEqual(read);
-    for (const schemaVersion of [1, 3]) {
+    expect(workshopAuthoringEntryListCodec.decode({ schemaVersion: 3, data: list }).data).toEqual(list);
+    expect(workshopAuthoringEntryReadModelCodec.decode({ schemaVersion: 4, data: read }).data).toEqual(read);
+    // V2 lists and V3 reads carried entry-content 2 and 3 entries without operations; open pages refresh.
+    for (const schemaVersion of [1, 2, 4]) {
       expect(workshopAuthoringEntryListCodec.safeDecode({ schemaVersion, data: list }).success).toBe(false);
     }
-    for (const schemaVersion of [1, 2, 4]) {
+    for (const schemaVersion of [1, 2, 3, 5]) {
       expect(workshopAuthoringEntryReadModelCodec.safeDecode({ schemaVersion, data: read }).success).toBe(false);
     }
-    for (const contentVersion of [1, 4]) {
+    for (const contentVersion of [1, 2, 3, 5]) {
       expect(workshopAuthoringEntryListCodec.safeDecode({
-        schemaVersion: 2, data: { ...list, contentVersion },
+        schemaVersion: 3, data: { ...list, contentVersion },
       }).success).toBe(false);
       expect(workshopAuthoringEntryReadModelCodec.safeDecode({
-        schemaVersion: 3, data: { ...read, contentVersion },
+        schemaVersion: 4, data: { ...read, contentVersion },
       }).success).toBe(false);
     }
     expect(workshopAuthoringEntryListCodec.safeDecode({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: { ...list, entries: [{ ...list.entries[0], localId: 'f47ac10b-58cc-4372-a567-0e02b2c3d479' }] },
     }).success).toBe(false);
   });

@@ -27,6 +27,7 @@ export function EntityFields({
   onUploadImage,
   flush,
   worldbookFieldsRef,
+  identityLocked = false,
 }: EditorEntryFormProps<WorkshopEntityEntryKind> & Readonly<{ character: boolean }>) {
   const translateCopy = useTranslations(messages);
   return (
@@ -45,9 +46,9 @@ export function EntityFields({
           id={`${idPrefix}-display-name`}
           value={entry.content.displayName}
           {...codePointLimit(IMAGE_NAME_MAX_LENGTH)}
-          disabled={!editable}
+          disabled={!editable || identityLocked}
           onBlur={() => {
-            if (!editable) return;
+            if (!editable || identityLocked) return;
             const next = withDerivedEntryFields(entry);
             if (next !== entry) update(next);
           }}
@@ -97,6 +98,7 @@ export function EntityFields({
           idPrefix={`${idPrefix}-worldbook`}
           content={entry.content.worldbook}
           disabled={!editable}
+          commentLocked={identityLocked}
           onChange={(worldbook) => update({ ...entry, content: { ...entry.content, worldbook } })}
         />
       </section>

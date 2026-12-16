@@ -1,5 +1,5 @@
-import { workshopInstallableEntries } from '@daoyuan/domain/entry-content/facts';
 import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
+import { DAOYUAN_CORE_ID } from '@daoyuan/domain/entry-patch';
 import { registryReleaseRuntimeEntryCount } from '@daoyuan/domain/registry/snapshot';
 import type { LocalPreviewActualStateV1 } from '@daoyuan/previewer/domain/actual-state';
 import type { LocalCardManifestBindingV1 } from '@daoyuan/previewer/domain/card-manifest-binding';
@@ -30,6 +30,14 @@ import {
   hydratedReleaseDocumentClosuresEquivalentV1,
   type HydratedReleaseDocumentClosureV1,
 } from '@daoyuan/previewer/domain/release-document-closure';
+import { localPreviewInstallableAddedEntriesV1 } from '@daoyuan/previewer/domain/release-entries';
+import {
+  analyzeLocalPreviewReplacements,
+  localPreviewReplacementEffectiveDefaults,
+  localPreviewReplacementTargetKey,
+  type LocalPreviewCoreReplacementSource,
+  type LocalPreviewReplacementAnalysis,
+} from '@daoyuan/previewer/domain/replacements';
 
 import type {
   WorkshopPreviewPackageIntentDirection,
@@ -381,9 +389,16 @@ export function createWorkshopPreviewPendingProposalCommit(
   });
 }
 
+/**
+ * The selected releases' physical entries with their effective defaults: a
+ * release adds only its additions (a replacement owns no entry or switch), and
+ * an entry's default is its published one unless a selected patch changes it.
+ * Built-in entries whose default a selected patch changes are listed apart.
+ */
 function releaseDefaultsForClosure(
   selections: readonly LocalPreviewResolvedPackageSelectionV1[],
   closure: HydratedReleaseDocumentClosureV1,
+  core: LocalPreviewCoreReplacementSource | null,
 ): LocalPreviewReleaseDefaultsResultV1 {
   if (closure.status !== 'complete') {
     return {
@@ -395,27 +410,46 @@ function releaseDefaultsForClosure(
   const documents = new Map(closure.releases.map((release) => (
     [localPreviewPackageContentKeyV1(release.packageId, release.version), release] as const
   )));
-  const releases = selections.map((selection) => {
+  const selected = selections.map((selection) => {
     const release = documents.get(localPreviewPackageContentKeyV1(
       selection.packageId,
       selection.version,
     ));
     if (!release) throw new PackageSelectionError();
-    return {
-      packageId: selection.packageId,
-      packageType: selection.packageType,
-      version: selection.version,
-      artifactSha256: selection.artifactSha256,
-      entries: workshopInstallableEntries(release.document.entries).map(
-        ([entryId, entry]) => ({
-          entryId,
-          kind: entry.type,
-          defaultEnabled: entry.defaultEnabled,
-        }),
-      ),
-    };
+    return { selection, document: release.document };
   });
-  return { status: 'complete', releases };
+  const effective = localPreviewReplacementEffectiveDefaults(analyzeLocalPreviewReplacements({
+    core,
+    releases: selected.map(({ selection, document }) => ({
+      packageId: selection.packageId,
+      version: selection.version,
+      document,
+    })),
+  }));
+  const releases = selected.map(({ selection, document }) => ({
+    packageId: selection.packageId,
+    packageType: selection.packageType,
+    version: selection.version,
+    artifactSha256: selection.artifactSha256,
+    entries: localPreviewInstallableAddedEntriesV1(document.entries).map(
+      ([entryId, entry]) => ({
+        entryId,
+        kind: entry.type,
+        defaultEnabled: effective.get(localPreviewReplacementTargetKey({
+          packageId: selection.packageId,
+          entryId,
+        })) ?? entry.defaultEnabled,
+      }),
+    ),
+  }));
+  const coreDefaults = (core?.entries ?? []).flatMap(({ entryId }) => {
+    const defaultEnabled = effective.get(localPreviewReplacementTargetKey({
+      packageId: DAOYUAN_CORE_ID,
+      entryId,
+    }));
+    return defaultEnabled === undefined ? [] : [{ entryId, defaultEnabled }];
+  });
+  return { status: 'complete', releases, coreDefaults };
 }
 
 /**
@@ -431,6 +465,8 @@ export function commitWorkshopPreviewProposalAction(
     recognition: InstalledPackageRecognitionV1 | null;
     evidenceClosure: HydratedReleaseDocumentClosureV1 | null;
     actualReleases: ReadonlyMap<string, string>;
+    core: LocalPreviewCoreReplacementSource | null;
+    installedReplacements: LocalPreviewReplacementAnalysis | null;
   }>,
   target: Readonly<{
     packageContent: Map<string, LocalPreviewPackageContentStateV1>;
@@ -447,6 +483,7 @@ export function commitWorkshopPreviewProposalAction(
       : releaseDefaultsForClosure(
           pending.prepared.result.packages,
           hydratedTargetEvidence,
+          session.core,
         )
     : null;
   let proposalState = commitPreparedLocalPreviewProposalActionV1(
@@ -473,6 +510,7 @@ export function commitWorkshopPreviewProposalAction(
     snapshot: session.snapshot,
     recognition: session.recognition,
     evidenceClosure,
+    installedReplacements: session.installedReplacements,
   });
   synchronizePackageContentFromProposal(target.packageContent, proposalState);
   // Undo stacks record only commits that changed visible state: a

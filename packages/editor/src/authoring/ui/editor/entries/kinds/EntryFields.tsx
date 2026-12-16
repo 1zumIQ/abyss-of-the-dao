@@ -509,6 +509,8 @@ export interface WorldbookFieldsProps {
   content: WorldbookDraft;
   variant?: WorkshopAuthoringMode;
   disabled: boolean;
+  /** The lookup comment identifies a replaced entry, so it stays the original's. */
+  commentLocked?: boolean;
   idPrefix: string;
   onChange: (content: WorldbookDraft) => void;
 }
@@ -527,6 +529,7 @@ export const WorldbookFields = forwardRef<
   variant = 'full',
   content,
   disabled,
+  commentLocked = false,
   idPrefix,
   onChange,
 }, ref) {
@@ -590,7 +593,7 @@ export const WorldbookFields = forwardRef<
       </div>
       {variant === 'full' ? <Field>
         <FieldLabel htmlFor={`${idPrefix}-comment`}>{translateCopy("worldbookfields.entryNameNote")}</FieldLabel>
-        <Input id={`${idPrefix}-comment`} value={content.comment} {...codePointLimit(WORKSHOP_CONTENT_NAME_MAX_LENGTH)} disabled={disabled} onChange={(event) => onChange({ ...content, comment: event.currentTarget.value })} />
+        <Input id={`${idPrefix}-comment`} value={content.comment} {...codePointLimit(WORKSHOP_CONTENT_NAME_MAX_LENGTH)} disabled={disabled || commentLocked} onChange={(event) => onChange({ ...content, comment: event.currentTarget.value })} />
       </Field> : null}
       <Field>
         <div className="c-entries-field-label-row c-entries-markdown__head">

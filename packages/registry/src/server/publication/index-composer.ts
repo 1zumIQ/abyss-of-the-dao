@@ -4,7 +4,7 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import semver from 'semver';
 import { z } from 'zod';
 
-import { cardManifestDataSchemaV1, type CardManifestDataV1 } from '@daoyuan/domain/card-manifest';
+import { publishedCardManifestSchema, type PublishedCardManifest } from '@daoyuan/domain/card-manifest';
 import { workshopEntryKindsAt } from '@daoyuan/domain/entry-content';
 import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import {
@@ -147,9 +147,9 @@ function fail(
 
 function parseBootstrapCardManifests(
   inputs: readonly unknown[],
-): readonly CardManifestDataV1[] {
+): readonly PublishedCardManifest[] {
   return Object.freeze(inputs
-    .map((input) => cardManifestDataSchemaV1.parse(input))
+    .map((input) => publishedCardManifestSchema.parse(input))
     .sort((left, right) => semver.compare(left.coreVersion, right.coreVersion)));
 }
 
@@ -314,7 +314,7 @@ function overlayReleasePublished(
 
 function overlayCardManifests(
   previous: RegistryIndex,
-  cardManifests: readonly CardManifestDataV1[],
+  cardManifests: readonly PublishedCardManifest[],
 ): RegistryIndex {
   return {
     ...previous,
@@ -532,7 +532,7 @@ const verifyComposedIndex = Effect.fn('registry.publication.verify-composed-inde
  * Index v1-v3 releases are entry-content 1 and are not down-level
  * registrations, so their frozen-plan candidates drop the tag and the zero
  * counts of later kinds here; a later tag or a counted later kind is kept and
- * cannot match any historical identity. Compact v4/v5/v6 candidates use the
+ * cannot match any historical identity. Compact v4–v7 candidates use the
  * registered Index projections instead.
  */
 function asEntryContentV1Index(index: RegistryIndex) {
@@ -673,6 +673,7 @@ export function composeRegistryIndexPublicationV1(
       candidates.push(
         () => encodeRegistryIndexWireAt(4, current),
         () => encodeRegistryIndexWireAt(5, current),
+        () => encodeRegistryIndexWireAt(6, current),
         () => encodeRegistryIndexWireAt(RegistryIndexSchemaVersion, current),
       );
       const causes: unknown[] = [];

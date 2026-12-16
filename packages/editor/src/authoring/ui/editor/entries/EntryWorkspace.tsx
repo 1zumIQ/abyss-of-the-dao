@@ -15,7 +15,7 @@ import { cn } from '@daoyuan/ui/cn';
 import { Field, FieldLabel } from '@daoyuan/ui/field';
 import { Input } from '@daoyuan/ui/input';
 import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
-import { Import, ListChecks, Trash2 } from 'lucide-react';
+import { FilePenLine, Import, ListChecks, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import type {
@@ -65,10 +65,12 @@ import {
 import { useEntryImageUpload } from './use-entry-image-upload';
 import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
 import { EntryEditor } from './EntryEditor';
+import { ReplacementPickerDialog, type ReplacementPick } from './ReplacementPickerDialog';
+import { createReplacement } from '../../api/replacements';
 import { editorEntryForm, entryOrderGroupTitle, entryTypeLabel } from './kinds';
 import { importTavernEntries, type TavernImportFailure } from './entry-import';
 import { isWorkshopEntryResourceKind } from '@daoyuan/domain/entry-content/resource';
-import { EntryOrderGroup, entrySelectionControlId, type EntryListItem } from './EntryOrderGroup';
+import { EntryOrderGroup, entryListLabel, entrySelectionControlId, type EntryListItem } from './EntryOrderGroup';
 import {
   TavernJsonImportDialog,
   type TavernJsonImportCommitInput,
@@ -120,8 +122,14 @@ function byOrdering<Value>(value: (key: WorkshopEntryOrderingKey) => Value): Ent
   return Object.fromEntries(WORKSHOP_ENTRY_ORDERING_KEYS.map((key) => [key, value(key)])) as EntryOrderings<Value>;
 }
 
+/** The additions of one ordering; a replacement has no ordering slot. */
 function entriesOf(entries: readonly EntryListItem[], key: WorkshopEntryOrderingKey): EntryListItem[] {
-  return entries.filter((entry) => workshopEntryOrderingKey(entry.type) === key);
+  return entries.filter((entry) => entry.operation === 'add' && workshopEntryOrderingKey(entry.type) === key);
+}
+
+/** Replacements, after the ordered entries by entry ID as the server lists them. */
+function replacementsOf(entries: readonly EntryListItem[]): EntryListItem[] {
+  return entries.filter((entry) => entry.operation === 'replace');
 }
 
 function entryCollectionValue(entries: readonly EntryListItem[]): EntryCollectionValue {
@@ -179,6 +187,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   useDraftWebMcpStructuralAnchor('entries');
   useAutosave(listController);
   const [selected, setSelected] = useState(initialEntry);
+  const [initialOwnerVersion, setInitialOwnerVersion] = useState<string>();
   const [loading, setLoading] = useState(false);
   // Section links are plain routes, so the browser's filters are remembered per draft for the page's life.
   const [browserFilters, setBrowserFilters] = useRememberedState<Readonly<{ type: 'all' | EntryType; query: string }>>(
@@ -203,6 +212,8 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   const [closingRecursion, setClosingRecursion] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [replaceOpen, setReplaceOpen] = useState(false);
+  const [creatingReplacement, setCreatingReplacement] = useState(false);
   const [entryListStale, setEntryListStale] = useState(false);
   const [entryCollectionMutationPending, setEntryCollectionMutationPending] = useState(false);
   const [batchSelection, setBatchSelection] = useState<ReadonlySet<string> | null>(null);
@@ -222,10 +233,12 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     const normalizedQuery = query.toLocaleLowerCase('zh-CN');
     return entries.filter((entry) => (
       (filter === 'all' || entry.type === filter)
-      && entry.label.toLocaleLowerCase('zh-CN').includes(normalizedQuery)
+      && entryListLabel(entry).toLocaleLowerCase('zh-CN').includes(normalizedQuery)
     ));
   }, [entries, filter, query]);
   const visibleByOrder = useMemo(() => byOrdering((key) => entriesOf(visibleEntries, key)), [visibleEntries]);
+  const allReplacements = useMemo(() => replacementsOf(entries), [entries]);
+  const visibleReplacements = useMemo(() => replacementsOf(visibleEntries), [visibleEntries]);
   const visibleEntriesRef = useRef(visibleEntries);
   const mutationEntriesRef = useRef<typeof visibleEntries | null>(null);
   useLayoutEffect(() => {
@@ -335,7 +348,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     if (snapshot && snapshot.generation !== snapshot.savedGeneration) yield* awaitPort(coordinator.flush(sectionId));
   })), [coordinator, selected]);
 
-  function selectEntry(entryId: string) {
+  function selectEntry(entryId: string, ownerVersion?: string) {
     return runPromise(Effect.gen(function* () {
       if (entryId === selected?.entryId) {
         document.getElementById('entry-editor-title')?.focus({ preventScroll: true });
@@ -363,6 +376,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
           nextEntry.revision >= revisionBeforeRead
           && nextEntry.revision < coordinator.getSnapshot().revision
         );
+        setInitialOwnerVersion(ownerVersion);
         setSelected(nextEntry);
         replaceEntryUrlParam(entryId);
         window.requestAnimationFrame(() => {
@@ -418,6 +432,39 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
           setCreating(false);
         })),
       );
+    }));
+  }
+
+  /**
+   * Adds a replacement of the chosen entry with no changes yet; its editor
+   * opens the exact original, where the author's edits become its patch.
+   */
+  function createReplacementEntry(pick: ReplacementPick): Promise<void> {
+    return runPromise(Effect.gen(function* () {
+      if (creatingReplacement || orderingDisabled) return;
+      setMessage(null);
+      setNotice(null);
+      setCreatingReplacement(true);
+      yield* Effect.gen(function* () {
+        yield* awaitPort(flushSelected());
+        let createdId = '';
+        yield* awaitPort(listController.structural('create_draft_replacement', (expectedRevision) => runPromise(Effect.gen(function* () {
+          const created = yield* awaitPort(createReplacement({
+            draftId: initialList.draftId,
+            expectedRevision,
+            type: pick.type,
+            target: pick.target,
+            ownerVersion: pick.ownerVersion,
+            patch: [],
+          }));
+          createdId = created.entryId;
+          return created;
+        }))));
+        setReplaceOpen(false);
+        if (createdId) yield* awaitPort(selectEntry(createdId, pick.ownerVersion));
+      }).pipe(Effect.ensuring(Effect.sync(() => {
+        setCreatingReplacement(false);
+      })));
     }));
   }
 
@@ -484,7 +531,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
 
   function moveEntry(entryId: string, direction: -1 | 1) {
     const item = entries.find((entry) => entry.entryId === entryId);
-    if (!item) return;
+    if (!item || item.operation !== 'add') return;
     const key = workshopEntryOrderingKey(item.type);
     if (orderingLocked(item.type)) return;
     const next = moveByOffset(entriesByOrder[key].map((entry) => entry.entryId), entryId, direction);
@@ -497,7 +544,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     // dirty the pre-mutation collection while its authoritative reload lands.
     const activeEntry = entries.find((entry) => entry.entryId === activeId);
     const overEntry = entries.find((entry) => entry.entryId === overId);
-    if (!activeEntry || !overEntry) return;
+    if (!activeEntry || !overEntry || activeEntry.operation !== 'add' || overEntry.operation !== 'add') return;
     const key = workshopEntryOrderingKey(activeEntry.type);
     if (key !== workshopEntryOrderingKey(overEntry.type) || orderingLocked(activeEntry.type)) return;
     const next = reorderByIdentity(entriesByOrder[key].map((entry) => entry.entryId), activeId, overId);
@@ -649,7 +696,10 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   const saveMessage = presentDraftSaveMessage(listController.snapshot.message, locale);
   const operationError = renderedMessage ?? (entryListStale ? null : saveMessage);
   const selectedLabel = selected
-    ? entries.find((entry) => entry.entryId === selected.entryId)?.label ?? null
+    ? (() => {
+      const item = entries.find((entry) => entry.entryId === selected.entryId);
+      return item ? entryListLabel(item) : null;
+    })()
     : null;
   const newResourceEntry = isWorkshopEntryResourceKind(newType);
   const newEntryPlaceholder = newResourceEntry ? '' : translateCopy(editorEntryForm(newType).namePlaceholder);
@@ -686,6 +736,23 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
             >
               {renderedMessage && messageDetails ? <FailureDetails {...messageDetails} /> : null}
             </FeedbackStatus>
+            {!batchMode ? (
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="outline"
+                aria-label={translateCopy("entryworkspace.replaceExisting")}
+                title={translateCopy("entryworkspace.replaceExisting")}
+                disabled={orderingDisabled}
+                onClick={() => {
+                  setMessage(null);
+                  setNotice(null);
+                  setReplaceOpen(true);
+                }}
+              >
+                <FilePenLine aria-hidden="true" />
+              </Button>
+            ) : null}
             {!batchMode ? (
               <Button
                 type="button"
@@ -815,6 +882,23 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
                       />
                     );
                   })}
+                  {visibleReplacements.length === 0 ? null : (
+                    <EntryOrderGroup
+                      allEntries={allReplacements}
+                      contextId="replacement-entry-list"
+                      disabled={batchMode ? batchDisabled : collectionDisabled}
+                      orderingDisabled
+                      entries={visibleReplacements}
+                      selectedEntryId={selected?.entryId ?? null}
+                      selection={batchSelection}
+                      title={translateCopy("entryworkspace.replacements")}
+                      issueCountFor={issueCountFor}
+                      onMove={moveEntry}
+                      onReorder={moveEntryTo}
+                      onSelect={selectEntry}
+                      onToggle={toggleBatchEntry}
+                    />
+                  )}
                 </div>
               </>
             )}
@@ -837,6 +921,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
                 editable={editable && !entryListStale && !importing && batchPending === null}
                 focusPointer={navigation?.focusPointer ?? null}
                 initial={selected}
+                initialOwnerVersion={initialOwnerVersion}
                 onCloseAllRecursion={closeRecursionForAllEntries}
                 onDeleted={handleDeleted}
                 onEntryCollectionMutationPendingChange={handleCollectionMutationPending}
@@ -878,15 +963,22 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
         onConfirm={() => void removeBatchEntries()}
       />
       <TavernJsonImportDialog
-        existingEntries={entries.map((entry) => ({
-          type: entry.type,
-          localId: entry.localId,
-        }))}
+        existingEntries={entries.flatMap((entry) => (entry.operation === 'add'
+          ? [{ type: entry.type, localId: entry.localId }]
+          : []))}
         scriptEditingEnabled={scriptEditingEnabled}
         importing={importing}
         open={importOpen}
         onImport={commitTavernImport}
         onOpenChange={setImportOpen}
+      />
+      <ReplacementPickerDialog
+        draftId={initialList.draftId}
+        open={replaceOpen}
+        scriptEditingEnabled={scriptEditingEnabled}
+        creating={creatingReplacement}
+        onOpenChange={setReplaceOpen}
+        onPick={createReplacementEntry}
       />
     </section>
   );

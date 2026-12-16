@@ -21,6 +21,8 @@ import {
   workshopEntryKindSchemaAt,
   workshopEntryOrderingShapeAt,
   workshopEntryUnion,
+  withWorkshopEntryOperations,
+  type WorkshopDraftAddedEntry,
   type WorkshopDraftEntry,
   type WorkshopEntryContentVersion,
 } from '@daoyuan/domain/entry-content';
@@ -31,6 +33,7 @@ import {
 } from '@daoyuan/domain/entry-content/resource';
 import {
   isWorkshopEntityEntry,
+  isWorkshopReplacementEntry,
   WORKSHOP_ENTRY_ORDERING_KEYS,
   workshopEntryLocalId,
   workshopEntryOrderingKey,
@@ -46,6 +49,7 @@ import {
   savedAuthoringDraftSchemaV1,
   workshopDraftIdSchema,
 } from './contracts';
+import { isAddedEntityEntry, isAddedEntry } from './entry-operations';
 import {
   tavernJsonImportEntryCandidateSchemaV1,
   tavernJsonImportModeSchemaV1,
@@ -479,6 +483,7 @@ export function importDraftEntries(
   const reservedEntryIds = new Set(Object.keys(current.entries));
   const usedLocalIds = new Set<number | string>();
   for (const entry of Object.values(entries)) {
+    if (!isAddedEntry(entry)) continue;
     const localId = workshopEntryLocalId(entry);
     if (localId !== null) usedLocalIds.add(localId);
   }
@@ -512,14 +517,22 @@ export function importDraftEntries(
   });
 }
 
-/** Fills the fields the Editor derives from others, such as a character's name keyword. */
+/**
+ * Fills the fields the Editor derives from others, such as a character's name
+ * keyword. A replacement passes through: its identifying fields are locked.
+ */
 export function withDerivedEntryFields<Entry extends WorkshopDraftEntry>(entry: Entry): Entry {
-  return (editorEntryKind(entry.type).withDerivedFields?.(entry) as Entry | undefined) ?? entry;
+  if (!isAddedEntry(entry)) return entry;
+  return (editorEntryKind(entry.type).withDerivedFields?.(entry as never) as Entry | undefined) ?? entry;
 }
 
-/** Close recursive activation for one entry; Regex and Script entries pass through unchanged. */
+/**
+ * Close recursive activation for one entry. Regex and Script entries pass
+ * through unchanged, and so do replacements: the target's activation is
+ * edited in the replacement form, where it becomes part of the patch.
+ */
 export function withEntryRecursionDisabled<Entry extends WorkshopDraftEntry | AuthoringDraftEntry>(entry: Entry): Entry {
-  if (!isWorkshopEntityEntry(entry)) return entry;
+  if (!isAddedEntityEntry(entry)) return entry;
   const { exclude_recursion, prevent_recursion } = entry.content.worldbook.extensions;
   if (exclude_recursion === true && prevent_recursion === true) return entry;
   return {
@@ -540,7 +553,7 @@ export function withEntryRecursionDisabled<Entry extends WorkshopDraftEntry | Au
 
 export function createDraftEntry(
   current: ReadonlyAuthoringDraftData,
-  input: Readonly<{ type: WorkshopDraftEntry['type']; label: string }>,
+  input: Readonly<{ type: WorkshopDraftAddedEntry['type']; label: string }>,
   identities: DraftEntryIdentityFactory,
 ): Readonly<{ draft: ReadonlyAuthoringDraftData; entryId: string }> {
   requireInlineEntryKind(input.type);
@@ -563,14 +576,26 @@ export function createDraftEntry(
   });
 }
 
+/**
+ * Replaces the body of an addition. An entry of a command version without
+ * operations is an addition. A replacement changes only through the
+ * replacement commands, which check its patch against the target's original.
+ */
 export function updateDraftEntry(
   current: ReadonlyAuthoringDraftData,
   entryId: string,
-  nextEntry: WorkshopDraftEntry,
+  requestedEntry: UpdateDraftEntryCommand['data']['entry'],
 ): ReadonlyAuthoringDraftData {
   const currentEntry = current.entries[entryId];
   if (!currentEntry) {
     throw new WorkshopAuthoringError('ENTRY_NOT_FOUND', 'The Draft entry does not exist');
+  }
+  const nextEntry = withWorkshopEntryOperations({ [entryId]: requestedEntry as object })[entryId]! as WorkshopDraftEntry;
+  if (isWorkshopReplacementEntry(currentEntry) || isWorkshopReplacementEntry(nextEntry)) {
+    throw new WorkshopAuthoringError(
+      'ENTRY_CONVERSION_INVALID',
+      'A replacement changes only through the replacement commands',
+    );
   }
   requireInlineEntryKind(currentEntry.type);
   requireInlineEntryKind(nextEntry.type);
@@ -619,7 +644,7 @@ export function updateDraftEntryMetadata(
         ...reference,
         ...(patch.name === undefined ? {} : { name: patch.name }),
         ...(patch.enabled === undefined ? {} : { enabled: patch.enabled }),
-      },
+      } as AuthoringDraftEntry,
     },
   };
 }
@@ -633,7 +658,7 @@ export function convertDraftEntry(
   if (!entry) {
     throw new WorkshopAuthoringError('ENTRY_NOT_FOUND', 'The Draft entry does not exist');
   }
-  if (!isWorkshopEntityEntry(entry) || entry.type === conversion.targetType) {
+  if (!isAddedEntityEntry(entry) || entry.type === conversion.targetType) {
     throw new WorkshopAuthoringError(
       'ENTRY_CONVERSION_INVALID',
       'Only Worldbook and Character entries can convert to the other representation',
@@ -645,6 +670,7 @@ export function convertDraftEntry(
   const { displayName, worldbook, images } = entry.content;
   const converted = {
     type: conversion.targetType,
+    operation: 'add',
     content: { displayName, worldbook, images },
   } as WorkshopDraftEntry;
 
@@ -716,8 +742,9 @@ export function reorderDraftEntries(
   for (const key of WORKSHOP_ENTRY_ORDERING_KEYS) {
     const proposed = requested[key];
     if (proposed === undefined) continue;
+    // A replacement has no ordering slot: its target keeps its owner's placement.
     const expected = Object.entries(current.entries)
-      .filter(([, entry]) => workshopEntryOrderingKey(entry.type) === key)
+      .filter(([, entry]) => isAddedEntry(entry) && workshopEntryOrderingKey(entry.type) === key)
       .map(([entryId]) => entryId);
     if (!hasExactMembers(proposed, expected)) {
       throw new WorkshopAuthoringError(

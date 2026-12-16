@@ -1,11 +1,12 @@
 import { characterRequiresPoolInjection } from '@daoyuan/domain/entry-content/facts';
 import { isValidCharacterName } from '@daoyuan/domain/mod-content/character-name';
 
-import { entityRulesKind } from './entity';
+import { entityPatchedResultAsAddition, entityRulesKind } from './entity';
 import type { AuthoringEntryFinding, RulesEntryKind } from './behavior';
 
 export const characterRulesKind: RulesEntryKind<'character'> = {
   ...entityRulesKind('character'),
+  patchedResultAsAddition: (content) => entityPatchedResultAsAddition('character', content),
   /** Authoring policy only; shipped schemas continue accepting historical names. */
   nameFindings: (entry) => (
     isValidCharacterName(entry.content.displayName) ? [] : [{

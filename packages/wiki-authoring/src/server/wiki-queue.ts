@@ -20,7 +20,7 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { inTransaction, portStep } from '@daoyuan/effect-kit/ports';
 
-import { wikiEntryContentEquals } from './release-source';
+import { wikiDocumentedReleaseEntries, wikiEntryContentEquals } from './release-source';
 
 /**
  * The Wiki queues: the character and Worldbook entries of every listed
@@ -154,7 +154,7 @@ function queueUniverse(transaction: Transaction) {
     .from(latest)
     .innerJoin(workshopPackageReleaseEntries, and(
       eq(workshopPackageReleaseEntries.releaseId, latest.releaseId),
-      inArray(workshopPackageReleaseEntries.kind, WORKSHOP_WIKI_DOCUMENTED_ENTRY_KINDS),
+      wikiDocumentedReleaseEntries(),
     ))
     .innerJoin(workshopPackages, eq(workshopPackages.packageRecordId, latest.packageRecordId))
     .leftJoin(wikiEntries, eq(wikiEntries.entryId, workshopPackageReleaseEntries.entryId))

@@ -175,10 +175,40 @@ export function loadWorkshopAvailableReleaseDocument(
     // The admission checks throw the Registry's refusal, a failure like a rejected read.
     Effect.catchDefect(Effect.fail),
     // A release the current Registry does not offer is null, not a failure.
-    Effect.catchIf(
-      (error) => error instanceof WorkshopRegistryError
-        && (error.code === 'PACKAGE_NOT_FOUND' || error.code === 'RELEASE_NOT_FOUND'),
-      () => Effect.succeed(null),
-    ),
+    Effect.catchIf(isMissingRegistryRelease, () => Effect.succeed(null)),
+  ));
+}
+
+function isMissingRegistryRelease(error: unknown): boolean {
+  return error instanceof WorkshopRegistryError
+    && (error.code === 'PACKAGE_NOT_FOUND' || error.code === 'RELEASE_NOT_FOUND');
+}
+
+/**
+ * The verified ReleaseDocument of one exact release the current Registry
+ * lists, yanked or not, with its availability; null when the Registry lists no
+ * such release of an available package.
+ */
+export function loadWorkshopListedReleaseDocument(
+  identity: Readonly<{ packageId: string; version: string }>,
+): Promise<Readonly<{ availability: 'available' | 'yanked'; document: ReleaseDocument }> | null> {
+  return runPromise(Effect.gen(function* () {
+    const snapshot = yield* portStep(() => loadWorkshopMaterializedRegistrySnapshot());
+    assertRegistrySnapshotDescriptorFreshAtV1(snapshot.descriptor, Date.now());
+    const verified = yield* portStep(() => loadVerifiedMaterializedReleaseDocument(
+      snapshot,
+      identity.packageId,
+      identity.version,
+      getWorkshopMaterializedRegistryRuntime().fetchReleaseDocumentBytes,
+    ));
+    return Object.freeze({
+      availability: verified.release.availability,
+      document: verified.document,
+    });
+  }).pipe(
+    // The freshness and admission checks throw the Registry's refusal, a failure like a rejected read.
+    Effect.catchDefect(Effect.fail),
+    // A release the current Registry does not list is null, not a failure.
+    Effect.catchIf(isMissingRegistryRelease, () => Effect.succeed(null)),
   ));
 }

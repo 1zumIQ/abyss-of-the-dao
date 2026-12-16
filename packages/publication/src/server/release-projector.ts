@@ -1,8 +1,8 @@
 import 'server-only';
 
 import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-content';
-import { workshopEntryOrderGroup } from '@daoyuan/domain/entry-content/facts';
-import { cardComponentIdSchema } from '@daoyuan/domain/card-manifest';
+import { isWorkshopReplacementEntry, workshopEntryOrderGroup } from '@daoyuan/domain/entry-content/facts';
+import { cardComponentIdSchema, DAOYUAN_CORE_ID } from '@daoyuan/domain/card-manifest';
 import {
   packageReleaseAuthoringSnapshotCodec,
 } from '@daoyuan/domain/submission/published-authoring-snapshot';
@@ -40,6 +40,10 @@ function projectRelations(
     for (const [targetId, versionRange] of Object.entries(entries)) {
       const componentId = cardComponentIdSchema.safeParse(targetId);
       if (componentId.success) {
+        // The card is one core: a new release relates to `daoyuan.core`,
+        // which storage keeps as its one component-kind target, and to
+        // packages. A release naming any other card component cannot form.
+        if (componentId.data !== DAOYUAN_CORE_ID) throw new PublicationReleaseProjectionError();
         relations.push({
           relationKind,
           targetKind: 'component',
@@ -77,23 +81,46 @@ function projectEntries(
 ): readonly PackageReleaseEntry[] {
   const manifest = read.build.data.signedManifest.manifest;
   const files = new Map(manifest.payload.files.map((file) => [file.path, file]));
-  const entries = Object.entries(manifest.payload.entries).map(([entryId, entry]) => {
+  // The compiler signs each replacement's frozen target verbatim in its
+  // archive document, which the verified build hash binds.
+  const authored = read.submissionContent.data.entries;
+  const entries = Object.entries(manifest.payload.entries).map(([entryId, entry]): PackageReleaseEntry => {
     const file = files.get(entry.path);
-    const orderGroup = workshopEntryOrderGroup(entry.type);
     const ordinal = packageReleaseEntryOrdinal(entryId, entry.type, manifest.payload.ordering);
-    if (file === undefined || ordinal < 0) {
-      throw new PublicationReleaseProjectionError();
+    if (file === undefined) throw new PublicationReleaseProjectionError();
+    if (isWorkshopReplacementEntry(entry)) {
+      // A replacement records the entry it patches, as the frozen content the
+      // build compiled names it, and has no switch or ordering slot of its own.
+      const authoredEntry = authored[entryId];
+      if (
+        authoredEntry === undefined
+        || !isWorkshopReplacementEntry(authoredEntry)
+        || authoredEntry.type !== entry.type
+        || ordinal >= 0
+      ) throw new PublicationReleaseProjectionError();
+      const { target } = authoredEntry;
+      return {
+        entryId,
+        kind: entry.type,
+        operation: 'replace',
+        target,
+        archivePath: entry.path,
+        contentHash: file.sha256,
+        byteLength: file.byteLength,
+      };
     }
+    if (ordinal < 0) throw new PublicationReleaseProjectionError();
     return {
       entryId,
       kind: entry.type,
-      orderGroup,
+      operation: 'add',
+      orderGroup: workshopEntryOrderGroup(entry.type),
       ordinal,
       archivePath: entry.path,
       defaultEnabled: entry.defaultEnabled,
       contentHash: file.sha256,
       byteLength: file.byteLength,
-    } satisfies PackageReleaseEntry;
+    };
   });
   entries.sort((left, right) => {
     const leftKey = packageReleaseEntrySortKey(left);

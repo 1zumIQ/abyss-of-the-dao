@@ -60,7 +60,7 @@ function worldbookContent(): WorldbookFieldsProps['content'] {
     },
   );
   const entry = created.draft.entries[created.entryId];
-  if (entry?.type !== 'worldbook') throw new TypeError('Expected a Worldbook fixture');
+  if (entry?.type !== 'worldbook' || entry.operation !== 'add') throw new TypeError('Expected a Worldbook addition fixture');
 
   return {
     ...entry.content.worldbook,

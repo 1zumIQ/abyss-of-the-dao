@@ -3,6 +3,7 @@ import { createWebMcpTool } from '@daoyuan/webmcp/registration';
 import { z } from 'zod';
 
 import { publicReleaseRelationItemSchemaV1 } from '@daoyuan/registry/domain/contracts';
+import { isActiveRelationTargetId } from '@daoyuan/domain/resolution/historical-relations';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
@@ -14,12 +15,20 @@ import {
 } from './draft-tool-runtime';
 
 const previewSchema = z.strictObject({ action: z.literal('preview') });
-const targetIdSchema = publicReleaseRelationItemSchemaV1.shape.targetId.describe("ID of a published MOD/DLC or component to manage. Find it with search_registry_targets.");
+const targetIdSchema = publicReleaseRelationItemSchemaV1.shape.targetId.describe("ID of the dependency to remove: daoyuan.core, a published MOD/DLC, or a card component an older draft still names.");
+/**
+ * New relations name only `daoyuan.core` and packages. A card component an
+ * older Draft still names can only be removed; depend on `daoyuan.core`, or on
+ * the official character-pool DLC for the Workshop character injection, instead.
+ */
+const activeTargetIdSchema = publicReleaseRelationItemSchemaV1.shape.targetId
+  .refine(isActiveRelationTargetId, "Card components are no longer relation targets. Depend on daoyuan.core, or on dlc:daoyuan.workshop_character_pool for the Workshop character pool.")
+  .describe("ID of daoyuan.core or a published MOD/DLC to depend on. Find it with search_registry_targets.");
 const managementSchema = z.discriminatedUnion('action', [
   previewSchema,
   z.strictObject({
     action: z.literal('set'), expectedRevision: expectedDraftRevisionSchema,
-    targetId: targetIdSchema, range: publicReleaseRelationItemSchemaV1.shape.range.describe("SemVer dependency range, such as ^5.3.0. Existing dependencies are updated to this range."),
+    targetId: activeTargetIdSchema, range: publicReleaseRelationItemSchemaV1.shape.range.describe("SemVer dependency range, such as ^5.3.0. Existing dependencies are updated to this range."),
   }),
   z.strictObject({ action: z.literal('remove'), expectedRevision: expectedDraftRevisionSchema, targetId: targetIdSchema }),
 ]);

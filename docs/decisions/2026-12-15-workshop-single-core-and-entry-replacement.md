@@ -1,6 +1,8 @@
 # ADR: One Workshop core and in-place entry replacement
 
-**Accepted on 2026-12-15.** Implementation is pending. The
+**Accepted on 2026-12-15.** Implemented; the
+[card core](../architecture/workshop-card-core.md) page describes the
+implementation. The
 [specification](../compose/spec/workshop-single-core-and-entry-replacement.md)
 defines installation, migration and recovery behavior.
 

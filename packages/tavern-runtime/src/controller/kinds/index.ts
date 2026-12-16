@@ -8,6 +8,7 @@ export { ledgerWorldbookEntry } from './entity';
 export { ledgerRegexEntry } from './regex';
 export { ledgerScriptEntry } from './script';
 export type {
+  TavernRuntimeKind,
   SourceMaterialization,
   TargetMaterialization,
   VerifiedEvidence,

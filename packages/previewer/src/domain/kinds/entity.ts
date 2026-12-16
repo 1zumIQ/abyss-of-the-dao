@@ -4,8 +4,12 @@ import {
   worldbookEntrySchemaV1,
   type WorldbookEntryV1,
 } from '@daoyuan/domain/entry-content/kind-content';
+import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
-import { projectWorkshopDymodWorldbookObservableV2 } from '@daoyuan/rules/tavern-projection';
+import {
+  projectTavernOriginalToWorkshopEntryContent,
+  projectWorkshopDymodWorldbookObservableV2,
+} from '@daoyuan/rules/tavern-projection';
 
 import { isLocalJsonObject, isRecord } from '@daoyuan/previewer/domain/bounded-json';
 
@@ -82,6 +86,7 @@ const worldbookSource: PreviewerEntrySource = {
  * in Tavern labeled by its comment, plus the entity metadata the Ledger records.
  */
 export function entityPreviewerKind(
+  kind: WorkshopEntityEntryKind,
   fieldPrefix: string,
 ): PreviewerEntryKind<WorkshopEntityEntryKind> {
   return {
@@ -102,6 +107,48 @@ export function entityPreviewerKind(
     switchField: { key: 'enabled', inverted: false },
     fields: contentFields(fieldPrefix, worldbookControlledKeys, worldbookFieldLabels),
     signedMarker: (definition) => ({ kind: definition.type, content: definition.content }),
+    core: {
+      // As the Tavern host reads it: the captured record, while it still
+      // hashes to the published behavior under its registered UID and name,
+      // with that name and the author default as its identity.
+      original(entry, capture) {
+        if (
+          capture === null
+          || capture.identity.kind !== 'tavern-observable'
+          || capture.identity.value.kind !== 'worldbook'
+          || typeof capture.sourceId !== 'number'
+          || capture.sourceId !== entry.sourceBinding.sourceId
+          || capture.sourceName !== entry.sourceBinding.sourceName
+        ) {
+          return null;
+        }
+        try {
+          return projectTavernOriginalToWorkshopEntryContent({
+            kind,
+            observable: capture.identity.value,
+            identity: {
+              id: capture.sourceId,
+              comment: capture.sourceName,
+              enabled: entry.defaultEnabled,
+              displayName: capture.sourceName,
+            },
+          }) as WorkshopEntryPatchJson;
+        } catch {
+          return null;
+        }
+      },
+      matches(capture, expected) {
+        if (capture.kind !== 'tavern-observable' || capture.value.kind !== 'worldbook') return null;
+        try {
+          const projected = projectWorkshopDymodWorldbookObservableV2(
+            (expected as Readonly<{ worldbook?: unknown }>).worldbook,
+          );
+          return projected.kind === 'worldbook' && canonicalJsonEquals(projected.content, capture.value.content);
+        } catch {
+          return false;
+        }
+      },
+    },
     reusesLedgerMetadata: (entry, definition) => (
       // Snapshot v6 has no character switches to compare with signed values.
       !(definition.type === 'character' && definition.content.injection !== undefined)

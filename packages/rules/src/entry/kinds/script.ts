@@ -1,7 +1,7 @@
 import { requireNativeWorkshopEntry, workshopEntryDefaultEnabled } from '@daoyuan/domain/entry-content/facts';
 import { scriptEntrySchemaV1 } from '@daoyuan/domain/entry-content/kind-content';
 
-import { signedDocumentFacts, type RulesEntryKind } from './behavior';
+import { signedDocumentFacts, type RulesDraftEntry, type RulesEntryKind } from './behavior';
 import { analyzeTavernHelperScriptCode } from './script-code';
 
 export const scriptRulesKind: RulesEntryKind<'script'> = {
@@ -9,6 +9,8 @@ export const scriptRulesKind: RulesEntryKind<'script'> = {
   // Native Tavern Helper scripts store every released field unchanged, so
   // the lossy Worldbook and Regex Tavern projections have no script analogue.
   tavernProjections: () => [],
+  // A patched result passed the published body schema, which an authored body shares.
+  patchedResultAsAddition: (content) => ({ type: 'script', operation: 'add', content }) as RulesDraftEntry<'script'>,
   signedDocument: {
     ...signedDocumentFacts(
       () => scriptEntrySchemaV1,

@@ -4,7 +4,7 @@ export default {
   codecs: {
     'packages/registry/src/client/lkg-cache.ts': 'LKG pointer v1',
     'packages/registry/src/domain/contracts.ts':
-      'Registry query codecs v1; detail and entries HTTP projections current-only v3',
+      'Registry query codecs v1; detail and entries HTTP projections current-only v4; relations and targets responses current-only v2',
     'packages/registry/src/domain/cursor.ts': 'list/targets cursor v1 (bound fingerprint)',
     'packages/registry/src/domain/download-rankings.ts': 'download rankings 4 codec v1',
     'packages/registry/src/domain/favorite-packages.ts': 'Workshop package favorites browser v1',

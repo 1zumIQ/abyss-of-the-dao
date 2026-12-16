@@ -7,8 +7,9 @@ import {
   type WorkshopTavernSnapshotUnusableItemV1,
 } from '@daoyuan/domain/tavern';
 import { workshopPackageTypeOf, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
-import type { ManagedEntryDefinitionV1 } from '@daoyuan/domain/card-manifest';
-import { workshopInstallableEntries, type WorkshopInstallableEntryKind } from '@daoyuan/domain/entry-content/facts';
+import { DAOYUAN_CORE_ID, type CardBuiltinEntry, type CardEntryGroup } from '@daoyuan/domain/card-manifest';
+import type { WorkshopInstallableEntryKind } from '@daoyuan/domain/entry-content/facts';
+import { normalizeReleaseRelations } from '@daoyuan/domain/resolution/historical-relations';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 
@@ -17,8 +18,10 @@ import type {
   LocalCardManifestLocatorEvidenceV1,
   LocalCardManifestBindingV1,
   LocalManagedEntryBindingStatus,
-  LocalRegexImplementationGroupBindingV1,
 } from './card-manifest-binding';
+import { localPreviewCoreObservedContentMatches } from './core-originals';
+import { deepFreezeLocalPreviewValue } from './deep-freeze';
+import type { LocalPreviewReplacementAnalysis } from './replacements';
 import {
   installedEntrySourceKindV1,
   installedPackageReleaseRecognitionDiagnosticCodes,
@@ -35,10 +38,14 @@ import {
   type LocalSnapshotV1,
 } from './local-snapshot';
 import { previewerEntrySource } from './kinds';
+import { localPreviewInstallableAddedEntriesV1 } from './release-entries';
 import type {
   HydratedReleaseDocumentClosureV1,
   HydratedReleaseDocumentV1,
 } from './release-document-closure';
+
+// Kept as this module's export; modules it imports take it from './deep-freeze'.
+export { deepFreezeLocalPreviewValue };
 
 export const localPreviewActualDiagnosticCodes = [
   'CARD_MANIFEST_NAME_MISMATCH',
@@ -48,10 +55,6 @@ export const localPreviewActualDiagnosticCodes = [
   'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS',
   'CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED',
   'CARD_MANIFEST_ENTRY_ENABLED_INVALID',
-  // Retained for historical Worker projections; current selection normalization does not emit this code.
-  'CARD_COMPONENT_SELECTION_INVALID',
-  'CARD_COMPONENT_SELECTED_UNAVAILABLE',
-  'CARD_COMPONENT_SELECTION_RESET',
   ...installedPackageReleaseRecognitionDiagnosticCodes,
   'PACKAGE_RELEASE_DOCUMENT_MISSING',
   'PACKAGE_RELEASE_ENTRY_MISSING',
@@ -59,6 +62,7 @@ export const localPreviewActualDiagnosticCodes = [
   'PACKAGE_RELEASE_ENTRY_KIND_MISMATCH',
   'PACKAGE_RELEASE_ENTRY_ENABLED_INVALID',
   'PACKAGE_RELEASE_WITHDRAWN_UNVERIFIED',
+  'PACKAGE_RELEASE_INELIGIBLE',
   'TAVERN_HOST_INCOMPATIBLE',
   'TAVERN_COMPONENT_SELECTION_INVALID',
   'TAVERN_INSTALLATION_DRIFT',
@@ -115,6 +119,13 @@ export type LocalPreviewDiagnosticSubjectV1 =
     scope: 'global' | 'preset';
   }>
   | Readonly<{ kind: 'runtime'; version: string; versionRange: string }>
+  /** A historical release that conflicts with card components cannot be installed. */
+  | Readonly<{
+    kind: 'release-ineligible';
+    packageId: string;
+    version: string;
+    componentIds: readonly string[];
+  }>
   | Readonly<{
     kind: 'third-party-entries';
     entries: readonly Readonly<{ uid: number | null; name: string | null }>[];
@@ -128,7 +139,7 @@ export type LocalPreviewActualDiagnosticV1 = Readonly<{
 }>;
 
 export type LocalPreviewManagedEntryKindV1 =
-  | ManagedEntryDefinitionV1['kind']
+  | CardBuiltinEntry['kind']
   | WorkshopInstallableEntryKind
   | 'unknown';
 
@@ -143,52 +154,30 @@ export type LocalPreviewActualEntryV1 = Readonly<{
     | 'recognized'
     | 'unverified-withdrawn'
     | 'unverified';
-  implementationPeerEntryId?: string | null;
-  diagnostics: readonly LocalPreviewActualDiagnosticV1[];
-}>;
-
-export type LocalPreviewComponentImplementationV1 = Readonly<{
-  sourceComponentId: string;
-  generatedComponentId: string;
-  role: 'source' | 'generated';
-  observation: LocalRegexImplementationGroupBindingV1['observation'];
-}>;
-
-type LocalPreviewAvailableEntryV1 = Readonly<{
-  entryId: string;
-  kind: ManagedEntryDefinitionV1['kind'];
-  enabled: boolean | null;
-  effectiveEnabled: boolean | null;
-  defaultEnabled: boolean;
-  bindingStatus: LocalPreviewActualEntryV1['bindingStatus'];
-  implementationPeerEntryId?: string | null;
   diagnostics: readonly LocalPreviewActualDiagnosticV1[];
 }>;
 
 /**
- * One CardManifest installation candidate. Availability is catalog state, not
- * evidence that the component is currently materialized in Tavern.
+ * A named set of built-in entries a player browses and switches together.
+ * Card data only: it owns nothing, is never persisted and never resolved.
  */
-export type LocalPreviewAvailableComponentV1 = Readonly<{
-  kind: 'component';
+export type LocalPreviewEntryGroupV1 = Readonly<{
   id: string;
-  version: string;
-  required: boolean;
-  /** Ordinary components expose safe members; implementation groups require the complete carrier. */
-  addressable: boolean;
-  /** Retains unreadable script members while safely bound members remain editable. */
-  preservable?: boolean;
-  implementation?: LocalPreviewComponentImplementationV1 | null;
-  entries: readonly LocalPreviewAvailableEntryV1[];
+  displayName: string;
+  description: string;
+  memberEntryIds: readonly string[];
 }>;
 
-export type LocalPreviewActualComponentV1 = Readonly<{
-  kind: 'component';
-  id: string;
+/**
+ * The exact card as its one required root. `daoyuan.core` owns every
+ * built-in entry; each keeps its stable ID, source binding and native switch.
+ */
+export type LocalPreviewActualCoreV1 = Readonly<{
+  kind: 'core';
+  id: typeof DAOYUAN_CORE_ID;
   version: string;
-  required: boolean;
-  implementation?: LocalPreviewComponentImplementationV1 | null;
   entries: readonly LocalPreviewActualEntryV1[];
+  entryGroups: readonly LocalPreviewEntryGroupV1[];
   diagnostics: readonly LocalPreviewActualDiagnosticV1[];
 }>;
 
@@ -224,8 +213,8 @@ export type LocalPreviewActualStateV1 = Readonly<{
     | 'not-hydrated'
     | 'incomplete'
     | 'unverified-withdrawn';
-  availableComponents: readonly LocalPreviewAvailableComponentV1[];
-  components: readonly LocalPreviewActualComponentV1[];
+  /** The exact card's single core; null for an unsupported card. */
+  core: LocalPreviewActualCoreV1 | null;
   packages: readonly LocalPreviewActualPackageV1[];
   diagnostics: readonly LocalPreviewActualDiagnosticV1[];
 }>;
@@ -238,9 +227,6 @@ export const localPreviewActualDiagnosticEffectsV1 = {
   CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS: 'warning',
   CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED: 'warning',
   CARD_MANIFEST_ENTRY_ENABLED_INVALID: 'warning',
-  CARD_COMPONENT_SELECTION_INVALID: 'blocking',
-  CARD_COMPONENT_SELECTED_UNAVAILABLE: 'blocking',
-  CARD_COMPONENT_SELECTION_RESET: 'warning',
   ...installedPackageReleaseRecognitionDiagnosticEffects,
   PACKAGE_RELEASE_DOCUMENT_MISSING: 'no-verdict',
   PACKAGE_RELEASE_ENTRY_MISSING: 'blocking',
@@ -248,8 +234,12 @@ export const localPreviewActualDiagnosticEffectsV1 = {
   PACKAGE_RELEASE_ENTRY_KIND_MISMATCH: 'blocking',
   PACKAGE_RELEASE_ENTRY_ENABLED_INVALID: 'blocking',
   PACKAGE_RELEASE_WITHDRAWN_UNVERIFIED: 'no-verdict',
+  // Shown as such, its observed inventory kept; it blocks apply until it is
+  // removed or upgraded to an eligible release.
+  PACKAGE_RELEASE_INELIGIBLE: 'blocking',
   TAVERN_HOST_INCOMPATIBLE: 'blocking',
-  TAVERN_COMPONENT_SELECTION_INVALID: 'blocking',
+  // An earlier host's selection sidecar is never read: its notices only warn.
+  TAVERN_COMPONENT_SELECTION_INVALID: 'warning',
   TAVERN_INSTALLATION_DRIFT: 'blocking',
   TAVERN_UNMANAGED_WORLDBOOK_ENTRIES: 'blocking',
   TAVERN_COMPONENT_SELECTION_RESET: 'warning',
@@ -283,38 +273,6 @@ const actualDiagnosticOrder = new Map(
   localPreviewActualDiagnosticCodes.map((code, index) => [code, index] as const),
 );
 
-/**
- * Roots and descendants this module has deep-frozen. Membership is permanent:
- * a frozen object cannot gain unfrozen children, so a shared subtree that was
- * already frozen here (actual state, undo history) is not traversed again.
- */
-const deeplyFrozenLocalPreviewValues = new WeakSet<object>();
-
-/** Deep-freezes JSON-like local preview projections without retaining raw input. */
-export function deepFreezeLocalPreviewValue<Value>(value: Value): Readonly<Value> {
-  if (typeof value !== 'object' || value === null) return value;
-  const pending: object[] = [value];
-  while (pending.length > 0) {
-    const current = pending.pop()!;
-    if (deeplyFrozenLocalPreviewValues.has(current)) continue;
-    deeplyFrozenLocalPreviewValues.add(current);
-    for (const nested of Object.values(
-      current as Readonly<Record<string, unknown>>,
-    )) {
-      if (
-        typeof nested === 'object'
-        && nested !== null
-        && !ArrayBuffer.isView(nested)
-        && !deeplyFrozenLocalPreviewValues.has(nested)
-      ) {
-        pending.push(nested);
-      }
-    }
-    Object.freeze(current);
-  }
-  return value;
-}
-
 function diagnostic(
   code: LocalPreviewActualDiagnosticCode,
   subjects: readonly LocalPreviewDiagnosticSubjectV1[] = [],
@@ -340,7 +298,7 @@ function stableDiagnostics(
     >();
     if (typeof value !== 'string') {
       for (const subject of value.subjects ?? []) {
-        // One binding owns each entry; component and global views reuse its evidence.
+        // One binding owns each entry; core and global views reuse its evidence.
         subjects.set(subject.kind === 'entry-locator' ? subject.entryId : subject, subject);
       }
     }
@@ -396,187 +354,88 @@ export function localPreviewRuntimeStatusV1(
   return 'mixed';
 }
 
-function componentCatalogAndStates(
+function coreState(
   binding: LocalCardManifestBindingV1,
   snapshot: LocalSnapshotV1,
-): Readonly<{
-  availableComponents: readonly LocalPreviewAvailableComponentV1[];
-  components: readonly LocalPreviewActualComponentV1[];
-  diagnostics: readonly LocalPreviewActualDiagnosticV1[];
-}> {
-  if (binding.status !== 'exact') {
-    return Object.freeze({
-      availableComponents: Object.freeze([]),
-      components: Object.freeze([]),
-      diagnostics: Object.freeze([]),
-    });
-  }
-  const definitions = new Map(binding.manifest.entries.map((entry) => (
-    [entry.entryId, entry] as const
+  replacements: LocalPreviewReplacementAnalysis | null,
+): LocalPreviewActualCoreV1 | null {
+  if (binding.status !== 'exact') return null;
+  const bindings = new Map(binding.entries.map((entry) => [entry.entryId, entry] as const));
+  const expected = new Map((replacements?.targets ?? []).flatMap((target) => (
+    target.target.packageId === DAOYUAN_CORE_ID
+      ? [[target.target.entryId, target] as const]
+      : []
   )));
-  const bindings = new Map(binding.entries.map((entry) => (
-    [entry.entryId, entry] as const
-  )));
-  const implementationByComponentId = new Map<string, Readonly<{
-    group: LocalRegexImplementationGroupBindingV1;
-    role: 'source' | 'generated';
-  }>>();
-  const implementationPeers = new Map<string, string>();
-  for (const group of binding.regexImplementationGroups ?? []) {
-    implementationByComponentId.set(group.sourceComponentId, {
-      group,
-      role: 'source',
-    });
-    implementationByComponentId.set(group.generatedComponentId, {
-      group,
-      role: 'generated',
-    });
-    for (const member of group.members) {
-      implementationPeers.set(member.sourceEntryId, member.generatedEntryId);
-      implementationPeers.set(member.generatedEntryId, member.sourceEntryId);
-    }
-  }
-
-  const availableComponents = [...binding.manifest.components]
-    .sort((left, right) => compareUtf16CodeUnits(left.id, right.id))
-    .map((component): LocalPreviewAvailableComponentV1 => {
-      const implementationProjection = implementationByComponentId.get(component.id);
-      const implementation: LocalPreviewComponentImplementationV1 | null =
-        implementationProjection === undefined
+  const entries = Object.freeze([...binding.manifest.entries]
+    .sort((left, right) => compareUtf16CodeUnits(left.entryId, right.entryId))
+    .map((definition): LocalPreviewActualEntryV1 => {
+      const localBinding = bindings.get(definition.entryId);
+      let bindingStatus: LocalPreviewActualEntryV1['bindingStatus'] = localBinding?.status ?? 'unmatched';
+      let diagnostics = localBinding?.diagnostics.map(cardDiagnostic)
+        ?? [diagnostic('CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED')];
+      // An installed in-place replacement is judged against the content its
+      // providers expect: a valid combination of patches is never a local edit.
+      const replacement = expected.get(definition.entryId);
+      if (replacement !== undefined && localBinding !== undefined && localBinding.sourceIndex !== null) {
+        const matches = replacement.expected === null
           ? null
-          : Object.freeze({
-              sourceComponentId: implementationProjection.group.sourceComponentId,
-              generatedComponentId: implementationProjection.group.generatedComponentId,
-              role: implementationProjection.role,
-              observation: implementationProjection.group.observation,
-            });
-      const entries = Object.freeze([...component.memberEntryIds]
-        .sort(compareUtf16CodeUnits)
-        .map((entryId): LocalPreviewAvailableEntryV1 => {
-          const definition = definitions.get(entryId);
-          if (!definition) {
-            throw new TypeError('CardManifest component references an unknown entry');
-          }
-          const localBinding = bindings.get(entryId);
-          const entryDiagnostics = stableDiagnostics(
-            localBinding?.diagnostics.map(cardDiagnostic)
-              ?? ['CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED'],
-          );
-          return Object.freeze({
-            entryId,
-            kind: definition.kind,
-            enabled: localBinding?.enabled ?? null,
-            effectiveEnabled: effectiveEntryEnabled(
-              snapshot,
-              definition.kind,
-              localBinding?.enabled ?? null,
-            ),
-            defaultEnabled: definition.defaultEnabled,
-            bindingStatus: localBinding?.status ?? 'unmatched',
-            implementationPeerEntryId: implementationPeers.get(entryId) ?? null,
-            diagnostics: entryDiagnostics,
-          });
-        }));
-      const observedEntries = entries.filter(({ bindingStatus }) => bindingStatus !== 'unmatched');
-      const addressable = implementationProjection === undefined
-        ? (component.required || entries.length === 0 || observedEntries.length > 0)
-          && observedEntries.every(({ enabled, bindingStatus }) => (
-            typeof enabled === 'boolean'
-            && (bindingStatus === 'exact' || bindingStatus === 'modified' || bindingStatus === 'unverified')
-          ))
-        : implementationProjection.group.observation.kind !== 'unavailable';
-      const preservable = !addressable && implementationProjection === undefined
-        && (component.required || entries.some(({ enabled }) => enabled === true)
-          || (snapshot.tavern?.componentSelection?.coreVersion === binding.coreVersion
-          && snapshot.tavern.componentSelection.selectedComponentIds.includes(component.id)))
-        && entries.every(entry => (entry.kind === 'script'
-          && (entry.bindingStatus === 'unreadable' || entry.bindingStatus === 'unavailable'))
-          || (typeof entry.enabled === 'boolean'
-            && (entry.bindingStatus === 'exact' || entry.bindingStatus === 'modified' || entry.bindingStatus === 'unverified')));
+          : localPreviewCoreObservedContentMatches(definition, snapshot, localBinding.sourceIndex, replacement.expected);
+        const others = diagnostics.filter(({ code }) => (
+          code !== 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED'
+          && code !== 'CARD_MANIFEST_ENTRY_RECURSION_DELAY_CLEARED'
+          && code !== 'CARD_MANIFEST_ENTRY_TAVERN_OBSERVABLE_HASH_MISSING'
+        ));
+        if (matches === true) {
+          bindingStatus = 'exact';
+          diagnostics = others;
+        } else if (matches === false) {
+          bindingStatus = 'modified';
+          diagnostics = [...others, diagnostic('CARD_MANIFEST_ENTRY_CONTENT_MODIFIED')];
+        } else {
+          bindingStatus = 'unverified';
+          diagnostics = others;
+        }
+      }
+      const enabled = localBinding?.enabled ?? null;
       return Object.freeze({
-        kind: 'component',
-        id: component.id,
-        version: binding.coreVersion,
-        required: component.required,
-        addressable,
-        preservable,
-        implementation,
-        entries,
+        entryId: definition.entryId,
+        kind: definition.kind,
+        enabled,
+        effectiveEnabled: effectiveEntryEnabled(snapshot, definition.kind, enabled),
+        defaultEnabled: definition.defaultEnabled,
+        bindingStatus,
+        diagnostics: stableDiagnostics(diagnostics),
       });
-    });
-
-  const implementationComponentIds = new Set(
-    [...implementationByComponentId.keys()],
-  );
-  const ordinaryCandidates = availableComponents.filter(
-    ({ id }) => !implementationComponentIds.has(id),
-  );
-  const componentSelection = snapshot.tavern?.componentSelection ?? null;
-  const selectionMatchesCore = componentSelection !== null
-    && componentSelection.coreVersion === binding.coreVersion;
-  const selectedOptionalIds = new Set<string>();
-  const selectionDiagnosticCodes: LocalPreviewActualDiagnosticCode[] = [];
-  // Live enabled entries identify their current owners after card upgrades,
-  // regrouping or native edits. Same-core saved IDs also retain all-off choices.
-  for (const candidate of ordinaryCandidates) {
-    if (
-      !candidate.required
-      && (candidate.addressable || candidate.preservable)
-      && candidate.entries.some(({ enabled }) => enabled === true)
-    ) {
-      selectedOptionalIds.add(candidate.id);
-    }
-  }
-  if (selectionMatchesCore) {
-    const optionalById = new Map(ordinaryCandidates
-      .filter(({ required, addressable, entries }) => !required
-        && (addressable || entries.some(({ bindingStatus }) => bindingStatus !== 'unmatched')))
-      .map((candidate) => [candidate.id, candidate] as const));
-    for (const componentId of componentSelection.selectedComponentIds) {
-      // Persisted choices are preferences: retired IDs and newly required
-      // components need no migration. Missing members do not invalidate a choice.
-      if (optionalById.has(componentId)) selectedOptionalIds.add(componentId);
-    }
-  } else if (componentSelection !== null) {
-    // Saved choices from a different core do not apply to the current card.
-    selectionDiagnosticCodes.push('CARD_COMPONENT_SELECTION_RESET');
-  }
-
-  const components = availableComponents.flatMap(
-    (candidate): readonly LocalPreviewActualComponentV1[] => {
-      const implementationProjection = implementationByComponentId.get(candidate.id);
-      const selectedComponentId = implementationProjection === undefined
-        || implementationProjection.group.observation.kind === 'unavailable'
-        ? null
-        : implementationProjection.group.observation.componentId;
-      const selected = implementationProjection === undefined
-        ? candidate.required || selectedOptionalIds.has(candidate.id)
-        : selectedComponentId === candidate.id;
-      if (!selected) return [];
-      const entries = Object.freeze(candidate.entries.map(
-        (entry): LocalPreviewActualEntryV1 => Object.freeze({ ...entry }),
-      ));
-      const diagnostics = stableDiagnostics([
-        ...entries.flatMap(({ diagnostics }) => diagnostics),
-        ...(implementationProjection === undefined && !candidate.addressable && !candidate.preservable
-          ? ['CARD_COMPONENT_SELECTED_UNAVAILABLE' as const] : []),
-      ]);
-      return [Object.freeze({
-        kind: 'component',
-        id: candidate.id,
-        version: candidate.version,
-        required: candidate.required,
-        implementation: candidate.implementation ?? null,
-        entries,
-        diagnostics,
-      })];
-    },
-  );
+    }));
+  const memberIds = new Set(entries.map(({ entryId }) => entryId));
   return Object.freeze({
-    availableComponents: Object.freeze(availableComponents),
-    components: Object.freeze(components),
-    diagnostics: stableDiagnostics(selectionDiagnosticCodes),
+    kind: 'core',
+    id: DAOYUAN_CORE_ID,
+    version: binding.coreVersion,
+    entries,
+    entryGroups: Object.freeze(binding.manifest.entryGroups.map((group: CardEntryGroup) => Object.freeze({
+      id: group.id,
+      displayName: group.displayName,
+      description: group.description,
+      memberEntryIds: Object.freeze(group.memberEntryIds.filter((entryId) => memberIds.has(entryId))),
+    }))),
+    diagnostics: stableDiagnostics(entries.flatMap(({ diagnostics }) => diagnostics)),
   });
+}
+
+/** The ineligibility of one exact historical release, or null when it is eligible. */
+function releaseIneligibility(
+  packageId: string,
+  version: string,
+  hydrated: HydratedReleaseDocumentV1,
+): LocalPreviewActualDiagnosticV1 | null {
+  const { ineligibleComponentIds } = normalizeReleaseRelations(hydrated.document);
+  return ineligibleComponentIds.length === 0 ? null : diagnostic('PACKAGE_RELEASE_INELIGIBLE', [Object.freeze({
+    kind: 'release-ineligible' as const,
+    packageId,
+    version,
+    componentIds: Object.freeze([...ineligibleComponentIds]),
+  })]);
 }
 
 function createReleaseKey(packageId: string, version: string): string {
@@ -625,7 +484,7 @@ function verifiedPackageEntries(
     [entry.entryId, entry] as const
   )));
   const diagnosticCodes: LocalPreviewActualDiagnosticCode[] = [];
-  const entries = Object.freeze(workshopInstallableEntries(hydrated.document.entries)
+  const entries = Object.freeze(localPreviewInstallableAddedEntriesV1(hydrated.document.entries)
     .sort(([left], [right]) => compareUtf16CodeUnits(left, right))
     .map(([entryId, definition]): LocalPreviewActualEntryV1 => {
       const claim = claims.get(entryId);
@@ -659,7 +518,6 @@ function verifiedPackageEntries(
         effectiveEnabled,
         defaultEnabled: definition.defaultEnabled,
         bindingStatus: 'recognized',
-        implementationPeerEntryId: null,
         diagnostics: stableDiagnostics(entryDiagnostics),
       });
     }));
@@ -698,7 +556,6 @@ function unverifiedPackageEntries(
       bindingStatus: recognition.status === 'withdrawn'
         ? 'unverified-withdrawn'
         : 'unverified',
-      implementationPeerEntryId: null,
       diagnostics: Object.freeze([]),
     });
   }));
@@ -771,9 +628,13 @@ function packageStates(
           artifactSha256: installedPackage.artifactSha256,
           availability,
         });
-        const diagnosticCodes: LocalPreviewActualDiagnosticCode[] =
+        const diagnosticCodes: (LocalPreviewActualDiagnosticCode | LocalPreviewActualDiagnosticV1)[] =
           recognized?.diagnostics.map(({ code }) => recognitionDiagnosticCode(code))
             ?? [];
+        const ineligible = hydrated === undefined
+          ? null
+          : releaseIneligibility(installedPackage.packageId, installedPackage.version, hydrated);
+        if (ineligible !== null) diagnosticCodes.push(ineligible);
         let entries: readonly LocalPreviewActualEntryV1[] = Object.freeze([]);
         if (hydrated !== undefined) {
           const verificationRecognition: InstalledPackageReleaseRecognitionV1 =
@@ -841,7 +702,7 @@ function packageStates(
         compareUtf16CodeUnits(left.version, right.version)
         || compareUtf16CodeUnits(left.artifactSha256Prefix, right.artifactSha256Prefix)
       ));
-      const diagnosticCodes: LocalPreviewActualDiagnosticCode[] = releases.flatMap(
+      const diagnosticCodes: (LocalPreviewActualDiagnosticCode | LocalPreviewActualDiagnosticV1)[] = releases.flatMap(
         ({ diagnostics }) => diagnostics.map(({ code }) => recognitionDiagnosticCode(code)),
       );
       const selected = releases.length === 1 ? releases[0]! : null;
@@ -855,6 +716,8 @@ function packageStates(
           const verified = verifiedPackageEntries(snapshot, selected, document);
           entries = verified.entries;
           diagnosticCodes.push(...verified.diagnosticCodes);
+          const ineligible = releaseIneligibility(packageId, selected.version, document);
+          if (ineligible !== null) diagnosticCodes.push(ineligible);
         } else {
           entries = unverifiedPackageEntries(snapshot, selected);
           if (selected.status === 'available' || selected.status === 'yanked') {
@@ -1050,11 +913,10 @@ export function createLocalPreviewActualStateV1(input: Readonly<{
   binding: LocalCardManifestBindingV1;
   recognition: InstalledPackageRecognitionV1;
   closure: HydratedReleaseDocumentClosureV1 | null;
+  /** The installed configuration's in-place replacements, when its releases are verified. */
+  replacements?: LocalPreviewReplacementAnalysis | null;
 }>): LocalPreviewActualStateV1 {
-  const componentProjection = componentCatalogAndStates(
-    input.binding,
-    input.snapshot,
-  );
+  const core = coreState(input.binding, input.snapshot, input.replacements ?? null);
   const packageProjection = packageStates(
     input.snapshot,
     input.recognition,
@@ -1062,9 +924,7 @@ export function createLocalPreviewActualStateV1(input: Readonly<{
   );
   const diagnostics = [
     ...input.binding.diagnostics.map(cardDiagnostic),
-    ...componentProjection.components.flatMap(({ diagnostics }) => diagnostics),
-    ...componentProjection.diagnostics,
-    ...input.binding.entries.flatMap(({ diagnostics }) => diagnostics.map(cardDiagnostic)),
+    ...(core?.diagnostics ?? []),
     ...packageProjection.packages.flatMap(({ diagnostics }) => diagnostics),
     ...tavernCaptureDiagnosticCodes(input.snapshot),
     ...tavernEnvironmentDiagnostics(input.snapshot),
@@ -1081,8 +941,7 @@ export function createLocalPreviewActualStateV1(input: Readonly<{
       packageProjection.packages,
       packageProjection.hasMissingDocument,
     ),
-    availableComponents: componentProjection.availableComponents,
-    components: componentProjection.components,
+    core,
     packages: packageProjection.packages,
     diagnostics: stableDiagnostics(diagnostics),
   };

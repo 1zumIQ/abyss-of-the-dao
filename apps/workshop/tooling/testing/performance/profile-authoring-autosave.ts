@@ -202,7 +202,7 @@ async function main(): Promise<void> {
         regexId: () => '00000000-0000-4000-8000-000000000001',
       },
     ).draft.entries[entryId];
-    if (!blankEntry || blankEntry.type !== 'worldbook') throw new Error('Profile entry fixture was not created');
+    if (!blankEntry || blankEntry.type !== 'worldbook' || blankEntry.operation === 'replace') throw new Error('Profile entry fixture was not created');
     let currentEntry = withEntryContent(blankEntry, 'e'.repeat(entryBytes));
     let saved = await runCommittedWorkshopMutation(
       requestIdentity,

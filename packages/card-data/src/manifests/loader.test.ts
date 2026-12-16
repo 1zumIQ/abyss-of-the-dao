@@ -1,12 +1,26 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  CardManifestComponentViewUnavailableError,
   InvalidPublishedCardManifestError,
   UnsupportedCardCoreVersionError,
   createPublishedCardManifestLoader,
 } from './loader';
 import { loadPublishedCardManifest } from './published';
+import {
+  cardManifestEnvelopeSchemaV2,
+  computeCardManifestHash,
+  normalizeCardManifest,
+} from '@daoyuan/domain/card-manifest';
 import { V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE } from '@daoyuan/domain/card-manifest/testing/v52-partial-manifest';
+
+const V52_PARTIAL_CORE = normalizeCardManifest(V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE);
+// The same card published without components, as a core registered after
+// the shipped v1 manifests publishes.
+const V52_PARTIAL_V2_ENVELOPE = cardManifestEnvelopeSchemaV2.parse({
+  schemaVersion: 2,
+  data: V52_PARTIAL_CORE,
+});
 
 describe('published CardManifest loader', () => {
   it('loads only an exact, explicitly published core version', async () => {
@@ -24,7 +38,9 @@ describe('published CardManifest loader', () => {
       V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data,
     );
     await expect(firstSnapshotPromise).resolves.toEqual({
-      cardManifestHash: expect.stringMatching(/^sha256:[0-9a-f]{64}$/),
+      cardManifestHash: await computeCardManifestHash(V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE),
+      published: V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE,
+      card: V52_PARTIAL_CORE,
       manifest: V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data,
     });
     await expect(loader.load('5.2')).rejects.toBeInstanceOf(
@@ -42,6 +58,48 @@ describe('published CardManifest loader', () => {
     expect(source).toHaveBeenCalledTimes(1);
   });
 
+  it('serves a v1 manifest as published and as the single core', async () => {
+    const loader = createPublishedCardManifestLoader({
+      '5.2.0': async () => V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE,
+    });
+
+    const core = await loader.loadCoreSnapshot('5.2.0');
+    expect(core).toEqual({
+      cardManifestHash: await computeCardManifestHash(V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE),
+      published: V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE,
+      card: V52_PARTIAL_CORE,
+    });
+    expect(loader.loadCoreSnapshot('5.2.0')).toBe(loader.loadCoreSnapshot('5.2.0'));
+    expect(Object.isFrozen(core.card.entryGroups)).toBe(true);
+    // Both views read the one decoded envelope and its hash.
+    const reviewed = await loader.loadReviewedSnapshot('5.2.0');
+    expect(reviewed.published).toBe(core.published);
+    expect(reviewed.envelope).toBe(core.published);
+    expect(reviewed.cardManifestHash).toBe(core.cardManifestHash);
+  });
+
+  it('serves a v2 manifest as published, hashing the v2 envelope, without a component view', async () => {
+    const source = vi.fn(async () => V52_PARTIAL_V2_ENVELOPE);
+    const loader = createPublishedCardManifestLoader({ '5.2.0': source });
+
+    const core = await loader.loadCoreSnapshot('5.2.0');
+    expect(core).toEqual({
+      cardManifestHash: await computeCardManifestHash(V52_PARTIAL_V2_ENVELOPE),
+      published: V52_PARTIAL_V2_ENVELOPE,
+      card: V52_PARTIAL_V2_ENVELOPE.data,
+    });
+    expect(core.cardManifestHash).not.toBe(
+      await computeCardManifestHash(V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE),
+    );
+    await expect(loader.loadReviewedSnapshot('5.2.0')).rejects.toBeInstanceOf(
+      CardManifestComponentViewUnavailableError,
+    );
+    await expect(loader.load('5.2.0')).rejects.toBeInstanceOf(
+      CardManifestComponentViewUnavailableError,
+    );
+    expect(source).toHaveBeenCalledTimes(1);
+  });
+
   it('fails closed when the source is future-versioned or declares another core', async () => {
     const futureLoader = createPublishedCardManifestLoader({
       '5.2.0': async () => ({
@@ -54,6 +112,9 @@ describe('published CardManifest loader', () => {
     });
 
     await expect(futureLoader.load('5.2.0')).rejects.toBeInstanceOf(
+      InvalidPublishedCardManifestError,
+    );
+    await expect(futureLoader.loadCoreSnapshot('5.2.0')).rejects.toBeInstanceOf(
       InvalidPublishedCardManifestError,
     );
     await expect(mismatchedLoader.load('5.1.0')).rejects.toBeInstanceOf(

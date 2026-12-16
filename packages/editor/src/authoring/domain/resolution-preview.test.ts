@@ -16,7 +16,7 @@ function preview() {
       coreVersion: '5.2.0',
       status: 'resolved',
       loadOrder: [
-        { kind: 'component', id: 'daoyuan.core' },
+        { kind: 'core', id: 'daoyuan.core' },
         { kind: 'package', id: packageId },
       ],
       dependencyDeclarations: [{

@@ -2,7 +2,7 @@
 
 import { WorkshopPreviewContext, WorkshopPreviewClientContext, WorkshopPreviewPackageStoreContext, WorkshopPreviewMigrationContext,
   type WorkshopPreviewMigration, type WorkshopPreviewMigrationOutcome,
-  type WorkshopPreviewRepairOutcome, type WorkshopPreviewPackageIntent, type WorkshopPreviewPackageIntentCommandState, type WorkshopPreviewDirectSwitchAction, type WorkshopPreviewSelectComponent, type WorkshopPreviewPackageContentAction, type WorkshopPreviewActions, type WorkshopPreviewTavernState, type WorkshopLocalPreviewDetailsClient, type WorkshopPreviewContextValue, type WorkshopPreviewRegistryAvailability, type WorkshopPreviewClient, type WorkshopPreviewPackageStoreSnapshot
+  type WorkshopPreviewRepairOutcome, type WorkshopPreviewPackageIntent, type WorkshopPreviewPackageIntentCommandState, type WorkshopPreviewDirectSwitchAction, type WorkshopPreviewPackageContentAction, type WorkshopPreviewReplacementTargets, type WorkshopPreviewActions, type WorkshopPreviewTavernState, type WorkshopLocalPreviewDetailsClient, type WorkshopPreviewContextValue, type WorkshopPreviewRegistryAvailability, type WorkshopPreviewClient, type WorkshopPreviewPackageStoreSnapshot
 } from './WorkshopPreviewContexts';
 export type { WorkshopPreviewRepairOutcome, WorkshopPreviewPackageIntent, WorkshopPreviewActions, WorkshopPreviewContextValue, WorkshopPreviewClient, WorkshopPreviewMigration, WorkshopPreviewMigrationOutcome } from './WorkshopPreviewContexts';
 
@@ -97,9 +97,6 @@ type WorkshopPreviewSessionPort = Readonly<{
   setPackageIntents(
     intents: readonly PackageIntentCommand[],
   ): Promise<WorkshopPreviewWorkerViewState>;
-  selectComponent(
-    componentId: WorkshopPreviewSelectComponent,
-  ): Promise<WorkshopPreviewWorkerViewState>;
   repair(): Promise<WorkshopPreviewWorkerViewState>;
   undo(): Promise<WorkshopPreviewWorkerViewState>;
   resetChanges(): Promise<WorkshopPreviewWorkerViewState>;
@@ -110,6 +107,9 @@ type WorkshopPreviewSessionPort = Readonly<{
     packageId: string,
     version: string,
     operation: WorkshopPreviewPackageContentAction,
+  ): Promise<WorkshopPreviewWorkerViewState>;
+  restoreReplacementTargets(
+    targets: WorkshopPreviewReplacementTargets,
   ): Promise<WorkshopPreviewWorkerViewState>;
   createTavernApplyPlan: WorkshopPreviewSession['createTavernApplyPlan'];
   loadLocalPreviewNodeDetail: WorkshopLocalPreviewDetailsClient['loadNode'];
@@ -299,10 +299,6 @@ class WorkshopPreviewReactStore {
         'set_package_intent',
         (session) => session.setPackageIntent(packageId, intent),
       ),
-      selectComponent: (componentId) => this.#runAction(
-        'select_component',
-        (session) => session.selectComponent(componentId),
-      ),
       repair: () => this.#runRepairAction(),
       undo: () => this.#runAction('undo', (session) => session.undo()),
       resetChanges: () => this.#runAction(
@@ -320,6 +316,10 @@ class WorkshopPreviewReactStore {
           version,
           operation,
         ),
+      ),
+      restoreReplacementTargets: (targets) => this.#runAction(
+        'restore_replacement_targets',
+        (session) => session.restoreReplacementTargets(targets),
       ),
       prepareTavernApply: () => this.#tavern.prepare(),
       applyTavernPrepared: (previewId) => this.#tavern.apply(previewId),

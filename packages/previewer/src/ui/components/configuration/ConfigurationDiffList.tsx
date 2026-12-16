@@ -41,7 +41,8 @@ function DiffCard({ item, compact }: Readonly<{ item: LocalPreviewUnifiedNodeDif
     if (entry.change === 'removed') return `${enabled(entry.beforeEnabled)} → ${t('adjustments.remove')}`;
     if (entry.beforeEnabled !== entry.afterEnabled) return `${enabled(entry.beforeEnabled)} → ${enabled(entry.afterEnabled)}`;
     if (entry.contentChangedFromInstalled) return t('adjustments.localToOriginal');
-    return entry.componentReplacement ? diffT('current_component_content_selected_component_content') : '';
+    // In-place replacements change what the entry holds while it stays where it is.
+    return entry.change === 'content-changed' ? diffT('diff.entry.replacedInPlace') : '';
   };
   const entries = item.entryGroups.flatMap(({ items }) => items);
   // What changes, then why: the version or runtime move, then the intent behind it.
@@ -79,7 +80,7 @@ function DiffCard({ item, compact }: Readonly<{ item: LocalPreviewUnifiedNodeDif
       <div className={styles.diff__top}>
         <span aria-hidden="true" className={styles.dot} data-tone={item.groupId === 'removed' ? 'inactive' : 'changed'} />
         <strong>{localPreviewNodeLabelText(item.label, diffT)}</strong>
-        {compact ? null : <span className={styles.tag}>{item.kind === 'component' ? diffT('component') : diffT('extension')}</span>}
+        {compact ? null : <span className={styles.tag}>{item.kind === 'core' ? diffT('node.core') : diffT('extension')}</span>}
       </div>
       <code>{code}</code>
       {(compact ? [] : rows).map((row) => (

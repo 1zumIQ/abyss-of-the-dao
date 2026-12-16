@@ -285,6 +285,7 @@ type DetailProps = Pick<
   | 'applySwitchAction'
   | 'checking'
   | 'loadEntryContentDetail'
+  | 'restoreReplacementTargets'
   | 'revision'
   | 'setPackageIntent'
 >;
@@ -770,16 +771,9 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
   }, [categories, displayed, focus, groupsById, panel, selection, tab]);
 
   const { applySwitchAction, setPackageIntent } = props;
-  const runConflictAction = useCallback((action: LocalPreviewConflictNodeAction): Promise<boolean> => {
-    if (action.kind === 'deactivate-component') {
-      return applySwitchAction({
-        kind: 'set-owner-activation',
-        target: { kind: 'component', id: action.componentId },
-        enabled: false,
-      });
-    }
-    return setPackageIntent(action.packageId, action.kind === 'remove-package' ? { operation: 'remove' } : { operation: 'clear' });
-  }, [applySwitchAction, setPackageIntent]);
+  const runConflictAction = useCallback((action: LocalPreviewConflictNodeAction): Promise<boolean> => (
+    setPackageIntent(action.packageId, action.kind === 'remove-package' ? { operation: 'remove' } : { operation: 'clear' })
+  ), [setPackageIntent]);
 
   const inspectorSelection: ConfigurationInspectorSelection = selectedItem
     ? { kind: 'item', node: selectedItem }
@@ -945,6 +939,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
                 labelOf={labelOf}
                 loadEntryContentDetail={props.loadEntryContentDetail}
                 loadNodeDetail={recordingLoadNodeDetail}
+                restoreReplacementTargets={props.restoreReplacementTargets}
                 drawnGroupId={drawnGroup?.id ?? null}
                 onOpenGroupList={(groupId) => {
                   const group = groupsById.get(groupId) ?? selectedGroup;
@@ -1097,6 +1092,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
           labelOf={labelOf}
           loadEntryContentDetail={props.loadEntryContentDetail}
           loadNodeDetail={recordingLoadNodeDetail}
+          restoreReplacementTargets={props.restoreReplacementTargets}
           drawnGroupId={drawnGroup?.id ?? null}
           mutationDisabled={props.mutationDisabled}
           onOpenGroupList={(groupId) => {

@@ -25,7 +25,9 @@ const PACKAGE_IDS = [
   'mod:pub_v1_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.target_extension',
   'dlc:daoyuan.withdrawn_extension',
 ] as const;
-const NODE_IDS = [...PACKAGE_IDS, 'daoyuan.regex.workshop_character_injection'] as const;
+// The solver names the card's one core and packages; card components only as the conflicts of ineligible releases.
+const NODE_IDS = [...PACKAGE_IDS, 'daoyuan.core'] as const;
+const COMPONENT_IDS = ['daoyuan.realm.immortal', 'daoyuan.regex.workshop_character_injection'] as const;
 
 const version = fc.oneof(
   fc.constantFrom('1.0.0', '2.0.0', '3.1.4'),
@@ -49,6 +51,12 @@ const reason: fc.Arbitrary<LocalPreviewResolutionReasonV1> = fc.oneof(
   fc.record({ kind: fc.constant('conflict' as const), sourceNodeId: nodeId, sourceVersion: version, targetNodeId: nodeId, range, targetVersions: versions }),
   fc.record({ kind: fc.constant('no-versions' as const), nodeId, allowedVersions: versions }),
   fc.record({ kind: fc.constant('dependency-cycle' as const), nodeIds: fc.array(nodeId, { minLength: 1, maxLength: 6 }) }),
+  fc.record({
+    kind: fc.constant('release-ineligible' as const),
+    nodeId: fc.constantFrom(...PACKAGE_IDS),
+    version,
+    componentIds: fc.array(fc.constantFrom(...COMPONENT_IDS), { minLength: 1, maxLength: 5 }),
+  }),
 ).map((value) => ({ schemaVersion: 1 as const, ...value }));
 
 /** Display names around the name bound, with astral characters at the cut. */
@@ -66,7 +74,7 @@ function registryIndex(sourceName: string, targetName: string, componentName: st
       schemaVersion: 2,
       cardManifests: [{
         coreVersion: '5.3.0',
-        components: [{ id: NODE_IDS[3], displayName: componentName, dependencies: {}, conflicts: {} }],
+        components: [{ id: COMPONENT_IDS[0], displayName: componentName, dependencies: {}, conflicts: {} }],
       }],
       packages: [
         { packageId: PACKAGE_IDS[0], availability: 'available', releases: releases(sourceName) },
@@ -93,6 +101,11 @@ function texts(explanation: LocalPreviewResolutionExplanationV1): Readonly<{ nam
     }
     if (typeof value === 'object' && value !== null) {
       if ('items' in value && 'total' in value) lists.push(value as { items: readonly string[]; total: number });
+      // Component IDs are listed whole, as the conflict names them: bounded as IDs, not compacted as facts.
+      if (key === 'components') {
+        for (const id of (value as { items: readonly string[] }).items) expect(id.length).toBeLessThanOrEqual(160);
+        return;
+      }
       for (const [childKey, child] of Object.entries(value)) visit(child, childKey);
     }
   };
@@ -115,7 +128,6 @@ describe('resolution explanations', () => {
         reasons,
         hardPins,
         hardExclusions: exclusions.filter((id) => id.includes(':')),
-        componentExclusions: exclusions.filter((id) => !id.includes(':')),
         registryIndex: withIndex ? registryIndex(...names) : null,
       });
 

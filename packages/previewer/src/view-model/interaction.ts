@@ -5,7 +5,7 @@ import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   installableWorkshopEntryKindsAt,
 } from '@daoyuan/domain/entry-content';
-import { workshopEntryLabel } from '@daoyuan/domain/entry-content/facts';
+import { isWorkshopReplacementEntry, workshopEntryLabel } from '@daoyuan/domain/entry-content/facts';
 
 import {
   localPreviewPackageContentEntryDetailSchemaV1,
@@ -14,8 +14,10 @@ import {
   type LocalPreviewPackageContentInventoryV1,
   type LocalPreviewPackageContentSelectedEntryDetailV1,
 } from '@daoyuan/previewer/domain/package-release-content';
+import { summarizeCardEntryGroup, planCardEntryGroupSwitches } from '@daoyuan/domain/card-manifest';
 import { type LocalPreviewActualEntryV1 } from '@daoyuan/previewer/domain/actual-state';
 import {
+  localPreviewEntryGroupMembersV1,
   type LocalPreviewDirectSwitchActionV1,
   type LocalPreviewProposalStateV1,
   type LocalPreviewProposedEntryV1,
@@ -26,6 +28,7 @@ import {
 import { type VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
 
 import type { LocalPreviewGraphViewModelV1 } from './graph';
+import type { LocalPreviewReplacementTargetViewModel } from './replacements';
 import { localPreviewViewModelProfileV1 } from './profile';
 import {
   compareViewModelText,
@@ -36,7 +39,7 @@ import {
 
 const interactionOwnerIdSchema = z.string().min(1).max(512);
 const interactionNodeIdSchema = z.string().min(1).max(1_536);
-// Installable entries, base-card component entries included (their
+// Installable entries, the core's built-in entries included (their
 // card-manifest kinds use the same names), or `unknown` when neither the
 // installed nor the proposed side recognizes the entry.
 const interactionEntryKindSchema = z.enum([
@@ -48,12 +51,13 @@ const interactionContentStatusSchema = z.enum([
   'pending-verification',
   'missing',
   'exact',
-  /** An earlier reviewed body that the next apply upgrades to the current one. */
-  'outdated',
   'modified',
   'unverified',
   'unverified-withdrawn',
 ]);
+
+/** Providers and fields an entry row names before the rest are only counted. */
+export const LOCAL_PREVIEW_INTERACTION_REPLACEMENT_LIST_LIMIT_V1 = 4;
 
 const localPreviewInteractionEntrySchemaV1 = z.object({
   entryId: interactionOwnerIdSchema,
@@ -81,11 +85,59 @@ const localPreviewInteractionEntrySchemaV1 = z.object({
     detailAvailable: z.boolean(),
     canRestoreOriginal: z.boolean(),
   }),
+  /**
+   * The entry is an in-place replacement target: other packages' patches set
+   * its content. Null for an entry no patch touches, in either configuration.
+   */
+  replacement: z.object({
+    status: z.enum(['merged', 'original-unavailable', 'invalid-patch', 'conflict', 'invalid-result', 'original']),
+    change: z.enum(['added', 'changed', 'preserved', 'removed']),
+    providerCount: z.number().int().nonnegative().safe(),
+    /** Providers in merge order, the first few by name and exact version. */
+    providers: z.array(z.object({
+      label: localPreviewViewModelNodeLabelSchemaV1,
+      version: z.string().min(1).max(64),
+    })).max(LOCAL_PREVIEW_INTERACTION_REPLACEMENT_LIST_LIMIT_V1).readonly(),
+    /** The fields the merged result changes from the published original, or contests; the first few. */
+    pointers: z.array(z.string().max(1_536)).max(LOCAL_PREVIEW_INTERACTION_REPLACEMENT_LIST_LIMIT_V1).readonly(),
+    conflicting: z.boolean(),
+    observation: z.enum(['expected', 'differs', 'unverified', 'owner-changed']).nullable(),
+    restorePending: z.boolean(),
+    canRestore: z.boolean(),
+  }).nullable(),
+}).readonly();
+
+const interactionEntryGroupSchema = z.object({
+  id: interactionOwnerIdSchema,
+  displayName: workshopContentNameSchema.min(1),
+  description: z.string().max(2_000),
+  memberEntryIds: z.array(interactionOwnerIdSchema).readonly(),
+  enabledCount: z.number().int().nonnegative().safe(),
+  totalCount: z.number().int().nonnegative().safe(),
+  /** Members the proposal cannot read or switch: missing from the card or not located. */
+  unavailableEntryIds: z.array(interactionOwnerIdSchema).readonly(),
+  /** Whether each batch would change at least one editable member's switch. */
+  canEnableAll: z.boolean(),
+  canDisableAll: z.boolean(),
+  canRestoreDefaults: z.boolean(),
+}).readonly();
+
+/** One `replace` entry this package provides, which patches another entry in place. */
+const interactionPatchSchema = z.object({
+  /** The patch's own entry ID; it has no switch or ordering slot. */
+  entryId: interactionOwnerIdSchema,
+  version: z.string().min(1).max(64),
+  target: z.object({ packageId: interactionOwnerIdSchema, entryId: interactionOwnerIdSchema }),
+  targetLabel: localPreviewViewModelNodeLabelSchemaV1,
+  status: z.enum(['merged', 'original-unavailable', 'invalid-patch', 'conflict', 'invalid-result', 'original']),
+  change: z.enum(['added', 'changed', 'preserved', 'removed']),
+  /** Every provider of the same target, this one included. */
+  providerCount: z.number().int().positive().safe(),
 }).readonly();
 
 export const localPreviewInteractionNodeSchemaV1 = z.object({
   nodeId: interactionNodeIdSchema,
-  kind: z.enum(['component', 'package']),
+  kind: z.enum(['core', 'package']),
   ownerId: interactionOwnerIdSchema,
   label: localPreviewViewModelNodeLabelSchemaV1,
   packageType: packageTypeSchemaV1.nullable(),
@@ -116,6 +168,14 @@ export const localPreviewInteractionNodeSchemaV1 = z.object({
   }).nullable(),
   entries: z.array(localPreviewInteractionEntrySchemaV1)
     .max(localPreviewViewModelProfileV1.diffEntryItems)
+    .readonly(),
+  /** The core's Entry Groups: browsing and batch switch edits only, never stored. Empty for packages. */
+  entryGroups: z.array(interactionEntryGroupSchema)
+    .max(localPreviewViewModelProfileV1.diffEntryItems)
+    .readonly(),
+  /** The in-place replacements a package provides, in target order. Empty for the core. */
+  patches: z.array(interactionPatchSchema)
+    .max(localPreviewViewModelProfileV1.replacementTargets)
     .readonly(),
 }).superRefine((node, context) => {
   if (node.nodeId !== `${node.kind}:${node.ownerId}`) {
@@ -192,17 +252,14 @@ type LocalPreviewInteractionProjectionInputV1 = Readonly<{
   readOnly: boolean;
 }>;
 
-function componentEntryTitle(
+function coreEntryTitle(
   index: VerifiedPinnedRegistryIndexV1 | null | undefined,
-  componentId: string,
   version: string | null,
   entryId: string,
 ): string | null {
   if (!index || version === null) return null;
   const titles = new Set(index.current.cardManifests.flatMap((manifest) => {
     if (manifest.coreVersion !== version) return [];
-    const component = manifest.components.find(({ id }) => id === componentId);
-    if (!component?.memberEntryIds.includes(entryId)) return [];
     const entry = manifest.entries.find((candidate) => candidate.entryId === entryId);
     if (!entry) return [];
     if (entry.kind === 'regex' && entry.tavernRegex !== undefined) {
@@ -215,24 +272,31 @@ function componentEntryTitle(
   return titles.size === 1 ? [...titles][0]! : null;
 }
 
-function componentContentStatus(
+function coreContentStatus(
   entry: LocalPreviewActualEntryV1 | undefined,
 ): LocalPreviewInteractionEntryV1['content']['installedStatus'] {
   if (!entry) return 'not-applicable';
   if (entry.bindingStatus === 'exact') return 'exact';
-  if (entry.bindingStatus === 'outdated') return 'outdated';
   if (entry.bindingStatus === 'modified') return 'modified';
   return 'unverified';
 }
 
-function componentNextContentStatus(
+/**
+ * A built-in entry keeps its captured content unless the proposal writes it:
+ * a planned restore, or patches whose expected content changes, write the
+ * expected content in place.
+ */
+function coreNextContentStatus(
   installedStatus: LocalPreviewInteractionEntryV1['content']['installedStatus'],
   proposedEntry: LocalPreviewProposedEntryV1 | undefined,
+  replacement: LocalPreviewReplacementTargetViewModel | undefined,
 ): LocalPreviewInteractionEntryV1['content']['nextStatus'] {
   if (!proposedEntry) return 'not-applicable';
-  return installedStatus === 'not-applicable' || installedStatus === 'outdated'
-    ? 'exact'
-    : installedStatus;
+  if (installedStatus === 'not-applicable') return 'exact';
+  if (replacement?.restorePending || (replacement !== undefined && replacement.change !== 'preserved')) {
+    return 'exact';
+  }
+  return installedStatus;
 }
 
 function packageFallbackContentStatus(
@@ -251,22 +315,45 @@ function publicContentStatus(
   return status === 'modified-package-content' ? 'modified' : status;
 }
 
+type GraphNode = LocalPreviewGraphViewModelV1['nodes'][number];
+
+function ownerEntries(
+  input: LocalPreviewInteractionProjectionInputV1,
+  node: Pick<GraphNode, 'kind' | 'ownerId'>,
+): Readonly<{
+  actual: readonly LocalPreviewActualEntryV1[];
+  proposed: readonly LocalPreviewProposedEntryV1[];
+}> {
+  if (node.kind === 'core') {
+    return { actual: input.state.actual?.core?.entries ?? [], proposed: input.state.core?.entries ?? [] };
+  }
+  return {
+    actual: input.state.actual?.packages.find(({ id }) => id === node.ownerId)?.entries ?? [],
+    proposed: input.state.packages.find(({ id }) => id === node.ownerId)?.entries ?? [],
+  };
+}
+
+function replacementsOfOwner(
+  graph: LocalPreviewGraphViewModelV1,
+  ownerId: string,
+): ReadonlyMap<string, LocalPreviewReplacementTargetViewModel> {
+  return new Map((graph.replacements ?? [])
+    .filter(({ target }) => target.packageId === ownerId)
+    .map((replacement) => [replacement.target.entryId, replacement] as const));
+}
+
 function nodeEntries(
   input: LocalPreviewInteractionProjectionInputV1,
-  node: LocalPreviewGraphViewModelV1['nodes'][number],
+  node: GraphNode,
 ): readonly LocalPreviewInteractionEntryV1[] {
-  const actualNode = node.kind === 'component'
-    ? input.state.actual?.components.find(({ id }) => id === node.ownerId)
-    : input.state.actual?.packages.find(({ id }) => id === node.ownerId);
-  const proposedNode = node.kind === 'component'
-    ? input.state.components.find(({ id }) => id === node.ownerId)
-    : input.state.packages.find(({ id }) => id === node.ownerId);
-  const actualEntries = new Map((actualNode?.entries ?? []).map((entry) => (
+  const owned = ownerEntries(input, node);
+  const actualEntries = new Map(owned.actual.map((entry) => (
     [entry.entryId, entry] as const
   )));
-  const proposedEntries = new Map((proposedNode?.entries ?? []).map((entry) => (
+  const proposedEntries = new Map(owned.proposed.map((entry) => (
     [entry.entryId, entry] as const
   )));
+  const replacements = replacementsOfOwner(input.graph, node.ownerId);
   const actualVersion = node.versions.actual;
   const inventory = node.kind === 'package' && actualVersion !== null
     ? input.packageContent.get(localPreviewPackageContentKeyV1(node.ownerId, actualVersion))
@@ -281,14 +368,9 @@ function nodeEntries(
   ])].sort(compareViewModelText);
   // Prefer the current version inventory's title; use the proposed inventory only when no current version exists.
   const titleByEntryId = new Map<string, string>();
-  if (node.kind === 'component') {
+  if (node.kind === 'core') {
     for (const entryId of entryIds) {
-      const title = componentEntryTitle(
-        input.registryIndex,
-        node.ownerId,
-        proposedVersion ?? actualVersion,
-        entryId,
-      );
+      const title = coreEntryTitle(input.registryIndex, proposedVersion ?? actualVersion, entryId);
       if (title !== null) titleByEntryId.set(entryId, title);
     }
   }
@@ -309,24 +391,25 @@ function nodeEntries(
     const actual = actualEntries.get(entryId);
     const proposed = proposedEntries.get(entryId);
     const content = contentByEntryId.get(entryId);
+    const replacement = replacements.get(entryId);
     const releaseEntry = release?.document.entries[entryId];
-    const releaseTitle = releaseEntry === undefined ? undefined : workshopEntryLabel(releaseEntry);
+    // A replacement names no physical entry of its own release.
+    const releaseTitle = releaseEntry === undefined || isWorkshopReplacementEntry(releaseEntry)
+      ? undefined
+      : workshopEntryLabel(releaseEntry);
     const missing = node.kind === 'package'
       && actual?.enabled === null
       && actual.bindingStatus === 'recognized'
       && actual.defaultEnabled !== null
       && actual.diagnostics.length === 0;
     const restoringMissing = missing && proposed?.source === 'release-default';
-    const installedStatus = missing ? 'missing' : node.kind === 'component'
-      ? componentContentStatus(actual)
+    const installedStatus = missing ? 'missing' : node.kind === 'core'
+      ? coreContentStatus(actual)
       : content
         ? publicContentStatus(content.actualContentStatus)
         : packageFallbackContentStatus(node.availability.actual);
-    const nextStatus = restoringMissing ? 'exact' : missing ? 'missing' : node.kind === 'component'
-      ? componentNextContentStatus(
-          installedStatus,
-          proposed,
-        )
+    const nextStatus = restoringMissing ? 'exact' : missing ? 'missing' : node.kind === 'core'
+      ? coreNextContentStatus(installedStatus, proposed, replacement)
       : content
         ? publicContentStatus(content.proposedContentStatus)
         : packageFallbackContentStatus(node.availability.proposed);
@@ -370,14 +453,80 @@ function nodeEntries(
       content: {
         installedStatus,
         nextStatus,
-        changedFromInstalled: restoringMissing || (node.kind === 'component'
-          ? installedStatus !== nextStatus
+        changedFromInstalled: restoringMissing || (node.kind === 'core'
+          ? installedStatus !== nextStatus || (replacement !== undefined && replacement.change !== 'preserved')
           : content?.contentChangedFromActual ?? false),
         detailAvailable,
         canRestoreOriginal,
       },
+      replacement: replacement === undefined ? null : {
+        status: replacement.status,
+        change: replacement.change,
+        providerCount: replacement.declarations.length,
+        providers: replacement.declarations
+          .slice(0, LOCAL_PREVIEW_INTERACTION_REPLACEMENT_LIST_LIMIT_V1)
+          .map(({ label, version }) => ({ label, version })),
+        pointers: [...new Set([
+          ...replacement.conflicts.map(({ pointer }) => pointer),
+          ...replacement.changes.map(({ pointer }) => pointer),
+        ])].slice(0, LOCAL_PREVIEW_INTERACTION_REPLACEMENT_LIST_LIMIT_V1),
+        conflicting: replacement.conflicts.length > 0,
+        observation: replacement.observation,
+        restorePending: replacement.restorePending,
+        canRestore: replacement.canRestore,
+      },
     };
   }));
+}
+
+function nodeEntryGroups(
+  input: LocalPreviewInteractionProjectionInputV1,
+  node: GraphNode,
+): LocalPreviewInteractionNodeV1['entryGroups'] {
+  if (node.kind !== 'core') return Object.freeze([]);
+  const groups = input.state.actual?.core?.entryGroups ?? [];
+  return Object.freeze(groups.flatMap((group) => {
+    const members = localPreviewEntryGroupMembersV1(input.state, group.id);
+    if (members === null) return [];
+    const summary = summarizeCardEntryGroup(members);
+    const can = (action: 'enable-all' | 'disable-all' | 'restore-defaults') => (
+      !input.readOnly
+      && node.membership.proposed
+      && planCardEntryGroupSwitches(action, members).length > 0
+    );
+    return [{
+      id: group.id,
+      displayName: group.displayName,
+      description: group.description,
+      memberEntryIds: Object.freeze([...group.memberEntryIds]),
+      enabledCount: summary.enabledCount,
+      totalCount: summary.totalCount,
+      unavailableEntryIds: Object.freeze([...summary.unavailableEntryIds]),
+      canEnableAll: can('enable-all'),
+      canDisableAll: can('disable-all'),
+      canRestoreDefaults: can('restore-defaults'),
+    }];
+  }));
+}
+
+function nodePatches(
+  input: LocalPreviewInteractionProjectionInputV1,
+  node: GraphNode,
+): LocalPreviewInteractionNodeV1['patches'] {
+  if (node.kind !== 'package') return Object.freeze([]);
+  return Object.freeze((input.graph.replacements ?? []).flatMap((replacement) => (
+    replacement.declarations
+      .filter(({ packageId }) => packageId === node.ownerId)
+      .map((declaration) => ({
+        entryId: declaration.entryId,
+        version: declaration.version,
+        target: replacement.target,
+        targetLabel: replacement.ownerLabel,
+        status: replacement.status,
+        change: replacement.change,
+        providerCount: replacement.declarations.length,
+      }))
+  )));
 }
 
 function nodeContentStatus(
@@ -389,14 +538,13 @@ function nodeContentStatus(
   if (statuses.includes('missing')) return 'missing';
   if (statuses.includes('pending-verification')) return 'pending-verification';
   if (statuses.includes('modified')) return 'modified';
-  if (statuses.includes('outdated')) return 'outdated';
   if (statuses.includes('exact')) return 'exact';
   return 'not-applicable';
 }
 
 function nodeNotice(
   input: LocalPreviewInteractionProjectionInputV1,
-  graphNode: LocalPreviewGraphViewModelV1['nodes'][number],
+  graphNode: GraphNode,
 ): LocalPreviewInteractionNodeV1['notice'] {
   if (graphNode.kind !== 'package') return null;
   const unusedAutomaticPackage = graphNode.membership.proposed
@@ -419,14 +567,12 @@ function nodeNotice(
 
 function interactionNode(
   input: LocalPreviewInteractionProjectionInputV1,
-  graphNode: LocalPreviewGraphViewModelV1['nodes'][number],
+  graphNode: GraphNode,
 ): LocalPreviewInteractionNodeV1 {
   const entries = nodeEntries(input, graphNode);
-  const proposedNode = graphNode.kind === 'component'
-    ? input.state.components.find(({ id }) => id === graphNode.ownerId)
-    : input.state.packages.find(({ id }) => id === graphNode.ownerId);
-  const editableEntries = (proposedNode?.entries.length ?? 0) > 0
-    && proposedNode!.entries.every((entry) => (
+  const proposedEntries = ownerEntries(input, graphNode).proposed;
+  const editableEntries = proposedEntries.length > 0
+    && proposedEntries.every((entry) => (
       entry.editable
       && entry.defaultEnabled !== null
       && entry.kind !== 'unknown'
@@ -469,6 +615,8 @@ function interactionNode(
     contentStatus: nodeContentStatus(entries),
     notice: nodeNotice(input, graphNode),
     entries,
+    entryGroups: nodeEntryGroups(input, graphNode),
+    patches: nodePatches(input, graphNode),
   };
 }
 
@@ -491,17 +639,12 @@ export function createLocalPreviewInteractionProjectionV1(
 /** The entry IDs a node's interaction entries enumerate, without building them. */
 function nodeEntryCount(
   input: LocalPreviewInteractionProjectionInputV1,
-  node: LocalPreviewGraphViewModelV1['nodes'][number],
+  node: GraphNode,
 ): number {
-  const actualNode = node.kind === 'component'
-    ? input.state.actual?.components.find(({ id }) => id === node.ownerId)
-    : input.state.actual?.packages.find(({ id }) => id === node.ownerId);
-  const proposedNode = node.kind === 'component'
-    ? input.state.components.find(({ id }) => id === node.ownerId)
-    : input.state.packages.find(({ id }) => id === node.ownerId);
+  const owned = ownerEntries(input, node);
   return new Set([
-    ...(actualNode?.entries ?? []).map(({ entryId }) => entryId),
-    ...(proposedNode?.entries ?? []).map(({ entryId }) => entryId),
+    ...owned.actual.map(({ entryId }) => entryId),
+    ...owned.proposed.map(({ entryId }) => entryId),
   ]).size;
 }
 

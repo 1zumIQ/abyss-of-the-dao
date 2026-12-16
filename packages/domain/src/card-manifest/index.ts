@@ -35,6 +35,32 @@ export {
   type SourceContentHash,
   type WorldbookSourceBindingV1,
 } from './contracts';
+export {
+  CARD_MANIFEST_CURRENT_SCHEMA_VERSION,
+  DAOYUAN_CORE_ID,
+  cardEntryGroupSchemaV1,
+  cardEntryGroupsOf,
+  cardManifestDataSchemaV2,
+  cardManifestEnvelopeSchemaV2,
+  decodePersistedCardManifest,
+  normalizeCardManifest,
+  persistedCardManifestEnvelopeSchema,
+  publishedCardManifestSchema,
+  publishedCardEnvelope,
+  type PublishedCardManifest,
+  type CardBuiltinEntry,
+  type CardEntryGroup,
+  type CardManifestData,
+  type CardManifestEnvelopeV2,
+  type PersistedCardManifestEnvelope,
+} from './single-core';
+export {
+  planCardEntryGroupSwitches,
+  summarizeCardEntryGroup,
+  type CardEntryGroupAction,
+  type CardEntryGroupMemberState,
+  type CardEntryGroupSummary,
+} from './entry-groups';
 export { compareCardSourceNamesBinary } from './binary-text';
 export {
   WORKSHOP_CHARACTER_POOL_COMPONENT_RANGE,

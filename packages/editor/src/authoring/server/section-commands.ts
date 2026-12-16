@@ -32,6 +32,14 @@ import {
   type UpdateDraftEntryMetadataCommandV3,
 } from '@daoyuan/editor/domain/entry-mutations';
 import {
+  createDraftReplacementBodySchemaV1,
+  createDraftReplacementCommandSchemaV1,
+  updateDraftReplacementBodySchemaV1,
+  updateDraftReplacementCommandSchemaV1,
+  type CreateDraftReplacementCommandV1,
+  type UpdateDraftReplacementCommandV1,
+} from '@daoyuan/editor/domain/entry-replacements';
+import {
   createDraftStyleBodySchemaV1,
   createDraftStyleCommandSchemaV1,
   deleteDraftStyleBodySchemaV1,
@@ -64,6 +72,7 @@ import { awaitPort, promiseFunction } from '@daoyuan/effect-kit/ports';
 import {
   convertWorkshopDraftEntry,
   createWorkshopDraftEntry,
+  createWorkshopDraftReplacement,
   createWorkshopDraftStyle,
   deleteWorkshopDraftEntries,
   deleteWorkshopDraftEntry,
@@ -76,10 +85,15 @@ import {
   updateWorkshopDraftEntry,
   updateWorkshopDraftEntryMetadata,
   updateWorkshopDraftOpeningPresets,
+  updateWorkshopDraftReplacement,
   updateWorkshopDraftReadme,
   updateWorkshopDraftStyle,
   type WorkshopDraftImportEntryContent,
 } from './section-mutations';
+import {
+  unavailableWorkshopReplacementOriginalReader,
+  type WorkshopReplacementOriginalReader,
+} from './replacement-originals';
 
 /**
  * One authoring command as an HTTP route delivers it: the request body, the
@@ -112,6 +126,11 @@ export type WorkshopDraftSectionCommandPorts = Readonly<{
   scriptAuthoringEnabled: () => Promise<boolean>;
   /** The deployment whose entry-content uploads an import attaches. */
   deploymentEnvironment: () => WorkshopDraftImportEntryContent['environment'];
+  /**
+   * Exact originals of replacement targets. Until the App connects one, every
+   * replacement command fails with `REPLACEMENT_ORIGINAL_UNAVAILABLE`.
+   */
+  replacementOriginals?: WorkshopReplacementOriginalReader<WorkshopDatabaseTransaction>;
 }>;
 
 const ENTRY_COMMAND_MAX_BYTES = WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES + WORKSHOP_AUTHORING_COMMAND_MAX_BYTES;
@@ -124,6 +143,7 @@ const TAVERN_IMPORT_COMMAND_MAX_BYTES =
 
 /** The Draft section commands, keyed by command, with the App's ports bound once. */
 export function createWorkshopDraftSectionCommands(ports: WorkshopDraftSectionCommandPorts) {
+  const originals = ports.replacementOriginals ?? unavailableWorkshopReplacementOriginalReader;
   return {
     updateBasic: {
       bodySchema: updateDraftBasicBodySchemaV1,
@@ -196,6 +216,28 @@ export function createWorkshopDraftSectionCommands(ports: WorkshopDraftSectionCo
       maxBytes: WORKSHOP_AUTHORING_COMMAND_MAX_BYTES,
       resultSchema: createdDraftEntrySchemaV1,
       invoke: createWorkshopDraftEntry,
+    },
+    createReplacement: {
+      bodySchema: createDraftReplacementBodySchemaV1,
+      parametersSchema: workshopDraftLocatorSchema,
+      commandSchema: createDraftReplacementCommandSchemaV1,
+      operation: 'create_replacement',
+      maxBytes: ENTRY_COMMAND_MAX_BYTES,
+      resultSchema: createdDraftEntrySchemaV1,
+      invoke: (actor, transaction, command: CreateDraftReplacementCommandV1) => (
+        createWorkshopDraftReplacement(actor, transaction, command, { originals, scriptAuthoringEnabled: ports.scriptAuthoringEnabled })
+      ),
+    },
+    updateReplacement: {
+      bodySchema: updateDraftReplacementBodySchemaV1,
+      parametersSchema: workshopDraftEntryLocatorSchema,
+      commandSchema: updateDraftReplacementCommandSchemaV1,
+      operation: 'update_replacement',
+      maxBytes: ENTRY_COMMAND_MAX_BYTES,
+      resultSchema: savedAuthoringDraftSchemaV1,
+      invoke: (actor, transaction, command: UpdateDraftReplacementCommandV1) => (
+        updateWorkshopDraftReplacement(actor, transaction, command, { originals, scriptAuthoringEnabled: ports.scriptAuthoringEnabled })
+      ),
     },
     importEntries: {
       bodySchema: importDraftEntriesBodySchema,

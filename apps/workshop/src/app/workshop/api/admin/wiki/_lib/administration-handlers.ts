@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { WORKSHOP_RELEASE_ENTRY_ID_PREFIX } from '@daoyuan/content/workshop-identity';
 import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import type { WorkshopDatabaseExecutor } from '@daoyuan/database/workshop/contract';
-import { isWorkshopEntityEntry, workshopEntryWikiKind } from '@daoyuan/domain/entry-content/facts';
+import { isWorkshopEntityEntry, isWorkshopReplacementEntry, workshopEntryWikiKind } from '@daoyuan/domain/entry-content/facts';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import { setWikiEntryVisibility } from '@daoyuan/wiki-authoring/server/entry-revisions';
 import {
@@ -139,7 +139,8 @@ function parseWikiRunsQuery(request: Request) {
 
 function releaseEntry(release: Release | null, entryId: string) {
   const entry = release?.document.entries[`${WORKSHOP_RELEASE_ENTRY_ID_PREFIX}${entryId}`];
-  return entry !== undefined && isWorkshopEntityEntry(entry) ? entry : null;
+  // A replacement patches another owner's entry; only added entries are Wiki subjects.
+  return entry !== undefined && isWorkshopEntityEntry(entry) && !isWorkshopReplacementEntry(entry) ? entry : null;
 }
 
 function runView(run: WikiGenerationRunRow): WikiRunView {

@@ -46,6 +46,7 @@ export default {
   ],
   allowedEdges: {
     'domain.dymod': [
+      'domain.entry-patch',
       'domain.registry-limits',
       'schema.base64',
       'schema.canonical-json',
@@ -101,7 +102,9 @@ export default {
       'schema.canonical-json-identity',
       'schema.text',
     ],
-    'domain.entry-content': ['domain.mod-content'],
+    'domain.entry-content': ['content.images', 'domain.entry-patch', 'domain.mod-content'],
+    // RFC 6902 evaluation and merge over opaque JSON: no entry kind, no carrier.
+    'domain.entry-patch': ['content.workshop-identity', 'schema.canonical-json', 'schema.text'],
     'domain.entry-content.facts': ['content.wiki-dataset'],
     'domain.entry-content.draft-content': ['content.images', 'domain.mod-content', 'domain.dymod', 'schema.text'],
     'domain.entry-content.resource': ['domain.entry-content', 'domain.mod-content'],
@@ -126,6 +129,7 @@ export default {
     ],
     'domain.resolution': [
       'domain.entry-content',
+      'domain.entry-patch',
       'domain.mod-content',
       'content.versioning',
       'content.workshop-identity',
@@ -160,8 +164,9 @@ export default {
       'effect-kit.ports',
       'effect-kit.run',
     ],
-    'domain.submission.kinds': ['domain.entry-content'],
+    'domain.submission.kinds': ['domain.entry-content', 'domain.entry-content.facts'],
     'domain.card-manifest': [
+      'content.workshop-identity',
       'crypto.sha256',
       'domain.tavern',
       'domain.entry-content',
@@ -187,6 +192,7 @@ export default {
     ],
     'domain.opening': ['domain.dymod', 'schema.text', 'schema.versioned-envelope', 'domain.mod-content'],
     'domain.tavern': [
+      'crypto.sha256',
       'embed.protocol',
       'content.images',
       'content.versioning',
@@ -200,6 +206,7 @@ export default {
     'domain.dymod.archive': ['domain.dymod', 'effect-kit.ports', 'effect-kit.run'],
     'domain.dymod.compiler': [
       'domain.assets',
+      'domain.entry-patch',
       'domain.dymod',
       'domain.entry-content',
       'domain.entry-content.facts',

@@ -6,7 +6,7 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-import { cardManifestDataSchemaV1 } from '@daoyuan/domain/card-manifest';
+import { cardManifestDataSchemaV1, publishedCardManifestSchema } from '@daoyuan/domain/card-manifest';
 import {
   dlcPackageSchemaV1,
   modPackageSchemaV1,
@@ -47,7 +47,7 @@ import {
 } from '@daoyuan/domain/registry/authority';
 import { REGISTRY_INDEX_MAX_CARD_MANIFESTS } from '@daoyuan/domain/registry/snapshot-limits';
 
-const RegistrySnapshotPublicationSourceSchemaVersion = 5 as const;
+const RegistrySnapshotPublicationSourceSchemaVersion = 6 as const;
 export const REGISTRY_SNAPSHOT_PUBLICATION_SOURCE_MAX_CANONICAL_BYTES =
   32 * 1_024 * 1_024;
 
@@ -441,16 +441,26 @@ const registrySnapshotPublicationSourceDataSchemaV5Base = z.discriminatedUnion('
   registryPackageWithdrawnMutationSchemaV2, registryPackageRestoredMutationSchemaV5,
   registryPublisherProfileChangedMutationSchemaV2, registrySnapshotRenewalMutationSchemaV1,
 ]);
-const registrySnapshotPublicationSourceDataSchemaV5 = z.unknown()
-  .superRefine((data, context) => addRegistrySnapshotPublicationSourceBudgetIssue({ schemaVersion: 5, data }, context))
-  .pipe(registrySnapshotPublicationSourceDataSchemaV5Base);
+const registrySnapshotPublicationSourceDataSchemaV6Base = z.discriminatedUnion('kind', [
+  registryReleasePublishedMutationSchemaV5,
+  registryCardManifestsChangedMutationSchemaV4.extend({
+    cardManifests: z.array(publishedCardManifestSchema).max(REGISTRY_INDEX_MAX_CARD_MANIFESTS),
+  }),
+  registryReleaseYankedMutationSchemaV1, registryReleaseRestoredMutationSchemaV1,
+  registryPackageWithdrawnMutationSchemaV2, registryPackageRestoredMutationSchemaV5,
+  registryPublisherProfileChangedMutationSchemaV2, registrySnapshotRenewalMutationSchemaV1,
+]);
+const registrySnapshotPublicationSourceEnvelopeSchemaV6 = createEnvelopeSchema(6, registrySnapshotPublicationSourceDataSchemaV6Base);
+const registrySnapshotPublicationSourceDataSchemaV6 = z.unknown()
+  .superRefine((data, context) => addRegistrySnapshotPublicationSourceBudgetIssue({ schemaVersion: 6, data }, context))
+  .pipe(registrySnapshotPublicationSourceDataSchemaV6Base);
 const registrySnapshotPublicationSourceEnvelopeSchemaV5 = createEnvelopeSchema(5, registrySnapshotPublicationSourceDataSchemaV5Base);
 export type RegistryReleasePublishedPackageV2 = z.infer<typeof registryReleasePublishedPackageSchemaV2>;
 export type RegistryReleasePublishedMutationV5 = z.infer<typeof registryReleasePublishedMutationSchemaV5>;
 export type RegistryPackageRestoredMutationV5 = z.infer<typeof registryPackageRestoredMutationSchemaV5>;
 export type RegistryPublisherProfileChangedMutationV2 = z.infer<typeof registryPublisherProfileChangedMutationSchemaV2>;
-export type RegistrySnapshotPublicationSourceDataV5 = z.infer<typeof registrySnapshotPublicationSourceDataSchemaV5>;
-export type RegistrySnapshotPublicationSourceEnvelopeV5 = z.infer<typeof registrySnapshotPublicationSourceEnvelopeSchemaV5>;
+export type RegistrySnapshotPublicationSourceDataV5 = z.infer<typeof registrySnapshotPublicationSourceDataSchemaV5Base>;
+export type RegistrySnapshotPublicationSourceEnvelopeV6 = z.infer<typeof registrySnapshotPublicationSourceEnvelopeSchemaV6>;
 
 /**
  * Historical sources are entry-content 1. Their frozen bytes keep their own
@@ -480,17 +490,18 @@ const publicationSourceWireSchema = z.unknown()
     registrySnapshotPublicationSourceEnvelopeSchemaV3,
     registrySnapshotPublicationSourceEnvelopeSchemaV4,
     registrySnapshotPublicationSourceEnvelopeSchemaV5,
+    registrySnapshotPublicationSourceEnvelopeSchemaV6,
   ]));
 
 export const registrySnapshotPublicationSourceCodec = createVersionedEnvelopeCodec({
   schemaVersion: RegistrySnapshotPublicationSourceSchemaVersion,
-  dataSchema: registrySnapshotPublicationSourceDataSchemaV5,
+  dataSchema: registrySnapshotPublicationSourceDataSchemaV6,
   persistedSchema: publicationSourceWireSchema,
   migrate: (persisted) => {
     // Source v4 thumbnails are release-keyed, which Index v6 still reads as
     // is. Its frozen bytes keep their own source hash; the decoded data is
     // already a v5 value.
-    if (persisted.schemaVersion === 4) return persisted.data;
+    if (persisted.schemaVersion === 4 || persisted.schemaVersion === 5) return persisted.data;
     if (persisted.schemaVersion !== 1) return migrateRegistrySnapshotPublicationSourceV3(persisted.data);
     const source = persisted.data;
     if (source.kind === 'release_published') return migrateRegistrySnapshotPublicationSourceV3({ ...source,
@@ -513,5 +524,5 @@ export type RegistryPackageWithdrawnMutationV1 = z.infer<
   typeof registryPackageWithdrawnMutationSchemaV1
 >;
 export type RegistrySnapshotPublicationSourceReadData = z.infer<
-  typeof registrySnapshotPublicationSourceDataSchemaV5
+  typeof registrySnapshotPublicationSourceDataSchemaV6
 >;

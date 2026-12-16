@@ -41,6 +41,7 @@
     "./ui/ReportPanel": "./src/ui/ReportPanel.tsx",
     "./ui/data/hooks": "./src/ui/data/hooks.ts",
     "./testing/messages": "./testing/messages.ts",
+    "./testing/replacement-originals": "./testing/replacement-originals.ts",
     "./testing/report-fixtures": "./testing/report-fixtures.ts",
     "./testing/script-fixtures": "./testing/script-fixtures.ts"
   },

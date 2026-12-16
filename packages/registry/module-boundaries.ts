@@ -135,6 +135,7 @@ export default {
       'domain.dymod',
       'domain.entry-content',
       'domain.entry-content.facts',
+      'domain.entry-patch',
       'domain.mod-content',
       'domain.modal-asset',
       'domain.normalized-image',

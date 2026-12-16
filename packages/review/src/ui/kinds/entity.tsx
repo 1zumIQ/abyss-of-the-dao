@@ -9,6 +9,10 @@ import {
 import { ArrowRight } from 'lucide-react';
 
 import {
+  CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+  workshopPatchedEntryContentSchemaAt,
+} from '@daoyuan/domain/entry-content';
+import {
   characterEntrySchemaV3,
   worldbookEntitySchemaV1,
   type WorldbookEntityV1,
@@ -29,6 +33,20 @@ import { messages as modalMessages } from '../client/messages';
 import { messages as detailMessages } from '../display/messages';
 import type { ReviewEntryKind, ReviewEntryModalProps } from './behavior';
 import { ModalSummaryHead } from './modal-summary-head';
+
+/**
+ * An entity image as Review shows it: one of the submission's own assets, or
+ * an image a patched target keeps from its published original, which Review
+ * names but never loads.
+ */
+type ReviewEntityImage = Readonly<{
+  theme: string;
+  tags: readonly string[];
+  comment?: string;
+}> & (Readonly<{ assetId: string }> | Readonly<{ url: string }>);
+
+/** An entity body whose images may include a patched target's published images. */
+type ReviewEntity = Omit<WorldbookEntityV1, 'images'> & Readonly<{ images: readonly ReviewEntityImage[] }>;
 
 type ReviewModalImage = Readonly<{
   url: string;
@@ -68,7 +86,7 @@ function WorldbookEntryContent({
   entity,
   submissionId,
 }: Readonly<{
-  entity: WorldbookEntityV1;
+  entity: ReviewEntity;
   submissionId: string;
 }>) {
   const translateCopy = useTranslations(detailMessages);
@@ -151,7 +169,7 @@ function WorldbookEntryContent({
             <Badge variant="outline">{entity.images.length} {translateCopy("worldbookentrycontent.images")}</Badge>
           </div>
           <ul className="c-review-list">
-            {entity.images.map((image) => (
+            {entity.images.map((image, index) => ('assetId' in image ? (
               <li className="c-review-list__row" key={image.assetId}>
                 <a
                   className="c-review-asset-link"
@@ -169,7 +187,13 @@ function WorldbookEntryContent({
                   <span>{image.theme}</span>
                 </a>
               </li>
-            ))}
+            ) : (
+              // A patched target's published image is named, never fetched from the reviewer's browser.
+              <li className="c-review-list__row" key={`url:${index}:${image.url}`}>
+                <span>{image.theme}</span>
+                <code className="c-mono">{image.url}</code>
+              </li>
+            )))}
           </ul>
         </div>
       )}
@@ -383,12 +407,26 @@ function parseEntity(content: unknown, kind: string): WorldbookEntityV1 | null {
   return result.success ? result.data : null;
 }
 
+/**
+ * A submitted entity body, or the patched result of an in-place replacement,
+ * whose images may still be its target's published images.
+ */
+function parseEntityBody(content: unknown, kind: 'worldbook' | 'character'): ReviewEntity | null {
+  const submitted = parseEntity(content, kind);
+  if (submitted !== null) return submitted;
+  const patched = workshopPatchedEntryContentSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, kind, 'authored')
+    .safeParse(content);
+  return patched.success ? patched.data as ReviewEntity : null;
+}
+
 /** Worldbook and Character entries share the entity body, media gallery and Markdown. */
-export function entityReviewKind(presentation: EntityPresentation): ReviewEntryKind {
+export function entityReviewKind(
+  presentation: EntityPresentation & Readonly<{ kind: 'worldbook' | 'character' }>,
+): ReviewEntryKind {
   return {
     label: presentation.label,
     detail(entry, submissionId) {
-      const entity = parseEntity(entry.content, entry.type);
+      const entity = parseEntityBody(entry.content, presentation.kind);
       return entity === null ? null : <WorldbookEntryContent entity={entity} submissionId={submissionId} />;
     },
     modal(props) {

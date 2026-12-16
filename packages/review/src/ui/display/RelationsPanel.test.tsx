@@ -35,6 +35,22 @@ describe('RelationsPanel', () => {
     expect(within(panel()).getAllByText(t('relationspanel.none'))).toHaveLength(2);
   });
 
+  it('keeps a frozen relation on a former card component as recorded and marks it', () => {
+    render(<RelationsPanel relations={{
+      dependencies: [
+        { relation: 'dependency', targetId: 'daoyuan.core', range: '^5.2.0' },
+        { relation: 'dependency', targetId: 'daoyuan.regex.workshop_character_injection', range: '^5.2.0' },
+      ],
+      conflicts: [],
+    }} />);
+
+    const terms = within(panel()).getAllByRole('term');
+    expect(terms[1]).toHaveTextContent('daoyuan.regex.workshop_character_injection');
+    expect(within(terms[1]!).getByText(t('relationspanel.historicalCardComponent'))).toBeInTheDocument();
+    expect(within(terms[0]!).queryByText(t('relationspanel.historicalCardComponent'))).not.toBeInTheDocument();
+    expect(within(panel()).getAllByRole('definition')[1]).toHaveTextContent('^5.2.0');
+  });
+
   it('renders nothing without relations', () => {
     const { container } = render(<RelationsPanel />);
 

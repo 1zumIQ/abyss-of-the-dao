@@ -2,7 +2,7 @@ import 'server-only';
 
 import { projectMaterializedArtifactAdmission } from './materialized/artifact';
 import { assertRegistrySnapshotDescriptorFreshAtV1 } from '@daoyuan/domain/registry/snapshot';
-import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
+import { isWorkshopEntityEntry, isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
 
 import { decodeWorkshopPreviewRouteParams, type WorkshopModalEntryRouteParams } from '@daoyuan/registry/domain/preview-route';
 import {
@@ -64,8 +64,8 @@ const loadModalEntry = Effect.fn('registry.modal-entry.load')(function* (
     ));
     assertRegistrySnapshotDescriptorFreshAtV1(snapshot.descriptor, now());
     const entry = verified.document.entries[identities.entryId];
-    // Only Worldbook and Character entities have a modal asset.
-    if (!entry || !isWorkshopEntityEntry(entry)) return null;
+    // Only Worldbook and Character additions have a modal asset; a replacement has no body.
+    if (!entry || isWorkshopReplacementEntry(entry) || !isWorkshopEntityEntry(entry)) return null;
 
     return Object.freeze({
       ...identities,

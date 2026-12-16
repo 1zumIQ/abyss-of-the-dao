@@ -5,7 +5,11 @@ import {
   scopeRule,
   type RuleBinding,
 } from '@daoyuan/rule-engine/engine';
-import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
+import type { WorkshopDraftAddedEntry } from '@daoyuan/domain/entry-content';
+import type { WorkshopEntryContentVersion, WorkshopEntryKindAt } from '@daoyuan/domain/entry-content';
+
+/** Kinds of every readable entry-content version. */
+type WorkshopEntryKind = WorkshopEntryKindAt<WorkshopEntryContentVersion>;
 
 import { rulesEntryKind, type AuthoringEntryFinding } from './kinds';
 
@@ -18,22 +22,33 @@ export {
   type TavernHelperScriptModule,
 } from './kinds';
 
+/**
+ * The addition the entry rules judge for a replacement's patched result, so
+ * that a patch is held to the content rules of the entry it produces. Pass
+ * only content that already passed the kind's patched-content schema
+ * (`workshopPatchedEntryContentSchemaAt`); identity fields, including the
+ * name, are the target's and cannot be changed by the patch.
+ */
+export function patchedEntryAsAddition(kind: WorkshopEntryKind, content: unknown): WorkshopDraftAddedEntry {
+  return rulesEntryKind(kind).patchedResultAsAddition(content);
+}
+
 /** Authoring policy only; shipped schemas continue accepting historical names. */
-export const characterNameRule = defineRule<WorkshopDraftEntry, AuthoringEntryFinding>({
+export const characterNameRule = defineRule<WorkshopDraftAddedEntry, AuthoringEntryFinding>({
   ruleId: 'character.name',
   ruleVersion: '1',
   target: 'entries',
   evaluate: (entry) => rulesEntryKind(entry.type).nameFindings?.(entry) ?? [],
 });
 
-export const characterAuthoringRule = defineRule<WorkshopDraftEntry, AuthoringEntryFinding>({
+export const characterAuthoringRule = defineRule<WorkshopDraftAddedEntry, AuthoringEntryFinding>({
   ruleId: 'character.authoring',
   ruleVersion: '1',
   target: 'entries',
   evaluate: (entry) => rulesEntryKind(entry.type).authoringFindings?.(entry) ?? [],
 });
 
-const entryContentSchemaRule = defineRule<WorkshopDraftEntry, AuthoringEntryFinding>({
+const entryContentSchemaRule = defineRule<WorkshopDraftAddedEntry, AuthoringEntryFinding>({
   ruleId: 'entry.content_schema',
   ruleVersion: '1',
   target: 'entries',
@@ -54,33 +69,33 @@ const entryContentSchemaRule = defineRule<WorkshopDraftEntry, AuthoringEntryFind
 });
 
 export const authoringTavernInstallabilityBinding: RuleBinding<
-  WorkshopDraftEntry,
+  WorkshopDraftAddedEntry,
   AuthoringEntryFinding
 > = scopeRule(tavernInstallabilityRule, {
   // Incomplete authoring fields, including source images, keep the same strict
   // entry gate as publishing. Field diagnostics own these failures.
-  select: (entry: WorkshopDraftEntry) => rulesEntryKind(entry.type).tavernProjections(entry),
+  select: (entry: WorkshopDraftAddedEntry) => rulesEntryKind(entry.type).tavernProjections(entry),
   mapFinding: (finding, scope): AuthoringEntryFinding => ({
     ...finding,
     path: [...scope, ...finding.path],
   }),
 });
 
-export const scriptCodeRule = defineRule<WorkshopDraftEntry, AuthoringEntryFinding>({
+export const scriptCodeRule = defineRule<WorkshopDraftAddedEntry, AuthoringEntryFinding>({
   ruleId: 'script.code',
   ruleVersion: '1',
   target: 'entries',
   evaluate: (entry) => rulesEntryKind(entry.type).codeFindings?.(entry) ?? [],
 });
 
-const entryRecursionActivationRule = defineRule<WorkshopDraftEntry, AuthoringEntryFinding>({
+const entryRecursionActivationRule = defineRule<WorkshopDraftAddedEntry, AuthoringEntryFinding>({
   ruleId: 'entry.recursion_activation',
   ruleVersion: '1',
   target: 'entries',
   evaluate: (entry) => rulesEntryKind(entry.type).recursionFindings?.(entry) ?? [],
 });
 
-export const editorEntryRuleset = defineRuleset<WorkshopDraftEntry, AuthoringEntryFinding>({
+export const editorEntryRuleset = defineRuleset<WorkshopDraftAddedEntry, AuthoringEntryFinding>({
   rulesetVersion: 'editor-entry.v2',
   rules: [
     { definition: characterNameRule, severity: 'error' },
@@ -93,7 +108,7 @@ export const editorEntryRuleset = defineRuleset<WorkshopDraftEntry, AuthoringEnt
 });
 
 export const tavernJsonImportEntryRuleset = defineRuleset<
-  WorkshopDraftEntry,
+  WorkshopDraftAddedEntry,
   AuthoringEntryFinding
 >({
   rulesetVersion: 'tavern-json-import-entry.v2',

@@ -16,6 +16,7 @@ import {
   DraftMutationObservationError,
 } from '../state/draft-mutation-coordinator';
 import { readOpeningPresets, requireOpeningPreset } from './opening-presets-tools';
+import { inspectReplacement, replacementInspectViews } from './replacement-tools';
 import {
   abortableRead,
   bindingMatches,
@@ -44,7 +45,9 @@ const inspectDraftInputSchema = z.discriminatedUnion('view', [
   z.strictObject({ view: z.literal('basic').describe("Basic information.") }),
   z.strictObject({ view: z.literal('relations').describe("Dependency and conflict settings.") }),
   z.strictObject({ view: z.literal('readme').describe("Draft description Markdown content.") }),
-  z.strictObject({ view: z.literal('entries').describe("Entry list containing entryId and type.") }),
+  z.strictObject({ view: z.literal('entries').describe(
+    "Entry list containing entryId, type and operation. operation=add entries are this work's own; operation=replace entries change an existing entry (target) in place and have no name, switch or order of their own.",
+  ) }),
   z.strictObject({ view: z.literal('opening_presets').describe("Opening presets in order, including entryId, name, and complete/partial scope.") }),
   z.strictObject({
     view: z.literal('opening_preset').describe("Complete content of the specified opening preset."),
@@ -74,6 +77,7 @@ const inspectDraftInputSchema = z.discriminatedUnion('view', [
       .describe("Zero-based validation issue offset. Use the returned nextOffset for subsequent pages."),
   }),
   z.strictObject({ view: z.literal('submission').describe("Submission, rejection, publication, and freeze status.") }),
+  ...replacementInspectViews,
 ]);
 
 function sanitizeEditor(editor: WorkshopAuthoringEditorReadModelV1) {
@@ -221,6 +225,9 @@ const inspect = Effect.fn('editor.webmcp.inspect')(function* (
     }
     case 'entries':
       return { view: input.view, ...(yield* readEntries(runtime, signal)) };
+    case 'replacement_targets':
+    case 'replacement':
+      return yield* inspectReplacement(runtime, input, signal);
     case 'opening_presets': {
       const loaded = yield* readOpeningPresets(runtime, signal);
       return {

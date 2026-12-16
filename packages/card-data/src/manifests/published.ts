@@ -21,6 +21,10 @@ export function isPublishedCardCoreVersion(
       coreVersion as CardManifestCoreVersion,
     );
 }
+/** The single-core snapshot of an exact published card, whatever version it was published in. */
+export function loadPublishedCardCoreSnapshot(coreVersion: unknown) {
+  return getPublishedCardManifestLoader().loadCoreSnapshot(coreVersion);
+}
 export function loadPublishedCardManifest(coreVersion: unknown) {
   return getPublishedCardManifestLoader().load(coreVersion);
 }

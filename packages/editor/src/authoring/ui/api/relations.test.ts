@@ -9,15 +9,14 @@ afterEach(() => {
 describe('public Registry target search', () => {
   it('normalizes the query and reads validated targets with anonymous HTTP caching', async () => {
     const target = {
-      kind: 'component',
+      kind: 'core',
       targetId: 'daoyuan.core',
-      displayName: 'DaoYuan Core',
       availableVersions: ['5.2.0'],
       availableVersionsTruncated: false,
       knownCoreDependencyPath: [],
     };
     const fetch = vi.fn(async () => Response.json({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: { targets: [{ ...target, sameVersionAddition: true }], nextCursor: null },
     }));
     vi.stubGlobal('fetch', fetch);
@@ -31,13 +30,28 @@ describe('public Registry target search', () => {
 
   it('rejects an incompatible target response', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => Response.json({
-      schemaVersion: 2,
+      schemaVersion: 1,
       data: { targets: [], nextCursor: null },
     })));
 
     await expect(searchRegistryTargets('core')).rejects.toMatchObject({
       kind: 'decode', status: 200,
     });
+  });
+
+  it('rejects a card component target, which the v2 search no longer offers', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({
+      schemaVersion: 2,
+      data: {
+        targets: [{
+          kind: 'component', targetId: 'daoyuan.realm.xuantian', displayName: 'Xuantian',
+          availableVersions: ['5.2.0'], availableVersionsTruncated: false, knownCoreDependencyPath: [],
+        }],
+        nextCursor: null,
+      },
+    })));
+
+    await expect(searchRegistryTargets('xuantian')).rejects.toMatchObject({ kind: 'decode', status: 200 });
   });
 
   it('preserves HTTP failure and retry information', async () => {

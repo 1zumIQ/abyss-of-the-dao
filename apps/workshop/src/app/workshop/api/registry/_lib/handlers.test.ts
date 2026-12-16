@@ -15,7 +15,7 @@ import {
   type PackageListResponseDataV1,
   type PublicExactReleaseDetail,
   type RegistryTargetsQueryV1,
-  type RegistryTargetsResponseDataV1,
+  type RegistryTargetsResponseData,
 } from '@daoyuan/registry/domain/contracts';
 
 import {
@@ -132,16 +132,15 @@ describe('Workshop Registry HTTP handlers', () => {
     const listTargets = vi.fn<WorkshopRegistryRouteService['listTargets']>(
       async () => ({
         targets: [{
-          kind: 'component',
+          kind: 'core',
           targetId: 'daoyuan.core',
-          displayName: 'Daoyuan Core',
           availableVersions: ['5.2.0'],
           availableVersionsTruncated: false,
           knownCoreDependencyPath: [],
         }],
         nextCursor: null,
         databaseCursor: 'private',
-      } as RegistryTargetsResponseDataV1),
+      } as RegistryTargetsResponseData),
     );
     const listPublisherPackages = vi.fn<WorkshopRegistryRouteService['listPublisherPackages']>(
       async () => publisherPackages(),
@@ -172,7 +171,7 @@ describe('Workshop Registry HTTP handlers', () => {
 
     expect(responses.map(({ status }) => status)).toEqual([200, 200, 200, 200, 200, 200]);
     await expect(responses[0].json()).resolves.toEqual({
-      schemaVersion: 3,
+      schemaVersion: 4,
       data: latestPackage(),
     });
     await expect(responses[1].json()).resolves.toEqual({
@@ -180,7 +179,7 @@ describe('Workshop Registry HTTP handlers', () => {
       data: releaseHistory(),
     });
     await expect(responses[2].json()).resolves.toEqual({
-      schemaVersion: 3,
+      schemaVersion: 4,
       data: exactRelease(),
     });
     await expect(responses[3].json()).resolves.toEqual({
@@ -200,12 +199,11 @@ describe('Workshop Registry HTTP handlers', () => {
       data: { query: 'snow', cursor: null, limit: 5 },
     });
     await expect(responses[5].json()).resolves.toEqual({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: {
         targets: [{
-          kind: 'component',
+          kind: 'core',
           targetId: 'daoyuan.core',
-          displayName: 'Daoyuan Core',
           availableVersions: ['5.2.0'],
           availableVersionsTruncated: false,
           knownCoreDependencyPath: [],
@@ -251,15 +249,15 @@ describe('Workshop Registry HTTP handlers', () => {
 
     expect([latest.status, exact.status, relations.status]).toEqual([200, 200, 200]);
     await expect(latest.json()).resolves.toMatchObject({
-      schemaVersion: 3,
+      schemaVersion: 4,
       data: { latestRelease: null },
     });
     await expect(exact.json()).resolves.toEqual({
-      schemaVersion: 3,
+      schemaVersion: 4,
       data: yankedRelease,
     });
     await expect(relations.json()).resolves.toEqual({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: yankedRelations,
     });
   });
@@ -271,9 +269,9 @@ describe('Workshop Registry HTTP handlers', () => {
     });
     const sections = [
       [handlers.getReleaseReadme, `${releasePath}/readme`, 1, releaseReadme()],
-      [handlers.getReleaseEntries, `${releasePath}/entries`, 3, releaseEntries()],
+      [handlers.getReleaseEntries, `${releasePath}/entries`, 4, releaseEntries()],
       [handlers.getReleaseAssets, `${releasePath}/assets`, 1, releaseAssets()],
-      [handlers.getReleaseRelations, `${releasePath}/relations`, 1, releaseRelations()],
+      [handlers.getReleaseRelations, `${releasePath}/relations`, 2, releaseRelations()],
     ] as const;
 
     for (const [handler, path, schemaVersion, data] of sections) {

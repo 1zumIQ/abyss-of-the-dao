@@ -8,7 +8,7 @@ import userEvent from '@testing-library/user-event';
 import { SWRConfig } from 'swr';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { RegistryTargetV1 } from '@daoyuan/registry/domain/contracts';
+import type { RegistryTarget } from '@daoyuan/registry/domain/contracts';
 
 import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 import { DraftEditorProvider } from '../../state';
@@ -33,17 +33,23 @@ const api = vi.hoisted(() => ({
 vi.mock('../../api/relations', () => api);
 
 const draftId = '019f7920-0000-7000-8000-000000000001';
-const characterId = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop;
+const characterPoolId = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId;
+const injectionComponentId = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop;
 const statusbarId = 'daoyuan.regex.core.mvu.statusbar';
+const snowId = 'dlc:daoyuan.snow';
 const coreName = t('relationspreview.daoyuanCore');
-const characterName = t('commonRelations.workshopCharacterPoolInjection');
-const statusbarName = t('commonRelations.builtInMvuStatusBar');
+const characterPoolName = t('commonRelations.workshopCharacterPool');
 
-function component(targetId: string, version = '5.3.0'): RegistryTargetV1 {
+/** A Registry search result: the core, or a published package of that ID. */
+function target(targetId: string, version = '5.3.0'): RegistryTarget {
+  const versions = { availableVersions: [version, '5.2.0'], availableVersionsTruncated: false };
+  if (targetId === 'daoyuan.core') {
+    return { kind: 'core', targetId, ...versions, knownCoreDependencyPath: [] };
+  }
   return {
-    kind: 'component', targetId, displayName: targetId,
-    availableVersions: [version, '5.2.0'], availableVersionsTruncated: false,
-    knownCoreDependencyPath: [],
+    kind: 'package', targetId, type: 'dlc', publisher: null, ...versions,
+    latestRelease: { version, displayName: targetId, summary: targetId, tags: [], publishedAt: '2026-01-01T00:00:00.000Z' },
+    knownCoreDependencyPath: [{ declaredById: targetId, targetId: 'daoyuan.core', range: `^${version}` }],
   };
 }
 
@@ -118,7 +124,7 @@ function searchStatus(list: HTMLElement) {
 beforeEach(() => {
   vi.resetAllMocks();
   api.getDraftResolutionPreview.mockImplementation(() => new Promise(() => {}));
-  api.searchRegistryTargets.mockImplementation(async (query: string) => [component(query)]);
+  api.searchRegistryTargets.mockImplementation(async (query: string) => [target(query)]);
   api.saveRelationsSection.mockImplementation(async (_id, revision) => ({ revision: revision + 1, changed: true }));
 });
 afterEach(async () => {
@@ -132,8 +138,8 @@ describe('common relation shortcuts', () => {
     await waitFor(() => expect(dependencyList()).toHaveFocus());
   });
 
-  it('does not allow adding a component without a published version', async () => {
-    api.searchRegistryTargets.mockImplementation(async (query: string) => [{ ...component(query), availableVersions: [] }]);
+  it('does not allow adding a target without a published version', async () => {
+    api.searchRegistryTargets.mockImplementation(async (query: string) => [{ ...target(query), availableVersions: [] }]);
     renderEditor();
     const core = shortcut(coreName);
     await waitFor(() => expect(core).toHaveTextContent(t('commonrelationshortcut.unavailable')));
@@ -142,7 +148,7 @@ describe('common relation shortcuts', () => {
 
   it('adds a wildcard dependency by keyboard and focuses the editable range', async () => {
     api.searchRegistryTargets.mockImplementation(async (query: string) => [
-      component(`${query}.similar`, '9.0.0'), component(query, '6.4.2'),
+      target(`${query}.similar`, '9.0.0'), target(query, '6.4.2'),
     ]);
     renderEditor();
     const core = shortcut(coreName);
@@ -156,16 +162,23 @@ describe('common relation shortcuts', () => {
     await waitFor(() => expect(range).toHaveFocus());
   });
 
-  it('autosaves wildcard core and character dependencies with the statusbar conflict', async () => {
+  it('autosaves wildcard core and character-pool DLC dependencies', async () => {
     renderEditor();
-    const shortcuts = [shortcut(coreName), shortcut(characterName), shortcut(statusbarName)];
+    const shortcuts = [shortcut(coreName), shortcut(characterPoolName)];
     for (const item of shortcuts) await waitFor(() => expect(item).toBeEnabled());
     for (const item of shortcuts) fireEvent.click(item);
     await clock.advance(WORKSHOP_AUTOSAVE_DEBOUNCE_MS);
 
     expect(api.saveRelationsSection).toHaveBeenCalledWith(draftId, 1, {
-      dependencies: { 'daoyuan.core': '*', [characterId]: '*' }, conflicts: { [statusbarId]: '*' },
+      dependencies: { 'daoyuan.core': '*', [characterPoolId]: '*' }, conflicts: {},
     });
+  });
+
+  it('offers no conflict shortcut: card components are no relation targets', () => {
+    renderEditor();
+    const conflicts = screen.getByRole('region', { name: t('commonrelationshortcuts.conflict') });
+    expect(within(conflicts).queryByRole('group', { name: t('commonrelationshortcuts.commonRelations') })).not.toBeInTheDocument();
+    expect(api.searchRegistryTargets).not.toHaveBeenCalledWith(statusbarId);
   });
 
   it('preserves an existing custom range and disables the same-group shortcut', () => {
@@ -178,20 +191,14 @@ describe('common relation shortcuts', () => {
   });
 
   it('explains opposite-group declarations without moving or overwriting them', () => {
-    renderEditor({ dependencies: { [statusbarId]: '^5.2.0' }, conflicts: { [characterId]: '*' } });
-    const character = shortcut(characterName);
-    const statusbar = shortcut(statusbarName);
-    expect(character).toBeDisabled();
-    expect(character).toHaveAccessibleDescription(t(
+    renderEditor({ dependencies: {}, conflicts: { [characterPoolId]: '*' } });
+    const characterPool = shortcut(characterPoolName);
+    expect(characterPool).toBeDisabled();
+    expect(characterPool).toHaveAccessibleDescription(t(
       'commonrelationshortcut.alreadyDeclaredAsRemoveTheOriginalDeclarationBeforeChanging',
       { value1: t('relation.conflict') },
     ));
-    expect(statusbar).toBeDisabled();
-    expect(statusbar).toHaveAccessibleDescription(t(
-      'commonrelationshortcut.alreadyDeclaredAsRemoveTheOriginalDeclarationBeforeChanging',
-      { value1: t('relation.dependency') },
-    ));
-    expect(rangeFor(characterName)).toHaveValue('*');
+    expect(rangeFor(characterPoolName)).toHaveValue('*');
   });
 
   it('keeps shortcuts disabled in a readonly draft with a visible explanation', () => {
@@ -200,26 +207,23 @@ describe('common relation shortcuts', () => {
     expect(screen.getByText(t('relationseditor.theCurrentDraftIsReadOnlyAndCannotBe'))).toBeVisible();
   });
 
-  it('does not accept a similarly named component or a package with the same id', async () => {
-    api.searchRegistryTargets.mockImplementation(async (query: string) => [
-      component(`${query}.similar`),
-      { ...component(query), kind: 'package', latestRelease: { displayName: '同名作品' } },
-    ]);
+  it('does not accept a similarly named target', async () => {
+    api.searchRegistryTargets.mockImplementation(async (query: string) => [target(`${query}_similar`)]);
     renderEditor();
-    const core = shortcut(coreName);
-    await waitFor(() => expect(core).toHaveTextContent(t('commonrelationshortcut.unavailable')));
-    expect(core).toBeDisabled();
-    expect(core).toHaveAccessibleDescription(t('commonrelationshortcut.thePublicDirectoryHasNoAvailableComponentVersionsTry'));
+    const characterPool = shortcut(characterPoolName);
+    await waitFor(() => expect(characterPool).toHaveTextContent(t('commonrelationshortcut.unavailable')));
+    expect(characterPool).toBeDisabled();
+    expect(characterPool).toHaveAccessibleDescription(t('commonrelationshortcut.thePublicDirectoryHasNoAvailableVersionsTry'));
   });
 
   it('keeps a target disabled while its published versions are loading', async () => {
-    let finish: ((value: readonly RegistryTargetV1[]) => void) | undefined;
+    let finish: ((value: readonly RegistryTarget[]) => void) | undefined;
     api.searchRegistryTargets.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
     renderEditor();
     const core = shortcut(coreName);
     expect(core).toBeDisabled();
     expect(core).toHaveTextContent(t('commonrelationshortcut.loadingVersions'));
-    await act(async () => { finish?.([component('daoyuan.core')]); });
+    await act(async () => { finish?.([target('daoyuan.core')]); });
     await waitFor(() => expect(core).toBeEnabled());
   });
 
@@ -227,7 +231,7 @@ describe('common relation shortcuts', () => {
     let failed = true;
     api.searchRegistryTargets.mockImplementation(async (query: string) => {
       if (query === 'daoyuan.core' && failed) throw new Error('Offline');
-      return [component(query, '6.5.1')];
+      return [target(query, '6.5.1')];
     });
     renderEditor();
     const retry = await screen.findByRole('button', { name: t('commonrelationshortcut.retryLoading', { value1: coreName }) });
@@ -240,7 +244,77 @@ describe('common relation shortcuts', () => {
   });
 });
 
+describe('relations that still name a card component', () => {
+  function retiredMessage(row: HTMLElement) {
+    return within(row).getByText((_, element) => element?.id.endsWith('-retired') === true);
+  }
+
+  function row(label: string) {
+    return rangeFor(label).closest('li')!;
+  }
+
+  it('shows a component dependency as no longer valid and replaces it with core in one step, keeping its range', async () => {
+    renderEditor({ dependencies: { 'daoyuan.realm.xuantian': '^5.5.0' }, conflicts: {} });
+    const range = rangeFor('daoyuan.realm.xuantian');
+    expect(range).toBeInvalid();
+    expect(range).toHaveAccessibleDescription(t('relationseditor.componentRelationRetired'));
+    expect(retiredMessage(row('daoyuan.realm.xuantian'))).toHaveTextContent(t('relationseditor.componentRelationRetired'));
+
+    fireEvent.click(within(row('daoyuan.realm.xuantian')).getByRole('button', { name: t('relationseditor.replaceWithCore') }));
+    await clock.advance(WORKSHOP_AUTOSAVE_DEBOUNCE_MS);
+
+    expect(rangeFor(coreName)).toHaveValue('^5.5.0');
+    expect(api.saveRelationsSection).toHaveBeenCalledWith(draftId, 1, {
+      dependencies: { 'daoyuan.core': '^5.5.0' }, conflicts: {},
+    });
+  });
+
+  it('replaces the Workshop character injection dependency with the character-pool DLC', async () => {
+    renderEditor({ dependencies: { [injectionComponentId]: '^5.5.0', 'daoyuan.core': '^5.5.0' }, conflicts: {} });
+    fireEvent.click(within(row(injectionComponentId)).getByRole('button', { name: t('relationseditor.replaceWithCharacterPool') }));
+    await clock.advance(WORKSHOP_AUTOSAVE_DEBOUNCE_MS);
+
+    expect(api.saveRelationsSection).toHaveBeenCalledWith(draftId, 1, {
+      dependencies: { 'daoyuan.core': '^5.5.0', [characterPoolId]: '^5.5.0' }, conflicts: {},
+    });
+  });
+
+  it('never rewrites a component relation until the author applies the fix', async () => {
+    renderEditor({ dependencies: { 'daoyuan.realm.xuantian': '^5.5.0' }, conflicts: {} });
+    fireEvent.change(rangeFor('daoyuan.realm.xuantian'), { target: { value: '^5.6.0' } });
+    await clock.advance(WORKSHOP_AUTOSAVE_DEBOUNCE_MS);
+
+    expect(api.saveRelationsSection).toHaveBeenCalledWith(draftId, 1, {
+      dependencies: { 'daoyuan.realm.xuantian': '^5.6.0' }, conflicts: {},
+    });
+  });
+
+  it('asks to remove a component dependency whose replacement is already declared', () => {
+    renderEditor({ dependencies: { 'daoyuan.realm.xuantian': '^5.5.0', 'daoyuan.core': '>=5.6.0' }, conflicts: {} });
+    const retired = row('daoyuan.realm.xuantian');
+    expect(retiredMessage(retired)).toHaveTextContent(
+      t('relationseditor.componentReplacementAlreadyDeclared', { value1: coreName }),
+    );
+    expect(within(retired).queryByRole('button', { name: t('relationseditor.replaceWithCore') })).not.toBeInTheDocument();
+    expect(within(retired).getByRole('button', { name: t('packagecovercontrol.remove') })).toBeEnabled();
+  });
+
+  it('asks to remove a component conflict, which has no replacement', () => {
+    renderEditor({ dependencies: {}, conflicts: { [statusbarId]: '*' } });
+    const retired = row(statusbarId);
+    expect(retiredMessage(retired)).toHaveTextContent(t('relationseditor.componentConflictRetired'));
+    expect(within(retired).queryByRole('button', { name: t('relationseditor.replaceWithCore') })).not.toBeInTheDocument();
+  });
+});
+
 describe('manual relation input', () => {
+  it('labels the core search result as the card core', async () => {
+    renderEditor();
+    const { list } = await searchDependency('daoyuan.core');
+    const option = await within(list).findByRole('option', { name: new RegExp(coreName, 'u') });
+    expect(option).toHaveTextContent(t('relationseditor.cardCore'));
+  });
+
   it('waits for two code points and clears results when the query becomes too short', async () => {
     renderEditor();
     const { list, search } = await searchDependency('𠮷');
@@ -258,7 +332,7 @@ describe('manual relation input', () => {
 
   it('waits for the debounced search response before showing an empty result', async () => {
     api.searchRegistryTargets.mockImplementation(async (query: string) => (
-      query === 'missing.target' ? [] : [component(query)]
+      query === 'missing.target' ? [] : [target(query)]
     ));
     renderEditor();
     const { list } = typeDependencySearch('missing.target');
@@ -291,7 +365,7 @@ describe('manual relation input', () => {
   it('autosaves an unfinished existing range without overwriting unrelated declarations', async () => {
     renderEditor({
       dependencies: { 'daoyuan.core': '^5.2.0', 'daoyuan.extra': '^1.0.0' },
-      conflicts: { [statusbarId]: '*' },
+      conflicts: { [snowId]: '*' },
     });
     const range = rangeFor(coreName);
     fireEvent.change(range, { target: { value: '^' } });
@@ -303,7 +377,7 @@ describe('manual relation input', () => {
 
     expect(api.saveRelationsSection).toHaveBeenCalledWith(draftId, 1, {
       dependencies: { 'daoyuan.core': '^', 'daoyuan.extra': '^1.0.0' },
-      conflicts: { [statusbarId]: '*' },
+      conflicts: { [snowId]: '*' },
     });
     expect(range).toHaveValue('^');
   });
@@ -313,7 +387,7 @@ describe('manual relation input', () => {
     let failed = true;
     api.searchRegistryTargets.mockImplementation(async (query: string) => {
       if (query === 'retry.target' && failed) throw new Error('Offline');
-      return [component(query)];
+      return [target(query)];
     });
     renderEditor();
     const viewError = { name: ui('viewFeedback', errorFeedback(t('relationseditor.publicDirectorySearch'))) };
@@ -334,7 +408,7 @@ describe('manual relation input', () => {
   async function chooseDeclaredCoreWithCustomRange(customRange: string) {
     renderEditor({ dependencies: { 'daoyuan.core': '^5.2.0' }, conflicts: {} });
     const { list } = await searchDependency('daoyuan.core');
-    fireEvent.click(await within(list).findByRole('option', { name: /daoyuan.core/u }));
+    fireEvent.click(await within(list).findByRole('option', { name: new RegExp(coreName, 'u') }));
     fireEvent.change(within(list).getByRole('combobox', { name: t('relationseditor.versionSelectionMethod') }), { target: { value: 'custom' } });
     const range = within(list).getByRole('textbox', { name: t('relationseditor.applicableVersionRange') });
     fireEvent.change(range, { target: { value: customRange } });

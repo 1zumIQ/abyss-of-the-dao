@@ -4,27 +4,32 @@ import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
 
-import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
+import { DAOYUAN_CORE_ID } from '@daoyuan/domain/resolution/historical-relations';
 import { Button } from '@daoyuan/ui/button';
 
 import type { WorkshopAuthoringEditorRelationsV1 } from '@daoyuan/editor/authoring/domain';
 
 import { useRegistryTargetSearch } from '../data/relations-data';
 import { retryRead } from '../data/retry-read';
+import { CHARACTER_POOL_DLC_ID } from './retired-component-relations';
 
 type RelationsValue = Pick<WorkshopAuthoringEditorRelationsV1, 'dependencies' | 'conflicts'>;
 type RelationKind = keyof RelationsValue;
 
+/**
+ * Dependencies most works declare: the card core and the official
+ * character-pool DLC, which every work with a participating Character needs.
+ * Relations name only core and packages, so there are no component shortcuts.
+ */
 function getCommonRelations(locale: Locale = DEFAULT_LOCALE) {
   return [
-  { kind: 'dependencies', targetId: 'daoyuan.core', label: translate(messages, locale, "relationspreview.daoyuanCore") },
-  {
-    kind: 'dependencies',
-    targetId: WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop,
-    label: translate(messages, locale, "commonRelations.workshopCharacterPoolInjection"),
-  },
-  { kind: 'conflicts', targetId: 'daoyuan.regex.core.mvu.statusbar', label: translate(messages, locale, "commonRelations.builtInMvuStatusBar") },
-] as const;
+    { kind: 'dependencies', targetId: DAOYUAN_CORE_ID, label: translate(messages, locale, "relationspreview.daoyuanCore") },
+    {
+      kind: 'dependencies',
+      targetId: CHARACTER_POOL_DLC_ID,
+      label: translate(messages, locale, "commonRelations.workshopCharacterPool"),
+    },
+  ] as const;
 }
 
 
@@ -46,7 +51,7 @@ function CommonRelationShortcut({
   const translateCopy = useTranslations(messages);
   const search = useRegistryTargetSearch(item.targetId);
   const target = search.normalizedQuery === item.targetId
-    ? search.data?.find((candidate) => candidate.kind === 'component' && candidate.targetId === item.targetId)
+    ? search.data?.find((candidate) => candidate.targetId === item.targetId)
     : undefined;
   const available = Boolean(target?.availableVersions.length);
   const oppositeKind = item.kind === 'dependencies' ? 'conflicts' : 'dependencies';
@@ -68,7 +73,7 @@ function CommonRelationShortcut({
     : opposite ? translateCopy("commonrelationshortcut.alreadyDeclaredAsRemoveTheOriginalDeclarationBeforeChanging", { value1: String(oppositeKind === 'dependencies' ? translateCopy('relation.dependency') : translateCopy('relation.conflict')) })
       : loading ? null
         : search.error ? translateCopy("commonrelationshortcut.thePublicDirectoryCouldNotBeLoadedRetry")
-        : unavailable ? translateCopy("commonrelationshortcut.thePublicDirectoryHasNoAvailableComponentVersionsTry")
+        : unavailable ? translateCopy("commonrelationshortcut.thePublicDirectoryHasNoAvailableVersionsTry")
           : null;
 
   return (
@@ -118,11 +123,13 @@ export function CommonRelationShortcuts({
 }>) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
+  const items = getCommonRelations(locale).filter((item) => item.kind === kind);
+  if (items.length === 0) return null;
   return (
     <div aria-label={translateCopy("commonrelationshortcuts.commonRelations")} className="c-relations-shortcuts" role="group">
-      <p className="c-relations-shortcuts__label">{translateCopy(kind === 'dependencies' ? 'commonrelationshortcuts.commonDependencies' : 'commonrelationshortcuts.commonConflicts')}</p>
+      <p className="c-relations-shortcuts__label">{translateCopy('commonrelationshortcuts.commonDependencies')}</p>
       <div className="c-relations-shortcuts__items">
-        {getCommonRelations(locale).filter((item) => item.kind === kind).map((item) => (
+        {items.map((item) => (
           <CommonRelationShortcut editable={editable} item={item} key={item.targetId} onAdd={onAdd} value={value} />
         ))}
       </div>

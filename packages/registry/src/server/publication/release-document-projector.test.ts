@@ -12,7 +12,7 @@ import { createHash } from 'node:crypto';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import {
-  workshopTavernApplyPlanSchemaV2,
+  workshopTavernApplyPlanSchemaV3,
 } from '@daoyuan/domain/tavern';
 import {
   createWorkshopDymodTransportVerifier,
@@ -66,6 +66,7 @@ import { registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry
 import { identifyOpeningDirectory, openingDirectoryLocator } from '@daoyuan/domain/registry/opening-directory';
 import {
   decodeReleaseDocumentVersionedWire,
+  releaseDocumentCounts,
   releaseDocumentWireSchemaV2,
   releaseDocumentWireSchemaV1,
   releaseDocumentWireSchemaV4,
@@ -209,6 +210,7 @@ function contentFixture(): SubmissionContentData {
     entries: {
       [worldbookEntryId]: {
         type: 'worldbook',
+        operation: 'add',
         content: {
           displayName: 'Snow Worldbook',
           worldbook: worldbook(1, true),
@@ -222,6 +224,7 @@ function contentFixture(): SubmissionContentData {
       },
       [characterEntryId]: {
         type: 'character',
+        operation: 'add',
         content: {
           displayName: 'Snow Character',
           worldbook: worldbook(2, false),
@@ -235,6 +238,7 @@ function contentFixture(): SubmissionContentData {
       },
       [regexEntryId]: {
         type: 'regex',
+        operation: 'add',
         content: {
           id: '550e8400-e29b-41d4-a716-446655440000',
           scriptName: 'Normalize snow',
@@ -622,7 +626,7 @@ async function signedProjectionFixture() {
     ...projected.ordering.regexOrder,
   ]) {
     const entry = projected.entries[entryId];
-    if (entry === undefined) throw new Error('Expected projected entry');
+    if (entry === undefined || !('defaultEnabled' in entry)) throw new Error('Expected projected addition');
     packageEntries.push({
       entryId,
       kind: entry.type,
@@ -630,7 +634,7 @@ async function signedProjectionFixture() {
       body: { mode: 'restore-signed' as const },
     });
   }
-  const tavernPlan = workshopTavernApplyPlanSchemaV2.parse({
+  const tavernPlan = workshopTavernApplyPlanSchemaV3.parse({
     kind: 'source-target',
     snapshotId: 'snapshot_projected_release_0001',
     registry: {
@@ -640,17 +644,13 @@ async function signedProjectionFixture() {
     },
     evidence: [release],
     source: {
-      componentSelection: null,
       packages: [],
       cardRegexes: [],
       primaryWorldbooks: [],
+      cardScripts: [],
+      replacements: [],
     },
     target: {
-      componentSelection: {
-        coreVersion: '5.2.0',
-        cardManifestHash: `sha256:${'c'.repeat(64)}`,
-        selectedComponentIds: [],
-      },
       packages: [{
         release: {
           packageId: release.packageId,
@@ -662,9 +662,12 @@ async function signedProjectionFixture() {
         // ReleaseDocument v1-v2 imply entry-content 1.
         contentVersion: 'contentVersion' in projected ? projected.contentVersion : 1,
         entries: packageEntries,
+        patches: [],
       }],
       cardRegexes: [],
       primaryWorldbooks: [],
+      cardScripts: [],
+      replacements: [],
     },
   });
   const keyRegistry: WorkshopDymodPublicKeyRegistryEnvelopeV1 = {
@@ -832,7 +835,7 @@ describe('ReleaseDocument publication projector', () => {
         [regexEntryId]: {
           type: 'regex',
           defaultEnabled: false,
-          content: content.entries[regexEntryId]!.content,
+          content: (content.entries[regexEntryId] as Extract<SubmissionContentData['entries'][string], { type: 'regex'; operation: 'add' }>).content,
         },
       },
       ordering: v2Ordering,
@@ -908,6 +911,63 @@ describe('ReleaseDocument publication projector', () => {
       `packages/${ids.packageRecord}/releases/${version}/assets/${snowHash}.webp`,
       `packages/${ids.packageRecord}/releases/${version}/assets/${nightHash}.webp`,
     ].sort());
+  });
+
+  it('projects a patch-only release as an entry-content 4 ReleaseDocument whose counts include replacements', () => {
+    const replacementId = 'entry_01890d57-02d8-7cc1-98a1-123456789a21';
+    const target = { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.status_bar' };
+    const patch = [{ op: 'replace' as const, path: '/findRegex', value: 'status' }];
+    const patchOnly: SubmissionContentData = {
+      ...content,
+      entries: { [replacementId]: { type: 'regex', operation: 'replace', target, patch } },
+      ordering: { openingPresetOrder: [], worldbookOrder: [], regexOrder: [], styleOrder: [], scriptOrder: [] },
+      readme: null,
+      styles: {},
+      assets: {},
+    };
+    const stored = finalizationSubmission(patchOnly);
+    const patchPlan = {
+      ...sharedImageVariant.plan,
+      sourceLineage: { ...sharedImageVariant.plan.sourceLineage, contentHash: stored.hash },
+    };
+    const compiled = compileDymodContent({ submissionContent: patchOnly, verifiedPublicBlobs: [] }, {
+      profile: patchPlan.buildProfile.contentCompiler, manifestVersion: 4,
+    });
+    const manifest = {
+      schemaVersion: compiled.manifestVersion,
+      payload: {
+        ...compiled.manifestPayloadSource,
+        files: compiled.files.map((file) => ({
+          path: file.path,
+          sha256: createHash('sha256').update(file.bytes).digest('hex'),
+          byteLength: file.bytes.byteLength,
+        })),
+      },
+      signature: { algorithm: 'Ed25519' as const, keyId: 'workshop-preview-v1', value: 'A'.repeat(86) },
+    };
+    const read = createFinalizationFixture({
+      plan: patchPlan, buildId: ids.build, manifest, submissionContent: stored, assets: [],
+      artifactObjectId: ids.artifactObject, artifact: { sha256: artifactHash, byteLength: 8_192 },
+      inventoryHash, privateOrigin: 'https://private-workshop-store.example', etag: 'etag-artifact',
+      writtenAt: times.written, verifiedAt: times.verified, builtAt: times.built,
+    });
+    const projected = projectReleaseDocumentWireV1(read, workshopRegistryPublicationBusinessPort, compiled);
+
+    expect(projected.schemaVersion).toBe(4);
+    expect(releaseDocumentWireSchemaV4.parse(projected)).toEqual(projected);
+    expect('contentVersion' in projected && projected.contentVersion).toBe(4);
+    expect(projected.entries).toEqual({ [replacementId]: { type: 'regex', operation: 'replace', target, patch } });
+    expect(projected.ordering.regexOrder).toEqual([]);
+    const current = decodeReleaseDocumentVersionedWire(projected).current;
+    expect(releaseDocumentCounts(current)).toMatchObject({ regexEntries: 1, worldbookEntries: 0 });
+
+    // A signed replacement document that differs from the compiled patch fails closed.
+    const drifted = {
+      ...compiled,
+      entries: { [replacementId]: { type: 'regex' as const, operation: 'replace' as const, target, patch: [{ ...patch[0], value: 'other' }] } },
+    };
+    expect(() => projectReleaseDocumentWireV1(read, workshopRegistryPublicationBusinessPort, drifted))
+      .toThrow(RegistryReleaseDocumentProjectionError);
   });
 
   it('fails closed when a Manifest v4 build\'s ledger names a release-keyed image', () => {

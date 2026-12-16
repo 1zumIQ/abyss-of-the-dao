@@ -4,9 +4,13 @@ import { blobIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import {
   WORKSHOP_ENTRY_CONTENT_VERSIONS,
   workshopEntryContentSchemaAt,
+  workshopEntryContentVersionHasOperations,
   workshopEntryKindsAt,
-  workshopTaggedEntryUnion,
+  workshopReplacementEntrySchema,
+  workshopTaggedEntryBodyUnion,
+  type WorkshopEntryBodyVersion,
   type WorkshopEntryContentVersion,
+  type WorkshopEntryOperationVersion,
   type WorkshopEntryUnion,
 } from '@daoyuan/domain/entry-content';
 import { regexEntrySchemaV1, scriptEntrySchemaV1 } from '@daoyuan/domain/entry-content/kind-content';
@@ -53,7 +57,8 @@ export const WORKSHOP_ENTRY_SOURCE_MAX_BYTES = 6 * 1024 * 1024;
 /**
  * The exact canonical bytes a resource adds to its entry: the
  * `"contentVersion":N` member and its separator, at the widest frozen version.
- * Canonical integers are ASCII, so characters are bytes.
+ * Canonical integers are ASCII, so characters are bytes. A resource is tagged
+ * with a body vocabulary, and every version tag so far is one digit wide.
  */
 export const WORKSHOP_ENTRY_CONTENT_TAG_MAX_BYTES = Math.max(
   ...WORKSHOP_ENTRY_CONTENT_VERSIONS.map((version) => `,"contentVersion":${version}`.length),
@@ -142,23 +147,31 @@ export type ReleasedRegexEntryReference = z.infer<typeof releasedEntryResourceRe
 export type ReleasedScriptEntryReference = z.infer<typeof releasedEntryResourceReferenceMembers.script>;
 
 type ReferenceForm = 'draft' | 'released';
-type ReferenceAt<V extends WorkshopEntryContentVersion, F extends ReferenceForm> = F extends 'draft'
+type ReferenceMembersAt<V extends WorkshopEntryContentVersion, F extends ReferenceForm> = F extends 'draft'
   ? (V extends 1 ? DraftRegexEntryReference : DraftRegexEntryReference | DraftScriptEntryReference)
   : (V extends 1 ? ReleasedRegexEntryReference : ReleasedRegexEntryReference | ReleasedScriptEntryReference);
+/** From the first version with operations, a reference states that it is an addition. */
+type ReferenceAt<V extends WorkshopEntryContentVersion, F extends ReferenceForm> =
+  V extends WorkshopEntryOperationVersion
+    ? ReferenceMembersAt<V, F> & { operation: 'add' }
+    : ReferenceMembersAt<V, F>;
 
 /**
  * An authoring carrier's entry at one frozen entry-content version: inline
- * Worldbook/Character content, or a Regex/script resource reference.
+ * Worldbook/Character content, a Regex/script resource reference or, from the
+ * first version with operations, an inline replacement of any kind. A
+ * replacement holds a patch and no native body, so it needs no resource.
  */
 export type WorkshopAuthoringEntryAt<V extends WorkshopEntryContentVersion, F extends ReferenceForm> =
   V extends WorkshopEntryContentVersion
-    ? Exclude<z.infer<WorkshopEntryUnion<V, F>>, Readonly<{ type: WorkshopEntryResourceKind }>> | ReferenceAt<V, F>
+    ? Exclude<z.infer<WorkshopEntryUnion<V, F>>, Readonly<{ type: WorkshopEntryResourceKind; content: unknown }>>
+      | ReferenceAt<V, F>
     : never;
 
 /**
  * Entries of an authoring carrier at one version: each kind that version
- * admits, with resource kinds as references. Carriers built on this never
- * place an object locator into a frozen native content schema.
+ * admits, with resource kinds' additions as references. Carriers built on this
+ * never place an object locator into a frozen native content schema.
  */
 export function workshopAuthoringEntryUnion<V extends WorkshopEntryContentVersion, F extends ReferenceForm>(
   version: V,
@@ -166,13 +179,20 @@ export function workshopAuthoringEntryUnion<V extends WorkshopEntryContentVersio
   extra: z.ZodRawShape = {},
 ): z.ZodType<WorkshopAuthoringEntryAt<V, F>> {
   const references = form === 'draft' ? draftEntryResourceReferenceMembers : releasedEntryResourceReferenceMembers;
-  const members = workshopEntryKindsAt(version).map((kind) => (isWorkshopEntryResourceKind(kind)
-    ? references[kind].extend(extra)
-    : z.strictObject({
-      type: z.literal(kind),
-      content: (workshopEntryContentSchemaAt as (v: number, f: string, k: string) => z.ZodType)(version, form, kind),
-      ...extra,
-    })));
+  const operations = workshopEntryContentVersionHasOperations(version);
+  const added = operations ? { ...extra, operation: z.literal('add') } : extra;
+  const members = workshopEntryKindsAt(version).map((kind) => {
+    const addition = isWorkshopEntryResourceKind(kind)
+      ? references[kind].extend(added)
+      : z.strictObject({
+        type: z.literal(kind),
+        content: (workshopEntryContentSchemaAt as (v: number, f: string, k: string) => z.ZodType)(version, form, kind),
+        ...added,
+      });
+    return operations
+      ? z.discriminatedUnion('operation', [addition, workshopReplacementEntrySchema(kind, form, extra)])
+      : addition;
+  });
   return z.discriminatedUnion('type', members as unknown as [z.ZodObject, ...z.ZodObject[]]) as unknown as
     z.ZodType<WorkshopAuthoringEntryAt<V, F>>;
 }
@@ -246,10 +266,10 @@ export function workshopEntryResourceMetadata(reference: WorkshopEntryResourceRe
  * with the bytes, so a resource keeps the frozen entry-content version it was
  * prepared with and no entry-content schema changes meaning.
  */
-export const entryContentResourceSchemaV1 = workshopTaggedEntryUnion('draft');
+export const entryContentResourceSchemaV1 = workshopTaggedEntryBodyUnion('draft');
 export type EntryContentResourceV1 = z.infer<typeof entryContentResourceSchemaV1>;
 export type WorkshopEntryResourceContent<Kind extends WorkshopEntryResourceKind> = Readonly<{
-  contentVersion: WorkshopEntryContentVersion;
+  contentVersion: WorkshopEntryBodyVersion;
   type: Kind;
   content: ResourceContent[Kind];
 }>;
@@ -282,10 +302,10 @@ export class EntryContentResourceMismatchError extends Error {
  * newer entry-content version than its carrier cannot be represented there.
  */
 export function materializeWorkshopEntryResource<Kind extends WorkshopEntryResourceKind>(
-  reference: Extract<WorkshopEntryResourceReference, { type: Kind }>,
+  reference: Extract<WorkshopEntryResourceReference, { type: Kind }> & Readonly<{ operation?: 'add' }>,
   resource: WorkshopEntryResourceContent<WorkshopEntryResourceKind>,
   carrierVersion: WorkshopEntryContentVersion,
-): Readonly<{ type: Kind; content: ResourceContent[Kind] }> {
+): Readonly<{ type: Kind; operation?: 'add'; content: ResourceContent[Kind] }> {
   if (resource.type !== reference.type) {
     throw new EntryContentResourceMismatchError(
       `Entry content resource is ${resource.type}, but the entry is ${reference.type}`,
@@ -297,8 +317,11 @@ export function materializeWorkshopEntryResource<Kind extends WorkshopEntryResou
     );
   }
   const behavior = RESOURCE_KIND_BEHAVIOR[reference.type as Kind] as ResourceKindBehavior<Kind>;
+  // A reference of a version with operations states that it is an addition,
+  // and so does the native entry it materializes to.
   return Object.freeze({
     type: reference.type as Kind,
+    ...(reference.operation === undefined ? {} : { operation: reference.operation }),
     content: behavior.project(
       resource.content as ResourceContent[Kind],
       workshopEntryResourceMetadata(reference),
@@ -339,6 +362,7 @@ export async function readEntryContentResourcesInBatches<Item>(
 
 type MaterializedResourceEntry = Readonly<{
   type: WorkshopEntryResourceKind;
+  operation?: 'add';
   content: ResourceContent[WorkshopEntryResourceKind];
 }>;
 

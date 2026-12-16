@@ -30,6 +30,7 @@ import {
   type BuiltDymodArchive,
 } from './builder';
 import { inspectDymodRawZipProfile } from '@daoyuan/domain/dymod/archive-profile';
+import { isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
 import { readDymodArchive, type ReadDymodArchiveOptions } from './reader';
 import {
   createDymodTestBuild,
@@ -558,6 +559,7 @@ describe('historical V1 archive reachability', () => {
     void ignoredTag; void ignored; void ignoredOrder; void ignoredScriptOrder;
     const entries = Object.fromEntries(Object.entries(payload.entries).map(([entryId, entry]) => {
       if (entry.type === 'script') throw new Error('Historical V1 archives cannot contain scripts');
+      if (isWorkshopReplacementEntry(entry)) throw new Error('Historical V1 archives cannot contain replacements');
       return [entryId, entry];
     }));
     const input = { schemaVersion: 1 as const, payload: { ...payload, entries, ordering: oldOrdering } };

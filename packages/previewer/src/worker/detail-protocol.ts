@@ -30,7 +30,7 @@ const workshopLocalPreviewDetailRequestSchema =
     z.object({
       ...detailRequestMetadataShape,
       kind: z.literal('node'),
-      nodeKind: z.enum(['component', 'package']),
+      nodeKind: z.enum(['core', 'package']),
       ownerId: z.string().min(1).max(512),
     }),
     z.object({

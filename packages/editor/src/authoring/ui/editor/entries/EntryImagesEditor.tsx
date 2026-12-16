@@ -41,11 +41,8 @@ function withoutEmptyComment(
   comment: string,
 ): DraftSourceImage {
   if (comment.length > 0) return { ...image, comment };
-  return {
-    assetId: image.assetId,
-    theme: image.theme,
-    tags: image.tags,
-  };
+  const { comment: _comment, ...rest } = image;
+  return rest;
 }
 
 export function EntryImagesEditor({
@@ -85,7 +82,8 @@ export function EntryImagesEditor({
     const index = images.indexOf(current);
     // The image was deleted or replaced while its upload was running.
     if (index < 0) return;
-    updateImage(index, { ...current, assetId });
+    const { url: _url, ...metadata } = current as DraftSourceImage & { url?: string };
+    updateImage(index, { ...metadata, assetId });
   };
 
   const moveImage = (index: number, offset: -1 | 1) => {
@@ -207,7 +205,8 @@ export function EntryImagesEditor({
               disabled={disabled}
               id={`${idPrefix}-image-${currentPage}-assetId`}
               slot={image}
-              value={image.assetId}
+              value={image.assetId ?? null}
+              publishedUrl={'url' in image && typeof image.url === 'string' ? image.url : undefined}
               onQuickUpload={onQuickUpload}
               onChange={(assetId, droppedOn = image) => replaceAsset(droppedOn, assetId)}
             />

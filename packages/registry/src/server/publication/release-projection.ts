@@ -12,8 +12,8 @@ import {
   readVerifiedPublicationArtifact,
 } from '@daoyuan/publication/server/verified-build-content';
 import { createEd25519DymodManifestVerifier } from '@daoyuan/domain/dymod/signing';
-import { normalizeWorkshopEntryOrdering } from '@daoyuan/domain/entry-content';
 import {
+  decodeReleaseDocumentWire,
   releaseDocumentCounts,
   type ReleaseDocumentPersistedWire,
 } from '@daoyuan/domain/registry/release-document';
@@ -279,12 +279,9 @@ export function createReleasePublicationProjector<Transaction>(
     );
     const document = projectReleaseDocumentWireV1(read, publicationBusiness, compiled);
     const verifiedDocument = encodeProjectedReleaseDocument(document);
-    const current = { ...document, schemaVersion: document.schemaVersion === 4 ? 4 as const : 3 as const,
-      contentVersion: 'contentVersion' in document ? document.contentVersion : 1 as const,
-      openingPresets: document.schemaVersion === 1 ? {} : document.openingPresets,
-      ordering: normalizeWorkshopEntryOrdering({ ...document.ordering,
-        openingPresetOrder: document.schemaVersion === 1 ? [] : document.ordering.openingPresetOrder }),
-    };
+    // Read as current, as a verifier of the document will: entries signed
+    // without operations are additions, and counts include replacements.
+    const current = decodeReleaseDocumentWire(document);
     const lineage = read.build.data.buildPlan.data.sourceLineage;
     const release = {
       version: document.package.version, availability: 'available' as const,

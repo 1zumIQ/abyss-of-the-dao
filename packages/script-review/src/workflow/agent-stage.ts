@@ -34,6 +34,8 @@ import { durableStep } from './durable-step';
 import type { ScriptReviewDerivedViewStore } from './sandbox';
 import { readScriptReviewSubject, type ScriptReviewSubjectReader } from './script-sources';
 import {
+  SCRIPT_REVIEW_REPLACEMENT_ORIGINAL_UNAVAILABLE,
+  SCRIPT_REVIEW_REPLACEMENT_PATCH_INVALID,
   SCRIPT_REVIEW_SOURCE_UNAVAILABLE,
   scriptReviewStageFailed as failed,
   type ScriptReviewAgentConfiguration,
@@ -66,6 +68,16 @@ export type ScriptReviewAgentRuntime = Readonly<{
   /** The review conversation's cumulative step budget and what it spent; `null` for an Agent prepared without one. */
   readConversationBudget(): Promise<AgentConversationBudget | null>;
 }>;
+
+/**
+ * The recorded outcome of the workspace step when the subject cannot be
+ * read: a replay of an earlier attempt reads `source_unavailable`, and a
+ * script replacement that cannot be evaluated records its own reason.
+ */
+const PREPARE_SOURCE_FAILURES: ReadonlyMap<string, 'replacement_original_unavailable' | 'replacement_patch_invalid'> = new Map([
+  [SCRIPT_REVIEW_REPLACEMENT_ORIGINAL_UNAVAILABLE.code, 'replacement_original_unavailable'],
+  [SCRIPT_REVIEW_REPLACEMENT_PATCH_INVALID.code, 'replacement_patch_invalid'],
+]);
 
 const FAILURES = {
   unconfigured: failed('AGENT_UNCONFIGURED', true, 'The review Agent has no settings'),
@@ -134,10 +146,11 @@ export function createScriptReviewAgentStage<Transaction>(
     input: Parameters<ScriptReviewStages['reviewWithAgent']>[0],
     comments: ScriptReviewAgentAnswer['comments'],
   ) {
-    return Effect.map(readScriptReviewSubject(options, input), (subject) => {
-      if (subject === null) return null;
+    return Effect.map(readScriptReviewSubject(options, input), (read) => {
+      if (!read.ok) return read;
+      const subject = read.value;
       const cited = new Set(comments.filter(comment => comment.view.kind === 'original').map(comment => comment.entryId));
-      return new Map(subject.scripts.filter(script => cited.has(script.entryId)).map(script => [script.entryId, script.content]));
+      return { ok: true, value: new Map(subject.scripts.filter(script => cited.has(script.entryId)).map(script => [script.entryId, script.content])) } as const;
     });
   }
 
@@ -146,8 +159,9 @@ export function createScriptReviewAgentStage<Transaction>(
     input: Parameters<ScriptReviewStages['reviewWithAgent']>[0],
     answer: ScriptReviewAgentAnswer,
   ): Effect.fn.Return<AgentAnswerVerdict<ScriptReviewStageResult<ScriptReviewAgentReview>>, unknown> {
-    const originals = yield* readCitedOriginals(input, answer.comments);
-    if (originals === null) return { accepted: { outcome: 'failed', failure: SCRIPT_REVIEW_SOURCE_UNAVAILABLE } };
+    const cited = yield* readCitedOriginals(input, answer.comments);
+    if (!cited.ok) return { accepted: { outcome: 'failed', failure: cited.failure } };
+    const originals = cited.value;
     const readView: ScriptReviewAgentViewReader = (entryId, view) => runPromise(Effect.gen(function* () {
       if (view.kind === 'original') {
         const text = originals.get(entryId);
@@ -249,8 +263,9 @@ export function createScriptReviewAgentStage<Transaction>(
           summaryMax,
         };
         const prepared = yield* durableStep(step, 'prepare workspace', Effect.gen(function* () {
-          const subject = yield* readScriptReviewSubject(options, input);
-          if (subject === null) return 'source_unavailable' as const;
+          const read = yield* readScriptReviewSubject(options, input);
+          if (!read.ok) return PREPARE_SOURCE_FAILURES.get(read.failure.code) ?? 'source_unavailable';
+          const subject = read.value;
           const classifies = input.stages.classification.outcome === 'not_applicable';
           const sandboxed = yield* portStep(() => runtime.prepare({
             settings,
@@ -261,6 +276,10 @@ export function createScriptReviewAgentStage<Transaction>(
           return sandboxed ? 'prepared' as const : 'sandbox_unavailable' as const;
         }));
         if (prepared === 'source_unavailable') return { outcome: 'failed', failure: SCRIPT_REVIEW_SOURCE_UNAVAILABLE } as const;
+        if (prepared === 'replacement_original_unavailable') {
+          return { outcome: 'failed', failure: SCRIPT_REVIEW_REPLACEMENT_ORIGINAL_UNAVAILABLE } as const;
+        }
+        if (prepared === 'replacement_patch_invalid') return { outcome: 'failed', failure: SCRIPT_REVIEW_REPLACEMENT_PATCH_INVALID } as const;
         if (prepared === 'sandbox_unavailable') return FAILURES.sandboxUnavailable;
 
         const conversation = yield* Effect.result(portStep((signal) => runAgentConversation(step, {

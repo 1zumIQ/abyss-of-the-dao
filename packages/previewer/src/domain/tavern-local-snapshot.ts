@@ -7,6 +7,7 @@ import {
   workshopTavernUnusableRegexSchemaV1,
   type WorkshopTavernObservedRegexV1,
   type WorkshopTavernObservedWorldbookEntryV2,
+  type WorkshopTavernSnapshot,
   type WorkshopTavernSnapshotV4,
 } from '@daoyuan/domain/tavern';
 
@@ -141,7 +142,7 @@ export function createLocalSnapshotFromWorkshopTavern(
  * clone on the memory-sensitive Tavern ingress path.
  */
 export function createLocalSnapshotFromVerifiedWorkshopTavern(
-  snapshot: WorkshopTavernSnapshotV4,
+  snapshot: WorkshopTavernSnapshot,
   transferredBytes: number,
 ): LocalSnapshotV1 {
   const localEntries = countWorkshopTavernSnapshotRecords(snapshot);
@@ -237,9 +238,6 @@ export function createLocalSnapshotFromVerifiedWorkshopTavern(
       installation: snapshot.installation === null
         ? null
         : freezeTree(snapshot.installation),
-      componentSelection: snapshot.componentSelection === null
-        ? null
-        : freezeTree(snapshot.componentSelection),
       diagnostics: freezeTree(snapshot.diagnostics),
       unusableItems: freezeTree(snapshot.unusableItems),
       worldbookSources: Object.freeze(snapshot.worldbookEntries.map((entry) => (

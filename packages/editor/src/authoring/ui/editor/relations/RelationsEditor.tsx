@@ -27,9 +27,6 @@ import {
 import type {
   WorkshopAuthoringEditorRelationsV1,
 } from '@daoyuan/editor/authoring/domain';
-import {
-  type RegistryTargetV1,
-} from '@daoyuan/registry/domain/contracts';
 import { HelpHint } from '@daoyuan/ui/help-hint';
 import { SectionHead } from '@daoyuan/ui/section-head';
 import * as Effect from 'effect/Effect';
@@ -39,6 +36,7 @@ import { awaitPort } from '@daoyuan/effect-kit/ports';
 import {
   getRelationsSection,
   saveRelationsSection,
+  type AuthoringRelationTarget,
 } from '../../api/relations';
 import { presentWorkshopAuthoringFailure } from '../../api/request';
 import {
@@ -58,6 +56,12 @@ import { focusEditorElement, relationRegionIdForPointer } from '../navigation';
 import { CommonRelationShortcuts, commonRelationName } from './CommonRelationShortcuts';
 import { DependencyPathList, RelationsPreview } from './RelationsPreview';
 import { retryRead } from '../data/retry-read';
+import {
+  applyRetiredComponentRelationFix,
+  CHARACTER_POOL_DLC_ID,
+  isRetiredComponentRelation,
+  retiredComponentRelationFix,
+} from './retired-component-relations';
 
 export type RelationsValue = Pick<
   WorkshopAuthoringEditorRelationsV1,
@@ -101,16 +105,16 @@ function relationRangeDraftKey(kind: RelationKind, targetId: string): string {
   return `${kind}:${targetId}`;
 }
 
-function targetLabel(target: RegistryTargetV1): string {
-  if (target.kind === 'component') return target.displayName;
+function targetLabel(target: AuthoringRelationTarget, coreLabel: string): string {
+  if (target.kind === 'core') return coreLabel;
   return target.latestRelease.displayName;
 }
 
-function latestVersion(target: RegistryTargetV1): string {
-  return target.availableVersions[0];
+function latestVersion(target: AuthoringRelationTarget): string {
+  return target.availableVersions[0]!;
 }
 
-/** Components have no public package page; links require a published package. */
+/** Core has no public package page; links require a published package. */
 function publicPackagePath(targetId: string): Route | null {
   return packageIdSchemaV1.safeParse(targetId).success
     ? workshopPackagePagePath(targetId) as Route
@@ -119,7 +123,7 @@ function publicPackagePath(targetId: string): Route | null {
 
 export function RegistryTargetCoreDependencyPath({
   target,
-}: Readonly<{ target: RegistryTargetV1 }>) {
+}: Readonly<{ target: AuthoringRelationTarget }>) {
   const translateCopy = useTranslations(messages);
   return (
     <div className="c-relations-add__core-path">
@@ -134,7 +138,7 @@ export function RegistryTargetCoreDependencyPath({
 }
 
 function rangeFor(
-  target: RegistryTargetV1,
+  target: AuthoringRelationTarget,
   mode: RangeMode,
   custom: string,
   selectedVersion: string,
@@ -157,6 +161,10 @@ function relationRemoveButtonId(
 
 function relationRangeErrorId(relation: RelationLocator): string {
   return `${relationFieldId(relation)}-error`;
+}
+
+function relationRetiredId(relation: RelationLocator): string {
+  return `${relationFieldId(relation)}-retired`;
 }
 
 function RelationTargetName({ targetId }: Readonly<{ targetId: string }>) {
@@ -223,7 +231,7 @@ export function RelationsEditor({
   const [addingKind, setAddingKind] = useState<RelationKind | null>(null);
   const [query, setQuery] = useState('');
   const [resultsOpen, setResultsOpen] = useState(false);
-  const [selected, setSelected] = useState<RegistryTargetV1 | null>(null);
+  const [selected, setSelected] = useState<AuthoringRelationTarget | null>(null);
   const [mode, setMode] = useState<RangeMode>('compatible');
   const [selectedVersion, setSelectedVersion] = useState('');
   const [customRange, setCustomRange] = useState('');
@@ -281,7 +289,7 @@ export function RelationsEditor({
   const validCandidate = selected !== null && !candidateBlock && isValidRelationRange(candidateRange);
   const searchResultsVisible = resultsOpen && results.length > 0;
 
-  function selectSearchResult(target: RegistryTargetV1) {
+  function selectSearchResult(target: AuthoringRelationTarget) {
     setSelected(target);
     setSelectedVersion(latestVersion(target));
     setResultsOpen(false);
@@ -401,6 +409,16 @@ export function RelationsEditor({
     controller.update({ ...value, [relationKind]: next });
   }
 
+  /** Applies the one-step fix of a relation that still names a card component. */
+  function fixRetiredComponentRelation(relationKind: RelationKind, componentId: string, focusTargetId: string) {
+    if (!editable) return;
+    const fix = retiredComponentRelationFix(value, relationKind, componentId);
+    pendingRelationFocusIdRef.current = fix.kind === 'replace'
+      ? relationFieldId({ kind: relationKind === 'dependencies' ? 'dependency' : 'conflict', targetId: fix.targetId })
+      : focusTargetId;
+    controller.update(applyRetiredComponentRelationFix(value, relationKind, componentId));
+  }
+
   const customRangeError = customRange.length > 0 && !isValidRelationRange(customRange)
     ? translateCopy("relationseditor.enterARangeThatSemverCanParse")
     : null;
@@ -477,10 +495,10 @@ export function RelationsEditor({
                   role="option"
                   type="button"
                 >
-                  <strong>{targetLabel(target)}</strong>
+                  <strong>{targetLabel(target, translateCopy("relationspreview.daoyuanCore"))}</strong>
                   <span>
-                    {target.kind === 'component'
-                      ? translateCopy("relationseditor.builtInComponent")
+                    {target.kind === 'core'
+                      ? translateCopy("relationseditor.cardCore")
                       : `${target.type.toUpperCase()} · ${target.publisher?.currentDisplayName ?? translateCopy("relationseditor.platformPublisher")}`}
                     {' · '}{latestVersion(target)}
                   </span>
@@ -502,7 +520,7 @@ export function RelationsEditor({
       {selected ? (
         <div className="c-relations-add__selection">
           <div className="c-relations-add__selection-head">
-            <strong>{targetLabel(selected)}</strong>
+            <strong>{targetLabel(selected, translateCopy("relationspreview.daoyuanCore"))}</strong>
             <span className="c-mono">{selected.targetId}</span>
           </div>
           <details className="c-disclosure c-relations-add__details">
@@ -653,6 +671,10 @@ export function RelationsEditor({
                         relationRangeDraftKey(relationKind, targetId),
                       );
                       const invalid = relationRangeShowsError(range, touched);
+                      // A Draft written before the single core may still name a card
+                      // component; it is shown as no longer valid, never rewritten silently.
+                      const retired = isRetiredComponentRelation(targetId);
+                      const retiredFix = retired ? retiredComponentRelationFix(value, relationKind, targetId) : null;
                       const adjacentTarget = entries[entryIndex + 1]?.[0]
                         ?? entries[entryIndex - 1]?.[0]
                         ?? null;
@@ -666,8 +688,11 @@ export function RelationsEditor({
                           </div>
                           <div className="c-relations-row__range">
                             <Input
-                              aria-describedby={invalid ? relationRangeErrorId(locator) : undefined}
-                              aria-invalid={invalid}
+                              aria-describedby={[
+                                invalid ? relationRangeErrorId(locator) : null,
+                                retired ? relationRetiredId(locator) : null,
+                              ].filter((id) => id !== null).join(' ') || undefined}
+                              aria-invalid={invalid || retired}
                               aria-label={translateCopy("relationseditor.applicableVersionRangeFor", { value1: String(commonRelationName(targetId, locale) ?? targetId) })}
                               autoCapitalize="none"
                               disabled={!editable}
@@ -688,6 +713,31 @@ export function RelationsEditor({
                                 role="alert"
                               >
                                 {translateCopy("relationseditor.theVersionRangeCannotBeParsedTheDraftKeeps")}</p>
+                            ) : null}
+                            {retired ? (
+                              <p className="c-relations-row__error" id={relationRetiredId(locator)}>
+                                {retiredFix?.kind === 'replace'
+                                  ? translateCopy("relationseditor.componentRelationRetired")
+                                  : retiredFix?.reason === 'conflict'
+                                    ? translateCopy("relationseditor.componentConflictRetired")
+                                    : translateCopy("relationseditor.componentReplacementAlreadyDeclared", {
+                                      value1: commonRelationName(retiredFix?.targetId ?? '', locale) ?? retiredFix?.targetId ?? '',
+                                    })}
+                              </p>
+                            ) : null}
+                            {retiredFix?.kind === 'replace' ? (
+                              <Button
+                                aria-describedby={relationRetiredId(locator)}
+                                disabled={!editable}
+                                onClick={() => fixRetiredComponentRelation(relationKind, targetId, removalFocusTargetId)}
+                                size="sm"
+                                type="button"
+                                variant="outline"
+                              >
+                                {retiredFix.targetId === CHARACTER_POOL_DLC_ID
+                                  ? translateCopy("relationseditor.replaceWithCharacterPool")
+                                  : translateCopy("relationseditor.replaceWithCore")}
+                              </Button>
                             ) : null}
                           </div>
                           <Button

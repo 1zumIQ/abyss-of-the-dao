@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { test, expect as baseExpect, type Page, type Request } from '@playwright/test';
 import { z } from 'zod';
-import type { WorkshopTavernSnapshotV4 } from '@daoyuan/domain/tavern';
+import type { WorkshopTavernSnapshot } from '@daoyuan/domain/tavern';
 import type { ScriptInstallTarget } from '../src/entrypoint/__fixtures__/install-scripts-native';
 import { answerHelperScriptConsent, expectHelperConsentPending } from './helper-consent';
 
@@ -27,8 +27,8 @@ let input: z.infer<typeof inputSchema>;
 let javascript: string;
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const object = z.record(z.string(), z.json());
-type ApplyResult = { terminal: { type: string; partial?: boolean; code?: string }; snapshot: WorkshopTavernSnapshotV4 | null };
-type Harness = { capture(): Promise<WorkshopTavernSnapshotV4>; apply(target: ScriptInstallTarget): Promise<ApplyResult> };
+type ApplyResult = { terminal: { type: string; partial?: boolean; code?: string }; snapshot: WorkshopTavernSnapshot | null };
+type Harness = { capture(): Promise<WorkshopTavernSnapshot>; apply(target: ScriptInstallTarget): Promise<ApplyResult> };
 type TestWindow = Window & {
   ScriptInstallHarness: { createScriptInstallHarness(sourceWindow: () => Window, input: unknown): Harness };
   __scriptInstallHarness: Harness;

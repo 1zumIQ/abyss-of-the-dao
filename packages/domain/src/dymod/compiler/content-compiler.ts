@@ -23,11 +23,16 @@ import { normalizedTextSchema } from '@daoyuan/schema/text';
 import {
   lowerWorkshopEntryOrdering,
   lowestWorkshopEntryContentVersion,
+  mapWorkshopEntryPatchImages,
+  workshopEntryContentVersionHasOperations,
   workshopEntryOrderingKeysAt,
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
 } from '@daoyuan/domain/entry-content';
+import type { WorkshopEntryPatch, WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
 import {
   isWorkshopEntityEntry,
+  isWorkshopEntityEntryKind,
+  isWorkshopReplacementEntry,
   requireNativeWorkshopEntry,
   workshopEntryArchivePath,
   workshopEntryDefaultEnabled,
@@ -104,8 +109,14 @@ type CompiledDymodContentFile = Readonly<{
 
 type CompiledDymodPublishedEntry = Readonly<{
   type: SubmissionContentData['entries'][string]['type'];
+  operation: 'add';
   defaultEnabled: boolean;
   content: DymodEntryDocumentV1;
+}> | Readonly<{
+  type: SubmissionContentData['entries'][string]['type'];
+  operation: 'replace';
+  target: WorkshopEntryPatchTarget;
+  patch: WorkshopEntryPatch;
 }>;
 
 export type CompiledDymodContent = Readonly<{
@@ -141,8 +152,9 @@ function sameExactMembers(actual: readonly string[], expected: readonly string[]
 }
 
 function assertOrdering(content: SubmissionContentData): void {
+  // A replacement has no ordering slot: its target keeps its owner's placement.
   const orderedEntryIds = (key: string) => sortedEntries(content.entries)
-    .filter(([, entry]) => workshopEntryOrderingKey(entry.type) === key)
+    .filter(([, entry]) => !isWorkshopReplacementEntry(entry) && workshopEntryOrderingKey(entry.type) === key)
     .map(([entryId]) => entryId);
   if (
     workshopEntryOrderingKeysAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION)
@@ -328,8 +340,36 @@ function compileCss(
   }
 }
 
+/**
+ * The published patch of a replacement: every image naming one of the
+ * declaring package's assets takes that asset's published URL, as an added
+ * entity's images do. Images the target already published keep their owner's
+ * URL, and every other value is signed as authored: patched text is not
+ * Markdown the package compiles, so it cannot name a package resource.
+ */
+function compileEntryPatch(
+  entry: Readonly<{ type: SubmissionContentData['entries'][string]['type']; patch: WorkshopEntryPatch }>,
+  assetsById: ReadonlyMap<string, ResolvedAsset>,
+  referencedAssetIds: Set<string>,
+): WorkshopEntryPatch {
+  if (!isWorkshopEntityEntryKind(entry.type)) return entry.patch;
+  const publishedPath = (path: string) => path.replace(/^\/images\/(\d+)\/assetId$/u, '/images/$1/url');
+  return mapWorkshopEntryPatchImages(entry.patch, (image) => {
+    const { assetId, ...published } = image;
+    if (typeof assetId !== 'string') return image;
+    const asset = assetsById.get(assetId);
+    if (asset === undefined) throw new DymodContentCompilerError('ASSET_CLOSURE_INVALID');
+    referencedAssetIds.add(assetId);
+    return { url: asset.url, ...published };
+  }).map(operation => {
+    if ('value' in operation) return operation;
+    const path = publishedPath(operation.path);
+    return 'from' in operation ? { ...operation, path, from: publishedPath(operation.from) } : { ...operation, path };
+  });
+}
+
 function compileEntryContent(
-  entry: SubmissionContentData['entries'][string],
+  entry: Exclude<SubmissionContentData['entries'][string], Readonly<{ operation: 'replace' }>>,
   assetsById: ReadonlyMap<string, ResolvedAsset>,
   assetsByPath: ReadonlyMap<string, ResolvedAsset>,
   referencedAssetIds: Set<string>,
@@ -424,10 +464,22 @@ function compileContent(rawInput: CompileDymodContentInput, manifestVersion: 1 |
   };
   const entries: Record<string, CompiledDymodPublishedEntry> = {};
   const styles: Record<string, string> = {};
-  const entryIndexes: z.infer<typeof workshopDymodManifestPayloadSchemaV3>['entries'] = {};
+  const entryIndexes: Record<string, unknown> = {};
+  // Manifest v3 and v4 sign the canonical entry-content tag; an index entry
+  // states its operation exactly when that version has operations.
+  const contentVersion = lowestWorkshopEntryContentVersion(Object.values(content.entries));
+  const operations = workshopEntryContentVersionHasOperations(contentVersion);
 
   for (const [entryId, entry] of sortedEntries(content.entries)) {
     const path = workshopEntryArchivePath(entry.type, entryId);
+    if (isWorkshopReplacementEntry(entry)) {
+      // A replacement signs its target and ordered patch as its entry document.
+      const patch = compileEntryPatch(entry, assetsById, referencedAssetIds);
+      appendFile(path, canonicalJsonBytes({ target: entry.target, patch }));
+      entries[entryId] = Object.freeze({ type: entry.type, operation: 'replace', target: entry.target, patch });
+      entryIndexes[entryId] = { type: entry.type, operation: 'replace', path };
+      continue;
+    }
     const publishedContent = compileEntryContent(
       entry,
       assetsById,
@@ -436,15 +488,18 @@ function compileContent(rawInput: CompileDymodContentInput, manifestVersion: 1 |
       dymodPayloadFileByteLimit(path),
     );
     appendFile(path, canonicalJsonBytes(publishedContent));
+    const defaultEnabled = workshopEntryDefaultEnabled(entry);
     entries[entryId] = Object.freeze({
       type: entry.type,
-      defaultEnabled: workshopEntryDefaultEnabled(entry),
+      operation: 'add',
+      defaultEnabled,
       content: publishedContent,
     });
     entryIndexes[entryId] = {
       type: entry.type,
+      ...(operations ? { operation: 'add' } : {}),
       path,
-      defaultEnabled: entries[entryId].defaultEnabled,
+      defaultEnabled,
     };
   }
 
@@ -475,9 +530,8 @@ function compileContent(rawInput: CompileDymodContentInput, manifestVersion: 1 |
 
   files.sort((left, right) => compareBinaryText(left.path, right.path));
 
-  // Manifest v3 and v4 sign the canonical entry-content tag and that version's
-  // orderings; frozen v1/v2 replays keep their shipped projection.
-  const contentVersion = lowestWorkshopEntryContentVersion(Object.values(content.entries));
+  // Manifest v3 and v4 sign that version's orderings; frozen v1/v2 replays
+  // keep their shipped projection.
   const payloadSource = {
     package: content.package,
     dependencies: sortedRecord(content.dependencies),

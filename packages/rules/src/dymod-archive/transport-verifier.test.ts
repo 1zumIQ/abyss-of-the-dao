@@ -4,16 +4,12 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { createHash } from 'node:crypto';
 
 import {
-  WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS,
-  workshopTavernApplyPlanSchemaV2,
-  type WorkshopTavernApplyPlanV2,
+  workshopTavernApplyPlanSchemaV3,
+  type WorkshopTavernApplyPlan,
   type WorkshopTavernArtifactTransferV1,
 } from '@daoyuan/domain/tavern';
-import {
-  upgradeWorkshopCharacterPoolSupersededRegex,
-  workshopCharacterPoolSupersededReplaceStrings,
-  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
-} from '@daoyuan/domain/tavern/character-regex-contract';
+import { lowerWorkshopEntryOperations } from '@daoyuan/domain/entry-content';
+import { isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
 import {
   createWorkshopDymodTransportVerifier,
   verifyWorkshopDymodRelease,
@@ -119,7 +115,7 @@ function transportVerifier(
 }
 
 type VerifierFixture = Readonly<{
-  plan: WorkshopTavernApplyPlanV2;
+  plan: WorkshopTavernApplyPlan;
   registrySnapshot: Readonly<{
     descriptorBytes: Uint8Array;
     indexBytes: Uint8Array;
@@ -348,6 +344,7 @@ async function createVerifierFixture(
     kind === 'regex'
       ? {
           type: 'regex',
+          operation: 'add',
           defaultEnabled: true,
           content: {
             id: '123e4567-e89b-42d3-a456-426614174000',
@@ -367,6 +364,7 @@ async function createVerifierFixture(
         }
       : {
           type: kind,
+          operation: 'add',
           defaultEnabled: true,
           content: {
             displayName: kind === 'character'
@@ -387,6 +385,7 @@ async function createVerifierFixture(
             images,
           },
         };
+  if (isWorkshopReplacementEntry(releaseEntry)) throw new TypeError('Expected an added entry');
   const entityContent = releaseEntry.content;
   const entryPath = releaseEntry.type === 'character'
     ? `characters/${dymodTestEntryId}.json` as const
@@ -464,7 +463,7 @@ async function createVerifierFixture(
         },
         files: buildInput.files,
       } as BuildDymodArchiveInput
-    : buildInput, source.options);
+    : buildInput as BuildDymodArchiveInput, source.options);
   expect(built.manifest.schemaVersion).toBe(manifestVersion);
   const artifact = {
     sha256: built.artifactSha256,
@@ -507,6 +506,7 @@ async function createVerifierFixture(
       ...(includeSecondEntry ? {
         [secondEntryId]: {
           type: 'worldbook' as const,
+          operation: 'add' as const,
           defaultEnabled: true,
           content: secondEntityContent,
         },
@@ -514,6 +514,7 @@ async function createVerifierFixture(
       ...(includeScriptEntry ? {
         [scriptEntryId]: {
           type: 'script' as const,
+          operation: 'add' as const,
           defaultEnabled: script.enabled,
           content: script,
         },
@@ -528,10 +529,12 @@ async function createVerifierFixture(
     styles: {},
     assets,
   };
+  // Entries signed without operations state none; the normalized document reads them as additions.
+  const persistedEntries = lowerWorkshopEntryOperations(normalizedReleaseDocument.entries, normalizedReleaseDocument.contentVersion);
   const { contentVersion: _documentContentVersion, ...unversionedDocument } = normalizedReleaseDocument;
   const persistedReleaseDocument = manifestVersion === 2
-    ? { ...unversionedDocument, schemaVersion: 2, ordering: unversionedOrdering }
-    : normalizedReleaseDocument;
+    ? { ...unversionedDocument, entries: persistedEntries, schemaVersion: 2, ordering: unversionedOrdering }
+    : { ...normalizedReleaseDocument, entries: persistedEntries };
   // What the verifier reads the persisted bytes as; the normalization test proves the pairing.
   const releaseDocument = normalizedReleaseDocument;
   const releaseDocumentBytes = canonicalBytes(persistedReleaseDocument);
@@ -545,23 +548,19 @@ async function createVerifierFixture(
     releaseDocument,
     releaseDocumentBytes,
   );
-  const plan = workshopTavernApplyPlanSchemaV2.parse({
+  const plan = workshopTavernApplyPlanSchemaV3.parse({
     kind: 'source-target',
     snapshotId: 'snapshot_fixture_0001',
     registry: registryAuthority.identity,
     evidence: [release],
     source: {
-      componentSelection: null,
       packages: [],
       cardRegexes: [],
       primaryWorldbooks: [],
+      cardScripts: [],
+      replacements: [],
     },
     target: {
-      componentSelection: {
-        coreVersion: '5.2.0',
-        cardManifestHash: `sha256:${'c'.repeat(64)}`,
-        selectedComponentIds: [],
-      },
       packages: [{
         release: {
           packageId: release.packageId,
@@ -587,9 +586,12 @@ async function createVerifierFixture(
           enabled: script.enabled,
           body: { mode: 'restore-signed' as const },
         }] : [])],
+        patches: [],
       }],
       cardRegexes: [],
       primaryWorldbooks: [],
+      cardScripts: [],
+      replacements: [],
     },
   });
   return {
@@ -604,10 +606,26 @@ async function createVerifierFixture(
   };
 }
 
+/** The signed body of the fixture's added entry. */
+function addedContent(document: WorkshopReleaseDocument, entryId = dymodTestEntryId) {
+  const entry = document.entries[entryId];
+  if (entry === undefined || isWorkshopReplacementEntry(entry)) throw new TypeError('Expected an added entry');
+  return entry.content;
+}
+
+/** The persisted form of a normalized document: entries signed without operations state none. */
+function persistedReleaseDocument(value: unknown): unknown {
+  if (typeof value !== 'object' || value === null || !('entries' in value) || !('contentVersion' in value)) return value;
+  const document = value as WorkshopReleaseDocument;
+  if (typeof document.contentVersion !== 'number') return value;
+  return { ...document, entries: lowerWorkshopEntryOperations(document.entries, document.contentVersion) ?? document.entries };
+}
+
 async function withReleaseDocument(
   fixture: VerifierFixture,
-  value: unknown,
+  normalizedValue: unknown,
 ): Promise<VerifierFixture> {
+  const value = persistedReleaseDocument(normalizedValue);
   const releaseDocumentBytes = canonicalBytes(value);
   const releaseDocumentSha256 = sha256(releaseDocumentBytes);
   const parsed = workshopReleaseDocumentPersistedSchema.safeParse(value);
@@ -638,6 +656,154 @@ async function withReleaseDocument(
       release: { ...fixture.transfer.release, releaseDocumentSha256 },
       releaseDocumentBytes,
     },
+  };
+}
+
+const replacementEntryIds = [
+  'entry_01890d57-02d8-7cc1-98a1-123456789abd',
+  'entry_01890d57-02d8-7cc1-98a1-123456789abe',
+] as const;
+const replacementTargets = [
+  { packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.snow' },
+  { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.pool' },
+] as const;
+const replacementKinds = ['worldbook', 'regex'] as const;
+const replacementPatches = [
+  [{ op: 'replace' as const, path: '/worldbook/content', value: 'Patched snow.' }],
+  [{ op: 'replace' as const, path: '/replaceString', value: 'patched' }],
+];
+
+/**
+ * A Manifest v4 and ReleaseDocument v4 at entry-content 4 with two
+ * replacements of core entries, with or without one Worldbook addition, and
+ * the plan V3 that installs it.
+ */
+async function createReplacementFixture(withAddition: boolean): Promise<VerifierFixture> {
+  const source = createDymodTestBuild();
+  const additionSource = source.input.manifestPayloadSource.entries[dymodTestEntryId]!;
+  const additionFile = source.input.files.find(({ path }) => path === additionSource.path)!;
+  const additionContent = JSON.parse(new TextDecoder().decode(additionFile.bytes)) as WorkshopReleaseDocument['entries'][string];
+  const replacementPath = (index: number) => (
+    `${replacementKinds[index] === 'regex' ? 'regex' : 'worldbooks'}/${replacementEntryIds[index]}.json`
+  );
+  const built = await buildDymodArchive({
+    manifestPayloadSource: {
+      ...source.input.manifestPayloadSource,
+      contentVersion: 4,
+      entries: {
+        ...(withAddition ? { [dymodTestEntryId]: { ...additionSource, operation: 'add' } } : {}),
+        ...Object.fromEntries(replacementEntryIds.map((entryId, index) => [entryId, {
+          type: replacementKinds[index],
+          operation: 'replace',
+          path: replacementPath(index),
+        }])),
+      },
+      ordering: {
+        ...source.input.manifestPayloadSource.ordering,
+        worldbookOrder: withAddition ? [dymodTestEntryId] : [],
+      },
+    },
+    files: [
+      ...(withAddition ? [additionFile] : []),
+      ...replacementEntryIds.map((_entryId, index) => ({
+        path: replacementPath(index),
+        bytes: canonicalBytes({ target: replacementTargets[index], patch: replacementPatches[index] }),
+      })),
+    ],
+  } as unknown as BuildDymodArchiveInput, source.options);
+  const artifact = {
+    sha256: built.artifactSha256,
+    byteLength: built.artifactBytes.byteLength,
+    mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
+  };
+  const releaseDocument = {
+    schemaVersion: 4,
+    contentVersion: 4,
+    openingPresets: {},
+    package: source.packageIdentity,
+    summary: 'Snow',
+    tags: ['story'],
+    artifact,
+    dependencies: source.input.manifestPayloadSource.dependencies,
+    conflicts: {},
+    entries: {
+      ...(withAddition ? {
+        [dymodTestEntryId]: {
+          type: 'worldbook',
+          operation: 'add',
+          defaultEnabled: true,
+          content: additionContent,
+        },
+      } : {}),
+      ...Object.fromEntries(replacementEntryIds.map((entryId, index) => [entryId, {
+        type: replacementKinds[index],
+        operation: 'replace',
+        target: replacementTargets[index],
+        patch: replacementPatches[index],
+      }])),
+    },
+    ordering: {
+      ...source.input.manifestPayloadSource.ordering,
+      worldbookOrder: withAddition ? [dymodTestEntryId] : [],
+    },
+    readme: null,
+    styles: {},
+    assets: {},
+  } as unknown as WorkshopReleaseDocument;
+  const releaseDocumentBytes = canonicalBytes(releaseDocument);
+  const release = {
+    packageId: source.packageIdentity.id,
+    version: source.packageIdentity.version,
+    artifact,
+    releaseDocumentSha256: sha256(releaseDocumentBytes),
+  };
+  const registryAuthority = await createRegistrySnapshot(releaseDocument, releaseDocumentBytes);
+  const plan = workshopTavernApplyPlanSchemaV3.parse({
+    kind: 'source-target',
+    snapshotId: 'snapshot_fixture_0002',
+    registry: registryAuthority.identity,
+    evidence: [release],
+    source: { packages: [], cardRegexes: [], primaryWorldbooks: [], cardScripts: [], replacements: [] },
+    target: {
+      packages: [{
+        release: {
+          packageId: release.packageId,
+          version: release.version,
+          artifactSha256: release.artifact.sha256,
+          releaseDocumentSha256: release.releaseDocumentSha256,
+        },
+        installationOwnership: 'manual',
+        contentVersion: 4,
+        entries: withAddition ? [{
+          entryId: dymodTestEntryId,
+          kind: 'worldbook',
+          enabled: true,
+          body: { mode: 'restore-signed' },
+        }] : [],
+        patches: replacementEntryIds.map((entryId, index) => ({
+          entryId,
+          kind: replacementKinds[index],
+          target: replacementTargets[index],
+        })),
+      }],
+      cardRegexes: [],
+      primaryWorldbooks: [],
+      cardScripts: [],
+      replacements: replacementEntryIds.map((entryId, index) => ({
+        target: replacementTargets[index],
+        kind: replacementKinds[index],
+        ownerVersion: '5.6.0',
+        declarations: [{ packageId: release.packageId, version: release.version, entryId }],
+        contentSha256: 'd'.repeat(64),
+        write: 'reconcile',
+      })),
+    },
+  });
+  return {
+    plan,
+    registrySnapshot: registryAuthority.transfer,
+    releaseDocument,
+    transfer: { release, releaseDocumentBytes, artifactBytes: built.artifactBytes },
   };
 }
 
@@ -751,9 +917,9 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     const releaseKeyed = `packages/${dymodTestPackageRecordId}/releases/${current.package.version}/assets/${currentAsset.sha256}.webp`;
     const packageShared = `packages/${dymodTestPackageRecordId}/assets/${historicalAsset.sha256}.webp`;
 
-    expect(workshopReleaseDocumentSchemaV4.safeParse(current).success).toBe(true);
-    expect(workshopReleaseDocumentPersistedSchema.safeParse(current).success).toBe(true);
-    expect(workshopReleaseDocumentPersistedSchema.safeParse(historical).success).toBe(true);
+    expect(workshopReleaseDocumentSchemaV4.safeParse(persistedReleaseDocument(current)).success).toBe(true);
+    expect(workshopReleaseDocumentPersistedSchema.safeParse(persistedReleaseDocument(current)).success).toBe(true);
+    expect(workshopReleaseDocumentPersistedSchema.safeParse(persistedReleaseDocument(historical)).success).toBe(true);
     for (const rejected of [
       withPathname(current, currentAssetId, releaseKeyed),
       withPathname(current, currentAssetId, `packages/${dymodTestPackageRecordId}/assets/${'f'.repeat(64)}.webp`),
@@ -763,7 +929,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
       { ...current, schemaVersion: 3 },
       { ...historical, schemaVersion: 4 },
     ]) {
-      expect(workshopReleaseDocumentPersistedSchema.safeParse(rejected).success).toBe(false);
+      expect(workshopReleaseDocumentPersistedSchema.safeParse(persistedReleaseDocument(rejected)).success).toBe(false);
     }
   });
 
@@ -869,8 +1035,9 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
         entryId: dymodTestEntryId,
         kind: 'worldbook',
         defaultEnabled: true,
-        content: fixture.releaseDocument.entries[dymodTestEntryId]!.content,
+        content: addedContent(fixture.releaseDocument),
       }],
+      replacements: [],
     }]);
 
     const { materials: regexMaterials } = await verifier.verify({
@@ -881,7 +1048,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     expect(regexMaterials[0]?.entries[0]).toMatchObject({
       entryId: dymodTestEntryId,
       kind: 'regex',
-      content: regexFixture.releaseDocument.entries[dymodTestEntryId]!.content,
+      content: addedContent(regexFixture.releaseDocument),
     });
   });
 
@@ -922,7 +1089,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
 
   it('independently verifies signed evidence for a source-only Regex', async () => {
     const selected = regexFixture.plan.target.packages[0]!;
-    const plan = workshopTavernApplyPlanSchemaV2.parse({
+    const plan = workshopTavernApplyPlanSchemaV3.parse({
       ...regexFixture.plan,
       source: {
         ...regexFixture.plan.source,
@@ -930,6 +1097,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
           release: selected.release,
           contentVersion: selected.contentVersion,
           entries: selected.entries.map(({ body: _body, ...entry }) => entry),
+          patches: selected.patches,
         }],
       },
       target: { ...regexFixture.plan.target, packages: [] },
@@ -955,7 +1123,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
 
   it('verifies a partial source inventory against the complete signed release', async () => {
     const selected = orderedFixture.plan.target.packages[0]!;
-    const plan = workshopTavernApplyPlanSchemaV2.parse({
+    const plan = workshopTavernApplyPlanSchemaV3.parse({
       ...orderedFixture.plan,
       source: {
         ...orderedFixture.plan.source,
@@ -966,6 +1134,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
             body: _body,
             ...entry
           }) => entry),
+          patches: [],
         }],
       },
       target: { ...orderedFixture.plan.target, packages: [] },
@@ -991,6 +1160,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
       release: pkg.release,
       contentVersion: pkg.contentVersion,
       entries: pkg.entries.map(({ body: _body, ...entry }) => entry),
+      patches: pkg.patches,
     }));
     plan.target.packages[0]!.entries[0]!.body.mode = 'preserve-current';
     plan.evidence = [];
@@ -1022,56 +1192,9 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     })).resolves.toMatchObject({ materials: [] });
   });
 
-  it('verifies a plan V2 that upgrades an outdated Workshop character-pool body in place', async () => {
-    const content = {
-      findRegex: '/\\[RANDOM_NPC\\]/',
-      replaceString: workshopCharacterPoolSupersededReplaceStrings('5.2.0', 0)[0]!,
-      trimStrings: [],
-      source: {
-        userInput: true,
-        aiOutput: true,
-        slashCommand: false,
-        worldInfo: true,
-        reasoning: false,
-      },
-      destination: { display: false, prompt: true },
-      runOnEdit: false,
-      minDepth: null,
-      maxDepth: null,
-    };
-    const cardRegex = {
-      sourceId: 'card_regex_000001',
-      entryId: WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[0].generatedEntryId,
-      componentId: WORKSHOP_TAVERN_CHARACTER_REGEX_COMPONENT_IDS.workshop,
-      sourceIdentity: {
-        id: '123e4567-e89b-42d3-a456-426614174000',
-        scriptName: 'Random pool',
-      },
-      enabled: true,
-      content,
-    };
-    const plan = workshopTavernApplyPlanSchemaV2.parse({
-      ...fixture.plan,
-      source: { ...fixture.plan.source, cardRegexes: [cardRegex] },
-      target: {
-        ...fixture.plan.target,
-        cardRegexes: [{
-          ...cardRegex,
-          content: upgradeWorkshopCharacterPoolSupersededRegex(0, content),
-        }],
-      },
-    });
-
-    await expect(transportVerifier().verify({
-      plan,
-      registrySnapshot: fixture.registrySnapshot,
-      artifacts: [fixture.transfer],
-    })).resolves.toMatchObject({ materials: [{}] });
-  });
-
   it('verifies source-only Registry authority while rejecting extra material', async () => {
     const selected = fixture.plan.target.packages[0]!;
-    const removalPlan = workshopTavernApplyPlanSchemaV2.parse({
+    const removalPlan = workshopTavernApplyPlanSchemaV3.parse({
       ...fixture.plan,
       evidence: [],
       source: {
@@ -1080,6 +1203,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
           release: selected.release,
           contentVersion: selected.contentVersion,
           entries: selected.entries.map(({ body: _body, ...entry }) => entry),
+          patches: selected.patches,
         }],
       },
       target: { ...fixture.plan.target, packages: [] },
@@ -1242,6 +1366,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
       release: pkg.release,
       contentVersion: pkg.contentVersion,
       entries: pkg.entries.map(({ body: _body, ...entry }) => entry),
+      patches: pkg.patches,
     }));
     preservePlan.target.packages[0]!.entries[0]!.body.mode = 'preserve-current';
     preservePlan.evidence = [];
@@ -1508,7 +1633,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     );
 
     expect(workshopReleaseDocumentPersistedSchema.safeParse(
-      removedProfileDocument,
+      persistedReleaseDocument(removedProfileDocument),
     ).success).toBe(false);
     await expect(transportVerifier().verify({
       plan: removedProfileFixture.plan,
@@ -1536,7 +1661,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     };
     const invalidFixture = await withReleaseDocument(assetFixture, invalidDocument);
 
-    expect(workshopReleaseDocumentPersistedSchema.safeParse(invalidDocument).success)
+    expect(workshopReleaseDocumentPersistedSchema.safeParse(persistedReleaseDocument(invalidDocument)).success)
       .toBe(false);
     await expect(transportVerifier().verify({
       plan: invalidFixture.plan,
@@ -1632,7 +1757,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
       entryId: dymodTestEntryId,
       kind: 'character',
       defaultEnabled: true,
-      content: characterFixture.releaseDocument.entries[dymodTestEntryId]!.content,
+      content: addedContent(characterFixture.releaseDocument),
     });
   });
 
@@ -1672,7 +1797,10 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
       const exact = getFixture();
       const releaseDocument = structuredClone(exact.releaseDocument);
       const entry = releaseDocument.entries[dymodTestEntryId];
-      if (entry?.type === 'regex' || entry?.type === 'script' || entry?.content.images[0] === undefined) {
+      if (
+        entry === undefined || isWorkshopReplacementEntry(entry)
+        || entry.type === 'regex' || entry.type === 'script' || entry.content.images[0] === undefined
+      ) {
         throw new TypeError('Expected entity image fixture');
       }
       entry.content.images[0].url = 'https://evil.example/outside.webp';
@@ -1686,6 +1814,145 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     },
   );
 
+  describe('replacement releases', () => {
+    let patchOnly: VerifierFixture;
+    let mixed: VerifierFixture;
+
+    beforeAll(async () => {
+      [patchOnly, mixed] = await Promise.all([
+        createReplacementFixture(false),
+        createReplacementFixture(true),
+      ]);
+    });
+
+    const expectedReplacements = () => replacementEntryIds.map((entryId, index) => ({
+      entryId,
+      kind: replacementKinds[index],
+      target: replacementTargets[index],
+      patch: replacementPatches[index],
+    }));
+
+    it('verifies a patch-only release and returns its replacements apart from additions', async () => {
+      const { materials } = await verifyFixture(patchOnly);
+      expect(materials).toEqual([{
+        release: patchOnly.transfer.release,
+        package: patchOnly.releaseDocument.package,
+        entries: [],
+        replacements: expectedReplacements(),
+      }]);
+      await expect(verifyWorkshopDymodRelease(registry(), patchOnly.transfer)).resolves.toMatchObject({
+        entries: [],
+        replacements: expectedReplacements(),
+      });
+    });
+
+    it('returns the physical additions as installation inventory and the replacements separately', async () => {
+      const { materials } = await verifyFixture(mixed);
+      expect(materials[0]?.entries.map(({ entryId, kind }) => ({ entryId, kind })))
+        .toEqual([{ entryId: dymodTestEntryId, kind: 'worldbook' }]);
+      expect(materials[0]?.replacements).toEqual(expectedReplacements());
+    });
+
+    it.each([
+      ['a different patch', (entry: Record<string, unknown>) => ({
+        ...entry,
+        patch: [{ op: 'replace', path: '/worldbook/content', value: 'Other snow.' }],
+      })],
+      ['a different target', (entry: Record<string, unknown>) => ({
+        ...entry,
+        target: { packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.rain' },
+      })],
+    ])('rejects a ReleaseDocument whose replacement states %s than its signed document', async (_case, change) => {
+      const document = structuredClone(mixed.releaseDocument) as unknown as { entries: Record<string, Record<string, unknown>> };
+      document.entries[replacementEntryIds[0]] = change(document.entries[replacementEntryIds[0]]!);
+      const forged = await withReleaseDocument(mixed, document);
+      await expect(verifyFixture(forged)).rejects.toMatchObject({
+        code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED',
+        stage: 'artifacts',
+      });
+    });
+
+    it('rejects a ReleaseDocument that states a signed replacement as an addition', async () => {
+      const document = structuredClone(mixed.releaseDocument) as unknown as {
+        entries: Record<string, Record<string, unknown>>;
+        ordering: Record<string, string[]>;
+      };
+      document.entries[replacementEntryIds[0]] = {
+        type: 'worldbook',
+        operation: 'add',
+        defaultEnabled: true,
+        content: addedContent(mixed.releaseDocument),
+      };
+      document.ordering.worldbookOrder = [dymodTestEntryId, replacementEntryIds[0]];
+      const forged = await withReleaseDocument(mixed, document);
+      await expect(verifyFixture(forged)).rejects.toMatchObject({ code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED' });
+    });
+
+    it('rejects plan patches that drift from the signed replacements', async () => {
+      const reordered = structuredClone(mixed.plan);
+      reordered.target.packages[0]!.patches.reverse();
+      const missing = structuredClone(mixed.plan);
+      missing.target.packages[0]!.patches.pop();
+      missing.target.replacements[1] = { ...missing.target.replacements[1]!, declarations: [], write: 'restore' };
+      const retargeted = structuredClone(mixed.plan);
+      const otherTarget = { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.other' };
+      retargeted.target.packages[0]!.patches[1]!.target = otherTarget;
+      retargeted.target.replacements[1] = { ...retargeted.target.replacements[1]!, target: otherTarget };
+      const additionAsPatch = structuredClone(mixed.plan);
+      additionAsPatch.target.packages[0]!.entries = [];
+
+      for (const [label, plan] of [
+        ['reordered', reordered],
+        ['missing', missing],
+        ['retargeted', retargeted],
+        ['missing addition', additionAsPatch],
+      ] as const) {
+        expect(workshopTavernApplyPlanSchemaV3.safeParse(plan).success, label).toBe(true);
+        await expect(verifyFixture({ ...mixed, plan }), label).rejects.toMatchObject({
+          code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED',
+          stage: 'artifacts',
+        });
+      }
+    });
+
+    it('verifies a partial source inventory of patches in signed order', async () => {
+      const selected = mixed.plan.target.packages[0]!;
+      const plan = workshopTavernApplyPlanSchemaV3.parse({
+        ...mixed.plan,
+        source: {
+          ...mixed.plan.source,
+          packages: [{
+            release: selected.release,
+            contentVersion: selected.contentVersion,
+            entries: [],
+            patches: selected.patches.slice(1),
+          }],
+          replacements: [{
+            target: replacementTargets[1],
+            kind: replacementKinds[1],
+            ownerVersion: '5.6.0',
+            declarations: [mixed.plan.target.replacements[1]!.declarations[0]!],
+          }],
+        },
+      });
+      await expect(verifyFixture({ ...mixed, plan })).resolves.toMatchObject({ materials: [{}] });
+    });
+  });
+
+  it('rejects patches for a release signed below entry-content 4', async () => {
+    // The plan schema admits no patch at an entry-content version without
+    // operations, and a shipped release declares no replacement.
+    const plan = structuredClone(fixture.plan) as unknown as {
+      target: { packages: { patches: unknown[] }[] };
+    };
+    plan.target.packages[0]!.patches = [{
+      entryId: replacementEntryIds[0],
+      kind: 'worldbook',
+      target: replacementTargets[0],
+    }];
+    expect(workshopTavernApplyPlanSchemaV3.safeParse(plan).success).toBe(false);
+  });
+
   it('verifies one release against its recorded identity without an apply plan', async () => {
     const material = await verifyWorkshopDymodRelease(registry(), regexFixture.transfer);
     expect(material).toEqual({
@@ -1695,8 +1962,9 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
         entryId: dymodTestEntryId,
         kind: 'regex',
         defaultEnabled: true,
-        content: regexFixture.releaseDocument.entries[dymodTestEntryId]!.content,
+        content: addedContent(regexFixture.releaseDocument),
       }],
+      replacements: [],
     });
   });
 

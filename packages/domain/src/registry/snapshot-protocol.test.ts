@@ -45,6 +45,7 @@ import {
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
 } from '@daoyuan/domain/registry/snapshot-limits';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
+import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-content';
 
 import { assert, describe, expect, it } from 'vitest';
 
@@ -343,7 +344,15 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     expect(indexWire).toMatchObject({ schemaVersion: RegistryIndexSchemaVersion, openingDirectory: null });
     expect(indexWire.packages[0].releases[0]).toMatchObject({contentVersion: 1, counts: {openingPresets: 0, scriptEntries: 0}});
     expect(indexWire.packages[0].releases[0].artifact).not.toHaveProperty('pathname');
-    expect(releaseDocumentWire).toEqual({...releaseDocument, schemaVersion: 3, contentVersion: 1, openingPresets: {}, ordering: {...releaseDocument.ordering, openingPresetOrder: [], scriptOrder: []}});
+    // An entry signed without an operation is read as an addition.
+    expect(releaseDocumentWire).toEqual({
+      ...releaseDocument,
+      schemaVersion: 3,
+      contentVersion: 1,
+      entries: { [entryId]: { ...releaseDocument.entries[entryId], operation: 'add' } },
+      openingPresets: {},
+      ordering: { ...releaseDocument.ordering, openingPresetOrder: [], scriptOrder: [] },
+    });
     expect(() => decodeReleaseDocumentWire({
       ...releaseDocument,
       schemaVersion: 5,
@@ -362,7 +371,7 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     expect(decodeReleaseDocumentWire(v3)).toEqual(current);
 
     const script: ReleaseDocument['entries'][string] = {
-      type: 'script', defaultEnabled: true,
+      type: 'script', operation: 'add', defaultEnabled: true,
       content: {
         name: 'Counter', enabled: true, content: 'export {}', info: '',
         button: { enabled: true, buttons: [] }, data: {}, export_with: { data: true, button: true },
@@ -378,7 +387,10 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     expect(() => encodeReleaseDocumentWireAt(2, scripted)).toThrow(TypeError);
     expect(decodeReleaseDocumentWire(encodeReleaseDocumentWireAt(3, scripted))).toEqual(scripted);
     expect(zodIssuesThrownBy(() => decodeReleaseDocumentWire({ ...encodeReleaseDocumentWireAt(3, scripted), contentVersion: 1 }))).toContainEqual(zodIssue(['entries', scriptId, 'type'], 'invalid_union'));
-    expect(zodIssuesThrownBy(() => decodeReleaseDocumentWire({ ...encodeReleaseDocumentWireAt(3, scripted), contentVersion: 4 }))).toContainEqual(zodIssue(['contentVersion'], 'invalid_union'));
+    expect(zodIssuesThrownBy(() => decodeReleaseDocumentWire({
+      ...encodeReleaseDocumentWireAt(3, scripted),
+      contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION + 1,
+    }))).toContainEqual(zodIssue(['contentVersion'], 'invalid_union'));
   });
 
   it('admits only package-shared image pathnames in ReleaseDocument v4 and only release-keyed ones before it', () => {
@@ -1546,5 +1558,106 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
       ...releaseDocument,
       readme: 'x'.repeat(RELEASE_DOCUMENT_MAX_CANONICAL_BYTES),
     }))).toContainEqual(zodIssue([], 'custom'));
+  });
+});
+
+describe('ReleaseDocument entry operations', () => {
+  const replacementId = 'entry_018f0000-0000-7000-8000-000000000009';
+  const otherPackageId = `mod:pub_v1_${'c'.repeat(32)}.characters`;
+  const coreReplacement = {
+    type: 'regex',
+    operation: 'replace',
+    target: { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.workshop_character_injection' },
+    patch: [{ op: 'replace', path: '/findRegex', value: 'workshop' }],
+  } as const;
+  const ordering = { ...releaseDocument.ordering, scriptOrder: [], openingPresetOrder: [] };
+
+  /** A document tagged entry-content 1–3: its entries state no operation. */
+  function documentAt(contentVersion: 1 | 2 | 3) {
+    const { scriptOrder, ...rest } = ordering;
+    return {
+      ...releaseDocument,
+      schemaVersion: 3,
+      contentVersion,
+      openingPresets: {},
+      ordering: contentVersion === 1 ? rest : { ...rest, scriptOrder },
+    };
+  }
+
+  function patchingDocument(
+    schemaVersion: 3 | 4,
+    overrides: Readonly<{ dependencies?: Record<string, string>; replacement?: object; ordering?: object }> = {},
+  ) {
+    return {
+      ...releaseDocument,
+      schemaVersion,
+      contentVersion: 4,
+      dependencies: overrides.dependencies ?? releaseDocument.dependencies,
+      openingPresets: {},
+      entries: {
+        [entryId]: { ...releaseDocument.entries[entryId], operation: 'add' },
+        [replacementId]: overrides.replacement ?? coreReplacement,
+      },
+      ordering: overrides.ordering ?? ordering,
+    };
+  }
+
+  it.each([3, 4] as const)('reads a v%i document of entry-content 4 that holds a replacement', (schemaVersion) => {
+    const document = decodeReleaseDocumentWire(patchingDocument(schemaVersion));
+
+    expect(document).toMatchObject({ schemaVersion, contentVersion: 4 });
+    expect(document.entries[replacementId]).toEqual(coreReplacement);
+  });
+
+  it('requires a direct dependency on the replacement target owner', () => {
+    const document = patchingDocument(4, {
+      replacement: { ...coreReplacement, target: { packageId: otherPackageId, entryId } },
+    });
+
+    expect(zodIssuesThrownBy(() => decodeReleaseDocumentWire(document)))
+      .toContainEqual(zodIssue(['entries', replacementId, 'target', 'packageId'], 'custom'));
+    expect(decodeReleaseDocumentWire({ ...document, dependencies: { ...document.dependencies, [otherPackageId]: '^1.0.0' } })
+      .entries[replacementId]).toMatchObject({ target: { packageId: otherPackageId } });
+  });
+
+  it('rejects a replacement of the package\'s own entry', () => {
+    const document = patchingDocument(4, {
+      replacement: { ...coreReplacement, target: { packageId, entryId } },
+    });
+
+    expect(zodIssuesThrownBy(() => decodeReleaseDocumentWire(document)))
+      .toContainEqual(zodIssue(['entries', replacementId, 'target', 'packageId'], 'custom'));
+  });
+
+  it('gives a replacement no ordering slot', () => {
+    const document = patchingDocument(4, { ordering: { ...ordering, regexOrder: [entryId, replacementId] } });
+
+    expect(zodIssuesThrownBy(() => decodeReleaseDocumentWire(document)))
+      .toContainEqual(zodIssue(['ordering', 'regexOrder'], 'custom'));
+  });
+
+  it.each([1, 2, 3] as const)('reads every entry of an entry-content %i document as an addition', (contentVersion) => {
+    const document = decodeReleaseDocumentWire(documentAt(contentVersion));
+
+    expect(document.contentVersion).toBe(contentVersion);
+    expect(document.entries[entryId]).toMatchObject({ type: 'regex', operation: 'add' });
+  });
+
+  it.each([1, 2, 3] as const)('writes an entry-content %i document back to its signed bytes', async (contentVersion) => {
+    const wire = documentAt(contentVersion);
+    const encoded = encodeReleaseDocumentWireAt(3, decodeReleaseDocumentWire(wire));
+
+    expect(encoded).toEqual(wire);
+    expect((await identifyReleaseDocument(encoded)).bytes).toEqual((await identifyReleaseDocument(wire)).bytes);
+  });
+
+  it.each([3, 4] as const)('writes a v%i entry-content 4 document with its operations', (schemaVersion) => {
+    const wire = patchingDocument(schemaVersion);
+
+    expect(encodeReleaseDocumentWireAt(schemaVersion, decodeReleaseDocumentWire(wire))).toEqual(wire);
+  });
+
+  it('never down-levels a replacement to v2', () => {
+    expect(() => encodeReleaseDocumentWireAt(2, decodeReleaseDocumentWire(patchingDocument(3)))).toThrow(TypeError);
   });
 });

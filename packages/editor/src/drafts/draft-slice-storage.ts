@@ -21,6 +21,7 @@ import {
 } from '@daoyuan/domain/mod-content/draft-slices';
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+  lowerWorkshopEntryOperations,
   lowerWorkshopEntryOrdering,
   WORKSHOP_ENTRY_CONTENT_VERSIONS,
   type WorkshopEntryContentVersion,
@@ -158,12 +159,18 @@ function matchesAggregate(row: MaterializedAuthoringDraftStorage, hash: string, 
   return true;
 }
 
-/** Drafts written before entry-content tags used a fixed set of ordering fields. */
+/**
+ * Drafts written before entry-content tags used a fixed set of ordering fields
+ * and entries without operations. A Draft holding a replacement cannot be one.
+ */
 function legacyMaterializedEnvelope(
   data: AuthoringDraftData,
   schemaVersion: 1 | 2,
 ): unknown {
-  const { contentVersion: ignoredContentVersion, openingPresets, ordering, ...v1Data } = data;
+  const { contentVersion: ignoredContentVersion, openingPresets, ordering, entries: currentEntries, ...rest } = data;
+  const entries = lowerWorkshopEntryOperations(currentEntries, 1);
+  if (entries === null) return null;
+  const v1Data = { ...rest, entries };
   // Shipped Drafts are entry-content 1; a later ordering that is not empty
   // fails their strict ordering below.
   const { openingPresetOrder, ...v1Ordering } = lowerWorkshopEntryOrdering(ordering, 1) ?? ordering;
@@ -186,19 +193,24 @@ function matchesHistoricalAggregate(
   minimumContentVersion: WorkshopEntryContentVersion,
 ): boolean {
   if (schemaVersion === 1 || schemaVersion === 2) {
-    const identity = canonicalJsonIdentity(legacyMaterializedEnvelope(data, schemaVersion));
+    const legacy = legacyMaterializedEnvelope(data, schemaVersion);
+    if (legacy === null) return false;
+    const identity = canonicalJsonIdentity(legacy);
     return matchesAggregate(row, identity.sha256, identity.payloadBytes);
   }
   // An untagged edit (e.g. README) can advance the writer's content version
-  // without changing the tags on the base or entries. The stored hash identifies its bytes.
+  // without changing the tags on the base or entries. The stored hash
+  // identifies its bytes. A version without operations held its entries
+  // without them, as additions, the way its ordering lacked later keys.
   return WORKSHOP_ENTRY_CONTENT_VERSIONS.some(contentVersion => {
     if (contentVersion < minimumContentVersion
       || (schemaVersion === AuthoringDraftSchemaVersion && contentVersion === data.contentVersion)) {
       return false;
     }
     const ordering = lowerWorkshopEntryOrdering(data.ordering, contentVersion);
-    if (!ordering) return false;
-    const identity = canonicalJsonIdentity({ schemaVersion, data: { ...data, contentVersion, ordering } });
+    const entries = lowerWorkshopEntryOperations(data.entries, contentVersion);
+    if (!ordering || !entries) return false;
+    const identity = canonicalJsonIdentity({ schemaVersion, data: { ...data, contentVersion, ordering, entries } });
     return matchesAggregate(row, identity.sha256, identity.payloadBytes);
   });
 }

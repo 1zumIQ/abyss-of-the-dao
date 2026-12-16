@@ -353,8 +353,8 @@ describe('createWorkshopDraftTools', () => {
       draftId,
       revision: 3,
       entryId,
-      contentVersion: 2 as const,
-      entry: { type: 'regex' as const, content: {
+      contentVersion: 4 as const,
+      entry: { type: 'regex' as const, operation: 'add' as const, content: {
         id: reference.localId, scriptName: 'Tidy', disabled: false, runOnEdit: false, findRegex: 'snow',
         trimStrings: [], replaceString: '', placement: [2 as const], substituteRegex: 0, minDepth: null,
         maxDepth: null, markdownOnly: false, promptOnly: false,
@@ -1271,11 +1271,12 @@ function scriptToolsHarness(scriptEditingEnabled?: boolean) {
       {
         entryId: webMcpRegexId,
         type: 'regex' as const,
+        operation: 'add' as const,
         localId: '550e8400-e29b-41d4-a716-446655440000',
         label: 'Tidy',
         order: 0,
       },
-      { entryId: webMcpScriptId, type: 'script' as const, localId: null, label: 'Round counter', order: 0 },
+      { entryId: webMcpScriptId, type: 'script' as const, operation: 'add' as const, localId: null, label: 'Round counter', order: 0 },
     ],
     worldbookOrder: [],
     regexOrder: [webMcpRegexId],

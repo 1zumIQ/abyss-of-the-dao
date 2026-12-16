@@ -11,7 +11,6 @@ import {
 import {
   workshopCharacterPoolFindRegex,
   workshopCharacterPoolReplaceString,
-  workshopCharacterPoolSupersededReplaceStrings,
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
 } from '@daoyuan/domain/tavern/character-regex-contract';
 import {
@@ -20,6 +19,7 @@ import {
 import {
   type CardManifestDataV1,
   cardManifestDataSchemaV1,
+  computeDecodedCardManifestHash,
 } from '@daoyuan/domain/card-manifest';
 import {
   encodeRegistryCanonicalJson,
@@ -36,6 +36,8 @@ import {
 import {
   bindLocalSnapshotToCardManifest,
   prepareLocalCardManifestCatalogV1,
+  publishedLocalCardManifestEnvelopeV1,
+  type LocalManagedEntryBindingV1,
 } from './card-manifest-binding';
 import { createLocalSnapshotFromWorkshopTavern } from './tavern-local-snapshot';
 
@@ -44,6 +46,17 @@ const regexId = '01890d57-02d8-4cc1-98a1-123456789abc';
 const worldbookHash = 'sha256:23be90b81f53a40e9e604a42ad70bb0bed647bd2e864dd6abfffa9142350d5e5';
 const regexHash = 'sha256:e271e5de7dcde5af5b06c32aab2bb82725777cda8f69e59f2e61ece2f7ad6ae6';
 const publishedWorldbookText = 'Café\n  第二行';
+
+const LORE_ID = 'daoyuan.worldbook.core_lore';
+const FILTER_ID = 'daoyuan.regex.core_filter';
+
+/** Bindings are ordered by entry ID, independently of the manifest order. */
+function boundEntry(
+  result: Readonly<{ entries: readonly Readonly<{ entryId: string }>[] }>,
+  entryId: string,
+) {
+  return result.entries.find((entry) => entry.entryId === entryId) as LocalManagedEntryBindingV1 | undefined;
+}
 
 function encode(value: unknown): Uint8Array {
   return encoder.encode(JSON.stringify(value));
@@ -283,22 +296,12 @@ function poolRegex(index: number, replaceString: string, enabled = false) {
   });
 }
 
-async function bindImplementationGroup(
-  mode:
-    | 'source'
-    | 'generated'
-    | 'superseded-generated'
-    | 'outdated'
-    | 'outdated-edited'
-    | 'outdated-upgraded'
-    | 'mixed'
-    | 'custom'
-    | 'custom-generated'
-    | 'missing'
-    | 'duplicate',
-  structure: 'canonical' | 'alternate' | 'ninth' | 'wrong-owner' | 'wrong-components'
-    = 'canonical',
-) {
+/**
+ * A shipped v1 manifest with the reviewed Legacy/Workshop character-pool pair.
+ * The single core keeps the eight source Regex; the build-generated Workshop
+ * bodies disappear with their component.
+ */
+async function bindCharacterPool(mode: 'source' | 'generated' | 'missing' | 'duplicate') {
   const reviewed = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT;
   const sourceEntries = await Promise.all(Array.from({ length: 8 }, async (_, index) => {
     const tavernRegex = poolRegex(index, `legacy-${index}`);
@@ -319,25 +322,19 @@ async function bindImplementationGroup(
       tavernRegex,
     };
   }));
-  // The current reviewed generated form, as the Manifest build writes it.
-  const reviewedGenerated = mode === 'outdated'
-    || mode === 'outdated-edited'
-    || mode === 'outdated-upgraded';
   const generatedEntries = sourceEntries.map((source, index) => ({
     entryId: reviewed.members[index]!.generatedEntryId,
     kind: 'regex' as const,
     provenance: 'build-generated' as const,
     defaultEnabled: false,
     derivedFromEntryId: source.entryId,
-    tavernRegex: reviewedGenerated
-      ? {
-          ...source.tavernRegex,
-          findRegex: workshopCharacterPoolFindRegex(reviewed.members[index]!.slot),
-          replaceString: workshopCharacterPoolReplaceString('5.2.0', index),
-        }
-      : poolRegex(index, `workshop-${index}`),
+    tavernRegex: {
+      ...source.tavernRegex,
+      findRegex: workshopCharacterPoolFindRegex(reviewed.members[index]!.slot),
+      replaceString: workshopCharacterPoolReplaceString('5.2.0', index),
+    },
   }));
-  let manifest: CardManifestDataV1 = {
+  const manifest: CardManifestDataV1 = {
     coreVersion: '5.2.0',
     source: {
       catalogVersion: 'v52',
@@ -364,115 +361,10 @@ async function bindImplementationGroup(
     })],
     entries: [...sourceEntries, ...generatedEntries],
   };
-  if (structure === 'alternate') {
-    const alternateSources = sourceEntries.map((entry, index) => ({
-      ...entry,
-      entryId: `daoyuan.regex.alternate_pool_${index + 1}`,
-    }));
-    const alternateGenerated = generatedEntries.map((entry, index) => ({
-      ...entry,
-      entryId: `daoyuan.regex.alternate_pool_${index + 1}.workshop`,
-      derivedFromEntryId: alternateSources[index]!.entryId,
-    }));
-    manifest = {
-      ...manifest,
-      components: manifest.components.map((component) => component.id
-        === reviewed.componentIds.legacy
-        ? { ...component, memberEntryIds: alternateSources.map(({ entryId }) => entryId) }
-        : component.id === reviewed.componentIds.workshop
-          ? {
-              ...component,
-              memberEntryIds: alternateGenerated.map(({ entryId }) => entryId),
-            }
-          : component),
-      entries: [...alternateSources, ...alternateGenerated],
-    };
-  }
-  if (structure === 'ninth') {
-    const ninthRegex = poolRegex(8, 'legacy-extra');
-    const ninthSource = {
-      ...sourceEntries[0]!,
-      entryId: 'daoyuan.regex.character_pool_extra',
-      sourceBinding: {
-        ...sourceEntries[0]!.sourceBinding,
-        sourceId: ninthRegex.id,
-        sourceName: ninthRegex.scriptName,
-      },
-      tavernRegex: ninthRegex,
-    };
-    const ninthGenerated = {
-      ...generatedEntries[0]!,
-      entryId: 'daoyuan.regex.character_pool_extra.workshop',
-      derivedFromEntryId: ninthSource.entryId,
-      tavernRegex: poolRegex(8, 'workshop-extra'),
-    };
-    manifest = {
-      ...manifest,
-      components: manifest.components.map((component) => component.id
-        === reviewed.componentIds.legacy
-        ? {
-            ...component,
-            memberEntryIds: [...component.memberEntryIds, ninthSource.entryId],
-          }
-        : component.id === reviewed.componentIds.workshop
-          ? {
-              ...component,
-              memberEntryIds: [...component.memberEntryIds, ninthGenerated.entryId],
-            }
-          : component),
-      entries: [...manifest.entries, ninthSource, ninthGenerated],
-    };
-  }
-  if (structure === 'wrong-owner') {
-    manifest = {
-      ...manifest,
-      components: manifest.components.map((component) => component.id
-        === reviewed.componentIds.legacy
-        ? { ...component, memberEntryIds: generatedEntries.map(({ entryId }) => entryId) }
-        : component.id === reviewed.componentIds.workshop
-          ? { ...component, memberEntryIds: sourceEntries.map(({ entryId }) => entryId) }
-          : component),
-    };
-  }
-  if (structure === 'wrong-components') {
-    manifest = {
-      ...manifest,
-      components: manifest.components.map((component) => component.id
-        === reviewed.componentIds.legacy
-        ? { ...component, id: 'daoyuan.regex.alternate_legacy' }
-        : component.id === reviewed.componentIds.workshop
-          ? { ...component, id: 'daoyuan.regex.alternate_workshop' }
-          : component),
-    };
-  }
   const regexes = sourceEntries.map((source, index) => ({
     sourceId: `regex-source-${index + 1}`,
     managed: null,
-    regex: mode === 'source'
-      ? source.tavernRegex
-      : mode === 'generated' || mode === 'outdated-upgraded'
-        ? generatedEntries[index]!.tavernRegex
-        : mode === 'superseded-generated' || mode === 'outdated' || mode === 'outdated-edited'
-          ? {
-            ...source.tavernRegex,
-            // A user edit elsewhere keeps the earlier replacement.
-            ...(mode === 'outdated-edited' && index === 0 ? { trimStrings: ['edited'] } : {}),
-            replaceString: workshopCharacterPoolSupersededReplaceStrings(
-              manifest.coreVersion,
-              index,
-            )[0]!,
-          }
-        : mode === 'custom-generated'
-          ? index === 0
-            ? { ...generatedEntries[index]!.tavernRegex, replaceString: 'custom-0' }
-            : generatedEntries[index]!.tavernRegex
-        : mode === 'mixed'
-          ? index % 2 === 0
-            ? source.tavernRegex
-            : generatedEntries[index]!.tavernRegex
-          : index === 0
-            ? { ...source.tavernRegex, replaceString: 'custom-0' }
-            : source.tavernRegex,
+    regex: mode === 'generated' ? generatedEntries[index]!.tavernRegex : source.tavernRegex,
   }));
   if (mode === 'missing') regexes.pop();
   if (mode === 'duplicate') {
@@ -534,7 +426,17 @@ describe('V1 exact local CardManifest binding', () => {
 
     const preparedManifest = catalog.getManifest('5.2.0');
     if (!preparedManifest) throw new TypeError('Expected prepared CardManifest');
-    expect(preparedManifest.manifest).toEqual(pinnedIndex.current.cardManifests[0]);
+    // The exact card reads as one core; the published v1 envelope stays the hash input.
+    const published = pinnedIndex.current.cardManifests[0]!;
+    expect(preparedManifest.manifest).toEqual({
+      coreVersion: published.coreVersion,
+      source: published.source,
+      entries: published.entries,
+      entryGroups: [],
+    });
+    await expect(preparedManifest.loadCardManifestHash()).resolves.toBe(
+      await computeDecodedCardManifestHash(publishedLocalCardManifestEnvelopeV1(published)),
+    );
     expect(catalog.getManifest('5.3.0')).toBeUndefined();
     await expect(preparedManifest.loadCardManifestHash()).resolves.toMatch(/^sha256:[0-9a-f]{64}$/u);
   });
@@ -563,8 +465,8 @@ describe('V1 exact local CardManifest binding', () => {
       status: 'exact',
       matchedNameKind: 'formal',
       entries: [
-        { entryId: 'daoyuan.worldbook.core_lore', status: 'exact', enabled: true },
         { entryId: 'daoyuan.regex.core_filter', status: 'exact', enabled: true },
+        { entryId: 'daoyuan.worldbook.core_lore', status: 'exact', enabled: true },
       ],
     });
     expect(aliasWithModifiedWorldbook).toMatchObject({
@@ -572,183 +474,53 @@ describe('V1 exact local CardManifest binding', () => {
       cardManifestHash: formal.cardManifestHash,
       matchedNameKind: 'alias',
       entries: [
-        { entryId: 'daoyuan.worldbook.core_lore', status: 'modified', enabled: false },
         { entryId: 'daoyuan.regex.core_filter', status: 'exact', enabled: true },
+        { entryId: 'daoyuan.worldbook.core_lore', status: 'modified', enabled: false },
       ],
     });
     expect(aliasWithModifiedWorldbook.manifest).toEqual(formal.manifest);
   });
 
-  it.each([
-    ['source', 'daoyuan.regex.legacy_character_injection'],
-    ['generated', 'daoyuan.regex.workshop_character_injection'],
-  ] as const)(
-    'recognizes the complete %s implementation independently of disabled switches',
-    async (mode, componentId) => {
-      const result = await bindImplementationGroup(mode);
+  it('reads a shipped character-pool manifest as the single core', async () => {
+    const result = await bindCharacterPool('source');
+    const reviewed = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT;
+    const sourceEntryIds = reviewed.members.map(({ sourceEntryId }) => sourceEntryId);
 
-      expect(result.regexImplementationGroups).toMatchObject([{
-        observation: { kind: 'reviewed', componentId },
-        members: Array.from({ length: 8 }, () => ({ enabled: false })),
-      }]);
-      const selectedEntryIds = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map(
-        (member) => mode === 'source' ? member.sourceEntryId : member.generatedEntryId,
-      );
-      expect(result.entries).toHaveLength(8);
-      expect(result.entries.map(({ entryId }) => entryId))
-        .toEqual(expect.arrayContaining(selectedEntryIds));
-      expect(result.entries.every(({ status }) => status === 'exact')).toBe(true);
-    },
-  );
-
-  it('keeps recognizing a Workshop implementation installed before its replacement was revised', async () => {
-    const result = await bindImplementationGroup('superseded-generated');
-
-    expect(result.regexImplementationGroups).toMatchObject([{
-      observation: {
-        kind: 'reviewed',
-        componentId: 'daoyuan.regex.workshop_character_injection',
-      },
-      members: Array.from({ length: 8 }, () => ({ contentMatch: 'generated' })),
+    expect(result).not.toHaveProperty('regexImplementationGroups');
+    expect(result.manifest?.entries.map(({ entryId }) => entryId)).toEqual(sourceEntryIds);
+    expect(result.manifest?.entryGroups).toEqual([{
+      id: reviewed.componentIds.legacy,
+      displayName: 'Legacy pool',
+      description: '',
+      memberEntryIds: sourceEntryIds,
     }]);
+    expect(result.entries.map(({ entryId }) => entryId))
+      .toEqual([...sourceEntryIds].sort((left, right) => left.localeCompare(right, 'en')));
+    expect(result.entries.every(({ status, enabled }) => status === 'exact' && enabled === false))
+      .toBe(true);
+  });
+
+  it('reads a Workshop body on a character-pool Regex as modified content, never as an installed DLC', async () => {
+    const result = await bindCharacterPool('generated');
+
     expect(result.entries).toHaveLength(8);
-    expect(result.entries.every(({ status, implementation }) => (
-      status === 'exact' && implementation?.role === 'generated'
+    expect(result.entries.every(({ status, enabled, diagnostics }) => (
+      status === 'modified'
+      && enabled === false
+      && diagnostics.map(({ code }) => code).join() === 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED'
     ))).toBe(true);
-  });
-
-  it('classifies an earlier reviewed Workshop body as outdated, not modified', async () => {
-    const result = await bindImplementationGroup('outdated');
-
-    expect(result.regexImplementationGroups).toMatchObject([{
-      observation: {
-        kind: 'reviewed',
-        componentId: 'daoyuan.regex.workshop_character_injection',
-      },
-      members: Array.from({ length: 8 }, () => ({ contentMatch: 'superseded' })),
-    }]);
-    expect(result.entries).toHaveLength(8);
-    expect(result.entries.every(({ status, implementation, diagnostics }) => (
-      status === 'outdated'
-      && implementation?.role === 'generated'
-      && diagnostics.length === 0
-    ))).toBe(true);
-  });
-
-  it('classifies an upgraded Workshop body as the current reviewed form', async () => {
-    const result = await bindImplementationGroup('outdated-upgraded');
-
-    expect(result.regexImplementationGroups).toMatchObject([{
-      observation: {
-        kind: 'reviewed',
-        componentId: 'daoyuan.regex.workshop_character_injection',
-      },
-      members: Array.from({ length: 8 }, () => ({ contentMatch: 'generated' })),
-    }]);
-    expect(result.entries.every(({ status }) => status === 'exact')).toBe(true);
-  });
-
-  it('keeps a user edit next to the earlier replacement modified', async () => {
-    const result = await bindImplementationGroup('outdated-edited');
-
-    expect(result.regexImplementationGroups).toMatchObject([{
-      observation: {
-        kind: 'custom',
-        componentId: 'daoyuan.regex.workshop_character_injection',
-      },
-    }]);
-    expect(result.regexImplementationGroups[0]!.members.map(({ contentMatch }) => (
-      contentMatch
-    ))).toEqual(['modified', ...Array.from({ length: 7 }, () => 'superseded')]);
-    const editedEntryId = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[0].generatedEntryId;
-    const edited = result.entries.find(({ entryId }) => entryId === editedEntryId);
-    expect(edited).toMatchObject({
-      status: 'modified',
-      diagnostics: [{ code: 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED' }],
-    });
-    expect(result.entries.filter(({ entryId }) => entryId !== editedEntryId)
-      .map(({ status }) => status))
-      .toEqual(Array.from({ length: 7 }, () => 'outdated'));
-  });
-
-  it.each([
-    ['custom', 7, 1, 'daoyuan.regex.legacy_character_injection'],
-    ['mixed', 4, 4, 'daoyuan.regex.legacy_character_injection'],
-  ] as const)(
-    'keeps one inferred carrier for an addressable %s implementation',
-    async (mode, exactCount, modifiedCount, componentId) => {
-      const result = await bindImplementationGroup(mode);
-
-      expect(result.regexImplementationGroups).toMatchObject([{
-        observation: { kind: 'custom', componentId },
-      }]);
-      expect(result.entries).toHaveLength(8);
-      expect(result.entries.filter(({ status }) => status === 'exact'))
-        .toHaveLength(exactCount);
-      expect(result.entries.filter(({ status }) => status === 'modified'))
-        .toHaveLength(modifiedCount);
-      expect(result.entries.filter(({ diagnostics }) => diagnostics.some(
-        ({ code }) => code === 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED',
-      ))).toHaveLength(modifiedCount);
-      expect(result.entries.every(({ implementation }) => (
-        implementation?.role === 'source'
-      ))).toBe(true);
-      expect(result.diagnostics).toEqual([]);
-    },
-  );
-
-  it('retains Workshop identity when one member is locally modified', async () => {
-    const result = await bindImplementationGroup('custom-generated');
-    const componentId = 'daoyuan.regex.workshop_character_injection';
-
-    expect(result.regexImplementationGroups).toMatchObject([{
-      observation: { kind: 'custom', componentId },
-    }]);
-    expect(result.entries).toHaveLength(8);
-    expect(result.entries.filter(({ status }) => status === 'exact')).toHaveLength(7);
-    expect(result.entries.filter(({ status }) => status === 'modified')).toHaveLength(1);
-    expect(result.entries.filter(({ diagnostics }) => diagnostics.some(
-      ({ code }) => code === 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED',
-    ))).toHaveLength(1);
-    expect(result.entries.every(({ implementation }) => (
-      implementation?.role === 'generated'
-    ))).toBe(true);
+    expect(result.diagnostics).toEqual([]);
   });
 
   it.each([
     ['missing', 'unmatched', 'CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED', 0],
     ['duplicate', 'ambiguous', 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS', 2],
-  ] as const)('refuses implementation replacement when the physical locator is %s', async (mode, status, code, count) => {
-    const result = await bindImplementationGroup(mode);
-    expect(result.regexImplementationGroups).toMatchObject([{ observation: { kind: 'unavailable' } }]);
+  ] as const)('isolates a %s character-pool locator', async (mode, status, code, count) => {
+    const result = await bindCharacterPool(mode);
     const failedEntry = result.entries.find(entry => entry.status === status);
     expect(failedEntry).toMatchObject({ status, sourceIndex: null, enabled: null, diagnostics: [{ code }] });
     expect(failedEntry?.diagnostics[0]?.locatorEvidence?.candidates).toHaveLength(count);
-  });
-
-  it.each([
-    'alternate',
-    'ninth',
-    'wrong-owner',
-  ] as const)(
-    'blocks the non-reviewed %s implementation structure',
-    async (structure) => {
-      const result = await bindImplementationGroup('source', structure);
-
-      expect(result.regexImplementationGroups).toMatchObject([{
-        sourceComponentId:
-          WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.legacy,
-        generatedComponentId:
-          WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop,
-        observation: { kind: 'unavailable' },
-      }]);
-      expect(result.diagnostics).toEqual([]);
-    },
-  );
-
-  it('rejects reviewed relations owned by non-canonical components', async () => {
-    await expect(bindImplementationGroup('source', 'wrong-components'))
-      .rejects.toThrow();
+    expect(result.entries.filter(entry => entry.status === 'exact')).toHaveLength(7);
   });
 
   it('binds matched source entries to the same identities without native SubtleCrypto', async () => {
@@ -768,15 +540,15 @@ describe('V1 exact local CardManifest binding', () => {
       cardManifestHash: expect.stringMatching(/^sha256:[0-9a-f]{64}$/u),
       matchedNameKind: 'formal',
       entries: [{
-        entryId: 'daoyuan.worldbook.core_lore',
-        kind: 'worldbook',
+        entryId: 'daoyuan.regex.core_filter',
+        kind: 'regex',
         status: 'exact',
         sourceIndex: 0,
         enabled: true,
         diagnostics: [],
       }, {
-        entryId: 'daoyuan.regex.core_filter',
-        kind: 'regex',
+        entryId: 'daoyuan.worldbook.core_lore',
+        kind: 'worldbook',
         status: 'exact',
         sourceIndex: 0,
         enabled: true,
@@ -791,8 +563,8 @@ describe('V1 exact local CardManifest binding', () => {
     const result = await bindTavernSnapshotFixture(createTavernSnapshotFixture());
 
     expect(result.entries).toMatchObject([
-      { status: 'exact', enabled: false },
-      { status: 'exact', enabled: true },
+      { entryId: 'daoyuan.regex.core_filter', status: 'exact', enabled: true },
+      { entryId: 'daoyuan.worldbook.core_lore', status: 'exact', enabled: false },
     ]);
   });
 
@@ -831,8 +603,8 @@ describe('V1 exact local CardManifest binding', () => {
       recursion: { ...fixture.worldbook.recursion, delayUntil: 1 },
     });
 
-    expect(result.entries[0]).toMatchObject({ status, sourceIndex: 0 });
-    expect(result.entries[0]?.diagnostics.map(({ code }) => code)).toEqual(codes);
+    expect(boundEntry(result, LORE_ID)).toMatchObject({ status, sourceIndex: 0 });
+    expect(boundEntry(result, LORE_ID)?.diagnostics.map(({ code }) => code)).toEqual(codes);
   });
 
   it('does not attribute a cleared delay to Tavern Helper when the built-in had none', async () => {
@@ -842,7 +614,7 @@ describe('V1 exact local CardManifest binding', () => {
       content: publishedWorldbookText,
     });
 
-    expect(result.entries[0]?.diagnostics.map(({ code }) => code))
+    expect(boundEntry(result, LORE_ID)?.diagnostics.map(({ code }) => code))
       .toEqual(['CARD_MANIFEST_ENTRY_CONTENT_MODIFIED']);
   });
 
@@ -857,8 +629,8 @@ describe('V1 exact local CardManifest binding', () => {
     const fixture = createTavernSnapshotFixture({ primaryName: name });
     const tavern = await bindTavernSnapshotFixture(fixture);
 
-    expect(file.entries[0]).toMatchObject({ status: 'modified', sourceIndex: 0 });
-    expect(tavern.entries[0]).toMatchObject({ status: 'exact', sourceIndex: 0 });
+    expect(boundEntry(file, LORE_ID)).toMatchObject({ status: 'modified', sourceIndex: 0 });
+    expect(boundEntry(tavern, LORE_ID)).toMatchObject({ status: 'exact', sourceIndex: 0 });
     expect(fileSnapshot.projection.worldbooks[0]?.locator?.sourceName).toBe(name);
     expect(fixture.snapshot.projection.worldbooks[0]?.locator?.sourceName).toBe(name);
   });
@@ -870,7 +642,7 @@ describe('V1 exact local CardManifest binding', () => {
     const result = await bind(createCard({
       worldbooks: [{ id: 7, comment, enabled: true, content: 'official' }],
     }));
-    expect(result.entries[0]).toMatchObject({ status: 'modified', sourceIndex: 0 });
+    expect(boundEntry(result, LORE_ID)).toMatchObject({ status: 'modified', sourceIndex: 0 });
   });
 
   it('uses the same worldbook rule for built-in characters', async () => {
@@ -893,7 +665,7 @@ describe('V1 exact local CardManifest binding', () => {
     const result = await bind(createCard({
       regexes: [{ id: regexId, scriptName: 'Core Regex\nnotes', disabled: false, findRegex: 'official' }],
     }));
-    expect(result.entries[1]).toMatchObject({ status: 'modified', sourceIndex: 0 });
+    expect(boundEntry(result, FILTER_ID)).toMatchObject({ status: 'modified', sourceIndex: 0 });
   });
 
   it('ignores other UIDs when locating a worldbook entry', async () => {
@@ -902,14 +674,14 @@ describe('V1 exact local CardManifest binding', () => {
       { id: 8, comment: 'Core Lore', enabled: true, content: 'copy' },
       { id: 9, comment: 'Core Lore\nother notes', enabled: true, content: 'copy' },
     ] }));
-    expect(result.entries[0]).toMatchObject({ status: 'modified', sourceIndex: 0 });
+    expect(boundEntry(result, LORE_ID)).toMatchObject({ status: 'modified', sourceIndex: 0 });
   });
 
   it('reports a missing UID even when another entry has the expected name', async () => {
     const result = await bind(createCard({
       worldbooks: [{ id: 8, comment: 'Core Lore', enabled: true, content: 'copy' }],
     }));
-    expect(result.entries[0]).toMatchObject({
+    expect(boundEntry(result, LORE_ID)).toMatchObject({
       status: 'unmatched', sourceIndex: null,
       diagnostics: [{ code: 'CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED', locatorEvidence: { candidates: [] } }],
     });
@@ -929,7 +701,7 @@ describe('V1 exact local CardManifest binding', () => {
     });
     const result = await bindTavernSnapshotFixture(fixture);
 
-    expect(result.entries[0]).toMatchObject({
+    expect(boundEntry(result, LORE_ID)).toMatchObject({
       entryId: 'daoyuan.worldbook.core_lore',
       status: 'exact',
       sourceIndex: 0,
@@ -957,21 +729,21 @@ describe('V1 exact local CardManifest binding', () => {
 
     expect(result.entries).toMatchObject([
       {
-        entryId: 'daoyuan.worldbook.core_lore',
-        kind: 'worldbook',
-        status: 'unverified',
-        sourceIndex: 0,
-        enabled: false,
-        diagnostics: [{
-          code: 'CARD_MANIFEST_ENTRY_TAVERN_OBSERVABLE_HASH_MISSING',
-        }],
-      },
-      {
         entryId: 'daoyuan.regex.core_filter',
         kind: 'regex',
         status: 'unverified',
         sourceIndex: 0,
         enabled: true,
+        diagnostics: [{
+          code: 'CARD_MANIFEST_ENTRY_TAVERN_OBSERVABLE_HASH_MISSING',
+        }],
+      },
+      {
+        entryId: 'daoyuan.worldbook.core_lore',
+        kind: 'worldbook',
+        status: 'unverified',
+        sourceIndex: 0,
+        enabled: false,
         diagnostics: [{
           code: 'CARD_MANIFEST_ENTRY_TAVERN_OBSERVABLE_HASH_MISSING',
         }],
@@ -1010,7 +782,6 @@ describe('V1 exact local CardManifest binding', () => {
       matchedNameKind: null,
       manifest: null,
       entries: [],
-      regexImplementationGroups: [],
       diagnostics: [{ code: 'CARD_MANIFEST_NAME_MISMATCH' }],
     });
   });
@@ -1026,7 +797,7 @@ describe('V1 exact local CardManifest binding', () => {
       }],
     }));
 
-    expect(result.entries[0]).toMatchObject({
+    expect(boundEntry(result, LORE_ID)).toMatchObject({
       entryId: 'daoyuan.worldbook.core_lore',
       kind: 'worldbook',
       status: 'modified',
@@ -1044,7 +815,7 @@ describe('V1 exact local CardManifest binding', () => {
       worldbooks: [{ id: 7, comment: 'Core Lore', content: 'official' }],
     }));
 
-    expect(result.entries[0]).toMatchObject({
+    expect(boundEntry(result, LORE_ID)).toMatchObject({
       status: 'modified',
       sourceIndex: 0,
       enabled: null,
@@ -1071,7 +842,7 @@ describe('V1 exact local CardManifest binding', () => {
   ])('isolates %s as ambiguous', async (_label, worldbooks) => {
     const result = await bind(createCard({ worldbooks }));
 
-    expect(result.entries[0]).toMatchObject({
+    expect(boundEntry(result, LORE_ID)).toMatchObject({
       entryId: 'daoyuan.worldbook.core_lore',
       kind: 'worldbook',
       status: 'ambiguous',
@@ -1079,7 +850,7 @@ describe('V1 exact local CardManifest binding', () => {
       enabled: null,
       diagnostics: [{ code: 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS' }],
     });
-    expect(result.entries[1]?.status).toBe('exact');
+    expect(boundEntry(result, FILTER_ID)?.status).toBe('exact');
   });
 
   it.each([
@@ -1090,11 +861,11 @@ describe('V1 exact local CardManifest binding', () => {
     const result = await bind(createCard({
       worldbooks: worldbooks.map((entry) => ({ ...entry, enabled: true, content: 'PRIVATE_BODY' })),
     }));
-    expect(result.entries[0]).toMatchObject({
+    expect(boundEntry(result, LORE_ID)).toMatchObject({
       status: candidateIndexes.length === 1 ? 'modified' : 'ambiguous',
       sourceIndex: candidateIndexes.length === 1 ? candidateIndexes[0] : null,
     });
-    expect(result.entries[0]?.diagnostics).toEqual([{
+    expect(boundEntry(result, LORE_ID)?.diagnostics).toEqual([{
       code: candidateIndexes.length === 1 ? 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED' : 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS',
       locatorEvidence: {
         entryId: 'daoyuan.worldbook.core_lore',
@@ -1105,8 +876,8 @@ describe('V1 exact local CardManifest binding', () => {
         })),
       },
     }]);
-    expect(JSON.stringify(result.entries[0]?.diagnostics)).not.toContain('PRIVATE_BODY');
-    expect(JSON.stringify(result.entries[0]?.diagnostics)).not.toContain('sha256:');
+    expect(JSON.stringify(boundEntry(result, LORE_ID)?.diagnostics)).not.toContain('PRIVATE_BODY');
+    expect(JSON.stringify(boundEntry(result, LORE_ID)?.diagnostics)).not.toContain('sha256:');
   });
 
   it('ignores a same-name Regex with another UUID when the target was renamed', async () => {
@@ -1124,7 +895,7 @@ describe('V1 exact local CardManifest binding', () => {
       }],
     }));
 
-    expect(result.entries[1]).toMatchObject({
+    expect(boundEntry(result, FILTER_ID)).toMatchObject({
       entryId: 'daoyuan.regex.core_filter',
       kind: 'regex',
       status: 'modified',
@@ -1132,7 +903,7 @@ describe('V1 exact local CardManifest binding', () => {
       enabled: true,
       diagnostics: [{ code: 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED' }],
     });
-    expect(result.entries[0]?.status).toBe('exact');
+    expect(boundEntry(result, LORE_ID)?.status).toBe('exact');
   });
 
   it('isolates a malformed unmatched entry while preserving other exact coverage', async () => {
@@ -1141,10 +912,10 @@ describe('V1 exact local CardManifest binding', () => {
     }));
 
     expect(result.entries.map(({ entryId, status }) => ({ entryId, status }))).toEqual([
-      { entryId: 'daoyuan.worldbook.core_lore', status: 'unmatched' },
       { entryId: 'daoyuan.regex.core_filter', status: 'exact' },
+      { entryId: 'daoyuan.worldbook.core_lore', status: 'unmatched' },
     ]);
-    expect(result.entries[0]?.diagnostics).toEqual([
+    expect(boundEntry(result, LORE_ID)?.diagnostics).toEqual([
       {
         code: 'CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED',
         locatorEvidence: {
@@ -1201,6 +972,9 @@ describe('source-backed character scripts', () => {
         kind: 'script', status: changed ? 'modified' : 'exact',
       });
     }
+    const disabled = withScripts([{ type: 'script', ...script, enabled: false }]);
+    const disabledBinding = await bindLocalSnapshotToCardManifest(disabled, catalog);
+    expect(disabledBinding.entries.find(entry => entry.entryId === entryId)).toMatchObject({ status: 'exact', enabled: false });
     const broken = withScripts([{ type: 'script', ...script, enabled: 'yes' }]);
     const brokenBinding = await bindLocalSnapshotToCardManifest(broken, catalog);
     expect(brokenBinding.entries.find(entry => entry.entryId === entryId))

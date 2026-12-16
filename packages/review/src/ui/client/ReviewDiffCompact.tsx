@@ -135,6 +135,17 @@ type AuthorVisibleTextChange = Readonly<{
   afterByteLength: number;
 }>;
 
+type AuthorVisibleReplacementSide = Readonly<{
+  target: Readonly<{ packageId: string; entryId: string }>;
+}> | null;
+
+/** A visible entry change that is an in-place replacement on either side. */
+type AuthorVisibleReplacement = Readonly<{
+  entryId: string;
+  before: AuthorVisibleReplacementSide;
+  after: AuthorVisibleReplacementSide;
+}>;
+
 type DiffSectionVisibility = Readonly<{
   totalCount: number;
   visibleCount: number;
@@ -151,6 +162,8 @@ type ReviewDiffDisplayData = Readonly<{
   assetChanges: readonly AuthorVisibleAssetChange[];
   readmeChange: AuthorVisibleTextChange | null;
   styleChanges: readonly AuthorVisibleTextChange[];
+  /** Entry changes that are in-place replacements; absent where the diff does not say. */
+  replacements?: readonly AuthorVisibleReplacement[];
   summary: Readonly<{
     packageFieldChanges: number;
     relationChanges: number;
@@ -260,7 +273,20 @@ function entryMeta(change: AuthorVisibleEntryChange, locale: Locale = DEFAULT_LO
   return parts.join(' · ');
 }
 
-function EntryChangeRow({ change }: Readonly<{ change: AuthorVisibleEntryChange }>) {
+function replacementTargetText(replacement: AuthorVisibleReplacement): string {
+  const format = (side: AuthorVisibleReplacementSide) => (
+    side === null ? null : `${side.target.packageId} · ${side.target.entryId}`
+  );
+  const before = format(replacement.before);
+  const after = format(replacement.after);
+  if (before !== null && after !== null && before !== after) return `${before} → ${after}`;
+  return (after ?? before)!;
+}
+
+function EntryChangeRow({
+  change,
+  replacement,
+}: Readonly<{ change: AuthorVisibleEntryChange; replacement?: AuthorVisibleReplacement }>) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   return (
@@ -272,6 +298,14 @@ function EntryChangeRow({ change }: Readonly<{ change: AuthorVisibleEntryChange 
         </code>
         <span className="c-review-compact__meta">{entryMeta(change, locale)}</span>
       </div>
+      {replacement ? (
+        <div className="c-review-compact__line">
+          <Badge variant="outline">{translateCopy("entrychangerow.inPlaceReplacement")}</Badge>
+          <code className="c-mono c-review-compact__pointer" title={replacementTargetText(replacement)}>
+            {replacementTargetText(replacement)}
+          </code>
+        </div>
+      ) : null}
       {change.kind === 'changed' && change.fieldChanges.length > 0 ? (
         <ul className="c-review-compact__chips">
           {change.fieldChanges.map((field, index) => (
@@ -541,7 +575,11 @@ export function ReviewDiffCompact({ diff }: ReviewDiffCompactProps) {
             ) : (
               <ol className="c-review-compact__list">
                 {diff.entryChanges.map((change) => (
-                  <EntryChangeRow change={change} key={change.entryId} />
+                  <EntryChangeRow
+                    change={change}
+                    key={change.entryId}
+                    replacement={diff.replacements?.find(({ entryId }) => entryId === change.entryId)}
+                  />
                 ))}
               </ol>
             )}

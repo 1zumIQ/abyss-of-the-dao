@@ -23,8 +23,9 @@ export function createQuickCharacterDraft(
   const worldbook = entry.content.worldbook;
   return authoringDraftDataSchema.parse({
     ...draft,
+    // A participating Character requires the official character-pool DLC.
     dependencies: {
-      [WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop]: '*',
+      [WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId]: '*',
     },
     entries: {
       [entryId]: {

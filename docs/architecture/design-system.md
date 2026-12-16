@@ -139,7 +139,7 @@ height. Keep completion and reset actions outside scrolling results.
 
 Collapsible groups use `<details class="c-disclosure">`: one chevron summary that reaches the touch
 target height, and the mobile control height in mobile layouts. `c-disclosure--boxed` frames a group
-that stands alone, such as a card manifest component or an entry's raw JSON; the plain one separates
+that stands alone, such as a card manifest Entry Group or an entry's raw JSON; the plain one separates
 groups inside a form. `c-disclosure__body` holds the content with the frame's padding. Compact
 "details" links inside content views (`c-pub-entry-detail__settings`) stay with the release-content
 views in `@daoyuan/release-presentation`, which Registry's release pages and Review share.

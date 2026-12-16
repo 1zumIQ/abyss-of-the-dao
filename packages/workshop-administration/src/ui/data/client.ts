@@ -6,7 +6,7 @@ import {
   workshopPublicationCleanupListResponseCodec,
   workshopScriptReviewReportCleanupListResponseCodec,
   workshopUploadCleanupListResponseCodec,
-  type CardManifestAdministrationViewV1,
+  type CardManifestAdministrationView,
   type ListWorkshopPrivateObjectCleanupQueryV1,
   type ListWorkshopPublicationCleanupQueryV1,
   type ListWorkshopScriptReviewReportCleanupQueryV1,
@@ -204,7 +204,7 @@ export function getAdministrationPackageReleases(
 
 export function getAdministrationCardManifest(
   coreVersion?: string,
-): Promise<CardManifestAdministrationViewV1> {
+): Promise<CardManifestAdministrationView> {
   const search = new URLSearchParams();
   if (coreVersion) search.set('coreVersion', coreVersion);
   return envelopeData(requestWorkshopData(

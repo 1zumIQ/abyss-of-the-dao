@@ -13,7 +13,6 @@ import {
   requireWorkshopCapability,
   type WorkshopActor,
 } from '@daoyuan/workshop-governance/identity/domain';
-import { loadPublishedWorkshopRegistryCardCatalog } from '@daoyuan/registry/server/card-catalog';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import * as Effect from 'effect/Effect';
 import { awaitPort, promiseFunction } from '@daoyuan/effect-kit/ports';
@@ -36,7 +35,6 @@ type WorkshopDraftRelationsMutationOptions = Readonly<{
 function registryRelationCatalog(): WorkshopAuthoringRelationCatalog<WorkshopDatabaseTransaction> {
   return createWorkshopAuthoringRegistryRelationCatalog(
     createDrizzleWorkshopAuthoringRegistryRelationLookup(),
-    loadPublishedWorkshopRegistryCardCatalog,
   );
 }
 

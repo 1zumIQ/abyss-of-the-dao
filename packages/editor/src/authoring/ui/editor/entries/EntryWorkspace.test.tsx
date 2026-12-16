@@ -128,18 +128,18 @@ async function waitForInAct(assertion: () => void): Promise<void> {
 }
 
 const initialEntries: WorkshopAuthoringEntryList['entries'] = [
-  { entryId: entryA, type: 'worldbook', localId: 0, label: 'A', order: 0 },
-  { entryId: entryB, type: 'character', localId: 1, label: 'B', order: 1 },
-  { entryId: entryC, type: 'worldbook', localId: 2, label: 'C', order: 2 },
-  { entryId: regexA, type: 'regex', localId: regexLocalA, label: 'Regex A', order: 0 },
-  { entryId: regexB, type: 'regex', localId: regexLocalB, label: 'Regex B', order: 1 },
+  { entryId: entryA, type: 'worldbook', operation: 'add', localId: 0, label: 'A', order: 0 },
+  { entryId: entryB, type: 'character', operation: 'add', localId: 1, label: 'B', order: 1 },
+  { entryId: entryC, type: 'worldbook', operation: 'add', localId: 2, label: 'C', order: 2 },
+  { entryId: regexA, type: 'regex', operation: 'add', localId: regexLocalA, label: 'Regex A', order: 0 },
+  { entryId: regexB, type: 'regex', operation: 'add', localId: regexLocalB, label: 'Regex B', order: 1 },
 ];
 
 function entryList(
   revision = 1,
   entries: WorkshopAuthoringEntryList['entries'] = initialEntries,
 ): WorkshopAuthoringEntryList {
-  return { draftId, revision, contentVersion: 2, entries };
+  return { draftId, revision, contentVersion: 4, entries };
 }
 
 function entryReadModel(
@@ -157,8 +157,10 @@ function entryReadModel(
     },
   );
   const entry = created.draft.entries[entryId];
-  if (!entry || entry.type === 'script') throw new TypeError(`Expected a ${type} entry fixture`);
-  return { draftId, revision, contentVersion: 2, entryId, entry };
+  if (!entry || entry.type === 'script' || entry.operation !== 'add') {
+    throw new TypeError(`Expected a ${type} addition fixture`);
+  }
+  return { draftId, revision, contentVersion: 4, entryId, entry };
 }
 
 const characterEntryReadModel = (entryId: string, label: string, revision: number) =>
@@ -174,15 +176,17 @@ function recursiveEntryReadModel(
   extensions: Readonly<{ exclude_recursion?: boolean; prevent_recursion?: boolean }> = {},
 ): WorkshopAuthoringEntryReadModel {
   const model = entryReadModel(entryA, 'A', revision);
-  if (model.entry.type !== 'worldbook') throw new TypeError('Expected worldbook fixture');
+  if (model.entry.type !== 'worldbook' || model.entry.operation !== 'add') {
+    throw new TypeError('Expected worldbook addition fixture');
+  }
   Object.assign(model.entry.content.worldbook.extensions, { prevent_recursion: false, ...extensions });
   return model;
 }
 
 function entryWithImages(): WorkshopAuthoringEntryReadModel {
   const model = worldbookA();
-  if (model.entry.type === 'regex' || model.entry.type === 'script') {
-    throw new TypeError('Expected an entity entry fixture');
+  if (model.entry.type === 'regex' || model.entry.type === 'script' || model.entry.operation !== 'add') {
+    throw new TypeError('Expected an entity addition fixture');
   }
   return {
     ...model,
@@ -902,7 +906,9 @@ describe('EntryWorkspace entry fields', () => {
 
     function renderCharacterWithKeys(keys: string[], secondaryKeys?: string[]) {
       const model = characterB('雪');
-      if (model.entry.type !== 'character') throw new Error('Expected character fixture');
+      if (model.entry.type !== 'character' || model.entry.operation !== 'add') {
+        throw new Error('Expected character addition fixture');
+      }
       model.entry.content.worldbook.keys = keys;
       if (secondaryKeys) model.entry.content.worldbook.secondary_keys = secondaryKeys;
       renderWorkspace({ initialEntry: model });
@@ -1299,7 +1305,7 @@ describe('EntryWorkspace ordering coordination', () => {
       initialEntries[1]!,
       initialEntries[0]!,
       initialEntries[2]!,
-      { entryId: newEntryId, type: 'worldbook', localId: 3, label: 'New', order: 3 },
+      { entryId: newEntryId, type: 'worldbook', operation: 'add', localId: 3, label: 'New', order: 3 },
       initialEntries[3]!,
       initialEntries[4]!,
     ]));
@@ -1326,6 +1332,7 @@ describe('EntryWorkspace ordering coordination', () => {
     api.getEntryList.mockResolvedValue(entryList(3, [{
       entryId: newEntryId,
       type: 'worldbook',
+      operation: 'add',
       localId: 7,
       label: 'Imported lore',
       order: 0,
@@ -1404,7 +1411,7 @@ describe('EntryWorkspace ordering coordination', () => {
     api.createEntry.mockReturnValue(createResult.promise);
     api.getEntryList.mockResolvedValue(entryList(2, [
       ...initialEntries.slice(0, 3),
-      { entryId: newEntryId, type: 'worldbook', localId: 3, label: 'New', order: 3 },
+      { entryId: newEntryId, type: 'worldbook', operation: 'add', localId: 3, label: 'New', order: 3 },
       ...initialEntries.slice(3),
     ]));
     api.getEntry.mockResolvedValue(entryReadModel(newEntryId, 'New', 2));
@@ -1614,7 +1621,7 @@ describe('EntryEditor single character', () => {
 describe('EntryWorkspace Tavern Helper scripts', () => {
   const scriptId = 'entry_019f7920-0000-7000-8000-000000000008';
   const scriptSummary = {
-    entryId: scriptId, type: 'script', localId: null, label: 'Round counter', order: 0,
+    entryId: scriptId, type: 'script', operation: 'add', localId: null, label: 'Round counter', order: 0,
   } as const;
   const scriptList = (revision = 1) => entryList(revision, [...initialEntries, scriptSummary]);
   const scriptBlobId = `sha256:${'cd'.repeat(32)}`;
@@ -1622,10 +1629,11 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
     return {
       draftId,
       revision,
-      contentVersion: 2,
+      contentVersion: 4,
       entryId: scriptId,
       entry: {
         type: 'script',
+        operation: 'add',
         name: overrides.name ?? 'Round counter',
         enabled: overrides.enabled ?? false,
         source: {

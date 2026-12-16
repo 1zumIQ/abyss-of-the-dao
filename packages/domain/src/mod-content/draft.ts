@@ -13,12 +13,15 @@ import {
   byWorkshopEntryContentVersionAsCurrent,
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   workshopEntryOrderingShapeAt,
+  workshopEntryPatchAssetIds,
   workshopEntryUnion,
-  type WorkshopDraftEntry,
+  type WorkshopDraftAddedEntry,
+  type WorkshopDraftReplacementEntry,
   type WorkshopEntryContentVersion,
 } from '@daoyuan/domain/entry-content';
 import {
   isWorkshopEntityEntry,
+  isWorkshopReplacementEntry,
   workshopEntryLocalId,
   workshopEntryOrderGroup,
 } from '@daoyuan/domain/entry-content/facts';
@@ -103,9 +106,17 @@ const authoringDraftAssetsSchemaV1 = z.record(assetIdSchema, draftAssetSchemaV1)
   }
 });
 
+/**
+ * The entries of every Draft version, as the refinements read them. An entry
+ * of a version without operations is an addition and states none, so only the
+ * replacement is told apart by its operation.
+ */
+type AuthoringDraftRefinementEntry = Readonly<{ type: WorkshopDraftAddedEntry['type'] }>;
+type AuthoringDraftAddition = WorkshopDraftAddedEntry | WorkshopEntryResourceReference;
+
 type AuthoringDraftContentRefinementInput = Readonly<{
   assets: Readonly<Record<string, DraftAssetV1>>;
-  entries: Readonly<Record<string, WorkshopDraftEntry | WorkshopEntryResourceReference>>;
+  entries: Readonly<Record<string, AuthoringDraftRefinementEntry>>;
   ordering: Readonly<{ styleOrder: readonly string[] } & Partial<Record<string, readonly string[]>>>;
   styles: Readonly<Record<string, string>>;
 }>;
@@ -128,7 +139,22 @@ function refineAuthoringDraftContent(version: WorkshopEntryContentVersion) {
     );
 
     const localIds = new Map<string, Set<number | string>>();
-    for (const [entryId, entry] of Object.entries(entries)) {
+    for (const [entryId, candidate] of Object.entries(entries)) {
+      // A replacement owns no local ID: its target keeps its own. The images
+      // its patch adds are the declaring Draft's assets, like any entry's.
+      if (isWorkshopReplacementEntry(candidate)) {
+        workshopEntryPatchAssetIds((candidate as unknown as WorkshopDraftReplacementEntry).patch).forEach((assetId) => {
+          if (!(assetId in assets)) {
+            context.addIssue({
+              code: 'custom',
+              path: ['entries', entryId, 'patch'],
+              message: 'Entry image references must resolve in the current Draft',
+            });
+          }
+        });
+        continue;
+      }
+      const entry = candidate as AuthoringDraftAddition;
       const localId = workshopEntryLocalId(entry);
       if (localId !== null) {
         const scope = workshopEntryOrderGroup(entry.type);

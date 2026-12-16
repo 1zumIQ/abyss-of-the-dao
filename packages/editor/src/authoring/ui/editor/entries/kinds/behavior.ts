@@ -1,6 +1,6 @@
 import type { ComponentType, RefObject } from 'react';
 import type { Locale } from '@daoyuan/i18n/core';
-import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
+import type { WorkshopDraftAddedEntry } from '@daoyuan/domain/entry-content';
 import type { DraftWorldbookEntityV1 } from '@daoyuan/domain/entry-content/draft-content';
 import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/kinds';
 import type {
@@ -12,8 +12,12 @@ import type {
 import type { WorldbookFieldsHandle } from './EntryFields';
 import type { messages } from '../messages';
 
-/** An entry of a kind the Editor edits field by field; Regex/script entries are resources. */
-type EditorEntryOf<Kind extends WorkshopEntityEntryKind> = Extract<WorkshopDraftEntry, { type: Kind }>;
+/**
+ * An entity body the Editor edits field by field: an addition, or the edited
+ * form of a replacement (its target after the patch). Regex/script entries are
+ * resources.
+ */
+type EditorEntryOf<Kind extends WorkshopEntityEntryKind> = Extract<WorkshopDraftAddedEntry, { type: Kind }>;
 
 /** A Worldbook or Character entry with its inline body. */
 export type EditorEntityEntry = EditorEntryOf<WorkshopEntityEntryKind>;
@@ -37,6 +41,11 @@ export type EditorEntryFormProps<Kind extends WorkshopEntityEntryKind> = Readonl
   assets: WorkshopAuthoringAssetsReadModelV1['assets'];
   onUploadImage: (file: File, onProgress: (percentage: number) => void) => Promise<string>;
   worldbookFieldsRef: RefObject<WorldbookFieldsHandle | null>;
+  /**
+   * Locks the fields that identify the entry: a replacement edits another
+   * owner's entry, whose name and lookup comment stay its own.
+   */
+  identityLocked?: boolean;
 }>;
 
 /** The entry editor's header action: a conversion, or why there is none. */

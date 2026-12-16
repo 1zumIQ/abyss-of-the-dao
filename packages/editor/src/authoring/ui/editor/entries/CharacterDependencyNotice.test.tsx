@@ -22,9 +22,9 @@ const api = vi.hoisted(() => ({ getRelationsSection: vi.fn() }));
 vi.mock('../../api/relations', () => api);
 
 const draftId = '019f7920-0000-7000-8000-000000000001';
-const componentId = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop;
+const dlcId = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId;
 const savedRelations: WorkshopAuthoringEditorRelationsV1 = {
-  draftId, revision: 1, dependencies: { [componentId]: '^5.3.0' }, conflicts: {},
+  draftId, revision: 1, dependencies: { [dlcId]: '^5.6.0' }, conflicts: {},
 };
 type RelationsValue = Pick<WorkshopAuthoringEditorRelationsV1, 'dependencies' | 'conflicts'>;
 
@@ -79,6 +79,17 @@ describe('CharacterDependencyNotice current declarations', () => {
     await user.click(screen.getByRole('button', { name: 'Remove character pool dependency' }));
 
     expect(screen.getByRole('link', { name: setDependency })).toBeVisible();
+  });
+
+  it('withdraws nothing for the retired injection component, which no longer supplies the character pool', async () => {
+    api.getRelationsSection.mockResolvedValue({
+      ...savedRelations,
+      dependencies: { [WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop]: '^5.3.0', 'daoyuan.core': '^5.3.0' },
+    });
+    renderNotice();
+
+    expect(await screen.findByRole('link', { name: setDependency })).toBeVisible();
+    expect(screen.getByText(t('characterdependencynotice.characterPoolDlcRequired'))).toBeVisible();
   });
 
   it('offers a retry instead of the dependency link when the read fails', async () => {

@@ -1,0 +1,261 @@
+import { describe, expect, it } from 'vitest';
+
+import { authoringDraftDataSchema } from '@daoyuan/domain/mod-content/draft';
+import type { WorkshopEntryPatchJson, WorkshopEntryPatchOperation } from '@daoyuan/domain/entry-patch';
+
+import { createBlankAuthoringDraft } from './blank-draft';
+import { WorkshopAuthoringError } from './contracts';
+import { createDraftEntry } from './entry-mutations';
+import {
+  createDraftReplacement,
+  createDraftReplacementCommandSchemaV1,
+  draftReplacementPatch,
+  evaluateDraftReplacement,
+  replacementDefaultEnabled,
+  replacementOwnerVersion,
+  updateDraftReplacement,
+  withReplacementDefaultEnabled,
+  type DraftReplacementOriginal,
+} from './entry-replacements';
+
+const draftId = '019f7920-0000-7000-8000-000000000001';
+const replacementId = 'entry_019f7920-0000-7000-8000-0000000000aa';
+const assetId = 'asset_019f7920-0000-7000-8000-0000000000bb';
+const coreTarget = { packageId: 'daoyuan.core', entryId: 'daoyuan.character.baixue' } as const;
+const publishedImage = { url: 'https://content.example/baixue.webp', theme: 'Default', tags: ['portrait'] };
+
+/** A published Character the core owns, with one image at its published URL. */
+function characterOriginal(): DraftReplacementOriginal {
+  const { draft, entryId } = createDraftEntry(createBlankAuthoringDraft('Fixture'), { type: 'character', label: '白雪' }, {
+    entryId: () => 'entry_019f7920-0000-7000-8000-000000000002',
+    regexId: () => '550e8400-e29b-41d4-a716-446655440000',
+  });
+  const entry = draft.entries[entryId]! as { content: Record<string, unknown> };
+  return { kind: 'character', content: { ...entry.content, images: [publishedImage] } as WorkshopEntryPatchJson };
+}
+
+function regexOriginal(): DraftReplacementOriginal {
+  return {
+    kind: 'regex',
+    content: {
+      id: '550e8400-e29b-41d4-a716-446655440000',
+      scriptName: 'Workshop slot 1',
+      disabled: true,
+      runOnEdit: false,
+      findRegex: '/a/g',
+      trimStrings: [],
+      replaceString: 'b',
+      placement: [2],
+      substituteRegex: 0,
+      minDepth: null,
+      maxDepth: null,
+      markdownOnly: false,
+      promptOnly: false,
+    },
+  };
+}
+
+type EditableEntity = { displayName: string; worldbook: { comment: string; keys: string[] }; images: unknown[] };
+
+function content(original: DraftReplacementOriginal) {
+  return structuredClone(original.content) as unknown as EditableEntity;
+}
+
+function draftWithAsset() {
+  return {
+    ...createBlankAuthoringDraft('Fixture'),
+    assets: {
+      [assetId]: {
+        label: 'Winter',
+        path: 'assets/winter.webp',
+        blobId: `sha256:${'a'.repeat(64)}`,
+        source: {
+          kind: 'draft_private',
+          privateObjectId: '019f7920-0000-7000-8000-0000000000cc',
+          blobId: `sha256:${'a'.repeat(64)}`,
+        },
+      },
+    },
+  } as ReturnType<typeof createBlankAuthoringDraft>;
+}
+
+function failureOf(run: () => unknown): WorkshopAuthoringError {
+  try {
+    run();
+  } catch (error) {
+    if (error instanceof WorkshopAuthoringError) return error;
+    throw error;
+  }
+  throw new Error('Expected a WorkshopAuthoringError');
+}
+
+describe('evaluateDraftReplacement', () => {
+  it('applies the patch to its own copy of the original', () => {
+    const original = characterOriginal();
+    const evaluated = evaluateDraftReplacement({
+      original,
+      patch: [{ op: 'replace', path: '/worldbook/content', value: '新的正文' }],
+      assetIds: new Set(),
+    });
+    expect(evaluated).toMatchObject({ ok: true, content: { worldbook: { content: '新的正文' } } });
+    expect((original.content as unknown as { worldbook: { content: string } }).worldbook.content).toBe('');
+  });
+
+  it.each([
+    ['display name', '/displayName', '别名'],
+    ['Worldbook comment', '/worldbook/comment', 'renamed'],
+    ['Worldbook UID', '/worldbook/id', 99],
+  ])('rejects a change to the locked %s', (_name, path, value) => {
+    expect(evaluateDraftReplacement({
+      original: characterOriginal(),
+      patch: [{ op: 'replace', path, value }],
+      assetIds: new Set(),
+    })).toMatchObject({ ok: false, failure: { reason: 'identity-changed' } });
+  });
+
+  it('keeps the target images by published URL and takes new images from the Draft assets', () => {
+    const original = characterOriginal();
+    const added = { assetId, theme: 'Winter', tags: [] };
+    expect(evaluateDraftReplacement({
+      original,
+      patch: [{ op: 'add', path: '/images/-', value: added }],
+      assetIds: new Set([assetId]),
+    })).toMatchObject({ ok: true, content: { images: [publishedImage, added] } });
+    // Metadata can change without transferring ownership.
+    expect(evaluateDraftReplacement({ original, patch: [{ op: 'remove', path: '/images/0' }], assetIds: new Set() }))
+      .toMatchObject({ ok: true, content: { images: [] } });
+    expect(evaluateDraftReplacement({
+      original,
+      patch: [{ op: 'replace', path: '/images/0/theme', value: 'Renamed' }],
+      assetIds: new Set(),
+    })).toMatchObject({ ok: true, content: { images: [{ ...publishedImage, theme: 'Renamed' }] } });
+    expect(evaluateDraftReplacement({
+      original,
+      patch: [{ op: 'add', path: '/images/-', value: { url: 'https://elsewhere.example/x.webp', theme: 'X', tags: [] } }],
+      assetIds: new Set(),
+    })).toEqual({ ok: false, failure: { reason: 'image-provenance', pointer: '/images/1' } });
+    expect(evaluateDraftReplacement({
+      original,
+      patch: [{ op: 'add', path: '/images/-', value: added }],
+      assetIds: new Set(),
+    })).toEqual({ ok: false, failure: { reason: 'asset-missing', pointer: '/images/1', assetId } });
+  });
+
+  it('rejects a failed operation and content its kind does not admit', () => {
+    expect(evaluateDraftReplacement({
+      original: characterOriginal(),
+      patch: [{ op: 'test', path: '/worldbook/content', value: 'other' }],
+      assetIds: new Set(),
+    })).toMatchObject({ ok: false, failure: { reason: 'operation-failed', operationIndex: 0 } });
+    expect(evaluateDraftReplacement({
+      original: characterOriginal(),
+      patch: [{ op: 'replace', path: '/worldbook/insertion_order', value: 'first' }],
+      assetIds: new Set(),
+    })).toMatchObject({ ok: false, failure: { reason: 'content-invalid' } });
+  });
+});
+
+describe('the replacement edited form', () => {
+  it('generates a patch from the edited form and never from locked identity fields', () => {
+    const original = characterOriginal();
+    const edited = content(original);
+    edited.displayName = '改名';
+    edited.worldbook.comment = 'changed';
+    edited.worldbook.keys = ['白雪', '雪'];
+    edited.images = [...edited.images, { assetId, theme: 'Winter', tags: [] }];
+
+    const patch = draftReplacementPatch(original, edited as unknown as WorkshopEntryPatchJson);
+
+    // An appended image stays an append, so it survives a longer published list.
+    expect(patch).toContainEqual({ op: 'add', path: '/images/-', value: { assetId, theme: 'Winter', tags: [] } });
+    expect(patch.some(({ path }) => path === '/displayName' || path === '/worldbook/comment')).toBe(false);
+    expect(evaluateDraftReplacement({ original, patch, assetIds: new Set([assetId]) }))
+      .toMatchObject({ ok: true, content: { displayName: '白雪', worldbook: { keys: ['白雪', '雪'] } } });
+  });
+
+  it('sets the effective default through the kind’s native switch', () => {
+    const regex = regexOriginal();
+    expect(replacementDefaultEnabled('regex', regex.content)).toBe(false);
+    const enabled = withReplacementDefaultEnabled('regex', regex.content, true);
+    expect(enabled).toMatchObject({ disabled: false });
+    expect(draftReplacementPatch(regex, enabled)).toEqual([{ op: 'replace', path: '/disabled', value: false }]);
+
+    const character = characterOriginal();
+    expect(withReplacementDefaultEnabled('character', character.content, false))
+      .toMatchObject({ worldbook: { enabled: false } });
+    expect(withReplacementDefaultEnabled('character', character.content, true)).toBe(character.content);
+  });
+
+  it('reopens at the highest owner version the Draft dependency admits, else the latest', () => {
+    const versions = ['5.7.0', '5.6.1', '5.6.0', '5.5.7'];
+    expect(replacementOwnerVersion(versions, '~5.6.0')).toBe('5.6.1');
+    expect(replacementOwnerVersion(versions, '^9.0.0')).toBe('5.7.0');
+    expect(replacementOwnerVersion(versions, undefined)).toBe('5.7.0');
+    expect(replacementOwnerVersion([], '^5.6.0')).toBeNull();
+  });
+});
+
+describe('replacement Draft mutations', () => {
+  const identities = { entryId: () => replacementId };
+
+  it('adds a replacement without an ordering slot, local ID or switch of its own', () => {
+    const current = draftWithAsset();
+    const { draft, entryId } = createDraftReplacement(current, {
+      type: 'character',
+      target: coreTarget,
+      patch: [],
+      original: characterOriginal(),
+    }, identities);
+
+    expect(entryId).toBe(replacementId);
+    expect(draft.entries[entryId]).toEqual({ type: 'character', operation: 'replace', target: coreTarget, patch: [] });
+    expect(draft.ordering).toEqual(current.ordering);
+    expect(authoringDraftDataSchema.safeParse(draft).success).toBe(true);
+  });
+
+  it('accepts the command only at the current entry-content version', () => {
+    const data = {
+      draftId, expectedRevision: 0, contentVersion: 4, type: 'regex', target: { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.slot' },
+      ownerVersion: '5.6.0', patch: [],
+    };
+    expect(createDraftReplacementCommandSchemaV1.safeParse({ schemaVersion: 1, data }).success).toBe(true);
+    expect(createDraftReplacementCommandSchemaV1.safeParse({ schemaVersion: 1, data: { ...data, contentVersion: 3 } }).success)
+      .toBe(false);
+  });
+
+  it('rejects a target of another kind and a patch that does not apply', () => {
+    expect(failureOf(() => createDraftReplacement(draftWithAsset(), {
+      type: 'worldbook', target: coreTarget, patch: [], original: characterOriginal(),
+    }, identities))).toMatchObject({ code: 'REPLACEMENT_TARGET_INVALID' });
+    expect(failureOf(() => createDraftReplacement(draftWithAsset(), {
+      type: 'character', target: coreTarget, patch: [{ op: 'replace', path: '/displayName', value: 'X' }], original: characterOriginal(),
+    }, identities))).toMatchObject({
+      code: 'REPLACEMENT_PATCH_INVALID',
+      check: { reason: 'replacement_identity_changed' },
+    });
+  });
+
+  it('updates only the patch of the stored target', () => {
+    const original = characterOriginal();
+    const { draft } = createDraftReplacement(draftWithAsset(), { type: 'character', target: coreTarget, patch: [], original }, identities);
+    const patch: WorkshopEntryPatchOperation[] = [{ op: 'add', path: '/images/-', value: { assetId, theme: 'Winter', tags: [] } }];
+
+    const updated = updateDraftReplacement(draft, replacementId, { target: coreTarget, patch: [...patch], original });
+
+    expect(updated.entries[replacementId]).toEqual({ type: 'character', operation: 'replace', target: coreTarget, patch });
+    expect(updateDraftReplacement(updated, replacementId, { target: coreTarget, patch: [...patch], original })).toBe(updated);
+    expect(failureOf(() => updateDraftReplacement(updated, replacementId, {
+      target: { packageId: 'daoyuan.core', entryId: 'daoyuan.character.other' }, patch: [], original,
+    }))).toMatchObject({ code: 'REPLACEMENT_TARGET_INVALID' });
+  });
+
+  it('never turns an addition into a replacement', () => {
+    const { draft, entryId } = createDraftEntry(createBlankAuthoringDraft('Fixture'), { type: 'worldbook', label: 'Lore' }, {
+      entryId: () => 'entry_019f7920-0000-7000-8000-000000000003',
+      regexId: () => '550e8400-e29b-41d4-a716-446655440000',
+    });
+    expect(failureOf(() => updateDraftReplacement(draft, entryId, {
+      target: coreTarget, patch: [], original: characterOriginal(),
+    }))).toMatchObject({ code: 'ENTRY_CONVERSION_INVALID' });
+  });
+});

@@ -54,6 +54,9 @@ const REQUEST_ERROR_CODES = Object.freeze({
   state_conflict: 'SCRIPT_REVIEW_RETRY_CONFLICT',
   snapshot_mismatch: 'SCRIPT_REVIEW_DATA_INTEGRITY_FAILED',
   data_integrity: 'SCRIPT_REVIEW_DATA_INTEGRITY_FAILED',
+  // Only source reads evaluate replacements; admission never reports these.
+  replacement_original_unavailable: 'SCRIPT_REVIEW_DATA_INTEGRITY_FAILED',
+  replacement_patch_invalid: 'SCRIPT_REVIEW_DATA_INTEGRITY_FAILED',
 } as const satisfies Record<ScriptReviewPersistenceFailureCode, ScriptReviewHttpErrorCode>);
 
 function requestValue<Value>(result: ScriptReviewPersistenceResult<Value>): Value {

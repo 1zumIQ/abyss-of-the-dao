@@ -1,18 +1,16 @@
 import type {
-  WorkshopTavernApplyPlanV2,
+  WorkshopTavernApplyPlan,
   WorkshopTavernObservedRegexV1,
 } from '@daoyuan/domain/tavern';
 import type { WorkshopTavernObservedScriptV1 } from '@daoyuan/domain/tavern/helper-script';
-import type {
-  WorkshopDymodVerifiedRegistryRelease,
-  WorkshopDymodVerifiedReleaseMaterial,
-} from '@daoyuan/rules/transport/verifier';
+import type { WorkshopDymodVerifiedRegistryRelease } from '@daoyuan/rules/transport/verifier';
 
 import type {
   WorkshopTavernHostWorldbookEntry,
   WorkshopTavernInstallationLedger,
 } from '../../domain';
 import type {
+  PackageTargetReplacement,
   MaterializedSourceRegexEntry,
   MaterializedSourceScriptEntry,
   PlanEntryIdentity,
@@ -20,10 +18,11 @@ import type {
   ResolvedScriptEntry,
   ResolvedWorldbookEntry,
 } from '../support';
+import type { VerifiedAddedEntry, VerifiedRelease } from './verified-release';
 
 export type VerifiedEvidence = Readonly<{
   release: WorkshopDymodVerifiedRegistryRelease;
-  material: WorkshopDymodVerifiedReleaseMaterial;
+  material: VerifiedRelease;
 }>;
 
 type LedgerPackage = WorkshopTavernInstallationLedger['packages'][number];
@@ -48,14 +47,14 @@ export type CapturedHost = Readonly<{
   }> | null;
 }>;
 
-type PlanSourcePackage = WorkshopTavernApplyPlanV2['source']['packages'][number];
+type PlanSourcePackage = WorkshopTavernApplyPlan['source']['packages'][number];
 
 /** The entry kinds a plan installs, as the host ABI names them. */
 export type TavernRuntimeKind = PlanSourcePackage['entries'][number]['kind'];
 
-type PlanTargetPackage = WorkshopTavernApplyPlanV2['target']['packages'][number];
+type PlanTargetPackage = WorkshopTavernApplyPlan['target']['packages'][number];
 
-type VerifiedMaterialEntry = WorkshopDymodVerifiedReleaseMaterial['entries'][number];
+type VerifiedMaterialEntry = VerifiedAddedEntry;
 
 /** Plan source materialization state shared by every entry. */
 export type SourceMaterialization = Readonly<{
@@ -106,6 +105,8 @@ export type TargetMaterialization = Readonly<{
   occupiedScriptIds: Set<string>;
   createRegexId: () => string;
   createScriptId: () => string;
+  /** The in-place replacements of package-owned target entries, by entry key. */
+  replacements: ReadonlyMap<string, PackageTargetReplacement>;
   worldbookEntries: ResolvedWorldbookEntry[];
   regexes: ResolvedRegexEntry[];
   scripts: ResolvedScriptEntry[];
@@ -113,7 +114,7 @@ export type TargetMaterialization = Readonly<{
 
 type TargetEntry<Kind extends TavernRuntimeKind> = Readonly<{
   pkg: PlanTargetPackage;
-  material: WorkshopDymodVerifiedReleaseMaterial | undefined;
+  material: VerifiedRelease | undefined;
   packageDisplayName: string;
   entry: PlanTargetPackage['entries'][number] & Readonly<{ kind: Kind }>;
   identity: PlanEntryIdentity;

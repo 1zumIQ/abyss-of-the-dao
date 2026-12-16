@@ -1,5 +1,5 @@
 import { storedSubmissionContentDataSchema } from '@daoyuan/domain/submission/content';
-import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
+import { isAddedEntityEntry } from '@daoyuan/editor/domain/entry-operations';
 import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import { eq, sql } from 'drizzle-orm';
@@ -197,6 +197,7 @@ function createValidationFixtureDraft() {
     entries: {
       [entryId]: {
         type: 'worldbook',
+        operation: 'add',
         content: {
           displayName: 'Snow',
           images: [],
@@ -668,7 +669,7 @@ describe('Workshop authoring private read models', () => {
   it('reads Dashboard and section summaries without decoding unrelated large entry bodies', async () => {
     const draft = createValidationFixtureDraft();
     const entry = draft.entries[entryId]!;
-    if (!isWorkshopEntityEntry(entry)) throw new Error('Expected a worldbook fixture');
+    if (!isAddedEntityEntry(entry)) throw new Error('Expected a worldbook addition fixture');
     await replaceActiveDraftEnvelope({
       schemaVersion: 3,
       data: {
@@ -699,7 +700,7 @@ describe('Workshop authoring private read models', () => {
     expect(result.dashboard.packages.find(({ slug }) => slug === 'snow')).toMatchObject({ displayName: 'Active', version: '1.0.0' });
     expect(result.shell).toMatchObject({ contentSummary: { entryCount: 1, styleCount: 1, hasReadme: true } });
     expect(result.basic?.displayName).toBe('Active');
-    expect(result.entries?.entries).toEqual([{ entryId, type: 'worldbook', localId: 0, label: 'Snow', order: 0 }]);
+    expect(result.entries?.entries).toEqual([{ entryId, type: 'worldbook', operation: 'add', localId: 0, label: 'Snow', order: 0 }]);
     expect(result.styles?.styles).toEqual([{ path: 'assets/large.css', order: 0, byteLength: 3 * 512 * 1024 }]);
     expect(result.basicPage).toMatchObject({ editable: true, redirectSection: null, basic: result.basic });
     await expect(inTransaction((transaction) => readModel.readEntry(transaction, owner, { draftId: ids.activeDraft, entryId })))

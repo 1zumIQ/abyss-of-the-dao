@@ -43,6 +43,7 @@ function createDraft(): AuthoringDraftData {
     entries: {
       [entryId]: {
         type: 'worldbook',
+        operation: 'add',
         content: {
           displayName: 'Snow',
           worldbook: createWorldbookEntry(),
@@ -109,6 +110,7 @@ describe('authoring draft codec', () => {
       entries: {
         [entryId]: {
           type: 'worldbook',
+          operation: 'add',
           content: {
             displayName: 'Snow',
             worldbook: {
@@ -151,6 +153,7 @@ describe('authoring draft codec', () => {
       entries: {
         [entryId]: {
           type: 'character',
+          operation: 'add',
           content: {
             displayName: '',
             worldbook: {
@@ -208,7 +211,7 @@ describe('authoring draft codec', () => {
   ] as const)('checks the canonical entity display name %s', (_name, displayName, accepted) => {
     const draft = createDraft();
     const entry = draft.entries[entryId];
-    if (entry?.type !== 'worldbook') throw new TypeError('Expected a worldbook fixture');
+    if (entry?.type !== 'worldbook' || entry.operation !== 'add') throw new TypeError('Expected a worldbook fixture');
     entry.content.displayName = displayName;
     expect(authoringDraftDataSchema.safeParse(draft).success).toBe(accepted);
   });

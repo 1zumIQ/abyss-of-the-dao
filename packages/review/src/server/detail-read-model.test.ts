@@ -27,7 +27,7 @@ const secondEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac1';
 function reviewContent(): StoredSubmissionContentData {
   const base = createReviewTestDraft();
   const firstEntry = base.entries[reviewTestIds.entryId];
-  if (firstEntry?.type !== 'worldbook') throw new TypeError('Expected Worldbook fixture');
+  if (firstEntry?.type !== 'worldbook' || firstEntry.operation !== 'add') throw new TypeError('Expected Worldbook fixture');
   const assetBlobId = `sha256:${'d'.repeat(64)}`;
   const draft = materializedAuthoringDraftDataSchema.parse({
     ...base,
@@ -49,6 +49,7 @@ function reviewContent(): StoredSubmissionContentData {
       ...base.entries,
       [secondEntryId]: {
         type: 'worldbook',
+        operation: 'add',
         content: {
           ...firstEntry.content,
           displayName: 'Second',
@@ -133,7 +134,7 @@ describe('Workshop review detail read model', () => {
           coreVersion: '5.2.0',
           status: 'resolved',
           loadOrder: [
-            { kind: 'component', id: 'daoyuan.core' },
+            { kind: 'core', id: 'daoyuan.core' },
             { kind: 'package', id: content.package.id },
           ],
           dependencyDeclarations: [{

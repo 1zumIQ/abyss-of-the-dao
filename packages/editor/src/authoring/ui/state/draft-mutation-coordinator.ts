@@ -78,6 +78,8 @@ export type DraftStructuralOperation =
   | 'delete_draft_asset'
   | 'delete_draft_cover'
   | 'create_draft_entry'
+  | 'create_draft_replacement'
+  | 'update_draft_replacement'
   | 'import_draft_entries'
   | 'attach_entry_content'
   | 'update_entry_metadata'

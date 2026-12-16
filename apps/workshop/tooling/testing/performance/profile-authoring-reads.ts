@@ -79,7 +79,7 @@ function createFixtureDraft(): AuthoringDraftData {
     entryId: () => entryId(0),
     regexId: () => '00000000-0000-4000-8000-000000000001',
   }).draft.entries[entryId(0)];
-  assert(template && template.type === 'worldbook');
+  assert(template && template.type === 'worldbook' && template.operation === 'add');
   const entries = Object.fromEntries(Array.from({ length: entryCount }, (_, index) => [
     entryId(index),
     {

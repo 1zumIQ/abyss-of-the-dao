@@ -8,6 +8,7 @@ import { scriptPreviewerKind } from './script';
 import { worldbookPreviewerKind } from './worldbook';
 
 export type {
+  PreviewerBuiltinCapture,
   PreviewerContentField,
   PreviewerControlledValue,
   PreviewerEntryBody,

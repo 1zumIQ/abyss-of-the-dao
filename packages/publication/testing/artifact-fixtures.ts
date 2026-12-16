@@ -106,6 +106,7 @@ export function createPublicationArtifactTestFixture(
     entries: {
       [dymodTestEntryId]: {
         type: 'worldbook',
+        operation: 'add',
         content: {
           displayName: 'Snow',
           worldbook: createDymodTestWorldbook(),
@@ -247,6 +248,7 @@ export function createScriptPublicationArtifactTestFixture(
       ...input.submissionContent.data.entries,
       [scriptEntryId]: {
         type: 'script',
+        operation: 'add',
         content: {
           name: 'Inert script', enabled: false,
           content: 'export const ready = true;',
@@ -279,6 +281,7 @@ export function createLargePublicationArtifactTestFixture(shape: 'dense' | 'pros
         : `Entry ${index} ${'*动作* 这是一段没有换行的世界书内容。'.repeat(shape === 'script' ? 46_000 : 51_500)}`;
     return [entryId, {
       type: 'worldbook' as const,
+      operation: 'add' as const,
       content: {
         displayName: `Entry ${index}`,
         worldbook: { ...createDymodTestWorldbook(), id: index, content: text },
@@ -290,6 +293,7 @@ export function createLargePublicationArtifactTestFixture(shape: 'dense' | 'pros
   const scriptedEntries: SubmissionContentData['entries'] = shape !== 'script' ? {} : {
     [scriptEntryId]: {
       type: 'script' as const,
+      operation: 'add' as const,
       content: {
         name: 'Large inert script', enabled: false,
         content: `/*${'large inert script fixture '.repeat(45_000)}*/`,

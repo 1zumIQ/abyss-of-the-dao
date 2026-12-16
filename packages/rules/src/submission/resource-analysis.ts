@@ -2,7 +2,8 @@ import 'server-only';
 
 import { isSafeWorkshopMarkdownExternalLink } from '@daoyuan/domain/dymod/markdown-link-policy';
 import { workshopDymodPackageReleaseRootAssetIds } from '@daoyuan/domain/dymod/release-root-policy';
-import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
+import { workshopEntryPatchAssetIds } from '@daoyuan/domain/entry-content';
+import { isWorkshopEntityEntry, isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
 
 import {
   ResourcePathError,
@@ -51,9 +52,10 @@ type SnapshotResourceAnalysis = Readonly<{
 const frozenSnapshotAnalyses = new WeakMap<object, SnapshotResourceAnalysis>();
 
 /**
- * Resources are referenced only from Worldbook/Character Markdown, the README
- * and styles, so a stored snapshot whose Regex/script entries are references
- * analyzes the same as its materialized form.
+ * Resources are referenced only from Worldbook/Character images and Markdown,
+ * the images a replacement patch names, the README and styles, so a stored
+ * snapshot whose Regex/script entries are references analyzes the same as
+ * its materialized form.
  */
 export function analyzeSnapshotResourceReferences(
   snapshot: ValidationSnapshotDataV3 | StoredValidationSnapshotData,
@@ -198,6 +200,23 @@ export function analyzeSnapshotResourceReferences(
   const entries: Readonly<Record<string, ValidationSnapshotDataV3['draft']['data']['entries'][string]
     | StoredValidationSnapshotData['draft']['data']['entries'][string]>> = snapshot.draft.data.entries;
   for (const [entryId, entry] of Object.entries(entries)) {
+    if (isWorkshopReplacementEntry(entry)) {
+      // A patch names the declaring package's new images by asset; images it
+      // keeps from its target retain their owner's published URLs.
+      entry.patch.forEach((operation, index) => {
+        for (const assetId of workshopEntryPatchAssetIds([operation])) {
+          referencedAssetIds.add(assetId);
+          if (assetId in snapshot.draft.data.assets) continue;
+          complete = false;
+          add(ruleFinding(
+            'entry_image_asset_missing',
+            'Replacement patch image references a missing managed image',
+            entryLocator(entryId, `/patch/${index}/value`),
+          ));
+        }
+      });
+      continue;
+    }
     // Regex and script bodies reference no package images or Markdown resources.
     if (!isWorkshopEntityEntry(entry)) continue;
     entry.content.images.forEach(({ assetId }, index) => {

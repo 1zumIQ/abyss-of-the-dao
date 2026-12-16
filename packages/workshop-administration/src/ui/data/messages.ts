@@ -2,10 +2,10 @@ import { defineMessages } from '@daoyuan/i18n/core';
 
 export const messages = defineMessages({
   "en": {
-    "administrationcardmanifestdata.checkPublishedCardManifestsComponentEntryRelationsAndContent": "Check published card manifests, components, and checksums.",
+    "administrationcardmanifestdata.checkPublishedCardManifestsEntryGroupsAndChecksums": "Check published card manifests, Entry Groups, and checksums.",
     "administrationcardmanifestdata.cardManifestChecks": "Card manifests",
     "administrationcardmanifestdata.loadingCardManifests": "Loading card manifests…",
-    "administrationcardmanifestdata.loadingCoreVersionsComponentRelationsAndChecksums": "Loading versions, components, and checksums.",
+    "administrationcardmanifestdata.loadingCoreVersionsEntryGroupsAndChecksums": "Loading versions, Entry Groups, and checksums.",
     "administrationcleanupdata.viewLongRunningCleanupItemsWithNoActiveTask": "Find stalled cleanup tasks that need attention.",
     "administrationcleanupdata.cleanupIssues": "Cleanup issues",
     "administrationcleanupdata.loadingStalledUploadCleanup": "Loading stalled upload cleanup.",
@@ -64,10 +64,10 @@ export const messages = defineMessages({
     "administrationdenied.backToTheReviewDesk": "Back to the Review desk"
   },
   "zh": {
-    "administrationcardmanifestdata.checkPublishedCardManifestsComponentEntryRelationsAndContent": "查看已发布角色卡的清单、组件和校验值。",
+    "administrationcardmanifestdata.checkPublishedCardManifestsEntryGroupsAndChecksums": "查看已发布角色卡的清单、条目组和校验值。",
     "administrationcardmanifestdata.cardManifestChecks": "卡片清单",
     "administrationcardmanifestdata.loadingCardManifests": "正在读取卡片清单…",
-    "administrationcardmanifestdata.loadingCoreVersionsComponentRelationsAndChecksums": "正在加载版本、组件与校验值。",
+    "administrationcardmanifestdata.loadingCoreVersionsEntryGroupsAndChecksums": "正在加载版本、条目组与校验值。",
     "administrationcleanupdata.viewLongRunningCleanupItemsWithNoActiveTask": "查看需要处理的清理任务。",
     "administrationcleanupdata.cleanupIssues": "清理异常",
     "administrationcleanupdata.loadingStalledUploadCleanup": "正在加载长期未完成的上传清理。",

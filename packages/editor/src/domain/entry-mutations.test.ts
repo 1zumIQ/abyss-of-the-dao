@@ -91,7 +91,8 @@ describe('Draft entry mutation contracts', () => {
       schemaVersion: 2,
       data: { draftId, expectedRevision: 0, contentVersion: 2, type: 'script', label: '状态栏' },
     }).success).toBe(true);
-    for (const contentVersion of [undefined, 1, 4]) {
+    // Entry-content 1 has no scripts; 5 is not a version.
+    for (const contentVersion of [undefined, 1, 5]) {
       expect(createDraftEntryCommandSchema.safeParse({
         schemaVersion: 2,
         data: { draftId, expectedRevision: 0, contentVersion, type: 'script', label: '状态栏' },
@@ -208,7 +209,7 @@ describe('Draft entry mutation contracts', () => {
       identities([worldbookId]),
     );
     const entry = created.draft.entries[worldbookId];
-    if (!entry || entry.type !== 'worldbook') throw new Error('Expected Worldbook fixture');
+    if (!entry || entry.type !== 'worldbook' || entry.operation !== 'add') throw new Error('Expected Worldbook addition fixture');
     const worldbook = {
       ...entry.content.worldbook,
       keys: ['Snow', '雪', 'snow', '雪', 'Snow'],
@@ -223,6 +224,7 @@ describe('Draft entry mutation contracts', () => {
 
     expect(converted.entries[worldbookId]).toEqual({
       type: 'character',
+      operation: 'add',
       content: {
         ...entry.content,
         worldbook: { ...worldbook, keys: ['Snow', '雪', 'snow'] },
@@ -241,7 +243,7 @@ describe('Draft entry mutation contracts', () => {
       identities([worldbookId]),
     );
     const entry = created.draft.entries[worldbookId];
-    if (!entry || entry.type !== 'worldbook') throw new Error('Expected Worldbook fixture');
+    if (!entry || entry.type !== 'worldbook' || entry.operation !== 'add') throw new Error('Expected Worldbook addition fixture');
     const keys = Array.from({ length: 256 }, (_, index) => `关键词${index}`);
     for (const name of ['', '雪']) {
       const draft = updateDraftEntry(created.draft, worldbookId, {
@@ -264,7 +266,7 @@ describe('Draft entry mutation contracts', () => {
       identities([worldbookId]),
     );
     const entry = created.draft.entries[worldbookId];
-    if (!entry || entry.type !== 'worldbook') throw new Error('Expected Worldbook fixture');
+    if (!entry || entry.type !== 'worldbook' || entry.operation !== 'add') throw new Error('Expected Worldbook addition fixture');
 
     expect(updateDraftEntry(created.draft, worldbookId, {
       ...entry,
@@ -371,7 +373,7 @@ describe('Draft entry mutation contracts', () => {
       identities([characterId]),
     );
     const character = created.draft.entries[characterId];
-    if (!character || character.type !== 'character') throw new Error('Expected Character');
+    if (!character || character.type !== 'character' || character.operation !== 'add') throw new Error('Expected Character addition');
     const images = [{
       assetId: null,
       theme: 'winter',
@@ -395,6 +397,7 @@ describe('Draft entry mutation contracts', () => {
     });
     expect(convertDraftEntry(converted, characterId, { targetType: 'character' }).entries[characterId]).toEqual({
       type: 'character',
+      operation: 'add',
       content: { ...character.content, images },
     });
   });
@@ -454,9 +457,9 @@ describe('Draft entry mutation contracts', () => {
       factory,
     );
     const openEntry = regex.draft.entries[worldbookId];
-    if (!openEntry || openEntry.type !== 'worldbook') throw new Error('Expected Worldbook');
+    if (!openEntry || openEntry.type !== 'worldbook' || openEntry.operation !== 'add') throw new Error('Expected Worldbook addition');
     const openCharacter = regex.draft.entries[characterId];
-    if (!openCharacter || openCharacter.type !== 'character') throw new Error('Expected Character');
+    if (!openCharacter || openCharacter.type !== 'character' || openCharacter.operation !== 'add') throw new Error('Expected Character addition');
     const opened = updateDraftEntry(
       updateDraftEntry(regex.draft, worldbookId, {
         ...openEntry,
@@ -557,7 +560,7 @@ describe('Draft entry mutation contracts', () => {
       entryFactory,
     );
     const character = second.draft.entries[characterId];
-    if (!character || character.type !== 'character') throw new Error('Expected Character');
+    if (!character || character.type !== 'character' || character.operation !== 'add') throw new Error('Expected Character addition');
     expect(() => updateDraftEntry(second.draft, characterId, {
       ...character,
       content: {

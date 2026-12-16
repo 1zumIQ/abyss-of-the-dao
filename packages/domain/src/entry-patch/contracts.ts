@@ -1,0 +1,168 @@
+import { DAOYUAN_CORE_ID, WORKSHOP_PACKAGE_ID_PATTERN, WORKSHOP_RELEASE_ENTRY_ID_PATTERN } from '@daoyuan/content/workshop-identity';
+import { assertStrictJson } from '@daoyuan/schema/canonical-json';
+import { z } from 'zod';
+
+/**
+ * The owner of every built-in entry: the fixed root that the exact registered
+ * card supplies. Package entries are owned by their Mod or DLC.
+ */
+export { DAOYUAN_CORE_ID };
+
+/**
+ * Bounds of one signed patch. A patch is authored as the difference between
+ * one entry and its edited form, so it stays far below the entry document
+ * byte limit that still bounds its signed bytes.
+ */
+export const WORKSHOP_ENTRY_PATCH_LIMITS = Object.freeze({
+  operations: 512,
+  pointerLength: 1_024,
+  pointerDepth: 32,
+} as const);
+
+export type WorkshopEntryPatchJson =
+  | null
+  | boolean
+  | number
+  | string
+  | WorkshopEntryPatchJson[]
+  | { [key: string]: WorkshopEntryPatchJson };
+
+/** Member names that reach an object's prototype chain rather than its data. */
+const PROTOTYPE_MEMBER_NAMES: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
+
+/**
+ * The reference tokens of an RFC 6901 JSON Pointer, or null when the text is
+ * not one. The empty pointer names the whole document.
+ */
+export function parseWorkshopEntryPatchPointer(pointer: string): readonly string[] | null {
+  if (pointer === '') return [];
+  if (!pointer.startsWith('/')) return null;
+  const tokens: string[] = [];
+  for (const raw of pointer.slice(1).split('/')) {
+    if (/~(?![01])/u.test(raw)) return null;
+    tokens.push(raw.replaceAll('~1', '/').replaceAll('~0', '~'));
+  }
+  return tokens;
+}
+
+/** The RFC 6901 JSON Pointer naming the given reference tokens. */
+export function formatWorkshopEntryPatchPointer(tokens: readonly string[]): string {
+  return tokens.map((token) => `/${token.replaceAll('~', '~0').replaceAll('/', '~1')}`).join('');
+}
+
+const pointerSchema = z.string()
+  .max(WORKSHOP_ENTRY_PATCH_LIMITS.pointerLength)
+  .superRefine((pointer, context) => {
+    const tokens = parseWorkshopEntryPatchPointer(pointer);
+    if (tokens === null) {
+      context.addIssue({ code: 'custom', message: 'Expected an RFC 6901 JSON Pointer' });
+      return;
+    }
+    if (tokens.length > WORKSHOP_ENTRY_PATCH_LIMITS.pointerDepth) {
+      context.addIssue({ code: 'custom', message: 'JSON Pointer is nested too deeply' });
+    }
+    if (tokens.some((token) => PROTOTYPE_MEMBER_NAMES.has(token))) {
+      context.addIssue({ code: 'custom', message: 'JSON Pointer must not name a prototype member' });
+    }
+  });
+
+function isStrictJson(value: unknown): value is WorkshopEntryPatchJson {
+  if (value === undefined) return false;
+  try {
+    assertStrictJson(value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const valueSchema = z.custom<WorkshopEntryPatchJson>(
+  isStrictJson,
+  'Patch value must be strict JSON',
+);
+
+/**
+ * One RFC 6902 operation. Members are exact: an operation carries the fields
+ * of its `op` and nothing else, because the signed patch is evaluated as
+ * written.
+ */
+export const workshopEntryPatchOperationSchema = z.discriminatedUnion('op', [
+  z.strictObject({ op: z.literal('add'), path: pointerSchema, value: valueSchema }),
+  z.strictObject({ op: z.literal('remove'), path: pointerSchema }),
+  z.strictObject({ op: z.literal('replace'), path: pointerSchema, value: valueSchema }),
+  z.strictObject({ op: z.literal('move'), from: pointerSchema, path: pointerSchema }),
+  z.strictObject({ op: z.literal('copy'), from: pointerSchema, path: pointerSchema }),
+  z.strictObject({ op: z.literal('test'), path: pointerSchema, value: valueSchema }),
+]);
+
+/** The ordered operations of one `replace` entry, evaluated in document order. */
+export const workshopEntryPatchSchema = z.array(workshopEntryPatchOperationSchema)
+  .min(1)
+  .max(WORKSHOP_ENTRY_PATCH_LIMITS.operations);
+
+export type WorkshopEntryPatchOperation = z.infer<typeof workshopEntryPatchOperationSchema>;
+export type WorkshopEntryPatch = z.infer<typeof workshopEntryPatchSchema>;
+
+/**
+ * A built-in entry ID, `daoyuan.<kind>.<name>`. The exact registered card
+ * lists the IDs it has; this grammar only tells a built-in ID from a package
+ * entry ID and names its kind.
+ */
+const BUILTIN_ENTRY_ID_PATTERN = /^daoyuan\.([a-z][a-z0-9]{0,31})\.[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*$/u;
+
+/** The kind a built-in entry ID names, or null when the text is not one. */
+export function workshopBuiltinEntryIdKind(entryId: string): string | null {
+  return BUILTIN_ENTRY_ID_PATTERN.exec(entryId)?.[1] ?? null;
+}
+
+/**
+ * The existing entry a `replace` entry patches, by its stable identity: the
+ * owner (`daoyuan.core` for a built-in entry, otherwise the Mod or DLC) and the
+ * owner's entry ID. A target names an entry the owner adds, never another
+ * package's patch; resolution checks that against the exact selected owner.
+ */
+export const workshopEntryPatchTargetSchema = z.strictObject({
+  packageId: z.string().max(255),
+  entryId: z.string().max(160),
+}).superRefine((target, context) => {
+  if (target.packageId === DAOYUAN_CORE_ID) {
+    if (
+      workshopBuiltinEntryIdKind(target.entryId) === null
+      || target.entryId.normalize('NFC') !== target.entryId
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['entryId'],
+        message: 'A daoyuan.core target must name a stable built-in entry ID',
+      });
+    }
+    return;
+  }
+  if (!WORKSHOP_PACKAGE_ID_PATTERN.test(target.packageId)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['packageId'],
+      message: 'A target owner must be daoyuan.core or a package ID',
+    });
+  }
+  if (!WORKSHOP_RELEASE_ENTRY_ID_PATTERN.test(target.entryId)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['entryId'],
+      message: 'A package target must name a package entry ID',
+    });
+  }
+});
+export type WorkshopEntryPatchTarget = z.infer<typeof workshopEntryPatchTargetSchema>;
+
+/** Stable key of one target, for grouping declarations by the entry they patch. */
+export function workshopEntryPatchTargetKey(target: WorkshopEntryPatchTarget): string {
+  return `${target.packageId}\u0000${target.entryId}`;
+}
+
+/** The declaration a finding or a merged field names: one `replace` entry of one exact release. */
+export type WorkshopEntryPatchDeclarationRef = Readonly<{
+  packageId: string;
+  version: string;
+  entryId: string;
+}>;

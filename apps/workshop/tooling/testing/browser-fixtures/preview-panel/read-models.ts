@@ -1,4 +1,4 @@
-import { entries, packageId, version, unavailable } from '@daoyuan/previewer/testing/preview-panel-fixture';
+import { entries as fixtureEntries, packageId, version, unavailable } from '@daoyuan/previewer/testing/preview-panel-fixture';
 
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
@@ -9,13 +9,17 @@ import {
 } from '@daoyuan/registry/domain/release-document-presentation';
 import type { WorkshopConsumerRegistryContextValue } from '@daoyuan/registry/ui/client/session/WorkshopConsumerRegistryContext';
 
+// Every entry of the fixture release is an addition.
+const entries = fixtureEntries.map((entry) => ({ ...entry, operation: 'add' as const }));
 const dependencies = Array.from({ length: 8 }, (_, index) => ({
   targetId: `daoyuan.dependency_${index + 1}`,
   range: '>=1.0.0 <2.0.0',
+  interpretedTargetId: null,
 }));
 const conflicts = Array.from({ length: 8 }, (_, index) => ({
   targetId: `daoyuan.conflict_${index + 1}`,
   range: '<3.0.0',
+  interpretedTargetId: null,
 }));
 
 export const release = {
@@ -30,7 +34,7 @@ export const release = {
   availability: 'available',
   contentCounts: { openingPresets: 0, worldbook: 0, character: entries.length, regex: 0, script: 0, styles: 0, assets: 0 },
   relationCounts: { dependencies: dependencies.length, conflicts: conflicts.length },
-  relations: { dependencies, conflicts, totalCount: dependencies.length + conflicts.length, truncated: false },
+  relations: { dependencies, conflicts, ineligibleComponentIds: [], totalCount: dependencies.length + conflicts.length, truncated: false },
   artifact: { sha256: 'a'.repeat(64), byteLength: 2_048, mediaType: DYMOD_ARTIFACT_MEDIA_TYPE },
 } satisfies ConsumerExactReleaseV1;
 

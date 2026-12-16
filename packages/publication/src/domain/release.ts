@@ -26,6 +26,7 @@ import {
   byWorkshopEntryContentVersionAsCurrent,
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   normalizeWorkshopEntryOrdering,
+  workshopEntryContentVersionHasOperations,
   workshopEntryKindSchemaAt,
   workshopEntryOrderGroupSchemaAt,
   type WorkshopEntryContentVersion,
@@ -33,6 +34,7 @@ import {
 } from '@daoyuan/domain/entry-content';
 import {
   WORKSHOP_ENTRY_ORDER_GROUPS,
+  isWorkshopReplacementEntry,
   workshopEntryArchiveDirectory,
   workshopEntryOrderGroup,
   workshopEntryOrderingKey,
@@ -53,6 +55,7 @@ import {
   dymodArtifactByteLengthSchema,
 } from '@daoyuan/domain/dymod/build-profile';
 import { cardComponentIdSchema } from '@daoyuan/domain/card-manifest';
+import { workshopEntryPatchTargetSchema } from '@daoyuan/domain/entry-patch';
 import {
   packageReleaseAuthoringSnapshotEnvelopeSchemaV1,
   packageReleaseAuthoringSnapshotEnvelopeSchemaV2,
@@ -91,7 +94,7 @@ import {
 /** Kinds of every readable entry-content version. */
 type WorkshopEntryKind = WorkshopEntryKindAt<WorkshopEntryContentVersion>;
 
-const PackageReleaseSchemaVersion = 6 as const;
+const PackageReleaseSchemaVersion = 7 as const;
 
 const packageReleaseRelationIdentityShapeV1 = {
   relationKind: z.enum(['dependency', 'conflict']),
@@ -114,10 +117,10 @@ const packageReleaseRelationSchemaV1 = z.discriminatedUnion('targetKind', [
 ]);
 
 function refinePackageReleaseEntry(
-  entry: Readonly<{ kind: WorkshopEntryKind; orderGroup: string; archivePath: string }>,
+  entry: Readonly<{ kind: WorkshopEntryKind; orderGroup?: string; archivePath: string }>,
   context: z.RefinementCtx,
 ): void {
-  if (entry.orderGroup !== workshopEntryOrderGroup(entry.kind)) {
+  if (entry.orderGroup !== undefined && entry.orderGroup !== workshopEntryOrderGroup(entry.kind)) {
     context.addIssue({
       code: 'custom',
       path: ['orderGroup'],
@@ -160,6 +163,35 @@ function packageReleaseEntrySchemaAt(version: WorkshopEntryContentVersion) {
     orderGroup: workshopEntryOrderGroupSchemaAt(version),
     archivePath: workshopDymodEntryDocumentPathSchemaAt(version),
   }).superRefine(refinePackageReleaseEntry);
+}
+
+/**
+ * PackageRelease v7 entries state their operation. An addition keeps the v4
+ * entry; a replacement records the entry it patches instead of a switch and
+ * an ordering slot, which belong to that target. Only entry-content versions
+ * with operations can hold a replacement.
+ */
+function packageReleaseEntrySchemaV7At(version: WorkshopEntryContentVersion) {
+  const addition = z.strictObject({
+    ...packageReleaseEntryShapeV1,
+    kind: workshopEntryKindSchemaAt(version),
+    operation: z.literal('add'),
+    orderGroup: workshopEntryOrderGroupSchemaAt(version),
+    archivePath: workshopDymodEntryDocumentPathSchemaAt(version),
+  });
+  const replacement = z.strictObject({
+    entryId: entryIdSchema,
+    kind: workshopEntryKindSchemaAt(version),
+    operation: z.literal('replace'),
+    target: workshopEntryPatchTargetSchema,
+    archivePath: workshopDymodEntryDocumentPathSchemaAt(version),
+    contentHash: packageReleaseEntryShapeV1.contentHash,
+    byteLength: packageReleaseEntryShapeV1.byteLength,
+  });
+  return (workshopEntryContentVersionHasOperations(version)
+    ? z.discriminatedUnion('operation', [addition, replacement])
+    : addition
+  ).superRefine(refinePackageReleaseEntry);
 }
 
 const packageReleasePublicObjectIdentityShapeV1 = {
@@ -236,10 +268,17 @@ function completeOrdering(ordering: PackageReleaseOrdering) {
   });
 }
 
-/** Canonical release entry order: Worldbook, then Regex, then script groups by ordinal. */
+/**
+ * Canonical release entry order: Worldbook, then Regex, then script groups by
+ * ordinal, then replacements, which have no ordering slot, by binary entry ID.
+ */
 export function packageReleaseEntrySortKey(
-  entry: Readonly<{ orderGroup: WorkshopEntryOrderGroup; ordinal: number }>,
+  entry: Readonly<{ entryId: string } & (
+    | { operation?: 'add'; orderGroup: WorkshopEntryOrderGroup; ordinal: number }
+    | { operation: 'replace' }
+  )>,
 ): string {
+  if (entry.operation === 'replace') return `${WORKSHOP_ENTRY_ORDER_GROUPS.length}\u0000${entry.entryId}`;
   return `${WORKSHOP_ENTRY_ORDER_GROUPS.indexOf(entry.orderGroup)}\u0000${String(entry.ordinal).padStart(10, '0')}`;
 }
 
@@ -302,7 +341,36 @@ function packageReleasePrivateDataSchemaV6BaseAt<V extends WorkshopEntryContentV
     build: publicationBuildWireSchema,
   });
 }
-function refinePackageReleasePrivateDataSchemaV1(release: z.infer<typeof packageReleasePrivateDataSchemaV1Base> | z.infer<typeof packageReleasePrivateDataSchemaV2Base> | z.infer<typeof packageReleasePrivateDataSchemaV3Base> | z.infer<ReturnType<typeof packageReleasePrivateDataSchemaV5BaseAt>> | z.infer<ReturnType<typeof packageReleasePrivateDataSchemaV6BaseAt>>, context: z.RefinementCtx): void {
+/**
+ * PackageRelease v7 records entries that state their operation, so a release
+ * may hold replacements; every other field keeps its v6 meaning.
+ */
+function packageReleasePrivateDataSchemaV7BaseAt<V extends WorkshopEntryContentVersion>(version: V) {
+  return packageReleasePrivateDataSchemaV6BaseAt(version).extend({
+    entries: z.array(packageReleaseEntrySchemaV7At(version)).max(DYMOD_MAX_ARCHIVE_ENTRIES - 1),
+  });
+}
+
+/** One release entry of any version; entries before v7 are additions without the field. */
+type AnyPackageReleaseEntry = Readonly<{
+  entryId: string;
+  kind: WorkshopEntryKind;
+  archivePath: string;
+  contentHash: string;
+  byteLength: number;
+} & (
+  | { operation?: 'add'; orderGroup: WorkshopEntryOrderGroup; ordinal: number; defaultEnabled: boolean }
+  | { operation: 'replace'; target: Readonly<{ packageId: string; entryId: string }> }
+)>;
+
+function refinePackageReleasePrivateDataSchemaV1(release: (
+  | z.infer<typeof packageReleasePrivateDataSchemaV1Base>
+  | z.infer<typeof packageReleasePrivateDataSchemaV2Base>
+  | z.infer<typeof packageReleasePrivateDataSchemaV3Base>
+  | z.infer<ReturnType<typeof packageReleasePrivateDataSchemaV5BaseAt>>
+  | z.infer<ReturnType<typeof packageReleasePrivateDataSchemaV6BaseAt>>
+  | z.infer<ReturnType<typeof packageReleasePrivateDataSchemaV7BaseAt>>
+), context: z.RefinementCtx): void {
   const lineage = release.sourceLineage;
   const build = release.build.data;
   const plan = build.buildPlan.data;
@@ -432,20 +500,35 @@ function refinePackageReleasePrivateDataSchemaV1(release: z.infer<typeof package
       if (!ordinals.has(key)) ordinals.set(key, ordinal);
     }
   }
-  for (const [index, entry] of release.entries.entries()) {
+  for (const [index, entry] of (release.entries as readonly AnyPackageReleaseEntry[]).entries()) {
     const manifestEntry = manifest.payload.entries[entry.entryId];
     const manifestFile = manifestFiles.get(entry.archivePath);
     const authoringEntry = snapshot.content.data.entries[entry.entryId];
+    const ordinal = ordinals.get(`${workshopEntryOrderingKey(entry.kind)}:${entry.entryId}`) ?? -1;
+    // A replacement matches a signed and authored replacement of the same
+    // target and holds no ordering slot; an addition matches an addition.
+    const sameOperation = entry.operation === 'replace'
+      ? manifestEntry !== undefined
+        && authoringEntry !== undefined
+        && isWorkshopReplacementEntry(manifestEntry)
+        && isWorkshopReplacementEntry(authoringEntry)
+        && canonicalJsonEquals(authoringEntry.target, entry.target)
+        && ordinal === -1
+      : manifestEntry !== undefined
+        && authoringEntry !== undefined
+        && !isWorkshopReplacementEntry(manifestEntry)
+        && !isWorkshopReplacementEntry(authoringEntry)
+        && manifestEntry.defaultEnabled === entry.defaultEnabled
+        && ordinal === entry.ordinal;
     if (
       manifestEntry === undefined
       || authoringEntry === undefined
       || manifestEntry.type !== entry.kind
       || authoringEntry.type !== entry.kind
       || manifestEntry.path !== entry.archivePath
-      || manifestEntry.defaultEnabled !== entry.defaultEnabled
+      || !sameOperation
       || manifestFile?.sha256 !== entry.contentHash
       || manifestFile?.byteLength !== entry.byteLength
-      || (ordinals.get(`${workshopEntryOrderingKey(entry.kind)}:${entry.entryId}`) ?? -1) !== entry.ordinal
     ) {
       context.addIssue({
         code: 'custom',
@@ -569,8 +652,11 @@ const packageReleaseEnvelopeSchemaV4 = createEnvelopeSchema(4, byWorkshopEntryCo
 const packageReleaseEnvelopeSchemaV5 = createEnvelopeSchema(5, byWorkshopEntryContentVersion((version) => (
   packageReleasePrivateDataSchemaV5BaseAt(version).superRefine(refinePackageReleasePrivateDataSchemaV1)
 )));
-/** The current PackageRelease: v6 at the current entry-content version. */
-export const packageReleasePrivateDataSchema = packageReleasePrivateDataSchemaV6BaseAt(
+const packageReleaseEnvelopeSchemaV6 = createEnvelopeSchema(6, byWorkshopEntryContentVersion((version) => (
+  packageReleasePrivateDataSchemaV6BaseAt(version).superRefine(refinePackageReleasePrivateDataSchemaV1)
+)));
+/** The current PackageRelease: v7 at the current entry-content version. */
+export const packageReleasePrivateDataSchema = packageReleasePrivateDataSchemaV7BaseAt(
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
 ).superRefine(refinePackageReleasePrivateDataSchemaV1);
 export type PackageReleasePrivateData = z.infer<typeof packageReleasePrivateDataSchema>;
@@ -580,25 +666,36 @@ function atCurrentEntryContentVersion<Data extends object>(data: Data) {
   return { ...data, contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION };
 }
 
-const packageReleaseEnvelopeSchemaV6 = createEnvelopeSchema(6, byWorkshopEntryContentVersionAsCurrent(
-  (version) => packageReleasePrivateDataSchemaV6BaseAt(version).superRefine(refinePackageReleasePrivateDataSchemaV1),
+/** Every entry recorded before v7 is an addition under its own package identity. */
+function withEntryOperations<Data extends Readonly<{ entries: readonly object[] }>>(
+  data: Data,
+): Omit<Data, 'entries'> & { entries: (Data['entries'][number] & { operation: 'add' })[] } {
+  return { ...data, entries: data.entries.map((entry) => ({ ...entry, operation: 'add' as const })) };
+}
+
+const packageReleaseEnvelopeSchemaV7 = createEnvelopeSchema(7, byWorkshopEntryContentVersionAsCurrent(
+  (version) => packageReleasePrivateDataSchemaV7BaseAt(version).superRefine(refinePackageReleasePrivateDataSchemaV1),
   packageReleasePrivateDataSchema,
   atCurrentEntryContentVersion,
 ));
 
-/** Every version reads at the current entry-content version; v1-v3 are entry-content 1. */
+/**
+ * Every version reads at the current entry-content version; v1-v3 are
+ * entry-content 1 and v1-v6 hold additions only.
+ */
 export const packageReleaseCodec = createVersionedEnvelopeCodec({
   schemaVersion: PackageReleaseSchemaVersion,
   dataSchema: packageReleasePrivateDataSchema,
   persistedSchema: z.discriminatedUnion('schemaVersion', [
-    packageReleaseEnvelopeSchemaV6,
+    packageReleaseEnvelopeSchemaV7,
     packageReleaseEnvelopeSchemaV1,
     packageReleaseEnvelopeSchemaV2,
     packageReleaseEnvelopeSchemaV3,
     packageReleaseEnvelopeSchemaV4,
     packageReleaseEnvelopeSchemaV5,
+    packageReleaseEnvelopeSchemaV6,
   ]),
-  migrate: (persisted) => atCurrentEntryContentVersion(persisted.data),
+  migrate: (persisted) => atCurrentEntryContentVersion(withEntryOperations(persisted.data)),
 });
 
 export type PackageReleaseRelationV1 = z.infer<

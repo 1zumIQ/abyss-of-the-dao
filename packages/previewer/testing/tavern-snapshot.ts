@@ -23,6 +23,21 @@ export function emptyTavernSnapshot() {
   };
 }
 
+/**
+ * A fully observed current (data V5) Tavern with no installation or entries:
+ * the card is one core, so no component selection is captured, and an
+ * installation records its in-place replacements.
+ */
+export function currentTavernSnapshot() {
+  const { componentSelection: _componentSelection, ...legacy } = emptyTavernSnapshot();
+  return {
+    ...legacy,
+    scripts: [], unusableItems: [],
+    coverage: { ...completeTavernCoverage },
+    environment: { ...legacy.environment, scriptExecution: { characterEnabled: true } },
+  };
+}
+
 export function tavernRegex(
   fields: Pick<WorkshopTavernRegexV1, 'id' | 'scriptName' | 'findRegex' | 'replaceString'> & Partial<WorkshopTavernRegexV1>,
 ): WorkshopTavernRegexV1 {

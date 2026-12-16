@@ -30,6 +30,23 @@ function EntryRow({
   onOpen(entryId: string): void;
 }>) {
   const translateCopy = useTranslations(messages);
+  // A replacement has no label or switch of its own: it is listed by the entry it patches.
+  if (entry.operation === 'replace') {
+    return (
+      <li className="c-pub-entry c-review-entry" id={`review-entry-${entry.entryId}`}>
+        <ConsumerReleaseEntryButton
+          label={entry.target.entryId}
+          onShow={() => onOpen(entry.entryId)}
+          pending={false}
+        >
+          <Badge variant="outline">{translateCopy("entryrow.inPlaceReplacement")}</Badge>
+          <code className="c-mono c-review-entry__id" title={`${entry.target.packageId} · ${entry.target.entryId}`}>
+            {entry.target.packageId}
+          </code>
+        </ConsumerReleaseEntryButton>
+      </li>
+    );
+  }
   return (
     <li className="c-pub-entry c-review-entry" id={`review-entry-${entry.entryId}`}>
       <ConsumerReleaseEntryButton

@@ -1,8 +1,10 @@
+import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
+import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import type { ScriptEntryV1 } from '@daoyuan/domain/entry-content/kind-content';
 import { observeTavernHelperScriptTreesV1 } from '@daoyuan/domain/tavern/helper-script';
 import { hasIncompleteCharacterScriptObservationV1 } from '@daoyuan/previewer/domain/local-snapshot';
 
-import type { LocalJsonObject } from '@daoyuan/previewer/domain/bounded-json';
+import { isRecord, type LocalJsonObject } from '@daoyuan/previewer/domain/bounded-json';
 import type { PreviewerEntryKind } from './behavior';
 import { contentFields, pickFields } from './fields';
 
@@ -66,6 +68,17 @@ export const scriptPreviewerKind: PreviewerEntryKind<'script'> = {
       && snapshot.projection.scripts[sourceIndex]?.locator.sourceId === entry.scriptId
     ),
     unreadable: hasIncompleteCharacterScriptObservationV1,
+  },
+  core: {
+    original(entry, capture) {
+      if (capture?.identity.kind !== 'source-record' || !isRecord(capture.identity.value)) return null;
+      const { id: _id, ...body } = capture.identity.value;
+      return { ...body, enabled: entry.defaultEnabled } as WorkshopEntryPatchJson;
+    },
+    matches(capture, expected) {
+      if (capture.kind !== 'source-record' || !isRecord(capture.value) || !expected || typeof expected !== 'object' || Array.isArray(expected)) return null;
+      return canonicalJsonEquals(pickFields(capture.value, scriptControlledKeys), pickFields(expected, scriptControlledKeys));
+    },
   },
   body: (entry) => entry.content,
   controlled: (body) => pickFields(body, scriptControlledKeys),

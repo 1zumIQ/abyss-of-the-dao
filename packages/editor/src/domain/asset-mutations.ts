@@ -1,10 +1,11 @@
+import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import { assetIdSchema, assetPathSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import type { ReadonlyAuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
-import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
+import { isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
 
 import {
   WorkshopAuthoringCommandSchemaVersion,
@@ -12,6 +13,7 @@ import {
   savedAuthoringDraftSchemaV1,
   workshopDraftIdSchema,
 } from './contracts';
+import { isAddedEntityEntry, withoutPatchAssetImages } from './entry-operations';
 
 const draftAssetMutationBodySchemaV1 = z.object({
   expectedRevision: z.number().int().nonnegative().safe(),
@@ -88,8 +90,10 @@ function withRewrittenReferences(
   draft: ReadonlyAuthoringDraftData,
   references: RewrittenDraftAssetReferences,
 ): ReadonlyAuthoringDraftData {
+  // Asset paths are rewritten in the bodies the Draft owns; a replacement's
+  // images name assets by ID, which a rename keeps.
   const entityEntries = Object.entries(draft.entries)
-    .filter(([, entry]) => isWorkshopEntityEntry(entry));
+    .filter(([, entry]) => isAddedEntityEntry(entry));
   if (
     entityEntries.length !== Object.keys(references.entryContents).length
     || entityEntries.some(([entryId]) => !(entryId in references.entryContents))
@@ -101,7 +105,7 @@ function withRewrittenReferences(
   }
   const entries = { ...draft.entries };
   for (const [entryId, entry] of entityEntries) {
-    if (!isWorkshopEntityEntry(entry)) continue;
+    if (!isAddedEntityEntry(entry)) continue;
     const content = references.entryContents[entryId];
     if (content === undefined || content === entry.content.worldbook.content) continue;
     entries[entryId] = {
@@ -204,7 +208,14 @@ function deleteDraftAssetWithScope(
   delete assets[assetId];
   const entries = { ...rewritten.entries };
   for (const [entryId, entry] of Object.entries(entries)) {
-    if (!isWorkshopEntityEntry(entry)) continue;
+    if (isWorkshopReplacementEntry(entry)) {
+      const patch = withoutPatchAssetImages(entry.patch, assetId);
+      if (!canonicalJsonEquals(patch, entry.patch)) {
+        entries[entryId] = { ...entry, patch };
+      }
+      continue;
+    }
+    if (!isAddedEntityEntry(entry)) continue;
     if (!entry.content.images.some((image) => image.assetId === assetId)) continue;
     entries[entryId] = {
       ...entry,

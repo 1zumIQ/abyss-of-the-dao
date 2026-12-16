@@ -6,9 +6,14 @@ import {
 
 import {
   DAOYUAN_CORE_COMPONENT_ID,
+  DAOYUAN_CORE_ID,
   WORKSHOP_CHARACTER_POOL_COMPONENT_RANGE,
   cardManifestDataSchemaV1,
+  cardManifestDataSchemaV2,
+  decodePersistedCardManifest,
+  normalizeCardManifest,
   resolverRelationMapSchemaV1,
+  type CardManifestData,
   type CardManifestDataV1,
 } from '@daoyuan/domain/card-manifest';
 import {
@@ -18,6 +23,7 @@ import {
   type DependencyGraphNode,
 } from '@daoyuan/domain/card-manifest/dependency-graph';
 import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
+import { normalizeReleaseRelations } from '@daoyuan/domain/resolution/historical-relations';
 
 const externalResolverNodeBaseSchemaV1 = z.strictObject({
   id: packageIdSchemaV1,
@@ -131,6 +137,12 @@ function parseManifest(manifestInput: unknown): CardManifestDataV1 {
   );
 }
 
+/** Manifest data of either published version, as the exact-name index reads it. */
+function parseAnyManifest(manifestInput: unknown): CardManifestData | CardManifestDataV1 {
+  const current = cardManifestDataSchemaV2.safeParse(manifestInput);
+  return current.success ? current.data : parseManifest(manifestInput);
+}
+
 function parseExternalNodes(
   externalNodeInventoryInput: unknown,
 ): readonly CardManifestExternalNodeV1[] {
@@ -154,6 +166,11 @@ function hasExactRelations(
     && expectedEntries.every(([id, range]) => actual[id] === range);
 }
 
+/**
+ * The historical reader's check of a shipped v1 manifest's two reviewed
+ * character-pool components and their build-generated Regex. Single-core
+ * manifests have neither: see `validateCharacterPoolTargets`.
+ */
 function validateWorkshopCharacterRegexContract(
   manifest: CardManifestDataV1,
 ): void {
@@ -263,7 +280,10 @@ function validateWorkshopCharacterRegexContract(
 }
 
 /**
- * Validates the structural and referential part of a CardManifest catalog.
+ * Validates the structural and referential part of a shipped v1 CardManifest
+ * catalog: the historical reader's integrity, which every shipped manifest
+ * keeps passing. Use `validateCardManifestCoreTargetIntegrity` for the
+ * single-core model.
  *
  * This deliberately does not claim that an external package graph is acyclic
  * or core-reachable. Callers that only know package identities (rather than an
@@ -278,18 +298,25 @@ export function validateCardManifestCatalogTargetIntegrity(
   return validateDecodedTargets(parseManifest(manifestInput), externalNodeInventoryInput);
 }
 
-function validateDecodedTargets(
-  manifest: CardManifestDataV1,
-  externalNodeInventoryInput: unknown,
-): CardManifestCatalogTargets {
-  validateWorkshopCharacterRegexContract(manifest);
-  const externalNodes = parseExternalNodes(externalNodeInventoryInput);
-  const nodes: readonly CatalogNode[] = [
-    ...manifest.components,
-    ...externalNodes,
-  ];
-  const knownNodeIds = new Set(nodes.map((node) => node.id));
+/**
+ * An external package node as resolution reads it: its verified relations
+ * interpreted by `normalizeReleaseRelations`. A dependency on a historical card
+ * component names `daoyuan.core` or the official character-pool DLC; a
+ * conflict with a card component makes that release ineligible for
+ * installation, which is a resolution outcome rather than a catalog defect,
+ * so it names no target here.
+ */
+function normalizedExternalNode(node: CardManifestExternalNodeV1): CatalogNode {
+  const relations = normalizeReleaseRelations(node);
+  return {
+    id: node.id,
+    dependencies: Object.fromEntries(relations.dependencies.map(({ targetId, range }) => [targetId, range])),
+    conflicts: Object.fromEntries(relations.conflicts.map(({ targetId, range }) => [targetId, range])),
+  };
+}
 
+function assertKnownTargets(nodes: readonly CatalogNode[]): void {
+  const knownNodeIds = new Set(nodes.map((node) => node.id));
   for (const node of nodes) {
     for (const dependencyId of Object.keys(node.dependencies)) {
       if (!knownNodeIds.has(dependencyId)) {
@@ -306,12 +333,38 @@ function validateDecodedTargets(
       }
     }
   }
+}
 
+function assertAcyclic(nodes: readonly CatalogNode[]): ReturnType<typeof createKnownDependencyGraph> {
+  const dependencyGraph = createKnownDependencyGraph(nodes);
+  const cycle = findDependencyCycle(dependencyGraph);
+  if (cycle) {
+    throw new CardManifestCatalogIntegrityError(
+      `Resolver dependency cycle: ${cycle.join(' -> ')}`,
+    );
+  }
+  return dependencyGraph;
+}
+
+function validateDecodedTargets(
+  manifest: CardManifestDataV1,
+  externalNodeInventoryInput: unknown,
+): CardManifestCatalogTargets {
+  validateWorkshopCharacterRegexContract(manifest);
+  const externalNodes = parseExternalNodes(externalNodeInventoryInput);
+  // A shipped v1 manifest keeps its own component graph; external packages
+  // are read as resolution reads them.
+  const nodes: readonly CatalogNode[] = [
+    ...manifest.components,
+    ...externalNodes.map(normalizedExternalNode),
+  ];
+  assertKnownTargets(nodes);
   return Object.freeze({ manifest, externalNodes, nodes });
 }
 
 /**
- * Validates a complete, frozen resolver-node catalog for one CardManifest.
+ * Validates a complete, frozen resolver-node catalog for one shipped v1
+ * CardManifest, the historical reader's integrity.
  *
  * The manifest schema deliberately cannot prove package edges because package
  * releases live outside the manifest. Callers must provide the exact external
@@ -332,14 +385,7 @@ export function validateDecodedCardManifestCatalogIntegrity(
   externalNodeInventoryInput: unknown = [],
 ): CardManifestDataV1 {
   const { nodes } = validateDecodedTargets(manifest, externalNodeInventoryInput);
-
-  const dependencyGraph = createKnownDependencyGraph(nodes);
-  const cycle = findDependencyCycle(dependencyGraph);
-  if (cycle) {
-    throw new CardManifestCatalogIntegrityError(
-      `Resolver dependency cycle: ${cycle.join(' -> ')}`,
-    );
-  }
+  const dependencyGraph = assertAcyclic(nodes);
 
   for (const component of manifest.components) {
     if (component.id === DAOYUAN_CORE_COMPONENT_ID) continue;
@@ -359,8 +405,9 @@ export function validateDecodedCardManifestCatalogIntegrity(
 
 /**
  * Builds the exact, case-sensitive name admission index for a full manifest
- * catalog. Names are never normalized, parsed for versions, or inferred from
- * source contents at this boundary.
+ * catalog of shipped v1 and single-core v2 manifest data. Names are never
+ * normalized, parsed for versions, or inferred from source contents at this
+ * boundary.
  */
 export function createCardManifestExactNameIndex(
   manifestInputs: readonly unknown[],
@@ -369,7 +416,7 @@ export function createCardManifestExactNameIndex(
   const coreVersions = new Set<string>();
 
   for (const manifestInput of manifestInputs) {
-    const manifest = parseManifest(manifestInput);
+    const manifest = parseAnyManifest(manifestInput);
     if (coreVersions.has(manifest.coreVersion)) {
       throw new CardManifestCatalogIntegrityError(
         `Duplicate CardManifest core version: ${manifest.coreVersion}`,
@@ -407,4 +454,144 @@ export function createCardManifestExactNameIndex(
       return typeof name === 'string' ? matchesByName.get(name) : undefined;
     },
   });
+}
+
+type CardManifestCoreTargets = Readonly<{
+  manifest: CardManifestData;
+  externalNodes: readonly CardManifestExternalNodeV1[];
+  nodes: readonly CatalogNode[];
+}>;
+
+/**
+ * The character-pool DLC patches the eight `sourceEntryId` Regex of each core
+ * version it supports in place, so each must be a built-in Regex with the
+ * normalized Tavern target its patch is evaluated against.
+ */
+function validateCharacterPoolTargets(manifest: CardManifestData): void {
+  const { coreVersions, members } = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT;
+  if (!(coreVersions as readonly string[]).includes(manifest.coreVersion)) return;
+  const entriesById = new Map(manifest.entries.map((entry) => [entry.entryId, entry] as const));
+  for (const { sourceEntryId } of members) {
+    const entry = entriesById.get(sourceEntryId);
+    if (entry === undefined || !('tavernRegex' in entry) || entry.tavernRegex === undefined) {
+      throw new CardManifestCatalogIntegrityError(
+        `Character-pool target ${sourceEntryId} is not a built-in Regex of core ${manifest.coreVersion}`,
+      );
+    }
+  }
+}
+
+function validateCoreStructure(manifest: CardManifestData): void {
+  const entryIds = new Set<string>();
+  for (const { entryId } of manifest.entries) {
+    if (entryIds.has(entryId)) {
+      throw new CardManifestCatalogIntegrityError(`Duplicate managed entry ID: ${entryId}`);
+    }
+    entryIds.add(entryId);
+  }
+  const groupIds = new Set<string>();
+  for (const group of manifest.entryGroups) {
+    if (group.id === DAOYUAN_CORE_ID) {
+      throw new CardManifestCatalogIntegrityError('An Entry Group cannot take the core ID');
+    }
+    if (groupIds.has(group.id)) {
+      throw new CardManifestCatalogIntegrityError(`Duplicate Entry Group ID: ${group.id}`);
+    }
+    groupIds.add(group.id);
+    if (group.memberEntryIds.length === 0) {
+      throw new CardManifestCatalogIntegrityError(`Entry Group ${group.id} has no members`);
+    }
+    const members = new Set<string>();
+    for (const entryId of group.memberEntryIds) {
+      if (!entryIds.has(entryId)) {
+        throw new CardManifestCatalogIntegrityError(`Entry Group ${group.id} names unknown entry ${entryId}`);
+      }
+      if (members.has(entryId)) {
+        throw new CardManifestCatalogIntegrityError(`Entry Group ${group.id} repeats entry ${entryId}`);
+      }
+      members.add(entryId);
+    }
+  }
+}
+
+function validateDecodedCoreTargets(
+  manifest: CardManifestData,
+  externalNodeInventoryInput: unknown,
+): CardManifestCoreTargets {
+  validateCoreStructure(manifest);
+  validateCharacterPoolTargets(manifest);
+  const externalNodes = parseExternalNodes(externalNodeInventoryInput);
+  const nodes: readonly CatalogNode[] = [
+    { id: DAOYUAN_CORE_ID, dependencies: {}, conflicts: {} },
+    ...externalNodes.map(normalizedExternalNode),
+  ];
+  assertKnownTargets(nodes);
+  return Object.freeze({ manifest, externalNodes, nodes });
+}
+
+function parseCoreManifest(manifestInput: unknown): CardManifestData {
+  const parsed = cardManifestDataSchemaV2.safeParse(manifestInput);
+  if (parsed.success) return parsed.data;
+  throw new CardManifestCatalogIntegrityError(
+    'CardManifest is structurally invalid',
+    { cause: parsed.error },
+  );
+}
+
+/**
+ * The structural and referential integrity of one card as the single core:
+ * unique entries, Entry Groups that name existing entries and never the core,
+ * the eight character-pool targets as built-in Regex for every core version
+ * the character-pool contract supports, and external package relations, read
+ * through `normalizeReleaseRelations`, that name only the core or a listed
+ * package. Like the v1 target check it proves nothing about the external graph.
+ */
+export function validateCardManifestCoreTargetIntegrity(
+  manifestInput: unknown,
+  externalNodeInventoryInput: unknown = [],
+): CardManifestCoreTargets {
+  return validateDecodedCoreTargets(parseCoreManifest(manifestInput), externalNodeInventoryInput);
+}
+
+/** The single-core integrity of manifest data already decoded or normalized. */
+export function validateDecodedCardManifestCoreIntegrity(
+  manifest: CardManifestData,
+  externalNodeInventoryInput: unknown = [],
+): CardManifestData {
+  assertAcyclic(validateDecodedCoreTargets(manifest, externalNodeInventoryInput).nodes);
+  return manifest;
+}
+
+/**
+ * The complete single-core integrity of CardManifest v2 data, with a frozen
+ * external package inventory whose dependency graph must be acyclic.
+ */
+export function validateCardManifestCoreIntegrity(
+  manifestInput: unknown,
+  externalNodeInventoryInput: unknown = [],
+): CardManifestData {
+  return validateDecodedCardManifestCoreIntegrity(parseCoreManifest(manifestInput), externalNodeInventoryInput);
+}
+
+/**
+ * The integrity of a published CardManifest envelope of any version, read as
+ * the single core. A shipped v1 manifest first passes the historical reader's
+ * integrity against its own components, exactly as published; its normalized
+ * single core then passes the single-core integrity. The envelope is never
+ * rewritten, so its bytes and hash stay its identity.
+ */
+export function validatePersistedCardManifestIntegrity(
+  envelopeInput: unknown,
+  externalNodeInventoryInput: unknown = [],
+): CardManifestData {
+  let envelope;
+  try {
+    envelope = decodePersistedCardManifest(envelopeInput);
+  } catch (error) {
+    throw new CardManifestCatalogIntegrityError('CardManifest is structurally invalid', { cause: error });
+  }
+  if (envelope.schemaVersion === 1) {
+    validateDecodedCardManifestCatalogIntegrity(envelope.data, externalNodeInventoryInput);
+  }
+  return validateDecodedCardManifestCoreIntegrity(normalizeCardManifest(envelope), externalNodeInventoryInput);
 }

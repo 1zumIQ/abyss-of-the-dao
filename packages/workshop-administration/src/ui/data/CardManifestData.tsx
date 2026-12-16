@@ -28,12 +28,12 @@ export function CardManifestData({
   return (
     <AdministrationPage
       actions={view === undefined ? undefined : <CardManifestVersionPicker view={view} />}
-      lead={translateCopy("administrationcardmanifestdata.checkPublishedCardManifestsComponentEntryRelationsAndContent")}
+      lead={translateCopy("administrationcardmanifestdata.checkPublishedCardManifestsEntryGroupsAndChecksums")}
       section="card-manifests"
       title={translateCopy("administrationcardmanifestdata.cardManifestChecks")}
     >
       <AdministrationDataState
-        loadingDescription={translateCopy("administrationcardmanifestdata.loadingCoreVersionsComponentRelationsAndChecksums")}
+        loadingDescription={translateCopy("administrationcardmanifestdata.loadingCoreVersionsEntryGroupsAndChecksums")}
         loadingTitle={translateCopy("administrationcardmanifestdata.loadingCardManifests")}
         returnTo={returnTo}
         state={state}

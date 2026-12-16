@@ -6,7 +6,7 @@ import {
 import { regexEntrySchemaV1 } from '@daoyuan/domain/entry-content/kind-content';
 import { prepareWorkshopDymodTavernProjection } from '@daoyuan/rules/tavern-projection';
 
-import { signedDocumentFacts, type RulesEntryKind } from './behavior';
+import { signedDocumentFacts, type RulesDraftEntry, type RulesEntryKind } from './behavior';
 
 export const regexRulesKind: RulesEntryKind<'regex'> = {
   parseContent: (content) => regexEntrySchemaV1.safeParse(content),
@@ -18,6 +18,8 @@ export const regexRulesKind: RulesEntryKind<'regex'> = {
       scope: ['content'],
     }] : [];
   },
+  // A patched result passed the published body schema, which an authored body shares.
+  patchedResultAsAddition: (content) => ({ type: 'regex', operation: 'add', content }) as RulesDraftEntry<'regex'>,
   signedDocument: {
     ...signedDocumentFacts(
       () => regexEntrySchemaV1,

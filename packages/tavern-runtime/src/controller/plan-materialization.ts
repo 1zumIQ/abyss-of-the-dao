@@ -5,7 +5,7 @@ import {
   parseWorkshopManagedEntryMarkerV1,
   workshopTavernPlanReleaseKeyV1,
   workshopTavernReleaseCoordinateKeyV1,
-  type WorkshopTavernApplyPlanV2,
+  type WorkshopTavernApplyPlan,
   type WorkshopTavernPlanReleaseV1,
   type WorkshopTavernObservedRegexV1,
 } from '@daoyuan/domain/tavern';
@@ -17,6 +17,7 @@ import type {
   WorkshopDymodVerifiedReleaseMaterial,
   WorkshopDymodVerifiedTransport,
 } from '@daoyuan/rules/transport/verifier';
+import type { WorkshopTavernInstallationLedger } from '../domain';
 import { matchesWorkshopTavernRegistryReleaseV1 } from '@daoyuan/rules/tavern-apply';
 
 import {
@@ -35,6 +36,7 @@ import {
   type ResolvedWorldbookEntry,
   type ResolvedRegexEntry,
   type ResolvedScriptEntry,
+  type PackageTargetReplacement,
   type MaterializedSourceRegexEntry,
   type MaterializedSourceScriptEntry,
   type MaterializedApplySource,
@@ -58,7 +60,7 @@ import {
 
 export function assertPlanClosure(
   prepared: CaptureRecord,
-  plan: WorkshopTavernApplyPlanV2,
+  plan: WorkshopTavernApplyPlan,
 ): void {
   if (plan.snapshotId !== prepared.snapshot.snapshotId || prepared.blocked) {
     throw new TypeError('Plan is stale or local ownership is ambiguous');
@@ -98,7 +100,7 @@ function indexManagedSourceEntries(capture: CaptureRecord) {
 }
 
 export function verifiedEvidenceLookup(
-  plan: WorkshopTavernApplyPlanV2,
+  plan: WorkshopTavernApplyPlan,
   verification: WorkshopDymodVerifiedTransport,
 ): ReadonlyMap<string, VerifiedEvidence> {
   if (!canonicalJsonEquals(plan.registry, verification.registry.identity)) {
@@ -161,15 +163,53 @@ export function verifiedEvidenceLookup(
   return result;
 }
 
-function componentSelectionIdentity(
-  selection: WorkshopTavernApplyPlanV2['source']['componentSelection'],
-) {
-  return selection === null
-    ? null
-    : {
-        coreVersion: selection.coreVersion,
-        selectedComponentIds: [...selection.selectedComponentIds],
-      };
+type PlanPatch = WorkshopTavernApplyPlan['target']['packages'][number]['patches'][number];
+
+function patchKey(patch: Readonly<{ entryId: string; kind: string; target: Readonly<{ packageId: string; entryId: string }> }>): string {
+  return `${patch.entryId}\u0000${patch.kind}\u0000${patch.target.packageId}\u0000${patch.target.entryId}`;
+}
+
+/** Whether two declaration lists name the same patches, in any order. */
+function samePatches(
+  left: readonly Parameters<typeof patchKey>[0][],
+  right: readonly Parameters<typeof patchKey>[0][],
+): boolean {
+  const keys = new Set(left.map(patchKey));
+  return keys.size === left.length && right.length === left.length && right.every((patch) => keys.has(patchKey(patch)));
+}
+
+/** The patches the captured Ledger records for one installed release. */
+function ledgerPatches(
+  ledger: WorkshopTavernInstallationLedger | undefined,
+  release: Readonly<{ packageId: string; version: string }>,
+): readonly PlanPatch[] {
+  return (ledger?.replacements ?? []).flatMap(({ target, kind, declarations }) => declarations
+    .filter(({ packageId, version }) => packageId === release.packageId && version === release.version)
+    .map(({ entryId }) => ({ entryId, kind, target })));
+}
+
+/**
+ * The plan's source replacements are exactly the captured Ledger's: the
+ * provider sets every target has, in their recorded merge order.
+ */
+function assertSourceReplacements(capture: CaptureRecord, plan: WorkshopTavernApplyPlan): void {
+  const recorded = (capture.managedWorldbook?.ledger.replacements ?? [])
+    .map(({ target, kind, ownerVersion, declarations }) => ({ target, kind, ownerVersion, declarations }));
+  const key = ({ target }: Readonly<{ target: Readonly<{ packageId: string; entryId: string }> }>) => (
+    `${target.packageId}\u0000${target.entryId}`
+  );
+  const sort = <Item extends Parameters<typeof key>[0]>(items: readonly Item[]) => [...items]
+    .sort((left, right) => (key(left) < key(right) ? -1 : key(left) > key(right) ? 1 : 0));
+  if (!canonicalJsonEquals(sort(recorded), sort(plan.source.replacements))) {
+    throw new TypeError('Plan source replacements do not match the captured ledger');
+  }
+  // A package with only patches has no physical entry to prove it present.
+  const sourceReleases = new Set(plan.source.packages.map(({ release }) => `${release.packageId}\u0000${release.version}`));
+  if (recorded.some(({ declarations }) => declarations.some(({ packageId, version }) => (
+    !sourceReleases.has(`${packageId}\u0000${version}`)
+  )))) {
+    throw new TypeError('Plan source omits an installed replacement provider');
+  }
 }
 
 function planIdentity(
@@ -190,15 +230,10 @@ function planIdentity(
 
 export function materializeApplySource(
   capture: CaptureRecord,
-  plan: WorkshopTavernApplyPlanV2,
+  plan: WorkshopTavernApplyPlan,
   evidence: ReadonlyMap<string, VerifiedEvidence>,
 ): MaterializedApplySource {
-  if (!canonicalJsonEquals(
-    componentSelectionIdentity(capture.managedWorldbook?.componentSelection ?? null),
-    componentSelectionIdentity(plan.source.componentSelection),
-  )) {
-    throw new TypeError('Plan source component selection is stale');
-  }
+  assertSourceReplacements(capture, plan);
   const currentPackages = new Map(
     capture.managedWorldbook?.ledger.packages.map((pkg) => [pkg.packageId, pkg])
       ?? [],
@@ -248,6 +283,7 @@ export function materializeApplySource(
       // scan below rejects a source that omits a present managed entry.
       if (
         !isWorkshopTavernEntryInventoryContainedV1(pkg.entries, installed.entries)
+        || !samePatches(pkg.patches, ledgerPatches(capture.managedWorldbook?.ledger, pkg.release))
       ) {
         throw new TypeError('Plan source does not match the captured ledger');
       }
@@ -273,6 +309,8 @@ export function materializeApplySource(
     const verified = evidence.get(workshopTavernPlanReleaseKeyV1(pkg.release));
     if (
       verified === undefined
+      // Matching content never proves that a provider is installed: only a Ledger does.
+      || pkg.patches.length > 0
       || !matchesWorkshopTavernRegistryReleaseV1(pkg.release, verified.release)
       || !isWorkshopTavernEntryInventoryContainedV1(
         pkg.entries,
@@ -366,7 +404,7 @@ export function materializeApplySource(
 
 export function assertWorldbookSourceCoverage(
   capture: CaptureRecord,
-  targetPackages: WorkshopTavernApplyPlanV2['target']['packages'],
+  targetPackages: WorkshopTavernApplyPlan['target']['packages'],
   worldbookEntries: readonly ResolvedWorldbookEntry[],
 ): void {
   // Identity metadata proves an installed entry only in the managed Worldbook,
@@ -421,11 +459,15 @@ export function assertWorldbookSourceCoverage(
 
 export function materializeApplyTarget(
   capture: CaptureRecord,
-  plan: WorkshopTavernApplyPlanV2,
+  plan: WorkshopTavernApplyPlan,
   source: MaterializedApplySource,
   evidence: ReadonlyMap<string, VerifiedEvidence>,
   createRegexId: () => string,
   createScriptId: () => string,
+  replacements: Readonly<{
+    packageTargets: ReadonlyMap<string, PackageTargetReplacement>;
+    records: WorkshopTavernInstallationLedger['replacements'];
+  }> = { packageTargets: new Map(), records: [] },
 ): MaterializedApplyTarget {
   const sourcePackages = new Map(source.packages.map((pkg) => (
     [workshopTavernPlanReleaseKeyV1({
@@ -475,6 +517,7 @@ export function materializeApplyTarget(
     occupiedScriptIds,
     createRegexId,
     createScriptId,
+    replacements: replacements.packageTargets,
     worldbookEntries,
     regexes,
     scripts,
@@ -498,6 +541,7 @@ export function materializeApplyTarget(
           verified.material.entries,
           pkg.entries,
         )
+        || !samePatches(verified.material.replacements, pkg.patches)
       )
     ) {
       throw new TypeError('Verified target release does not match the plan');
@@ -510,6 +554,7 @@ export function materializeApplyTarget(
       if (
         !isWorkshopTavernPlanReleaseExactV1(installed, pkg.release)
         || !isWorkshopTavernEntryInventoryExactV1(pkg.entries, installed.entries)
+        || !samePatches(pkg.patches, ledgerPatches(capture.managedWorldbook?.ledger, pkg.release))
       ) {
         throw new TypeError('Unverified target does not match the captured ledger');
       }
@@ -615,6 +660,7 @@ export function materializeApplyTarget(
     managedName: capture.managedWorldbook?.name
       ?? workshopTavernWorldbookName(capture.installationId),
     packages,
+    replacements: replacements.records,
     worldbookEntries: Object.freeze(worldbookEntries),
     regexes: Object.freeze(regexes),
     scripts: Object.freeze(scripts),

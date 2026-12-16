@@ -26,6 +26,7 @@ const worldbookRaw: ReviewSubmissionEntryRawTransport = {
   contentVersion: 2,
   entryId: 'entry_worldbook_1',
   type: 'worldbook',
+  operation: 'add',
   content: {
     displayName: '雪原世界书',
     worldbook: {
@@ -82,6 +83,7 @@ const regexRaw: ReviewSubmissionEntryRawTransport = {
   contentVersion: 2,
   entryId: 'entry_regex_1',
   type: 'regex',
+  operation: 'add',
   content: {
     id: '01890d57-0000-4000-8000-000000000001',
     scriptName: '修饰脚本',
@@ -103,6 +105,7 @@ const scriptRaw: ReviewSubmissionEntryRawTransport = {
   contentVersion: 2,
   entryId: 'entry_script_1',
   type: 'script',
+  operation: 'add',
   content: {
     name: '回合计数',
     enabled: false,
@@ -118,7 +121,38 @@ const invalidRaw: ReviewSubmissionEntryRawTransport = {
   contentVersion: 2,
   entryId: 'entry_invalid_1',
   type: 'worldbook',
+  operation: 'add',
   content: { unexpected: 'shape' },
+};
+
+type Json = Extract<ReviewSubmissionEntryRawTransport, { operation: 'add' }>['content'];
+
+const worldbookOriginal = (worldbookRaw as Extract<ReviewSubmissionEntryRawTransport, { operation: 'add' }>).content as {
+  displayName: string;
+  worldbook: { [key: string]: Json };
+  images: Json[];
+};
+
+/** A replacement of a built-in Worldbook entry that rewrites its content. */
+function replacementRaw(
+  effect: Extract<ReviewSubmissionEntryRawTransport, { operation: 'replace' }>['effect'],
+): ReviewSubmissionEntryRawTransport {
+  return {
+    contentVersion: 4,
+    entryId: 'entry_replacement_1',
+    type: 'worldbook',
+    operation: 'replace',
+    target: { packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.snow_field' },
+    patch: [{ op: 'replace', path: '/worldbook/content', value: '新的正文' }],
+    effect,
+  };
+}
+
+const patchedWorldbook = {
+  ...worldbookOriginal,
+  worldbook: { ...worldbookOriginal.worldbook, content: '新的正文' },
+  // The target keeps its published image; Review names it without loading it.
+  images: [{ url: 'https://assets.example.test/snow.webp', theme: '雪景', tags: [] }],
 };
 
 function entryDetail(raw: ReviewSubmissionEntryRawTransport): ReviewSubmissionModalDetail {
@@ -175,6 +209,64 @@ describe('ReviewSubmissionModal', () => {
     expect(screen.getByText(/"unexpected": "shape"/u)).toBeVisible();
     expect(screen.getByRole('link', { name: display('reviewentryview.openCompleteEntryJson') }))
       .toHaveAttribute('href', expect.stringContaining('/entries/entry_invalid_1'));
+  });
+
+  it('shows an in-place replacement by its target, effective changes and patched entry', () => {
+    render(modal({
+      detail: entryDetail(replacementRaw({
+        status: 'patched',
+        ownerVersion: '5.2.0',
+        original: { ...worldbookOriginal, images: [{ url: 'https://assets.example.test/snow.webp', theme: '雪景', tags: [] }] },
+        result: patchedWorldbook,
+      })),
+      title: 'entry_replacement_1',
+    }));
+
+    const dialog = screen.getByRole('dialog', { name: 'daoyuan.worldbook.snow_field' });
+    expect(within(dialog).getAllByText(t('reviewsubmissionmodal.inPlaceReplacement')).length).toBeGreaterThan(0);
+    expect(within(dialog).getByText('daoyuan.core')).toBeVisible();
+    expect(within(dialog).getByText('5.2.0')).toBeVisible();
+    // The one effective change, from the original to the patched text.
+    expect(within(dialog).getByText('/worldbook/content')).toBeVisible();
+    expect(within(dialog).getByLabelText(display('replacemententry.original'))).toHaveTextContent('正文内容');
+    expect(within(dialog).getByLabelText(display('replacemententry.patched'))).toHaveTextContent('新的正文');
+    // The patched entry in the Worldbook presentation; its published image is named, not fetched.
+    expect(within(dialog).getByRole('heading', { name: display('replacemententry.patchedEntry') })).toBeVisible();
+    expect(within(dialog).getByText('https://assets.example.test/snow.webp')).toBeVisible();
+    expect(dialog.querySelector('img[src^="https://"]')).toBeNull();
+  });
+
+  it('states an unavailable original and lists only the patch, never as the result', () => {
+    render(modal({ detail: entryDetail(replacementRaw({ status: 'original-unavailable' })) }));
+
+    const dialog = screen.getByRole('dialog', { name: 'daoyuan.worldbook.snow_field' });
+    expect(within(dialog).getByText(display('replacemententry.originalUnavailable'))).toBeVisible();
+    expect(within(dialog).getByText(display('replacemententry.unavailable'))).toBeVisible();
+    expect(within(dialog).queryByText(display('replacemententry.effectiveChanges'))).not.toBeInTheDocument();
+    expect(within(dialog).queryByText(display('replacemententry.patchedEntry'))).not.toBeInTheDocument();
+    expect(within(dialog).getByText(/"path": "\/worldbook\/content"/u)).toBeVisible();
+  });
+
+  it('explains a patch that does not apply to the original', () => {
+    render(modal({
+      detail: entryDetail(replacementRaw({
+        status: 'patch-invalid',
+        ownerVersion: '5.2.0',
+        original: worldbookOriginal,
+        failure: {
+          reason: 'operation-failed',
+          operationIndex: 0,
+          pointer: '/worldbook/content',
+          message: 'A test operation did not match its target',
+        },
+      })),
+    }));
+
+    const alert = within(screen.getByRole('dialog')).getByRole('alert');
+    expect(alert).toHaveTextContent(display('replacemententry.patchInvalid'));
+    expect(alert).toHaveTextContent('A test operation did not match its target');
+    expect(within(screen.getByRole('dialog')).queryByText(display('replacemententry.patchedEntry')))
+      .not.toBeInTheDocument();
   });
 
   it('keeps the loading dialog usable and lets a failed read be retried', () => {

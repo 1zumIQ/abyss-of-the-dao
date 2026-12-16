@@ -73,6 +73,75 @@ export const WORKSHOP_ENTRY_ORDERING_KEYS: readonly WorkshopEntryOrderingKey[] =
   [...new Set(Object.values(WORKSHOP_ENTRY_KIND_FACTS).map(({ orderingKey }) => orderingKey))],
 );
 
+/**
+ * An entry that adds a physical entry from its own content: every entry of an
+ * entry-content version without operations, and every `add` entry since.
+ */
+export type WorkshopAddedEntry<Entry> = Exclude<Entry, Readonly<{ operation: 'replace' }>>;
+
+/** An entry that patches an existing built-in or package entry in place. */
+export type WorkshopReplacementEntry<Entry> = Extract<Entry, Readonly<{ operation: 'replace' }>>;
+
+/**
+ * Whether an entry patches an existing entry. A replacement has no body, no
+ * switch, no local ID and no ordering slot of its own: those belong to its
+ * target. Code that reads a body takes additions; code that installs,
+ * reviews or counts entries handles both operations.
+ */
+export function isWorkshopReplacementEntry<Entry extends object>(
+  entry: Entry,
+): entry is WorkshopReplacementEntry<Entry> & Entry {
+  return (entry as Readonly<{ operation?: unknown }>).operation === 'replace';
+}
+
+/** `[entryId, entry]` pairs of the entries that add a physical entry, in key order. */
+export function workshopAddedEntries<Entry extends object>(
+  entries: Readonly<Record<string, Entry>>,
+): [string, WorkshopAddedEntry<Entry>][] {
+  return Object.entries(entries).filter(
+    (pair): pair is [string, WorkshopAddedEntry<Entry> & Entry] => !isWorkshopReplacementEntry(pair[1]),
+  );
+}
+
+/**
+ * `[entryId, entry]` pairs of the replacements, by binary entry ID: the order
+ * that breaks ties between the patches of one package.
+ */
+export function workshopReplacementEntries<Entry extends object>(
+  entries: Readonly<Record<string, Entry>>,
+): [string, WorkshopReplacementEntry<Entry>][] {
+  return Object.entries(entries)
+    .filter((pair): pair is [string, WorkshopReplacementEntry<Entry> & Entry] => isWorkshopReplacementEntry(pair[1]))
+    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
+}
+
+/**
+ * Script Review must cover the code that can run. A final literal assignment
+ * fixes that code for any admitted owner. An inherited or computed body
+ * requires an exact baseline so another version cannot supply different code.
+ */
+export function requiresExactReplacementOwner(entry: Readonly<{
+  type: WorkshopEntryKind;
+  patch: readonly Readonly<{ op: string; path: string; value?: unknown }>[];
+}>): boolean {
+  if (entry.type !== 'script') return false;
+  for (let index = entry.patch.length - 1; index >= 0; index--) {
+    const { op, path } = entry.patch[index]!;
+    if (op !== 'test' && (path === '' || path === '/content')) return op !== 'add' && op !== 'replace';
+  }
+  return true;
+}
+
+/** The fields that identify an entry of a kind and stay fixed under every patch. */
+export function workshopEntryIdentityPointers(kind: WorkshopEntryKind): readonly string[] {
+  return WORKSHOP_ENTRY_KIND_FACTS[kind].identityPointers;
+}
+
+/** The native switch of a kind's content that states the author default. */
+export function workshopEntryDefaultPointer(kind: WorkshopEntryKind): string {
+  return WORKSHOP_ENTRY_KIND_FACTS[kind].defaultPointer;
+}
+
 export function characterRequiresPoolInjection(content: Readonly<{
   worldbook: Readonly<{ enabled: boolean }>;
   injection?: Readonly<{ beautyRankings?: boolean; automaticEncounters?: boolean }>;
@@ -192,12 +261,24 @@ export function requireNativeWorkshopEntry<Entry extends Readonly<{ type: Worksh
 
 type ScriptSourceEntry = Readonly<{ type: 'script'; content: Readonly<{ content: string }> }>;
 
-/** Each script entry's authored code, sorted by entry ID, as Script Review analyses it. */
+/**
+ * Each script entry's code, sorted by entry ID, as Script Review analyses it.
+ * An added script contributes its authored code. A script replacement has no
+ * body of its own: what runs is its target after the patch, so the caller
+ * supplies that code through `replacementSource`, evaluated against the
+ * target's exact published original. Without it a replacement cannot be
+ * analysed and fails as an unmaterialized entry.
+ */
 export function workshopScriptEntrySources(
   entries: Readonly<Record<string, Readonly<{ type: Exclude<WorkshopEntryKind, 'script'> }> | ScriptSourceEntry>>,
+  replacementSource?: (entryId: string) => string,
 ): readonly Readonly<{ entryId: string; content: string }>[] {
   return Object.freeze(workshopScriptEntryIds(entries).map((entryId) => {
-    const entry = requireNativeWorkshopEntry(entries[entryId] as ScriptSourceEntry, 'Script source analysis');
+    const candidate = entries[entryId] as ScriptSourceEntry;
+    if (replacementSource !== undefined && isWorkshopReplacementEntry(candidate)) {
+      return Object.freeze({ entryId, content: replacementSource(entryId) });
+    }
+    const entry = requireNativeWorkshopEntry(candidate, 'Script source analysis');
     return Object.freeze({ entryId, content: entry.content.content });
   }));
 }

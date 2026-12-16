@@ -20,7 +20,11 @@ import {
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
-import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, type WorkshopEntryContentVersion } from '@daoyuan/domain/entry-content';
+import {
+  CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+  workshopEntryBodyVersion,
+  type WorkshopEntryContentVersion,
+} from '@daoyuan/domain/entry-content';
 
 import {
   storedValidationSnapshotDataSchema,
@@ -117,6 +121,7 @@ export function createValidValidationDraft(): MaterializedAuthoringDraftData {
     entries: {
       [validationTestIds.entryId]: {
         type: 'worldbook',
+        operation: 'add',
         content: {
           displayName: 'Snow',
           worldbook: validWorldbook(),
@@ -147,6 +152,7 @@ export function createValidScriptValidationDraft(): MaterializedAuthoringDraftDa
       ...draft.entries,
       [validationTestIds.scriptEntryId]: {
         type: 'script',
+        operation: 'add',
         content: {
           name: 'Round counter',
           enabled: true,
@@ -162,26 +168,45 @@ export function createValidScriptValidationDraft(): MaterializedAuthoringDraftDa
   });
 }
 
+/**
+ * The fixture card as a single core that owns the eight character-pool
+ * Regex, and the official DLC release that patches them in place.
+ */
 export function createValidTrustedCatalog(): TrustedCatalogSnapshotDataV2 {
+  const coreVersion = '5.2.0';
+  const poolRegexIds = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map(({ sourceEntryId }) => sourceEntryId);
   return trustedCatalogSnapshotDataSchemaV2.parse({
     cardManifests: [{
-      coreVersion: '5.2.0',
+      coreVersion,
       cardManifestHash: `sha256:${'c'.repeat(64)}`,
       components: [{
         id: 'daoyuan.core',
         required: true,
         dependencies: {},
         conflicts: {},
-        entries: [],
-      }, {
-        id: WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop,
-        required: false,
-        dependencies: { 'daoyuan.core': '^5.2.0' },
-        conflicts: {},
-        entries: [],
+        entries: poolRegexIds.map((entryId) => ({ entryId, kind: 'regex', defaultEnabled: true })),
       }],
     }],
-    packages: [],
+    packages: [{
+      availability: 'available',
+      id: WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId,
+      type: 'dlc',
+      releases: [{
+        availability: 'available',
+        version: coreVersion,
+        artifactSha256: 'e'.repeat(64),
+        blobIds: [],
+        dependencies: { 'daoyuan.core': coreVersion },
+        conflicts: {},
+        contentVersion: 4,
+        entries: poolRegexIds.map((entryId, index) => ({
+          entryId: `entry_01890d57-02d8-7cc1-98a1-12345678a0d${index}`,
+          kind: 'regex',
+          operation: 'replace',
+          target: { packageId: 'daoyuan.core', entryId },
+        })),
+      }],
+    }],
   });
 }
 
@@ -340,20 +365,29 @@ export function createTestEntryContentStore() {
 
 type TestEntryContentStore = ReturnType<typeof createTestEntryContentStore>;
 
-/** Moves every inline Regex/script entry into the store, keeping its metadata on a reference. */
-export function referenceTestEntries<Entry extends Readonly<{ type: string }>>(
+/**
+ * Moves every inline Regex/script addition into the store, keeping its
+ * metadata and operation on a reference. The resource is tagged with the
+ * carrier's body vocabulary, as stored resources are; replacements stay inline.
+ */
+export function referenceTestEntries<Entry extends Readonly<{ type: string; operation?: string }>>(
   entries: Readonly<Record<string, Entry>>,
   contentVersion: WorkshopEntryContentVersion,
   store: TestEntryContentStore,
 ): Record<string, unknown> {
   return Object.fromEntries(Object.entries(entries).map(([entryId, entry]): [string, unknown] => {
-    if (!isWorkshopEntryResourceKind(entry.type) || 'source' in entry) return [entryId, entry];
-    const resource = { contentVersion, ...entry } as unknown as WorkshopEntryResourceContent<WorkshopEntryResourceKind>;
+    if (!isWorkshopEntryResourceKind(entry.type) || 'source' in entry || !('content' in entry)) return [entryId, entry];
+    const resource = {
+      contentVersion: workshopEntryBodyVersion(contentVersion),
+      type: entry.type,
+      content: entry.content,
+    } as unknown as WorkshopEntryResourceContent<WorkshopEntryResourceKind>;
     const metadata = seedWorkshopEntryResourceMetadata(resource);
     const source = store.store(resource as unknown as EntryContentResourceV1);
+    const operation = entry.operation === undefined ? {} : { operation: entry.operation };
     return [entryId, entry.type === 'regex'
-      ? { type: entry.type, name: metadata.name, enabled: metadata.enabled, localId: metadata.localId, source }
-      : { type: entry.type, name: metadata.name, enabled: metadata.enabled, source }];
+      ? { type: entry.type, ...operation, name: metadata.name, enabled: metadata.enabled, localId: metadata.localId, source }
+      : { type: entry.type, ...operation, name: metadata.name, enabled: metadata.enabled, source }];
   }));
 }
 

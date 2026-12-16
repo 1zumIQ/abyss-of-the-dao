@@ -67,6 +67,7 @@ export default {
       'database.workshop.cleanup-outbox',
       'database.workshop.contract',
       'database.workshop.schema',
+      'domain.card-manifest',
       'effect-kit.ports',
       'effect-kit.run',
       'monitoring.tracing',

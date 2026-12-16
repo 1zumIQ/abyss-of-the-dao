@@ -18,8 +18,8 @@ import type { LocalPreviewUnifiedDiffViewModelV1 } from './unified-diff';
  * Everything here is locale-free; the UI names groups and items.
  */
 
-/** The four kinds of item the rail counts. Core components are the required ones. */
-export type ConfigurationItemTypeV1 = 'core' | 'component' | 'dlc' | 'mod';
+/** The three kinds of item the rail counts: the card's one core, DLC and MODs. */
+export type ConfigurationItemTypeV1 = 'core' | 'dlc' | 'mod';
 
 /**
  * One status per item, in priority order: needs action, changed, partly or not running, inactive, fine.
@@ -131,7 +131,7 @@ type ConfigurationGraphInput = Pick<LocalPreviewGraphViewModelV1, 'nodes' | 'edg
 const DEFAULT_MINIMUM_FOLDED_NODES = 16;
 const DEFAULT_HUB_MINIMUM_DEPENDENTS = 8;
 
-const TYPE_ORDER: Readonly<Record<ConfigurationItemTypeV1, number>> = { core: 0, component: 1, dlc: 2, mod: 3 };
+const TYPE_ORDER: Readonly<Record<ConfigurationItemTypeV1, number>> = { core: 0, dlc: 1, mod: 2 };
 
 function compareText(left: string, right: string): number {
   if (left < right) return -1;
@@ -139,8 +139,8 @@ function compareText(left: string, right: string): number {
   return 0;
 }
 
-export function configurationItemType(node: Pick<LocalPreviewGraphNodeViewModelV1, 'kind' | 'packageType' | 'required'>): ConfigurationItemTypeV1 {
-  if (node.kind === 'component') return node.required ? 'core' : 'component';
+export function configurationItemType(node: Pick<LocalPreviewGraphNodeViewModelV1, 'kind' | 'packageType'>): ConfigurationItemTypeV1 {
+  if (node.kind === 'core') return 'core';
   return node.packageType === 'mod' ? 'mod' : 'dlc';
 }
 
@@ -287,7 +287,7 @@ function emptyCounts(): { -readonly [Key in keyof ConfigurationGroupCountsV1]: n
   return { enabled: 0, mixed: 0, disabled: 0, unknown: 0, updates: 0, warnings: 0 };
 }
 
-/** The key a publisher facet groups by: the MOD's publisher ID, `official` for DLC, null for components. */
+/** The key a publisher facet groups by: the MOD's publisher ID, `official` for DLC, null for the core. */
 export function configurationPublisherKey(node: Pick<LocalPreviewGraphNodeViewModelV1, 'kind' | 'packageType' | 'ownerId'>): string | null {
   if (node.kind !== 'package') return null;
   if (node.packageType === 'dlc') return 'official';
@@ -591,7 +591,6 @@ export type ConfigurationCategoryIdV1 =
   | 'core'
   | 'dlc'
   | 'mod'
-  | 'component'
   | 'publisher'
   | 'requirement';
 
@@ -647,7 +646,7 @@ export function configurationCategories(
       category('changed', ids(configurationItemChanged), false),
       category('inactive', ids(configurationItemInactive), false),
     ],
-    byType: (['core', 'dlc', 'mod', 'component'] as const).map((type) => (
+    byType: (['core', 'dlc', 'mod'] as const).map((type) => (
       category(type, ids((node) => configurationItemType(node) === type), true)
     )),
     groupedBy: [

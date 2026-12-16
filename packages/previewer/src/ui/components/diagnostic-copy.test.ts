@@ -34,8 +34,14 @@ function actualState(): LocalPreviewActualStateV1 {
     coreVersion: '5.3.0',
     cardManifestHash: `sha256:${'e'.repeat(64)}`,
     closureStatus: 'complete',
-    availableComponents: [],
-    components: [],
+    core: {
+      kind: 'core',
+      id: 'daoyuan.core',
+      version: '5.3.0',
+      entries: [],
+      entryGroups: [],
+      diagnostics: [],
+    },
     packages: [{
       kind: 'package',
       id: UNKNOWN_PACKAGE_ID,
@@ -72,6 +78,7 @@ function registryIndex(): VerifiedPinnedRegistryIndexV1 {
       cardManifests: [{
         coreVersion: '5.3.0',
         components: [],
+        entries: [],
       }],
       packages: [],
     },
@@ -92,22 +99,12 @@ function relationProjection(
     resolution?: LocalPreviewProposalStateV1['resolution'];
   }> = {},
 ) {
-  const core = {
-    kind: 'component' as const,
-    id: 'daoyuan.core',
-    version: '5.3.0',
-    addressable: true,
-    required: true,
-    implementation: null,
-    entries: [],
-    diagnostics: [],
-  };
+  const unsupported = options.cardContext === 'unsupported-card';
   const actual = deepFreezeLocalPreviewValue({
     ...actualState(),
     cardContext: options.cardContext ?? 'exact',
-    coreVersion: options.cardContext === 'unsupported-card' ? null : '5.3.0',
-    availableComponents: [core],
-    components: [core],
+    coreVersion: unsupported ? null : '5.3.0',
+    core: unsupported ? null : actualState().core,
     packages: mods.map(({ id }) => ({ ...actualState().packages[0]!, id })),
   });
   const index = deepFreezeLocalPreviewValue({
@@ -116,7 +113,8 @@ function relationProjection(
       schemaVersion: 2,
       cardManifests: [{
         coreVersion: '5.3.0',
-        components: [{ id: core.id, displayName: 'Core', dependencies: {}, conflicts: {} }],
+        components: [],
+        entries: [],
       }],
       packages: mods.map((mod) => ({
         packageId: mod.id,
@@ -211,7 +209,7 @@ describe('diagnostic finding copy from projected relations', () => {
     for (const [index, mod] of mods.entries()) {
       expect(relations).toContainEqual(expect.stringMatching(new RegExp(`${mod.name} v1\\.0\\.0.*Core.*~5\\.${index + 4}\\.0.*v5\\.3\\.0`, 'u')));
     }
-    expect(relationsText(projection, 'zh')).toContainEqual(expect.stringMatching(/MOD 7 v1\.0\.0.*需要Core.*~5\.10\.0.*v5\.3\.0/u));
+    expect(relationsText(projection, 'zh')).toContainEqual(expect.stringMatching(/MOD 7 v1\.0\.0.*需要核心.*~5\.10\.0.*v5\.3\.0/u));
   });
 
   it('names independent and overlapping conflict pairs with both matching declaration directions', () => {
@@ -351,7 +349,7 @@ function overlayFixture(items: LocalPreviewDiagnosticOverlayViewModelV1['items']
     nodes: NODES,
     edges: [],
     unresolvedRelations: [],
-    componentChoices: [],
+    replacements: [],
     verdict: { status: 'verdict' as const, verdict: 'invalid' as const, reason: null, diagnosticCodes: [] },
   };
   return { overlay, graph };

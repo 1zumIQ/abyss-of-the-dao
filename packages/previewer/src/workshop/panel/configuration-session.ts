@@ -22,6 +22,7 @@ type ConfigurationSessionProps = Pick<
   | 'onResetAll'
   | 'onUndo'
   | 'overlay'
+  | 'restoreReplacementTargets'
   | 'revision'
   | 'setPackageIntent'
   | 'stats'
@@ -63,6 +64,7 @@ export function useConfigurationSession(
     onResetAll: () => void actions.resetChanges(),
     onUndo: () => void actions.undo(),
     overlay: projection.overlay,
+    restoreReplacementTargets: actions.restoreReplacementTargets,
     revision,
     setPackageIntent: actions.setPackageIntent,
     stats,

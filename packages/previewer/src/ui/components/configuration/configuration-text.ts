@@ -23,11 +23,7 @@ const STATUS_LABEL_PRIORITY = [
   'action-required',
   'conflicting',
   'will-uninstall',
-  'will-deactivate',
   'installation-prepared',
-  'activation-prepared',
-  'will-switch',
-  'switch-prepared',
   'will-change-version',
   'version-locked',
   'adjusted',
@@ -42,9 +38,7 @@ const STATUS_LABEL_PRIORITY = [
   'warning-coverage',
   'warning-version',
   'warning-unconfirmed',
-  'role-pool-current',
   'installed',
-  'activated',
 ] as const satisfies readonly LocalPreviewGraphNodeViewModelV1['statusLabels'][number][];
 
 export type ConfigurationStatusNode = Pick<
@@ -61,7 +55,7 @@ export type ConfigurationStatusNode = Pick<
 >;
 
 /**
- * An adjusted item the adjustments take out: "Will uninstall" or "Will deactivate". Its dot and status read muted,
+ * An adjusted item the adjustments take out: "Will uninstall". Its dot and status read muted,
  * as the boards draw an item on its way out, rather than in the adjusted gold.
  */
 export function configurationItemRemoving(node: Pick<ConfigurationStatusNode, 'membership'>, status: ConfigurationItemStatusV1): boolean {
@@ -94,7 +88,7 @@ export function configurationItemStatusText(
   if (status === 'changed') {
     if (installing) return t('status.install');
     if (node.membership.actual && !node.membership.proposed) {
-      return graphT(label === 'will-deactivate' ? 'graph.nodeStatus.will-deactivate' : 'graph.nodeStatus.will-uninstall');
+      return graphT('graph.nodeStatus.will-uninstall');
     }
     if (node.change === 'version-changed') {
       if (phone && node.hardPinned) return t('phone.status.locked');
@@ -212,7 +206,7 @@ export function configurationPublisherName(key: string, name: string | null, t: 
 
 /**
  * An item's ID as its identity line shows it: a package by the local name its author chose ("azure_cloud_sect"),
- * a component by its whole ID. Names may repeat across publishers, so the whole ID stays in the title.
+ * the core by its whole ID. Names may repeat across publishers, so the whole ID stays in the title.
  */
 export function configurationIdText(node: Pick<LocalPreviewGraphNodeViewModelV1, 'kind' | 'ownerId'>): string {
   return node.kind === 'package' ? workshopPackageLocalNameOf(node.ownerId) : node.ownerId;

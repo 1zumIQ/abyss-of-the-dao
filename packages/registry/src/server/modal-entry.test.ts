@@ -115,7 +115,7 @@ describe('Workshop modal entry projection', () => {
     expect(images[1]).not.toHaveProperty('width');
   });
 
-  it('fails closed for invalid, missing, and Regex entry targets', async () => {
+  it('fails closed for invalid, missing, Regex and replacement entry targets', async () => {
     const invalid = dependencies({ type: 'character', defaultEnabled: true, content: document });
     await expect(loadWorkshopModalEntryWithDependencies({
       packageId: 'not-a-package', version: '1.2.0', entryId,
@@ -131,6 +131,17 @@ describe('Workshop modal entry projection', () => {
     await expect(loadWorkshopModalEntryWithDependencies({
       packageId: 'dlc:daoyuan.cloud_guest', version: '1.2.0', entryId,
     }, regex.value)).resolves.toBeNull();
+
+    // A character replacement has no body of its own, so no ModalAsset.
+    const replacement = dependencies({
+      type: 'character',
+      operation: 'replace',
+      target: { packageId: 'dlc:daoyuan.cloud_host', entryId: 'entry_018f0000-0000-7000-8000-000000000009' },
+      patch: [{ op: 'replace', path: '/worldbook/content', value: 'patched' }],
+    });
+    await expect(loadWorkshopModalEntryWithDependencies({
+      packageId: 'dlc:daoyuan.cloud_guest', version: '1.2.0', entryId,
+    }, replacement.value)).resolves.toBeNull();
   });
 
   it('maps known package/release misses to 404 without hiding integrity failures', async () => {

@@ -20,6 +20,7 @@ import {
   projectTrustedPackage,
   WorkshopTrustedPackageCatalogIntegrityError,
   type WorkshopCatalogPackageRecord,
+  type WorkshopCatalogReleaseEntryRecord,
   type WorkshopCatalogReleaseRecord,
 } from './trusted-package-catalog';
 
@@ -39,7 +40,15 @@ type JsonDates<Row> = {
 };
 type ReleaseRow = Omit<WorkshopCatalogReleaseRecord, 'blobIds' | 'relations' | 'entries'>;
 type RelationRow = WorkshopCatalogReleaseRecord['relations'][number] & { releaseId: string };
-type EntryRow = WorkshopCatalogReleaseRecord['entries'][number] & { releaseId: string };
+type EntryRow = Readonly<{
+  releaseId: string;
+  entryId: string;
+  kind: WorkshopCatalogReleaseEntryRecord['kind'];
+  operation: WorkshopCatalogReleaseEntryRecord['operation'];
+  defaultEnabled: boolean | null;
+  targetOwnerId: string | null;
+  targetEntryId: string | null;
+}>;
 type AssetRow = Readonly<{ releaseId: string; blobId: string }>;
 
 function groupByRelease<Row extends Readonly<{ releaseId: string }>>(
@@ -52,6 +61,24 @@ function groupByRelease<Row extends Readonly<{ releaseId: string }>>(
     else grouped.set(row.releaseId, [row]);
   }
   return grouped;
+}
+
+/** The table's shape check makes each operation's own columns present. */
+function projectEntryRow(row: EntryRow): WorkshopCatalogReleaseEntryRecord {
+  const entryId = 'entry_' + row.entryId;
+  if (row.operation === 'replace') {
+    if (row.targetOwnerId === null || row.targetEntryId === null) {
+      throw new WorkshopTrustedPackageCatalogIntegrityError();
+    }
+    return {
+      entryId,
+      kind: row.kind,
+      operation: 'replace',
+      target: { packageId: row.targetOwnerId, entryId: row.targetEntryId },
+    };
+  }
+  if (row.defaultEnabled === null) throw new WorkshopTrustedPackageCatalogIntegrityError();
+  return { entryId, kind: row.kind, operation: 'add', defaultEnabled: row.defaultEnabled };
 }
 
 function aggregateRows<Row>(query: SQL): SQL<Row[]> {
@@ -92,10 +119,11 @@ const loadCatalog = Effect.fn('validation.load-catalog')(function* (
         limit ${WORKSHOP_TRUSTED_CATALOG_LIMITS.relations + 1}
       `),
       entries: aggregateRows<EntryRow>(sql`
-        select release_id as "releaseId", entry_id as "entryId", kind,
-          default_enabled as "defaultEnabled"
+        select release_id as "releaseId", entry_id as "entryId", kind, operation,
+          default_enabled as "defaultEnabled", target_owner_id as "targetOwnerId",
+          target_entry_id as "targetEntryId"
         from ${workshopPackageReleaseEntries}
-        order by release_id, order_group, ordinal
+        order by release_id, operation, order_group, ordinal, entry_id
         limit ${WORKSHOP_TRUSTED_CATALOG_LIMITS.entries + 1}
       `),
       assets: aggregateRows<AssetRow>(sql`
@@ -126,11 +154,7 @@ const loadCatalog = Effect.fn('validation.load-catalog')(function* (
           targetId: relation.targetId,
           versionRange: relation.versionRange,
         })),
-        entries: (entries.get(release.releaseId) ?? []).map((entry) => ({
-          entryId: 'entry_' + entry.entryId,
-          kind: entry.kind,
-          defaultEnabled: entry.defaultEnabled,
-        })),
+        entries: (entries.get(release.releaseId) ?? []).map(projectEntryRow),
       };
       const group = releasesByPackage.get(release.packageRecordId);
       if (group) group.push(projected);

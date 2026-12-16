@@ -70,7 +70,8 @@ import {
   dependencyDeclarationSchemaV1,
   resolutionNodeIdSchemaV1,
 } from '@daoyuan/domain/resolution/contracts';
-import { cardComponentIdSchema } from '@daoyuan/domain/card-manifest';
+import { DAOYUAN_CORE_ID, isHistoricalCardComponentId } from '@daoyuan/domain/resolution/historical-relations';
+import { workshopEntryPatchTargetSchema } from '@daoyuan/domain/entry-patch';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 
 import {
@@ -81,10 +82,11 @@ import { registryReleaseAvailabilitySchemaV1 } from '@daoyuan/domain/registry/sn
 export const WorkshopRegistryProtocolSchemaVersion = 1 as const;
 export const WorkshopRegistryPackageListResponseSchemaVersion = 1 as const;
 const WorkshopRegistryReleaseHistoryResponseSchemaVersion = 1 as const;
-const WorkshopRegistryExactReleaseResponseSchemaVersion = 3 as const;
-const WorkshopRegistryPackageDetailResponseSchemaVersion = 3 as const;
-const WorkshopRegistryReleaseEntriesResponseSchemaVersion = 3 as const;
-const WorkshopRegistryReleaseRelationsResponseSchemaVersion = 1 as const;
+const WorkshopRegistryExactReleaseResponseSchemaVersion = 4 as const;
+const WorkshopRegistryPackageDetailResponseSchemaVersion = 4 as const;
+const WorkshopRegistryReleaseEntriesResponseSchemaVersion = 4 as const;
+const WorkshopRegistryReleaseRelationsResponseSchemaVersion = 2 as const;
+const WorkshopRegistryTargetsResponseSchemaVersion = 2 as const;
 export const MAX_PACKAGE_LIST_PAGE_SIZE = 100;
 export const DEFAULT_PACKAGE_LIST_PAGE_SIZE = 30;
 export const MAX_REGISTRY_TARGETS_PAGE_SIZE = 50;
@@ -393,21 +395,43 @@ export const releaseHistoryResponseCodec = createCurrentVersionedEnvelopeCodec({
   dataSchema: publicReleaseHistorySchemaV1,
 });
 
-/** One release entry of the current entry-content version. */
-export const publicReleaseEntrySchema = z.object({
+/** A release entry that adds a physical entry, at its signed inventory slot. */
+export const publicReleaseAddedEntrySchema = z.object({
   entryId: entryIdSchema,
   kind: workshopEntryKindSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
+  operation: z.literal('add'),
   ordinal: z.number().int().nonnegative().max(DYMOD_MAX_ARCHIVE_ENTRIES - 1).safe(),
   defaultEnabled: z.boolean(),
 });
 
 /**
- * Release inventory order: the order groups of the entries' entry-content
- * version in turn, each group contiguous from ordinal 0.
+ * A release entry that patches an existing built-in or package entry in
+ * place. Its target keeps its own slot and native switch, so it has neither.
+ */
+export const publicReleaseReplacementEntrySchema = z.object({
+  entryId: entryIdSchema,
+  kind: workshopEntryKindSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
+  operation: z.literal('replace'),
+  target: workshopEntryPatchTargetSchema,
+});
+
+/** One release entry of the current entry-content version, by its operation. */
+export const publicReleaseEntrySchema = z.discriminatedUnion('operation', [
+  publicReleaseAddedEntrySchema,
+  publicReleaseReplacementEntrySchema,
+]);
+
+/**
+ * Release inventory order: the additions in the order groups of the entries'
+ * entry-content version in turn, each group contiguous from ordinal 0, then
+ * the replacements, which have no slot, by ascending binary entry ID.
  */
 function addPublicReleaseEntryOrderIssues(
   version: WorkshopEntryContentVersion,
-  entries: readonly Readonly<{ entryId: string; kind: WorkshopEntryKindAt<WorkshopEntryContentVersion>; ordinal: number }>[],
+  entries: readonly Readonly<{ entryId: string; kind: WorkshopEntryKindAt<WorkshopEntryContentVersion> } & (
+    | { operation: 'add'; ordinal: number }
+    | { operation: 'replace' }
+  )>[],
   context: z.RefinementCtx,
   message: string,
 ): void {
@@ -420,7 +444,18 @@ function addPublicReleaseEntryOrderIssues(
   );
   const nextOrdinal = new Map<string, number>();
   let currentGroup = 0;
+  let previousReplacementId: string | null = null;
   entries.forEach((entry, index) => {
+    if (entry.operation === 'replace') {
+      if (previousReplacementId !== null && compareBinaryText(previousReplacementId, entry.entryId) >= 0) {
+        context.addIssue({ code: 'custom', path: [index, 'entryId'], message });
+      }
+      previousReplacementId = entry.entryId;
+      return;
+    }
+    if (previousReplacementId !== null) {
+      context.addIssue({ code: 'custom', path: [index, 'operation'], message });
+    }
     const group = workshopEntryOrderGroup(entry.kind);
     const groupIndex = groups.indexOf(group);
     const ordinal = nextOrdinal.get(group) ?? 0;
@@ -436,9 +471,9 @@ function addPublicReleaseEntryOrderIssues(
   });
 }
 
-/** Release entries of one entry-content version, in its order-group order. */
-function publicReleaseEntriesSchemaAt(version: WorkshopEntryContentVersion) {
-  return z.array(publicReleaseEntrySchema.extend({ kind: workshopEntryKindSchemaAt(version) }))
+/** Release entries of the current entry-content version, in inventory order. */
+function publicReleaseEntriesSchemaAt(version: typeof CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION) {
+  return z.array(publicReleaseEntrySchema)
     .max(DYMOD_MAX_ARCHIVE_ENTRIES - 1)
     .superRefine((entries, context) => addPublicReleaseEntryOrderIssues(
       version,
@@ -532,6 +567,27 @@ function publicReleaseContentCountsSchemaAt(version: WorkshopEntryContentVersion
   });
 }
 
+/** More card components than any shipped card listed. */
+const MAX_PUBLIC_RELEASE_INELIGIBLE_COMPONENTS = 256;
+
+/**
+ * The card components a historical release declares a conflict with, by
+ * ascending binary ID. Such a release cannot be installed on any card: it
+ * stays listed with its signed relations and is never hidden or rewritten.
+ */
+export const publicReleaseIneligibleComponentIdsSchema = z.array(
+  resolutionNodeIdSchemaV1.refine(isHistoricalCardComponentId, 'Only a card component can make a release ineligible'),
+).max(MAX_PUBLIC_RELEASE_INELIGIBLE_COMPONENTS).superRefine((componentIds, context) => {
+  componentIds.forEach((componentId, index) => {
+    if (index === 0 || compareBinaryText(componentIds[index - 1], componentId) < 0) return;
+    context.addIssue({
+      code: 'custom',
+      path: [index],
+      message: 'Ineligible component IDs must be unique and ascending',
+    });
+  });
+});
+
 const publicReleaseRelationCountsSchema = z.object({
   dependencies: z.number().int().nonnegative().safe(),
   conflicts: z.number().int().nonnegative().safe(),
@@ -553,6 +609,7 @@ const publicReleaseOverviewSchema = z.object({
   contentVersion: z.literal(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
   contentCounts: publicReleaseContentCountsSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
   relationCounts: publicReleaseRelationCountsSchema,
+  ineligibleComponentIds: publicReleaseIneligibleComponentIdsSchema,
   hasReadme: z.boolean(),
   artifact: publicReleaseArtifactSchemaV1,
   publishedAt: z.iso.datetime({ offset: true }),
@@ -654,8 +711,26 @@ export const publicReleaseRelationItemSchemaV1 = z.object({
   range: semverRangeSchema,
 });
 
-const publicReleaseRelationPreviewItemsSchemaV1 = z.array(
-  publicReleaseRelationItemSchemaV1,
+/**
+ * A signed relation as declared, beside the node resolution reads it as when
+ * that differs: a historical card-component dependency names `daoyuan.core`
+ * or the official character-pool DLC. Every other relation, and every
+ * conflict, reads as declared (`null`).
+ */
+export const publicReleaseRelationProjectionItemSchema = publicReleaseRelationItemSchemaV1.extend({
+  interpretedTargetId: resolutionNodeIdSchemaV1.nullable(),
+}).superRefine((item, context) => {
+  if (item.interpretedTargetId === item.targetId) {
+    context.addIssue({
+      code: 'custom',
+      path: ['interpretedTargetId'],
+      message: 'An interpreted target is listed only when it differs from the declared one',
+    });
+  }
+});
+
+const publicReleaseRelationPreviewItemsSchema = z.array(
+  publicReleaseRelationProjectionItemSchema,
 ).max(MAX_PUBLIC_RELEASE_RELATION_PREVIEW_ITEMS).superRefine((items, context) => {
   addDuplicateIssues(
     items,
@@ -673,11 +748,12 @@ const publicReleaseRelationPreviewItemsSchemaV1 = z.array(
   });
 });
 
-export const publicReleaseRelationsProjectionSchemaV1 = z.object({
+export const publicReleaseRelationsProjectionSchema = z.object({
   ...publicReleasePartitionIdentityShapeV1,
   availability: registryReleaseAvailabilitySchemaV1,
-  dependencies: publicReleaseRelationPreviewItemsSchemaV1,
-  conflicts: publicReleaseRelationPreviewItemsSchemaV1,
+  dependencies: publicReleaseRelationPreviewItemsSchema,
+  conflicts: publicReleaseRelationPreviewItemsSchema,
+  ineligibleComponentIds: publicReleaseIneligibleComponentIdsSchema,
   truncated: z.boolean(),
   completeArtifactUrl: registryArtifactDownloadPathSchemaV1.nullable(),
 }).superRefine((projection, context) => {
@@ -691,7 +767,14 @@ export const publicReleaseRelationsProjectionSchemaV1 = z.object({
     });
   }
   const dependencyIds = new Set(projection.dependencies.map(({ targetId }) => targetId));
-  projection.conflicts.forEach(({ targetId }, index) => {
+  projection.conflicts.forEach(({ targetId, interpretedTargetId }, index) => {
+    if (interpretedTargetId !== null) {
+      context.addIssue({
+        code: 'custom',
+        path: ['conflicts', index, 'interpretedTargetId'],
+        message: 'A conflict reads as declared',
+      });
+    }
     if (!dependencyIds.has(targetId)) return;
     context.addIssue({
       code: 'custom',
@@ -714,7 +797,7 @@ export const publicReleaseRelationsProjectionSchemaV1 = z.object({
 
 export const releaseRelationsResponseCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: WorkshopRegistryReleaseRelationsResponseSchemaVersion,
-  dataSchema: publicReleaseRelationsProjectionSchemaV1,
+  dataSchema: publicReleaseRelationsProjectionSchema,
 });
 
 export const publicPackageDetailSchema = z.object({
@@ -795,7 +878,7 @@ const validateRegistryTargetProjection = (
     });
   }
 
-  if (target.targetId === 'daoyuan.core') {
+  if (target.targetId === DAOYUAN_CORE_ID) {
     if (target.knownCoreDependencyPath.length > 0) {
       context.addIssue({
         code: 'custom',
@@ -809,7 +892,7 @@ const validateRegistryTargetProjection = (
   if (
     target.knownCoreDependencyPath.length === 0
     || target.knownCoreDependencyPath[0]?.declaredById !== target.targetId
-    || target.knownCoreDependencyPath.at(-1)?.targetId !== 'daoyuan.core'
+    || target.knownCoreDependencyPath.at(-1)?.targetId !== DAOYUAN_CORE_ID
   ) {
     context.addIssue({
       code: 'custom',
@@ -840,15 +923,18 @@ const validateRegistryTargetProjection = (
   });
 };
 
-const cardComponentRegistryTargetSchemaV1 = z.object({
-  kind: z.literal('component'),
-  targetId: cardComponentIdSchema,
-  displayName: displayLabelSchema,
+/**
+ * The one card node a relation may name: `daoyuan.core`, at the exact card
+ * versions the Registry publishes. Card components are not targets.
+ */
+const coreRegistryTargetSchema = z.object({
+  kind: z.literal('core'),
+  targetId: z.literal(DAOYUAN_CORE_ID),
   ...registryTargetVersionProjectionShapeV1,
   knownCoreDependencyPath: registryTargetCoreDependencyPathSchemaV1,
 }).superRefine(validateRegistryTargetProjection);
 
-const packageRegistryTargetSchemaV1 = z.object({
+const packageRegistryTargetSchema = z.object({
   kind: z.literal('package'),
   targetId: packageIdSchemaV1,
   type: packageTypeSchemaV1,
@@ -877,13 +963,14 @@ const packageRegistryTargetSchemaV1 = z.object({
   }
 });
 
-export const registryTargetSchemaV1 = z.discriminatedUnion('kind', [
-  cardComponentRegistryTargetSchemaV1,
-  packageRegistryTargetSchemaV1,
+/** A relation target of the active model: the core or a package. */
+export const registryTargetSchema = z.discriminatedUnion('kind', [
+  coreRegistryTargetSchema,
+  packageRegistryTargetSchema,
 ]);
 
-export const registryTargetsResponseDataSchemaV1 = z.object({
-  targets: z.array(registryTargetSchemaV1)
+export const registryTargetsResponseDataSchema = z.object({
+  targets: z.array(registryTargetSchema)
     .max(MAX_REGISTRY_TARGETS_PAGE_SIZE)
     .superRefine((targets, context) => {
     addDuplicateIssues(
@@ -907,9 +994,10 @@ export const registryTargetsResponseDataSchemaV1 = z.object({
   nextCursor: opaqueRegistryCursorSchemaV1.nullable(),
 });
 
-export const registryTargetsResponseEnvelopeSchemaV1 = createEnvelopeSchema(
-  WorkshopRegistryProtocolSchemaVersion,
-  registryTargetsResponseDataSchemaV1,
+/** Targets v2 offer the core and packages; v1 offered card components. */
+export const registryTargetsResponseEnvelopeSchema = createEnvelopeSchema(
+  WorkshopRegistryTargetsResponseSchemaVersion,
+  registryTargetsResponseDataSchema,
 );
 
 export type PackageListQueryScopeV1 = z.infer<typeof packageListQueryScopeSchemaV1>;
@@ -918,8 +1006,8 @@ export type PublisherPackageListQueryV1 = z.infer<
   typeof publisherPackageListQueryCodec.currentSchema
 >;
 export type RegistryTargetsQueryV1 = z.infer<typeof registryTargetsQueryCodec.currentSchema>;
-export type RegistryTargetsResponseDataV1 = z.infer<
-  typeof registryTargetsResponseDataSchemaV1
+export type RegistryTargetsResponseData = z.infer<
+  typeof registryTargetsResponseDataSchema
 >;
 export type PublicPublisherSummaryV1 = z.infer<typeof publicPublisherSummarySchemaV1>;
 export type PublicPackageListItemV1 = z.infer<typeof publicPackageListItemSchemaV1>;
@@ -939,9 +1027,12 @@ export type PublicReleaseEntries = z.infer<
 export type PublicReleaseAssetsV1 = z.infer<
   typeof publicReleaseAssetsProjectionSchemaV1
 >;
-export type PublicReleaseRelationsV1 = z.infer<
-  typeof publicReleaseRelationsProjectionSchemaV1
+export type PublicReleaseRelations = z.infer<
+  typeof publicReleaseRelationsProjectionSchema
+>;
+export type PublicReleaseRelationProjectionItem = z.infer<
+  typeof publicReleaseRelationProjectionItemSchema
 >;
 export type PublicPackageDetail = z.infer<typeof publicPackageDetailSchema>;
 export type PublicPublisherDetailV1 = z.infer<typeof publicPublisherDetailSchemaV1>;
-export type RegistryTargetV1 = z.infer<typeof registryTargetSchemaV1>;
+export type RegistryTarget = z.infer<typeof registryTargetSchema>;

@@ -92,6 +92,7 @@ export function createReviewTestDraft(): AuthoringDraftData {
     entries: {
       [reviewTestIds.entryId]: {
         type: 'worldbook',
+        operation: 'add',
       content: {
         displayName: 'Snow',
         worldbook: validWorldbook(),

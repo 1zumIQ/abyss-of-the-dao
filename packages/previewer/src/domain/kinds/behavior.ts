@@ -7,8 +7,9 @@ import type {
   ScriptEntryV1,
   WorldbookEntryV1,
 } from '@daoyuan/domain/entry-content/kind-content';
+import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import type { ReleaseDocumentEntry } from '@daoyuan/domain/registry/release-document';
-import type { WorkshopTavernObservableEntryV2 } from '@daoyuan/domain/tavern';
+import type { WorkshopTavernObservableEntryV2, WorkshopTavernRegexV1 } from '@daoyuan/domain/tavern';
 import type { WorkshopTavernSignedMarkerEntryV1 } from '@daoyuan/rules/tavern-apply';
 
 import type { LocalJsonObject } from '@daoyuan/previewer/domain/bounded-json';
@@ -27,15 +28,35 @@ type PreviewerEntryBodies = Readonly<{
 
 export type PreviewerEntryBody<Kind extends WorkshopInstallableEntryKind> = PreviewerEntryBodies[Kind];
 
+/** A signed release entry that adds a body of the kind; a replacement owns none. */
 type PreviewerReleaseEntry<Kind extends WorkshopInstallableEntryKind> = Extract<
   ReleaseDocumentEntry,
-  { type: Kind }
+  { type: Kind; operation: 'add' }
 >;
 
 /** The release-controlled fields of one body; marker, identity and switch are excluded. */
 export type PreviewerControlledValue<Kind extends WorkshopInstallableEntryKind> = Readonly<
   Partial<PreviewerEntryBody<Kind>>
 >;
+
+/** A built-in entry of the exact card, as its kind reads the registered source. */
+export type PreviewerBuiltinEntry = Readonly<{
+  defaultEnabled: boolean;
+  sourceBinding: Readonly<{ sourceId: string | number; sourceName: string }>;
+  /** The normalized Tavern Regex a manifest registers for a Regex entry. */
+  tavernRegex?: WorkshopTavernRegexV1;
+}>;
+
+/**
+ * The captured record a built-in entry's binding located while its Tavern
+ * behavior still hashes to the published one: its observable behavior and
+ * the locator Tavern states for it.
+ */
+export type PreviewerBuiltinCapture = Readonly<{
+  identity: LocalEntryContentIdentityV1;
+  sourceId: string | number;
+  sourceName: string;
+}>;
 
 /** One controlled field of the bounded entry detail. */
 export type PreviewerContentField = Readonly<{
@@ -147,6 +168,22 @@ export type PreviewerEntryKind<Kind extends WorkshopInstallableEntryKind> = Read
    * proven only by a captured Ledger.
    */
   signedMarker?(definition: PreviewerReleaseEntry<Kind>): WorkshopTavernSignedMarkerEntryV1;
+  /**
+   * The kind's built-in entries as in-place replacement targets. `original`
+   * restores the exact published Entry Content from registered card source
+   * with the Rules inverse projection the Tavern host also uses, reading the
+   * captured record only while it still equals the published hash and keeps
+   * its registered locator; `matches` compares a captured record with
+   * expected content on controlled fields, never the switch. A kind without
+   * it has no built-in originals, so every patch to one blocks.
+   */
+  core?: Readonly<{
+    original(
+      entry: PreviewerBuiltinEntry,
+      exactCapture: PreviewerBuiltinCapture | null,
+    ): WorkshopEntryPatchJson | null;
+    matches(capture: LocalEntryContentIdentityV1, expected: WorkshopEntryPatchJson): boolean | null;
+  }>;
   /** Whether the Ledger's recorded metadata equals the signed entry, so a plan may omit evidence. */
   reusesLedgerMetadata(
     entry: Extract<CapturedLedgerEntry, { kind: Kind }>,

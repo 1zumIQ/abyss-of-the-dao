@@ -17,7 +17,11 @@ import type {
 } from '@daoyuan/editor/authoring/domain';
 import { withEntryRecursionDisabled } from '@daoyuan/editor/domain/entry-mutations';
 import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
-import { workshopEntryLabel, type WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
+import {
+  isWorkshopReplacementEntry,
+  workshopEntryLabel,
+  type WorkshopEntityEntryKind,
+} from '@daoyuan/domain/entry-content/facts';
 import {
   isWorkshopEntryResourceReference,
   type WorkshopEntryResourceReference,
@@ -49,8 +53,10 @@ import type { WorldbookFieldsHandle } from './kinds/EntryFields';
 import { editorEntryForm, editorResourceEntryForm, entryTypeLabel } from './kinds';
 import type { EditorEntityEntry } from './kinds/behavior';
 import { ResourceEntryFields, type ResourceReplacementOutcome } from './ResourceEntryFields';
+import { ReplacementEntryEditor, type ReplacementEntryEditorProps } from './ReplacementEntryEditor';
 
 export interface EntryEditorProps {
+  initialOwnerVersion?: string;
   assets: WorkshopAuthoringAssetsReadModelV1['assets'];
   closeAllRecursionPending?: boolean;
   editable: boolean;
@@ -73,9 +79,24 @@ type ResourceEntryReadModel = WorkshopAuthoringEntryReadModel & Readonly<{ entry
 /**
  * Regex/script entries are resource references: their content changes only by
  * replacing the resource, so they have metadata controls instead of field editors.
+ * A replacement edits the exact original of another owner's entry.
  */
 export const EntryEditor = memo(function EntryEditor(props: EntryEditorProps) {
   const { entry } = props.initial;
+  if (isWorkshopReplacementEntry(entry)) {
+    return (
+      <ReplacementEntryEditor
+        initialOwnerVersion={props.initialOwnerVersion}
+        assets={props.assets}
+        editable={props.editable}
+        initial={props.initial as ReplacementEntryEditorProps['initial']}
+        onDeleted={props.onDeleted}
+        onEntryCollectionMutationPendingChange={props.onEntryCollectionMutationPendingChange}
+        onUploadImage={props.onUploadImage}
+        variant={props.variant}
+      />
+    );
+  }
   if (isWorkshopEntryResourceReference(entry)) {
     return <ResourceEntryEditor {...props} initial={props.initial as ResourceEntryReadModel} />;
   }

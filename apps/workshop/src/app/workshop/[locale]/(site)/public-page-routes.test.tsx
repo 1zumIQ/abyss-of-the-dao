@@ -201,7 +201,7 @@ describe('Workshop public page metadata', () => {
     availability: 'available' as const,
     contentCounts: { openingPresets: 0, worldbook: 1, character: 0, regex: 0, script: 0, styles: 0, assets: 0 },
     relationCounts: { dependencies: 0, conflicts: 0 },
-    relations: { dependencies: [], conflicts: [], totalCount: 0, truncated: false },
+    relations: { dependencies: [], conflicts: [], ineligibleComponentIds: [], totalCount: 0, truncated: false },
     artifact: { sha256: 'a'.repeat(64), byteLength: 2_048, mediaType: DYMOD_ARTIFACT_MEDIA_TYPE },
   };
   const history = {

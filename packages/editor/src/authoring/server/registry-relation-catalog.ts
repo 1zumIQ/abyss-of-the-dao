@@ -1,8 +1,9 @@
 import 'server-only';
 
 import {
-  type WorkshopRegistryCardCatalogLoader,
-} from '@daoyuan/registry/server/card-catalog';
+  isActiveRelationTargetId,
+  DAOYUAN_CORE_ID,
+} from '@daoyuan/domain/resolution/historical-relations';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
@@ -21,20 +22,22 @@ export type WorkshopAuthoringRegistryRelationLookup<Transaction> = Readonly<{
   ) => Promise<readonly string[]>;
 }>;
 
+/**
+ * New relations name only `daoyuan.core`, which the exact registered card
+ * always supplies, and published packages. A card component is no relation
+ * target: an existing Draft that still names one must replace it with core or
+ * the official character-pool DLC before its relations save again.
+ */
 export function createWorkshopAuthoringRegistryRelationCatalog<Transaction>(
   lookup: WorkshopAuthoringRegistryRelationLookup<Transaction>,
-  loadCardCatalog: WorkshopRegistryCardCatalogLoader,
 ): WorkshopAuthoringRelationCatalog<Transaction> {
   return Object.freeze({
     areAvailableTargets(transaction, targetIds) {
       return runPromise(Effect.gen(function* () {
-        if (targetIds.length === 0) return true;
-        const cardCatalog = yield* awaitPort(loadCardCatalog());
-        const cardTargetIds = new Set(cardCatalog.flatMap(({ manifest }) => (
-          manifest.components.map(({ id }) => id)
-        )));
-        const packageTargetIds = [...new Set(targetIds)]
-          .filter((targetId) => !cardTargetIds.has(targetId))
+        const uniqueTargetIds = [...new Set(targetIds)];
+        if (!uniqueTargetIds.every(isActiveRelationTargetId)) return false;
+        const packageTargetIds = uniqueTargetIds
+          .filter((targetId) => targetId !== DAOYUAN_CORE_ID)
           .sort();
         if (packageTargetIds.length === 0) return true;
 

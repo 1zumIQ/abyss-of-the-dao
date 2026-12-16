@@ -1,7 +1,8 @@
-import { localCardSnapshot, manifestComponent } from '../../testing/card';
-import { tavernRegex, emptyTavernSnapshot } from '../../testing/tavern-snapshot';
+import { localCardSnapshot } from '../../testing/card';
+import { currentTavernSnapshot, tavernRegex, emptyTavernSnapshot } from '../../testing/tavern-snapshot';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import {
+  projectTavernOriginalToWorkshopEntryContent,
   projectWorkshopDymodRegexToTavernV1,
   projectWorkshopDymodWorldbookToTavernV1,
 } from '@daoyuan/rules/tavern-projection';
@@ -11,27 +12,25 @@ import { describe, expect, it } from 'vitest';
 import {
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
   formatWorkshopManagedEntryMarkerV1,
-  projectWorkshopTavernRegexObservableV1,
   workshopTavernFrameMessageCodec,
   type WorkshopTavernCapturedInstallationSummaryV1,
+  type WorkshopTavernCapturedInstallationSummaryV3,
   type WorkshopTavernInstallationSummaryV1,
   type WorkshopTavernRegexV1,
 } from '@daoyuan/domain/tavern';
 import {
-  workshopCharacterPoolFindRegex,
-  workshopCharacterPoolReplaceString,
-  workshopCharacterPoolSupersededReplaceStrings,
+  workshopCharacterPoolSlotPatch,
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
 } from '@daoyuan/domain/tavern/character-regex-contract';
+import { workshopReplacementContentSha256 } from '@daoyuan/domain/tavern/replacement-content';
 import {
   workshopTavernMarkerSourceVectorsV1,
   workshopTavernPreservedLedgerRegexVectorsV1,
   workshopTavernRegistryReleaseVectorsV1,
   workshopTavernUnrecordedLedgerRegexVectorsV1,
 } from '@daoyuan/rules/tavern-apply/vectors';
-import type {
-  CardManifestDataV1,
-} from '@daoyuan/domain/card-manifest';
+import type { CardManifestData } from '@daoyuan/domain/card-manifest';
+import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 
 import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 
@@ -55,10 +54,13 @@ import {
   createLocalSnapshotFromWorkshopTavern,
 } from '@daoyuan/previewer/domain/tavern-local-snapshot';
 import { evaluateLocalPreviewVerdictV1 } from '@daoyuan/previewer/domain/verdict';
+import { localPreviewReplacementTargetKey } from '@daoyuan/previewer/domain/replacements';
 import {
-  type LocalCardManifestBindingV1,
-  type LocalRegexImplementationGroupBindingV1,
-} from '@daoyuan/previewer/domain/card-manifest-binding';
+  refreshWorkshopPreviewReplacementView,
+  workshopPreviewCoreReplacementSource,
+  workshopPreviewInstalledReplacements,
+} from './runtime-replacements';
+import { type LocalCardManifestBindingV1 } from '@daoyuan/previewer/domain/card-manifest-binding';
 import {
   type HydratedReleaseDocumentClosureV1,
 } from '@daoyuan/previewer/domain/release-document-closure';
@@ -71,7 +73,15 @@ import {
   RegistryIndexSchemaVersion,
   type RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
-import { releaseDocumentWireSchemaV3 } from '@daoyuan/domain/registry/release-document';
+import {
+  decodeReleaseDocumentWire,
+  releaseDocumentWireSchemaV3,
+  type ReleaseDocumentEntry,
+} from '@daoyuan/domain/registry/release-document';
+import {
+  localPreviewInstallableAddedEntriesV1,
+  localPreviewInstallableAddedEntryV1,
+} from '@daoyuan/previewer/domain/release-entries';
 import {
   createWorkshopTavernApplyPlanDraft as createLogicalPlan,
   createWorkshopTavernApplyPlanResponse,
@@ -107,11 +117,6 @@ function createWorkshopTavernApplyPlanDraft(
   return createWorkshopTavernApplyPlanResponse(input, createLogicalPlan(input));
 }
 
-const SOURCE_COMPONENT_ID =
-  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.legacy;
-const TARGET_COMPONENT_ID =
-  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop;
-
 function regex(index: number, replaceString: string): WorkshopTavernRegexV1 {
   return tavernRegex({
     id: `01890d57-02d8-4cc1-98a1-${String(index + 1).padStart(12, '0')}`,
@@ -122,12 +127,14 @@ function regex(index: number, replaceString: string): WorkshopTavernRegexV1 {
   });
 }
 
-function regexContent(value: WorkshopTavernRegexV1) {
-  const observable = projectWorkshopTavernRegexObservableV1(value);
-  if (observable.kind !== 'regex') {
-    throw new TypeError('Expected Regex observable fixture');
-  }
-  return observable.content;
+/** A signed addition of a release fixture; a replacement owns no body. */
+function addedEntry(
+  release: Readonly<{ hydrated: Readonly<{ document: Readonly<{ entries: Readonly<Record<string, ReleaseDocumentEntry>> }> }> }>
+    | null
+    | undefined,
+  entryId: string,
+) {
+  return localPreviewInstallableAddedEntryV1(release?.hydrated.document.entries[entryId]);
 }
 
 function completeClosure(): HydratedReleaseDocumentClosureV1 {
@@ -197,27 +204,35 @@ function characterWorldbookSource() {
 }
 
 function releaseFixture(
-  document: ReturnType<typeof releaseDocumentWireSchemaV3.parse>,
+  wire: ReturnType<typeof releaseDocumentWireSchemaV3.parse>,
   documentSha256: string,
   pathSegment: string,
   publishedAt: string,
-  contentVersion: 1 | 2,
+  contentVersion: 1 | 2 | 4,
 ) {
-  const { id: packageId, version, displayName } = document.package;
-  const encoded = encodeRegistryCanonicalJson(releaseDocumentWireSchemaV3, document);
-  const entries = Object.entries(document.entries).map(([entryId, entry]) => ({
+  const { id: packageId, version, displayName } = wire.package;
+  const encoded = encodeRegistryCanonicalJson(releaseDocumentWireSchemaV3, wire);
+  // A hydrated document is read as current, as the Worker reads verified bytes.
+  const document = decodeReleaseDocumentWire(wire);
+  // A release installs its additions; a replacement owns no entry or switch.
+  const entries = localPreviewInstallableAddedEntriesV1(document.entries).map(([entryId, entry]) => ({
     entryId, kind: entry.type, defaultEnabled: entry.defaultEnabled,
   }));
-  const count = (kind: typeof entries[number]['kind']) => entries.filter(entry => entry.kind === kind).length;
+  const kinds = Object.values(document.entries).map(({ type }) => type);
+  const count = (kind: typeof kinds[number]) => kinds.filter((candidate) => candidate === kind).length;
   const exactRelease = {
-    packageId, packageType: 'dlc' as const, version, artifactSha256: document.artifact.sha256, entries,
+    packageId,
+    packageType: packageId.startsWith('mod:') ? 'mod' as const : 'dlc' as const,
+    version,
+    artifactSha256: document.artifact.sha256,
+    entries,
   };
   const hydrated = {
     packageId, version, availability: 'available' as const, document,
     canonicalByteLength: encoded.byteLength, canonicalBytes: encoded.bytes,
   };
   const indexPackage = {
-    packageId, type: 'dlc' as const, availability: 'available' as const, publisher: null,
+    packageId, type: exactRelease.packageType, availability: 'available' as const, publisher: null,
     releases: [{
       version, availability: 'available' as const, displayName, summary: document.summary, tags: document.tags,
       publishedAt, contentVersion, dependencies: document.dependencies, conflicts: document.conflicts,
@@ -457,7 +472,7 @@ function entityPackageContentState(
   release: ReturnType<typeof entityReleaseFixture>,
   content = 'Character fixture body',
 ): LocalPreviewPackageContentStateV1 {
-  const definition = release.hydrated.document.entries[CHARACTER_ENTRY_ID];
+  const definition = addedEntry(release, CHARACTER_ENTRY_ID);
   if (definition?.type !== 'worldbook' && definition?.type !== 'character') {
     throw new TypeError('Expected an entity ReleaseDocument entry');
   }
@@ -482,117 +497,65 @@ function entityPackageContentState(
   });
 }
 
+const CORE_VERSION = '5.2.0';
+const POOL_GROUP_ID = 'daoyuan.regex.character_pool';
+const POOL_SOURCE_ENTRY_IDS = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map(
+  ({ sourceEntryId }) => sourceEntryId,
+);
+
+/**
+ * The exact card as one core: its eight character-pool Regex are built-in
+ * entries with their registered Tavern Regex, browsed as one Entry Group.
+ */
 function fixture(
   addressable = true,
   installation: WorkshopTavernCapturedInstallationSummaryV1 | null = null,
-  observation:
-    | 'custom'
-    | 'custom-generated'
-    | 'mixed'
-    | 'source'
-    | 'generated'
-    | 'outdated'
-    | 'outdated-edited'
-    | 'outdated-upgraded' = 'custom',
+  observation: 'custom' | 'source' = 'custom',
   entityRelease: ReturnType<typeof entityReleaseFixture> | null = null,
 ) {
   const sourceRegexes = Array.from({ length: 8 }, (_, index) => (
     regex(index, `legacy-${index}`)
   ));
-  // An outdated card installed the generated form of an earlier Manifest; the
-  // current Manifest generates the reviewed form.
-  const outdated = observation === 'outdated' || observation === 'outdated-edited';
-  const targetRegexes = outdated || observation === 'outdated-upgraded'
-    ? sourceRegexes.map((source, index) => ({
-        ...source,
-        findRegex: workshopCharacterPoolFindRegex(
-          WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[index].slot,
-        ),
-        replaceString: workshopCharacterPoolReplaceString('5.2.0', index),
-      }))
-    : Array.from({ length: 8 }, (_, index) => (
-        regex(index, `workshop-${index}`)
-      ));
-  const currentRegexes = outdated
-    ? sourceRegexes.map((source, index) => ({
-        ...source,
-        ...(observation === 'outdated-edited' && index === 0
-          ? { trimStrings: ['edited'] }
-          : {}),
-        replaceString: workshopCharacterPoolSupersededReplaceStrings('5.2.0', index)[0]!,
-      }))
-    : observation === 'source'
+  const currentRegexes = observation === 'source'
     ? sourceRegexes
-    : observation === 'generated' || observation === 'outdated-upgraded'
-      ? targetRegexes
-      : observation === 'custom-generated'
-        ? targetRegexes.map((target, index) => (
-            index === 0 ? { ...target, replaceString: 'custom-0' } : target
-          ))
-      : observation === 'mixed'
-        ? sourceRegexes.map((source, index) => (
-            index % 2 === 0 ? source : targetRegexes[index]!
-          ))
-        : sourceRegexes.map((source, index) => (
-            index === 0 ? { ...source, replaceString: 'custom-0' } : source
-          ));
-  const sourceEntryIds = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map(
-    ({ sourceEntryId }) => sourceEntryId,
-  );
-  const targetEntryIds = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map(
-    ({ generatedEntryId }) => generatedEntryId,
-  );
-  const sourceEntries = sourceRegexes.map((tavernRegex, index) => ({
-    entryId: sourceEntryIds[index]!,
-    kind: 'regex' as const,
-    provenance: 'source-backed' as const,
-    defaultEnabled: false,
-    sourceBinding: {
-      sourceType: 'regex' as const,
-      sourceId: tavernRegex.id,
-      sourceName: tavernRegex.scriptName,
-      contentHash: `sha256:${String(index + 1).repeat(64)}`,
-    },
-    tavernRegex,
-  }));
-  const targetEntries = targetRegexes.map((tavernRegex, index) => ({
-    entryId: targetEntryIds[index]!,
-    kind: 'regex' as const,
-    provenance: 'build-generated' as const,
-    defaultEnabled: false,
-    derivedFromEntryId: sourceEntryIds[index]!,
-    tavernRegex,
-  }));
-  const manifest = {
-    coreVersion: '5.2.0',
+    : sourceRegexes.map((source, index) => (
+        index === 0 ? { ...source, replaceString: 'custom-0' } : source
+      ));
+  const manifest: CardManifestData = {
+    coreVersion: CORE_VERSION,
     source: {
       catalogVersion: 'v52',
       formalName: 'Pool plan fixture',
       aliases: [],
       contentHash: `sha256:${'b'.repeat(64)}`,
     },
-    components: [manifestComponent({
-      id: SOURCE_COMPONENT_ID,
-      displayName: 'Legacy character pools',
-      memberEntryIds: sourceEntryIds,
-      conflicts: { [TARGET_COMPONENT_ID]: '^5.2.0' },
-    }), manifestComponent({
-      id: TARGET_COMPONENT_ID,
-      displayName: 'Workshop character pools',
-      memberEntryIds: targetEntryIds,
-      conflicts: { [SOURCE_COMPONENT_ID]: '^5.2.0' },
-    })],
-    entries: [...sourceEntries, ...targetEntries],
-  } as CardManifestDataV1;
+    entries: sourceRegexes.map((tavernRegex, index) => ({
+      entryId: POOL_SOURCE_ENTRY_IDS[index]!,
+      kind: 'regex' as const,
+      provenance: 'source-backed' as const,
+      defaultEnabled: false,
+      sourceBinding: {
+        sourceType: 'regex' as const,
+        sourceId: tavernRegex.id,
+        sourceName: tavernRegex.scriptName,
+        contentHash: `sha256:${String(index + 1).repeat(64)}`,
+      },
+      tavernRegex,
+    })),
+    entryGroups: [{
+      id: POOL_GROUP_ID,
+      displayName: 'Character pools',
+      description: '',
+      memberEntryIds: [...POOL_SOURCE_ENTRY_IDS],
+    }],
+  };
   const installedEntityPackage = entityRelease === null
     ? undefined
     : installation?.packages.find(
         ({ packageId }) => packageId === entityRelease.exactRelease.packageId,
       );
   const installedEntityEntry = installedEntityPackage?.entries[0];
-  const entityDefinition = entityRelease?.hydrated.document.entries[
-    CHARACTER_ENTRY_ID
-  ];
+  const entityDefinition = addedEntry(entityRelease, CHARACTER_ENTRY_ID);
   if (
     entityRelease !== null
     && installation !== null
@@ -644,94 +607,7 @@ function fixture(
         }],
     regexes: capturedPoolRegexes(currentRegexes),
   });
-  const members = sourceEntryIds.map((sourceEntryId, index) => ({
-    sourceEntryId,
-    generatedEntryId: targetEntryIds[index]!,
-    sourceIndex: addressable || index > 0 ? index : null,
-    enabled: addressable || index > 0 ? currentRegexes[index]!.enabled : null,
-    currentContent: addressable || index > 0
-      ? regexContent(currentRegexes[index]!)
-      : null,
-    contentMatch: !addressable && index === 0
-      ? 'unavailable' as const
-      : outdated
-        ? observation === 'outdated-edited' && index === 0
-          ? 'modified' as const
-          : 'superseded' as const
-      : observation === 'source'
-        ? 'source' as const
-        : observation === 'generated' || observation === 'outdated-upgraded'
-          ? 'generated' as const
-          : observation === 'custom-generated'
-            ? index === 0 ? 'modified' as const : 'generated' as const
-          : observation === 'mixed'
-            ? index % 2 === 0 ? 'source' as const : 'generated' as const
-            : index === 0 ? 'modified' as const : 'source' as const,
-  })) as LocalRegexImplementationGroupBindingV1['members'];
-  const group: LocalRegexImplementationGroupBindingV1 = {
-    sourceComponentId: SOURCE_COMPONENT_ID,
-    generatedComponentId: TARGET_COMPONENT_ID,
-    observation: !addressable
-      ? { kind: 'unavailable' }
-      : observation === 'source'
-          ? { kind: 'reviewed', componentId: SOURCE_COMPONENT_ID }
-        : observation === 'generated'
-          || observation === 'outdated'
-          || observation === 'outdated-upgraded'
-          ? { kind: 'reviewed', componentId: TARGET_COMPONENT_ID }
-          : {
-              kind: 'custom',
-              componentId: observation === 'custom-generated'
-                || observation === 'outdated-edited'
-                ? TARGET_COMPONENT_ID
-                : SOURCE_COMPONENT_ID,
-            },
-    members,
-  };
-  const installedRole = !addressable
-    ? null
-    : observation === 'generated'
-      || observation === 'custom-generated'
-      || observation === 'outdated-upgraded'
-      || outdated
-      ? 'generated' as const
-      : 'source' as const;
-  const entries = installedRole === null
-    ? []
-    : sourceEntryIds.map((sourceEntryId, index) => ({
-        entryId: installedRole === 'source' ? sourceEntryId : targetEntryIds[index]!,
-        kind: 'regex' as const,
-        status: members[index]!.contentMatch === 'superseded'
-          ? 'outdated' as const
-          : members[index]!.contentMatch !== installedRole
-            ? 'modified' as const
-            : 'exact' as const,
-        sourceIndex: members[index]!.sourceIndex!,
-        enabled: currentRegexes[index]!.enabled,
-        implementation: {
-          sourceComponentId: SOURCE_COMPONENT_ID,
-          generatedComponentId: TARGET_COMPONENT_ID,
-          role: installedRole,
-          peerEntryId: installedRole === 'source'
-            ? targetEntryIds[index]!
-            : sourceEntryId,
-        },
-        diagnostics: members[index]!.contentMatch !== installedRole
-          && members[index]!.contentMatch !== 'superseded'
-          ? [{ code: 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED' as const }]
-          : [],
-      }));
-  const binding = {
-    status: 'exact',
-    coverage: snapshot.coverage,
-    coreVersion: manifest.coreVersion,
-    cardManifestHash: `sha256:${'c'.repeat(64)}`,
-    matchedNameKind: 'formal',
-    manifest,
-    entries,
-    regexImplementationGroups: [group],
-    diagnostics: [],
-  } as LocalCardManifestBindingV1;
+  const binding = poolBinding(snapshot, manifest, currentRegexes, addressable);
   const recognition: InstalledPackageRecognitionV1 =
     installedEntityPackage === undefined || installedEntityEntry === undefined
       ? { markerCount: 0, releases: [] }
@@ -774,31 +650,78 @@ function fixture(
     binding,
     closure,
     currentRegexes,
+    sourceRegexes,
     manifest,
     recognition,
     snapshot,
-    targetRegexes,
     actual,
   };
 }
 
-function actionPorts(targetComponentId: string = TARGET_COMPONENT_ID) {
+/** The exact binding of the pool card: each slot found at its capture index, unless unaddressable. */
+function poolBinding(
+  snapshot: LocalSnapshotV1,
+  manifest: CardManifestData,
+  currentRegexes: readonly WorkshopTavernRegexV1[],
+  addressable = true,
+  sourceRegexes: readonly WorkshopTavernRegexV1[] = manifest.entries.map((entry) => (
+    (entry as Readonly<{ tavernRegex?: WorkshopTavernRegexV1 }>).tavernRegex!
+  )),
+): LocalCardManifestBindingV1 {
+  return {
+    status: 'exact',
+    coverage: snapshot.coverage,
+    coreVersion: manifest.coreVersion,
+    cardManifestHash: `sha256:${'c'.repeat(64)}`,
+    matchedNameKind: 'formal',
+    manifest,
+    entries: POOL_SOURCE_ENTRY_IDS.map((entryId, index) => (
+      !addressable && index === 0
+        ? {
+            entryId,
+            kind: 'regex' as const,
+            status: 'unmatched' as const,
+            sourceIndex: null,
+            enabled: null,
+            diagnostics: [{ code: 'CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED' as const }],
+          }
+        : {
+            entryId,
+            kind: 'regex' as const,
+            status: canonicalJsonEquals(currentRegexes[index], sourceRegexes[index])
+              ? 'exact' as const
+              : 'modified' as const,
+            sourceIndex: index,
+            enabled: currentRegexes[index]!.enabled,
+            diagnostics: canonicalJsonEquals(currentRegexes[index], sourceRegexes[index])
+              ? []
+              : [{ code: 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED' as const }],
+          }
+    )),
+    diagnostics: [],
+  };
+}
+
+/** Resolver and release-default ports that select exactly the given releases. */
+function actionPorts(
+  releases: readonly ReturnType<typeof releaseFixture>['exactRelease'][] = [],
+  coreDefaults: readonly Readonly<{ entryId: string; defaultEnabled: boolean }>[] = [],
+) {
   return {
     resolver: {
       resolve: async () => ({
         status: 'resolved' as const,
-        components: [{
-          componentId: targetComponentId,
-          version: '5.2.0',
-        }],
-        packages: [],
+        packages: releases.map(({ packageId, packageType, version, artifactSha256 }) => ({
+          packageId, packageType, version, artifactSha256,
+        })),
         diagnosticCodes: [],
       }),
     },
     releaseDefaults: {
       hydrate: async () => ({
         status: 'complete' as const,
-        releases: [],
+        releases: [...releases],
+        coreDefaults: [...coreDefaults],
       }),
     },
   };
@@ -807,7 +730,7 @@ function actionPorts(targetComponentId: string = TARGET_COMPONENT_ID) {
 function planInput(
   input: Readonly<{
     snapshot: LocalSnapshotV1;
-    manifest: CardManifestDataV1;
+    manifest: CardManifestData;
     binding: LocalCardManifestBindingV1;
     recognition: InstalledPackageRecognitionV1;
     closure: HydratedReleaseDocumentClosureV1;
@@ -838,7 +761,7 @@ function planInput(
     index: {
       schemaVersion: RegistryIndexSchemaVersion,
       openingDirectory: null,
-      cardManifests: [input.manifest],
+      cardManifests: [],
       packages: [],
     },
     binding: input.binding,
@@ -857,63 +780,14 @@ async function entityPlanInput(
 ) {
   const release = entityReleaseFixture(kind, withScript);
   const input = fixture(true, installation, 'source', release);
-  const withTarget = await executeLocalPreviewProposalActionV1(
-    createLocalPreviewProposalStateV1(input.actual),
-    {
-      actionId: 'select-workshop-for-entity-package',
-      action: { kind: 'select-component', componentId: TARGET_COMPONENT_ID },
-      resolver: {
-        resolve: async () => ({
-          status: 'resolved' as const,
-          components: [{
-            componentId: TARGET_COMPONENT_ID,
-            version: '5.2.0',
-          }],
-          packages: installation === null ? [] : [{
-            packageId: CHARACTER_PACKAGE_ID,
-            packageType: 'dlc' as const,
-            version: CHARACTER_VERSION,
-            artifactSha256: CHARACTER_ARTIFACT_HASH,
-          }],
-          diagnosticCodes: [],
-        }),
-      },
-      releaseDefaults: {
-        hydrate: async () => ({
-          status: 'complete' as const,
-          releases: installation === null ? [] : [release.exactRelease],
-        }),
-      },
-    },
-  );
+  const baseline = createLocalPreviewProposalStateV1(input.actual);
   const proposal = installation === null
-    ? await executeLocalPreviewProposalActionV1(withTarget, {
+    ? await executeLocalPreviewProposalActionV1(baseline, {
         actionId: 'select-entity-release',
         action: { kind: 'select-exact-release', release: release.exactRelease },
-        resolver: {
-          resolve: async () => ({
-            status: 'resolved' as const,
-            components: [{
-              componentId: TARGET_COMPONENT_ID,
-              version: '5.2.0',
-            }],
-            packages: [{
-              packageId: CHARACTER_PACKAGE_ID,
-              packageType: 'dlc' as const,
-              version: CHARACTER_VERSION,
-              artifactSha256: CHARACTER_ARTIFACT_HASH,
-            }],
-            diagnosticCodes: [],
-          }),
-        },
-        releaseDefaults: {
-          hydrate: async () => ({
-            status: 'complete' as const,
-            releases: [release.exactRelease],
-          }),
-        },
+        ...actionPorts([release.exactRelease]),
       })
-    : withTarget;
+    : baseline;
   const closure: HydratedReleaseDocumentClosureV1 = {
     ...completeClosure(),
     releases: [release.hydrated],
@@ -977,10 +851,8 @@ function bodyPlanScenario(
 ) {
   const release = bodyReleaseFixture();
   const base = fixture(true, null, 'source');
-  const worldbookDefinition = release.hydrated.document.entries[
-    BODY_WORLDBOOK_ENTRY_ID
-  ];
-  const regexDefinition = release.hydrated.document.entries[BODY_REGEX_ENTRY_ID];
+  const worldbookDefinition = addedEntry(release, BODY_WORLDBOOK_ENTRY_ID);
+  const regexDefinition = addedEntry(release, BODY_REGEX_ENTRY_ID);
   if (
     worldbookDefinition?.type !== 'worldbook'
     || regexDefinition?.type !== 'regex'
@@ -1183,10 +1055,8 @@ function unmanagedMarkerSourceScenario(
 ) {
   const release = bodyReleaseFixture();
   const base = fixture(true, null, 'source');
-  const worldbookDefinition = release.hydrated.document.entries[
-    BODY_WORLDBOOK_ENTRY_ID
-  ];
-  const regexDefinition = release.hydrated.document.entries[BODY_REGEX_ENTRY_ID];
+  const worldbookDefinition = addedEntry(release, BODY_WORLDBOOK_ENTRY_ID);
+  const regexDefinition = addedEntry(release, BODY_REGEX_ENTRY_ID);
   if (
     worldbookDefinition?.type !== 'worldbook'
     || regexDefinition?.type !== 'regex'
@@ -1292,15 +1162,14 @@ function unmanagedMarkerSourceScenario(
 
 async function unmanagedRegexRemovalScenario() {
   const sourceRelease = bodyReleaseFixture();
-  const regexDefinition = sourceRelease.hydrated.document.entries[
-    BODY_REGEX_ENTRY_ID
-  ];
+  const regexDefinition = addedEntry(sourceRelease, BODY_REGEX_ENTRY_ID);
   if (regexDefinition?.type !== 'regex') {
     throw new TypeError('Expected Regex removal fixture');
   }
+  const { operation: _operation, ...regexWire } = regexDefinition;
   const document = releaseDocumentWireSchemaV3.parse({
     ...sourceRelease.hydrated.document,
-    entries: { [BODY_REGEX_ENTRY_ID]: regexDefinition },
+    entries: { [BODY_REGEX_ENTRY_ID]: regexWire },
     ordering: {
       ...sourceRelease.hydrated.document.ordering,
       worldbookOrder: [],
@@ -1358,7 +1227,7 @@ async function unmanagedRegexRemovalScenario() {
     {
       actionId: 'remove-unmanaged-regex-package',
       action: { kind: 'remove-package', packageId: BODY_PACKAGE_ID },
-      ...actionPorts(SOURCE_COMPONENT_ID),
+      ...actionPorts(),
     },
   );
   const input = planInput({
@@ -1380,78 +1249,305 @@ async function unmanagedRegexRemovalScenario() {
   };
 }
 
-describe('Workshop Tavern built-in Regex replacement plan', () => {
-  it('applies an unrelated package while leaving ambiguous optional entries and an unavailable Regex group untouched', async () => {
-    const release = entityReleaseFixture('worldbook');
-    const base = fixture(false, null, 'source', release);
-    if (base.binding.status !== 'exact') throw new TypeError('Expected exact fixture');
-    const componentId = 'daoyuan.optional_lore';
-    const entryId = 'daoyuan.worldbook.optional_lore';
-    const binding: LocalCardManifestBindingV1 = {
-      ...base.binding,
-      manifest: {
-        ...base.manifest,
-        components: [...base.manifest.components, manifestComponent({
-          id: componentId,
-          displayName: 'Optional lore',
-          memberEntryIds: [entryId],
-        })],
-        entries: [...base.manifest.entries, {
-          entryId,
-          kind: 'worldbook',
-          provenance: 'source-backed',
-          defaultEnabled: false,
-          sourceBinding: {
-            sourceType: 'worldbook',
-            sourceId: 42,
-            sourceName: 'Optional lore',
-            contentHash: `sha256:${'f'.repeat(64)}`,
-          },
-        }],
+const DLC_PACKAGE_ID = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId;
+const OWNER_PACKAGE_ID = 'dlc:daoyuan.replacement_owner_fixture';
+const OWNER_ENTRY_ID = 'entry_018f0000-0000-7000-8000-000000000701';
+const PROVIDER_B_PACKAGE_ID = 'dlc:daoyuan.replacement_provider_b';
+const PROVIDER_C_PACKAGE_ID = 'dlc:daoyuan.replacement_provider_c';
+
+function poolPatchEntryId(index: number): string {
+  return `entry_018f0000-0000-7000-8000-0000000006${String(index).padStart(2, '0')}`;
+}
+
+type ReplacementFixtureEntry = Readonly<{
+  entryId: string;
+  kind: 'regex' | 'worldbook';
+  target: Readonly<{ packageId: string; entryId: string }>;
+  patch: readonly unknown[];
+}>;
+
+/** A signed EC 4 release: optional Worldbook additions and in-place replacements. */
+function replacementReleaseFixture(input: Readonly<{
+  packageId: string;
+  version: string;
+  hash: string;
+  dependencies: Readonly<Record<string, string>>;
+  conflicts?: Readonly<Record<string, string>>;
+  additions?: Readonly<Record<string, unknown>>;
+  replacements: readonly ReplacementFixtureEntry[];
+}>) {
+  const name = input.packageId.slice(input.packageId.indexOf(':') + 1);
+  const wire = releaseDocumentWireSchemaV3.parse({
+    schemaVersion: 3,
+    contentVersion: 4,
+    openingPresets: {},
+    package: {
+      type: input.packageId.startsWith('mod:') ? 'mod' : 'dlc',
+      id: input.packageId,
+      name,
+      version: input.version,
+      displayName: `Fixture ${name}`,
+    },
+    summary: 'In-place replacement fixture',
+    tags: ['gameplay'],
+    artifact: {
+      sha256: input.hash.repeat(64).slice(0, 64),
+      byteLength: 1_024,
+      mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
+    },
+    dependencies: input.dependencies,
+    conflicts: input.conflicts ?? {},
+    entries: {
+      ...input.additions,
+      ...Object.fromEntries(input.replacements.map(({ entryId, kind, target, patch }) => [entryId, {
+        type: kind,
+        operation: 'replace',
+        target,
+        patch,
+      }])),
+    },
+    ordering: {
+      openingPresetOrder: [],
+      worldbookOrder: Object.keys(input.additions ?? {}),
+      regexOrder: [],
+      styleOrder: [],
+      scriptOrder: [],
+    },
+    readme: null,
+    styles: {},
+    assets: {},
+  });
+  return releaseFixture(
+    wire,
+    input.hash.repeat(64).slice(0, 64).replace(/^./u, 'e'),
+    name,
+    '2026-12-01T00:00:00.000Z',
+    4,
+  );
+}
+
+/** The official character-pool DLC of the fixture core: eight Regex patches, zero additions. */
+function characterPoolDlcFixture() {
+  return replacementReleaseFixture({
+    packageId: DLC_PACKAGE_ID,
+    version: CORE_VERSION,
+    hash: '7',
+    dependencies: { 'daoyuan.core': CORE_VERSION },
+    replacements: POOL_SOURCE_ENTRY_IDS.map((entryId, index) => ({
+      entryId: poolPatchEntryId(index),
+      kind: 'regex',
+      target: { packageId: 'daoyuan.core', entryId },
+      patch: [...workshopCharacterPoolSlotPatch(CORE_VERSION, index)],
+    })),
+  });
+}
+
+/** The reviewed body the DLC writes into one slot. */
+function poolSlotRegex(source: WorkshopTavernRegexV1, index: number): WorkshopTavernRegexV1 {
+  const [find, replace] = workshopCharacterPoolSlotPatch(CORE_VERSION, index);
+  return { ...source, findRegex: find.value, replaceString: replace.value };
+}
+
+function poolSlotExpected(source: WorkshopTavernRegexV1, index: number) {
+  const original = projectTavernOriginalToWorkshopEntryContent({ kind: 'regex', tavernRegex: source });
+  const [find, replace] = workshopCharacterPoolSlotPatch(CORE_VERSION, index);
+  return { original, expected: { ...(original as object), findRegex: find.value, replaceString: replace.value } };
+}
+
+function ledgerWithReplacements(
+  packages: readonly ReturnType<typeof replacementReleaseFixture>[],
+  replacements: WorkshopTavernCapturedInstallationSummaryV3['replacements'],
+): WorkshopTavernCapturedInstallationSummaryV3 {
+  return {
+    installationId: '01890d57-02d8-4cc1-98a1-123456789777',
+    revision: 2,
+    registry: { trustDomain: 'preview', generation: '1', indexSha256: 'a'.repeat(64) },
+    planHash: '6'.repeat(64),
+    packages: packages.map(({ hydrated, indexPackage }) => ({
+      packageId: hydrated.packageId,
+      displayName: hydrated.document.package.displayName,
+      installationOwnership: 'manual' as const,
+      version: hydrated.version,
+      artifactSha256: hydrated.document.artifact.sha256,
+      releaseDocumentSha256: indexPackage.releases[0]!.releaseDocument.sha256,
+      entries: [],
+    })),
+    replacements: [...replacements],
+  };
+}
+
+/**
+ * The pool card in a current Tavern capture: optionally with the DLC in its
+ * Ledger, and Regex slots carrying the given bodies.
+ */
+function poolScenario(options: Readonly<{
+  installedDlc?: boolean;
+  editFirstSlot?: boolean;
+  slots?: 'original' | 'reviewed';
+  /** The core version the Ledger records the slots' content was computed from. */
+  recordedCoreVersion?: string;
+}> = {}) {
+  const base = fixture(true, null, 'source');
+  const dlc = characterPoolDlcFixture();
+  const declarations = POOL_SOURCE_ENTRY_IDS.map((entryId, index) => ({
+    target: { packageId: 'daoyuan.core', entryId },
+    kind: 'regex' as const,
+    ownerVersion: options.recordedCoreVersion ?? CORE_VERSION,
+    declarations: [{ packageId: DLC_PACKAGE_ID, version: CORE_VERSION, entryId: poolPatchEntryId(index) }],
+  }));
+  const slots = (options.slots ?? (options.installedDlc ? 'reviewed' : 'original')) === 'reviewed'
+    ? base.sourceRegexes.map(poolSlotRegex)
+    : base.sourceRegexes;
+  const currentRegexes = options.editFirstSlot
+    ? slots.map((slot, index) => (index === 0 ? { ...slot, replaceString: 'locally edited' } : slot))
+    : slots;
+  const snapshot = createLocalSnapshotFromWorkshopTavern({
+    ...currentTavernSnapshot(),
+    snapshotId: 'snapshot_pool_replacement_plan',
+    cardName: base.manifest.source.formalName,
+    installation: options.installedDlc ? ledgerWithReplacements([dlc], declarations) : null,
+    regexes: capturedPoolRegexes(currentRegexes),
+  });
+  const binding = poolBinding(snapshot, base.manifest, currentRegexes, true, base.sourceRegexes);
+  const recognition: InstalledPackageRecognitionV1 = { markerCount: 0, releases: [] };
+  const closure: HydratedReleaseDocumentClosureV1 = {
+    ...completeClosure(),
+    releases: [dlc.hydrated],
+    usage: { releases: 1, releaseDocumentBytes: dlc.hydrated.canonicalBytes.byteLength, entries: 8 },
+  };
+  const core = workshopPreviewCoreReplacementSource(binding, snapshot);
+  const installed = workshopPreviewInstalledReplacements({ snapshot, core, closure });
+  const actual = createLocalPreviewActualStateV1({ snapshot, binding, recognition, closure, replacements: installed });
+  return { ...base, dlc, snapshot, binding, recognition, closure, core, installed, actual, currentRegexes };
+}
+
+type ProposalDraftInput = Extract<Parameters<typeof createWorkshopTavernApplyPlanDraft>[0], { mode: 'proposal' }>;
+
+/** Derives what the Worker derives after a commit: the replacement preview and its content hashes. */
+async function withReplacements(
+  input: ProposalDraftInput,
+  restores: readonly Readonly<{ packageId: string; entryId: string }>[] = [],
+) {
+  const core = workshopPreviewCoreReplacementSource(input.binding, input.snapshot);
+  const view = await refreshWorkshopPreviewReplacementView({
+    snapshot: input.snapshot,
+    binding: input.binding,
+    proposal: input.proposal,
+    evidenceClosure: input.evidenceClosure,
+    packageContent: input.packageContent,
+    packageIntents: new Map(),
+    replacements: {
+      core,
+      installed: workshopPreviewInstalledReplacements({
+        snapshot: input.snapshot,
+        core,
+        closure: input.evidenceClosure,
+      }),
+      restores: new Set(restores.map((target) => localPreviewReplacementTargetKey(target))),
+    },
+    previous: null,
+  });
+  return { input: { ...input, replacements: view.plan }, view };
+}
+
+function poolPlanInput(
+  scenario: ReturnType<typeof poolScenario>,
+  proposal: LocalPreviewProposalStateV1,
+  releases: readonly ReturnType<typeof replacementReleaseFixture>[] = [scenario.dlc],
+): ProposalDraftInput {
+  const input = planInput(scenario, proposal);
+  return {
+    ...input,
+    index: { ...input.index, packages: releases.map(({ indexPackage }) => indexPackage) } as RegistryIndex,
+    evidenceClosure: {
+      ...completeClosure(),
+      releases: releases.map(({ hydrated }) => hydrated),
+      usage: {
+        releases: releases.length,
+        releaseDocumentBytes: releases.reduce((sum, { hydrated }) => sum + hydrated.canonicalBytes.byteLength, 0),
+        entries: 8,
       },
-      entries: [...base.binding.entries, {
+    },
+  };
+}
+
+/** Mod A adds one Worldbook entry; providers B and C patch it in place. */
+function packageTargetReleases(patches: Readonly<{ b: readonly unknown[]; c: readonly unknown[] }>) {
+  const owner = replacementReleaseFixture({
+    packageId: OWNER_PACKAGE_ID,
+    version: '1.0.0',
+    hash: 'a1',
+    dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
+    additions: {
+      [OWNER_ENTRY_ID]: {
+        type: 'worldbook',
+        operation: 'add',
+        defaultEnabled: true,
+        content: { displayName: 'Owner Worldbook', worldbook: characterWorldbookSource(), images: [] },
+      },
+    },
+    replacements: [],
+  });
+  const provider = (packageId: string, hash: string, entryId: string, patch: readonly unknown[]) => (
+    replacementReleaseFixture({
+      packageId,
+      version: '1.0.0',
+      hash,
+      dependencies: { [OWNER_PACKAGE_ID]: '^1.0.0' },
+      replacements: [{
         entryId,
         kind: 'worldbook',
-        status: 'ambiguous',
-        sourceIndex: null,
-        enabled: null,
-        diagnostics: [{ code: 'CARD_MANIFEST_ENTRY_LOCATOR_AMBIGUOUS' }],
+        target: { packageId: OWNER_PACKAGE_ID, entryId: OWNER_ENTRY_ID },
+        patch,
       }],
-    };
-    const actual = createLocalPreviewActualStateV1({
-      ...base,
-      binding,
-    });
+    })
+  );
+  return {
+    owner,
+    b: provider(PROVIDER_B_PACKAGE_ID, 'b2', 'entry_018f0000-0000-7000-8000-000000000702', patches.b),
+    c: provider(PROVIDER_C_PACKAGE_ID, 'c3', 'entry_018f0000-0000-7000-8000-000000000703', patches.c),
+  };
+}
+
+async function packageTargetPlan(
+  order: readonly ('owner' | 'b' | 'c')[],
+  patches: Readonly<{ b: readonly unknown[]; c: readonly unknown[] }>,
+) {
+  const scenario = poolScenario({ slots: 'original' });
+  const releases = packageTargetReleases(patches);
+  const selected = order.map((key) => releases[key]);
+  const proposal = await executeLocalPreviewProposalActionV1(
+    createLocalPreviewProposalStateV1(scenario.actual),
+    {
+      actionId: `install-${order.join('-')}`,
+      action: {
+        kind: 'package-batch',
+        actions: selected.map(({ exactRelease }) => ({
+          kind: 'add-package' as const,
+          packageId: exactRelease.packageId,
+          packageType: exactRelease.packageType,
+        })),
+      },
+      ...actionPorts(selected.map(({ exactRelease }) => exactRelease)),
+    },
+  );
+  return withReplacements(poolPlanInput(scenario, proposal, selected));
+}
+
+describe('Workshop Tavern built-in switch plan', () => {
+  it('applies an unrelated package while leaving an unavailable built-in entry untouched', async () => {
+    const release = entityReleaseFixture('worldbook');
+    const base = fixture(false, null, 'source', release);
     const proposal = await executeLocalPreviewProposalActionV1(
-      createLocalPreviewProposalStateV1(actual),
+      createLocalPreviewProposalStateV1(base.actual),
       {
         actionId: 'install-with-unrelated-unavailable-builtins',
         action: { kind: 'select-exact-release', release: release.exactRelease },
-        resolver: {
-          resolve: async () => ({
-            status: 'resolved',
-            components: [],
-            packages: [{
-              packageId: CHARACTER_PACKAGE_ID,
-              packageType: 'dlc',
-              version: CHARACTER_VERSION,
-              artifactSha256: CHARACTER_ARTIFACT_HASH,
-            }],
-            diagnosticCodes: [],
-          }),
-        },
-        releaseDefaults: {
-          hydrate: async () => ({ status: 'complete', releases: [release.exactRelease] }),
-        },
+        ...actionPorts([release.exactRelease]),
       },
     );
 
-    expect(evaluateLocalPreviewVerdictV1({
-      state: proposal,
-      phase: 'complete',
-      closureComplete: true,
-    })).toMatchObject({ status: 'verdict', verdict: 'valid-with-warnings' });
-    const input = planInput({ ...base, binding, manifest: binding.manifest }, proposal);
+    const input = planInput(base, proposal);
     const result = createWorkshopTavernApplyPlanDraft({
       ...input,
       index: { ...input.index, packages: [release.indexPackage] } as RegistryIndex,
@@ -1463,440 +1559,381 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
     expect(result.plan.target.packages).toEqual([expect.objectContaining({
       release: expect.objectContaining({ packageId: CHARACTER_PACKAGE_ID }),
       entries: [expect.objectContaining({ entryId: CHARACTER_ENTRY_ID, enabled: true })],
+      patches: [],
     })]);
     expect(result.plan.source.cardRegexes).toEqual([]);
     expect(result.plan.target.cardRegexes).toEqual([]);
     expect(result.plan.source.primaryWorldbooks).toEqual([]);
     expect(result.plan.target.primaryWorldbooks).toEqual([]);
-
-    for (const required of [false, true]) {
-      const unavailableActual = createLocalPreviewActualStateV1({
-        ...base,
-        binding: {
-          ...binding,
-          manifest: {
-            ...binding.manifest,
-            components: binding.manifest.components.map((component) => (
-              component.id === componentId ? { ...component, required } : component
-            )),
-          },
-        },
-        snapshot: {
-          ...base.snapshot,
-          tavern: {
-            ...base.snapshot.tavern!,
-            componentSelection: {
-              kind: 'component-selection',
-              installationId: '01890d57-02d8-4cc1-98a1-123456789998',
-              revision: 1,
-              planHash: 'e'.repeat(64),
-              coreVersion: binding.coreVersion,
-              cardManifestHash: binding.cardManifestHash,
-              selectedComponentIds: required ? [] : [componentId],
-            },
-          },
-        },
-      });
-      const retainedProposal = createLocalPreviewProposalStateV1(unavailableActual);
-      expect(evaluateLocalPreviewVerdictV1({
-        state: retainedProposal,
-        phase: 'complete',
-        closureComplete: true,
-      })).toMatchObject({ status: 'verdict', verdict: 'invalid' });
-      expect(() => createWorkshopTavernApplyPlanDraft({ ...input, proposal: retainedProposal }))
-        .toThrow(expect.objectContaining({ reason: 'card-recognition-invalid' }));
-      const omitted = { ...retainedProposal, components: retainedProposal.components.filter(({ id }) => id !== componentId) };
-      expect(() => createWorkshopTavernApplyPlanDraft({ ...input, proposal: omitted }))
-        .toThrow(expect.objectContaining({ reason: 'card-recognition-invalid' }));
-    }
+    expect(result.plan.target.replacements).toEqual([]);
   });
 
-  it('rejects omission of an available Regex implementation instead of leaving it active', () => {
-    const input = fixture(true, null, 'source');
-    const baseline = createLocalPreviewProposalStateV1(input.actual);
-    expect(() => createWorkshopTavernApplyPlanDraft(planInput(input, {
-      ...baseline,
-      components: [],
-    }))).toThrow(expect.objectContaining({ reason: 'builtin-regex-change-invalid' }));
-  });
-
-  it('keeps one locally modified source carrier until Workshop is selected', async () => {
-    const input = fixture();
-    const baseline = createLocalPreviewProposalStateV1(input.actual);
-
-    expect(evaluateLocalPreviewVerdictV1({
-      state: baseline,
-      phase: 'complete',
-      closureComplete: true,
-    })).toMatchObject({
-      status: 'verdict',
-      verdict: 'valid-with-warnings',
-      diagnosticCodes: ['CARD_MANIFEST_ENTRY_CONTENT_MODIFIED'],
-    });
-    expect(baseline.components.filter(({ implementation }) => implementation != null))
-      .toEqual([expect.objectContaining({
-        id: SOURCE_COMPONENT_ID,
-        implementation: expect.objectContaining({
-          observation: { kind: 'custom', componentId: SOURCE_COMPONENT_ID },
-        }),
-      })]);
-    const proposal = await executeLocalPreviewProposalActionV1(baseline, {
-      actionId: 'replace-custom-character-pools',
-      action: { kind: 'select-component', componentId: TARGET_COMPONENT_ID },
-      ...actionPorts(),
-    });
-    expect(proposal.components.filter(({ implementation }) => implementation != null))
-      .toEqual([expect.objectContaining({ id: TARGET_COMPONENT_ID })]);
-
-    const plan = createWorkshopTavernApplyPlanDraft(
-      planInput(input, proposal),
-    ).plan;
-    expect(plan.source.cardRegexes).toHaveLength(8);
-    expect(plan.target.cardRegexes).toHaveLength(8);
-    expect(plan.source.cardRegexes.every(({ componentId }) => (
-      componentId === SOURCE_COMPONENT_ID
-    ))).toBe(true);
-    expect(plan.target.cardRegexes.every(({ componentId }) => (
-      componentId === TARGET_COMPONENT_ID
-    ))).toBe(true);
-    expect(plan.source.cardRegexes.map(({ content }) => content)).toEqual(
-      input.currentRegexes.map(regexContent),
-    );
-    expect(plan.target.cardRegexes.map(({ content }) => content)).toEqual(
-      input.targetRegexes.map(regexContent),
-    );
-  });
-
-  it.each([
-    ['custom', SOURCE_COMPONENT_ID, 'sourceEntryId'],
-    ['custom-generated', TARGET_COMPONENT_ID, 'generatedEntryId'],
-  ] as const)(
-    'preserves %s bodies for an enabled-only member change',
-    (observation, componentId, entryIdKey) => {
-      const input = fixture(true, null, observation);
-      const member = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[0];
-      const entryId = member[entryIdKey];
-      const initialEnabled = input.currentRegexes[0]!.enabled;
-      const proposal = applyLocalPreviewDirectSwitchActionV1(
-        createLocalPreviewProposalStateV1(input.actual),
-        {
-          actionId: 'toggle-custom-character-pool',
-          action: {
-            kind: 'set-entry-enabled',
-            owner: { kind: 'component', id: componentId },
-            entryId,
-            enabled: !initialEnabled,
-          },
-        },
-      );
-
-      const plan = createWorkshopTavernApplyPlanDraft(
-        planInput(input, proposal),
-      ).plan;
-      expect(plan.source.cardRegexes).toEqual([expect.objectContaining({
-        entryId,
-        enabled: initialEnabled,
-        content: regexContent(input.currentRegexes[0]!),
-        componentId: null,
-      })]);
-      expect(plan.target.cardRegexes).toEqual([expect.objectContaining({
-        entryId,
-        enabled: !initialEnabled,
-        content: regexContent(input.currentRegexes[0]!),
-        componentId: null,
-      })]);
-    },
-  );
-
-  it('keeps all mixed members in one reviewed replacement CAS', async () => {
-    const input = fixture(true, null, 'mixed');
-    const proposal = await executeLocalPreviewProposalActionV1(
-      createLocalPreviewProposalStateV1(input.actual),
-      {
-        actionId: 'replace-mixed-character-pools',
-        action: { kind: 'select-component', componentId: TARGET_COMPONENT_ID },
-        ...actionPorts(),
-      },
-    );
-
-    const plan = createWorkshopTavernApplyPlanDraft(
-      planInput(input, proposal),
-    ).plan;
-    expect(plan.source.cardRegexes).toHaveLength(8);
-    expect(plan.target.cardRegexes).toHaveLength(8);
-    expect(plan.source.cardRegexes.filter((source) => (
-      plan.target.cardRegexes.find(({ sourceId }) => sourceId === source.sourceId)
-        ?.content.replaceString === source.content.replaceString
-    ))).toHaveLength(4);
-  });
-
-  it.each([
-    ['source', TARGET_COMPONENT_ID, SOURCE_COMPONENT_ID],
-    ['generated', SOURCE_COMPONENT_ID, TARGET_COMPONENT_ID],
-  ] as const)(
-    'plans the reviewed %s implementation switch in the opposite direction',
-    async (selection, targetComponentId, sourceComponentId) => {
-      const input = fixture(true, null, selection);
-      const proposal = await executeLocalPreviewProposalActionV1(
-        createLocalPreviewProposalStateV1(input.actual),
-        {
-          actionId: `switch-reviewed-${selection}-implementation`,
-          action: { kind: 'select-component', componentId: targetComponentId },
-          ...actionPorts(targetComponentId),
-        },
-      );
-
-      const plan = createWorkshopTavernApplyPlanDraft(
-        planInput(input, proposal),
-      ).plan;
-      const source = plan.source.cardRegexes;
-      const target = plan.target.cardRegexes;
-
-      expect(source).toHaveLength(8);
-      expect(target).toHaveLength(8);
-      expect(source.every((entry) => (
-        entry.componentId === sourceComponentId
-        && entry.enabled === target.find(
-          ({ sourceId }) => sourceId === entry.sourceId,
-        )?.enabled
-      ))).toBe(true);
-      expect(target.every(({ componentId }) => (
-        componentId === targetComponentId
-      ))).toBe(true);
-      expect(source.map(({ enabled }) => enabled)).toEqual(
-        input.currentRegexes.map(({ enabled }) => enabled),
-      );
-      expect(target.map(({ enabled }) => enabled)).toEqual(
-        input.currentRegexes.map(({ enabled }) => enabled),
-      );
-      if (selection === 'source') {
-        expect(source.map(({ entryId }, index) => ({
-          sourceEntryId: entryId,
-          targetEntryId: target[index]?.entryId,
-        }))).toEqual(WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map(
-          ({ sourceEntryId, generatedEntryId }) => ({
-            sourceEntryId,
-            targetEntryId: generatedEntryId,
-          }),
-        ));
-        expect(source.map(({ sourceId }) => sourceId)).toEqual(
-          Array.from({ length: 8 }, (_, index) => `regex-source-${index + 1}`),
-        );
-        expect(source.map(({ content }) => content)).toEqual(
-          input.currentRegexes.map(regexContent),
-        );
-        expect(target.map(({ content }) => content)).toEqual(
-          input.targetRegexes.map(regexContent),
-        );
-      }
-    },
-  );
-
-  it.each(['source', 'generated'] as const)(
-    'plans a runtime switch for the selected %s implementation',
-    (selection) => {
-      const input = fixture(true, null, selection);
-      const componentId = selection === 'source'
-        ? SOURCE_COMPONENT_ID
-        : TARGET_COMPONENT_ID;
-      const member = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[0];
-      const entryId = selection === 'source'
-        ? member.sourceEntryId
-        : member.generatedEntryId;
-      const initialEnabled = input.currentRegexes[0]!.enabled;
-      const proposal = applyLocalPreviewDirectSwitchActionV1(
-        createLocalPreviewProposalStateV1(input.actual),
-        {
-          actionId: `toggle-installed-${selection}-implementation`,
-          action: {
-            kind: 'set-entry-enabled',
-            owner: { kind: 'component', id: componentId },
-            entryId,
-            enabled: !initialEnabled,
-          },
-        },
-      );
-
-      const plan = createWorkshopTavernApplyPlanDraft(
-        planInput(input, proposal),
-      ).plan;
-      expect(plan.source.cardRegexes).toEqual([expect.objectContaining({
-        entryId,
-        enabled: initialEnabled,
-        componentId: null,
-      })]);
-      expect(plan.target.cardRegexes).toEqual([expect.objectContaining({
-        entryId,
-        enabled: !initialEnabled,
-        componentId: null,
-      })]);
-    },
-  );
-
-  it('combines an implementation replacement and proposed runtime switches', async () => {
-    const input = fixture(true, null, 'source');
-    const installed = await executeLocalPreviewProposalActionV1(
-      createLocalPreviewProposalStateV1(input.actual),
-      {
-        actionId: 'install-workshop-before-runtime-switch',
-        action: { kind: 'select-component', componentId: TARGET_COMPONENT_ID },
-        ...actionPorts(),
-      },
-    );
-    const targetEntryId = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT
-      .members[0].generatedEntryId;
-    const targetEnabled = !input.currentRegexes[0]!.enabled;
-    const proposal = applyLocalPreviewDirectSwitchActionV1(installed, {
-      actionId: 'toggle-replacement-runtime-switch',
-      action: {
-        kind: 'set-entry-enabled',
-        owner: { kind: 'component', id: TARGET_COMPONENT_ID },
-        entryId: targetEntryId,
-        enabled: targetEnabled,
-      },
-    });
-
-    const plan = createWorkshopTavernApplyPlanDraft(
-      planInput(input, proposal),
-    ).plan;
-
-    expect(plan.source.cardRegexes).toHaveLength(8);
-    expect(plan.target.cardRegexes).toHaveLength(8);
-    expect(plan.source.cardRegexes[0]).toMatchObject({
-      componentId: SOURCE_COMPONENT_ID,
-    });
-    expect(plan.target.cardRegexes[0]).toMatchObject({
-      entryId: targetEntryId,
-      enabled: targetEnabled,
-      componentId: TARGET_COMPONENT_ID,
-    });
-  });
-
-  it('upgrades outdated reviewed Workshop bodies on an apply that keeps Workshop', () => {
-    const input = fixture(true, null, 'outdated');
-    const plan = createWorkshopTavernApplyPlanDraft(
-      planInput(input, createLocalPreviewProposalStateV1(input.actual)),
-    ).plan;
-    const generatedEntryIds = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map(
-      ({ generatedEntryId }) => generatedEntryId,
-    );
-
-    expect(plan.source.cardRegexes.map(({ entryId, componentId, enabled, content }) => ({
-      entryId, componentId, enabled, content,
-    }))).toEqual(input.currentRegexes.map((current, index) => ({
-      entryId: generatedEntryIds[index],
-      componentId: TARGET_COMPONENT_ID,
-      enabled: current.enabled,
-      content: regexContent(current),
-    })));
-    expect(plan.target.cardRegexes.map(({ entryId, componentId, enabled, content }) => ({
-      entryId, componentId, enabled, content,
-    }))).toEqual(input.targetRegexes.map((target, index) => ({
-      entryId: generatedEntryIds[index],
-      componentId: TARGET_COMPONENT_ID,
-      enabled: input.currentRegexes[index]!.enabled,
-      content: regexContent(target),
-    })));
-    // Only the frame version that admits the upgrade carries it.
-    expect(workshopTavernFrameMessageCodec.encode({
-      source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
-      channelId: 'channel_0123456789',
-      sessionNonce: 'session_0123456789',
-      actionId: 'action_prepare_upgrade',
-      type: 'prepare-apply',
-      plan,
-      registrySnapshot: { descriptorBytes: new Uint8Array([1]), indexBytes: new Uint8Array([2]) },
-      artifacts: [],
-    }).schemaVersion).toBe(2);
-  });
-
-  it('carries a proposed switch together with the upgrade of the same member', () => {
-    const input = fixture(true, null, 'outdated');
-    const member = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[0];
-    const initialEnabled = input.currentRegexes[0]!.enabled;
+  it('plans a built-in Regex switch alone, with its captured identity and no body', () => {
+    const input = fixture(true, null, 'custom');
     const proposal = applyLocalPreviewDirectSwitchActionV1(
       createLocalPreviewProposalStateV1(input.actual),
       {
-        actionId: 'toggle-outdated-character-pool',
+        actionId: 'enable-first-slot',
         action: {
           kind: 'set-entry-enabled',
-          owner: { kind: 'component', id: TARGET_COMPONENT_ID },
-          entryId: member.generatedEntryId,
-          enabled: !initialEnabled,
+          owner: { kind: 'core', id: 'daoyuan.core' },
+          entryId: POOL_SOURCE_ENTRY_IDS[1]!,
+          enabled: !input.currentRegexes[1]!.enabled,
         },
       },
     );
 
-    const plan = createWorkshopTavernApplyPlanDraft(planInput(input, proposal)).plan;
-    expect(plan.target.cardRegexes).toHaveLength(8);
-    expect(plan.target.cardRegexes[0]).toMatchObject({
-      entryId: member.generatedEntryId,
-      componentId: TARGET_COMPONENT_ID,
-      enabled: !initialEnabled,
-      content: regexContent(input.targetRegexes[0]!),
+    const { plan } = createWorkshopTavernApplyPlanDraft(planInput(input, proposal));
+    const state = {
+      sourceId: 'regex-source-2',
+      entryId: POOL_SOURCE_ENTRY_IDS[1],
+      sourceIdentity: {
+        id: input.currentRegexes[1]!.id,
+        scriptName: input.currentRegexes[1]!.scriptName,
+      },
+    };
+    expect(plan.source.cardRegexes).toEqual([{ ...state, enabled: input.currentRegexes[1]!.enabled }]);
+    expect(plan.target.cardRegexes).toEqual([{ ...state, enabled: !input.currentRegexes[1]!.enabled }]);
+    // A locally modified slot keeps its body: no switch plan carries one.
+    expect(JSON.stringify(plan)).not.toContain('custom-0');
+    expect(plan.target.replacements).toEqual([]);
+  });
+
+  it('rejects a switch on a built-in entry the capture cannot address', () => {
+    const input = fixture(false, null, 'source');
+    const baseline = createLocalPreviewProposalStateV1(input.actual);
+    const proposal = {
+      ...baseline,
+      core: {
+        ...baseline.core!,
+        entries: baseline.core!.entries.map((entry) => (
+          entry.entryId === POOL_SOURCE_ENTRY_IDS[0] ? { ...entry, enabled: true } : entry
+        )),
+      },
+    } as LocalPreviewProposalStateV1;
+    expect(() => createWorkshopTavernApplyPlanDraft(planInput(input, proposal)))
+      .toThrow(expect.objectContaining({ reason: 'card-recognition-invalid' }));
+  });
+});
+
+describe('Workshop Tavern in-place replacement plan', () => {
+  it('installs the eight-patch character-pool DLC with zero physical additions', async () => {
+    const scenario = poolScenario();
+    expect(scenario.dlc.exactRelease.entries).toEqual([]);
+    const proposal = await executeLocalPreviewProposalActionV1(
+      createLocalPreviewProposalStateV1(scenario.actual),
+      {
+        actionId: 'install-character-pool-dlc',
+        action: { kind: 'select-exact-release', release: scenario.dlc.exactRelease },
+        ...actionPorts([scenario.dlc.exactRelease]),
+      },
+    );
+    const { input, view } = await withReplacements(poolPlanInput(scenario, proposal));
+    expect(view.preview.proposed?.issues).toEqual([]);
+    // Every slot still holds its published original: a newly patched entry is never a local edit.
+    expect([...view.preview.observed.values()]).toEqual(Array(8).fill('expected'));
+
+    const result = createWorkshopTavernApplyPlanDraft(input);
+
+    expect(result.plan.target.packages).toEqual([{
+      release: expect.objectContaining({ packageId: DLC_PACKAGE_ID, version: CORE_VERSION }),
+      installationOwnership: 'manual',
+      contentVersion: 4,
+      entries: [],
+      patches: POOL_SOURCE_ENTRY_IDS.map((entryId, index) => ({
+        entryId: poolPatchEntryId(index),
+        kind: 'regex',
+        target: { packageId: 'daoyuan.core', entryId },
+      })),
+    }]);
+    const expected = await Promise.all(POOL_SOURCE_ENTRY_IDS.map(async (entryId, index) => {
+      const target = { packageId: 'daoyuan.core', entryId };
+      return {
+        target,
+        kind: 'regex',
+        ownerVersion: CORE_VERSION,
+        declarations: [{ packageId: DLC_PACKAGE_ID, version: CORE_VERSION, entryId: poolPatchEntryId(index) }],
+        contentSha256: await workshopReplacementContentSha256({
+          target,
+          kind: 'regex',
+          content: poolSlotExpected(scenario.sourceRegexes[index]!, index).expected,
+        }),
+        write: 'reconcile',
+      };
+    }));
+    expect(result.plan.target.replacements).toEqual(
+      [...expected].sort((left, right) => (left.target.entryId < right.target.entryId ? -1 : 1)),
+    );
+    expect(result.plan.source.replacements).toEqual([]);
+    expect(result.plan.target.cardRegexes).toEqual([]);
+    expect(result.plan.evidence).toEqual([expect.objectContaining({ packageId: DLC_PACKAGE_ID })]);
+    // The plan carries hashes, never the patched bodies.
+    expect(JSON.stringify(result.plan)).not.toContain('replaceString');
+  });
+
+  it('keeps an installed DLC in step without rewriting edits, and restores only on request', async () => {
+    const scenario = poolScenario({ installedDlc: true, editFirstSlot: true });
+    expect(scenario.actual.core?.entries.find(({ entryId }) => entryId === POOL_SOURCE_ENTRY_IDS[1]))
+      .toMatchObject({ bindingStatus: 'exact' });
+    const proposal = createLocalPreviewProposalStateV1(scenario.actual);
+    const first = { packageId: 'daoyuan.core', entryId: POOL_SOURCE_ENTRY_IDS[0]! };
+
+    const kept = await withReplacements(poolPlanInput(scenario, proposal));
+    expect(kept.view.preview.observed.get(localPreviewReplacementTargetKey(first))).toBe('differs');
+    expect([...kept.view.preview.observed.values()].filter((value) => value === 'expected')).toHaveLength(7);
+    const keptPlan = createWorkshopTavernApplyPlanDraft(kept.input).plan;
+    expect(keptPlan.source.packages).toEqual([expect.objectContaining({
+      release: expect.objectContaining({ packageId: DLC_PACKAGE_ID }),
+      entries: [],
+      patches: expect.arrayContaining([expect.objectContaining({ target: first })]),
+    })]);
+    expect(keptPlan.source.replacements).toHaveLength(8);
+    expect(keptPlan.target.replacements.map(({ write }) => write)).toEqual(Array(8).fill('reconcile'));
+
+    const restored = await withReplacements(poolPlanInput(scenario, proposal), [first]);
+    expect(restored.view.preview.restores).toEqual(new Set([localPreviewReplacementTargetKey(first)]));
+    const restoredPlan = createWorkshopTavernApplyPlanDraft(restored.input).plan;
+    expect(restoredPlan.target.replacements.find(({ target }) => target.entryId === first.entryId))
+      .toMatchObject({ write: 'restore' });
+    expect(restoredPlan.target.replacements.filter(({ write }) => write === 'restore')).toHaveLength(1);
+    expect(restoredPlan.target.replacements.map(({ contentSha256 }) => contentSha256))
+      .toEqual(keptPlan.target.replacements.map(({ contentSha256 }) => contentSha256));
+
+    // A restore of a slot that holds its expected content changes nothing.
+    const second = { packageId: 'daoyuan.core', entryId: POOL_SOURCE_ENTRY_IDS[1]! };
+    const ignored = await withReplacements(poolPlanInput(scenario, proposal), [second]);
+    expect(ignored.view.preview.restores.size).toBe(0);
+  });
+
+  it('names the recorded and the final core version when the card was replaced', async () => {
+    const scenario = poolScenario({ installedDlc: true, slots: 'original', recordedCoreVersion: '5.1.0' });
+    const proposal = await executeLocalPreviewProposalActionV1(
+      createLocalPreviewProposalStateV1(scenario.actual),
+      {
+        actionId: 'remove-character-pool-dlc-after-card-replacement',
+        action: { kind: 'remove-package', packageId: DLC_PACKAGE_ID },
+        ...actionPorts([]),
+      },
+    );
+    const { input } = await withReplacements(poolPlanInput(scenario, proposal));
+
+    const result = createWorkshopTavernApplyPlanDraft(input);
+
+    expect(result.plan.source.replacements.map(({ ownerVersion }) => ownerVersion)).toEqual(Array(8).fill('5.1.0'));
+    // The host recomputes each target from the final card's original and writes it.
+    expect(result.plan.target.replacements.map(({ ownerVersion, write }) => [ownerVersion, write]))
+      .toEqual(Array(8).fill([CORE_VERSION, 'reconcile']));
+  });
+
+  it('restores each original when the last provider leaves while the core stays', async () => {
+    const scenario = poolScenario({ installedDlc: true });
+    const proposal = await executeLocalPreviewProposalActionV1(
+      createLocalPreviewProposalStateV1(scenario.actual),
+      {
+        actionId: 'remove-character-pool-dlc',
+        action: { kind: 'remove-package', packageId: DLC_PACKAGE_ID },
+        ...actionPorts([]),
+      },
+    );
+    const { input } = await withReplacements(poolPlanInput(scenario, proposal));
+
+    const result = createWorkshopTavernApplyPlanDraft(input);
+
+    expect(result.plan.target.packages).toEqual([]);
+    expect(result.plan.target.replacements).toHaveLength(8);
+    for (const [index, replacement] of result.plan.target.replacements.entries()) {
+      const slot = (POOL_SOURCE_ENTRY_IDS as readonly string[]).indexOf(replacement.target.entryId);
+      expect(replacement).toEqual({
+        target: { packageId: 'daoyuan.core', entryId: POOL_SOURCE_ENTRY_IDS[slot] },
+        kind: 'regex',
+        ownerVersion: CORE_VERSION,
+        declarations: [],
+        contentSha256: await workshopReplacementContentSha256({
+          target: replacement.target,
+          kind: 'regex',
+          content: poolSlotExpected(scenario.sourceRegexes[slot]!, slot).original,
+        }),
+        write: 'reconcile',
+      });
+      expect(index).toBeLessThan(8);
+    }
+    // The leaving provider's signed release lets the host compare the source side.
+    expect(result.plan.evidence).toEqual([expect.objectContaining({ packageId: DLC_PACKAGE_ID })]);
+  });
+
+  it('lists no target whose owner package leaves with its providers', async () => {
+    const releases = packageTargetReleases({
+      b: [{ op: 'replace', path: '/worldbook/content', value: 'Patched by B' }],
+      c: [{ op: 'add', path: '/worldbook/keys/-', value: 'C' }],
+    });
+    const base = fixture(true, null, 'source');
+    const target = { packageId: OWNER_PACKAGE_ID, entryId: OWNER_ENTRY_ID };
+    const snapshot = createLocalSnapshotFromWorkshopTavern({
+      ...currentTavernSnapshot(),
+      snapshotId: 'snapshot_owner_removal',
+      cardName: base.manifest.source.formalName,
+      installation: ledgerWithReplacements([releases.b], [{
+        target,
+        kind: 'worldbook',
+        ownerVersion: '1.0.0',
+        declarations: [{
+          packageId: PROVIDER_B_PACKAGE_ID,
+          version: '1.0.0',
+          entryId: 'entry_018f0000-0000-7000-8000-000000000702',
+        }],
+      }]),
+      regexes: capturedPoolRegexes(base.currentRegexes),
+    });
+    const binding = poolBinding(snapshot, base.manifest, base.currentRegexes);
+    const recognition: InstalledPackageRecognitionV1 = { markerCount: 0, releases: [] };
+    const closure = { ...completeClosure(), releases: [releases.owner.hydrated, releases.b.hydrated] };
+    const actual = createLocalPreviewActualStateV1({ snapshot, binding, recognition, closure });
+    const proposal = await executeLocalPreviewProposalActionV1(
+      createLocalPreviewProposalStateV1(actual),
+      {
+        actionId: 'remove-provider',
+        action: { kind: 'remove-package', packageId: PROVIDER_B_PACKAGE_ID },
+        ...actionPorts([]),
+      },
+    );
+    const input = planInput({ ...base, snapshot, binding, recognition, closure }, proposal);
+    const { input: withHashes } = await withReplacements({
+      ...input,
+      index: { ...input.index, packages: [releases.owner.indexPackage, releases.b.indexPackage] } as RegistryIndex,
+      evidenceClosure: closure,
+    });
+
+    const result = createWorkshopTavernApplyPlanDraft(withHashes);
+
+    expect(result.plan.source.replacements).toEqual([expect.objectContaining({ target })]);
+    expect(result.plan.target.replacements).toEqual([]);
+  });
+
+  it('merges providers in load order and binary entry ID whatever order they were selected in', async () => {
+    const patches = {
+      b: [{ op: 'replace', path: '/worldbook/content', value: 'Patched by B' }],
+      c: [{ op: 'add', path: '/worldbook/keys/-', value: 'C' }],
+    };
+    const forward = await packageTargetPlan(['owner', 'b', 'c'], patches);
+    const backward = await packageTargetPlan(['c', 'b', 'owner'], patches);
+
+    const left = createWorkshopTavernApplyPlanDraft(forward.input).plan;
+    const right = createWorkshopTavernApplyPlanDraft(backward.input).plan;
+
+    expect(left.target.replacements).toEqual([{
+      target: { packageId: OWNER_PACKAGE_ID, entryId: OWNER_ENTRY_ID },
+      kind: 'worldbook',
+      ownerVersion: '1.0.0',
+      declarations: [
+        { packageId: PROVIDER_B_PACKAGE_ID, version: '1.0.0', entryId: 'entry_018f0000-0000-7000-8000-000000000702' },
+        { packageId: PROVIDER_C_PACKAGE_ID, version: '1.0.0', entryId: 'entry_018f0000-0000-7000-8000-000000000703' },
+      ],
+      contentSha256: expect.stringMatching(/^[0-9a-f]{64}$/u),
+      write: 'reconcile',
+    }]);
+    expect(right.target.replacements).toEqual(left.target.replacements);
+    // Providers and the package owner all travel as signed evidence.
+    expect(left.evidence.map(({ packageId }) => packageId).sort()).toEqual(
+      [OWNER_PACKAGE_ID, PROVIDER_B_PACKAGE_ID, PROVIDER_C_PACKAGE_ID].sort(),
+    );
+    const merged = forward.view.preview.proposed?.targets[0]?.expected as unknown as Readonly<{
+      worldbook: Readonly<{ content: string; keys: readonly string[] }>;
+    }>;
+    expect(merged.worldbook.content).toBe('Patched by B');
+    expect(merged.worldbook.keys).toEqual(['DaoYuan', 'C']);
+  });
+
+  it('blocks the plan before any write when two providers set one field differently', async () => {
+    const conflicting = await packageTargetPlan(['owner', 'b', 'c'], {
+      b: [{ op: 'replace', path: '/worldbook/content', value: 'Patched by B' }],
+      c: [{ op: 'replace', path: '/worldbook/content', value: 'Patched by C' }],
+    });
+    expect(conflicting.view.preview.proposed?.targets[0]).toMatchObject({
+      status: 'conflict',
+      conflicts: [expect.objectContaining({ pointer: '/worldbook/content' })],
+    });
+    expect(conflicting.view.plan.contentSha256.size).toBe(0);
+    const failure = rejection(() => createWorkshopTavernApplyPlanDraft(conflicting.input));
+    expect(failure).toMatchObject({
+      reason: 'replacement-plan-invalid',
+      subject: { packageId: OWNER_PACKAGE_ID, entryId: OWNER_ENTRY_ID },
     });
   });
 
-  it('leaves a user-edited body untouched while upgrading its outdated peers', () => {
-    const input = fixture(true, null, 'outdated-edited');
-    const plan = createWorkshopTavernApplyPlanDraft(
-      planInput(input, createLocalPreviewProposalStateV1(input.actual)),
-    ).plan;
-
-    expect(plan.source.cardRegexes.map(({ sourceId }) => sourceId)).toEqual(
-      Array.from({ length: 7 }, (_, index) => `regex-source-${index + 2}`),
-    );
-    expect(plan.target.cardRegexes.map(({ content }) => content)).toEqual(
-      input.targetRegexes.slice(1).map(regexContent),
-    );
-  });
-
-  it.each(['outdated-upgraded', 'source'] as const)(
-    'plans no Regex write for %s bodies without a proposed change',
-    (observation) => {
-      const input = fixture(true, null, observation);
-      const plan = createWorkshopTavernApplyPlanDraft(
-        planInput(input, createLocalPreviewProposalStateV1(input.actual)),
-      ).plan;
-
-      expect(plan.source.cardRegexes).toEqual([]);
-      expect(plan.target.cardRegexes).toEqual([]);
-    },
-  );
-
-  it('switches outdated Workshop bodies to the authored Legacy bodies, never to an upgrade', async () => {
-    const input = fixture(true, null, 'outdated');
+  it('rejects a listed replacement whose expected content was not hashed after the commit', async () => {
+    const scenario = poolScenario();
     const proposal = await executeLocalPreviewProposalActionV1(
-      createLocalPreviewProposalStateV1(input.actual),
+      createLocalPreviewProposalStateV1(scenario.actual),
       {
-        actionId: 'switch-outdated-to-legacy',
-        action: { kind: 'select-component', componentId: SOURCE_COMPONENT_ID },
-        ...actionPorts(SOURCE_COMPONENT_ID),
+        actionId: 'install-character-pool-dlc-unhashed',
+        action: { kind: 'select-exact-release', release: scenario.dlc.exactRelease },
+        ...actionPorts([scenario.dlc.exactRelease]),
       },
     );
-
-    const plan = createWorkshopTavernApplyPlanDraft(planInput(input, proposal)).plan;
-    expect(plan.target.cardRegexes.map(({ componentId, content }) => ({
-      componentId, content,
-    }))).toEqual(input.currentRegexes.map((_, index) => ({
-      componentId: SOURCE_COMPONENT_ID,
-      content: regexContent(regex(index, `legacy-${index}`)),
-    })));
+    const { input } = await withReplacements(poolPlanInput(scenario, proposal));
+    expect(() => createWorkshopTavernApplyPlanDraft({
+      ...input,
+      replacements: { ...input.replacements, contentSha256: new Map() },
+    })).toThrow(expect.objectContaining({ reason: 'replacement-plan-invalid' }));
   });
 
-  it('does not allow a missing or ambiguous locator group to become a target', async () => {
-    const input = fixture(false);
-
-    await expect(executeLocalPreviewProposalActionV1(
-      createLocalPreviewProposalStateV1(input.actual),
-      {
-        actionId: 'reject-unlocated-character-pools',
-        action: { kind: 'select-component', componentId: TARGET_COMPONENT_ID },
-        ...actionPorts(),
+  it('blocks apply while an installed release conflicts with a card component', () => {
+    const base = fixture(true, null, 'source');
+    const ineligible = replacementReleaseFixture({
+      packageId: 'dlc:daoyuan.ineligible_fixture',
+      version: '1.0.0',
+      hash: 'd4',
+      dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
+      conflicts: { [WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.legacy]: '*' },
+      additions: {
+        [OWNER_ENTRY_ID]: {
+          type: 'worldbook',
+          operation: 'add',
+          defaultEnabled: true,
+          content: { displayName: 'Ineligible Worldbook', worldbook: characterWorldbookSource(), images: [] },
+        },
       },
-    )).rejects.toMatchObject({ code: 'NODE_NOT_EDITABLE' });
-  });
+      replacements: [],
+    });
+    const snapshot = createLocalSnapshotFromWorkshopTavern({
+      ...currentTavernSnapshot(),
+      snapshotId: 'snapshot_ineligible_installed',
+      cardName: base.manifest.source.formalName,
+      installation: {
+        ...ledgerWithReplacements([ineligible], []),
+        packages: ledgerWithReplacements([ineligible], []).packages.map((pkg) => ({
+          ...pkg,
+          entries: [{ entryId: OWNER_ENTRY_ID, kind: 'worldbook' as const, displayName: 'Ineligible Worldbook', images: [] }],
+        })),
+      },
+      regexes: capturedPoolRegexes(base.currentRegexes),
+    });
+    const binding = poolBinding(snapshot, base.manifest, base.currentRegexes);
+    const closure = { ...completeClosure(), releases: [ineligible.hydrated] };
+    const actual = createLocalPreviewActualStateV1({
+      snapshot,
+      binding,
+      recognition: { markerCount: 0, releases: [] },
+      closure,
+    });
 
+    expect(actual.packages[0]?.diagnostics).toEqual(expect.arrayContaining([expect.objectContaining({
+      code: 'PACKAGE_RELEASE_INELIGIBLE',
+      effect: 'blocking',
+      subjects: [expect.objectContaining({
+        packageId: 'dlc:daoyuan.ineligible_fixture',
+        componentIds: [WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.legacy],
+      })],
+    })]));
+    // Import keeps its observed inventory; apply stays blocked until it is removed or upgraded.
+    const proposal = createLocalPreviewProposalStateV1(actual);
+    expect(proposal.packages.map(({ id }) => id)).toEqual(['dlc:daoyuan.ineligible_fixture']);
+    const verdict = evaluateLocalPreviewVerdictV1({ state: proposal, phase: 'complete', closureComplete: true });
+    expect(verdict).toMatchObject({ status: 'verdict', verdict: 'invalid' });
+  });
+});
+
+describe('Workshop Tavern package apply plan', () => {
   it('preserves the original schema error when the final Worker reply is invalid', () => {
     const input = fixture(true, null, 'source');
     const proposal = createLocalPreviewProposalStateV1(input.actual);
@@ -2089,6 +2126,8 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
         kind: 'regex',
         enabled: true,
       }],
+      // An unmanaged source never claims installed patches: only a Ledger does.
+      patches: [],
     }]);
     expect(result.plan.evidence).toEqual([expect.objectContaining({
       packageId: BODY_PACKAGE_ID,
@@ -2152,6 +2191,7 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
         }],
       },
       packageContent,
+      replacements: null,
       reportFailure,
       readOnly: false,
       latestRevision: 3,
@@ -2242,6 +2282,7 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
         kind: 'worldbook',
         enabled: true,
       }],
+      patches: [],
     }]);
     expect(result.plan.target.packages[0]?.entries.map(({ entryId, body }) => ({
       entryId,
@@ -2474,7 +2515,7 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
       index: {
         schemaVersion: RegistryIndexSchemaVersion,
         openingDirectory: null,
-        cardManifests: [base.manifest],
+        cardManifests: [],
         packages: [release.indexPackage],
       } as RegistryIndex,
       snapshot,
@@ -2664,8 +2705,8 @@ describe('Workshop Tavern built-in Regex replacement plan', () => {
   });
 });
 const CORE_ID = 'daoyuan.core';
-const REGEX_COMPONENT_ID = 'daoyuan.regex.core';
-const PEACH_COMPONENT_ID = 'daoyuan.桃花灼灼';
+const REGEX_GROUP_ID = 'daoyuan.regex.core';
+const PEACH_GROUP_ID = 'daoyuan.桃花灼灼';
 const PEACH_ENTRY_ID = 'daoyuan.character.桃幽';
 const REGEX_ENTRY_ID = 'daoyuan.regex.开局创造人物2';
 const SNAPSHOT_ID = 'snapshot_0123456789';
@@ -2723,52 +2764,36 @@ function structuralCorePlan(
   peachEnabled: boolean,
   regexEnabled: boolean,
   resolutionStatus: 'unchecked' | 'resolved' = 'resolved',
-  removedComponentId: string | null = null,
-  selection: {
-    coreVersion: string;
-    cardManifestHash: `sha256:${string}`;
-    selectedComponentIds: string[];
+  options: {
     sourceEnabled?: boolean;
     missingMember?: boolean;
     missingContentHash?: boolean;
     renamed?: boolean;
     scriptEnabled?: boolean;
     scriptReadFailure?: 'unreadable' | 'unavailable';
-    scriptRequired?: boolean;
     mixedScriptMembers?: boolean;
-    sidecar?: boolean;
-  } | null = null,
+    groupAction?: 'enable-all' | 'disable-all' | 'restore-defaults';
+  } = {},
 ) {
   let snapshot = createLocalSnapshotFromWorkshopTavern({
     ...emptyTavernSnapshot(),
     snapshotId: SNAPSHOT_ID,
     cardName: '《道渊》v5.3',
-    componentSelection: selection === null || selection.sidecar === false
-      ? null
-      : {
-          kind: 'component-selection',
-          installationId: '01890d57-02d8-4cc1-98a1-123456789998',
-          revision: 1,
-          planHash: 'e'.repeat(64),
-          coreVersion: selection.coreVersion,
-          cardManifestHash: selection.cardManifestHash,
-          selectedComponentIds: selection.selectedComponentIds,
-        },
     worldbookEntries: [{
       sourceId: SOURCE_ID,
       source: 'primary',
       managed: null,
-      entry: structuralCoreWorldbookEntry(selection?.sourceEnabled ?? true),
+      entry: structuralCoreWorldbookEntry(options.sourceEnabled ?? true),
     }],
     regexes: [{
       sourceId: REGEX_SOURCE_ID,
       managed: null,
-      regex: { ...structuralCoreRegex(selection?.sourceEnabled ?? true),
-        ...(selection?.renamed ? { scriptName: 'My renamed filter' } : {}),
+      regex: { ...structuralCoreRegex(options.sourceEnabled ?? true),
+        ...(options.renamed ? { scriptName: 'My renamed filter' } : {}),
       },
     }],
   });
-  const manifest: CardManifestDataV1 = {
+  const manifest: CardManifestData = {
     coreVersion: '5.3.0',
     source: {
       catalogVersion: 'v53',
@@ -2776,21 +2801,6 @@ function structuralCorePlan(
       aliases: [],
       contentHash: `sha256:${'f'.repeat(64)}`,
     },
-    components: [manifestComponent({
-      id: CORE_ID,
-      displayName: '道渊核心',
-      required: true,
-    }), manifestComponent({
-      id: REGEX_COMPONENT_ID,
-      displayName: '基础正则',
-      memberEntryIds: [REGEX_ENTRY_ID],
-      dependencies: { [CORE_ID]: '>=4.9.0 <6.0.0' },
-    }), manifestComponent({
-      id: PEACH_COMPONENT_ID,
-      displayName: '桃花灼灼',
-      memberEntryIds: [PEACH_ENTRY_ID],
-      dependencies: { [CORE_ID]: '>=4.9.0 <6.0.0' },
-    })],
     entries: [{
       entryId: PEACH_ENTRY_ID,
       kind: 'character',
@@ -2815,11 +2825,22 @@ function structuralCorePlan(
         tavernObservableHash: `sha256:${'c'.repeat(64)}`,
       },
     }],
+    entryGroups: [{
+      id: REGEX_GROUP_ID,
+      displayName: '基础正则',
+      description: '',
+      memberEntryIds: [REGEX_ENTRY_ID],
+    }, {
+      id: PEACH_GROUP_ID,
+      displayName: '桃花灼灼',
+      description: '',
+      memberEntryIds: [PEACH_ENTRY_ID],
+    }],
   };
-  if (selection?.missingMember) {
+  const group = (id: string) => manifest.entryGroups.find((candidate) => candidate.id === id)!;
+  if (options.missingMember) {
     const entryId = 'daoyuan.character.added_after_install';
-    const component = manifest.components.find(({ id }) => id === PEACH_COMPONENT_ID)!;
-    component.memberEntryIds = [...component.memberEntryIds, entryId];
+    group(PEACH_GROUP_ID).memberEntryIds.push(entryId);
     manifest.entries.push({ entryId, kind: 'character', provenance: 'source-backed', defaultEnabled: true,
       sourceBinding: { sourceType: 'worldbook', sourceId: 999, sourceName: '新增人物', contentHash: `sha256:${'e'.repeat(64)}` },
     });
@@ -2834,31 +2855,28 @@ function structuralCorePlan(
     entries: [{
       entryId: PEACH_ENTRY_ID,
       kind: 'character',
-      status: selection?.missingContentHash ? 'unverified' : 'exact',
+      status: options.missingContentHash ? 'unverified' : 'exact',
       sourceIndex: 0,
-      enabled: selection?.sourceEnabled ?? true,
+      enabled: options.sourceEnabled ?? true,
       diagnostics: [],
     }, {
       entryId: REGEX_ENTRY_ID,
       kind: 'regex',
-      status: selection?.missingContentHash ? 'unverified' : 'exact',
+      status: options.missingContentHash ? 'unverified' : 'exact',
       sourceIndex: 0,
-      enabled: selection?.sourceEnabled ?? true,
+      enabled: options.sourceEnabled ?? true,
       diagnostics: [],
     }],
-    regexImplementationGroups: [],
     diagnostics: [],
   } as LocalCardManifestBindingV1;
-  if (selection?.scriptEnabled !== undefined && binding.status === 'exact') {
+  if (options.scriptEnabled !== undefined && binding.status === 'exact') {
     const entryId = 'daoyuan.script.wiki';
     const script = { id: REGEX_ID, ...CHARACTER_SCRIPT, enabled: true };
     manifest.contentVersion = 2;
-    if (selection.mixedScriptMembers) {
-      manifest.components.find(({ id }) => id === PEACH_COMPONENT_ID)!.memberEntryIds.push(entryId);
+    if (options.mixedScriptMembers) {
+      group(PEACH_GROUP_ID).memberEntryIds.push(entryId);
     } else {
-      manifest.components.push(manifestComponent({ id: 'daoyuan.wiki', displayName: 'Wiki', required: selection.scriptRequired ?? false,
-        memberEntryIds: [entryId], dependencies: { [CORE_ID]: '>=5.2.0 <6.0.0' },
-                               }));
+      manifest.entryGroups.push({ id: 'daoyuan.wiki', displayName: 'Wiki', description: '', memberEntryIds: [entryId] });
     }
     manifest.entries.push({ entryId, kind: 'script', provenance: 'source-backed', defaultEnabled: true,
       sourceBinding: { sourceType: 'script', sourceId: script.id, sourceName: script.name, contentHash: `sha256:${'e'.repeat(64)}` } });
@@ -2870,20 +2888,20 @@ function structuralCorePlan(
       coverage: { ...snapshot.coverage, characterScripts: true, scriptExecution: true },
       tavern: { ...snapshot.tavern!, scriptSources: [{ sourceId: 'card_script_source_001', managed: null }] },
     };
-    if (selection.scriptReadFailure) {
+    if (options.scriptReadFailure) {
       binding = { ...binding, entries: binding.entries.map(entry => entry.entryId === entryId
-        ? { ...entry, status: selection.scriptReadFailure!, sourceIndex: null, enabled: null } : entry) };
+        ? { ...entry, status: options.scriptReadFailure!, sourceIndex: null, enabled: null } : entry) };
       snapshot = { ...snapshot, projection: { ...snapshot.projection, scripts: [] },
-        coverage: { ...snapshot.coverage, characterScripts: selection.scriptReadFailure !== 'unavailable' },
-        scriptIssues: selection.scriptReadFailure === 'unreadable' ? [{ id: script.id, name: script.name,
+        coverage: { ...snapshot.coverage, characterScripts: options.scriptReadFailure !== 'unavailable' },
+        scriptIssues: options.scriptReadFailure === 'unreadable' ? [{ id: script.id, name: script.name,
           enabled: true, position: 1 }] : [],
         tavern: { ...snapshot.tavern!, scriptSources: [] },
       };
     }
-    if (selection.mixedScriptMembers) {
+    if (options.mixedScriptMembers) {
       const readableId = 'daoyuan.script.readable';
-      const readable = { ...script, id: '01890d57-02d8-4cc1-98a1-123456789ac0', name: 'Readable tool', enabled: false };
-      manifest.components.find(({ id }) => id === PEACH_COMPONENT_ID)!.memberEntryIds.push(readableId);
+      const readable = { ...script, id: '01890d57-02d8-7cc1-98a1-123456789ac0', name: 'Readable tool', enabled: false };
+      group(PEACH_GROUP_ID).memberEntryIds.push(readableId);
       manifest.entries.push({ entryId: readableId, kind: 'script', provenance: 'source-backed', defaultEnabled: true,
         sourceBinding: { sourceType: 'script', sourceId: readable.id, sourceName: readable.name, contentHash: `sha256:${'e'.repeat(64)}` } });
       binding = { ...binding, entries: [...binding.entries, { entryId: readableId, kind: 'script',
@@ -2904,13 +2922,6 @@ function structuralCorePlan(
     closure,
   });
   let proposal = createLocalPreviewProposalStateV1(actual);
-  if (removedComponentId !== null) {
-    proposal = deepFreezeLocalPreviewValue({
-      ...proposal,
-      components: proposal.components.filter(({ id }) => id !== removedComponentId),
-      componentExclusions: [removedComponentId],
-    }) as LocalPreviewProposalStateV1;
-  }
   for (const [entryId, enabled] of [
     [PEACH_ENTRY_ID, peachEnabled],
     [REGEX_ENTRY_ID, regexEnabled],
@@ -2920,24 +2931,27 @@ function structuralCorePlan(
       actionId: `disable-${entryId === PEACH_ENTRY_ID ? 'peach' : 'regex'}`,
       action: {
         kind: 'set-entry-enabled',
-        owner: {
-          kind: 'component',
-          id: entryId === PEACH_ENTRY_ID ? PEACH_COMPONENT_ID : REGEX_COMPONENT_ID,
-        },
+        owner: { kind: 'core', id: CORE_ID },
         entryId,
         enabled: false,
       },
     });
   }
-  if (selection?.mixedScriptMembers && selection.scriptEnabled !== undefined) {
+  if (options.groupAction !== undefined) {
+    proposal = applyLocalPreviewDirectSwitchActionV1(proposal, {
+      actionId: `group-${options.groupAction}`,
+      action: { kind: 'apply-entry-group', groupId: PEACH_GROUP_ID, action: options.groupAction },
+    });
+  }
+  if (options.mixedScriptMembers && options.scriptEnabled !== undefined) {
     proposal = applyLocalPreviewDirectSwitchActionV1(proposal, { actionId: 'change-readable-script',
-      action: { kind: 'set-entry-enabled', owner: { kind: 'component', id: PEACH_COMPONENT_ID },
-        entryId: 'daoyuan.script.readable', enabled: selection.scriptEnabled } });
-  } else if (selection?.scriptEnabled === false) {
+      action: { kind: 'set-entry-enabled', owner: { kind: 'core', id: CORE_ID },
+        entryId: 'daoyuan.script.readable', enabled: options.scriptEnabled } });
+  } else if (options.scriptEnabled === false) {
     // Construct the proposed input so rejection is tested at the Worker boundary.
-    proposal = { ...proposal, components: proposal.components.map(component => component.id === 'daoyuan.wiki'
-      ? { ...component, entries: component.entries.map(entry => ({ ...entry, enabled: false, effectiveEnabled: false })) }
-      : component) };
+    proposal = { ...proposal, core: { ...proposal.core!, entries: proposal.core!.entries.map((entry) => (
+      entry.entryId === 'daoyuan.script.wiki' ? { ...entry, enabled: false, effectiveEnabled: false } : entry
+    )) } };
   }
   if (resolutionStatus === 'resolved') {
     proposal = deepFreezeLocalPreviewValue({
@@ -2959,7 +2973,7 @@ function structuralCorePlan(
       generation: '1',
       indexSha256: 'a'.repeat(64),
     },
-    index: { cardManifests: [manifest], packages: [] },
+    index: { cardManifests: [], packages: [] },
     binding,
     snapshot,
     recognition,
@@ -3214,100 +3228,46 @@ describe('Workshop Tavern apply plan with an unmanaged marker source', () => {
   });
 });
 
-describe('Workshop Tavern structural-component apply plan', () => {
-  it('closes every member of an omitted ordinary component without deleting it', () => {
-    const plan = structuralCorePlan(true, true, 'resolved', PEACH_COMPONENT_ID);
+describe('Workshop Tavern single-core built-in switch plan', () => {
+  it('turns every member of an Entry Group off as ordinary switch writes', () => {
+    const plan = structuralCorePlan(true, true, 'resolved', { groupAction: 'disable-all' });
 
-    expect(plan.source.primaryWorldbooks).toEqual([{
-      sourceId: SOURCE_ID,
-      enabled: true,
-    }]);
-    expect(plan.target.primaryWorldbooks).toEqual([{
-      sourceId: SOURCE_ID,
-      enabled: false,
-    }]);
-    expect(plan.target.componentSelection).toEqual({
-      coreVersion: '5.3.0',
-      cardManifestHash: `sha256:${'f'.repeat(64)}`,
-      selectedComponentIds: [REGEX_COMPONENT_ID],
-    });
+    expect(plan.source.primaryWorldbooks).toEqual([{ sourceId: SOURCE_ID, enabled: true }]);
+    expect(plan.target.primaryWorldbooks).toEqual([{ sourceId: SOURCE_ID, enabled: false }]);
+    expect(plan.target.cardRegexes).toEqual([]);
+    expect(plan).not.toHaveProperty('target.componentSelection');
   });
 
-  it.each([true, false])('preserves current switches (%s) when rebuilding choices for a different core', (sourceEnabled) => {
-    const sourceSelection = {
-      coreVersion: '5.2.0',
-      cardManifestHash: `sha256:${'9'.repeat(64)}` as const,
-      selectedComponentIds: [REGEX_COMPONENT_ID, PEACH_COMPONENT_ID].sort(),
-    };
-    const plan = structuralCorePlan(
-      true,
-      true,
-      'resolved',
-      null,
-      {
-        ...sourceSelection,
-        sourceEnabled,
-      },
-    );
+  it('keeps observed switches, an entirely-off group included, without writing anything', () => {
+    const plan = structuralCorePlan(true, true, 'unchecked', { sourceEnabled: false });
 
     expect(plan.source.primaryWorldbooks).toEqual([]);
     expect(plan.target.primaryWorldbooks).toEqual([]);
     expect(plan.source.cardRegexes).toEqual([]);
     expect(plan.target.cardRegexes).toEqual([]);
-    expect(plan.source.componentSelection).toEqual(sourceSelection);
-    expect(plan.target.componentSelection).toEqual({
-      coreVersion: '5.3.0',
-      cardManifestHash: `sha256:${'f'.repeat(64)}`,
-      selectedComponentIds: sourceEnabled ? sourceSelection.selectedComponentIds : [],
-    });
+    expect(plan.target.packages).toEqual([]);
+    expect(plan.target.replacements).toEqual([]);
   });
 
-  it.each([
-    { sourceEnabled: true, hash: '9' }, { sourceEnabled: false, hash: '9' },
-    { sourceEnabled: true, hash: 'f' }, { sourceEnabled: false, hash: 'f' },
-  ])(
-    'preserves same-card switches ($sourceEnabled) independently of hash ($hash)',
-    ({ sourceEnabled, hash }) => {
-      const plan = structuralCorePlan(true, true, 'unchecked', null, {
-        coreVersion: '5.3.0',
-        cardManifestHash: `sha256:${hash.repeat(64)}`,
-        // An enabled entry brings its new owner into the selection. An all-off
-        // owner must remain selected from the saved record, without defaults.
-        selectedComponentIds: sourceEnabled ? [] : [PEACH_COMPONENT_ID, REGEX_COMPONENT_ID].sort(),
-        sourceEnabled,
-      });
+  it('restores a group to its members\' defaults as ordinary switch writes', () => {
+    const plan = structuralCorePlan(true, true, 'resolved', { sourceEnabled: false, groupAction: 'restore-defaults' });
 
-      expect(plan.source.primaryWorldbooks).toEqual([]);
-      expect(plan.target.primaryWorldbooks).toEqual([]);
-      expect(plan.source.cardRegexes).toEqual([]);
-      expect(plan.target.cardRegexes).toEqual([]);
-      expect(plan.target.packages).toEqual([]);
-      expect(plan.target.componentSelection).toEqual({
-        coreVersion: '5.3.0',
-        cardManifestHash: `sha256:${'f'.repeat(64)}`,
-        selectedComponentIds: [REGEX_COMPONENT_ID, PEACH_COMPONENT_ID].sort(),
-      });
-    },
-  );
+    expect(plan.source.primaryWorldbooks).toEqual([{ sourceId: SOURCE_ID, enabled: false }]);
+    expect(plan.target.primaryWorldbooks).toEqual([{ sourceId: SOURCE_ID, enabled: true }]);
+    // The Regex group was not acted on.
+    expect(plan.target.cardRegexes).toEqual([]);
+  });
 
-  it.each(['preserve', 'switch', 'deselect'] as const)('can %s existing members when a catalog update adds an absent entry', (operation) => {
-    const plan = structuralCorePlan(operation !== 'switch', true, 'unchecked',
-      operation === 'deselect' ? PEACH_COMPONENT_ID : null, {
-        coreVersion: '5.3.0', cardManifestHash: `sha256:${'9'.repeat(64)}`,
-        selectedComponentIds: [PEACH_COMPONENT_ID, REGEX_COMPONENT_ID].sort(), missingMember: true,
-      });
+  it.each(['preserve', 'switch'] as const)('can %s existing members when a catalog update adds an absent entry', (operation) => {
+    const plan = structuralCorePlan(operation !== 'switch', true, 'unchecked', { missingMember: true });
     expect(plan.target.primaryWorldbooks).toEqual(operation === 'preserve' ? [] : [{
       sourceId: SOURCE_ID, enabled: false,
     }]);
     expect(plan.target.cardRegexes).toEqual([]);
-    expect(plan.target.componentSelection?.selectedComponentIds.includes(PEACH_COMPONENT_ID))
-      .toBe(operation !== 'deselect');
   });
 
   it('plans a source switch for a card script without package installation or body writes', () => {
-    const plan = structuralCorePlan(true, true, 'unchecked', null, {
-      coreVersion: '5.3.0', cardManifestHash: `sha256:${'f'.repeat(64)}`, selectedComponentIds: [], scriptEnabled: false,
-    });
+    const plan = structuralCorePlan(true, true, 'unchecked', { scriptEnabled: false });
     expect(plan.source.cardScripts).toEqual([{ sourceId: 'card_script_source_001', enabled: true }]);
     expect(plan.target.cardScripts).toEqual([{ sourceId: 'card_script_source_001', enabled: false }]);
     expect(plan.target.packages).toEqual([]);
@@ -3316,38 +3276,28 @@ describe('Workshop Tavern structural-component apply plan', () => {
   });
 
   it.each([
-    { scriptReadFailure: 'unavailable' as const, scriptRequired: true },
-    { scriptReadFailure: 'unreadable' as const, scriptRequired: false },
-  ])('preserves an unknown script selection while changing unrelated content ($scriptReadFailure)', (failure) => {
-    const plan = structuralCorePlan(false, true, 'resolved', null, {
-      coreVersion: '5.3.0', cardManifestHash: `sha256:${'f'.repeat(64)}`, selectedComponentIds: ['daoyuan.wiki'],
-      scriptEnabled: true, ...failure,
-    });
+    { scriptReadFailure: 'unavailable' as const },
+    { scriptReadFailure: 'unreadable' as const },
+  ])('preserves an unknown script switch while changing unrelated content ($scriptReadFailure)', (failure) => {
+    const plan = structuralCorePlan(false, true, 'resolved', { scriptEnabled: true, ...failure });
     expect(plan.target.primaryWorldbooks).toEqual([{ sourceId: SOURCE_ID, enabled: false }]);
-    expect(plan.source.cardScripts ?? []).toEqual([]);
-    expect(plan.target.cardScripts ?? []).toEqual([]);
-    expect(() => structuralCorePlan(true, true, 'resolved', null, {
-      coreVersion: '5.3.0', cardManifestHash: `sha256:${'f'.repeat(64)}`, selectedComponentIds: ['daoyuan.wiki'],
-      scriptEnabled: false, ...failure,
-    })).toThrow(expect.objectContaining({ reason: 'card-recognition-invalid' }));
+    expect(plan.source.cardScripts).toEqual([]);
+    expect(plan.target.cardScripts).toEqual([]);
+    expect(() => structuralCorePlan(true, true, 'resolved', { scriptEnabled: false, ...failure }))
+      .toThrow(expect.objectContaining({ reason: 'card-recognition-invalid' }));
   });
 
-  it.each([false, true])('edits readable members beside an unreadable script (saved selection: %s)', (sidecar) => {
-    const plan = structuralCorePlan(false, true, 'resolved', null, {
-      coreVersion: '5.3.0', cardManifestHash: `sha256:${'f'.repeat(64)}`, selectedComponentIds: [PEACH_COMPONENT_ID],
-      scriptReadFailure: 'unreadable', mixedScriptMembers: true, scriptEnabled: true, sidecar,
+  it('edits readable members beside an unreadable script', () => {
+    const plan = structuralCorePlan(false, true, 'resolved', {
+      scriptReadFailure: 'unreadable', mixedScriptMembers: true, scriptEnabled: true,
     });
-    expect(plan.target.componentSelection?.selectedComponentIds).toContain(PEACH_COMPONENT_ID);
     expect(plan.target.primaryWorldbooks).toEqual([{ sourceId: SOURCE_ID, enabled: false }]);
     expect(plan.source.cardScripts).toEqual([{ sourceId: 'card_script_source_002', enabled: false }]);
     expect(plan.target.cardScripts).toEqual([{ sourceId: 'card_script_source_002', enabled: true }]);
   });
 
   it('uses the observed Regex name for a renamed built-in switch plan', () => {
-    const plan = structuralCorePlan(true, false, 'unchecked', null, {
-      coreVersion: '5.3.0', cardManifestHash: `sha256:${'f'.repeat(64)}`,
-      selectedComponentIds: [], renamed: true,
-    });
+    const plan = structuralCorePlan(true, false, 'unchecked', { renamed: true });
     expect(plan.source.cardRegexes).toEqual([expect.objectContaining({
       sourceIdentity: { id: REGEX_ID, scriptName: 'My renamed filter' }, enabled: true,
     })]);
@@ -3357,23 +3307,9 @@ describe('Workshop Tavern structural-component apply plan', () => {
   });
 
   it('writes located switches without requiring a content baseline hash', () => {
-    const plan = structuralCorePlan(false, false, 'unchecked', null, {
-      coreVersion: '5.3.0', cardManifestHash: `sha256:${'f'.repeat(64)}`,
-      selectedComponentIds: [], missingContentHash: true,
-    });
+    const plan = structuralCorePlan(false, false, 'unchecked', { missingContentHash: true });
     expect(plan.target.primaryWorldbooks).toEqual([{ sourceId: SOURCE_ID, enabled: false }]);
     expect(plan.target.cardRegexes).toEqual([expect.objectContaining({ sourceId: REGEX_SOURCE_ID, enabled: false })]);
-  });
-
-  it('replaces retired saved component IDs without changing installed content', () => {
-    const plan = structuralCorePlan(true, true, 'unchecked', null, {
-      coreVersion: '5.3.0', cardManifestHash: `sha256:${'9'.repeat(64)}`,
-      selectedComponentIds: ['daoyuan.retired'],
-    });
-    expect(plan.source.componentSelection?.selectedComponentIds).toEqual(['daoyuan.retired']);
-    expect(plan.target.componentSelection?.selectedComponentIds).toEqual([REGEX_COMPONENT_ID, PEACH_COMPONENT_ID].sort());
-    expect(plan.target.primaryWorldbooks).toEqual([]);
-    expect(plan.target.cardRegexes).toEqual([]);
   });
 
   it.each([
@@ -3389,21 +3325,13 @@ describe('Workshop Tavern structural-component apply plan', () => {
       sourceId: REGEX_SOURCE_ID,
       entryId: REGEX_ENTRY_ID,
       sourceIdentity: { id: REGEX_ID, scriptName: '开局创造人物2' },
-      componentId: null,
     };
 
     expect(plan.source.primaryWorldbooks).toEqual(worldbookSource);
     expect(plan.target.primaryWorldbooks).toEqual(worldbookTarget);
-    expect(plan.source.cardRegexes).toEqual(regexEnabled ? [] : [expect.objectContaining({
-      ...regexOperation,
-      enabled: true,
-    })]);
-    expect(plan.target.cardRegexes).toEqual(regexEnabled ? [] : [expect.objectContaining({
-      ...regexOperation,
-      enabled: false,
-    })]);
+    expect(plan.source.cardRegexes).toEqual(regexEnabled ? [] : [{ ...regexOperation, enabled: true }]);
+    expect(plan.target.cardRegexes).toEqual(regexEnabled ? [] : [{ ...regexOperation, enabled: false }]);
   });
-
 });
 
 function rejection(run: () => unknown): WorkshopTavernApplyPlanFailure {
@@ -3746,8 +3674,8 @@ describe('Workshop Tavern apply plan with Tavern Helper scripts', () => {
       body: { mode: 'restore-signed' },
     }]);
     expect(result.releaseDocuments).toHaveLength(1);
-    // Frame v1 cannot represent a plan naming a script, so it needs the
-    // version older hosts reject.
+    // Every plan V3 travels in frame Envelope v3, which hosts without
+    // in-place replacement reject instead of dropping replacements.
     expect(workshopTavernFrameMessageCodec.encode({
       source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
       channelId: 'channel_0123456789',
@@ -3757,7 +3685,7 @@ describe('Workshop Tavern apply plan with Tavern Helper scripts', () => {
       plan: result.plan,
       registrySnapshot: { descriptorBytes: new Uint8Array([1]), indexBytes: new Uint8Array([2]) },
       artifacts: [],
-    }).schemaVersion).toBe(2);
+    }).schemaVersion).toBe(3);
   });
 
   it.each([

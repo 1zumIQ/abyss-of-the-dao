@@ -21,7 +21,7 @@ import {
   requireWorkshopAuthoringEntrySize,
   WORKSHOP_AUTHORING_ENTRY_SOURCE_MAX_BYTES,
 } from './section-size';
-import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
+import type { WorkshopDraftAddedEntry, WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
 import {
   isWorkshopEntryResourceKind,
   regexLocalIdSchema,
@@ -461,7 +461,7 @@ function appendWorldbookUnsupportedFields(
   }
 }
 
-function importedDraftEntry(candidate: TavernJsonImportEntryCandidateV2): WorkshopDraftEntry {
+function importedDraftEntry(candidate: TavernJsonImportEntryCandidateV2): WorkshopDraftAddedEntry {
   return editorEntryKind(candidate.type).importedEntry!(candidate);
 }
 
@@ -477,7 +477,10 @@ function appendCandidateIssues(
   }
   const fullEntry = importedDraftEntry(parsed.data);
   try {
-    requireWorkshopAuthoringEntrySize(fullEntry);
+    // The budget measures the body as a Regex/script resource stores it: an
+    // addition's operation is implied there, so it does not count.
+    const { operation: _operation, ...body } = fullEntry;
+    requireWorkshopAuthoringEntrySize(body);
   } catch (error) {
     if (!(error instanceof WorkshopAuthoringError) || error.code !== 'AUTHORING_SECTION_TOO_LARGE') {
       issues.add(issue('error', 'field-invalid', basePath, 'The entry cannot be represented as canonical JSON.'));
@@ -1283,7 +1286,7 @@ export function parseTavernJsonImport(
 }
 
 export type TavernJsonImportedEntry = Readonly<{
-  entry: WorkshopDraftEntry;
+  entry: WorkshopDraftAddedEntry;
   /** The native Regex ID, kept as the entry's local ID when unused. */
   sourceId: string | null;
 }>;

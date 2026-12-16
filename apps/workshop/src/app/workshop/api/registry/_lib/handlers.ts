@@ -15,7 +15,7 @@ import {
   packageDetailResponseCodec,
   packageListResponseEnvelopeSchemaV1,
   publisherDetailResponseEnvelopeSchemaV1,
-  registryTargetsResponseEnvelopeSchemaV1,
+  registryTargetsResponseEnvelopeSchema,
   releaseAssetsResponseEnvelopeSchemaV1,
   releaseEntriesResponseCodec,
   releaseHistoryResponseCodec,
@@ -32,9 +32,9 @@ import {
   type PublicReleaseHistoryV1,
   type PublicReleaseReadmeSourceV1,
   type PublicReleaseReadmeV1,
-  type PublicReleaseRelationsV1,
+  type PublicReleaseRelations,
   type RegistryTargetsQueryV1,
-  type RegistryTargetsResponseDataV1,
+  type RegistryTargetsResponseData,
 } from '@daoyuan/registry/domain/contracts';
 import {
   registryReleaseReadmeRawApiPath,
@@ -91,13 +91,13 @@ export type WorkshopRegistryRouteService = Readonly<{
   getReleaseReadmeSource: (input: ReleaseInput) => Promise<PublicReleaseReadmeSourceV1>;
   getReleaseEntries: (input: ReleaseInput) => Promise<PublicReleaseEntries>;
   getReleaseAssets: (input: ReleaseInput) => Promise<PublicReleaseAssetsV1>;
-  getReleaseRelations: (input: ReleaseInput) => Promise<PublicReleaseRelationsV1>;
+  getReleaseRelations: (input: ReleaseInput) => Promise<PublicReleaseRelations>;
   getPublisher: (input: PublisherInput) => Promise<PublicPublisherDetailV1>;
   listPublisherPackages: (
     publisherId: string,
     query: PublisherPackageListQueryV1,
   ) => Promise<PackageListResponseDataV1>;
-  listTargets: (query: RegistryTargetsQueryV1) => Promise<RegistryTargetsResponseDataV1>;
+  listTargets: (query: RegistryTargetsQueryV1) => Promise<RegistryTargetsResponseData>;
 }>;
 
 type Dependencies = Readonly<{
@@ -485,8 +485,8 @@ export function createWorkshopRegistryHttpHandlers(
       if (query instanceof Response) return query;
       return yield* portStep(() => respond(request, 'list_targets', () => runPromise(Effect.gen(function* () {
     return json(encode(
-        registryTargetsResponseEnvelopeSchemaV1,
-        WorkshopRegistryProtocolSchemaVersion,
+        registryTargetsResponseEnvelopeSchema,
+        registryTargetsResponseEnvelopeSchema.shape.schemaVersion.value,
         (yield* portStep(() => dependencies.getRequestService().listTargets(query))),
       ), [{ kind: 'targets' }]);
   }))));

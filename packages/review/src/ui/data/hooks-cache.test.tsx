@@ -57,7 +57,8 @@ function detail(
       evidence: { isStale: false, staleReasons: [] },
     },
     resolution: {
-      resolverVersion: 1, resolvable: true, compatibleCoreVersions: [], attemptCount: 1, failedAttemptCount: 0,
+      resolverVersion: 2, resolvable: true, compatibleCoreVersions: [], attemptCount: 1, failedAttemptCount: 0,
+      ineligibleReleases: [], ineligibleReleaseCount: 0,
     },
     diff: {
       isInitialRelease: true,

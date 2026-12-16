@@ -475,6 +475,30 @@ describe('Tavern installation maintenance failure presentation', () => {
     expect(presentWorkshopTavernActionError('prepare-maintenance', incomplete)).toMatch(/choose a complete repair/);
   });
 
+  it('names a refused in-place replacement before any write in both locales', () => {
+    const conflict = new WorkshopTavernBridgeActionError('input-invalid', false, {
+      stage: 'target-materialization',
+      field: 'replacements',
+      reason: 'replacement-conflict',
+      packageId: 'daoyuan.core',
+      entryId: 'daoyuan.regex.workshop_character_injection_1',
+    });
+    const english = presentWorkshopTavernActionError('prepare', conflict);
+    expect(english).toContain('In-place replacements');
+    expect(english).toContain('change the same field differently');
+    expect(presentWorkshopTavernActionError('prepare', conflict, 'zh')).toContain('原位替换');
+    expect(workshopTavernStateOutcome(conflict)).toBe('not-modified');
+
+    const mismatch = new WorkshopTavernBridgeActionError('stale', false, {
+      stage: 'target-materialization', field: 'replacements', reason: 'replacement-content-mismatch',
+    });
+    expect(presentWorkshopTavernActionError('prepare', mismatch)).toContain('check again');
+    const unsupported = new WorkshopTavernBridgeActionError('input-invalid', false, {
+      stage: 'plan-validation', reason: 'plan-unsupported',
+    });
+    expect(presentWorkshopTavernActionError('prepare', unsupported, 'zh')).toContain('较早的工坊页面');
+  });
+
   it('treats a repair interrupted by the session as possibly written', () => {
     const ended = new WorkshopTavernSessionTerminatedError({ interruptedOperation: 'apply-maintenance' });
     expect(presentWorkshopTavernActionError('apply-maintenance', ended)).toMatch(/partially applied/);

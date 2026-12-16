@@ -14,6 +14,10 @@ import {
   type LocalPreviewPackageContentInventoryV1,
 } from '@daoyuan/previewer/domain/package-release-content';
 import { type VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
+import type {
+  LocalPreviewReplacementAnalysis,
+  LocalPreviewReplacementPreview,
+} from '@daoyuan/previewer/domain/replacements';
 
 import { localPreviewProjectionSchemaV1 } from './contracts';
 import { localPreviewOverlayCopyStateV1 } from './diagnostic-overlay';
@@ -25,7 +29,9 @@ const TARGET_ID = 'dlc:daoyuan.history_target';
 const MISSING_ID = 'dlc:daoyuan.history_missing';
 const LEGACY_INJECTION_ID = 'daoyuan.regex.legacy_character_injection';
 const WORKSHOP_INJECTION_ID = 'daoyuan.regex.workshop_character_injection';
+const CHARACTER_POOL_DLC_ID = 'dlc:daoyuan.workshop_character_pool';
 const CHARACTER_MOD_ID = 'mod:daoyuan.character_dependency';
+const INELIGIBLE_MOD_ID = 'mod:daoyuan.ineligible_realms';
 
 function actualPackage(id: string) {
   return {
@@ -57,8 +63,7 @@ function unsupportedActual(): LocalPreviewActualStateV1 {
     coreVersion: null,
     cardManifestHash: null,
     closureStatus: 'complete',
-    availableComponents: [],
-    components: [],
+    core: null,
     packages: [actualPackage(SOURCE_ID), actualPackage(TARGET_ID)],
     diagnostics: [{
       code: 'CARD_MANIFEST_NAME_MISMATCH',
@@ -67,26 +72,8 @@ function unsupportedActual(): LocalPreviewActualStateV1 {
   }) as LocalPreviewActualStateV1;
 }
 
+/** An exact 5.3.0 card: its one core, no packages. */
 function characterActual(): LocalPreviewActualStateV1 {
-  const implementation = {
-    sourceComponentId: LEGACY_INJECTION_ID,
-    generatedComponentId: WORKSHOP_INJECTION_ID,
-    observation: {
-      kind: 'reviewed' as const,
-      componentId: LEGACY_INJECTION_ID,
-    },
-  } as const;
-  const availableComponents = [
-    { id: CORE_ID, required: true, implementation: null },
-    { id: LEGACY_INJECTION_ID, required: false, implementation: { ...implementation, role: 'source' as const } },
-    { id: WORKSHOP_INJECTION_ID, required: false, implementation: { ...implementation, role: 'generated' as const } },
-  ].map((component) => ({
-    kind: 'component' as const,
-    version: '5.3.0',
-    addressable: true,
-    entries: [],
-    ...component,
-  }));
   return deepFreezeLocalPreviewValue({
     coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
     regexExecution: null,
@@ -95,10 +82,14 @@ function characterActual(): LocalPreviewActualStateV1 {
     coreVersion: '5.3.0',
     cardManifestHash: `sha256:${'e'.repeat(64)}`,
     closureStatus: 'complete',
-    availableComponents,
-    components: availableComponents
-      .filter(({ id }) => id !== WORKSHOP_INJECTION_ID)
-      .map((component) => ({ ...component, diagnostics: [] })),
+    core: {
+      kind: 'core',
+      id: CORE_ID,
+      version: '5.3.0',
+      entries: [],
+      entryGroups: [],
+      diagnostics: [],
+    },
     packages: [],
     diagnostics: [],
   }) as LocalPreviewActualStateV1;
@@ -185,8 +176,36 @@ function characterIndex(
           displayName: '角色扩展',
           availability: 'available',
           artifact: { sha256: 'd'.repeat(64) },
+          // A historical dependency on the injection component reads as one on the character pool DLC.
           dependencies: { [WORKSHOP_INJECTION_ID]: '^5.3.0' },
           conflicts: characterModConflicts,
+        }],
+      }, {
+        packageId: TARGET_ID,
+        type: 'dlc',
+        availability: 'available',
+        publisher: null,
+        releases: [{
+          version: '1.0.0',
+          displayName: '历史目标',
+          availability: 'available',
+          artifact: { sha256: 'a'.repeat(64) },
+          dependencies: {},
+          conflicts: {},
+        }],
+      }, {
+        packageId: INELIGIBLE_MOD_ID,
+        type: 'mod',
+        availability: 'available',
+        publisher: null,
+        releases: [{
+          version: '1.0.0',
+          displayName: '旧境界扩展',
+          availability: 'available',
+          artifact: { sha256: 'a'.repeat(64) },
+          dependencies: {},
+          // A conflict on a card component makes this exact release ineligible, whatever its range.
+          conflicts: { 'daoyuan.realm.immortal': '<5.0.0' },
         }],
       }],
     },
@@ -194,19 +213,26 @@ function characterIndex(
 }
 
 describe('local preview projection historical diagnostics', () => {
-  it.each(['CARD_COMPONENT_SELECTION_INVALID', 'TAVERN_COMPONENT_SELECTION_INVALID'] as const)(
-    '%s offers truthful recovery while apply and repair stay unavailable', (code) => {
-      const actual = { ...characterActual(), diagnostics: [{ code, effect: 'blocking' as const }] };
+  it.each(['TAVERN_COMPONENT_SELECTION_INVALID', 'TAVERN_COMPONENT_SELECTION_RESET'] as const)(
+    '%s only warns: an earlier selection record never blocks apply or changes switches', (code) => {
+      const actual = { ...characterActual(), diagnostics: [{ code, effect: 'warning' as const }] };
       const projection = createLocalPreviewProjectionV1({
         registryIndex: characterIndex(), actual,
         proposalState: createLocalPreviewProposalStateV1(actual),
-        closure: null, packageContent: new Map(), packageIntents: new Map(),
+        closure: {
+          status: 'complete',
+          registryIndexIdentity: { sha256: 'a'.repeat(64), byteLength: 1 },
+          releases: [], withdrawn: [],
+          usage: { releases: 0, releaseDocumentBytes: 0, entries: 0 },
+        },
+        packageContent: new Map(), packageIntents: new Map(),
         sessionRevision: 1, checking: false, readOnly: false,
-        tavernInstallationPackageIds: null,
+        tavernInstallationPackageIds: [],
         missingActualReason: 'pending-card-context',
       });
-      expect(projection.capabilities).toEqual({ repair: false, tavernApply: null });
-      expect(projection.overlay.items.map((item) => item.code)).toContain(code);
+      expect(projection.overlay.items).toContainEqual(expect.objectContaining({ code, severity: 'warning' }));
+      expect(projection.capabilities.tavernApply).not.toBeNull();
+      expect(projection.diff.summary.hasChanges).toBe(false);
     },
   );
 
@@ -371,7 +397,7 @@ describe('local preview projection historical diagnostics', () => {
     }).success).toBe(false);
   });
 
-  it('keeps an alternative role-pool solution outside the unified diff', () => {
+  it('projects the card as its one required core, never as components', () => {
     const projection = createLocalPreviewProjectionV1({
       registryIndex: characterIndex(),
       actual: characterActual(),
@@ -386,25 +412,23 @@ describe('local preview projection historical diagnostics', () => {
     });
 
     expect(projection.kind).toBe('actual-only');
-    expect(projection.graph.nodes.map(({ ownerId }) => ownerId)).toEqual([
-      CORE_ID,
-      LEGACY_INJECTION_ID,
-    ]);
-    expect(projection.graph.componentChoices).toEqual([
-      expect.objectContaining({
-        ownerId: WORKSHOP_INJECTION_ID,
-        label: { kind: 'named', name: "Workshop Character Pool Injection" },
-        action: 'switch-role-pool',
-        actionable: true,
-      }),
-    ]);
+    expect(projection.graph.nodes).toEqual([expect.objectContaining({
+      nodeId: `core:${CORE_ID}`,
+      kind: 'core',
+      ownerId: CORE_ID,
+      label: { kind: 'core' },
+      required: true,
+      canChangeMembership: false,
+      packageType: null,
+    })]);
+    expect(projection.graph.replacements).toEqual([]);
     expect(projection.diff).toMatchObject({
       groups: [],
       summary: { hasChanges: false },
     });
   });
 
-  it('keeps a dependency on an unselected component blocked', () => {
+  it('reads a historical dependency on the injection component as one on the character pool DLC, blocked while it is missing', () => {
     const actual = characterActual();
     const initial = createLocalPreviewProposalStateV1(actual);
     const proposalState = deepFreezeLocalPreviewValue({
@@ -431,7 +455,7 @@ describe('local preview projection historical diagnostics', () => {
           kind: 'dependency' as const,
           sourceNodeId: CHARACTER_MOD_ID,
           sourceVersions: ['1.0.0'],
-          targetNodeId: WORKSHOP_INJECTION_ID,
+          targetNodeId: CHARACTER_POOL_DLC_ID,
           ranges: ['^5.3.0'],
           allowedVersions: [],
         }],
@@ -454,7 +478,7 @@ describe('local preview projection historical diagnostics', () => {
     const missingDependency = projection.graph.unresolvedRelations.find((relation) => (
       relation.kind === 'dependency'
       && relation.declaredByNodeId === `package:${CHARACTER_MOD_ID}`
-      && relation.targetOwnerId === WORKSHOP_INJECTION_ID
+      && relation.targetOwnerId === CHARACTER_POOL_DLC_ID
     ));
 
     expect(projection.kind).toBe('resolved');
@@ -475,29 +499,29 @@ describe('local preview projection historical diagnostics', () => {
           kind: 'dependency',
           source: { kind: 'named', name: '角色扩展' },
           sourceVersions: { items: ['1.0.0'], total: 1 },
-          target: { kind: 'named', name: 'Workshop Character Pool Injection' },
+          target: { kind: 'unrecognized', subject: 'package' },
           ranges: { items: ['^5.3.0'], total: 1 },
           matchingVersions: { items: [], total: 0 },
           targetRemoved: false,
         },
       ],
     });
-    expect(missingDependency).toMatchObject({ attention: 'blocked' });
-    expect(projection.graph.componentChoices).toEqual([
-      expect.objectContaining({
-        ownerId: WORKSHOP_INJECTION_ID,
-        action: 'switch-role-pool',
-        actionable: true,
-      }),
-    ]);
+    expect(missingDependency).toMatchObject({ attention: 'blocked', targetKind: 'package', ranges: { proposed: '^5.3.0' } });
+    // Never a second core constraint for the mapped dependency.
+    expect(projection.graph.edges.some(({ sourceNodeId, targetNodeId }) => (
+      sourceNodeId === `package:${CHARACTER_MOD_ID}` && targetNodeId === `core:${CORE_ID}`
+    ))).toBe(false);
   });
 
   it('keeps conflict highlights inside the conflict reason subset', () => {
-    const actual = characterActual();
+    const actual = deepFreezeLocalPreviewValue({
+      ...characterActual(),
+      packages: [actualPackage(TARGET_ID)],
+    }) as LocalPreviewActualStateV1;
     const initial = createLocalPreviewProposalStateV1(actual);
     const proposalState = deepFreezeLocalPreviewValue({
       ...initial,
-      packages: [{
+      packages: [...initial.packages, {
         kind: 'package' as const,
         id: CHARACTER_MOD_ID,
         packageType: 'mod' as const,
@@ -520,7 +544,7 @@ describe('local preview projection historical diagnostics', () => {
           kind: 'dependency' as const,
           sourceNodeId: CHARACTER_MOD_ID,
           sourceVersions: ['1.0.0'],
-          targetNodeId: WORKSHOP_INJECTION_ID,
+          targetNodeId: CHARACTER_POOL_DLC_ID,
           ranges: ['^5.3.0'],
           allowedVersions: [],
         }, {
@@ -528,15 +552,15 @@ describe('local preview projection historical diagnostics', () => {
           kind: 'conflict' as const,
           sourceNodeId: CHARACTER_MOD_ID,
           sourceVersion: '1.0.0',
-          targetNodeId: LEGACY_INJECTION_ID,
-          range: '^5.3.0',
-          targetVersions: ['5.3.0'],
+          targetNodeId: TARGET_ID,
+          range: '^1.0.0',
+          targetVersions: ['1.0.0'],
         }],
       },
     });
 
     const projection = createLocalPreviewProjectionV1({
-      registryIndex: characterIndex({ [LEGACY_INJECTION_ID]: '^5.3.0' }),
+      registryIndex: characterIndex({ [TARGET_ID]: '^1.0.0' }),
       actual,
       proposalState,
       closure: null,
@@ -554,7 +578,7 @@ describe('local preview projection historical diagnostics', () => {
         `package:${CHARACTER_MOD_ID}`,
       )
       && new Set([edge.sourceNodeId, edge.targetNodeId]).has(
-        `component:${LEGACY_INJECTION_ID}`,
+        `package:${TARGET_ID}`,
       )
     ));
     const conflictItem = projection.overlay.items.find(({ code }) => (
@@ -985,6 +1009,246 @@ describe('local preview projection historical diagnostics', () => {
       [SOURCE_ID, TARGET_ID],
       changed,
     ).capabilities.tavernApply).toBeNull();
+  });
+});
+
+describe('local preview projection of historical releases and in-place replacements', () => {
+  const completeClosure = {
+    status: 'complete' as const,
+    registryIndexIdentity: { sha256: 'a'.repeat(64), byteLength: 1 },
+    releases: [], withdrawn: [],
+    usage: { releases: 0, releaseDocumentBytes: 0, entries: 0 },
+  };
+
+  function project(
+    actual: LocalPreviewActualStateV1,
+    fields: Partial<Parameters<typeof createLocalPreviewProjectionV1>[0]> = {},
+  ) {
+    return createLocalPreviewProjectionV1({
+      registryIndex: characterIndex(),
+      actual,
+      proposalState: createLocalPreviewProposalStateV1(actual),
+      closure: completeClosure,
+      packageContent: new Map(),
+      packageIntents: new Map(),
+      sessionRevision: 1,
+      checking: false,
+      readOnly: false,
+      tavernInstallationPackageIds: [],
+      missingActualReason: 'pending-card-context',
+      ...fields,
+    });
+  }
+
+  it('shows an installed ineligible release as such, keeps its inventory, blocks apply and lets it be removed', () => {
+    const diagnostic = {
+      code: 'PACKAGE_RELEASE_INELIGIBLE' as const,
+      effect: 'blocking' as const,
+      subjects: [{
+        kind: 'release-ineligible' as const,
+        packageId: INELIGIBLE_MOD_ID,
+        version: '1.0.0',
+        componentIds: ['daoyuan.realm.immortal'],
+      }],
+    };
+    const actual = deepFreezeLocalPreviewValue({
+      ...characterActual(),
+      packages: [{ ...actualPackage(INELIGIBLE_MOD_ID), packageType: 'mod' as const, diagnostics: [diagnostic] }],
+      diagnostics: [diagnostic],
+    }) as LocalPreviewActualStateV1;
+    const projection = project(actual);
+
+    expect(projection.graph.verdict).toMatchObject({ status: 'verdict', verdict: 'invalid' });
+    expect(projection.graph.verdict.diagnosticCodes).toEqual(expect.arrayContaining([
+      'PACKAGE_RELEASE_INELIGIBLE',
+      'RELEASE_INELIGIBLE',
+    ]));
+    expect(projection.capabilities.tavernApply).toBeNull();
+    // Import never deletes or converts it: the release stays as installed.
+    expect(projection.diff.summary.hasChanges).toBe(false);
+    expect(projection.graph.nodes.find(({ ownerId }) => ownerId === INELIGIBLE_MOD_ID)).toMatchObject({
+      blocked: true,
+      canChangeMembership: true,
+      membership: { actual: true, proposed: true },
+      diagnosticCodes: expect.arrayContaining(['PACKAGE_RELEASE_INELIGIBLE', 'RELEASE_INELIGIBLE']),
+    });
+    // The conflicting component is named, but it is never a node.
+    expect(projection.graph.unresolvedRelations).toContainEqual(expect.objectContaining({
+      kind: 'conflict',
+      declaredByNodeId: `package:${INELIGIBLE_MOD_ID}`,
+      targetKind: 'component',
+      targetOwnerId: 'daoyuan.realm.immortal',
+    }));
+    const ineligible = { kind: 'release-ineligible', packageId: INELIGIBLE_MOD_ID, version: '1.0.0', componentIds: ['daoyuan.realm.immortal'], omittedComponentCount: 0 };
+    expect(projection.overlay.items.find(({ code }) => code === 'PACKAGE_RELEASE_INELIGIBLE')?.details).toEqual([ineligible]);
+    expect(projection.overlay.items.find(({ code }) => code === 'RELEASE_INELIGIBLE')?.details).toEqual([ineligible]);
+
+    const removed = project(actual, {
+      packageIntents: new Map([[INELIGIBLE_MOD_ID, { operation: 'remove', version: null }]]),
+    });
+    expect(removed.graph.nodes.some(({ ownerId }) => ownerId === INELIGIBLE_MOD_ID)).toBe(false);
+    expect(removed.diff.groups).toContainEqual(expect.objectContaining({
+      groupId: 'removed',
+      items: [expect.objectContaining({ ownerId: INELIGIBLE_MOD_ID })],
+    }));
+    expect(removed.overlay.items.map(({ code }) => code)).not.toContain('RELEASE_INELIGIBLE');
+  });
+
+  const poolTarget = { packageId: CORE_ID, entryId: 'daoyuan.regex.pool_1' } as const;
+  const patchA = { packageId: TARGET_ID, version: '1.0.0', entryId: 'entry_patch_a' } as const;
+  const patchB = { packageId: TARGET_ID, version: '1.0.0', entryId: 'entry_patch_b' } as const;
+
+  function replacementActual(): LocalPreviewActualStateV1 {
+    const base = characterActual();
+    return deepFreezeLocalPreviewValue({
+      ...base,
+      core: {
+        ...base.core!,
+        entries: [{
+          entryId: poolTarget.entryId,
+          kind: 'regex',
+          enabled: true,
+          // A card file has no captured Regex execution gates.
+          effectiveEnabled: null,
+          defaultEnabled: true,
+          bindingStatus: 'exact',
+          diagnostics: [],
+        }],
+      },
+      packages: [actualPackage(TARGET_ID)],
+    }) as LocalPreviewActualStateV1;
+  }
+
+  function analysis(
+    target: Partial<LocalPreviewReplacementAnalysis['targets'][number]>,
+  ): LocalPreviewReplacementAnalysis {
+    return {
+      loadOrder: [CORE_ID, TARGET_ID],
+      targets: [{
+        target: poolTarget,
+        kind: 'regex',
+        ownerVersion: '5.3.0',
+        declarations: [patchA, patchB],
+        status: 'merged',
+        original: { findRegex: 'a', replaceString: 'original' },
+        expected: { findRegex: 'a', replaceString: 'patched' },
+        changes: [{ pointer: '/replaceString', contributors: [patchA, patchB] }],
+        conflicts: [],
+        failures: [],
+        invalidPointers: [],
+        ...target,
+      }],
+      issues: [],
+    };
+  }
+
+  function preview(fields: Partial<LocalPreviewReplacementPreview> = {}): LocalPreviewReplacementPreview {
+    return {
+      actual: analysis({}),
+      proposed: analysis({}),
+      observed: new Map([[`${CORE_ID}\u0000${poolTarget.entryId}`, 'expected']]),
+      restores: new Set(),
+      ...fields,
+    };
+  }
+
+  it('blocks a conflict between valid patches before any write, naming the field and every contributor', () => {
+    const projection = project(replacementActual(), {
+      replacements: preview({
+        proposed: analysis({
+          status: 'conflict',
+          expected: null,
+          changes: [],
+          conflicts: [{ pointer: '/replaceString', contributors: [patchA, patchB] }],
+        }),
+      }),
+    });
+
+    expect(projection.graph.verdict).toMatchObject({ status: 'verdict', verdict: 'invalid' });
+    expect(projection.capabilities.tavernApply).toBeNull();
+    expect(projection.graph.replacements).toEqual([expect.objectContaining({
+      target: poolTarget,
+      ownerNodeId: `core:${CORE_ID}`,
+      ownerLabel: { kind: 'core' },
+      status: 'conflict',
+      change: 'changed',
+      declarations: [
+        expect.objectContaining({ ...patchA, label: { kind: 'named', name: '历史目标' } }),
+        expect.objectContaining({ ...patchB, label: { kind: 'named', name: '历史目标' } }),
+      ],
+      conflicts: [{ pointer: '/replaceString', contributors: [patchA, patchB] }],
+    })]);
+    const item = projection.overlay.items.find(({ code }) => code === 'REPLACEMENT_CONFLICT')!;
+    expect(item).toMatchObject({ severity: 'blocked' });
+    expect(item.nodeIds).toEqual(expect.arrayContaining([`core:${CORE_ID}`, `package:${TARGET_ID}`]));
+    expect(item.details).toEqual([{
+      kind: 'replacement',
+      reason: 'conflict',
+      packageId: CORE_ID,
+      entryId: poolTarget.entryId,
+      ownerVersion: '5.3.0',
+      pointer: '/replaceString',
+      contributors: [patchA, patchB],
+      omittedContributorCount: 0,
+    }]);
+  });
+
+  it('marks a built-in entry whose expected content changes and keeps the same switch', () => {
+    const projection = project(replacementActual(), {
+      replacements: preview({
+        actual: { loadOrder: [CORE_ID], targets: [], issues: [] },
+        observed: new Map([[`${CORE_ID}\u0000${poolTarget.entryId}`, 'differs']]),
+      }),
+    });
+
+    expect(projection.graph.replacements[0]).toMatchObject({
+      status: 'merged',
+      change: 'added',
+      observation: 'differs',
+      canRestore: true,
+      restorePending: false,
+    });
+    const core = projection.diff.groups.flatMap(({ items }) => items).find(({ kind }) => kind === 'core');
+    expect(core?.entryGroups).toEqual([{
+      groupId: 'content-changed',
+      items: [expect.objectContaining({ entryId: poolTarget.entryId, beforeEnabled: true, afterEnabled: true })],
+    }]);
+  });
+
+  it('offers restoring local edits only for a differing target without a planned restore, and never read-only', () => {
+    const differing = new Map([[`${CORE_ID}\u0000${poolTarget.entryId}`, 'differs' as const]]);
+    const planned = project(replacementActual(), {
+      replacements: preview({ observed: differing, restores: new Set([`${CORE_ID}\u0000${poolTarget.entryId}`]) }),
+    });
+    expect(planned.graph.replacements[0]).toMatchObject({ restorePending: true, canRestore: false });
+    const readOnly = project(replacementActual(), { readOnly: true, replacements: preview({ observed: differing }) });
+    expect(readOnly.graph.replacements[0]).toMatchObject({ canRestore: false });
+    const matching = project(replacementActual(), { replacements: preview() });
+    expect(matching.graph.replacements[0]).toMatchObject({ observation: 'expected', change: 'preserved', canRestore: false });
+    expect(matching.diff.summary.hasChanges).toBe(false);
+  });
+
+  it('lists a target that loses its last provider while its owner stays, and drops one whose owner leaves', () => {
+    const projection = project(replacementActual(), {
+      replacements: preview({ proposed: { loadOrder: [CORE_ID], targets: [], issues: [] } }),
+    });
+    expect(projection.graph.replacements).toEqual([expect.objectContaining({
+      target: poolTarget,
+      status: 'original',
+      change: 'removed',
+      observation: null,
+      canRestore: false,
+    })]);
+
+    const packageTarget = { packageId: TARGET_ID, entryId: 'entry_target_lore' };
+    const removedOwner = project(replacementActual(), {
+      packageIntents: new Map([[TARGET_ID, { operation: 'remove', version: null }]]),
+      replacements: preview({
+        actual: { loadOrder: [CORE_ID, TARGET_ID], targets: [{ ...analysis({}).targets[0]!, target: packageTarget }], issues: [] },
+        proposed: { loadOrder: [CORE_ID], targets: [], issues: [] },
+      }),
+    });
+    expect(removedOwner.graph.replacements).toEqual([]);
   });
 });
 

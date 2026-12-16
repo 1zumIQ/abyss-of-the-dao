@@ -17,6 +17,7 @@ import {
   reviewSubmissionSectionTransportCodec,
   reviewSubmissionSectionTransportSchemaV3,
   reviewDiffDataTransportCodec,
+  reviewedEntryContent,
   reviewSubmissionEntryRawTransportCodec,
 } from './transport';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
@@ -95,6 +96,7 @@ describe('Workshop review browser transport', () => {
       kind: 'entry',
       entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789a0b',
       type: 'worldbook',
+      operation: 'add',
     }, WORKSHOP_REVIEW_SOURCE_PREVIEW_MAX_BYTES],
     ['README', { kind: 'readme' }, MAX_README_PREVIEW_BYTES],
     ['style', { kind: 'style', path: 'assets/theme.css' }, WORKSHOP_REVIEW_SOURCE_PREVIEW_MAX_BYTES],
@@ -127,6 +129,7 @@ describe('Workshop review browser transport', () => {
       kind: 'entry',
       entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789a0b',
       type: 'worldbook',
+      operation: 'add',
       contentVersion: 1,
       preview: '界',
       sourceByteLength,
@@ -235,6 +238,7 @@ describe('Workshop review browser transport', () => {
   const entrySummary = {
     entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789a0b',
     type: 'worldbook',
+    operation: 'add',
     label: '青丘狐族',
     position: 1,
     enabled: true,
@@ -259,6 +263,33 @@ describe('Workshop review browser transport', () => {
     expect(reviewSubmissionSectionTransportSchemaV3.safeParse(entriesSection({ ...entrySummary, enabled: undefined }))
       .success).toBe(false);
   });
+
+  it('requires every entry summary to state its operation', () => {
+    expect(reviewSubmissionSectionTransportSchemaV3.safeParse(entriesSection({ ...entrySummary, operation: undefined }))
+      .success).toBe(false);
+  });
+
+  it('admits an in-place replacement summary only where entries state operations', () => {
+    const replacement = {
+      entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789a0c',
+      type: 'worldbook',
+      operation: 'replace',
+      target: { packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.snow_field' },
+      position: 2,
+    };
+    const section = { kind: 'entries', contentVersion: 4, items: [replacement], total: 1, nextOffset: null };
+    expect(reviewSubmissionSectionTransportSchemaV3.parse(section)).toEqual(section);
+    expect(reviewSubmissionSectionTransportSchemaV3.safeParse({ ...section, contentVersion: 3 }).success).toBe(false);
+    // A replacement must name a target of its own kind.
+    expect(reviewSubmissionSectionTransportSchemaV3.safeParse({
+      ...section,
+      items: [{ ...replacement, target: { packageId: 'daoyuan.core', entryId: 'not a built-in' } }],
+    }).success).toBe(false);
+    expect(reviewSubmissionSectionTransportSchemaV3.safeParse({
+      kind: 'entry', contentVersion: 3, entryId: replacement.entryId, type: 'worldbook', operation: 'replace',
+      preview: '{}', sourceByteLength: 2, truncated: false,
+    }).success).toBe(false);
+  });
 });
 
 const sectionEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789a0b';
@@ -280,7 +311,7 @@ describe('current review read codecs', () => {
       kind: 'entries',
       contentVersion: 2,
       items: [{
-        entryId: sectionEntryId, type: 'script', label: 'Round counter', position: 0, enabled: false,
+        entryId: sectionEntryId, type: 'script', operation: 'add', label: 'Round counter', position: 0, enabled: false,
         excludeRecursion: null, preventRecursion: null, recursionWarning: false,
       }],
       total: 1,
@@ -288,14 +319,14 @@ describe('current review read codecs', () => {
     };
     expect(reviewSubmissionSectionTransportCodec.decode({ schemaVersion: 3, data: scriptSection }).data)
       .toEqual(scriptSection);
-    for (const contentVersion of [1, 4]) {
+    for (const contentVersion of [1, 5]) {
       expect(reviewSubmissionSectionTransportCodec.safeDecode({
         schemaVersion: 3, data: { ...scriptSection, contentVersion },
       }).success).toBe(false);
     }
     const scriptEntrySection = {
-      kind: 'entry', contentVersion: 2, entryId: sectionEntryId, type: 'script', preview: '{}', sourceByteLength: 2,
-      truncated: false,
+      kind: 'entry', contentVersion: 2, entryId: sectionEntryId, type: 'script', operation: 'add', preview: '{}',
+      sourceByteLength: 2, truncated: false,
     };
     expect(reviewSubmissionSectionTransportCodec.safeDecode({ schemaVersion: 3, data: scriptEntrySection }).success)
       .toBe(true);
@@ -306,7 +337,7 @@ describe('current review read codecs', () => {
       kind: 'entries',
       contentVersion: 1,
       items: [{
-        entryId: sectionEntryId, type: 'worldbook', label: 'Old Worldbook', position: 0, enabled: true,
+        entryId: sectionEntryId, type: 'worldbook', operation: 'add', label: 'Old Worldbook', position: 0, enabled: true,
         excludeRecursion: null, preventRecursion: null, recursionWarning: false,
       }],
       total: 1,
@@ -417,18 +448,95 @@ describe('current review diff and raw entry envelopes', () => {
     expect(reviewDiffDataTransportCodec.safeDecode({ schemaVersion: 3, data: decoded.data }).success).toBe(false);
   });
 
-  it('keeps script raw entries bound to their entry-content version', () => {
-    const rawV2 = `{"schemaVersion":2,"data":{"contentVersion":1,"entryId":"${sectionEntryId}","type":"worldbook","content":{"unvalidated":true}}}`;
-    const decoded = reviewSubmissionEntryRawTransportCodec.decode(JSON.parse(rawV2));
+  it('states which visible entry changes are replacements, defaulting to none', () => {
+    const decoded = reviewDiffDataTransportCodec.decode(JSON.parse(reviewDiffV2));
+    expect(decoded.data.replacements).toEqual([]);
+    const target = { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.snow_filter' };
+    const entryId = decoded.data.entryChanges[0]!.entryId;
+    const withReplacement = { ...decoded.data, replacements: [{ entryId, before: null, after: { target } }] };
+    expect(reviewDiffDataTransportCodec.decode({ schemaVersion: 2, data: withReplacement }).data)
+      .toEqual(withReplacement);
+    for (const replacements of [
+      [{ entryId, before: null, after: null }],
+      [{ entryId, before: null, after: { target } }, { entryId, before: { target }, after: null }],
+    ]) {
+      expect(reviewDiffDataTransportCodec.safeDecode({
+        schemaVersion: 2, data: { ...decoded.data, replacements },
+      }).success).toBe(false);
+    }
+  });
+
+  it('keeps script raw entries bound to their entry-content version and operation', () => {
+    const rawV3 = `{"schemaVersion":3,"data":{"contentVersion":1,"entryId":"${sectionEntryId}","type":"worldbook","operation":"add","content":{"unvalidated":true}}}`;
+    const decoded = reviewSubmissionEntryRawTransportCodec.decode(JSON.parse(rawV3));
     expect(decoded).toEqual({
-      schemaVersion: 2,
-      data: { contentVersion: 1, entryId: sectionEntryId, type: 'worldbook', content: { unvalidated: true } },
+      schemaVersion: 3,
+      data: {
+        contentVersion: 1, entryId: sectionEntryId, type: 'worldbook', operation: 'add', content: { unvalidated: true },
+      },
     });
-    const script = { contentVersion: 2, entryId: sectionEntryId, type: 'script', content: { name: 'Round counter' } };
-    expect(reviewSubmissionEntryRawTransportCodec.decode({ schemaVersion: 2, data: script }).data).toEqual(script);
+    const script = {
+      contentVersion: 2, entryId: sectionEntryId, type: 'script', operation: 'add', content: { name: 'Round counter' },
+    };
+    const decodedScript = reviewSubmissionEntryRawTransportCodec.decode({ schemaVersion: 3, data: script }).data;
+    expect(decodedScript).toEqual(script);
+    expect(reviewedEntryContent(decodedScript)).toEqual({ name: 'Round counter' });
     expect(reviewSubmissionEntryRawTransportCodec.safeDecode({
-      schemaVersion: 2, data: { ...script, contentVersion: 1 },
+      schemaVersion: 3, data: { ...script, contentVersion: 1 },
     }).success).toBe(false);
-    expect(reviewSubmissionEntryRawTransportCodec.safeDecode({ schemaVersion: 1, data: script }).success).toBe(false);
+    // Raw entries without an operation are the retired v2 shape.
+    const { operation: _operation, ...withoutOperation } = script;
+    for (const schemaVersion of [1, 2]) {
+      expect(reviewSubmissionEntryRawTransportCodec.safeDecode({ schemaVersion, data: withoutOperation }).success)
+        .toBe(false);
+    }
+    expect(reviewSubmissionEntryRawTransportCodec.safeDecode({ schemaVersion: 3, data: withoutOperation }).success)
+      .toBe(false);
+  });
+
+  it('carries a replacement with its target, ordered patch and effect', () => {
+    const replacement = {
+      contentVersion: 4,
+      entryId: sectionEntryId,
+      type: 'script',
+      operation: 'replace',
+      target: { packageId: 'daoyuan.core', entryId: 'daoyuan.script.round_counter' },
+      patch: [
+        { op: 'test', path: '/content', value: 'let rounds = 0;' },
+        { op: 'replace', path: '/content', value: 'let rounds = 1;' },
+      ],
+    };
+    expect(reviewedEntryContent(reviewSubmissionEntryRawTransportCodec.decode({
+      schemaVersion: 3,
+      data: { ...replacement, effect: { status: 'patched', ownerVersion: '5.2.0', original: { content: 'a' }, result: { content: 'b' } } },
+    }).data)).toEqual({ content: 'b' });
+    for (const effect of [
+      { status: 'original-unavailable' },
+      { status: 'patched', ownerVersion: '5.2.0', original: { content: 'let rounds = 0;' }, result: { content: 'let rounds = 1;' } },
+      {
+        status: 'patch-invalid',
+        ownerVersion: '5.2.0',
+        original: { content: 'let rounds = 2;' },
+        failure: { reason: 'operation-failed', operationIndex: 0, pointer: '/content', message: 'A test operation did not match its target' },
+      },
+      {
+        status: 'patch-invalid',
+        ownerVersion: '5.2.0',
+        original: {},
+        failure: { reason: 'identity-changed', issues: [{ pointer: '/name', message: 'A patch cannot change an identifying field' }] },
+      },
+    ]) {
+      const data = { ...replacement, effect };
+      const decoded = reviewSubmissionEntryRawTransportCodec.decode({ schemaVersion: 3, data }).data;
+      expect(decoded).toEqual(data);
+      // Only a patched result is the reviewed body; the patch never stands in for it.
+      expect(reviewedEntryContent(decoded)).toEqual(effect.status === 'patched' ? { content: 'let rounds = 1;' } : null);
+    }
+    // Entry contents without operations cannot carry a replacement, and the effect is required.
+    expect(reviewSubmissionEntryRawTransportCodec.safeDecode({
+      schemaVersion: 3, data: { ...replacement, contentVersion: 3, effect: { status: 'original-unavailable' } },
+    }).success).toBe(false);
+    expect(reviewSubmissionEntryRawTransportCodec.safeDecode({ schemaVersion: 3, data: replacement }).success)
+      .toBe(false);
   });
 });

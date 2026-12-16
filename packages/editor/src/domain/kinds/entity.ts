@@ -1,8 +1,8 @@
 import { draftWorldbookEntitySchemaV1 } from '@daoyuan/domain/entry-content/draft-content';
-import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
 import type { ReadonlyAuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
 
 import { WorkshopAuthoringError } from '@daoyuan/editor/domain/contracts';
+import { isAddedEntityEntry } from '@daoyuan/editor/domain/entry-operations';
 import type { EditorEntryCreation } from './behavior';
 
 function blankWorldbook(localId: number, label: string) {
@@ -56,7 +56,7 @@ function blankWorldbook(localId: number, label: string) {
 
 function nextWorldbookLocalId(draft: ReadonlyAuthoringDraftData): number {
   const ids = Object.values(draft.entries).flatMap((entry) => (
-    isWorkshopEntityEntry(entry) ? [entry.content.worldbook.id] : []
+    isAddedEntityEntry(entry) ? [entry.content.worldbook.id] : []
   ));
   const nextId = ids.length === 0 ? 0 : Math.max(...ids) + 1;
   return Number.isSafeInteger(nextId) ? nextId : nextAvailableWorldbookLocalId(new Set(ids));

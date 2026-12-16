@@ -11,6 +11,8 @@ describe('analysis failure presentation', () => {
     ['SCRIPT_REVIEW_JS_X_RAY_PARSE_FAILED', /parse/iu, /解析/u],
     ['SCRIPT_REVIEW_STAGE_BYPASSED', /skipped/iu, /跳过/u],
     ['SCRIPT_REVIEW_AGENT_BUDGET_EXHAUSTED', /budget/iu, /预算/u],
+    ['SCRIPT_REVIEW_REPLACEMENT_ORIGINAL_UNAVAILABLE', /target of an in-place replacement/iu, /原位替换的目标条目/u],
+    ['SCRIPT_REVIEW_REPLACEMENT_PATCH_INVALID', /in-place replacement's patch/iu, /原位替换的补丁/u],
   ] as const)('localizes the known system diagnostic %s', (code, english, chinese) => {
     expect(presentScriptReviewFailure(code, 'en')).toMatch(english);
     expect(presentScriptReviewFailure(code, 'zh')).toMatch(chinese);

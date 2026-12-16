@@ -112,11 +112,13 @@ function detail(
       evidence: { isStale: false, staleReasons: [] },
     },
     resolution: {
-      resolverVersion: 1,
+      resolverVersion: 2,
       resolvable: true,
       compatibleCoreVersions: ['5.4.2'],
       attemptCount: 1,
       failedAttemptCount: 0,
+      ineligibleReleases: [],
+      ineligibleReleaseCount: 0,
     },
     diff: {
       isInitialRelease: true,
@@ -160,7 +162,7 @@ const sections = {
     kind: 'entries',
     contentVersion: 2,
     items: [{
-      entryId, type: 'worldbook', label: entryLabel, position: 0, enabled: true,
+      entryId, type: 'worldbook', operation: 'add', label: entryLabel, position: 0, enabled: true,
       excludeRecursion: null, preventRecursion: null, recursionWarning: false,
     }],
     total: 1,
@@ -509,8 +511,8 @@ describe('SubmissionData layout', () => {
 
   it('opens the entry modal from a deep-linked entry query', async () => {
     serveSubmission(detail());
-    api.ok('GET', `${apiRoot(submissionId)}/entries/${entryId}`, 2, {
-      entryId, contentVersion: 2, type: 'worldbook', content: { unexpected: 'shape' },
+    api.ok('GET', `${apiRoot(submissionId)}/entries/${entryId}`, 3, {
+      entryId, contentVersion: 2, type: 'worldbook', operation: 'add', content: { unexpected: 'shape' },
     });
     renderSubmission({ initialSectionQuery: { kind: 'entry', entryId } });
 

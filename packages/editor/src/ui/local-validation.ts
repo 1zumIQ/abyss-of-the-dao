@@ -7,7 +7,7 @@ import { editorEntryRuleset } from '@daoyuan/rules/entry';
 import { jsonPointerFromPath } from '@daoyuan/rules/findings/locators';
 import { presentFindingCode } from '@daoyuan/rules/findings/presentation';
 
-import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
+import type { WorkshopDraftAddedEntry } from '@daoyuan/domain/entry-content';
 
 export type LocalEntryIssue = Readonly<{
   pointer: string;
@@ -56,12 +56,13 @@ function draftValueAtPath(value: unknown, path: readonly PropertyKey[]): unknown
 }
 
 /** Draft numeric fields may temporarily contain strings, while this validator uses the strict publication schema. Filter type errors for string draft values to avoid false positives. Full submission validation still enforces real format and range errors. */
-function isDraftTransientTypeIssue(entry: WorkshopDraftEntry, issue: z.core.$ZodIssue): boolean {
+function isDraftTransientTypeIssue(entry: WorkshopDraftAddedEntry, issue: z.core.$ZodIssue): boolean {
   if (issue.code !== 'invalid_type' && issue.code !== 'invalid_union') return false;
   return typeof draftValueAtPath(entry.content, issue.path) === 'string';
 }
 
-export function localEntryIssues(entry: WorkshopDraftEntry, locale: Locale = DEFAULT_LOCALE): readonly LocalEntryIssue[] {
+/** Issues of an entity body: an addition, or the edited form of a replacement. */
+export function localEntryIssues(entry: WorkshopDraftAddedEntry, locale: Locale = DEFAULT_LOCALE): readonly LocalEntryIssue[] {
   const result = runRulesetSync(editorEntryRuleset, entry);
   const seen = new Set<string>();
   return result.results.flatMap((ruleResult) => ruleResult.findings.flatMap((finding) => {

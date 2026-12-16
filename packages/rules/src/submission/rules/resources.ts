@@ -5,16 +5,15 @@ import { WORKSHOP_DYMOD_LIMITS } from '@daoyuan/domain/dymod/contracts';
 import type {
   ValidationRuleFindingV1,
 } from '@daoyuan/rules/findings';
-import type {
-  ValidationSnapshotDataV3,
-} from '@daoyuan/domain/submission/validation-snapshot';
 
 import { assetLocator, packageLocator, ruleFinding } from '../findings';
 import { analyzeSnapshotResourceReferences } from '../resource-analysis';
+import type { WorkshopValidationRuleInput } from '../replacements';
 
-export const resourceReferencesRule = defineRule<ValidationSnapshotDataV3, ValidationRuleFindingV1>({
+/** Version 3 counts the declaring package's assets that replacement patches name. */
+export const resourceReferencesRule = defineRule<WorkshopValidationRuleInput, ValidationRuleFindingV1>({
   ruleId: 'resources.references',
-  ruleVersion: '2',
+  ruleVersion: '3',
   target: 'resources',
   evaluate(snapshot) {
     const analysis = analyzeSnapshotResourceReferences(snapshot);
@@ -47,9 +46,10 @@ export const resourceReferencesRule = defineRule<ValidationSnapshotDataV3, Valid
   },
 });
 
-export const unusedAssetsRule = defineRule<ValidationSnapshotDataV3, ValidationRuleFindingV1>({
+/** Version 2: an asset a replacement patch names is used. */
+export const unusedAssetsRule = defineRule<WorkshopValidationRuleInput, ValidationRuleFindingV1>({
   ruleId: 'resources.unused-assets',
-  ruleVersion: '1',
+  ruleVersion: '2',
   target: 'resources',
   evaluate(snapshot) {
     const analysis = analyzeSnapshotResourceReferences(snapshot);

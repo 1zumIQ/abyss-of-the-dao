@@ -22,6 +22,9 @@ import type {
   RegexProjectionFacts,
   RegexProjectionTarget,
   WorkshopDymodTavernInstallabilityInput,
+  WorkshopTavernEntityOriginalV1,
+  WorkshopTavernOriginalInput,
+  WorkshopTavernWorldbookOriginalIdentity,
   WorkshopDymodTavernProjectionFacts,
   WorldbookProjectionFacts,
   WorldbookProjectionTarget,
@@ -47,10 +50,14 @@ const worldbookProjectionSchemaV2 = workshopTavernWorldbookEntrySchemaV2.omit({ 
 export type {
   WorkshopDymodTavernInstallabilityInput,
   WorkshopDymodTavernProjectionFacts,
+  WorkshopTavernEntityOriginalV1,
+  WorkshopTavernOriginalInput,
+  WorkshopTavernWorldbookOriginalIdentity,
 } from './kinds/behavior';
-export type {
-  WorkshopDymodTavernIncompatibilityCode,
-  WorkshopDymodTavernIncompatibilityFinding,
+export {
+  WorkshopTavernOriginalUnrepresentableError,
+  type WorkshopDymodTavernIncompatibilityCode,
+  type WorkshopDymodTavernIncompatibilityFinding,
 } from './kinds/support';
 
 type WorkshopDymodWorldbookEntryV1 = z.infer<typeof workshopDymodWorldbookEntrySchemaV1>;
@@ -320,4 +327,63 @@ export function projectWorkshopDymodRegexToTavernV2(
     enabled,
     ...projection.target,
   });
+}
+
+/**
+ * A built-in Regex entry's original as published Entry Content, from the
+ * `tavernRegex` its CardManifest states. It is the exact inverse of
+ * `projectWorkshopDymodRegexToTavernV1` (or `V2` for a V2 Regex) with the
+ * Regex's own ID, script name and switch: projecting the result back yields
+ * `tavernRegex` again. The fixed values of fields the forward projection does
+ * not keep are documented on the Regex kind's `restoreRegexSource`:
+ * `placement` is ascending and duplicate-free, and `substituteRegex` is `0`
+ * for a V1 Regex.
+ */
+export function projectTavernRegexToWorkshopDymodRegexV1(
+  tavernRegex: WorkshopTavernRegexV1 | WorkshopTavernRegexV2,
+): WorkshopDymodRegexEntryV1 {
+  return rulesTavernProjection('regex').restoreOriginal({ kind: 'regex', tavernRegex });
+}
+
+/**
+ * A built-in Worldbook or Character entry's original as published entity
+ * Entry Content, from its Tavern observable Worldbook entry and the identity
+ * Tavern states outside behavior. It is the exact inverse of
+ * `projectWorkshopDymodWorldbookObservableV2` and of the behavior that
+ * `projectWorkshopDymodWorldbookToTavernV2` writes: projecting the result's
+ * Worldbook body back yields `observable` again. `displayName` comes from the
+ * identity and `images` is empty; the fixed values of the other fields the
+ * forward projection does not keep are documented on the entity kind's
+ * `restoreWorldbookSource`.
+ */
+export function projectTavernWorldbookToWorkshopDymodEntityV2(
+  kind: WorkshopEntityEntryKind,
+  observable: Extract<WorkshopTavernObservableEntryV2, Readonly<{ kind: 'worldbook' }>>,
+  identity: WorkshopTavernWorldbookOriginalIdentity,
+): WorkshopTavernEntityOriginalV1 {
+  return rulesTavernProjection(kind).restoreOriginal({ kind, observable, identity });
+}
+
+/**
+ * The original of a built-in entry of any installable kind, as the published
+ * Entry Content a replacement patch is evaluated against. Each kind restores
+ * its own Tavern value; the result's forward projection equals that value,
+ * and a value no content projects to throws
+ * `WorkshopTavernOriginalUnrepresentableError`.
+ */
+export function projectTavernOriginalToWorkshopEntryContent(
+  input: Extract<WorkshopTavernOriginalInput, Readonly<{ kind: 'regex' }>>,
+): WorkshopDymodRegexEntryV1;
+export function projectTavernOriginalToWorkshopEntryContent(
+  input: Extract<WorkshopTavernOriginalInput, Readonly<{ kind: WorkshopEntityEntryKind }>>,
+): WorkshopTavernEntityOriginalV1;
+export function projectTavernOriginalToWorkshopEntryContent(
+  input: WorkshopTavernOriginalInput,
+): WorkshopDymodRegexEntryV1 | WorkshopTavernEntityOriginalV1;
+export function projectTavernOriginalToWorkshopEntryContent(
+  input: WorkshopTavernOriginalInput,
+): WorkshopDymodRegexEntryV1 | WorkshopTavernEntityOriginalV1 {
+  return (rulesTavernProjection(input.kind).restoreOriginal as (
+    original: WorkshopTavernOriginalInput,
+  ) => WorkshopDymodRegexEntryV1 | WorkshopTavernEntityOriginalV1)(input);
 }

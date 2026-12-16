@@ -2,6 +2,8 @@ import { zodIssues } from '../../testing/zod-issues';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 import { findSelectedDependencyPathToCore, type SelectedResolutionNode } from '@daoyuan/domain/resolution/graph';
+import { normalizeReleaseRelations } from '@daoyuan/domain/resolution/historical-relations';
+import { runPromise } from '@daoyuan/effect-kit/run';
 import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
 import { describe, expect, it } from 'vitest';
 
@@ -19,6 +21,7 @@ import {
   publisherPackageListQueryCodec,
   registryTargetsQueryCodec,
 } from './contracts';
+import { encodeRegistryTargetsCursor } from './cursor';
 import {
   decodeRegistryIndexWire,
 } from '@daoyuan/domain/registry/snapshot';
@@ -509,63 +512,142 @@ describe('consumer Registry Index projections', () => {
     }))).toEqual([expect.objectContaining({ code: 'custom', path: ['data', 'release', 'relations', 'truncated'] })]);
   });
 
-  it('matches the newest reachable manifest path across diamonds, cycles and older-only targets', async () => {
+  it('offers only the core and packages as relation targets, the core at the manifest core versions', async () => {
+    const manifests = await Promise.all([loadPublishedCardManifest('5.1.0'), loadPublishedCardManifest('5.2.0')]);
+    const component = manifests[1].components.find(({ id }) => id !== 'daoyuan.core');
+    if (!component) throw new Error('Expected a non-core component in the published 5.2.0 manifest');
+    const reader = createPublicIndexQuery(
+      decodeRegistryIndexWire({ ...indexWireFixture(), cardManifests: manifests }),
+      contentBaseUrl,
+    );
+    const search = (query: string, limit = 50) => reader.listTargets(
+      registryTargetsQueryCodec.encode({ query, cursor: null, limit }),
+    );
+
+    const page = await search('daoyuan', 3);
+    expect(page.targets[0]).toEqual({
+      kind: 'core',
+      targetId: 'daoyuan.core',
+      availableVersions: ['5.2.0', '5.1.0'],
+      availableVersionsTruncated: false,
+      knownCoreDependencyPath: [],
+    });
+    expect(page.targets.slice(1).map(({ kind, targetId }) => ({ kind, targetId }))).toEqual([
+      { kind: 'package', targetId: 'dlc:daoyuan.featured' },
+      { kind: 'package', targetId: 'dlc:daoyuan.package_01' },
+    ]);
+    expect((await search('daoyuan.core')).targets.map(({ targetId }) => targetId)).toEqual(['daoyuan.core']);
+    // Neither a card component's ID nor its name finds a target.
+    expect((await search(component.id)).targets).toEqual([]);
+    expect((await search(component.displayName)).targets).toEqual([]);
+
+    // Without a card manifest there is no core, and therefore no path to it.
+    expect((await createPublicIndexQuery(indexFixture(), contentBaseUrl).listTargets(
+      registryTargetsQueryCodec.encode({ query: 'daoyuan', cursor: null, limit: 50 }),
+    )).targets).toEqual([]);
+  });
+
+  it('continues a target cursor minted at a historical card component in binary order', async () => {
+    const reader = createPublicIndexQuery(decodeRegistryIndexWire({
+      ...indexWireFixture(),
+      cardManifests: [await loadPublishedCardManifest('5.2.0')],
+    }), contentBaseUrl);
+    const cursor = await runPromise(encodeRegistryTargetsCursor(
+      { targetId: 'daoyuan.realm.xuantian' },
+      { query: 'daoyuan' },
+    ));
+    const page = await reader.listTargets(registryTargetsQueryCodec.encode({ query: 'daoyuan', cursor, limit: 2 }));
+    expect(page.targets.map(({ targetId }) => targetId)).toEqual([
+      'dlc:daoyuan.featured', 'dlc:daoyuan.package_01',
+    ]);
+  });
+
+  it('routes known core paths through interpreted historical relations across diamonds and cycles', async () => {
     const core = 'daoyuan.core';
-    const shared = 'daoyuan.track.shared';
-    const legacy = 'daoyuan.track.legacy';
+    const characterPool = 'dlc:daoyuan.workshop_character_pool';
     const pkg = (key: string) => `dlc:daoyuan.track_${key}`;
-    const edges: Record<string, Record<string, string>> = {
-      [pkg('diamond')]: { [pkg('z')]: '*', [pkg('a')]: '^1.0.0', [pkg('missing')]: '*' },
-      [pkg('z')]: { [shared]: '*' },
-      [pkg('a')]: { [shared]: '*', [pkg('diamond')]: '*' },
-      [pkg('fallback')]: { [legacy]: '*' },
-      [pkg('orphan')]: { [pkg('missing')]: '*' },
+    const releases: Record<string, Readonly<{
+      dependencies: Record<string, string>;
+      conflicts?: Record<string, string>;
+    }>> = {
+      [pkg('diamond')]: { dependencies: { [pkg('z')]: '*', [pkg('a')]: '^1.0.0', [pkg('missing')]: '*' } },
+      // Historical card-component dependencies read as core dependencies.
+      [pkg('z')]: { dependencies: { 'daoyuan.track.shared': '*' } },
+      [pkg('a')]: { dependencies: { 'daoyuan.track.shared': '*', [pkg('diamond')]: '*' } },
+      // A component no published card lists still reads as the core.
+      [pkg('fallback')]: { dependencies: { 'daoyuan.track.legacy': '>=5.0.0' } },
+      // Several constraints on the core: the path names the first by range.
+      [pkg('both')]: { dependencies: { 'daoyuan.track.legacy': '^5.1.0', [core]: '>=5.2.0' } },
+      [pkg('orphan')]: { dependencies: { [pkg('missing')]: '*' } },
+      // The character-injection component reads as the character-pool DLC.
+      [pkg('character')]: { dependencies: { 'daoyuan.regex.workshop_character_injection': '^5.2.0' } },
+      [characterPool]: { dependencies: { [core]: '5.2.0' } },
+      // A component conflict makes a release ineligible: it provides no path,
+      // neither for itself nor for its dependents.
+      [pkg('ineligible')]: { dependencies: { [core]: '*' }, conflicts: { 'daoyuan.track.shared': '*' } },
+      [pkg('via_ineligible')]: { dependencies: { [pkg('ineligible')]: '*' } },
     };
-    const manifests = await Promise.all((['5.1.0', '5.2.0'] as const).map(async (version) => {
-      const manifest = await loadPublishedCardManifest(version);
-      const component = (id: string) => ({
-        id, displayName: id, description: '', required: false, memberEntryIds: [],
-        dependencies: { [core]: version }, conflicts: {},
-      });
-      return { ...manifest, components: [
-        ...manifest.components, component(shared), ...(version === '5.1.0' ? [component(legacy)] : []),
-      ] };
-    }));
+    const manifests = await Promise.all([loadPublishedCardManifest('5.1.0'), loadPublishedCardManifest('5.2.0')]);
     const index = decodeRegistryIndexWire({
-      ...indexWireFixture(), cardManifests: manifests,
-      packages: Object.entries(edges).sort(([a], [b]) => a.localeCompare(b)).map(([packageId, dependencies], i) => ({
-        packageId, type: 'dlc', availability: 'available', publisher: null,
-        releases: [{ ...release(recordId(i + 1), '1.0.0', { dependencyCount: Object.keys(dependencies).length }), dependencies }],
-      })),
+      ...indexWireFixture(),
+      cardManifests: manifests,
+      packages: Object.entries(releases).sort(([a], [b]) => a < b ? -1 : 1).map(([packageId, relations], i) => {
+        const base = release(recordId(i + 1), '1.0.0', { dependencyCount: Object.keys(relations.dependencies).length });
+        const conflicts = relations.conflicts ?? {};
+        return {
+          packageId, type: 'dlc', availability: 'available', publisher: null,
+          releases: [{
+            ...base,
+            counts: { ...base.counts, conflicts: Object.keys(conflicts).length },
+            dependencies: relations.dependencies,
+            conflicts,
+          }],
+        };
+      }),
     });
     const reader = createPublicIndexQuery(index, contentBaseUrl);
-    const input = registryTargetsQueryCodec.encode({ query: 'track', cursor: null, limit: 50 });
-    const graphs = [...manifests].reverse().map((manifest): SelectedResolutionNode[] => {
-      const nodes = [
-        ...manifest.components.map(({ id, dependencies }) => ({
-          id, dependencies, kind: 'component' as const, version: manifest.coreVersion, conflicts: {},
-        })),
-        ...Object.entries(edges).map(([id, dependencies]) => ({
-          id, dependencies, kind: 'dlc' as const, version: '1.0.0', conflicts: {},
-        })),
-      ];
-      const known = new Set(nodes.map(({ id }) => id));
-      return nodes.map((node) => ({ ...node, dependencies: Object.fromEntries(
-        Object.entries(node.dependencies).filter(([id]) => known.has(id)),
-      ) }));
+    const input = registryTargetsQueryCodec.encode({ query: 'daoyuan', cursor: null, limit: 50 });
+
+    // The domain path search over the interpreted graph is the oracle. An
+    // ineligible release is no node, so nothing reaches the core through it.
+    const nodes: SelectedResolutionNode[] = [
+      { id: core, kind: 'core', version: '5.2.0', dependencies: [], conflicts: [] },
+      ...Object.entries(releases).flatMap(([id, signed]) => {
+        const relations = normalizeReleaseRelations({ dependencies: signed.dependencies, conflicts: signed.conflicts ?? {} });
+        return relations.ineligibleComponentIds.length > 0 ? [] : [{
+          id, kind: 'dlc' as const, version: '1.0.0', dependencies: relations.dependencies, conflicts: relations.conflicts,
+        }];
+      }),
+    ];
+    const known = new Set(nodes.map(({ id }) => id));
+    const graph = nodes.map((node) => ({
+      ...node, dependencies: node.dependencies.filter(({ targetId }) => known.has(targetId)),
+    }));
+    const expected = [core, ...Object.keys(releases)].sort().flatMap((targetId) => {
+      const path = targetId === core ? [] : findSelectedDependencyPathToCore(graph, targetId);
+      return path ? [{ targetId, path: path.map(({ dependentId, dependencyId, range }) => (
+        { declaredById: dependentId, targetId: dependencyId, range }
+      )) }] : [];
     });
-    const expected = [shared, legacy, ...Object.keys(edges)].sort().flatMap((targetId) => {
-      for (const graph of graphs) {
-        const path = findSelectedDependencyPathToCore(graph, targetId);
-        if (path) return [{ targetId, path: path.map(({ dependentId, dependencyId, range }) =>
-          ({ declaredById: dependentId, targetId: dependencyId, range })) }];
-      }
-      return [];
-    });
+
     const page = await reader.listTargets(input);
-    expect(page.targets.map(({ targetId, knownCoreDependencyPath: path }) => ({ targetId, path }))).toEqual(expected);
-    page.targets[0].knownCoreDependencyPath[0].range = 'changed';
-    expect((await reader.listTargets(input)).targets[0].knownCoreDependencyPath).toEqual(expected[0].path);
+    const paths = page.targets.map(({ targetId, knownCoreDependencyPath: path }) => ({ targetId, path }));
+    expect(paths).toEqual(expected);
+    expect(paths.find(({ targetId }) => targetId === pkg('z'))?.path).toEqual([
+      { declaredById: pkg('z'), targetId: core, range: '*' },
+    ]);
+    expect(paths.find(({ targetId }) => targetId === pkg('both'))?.path).toEqual([
+      { declaredById: pkg('both'), targetId: core, range: '>=5.2.0' },
+    ]);
+    expect(paths.find(({ targetId }) => targetId === pkg('character'))?.path).toEqual([
+      { declaredById: pkg('character'), targetId: characterPool, range: '^5.2.0' },
+      { declaredById: characterPool, targetId: core, range: '5.2.0' },
+    ]);
+    expect(paths.map(({ targetId }) => targetId)).not.toContain(pkg('ineligible'));
+    expect(paths.map(({ targetId }) => targetId)).not.toContain(pkg('via_ineligible'));
+    expect(paths.map(({ targetId }) => targetId)).not.toContain(pkg('orphan'));
+    page.targets[1].knownCoreDependencyPath[0].range = 'changed';
+    expect((await reader.listTargets(input)).targets[1].knownCoreDependencyPath).toEqual(expected[1].path);
   });
 
   it('fills target pages past unavailable paths without losing cursor order', async () => {

@@ -1,12 +1,21 @@
 import { WORKSHOP_CHARACTER_POOL_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
 
 /**
- * Reviewed relation between the legacy character-pool Regex entries and the
- * Workshop-generated runtime entries. This module intentionally has no codec
- * dependencies so generated browser projections can reuse the same authority.
+ * Reviewed relation between the card's eight character-pool Regex entries and
+ * the Workshop bodies the official character-pool DLC gives them. This module
+ * intentionally has no codec dependencies so generated browser projections can
+ * reuse the same authority.
+ *
+ * `dlcPackageId` is the one official package that delivers Workshop
+ * character-pool injection: each of its releases requires one exact core
+ * version and patches the eight `sourceEntryId` Regex in place. `componentIds`
+ * and `generatedEntryId` are the identities of the two card components that
+ * shipped before it. They remain only to read history: historical relations,
+ * shipped CardManifests and the plans and Ledgers of earlier runtimes.
  */
 export const WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT = Object.freeze({
   coreVersions: WORKSHOP_CHARACTER_POOL_CORE_VERSIONS,
+  dlcPackageId: 'dlc:daoyuan.workshop_character_pool',
   componentIds: Object.freeze({
     legacy: 'daoyuan.regex.legacy_character_injection',
     workshop: 'daoyuan.regex.workshop_character_injection',
@@ -144,4 +153,60 @@ export function upgradeWorkshopCharacterPoolSupersededRegex<
         findRegex: workshopCharacterPoolFindRegex(slot),
         replaceString: workshopCharacterPoolReplaceString(coreVersion, slotIndex),
       };
+}
+
+/**
+ * The patch one release of the character-pool DLC declares for one slot, for
+ * the exact core version that release requires. It changes only the find
+ * expression and the replacement of the slot's source Regex; the host ID,
+ * script name, placement and switch stay the card's.
+ */
+export function workshopCharacterPoolSlotPatch(
+  coreVersion: string,
+  slotIndex: number,
+): readonly [
+  Readonly<{ op: 'replace'; path: '/findRegex'; value: string }>,
+  Readonly<{ op: 'replace'; path: '/replaceString'; value: string }>,
+] {
+  return Object.freeze([
+    Object.freeze({
+      op: 'replace' as const,
+      path: '/findRegex' as const,
+      value: workshopCharacterPoolFindRegex(slotPlaceholder(slotIndex)),
+    }),
+    Object.freeze({
+      op: 'replace' as const,
+      path: '/replaceString' as const,
+      value: workshopCharacterPoolReplaceString(coreVersion, slotIndex),
+    }),
+  ]);
+}
+
+/**
+ * Whether a Regex body is the reviewed Workshop body of one slot for one core
+ * version: the template the runtime recognizes its enabled slots by. The
+ * merged result of each of the eight targets must be this before it is
+ * written, whatever other patches the slot also received.
+ */
+export function isWorkshopCharacterPoolSlotBody(
+  coreVersion: string,
+  slotIndex: number,
+  body: Readonly<{ findRegex: string; replaceString: string }>,
+): boolean {
+  return body.findRegex === workshopCharacterPoolFindRegex(slotPlaceholder(slotIndex))
+    && body.replaceString === workshopCharacterPoolReplaceString(coreVersion, slotIndex);
+}
+
+
+/** A missing slot and a non-template result both prevent the runtime draw. */
+export function invalidCharacterPoolSlots(coreVersion: string, contentOf: (entryId: string) => unknown) {
+  return WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.filter(({ sourceEntryId }, index) => {
+    const body = contentOf(sourceEntryId);
+    return !body || typeof body !== 'object'
+      || !('findRegex' in body) || typeof body.findRegex !== 'string'
+      || !('replaceString' in body) || typeof body.replaceString !== 'string'
+      || !isWorkshopCharacterPoolSlotBody(coreVersion, index, {
+        findRegex: body.findRegex, replaceString: body.replaceString,
+      });
+  });
 }

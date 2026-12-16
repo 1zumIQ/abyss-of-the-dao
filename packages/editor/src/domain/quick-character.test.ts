@@ -17,7 +17,7 @@ const identities = {
 };
 
 describe('quick character draft', () => {
-  it('creates one ordinary character with its name key and wildcard injection dependency', () => {
+  it('creates one ordinary character with its name key and wildcard character-pool DLC dependency', () => {
     const draft = createQuickCharacterDraft('白雪', identities);
     expect(authoringDraftDataSchema.safeParse(draft).success).toBe(true);
     expect(draft.displayName).toBe(quickCharacterTitle('白雪'));
@@ -25,8 +25,9 @@ describe('quick character draft', () => {
     expect(Object.keys(draft.entries)).toEqual([entryId]);
     expect(draft.ordering.worldbookOrder).toEqual([entryId]);
     expect(draft.dependencies).toEqual({
-      [WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop]: '*',
+      [WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId]: '*',
     });
+    expect(draft.entries[entryId]).toMatchObject({ operation: 'add' });
     expect(draft.entries[entryId]).toMatchObject({
       type: 'character',
       content: {

@@ -34,6 +34,7 @@ import {
   semverRangeSchema,
 } from '@daoyuan/domain/mod-content/manifest';
 import {
+  addWorkshopReplacementOwnerIssues,
   atCurrentWorkshopEntryContentVersion,
   byWorkshopEntryContentVersion,
   byWorkshopEntryContentVersionAsCurrent,
@@ -55,7 +56,7 @@ import {
   type StoredValidationSnapshotData,
   type ValidationSnapshotDataV3,
 } from './validation-snapshot';
-import { submissionReleasedEntry } from './kinds';
+import { submissionEntry } from './kinds';
 import { readLegacyEntryContentRecord } from './legacy-entry-content-storage';
 
 const SubmissionContentSchemaVersion = 4 as const;
@@ -149,6 +150,26 @@ function refineSubmissionRuntimeContent(content: SubmissionContentRefinementInpu
   if (order.length !== presets.length || new Set(order).size !== order.length || order.some((id) => !Object.hasOwn(content.openingPresets, id))) context.addIssue({ code: 'custom', path: ['ordering', 'openingPresetOrder'], message: 'Opening preset ordering must be an exact permutation' });
 }
 
+/**
+ * A submitted replacement names an entry of another owner that the
+ * submission depends on directly. Validation reports this to the author
+ * first; the frozen content holds it as an invariant.
+ */
+function refineSubmissionReplacementOwners(
+  content: Readonly<{
+    package: Readonly<{ id: string }>;
+    dependencies: Readonly<Record<string, string>>;
+    entries: Readonly<Record<string, object>>;
+  }>,
+  context: z.RefinementCtx,
+): void {
+  addWorkshopReplacementOwnerIssues({
+    packageId: content.package.id,
+    dependencies: content.dependencies,
+    entries: content.entries,
+  }, context);
+}
+
 export const submissionContentDataSchemaV2 = submissionContentDataSchemaV1.extend({
   dependencies: z.record(workshopNormalizedLabelSchema, semverRangeSchema),
   entries: z.record(entryIdSchema, submissionEntrySchemaV1),
@@ -173,7 +194,7 @@ function submissionContentDataSchemaAt<V extends WorkshopEntryContentVersion>(ve
       styleOrder: z.array(draftStylePathSchemaV1),
       openingPresetOrder: z.array(entryIdSchema),
     }),
-  }).superRefine(refineSubmissionRuntimeContent);
+  }).superRefine(refineSubmissionRuntimeContent).superRefine(refineSubmissionReplacementOwners);
 }
 export const submissionContentEnvelopeSchemaV3 = createEnvelopeSchema(
   3,
@@ -208,7 +229,7 @@ function submissionContentDataSchemaV4At<V extends WorkshopEntryContentVersion>(
       styleOrder: z.array(draftStylePathSchemaV1),
       openingPresetOrder: z.array(entryIdSchema),
     }),
-  }).superRefine(refineSubmissionRuntimeContent);
+  }).superRefine(refineSubmissionRuntimeContent).superRefine(refineSubmissionReplacementOwners);
 }
 export const submissionContentEnvelopeSchemaV4 = createEnvelopeSchema(
   4,
@@ -369,7 +390,7 @@ function submissionContentCandidate(
     conflicts: draft.conflicts,
     openingPresets: draft.openingPresets,
     entries: Object.fromEntries(Object.entries(draft.entries).map(([entryId, entry]) => (
-      [entryId, isWorkshopEntryResourceReference(entry) ? entry : submissionReleasedEntry(entry)]
+      [entryId, isWorkshopEntryResourceReference(entry) ? entry : submissionEntry(entry)]
     ))),
     contentVersion: draft.contentVersion,
     ordering: draft.ordering,

@@ -15,7 +15,7 @@ describe('Registry publication source decoding', () => {
     fc.assert(
       fc.property(fc.dictionary(additionKeyArb, fc.jsonValue({ maxDepth: 2 }), { maxKeys: 3 }), (additions) => {
         expect(registrySnapshotPublicationSourceCodec.decode({ schemaVersion: 5, data: { ...additions, ...renewal } }))
-          .toEqual({ schemaVersion: 5, data: renewal });
+          .toEqual({ schemaVersion: 6, data: renewal });
       }),
       { numRuns: 200, seed: 20261226 },
     );

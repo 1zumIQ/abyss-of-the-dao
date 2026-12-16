@@ -3,8 +3,16 @@ import {
   type WorkshopTavernObservedScriptV1,
 } from '@daoyuan/domain/tavern/helper-script';
 
-import { entryKey, targetMaterializationFailure } from '../support';
+import { entryKey, replacementWrites, targetMaterializationFailure } from '../support';
 import type { TavernRuntimeEntryKind, TavernRuntimeKind } from './behavior';
+
+type ScriptContent = Parameters<typeof projectScriptEntryToObservedTavernHelperScriptV1>[0];
+
+/** A script apart from its switch: what an in-place replacement controls. */
+function controlledScript(script: WorkshopTavernObservedScriptV1): unknown {
+  const { enabled: _enabled, ...content } = script;
+  return content;
+}
 
 /**
  * A new or restored script reuses the ID the Ledger last recorded for its
@@ -93,8 +101,33 @@ export const scriptTavernRuntimeKind: TavernRuntimeEntryKind<'script'> = {
     if (signed !== undefined && signed.kind !== 'script') {
       throw new TypeError('Verified target script has the wrong kind');
     }
+    const replacement = context.replacements.get(sourceKey);
     let target: WorkshopTavernObservedScriptV1;
-    if (entry.body.mode === 'preserve-current') {
+    let writeReplacement = false;
+    if (replacement !== undefined) {
+      const recorded = capture.inventory?.entries.get(sourceKey);
+      const scriptId = current?.id ?? allocateManagedScriptId(
+        recorded?.kind === 'script' ? recorded.scriptId : null,
+        occupiedScriptIds,
+        createScriptId,
+      );
+      const replacedScript = (content: unknown) => projectScriptEntryToObservedTavernHelperScriptV1(
+        content as ScriptContent,
+        scriptId,
+        entry.enabled,
+      );
+      const expected = replacedScript(replacement.content);
+      writeReplacement = replacementWrites({
+        restoresSigned: entry.body.mode === 'restore-signed',
+        write: replacement.write,
+        expected: controlledScript(expected),
+        source: replacement.sourceContent === undefined
+          ? undefined
+          : controlledScript(replacedScript(replacement.sourceContent)),
+        current: current === null ? null : controlledScript(current),
+      });
+      target = writeReplacement ? expected : { ...current!, enabled: entry.enabled };
+    } else if (entry.body.mode === 'preserve-current') {
       // Same release: the current code, buttons and data stay as they are.
       target = { ...current!, enabled: entry.enabled };
     } else if (signed?.kind === 'script') {
@@ -122,7 +155,7 @@ export const scriptTavernRuntimeKind: TavernRuntimeEntryKind<'script'> = {
       identity: { ...identity, kind: 'script' },
       expected: current,
       script: target,
-      mutation: entry.body.mode === 'restore-signed'
+      mutation: entry.body.mode === 'restore-signed' || writeReplacement
         ? 'content'
         : current?.enabled !== target.enabled ? 'enabled' : 'none',
     });
