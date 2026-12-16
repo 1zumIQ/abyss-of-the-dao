@@ -8,7 +8,6 @@ import {
   publishedCardEnvelope,
   computeDecodedCardManifestHash,
   normalizeCardManifest,
-  sourceContentHashSchema,
   type BuiltinEntryId,
   type CardBuiltinEntry,
   type CardCoreVersion,
@@ -265,7 +264,7 @@ async function computeLocalIdentityHash(
         ),
   );
   const bytes = utf8Encoder.encode(canonical);
-  return sourceContentHashSchema.parse(`sha256:${await digestSha256Hex(bytes)}`);
+  return `sha256:${await digestSha256Hex(bytes)}`;
 }
 
 /**

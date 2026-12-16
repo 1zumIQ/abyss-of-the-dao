@@ -1126,7 +1126,7 @@ describe('ApplauseStore', () => {
     expect(env.fetchMock).toHaveBeenCalledTimes(1);
     resolveWeekly?.(jsonResponse(weeklyBody(5, new Date(env.wall).toISOString()), 200, { Age: '8' }));
     await Promise.all([firstRead, secondRead]);
-    expect(store.getWeeklyRankingSnapshot().freshDeadlineMono).toBe(7_000);
+    expect(store.getWeeklyRankingSnapshot().freshDeadlineMono).toBe(292_000);
     await env.advance(2_999);
     await store.ensureWeeklyRanking();
     expect(env.fetchMock).toHaveBeenCalledTimes(1);
@@ -1160,8 +1160,8 @@ describe('ApplauseStore', () => {
   });
 
   it.each([
-    ['5', '3', 7_000],
-    ['not-an-integer', '1', 14_000],
+    ['5', '3', 292_000],
+    ['not-an-integer', '1', 299_000],
   ] as const)('keeps origin age %s and CDN age %s as metadata without implicit refresh', async (originAge, cdnAge, deadline) => {
     const env = new FakeClientEnvironment();
     env.fetchMock.mockResolvedValue(jsonResponse(
@@ -1195,8 +1195,8 @@ describe('ApplauseStore', () => {
   describe.each(['weekly', 'full'] as const)('%s ranking authority', (scope) => {
     it.each([
       ['an asOf beyond the response Date second', 1_000, '0', '0'],
-      ['an exhausted 15s shared-cache age', 0, '10', '5'],
-      ['an over-budget 16s shared-cache age', 0, '10', '6'],
+      ['an exhausted 300s shared-cache age', 0, '295', '5'],
+      ['an over-budget 301s shared-cache age', 0, '295', '6'],
     ] as const)('rejects %s before publishing authority', async (_name, offset, originAge, cdnAge) => {
       const env = new FakeClientEnvironment();
       const characterId = ACTIVE_APPLAUSE_CHARACTERS[0].characterId;

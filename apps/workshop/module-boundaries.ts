@@ -125,7 +125,6 @@ export default {
     },
     { id: 'workshop.wiki', entryFile: 'apps/workshop/src/platform/wiki/publication-source.ts', runtimeKind: 'server' },
     { id: 'workshop.database', entryFile: 'apps/workshop/src/platform/database/index.ts', runtimeKind: 'server' },
-    { id: 'workshop.http.if-none-match', entryFile: 'apps/workshop/src/platform/http/if-none-match.ts', runtimeKind: 'browser-safe', singleFile: true },
     { id: 'workshop.maintenance', entryFile: 'apps/workshop/src/platform/maintenance/index.ts', runtimeKind: 'browser-safe' },
   ],
   privateAreas: [

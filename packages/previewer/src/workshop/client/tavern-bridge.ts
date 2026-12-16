@@ -272,21 +272,10 @@ const UNAVAILABLE_STATE: WorkshopTavernBridgeState =
 const CONNECTING_STATE: WorkshopTavernBridgeState =
   Object.freeze({ status: 'connecting' });
 
-function randomActionId(): string {
+function randomBridgeId(prefix: 'action' | 'document'): string {
   const bytes = new Uint8Array(18);
   globalThis.crypto.getRandomValues(bytes);
-  return `action_${[...bytes]
-    .map((value) => value.toString(16).padStart(2, '0'))
-    .join('')}`;
-}
-
-/** Names this document in discovery, so a host can tell it from a document it replaced. */
-function randomDocumentId(): string {
-  const bytes = new Uint8Array(18);
-  globalThis.crypto.getRandomValues(bytes);
-  return `document_${[...bytes]
-    .map((value) => value.toString(16).padStart(2, '0'))
-    .join('')}`;
+  return `${prefix}_${Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('')}`;
 }
 
 /**
@@ -313,8 +302,8 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
   /** Runs the bridge's deadlines; tests pass a runner with a virtual clock. */
   runner?: EffectRunner;
 }>): WorkshopTavernBridgeClient {
-  const createActionId = options.createActionId ?? randomActionId;
-  const documentId = randomDocumentId();
+  const createActionId = options.createActionId ?? (() => randomBridgeId('action'));
+  const documentId = randomBridgeId('document');
   const timers = bridgeClock(options.runner ?? liveRunner);
   const listeners = new Set<() => void>();
   const terminalListeners = new Set<(terminal: WorkshopTavernMutationTerminal) => void>();

@@ -3,7 +3,7 @@ import type { WorkshopReleaseDocument } from '@daoyuan/domain/dymod/contracts';
 import { describe, expect, it } from 'vitest';
 
 import { planInventoryRuleset } from './rules';
-import { verifyReplacementOrder, type WorkshopTavernVerifiedPlanSelection } from './support';
+import { createVerifiedReleaseInventory, selectRegistryMemberships, type WorkshopTavernVerifiedPlanSelection } from './support';
 
 const release = {
   packageId: `mod:pub_v1_${'a'.repeat(32)}.snow`,
@@ -68,7 +68,8 @@ function judge(
 ): Promise<boolean> {
   return Promise.resolve(runRuleset(planInventoryRuleset, {
     selection: { source: null, target: null, ...selection },
-    document: signed,
+    contentVersion: signed.contentVersion,
+    ...createVerifiedReleaseInventory(signed),
   }, { stopOnError: true })).then((result) => result.summary.gate !== 'blocked');
 }
 
@@ -118,19 +119,29 @@ describe('installation plan inventory of plan V3 packages', () => {
 
 it('verifies append order from signed dependencies and binary patch IDs, independent of plan package order', () => {
   const dependency = { ...release, packageId: `mod:pub_v1_${'b'.repeat(32)}.winter` };
-  const catalog = [
-    { packageId: release.packageId, releases: [{ version: release.version, dependencies: { [dependency.packageId]: '*' }, membership: null }] },
-    { packageId: dependency.packageId, releases: [{ version: dependency.version, dependencies: { 'daoyuan.core': '*' }, membership: null }] },
-  ];
+  // Neither retained provider requests an artifact. The signed index must
+  // still supply both dependencies for the replacement order check.
+  const catalog = {
+    schemaVersion: 7 as const, cardManifests: [], openingDirectory: {},
+    packages: [release, dependency].map(({ packageId, version }) => ({
+      packageId,
+      releases: [{
+        version,
+        dependencies: { [packageId === release.packageId ? dependency.packageId : 'daoyuan.core']: '*' },
+        artifact: { sha256: 'a'.repeat(64), byteLength: 512 },
+        releaseDocument: { sha256: 'b'.repeat(64), byteLength: 256 },
+      }],
+    })),
+  };
   const first = { packageId: dependency.packageId, version: dependency.version, entryId: highPatch };
   const second = { packageId: release.packageId, version: release.version, entryId: lowPatch };
   const third = { ...second, entryId: highPatch };
-  const check = (...declarations: typeof first[]) => verifyReplacementOrder({
+  const check = (...declarations: typeof first[]) => selectRegistryMemberships(catalog, new Set(), {
     packages: [target(), target({ release: dependency })],
     replacements: [{ target: snowTarget, kind: 'worldbook',
       declarations, contentSha256: 'a'.repeat(64), write: 'reconcile' }],
-  }, catalog);
-  expect(() => check(first, second, third)).not.toThrow();
+  });
+  expect(check(first, second, third).size).toBe(0);
   expect(() => check(second, first, third)).toThrow();
   expect(() => check(first, third, second)).toThrow();
 });

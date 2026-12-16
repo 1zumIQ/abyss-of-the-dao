@@ -27,6 +27,7 @@
     "packages/auth/src/contracts/legal.ts",
     "packages/auth/src/contracts/workshop-auth-recovery.ts",
     "packages/auth/src/external-auth-host/index.ts",
+    "packages/cache/src/live-stats.ts",
     "packages/card-data/src/card-originals/index.ts",
     "packages/card-data/src/opening/builtin-data.json",
     "packages/card-data/src/opening/card-identities.json",

@@ -166,34 +166,6 @@ const exactReleaseEntrySchemaV1 = z.strictObject({
   defaultEnabled: z.boolean(),
 });
 
-const localPreviewExactReleaseSchemaV1 = z.strictObject({
-  packageId: packageIdSchemaV1,
-  packageType: packageTypeSchemaV1,
-  version: packageVersionSchema,
-  artifactSha256: sha256Schema,
-  entries: z.array(exactReleaseEntrySchemaV1),
-}).superRefine((release, context) => {
-  if (workshopPackageTypeOf(release.packageId) !== release.packageType) {
-    context.addIssue({
-      code: 'custom',
-      path: ['packageType'],
-      message: 'Package type must match its ID namespace',
-    });
-  }
-  const ids = release.entries.map(({ entryId }) => entryId);
-  if (new Set(ids).size !== ids.length) {
-    context.addIssue({
-      code: 'custom',
-      path: ['entries'],
-      message: 'Exact release entry IDs must be unique',
-    });
-  }
-});
-
-export type LocalPreviewExactReleaseV1 = z.infer<
-  typeof localPreviewExactReleaseSchemaV1
->;
-
 const localPreviewResolvedPackageSelectionSchemaV1 = z.strictObject({
   packageId: packageIdSchemaV1,
   packageType: packageTypeSchemaV1,
@@ -208,6 +180,23 @@ const localPreviewResolvedPackageSelectionSchemaV1 = z.strictObject({
     });
   }
 });
+
+const localPreviewExactReleaseSchemaV1 = localPreviewResolvedPackageSelectionSchemaV1.safeExtend({
+  entries: z.array(exactReleaseEntrySchemaV1),
+}).superRefine((release, context) => {
+  const ids = release.entries.map(({ entryId }) => entryId);
+  if (new Set(ids).size !== ids.length) {
+    context.addIssue({
+      code: 'custom',
+      path: ['entries'],
+      message: 'Exact release entry IDs must be unique',
+    });
+  }
+});
+
+export type LocalPreviewExactReleaseV1 = z.infer<
+  typeof localPreviewExactReleaseSchemaV1
+>;
 
 export type LocalPreviewResolvedPackageSelectionV1 = z.infer<
   typeof localPreviewResolvedPackageSelectionSchemaV1
@@ -331,6 +320,8 @@ const pinPackageActionSchemaV1 = z.strictObject({
 const removePackageActionSchemaV1 = z.strictObject({
   kind: z.literal('remove-package'),
   packageId: packageIdSchemaV1,
+  // Cancelling a manual add leaves the package available to other roots.
+  allowAsDependency: z.literal(true).optional(),
 });
 const unlockPackageActionSchemaV1 = z.strictObject({
   kind: z.literal('unlock-package'),
@@ -457,28 +448,14 @@ function executionGates(
   return actual ?? unknownExecutionGates;
 }
 
-function proposedEffectiveEnabled(
-  kind: LocalPreviewManagedEntryKindV1,
-  enabled: boolean | null,
-  execution: LocalExecutionGatesV1,
-): boolean | null {
-  return resolveLocalEntryEffectiveEnabledV1(kind, enabled, execution);
-}
-
 function withProposedEntryEnabled(
   entry: LocalPreviewProposedEntryV1,
   enabled: boolean | null,
   execution: LocalExecutionGatesV1,
 ): LocalPreviewProposedEntryV1 {
-  return Object.freeze({
-    ...entry,
-    enabled,
-    effectiveEnabled: proposedEffectiveEnabled(
-      entry.kind,
-      enabled,
-      execution,
-    ),
-  });
+  const effectiveEnabled = resolveLocalEntryEffectiveEnabledV1(entry.kind, enabled, execution);
+  if (entry.enabled === enabled && entry.effectiveEnabled === effectiveEnabled) return entry;
+  return Object.freeze({ ...entry, enabled, effectiveEnabled });
 }
 
 function withProposedPackageExecution(
@@ -536,7 +513,7 @@ function proposedEntryFromActual(
     entryId: entry.entryId,
     kind: entry.kind,
     enabled: entry.enabled,
-    effectiveEnabled: proposedEffectiveEnabled(
+    effectiveEnabled: resolveLocalEntryEffectiveEnabledV1(
       entry.kind,
       entry.enabled,
       execution,
@@ -601,30 +578,24 @@ function proposedPackageFromActual(
   });
 }
 
-function createState(input: Readonly<{
-  actual: LocalPreviewActualStateV1 | null;
-  core: LocalPreviewProposedCoreV1 | null;
-  packages: readonly LocalPreviewProposedPackageV1[];
-  hardPins: readonly LocalPreviewPackageHardPinV1[];
-  hardExclusions: readonly string[];
-  resolution: LocalPreviewProposalResolutionStateV1;
-  sessionRevision: number;
-  usedActionIds: readonly string[];
-  undoStack: readonly LocalPreviewProposalUndoFrameV1[];
-}>): LocalPreviewProposalStateV1 {
+function createState(input: LocalPreviewProposalStateV1): LocalPreviewProposalStateV1 {
   if (!Number.isSafeInteger(input.sessionRevision) || input.sessionRevision < 0) {
     fail('RESOLUTION_RESULT_INVALID');
   }
-  return deepFreezeLocalPreviewValue({
-    ...input,
-    packages: [...input.packages],
-    hardPins: [...input.hardPins].sort((left, right) => (
-      compareUtf16CodeUnits(left.packageId, right.packageId)
-    )),
-    hardExclusions: [...new Set(input.hardExclusions)].sort(compareUtf16CodeUnits),
-    usedActionIds: [...new Set(input.usedActionIds)].sort(compareUtf16CodeUnits),
-    undoStack: [...input.undoStack],
-  }) as LocalPreviewProposalStateV1;
+  return deepFreezeLocalPreviewValue(input);
+}
+
+function commitAction(
+  before: LocalPreviewProposalStateV1,
+  actionId: string,
+  next: LocalPreviewProposalSnapshotV1,
+): LocalPreviewProposalStateV1 {
+  return createState({
+    ...next,
+    sessionRevision: before.sessionRevision + 1,
+    usedActionIds: [...before.usedActionIds, actionId],
+    undoStack: [...before.undoStack, { actionId, before: snapshot(before) }],
+  });
 }
 
 export function createLocalPreviewProposalStateV1(
@@ -674,10 +645,9 @@ function releaseFromProposedPackage(
  */
 export function rebaseLocalPreviewExactReleaseV1(
   current: LocalPreviewProposedPackageV1 | null,
-  targetInput: LocalPreviewExactReleaseV1,
+  target: LocalPreviewExactReleaseV1,
   execution: LocalExecutionGatesV1,
 ): LocalPreviewProposedPackageV1 {
-  const target = localPreviewExactReleaseSchemaV1.parse(targetInput);
   const currentEntries = new Map((current?.entries ?? []).map((entry) => (
     [entry.entryId, entry] as const
   )));
@@ -702,7 +672,7 @@ export function rebaseLocalPreviewExactReleaseV1(
         entryId: entry.entryId,
         kind: entry.kind,
         enabled,
-        effectiveEnabled: proposedEffectiveEnabled(
+        effectiveEnabled: resolveLocalEntryEffectiveEnabledV1(
           entry.kind,
           enabled,
           execution,
@@ -750,7 +720,8 @@ export function selectLocalPreviewActualStateV1(
 
   const priorPackages = new Map(state.packages.map((pkg) => [pkg.id, pkg] as const));
   const pins = new Map(state.hardPins.map((pin) => [pin.packageId, pin] as const));
-  const merged = base.packages.map((actualPackage) => {
+  const excluded = new Set(state.hardExclusions);
+  const merged = base.packages.filter(({ id }) => !excluded.has(id)).map((actualPackage) => {
     const prior = priorPackages.get(actualPackage.id);
     priorPackages.delete(actualPackage.id);
     const pin = pins.get(actualPackage.id);
@@ -890,112 +861,85 @@ function packageBatchMemberId(action: LocalPreviewPackageBatchMemberV1): string 
   return action.kind === 'pin-package' ? action.selection.packageId : action.packageId;
 }
 
-/** Applies one package action to the selection; a batch folds these in order. */
-function applyPackageAction(
-  actualState: LocalPreviewActualStateV1 | null,
-  draft: PackageSelectionDraft,
-  action: LocalPreviewPackageBatchMemberV1,
+/** Apply a batch in order, materializing its lists only once for the solver. */
+export function applyLocalPreviewPackageActionsV1(
+  state: LocalPreviewProposalStateV1,
+  actions: readonly LocalPreviewPackageBatchMemberV1[],
 ): PackageSelectionDraft {
-  let { packages, hardPins, hardExclusions } = draft;
-  switch (action.kind) {
-    case 'add-package': {
-      const existing = packages.find(({ id }) => id === action.packageId);
-      if (existing) fail('PACKAGE_ALREADY_SELECTED');
-      const actual = actualState?.packages.find(
-        ({ id }) => id === action.packageId,
-      );
-      if (actual && actual.packageType !== action.packageType) {
-        fail('RESOLUTION_RESULT_INVALID');
+  const actual = new Map(state.actual?.packages.map((pkg) => [pkg.id, pkg]));
+  let packages = new Map(state.packages.map((pkg) => [pkg.id, pkg]));
+  const pins = new Map(state.hardPins.map((pin) => [pin.packageId, pin]));
+  const exclusions = new Set(state.hardExclusions);
+  // Pinning sorts the selection. Later additions retain their insertion order.
+  let lastPin: LocalPreviewPackageBatchMemberV1 | undefined;
+  for (const action of actions) if (action.kind === 'pin-package') lastPin = action;
+  for (const action of actions) {
+    const id = packageBatchMemberId(action);
+    const current = packages.get(id);
+    switch (action.kind) {
+      case 'add-package': {
+        if (current) fail('PACKAGE_ALREADY_SELECTED');
+        const installed = actual.get(id);
+        if (installed && installed.packageType !== action.packageType) fail('RESOLUTION_RESULT_INVALID');
+        packages.set(id, installed && state.actual
+          ? { ...proposedPackageFromActual(installed, state.actual), installationOwnership: 'manual' }
+          : {
+              kind: 'package',
+              id,
+              packageType: action.packageType,
+              version: null,
+              artifactSha256: null,
+              availability: 'unresolved',
+              installationOwnership: 'manual',
+              entries: [],
+              provenance: 'user',
+            });
+        exclusions.delete(id);
+        break;
       }
-      const included = actual && actualState
-        ? proposedPackageFromActual(actual, actualState)
-        : Object.freeze({
-            kind: 'package' as const,
-            id: action.packageId,
-            packageType: action.packageType,
-            version: null,
-            artifactSha256: null,
-            availability: 'unresolved' as const,
-            installationOwnership: 'manual' as const,
-            entries: Object.freeze([]),
-            provenance: 'user' as const,
-          });
-      packages = Object.freeze([
-        ...packages,
-        Object.freeze({ ...included, installationOwnership: 'manual' as const }),
-      ]);
-      hardExclusions = hardExclusions.filter((id) => id !== action.packageId);
-      break;
-    }
-    case 'pin-package': {
-      const current = packages.find(({ id }) => id === action.selection.packageId) ?? null;
-      const actual = actualState?.packages.some(({ id }) => (
-        id === action.selection.packageId
-      )) ?? false;
-      packages = replacePackage(packages, Object.freeze({
-        kind: 'package' as const,
-        id: action.selection.packageId,
-        packageType: action.selection.packageType,
-        version: action.selection.version,
-        artifactSha256: action.selection.artifactSha256,
-        availability: 'available' as const,
-        installationOwnership: 'manual' as const,
-        entries: current?.entries ?? Object.freeze([]),
-        provenance: actual ? 'actual' as const : current?.provenance ?? 'user' as const,
-      }));
-      hardPins = Object.freeze([
-        ...hardPins.filter(({ packageId }) => packageId !== action.selection.packageId),
-        Object.freeze({
-          packageId: action.selection.packageId,
-          version: action.selection.version,
-        }),
-      ]);
-      hardExclusions = hardExclusions.filter((id) => id !== action.selection.packageId);
-      break;
-    }
-    case 'remove-package': {
-      const removed = packages.find(({ id }) => id === action.packageId);
-      if (!removed) fail('NODE_UNKNOWN');
-      packages = packages.filter(({ id }) => id !== action.packageId);
-      hardPins = hardPins.filter(({ packageId }) => packageId !== action.packageId);
-      if (
-        removed.provenance === 'actual'
-        || removed.provenance === 'solver'
-      ) {
-        hardExclusions = Object.freeze([...hardExclusions, action.packageId]);
+      case 'pin-package': {
+        const { version, artifactSha256, packageType } = action.selection;
+        packages.set(id, {
+          kind: 'package',
+          id,
+          packageType,
+          version,
+          artifactSha256,
+          availability: 'available',
+          installationOwnership: 'manual',
+          entries: current?.entries ?? [],
+          provenance: actual.has(id) ? 'actual' : current?.provenance ?? 'user',
+        });
+        if (action === lastPin) {
+          packages = new Map([...packages].sort(([left], [right]) => compareUtf16CodeUnits(left, right)));
+        }
+        pins.set(id, { packageId: id, version });
+        exclusions.delete(id);
+        break;
       }
-      break;
-    }
-    case 'unlock-package': {
-      if (!packages.some(({ id }) => id === action.packageId)) fail('NODE_UNKNOWN');
-      hardPins = hardPins.filter(({ packageId }) => packageId !== action.packageId);
-      break;
+      case 'remove-package':
+        if (!current) fail('NODE_UNKNOWN');
+        packages.delete(id);
+        pins.delete(id);
+        if (!action.allowAsDependency) exclusions.add(id);
+        break;
+      case 'unlock-package':
+        if (!current) fail('NODE_UNKNOWN');
+        pins.delete(id);
+        break;
     }
   }
-  return { packages, hardPins, hardExclusions };
+  return {
+    packages: [...packages.values()],
+    hardPins: [...pins.values()].sort((a, b) => compareUtf16CodeUnits(a.packageId, b.packageId)),
+    hardExclusions: [...exclusions].sort(compareUtf16CodeUnits),
+  };
 }
 
 function applyDirectAction(
   state: LocalPreviewProposalStateV1,
   action: LocalPreviewProposalActionV1 | LocalPreviewDirectSwitchActionV1,
-  options: Readonly<{ allowUnsupportedSwitchMutation?: boolean }> = {},
 ): LocalPreviewProposalSnapshotV1 {
-  if (
-    state.actual?.cardContext === 'unsupported-card'
-    && !(
-      options.allowUnsupportedSwitchMutation === true
-      && (
-        action.kind === 'set-owner-activation'
-        || action.kind === 'set-entry-enabled'
-        || action.kind === 'reset-node-switch-defaults'
-        || action.kind === 'reset-entry-switch-default'
-        || action.kind === 'apply-entry-group'
-      )
-    )
-  ) {
-    fail('CARD_CONTEXT_UNSUPPORTED');
-  }
-
   let core = state.core;
   let packages = state.packages;
   let hardPins = state.hardPins;
@@ -1007,20 +951,11 @@ function applyDirectAction(
     case 'pin-package':
     case 'remove-package':
     case 'unlock-package':
-      ({ packages, hardPins, hardExclusions } = applyPackageAction(
-        state.actual,
-        { packages, hardPins, hardExclusions },
-        action,
-      ));
-      break;
     case 'package-batch':
-      for (const member of action.actions) {
-        ({ packages, hardPins, hardExclusions } = applyPackageAction(
-          state.actual,
-          { packages, hardPins, hardExclusions },
-          member,
-        ));
-      }
+      ({ packages, hardPins, hardExclusions } = applyLocalPreviewPackageActionsV1(
+        state,
+        action.kind === 'package-batch' ? action.actions : [action],
+      ));
       break;
     case 'select-exact-release': {
       const current = packages.find(({ id }) => id === action.release.packageId) ?? null;
@@ -1042,11 +977,12 @@ function applyDirectAction(
           packageId: action.release.packageId,
           version: action.release.version,
         }),
-      ]);
+      ].sort((a, b) => compareUtf16CodeUnits(a.packageId, b.packageId)));
       hardExclusions = hardExclusions.filter((id) => id !== action.release.packageId);
       break;
     }
     case 'set-owner-activation': {
+      if (action.target.kind !== 'package') fail('ACTION_INVALID');
       const current = packages.find(({ id }) => id === action.target.id);
       if (!current) fail('NODE_UNKNOWN');
       requireEditableEntries(current.entries);
@@ -1140,6 +1076,8 @@ function applyDirectAction(
     }
     case 'repair':
       break;
+    default:
+      fail('ACTION_INVALID');
   }
 
   return deepFreezeLocalPreviewValue({
@@ -1152,15 +1090,6 @@ function applyDirectAction(
   }) as LocalPreviewProposalSnapshotV1;
 }
 
-function applyDirectSwitchAction(
-  state: LocalPreviewProposalStateV1,
-  action: LocalPreviewDirectSwitchActionV1,
-): LocalPreviewProposalSnapshotV1 {
-  return applyDirectAction(state, action, {
-    allowUnsupportedSwitchMutation: true,
-  });
-}
-
 /** Commits one runtime-only switch mutation without invoking candidate search. */
 export function applyLocalPreviewDirectSwitchActionV1(
   state: LocalPreviewProposalStateV1,
@@ -1169,18 +1098,10 @@ export function applyLocalPreviewDirectSwitchActionV1(
     action: LocalPreviewDirectSwitchActionV1;
   }>,
 ): LocalPreviewProposalStateV1 {
-  const actionId = actionIdSchema.safeParse(input.actionId);
-  const action = localPreviewDirectSwitchActionSchemaV1.safeParse(input.action);
-  if (!actionId.success || !action.success) fail('ACTION_INVALID');
-  if (state.usedActionIds.includes(actionId.data)) fail('ACTION_ID_REUSED');
-
-  const direct = applyDirectSwitchAction(state, action.data);
-  const frame: LocalPreviewProposalUndoFrameV1 = Object.freeze({
-    actionId: actionId.data,
-    before: snapshot(state),
-  });
-  return createState({
-    ...direct,
+  const { actionId, action } = input;
+  if (state.usedActionIds.includes(actionId)) fail('ACTION_ID_REUSED');
+  return commitAction(state, actionId, {
+    ...applyDirectAction(state, action),
     resolution: state.actual?.cardContext === 'unsupported-card'
       ? Object.freeze({
           status: 'incomplete' as const,
@@ -1188,9 +1109,6 @@ export function applyLocalPreviewDirectSwitchActionV1(
           incompleteReason: 'resolution-incomplete' as const,
         })
       : state.resolution,
-    sessionRevision: state.sessionRevision + 1,
-    usedActionIds: [...state.usedActionIds, actionId.data],
-    undoStack: [...state.undoStack, frame],
   });
 }
 
@@ -1234,45 +1152,17 @@ function assertResolvedPackageSelections(
     if (byPackageId.has(excluded)) fail('RESOLUTION_RESULT_INVALID');
   }
   for (const pin of direct.hardPins) {
-    const selected = byPackageId.get(pin.packageId);
-    const directPackage = direct.packages.find(({ id }) => id === pin.packageId);
-    if (
-      selected?.version !== pin.version
-      || (
-        directPackage?.version === selected.version
-        && directPackage.artifactSha256 !== null
-        && directPackage.artifactSha256 !== selected.artifactSha256
-      )
-    ) {
-      fail('RESOLUTION_RESULT_INVALID');
-    }
+    if (byPackageId.get(pin.packageId)?.version !== pin.version) fail('RESOLUTION_RESULT_INVALID');
   }
   for (const pkg of direct.packages) {
     const selected = byPackageId.get(pkg.id);
-    if (
-      selected?.version === pkg.version
-      && pkg.artifactSha256 !== null
-      && selected.artifactSha256 !== pkg.artifactSha256
-    ) {
-      fail('RESOLUTION_RESULT_INVALID');
-    }
+    if (pkg.provenance === 'user' && !selected) fail('RESOLUTION_RESULT_INVALID');
+    if (selected?.version === pkg.version && pkg.artifactSha256 !== null
+      && selected.artifactSha256 !== pkg.artifactSha256) fail('RESOLUTION_RESULT_INVALID');
   }
-  const actualIds = new Set((direct.actual?.packages ?? []).map(({ id }) => id));
-  for (const packageId of actualIds) {
-    if (
-      !direct.hardExclusions.includes(packageId)
-      && !byPackageId.has(packageId)
-    ) {
-      fail('RESOLUTION_RESULT_INVALID');
-    }
-  }
-  for (const pkg of direct.packages) {
-    if (
-      pkg.provenance === 'user'
-      && !byPackageId.has(pkg.id)
-    ) {
-      fail('RESOLUTION_RESULT_INVALID');
-    }
+  const excluded = new Set(direct.hardExclusions);
+  for (const { id } of direct.actual?.packages ?? []) {
+    if (!excluded.has(id) && !byPackageId.has(id)) fail('RESOLUTION_RESULT_INVALID');
   }
 }
 
@@ -1283,10 +1173,7 @@ function assertHydratedReleaseDefaults(
   const selectionsById = new Map(selections.map((selection) => (
     [selection.packageId, selection] as const
   )));
-  const releasesById = new Map<string, LocalPreviewExactReleaseV1>();
   for (const release of releases) {
-    if (releasesById.has(release.packageId)) fail('RESOLUTION_RESULT_INVALID');
-    releasesById.set(release.packageId, release);
     const selection = selectionsById.get(release.packageId);
     if (
       !selection
@@ -1296,18 +1183,18 @@ function assertHydratedReleaseDefaults(
     ) {
       fail('RESOLUTION_RESULT_INVALID');
     }
+    selectionsById.delete(release.packageId);
   }
-  if (releasesById.size !== selectionsById.size) fail('RESOLUTION_RESULT_INVALID');
+  if (selectionsById.size) fail('RESOLUTION_RESULT_INVALID');
 }
 
 function applyResolvedSelection(
   direct: LocalPreviewProposalSnapshotV1,
   releases: readonly LocalPreviewExactReleaseV1[],
 ): readonly LocalPreviewProposedPackageV1[] {
-  assertResolvedPackageSelections(direct, releases);
   const currentById = new Map(direct.packages.map((pkg) => [pkg.id, pkg] as const));
   const actualIds = new Set((direct.actual?.packages ?? []).map(({ id }) => id));
-  return Object.freeze([...releases]
+  return Object.freeze(releases
     .map((release): LocalPreviewProposedPackageV1 => {
       const current = currentById.get(release.packageId) ?? null;
       const migrated = rebaseLocalPreviewExactReleaseV1(
@@ -1352,7 +1239,6 @@ function coreWithEffectiveDefaults(
 
 export type PreparedLocalPreviewProposalActionV1 = Readonly<{
   actionId: string;
-  action: LocalPreviewProposalActionV1;
   before: LocalPreviewProposalStateV1;
   direct: LocalPreviewProposalSnapshotV1;
   result: LocalPreviewResolutionResultV1;
@@ -1378,16 +1264,13 @@ export async function prepareLocalPreviewProposalActionV1(
     fail('ACTION_ID_REUSED');
   }
 
+  if (state.actual?.cardContext === 'unsupported-card') fail('CARD_CONTEXT_UNSUPPORTED');
   const direct = applyDirectAction(state, action.data);
-  const result = localPreviewResolutionResultSchemaV1.parse(await input.resolver.resolve(
-    resolutionRequest(state, direct, actionId.data, action.data),
-  ));
-  if (result.status === 'resolved') {
-    assertResolvedPackageSelections(direct, result.packages);
-  }
+  // The adapter owns decoding. Here we check the decoded selection against this proposal.
+  const result = await input.resolver.resolve(resolutionRequest(state, direct, actionId.data, action.data));
+  if (result.status === 'resolved') assertResolvedPackageSelections(direct, result.packages);
   return deepFreezeLocalPreviewValue({
     actionId: actionId.data,
-    action: action.data,
     before: state,
     direct,
     result,
@@ -1437,19 +1320,7 @@ export function commitPreparedLocalPreviewProposalActionV1(
   const core = result.status === 'resolved' && hydrated?.status === 'complete'
     ? coreWithEffectiveDefaults(direct, hydrated.coreDefaults)
     : direct.core;
-  const frame: LocalPreviewProposalUndoFrameV1 = Object.freeze({
-    actionId,
-    before: snapshot(before),
-  });
-  return createState({
-    ...direct,
-    core,
-    packages,
-    resolution,
-    sessionRevision: before.sessionRevision + 1,
-    usedActionIds: [...before.usedActionIds, actionId],
-    undoStack: [...before.undoStack, frame],
-  });
+  return commitAction(before, actionId, { ...direct, core, packages, resolution });
 }
 
 /** Executes one user action and commits one all-or-nothing resolver result. */

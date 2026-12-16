@@ -194,12 +194,18 @@ export function createDymodZipEpochLocalDate(): Date {
   return new Date(1980, 0, 1, 0, 0, 0, 0);
 }
 
+const entryDocumentPath = workshopDymodEntryDocumentPathSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION);
+
+export function isDymodArchiveEntryDocumentPath(path: string): boolean {
+  return entryDocumentPath.safeParse(path).success;
+}
+
 export function getDymodEntryByteLimit(path: string): number | undefined {
   if (path === 'manifest.json') return DYMOD_MAX_MANIFEST_BYTES;
   if (path === 'README.md') return DYMOD_MAX_README_BYTES;
   if (/^assets\/[a-z][a-z0-9_-]*\.css$/.test(path)) return DYMOD_MAX_CSS_FILE_BYTES;
   // Earlier versions' paths are a subset; the signed manifest admits paths.
-  if (workshopDymodEntryDocumentPathSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION).safeParse(path).success) {
+  if (isDymodArchiveEntryDocumentPath(path)) {
     return DYMOD_MAX_ENTRY_DOCUMENT_BYTES;
   }
   return undefined;

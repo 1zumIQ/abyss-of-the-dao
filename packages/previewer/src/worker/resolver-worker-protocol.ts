@@ -42,7 +42,8 @@ type WorkshopResolverWorkerResponse = z.infer<typeof resolverWorkerResponseSchem
 export function encodeWorkshopResolverWorkerRequest(
   input: WorkshopResolverWorkerRequest,
 ): WorkshopResolverWorkerRequest {
-  return resolverWorkerRequestSchema.parse(input);
+  // The adapter has validated the complete graph. The nested Worker decodes its own copy.
+  return { kind: 'solve', requestId: requestIdSchema.parse(input.requestId), input: input.input };
 }
 
 export function decodeWorkshopResolverWorkerRequest(

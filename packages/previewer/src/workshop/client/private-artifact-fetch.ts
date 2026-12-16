@@ -13,7 +13,7 @@ import { parseRetryAfterMilliseconds } from '@daoyuan/workshop-client/data';
 import { settleBeforeAbort } from './settle-before-abort';
 
 import { CryptoOperationError } from '@daoyuan/crypto/errors';
-import { digestSha256 } from '@daoyuan/crypto/sha256';
+import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 
 import {
   workshopTavernArtifactTransferSchemaV1,
@@ -89,12 +89,6 @@ function fetchPort(
   return globalThis.fetch.bind(globalThis);
 }
 
-function bytesToHex(bytes: Uint8Array): string {
-  return [...bytes]
-    .map((value) => value.toString(16).padStart(2, '0'))
-    .join('');
-}
-
 const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
 
 function abortReason(signal: AbortSignal): Error {
@@ -140,10 +134,7 @@ function sha256(
   bytes: Uint8Array,
   signal: AbortSignal,
 ): Effect.Effect<string, Error> {
-  return Effect.map(
-    Effect.suspend(() => settleArtifactOperation(digestSha256(bytes), signal)),
-    (digest) => bytesToHex(new Uint8Array(digest)),
-  );
+  return Effect.suspend(() => settleArtifactOperation(digestSha256Hex(bytes), signal));
 }
 
 function mediaType(response: Response): string | null {
@@ -374,7 +365,7 @@ export function createWorkshopPrivateArtifactClient(options: Readonly<{
           rawInput.release,
         );
         if (
-          !(rawInput.releaseDocumentBytes instanceof Uint8Array)
+          !workshopTavernArtifactTransferSchemaV1.shape.releaseDocumentBytes.safeParse(rawInput.releaseDocumentBytes).success
           || release.artifact.byteLength > DYMOD_MAX_ARTIFACT_BYTES
         ) {
           return yield* Effect.fail(new WorkshopPrivateArtifactReadError('verification-failed', 'verification', { detail: 'byte-length' }));
@@ -493,11 +484,7 @@ export function createWorkshopPrivateArtifactClient(options: Readonly<{
           return yield* Effect.fail(new WorkshopPrivateArtifactReadError('verification-failed', 'verification', { detail: 'digest' }));
         }
         throwIfAborted(signal);
-        return workshopTavernArtifactTransferSchemaV1.parse({
-          release,
-          releaseDocumentBytes,
-          artifactBytes,
-        });
+        return { release, releaseDocumentBytes, artifactBytes };
       }).pipe(
         Effect.catchDefect(Effect.fail),
         Effect.catch((error) => Effect.suspend(() => {

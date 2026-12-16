@@ -8,7 +8,7 @@ Only exact enabled-zone GET/HEAD routes below expose published Registry data ano
 
 | Relative to `/workshop/api/registry` | Shared cache |
 | --- | --- |
-| `/downloads/rankings`, `/downloads/counts`, `/packages/:id/downloads` | Remaining authority asOf TTL, at most 11 seconds within 15-second propagation budget and four-second headroom |
+| `/downloads/rankings`, `/downloads/counts`, `/packages/:id/downloads` | Dynamic GET/HEAD with ETag revalidation. Bypass the Response Store. Runtime Cache holds the verified projection for at most 296 seconds within 300 seconds of `asOf`, reserving four seconds for delivery. |
 | `/packages`, `/packages/:id`, `/packages/:id/releases`, `/packages/:id/releases/:version` | 31536000 seconds with event purge |
 | Exact release `/readme`, `/readme/raw`, `/entries`, `/assets`, `/relations` | Same long policy with dependency-scoped tags |
 | `/publishers/:id`, `/publishers/:id/packages`, `/targets` | Same long policy with dependency-scoped tags; published candidates only |

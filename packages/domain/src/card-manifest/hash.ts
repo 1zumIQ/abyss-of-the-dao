@@ -1,6 +1,5 @@
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 import {
-  sourceContentHashSchema,
   type SourceContentHash,
 } from './contracts';
 import {
@@ -27,7 +26,7 @@ export async function computeDecodedCardManifestHash(
 ): Promise<SourceContentHash> {
   const canonical = canonicalizeParsedJson(envelope);
   const bytes = UTF8_ENCODER.encode(canonical);
-  return sourceContentHashSchema.parse(`sha256:${await digestSha256Hex(bytes)}`);
+  return `sha256:${await digestSha256Hex(bytes)}`;
 }
 
 /** Computes the immutable CardManifest identity used by resolver snapshots. */

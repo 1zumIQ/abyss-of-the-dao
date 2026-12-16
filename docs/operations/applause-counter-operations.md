@@ -115,7 +115,7 @@ Applause acceptance covers:
 
 Network acceptance for `/rankings/weekly` and `/rankings`:
 
-- Weekly loads once when a page-session snapshot is absent, with no 11s/15s polling.
+- Weekly loads once when a page-session snapshot is absent, without polling.
   Same-week visibility changes, modal open/close and existing snapshots do not
   trigger age-only refreshes.
 - Explicit transitions from legacy/random to weekly popularity read once;
@@ -129,8 +129,7 @@ Network acceptance for `/rankings/weekly` and `/rankings`:
   POST reconciles character, weekly and already-loaded full snapshots.
 - Failed reads retry only on the next owning mount/explicit sort/statistics open.
 
-These client rules preserve server caching. The `15s` authority propagation budget
-is not a browser refresh interval.
+The 300-second live snapshot budget applies when a read occurs. It schedules no browser refresh.
 
 Real SillyTavern (`127.0.0.1:8000`) or fixture acceptance verifies storage-access
 sandbox/allow tokens, lazy gestures, exact-once continuation with existing access,
@@ -178,8 +177,8 @@ not cleanup data: retain it while any old deployment has Redis write credentials
 
 ## Cache correction
 
-Normal Cloudflare reads Upstash and uses short CDN caching without routine purge.
-After manual count correction, wait at most `15s` and explicitly refresh weekly/
+Cloudflare reads Upstash through the Runtime Cache. Live ranking HTTP responses bypass the Response Store.
+After manual count correction, allow up to `300s` and explicitly refresh weekly/
 full unless incorrect values must stop immediately. Exact legal tags are
 `applause-rankings:v2:preview` and `applause-rankings:v2:production`; Cache-Tag has
 no glob support. No `daoyuan` command purges caches yet (`cache purge` is
@@ -204,7 +203,7 @@ Decode `success = true`, then read back weekly/full. See the
 [Wiki runtime](../architecture/wiki-cloudflare-runtime.md).
 
 Run one target command only. Purges can stampede and are reserved for manual
-migration/emergency correction. Local Development waits 15s or restarts
+migration/emergency correction. Local Development waits 300s or restarts
 `pnpm -s daoyuan dev start --zone wiki`; remote development no-op tags are not
 evidence. Clients do not auto-refresh when the window expires: explicitly
 reload, re-enable popularity sorting or reopen statistics.

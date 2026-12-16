@@ -25,7 +25,7 @@ import {
   boundedReleaseRelationsSchemaV1,
   projectBoundedReleaseRelations,
 } from './bounded-release-relations';
-import { projectWorkshopModalAsset } from './modal-entry-presentation';
+import { projectWorkshopModalAsset, type ReleaseImagesByUrl } from './modal-entry-presentation';
 import {
   MAX_PUBLIC_RELEASE_ASSET_ITEMS,
   publicReleaseAddedEntrySchema,
@@ -47,8 +47,6 @@ import type {
 
 import { createReadmePreview } from '@daoyuan/domain/readme-preview';
 
-const RELEASE_ENTRY_PREVIEW_ITEMS = 80;
-const RELEASE_ASSET_PREVIEW_ITEMS = 50;
 export const CONSUMER_RELEASE_ENTRY_PAGE_ITEMS = 80;
 export const CONSUMER_RELEASE_ASSET_PAGE_ITEMS = 50;
 export const CONSUMER_RELEASE_STYLE_PAGE_ITEMS = 80;
@@ -185,20 +183,6 @@ const consumerReleaseEntryItemSchemaV1 = z.discriminatedUnion('operation', [
   publicReleaseReplacementEntrySchema.extend({ label: workshopEntryLabelSchema }),
 ]);
 
-/** Attach display names to consumer entry pages; each entry exists in the verified document. */
-function withEntryLabels(
-  document: ReleaseDocumentWire,
-  items: readonly PublicReleaseEntry[],
-): z.infer<typeof consumerReleaseEntryItemSchemaV1>[] {
-  return items.map((item) => {
-    const entry = document.entries[item.entryId];
-    if (!entry) throw new ReleaseDocumentPresentationError();
-    return isWorkshopReplacementEntry(entry)
-      ? { ...item, label: entry.target.entryId }
-      : { ...item, label: workshopEntryLabel(entry) };
-  });
-}
-
 const projectedReleaseReadmeSchema = z.object({
   preview: publicReleaseReadmeSchemaV1.shape.preview,
   totalByteLength: z.number().int().nonnegative().safe(),
@@ -244,12 +228,9 @@ const consumerReleaseReadmeSchemaV1 = projectedReleaseReadmeSchema.superRefine((
 
 const consumerReleaseEntriesSchemaV1 = z.object({
   items: z.array(consumerReleaseEntryItemSchemaV1)
-    .max(RELEASE_ENTRY_PREVIEW_ITEMS)
+    .max(CONSUMER_RELEASE_ENTRY_PAGE_ITEMS)
     .superRefine((items, context) => addReleaseEntryOrderIssues(
-      items,
-      true,
-      'Release entry preview order must remain contiguous',
-      context,
+      items, true, 'Release entry preview order must remain contiguous', context,
     )),
   totalCount: z.number().int().nonnegative().max(RELEASE_DOCUMENT_MAX_ENTRIES).safe(),
   truncated: z.boolean(),
@@ -264,7 +245,7 @@ const consumerReleaseEntriesSchemaV1 = z.object({
 
 const consumerReleaseAssetsSchemaV1 = z.object({
   items: z.array(publicReleaseAssetSchemaV1)
-    .max(RELEASE_ASSET_PREVIEW_ITEMS)
+    .max(CONSUMER_RELEASE_ASSET_PAGE_ITEMS)
     .superRefine(addReleaseAssetPreviewIssues),
   totalCount: z.number().int().nonnegative().max(MAX_PUBLIC_RELEASE_ASSET_ITEMS).safe(),
   truncated: z.boolean(),
@@ -594,117 +575,83 @@ export class ReleaseDocumentPresentationError extends Error {
   }
 }
 
-function resolveImmutableContentUrl(contentBaseUrl: string, pathname: string): string {
-  const canonicalBaseUrl = registryContentBaseUrlSchema.parse(contentBaseUrl);
-  const resolved = new URL(pathname, canonicalBaseUrl).toString();
-  if (resolved !== `${canonicalBaseUrl}${pathname}`) {
-    throw new ReleaseDocumentPresentationError();
+/** Ordinals restart in each signed ordering. Only read entries inside this page. */
+function projectReleaseEntryRange<Item>(
+  document: ReleaseDocumentWire,
+  offset: number,
+  limit: number,
+  project: (row: PublicReleaseEntry, entry: ReleaseDocumentWire['entries'][string]) => Item,
+) {
+  const items: Item[] = [];
+  let totalCount = 0;
+  for (const key of WORKSHOP_ENTRY_ORDERING_KEYS) {
+    const group = document.ordering[key];
+    const start = Math.max(0, offset - totalCount);
+    const end = Math.min(group.length, offset + limit - totalCount);
+    totalCount += group.length;
+    for (let ordinal = start; ordinal < end; ordinal += 1) {
+      const entryId = group[ordinal];
+      const entry = document.entries[entryId];
+      if (!entry || isWorkshopReplacementEntry(entry)) throw new ReleaseDocumentPresentationError();
+      items.push(project({ entryId, operation: 'add', kind: entry.type, ordinal, defaultEnabled: entry.defaultEnabled }, entry));
+    }
   }
-  return resolved;
+  // Replacements follow all signed orderings, without consuming an ordinal.
+  for (const [entryId, entry] of workshopReplacementEntries(document.entries)) {
+    if (totalCount >= offset && items.length < limit) {
+      items.push(project({ entryId, operation: 'replace', kind: entry.type, target: entry.target }, entry));
+    }
+    totalCount += 1;
+  }
+  requirePageOffset(offset, totalCount);
+  return { items, totalCount };
 }
 
-function projectReleaseAssetUrls(
+export function projectPublicReleaseEntries(document: ReleaseDocumentWire): PublicReleaseEntry[] {
+  return projectReleaseEntryRange(document, 0, RELEASE_DOCUMENT_MAX_ENTRIES, row => row).items;
+}
+
+function projectConsumerEntries(document: ReleaseDocumentWire, offset: number) {
+  return projectReleaseEntryRange(document, offset, CONSUMER_RELEASE_ENTRY_PAGE_ITEMS, (row, entry) => ({
+    ...row, label: isWorkshopReplacementEntry(entry) ? entry.target.entryId : workshopEntryLabel(entry),
+  }));
+}
+
+/** Shared by the session's overview, asset pages, image allowlist and public responses. */
+export function projectOrderedReleaseAssets(
   contentBaseUrl: string,
   document: ReleaseDocumentWire,
-): string[] {
+): ConsumerReleaseAssetItemV1[] {
+  const base = registryContentBaseUrlSchema.parse(contentBaseUrl);
   return releaseDocumentAssetEntries(document)
     .sort(([left], [right]) => compareBinaryText(left, right))
-    .map(([, { pathname }]) => resolveImmutableContentUrl(contentBaseUrl, pathname));
+    .map(([assetId, asset]) => {
+      const url = new URL(asset.pathname, base).toString();
+      if (url !== `${base}${asset.pathname}`) throw new ReleaseDocumentPresentationError();
+      return {
+        assetId,
+        label: asset.label,
+        path: asset.path,
+        blobId: asset.blobId,
+        sha256: asset.sha256,
+        mimeType: asset.mediaType,
+        width: asset.width,
+        height: asset.height,
+        byteLength: asset.byteLength,
+        url,
+      };
+    });
 }
 
-/**
- * The additions in signed inventory order, ordinals restarting in each signed
- * ordering, then the replacements by ascending binary entry ID.
- */
-function projectAllReleaseEntries(document: ReleaseDocumentWire): PublicReleaseEntry[] {
-  const project = (entryId: string, ordinal: number): PublicReleaseEntry => {
-    const selected = document.entries[entryId];
-    // A verified ordering lists only additions.
-    if (!selected || isWorkshopReplacementEntry(selected)) throw new ReleaseDocumentPresentationError();
-    return {
-      entryId,
-      kind: selected.type,
-      operation: 'add',
-      ordinal,
-      defaultEnabled: selected.defaultEnabled,
-    };
-  };
-  return [
-    ...WORKSHOP_ENTRY_ORDERING_KEYS.flatMap((key) => document.ordering[key].map(project)),
-    ...workshopReplacementEntries(document.entries).map(([entryId, { type, target }]): PublicReleaseEntry => ({
-      entryId,
-      kind: type,
-      operation: 'replace',
-      target: { packageId: target.packageId, entryId: target.entryId },
-    })),
-  ];
-}
-
-function projectReleaseEntries(
-  document: ReleaseDocumentWire,
-) {
-  const entries = projectAllReleaseEntries(document);
-  const preview = entries.slice(0, RELEASE_ENTRY_PREVIEW_ITEMS);
-  return {
-    entries: preview,
-    totalCount: entries.length,
-    truncated: preview.length < entries.length,
-  };
-}
-
-function projectAllReleaseAssets(
-  contentBaseUrl: string,
-  document: ReleaseDocumentWire,
-) {
-  return releaseDocumentAssetEntries(document)
-    .sort(([left], [right]) => compareBinaryText(left, right))
-    .map(([assetId, asset]) => ({
-      assetId,
-      label: asset.label,
-      path: asset.path,
-      blobId: asset.blobId,
-      sha256: asset.sha256,
-      mimeType: asset.mediaType,
-      width: asset.width,
-      height: asset.height,
-      byteLength: asset.byteLength,
-      url: resolveImmutableContentUrl(contentBaseUrl, asset.pathname),
-    }));
-}
-
-function projectReleaseAssets(
-  contentBaseUrl: string,
-  document: ReleaseDocumentWire,
-) {
-  const assets = projectAllReleaseAssets(contentBaseUrl, document);
-  const preview = assets.slice(0, RELEASE_ASSET_PREVIEW_ITEMS);
-  return {
-    assets: preview,
-    totalCount: assets.length,
-    truncated: preview.length < assets.length,
-  };
-}
-
-function projectAllReleaseStyles(document: ReleaseDocumentWire) {
-  return document.ordering.styleOrder.map((path, ordinal) => {
+function projectReleaseStyles(document: ReleaseDocumentWire, offset: number) {
+  const order = document.ordering.styleOrder;
+  requirePageOffset(offset, order.length);
+  const items = order.slice(offset, offset + CONSUMER_RELEASE_STYLE_PAGE_ITEMS).map((path, index) => {
     const source = document.styles[path];
     if (source === undefined) throw new ReleaseDocumentPresentationError();
-    return {
-      path,
-      ordinal,
-      byteLength: utf8Encoder.encode(source).byteLength,
-    };
+    return { path, ordinal: offset + index, byteLength: utf8Encoder.encode(source).byteLength };
   });
-}
-
-function projectReleaseStyles(document: ReleaseDocumentWire): z.infer<typeof consumerReleaseStylesSchemaV1> {
-  const styles = projectAllReleaseStyles(document);
-  const items = styles.slice(0, CONSUMER_RELEASE_STYLE_PAGE_ITEMS);
-  return {
-    items,
-    totalCount: styles.length,
-    truncated: items.length < styles.length,
-  };
+  return { items, totalCount: order.length };
 }
 
 function requirePageOffset(offset: number, totalCount: number): void {
@@ -729,30 +676,24 @@ function isUnicodeScalarBoundary(source: string, offset: number): boolean {
   );
 }
 
-function projectTextPage(source: string, offset: number) {
+function projectTextPage(source: string, offset: number, knownByteLength?: number) {
   requirePageOffset(offset, source.length);
   if (!isUnicodeScalarBoundary(source, offset)) {
     throw new ReleaseDocumentPresentationError();
   }
-  let pageSource = '';
-  let pageByteLength = 0;
-  for (const character of source.slice(offset)) {
-    const characterByteLength = utf8Encoder.encode(character).byteLength;
-    if (pageByteLength + characterByteLength > CONSUMER_RELEASE_TEXT_PAGE_BYTES) break;
-    pageSource += character;
-    pageByteLength += characterByteLength;
-  }
-  if (offset < source.length && pageSource.length === 0) {
-    throw new ReleaseDocumentPresentationError();
-  }
-  const nextOffset = offset + pageSource.length < source.length
-    ? offset + pageSource.length
-    : null;
+  const totalByteLength = knownByteLength ?? utf8Encoder.encode(source).byteLength;
+  const remaining = source.slice(offset);
+  // encodeInto stops before a partial UTF-8 scalar and reports UTF-16 code units.
+  const read = totalByteLength <= CONSUMER_RELEASE_TEXT_PAGE_BYTES
+    ? remaining.length
+    : utf8Encoder.encodeInto(remaining, new Uint8Array(CONSUMER_RELEASE_TEXT_PAGE_BYTES)).read;
+  const pageSource = remaining.slice(0, read);
+  const nextOffset = offset + read < source.length ? offset + read : null;
   return {
     offset,
     source: pageSource,
     totalLength: source.length,
-    totalByteLength: utf8Encoder.encode(source).byteLength,
+    totalByteLength,
     nextOffset,
   } as const;
 }
@@ -764,19 +705,14 @@ export function projectConsumerReleaseEntryPage(
   document: ReleaseDocumentWire,
   offset: number,
 ): ConsumerReleaseEntryPageV1 {
-  const entries = projectAllReleaseEntries(document);
-  requirePageOffset(offset, entries.length);
-  const items = withEntryLabels(
-    document,
-    entries.slice(offset, offset + CONSUMER_RELEASE_ENTRY_PAGE_ITEMS),
-  );
+  const { items, totalCount } = projectConsumerEntries(document, offset);
   return consumerReleaseEntryPageSchemaV1.parse({
     packageId,
     version,
     offset,
     items,
-    totalCount: entries.length,
-    nextOffset: offset + items.length < entries.length
+    totalCount,
+    nextOffset: offset + items.length < totalCount
       ? offset + items.length
       : null,
   });
@@ -784,13 +720,11 @@ export function projectConsumerReleaseEntryPage(
 
 /** Projects one bounded asset page with its immutable content URL. */
 export function projectConsumerReleaseAssetPage(
-  contentBaseUrl: string,
   packageId: string,
   version: string,
-  document: ReleaseDocumentWire,
+  assets: readonly ConsumerReleaseAssetItemV1[],
   offset: number,
 ): ConsumerReleaseAssetPageV1 {
-  const assets = projectAllReleaseAssets(contentBaseUrl, document);
   requirePageOffset(offset, assets.length);
   const items = assets.slice(offset, offset + CONSUMER_RELEASE_ASSET_PAGE_ITEMS);
   return consumerReleaseAssetPageSchemaV1.parse({
@@ -812,16 +746,14 @@ export function projectConsumerReleaseStylePage(
   document: ReleaseDocumentWire,
   offset: number,
 ): ConsumerReleaseStylePageV1 {
-  const styles = projectAllReleaseStyles(document);
-  requirePageOffset(offset, styles.length);
-  const items = styles.slice(offset, offset + CONSUMER_RELEASE_STYLE_PAGE_ITEMS);
+  const { items, totalCount } = projectReleaseStyles(document, offset);
   return consumerReleaseStylePageSchemaV1.parse({
     packageId,
     version,
     offset,
     items,
-    totalCount: styles.length,
-    nextOffset: offset + items.length < styles.length
+    totalCount,
+    nextOffset: offset + items.length < totalCount
       ? offset + items.length
       : null,
   });
@@ -833,6 +765,7 @@ export function projectConsumerReleaseReadmePage(
   version: string,
   document: ReleaseDocumentWire,
   offset: number,
+  totalByteLength?: number,
 ): ConsumerReleaseReadmePageV1 {
   if (document.readme === null) {
     if (offset !== 0) throw new ReleaseDocumentPresentationError();
@@ -845,7 +778,7 @@ export function projectConsumerReleaseReadmePage(
   return consumerReleaseReadmePageSchemaV1.parse({
     packageId,
     version,
-    page: projectTextPage(document.readme, offset),
+    page: projectTextPage(document.readme, offset, totalByteLength),
   });
 }
 
@@ -857,7 +790,7 @@ export function projectConsumerReleaseReadmePage(
  * replacement has no body: its source is its target and ordered patch.
  */
 export function projectConsumerReleaseEntryDetailPage(
-  contentBaseUrl: string,
+  imagesByUrl: ReleaseImagesByUrl,
   packageId: string,
   version: string,
   document: ReleaseDocumentWire,
@@ -900,14 +833,8 @@ export function projectConsumerReleaseEntryDetailPage(
       packageId,
       version,
       entryId,
-      allowedImageUrls: projectReleaseAssetUrls(contentBaseUrl, document),
-      asset: projectWorkshopModalAsset(
-        contentBaseUrl,
-        packageId,
-        version,
-        document,
-        entryId,
-      ),
+      allowedImageUrls: Array.from(imagesByUrl.keys()),
+      asset: projectWorkshopModalAsset(imagesByUrl, packageId, version, entry, entryId),
     });
   }
   return consumerReleaseEntryDetailPageSchemaV1.parse({
@@ -948,19 +875,15 @@ export function projectConsumerReleaseStyleDetailPage(
  * the content base URL.
  */
 export function projectConsumerReleaseContent(
-  contentBaseUrl: string,
+  assets: readonly ConsumerReleaseAssetItemV1[],
   release: Pick<RegistryAvailablePackageReleaseV1, 'availability'>,
   document: ReleaseDocumentWire,
 ): ConsumerReleaseContentV1 {
   const { id: packageId, version } = document.package;
-  const entryProjection = projectReleaseEntries(document);
-  const assetProjection = projectReleaseAssets(
-    contentBaseUrl,
-    document,
-  );
+  const entries = projectConsumerEntries(document, 0);
+  const assetItems = assets.slice(0, CONSUMER_RELEASE_ASSET_PAGE_ITEMS);
   const readmePreview = createReadmePreview(document.readme);
-  const styleProjection = projectReleaseStyles(document);
-  const allowedImageUrls = projectReleaseAssetUrls(contentBaseUrl, document);
+  const styles = projectReleaseStyles(document, 0);
 
   return projectedReleaseContentSchema.parse({
     packageId,
@@ -972,19 +895,11 @@ export function projectConsumerReleaseContent(
         ? 0
         : utf8Encoder.encode(document.readme).byteLength,
       truncated: readmePreview.previewTruncated,
-      allowedImageUrls,
+      allowedImageUrls: assets.map(({ url }) => url),
     },
-    entries: {
-      items: withEntryLabels(document, entryProjection.entries),
-      totalCount: entryProjection.totalCount,
-      truncated: entryProjection.truncated,
-    },
-    assets: {
-      items: assetProjection.assets,
-      totalCount: assetProjection.totalCount,
-      truncated: assetProjection.truncated,
-    },
-    styles: styleProjection,
+    entries: { ...entries, truncated: entries.items.length < entries.totalCount },
+    assets: { items: assetItems, totalCount: assets.length, truncated: assetItems.length < assets.length },
+    styles: { ...styles, truncated: styles.items.length < styles.totalCount },
     openingPresets: document.ordering.openingPresetOrder.map((entryId) => {
       const { displayName, scope } = document.openingPresets[entryId]!;
       return { entryId, displayName, scope };

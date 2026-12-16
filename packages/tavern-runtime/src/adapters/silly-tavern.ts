@@ -27,7 +27,6 @@ import {
 import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
 import {
   inspectTavernHelperScriptTreesV1,
-  workshopTavernObservedScriptSchemaV1,
   type TavernHelperScriptTreeObservationV1,
   type WorkshopTavernObservedScriptV1,
   type TavernHelperScriptObservationReportV1,
@@ -39,6 +38,7 @@ import { z } from 'zod';
 
 import {
   WORKSHOP_TAVERN_WORLD_BOOK_EXTRA_KEYS,
+  worldbookImplicitFields,
   WORKSHOP_TAVERN_HOST_IDENTITY_LIMITS,
   WORKSHOP_TAVERN_WORLD_BOOK_PREFIX,
   controlEntryKindOf,
@@ -225,6 +225,8 @@ export type WorkshopTavernCharacterRegexCapture = WorkshopTavernRegexCollection 
   target: CharacterRegexTarget;
   /** Every stored item, the unusable ones included. */
   rawRegexes: readonly unknown[];
+  /** Null means an ambiguous ID. Skipped raw entries never shift a readable locator. */
+  byId: ReadonlyMap<string, Readonly<{ regex: WorkshopTavernObservedRegexV1; raw: unknown }> | null>;
 }>;
 /**
  * The current character's Tavern Helper script collection: the raw items a
@@ -287,8 +289,7 @@ type EnvironmentCapture = Readonly<{
 }>;
 
 export type WorkshopTavernCharacterRegexMutation = Readonly<{
-  target: CharacterRegexTarget;
-  expectedRawRegexes: readonly unknown[];
+  capture: WorkshopTavernCharacterRegexCapture;
   removals: readonly Readonly<{
     expected: WorkshopTavernObservedRegexV1;
   }>[];
@@ -533,10 +534,7 @@ export class WorkshopTavernMutationConflictError extends Error {
 
 type HostFunction = (...args: unknown[]) => unknown;
 
-// Host reply and mutation schemas, built once rather than per call.
-const booleanSchema = z.boolean();
-const nonEmptyStringSchema = z.string().min(1);
-const nonEmptyStringsSchema = z.array(nonEmptyStringSchema);
+// Host replies and the independent Worldbook write contract.
 const unknownArraySchema = z.array(z.unknown());
 const boundedRawEntriesSchema = z.array(z.unknown())
   .max(WORKSHOP_TAVERN_READ_LIMITS.entries);
@@ -546,8 +544,6 @@ const worldbookNamesSchema = z.array(z.string())
 const workshopWorldbookNamesSchema = z.array(workshopTavernWorldbookNameSchema);
 const linkingCharacterIdsSchema = z.array(workshopTavernCharacterIdSchema)
   .max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.linkingCards);
-const managedOrderIdsSchema = z.array(z.string().min(1).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.identifier))
-  .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries);
 const worldbookEnabledChangesSchema = z.array(z.strictObject({
   uid: z.number().int().nonnegative().safe(),
   expectedEnabled: z.boolean(),
@@ -776,22 +772,9 @@ function normalizeWorldbookEntry(
       cooldown: normalizeNullablePositiveNumber(effect.cooldown),
       delay: normalizeNullablePositiveNumber(effect.delay),
     },
-    group: raw.group ?? '',
-    groupOverride: raw.groupOverride ?? false,
+    ...worldbookImplicitFields(raw),
     groupWeight: normalizeFiniteNumber(raw.groupWeight ?? 100, 100),
     useGroupScoring: raw.useGroupScoring ?? 'same_as_global',
-    outletName: raw.outletName ?? '',
-    matchWholeWords: raw.matchWholeWords ?? null,
-    caseSensitive: raw.caseSensitive ?? null,
-    automationId: raw.automationId ?? '',
-    matchPersonaDescription: raw.matchPersonaDescription ?? false,
-    matchCharacterDescription: raw.matchCharacterDescription ?? false,
-    matchCharacterPersonality: raw.matchCharacterPersonality ?? false,
-    matchCharacterDepthPrompt: raw.matchCharacterDepthPrompt ?? false,
-    matchScenario: raw.matchScenario ?? false,
-    matchCreatorNotes: raw.matchCreatorNotes ?? false,
-    triggers: raw.triggers ?? [],
-    ignoreBudget: raw.ignoreBudget ?? false,
   });
   if (!parsed.success) {
     const field = parsed.error.issues.some(
@@ -893,13 +876,6 @@ function normalizeCharacterRegex(
   }
   assertSnapshotValue(parsed.data, diagnostic, { regex: input });
   return parsed.data;
-}
-
-function sameObservedRegex(
-  left: WorkshopTavernObservedRegexV1,
-  right: WorkshopTavernObservedRegexV1,
-): boolean {
-  return canonicalJsonEquals(left, right);
 }
 
 function claimsWorkshopIdentity(input: unknown): boolean {
@@ -1054,13 +1030,10 @@ function normalizeWorldbookSnapshot(
 
 function normalizeCharacterRegexCapture(
   input: unknown,
-): WorkshopTavernCharacterRegexCapture & Readonly<{
-  /** The raw item of each entry in `regexes`, by position. */
-  observedRawRegexes: readonly unknown[];
-}> {
+): WorkshopTavernCharacterRegexCapture {
   const capture = parseHostShape(characterRegexCaptureSchema, input, 'character-response-invalid');
   const regexes: WorkshopTavernObservedRegexV1[] = [];
-  const observedRawRegexes: unknown[] = [];
+  const byId = new Map<string, { regex: WorkshopTavernObservedRegexV1; raw: unknown } | null>();
   const unusableItems: WorkshopTavernUnusableRegexV1[] = [];
   projectHostItems(capture.rawRegexes, {
     project: (raw) => normalizeCharacterRegex(raw, {
@@ -1075,7 +1048,7 @@ function normalizeCharacterRegexCapture(
     ),
     accept: (regex, raw) => {
       regexes.push(regex);
-      observedRawRegexes.push(raw);
+      byId.set(regex.id, byId.has(regex.id) ? null : { regex, raw });
     },
     skip: (raw, position) => { unusableItems.push(unusableRegex(raw, position)); },
   });
@@ -1083,7 +1056,7 @@ function normalizeCharacterRegexCapture(
     target: Object.freeze(capture.target),
     rawRegexes: Object.freeze(capture.rawRegexes),
     regexes: Object.freeze(regexes),
-    observedRawRegexes: Object.freeze(observedRawRegexes),
+    byId,
     unusableItems: Object.freeze(unusableItems),
   });
 }
@@ -1196,12 +1169,6 @@ function readScriptExecution(
   );
 }
 
-function toRawCharacterScript(
-  script: WorkshopTavernObservedScriptV1,
-): Readonly<Record<string, unknown>> {
-  return { type: 'script', ...workshopTavernObservedScriptSchemaV1.parse(script) };
-}
-
 function toHostWorldbookEntry(
   entry: WorkshopTavernHostWorldbookEntry,
 ): Readonly<Record<string, unknown>> {
@@ -1254,9 +1221,8 @@ function toHostWorldbookEntry(
 }
 
 function toRawCharacterRegex(
-  regex: WorkshopTavernObservedRegexV1,
+  parsed: WorkshopTavernObservedRegexV1,
 ): Readonly<Record<string, unknown>> {
-  const parsed = workshopTavernObservedRegexSchemaV1.parse(regex);
   return {
     id: parsed.id,
     scriptName: parsed.scriptName,
@@ -1884,32 +1850,13 @@ export function createSillyTavernWorkshopAdapter(
       assertCanSubmit?: () => void,
     ): Effect.Effect<void, AdapterFailure> {
       return write('regexes', () => {
-        const capture = normalizeCharacterRegexCapture({
-          target: mutation.target,
-          rawRegexes: mutation.expectedRawRegexes,
-        });
-        // One pass: the positions of each ID, so an ID held twice stays ambiguous.
-        const positions = new Map<string, number[]>();
-        capture.regexes.forEach(({ id }, index) => {
-          const found = positions.get(id);
-          if (found === undefined) positions.set(id, [index]);
-          else found.push(index);
-        });
-        const exactTarget = (
-          expectedInput: WorkshopTavernObservedRegexV1,
-        ): Readonly<{ expected: WorkshopTavernObservedRegexV1; raw: unknown }> => {
-          const expected = workshopTavernObservedRegexSchemaV1.parse(expectedInput);
-          const found = positions.get(expected.id);
-          const index = found?.length === 1 ? found[0]! : undefined;
-          const observed = index === undefined ? undefined : capture.regexes[index]!;
-          if (
-            observed === undefined
-            || observed.scriptName !== expected.scriptName
-            || !sameObservedRegex(observed, expected)
-          ) {
+        const { capture } = mutation;
+        const exactTarget = (expected: WorkshopTavernObservedRegexV1) => {
+          const observed = capture.byId.get(expected.id);
+          if (!observed || (observed.regex !== expected && !canonicalJsonEquals(observed.regex, expected))) {
             throw new WorkshopTavernMutationConflictError({ conflict: 'target-changed' });
           }
-          return { expected, raw: capture.observedRawRegexes[index!] };
+          return { expected, raw: observed.raw };
         };
         const removals = mutation.removals.map(({ expected }) => {
           const target = exactTarget(expected);
@@ -1928,14 +1875,14 @@ export function createSillyTavernWorkshopAdapter(
               expectedScriptName: target.expected.scriptName,
               expected: target.raw,
               mode: 'merge' as const,
-              fields: { disabled: !booleanSchema.parse(update.enabled) },
+              fields: { disabled: !update.enabled },
             };
           }
-          const regex = workshopTavernObservedRegexSchemaV1.parse(update.regex);
+          const { regex } = update;
           const target = update.expected === null
             ? null
             : exactTarget(update.expected);
-          if (target === null && positions.has(regex.id)) {
+          if (target === null && capture.byId.has(regex.id)) {
             throw new WorkshopTavernMutationConflictError({ conflict: 'target-exists' });
           }
           return {
@@ -1947,14 +1894,12 @@ export function createSillyTavernWorkshopAdapter(
             fields: toRawCharacterRegex(regex),
           };
         });
-        const managedOrderIds = managedOrderIdsSchema
-          .parse(mutation.managedOrderIds);
         return host.mutateWorkshopCharacterRegexes({
           target: capture.target,
           expectedRawRegexes: capture.rawRegexes,
           removals,
           updates,
-          managedOrderIds,
+          managedOrderIds: mutation.managedOrderIds,
         }, assertCanSubmit);
       });
     },
@@ -1972,24 +1917,22 @@ export function createSillyTavernWorkshopAdapter(
             reason: 'host-capability-unavailable',
           }, undefined, 'not-submitted');
         }
-        const capture = characterScriptCaptureSchema.shape.rawTrees.parse(
-          mutation.expectedRawTrees,
-        );
-        const removals = nonEmptyStringsSchema.parse(mutation.removals);
+        // The capture and target projection already admitted these values.
+        // The owner checks the raw collection again before touching storage.
         const updates = mutation.updates.map((update) => (
           update.kind === 'enabled'
-            ? { id: nonEmptyStringSchema.parse(update.id), mode: 'enabled' as const, enabled: booleanSchema.parse(update.enabled) }
+            ? { id: update.id, mode: 'enabled' as const, enabled: update.enabled }
             : {
                 id: update.script.id,
                 mode: 'replace' as const,
-                existing: booleanSchema.parse(update.existing),
-                fields: toRawCharacterScript(update.script),
+                existing: update.existing,
+                fields: { type: 'script', ...update.script },
               }
         ));
         return mutate({
-          target: characterRegexTargetSchema.parse(mutation.target),
-          expectedRawTrees: capture,
-          removals,
+          target: mutation.target,
+          expectedRawTrees: mutation.expectedRawTrees,
+          removals: mutation.removals,
           updates,
         }, assertCanSubmit);
       });

@@ -58,7 +58,7 @@ import { hostCall, thrownAsFailure } from '../shared/host-effect';
 
 import { applyHash, failureEvidenceRegexIds } from './support';
 import { createApplyWriter } from './apply-writer';
-import { classifyInstallations, otherClaimantIds } from './maintenance/classify';
+import { classifyInstallations, installationControlReader, otherClaimantIds } from './maintenance/classify';
 import {
   WorkshopTavernMaintenanceRejection,
   resolveMaintenanceRepairs,
@@ -88,10 +88,9 @@ import {
   inspectManagedWorldbook,
   isPrimaryWorldbookMissing,
   inventoryMaps,
+  captureLocators,
   readCharacterWorldbook,
-  unmanagedWorldbookEntries,
-  validateExistingInventory,
-  validateRecoverableInventory,
+  inspectInstallationInventory,
   createSnapshotProjection,
   type Source,
   type CaptureRecord,
@@ -913,24 +912,12 @@ export class WorkshopTavernController {
     if (primaryWorldbookMissing) diagnostics.push({ code: 'primary-worldbook-missing' });
     let blocked = ownership.writeBlocked;
     const inventory = ownership.managed ? inventoryMaps(ownership.managed.ledger) : null;
+    const locators = captureLocators(state, primaryWorldbook, managedBook, inventory);
     if (ownership.managed && inventory) {
-      const exactInventory = validateExistingInventory(
-        state,
-        ownership.managed,
-        inventory,
-      );
-      if (!ownership.managed.bound || !exactInventory) {
-        if (validateRecoverableInventory(state, ownership.managed, inventory)) {
-          diagnostics.push({ code: 'installation-recovery-required' });
-        } else {
-          const book = findWorldbook(state, ownership.managed.name);
-          const unmanaged = book && unmanagedWorldbookEntries(book.entries);
-          diagnostics.push({
-            code: 'installation-drift',
-            ...(unmanaged === undefined ? {} : { unmanagedWorldbookEntries: unmanaged }),
-          });
-          blocked = true;
-        }
+      const finding = inspectInstallationInventory(state, managedBook, inventory, locators.scripts, ownership.managed.bound);
+      if (finding) {
+        diagnostics.push(finding);
+        if (finding.code === 'installation-drift') blocked = true;
       }
     }
     const installationId = ownership.managed?.binding.installationId
@@ -961,6 +948,7 @@ export class WorkshopTavernController {
       sources,
       this.#createOpaqueId,
       diagnostics,
+      locators.scripts,
     );
     let byteLength = admitWorkshopTavernSnapshotSize(snapshot, 'snapshot-encoding');
     // Admit each optional scope whole, unusable items included, only after
@@ -1000,6 +988,7 @@ export class WorkshopTavernController {
       expectedRevision,
       managedWorldbook: ownership.managed,
       inventory,
+      locators,
       sources,
       blocked,
     };
@@ -1137,7 +1126,7 @@ export class WorkshopTavernController {
         stage: 'target-materialization',
         field: 'plan',
       };
-      const evidence = verifiedEvidenceLookup(plan, verification);
+      const evidence = verifiedEvidenceLookup(verification);
       const source = materializeApplySource(capture, plan, evidence);
       // Every replacement is re-derived from verified material before the
       // target is materialized, so a refusal precedes any write.
@@ -1399,7 +1388,7 @@ export class WorkshopTavernController {
       });
       if (!this.#isActionCurrent(actionEpoch)) return yield* invalidated();
 
-      if (regexMutationChangesState(preflight, regexMutation)) {
+      if (regexMutationChangesState(regexMutation, prepared.target)) {
         yield* writeMutation(
           'regexes', 'character-regexes',
           (assertCanSubmit) => this.#adapter.mutateCharacterRegexes(regexMutation, assertCanSubmit),
@@ -1711,8 +1700,9 @@ export class WorkshopTavernController {
       if (this.#sessionCharacterId === null || scan.characterId !== this.#sessionCharacterId) {
         return yield* Effect.fail(new WorkshopTavernHostError('character-changed', 'Workshop Tavern session character changed'));
       }
+      const readControls = installationControlReader(scan.characterId);
       const links: WorkshopTavernCharacterLinks = capabilities.characterLinks
-        ? yield* thrownAsFailure(reader.describeCharacterLinks(otherClaimantIds(scan))).pipe(
+        ? yield* thrownAsFailure(reader.describeCharacterLinks(otherClaimantIds(scan, readControls))).pipe(
             Effect.catch((error) => Effect.succeed({
               cards: [],
               complete: false,
@@ -1732,6 +1722,7 @@ export class WorkshopTavernController {
       return {
         view: classifyInstallations({
           scan,
+          readControls,
           links,
           canDetachBindings: capabilities.detachWorldbookBinding,
           canDeleteWorldbooks: capabilities.deleteWorldbook,

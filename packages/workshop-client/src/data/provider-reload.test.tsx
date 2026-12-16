@@ -2,7 +2,7 @@
 
 import { act, render, screen } from '@testing-library/react';
 import useSWR from 'swr';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { useWorkshopDataReload, WorkshopDataProvider } from './provider';
 
@@ -80,5 +80,26 @@ describe.each([
     await act(async () => {
       await expect(view.reload()([key])).resolves.toBeUndefined();
     });
+  });
+});
+
+describe('An explicit Workshop data reload', () => {
+  afterEach(() => {
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'visible' });
+  });
+
+  // Hidden pages skip periodic refresh and scheduled retries, never a read a command asked for.
+  it('reads while the page is hidden', async () => {
+    const fetcher = vi.fn<() => Promise<string>>()
+      .mockResolvedValueOnce('first')
+      .mockResolvedValueOnce('second');
+    const view = await mount('session-a', fetcher);
+    Object.defineProperty(document, 'visibilityState', { configurable: true, value: 'hidden' });
+
+    await act(async () => {
+      await view.reload()([key]);
+    });
+
+    expect(screen.getByText('second')).toBeInTheDocument();
   });
 });

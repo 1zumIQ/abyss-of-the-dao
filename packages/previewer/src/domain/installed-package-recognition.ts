@@ -4,6 +4,7 @@ import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import { isRecord } from './bounded-json';
 import {
   PREVIEWER_ENTRY_SOURCES,
+  ledgerRegexEntry,
   previewerEntryKind,
   previewerEntrySource,
   type PreviewerEntrySource,
@@ -104,6 +105,103 @@ type CapturedInstalledPackageV1 = NonNullable<
   NonNullable<LocalSnapshotV1['tavern']>['installation']
 >['packages'][number];
 
+type IndexedPackage = {
+  installed: CapturedInstalledPackageV1;
+  duplicate: boolean;
+  /** A null value records more than one claim to the same entry. */
+  entries: ReadonlyMap<string, CapturedInstalledPackageV1['entries'][number] | null>;
+};
+type PhysicalEntryIndex = Readonly<{
+  claims: ReadonlyMap<string, InstalledPackageEntryClaimV1>;
+  split: ReadonlyMap<string, string>;
+}>;
+
+type InstallationIndex = Readonly<{
+  packages: ReadonlyMap<string, Readonly<IndexedPackage>>;
+  regexIds: ReadonlySet<string>;
+  observedRegexIds: ReadonlySet<string>;
+  physicalEntries(recognition: InstalledPackageReleaseRecognitionV1): PhysicalEntryIndex;
+}>;
+
+const installations = new WeakMap<LocalSnapshotV1, InstallationIndex>();
+
+/** Recognition, recovery and planning all read the same immutable capture. */
+export function capturedInstallationIndex(snapshot: LocalSnapshotV1): InstallationIndex {
+  const cached = installations.get(snapshot);
+  if (cached) return cached;
+  const packages = new Map<string, IndexedPackage>();
+  const regexIds = new Set<string>();
+  for (const installed of snapshot.tavern?.installation?.packages ?? []) {
+    const prior = packages.get(installed.packageId);
+    if (prior) prior.duplicate = true;
+    const entries = new Map<string, CapturedInstalledPackageV1['entries'][number] | null>();
+    for (const entry of installed.entries) {
+      entries.set(entry.entryId, entries.has(entry.entryId) ? null : entry);
+      const regex = ledgerRegexEntry(entry);
+      if (regex) regexIds.add(regex.regexId);
+    }
+    if (!prior) packages.set(installed.packageId, { installed, duplicate: false, entries });
+  }
+  const observedRegexIds = new Set<string>();
+  if (regexIds.size > 0) {
+    // An occupied ID cannot be replaced, regardless of its switch or body.
+    for (const { locator } of snapshot.projection.regexes) {
+      if (locator) observedRegexIds.add(locator.sourceId);
+    }
+  }
+  const physical = new Map<InstalledPackageReleaseRecognitionV1, PhysicalEntryIndex>();
+  function physicalEntries(recognition: InstalledPackageReleaseRecognitionV1) {
+    const prior = physical.get(recognition);
+    if (prior) return prior;
+    const claims = new Map<string, InstalledPackageEntryClaimV1>();
+    const split = new Map<string, string>();
+    const pkg = packages.get(recognition.packageId);
+    const recorded = pkg && matchesInstalledRelease(pkg.installed, recognition) ? pkg.entries : undefined;
+    for (const claim of recognition.entries) {
+      claims.set(claim.entryId, claim);
+      const source = claim.sources.length === 1 ? claim.sources[0] : undefined;
+      if (!recorded || source?.kind !== 'regex' || !snapshot.projection.regexes[source.sourceIndex]?.locator) continue;
+      // Only an absent Ledger ID can have an unrecorded replacement after an interrupted apply.
+      const entry = ledgerRegexEntry(recorded.get(claim.entryId));
+      if (entry && !observedRegexIds.has(entry.regexId)) split.set(claim.entryId, entry.regexId);
+    }
+    const result = { claims, split };
+    physical.set(recognition, result);
+    return result;
+  }
+  const index = { packages, regexIds, observedRegexIds, physicalEntries };
+  installations.set(snapshot, index);
+  return index;
+}
+
+type PhysicalReleases = ReadonlyMap<string, readonly InstalledPackageReleaseRecognitionV1[]>;
+const physicalReleases = new WeakMap<InstalledPackageRecognitionV1, PhysicalReleases>();
+
+/** Interrupted upgrades can leave several physical releases of one package. */
+export function recognizedReleasesByPackage(recognition: InstalledPackageRecognitionV1): PhysicalReleases {
+  const cached = physicalReleases.get(recognition);
+  if (cached) return cached;
+  const groups = new Map<string, InstalledPackageReleaseRecognitionV1[]>();
+  for (const release of recognition.releases) {
+    const group = groups.get(release.packageId);
+    if (group) group.push(release);
+    else groups.set(release.packageId, [release]);
+  }
+  physicalReleases.set(recognition, groups);
+  return groups;
+}
+
+/** An absent Registry release may have only a marker digest prefix. */
+export function matchesInstalledRelease(
+  installed: CapturedInstalledPackageV1,
+  recognized: InstalledPackageReleaseRecognitionV1,
+): boolean {
+  return installed.packageId === recognized.packageId
+    && installed.version === recognized.version
+    && installed.artifactSha256.startsWith(recognized.artifactSha256Prefix)
+    && (recognized.artifactSha256 === null || recognized.artifactSha256 === installed.artifactSha256);
+}
+
 type MarkerSourceKind = InstalledPackageMarkerSourceV1['kind'];
 
 type ObservedPackageReleaseIdentity = Pick<
@@ -169,21 +267,18 @@ function readManagedObservation(
   if (!observed.placed) {
     diagnosticCodes.push('PACKAGE_RELEASE_ENTRY_SOURCE_CONTRADICTION');
   }
-  const installedPackages = snapshot.tavern?.installation?.packages.filter(
-    ({ packageId }) => packageId === managed.packageId,
-  ) ?? [];
-  const installed = installedPackages[0];
-  if (installedPackages.length !== 1 || installed?.version !== managed.version) {
+  const indexed = capturedInstallationIndex(snapshot).packages.get(managed.packageId);
+  if (!indexed || indexed.duplicate || indexed.installed.version !== managed.version) {
     diagnosticCodes.push('PACKAGE_RELEASE_PACKAGE_CONTRADICTION');
   }
-  if (installed !== undefined) {
-    if (installed.artifactSha256 !== managed.artifactSha256) {
+  if (indexed) {
+    if (indexed.installed.artifactSha256 !== managed.artifactSha256) {
       diagnosticCodes.push('PACKAGE_RELEASE_ARTIFACT_MISMATCH');
     }
-    const entries = installed.entries.filter(({ entryId }) => entryId === managed.entryId);
-    if (entries.length !== 1) {
+    const entry = indexed.entries.get(managed.entryId);
+    if (!entry) {
       diagnosticCodes.push('PACKAGE_RELEASE_ENTRY_CONTRADICTION');
-    } else if (entries[0]!.kind !== managed.kind || !observed.recordedBy(entries[0]!)) {
+    } else if (entry.kind !== managed.kind || !observed.recordedBy(entry)) {
       diagnosticCodes.push('PACKAGE_RELEASE_ENTRY_SOURCE_CONTRADICTION');
     }
   }
@@ -327,7 +422,7 @@ function classifyRecognitionState(
 
 function addCrossGroupContradictions(
   groups: readonly MutableRecognitionGroup[],
-  ledgerPackageIds: ReadonlySet<string>,
+  ledgerPackageIds: InstallationIndex['packages'],
 ): void {
   const groupsByPackageId = new Map<string, MutableRecognitionGroup[]>();
   const groupsByEntryId = new Map<string, Set<MutableRecognitionGroup>>();
@@ -402,19 +497,17 @@ function isRecognizedReleaseCoveredByLedgerPackage(
     return false;
   }
 
-  const installedEntries = new Map(installed.entries.map((entry) => (
-    [entry.entryId, entry] as const
-  )));
-  if (installedEntries.size !== installed.entries.length) return false;
+  const indexed = capturedInstallationIndex(snapshot).packages.get(installed.packageId);
+  if (!indexed || indexed.duplicate || indexed.entries.size !== installed.entries.length) return false;
 
   const recognizedEntryIds = new Set<string>();
   return recognized.entries.every((claim) => {
     if (recognizedEntryIds.has(claim.entryId)) return false;
     recognizedEntryIds.add(claim.entryId);
-    const entry = installedEntries.get(claim.entryId);
+    const entry = indexed.entries.get(claim.entryId);
     const source = claim.sources[0];
     if (
-      entry === undefined
+      !entry
       || claim.sources.length !== 1
       || source === undefined
       || source.kind !== installedEntrySourceKindV1(entry.kind)
@@ -440,11 +533,9 @@ export function isWorkshopTavernLedgerPackageInventoryExactV1(
   installed: CapturedInstalledPackageV1,
   recognition: InstalledPackageRecognitionV1,
 ): boolean {
-  const physicalReleases = recognition.releases.filter(
-    ({ packageId }) => packageId === installed.packageId,
-  );
-  if (physicalReleases.length !== 1) return false;
-  const recognized = physicalReleases[0]!;
+  const releases = recognizedReleasesByPackage(recognition).get(installed.packageId);
+  if (releases?.length !== 1) return false;
+  const recognized = releases[0]!;
   return recognized.entries.length === installed.entries.length
     && isRecognizedReleaseCoveredByLedgerPackage(
       snapshot,
@@ -489,12 +580,7 @@ export function recognizeInstalledPackageReleases(
   }
 
   const groups = [...groupsByKey.values()].sort(compareGroups);
-  addCrossGroupContradictions(
-    groups,
-    new Set(snapshot.tavern?.installation?.packages.map(
-      ({ packageId }) => packageId,
-    ) ?? []),
-  );
+  addCrossGroupContradictions(groups, capturedInstallationIndex(snapshot).packages);
 
   const releases = groups.map((group): InstalledPackageReleaseRecognitionV1 => {
     const state = classifyRecognitionState(

@@ -1,8 +1,6 @@
 import {
   isWorkshopInstallableEntry,
   isWorkshopReplacementEntry,
-  workshopAddedEntries,
-  workshopInstallableEntries,
   type WorkshopAddedEntry,
   type WorkshopInstallableEntry,
 } from '@daoyuan/domain/entry-content/facts';
@@ -19,9 +17,10 @@ export type LocalPreviewInstallableAddedEntryV1 = WorkshopInstallableEntry<Works
 export function localPreviewInstallableAddedEntriesV1(
   entries: Readonly<Record<string, ReleaseDocumentEntry>>,
 ): [string, LocalPreviewInstallableAddedEntryV1][] {
-  return workshopInstallableEntries(Object.fromEntries(workshopAddedEntries(entries)) as Readonly<
-    Record<string, WorkshopAddedEntry<ReleaseDocumentEntry>>
-  >);
+  return Object.entries(entries).filter(
+    (pair): pair is [string, LocalPreviewInstallableAddedEntryV1] =>
+      !isWorkshopReplacementEntry(pair[1]) && isWorkshopInstallableEntry(pair[1]),
+  );
 }
 
 /** The installable addition a release declares under one ID, if any. */

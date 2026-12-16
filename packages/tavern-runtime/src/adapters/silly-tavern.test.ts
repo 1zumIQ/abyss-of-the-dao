@@ -1022,8 +1022,7 @@ describe('SillyTavern Workshop adapter', () => {
     const expected = capture.regexes[0]!;
 
     await runPromise(adapter.mutateCharacterRegexes({
-      target: capture.target,
-      expectedRawRegexes: capture.rawRegexes,
+      capture,
       removals: [],
       updates: [{ kind: 'enabled', expected, enabled: false }],
       managedOrderIds: [],
@@ -1051,8 +1050,7 @@ describe('SillyTavern Workshop adapter', () => {
       });
     });
     await expect(runPromise(adapter.mutateCharacterRegexes({
-      target: capture.target,
-      expectedRawRegexes: capture.rawRegexes,
+      capture,
       removals: [],
       updates: [{ kind: 'enabled', expected, enabled: false }],
       managedOrderIds: [],
@@ -1081,8 +1079,7 @@ describe('SillyTavern Workshop adapter', () => {
     expect(capture.regexes).toHaveLength(2);
 
     await expect(runPromise(adapter.mutateCharacterRegexes({
-      target: capture.target,
-      expectedRawRegexes: capture.rawRegexes,
+      capture,
       removals: [],
       updates: [{ kind: 'enabled', expected: capture.regexes[0]!, enabled: false }],
       managedOrderIds: [],
@@ -1104,8 +1101,7 @@ describe('SillyTavern Workshop adapter', () => {
 
     const capture = await runPromise(adapter.captureCharacterRegexes());
     await expect(runPromise(adapter.mutateCharacterRegexes({
-      target: capture.target,
-      expectedRawRegexes: capture.rawRegexes,
+      capture,
       removals: [],
       updates: [{
         kind: 'content',
@@ -1336,8 +1332,7 @@ describe('SillyTavern Workshop adapter', () => {
 
     // The raw item of an observed Regex is found past a skipped one before it.
     await runPromise(adapter.mutateCharacterRegexes({
-      target: capture.target,
-      expectedRawRegexes: capture.rawRegexes,
+      capture,
       removals: [{ expected: capture.regexes[0]! }],
       updates: [],
       managedOrderIds: [],

@@ -21,21 +21,10 @@ import {
   releaseHistoryResponseCodec,
   releaseReadmeResponseEnvelopeSchemaV1,
   releaseRelationsResponseCodec,
-  type PackageListQueryV1,
-  type PackageListResponseDataV1,
-  type PublisherPackageListQueryV1,
   type PublicExactReleaseDetail,
   type PublicPackageDetail,
-  type PublicPublisherDetailV1,
-  type PublicReleaseAssetsV1,
-  type PublicReleaseEntries,
-  type PublicReleaseHistoryV1,
-  type PublicReleaseReadmeSourceV1,
-  type PublicReleaseReadmeV1,
-  type PublicReleaseRelations,
-  type RegistryTargetsQueryV1,
-  type RegistryTargetsResponseData,
 } from '@daoyuan/registry/domain/contracts';
+import type { MaterializedRegistryPublicReader } from '@daoyuan/registry/server/materialized/public-reader';
 import {
   registryReleaseReadmeRawApiPath,
 } from '@daoyuan/registry/domain/routes';
@@ -80,25 +69,8 @@ const publisherParametersSchema = z.strictObject({
 
 type PackageInput = z.infer<typeof packageParametersSchema>;
 type ReleaseInput = z.infer<typeof releaseParametersSchema>;
-type PublisherInput = z.infer<typeof publisherParametersSchema>;
 
-export type WorkshopRegistryRouteService = Readonly<{
-  listPackages: (query: PackageListQueryV1) => Promise<PackageListResponseDataV1>;
-  getLatestPackage: (input: PackageInput) => Promise<PublicPackageDetail>;
-  getReleaseHistory: (input: PackageInput) => Promise<PublicReleaseHistoryV1>;
-  getExactRelease: (input: ReleaseInput) => Promise<PublicExactReleaseDetail>;
-  getReleaseReadme: (input: ReleaseInput) => Promise<PublicReleaseReadmeV1>;
-  getReleaseReadmeSource: (input: ReleaseInput) => Promise<PublicReleaseReadmeSourceV1>;
-  getReleaseEntries: (input: ReleaseInput) => Promise<PublicReleaseEntries>;
-  getReleaseAssets: (input: ReleaseInput) => Promise<PublicReleaseAssetsV1>;
-  getReleaseRelations: (input: ReleaseInput) => Promise<PublicReleaseRelations>;
-  getPublisher: (input: PublisherInput) => Promise<PublicPublisherDetailV1>;
-  listPublisherPackages: (
-    publisherId: string,
-    query: PublisherPackageListQueryV1,
-  ) => Promise<PackageListResponseDataV1>;
-  listTargets: (query: RegistryTargetsQueryV1) => Promise<RegistryTargetsResponseData>;
-}>;
+export type WorkshopRegistryRouteService = MaterializedRegistryPublicReader;
 
 type Dependencies = Readonly<{
   environment: WorkshopEnvironment;

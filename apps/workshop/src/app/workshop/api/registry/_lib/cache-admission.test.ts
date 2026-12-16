@@ -23,6 +23,9 @@ import type { DownloadRankingSnapshotRead } from '@daoyuan/registry/server/downl
 import { createWorkshopRegistryHttpHandlers } from './handlers';
 import { createWorkshopRegistryHeadHandler } from './head';
 import { dynamic } from '../packages/route';
+import { dynamic as countsMode } from '../downloads/counts/route';
+import { dynamic as rankingsMode } from '../downloads/rankings/route';
+import { dynamic as packageMode } from '../packages/[packageId]/downloads/route';
 import { serviceWith, packageId, publisherId, version, packageParams, releaseParams, publisherParams } from './__tests__/registry-fixture';
 import { buildAppPageTags } from '../../../../../../node_modules/vinext/dist/server/implicit-tags.js';
 
@@ -253,7 +256,7 @@ it.each(['api', 'page'])('awaits %s tag purge before maintenance succeeds, then 
 });
 
 
-it('retains the statistics TTL budget instead of inheriting the metadata year', async () => {
+it('validates download statistics without admitting responses to shared storage', async () => {
   const asOf = '2026-09-08T00:00:00.000Z';
   let remaining = 7;
   const cache = (): DownloadRankingSnapshotRead => ({
@@ -265,22 +268,31 @@ it('retains the statistics TTL budget instead of inheriting the metadata year', 
     readPackage: async (id) => ({ data: { asOf, packageId: id, downloadCount: 4 }, cache: cache() }),
     readPackages: async (ids) => ({ data: { asOf, items: ids.map((id) => ({ packageId: id, downloadCount: 4 })) }, cache: cache() }),
   } });
-  const statisticsCases: Array<[string, (request: Request) => Promise<Response>]> = [
-    ['/workshop/api/registry/downloads/rankings?pn=1&ps=20', statistics.rankings],
-    [`/workshop/api/registry/downloads/counts?packageId=${encodeURIComponent(packageId)}`, statistics.packageCounts],
-    [`${packagePath}/downloads`, (request) => statistics.packageCount(request, packageParams)],
+  const statisticsCases: Array<[string, (request: Request) => Promise<Response>, string]> = [
+    ['/workshop/api/registry/downloads/rankings?pn=1&ps=20', statistics.rankings, rankingsMode],
+    [`/workshop/api/registry/downloads/counts?packageId=${encodeURIComponent(packageId)}`, statistics.packageCounts, countsMode],
+    [`${packagePath}/downloads`, (request) => statistics.packageCount(request, packageParams), packageMode],
   ];
-  for (const [path, handler] of statisticsCases) {
-    for (const method of ['GET', 'HEAD'] as const) {
-      const response = await read(path, handler, method);
-      expect(response.status).toBe(200);
-      expect(response.headers.get('cloudflare-cdn-cache-control') ?? response.headers.get('cdn-cache-control')).toMatch(/(?:s-maxage|max-age)=7(?:,|$)/u);
-      expect(response.headers.get('cache-tag')).toBe(encodeCloudflareCacheTag('workshop-artifact-download-rankings:v1:preview'));
-      expect(response.headers.get('x-daoyuan-authority-as-of')).toBe(asOf);
-    }
+  for (const [path, handler, mode] of statisticsCases) {
+    const request = (method: string, headers?: HeadersInit) => runCdnRoute(new Request(`https://workshop.example${path}`, { method, headers }), {
+      middleware: { config, proxy: createWorkshopAccessProxy({ environment, readAccess: async () => ({ kind: 'unauthenticated' }) }) },
+      dynamic: mode, handler,
+    });
+    const response = await request('GET');
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cloudflare-cdn-cache-control')).toContain('no-store');
+    expect(response.headers.get('cache-tag')).toBeNull();
+    expect(response.headers.get('x-daoyuan-authority-as-of')).toBe(asOf);
+    const etag = response.headers.get('etag')!;
+    const head = await request('HEAD');
+    expect(head.headers.get('etag')).toBe(etag);
+    expect(await head.text()).toBe('');
+    const validated = await request('GET', { 'If-None-Match': etag });
+    expect(validated.status).toBe(304);
+    expect(await validated.text()).toBe('');
   }
   remaining = 0;
-  const stale = await read(statisticsCases[0][0], statisticsCases[0][1]);
+  const stale = await statistics.rankings(new Request(`https://workshop.example${statisticsCases[0][0]}`));
   expect(stale.status).toBe(200);
   expect(stale.headers.get('cache-control')).toContain('no-store');
   expect(stale.headers.get('cache-tag')).toBeNull();

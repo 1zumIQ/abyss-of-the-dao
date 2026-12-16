@@ -156,7 +156,7 @@ export const regexPreviewerKind: PreviewerEntryKind<'regex'> = {
  * reads the recorded Regex ID; other kinds record none.
  */
 export function ledgerRegexEntry<Entry extends Readonly<{ kind: string }>>(
-  entry: Entry | undefined,
+  entry: Entry | null | undefined,
 ): Extract<Entry, Readonly<{ kind: 'regex' }>> | undefined {
   return entry?.kind === 'regex' ? entry as Extract<Entry, Readonly<{ kind: 'regex' }>> : undefined;
 }

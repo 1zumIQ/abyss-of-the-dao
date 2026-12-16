@@ -9,15 +9,15 @@ import {
   type WorkshopTavernObservedScriptV1,
 } from '@daoyuan/domain/tavern/helper-script';
 
-import { entryKey, replacementWrites, targetMaterializationFailure } from '../support';
+import { allocateManagedId, replacementWrites, targetMaterializationFailure } from '../support';
 import type { TavernRuntimeEntryKind, TavernRuntimeKind } from './behavior';
 
 type ScriptContent = Parameters<typeof projectScriptEntryToObservedTavernHelperScriptV1>[0];
 
 const scriptCoreOriginal: CoreKindOriginal<BuiltinOf<'script'>> = Effect.fn('tavern.controller.core-script-original')(function* ({ definition, capture, target, published }) {
   const binding = definition.sourceBinding;
-  const script = capture.scripts.find(item => item.id === binding.sourceId);
-  if (!script || script.name !== binding.sourceName || capture.scriptIdCounts.get(script.id) !== 1
+  const script = capture.scripts.get(binding.sourceId);
+  if (!script || script.name !== binding.sourceName
     || capture.managedScripts?.has(script.id)) {
     return replacementFailure('replacement-target-unavailable', 'The built-in script is not uniquely present', target);
   }
@@ -42,46 +42,18 @@ export function controlledScript(script: WorkshopTavernObservedScriptV1): unknow
 }
 
 /**
- * A new or restored script reuses the ID the Ledger last recorded for its
- * entry only while nothing occupies it, Helper's global and preset scripts
- * included: Helper rewrites a character ID that collides with them.
- */
-function allocateManagedScriptId(
-  recordedScriptId: string | null,
-  occupiedIds: Set<string>,
-  createScriptId: () => string,
-): string {
-  if (recordedScriptId !== null && !occupiedIds.has(recordedScriptId)) {
-    occupiedIds.add(recordedScriptId);
-    return recordedScriptId;
-  }
-  for (let attempt = 0; attempt < 32; attempt += 1) {
-    const candidate = createScriptId();
-    if (!occupiedIds.has(candidate)) {
-      occupiedIds.add(candidate);
-      return candidate;
-    }
-  }
-  return targetMaterializationFailure(
-    'character-scripts',
-    'script-id-allocation-exhausted',
-    'Managed script identity allocation is exhausted',
-  );
-}
-
-/**
  * A script is a top-level Tavern Helper character script. It carries no
  * marker, so only the ID its Ledger records locates it.
  */
 export const scriptTavernRuntimeKind: TavernRuntimeEntryKind<'script'> = {
   scope: 'character-scripts',
   coreOriginal: scriptCoreOriginal,
-  ledgerSource({ managedEntries, claimedScriptIds, scripts }, { pkg, entry, identity }) {
+  ledgerSource({ capture, claimedScriptIds, scripts }, { pkg, entry, identity, recorded }) {
     // Only the Ledger proves a script; an absent or ambiguous one is not
     // in the source, and a changed switch means the plan is stale.
-    const script = managedEntries.scripts.get(
-      entryKey(pkg.release.packageId, entry.entryId),
-    ) ?? null;
+    const script = recorded.kind === 'script'
+      ? capture.inventory?.managedScripts.get(recorded.scriptId) ?? null
+      : null;
     if (
       script === null
       || script.enabled !== entry.enabled
@@ -134,7 +106,8 @@ export const scriptTavernRuntimeKind: TavernRuntimeEntryKind<'script'> = {
     let writeReplacement = false;
     if (replacement !== undefined) {
       const recorded = capture.inventory?.entries.get(sourceKey);
-      const scriptId = current?.id ?? allocateManagedScriptId(
+      const scriptId = current?.id ?? allocateManagedId(
+        'script',
         recorded?.kind === 'script' ? recorded.scriptId : null,
         occupiedScriptIds,
         createScriptId,
@@ -160,7 +133,8 @@ export const scriptTavernRuntimeKind: TavernRuntimeEntryKind<'script'> = {
       target = { ...current!, enabled: entry.enabled };
     } else if (signed?.kind === 'script') {
       const recorded = capture.inventory?.entries.get(sourceKey);
-      const scriptId = current?.id ?? allocateManagedScriptId(
+      const scriptId = current?.id ?? allocateManagedId(
+        'script',
         recorded?.kind === 'script' ? recorded.scriptId : null,
         occupiedScriptIds,
         createScriptId,

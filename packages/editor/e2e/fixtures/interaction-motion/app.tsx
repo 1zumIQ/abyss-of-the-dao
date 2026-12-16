@@ -119,10 +119,10 @@ function App() {
   };
   const renderDashboard = () => <AuthoringDashboard
     dashboard={dashboard}
+    counts={{ ...dashboard.counts, modCount: allPackages.filter((item) => item.packageType === 'mod').length }}
+    list={{ packages: dashboard.packages, totalCount: matchingPackages.length }}
     query={query}
     onQueryChange={setQuery}
-    totalCount={matchingPackages.length}
-    modCount={allPackages.filter((item) => item.packageType === 'mod').length}
   />;
   if (parameters.has('readme')) return (
     <DraftEditorShell editor={editor}>

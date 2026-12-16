@@ -37,11 +37,15 @@ See the [rollout and deletion plan](../decisions/2026-11-11-unify-request-rate-l
 
 ## Abuse, cache, and privacy
 
-Cloudflare and historical Vercel use the same Applause ranking snapshot cache
-policy: environment/registry/period-scoped keys, schema validation, and the 15 s
-authority window with 4 s delivery headroom and period-boundary caps. Wiki binds
-Cloudflare storage through `@daoyuan/cache/cloudflare`, shared with Workshop
-download rankings. Storage uses the Cache API in the current data center;
+The weekly and full ranking APIs bypass the Response Store and validate
+GET and HEAD against the current JSON ETag. The live snapshots share
+[Workshop's freshness budget](../../packages/cache/src/live-stats.ts) of
+300 seconds from `asOf`. Runtime Cache reserves four seconds for delivery
+and caps freshness at the first applicable Beijing period boundary.
+Keys include the environment, active registry and periods. Closed-week
+corrections and POST acknowledgements retain their 15-second windows.
+Wiki binds Cloudflare storage through `@daoyuan/cache/cloudflare`.
+Storage uses the Cache API in the current data center;
 cache failures and invalid/stale entries fall through to Redis. Background writes
 retain the original snapshot timestamp, so cache hits never extend its freshness.
 

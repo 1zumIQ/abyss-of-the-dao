@@ -1579,6 +1579,71 @@ function scheduleTerminalReplay(
   });
 }
 
+/** Both the live attempt and terminal replay authenticate their own port messages. */
+function decodeAttemptMessage(
+  state: HostState,
+  session: ActiveSession,
+  attempt: ConnectionAttempt,
+  data: unknown,
+  postControllerMessage?: (message: WorkshopTavernHostMessage) => void,
+) {
+  let decoded: ReturnType<typeof workshopTavernFrameMessageCodec.safeDecode>;
+  try {
+    decoded = workshopTavernFrameMessageCodec.safeDecode(data);
+  } catch (error) {
+    // An earlier page's plan that switches or upgrades the character-pool
+    // implementation has no plan V3; refuse that one action, before any read.
+    const refused = error instanceof WorkshopTavernUnsupportedPlanError
+      && postControllerMessage && session.phase === 'handshake-confirmed'
+      ? unsupportedPlanAction(data, attempt)
+      : null;
+    if (refused === null || !postControllerMessage) {
+      failConnection(
+        state,
+        session,
+        'frame message decoding',
+        new WorkshopTavernRuntimeError('frame-message-invalid', { cause: error }),
+      );
+      return null;
+    }
+    postControllerMessage({
+      source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+      channelId: attempt.channelId,
+      sessionNonce: attempt.sessionNonce,
+      type: 'failure',
+      actionId: refused,
+      code: 'verification-failed',
+      partial: false,
+      diagnostic: { stage: 'plan-validation', field: 'plan', reason: 'plan-unsupported' },
+      evidence: {},
+    });
+    return null;
+  }
+  if (!decoded.success) {
+    failConnection(
+      state,
+      session,
+      'frame message decoding',
+      new WorkshopTavernRuntimeError('frame-message-invalid', { cause: decoded.error }),
+    );
+    return null;
+  }
+  const message = decoded.data.data;
+  if (
+    message.channelId !== attempt.channelId
+    || message.sessionNonce !== attempt.sessionNonce
+  ) {
+    failConnection(
+      state,
+      session,
+      'frame message identity',
+      new WorkshopTavernRuntimeError('frame-message-mismatched'),
+    );
+    return null;
+  }
+  return message;
+}
+
 function startTerminalReplayAttempt(
   state: HostState,
   session: ActiveSession,
@@ -1627,29 +1692,8 @@ function startTerminalReplayAttempt(
     ) {
       return;
     }
-    const decoded = workshopTavernFrameMessageCodec.safeDecode(event.data);
-    if (!decoded.success) {
-      failConnection(
-        state,
-        session,
-        'frame message decoding',
-        new WorkshopTavernRuntimeError('frame-message-invalid', { cause: decoded.error }),
-      );
-      return;
-    }
-    const message = decoded.data.data;
-    if (
-      message.channelId !== attempt.channelId
-      || message.sessionNonce !== attempt.sessionNonce
-    ) {
-      failConnection(
-        state,
-        session,
-        'frame message identity',
-        new WorkshopTavernRuntimeError('frame-message-mismatched'),
-      );
-      return;
-    }
+    const message = decodeAttemptMessage(state, session, attempt, event.data);
+    if (!message) return;
     if (!attempt.handshakeReceived) {
       if (
         message.type !== 'handshake'
@@ -2005,60 +2049,8 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
     ) {
       return;
     }
-    let decoded: ReturnType<typeof workshopTavernFrameMessageCodec.safeDecode>;
-    try {
-      decoded = workshopTavernFrameMessageCodec.safeDecode(event.data);
-    } catch (error) {
-      // An earlier page's plan that switches or upgrades the character-pool
-      // implementation has no plan V3; refuse that one action, before any read.
-      const refused = error instanceof WorkshopTavernUnsupportedPlanError
-        && session.phase === 'handshake-confirmed'
-        ? unsupportedPlanAction(event.data, attempt)
-        : null;
-      if (refused === null) {
-        failConnection(
-          state,
-          session,
-          'frame message decoding',
-          new WorkshopTavernRuntimeError('frame-message-invalid', { cause: error }),
-        );
-        return;
-      }
-      postControllerMessage({
-        source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
-        channelId: attempt.channelId,
-        sessionNonce: attempt.sessionNonce,
-        type: 'failure',
-        actionId: refused,
-        code: 'verification-failed',
-        partial: false,
-        diagnostic: { stage: 'plan-validation', field: 'plan', reason: 'plan-unsupported' },
-        evidence: {},
-      });
-      return;
-    }
-    if (!decoded.success) {
-      failConnection(
-        state,
-        session,
-        'frame message decoding',
-        new WorkshopTavernRuntimeError('frame-message-invalid', { cause: decoded.error }),
-      );
-      return;
-    }
-    const message = decoded.data.data;
-    if (
-      message.channelId !== attempt.channelId
-      || message.sessionNonce !== attempt.sessionNonce
-    ) {
-      failConnection(
-        state,
-        session,
-        'frame message identity',
-        new WorkshopTavernRuntimeError('frame-message-mismatched'),
-      );
-      return;
-    }
+    const message = decodeAttemptMessage(state, session, attempt, event.data, postControllerMessage);
+    if (!message) return;
     if (message.type === 'terminal-ack') {
       finishMutationTerminal(state, session, message.actionId);
       return;

@@ -3,24 +3,15 @@ import { replacementLoadOrder } from '@daoyuan/domain/resolution/replacement-tar
 import { compareWorkshopEntryPatchDeclarations } from '@daoyuan/domain/entry-patch';
 import { decodeCanonicalBase64Url } from '@daoyuan/schema/base64';
 import { matchesCanonicalJsonText, safeCanonicalJsonEquals } from '@daoyuan/schema/canonical-json';
-import {
-  Uint8ArrayReader,
-  Uint8ArrayWriter,
-  ZipReader,
-  type Entry,
-} from '@zip.js/zip.js';
 import { z } from 'zod';
 
-import { digestSha256 } from '@daoyuan/crypto/sha256';
-export { verifyEd25519Signature } from '@daoyuan/crypto/ed25519';
-
-
 import {
-  workshopTavernArtifactTransferSchemaV1,
+  workshopTavernReleaseCoordinateKeyV1,
+  type WorkshopTavernArtifactTransferV1,
+  type WorkshopTavernReleaseIdentityV1,
   type WorkshopTavernApplyPlan,
   type WorkshopTavernPlanSourcePackageV3,
   type WorkshopTavernPlanTargetPackageV3,
-  type WorkshopTavernArtifactIdentityV1,
   type WorkshopTavernRegistryIdentityV1,
   type WorkshopTavernRegistrySnapshotTransferV1,
 } from '@daoyuan/domain/tavern';
@@ -31,12 +22,10 @@ import { dymodReplacementDocumentSchema } from '@daoyuan/domain/dymod/manifest-w
 import type { WorkshopEntryPatch, WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
 import {
   workshopDymodEntrySchema,
-  workshopDymodManifestWireSchema,
   type WorkshopDymodManifestWire,
   type WorkshopReleaseDocument,
 } from '@daoyuan/domain/dymod/contracts';
 import {
-  WorkshopDymodVerificationError,
   workshopDymodVerificationFailure,
   type WorkshopDymodVerificationStage,
 } from './errors';
@@ -49,11 +38,7 @@ import {
   type WorkshopAddedEntry,
   type WorkshopInstallableEntry,
 } from '@daoyuan/domain/entry-content/facts';
-import {
-  inspectDymodRawZipProfile,
-  type DymodRawZipEntry,
-} from '@daoyuan/domain/dymod/archive-profile';
-import { DYMOD_ARCHIVE_BUILD_PROFILE_V2 } from '@daoyuan/domain/dymod/build-profile';
+import type { DymodArchiveContentFile } from '../dymod-archive/zip/read';
 import {
   REGISTRY_INDEX_MAX_CARD_MANIFESTS,
   REGISTRY_INDEX_MAX_PACKAGES,
@@ -61,11 +46,9 @@ import {
   REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE,
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
 } from '@daoyuan/domain/registry/snapshot-limits';
-import * as Effect from 'effect/Effect';
-import { runPromise } from '@daoyuan/effect-kit/run';
-import { portStep } from '@daoyuan/effect-kit/ports';
+import type * as Effect from 'effect/Effect';
+
 const decoder = new TextDecoder('utf-8', { fatal: true });
-export { REGISTRY_INDEX_MAX_RELEASES };
 
 // Verified material feeds installation, so it holds only the entries the host
 // installs: the physical entries a release adds, and its replacements apart.
@@ -103,12 +86,7 @@ export type WorkshopDymodVerifiedReleaseReplacement = Readonly<{
   patch: WorkshopEntryPatch;
 }>;
 
-export type WorkshopDymodVerifiedRegistryRelease = Readonly<{
-  packageId: string;
-  version: string;
-  artifact: WorkshopTavernArtifactIdentityV1;
-  releaseDocumentSha256: string;
-}>;
+export type WorkshopDymodVerifiedRegistryRelease = WorkshopTavernReleaseIdentityV1;
 
 export type WorkshopDymodVerifiedRegistryAuthority = Readonly<{
   identity: WorkshopTavernRegistryIdentityV1;
@@ -134,7 +112,7 @@ export type WorkshopDymodVerifiedTransport = Readonly<{
 type TransportInput = Readonly<{
   plan: WorkshopTavernApplyPlan;
   registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1;
-  artifacts: readonly z.infer<typeof workshopTavernArtifactTransferSchemaV1>[];
+  artifacts: readonly WorkshopTavernArtifactTransferV1[];
 }>;
 
 export type WorkshopDymodTransportVerifier = Readonly<{
@@ -174,9 +152,11 @@ const registryIndexCompactReleaseSchema = registryIndexAvailableReleaseSchema.ex
   releaseDocument: registryIndexReleaseDocumentIdentitySchema.omit({ mediaType: true }),
 });
 
-const registryIndexHistoricalReleaseSchema = z.looseObject({
-  dependencies: z.record(z.string(), z.string()).optional(),
-  version: z.string().min(1).max(256),
+// After the complete signed bytes pass canonical comparison, withdrawn history
+// contributes its version and any dependencies needed to verify patch order.
+const registryIndexHistoricalReleaseSchema = z.object({
+  dependencies: registryIndexAvailableReleaseSchema.shape.dependencies,
+  version: registryIndexAvailableReleaseSchema.shape.version,
 });
 
 const registryIndexPackageSchema = z.looseObject({
@@ -226,14 +206,7 @@ const registryMembershipReader = {
 
 export type RegistryReleaseMembership = Readonly<{
   release: WorkshopDymodVerifiedRegistryRelease;
-  releaseDocument: z.infer<
-    typeof registryIndexReleaseDocumentIdentitySchema
-  >;
-}>;
-
-export type VerifiedRegistrySnapshot = Readonly<{
-  authority: WorkshopDymodVerifiedRegistryAuthority;
-  memberships: ReadonlyMap<string, RegistryReleaseMembership>;
+  releaseDocumentByteLength: number;
 }>;
 
 function fail(cause?: unknown): never {
@@ -244,31 +217,19 @@ function failRegistry(cause?: unknown): never {
   throw workshopDymodVerificationFailure(cause, 'registry-snapshot');
 }
 
-function bytesToHex(bytes: Uint8Array): string {
-  return [...bytes]
-    .map((value) => value.toString(16).padStart(2, '0'))
-    .join('');
-}
-
-export function sha256(bytes: Uint8Array): Promise<string> {
-  return runPromise(Effect.map(portStep(() => digestSha256(bytes)), (digest) => bytesToHex(new Uint8Array(digest))));
-}
-
 export const sameJson = safeCanonicalJsonEquals;
 
-function decodeUtf8(bytes: Uint8Array): string {
-  if (
-    bytes.byteLength >= 3
-    && bytes[0] === 0xef
-    && bytes[1] === 0xbb
-    && bytes[2] === 0xbf
-  ) {
-    return fail();
+function decodeUtf8(
+  bytes: Uint8Array,
+  stage: WorkshopDymodVerificationStage = 'artifacts',
+): string {
+  if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) {
+    throw workshopDymodVerificationFailure(undefined, stage);
   }
   try {
     return decoder.decode(bytes);
   } catch (error) {
-    return fail(error);
+    throw workshopDymodVerificationFailure(error, stage);
   }
 }
 
@@ -277,26 +238,16 @@ export function decodeCanonicalJson<Output>(
   schema: Pick<z.ZodType<Output>, 'safeParse'>,
   stage: WorkshopDymodVerificationStage = 'artifacts',
 ): Output {
-  let text: string;
-  try {
-    text = decodeUtf8(bytes);
-  } catch (error) {
-    if (error instanceof WorkshopDymodVerificationError) {
-      if (error.stage === stage) throw error;
-      return stage === 'registry-snapshot' ? failRegistry(error) : fail(error);
-    }
-    return stage === 'registry-snapshot' ? failRegistry(error) : fail(error);
-  }
+  const text = decodeUtf8(bytes, stage);
   let input: unknown;
   try {
     input = JSON.parse(text);
   } catch (error) {
-    return stage === 'registry-snapshot' ? failRegistry(error) : fail(error);
+    throw workshopDymodVerificationFailure(error, stage);
   }
   const parsed = schema.safeParse(input);
   if (!parsed.success || !matchesCanonicalJsonText(parsed.data, text)) {
-    const cause = parsed.success ? undefined : parsed.error;
-    return stage === 'registry-snapshot' ? failRegistry(cause) : fail(cause);
+    throw workshopDymodVerificationFailure(parsed.success ? undefined : parsed.error, stage);
   }
   return parsed.data;
 }
@@ -307,7 +258,7 @@ export function base64url(
 ): Uint8Array {
   const bytes = decodeCanonicalBase64Url(value);
   if (bytes === null) {
-    return stage === 'registry-snapshot' ? failRegistry() : fail();
+    throw workshopDymodVerificationFailure(undefined, stage);
   }
   return bytes;
 }
@@ -317,15 +268,6 @@ export type RegistryDescriptor = z.infer<
   typeof registrySnapshotDescriptorWireSchemaV1
 >;
 
-export type RegistryIndexPackage = Readonly<{
-  packageId: string;
-  releases: readonly Readonly<{
-    version: string;
-    dependencies: Readonly<Record<string, string>>;
-    membership: RegistryReleaseMembership | null;
-  }>[];
-}>;
-
 export function decodeRegistryIndex(bytes: Uint8Array) {
   return decodeCanonicalJson(
     bytes,
@@ -334,58 +276,81 @@ export function decodeRegistryIndex(bytes: Uint8Array) {
   );
 }
 
-export function decodeRegistryPackages(
+export function releaseKey(release: Pick<WorkshopTavernReleaseIdentityV1, 'packageId' | 'version'>): string {
+  return workshopTavernReleaseCoordinateKeyV1(release.packageId, release.version);
+}
+
+function decodeRegistryRelease<Release extends { version: string }>(
+  schema: z.ZodType<Release>,
+  input: unknown,
+  versions: Set<string>,
+): Release {
+  const parsed = schema.safeParse(input);
+  if (!parsed.success) failRegistry(parsed.error);
+  if (versions.has(parsed.data.version)) failRegistry();
+  versions.add(parsed.data.version);
+  return parsed.data;
+}
+
+/** Validate the complete signed Index but retain only the releases named by this plan. */
+export function selectRegistryMemberships(
   index: ReturnType<typeof decodeRegistryIndex>,
-): readonly RegistryIndexPackage[] {
-  return Object.freeze(index.packages.map((pkg) => Object.freeze({
-    packageId: pkg.packageId,
-    releases: Object.freeze(pkg.releases.map((input) => {
+  selected: Pick<ReadonlySet<string>, 'has'>,
+  target: Pick<WorkshopTavernApplyPlan['target'], 'packages' | 'replacements'> = { packages: [], replacements: [] },
+): ReadonlyMap<string, RegistryReleaseMembership> {
+  const memberships = new Map<string, RegistryReleaseMembership>();
+  const dependencies = new Map<string, Record<string, string>>();
+  const ordered = target.replacements.some(item => item.declarations.length > 1)
+    ? new Set(target.packages.map(pkg => releaseKey(pkg.release)))
+    : null;
+  const packageIds = new Set<string>();
+  const available = index.schemaVersion >= 4 ? registryIndexCompactReleaseSchema : registryIndexAvailableReleaseSchema;
+  let releaseCount = 0;
+  for (const pkg of index.packages) {
+    releaseCount += pkg.releases.length;
+    if (packageIds.has(pkg.packageId) || releaseCount > REGISTRY_INDEX_MAX_RELEASES) failRegistry();
+    packageIds.add(pkg.packageId);
+    const versions = new Set<string>();
+    for (const input of pkg.releases) {
       if (pkg.availability === 'withdrawn') {
-        const historical = registryIndexHistoricalReleaseSchema.safeParse(input);
-        if (!historical.success) return failRegistry(historical.error);
-        return Object.freeze({ version: historical.data.version, dependencies: historical.data.dependencies ?? {}, membership: null });
+        const release = decodeRegistryRelease(registryIndexHistoricalReleaseSchema, input, versions);
+        const key = workshopTavernReleaseCoordinateKeyV1(pkg.packageId, release.version);
+        if (ordered?.has(key)) dependencies.set(key, release.dependencies ?? {});
+        continue;
       }
-      const parsed = (index.schemaVersion >= 4
-        ? registryIndexCompactReleaseSchema
-        : registryIndexAvailableReleaseSchema).safeParse(input);
-      if (!parsed.success) {
-        const historical = registryIndexHistoricalReleaseSchema.safeParse(input);
-        return failRegistry(historical.success ? parsed.error : historical.error);
-      }
-      const release = parsed.data;
-      return Object.freeze({
-        version: release.version,
-        dependencies: release.dependencies ?? {},
-        membership: release.availability === 'yanked' ? null : Object.freeze({
-          release: Object.freeze({
-            packageId: pkg.packageId,
-            version: release.version,
-            artifact: Object.freeze({
-              sha256: release.artifact.sha256,
-              byteLength: release.artifact.byteLength,
-              mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
-            }),
-            releaseDocumentSha256: release.releaseDocument.sha256,
+      const release = decodeRegistryRelease(available, input, versions);
+      const key = workshopTavernReleaseCoordinateKeyV1(pkg.packageId, release.version);
+      if (ordered?.has(key)) dependencies.set(key, release.dependencies ?? {});
+      if (release.availability === 'yanked' || !selected.has(key)) continue;
+      memberships.set(key, {
+        release: Object.freeze({
+          packageId: pkg.packageId,
+          version: release.version,
+          artifact: Object.freeze({
+            sha256: release.artifact.sha256,
+            byteLength: release.artifact.byteLength,
+            mediaType: DYMOD_ARTIFACT_MEDIA_TYPE,
           }),
-          releaseDocument: Object.freeze({ ...release.releaseDocument, mediaType: 'application/json' as const }),
+          releaseDocumentSha256: release.releaseDocument.sha256,
         }),
+        releaseDocumentByteLength: release.releaseDocument.byteLength,
       });
-    })),
-  })));
+    }
+  }
+  if (ordered) verifyReplacementOrder(target, dependencies);
+  return memberships;
 }
 
 // The signed Index covers dependencies even for retained packages without artifact transfers.
-export function verifyReplacementOrder(
+function verifyReplacementOrder(
   target: Pick<WorkshopTavernApplyPlan['target'], 'packages' | 'replacements'>,
-  packages: readonly RegistryIndexPackage[],
+  dependencies: ReadonlyMap<string, Record<string, string>>,
 ): void {
-  if (!target.replacements.some(item => item.declarations.length > 1)) return;
-  const byId = new Map(packages.map(pkg => [pkg.packageId, pkg]));
   const selected = target.packages.map(({ release: { packageId, version } }) => {
-    const release = byId.get(packageId)?.releases.find(candidate => candidate.version === version);
-    if (!release) return failRegistry();
+    const relations = dependencies.get(releaseKey({ packageId, version }));
+    if (!relations) return failRegistry();
     return { packageId, version, dependencies: normalizeReleaseRelations({
-      dependencies: release.dependencies, conflicts: {},
+      dependencies: relations, conflicts: {},
     }).dependencies };
   });
   // Core is always first. Its version does not participate in topological sorting.
@@ -400,207 +365,64 @@ export function verifyReplacementOrder(
   }
 }
 
-export function releaseKey(release: Readonly<{
-  packageId: string;
-  version: string;
-}>): string {
-  return `${release.packageId}\u0000${release.version}`;
-}
-
-export function indexMemberships(
-  packages: readonly RegistryIndexPackage[],
-): ReadonlyMap<string, RegistryReleaseMembership> {
-  return new Map(packages.flatMap((pkg) => pkg.releases.flatMap(
-    ({ membership }) => membership === null
-      ? []
-      : [[releaseKey(membership.release), membership] as const],
-  )));
-}
-
-export function createVerifiedRegistrySnapshot(
+export function createVerifiedRegistryAuthority(
   descriptor: RegistryDescriptor,
   evidence: WorkshopTavernApplyPlan['evidence'],
   memberships: ReadonlyMap<string, RegistryReleaseMembership>,
-): VerifiedRegistrySnapshot {
-  const selected = evidence.map((release) => (
-    [releaseKey(release), memberships.get(releaseKey(release))!] as const
-  ));
+): WorkshopDymodVerifiedRegistryAuthority {
   return Object.freeze({
-    authority: Object.freeze({
-      identity: Object.freeze({
-        trustDomain: descriptor.trustDomain,
-        generation: descriptor.generation,
-        indexSha256: descriptor.indexSha256,
-      }),
-      validFromEpochMilliseconds: Date.parse(descriptor.createdAt),
-      expiresAtEpochMilliseconds: Date.parse(descriptor.expiresAt),
-      releases: Object.freeze(selected.map(([, value]) => value.release)),
+    identity: Object.freeze({
+      trustDomain: descriptor.trustDomain,
+      generation: descriptor.generation,
+      indexSha256: descriptor.indexSha256,
     }),
-    memberships: new Map(selected),
+    validFromEpochMilliseconds: Date.parse(descriptor.createdAt),
+    expiresAtEpochMilliseconds: Date.parse(descriptor.expiresAt),
+    releases: Object.freeze(evidence.map((release) => memberships.get(releaseKey(release))!.release)),
   });
 }
 
 export function createPlanSelections(
   plan: WorkshopTavernApplyPlan,
 ): ReadonlyMap<string, WorkshopTavernVerifiedPlanSelection> {
-  // The wire groups by target. Verification compares each release with its
-  // own signed inventory, independent of the order of unrelated targets.
-  function byRelease<Package extends WorkshopTavernPlanSourcePackageV3 | WorkshopTavernPlanTargetPackageV3>(
-    packages: readonly Package[],
-    replacements: WorkshopTavernApplyPlan['source' | 'target']['replacements'],
-  ) {
+  // Only transferred evidence needs an inventory comparison. The wire groups
+  // patches by target, but each release signs its own declarations.
+  const selections = new Map<string, {
+    source: WorkshopTavernVerifiedPlanSelection['source'];
+    target: WorkshopTavernVerifiedPlanSelection['target'];
+  }>();
+  for (const release of plan.evidence) selections.set(releaseKey(release), { source: null, target: null });
+  function providersFor(side: WorkshopTavernApplyPlan['source' | 'target']) {
     const providers = new Map<string, ProviderInventory['declarations'][number][]>();
-    for (const { kind, target, declarations } of replacements) {
-      for (const { packageId, version, entryId } of declarations) {
-        const key = `${packageId}\u0000${version}`;
+    for (const { kind, target, declarations } of side.replacements) {
+      for (const declaration of declarations) {
+        const key = releaseKey(declaration);
+        if (!selections.has(key)) continue;
         const entries = providers.get(key) ?? [];
-        entries.push({ entryId, kind, target });
+        entries.push({ entryId: declaration.entryId, kind, target });
         providers.set(key, entries);
       }
     }
-    return new Map(packages.map(pkg => {
-      const { packageId, version } = pkg.release;
-      const declarations = providers.get(`${packageId}\u0000${version}`) ?? [];
-      return [releaseKey(pkg.release), { ...pkg, declarations }] as const;
-    }));
+    return providers;
   }
-  const source = byRelease(plan.source.packages, plan.source.replacements);
-  const target = byRelease(plan.target.packages, plan.target.replacements);
-  return new Map(plan.evidence.map((release) => {
-    const key = releaseKey(release);
-    return [key, Object.freeze({
-      source: source.get(key) ?? null,
-      target: target.get(key) ?? null,
-    })];
-  }));
-}
-
-function assertZipMetadata(
-  entry: Entry,
-  raw: DymodRawZipEntry,
-): void {
-  const profile = DYMOD_ARCHIVE_BUILD_PROFILE_V2;
-  if (
-    entry.directory
-    || entry.filename !== raw.path
-    || entry.rawFilename.byteLength !== raw.pathBytes.byteLength
-    || !entry.rawFilename.every(
-      (value, index) => value === raw.pathBytes[index],
-    )
-    || !entry.filenameUTF8
-    || entry.encrypted
-    || entry.compressionMethod !== profile.compressionMethod
-    || entry.compressedSize !== raw.byteLength
-    || entry.uncompressedSize !== raw.byteLength
-    || entry.signature !== raw.crc32
-    || entry.version !== profile.versionNeededToExtract
-    || entry.versionMadeBy !== profile.versionMadeBy
-    || entry.externalFileAttributes !== profile.externalFileAttributes
-    || entry.internalFileAttributes !== profile.internalFileAttributes
-    || entry.diskNumberStart !== 0
-    || entry.rawExtraField.byteLength !== 0
-    || entry.rawComment.byteLength !== 0
-    || entry.comment !== ''
-    || entry.zip64 === true
-  ) {
-    fail();
+  const source = providersFor(plan.source);
+  const target = providersFor(plan.target);
+  for (const pkg of plan.source.packages) {
+    const key = releaseKey(pkg.release);
+    const selection = selections.get(key);
+    if (selection) selection.source = { ...pkg, declarations: source.get(key) ?? [] };
   }
-}
-
-/** Keeps a verification failure as raised and turns any other into one. */
-function asVerificationFailure(error: unknown): unknown {
-  return error instanceof WorkshopDymodVerificationError ? error : workshopDymodVerificationFailure(error);
-}
-
-function extract(
-  entry: Entry,
-  raw: DymodRawZipEntry,
-): Effect.Effect<Uint8Array, unknown> {
-  if (entry.directory) return Effect.fail(workshopDymodVerificationFailure());
-  return Effect.gen(function* () {
-    const bytes = yield* portStep(() => entry.getData(
-      new Uint8ArrayWriter(Math.max(1, raw.byteLength)),
-      {
-        checkSignature: true,
-        checkOverlappingEntry: true,
-        strictness: 'strict',
-        useWebWorkers: false,
-      },
-    ));
-    const local = entry.localDirectory;
-    if (
-      bytes.byteLength !== raw.byteLength
-      || local === undefined
-      || local.rawExtraField.byteLength !== 0
-      || local.version !== DYMOD_ARCHIVE_BUILD_PROFILE_V2.versionNeededToExtract
-      || local.compressionMethod !== DYMOD_ARCHIVE_BUILD_PROFILE_V2.compressionMethod
-      || local.encrypted
-      || local.bitFlag.dataDescriptor
-      || !local.bitFlag.languageEncodingFlag
-    ) {
-      return yield* Effect.fail(workshopDymodVerificationFailure());
-    }
-    return Uint8Array.from(bytes);
-  }).pipe(Effect.catchDefect(Effect.fail), Effect.mapError(asVerificationFailure));
-}
-
-export function readArchive(artifactBytes: Uint8Array): Promise<Readonly<{
-  manifest: WorkshopDymodManifestWire;
-  files: ReadonlyMap<string, Uint8Array>;
-}>> {
-  return runPromise(Effect.suspend(() => {
-    const snapshot = Uint8Array.from(artifactBytes);
-    let raw: ReturnType<typeof inspectDymodRawZipProfile>;
-    try {
-      raw = inspectDymodRawZipProfile(snapshot);
-    } catch {
-      return Effect.fail(workshopDymodVerificationFailure());
-    }
-    const reader = new ZipReader(new Uint8ArrayReader(snapshot), {
-      checkAmbiguity: true,
-      checkOverlappingEntry: true,
-      checkSignature: true,
-      maxAppendedDataSize: 0,
-      strictness: 'strict',
-      useWebWorkers: false,
-    });
-    return Effect.gen(function* () {
-      const entries = yield* portStep(() => reader.getEntries({
-        checkAmbiguity: true,
-        maxAppendedDataSize: 0,
-        strictness: 'strict',
-      }));
-      if (
-        reader.comment.byteLength !== 0
-        || entries.length !== raw.entries.length
-      ) {
-        fail();
-      }
-      entries.forEach((entry, index) => {
-        assertZipMetadata(entry, raw.entries[index]!);
-      });
-      const manifest = decodeCanonicalJson(
-        yield* extract(entries[0]!, raw.entries[0]!),
-        workshopDymodManifestWireSchema,
-      );
-      const files = new Map<string, Uint8Array>();
-      for (let index = 1; index < entries.length; index += 1) {
-        const rawEntry = raw.entries[index]!;
-        files.set(rawEntry.path, yield* extract(entries[index]!, rawEntry));
-      }
-      return Object.freeze({ manifest, files });
-    }).pipe(
-      Effect.catchDefect(Effect.fail),
-      Effect.mapError(asVerificationFailure),
-      // Releasing a reader whose result or verification failure is already decided.
-      Effect.ensuring(portStep(() => reader.close()).pipe(Effect.ignore)),
-    );
-  }));
+  for (const pkg of plan.target.packages) {
+    const key = releaseKey(pkg.release);
+    const selection = selections.get(key);
+    if (selection) selection.target = { ...pkg, declarations: target.get(key) ?? [] };
+  }
+  return selections;
 }
 
 export function decodeArchiveContents(
   manifest: WorkshopDymodManifestWire,
-  files: ReadonlyMap<string, Uint8Array>,
+  files: readonly DymodArchiveContentFile[],
 ): Readonly<{
   entryDocuments: ReadonlyMap<string, unknown>;
   textDocuments: ReadonlyMap<string, string>;
@@ -610,9 +432,8 @@ export function decodeArchiveContents(
   ));
   const entryDocuments = new Map<string, unknown>();
   const textDocuments = new Map<string, string>();
-  for (const declared of manifest.payload.files) {
-    const bytes = files.get(declared.path)!;
-    const indexed = entryByPath.get(declared.path);
+  for (const { path, bytes } of files) {
+    const indexed = entryByPath.get(path);
     if (indexed) {
       // A replacement signs `{ target, patch }` instead of a body.
       entryDocuments.set(indexed.entryId, decodeCanonicalJson<unknown>(
@@ -622,42 +443,38 @@ export function decodeArchiveContents(
           : workshopDymodEntrySchema(indexed.entry.type, 'contentVersion' in manifest.payload ? manifest.payload.contentVersion : 1),
       ));
     } else {
-      textDocuments.set(declared.path, decodeUtf8(bytes));
+      textDocuments.set(path, decodeUtf8(bytes));
     }
   }
   return Object.freeze({ entryDocuments, textDocuments });
 }
 
-/**
- * The signed physical entries the Tavern host installs, in signed inventory
- * order. Orderings hold additions only, so a replacement never appears here.
- */
-export function createVerifiedReleaseEntries(
+// Additions consume signed slots. Replacements follow in binary ID order.
+export function createVerifiedReleaseInventory(
   document: WorkshopReleaseDocument,
-): readonly WorkshopDymodVerifiedReleaseEntry[] {
-  return Object.freeze(workshopReleaseInventoryEntryIds(document.ordering).flatMap((entryId) => {
-    const entry = document.entries[entryId]!;
-    return !isWorkshopReplacementEntry(entry) && isWorkshopInstallableEntry(entry)
-      ? [Object.freeze({
-          entryId,
-          kind: entry.type,
-          defaultEnabled: entry.defaultEnabled,
-          content: entry.content,
-        }) as WorkshopDymodVerifiedReleaseEntry]
-      : [];
-  }));
-}
-
-/**
- * The replacements a verified release declares, by binary entry ID: the
- * order that breaks ties between the patches of one package when they merge.
- */
-export function createVerifiedReleaseReplacements(
-  document: WorkshopReleaseDocument,
-): readonly WorkshopDymodVerifiedReleaseReplacement[] {
-  return Object.freeze(workshopReplacementEntries(document.entries).flatMap(([entryId, entry]) => (
+): Pick<WorkshopDymodVerifiedReleaseMaterial, 'entries' | 'replacements'> {
+  const signed = workshopReleaseInventoryEntryIds(document.ordering);
+  const patches = workshopReplacementEntries(document.entries);
+  if (signed.length + patches.length !== Object.keys(document.entries).length) fail();
+  const seen = new Set<string>();
+  const entries: WorkshopDymodVerifiedReleaseEntry[] = [];
+  for (const entryId of signed) {
+    const entry = document.entries[entryId];
+    if (!entry || isWorkshopReplacementEntry(entry) || seen.has(entryId)) fail();
+    seen.add(entryId);
+    if (isWorkshopInstallableEntry(entry)) {
+      entries.push(Object.freeze({
+        entryId,
+        kind: entry.type,
+        defaultEnabled: entry.defaultEnabled,
+        content: entry.content,
+      }) as WorkshopDymodVerifiedReleaseEntry);
+    }
+  }
+  const replacements = patches.flatMap(([entryId, entry]) => (
     isWorkshopInstallableEntry(entry)
       ? [Object.freeze({ entryId, kind: entry.type, target: entry.target, patch: entry.patch })]
       : []
-  )));
+  ));
+  return { entries: Object.freeze(entries), replacements: Object.freeze(replacements) };
 }

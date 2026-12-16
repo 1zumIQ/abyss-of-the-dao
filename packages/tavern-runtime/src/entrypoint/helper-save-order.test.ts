@@ -46,8 +46,7 @@ describe('Workshop Tavern character writes and Tavern Helper saves', () => {
     const writeRegex = async () => {
       const captured = await runPromise(adapter.captureCharacterRegexes());
       return runPromise(adapter.mutateCharacterRegexes({
-        target: captured.target,
-        expectedRawRegexes: captured.rawRegexes,
+        capture: captured,
         removals: [],
         updates: [{ kind: 'content', expected: null, regex, preserveUnknownFields: false }],
         managedOrderIds: [regexId],

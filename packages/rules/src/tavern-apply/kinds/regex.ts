@@ -2,10 +2,7 @@ import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 
 import type { WorkshopDymodRegexEntryV1 } from '@daoyuan/domain/dymod/contracts';
 import { projectWorkshopDymodRegexToTavernV2 } from '@daoyuan/rules/tavern-projection';
-import {
-  workshopTavernObservedRegexSchemaV1,
-  type WorkshopTavernObservedRegexV1,
-} from '@daoyuan/domain/tavern';
+import type { WorkshopTavernObservedRegexV1 } from '@daoyuan/domain/tavern';
 
 import type { WorkshopEntryKind } from '@daoyuan/domain/entry-content/kinds';
 
@@ -22,14 +19,7 @@ export function matchesWorkshopTavernSignedMarkerRegexV1(
 ): boolean {
   return canonicalJsonEquals(
     candidate,
-    workshopTavernObservedRegexSchemaV1.parse({
-      ...projectWorkshopDymodRegexToTavernV2(
-        signed,
-        marker,
-        candidate.id,
-        candidate.enabled,
-      ),
-    }),
+    projectWorkshopDymodRegexToTavernV2(signed, marker, candidate.id, candidate.enabled),
   );
 }
 

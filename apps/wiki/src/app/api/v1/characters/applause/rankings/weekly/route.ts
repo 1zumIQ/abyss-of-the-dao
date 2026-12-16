@@ -2,6 +2,7 @@ import { applauseMethodNotAllowed } from '@daoyuan/applause/server/http';
 import { applauseHandlers } from '@/app/composition/applause-server';
 
 export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
 
 function methodNotAllowed(request: Request) {
   return applauseMethodNotAllowed('rankings', request.method);

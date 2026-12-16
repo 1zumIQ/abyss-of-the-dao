@@ -66,6 +66,7 @@ export default {
       'workshop-observability.failure',
     ],
     'registry.ui.client': [
+      'cache.live-stats',
       'effect-kit.lifetime',
       'effect-kit.react',
       'effect-kit.run',
@@ -180,6 +181,7 @@ export default {
       'schema.deep-freeze',
       'blob.workshop',
       'cache.contracts',
+      'cache.live-stats',
       'card-data.manifests',
       'content.versioning',
       'content.workshop-identity',

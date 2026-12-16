@@ -67,20 +67,31 @@ full-history checkout with the changes committed: each entry names the last
 commit that changed its version's card or images snapshot.
 
 ```bash
-pnpm -s daoyuan wiki publish --target preview            # Plan: unchanged | new | changed
+pnpm -s daoyuan wiki publish --target preview            # Plan: unchanged | new | changed (provenance-only with --apply)
 pnpm -s daoyuan wiki publish --target preview --apply    # Upload, select, start publication
 pnpm -s daoyuan wiki status --target preview             # Produced, selected and published
 ```
 
 `--apply` uploads the immutable resources first, then selects each new or
 changed Dataset conditionally, then starts one publish run unless the catalog
-is already current. A rerun of identical work changes nothing. A conflict means another selection changed
+is already current. A changed Dataset whose selected manifest already
+publishes this checkout's content keeps its selection (`provenance-only`):
+producing the version again under the selected manifest's source commit gives
+that manifest, apart from resources that differ only in `data.generatedAt`.
+Only the Git history of the source inputs differs, for example after a
+rewritten or re-merged history, and a new selection would change every
+manifest and refresh every stored page for nothing
+([#1254](https://github.com/1zumIQ/abyss-of-the-dao/issues/1254)). The kept
+manifest names an earlier commit that produced the same bytes. The plan
+without `--apply` reads no namespace, so it still reports such a Dataset as
+`changed`. A rerun of identical work changes nothing. A conflict means another selection changed
 since the run read it: run `status` and publish again. Apply the Workshop
 migrations to the target first (`daoyuan db migrate --target <target>
 --apply`).
 
 **Check a publication.** `wiki status` reports each builtin Dataset as
-`in-sync`, `unselected`, `unpublished` or `not-produced`, and under
+`in-sync`, `provenance-only` (in sync, see above), `unselected`,
+`unpublished` or `not-produced`, and under
 `publication` whether the catalog was projected from the selections the
 database holds now, Workshop entries included. `pending: true` means a run
 has not published them yet. It is also `true` when this checkout's projection

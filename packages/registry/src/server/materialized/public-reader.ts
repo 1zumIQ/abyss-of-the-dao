@@ -1,3 +1,4 @@
+import { interpretedDependencyTargetId, releaseIneligibleComponentIds } from '@daoyuan/registry/domain';
 import { registryArtifactDownloadApiPath } from '@daoyuan/domain/registry/artifact-download';
 import 'server-only';
 
@@ -31,20 +32,14 @@ import {
 import {
   registryReleaseReadmeRawApiPath,
 } from '@daoyuan/registry/domain/routes';
+import { registryEntryCountKey } from '@daoyuan/domain/registry/release-document';
 import {
-  registryEntryCountKey,
-  releaseDocumentAssetEntries,
-  type ReleaseDocument,
-} from '@daoyuan/domain/registry/release-document';
+  projectOrderedReleaseAssets,
+  projectPublicReleaseEntries,
+} from '@daoyuan/registry/domain/release-document-presentation';
 import { createReadmePreview } from '@daoyuan/domain/readme-preview';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, workshopEntryKindsAt } from '@daoyuan/domain/entry-content';
-import {
-  WORKSHOP_ENTRY_ORDERING_KEYS,
-  isWorkshopReplacementEntry,
-  workshopReplacementEntries,
-} from '@daoyuan/domain/entry-content/facts';
-import { interpretedDependencyTargetId, releaseIneligibleComponentIds } from '@daoyuan/registry/domain';
 
 import * as Effect from 'effect/Effect';
 
@@ -62,7 +57,7 @@ type PackageInput = Readonly<{ packageId: string }>;
 type ReleaseInput = Readonly<{ packageId: string; version: string }>;
 type PublisherInput = Readonly<{ publisherId: string }>;
 
-type MaterializedRegistryPublicReader = Readonly<{
+export type MaterializedRegistryPublicReader = Readonly<{
   listPackages: (query: PackageListQueryV1) => Promise<PackageListResponseDataV1>;
   getLatestPackage: (input: PackageInput) => Promise<PublicPackageDetail>;
   getReleaseHistory: (input: PackageInput) => Promise<PublicReleaseHistoryV1>;
@@ -88,61 +83,6 @@ type MaterializedRegistryPublicReaderOptions = Readonly<{
   loadSnapshot: MaterializedRegistryReader;
   fetchReleaseDocumentBytes: MaterializedReleaseDocumentByteFetcher;
 }>;
-
-function resolveImmutableContentUrl(contentBaseUrl: string, pathname: string): string {
-  const resolved = new URL(pathname, contentBaseUrl).toString();
-  if (resolved !== `${contentBaseUrl}${pathname}`) {
-    throw new TypeError('Materialized public resource escaped its content origin');
-  }
-  return resolved;
-}
-
-function orderedReleaseEntries(document: ReleaseDocument) {
-  const project = (entryId: string, ordinal: number) => {
-    const entry = document.entries[entryId];
-    if (entry === undefined || isWorkshopReplacementEntry(entry)) {
-      throw new TypeError('ReleaseDocument ordering references a missing entry');
-    }
-    return {
-      entryId,
-      kind: entry.type,
-      operation: 'add' as const,
-      ordinal,
-      defaultEnabled: entry.defaultEnabled,
-    };
-  };
-  // Ordinals restart in each signed ordering, in signed inventory order. A
-  // replacement has no slot: replacements follow by binary entry ID.
-  return [
-    ...WORKSHOP_ENTRY_ORDERING_KEYS.flatMap((key) => document.ordering[key].map(project)),
-    ...workshopReplacementEntries(document.entries).map(([entryId, entry]) => ({
-      entryId,
-      kind: entry.type,
-      operation: 'replace' as const,
-      target: entry.target,
-    })),
-  ];
-}
-
-function orderedReleaseAssets(
-  contentBaseUrl: string,
-  document: ReleaseDocument,
-) {
-  return releaseDocumentAssetEntries(document)
-    .sort(([left], [right]) => compareBinaryText(left, right))
-    .map(([assetId, asset]) => ({
-      assetId,
-      label: asset.label,
-      path: asset.path,
-      blobId: asset.blobId,
-      sha256: asset.sha256,
-      mimeType: asset.mediaType,
-      width: asset.width,
-      height: asset.height,
-      byteLength: asset.byteLength,
-      url: resolveImmutableContentUrl(contentBaseUrl, asset.pathname),
-    }));
-}
 
 function projectOverview(
   verified: VerifiedMaterializedReleaseDocumentV1,
@@ -199,7 +139,7 @@ function projectReadme(
       workshopPackage.packageId,
       release.version,
     ),
-    allowedImageUrls: orderedReleaseAssets(contentBaseUrl, document)
+    allowedImageUrls: projectOrderedReleaseAssets(contentBaseUrl, document)
       .map(({ url }) => url),
   });
 }
@@ -221,7 +161,7 @@ function projectEntries(
     packageId: verified.workshopPackage.packageId,
     version: verified.release.version,
     contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
-    entries: orderedReleaseEntries(verified.document),
+    entries: projectPublicReleaseEntries(verified.document),
   });
 }
 
@@ -232,7 +172,7 @@ function projectAssets(
   return publicReleaseAssetsProjectionSchemaV1.parse({
     packageId: verified.workshopPackage.packageId,
     version: verified.release.version,
-    assets: orderedReleaseAssets(contentBaseUrl, verified.document),
+    assets: projectOrderedReleaseAssets(contentBaseUrl, verified.document),
   });
 }
 

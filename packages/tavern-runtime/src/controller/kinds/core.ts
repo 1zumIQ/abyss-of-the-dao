@@ -6,7 +6,6 @@ import {
   type WorkshopTavernObservableEntryV1,
   type WorkshopTavernObservedRegexV1,
   type WorkshopTavernReplacementTargetV1,
-  type WorkshopTavernUnusableWorldbookEntryV1,
 } from '@daoyuan/domain/tavern';
 import type { WorkshopTavernObservedScriptV1 } from '@daoyuan/domain/tavern/helper-script';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
@@ -23,14 +22,10 @@ export type CoreReplacementRecord =
 
 /** Native records and ownership evidence shared by all built-in targets of one capture. */
 export type CoreCapture = Readonly<{
-  regexes: readonly WorkshopTavernObservedRegexV1[];
-  primary: Readonly<{
-    name: string;
-    entries: readonly WorkshopTavernHostWorldbookEntry[];
-    unusableItems: readonly WorkshopTavernUnusableWorldbookEntryV1[];
-  }> | undefined;
-  scripts: readonly WorkshopTavernObservedScriptV1[];
-  scriptIdCounts: ReadonlyMap<string, number>;
+  regexes: ReadonlyMap<string, Readonly<{ regex: WorkshopTavernObservedRegexV1 }> | null>;
+  primary: string | null;
+  primaryEntry(name: string, uid: number): WorkshopTavernHostWorldbookEntry | null | undefined;
+  scripts: ReadonlyMap<string, WorkshopTavernObservedScriptV1 | null>;
   managedScripts: ReadonlyMap<string, unknown> | undefined;
 }>;
 

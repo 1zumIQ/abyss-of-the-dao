@@ -17,10 +17,14 @@ import * as Effect from 'effect/Effect';
 import { useEffectRunner, useScopedEffect } from '@daoyuan/effect-kit/react';
 
 import type {
+  WorkshopAuthoringDashboardPackageV1,
   WorkshopAuthoringDashboardStageV1,
   WorkshopAuthoringDashboardV1,
 } from '@daoyuan/editor/authoring/domain';
-import type { WorkshopAuthoringDashboardQueryV1 } from '@daoyuan/editor/authoring/domain/dashboard-page';
+import type {
+  WorkshopAuthoringDashboardPageV1,
+  WorkshopAuthoringDashboardQueryV1,
+} from '@daoyuan/editor/authoring/domain/dashboard-page';
 import { PageIntro } from '@daoyuan/workshop-client/static-ui';
 import {
   NavigationLink,
@@ -36,6 +40,7 @@ import { FilterMenu } from './FilterMenu';
 import { MobileFilterDrawer } from './MobileFilterDrawer';
 import { PackageRow } from './PackageRow';
 import { formatRelativeTime } from './format';
+import { activeDashboardFilterCount, CLEARED_DASHBOARD_FILTERS, updateDashboardQuery } from './query-update';
 import { createModPath } from '../routes';
 
 // Poll only transient validation, submission persistence, approval handoff, and publication stages, matching the read model.
@@ -68,32 +73,40 @@ export function authoringDashboardRefreshInterval(
 }
 
 export interface AuthoringDashboardProps {
-  dashboard: WorkshopAuthoringDashboardV1;
+  /** The session's creation permissions and usage. */
+  dashboard: Pick<WorkshopAuthoringDashboardV1, 'permissions' | 'usage'>;
+  /** The ownership scope's counts, or null while another scope loads. */
+  counts: WorkshopAuthoringDashboardPageV1['counts'] | null;
+  /** The query's rows and filtered total, or null while they load. */
+  list: Readonly<{
+    packages: readonly WorkshopAuthoringDashboardPackageV1[];
+    totalCount: number;
+  }> | null;
   actionsDisabled?: boolean;
   query: WorkshopAuthoringDashboardQueryV1;
   onQueryChange: (next: WorkshopAuthoringDashboardQueryV1) => void;
-  totalCount: number;
-  modCount: number;
-  isLoading?: boolean;
 }
+
+const NO_PACKAGES: readonly WorkshopAuthoringDashboardPackageV1[] = [];
 
 export function AuthoringDashboard({
   dashboard,
+  counts,
+  list,
   actionsDisabled = false,
   query,
   onQueryChange,
-  totalCount,
-  modCount,
-  isLoading = false,
 }: AuthoringDashboardProps) {
+  const packages = list?.packages ?? NO_PACKAGES;
+  const totalCount = list?.totalCount ?? 0;
+  const isLoading = list === null;
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   // Each render reads the clock once, so a retained row's relative time stays current.
   const now = new Date(useEffectRunner().runSync(Clock.currentTimeMillis));
   const [searchInput, setSearchInput] = useState(query.query);
   const updateQuery = useCallback((update: Partial<WorkshopAuthoringDashboardQueryV1>) => {
-    const next = { ...query, ...update, offset: 0 };
-    onQueryChange(next);
+    onQueryChange(updateDashboardQuery(query, update));
   }, [onQueryChange, query]);
   useEffect(() => setSearchInput(query.query), [query.query]);
   // Typing restarts the wait; the query follows once the text has been quiet.
@@ -111,9 +124,9 @@ export function AuthoringDashboard({
   const listRef = useRef<HTMLDivElement>(null);
   const [scrollMargin, setScrollMargin] = useState(0);
   const rowVirtualizer = useAppRouterWindowVirtualizer<HTMLDivElement>({
-    count: dashboard.packages.length,
+    count: packages.length,
     estimateSize: () => 112,
-    getItemKey: (index) => dashboard.packages[index]?.packageRecordId ?? index,
+    getItemKey: (index) => packages[index]?.packageRecordId ?? index,
     overscan: 6,
     scrollMargin,
   });
@@ -133,23 +146,22 @@ export function AuthoringDashboard({
       observer?.disconnect();
       window.removeEventListener('resize', measure);
     };
-  }, [dashboard.packages.length]);
+  }, [packages.length]);
 
-  const hasActiveFilter = activeStat !== null
+  const activeFilterCount = activeDashboardFilterCount(query);
+  const hasActiveFilter = activeFilterCount > 0
     || search.trim().length > 0
-    || stageFilter !== 'all'
-    || typeFilter !== 'all'
     || query.ownership !== 'mine';
 
   function clearFilters() {
     setSearchInput('');
-    updateQuery({ ownership: 'mine', stat: 'all', query: '', stage: 'all', type: 'all' });
+    updateQuery({ ownership: 'mine', query: '', ...CLEARED_DASHBOARD_FILTERS });
   }
 
   const { canCreateDlc, canCreateMod } = dashboard.permissions;
   const adminDashboard = canCreateDlc;
-  const hasPackages = dashboard.packages.length > 0 || totalCount > 0 || adminDashboard || hasActiveFilter || isLoading;
-  const clearMenuFilters = useCallback(() => updateQuery({ stage: 'all', type: 'all' }), [updateQuery]);
+  const hasPackages = packages.length > 0 || totalCount > 0 || adminDashboard || hasActiveFilter || isLoading;
+  const clearMenuFilters = useCallback(() => updateQuery(CLEARED_DASHBOARD_FILTERS), [updateQuery]);
   const toggleStat = useCallback((stat: DashboardStatFilter) => {
     updateQuery({ stat: query.stat === stat ? 'all' : stat });
   }, [query.stat, updateQuery]);
@@ -161,16 +173,16 @@ export function AuthoringDashboard({
   } : undefined, [hasPackages, searchInput, translateCopy]);
   const mobileMenu = useMemo(() => hasPackages ? {
     label: translateCopy("authoringdashboard.workFiltersSortingAndSettings"),
-    badgeCount: Number(stageFilter !== 'all') + Number(typeFilter !== 'all'),
+    badgeCount: activeFilterCount,
     items: [{
       kind: 'custom' as const,
       key: 'filters',
       content: (
         <MobileShellFilterMenuActions
-          activeFilterCount={Number(stageFilter !== 'all') + Number(typeFilter !== 'all')}
+          activeFilterCount={activeFilterCount}
           ariaLabel={translateCopy("filtersAndSorting2")}
           resetLabel={translateCopy("dashboardfiltermenu.resetConditions")}
-          resetDisabled={stageFilter === 'all' && typeFilter === 'all'}
+          resetDisabled={activeFilterCount === 0}
           onOpenFilters={(restoreMenuTriggerFocus) => {
             filterReturnFocusRef.current = restoreMenuTriggerFocus;
             setMobileFiltersOpen(true);
@@ -179,7 +191,7 @@ export function AuthoringDashboard({
         />
       ),
     }],
-  } : undefined, [clearMenuFilters, hasPackages, stageFilter, translateCopy, typeFilter]);
+  } : undefined, [activeFilterCount, clearMenuFilters, hasPackages, translateCopy]);
 
   return (
     <div className="c-dashboard l-container l-page" data-workshop-surface="workspace">
@@ -196,6 +208,7 @@ export function AuthoringDashboard({
           filterReturnFocusRef.current?.();
           filterReturnFocusRef.current = null;
         }}
+        activeFilterCount={activeFilterCount}
         onClearFilters={clearMenuFilters}
         onSortChange={(value) => updateQuery({ sort: value })}
         onStageChange={(value) => updateQuery({ stage: value })}
@@ -203,7 +216,7 @@ export function AuthoringDashboard({
         sort={sort}
         stage={stageFilter}
         type={typeFilter}
-        resultCount={totalCount}
+        resultCount={list?.totalCount ?? null}
       />
       <PageIntro
         landing
@@ -224,8 +237,8 @@ export function AuthoringDashboard({
 
       <Overview
         activeStat={activeStat}
-        dashboard={dashboard}
-        modCount={modCount}
+        counts={counts}
+        usage={dashboard.usage}
         onToggleStat={toggleStat}
       />
 
@@ -275,6 +288,7 @@ export function AuthoringDashboard({
               />
               <InputGroupAddon align="inline-end">
                 <FilterMenu
+                  activeFilterCount={activeFilterCount}
                   onClearFilters={clearMenuFilters}
                   onSortChange={(value) => updateQuery({ sort: value })}
                   onStageChange={(value) => updateQuery({ stage: value })}
@@ -287,7 +301,7 @@ export function AuthoringDashboard({
             </InputGroup>
           </div>
           <div className="c-dashboard-table" aria-busy={isLoading}>
-            {dashboard.packages.length === 0 ? (
+            {packages.length === 0 ? (
               <div className="c-empty" key="empty">
                 {isLoading ? (
                   <p role="status">{translateCopy("authoringdashboarddata.loadingYourWorks")}</p>
@@ -326,7 +340,7 @@ export function AuthoringDashboard({
               style={rowVirtualizer.isActive ? { height: rowVirtualizer.totalSize } : undefined}
             >
               {rowVirtualizer.isActive ? virtualRows.map((entry) => {
-                const item = dashboard.packages[entry.index];
+                const item = packages[entry.index];
                 if (!item) return null;
                 return <div key={entry.key} ref={rowVirtualizer.virtualizer.measureElement}
                   data-index={entry.index} className="c-dashboard-virtual__row"
@@ -338,14 +352,14 @@ export function AuthoringDashboard({
                     showDeleteAction={query.ownership === 'mine'}
                   />
                 </div>;
-              }) : dashboard.packages.map((item) => (
+              }) : packages.map((item) => (
               <PackageRow actionsDisabled={actionsDisabled} item={item} key={item.packageRecordId}
                 relativeTime={formatRelativeTime(item.lastChangedAt, now, locale)}
                 showDeleteAction={query.ownership === 'mine'} />
             ))}
             </div>
             {totalCount > 0 ? <nav className="c-dashboard-pagination" aria-label={translateCopy("authoringdashboard.workPages")}>
-              <Button type="button" variant="outline" disabled={isLoading || query.offset === 0}
+              <Button type="button" variant="outline" disabled={query.offset === 0}
                 onClick={() => {
                   listRef.current?.scrollIntoView({ block: 'start' });
                   onQueryChange({ ...query, offset: Math.max(0, query.offset - query.limit) });
@@ -357,7 +371,7 @@ export function AuthoringDashboard({
                 value2: String(Math.max(1, Math.ceil(totalCount / query.limit))),
               })}</span>
               <Button type="button" variant="outline"
-                disabled={isLoading || query.offset + query.limit >= totalCount}
+                disabled={query.offset + query.limit >= totalCount}
                 onClick={() => {
                   listRef.current?.scrollIntoView({ block: 'start' });
                   onQueryChange({ ...query, offset: query.offset + query.limit });

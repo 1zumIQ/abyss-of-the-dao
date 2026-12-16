@@ -28,7 +28,7 @@ requesting router state, so it is never stored and skips the Response Store look
 | Independent shell | The same page ISR lifetime. | Deployment/version identity changes the shell; Registry generation changes do not. Browser-owned state is not stored in the page cache. |
 | Private | No shared response admission; browser `private, no-store`. | Fresh authorization and owning data access on each request; no public Registry invalidation tag. |
 | Private immutable preview | No shared response admission; browser `private, max-age=31536000, immutable`. | Authorization still gates the URL; immutable blob/content-version identity prevents stale byte substitution. |
-| Short-lived public read | Current pointer and Wiki publication status 60 seconds; download projections at most 11 seconds. | Their own authority and TTL rules, separate from long-lived published-projection invalidation. |
+| Short-lived public read | Current pointer and Wiki publication status 60 seconds; download snapshots use Runtime Cache for at most 296 seconds. | Their own authority and TTL rules, separate from long-lived published-projection invalidation. |
 | Immutable public object | Content-addressed R2/CDN bytes with immutable cache policy. | A new object has a new path/hash. Publishing a release does not evict existing bytes. |
 
 ## Pages
@@ -108,10 +108,10 @@ methods retain their own method rejection contract.
 | `/workshop/api/readyz/authoring` | GET | Authenticated operational readiness; no-store; excluded from public Registry invalidation. | Owning readiness component |
 | `/workshop/api/readyz/downloads` | GET | Authenticated operational readiness; no-store; excluded from public Registry invalidation. | Download-metrics readiness |
 | `/workshop/api/readyz/registry` | GET | Authenticated operational readiness; no-store; excluded from public Registry invalidation. | Owning readiness component |
-| `/workshop/api/registry/downloads/counts` | GET, HEAD | Public at most 11 seconds; authority-age/as-of headers, snapshot key includes environment and verified Index identity; independent download-ranking tag. | Registry download metrics |
-| `/workshop/api/registry/downloads/rankings` | GET, HEAD | Public at most 11 seconds; authority-age/as-of headers, snapshot key includes environment and verified Index identity; independent download-ranking tag. | Registry download metrics |
+| `/workshop/api/registry/downloads/counts` | GET, HEAD | Dynamic response with ETag and authority-age/as-of headers. The data snapshot uses the environment, verified Index identity and download-ranking tag. | Registry download metrics |
+| `/workshop/api/registry/downloads/rankings` | GET, HEAD | Dynamic response with ETag and authority-age/as-of headers. The data snapshot uses the environment, verified Index identity and download-ranking tag. | Registry download metrics |
 | `/workshop/api/registry/dymod-keys` | GET, HEAD, OPTIONS | GET/HEAD: shared no-store, private browser revalidation and ETag; re-run published-key subset preflight. OPTIONS: CORS preflight/cache lifetime 86,400 seconds. | Registry key-admission adapter |
-| `/workshop/api/registry/packages/[packageId]/downloads` | GET, HEAD | Public at most 11 seconds; authority-age/as-of headers, snapshot key includes environment and verified Index identity; independent download-ranking tag. | Registry download metrics |
+| `/workshop/api/registry/packages/[packageId]/downloads` | GET, HEAD | Dynamic response with ETag and authority-age/as-of headers. The data snapshot uses the environment, verified Index identity and download-ranking tag. | Registry download metrics |
 | `/workshop/api/registry/packages/[packageId]/releases/[version]/artifact` | GET, HEAD | Private no-store; GET-only 300-second capability URL after consumer authorization; HEAD neither signs nor counts. | Registry artifact consumer |
 | `/workshop/api/review/submissions/[submissionId]/script-review` | GET | Private; no-store; fresh reviewer authorization through Review's submission visibility; the client polls while analysis is pending or running. | Script Review |
 | `/workshop/api/review/submissions/[submissionId]/script-review/attempts` | POST | Private; no-store; primary-session administrator (`manage_script_review`) retry or bypass. | Script Review |
@@ -120,19 +120,19 @@ methods retain their own method rejection contract.
 
 Download counts and rankings share a single projection keyed by cache schema,
 environment and verified Registry Index. The v2 Runtime Cache entry stores one
-count map and ordered ranking IDs. Each Worker revision reads and writes only
-its own schema key; old entries expire within 11 seconds, and a miss rebuilds
-from the verified Index and Redis. The public response schemas stay at v1.
-Concurrent misses share the result while the cache write runs in the background.
-Every endpoint first authenticates the current descriptor and loads the Index
-only on a miss. The isolate keeps the last snapshot it validated from the
-Runtime Cache or projected, and serves it under the same freshness rule without
-reading or validating the entry again.
-The directory, publisher and package detail views reuse fresh package counts
-inside the same verified browser Registry session. The R2 response
-policy remains in place until the
-[request and cache comparison](../decisions/2026-11-11-unify-request-rate-limiting.md#cut-repeat-reads-before-changing-cache-topology)
-establishes the effect of removing it.
+count map and ordered ranking IDs. All three download statistics routes bypass
+the Response Store before lookup. They verify the current descriptor on every
+request and rebuild a missing projection from the verified Index and Redis.
+The isolate may reuse a settled snapshot under the same freshness rules.
+The public v1 responses retain browser revalidation. GET and HEAD use a
+validator computed over the selected JSON, so each query validates its own
+representation without a per-query R2 object.
+
+Workshop and Wiki use [the same live statistics policy](../../packages/cache/src/live-stats.ts).
+Within the 300-second budget measured from `asOf`, Runtime Cache gets up to
+296 whole seconds and delivery gets four seconds. Directory, publisher and
+detail views share per-package counts in the verified browser Registry session
+until the original deadline. A hit never restarts the clock.
 
 | Surface | Policy / identity | Registry mutation behavior | Owner |
 | --- | --- | --- | --- |
