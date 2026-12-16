@@ -30,6 +30,8 @@ import {
   type LoreSource,
   type WorkshopLoreSource,
 } from './lore-source';
+import { LoreDirectoryNotice } from './LoreDirectoryNotice';
+import type { WorkshopLoreDirectoryNotice } from './useWorkshopLoreDirectory';
 
 /** The catalog shell owns the query and provider-ranked results for both layouts. */
 type LoreDirectoryProps = {
@@ -43,10 +45,11 @@ type LoreDirectoryProps = {
   resultCount: number;
   totalCount: number;
   searchStatusLabel?: string;
+  directoryNotice?: WorkshopLoreDirectoryNotice | null;
 };
 
 type LoreMobileControlsProps = Pick<LoreDirectoryProps,
-  'source' | 'currentRoute' | 'query' | 'onQueryChange' | 'onSearchIntent' | 'filteredGroups' | 'searchStatusLabel'
+  'source' | 'currentRoute' | 'query' | 'onQueryChange' | 'onSearchIntent' | 'filteredGroups' | 'searchStatusLabel' | 'directoryNotice'
 >;
 
 export function LoreDirectory({
@@ -60,6 +63,7 @@ export function LoreDirectory({
   resultCount,
   totalCount,
   searchStatusLabel,
+  directoryNotice = null,
 }: LoreDirectoryProps) {
   const t = useTranslations(messages);
   const sourceLabel = useLoreSourceLabel(source);
@@ -90,6 +94,7 @@ export function LoreDirectory({
         currentEntryId={currentRoute.entryId}
         isSearching={Boolean(normalizedQuery)}
         searchQuery={query}
+        notice={directoryNotice}
       />
     </aside>
   );
@@ -103,6 +108,7 @@ export function LoreMobileControls({
   onSearchIntent,
   filteredGroups,
   searchStatusLabel,
+  directoryNotice = null,
 }: LoreMobileControlsProps) {
   const t = useTranslations(messages);
   const router = useRouter();
@@ -175,7 +181,7 @@ export function LoreMobileControls({
         <div className="c-lore-browser-frame" onClickCapture={(event) => {
           if (event.target instanceof Element && event.target.closest('a[href]')) setDirectoryOpen(false);
         }}>
-          <LoreDirectoryBrowser source={source} groups={filteredGroups} currentCategory={currentRoute.category} currentEntryId={currentRoute.entryId} searchQuery={query} />
+          <LoreDirectoryBrowser source={source} groups={filteredGroups} currentCategory={currentRoute.category} currentEntryId={currentRoute.entryId} searchQuery={query} notice={directoryNotice} />
         </div>
       </FilterSheet>
     </>
@@ -189,6 +195,7 @@ function LoreDirectoryList({
   currentEntryId,
   isSearching,
   searchQuery = '',
+  notice,
 }: {
   source: LoreSource;
   groups: readonly LoreListGroup[];
@@ -196,6 +203,7 @@ function LoreDirectoryList({
   currentEntryId?: LoreListEntry['id'];
   isSearching: boolean;
   searchQuery?: string;
+  notice: WorkshopLoreDirectoryNotice | null;
 }) {
   const t = useTranslations(messages);
   return (
@@ -243,7 +251,7 @@ function LoreDirectoryList({
               </details>
             </section>
           );
-        }) : (
+        }) : notice ? <LoreDirectoryNotice notice={notice} /> : (
           <p className="c-lore-directory__empty" role="status">{t('noMatchingLore')}</p>
         )}
       </div>
