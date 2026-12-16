@@ -8,7 +8,7 @@ import {
 import {
   canonicalJsonByteLength,
   canonicalJsonEquals,
-  matchesCanonicalJsonBytes,
+  matchesCanonicalJsonText,
   writeParsedCanonicalJsonBytes,
 } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
@@ -1161,9 +1161,10 @@ export function encodeWorkshopTavernSnapshotBytesV1(
   );
 }
 
-function parseSnapshotJson(bytes: Uint8Array): unknown {
+function parseSnapshotJson(bytes: Uint8Array) {
   try {
-    return JSON.parse(fatalUtf8Decoder.decode(bytes)) as unknown;
+    const text = fatalUtf8Decoder.decode(bytes);
+    return { text, raw: JSON.parse(text) as unknown };
   } catch {
     // eslint-disable-next-line daoyuan-errors/caught-error-cause -- JSON.parse's SyntaxError quotes the user's Tavern chat content.
     throw new TypeError('Workshop Tavern snapshot bytes are invalid');
@@ -1172,10 +1173,9 @@ function parseSnapshotJson(bytes: Uint8Array): unknown {
 
 function decodeCanonicalSnapshot<T>(input: unknown, schema: z.ZodType<T>): T {
   const bytes = transferableSnapshotBytesSchema.parse(input);
-  const parsed = schema.parse(parseSnapshotJson(bytes));
-  // Preserve TextDecoder's historical treatment of a leading UTF-8 BOM.
-  const start = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0;
-  if (!matchesCanonicalJsonBytes(parsed, bytes.subarray(start))) {
+  const { text, raw } = parseSnapshotJson(bytes);
+  const parsed = schema.parse(raw);
+  if (!matchesCanonicalJsonText(parsed, text)) {
     throw new TypeError('Workshop Tavern snapshot bytes are not canonical');
   }
   return parsed;
