@@ -26,6 +26,7 @@ describe('public Workshop Wiki browsing', () => {
     `/md/negotiated/lore/workshop/${entry}`,
     `/api/v1/workshop-entries/character/${entry}/releases/1.0.0`,
     '/api/v1/workshop-search/manifest.json',
+    '/api/v1/workshop-lore/directory',
   ])('closes %s even when the route already has a stored response', async (path) => {
     const response = await serveWorkshopWikiBrowsing(request(path), flags(false), stored);
     expect(response.status).toBe(404);

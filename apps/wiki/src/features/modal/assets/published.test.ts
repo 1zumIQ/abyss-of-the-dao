@@ -26,6 +26,7 @@ import {
 import { generatedCatalogSource } from '@daoyuan/data/server';
 
 import {
+  getPinnedModalCharacterAssetResponse,
   getPublishedModalCharacterAssetResponse,
   getPublishedModalLinksAssetResponse,
   resolvePublishedModalCharacterAsset,
@@ -48,9 +49,22 @@ function manifestOf(version: string): string {
 /** `/api/v1/catalog/modal/...` pathname segments as the route handlers receive them. */
 async function serve(pathname: string): Promise<Response> {
   const segments = pathname.split('/').slice(5);
+  if (segments[0] === 'builtin-characters') {
+    return getPublishedModalCharacterAssetResponse(context, { version: segments[1]!, asset: segments[2]! });
+  }
   return segments[0] === 'characters'
-    ? getPublishedModalCharacterAssetResponse(context, { catalog: segments[1]!, version: segments[2]!, asset: segments[3]! })
+    ? getPinnedModalCharacterAssetResponse(context, { catalog: segments[1]!, version: segments[2]!, asset: segments[3]! })
     : getPublishedModalLinksAssetResponse(context, { manifest: segments[1]!, asset: segments[2]! });
+}
+
+/** The URL a page of an earlier deployment issued for a character asset of `catalog`. */
+function pinnedCharacterPath(catalog: string, pathname: string): string {
+  return pathname.replace('/builtin-characters/', `/characters/${catalog}/`);
+}
+
+/** A catalog of the same builtin Datasets beside different Workshop content, as a Workshop publication writes it. */
+function publishWorkshopChange(fingerprint: string): string {
+  return memory.publish(listProducedWikiDatasets(produced), fingerprint);
 }
 
 beforeAll(async () => {
@@ -78,7 +92,7 @@ describe('published Modal assets', () => {
         );
         expect(wikiCatalogAssetReferenceSchema.parse(published.characterAsset)).toEqual(published.characterAsset);
         expect(published.characterAsset).toEqual({
-          pathname: `/api/v1/catalog/modal/characters/${catalogRevision}/${version}/${entry.id}.${character.revision.slice(7)}.json`,
+          pathname: `/api/v1/catalog/modal/builtin-characters/${version}/${entry.id}.${character.revision.slice(7)}.json`,
           identity: { sourceVersion: version, revision: character.revision },
         });
         expect(published.linksAsset).toEqual({
@@ -137,8 +151,9 @@ describe('published Modal assets', () => {
     const everyVersion = await projectModalCharacterAsset(
       generatedCatalogSource, generatedIndexes, 'v53', entry.id, entry.name, assetOrigin,
     );
-    expect(found.characterAsset.pathname).toContain(`/characters/${withoutV49}/v53/`);
+    expect(withoutV49).not.toBe(catalogRevision);
     expect(found.characterAsset.identity.revision).not.toBe(everyVersion.revision);
+    expect(found.characterAsset.pathname).toContain(`/builtin-characters/v53/${entry.id}.${found.characterAsset.identity.revision.slice(7)}.json`);
 
     const response = await serve(found.characterAsset.pathname);
     expect(response.status).toBe(200);
@@ -149,11 +164,15 @@ describe('published Modal assets', () => {
       .rejects.toMatchObject({ name: 'WikiDatasetNotListedError' });
   });
 
-  it('serves a pinned asset with immutable headers after the pointer moves on', async () => {
+  it('keeps a character reference across Workshop-only catalogs and serves it after the issuing catalog leaves retention', async () => {
     const found = await resolvePublishedModalCharacterAsset(context, 'v53', '林若悠');
     if (found?.kind !== 'found') throw new Error('Expected a published Modal character');
-    memory.publish([]);
+    const later = publishWorkshopChange('a'.repeat(64));
+    expect(later).not.toBe(catalogRevision);
+    await expect(resolvePublishedModalCharacterAsset(context, 'v53', '林若悠')).resolves.toEqual(found);
 
+    // Retention deletes the catalog that was current when the page rendered.
+    memory.values.delete(`wiki:catalog:${catalogRevision}`);
     for (const reference of [found.characterAsset, found.linksAsset]) {
       const response = await serve(reference.pathname);
       expect(response.status).toBe(200);
@@ -162,41 +181,41 @@ describe('published Modal assets', () => {
     }
   });
 
-  it('answers a pin past retention with 410 and a mismatched asset with 404, uncached', async () => {
+  it('gives a character a new reference when its builtin projection changes, and the superseded one is gone', async () => {
     const found = await resolvePublishedModalCharacterAsset(context, 'v53', '林若悠');
     if (found?.kind !== 'found') throw new Error('Expected a published Modal character');
-    const character = found.characterAsset.pathname;
-    const links = found.linksAsset.pathname;
-    const gone = 'e'.repeat(64);
-    const digest = /\.([a-f0-9]{64})\.json$/u.exec(character)![1]!;
-    const linksDigest = /\.([a-f0-9]{64})\.json$/u.exec(links)![1]!;
+    // Dropping v49 changes which versions have the character.
+    memory.publish(listProducedWikiDatasets(produced.filter(({ version }) => version !== 'v49')));
+    const changed = await resolvePublishedModalCharacterAsset(context, 'v53', '林若悠');
+    if (changed?.kind !== 'found') throw new Error('Expected a published Modal character');
 
-    for (const [pathname, status] of [
-      [character.replace(catalogRevision, gone), 410],
-      [links.replace(manifestOf('v53'), gone), 410],
-      [character.replace(digest, '0'.repeat(64)), 404],
-      [links.replace(linksDigest, '0'.repeat(64)), 404],
-      [character.replace(/\/\d+\./u, '/999999.'), 404],
-      [character.replace('/v53/', '/v999/'), 404],
-      [links.replace(manifestOf('v53'), manifestOf('v54')), 404],
-      [character.replace(catalogRevision, 'latest'), 404],
-    ] as const) {
-      const response = await serve(pathname);
-      expect({ pathname, status: response.status }).toEqual({ pathname, status });
-      expect(response.headers.get('Cache-Control')).toBe('no-store');
-    }
-    // Pins come from request URLs, so their misses are cached briefly.
-    expect(memory.requestedReads).toEqual(expect.arrayContaining([
-      `wiki:catalog:${gone}`,
-      `wiki:dataset:${gone}`,
-    ]));
+    expect(changed.characterAsset.pathname).not.toBe(found.characterAsset.pathname);
+    expect((await serve(changed.characterAsset.pathname)).status).toBe(200);
+    const superseded = await serve(found.characterAsset.pathname);
+    expect(superseded.status).toBe(410);
+    expect(superseded.headers.get('Cache-Control')).toBe('no-store');
+    // The v53 Dataset is unchanged, so its links reference is too.
+    expect(changed.linksAsset).toEqual(found.linksAsset);
   });
 
-  it('answers a catalog that does not list the version with 404', async () => {
+  it('serves an earlier deployment\'s catalog-pinned character URL from that catalog alone', async () => {
+    const found = await resolvePublishedModalCharacterAsset(context, 'v53', '林若悠');
+    if (found?.kind !== 'found') throw new Error('Expected a published Modal character');
+    const pinned = pinnedCharacterPath(catalogRevision, found.characterAsset.pathname);
+    memory.publish([]);
+
+    const response = await serve(pinned);
+    expect(response.status).toBe(200);
+    expect(response.headers.get('ETag')).toBe(`W/"${found.characterAsset.identity.revision}"`);
+    // The current catalog publishes no v53, so the digest-named URL is gone.
+    expect((await serve(found.characterAsset.pathname)).status).toBe(410);
+  });
+
+  it('answers a catalog pin that does not list the version with 404', async () => {
     const found = await resolvePublishedModalCharacterAsset(context, 'v53', '林若悠');
     if (found?.kind !== 'found') throw new Error('Expected a published Modal character');
     const withoutV53 = memory.publish(listProducedWikiDatasets(produced.filter(({ version }) => version !== 'v53')));
-    const response = await serve(found.characterAsset.pathname.replace(catalogRevision, withoutV53));
+    const response = await serve(pinnedCharacterPath(withoutV53, found.characterAsset.pathname));
     expect(response.status).toBe(404);
   });
 });

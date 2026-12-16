@@ -2,10 +2,12 @@ import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
+import { SWRConfig } from 'swr';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MobileShell, type MobileShellLinkComponentProps } from '@daoyuan/ui/mobile-shell';
 import { messages as workshopMessages } from '@/shared/workshop/messages';
 import { CatalogSearchSessionProvider } from '@/shared/search/CatalogSearchSessionProvider';
+import { WORKSHOP_LORE_DIRECTORY_PATH } from '@/shared/workshop/lore-directory';
 import type { CatalogSearchSession } from '@/shared/search/search-session';
 import { MOD_PACKAGE_ID, TEMPLATE_PACKAGE_ID, workshopEntryUuid, workshopLore } from '@/shared/testing/workshop-datasets';
 import type { LoreListGroup, WorkshopLoreEntry, WorkshopLoreSource } from './lore-source';
@@ -66,20 +68,40 @@ function TestLink({ href, ...props }: MobileShellLinkComponentProps) {
   return <a href={href} {...props} />;
 }
 
-function renderCatalog(
-  list: Readonly<{ source: WorkshopLoreSource; groups: LoreListGroup<WorkshopLoreEntry>[] }> = { source, groups },
-  session: CatalogSearchSession | null = null,
-  entry?: typeof workshop,
-) {
+type List = Readonly<{ source: WorkshopLoreSource; groups: LoreListGroup<WorkshopLoreEntry>[] }>;
+
+/** The Workshop list page, whose server render hands it the list and search session. */
+function renderCatalog(list: List = { source, groups }, session: CatalogSearchSession | null = null) {
   return render(
     <CatalogSearchSessionProvider session={session}>
       <MobileShell tabs={[]} title="Wiki" linkComponent={TestLink}>
-        {entry
-          ? <WorkshopLoreEntryPage {...list} workshop={entry} />
-          : <WorkshopLoreCatalog {...list} />}
+        <WorkshopLoreCatalog {...list} />
       </MobileShell>
     </CatalogSearchSessionProvider>,
   );
+}
+
+/**
+ * A Workshop Lore entry page, which loads the list and search session from
+ * the directory route; `serve` answers that and any other fetch.
+ */
+function renderEntry(serve: (path: string) => Response | Promise<Response> = directoryResponse()) {
+  const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async (input) => serve(String(input)));
+  render(
+    <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false }}>
+      <MobileShell tabs={[]} title="Wiki" linkComponent={TestLink}>
+        <WorkshopLoreEntryPage workshop={workshop} />
+      </MobileShell>
+    </SWRConfig>,
+  );
+  return fetch;
+}
+
+function directoryResponse(list: List = { source, groups }, session: CatalogSearchSession | null = null) {
+  return (path: string) => {
+    expect(path).toBe(WORKSHOP_LORE_DIRECTORY_PATH);
+    return Response.json({ ...list, searchSession: session });
+  };
 }
 
 function reader() {
@@ -237,12 +259,12 @@ describe('a Workshop Lore entry page', () => {
     window.history.replaceState(null, '', `/lore/workshop/${workshopEntryUuid(2)}`);
   });
 
-  it('renders the entry beside the Workshop Lore directory, the entry and its category marked current', () => {
-    renderCatalog(undefined, null, workshop);
+  it('renders the entry beside the Workshop Lore directory, the entry and its category marked current', async () => {
+    renderEntry();
 
     expect(within(reader()).getByText('The sect floats.')).toBeInTheDocument();
     expect(within(reader()).queryByRole('heading', { level: 1, name: t('lore') })).not.toBeInTheDocument();
-    const current = within(directory()).getByRole('link', { name: 'Sky Sect' });
+    const current = await within(directory()).findByRole('link', { name: 'Sky Sect' });
     expect(current).toHaveAttribute('aria-current', 'page');
     const category = within(directory()).getAllByRole('group').find((group) => within(group).queryByRole('link', { name: 'Sky Sect' }));
     expect(category).toHaveAttribute('open');
@@ -256,9 +278,9 @@ describe('a Workshop Lore entry page', () => {
 
   it('keeps the open entry as the mobile title when the directory search shows a different entry', async () => {
     searchMocks.search.mockResolvedValue(searchHits(`lore:${guild.id}`));
-    renderCatalog(undefined, searchSession, workshop);
+    renderEntry(directoryResponse({ source, groups }, searchSession));
 
-    fireEvent.change(screen.getAllByRole('searchbox', { name: t('searchLore') })[0]!, { target: { value: 'Merchant' } });
+    fireEvent.change((await screen.findAllByRole('searchbox', { name: t('searchLore') }))[0]!, { target: { value: 'Merchant' } });
     await waitFor(() => expect(within(directory()).queryByRole('link', { name: sect.title })).not.toBeInTheDocument());
     expect(within(screen.getByRole('banner')).getByRole('heading', { level: 1, name: sect.title })).toBeInTheDocument();
     expect(within(directory()).getByRole('link', { name: t('loreOverview') })).not.toHaveAttribute('aria-current');
@@ -267,8 +289,9 @@ describe('a Workshop Lore entry page', () => {
   it('shows the selected edition in both the mobile title and the reader', async () => {
     const user = userEvent.setup();
     const earlier = workshopLore({ index: 2, title: 'Old Sect', body: 'A grounded sect.', version: '1.1.0' });
-    vi.spyOn(globalThis, 'fetch').mockResolvedValue(Response.json({ document: earlier }));
-    renderCatalog(undefined, null, workshop);
+    renderEntry((path) => (path === WORKSHOP_LORE_DIRECTORY_PATH
+      ? directoryResponse()(path)
+      : Response.json({ document: earlier })));
 
     await user.click(within(reader()).getByRole('button', { name: translate(workshopMessages, 'en', 'packageRelease') }));
     await user.click(await screen.findByRole('menuitemradio', { name: '1.1.0' }));
@@ -276,11 +299,27 @@ describe('a Workshop Lore entry page', () => {
     expect(within(screen.getByRole('banner')).getByRole('heading', { name: earlier.title })).toBeInTheDocument();
   });
 
-  it('opens the list\'s category from the directory as a route change, not in place', () => {
-    renderCatalog(undefined, null, workshop);
+  it('opens the list\'s category from the directory as a route change, not in place', async () => {
+    renderEntry();
 
-    fireEvent.click(within(directory()).getByRole('link', { name: /^Places \/ Cities/u }));
+    fireEvent.click(await within(directory()).findByRole('link', { name: /^Places \/ Cities/u }));
     expect(router.push).toHaveBeenCalledWith('/lore/workshop?category=Places+%2F+Cities');
     expect(window.location.pathname).toBe(`/lore/workshop/${workshopEntryUuid(2)}`);
+  });
+
+  it('shows the entry while the directory loads, and offers to load a directory that failed again', async () => {
+    let answer: (response: Response) => void = () => undefined;
+    const fetch = renderEntry(() => new Promise((resolve) => { answer = resolve; }));
+
+    // The stored entry renders before the browser has a directory.
+    expect(within(reader()).getByText('The sect floats.')).toBeInTheDocument();
+    expect(within(directory()).getByRole('status')).toHaveTextContent(t('loadingLoreDirectory'));
+    await act(async () => answer(new Response(null, { status: 503 })));
+    const failure = within(directory()).getByRole('alert');
+    expect(failure).toHaveTextContent(t('loreDirectoryUnavailable'));
+
+    fetch.mockImplementation(async (input) => directoryResponse()(String(input)));
+    fireEvent.click(within(failure).getByRole('button', { name: t('reload') }));
+    expect(await within(directory()).findByRole('link', { name: 'Sky Sect' })).toHaveAttribute('aria-current', 'page');
   });
 });

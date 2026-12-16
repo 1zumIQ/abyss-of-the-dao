@@ -20,8 +20,7 @@ import {
   workshopLoreList,
   workshopLoreNeighbours,
 } from '@/features/workshop-dataset/projection';
-import { loadWorkshopListSearchSession, wikiWorkshopDatasets, type WorkshopEntry } from '@/platform/catalog';
-import { CatalogSearchSessionProvider } from '@/shared/search/CatalogSearchSessionProvider';
+import { wikiWorkshopDatasets, type WorkshopEntry } from '@/platform/catalog';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -47,8 +46,9 @@ export function workshopEntryRouteMetadata(
 /**
  * A Workshop detail page: the builtin character page or Lore entry page over
  * the Workshop entry, stepping through its kind's catalog index. A Lore
- * entry renders beside the Workshop Lore directory and its Workshop search,
- * as a builtin entry renders beside its version's. It renders no Suspense
+ * entry shows beside the Workshop Lore directory and its Workshop search, as
+ * a builtin entry shows beside its version's, but the browser loads those,
+ * so the page renders only what its entry and neighbours say. It renders no Suspense
  * boundary, so the reads (the request's catalog, the entry index, the
  * Dataset manifest, the document and the catalog index) fail the response
  * status on unusable published bytes; an entry the catalog does not publish
@@ -82,19 +82,15 @@ export function WorkshopEntryRoute({
       );
     }
 
-    const [entry, index, searchSession] = yield* Effect.all([
+    const [entry, index] = yield* Effect.all([
       portStep(() => wikiWorkshopDatasets.requireEntry(entryId, 'lore')),
       portStep(() => wikiWorkshopDatasets.requireIndex('lore')),
-      portStep(() => loadWorkshopListSearchSession('lore')),
     ], { concurrency: 'unbounded' });
     const view = workshopEntryView(entry);
-    const list = workshopLoreList(index);
-    const { previous, next } = workshopLoreNeighbours(list, view.document.id);
+    const { previous, next } = workshopLoreNeighbours(workshopLoreList(index), view.document.id);
     return (
       <LoreRouteFrame>
-        <CatalogSearchSessionProvider session={searchSession}>
-          <WorkshopLoreEntryPage {...list} workshop={view} previousEntry={previous} nextEntry={next} />
-        </CatalogSearchSessionProvider>
+        <WorkshopLoreEntryPage workshop={view} previousEntry={previous} nextEntry={next} />
       </LoreRouteFrame>
     );
   }));

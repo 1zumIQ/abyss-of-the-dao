@@ -331,6 +331,25 @@ describe('useCatalogSearch', () => {
     expect(router.refresh).toHaveBeenCalledOnce();
   });
 
+  it('refreshes only the session of a page that loaded it itself', async () => {
+    providerMocks.search
+      .mockResolvedValueOnce({ status: 'unavailable', reason: 'stale-resource' })
+      .mockResolvedValue(successfulSearch('lore:1'));
+    const refreshSession = vi.fn();
+    let session = compiledSession;
+    const { result, rerender } = renderHook(
+      () => useCatalogSearch({ identity, expectedKeys, query: '境界', enabled: true }),
+      { wrapper: ({ children }) => <CatalogSearchSessionProvider session={session} refresh={refreshSession}>{children}</CatalogSearchSessionProvider> },
+    );
+    await waitFor(() => expect(refreshSession).toHaveBeenCalledOnce());
+    expect(router.refresh).not.toHaveBeenCalled();
+
+    session = { ...compiledSession, token: 'c'.repeat(64) };
+    rerender();
+    await waitFor(() => expect(result.current.state).toMatchObject({ status: 'ready' }));
+    expect(refreshSession).toHaveBeenCalledOnce();
+  });
+
   it('reports a refreshed session that is gone again as stale without another refresh', async () => {
     providerMocks.search.mockResolvedValue({ status: 'unavailable', reason: 'stale-resource' });
     const { result, rerender } = renderSearchHook(() => useCatalogSearch({ identity, expectedKeys, query: '境界', enabled: true }));

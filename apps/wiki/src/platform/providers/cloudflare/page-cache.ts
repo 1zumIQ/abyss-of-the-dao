@@ -16,7 +16,7 @@ import { portStep } from '@daoyuan/effect-kit/ports';
  */
 export function wikiPageRefreshTags(plan: WikiPageRefreshPlan): string[] {
   if (plan.kind === 'all') return [WIKI_ROOT_LAYOUT_CACHE_TAG];
-  const tags = new Set([...plan.routes, ...plan.tags]);
+  const tags = new Set(plan.routes);
   for (const page of plan.pages) {
     for (const locale of SUPPORTED_LOCALES) tags.add(`/${locale}${page}`);
   }
