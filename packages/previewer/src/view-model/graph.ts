@@ -765,7 +765,6 @@ type GraphStateIndex = Readonly<{
   availableComponents: ReadonlyMap<string, NonNullable<LocalPreviewProposalStateV1['actual']>['availableComponents'][number]>;
   proposedPackages: ReadonlyMap<string, LocalPreviewProposalStateV1['packages'][number]>;
   proposedComponents: ReadonlyMap<string, LocalPreviewProposalStateV1['components'][number]>;
-  hardExclusions: ReadonlySet<string>;
 }>;
 
 /** First item per ID, as `find` over the list returns it. */
@@ -789,7 +788,6 @@ export function graphStateIndex(state: LocalPreviewProposalStateV1): GraphStateI
     availableComponents: firstById(state.actual?.availableComponents ?? []),
     proposedPackages: firstById(state.packages),
     proposedComponents: firstById(state.components),
-    hardExclusions: new Set(state.hardExclusions),
   };
   // A state that is not frozen may still change, so only a frozen one keeps its index.
   if (Object.isFrozen(state)) graphStateIndexes.set(state, index);
@@ -974,14 +972,12 @@ function assertDiffCoversState(
 
 function canChangeNodeMembership(
   index: GraphStateIndex,
-  node: GraphSideNode,
+  diff: LocalPreviewNodeDiffV1,
 ): boolean {
-  if (node.kind === 'package') {
-    if (index.hardExclusions.has(node.ownerId)) return false;
-    if (index.actualPackages.has(node.ownerId)) return true;
-    return index.proposedPackages.get(node.ownerId)?.provenance === 'user';
+  if (diff.kind === 'package') {
+    return !diff.hardExcluded && (diff.change !== 'added' || diff.provenance === 'user');
   }
-  const available = index.availableComponents.get(node.ownerId);
+  const available = index.availableComponents.get(diff.id);
   return available !== undefined
     && !available.required
     && available.addressable
@@ -1154,7 +1150,7 @@ export function createLocalPreviewGraphViewModelV1(
       label: nodeLabel(representative, input.registryIndex),
       publisherName: registryPackage?.availability === 'available' ? registryPackage.publisher?.currentDisplayName ?? null : null,
       required: representative.required,
-      canChangeMembership: !input.readOnly && proposed !== undefined && canChangeNodeMembership(index, proposed),
+      canChangeMembership: !input.readOnly && proposed !== undefined && canChangeNodeMembership(index, diff),
       membership: { actual: actual !== undefined, proposed: proposed !== undefined },
       versions: { actual: actual?.version ?? null, proposed: proposed?.version ?? null },
       availableUpdateVersion,
