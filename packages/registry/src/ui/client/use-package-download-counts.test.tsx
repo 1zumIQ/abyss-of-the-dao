@@ -280,7 +280,7 @@ describe('package download count hooks', () => {
   });
 
   describe.each(['focus', 'online'])('on %s', (event) => {
-    /** Alpha is read, then beta 10 seconds later; counts stay fresh for 15 seconds. */
+    /** Alpha is read, then beta 10 seconds later; counts stay fresh for five minutes. */
     async function renderStaggeredCounts() {
       const view = renderHook(({ ids }) => usePackageDownloadCounts(ids), {
         wrapper: createWrapper(), initialProps: { ids: [alpha] },
@@ -304,7 +304,7 @@ describe('package download count hooks', () => {
 
     it('revalidates only the expired counts', async () => {
       await renderStaggeredCounts();
-      await clock.advance(6_000);
+      await clock.advance(291_000);
       const before = settledReads;
 
       await act(async () => { window.dispatchEvent(new Event(event)); });
@@ -315,7 +315,7 @@ describe('package download count hooks', () => {
 
     it('withdraws a count whose refresh fails', async () => {
       const view = await renderStaggeredCounts();
-      await clock.advance(6_000);
+      await clock.advance(291_000);
       endpoint.reply(networkFailure);
 
       window.dispatchEvent(new Event(event));

@@ -194,7 +194,7 @@ describe('download ranking cache lifetime', () => {
     await fc.assert(
       fc.asyncProperty(
         fc.array(fc.record({
-          advanceMs: fc.oneof(fc.integer({ min: 0, max: 16_000 }), fc.constantFrom(999, 1_000, 1_001, 10_999, 11_000, 11_001)),
+          advanceMs: fc.oneof(fc.integer({ min: 0, max: 301_000 }), fc.constantFrom(999, 1_000, 1_001, 294_999, 295_000, 295_001)),
           isolate: fc.constantFrom(0 as const, 1 as const),
           authorityLagMs: fc.oneof(fc.constant(0), fc.integer({ min: 0, max: 20_000 })),
         }), { minLength: 1, maxLength: 10 }),
@@ -236,7 +236,7 @@ describe('download ranking cache lifetime', () => {
             await settle();
             // Only a snapshot the authority produced for this very read may be served unshareable.
             if (authorityReads === before) expect(served.sharedMaxAgeSeconds).toBeGreaterThanOrEqual(1);
-            expect(served.sharedMaxAgeSeconds).toBeLessThanOrEqual(11);
+            expect(served.sharedMaxAgeSeconds).toBeLessThanOrEqual(296);
           }
         },
       ),
