@@ -1,5 +1,6 @@
 import {
   isWorkshopTavernApplyPhaseDismissible,
+  workshopTavernImportSettledCodec,
   type WorkshopTavernArtifactTransferV1,
 } from '@daoyuan/domain/tavern';
 import pMap from 'p-map';
@@ -108,7 +109,7 @@ export type WorkshopPreviewArtifactAuthorizationPort = Readonly<{
 /** The preview session operations the Tavern workflow reads and writes. */
 type WorkshopTavernApplySession = Readonly<{
   getRevision(): number;
-  importTavernSnapshot(snapshot: WorkshopTavernCapturedSnapshotV1): Promise<unknown>;
+  importTavernSnapshot(snapshot: WorkshopTavernCapturedSnapshotV1, onImported?: () => void): Promise<unknown>;
   createTavernApplyPlan: WorkshopPreviewSession['createTavernApplyPlan'];
 }>;
 
@@ -798,6 +799,14 @@ export class WorkshopTavernApplyController<
         preview: prepared.preview,
         state: null,
       }));
+      // The terminal ACK must remain immediate, independently of Worker import.
+      let completion: MessagePort | undefined;
+      const finishImport = () => {
+        if (!completion) return;
+        completion.postMessage(workshopTavernImportSettledCodec.encode({ type: 'import-settled' }));
+        completion.close();
+        completion = undefined;
+      };
       return Effect.gen({ self: this }, function* () {
         const bridgeState = bridge.getSnapshot();
         const applied = yield* Effect.result(Effect.gen({ self: this }, function* () {
@@ -839,6 +848,11 @@ export class WorkshopTavernApplyController<
               // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- a stale apply fails its currency check here and must not publish progress into a new UI lifetime
               } catch {}
             },
+            () => {
+              const channel = new MessageChannel();
+              completion = channel.port1;
+              return channel.port2;
+            },
           ));
         }).pipe(Effect.catchDefect(Effect.fail)));
         if (Result.isFailure(applied)) {
@@ -873,7 +887,7 @@ export class WorkshopTavernApplyController<
           yield* awaitPort(session.importTavernSnapshot(Object.freeze({
             snapshotId: result.snapshotId,
             snapshotBytes: result.snapshotBytes,
-          })));
+          }), finishImport));
           this.#assertActionCurrent(
             tavernGeneration,
             session,
@@ -897,6 +911,9 @@ export class WorkshopTavernApplyController<
       }).pipe(
         // An unexpected defect still releases the active bridge below.
         Effect.ensuring(Effect.sync(() => {
+          // Covers an early rejection or a failed import. Never close the
+          // transferred peer here: doing so can drop WebKit's queued message.
+          finishImport();
           if (this.#activeBridge === bridge) {
             this.#activeBridge = null;
           }

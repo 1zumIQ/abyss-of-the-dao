@@ -41,9 +41,8 @@ const pinnedRegistryLookups = new WeakMap<RegistryIndexCurrent, PinnedRegistryLo
 
 /** The lookups of a verified index, built once per index. */
 export function pinnedRegistryLookupV1(
-  index: VerifiedPinnedRegistryIndexV1,
+  current: RegistryIndexCurrent,
 ): PinnedRegistryLookupV1 {
-  const current = index.current;
   const cached = pinnedRegistryLookups.get(current);
   if (cached !== undefined) return cached;
   const packages = firstBy(current.packages, ({ packageId }) => packageId);

@@ -22,6 +22,7 @@ import {
   workshopTavernStartupFailureCodec,
   type WorkshopTavernStartupFailureReason,
   workshopTavernFrameMessageCodec,
+  workshopTavernImportSettledCodec,
   workshopTavernHostMessageCodec,
   type WorkshopTavernHostMessage,
 } from '@daoyuan/domain/tavern';
@@ -192,7 +193,7 @@ type MutationLatch = Readonly<{
   session: ActiveSession;
   bridge: unknown;
   actionId: string;
-  terminal: ApplyTerminal | null;
+  terminal: (() => ApplyTerminal) | null;
   acknowledged: boolean;
   contentSeeded: boolean;
 }>;
@@ -764,6 +765,7 @@ function terminateSession(state: HostState, reason: 'closed' | 'reloaded'): void
 
 function closeModal(state: HostState): void {
   if (!state.modal || !state.dismissible) return;
+  if (state.active?.recovery === null) state.active.attempt?.controller.onModalDismissed();
   // An acknowledged failure may be hidden while its host call still settles.
   // Keep that session and writer alive; reopening cannot start a second one.
   if (state.mutation === null) terminateSession(state, 'closed');
@@ -953,13 +955,38 @@ function ensureLifecycleListener(state: HostState): void {
 
 type ApplyStateUpdate = 'none' | 'mutation-terminal';
 
-function preserveApplyTerminal(message: ApplyTerminal): ApplyTerminal {
-  return message.type === 'result'
-    ? Object.freeze({
-        ...message,
-        snapshotBytes: Uint8Array.from(message.snapshotBytes),
-      })
-    : Object.freeze({ ...message });
+/** Only a Regex refresh takes ownership of the optional, per-apply port. */
+function importCompletion(port: MessagePort) {
+  let claimed = false;
+  return {
+    claim(signal: AbortSignal): Effect.Effect<void> {
+      claimed = true;
+      let finish: () => void;
+      return Effect.callback<void>((resume) => {
+        finish = () => resume(Effect.void);
+        if (signal.aborted) return finish();
+        signal.addEventListener('abort', finish, { once: true });
+        port.onmessage = (notice: MessageEvent<unknown>) => {
+          if (workshopTavernImportSettledCodec.safeDecode(notice.data).success) finish();
+        };
+      }).pipe(
+        // A vanished frame must not leave a detached listener alive indefinitely.
+        Effect.timeoutOrElse({ duration: '30 seconds', orElse: () => Effect.void }),
+        Effect.ensuring(Effect.sync(() => {
+          signal.removeEventListener('abort', finish);
+          port.close();
+        })),
+      );
+    },
+    closeUnused() { if (!claimed) port.close(); },
+  };
+}
+
+function preserveApplyTerminal(message: ApplyTerminal, controller: WorkshopTavernController): () => ApplyTerminal {
+  if (message.type !== 'result') return () => message;
+  const encodeSnapshot = controller.resultWriter(message.actionId);
+  const { snapshotBytes: _bytes, ...metadata } = message;
+  return () => ({ ...metadata, snapshotBytes: encodeSnapshot() });
 }
 
 function enterSessionRecovery(
@@ -1408,7 +1435,7 @@ function updateApplyState(
       if (mutation.terminal === null) {
         state.mutation = Object.freeze({
           ...mutation,
-          terminal: preserveApplyTerminal(message),
+          terminal: preserveApplyTerminal(message, session.attempt!.controller),
         });
         if (message.type === 'failure' && message.diagnostic?.stage === 'apply-write'
           && message.diagnostic.reason === 'host-operation-timeout') {
@@ -1462,6 +1489,7 @@ function finishMutationTerminal(
   setDismissible(state, true);
   session.terminalReplay.clear();
   const { controller } = session.attempt!;
+  controller.acknowledgeResult(actionId);
   // Waits past the session's own lifetime: the runtime's disposal can wait for this release.
   fork(hostCall(() => controller.whenIdle()).pipe(Effect.map(() => {
     if (state.mutation !== acknowledged) return;
@@ -1508,13 +1536,8 @@ function postPreservedTerminal(
   ) {
     return false;
   }
-  const outbound: ApplyTerminal = terminal.type === 'result'
-    ? {
-        ...terminal,
-        snapshotBytes: Uint8Array.from(terminal.snapshotBytes),
-      }
-    : { ...terminal };
   try {
+    const outbound = terminal();
     const encoded = workshopTavernHostMessageCodec.encode(outbound);
     const transfer = outbound.type === 'result'
       && outbound.snapshotBytes.buffer instanceof ArrayBuffer
@@ -1589,6 +1612,7 @@ function startTerminalReplayAttempt(
   session.phase = 'offer-sent';
 
   const onMessage = (event: MessageEvent<unknown>): void => {
+    for (const port of event.ports ?? []) port.close();
     if (
       state.active !== session
       || session.attempt !== attempt
@@ -1944,7 +1968,7 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
     }
   };
 
-  const onMessage = (event: MessageEvent<unknown>): void => {
+  const receive = (event: MessageEvent<unknown>, ports?: MessagePort[]): void => {
     if (
       state.active !== session
       || session.attempt !== attempt
@@ -2036,10 +2060,22 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
       );
       return;
     }
-    fork(hostCall(() => controller.handle(message, postControllerMessage)), {
+    const port = message.type === 'apply-prepared' ? ports?.shift() : undefined;
+    const wait = port && importCompletion(port);
+    const handle = hostCall(() => controller.handle(message, postControllerMessage, wait?.claim));
+    fork(wait ? handle.pipe(Effect.ensuring(Effect.sync(wait.closeUnused))) : handle, {
       runner: state.runner,
       onFailure: (report) => { failConnection(state, session, 'message handling', report.primary?.error); },
     });
+  };
+  const onMessage = (event: MessageEvent<unknown>): void => {
+    if (!event.ports?.length) return receive(event);
+    const ports = [...event.ports];
+    try {
+      receive(event, ports);
+    } finally {
+      for (const port of ports) port.close();
+    }
   };
   attempt.transport.listen<MessageEvent<unknown>>(portChannel.port1, 'message', onMessage);
   attempt.transport.listen(portChannel.port1, 'messageerror', () => {
