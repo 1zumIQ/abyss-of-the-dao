@@ -93,6 +93,7 @@ export type WorkshopTavernBridgeClient = Readonly<{
   applyPrepared(
     previewId: string,
     onState?: (state: WorkshopTavernApplyStateV1) => void,
+    importPort?: MessagePort,
   ): Promise<WorkshopTavernApplyResultV1>;
   cancelPrepared(): Promise<void>;
   /** Rejects with an `unsupported` transport failure unless the host announced maintenance. */
@@ -1399,6 +1400,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
     applyPrepared(
       previewId: string,
       onState?: (state: WorkshopTavernApplyStateV1) => void,
+      importPort?: MessagePort,
     ): Promise<WorkshopTavernApplyResultV1> {
       return dispatchAction<WorkshopTavernApplyResultV1>(
         'apply',
@@ -1411,6 +1413,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
           ...(onState ? { onState } : {}),
         }),
         (actionId, active) => ({
+          ...(importPort ? { transfer: [importPort] } : {}),
           message: workshopTavernFrameMessageCodec.encode({
             source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
             channelId: active.channelId,

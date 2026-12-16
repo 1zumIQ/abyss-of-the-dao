@@ -5,7 +5,13 @@ import {
   createUnversionedLegacySchema,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
-import { canonicalizeJson, canonicalJsonByteLength, canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
+import {
+  canonicalizeJson,
+  canonicalJsonByteLength,
+  canonicalJsonEquals,
+  matchesCanonicalJsonText,
+  writeCanonicalJsonBytes,
+} from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 import { characterInjectionSchema } from '@daoyuan/domain/entry-content/kind-content';
 import { imageSchemaV2 } from '@daoyuan/content/images';
@@ -1120,7 +1126,6 @@ const workshopTavernSnapshotCodec = createVersionedEnvelopeCodec({
   ),
 });
 
-const utf8Encoder = new TextEncoder();
 const fatalUtf8Decoder = new TextDecoder('utf-8', { fatal: true });
 
 /** Local resource failure; malformed observations remain ordinary schema errors. */
@@ -1137,10 +1142,10 @@ function encodeBoundedCanonicalSnapshot(
   snapshot: unknown,
   byteLimit: number = WORKSHOP_TAVERN_READ_LIMITS.snapshotBytes,
 ): Uint8Array {
-  const bytes = utf8Encoder.encode(canonicalizeJson(snapshot));
-  if (bytes.byteLength > byteLimit) {
-    throw new WorkshopTavernSnapshotLimitError(byteLimit, bytes.byteLength);
-  }
+  const length = canonicalJsonByteLength(snapshot);
+  if (length > byteLimit) throw new WorkshopTavernSnapshotLimitError(byteLimit, length);
+  const bytes = new Uint8Array(length);
+  writeCanonicalJsonBytes(snapshot, bytes);
   return bytes;
 }
 
@@ -1176,7 +1181,7 @@ export function decodeWorkshopTavernSnapshotBytesV1(
     throw new TypeError('Workshop Tavern snapshot bytes are invalid');
   }
   const snapshot = workshopTavernSnapshotSchemaV1.parse(raw);
-  if (canonicalizeJson(snapshot) !== canonical) {
+  if (!matchesCanonicalJsonText(snapshot, canonical)) {
     throw new TypeError('Workshop Tavern snapshot bytes are not canonical');
   }
   return snapshot;
@@ -1221,12 +1226,18 @@ export function encodeWorkshopTavernSnapshotBytesV5(input: unknown): Uint8Array 
   ));
 }
 
-/** The only runtime writer: Envelope v6. */
-export function encodeWorkshopTavernSnapshotBytes(input: unknown): Uint8Array {
-  return encodeBoundedCanonicalSnapshot({
+/** Envelope v6. Return the validated projection so the controller can replay it after transfer. */
+export function encodeWorkshopTavernSnapshot(input: unknown) {
+  const snapshot = workshopTavernSnapshotSchemaV4.parse(input);
+  const bytes = encodeBoundedCanonicalSnapshot({
     schemaVersion: WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION,
-    data: workshopTavernSnapshotSchemaV4.parse(input),
+    data: snapshot,
   });
+  return { snapshot, bytes };
+}
+
+export function encodeWorkshopTavernSnapshotBytes(input: unknown): Uint8Array {
+  return encodeWorkshopTavernSnapshot(input).bytes;
 }
 
 /**
@@ -1259,7 +1270,7 @@ export function decodeWorkshopTavernSnapshotBytes(
     throw new TypeError('Workshop Tavern snapshot bytes are invalid');
   }
   const persisted = workshopTavernSnapshotPersistedSchema.parse(raw);
-  if (canonicalizeJson(persisted) !== canonical) {
+  if (!matchesCanonicalJsonText(persisted, canonical)) {
     throw new TypeError('Workshop Tavern snapshot bytes are not canonical');
   }
   if ('schemaVersion' in persisted && persisted.schemaVersion === WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION) return persisted.data;
@@ -1949,6 +1960,12 @@ const hostMessageBase = {
   channelId: safeTokenSchema,
   sessionNonce: safeTokenSchema,
 };
+
+/** Optional one-shot port transferred with apply-prepared. It grants no business capability. */
+export const workshopTavernImportSettledCodec = createCurrentVersionedEnvelopeCodec({
+  schemaVersion: 1,
+  dataSchema: z.strictObject({ type: z.literal('import-settled') }),
+});
 
 const workshopTavernFrameOtherMessageSchemasV1 = [
   z.strictObject({

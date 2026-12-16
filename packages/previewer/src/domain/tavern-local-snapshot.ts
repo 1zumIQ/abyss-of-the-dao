@@ -1,10 +1,11 @@
 import {
   countWorkshopTavernSnapshotRecords,
-  encodeWorkshopTavernSnapshotBytes,
+  measureWorkshopTavernSnapshotBytes,
   normalizeWorkshopTavernSnapshot,
   projectWorkshopTavernRegexObservableV2,
   projectWorkshopTavernWorldbookObservableV2,
   workshopTavernUnusableRegexSchemaV1,
+  type WorkshopTavernObservableEntryV2,
   type WorkshopTavernObservedRegexV1,
   type WorkshopTavernObservedWorldbookEntryV2,
   type WorkshopTavernSnapshotV4,
@@ -52,32 +53,31 @@ function freezeTree<Value>(value: Value): Readonly<Value> {
  */
 function toCompatibilityWorldbookRecord(
   entry: WorkshopTavernObservedWorldbookEntryV2,
+  observable: WorkshopTavernObservableEntryV2,
 ): LocalJsonObject {
   return {
     id: entry.uid,
     comment: entry.name,
     enabled: entry.enabled,
-    ...projectWorkshopTavernObservableToCompatibilityContentV1(
-      projectWorkshopTavernWorldbookObservableV2(entry),
-    ),
+    ...projectWorkshopTavernObservableToCompatibilityContentV1(observable),
   };
 }
 
 function toCompatibilityRegexRecord(
   regex: WorkshopTavernObservedRegexV1,
+  observable: WorkshopTavernObservableEntryV2,
 ): LocalJsonObject {
   return {
     id: regex.id,
     scriptName: regex.scriptName,
     disabled: !regex.enabled,
-    ...projectWorkshopTavernObservableToCompatibilityContentV1(
-      projectWorkshopTavernRegexObservableV2(regex),
-    ),
+    ...projectWorkshopTavernObservableToCompatibilityContentV1(observable),
   };
 }
 
 function projectWorldbook(
   entry: WorkshopTavernObservedWorldbookEntryV2,
+  observable: WorkshopTavernObservableEntryV2,
   sourceIndex: number,
 ): LocalWorldbookProjectionV1 {
   return Object.freeze({
@@ -90,7 +90,7 @@ function projectWorldbook(
     enabled: entry.enabled,
     contentIdentity: Object.freeze({
       kind: 'tavern-observable',
-      value: projectWorkshopTavernWorldbookObservableV2(entry),
+      value: observable,
     }),
     diagnostics: Object.freeze([]),
   });
@@ -98,6 +98,7 @@ function projectWorldbook(
 
 function projectRegex(
   regex: WorkshopTavernObservedRegexV1,
+  observable: WorkshopTavernObservableEntryV2,
   sourceIndex: number,
   execution: WorkshopTavernSnapshotV4['environment']['regexExecution'],
 ): LocalRegexProjectionV1 {
@@ -116,7 +117,7 @@ function projectRegex(
     ),
     contentIdentity: Object.freeze({
       kind: 'tavern-observable',
-      value: projectWorkshopTavernRegexObservableV2(regex),
+      value: observable,
     }),
     diagnostics: Object.freeze([]),
   });
@@ -131,8 +132,7 @@ export function createLocalSnapshotFromWorkshopTavern(
   input: unknown,
 ): LocalSnapshotV1 {
   const snapshot = normalizeWorkshopTavernSnapshot(input);
-  const bytes = encodeWorkshopTavernSnapshotBytes(snapshot);
-  return createLocalSnapshotFromVerifiedWorkshopTavern(snapshot, bytes.byteLength);
+  return createLocalSnapshotFromVerifiedWorkshopTavern(snapshot, measureWorkshopTavernSnapshotBytes(snapshot));
 }
 
 /**
@@ -145,12 +145,18 @@ export function createLocalSnapshotFromVerifiedWorkshopTavern(
   transferredBytes: number,
 ): LocalSnapshotV1 {
   const localEntries = countWorkshopTavernSnapshotRecords(snapshot);
-  const worldbookRecords = snapshot.worldbookEntries.map(({ entry }) => (
-    toCompatibilityWorldbookRecord(entry)
-  ));
-  const regexRecords = snapshot.regexes.map(({ regex }) => (
-    toCompatibilityRegexRecord(regex)
-  ));
+  const worldbookRecords: LocalJsonObject[] = [];
+  const worldbooks = snapshot.worldbookEntries.map(({ entry }, index) => {
+    const observable = projectWorkshopTavernWorldbookObservableV2(entry);
+    worldbookRecords.push(toCompatibilityWorldbookRecord(entry, observable));
+    return projectWorldbook(entry, observable, index);
+  });
+  const regexRecords: LocalJsonObject[] = [];
+  const regexes = snapshot.regexes.map(({ regex }, index) => {
+    const observable = projectWorkshopTavernRegexObservableV2(regex);
+    regexRecords.push(toCompatibilityRegexRecord(regex, observable));
+    return projectRegex(regex, observable, index, snapshot.environment.regexExecution);
+  });
   // The captured top-level scripts in Helper's native shape, which a card
   // file of the same character carries in the same extension field.
   const scriptRecords = snapshot.scripts.map(({ script }) => ({ type: 'script', ...script }));
@@ -170,16 +176,8 @@ export function createLocalSnapshotFromVerifiedWorkshopTavern(
   );
   const projection: LocalCardProjectionV1 = Object.freeze({
     cardName: snapshot.cardName,
-    worldbooks: Object.freeze(snapshot.worldbookEntries.map(
-      ({ entry }, index) => projectWorldbook(entry, index),
-    )),
-    regexes: Object.freeze(snapshot.regexes.map(
-      ({ regex }, index) => projectRegex(
-        regex,
-        index,
-        snapshot.environment.regexExecution,
-      ),
-    )),
+    worldbooks: Object.freeze(worldbooks),
+    regexes: Object.freeze(regexes),
     scripts,
   });
   // Each external collection in host order, its unusable items included.

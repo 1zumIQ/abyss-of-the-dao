@@ -660,7 +660,7 @@ function deferControllerMutation(
               snapshotId: 'snapshot_terminal_0123456789',
               snapshotBytes: new Uint8Array([1]),
               partial: false,
-            })
+            }, () => new Uint8Array([1]))
           : () => emit({
               ...base,
               type: 'failure',
