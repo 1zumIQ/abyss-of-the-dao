@@ -56,54 +56,43 @@ export class WorkshopPreviewPackageIntentCoordinator {
   }
 
   stage(packageId: string, intent: WorkshopPreviewPackageIntentInput): void {
-    if (intent.operation === 'clear') {
-      this.#desired.delete(packageId);
-      return;
-    }
-    const desired: WorkshopPreviewPackageIntent = intent.operation === 'pin'
-      ? Object.freeze({ operation: 'pin', version: intent.version })
-      : intent.operation === 'remove'
-        ? Object.freeze({ operation: 'remove', version: null })
-        : Object.freeze({ operation: 'add-unlocked', version: null });
-    this.#desired.set(packageId, desired);
+    this.#set(this.#desired, packageId, intent);
+  }
+
+  #set(
+    target: Map<string, WorkshopPreviewPackageIntent>,
+    packageId: string,
+    intent: WorkshopPreviewPackageIntentInput,
+  ): void {
+    if (intent.operation === 'clear') target.delete(packageId);
+    else target.set(packageId, intent.operation === 'pin'
+      ? Object.freeze({ operation: intent.operation, version: intent.version })
+      : Object.freeze({ operation: intent.operation, version: null }));
   }
 
   commit(packageId: string, intent: WorkshopPreviewPackageIntentInput): void {
-    if (intent.operation === 'clear') {
-      this.#current.delete(packageId);
-    } else if (intent.operation === 'remove') {
-      this.#current.set(packageId, Object.freeze({
-        operation: 'remove',
-        version: null,
-      }));
-    } else if (intent.operation === 'pin') {
-      this.#current.set(packageId, Object.freeze({
-        operation: 'pin',
-        version: intent.version,
-      }));
-    } else {
-      this.#current.set(packageId, Object.freeze({
-        operation: 'add-unlocked',
-        version: null,
-      }));
-    }
+    this.commitBatch([{ packageId, intent }]);
+  }
+
+  commitBatch(intents: readonly Readonly<{
+    packageId: string;
+    intent: WorkshopPreviewPackageIntentInput;
+  }>[]): void {
+    for (const { packageId, intent } of intents) this.#set(this.#current, packageId, intent);
     this.synchronizeDesired();
   }
 
   captureUndo(packageId: string): WorkshopPreviewPackageIntentUndo {
     return Object.freeze({
       packageId,
-      previousIntent: copyWorkshopPreviewPackageIntent(
-        this.#current.get(packageId),
-      ),
+      previousIntent: this.#current.get(packageId),
     });
   }
 
-  restoreUndo(undo: WorkshopPreviewPackageIntentUndo): void {
-    if (undo.previousIntent) {
-      this.#current.set(undo.packageId, undo.previousIntent);
-    } else {
-      this.#current.delete(undo.packageId);
+  restoreUndo(...records: readonly WorkshopPreviewPackageIntentUndo[]): void {
+    for (const { packageId, previousIntent } of records) {
+      if (previousIntent) this.#current.set(packageId, previousIntent);
+      else this.#current.delete(packageId);
     }
     this.synchronizeDesired();
   }
@@ -125,10 +114,7 @@ export class WorkshopPreviewPackageIntentCoordinator {
   synchronizeDesired(): void {
     this.#desired.clear();
     for (const [packageId, intent] of this.#current) {
-      this.#desired.set(
-        packageId,
-        copyWorkshopPreviewPackageIntent(intent)!,
-      );
+      this.#desired.set(packageId, intent);
     }
   }
 

@@ -815,9 +815,7 @@ export class WorkshopPreviewWorkerRuntime {
     for (const [key, content] of undo.previousPackageContent) {
       this.#packageContent.set(key, content);
     }
-    for (const intent of undo.intents) {
-      this.#packageIntentCoordinator.restoreUndo(intent);
-    }
+    if (undo.intents.length) this.#packageIntentCoordinator.restoreUndo(...undo.intents);
   }
 
   #prepareActualReleaseDocuments(
