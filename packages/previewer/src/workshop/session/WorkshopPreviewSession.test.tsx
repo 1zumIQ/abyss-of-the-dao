@@ -526,10 +526,10 @@ function tavernApplyPlan() {
 function tavernApplyDraft() {
   return {
     workerResponse: tavernApplyPlan(),
-    registrySnapshot: {
+    copyRegistrySnapshot: () => ({
       descriptorBytes: new Uint8Array([8, 9]),
       indexBytes: new Uint8Array([10, 11]),
-    },
+    }),
   };
 }
 
@@ -585,10 +585,10 @@ function tavernArtifactApplyDraft(releaseCount = 2) {
         bytes: new Uint8Array([index + 1]),
       })),
     },
-    registrySnapshot: {
+    copyRegistrySnapshot: () => ({
       descriptorBytes: new Uint8Array([8, 9]),
       indexBytes: new Uint8Array([10, 11]),
-    },
+    }),
   };
 }
 
@@ -1322,12 +1322,13 @@ describe('Workshop preview Tavern operations', () => {
     expect(await settle(startApplyFlow())).toBe('applied');
     expect(tavernBridge.client.prepareApply).toHaveBeenLastCalledWith(
       expect.objectContaining({ snapshotId: 'snapshot-test' }),
-      {
-        descriptorBytes: new Uint8Array([8, 9]),
-        indexBytes: new Uint8Array([10, 11]),
-      },
+      expect.any(Function),
       [],
     );
+    expect(tavernBridge.client.prepareApply.mock.calls.at(-1)![1]()).toEqual({
+      descriptorBytes: new Uint8Array([8, 9]),
+      indexBytes: new Uint8Array([10, 11]),
+    });
     expect(importTavernSnapshot).toHaveBeenNthCalledWith(2, {
       snapshotId: 'snapshot-final',
       snapshotBytes: tavernBridge.finalSnapshotBytes,

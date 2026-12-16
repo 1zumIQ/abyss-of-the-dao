@@ -1,4 +1,4 @@
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { matchesCanonicalJsonText, requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
 import {
@@ -72,7 +72,7 @@ export const dymodManifestCodec = Object.freeze({
 
   decodeCanonicalWireJson(raw: string): DymodManifestWire {
     const manifest = decodeJson(raw);
-    if (requireCanonicalJson(manifest) !== raw) {
+    if (!matchesCanonicalJsonText(manifest, raw)) {
       throw invalidJsonError(new TypeError('Manifest JSON must use RFC 8785 canonical encoding'));
     }
     return manifest;

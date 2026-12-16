@@ -1269,7 +1269,7 @@ describe('Workshop Tavern iframe bridge', () => {
           case 'capture':
             return bridge.captureSnapshot();
           case 'prepare':
-            return bridge.prepareApply(plan(), registrySnapshot(), [artifact()]);
+            return bridge.prepareApply(plan(), registrySnapshot, [artifact()]);
           case 'apply':
             return bridge.applyPrepared('preview_0123456789');
           case 'cancel':
@@ -1337,7 +1337,7 @@ describe('Workshop Tavern iframe bridge', () => {
 
     const performAction = () => operation === 'capture'
       ? bridge.captureSnapshot()
-      : bridge.prepareApply(plan(), registrySnapshot(), []);
+      : bridge.prepareApply(plan(), registrySnapshot, []);
     let settled = false;
     const first = performAction().catch((reason: unknown) => reason).finally(() => {
       settled = true;
@@ -1511,7 +1511,7 @@ describe('Workshop Tavern iframe bridge', () => {
     const transfer = artifact();
     await expect(bridge.prepareApply(
       plan(),
-      registrySnapshot(),
+      registrySnapshot,
       [transfer],
     )).resolves.toMatchObject({
       snapshotId: 'snapshot_0123456789',
@@ -1562,12 +1562,15 @@ describe('Workshop Tavern iframe bridge', () => {
     harness.dispatchHostMessage(ready(), [channel.port1]);
     await waitForBridgeStatus(bridge, 'ready');
 
-    const proof = registrySnapshot();
+    const proof = vi.fn(registrySnapshot);
     await bridge.prepareApply(plan(), proof, []);
     await bridge.prepareApply(plan(), proof, []);
 
-    expect([...proof.descriptorBytes]).toEqual([8, 9]);
-    expect([...proof.indexBytes]).toEqual([10, 11]);
+    expect(proof).toHaveBeenCalledTimes(2);
+    for (const { value } of proof.mock.results) {
+      expect(value.descriptorBytes.byteLength).toBe(0);
+      expect(value.indexBytes.byteLength).toBe(0);
+    }
     expect(received).toEqual([
       [[8, 9], [10, 11]],
       [[8, 9], [10, 11]],
@@ -1624,8 +1627,8 @@ describe('Workshop Tavern iframe bridge', () => {
         }],
       },
     };
-    await bridge.prepareApply(scriptless, registrySnapshot(), []);
-    await bridge.prepareApply(withScript, registrySnapshot(), []);
+    await bridge.prepareApply(scriptless, registrySnapshot, []);
+    await bridge.prepareApply(withScript, registrySnapshot, []);
 
     // A Scripts host released before script support keeps every other message.
     expect(versions).toEqual([

@@ -152,10 +152,13 @@ describe('Workshop private artifact client', () => {
       blobRequests.push(
         input instanceof Request ? input : new Request(input, init),
       );
-      return response(
-        data.artifactBytes,
-        DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
-      );
+      return new Response(new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(data.artifactBytes.subarray(0, 1));
+          controller.enqueue(data.artifactBytes.subarray(1));
+          controller.close();
+        },
+      }), { headers: { 'Content-Type': DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } });
     });
     const fetchCapability = vi.fn(async (
       input: string | URL,
@@ -197,6 +200,20 @@ describe('Workshop private artifact client', () => {
     expect(blobRequests[0]?.headers.get('Authorization')).toBeNull();
     expect(blobRequests[0]?.headers.get('DPoP')).toBeNull();
     expect(blobRequests[0]?.headers.get('Cookie')).toBeNull();
+  });
+
+  it('transfers only the verified document when its view shares a larger buffer', async () => {
+    const data = await fixture();
+    const shared = new Uint8Array(data.releaseDocumentBytes.length + 1);
+    shared.set(data.releaseDocumentBytes, 1);
+    const client = createWorkshopPrivateArtifactClient({
+      origin,
+      fetchCapability: async () => response(data.capabilityBytes, 'application/json'),
+      fetch: async () => response(data.artifactBytes, DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE),
+      now: () => Date.parse('2026-07-24T12:00:00.000Z'),
+    });
+    const transfer = await client.download({ release: data.release, releaseDocumentBytes: shared.subarray(1) });
+    expect(new Uint8Array(transfer.releaseDocumentBytes.buffer)).toEqual(data.releaseDocumentBytes);
   });
 
   it.each(['mismatched', 'expired'] as const)('rejects a %s capability before the Blob hop', async (rejection) => {

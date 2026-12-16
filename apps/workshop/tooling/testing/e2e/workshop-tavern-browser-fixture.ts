@@ -110,7 +110,7 @@ function installBridgeFixture(): void {
       };
       const prepared = await bridge.prepareApply(
         plan,
-        registrySnapshot,
+        () => registrySnapshot,
         [transfer],
       );
       return {
