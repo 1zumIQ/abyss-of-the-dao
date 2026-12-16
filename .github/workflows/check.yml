@@ -326,7 +326,11 @@ jobs:
       - uses: ./.github/actions/check-setup
       - name: Install Playwright browsers
         if: matrix.browsers
-        run: pnpm exec playwright install --with-deps --only-shell ${{ matrix.browsers }}
+        env:
+          BROWSERS: ${{ matrix.browsers }}
+        run: |
+          read -ra browsers <<< "$BROWSERS"
+          bash .github/actions/check-setup/install-browsers.sh --only-shell "${browsers[@]}"
       - name: Run ${{ matrix.name }}
         env:
           ARGS: ${{ matrix.args }}
