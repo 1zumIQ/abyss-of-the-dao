@@ -54,6 +54,7 @@ const ledgerArb = fc.record({
     releaseDocumentSha256: sha256,
     entries: [{ entryId: 'worldbook-entry', kind: 'worldbook' as const, displayName: entryName, images: [] }],
   }],
+  replacements: [],
 }));
 
 /** The host persists a Worldbook as JSON; a control entry must survive that trip. */

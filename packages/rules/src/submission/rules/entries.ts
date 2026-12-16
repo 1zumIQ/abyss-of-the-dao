@@ -2,8 +2,10 @@ import 'server-only';
 
 import { scopeRule } from '@daoyuan/rule-engine/engine';
 
+import { workshopAddedEntries } from '@daoyuan/domain/entry-content/facts';
 import {
   authoringTavernInstallabilityBinding,
+  patchedEntryAsAddition,
   characterNameRule as authoringCharacterNameRule,
   characterAuthoringRule as authoringCharacterRule,
   scriptCodeRule as authoringScriptCodeRule,
@@ -12,19 +14,28 @@ import {
 import {
   jsonPointerFromPath,
 } from '@daoyuan/rules/findings/locators';
-import {
-  type ValidationSnapshotDataV3,
-} from '@daoyuan/domain/submission/validation-snapshot';
-
 import { entryLocator, ruleFinding } from '../findings';
+import { analyzeSubmissionReplacements, type WorkshopValidationRuleInput } from '../replacements';
 
-const snapshotEntryScope = {
-  select: (snapshot: ValidationSnapshotDataV3) => (
-    Object.entries(snapshot.draft.data.entries).map(([entryId, entry]) => ({
-      input: entry,
-      scope: entryId,
-    }))
-  ),
+const addedEntries = (input: WorkshopValidationRuleInput) => (
+  workshopAddedEntries(input.draft.data.entries).map(([entryId, entry]) => ({ input: entry, scope: entryId }))
+);
+
+/**
+ * A replacement is held to the content rules of the entry it produces: its
+ * patched result at the highest owner version it was checked against. A
+ * replacement the replacement rule rejects has no result to judge. Findings
+ * keep the content pointer, which the editor shows on the patched result.
+ */
+const patchedEntries = (input: WorkshopValidationRuleInput) => (
+  analyzeSubmissionReplacements(input).replacements.flatMap(({ entryId, kind, evaluation }) => {
+    return !evaluation
+      ? []
+      : [{ input: patchedEntryAsAddition(kind, evaluation.content), scope: entryId }];
+  })
+);
+
+const entryFindingScope = {
   mapFinding: (finding: AuthoringEntryFinding, entryId: string) => ruleFinding(
     finding.code,
     finding.message,
@@ -33,9 +44,15 @@ const snapshotEntryScope = {
   ),
 };
 
+const snapshotEntryScope = {
+  ...entryFindingScope,
+  select: (input: WorkshopValidationRuleInput) => [...addedEntries(input), ...patchedEntries(input)],
+};
+
+/** Names are identity: a replacement keeps its target's name, so only additions are judged. */
 export const characterNameRule = scopeRule(
   authoringCharacterNameRule,
-  snapshotEntryScope,
+  { ...entryFindingScope, select: addedEntries },
 );
 
 export const characterAuthoringRule = scopeRule(

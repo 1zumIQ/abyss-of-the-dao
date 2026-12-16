@@ -9,6 +9,7 @@
     "./domain/bounded-json": "./src/domain/bounded-json.ts",
     "./domain/card-entry-name": "./src/domain/card-entry-name.ts",
     "./domain/card-manifest-binding": "./src/domain/card-manifest-binding.ts",
+    "./domain/core-originals": "./src/domain/core-originals.ts",
     "./domain/errors": "./src/domain/errors.ts",
     "./domain/installed-package-recognition": "./src/domain/installed-package-recognition.ts",
     "./domain/limits": "./src/domain/limits.ts",
@@ -17,6 +18,8 @@
     "./domain/pinned-registry": "./src/domain/pinned-registry.ts",
     "./domain/proposal": "./src/domain/proposal.ts",
     "./domain/release-document-closure": "./src/domain/release-document-closure.ts",
+    "./domain/release-entries": "./src/domain/release-entries.ts",
+    "./domain/replacements": "./src/domain/replacements.ts",
     "./domain/resolution-reason": "./src/domain/resolution-reason.ts",
     "./domain/resolver/adapter": "./src/domain/resolver/adapter.ts",
     "./domain/resolver/kernel": "./src/domain/resolver/kernel.ts",
@@ -98,6 +101,7 @@
   },
   "dependencies": {
     "@dagrejs/graphlib": "catalog:",
+    "@daoyuan/card-data": "workspace:*",
     "@daoyuan/content": "workspace:*",
     "@daoyuan/crypto": "workspace:*",
     "@daoyuan/domain": "workspace:*",
@@ -122,7 +126,6 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@daoyuan/card-data": "workspace:*",
     "@daoyuan/config": "workspace:*",
     "@playwright/test": "catalog:",
     "@testing-library/jest-dom": "catalog:",

@@ -23,6 +23,7 @@ import {
   workshopBlobCleanupStatus,
   workshopBlobEnvironment,
   workshopPackageReleaseEntryKind,
+  workshopPackageReleaseEntryOperation,
   workshopPackageReleaseEntryOrderGroup,
   workshopPackageReleaseRelationKind,
   workshopPackageReleaseRelationTargetKind,
@@ -751,6 +752,11 @@ export const workshopPackageReleaseRelations = pgTable(
   ],
 );
 
+/**
+ * An addition is a physical entry with its order and default switch. A
+ * replacement patches the target owner's entry in place: it keeps its own
+ * archive file but has no order group, ordinal or default switch.
+ */
 export const workshopPackageReleaseEntries = pgTable(
   'workshop_package_release_entries',
   {
@@ -758,12 +764,15 @@ export const workshopPackageReleaseEntries = pgTable(
     packageRecordId: uuid('package_record_id').notNull(),
     entryId: uuid('entry_id').notNull(),
     kind: workshopPackageReleaseEntryKind('kind').notNull(),
-    orderGroup: workshopPackageReleaseEntryOrderGroup('order_group').notNull(),
-    ordinal: integer('ordinal').notNull(),
+    orderGroup: workshopPackageReleaseEntryOrderGroup('order_group'),
+    ordinal: integer('ordinal'),
     archivePath: text('archive_path').notNull(),
-    defaultEnabled: boolean('default_enabled').notNull(),
+    defaultEnabled: boolean('default_enabled'),
     contentHash: text('content_hash').notNull(),
     byteLength: bigint('byte_length', { mode: 'number' }).notNull(),
+    operation: workshopPackageReleaseEntryOperation('operation').notNull().default('add'),
+    targetOwnerId: text('target_owner_id'),
+    targetEntryId: text('target_entry_id'),
   },
   (table) => [
     primaryKey({
@@ -772,13 +781,25 @@ export const workshopPackageReleaseEntries = pgTable(
     }),
     check(
       'workshop_package_release_entries_order_shape',
-      sql`${table.ordinal} >= 0
-        and ${jsSafePositiveIntegerCheck(table.byteLength)}
+      sql`(${jsSafePositiveIntegerCheck(table.byteLength)}
         and (
-          (${table.kind} in ('worldbook', 'character') and ${table.orderGroup} = 'worldbook')
-          or (${table.kind} = 'regex' and ${table.orderGroup} = 'regex')
-          or (${table.kind}::text = 'script' and ${table.orderGroup}::text = 'script')
-        )`,
+          (${table.operation} = 'add'
+            and ${table.ordinal} >= 0
+            and ${table.defaultEnabled} is not null
+            and ${table.targetOwnerId} is null
+            and ${table.targetEntryId} is null
+            and (
+              (${table.kind} in ('worldbook', 'character') and ${table.orderGroup} = 'worldbook')
+              or (${table.kind} = 'regex' and ${table.orderGroup} = 'regex')
+              or (${table.kind}::text = 'script' and ${table.orderGroup}::text = 'script')
+            ))
+          or (${table.operation} = 'replace'
+            and ${table.orderGroup} is null
+            and ${table.ordinal} is null
+            and ${table.defaultEnabled} is null
+            and ${table.targetOwnerId} is not null
+            and ${table.targetEntryId} is not null)
+        )) is true`,
     ),
     check(
       'workshop_package_release_entries_path',

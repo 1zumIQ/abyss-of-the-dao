@@ -111,7 +111,7 @@ describe('Registry Index compact wire', () => {
     });
     expect(decodeRegistryIndexWire(wire).cardManifests).toHaveLength(1);
     const [manifest] = wire.cardManifests;
-    if (!manifest) throw new Error('Expected a card manifest');
+    if (!manifest || !('components' in manifest)) throw new Error('Expected a card manifest');
     // Each compact component is well formed; only the expanded manifest has a duplicate ID.
     const duplicated = { ...manifest, components: [...manifest.components, manifest.components[1]!] };
 

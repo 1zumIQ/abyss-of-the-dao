@@ -1,5 +1,6 @@
 import {
   formatWorkshopManagedEntryMarkerV1,
+  projectWorkshopTavernRegexObservableV2,
   workshopTavernObservedRegexSchemaV1,
   type WorkshopTavernObservedRegexV1,
   type WorkshopTavernPlanReleaseV1,
@@ -14,10 +15,18 @@ import {
 import {
   entryKey,
   observedRegexEvidence,
+  replacementWrites,
   targetMaterializationFailure,
   type ResolvedRegexEntry,
 } from '../support';
 import type { CapturedHost, TavernRuntimeEntryKind, TavernRuntimeKind, VerifiedEvidence } from './behavior';
+
+type RegexContent = Parameters<typeof projectWorkshopDymodRegexToTavernV2>[0];
+
+/** A Regex's behavior apart from its identity and switch: what an in-place replacement controls. */
+function controlledRegex(regex: WorkshopTavernObservedRegexV1): unknown {
+  return projectWorkshopTavernRegexObservableV2(regex);
+}
 
 function allocateManagedRegexId(
   preferredId: string,
@@ -261,7 +270,34 @@ export const regexTavernRuntimeKind: TavernRuntimeEntryKind<'regex'> = {
           'Target Regex identity is unavailable',
           { packageId: pkg.release.packageId, entryId: entry.entryId },
         ));
-    const target = entry.body.mode === 'preserve-current'
+    // A replaced entry takes its expected content in place: its ID, marker and planned switch.
+    const replacement = context.replacements.get(sourceKey);
+    const replacedRegex = (content: unknown) => workshopTavernObservedRegexSchemaV1.parse(
+      projectWorkshopDymodRegexToTavernV2(
+        content as RegexContent,
+        marker ?? current?.scriptName ?? targetMaterializationFailure(
+          'regexes',
+          'signed-regex-body-unavailable',
+          'Signed target Regex name is unavailable',
+          { packageId: pkg.release.packageId, entryId: entry.entryId },
+        ),
+        regexId,
+        entry.enabled,
+      ),
+    );
+    const expectedTarget = replacement === undefined ? undefined : replacedRegex(replacement.content);
+    const writeReplacement = expectedTarget !== undefined && replacementWrites({
+      restoresSigned: entry.body.mode === 'restore-signed',
+      write: replacement!.write,
+      expected: controlledRegex(expectedTarget),
+      source: replacement!.sourceContent === undefined
+        ? undefined
+        : controlledRegex(replacedRegex(replacement!.sourceContent)),
+      current: current === null ? null : controlledRegex(current),
+    });
+    const target = writeReplacement
+      ? expectedTarget!
+      : entry.body.mode === 'preserve-current'
       ? workshopTavernObservedRegexSchemaV1.parse({
           ...current!,
           enabled: entry.enabled,
@@ -282,7 +318,7 @@ export const regexTavernRuntimeKind: TavernRuntimeEntryKind<'regex'> = {
             { packageId: pkg.release.packageId, entryId: entry.entryId },
           );
     const mutation: ResolvedRegexEntry['mutation'] =
-      entry.body.mode === 'restore-signed'
+      entry.body.mode === 'restore-signed' || writeReplacement
         ? 'content-restoring-signed'
         : current?.scriptName !== target.scriptName
           ? 'content-preserving-unknown'

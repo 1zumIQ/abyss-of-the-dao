@@ -11,6 +11,7 @@ import {
   workshopPackageReleaseEntries,
   workshopPackageReleases,
 } from '@daoyuan/database/workshop/schema';
+import { WORKSHOP_WIKI_DOCUMENTED_ENTRY_KINDS } from '@daoyuan/domain/entry-content/facts';
 import * as Effect from 'effect/Effect';
 import { inTransaction, portStep } from '@daoyuan/effect-kit/ports';
 
@@ -107,6 +108,17 @@ export function wikiEntryContentEquals(
         and ${column(workshopPackageReleaseEntries.entryId)} = ${entryId})`;
   };
   return sql<boolean>`coalesce(${lookup('wiki_equal_left', releaseId)} = ${lookup('wiki_equal_right', otherReleaseId)}, false)`;
+}
+
+/**
+ * Release entries that have a Wiki document: additions of a documented kind.
+ * A replacement patches another owner's entry and has no document of its own.
+ */
+export function wikiDocumentedReleaseEntries(): SQL {
+  return and(
+    eq(workshopPackageReleaseEntries.operation, 'add'),
+    inArray(workshopPackageReleaseEntries.kind, WORKSHOP_WIKI_DOCUMENTED_ENTRY_KINDS),
+  )!;
 }
 
 /** The highest release by SemVer. Callers pass available (not yanked) releases. */

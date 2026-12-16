@@ -1,3 +1,4 @@
+import { DAOYUAN_CORE_ID } from '@daoyuan/content/workshop-identity';
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   installableWorkshopEntryKindSchemaAt,
@@ -33,20 +34,22 @@ import { getCardManifestRegistration } from '@daoyuan/content/versioning/cards';
 import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 
 export const CARD_MANIFEST_SCHEMA_VERSION = 1 as const;
-export const DAOYUAN_CORE_COMPONENT_ID = 'daoyuan.core' as const;
+export const DAOYUAN_CORE_COMPONENT_ID = DAOYUAN_CORE_ID;
 export const CARD_COMPONENT_DISPLAY_NAME_MAX_LENGTH = 256;
 export const CARD_COMPONENT_DESCRIPTION_MAX_LENGTH = 1_024;
 
-const labelSchema = normalizedTextSchema
+const cardManifestLabelSchema = normalizedTextSchema
   .min(1)
   .refine((value) => value === value.trim(), {
     message: 'Label must not have surrounding whitespace',
   });
 
-const cardComponentDisplayNameSchema = labelSchema
+const labelSchema = cardManifestLabelSchema;
+
+export const cardComponentDisplayNameSchema = labelSchema
   .max(CARD_COMPONENT_DISPLAY_NAME_MAX_LENGTH);
 
-const cardComponentDescriptionSchema = normalizedTextSchema
+export const cardComponentDescriptionSchema = normalizedTextSchema
   .max(CARD_COMPONENT_DESCRIPTION_MAX_LENGTH);
 
 export const cardComponentIdSchema = z.string().regex(
@@ -163,7 +166,7 @@ export const sourceBindingSchemaV1 = z.discriminatedUnion('sourceType', [
   scriptSourceBindingSchemaV1,
 ]);
 
-const sourceBackedManagedEntryDefinitionSchemaV1 = z.discriminatedUnion('kind', [
+export const sourceBackedManagedEntryDefinitionSchemaV1 = z.discriminatedUnion('kind', [
   z.strictObject({
     entryId: builtinEntryIdSchema.refine((id) => id.startsWith('daoyuan.script.')),
     kind: z.literal('script'),
@@ -195,17 +198,16 @@ const sourceBackedManagedEntryDefinitionSchemaV1 = z.discriminatedUnion('kind', 
   }),
 ]);
 
-export const managedEntryDefinitionSchemaV1 = z.union([
-  sourceBackedManagedEntryDefinitionSchemaV1,
-  z.strictObject({
-    entryId: regexEntryIdSchema,
-    kind: z.literal('regex'),
-    provenance: z.literal('build-generated'),
-    defaultEnabled: z.boolean(),
-    derivedFromEntryId: regexEntryIdSchema,
-    tavernRegex: workshopTavernRegexSchemaV1,
-  }),
-]).superRefine((entry, context) => {
+/** A Regex entry's manifest facts must agree with its normalized Tavern target. */
+export function addManagedRegexEntryIssues(
+  entry: z.infer<typeof sourceBackedManagedEntryDefinitionSchemaV1> | Readonly<{
+    kind: 'regex';
+    provenance: 'build-generated';
+    defaultEnabled: boolean;
+    tavernRegex: z.infer<typeof workshopTavernRegexSchemaV1>;
+  }>,
+  context: z.RefinementCtx,
+): void {
   if (entry.kind !== 'regex') return;
   if (entry.tavernRegex && entry.defaultEnabled !== entry.tavernRegex.enabled) {
     context.addIssue({
@@ -228,7 +230,19 @@ export const managedEntryDefinitionSchemaV1 = z.union([
       message: 'Source-backed Regex target must preserve its exact source locator',
     });
   }
-});
+}
+
+export const managedEntryDefinitionSchemaV1 = z.union([
+  sourceBackedManagedEntryDefinitionSchemaV1,
+  z.strictObject({
+    entryId: regexEntryIdSchema,
+    kind: z.literal('regex'),
+    provenance: z.literal('build-generated'),
+    defaultEnabled: z.boolean(),
+    derivedFromEntryId: regexEntryIdSchema,
+    tavernRegex: workshopTavernRegexSchemaV1,
+  }),
+]).superRefine(addManagedRegexEntryIssues);
 
 const semverRangeSchema = z.string().min(1).refine(
   (value) => semver.validRange(value) !== null,

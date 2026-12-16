@@ -75,7 +75,8 @@ export function requireWorkshopAuthoringStyleSize(content: string): number {
  * A reference is small; its resource keeps the matching bound at upload
  * (`WORKSHOP_ENTRY_CONTENT_MAX_BYTES`, this budget plus the resource tag).
  */
-export function requireWorkshopAuthoringEntrySize(entry: WorkshopDraftEntry | AuthoringDraftEntry): number {
+/** Any entry an authoring carrier or command of any entry-content version holds. */
+export function requireWorkshopAuthoringEntrySize(entry: WorkshopDraftEntry | AuthoringDraftEntry | Readonly<{ type: string }>): number {
   return requireSectionSize(
     'entry',
     workshopAuthoringCanonicalDocumentByteLength(entry),

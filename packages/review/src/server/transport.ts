@@ -11,16 +11,18 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 
 import {
   isWorkshopEntityEntry,
+  isWorkshopReplacementEntry,
   workshopEntryDefaultEnabled,
   workshopEntryLabel,
   workshopReleaseInventoryEntryIds,
+  workshopReplacementEntries,
 } from '@daoyuan/domain/entry-content/facts';
 import {
   projectReviewDiffDataTransport,
-  type ReviewDiffDataTransport,
   type ReviewDiffDataV1,
 } from '@daoyuan/domain/content-diff';
 import { ResolverVersion } from '@daoyuan/domain/resolution/contracts';
+import type { StoredSubmissionContentData } from '@daoyuan/domain/submission/content';
 import { createReadmePreview } from '@daoyuan/domain/readme-preview';
 import {
   hasWorkshopReviewCapability,
@@ -63,6 +65,9 @@ import {
   reviewAllowedPackageTypesSchemaV1,
   type ReviewDecisionsReadModelV1,
   type ReviewDecisionsTransportV1,
+  type ReviewDiffReplacementTransportV1,
+  type ReviewSubmissionDiffTransport,
+  WORKSHOP_REVIEW_INELIGIBLE_RELEASE_MAX_ITEMS,
 } from '@daoyuan/review/domain';
 
 import { reviewEntryKindLabel } from '../ui/kinds/labels';
@@ -240,10 +245,34 @@ function projectReviewDiffMetadataTransport(
   });
 }
 
+type ReviewDiffSides = Readonly<{
+  baseline: Pick<StoredSubmissionContentData, 'entries'> | null;
+  current: Pick<StoredSubmissionContentData, 'entries'>;
+}>;
+
+function replacementSide(
+  content: Pick<StoredSubmissionContentData, 'entries'> | null,
+  entryId: string,
+): ReviewDiffReplacementTransportV1['after'] {
+  const entry = content !== null && Object.hasOwn(content.entries, entryId) ? content.entries[entryId] : undefined;
+  return entry !== undefined && isWorkshopReplacementEntry(entry) ? { target: { ...entry.target } } : null;
+}
+
+/**
+ * The bounded diff with the visible entry changes that are in-place
+ * replacements on either side, read from the two contents it compares.
+ */
 export function projectReviewDiffTransport(
   diff: ReviewDiffDataV1,
-): ReviewDiffDataTransport {
-  return projectReviewDiffDataTransport(diff);
+  sides: ReviewDiffSides,
+): ReviewSubmissionDiffTransport {
+  const projected = projectReviewDiffDataTransport(diff);
+  const replacements = projected.entryChanges.flatMap(({ entryId }) => {
+    const before = replacementSide(sides.baseline, entryId);
+    const after = replacementSide(sides.current, entryId);
+    return before === null && after === null ? [] : [{ entryId, before, after }];
+  });
+  return { ...projected, replacements };
 }
 
 function projectAsset(asset: ReviewSubmissionDetailReadModelV2['content']['data']['assets'][string]) {
@@ -260,24 +289,61 @@ function projectAsset(asset: ReviewSubmissionDetailReadModelV2['content']['data'
   } as const;
 }
 
+/**
+ * The historical releases the resolver could not select because they conflict
+ * with a card component, once each, in the order the attempts first name them.
+ */
+function ineligibleReleases(evidence: ReviewSubmissionDetailReadModelV2['resolutionEvidence']) {
+  const releases = new Map<string, Readonly<{ packageId: string; version: string; componentIds: readonly string[] }>>();
+  for (const attempt of evidence.attempts) {
+    if (attempt.status !== 'failed') continue;
+    for (const issue of attempt.issues) {
+      if (issue.code !== 'RELEASE_INELIGIBLE') continue;
+      const key = `${issue.packageId}\u0000${issue.version}`;
+      const known = releases.get(key);
+      releases.set(key, {
+        packageId: issue.packageId,
+        version: issue.version,
+        componentIds: [...new Set([...(known?.componentIds ?? []), ...issue.componentIds])].sort(EN_COLLATOR.compare),
+      });
+    }
+  }
+  return [...releases.values()];
+}
+
 export function projectReviewResolutionSummaryTransport(
   evidence: ReviewSubmissionDetailReadModelV2['resolutionEvidence'],
 ): ReviewResolutionSummaryTransportV1 {
+  const ineligible = ineligibleReleases(evidence);
   return reviewResolutionSummaryTransportSchemaV1.parse({
     resolverVersion: ResolverVersion,
     resolvable: evidence.resolvable,
     compatibleCoreVersions: evidence.compatibleCoreVersions,
     attemptCount: evidence.attempts.length,
     failedAttemptCount: evidence.attempts.filter(({ status }) => status === 'failed').length,
+    ineligibleReleases: ineligible.slice(0, WORKSHOP_REVIEW_INELIGIBLE_RELEASE_MAX_ITEMS),
+    ineligibleReleaseCount: ineligible.length,
   });
 }
 
 const EN_COLLATOR = new Intl.Collator('en');
 
+/**
+ * Every entry in the order Review lists them: additions in their signed
+ * inventory order, then in-place replacements, which have no ordering slot,
+ * by binary entry ID.
+ */
+function reviewEntryIds(content: Pick<StoredSubmissionContentData, 'entries' | 'ordering'>): readonly string[] {
+  return [
+    ...workshopReleaseInventoryEntryIds(content.ordering),
+    ...workshopReplacementEntries(content.entries).map(([entryId]) => entryId),
+  ];
+}
+
 function locatorOptions(detail: Pick<ReviewSubmissionDetailReadModelV2, 'content'>) {
   const content = detail.content.data;
   const limit = WORKSHOP_REVIEW_LOCATOR_OPTION_MAX_ITEMS;
-  const orderedEntryIds = workshopReleaseInventoryEntryIds(content.ordering);
+  const orderedEntryIds = reviewEntryIds(content);
   const assets = Object.entries(content.assets)
     .sort(([left], [right]) => EN_COLLATOR.compare(left, right));
   const dependencies = Object.entries(content.dependencies)
@@ -471,13 +537,18 @@ export function projectReviewContentSectionTransport(
       break;
     }
     case 'entries': {
-      const ids = workshopReleaseInventoryEntryIds(content.ordering);
+      const ids = reviewEntryIds(content);
       const items = ids.flatMap((entryId, position): ReviewEntrySummaryTransport[] => {
         const entry = content.entries[entryId];
         if (!entry) return [];
+        // A replacement has no label or switch of its own: it names its target.
+        if (isWorkshopReplacementEntry(entry)) {
+          return [{ entryId, type: entry.type, operation: 'replace', target: { ...entry.target }, position }];
+        }
         const summary = {
           entryId,
           type: entry.type,
+          operation: 'add' as const,
           label: workshopEntryLabel(entry),
           position,
           enabled: workshopEntryDefaultEnabled(entry),
@@ -512,7 +583,15 @@ export function projectReviewContentSectionTransport(
         contentVersion: content.contentVersion,
         entryId: query.entryId,
         type: entry.type,
-        ...projectReviewSourcePreview(JSON.stringify(reviewEntryContent(entry))),
+        ...(isWorkshopReplacementEntry(entry)
+          ? {
+              operation: 'replace',
+              ...projectReviewSourcePreview(JSON.stringify({ target: entry.target, patch: entry.patch })),
+            }
+          : {
+              operation: 'add',
+              ...projectReviewSourcePreview(JSON.stringify(reviewEntryContent(entry))),
+            }),
       };
       break;
     }

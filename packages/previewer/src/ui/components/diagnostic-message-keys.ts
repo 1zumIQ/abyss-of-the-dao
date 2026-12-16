@@ -1,8 +1,9 @@
 import { workshopPackageLocalNameOf } from '@daoyuan/content/workshop-identity';
-import type {
-  LocalPreviewDiagnosticDetailV1,
-  LocalPreviewDiagnosticOverlayItemV1,
-  LocalPreviewLocatorTitleVariantV1,
+import {
+  LOCAL_PREVIEW_CORE_OWNER_ID,
+  type LocalPreviewDiagnosticDetailV1,
+  type LocalPreviewDiagnosticOverlayItemV1,
+  type LocalPreviewLocatorTitleVariantV1,
 } from '@daoyuan/previewer/view-model';
 
 type LocalPreviewVerdictDiagnosticCode = LocalPreviewDiagnosticOverlayItemV1['code'];
@@ -22,7 +23,7 @@ export const localPreviewDiagnosticCategoryMessageKeys = {
 const localPreviewDiagnosticMessageKeys = {
   CARD_MANIFEST_NAME_MISMATCH: {
     title: "character_card_type_cannot_be_verified",
-    description: "you_can_still_view_content_but_built_in_components_cannot_be_adjusted_",
+    description: "you_can_still_view_content_but_built_in_entries_cannot_be_adjusted_",
   },
   CARD_MANIFEST_ENTRY_CONTENT_MODIFIED: {
     title: "built_in_content_modified",
@@ -47,18 +48,6 @@ const localPreviewDiagnosticMessageKeys = {
   CARD_MANIFEST_ENTRY_ENABLED_INVALID: {
     title: "entry_toggle_unreadable",
     description: "verify_this_item_in_sillytavern",
-  },
-  CARD_COMPONENT_SELECTION_INVALID: {
-    title: "component_selection_unreadable",
-    description: "back_up_the_current_tavern_data_first_restore_the_character_including_",
-  },
-  CARD_COMPONENT_SELECTED_UNAVAILABLE: {
-    title: "selected_component_cannot_be_safely_located",
-    description: "this_character_card_lacks_a_unique_usable_entry_for_the_component_rest",
-  },
-  CARD_COMPONENT_SELECTION_RESET: {
-    title: "component_selection_reset",
-    description: "the_previous_character_card_s_component_selection_was_cleared_checks_r",
   },
   PACKAGE_RELEASE_NOT_IN_SNAPSHOT: {
     title: "extension_version_not_found",
@@ -108,6 +97,10 @@ const localPreviewDiagnosticMessageKeys = {
     title: "withdrawn_version_cannot_be_verified",
     description: "this_version_cannot_be_included_in_new_adjustments",
   },
+  PACKAGE_RELEASE_INELIGIBLE: {
+    title: "installed_version_can_no_longer_be_installed",
+    description: "installed_version_can_no_longer_be_installed_detail",
+  },
   TAVERN_HOST_INCOMPATIBLE: {
     title: "current_tavern_cannot_be_read_safely",
     description: "update_tavern_and_the_required_plugins_then_read_the_character_again",
@@ -121,8 +114,8 @@ const localPreviewDiagnosticMessageKeys = {
     description: 'unmanaged_entries_in_workshop_worldbook_detail',
   },
   TAVERN_COMPONENT_SELECTION_RESET: {
-    title: 'outdated_component_selection_reset',
-    description: 'outdated_component_selection_reset_detail',
+    title: 'earlier_component_selection_record_ignored',
+    description: 'earlier_component_selection_record_ignored_detail',
   },
   TAVERN_INSTALLATION_RECOVERY_REQUIRED: {
     title: "workshop_installation_content_incomplete",
@@ -209,8 +202,8 @@ const localPreviewDiagnosticMessageKeys = {
     description: 'saved_scripts_may_not_be_running_detail',
   },
   TAVERN_COMPONENT_SELECTION_INVALID: {
-    title: "saved_component_selection_is_invalid",
-    description: "back_up_the_current_tavern_data_first_restore_the_character_including_",
+    title: "earlier_component_selection_record_unreadable",
+    description: "earlier_component_selection_record_ignored_detail",
   },
   DEPENDENCY_UNSATISFIABLE: {
     title: "no_compatible_version_combination_found",
@@ -232,13 +225,17 @@ const localPreviewDiagnosticMessageKeys = {
     title: "locked_version_unavailable",
     description: "unpin_it_or_choose_another_version",
   },
+  RELEASE_INELIGIBLE: {
+    title: "a_version_cannot_be_installed",
+    description: "a_version_cannot_be_installed_detail",
+  },
   RESOLUTION_RESULT_INVALID: {
     title: "this_adjustment_cannot_be_checked_automatically",
     description: "the_adjustment_was_not_applied_and_no_usable_plan_could_be_generated_c",
   },
   DEPENDENCY_MISSING: {
     title: "required_content_missing",
-    description: "add_the_required_extension_or_component_first",
+    description: "add_the_required_extension_first",
   },
   DEPENDENCY_RANGE_UNSATISFIED: {
     title: "required_version_incompatible",
@@ -279,6 +276,30 @@ const localPreviewDiagnosticMessageKeys = {
   TAVERN_APPLY_PLAN_INVALID: {
     title: "cannot_build_the_sillytavern_save_plan",
     description: "a_check_on_the_current_sillytavern_content_rejected_the_save_plan",
+  },
+  REPLACEMENT_TARGET_INVALID: {
+    title: "replacement_target_unavailable",
+    description: "replacement_target_unavailable_detail",
+  },
+  REPLACEMENT_ORIGINAL_UNAVAILABLE: {
+    title: "replacement_original_unavailable",
+    description: "replacement_original_unavailable_detail",
+  },
+  REPLACEMENT_PATCH_INVALID: {
+    title: "replacement_patch_invalid",
+    description: "replacement_patch_invalid_detail",
+  },
+  REPLACEMENT_CONFLICT: {
+    title: "replacements_conflict",
+    description: "replacements_conflict_detail",
+  },
+  REPLACEMENT_RESULT_INVALID: {
+    title: "replacement_result_invalid",
+    description: "replacement_result_invalid_detail",
+  },
+  CHARACTER_POOL_SLOT_INVALID: {
+    title: "character_pool_slot_invalid",
+    description: "character_pool_slot_invalid_detail",
   },
 } as const satisfies Record<LocalPreviewVerdictDiagnosticCode, Readonly<{ title: GraphMessageKey; description: GraphMessageKey }>>;
 
@@ -363,6 +384,14 @@ export function localPreviewDiagnosticDetailText(
         version: value(detail.version),
         range: value(detail.versionRange),
       });
+    case 'release-ineligible':
+      return t('diagnostic.detail.releaseIneligible', {
+        packageId: workshopPackageLocalNameOf(detail.packageId),
+        version: detail.version,
+        components: detailList(detail.componentIds, detail.omittedComponentCount, t),
+      });
+    case 'replacement':
+      return replacementDetailText(detail, t);
     case 'tavern-apply-evidence':
       return tavernApplyEvidenceText(detail.fact, t);
     case 'tavern-apply-rejection':
@@ -379,6 +408,38 @@ export function localPreviewDiagnosticDetailText(
             }),
       });
   }
+}
+
+function detailList(values: readonly string[], omittedCount: number, t: LocalPreviewGraphTranslator): string {
+  const joined = values.join(t('diagnostic.detail.tavernApplyEvidence.listSeparator'));
+  return omittedCount === 0 ? joined : t('diagnostic.detail.tavernApplyEvidence.more', { list: joined, count: omittedCount });
+}
+
+/** One package by its local name, or the card's core. */
+function ownerText(packageId: string, t: LocalPreviewGraphTranslator): string {
+  return packageId === LOCAL_PREVIEW_CORE_OWNER_ID ? t('node.core') : workshopPackageLocalNameOf(packageId);
+}
+
+/** An in-place replacement finding: the target and its owner version, why, the field and who contributes. */
+function replacementDetailText(
+  detail: Extract<LocalPreviewDiagnosticDetailV1, { kind: 'replacement' }>,
+  t: LocalPreviewGraphTranslator,
+): string {
+  const owner = ownerText(detail.packageId, t);
+  return [
+    detail.ownerVersion === null
+      ? t('diagnostic.detail.replacement.targetUnselected', { owner, entryId: detail.entryId })
+      : t('diagnostic.detail.replacement.target', { owner, version: detail.ownerVersion, entryId: detail.entryId }),
+    t(`diagnostic.detail.replacement.reason.${detail.reason}`),
+    detail.pointer === null ? null : t('diagnostic.detail.replacement.pointer', { pointer: detail.pointer || '/' }),
+    detail.contributors.length + detail.omittedContributorCount === 0 ? null : t('diagnostic.detail.replacement.contributors', {
+      list: detailList(detail.contributors.map((contributor) => t('diagnostic.detail.replacement.contributor', {
+        owner: ownerText(contributor.packageId, t),
+        version: contributor.version,
+        entryId: contributor.entryId,
+      })), detail.omittedContributorCount, t),
+    }),
+  ].filter((part): part is string => part !== null).join(t('diagnostic.detail.replacement.separator'));
 }
 
 function tavernApplyEvidenceText(

@@ -81,6 +81,12 @@ export function localPreviewResolutionExplanationText(
       return t('explanation.cycle', {
         nodes: join(explanation.nodes.map(node), explanation.total),
       });
+    case 'ineligible':
+      return t('explanation.ineligible', {
+        node: node(explanation.node),
+        version: explanation.version,
+        components: facts(explanation.components),
+      });
     case 'hidden':
       return t('explanation.hidden', { count: explanation.count });
   }

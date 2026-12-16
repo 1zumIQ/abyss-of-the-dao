@@ -13,7 +13,7 @@ import {
   type WorkshopDraftResolutionPreviewVersionV1,
 } from '@daoyuan/editor/authoring/domain';
 import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
-import { workshopEntryDefaultEnabled } from '@daoyuan/domain/entry-content/facts';
+import { isWorkshopReplacementEntry, workshopEntryDefaultEnabled } from '@daoyuan/domain/entry-content/facts';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
   prePublicationPackageCandidateSchemaV1,
@@ -21,7 +21,7 @@ import {
   type PrePublicationPackageCandidateV1,
   type PrePublicationCandidateResolutionV1,
 } from '@daoyuan/domain/resolution';
-import type { ResolverIssueV1 } from '@daoyuan/domain/resolution/contracts';
+import type { ResolverIssue } from '@daoyuan/domain/resolution/contracts';
 import {
   createDrizzleWorkshopTrustedPackageCatalogReadPort,
 } from '@daoyuan/validation/resolution/server/drizzle-trusted-package-catalog';
@@ -88,18 +88,16 @@ function parseResolutionCandidate(
     conflicts: source.draft.conflicts,
     entries: Object.entries(source.draft.entries)
       .sort(([left], [right]) => compareUtf16CodeUnits(left, right))
-      .map(([entryId, entry]) => ({
-        entryId,
-        kind: entry.type,
-        defaultEnabled: workshopEntryDefaultEnabled(entry),
-      })),
+      .map(([entryId, entry]) => (isWorkshopReplacementEntry(entry)
+        ? { entryId, kind: entry.type, operation: 'replace', target: entry.target }
+        : { entryId, kind: entry.type, operation: 'add', defaultEnabled: workshopEntryDefaultEnabled(entry) })),
   });
 }
 
 function projectInvalidVersionIssue(
-  issue: ResolverIssueV1,
+  issue: ResolverIssue,
   candidateId: string,
-): ResolverIssueV1 {
+): ResolverIssue {
   const decisionTrail = issue.decisionTrail.filter(({ packageId }) => (
     packageId !== candidateId
   ));

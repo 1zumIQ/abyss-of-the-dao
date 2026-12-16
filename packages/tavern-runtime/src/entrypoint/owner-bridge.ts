@@ -73,6 +73,7 @@ import {
   createPersistedWorldbookStore,
   readWorkshopWorldbookState,
   materializeManagedWorldbookRaw,
+  rewriteWorkshopWorldbookEntriesRaw,
   readCharacterRegexesFromPayload,
   withoutHostAssignedRegexIds,
   readPersistedCharacter,
@@ -1524,6 +1525,64 @@ const setWorkshopWorldbookEntriesEnabled = Effect.fn('tavern.set-worldbook-entri
   frame.requestWorldbookEditorReload(name);
 }, thrownAsFailure);
 
+function parseWorldbookEntryRewrites(
+  input: unknown,
+): readonly Readonly<{ uid: number; expectedEnabled: boolean; enabled: boolean; entry?: Readonly<Record<string, unknown>> }>[] {
+  if (!Array.isArray(input)) throw new TypeError('Workshop Worldbook changes are invalid');
+  const switches = parseWorldbookEnabledChanges(input.map((change: unknown) => {
+    if (!isRecord(change)) return change;
+    const { entry: _entry, ...rest } = change;
+    return rest;
+  }));
+  return switches.map((change, index) => {
+    const { entry } = input[index] as Readonly<{ entry?: unknown }>;
+    if (entry !== undefined && !isRecord(entry)) throw new TypeError('Workshop Worldbook changes are invalid');
+    return entry === undefined ? change : { ...change, entry };
+  });
+}
+
+/**
+ * The apply's in-place writer: rewrites existing entries of one book from
+ * the preflight capture, switches and content alike, in one save. Each entry
+ * keeps its UID, name, display position, `extra` and host-only fields.
+ */
+const rewriteWorkshopWorldbookEntries = Effect.fn('tavern.rewrite-worldbook-entries')(function* (
+  writes: OwnerWrites,
+  frame: TavernFrame,
+  store: PersistedWorldbookStore,
+  name: unknown,
+  input: unknown,
+  rawFingerprint: unknown,
+  assertCanSubmit?: () => void,
+) {
+  if (typeof name !== 'string') {
+    throw new TypeError('Workshop Worldbook name is invalid');
+  }
+  workshopTavernWorldbookNameSchema.parse(name);
+  yield* writes.run('worldbook entries write', (write) => Effect.gen(function* () {
+    const { expectedRaw, data } = yield* Effect.gen(function* () {
+      const changes = parseWorldbookEntryRewrites(input);
+      if (typeof rawFingerprint !== 'string') {
+        throw new TypeError('Workshop Worldbook preflight raw is invalid');
+      }
+      const expected: unknown = JSON.parse(rawFingerprint);
+      const rewritten = rewriteWorkshopWorldbookEntriesRaw(expected, changes);
+      if (rewritten === null) throwMutationConflict('SillyTavern Worldbook target changed');
+      return { expectedRaw: expected, data: rewritten };
+    }).pipe(
+      thrownAsFailure,
+      Effect.catch((cause) => (isMutationConflict(cause) ? Effect.fail(cause) : failWith(() => throwMutationNotSubmitted(cause)))),
+    );
+    yield* saveWorkshopWorldbook(writes, write, frame, store, {
+      name, data, expectedRaw,
+      verifyPersistence: false,
+      assertCanSubmit,
+    });
+  }));
+  // Editor refresh is best-effort UI work after the native save finishes.
+  frame.requestWorldbookEditorReload(name);
+}, thrownAsFailure);
+
 /**
  * Confirms that SillyTavern persisted the additional bindings an operation
  * changed in memory. Nothing awaitable reports that: a debounced save returns
@@ -1872,6 +1931,9 @@ export function createWorkshopTavernOwnerBridge(
     createOrReplaceWorldbook: durableWorldbookWriter(writes, frame, persistedWorldbooks, true),
     setWorkshopWorldbookEntriesEnabled: (name: unknown, changes: unknown, rawFingerprint: unknown, assertCanSubmit?: () => void) => run(
       setWorkshopWorldbookEntriesEnabled(writes, frame, persistedWorldbooks, name, changes, { rawFingerprint }, assertCanSubmit),
+    ),
+    rewriteWorkshopWorldbookEntries: (name: unknown, changes: unknown, rawFingerprint: unknown, assertCanSubmit?: () => void) => run(
+      rewriteWorkshopWorldbookEntries(writes, frame, persistedWorldbooks, name, changes, rawFingerprint, assertCanSubmit),
     ),
     rebindWorkshopCharacterWorldbooks: rebind,
   });

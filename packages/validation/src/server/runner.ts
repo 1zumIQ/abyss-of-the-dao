@@ -32,6 +32,12 @@ import {
   validationRuleFindingSchemaV1,
   type ValidationRuleFindingV1,
 } from '@daoyuan/rules/findings';
+import type {
+  WorkshopReplacementOriginal,
+  WorkshopReplacementOriginalRequest,
+  WorkshopReplacementOriginals,
+  WorkshopValidationRuleInput,
+} from '@daoyuan/rules/submission';
 import {
   type StoredValidationSnapshotData,
   type ValidationSnapshotDataV3,
@@ -48,7 +54,7 @@ import type { EntryContentResolver } from '@daoyuan/domain/entry-content/resourc
 import { verifyLegacyEntryContentRecord } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import { materializeValidationSnapshot } from '@daoyuan/domain/submission/materialize';
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
-import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 
 const validationExecutionIdentitySchemaV1 = z.strictObject({
   validationRunId: z.uuidv7(),
@@ -63,6 +69,32 @@ const completedRunnerReport = completedValidationExecutionReportSchemaV1.safeExt
 });
 
 const VALIDATION_RULE_TIMEOUT_MS = 5_000;
+/** Concurrent reads of the originals that replacements patch. */
+const REPLACEMENT_ORIGINAL_READ_CONCURRENCY = 4;
+
+/**
+ * Reads the exact original one replacement patches: registered card source
+ * for `daoyuan.core`, verified release content for a package. It answers
+ * `{ unavailable }` for an original it can never supply; a thrown error is
+ * transient and retries the run.
+ */
+export type ValidationReplacementOriginalReader = (
+  request: WorkshopReplacementOriginalRequest,
+) => Promise<WorkshopReplacementOriginal>;
+
+/**
+ * Supplies a run's replacement originals. `requests` and `create` are the
+ * rules' own (`workshopReplacementOriginalRequests`,
+ * `createWorkshopReplacementOriginals`), injected with the ruleset so the
+ * runner never loads rule code itself.
+ */
+export type ValidationReplacementOriginalSource = Readonly<{
+  read: ValidationReplacementOriginalReader;
+  requests: (snapshot: ValidationSnapshotDataV3) => readonly WorkshopReplacementOriginalRequest[];
+  create: (
+    originals: Iterable<readonly [WorkshopReplacementOriginalRequest, WorkshopReplacementOriginal]>,
+  ) => WorkshopReplacementOriginals;
+}>;
 
 export type ValidationRunnerFailureDiagnostics = Readonly<{
   kind: 'ValidationRuleExecutionError';
@@ -166,9 +198,14 @@ type RunValidationRulesetInput = Readonly<{
   snapshotHash: string;
   /** A marked frozen snapshot's stored form; its reconstruction must match its identity. */
   legacySnapshot?: LegacyValidationSnapshot | null;
-  registry: Ruleset<ValidationSnapshotDataV3, ValidationRuleFindingV1>;
+  registry: Ruleset<WorkshopValidationRuleInput, ValidationRuleFindingV1>;
   /** Reads this run's Regex/script resources once each. */
   entryContent: EntryContentResolver;
+  /**
+   * Supplies the originals the snapshot's replacements patch. Without it
+   * every replacement's original is unavailable and blocks the gate.
+   */
+  replacementOriginals?: ValidationReplacementOriginalSource;
 }>;
 
 function sortRuleFindings(findings: ValidationRuleFindingV1[]): ValidationRuleFindingV1[] {
@@ -241,6 +278,7 @@ type RulesetExecution = Readonly<{
 const executeRuleset = Effect.fn('validation.run-ruleset')(function* (
   input: RunValidationRulesetInput,
   snapshot: ValidationSnapshotDataV3,
+  replacementOriginals: WorkshopReplacementOriginals | undefined,
   execution: RulesetExecution,
 ) {
   const { deadline, onFailure, runner } = execution;
@@ -326,7 +364,7 @@ const executeRuleset = Effect.fn('validation.run-ruleset')(function* (
   });
 
   return yield* Effect.tryPromise({
-    try: () => runRuleset(input.registry, snapshot, {
+    try: () => runRuleset(input.registry, replacementOriginals === undefined ? snapshot : { ...snapshot, replacementOriginals }, {
       evaluate: (operation, rule) => runPromise(evaluateRule(operation, rule.ruleId, deadline), { runner }),
       normalizeFindings(findings) {
         const normalized = sortRuleFindings(findings.map(finding => validationRuleFindingSchemaV1.parse(finding)));
@@ -436,7 +474,51 @@ export const evaluateValidationRuleset = Effect.fn('validation.evaluate-validati
       retryable: false,
     });
   }
-  return yield* executeRuleset(input, snapshot, {
+  // Every original is read before rules run: the rules' port is synchronous.
+  const source = input.replacementOriginals;
+  const requests = source === undefined ? [] : source.requests(snapshot);
+  let replacementOriginals: WorkshopReplacementOriginals | undefined;
+  if (source !== undefined && requests.length > 0) {
+    const reader = source.read;
+    const originals = yield* Effect.result(Effect.forEach(
+      requests,
+      (request) => portStep(() => reader(request)).pipe(
+        Effect.map((original) => [request, deepFreeze(original)] as const),
+      ),
+      { concurrency: REPLACEMENT_ORIGINAL_READ_CONCURRENCY },
+    ).pipe(Effect.catchDefect(Effect.fail)));
+    if (Result.isFailure(originals)) {
+      try {
+        options.onFailure?.(originals.failure, {
+          kind: 'ValidationRuleExecutionError',
+          code: 'runner_input_invalid',
+          durationMs: 0,
+          counters: {
+            ruleCount: input.registry.rules.length,
+            completedRuleCount: 0,
+            findingCount: 0,
+            entryCount: Object.keys(snapshot.draft.data.entries).length,
+            regexCount: snapshot.draft.data.ordering.regexOrder.length,
+            styleCount: Object.keys(snapshot.draft.data.styles).length,
+            assetCount: Object.keys(snapshot.assetSources).length,
+            assetBytes: Object.values(snapshot.assetSources).reduce((total, asset) => total + asset.byteLength, 0),
+            openingPresetCount: Object.keys(snapshot.draft.data.openingPresets).length,
+            ruleTimeoutMs,
+          },
+        });
+      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- the failed report below still settles the run; a diagnostic callback that throws cannot change validation or durable retry results
+      } catch {
+        // See the directive above.
+      }
+      return failedReport(input, snapshot, {
+        code: 'runner_input_invalid',
+        message: 'Validation could not read the entries that replacements patch',
+        retryable: true,
+      });
+    }
+    replacementOriginals = source.create(originals.success);
+  }
+  return yield* executeRuleset(input, snapshot, replacementOriginals, {
     deadline: { ruleTimeoutMs, aggregateDeadlineAt },
     onFailure: options.onFailure,
     runner: options.runner ?? liveRunner,

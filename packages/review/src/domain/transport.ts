@@ -26,9 +26,17 @@ import {
 import { WORKSHOP_PACKAGE_TYPES, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import {
   byWorkshopEntryContentVersion,
+  WORKSHOP_ENTRY_CONTENT_VERSIONS,
+  workshopEntryContentVersionHasOperations,
   workshopEntryKindSchemaAt,
   type WorkshopEntryContentVersion,
+  type WorkshopEntryOperationVersion,
 } from '@daoyuan/domain/entry-content';
+import {
+  WORKSHOP_ENTRY_PATCH_LIMITS,
+  workshopEntryPatchSchema,
+  workshopEntryPatchTargetSchema,
+} from '@daoyuan/domain/entry-patch';
 import {
   reviewFeedbackSchemaV1,
 } from './feedback';
@@ -41,6 +49,7 @@ import {
 import {
   reviewDiffDataTransportSchemaV2,
   reviewDiffSummarySchemaV1,
+  WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS,
 } from '@daoyuan/domain/content-diff';
 import {
   workshopPublisherReferenceSchemaV1,
@@ -309,12 +318,45 @@ const reviewSubmissionAssetTransportSchemaV1 = z.object({
   preview: reviewSubmissionAssetPreviewTransportSchemaV1,
 });
 
+/** At most this many ineligible releases are named; the count states the rest. */
+export const WORKSHOP_REVIEW_INELIGIBLE_RELEASE_MAX_ITEMS = 32;
+
+/**
+ * A historical release the resolver may not select because it conflicts with
+ * a card component: its exact version and the components it names.
+ */
+const reviewIneligibleReleaseTransportSchemaV1 = z.object({
+  packageId: packageIdSchemaV1,
+  version: packageVersionSchema,
+  componentIds: z.array(workshopNormalizedLabelSchema).min(1).max(64),
+});
+
+/**
+ * Resolver version 2 knows only the core and packages as nodes. Ineligible
+ * releases were added in place with that version; the detail is a first-party
+ * page projection, so a page that predates them refreshes.
+ */
 export const reviewResolutionSummaryTransportSchemaV1 = z.object({
   resolverVersion: z.literal(ResolverVersion),
   resolvable: z.boolean(),
   compatibleCoreVersions: z.array(packageVersionSchema),
   attemptCount: z.number().int().positive().safe(),
   failedAttemptCount: z.number().int().nonnegative().safe(),
+  ineligibleReleases: z.array(reviewIneligibleReleaseTransportSchemaV1)
+    .max(WORKSHOP_REVIEW_INELIGIBLE_RELEASE_MAX_ITEMS),
+  ineligibleReleaseCount: z.number().int().nonnegative().safe(),
+}).superRefine(({ ineligibleReleases, ineligibleReleaseCount }, context) => {
+  if (
+    ineligibleReleaseCount < ineligibleReleases.length
+    || (ineligibleReleases.length < WORKSHOP_REVIEW_INELIGIBLE_RELEASE_MAX_ITEMS
+      && ineligibleReleaseCount !== ineligibleReleases.length)
+  ) {
+    context.addIssue({
+      code: 'custom',
+      path: ['ineligibleReleaseCount'],
+      message: 'Ineligible release count must match its bounded list',
+    });
+  }
 });
 
 const reviewValidationEvidenceTransportSchemaV1 = z.object({
@@ -386,12 +428,50 @@ export const reviewDiffMetadataTransportSchemaV1 = z.object({
   summary: reviewDiffSummarySchemaV1,
 });
 
-/** Current diff responses admit tagged script entries. */
+/** One side of a changed entry that is an in-place replacement, by the entry it patches. */
+const reviewDiffReplacementSideTransportSchemaV1 = z.object({
+  target: workshopEntryPatchTargetSchema,
+}).nullable();
+
+/**
+ * A visible entry change that is an in-place replacement on either side:
+ * `before` describes the baseline entry and `after` the submitted one; null
+ * there is an addition or no entry at all.
+ */
+export const reviewDiffReplacementTransportSchemaV1 = z.object({
+  entryId: entryIdSchema,
+  before: reviewDiffReplacementSideTransportSchemaV1,
+  after: reviewDiffReplacementSideTransportSchemaV1,
+}).refine(
+  ({ before, after }) => before !== null || after !== null,
+  'A diff replacement must be a replacement on at least one side',
+);
+
+/**
+ * Current diff responses admit tagged script entries. Review states which
+ * visible entry changes are in-place replacements beside the shared bounded
+ * diff. `replacements` was added in place and defaults to none, so pages and
+ * servers on either side of the change keep reading each other.
+ */
+const reviewSubmissionDiffTransportSchemaV2 = z.intersection(
+  reviewDiffDataTransportSchemaV2,
+  z.object({
+    replacements: z.array(reviewDiffReplacementTransportSchemaV1)
+      .max(WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS.entryChanges)
+      .refine(
+        (replacements) => new Set(replacements.map(({ entryId }) => entryId)).size === replacements.length,
+        'Diff replacements must name each entry once',
+      )
+      .default([]),
+  }),
+);
 
 export const reviewDiffDataTransportCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: 2,
-  dataSchema: reviewDiffDataTransportSchemaV2,
+  dataSchema: reviewSubmissionDiffTransportSchemaV2,
 });
+export type ReviewSubmissionDiffTransport = z.infer<typeof reviewSubmissionDiffTransportSchemaV2>;
+export type ReviewDiffReplacementTransportV1 = z.infer<typeof reviewDiffReplacementTransportSchemaV1>;
 export const reviewDiffDataTransportResponseSchemaV2 = reviewDiffDataTransportCodec.currentSchema;
 
 const reviewRelationTransportSchemaV1 = z.object({
@@ -432,10 +512,16 @@ const reviewPaginationShapeV1 = {
   nextOffset: z.number().int().nonnegative().safe().nullable(),
 } as const;
 
+/**
+ * One entry of the entry list. Every entry states its operation: an addition
+ * carries its label and switches; an in-place replacement has none of its own
+ * and names the entry it patches instead.
+ */
 function reviewEntrySummaryTransportSchemaAt(version: WorkshopEntryContentVersion) {
-  return z.object({
+  const addition = z.object({
     entryId: entryIdSchema,
     type: workshopEntryKindSchemaAt(version),
+    operation: z.literal('add'),
     label: workshopNormalizedLabelSchema,
     position: z.number().int().nonnegative().safe(),
     enabled: z.boolean(),
@@ -443,6 +529,24 @@ function reviewEntrySummaryTransportSchemaAt(version: WorkshopEntryContentVersio
     preventRecursion: z.boolean().nullable(),
     recursionWarning: z.boolean(),
   });
+  if (!workshopEntryContentVersionHasOperations(version)) return addition;
+  return z.discriminatedUnion('operation', [
+    addition,
+    z.object({
+      entryId: entryIdSchema,
+      type: workshopEntryKindSchemaAt(version),
+      operation: z.literal('replace'),
+      target: workshopEntryPatchTargetSchema,
+      position: z.number().int().nonnegative().safe(),
+    }),
+  ]);
+}
+
+/** The operations an entry of a version may state. */
+function reviewEntryOperationSchemaAt(version: WorkshopEntryContentVersion) {
+  return workshopEntryContentVersionHasOperations(version)
+    ? z.enum(['add', 'replace'])
+    : z.literal('add');
 }
 
 export type ReviewEntrySummaryTransport = z.infer<
@@ -473,11 +577,16 @@ const reviewSubmissionSectionQuerySchemaV1 = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('style'), path: draftStylePathSchemaV1 }),
 ]);
 
-function reviewEntrySectionTransportShape<Kind extends string>(kindSchema: z.ZodType<Kind>) {
+function reviewEntrySectionTransportShape<Kind extends string>(
+  kindSchema: z.ZodType<Kind>,
+  operationSchema: z.ZodType<'add' | 'replace'>,
+) {
   return z.object({
     kind: z.literal('entry'),
     entryId: entryIdSchema,
     type: kindSchema,
+    /** A replacement's preview is its `{ target, patch }`. */
+    operation: operationSchema,
     preview: boundedReviewSourcePreviewSchemaV1,
     sourceByteLength: z.number().int().positive().safe(),
     truncated: z.boolean(),
@@ -516,7 +625,8 @@ export const reviewSubmissionSectionQuerySchemaV2 = z.discriminatedUnion('kind',
 ]);
 /**
  * V3 entry list and entry sections name their entry-content version
- * (`contentVersion`) and the kinds of that version.
+ * (`contentVersion`) and the kinds of that version. Each entry states its
+ * operation, added in place: an in-place replacement names its target.
  */
 export const reviewSubmissionSectionTransportSchemaV3 = z.discriminatedUnion('kind', [
   z.object({
@@ -569,7 +679,7 @@ export const reviewSubmissionSectionTransportSchemaV3 = z.discriminatedUnion('ki
     ...reviewPaginationShapeV1,
   })),
   byWorkshopEntryContentVersion((version: WorkshopEntryContentVersion) => (
-    reviewEntrySectionTransportShape(workshopEntryKindSchemaAt(version))
+    reviewEntrySectionTransportShape(workshopEntryKindSchemaAt(version), reviewEntryOperationSchemaAt(version))
       .extend({ contentVersion: z.literal(version) })
       .superRefine(refineReviewEntrySection)
   )),
@@ -613,28 +723,124 @@ export const reviewSubmissionDetailTransportCodec = createCurrentVersionedEnvelo
 export const reviewSubmissionDetailTransportResponseSchemaV4 = reviewSubmissionDetailTransportCodec.currentSchema;
 export type ReviewSubmissionDetailTransport = z.infer<typeof reviewSubmissionDetailTransportSchemaV4>;
 
+/** The longest failure message a raw replacement carries. */
+const REVIEW_REPLACEMENT_FAILURE_MESSAGE_MAX_CHARS = 512;
+/** At most this many issues of a rejected patched result are named. */
+export const WORKSHOP_REVIEW_REPLACEMENT_ISSUE_MAX_ITEMS = 32;
+
+const reviewReplacementPointerSchemaV1 = z.string().max(WORKSHOP_ENTRY_PATCH_LIMITS.pointerLength);
+const reviewReplacementMessageSchemaV1 = z.string().max(REVIEW_REPLACEMENT_FAILURE_MESSAGE_MAX_CHARS);
+const reviewReplacementIssuesSchemaV1 = z.array(z.object({
+  pointer: reviewReplacementPointerSchemaV1,
+  message: reviewReplacementMessageSchemaV1,
+})).min(1).max(WORKSHOP_REVIEW_REPLACEMENT_ISSUE_MAX_ITEMS);
+
 /**
- * V2 raw entries name their entry-content version and its kinds; bodies are
- * returned as inert JSON text.
+ * Why a patch does not apply to its target's original: an operation failed
+ * (including a failed `test`), the result changed an identifying field, or it
+ * is no valid content of the target's kind.
  */
-export const reviewSubmissionEntryRawTransportSchemaV2 = byWorkshopEntryContentVersion(
-  (version: WorkshopEntryContentVersion) => z.object({
+const reviewReplacementFailureTransportSchemaV1 = z.discriminatedUnion('reason', [
+  z.object({
+    reason: z.literal('operation-failed'),
+    operationIndex: z.number().int().nonnegative().safe(),
+    pointer: reviewReplacementPointerSchemaV1,
+    message: reviewReplacementMessageSchemaV1,
+  }),
+  z.object({ reason: z.literal('identity-changed'), issues: reviewReplacementIssuesSchemaV1 }),
+  z.object({ reason: z.literal('content-invalid'), issues: reviewReplacementIssuesSchemaV1 }),
+]);
+
+/**
+ * What a replacement does to its target: the exact original it was evaluated
+ * on (with the owner version it came from) and the patched result, or why
+ * neither can be shown.
+ */
+const reviewReplacementEffectTransportSchemaV1 = z.discriminatedUnion('status', [
+  z.object({ status: z.literal('original-unavailable') }),
+  z.object({
+    status: z.literal('patch-invalid'),
+    ownerVersion: packageVersionSchema,
+    original: z.json(),
+    failure: reviewReplacementFailureTransportSchemaV1,
+  }),
+  z.object({
+    status: z.literal('patched'),
+    ownerVersion: packageVersionSchema,
+    original: z.json(),
+    result: z.json(),
+  }),
+]);
+
+const WORKSHOP_ENTRY_OPERATION_VERSIONS = WORKSHOP_ENTRY_CONTENT_VERSIONS.filter(
+  workshopEntryContentVersionHasOperations,
+);
+
+function reviewReplacementEntryRawTransportSchemaAt(version: WorkshopEntryOperationVersion) {
+  return z.object({
     entryId: entryIdSchema,
     contentVersion: z.literal(version),
     type: workshopEntryKindSchemaAt(version),
+    operation: z.literal('replace'),
+    target: workshopEntryPatchTargetSchema,
+    patch: workshopEntryPatchSchema,
+    effect: reviewReplacementEffectTransportSchemaV1,
+  });
+}
+
+/**
+ * V3 raw entries name their entry-content version, its kinds and their
+ * operation. An addition returns its body as inert JSON text; an in-place
+ * replacement returns its target, its ordered patch and what that patch makes
+ * of the target's original.
+ */
+export const reviewSubmissionEntryRawTransportSchemaV3 = z.discriminatedUnion('operation', [
+  byWorkshopEntryContentVersion((version: WorkshopEntryContentVersion) => z.object({
+    entryId: entryIdSchema,
+    contentVersion: z.literal(version),
+    type: workshopEntryKindSchemaAt(version),
+    operation: z.literal('add'),
     content: z.json(),
-  }),
-);
+  })),
+  z.discriminatedUnion('contentVersion', WORKSHOP_ENTRY_OPERATION_VERSIONS.map(
+    reviewReplacementEntryRawTransportSchemaAt,
+  ) as [
+    ReturnType<typeof reviewReplacementEntryRawTransportSchemaAt>,
+    ...ReturnType<typeof reviewReplacementEntryRawTransportSchemaAt>[],
+  ]),
+]);
 
 export const reviewSubmissionEntryRawTransportCodec = createCurrentVersionedEnvelopeCodec({
-  schemaVersion: 2,
-  dataSchema: reviewSubmissionEntryRawTransportSchemaV2,
+  schemaVersion: 3,
+  dataSchema: reviewSubmissionEntryRawTransportSchemaV3,
 });
-export const reviewSubmissionEntryRawTransportResponseSchemaV2 = reviewSubmissionEntryRawTransportCodec.currentSchema;
+export const reviewSubmissionEntryRawTransportResponseSchemaV3 = reviewSubmissionEntryRawTransportCodec.currentSchema;
 
 export type ReviewSubmissionEntryRawTransport = z.infer<
-  typeof reviewSubmissionEntryRawTransportSchemaV2
+  typeof reviewSubmissionEntryRawTransportSchemaV3
 >;
+export type ReviewAddedEntryRawTransport = Extract<ReviewSubmissionEntryRawTransport, Readonly<{ operation: 'add' }>>;
+export type ReviewReplacementEntryRawTransport = Extract<
+  ReviewSubmissionEntryRawTransport,
+  Readonly<{ operation: 'replace' }>
+>;
+export type ReviewReplacementEffectTransport = ReviewReplacementEntryRawTransport['effect'];
+
+/**
+ * The body an entry installs, as Review shows it: an addition's own content,
+ * or the patched target of an in-place replacement. Null when a replacement's
+ * result is unknown (its original is unavailable or its patch does not apply);
+ * the bare patch never stands in for it. Script Review's source view reads a
+ * script entry's reviewed code from it.
+ */
+export function reviewedEntryContent(entry: ReviewSubmissionEntryRawTransport): unknown {
+  if (entry.operation === 'add') return entry.content;
+  return entry.effect.status === 'patched' ? entry.effect.result : null;
+}
+export type ReviewReplacementFailureTransport = Extract<
+  ReviewReplacementEffectTransport,
+  Readonly<{ status: 'patch-invalid' }>
+>['failure'];
 
 export const authorRejectionRevisionCasTokenSchemaV1 = z.string()
   .regex(/^rejection_cas_v1_[A-Za-z0-9_-]{43}$/u);

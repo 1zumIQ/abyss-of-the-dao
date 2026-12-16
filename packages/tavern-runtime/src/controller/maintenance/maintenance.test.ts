@@ -71,6 +71,7 @@ function ledger(installationId: string): WorkshopTavernHostWorldbookEntry {
       releaseDocumentSha256: 'b'.repeat(64),
       entries: [],
     }],
+    replacements: [],
   });
 }
 

@@ -83,7 +83,7 @@ describe('selective persisted Draft reads', () => {
       relations: { dependencies: draft.dependencies, conflicts: draft.conflicts },
       readme: null, assets: {}, openingPresets: { openingPresets: {}, openingPresetOrder: [] },
       summary: { displayName: 'Snow', dependencyCount: 0, conflictCount: 0, entryCount: 1, assetCount: 0, styleCount: 1, hasReadme: false },
-      entryList: [{ entryId, type: 'worldbook', localId: 0, label: '雪境', order: 0 }],
+      entryList: [{ entryId, type: 'worldbook', operation: 'add', localId: 0, label: '雪境', order: 0 }],
       styleList: [{ path: stylePath, order: 0, byteLength: Buffer.byteLength(draft.styles[stylePath]!, 'utf8') }],
       entry: { entryId, entry: draft.entries[entryId] }, style: { path: stylePath, content: draft.styles[stylePath] },
     });

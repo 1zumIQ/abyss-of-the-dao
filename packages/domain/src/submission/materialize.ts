@@ -7,7 +7,7 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import * as Effect from 'effect/Effect';
 import { workshopEntryArchivePath } from '@daoyuan/domain/entry-content/facts';
-import type { WorkshopDraftEntry, WorkshopEntryContentVersion } from '@daoyuan/domain/entry-content';
+import type { WorkshopDraftAddedEntry, WorkshopEntryContentVersion } from '@daoyuan/domain/entry-content';
 import { createDymodPayloadSizeCheck } from '@daoyuan/domain/dymod/payload-limits';
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import { z } from 'zod';
@@ -45,7 +45,7 @@ function admitResourceEntries(): NonNullable<Parameters<typeof materializeWorksh
   const checkFile = createDymodPayloadSizeCheck();
   return (entryId, entry) => checkFile(
     workshopEntryArchivePath(entry.type, entryId),
-    canonicalJsonByteLength(submissionReleasedEntry(entry as WorkshopDraftEntry).content),
+    canonicalJsonByteLength(submissionReleasedEntry(entry as WorkshopDraftAddedEntry).content),
   );
 }
 

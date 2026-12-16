@@ -2,7 +2,7 @@ import 'server-only';
 
 import {
   cardManifestAdministrationResponseCodec,
-  type CardManifestAdministrationViewV1,
+  type CardManifestAdministrationView,
 } from '@daoyuan/workshop-administration/domain';
 import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import {
@@ -35,7 +35,7 @@ type WorkshopCardManifestAdminHandlerDependencies = Readonly<{
   ) => Promise<void>;
   readView: (
     coreVersion?: string,
-  ) => Promise<CardManifestAdministrationViewV1 | null>;
+  ) => Promise<CardManifestAdministrationView | null>;
 }>;
 
 function readCoreVersion(request: Request): string | undefined | null {

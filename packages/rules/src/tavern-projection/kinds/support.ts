@@ -1,3 +1,5 @@
+import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
+
 export type WorkshopDymodTavernIncompatibilityCode =
   | 'worldbook_primary_keywords_out_of_range'
   | 'worldbook_secondary_keywords_out_of_range'
@@ -40,4 +42,26 @@ export function sourceListPath(
   return typeof index === 'number'
     ? [sourceField, String(index)]
     : [sourceField];
+}
+
+/**
+ * A Tavern value that no Entry Content projects to: an inverse projection
+ * never returns content whose forward projection differs from its input.
+ */
+export class WorkshopTavernOriginalUnrepresentableError extends TypeError {
+  constructor(readonly tavernKind: 'worldbook' | 'regex', options?: ErrorOptions) {
+    super(`Tavern ${tavernKind} cannot be represented as Workshop Entry Content`, options);
+    this.name = 'WorkshopTavernOriginalUnrepresentableError';
+  }
+}
+
+/** Requires the forward projection of restored content to equal the Tavern value it was restored from. */
+export function assertSameTavernProjection(
+  tavernKind: 'worldbook' | 'regex',
+  projected: unknown,
+  expected: unknown,
+): void {
+  if (projected === null || !canonicalJsonEquals(projected, expected)) {
+    throw new WorkshopTavernOriginalUnrepresentableError(tavernKind);
+  }
 }

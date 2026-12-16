@@ -1,8 +1,8 @@
 import {
   parseWorkshopManagedEntryMarkerV1,
   type WorkshopTavernObservedRegexV1,
+  type WorkshopTavernSnapshot,
   type WorkshopTavernSnapshotKnownNoticeV1,
-  type WorkshopTavernSnapshotV4,
   type WorkshopTavernOwnershipEvidence,
 } from '@daoyuan/domain/tavern';
 
@@ -20,12 +20,10 @@ import type {
 } from '../adapters';
 import {
   inspectWorkshopTavernEntryIdentity,
-  inspectWorkshopTavernComponentSelectionEntry,
   toWorkshopTavernInstallationSummary,
   type WorkshopTavernCharacterBindingV1,
   type WorkshopTavernHostWorldbookEntry,
   type WorkshopTavernInstallationLedger,
-  type WorkshopTavernComponentSelection,
 } from '../domain';
 import type { WorkshopRuntimeEntity } from '../runtime/content';
 import { thrownAsFailure } from '../shared/host-effect';
@@ -47,7 +45,6 @@ type ManagedWorldbook = Readonly<{
   bound: boolean;
   binding: WorkshopTavernCharacterBindingV1;
   ledger: WorkshopTavernInstallationLedger;
-  componentSelection: WorkshopTavernComponentSelection | null;
   bindingEntry: WorkshopTavernHostWorldbookEntry;
   ledgerEntry: WorkshopTavernHostWorldbookEntry;
 }>;
@@ -76,7 +73,7 @@ export type CaptureRecord = Readonly<{
   characterRegexCapture: WorkshopTavernCharacterRegexCapture;
   /** Null when the host cannot read and install Tavern Helper scripts. */
   characterScriptCapture: WorkshopTavernCharacterScriptCapture | null;
-  snapshot: WorkshopTavernSnapshotV4;
+  snapshot: WorkshopTavernSnapshot;
   characterId: string;
   installationId: string;
   expectedRevision: number;
@@ -88,7 +85,7 @@ export type CaptureRecord = Readonly<{
 
 function observedWorldbookEntry(
   entry: WorkshopTavernHostWorldbookEntry,
-): WorkshopTavernSnapshotV4['worldbookEntries'][number]['entry'] {
+): WorkshopTavernSnapshot['worldbookEntries'][number]['entry'] {
   const observed = { ...entry };
   delete observed.extra;
   return observed;
@@ -168,32 +165,15 @@ export function inspectManagedWorldbook(
     const decodedBindings = controls.bindings;
     const decodedLedgers = controls.ledgers;
 
-    const componentSelection = inspectWorkshopTavernComponentSelectionEntry(
-      decodedLedgers[0].entry,
-    );
-    if (componentSelection.status === 'invalid') {
-      diagnostics.push({ code: 'component-selection-invalid' });
-    }
-    let selected = componentSelection.status === 'valid' ? componentSelection.data : null;
+    // A selection sidecar an earlier runtime left on the Ledger entry is not
+    // read: the card is one core, and only the native switches are state.
     const ledger = decodedLedgers[0].data;
-    if (selected !== null && selected.installationId !== ledger.installationId) {
-      diagnostics.push({ code: 'installation-drift' });
-    } else if (selected !== null && (
-      selected.revision !== ledger.revision || selected.planHash !== ledger.planHash
-    )) {
-      // The ledger still owns the installation. Rebuild its stale preferences
-      // from live switches, keeping the raw old value in the write precondition.
-      diagnostics.push({ code: 'component-selection-reset' });
-      selected = null;
-    }
-
     candidateEvidence.push(evidence);
     ownershipCandidates.push({
       name: worldbook.name,
       bound,
       binding: decodedBindings[0].data,
       ledger,
-      componentSelection: selected,
       bindingEntry: decodedBindings[0].entry,
       ledgerEntry: decodedLedgers[0].entry,
     });
@@ -210,9 +190,7 @@ export function inspectManagedWorldbook(
     managed: ownershipCandidates.length === 1 ? ownershipCandidates[0] : null,
     diagnostics,
     ownershipBlocked,
-    writeBlocked: ownershipBlocked || diagnostics.some(({ code }) => (
-      code === 'component-selection-invalid' || code === 'installation-drift'
-    )),
+    writeBlocked: ownershipBlocked,
   };
 }
 
@@ -678,14 +656,14 @@ type SnapshotProjectionState = Pick<CapturedWorkshopTavernState,
 
 export function createSnapshotProjection(
   state: SnapshotProjectionState,
-  managed: Pick<ManagedWorldbook, 'name' | 'ledger' | 'componentSelection'> | null,
+  managed: Pick<ManagedWorldbook, 'name' | 'ledger'> | null,
   inventory: ReturnType<typeof inventoryMaps> | null,
   snapshotId: string,
   sources: Map<string, Source>,
   createOpaqueId: () => string,
-  diagnostics: readonly WorkshopTavernSnapshotV4['diagnostics'][number][],
-): WorkshopTavernSnapshotV4 {
-  const worldbookEntries: WorkshopTavernSnapshotV4['worldbookEntries'][number][] = [];
+  diagnostics: readonly WorkshopTavernSnapshot['diagnostics'][number][],
+): WorkshopTavernSnapshot {
+  const worldbookEntries: WorkshopTavernSnapshot['worldbookEntries'][number][] = [];
   const primary = state.bindings.primary
     ? findWorldbook(state, state.bindings.primary)
     : undefined;
@@ -758,7 +736,6 @@ export function createSnapshotProjection(
     installation: managed
       ? toWorkshopTavernInstallationSummary(managed.ledger)
       : null,
-    componentSelection: managed?.componentSelection ?? null,
     worldbookEntries,
     regexes,
     scripts,

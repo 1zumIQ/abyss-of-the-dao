@@ -36,7 +36,7 @@ const resolvedPreview: Preview = {
     status: 'resolved',
     dependencyPath: [],
     dependencyDeclarations: [],
-    loadOrder: [{ id: 'mod:example.fixture', kind: 'package' }],
+    loadOrder: [{ id: 'daoyuan.core', kind: 'core' }, { id: 'mod:example.fixture', kind: 'package' }],
   }],
 };
 
@@ -103,6 +103,37 @@ describe('RelationsPreview', () => {
 
     expect(await screen.findByText(translate(messages, locale, 'DEPENDENCY_RANGE_UNSATISFIED', declaration))).toBeInTheDocument();
     expect(screen.queryByText('Private internal English resolver diagnostic')).not.toBeInTheDocument();
+  });
+
+  it.each(['en', 'zh'] as const)('names the release and retired components of an ineligible release in %s', async (locale: Locale) => {
+    server.responses = [{
+      revision: 1, resolvable: false, compatibleCoreVersions: [], attempts: [{
+        coreVersion: '5.6.0', status: 'failed', issues: [{
+          code: 'RELEASE_INELIGIBLE', message: 'Private internal English resolver diagnostic',
+          decisionTrail: [], dependencyPath: [], packageId: 'mod:pub.legacy', version: '1.2.0',
+          componentIds: ['daoyuan.realm.immortal', 'daoyuan.regex.core.mvu.statusbar'],
+        }],
+      }],
+    }];
+    act(() => { setClientLocale(locale); });
+    renderPreview(1);
+
+    expect(await screen.findByText(translate(messages, locale, 'RELEASE_INELIGIBLE', {
+      packageId: 'mod:pub.legacy',
+      version: '1.2.0',
+      components: 'daoyuan.realm.immortal · daoyuan.regex.core.mvu.statusbar',
+    }))).toBeInTheDocument();
+    expect(screen.queryByText('Private internal English resolver diagnostic')).not.toBeInTheDocument();
+  });
+
+  it('labels the core and package nodes of the execution order', async () => {
+    renderPreview(1);
+    await screen.findByText(t('relationspreview.checksPassed'));
+    fireEvent.click(screen.getByText(t('resolvedattemptdetails.dependencyCheckDetails')));
+
+    const core = screen.getByText('daoyuan.core', { selector: 'code' }).closest('li')!;
+    expect(core).toHaveTextContent(t('resolvedattemptdetails.core'));
+    expect(screen.getByText('mod:example.fixture').closest('li')).toHaveTextContent(t('resolvedattemptdetails.work'));
   });
 
   it('shows the checking state on the badge while results revalidate', async () => {

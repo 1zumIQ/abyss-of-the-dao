@@ -262,10 +262,16 @@ type WorkshopLocalPreviewEntryContentDetailV1 = Extract<
   { kind: 'package-entry-content' }
 >['detail'];
 
+/** The graph node kinds whose detail the Worker builds: the card's core and packages. */
+type WorkshopLocalPreviewDetailNodeKind = Extract<
+  WorkshopLocalPreviewDetailRequest,
+  { kind: 'node' }
+>['nodeKind'];
+
 type LocalPreviewDetailExpectation =
   | Readonly<{
     kind: 'node';
-    nodeKind: 'component' | 'package';
+    nodeKind: WorkshopLocalPreviewDetailNodeKind;
     ownerId: string;
   }>
   | Readonly<{
@@ -377,10 +383,7 @@ function shouldReconcileAfterImport(
     state.projection.capabilities.repair
     && state.projection.graph.verdict.status === 'verdict'
   )
-    || state.projection.packages.some(({ intent }) => intent !== null)
-    || state.projection.graph.verdict.diagnosticCodes.includes(
-      'CARD_COMPONENT_SELECTION_RESET',
-    );
+    || state.projection.packages.some(({ intent }) => intent !== null);
 }
 
 function cardReadFailure(
@@ -786,12 +789,6 @@ export class WorkshopPreviewSession {
     return this.#afterStart(() => this.#resolveProposal({ kind: 'set-package-intents', intents }));
   }
 
-  selectComponent(
-    componentId: string,
-  ): Promise<WorkshopPreviewWorkerViewState> {
-    return this.#afterStart(() => this.#resolveProposal({ kind: 'select-component', componentId }));
-  }
-
   undo(): Promise<WorkshopPreviewWorkerViewState> {
     return this.#afterStart(() => this.#dispatch({ kind: 'undo' }));
   }
@@ -824,6 +821,19 @@ export class WorkshopPreviewSession {
       packageId,
       version,
       operation,
+    }));
+  }
+
+  /**
+   * Restores in-place replacement targets whose captured content differs from
+   * their expected content. A local edit only: it never runs the resolver.
+   */
+  restoreReplacementTargets(
+    targets: readonly Readonly<{ packageId: string; entryId: string }>[],
+  ): Promise<WorkshopPreviewWorkerViewState> {
+    return this.#afterStart(() => this.#dispatch({
+      kind: 'restore-replacement-targets',
+      targets: targets.map(({ packageId, entryId }) => ({ packageId, entryId })),
     }));
   }
 
@@ -885,7 +895,7 @@ export class WorkshopPreviewSession {
 
   loadLocalPreviewNodeDetail(
     input: Readonly<{
-      nodeKind: 'component' | 'package';
+      nodeKind: WorkshopLocalPreviewDetailNodeKind;
       ownerId: string;
     }>,
     options: WorkshopLocalPreviewDetailRequestOptions = {},
@@ -939,7 +949,6 @@ export class WorkshopPreviewSession {
       kind:
         | 'set-package-intent'
         | 'set-package-intents'
-        | 'select-component'
         | 'apply-direct-switch'
         | 'repair';
     }>,
@@ -1297,7 +1306,6 @@ export class WorkshopPreviewSession {
       kind:
         | 'set-package-intent'
         | 'set-package-intents'
-        | 'select-component'
         | 'apply-direct-switch'
         | 'repair';
     }>,

@@ -34,6 +34,12 @@ import { getEditorShell } from '../api/editor-shell';
 import { getOpeningPresets, saveOpeningPresets } from '../api/opening-presets';
 import { getReadmeSection } from '../api/readme';
 import {
+  createReplacement,
+  getReplacementOriginal,
+  listReplacementTargets,
+  updateReplacement,
+} from '../api/replacements';
+import {
   getDraftResolutionPreview,
   getRelationsSection,
   saveRelationsSection,
@@ -90,6 +96,10 @@ const defaultWorkshopDraftToolApi: WorkshopDraftToolApi = {
   convertEntry,
   deleteEntry,
   reorderEntries,
+  getReplacementOriginal,
+  listReplacementTargets,
+  createReplacement,
+  updateReplacement,
   renameAsset,
   deleteAsset,
   deleteCover,

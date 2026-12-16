@@ -38,6 +38,8 @@ type WorkshopTavernApplyRequestState = Readonly<{
   proposal: ProposalPlanInput['proposal'] | null;
   evidenceClosure: PlanInput['evidenceClosure'];
   packageContent: ProposalPlanInput['packageContent'];
+  /** What the Worker derived about in-place replacements after the last commit. */
+  replacements: PlanInput['replacements'];
   /** Projected only once the request is known to target the current snapshot. */
   createProjection(): LocalPreviewProjectionV1;
 }>;
@@ -101,6 +103,7 @@ export function respondToTavernApplyRequest(
         recognition,
         evidenceClosure: state.evidenceClosure,
         removePackageIds: capability.removePackageIds,
+        replacements: state.replacements,
       });
     } else {
       const input = proposalPlanInput(state);
@@ -179,7 +182,7 @@ type WorkshopTavernApplyPreflightState = Omit<
 >;
 
 function proposalPlanInput(state: WorkshopTavernApplyPreflightState): ProposalPlanInput | null {
-  const { registry, snapshot, recognition, binding, proposal, evidenceClosure, packageContent } = state;
+  const { registry, snapshot, recognition, binding, proposal, evidenceClosure, packageContent, replacements } = state;
   if (
     registry === null
     || snapshot?.format !== 'workshop-tavern-snapshot'
@@ -200,6 +203,7 @@ function proposalPlanInput(state: WorkshopTavernApplyPreflightState): ProposalPl
     proposal,
     evidenceClosure,
     packageContent,
+    replacements,
   };
 }
 
@@ -213,6 +217,7 @@ function proposalPlanDependencies(input: ProposalPlanInput): readonly unknown[] 
     input.binding,
     input.proposal,
     input.evidenceClosure,
+    input.replacements,
     // The runtime updates this map in place. Its values are immutable.
     ...[...input.packageContent].flat(),
   ];

@@ -35,7 +35,7 @@ import {
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
 } from '@daoyuan/domain/registry/snapshot-limits';
 
-export const RegistryIndexSchemaVersion = 6 as const;
+export const RegistryIndexSchemaVersion = 7 as const;
 export const ReleaseDocumentSchemaVersion = 4 as const;
 
 /**

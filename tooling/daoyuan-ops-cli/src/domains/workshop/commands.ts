@@ -15,6 +15,7 @@ import {
   workshopDraftSubmitContract,
   workshopDraftUpdateContract,
   workshopDraftResetContract,
+  workshopDlcCharacterPoolContract,
 } from './contract';
 
 export const workshopCommands: readonly CommandDefinition[] = [
@@ -37,4 +38,5 @@ export const workshopCommands: readonly CommandDefinition[] = [
   command(['workshop', 'draft', 'entry', 'convert'], workshopDraftEntryConvertContract),
   command(['workshop', 'draft', 'validate'], workshopDraftValidateContract),
   command(['workshop', 'draft', 'submit'], workshopDraftSubmitContract),
+  command(['workshop', 'dlc', 'character-pool'], workshopDlcCharacterPoolContract),
 ];

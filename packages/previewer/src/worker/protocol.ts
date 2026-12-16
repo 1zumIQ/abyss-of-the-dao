@@ -1,4 +1,7 @@
-import { workshopTavernSnapshotSchemaV4 } from '@daoyuan/domain/tavern';
+import {
+  WORKSHOP_TAVERN_PROTOCOL_LIMITS,
+  workshopTavernSnapshotSchemaV4,
+} from '@daoyuan/domain/tavern';
 import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
 import { z } from 'zod';
 import {
@@ -159,11 +162,6 @@ const workshopPreviewWorkerBaseRequestSchema = z.discriminatedUnion(
     }),
     z.object({
       ...actionMetadataShape,
-      kind: z.literal('select-component'),
-      componentId: z.string().min(1).max(160).regex(/^daoyuan\.[^\s:]+$/u),
-    }),
-    z.object({
-      ...actionMetadataShape,
       kind: z.literal('undo'),
     }),
     z.object({
@@ -182,6 +180,11 @@ const workshopPreviewWorkerBaseRequestSchema = z.discriminatedUnion(
     }),
   ],
 );
+
+const replacementTargetSchema = z.strictObject({
+  packageId: z.string().min(1).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.identifier),
+  entryId: z.string().min(1).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.identifier),
+});
 
 const packageContentActionSchema = z.discriminatedUnion('kind', [
   z.object({
@@ -219,6 +222,20 @@ const workshopPreviewWorkerLocalActionRequestSchema = z.union([
       packageId: localPreviewPackageContentEntrySelectionSchemaV1.shape.packageId,
       version: localPreviewPackageContentEntrySelectionSchemaV1.shape.version,
       operation: packageContentActionSchema,
+    }),
+    // Restores entries patched in place to the content their providers
+    // expect, overwriting local edits on the next apply. Kept as an undoable
+    // intent; only a proposed target whose observed content differs counts.
+    z.object({
+      ...actionMetadataShape,
+      kind: z.literal('restore-replacement-targets'),
+      targets: z.array(replacementTargetSchema)
+        .min(1)
+        .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries)
+        .refine((targets) => (
+          new Set(targets.map(({ packageId, entryId }) => `${packageId}\u0000${entryId}`)).size
+            === targets.length
+        ), 'Replacement targets must be unique'),
     }),
   ]),
 ]);

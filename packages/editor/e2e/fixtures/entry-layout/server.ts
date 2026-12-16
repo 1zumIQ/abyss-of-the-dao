@@ -1,4 +1,5 @@
 import { createServer } from 'node:http';
+import { workshopAuthoringEntryReadModelCodec, workshopAuthoringEntrySourceCodec } from '@daoyuan/editor/authoring/domain';
 
 import { createEntryLayoutReadModels, type EntryLayoutFixtureMode } from './read-models';
 
@@ -17,11 +18,11 @@ export async function startEntryLayoutFixture(
   const entryReads = new Map<string, string>([
     ...models.map((model) => [
       `/workshop/api/drafts/${draftId}/entries/${model.entryId}`,
-      JSON.stringify({ schemaVersion: 3, data: model }),
+      JSON.stringify(workshopAuthoringEntryReadModelCodec.encode(model)),
     ] as const),
     ...sources.map((source) => [
       `/workshop/api/drafts/${draftId}/entries/${source.entryId}/source`,
-      JSON.stringify({ schemaVersion: 1, data: source }),
+      JSON.stringify(workshopAuthoringEntrySourceCodec.encode(source)),
     ] as const),
   ]);
   const spa = await startStaticReactSpa({

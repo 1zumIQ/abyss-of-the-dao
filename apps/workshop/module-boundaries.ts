@@ -62,6 +62,8 @@ export default {
       additionalEntryFiles: ['apps/workshop/src/platform/cleanup/reconciliation.ts'],
     },
     { id: 'workshop.access', entryFile: 'apps/workshop/src/platform/access/policy.ts', runtimeKind: 'server', additionalEntryFiles: ['apps/workshop/src/platform/access/proxy.ts'] },
+    // The originals that entry replacements patch, for authoring, validation, Review and Script Review.
+    { id: 'workshop.replacements', entryFile: 'apps/workshop/src/platform/replacements/runtime.ts', runtimeKind: 'server' },
     {
       id: 'workshop.validation',
       entryFile: 'apps/workshop/src/platform/validation/workflow-start.ts',

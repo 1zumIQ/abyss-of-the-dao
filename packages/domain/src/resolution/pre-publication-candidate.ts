@@ -7,17 +7,18 @@ import { hasExplicitPrereleaseComparator } from '@daoyuan/domain/mod-content/sem
 import { packageTypeSchemaV1 } from '@daoyuan/domain/mod-content/manifest';
 
 import {
+  coreNodeRefSchema,
   dependencyDeclarationSchemaV1,
   packageNodeRefSchemaV1,
-  componentNodeRefSchemaV1,
-  type ResolverRequestDataV1,
-  resolverIssueSchemaV1,
+  type ResolverRequest,
+  resolverIssueSchema,
   trustedPackageEntryDefinitionsSchema,
   trustedPackageReleaseBaseSchemaV1,
-  type ResolvedResponseDataV1,
+  type ResolvedResponse,
   type TrustedCardManifestV1,
   type TrustedCatalogSnapshotDataV2,
 } from './contracts';
+import { normalizeReleaseRelations } from './historical-relations';
 import { cardCoreVersionSchema } from '@daoyuan/content/versioning/card-identity';
 import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import {
@@ -110,7 +111,7 @@ export type PrePublicationPackageCandidateV1 = z.infer<
 >;
 
 const safeSelectedNodeRefSchemaV1 = z.discriminatedUnion('kind', [
-  componentNodeRefSchemaV1.strict(),
+  coreNodeRefSchema.strict(),
   packageNodeRefSchemaV1.strict(),
 ]);
 
@@ -129,7 +130,7 @@ export const prePublicationCandidateResolutionAttemptSchemaV1 = z.discriminatedU
     z.strictObject({
       coreVersion: cardCoreVersionSchema,
       status: z.literal('failed'),
-      issues: z.array(resolverIssueSchemaV1).min(1),
+      issues: z.array(resolverIssueSchema).min(1),
     }),
   ],
 ).superRefine((attempt, context) => {
@@ -224,7 +225,9 @@ function catalogWithCandidate(
           blobIds: [],
           dependencies: candidate.dependencies,
           conflicts: candidate.conflicts,
-          contentVersion: lowestWorkshopEntryContentVersion(candidate.entries.map(({ kind }) => ({ type: kind }))),
+          contentVersion: lowestWorkshopEntryContentVersion(candidate.entries.map((entry) => (
+            { type: entry.kind, operation: entry.operation }
+          ))),
           entries: candidate.entries,
         }],
       },
@@ -236,23 +239,19 @@ function selectedGraphNodes(
   candidate: PrePublicationPackageCandidateV1,
   packagesById: ReadonlyMap<string, TrustedCatalogSnapshotDataV2['packages'][number]>,
   manifest: TrustedCardManifestV1,
-  response: ResolvedResponseDataV1,
+  response: ResolvedResponse,
 ): readonly SelectedResolutionNode[] {
-  const components = new Map(manifest.components.map((component) => [component.id, component]));
-  const componentNodes = response.components
-    .map((selected): SelectedResolutionNode => {
-      const component = components.get(selected.id);
-      if (!component || selected.effectiveVersion !== manifest.coreVersion) {
-        throw new TypeError('Resolved CardComponent is absent from its trusted manifest');
-      }
-      return {
-        id: component.id,
-        kind: 'component',
-        version: manifest.coreVersion,
-        dependencies: component.dependencies,
-        conflicts: component.conflicts,
-      };
-    });
+  if (response.core.version !== manifest.coreVersion) {
+    throw new TypeError('Resolved core is not the attempted trusted manifest');
+  }
+  // The core is the fixed root and declares no relation of its own.
+  const coreNode: SelectedResolutionNode = {
+    id: response.core.id,
+    kind: 'core',
+    version: manifest.coreVersion,
+    dependencies: [],
+    conflicts: [],
+  };
   const packageNodes = response.packages.map((selected): SelectedResolutionNode => {
     const workshopPackage = packagesById.get(selected.id);
     const release = workshopPackage?.releases.find((candidateRelease) => (
@@ -268,15 +267,16 @@ function selectedGraphNodes(
     ) {
       throw new TypeError('Resolved package is absent from the trusted catalog selection');
     }
+    const relations = normalizeReleaseRelations(release);
     return {
       id: workshopPackage.id,
       kind: workshopPackage.type,
       version: release.version,
-      dependencies: release.dependencies,
-      conflicts: release.conflicts,
+      dependencies: relations.dependencies,
+      conflicts: relations.conflicts,
     };
   });
-  const nodes = [...componentNodes, ...packageNodes];
+  const nodes = [coreNode, ...packageNodes];
   if (!nodes.some(({ id }) => id === candidate.id)) {
     throw new TypeError('Resolved graph omitted the pre-publication candidate');
   }
@@ -297,7 +297,7 @@ function resolvedAttempt(
   candidate: PrePublicationPackageCandidateV1,
   packagesById: ReadonlyMap<string, TrustedCatalogSnapshotDataV2['packages'][number]>,
   manifest: TrustedCardManifestV1,
-  response: ResolvedResponseDataV1,
+  response: ResolvedResponse,
 ): PrePublicationCandidateResolutionAttemptV1 {
   const nodes = selectedGraphNodes(candidate, packagesById, manifest, response);
   const analysis = analyzeSelectedDependencyGraph(nodes);
@@ -340,10 +340,8 @@ export function resolvePrePublicationCandidate(
   const attempts = [...catalog.cardManifests]
     .sort((left, right) => semver.compare(left.coreVersion, right.coreVersion))
     .map((manifest): PrePublicationCandidateResolutionAttemptV1 => {
-      const request: ResolverRequestDataV1 = {
+      const request: ResolverRequest = {
         coreVersion: manifest.coreVersion,
-        retainedComponentIds: [],
-        replaceableComponentPreferences: [],
         packages: [{ id: candidate.id, selection: { kind: 'solve' } }],
         candidateSelections: [],
         excludedPackageIds: [],

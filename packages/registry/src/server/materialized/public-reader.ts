@@ -12,7 +12,7 @@ import {
   publicReleaseEntriesProjectionSchema,
   publicReleaseReadmeSchemaV1,
   publicReleaseReadmeSourceSchemaV1,
-  publicReleaseRelationsProjectionSchemaV1,
+  publicReleaseRelationsProjectionSchema,
   type PackageListQueryV1,
   type PackageListResponseDataV1,
   type PublisherPackageListQueryV1,
@@ -24,9 +24,9 @@ import {
   type PublicReleaseHistoryV1,
   type PublicReleaseReadmeSourceV1,
   type PublicReleaseReadmeV1,
-  type PublicReleaseRelationsV1,
+  type PublicReleaseRelations,
   type RegistryTargetsQueryV1,
-  type RegistryTargetsResponseDataV1,
+  type RegistryTargetsResponseData,
 } from '@daoyuan/registry/domain/contracts';
 import {
   registryReleaseReadmeRawApiPath,
@@ -39,7 +39,12 @@ import {
 import { createReadmePreview } from '@daoyuan/domain/readme-preview';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, workshopEntryKindsAt } from '@daoyuan/domain/entry-content';
-import { WORKSHOP_ENTRY_ORDERING_KEYS } from '@daoyuan/domain/entry-content/facts';
+import {
+  WORKSHOP_ENTRY_ORDERING_KEYS,
+  isWorkshopReplacementEntry,
+  workshopReplacementEntries,
+} from '@daoyuan/domain/entry-content/facts';
+import { normalizeReleaseRelations } from '@daoyuan/domain/resolution/historical-relations';
 
 import * as Effect from 'effect/Effect';
 
@@ -68,7 +73,7 @@ type MaterializedRegistryPublicReader = Readonly<{
   ) => Promise<PublicReleaseReadmeSourceV1>;
   getReleaseEntries: (input: ReleaseInput) => Promise<PublicReleaseEntries>;
   getReleaseAssets: (input: ReleaseInput) => Promise<PublicReleaseAssetsV1>;
-  getReleaseRelations: (input: ReleaseInput) => Promise<PublicReleaseRelationsV1>;
+  getReleaseRelations: (input: ReleaseInput) => Promise<PublicReleaseRelations>;
   getPublisher: (input: PublisherInput) => Promise<PublicPublisherDetailV1>;
   listPublisherPackages: (
     publisherId: string,
@@ -76,7 +81,7 @@ type MaterializedRegistryPublicReader = Readonly<{
   ) => Promise<PackageListResponseDataV1>;
   listTargets: (
     query: RegistryTargetsQueryV1,
-  ) => Promise<RegistryTargetsResponseDataV1>;
+  ) => Promise<RegistryTargetsResponseData>;
 }>;
 
 type MaterializedRegistryPublicReaderOptions = Readonly<{
@@ -95,18 +100,44 @@ function resolveImmutableContentUrl(contentBaseUrl: string, pathname: string): s
 function orderedReleaseEntries(document: ReleaseDocument) {
   const project = (entryId: string, ordinal: number) => {
     const entry = document.entries[entryId];
-    if (entry === undefined) {
+    if (entry === undefined || isWorkshopReplacementEntry(entry)) {
       throw new TypeError('ReleaseDocument ordering references a missing entry');
     }
     return {
       entryId,
       kind: entry.type,
+      operation: 'add' as const,
       ordinal,
       defaultEnabled: entry.defaultEnabled,
     };
   };
-  // Ordinals restart in each signed ordering, in signed inventory order.
-  return WORKSHOP_ENTRY_ORDERING_KEYS.flatMap((key) => document.ordering[key].map(project));
+  // Ordinals restart in each signed ordering, in signed inventory order. A
+  // replacement has no slot: replacements follow by binary entry ID.
+  return [
+    ...WORKSHOP_ENTRY_ORDERING_KEYS.flatMap((key) => document.ordering[key].map(project)),
+    ...workshopReplacementEntries(document.entries).map(([entryId, entry]) => ({
+      entryId,
+      kind: entry.type,
+      operation: 'replace' as const,
+      target: entry.target,
+    })),
+  ];
+}
+
+/**
+ * The node resolution reads one signed dependency as, when it differs from
+ * the declared target: a historical card component reads as the core or the
+ * official character-pool DLC.
+ */
+function interpretedDependencyTargetId(targetId: string, range: string): string | null {
+  const [interpreted] = normalizeReleaseRelations({ dependencies: { [targetId]: range }, conflicts: {} }).dependencies;
+  return interpreted === undefined || interpreted.targetId === targetId ? null : interpreted.targetId;
+}
+
+/** The card components a release's signed conflicts name, by ascending binary ID. */
+function releaseIneligibleComponentIds(conflicts: Readonly<Record<string, string>>): string[] {
+  return [...normalizeReleaseRelations({ dependencies: {}, conflicts }).ineligibleComponentIds]
+    .sort(compareBinaryText);
 }
 
 function orderedReleaseAssets(
@@ -152,6 +183,9 @@ function projectOverview(
       dependencies: release.counts.dependencies,
       conflicts: release.counts.conflicts,
     },
+    // A historical release that conflicts with a card component stays listed
+    // with its signed relations, marked as installable on no card.
+    ineligibleComponentIds: releaseIneligibleComponentIds(document.conflicts),
     hasReadme: document.readme !== null,
     artifact: {
       sha256: release.artifact.sha256,
@@ -220,7 +254,7 @@ function projectAssets(
 
 function projectRelations(
   verified: VerifiedMaterializedReleaseDocumentV1,
-): PublicReleaseRelationsV1 {
+): PublicReleaseRelations {
   const candidates = [
     ...Object.entries(verified.document.dependencies).map(([targetId, range]) => ({
       kind: 'dependency' as const,
@@ -241,16 +275,23 @@ function projectRelations(
   const preview = candidates.slice(0, MAX_PUBLIC_RELEASE_RELATION_PREVIEW_ITEMS);
   const packageId = verified.workshopPackage.packageId;
   const version = verified.release.version;
-  return publicReleaseRelationsProjectionSchemaV1.parse({
+  // Relations stay as signed; a historical card-component dependency also
+  // names the node resolution reads it as.
+  return publicReleaseRelationsProjectionSchema.parse({
     packageId,
     version,
     availability: verified.release.availability,
     dependencies: preview
       .filter(({ kind }) => kind === 'dependency')
-      .map(({ targetId, range }) => ({ targetId, range })),
+      .map(({ targetId, range }) => ({
+        targetId,
+        range,
+        interpretedTargetId: interpretedDependencyTargetId(targetId, range),
+      })),
     conflicts: preview
       .filter(({ kind }) => kind === 'conflict')
-      .map(({ targetId, range }) => ({ targetId, range })),
+      .map(({ targetId, range }) => ({ targetId, range, interpretedTargetId: null })),
+    ineligibleComponentIds: releaseIneligibleComponentIds(verified.document.conflicts),
     truncated: candidates.length > preview.length,
     completeArtifactUrl: verified.release.availability === 'available'
       ? registryArtifactDownloadApiPath(packageId, version)

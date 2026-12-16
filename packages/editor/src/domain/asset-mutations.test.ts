@@ -127,6 +127,7 @@ describe('Workshop Draft asset mutation contracts', () => {
       entries: {
         [entryId]: {
           type: 'character' as const,
+          operation: 'add' as const,
           content: {
             displayName: 'Snow',
             images: [{

@@ -30,10 +30,13 @@ import {
 } from '@daoyuan/domain/dymod/package-tags';
 import { packageIdentitySchemaV1 } from '@daoyuan/domain/mod-content/manifest';
 import {
+  addWorkshopReplacementOwnerIssues,
   byWorkshopEntryContentVersion,
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+  lowerWorkshopEntryOperations,
   lowerWorkshopEntryOrdering,
   normalizeWorkshopEntryOrdering,
+  withWorkshopEntryOperations,
   workshopEntryKindsAt,
   workshopEntryOrderingKeysAt,
   workshopEntryOrderingShapeAt,
@@ -128,7 +131,11 @@ function addReleaseDocumentIssues(
     package: z.infer<typeof packageIdentitySchemaV1>;
     dependencies: Readonly<Record<string, string>>;
     conflicts: Readonly<Record<string, string>>;
-    entries: Readonly<Record<string, Readonly<{ type: WorkshopEntryKind }>>>;
+    entries: Readonly<Record<string, Readonly<{
+      type: WorkshopEntryKind;
+      operation?: 'add' | 'replace';
+      target?: Readonly<{ packageId: string; entryId: string }>;
+    }>>>;
     ordering: Readonly<{ styleOrder: readonly string[] } & Partial<Record<string, readonly string[]>>>;
     styles: Readonly<Record<string, string>>;
     assets: Readonly<Record<string, Readonly<{
@@ -139,18 +146,24 @@ function addReleaseDocumentIssues(
   context: z.RefinementCtx,
   current = false,
 ): void {
+  addWorkshopReplacementOwnerIssues({
+    packageId: document.package.id,
+    dependencies: document.dependencies,
+    entries: document.entries,
+  }, context);
   addRegistryRelationIssues({
     packageId: document.package.id,
     dependencies: document.dependencies,
     conflicts: document.conflicts,
   }, context, [], !current || Object.keys(document.entries).length > 0);
 
-  // Each entry ordering of the document's entry-content version.
+  // Each entry ordering of the document's entry-content version, over its
+  // additions: a replacement has no ordering slot of its own.
   for (const key of workshopEntryOrderingKeysAt(version)) {
     addExactPermutationIssues(
       document.ordering[key] ?? [],
       Object.entries(document.entries)
-        .filter(([, entry]) => workshopEntryOrderingKey(entry.type) === key)
+        .filter(([, entry]) => entry.operation !== 'replace' && workshopEntryOrderingKey(entry.type) === key)
         .map(([entryId]) => entryId),
       ['ordering', key],
       context,
@@ -375,11 +388,14 @@ export function decodeReleaseDocumentVersionedWire(
  * and length checks.
  */
 function normalizeReleaseDocument(document: ReleaseDocumentPersistedWire): ReleaseDocument {
+  // An entry published under a version without operations is an addition.
+  const entries = withWorkshopEntryOperations(document.entries);
   if (document.schemaVersion === 3 || document.schemaVersion === ReleaseDocumentSchemaVersion) {
-    return { ...document, ordering: normalizeWorkshopEntryOrdering(document.ordering) } as ReleaseDocument;
+    return { ...document, entries, ordering: normalizeWorkshopEntryOrdering(document.ordering) } as ReleaseDocument;
   }
   return {
     ...document,
+    entries,
     schemaVersion: 3,
     contentVersion: 1,
     openingPresets: document.schemaVersion === 2 ? document.openingPresets : {},
@@ -387,7 +403,7 @@ function normalizeReleaseDocument(document: ReleaseDocumentPersistedWire): Relea
       ...document.ordering,
       openingPresetOrder: document.schemaVersion === 2 ? document.ordering.openingPresetOrder : [],
     }),
-  };
+  } as ReleaseDocument;
 }
 
 function readBackReleaseDocument(wire: unknown) {
@@ -405,8 +421,14 @@ function readBackReleaseDocument(wire: unknown) {
 const releaseDocumentDownlevelV2: DownlevelVersion<ReleaseDocument, 2, ReleaseDocumentWireV2> = {
   schemaVersion: 2,
   schema: releaseDocumentWireSchemaV2,
-  lower: ({ contentVersion: ignoredContentVersion, ordering, ...document }) => {
-    return { ...document, schemaVersion: 2, ordering: lowerWorkshopEntryOrdering(ordering, 1) };
+  lower: ({ contentVersion: ignoredContentVersion, ordering, entries, ...document }) => {
+    return {
+      ...document,
+      // A document holding a replacement keeps its entries, which v2 then rejects.
+      entries: lowerWorkshopEntryOperations(entries, 1) ?? entries,
+      schemaVersion: 2,
+      ordering: lowerWorkshopEntryOrdering(ordering, 1),
+    };
   },
 };
 
@@ -426,6 +448,7 @@ export function encodeReleaseDocumentWireAt(
     }
     return (schemaVersion === 3 ? releaseDocumentWireSchemaV3 : releaseDocumentWireSchemaV4).parse({
       ...document,
+      entries: lowerWorkshopEntryOperations(document.entries, document.contentVersion) ?? document.entries,
       ordering: lowerWorkshopEntryOrdering(document.ordering, document.contentVersion),
     });
   }

@@ -48,6 +48,8 @@ export interface CardManifestDelta {
   readonly source?: unknown;
   readonly componentOrder?: readonly string[];
   readonly components?: PlainObject;
+  readonly entryGroupOrder?: readonly string[];
+  readonly entryGroups?: PlainObject;
   readonly entryOrder?: readonly string[];
   readonly entries?: PlainObject;
 }
@@ -66,6 +68,14 @@ export function applyManifestDelta(base: unknown, delta: CardManifestDelta): unk
       'id',
       delta.componentOrder,
       delta.components,
+    );
+  }
+  if (delta.entryGroupOrder !== undefined || delta.entryGroups !== undefined) {
+    nextData.entryGroups = applyKeyedList(
+      baseData.entryGroups as readonly PlainObject[],
+      'id',
+      delta.entryGroupOrder,
+      delta.entryGroups,
     );
   }
   if (delta.entryOrder !== undefined || delta.entries !== undefined) {

@@ -4,7 +4,7 @@ import {
   encodeWorkshopTavernSnapshotBytes,
   measureWorkshopTavernSnapshotBytes,
   type WorkshopTavernFailureDiagnostic,
-  type WorkshopTavernSnapshotV4,
+  type WorkshopTavernSnapshot,
 } from '@daoyuan/domain/tavern';
 import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
 import { WorkshopTavernAdapterError } from '../adapters';
@@ -31,13 +31,13 @@ function withSnapshotDiagnostic<Result>(
 }
 
 /** Encode an admitted snapshot at the point where it will be sent. */
-export function encodeAdmittedWorkshopTavernSnapshot(snapshot: WorkshopTavernSnapshotV4): Uint8Array {
+export function encodeAdmittedWorkshopTavernSnapshot(snapshot: WorkshopTavernSnapshot): Uint8Array {
   return withSnapshotDiagnostic('snapshot-encoding', () => encodeWorkshopTavernSnapshotBytes(snapshot));
 }
 
 /** Admit the projected snapshot without allocating wire bytes. */
 export function admitWorkshopTavernSnapshotSize(
-  snapshot: WorkshopTavernSnapshotV4,
+  snapshot: WorkshopTavernSnapshot,
   stage: WorkshopTavernSnapshotAdmissionStage,
 ): void {
   if (countWorkshopTavernSnapshotRecords(snapshot) > WORKSHOP_TAVERN_READ_LIMITS.entries) {

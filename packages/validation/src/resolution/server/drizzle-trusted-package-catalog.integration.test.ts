@@ -125,6 +125,7 @@ function createRelease(input: Readonly<{
     entries: {
       [entryId]: {
         type: 'worldbook',
+        operation: 'add',
         content: { displayName: input.slug, worldbook: worldbook(), images: [] },
       },
     },
@@ -266,6 +267,7 @@ function createRelease(input: Readonly<{
     entries: [{
       entryId,
       kind: 'worldbook',
+      operation: 'add',
       orderGroup: 'worldbook',
       ordinal: 0,
       archivePath,
@@ -412,22 +414,28 @@ async function insertRelease(release: PackageReleasePrivateData): Promise<void> 
     ]);
   }
   for (const entry of release.entries) {
+    const added = entry.operation === 'replace' ? null : entry;
+    const replaced = entry.operation === 'replace' ? entry : null;
     await testDatabase.database.query(`
       insert into workshop_package_release_entries (
         release_id, package_record_id, entry_id, kind, order_group, ordinal,
-        archive_path, default_enabled, content_hash, byte_length
-      ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+        archive_path, default_enabled, content_hash, byte_length,
+        operation, target_owner_id, target_entry_id
+      ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
     `, [
       release.releaseId,
       lineage.packageRecordId,
       entry.entryId.replace(/^entry_/u, ''),
       entry.kind,
-      entry.orderGroup,
-      entry.ordinal,
+      added?.orderGroup ?? null,
+      added?.ordinal ?? null,
       entry.archivePath,
-      entry.defaultEnabled,
+      added?.defaultEnabled ?? null,
       entry.contentHash,
       entry.byteLength,
+      entry.operation,
+      replaced?.target.packageId ?? null,
+      replaced?.target.entryId ?? null,
     ]);
   }
 }
@@ -726,7 +734,7 @@ describe('current trusted catalog identity and reuse', () => {
     const current = await readCatalog(port);
     expect(current.catalogHash).not.toBe(initial.catalogHash);
     expect(current.envelope.data.packages.find(({ id }) => id === packageId('available'))
-      ?.releases[0]?.entries[0]?.defaultEnabled).toBe(false);
+      ?.releases[0]?.entries[0]).toMatchObject({ defaultEnabled: false });
     expect(await readCatalog(port)).toBe(current);
   });
 
@@ -902,7 +910,7 @@ describe('current trusted catalog identity and reuse', () => {
     expect(committed.catalogHash).not.toBe(rolledBackHash);
     expect(committed.catalogHash).not.toBe(initial.catalogHash);
     expect(committed.envelope.data.packages.find(({ id }) => id === packageId('available'))
-      ?.releases[0]?.entries[0]?.defaultEnabled).toBe(true);
+      ?.releases[0]?.entries[0]).toMatchObject({ defaultEnabled: true });
   });
 
   it('isolates database clones that copied the same persisted identity', async () => {
@@ -929,7 +937,7 @@ describe('current trusted catalog identity and reuse', () => {
     }
   });
 
-  it('keeps the old reader valid and requires the forward migration before catalog reuse', async () => {
+  it('requires the forward migrations before the catalog is read or reused', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'workshop-catalog-upgrade-'));
     const previousDatabase = new PGlite();
     try {
@@ -939,13 +947,17 @@ describe('current trusted catalog identity and reuse', () => {
         migrationsSchema: 'drizzle', migrationsTable: '__workshop_migrations',
       });
       const port = createDrizzleWorkshopValidationCatalogPort(testCacheNamespace, catalogEnvironment);
-      const oldReader = createPublishedWorkshopValidationCatalogPort(
+      const uncachedReader = createPublishedWorkshopValidationCatalogPort(
         createDrizzleWorkshopTrustedPackageCatalogReadPort().loadTrustedPackages,
       );
-      const before = await inLoggedTransaction(previousDatabase, [],
-        (transaction) => oldReader.readCurrent(transaction));
+      // The reader needs the release-entry operation columns and the cache
+      // its identity trigger; neither runs before the lineage completes.
       await expect(inLoggedTransaction(previousDatabase, [],
         (transaction) => port.readCurrent(transaction))).rejects.toMatchObject({
+        code: 'CATALOG_SNAPSHOT_FAILED',
+      });
+      await expect(inLoggedTransaction(previousDatabase, [],
+        (transaction) => uncachedReader.readCurrent(transaction))).rejects.toMatchObject({
         code: 'CATALOG_SNAPSHOT_FAILED',
       });
 
@@ -959,21 +971,21 @@ describe('current trusted catalog identity and reuse', () => {
           previousDatabase,
         ));
         // Deployment compatibility rejects the new application until the
-        // trigger-owning contract phase completes; old readers remain valid.
+        // lineage completes.
         expect(createHash('sha256').update(JSON.stringify(partialManifest)).digest('hex'))
           .not.toBe(workshopDatabaseCatalogManifestSha256);
-        expect((await inLoggedTransaction(previousDatabase, [],
-          (transaction) => oldReader.readCurrent(transaction))).catalogHash).toBe(before.catalogHash);
       }
 
       await migrate(drizzle(previousDatabase), {
         migrationsFolder: workshopMigrationsFolder,
         migrationsSchema: 'drizzle', migrationsTable: '__workshop_migrations',
       });
+      const uncached = await inLoggedTransaction(previousDatabase, [],
+        (transaction) => uncachedReader.readCurrent(transaction));
       const current = await inLoggedTransaction(previousDatabase, [],
         (transaction) => port.readCurrent(transaction));
 
-      expect(current.catalogHash).toBe(before.catalogHash);
+      expect(current.catalogHash).toBe(uncached.catalogHash);
       expect(await previousDatabase.query('select revision from workshop_trusted_catalog_identity'))
         .toMatchObject({ rows: [{ revision: 1 }] });
     } finally {

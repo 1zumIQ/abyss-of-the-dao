@@ -35,6 +35,7 @@ import { settleWikiGenerationEntries } from './generation-runs';
 import {
   automaticWikiSelectionRefusal,
   readWikiEntryGenerationSource,
+  wikiDocumentedReleaseEntries,
   wikiEntryContentEquals,
   type WikiGeneratedResultSupersession,
 } from './release-source';
@@ -330,6 +331,7 @@ const initialSource = Effect.fn('wiki-authoring.initial-source')(function* (
     .where(and(
       eq(workshopPackageReleaseEntries.releaseId, releaseId),
       eq(workshopPackageReleaseEntries.entryId, entryId),
+      wikiDocumentedReleaseEntries(),
       isNull(workshopPackageReleases.yankedAt),
     )));
   const kind = entry === undefined ? null : workshopEntryWikiKind(entry.kind);

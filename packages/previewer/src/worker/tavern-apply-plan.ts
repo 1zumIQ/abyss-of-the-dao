@@ -2,29 +2,24 @@ import {
   isWorkshopTavernEntryInventoryContainedV1,
   isWorkshopTavernEntryInventoryExactV1,
   isWorkshopTavernPlanReleaseExactV1,
-  projectWorkshopTavernRegexObservableV1,
-  workshopTavernApplyPlanSchemaV2,
+  workshopTavernApplyPlanSchemaV3,
   workshopTavernPlanReleaseKeyV1,
   workshopTavernReleaseCoordinateKeyV1,
-  type WorkshopTavernCardRegexStateV1,
   type WorkshopTavernPlanReleaseV1,
-  type WorkshopTavernPlanSourcePackageV2,
-  type WorkshopTavernPlanTargetPackageV2,
+  type WorkshopTavernPlanSourcePackageV3,
+  type WorkshopTavernPlanTargetPackageV3,
   type WorkshopTavernReleaseIdentityV1,
 } from '@daoyuan/domain/tavern';
-import {
-  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
-} from '@daoyuan/domain/tavern/character-regex-contract';
 import {
   lowestWorkshopEntryContentVersion,
   type WorkshopEntryContentVersion,
 } from '@daoyuan/domain/entry-content';
 import {
-  isWorkshopInstallableEntry,
+  isWorkshopReplacementEntry,
   workshopReleaseInventoryEntryIds,
-  type WorkshopInstallableEntry,
 } from '@daoyuan/domain/entry-content/facts';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import {
   matchesWorkshopTavernRegistryReleaseV1,
   preservesWorkshopTavernLedgerRegexV1,
@@ -42,10 +37,7 @@ import {
   type InstalledPackageRecognitionV1,
   type InstalledPackageReleaseRecognitionV1,
 } from '@daoyuan/previewer/domain/installed-package-recognition';
-import type {
-  LocalCardManifestBindingV1,
-  LocalRegexImplementationGroupBindingV1,
-} from '@daoyuan/previewer/domain/card-manifest-binding';
+import type { LocalCardManifestBindingV1 } from '@daoyuan/previewer/domain/card-manifest-binding';
 import type {
   LocalPreviewProposalStateV1,
   LocalPreviewProposedPackageV1,
@@ -63,6 +55,10 @@ import {
 import type {
   LocalSnapshotV1,
 } from '@daoyuan/previewer/domain/local-snapshot';
+import {
+  localPreviewInstallableAddedEntryV1,
+  type LocalPreviewInstallableAddedEntryV1,
+} from '@daoyuan/previewer/domain/release-entries';
 import {
   assertRegistryPreviewClosureBudgetUsageV1,
   type RegistryIndex,
@@ -84,6 +80,15 @@ import {
 } from './tavern-apply-evidence';
 
 import {
+  planWorkshopPreviewReplacements,
+  workshopPreviewLedgerReplacements,
+  workshopPreviewProposalReplacementReleases,
+  workshopPreviewReplacementContentKey,
+  workshopPreviewRetainedReleases,
+  type WorkshopPreviewPlannedReplacement,
+  type WorkshopPreviewReplacementPlanInput,
+} from './runtime-replacements';
+import {
   workshopTavernApplyPlanWorkerResponseSchema,
   type WorkshopTavernApplyPlanWorkerResponse,
 } from './tavern-apply-protocol';
@@ -95,6 +100,12 @@ type TavernPlanBaseInput = Readonly<{
   snapshot: LocalSnapshotV1;
   recognition: InstalledPackageRecognitionV1;
   evidenceClosure: HydratedReleaseDocumentClosureV1 | null;
+  /**
+   * The card as owner of built-in targets, the targets to restore and the
+   * expected-content hashes the Worker derived after the last commit. Null
+   * when nothing was derived; a plan that lists a replacement then fails.
+   */
+  replacements?: WorkshopPreviewReplacementPlanInput | null;
 }>;
 
 type WorkshopTavernApplySourceInputV1 = Pick<
@@ -133,25 +144,13 @@ type SignedSourceReleaseEvidence = Readonly<{
   hydrated: HydratedReleaseDocumentV1;
 }>;
 
-type CardRegexImplementation = Readonly<{
-  sourceComponentId: NonNullable<WorkshopTavernCardRegexStateV1['componentId']>;
-  targetComponentId: NonNullable<WorkshopTavernCardRegexStateV1['componentId']>;
-}>;
-
+/** A built-in Regex's native switch: its captured identity never changes. */
 type CardRegexChange = Readonly<{
   sourceId: string;
-  sourceEntryId: string;
-  targetEntryId: string;
-  sourceIdentity: WorkshopTavernCardRegexStateV1['sourceIdentity'];
-  initial: Readonly<{
-    enabled: boolean;
-    content: WorkshopTavernCardRegexStateV1['content'];
-  }>;
-  target: Readonly<{
-    enabled: boolean;
-    content: WorkshopTavernCardRegexStateV1['content'];
-  }>;
-  implementation: CardRegexImplementation | null;
+  entryId: string;
+  sourceIdentity: Readonly<{ id: string; scriptName: string }>;
+  initialEnabled: boolean;
+  targetEnabled: boolean;
 }>;
 
 type PrimaryWorldbookChange = Readonly<{
@@ -274,22 +273,62 @@ function exactRecognizedRelease(
   return candidates[0] ?? null;
 }
 
-type InstallableReleaseEntry = WorkshopInstallableEntry<ReleaseDocument['entries'][string]>;
-
 /**
- * The signed inventory order of the entries the host installs. Entries of
- * other kinds never reach a plan; an ordered ID the document lacks keeps an
- * undefined definition so the caller rejects it.
+ * The signed inventory order of the physical entries the host installs: a
+ * release's additions. Entries of other kinds never reach a plan, and a
+ * replacement owns no physical entry; an ordered ID the document lacks keeps
+ * an undefined definition so the caller rejects it.
  */
 function installableInventory(
   document: ReleaseDocument,
-): readonly (readonly [string, InstallableReleaseEntry | undefined])[] {
-  return workshopReleaseInventoryEntryIds(document.ordering).flatMap((entryId) => {
+): readonly (readonly [string, LocalPreviewInstallableAddedEntryV1 | undefined])[] {
+  return workshopReleaseInventoryEntryIds(document.ordering).flatMap((
+    entryId,
+  ): (readonly [string, LocalPreviewInstallableAddedEntryV1 | undefined])[] => {
     const definition = document.entries[entryId];
-    return definition === undefined || isWorkshopInstallableEntry(definition)
-      ? [[entryId, definition] as const]
-      : [];
+    if (definition === undefined) return [[entryId, undefined]];
+    const added = localPreviewInstallableAddedEntryV1(definition);
+    return added === undefined ? [] : [[entryId, added]];
   });
+}
+
+type PlanPatch = WorkshopTavernPlanTargetPackageV3['patches'][number];
+
+function patchOrder(left: PlanPatch, right: PlanPatch): number {
+  return compareUtf16CodeUnits(left.entryId, right.entryId);
+}
+
+/** The replacements a signed release declares, by binary entry ID. */
+function signedPatches(document: ReleaseDocument): readonly PlanPatch[] {
+  return Object.entries(document.entries).flatMap(([entryId, entry]) => (
+    isWorkshopReplacementEntry(entry)
+      ? [{
+          entryId,
+          kind: entry.type,
+          target: { packageId: entry.target.packageId, entryId: entry.target.entryId },
+        } as PlanPatch]
+      : []
+  )).sort(patchOrder);
+}
+
+/**
+ * The replacements the captured Ledger records for one installed release.
+ * Only the Ledger proves an installed provider: content that matches a
+ * patched body never does.
+ */
+function ledgerPatches(
+  snapshot: LocalSnapshotV1,
+  release: Readonly<{ packageId: string; version: string }>,
+): readonly PlanPatch[] {
+  return workshopPreviewLedgerReplacements(snapshot).flatMap(({ target, kind, declarations }) => (
+    declarations
+      .filter(({ packageId, version }) => packageId === release.packageId && version === release.version)
+      .map(({ entryId }) => ({
+        entryId,
+        kind,
+        target: { packageId: target.packageId, entryId: target.entryId },
+      }) as PlanPatch)
+  )).sort(patchOrder);
 }
 
 /**
@@ -326,10 +365,9 @@ function installedReleaseMetadataIsReusable(
   document: ReleaseDocument,
 ): boolean {
   return installed.entries.every((entry) => {
-    const definition = document.entries[entry.entryId];
+    const definition = localPreviewInstallableAddedEntryV1(document.entries[entry.entryId]);
     if (
       definition === undefined
-      || !isWorkshopInstallableEntry(definition)
       || entry.kind !== definition.type
     ) return false;
     // Only Worldbook and character entries record entity metadata.
@@ -396,248 +434,11 @@ function currentRegexIds(
   return ids;
 }
 
-function hasExactMembers(
-  actual: readonly string[],
-  expected: readonly string[],
-): boolean {
-  return actual.length === expected.length
-    && new Set(actual).size === expected.length
-    && expected.every((entryId) => actual.includes(entryId));
-}
-
-function assertReviewedRegexImplementation(
-  input: TavernProposalPlanInput,
-  group: LocalRegexImplementationGroupBindingV1,
-): void {
-  const reviewed = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT;
-  const definitions = new Map(input.binding.status === 'exact'
-    ? input.binding.manifest.entries.map((entry) => [entry.entryId, entry] as const)
-    : []);
-  const sourceComponent = input.binding.status === 'exact'
-    ? input.binding.manifest.components.find(
-        ({ id }) => id === reviewed.componentIds.legacy,
-      )
-    : undefined;
-  const targetComponent = input.binding.status === 'exact'
-    ? input.binding.manifest.components.find(
-        ({ id }) => id === reviewed.componentIds.workshop,
-      )
-    : undefined;
-  const generatedDefinitions = input.binding.status === 'exact'
-    ? input.binding.manifest.entries.filter(
-        ({ provenance }) => provenance === 'build-generated',
-      )
-    : [];
-  const sourceEntryIds = reviewed.members.map(({ sourceEntryId }) => sourceEntryId);
-  const generatedEntryIds = reviewed.members.map(
-    ({ generatedEntryId }) => generatedEntryId,
-  );
-  const owners = new Map<string, string[]>();
-  if (input.binding.status === 'exact') {
-    for (const component of input.binding.manifest.components) {
-      for (const entryId of component.memberEntryIds) {
-        const entryOwners = owners.get(entryId) ?? [];
-        entryOwners.push(component.id);
-        owners.set(entryId, entryOwners);
-      }
-    }
-  }
-  const valid = group.sourceComponentId === reviewed.componentIds.legacy
-    && group.generatedComponentId === reviewed.componentIds.workshop
-    && (
-      group.observation.kind === 'unavailable'
-      || group.observation.componentId === reviewed.componentIds.legacy
-      || group.observation.componentId === reviewed.componentIds.workshop
-    )
-    && group.members.length === reviewed.members.length
-    && sourceComponent !== undefined
-    && targetComponent !== undefined
-    && hasExactMembers(sourceComponent.memberEntryIds, sourceEntryIds)
-    && hasExactMembers(targetComponent.memberEntryIds, generatedEntryIds)
-    && hasExactMembers(
-      generatedDefinitions.map(({ entryId }) => entryId),
-      generatedEntryIds,
-    )
-    && reviewed.members.every((relation, index) => {
-      const source = definitions.get(relation.sourceEntryId);
-      const generated = definitions.get(relation.generatedEntryId);
-      const member = group.members[index];
-      return source?.provenance === 'source-backed'
-        && source.kind === 'regex'
-        && source.tavernRegex !== undefined
-        && generated?.provenance === 'build-generated'
-        && generated.derivedFromEntryId === relation.sourceEntryId
-        && member?.sourceEntryId === relation.sourceEntryId
-        && member.generatedEntryId === relation.generatedEntryId
-        && owners.get(relation.sourceEntryId)?.length === 1
-        && owners.get(relation.sourceEntryId)?.[0]
-          === reviewed.componentIds.legacy
-        && owners.get(relation.generatedEntryId)?.length === 1
-        && owners.get(relation.generatedEntryId)?.[0]
-          === reviewed.componentIds.workshop;
-    });
-  if (!valid) {
-    throw new TypeError('Workshop Tavern Regex implementation is not reviewed');
-  }
-}
-
-function builtinRegexImplementationChanges(
-  input: TavernProposalPlanInput,
-  installedRegexIds: ReadonlyMap<string, CurrentRegexId>,
-): readonly CardRegexChange[] {
-  if (input.binding.status !== 'exact') {
-    throw new TypeError('Workshop Tavern CardManifest binding is unavailable');
-  }
-  const tavern = input.snapshot.tavern;
-  if (tavern === null) {
-    if ((input.binding.regexImplementationGroups ?? []).length > 0) {
-      throw new TypeError('Workshop Tavern Regex sources are unavailable');
-    }
-    return Object.freeze([]);
-  }
-  const definitions = new Map(input.binding.manifest.entries.map((entry) => (
-    [entry.entryId, entry] as const
-  )));
-  const proposalComponents = new Map(input.proposal.components.map((component) => (
-    [component.id, component] as const
-  )));
-  const packageRegexIds = new Set(
-    [...installedRegexIds.values()].map(({ regexId }) => regexId),
-  );
-  const changes: CardRegexChange[] = [];
-  const groups = input.binding.regexImplementationGroups ?? [];
-
-  for (const group of groups) {
-    const sourceProposal = proposalComponents.get(group.sourceComponentId);
-    const generatedProposal = proposalComponents.get(group.generatedComponentId);
-    if (
-      group.observation.kind === 'unavailable'
-      && sourceProposal === undefined
-      && generatedProposal === undefined
-    ) continue;
-    const selectedTargets = [sourceProposal, generatedProposal].filter((component) => (
-      component !== undefined
-      && component.implementation !== null
-      && component.implementation !== undefined
-      && component.implementation.observation.kind !== 'unavailable'
-    ));
-    if (selectedTargets.length !== 1) {
-      throw new TypeError('Workshop Tavern Regex implementation target is ambiguous');
-    }
-    const targetComponent = selectedTargets[0]!;
-    const currentCarrierId = group.observation.kind === 'unavailable'
-      ? null
-      : group.observation.componentId;
-    const replacingImplementation = currentCarrierId !== targetComponent.id;
-    assertReviewedRegexImplementation(input, group);
-    if (group.observation.kind === 'unavailable' || group.members.length !== 8) {
-      throw new TypeError('Workshop Tavern Regex implementation is not replaceable');
-    }
-
-    const targetUsesSource = targetComponent.id === group.sourceComponentId;
-    const currentUsesSource = currentCarrierId === group.sourceComponentId;
-    const targetEntries = new Map(targetComponent.entries.map((entry) => (
-      [entry.entryId, entry] as const
-    )));
-    const implementation: CardRegexChange['implementation'] =
-      replacingImplementation
-        ? {
-            sourceComponentId: group.observation.componentId as CardRegexImplementation[
-              'sourceComponentId'
-            ],
-            targetComponentId: targetComponent.id as CardRegexImplementation[
-              'targetComponentId'
-            ],
-          }
-        : null;
-    const members = group.members.flatMap((member) => {
-      const sourceDefinition = definitions.get(member.sourceEntryId);
-      const currentEntryId = currentUsesSource
-        ? member.sourceEntryId
-        : member.generatedEntryId;
-      const targetEntryId = targetUsesSource
-        ? member.sourceEntryId
-        : member.generatedEntryId;
-      const targetDefinition = definitions.get(
-        targetEntryId,
-      );
-      const targetEntry = targetEntries.get(targetEntryId);
-      const projection = member.sourceIndex === null
-        ? undefined
-        : input.snapshot.projection.regexes[member.sourceIndex];
-      const source = member.sourceIndex === null
-        ? undefined
-        : tavern.regexSources[member.sourceIndex];
-      if (
-        sourceDefinition?.provenance !== 'source-backed'
-        || sourceDefinition.kind !== 'regex'
-        || sourceDefinition.tavernRegex === undefined
-        || targetDefinition?.kind !== 'regex'
-        || targetDefinition.tavernRegex === undefined
-        || !projection?.locator
-        || !source
-        || member.enabled === null
-        || member.currentContent === null
-        || typeof targetEntry?.enabled !== 'boolean'
-        || projection.locator.sourceId !== sourceDefinition.sourceBinding.sourceId
-        || packageRegexIds.has(projection.locator.sourceId)
-      ) {
-        throw new TypeError('Workshop Tavern Regex replacement member is not exact');
-      }
-      const targetObservable = projectWorkshopTavernRegexObservableV1(
-        targetDefinition.tavernRegex,
-      );
-      if (targetObservable.kind !== 'regex') {
-        throw new TypeError('Workshop Tavern Regex target projection is invalid');
-      }
-      // Every apply that keeps the Workshop implementation upgrades a member
-      // still carrying an earlier reviewed generated body to the Manifest's
-      // current one. User edits and the Legacy implementation keep their bytes.
-      const upgrading = !replacingImplementation
-        && !targetUsesSource
-        && member.contentMatch === 'superseded';
-      if (
-        !replacingImplementation
-        && !upgrading
-        && member.enabled === targetEntry.enabled
-      ) {
-        return [];
-      }
-      return [{
-        sourceId: source.sourceId,
-        sourceEntryId: replacingImplementation ? member.sourceEntryId : currentEntryId,
-        targetEntryId: replacingImplementation ? targetEntryId : currentEntryId,
-        sourceIdentity: {
-          id: projection.locator.sourceId,
-          scriptName: projection.locator.sourceName,
-        },
-        initial: {
-          enabled: member.enabled,
-          content: member.currentContent,
-        },
-        target: {
-          enabled: targetEntry.enabled,
-          content: replacingImplementation || upgrading
-            ? targetObservable.content
-            : member.currentContent,
-        },
-        implementation: upgrading
-          ? {
-              sourceComponentId: targetComponent.id as CardRegexImplementation[
-                'sourceComponentId'
-              ],
-              targetComponentId: targetComponent.id as CardRegexImplementation[
-                'targetComponentId'
-              ],
-            }
-          : implementation,
-      }];
-    });
-    changes.push(...members);
-  }
-  return Object.freeze(changes);
-}
-
+/**
+ * The native switches of built-in entries the proposal changes. The card is
+ * one core: a built-in entry only flips its switch here, and every content
+ * change to it is an in-place replacement.
+ */
 function createBuiltinCardChanges(
   input: TavernProposalPlanInput,
   installedRegexIds: ReadonlyMap<string, CurrentRegexId>,
@@ -646,7 +447,7 @@ function createBuiltinCardChanges(
   builtinScriptChanges: readonly { sourceId: string; initialEnabled: boolean; targetEnabled: boolean }[];
   primarySwitches: readonly PrimaryWorldbookChange[];
 }> {
-  if (input.binding.status !== 'exact') {
+  if (input.binding.status !== 'exact' || input.proposal.core === null) {
     return planFailure('card-recognition-invalid');
   }
   const tavern = input.snapshot.tavern;
@@ -656,9 +457,6 @@ function createBuiltinCardChanges(
   const bindings = new Map(input.binding.entries.map((entry) => (
     [entry.entryId, entry] as const
   )));
-  const proposals = new Map(input.proposal.components.map((component) => (
-    [component.id, component] as const
-  )));
   const installedPhysicalRegexIds = new Set(
     [...installedRegexIds.values()].map(({ regexId }) => regexId),
   );
@@ -666,181 +464,83 @@ function createBuiltinCardChanges(
   const builtinScriptChanges: { sourceId: string; initialEnabled: boolean; targetEnabled: boolean }[] = [];
   const primarySwitches: PrimaryWorldbookChange[] = [];
   const sourceIds = new Set<string>();
-  const availableComponents = new Map(
-    (input.proposal.actual?.availableComponents ?? []).map((component) => (
-      [component.id, component] as const
-    )),
-  );
-  const implementationIds = new Set(
-    (input.binding.regexImplementationGroups ?? []).flatMap((group) => [
-      group.sourceComponentId,
-      group.generatedComponentId,
-    ]),
-  );
 
-  // Logical absence is physically materialized as all-off on every safe
-  // ordinary binding, including members re-enabled by a card upgrade or host
-  // drift after the sidecar was written.
-  for (const component of input.binding.manifest.components) {
-    if (implementationIds.has(component.id)) continue;
-    const proposed = proposals.get(component.id);
-    const available = availableComponents.get(component.id);
-    if (available?.preservable) {
-      const actual = input.proposal.actual?.components.find(candidate => candidate.id === component.id);
-      if (!proposed || !actual || proposed.version !== actual.version
-        || proposed.entries.length !== actual.entries.length
-        || proposed.entries.some(entry => !actual.entries.some(prior => prior.entryId === entry.entryId
-          && prior.kind === entry.kind && (prior.enabled !== null || entry.enabled === null)))) {
-        return planFailure('card-recognition-invalid');
-      }
+  for (const proposed of input.proposal.core.entries) {
+    const entryId = proposed.entryId;
+    const binding = bindings.get(entryId);
+    const targetEnabled = proposed.enabled;
+    if ((binding?.enabled ?? null) === targetEnabled) continue;
+    if (
+      !binding
+      || (binding.status !== 'exact' && binding.status !== 'modified' && binding.status !== 'unverified')
+      || typeof binding.sourceIndex !== 'number'
+      || typeof binding.enabled !== 'boolean'
+      || typeof targetEnabled !== 'boolean'
+    ) {
+      return planFailure('card-recognition-invalid');
     }
-    if (proposed === undefined && available?.addressable === false) {
-      // Never clear a selected owner while an ambiguous member may still run.
-      if (input.proposal.actual?.components.some(({ id }) => id === component.id)) {
-        return planFailure('card-recognition-invalid');
-      }
+    const definition = definitions.get(entryId);
+
+    if (binding.kind === 'script') {
+      const projection = input.snapshot.projection.scripts[binding.sourceIndex];
+      const source = tavern?.scriptSources[binding.sourceIndex];
+      if (!source || source.managed !== null || !projection
+        || definition?.kind !== 'script' || projection.locator.sourceId !== definition.sourceBinding.sourceId
+        || sourceIds.has(source.sourceId)) return planFailure('card-recognition-invalid');
+      sourceIds.add(source.sourceId);
+      builtinScriptChanges.push({ sourceId: source.sourceId, initialEnabled: binding.enabled, targetEnabled });
       continue;
     }
-    if (
-      available === undefined
-      || (!available.addressable && !available.preservable)
-      || proposed?.implementation != null
-    ) {
-      return planFailure('card-recognition-invalid');
-    }
-    const targets = new Map(component.memberEntryIds.map((entryId) => (
-      [
-        entryId,
-        proposed === undefined
-          ? false
-          : proposed.entries.find((entry) => entry.entryId === entryId)?.enabled,
-      ] as const
-    )));
-    if (
-      proposed !== undefined
-      && (
-        proposed.entries.length !== component.memberEntryIds.length
-        || proposed.entries.some(({ entryId }) => (
-          !component.memberEntryIds.includes(entryId)
-        ))
-      )
-    ) {
-      return planFailure('card-recognition-invalid');
-    }
-    for (const entryId of component.memberEntryIds) {
-      const binding = bindings.get(entryId);
-      if (binding?.implementation !== undefined) continue;
-      const targetEnabled = targets.get(entryId);
-      // New catalog members absent from this card have no physical switch.
-      if (proposed === undefined && (!binding || binding.status === 'unmatched'
-        || binding.status === 'unreadable' || binding.status === 'unavailable')) continue;
-      if ((binding?.enabled ?? null) === targetEnabled) continue;
+
+    if (binding.kind === 'regex') {
+      const projection = input.snapshot.projection.regexes[binding.sourceIndex];
+      const source = tavern?.regexSources[binding.sourceIndex];
       if (
-        !binding
-        || (binding.status !== 'exact' && binding.status !== 'modified' && binding.status !== 'unverified')
-        || typeof binding.sourceIndex !== 'number'
-        || typeof binding.enabled !== 'boolean'
-        || typeof targetEnabled !== 'boolean'
-      ) {
-        return planFailure('card-recognition-invalid');
-      }
-
-      if (binding.kind === 'script') {
-        const projection = input.snapshot.projection.scripts[binding.sourceIndex];
-        const source = tavern?.scriptSources[binding.sourceIndex];
-        const definition = definitions.get(entryId);
-        if (!source || source.managed !== null || !projection
-          || definition?.kind !== 'script' || projection.locator.sourceId !== definition.sourceBinding.sourceId
-          || sourceIds.has(source.sourceId)) return planFailure('card-recognition-invalid');
-        sourceIds.add(source.sourceId);
-        builtinScriptChanges.push({ sourceId: source.sourceId, initialEnabled: binding.enabled, targetEnabled });
-        continue;
-      }
-
-      if (binding.kind === 'regex') {
-        const definition = definitions.get(entryId);
-        const projection = input.snapshot.projection.regexes[binding.sourceIndex];
-        const source = tavern?.regexSources[binding.sourceIndex];
-        const observable = projection?.contentIdentity.kind === 'tavern-observable'
-          ? projection.contentIdentity.value
-          : null;
-        if (
-          definition?.provenance !== 'source-backed'
-          || definition.kind !== 'regex'
-          || definition.sourceBinding.sourceType !== 'regex'
-          || !projection?.locator
-          || observable?.kind !== 'regex'
-          || !source
-          || projection.locator.sourceId !== definition.sourceBinding.sourceId
-          || installedPhysicalRegexIds.has(projection.locator.sourceId)
-          || sourceIds.has(source.sourceId)
-        ) {
-          return planFailure('builtin-regex-change-invalid');
-        }
-        sourceIds.add(source.sourceId);
-        builtinRegexChanges.push({
-          sourceId: source.sourceId,
-          sourceEntryId: entryId,
-          targetEntryId: entryId,
-          sourceIdentity: {
-            id: projection.locator.sourceId,
-            scriptName: projection.locator.sourceName,
-          },
-          initial: {
-            enabled: binding.enabled,
-            content: observable.content,
-          },
-          target: {
-            enabled: targetEnabled,
-            content: observable.content,
-          },
-          implementation: null,
-        });
-        continue;
-      }
-
-      const source = tavern?.worldbookSources[binding.sourceIndex];
-      if (
-        !source
-        || source.source !== 'primary'
+        definition?.kind !== 'regex'
+        || definition.sourceBinding.sourceType !== 'regex'
+        || !projection?.locator
+        || !source
+        || projection.locator.sourceId !== definition.sourceBinding.sourceId
+        || installedPhysicalRegexIds.has(projection.locator.sourceId)
         || sourceIds.has(source.sourceId)
       ) {
-        return planFailure('primary-switch-change-invalid');
+        return planFailure('builtin-regex-change-invalid');
       }
       sourceIds.add(source.sourceId);
-      primarySwitches.push({
+      builtinRegexChanges.push({
         sourceId: source.sourceId,
+        entryId,
+        sourceIdentity: {
+          id: projection.locator.sourceId,
+          scriptName: projection.locator.sourceName,
+        },
         initialEnabled: binding.enabled,
         targetEnabled,
       });
+      continue;
     }
+
+    const source = tavern?.worldbookSources[binding.sourceIndex];
+    if (
+      !source
+      || source.source !== 'primary'
+      || sourceIds.has(source.sourceId)
+    ) {
+      return planFailure('primary-switch-change-invalid');
+    }
+    sourceIds.add(source.sourceId);
+    primarySwitches.push({
+      sourceId: source.sourceId,
+      initialEnabled: binding.enabled,
+      targetEnabled,
+    });
   }
 
-  const implementationChanges = withPlanFailureReason(
-    'builtin-regex-change-invalid',
-    () => builtinRegexImplementationChanges(input, installedRegexIds),
-  );
   return Object.freeze({
     builtinScriptChanges: Object.freeze(builtinScriptChanges),
-    builtinRegexChanges: Object.freeze([
-      ...builtinRegexChanges,
-      ...implementationChanges,
-    ]),
+    builtinRegexChanges: Object.freeze(builtinRegexChanges),
     primarySwitches: Object.freeze(primarySwitches),
   });
-}
-
-function capturedComponentSelection(
-  snapshot: LocalSnapshotV1,
-) {
-  const selection = snapshot.tavern?.componentSelection;
-  return selection === null || selection === undefined
-    ? null
-    : {
-        coreVersion: selection.coreVersion,
-        cardManifestHash: selection.cardManifestHash,
-        selectedComponentIds: [...selection.selectedComponentIds],
-      };
 }
 
 function requireAvailableEvidenceRelease(
@@ -879,9 +579,13 @@ function requireAvailableEvidenceRelease(
  */
 function planPackageContentVersion(
   document: ReleaseDocument | undefined,
-  entries: readonly Readonly<{ kind: WorkshopTavernPlanSourcePackageV2['entries'][number]['kind'] }>[],
+  entries: readonly Readonly<{ kind: WorkshopTavernPlanSourcePackageV3['entries'][number]['kind'] }>[],
+  patches: readonly PlanPatch[] = [],
 ): WorkshopEntryContentVersion {
-  return document?.contentVersion ?? lowestWorkshopEntryContentVersion(entries.map(({ kind }) => ({ type: kind })));
+  return document?.contentVersion ?? lowestWorkshopEntryContentVersion([
+    ...entries.map(({ kind }) => ({ type: kind })),
+    ...patches.map(({ kind }) => ({ type: kind, operation: 'replace' as const })),
+  ]);
 }
 
 function hydratedReleaseLookup(
@@ -998,7 +702,7 @@ function sourceEntryEnabled(
   input: WorkshopTavernApplySourceInputV1,
   recognition: InstalledPackageReleaseRecognitionV1,
   entryId: string,
-  kind: WorkshopTavernPlanSourcePackageV2['entries'][number]['kind'],
+  kind: WorkshopTavernPlanSourcePackageV3['entries'][number]['kind'],
 ): boolean {
   const claim = recognition.entries.find((entry) => entry.entryId === entryId);
   const source = claim?.sources[0];
@@ -1040,7 +744,7 @@ function sourceEntryEnabled(
 export function createSourcePackages(
   input: WorkshopTavernApplySourceInputV1,
   evidenceKeys: Set<string>,
-): readonly WorkshopTavernPlanSourcePackageV2[] {
+): readonly WorkshopTavernPlanSourcePackageV3[] {
   if (input.evidenceClosure === null && input.mode === 'proposal') {
     const evidence = workshopTavernUnavailableInputEvidence(input.snapshot, ['release-evidence-closure']);
     throw new WorkshopTavernApplyPlanFailure('source-evidence-unavailable', evidence === undefined ? undefined : { evidence });
@@ -1087,7 +791,7 @@ export function createSourcePackages(
     }
   }
   const documents = hydratedReleaseLookup(input.evidenceClosure);
-  const packages: WorkshopTavernPlanSourcePackageV2[] = [];
+  const packages: WorkshopTavernPlanSourcePackageV3[] = [];
   let observations: LocalPreviewTavernObservationsV1 | undefined;
 
   for (const recognized of input.recognition.releases) {
@@ -1111,7 +815,7 @@ export function createSourcePackages(
     let signedDocument: ReleaseDocument | undefined;
     let inventory: readonly Readonly<{
       entryId: string;
-      kind: WorkshopTavernPlanSourcePackageV2['entries'][number]['kind'];
+      kind: WorkshopTavernPlanSourcePackageV3['entries'][number]['kind'];
     }>[];
     if (exactInstalled !== undefined) {
       release = {
@@ -1267,16 +971,43 @@ export function createSourcePackages(
     }
     signedDocument ??= documents.get(workshopTavernReleaseCoordinateKeyV1(release.packageId, release.version))
       ?.document;
+    // Only a Ledger-recorded release has installed patches.
+    const patches = exactInstalled === undefined ? [] : ledgerPatches(input.snapshot, release);
     // The plan schema checks the kinds against the tag when the plan is built.
     packages.push({
       release,
-      contentVersion: planPackageContentVersion(signedDocument, inventory),
+      contentVersion: planPackageContentVersion(signedDocument, inventory, patches),
       entries: inventory.map(({ entryId, kind }) => ({
         entryId,
         kind,
         enabled: sourceEntryEnabled(input, recognized, entryId, kind),
       })),
-    } as WorkshopTavernPlanSourcePackageV2);
+      patches,
+    } as WorkshopTavernPlanSourcePackageV3);
+  }
+  // A Ledger release that only patches other entries has no physical entry
+  // to recognize; its recorded patches still describe the source.
+  const sourcePackageIds = new Set(packages.map(({ release }) => release.packageId));
+  for (const installed of installation?.packages ?? []) {
+    if (sourcePackageIds.has(installed.packageId) || installed.entries.length > 0) continue;
+    const release = {
+      packageId: installed.packageId,
+      version: installed.version,
+      artifactSha256: installed.artifactSha256,
+      releaseDocumentSha256: installed.releaseDocumentSha256,
+    };
+    const patches = ledgerPatches(input.snapshot, release);
+    if (patches.length === 0) continue;
+    packages.push({
+      release,
+      contentVersion: planPackageContentVersion(
+        documents.get(workshopTavernReleaseCoordinateKeyV1(release.packageId, release.version))?.document,
+        [],
+        patches,
+      ),
+      entries: [],
+      patches,
+    } as unknown as WorkshopTavernPlanSourcePackageV3);
   }
   return Object.freeze(packages);
 }
@@ -1293,7 +1024,7 @@ function createTargetPackage(
   packageContent: LocalPreviewPackageContentStateV1 | undefined,
   installedRegexIds: ReadonlyMap<string, CurrentRegexId>,
   evidenceKeys: Set<string>,
-): WorkshopTavernPlanTargetPackageV2 {
+): WorkshopTavernPlanTargetPackageV3 {
   if (
     proposed.version === null
     || proposed.artifactSha256 === null
@@ -1464,7 +1195,7 @@ function createTargetPackage(
     }
   }
 
-  const entries: WorkshopTavernPlanTargetPackageV2['entries'][number][] = [];
+  const entries: WorkshopTavernPlanTargetPackageV3['entries'][number][] = [];
   for (const [entryId, definition] of orderedEntries) {
     const enabled = enabledByEntryId.get(entryId);
     const intent = intentByEntryId.get(entryId);
@@ -1585,15 +1316,16 @@ function createTargetPackage(
     installationOwnership: proposed.installationOwnership,
     contentVersion: document.contentVersion,
     entries,
-  } as WorkshopTavernPlanTargetPackageV2;
+    patches: signedPatches(document),
+  } as WorkshopTavernPlanTargetPackageV3;
 }
 
 function removalTargetPackages(
   input: TavernRemovalPlanInput,
-  sourcePackages: readonly WorkshopTavernPlanSourcePackageV2[],
+  sourcePackages: readonly WorkshopTavernPlanSourcePackageV3[],
   installedRegexIds: ReadonlyMap<string, CurrentRegexId>,
   evidenceKeys: Set<string>,
-): readonly WorkshopTavernPlanTargetPackageV2[] {
+): readonly WorkshopTavernPlanTargetPackageV3[] {
   const installed = input.snapshot.tavern?.installation?.packages ?? [];
   const installedById = new Map(installed.map((pkg) => (
     [pkg.packageId, pkg] as const
@@ -1612,7 +1344,7 @@ function removalTargetPackages(
   }
   const sourceByPackageId = new Map<
     string,
-    WorkshopTavernPlanSourcePackageV2[]
+    WorkshopTavernPlanSourcePackageV3[]
   >();
   for (const source of sourcePackages) {
     const candidates = sourceByPackageId.get(source.release.packageId) ?? [];
@@ -1684,7 +1416,9 @@ function removalTargetPackages(
           installationOwnership: installedPackage.installationOwnership,
           entries: installedPackage.entries.map(({ entryId }) => ({
             entryId,
-            enabled: enabledByEntryId.get(entryId) ?? hydrated.document.entries[entryId]!.defaultEnabled,
+            enabled: enabledByEntryId.get(entryId)
+              ?? localPreviewInstallableAddedEntryV1(hydrated.document.entries[entryId])?.defaultEnabled
+              ?? null,
           })),
         }, content, installedRegexIds, evidenceKeys);
       }
@@ -1696,32 +1430,117 @@ function removalTargetPackages(
           ...entry,
           body: { mode: 'preserve-current' as const },
         })),
-      } as WorkshopTavernPlanTargetPackageV2;
+        patches: source.patches,
+      } as WorkshopTavernPlanTargetPackageV3;
     }));
 }
 
-function sourceCardRegexState(
-  change: CardRegexChange,
-): WorkshopTavernCardRegexStateV1 {
-  return {
-    sourceId: change.sourceId,
-    entryId: change.sourceEntryId,
-    componentId: change.implementation?.sourceComponentId ?? null,
-    sourceIdentity: change.sourceIdentity,
-    ...change.initial,
-  };
+type PlanReplacementLists = Readonly<{
+  source: WorkshopTavernApplyPlanWorkerResponse['plan']['source']['replacements'];
+  target: WorkshopTavernApplyPlanWorkerResponse['plan']['target']['replacements'];
+  /** Releases whose evidence the host needs to re-derive the target side. */
+  evidenceKeys: ReadonlySet<string>;
+  /** Source providers whose evidence lets the host keep unchanged content, when available. */
+  sourceEvidenceKeys: ReadonlySet<string>;
+}>;
+
+function replacementRejection(
+  target: Readonly<{ packageId: string; entryId: string }> | null,
+  message: string,
+): never {
+  throw new WorkshopTavernApplyPlanFailure('replacement-plan-invalid', {
+    cause: new TypeError(message),
+    ...(target === null ? {} : { subject: { packageId: target.packageId, entryId: target.entryId } }),
+  });
 }
 
-function targetCardRegexState(
-  change: CardRegexChange,
-): WorkshopTavernCardRegexStateV1 {
-  return {
-    sourceId: change.sourceId,
-    entryId: change.targetEntryId,
-    componentId: change.implementation?.targetComponentId ?? null,
-    sourceIdentity: change.sourceIdentity,
-    ...change.target,
-  };
+/**
+ * Keeps every patched entry in step with its final providers. The source is
+ * what the captured Ledger records; the target lists each target with a
+ * provider in the final configuration, each target that loses its last
+ * provider while its owner stays, and each explicit restore, with the hash of
+ * the expected content the host must derive identically before any write.
+ * A target that cannot be merged, or whose original is unavailable, blocks
+ * the plan.
+ */
+function createReplacementLists(
+  input: TavernPlanInput,
+  targetPackages: readonly WorkshopTavernPlanTargetPackageV3[],
+): PlanReplacementLists {
+  const records = workshopPreviewLedgerReplacements(input.snapshot);
+  const releases = input.mode === 'proposal'
+    ? workshopPreviewProposalReplacementReleases(input.proposal, input.evidenceClosure)
+    : workshopPreviewRetainedReleases(input.snapshot, input.evidenceClosure, new Set(input.removePackageIds));
+  const planned = planWorkshopPreviewReplacements({
+    core: input.replacements?.core ?? null,
+    source: records,
+    releases,
+    restores: input.mode === 'proposal' ? input.replacements?.restores ?? new Set() : new Set(),
+  });
+  if (planned.status === 'blocked') {
+    return replacementRejection(planned.target, 'Workshop Tavern in-place replacement cannot be planned');
+  }
+  const hashes = input.replacements?.contentSha256 ?? new Map<string, string>();
+  const targetVersions = new Map(targetPackages.map(({ release }) => [release.packageId, release.version] as const));
+  const evidenceKeys = new Set<string>();
+  const target = planned.replacements.map((replacement: WorkshopPreviewPlannedReplacement) => {
+    const contentSha256 = hashes.get(workshopPreviewReplacementContentKey(replacement));
+    if (contentSha256 === undefined) {
+      return replacementRejection(replacement.target, 'Workshop Tavern replacement content is not verified');
+    }
+    for (const { packageId, version } of replacement.declarations) {
+      evidenceKeys.add(workshopTavernReleaseCoordinateKeyV1(packageId, version));
+    }
+    const ownerVersion = targetVersions.get(replacement.target.packageId);
+    if (ownerVersion !== undefined) {
+      evidenceKeys.add(workshopTavernReleaseCoordinateKeyV1(replacement.target.packageId, ownerVersion));
+    }
+    return {
+      target: { packageId: replacement.target.packageId, entryId: replacement.target.entryId },
+      kind: replacement.kind,
+      ownerVersion: replacement.ownerVersion,
+      declarations: replacement.declarations.map(({ packageId, version, entryId }) => ({ packageId, version, entryId })),
+      contentSha256,
+      write: replacement.write,
+    };
+  });
+  const installedVersions = new Map((input.snapshot.tavern?.installation?.packages ?? []).map(({ packageId, version }) => (
+    [packageId, version] as const
+  )));
+  const sourceEvidenceKeys = new Set<string>();
+  const source = records.map(({ target: entry, kind, ownerVersion: recordedOwnerVersion, declarations }) => {
+    for (const { packageId, version } of declarations) {
+      sourceEvidenceKeys.add(workshopTavernReleaseCoordinateKeyV1(packageId, version));
+    }
+    const ownerVersion = installedVersions.get(entry.packageId);
+    if (ownerVersion !== undefined) {
+      sourceEvidenceKeys.add(workshopTavernReleaseCoordinateKeyV1(entry.packageId, ownerVersion));
+    }
+    return {
+      target: { packageId: entry.packageId, entryId: entry.entryId },
+      kind,
+      // The owner version the Ledger records the content was computed from; the host
+      // recomputes from the new original when the target's differs.
+      ownerVersion: recordedOwnerVersion,
+      declarations: declarations.map(({ packageId, version, entryId }) => ({ packageId, version, entryId })),
+    };
+  });
+  return { source, target, evidenceKeys, sourceEvidenceKeys };
+}
+
+/** Whether a release can be named as evidence: available in the pinned Index, with its document hydrated. */
+function isEvidenceReleaseAvailable(
+  input: Pick<TavernPlanBaseInput, 'index'>,
+  release: WorkshopTavernPlanReleaseV1,
+  hydrated: HydratedReleaseDocumentV1 | undefined,
+): boolean {
+  if (hydrated === undefined) return false;
+  try {
+    requireAvailableEvidenceRelease(input, release);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -1777,7 +1596,6 @@ export function createWorkshopTavernApplyPlanDraft(
       : removalTargetPackages(input, sourcePackages, installedRegexIds, evidenceKeys),
   );
 
-  const sourceSelection = capturedComponentSelection(input.snapshot);
   const cardChanges = input.mode === 'proposal'
     ? createBuiltinCardChanges(input, installedRegexIds)
     : Object.freeze({
@@ -1785,18 +1603,8 @@ export function createWorkshopTavernApplyPlanDraft(
         builtinScriptChanges: Object.freeze([]),
         primarySwitches: Object.freeze([]),
       });
-  const targetSelection = input.mode === 'proposal'
-    ? {
-        coreVersion: input.binding.coreVersion,
-        cardManifestHash: input.binding.cardManifestHash,
-        selectedComponentIds: input.proposal.components
-          .filter(({ implementation, required }) => (
-            implementation == null && !required
-          ))
-          .map(({ id }) => id)
-          .sort(),
-      }
-    : sourceSelection;
+  const replacements = createReplacementLists(input, targetPackages);
+  for (const key of replacements.evidenceKeys) evidenceKeys.add(key);
 
   const releaseByKey = new Map<string, WorkshopTavernPlanReleaseV1>();
   for (const pkg of [...sourcePackages, ...targetPackages]) {
@@ -1819,6 +1627,12 @@ export function createWorkshopTavernApplyPlanDraft(
     releaseByKey.set(key, pkg.release);
   }
   const documents = hydratedReleaseLookup(input.evidenceClosure);
+  for (const key of replacements.sourceEvidenceKeys) {
+    const release = releaseByKey.get(key);
+    if (release !== undefined && isEvidenceReleaseAvailable(input, release, documents.get(key))) {
+      evidenceKeys.add(key);
+    }
+  }
   const releaseDocuments: Array<TavernLogicalApplyPlan['releaseDocuments'][number]> = [];
   for (const key of [...evidenceKeys].sort()) {
     const release = releaseByKey.get(key);
@@ -1842,7 +1656,7 @@ export function createWorkshopTavernApplyPlanDraft(
   }
 
   const plan = withPlanFailureReason('plan-contract-invalid', () => (
-    workshopTavernApplyPlanSchemaV2.parse({
+    workshopTavernApplyPlanSchemaV3.parse({
       kind: 'source-target',
       snapshotId: input.snapshotId,
       registry: {
@@ -1852,28 +1666,40 @@ export function createWorkshopTavernApplyPlanDraft(
       },
       evidence: releaseDocuments.map(({ release }) => release),
       source: {
-        componentSelection: sourceSelection,
         packages: sourcePackages,
-        ...(cardChanges.builtinScriptChanges.length ? { cardScripts: cardChanges.builtinScriptChanges.map((change) => ({ sourceId: change.sourceId, enabled: change.initialEnabled })) } : {}),
-        cardRegexes: cardChanges.builtinRegexChanges.map(
-          sourceCardRegexState,
-        ),
+        cardRegexes: cardChanges.builtinRegexChanges.map((change) => ({
+          sourceId: change.sourceId,
+          entryId: change.entryId,
+          sourceIdentity: change.sourceIdentity,
+          enabled: change.initialEnabled,
+        })),
         primaryWorldbooks: cardChanges.primarySwitches.map((change) => ({
           sourceId: change.sourceId,
           enabled: change.initialEnabled,
         })),
+        cardScripts: cardChanges.builtinScriptChanges.map((change) => ({
+          sourceId: change.sourceId,
+          enabled: change.initialEnabled,
+        })),
+        replacements: replacements.source,
       },
       target: {
-        componentSelection: targetSelection,
         packages: targetPackages,
-        ...(cardChanges.builtinScriptChanges.length ? { cardScripts: cardChanges.builtinScriptChanges.map((change) => ({ sourceId: change.sourceId, enabled: change.targetEnabled })) } : {}),
-        cardRegexes: cardChanges.builtinRegexChanges.map(
-          targetCardRegexState,
-        ),
+        cardRegexes: cardChanges.builtinRegexChanges.map((change) => ({
+          sourceId: change.sourceId,
+          entryId: change.entryId,
+          sourceIdentity: change.sourceIdentity,
+          enabled: change.targetEnabled,
+        })),
         primaryWorldbooks: cardChanges.primarySwitches.map((change) => ({
           sourceId: change.sourceId,
           enabled: change.targetEnabled,
         })),
+        cardScripts: cardChanges.builtinScriptChanges.map((change) => ({
+          sourceId: change.sourceId,
+          enabled: change.targetEnabled,
+        })),
+        replacements: replacements.target,
       },
     })
   ));

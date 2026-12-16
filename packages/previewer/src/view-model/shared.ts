@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
+import { DAOYUAN_CORE_ID } from '@daoyuan/domain/card-manifest';
 
 import { deepFreezeLocalPreviewValue } from '@daoyuan/previewer/domain/actual-state';
 import {
@@ -6,7 +8,24 @@ import {
   type VerifiedPinnedRegistryIndexV1,
 } from '@daoyuan/previewer/domain/pinned-registry';
 
-export type LocalPreviewViewModelNodeKindV1 = 'component' | 'package';
+/** The owner ID of the card's one core, which owns every built-in entry. */
+export const LOCAL_PREVIEW_CORE_OWNER_ID = DAOYUAN_CORE_ID;
+
+/** The card's one core, `daoyuan.core`, and the installed packages. */
+export type LocalPreviewViewModelNodeKindV1 = 'core' | 'package';
+
+/**
+ * What a relation can name: a node, or the card component a release
+ * published before the single core conflicts with. A component is never a
+ * node; it only appears as the missing target of such a conflict.
+ */
+export type LocalPreviewViewModelRelationTargetKindV1 = LocalPreviewViewModelNodeKindV1 | 'component';
+
+/** The node kind of a resolution or relation ID: the core, a package, or a historical component. */
+export function localPreviewViewModelRelationTargetKind(id: string): LocalPreviewViewModelRelationTargetKindV1 {
+  if (id === DAOYUAN_CORE_ID) return 'core';
+  return workshopPackageTypeOf(id) !== undefined ? 'package' : 'component';
+}
 
 export function compareViewModelText(left: string, right: string): number {
   if (left < right) return -1;
@@ -15,7 +34,7 @@ export function compareViewModelText(left: string, right: string): number {
 }
 
 export function localPreviewViewModelNodeId(
-  kind: LocalPreviewViewModelNodeKindV1,
+  kind: LocalPreviewViewModelRelationTargetKindV1,
   id: string,
 ): string {
   return `${kind}:${id}`;
@@ -30,6 +49,8 @@ export function localPreviewViewModelNodeKey(
 
 export const localPreviewViewModelNodeLabelSchemaV1 = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('named'), name: z.string().min(1).max(512) }),
+  // The card's core: the UI names it in the active locale.
+  z.object({ kind: z.literal('core') }),
   z.object({
     kind: z.literal('unrecognized'),
     subject: z.enum(['withdrawn-package', 'package', 'component']),
@@ -42,12 +63,15 @@ export type LocalPreviewViewModelNodeLabelV1 = Readonly<z.infer<
 >>;
 
 export function localPreviewViewModelNodeLabel(
-  kind: LocalPreviewViewModelNodeKindV1,
+  kind: LocalPreviewViewModelRelationTargetKindV1,
   ownerId: string,
   version: string | null,
   index: VerifiedPinnedRegistryIndexV1 | null | undefined,
 ): LocalPreviewViewModelNodeLabelV1 {
+  if (kind === 'core') return { kind: 'core' };
   if (kind === 'component') {
+    // Only a historical relation names a component: it keeps the name the
+    // card manifest it was published against gave it.
     const lookup = index ? pinnedRegistryLookupV1(index) : null;
     const manifest = version === null
       ? lookup?.latestManifestWithComponent(ownerId)

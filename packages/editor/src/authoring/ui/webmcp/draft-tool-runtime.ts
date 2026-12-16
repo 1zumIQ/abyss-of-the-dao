@@ -42,6 +42,12 @@ import type { getEditorShell } from '../api/editor-shell';
 import type { getOpeningPresets, saveOpeningPresets } from '../api/opening-presets';
 import type { getReadmeSection } from '../api/readme';
 import type {
+  createReplacement,
+  getReplacementOriginal,
+  listReplacementTargets,
+  updateReplacement,
+} from '../api/replacements';
+import type {
   getDraftResolutionPreview,
   getRelationsSection,
   saveRelationsSection,
@@ -126,6 +132,10 @@ export interface WorkshopDraftToolApi {
   convertEntry: typeof convertEntry;
   deleteEntry: typeof deleteEntry;
   reorderEntries: typeof reorderEntries;
+  getReplacementOriginal: typeof getReplacementOriginal;
+  listReplacementTargets: typeof listReplacementTargets;
+  createReplacement: typeof createReplacement;
+  updateReplacement: typeof updateReplacement;
   renameAsset: typeof renameAsset;
   deleteAsset: typeof deleteAsset;
   deleteCover: typeof deleteCover;

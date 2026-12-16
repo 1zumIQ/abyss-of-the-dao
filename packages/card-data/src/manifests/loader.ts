@@ -8,11 +8,15 @@ import {
   cardCoreVersionSchema,
 } from '@daoyuan/content/versioning/card-identity';
 import {
-  cardManifestCodec,
+  CARD_MANIFEST_SCHEMA_VERSION,
   computeDecodedCardManifestHash,
+  normalizeCardManifest,
+  persistedCardManifestEnvelopeSchema,
   type CardCoreVersion,
+  type CardManifestData,
   type CardManifestDataV1,
   type CardManifestEnvelopeV1,
+  type PersistedCardManifestEnvelope,
   type SourceContentHash,
 } from '@daoyuan/domain/card-manifest';
 import {
@@ -60,9 +64,35 @@ export class InvalidPublishedCardManifestError extends Error {
   }
 }
 
+/**
+ * The exact card was published without components, so it has no v1
+ * component view. Read it through the single-core snapshot instead.
+ */
+export class CardManifestComponentViewUnavailableError extends Error {
+  readonly code = 'CARD_MANIFEST_COMPONENT_VIEW_UNAVAILABLE' as const;
+
+  constructor(
+    readonly coreVersion: CardCoreVersion,
+    readonly schemaVersion: PersistedCardManifestEnvelope['schemaVersion'],
+    options?: ErrorOptions,
+  ) {
+    super(
+      `CardManifest for core ${coreVersion} was published as v${schemaVersion} and has no component view`,
+      options,
+    );
+    this.name = 'CardManifestComponentViewUnavailableError';
+  }
+}
+
 export type PublishedCardManifestLoader = Readonly<{
   coreVersions: readonly CardCoreVersion[];
   has(coreVersion: unknown): coreVersion is CardCoreVersion;
+  /** The single-core model of any published manifest, with its published bytes and hash. */
+  loadCoreSnapshot(coreVersion: unknown): Promise<PublishedCardCoreSnapshot>;
+  /**
+   * The v1 component view. A card published without components rejects with
+   * `CardManifestComponentViewUnavailableError`.
+   */
   load(coreVersion: unknown): Promise<CardManifestDataV1>;
   loadReviewedSnapshot(
     coreVersion: unknown,
@@ -71,17 +101,31 @@ export type PublishedCardManifestLoader = Readonly<{
 }>;
 
 /**
- * A schema-reviewed, current-version snapshot whose graph proof is intentionally
- * deferred until the caller can join it with the exact package catalog.
+ * One exact card as published and as the single core. `published` is the
+ * envelope exactly as it shipped, in its own schema version, and
+ * `cardManifestHash` is always computed over it: installed Ledgers, plans and
+ * signed Indexes name that hash. `card` is its normalized single-core model:
+ * every built-in entry belongs to `daoyuan.core`, and Entry Groups replace
+ * the components of a v1 manifest. Normalization never feeds the hash.
  */
-export type PublishedCardManifestReviewedSnapshot = Readonly<{
+export type PublishedCardCoreSnapshot = Readonly<{
   cardManifestHash: SourceContentHash;
+  published: PersistedCardManifestEnvelope;
+  card: CardManifestData;
+}>;
+
+/**
+ * A schema-reviewed snapshot of a manifest published as v1, whose graph proof
+ * is intentionally deferred until the caller can join it with the exact
+ * package catalog. `envelope` and `manifest` are the v1 component view;
+ * `published` and `card` are the same card as its single-core snapshot.
+ */
+export type PublishedCardManifestReviewedSnapshot = PublishedCardCoreSnapshot & Readonly<{
   envelope: CardManifestEnvelopeV1;
   manifest: CardManifestDataV1;
 }>;
 
-export type PublishedCardManifestSnapshot = Readonly<{
-  cardManifestHash: SourceContentHash;
+export type PublishedCardManifestSnapshot = PublishedCardCoreSnapshot & Readonly<{
   manifest: CardManifestDataV1;
 }>;
 
@@ -147,7 +191,7 @@ export function createPublishedCardManifestLoader(
     && Object.hasOwn(sources, coreVersion)
   );
 
-  const reviewedSnapshot = Effect.fn('card-data.load-reviewed-manifest-snapshot')(function* (
+  const coreSnapshot = Effect.fn('card-data.load-card-core-snapshot')(function* (
     coreVersion: CardCoreVersion,
   ) {
     const source = sources[coreVersion];
@@ -158,7 +202,7 @@ export function createPublishedCardManifestLoader(
       new InvalidPublishedCardManifestError(coreVersion, { cause: error })
     )));
 
-    const decoded = cardManifestCodec.safeDecode(rawManifest);
+    const decoded = persistedCardManifestEnvelopeSchema.safeParse(rawManifest);
     if (!decoded.success || decoded.data.data.coreVersion !== coreVersion) {
       return yield* Effect.fail(new InvalidPublishedCardManifestError(coreVersion, {
         cause: decoded.success
@@ -167,12 +211,44 @@ export function createPublishedCardManifestLoader(
       }));
     }
 
-    const envelope = deepFreeze(decoded.data);
-    const cardManifestHash = yield* portStep(() => computeDecodedCardManifestHash(envelope));
+    const published = deepFreeze(decoded.data);
+    const cardManifestHash = yield* portStep(() => computeDecodedCardManifestHash(published));
     return Object.freeze({
       cardManifestHash,
-      envelope,
-      manifest: envelope.data,
+      published,
+      card: deepFreeze(normalizeCardManifest(published)),
+    });
+  });
+
+  const coreSnapshotPromises = new Map<CardCoreVersion, Promise<PublishedCardCoreSnapshot>>();
+  const loadCoreSnapshot = (coreVersion: unknown): Promise<PublishedCardCoreSnapshot> => {
+    if (!has(coreVersion)) {
+      return Promise.reject(new UnsupportedCardCoreVersionError(coreVersion));
+    }
+
+    const cached = coreSnapshotPromises.get(coreVersion);
+    if (cached) return cached;
+
+    const pending = runPromise(coreSnapshot(coreVersion));
+    coreSnapshotPromises.set(coreVersion, pending);
+    return pending;
+  };
+
+  const reviewedSnapshot = Effect.fn('card-data.load-reviewed-manifest-snapshot')(function* (
+    coreVersion: CardCoreVersion,
+  ) {
+    const core = yield* portStep(() => loadCoreSnapshot(coreVersion));
+    const { published } = core;
+    if (published.schemaVersion !== CARD_MANIFEST_SCHEMA_VERSION) {
+      return yield* Effect.fail(new CardManifestComponentViewUnavailableError(
+        coreVersion,
+        published.schemaVersion,
+      ));
+    }
+    return Object.freeze({
+      ...core,
+      envelope: published,
+      manifest: published.data,
     });
   });
 
@@ -208,6 +284,8 @@ export function createPublishedCardManifestLoader(
     });
     return Object.freeze({
       cardManifestHash: reviewed.cardManifestHash,
+      published: reviewed.published,
+      card: reviewed.card,
       manifest: validatedManifest,
     });
   });
@@ -229,6 +307,7 @@ export function createPublishedCardManifestLoader(
   return Object.freeze({
     coreVersions,
     has,
+    loadCoreSnapshot,
     loadReviewedSnapshot,
     loadSnapshot,
     load(coreVersion: unknown): Promise<CardManifestDataV1> {

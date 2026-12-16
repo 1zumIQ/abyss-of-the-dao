@@ -826,38 +826,25 @@ function projectPersistedWorldbookEntry(
 }
 
 /**
- * Builds SillyTavern's save payload for an admitted Workshop target. The
- * captured raw book supplies host-only fields. Membership, display order and
- * Workshop-owned metadata come from the complete replacement.
+ * One Workshop target entry as SillyTavern stores it, over the stored entry
+ * with its UID, whose host-only fields stay. `extraOf` decides the stored
+ * `extra` from the target's and the previous one; empty stores none.
  */
-export function materializeManagedWorldbookRaw(
-  targetEntries: readonly unknown[],
-  expectedRaw: unknown,
-): Readonly<Record<string, unknown>> {
-  const book: unknown = typeof expectedRaw === 'string' ? JSON.parse(expectedRaw) : expectedRaw;
-  if (book !== null && (!isRecord(book) || !isRecord(book.entries))) {
-    throw new TypeError('Workshop Worldbook precondition is invalid');
-  }
-  const previous = new Map<number, Record<string, unknown>>();
-  for (const entry of Object.values(book?.entries ?? {})) {
-    if (!isRecord(entry) || typeof entry.uid !== 'number' || previous.has(entry.uid)) {
-      throw new TypeError('Workshop Worldbook entry identity is invalid');
-    }
-    previous.set(entry.uid, entry);
-  }
-
-  const entries: Record<number, Record<string, unknown>> = {};
-  for (const [displayIndex, target] of targetEntries.entries()) {
-    if (!isRecord(target)) throw new TypeError('Workshop Worldbook entry is invalid');
-    const {
-      uid, name, enabled, strategy, position, recursion, effect, extra, ...fields
-    } = helperWorldbookTarget.parse({ ...target, ...worldbookImplicitFields(target) });
-    if (Object.hasOwn(entries, uid)) throw new TypeError('Workshop Worldbook entry identity is duplicated');
-    const { extra: oldExtra, ...hostFields } = previous.get(uid) ?? {};
-    const retainedExtra = isRecord(oldExtra) ? { ...oldExtra } : {};
-    for (const key of WORKSHOP_TAVERN_WORLD_BOOK_EXTRA_KEYS) delete retainedExtra[key];
-    const mergedExtra = { ...retainedExtra, ...extra };
-    entries[uid] = {
+function rawWorldbookEntry(
+  target: unknown,
+  previous: ReadonlyMap<number, Readonly<Record<string, unknown>>>,
+  displayIndex: unknown,
+  extraOf: (extra: Readonly<Record<string, unknown>> | undefined, previousExtra: unknown) => Readonly<Record<string, unknown>>,
+): Readonly<{ uid: number; entry: Record<string, unknown> }> {
+  if (!isRecord(target)) throw new TypeError('Workshop Worldbook entry is invalid');
+  const {
+    uid, name, enabled, strategy, position, recursion, effect, extra, ...fields
+  } = helperWorldbookTarget.parse({ ...target, ...worldbookImplicitFields(target) });
+  const { extra: oldExtra, ...hostFields } = previous.get(uid) ?? {};
+  const mergedExtra = extraOf(extra, oldExtra);
+  return {
+    uid,
+    entry: {
       addMemo: true,
       characterFilter: { isExclude: false, names: [], tags: [] },
       ...hostFields,
@@ -883,7 +870,84 @@ export function materializeManagedWorldbookRaw(
       delayUntilRecursion: recursion.delay_until ?? false,
       ...effect,
       ...(Object.keys(mergedExtra).length > 0 ? { extra: mergedExtra } : {}),
-    };
+    },
+  };
+}
+
+/**
+ * A stored book with some entries rewritten in place. Each keeps its stored
+ * key, UID, name, display position, `extra` and every host field Workshop
+ * does not model; its behavior becomes the target's and its switch the
+ * change's. A switch-only change flips the switch alone. A changed switch,
+ * name or entry identity is a conflict with what the capture saw.
+ */
+export function rewriteWorkshopWorldbookEntriesRaw(
+  currentData: unknown,
+  changes: readonly Readonly<{ uid: number; expectedEnabled: boolean; enabled: boolean; entry?: unknown }>[],
+): Record<string, unknown> | null {
+  if (!isRecord(currentData) || !isRecord(currentData.entries)) return null;
+  const stored = new Map<number, readonly [string, Readonly<Record<string, unknown>>] | null>();
+  for (const [key, entry] of Object.entries(currentData.entries)) {
+    if (isRecord(entry) && typeof entry.uid === 'number') {
+      stored.set(entry.uid, stored.has(entry.uid) ? null : [key, entry]);
+    }
+  }
+  // Copy only the envelope and changed entries, not every large entry body.
+  const targetEntries = { ...currentData.entries };
+  for (const change of changes) {
+    const match = stored.get(change.uid);
+    if (match == null) return null;
+    const [key, current] = match;
+    if (!current.disable !== change.expectedEnabled) return null;
+    if (change.entry === undefined) {
+      targetEntries[key] = { ...current, disable: !change.enabled };
+      continue;
+    }
+    const { uid, entry } = rawWorldbookEntry(
+      { ...(isRecord(change.entry) ? change.entry : {}), enabled: change.enabled },
+      new Map([[change.uid, current]]),
+      current.displayIndex,
+      (_extra, previousExtra) => (isRecord(previousExtra) ? previousExtra : {}),
+    );
+    if (uid !== change.uid || entry.comment !== current.comment) {
+      throw new TypeError('An in-place Worldbook rewrite cannot change the entry identity');
+    }
+    if (current.displayIndex === undefined) delete entry.displayIndex;
+    targetEntries[key] = entry;
+  }
+  return { ...currentData, entries: targetEntries };
+}
+
+/**
+ * Builds SillyTavern's save payload for an admitted Workshop target. The
+ * captured raw book supplies host-only fields. Membership, display order and
+ * Workshop-owned metadata come from the complete replacement.
+ */
+export function materializeManagedWorldbookRaw(
+  targetEntries: readonly unknown[],
+  expectedRaw: unknown,
+): Readonly<Record<string, unknown>> {
+  const book: unknown = typeof expectedRaw === 'string' ? JSON.parse(expectedRaw) : expectedRaw;
+  if (book !== null && (!isRecord(book) || !isRecord(book.entries))) {
+    throw new TypeError('Workshop Worldbook precondition is invalid');
+  }
+  const previous = new Map<number, Record<string, unknown>>();
+  for (const entry of Object.values(book?.entries ?? {})) {
+    if (!isRecord(entry) || typeof entry.uid !== 'number' || previous.has(entry.uid)) {
+      throw new TypeError('Workshop Worldbook entry identity is invalid');
+    }
+    previous.set(entry.uid, entry);
+  }
+
+  const entries: Record<number, Record<string, unknown>> = {};
+  for (const [displayIndex, target] of targetEntries.entries()) {
+    const { uid, entry } = rawWorldbookEntry(target, previous, displayIndex, (extra, oldExtra) => {
+      const retainedExtra = isRecord(oldExtra) ? { ...oldExtra } : {};
+      for (const key of WORKSHOP_TAVERN_WORLD_BOOK_EXTRA_KEYS) delete retainedExtra[key];
+      return { ...retainedExtra, ...extra };
+    });
+    if (Object.hasOwn(entries, uid)) throw new TypeError('Workshop Worldbook entry identity is duplicated');
+    entries[uid] = entry;
   }
   // SillyTavern uses originalData to export the imported character book.
   // A complete replacement invalidates that copy.

@@ -351,6 +351,7 @@ function capturedRuntimeState(character: WorkshopRuntimeEntity): CapturedWorksho
       entries: [{ entryId: character.entryId, kind: 'character',
         displayName: character.displayName, images: [...character.images] }],
     }],
+    replacements: [],
   });
   const entity = { ...binding, uid: 3, name: character.displayName, enabled: true,
     strategy: { ...binding.strategy, keys: [...character.primaryKeys] },
@@ -871,6 +872,78 @@ describe('Workshop Tavern parent host', () => {
       expect(decoding?.error).not.toHaveProperty('input');
     },
   );
+
+  it('refuses an earlier page\'s plan that changes a Card Regex body as unsupported, before any read', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const getCurrentCharacterId = vi.fn(() => 'character.png');
+    installBridge({ getCurrentCharacterId });
+    const api = installWorkshopTavernHost(registration('release-1'));
+    api.open();
+    const { childPort, offer } = await connectOpenModal();
+    getCurrentCharacterId.mockClear();
+    const replies: WorkshopTavernHostMessage[] = [];
+    childPort.addEventListener('message', (event) => {
+      replies.push(workshopTavernHostMessageCodec.decode((event as MessageEvent<unknown>).data).data);
+    });
+    const content = {
+      findRegex: '/\\[RANDOM_NPC\\]/u',
+      replaceString: 'legacy body',
+      trimStrings: [],
+      source: { userInput: true, aiOutput: true, slashCommand: false, worldInfo: true, reasoning: false },
+      destination: { display: true, prompt: true },
+      runOnEdit: false,
+      substituteRegex: 0,
+      minDepth: null,
+      maxDepth: null,
+    };
+    const { members, componentIds } = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT;
+    const sourceStates = members.map((member, index) => ({
+      sourceId: `source_regex_012345678${index}`,
+      entryId: member.sourceEntryId,
+      componentId: componentIds.legacy,
+      sourceIdentity: { id: `123e4567-e89b-42d3-a456-42661417401${index}`, scriptName: `Random pool ${index}` },
+      enabled: true,
+      content: { ...content, findRegex: `/\\[${member.slot}\\]/u` },
+    }));
+    const registry = { trustDomain: 'preview', generation: '1', indexSha256: 'c'.repeat(64) } as const;
+    // A frame v2 page switching the character pool to the Workshop implementation.
+    childPort.postMessage({
+      schemaVersion: 2,
+      data: {
+        source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
+        channelId: offer.channelId,
+        sessionNonce: offer.sessionNonce,
+        type: 'prepare-apply',
+        actionId: 'action_unsupported_plan_0001',
+        plan: {
+          kind: 'source-target', snapshotId: 'snapshot_0123456789', registry, evidence: [],
+          source: { componentSelection: null, packages: [], cardRegexes: sourceStates, primaryWorldbooks: [] },
+          target: {
+            componentSelection: null, packages: [], primaryWorldbooks: [],
+            cardRegexes: sourceStates.map((state, index) => ({
+              ...state,
+              componentId: componentIds.workshop,
+              entryId: members[index]!.generatedEntryId,
+              content: { ...state.content, replaceString: workshopCharacterPoolReplaceString('5.3.0', index) },
+            })),
+          },
+        },
+        registrySnapshot: { descriptorBytes: new Uint8Array([1]), indexBytes: new Uint8Array([2]) },
+        artifacts: [],
+      },
+    });
+
+    const failure = await vi.waitUntil(() => replies.find((reply) => reply.type === 'failure'));
+    expect(failure).toMatchObject({
+      actionId: 'action_unsupported_plan_0001',
+      code: 'verification-failed',
+      partial: false,
+      diagnostic: { stage: 'plan-validation', field: 'plan', reason: 'plan-unsupported' },
+    });
+    expect(getCurrentCharacterId).not.toHaveBeenCalled();
+    // The connection stays usable: only that action was refused.
+    expect(screen.queryByText('frame-message-invalid')).toBeNull();
+  });
 
   it('accepts consent only from the current iframe, exact origin, and current connection', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => undefined);

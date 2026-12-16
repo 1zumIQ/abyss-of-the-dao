@@ -449,6 +449,9 @@ export class FakeAdapter implements WorkshopTavernAdapter {
     });
   }
 
+  /** Tests of a bridge released before in-place replacement turn it off. */
+  rewritesWorldbookEntries = true;
+
   setWorldbookEntriesEnabled(
     name: string,
     changes: readonly WorkshopTavernWorldbookEnabledChange[],
@@ -456,6 +459,9 @@ export class FakeAdapter implements WorkshopTavernAdapter {
   ): WorkshopTavernAdapterEffect<WorkshopTavernWriteResult> {
     return fromAsync(async () => {
       this.calls.push(`worldbook-switch:${name}`);
+      if (!this.rewritesWorldbookEntries && changes.some(({ entry }) => entry !== undefined)) {
+        throw new Error('This bridge cannot rewrite Worldbook entries');
+      }
       this.beforeWorldbookSwitch?.();
       const worldbook = this.state.worldbooks.find((candidate) => candidate.name === name);
       if (!worldbook) throw new WorkshopTavernMutationConflictError();
@@ -469,7 +475,10 @@ export class FakeAdapter implements WorkshopTavernAdapter {
               const change = byUid.get(entry.uid);
               if (!change) return entry;
               if (entry.enabled !== change.expectedEnabled) throw new Error('stale fixture');
-              return { ...entry, enabled: change.enabled };
+              // An in-place rewrite keeps the stored host metadata.
+              return change.entry === undefined
+                ? { ...entry, enabled: change.enabled }
+                : { ...cloneFixture(change.entry), extra: entry.extra, enabled: change.enabled };
             }),
           }
           : candidate),

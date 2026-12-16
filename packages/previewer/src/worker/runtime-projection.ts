@@ -7,6 +7,7 @@ import {
 } from '@daoyuan/previewer/domain/package-release-content';
 import type { LocalPreviewProposalStateV1 } from '@daoyuan/previewer/domain/proposal';
 import type { HydratedReleaseDocumentClosureV1 } from '@daoyuan/previewer/domain/release-document-closure';
+import type { LocalPreviewReplacementPreview } from '@daoyuan/previewer/domain/replacements';
 import {
   createEmptyLocalPreviewProjectionV1,
   createLocalPreviewEffectiveProposalStateV1,
@@ -36,6 +37,8 @@ export type WorkshopPreviewProjectionState = Readonly<{
   packageIntents: ReadonlyMap<string, WorkshopPreviewPackageIntent>;
   latestRevision: number;
   readOnly: boolean;
+  /** In-place replacements of the installed and proposed configurations. */
+  replacements: LocalPreviewReplacementPreview | null;
   preflightTavernApplyPlan: NonNullable<Parameters<typeof createLocalPreviewProjectionV1>[0]['preflightTavernApplyPlan']>;
   /** The other Worker values the Tavern apply preflight reads. */
   preflightSource: readonly unknown[];
@@ -57,6 +60,7 @@ function createProjectionInput(state: WorkshopPreviewProjectionState) {
     sessionRevision: Math.max(0, state.latestRevision),
     checking: false,
     readOnly: state.readOnly,
+    replacements: state.replacements,
     tavernInstallationPackageIds: state.snapshot?.format
       === 'workshop-tavern-snapshot'
       ? Object.freeze(state.snapshot.tavern?.installation?.packages.map(
@@ -91,6 +95,7 @@ function projectionSource(state: WorkshopPreviewProjectionState): readonly unkno
     state.evidenceClosure,
     state.latestRevision,
     state.readOnly,
+    state.replacements,
     ...state.preflightSource,
   ];
   for (const map of [state.packageContent, state.packageIntents]) {

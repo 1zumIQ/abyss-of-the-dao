@@ -30,6 +30,7 @@ import { workshopPackageTagsSchema } from '@daoyuan/domain/dymod/package-tags';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import type {
   PackageReleasePrivateData,
+  PackageReleaseEntry,
   PublicationBuildData,
 } from '@daoyuan/publication/domain';
 import type { StoredSubmissionContentData } from '@daoyuan/domain/submission/content';
@@ -132,6 +133,57 @@ type ExistingReleaseReplayRow = Pick<
   typeof workshopPackageReleaseLineage.$inferSelect,
   keyof typeof existingReleaseReplayColumns
 >;
+
+/**
+ * The operation columns of one release entry row: an addition keeps its
+ * order slot and default switch, a replacement names its target instead.
+ */
+function releaseEntryOperationColumns(entry: PackageReleaseEntry) {
+  return entry.operation === 'replace'
+    ? {
+        operation: 'replace' as const,
+        orderGroup: null,
+        ordinal: null,
+        defaultEnabled: null,
+        targetOwnerId: entry.target.packageId,
+        targetEntryId: entry.target.entryId,
+      }
+    : {
+        operation: 'add' as const,
+        orderGroup: entry.orderGroup,
+        ordinal: entry.ordinal,
+        defaultEnabled: entry.defaultEnabled,
+        targetOwnerId: null,
+        targetEntryId: null,
+      };
+}
+
+/**
+ * A stored release entry in the projection's shape. Columns the CHECK keeps
+ * null for the row's operation are dropped; a row breaking that shape yields
+ * a value no projection equals.
+ */
+function persistedReleaseEntry(
+  row: typeof workshopPackageReleaseEntries.$inferSelect,
+): Record<string, unknown> {
+  const identity = { entryId: `entry_${row.entryId}`, kind: row.kind };
+  const file = { archivePath: row.archivePath, contentHash: row.contentHash, byteLength: row.byteLength };
+  return row.operation === 'replace'
+    ? {
+        ...identity,
+        operation: 'replace',
+        target: { packageId: row.targetOwnerId, entryId: row.targetEntryId },
+        ...file,
+      }
+    : {
+        ...identity,
+        operation: 'add',
+        orderGroup: row.orderGroup,
+        ordinal: row.ordinal,
+        ...file,
+        defaultEnabled: row.defaultEnabled,
+      };
+}
 
 const buildManifestWireSchema = z.object({
   data: z.object({
@@ -259,16 +311,7 @@ const sameReleaseProjectionReplay = Effect.fn('publication.same-release-projecti
   if (entryRows.some(({ packageRecordId }) => (
     packageRecordId !== release.sourceLineage.packageRecordId
   ))) return false;
-  const persistedEntries = entryRows.map((entry) => ({
-    entryId: `entry_${entry.entryId}`,
-    kind: entry.kind,
-    orderGroup: entry.orderGroup,
-    ordinal: entry.ordinal,
-    archivePath: entry.archivePath,
-    defaultEnabled: entry.defaultEnabled,
-    contentHash: entry.contentHash,
-    byteLength: entry.byteLength,
-  }));
+  const persistedEntries = entryRows.map(persistedReleaseEntry);
   const expectedEntries = [...release.entries].sort((left, right) => (
     left.entryId < right.entryId ? -1 : left.entryId > right.entryId ? 1 : 0
   ));
@@ -906,10 +949,8 @@ const materializeVerifiedRelease = Effect.fn('publication.materialize-verified-r
         packageRecordId: lineage.packageRecordId,
         entryId: entry.entryId.slice('entry_'.length),
         kind: entry.kind,
-        orderGroup: entry.orderGroup,
-        ordinal: entry.ordinal,
+        ...releaseEntryOperationColumns(entry),
         archivePath: entry.archivePath,
-        defaultEnabled: entry.defaultEnabled,
         contentHash: entry.contentHash,
         byteLength: entry.byteLength,
       })),

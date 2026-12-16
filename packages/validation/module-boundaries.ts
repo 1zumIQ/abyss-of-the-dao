@@ -31,6 +31,7 @@ export default {
       'database.workshop.contract',
       'database.workshop.schema',
       'domain.entry-content',
+      'domain.entry-patch',
       'domain.resolution',
       'schema.text',
     ],

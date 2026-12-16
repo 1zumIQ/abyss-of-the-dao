@@ -84,7 +84,7 @@ describe('validation snapshot submission normalization', () => {
   it('normalizes authoring numeric strings and recursion 0/1 without mutating the snapshot', () => {
     const draft = createValidValidationDraft();
     const entry = draft.entries[validationTestIds.entryId];
-    if (entry?.type !== 'worldbook') throw new Error('Expected Worldbook fixture');
+    if (entry?.type !== 'worldbook' || entry.operation === 'replace') throw new Error('Expected Worldbook fixture');
     const snapshot = createValidValidationSnapshot({
       draft: {
         ...draft,
@@ -117,7 +117,7 @@ describe('validation snapshot submission normalization', () => {
     expect(result.success).toBe(true);
     if (!result.success) return;
     const normalized = result.data.entries[validationTestIds.entryId];
-    if (normalized?.type !== 'worldbook') throw new Error('Expected normalized Worldbook');
+    if (normalized?.type !== 'worldbook' || normalized.operation === 'replace') throw new Error('Expected normalized Worldbook');
     expect(normalized.content.worldbook.insertion_order).toBe(100);
     expect(normalized.content.worldbook.extensions.position).toBe(0);
     expect(normalized.content.worldbook.extensions.delay_until_recursion).toBe(true);
@@ -128,7 +128,7 @@ describe('validation snapshot submission normalization', () => {
   it('returns all strict submission issues instead of failing at the first field', () => {
     const draft = createValidValidationDraft();
     const entry = draft.entries[validationTestIds.entryId];
-    if (entry?.type !== 'worldbook') throw new Error('Expected Worldbook fixture');
+    if (entry?.type !== 'worldbook' || entry.operation === 'replace') throw new Error('Expected Worldbook fixture');
     const snapshot = createValidValidationSnapshot({
       draft: {
         ...draft,

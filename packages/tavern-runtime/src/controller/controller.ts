@@ -6,8 +6,8 @@ import { v4 as uuidv4 } from 'uuid';
 import {
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
-  workshopTavernHostMessageDataSchemaV7,
-  type WorkshopTavernApplyPlanV2,
+  workshopTavernHostMessageDataSchemaV8,
+  type WorkshopTavernApplyPlan,
   type WorkshopTavernArtifactTransferV1,
   type WorkshopTavernFailureDiagnostic,
   type WorkshopTavernFailureEvidenceV3,
@@ -16,7 +16,7 @@ import {
   type WorkshopTavernInstallationInspectionV1,
   type WorkshopTavernRegistrySnapshotTransferV1,
   type WorkshopTavernSnapshotKnownNoticeV1,
-  type WorkshopTavernSnapshotV4,
+  type WorkshopTavernSnapshot,
 } from '@daoyuan/domain/tavern';
 import {
   WorkshopDymodVerificationError,
@@ -96,6 +96,11 @@ import {
   type Source,
   type CaptureRecord,
 } from './inventory';
+import {
+  ledgerReplacementRecords,
+  resolvePlanReplacements,
+  type WorkshopTavernCoreCardSource,
+} from './replacements';
 import {
   assertPlanClosure,
   verifiedEvidenceLookup,
@@ -181,7 +186,7 @@ type HostMessageBody =
 
 export type WorkshopTavernArtifactVerifier = Readonly<{
   verify(input: Readonly<{
-    plan: WorkshopTavernApplyPlanV2;
+    plan: WorkshopTavernApplyPlan;
     registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1;
     artifacts: readonly WorkshopTavernArtifactTransferV1[];
   }>): Effect.Effect<WorkshopDymodVerifiedTransport, unknown>;
@@ -201,6 +206,12 @@ type ControllerOptions = Readonly<{
   createInstallationId?: () => string;
   createRegexId?: () => string;
   createScriptId?: () => string;
+  /**
+   * The registered card source in-place replacements of built-in entries
+   * read their originals from. Without it every built-in target's original
+   * is unavailable and such a plan is refused before any write.
+   */
+  coreCardSource?: WorkshopTavernCoreCardSource;
   now?: () => number;
   /** The next durable capture covers invalidations raised by earlier writes. */
   onApplyReadbackStarted?: () => void;
@@ -317,6 +328,7 @@ export class WorkshopTavernController {
   readonly #createInstallationId: () => string;
   readonly #createRegexId: () => string;
   readonly #createScriptId: () => string;
+  readonly #coreCardSource: WorkshopTavernCoreCardSource | null;
   readonly #now: () => number;
   readonly #onApplyReadbackStarted: () => void;
   readonly #onApplySucceeded: NonNullable<ControllerOptions['onApplySucceeded']>;
@@ -369,6 +381,7 @@ export class WorkshopTavernController {
     this.#createInstallationId = options.createInstallationId ?? uuidv4;
     this.#createRegexId = options.createRegexId ?? uuidv4;
     this.#createScriptId = options.createScriptId ?? uuidv4;
+    this.#coreCardSource = options.coreCardSource ?? null;
     this.#now = options.now ?? Date.now;
     this.#onApplyReadbackStarted = options.onApplyReadbackStarted ?? (() => undefined);
     this.#onApplySucceeded = options.onApplySucceeded ?? (() => Effect.void);
@@ -916,7 +929,7 @@ export class WorkshopTavernController {
     ] as const) {
       if (Result.isFailure(result)) continue;
       const { regexes: scopeRegexes, unusableItems } = result.success;
-      const candidate: WorkshopTavernSnapshotV4 = {
+      const candidate: WorkshopTavernSnapshot = {
         ...snapshot,
         externalRegexes: [
           ...snapshot.externalRegexes,
@@ -1090,6 +1103,18 @@ export class WorkshopTavernController {
       };
       const evidence = verifiedEvidenceLookup(plan, verification);
       const source = materializeApplySource(capture, plan, evidence);
+      // Every replacement is re-derived from verified material before the
+      // target is materialized, so a refusal precedes any write.
+      failureDiagnostic = { stage: 'target-materialization', field: 'replacements' };
+      const replacements = yield* resolvePlanReplacements({
+        capture,
+        plan,
+        evidence,
+        verification,
+        coreCardSource: this.#coreCardSource,
+        rewritesWorldbookEntries: this.#adapter.rewritesWorldbookEntries === true,
+      });
+      failureDiagnostic = { stage: 'target-materialization', field: 'plan' };
       const target = materializeApplyTarget(
         capture,
         plan,
@@ -1097,9 +1122,17 @@ export class WorkshopTavernController {
         evidence,
         this.#createRegexId,
         this.#createScriptId,
+        { packageTargets: replacements.packageTargets, records: ledgerReplacementRecords(replacements) },
       );
-      const scope = createApplyReadbackScope(capture, plan, source, target);
-      const planHash = yield* applyHash(plan, target);
+      const scope = createApplyReadbackScope(capture, plan, source, target, replacements);
+      const planHash = yield* applyHash(plan, target, replacements.replacements.map((replacement) => ({
+        target: replacement.target,
+        kind: replacement.kind,
+        declarations: replacement.declarations,
+        contentSha256: replacement.contentSha256,
+        // Package-owned targets are hashed as the entries the target materializes.
+        written: replacements.coreTargets.some((core) => core.replacement === replacement && core.written !== null),
+      })));
       if (!this.#isActionCurrent(actionEpoch)) return false;
       const previewId = this.#createOpaqueId();
       const preparedPlan: PreparedPlan = {
@@ -1109,6 +1142,7 @@ export class WorkshopTavernController {
         verification,
         source,
         target,
+        replacements,
         planHash,
       };
       const sourceState = normalizeApplyState(capture, scope);
@@ -1294,7 +1328,9 @@ export class WorkshopTavernController {
         buildCapacityCheckedMutations(prepared, this.#createOpaqueId, preflight);
 
       const primaryWrites = [...primarySwitches]
-        .filter(([, changes]) => changes.some((change) => change.expectedEnabled !== change.enabled))
+        .filter(([, changes]) => changes.some((change) => (
+          change.expectedEnabled !== change.enabled || change.entry !== undefined
+        )))
         .map(([name, changes]) => ({ name, changes, expected: findWorldbook(preflight.state, name) ?? null }));
       const managedTarget = prepared.targetState.managedWorldbook!;
       const managedWrite = managedTarget === prepared.sourceState.managedWorldbook ? null : {
@@ -1859,7 +1895,7 @@ export class WorkshopTavernController {
     emit: Emit,
     message: HostMessageBody,
   ): void {
-    emit(workshopTavernHostMessageDataSchemaV7.parse({
+    emit(workshopTavernHostMessageDataSchemaV8.parse({
       source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
       channelId: this.#channelId,
       sessionNonce: this.#sessionNonce,

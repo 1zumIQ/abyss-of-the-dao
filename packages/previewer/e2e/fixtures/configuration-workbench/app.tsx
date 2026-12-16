@@ -67,7 +67,7 @@ function configurationGraph(): LocalPreviewGraphViewModelV1 {
 
 // Item details load as the Worker would answer: the inspector draws the item's switch, actions and entries.
 const fixtureGraph = configurationGraph();
-const loadNode = async (request: Readonly<{ nodeKind: 'component' | 'package'; ownerId: string }>) => (
+const loadNode: WorkshopPreviewContextValue['localDetails']['loadNode'] = async (request) => (
   configurationNodeDetailFixture(fixtureGraph, request)
 );
 
@@ -161,8 +161,8 @@ function createPreview(mode: string, step: string, session: string): WorkshopPre
       undo: async () => true,
       resetChanges: async () => true,
       applyDirectSwitch: async () => true,
-      selectComponent: async () => true,
       applyPackageContent: async () => true,
+      restoreReplacementTargets: async () => true,
       prepareTavernApply: async () => null,
       applyTavernPrepared: async () => true,
       cancelTavernPrepared: async () => undefined,
@@ -346,6 +346,7 @@ function Workbench() {
         checking={false}
         applyPackageContentAction={async () => true}
         applySwitchAction={async () => true}
+        restoreReplacementTargets={async () => true}
         loadEntryContentDetail={pending}
         loadNodeDetail={loadNode}
         setPackageIntent={async () => true}

@@ -76,7 +76,7 @@ describe('quick character creation persistence', () => {
       schemaVersion: 1 as const,
       data: {
         draftId: created.draftId, expectedRevision: 0,
-        dependencies: { [WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop]: '^4.0.0' },
+        dependencies: { [WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId]: '^5.6.0' },
         conflicts: { 'dlc:daoyuan.snow': '*' },
       },
     };
@@ -118,18 +118,18 @@ describe('quick character creation persistence', () => {
     },
   );
 
-  it('persists the wildcard dependency, mode and entry identity, and replays the edited draft', async () => {
+  it('persists the wildcard character-pool DLC dependency, mode and entry identity, and replays the edited draft', async () => {
     const created = await create();
     const source = await transaction((tx) => runPromise(readCurrentDraftSource(tx, created.draftId)));
     expect(source?.draft.dependencies).toEqual({
-      [WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop]: '*',
+      [WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId]: '*',
     });
     const [entryId, entry] = Object.entries(source!.draft.entries)[0]!;
-    if (entry.type !== 'character') throw new Error('Expected character');
+    if (entry.type !== 'character' || entry.operation !== 'add') throw new Error('Expected character addition');
     await transaction((tx) => updateWorkshopDraftEntry(actor, tx, updateDraftEntryCommandSchema.parse({
       schemaVersion: 3,
       data: {
-        draftId: created.draftId, entryId, expectedRevision: 0, contentVersion: 3,
+        draftId: created.draftId, entryId, expectedRevision: 0, contentVersion: 4,
         entry: { ...entry, content: {
           ...entry.content, injection: { beautyRankings: false }, worldbook: { ...entry.content.worldbook, content: '已编辑的角色正文' },
         } },

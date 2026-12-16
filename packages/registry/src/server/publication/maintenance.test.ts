@@ -299,7 +299,7 @@ describe('Workshop Registry maintenance', () => {
     });
   });
 
-  it.each(['available', 'yanked', 'withdrawn'] as const)('allows retired conflict targets in %s history but still rejects missing dependencies', async (availability) => {
+  it.each(['available', 'yanked', 'withdrawn'] as const)('reads retired component relations in %s history as resolution does', async (availability) => {
     const current = await loadPublishedCardManifest('5.1.0');
     const targetId = 'daoyuan.retired_component';
     const before = { ...current, components: [...current.components, {
@@ -307,13 +307,19 @@ describe('Workshop Registry maintenance', () => {
       memberEntryIds: [], dependencies: {}, conflicts: {},
     }] };
     const fixture = await packageFixture();
-    for (const relation of ['conflicts', 'dependencies'] as const) {
+    // A component conflict only makes the release ineligible; a component
+    // dependency requires the core with its signed range.
+    for (const [relation, range, accepted] of [
+      ['conflicts', '^5.1.0', true],
+      ['dependencies', '^5.1.0', true],
+      ['dependencies', '^5.3.0', false],
+    ] as const) {
       const release = { ...fixture.releases[0],
         availability: availability === 'yanked' ? 'yanked' as const : 'available' as const,
         counts: { ...fixture.releases[0].counts, dependencies: relation === 'dependencies' ? 2 : 1,
           conflicts: relation === 'conflicts' ? 1 : 0 },
-        dependencies: { ...fixture.releases[0].dependencies, ...(relation === 'dependencies' ? { [targetId]: '^5.1.0' } : {}) },
-        conflicts: relation === 'conflicts' ? { [targetId]: '^5.1.0' } : {},
+        dependencies: { ...fixture.releases[0].dependencies, ...(relation === 'dependencies' ? { [targetId]: range } : {}) },
+        conflicts: relation === 'conflicts' ? { [targetId]: range } : {},
       };
       const pkg = availability === 'withdrawn'
         ? { packageId: fixture.packageId, availability, releases: [{
@@ -327,22 +333,68 @@ describe('Workshop Registry maintenance', () => {
       const execution = createWorkshopRegistryMaintenanceService({ publication: port,
         loadCardManifests: async () => [current], now: () => NOW,
       }).runCardManifestReconciliation();
-      if (relation === 'conflicts') {
+      if (accepted) {
         await expect(execution).resolves.toMatchObject({ action: { kind: 'card_manifests_changed', generation: '2' } });
       } else {
-        await expect(execution).rejects.toMatchObject({ code: 'REGISTRY_MAINTENANCE_CATALOG_INVALID' });
+        await expect(execution).rejects.toMatchObject({
+          code: 'REGISTRY_MAINTENANCE_CATALOG_INVALID',
+          cause: { message: `No Registry core version satisfies ${range}` },
+        });
+        expect(port.prepareMaintenanceRequest).not.toHaveBeenCalled();
       }
     }
   });
 
-  it('allows a historical conflict range to stop matching the retained component', async () => {
+  it('requires the character-pool DLC for a character-injection component dependency', async () => {
+    const [v51, v52] = await Promise.all([loadPublishedCardManifest('5.1.0'), loadPublishedCardManifest('5.2.0')]);
+    const fixture = await packageFixture();
+    const dependent = { ...fixture, releases: [{ ...fixture.releases[0],
+      counts: { ...fixture.releases[0].counts, dependencies: 1 },
+      dependencies: { 'daoyuan.regex.workshop_character_injection': '^5.1.0' },
+    }] };
+    const characterPool = {
+      packageId: 'dlc:daoyuan.workshop_character_pool',
+      type: 'dlc',
+      availability: 'available',
+      publisher: null,
+      releases: [{ ...fixture.releases[0],
+        version: '5.1.0',
+        displayName: 'Workshop character pool',
+        dependencies: { 'daoyuan.core': '5.1.0' },
+        releaseDocument: { ...fixture.releases[0].releaseDocument,
+          pathname: 'packages/018f2000-0000-7000-8000-000000000004/releases/5.1.0/release-document.json' },
+        artifact: { ...fixture.releases[0].artifact, sha256: 'c'.repeat(64) },
+      }],
+    } as const;
+    const reconcile = async (packages: readonly unknown[]) => {
+      const base = await composeRegistryBootstrapBaseV1({ cardManifests: [v51], packages } as never);
+      return createWorkshopRegistryMaintenanceService({
+        publication: createPort({ base: await currentBase(base.verifiedIndex), writeResults: [succeeded()] }),
+        loadCardManifests: async () => [v51, v52], now: () => NOW,
+      }).runCardManifestReconciliation();
+    };
+
+    await expect(reconcile([dependent])).rejects.toMatchObject({
+      code: 'REGISTRY_MAINTENANCE_CATALOG_INVALID',
+      cause: { message: 'Unknown Registry package target: dlc:daoyuan.workshop_character_pool' },
+    });
+    await expect(reconcile([characterPool, dependent])).resolves.toMatchObject({
+      action: { kind: 'card_manifests_changed', generation: '2' },
+    });
+  });
+
+  it('places no requirement from a release a retained component conflict makes ineligible', async () => {
     const [v51, v52] = await Promise.all([loadPublishedCardManifest('5.1.0'), loadPublishedCardManifest('5.2.0')]);
     const componentId = v51.components.find((component) => !component.required
       && v52.components.some(({ id }) => id === component.id))?.id;
     if (!componentId) throw new Error('Expected a shared optional component');
     const fixture = await packageFixture();
+    // Neither the conflict range nor a core range no target card satisfies
+    // matters: the release cannot be installed on any card.
     const pkg = { ...fixture, releases: [{ ...fixture.releases[0],
-      counts: { ...fixture.releases[0].counts, conflicts: 1 }, conflicts: { [componentId]: '5.1.0' },
+      counts: { ...fixture.releases[0].counts, conflicts: 1 },
+      dependencies: { 'daoyuan.core': '^9.0.0' },
+      conflicts: { [componentId]: '5.1.0' },
     }] };
     const base = await composeRegistryBootstrapBaseV1({ cardManifests: [v51, v52], packages: [pkg] });
     const port = createPort({ base: await currentBase(base.verifiedIndex), writeResults: [succeeded()] });

@@ -40,7 +40,7 @@ describe('foldConfigurationGraph', () => {
     expect(drawn.get(ids.hanshan)).toBe('changed');
     // Touched: what the kept items build on, down to the core.
     expect(drawn.get(ids.zongmen)).toBe('requirement');
-    expect(drawn.get(ids.jingjie)).toBe('core');
+    expect(drawn.get(ids.jingjie)).toBe('requirement');
     expect(drawn.get(ids.lianchi)).toBe('requirement');
     expect(drawn.get(ids.core)).toBe('core');
     expect(overview.actionCount).toBe(3);
@@ -56,8 +56,12 @@ describe('foldConfigurationGraph', () => {
     expect(coreMods?.counts.enabled).toBe(176);
     const qingyunMods = groups.find((group) => group.anchorNodeIds.join() === ids.qingyun);
     expect(qingyunMods?.memberNodeIds).toHaveLength(36);
-    const dlc = groups.find((group) => group.type === 'dlc');
+    const dlc = groups.find((group) => group.type === 'dlc' && group.anchorNodeIds.join() === ids.core);
     expect(dlc?.memberNodeIds).toHaveLength(39);
+    const realms = groups.find((group) => group.type === 'dlc' && group.anchorNodeIds.join() === ids.jingjie);
+    expect(realms?.memberNodeIds).toHaveLength(21);
+    // The card is one core: it is never folded into a group.
+    expect(groups.some((group) => group.type === 'core')).toBe(false);
     // One bundled edge per group anchor, carrying the member count.
     const bundle = overview.edges.find((edge) => edge.sourceId === coreMods?.id);
     expect(bundle).toMatchObject({ kind: 'bundle', targetId: ids.core, memberCount: 182 });
@@ -119,13 +123,13 @@ describe('configurationCategories', () => {
     expect(byId.get('action')?.count).toBe(3);
     expect(byId.get('changed')?.count).toBe(4);
     expect(byId.get('inactive')?.count).toBe(1);
-    expect(byId.get('core')?.count).toBe(2);
-    expect(byId.get('dlc')?.count).toBe(41);
+    expect(byId.get('core')?.count).toBe(1);
+    expect(byId.get('dlc')?.count).toBe(64);
     expect(byId.get('mod')?.count).toBe(247);
-    expect(byId.get('component')?.count).toBe(22);
+    expect(categories.byType.map(({ id }) => id)).toEqual(['core', 'dlc', 'mod']);
     expect(byId.get('mod')?.bar).toMatchObject({ action: 3, changed: 2 });
     expect(byId.get('publisher')?.count).toBe(categories.publishers.size);
-    expect(categories.publishers.get('official')).toHaveLength(41);
+    expect(categories.publishers.get('official')).toHaveLength(64);
     expect(byId.get('requirement')?.count).toBeGreaterThan(2);
   });
 });

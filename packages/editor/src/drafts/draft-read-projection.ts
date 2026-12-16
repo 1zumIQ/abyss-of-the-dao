@@ -11,6 +11,7 @@ import {
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   normalizeWorkshopEntryOrdering,
+  withWorkshopEntryOperations,
   workshopEntryKindsAt,
   type WorkshopDraftEntry,
 } from '@daoyuan/domain/entry-content';
@@ -19,6 +20,7 @@ import {
   workshopEntryOrderingKey,
   workshopReleaseInventoryEntryIds,
 } from '@daoyuan/domain/entry-content/facts';
+import { workshopEntryPatchTargetSchema, type WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
 import {
   authoringDraftSliceAddressSchemaV2,
   parseAuthoringDraftSlice,
@@ -52,13 +54,27 @@ type AuthoringDraftReadOpeningPresets = Readonly<{
   openingPresets: AuthoringDraftData['openingPresets'];
   openingPresetOrder: AuthoringDraftData['ordering']['openingPresetOrder'];
 }>;
-type AuthoringDraftReadEntryList = readonly Readonly<{
-  entryId: string;
-  type: WorkshopDraftEntry['type'];
-  localId: number | string | null;
-  label: string;
-  order: number;
-}>[];
+/**
+ * Additions in their ordering, then replacements by binary entry ID: a
+ * replacement has no ordering slot, local ID or name of its own.
+ */
+type AuthoringDraftReadEntryList = readonly (
+  | Readonly<{
+    entryId: string;
+    type: WorkshopDraftEntry['type'];
+    operation: 'add';
+    localId: number | string | null;
+    label: string;
+    order: number;
+  }>
+  | Readonly<{
+    entryId: string;
+    type: WorkshopDraftEntry['type'];
+    operation: 'replace';
+    target: WorkshopEntryPatchTarget;
+    order: number;
+  }>
+)[];
 type AuthoringDraftReadStyleList = readonly Readonly<{
   path: string;
   order: number;
@@ -131,11 +147,10 @@ const collectionSchema = z.object({ baseType: z.literal('object'), items: z.arra
 // owns the local ID and label paths and schemas.
 const entrySummaries = workshopEntryKindsAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION)
   .map((kind) => [kind, editorEntryKind(kind).summary] as const);
-const entrySummaryMembers = entrySummaries.map(([kind, { localId, label }]) => z.object({
-  type: z.literal(kind),
-  localId,
-  label,
-}));
+const entrySummaryMembers = entrySummaries.map(([kind, { localId, label }]) => z.discriminatedUnion('operation', [
+  z.object({ type: z.literal(kind), operation: z.literal('add'), localId, label }),
+  z.object({ type: z.literal(kind), operation: z.literal('replace'), target: workshopEntryPatchTargetSchema }),
+]));
 
 /** `case <type> when <kind> then <value at the kind's path> … end`; a missing path is JSON null. */
 function entrySummaryValue(path: (summary: typeof entrySummaries[number][1]) => readonly string[] | null): SQL {
@@ -147,7 +162,7 @@ function entrySummaryValue(path: (summary: typeof entrySummaries[number][1]) => 
 }
 const entrySummarySchema = z.discriminatedUnion(
   'type',
-  entrySummaryMembers as [typeof entrySummaryMembers[number], ...typeof entrySummaryMembers],
+  entrySummaryMembers as unknown as [typeof entrySummaryMembers[number], ...typeof entrySummaryMembers],
 );
 const styleSummarySchema = z.object({ type: z.literal('string'), byteLength: integerSchema });
 
@@ -215,10 +230,13 @@ function collectionRows(kind: 'entry' | 'style'): SQL {
 
 function collectionProjection(kind: 'entry' | 'style'): SQL {
   const basePath = kind === 'entry' ? '{data,entries}' : '{data,styles}';
+  // An entry of a version without operations is an addition.
   const value = kind === 'entry'
-    ? sql`jsonb_build_object('type', item_value -> 'type',
+    ? sql`case when item_value ->> 'operation' = 'replace'
+      then jsonb_build_object('type', item_value -> 'type', 'operation', 'replace', 'target', item_value -> 'target')
+      else jsonb_build_object('type', item_value -> 'type', 'operation', 'add',
         'localId', ${entrySummaryValue(({ localIdPath }) => localIdPath)},
-        'label', ${entrySummaryValue(({ labelPath }) => labelPath)})`
+        'label', ${entrySummaryValue(({ labelPath }) => labelPath)}) end`
     : sql`jsonb_build_object('type', jsonb_typeof(item_value), 'byteLength', case when jsonb_typeof(item_value) = 'string' then octet_length(item_value #>> '{}') end)`;
   return sql`jsonb_build_object('baseType', jsonb_typeof(${drafts.contentEnvelope} #> ${basePath}),
     'items', (select coalesce(jsonb_agg(jsonb_build_object('itemKey', item_key, 'present', present,
@@ -352,26 +370,36 @@ export const readAuthoringDraftProjections = Effect.fn('editor.read-authoring-dr
       ordering = normalizeWorkshopEntryOrdering({ ...section.value, openingPresetOrder: [] });
     }
     if (selection.entryList) {
-      const entries = new Map(collectionItems(raw.entryList, row.revision).map((item) => [
+      const summaries = collectionItems(raw.entryList, row.revision).map((item) => [
         entryIdSchema.parse(item.itemKey), entrySummarySchema.parse(item.value),
-      ]));
+      ] as const);
+      const additions = new Map(summaries.flatMap(([entryId, entry]) => (
+        entry.operation === 'add' ? [[entryId, entry] as const] : []
+      )));
+      // Replacements have no ordering slot; they follow the ordered entries by binary entry ID.
+      const replacements = summaries
+        .flatMap(([entryId, entry]) => (entry.operation === 'replace' ? [[entryId, entry] as const] : []))
+        .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
       const order = workshopReleaseInventoryEntryIds(ordering!);
-      requireExactOrder(order, entries);
+      requireExactOrder(order, additions);
       const orderingKeyById = new Map(WORKSHOP_ENTRY_ORDERING_KEYS
         .flatMap((key) => ordering![key].map((entryId) => [entryId, key] as const)));
       // Worldbook numeric IDs and Regex UUIDs never compare equal across kinds.
       const localIds = new Set<string | number>();
-      result.entryList = order.map((entryId, index) => {
-        const entry = entries.get(entryId)!;
-        if (workshopEntryOrderingKey(entry.type) !== orderingKeyById.get(entryId)) {
-          throw new AuthoringDraftSliceIntegrityError('PROJECTION_ENTRY_TYPE_MISMATCH');
-        }
-        if (entry.localId !== null) {
-          if (localIds.has(entry.localId)) throw new AuthoringDraftSliceIntegrityError('PROJECTION_ENTRY_IDENTITY_DUPLICATE');
-          localIds.add(entry.localId);
-        }
-        return { entryId, ...entry, label: Array.from(entry.label).slice(0, 120).join(''), order: index };
-      });
+      result.entryList = [
+        ...order.map((entryId, index) => {
+          const entry = additions.get(entryId)!;
+          if (workshopEntryOrderingKey(entry.type) !== orderingKeyById.get(entryId)) {
+            throw new AuthoringDraftSliceIntegrityError('PROJECTION_ENTRY_TYPE_MISMATCH');
+          }
+          if (entry.localId !== null) {
+            if (localIds.has(entry.localId)) throw new AuthoringDraftSliceIntegrityError('PROJECTION_ENTRY_IDENTITY_DUPLICATE');
+            localIds.add(entry.localId);
+          }
+          return { entryId, ...entry, label: Array.from(entry.label).slice(0, 120).join(''), order: index };
+        }),
+        ...replacements.map(([entryId, entry], index) => ({ entryId, ...entry, order: order.length + index })),
+      ];
     }
     if (selection.styleList) {
       const styles = new Map(collectionItems(raw.styleList, row.revision).map((item) => [
@@ -383,7 +411,13 @@ export const readAuthoringDraftProjections = Effect.fn('editor.read-authoring-dr
     if (selection.entryId !== undefined) {
       const section = raw.entry === null ? null : decodeSection(raw.entry, row.revision, baseVersion);
       if (section !== null && section.kind !== 'entry') throw new TypeError('Expected the selected Draft entry');
-      result.entry = section?.present ? { entryId: section.itemKey, entry: section.value } : null;
+      // A section of a version without operations is an addition of the current Draft.
+      result.entry = section?.present
+        ? {
+          entryId: section.itemKey,
+          entry: withWorkshopEntryOperations({ [section.itemKey]: section.value })[section.itemKey]! as AuthoringDraftData['entries'][string],
+        }
+        : null;
     }
     if (selection.stylePath !== undefined) {
       const section = raw.style === null ? null : decodeSection(raw.style, row.revision, baseVersion);

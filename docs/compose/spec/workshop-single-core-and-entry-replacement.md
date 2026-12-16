@@ -1,7 +1,8 @@
 # Workshop single core and entry replacement
 
-**Accepted target behavior, pending implementation.** See the
-[architecture decision](../../decisions/2026-12-15-workshop-single-core-and-entry-replacement.md).
+**Accepted target behavior, implemented.** See the
+[architecture decision](../../decisions/2026-12-15-workshop-single-core-and-entry-replacement.md)
+and the [card core](../../architecture/workshop-card-core.md) page for the implementation.
 
 ## Installation model
 

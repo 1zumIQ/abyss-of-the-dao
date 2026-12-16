@@ -1,12 +1,12 @@
 import semver from 'semver';
 
 import type {
-  FailedResponseDataV1,
-  ResolverIssueV1,
-  ResolverRequestDataV1,
-  ResolverResponseDataV1,
-  ResolvedResponseDataV1,
-  SelectedNodeRefV1,
+  FailedResponse,
+  ResolverIssue,
+  ResolverRequest,
+  ResolverResponse,
+  ResolvedResponse,
+  SelectedNodeRef,
   TrustedCardManifestV1,
   TrustedCatalogSnapshotDataV2,
   TrustedPackageReleaseV2,
@@ -19,12 +19,16 @@ import {
   type SelectedDependencyDeclaration,
   type SelectedResolutionNode,
 } from './graph';
+import {
+  normalizeReleaseRelations,
+  type NormalizedReleaseRelations,
+  type ResolutionRelation,
+} from './historical-relations';
 
-type CardComponent = TrustedCardManifestV1['components'][number];
-type RequestedPackage = ResolverRequestDataV1['packages'][number];
+type RequestedPackage = ResolverRequest['packages'][number];
 type PackageSelection = RequestedPackage['selection'];
-type DependencyDeclaration = ResolverIssueV1['dependencyPath'][number];
-type ResolvedPackage = ResolvedResponseDataV1['packages'][number];
+type DependencyDeclaration = ResolverIssue['dependencyPath'][number];
+type ResolvedPackage = ResolvedResponse['packages'][number];
 type ResolvedPackageSelection = ResolvedPackage['selection'];
 
 type SelectedPackage = Readonly<{
@@ -34,11 +38,11 @@ type SelectedPackage = Readonly<{
 }>;
 
 type SolverContext = Readonly<{
-  request: ResolverRequestDataV1;
+  request: ResolverRequest;
   manifest: TrustedCardManifestV1;
   ranges: Map<string, { parsed: semver.Range; versions: Map<string, boolean> }>;
   availableReleases: Map<string, TrustedPackageReleaseV2[]>;
-  componentsById: ReadonlyMap<string, CardComponent>;
+  relations: WeakMap<TrustedPackageReleaseV2, NormalizedReleaseRelations>;
   packagesById: ReadonlyMap<string, TrustedPackageV2>;
   selectionsByPackageId: ReadonlyMap<string, PackageSelection>;
   excludedPackageIds: ReadonlySet<string>;
@@ -47,8 +51,6 @@ type SolverContext = Readonly<{
 type SearchState = {
   undo: (() => void)[];
   hasConflicts: boolean;
-  selectedComponents: Map<string, CardComponent>;
-  expandedComponents: Set<string>;
   selectedPackages: Map<string, SelectedPackage>;
   pendingPackages: Set<string>;
   constraints: Map<string, DependencyDeclaration[]>;
@@ -59,11 +61,11 @@ type SearchState = {
 
 type SearchResult =
   | { success: true; state: SearchState; loadOrder: readonly string[] }
-  | { success: false; issues: ResolverIssueV1[] };
+  | { success: false; issues: ResolverIssue[] };
 
 type CandidateRejection = Readonly<{
   version: string;
-  issues: ResolverIssueV1[];
+  issues: ResolverIssue[];
 }>;
 
 const CORE_ID = 'daoyuan.core' as const;
@@ -133,14 +135,14 @@ function emptyIssueBase(message: string) {
 }
 
 function failure(
-  issues: readonly ResolverIssueV1[],
+  issues: readonly ResolverIssue[],
 ): Extract<SearchResult, { success: false }> {
   return { success: false, issues: [...issues] };
 }
 
 // issueBase serializes message, decisionTrail, then dependencyPath. Most diagnostic
 // ties diverge in a branch decision. Compare that prefix before encoding the rest.
-function compareIssueTrails(a: ResolverIssueV1, b: ResolverIssueV1): number {
+function compareIssueTrails(a: ResolverIssue, b: ResolverIssue): number {
   const left = a.decisionTrail;
   const right = b.decisionTrail;
   const common = Math.min(left.length, right.length);
@@ -156,11 +158,11 @@ function compareIssueTrails(a: ResolverIssueV1, b: ResolverIssueV1): number {
   return common === 0 ? left.length - right.length : right.length - left.length;
 }
 
-function stableIssues(issues: readonly ResolverIssueV1[]): ResolverIssueV1[] {
+function stableIssues(issues: readonly ResolverIssue[]): ResolverIssue[] {
   if (issues.length < 2) return [...issues];
   const sorted = [...issues].sort((a, b) => compareBinary(a.code, b.code)
     || compareBinary(a.message, b.message) || compareIssueTrails(a, b));
-  const result: ResolverIssueV1[] = [];
+  const result: ResolverIssue[] = [];
   for (let i = 0; i < sorted.length;) {
     const first = sorted[i]!;
     let end = i + 1;
@@ -168,7 +170,7 @@ function stableIssues(issues: readonly ResolverIssueV1[]): ResolverIssueV1[] {
       && compareIssueTrails(first, sorted[end]!) === 0) end++;
     if (end === i + 1) result.push(first);
     else {
-      const unique = new Map<string, ResolverIssueV1>();
+      const unique = new Map<string, ResolverIssue>();
       for (let j = i; j < end; j++) {
         const issue = sorted[j]!;
         unique.set(JSON.stringify(issue), issue);
@@ -180,6 +182,25 @@ function stableIssues(issues: readonly ResolverIssueV1[]): ResolverIssueV1[] {
   return result;
 }
 
+/**
+ * The relations of one exact release as resolution reads them: historical
+ * component relations interpreted, every constraint kept. The catalog's
+ * relation maps are never rewritten.
+ */
+function relationsOf(context: SolverContext, release: TrustedPackageReleaseV2): NormalizedReleaseRelations {
+  let relations = context.relations.get(release);
+  if (!relations) {
+    relations = normalizeReleaseRelations(release);
+    context.relations.set(release, relations);
+  }
+  return relations;
+}
+
+/** Whether a release conflicts with a card component and so cannot be installed. */
+function isIneligible(context: SolverContext, release: TrustedPackageReleaseV2): boolean {
+  return relationsOf(context, release).ineligibleComponentIds.length > 0;
+}
+
 function availableReleases(context: SolverContext, pkg: TrustedPackageV2) {
   let releases = context.availableReleases.get(pkg.id);
   if (!releases) {
@@ -188,6 +209,25 @@ function availableReleases(context: SolverContext, pkg: TrustedPackageV2) {
     context.availableReleases.set(pkg.id, releases);
   }
   return releases;
+}
+
+function ineligibleIssue(
+  context: SolverContext,
+  base: ReturnType<typeof issueBase>,
+  packageId: string,
+  release: TrustedPackageReleaseV2,
+): ResolverIssue {
+  return {
+    ...base,
+    code: 'RELEASE_INELIGIBLE',
+    packageId: packageId as TrustedPackageV2['id'],
+    version: release.version,
+    componentIds: [...relationsOf(context, release).ineligibleComponentIds],
+  };
+}
+
+function ineligibleMessage(packageId: string, release: TrustedPackageReleaseV2): string {
+  return `Release ${packageId}@${release.version} conflicts with a card component and cannot be installed`;
 }
 
 function satisfies(context: SolverContext, version: string, range: string): boolean {
@@ -279,7 +319,7 @@ function rangeIssue(
   state: SearchState,
   declaration: DependencyDeclaration,
   availableVersions: readonly string[],
-): ResolverIssueV1 {
+): ResolverIssue {
   const dependencyPath = pathForDeclaration(state, declaration);
   return {
     ...issueBase(
@@ -296,7 +336,7 @@ function rangeIssue(
 function unavailableDependencyIssue(
   state: SearchState,
   declaration: DependencyDeclaration,
-): ResolverIssueV1 {
+): ResolverIssue {
   return {
     ...issueBase(
       state,
@@ -311,7 +351,7 @@ function unavailableDependencyIssue(
 function excludedPackageIssue(
   state: SearchState,
   declaration: DependencyDeclaration,
-): ResolverIssueV1 {
+): ResolverIssue {
   return {
     ...issueBase(
       state,
@@ -319,31 +359,27 @@ function excludedPackageIssue(
       pathForDeclaration(state, declaration),
     ),
     code: 'PACKAGE_EXCLUDED',
-    packageId: declaration.targetId as ResolverRequestDataV1['excludedPackageIds'][number],
+    packageId: declaration.targetId as ResolverRequest['excludedPackageIds'][number],
     declaration,
   };
 }
 
-function selectedVersion(state: SearchState, nodeId: string): string | null {
-  const component = state.selectedComponents.get(nodeId);
-  if (component) {
-    return null;
-  }
-  return state.selectedPackages.get(nodeId)?.release.version ?? null;
+function selectedVersion(context: SolverContext, state: SearchState, nodeId: string): string | null {
+  return nodeId === CORE_ID
+    ? context.manifest.coreVersion
+    : state.selectedPackages.get(nodeId)?.release.version ?? null;
 }
 
 function validateSelectedConstraints(
   context: SolverContext,
   state: SearchState,
-): ResolverIssueV1[] {
-  const issues: ResolverIssueV1[] = [];
+): ResolverIssue[] {
+  const issues: ResolverIssue[] = [];
 
   for (const [nodeId, declarations] of [...state.constraints].sort(([left], [right]) => (
     compareBinary(left, right)
   ))) {
-    const version = state.selectedComponents.has(nodeId)
-      ? context.manifest.coreVersion
-      : selectedVersion(state, nodeId);
+    const version = selectedVersion(context, state, nodeId);
     if (version === null) {
       continue;
     }
@@ -362,51 +398,22 @@ function validateSelectedConstraints(
   return stableIssues(issues);
 }
 
-function selectComponent(
-  context: SolverContext,
-  state: SearchState,
-  component: CardComponent,
-  path: readonly DependencyDeclaration[],
-): ResolverIssueV1[] {
-  if (!state.selectedComponents.has(component.id)) {
-    const previousConflicts = state.hasConflicts;
-    state.undo.push(() => { state.hasConflicts = previousConflicts; });
-    setBranchValue(state, state.selectedComponents, component.id, component);
-    state.hasConflicts ||= Object.keys(component.conflicts).length > 0;
-    setBranchValue(state, state.dependencyPaths, component.id, [...path]);
-  }
-
-  if (state.expandedComponents.has(component.id)) {
-    return [];
-  }
-  state.expandedComponents.add(component.id);
-  state.undo.push(() => { state.expandedComponents.delete(component.id); });
-
-  return expandDependencies(
-    context,
-    state,
-    component.id,
-    component.dependencies,
-  );
-}
-
 function expandDependencies(
   context: SolverContext,
   state: SearchState,
   declaredById: string,
-  dependencies: Readonly<Record<string, string>>,
+  dependencies: readonly ResolutionRelation[],
   parentConstraintsValid = false,
-): ResolverIssueV1[] {
-  const issues: ResolverIssueV1[] = [];
+): ResolverIssue[] {
+  const issues: ResolverIssue[] = [];
   const parentPath = state.dependencyPaths.get(declaredById) ?? [];
   const broken: DependencyDeclaration[] = [];
-  const previousComponentCount = state.expandedComponents.size;
 
-  for (const targetId of Object.keys(dependencies).sort(compareBinary)) {
-    const range = dependencies[targetId];
-    if (range === undefined) {
-      continue;
-    }
+  // Several constraints may name one target; each is declared and checked.
+  const ordered = [...dependencies].sort((left, right) => (
+    compareBinary(left.targetId, right.targetId) || compareBinary(left.range, right.range)
+  ));
+  for (const { targetId, range } of ordered) {
     const declaration: DependencyDeclaration = {
       declaredById,
       targetId,
@@ -414,18 +421,11 @@ function expandDependencies(
     };
     addConstraint(state, declaration, parentPath);
 
-    const component = context.componentsById.get(targetId);
-    if (component) {
+    // The core is the fixed root: its version is the exact card's.
+    if (targetId === CORE_ID) {
       if (!satisfies(context, context.manifest.coreVersion, range)) {
         issues.push(rangeIssue(state, declaration, [context.manifest.coreVersion]));
-        continue;
       }
-      issues.push(...selectComponent(
-        context,
-        state,
-        component,
-        state.dependencyPaths.get(targetId) ?? [...parentPath, declaration],
-      ));
       continue;
     }
 
@@ -451,12 +451,12 @@ function expandDependencies(
   }
 
   // Previously selected nodes satisfied their constraints before expansion.
-  // Component ranges were checked above and candidate ranges before selection.
-  // Recover the complete historical diagnostics if a new edge breaks the graph.
+  // Core ranges were checked above and candidate ranges before selection.
+  // Recover the complete diagnostics if a new edge breaks the graph.
   if (!broken.length && !issues.length) return [];
-  if (parentConstraintsValid && !issues.length && previousComponentCount === state.expandedComponents.size) {
-    // No recursive component expansion or missing target. Only these new
-    // declarations can invalidate previously selected versions.
+  if (parentConstraintsValid && !issues.length) {
+    // No missing target. Only these new declarations can invalidate
+    // previously selected versions.
     return stableIssues(broken.map(declaration => {
       const selected = state.selectedPackages.get(declaration.targetId)!;
       const versions = selected.package.availability === 'available'
@@ -476,18 +476,15 @@ function selectedNodes(
 ): Array<{
   id: string;
   version: string;
-  conflicts: Readonly<Record<string, string>>;
+  conflicts: readonly ResolutionRelation[];
 }> {
   return [
-    ...[...state.selectedComponents.values()].map((component) => ({
-      id: component.id,
-      version: context.manifest.coreVersion,
-      conflicts: component.conflicts,
-    })),
+    // The core declares no relation of its own.
+    { id: CORE_ID as string, version: context.manifest.coreVersion as string, conflicts: [] },
     ...[...state.selectedPackages.entries()].map(([id, selected]) => ({
       id,
       version: selected.release.version,
-      conflicts: selected.release.conflicts,
+      conflicts: relationsOf(context, selected.release).conflicts,
     })),
   ].sort((left, right) => compareBinary(left.id, right.id));
 }
@@ -495,17 +492,16 @@ function selectedNodes(
 function conflictIssues(
   context: SolverContext,
   state: SearchState,
-): ResolverIssueV1[] {
+): ResolverIssue[] {
   if (!state.hasConflicts) return [];
   const nodes = selectedNodes(context, state);
   const byId = new Map(nodes.map((node) => [node.id, node]));
   const declarationsByPair = new Map<string, DependencyDeclaration[]>();
 
   for (const node of nodes) {
-    for (const targetId of Object.keys(node.conflicts).sort(compareBinary)) {
+    for (const { targetId, range } of node.conflicts) {
       const target = byId.get(targetId);
-      const range = node.conflicts[targetId];
-      if (!target || range === undefined || !satisfies(context, target.version, range)) {
+      if (!target || !satisfies(context, target.version, range)) {
         continue;
       }
 
@@ -548,20 +544,17 @@ function graphNodes(
   state: SearchState,
 ): SelectedResolutionNode[] {
   return [
-    ...[...state.selectedComponents.values()].map((component) => ({
-      id: component.id,
-      kind: 'component' as const,
-      version: context.manifest.coreVersion,
-      dependencies: component.dependencies,
-      conflicts: component.conflicts,
-    })),
-    ...[...state.selectedPackages.entries()].map(([id, selected]) => ({
-      id,
-      kind: selected.package.type,
-      version: selected.release.version,
-      dependencies: selected.release.dependencies,
-      conflicts: selected.release.conflicts,
-    })),
+    { id: CORE_ID, kind: 'core' as const, version: context.manifest.coreVersion, dependencies: [], conflicts: [] },
+    ...[...state.selectedPackages.entries()].map(([id, selected]) => {
+      const relations = relationsOf(context, selected.release);
+      return {
+        id,
+        kind: selected.package.type,
+        version: selected.release.version,
+        dependencies: relations.dependencies,
+        conflicts: relations.conflicts,
+      };
+    }),
   ];
 }
 
@@ -580,7 +573,7 @@ function validateCompleteGraph(
   state: SearchState,
 ): SearchResult {
   const analysis = analyzeSelectedDependencyGraph(graphNodes(context, state));
-  const issues: ResolverIssueV1[] = [];
+  const issues: ResolverIssue[] = [];
 
   for (const missing of analysis.missingDependencies) {
     const declaration = toDependencyDeclaration(missing.declaration);
@@ -630,7 +623,7 @@ function candidateConstraintIssues(
   state: SearchState,
   packageRecord: TrustedPackageV2,
   release: TrustedPackageReleaseV2,
-): ResolverIssueV1[] {
+): ResolverIssue[] {
   return constraintsFor(state, packageRecord.id)
     .filter((declaration) => !satisfies(context, release.version, declaration.range))
     .map((declaration) => rangeIssue(
@@ -643,7 +636,7 @@ function candidateConstraintIssues(
 function noCompatibleIssue(
   state: SearchState,
   packageId: string,
-): ResolverIssueV1 {
+): ResolverIssue {
   return {
     ...issueBase(
       state,
@@ -710,35 +703,6 @@ function search(context: SolverContext, state: SearchState): SearchResult {
     if (pendingId === undefined || compareBinary(id, pendingId) < 0) pendingId = id;
   }
   if (pendingId === undefined) {
-    const unresolvedPreference = [...context.request.replaceableComponentPreferences]
-      .sort((left, right) => compareBinary(
-        left.preferredComponentId,
-        right.preferredComponentId,
-      ))
-      .find(({ candidateComponentIds }) => !candidateComponentIds.some((id) => (
-        state.selectedComponents.has(id)
-      )));
-    if (unresolvedPreference) {
-      const candidates = [
-        unresolvedPreference.preferredComponentId,
-        ...unresolvedPreference.candidateComponentIds
-          .filter((id) => id !== unresolvedPreference.preferredComponentId)
-          .sort(compareBinary),
-      ];
-      const failures: ResolverIssueV1[] = [];
-      for (const id of candidates) {
-        // Initial admission verifies that every candidate exists and the group
-        // is mutually exclusive. Failed candidates must not pollute the next branch.
-        const component = context.componentsById.get(id)!;
-        const checkpoint = state.undo.length;
-        const issues = selectComponent(context, state, component, []);
-        const branch = issues.length > 0 ? failure(issues) : search(context, state);
-        if (branch.success) return branch;
-        rollback(state, checkpoint);
-        failures.push(...branch.issues);
-      }
-      return failure(stableIssues(failures));
-    }
     return validateCompleteGraph(context, state);
   }
 
@@ -796,9 +760,23 @@ function search(context: SolverContext, state: SearchState): SearchResult {
   }
 
   const rejectedHigherCandidates: CandidateRejection[] = [];
-  const allFailures: ResolverIssueV1[] = [];
+  const allFailures: ResolverIssue[] = [];
 
   for (const release of candidates) {
+    // A release that conflicts with a card component is never selected. An
+    // unpinned solve moves on to the next release; a pinned or retained one
+    // has no other candidate and fails with this issue.
+    if (isIneligible(context, release)) {
+      const issue = ineligibleIssue(
+        context,
+        issueBase(state, ineligibleMessage(pendingId, release), state.dependencyPaths.get(pendingId) ?? []),
+        pendingId,
+        release,
+      );
+      rejectedHigherCandidates.push({ version: release.version, issues: [issue] });
+      allFailures.push(issue);
+      continue;
+    }
     const constraintIssues = candidateConstraintIssues(context, state, packageRecord, release);
     if (constraintIssues.length > 0) {
       rejectedHigherCandidates.push({ version: release.version, issues: constraintIssues });
@@ -815,7 +793,7 @@ function search(context: SolverContext, state: SearchState): SearchResult {
       state.decisionTrail.pop();
     });
     state.pendingPackages.delete(pendingId);
-    state.hasConflicts ||= Object.keys(release.conflicts).length > 0;
+    state.hasConflicts ||= relationsOf(context, release).conflicts.length > 0;
     state.selectedPackages.set(pendingId, {
       package: packageRecord,
       release,
@@ -827,7 +805,7 @@ function search(context: SolverContext, state: SearchState): SearchResult {
       context,
       state,
       pendingId,
-      release.dependencies,
+      relationsOf(context, release).dependencies,
       true,
     );
     const branch = expansionIssues.length > 0
@@ -842,6 +820,12 @@ function search(context: SolverContext, state: SearchState): SearchResult {
     allFailures.push(...branchIssues);
   }
 
+  // A pinned or retained release has exactly one candidate. When that release
+  // is ineligible, the issue that names it is the whole answer.
+  if (requestedSelection?.kind === 'pin' || requestedSelection?.kind === 'retain-exact') {
+    const ineligible = allFailures.filter(({ code }) => code === 'RELEASE_INELIGIBLE');
+    if (ineligible.length > 0) return failure(stableIssues(ineligible));
+  }
   return failure(stableIssues([
     noCompatibleIssue(state, pendingId),
     ...allFailures,
@@ -851,7 +835,7 @@ function search(context: SolverContext, state: SearchState): SearchResult {
 function requestedPackageIssue(
   requestPackage: RequestedPackage,
   packageRecord: TrustedPackageV2 | undefined,
-): ResolverIssueV1 | null {
+): ResolverIssue | null {
   const selection = requestPackage.selection;
   if (selection.kind === 'retain-exact') {
     const exactRelease = packageRecord?.releases.find(({ version, artifactSha256 }) => (
@@ -927,57 +911,12 @@ function requestedPackageIssue(
   return null;
 }
 
-function componentsConflictMutually(
-  context: SolverContext,
-  coreVersion: string,
-  left: CardComponent,
-  right: CardComponent,
-): boolean {
-  const declaredConflict = left.conflicts[right.id];
-  const reciprocalConflict = right.conflicts[left.id];
-  return declaredConflict !== undefined
-    && reciprocalConflict !== undefined
-    && satisfies(context, coreVersion, declaredConflict)
-    && satisfies(context, coreVersion, reciprocalConflict);
-}
-
-function replaceableComponentPreferenceIssues(
-  context: SolverContext,
-): ResolverIssueV1[] {
-  return context.request.replaceableComponentPreferences.flatMap((preference) => {
-    const components = preference.candidateComponentIds.map((id) => (
-      context.componentsById.get(id)
-    ));
-    const complete = components.every((component): component is CardComponent => (
-      component !== undefined && !component.required
-    ));
-    const mutuallyExclusive = complete && components.every((component, index) => (
-      components.every((peer, peerIndex) => (
-        peerIndex === index
-        || componentsConflictMutually(context, context.manifest.coreVersion, component, peer)
-      ))
-    ));
-    if (complete && mutuallyExclusive) {
-      return [];
-    }
-    return [{
-      ...emptyIssueBase(
-        `Replaceable CardComponent group is not a complete mutually exclusive manifest group`,
-      ),
-      code: 'REPLACEABLE_COMPONENT_GROUP_INVALID' as const,
-      componentIds: preference.candidateComponentIds,
-    }];
-  });
-}
-
 function initialState(
   context: SolverContext,
 ): Extract<SearchResult, { success: false }> | SearchState {
   const state: SearchState = {
     undo: [],
     hasConflicts: false,
-    selectedComponents: new Map(),
-    expandedComponents: new Set(),
     selectedPackages: new Map(),
     pendingPackages: new Set(),
     constraints: new Map(),
@@ -991,41 +930,13 @@ function initialState(
       requestPackage,
       context.packagesById.get(requestPackage.id),
     ))
-    .filter((issue): issue is ResolverIssueV1 => issue !== null);
-  const preferenceIssues = replaceableComponentPreferenceIssues(context);
-  if (requestedIssues.length > 0 || preferenceIssues.length > 0) {
-    return failure(stableIssues([
-      ...requestedIssues,
-      ...preferenceIssues,
-    ]));
+    .filter((issue): issue is ResolverIssue => issue !== null);
+  if (requestedIssues.length > 0) {
+    return failure(stableIssues(requestedIssues));
   }
 
-  const componentIds = new Set<string>([
-    CORE_ID,
-    ...context.request.retainedComponentIds,
-    ...context.manifest.components
-      .filter(({ required }) => required)
-      .map(({ id }) => id),
-  ]);
-
-  const componentIssues: ResolverIssueV1[] = [];
-  for (const componentId of [...componentIds].sort(compareBinary)) {
-    const component = context.componentsById.get(componentId);
-    if (!component) {
-      const declaration: DependencyDeclaration = {
-        declaredById: CORE_ID,
-        targetId: componentId,
-        range: context.manifest.coreVersion,
-      };
-      addConstraint(state, declaration, []);
-      componentIssues.push(unavailableDependencyIssue(state, declaration));
-      continue;
-    }
-    componentIssues.push(...selectComponent(context, state, component, []));
-  }
-  if (componentIssues.length > 0) {
-    return failure(stableIssues(componentIssues));
-  }
+  // The core is the only root; every other node is a package.
+  state.dependencyPaths.set(CORE_ID, []);
 
   for (const requestedPackage of context.request.packages) {
     state.pendingPackages.add(requestedPackage.id);
@@ -1035,19 +946,16 @@ function initialState(
   return state;
 }
 
-function selectedNodeRef(
-  state: SearchState,
-  id: string,
-): SelectedNodeRefV1 {
-  return state.selectedComponents.has(id)
-    ? { kind: 'component', id: id as CardComponent['id'] }
+function selectedNodeRef(id: string): SelectedNodeRef {
+  return id === CORE_ID
+    ? { kind: 'core', id: CORE_ID }
     : { kind: 'package', id: id as TrustedPackageV2['id'] };
 }
 
 function resolvedResponse(
   context: SolverContext,
   result: Extract<SearchResult, { success: true }>,
-): ResolvedResponseDataV1 {
+): ResolvedResponse {
   const { state } = result;
   return {
     status: 'resolved',
@@ -1057,13 +965,6 @@ function resolvedResponse(
       version: context.manifest.coreVersion,
       cardManifestHash: context.manifest.cardManifestHash,
     },
-    components: [...state.selectedComponents.values()]
-      .sort((left, right) => compareBinary(left.id, right.id))
-      .map((component) => ({
-        id: component.id,
-        required: component.required,
-        effectiveVersion: context.manifest.coreVersion,
-      })),
     packages: [...state.selectedPackages.entries()]
       .sort(([left], [right]) => compareBinary(left, right))
       .map(([id, selected]) => ({
@@ -1074,14 +975,14 @@ function resolvedResponse(
         blobIds: [...selected.release.blobIds].sort(compareBinary),
         selection: selected.selection,
       })),
-    loadOrder: result.loadOrder.map((id) => selectedNodeRef(state, id)),
+    loadOrder: result.loadOrder.map(selectedNodeRef),
   };
 }
 
 function failedResponse(
-  issues: readonly ResolverIssueV1[],
+  issues: readonly ResolverIssue[],
   manifest?: TrustedCardManifestV1,
-): FailedResponseDataV1 {
+): FailedResponse {
   return {
     status: 'failed',
     resolverVersion: ResolverVersion,
@@ -1098,14 +999,19 @@ function failedResponse(
 }
 
 /**
- * Resolves a decoded V1 installation request against a decoded, trusted immutable catalog
- * snapshot. I/O, persistence, and schema decoding remain outside this pure
- * deterministic domain function.
+ * Resolves an installation request against a decoded, trusted immutable
+ * catalog snapshot. The exact card is one fixed root, `daoyuan.core`; only it
+ * and packages are nodes, whatever components a catalog frozen earlier still
+ * lists. Relations are interpreted per exact release before solving, so a
+ * historical dependency on a card component constrains the core or the
+ * character-pool DLC, and a release that conflicts with a card component is
+ * never a candidate. I/O, persistence, and schema decoding remain outside
+ * this pure deterministic domain function.
  */
 export function resolveWorkshopConfiguration(
-  request: ResolverRequestDataV1,
+  request: ResolverRequest,
   catalog: TrustedCatalogSnapshotDataV2,
-): ResolverResponseDataV1 {
+): ResolverResponse {
   return prepareWorkshopCatalog(catalog).resolve(request);
 }
 
@@ -1115,21 +1021,25 @@ export function prepareWorkshopCatalog(catalog: TrustedCatalogSnapshotDataV2) {
   const packagesById = new Map(catalog.packages.map(pkg => [pkg.id, pkg]));
   const ranges: SolverContext['ranges'] = new Map();
   const releases = new Map<string, TrustedPackageReleaseV2[]>();
+  const relations: SolverContext['relations'] = new WeakMap();
   return {
     packagesById,
-    resolve(request: ResolverRequestDataV1): ResolverResponseDataV1 {
-      return resolveRequest(request, manifestsByVersion.get(request.coreVersion), packagesById, ranges, releases);
+    resolve(request: ResolverRequest): ResolverResponse {
+      return resolveRequest(
+        request, manifestsByVersion.get(request.coreVersion), packagesById, ranges, releases, relations,
+      );
     },
   };
 }
 
 function resolveRequest(
-  request: ResolverRequestDataV1,
+  request: ResolverRequest,
   manifest: TrustedCardManifestV1 | undefined,
   packagesById: SolverContext['packagesById'],
   ranges: SolverContext['ranges'],
   sortedReleases: SolverContext['availableReleases'],
-): ResolverResponseDataV1 {
+  relations: SolverContext['relations'],
+): ResolverResponse {
   if (!manifest) {
     return failedResponse([{
       ...emptyIssueBase(`Core version ${request.coreVersion} is unsupported`),
@@ -1141,11 +1051,9 @@ function resolveRequest(
   const context: SolverContext = {
     ranges,
     availableReleases: sortedReleases,
+    relations,
     request,
     manifest,
-    componentsById: new Map(manifest.components.map((component) => (
-      [component.id, component]
-    ))),
     packagesById,
     selectionsByPackageId: new Map([
       ...request.packages,

@@ -247,8 +247,7 @@ function removedActualPackageProjection(packageId: string) {
     coreVersion: null,
     cardManifestHash: null,
     closureStatus: 'not-hydrated',
-    availableComponents: [],
-    components: [],
+    core: null,
     packages: [{
       kind: 'package',
       id: packageId,
@@ -412,8 +411,8 @@ function createTestPreviewSessionPort(
     undo: async () => READY_STATE,
     resetChanges: async () => READY_STATE,
     applyDirectSwitch: async () => READY_STATE,
-    selectComponent: async () => READY_STATE,
     applyPackageContent: async () => READY_STATE,
+    restoreReplacementTargets: async () => READY_STATE,
     createTavernApplyPlan: async () => {
       throw new Error('unused Tavern apply test seam');
     },
@@ -576,6 +575,7 @@ function tavernArtifactApplyDraft(releaseCount = 2) {
               enabled: true,
               body: { mode: 'restore-signed' as const },
             }],
+            patches: [],
           })),
         },
       },
@@ -880,6 +880,28 @@ describe('Workshop preview session lifecycle', () => {
     run((actions) => actions.resetChanges());
 
     await waitFor(() => expect(resetChanges).toHaveBeenCalledOnce());
+  });
+
+  it('routes an Entry Group batch through one direct switch action', async () => {
+    const applyDirectSwitch = vi.fn(async () => READY_STATE);
+    renderWithNotices(boundary(() => createTestPreviewSessionPort({ applyDirectSwitch }), <ClientConsumer />));
+    const action = { kind: 'apply-entry-group', groupId: 'daoyuan.xuantian', action: 'disable-all' } as const;
+
+    run((actions) => actions.applyDirectSwitch(action));
+
+    await waitFor(() => expect(applyDirectSwitch).toHaveBeenCalledOnce());
+    expect(applyDirectSwitch).toHaveBeenCalledWith(action);
+  });
+
+  it('routes replacement restores through one session action', async () => {
+    const restoreReplacementTargets = vi.fn(async () => READY_STATE);
+    renderWithNotices(boundary(() => createTestPreviewSessionPort({ restoreReplacementTargets }), <ClientConsumer />));
+    const targets = [{ packageId: 'daoyuan.core', entryId: 'daoyuan.regex.玄天界低阶随机npc注入' }];
+
+    run((actions) => actions.restoreReplacementTargets(targets));
+
+    await waitFor(() => expect(restoreReplacementTargets).toHaveBeenCalledOnce());
+    expect(restoreReplacementTargets).toHaveBeenCalledWith(targets);
   });
 });
 

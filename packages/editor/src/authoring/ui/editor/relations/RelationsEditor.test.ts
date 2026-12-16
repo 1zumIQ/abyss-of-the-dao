@@ -11,20 +11,24 @@ import { RegistryTargetCoreDependencyPath } from './RelationsEditor';
 describe('RegistryTargetCoreDependencyPath', () => {
   it('renders the trusted Registry dependency path without deriving a replacement', () => {
     render(createElement(RegistryTargetCoreDependencyPath, { target: {
-      kind: 'component',
-      targetId: 'daoyuan.lorebook',
-      displayName: '世界书',
+      kind: 'package',
+      targetId: 'dlc:daoyuan.lorebook',
+      type: 'dlc',
+      latestRelease: {
+        version: '5.2.0', displayName: '世界书', summary: '世界书', tags: [], publishedAt: '2026-01-01T00:00:00.000Z',
+      },
+      publisher: null,
       availableVersions: ['5.2.0'],
       availableVersionsTruncated: false,
       knownCoreDependencyPath: [{
-        declaredById: 'daoyuan.lorebook',
+        declaredById: 'dlc:daoyuan.lorebook',
         targetId: 'daoyuan.core',
         range: '5.2.0',
       }],
     } }));
 
     const step = screen.getByRole('listitem');
-    expect(within(step).getByText('daoyuan.lorebook')).toBeInTheDocument();
+    expect(within(step).getByText('dlc:daoyuan.lorebook')).toBeInTheDocument();
     expect(within(step).getByText('daoyuan.core')).toBeInTheDocument();
     expect(within(step).getByText('5.2.0')).toBeInTheDocument();
     expect(screen.queryByText(translate(

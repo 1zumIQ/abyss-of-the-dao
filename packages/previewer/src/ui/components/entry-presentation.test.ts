@@ -25,6 +25,7 @@ function scriptEntry(
       detailAvailable: true,
       canRestoreOriginal: false,
     },
+    replacement: null,
     ...overrides,
   };
 }
@@ -65,25 +66,36 @@ describe('script entry presentation', () => {
 });
 
 describe('built-in entry content presentation', () => {
-  it('names an earlier reviewed body that the apply makes current in both locales', () => {
-    const outdated = scriptEntry({
+  it('names a locally edited built-in entry that the save rewrites from its expected content in both locales', () => {
+    const restored = scriptEntry({
       kind: 'regex',
       content: {
-        installedStatus: 'outdated',
+        installedStatus: 'modified',
         nextStatus: 'exact',
         changedFromInstalled: true,
         detailAvailable: false,
         canRestoreOriginal: false,
       },
+      replacement: {
+        status: 'merged',
+        change: 'preserved',
+        providerCount: 2,
+        providers: [],
+        pointers: [],
+        conflicting: false,
+        observation: 'differs',
+        restorePending: true,
+        canRestore: false,
+      },
     });
 
-    expect(entryFacts(outdated)).toContainEqual({
+    expect(entryFacts(restored)).toContainEqual({
       label: 'Content',
-      value: 'Earlier original version → Matches original',
+      value: 'Local content modified → Matches original',
     });
-    expect(entryFacts(outdated, chinese)).toContainEqual({
+    expect(entryFacts(restored, chinese)).toContainEqual({
       label: chinese('content'),
-      value: '较早的原版 → 与原版一致',
+      value: '本地内容已修改 → 与原版一致',
     });
   });
 });

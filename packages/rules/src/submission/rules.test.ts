@@ -103,7 +103,7 @@ describe('active Workshop validation rules', () => {
   it('normalizes and reports multiple strict submission schema issues', async () => {
     const draft = createValidValidationDraft();
     const entry = draft.entries[validationTestIds.entryId];
-    if (entry?.type !== 'worldbook') throw new Error('Expected fixture entry');
+    if (entry?.type !== 'worldbook' || entry.operation !== 'add') throw new Error('Expected fixture entry');
     const snapshot = createValidValidationSnapshot({
       draft: {
         ...draft,
@@ -155,6 +155,7 @@ describe('active Workshop validation rules', () => {
         ...draft.entries,
         [scriptEntryId]: {
           type: 'script',
+          operation: 'add',
           content: {
             name: 'Round counter',
             enabled: false,
@@ -189,7 +190,7 @@ describe('active Workshop validation rules', () => {
   it('accepts supported Tavern behavior and locates target bounds', async () => {
     const draft = createValidValidationDraft();
     const entry = draft.entries[validationTestIds.entryId];
-    if (entry?.type !== 'worldbook') throw new Error('Expected fixture entry');
+    if (entry?.type !== 'worldbook' || entry.operation !== 'add') throw new Error('Expected fixture entry');
     const groupedDraft = materializedAuthoringDraftDataSchema.parse({
       ...draft,
       entries: {
@@ -239,6 +240,7 @@ describe('active Workshop validation rules', () => {
         },
         [regexEntryId]: {
           type: 'regex',
+          operation: 'add',
           content: {
             id: '123e4567-e89b-42d3-a456-426614174000',
             scriptName: '替换模式',
@@ -349,7 +351,7 @@ describe('active Workshop validation rules', () => {
       '.hero { background: image-set("./snow.webp" 1x, SRC("./snow.webp") 2x); }',
     );
     const entry = draft.entries[validationTestIds.entryId];
-    if (entry?.type !== 'worldbook') throw new Error('Expected fixture entry');
+    if (entry?.type !== 'worldbook' || entry.operation !== 'add') throw new Error('Expected fixture entry');
     const worldbookId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac1';
     const snapshot = createValidValidationSnapshot({
       draft: materializedAuthoringDraftDataSchema.parse({
@@ -358,6 +360,7 @@ describe('active Workshop validation rules', () => {
         entries: {
           [worldbookId]: {
             type: 'worldbook',
+            operation: 'add',
             content: {
               displayName: 'Snow',
               worldbook: {
@@ -383,7 +386,7 @@ describe('active Workshop validation rules', () => {
   it('allows raw HTML in entry Markdown', async () => {
     const draft = createValidValidationDraft();
     const entry = draft.entries[validationTestIds.entryId];
-    if (entry?.type !== 'worldbook') throw new Error('Expected fixture entry');
+    if (entry?.type !== 'worldbook' || entry.operation !== 'add') throw new Error('Expected fixture entry');
     const snapshot = createValidValidationSnapshot({
       draft: {
         ...draft,
@@ -416,7 +419,7 @@ describe('active Workshop validation rules', () => {
       ].join('\n'),
     );
     const entry = draft.entries[validationTestIds.entryId];
-    if (entry?.type !== 'worldbook') throw new Error('Expected fixture entry');
+    if (entry?.type !== 'worldbook' || entry.operation !== 'add') throw new Error('Expected fixture entry');
     const snapshot = createValidValidationSnapshot({
       draft: {
         ...draft,

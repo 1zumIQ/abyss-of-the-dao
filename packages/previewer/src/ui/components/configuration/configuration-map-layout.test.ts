@@ -25,9 +25,10 @@ describe('layoutConfigurationMap', () => {
     }
   });
 
-  it('stacks the core items in one last column, so the overview needs four columns', () => {
-    expect(column(ids.jingjie)).toBe(column(ids.core));
-    expect(Math.max(...[...layout.nodes.values()].map((node) => node.column))).toBe(3);
+  it('puts the core alone in the last column, right of what builds on it', () => {
+    expect(column(ids.jingjie)).toBe(column(ids.core) - 1);
+    expect(Math.max(...[...layout.nodes.values()].map((node) => node.column))).toBe(column(ids.core));
+    expect([...layout.nodes].filter(([, node]) => node.column === column(ids.core)).map(([id]) => id)).toEqual([ids.core]);
   });
 
   it('puts a missing requirement just right of what requires it', () => {

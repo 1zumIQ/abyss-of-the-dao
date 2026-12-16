@@ -3,9 +3,9 @@ import { defineRule, defineRuleset } from '@daoyuan/rule-engine/engine';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import {
-  type WorkshopTavernApplyPlanV2,
-  type WorkshopTavernPlanSourcePackageV2,
-  type WorkshopTavernPlanTargetPackageV2,
+  type WorkshopTavernApplyPlan,
+  type WorkshopTavernPlanSourcePackageV3,
+  type WorkshopTavernPlanTargetPackageV3,
   type WorkshopTavernRegistrySnapshotTransferV1,
   type WorkshopTavernArtifactTransferV1,
 } from '@daoyuan/domain/tavern';
@@ -22,12 +22,15 @@ import {
   type WorkshopReleaseDocument,
 } from '@daoyuan/domain/dymod/contracts';
 import { isNormalizedImageBlobId } from '@daoyuan/domain/normalized-image';
-import { normalizeWorkshopEntryOrdering } from '@daoyuan/domain/entry-content';
+import { mapWorkshopEntryPatchImages, normalizeWorkshopEntryOrdering } from '@daoyuan/domain/entry-content';
 import {
   isWorkshopEntityEntry,
   isWorkshopInstallableEntry,
+  isWorkshopReplacementEntry,
+  workshopAddedEntries,
   workshopEntryLocalId,
   workshopReleaseInventoryEntryIds,
+  workshopReplacementEntries,
 } from '@daoyuan/domain/entry-content/facts';
 import { isSafeWorkshopMarkdownExternalLink } from '@daoyuan/domain/dymod/markdown-link-policy';
 import { workshopDymodPackageReleaseRootAssetIds } from '@daoyuan/domain/dymod/release-root-policy';
@@ -65,7 +68,7 @@ const rejected: readonly TransportFinding[] = Object.freeze([
 type RegistryDescriptorInput = Readonly<{
   descriptor: RegistryDescriptor;
   registry: WorkshopDymodPublicKeyRegistryEnvelopeV1;
-  plan: WorkshopTavernApplyPlanV2;
+  plan: WorkshopTavernApplyPlan;
   transfer: WorkshopTavernRegistrySnapshotTransferV1;
   observedAtEpochMilliseconds: number;
 }>;
@@ -157,7 +160,7 @@ export const registryIndexRuleset = defineRuleset({
 const registryMembershipRule = defineRule<Readonly<{
   packages: readonly RegistryIndexPackage[];
   memberships: ReadonlyMap<string, RegistryReleaseMembership>;
-  evidence: WorkshopTavernApplyPlanV2['evidence'];
+  evidence: WorkshopTavernApplyPlan['evidence'];
 }>, TransportFinding>({
   ruleId: 'installation.registry.index-membership',
   ruleVersion: '1',
@@ -193,7 +196,7 @@ export const registryMembershipRuleset = defineRuleset({
 type ArtifactTransfer = WorkshopTavernArtifactTransferV1;
 
 const transferSelectionRule = defineRule<Readonly<{
-  plan: WorkshopTavernApplyPlanV2;
+  plan: WorkshopTavernApplyPlan;
   selections: ReadonlyMap<string, WorkshopTavernVerifiedPlanSelection>;
   memberships: ReadonlyMap<string, RegistryReleaseMembership>;
   artifacts: readonly ArtifactTransfer[];
@@ -412,7 +415,9 @@ const signedTextContentRule = defineRule<SignedContentsInput, TransportFinding>(
 
 const releaseContentRule = defineRule<SignedContentsInput, TransportFinding>({
   ruleId: 'installation.content.release-closure',
-  ruleVersion: '1',
+  // V2 binds each entry's operation, and a replacement's target and patch, to
+  // its signed index and document.
+  ruleVersion: '2',
   target: 'Signed package and entry content',
   evaluate({ document, manifest, entryDocuments }) {
     if (
@@ -449,6 +454,18 @@ const releaseContentRule = defineRule<SignedContentsInput, TransportFinding>({
         !manifestEntry
         || pathEntryId !== entryId
         || manifestEntry.type !== releaseEntry.type
+        // Entries signed without operations are additions on both sides.
+        || isWorkshopReplacementEntry(manifestEntry) !== isWorkshopReplacementEntry(releaseEntry)
+      ) {
+        return rejected;
+      }
+      if (isWorkshopReplacementEntry(releaseEntry)) {
+        // The signed document is exactly the declared target and ordered patch.
+        if (!sameJson(content, { target: releaseEntry.target, patch: releaseEntry.patch })) return rejected;
+        continue;
+      }
+      if (
+        isWorkshopReplacementEntry(manifestEntry)
         || manifestEntry.defaultEnabled !== releaseEntry.defaultEnabled
         || !sameJson(content, releaseEntry.content)
       ) {
@@ -528,7 +545,8 @@ const resourceMetadataRule = defineRule<SignedContentsInput, TransportFinding>({
 
 const resourceReferencesRule = defineRule<SignedContentsInput, TransportFinding>({
   ruleId: 'installation.resources.references',
-  ruleVersion: '1',
+  // V2 counts the release's images a replacement's patch values name.
+  ruleVersion: '2',
   target: 'Release resource references and limits',
   evaluate({ document, manifest }) {
     const assets = Object.entries(document.assets);
@@ -574,7 +592,17 @@ const resourceReferencesRule = defineRule<SignedContentsInput, TransportFinding>
       }
       return true;
     };
-    for (const entry of Object.values(document.entries)) {
+    for (const [, replacement] of workshopReplacementEntries(document.entries)) {
+      // A patch names this release's images by URL; an image its target
+      // already published keeps its owner's URL, which is not this release's.
+      if (!isWorkshopEntityEntry(replacement)) continue;
+      mapWorkshopEntryPatchImages(replacement.patch, (image) => {
+        const assetId = typeof image.url === 'string' ? assetIdByUrl.get(image.url) : undefined;
+        if (assetId !== undefined) referenced.add(assetId);
+        return image;
+      });
+    }
+    for (const [, entry] of workshopAddedEntries(document.entries)) {
       // Regex and script bodies reference no package resources.
       if (!isWorkshopEntityEntry(entry)) continue;
       for (const image of entry.content.images) {
@@ -610,7 +638,7 @@ const resourceReferencesRule = defineRule<SignedContentsInput, TransportFinding>
 // Published Character names remain valid here. Author-only name restrictions
 // are deliberately absent from the installation content ruleset.
 export const signedContentsRuleset = defineRuleset({
-  rulesetVersion: 'installation-signed-contents-v1',
+  rulesetVersion: 'installation-signed-contents-v2',
   rules: [
     { definition: signedTextContentRule, severity: 'error' },
     { definition: releaseContentRule, severity: 'error' },
@@ -624,52 +652,81 @@ const planInventoryRule = defineRule<Readonly<{
   document: WorkshopReleaseDocument;
 }>, TransportFinding>({
   ruleId: 'installation.plan.inventory',
-  ruleVersion: '1',
-  target: 'Ordered source and target entry inventory',
+  // V2 judges plan V3 packages: physical additions in `entries`, replacements
+  // in `patches`, and every replacement declaration of the plan target.
+  ruleVersion: '2',
+  target: 'Ordered source and target entry and patch inventory',
   evaluate({ selection, document }) {
+    // Orderings hold exactly the additions; a replacement has no slot.
+    const additionIds = workshopAddedEntries(document.entries).map(([entryId]) => entryId);
     const signedEntryIds = workshopReleaseInventoryEntryIds(document.ordering);
     if (
       new Set(signedEntryIds).size !== signedEntryIds.length
-      || signedEntryIds.length !== Object.keys(document.entries).length
-      || signedEntryIds.some((entryId) => document.entries[entryId] === undefined)
+      || signedEntryIds.length !== additionIds.length
+      || signedEntryIds.some((entryId) => {
+        const entry = document.entries[entryId];
+        return entry === undefined || isWorkshopReplacementEntry(entry);
+      })
     ) return rejected;
     // A plan names exactly the entries the host installs.
     const orderedEntryIds = signedEntryIds.filter((entryId) => {
       const entry = document.entries[entryId];
       return entry !== undefined && isWorkshopInstallableEntry(entry);
     });
-    const matchesPlanInventory = (
-      planned: WorkshopTavernPlanSourcePackageV2 | WorkshopTavernPlanTargetPackageV2,
+    // Replacements in binary entry ID order, as plan packages list them.
+    const replacements = workshopReplacementEntries(document.entries)
+      .filter(([, entry]) => isWorkshopInstallableEntry(entry));
+    const matchesInventory = <Planned extends Readonly<{ entryId: string }>>(
+      planned: readonly Planned[],
+      expected: readonly string[],
       exact: boolean,
+      matches: (intent: Planned, entryId: string) => boolean,
     ) => {
-      const selectedEntryIds = new Set(planned.entries.map(({ entryId }) => entryId));
-      if (
-        // A plan package names the entry-content version its release was signed with.
-        planned.contentVersion !== document.contentVersion
-        || selectedEntryIds.size !== planned.entries.length
-        || (exact && planned.entries.length !== orderedEntryIds.length)
-      ) return false;
-      const expectedEntryIds = orderedEntryIds.filter((entryId) => (
-        selectedEntryIds.has(entryId)
-      ));
-      if (expectedEntryIds.length !== planned.entries.length) return false;
-      return planned.entries.every((intent, index) => {
-        const entryId = expectedEntryIds[index];
-        const entry = entryId === undefined ? undefined : document.entries[entryId];
-        return entry !== undefined
-          && intent.entryId === entryId
-          && intent.kind === entry.type;
-      });
+      const selectedEntryIds = new Set(planned.map(({ entryId }) => entryId));
+      if (selectedEntryIds.size !== planned.length || (exact && planned.length !== expected.length)) return false;
+      const expectedEntryIds = expected.filter((entryId) => selectedEntryIds.has(entryId));
+      return expectedEntryIds.length === planned.length
+        && planned.every((intent, index) => matches(intent, expectedEntryIds[index]!));
     };
+    const matchesPlanInventory = (
+      planned: WorkshopTavernPlanSourcePackageV3 | WorkshopTavernPlanTargetPackageV3,
+      exact: boolean,
+    ) => (
+      // A plan package names the entry-content version its release was signed with.
+      planned.contentVersion === document.contentVersion
+      && matchesInventory(planned.entries, orderedEntryIds, exact, (intent, entryId) => {
+        const entry = document.entries[entryId];
+        return entry !== undefined && intent.entryId === entryId && intent.kind === entry.type;
+      })
+      && matchesInventory(planned.patches, replacements.map(([entryId]) => entryId), exact, (intent, entryId) => {
+        const entry = document.entries[entryId];
+        return entry !== undefined
+          && isWorkshopReplacementEntry(entry)
+          && intent.entryId === entryId
+          && intent.kind === entry.type
+          && sameJson(intent.target, entry.target);
+      })
+    );
     if (
       (selection.source !== null && !matchesPlanInventory(selection.source, false))
       || (selection.target !== null && !matchesPlanInventory(selection.target, true))
     ) return rejected;
+    // Each provider a target replacement names is a replacement this exact
+    // release declares for that same target.
+    for (const declaration of selection.declarations) {
+      const entry = document.entries[declaration.entryId];
+      if (
+        entry === undefined
+        || !isWorkshopReplacementEntry(entry)
+        || entry.type !== declaration.kind
+        || !sameJson(entry.target, declaration.target)
+      ) return rejected;
+    }
     return [];
   },
 });
 
 export const planInventoryRuleset = defineRuleset({
-  rulesetVersion: 'installation-plan-inventory-v1',
+  rulesetVersion: 'installation-plan-inventory-v2',
   rules: [{ definition: planInventoryRule, severity: 'error' }],
 });

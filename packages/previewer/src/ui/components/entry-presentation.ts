@@ -31,7 +31,6 @@ function contentStatusLabel(
   t: MessageTranslator = englishTranslation,
 ): string {
   if (status === 'exact') return t("matches_original");
-  if (status === 'outdated') return t("earlier_original_version");
   if (status === 'modified') return t("local_content_modified");
   if (status === 'missing') return t("local_entry_missing");
   if (status === 'unverified-withdrawn') return t("withdrawn_content_cannot_be_verified");

@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { rmSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,3 +21,11 @@ for (const generatedRoot of generatedRoots) {
   }
   rmSync(target, { recursive: true, force: true });
 }
+
+// Built-in card originals ship as static assets. Their derivation is a
+// server-only module, so the generator runs under the `react-server` condition.
+execFileSync(
+  process.execPath,
+  ['--conditions=react-server', '--import', 'tsx', resolve(toolingDirectory, 'generate-card-originals.ts')],
+  { cwd: workshopRoot, stdio: 'inherit' },
+);

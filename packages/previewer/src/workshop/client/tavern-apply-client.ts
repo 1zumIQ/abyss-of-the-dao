@@ -1,7 +1,7 @@
 'use client';
 
 import {
-  type WorkshopTavernApplyPlanV2,
+  type WorkshopTavernApplyPlan,
   type WorkshopTavernRegistrySnapshotTransferV1,
   type WorkshopTavernReleaseIdentityV1,
 } from '@daoyuan/domain/tavern';
@@ -16,7 +16,7 @@ type WorkshopTavernArtifactDownloadInputV1 = Readonly<{
 }>;
 
 type WorkshopTavernApplyPreparationV1 = Readonly<{
-  plan: WorkshopTavernApplyPlanV2;
+  plan: WorkshopTavernApplyPlan;
   registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1;
   downloads: readonly WorkshopTavernArtifactDownloadInputV1[];
 }>;

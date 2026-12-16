@@ -35,6 +35,11 @@ export default {
       entryFile: `${root}/testing/messages.ts`,
       importPath: '@daoyuan/review/testing/messages',
     },
+    {
+      id: 'review.test.replacement-originals',
+      entryFile: `${root}/testing/replacement-originals.ts`,
+      importPath: '@daoyuan/review/testing/replacement-originals',
+    },
   ],
   privateAreas: [
     // Per-kind entry labels, detail views and modals.
@@ -51,6 +56,7 @@ export default {
       'domain.content-diff',
       'domain.dymod',
       'domain.entry-content',
+      'domain.entry-patch',
       'domain.mod-content',
       'domain.opening',
       'domain.readme-preview',
@@ -65,6 +71,7 @@ export default {
     ],
     'review.ui': [
       'content.workshop-identity',
+      'domain.resolution',
       'i18n.core',
       'i18n.react',
       'publication.domain',
@@ -86,7 +93,6 @@ export default {
     ],
     'review.ui.data': [
       'content.workshop-identity',
-      'domain.content-diff',
       'effect-kit.dom',
       'effect-kit.ports',
       'effect-kit.react',
@@ -120,8 +126,10 @@ export default {
       'domain.assets',
       'domain.content-diff',
       'domain.content-diff.computation',
+      'domain.entry-content',
       'domain.entry-content.facts',
       'domain.entry-content.resource',
+      'domain.entry-patch',
       'domain.mod-content',
       'domain.readme-preview',
       'domain.resolution',
@@ -178,6 +186,7 @@ export default {
       'workshop-client.shell',
     ],
     'review.ui.kinds': [
+      'domain.entry-content',
       'schema.text',
       'i18n.core',
       'i18n.react',

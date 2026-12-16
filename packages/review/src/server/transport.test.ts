@@ -114,7 +114,7 @@ function reviewDetail(draft = createReviewTestDraft()) {
         coreVersion: '5.2.0',
         status: 'resolved',
         loadOrder: [
-          { kind: 'component', id: 'daoyuan.core' },
+          { kind: 'core', id: 'daoyuan.core' },
           { kind: 'package', id: content.package.id },
         ],
         dependencyDeclarations: [{
@@ -145,6 +145,7 @@ function reviewDetail(draft = createReviewTestDraft()) {
 function regexEntry(scriptName: string) {
   return {
     type: 'regex' as const,
+    operation: 'add' as const,
     content: {
       id: 'f47ac10b-58cc-4372-a567-0e02b2c3d479',
       scriptName,
@@ -167,6 +168,7 @@ function regexEntry(scriptName: string) {
 function worldbookEntry(displayName: string, id: number, recursionGuarded: boolean) {
   return {
     type: 'worldbook' as const,
+    operation: 'add' as const,
     content: {
       displayName,
       images: [],
@@ -293,6 +295,7 @@ describe('Workshop review server transport', () => {
         [regexEntryId]: regexEntry('Tidy whitespace'),
         [scriptEntryId]: {
           type: 'script',
+          operation: 'add',
           content: {
             name: 'Round counter',
             enabled: false,
@@ -384,12 +387,93 @@ describe('Workshop review server transport', () => {
       reviewDetail().resolutionEvidence,
     );
     expect(projected).toEqual({
-      resolverVersion: 1,
+      resolverVersion: 2,
       resolvable: true,
       compatibleCoreVersions: ['5.2.0'],
       attemptCount: 1,
       failedAttemptCount: 0,
+      ineligibleReleases: [],
+      ineligibleReleaseCount: 0,
     });
+  });
+
+  it('names each release that a former card component makes ineligible once, with its components', () => {
+    const historicalId = `mod:pub_v1_${'c'.repeat(32)}.frost`;
+    const ineligible = (coreVersion: string, componentIds: string[]) => ({
+      coreVersion,
+      status: 'failed' as const,
+      issues: [{
+        code: 'RELEASE_INELIGIBLE' as const,
+        decisionTrail: [],
+        packageId: historicalId,
+        version: '1.0.0',
+        componentIds,
+      }],
+    });
+    const projected = projectReviewResolutionSummaryTransport({
+      resolvable: false,
+      compatibleCoreVersions: [],
+      attempts: [
+        ineligible('5.2.0', ['daoyuan.realm.immortal']),
+        ineligible('5.3.0', ['daoyuan.realm.immortal', 'daoyuan.regex.workshop_character_injection']),
+      ],
+    } as never);
+    expect(projected).toMatchObject({
+      resolverVersion: 2,
+      resolvable: false,
+      attemptCount: 2,
+      failedAttemptCount: 2,
+      ineligibleReleases: [{
+        packageId: historicalId,
+        version: '1.0.0',
+        componentIds: ['daoyuan.realm.immortal', 'daoyuan.regex.workshop_character_injection'],
+      }],
+      ineligibleReleaseCount: 1,
+    });
+  });
+
+  it('lists in-place replacements after additions, stating their operation and target', () => {
+    const replacementId = 'entry_01890d57-02d8-7cc1-98a1-123456789abb';
+    const target = { packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.snow_field' };
+    const patch = [{ op: 'replace' as const, path: '/worldbook/content', value: 'A louder field of snow.' }];
+    const base = createReviewTestDraft();
+    const detail = reviewDetail(materializedAuthoringDraftDataSchema.parse({
+      ...base,
+      entries: {
+        ...base.entries,
+        [replacementId]: { type: 'worldbook', operation: 'replace', target, patch },
+      },
+    }));
+
+    expect(projectReviewSubmissionSectionTransport(detail, { kind: 'entries', offset: 0 })).toEqual({
+      kind: 'entries',
+      contentVersion: 4,
+      total: 2,
+      nextOffset: null,
+      items: [
+        {
+          entryId: reviewTestIds.entryId,
+          type: 'worldbook',
+          operation: 'add',
+          label: 'Snow',
+          position: 0,
+          enabled: true,
+          excludeRecursion: false,
+          preventRecursion: false,
+          recursionWarning: true,
+        },
+        { entryId: replacementId, type: 'worldbook', operation: 'replace', target, position: 1 },
+      ],
+    });
+    const entry = projectReviewSubmissionSectionTransport(detail, { kind: 'entry', entryId: replacementId });
+    expect(entry).toMatchObject({ kind: 'entry', entryId: replacementId, type: 'worldbook', operation: 'replace' });
+    expect(entry.kind === 'entry' && JSON.parse(entry.preview)).toEqual({ target, patch });
+    expect(projectReviewSubmissionSectionTransport(detail, { kind: 'entry', entryId: reviewTestIds.entryId }))
+      .toMatchObject({ operation: 'add' });
+
+    const overview = projectReviewSubmissionDetailTransport(detail);
+    expect(overview.contentSummary.entryCount).toBe(2);
+    expect(overview.locatorOptions.entries.map(({ id }) => id)).toEqual([reviewTestIds.entryId, replacementId]);
   });
 
   it('truncates an adversarial 2 MiB README at a UTF-8-safe Markdown block boundary', () => {

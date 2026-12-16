@@ -118,6 +118,8 @@ const entryKindSchema = workshopEntryKindSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT
 const projectedEntrySchemaV1 = z.strictObject({
   entryId: entryIdSchema,
   type: entryKindSchema,
+  /** Absent for an addition; a replacement's `content` is `{ target, patch }`. */
+  operation: z.literal('replace').optional(),
   content: z.json(),
 });
 

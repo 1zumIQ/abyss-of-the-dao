@@ -2,7 +2,8 @@ import { seedTestEntryContentObjects } from '@daoyuan/assets/testing/entry-conte
 import { createTestEntryContentStore } from '@daoyuan/domain/submission/testing/validation-fixtures';
 import { attachCreatedResourceEntry } from '@daoyuan/editor/domain/entry-resource-mutations';
 import { createDraftEntry } from '@daoyuan/editor/domain/entry-mutations';
-import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
+import { isWorkshopEntityEntry, isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
+import { isAddedEntityEntry } from '@daoyuan/editor/domain/entry-operations';
 import {
   DYMOD_ARTIFACT_MEDIA_TYPE,
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
@@ -674,7 +675,7 @@ async function createDraftWithSharedAsset() {
       const entries = { ...currentDraft.entries };
       for (const currentEntryId of [entryId, otherEntryId]) {
         const entry = entries[currentEntryId];
-        if (!entry || !isWorkshopEntityEntry(entry)) throw new Error('Expected an entity entry');
+        if (!entry || !isAddedEntityEntry(entry)) throw new Error('Expected an entity addition');
         entries[currentEntryId] = {
           ...entry,
           content: {
@@ -1853,7 +1854,7 @@ describe('Drizzle Workshop authoring persistence', () => {
 
     const beforeUpdate = await readDraft();
     const lore = beforeUpdate.draft.entries[entryId];
-    if (!lore || lore.type !== 'worldbook') throw new Error('Expected Worldbook entry');
+    if (!lore || lore.type !== 'worldbook' || lore.operation !== 'add') throw new Error('Expected Worldbook addition');
     await inTransaction((transaction) => updateWorkshopDraftEntry(actor, transaction, {
       schemaVersion: 1,
       data: {
@@ -1896,6 +1897,7 @@ describe('Drizzle Workshop authoring persistence', () => {
     }), {
       mode: 'append',
       existingEntries: Object.values(beforeImport.draft.entries).flatMap((entry): TavernJsonImportExistingEntry[] => {
+        if (isWorkshopReplacementEntry(entry)) return [];
         if (entry.type === 'regex') return [{ type: entry.type, localId: entry.localId }];
         return isWorkshopEntityEntry(entry) ? [{ type: entry.type, localId: entry.content.worldbook.id }] : [];
       }),
@@ -1950,7 +1952,7 @@ describe('Drizzle Workshop authoring persistence', () => {
     }, sectionMutationOptions));
     const withCharacter = await readDraft();
     const character = withCharacter.draft.entries[entryId];
-    if (!character || character.type !== 'character') throw new Error('Expected Character');
+    if (!character || character.type !== 'character' || character.operation !== 'add') throw new Error('Expected Character addition');
     const emptyBytes = workshopAuthoringCanonicalDocumentByteLength(character);
     const exactCharacter = {
       ...character,
@@ -2038,8 +2040,8 @@ describe('Drizzle Workshop authoring persistence', () => {
       revision,
       contentVersion: dymodTestContentVersion,
       entries: [
-        { entryId: otherEntryId, type: 'script', label: 'Status bar', order: 0, localId: null },
-        { entryId, type: 'script', label: 'Rounds', order: 1, localId: null },
+        { entryId: otherEntryId, type: 'script', operation: 'add', label: 'Status bar', order: 0, localId: null },
+        { entryId, type: 'script', operation: 'add', label: 'Rounds', order: 1, localId: null },
       ],
     });
     await expect(inTransaction((transaction) => readAuthoringEntry(transaction, actor, { draftId, entryId })))
@@ -2441,7 +2443,7 @@ describe('Drizzle Workshop authoring persistence', () => {
     }, sectionMutationOptions));
     const withCharacter = await readDraft();
     const character = withCharacter.draft.entries[entryId];
-    if (!character || character.type !== 'character') throw new Error('Expected Character');
+    if (!character || character.type !== 'character' || character.operation !== 'add') throw new Error('Expected Character addition');
     await expect(inTransaction((transaction) => applyDraftUpdate(
       transaction,
       { actor, draftId, expectedRevision: 1 },

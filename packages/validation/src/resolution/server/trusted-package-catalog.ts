@@ -5,9 +5,11 @@ import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 
 import {
   lowestWorkshopEntryContentVersion,
+  workshopEntryContentVersionHasOperations,
   type WorkshopEntryContentVersion,
   type WorkshopEntryKindAt,
 } from '@daoyuan/domain/entry-content';
+import type { WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
 import {
   type TrustedPackageReleaseV2,
   type TrustedPackageV2,
@@ -41,12 +43,16 @@ export type WorkshopCatalogReleaseRecord = Readonly<{
     targetId: string;
     versionRange: string;
   }>[];
-  entries: readonly Readonly<{
-    entryId: string;
-    kind: WorkshopEntryKind;
-    defaultEnabled: boolean;
-  }>[];
+  entries: readonly WorkshopCatalogReleaseEntryRecord[];
 }>;
+
+/**
+ * One persisted release entry. An addition keeps its default switch; a
+ * replacement names the exact entry it patches and has no switch of its own.
+ */
+export type WorkshopCatalogReleaseEntryRecord =
+  | Readonly<{ entryId: string; kind: WorkshopEntryKind; operation: 'add'; defaultEnabled: boolean }>
+  | Readonly<{ entryId: string; kind: WorkshopEntryKind; operation: 'replace'; target: WorkshopEntryPatchTarget }>;
 
 export class WorkshopTrustedPackageCatalogIntegrityError extends Error {
   readonly code = 'WORKSHOP_TRUSTED_PACKAGE_CATALOG_INTEGRITY';
@@ -65,6 +71,11 @@ function projectRelease(release: WorkshopCatalogReleaseRecord): TrustedPackageRe
     target[relation.targetId] = relation.versionRange;
   }
 
+  const contentVersion = lowestWorkshopEntryContentVersion(
+    release.entries.map(({ kind, operation }) => ({ type: kind, operation })),
+  );
+  const withOperations = workshopEntryContentVersionHasOperations(contentVersion);
+
   return {
     availability: release.yankedAt === null ? 'available' : 'yanked',
     version: release.version,
@@ -74,13 +85,25 @@ function projectRelease(release: WorkshopCatalogReleaseRecord): TrustedPackageRe
     conflicts,
     // The release's own canonical tag keeps catalog identity independent of
     // the reader's entry-content version.
-    contentVersion: lowestWorkshopEntryContentVersion(release.entries.map(({ kind }) => ({ type: kind }))),
-    entries: release.entries.map(({ entryId, kind, defaultEnabled }) => ({
-      entryId,
-      kind,
-      defaultEnabled,
-    })),
+    contentVersion,
+    entries: release.entries.map((entry) => projectEntry(entry, withOperations)),
   };
+}
+
+/**
+ * Releases without replacements keep the entry shape of their own version,
+ * so their catalog identity does not change with the reader.
+ */
+function projectEntry(
+  entry: WorkshopCatalogReleaseEntryRecord,
+  withOperations: boolean,
+): TrustedPackageReleaseV2['entries'][number] {
+  if (entry.operation === 'replace') {
+    return { entryId: entry.entryId, kind: entry.kind, operation: 'replace', target: entry.target };
+  }
+  return withOperations
+    ? { entryId: entry.entryId, kind: entry.kind, operation: 'add', defaultEnabled: entry.defaultEnabled }
+    : { entryId: entry.entryId, kind: entry.kind, defaultEnabled: entry.defaultEnabled };
 }
 
 /** Projects the bounded immutable resolver facts persisted with each release. */

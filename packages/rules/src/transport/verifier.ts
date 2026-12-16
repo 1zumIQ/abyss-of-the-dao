@@ -8,7 +8,7 @@ import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { CryptoOperationError } from '@daoyuan/crypto/errors';
 
 import {
-  workshopTavernApplyPlanSchemaV2,
+  workshopTavernApplyPlanSchemaV3,
   workshopTavernArtifactTransferSchemaV1,
   workshopTavernArtifactTransfersSchemaV1,
   workshopTavernRegistrySnapshotTransferSchemaV1,
@@ -47,10 +47,12 @@ import {
   createPlanSelections,
   createVerifiedRegistrySnapshot,
   createVerifiedReleaseEntries,
+  createVerifiedReleaseReplacements,
   decodeArchiveContents,
   decodeCanonicalJson,
   decodeRegistryIndex,
   decodeRegistryPackages,
+  verifyReplacementOrder,
   indexMemberships,
   readArchive,
   releaseKey,
@@ -72,6 +74,7 @@ export type {
   WorkshopDymodVerifiedRegistryRelease,
   WorkshopDymodVerifiedReleaseEntry,
   WorkshopDymodVerifiedReleaseMaterial,
+  WorkshopDymodVerifiedReleaseReplacement,
   WorkshopDymodVerifiedTransport,
 } from './support';
 
@@ -139,6 +142,7 @@ const verifyReleaseBytes = Effect.fn('rules.verify-release-bytes')(function* (
       release: membership.release,
       package: document.package,
       entries: createVerifiedReleaseEntries(document),
+      replacements: createVerifiedReleaseReplacements(document),
     }),
   });
 });
@@ -211,7 +215,7 @@ export function createWorkshopDymodTransportVerifier(
     verify(rawInput) {
       let stage: WorkshopDymodVerificationStage = 'registry-snapshot';
       return runPromise(Effect.gen(function* () {
-        const plan = workshopTavernApplyPlanSchemaV2.parse(rawInput.plan);
+        const plan = workshopTavernApplyPlanSchemaV3.parse(rawInput.plan);
         const registrySnapshot =
           workshopTavernRegistrySnapshotTransferSchemaV1.parse(
             rawInput.registrySnapshot,
@@ -232,6 +236,7 @@ export function createWorkshopDymodTransportVerifier(
         const index = decodeRegistryIndex(registrySnapshot.indexBytes);
         yield* requireRules(registryIndexRuleset, index, stage);
         const packages = decodeRegistryPackages(index);
+        verifyReplacementOrder(plan.target, packages);
         const memberships = indexMemberships(packages);
         yield* requireRules(registryMembershipRuleset, {
           packages,

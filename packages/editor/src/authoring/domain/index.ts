@@ -7,3 +7,4 @@ export * from './editor-route';
 export * from './editor-navigation';
 export * from './draft-diff';
 export * from './resolution-preview';
+export * from './replacement-originals';

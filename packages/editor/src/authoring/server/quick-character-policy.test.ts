@@ -22,7 +22,7 @@ function draft() {
 }
 function character(value: AuthoringDraftData) {
   const entry = value.entries[entryId]!;
-  if (entry.type !== 'character') throw new Error('Expected character');
+  if (entry.type !== 'character' || entry.operation !== 'add') throw new Error('Expected character addition');
   return entry.content;
 }
 

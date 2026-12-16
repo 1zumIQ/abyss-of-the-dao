@@ -1,6 +1,7 @@
 import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import { beforeEach, describe, expect, it } from 'vitest';
 
+import { lowerWorkshopEntryOperations } from '@daoyuan/domain/entry-content';
 import { authoringDraftCodec, authoringDraftDataSchema } from '@daoyuan/domain/mod-content/draft';
 import {
   createDrizzleWorkshopImagePreviewPersistence,
@@ -1113,7 +1114,11 @@ describe('Drizzle Workshop validation persistence', () => {
     const { report, candidate } = await executePassingExecution(execution);
     await inTransaction(transaction => persistence.finalizeRun(transaction, { execution, report }));
 
-    const envelope = { schemaVersion: 4, data: { ...candidate.data, contentVersion: 2 } };
+    // An entry-content 2 writer recorded its additions without an operation.
+    const envelope = {
+      schemaVersion: 4,
+      data: { ...candidate.data, contentVersion: 2, entries: lowerWorkshopEntryOperations(candidate.data.entries, 2) },
+    };
     const { sha256, canonicalJson } = sha256CanonicalJson(envelope);
     await seedFrozenCandidate({ envelope, contentHash: sha256, payloadBytes: Buffer.byteLength(canonicalJson) });
 

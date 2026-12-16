@@ -9,6 +9,7 @@ import { createDrizzleScriptReviewAttemptPersistence } from '@daoyuan/script-rev
 import { createWorkshopBlobPlatform } from '#workshop/provider/blob';
 import { createEntryContentResolver } from '@daoyuan/assets/server/entry-content-read-operations';
 import { createWorkshopRuntimeDatabaseExecutor } from '@/platform/database';
+import { workshopSubmissionReplacementOriginals } from '@/platform/replacements/runtime';
 
 /**
  * Configured Script Review analysis for one Workflow run: Script Review's
@@ -27,6 +28,7 @@ export function createWorkshopScriptReviewAnalysis(runtime: Omit<
       privateStore: createWorkshopBlobPlatform().privateStore,
       packageRecordId,
     }),
+    replacementOriginals: workshopSubmissionReplacementOriginals,
   });
   const runTransaction = <Result>(operation: (transaction: WorkshopDatabaseTransaction) => Promise<Result>) => (
     runDatabaseOperation((workshopDatabase) => workshopDatabase.transaction(operation))

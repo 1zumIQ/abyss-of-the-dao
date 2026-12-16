@@ -105,8 +105,18 @@ function entryOf(
   type: ReviewSubmissionEntryRawTransport['type'],
   content: unknown,
 ): ReviewSubmissionEntryRawTransport {
-  return { entryId, type, content } as ReviewSubmissionEntryRawTransport;
+  return { entryId, type, operation: 'add', content } as ReviewSubmissionEntryRawTransport;
 }
+
+const scriptOriginal = {
+  name: '回合计数',
+  enabled: true,
+  content: 'export const rounds = 0;',
+  info: '',
+  button: { enabled: true, buttons: [] },
+  data: {},
+  export_with: { data: true, button: true },
+};
 
 describe('EntryView', () => {
   describe('worldbook entry', () => {
@@ -273,5 +283,62 @@ describe('EntryView', () => {
     expect(screen.getByText(/onerror=alert\(1\)/u)).toBeVisible();
     expect(screen.getByText(/body\{display:none\}/u)).toBeVisible();
     expect(view.container.querySelector('img, style, script')).toBeNull();
+  });
+
+  describe('in-place replacement', () => {
+    function replacementOf(
+      effect: Extract<ReviewSubmissionEntryRawTransport, { operation: 'replace' }>['effect'],
+    ): ReviewSubmissionEntryRawTransport {
+      return {
+        entryId,
+        contentVersion: 4,
+        type: 'script',
+        operation: 'replace',
+        target: { packageId: 'daoyuan.core', entryId: 'daoyuan.script.round_counter' },
+        patch: [{ op: 'replace', path: '/content', value: 'export const rounds = 1;' }],
+        effect,
+      };
+    }
+
+    it('reviews a script replacement as its patched code, inert', () => {
+      const view = render(<EntryView entry={replacementOf({
+        status: 'patched',
+        ownerVersion: '5.2.0',
+        original: scriptOriginal,
+        result: { ...scriptOriginal, content: 'export const rounds = 1;' },
+      })} submissionId={submissionId} />);
+
+      expect(fact(t('replacemententry.operation'))).toHaveTextContent(t('replacemententry.inPlaceReplacement'));
+      expect(fact(t('replacemententry.targetEntry'))).toHaveTextContent('daoyuan.script.round_counter');
+      expect(fact(t('replacemententry.originalVersion'))).toHaveTextContent('5.2.0');
+      expect(screen.getByLabelText(t('replacemententry.original'))).toHaveTextContent('export const rounds = 0;');
+      expect(screen.getByLabelText(t('replacemententry.patched'))).toHaveTextContent('export const rounds = 1;');
+      expect(screen.getAllByRole('code')).toContainEqual(expect.objectContaining({
+        textContent: 'export const rounds = 1;',
+      }));
+      expect(view.container.querySelector('script, iframe')).toBeNull();
+    });
+
+    it('says when the patch changes nothing', () => {
+      render(<EntryView entry={replacementOf({
+        status: 'patched', ownerVersion: '5.2.0', original: scriptOriginal, result: scriptOriginal,
+      })} submissionId={submissionId} />);
+
+      expect(screen.getByText(t('replacemententry.noEffectiveChanges'))).toBeVisible();
+    });
+
+    it('names each issue of a patched result that is no valid entry', () => {
+      render(<EntryView entry={replacementOf({
+        status: 'patch-invalid',
+        ownerVersion: '5.2.0',
+        original: scriptOriginal,
+        failure: { reason: 'content-invalid', issues: [{ pointer: '/enabled', message: 'Expected boolean' }] },
+      })} submissionId={submissionId} />);
+
+      const alert = screen.getByRole('alert');
+      expect(alert).toHaveTextContent(t('replacemententry.contentInvalid'));
+      expect(alert).toHaveTextContent('/enabled');
+      expect(screen.queryByText(t('replacemententry.effectiveChanges'))).not.toBeInTheDocument();
+    });
   });
 });

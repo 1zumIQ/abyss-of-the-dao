@@ -37,9 +37,39 @@ exact card source or hand-edit generated Manifests, loaders or pools.
 | `assets images sync\|verify --versions <vNN>` | Managed-image work, run only when `images refresh` reports new sources (R2 reads; `sync --apply` is an authorized external write). |
 | `version summaries plan --series <vNN>` | Builds a staging catalog in the run directory and lists unchanged, reusable and pending summaries. |
 | `version summaries update --series <vNN> [--reviewed <file>] [--llm] [--apply]` | Reuses unchanged reviewed records, applies reviewed edits (a JSON map of record ID to summary, written as `manual`) and leaves the rest pending. Only `--llm` calls the paid provider, which needs explicit authorization. Locked and unrelated records keep their bytes. |
-| `version generate [--apply]` | Manifests, lazy loaders, character pools and opening projections. It refuses to rewrite an existing exact Manifest unless that version is passed to `--allow-historical` after review. |
+| `version generate [--apply]` | Manifests, lazy loaders, character pools and opening projections. It refuses to rewrite an existing exact Manifest unless that version is passed to `--allow-historical` after review. A newly registered card publishes a single-core v2 Manifest (see [card manifests](#card-manifests-and-entry-groups)). |
 | `version build [--apply]` | `build:data` (version-artifact check, catalog/search/term-index data, the Wiki's applause registry copy). The Wiki reads catalog, search and Modal data from the published Datasets, not from this build. It requires committed timestamp inputs or an explicit `SOURCE_DATE_EPOCH`. |
 | `version validate [--version <x.y.z>]` | Registration, catalog policy, generated freshness, unchanged committed exact sources and Manifests, and the card's Manifest, pools and opening recognition; lists the wider gates it does not run. |
+
+## Card manifests and Entry Groups
+
+Every exact card is one core, `daoyuan.core`, that owns all of its built-in
+entries. Its CardManifest lists those entries with their stable IDs, source
+bindings and default switches, and the Entry Groups players browse and switch
+them by. The cards listed in `CARD_MANIFEST_V1_CORE_VERSIONS`
+(`packages/card-data/src/manifests/build/reviewed-source-plan.ts`) shipped v1
+Manifests with components and generated Workshop Regex. Their bytes and hashes
+are history, so generation keeps reproducing them exactly; never add a version
+to that list. Every other registered card publishes a v2 Manifest without
+components or generated entries.
+
+Entry Groups come from the reviewed identity facts. In
+`packages/card-data/src/manifests/build/builtin-entry-registry.json` an entry's
+`componentId` names the first group that lists it, and the optional
+`additionalEntryGroupIds` lists further groups. A group's name and description
+come from the reviewed definitions in `reviewed-source-plan.ts`. Grouping never
+changes ownership, switches or installed packages. A group without members
+is omitted.
+
+The exact `source.json` is also the registered card source that in-place
+replacements of built-in entries read their originals from
+(`@daoyuan/card-data/source-originals`); each original is verified against its
+Manifest binding. A card registered with `--character-pools` also needs a
+release of the official DLC `dlc:daoyuan.workshop_character_pool` whose version
+equals the core version. `buildWorkshopCharacterPoolDlcRelease` in
+`@daoyuan/card-data/character-pool-dlc` generates its content: a dependency on
+exactly that core and eight Regex replacements. Publishing that release is a
+separate, authorized Workshop write; `bump` never performs it.
 
 ## Patch release of an existing series
 

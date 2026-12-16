@@ -54,7 +54,7 @@ describe('archive submission closure', () => {
               ...worldbookIds.map((id, index) => {
                 // Each Worldbook entry keeps its own numeric Tavern ID.
                 const copy = structuredClone(worldbookEntry);
-                (copy.content as { worldbook: { id: number } }).worldbook.id += index;
+                (copy as { content: { worldbook: { id: number } } }).content.worldbook.id += index;
                 return [id, copy] as const;
               }),
               ...scriptIds.map((id) => [id, scriptEntry] as const),

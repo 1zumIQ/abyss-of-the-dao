@@ -1,18 +1,18 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { SUPPORTED_LOCALES } from '@daoyuan/i18n/core';
-import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
+import type { WorkshopDraftAddedEntry } from '@daoyuan/domain/entry-content';
 
 import { createBlankAuthoringDraft } from '@daoyuan/editor/domain/blank-draft';
 import { createDraftEntry } from '@daoyuan/editor/domain/entry-mutations';
 import { localEntryIssues } from './local-validation';
 
-function blankEntry(type: 'worldbook' | 'character'): WorkshopDraftEntry {
+function blankEntry(type: 'worldbook' | 'character'): WorkshopDraftAddedEntry {
   const { draft, entryId } = createDraftEntry(createBlankAuthoringDraft('Snow'), { type, label: '条目' }, {
     entryId: () => 'entry_01890d57-02d8-7cc1-98a1-123456789a01',
     regexId: () => '01890d57-02d8-4cc1-98a1-123456789a01',
   });
-  return draft.entries[entryId] as WorkshopDraftEntry;
+  return draft.entries[entryId] as WorkshopDraftAddedEntry;
 }
 
 /** Every leaf path of a JSON value, so an edit can land on any field an author types into. */
@@ -65,7 +65,7 @@ describe('Editor local entry issues', () => {
             },
             blank.content,
           );
-          const issues = localEntryIssues({ ...blank, content } as WorkshopDraftEntry, locale);
+          const issues = localEntryIssues({ ...blank, content } as WorkshopDraftAddedEntry, locale);
           const identities = issues.map(({ pointer, message, severity }) => JSON.stringify([pointer, message, severity]));
           expect(new Set(identities).size).toBe(identities.length);
           for (const { pointer } of issues) expect(pointer === '' || pointer.startsWith('/')).toBe(true);

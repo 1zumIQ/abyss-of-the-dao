@@ -22,7 +22,12 @@ import {
   workshopEntryKindSchemaAt,
   workshopEntryOrderGroupSchemaAt,
 } from '@daoyuan/domain/entry-content';
-import { workshopEntryOrderGroup, workshopReleaseInventoryEntryIds } from '@daoyuan/domain/entry-content/facts';
+import {
+  isWorkshopReplacementEntry,
+  workshopEntryOrderGroup,
+  workshopReleaseInventoryEntryIds,
+  workshopReplacementEntries,
+} from '@daoyuan/domain/entry-content/facts';
 import {
   isWorkshopEntryResourceReference,
   workshopEntryResourceDiffContent,
@@ -43,6 +48,11 @@ const reviewDiffRelationProjectionSchemaV1 = z.strictObject({
 const reviewDiffEntryProjectionSchemaV1 = z.strictObject({
   entryId: entryIdSchema,
   type: workshopEntryKindSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
+  /**
+   * Absent for an addition. A replacement compares by its target and ordered
+   * patch, which `content` then holds as `{ target, patch }`.
+   */
+  operation: z.literal('replace').optional(),
   content: z.json(),
   orderGroup: workshopEntryOrderGroupSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
   order: z.number().int().nonnegative().safe(),
@@ -103,8 +113,14 @@ export type ReviewDiffContentSource = Readonly<{
   conflicts: Readonly<Record<string, string>>;
   entries: Readonly<Record<string, Readonly<{
     type: ReviewDiffEntryProjectionV1['type'];
+    operation?: 'add';
     content: ReviewDiffEntryProjectionV1['content'];
-  }> | WorkshopEntryResourceReference>>;
+  }> | Readonly<{
+    type: ReviewDiffEntryProjectionV1['type'];
+    operation: 'replace';
+    target: Readonly<{ packageId: string; entryId: string }>;
+    patch: readonly ReviewDiffEntryProjectionV1['content'][];
+  }> | (WorkshopEntryResourceReference & Readonly<{ operation?: 'add' }>)>>;
   assets: Readonly<Record<string, Readonly<{ label: string; path: string; blobId: string }>>>;
   readme: string | null;
   styles: Readonly<Record<string, string>>;
@@ -130,10 +146,26 @@ export function projectContentForReviewDiff(
       ...projectRelations(content.dependencies, 'dependency'),
       ...projectRelations(content.conflicts, 'conflict'),
     ],
-    entries: workshopReleaseInventoryEntryIds(content.ordering).map((entryId, order) => {
+    // Additions keep their signed inventory order. Replacements have no
+    // ordering slot and follow by binary entry ID, the order that breaks ties
+    // between the patches of one package.
+    entries: [
+      ...workshopReleaseInventoryEntryIds(content.ordering),
+      ...workshopReplacementEntries(content.entries).map(([entryId]) => entryId),
+    ].map((entryId, order) => {
       const entry = content.entries[entryId];
       if (!entry) {
         throw new TypeError(`Content ordering references missing entry ${entryId}`);
+      }
+      if (isWorkshopReplacementEntry(entry)) {
+        return {
+          entryId,
+          type: entry.type,
+          operation: 'replace' as const,
+          content: { target: { ...entry.target }, patch: [...entry.patch] },
+          orderGroup: workshopEntryOrderGroup(entry.type),
+          order,
+        };
       }
       return {
         entryId,

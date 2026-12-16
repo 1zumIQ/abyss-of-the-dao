@@ -9,6 +9,7 @@ import {
   type WorkshopEntryContentVersion,
   type WorkshopEntryKindAt,
 } from '@daoyuan/domain/entry-content';
+import { workshopEntryPatchSchema, workshopEntryPatchTargetSchema } from '@daoyuan/domain/entry-patch';
 import { assertStrictJson } from '@daoyuan/schema/canonical-json';
 import type { DownlevelReadBack, DownlevelVersion } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
@@ -114,6 +115,18 @@ export function dymodEntryDocumentSchema(
 ): z.ZodType<DymodEntryDocumentV1> {
   return entryDocumentSchemas.get(version)?.get(kind) ?? z.never();
 }
+
+/**
+ * The signed entry document of a replacement: the existing entry it patches
+ * and its ordered patch, instead of a native body. Its archive path, hash and
+ * length are signed like any entry document's, so the operation, target and
+ * patch are signed with the release.
+ */
+export const dymodReplacementDocumentSchema = withDymodCryptographicJsonPrecondition(z.strictObject({
+  target: workshopEntryPatchTargetSchema,
+  patch: workshopEntryPatchSchema,
+}));
+export type DymodReplacementDocument = z.infer<typeof dymodReplacementDocumentSchema>;
 
 export type DymodManifestWire = z.infer<typeof dymodManifestWireSchema>;
 export type DymodManifestPayloadSourceV1 = z.infer<

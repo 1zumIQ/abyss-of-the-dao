@@ -25,13 +25,14 @@ import {
   createDymodTestWorldbook,
 } from '@daoyuan/domain/mod-content/testing/fixtures';
 
-/** Manifest v1/v2 entry indexes predate scripts. */
-function scriptlessEntries<Entry extends Readonly<{ type: string }>>(
+/** Manifest v1/v2 entry indexes predate scripts and operations. */
+function scriptlessEntries<Entry extends Readonly<{ type: string; operation?: string }>>(
   entries: Readonly<Record<string, Entry>>,
-): Record<string, Exclude<Entry, { type: 'script' }>> {
+): Record<string, Omit<Exclude<Entry, { type: 'script' } | { operation: 'replace' }>, 'operation'>> {
   return Object.fromEntries(Object.entries(entries).map(([entryId, entry]) => {
     if (entry.type === 'script') throw new Error('Historical manifests cannot contain scripts');
-    return [entryId, entry as Exclude<Entry, { type: 'script' }>];
+    if (entry.operation !== undefined) throw new Error('Historical manifests cannot state operations');
+    return [entryId, entry as unknown as Omit<Exclude<Entry, { type: 'script' } | { operation: 'replace' }>, 'operation'>];
   }));
 }
 

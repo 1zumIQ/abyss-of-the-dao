@@ -16,7 +16,6 @@ import {
   Minus,
   Package,
   Plus,
-  Puzzle,
   Shapes,
   X,
   type LucideIcon,
@@ -36,6 +35,7 @@ import type {
   ConfigurationFocusDepthV1,
   ConfigurationItemTypeV1,
   ConfigurationOverviewEdgeV1,
+  ConfigurationOverviewMissingNodeV1,
   ConfigurationOverviewNodeV1,
   ConfigurationOverviewV1,
 } from '@daoyuan/previewer/view-model';
@@ -62,7 +62,6 @@ import styles from './configuration.module.css';
 /** Each item type's icon, on its map card and the inspector's tile. */
 export const configurationTypeIcons: Readonly<Record<ConfigurationItemTypeV1, LucideIcon>> = {
   core: Layers,
-  component: Puzzle,
   dlc: Gift,
   mod: Package,
 };
@@ -95,9 +94,15 @@ export type ConfigurationMapStat = Readonly<{
   empty?: boolean;
 }>;
 
-/** A missing requirement's type, from its owner ID: packages are `mod:` or `dlc:`, the rest are components. */
-function missingTargetType(ownerId: string, kind: 'component' | 'package'): ConfigurationItemTypeV1 {
-  if (kind === 'component') return 'component';
+/**
+ * A missing requirement's type, from its owner ID: packages are `mod:` or `dlc:`; the core, and a card component a
+ * historical release names, belong to the card.
+ */
+function missingTargetType(
+  ownerId: string,
+  kind: ConfigurationOverviewMissingNodeV1['targetKind'],
+): ConfigurationItemTypeV1 {
+  if (kind !== 'package') return 'core';
   return ownerId.startsWith('dlc:') ? 'dlc' : 'mod';
 }
 
@@ -510,7 +515,7 @@ export function ConfigurationMap({
             <span aria-hidden="true" className={styles.dot} data-tone="inactive" />
             <TypeIcon aria-hidden="true" className={styles.card__icon} />
             <span className={styles.card__name}>{node.targetOwnerId}</span>
-            {type === 'component' ? null : <span className={styles.tag}>{configurationTypeText(type, t)}</span>}
+            <span className={styles.tag}>{configurationTypeText(type, t)}</span>
           </span>
           <span className={styles.card__status}>
             <code>{node.ranges.map((range) => configurationRangeText(range, t)).join(', ')}</code>

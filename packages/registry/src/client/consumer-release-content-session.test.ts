@@ -9,12 +9,14 @@ import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/bro
 import {
   REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
   decodeRegistryIndexWire,
+  registryReleaseRuntimeEntryCount,
   type RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
 import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 import { contentBaseUrl, createdAt, expiresAt, snapshotHandle } from '../../testing/snapshot-handle';
 import {
   decodeReleaseDocumentWire,
+  encodeReleaseDocumentWireAt,
   identifyReleaseDocument,
   releaseDocumentWireSchemaV1,
 } from '@daoyuan/domain/registry/release-document';
@@ -873,8 +875,8 @@ it('reads opening details from the verified cached release without confusing run
     [sharedId]: { displayName: '狐族开局', scope: 'partial', values: { protagonist: { race: '狐族' } } },
   };
   document.ordering.openingPresetOrder = [sharedId];
-  // The read model carries every current ordering, so it identifies as a current-version document.
-  const identity = await identifyReleaseDocument({ ...document, contentVersion: 2 });
+  // Presets need entry-content 2; the signed document states no entry operations.
+  const identity = await identifyReleaseDocument(encodeReleaseDocumentWireAt(3, { ...document, contentVersion: 2 }));
   const pinned = handleWithReleaseLocator(fixture, identity.sha256, identity.byteLength);
   const handle = { ...pinned, index: { ...pinned.index, packages: pinned.index.packages.map((pkg) => (
     pkg.availability === 'withdrawn' ? pkg : { ...pkg, releases: pkg.releases.map((item) => ({ ...item, counts: { ...item.counts, openingPresets: 1 } })) }
@@ -890,6 +892,49 @@ it('reads opening details from the verified cached release without confusing run
       projection: { presentation: 'source', kind: 'regex' },
     });
     expect(fetchDocument).toHaveBeenCalledTimes(1);
+  } finally { session.dispose(); }
+});
+
+it('loads a release that only changes existing entries as installable runtime content', async () => {
+  const fixture = await registryFixture(1);
+  const release = fixture.releases[0];
+  const original = decodeReleaseDocumentWire(JSON.parse(new TextDecoder().decode(release.bytes)));
+  const replacementId = entryId(9);
+  const target = { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.workshop_character_injection' };
+  const patch = [{ op: 'replace' as const, path: '/findRegex', value: 'patched-find-body' }];
+  // The one Regex entry becomes a change to a core entry: no addition is left.
+  const document = {
+    ...original,
+    contentVersion: 4 as const,
+    entries: { [replacementId]: { type: 'regex' as const, operation: 'replace' as const, target, patch } },
+    ordering: { ...original.ordering, regexOrder: [] },
+  };
+  const identity = await identifyReleaseDocument(encodeReleaseDocumentWireAt(3, document));
+  const handle = handleWithReleaseLocator(fixture, identity.sha256, identity.byteLength);
+  const [indexPackage] = handle.index.packages;
+  if (indexPackage?.availability !== 'available') throw new TypeError('Expected an available package');
+  // Index counts restate both operations, so the release is still a runtime candidate.
+  expect(indexPackage.releases[0]!.counts.regexEntries).toBe(1);
+  expect(registryReleaseRuntimeEntryCount(indexPackage.releases[0]!.counts)).toBe(1);
+
+  const session = createWorkshopConsumerReleaseContentSession({
+    handle,
+    fetch: vi.fn<WorkshopConsumerReleaseDocumentFetch>(async () => exactJsonResponse(identity.bytes)),
+    now: () => createdAt + 1,
+  });
+  try {
+    await expect(session.open(release.packageId, version)).resolves.toMatchObject({
+      entries: {
+        items: [{ entryId: replacementId, kind: 'regex', operation: 'replace', target, label: target.entryId }],
+        totalCount: 1,
+        truncated: false,
+      },
+    });
+    await expect(session.query(release.packageId, version, { kind: 'entry-detail', entryId: replacementId, offset: 0 }))
+      .resolves.toMatchObject({ projection: { presentation: 'source', operation: 'replace', target } });
+    const signal = new AbortController().signal;
+    await expect(session.matchesEntries(release.packageId, version, 'character_injection', signal)).resolves.toBe(true);
+    await expect(session.matchesEntries(release.packageId, version, 'patched-find-body', signal)).resolves.toBe(false);
   } finally { session.dispose(); }
 });
 

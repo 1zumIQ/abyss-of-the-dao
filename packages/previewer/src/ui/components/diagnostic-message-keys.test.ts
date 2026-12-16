@@ -46,15 +46,38 @@ describe('local preview diagnostic copy', () => {
     expect(copy({ code: 'TAVERN_OWNERSHIP_AMBIGUOUS' }).description).not.toContain('ownership');
   });
 
-  it.each(['CARD_COMPONENT_SELECTION_INVALID', 'TAVERN_COMPONENT_SELECTION_INVALID'] as const)(
-    '%s explains complete host recovery', (code) => {
-      const { description } = copy({ code });
-      expect(description).toContain("complete, valid backup");
-      expect(description).toContain("extra binding");
-      expect(description).toMatch(/read.*again/i);
-      expect(description).not.toMatch(/reapply|apply again/iu);
+  it.each(['TAVERN_COMPONENT_SELECTION_INVALID', 'TAVERN_COMPONENT_SELECTION_RESET'] as const)(
+    '%s says an earlier selection record changes nothing', (code) => {
+      const { title, description } = copy({ code });
+      expect(title).toContain('Earlier component selection record');
+      expect(description).toContain('no longer reads component selections');
+      expect(description).toContain('Entry switches stay exactly as read');
+      expect(copy({ code }, 'zh').description).toContain('条目开关保持读取时的状态');
     },
   );
+
+  const replacementCodes = [
+    'REPLACEMENT_TARGET_INVALID',
+    'REPLACEMENT_ORIGINAL_UNAVAILABLE',
+    'REPLACEMENT_PATCH_INVALID',
+    'REPLACEMENT_CONFLICT',
+    'REPLACEMENT_RESULT_INVALID',
+    'CHARACTER_POOL_SLOT_INVALID',
+  ] as const;
+
+  it.each(['en', 'zh'] as const)('keeps each in-place replacement finding distinct in %s', (locale) => {
+    const titles = replacementCodes.map((code) => copy({ code }, locale).title);
+    expect(new Set(titles).size).toBe(replacementCodes.length);
+    expect(copy({ code: 'REPLACEMENT_CONFLICT' }, locale).title).toContain(locale === 'en' ? 'In-place replacements conflict' : '原位替换相互冲突');
+    expect(copy({ code: 'REPLACEMENT_PATCH_INVALID' }, locale).title).not.toBe(copy({ code: 'REPLACEMENT_RESULT_INVALID' }, locale).title);
+  });
+
+  it.each(['en', 'zh'] as const)('tells an installed ineligible release apart from an ineligible candidate in %s', (locale) => {
+    const installed = copy({ code: 'PACKAGE_RELEASE_INELIGIBLE' }, locale);
+    const candidate = copy({ code: 'RELEASE_INELIGIBLE' }, locale);
+    expect(installed.title).not.toBe(candidate.title);
+    expect(installed.description).toMatch(locale === 'en' ? /remove it or update it/u : /移除它，或更新/u);
+  });
 
   it('does not prescribe a host upgrade for an unverified version', () => {
     const { description } = copy({ code: 'TAVERN_RUNTIME_VERSION_UNVERIFIED' });

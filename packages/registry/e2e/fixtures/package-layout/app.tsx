@@ -35,7 +35,7 @@ const release: ConsumerExactReleaseV1 = {
   availability: 'available',
   contentCounts: { worldbook: 1, character: 1, regex: 0, script: 0, styles: 0, assets: 1, openingPresets: 0 },
   relationCounts: { dependencies: dependencies.length, conflicts: 0 },
-  relations: { dependencies, conflicts: [], totalCount: dependencies.length, truncated: false },
+  relations: { dependencies, conflicts: [], ineligibleComponentIds: [], totalCount: dependencies.length, truncated: false },
   artifact: { sha256: 'a'.repeat(64), byteLength: 3277, mediaType: DYMOD_ARTIFACT_MEDIA_TYPE },
 };
 
@@ -48,8 +48,8 @@ const content: ConsumerReleaseContentV1 = {
   readme: { preview: null, totalByteLength: 0, truncated: false, allowedImageUrls: [] },
   entries: {
     items: [
-      { entryId: 'entry_018f0000-0000-7000-8000-000000000001', kind: 'character', ordinal: 0, defaultEnabled: true, label: '小鲸鱼' },
-      { entryId, kind: 'worldbook', ordinal: 1, defaultEnabled: true, label: displayName },
+      { entryId: 'entry_018f0000-0000-7000-8000-000000000001', kind: 'character', operation: 'add', ordinal: 0, defaultEnabled: true, label: '小鲸鱼' },
+      { entryId, kind: 'worldbook', operation: 'add', ordinal: 1, defaultEnabled: true, label: displayName },
     ],
     totalCount: 2,
     truncated: false,

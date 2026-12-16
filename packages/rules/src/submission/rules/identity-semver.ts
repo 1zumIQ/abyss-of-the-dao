@@ -7,13 +7,11 @@ import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import type {
   ValidationRuleFindingV1,
 } from '@daoyuan/rules/findings';
-import type {
-  ValidationSnapshotDataV3,
-} from '@daoyuan/domain/submission/validation-snapshot';
 
 import { ruleFinding, versionLocator } from '../findings';
+import type { WorkshopValidationRuleInput } from '../replacements';
 
-export const packageIdentitySemverRule = defineRule<ValidationSnapshotDataV3, ValidationRuleFindingV1>({
+export const packageIdentitySemverRule = defineRule<WorkshopValidationRuleInput, ValidationRuleFindingV1>({
   ruleId: 'package.identity-semver',
   ruleVersion: '1',
   target: 'version',

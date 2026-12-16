@@ -55,6 +55,15 @@ export default {
       'rules.tavern-apply',
       'content.images',
       'card-data.character-pools',
+      // In-place replacement: the registered card's built-in originals, the
+      // shared patch merge and the inverse Tavern projections.
+      'card-data.manifests',
+      'card-data.card-originals',
+      'content.versioning',
+      'domain.card-manifest',
+      'domain.entry-content',
+      'domain.entry-patch',
+      'rules.tavern-projection',
     ],
     'tavern-runtime.controller.kinds': [
       'content.images',

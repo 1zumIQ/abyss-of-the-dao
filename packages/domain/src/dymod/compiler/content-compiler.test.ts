@@ -236,14 +236,15 @@ function createImagelessContent(): SubmissionContentDataV1 {
   });
 }
 
+/** The V1 fixture as current content, whose entries state that they are additions. */
 function asEntryContentV2(content: SubmissionContentDataV1, scripts: Readonly<Record<string, unknown>> = {}) {
   return submissionContentDataSchema.parse({
     ...content,
     contentVersion: dymodTestContentVersion,
     openingPresets: {},
     entries: {
-      ...content.entries,
-      ...Object.fromEntries(Object.entries(scripts).map(([id, script]) => [id, { type: 'script', content: script }])),
+      ...Object.fromEntries(Object.entries(content.entries).map(([id, entry]) => [id, { ...entry, operation: 'add' }])),
+      ...Object.fromEntries(Object.entries(scripts).map(([id, script]) => [id, { type: 'script', operation: 'add', content: script }])),
     },
     ordering: { ...content.ordering, openingPresetOrder: [], scriptOrder: Object.keys(scripts) },
   });
@@ -358,11 +359,7 @@ describe('dymod content compiler', () => {
     } else {
       content.styles['assets/theme.css'] = `.snow { background: ${'url("./snow.webp"),'.repeat(300)}url("./missing.webp"); }`;
     }
-    const native = submissionContentDataSchema.parse({
-      ...content, contentVersion: dymodTestContentVersion, openingPresets: {},
-      ordering: { ...content.ordering, scriptOrder: [], openingPresetOrder: [] },
-    });
-    expect(checkDymodContentWriterLimits(native)).toBe('exceeded');
+    expect(checkDymodContentWriterLimits(asEntryContentV2(content))).toBe('exceeded');
   });
 
   it('projects immutable submission content into deterministic canonical files and payload data', () => {
@@ -434,6 +431,7 @@ describe('dymod content compiler', () => {
     expect(first.styles['assets/theme.css']).toBe(css);
     expect(first.entries[worldbookEntryId]).toEqual({
       type: 'worldbook',
+      operation: 'add',
       defaultEnabled: true,
       content: JSON.parse(fileSource(first, `worldbooks/${worldbookEntryId}.json`)),
     });
@@ -975,7 +973,7 @@ describe('dymod content compiler', () => {
     for (const injection of [{ beautyRankings: false }, { automaticEncounters: false }]) {
       const content = asEntryContentV2(createImagelessContent());
       const entry = content.entries[characterEntryId];
-      if (entry?.type !== 'character') throw new Error('Expected a character');
+      if (entry?.type !== 'character' || entry.operation !== 'add') throw new Error('Expected a character');
       entry.content.injection = injection;
       const input = { submissionContent: content, verifiedPublicBlobs: [] };
       const compiled = compileDymodContent(input);
@@ -1011,7 +1009,7 @@ describe('dymod content compiler', () => {
     });
     expect(compiled.manifestPayloadSource.ordering.scriptOrder).toEqual([scriptEntryId]);
     expect(JSON.parse(fileSource(compiled, `scripts/${scriptEntryId}.json`))).toEqual(script);
-    expect(compiled.entries[scriptEntryId]).toEqual({ type: 'script', defaultEnabled: true, content: script });
+    expect(compiled.entries[scriptEntryId]).toEqual({ type: 'script', operation: 'add', defaultEnabled: true, content: script });
 
     expect(compiled.manifestPayloadSource.contentVersion).toBe(2);
     expect(() => compileDymodContent(createInput(scripted), {
@@ -1064,5 +1062,120 @@ describe('dymod content compiler', () => {
     expect(() => compileDymodContent(insecure)).toThrow(
       expect.objectContaining({ code: 'INPUT_INVALID' }),
     );
+  });
+});
+
+describe('dymod content compiler replacements', () => {
+  const replacementId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac1';
+  const targetOwner = `mod:pub_v1_${'c'.repeat(32)}.characters`;
+  const target = { packageId: targetOwner, entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789ac2' };
+  const outfitAssetId = 'asset_01890d57-02d8-7cc1-98a1-123456789ac3';
+  const outfitHash = '4'.repeat(64);
+  const outfit = { theme: 'Winter', tags: ['outdoor'] };
+  // Patched text is signed as authored: it is no Markdown the package compiles.
+  const describeOutfit = { op: 'replace', path: '/worldbook/content', value: '![Outfit](./assets/outfit.webp)' } as const;
+  const appendOutfit = { op: 'add', path: '/images/-', value: { assetId: outfitAssetId, ...outfit } } as const;
+
+  function withReplacement(
+    patch: readonly object[],
+    options: Readonly<{ replacement?: boolean; asset?: boolean }> = {},
+  ): CompileDymodContentInput {
+    const content = asEntryContentV2(createImagelessContent());
+    const asset = options.asset ?? true;
+    return {
+      submissionContent: submissionContentDataSchema.parse({
+        ...content,
+        dependencies: { ...content.dependencies, [targetOwner]: '^1.0.0' },
+        entries: {
+          ...content.entries,
+          ...(options.replacement ?? true ? { [replacementId]: { type: 'character', operation: 'replace', target, patch } } : {}),
+        },
+        assets: asset
+          ? { [outfitAssetId]: { label: 'Winter outfit', path: 'assets/outfit.webp', blobId: `sha256:${outfitHash}`, source: frozenSource(outfitHash, 4) } }
+          : {},
+      }),
+      verifiedPublicBlobs: asset ? [publicBlob(outfitHash, 4)] : [],
+    };
+  }
+
+  it('signs a replacement as its target and ordered patch, with package images at their published URL', () => {
+    const compiled = compileDymodContent(withReplacement([appendOutfit, describeOutfit]));
+    const published = [{ op: 'add', path: '/images/-', value: { url: publicBlob(outfitHash, 4).url, ...outfit } }, describeOutfit];
+
+    expect(fileSource(compiled, `characters/${replacementId}.json`)).toBe(requireCanonicalJson({ target, patch: published }));
+    expect(compiled.entries[replacementId]).toEqual({ type: 'character', operation: 'replace', target, patch: published });
+  });
+
+  it('publishes field-level asset edits and subsequent copy and move references in document order', () => {
+    const compiled = compileDymodContent(withReplacement([
+      { op: 'remove', path: '/images/0/url' },
+      { op: 'add', path: '/images/0/assetId', value: outfitAssetId },
+      { op: 'copy', from: '/images/0', path: '/images/-' },
+      { op: 'move', from: '/images/1/assetId', path: '/images/0/assetId' },
+      { op: 'remove', path: '/images/1' },
+    ]));
+    expect(compiled.entries[replacementId]).toMatchObject({ patch: [
+      { op: 'remove', path: '/images/0/url' },
+      { op: 'add', path: '/images/0/url', value: publicBlob(outfitHash, 4).url },
+      { op: 'copy', from: '/images/0', path: '/images/-' },
+      { op: 'move', from: '/images/1/url', path: '/images/0/url' },
+      { op: 'remove', path: '/images/1' },
+    ] });
+  });
+
+  it('indexes a replacement at entry-content 4 with no switch and no ordering slot', () => {
+    const compiled = compileDymodContent(withReplacement([appendOutfit]));
+
+    expect(compiled.manifestPayloadSource).toMatchObject({
+      contentVersion: 4,
+      entries: {
+        [replacementId]: { type: 'character', operation: 'replace', path: `characters/${replacementId}.json` },
+        [worldbookEntryId]: { type: 'worldbook', operation: 'add', defaultEnabled: true },
+      },
+    });
+    expect(compiled.manifestPayloadSource.entries[replacementId]).not.toHaveProperty('defaultEnabled');
+    expect(Object.values(compiled.manifestPayloadSource.ordering).flat()).not.toContain(replacementId);
+  });
+
+  it('counts the images a patch adds in the release asset closure', () => {
+    const compiled = compileDymodContent(withReplacement([appendOutfit]));
+
+    expect(compiled.manifestPayloadSource.assets).toHaveProperty([outfitAssetId]);
+    expect(compiled.manifestPayloadSource.blobs.map(({ blobId }) => blobId)).toEqual([`sha256:${outfitHash}`]);
+    // The same asset with nothing else naming it leaves the closure open.
+    expect(() => compileDymodContent(withReplacement([appendOutfit], { replacement: false })))
+      .toThrow(expect.objectContaining({ code: 'ASSET_CLOSURE_INVALID' }));
+  });
+
+  it('rejects a patch image the release does not hold', () => {
+    expect(() => compileDymodContent(withReplacement([appendOutfit], { asset: false })))
+      .toThrow(expect.objectContaining({ code: 'ASSET_CLOSURE_INVALID' }));
+  });
+
+  it('never emits a replacement in a Manifest that predates entry-content 4', () => {
+    const input = withReplacement([describeOutfit], { asset: false });
+    const compiled = compileDymodContent(input);
+
+    // Imageless, so profile v4 down-levels as far as v3, which tags entry-content 4.
+    expect(compiled).toMatchObject({ manifestVersion: 3, manifestPayloadSource: { contentVersion: 4 } });
+    expect(() => compileDymodContent(input, { profile: DYMOD_CONTENT_COMPILER_PROFILE_V4, manifestVersion: 2 }))
+      .toThrow(expect.objectContaining({ code: 'INPUT_INVALID' }));
+    expect(() => compileDymodContent(input, { profile: DYMOD_CONTENT_COMPILER_PROFILE_V2 }))
+      .toThrow(expect.objectContaining({ code: 'INPUT_INVALID' }));
+  });
+
+  it.each([
+    ['current', undefined],
+    ['v3', DYMOD_CONTENT_COMPILER_PROFILE_V3],
+  ] as const)('compiles additions that state their operation to the same %s output as shipped content', (_name, profile) => {
+    const compile = (input: CompileDymodContentInput) => (
+      profile === undefined ? compileDymodContent(input) : compileDymodContent(input, { profile })
+    );
+    const shipped = compile(createInput(createContent()));
+    const current = compile(createInput(asEntryContentV2(createContent())));
+
+    expect(compiledDigest(current)).toBe(compiledDigest(shipped));
+    const index: Readonly<Record<string, object>> = current.manifestPayloadSource.entries;
+    expect(Object.values(index).some((entry) => 'operation' in entry)).toBe(false);
   });
 });

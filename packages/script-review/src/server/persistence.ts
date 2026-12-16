@@ -6,6 +6,7 @@ import type {
   ScriptReviewFailureDataV1,
   ScriptReviewToolStage,
 } from '@daoyuan/script-review/domain/attempt';
+import type { WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
 import type {
   ScriptReviewDecisionAnalysisState,
   ScriptReviewDecisionRecord,
@@ -16,13 +17,20 @@ export type ScriptReviewPersistenceFailureCode =
   | 'not_found'
   | 'snapshot_mismatch'
   | 'state_conflict'
-  | 'data_integrity';
+  | 'data_integrity'
+  /** A script replacement's target original could not be read, so its patched code is unknown. */
+  | 'replacement_original_unavailable'
+  /** A script replacement's patch does not apply to its target original or yields no valid script. */
+  | 'replacement_patch_invalid';
 
 export type ScriptReviewPersistenceResult<Value> =
   | Readonly<{ ok: true; value: Value }>
   | Readonly<{ ok: false; code: ScriptReviewPersistenceFailureCode; cause?: unknown }>;
 
-/** One script entry's authored code, exactly as the frozen submission stores it. */
+/**
+ * One script entry's reviewed code: an added script's authored code exactly as
+ * the frozen submission stores it, or a script replacement's patched target.
+ */
 export type ScriptReviewScriptSource = Readonly<{ entryId: string; content: string }>;
 
 /** A script entry as the Agent reviews it: its code and the authored fields that describe it. */
@@ -41,6 +49,42 @@ export type ScriptReviewSubject = Readonly<{
   readme: string | null;
   scripts: readonly ScriptReviewSubjectScript[];
 }>;
+
+/**
+ * Asks for the exact published original of the entry a script replacement
+ * patches. `ownerRange` is the submission's direct dependency range on the
+ * target owner (`daoyuan.core` or the target Mod or DLC), which Submission
+ * Content requires for every replacement.
+ */
+export type ScriptReviewReplacementOriginalRequest = Readonly<{
+  submissionId: string;
+  target: WorkshopEntryPatchTarget;
+  ownerRange: string;
+}>;
+
+/**
+ * The target's original as normalized Entry Content (the script body:
+ * `name`, `content`, `button`, ...), with the exact owner version it was read
+ * from, or `unavailable` when no admitted owner version can supply a verified
+ * original (missing, withdrawn, another kind, or unreadable).
+ */
+export type ScriptReviewReplacementOriginal =
+  | Readonly<{ status: 'available'; ownerVersion: string; content: unknown }>
+  | Readonly<{ status: 'unavailable' }>;
+
+/**
+ * Reads replacement originals for Script Review; the app composition
+ * implements it over registered card source and verified release content.
+ * It must answer the same original for the same submission every time, for
+ * example the newest owner version the range admits in the submission's
+ * frozen validation catalog, so every stage and retry of an attempt analyses
+ * the same patched code. It runs after the transaction that read the
+ * submission and may fetch private storage; a thrown error reads as
+ * unavailable.
+ */
+export type ScriptReviewReplacementOriginalReader = (
+  request: ScriptReviewReplacementOriginalRequest,
+) => Promise<ScriptReviewReplacementOriginal>;
 
 /** Exact private R2 object holding one attempt's formal report body. */
 export type ScriptReviewReportDescriptor = Readonly<{
@@ -126,17 +170,27 @@ export type ScriptReviewAttemptPersistence<Transaction> = Readonly<{
     transaction: Transaction,
     snapshot: Pick<AdmitScriptReviewAttemptRecord, 'submissionId' | 'expectedSnapshotHash'>,
   ) => Promise<ScriptReviewPersistenceResult<readonly string[]>>;
-  /** The display name of each script entry of that verified content, read without its resource. */
+  /**
+   * The display name of each added script entry of that verified content,
+   * read without its resource. A replacement has no name of its own and is
+   * identified by its entry ID.
+   */
   readSubmissionScriptNames: (
     transaction: Transaction,
     snapshot: Pick<AdmitScriptReviewAttemptRecord, 'submissionId' | 'expectedSnapshotHash'>,
   ) => Promise<ScriptReviewPersistenceResult<Readonly<Record<string, string>>>>;
-  /** The authored code of every script entry of that verified content, sorted by entry ID. */
+  /**
+   * The reviewed code of every script entry of that verified content, sorted
+   * by entry ID; a script replacement contributes its patched target.
+   */
   readSubmissionScripts: (
     transaction: Transaction,
     snapshot: Pick<AdmitScriptReviewAttemptRecord, 'submissionId' | 'expectedSnapshotHash'>,
   ) => Promise<ScriptReviewPersistenceResult<ScriptReviewDeferredRead<readonly ScriptReviewScriptSource[]>>>;
-  /** The package summary, README and script entries of that verified content, scripts sorted by entry ID. */
+  /**
+   * The package summary, README and script entries of that verified content,
+   * scripts sorted by entry ID; a script replacement is its patched target.
+   */
   readSubmissionReviewSubject: (
     transaction: Transaction,
     snapshot: Pick<AdmitScriptReviewAttemptRecord, 'submissionId' | 'expectedSnapshotHash'>,

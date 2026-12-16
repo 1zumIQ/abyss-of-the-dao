@@ -6,7 +6,7 @@ import semver from 'semver';
 
 import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
-import { WORKSHOP_WIKI_DOCUMENTED_ENTRY_KINDS, workshopEntryWikiKind } from '@daoyuan/domain/entry-content/facts';
+import { workshopEntryWikiKind } from '@daoyuan/domain/entry-content/facts';
 import {
   wikiEntries,
   wikiEntryRevisions,
@@ -24,6 +24,7 @@ import {
   highestRelease,
   readLockedWikiHeads,
   readWikiYankedAgentSources,
+  wikiDocumentedReleaseEntries,
   wikiEntryContentEquals,
   wikiEntryGenerationSource,
   type WikiAutomaticSelectionRefusal,
@@ -186,7 +187,7 @@ function readSnapshot(database: WorkshopDatabase, packageId: string): Promise<Sn
       .leftJoin(headSource, eq(headSource.releaseId, wikiEntryRevisions.sourceReleaseId))
       .where(and(
         inArray(workshopPackageReleaseEntries.releaseId, available.map(({ releaseId }) => releaseId)),
-        inArray(workshopPackageReleaseEntries.kind, WORKSHOP_WIKI_DOCUMENTED_ENTRY_KINDS),
+        wikiDocumentedReleaseEntries(),
       ))
       .orderBy(asc(workshopPackageReleaseEntries.ordinal)));
 

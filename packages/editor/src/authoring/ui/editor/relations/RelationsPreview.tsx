@@ -54,7 +54,7 @@ function ResolvedAttemptDetails({ attempt }: { attempt: ResolvedAttempt }) {
               {attempt.loadOrder.map(({ id, kind }) => (
                 <li key={`${kind}:${id}`}>
                   <code>{id}</code>
-                  <span>{kind === 'component' ? translateCopy("resolvedattemptdetails.systemComponent") : translateCopy("resolvedattemptdetails.work")}</span>
+                  <span>{kind === 'core' ? translateCopy("resolvedattemptdetails.core") : translateCopy("resolvedattemptdetails.work")}</span>
                 </li>
               ))}
             </ol>

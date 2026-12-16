@@ -1,3 +1,5 @@
+import type { CardBuiltinEntry, SourceContentHash } from '@daoyuan/domain/card-manifest';
+import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import { decodeWorkshopTavernSnapshotBytes } from '@daoyuan/domain/tavern';
 
 import type { LocalPreviewActualStateV1 } from '@daoyuan/previewer/domain/actual-state';
@@ -24,6 +26,10 @@ import {
   type LocalPreviewProposalStateV1,
 } from '@daoyuan/previewer/domain/proposal';
 import type { HydratedReleaseDocumentClosureV1 } from '@daoyuan/previewer/domain/release-document-closure';
+import {
+  localPreviewReplacementTargetKey,
+  type LocalPreviewReplacementPreview,
+} from '@daoyuan/previewer/domain/replacements';
 import type { LocalPreviewResolverV1 } from '@daoyuan/previewer/domain/resolver/adapter';
 import type { LocalPreviewSolverKernelV1 } from '@daoyuan/previewer/domain/resolver/kernel';
 import {
@@ -49,7 +55,9 @@ import {
 } from './protocol';
 import {
   createWorkshopPreviewWorkerActionCheckpoint,
+  EMPTY_WORKSHOP_PREVIEW_REPLACEMENT_SESSION,
   restoreWorkshopPreviewWorkerCheckpointCollections,
+  type WorkshopPreviewReplacementSession,
   type WorkshopPreviewWorkerActionCheckpoint,
   type WorkshopPreviewWorkerUndo,
 } from './runtime-action-checkpoint';
@@ -60,6 +68,7 @@ import {
 } from './runtime-actual-state';
 import { respondToLocalPreviewDetailRequest } from './runtime-detail';
 import {
+  PackageSelectionError,
   RegistryAcceptanceError,
   RegistryNotReadyError,
   SnapshotReadOnlyError,
@@ -105,6 +114,10 @@ import {
   type WorkshopPreviewReleaseDocumentFetchPlan,
 } from './runtime-release-documents';
 import {
+  refreshWorkshopPreviewReplacementView,
+  type WorkshopPreviewReplacementView,
+} from './runtime-replacements';
+import {
   respondToTavernApplyRequest,
   WorkshopTavernApplyPreflight,
 } from './runtime-tavern-apply';
@@ -130,11 +143,24 @@ type WorkerExecutionOutcome =
   }>
   | WorkshopPreviewReleaseDocumentFetchPlan;
 
+/**
+ * Port: the built-in originals an exact card's originals document proves
+ * against its manifest, by stable entry ID. It never rejects; a document that
+ * cannot be read yields none, and the next import asks again.
+ */
+export type WorkshopPreviewCoreOriginalsReader = (card: Readonly<{
+  coreVersion: string;
+  cardManifestHash: SourceContentHash;
+  entries: readonly CardBuiltinEntry[];
+}>) => Promise<ReadonlyMap<string, WorkshopEntryPatchJson>>;
+
 type WorkshopPreviewWorkerRuntimeOptions = Readonly<{
   postMessage(message: unknown, transfer?: readonly Transferable[]): void;
   acceptRegistrySnapshotBytes: WorkshopPreviewWorkerRegistryAcceptancePort;
   resolverKernel: LocalPreviewSolverKernelV1;
   reportFailure: WorkshopPreviewWorkerFailureReporter;
+  /** Without it, built-in originals restore only from an unmodified capture. */
+  readCoreOriginals?: WorkshopPreviewCoreOriginalsReader;
   now?: () => number;
   timer?: WorkshopPreviewWorkerTimer;
   hooks?: WorkshopPreviewWorkerAnalysisHooksV1;
@@ -145,6 +171,9 @@ export class WorkshopPreviewWorkerRuntime {
   readonly #acceptRegistrySnapshotBytes: WorkshopPreviewWorkerRegistryAcceptancePort;
   readonly #resolverKernel: LocalPreviewSolverKernelV1;
   readonly #reportFailure: WorkshopPreviewWorkerFailureReporter;
+  readonly #readCoreOriginals: WorkshopPreviewCoreOriginalsReader | null;
+  /** Proved originals by CardManifest hash; a document never changes, so they are kept. */
+  readonly #coreOriginals = new Map<SourceContentHash, ReadonlyMap<string, WorkshopEntryPatchJson>>();
   readonly #now: () => number;
   readonly #hooks: WorkshopPreviewWorkerAnalysisHooksV1;
   readonly #expiry: WorkshopPreviewSnapshotExpiry;
@@ -165,6 +194,9 @@ export class WorkshopPreviewWorkerRuntime {
   #actualState: LocalPreviewActualStateV1 | null = null;
   #proposalState: LocalPreviewProposalStateV1 | null = null;
   #pendingHydration: PendingHydration | null = null;
+  #replacements: WorkshopPreviewReplacementSession = EMPTY_WORKSHOP_PREVIEW_REPLACEMENT_SESSION;
+  /** Derived from the committed state after each action; never edited on its own. */
+  #replacementView: WorkshopPreviewReplacementView | null = null;
   #readOnly = false;
   #lastStableProjection: LocalPreviewProjectionV1 =
     createEmptyWorkshopPreviewStableProjection();
@@ -186,6 +218,7 @@ export class WorkshopPreviewWorkerRuntime {
     this.#acceptRegistrySnapshotBytes = options.acceptRegistrySnapshotBytes;
     this.#resolverKernel = options.resolverKernel;
     this.#reportFailure = options.reportFailure;
+    this.#readCoreOriginals = options.readCoreOriginals ?? null;
     this.#tavernApplyPreflight = new WorkshopTavernApplyPreflight(options.reportFailure);
     this.#now = options.now ?? Date.now;
     this.#hooks = options.hooks ?? Object.freeze({});
@@ -228,6 +261,8 @@ export class WorkshopPreviewWorkerRuntime {
     this.#actualState = null;
     this.#proposalState = null;
     this.#pendingHydration = null;
+    this.#replacements = EMPTY_WORKSHOP_PREVIEW_REPLACEMENT_SESSION;
+    this.#replacementView = null;
     this.#tavernApplyPreflight.clear();
     this.#packageContent.clear();
     this.#packageIntentCoordinator.clear();
@@ -304,6 +339,10 @@ export class WorkshopPreviewWorkerRuntime {
       const actionEpoch = this.#sessionEpoch;
       const outcome = await this.#execute(request, actionEpoch, diagnosticContext);
       if (!this.#isCurrent(request)) return true;
+      if (outcome.kind === 'state') {
+        await this.#refreshReplacementView();
+        if (!this.#isCurrent(request)) return true;
+      }
       if (actionEpoch !== this.#sessionEpoch && this.#readOnly) return true;
       if (outcome.kind === 'release-document-fetch-plan') {
         if (this.#expiry.hasExpired()) {
@@ -414,6 +453,8 @@ export class WorkshopPreviewWorkerRuntime {
       packageIntents: this.#packageIntentCoordinator,
       undo: this.#undo,
       actualReleases: this.#actualReleases,
+      replacements: this.#replacements,
+      replacementView: this.#replacementView,
       lastStableProjection: this.#lastStableProjection,
     });
   }
@@ -429,6 +470,8 @@ export class WorkshopPreviewWorkerRuntime {
     this.#evidenceClosure = checkpoint.evidenceClosure;
     this.#actualState = checkpoint.actualState;
     this.#proposalState = checkpoint.proposalState;
+    this.#replacements = checkpoint.replacements;
+    this.#replacementView = checkpoint.replacementView;
     restoreWorkshopPreviewWorkerCheckpointCollections(checkpoint, {
       packageContent: this.#packageContent,
       packageIntents: this.#packageIntentCoordinator,
@@ -531,17 +574,6 @@ export class WorkshopPreviewWorkerRuntime {
     ) {
       return this.#executePackageIntent(request, actionEpoch);
     }
-    if (request.kind === 'select-component') {
-      return this.#executeProposalAction(
-        request,
-        Object.freeze({
-          kind: 'select-component',
-          componentId: request.componentId,
-        }),
-        Object.freeze({ kind: 'proposal' }),
-        actionEpoch,
-      );
-    }
     if (request.kind === 'undo') {
       this.#undoAction();
       return { kind: 'state' };
@@ -551,31 +583,11 @@ export class WorkshopPreviewWorkerRuntime {
       return { kind: 'state' };
     }
     if (request.kind === 'apply-direct-switch') {
-      const action = request.action;
-      if (
-        action.kind === 'set-owner-activation'
-        && action.target.kind === 'component'
-      ) {
-        const componentId = action.target.id;
-        const component = this.#proposalState?.components.find(
-          ({ id }) => id === componentId,
-        ) ?? this.#actualState?.components.find(
-          ({ id }) => id === componentId,
-        );
-        if (component?.implementation == null) {
-          return this.#executeProposalAction(
-            request,
-            Object.freeze({
-              kind: 'set-component-selection',
-              componentId,
-              selected: action.enabled,
-            }),
-            Object.freeze({ kind: 'proposal' }),
-            actionEpoch,
-          );
-        }
-      }
-      this.#applyDirectSwitch(request, action);
+      this.#applyDirectSwitch(request, request.action);
+      return { kind: 'state' };
+    }
+    if (request.kind === 'restore-replacement-targets') {
+      this.#restoreReplacementTargets(request.targets);
       return { kind: 'state' };
     }
     if (request.kind === 'repair') {
@@ -647,6 +659,7 @@ export class WorkshopPreviewWorkerRuntime {
         packageIntents: this.#packageIntentCoordinator.current,
       })
       : null;
+    await this.#loadCoreOriginals(analysis?.binding ?? null);
 
     this.#assertCommitFence(request, actionEpoch, registry);
     if (!isFirstCard) {
@@ -787,9 +800,49 @@ export class WorkshopPreviewWorkerRuntime {
     );
   }
 
+  /**
+   * Records the player's request to restore patched entries to the content
+   * their providers expect. Each target must be one the proposal patches whose
+   * captured content differs; the intent is undone like a switch edit.
+   */
+  #restoreReplacementTargets(
+    targets: readonly Readonly<{ packageId: string; entryId: string }>[],
+  ): void {
+    const observed = this.#replacementView?.preview.observed;
+    const keys = targets.map((target) => localPreviewReplacementTargetKey(target));
+    if (observed === undefined || keys.some((key) => observed.get(key) !== 'differs')) {
+      throw new PackageSelectionError();
+    }
+    const previous = this.#replacements.restores;
+    if (keys.every((key) => previous.has(key))) return;
+    this.#undo.push(Object.freeze({ kind: 'replacement-restore', previousRestores: previous }));
+    this.#replacements = Object.freeze({
+      ...this.#replacements,
+      restores: Object.freeze(new Set([...previous, ...keys])),
+    });
+  }
+
+  /** Derives the replacement preview and expected-content hashes of the committed state. */
+  async #refreshReplacementView(): Promise<void> {
+    this.#replacementView = await refreshWorkshopPreviewReplacementView({
+      snapshot: this.#snapshot,
+      binding: this.#binding,
+      proposal: this.#proposalState,
+      evidenceClosure: this.#evidenceClosure,
+      packageContent: this.#packageContent,
+      packageIntents: this.#packageIntentCoordinator.current,
+      replacements: this.#replacements,
+      previous: this.#replacementView,
+    });
+  }
+
   #undoAction(): void {
     const undo = this.#undo.pop();
     if (!undo) throw new UndoUnavailableError();
+    if (undo.kind === 'replacement-restore') {
+      this.#replacements = Object.freeze({ ...this.#replacements, restores: undo.previousRestores });
+      return;
+    }
     if (undo.kind === 'package-content') {
       this.#packageContent.set(undo.key, undo.previousPackageContent);
       return;
@@ -887,25 +940,56 @@ export class WorkshopPreviewWorkerRuntime {
     this.#evidenceClosure = null;
     this.#actualState = null;
     this.#proposalState = null;
+    this.#replacements = EMPTY_WORKSHOP_PREVIEW_REPLACEMENT_SESSION;
+    this.#replacementView = null;
     this.#packageContent.clear();
     this.#packageIntentCoordinator.clear();
     this.#undo.length = 0;
   }
 
+  /**
+   * Reads the originals document of an exact card once per CardManifest hash,
+   * before the import commits, so every later analysis of the card reads its
+   * originals synchronously. A document that proves none is asked for again
+   * at the next import.
+   */
+  async #loadCoreOriginals(binding: LocalCardManifestBindingV1 | null): Promise<void> {
+    if (
+      this.#readCoreOriginals === null
+      || binding?.status !== 'exact'
+      || (this.#coreOriginals.get(binding.cardManifestHash)?.size ?? 0) > 0
+    ) {
+      return;
+    }
+    const originals = await this.#readCoreOriginals({
+      coreVersion: binding.coreVersion,
+      cardManifestHash: binding.cardManifestHash,
+      entries: binding.manifest.entries,
+    });
+    this.#coreOriginals.set(binding.cardManifestHash, originals);
+  }
+
   #rebuildActualStateAndContent(): void {
+    const binding = this.#binding;
     const rebuilt = rebuildWorkshopPreviewActualState({
       snapshot: this.#snapshot,
-      binding: this.#binding,
+      binding,
       recognition: this.#recognition,
       evidenceClosure: this.#evidenceClosure,
       actualState: this.#actualState,
       proposalState: this.#proposalState,
+      coreOriginals: binding?.status === 'exact' ? this.#coreOriginals.get(binding.cardManifestHash) ?? null : null,
     }, {
       packageContent: this.#packageContent,
       undo: this.#undo,
     });
     this.#actualState = rebuilt.actualState;
     this.#proposalState = rebuilt.proposalState;
+    this.#replacements = Object.freeze({
+      ...this.#replacements,
+      core: rebuilt.core,
+      installed: rebuilt.installedReplacements,
+    });
   }
 
   /** The captured evidence the session's closure composes on top of. */
@@ -915,6 +999,8 @@ export class WorkshopPreviewWorkerRuntime {
       recognition: this.#recognition,
       evidenceClosure: this.#evidenceClosure,
       actualReleases: this.#actualReleases,
+      core: this.#replacements.core,
+      installedReplacements: this.#replacements.installed,
     };
   }
 
@@ -976,11 +1062,16 @@ export class WorkshopPreviewWorkerRuntime {
       packageIntents: this.#packageIntentCoordinator.current,
       latestRevision: this.#latestRevision,
       readOnly: this.#readOnly,
+      replacements: this.#replacementPreview(),
       preflightTavernApplyPlan: () => (
         this.#tavernApplyPreflight.plan(tavernApply)
       ),
-      preflightSource: [this.#recognition, this.#binding],
+      preflightSource: [this.#recognition, this.#binding, this.#replacementView],
     };
+  }
+
+  #replacementPreview(): LocalPreviewReplacementPreview | null {
+    return this.#replacementView?.preview ?? null;
   }
 
   /** The Worker state a Tavern apply plan is built from, at call time. */
@@ -993,6 +1084,7 @@ export class WorkshopPreviewWorkerRuntime {
       proposal: this.#proposalState,
       evidenceClosure: this.#evidenceClosure,
       packageContent: this.#packageContent,
+      replacements: this.#replacementView?.plan ?? null,
     };
   }
 

@@ -55,6 +55,7 @@ export interface EntryImagePickerProps<Slot = never> {
   /** What this picker currently edits; a direct drop reports it back with its late result. */
   slot?: Slot;
   value: string | null;
+  publishedUrl?: string | undefined;
   variant?: EntryImagePickerVariant;
 }
 
@@ -70,6 +71,7 @@ export function EntryImagePicker<Slot = never>({
   onQuickUpload,
   slot,
   value,
+  publishedUrl,
   variant = 'media',
 }: EntryImagePickerProps<Slot>) {
   const translateCopy = useTranslations(messages);
@@ -229,7 +231,7 @@ export function EntryImagePicker<Slot = never>({
   }
 
   const triggerClassName = variant === 'media'
-    ? `c-entries-picker__media${selected ? '' : ' c-entries-picker__media--empty'}${dropActive ? ' is-active' : ''}`
+    ? `c-entries-picker__media${selected || publishedUrl ? '' : ' c-entries-picker__media--empty'}${dropActive ? ' is-active' : ''}`
     : `c-dropzone c-entries-picker__add c-entries-picker__add--${variant === 'add-tile' ? 'tile' : 'block'}${dropActive ? ' is-active' : ''}`;
 
   const dropStatusLabel = dropProgress !== null && dropProgress < 100
@@ -261,17 +263,17 @@ export function EntryImagePicker<Slot = never>({
         ref={triggerRef}
       >
         {variant === 'media' ? (
-          selected ? (
+          selected || publishedUrl ? (
             <>
               {/* authenticated preview URLs cannot pass through next/image. */}
               <img
                 className="c-entries-picker__media-img"
-                src={draftAssetPreviewPath(selected.previewTarget)}
+                src={selected ? draftAssetPreviewPath(selected.previewTarget) : publishedUrl}
                 alt=""
                 loading="lazy"
               />
               <span className="c-entries-picker__media-caption">
-                <span className="c-entries-picker__media-name">{selected.label}</span>
+                {selected ? <span className="c-entries-picker__media-name">{selected.label}</span> : null}
                 <span className="c-entries-picker__media-action">{translateCopy("entryimagepicker.changeImage")}</span>
               </span>
             </>

@@ -1,5 +1,5 @@
 import type {
-  WorkshopTavernApplyPlanV2,
+  WorkshopTavernApplyPlan,
   WorkshopTavernArtifactTransferV1,
   WorkshopTavernRegistrySnapshotTransferV1,
 } from '@daoyuan/domain/tavern';
@@ -66,7 +66,7 @@ function installBridgeFixture(): void {
         releaseDocumentBytes: new Uint8Array([1, 2, 3]),
         artifactBytes: new Uint8Array([4, 5, 6, 7]),
       };
-      const plan: WorkshopTavernApplyPlanV2 = {
+      const plan: WorkshopTavernApplyPlan = {
         kind: 'source-target',
         snapshotId: 'snapshot_0123456789',
         registry: {
@@ -76,13 +76,13 @@ function installBridgeFixture(): void {
         },
         evidence: [transfer.release],
         source: {
-          componentSelection: null,
           packages: [],
           cardRegexes: [],
           primaryWorldbooks: [],
+          cardScripts: [],
+          replacements: [],
         },
         target: {
-          componentSelection: null,
           packages: [{
             release: {
               packageId: transfer.release.packageId,
@@ -99,9 +99,12 @@ function installBridgeFixture(): void {
               enabled: true,
               body: { mode: 'restore-signed' },
             }],
+            patches: [],
           }],
           cardRegexes: [],
           primaryWorldbooks: [],
+          cardScripts: [],
+          replacements: [],
         },
       };
       const registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1 = {

@@ -17,11 +17,13 @@ import {
   type LocalPreviewProposedPackageV1,
   type LocalPreviewResolutionDiagnosticCode,
 } from './proposal';
+import type { LocalPreviewReplacementAnalysis } from './replacements';
 
 export const localPreviewCheckDiagnosticCodes = [
   'DEPENDENCY_MISSING',
   'DEPENDENCY_RANGE_UNSATISFIED',
   'DECLARED_CONFLICT',
+  'RELEASE_INELIGIBLE',
   'DEPENDENCY_CYCLE',
   'CORE_INCOMPATIBLE',
   'UNAVAILABLE_PACKAGE_RELEASE',
@@ -31,6 +33,13 @@ export const localPreviewCheckDiagnosticCodes = [
   'EXTERNAL_SCOPE_UNVERIFIED',
   'TAVERN_APPLY_SOURCE_UNVERIFIED',
   'TAVERN_APPLY_PLAN_INVALID',
+  // In-place replacements, each blocking before any host mutation.
+  'REPLACEMENT_TARGET_INVALID',
+  'REPLACEMENT_ORIGINAL_UNAVAILABLE',
+  'REPLACEMENT_PATCH_INVALID',
+  'REPLACEMENT_CONFLICT',
+  'REPLACEMENT_RESULT_INVALID',
+  'CHARACTER_POOL_SLOT_INVALID',
 ] as const;
 
 type LocalPreviewCheckDiagnosticCode =
@@ -131,6 +140,7 @@ const checkDiagnosticEffects = {
   DEPENDENCY_MISSING: 'blocking',
   DEPENDENCY_RANGE_UNSATISFIED: 'blocking',
   DECLARED_CONFLICT: 'blocking',
+  RELEASE_INELIGIBLE: 'blocking',
   DEPENDENCY_CYCLE: 'blocking',
   CORE_INCOMPATIBLE: 'blocking',
   UNAVAILABLE_PACKAGE_RELEASE: 'blocking',
@@ -140,6 +150,12 @@ const checkDiagnosticEffects = {
   EXTERNAL_SCOPE_UNVERIFIED: 'warning',
   TAVERN_APPLY_SOURCE_UNVERIFIED: 'blocking',
   TAVERN_APPLY_PLAN_INVALID: 'blocking',
+  REPLACEMENT_TARGET_INVALID: 'blocking',
+  REPLACEMENT_ORIGINAL_UNAVAILABLE: 'blocking',
+  REPLACEMENT_PATCH_INVALID: 'blocking',
+  REPLACEMENT_CONFLICT: 'blocking',
+  REPLACEMENT_RESULT_INVALID: 'blocking',
+  CHARACTER_POOL_SLOT_INVALID: 'blocking',
 } as const satisfies Readonly<Record<
   LocalPreviewCheckDiagnosticCode,
   LocalPreviewVerdictDiagnosticV1['effect']
@@ -151,11 +167,41 @@ const resolutionDiagnosticEffects = {
   DEPENDENCY_CYCLE: 'blocking',
   HARD_EXCLUSION_REQUIRED: 'blocking',
   HARD_PIN_UNAVAILABLE: 'blocking',
+  RELEASE_INELIGIBLE: 'blocking',
   RESOLUTION_RESULT_INVALID: 'blocking',
 } as const satisfies Readonly<Record<
   LocalPreviewResolutionDiagnosticCode,
   LocalPreviewVerdictDiagnosticV1['effect']
 >>;
+
+const replacementStatusDiagnostic = {
+  'original-unavailable': 'REPLACEMENT_ORIGINAL_UNAVAILABLE',
+  'invalid-patch': 'REPLACEMENT_PATCH_INVALID',
+  conflict: 'REPLACEMENT_CONFLICT',
+  'invalid-result': 'REPLACEMENT_RESULT_INVALID',
+} as const satisfies Readonly<Record<
+  Exclude<LocalPreviewReplacementAnalysis['targets'][number]['status'], 'merged'>,
+  LocalPreviewCheckDiagnosticCode
+>>;
+
+/**
+ * The blocking findings of a proposed configuration's in-place replacements.
+ * An invalid patch, a conflict between valid patches and an invalid merged
+ * result stay distinct; each names its target in the analysis.
+ */
+export function localPreviewReplacementCheckDiagnosticsV1(
+  analysis: LocalPreviewReplacementAnalysis | null,
+): readonly Readonly<{ code: LocalPreviewCheckDiagnosticCode }>[] {
+  if (analysis === null) return Object.freeze([]);
+  const codes = new Set<LocalPreviewCheckDiagnosticCode>();
+  for (const target of analysis.targets) {
+    if (target.status !== 'merged') codes.add(replacementStatusDiagnostic[target.status]);
+  }
+  for (const issue of analysis.issues) {
+    codes.add(issue.kind === 'target' ? 'REPLACEMENT_TARGET_INVALID' : 'CHARACTER_POOL_SLOT_INVALID');
+  }
+  return Object.freeze([...codes].sort(compareUtf16CodeUnits).map((code) => Object.freeze({ code })));
+}
 
 type LocalPreviewVerdictDiagnosticEffectV1 =
   LocalPreviewActualDiagnosticEffect;
@@ -265,33 +311,25 @@ export function proposedPackageSupersedesActualDiagnostics(
 /**
  * Package findings describe the imported baseline. They stop affecting the
  * proposed verdict once that exact target has been removed, replaced, or
- * rebuilt from authenticated release defaults. Optional component findings
- * apply only while selected; required-component and global facts remain.
+ * rebuilt from authenticated release defaults. Core and global facts remain.
  */
 function scopedActualDiagnostics(
   state: LocalPreviewProposalStateV1,
 ): readonly LocalPreviewActualDiagnosticV1[] {
   if (!state.actual) return Object.freeze([]);
-  const allComponentDiagnostics = state.actual.components.flatMap(
-    ({ diagnostics }) => diagnostics,
-  );
+  const coreDiagnostics = state.actual.core?.diagnostics ?? [];
   const allPackageDiagnostics = state.actual.packages.flatMap(
     ({ diagnostics }) => diagnostics,
   );
   const nodeDiagnosticCodes = new Set([
-    ...allComponentDiagnostics,
+    ...coreDiagnostics,
     ...allPackageDiagnostics,
   ].map(({ code }) => code));
   const globalDiagnostics = state.actual.diagnostics.filter(({ code }) => (
     !nodeDiagnosticCodes.has(code)
   ));
   const proposedPackages = new Map(state.packages.map((pkg) => [pkg.id, pkg] as const));
-  const proposedComponentIds = new Set(state.components.map(({ id }) => id));
-  const componentDiagnostics = state.actual.components.flatMap(
-    ({ id, required, diagnostics }) => (
-      required || proposedComponentIds.has(id) ? diagnostics : []
-    ),
-  );
+  const componentDiagnostics = coreDiagnostics;
   const packageDiagnostics = state.actual.packages.flatMap((pkg) => (
     proposedPackageSupersedesActualDiagnostics(pkg, proposedPackages.get(pkg.id))
       ? []

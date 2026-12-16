@@ -50,6 +50,8 @@ import {
   workshopEntryOrderingShapeAt,
   workshopEntryReferenceUnion,
   workshopEntryUnion,
+  addWorkshopReplacementOwnerIssues,
+  withWorkshopEntryOperations,
   type WorkshopEntryContentVersion,
   type WorkshopEntryKindAt,
 } from '@daoyuan/domain/entry-content';
@@ -193,6 +195,13 @@ const manifestEntryMember = (kind: WorkshopEntryKind) => ({
   path: entryPathSchema(kind),
   defaultEnabled: z.boolean(),
 });
+/**
+ * A replacement's index names only its signed document, which holds the
+ * target and the ordered patch; it has no switch of its own to restate.
+ */
+const manifestReplacementMember = (kind: WorkshopEntryKind) => ({
+  path: entryPathSchema(kind),
+});
 /** Shipped Manifest v1/v2 entry index: entry-content 1, never scripts. */
 export const workshopDymodManifestEntrySchemaV1 = workshopEntryReferenceUnion(1, manifestEntryMember);
 const manifestFileSchema = z.strictObject({
@@ -300,12 +309,18 @@ const releaseRegexEntrySchema = z.strictObject({
   content: workshopDymodRegexEntrySchemaV1,
 });
 
-/** The release-level default always restates the native switch in the signed body. */
+/**
+ * The release-level default always restates the native switch in the signed
+ * body. A replacement has neither: a patch that changes its target's switch
+ * changes that target's effective default.
+ */
 function refineReleaseEntryDefault(
-  entry: WorkshopEntryDefaultSource & Readonly<{ defaultEnabled: boolean }>,
+  entry: (WorkshopEntryDefaultSource & Readonly<{ defaultEnabled: boolean }>) | Readonly<{ operation: 'replace' }>,
   context: z.RefinementCtx,
 ): void {
-  if (entry.defaultEnabled !== workshopEntryDefaultEnabled(entry)) {
+  if ('operation' in entry && entry.operation === 'replace') return;
+  const addition = entry as WorkshopEntryDefaultSource & Readonly<{ defaultEnabled: boolean }>;
+  if (addition.defaultEnabled !== workshopEntryDefaultEnabled(addition)) {
     context.addIssue({
       code: 'custom',
       path: ['defaultEnabled'],
@@ -330,7 +345,7 @@ export const workshopReleaseDocumentEntrySchemaV1 = z.discriminatedUnion('type',
  */
 export function workshopReleaseDocumentEntrySchemaAt<V extends WorkshopEntryContentVersion>(version: V) {
   return workshopEntryUnion(version, 'published', { defaultEnabled: z.boolean() })
-    .superRefine(refineReleaseEntryDefault);
+    .superRefine(refineReleaseEntryDefault as (entry: unknown, context: z.RefinementCtx) => void);
 }
 
 const releaseAssetShapeV1 = {
@@ -413,7 +428,11 @@ const workshopReleaseDocumentBaseSchemaV1 = z.strictObject({
 });
 
 type ReleaseDocumentRefinementInput = Omit<z.infer<typeof workshopReleaseDocumentBaseSchemaV1>, 'schemaVersion' | 'entries' | 'ordering'> & {
-  entries: Readonly<Record<string, Readonly<{ type: WorkshopEntryKind }>>>;
+  entries: Readonly<Record<string, Readonly<{
+    type: WorkshopEntryKind;
+    operation?: 'add' | 'replace';
+    target?: Readonly<{ packageId: string; entryId: string }>;
+  }>>>;
   openingPresets?: Record<string, unknown>;
   ordering: Readonly<{ styleOrder: readonly string[] } & Partial<Record<string, readonly string[]>>>;
 };
@@ -461,8 +480,15 @@ const validateReleaseDocumentRefinementInput = (
       });
     }
   }
+  addWorkshopReplacementOwnerIssues({
+    packageId: document.package.id,
+    dependencies: document.dependencies,
+    entries: document.entries,
+  }, context);
   const entryIds = new Map<string, string[]>();
   for (const [entryId, entry] of Object.entries(document.entries)) {
+    // A replacement has no ordering slot: its target keeps its owner's placement.
+    if (entry.operation === 'replace') continue;
     const key = workshopEntryOrderingKey(entry.type);
     entryIds.set(key, [...entryIds.get(key) ?? [], entryId]);
   }
@@ -524,7 +550,10 @@ function manifestPayloadShapeAt<V extends WorkshopEntryContentVersion>(version: 
   return {
     ...workshopDymodManifestPayloadSchemaV2.shape,
     contentVersion: z.literal(version),
-    entries: z.record(entryIdSchema, workshopEntryReferenceUnion(version, manifestEntryMember)),
+    entries: z.record(
+      entryIdSchema,
+      workshopEntryReferenceUnion(version, manifestEntryMember, manifestReplacementMember),
+    ),
     files: z.array(manifestFileSchema.extend({ path: archivePathSchemaAt(version) })),
     // Typed over every version, so the refinements accept each member.
     ordering: z.strictObject({
@@ -609,17 +638,20 @@ export type WorkshopReleaseDocument = Omit<z.infer<typeof workshopReleaseDocumen
   & Readonly<{ schemaVersion: 3 | 4; contentVersion: WorkshopEntryContentVersion }>;
 /** Call only after the raw ReleaseDocument bytes and their hash were verified. */
 export function normalizeWorkshopReleaseDocument(document: z.infer<typeof workshopReleaseDocumentPersistedSchema>): WorkshopReleaseDocument {
+  // An entry signed under a version without operations is an addition.
+  const entries = withWorkshopEntryOperations(document.entries);
   if (document.schemaVersion === 3 || document.schemaVersion === 4) {
-    return { ...document, ordering: normalizeWorkshopEntryOrdering(document.ordering) } as WorkshopReleaseDocument;
+    return { ...document, entries, ordering: normalizeWorkshopEntryOrdering(document.ordering) } as WorkshopReleaseDocument;
   }
   const ordering = normalizeWorkshopEntryOrdering({ ...document.ordering, openingPresetOrder: document.schemaVersion === 2 ? document.ordering.openingPresetOrder : [] });
   return {
     ...document,
+    entries,
     schemaVersion: 3,
     contentVersion: 1,
     openingPresets: document.schemaVersion === 2 ? document.openingPresets : {},
     ordering,
-  };
+  } as WorkshopReleaseDocument;
 }
 
 

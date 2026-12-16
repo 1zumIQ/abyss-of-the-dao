@@ -73,29 +73,40 @@ const versionedScriptBindingSchema = z.strictObject({
   sourceLocator: scriptSourceLocatorSchema,
 });
 
+/**
+ * `componentId` names the v1 component that owned the entry in a shipped v1
+ * manifest and the first Entry Group that lists it in a single-core manifest.
+ * `additionalEntryGroupIds` lists the further Entry Groups of a single-core
+ * manifest that show the same entry; a v1 component never shares an entry.
+ */
+const registryEntryGroupingShape = {
+  componentId: v1CardComponentIdSchema,
+  additionalEntryGroupIds: z.array(v1CardComponentIdSchema).min(1).optional(),
+};
+
 const registryEntrySchema = z.discriminatedUnion('kind', [
   z.strictObject({
     entryId: builtinEntryIdSchema,
     kind: z.literal('worldbook'),
-    componentId: v1CardComponentIdSchema,
+    ...registryEntryGroupingShape,
     bindings: z.array(versionedWorldbookBindingSchema).min(1),
   }),
   z.strictObject({
     entryId: builtinEntryIdSchema,
     kind: z.literal('character'),
-    componentId: v1CardComponentIdSchema,
+    ...registryEntryGroupingShape,
     bindings: z.array(versionedWorldbookBindingSchema).min(1),
   }),
   z.strictObject({
     entryId: builtinEntryIdSchema,
     kind: z.literal('script'),
-    componentId: v1CardComponentIdSchema,
+    ...registryEntryGroupingShape,
     bindings: z.array(versionedScriptBindingSchema).min(1),
   }),
   z.strictObject({
     entryId: builtinEntryIdSchema,
     kind: z.literal('regex'),
-    componentId: v1CardComponentIdSchema,
+    ...registryEntryGroupingShape,
     bindings: z.array(versionedRegexBindingSchema).min(1),
   }),
 ]);
@@ -275,6 +286,17 @@ export const builtinEntryRegistrySchema = z.strictObject({
         message: 'daoyuan.core does not own Worldbook or Regex entries',
       });
     }
+    const groupIds = new Set<string>([entry.componentId]);
+    entry.additionalEntryGroupIds?.forEach((groupId, groupIndex) => {
+      if (groupIds.has(groupId) || groupId === 'daoyuan.core') {
+        context.addIssue({
+          code: 'custom',
+          path: ['entries', entryIndex, 'additionalEntryGroupIds', groupIndex],
+          message: `An entry lists Entry Group ${groupId} once and never the core`,
+        });
+      }
+      groupIds.add(groupId);
+    });
 
     const entryCoreVersions = new Set<string>();
     const locatorKeys = new Set<string>();
@@ -357,14 +379,17 @@ type BoundEntry = Readonly<{
   entryId: string;
   kind: ReviewedBuiltinEntry['kind'];
   componentId: V1CardComponentId;
+  /** Every Entry Group that lists the entry in a single-core manifest, `componentId` first. */
+  entryGroupIds: readonly V1CardComponentId[];
   sourceLocator: ReviewedBuiltinEntryBinding['sourceLocator'];
 }>;
 
 const entriesByVersion = new Map<CardManifestCoreVersion, BoundEntry[]>();
-for (const { entryId, kind, componentId, bindings } of BUILTIN_ENTRY_REGISTRY.entries) {
+for (const { entryId, kind, componentId, additionalEntryGroupIds, bindings } of BUILTIN_ENTRY_REGISTRY.entries) {
+  const entryGroupIds = Object.freeze([componentId, ...(additionalEntryGroupIds ?? [])]);
   for (const { coreVersions, sourceLocator } of bindings) {
     for (const version of coreVersions) {
-      const entry = { entryId, kind, componentId, sourceLocator };
+      const entry = { entryId, kind, componentId, entryGroupIds, sourceLocator };
       const entries = entriesByVersion.get(version);
       if (entries) entries.push(entry);
       else entriesByVersion.set(version, [entry]);

@@ -54,7 +54,7 @@ const entryIds = Array.from({ length: shape === 'large' ? 6 : 1 }, (_, index) =>
 async function seedFixture() {
   const baseDraft = createValidValidationDraft();
   const firstEntry = baseDraft.entries[validationTestIds.entryId];
-  assert(firstEntry?.type === 'worldbook');
+  assert(firstEntry?.type === 'worldbook' && firstEntry.operation === 'add');
   const draft = materializedAuthoringDraftDataSchema.parse({
     ...baseDraft,
     entries: Object.fromEntries(entryIds.map((entryId, index) => {

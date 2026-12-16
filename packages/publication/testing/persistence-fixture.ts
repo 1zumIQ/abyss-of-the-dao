@@ -183,10 +183,12 @@ const draft = materializedAuthoringDraftDataSchema.parse({
   entries: {
     [entryId]: {
       type: 'worldbook',
+      operation: 'add',
       content: { displayName: 'Snow', worldbook: worldbook(), images: [] },
     },
     [regexEntryId]: {
       type: 'regex',
+      operation: 'add',
       content: {
         id: '7b6e4c1a-2f3d-4e5a-8b9c-0d1e2f3a4b5c',
         scriptName: 'Snow trim',
@@ -205,6 +207,7 @@ const draft = materializedAuthoringDraftDataSchema.parse({
     },
     [scriptEntryIds[0]]: {
       type: 'script',
+      operation: 'add',
       content: {
         name: 'Round counter',
         enabled: true,
@@ -217,6 +220,7 @@ const draft = materializedAuthoringDraftDataSchema.parse({
     },
     [scriptEntryIds[1]]: {
       type: 'script',
+      operation: 'add',
       content: {
         name: 'Status bar',
         enabled: false,

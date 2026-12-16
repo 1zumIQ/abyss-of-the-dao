@@ -199,10 +199,11 @@ describe('rejected submission revision projection', () => {
       readme: submission.data.readme,
       styles: submission.data.styles,
     });
-    expect(draft.entries[WORLD_ENTRY_ID]).toEqual(submission.data.entries[WORLD_ENTRY_ID]);
-    expect(draft.entries[REGEX_ENTRY_ID]).toEqual(submission.data.entries[REGEX_ENTRY_ID]);
+    // Submitted entries of a version without operations restore as additions.
+    expect(draft.entries[WORLD_ENTRY_ID]).toEqual({ ...submission.data.entries[WORLD_ENTRY_ID], operation: 'add' });
+    expect(draft.entries[REGEX_ENTRY_ID]).toEqual({ ...submission.data.entries[REGEX_ENTRY_ID], operation: 'add' });
     expect(draft.entries[CHARACTER_ENTRY_ID]).toEqual(
-      submission.data.entries[CHARACTER_ENTRY_ID],
+      { ...submission.data.entries[CHARACTER_ENTRY_ID], operation: 'add' },
     );
   });
 

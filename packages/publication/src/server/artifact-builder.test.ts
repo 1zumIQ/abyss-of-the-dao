@@ -116,9 +116,15 @@ function prewritePlanningRead(
 /** Plan v1 froze compiler profile v1 and catalog v1 over SubmissionContent v1 or v2. */
 function legacyFixture(version: 1 | 2) {
   const input = fixture();
-  const { openingPresets, ordering, ...source } = input.submissionContent.data;
+  const { openingPresets, ordering, entries: currentEntries, ...current } = input.submissionContent.data;
   const { openingPresetOrder, scriptOrder, ...historicalOrdering } = ordering;
   void scriptOrder;
+  // Historical content predates entry operations: every entry is an addition.
+  const entries = Object.fromEntries(Object.entries(currentEntries).map(([entryId, entry]) => {
+    const { operation: _operation, ...addition } = entry as Readonly<Record<string, unknown>>;
+    return [entryId, addition];
+  }));
+  const source = { ...current, entries };
   const envelope = version === 1
     ? { schemaVersion: 1 as const, data: submissionContentDataSchemaV1.parse({ ...source, ordering: historicalOrdering }) }
     : {
@@ -369,6 +375,7 @@ describe('publication artifact builder', () => {
       entries: {
         [entryId]: {
           type: 'worldbook' as const,
+          operation: 'add' as const,
           content: {
             displayName: 'Dense entry',
             worldbook: {

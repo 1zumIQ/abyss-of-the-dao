@@ -17,8 +17,8 @@ import {
   WORKSHOP_EDITOR_RELATIONS_MAX_BYTES,
   WORKSHOP_EDITOR_STYLE_MAX_BYTES,
   workshopAuthoringAssetsReadModelSchemaV1,
-  workshopAuthoringEntryListSchemaV2,
-  workshopAuthoringEntrySourceSchemaV1,
+  workshopAuthoringEntryListSchemaV3,
+  workshopAuthoringEntrySourceSchemaV2,
   type WorkshopAuthoringEntrySource,
   workshopAuthoringStyleListSchemaV1,
   type WorkshopAuthoringAssetDescriptorV1,
@@ -126,7 +126,7 @@ export function projectAuthoringEntryList(
   context: LoadedAuthoringDraftContext,
   entries: NonNullable<AuthoringDraftReadProjection['entryList']>,
 ) {
-  return workshopAuthoringEntryListSchemaV2.parse({
+  return workshopAuthoringEntryListSchemaV3.parse({
     draftId: context.row.draftId,
     revision: context.row.revision,
     contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
@@ -662,7 +662,7 @@ export function materializeAuthoringEntrySource(
 ): Promise<WorkshopAuthoringEntrySource> {
   return runPromise(Effect.gen(function* () {
     const resource = yield* awaitPort(resolver.read(read.reference.source));
-    return workshopAuthoringEntrySourceSchemaV1.parse({
+    return workshopAuthoringEntrySourceSchemaV2.parse({
       draftId: read.draftId,
       revision: read.revision,
       entryId: read.entryId,

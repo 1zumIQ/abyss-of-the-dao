@@ -326,6 +326,12 @@ export type WorkshopTavernWorldbookEnabledChange = Readonly<{
   uid: number;
   expectedEnabled: boolean;
   enabled: boolean;
+  /**
+   * The entry's content rewritten in place: its UID and name stay, `enabled`
+   * is the switch above, and the host fields Workshop does not model stay as
+   * stored. Absent for a switch-only change.
+   */
+  entry?: WorkshopTavernHostWorldbookEntry;
 }>;
 
 /**
@@ -407,6 +413,11 @@ export type WorkshopTavernAdapter = ReadAdapter & Readonly<{
     expected: WorkshopTavernWorldbookProjection | null,
     options?: Readonly<{ signal?: AbortSignal; ifAvailable?: boolean }>,
   ): WorkshopTavernAdapterEffect<void>;
+  /**
+   * Whether `setWorldbookEntriesEnabled` can also rewrite an entry's content
+   * in place: bridges released before in-place replacement cannot.
+   */
+  readonly rewritesWorldbookEntries?: boolean;
   /** Current Worldbook saves return `submitted`; final readback confirms them. */
   setWorldbookEntriesEnabled(
     name: string,
@@ -540,12 +551,15 @@ const worldbookEnabledChangesSchema = z.array(z.strictObject({
   uid: z.number().int().nonnegative().safe(),
   expectedEnabled: z.boolean(),
   enabled: z.boolean(),
+  entry: z.custom<WorkshopTavernHostWorldbookEntry>(isRecord).optional(),
 })).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries);
 const hostFunctionSchema = z.custom<HostFunction>((entry) => typeof entry === 'function');
 const applyWorldbookWritesSchema = z.object({
   checkWorldbookCache: hostFunctionSchema.optional(),
   createOrReplaceWorldbook: hostFunctionSchema,
   setWorkshopWorldbookEntriesEnabled: hostFunctionSchema,
+  /** Absent from bridges released before in-place replacement. */
+  rewriteWorkshopWorldbookEntries: hostFunctionSchema.optional(),
   rebindWorkshopCharacterWorldbooks: hostFunctionSchema,
 });
 
@@ -553,6 +567,7 @@ type ApplyWorldbookWrites = Readonly<{
   checkWorldbookCache?: HostFunction;
   createOrReplaceWorldbook: HostFunction;
   setWorkshopWorldbookEntriesEnabled: HostFunction;
+  rewriteWorkshopWorldbookEntries?: HostFunction;
   rebindWorkshopCharacterWorldbooks: HostFunction;
 }>;
 
@@ -2040,6 +2055,8 @@ export function createSillyTavernWorkshopAdapter(
       )), Effect.asVoid);
     },
 
+    rewritesWorldbookEntries: host.applyWorldbookWrites?.rewriteWorkshopWorldbookEntries !== undefined,
+
     setWorldbookEntriesEnabled(
       name: string,
       changes: readonly WorkshopTavernWorldbookEnabledChange[],
@@ -2047,20 +2064,38 @@ export function createSillyTavernWorkshopAdapter(
       assertCanSubmit?: () => void,
     ): Effect.Effect<WorkshopTavernWriteResult, unknown> {
       const applyWrites = expected === undefined ? undefined : host.applyWorldbookWrites;
+      const rewrites = changes.some(({ entry }) => entry !== undefined);
       return attempt(() => {
         if (expected !== undefined && expected.name !== name) {
           throw new WorkshopTavernMutationConflictError({ conflict: 'target-changed' });
         }
         return worldbookEnabledChangesSchema.parse(changes);
       }).pipe(
-        Effect.flatMap((parsedChanges) => write('worldbook-entry', () => (
-          applyWrites?.setWorkshopWorldbookEntriesEnabled ?? host.setWorkshopWorldbookEntriesEnabled
-        )(
-          workshopTavernWorldbookNameSchema.parse(name),
-          parsedChanges,
-          expected?.rawFingerprint,
-          assertCanSubmit,
-        ))),
+        Effect.flatMap((parsedChanges) => write('worldbook-entry', () => {
+          if (!rewrites) {
+            return (applyWrites?.setWorkshopWorldbookEntriesEnabled ?? host.setWorkshopWorldbookEntriesEnabled)(
+              workshopTavernWorldbookNameSchema.parse(name),
+              parsedChanges,
+              expected?.rawFingerprint,
+              assertCanSubmit,
+            );
+          }
+          // Only the apply's in-place writer keeps the host fields of an entry it rewrites.
+          const rewrite = applyWrites?.rewriteWorkshopWorldbookEntries;
+          if (rewrite === undefined) {
+            throw new WorkshopTavernAdapterError({
+              stage: 'apply-write', field: 'worldbook-entry', reason: 'host-capability-unavailable',
+            }, undefined, 'not-submitted');
+          }
+          return rewrite(
+            workshopTavernWorldbookNameSchema.parse(name),
+            parsedChanges.map(({ entry, ...change }) => (entry === undefined
+              ? change
+              : { ...change, entry: toHostWorldbookEntry({ ...entry, enabled: change.enabled }) })),
+            expected?.rawFingerprint,
+            assertCanSubmit,
+          );
+        })),
         Effect.as(applyWrites === undefined ? undefined : 'submitted' as const),
       );
     },

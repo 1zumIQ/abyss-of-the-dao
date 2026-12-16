@@ -1,6 +1,6 @@
 import type { z } from 'zod';
 
-import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
+import type { WorkshopDraftAddedEntry } from '@daoyuan/domain/entry-content';
 import type { WorkshopEntryKind } from '@daoyuan/domain/entry-content/kinds';
 import type { ReadonlyAuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
 
@@ -11,7 +11,8 @@ export type DraftEntryIdentityFactory = Readonly<{
   regexId: () => string;
 }>;
 
-type EditorDraftEntry<Kind extends WorkshopEntryKind> = Extract<WorkshopDraftEntry, { type: Kind }>;
+/** An addition of one kind: the entries whose body the Editor creates, imports and derives. */
+type EditorDraftEntry<Kind extends WorkshopEntryKind> = Extract<WorkshopDraftAddedEntry, { type: Kind }>;
 
 type EditorImportCandidate<Kind extends WorkshopEntryKind> = Extract<ImportCandidate, { type: Kind }>;
 

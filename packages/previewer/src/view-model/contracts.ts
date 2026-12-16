@@ -22,7 +22,9 @@ import type { LocalPreviewDiagnosticOverlayViewModelV1 } from './diagnostic-over
 import {
   LOCAL_PREVIEW_TAVERN_APPLY_EVIDENCE_OVERLAY_IDS,
   localPreviewOwnershipReasonsV1,
+  localPreviewReplacementDetailReasonsV1,
 } from './diagnostic-subjects';
+import { LOCAL_PREVIEW_REPLACEMENT_POINTER_LIMIT_V1 } from './replacements';
 import {
   localPreviewGraphEdgeStatusLabelsV1,
   localPreviewGraphNodeStatusLabelsV1,
@@ -160,7 +162,8 @@ const relationSatisfactionSchema = z.enum([
   'unverified',
 ]);
 const graphEdgeChangeSchema = z.enum(['preserved', 'added', 'removed', 'changed']);
-const nodeKindSchema = z.enum(['component', 'package']);
+const nodeKindSchema = z.enum(['core', 'package']);
+const relationTargetKindSchema = z.enum(['core', 'package', 'component']);
 const packageAvailabilitySchema = z.enum([
   'available',
   'yanked',
@@ -175,7 +178,6 @@ const graphNodeSchema = z.object({
   kind: nodeKindSchema,
   ownerId: ownerIdSchema,
   packageType: packageTypeSchemaV1.nullable(),
-  componentRole: z.enum(['ordinary', 'role-pool']).nullable(),
   label: localPreviewViewModelNodeLabelSchemaV1,
   publisherName: z.string().min(1).max(256).nullable().default(null),
   required: z.boolean(),
@@ -242,18 +244,18 @@ const graphNodeSchema = z.object({
       message: 'Graph node ID must match its kind and owner ID',
     });
   }
-  if ((node.kind === 'component') !== (node.packageType === null)) {
+  if ((node.kind === 'core') !== (node.packageType === null)) {
     context.addIssue({
       code: 'custom',
       path: ['packageType'],
       message: 'Only package nodes can carry a package type',
     });
   }
-  if ((node.kind === 'component') !== (node.componentRole !== null)) {
+  if ((node.kind === 'core') !== node.required) {
     context.addIssue({
       code: 'custom',
-      path: ['componentRole'],
-      message: 'Only component nodes can carry a component role',
+      path: ['required'],
+      message: 'Only the core is required',
     });
   }
   if (node.canChangeMembership && !node.membership.proposed) {
@@ -263,15 +265,11 @@ const graphNodeSchema = z.object({
       message: 'Only proposed graph nodes can change membership',
     });
   }
-  if (
-    node.canChangeMembership
-    && node.kind === 'component'
-    && (node.required || node.componentRole !== 'ordinary')
-  ) {
+  if (node.canChangeMembership && node.kind === 'core') {
     context.addIssue({
       code: 'custom',
       path: ['canChangeMembership'],
-      message: 'Only optional ordinary components can change membership',
+      message: 'The core never leaves its configuration',
     });
   }
   if (
@@ -350,7 +348,7 @@ const graphUnresolvedRelationSchema = z.object({
   kind: z.enum(['dependency', 'conflict']),
   declaredByNodeId: viewModelIdSchema,
   targetOwnerId: ownerIdSchema,
-  targetKind: nodeKindSchema,
+  targetKind: relationTargetKindSchema,
   targetNodeId: viewModelIdSchema,
   ranges: z.object({
     actual: relationRangeSchema.nullable(),
@@ -376,23 +374,6 @@ const graphUnresolvedRelationSchema = z.object({
   }
 });
 
-const graphComponentChoiceSchema = z.object({
-  nodeId: viewModelIdSchema,
-  ownerId: ownerIdSchema,
-  label: localPreviewViewModelNodeLabelSchemaV1,
-  version: versionSchema,
-  action: z.enum(['activate', 'switch-role-pool']),
-  actionable: z.boolean(),
-}).superRefine((component, context) => {
-  if (component.nodeId !== `component:${component.ownerId}`) {
-    context.addIssue({
-      code: 'custom',
-      path: ['nodeId'],
-      message: 'Component choice ID must match its owner ID',
-    });
-  }
-});
-
 const graphNodesSchema = boundedArray(
   graphNodeSchema,
   localPreviewViewModelProfileV1.graphNodes,
@@ -408,17 +389,85 @@ const graphUnresolvedRelationsSchema = boundedArray(
   localPreviewViewModelProfileV1.graphUnresolvedRelations,
   'Unresolved graph relations',
 );
-const graphComponentChoicesSchema = boundedArray(
-  graphComponentChoiceSchema,
-  localPreviewViewModelProfileV1.graphNodes,
-  'Graph component choices',
+const replacementContributorSchema = z.object({
+  packageId: ownerIdSchema,
+  version: versionSchema,
+  entryId: ownerIdSchema,
+});
+const replacementPointerSchema = z.string().max(VIEW_MODEL_ID_MAX_LENGTH);
+const replacementPointersSchema = boundedArray(
+  z.object({
+    pointer: replacementPointerSchema,
+    contributors: boundedArray(
+      replacementContributorSchema,
+      localPreviewViewModelProfileV1.replacementTargets,
+      'Replacement contributors',
+    ),
+  }),
+  LOCAL_PREVIEW_REPLACEMENT_POINTER_LIMIT_V1,
+  'Replacement pointers',
+);
+const graphReplacementTargetSchema = z.object({
+  target: z.object({ packageId: ownerIdSchema, entryId: ownerIdSchema }),
+  ownerNodeId: viewModelIdSchema,
+  ownerLabel: localPreviewViewModelNodeLabelSchemaV1,
+  kind: z.string().min(1).max(64),
+  ownerVersion: versionSchema,
+  status: z.enum(['merged', 'original-unavailable', 'invalid-patch', 'conflict', 'invalid-result', 'original']),
+  change: z.enum(['added', 'changed', 'preserved', 'removed']),
+  declarations: boundedArray(
+    z.object({
+      packageId: ownerIdSchema,
+      nodeId: viewModelIdSchema,
+      version: versionSchema,
+      entryId: ownerIdSchema,
+      label: localPreviewViewModelNodeLabelSchemaV1,
+    }),
+    localPreviewViewModelProfileV1.replacementTargets,
+    'Replacement declarations',
+  ),
+  changes: replacementPointersSchema,
+  conflicts: replacementPointersSchema,
+  invalidPatches: boundedArray(
+    replacementContributorSchema.extend({
+      reason: z.enum(['operation-failed', 'identity-changed', 'content-invalid']),
+      pointer: replacementPointerSchema.nullable(),
+    }),
+    LOCAL_PREVIEW_REPLACEMENT_POINTER_LIMIT_V1,
+    'Invalid replacement patches',
+  ),
+  invalidPointers: boundedArray(replacementPointerSchema, LOCAL_PREVIEW_REPLACEMENT_POINTER_LIMIT_V1, 'Invalid replacement pointers'),
+  omittedPointerCount: safeCountSchema,
+  observation: z.enum(['expected', 'differs', 'unverified', 'owner-changed']).nullable(),
+  restorePending: z.boolean(),
+  canRestore: z.boolean(),
+}).superRefine((target, context) => {
+  if ((target.change === 'removed') !== (target.status === 'original')) {
+    context.addIssue({
+      code: 'custom',
+      path: ['status'],
+      message: 'Only a target without providers returns to its original',
+    });
+  }
+  if (target.canRestore && (target.observation !== 'differs' || target.restorePending)) {
+    context.addIssue({
+      code: 'custom',
+      path: ['canRestore'],
+      message: 'Only a differing target without a pending restore can be restored',
+    });
+  }
+});
+const graphReplacementTargetsSchema = boundedArray(
+  graphReplacementTargetSchema,
+  localPreviewViewModelProfileV1.replacementTargets,
+  'Replacement targets',
 );
 
 export const localPreviewGraphViewModelSchemaV1 = z.object({
   nodes: graphNodesSchema,
   edges: graphEdgesSchema,
   unresolvedRelations: graphUnresolvedRelationsSchema,
-  componentChoices: graphComponentChoicesSchema,
+  replacements: graphReplacementTargetsSchema,
   verdict: localPreviewVerdictViewModelSchemaV1,
   summary: z.object({
     nodeCount: safeCountSchema,
@@ -430,10 +479,7 @@ export const localPreviewGraphViewModelSchemaV1 = z.object({
     blockedNodes: safeCountSchema,
     unresolvedRelations: safeCountSchema,
     // Not derivable from the nodes alone, and absent from earlier projections.
-    componentsToActivate: safeCountSchema.default(0),
-    rolePoolSwitches: safeCountSchema.default(0),
     packagesToInstall: safeCountSchema.default(0),
-    componentsToDeactivate: safeCountSchema.default(0),
     packagesToUninstall: safeCountSchema.default(0),
   }),
 }).superRefine((graph, context) => {
@@ -463,23 +509,17 @@ export const localPreviewGraphViewModelSchemaV1 = z.object({
     'Unresolved relation IDs must be unique',
   );
   addUniqueTextIssues(
-    graph.componentChoices.map(({ nodeId }) => nodeId),
+    graph.replacements.map(({ target }) => `${target.packageId}\u0000${target.entryId}`),
     context,
-    ['componentChoices'],
-    'Component choice IDs must be unique',
+    ['replacements'],
+    'Replacement targets must be unique',
   );
-  addUniqueTextIssues(
-    graph.componentChoices.map(({ ownerId }) => ownerId),
-    context,
-    ['componentChoices'],
-    'Component choice owner IDs must be unique',
-  );
-  graph.componentChoices.forEach((component, componentIndex) => {
-    if (nodeIds.has(component.nodeId)) {
+  graph.replacements.forEach((replacement, replacementIndex) => {
+    if (!nodeIds.has(replacement.ownerNodeId)) {
       context.addIssue({
         code: 'custom',
-        path: ['componentChoices', componentIndex, 'nodeId'],
-        message: 'Component choices cannot also appear in the dependency graph',
+        path: ['replacements', replacementIndex, 'ownerNodeId'],
+        message: 'A replacement target must belong to a visible node',
       });
     }
   });
@@ -579,7 +619,6 @@ const diffEntryItemSchema = z.object({
   beforeDefaultEnabled: optionalBooleanSchema,
   afterDefaultEnabled: optionalBooleanSchema,
   contentChangedFromInstalled: z.boolean().default(false),
-  componentReplacement: z.boolean().default(false),
 });
 const diffEntryGroupSchema = z.object({
   groupId: z.enum(['added', 'removed', 'enabled-changed', 'content-changed']),
@@ -613,25 +652,18 @@ const diffNodeItemSchema = z.object({
   afterInstallationOwnership: z.enum(['manual', 'automatic']).nullable(),
   hardPinned: z.boolean(),
   hardExcluded: z.boolean(),
-  componentReplacement: z.boolean(),
   provenance: z.enum(['actual', 'user', 'solver']).nullable(),
   entryGroups: boundedArray(diffEntryGroupSchema, 4, 'Entry diff groups'),
-  status: z.union([
-    z.object({
-      kind: z.literal('switch'),
-      from: localPreviewViewModelNodeLabelSchemaV1,
-    }),
-    z.object({
-      kind: z.enum([
-        'added',
-        'removed',
-        'version-changed',
-        'runtime-changed',
-        'ownership-changed',
-        'entries-adjusted',
-      ]),
-    }),
-  ]),
+  status: z.object({
+    kind: z.enum([
+      'added',
+      'removed',
+      'version-changed',
+      'runtime-changed',
+      'ownership-changed',
+      'entries-adjusted',
+    ]),
+  }),
 }).superRefine((item, context) => {
   if (item.nodeId !== `${item.kind}:${item.ownerId}`) {
     context.addIssue({
@@ -795,6 +827,27 @@ const diagnosticDetailSchema = z.discriminatedUnion('kind', [
     versionRange: diagnosticDetailValueSchema,
   }),
   z.object({
+    kind: z.literal('release-ineligible'),
+    packageId: diagnosticDetailValueSchema,
+    version: diagnosticDetailValueSchema,
+    componentIds: z.array(diagnosticDetailValueSchema).max(LOCAL_PREVIEW_TAVERN_APPLY_EVIDENCE_OVERLAY_IDS),
+    omittedComponentCount: safeCountSchema,
+  }),
+  z.object({
+    kind: z.literal('replacement'),
+    reason: z.enum(localPreviewReplacementDetailReasonsV1),
+    packageId: diagnosticDetailValueSchema,
+    entryId: diagnosticDetailValueSchema,
+    ownerVersion: diagnosticDetailValueSchema.nullable(),
+    pointer: diagnosticDetailValueSchema.nullable(),
+    contributors: z.array(z.object({
+      packageId: diagnosticDetailValueSchema,
+      version: diagnosticDetailValueSchema,
+      entryId: diagnosticDetailValueSchema,
+    })).max(LOCAL_PREVIEW_TAVERN_APPLY_EVIDENCE_OVERLAY_IDS),
+    omittedContributorCount: safeCountSchema,
+  }),
+  z.object({
     kind: z.literal('tavern-apply-rejection'),
     reason: z.enum(workshopTavernApplyPlanFailureReasonsV1),
     code: diagnosticDetailValueSchema,
@@ -847,6 +900,7 @@ const explanationFactSchema = z.string()
   .max(localPreviewResolutionExplanationFactMaxLengthV1);
 const explanationNodeSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('named'), name: explanationNameSchema }),
+  z.object({ kind: z.literal('core') }),
   z.object({
     kind: z.literal('unrecognized'),
     subject: z.enum(['withdrawn-package', 'package', 'component']),
@@ -910,6 +964,20 @@ const diagnosticExplanationSchema = z.discriminatedUnion('kind', [
       'Explanation cycle nodes',
     ),
     total: safeCountSchema,
+  }),
+  z.object({
+    kind: z.literal('ineligible'),
+    node: explanationNodeSchema,
+    version: explanationFactSchema,
+    // Component IDs name the conflict exactly, so they are listed whole.
+    components: z.object({
+      items: boundedArray(
+        z.string().min(1).max(160),
+        localPreviewResolutionExplanationListLimitV1,
+        'Explanation component IDs',
+      ),
+      total: safeCountSchema,
+    }),
   }),
   z.object({ kind: z.literal('hidden'), count: safeCountSchema }),
 ]);
@@ -1195,7 +1263,7 @@ export const localPreviewProjectionSchemaV1 = z.discriminatedUnion('kind', [
     projection.graph.nodes.length > 0
     || projection.graph.edges.length > 0
     || projection.graph.unresolvedRelations.length > 0
-    || projection.graph.componentChoices.length > 0
+    || projection.graph.replacements.length > 0
     || projection.diff.summary.hasChanges
     || projection.packages.length > 0
     || projection.capabilities.repair

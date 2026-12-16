@@ -1,9 +1,14 @@
-import type { DymodEntryDocumentsV1 } from '@daoyuan/domain/dymod/manifest-wire';
+import {
+  dymodReplacementDocumentSchema,
+  type DymodEntryDocumentV1,
+  type DymodReplacementDocument,
+} from '@daoyuan/domain/dymod/manifest-wire';
 import { isDerivedWorkshopPackageIdentity } from '@daoyuan/content/workshop-identity';
 import { isDymodArchiveEntryDocumentPath, isDymodArchivePayloadPath } from '@daoyuan/domain/dymod/archive-profile';
 import { isNormalizedImageBlobId } from '@daoyuan/domain/normalized-image';
 import { normalizeWorkshopEntryOrdering } from '@daoyuan/domain/entry-content';
 import {
+  isWorkshopReplacementEntry,
   WORKSHOP_ENTRY_ORDERING_KEYS,
   workshopEntryOrderingKey,
 } from '@daoyuan/domain/entry-content/facts';
@@ -37,6 +42,8 @@ type ManifestSemanticIssueCode =
   | 'manifest_invalid'
   | 'ordering_invalid'
   | 'package_identity_mismatch'
+  | 'replacement_owner_dependency_missing'
+  | 'replacement_self_target'
   | 'semver_prerelease_range';
 
 type ManifestSemanticValidationResult =
@@ -147,18 +154,41 @@ export function validateManifestSemanticsV1(
 
   const manifest = parsedManifest.data;
   const version = 'contentVersion' in manifest.payload ? manifest.payload.contentVersion : 1;
-  return validateRelationships(manifest, entryDocuments, (kind, document) => kind.signedDocument.parse(document, version));
+  return validateRelationships(
+    manifest,
+    entryDocuments,
+    (kind, document) => kind.signedDocument.parse(document, version),
+    (document) => {
+      const parsed = dymodReplacementDocumentSchema.safeParse(document);
+      return parsed.success ? { success: true, document: parsed.data } : { success: false, issues: parsed.error.issues };
+    },
+  );
 }
 
-/** The archive has decoded each document with its signed kind and content version. */
+/**
+ * The signed entry documents an archive decoded: each addition's body with its
+ * signed kind and content version, and each replacement's `{ target, patch }`.
+ */
+export type DecodedDymodEntryDocuments = Readonly<Record<string, DymodEntryDocumentV1 | DymodReplacementDocument>>;
+
+/** The archive has decoded each document with its signed kind, operation and content version. */
 export function validateDecodedManifestSemantics(
   manifest: DymodManifestWire,
-  entryDocuments: DymodEntryDocumentsV1,
+  entryDocuments: DecodedDymodEntryDocuments,
 ): ManifestSemanticValidationResult {
-  return validateRelationships(manifest, entryDocuments, (kind, document) => kind.signedDocument.fromDecoded(document));
+  return validateRelationships(
+    manifest,
+    entryDocuments,
+    (kind, document) => kind.signedDocument.fromDecoded(document as DymodEntryDocumentV1),
+    (document) => ({ success: true, document: document as DymodReplacementDocument }),
+  );
 }
 
 type SignedKind = RulesEntryKind<DymodManifestWire['payload']['entries'][string]['type']>;
+
+type ReplacementDocumentRead =
+  | Readonly<{ success: true; document: DymodReplacementDocument }>
+  | Readonly<{ success: false; issues: readonly Readonly<{ path: readonly PropertyKey[]; message: string }>[] }>;
 
 function validateRelationships<Document>(
   manifest: DymodManifestWire,
@@ -167,6 +197,7 @@ function validateRelationships<Document>(
     kind: SignedKind,
     document: Document,
   ) => ReturnType<SignedKind['signedDocument']['parse']>,
+  readReplacement: (document: Document) => ReplacementDocumentRead,
 ): ManifestSemanticValidationResult {
   const { payload } = manifest;
   const findings: ValidationFindingV1[] = [];
@@ -177,7 +208,9 @@ function validateRelationships<Document>(
   ) => findings.push({
     source: 'validation',
     ruleId: 'dymod.manifest.semantics',
-    ruleVersion: '1',
+    // V2 reads replacement entries: no ordering slot or switch of their own,
+    // a `{ target, patch }` document and a direct dependency on the target owner.
+    ruleVersion: '2',
     code,
     severity: 'error',
     message,
@@ -243,6 +276,38 @@ function validateRelationships<Document>(
         ['payload', 'entries', entryId],
         'Indexed entry document is missing',
       );
+      continue;
+    }
+
+    if (isWorkshopReplacementEntry(index)) {
+      // A replacement has no ordering slot, switch or local ID of its own:
+      // its target keeps them. It patches an entry of another owner, which
+      // its package depends on directly.
+      const replacement = readReplacement(rawDocument);
+      if (!replacement.success) {
+        for (const issue of replacement.issues) {
+          addIssue(
+            'entry_content_invalid',
+            ['entries', entryId, ...normalizeIssuePath(issue.path)],
+            issue.message,
+          );
+        }
+        continue;
+      }
+      const owner = replacement.document.target.packageId;
+      if (owner === payload.package.id) {
+        addIssue(
+          'replacement_self_target',
+          ['entries', entryId, 'target', 'packageId'],
+          'A replacement cannot target an entry of its own package',
+        );
+      } else if (!Object.hasOwn(payload.dependencies, owner)) {
+        addIssue(
+          'replacement_owner_dependency_missing',
+          ['entries', entryId, 'target', 'packageId'],
+          'A replacement requires a direct dependency on its target owner',
+        );
+      }
       continue;
     }
 

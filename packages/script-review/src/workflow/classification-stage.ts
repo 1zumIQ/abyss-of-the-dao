@@ -74,8 +74,9 @@ function prepareRequests<Transaction>(
   input: ClassifyInput,
 ): Effect.Effect<Prepared, unknown> {
   return Effect.gen(function* (): Effect.fn.Return<Prepared, unknown> {
-    const subject = yield* readScriptReviewSubject(reader, input);
-    if (subject === null) return { outcome: 'failed', failure: SCRIPT_REVIEW_SOURCE_UNAVAILABLE };
+    const read = yield* readScriptReviewSubject(reader, input);
+    if (!read.ok) return { outcome: 'failed', failure: read.failure };
+    const subject = read.value;
     const requests: ScriptRequest[] = [];
     for (const script of subject.scripts) {
       const { entryId, content } = script;

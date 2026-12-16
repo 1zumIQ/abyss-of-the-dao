@@ -25,7 +25,11 @@ import { retryRead } from '../data/retry-read';
 
 type RelationsValue = Pick<WorkshopAuthoringEditorRelationsV1, 'dependencies' | 'conflicts'>;
 
-/** Mounted only for an enabled character; existing local edits remain authoritative. */
+/**
+ * Mounted only for a Character that takes part in the character pool, or a
+ * replacement that turns participation on for its target; existing local
+ * edits remain authoritative.
+ */
 export function CharacterDependencyNotice({ draftId }: Readonly<{ draftId: string }>) {
   const translateCopy = useTranslations(messages);
   const local = useDraftSectionSnapshot<RelationsValue>('relations');
@@ -63,9 +67,11 @@ export function CharacterDependencyNotice({ draftId }: Readonly<{ draftId: strin
     );
   }
 
+  // Only a direct dependency on the official character-pool DLC counts: the
+  // retired injection component and a transitive path are no substitute.
   if (!relations || Object.hasOwn(
     relations.dependencies,
-    WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop,
+    WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId,
   )) return null;
 
   return (
@@ -81,6 +87,6 @@ export function CharacterDependencyNotice({ draftId }: Readonly<{ draftId: strin
       title={translateCopy("characterdependencynotice.characterPoolDependencyMissing")}
       tone="error"
     >
-      {translateCopy("characterdependencynotice.publishingCharacterEntriesRequiresTheWorkshopCharacterPoolInjection")}</Notice>
+      {translateCopy("characterdependencynotice.characterPoolDlcRequired")}</Notice>
   );
 }

@@ -30,7 +30,7 @@ import { localPreviewNodeLabelText } from './node-label-text';
 /** The graph a finding names its items and relations from. */
 type LocalPreviewDiagnosticGraph = Pick<
   LocalPreviewGraphViewModelV1,
-  'verdict' | 'edges' | 'unresolvedRelations' | 'componentChoices'
+  'verdict' | 'edges' | 'unresolvedRelations'
 > & {
   nodes: readonly Pick<LocalPreviewGraphNodeViewModelV1, 'nodeId' | 'label' | 'versions'>[];
 };
@@ -79,7 +79,7 @@ function confirmedRelationDetails(
   ) return [];
 
   const nodes = new Map(graph.nodes.map((node) => [node.nodeId, node]));
-  const labels = new Map([...graph.componentChoices, ...graph.nodes].map((node) => (
+  const labels = new Map(graph.nodes.map((node) => (
     [node.nodeId, localPreviewNodeLabelText(node.label, t)] as const
   )));
   const name = (nodeId: string) => labels.get(nodeId) ?? t('graph.accessible.unrecognizedTarget');

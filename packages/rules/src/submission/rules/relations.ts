@@ -3,29 +3,34 @@ import 'server-only';
 import { defineRule } from '@daoyuan/rule-engine/engine';
 import { hasExplicitPrereleaseComparator } from '@daoyuan/domain/mod-content/semver-policy';
 import { packageVersionSchema, semverRangeSchema } from '@daoyuan/domain/mod-content/manifest';
-import { workshopEntryDefaultEnabled } from '@daoyuan/domain/entry-content/facts';
+import { isWorkshopReplacementEntry, workshopEntryDefaultEnabled } from '@daoyuan/domain/entry-content/facts';
 import {
+  isHistoricalCardComponentId,
   prePublicationPackageCandidateSchemaV1,
   resolvePrePublicationCandidate,
+  DAOYUAN_CORE_ID,
 } from '@daoyuan/domain/resolution';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
-import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution/contracts';
+import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 import type {
   ValidationRuleFindingV1,
 } from '@daoyuan/rules/findings';
-import type {
-  ValidationSnapshotDataV3,
-} from '@daoyuan/domain/submission/validation-snapshot';
 
 import {
   packageLocator,
   relationLocator,
   ruleFinding,
 } from '../findings';
+import { snapshotTrustedCatalog, type WorkshopValidationRuleInput } from '../replacements';
 
-export const relationsGraphRule = defineRule<ValidationSnapshotDataV3, ValidationRuleFindingV1>({
+/**
+ * Version 4: relations name only the core and packages, and the resolver
+ * candidate carries replacements as well as additions. Earlier versions also
+ * admitted the card components a frozen catalog listed.
+ */
+export const relationsGraphRule = defineRule<WorkshopValidationRuleInput, ValidationRuleFindingV1>({
   ruleId: 'relations.graph',
-  ruleVersion: '3',
+  ruleVersion: '4',
   target: 'relations',
   evaluate(snapshot) {
     const { dependencies, conflicts, entries } = snapshot.draft.data;
@@ -39,10 +44,10 @@ export const relationsGraphRule = defineRule<ValidationSnapshotDataV3, Validatio
       ));
     }
 
+    // The exact card is one core; card components are no longer nodes, so
+    // only the core and catalog packages are known targets.
     const knownTargets = new Set<string>([
-      ...snapshot.trustedCatalog.data.cardManifests.flatMap(({ components }) => (
-        components.map(({ id }) => id)
-      )),
+      ...(snapshot.trustedCatalog.data.cardManifests.length > 0 ? [DAOYUAN_CORE_ID] : []),
       ...snapshot.trustedCatalog.data.packages.map(({ id }) => id),
     ]);
     let relationsAreStructurallyValid = Object.keys(entries).length === 0 || Object.keys(dependencies).length > 0;
@@ -72,6 +77,13 @@ export const relationsGraphRule = defineRule<ValidationSnapshotDataV3, Validatio
           findings.push(ruleFinding(
             'relation_self_reference',
             'A package cannot depend on or conflict with itself',
+            locator,
+          ));
+        } else if (isHistoricalCardComponentId(targetId)) {
+          relationsAreStructurallyValid = false;
+          findings.push(ruleFinding(
+            'relation_target_card_component',
+            `Card components no longer take part in relationships. Depend on ${DAOYUAN_CORE_ID} instead, or on ${WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId} for character-pool participation`,
             locator,
           ));
         } else if (!knownTargets.has(targetId)) {
@@ -109,11 +121,10 @@ export const relationsGraphRule = defineRule<ValidationSnapshotDataV3, Validatio
       version,
       dependencies: { ...dependencies },
       conflicts: { ...conflicts },
-      entries: Object.entries(entries).map(([entryId, entry]) => ({
-        entryId,
-        kind: entry.type,
-        defaultEnabled: workshopEntryDefaultEnabled(entry),
-      })),
+      // Both operations make a release runtime content; only an addition has a switch.
+      entries: Object.entries(entries).map(([entryId, entry]) => (isWorkshopReplacementEntry(entry)
+        ? { entryId, kind: entry.type, operation: 'replace' as const, target: entry.target }
+        : { entryId, kind: entry.type, operation: 'add' as const, defaultEnabled: workshopEntryDefaultEnabled(entry) })),
     });
     if (!candidate.success) {
       return [...findings, ruleFinding(
@@ -123,12 +134,7 @@ export const relationsGraphRule = defineRule<ValidationSnapshotDataV3, Validatio
       )];
     }
 
-    if (!resolvePrePublicationCandidate(
-      candidate.data,
-      snapshot.trustedCatalog.schemaVersion === 2
-        ? snapshot.trustedCatalog.data
-        : trustedCatalogSnapshotCodec.decode(snapshot.trustedCatalog).data,
-    ).resolvable) {
+    if (!resolvePrePublicationCandidate(candidate.data, snapshotTrustedCatalog(snapshot)).resolvable) {
       findings.push(ruleFinding(
         'dependency_graph_unresolvable',
         'Dependencies cannot resolve to any core version in the frozen trusted catalog',

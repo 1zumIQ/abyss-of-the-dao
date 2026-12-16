@@ -14,6 +14,7 @@ import { AccessibleSortableItem, AccessibleSortableList } from '@daoyuan/editor/
 import { useDraftSectionSnapshot } from '../../state';
 import { localEntryIssues } from '@daoyuan/editor/ui/local-validation';
 import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
+import { isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
 import { entryTypeLabel } from './kinds';
 import {
   isWorkshopEntryResourceReference,
@@ -21,6 +22,14 @@ import {
 } from '@daoyuan/domain/entry-content/resource';
 
 export type EntryListItem = WorkshopAuthoringEntryList['entries'][number];
+
+/**
+ * The name a list shows for an entry: an addition's own name, or the stable
+ * identity of the entry a replacement patches, which has no name of its own.
+ */
+export function entryListLabel(entry: EntryListItem): string {
+  return entry.operation === 'add' ? entry.label : entry.target.entryId;
+}
 
 export function entrySelectionControlId(entryId: string): string {
   return `entry-select-${encodeURIComponent(entryId)}`;
@@ -67,7 +76,7 @@ export function EntryOrderGroup({
   const getEntrySortLabel = useCallback((entryId: string) => {
     const index = entryPositions.get(entryId);
     const entry = index === undefined ? undefined : allEntries[index];
-    return entry ? `${entryTypeLabel(entry.type, locale)} ${entry.label}` : translateCopy("entryordergroup.entry");
+    return entry ? `${entryTypeLabel(entry.type, locale)} ${entryListLabel(entry)}` : translateCopy("entryordergroup.entry");
   }, [allEntries, entryPositions, locale, translateCopy]);
   const titleId = `${contextId}-title`;
   const reorderDisabled = disabled || orderingDisabled;
@@ -82,7 +91,7 @@ export function EntryOrderGroup({
               <Field orientation="horizontal" className="c-entries-item__selection">
                 <Checkbox
                   id={`entry-check-${entry.entryId}`}
-                  aria-label={translateCopy("entryordergroup.select", { value1: String(entry.label) })}
+                  aria-label={translateCopy("entryordergroup.select", { value1: entryListLabel(entry) })}
                   checked={selection.has(entry.entryId)}
                   disabled={disabled}
                   onCheckedChange={() => onToggle(entry.entryId)}
@@ -139,11 +148,11 @@ export function EntryOrderGroup({
                         className="c-entries-item__handle"
                         {...attributes}
                         {...listeners}
-                        aria-label={translateCopy("assetstylesworkspace.dragToReorder", { value1: String(entry.label) })}
+                        aria-label={translateCopy("assetstylesworkspace.dragToReorder", { value1: entryListLabel(entry) })}
                         disabled={reorderDisabled}
                       ><GripVertical aria-hidden="true" /></Button>
-                      <Button type="button" size="icon-xs" variant="ghost" aria-label={translateCopy("assetstylesworkspace.moveUp", { value1: String(entry.label) })} disabled={reorderDisabled || typeIndex === 0} onClick={() => onMove(entry.entryId, -1)}><ArrowUp aria-hidden="true" /></Button>
-                      <Button type="button" size="icon-xs" variant="ghost" aria-label={translateCopy("assetstylesworkspace.moveDown", { value1: String(entry.label) })} disabled={reorderDisabled || typeIndex === allEntries.length - 1} onClick={() => onMove(entry.entryId, 1)}><ArrowDown aria-hidden="true" /></Button>
+                      <Button type="button" size="icon-xs" variant="ghost" aria-label={translateCopy("assetstylesworkspace.moveUp", { value1: entryListLabel(entry) })} disabled={reorderDisabled || typeIndex === 0} onClick={() => onMove(entry.entryId, -1)}><ArrowUp aria-hidden="true" /></Button>
+                      <Button type="button" size="icon-xs" variant="ghost" aria-label={translateCopy("assetstylesworkspace.moveDown", { value1: entryListLabel(entry) })} disabled={reorderDisabled || typeIndex === allEntries.length - 1} onClick={() => onMove(entry.entryId, 1)}><ArrowDown aria-hidden="true" /></Button>
                     </div>
                   </>
                 )}
@@ -159,9 +168,12 @@ export function EntryOrderGroup({
 function SelectedEntryIssueCount({ entryId, issueCount }: Readonly<{ entryId: string; issueCount: number }>) {
   const { locale } = useLocale();
   const entry = useDraftSectionSnapshot<WorkshopDraftEntry | WorkshopEntryResourceReference>(`entry:${entryId}`)?.value;
-  // A Regex/script reference has no inline body to check; its content is validated on upload.
+  // A Regex/script reference has no inline body to check; its content is
+  // validated on upload. A replacement's edited form is checked by its editor.
   const localIssueCount = useMemo(() => (
-    entry && !isWorkshopEntryResourceReference(entry) ? localEntryIssues(entry, locale).length : 0
+    entry && !isWorkshopEntryResourceReference(entry) && !isWorkshopReplacementEntry(entry)
+      ? localEntryIssues(entry, locale).length
+      : 0
   ), [entry, locale]);
   return <EntryIssueCount count={issueCount + localIssueCount} />;
 }
@@ -183,7 +195,7 @@ function EntrySummary({ entry, issueCount, selected }: Readonly<{
         <Badge variant="outline" className="c-entries-item__type">{entryTypeLabel(entry.type, locale)}</Badge>
         {selected ? <SelectedEntryIssueCount entryId={entry.entryId} issueCount={issueCount} /> : <EntryIssueCount count={issueCount} />}
       </span>
-      <strong className="c-entries-item__label" title={entry.label}>{entry.label}</strong>
+      <strong className="c-entries-item__label" title={entryListLabel(entry)}>{entryListLabel(entry)}</strong>
     </>
   );
 }

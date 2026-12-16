@@ -45,6 +45,15 @@ export const localPreviewResolutionReasonSchemaV1 = z.discriminatedUnion('kind',
     kind: z.literal('dependency-cycle'),
     nodeIds: z.array(resolutionNodeIdSchemaV1).min(1).max(10_128),
   }),
+  // A historical release that conflicts with card components is never a
+  // candidate. Named when its package took part in a failed solve.
+  z.strictObject({
+    schemaVersion: z.literal(LocalPreviewResolutionReasonSchemaVersion),
+    kind: z.literal('release-ineligible'),
+    nodeId: resolutionNodeIdSchemaV1,
+    version: packageVersionSchema,
+    componentIds: z.array(z.string().min(1).max(160)).min(1).max(256),
+  }),
 ]);
 
 export type LocalPreviewResolutionReasonV1 = z.infer<

@@ -8,7 +8,7 @@ import {
   type ReleaseDocument,
 } from '@daoyuan/domain/registry/release-document';
 import { registryContentBaseUrlSchema } from '@daoyuan/domain/registry/authority';
-import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
+import { isWorkshopEntityEntry, isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
 
 class WorkshopModalEntryPresentationError extends Error {
   constructor(options?: ErrorOptions) {
@@ -32,7 +32,8 @@ function resolveImmutableContentUrl(
 /**
  * Projects one verified character/worldbook entry into the shared ModalAsset.
  * ReleaseDocument measurements are joined by exact immutable URL so every
- * Workshop host opens the same stable media aspect.
+ * Workshop host opens the same stable media aspect. A replacement has no body
+ * of its own, so it has no ModalAsset whatever its kind.
  */
 export function projectWorkshopModalAsset(
   contentBaseUrl: string,
@@ -42,8 +43,8 @@ export function projectWorkshopModalAsset(
   entryId: string,
 ): WorkshopModalAssetEnvelopeV4 {
   const entry = document.entries[entryId];
-  // Only Worldbook and Character entities have a shared ModalAsset.
-  if (!entry || !isWorkshopEntityEntry(entry)) {
+  // Only Worldbook and Character additions have a shared ModalAsset.
+  if (!entry || isWorkshopReplacementEntry(entry) || !isWorkshopEntityEntry(entry)) {
     throw new WorkshopModalEntryPresentationError();
   }
   const dimensionsByUrl = new Map(

@@ -101,8 +101,9 @@ function releaseCursorCondition(cursor: Readonly<{
 }
 
 /**
- * The character and Worldbook entries of the work's highest available release by SemVer, the
- * release the Wiki entries tab lists; zero while every release is withdrawn.
+ * The character and Worldbook entries the work's highest available release by SemVer adds, the
+ * release the Wiki entries tab lists; zero while every release is withdrawn. A replacement
+ * patches another entry in place and has no Wiki document of its own.
  */
 const readWikiEntryCount = Effect.fn('governance.read-wiki-entry-count')(function* (
   transaction: WorkshopDatabaseTransaction,
@@ -116,6 +117,7 @@ const readWikiEntryCount = Effect.fn('governance.read-wiki-entry-count')(functio
     and(
       eq(workshopPackageReleaseEntries.releaseId, workshopPackageReleases.releaseId),
       inArray(workshopPackageReleaseEntries.kind, WORKSHOP_WIKI_DOCUMENTED_ENTRY_KINDS),
+      eq(workshopPackageReleaseEntries.operation, 'add'),
     ),
   ).where(and(
     eq(workshopPackageReleases.packageRecordId, packageRecordId),

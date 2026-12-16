@@ -4,7 +4,7 @@ import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import { defineOperation } from '../../../../kernel/operation';
 import { contentDigest } from '../../../creator/artifact';
-import { convertDraftEntry, readConversionEntry, readDraftEditor, readDraftEntries } from '../../client';
+import { convertDraftEntry, draftAdditions, readConversionEntry, readDraftEditor, readDraftEntries } from '../../client';
 import { operatorClient, requireRevision } from '../../stages';
 import { workshopDraftEntryConvertContract } from '../../contract';
 import { step } from '../../../../kernel/step';
@@ -22,7 +22,7 @@ export default defineOperation(workshopDraftEntryConvertContract, Effect.fn('ops
   const before = yield* step(context, 'read-entry', Effect.gen(function* () {
     const entry = yield* readConversionEntry(client, input.draft, input.entryId);
     const entries = yield* readDraftEntries(client, input.draft);
-    const summary = entries.find(candidate => candidate.entryId === input.entryId);
+    const summary = draftAdditions(entries).find(candidate => candidate.entryId === input.entryId);
     if (entry.draftId !== input.draft || entry.entryId !== input.entryId || entry.revision !== revision
       || !summary || summary.type !== entry.entry.type) return yield* Effect.fail(failed('The entry changed while reading its conversion plan'));
     if (entry.entry.type === input.targetType) {

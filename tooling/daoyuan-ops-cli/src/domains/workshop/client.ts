@@ -77,8 +77,9 @@ const editorResponseSchema = envelope([1], z.looseObject({
   latestRelease: z.object({ releaseId: z.uuidv7(), version: z.string() }).nullable().optional(),
 }));
 
-// @daoyuan/editor `workshopAuthoringEntrySourceCodec`, the materialized native source.
-const entryResponseSchema = envelope([1], z.looseObject({
+// @daoyuan/editor `workshopAuthoringEntrySourceCodec`, the materialized native source of an
+// addition: V2 (entry-content 4, whose entries state `operation`) and the shipped V1.
+const entryResponseSchema = envelope([1, 2], z.looseObject({
   draftId: z.string(),
   revision: revisionSchema,
   entryId: z.string(),
@@ -86,28 +87,41 @@ const entryResponseSchema = envelope([1], z.looseObject({
   entry: z.looseObject({ type: z.string(), content: z.unknown() }),
 }));
 
-// @daoyuan/editor/authoring/domain workshopAuthoringEntryReadModelSchemaV3.
+// @daoyuan/editor/authoring/domain workshopAuthoringEntryReadModelSchemaV4 (entry-content 4,
+// whose additions state `operation: 'add'`) and the shipped V3.
 // Entity content is inline on this existing route; no resource materialization is needed.
-const entityResponseSchema = envelope([3], z.looseObject({
+const entityResponseSchema = envelope([3, 4], z.looseObject({
   draftId: z.string(), revision: revisionSchema, entryId: z.string(),
-  contentVersion: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+  contentVersion: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
   entry: z.looseObject({
     type: workshopEntityEntryKindSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
     content: z.unknown(),
   }),
 }));
 
-// @daoyuan/editor `workshopAuthoringEntryListCodec`, written at version 2; `localId`
-// is the entry's own content id (the Regex `id`), `entryId` the platform id.
-const entryListResponseSchema = envelope([2], z.looseObject({
+// @daoyuan/domain/entry-patch `workshopEntryPatchTargetSchema`.
+const replacementTargetSchema = z.object({ packageId: z.string(), entryId: z.string() });
+
+// @daoyuan/editor `workshopAuthoringEntryListCodec`, V3 and the shipped V2. An addition's
+// `localId` is its own content id (the Regex `id`), `entryId` the platform id. From V3 a
+// replacement lists its target instead of a label, local ID or switch.
+const additionSummarySchema = z.looseObject({
+  entryId: z.string(),
+  type: z.string(),
+  operation: z.literal('add').optional(),
+  label: z.string(),
+  localId: z.union([z.string(), z.number(), z.null()]),
+});
+const replacementSummarySchema = z.looseObject({
+  entryId: z.string(),
+  type: z.string(),
+  operation: z.literal('replace'),
+  target: replacementTargetSchema,
+});
+const entryListResponseSchema = envelope([2, 3], z.looseObject({
   draftId: z.string(),
   revision: revisionSchema,
-  entries: z.array(z.looseObject({
-    entryId: z.string(),
-    type: z.string(),
-    label: z.string(),
-    localId: z.union([z.string(), z.number(), z.null()]),
-  })),
+  entries: z.array(z.union([replacementSummarySchema, additionSummarySchema])),
 }));
 
 // @daoyuan/editor/domain/contracts `savedAuthoringDraftSchemaV1`, in the version-1 authoring envelope.
@@ -295,6 +309,17 @@ export const readDraftSection = Effect.fn('ops-cli.workshop.read-draft-section')
 });
 
 export type DraftEntrySummary = z.infer<typeof entryListResponseSchema>['data']['entries'][number];
+export type DraftAdditionSummary = z.infer<typeof additionSummarySchema>;
+export type DraftReplacementSummary = z.infer<typeof replacementSummarySchema>;
+
+export function isDraftReplacementSummary(summary: DraftEntrySummary): summary is DraftReplacementSummary {
+  return summary.operation === 'replace';
+}
+
+/** The entries with a body of their own; replacements patch another entry in place. */
+export function draftAdditions(entries: readonly DraftEntrySummary[]): DraftAdditionSummary[] {
+  return entries.filter((summary): summary is DraftAdditionSummary => !isDraftReplacementSummary(summary));
+}
 
 /** Every entry summary of the draft's current revision. */
 export const readDraftEntries = Effect.fn('ops-cli.workshop.read-draft-entries')(function* (client: OperatorClient, draftId: string): Effect.fn.Return<readonly DraftEntrySummary[], unknown> {
@@ -468,5 +493,67 @@ export const retryPublication = Effect.fn('ops-cli.workshop.retry-publication')(
     body: { schemaVersion: 1, data: { clientRequestId: input.clientRequestId } },
     schema: retryResponseSchema,
     statuses: [200, 201],
+  }))).data.data;
+});
+
+// Replacements: `{ type, operation: 'replace', target, patch }` entries of entry-content 4.
+
+// @daoyuan/editor/authoring/domain workshopAuthoringEntryReadModelSchemaV4, a replacement's
+// stored patch. Additions answer the other member of the same union.
+const replacementResponseSchema = envelope([4], z.looseObject({
+  draftId: z.string(), revision: revisionSchema, entryId: z.string(), contentVersion: z.literal(4),
+  entry: z.looseObject({
+    type: z.string(), operation: z.literal('replace'), target: replacementTargetSchema, patch: z.array(z.unknown()),
+  }),
+}));
+// @daoyuan/editor/authoring/domain `workshopReplacementTargetListSchemaV1`, in the version-1 authoring envelope.
+const replacementTargetListResponseSchema = envelope([1], z.looseObject({
+  ownerId: z.string(), ownerVersion: z.string(),
+  entries: z.array(z.looseObject({ entryId: z.string(), kind: z.string(), label: z.string() })),
+}));
+// @daoyuan/editor/domain/entry-mutations `createdDraftEntrySchemaV1`, in the version-1 authoring envelope.
+const createdEntryResponseSchema = envelope([1], z.looseObject({ revision: revisionSchema, changed: z.boolean(), entryId: z.string() }));
+// @daoyuan/editor/domain/entry-replacements `WORKSHOP_REPLACEMENT_COMMAND_SCHEMA_VERSION`.
+const REPLACEMENT_COMMAND_VERSION = 1;
+
+export type ReplacementTarget = z.infer<typeof replacementTargetSchema>;
+export type DraftReplacement = z.infer<typeof replacementResponseSchema>['data'];
+
+export const readDraftReplacement = Effect.fn('ops-cli.workshop.read-draft-replacement')(function* (client: OperatorClient, draftId: string, entryId: string): Effect.fn.Return<DraftReplacement, unknown> {
+  return (yield* awaitPort(client.json({
+    path: `${draftPath(draftId)}/entries/${segment(entryId)}`,
+    schema: replacementResponseSchema,
+  }))).data.data;
+});
+
+/** The entries one exact owner version offers as replacement targets. */
+export const readReplacementTargets = Effect.fn('ops-cli.workshop.read-replacement-targets')(function* (client: OperatorClient, draftId: string, owner: Readonly<{
+  ownerId: string; ownerVersion: string;
+}>) {
+  return (yield* awaitPort(client.json({
+    path: `${draftPath(draftId)}/replacement-targets?${new URLSearchParams(owner).toString()}`,
+    schema: replacementTargetListResponseSchema,
+  }))).data.data;
+});
+
+type ReplacementCommand = Readonly<{
+  expectedRevision: number; target: ReplacementTarget; ownerVersion: string; patch: readonly unknown[];
+}>;
+
+/** @daoyuan/editor/domain/entry-replacements `createDraftReplacementBodySchemaV1`; the server assigns the entry ID. */
+export const createDraftReplacement = Effect.fn('ops-cli.workshop.create-draft-replacement')(function* (client: OperatorClient, draftId: string, command: ReplacementCommand & Readonly<{ type: string }>) {
+  return (yield* awaitPort(client.json({
+    method: 'POST', path: `${draftPath(draftId)}/replacements`,
+    body: { schemaVersion: REPLACEMENT_COMMAND_VERSION, data: { ...command, contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } },
+    schema: createdEntryResponseSchema, statuses: [200, 201],
+  }))).data.data;
+});
+
+/** @daoyuan/editor/domain/entry-replacements `updateDraftReplacementBodySchemaV1`: restates the stored target, changes only the patch. */
+export const updateDraftReplacement = Effect.fn('ops-cli.workshop.update-draft-replacement')(function* (client: OperatorClient, draftId: string, entryId: string, command: ReplacementCommand) {
+  return (yield* awaitPort(client.json({
+    method: 'PUT', path: `${draftPath(draftId)}/replacements/${segment(entryId)}`,
+    body: { schemaVersion: REPLACEMENT_COMMAND_VERSION, data: { ...command, contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } },
+    schema: savedDraftResponseSchema,
   }))).data.data;
 });

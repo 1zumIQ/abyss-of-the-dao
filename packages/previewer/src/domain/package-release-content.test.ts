@@ -527,8 +527,7 @@ describe('local PackageRelease controlled content', () => {
       coreVersion: null,
       cardManifestHash: null,
       closureStatus: 'complete',
-      availableComponents: [],
-      components: [],
+      core: null,
       packages: [{
         kind: 'package',
         id: PACKAGE_ID,

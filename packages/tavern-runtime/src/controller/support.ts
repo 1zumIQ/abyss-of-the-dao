@@ -1,6 +1,6 @@
 import { digestSha256 } from '@daoyuan/crypto/sha256';
 import type {
-  WorkshopTavernApplyPlanV2,
+  WorkshopTavernApplyPlan,
   WorkshopTavernFailureDiagnostic,
   WorkshopTavernObservedRegexV1,
 } from '@daoyuan/domain/tavern';
@@ -24,8 +24,45 @@ export type PlanEntryIdentity = Readonly<{
   artifactSha256: string;
   entryId: string;
   /** A kind the plan installs, as the host ABI names it. */
-  kind: WorkshopTavernApplyPlanV2['source']['packages'][number]['entries'][number]['kind'];
+  kind: WorkshopTavernApplyPlan['source']['packages'][number]['entries'][number]['kind'];
 }>;
+
+/**
+ * The expected content in-place replacements give one package-owned target
+ * entry: `content` from the target providers on the target owner version,
+ * `sourceContent` from the source providers on the source owner version, or
+ * undefined when verified evidence cannot derive it. `write` is the plan's:
+ * see `replacementWrites`.
+ */
+export type PackageTargetReplacement = Readonly<{
+  content: unknown;
+  sourceContent: unknown;
+  write: 'reconcile' | 'restore';
+}>;
+
+/**
+ * Whether an apply writes an in-place replacement target, comparing the
+ * content Workshop controls (never the native switch or unmanaged host
+ * metadata). A target the apply (re)writes from signed material, or that is
+ * missing, takes the expected content. Content already equal to it needs no
+ * write. Otherwise `restore` writes, and `reconcile` writes only when the
+ * expected content changed between source and target, so local edits stay
+ * while the providers' result is unchanged; an underivable source counts as
+ * a change.
+ */
+export function replacementWrites(input: Readonly<{
+  restoresSigned: boolean;
+  write: PackageTargetReplacement['write'];
+  expected: unknown;
+  source: unknown;
+  current: unknown;
+}>): boolean {
+  if (input.restoresSigned || input.current === null) return true;
+  if (canonicalJsonEquals(input.expected, input.current)) return false;
+  return input.write === 'restore'
+    || input.source === undefined
+    || !canonicalJsonEquals(input.expected, input.source);
+}
 
 export type ResolvedWorldbookEntry = Readonly<{
   identity: PlanEntryIdentity;
@@ -72,6 +109,8 @@ export type MaterializedApplySource = Readonly<{
 export type MaterializedApplyTarget = Readonly<{
   managedName: string;
   packages: WorkshopTavernInstallationLedger['packages'];
+  /** The Ledger's replacement records after this apply. */
+  replacements: WorkshopTavernInstallationLedger['replacements'];
   worldbookEntries: readonly ResolvedWorldbookEntry[];
   regexes: readonly ResolvedRegexEntry[];
   scripts: readonly ResolvedScriptEntry[];
@@ -146,7 +185,23 @@ type WorldbookMarkerEvidence = Readonly<{
  */
 type ScriptSynchronizationEvidence = Readonly<{ kind: 'script-synchronization' }> & CharacterScriptSynchronization;
 
-type FailureEvidence = RegexIdentityEvidence | WorldbookMarkerEvidence | ScriptSynchronizationEvidence;
+/**
+ * Console/Sentry-only: which replacement target blocked a plan, at which
+ * JSON Pointer and by which declarations, bounded. Never content.
+ */
+export type ReplacementEvidence = Readonly<{
+  kind: 'replacement';
+  target: Readonly<{ packageId: string; entryId: string }>;
+  pointer?: string;
+  contributors: readonly Readonly<{ packageId: string; version: string; entryId: string }>[];
+  omittedContributorCount: number;
+}>;
+
+type FailureEvidence =
+  | RegexIdentityEvidence
+  | WorldbookMarkerEvidence
+  | ScriptSynchronizationEvidence
+  | ReplacementEvidence;
 
 /** Every captured Regex carrying one of the IDs, bounded with an omitted count. */
 export function observedRegexEvidence(
@@ -178,7 +233,7 @@ export class WorkshopTavernTargetMaterializationError extends TypeError {
   constructor(
     readonly field: Extract<
       FailureField,
-      'plan' | 'regexes' | 'worldbook' | 'worldbook-bindings' | 'character-scripts'
+      'plan' | 'regexes' | 'worldbook' | 'worldbook-bindings' | 'character-scripts' | 'replacements'
     >,
     readonly reason: FailureReason,
     message: string,
@@ -258,9 +313,20 @@ export function entryKey(
   return `${packageId}\u0000${entryId}`;
 }
 
+/** One prepared replacement target as the plan hash covers it. */
+type PreparedReplacementHashInput = Readonly<{
+  target: Readonly<{ packageId: string; entryId: string }>;
+  kind: string;
+  declarations: readonly unknown[];
+  contentSha256: string;
+  /** Whether the apply writes the target's content. */
+  written: boolean;
+}>;
+
 function applyHashPayload(
-  plan: WorkshopTavernApplyPlanV2,
+  plan: WorkshopTavernApplyPlan,
   target: MaterializedApplyTarget,
+  replacements: readonly PreparedReplacementHashInput[],
 ) {
   return {
     plan,
@@ -270,17 +336,20 @@ function applyHashPayload(
       worldbookEntries: target.worldbookEntries,
       regexes: target.regexes.map(({ expected: _expected, ...entry }) => entry),
       scripts: target.scripts.map(({ expected: _expected, ...entry }) => entry),
+      // A plan without replacements keeps the hash an earlier runtime computed.
+      ...(replacements.length === 0 ? {} : { replacements }),
     },
   };
 }
 
 export function applyHash(
-  plan: WorkshopTavernApplyPlanV2,
+  plan: WorkshopTavernApplyPlan,
   target: MaterializedApplyTarget,
+  replacements: readonly PreparedReplacementHashInput[] = [],
 ): Effect.Effect<string, unknown> {
   return domainHash(
     SOURCE_TARGET_APPLY_HASH_DOMAIN,
-    applyHashPayload(plan, target),
+    applyHashPayload(plan, target, replacements),
   );
 }
 

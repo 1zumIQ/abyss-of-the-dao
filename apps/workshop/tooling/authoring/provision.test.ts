@@ -44,8 +44,10 @@ describe('CLI native authoring', () => {
       displayName: '雪', images: [],
       worldbook: { ...createDymodTestWorldbook(), keys: ['winter', 'winter'], enabled: false },
     };
-    expect(workshopAuthoring.prepareConversion({ type: 'worldbook', content }, 'character')).toEqual({
-      type: 'character', content: { ...content, worldbook: { ...content.worldbook, keys: ['winter', '雪'] } },
-    });
+    const converted = {
+      type: 'character', operation: 'add', content: { ...content, worldbook: { ...content.worldbook, keys: ['winter', '雪'] } },
+    };
+    expect(workshopAuthoring.prepareConversion({ type: 'worldbook', content }, 'character')).toEqual(converted);
+    expect(workshopAuthoring.prepareConversion({ type: 'worldbook', operation: 'add', content }, 'character')).toEqual(converted);
   });
 });

@@ -101,11 +101,11 @@ const slotByReplaceString = new Map(
 );
 
 /**
- * Finds the enabled World Info Regex carrying the generated Workshop
- * replacement. The host formats World Info as prompt text, so only Regex
- * that alter the prompt run there. Component switches, manual Regex switches
- * and the legacy implementation all show up here; an edited body is not
- * recognized.
+ * Finds the enabled World Info Regex carrying the reviewed Workshop body,
+ * which the character-pool DLC patches into the card's slot Regex. The host
+ * formats World Info as prompt text, so only Regex that alter the prompt run
+ * there. Native switches and bodies an earlier implementation switch left all
+ * show up here; an edited body is not recognized.
  */
 export function effectiveCharacterPoolSlots(
   regexes: readonly unknown[],

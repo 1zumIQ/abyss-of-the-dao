@@ -1,4 +1,5 @@
-import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
+import { lowerWorkshopEntryOperations } from '@daoyuan/domain/entry-content';
+import { isAddedEntityEntry } from '@daoyuan/editor/domain/entry-operations';
 import { createHash } from 'node:crypto';
 
 import { sql } from 'drizzle-orm';
@@ -185,7 +186,7 @@ function sha256(value: unknown): string {
  */
 function createInheritedEntryContent(
   text = 'snowfall',
-): Extract<SubmissionContentData['entries'][string], { type: 'worldbook' }>['content'] {
+): Extract<SubmissionContentData['entries'][string], { type: 'worldbook'; operation: 'add' }>['content'] {
   return {
     displayName: 'Normalize snow',
     worldbook: { ...createDymodTestWorldbook(), content: text },
@@ -234,11 +235,13 @@ function createRelease(
     entries: {
       [entryId]: {
         type: 'worldbook',
+        operation: 'add',
         content: createInheritedEntryContent(replaceString),
       },
       ...(regex === undefined ? {} : {
         [regexEntryId]: {
           type: 'regex' as const,
+          operation: 'add' as const,
           name: 'Trim snow',
           enabled: true,
           localId: '123e4567-e89b-42d3-a456-426614174000',
@@ -595,7 +598,7 @@ describe('Workshop next-version Draft persistence', () => {
       version: '10.0.0',
       summary: 'Release 10.0.0',
       ordering: { worldbookOrder: [entryId], styleOrder: ['assets/theme.css'] },
-      entries: { [entryId]: { type: 'worldbook' } },
+      entries: { [entryId]: { type: 'worldbook', operation: 'add' } },
       assets: {
         [assetId]: {
           label: 'Snow portrait',
@@ -671,6 +674,7 @@ describe('Workshop next-version Draft persistence', () => {
     const { draft } = await readCurrentDraft(ids.draft);
     expect(draft.entries[regexEntryId]).toEqual({
       type: 'regex',
+      operation: 'add',
       name: 'Trim snow',
       enabled: true,
       localId: '123e4567-e89b-42d3-a456-426614174000',
@@ -794,7 +798,7 @@ describe('Workshop next-version Draft persistence', () => {
         sourcePath: 'assets/snow.webp',
         entryContents: Object.fromEntries(
           Object.entries(loaded.draft.entries).flatMap(([entryId, entry]) => (
-            isWorkshopEntityEntry(entry) ? [[entryId, entry.content.worldbook.content]] : []
+            isAddedEntityEntry(entry) ? [[entryId, entry.content.worldbook.content]] : []
           )),
         ),
         readme: '![Snow](./assets/renamed.webp)\n',
@@ -1552,13 +1556,18 @@ async function immutableReleaseRows() {
 describe('Workshop reset to the existing published baseline', () => {
   it('keeps an unchanged historical draft at its saved revision until a real edit', async () => {
     const { draft } = await createResetFixture();
-    const historical = { schemaVersion: 4, data: { ...draft, contentVersion: 2 } };
+    // Entry-content 2 states no operations; its entries are the same additions.
+    const historicalEntries = lowerWorkshopEntryOperations(draft.entries, 2);
+    if (historicalEntries === null) throw new Error('Expected a Draft of additions');
+    const historical = { schemaVersion: 4, data: { ...draft, contentVersion: 2, entries: historicalEntries } };
     const storedHash = sha256(historical);
+    const storedBytes = Buffer.byteLength(requireCanonicalJson(historical), 'utf8');
     await withReplicaFixtureWrites(database, () => database.query(`
       update workshop_authoring_drafts
-      set content_envelope = $2::jsonb, content_hash = $3, base_content_hash = $3
+      set content_envelope = $2::jsonb, content_hash = $3, base_content_hash = $3,
+        payload_bytes = $4, base_payload_bytes = $4
       where draft_id = $1
-    `, [ids.draft, JSON.stringify(historical), storedHash]));
+    `, [ids.draft, JSON.stringify(historical), storedHash, storedBytes]));
 
     const reset = await inTransaction(tx => resetWorkshopDraftToRelease(owner, tx, resetCommand()));
     expect(reset.response).toMatchObject({ changed: false, revision: 0 });
@@ -1592,7 +1601,7 @@ describe('Workshop reset to the existing published baseline', () => {
             readme: 'Changed README', styles: { 'assets/new.css': 'body { color: red; }' },
             openingPresets: { [entryId]: { displayName: 'Changed preset', scope: 'partial', values: { protagonist: { race: 'Fox' } } } },
             entries: { [regexEntryId]: {
-              type: 'regex', name: 'Unpublished Regex', enabled: false, localId: '123e4567-e89b-42d3-a456-426614174000',
+              type: 'regex', operation: 'add', name: 'Unpublished Regex', enabled: false, localId: '123e4567-e89b-42d3-a456-426614174000',
               source: { kind: 'draft_private', ...regexResource.source },
             } },
             assets: { [privateAssetId]: {

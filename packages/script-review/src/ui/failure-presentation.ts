@@ -4,6 +4,8 @@ const messages = defineMessages({
   en: {
     unknown: 'This step did not complete. See the failure code and retry status below.',
     source: 'Couldn\'t read or verify the submitted scripts.',
+    replacementOriginal: 'Couldn\'t read the target of an in-place replacement, so its patched script wasn\'t analyzed.',
+    replacementPatch: 'An in-place replacement\'s patch doesn\'t apply to its target, so its patched script wasn\'t analyzed.',
     noScripts: 'The submission has no scripts to analyze.',
     configuration: 'Analysis configuration is unavailable or unsupported. Ask an administrator to check it.',
     sandbox: 'Analysis environment unavailable. Try again later.',
@@ -25,6 +27,8 @@ const messages = defineMessages({
   zh: {
     unknown: '此步骤未完成，请查看下方故障代码及是否可重试。',
     source: '无法读取或验证提交的脚本。',
+    replacementOriginal: '无法读取原位替换的目标条目，未分析其修改后的脚本。',
+    replacementPatch: '原位替换的补丁无法应用到目标条目，未分析其修改后的脚本。',
     noScripts: '此提交没有可分析的脚本。',
     configuration: '分析配置不可用或不受支持，需管理员检查。',
     sandbox: '分析环境暂不可用，请稍后重试。',
@@ -49,6 +53,8 @@ const messages = defineMessages({
 // choose a reason; a new code must not expose its stored English message.
 const failureKeys: Readonly<Record<string, keyof typeof messages.en>> = {
   SCRIPT_REVIEW_SOURCE_UNAVAILABLE: 'source',
+  SCRIPT_REVIEW_REPLACEMENT_ORIGINAL_UNAVAILABLE: 'replacementOriginal',
+  SCRIPT_REVIEW_REPLACEMENT_PATCH_INVALID: 'replacementPatch',
   SCRIPT_REVIEW_NO_SCRIPTS: 'noScripts',
   SCRIPT_REVIEW_CONFIGURATION_UNSUPPORTED: 'configuration',
   SCRIPT_REVIEW_STAGE_UNCONFIGURED: 'configuration',

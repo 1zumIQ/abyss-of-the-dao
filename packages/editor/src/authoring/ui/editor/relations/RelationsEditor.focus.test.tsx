@@ -11,7 +11,7 @@ import { SWRConfig } from 'swr';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
-import type { RegistryTargetV1 } from '@daoyuan/registry/domain/contracts';
+import type { RegistryTarget } from '@daoyuan/registry/domain/contracts';
 
 import { DraftEditorProvider } from '../../state';
 import { messages } from './messages';
@@ -31,10 +31,9 @@ const api = vi.hoisted(() => ({
 vi.mock('../../api/relations', () => api);
 
 const draftId = '019f7920-0000-7000-8000-000000000001';
-const core: RegistryTargetV1 = {
-  kind: 'component',
+const core: RegistryTarget = {
+  kind: 'core',
   targetId: 'daoyuan.core',
-  displayName: '道渊核心',
   availableVersions: ['5.2.0'],
   availableVersionsTruncated: false,
   knownCoreDependencyPath: [],
@@ -90,7 +89,7 @@ describe('RelationsEditor focus handoff', () => {
     fireEvent.change(within(list).getByRole('combobox', { name: t('relationseditor.searchPublicDirectory') }), {
       target: { value: 'core' },
     });
-    fireEvent.click(await within(list).findByRole('option', { name: /道渊核心/u }));
+    fireEvent.click(await within(list).findByRole('option', { name: new RegExp(t('relationspreview.daoyuanCore'), 'u') }));
     const submit = within(list).getAllByRole('button', { name: t('relationseditor.addDependency') })
       .find((button) => button !== toggle);
     fireEvent.click(submit!);

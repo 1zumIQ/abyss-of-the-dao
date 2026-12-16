@@ -12,8 +12,8 @@ import {
   registryTargetsApiPath,
 } from '@daoyuan/registry/domain/routes';
 import {
-  registryTargetsResponseEnvelopeSchemaV1,
-  type RegistryTargetV1,
+  registryTargetsResponseEnvelopeSchema,
+  type RegistryTarget,
 } from '@daoyuan/registry/domain/contracts';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -60,14 +60,21 @@ export function saveRelationsSection(
   );
 }
 
+/**
+ * A target a new relation can name: the fixed `daoyuan.core` root that the
+ * exact registered card supplies, or a published package. Card components are
+ * no targets; the Registry search offers neither.
+ */
+export type AuthoringRelationTarget = RegistryTarget;
+
 export function searchRegistryTargets(
   query: string,
-): Promise<readonly RegistryTargetV1[]> {
+): Promise<readonly AuthoringRelationTarget[]> {
   return runPromise(Effect.gen(function* () {
     const search = new URLSearchParams({ query: query.normalize('NFC').trim() });
     const response = yield* awaitPort(requestEnvelope(
       `${registryTargetsApiPath()}?${search.toString()}`,
-      registryTargetsResponseEnvelopeSchemaV1,
+      registryTargetsResponseEnvelopeSchema,
       { cache: 'default', credentials: 'omit' },
     ));
     return response.data.targets;

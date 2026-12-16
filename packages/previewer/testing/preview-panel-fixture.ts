@@ -25,24 +25,24 @@ export const entries = Array.from({ length: 90 }, (_, index) => ({
   label: `Character ${String(index + 1).padStart(2, '0')}`,
 }));
 
+// The card's one core owns every built-in entry; the UI names it in the active locale.
 const graphNodes: LocalPreviewGraphNodeViewModelV1[] = ([
   { kind: 'package', ownerId: 'dlc:daoyuan.archive_helpers', name: 'Archive helpers' },
   { kind: 'package', ownerId: packageId, name: 'The mountain archive' },
-  { kind: 'component', ownerId: 'daoyuan.core', name: 'DaoYuan core' },
+  { kind: 'core', ownerId: 'daoyuan.core', name: null },
 ] as const).map(({ kind, ownerId, name }) => ({
   nodeId: `${kind}:${ownerId}`,
   kind,
   ownerId,
   packageType: kind === 'package' ? 'dlc' : null,
-  componentRole: kind === 'component' ? 'ordinary' : null,
-  label: { kind: 'named', name },
+  label: name === null ? { kind: 'core' } : { kind: 'named', name },
   publisherName: null,
-  required: kind === 'component',
+  required: kind === 'core',
   canChangeMembership: false,
   membership: { actual: true, proposed: true },
   versions: {
-    actual: kind === 'component' ? '51.0.0' : version,
-    proposed: kind === 'component' ? '51.0.0' : version,
+    actual: kind === 'core' ? '51.0.0' : version,
+    proposed: kind === 'core' ? '51.0.0' : version,
   },
   availableUpdateVersion: null,
   runtimeStatus: { actual: 'enabled', proposed: 'enabled' },
@@ -59,13 +59,13 @@ const graphNodes: LocalPreviewGraphNodeViewModelV1[] = ([
   blocked: false,
   diagnosticCodes: [],
   statusTokens: ['actual', 'proposed'],
-  statusLabels: [kind === 'component' ? 'activated' : 'installed'],
+  statusLabels: [kind === 'core' ? 'runtime-enabled' : 'installed'],
 }));
 
 const graphEdges: LocalPreviewGraphEdgeViewModelV1[] = graphNodes
   .filter((node) => node.kind === 'package')
   .map(({ nodeId }) => {
-    const targetNodeId = 'component:daoyuan.core';
+    const targetNodeId = 'core:daoyuan.core';
     const declarations = [{ declaredByNodeId: nodeId, targetNodeId, range: '^51.0.0' }];
     return {
       edgeId: `dependency:${nodeId}->${targetNodeId}`,
@@ -116,12 +116,12 @@ export const unavailableActions: WorkshopPreviewContextValue['actions'] = {
   importCardFile: unavailable,
   captureTavernSnapshot: unavailable,
   setPackageIntent: unavailable,
-  selectComponent: unavailable,
   repair: unavailable,
   undo: unavailable,
   resetChanges: unavailable,
   applyDirectSwitch: unavailable,
   applyPackageContent: unavailable,
+  restoreReplacementTargets: unavailable,
   prepareTavernApply: unavailable,
   applyTavernPrepared: unavailable,
   cancelTavernPrepared: unavailable,
@@ -166,7 +166,10 @@ export const previewDetails: WorkshopPreviewContextValue['localDetails'] = {
           detailAvailable: false,
           canRestoreOriginal: false,
         },
+        replacement: null,
       })) : [],
+      entryGroups: [],
+      patches: [],
     };
   },
   loadEntryContent: unavailable,

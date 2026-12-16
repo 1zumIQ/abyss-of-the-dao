@@ -7,7 +7,7 @@ type RegistryIndexCurrent = VerifiedRegistryIndex['current'];
 type RegistryPackage = RegistryIndexCurrent['packages'][number];
 type RegistryRelease = RegistryPackage['releases'][number];
 type RegistryCardManifest = RegistryIndexCurrent['cardManifests'][number];
-type RegistryComponent = RegistryCardManifest['components'][number];
+type RegistryComponent = Extract<RegistryCardManifest, { components: unknown }>['components'][number];
 
 /**
  * Keyed lookups over one verified Registry Index. Each answers exactly what
@@ -52,6 +52,7 @@ export function pinnedRegistryLookupV1(
   const components = new Map<RegistryCardManifest, Map<string, RegistryComponent>>();
   const latestManifests = new Map<string, RegistryCardManifest>();
   for (const manifest of current.cardManifests) {
+    if (!('components' in manifest)) continue;
     for (const { id } of manifest.components) latestManifests.set(id, manifest);
   }
   const lookup: PinnedRegistryLookupV1 = Object.freeze({
@@ -68,6 +69,7 @@ export function pinnedRegistryLookupV1(
     manifest: (coreVersion: string) => manifests.get(coreVersion),
     latestManifestWithComponent: (componentId: string) => latestManifests.get(componentId),
     component(manifest: RegistryCardManifest, componentId: string) {
+      if (!('components' in manifest)) return undefined;
       let byId = components.get(manifest);
       if (byId === undefined) {
         byId = firstBy(manifest.components, ({ id }) => id);

@@ -33,8 +33,9 @@ export type WorkshopPreviewDirectSwitchAction = Parameters<
   WorkshopPreviewSession['applyDirectSwitch']
 >[0];
 
-export type WorkshopPreviewSelectComponent = Parameters<
-  WorkshopPreviewSession['selectComponent']
+/** In-place replacement targets, by owner package ID and entry ID, to restore to their expected content. */
+export type WorkshopPreviewReplacementTargets = Parameters<
+  WorkshopPreviewSession['restoreReplacementTargets']
 >[0];
 
 export type WorkshopPreviewPackageContentAction = Parameters<
@@ -50,7 +51,6 @@ export type WorkshopPreviewActions = Readonly<{
     packageId: string,
     intent: WorkshopPreviewPackageIntent,
   ): Promise<boolean>;
-  selectComponent(componentId: WorkshopPreviewSelectComponent): Promise<boolean>;
   repair(): Promise<WorkshopPreviewRepairOutcome>;
   undo(): Promise<boolean>;
   resetChanges(): Promise<boolean>;
@@ -60,6 +60,7 @@ export type WorkshopPreviewActions = Readonly<{
     version: string,
     operation: WorkshopPreviewPackageContentAction,
   ): Promise<boolean>;
+  restoreReplacementTargets(targets: WorkshopPreviewReplacementTargets): Promise<boolean>;
   prepareTavernApply(): Promise<WorkshopTavernPreparedApplyV1 | null>;
   applyTavernPrepared(previewId: string): Promise<boolean>;
   cancelTavernPrepared(): Promise<void>;

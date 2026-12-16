@@ -4,17 +4,20 @@ import { WORKSHOP_TAVERN_PROTOCOL_LIMITS } from '@daoyuan/domain/tavern';
 import { runRulesetSync } from '@daoyuan/rule-engine/engine';
 import { describe, expect, it } from 'vitest';
 
-import type { DraftEntryV1 } from '@daoyuan/domain/mod-content/draft';
 import {
   WORKSHOP_SCRIPT_CODE_MAX_NESTING,
   editorEntryRuleset,
+  patchedEntryAsAddition,
   tavernJsonImportEntryRuleset,
 } from './index';
-import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
+import type { WorkshopDraftAddedEntry } from '@daoyuan/domain/entry-content';
+
+type DraftEntryV1 = WorkshopDraftAddedEntry;
 
 function regexEntry(): Extract<DraftEntryV1, { type: 'regex' }> {
   return {
     type: 'regex',
+    operation: 'add',
     content: {
       id: '550e8400-e29b-41d4-a716-446655440000',
       scriptName: '替换',
@@ -33,9 +36,10 @@ function regexEntry(): Extract<DraftEntryV1, { type: 'regex' }> {
   };
 }
 
-function scriptEntry(content: string): Extract<WorkshopDraftEntry, { type: 'script' }> {
+function scriptEntry(content: string): Extract<WorkshopDraftAddedEntry, { type: 'script' }> {
   return {
     type: 'script',
+    operation: 'add',
     content: {
       name: 'Round counter',
       enabled: false,
@@ -53,6 +57,7 @@ function worldbookEntry(
 ): Extract<DraftEntryV1, { type: 'worldbook' }> {
   return {
     type: 'worldbook',
+    operation: 'add',
     content: {
       displayName: '雪境',
       images: [],
@@ -73,7 +78,7 @@ function worldbookEntry(
   };
 }
 
-function characterEntry(): Extract<WorkshopDraftEntry, { type: 'character' }> {
+function characterEntry(): Extract<WorkshopDraftAddedEntry, { type: 'character' }> {
   const entry = worldbookEntry();
   return { ...entry, type: 'character' };
 }
@@ -236,5 +241,19 @@ describe('authoring entry rulesets', () => {
       expect(result.summary).toMatchObject({ errorCount: 0, warningCount: 1, gate: 'passed' });
       expect(result.results.flatMap((rule) => rule.findings)).toEqual([expect.objectContaining({ code })]);
     }
+  });
+
+  it('judges a patched result as the addition it produces, whatever images it keeps', () => {
+    const published = {
+      ...characterEntry().content,
+      images: [{ url: 'https://images.example.test/a.webp', theme: 'Winter', tags: [] }],
+    };
+    published.worldbook = { ...published.worldbook, content: ' ' };
+    const result = runRulesetSync(editorEntryRuleset, patchedEntryAsAddition('character', published));
+    expect(result.results.flatMap((rule) => rule.findings)).toMatchObject([{
+      code: 'character_body_required',
+      path: ['content', 'worldbook', 'content'],
+    }]);
+    expect(patchedEntryAsAddition('regex', regexEntry().content)).toEqual(regexEntry());
   });
 });

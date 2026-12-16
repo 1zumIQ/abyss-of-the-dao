@@ -56,6 +56,34 @@ export function ResolutionEvidence({ evidence, variant = 'panel' }: ResolutionEv
           <dd>{evidence.failedAttemptCount}</dd>
         </div>
       </dl>
+
+      {evidence.ineligibleReleaseCount > 0 ? (
+        <div className="c-review-subsection">
+          <div className="c-review-subsection__head">
+            <h3>{translateCopy("resolutionevidence.ineligibleReleases")}</h3>
+            <Badge variant="outline">{evidence.ineligibleReleaseCount}</Badge>
+          </div>
+          <p className="c-feedback-text">{translateCopy("resolutionevidence.ineligibleReleasesNote")}</p>
+          <ul className="c-review-list">
+            {evidence.ineligibleReleases.map((release) => (
+              <li className="c-review-list__row" key={`${release.packageId}@${release.version}`}>
+                <code className="c-mono">{release.packageId}@{release.version}</code>
+                {release.componentIds.map((componentId) => (
+                  <Badge key={componentId} variant="outline">{componentId}</Badge>
+                ))}
+              </li>
+            ))}
+          </ul>
+          {evidence.ineligibleReleaseCount > evidence.ineligibleReleases.length ? (
+            <p className="c-feedback-text">
+              {translateCopy("resolutionevidence.ineligibleReleasesShown", {
+                value1: String(evidence.ineligibleReleases.length),
+                value2: String(evidence.ineligibleReleaseCount),
+              })}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
     </ReviewSection>
   );
 }
