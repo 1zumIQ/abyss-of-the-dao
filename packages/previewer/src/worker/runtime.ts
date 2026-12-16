@@ -106,7 +106,6 @@ import {
 } from './runtime-release-documents';
 import {
   respondToTavernApplyRequest,
-  WorkshopTavernApplyPreflight,
 } from './runtime-tavern-apply';
 import {
   decodeWorkshopTavernApplyWorkerRequest,
@@ -175,7 +174,6 @@ export class WorkshopPreviewWorkerRuntime {
   readonly #packageIntentCoordinator =
     new WorkshopPreviewPackageIntentCoordinator();
   readonly #releaseDocuments = new WorkshopPreviewReleaseDocuments<PendingProposalCommit>();
-  readonly #tavernApplyPreflight: WorkshopTavernApplyPreflight;
   readonly #undo = new Array<WorkshopPreviewWorkerUndo>();
   readonly #packageContent = new Map<
     string,
@@ -188,20 +186,19 @@ export class WorkshopPreviewWorkerRuntime {
     this.#acceptRegistrySnapshotBytes = options.acceptRegistrySnapshotBytes;
     this.#resolverKernel = options.resolverKernel;
     this.#reportFailure = options.reportFailure;
-    this.#tavernApplyPreflight = new WorkshopTavernApplyPreflight(options.reportFailure);
     this.#now = options.now ?? Date.now;
     this.#hooks = options.hooks ?? Object.freeze({});
     this.#ownsTransfers = options.ownsTransfers === true;
     this.#expiry = new WorkshopPreviewSnapshotExpiry({
       now: this.#now,
       timer: options.timer,
-      expiresAt: () => this.#registry?.descriptor.expiresAt ?? null,
+      expiresAt: () => this.#registry?.expiresAtEpochMilliseconds ?? null,
       isReadOnly: () => this.#readOnly,
       isDisposed: () => this.#disposed,
       enterReadOnly: () => {
         this.#resolverKernel.cancelCurrent?.();
         this.#readOnly = true;
-        this.#tavernApplyPreflight.clear();
+        this.#projections.clear();
         this.#pendingHydration = null;
         this.#sessionEpoch += 1;
       },
@@ -231,7 +228,7 @@ export class WorkshopPreviewWorkerRuntime {
     this.#actualState = null;
     this.#proposalState = null;
     this.#pendingHydration = null;
-    this.#tavernApplyPreflight.clear();
+    this.#projections.clear();
     this.#packageContent.clear();
     this.#packageIntentCoordinator.clear();
     this.#undo.length = 0;
@@ -365,15 +362,11 @@ export class WorkshopPreviewWorkerRuntime {
   ): boolean {
     if (this.#disposed) return false;
     this.#expiry.expireIfNecessary(true);
+    const state = this.#projectionState();
     const { response, transfer } = respondToTavernApplyRequest(request, {
-      ...this.#tavernApplyState(),
-      latestRevision: this.#latestRevision,
-      reportFailure: this.#reportFailure,
-      readOnly: this.#readOnly,
-      createProjection: () => this.#projections.projection(
-        this.#projectionState(),
-      ),
-    }, this.#tavernApplyPreflight);
+      ...state,
+      currentDraft: () => this.#projections.draft(state),
+    });
     this.#emitTavernApply(response, transfer);
     return true;
   }
@@ -386,14 +379,9 @@ export class WorkshopPreviewWorkerRuntime {
     this.#emitLocalPreviewDetail(respondToLocalPreviewDetailRequest(request, {
       latestRevision: this.#latestRevision,
       reportFailure: this.#reportFailure,
-      createInteractionProjection: ({ nodeKind, ownerId }) => {
-        const node = this.#projections.interactionNode(
-          this.#projectionState(),
-          nodeKind,
-          ownerId,
-        );
-        return { nodes: node === null ? [] : [node] };
-      },
+      interactionNode: ({ nodeKind, ownerId }) => this.#projections.interactionNode(
+        this.#projectionState(), nodeKind, ownerId,
+      ),
       readPackageContent: (packageId, version) => this.#packageContent.get(
         localPreviewPackageContentKeyV1(packageId, version),
       ),
@@ -469,15 +457,6 @@ export class WorkshopPreviewWorkerRuntime {
       && this.#pendingHydration?.requestId === request.requestId;
     if (!continuesHydration) {
       this.#pendingHydration = null;
-    }
-    if (request.kind === 'set-package-intent') {
-      this.#packageIntentCoordinator.stage(request.packageId, request.intent);
-    } else if (request.kind === 'set-package-intents') {
-      for (const { packageId, intent } of request.intents) {
-        this.#packageIntentCoordinator.stage(packageId, intent);
-      }
-    } else if (!continuesHydration) {
-      this.#packageIntentCoordinator.synchronizeDesired();
     }
   }
 
@@ -679,7 +658,6 @@ export class WorkshopPreviewWorkerRuntime {
   #packageIntentContext(): Parameters<typeof executeWorkshopPreviewPackageIntent>[1] {
     return {
       registry: this.#registry,
-      snapshot: this.#snapshot,
       binding: this.#binding,
       actualState: this.#actualState,
       proposalState: this.#proposalState,
@@ -791,7 +769,6 @@ export class WorkshopPreviewWorkerRuntime {
       {
         actualState: this.#actualState,
         proposalState: this.#proposalState,
-        evidenceClosure: this.#evidenceClosure,
       },
       { packageContent: this.#packageContent, undo: this.#undo },
     );
@@ -810,6 +787,10 @@ export class WorkshopPreviewWorkerRuntime {
     }
     if (!this.#proposalState) throw new UndoUnavailableError();
     this.#proposalState = undoLocalPreviewProposalActionV1(this.#proposalState);
+    if (undo.kind === 'switch') {
+      if (undo.previous) this.#packageContent.set(...undo.previous);
+      return;
+    }
     this.#evidenceClosure = undo.previousEvidenceClosure;
     this.#packageContent.clear();
     for (const [key, content] of undo.previousPackageContent) {
@@ -961,7 +942,6 @@ export class WorkshopPreviewWorkerRuntime {
   ): WorkshopPreviewWorkerViewState {
     const state = createWorkshopPreviewViewState({
       ...this.#projectionState(),
-      binding: this.#binding,
       registryAttempted: this.#registryAttempted,
       baseline: this.#baseline,
       undoDepth: this.#undo.length,
@@ -973,7 +953,6 @@ export class WorkshopPreviewWorkerRuntime {
 
   /** The Worker state a projection reads, at call time. */
   #projectionState(): WorkshopPreviewProjectionState {
-    const tavernApply = this.#tavernApplyState();
     return {
       registry: this.#registry,
       snapshot: this.#snapshot,
@@ -984,23 +963,9 @@ export class WorkshopPreviewWorkerRuntime {
       packageIntents: this.#packageIntentCoordinator.current,
       latestRevision: this.#latestRevision,
       readOnly: this.#readOnly,
-      preflightTavernApplyPlan: () => (
-        this.#tavernApplyPreflight.plan(tavernApply)
-      ),
-      preflightSource: [this.#recognition, this.#binding],
-    };
-  }
-
-  /** The Worker state a Tavern apply plan is built from, at call time. */
-  #tavernApplyState() {
-    return {
-      registry: this.#registry,
-      snapshot: this.#snapshot,
-      recognition: this.#recognition,
       binding: this.#binding,
-      proposal: this.#proposalState,
-      evidenceClosure: this.#evidenceClosure,
-      packageContent: this.#packageContent,
+      recognition: this.#recognition,
+      reportFailure: this.#reportFailure,
     };
   }
 
@@ -1017,7 +982,8 @@ export class WorkshopPreviewWorkerRuntime {
     response: WorkshopLocalPreviewDetailResponse,
   ): void {
     if (this.#disposed) return;
-    this.#postMessage(encodeWorkshopLocalPreviewDetailResponse(response));
+    // Success payloads are schema-projected at their respective owners.
+    this.#postMessage(response.status === 'success' ? response : encodeWorkshopLocalPreviewDetailResponse(response));
   }
 
   #emitTavernApply(
@@ -1026,7 +992,8 @@ export class WorkshopPreviewWorkerRuntime {
   ): void {
     if (this.#disposed) return;
     this.#postMessage(
-      encodeWorkshopTavernApplyWorkerResponse(response),
+      // The draft and transfer fields were validated separately before transfer.
+      response.type === 'apply-plan' ? response : encodeWorkshopTavernApplyWorkerResponse(response),
       transfer,
     );
   }

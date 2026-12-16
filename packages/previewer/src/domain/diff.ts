@@ -268,6 +268,7 @@ export function createLocalPreviewDiffV1(
     const kind = afterNode?.kind ?? beforeNode?.kind;
     const id = afterNode?.id ?? beforeNode?.id;
     if (!kind || !id) throw new TypeError('Local preview diff node invariant failed');
+    const hardPinned = kind === 'package' && pins.has(id);
     const beforeGroupKey = implementationGroupKey(beforeNode?.implementation ?? null);
     const afterGroupKey = implementationGroupKey(afterNode?.implementation ?? null);
     const replacementFrom = beforeNode === undefined
@@ -294,9 +295,10 @@ export function createLocalPreviewDiffV1(
       installationOwnershipChanged: beforeNode !== undefined
         && afterNode !== undefined
         && beforeNode.installationOwnership !== afterNode.installationOwnership,
-      hardPinned: kind === 'package' && pins.has(id),
+      hardPinned,
       hardExcluded: kind === 'package' && exclusions.has(id),
-      provenance: kind === 'package' ? afterNode?.provenance ?? null : null,
+      // A pin is a direct install while it lasts. Keep the solver's origin intact for unpin.
+      provenance: hardPinned && change === 'added' ? 'user' : afterNode?.provenance ?? null,
       replacementFromId: replacementFrom?.id ?? null,
       replacementToId: replacementTo?.id ?? null,
       entries: replacementFrom !== undefined

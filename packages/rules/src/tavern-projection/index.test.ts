@@ -334,16 +334,15 @@ describe('Workshop DYM Tavern projection', () => {
     });
     expect(projectWorkshopDymodWorldbookToLegacyTavernV1Observation(
       source,
-      marker,
-      true,
+      projectWorkshopDymodWorldbookToTavernV2(source, marker, true),
     )).toBeNull();
   });
 
   it('recognizes only the historical default group shape as a V1 source', () => {
+    const source = worldbook();
     expect(projectWorkshopDymodWorldbookToLegacyTavernV1Observation(
-      worldbook(),
-      marker,
-      true,
+      source,
+      projectWorkshopDymodWorldbookToTavernV2(source, marker, true),
     )).toMatchObject({
       group: '',
       groupOverride: false,
@@ -351,12 +350,10 @@ describe('Workshop DYM Tavern projection', () => {
       useGroupScoring: 'same_as_global',
     });
 
-    const source = worldbook();
     source.extensions.automation_id = 'current-only';
     expect(projectWorkshopDymodWorldbookToLegacyTavernV1Observation(
       source,
-      marker,
-      true,
+      projectWorkshopDymodWorldbookToTavernV2(source, marker, true),
     )).toBeNull();
   });
 

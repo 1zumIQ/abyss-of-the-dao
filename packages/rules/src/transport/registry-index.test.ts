@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 import { WorkshopDymodVerificationError } from './errors';
-import { decodeRegistryIndex, decodeRegistryPackages } from './support';
+import { decodeRegistryIndex, releaseKey, selectRegistryMemberships } from './support';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 
 type ZodIssueLeaf = z.core.$ZodIssue & { path: PropertyKey[] };
@@ -54,6 +54,16 @@ describe('Scripts Registry Index transport versions', () => {
     expect(registryIssuesThrownBy(() => decodeRegistryIndex(bytes({ ...base, schemaVersion: 99, openingDirectory }))))
       .toContainEqual(zodIssue(['schemaVersion'], 'invalid_value'));
   });
+  it('rejects duplicate versions in withdrawn history even when no artifact is requested', () => {
+    const wire = decodeRegistryIndex(bytes({
+      schemaVersion: 6, cardManifests: [], openingDirectory,
+      packages: [{
+        packageId: 'dlc:withdrawn', availability: 'withdrawn',
+        releases: [{ version: '1.0.0' }, { version: '1.0.0' }],
+      }],
+    }));
+    expect(() => selectRegistryMemberships(wire, new Set())).toThrow(WorkshopDymodVerificationError);
+  });
   it.each([4, 5])('binds V%s compact releases while excluding yanked and withdrawn history', (schemaVersion) => {
     const release = {
       version: '1.0.0',
@@ -73,19 +83,22 @@ describe('Scripts Registry Index transport versions', () => {
     };
     const wire = decodeRegistryIndex(bytes(input));
     expect(wire).toEqual(input);
-    const packages = decodeRegistryPackages(wire);
-    expect(packages[0].releases[0].membership).toEqual({
+    const selected = new Set(input.packages.flatMap((pkg) => pkg.releases.map(
+      ({ version }) => releaseKey({ packageId: pkg.packageId, version }),
+    )));
+    const memberships = selectRegistryMemberships(wire, selected);
+    expect(memberships.size).toBe(1);
+    expect(memberships.get(releaseKey({ packageId: 'dlc:compact', version: release.version }))).toEqual({
       release: {
         packageId: 'dlc:compact', version: release.version,
         artifact: { ...release.artifact, mediaType: DYMOD_ARTIFACT_MEDIA_TYPE },
         releaseDocumentSha256: release.releaseDocument.sha256,
       },
-      releaseDocument: { ...release.releaseDocument, mediaType: 'application/json' },
+      releaseDocumentByteLength: release.releaseDocument.byteLength,
     });
-    expect(packages[0].releases[1].membership).toBeNull();
-    expect(packages[1].releases[0].membership).toBeNull();
+    expect(selectRegistryMemberships(wire, new Set()).size).toBe(0);
     // V3 releases carry no compact form: every package states its availability.
-    expect(registryIssuesThrownBy(() => decodeRegistryPackages(decodeRegistryIndex(bytes({ ...input, schemaVersion: 3 })))))
+    expect(registryIssuesThrownBy(() => decodeRegistryIndex(bytes({ ...input, schemaVersion: 3 }))))
       .toContainEqual(zodIssue(['packages', 0, 'availability'], 'invalid_value'));
   });
 });

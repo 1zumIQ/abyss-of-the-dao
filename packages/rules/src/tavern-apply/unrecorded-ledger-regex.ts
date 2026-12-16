@@ -31,8 +31,9 @@ export type WorkshopTavernUnrecordedLedgerRegexInputV1 = Readonly<{
   recordedRegexId: string;
   /** Answers whether any Ledger entry records a Regex ID. */
   ledgerRegexIds: Readonly<{ has(regexId: string): boolean }>;
-  /** Every captured character Regex. */
-  observedRegexes: readonly WorkshopTavernObservedRegexV1[];
+  observedRegexIds: Readonly<{ has(regexId: string): boolean }>;
+  /** An ambiguous marker maps to null. A missing one maps to undefined. */
+  regexByMarker(marker: string): WorkshopTavernObservedRegexV1 | null | undefined;
   /** Null when no signed material for the release is available. */
   signed: WorkshopTavernSignedRegexEvidenceV1 | null;
 }>;
@@ -70,7 +71,7 @@ function rejected(
 export function resolveWorkshopTavernUnrecordedLedgerRegexV1(
   input: WorkshopTavernUnrecordedLedgerRegexInputV1,
 ): WorkshopTavernUnrecordedLedgerRegexResultV1 {
-  if (input.observedRegexes.some(({ id }) => id === input.recordedRegexId)) {
+  if (input.observedRegexIds.has(input.recordedRegexId)) {
     return Object.freeze({ status: 'recorded-present' });
   }
   const { signed } = input;
@@ -85,12 +86,9 @@ export function resolveWorkshopTavernUnrecordedLedgerRegexV1(
     signed.package,
     input.entryId,
   );
-  const matches = input.observedRegexes.filter(
-    ({ scriptName }) => scriptName === marker,
-  );
-  if (matches.length === 0) return rejected('marker-regex-absent');
-  if (matches.length > 1) return rejected('marker-regex-ambiguous');
-  const candidate = matches[0]!;
+  const candidate = input.regexByMarker(marker);
+  if (candidate === undefined) return rejected('marker-regex-absent');
+  if (candidate === null) return rejected('marker-regex-ambiguous');
   if (input.ledgerRegexIds.has(candidate.id)) return rejected('marker-regex-owned');
   return matchesWorkshopTavernSignedMarkerRegexV1(candidate, marker, signedRegex.content)
     ? Object.freeze({ status: 'stand-in', regex: candidate })

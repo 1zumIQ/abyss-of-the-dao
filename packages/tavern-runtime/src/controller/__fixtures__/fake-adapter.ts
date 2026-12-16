@@ -279,7 +279,10 @@ export class FakeAdapter implements WorkshopTavernAdapter {
   captureCharacterRegexes(): WorkshopTavernAdapterEffect<WorkshopTavernCharacterRegexCapture> {
     return fromAsync(async () => {
       const regexes = cloneFixture(this.state.regexes);
+      const byId = new Map<string, { regex: WorkshopTavernObservedRegexV1; raw: unknown } | null>();
+      for (const regex of regexes) byId.set(regex.id, byId.has(regex.id) ? null : { regex, raw: regex });
       return {
+        byId,
         target: {
           sessionIndex: this.sessionIndex,
           avatar: this.state.characterId,
@@ -387,9 +390,9 @@ export class FakeAdapter implements WorkshopTavernAdapter {
       this.regexMutations.push(cloneFixture(mutation));
       this.beforeRegexMutation?.();
       if (
-        !Object.is(this.sessionIndex, mutation.target.sessionIndex)
-        || this.state.characterId !== mutation.target.avatar
-        || !sameFixtureJson(this.state.regexes, mutation.expectedRawRegexes)
+        !Object.is(this.sessionIndex, mutation.capture.target.sessionIndex)
+        || this.state.characterId !== mutation.capture.target.avatar
+        || !sameFixtureJson(this.state.regexes, mutation.capture.rawRegexes)
       ) {
         throw new WorkshopTavernMutationConflictError();
       }

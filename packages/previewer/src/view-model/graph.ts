@@ -319,10 +319,12 @@ type UnresolvedAccumulator = {
   proposed: RelationFact | null;
 };
 
-function actualSideNodes(state: LocalPreviewProposalStateV1): readonly GraphSideNode[] {
-  if (!state.actual) return [];
+function graphSideNodes(
+  side: LocalPreviewProposalStateV1 | LocalPreviewProposalStateV1['actual'],
+): readonly GraphSideNode[] {
+  if (!side) return [];
   return [
-    ...state.actual.components.map((component): GraphSideNode => ({
+    ...side.components.map((component): GraphSideNode => ({
       nodeId: localPreviewViewModelNodeId('component', component.id),
       kind: 'component',
       ownerId: component.id,
@@ -332,49 +334,23 @@ function actualSideNodes(state: LocalPreviewProposalStateV1): readonly GraphSide
       availability: null,
       required: component.required,
       componentRole: component.implementation == null ? 'ordinary' : 'role-pool',
-      diagnostics: component.diagnostics,
+      diagnostics: 'diagnostics' in component ? component.diagnostics : [],
     })),
-    ...state.actual.packages.map((pkg): GraphSideNode => ({
-      nodeId: localPreviewViewModelNodeId('package', pkg.id),
-      kind: 'package',
-      ownerId: pkg.id,
-      version: pkg.selectedRelease?.version ?? null,
-      runtimeStatus: localPreviewRuntimeStatusV1(pkg.entries),
-      packageType: pkg.packageType,
-      availability: pkg.selectedRelease?.availability ?? null,
-      required: false,
-      componentRole: null,
-      diagnostics: pkg.diagnostics,
-    })),
-  ];
-}
-
-function proposedSideNodes(state: LocalPreviewProposalStateV1): readonly GraphSideNode[] {
-  return [
-    ...state.components.map((component): GraphSideNode => ({
-      nodeId: localPreviewViewModelNodeId('component', component.id),
-      kind: 'component',
-      ownerId: component.id,
-      version: component.version,
-      runtimeStatus: localPreviewRuntimeStatusV1(component.entries),
-      packageType: null,
-      availability: null,
-      required: component.required,
-      componentRole: component.implementation == null ? 'ordinary' : 'role-pool',
-      diagnostics: [],
-    })),
-    ...state.packages.map((pkg): GraphSideNode => ({
-      nodeId: localPreviewViewModelNodeId('package', pkg.id),
-      kind: 'package',
-      ownerId: pkg.id,
-      version: pkg.version,
-      runtimeStatus: localPreviewRuntimeStatusV1(pkg.entries),
-      packageType: pkg.packageType,
-      availability: pkg.availability,
-      required: false,
-      componentRole: null,
-      diagnostics: [],
-    })),
+    ...side.packages.map((pkg): GraphSideNode => {
+      const release = 'selectedRelease' in pkg ? pkg.selectedRelease : pkg;
+      return {
+        nodeId: localPreviewViewModelNodeId('package', pkg.id),
+        kind: 'package',
+        ownerId: pkg.id,
+        version: release?.version ?? null,
+        runtimeStatus: localPreviewRuntimeStatusV1(pkg.entries),
+        packageType: pkg.packageType,
+        availability: release?.availability ?? null,
+        required: false,
+        componentRole: null,
+        diagnostics: 'diagnostics' in pkg ? pkg.diagnostics : [],
+      };
+    }),
   ];
 }
 
@@ -433,7 +409,7 @@ function relationFacts(
 
 function componentChoices(
   candidates: readonly LocalPreviewAvailableComponentV1[],
-  selectedComponentIds: ReadonlySet<string>,
+  selectedComponentIds: ReadonlyMap<string, unknown>,
   index: VerifiedPinnedRegistryIndexV1 | null | undefined,
 ): readonly LocalPreviewGraphComponentChoiceV1[] {
   return [...candidates]
@@ -496,7 +472,11 @@ function relationDeclaration(
   };
 }
 
-function edgeCoordinates(fact: RelationFact): Readonly<{
+export function directedRelationId(kind: RelationFact['kind'], source: string, target: string): string {
+  return `${kind}:${source}->${target}`;
+}
+
+export function edgeCoordinates(fact: Pick<RelationFact, 'kind' | 'declaredByNodeId' | 'targetNodeId'>): Readonly<{
   key: string;
   sourceNodeId: string;
   targetNodeId: string;
@@ -506,7 +486,7 @@ function edgeCoordinates(fact: RelationFact): Readonly<{
   }
   if (fact.kind === 'dependency') {
     return {
-      key: `dependency:${fact.declaredByNodeId}->${fact.targetNodeId}`,
+      key: directedRelationId(fact.kind, fact.declaredByNodeId, fact.targetNodeId),
       sourceNodeId: fact.declaredByNodeId,
       targetNodeId: fact.targetNodeId,
     };
@@ -711,7 +691,7 @@ function addUnresolvedFacts(
   for (const fact of facts) {
     if (fact.targetNodeId !== null) continue;
     const targetNodeId = localPreviewViewModelNodeId(fact.targetKind, fact.targetOwnerId);
-    const key = `${fact.kind}:${fact.declaredByNodeId}->${targetNodeId}`;
+    const key = directedRelationId(fact.kind, fact.declaredByNodeId, targetNodeId);
     const relation = accumulators.get(key) ?? {
       kind: fact.kind,
       declaredByNodeId: fact.declaredByNodeId,
@@ -784,7 +764,7 @@ type GraphStateIndex = Readonly<{
   actualPackages: ReadonlyMap<string, NonNullable<LocalPreviewProposalStateV1['actual']>['packages'][number]>;
   availableComponents: ReadonlyMap<string, NonNullable<LocalPreviewProposalStateV1['actual']>['availableComponents'][number]>;
   proposedPackages: ReadonlyMap<string, LocalPreviewProposalStateV1['packages'][number]>;
-  hardExclusions: ReadonlySet<string>;
+  proposedComponents: ReadonlyMap<string, LocalPreviewProposalStateV1['components'][number]>;
 }>;
 
 /** First item per ID, as `find` over the list returns it. */
@@ -799,7 +779,7 @@ function firstById<Item extends Readonly<{ id: string }>>(
 const graphStateIndexes = new WeakMap<LocalPreviewProposalStateV1, GraphStateIndex>();
 
 /** Per-node lookups into the proposal state, built once per state. */
-function graphStateIndex(state: LocalPreviewProposalStateV1): GraphStateIndex {
+export function graphStateIndex(state: LocalPreviewProposalStateV1): GraphStateIndex {
   const cached = graphStateIndexes.get(state);
   if (cached !== undefined) return cached;
   const index: GraphStateIndex = {
@@ -807,7 +787,7 @@ function graphStateIndex(state: LocalPreviewProposalStateV1): GraphStateIndex {
     actualPackages: firstById(state.actual?.packages ?? []),
     availableComponents: firstById(state.actual?.availableComponents ?? []),
     proposedPackages: firstById(state.packages),
-    hardExclusions: new Set(state.hardExclusions),
+    proposedComponents: firstById(state.components),
   };
   // A state that is not frozen may still change, so only a frozen one keeps its index.
   if (Object.isFrozen(state)) graphStateIndexes.set(state, index);
@@ -816,10 +796,8 @@ function graphStateIndex(state: LocalPreviewProposalStateV1): GraphStateIndex {
 
 function proposedNodeDiagnosticCodes(
   diff: LocalPreviewNodeDiffV1,
-  state: LocalPreviewProposalStateV1,
+  index: GraphStateIndex,
 ): readonly LocalPreviewVerdictDiagnosticCode[] {
-  if (!state.actual) return [];
-  const index = graphStateIndex(state);
   if (diff.kind === 'component') {
     return index.actualComponents.get(diff.id)
       ?.diagnostics.map(({ code }) => code) ?? [];
@@ -993,18 +971,13 @@ function assertDiffCoversState(
 }
 
 function canChangeNodeMembership(
-  input: LocalPreviewGraphViewModelInputV1,
-  node: GraphSideNode,
-  proposed: GraphSideNode | undefined,
+  index: GraphStateIndex,
+  diff: LocalPreviewNodeDiffV1,
 ): boolean {
-  if (input.readOnly || proposed === undefined) return false;
-  const index = graphStateIndex(input.state);
-  if (node.kind === 'package') {
-    if (index.hardExclusions.has(node.ownerId)) return false;
-    if (index.actualPackages.has(node.ownerId)) return true;
-    return index.proposedPackages.get(node.ownerId)?.provenance === 'user';
+  if (diff.kind === 'package') {
+    return !diff.hardExcluded && (diff.change !== 'added' || diff.provenance === 'user');
   }
-  const available = index.availableComponents.get(node.ownerId);
+  const available = index.availableComponents.get(diff.id);
   return available !== undefined
     && !available.required
     && available.addressable
@@ -1023,10 +996,10 @@ export function createLocalPreviewGraphViewModelV1(
   // The diff carries both sides' nodes, so one assertion covers every node the
   // view model can render; `assertDiffCoversState` below keeps that invariant.
   assertLocalPreviewViewModelProfileV1('graphNodes', input.diff.nodes.length);
-  const actualNodes = new Map(actualSideNodes(input.state).map((node) => (
+  const actualNodes = new Map(graphSideNodes(input.state.actual).map((node) => (
     [node.nodeId, node] as const
   )));
-  const proposedNodes = new Map(proposedSideNodes(input.state).map((node) => (
+  const proposedNodes = new Map(graphSideNodes(input.state).map((node) => (
     [node.nodeId, node] as const
   )));
   assertDiffCoversState(input.diff, actualNodes, proposedNodes);
@@ -1100,6 +1073,7 @@ export function createLocalPreviewGraphViewModelV1(
   const registryLookup = input.registryIndex
     ? pinnedRegistryLookupV1(input.registryIndex.current)
     : null;
+  const index = graphStateIndex(input.state);
   const nodes = input.diff.nodes
     .filter((diff) => visibleNodeIds.has(localPreviewViewModelNodeId(diff.kind, diff.id)))
     .map((diff): LocalPreviewGraphNodeViewModelV1 => {
@@ -1121,7 +1095,7 @@ export function createLocalPreviewGraphViewModelV1(
       proposedContentStatus === 'modified-package-content'
     )) ?? false;
     const change = nodeChange(diff, contentChangedEntryIds.length > 0);
-    const proposedActualCodes = proposedNodeDiagnosticCodes(diff, input.state);
+    const proposedActualCodes = proposedNodeDiagnosticCodes(diff, index);
     const proposedCodes = uniqueSortedViewModelText([
       ...proposedActualCodes,
       ...(relationCodesByNodeId.get(nodeId) ?? []),
@@ -1131,7 +1105,7 @@ export function createLocalPreviewGraphViewModelV1(
       proposedActualCodes.includes(code)
     ));
     const availability = diff.kind === 'package'
-      ? graphStateIndex(input.state).proposedPackages.get(diff.id)?.availability ?? null
+      ? index.proposedPackages.get(diff.id)?.availability ?? null
       : null;
     const attention = strongestAttention([
       diff.kind === 'component'
@@ -1176,7 +1150,7 @@ export function createLocalPreviewGraphViewModelV1(
       label: nodeLabel(representative, input.registryIndex),
       publisherName: registryPackage?.availability === 'available' ? registryPackage.publisher?.currentDisplayName ?? null : null,
       required: representative.required,
-      canChangeMembership: canChangeNodeMembership(input, representative, proposed),
+      canChangeMembership: !input.readOnly && proposed !== undefined && canChangeNodeMembership(index, diff),
       membership: { actual: actual !== undefined, proposed: proposed !== undefined },
       versions: { actual: actual?.version ?? null, proposed: proposed?.version ?? null },
       availableUpdateVersion,
@@ -1210,52 +1184,33 @@ export function createLocalPreviewGraphViewModelV1(
       statusLabels: labels,
     };
     });
-  const selectedComponentIds = new Set(
-    input.state.components.map(({ id }) => id),
-  );
   const projectedComponentChoices = componentChoices(
     input.state.actual?.availableComponents ?? [],
-    selectedComponentIds,
+    index.proposedComponents,
     input.registryIndex,
   );
-  const activatingComponents = input.diff.nodes.filter((node) => (
-    node.kind === 'component'
-    && node.change === 'added'
-    && node.replacementFromId == null
-  )).length;
-  const switchingRolePool = input.diff.nodes.filter((node) => (
-    node.kind === 'component'
-    && node.change === 'added'
-    && node.replacementFromId != null
-  )).length;
-  const installingPackages = input.diff.nodes.filter(({ kind, change }) => (
-    kind === 'package' && change === 'added'
-  )).length;
-  const stoppingComponents = input.diff.nodes.filter((node) => (
-    node.kind === 'component'
-    && node.change === 'removed'
-    && node.replacementToId == null
-  )).length;
-  const uninstallingPackages = input.diff.nodes.filter(({ kind, change }) => (
-    kind === 'package' && change === 'removed'
-  )).length;
   const summary = {
-    nodeCount: nodes.length,
-    edgeCount: edges.length,
-    addedNodes: input.diff.summary.addedNodes,
-    removedNodes: input.diff.summary.removedNodes,
-    changedNodes: nodes.filter(({ change }) => (
-      change === 'version-changed' || change === 'settings-changed'
-    )).length,
-    conflictNodes: nodes.filter(({ attention }) => attention === 'conflict').length,
-    blockedNodes: nodes.filter(({ blocked }) => blocked).length,
-    unresolvedRelations: unresolvedRelations.length,
-    componentsToActivate: activatingComponents,
-    rolePoolSwitches: switchingRolePool,
-    packagesToInstall: installingPackages,
-    componentsToDeactivate: stoppingComponents,
-    packagesToUninstall: uninstallingPackages,
+    nodeCount: nodes.length, edgeCount: edges.length, unresolvedRelations: unresolvedRelations.length,
+    addedNodes: input.diff.summary.addedNodes, removedNodes: input.diff.summary.removedNodes,
+    changedNodes: 0, conflictNodes: 0, blockedNodes: 0,
+    componentsToActivate: 0, rolePoolSwitches: 0, packagesToInstall: 0,
+    componentsToDeactivate: 0, packagesToUninstall: 0,
   };
+  for (const node of input.diff.nodes) {
+    if (node.change === 'added') {
+      if (node.kind === 'package') summary.packagesToInstall++;
+      else if (node.replacementFromId != null) summary.rolePoolSwitches++;
+      else summary.componentsToActivate++;
+    } else if (node.change === 'removed') {
+      if (node.kind === 'package') summary.packagesToUninstall++;
+      else if (node.replacementToId == null) summary.componentsToDeactivate++;
+    }
+  }
+  for (const node of nodes) {
+    if (node.change === 'version-changed' || node.change === 'settings-changed') summary.changedNodes++;
+    if (node.attention === 'conflict') summary.conflictNodes++;
+    if (node.blocked) summary.blockedNodes++;
+  }
   return freezeLocalPreviewViewModel({
     nodes,
     edges,

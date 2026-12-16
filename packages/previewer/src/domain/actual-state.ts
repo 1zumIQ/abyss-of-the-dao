@@ -1,4 +1,5 @@
 import {
+  workshopTavernReleaseCoordinateKeyV1,
   type WorkshopTavernRegexExecutionV1,
   type WorkshopTavernOwnershipEvidence,
   type WorkshopTavernScriptExecutionV1,
@@ -8,7 +9,7 @@ import {
 } from '@daoyuan/domain/tavern';
 import { workshopPackageTypeOf, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import type { ManagedEntryDefinitionV1 } from '@daoyuan/domain/card-manifest';
-import { workshopInstallableEntries, type WorkshopInstallableEntryKind } from '@daoyuan/domain/entry-content/facts';
+import type { WorkshopInstallableEntryKind } from '@daoyuan/domain/entry-content/facts';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 
@@ -20,7 +21,10 @@ import type {
   LocalRegexImplementationGroupBindingV1,
 } from './card-manifest-binding';
 import {
+  capturedInstallationIndex,
   installedEntrySourceKindV1,
+  matchesInstalledRelease,
+  recognizedReleasesByPackage,
   installedPackageReleaseRecognitionDiagnosticCodes,
   installedPackageReleaseRecognitionDiagnosticEffects,
   type InstalledPackageRecognitionV1,
@@ -35,9 +39,12 @@ import {
   type LocalSnapshotV1,
 } from './local-snapshot';
 import { previewerEntrySource } from './kinds';
-import type {
-  HydratedReleaseDocumentClosureV1,
-  HydratedReleaseDocumentV1,
+import { cardManifestEntries } from './pinned-registry';
+import {
+  hydratedReleaseLookup,
+  previewReleaseEntries,
+  type HydratedReleaseDocumentClosureV1,
+  type HydratedReleaseDocumentV1,
 } from './release-document-closure';
 
 export const localPreviewActualDiagnosticCodes = [
@@ -411,9 +418,7 @@ function componentCatalogAndStates(
       diagnostics: Object.freeze([]),
     });
   }
-  const definitions = new Map(binding.manifest.entries.map((entry) => (
-    [entry.entryId, entry] as const
-  )));
+  const definitions = cardManifestEntries(binding.manifest);
   const bindings = new Map(binding.entries.map((entry) => (
     [entry.entryId, entry] as const
   )));
@@ -579,18 +584,6 @@ function componentCatalogAndStates(
   });
 }
 
-function createReleaseKey(packageId: string, version: string): string {
-  return `${packageId}\u0000${version}`;
-}
-
-function hydratedDocumentLookup(
-  closure: HydratedReleaseDocumentClosureV1 | null,
-): ReadonlyMap<string, HydratedReleaseDocumentV1> {
-  return new Map((closure?.releases ?? []).map((release) => (
-    [createReleaseKey(release.packageId, release.version), release] as const
-  )));
-}
-
 function localSourceActivation(
   snapshot: LocalSnapshotV1,
   source: InstalledPackageMarkerSourceV1,
@@ -598,9 +591,7 @@ function localSourceActivation(
   enabled: boolean | null;
   effectiveEnabled: boolean | null;
 }> {
-  const projection = previewerEntrySource(source.kind).projections(snapshot).find(
-    ({ sourceIndex }) => sourceIndex === source.sourceIndex,
-  );
+  const projection = previewerEntrySource(source.kind).projections(snapshot)[source.sourceIndex];
   const enabled = projection?.enabled ?? null;
   return Object.freeze({
     enabled,
@@ -614,22 +605,20 @@ function localSourceActivation(
 
 function verifiedPackageEntries(
   snapshot: LocalSnapshotV1,
-  recognition: InstalledPackageReleaseRecognitionV1,
+  recognition: InstalledPackageReleaseRecognitionV1 | undefined,
   hydrated: HydratedReleaseDocumentV1,
   recoverableMissing = false,
 ): Readonly<{
   entries: readonly LocalPreviewActualEntryV1[];
   diagnosticCodes: readonly LocalPreviewActualDiagnosticCode[];
 }> {
-  const claims = new Map(recognition.entries.map((entry) => (
-    [entry.entryId, entry] as const
-  )));
+  const claims = recognition && capturedInstallationIndex(snapshot).physicalEntries(recognition).claims;
+  let unused = claims?.size ?? 0;
   const diagnosticCodes: LocalPreviewActualDiagnosticCode[] = [];
-  const entries = Object.freeze(workshopInstallableEntries(hydrated.document.entries)
-    .sort(([left], [right]) => compareUtf16CodeUnits(left, right))
+  const entries = Object.freeze(previewReleaseEntries(hydrated.document).installable
     .map(([entryId, definition]): LocalPreviewActualEntryV1 => {
-      const claim = claims.get(entryId);
-      claims.delete(entryId);
+      const claim = claims?.get(entryId);
+      if (claim) unused--;
       const entryDiagnostics: LocalPreviewActualDiagnosticCode[] = [];
       let enabled: boolean | null = null;
       let effectiveEnabled: boolean | null = null;
@@ -664,7 +653,7 @@ function verifiedPackageEntries(
       });
     }));
 
-  if (claims.size > 0) {
+  if (unused > 0) {
     diagnosticCodes.push('PACKAGE_RELEASE_ENTRY_UNEXPECTED');
   }
   return Object.freeze({ entries, diagnosticCodes: Object.freeze(diagnosticCodes) });
@@ -732,13 +721,8 @@ function packageStates(
   packages: readonly LocalPreviewActualPackageV1[];
   hasMissingDocument: boolean;
 }> {
-  const documents = hydratedDocumentLookup(closure);
-  const releasesByPackage = new Map<string, InstalledPackageReleaseRecognitionV1[]>();
-  for (const release of recognition.releases) {
-    const releases = releasesByPackage.get(release.packageId) ?? [];
-    releases.push(release);
-    releasesByPackage.set(release.packageId, releases);
-  }
+  const documents = hydratedReleaseLookup(closure);
+  const releasesByPackage = recognizedReleasesByPackage(recognition);
 
   let hasMissingDocument = false;
   const installation = snapshot.tavern?.installation;
@@ -748,18 +732,10 @@ function packageStates(
   if (installation !== null && installation !== undefined) {
     const packages = Object.freeze(installation.packages.map(
       (installedPackage): LocalPreviewActualPackageV1 => {
-        const physical = releasesByPackage.get(installedPackage.packageId) ?? [];
-        const recognized = physical.find((release) => (
-          release.version === installedPackage.version
-          && installedPackage.artifactSha256.startsWith(
-            release.artifactSha256Prefix,
-          )
-          && (
-            release.artifactSha256 === null
-            || release.artifactSha256 === installedPackage.artifactSha256
-          )
-        ));
-        const hydrated = documents.get(createReleaseKey(
+        const recognized = releasesByPackage.get(installedPackage.packageId)?.find(
+          (release) => matchesInstalledRelease(installedPackage, release),
+        );
+        const hydrated = documents.get(workshopTavernReleaseCoordinateKeyV1(
           installedPackage.packageId,
           installedPackage.version,
         ));
@@ -776,38 +752,7 @@ function packageStates(
             ?? [];
         let entries: readonly LocalPreviewActualEntryV1[] = Object.freeze([]);
         if (hydrated !== undefined) {
-          const verificationRecognition: InstalledPackageReleaseRecognitionV1 =
-            recognized ?? (hydrated.availability === 'available'
-              ? Object.freeze({
-                  packageId: installedPackage.packageId,
-                  version: installedPackage.version,
-                  artifactSha256Prefix:
-                    installedPackage.artifactSha256.slice(0, 16),
-                  status: 'available' as const,
-                  artifactSha256: installedPackage.artifactSha256,
-                  analysisMode: 'full' as const,
-                  entryVerification: 'release-document-required' as const,
-                  entries: Object.freeze([]),
-                  diagnostics: Object.freeze([]),
-                })
-              : Object.freeze({
-                  packageId: installedPackage.packageId,
-                  version: installedPackage.version,
-                  artifactSha256Prefix:
-                    installedPackage.artifactSha256.slice(0, 16),
-                  status: 'yanked' as const,
-                  artifactSha256: installedPackage.artifactSha256,
-                  analysisMode: 'history-diagnostic-only' as const,
-                  entryVerification: 'release-document-required' as const,
-                  entries: Object.freeze([]),
-                  diagnostics: Object.freeze([]),
-                }));
-          const verified = verifiedPackageEntries(
-            snapshot,
-            verificationRecognition,
-            hydrated,
-            recoveryRequired,
-          );
+          const verified = verifiedPackageEntries(snapshot, recognized, hydrated, recoveryRequired);
           entries = verified.entries;
           diagnosticCodes.push(...verified.diagnosticCodes);
         } else if (recognized !== undefined) {
@@ -847,7 +792,7 @@ function packageStates(
       const selected = releases.length === 1 ? releases[0]! : null;
       let entries: readonly LocalPreviewActualEntryV1[] = Object.freeze([]);
       if (selected) {
-        const document = documents.get(createReleaseKey(packageId, selected.version));
+        const document = documents.get(workshopTavernReleaseCoordinateKeyV1(packageId, selected.version));
         if (
           (selected.status === 'available' || selected.status === 'yanked')
           && document
