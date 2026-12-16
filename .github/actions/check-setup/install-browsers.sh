@@ -2,12 +2,8 @@
 # Download the pinned browsers while apt installs their system libraries.
 # Benchmark jobs use full Chromium, whereas Check uses its headless shell.
 set -euo pipefail
-options=()
-if [[ ${1:-} == --only-shell ]]; then
-  options+=(--only-shell)
-  shift
-fi
 install_system_dependencies() {
+  if [[ ${1:-} == --only-shell ]]; then shift; fi
   # The hosted image also registers third-party feeds. A 403 from one of
   # them can block apt update even though Playwright uses only Ubuntu.
   if [[ ${RUNNER_ENVIRONMENT:-} == github-hosted ]]; then
@@ -31,7 +27,7 @@ deps=$!
 # Defer host validation until both installs finish. The second install reuses
 # the downloaded executables and runs Playwright's normal dependency checks.
 download=0
-PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=1 pnpm exec playwright install "${options[@]}" "$@" || download=$?
+PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=1 pnpm exec playwright install "$@" || download=$?
 wait "$deps"
 if ((download)); then exit "$download"; fi
-pnpm exec playwright install "${options[@]}" "$@"
+pnpm exec playwright install "$@"

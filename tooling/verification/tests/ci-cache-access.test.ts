@@ -54,7 +54,7 @@ describe('Playwright setup', () => {
 set -eu
 if [[ $3 == install-deps ]]; then
   phase=deps
-elif [[ -v PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS ]]; then
+elif [[ \${PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS:-} == 1 ]]; then
   phase=download
 else
   phase=validate
