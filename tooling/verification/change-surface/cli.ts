@@ -54,12 +54,12 @@ on it, directly or transitively, through any package.json dependency kind.
 The inputs are those of the transit task in the graph's turbo.json files: the
 root's, or the workspace's own, where $TURBO_EXTENDS$ stands for the root's.
 $TURBO_DEFAULT$ includes tracked files. Workspace globs include dotfiles and
-brace alternatives. A leading ! excludes matches. Cross-workspace $TURBO_ROOT$
-transit inputs are unsupported. Other files, such as tests, rerun
-only their owner. A workspace's test weight is its *.test.* and *.spec.*
-files, at least 1. Files outside every workspace are not counted, nor are
-$TURBO_ROOT$ inputs of other tasks, such as packages/config/testing in every
-test:unit.
+brace alternatives. A leading ! excludes matches. $TURBO_ROOT$/ globs match
+repository-relative paths and invalidate each workspace that includes them
+in transit, plus its dependents. Other files, such as tests, rerun only their
+owner. A workspace's test weight is its *.test.* and *.spec.* files, at least
+1. The report omits $TURBO_ROOT$ inputs of other tasks, such as
+packages/config/testing in every test:unit.
 
 A replay takes each first-parent merge on <ref> (default dev-cf) committed
 from <since> to <until> (default today; bare dates are whole days) and
