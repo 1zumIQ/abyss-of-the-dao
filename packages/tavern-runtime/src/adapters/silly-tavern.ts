@@ -3,6 +3,8 @@ import {
   WORKSHOP_TAVERN_MAINTENANCE_LIMITS,
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   parseWorkshopManagedEntryMarkerV1,
+  tavernRegexCardContent,
+  tavernRegexSource,
   workshopTavernEnvironmentSchemaV2,
   workshopTavernObservedRegexSchemaV1,
   workshopTavernObservedWorldbookEntrySchemaV2,
@@ -65,7 +67,6 @@ import {
 import { hostCall, thrownAsFailure } from '../shared/host-effect';
 
 const OWNERSHIP_READ_CONCURRENCY = 4;
-const CHARACTER_REGEX_PLACEMENTS = new Set([1, 2, 3, 5, 6]);
 
 export const workshopTavernCharacterBindingsSchema = z.strictObject({
   primary: workshopTavernWorldbookNameSchema.nullable(),
@@ -806,36 +807,6 @@ function normalizeOptionalDepth(value: unknown): unknown {
   return value;
 }
 
-function normalizePlacement(
-  regex: Record<string, unknown>,
-  diagnostic: WorkshopTavernFailureDiagnostic,
-): readonly number[] {
-  const value = regex.placement;
-  if (value === undefined || value === null) return [];
-  if (!Array.isArray(value)) {
-    throw new WorkshopTavernAdapterError({
-      ...diagnostic,
-      field: 'character-regex.placement',
-      reason: 'schema-invalid',
-    }, undefined, 'unknown', { regex });
-  }
-  const placements: number[] = [];
-  for (const placement of value) {
-    if (
-      typeof placement !== 'number'
-      || !CHARACTER_REGEX_PLACEMENTS.has(placement)
-    ) {
-      throw new WorkshopTavernAdapterError({
-        ...diagnostic,
-        field: 'character-regex.placement',
-        reason: 'schema-invalid',
-      }, undefined, 'unknown', { regex });
-    }
-    placements.push(placement);
-  }
-  return placements;
-}
-
 function characterRegexFailureDiagnostic(
   error: z.ZodError,
   fallback: WorkshopTavernFailureDiagnostic,
@@ -872,7 +843,14 @@ function normalizeCharacterRegex(
   diagnostic: WorkshopTavernFailureDiagnostic,
 ): WorkshopTavernObservedRegexV1 {
   const raw = recordOrEmpty(input);
-  const placement = normalizePlacement(raw, diagnostic);
+  const source = tavernRegexSource(raw.placement ?? []);
+  if (!source) {
+    throw new WorkshopTavernAdapterError({
+      ...diagnostic,
+      field: 'character-regex.placement',
+      reason: 'schema-invalid',
+    }, undefined, 'unknown', { regex: raw });
+  }
   const parsed = workshopTavernObservedRegexSchemaV1.safeParse({
     id: raw.id,
     scriptName: raw.scriptName ?? '',
@@ -880,13 +858,7 @@ function normalizeCharacterRegex(
     findRegex: raw.findRegex ?? '',
     replaceString: raw.replaceString ?? '',
     trimStrings: raw.trimStrings ?? [],
-    source: {
-      userInput: placement.includes(1),
-      aiOutput: placement.includes(2),
-      slashCommand: placement.includes(3),
-      worldInfo: placement.includes(5),
-      reasoning: placement.includes(6),
-    },
+    source,
     destination: {
       display: raw.markdownOnly ?? false,
       prompt: raw.promptOnly ?? false,
@@ -1274,22 +1246,7 @@ function toRawCharacterRegex(
     id: parsed.id,
     scriptName: parsed.scriptName,
     disabled: !parsed.enabled,
-    runOnEdit: parsed.runOnEdit,
-    findRegex: parsed.findRegex,
-    trimStrings: [...parsed.trimStrings],
-    replaceString: parsed.replaceString,
-    placement: [
-      ...(parsed.source.userInput ? [1] : []),
-      ...(parsed.source.aiOutput ? [2] : []),
-      ...(parsed.source.slashCommand ? [3] : []),
-      ...(parsed.source.worldInfo ? [5] : []),
-      ...(parsed.source.reasoning ? [6] : []),
-    ],
-    substituteRegex: parsed.substituteRegex,
-    minDepth: parsed.minDepth,
-    maxDepth: parsed.maxDepth,
-    markdownOnly: parsed.destination.display,
-    promptOnly: parsed.destination.prompt,
+    ...tavernRegexCardContent(parsed),
   };
 }
 

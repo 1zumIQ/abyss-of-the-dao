@@ -24,6 +24,7 @@ import { workshopEntryLabel, workshopInstallableEntries, type WorkshopInstallabl
 import type { ReleaseDocumentEntry as SignedReleaseEntry } from '@daoyuan/domain/registry/release-document';
 
 import { deepFreezeLocalPreviewValue } from './actual-state';
+import { tavernCompatibilityRecord } from './tavern-local-snapshot';
 import {
   installedEntrySourceKindV1,
   type InstalledPackageMarkerSourceV1,
@@ -450,25 +451,6 @@ function contentStatus(
     : 'modified-package-content';
 }
 
-function readSourceArrays(snapshot: LocalSnapshotV1): Readonly<{
-  worldbooks: readonly LocalJsonValue[];
-  regexes: readonly LocalJsonValue[];
-}> {
-  const data = snapshot.raw.data;
-  if (!isRecord(data)) fail('RELEASE_IDENTITY_MISMATCH');
-  const characterBook = data.character_book;
-  const extensions = data.extensions;
-  if (!isRecord(characterBook) || !isRecord(extensions)) {
-    fail('RELEASE_IDENTITY_MISMATCH');
-  }
-  const worldbooks = characterBook.entries;
-  const regexes = extensions.regex_scripts;
-  if (!Array.isArray(worldbooks) || !Array.isArray(regexes)) {
-    fail('RELEASE_IDENTITY_MISMATCH');
-  }
-  return { worldbooks, regexes } as const;
-}
-
 function locateSource(
   snapshot: LocalSnapshotV1,
   claims: ReadonlyMap<string, InstalledPackageReleaseRecognitionV1['entries'][number]>,
@@ -483,12 +465,13 @@ function locateSource(
   const claim = claims.get(entryId);
   const source = claim?.sources.length === 1 ? claim.sources[0] : undefined;
   if (!source || source.kind !== installedEntrySourceKindV1(kind)) return null;
-  const located = previewerEntrySource(source.kind).locate(
-    snapshot,
-    source.sourceIndex,
-    () => readSourceArrays(snapshot),
-  );
-  return located === null ? null : Object.freeze({ source, ...located });
+  const projection = previewerEntrySource(source.kind).projections(snapshot)[source.sourceIndex];
+  if (!projection) return null;
+  const { contentIdentity, enabled } = projection;
+  const raw = projection.kind === 'script' || contentIdentity.kind === 'tavern-observable'
+    ? tavernCompatibilityRecord(projection)
+    : contentIdentity.value;
+  return isLocalJsonObject(raw) ? Object.freeze({ source, raw, enabled, contentIdentity }) : null;
 }
 
 function createEntryState(

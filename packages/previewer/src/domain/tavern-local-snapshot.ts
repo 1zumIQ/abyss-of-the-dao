@@ -16,6 +16,7 @@ import type {
   LocalCardProjectionV1,
   LocalExternalRegexV1,
   LocalRegexProjectionV1,
+  LocalScriptProjectionV1,
   LocalSnapshotV1,
   LocalWorldbookProjectionV1,
 } from './local-snapshot';
@@ -26,10 +27,13 @@ import {
 } from './local-snapshot';
 import { projectWorkshopTavernObservableToCompatibilityContentV1 } from './tavern-content-compatibility';
 
-/** Only restore/edit needs the lossy card shape of an observed Tavern entry. */
+/** Card-shaped records for restore/edit. Scripts already carry the native Helper body. */
 export function tavernCompatibilityRecord(
-  projection: LocalWorldbookProjectionV1 | LocalRegexProjectionV1,
+  projection: LocalWorldbookProjectionV1 | LocalRegexProjectionV1 | LocalScriptProjectionV1,
 ): LocalJsonObject {
+  if (projection.kind === 'script') {
+    return Object.freeze({ type: 'script', ...projection.contentIdentity.value }) as LocalJsonObject;
+  }
   const { locator, enabled, contentIdentity } = projection;
   if (!locator || enabled === null || contentIdentity.kind !== 'tavern-observable') {
     throw new TypeError('Missing verified Tavern entry projection');
@@ -48,9 +52,7 @@ function compatibilityCard(projection: LocalCardProjectionV1): LocalJsonObject {
       character_book: { entries: projection.worldbooks.map(tavernCompatibilityRecord) },
       extensions: {
         regex_scripts: projection.regexes.map(tavernCompatibilityRecord),
-        tavern_helper: { scripts: projection.scripts.map(({ contentIdentity }) => ({
-          type: 'script', ...contentIdentity.value,
-        })) },
+        tavern_helper: { scripts: projection.scripts.map(tavernCompatibilityRecord) },
       },
     },
   }) as LocalJsonObject;

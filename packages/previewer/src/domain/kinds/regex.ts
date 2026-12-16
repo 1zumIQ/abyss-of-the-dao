@@ -1,4 +1,3 @@
-import { tavernCompatibilityRecord } from '@daoyuan/previewer/domain/tavern-local-snapshot';
 import {
   regexEntrySchemaV1,
   type RegexEntryV1,
@@ -7,7 +6,7 @@ import type { ReleaseDocumentEntry } from '@daoyuan/domain/registry/release-docu
 import type { WorkshopTavernSignedRegexEvidenceV1 } from '@daoyuan/rules/tavern-apply';
 import { projectWorkshopDymodRegexObservableV2 } from '@daoyuan/rules/tavern-projection';
 
-import { isLocalJsonObject, isRecord } from '@daoyuan/previewer/domain/bounded-json';
+import { isRecord } from '@daoyuan/previewer/domain/bounded-json';
 
 import type { PreviewerEntryKind } from './behavior';
 import {
@@ -51,21 +50,7 @@ export const regexPreviewerKind: PreviewerEntryKind<'regex'> = {
   source: {
     kind: 'regex',
     projections: (snapshot) => snapshot.projection.regexes,
-    marker: { records: 'regexes', field: 'scriptName' },
-    locate(snapshot, sourceIndex, cardRecords) {
-      const tavern = snapshot.format === 'workshop-tavern-snapshot';
-      const entries = snapshot.projection.regexes;
-      const projection = tavern ? entries[sourceIndex] : entries.find(candidate => candidate.sourceIndex === sourceIndex);
-      const raw = tavern
-        ? projection && tavernCompatibilityRecord(projection)
-        : cardRecords().regexes[sourceIndex];
-      if (!isLocalJsonObject(raw)) return null;
-      return {
-        raw,
-        enabled: projection?.enabled ?? null,
-        contentIdentity: projection?.contentIdentity ?? null,
-      };
-    },
+    markerField: 'scriptName',
     managed(snapshot, sourceIndex) {
       const source = snapshot.tavern?.regexSources[sourceIndex];
       if (source?.managed === undefined || source.managed === null) return null;

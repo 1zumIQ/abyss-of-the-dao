@@ -175,27 +175,26 @@ function wideFieldOrder(keys: string[], orders: Map<number, FieldOrder>): number
   return indexes;
 }
 
-function orderedFields(keys: string[], fields: string[], orders: Map<number, FieldOrder>): string {
+// Small records sort in place, keeping any pre-serialized fields aligned.
+// Wide records share an index order across equal shapes in this traversal.
+function orderFields(keys: string[], orders: Map<number, FieldOrder>, fields?: string[]): number[] | undefined {
   let first = 1;
   while (first < keys.length && keys[first - 1]! <= keys[first]!) first++;
-  if (first < keys.length) {
-    if (keys.length > 16) {
-      return wideFieldOrder(keys, orders).map(i => fields[i]).join(',');
+  if (first >= keys.length) return undefined;
+  if (keys.length > 16) return wideFieldOrder(keys, orders);
+  for (let i = first; i < keys.length; i++) {
+    const key = keys[i]!;
+    const field = fields?.[i];
+    let j = i;
+    while (j > 0 && keys[j - 1]! > key) {
+      keys[j] = keys[j - 1]!;
+      if (fields) fields[j] = fields[j - 1]!;
+      j--;
     }
-    for (let i = first; i < keys.length; i++) {
-      const key = keys[i]!;
-      const field = fields[i]!;
-      let j = i;
-      while (j > 0 && keys[j - 1]! > key) {
-        keys[j] = keys[j - 1]!;
-        fields[j] = fields[j - 1]!;
-        j--;
-      }
-      keys[j] = key;
-      fields[j] = field;
-    }
+    keys[j] = key;
+    if (fields) fields[j] = field!;
   }
-  return joinMembers(fields);
+  return undefined;
 }
 
 function serializeStrict(input: unknown, state: Traversal, orders: Map<number, FieldOrder>): string {
@@ -230,7 +229,8 @@ function serializeStrict(input: unknown, state: Traversal, orders: Map<number, F
       if (!('value' in descriptor)) rejectNonJsonInput('accessor properties are not JSON values');
       fields[i] = prefix + serializeStrict(descriptor.value, state, orders);
     }
-    json = '{' + orderedFields(keys as string[], fields, orders) + '}';
+    const order = orderFields(keys as string[], orders, fields);
+    json = '{' + (order ? order.map(i => fields[i]).join(',') : joinMembers(fields)) + '}';
   }
   state.active.delete(input);
   return json;
@@ -247,27 +247,12 @@ export function requireCanonicalJson(input: unknown): string {
 
 /** For JSON.parse results and detached schema outputs with the same dense-array/plain-data guarantees. */
 export function canonicalizeParsedJson(input: unknown): string {
-  if (input === null || typeof input !== 'object') return primitiveJson(input);
-  if (Array.isArray(input)) {
-    const items = new Array<string>(input.length);
-    for (let i = 0; i < items.length; i++) items[i] = canonicalizeParsedJson(input[i]);
-    return '[' + joinMembers(items) + ']';
-  }
-  const keys = Object.keys(input);
-  for (let i = 1; i < keys.length; i++) {
-    if (keys[i - 1]! > keys[i]!) {
-      keys.sort();
-      break;
-    }
-  }
-  const record = input as Record<string, unknown>;
-  let fields = '';
-  for (let i = 0; i < keys.length; i++) {
-    const key = keys[i]!;
-    if (i) fields += ',';
-    fields += keyPrefix(key) + canonicalizeParsedJson(record[key]);
-  }
-  return '{' + fields + '}';
+  let result = '';
+  writeParsedChunks(input, chunk => {
+    result += chunk;
+    return true;
+  });
+  return result;
 }
 
 /** Count quotes, escapes and UTF-8 bytes while checking surrogate pairs. */
@@ -358,13 +343,7 @@ function writeParsedChunks(input: unknown, write: (chunk: string) => boolean): b
     }
     const record = value as Record<string, unknown>;
     const keys = Object.keys(record);
-    let order: number[] | undefined;
-    for (let i = 1; i < keys.length; i++) {
-      if (keys[i - 1]! <= keys[i]!) continue;
-      if (keys.length > 16) order = wideFieldOrder(keys, orders);
-      else keys.sort();
-      break;
-    }
+    const order = orderFields(keys, orders);
     if (!append('{')) return false;
     for (let i = 0; i < keys.length; i++) {
       const key = keys[order ? order[i]! : i]!;

@@ -1098,7 +1098,7 @@ export function createLocalPreviewGraphViewModelV1(
   }
 
   const registryLookup = input.registryIndex
-    ? pinnedRegistryLookupV1(input.registryIndex)
+    ? pinnedRegistryLookupV1(input.registryIndex.current)
     : null;
   const nodes = input.diff.nodes
     .filter((diff) => visibleNodeIds.has(localPreviewViewModelNodeId(diff.kind, diff.id)))
