@@ -96,9 +96,13 @@ export const readVerifiedMaterializedReleaseDocument = Effect.fn(
   rawPackageId: string,
   rawVersion: string,
   fetchBytes: MaterializedReleaseDocumentByteFetcher,
+  admission: 'listed' | 'available' = 'listed',
 ): Effect.fn.Return<VerifiedMaterializedReleaseDocumentV1, unknown> {
   const workshopPackage = requireVisiblePackage(snapshot, rawPackageId);
   const release = requireRelease(workshopPackage, rawVersion);
+  if (admission === 'available' && release.availability !== 'available') {
+    throw registryNotFound('RELEASE_NOT_FOUND');
+  }
   const verified = yield* Effect.suspend(() => {
     const documentUrl = resolveImmutableContentUrl(
       snapshot.descriptor.contentBaseUrl,
@@ -132,6 +136,7 @@ export function loadVerifiedMaterializedReleaseDocument(
   rawPackageId: string,
   rawVersion: string,
   fetchBytes: MaterializedReleaseDocumentByteFetcher,
+  admission: 'listed' | 'available' = 'listed',
 ): Promise<VerifiedMaterializedReleaseDocumentV1> {
-  return runServerEffect(readVerifiedMaterializedReleaseDocument(snapshot, rawPackageId, rawVersion, fetchBytes));
+  return runServerEffect(readVerifiedMaterializedReleaseDocument(snapshot, rawPackageId, rawVersion, fetchBytes, admission));
 }

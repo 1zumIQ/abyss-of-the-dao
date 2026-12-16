@@ -27,7 +27,7 @@ import { prepareWikiReleaseImages } from '@daoyuan/wiki-authoring/server/release
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 
 import { withWorkshopDb } from '@/platform/database';
-import { loadWorkshopAvailableReleaseDocument } from '@/platform/registry/materialized-runtime';
+import { readWorkshopReleaseDocument } from '@/platform/registry/materialized-runtime';
 
 import { createWorkshopBlobPlatform } from './blob';
 import { deriveReleaseImageOg } from './release-image-og';
@@ -65,12 +65,12 @@ export function createWorkshopWikiGenerationLaneRuntime(
   return Object.freeze({
     readSettings: () => agent.readGenerationSettings(),
     credentialAvailable: (provider) => agentCredentialAvailable(env, WIKI_AGENT_MODEL_ACCESS, provider),
-    loadRelease: (release) => runPromise(portStep(() => loadWorkshopAvailableReleaseDocument(release)).pipe(
+    loadRelease: (release) => runPromise(readWorkshopReleaseDocument(release, 'available').pipe(
       Effect.map((loaded) => loaded?.document ?? null),
     )),
     readReferenceIndex: (revision) => readWikiSdkReferenceIndex(env.WORKSHOP_PRIVATE_OBJECTS, revision),
     prepareImages: (release, entryIds) => runPromise(Effect.gen(function* () {
-      const loaded = yield* portStep(() => loadWorkshopAvailableReleaseDocument(release));
+      const loaded = yield* readWorkshopReleaseDocument(release, 'available');
       if (loaded === null) return null;
       const preparation = yield* portStep(() => prepareWikiReleaseImages({
         contentBaseUrl: loaded.contentBaseUrl,
