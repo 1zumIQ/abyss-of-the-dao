@@ -345,6 +345,7 @@ export class WorkshopTavernController {
   #activeApplyMutating = false;
   #activeImportWait?: ImportWait;
   readonly #closedSignal = new AbortController();
+  #dismissedResultId: string | null = null;
   #pendingSessionInvalidation: SessionInvalidationReason | null = null;
   /**
    * The latest mutation's terminal. A verified snapshot can be replayed until
@@ -385,6 +386,14 @@ export class WorkshopTavernController {
     this.#reporter = options.reporter ?? workshopTavernFailureReporter;
     this.#runner = options.runner ?? (options.timers === undefined ? liveRunner : runnerOnTimers(options.timers));
     this.#timers = options.timers ?? (options.runner === undefined ? undefined : runnerTimers(options.runner));
+  }
+
+  /** A user dismissal ends the import wait but still owes the verified chat its repaint. */
+  onModalDismissed(): void {
+    const last = this.#lastOutcome;
+    if (!this.#closed && last?.outcome.kind === 'result' && last.outcome.encode === null) {
+      this.#dismissedResultId = last.actionId;
+    }
   }
 
   invalidate(): void {
@@ -1521,11 +1530,12 @@ export class WorkshopTavernController {
     return this.#runDetached(
       'post-apply chat reload',
       actionId,
-      (this.#activeImportWait?.(this.#closedSignal.signal) ?? Effect.void).pipe(Effect.andThen(() =>
-        !this.#closed && this.#chatChanges === chatChanges && this.#lastOutcome?.actionId === actionId
+      (this.#activeImportWait?.(this.#closedSignal.signal) ?? Effect.void).pipe(Effect.andThen(() => {
+        const current = this.#closed ? this.#dismissedResultId : this.#lastOutcome?.actionId;
+        return current === actionId && this.#chatChanges === chatChanges
           ? reloadChat.call(this.#adapter, characterId)
-          : Effect.void,
-      )),
+          : Effect.void;
+      })),
     );
   }
 

@@ -765,6 +765,7 @@ function terminateSession(state: HostState, reason: 'closed' | 'reloaded'): void
 
 function closeModal(state: HostState): void {
   if (!state.modal || !state.dismissible) return;
+  if (state.active?.recovery === null) state.active.attempt?.controller.onModalDismissed();
   // An acknowledged failure may be hidden while its host call still settles.
   // Keep that session and writer alive; reopening cannot start a second one.
   if (state.mutation === null) terminateSession(state, 'closed');

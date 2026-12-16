@@ -2909,6 +2909,32 @@ describe('Workshop Tavern controller', () => {
       await vi.waitFor(() => expect(harness.adapter.chatReloads).toEqual([harness.adapter.state.characterId]));
     });
 
+    it.each(['dismiss', 'switch chat', 'invalidate'] as const)(
+      'settles the acknowledged Regex refresh on %s before import finishes',
+      async (ending) => {
+        const harness = createHarness();
+        const { controller, adapter } = harness;
+        const snapshot = await capture(harness);
+        const prepared = await prepare(harness, managedRegexPlan(snapshot.snapshotId, [0, 1]));
+        const message = applyPreparedMessage(prepared.previewId, 'action_close_import_01');
+        const finished = deferred();
+        await controller.handle(message, event => harness.emitted.push(event), signal => Effect.withFiber(fiber => {
+          // Wait for the detached refresh to finish even when it should skip repainting.
+          fiber.addObserver(() => finished.resolve());
+          return Effect.callback<void>(resume => {
+            signal.addEventListener('abort', () => resume(Effect.void), { once: true });
+          });
+        }));
+        controller.acknowledgeResult(message.actionId);
+        expect(adapter.chatReloads).toEqual([]);
+        if (ending === 'switch chat') await controller.handleCharacterChange(() => undefined);
+        if (ending !== 'invalidate') controller.onModalDismissed();
+        controller.invalidate();
+        await finished.promise;
+        expect(adapter.chatReloads).toEqual(ending === 'dismiss' ? [adapter.state.characterId] : []);
+      },
+    );
+
     it('does not reload a chat the user changed to during the apply', async () => {
       const harness = createHarness();
       const snapshot = await capture(harness);
