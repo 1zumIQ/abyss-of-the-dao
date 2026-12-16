@@ -36,13 +36,15 @@ function initialStateMatchesAuthority(
 
 /**
  * Each session gets its own list state. The data provider rotates its cache scope with the session, but
- * SWR would keep showing the previous key's page while the new scope loads: remounting drops it.
+ * SWR would keep showing the previous key's page while the new scope loads: remounting drops it. Until
+ * the browser confirms a session the server-rendered one stands in, so confirming it keeps the list and
+ * any search being typed.
  */
 export function AuthoringDashboardData({
   initial,
 }: Readonly<{ initial: AuthoringDashboardInitialState }>) {
   const { snapshot } = useWorkshopBrowserAuth();
-  return <SessionAuthoringDashboard key={snapshot.session?.sessionKey ?? ''} initial={initial} />;
+  return <SessionAuthoringDashboard key={snapshot.session?.sessionKey ?? initial.sessionKey ?? ''} initial={initial} />;
 }
 
 function SessionAuthoringDashboard({

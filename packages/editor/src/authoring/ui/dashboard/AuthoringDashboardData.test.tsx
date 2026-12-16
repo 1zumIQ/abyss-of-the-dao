@@ -230,6 +230,21 @@ describe('Dashboard query changes with the real SWR cache', () => {
     expect(await screen.findByRole('heading', { name: 'other-session: My refreshed MOD' })).toBeInTheDocument();
   });
 
+  it('keeps a search being typed when the browser confirms the server-rendered session', async () => {
+    auth.snapshot = { ...sessionSnapshot(sessionKey), status: 'loading', session: undefined };
+    mount(ssrMine);
+    const search = await screen.findByRole('searchbox', { name: t('authoringdashboard.searchWorks') });
+    search.focus();
+    fireEvent.change(search, { target: { value: 'snow' } });
+
+    auth.signInAs(sessionKey);
+
+    const confirmed = screen.getByRole('searchbox', { name: t('authoringdashboard.searchWorks') });
+    expect(confirmed).toHaveValue('snow');
+    expect(confirmed).toHaveFocus();
+    await waitFor(() => expect(server.reads).toContainEqual(expect.objectContaining({ query: 'snow' })));
+  });
+
   it('reads equivalent searches once', async () => {
     mount(ssrMine, { searchParams: '?query=%20Cafe%CC%81' });
     await screen.findByRole('heading', { name: 'My refreshed MOD' });
