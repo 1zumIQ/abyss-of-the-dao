@@ -56,6 +56,7 @@ type WorkshopPrivateArtifactFetch = (
 export type WorkshopPrivateArtifactClient = Readonly<{
   download(input: Readonly<{
     release: WorkshopTavernReleaseIdentityV1;
+    /** The caller gives this download exclusive ownership through transfer to Tavern. */
     releaseDocumentBytes: Uint8Array;
     signal?: AbortSignal;
   }>): Promise<WorkshopTavernArtifactTransferV1>;
@@ -211,9 +212,8 @@ function readBoundedBytes(
   maximumBytes: number,
   signal: AbortSignal,
   stage: 'capability' | 'artifact',
-  exactBytes?: number,
 ): Effect.Effect<Uint8Array, unknown> {
-  return Effect.suspend(() => readBoundedBody(response, maximumBytes, signal, stage, exactBytes));
+  return Effect.suspend(() => readBoundedBody(response, maximumBytes, signal, stage));
 }
 
 function readBoundedBody(
@@ -221,8 +221,9 @@ function readBoundedBody(
   maximumBytes: number,
   signal: AbortSignal,
   stage: 'capability' | 'artifact',
-  exactBytes?: number,
 ): Effect.Effect<Uint8Array, unknown> {
+  // Artifact size is pinned by the release. Capabilities have a small fixed budget.
+  const exactBytes = stage === 'artifact' ? maximumBytes : undefined;
   let declaredBytes: number | undefined;
   const byteLengthFailure = (receivedBytes?: number): WorkshopPrivateArtifactReadError => (
     new WorkshopPrivateArtifactReadError('verification-failed', stage, {
@@ -266,7 +267,7 @@ function readBoundedBody(
   }
   const reader = response.body?.getReader();
   if (!reader) return Effect.fail(byteLengthFailure(0));
-  const chunks: Uint8Array[] = [];
+  const bytes = new Uint8Array(maximumBytes);
   let length = 0;
   return Effect.gen(function* () {
     while (true) {
@@ -280,7 +281,7 @@ function readBoundedBody(
       if (length > maximumBytes) {
         return yield* Effect.fail(byteLengthFailure(length));
       }
-      chunks.push(Uint8Array.from(result.value));
+      bytes.set(result.value, length - result.value.byteLength);
     }
   }).pipe(
     Effect.catchDefect(Effect.fail),
@@ -302,13 +303,7 @@ function readBoundedBody(
       if (exactBytes !== undefined && length !== exactBytes) {
         return Effect.fail(byteLengthFailure(length));
       }
-      const bytes = new Uint8Array(length);
-      let offset = 0;
-      for (const chunk of chunks) {
-        bytes.set(chunk, offset);
-        offset += chunk.byteLength;
-      }
-      return Effect.succeed(bytes);
+      return Effect.succeed(length === maximumBytes ? bytes : bytes.subarray(0, length));
     }),
   );
 }
@@ -384,7 +379,13 @@ export function createWorkshopPrivateArtifactClient(options: Readonly<{
         ) {
           return yield* Effect.fail(new WorkshopPrivateArtifactReadError('verification-failed', 'verification', { detail: 'byte-length' }));
         }
-        if ((yield* sha256(rawInput.releaseDocumentBytes, signal)) !== release.releaseDocumentSha256) {
+        // Transfer detaches the entire backing buffer. Isolate borrowed subviews before hashing.
+        const document = rawInput.releaseDocumentBytes;
+        const releaseDocumentBytes = document.buffer instanceof ArrayBuffer
+          && document.byteLength === document.buffer.byteLength
+          ? document
+          : Uint8Array.from(document);
+        if ((yield* sha256(releaseDocumentBytes, signal)) !== release.releaseDocumentSha256) {
           return yield* Effect.fail(new WorkshopPrivateArtifactReadError('verification-failed', 'verification', { detail: 'digest' }));
         }
         const canonicalUrl = new URL(
@@ -487,7 +488,6 @@ export function createWorkshopPrivateArtifactClient(options: Readonly<{
           release.artifact.byteLength,
           signal,
           'artifact',
-          release.artifact.byteLength,
         );
         if ((yield* sha256(artifactBytes, signal)) !== release.artifact.sha256) {
           return yield* Effect.fail(new WorkshopPrivateArtifactReadError('verification-failed', 'verification', { detail: 'digest' }));
@@ -495,9 +495,7 @@ export function createWorkshopPrivateArtifactClient(options: Readonly<{
         throwIfAborted(signal);
         return workshopTavernArtifactTransferSchemaV1.parse({
           release,
-          releaseDocumentBytes: Uint8Array.from(
-            rawInput.releaseDocumentBytes,
-          ),
+          releaseDocumentBytes,
           artifactBytes,
         });
       }).pipe(

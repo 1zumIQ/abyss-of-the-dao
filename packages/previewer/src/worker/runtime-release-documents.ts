@@ -7,6 +7,7 @@ import type { LocalSnapshotV1 } from '@daoyuan/previewer/domain/local-snapshot';
 import {
   composeHydratedReleaseDocumentEvidenceV1,
   hydrateExactReleaseDocumentClosureV1,
+  hydratedReleaseLookup,
   type HydratedReleaseDocumentClosureV1,
 } from '@daoyuan/previewer/domain/release-document-closure';
 
@@ -115,15 +116,15 @@ function releaseKey({ packageId, version }: ReleaseSelection): string {
 function verifiedReleaseKeys(
   closure: HydratedReleaseDocumentClosureV1 | null,
   registry: WorkshopPreviewRegistryState,
-): ReadonlySet<string> {
+) {
   if (
     closure === null
     || closure.registryIndexIdentity.sha256 !== registry.index.identity.sha256
     || closure.registryIndexIdentity.byteLength !== registry.index.identity.byteLength
   ) {
-    return new Set();
+    return hydratedReleaseLookup(null);
   }
-  return new Set(closure.releases.map(releaseKey));
+  return hydratedReleaseLookup(closure);
 }
 
 /**
@@ -251,7 +252,7 @@ export async function hydratePendingReleaseDocuments<Proposal>(
   pending: PendingReleaseDocumentHydration<Proposal>,
   documents: Parameters<typeof hydrateExactReleaseDocumentClosureV1>[0]['documents'],
 ): Promise<HydratedReleaseDocumentClosureV1> {
-  const reused = new Set(pending.reused?.releases.map(releaseKey));
+  const reused = hydratedReleaseLookup(pending.reused);
   const closure = await hydrateReleaseDocumentLayers({
     index: pending.registry.index,
     selections: pending.selections.filter((selection) => (

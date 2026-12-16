@@ -29,6 +29,7 @@ import {
 } from '@daoyuan/previewer/domain/proposal';
 import {
   hydratedReleaseDocumentClosuresEquivalentV1,
+  hydratedReleaseLookup,
   type HydratedReleaseDocumentClosureV1,
 } from '@daoyuan/previewer/domain/release-document-closure';
 
@@ -377,9 +378,7 @@ function releaseDefaultsForClosure(
       reason: 'resolution-incomplete',
     };
   }
-  const documents = new Map(closure.releases.map((release) => (
-    [localPreviewPackageContentKeyV1(release.packageId, release.version), release] as const
-  )));
+  const documents = hydratedReleaseLookup(closure);
   const releases = selections.map((selection) => {
     const release = documents.get(localPreviewPackageContentKeyV1(
       selection.packageId,
@@ -450,9 +449,7 @@ export function commitWorkshopPreviewProposalAction(
     session,
   );
   if (pending.mutation.kind === 'intents') {
-    for (const { packageId, intent } of pending.mutation.intents) {
-      target.packageIntents.commit(packageId, intent);
-    }
+    target.packageIntents.commitBatch(pending.mutation.intents);
   }
   addWorkshopPreviewPhysicalPackageContent(target.packageContent, {
     snapshot: session.snapshot,

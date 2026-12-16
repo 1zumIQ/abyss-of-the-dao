@@ -701,7 +701,7 @@ export class WorkshopTavernApplyController<
         const preview = yield* settleBeforeTavernPreparationAbort(
           bridge.prepareApply(
             preparation.plan,
-            preparation.registrySnapshot,
+            preparation.copyRegistrySnapshot,
             artifacts,
           ),
           signal,

@@ -3,7 +3,7 @@ import {
   runRuleset,
   type Ruleset,
 } from '@daoyuan/rule-engine/engine';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { assertStrictJson } from '@daoyuan/schema/canonical-json';
 
 import { CryptoOperationError } from '@daoyuan/crypto/errors';
 
@@ -155,7 +155,7 @@ const verifyArtifact = Effect.fn('rules.verify-artifact')(function* (
 });
 
 function parsePublicKeyRegistry(input: unknown): WorkshopDymodPublicKeyRegistryEnvelopeV1 {
-  requireCanonicalJson(input);
+  assertStrictJson(input);
   return workshopDymodPublicKeyRegistryEnvelopeSchemaV1.parse(input);
 }
 
@@ -207,73 +207,80 @@ export function createWorkshopDymodTransportVerifier(
   options: WorkshopDymodTransportVerifierOptions = {},
 ): WorkshopDymodTransportVerifier {
   const now = options.now ?? Date.now;
-  return Object.freeze({
-    verify(rawInput) {
-      let stage: WorkshopDymodVerificationStage = 'registry-snapshot';
-      return runPromise(Effect.gen(function* () {
-        const plan = workshopTavernApplyPlanSchemaV2.parse(rawInput.plan);
-        const registrySnapshot =
-          workshopTavernRegistrySnapshotTransferSchemaV1.parse(
-            rawInput.registrySnapshot,
-          );
-        const registry = parsePublicKeyRegistry(publicKeyRegistryInput);
-        const descriptor = decodeCanonicalJson(
-          registrySnapshot.descriptorBytes,
-          registrySnapshotDescriptorWireSchemaV1,
-          stage,
-        );
-        yield* requireRules(registryDescriptorRuleset, {
-          descriptor,
-          registry,
-          plan,
-          transfer: registrySnapshot,
-          observedAtEpochMilliseconds: now(),
-        }, stage);
-        const index = decodeRegistryIndex(registrySnapshot.indexBytes);
-        yield* requireRules(registryIndexRuleset, index, stage);
-        const packages = decodeRegistryPackages(index);
-        const memberships = indexMemberships(packages);
-        yield* requireRules(registryMembershipRuleset, {
-          packages,
-          memberships,
-          evidence: plan.evidence,
-        }, stage);
-        const verifiedRegistry = createVerifiedRegistrySnapshot(
-          descriptor,
-          plan.evidence,
-          memberships,
-        );
+  type Input = Parameters<WorkshopDymodTransportVerifier['verify']>[0];
+  const verify = (
+    readProof: () => Pick<Input, 'plan' | 'registrySnapshot'>,
+    readArtifacts: () => Input['artifacts'],
+  ) => Effect.suspend(() => {
+    let stage: WorkshopDymodVerificationStage = 'registry-snapshot';
+    return Effect.gen(function* () {
+      const { plan, registrySnapshot } = readProof();
+      const registry = parsePublicKeyRegistry(publicKeyRegistryInput);
+      const descriptor = decodeCanonicalJson(
+        registrySnapshot.descriptorBytes,
+        registrySnapshotDescriptorWireSchemaV1,
+        stage,
+      );
+      yield* requireRules(registryDescriptorRuleset, {
+        descriptor,
+        registry,
+        plan,
+        transfer: registrySnapshot,
+        observedAtEpochMilliseconds: now(),
+      }, stage);
+      const index = decodeRegistryIndex(registrySnapshot.indexBytes);
+      yield* requireRules(registryIndexRuleset, index, stage);
+      const packages = decodeRegistryPackages(index);
+      const memberships = indexMemberships(packages);
+      yield* requireRules(registryMembershipRuleset, {
+        packages,
+        memberships,
+        evidence: plan.evidence,
+      }, stage);
+      const verifiedRegistry = createVerifiedRegistrySnapshot(
+        descriptor,
+        plan.evidence,
+        memberships,
+      );
 
-        // This boundary also applies when preservation/removal needs no artifact.
-        stage = 'artifacts';
-        const artifacts = workshopTavernArtifactTransfersSchemaV1.parse(
-          rawInput.artifacts,
-        );
-        const selections = createPlanSelections(plan);
-        yield* requireRules(transferSelectionRuleset, {
-          plan,
-          selections,
-          memberships: verifiedRegistry.memberships,
-          artifacts,
-        });
-        const materials: WorkshopDymodVerifiedReleaseMaterial[] = [];
-        for (const artifact of artifacts) {
-          const key = releaseKey(artifact.release);
-          materials.push(yield* verifyArtifact(
-            selections.get(key)!,
-            verifiedRegistry.memberships.get(key)!,
-            artifact,
-            registry,
-          ));
-        }
-        return Object.freeze({
-          registry: verifiedRegistry.authority,
-          materials: Object.freeze(materials),
-        });
-      }).pipe(
-        Effect.catchDefect(Effect.fail),
-        Effect.mapError((error) => verificationFailure(error, stage)),
-      ));
+      // This boundary also applies when preservation/removal needs no artifact.
+      stage = 'artifacts';
+      const artifacts = readArtifacts();
+      const selections = createPlanSelections(plan);
+      yield* requireRules(transferSelectionRuleset, {
+        plan,
+        selections,
+        memberships: verifiedRegistry.memberships,
+        artifacts,
+      });
+      const materials: WorkshopDymodVerifiedReleaseMaterial[] = [];
+      for (const artifact of artifacts) {
+        const key = releaseKey(artifact.release);
+        materials.push(yield* verifyArtifact(
+          selections.get(key)!,
+          verifiedRegistry.memberships.get(key)!,
+          artifact,
+          registry,
+        ));
+      }
+      return Object.freeze({
+        registry: verifiedRegistry.authority,
+        materials: Object.freeze(materials),
+      });
+    }).pipe(
+      Effect.catchDefect(Effect.fail),
+      Effect.mapError((error) => verificationFailure(error, stage)),
+    );
+  });
+  return Object.freeze({
+    verify(input) {
+      return runPromise(verify(() => ({
+        plan: workshopTavernApplyPlanSchemaV2.parse(input.plan),
+        registrySnapshot: workshopTavernRegistrySnapshotTransferSchemaV1.parse(input.registrySnapshot),
+      }), () => workshopTavernArtifactTransfersSchemaV1.parse(input.artifacts)));
+    },
+    verifyDecoded(input) {
+      return verify(() => input, () => input.artifacts);
     },
   });
 }
