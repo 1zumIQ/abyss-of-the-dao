@@ -151,6 +151,27 @@ function createReleaseKey(packageId: string, version: string): string {
   return `${packageId}\u0000${version}`;
 }
 
+const releaseIndexes = new WeakMap<
+  HydratedReleaseDocumentClosureV1,
+  ReadonlyMap<string, HydratedReleaseDocumentV1>
+>();
+const emptyIndex: ReadonlyMap<string, HydratedReleaseDocumentV1> = new Map();
+
+/** Immutable closures follow the proposal through checkpoint restore and undo. */
+export function hydratedReleaseLookup(
+  closure: HydratedReleaseDocumentClosureV1 | null,
+): ReadonlyMap<string, HydratedReleaseDocumentV1> {
+  if (!closure) return emptyIndex;
+  let index = releaseIndexes.get(closure);
+  if (!index) {
+    index = new Map(closure.releases.map((release) => [
+      createReleaseKey(release.packageId, release.version), release,
+    ]));
+    releaseIndexes.set(closure, index);
+  }
+  return index;
+}
+
 function resolveSelections(
   index: RegistryIndex,
   selections: readonly ExactPackageReleaseSelectionV1[],
