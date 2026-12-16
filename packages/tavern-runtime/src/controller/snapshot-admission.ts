@@ -1,7 +1,7 @@
 import {
   WorkshopTavernSnapshotLimitError,
   countWorkshopTavernSnapshotRecords,
-  encodeWorkshopTavernSnapshotBytes,
+  encodeWorkshopTavernSnapshot,
   measureWorkshopTavernSnapshotBytes,
   type WorkshopTavernFailureDiagnostic,
   type WorkshopTavernSnapshotV4,
@@ -30,9 +30,9 @@ function withSnapshotDiagnostic<Result>(
   }
 }
 
-/** Encode an admitted snapshot at the point where it will be sent. */
-export function encodeAdmittedWorkshopTavernSnapshot(snapshot: WorkshopTavernSnapshotV4): Uint8Array {
-  return withSnapshotDiagnostic('snapshot-encoding', () => encodeWorkshopTavernSnapshotBytes(snapshot));
+/** Keep the validated projection for replay, never the transferred buffer. */
+export function encodeAdmittedWorkshopTavernSnapshot(snapshot: WorkshopTavernSnapshotV4) {
+  return withSnapshotDiagnostic('snapshot-encoding', () => encodeWorkshopTavernSnapshot(snapshot));
 }
 
 /** Admit the projected snapshot without allocating wire bytes. */

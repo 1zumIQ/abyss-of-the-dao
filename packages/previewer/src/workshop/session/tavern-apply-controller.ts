@@ -1,5 +1,6 @@
 import {
   isWorkshopTavernApplyPhaseDismissible,
+  workshopTavernImportSettledCodec,
   type WorkshopTavernArtifactTransferV1,
 } from '@daoyuan/domain/tavern';
 import pMap from 'p-map';
@@ -798,6 +799,8 @@ export class WorkshopTavernApplyController<
         preview: prepared.preview,
         state: null,
       }));
+      // The terminal ACK must remain immediate, independently of Worker import.
+      const completion = new MessageChannel();
       return Effect.gen({ self: this }, function* () {
         const bridgeState = bridge.getSnapshot();
         const applied = yield* Effect.result(Effect.gen({ self: this }, function* () {
@@ -839,6 +842,7 @@ export class WorkshopTavernApplyController<
               // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- a stale apply fails its currency check here and must not publish progress into a new UI lifetime
               } catch {}
             },
+            completion.port2,
           ));
         }).pipe(Effect.catchDefect(Effect.fail)));
         if (Result.isFailure(applied)) {
@@ -897,6 +901,10 @@ export class WorkshopTavernApplyController<
       }).pipe(
         // An unexpected defect still releases the active bridge below.
         Effect.ensuring(Effect.sync(() => {
+          completion.port1.postMessage(workshopTavernImportSettledCodec.encode({ type: 'import-settled' }));
+          // The host owns port2 after transfer. Closing its detached handle
+          // here can discard the queued completion in WebKit.
+          completion.port1.close();
           if (this.#activeBridge === bridge) {
             this.#activeBridge = null;
           }

@@ -100,6 +100,7 @@ function visitMembers(
   state: Traversal,
   visit: (key: string, value: unknown) => void,
   inspectKey: (key: string) => void = checkKey,
+  canonicalOrder = false,
 ): number {
   if (state.active.has(input)) rejectNonJsonInput('circular references are not JSON values');
   state.active.add(input);
@@ -115,6 +116,9 @@ function visitMembers(
   if (array) {
     if (keys.some((key) => typeof key === 'symbol')) rejectNonJsonInput('symbol-keyed properties are not JSON values');
     if (keys.length !== length + 1) rejectNonJsonInput('sparse arrays and custom array properties are not JSON values');
+  } else if (canonicalOrder) {
+    if (keys.some(key => typeof key === 'symbol')) rejectNonJsonInput('symbol-keyed properties are not JSON values');
+    keys.sort();
   }
   for (let i = 0; i < length; i++) {
     const key = array ? String(i) : keys[i];
@@ -316,6 +320,74 @@ export function assertStrictJson(input: unknown): void {
 /** The UTF-8 length of the RFC 8785 serialization without building it. */
 export function canonicalJsonByteLength(input: unknown): number {
   return measure(input, traversal(), new WeakMap(), true);
+}
+
+// Bound both the escaped text of a single large field and the accumulation
+// of small tokens. JSON string escaping is independent across scalar boundaries.
+const chunkSize = 16 * 1024;
+function writeCanonicalChunks(input: unknown, write: (chunk: string) => void): void {
+  const state = traversal();
+  let buffer = '';
+  function append(token: string): void {
+    buffer += token;
+    if (buffer.length >= chunkSize) {
+      write(buffer);
+      buffer = '';
+    }
+  }
+  function visit(value: unknown): void {
+    if (typeof value === 'string' && value.length > chunkSize) {
+      assertPrimitive(value);
+      append('"');
+      for (let start = 0; start < value.length;) {
+        let end = Math.min(start + chunkSize, value.length);
+        const last = value.charCodeAt(end - 1);
+        if (last >= 0xd800 && last <= 0xdbff) end--;
+        append(JSON.stringify(value.slice(start, end)).slice(1, -1));
+        start = end;
+      }
+      append('"');
+    } else if (value === null || typeof value !== 'object') {
+      append(primitiveJson(value));
+    } else {
+      const array = Array.isArray(value);
+      append(array ? '[' : '{');
+      let first = true;
+      visitMembers(value, state, (key, item) => {
+        if (!first) append(',');
+        first = false;
+        if (!array) append(keyPrefix(key));
+        visit(item);
+      }, checkKey, true);
+      append(array ? ']' : '}');
+    }
+  }
+  visit(input);
+  if (buffer) write(buffer);
+}
+
+const encoder = new TextEncoder();
+
+/** Fill an exactly measured destination without materializing the full JSON string. */
+export function writeCanonicalJsonBytes(input: unknown, bytes: Uint8Array): void {
+  let offset = 0;
+  writeCanonicalChunks(input, chunk => {
+    const { read, written } = encoder.encodeInto(chunk, bytes.subarray(offset));
+    if (read !== chunk.length) throw new RangeError('Canonical JSON exceeds its measured length');
+    offset += written;
+  });
+  if (offset !== bytes.length) throw new RangeError('Canonical JSON length changed');
+}
+
+/** Compare canonical text exactly, including key order, escapes and trailing data. */
+export function matchesCanonicalJsonText(input: unknown, text: string): boolean {
+  let offset = 0;
+  let matches = true;
+  writeCanonicalChunks(input, chunk => {
+    matches &&= text.startsWith(chunk, offset);
+    offset += chunk.length;
+  });
+  return matches && offset === text.length;
 }
 
 function compareValidatedLeft(

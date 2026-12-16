@@ -22,6 +22,7 @@ import {
   workshopTavernStartupFailureCodec,
   type WorkshopTavernStartupFailureReason,
   workshopTavernFrameMessageCodec,
+  workshopTavernImportSettledCodec,
   workshopTavernHostMessageCodec,
   type WorkshopTavernHostMessage,
 } from '@daoyuan/domain/tavern';
@@ -192,7 +193,7 @@ type MutationLatch = Readonly<{
   session: ActiveSession;
   bridge: unknown;
   actionId: string;
-  terminal: ApplyTerminal | null;
+  terminal: (() => ApplyTerminal) | null;
   acknowledged: boolean;
   contentSeeded: boolean;
 }>;
@@ -953,13 +954,32 @@ function ensureLifecycleListener(state: HostState): void {
 
 type ApplyStateUpdate = 'none' | 'mutation-terminal';
 
-function preserveApplyTerminal(message: ApplyTerminal): ApplyTerminal {
-  return message.type === 'result'
-    ? Object.freeze({
-        ...message,
-        snapshotBytes: Uint8Array.from(message.snapshotBytes),
-      })
-    : Object.freeze({ ...message });
+/** Only a Regex refresh takes ownership of the optional, per-apply port. */
+function importCompletion(port?: MessagePort) {
+  let claimed = false;
+  return {
+    claim(): Effect.Effect<void> {
+      if (!port) return Effect.void;
+      claimed = true;
+      return Effect.callback<void>((resume) => {
+        port.onmessage = (notice: MessageEvent<unknown>) => {
+          if (workshopTavernImportSettledCodec.safeDecode(notice.data).success) resume(Effect.void);
+        };
+      }).pipe(
+        // A vanished frame must not leave a detached listener alive indefinitely.
+        Effect.timeoutOrElse({ duration: '30 seconds', orElse: () => Effect.void }),
+        Effect.ensuring(Effect.sync(() => port.close())),
+      );
+    },
+    closeUnused() { if (!claimed) port?.close(); },
+  };
+}
+
+function preserveApplyTerminal(message: ApplyTerminal, encodeSnapshot?: () => Uint8Array): () => ApplyTerminal {
+  if (message.type !== 'result') return () => message;
+  if (!encodeSnapshot) throw new TypeError('Missing snapshot replay source');
+  const { snapshotBytes: _bytes, ...metadata } = message;
+  return () => ({ ...metadata, snapshotBytes: encodeSnapshot() });
 }
 
 function enterSessionRecovery(
@@ -1354,6 +1374,7 @@ function updateApplyState(
   state: HostState,
   session: ActiveSession,
   message: WorkshopTavernHostMessage,
+  encodeSnapshot?: () => Uint8Array,
 ): ApplyStateUpdate {
   const modal = state.modal;
   if (message.type === 'apply-state') {
@@ -1408,7 +1429,7 @@ function updateApplyState(
       if (mutation.terminal === null) {
         state.mutation = Object.freeze({
           ...mutation,
-          terminal: preserveApplyTerminal(message),
+          terminal: preserveApplyTerminal(message, encodeSnapshot),
         });
         if (message.type === 'failure' && message.diagnostic?.stage === 'apply-write'
           && message.diagnostic.reason === 'host-operation-timeout') {
@@ -1508,13 +1529,8 @@ function postPreservedTerminal(
   ) {
     return false;
   }
-  const outbound: ApplyTerminal = terminal.type === 'result'
-    ? {
-        ...terminal,
-        snapshotBytes: Uint8Array.from(terminal.snapshotBytes),
-      }
-    : { ...terminal };
   try {
+    const outbound = terminal();
     const encoded = workshopTavernHostMessageCodec.encode(outbound);
     const transfer = outbound.type === 'result'
       && outbound.snapshotBytes.buffer instanceof ArrayBuffer
@@ -1865,7 +1881,7 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
   session.attempt = attempt;
   session.phase = 'offer-sent';
 
-  const postControllerMessage = (message: WorkshopTavernHostMessage): void => {
+  const postControllerMessage = (message: WorkshopTavernHostMessage, encodeSnapshot?: () => Uint8Array): void => {
     if (
       state.active !== session
       || session.attempt !== attempt
@@ -1882,7 +1898,7 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
       ) {
         return;
       }
-      const update = updateApplyState(state, session, message);
+      const update = updateApplyState(state, session, message, encodeSnapshot);
       if (update === 'mutation-terminal') {
         scheduleTerminalReplay(state, session, 0);
       }
@@ -1915,7 +1931,7 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
 
     const update = message.type === 'ready'
       ? 'none'
-      : updateApplyState(state, session, message);
+      : updateApplyState(state, session, message, encodeSnapshot);
     if (state.active !== session || session.attempt !== attempt) return;
     try {
       const encoded = workshopTavernHostMessageCodec.encode(message);
@@ -2036,7 +2052,11 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
       );
       return;
     }
-    fork(hostCall(() => controller.handle(message, postControllerMessage)), {
+    const port = message.type === 'apply-prepared' ? event.ports?.[0] : undefined;
+    const wait = importCompletion(port);
+    fork(hostCall(() => controller.handle(message, postControllerMessage, wait.claim)).pipe(
+      Effect.ensuring(Effect.sync(wait.closeUnused)),
+    ), {
       runner: state.runner,
       onFailure: (report) => { failConnection(state, session, 'message handling', report.primary?.error); },
     });
