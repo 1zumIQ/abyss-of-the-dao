@@ -23,7 +23,7 @@ import {
   type LocalPreviewPackageContentStateV1,
 } from '@daoyuan/previewer/domain/package-release-content';
 import type { LocalPreviewProposalStateV1 } from '@daoyuan/previewer/domain/proposal';
-import type { HydratedReleaseDocumentClosureV1 } from '@daoyuan/previewer/domain/release-document-closure';
+import { hydratedReleaseLookup, type HydratedReleaseDocumentClosureV1 } from '@daoyuan/previewer/domain/release-document-closure';
 import {
   analyzeLocalPreviewReplacements,
   EMPTY_LOCAL_PREVIEW_REPLACEMENT_ANALYSIS_V1,
@@ -52,14 +52,12 @@ function workshopPreviewReplacementReleases(
   closure: HydratedReleaseDocumentClosureV1 | null,
   selections: readonly ReleaseSelection[],
 ): readonly LocalPreviewReplacementRelease[] | null {
-  const documents = new Map((closure?.releases ?? []).map((release) => (
-    [localPreviewPackageContentKeyV1(release.packageId, release.version), release] as const
-  )));
+  const documents = hydratedReleaseLookup(closure);
   const releases: LocalPreviewReplacementRelease[] = [];
   for (const { packageId, version } of selections) {
     const hydrated = documents.get(localPreviewPackageContentKeyV1(packageId, version));
     if (hydrated === undefined) return null;
-    releases.push(Object.freeze({ packageId, version, document: hydrated.document }));
+    releases.push(hydrated);
   }
   return Object.freeze(releases);
 }
@@ -374,24 +372,55 @@ type WorkshopPreviewReplacementSessionInput = Readonly<{
   restores: ReadonlySet<string>;
 }>;
 
+type ReplacementInputs = Readonly<{
+  snapshot: LocalSnapshotV1 | null;
+  binding: LocalCardManifestBindingV1 | null;
+  evidenceClosure: HydratedReleaseDocumentClosureV1 | null;
+  replacements: WorkshopPreviewReplacementSessionInput;
+}>;
+
+/** Switches and restore intents change observations, never the signed inputs or expected bytes. */
+function refreshWrites(
+  plan: WorkshopPreviewReplacementPlanInput,
+  restores: ReadonlySet<string>,
+): WorkshopPreviewReplacementPlanInput {
+  const { planned } = plan;
+  if (planned.status === 'blocked') return plan;
+  const replacements = planned.replacements.map(item => {
+    const write = restores.has(localPreviewReplacementTargetKey(item.target)) ? 'restore' : 'reconcile';
+    return write === item.write ? item : Object.freeze({ ...item, write });
+  });
+  if (replacements.every((item, i) => item === planned.replacements[i])) return plan;
+  return { planned: { status: 'planned', replacements }, contentSha256: plan.contentSha256 };
+}
+
 /**
  * Derives the replacement preview of the committed state and hashes the
  * expected content of every target a plan built now would list: the
  * proposal's, or an unsupported card's removal. Planning and hashing share the same analysis.
  */
-export async function refreshWorkshopPreviewReplacementView(input: Readonly<{
-  snapshot: LocalSnapshotV1 | null;
-  binding: LocalCardManifestBindingV1 | null;
+export async function refreshWorkshopPreviewReplacementView(input: ReplacementInputs & Readonly<{
   proposal: LocalPreviewProposalStateV1 | null;
-  evidenceClosure: HydratedReleaseDocumentClosureV1 | null;
   packageContent: ReadonlyMap<string, LocalPreviewPackageContentStateV1>;
   packageIntents: ReadonlyMap<string, Readonly<{ operation: string }>>;
-  replacements: WorkshopPreviewReplacementSessionInput;
   proposed?: LocalPreviewReplacementAnalysis;
+  previous?: ReplacementInputs & Readonly<{
+    proposalState: LocalPreviewProposalStateV1 | null;
+    replacementView: WorkshopPreviewReplacementView | null;
+  }>;
 }>): Promise<WorkshopPreviewReplacementView> {
   const { core, installed, restores } = input.replacements;
-  const proposalReleases = workshopPreviewProposalReplacementReleases(input.proposal, input.evidenceClosure);
-  const proposed = proposalReleases === null
+  const { previous, proposal } = input;
+  const before = previous?.proposalState?.packages;
+  // Unsupported-card removals select releases from intents rather than the proposal.
+  const reusable = input.binding?.status === 'exact' && previous?.binding === input.binding
+    && previous.snapshot === input.snapshot && previous.evidenceClosure === input.evidenceClosure
+    && previous.replacements.core === core && !input.proposed && proposal
+    && before?.length === proposal.packages.length
+    && before.every(({ id, version }, index) => id === proposal.packages[index]!.id && version === proposal.packages[index]!.version)
+    ? previous.replacementView : null;
+  const proposalReleases = reusable ? null : workshopPreviewProposalReplacementReleases(proposal, input.evidenceClosure);
+  const proposed = reusable ? reusable.preview.proposed : proposalReleases === null
     ? null
     : input.proposed ?? analyzeLocalPreviewReplacements({ core, releases: proposalReleases });
   const observed = workshopPreviewReplacementObservations({
@@ -403,6 +432,7 @@ export async function refreshWorkshopPreviewReplacementView(input: Readonly<{
     packageContent: input.packageContent,
   });
   const preview = createWorkshopPreviewReplacementPreview({ installed, proposed, observed, restores });
+  if (reusable) return { preview, plan: refreshWrites(reusable.plan, preview.restores) };
   const source = workshopPreviewLedgerReplacements(input.snapshot);
   let planned: WorkshopPreviewReplacementPlan = { status: 'planned', replacements: [] };
   if (input.binding?.status === 'exact') {

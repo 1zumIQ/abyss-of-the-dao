@@ -4,6 +4,7 @@ import { evaluateSubmissionReplacement } from '@daoyuan/domain/submission/conten
 import type { WorkshopEntryContentVersion } from '@daoyuan/domain/entry-content';
 import { isWorkshopReplacementEntry, workshopScriptEntryIds } from '@daoyuan/domain/entry-content/facts';
 import {
+  workshopEntryPatchTargetKey,
   type WorkshopEntryPatchOperation,
   type WorkshopEntryPatchTarget,
 } from '@daoyuan/domain/entry-patch';
@@ -67,18 +68,22 @@ export const readScriptReviewReplacementBodies = Effect.fn('script-review.read-r
   if (readOriginal === undefined) {
     return failure('replacement_original_unavailable', new Error('Script Review cannot read replacement originals'));
   }
+  // Each declaration runs independently against the same frozen target.
+  const originals = new Map<string, Extract<ScriptReviewReplacementOriginal, { status: 'available' }>>();
   const bodies: Record<string, ScriptReviewScriptBody> = {};
   for (const entryId of entryIds) {
     const entry = content.entries[entryId] as ScriptReplacement;
-    const original = yield* portStep(() => readOriginal({ submissionId, target: entry.target })).pipe(
+    const key = workshopEntryPatchTargetKey(entry.target);
+    const original = originals.get(key) ?? (yield* portStep(() => readOriginal({ submissionId, target: entry.target })).pipe(
       Effect.catchDefect(Effect.fail),
       Effect.catch((cause) => Effect.succeed<ScriptReviewReplacementOriginal | Readonly<{ status: 'failed'; cause: unknown }>>(
         { status: 'failed', cause },
       )),
-    );
+    ));
     if (original.status !== 'available') {
       return failure('replacement_original_unavailable', 'cause' in original ? original.cause : undefined);
     }
+    originals.set(key, original);
     const result = evaluateSubmissionReplacement(entry, original);
     if (!result) return failure('replacement_original_unavailable');
     const evaluated = result.evaluation;

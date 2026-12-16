@@ -3,9 +3,9 @@ import { describe, expect, it, vi } from 'vitest';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 
 import {
+  createOperationOriginalReader,
   createWorkshopReplacementOriginalReader,
   type WorkshopReplacementOriginalSources,
-  type WorkshopReplacementOwnerRelease,
 } from './originals';
 
 const coreTarget = { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.creator' } as const;
@@ -26,14 +26,6 @@ const regexContent = {
   promptOnly: false,
 };
 
-/** A verified release whose reader only consults its entries. */
-function release(
-  availability: WorkshopReplacementOwnerRelease['availability'],
-  entries: Readonly<Record<string, unknown>>,
-): WorkshopReplacementOwnerRelease {
-  return { availability, document: { entries } as unknown as ReleaseDocument };
-}
-
 const winterEntries = {
   entry_regex: { type: 'regex', operation: 'add', content: regexContent },
   entry_patch: {
@@ -50,14 +42,27 @@ function sources(overrides: Partial<WorkshopReplacementOriginalSources> = {}): W
     listCoreEntries: vi.fn(async (coreVersion: string) => (coreVersion === '5.2.0'
       ? [{ entryId: coreTarget.entryId, kind: 'regex' as const, label: 'Creator' }]
       : null)),
-    loadRelease: vi.fn(async ({ version }) => (version === '1.0.0'
-      ? release('available', winterEntries)
-      : version === '0.9.0' ? release('yanked', winterEntries) : null)),
+    loadRelease: vi.fn<WorkshopReplacementOriginalSources['loadRelease']>(async ({ version }, scope) =>
+      version === '1.0.0' || (scope === 'listed' && version === '0.9.0')
+        ? { entries: winterEntries } as unknown as ReleaseDocument
+        : null),
     ...overrides,
   };
 }
 
 describe('Workshop replacement original reader', () => {
+  it('shares a release across targets of one review without retaining it for the next read', async () => {
+    const supplied = sources();
+    const reader = createOperationOriginalReader(supplied);
+    const read = (entryId: string) => ({ target: { packageId, entryId }, ownerVersion: '0.9.0', releases: 'listed' as const });
+    const [addition, patch] = await Promise.all([reader.read(read('entry_regex')), reader.read(read('entry_patch'))]);
+    expect(addition.status).toBe('available');
+    expect(patch).toMatchObject({ status: 'unavailable', reason: 'target-is-replacement' });
+    expect(supplied.loadRelease).toHaveBeenCalledTimes(1);
+    await createOperationOriginalReader(supplied).read(read('entry_regex'));
+    expect(supplied.loadRelease).toHaveBeenCalledTimes(2);
+  });
+
   it('reads a built-in original from the registered card source of the exact core version', async () => {
     const supplied = sources();
     const reader = createWorkshopReplacementOriginalReader(supplied);
@@ -113,7 +118,7 @@ describe('Workshop replacement original reader', () => {
   });
 
   it('reads a yanked release only for listed reads', async () => {
-    const reader = createWorkshopReplacementOriginalReader(sources());
+    const reader = createOperationOriginalReader(sources());
     const target = { packageId, entryId: 'entry_regex' };
 
     await expect(reader.read({ target, ownerVersion: '0.9.0', releases: 'available' }))

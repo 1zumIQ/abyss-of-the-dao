@@ -1,8 +1,7 @@
-import type { WorkshopEntryKind } from '@daoyuan/domain/entry-content';
+import { isPublishedOriginalContent, type WorkshopEntryKind } from '@daoyuan/domain/entry-content';
 import 'server-only';
 
 import {
-  workshopReplacementOriginalSchemaV1,
   workshopReplacementTargetListSchemaV1,
   type WorkshopReplacementOriginalQueryV1,
   type WorkshopReplacementOriginalV1,
@@ -25,7 +24,8 @@ export type WorkshopReplacementOriginalUnavailableReason =
   /** The owner version has no entry of that ID. */
   | 'target-missing'
   /** The entry is itself a replacement of another owner's entry, which no replacement may target. */
-  | 'target-is-replacement';
+  | 'target-is-replacement'
+  | 'content-invalid';
 
 export type WorkshopReplacementOriginalRead =
   | Readonly<{ status: 'available'; kind: WorkshopEntryKind; content: WorkshopEntryPatchJson }>
@@ -82,7 +82,9 @@ export function createInMemoryWorkshopReplacementOriginalReader(
           ? { status: 'unavailable', reason: 'target-missing' }
           : 'replacement' in entry
             ? { status: 'unavailable', reason: 'target-is-replacement' }
-            : { status: 'available', kind: entry.kind, content: structuredClone(entry.content) });
+            : !isPublishedOriginalContent(entry.kind, entry.content)
+              ? { status: 'unavailable', reason: 'content-invalid' }
+              : { status: 'available', kind: entry.kind, content: structuredClone(entry.content) });
     },
     listTargets({ ownerId, ownerVersion }) {
       const entries = owners[ownerId]?.[ownerVersion];
@@ -113,11 +115,7 @@ function unavailable(reason: string, target: Readonly<{ packageId: string; entry
   );
 }
 
-/**
- * Reads the exact original a replacement edits, or fails with
- * `REPLACEMENT_ORIGINAL_UNAVAILABLE`. A read that is not published content of
- * its kind fails closed the same way: the reader is outside this package.
- */
+/** The reader verifies the source. The editor transport is decoded at the browser boundary. */
 export function readReplacementOriginal(
   reader: WorkshopReplacementOriginalReader,
   target: WorkshopEntryPatchTarget,
@@ -126,14 +124,7 @@ export function readReplacementOriginal(
   return runPromise(Effect.gen(function* () {
     const read = yield* awaitPort(reader.read({ target, ownerVersion }));
     if (read.status === 'unavailable') return unavailable(read.reason, target, ownerVersion);
-    const parsed = workshopReplacementOriginalSchemaV1.safeParse({
-      target,
-      ownerVersion,
-      kind: read.kind,
-      content: read.content,
-    });
-    if (!parsed.success) return unavailable('content-invalid', target, ownerVersion);
-    return parsed.data as WorkshopReplacementOriginalV1 & DraftReplacementOriginal;
+    return { target, ownerVersion, kind: read.kind, content: read.content };
   }));
 }
 

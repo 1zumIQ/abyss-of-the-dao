@@ -1,3 +1,4 @@
+import { isPublishedOriginalContent } from '@daoyuan/domain/entry-content';
 import { workshopEntryPatchTargetKey, type WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
 
 import type {
@@ -26,7 +27,7 @@ export function createInMemoryScriptReviewReplacementOriginals(
   const read: ScriptReviewReplacementOriginalReader = async (request) => {
     requests.push(request);
     const original = byTarget.get(workshopEntryPatchTargetKey(request.target));
-    return original === undefined
+    return original === undefined || !isPublishedOriginalContent(original.kind, original.content)
       ? { status: 'unavailable' }
       : { status: 'available', kind: original.kind, ownerVersion: original.ownerVersion, content: structuredClone(original.content) };
   };

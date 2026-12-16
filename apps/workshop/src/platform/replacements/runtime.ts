@@ -11,7 +11,7 @@ import {
 } from './adapters';
 import type { SubmissionOriginalRequestsRead } from '@daoyuan/validation/server/drizzle-submission-lineage';
 import type { WorkshopCoreOriginalRequest } from './core-originals';
-import { createWorkshopReplacementOriginalReader, type WorkshopReplacementOriginalSources } from './originals';
+import { createOperationOriginalReader, createWorkshopReplacementOriginalReader, type WorkshopReplacementOriginalSources } from './originals';
 
 const readCoreOriginal = Effect.fn('workshop.replacement-originals.read-core-source')(function* (
   request: WorkshopCoreOriginalRequest,
@@ -29,9 +29,10 @@ const listCoreEntries = Effect.fn('workshop.replacement-originals.list-core-entr
 
 const loadRelease = Effect.fn('workshop.replacement-originals.load-release')(function* (
   identity: Readonly<{ packageId: string; version: string }>,
+  scope: 'available' | 'listed',
 ) {
-  const { loadWorkshopListedReleaseDocument } = yield* portStep(() => import('@/platform/registry/materialized-runtime'));
-  return yield* portStep(() => loadWorkshopListedReleaseDocument(identity));
+  const { readWorkshopReleaseDocument } = yield* portStep(() => import('@/platform/registry/materialized-runtime'));
+  return (yield* readWorkshopReleaseDocument(identity, scope))?.document ?? null;
 });
 
 /**
@@ -43,26 +44,15 @@ const loadRelease = Effect.fn('workshop.replacement-originals.load-release')(fun
 const sources: WorkshopReplacementOriginalSources = {
   readCoreOriginal: (request) => runPromise(readCoreOriginal(request)),
   listCoreEntries: (coreVersion) => runPromise(listCoreEntries(coreVersion)),
-  loadRelease: (identity) => runPromise(loadRelease(identity)),
+  loadRelease: (identity, scope) => runPromise(loadRelease(identity, scope)),
 };
-const workshopReplacementOriginals = createWorkshopReplacementOriginalReader(sources);
 
 /** The editor's replacement commands and original reads. */
-export const workshopEditorReplacementOriginals = workshopReplacementOriginals;
+export const workshopEditorReplacementOriginals = createWorkshopReplacementOriginalReader(sources);
 
-/** The validation runner's originals. */
+/** Validation and Script Review each own one reader per operation. */
 export function workshopValidationReplacementOriginals() {
-  // One run may patch many entries of the same exact release.
-  const releases = new Map<string, ReturnType<typeof sources.loadRelease>>();
-  return createWorkshopValidationReplacementOriginalReader(createWorkshopReplacementOriginalReader({
-    ...sources,
-    loadRelease(identity) {
-      const key = `${identity.packageId}@${identity.version}`;
-      const pending = releases.get(key) ?? sources.loadRelease(identity);
-      releases.set(key, pending);
-      return pending;
-    },
-  }));
+  return createWorkshopValidationReplacementOriginalReader(createOperationOriginalReader(sources));
 }
 
 /** The composed reader, kept once composed; a failed composition is not kept, so a later read retries it. */
@@ -85,12 +75,15 @@ const readSubmissionOriginalRequests = Effect.fn('workshop.replacement-originals
   return yield* portStep(() => read(submissionId));
 });
 
-/**
- * Review and Script Review originals. Each read runs after the caller's
- * transaction, in its own operation-scoped database session, so it also
- * serves Workflow steps.
- */
+/** Review reads after the caller transaction, using the frozen submission snapshot. */
+const submissionRequests: SubmissionOriginalRequestsRead = id => runPromise(readSubmissionOriginalRequests(id));
+
 export const workshopSubmissionReplacementOriginals = createWorkshopSubmissionReplacementOriginalReader(
-  workshopReplacementOriginals,
-  (submissionId) => runPromise(readSubmissionOriginalRequests(submissionId)),
+  workshopEditorReplacementOriginals,
+  submissionRequests,
 );
+
+/** Script review reads multiple targets together. Never share its releases across Workflow steps. */
+export function workshopScriptReviewOriginals() {
+  return createWorkshopSubmissionReplacementOriginalReader(createOperationOriginalReader(sources), submissionRequests);
+}

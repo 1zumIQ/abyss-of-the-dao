@@ -70,7 +70,7 @@ export type SubmissionOriginalRequest = Readonly<{
   target: WorkshopReleasedReplacementEntry['target'];
 }>;
 export type SubmissionOriginal =
-  | Readonly<{ status: 'available'; kind: WorkshopEntryKind; ownerVersion: string; content: unknown }>
+  | Readonly<{ status: 'available'; kind: WorkshopEntryKind; ownerVersion: string; content: WorkshopEntryPatchJson }>
   | Readonly<{ status: 'unavailable' }>;
 export type SubmissionOriginalReader = (request: SubmissionOriginalRequest) => Promise<SubmissionOriginal>;
 
@@ -79,9 +79,9 @@ export function evaluateSubmissionReplacement(
   entry: Readonly<{ type: WorkshopEntryKind; patch: readonly WorkshopEntryPatchOperation[] }>,
   original: Extract<SubmissionOriginal, { status: 'available' }>,
 ) {
-  if (original.kind !== entry.type || !packageVersionSchema.safeParse(original.ownerVersion).success
-    || !workshopPatchedEntryContentSchema(entry.type, 'published').safeParse(original.content).success) return null;
-  const content = original.content as WorkshopEntryPatchJson;
+  // The reader verified the card binding or decoded the release at its published version.
+  if (original.kind !== entry.type) return null;
+  const { content } = original;
   return {
     original: content,
     evaluation: evaluateWorkshopEntryPatch({

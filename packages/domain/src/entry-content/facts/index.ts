@@ -188,6 +188,19 @@ export function workshopEntryDefaultEnabled(entry: WorkshopEntryDefaultSource): 
   return entry.content.worldbook.enabled;
 }
 
+/** Editor, submission validation and review present the same inventory to resolution. */
+export function workshopCandidateEntries(entries: Readonly<Record<string, WorkshopEntryDefaultSource | Readonly<{
+  type: WorkshopEntryKind;
+  operation: 'replace';
+  target: Readonly<{ packageId: string; entryId: string }>;
+}>>>) {
+  return Object.entries(entries)
+    .sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)
+    .map(([entryId, entry]) => isWorkshopReplacementEntry(entry)
+      ? { entryId, kind: entry.type, operation: 'replace' as const, target: entry.target }
+      : { entryId, kind: entry.type, operation: 'add' as const, defaultEnabled: workshopEntryDefaultEnabled(entry) });
+}
+
 /** The author-facing entry name shown by every surface. */
 export function workshopEntryLabel(entry: WorkshopEntryFactSource): string {
   if ('source' in entry) return entry.name;

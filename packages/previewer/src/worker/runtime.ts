@@ -345,7 +345,7 @@ export class WorkshopPreviewWorkerRuntime {
       const outcome = await this.#execute(request, actionEpoch, diagnosticContext);
       if (!this.#isCurrent(request)) return true;
       if (outcome.kind === 'state') {
-        await this.#refreshReplacementView(outcome.analysis);
+        await this.#refreshReplacementView(checkpoint, outcome.analysis);
         if (!this.#isCurrent(request)) return true;
       }
       if (actionEpoch !== this.#sessionEpoch && this.#readOnly) return true;
@@ -838,8 +838,12 @@ export class WorkshopPreviewWorkerRuntime {
   }
 
   /** Derives the replacement preview and expected-content hashes of the committed state. */
-  async #refreshReplacementView(proposed?: LocalPreviewReplacementAnalysis): Promise<void> {
+  async #refreshReplacementView(
+    previous: WorkshopPreviewWorkerActionCheckpoint,
+    proposed?: LocalPreviewReplacementAnalysis,
+  ): Promise<void> {
     this.#replacementView = await refreshWorkshopPreviewReplacementView({
+      previous,
       snapshot: this.#snapshot,
       binding: this.#binding,
       proposal: this.#proposalState,

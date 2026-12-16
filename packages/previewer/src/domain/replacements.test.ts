@@ -409,12 +409,33 @@ describe('local preview in-place replacement analysis', () => {
       }]);
     });
 
+    it('rejects a DLC with no patches, no pinned card or a different version even with valid templates', () => {
+      expect(analyze([poolRelease(() => null)], poolCore()).issues.map(issue => issue.kind))
+        .toEqual(members.map(() => 'character-pool-slot'));
+      const pool = poolRelease();
+      expect(analyzeLocalPreviewReplacements({ core: null, releases: [pool] }).issues)
+        .toContainEqual(expect.objectContaining({ kind: 'character-pool-slot' }));
+      expect(analyze([{ ...pool, version: '9.9.9' }], poolCore()).issues)
+        .toContainEqual(expect.objectContaining({ kind: 'character-pool-slot' }));
+    });
+
     it('blocks a slot the DLC leaves unpatched', () => {
       const analysis = analyze([poolRelease((index) => (
         index === 7 ? null : workshopCharacterPoolSlotPatch(CORE_VERSION, index)
       ))], poolCore());
       expect(analysis.issues).toEqual([{
         kind: 'character-pool-slot', entryId: members[7]!.sourceEntryId, coreVersion: CORE_VERSION,
+      }]);
+    });
+
+    it('does not let another provider silently fill an omitted DLC slot', () => {
+      const slot = members[0]!.sourceEntryId;
+      const other = patch(MOD_A, workshopCharacterPoolSlotPatch(CORE_VERSION, 0), {
+        to: { packageId: CORE, entryId: slot }, type: 'regex',
+      });
+      const pool = poolRelease(index => index === 0 ? null : workshopCharacterPoolSlotPatch(CORE_VERSION, index));
+      expect(analyze([pool, other], poolCore()).issues).toEqual([{
+        kind: 'character-pool-slot', entryId: slot, coreVersion: CORE_VERSION,
       }]);
     });
 

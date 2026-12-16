@@ -31,18 +31,6 @@ import { prepareWorkshopCatalog } from './solver';
 
 const CANDIDATE_ARTIFACT_PLACEHOLDER = '0'.repeat(64);
 
-const unique = <Value>(
-  values: readonly Value[],
-  keyOf: (value: Value) => string,
-  context: z.RefinementCtx,
-  message: string,
-) => {
-  const keys = values.map(keyOf);
-  if (new Set(keys).size !== keys.length) {
-    context.addIssue({ code: 'custom', message });
-  }
-};
-
 /**
  * Resolution projection of a release before archive bytes exist.
  *
@@ -75,6 +63,7 @@ export const prePublicationPackageCandidateSchemaV1 = z.strictObject({
         context.addIssue({
           code: 'custom',
           path: [relationName, targetId],
+          params: { relation: 'self' },
           message: 'A package cannot relate to itself',
         });
       }
@@ -82,6 +71,7 @@ export const prePublicationPackageCandidateSchemaV1 = z.strictObject({
         context.addIssue({
           code: 'custom',
           path: [relationName, targetId],
+          params: { relation: 'prerelease' },
           message: 'Release relationships cannot contain prerelease comparators',
         });
       }
@@ -93,20 +83,15 @@ export const prePublicationPackageCandidateSchemaV1 = z.strictObject({
       context.addIssue({
         code: 'custom',
         path: ['dependencies', targetId],
+        params: { relation: 'overlap' },
         message: 'A target cannot be both a dependency and a conflict',
       });
     }
   }
+}).brand<'ParsedPrePublicationCandidate'>();
 
-  unique(
-    candidate.entries,
-    ({ entryId }) => entryId,
-    context,
-    'Candidate entry IDs must be unique',
-  );
-});
-
-export type PrePublicationPackageCandidateV1 = z.infer<
+type ParsedCandidate = z.output<typeof prePublicationPackageCandidateSchemaV1>;
+export type PrePublicationPackageCandidateV1 = z.input<
   typeof prePublicationPackageCandidateSchemaV1
 >;
 
@@ -205,7 +190,7 @@ export type PrePublicationCandidateResolutionV1 = z.infer<
 >;
 
 function catalogWithCandidate(
-  candidate: PrePublicationPackageCandidateV1,
+  candidate: ParsedCandidate,
   snapshot: TrustedCatalogSnapshotDataV2,
 ): TrustedCatalogSnapshotDataV2 {
   // The caller owns catalog decoding; only the candidate changes in this
@@ -236,7 +221,7 @@ function catalogWithCandidate(
 }
 
 function selectedGraphNodes(
-  candidate: PrePublicationPackageCandidateV1,
+  candidate: ParsedCandidate,
   packagesById: ReadonlyMap<string, TrustedCatalogSnapshotDataV2['packages'][number]>,
   manifest: TrustedCardManifestV1,
   response: ResolvedResponse,
@@ -294,7 +279,7 @@ function safeDeclaration(
 }
 
 function resolvedAttempt(
-  candidate: PrePublicationPackageCandidateV1,
+  candidate: ParsedCandidate,
   packagesById: ReadonlyMap<string, TrustedCatalogSnapshotDataV2['packages'][number]>,
   manifest: TrustedCardManifestV1,
   response: ResolvedResponse,
@@ -331,7 +316,18 @@ function resolvedAttempt(
  * older published release can never make an invalid candidate appear valid.
  */
 export function resolvePrePublicationCandidate(
-  candidate: PrePublicationPackageCandidateV1,
+  candidateValue: PrePublicationPackageCandidateV1,
+  snapshot: TrustedCatalogSnapshotDataV2,
+): PrePublicationCandidateResolutionV1 {
+  return resolveParsedPrePublicationCandidate(
+    prePublicationPackageCandidateSchemaV1.parse(candidateValue),
+    snapshot,
+  );
+}
+
+/** Both inputs have already passed their owning schemas. */
+export function resolveParsedPrePublicationCandidate(
+  candidate: ParsedCandidate,
   snapshot: TrustedCatalogSnapshotDataV2,
 ): PrePublicationCandidateResolutionV1 {
   const catalog = catalogWithCandidate(candidate, snapshot);

@@ -30,6 +30,8 @@ export default {
   allowedEdges: {
     'rules.entry': [
       'domain.entry-content',
+      'domain.entry-content.facts',
+      'domain.entry-patch',
       'rule-engine.engine',
       'rules.entry.kinds',
       'rules.tavern-projection',

@@ -5,13 +5,13 @@ import {
   type WorkshopEntryPatchTarget,
 } from '@daoyuan/domain/entry-patch';
 
+import { replacementOwnerIssue } from '@daoyuan/domain/entry-content';
 import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import { analyzeSelectedDependencyGraph, compareBinaryText, type SelectedResolutionNode } from './graph';
 import { DAOYUAN_CORE_ID } from './historical-relations';
 
 /** One entry of an exact selected owner: an addition, or a patch of another entry. */
 export type ReplacementOwnerEntry = Readonly<{
-  entryId: string;
   kind: string;
   operation: 'add' | 'replace';
 }>;
@@ -35,7 +35,7 @@ export type ReplacementTargetNode = Readonly<{
   loadOrder: number;
   /** The nodes this release depends on directly, after relation normalization. */
   dependencyIds: readonly string[];
-  entries: readonly ReplacementOwnerEntry[];
+  entry(entryId: string): ReplacementOwnerEntry | undefined;
   replacements: readonly ReplacementDeclaration[];
 }>;
 
@@ -69,8 +69,24 @@ export type ReplacementTargetGroup = Readonly<{
   declarations: readonly (WorkshopEntryPatchDeclarationRef & Readonly<{ loadOrder: number }>)[];
 }>;
 
+/** Both frozen submissions and resolved installations merge one ordered group per physical target. */
+export function groupReplacementDeclarations<T extends { target: WorkshopEntryPatchTarget }>(
+  entries: readonly T[],
+  order: (item: T) => Pick<WorkshopEntryPatchDeclarationRef, 'packageId' | 'entryId'> & { loadOrder: number },
+): T[][] {
+  const groups = new Map<string, T[]>();
+  for (const item of entries) {
+    const key = workshopEntryPatchTargetKey(item.target);
+    const group = groups.get(key);
+    if (group) group.push(item);
+    else groups.set(key, [item]);
+  }
+  return [...groups].sort(([a], [b]) => compareBinaryText(a, b))
+    .map(([, group]) => group.sort((a, b) => compareWorkshopEntryPatchDeclarations(order(a), order(b))));
+}
+
 /** Validation and installation accept the same physical targets. */
-export function replacementTargetIssue(entry: Pick<ReplacementOwnerEntry, 'kind' | 'operation'> | undefined, kind: string) {
+export function replacementTargetIssue(entry: ReplacementOwnerEntry | undefined, kind: string) {
   if (!entry) return 'target-missing';
   if (entry.operation === 'replace') return 'target-is-replacement';
   return entry.kind === kind ? null : 'target-kind-mismatch';
@@ -89,12 +105,12 @@ export function analyzeReplacementTargets(nodes: readonly ReplacementTargetNode[
   issues: readonly ReplacementTargetIssue[];
 }> {
   const nodesById = new Map(nodes.map((node) => [node.id, node] as const));
-  const groups = new Map<string, {
+  const valid: Array<{
     target: WorkshopEntryPatchTarget;
     kind: string;
     ownerVersion: string;
-    declarations: (WorkshopEntryPatchDeclarationRef & { loadOrder: number })[];
-  }>();
+    declaration: WorkshopEntryPatchDeclarationRef & { loadOrder: number };
+  }> = [];
   const issues: ReplacementTargetIssue[] = [];
 
   for (const node of nodes) {
@@ -104,32 +120,28 @@ export function analyzeReplacementTargets(nodes: readonly ReplacementTargetNode[
       const issue = (reason: ReplacementTargetIssue['reason']) => {
         issues.push({ reason, declaration, target: replacement.target, ownerVersion: owner?.version ?? null });
       };
-      if (owner === undefined || !node.dependencyIds.includes(replacement.target.packageId)) {
+      if (owner === undefined || replacementOwnerIssue(node.id, owner.id, node.dependencyIds.includes(owner.id))) {
         issue('owner-dependency-missing');
         continue;
       }
-      const entry = owner.entries.find(({ entryId }) => entryId === replacement.target.entryId);
+      const entry = owner.entry(replacement.target.entryId);
       const reason = replacementTargetIssue(entry, replacement.kind);
       if (reason) {
         issue(reason);
         continue;
       }
-      const key = workshopEntryPatchTargetKey(replacement.target);
-      const group = groups.get(key) ?? {
-        target: replacement.target,
-        kind: replacement.kind,
-        ownerVersion: owner.version,
-        declarations: [],
-      };
-      group.declarations.push({ ...declaration, loadOrder: node.loadOrder });
-      groups.set(key, group);
+      valid.push({
+        target: replacement.target, kind: replacement.kind, ownerVersion: owner.version,
+        declaration: { ...declaration, loadOrder: node.loadOrder },
+      });
     }
   }
 
   return {
-    groups: [...groups.entries()]
-      .sort(([left], [right]) => compareBinaryText(left, right))
-      .map(([, group]) => ({ ...group, declarations: group.declarations.sort(compareWorkshopEntryPatchDeclarations) })),
+    groups: groupReplacementDeclarations(valid, item => item.declaration).map(group => {
+      const { target, kind, ownerVersion } = group[0]!;
+      return { target, kind, ownerVersion, declarations: group.map(item => item.declaration) };
+    }),
     issues: issues.sort((left, right) => compareBinaryText(left.declaration.packageId, right.declaration.packageId)
       || compareBinaryText(left.declaration.entryId, right.declaration.entryId)),
   };
