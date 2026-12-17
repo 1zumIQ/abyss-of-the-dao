@@ -1,4 +1,3 @@
-import { ResponseStoreRetentionWorkflow as Retention } from '@daoyuan/cache/response-store-retention';
 import * as Effect from 'effect/Effect';
 import handler from 'vinext/server/fetch-handler';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -49,6 +48,9 @@ import {
 } from '@/platform/publication/registry-publication-runtime';
 import { checkWorkshopRegionalIngress } from '@/platform/providers/cloudflare/regional-ingress';
 import { checkArtifactIngress } from '@/platform/providers/cloudflare/artifact-ingress';
+import {
+  WorkshopResponseStoreRetentionWorkflow,
+} from '@/platform/providers/cloudflare/workflows/response-store-retention';
 
 export {
   WorkshopReleasePublicationWorkflow,
@@ -181,7 +183,7 @@ export default workshopWorkerHandler(workshopCloudflareHandler, {
   }),
 });
 
-export const ResponseStoreRetentionWorkflow = workshopWorkflow(Retention, {
+export const ResponseStoreRetentionWorkflow = workshopWorkflow(WorkshopResponseStoreRetentionWorkflow, {
   operation: 'retire_response_store',
   subsystem: 'assets',
 });

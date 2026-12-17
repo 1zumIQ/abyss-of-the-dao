@@ -22,7 +22,8 @@ import { unstable_getMiniflareWorkerOptions } from 'wrangler';
  *    Outbound entrypoint answers a request from its `ctx.props`.
  *    Payload-driven Workflows reject an empty payload and report it once
  *    under their operation and a named kind. An Agent Workflow is rejected by
- *    the Agents SDK before its run. Retention has no payload and rejects a missing reader.
+ *    the Agents SDK before its run. Retention has no payload: Wiki's rejects a
+ *    missing reader, and Workshop's fails closed first without its zone flag.
  * 2. A Worker bundled from `@daoyuan/monitoring/entry` and `@sentry/cloudflare`
  *    reads each `ctx` property through the wrapped classes' context and
  *    compares it with an unwrapped class's.
@@ -55,7 +56,7 @@ type Entrypoint = Readonly<{ binding: string; entrypoint: string; props?: Record
  * only `agent.runWorkflow()` supplies the Agent context, and nothing is
  * reported.
  */
-type WorkflowExpectation = Readonly<{ missingReader: true }> | Readonly<{ operation: string }> | Readonly<{ agent: true }>;
+type WorkflowExpectation = Readonly<{ rejects: string }> | Readonly<{ operation: string }> | Readonly<{ agent: true }>;
 
 const AGENT_CONTEXT_REJECTION = /AgentWorkflow requires __agentName/u;
 
@@ -220,9 +221,9 @@ function checkWorkflowReport(
     return { ok: false, summary: 'no expected report: add this Workflow to the probe\'s list' };
   }
   const records = result.instanceId === undefined ? [] : output.failureRecords(result.instanceId);
-  if ('missingReader' in expectation) {
+  if ('rejects' in expectation) {
     return {
-      ok: result.outcome === 'errored' && result.message?.includes('Response Store metadata reader unavailable') === true,
+      ok: result.outcome === 'errored' && result.message?.includes(expectation.rejects) === true,
       summary: result.message ?? result.outcome,
     };
   }
@@ -454,10 +455,9 @@ async function probeWrapperMechanics(): Promise<string[]> {
   }
 }
 
-const RETENTION_WORKFLOW = { ResponseStoreRetentionWorkflow: { missingReader: true } } as const;
-
 const WORKSHOP_WORKFLOWS: Readonly<Record<string, WorkflowExpectation>> = {
-  ...RETENTION_WORKFLOW,
+  // The probe sets no vars, so Workshop's zone flag is off.
+  ResponseStoreRetentionWorkflow: { rejects: 'Workshop is disabled' },
   WorkshopValidationWorkflow: { operation: 'run_validation_workflow' },
   WorkshopReleasePublicationWorkflow: { operation: 'run_publication_workflow' },
   WikiPublicationWorkflow: { operation: 'run_wiki_publication_workflow' },
@@ -483,7 +483,7 @@ try {
       { binding: 'IMAGE', entrypoint: 'WikiImageBinding' },
       { binding: 'POINTER', entrypoint: 'WikiCatalogPointerBinding' },
       { binding: 'REFRESH', entrypoint: 'WikiPageRefresh' },
-    ], RETENTION_WORKFLOW),
+    ], { ResponseStoreRetentionWorkflow: { rejects: 'Response Store metadata reader unavailable' } }),
   ];
 } catch (error) {
   for (const output of outputs) output.print();
