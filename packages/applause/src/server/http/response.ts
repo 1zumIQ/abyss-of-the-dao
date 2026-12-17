@@ -2,11 +2,8 @@ import 'server-only';
 
 import {
   APPLAUSE_ORIGIN_AGE_HEADER,
-  APPLAUSE_SCHEMA_VERSION,
-  applauseHttpResponseSchema,
   encodeApplauseErrorResponse,
   type ApplauseErrorCode,
-  type ApplauseErrorResponse,
   type EncodedApplausePostResponse,
   type EncodedApplauseRankingResponse,
   type EncodedApplauseWeeklyResponse,
@@ -107,17 +104,6 @@ function setQuotaHeaders(headers: Headers, quota: ApplauseQuotaSnapshot): void {
   headers.set('RateLimit', metadata.rateLimit);
 }
 
-const ERROR_MESSAGES: Record<ApplauseErrorCode, string> = {
-  INVALID_REQUEST: "Invalid request format",
-  METHOD_NOT_ALLOWED: "Request method is not supported",
-  UNAUTHORIZED: "Sign in with Discord first",
-  FORBIDDEN: "Request origin is not supported",
-  PAYLOAD_TOO_LARGE: "Request body is too large",
-  UNSUPPORTED_MEDIA_TYPE: "Only UTF-8 JSON is supported",
-  RATE_LIMITED: "Too many requests",
-  SERVICE_UNAVAILABLE: "Service is temporarily unavailable",
-};
-
 function bodyResponse(
   body: EncodedApplausePostResponse
     | EncodedApplauseErrorResponse,
@@ -126,8 +112,7 @@ function bodyResponse(
 ): Response {
   const headers = new Headers(init.headers);
   headers.set('Content-Type', 'application/json; charset=utf-8');
-  const encoded = applauseHttpResponseSchema.parse(body);
-  return new Response(head ? null : JSON.stringify(encoded), { ...init, headers });
+  return new Response(head ? null : JSON.stringify(body), { ...init, headers });
 }
 
 export function applauseSuccessResponse(
@@ -142,7 +127,7 @@ export function applauseSuccessResponse(
     [APPLAUSE_ORIGIN_AGE_HEADER]: String(ageSeconds),
     ...cdnCacheHeaders('no-store'),
   });
-  return statsJsonResponse(request, JSON.stringify(applauseHttpResponseSchema.parse(body)), headers, head);
+  return statsJsonResponse(request, JSON.stringify(body), headers, head);
 }
 
 export function applausePostSuccessResponse(
@@ -177,16 +162,6 @@ export function applauseErrorResponse(options: {
   allow?: string;
   quota?: ApplauseQuotaSnapshot;
 }): Response {
-  const body: ApplauseErrorResponse = {
-    schemaVersion: APPLAUSE_SCHEMA_VERSION,
-    error: {
-      code: options.code,
-      message: ERROR_MESSAGES[options.code],
-      ...(options.retryAfterSeconds === undefined
-        ? {}
-        : { retryAfterSeconds: options.retryAfterSeconds }),
-    },
-  };
   const headers = new Headers({ 'Cache-Control': 'no-store' });
   if (options.retryAfterSeconds !== undefined) {
     headers.set('Retry-After', String(options.retryAfterSeconds));
@@ -194,7 +169,7 @@ export function applauseErrorResponse(options: {
   if (options.allow) headers.set('Allow', options.allow);
   if (options.quota) setQuotaHeaders(headers, options.quota);
   return bodyResponse(
-    encodeApplauseErrorResponse(body),
+    encodeApplauseErrorResponse(options.code, options.retryAfterSeconds),
     { status: options.status, headers },
     options.head ?? false,
   );

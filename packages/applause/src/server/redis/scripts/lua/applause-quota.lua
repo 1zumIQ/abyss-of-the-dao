@@ -7,35 +7,7 @@ local ACCOUNT_DAY_SCHEMA_VERSION = __APPLAUSE_ACCOUNT_DAY_SCHEMA_VERSION__
 local BEIJING_OFFSET_MS = 28800000
 local DAY_MS = 86400000
 
--- The scripts' one integer validator: a JSON number, or the canonical
--- decimal text Redis replies carry, that is an integer in [minimum, maximum].
-local function integer_in_range(value, minimum, maximum)
-  if type(value) == "string" then
-    if value ~= "0" and string.match(value, "^[1-9][0-9]*$") == nil then
-      return nil
-    end
-    value = tonumber(value)
-  end
-  if type(value) ~= "number" or value < minimum or value > maximum or value % 1 ~= 0 then
-    return nil
-  end
-  return value
-end
-
 -- @include account-day-state
-
-local function redis_time_ms()
-  local time = redis.call("TIME")
-  if type(time) ~= "table" or #time ~= 2 then
-    return nil
-  end
-  local seconds = integer_in_range(time[1], 1, math.floor(MAX_SAFE / 1000))
-  local microseconds = integer_in_range(time[2], 0, 999999)
-  if seconds == nil or microseconds == nil then
-    return nil
-  end
-  return seconds * 1000 + math.floor(microseconds / 1000)
-end
 
 local function encode_result(data)
   return cjson.encode({ schemaVersion = SCRIPT_SCHEMA_VERSION, data = data })

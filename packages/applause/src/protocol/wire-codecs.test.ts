@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
-import {
-  APPLAUSE_SCHEMA_VERSION,
-  type ApplauseErrorResponse,
-} from './contracts';
+import { APPLAUSE_SCHEMA_VERSION } from './contracts';
 import {
   applauseErrorResponseCodec,
   applauseHttpResponseSchema,
@@ -11,8 +8,6 @@ import {
   applausePostResponseCodec,
   applauseRankingResponseCodec,
   applauseWeeklyResponseCodec,
-  encodeApplauseErrorResponse,
-  encodeApplausePostRequest,
 } from './wire-codecs';
 
 describe('applause versioned wire codecs', () => {
@@ -21,7 +16,7 @@ describe('applause versioned wire codecs', () => {
 
     expect(applausePostRequestCodec.safeDecode({ schemaVersion: 1, increments }).success)
       .toBe(false);
-    expect(encodeApplausePostRequest({ increments })).toEqual({
+    expect(applausePostRequestCodec.encode({ increments })).toEqual({
       schemaVersion: APPLAUSE_SCHEMA_VERSION,
       data: { increments },
     });
@@ -46,20 +41,20 @@ describe('applause versioned wire codecs', () => {
   });
 
   it('encodes error bodies behind the same envelope boundary', () => {
-    const response: ApplauseErrorResponse = {
+    const response = {
       schemaVersion: APPLAUSE_SCHEMA_VERSION,
       error: {
-        code: 'RATE_LIMITED',
+        code: 'RATE_LIMITED' as const,
         message: '请求过于频繁',
         retryAfterSeconds: 10,
       },
     };
 
-    expect(encodeApplauseErrorResponse(response)).toEqual({
+    expect(applauseErrorResponseCodec.encode(response)).toEqual({
       schemaVersion: APPLAUSE_SCHEMA_VERSION,
       data: { error: response.error },
     });
-    expect(applauseHttpResponseSchema.safeParse(encodeApplauseErrorResponse(response)).success).toBe(true);
+    expect(applauseHttpResponseSchema.safeParse(applauseErrorResponseCodec.encode(response)).success).toBe(true);
     expect(applauseHttpResponseSchema.safeParse(response).success).toBe(false);
   });
 

@@ -58,6 +58,7 @@ export default {
       'content.character.registry',
       'effect-kit.ports',
       'effect-kit.run',
+      'schema.text',
     ],
     'applause.server.redis': [
       'applause.application',
@@ -106,6 +107,7 @@ export default {
       'monitoring.failure-phase',
       'monitoring.tracing',
       'shared-auth.wiki-dpop-consumer',
+      'schema.text',
     ],
     'applause.embed': [
       'applause.client',
