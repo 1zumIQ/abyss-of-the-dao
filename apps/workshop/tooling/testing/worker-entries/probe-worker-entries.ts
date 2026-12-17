@@ -19,10 +19,10 @@ import { unstable_getMiniflareWorkerOptions } from 'wrangler';
  * 1. Each built Worker boots with its Durable Object and Workflow bindings,
  *    and a probe Worker constructs every Durable Object and Agent, starts
  *    every Workflow and calls every named entrypoint. The Script Review
- *    Outbound entrypoint answers a request from its `ctx.props`. Each
- *    Workflow started with an empty payload rejects it and reports that once,
- *    under its operation and a named kind; an Agent Workflow is rejected by
- *    the Agents SDK before its run, which reports nothing.
+ *    Outbound entrypoint answers a request from its `ctx.props`.
+ *    Payload-driven Workflows reject an empty payload and report it once
+ *    under their operation and a named kind. An Agent Workflow is rejected by
+ *    the Agents SDK before its run. Retention has no payload and rejects a missing reader.
  * 2. A Worker bundled from `@daoyuan/monitoring/entry` and `@sentry/cloudflare`
  *    reads each `ctx` property through the wrapped classes' context and
  *    compares it with an unwrapped class's.
@@ -55,7 +55,7 @@ type Entrypoint = Readonly<{ binding: string; entrypoint: string; props?: Record
  * only `agent.runWorkflow()` supplies the Agent context, and nothing is
  * reported.
  */
-type WorkflowExpectation = Readonly<{ operation: string }> | Readonly<{ agent: true }>;
+type WorkflowExpectation = Readonly<{ missingReader: true }> | Readonly<{ operation: string }> | Readonly<{ agent: true }>;
 
 const AGENT_CONTEXT_REJECTION = /AgentWorkflow requires __agentName/u;
 
@@ -220,6 +220,12 @@ function checkWorkflowReport(
     return { ok: false, summary: 'no expected report: add this Workflow to the probe\'s list' };
   }
   const records = result.instanceId === undefined ? [] : output.failureRecords(result.instanceId);
+  if ('missingReader' in expectation) {
+    return {
+      ok: result.outcome === 'errored' && result.message?.includes('Response Store metadata reader unavailable') === true,
+      summary: result.message ?? result.outcome,
+    };
+  }
   if ('agent' in expectation) {
     return AGENT_CONTEXT_REJECTION.test(result.message ?? '') && records.length === 0
       ? {
@@ -448,7 +454,10 @@ async function probeWrapperMechanics(): Promise<string[]> {
   }
 }
 
+const RETENTION_WORKFLOW = { ResponseStoreRetentionWorkflow: { missingReader: true } } as const;
+
 const WORKSHOP_WORKFLOWS: Readonly<Record<string, WorkflowExpectation>> = {
+  ...RETENTION_WORKFLOW,
   WorkshopValidationWorkflow: { operation: 'run_validation_workflow' },
   WorkshopReleasePublicationWorkflow: { operation: 'run_publication_workflow' },
   WikiPublicationWorkflow: { operation: 'run_wiki_publication_workflow' },
@@ -474,7 +483,7 @@ try {
       { binding: 'IMAGE', entrypoint: 'WikiImageBinding' },
       { binding: 'POINTER', entrypoint: 'WikiCatalogPointerBinding' },
       { binding: 'REFRESH', entrypoint: 'WikiPageRefresh' },
-    ], {}),
+    ], RETENTION_WORKFLOW),
   ];
 } catch (error) {
   for (const output of outputs) output.print();

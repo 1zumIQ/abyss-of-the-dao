@@ -59,6 +59,11 @@ Its version-keyed edge lookup, which keeps stored pages per Worker version when 
 its cache across versions, is [A07](../docs/development/vinext-patch-regression-tracking.md#a07--key-the-edge-page-lookup-by-worker-version).
 Remove A07 once upstream's self-contained store names the version in its edge lookup.
 
+The [retention Workflow](../docs/operations/response-store-retention.md#scheduled-retirement)
+uses the patch's `retire` RPC. Preserve its serialization with tombstone work,
+live reservation checks and lazy schema recreation after `deleteAll()`. The
+purge retry suite exercises a cold refill on the same instance.
+
 The patch keeps its schema out of upstream's numbered migrations (`metadata_schema_migrations`,
 which 1.2.1 ends at 10). Its migrations are named rows in `daoyuan_patch_migrations`
 (`edge-tag-purge-1`), and its columns and tables start with `daoyuan_`. A `CacheMetadata` object

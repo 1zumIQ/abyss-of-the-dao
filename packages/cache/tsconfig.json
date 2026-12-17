@@ -1,6 +1,7 @@
 {
   "extends": "@daoyuan/config/tsconfig/base.json",
   "compilerOptions": {
+    "types": ["node", "@cloudflare/workers-types"],
     "lib": ["ES2022", "DOM"],
     "tsBuildInfoFile": "../../node_modules/.tmp/cache-tsconfig.tsbuildinfo"
   },
