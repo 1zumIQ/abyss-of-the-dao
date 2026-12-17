@@ -261,17 +261,20 @@ export class FakeAdapter implements WorkshopTavernAdapter {
     });
   }
 
-  readWorldbook(name: string): WorkshopTavernAdapterEffect<WorkshopTavernWorldbookProjection> {
+  readWorldbook(
+    name: string,
+    options?: Parameters<WorkshopTavernAdapter['readWorldbook']>[1],
+  ): WorkshopTavernAdapterEffect<WorkshopTavernWorldbookProjection> {
     return fromAsync(async () => {
       const worldbook = this.state.worldbooks.find(
         (candidate) => candidate.name === name,
       );
       if (!worldbook) throw new Error('Fixture Worldbook is unavailable');
       return cloneFixture({
-        ...worldbook,
+        name,
+        entries: worldbook.entries,
         unusableItems: worldbook.unusableItems ?? [],
-        rawFingerprint: worldbook.rawFingerprint
-          ?? JSON.stringify(worldbook.entries),
+        ...(!options?.observationOnly && { rawFingerprint: worldbook.rawFingerprint ?? JSON.stringify(worldbook.entries) }),
       });
     });
   }

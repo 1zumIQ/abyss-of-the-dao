@@ -729,7 +729,7 @@ describe('Workshop Tavern capture read scope', () => {
     const result = await runPromise(tavern.adapter.createReadScope().readWorldbook('First'));
 
     expect(result.entries).toMatchObject([{ recursion: { delayUntil } }]);
-    expect(JSON.parse(result.rawFingerprint)).toMatchObject({ entries: { 1: original } });
+    expect(JSON.parse(result.rawFingerprint!)).toMatchObject({ entries: { 1: original } });
     expect(tavern.writes).toEqual([]);
   });
 

@@ -55,6 +55,12 @@ observed write, an older bridge, a repair or a retry takes a fresh read.
 The final capture still checks live bindings and fetches the card and books
 from persistence. The preflight response never crosses a write.
 
+Preview, runtime observation and final verification project the entries
+without retaining a serialized copy of the whole Worldbook. Apply preflight
+still rereads every required book and captures the raw write precondition,
+including host-only fields, for each book the plan will change.
+Maintenance keeps its independent complete fingerprints.
+
 Final capture independently rereads the persisted books after the [native save](./workshop-tavern-host-contract-failure-ownership.md#worldbook-mutation-reads) acknowledges the submitted document. The final readback confirms the entries the apply planned to change; it cannot detect an edit made elsewhere to another entry of the same primary Worldbook between preflight and the save. An enabled-state switch saves the whole book built from the preflight copy, so such an edit is replaced and the apply still succeeds. This window, from the preflight until the primary-Worldbook save that follows the Regex and script writes, is accepted: closing it needs a full Worldbook read before each write, which the last rule of this specification excludes.
 
 On HTTP(S) loopback, the Runtime requests uncompressed responses for

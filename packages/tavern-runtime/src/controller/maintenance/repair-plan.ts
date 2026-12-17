@@ -81,7 +81,7 @@ export function maintenanceFactsDigest(
 /** The canonical raw a detach must persist: everything the book stored but its Binding. */
 function detachedFingerprint(read: MaintenanceRead, name: string): string {
   const book = read.books.get(name);
-  if (book === undefined) throw new TypeError('Maintenance read did not read a detached Worldbook');
+  if (book?.rawFingerprint === undefined) throw new TypeError('Maintenance read did not read a detached Worldbook');
   const raw: unknown = JSON.parse(book.rawFingerprint);
   if (!isRecord(raw) || !isRecord(raw.entries)) {
     throw new TypeError('Detached Worldbook raw content is invalid');
