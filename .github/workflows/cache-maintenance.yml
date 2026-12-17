@@ -31,7 +31,6 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             .github/actions/cache-maintenance
-            tooling/response-store/src
       - &node
         uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
@@ -57,7 +56,7 @@ jobs:
       - *checkout
       - *node
       - *test
-      - name: Maintain R2 caches
+      - name: Maintain Turbo caches
         env:
           APPLY: ${{ github.event_name == 'schedule' || inputs.apply }}
           GH_TOKEN: ${{ github.token }}
