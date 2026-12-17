@@ -7,7 +7,7 @@ export default {
     'packages/domain/src/tavern/contracts.ts':
       'Tavern raw snapshot v1 and envelope v2-v7, host messages v1-v12, frame v1-v3 (plan V1/V2 read as plan V3)',
     'packages/domain/src/card-manifest/contracts.ts': 'card manifest v1 envelope, read beside v2 and normalized to the single core',
-    'packages/domain/src/card-manifest/originals.ts': 'card originals document v1',
+    'packages/domain/src/card-manifest/originals.ts': 'card originals document v1 and card originals part v1',
     'packages/domain/src/mod-content/draft-slices.ts':
       'draft slice v1/v2/v3 envelope and version-bound entry/ordering slice values',
     'packages/domain/src/mod-content/draft.ts': 'authoring draft v1/v2 to v3 migration + v3',

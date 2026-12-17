@@ -2,6 +2,7 @@ import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { cardCoreVersionSchema } from '@daoyuan/content/versioning/card-identity';
 import { z } from 'zod';
+import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 
 import { builtinEntryIdSchema, sourceContentHashSchema, type SourceContentHash } from './contracts';
 import type { CardBuiltinEntry } from './single-core';
@@ -74,7 +75,7 @@ export const cardOriginalsDocumentDataSchemaV1 = z.strictObject({
   originals: z.record(builtinEntryIdSchema, cardOriginalSchemaV1),
 });
 
-/** The document's only shipped lineage: Envelope v1 of the data above. */
+/** The complete document's original format: Envelope v1 of the data above. */
 export const cardOriginalsDocumentCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: CARD_ORIGINALS_DOCUMENT_SCHEMA_VERSION,
   dataSchema: cardOriginalsDocumentDataSchemaV1,
@@ -105,4 +106,42 @@ export function decodeCardOriginalsDocument(json: string): CardOriginalsDocument
 export function cardOriginalsDocumentPathname(cardManifestHash: SourceContentHash): string {
   const hash = sourceContentHashSchema.parse(cardManifestHash);
   return `cards/originals/v${CARD_ORIGINALS_DOCUMENT_SCHEMA_VERSION}/${hash.slice('sha256:'.length)}.json`;
+}
+
+/**
+ * A separate immutable resource groups originals by source binding. The verified manifest is the index: no
+ * second lookup or mutable mapping stands between an entry and its file.
+ * Keep this partition rule stable for the lifetime of the immutable URLs.
+ */
+const partSchema = z.string().regex(/^(?:pool|characters|worldbook-[a-f0-9]|(?:script|regex)-[a-f0-9]{64})$/);
+export const cardOriginalsPartCodec = createSingleVersionEnvelopeCodec({
+  schemaVersion: 1,
+  dataSchema: cardOriginalsDocumentDataSchemaV1.extend({ part: partSchema }),
+});
+
+export function cardOriginalsPart(entry: CardBuiltinEntry): string {
+  const hash = entry.sourceBinding.contentHash.slice('sha256:'.length);
+  switch (entry.kind) {
+    case 'character': return 'characters';
+    case 'worldbook': return `worldbook-${hash[0]}`;
+    case 'script': return `script-${hash}`;
+    case 'regex': return WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.some(
+      member => member.sourceEntryId === entry.entryId,
+    ) ? 'pool' : `regex-${hash}`;
+  }
+}
+
+export function cardOriginalsPartPathname(cardManifestHash: SourceContentHash, part: string): string {
+  const hash = sourceContentHashSchema.parse(cardManifestHash).slice('sha256:'.length);
+  return `cards/original-parts/v1/${hash}/${partSchema.parse(part)}.json`;
+}
+
+export function encodeCardOriginalsPart(data: CardOriginalsDocumentDataV1, part: string): string {
+  return canonicalizeJson(cardOriginalsPartCodec.encode({ ...data, part }));
+}
+
+export function decodeCardOriginalsPart(json: string, part: string): CardOriginalsDocumentDataV1 {
+  const { data } = cardOriginalsPartCodec.decodeJson(json);
+  if (data.part !== part) throw new TypeError('Card originals part identity mismatch');
+  return data;
 }

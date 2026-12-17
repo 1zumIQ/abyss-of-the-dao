@@ -4,6 +4,9 @@ import type { CardBuiltinEntry, CardSourceType, SourceContentHash } from '@daoyu
 import {
   CARD_ORIGINALS_DOCUMENT_MAX_BYTES,
   cardOriginalsDocumentPathname,
+  cardOriginalsPart,
+  cardOriginalsPartPathname,
+  decodeCardOriginalsPart,
   decodeCardOriginalsDocument,
   type CardOriginalV1,
   type CardOriginalsDocumentDataV1,
@@ -23,16 +26,13 @@ import {
   projectWorkshopDymodRegexToTavernV2,
   projectWorkshopDymodWorldbookToTavernV2,
 } from '@daoyuan/rules/tavern-projection';
-import { canonicalJsonEquals, canonicalizeJson } from '@daoyuan/schema/canonical-json';
+import { canonicalJsonEquals, encodeCanonicalJsonBytes } from '@daoyuan/schema/canonical-json';
 import { systemTimers, type TimerPort } from '@daoyuan/effect-kit/timer-port';
 
 /**
- * Browser-side reading of card originals documents
- * (`@daoyuan/domain/card-manifest/originals`). The Workshop build serves one
- * document per published CardManifest as a static file; Preview and the
- * Tavern host download it and accept an original only after it proves itself
- * against the signed or shipped CardManifest entry, so a document never has to
- * be trusted.
+ * The pinned CardManifest selects immutable parts served by Workshop.
+ * Preview and the Tavern host verify each requested original against its
+ * own binding, independently of the server that supplied the document.
  */
 
 /**
@@ -44,6 +44,10 @@ import { systemTimers, type TimerPort } from '@daoyuan/effect-kit/timer-port';
  */
 export function workshopCardOriginalsDocumentPublicPathname(cardManifestHash: SourceContentHash): string {
   return `${ZONE_PATHS.workshop.basePath}/${cardOriginalsDocumentPathname(cardManifestHash)}`;
+}
+
+export function workshopCardOriginalsPartPublicPathname(cardManifestHash: SourceContentHash, part: string): string {
+  return `${ZONE_PATHS.workshop.basePath}/${cardOriginalsPartPathname(cardManifestHash, part)}`;
 }
 
 /** The absolute URL of one card's originals document on a Workshop origin. */
@@ -68,14 +72,13 @@ export type CardOriginalsCard = Readonly<{
 export type VerifiedCardOriginals = ReadonlyMap<string, WorkshopEntryPatchJson>;
 
 const EMPTY_ORIGINALS: VerifiedCardOriginals = new Map();
-const utf8Encoder = new TextEncoder();
 
 async function observableHash(
   entry: WorkshopTavernObservableEntryV1,
   digest: CardOriginalsDigest,
 ): Promise<string> {
-  const payload = canonicalizeJson(workshopTavernObservableHashPayloadV1(entry));
-  return `sha256:${await digest(utf8Encoder.encode(payload))}`;
+  const payload = encodeCanonicalJsonBytes(workshopTavernObservableHashPayloadV1(entry));
+  return `sha256:${await digest(payload)}`;
 }
 
 type BuiltinEntryOfSource<T extends CardSourceType> = Extract<
@@ -150,7 +153,7 @@ const VERIFY_SOURCE: { readonly [T in CardSourceType]: (
       binding.sourceId,
       entry.defaultEnabled,
     );
-    return `sha256:${await digest(utf8Encoder.encode(canonicalizeJson(record)))}` === binding.contentHash;
+    return `sha256:${await digest(encodeCanonicalJsonBytes(record))}` === binding.contentHash;
   },
 };
 
@@ -218,49 +221,101 @@ export type WorkshopCardOriginalsReader = Readonly<{
   /**
    * The verified originals of one exact card. Never rejects: a document that
    * cannot be downloaded, decoded or matched yields no originals, and the
-   * next load tries again. A verified result is kept, since the document of
-   * one CardManifest hash never changes.
+   * next load tries again. Small immutable parts may be reused across requests.
    */
   load(card: CardOriginalsCard): Promise<VerifiedCardOriginals>;
 }>;
 
-/** How long one download may take before it reads as no originals; the next load tries again. */
+/** Bound retained parts by their uncompressed UTF-8 size. A larger part is used only for the current read. */
+const CACHE_BYTES = 2 * 1024 * 1024;
+type Part = Readonly<{ document: CardOriginalsDocumentDataV1; byteLength: number }>;
+
+/** Share decoded data, never a Cloudflare I/O promise across requests. */
+export function createCardOriginalsPartCache() {
+  const parts = new Map<string, Part>();
+  let used = 0;
+  return {
+    get(path: string) {
+      const found = parts.get(path);
+      if (found) {
+        parts.delete(path);
+        parts.set(path, found);
+      }
+      return found?.document;
+    },
+    drop(path: string, document: CardOriginalsDocumentDataV1) {
+      const part = parts.get(path);
+      if (part?.document !== document) return;
+      parts.delete(path);
+      used -= part.byteLength;
+    },
+    put(path: string, document: CardOriginalsDocumentDataV1, byteLength: number) {
+      if (byteLength > CACHE_BYTES || parts.has(path)) return;
+      for (const [key, oldest] of parts) {
+        if (used + byteLength <= CACHE_BYTES) break;
+        parts.delete(key);
+        used -= oldest.byteLength;
+      }
+      parts.set(path, { document, byteLength });
+      used += byteLength;
+    },
+  };
+}
+
 const DOWNLOAD_TIMEOUT_MS = 60_000;
 
 async function downloadDocument(
   url: string,
+  part: string | null,
   fetch: CardOriginalsFetch,
   timers: TimerPort,
-): Promise<CardOriginalsDocumentDataV1> {
-  // A stalled download must not hold the import or apply that waits for it.
+): Promise<Part | null> {
   const controller = new AbortController();
   const deadline = timers.setTimeout(() => controller.abort(), DOWNLOAD_TIMEOUT_MS);
   try {
-    return await readDocumentResponse(await fetch(url, {
+    const response = await fetch(url, {
       method: 'GET',
       mode: 'cors',
       credentials: 'omit',
       redirect: 'error',
       signal: controller.signal,
-    }));
+    });
+    if (part !== null && response.status === 404) {
+      controller.abort();
+      return null;
+    }
+    if (!response.ok || !response.body) throw new Error(`Card originals document responded ${response.status}`);
+    const declared = Number(response.headers.get('content-length') ?? '0');
+    if (declared > CARD_ORIGINALS_DOCUMENT_MAX_BYTES) throw new Error('Card originals document is too large');
+    // Content-Length may be compressed. Bound the actual bytes as they
+    // arrive, without holding another complete buffer alongside the text.
+    const reader = response.body.getReader();
+    const decoder = new TextDecoder('utf-8', { fatal: true });
+    let byteLength = 0;
+    let json = '';
+    try {
+      for (;;) {
+        const chunk = await reader.read();
+        if (chunk.done) break;
+        byteLength += chunk.value.byteLength;
+        if (byteLength > CARD_ORIGINALS_DOCUMENT_MAX_BYTES) throw new Error('Card originals document is too large');
+        json += decoder.decode(chunk.value, { stream: true });
+      }
+      json += decoder.decode();
+    } finally {
+      reader.releaseLock();
+    }
+    const document = part === null ? decodeCardOriginalsDocument(json) : decodeCardOriginalsPart(json, part);
+    return { document, byteLength };
+  } catch (error) {
+    controller.abort();
+    throw error;
   } finally {
     timers.clearTimeout(deadline);
   }
 }
 
-async function readDocumentResponse(response: Response): Promise<CardOriginalsDocumentDataV1> {
-  if (!response.ok) throw new Error(`Card originals document responded ${response.status}`);
-  const declared = Number(response.headers.get('content-length') ?? '0');
-  if (declared > CARD_ORIGINALS_DOCUMENT_MAX_BYTES) throw new Error('Card originals document is too large');
-  const bytes = new Uint8Array(await response.arrayBuffer());
-  if (bytes.byteLength > CARD_ORIGINALS_DOCUMENT_MAX_BYTES) throw new Error('Card originals document is too large');
-  return decodeCardOriginalsDocument(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-}
-
-/**
- * Downloads card originals documents from one Workshop origin and verifies
- * them against each card's manifest entries.
- */
+/** Download only the parts containing the requested targets and verify their published bindings. */
 export function createWorkshopCardOriginalsReader(options: Readonly<{
   workshopOrigin: string;
   fetch: CardOriginalsFetch;
@@ -268,26 +323,68 @@ export function createWorkshopCardOriginalsReader(options: Readonly<{
   /** The clock of the download deadline; the system's by default. */
   timers?: TimerPort;
 }>): WorkshopCardOriginalsReader {
-  const timers = options.timers ?? systemTimers;
-  const kept = new Map<string, {
-    document: Promise<CardOriginalsDocumentDataV1>;
-    checks: Map<string, Promise<WorkshopEntryPatchJson | null>>;
-  }>();
+  const cache = createCardOriginalsPartCache();
+  const pending = new Map<string, Promise<Part | null>>();
+  const checks = new WeakMap<CardOriginalsDocumentDataV1, Map<string, Promise<WorkshopEntryPatchJson | null>>>();
+
+  function read(url: string, part: string | null) {
+    let task = pending.get(url);
+    if (!task) {
+      task = downloadDocument(url, part, options.fetch, options.timers ?? systemTimers)
+        .finally(() => { pending.delete(url); });
+      pending.set(url, task);
+    }
+    return task;
+  }
+
   return Object.freeze({
     async load(card: CardOriginalsCard): Promise<VerifiedCardOriginals> {
-      const key = card.cardManifestHash;
-      let cached = kept.get(key);
+      const verified = new Map<string, WorkshopEntryPatchJson>();
       try {
-        if (!cached) {
-          const url = workshopCardOriginalsDocumentUrl(options.workshopOrigin, key);
-          cached = { document: downloadDocument(url, options.fetch, timers), checks: new Map() };
-          kept.set(key, cached);
+        const groups = new Map<string, CardBuiltinEntry[]>();
+        for (const entry of card.entries) {
+          const part = cardOriginalsPart(entry);
+          const group = groups.get(part) ?? [];
+          group.push(entry);
+          groups.set(part, group);
         }
-        const originals = await verifyRequestedOriginals(card, await cached.document, options.digestSha256Hex, cached.checks);
-        if (originals === EMPTY_ORIGINALS && kept.get(key) === cached) kept.delete(key);
-        return originals;
+        const parts = [...groups];
+        for (let i = 0; i < parts.length; i += 4) {
+          const batch = await Promise.all(parts.slice(i, i + 4).map(async ([part, entries]) => {
+            const path = workshopCardOriginalsPartPublicPathname(card.cardManifestHash, part);
+            let document = cache.get(path);
+            if (!document) {
+              const loaded = await read(new URL(path, options.workshopOrigin).href, part);
+              if (!loaded) return null;
+              document = loaded.document;
+              if (document.cardManifestHash !== card.cardManifestHash || document.coreVersion !== card.coreVersion) {
+                throw new Error('Card originals belong to another card');
+              }
+              cache.put(path, document, loaded.byteLength);
+            }
+            const known = checks.get(document) ?? new Map<string, Promise<WorkshopEntryPatchJson | null>>();
+            checks.set(document, known);
+            const result = await verifyRequestedOriginals({ ...card, entries }, document, options.digestSha256Hex, known);
+            // A failed proof is not an immutable negative. A fresh read can
+            // recover after a bad response or a temporary digest failure.
+            if (entries.some(entry => !result.has(entry.entryId)
+              && document.originals[entry.entryId]?.status !== 'unavailable')) {
+              cache.drop(path, document);
+            }
+            return result;
+          }));
+          for (const result of batch) {
+            if (!result) {
+              // Only a missing part can mean an older Workshop deployment. Never retain the full card.
+              const legacy = await read(workshopCardOriginalsDocumentUrl(options.workshopOrigin, card.cardManifestHash), null);
+              return legacy ? await verifyCardOriginalsDocument(card, legacy.document, options.digestSha256Hex) : EMPTY_ORIGINALS;
+            }
+            for (const [id, value] of result) verified.set(id, value);
+          }
+        }
+        return verified;
       } catch {
-        if (kept.get(key) === cached) kept.delete(key);
+        // A download or decoding failure leaves capture-based verification available. A later read retries.
         return EMPTY_ORIGINALS;
       }
     },

@@ -9,6 +9,7 @@ import { buildRegisteredCardOriginalsDocument } from '@daoyuan/card-data/source-
 import { catalogDataCardSourcePath } from '@daoyuan/data/paths';
 import type { CardBuiltinEntry } from '@daoyuan/domain/card-manifest';
 import {
+  cardOriginalsPart,
   decodeCardOriginalsDocument,
   type CardOriginalsDocumentDataV1,
 } from '@daoyuan/domain/card-manifest/originals';
@@ -19,6 +20,7 @@ import {
   verifyCardOriginalsDocument,
   workshopCardOriginalsDocumentPublicPathname,
   workshopCardOriginalsDocumentUrl,
+  workshopCardOriginalsPartPublicPathname,
   type CardOriginalsCard,
   type CardOriginalsFetch,
 } from './index';
@@ -28,6 +30,7 @@ const digest = (bytes: Uint8Array) => Promise.resolve(createHash('sha256').updat
 const built = new Map<string, Promise<Readonly<{
   core: PublishedCardCoreSnapshot;
   json: string;
+  parts: ReadonlyMap<string, string>;
   document: CardOriginalsDocumentDataV1;
 }>>>();
 function documentOf(coreVersion: string) {
@@ -35,8 +38,8 @@ function documentOf(coreVersion: string) {
     built.set(coreVersion, (async () => {
       const core = await loadPublishedCardCoreSnapshot(coreVersion);
       const source = JSON.parse(fs.readFileSync(catalogDataCardSourcePath(coreVersion), 'utf8')) as unknown;
-      const { json } = await buildRegisteredCardOriginalsDocument(coreVersion, source);
-      return { core, json, document: decodeCardOriginalsDocument(json) };
+      const { json, parts } = await buildRegisteredCardOriginalsDocument(coreVersion, source);
+      return { core, json, parts, document: decodeCardOriginalsDocument(json) };
     })());
   }
   return built.get(coreVersion)!;
@@ -141,49 +144,74 @@ describe('Workshop card originals reader', () => {
       .toBe(`${ORIGIN}/workshop/cards/originals/v1/${'cd'.repeat(32)}.json`);
   });
 
-  it('verifies only requested targets and reuses the downloaded document', async () => {
-    const { core, json } = await documentOf('5.6.0');
+  it('shares a cold character-pool request and verifies only the requested entries', async () => {
+    const { core, parts } = await documentOf('5.6.0');
     const card = cardOf(core);
-    const fetch = vi.fn<CardOriginalsFetch>(() => Promise.resolve(new Response(json)));
-    const reader = createWorkshopCardOriginalsReader({ workshopOrigin: ORIGIN, fetch, digestSha256Hex: digest });
-    for (const entry of card.entries.filter(item => item.kind === 'regex' && item.tavernRegex).slice(0, 2)) {
-      const result = await reader.load({ ...card, entries: [entry] });
-      expect([...result.keys()]).toEqual([entry.entryId]);
-    }
-    expect(fetch).toHaveBeenCalledOnce();
-  });
-
-  it('downloads, verifies and keeps one card\'s originals', async () => {
-    const { core, json, document } = await documentOf('5.6.0');
-    const fetch = vi.fn<CardOriginalsFetch>(() => Promise.resolve(new Response(json)));
+    const entries = card.entries.filter(entry => cardOriginalsPart(entry) === 'pool');
+    const fetch = vi.fn<CardOriginalsFetch>(() => Promise.resolve(new Response(parts.get('pool'))));
     const reader = createWorkshopCardOriginalsReader({ workshopOrigin: ORIGIN, fetch, digestSha256Hex: digest });
 
-    const first = await reader.load(cardOf(core));
-    const second = await reader.load(cardOf(core));
-
-    expect(second).toEqual(first);
-    expect(first).toEqual(await verifyCardOriginalsDocument(cardOf(core), document, digest));
+    const results = await Promise.all(entries.map(entry => reader.load({ ...card, entries: [entry] })));
+    expect(results.map(result => [...result.keys()])).toEqual(entries.map(entry => [entry.entryId]));
+    expect((await reader.load({ ...card, entries })).size).toBe(8);
     expect(fetch).toHaveBeenCalledOnce();
     expect(fetch).toHaveBeenCalledWith(
-      workshopCardOriginalsDocumentUrl(ORIGIN, core.cardManifestHash),
+      ORIGIN + workshopCardOriginalsPartPublicPathname(core.cardManifestHash, 'pool'),
       expect.objectContaining({ method: 'GET', mode: 'cors', credentials: 'omit', redirect: 'error' }),
     );
   });
 
+  it('reads only the requested script and falls back to a complete v1 file only on a missing part', async () => {
+    const { core, json, document } = await documentOf('5.6.0');
+    const entry = entryOfSource(core, 'script');
+    const card = { ...cardOf(core), entries: [entry] };
+    const fetch = vi.fn<CardOriginalsFetch>()
+      .mockResolvedValueOnce(new Response(null, { status: 404 }))
+      .mockResolvedValueOnce(new Response(json));
+    const reader = createWorkshopCardOriginalsReader({ workshopOrigin: ORIGIN, fetch, digestSha256Hex: digest });
+    expect(await reader.load(card)).toEqual(await verifyCardOriginalsDocument(card, document, digest));
+    expect(fetch.mock.calls.map(([url]) => url)).toEqual([
+      ORIGIN + workshopCardOriginalsPartPublicPathname(core.cardManifestHash, cardOriginalsPart(entry)),
+      workshopCardOriginalsDocumentUrl(ORIGIN, core.cardManifestHash),
+    ]);
+  });
+
   it.each([
-    ['a failed response', () => new Response('missing', { status: 404 })],
+    ['a failed response', () => new Response('failed', { status: 503 })],
     ['an undecodable body', () => new Response('{"schemaVersion":2}')],
     ['an oversized body', () => new Response('{}', { headers: { 'content-length': String(64 * 1024 * 1024) } })],
   ])('reads no originals from %s and tries again later', async (_name, respond) => {
-    const { core, json } = await documentOf('5.6.0');
+    const { core, parts } = await documentOf('5.6.0');
+    const entry = entryOfSource(core, 'script');
+    const card = { ...cardOf(core), entries: [entry] };
     const fetch = vi.fn<CardOriginalsFetch>()
       .mockResolvedValueOnce(respond())
-      .mockResolvedValueOnce(new Response(json));
+      .mockResolvedValueOnce(new Response(parts.get(cardOriginalsPart(entry))));
     const reader = createWorkshopCardOriginalsReader({ workshopOrigin: ORIGIN, fetch, digestSha256Hex: digest });
 
-    expect((await reader.load(cardOf(core))).size).toBe(0);
-    expect((await reader.load(cardOf(core))).size).toBeGreaterThan(0);
+    expect((await reader.load(card)).size).toBe(0);
+    expect((await reader.load(card)).size).toBe(1);
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('retries a part whose script failed the source hash check without requesting the full document', async () => {
+    const { core, parts } = await documentOf('5.6.0');
+    const entry = entryOfSource(core, 'script');
+    const part = cardOriginalsPart(entry);
+    const text = parts.get(part)!;
+    const wrong = JSON.parse(text);
+    wrong.data.originals[entry.entryId].content.content = 'changed';
+    const fetch = vi.fn<CardOriginalsFetch>()
+      .mockResolvedValueOnce(Response.json(wrong))
+      .mockResolvedValueOnce(new Response(text));
+    const reader = createWorkshopCardOriginalsReader({ workshopOrigin: ORIGIN, fetch, digestSha256Hex: digest });
+    const input = { ...cardOf(core), entries: [entry] };
+
+    expect((await reader.load(input)).size).toBe(0);
+    expect((await reader.load(input)).has(entry.entryId)).toBe(true);
+    expect(new Set(fetch.mock.calls.map(([url]) => url))).toEqual(
+      new Set([ORIGIN + workshopCardOriginalsPartPublicPathname(core.cardManifestHash, part)]),
+    );
   });
 
   it('gives up on a stalled download at its deadline', async () => {

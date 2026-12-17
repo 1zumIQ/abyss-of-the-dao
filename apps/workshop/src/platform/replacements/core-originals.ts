@@ -4,7 +4,7 @@ import { env } from 'cloudflare:workers';
 import * as Effect from 'effect/Effect';
 
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
-import { verifyCardOriginal, workshopCardOriginalsDocumentPublicPathname } from '@daoyuan/card-data/card-originals';
+import { createCardOriginalsPartCache, verifyCardOriginal, workshopCardOriginalsPartPublicPathname } from '@daoyuan/card-data/card-originals';
 import {
   UnsupportedCardCoreVersionError,
   loadPublishedCardCoreSnapshot,
@@ -12,8 +12,8 @@ import {
 import type { SourceContentHash } from '@daoyuan/domain/card-manifest';
 import {
   CARD_ORIGINALS_DOCUMENT_MAX_BYTES,
-  decodeCardOriginalsDocument,
-  type CardOriginalsDocumentDataV1,
+  cardOriginalsPart,
+  decodeCardOriginalsPart,
 } from '@daoyuan/domain/card-manifest/originals';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -65,32 +65,33 @@ const ASSET_ORIGIN = 'https://workshop-assets.invalid';
 
 const readStaticDocument = Effect.fn('workshop.core-originals.read-static-document')(function* (
   assets: StaticAssets,
-  cardManifestHash: SourceContentHash,
+  path: string,
 ) {
-  const url = new URL(workshopCardOriginalsDocumentPublicPathname(cardManifestHash), ASSET_ORIGIN);
+  const url = new URL(path, ASSET_ORIGIN);
   const response = yield* portStep(() => assets.fetch(new Request(url)));
   if (!response.ok) {
     return yield* Effect.fail(new WorkshopCoreOriginalsDocumentError(
-      `The card originals document of ${cardManifestHash} responded ${response.status}`,
+      `The card originals document at ${path} responded ${response.status}`,
     ));
   }
   const bytes = new Uint8Array(yield* portStep(() => response.arrayBuffer()));
   if (bytes.byteLength > CARD_ORIGINALS_DOCUMENT_MAX_BYTES) {
     return yield* Effect.fail(new WorkshopCoreOriginalsDocumentError(
-      `The card originals document of ${cardManifestHash} is too large`,
+      `The card originals document at ${path} is too large`,
     ));
   }
-  return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  return bytes;
 });
 
-/** Documents of this isolate, by CardManifest hash; a document never changes, and a failed read is not kept. */
-const documents = new Map<SourceContentHash, CardOriginalsDocumentDataV1>();
+const documents = createCardOriginalsPartCache();
 
 const readDocument = Effect.fn('workshop.core-originals.read-document')(function* (
   coreVersion: string,
   cardManifestHash: SourceContentHash,
+  part: string,
+  path: string,
 ) {
-  const known = documents.get(cardManifestHash);
+  const known = documents.get(path);
   if (known !== undefined) return known;
   const assets = (env as Partial<Readonly<{ ASSETS: StaticAssets }>>).ASSETS;
   if (assets === undefined) {
@@ -98,11 +99,11 @@ const readDocument = Effect.fn('workshop.core-originals.read-document')(function
       'The deployment has no static assets binding to read card originals documents from',
     ));
   }
-  const json = yield* readStaticDocument(assets, cardManifestHash);
+  const bytes = yield* readStaticDocument(assets, path);
   const document = yield* Effect.try({
-    try: () => decodeCardOriginalsDocument(json),
+    try: () => decodeCardOriginalsPart(new TextDecoder('utf-8', { fatal: true }).decode(bytes), part),
     catch: (cause) => new WorkshopCoreOriginalsDocumentError(
-      `The card originals document of ${cardManifestHash} is not a v1 document`,
+      `The card originals document of ${cardManifestHash} has an invalid part`,
       { cause },
     ),
   });
@@ -111,12 +112,12 @@ const readDocument = Effect.fn('workshop.core-originals.read-document')(function
       `The card originals document of ${cardManifestHash} belongs to another card`,
     ));
   }
-  documents.set(cardManifestHash, document);
+  documents.put(path, document, bytes.byteLength);
   return document;
 });
 
 // In-flight asset I/O belongs to one validation run or Script Review step.
-export type CoreDocumentReads = Map<SourceContentHash, ReturnType<typeof readDocument>>;
+export type CoreDocumentReads = Map<string, ReturnType<typeof readDocument>>;
 
 const readOriginal = Effect.fn('workshop.core-originals.read-original')(function* (
   request: WorkshopCoreOriginalRequest,
@@ -135,12 +136,14 @@ const readOriginal = Effect.fn('workshop.core-originals.read-original')(function
     return { status: 'unavailable', reason: WORKSHOP_CORE_ORIGINAL_READER_REASONS.unknownEntry } as const;
   }
   const { cardManifestHash: hash } = core;
-  let load = reads?.get(hash);
+  const part = cardOriginalsPart(entry);
+  const path = workshopCardOriginalsPartPublicPathname(hash, part);
+  let load = reads?.get(path);
   if (!load) {
-    load = readDocument(core.card.coreVersion, hash);
+    load = readDocument(core.card.coreVersion, hash, part, path);
     if (reads) {
-      load = yield* Effect.cached(load.pipe(Effect.ensuring(Effect.sync(() => { reads.delete(hash); }))));
-      reads.set(hash, load);
+      load = yield* Effect.cached(load.pipe(Effect.ensuring(Effect.sync(() => { reads.delete(path); }))));
+      reads.set(path, load);
     }
   }
   const document = yield* load;
