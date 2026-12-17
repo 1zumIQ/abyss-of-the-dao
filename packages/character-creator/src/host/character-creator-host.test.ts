@@ -385,7 +385,7 @@ async function leaveCompletedPending(f: Awaited<ReturnType<typeof hostFixture>>)
   const unsubscribe = f.host.subscribe((event) => { if (event.type === 'progress') progress.push(event.message); });
   await f.host.start(f.draft, 4);
   unsubscribe(); warnings.mockRestore(); storageFailure.mockRestore();
-  expect(progress.at(-1)).toEqual(creatorFailure('Opening saved. This browser kept its local recovery record. Continue the opening to clean it up, then refresh the chat.'));
+  expect(progress.at(-1)).toEqual(creatorFailure('Opening saved. This browser kept its local recovery record. Clean it up below, then refresh the chat.'));
   expect(f.host.pending()).not.toBeNull(); expect(f.state.reloads).toBe(0);
 }
 
@@ -2933,6 +2933,28 @@ describe('opening start without avoidable stops', () => {
       expect(f.books.get('shared')).toEqual(f.shared);
       expect(f.host.pending()).toBeNull(); f.host.dispose();
     });
+  it('warns about a missing guide once floor zero is saved, before generation can interrupt the opening', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const f = await hostFixture();
+    f.adapter.readWorldbook = async () => { throw new Error('Settings read denied'); };
+    await leaveAwaitingGeneration(f);
+    expect(screen.getByRole('alert').textContent).toBe(ccText(
+      'The opening guide worldbook could not be saved. Your full settings are in the opening setup at the top of the chat, where you can copy them.'));
+    await f.host.resume();
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(f.host.pending()).toBeNull(); f.host.dispose();
+  });
+  it('names a verified opening awaiting local cleanup, in this frame and after a remount', async () => {
+    const f = await hostFixture();
+    await leaveCompletedPending(f);
+    expect(f.host.savedPending()).toBe(true);
+    await expect(f.host.inspectRecoveryAction()).resolves.toBe('clean-up');
+    f.host.dispose();
+    const remounted = await createCharacterCreatorSession(f.adapter, window);
+    sessions.push(remounted);
+    expect(remounted.savedPending()).toBe(false);
+    await expect(remounted.inspectRecoveryAction()).resolves.toBe('clean-up');
+  });
   it('never writes an existing book it does not own and still saves the playable turn', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const f = await hostFixture();

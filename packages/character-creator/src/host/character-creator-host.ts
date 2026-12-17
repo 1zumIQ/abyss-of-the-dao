@@ -38,7 +38,8 @@ type ChatMetadata = OpeningCapture['metadata'];
 type MetadataBaseline = { memory: ChatMetadata; server: ChatMetadata };
 /** The metadata to save, and the page fields whose deletion it saves. */
 type MetadataWrite = { metadata: ChatMetadata; removed: string[] };
-export type OpeningRecoveryAction = 'continue' | 'generate' | 'replace-worldbook';
+/** `clean-up`: the server holds this attempt's verified opening; only the local recovery record remains. */
+export type OpeningRecoveryAction = 'continue' | 'generate' | 'replace-worldbook' | 'clean-up';
 const jsonEqual = (a: unknown, b: unknown) => canonicalizeJson(a) === canonicalizeJson(b);
 const OPENING_PLACEHOLDER = '[重塑仙缘]';
 // Allow one second for Tavern's Quick Reply debounce and one for the native save.
@@ -271,6 +272,8 @@ export async function createCharacterCreatorSession(
   let inFlight: Promise<void> | null = null;
   // Completed-opening upkeep runs in the background after the panel mounts.
   let maintaining: Promise<void> | null = null;
+  // The attempt this frame verified on the server whose local cleanup failed.
+  let verifiedAttempt: string | null = null;
   let preparing: OpeningTarget | OpeningTwoPending | null = null;
   // The page and saved metadata as this operation last saw them agree, so a
   // later difference shows which side changed a field Opening does not own.
@@ -571,7 +574,7 @@ export async function createCharacterCreatorSession(
    * Runs once the server copy is verified. A local cleanup failure cannot undo
    * that save: it keeps the checkpoint, whose Continue repeats only this cleanup.
    */
-  const finish = async (scope: HostOperationScope, pending: OpeningPending, { reload = true, guideSaved = true } = {}) => {
+  const finish = async (scope: HostOperationScope, pending: OpeningPending, { reload = true } = {}) => {
     let cleanup: unknown = null;
     try {
       assertDraftCurrent();
@@ -588,14 +591,11 @@ export async function createCharacterCreatorSession(
     preparing = null;
     try { adapter.notifySkippedMvu(pending.mvu?.skipped ?? [], pending.layout); }
     catch { console.warn('The opening was saved; these fields were not written to MVU:', pending.mvu?.skipped ?? []); }
-    if (!guideSaved) {
-      try { adapter.notifyGuideNotSaved(); }
-      catch { console.warn('The opening was saved without its opening guide worldbook. Its full settings are on floor zero.'); }
-    }
     if (cleanup !== null) {
+      verifiedAttempt = pending.attemptId;
       console.warn('[DaoYuan Character Creator] The opening was saved, but its local recovery record was kept:', cleanup);
       // Keep this panel, and its Continue, instead of refreshing it away.
-      emit({ type: 'progress', message: { key: 'Opening saved. This browser kept its local recovery record. Continue the opening to clean it up, then refresh the chat.' } });
+      emit({ type: 'progress', message: { key: 'Opening saved. This browser kept its local recovery record. Clean it up below, then refresh the chat.' } });
       // A newer draft in another window keeps its pending record; this frame must reload it first.
       if (cleanup instanceof OpeningStorageError && cleanup.code === 'conflict') reportStorageConflict();
       return;
@@ -787,6 +787,11 @@ export async function createCharacterCreatorSession(
         if (!hasOwnSetup(saved.message, pending)) throw new CreatorError('The saved result still needs confirmation.');
       });
       metadataBaseline = { memory: adapter.capture().metadata, server: server.metadata };
+      // Tell the player now: the guide is not retried, and generation can still interrupt this opening.
+      if (!guideSaved) {
+        try { adapter.notifyGuideNotSaved(); }
+        catch { console.warn('The opening setup was saved without its opening guide worldbook. Its full settings are on floor zero.'); }
+      }
     } else if (!hasOwnSetup(memory.message, pending)) {
       await checkpoint();
       const synced = structuredClone(server.message);
@@ -915,7 +920,7 @@ export async function createCharacterCreatorSession(
           `The saved result still needs confirmation. Changed fields: ${fields.join(', ')}.`);
       }
     });
-    await finish(scope, pending, { guideSaved });
+    await finish(scope, pending);
   };
   const commit = async (scope: HostOperationScope, next: OpeningRecovery) => {
     const { pending, step } = next;
@@ -1008,7 +1013,9 @@ export async function createCharacterCreatorSession(
     inspectRecoveryAction: async (): Promise<OpeningRecoveryAction> => {
       const pending = activeRecovery?.pending;
       if (!pending || !jsonEqual(pending.target, target)) return 'continue';
+      if (pending.attemptId === verifiedAttempt) return 'clean-up';
       const server = await adapter.readChat(session, pending.target);
+      if (hasOwnCompletion(server.message, pending)) return 'clean-up';
       const memory = adapter.capture();
       if (pending.layout === 'two-message' && pending.firstText === null && hasOwnSetup(server.message, pending)
         && !hasOwnCompletion(server.message, pending) && !openingConflicts(server, pending.target, pending).length
@@ -1042,6 +1049,8 @@ export async function createCharacterCreatorSession(
       await commit(scope, { pending, step });
     }),
     pending: () => activeRecovery ? structuredClone(activeRecovery.pending) : null,
+    /** Whether this frame verified the pending attempt on the server and only its local cleanup remains. */
+    savedPending: () => activeRecovery !== null && activeRecovery.pending.attemptId === verifiedAttempt,
     rawDraft: () => {
       const backup = recovery?.raw() ?? null;
       if (!recoveryLoaded) return backup;
