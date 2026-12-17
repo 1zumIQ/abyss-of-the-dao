@@ -42,6 +42,34 @@ function fortuneKey({ kind, isTrue, fortune }: OpeningFortuneCandidate): string 
   return JSON.stringify([kind, isTrue, fortune.name, fortune.description]);
 }
 
+type Roots = OpeningSourceData['spiritRootConfig'];
+type Grade = Roots['grades'][number];
+
+export function openingRootPool(config: Roots, grade: Grade) {
+  if (grade.type === 'jiuqi') return config.jiuqiTiandao!;
+  if (grade.type === 'tiandao') return config.normalTiandao!;
+  if (grade.name === '天品') return config.attributes;
+  return config.attributes.slice(0, ['地品', '玄品'].includes(grade.name) ? 8 : 5);
+}
+
+export function openingRootText(config: Roots, grade: Grade, attribute: string) {
+  let description = grade.desc;
+  if (grade.type) {
+    const jiuqi = grade.type === 'jiuqi';
+    const bonus = (jiuqi ? config.jiuqiBonusFortunes : config.tiandaoBonusFortunes)![attribute]!;
+    description = (jiuqi ? '瑶池同源天道灵根' : '天道灵根') + `，附带一次性伴生气运【${bonus.name}】`;
+  }
+  return `${grade.name} · ${attribute} (${description})`;
+}
+
+export function openingRootBonus(coreVersion: string, text: string) {
+  const config = openingSnapshot(coreVersion).data.spiritRootConfig;
+  const jiuqi = config.jiuqiTiandao?.find((name) => text.includes(name));
+  if (jiuqi) return config.jiuqiBonusFortunes?.[jiuqi];
+  const normal = config.normalTiandao?.find((name) => text.includes(name));
+  return normal ? config.tiandaoBonusFortunes?.[normal] : undefined;
+}
+
 function indexOpeningData(version: OpeningCoreVersion) {
   const data = deepFreeze(openingSourceDataSchema.parse(rawSnapshot[version]));
   const keys = (pool: SourceFortune[], kind: 'normal' | 'ero', isTrue = false) =>
@@ -50,9 +78,7 @@ function indexOpeningData(version: OpeningCoreVersion) {
   const fortunes = new Set([...keys(data.restrictedFortunePresets, 'normal'), ...trueKeys, ...keys(getOpeningEroFortunePool(data), 'ero')]);
   const randomTrue = new Set(trueKeys.slice(0, data.restrictedFortunePresets.length));
   const spiritRootValues = new Set(data.spiritRootConfig.grades.flatMap((grade) => {
-    const attributes = grade.name === '天品' ? data.spiritRootConfig.attributes
-      : ['地品', '玄品'].includes(grade.name) ? data.spiritRootConfig.attributes.slice(0, 8) : data.spiritRootConfig.attributes.slice(0, 5);
-    return attributes.map((attribute) => `${grade.name} · ${attribute} (${grade.desc})`);
+    return openingRootPool(data.spiritRootConfig, grade).map((attribute) => openingRootText(data.spiritRootConfig, grade, attribute));
   }));
   return { data, fortunes, randomTrue, spiritRootValues };
 }
@@ -77,7 +103,7 @@ export function validateOpeningRandomState(coreVersion: string, draft: OpeningDr
   if (candidates.some((item) => !fortunes.has(fortuneKey(item)))) {
     add('random', 'fortuneOutsideSourceCard');
   }
-  if ((state.customSelection ? state.candidates : candidates).some((item) => item.isTrue && !randomTrue.has(fortuneKey(item)))) {
+  if ((state.customSelection ? state.candidates : candidates).some((item) => item.isTrue && !(coreVersion === '5.7.0' && draft.mode === 'hard') && !randomTrue.has(fortuneKey(item)))) {
     add('random', 'trueFortuneOutsideRandomRange');
   }
   if (state.spiritRootResult !== null && !spiritRootValues.has(state.spiritRootResult)) add('random.spiritRootResult', 'spiritRootNotOriginal');

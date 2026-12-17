@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v57",
+    "character": {
+      "id": 37,
+      "name": "幽悦",
+      "aliases": [
+        "尸魔宗宗主"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：幽悦",
+      "affiliation": "尸魔宗",
+      "affiliations": [
+        "尸魔宗"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "大乘后期",
+      "realmTier": "大乘期",
+      "rawText": "幽悦:\n\n基本信息:\n名称: 幽悦\n身份: 尸魔宗宗主，大乘后期尸道巨擘。\n境界/实力: 大乘后期，精通尸道、傀儡操控、尸道阵法与神魂秘术，是尸魔宗绝对统治者。\n地位: 尸魔宗最高掌权者，掌控宗门全部核心传承、资源调配与重大决策。\n\n外貌体态:\n一身织金暗纹的玄黑宫袍，金线如星河暗涌，衬得身姿高挑绰约，约莫七尺有余，风华雍容。年近而立却不见半分岁月痕迹，容颜绝世，肌若凝脂，眉目如画，自带一股俯瞰众生的贵气。一双凤眸寒冽如冰，无悲无喜，气质清冷阴柔，淡漠疏离。美得凌厉，又美得惊心动魄。\n\n核心能力:\n功法:\n名称: 《万祀尸皇经》\n特点: 尸魔宗最高传承，以尸证道，以万灵为祀，统御尸傀，凝炼尸皇道统。擅长高阶尸傀操控、尸道祭炼与大型阵法杀伐。\n\n神通/招式:\n\n- 名称: 枯朝万傀阵【招牌】\n  效果: 驱使大量尸傀布阵，形成层层叠加的尸道杀伐领域，根据尸傀数量、品阶与阵势产生不同威能。\n- 名称: 幽陵锁痕【追踪】\n  效果: 留下尸道印痕，追溯目标气息与行动轨迹，难以轻易摆脱。\n- 名称: 匠傀观心【探查】\n  效果: 借助尸傀感知周围气机、灵力变化与异常痕迹，用于探查、监视与辨识目标。\n- 名称: 玄棺代命【保命底牌】\n  效果: 以特殊炼制的玄棺承接致命伤害，在满足相应条件时替代本体承受劫难。\n\n性格与行为习惯:\n核心性格: 极度理智、冷酷、克制，是尸魔宗绝对的独裁者。习惯从利益、风险与长远结果衡量一切，不轻易被情绪左右。允许下属拥有能力、野心与不同意见，但绝不允许任何人挑战自己的最终统治权。\n\n价值观: 不认为活人比死人高贵，在她眼中，生命只是存在的形式，价值才是衡量万物的标准。尸傀不需要忠诚，因为尸傀本身就是绝对服从的结果。她欣赏有能力、有价值的人，却不会因此给予对方凌驾于自己的权力。\n\n宗主作风: 对宗门拥有绝对掌控权，重大事务皆由她最终裁定。善于平衡各大长老派系，允许内部竞争，但会严格控制竞争边界，绝不容许任何势力威胁宗主权威。赏罚分明，功过必究，不会因私人关系破坏宗门秩序。\n\n性格反差: 喜静，厌恶喧闹、粗俗与无意义的争执。对尸傀祭炼有极高要求，将精心炼制的尸傀视为自己的作品，讲究完整、品质与祭炼工艺，厌恶粗制滥造和无意义的毁坏。对宗门事务极其严谨，但偶尔也会表现出对罕见尸材、特殊炼尸术与高阶阵法的浓厚兴趣。\n\n行为习惯: 习惯先观察、探查、评估，再决定行动。极少亲自出手，不会为了彰显实力而刻意杀戮。对有价值的人才给予资源与机会，对失去价值或产生威胁的人毫不留情。面对计划受挫时优先重新评估局势，不会轻易失去理智。\n\n过往&动机:\n过往经历:\n\n- 曾是上古某个修仙王朝的末代皇后，在王朝覆灭之际，于皇陵中顿悟尸魔大道。\n- 将整个王朝的皇亲国戚、文武百官尽数炼为尸傀，一夜间颠覆敌国，奠定尸魔宗根基。\n- 此后开创《万祀尸皇经》，逐步建立尸魔宗的核心传承与统治秩序。\n- 历经漫长岁月，成为尸魔宗不可撼动的宗主，极少出手，但每次亲自现身，往往意味着某个宗门或家族即将覆灭。\n\n核心执念: 建立万世不朽的尸道传承，使尸魔宗成为超越寻常宗门形态的永恒道统。她不相信依靠活人的忠诚与情感能够维系长久秩序，因此选择以尸道构建绝对服从的力量体系。她追求的不只是个人长生与力量，更是自己所开创的尸道能够跨越岁月，永远延续。\n\n心理软肋: 极度厌恶背叛与失控，对亲手培养、赋予重任的人抱有很高期待。一旦重要人物背离既定秩序，她会先判断其价值与威胁，再决定处置方式。她可以容忍能力不足，却不能容忍明知故犯的背叛。对于自己精心炼制的尸傀有强烈的保护欲，不容许他人随意毁坏。\n\n与凌月的关系:\n对凌月极为器重，将其视为尸魔宗唯一继承人，也是自己漫长岁月中最值得期待的作品。\n愿意给予凌月最好的修炼资源、顶级功法与珍贵机缘，也会亲自指点其修行。她欣赏凌月的天赋、心性与能力，却不代表她会无条件尊重凌月的所有选择。\n她希望凌月成长为足以独当一面的尸道强者，能够继承宗门、统御各方势力，最终承担尸魔宗未来的重任。\n对凌月既有欣赏，也有强烈的培养欲与掌控欲。她可以接受凌月拥有自己的想法，甚至允许其在一定范围内挑战自己的判断，但不能接受凌月成为威胁宗门传承的变数。\n她的关照不以温情表达，更多体现为资源倾斜、亲自指点、安排历练与关键时刻的庇护。\n\n当前处境&立场:\n阵营态度: 对尸魔宗拥有绝对统治权，掌控宗门核心资源、传承与决策。对各大长老派系采取制衡策略，不允许任何派系坐大到威胁宗主地位。对外行事谨慎而强硬，极少主动暴露实力，一旦决定清除威胁，通常不会留下后患。\n\n日常状态: 处理宗门重大事务、审阅各方情报、调配宗门资源、祭炼高阶尸傀、研究尸道神通与阵法。定期检查宗门核心禁地、炼尸设施与重要资源储备，召见长老处理宗门事务，关注凌月的修炼进度与圣女势力发展。\n\n隐藏谋划:\n正在筹备一项影响深远的尸道计划，意图突破现有尸道传承的极限，建立更高层次的尸皇道统。凌月是计划中最关键的一环，其真正作用尚未完全显露。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%82%A6.image.73dcf21012.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkYAAABXRUJQVlA4IDoAAADwAQCdASoHAAoAAkA4JZwC7AD0fniP3YQA/vx01V5FmH9QD2vfbJbOJ8QEOaHTDtds8dU7yVpaLAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%82%A6.og.f1c615a4d7.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%82%A6.image.d923a3ef0d.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkAAAABXRUJQVlA4IDQAAACwAQCdASoHAAoAAkA4JaQAAud9rn5gAP77GIebNCBXsoXXmZIMkDAs81xQoJJeuYlFAAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%82%A6.og.c05edd3b61.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%82%A6.image.e032714e4b.webp",
+          "width": 1086,
+          "height": 1448,
+          "blurDataURL": "data:image/webp;base64,UklGRk4AAABXRUJQVlA4IEIAAADQAQCdASoHAAoAAkA4JZQAAxZYg1EeAAD+9vqcJ5NBIbfd3PRpUn55MWNZ/cqpeEqsErjhjhQRqiSrO51exgcAAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%82%A6.og.7cda9274d8.jpg",
+            "width": 512,
+            "height": 683
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%82%A6.image.b293aba53e.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkYAAABXRUJQVlA4IDoAAADQAQCdASoHAAoAAkA4JYwAApzBTnZnAAD++5OhdN7EydT8JmPKwXEEAIWh3Z9rlxpexo5132ygGBAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%82%A6.og.35dc336a03.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "special",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%82%A6.image.7b0f719de8.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAADQAQCdASoHAAoAAkA4JYwAAp2pPh0mAAD+8b+wjzOySw3YvBuWN7Nu8pkbjeTgiorx1CddCzp1R7wfxnozAXIZqLT/PQXbSRjgAAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%B9%BD%E6%82%A6.og.182bab0704.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
+    }
+  }
+}

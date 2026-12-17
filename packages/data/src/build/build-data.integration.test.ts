@@ -123,6 +123,8 @@ describe('generated artifact freshness', () => {
           byCategory: {
             true: 0, restricted: 0, female: 0, neutral: 0, male: 0,
             'heavy-female': 0, heavy: 0,
+            tiandao: 0,
+            jiuqi: 0,
           },
         },
         categories: [], fortunes: [],

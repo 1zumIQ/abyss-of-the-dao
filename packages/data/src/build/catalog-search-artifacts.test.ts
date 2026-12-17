@@ -52,8 +52,9 @@ function projection() {
       generatedAt,
       fortunes: [{
         id: 9,
-        name: '真·天命',
-        categoryLabel: '真气运',
+        name: '天·天命',
+        categoryLabel: '天道伴生气运',
+        spiritRoot: '时空灵根',
         description: '得天地眷顾。',
       }],
     },
@@ -75,7 +76,7 @@ describe('Catalog search artifact builder', () => {
       pinyinInitials: 'lry',
     })]);
     expect(result.lore[0]?.key).toBe('lore:3');
-    expect(result.fortunes[0]?.key).toBe('fortune:9');
+    expect(result.fortunes[0]).toMatchObject({ key: 'fortune:9', keywords: ['天道伴生气运', '时空灵根'] });
   });
 
   it('produces byte-identical payloads and a descriptor-derived revision', async () => {

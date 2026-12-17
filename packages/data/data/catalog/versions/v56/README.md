@@ -1,6 +1,6 @@
 # Catalog v5.6
 
-Wiki `v56` selects exact card `5.6.0`, is the Wiki default, and supplies the
+Wiki `v56` selects exact card `5.6.0`, was the Wiki default, and supplied the
 Term Widget `latest` index. The [card provenance](../../../cards/README.md)
 records the attachment and extracted source hashes.
 
