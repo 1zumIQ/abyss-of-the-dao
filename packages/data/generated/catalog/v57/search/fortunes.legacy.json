@@ -1,6 +1,6 @@
 {
   "data": {
-    "documentSetHash": "sha256:5cec0cd40ef645fdd0c18b7841e40f69d805764d75e5a393f84cdb47420e9648",
+    "documentSetHash": "sha256:149dde26e05fb52aaf604f81bfc85781e0573f81b998307b651e19225481f786",
     "documents": [
       {
         "aliases": [],
@@ -10126,6 +10126,166 @@
       },
       {
         "aliases": [],
+        "content": "【天道伴生·仅限一次】做出致命错误抉择或刚陷入死局时自动激活:时空骤停,雌小鬼天道倒挂虚空戳着你脸颊嘲笑:“不会吧不会吧,这就寄了?真是个连十息都撑不住的杂鱼呢~ 勉为其难帮你倒回十息,再死可不管咯!”随后将周遭倒转回十息前,唯有你保留记忆。仅限一次,用后失效。",
+        "key": "fortune:750",
+        "keywords": [
+          "天道伴生气运",
+          "时空灵根"
+        ],
+        "pinyin": [
+          "tianzayududangchonglaiyiciba",
+          "tiandaobanshengqiyun",
+          "shikonglinggen"
+        ],
+        "pinyinInitials": "tzyddclycb",
+        "title": "天·杂鱼读档—重来一次吧"
+      },
+      {
+        "aliases": [],
+        "content": "【天道伴生·仅限一次】遭遇强敌必杀一击或恶毒暗算时自动激活:雌小鬼天道在云端偷笑,随手把敌人的因果线打成死结踢了回去:“略略略~ 欺负本天道罩着的杂鱼?把你的恶果原封不动还给你,好好尝尝吧!”将此次致命伤害或诅咒直接反弹给施术者。仅限一次,用后失效。",
+        "key": "fortune:751",
+        "keywords": [
+          "天道伴生气运",
+          "因果灵根"
+        ],
+        "pinyin": [
+          "tianyinguodaodafantanlabendan",
+          "tiandaobanshengqiyun",
+          "yinguolinggen"
+        ],
+        "pinyinInitials": "tygddftlbd",
+        "title": "天·因果倒打—反弹啦笨蛋"
+      },
+      {
+        "aliases": [],
+        "content": "【天道伴生·仅限一次】身陷十死无生的绝境时自动激活:雌小鬼天道鼓着腮帮子提笔在命簿上胡乱涂改:“啧,杂鱼死得这么难看本天道会没面子的!强行给你塞个奇迹,快感恩戴德地逃命去吧~”以不可思议的巧合(敌方杀招反噬、绝地突现生门等)撕开一线生机。仅限一次,用后失效。",
+        "key": "fortune:752",
+        "keywords": [
+          "天道伴生气运",
+          "命运灵根"
+        ],
+        "pinyin": [
+          "tiantiandaopianxinqiangxinggaiming",
+          "tiandaobanshengqiyun",
+          "mingyunlinggen"
+        ],
+        "pinyinInitials": "ttdpxqxgm",
+        "title": "天·天道偏心—强行改命"
+      },
+      {
+        "aliases": [],
+        "content": "【天道伴生·仅限一次】非战斗底牌;持有凡品残器、废丹或残缺功法时可激活:雌小鬼天道嫌弃地捂嘴偷笑:“噗——你就用这种破烂修仙?寒酸得让人想笑呢~ 喏,大发慈悲吹口仙气,可别弄丢咯!”将该物品直接点化升格为契合当前境界的稀世珍品。仅限一次,用后失效。",
+        "key": "fortune:753",
+        "keywords": [
+          "天道伴生气运",
+          "造化灵根"
+        ],
+        "pinyin": [
+          "tianbenzunshangcipolanbianbao",
+          "tiandaobanshengqiyun",
+          "zaohualinggen"
+        ],
+        "pinyinInitials": "tbzscplbb",
+        "title": "天·本尊赏赐—破烂变宝"
+      },
+      {
+        "aliases": [],
+        "content": "【天道伴生·仅限一次】修炼功法属性剧烈冲突,或吞噬异种本源濒临爆体时自动激活:雌小鬼天道叉腰叹气、一脚虚踏将暴走能量强行揉成一团:“笨蛋杂鱼,什么东西都敢往肚子里吞?真是离不开本天道的废物呢~”将所有冲突能量熔炼为精纯先天本源反哺己身。仅限一次,用后失效。",
+        "key": "fortune:754",
+        "keywords": [
+          "天道伴生气运",
+          "混沌灵根"
+        ],
+        "pinyin": [
+          "tianhundunluanduntinicapigu",
+          "tiandaobanshengqiyun",
+          "hundunlinggen"
+        ],
+        "pinyinInitials": "thdldtncpg",
+        "title": "天·混沌乱炖—替你擦屁股"
+      },
+      {
+        "aliases": [],
+        "content": "【天道伴生·仅限一次】气血枯竭、命悬一线之际自动激活:雌小鬼天道嘻嘻一笑,随手扯过一缕死气把你裹得严严实实:“打不过就躺平装死嘛杂鱼~ 本天道帮你把气息全遮住,等那些傻瓜走远了再爬起来,记得好好谢我哦~”进入绝对无息的假死状态瞒过强敌搜魂,危机散去后复苏。仅限一次,用后失效。",
+        "key": "fortune:755",
+        "keywords": [
+          "天道伴生气运",
+          "生死灵根"
+        ],
+        "pinyin": [
+          "tianzhuangsidafapianguobendan",
+          "tiandaobanshengqiyun",
+          "shengsilinggen"
+        ],
+        "pinyinInitials": "tzsdfpgbd",
+        "title": "天·装死大法—骗过笨蛋"
+      },
+      {
+        "aliases": [],
+        "content": "【天道伴生·仅限一次】遭遇大能追杀、天机推演或因果锁定时自动激活:雌小鬼天道笑眯眯地往你脑门贴了张虚无符:“本来存在感就跟空气一样弱嘛,干脆彻底消失一炷香好啦!连大能都找不到的透明人杂鱼,是不是超贴心呀~”斩断一切追踪与感知锁定,彻底隐匿一炷香。仅限一次,用后失效。",
+        "key": "fortune:756",
+        "keywords": [
+          "天道伴生气运",
+          "虚无灵根"
+        ],
+        "pinyin": [
+          "tiankongqizayucunzaimochu",
+          "tiandaobanshengqiyun",
+          "xuwulinggen"
+        ],
+        "pinyinInitials": "tkqzyczmc",
+        "title": "天·空气杂鱼—存在抹除"
+      },
+      {
+        "aliases": [],
+        "content": "【天道伴生·仅限一次】参悟晦涩绝世功法或卡在大境界瓶颈久久无解时自动激活:雌小鬼天道忍无可忍,拎起一缕鸿蒙紫气敲在你头上:“连这么简单的东西都悟不透,脑子里装的都是浆糊吗杂鱼?!本天道都看不下去了,强行给你塞进去!”瞬间步入顿悟之境,豁然贯通。仅限一次,用后失效。",
+        "key": "fortune:757",
+        "keywords": [
+          "天道伴生气运",
+          "鸿蒙灵根"
+        ],
+        "pinyin": [
+          "tianbendankaiqiaoqiangxingguanding",
+          "tiandaobanshengqiyun",
+          "hongmenglinggen"
+        ],
+        "pinyinInitials": "tbdkqqxgd",
+        "title": "天·笨蛋开窍—强行灌顶"
+      },
+      {
+        "aliases": [],
+        "content": "【天道伴生·仅限一次】身受不可逆的道伤、根基损毁或血脉污染时自动激活:雌小鬼天道像打量坏掉的玩具一样啧啧摇头,随手打了个响指:“才出门多久就把自己搞得破破烂烂的,真是个残次品~ 帮你重置回出厂设置,下次再弄坏就不修咯!”瞬间恢复至未受任何损毁的完美初态。仅限一次,用后失效。",
+        "key": "fortune:758",
+        "keywords": [
+          "天道伴生气运",
+          "太初灵根"
+        ],
+        "pinyin": [
+          "tianchuchangzhongzhihuanranyixin",
+          "tiandaobanshengqiyun",
+          "taichulinggen"
+        ],
+        "pinyinInitials": "tcczzhryx",
+        "title": "天·出厂重置—焕然一新"
+      },
+      {
+        "aliases": [],
+        "content": "【天道伴生·仅限一次】渡大境界天劫或必死天罚雷劫降临时自动激活:雌小鬼天道狡黠地眨眨眼,偷偷把毁灭劫雷调了包:“哎呀手滑劈太重啦,差点把杂鱼劈成焦炭呢~ 这次偷偷给你放个水,全换成淬体大补丸便宜你吧,不许告诉别人哦!”将致命劫力尽数转化为淬体机缘,安然渡劫。仅限一次,用后失效。",
+        "key": "fortune:759",
+        "keywords": [
+          "天道伴生气运",
+          "劫运灵根"
+        ],
+        "pinyin": [
+          "tianleijiefangshuisitunbupin",
+          "tiandaobanshengqiyun",
+          "jieyunlinggen"
+        ],
+        "pinyinInitials": "tljfsstbp",
+        "title": "天·雷劫放水—私吞补品"
+      },
+      {
+        "aliases": [],
         "content": "骑着小电驴穿梭于诸天送外卖。不仅结交各界大佬,获得的神级打赏更是让人连连突破小境界。",
         "key": "fortune:76",
         "keywords": [
@@ -10137,6 +10297,166 @@
         ],
         "pinyinInitials": "zwjwmy",
         "title": "真·万界外卖员"
+      },
+      {
+        "aliases": [],
+        "content": "【灵根伴生·仅限一次】你濒死之际自动激活:赤红彼岸花海漫过脚踝,玖柒虚影打着呵欠赤足晃过来,半眯着眼把你往怀里一捞,像哄赖床的小孩似的拍拍背:“真是的,睡死过去还要我来收尸,麻烦死了......醒醒,别真躺板板了。”重塑道基满状态复活。仅限护主不代打,用后失效。",
+        "key": "fortune:760",
+        "keywords": [
+          "玖柒伴生气运",
+          "彼岸灵根"
+        ],
+        "pinyin": [
+          "jiubianhuakailaichuanghuming",
+          "jiuqibanshengqiyun",
+          "bianlinggen"
+        ],
+        "pinyinInitials": "jbahklchm",
+        "title": "玖·彼岸花开—赖床护命"
+      },
+      {
+        "aliases": [],
+        "content": "【灵根伴生·仅限一次】陷入幻阵或心魔时自动激活:玖柒虚影斜靠在半空,单手撑着下巴看你傻站着,月之瞳轻轻一扫便震碎幻象;她收起眸光,用折扇点点你脑门笑:“这幻术连哄三岁小孩都嫌粗糙,你也中招?回去多吃点核桃吧。”恢复神魂圆满。仅限护主不代打,用后失效。",
+        "key": "fortune:761",
+        "keywords": [
+          "玖柒伴生气运",
+          "幽荧灵根"
+        ],
+        "pinyin": [
+          "jiuyuetongyipiekanchuanbaxi",
+          "jiuqibanshengqiyun",
+          "youyinglinggen"
+        ],
+        "pinyinInitials": "jytypkcbx",
+        "title": "玖·月瞳一瞥—看穿把戏"
+      },
+      {
+        "aliases": [],
+        "content": "【灵根伴生·仅限一次】遭强敌绝命追杀时自动激活:玖柒虚影摇着“红玖鸯”折扇慢悠悠晃出来,扇风卷起一缕红尘迷烟让追兵原地发愣;她顺手把你拎到安全处,还不忘顺走追兵身上块灵石当跑路费,笑眯眯道:“跑得挺狼狈嘛,这趟算我顺路。”仅限护主不代打,用后失效。",
+        "key": "fortune:762",
+        "keywords": [
+          "玖柒伴生气运",
+          "红尘灵根"
+        ],
+        "pinyin": [
+          "jiuhongchenyishanshunshouqianyang",
+          "jiuqibanshengqiyun",
+          "hongchenlinggen"
+        ],
+        "pinyinInitials": "jhcysssqy",
+        "title": "玖·红尘一扇—顺手牵羊"
+      },
+      {
+        "aliases": [],
+        "content": "【灵根伴生·仅限一次】必杀攻击或天劫轰来时自动激活:玄色衣袂一闪,玖柒背对着你随手一挥,周身万法瞬间沉寂归零、将致命杀招消弭于无形;她连头都没回,语气散漫又护短:“吵死了,打架能不能挑个安静点的地方?别溅我一身灰。”仅限护主不代打,用后失效。",
+        "key": "fortune:763",
+        "keywords": [
+          "玖柒伴生气运",
+          "寂灭灵根"
+        ],
+        "pinyin": [
+          "jiuwanfaguijilandedongshou",
+          "jiuqibanshengqiyun",
+          "jimielinggen"
+        ],
+        "pinyinInitials": "jwfgjldds",
+        "title": "玖·万法归寂—懒得动手"
+      },
+      {
+        "aliases": [],
+        "content": "【灵根伴生·仅限一次】破境反噬经脉逆行时自动激活:玖柒虚影赤足踩在识海石阶上,刚巧端着茶盏路过,随手往你嘴边一递:“急什么急,跟赶着投胎似的。喝一口顺顺气,炸了丹田还得我给你收拾。”茶香入喉,灵气平顺、暗伤尽消并助你平稳破境。仅限护主不代打,用后失效。",
+        "key": "fortune:764",
+        "keywords": [
+          "玖柒伴生气运",
+          "太素灵根"
+        ],
+        "pinyin": [
+          "jiutaisuqingchashunshouweikou",
+          "jiuqibanshengqiyun",
+          "taisulinggen"
+        ],
+        "pinyinInitials": "jtsqcsswk",
+        "title": "玖·太素清茶—顺手喂口"
+      },
+      {
+        "aliases": [],
+        "content": "【灵根伴生·仅限一次】陷阵或困于空间乱流时自动激活:一根红绳啪地缠上你手腕,玖柒虚影在另一头懒洋洋一拽,无视一切空间禁制直接把你从死地拖回安全区:“待在这种鬼地方干嘛,又没好吃的。走啦走啦,别愣着。”仅限护主不代打,用后失效。",
+        "key": "fortune:765",
+        "keywords": [
+          "玖柒伴生气运",
+          "瑶光灵根"
+        ],
+        "pinyin": [
+          "jiuyaochihongshenglinbaodaizou",
+          "jiuqibanshengqiyun",
+          "yaoguanglinggen"
+        ],
+        "pinyinInitials": "jychslbdz",
+        "title": "玖·瑶池红绳—拎包带走"
+      },
+      {
+        "aliases": [],
+        "content": "【灵根伴生·仅限一次】中必死剧毒、诅咒或因果锁定时自动激活:玖柒虚影皱着眉看你那副倒霉样,拔下木簪随手一划斩断一切剧毒、诅咒与因果线:“你这体质是专门招晦气的吧?下次出门记得先去拜拜,省得老让我跑腿。”仅限护主不代打,用后失效。",
+        "key": "fortune:766",
+        "keywords": [
+          "玖柒伴生气运",
+          "无垢灵根"
+        ],
+        "pinyin": [
+          "jiumuzanyihuaxianqijianduan",
+          "jiuqibanshengqiyun",
+          "wugoulinggen"
+        ],
+        "pinyinInitials": "jmzyhxqjd",
+        "title": "玖·木簪一划—嫌弃剪断"
+      },
+      {
+        "aliases": [],
+        "content": "【灵根伴生·仅限一次】道心崩裂、濒临崩溃时自动激活:识海瞬间变成热闹的凡间灯火街,玖柒虚影坐在一旁啃着糖葫芦,听你倒完苦水后顺手塞颗甜糖:“行了行了,天又没塌。哭完擦擦脸,这破道心我给你补好了。”瞬间重铸圆满道心。仅限护主不代打,用后失效。",
+        "key": "fortune:767",
+        "keywords": [
+          "玖柒伴生气运",
+          "七情灵根"
+        ],
+        "pinyin": [
+          "jiurenjiantiantangtingnilaodao",
+          "jiuqibanshengqiyun",
+          "qiqinglinggen"
+        ],
+        "pinyinInitials": "jrjtttnld",
+        "title": "玖·人间甜糖—听你唠叨"
+      },
+      {
+        "aliases": [],
+        "content": "【灵根伴生·仅限一次】被强敌封印修为或困锁时自动激活:银铃叮当一响,玖柒虚影现身,赤足轻抬往封印上一踏,一切禁制应声碎裂;她挑眉看你一眼:“怎么,还得我亲自来给你开门?腿长了不会自己跑?”仅限护主不代打,用后失效。",
+        "key": "fortune:768",
+        "keywords": [
+          "玖柒伴生气运",
+          "大自在灵根"
+        ],
+        "pinyin": [
+          "jiuchizuyijiaochuaikaijiasuo",
+          "jiuqibanshengqiyun",
+          "dazizailinggen"
+        ],
+        "pinyinInitials": "jczyjckjs",
+        "title": "玖·赤足一脚—踹开枷锁"
+      },
+      {
+        "aliases": [],
+        "content": "【灵根伴生·仅限一次】神魂溃散濒死之际自动激活:清脆银铃声在识海响起,玖柒虚影坐在云边晃着脚踝,铃音化作银辉把散落的魂魄兜了回来:“魂都快飘没了还知道哼唧,算你命大。抓紧了,别又丢了。”残魂补全圆满。仅限护主不代打,用后失效。",
+        "key": "fortune:769",
+        "keywords": [
+          "玖柒伴生气运",
+          "太虚灵根"
+        ],
+        "pinyin": [
+          "jiuyinlingqinghuangbahunhanhui",
+          "jiuqibanshengqiyun",
+          "taixulinggen"
+        ],
+        "pinyinInitials": "jylqhbhhh",
+        "title": "玖·银铃轻晃—把魂喊回"
       },
       {
         "aliases": [],

@@ -35,7 +35,7 @@ const FortuneMobileChrome = memo(function FortuneMobileChrome({
   onOpenFilters,
 }: Readonly<{ activeFilterCount: number; onOpenFilters: (returnFocus: () => void) => void }>) {
   const t = useTranslations(messages);
-  const { setSelectedCategory, preloadSearch } = useFortunePage();
+  const { data, setSelectedCategory, preloadSearch } = useFortunePage();
   const { query, setQuery } = useFortuneSearchInput();
   const canResetFilters = activeFilterCount > 0 || Boolean(query.trim());
 
@@ -47,7 +47,7 @@ const FortuneMobileChrome = memo(function FortuneMobileChrome({
         value: query,
         onValueChange: setQuery,
         onIntent: preloadSearch,
-        placeholder: t('searchFortunesPlaceholder'),
+        placeholder: t(data.stats.byCategory.tiandao || data.stats.byCategory.jiuqi ? 'companionSearch' : 'searchFortunesPlaceholder'),
       }}
       menu={{
         label: t('fortuneCategoriesSettings'),
@@ -212,6 +212,14 @@ export function FortuneGallery() {
                 <Badge variant="secondary">
                   <SearchHighlightedText text={t(FORTUNE_CATEGORY_LABEL_KEYS[selectedFortune.category])} />
                 </Badge>
+                {selectedFortune.spiritRoot && (
+                  <>
+                    <Badge variant="outline">
+                      <SearchHighlightedText text={selectedFortune.spiritRoot} />
+                    </Badge>
+                    <Badge variant="outline">{t('oneUse')}</Badge>
+                  </>
+                )}
                 <Badge variant="outline">#{selectedFortune.id}</Badge>
               </div>
             </div>

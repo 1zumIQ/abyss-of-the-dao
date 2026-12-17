@@ -178,6 +178,8 @@ const fortuneByCategory: DatasetFortuneIndex['stats']['byCategory'] = {
   neutral: 0,
   male: 0,
   'heavy-female': 0,
+  tiandao: 0,
+  jiuqi: 0,
   heavy: 0,
 };
 const datasetFortuneIndexData: DatasetFortuneIndex = {
@@ -294,7 +296,7 @@ const artifactCases: readonly ArtifactCase[] = [
     encode: () => datasetFortuneIndexCodec.encode(datasetFortuneIndexData),
     decode: (value) => datasetFortuneIndexCodec.decode(value),
     safeDecode: (value) => datasetFortuneIndexCodec.safeDecode(value),
-    legacy: [{ schemaVersion: 1, ...datasetFortuneIndexData }],
+    legacy: [{ schemaVersion: 1, ...datasetFortuneIndexData }, { schemaVersion: 2, data: datasetFortuneIndexData }],
     malformedData: {
       ...datasetFortuneIndexData,
       stats: { ...datasetFortuneIndexData.stats, fortuneCount: 2 },

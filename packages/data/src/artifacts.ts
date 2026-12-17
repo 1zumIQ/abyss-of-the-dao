@@ -13,7 +13,7 @@ export const DATASET_INDEX_SCHEMA_VERSION = 3 as const;
 export const DATASET_CHARACTER_SCHEMA_VERSION = 5 as const;
 export const DATASET_LORE_INDEX_SCHEMA_VERSION = 2 as const;
 export const DATASET_LORE_FILE_SCHEMA_VERSION = 3 as const;
-export const DATASET_FORTUNE_INDEX_SCHEMA_VERSION = 2 as const;
+export const DATASET_FORTUNE_INDEX_SCHEMA_VERSION = 3 as const;
 export const CATALOG_CHANGELOG_SCHEMA_VERSION = 3 as const;
 
 const positiveSafeIntegerSchema = z.number().int().safe().positive();
@@ -143,6 +143,8 @@ const fortuneCategoryIdSchema = z.enum([
   'male',
   'heavy-female',
   'heavy',
+  'tiandao',
+  'jiuqi',
 ]);
 const fortuneSourcePoolSchema = z.enum([
   'trueFortunePresets',
@@ -152,6 +154,8 @@ const fortuneSourcePoolSchema = z.enum([
   'maleEroPresets',
   'heavyEroFemalePresets',
   'heavyEroPresets',
+  'tiandaoBonusFortunes',
+  'jiuqiBonusFortunes',
 ]);
 const fortuneStatsSchema = z.object({
   fortuneCount: nonNegativeSafeIntegerSchema,
@@ -167,6 +171,7 @@ const fortuneRecordSchema = z.object({
   category: fortuneCategoryIdSchema,
   categoryLabel: z.string(),
   sourcePool: fortuneSourcePoolSchema,
+  spiritRoot: z.string().min(1).optional(),
   name: z.string(),
   description: z.string(),
 });

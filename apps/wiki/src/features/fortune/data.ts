@@ -45,6 +45,7 @@ export function getFortuneSummaryData(
         id: fortune.id,
         category: fortune.category,
         name: fortune.name,
+        ...(fortune.spiritRoot && { spiritRoot: fortune.spiritRoot }),
       })),
     };
   }));
