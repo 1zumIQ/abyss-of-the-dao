@@ -17,11 +17,19 @@ export async function digestSha256(bytes: Uint8Array): Promise<ArrayBuffer> {
   }
 }
 
-export async function digestSha256Hex(bytes: Uint8Array): Promise<string> {
-  const buffer = await digestSha256(bytes);
+function hexOf(buffer: ArrayBuffer): string {
   if (typeof Buffer !== 'undefined') return Buffer.from(buffer).toString('hex');
   const digest = new Uint8Array(buffer);
   let hex = '';
   for (let i = 0; i < digest.length; i++) hex += HEX_BYTES[digest[i]];
   return hex;
+}
+
+export async function digestSha256Hex(bytes: Uint8Array): Promise<string> {
+  return hexOf(await digestSha256(bytes));
+}
+
+/** A synchronous native cache guard cannot yield between checking and submitting a write. */
+export function digestSha256HexSync(bytes: Uint8Array): string {
+  return hexOf(sha256(bytes).buffer);
 }

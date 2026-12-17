@@ -1002,6 +1002,26 @@ describe('Workshop apply Worldbook submissions', () => {
     expect(host.server.worldbooks.get('Primary')).toEqual(before);
   });
 
+  it('allows an unchanged late large entry across bridges but rejects an edit to its last character', async () => {
+    const prefix = '初雪😀\r\n'.repeat(2_000);
+    const before = { entries: { 1: { uid: 1, disable: false, content: prefix + 'a' } } };
+    const host = worldbookHost('Primary', before);
+    const finishRead = delayNativeRead(host, 'Primary');
+    await writersOf(host, 'apply').setWorkshopWorldbookEntriesEnabled!(
+      'Primary', [{ uid: 1, expectedEnabled: true, enabled: false }], JSON.stringify(before),
+    );
+    const written = JSON.stringify(host.server.worldbooks.get('Primary'));
+    const shown = await finishRead();
+    const next = writersOf(host, 'apply');
+    await expect(next.checkWorldbookCache!('Primary', written)).resolves.toBeUndefined();
+
+    shown.entries[1]!.content = prefix + 'b';
+    await expect(next.checkWorldbookCache!('Primary', written)).rejects.toMatchObject({
+      conflict: 'cache-diverged',
+      cacheConflict: { baseline: 'superseded', differences: [{ scope: 'entry', uid: 1, field: 'content' }] },
+    });
+  });
+
   it('does not admit a stale read against a double-encoded precondition', async () => {
     const before = { entries: {} };
     const host = worldbookHost('Managed', before);
