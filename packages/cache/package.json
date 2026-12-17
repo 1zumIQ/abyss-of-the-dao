@@ -8,6 +8,9 @@
     "./if-none-match": "./src/if-none-match.ts",
     "./stats-response": "./src/stats-response.ts",
     "./contracts": "./src/contracts.ts",
+    "./response-store-source": "./src/response-store-source.ts",
+    "./response-store-policy": "./src/response-store-policy.ts",
+    "./response-store-retention": "./src/response-store-retention.ts",
     "./cloudflare": "./src/cloudflare.ts"
   },
   "scripts": {
@@ -18,9 +21,11 @@
   "dependencies": {
     "@daoyuan/effect-kit": "workspace:*",
     "effect": "catalog:",
-    "server-only": "catalog:"
+    "server-only": "catalog:",
+    "zod": "catalog:"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "catalog:",
     "@daoyuan/config": "workspace:*",
     "@types/node": "catalog:",
     "eslint": "catalog:",

@@ -687,8 +687,9 @@ objects written by this patch for any version namespace it reuses.
 ### A07 — Key the edge page lookup by Worker version
 
 - **Origin:** [#985][issue-985]. Extends the [Response Store patch][rs-patch].
-  Patch SHA-256 after this change:
-  `50f5341a2a429a23fd08eba4aa3124e4f01b1518f2f3742b4ce45100a481df60`.
+  Patch SHA-256 including the [retirement RPC](../operations/response-store-retention.md#scheduled-retirement)
+  covered by `response-store-purge-retry.test.ts` is
+  `1df07eb78dced56c0dbc1ba9263b2ba6991c2198f136aef5f041694b4b1c8939`.
 - **Problem:** The Wiki shares Workers Cache entries across Worker versions
   (`cache.cross_version_cache`) so optimized images stay warm after a
   deployment. The switch is Worker-wide, so it also covers

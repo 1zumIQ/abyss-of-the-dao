@@ -3,7 +3,6 @@ export const CACHE_ROOT = 'runtime-cache/';
 // Upstream retains abandoned write reservations for one hour before its alarm
 // fences them, so a version keeps its data for that long after leaving traffic.
 export const DEFAULT_SETTLE_MS = 60 * 60 * 1000;
-export const ROLLBACK_DEPTH = { production: 3, preview: 1 } as const;
 
 const versionIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 
@@ -31,7 +30,7 @@ export type PrefixClassification = Readonly<{
   reason: string;
 }>;
 
-export function newestFirst(deployments: readonly Deployment[]): Deployment[] {
+function newestFirst(deployments: readonly Deployment[]): Deployment[] {
   return [...deployments].sort((left, right) => (
     Date.parse(right.createdOn) - Date.parse(left.createdOn)
   ));

@@ -189,6 +189,7 @@ it('exports every entry through the wrapper of its kind, which applies Sentry', 
   // A new export fails here until it goes through `observed-entry.ts`.
   expect(entries).toEqual({
     default: 'worker',
+    ResponseStoreRetentionWorkflow: 'workflow',
     WorkshopReleasePublicationWorkflow: 'workflow',
     WorkshopPublicationStepEntrypoint: 'entrypoint',
     WorkshopValidationWorkflow: 'workflow',
