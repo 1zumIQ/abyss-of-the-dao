@@ -74,7 +74,7 @@ function openingConflicts(
 
 function requireInitial(capture: Pick<OpeningCapture, 'target' | 'message'> & { messageCount?: number }, legacy = false): void {
   const fields = openingConflicts(capture, capture.target);
-  if (legacy && !isUnstartedMvu(messageValues(capture.message))) fields.push('/message/variables');
+  if (legacy && !isUnstartedMvu(messageValues(capture.message), capture.target.coreVersion)) fields.push('/message/variables');
   if (fields.length) {
     throw new CreatorError('Cannot confirm that this chat has not started. Preserve the current save and create a new chat.', undefined,
       `Cannot confirm that this chat has not started. Preserve the current save and create a new chat. Changed fields: ${fields.join(', ')}.`);
@@ -100,7 +100,7 @@ function createCommittedMessage(pending: OpeningPending, server: OpeningMessage,
   const receipt = pending.layout === 'two-message' ? openingSetupReceiptCodec.encode(receiptData)
     : openingCompletionCodec.encode({ ...receiptData, layout: pending.layout });
   const text = pending.layout === 'two-message' ? setupDisplayText(pending, true) : pending.firstText;
-  const statData = pending.mvu?.statData ?? jsonObjectSchema.parse(createOpeningStatData(pending.values));
+  const statData = pending.mvu?.statData ?? jsonObjectSchema.parse(createOpeningStatData(pending.values, pending.target.coreVersion));
   const data: ReturnType<typeof messageValues> = { ...messageValues(message), stat_data: statData };
   if (pending.layout === 'two-message') {
     // Native initialization can still be waiting for its debounced save. Keep

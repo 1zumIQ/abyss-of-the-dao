@@ -102,6 +102,8 @@ const registryEntrySchema = z.discriminatedUnion('kind', [
 
 const APPROVED_MULTI_LOCATOR_ENTRY_IDS = new Set<string>([
   'daoyuan.script.phone',
+  // v5.7 expands the title of the existing MVU update rules.
+  'daoyuan.worldbook.mvu_update',
   // v5.6 restores the tribulation realm and splits difficulty into two tiers.
   'daoyuan.worldbook.渡劫期',
   'daoyuan.worldbook.困难模式',
