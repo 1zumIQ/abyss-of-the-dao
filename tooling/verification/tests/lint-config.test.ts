@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -18,7 +18,7 @@ afterEach(() => {
 });
 
 function fixtureRepo(files: Readonly<Record<string, unknown>>): string {
-  const root = mkdtempSync(path.join(tmpdir(), 'daoyuan-lint-config-'));
+  const root = realpathSync(mkdtempSync(path.join(tmpdir(), 'daoyuan-lint-config-')));
   temporary.push(root);
   const tree: Record<string, unknown> = {
     'pnpm-workspace.yaml': 'packages:\n  - packages/*\n',
@@ -129,9 +129,12 @@ describe('workspace Oxlint overrides', () => {
     });
     const files = ['packages/finished/src/read.ts', 'packages/finished/src/read.test.ts', 'packages/other/src/read.ts'];
 
-    const result = withOxlintConfig({ paths: files, repoRoot: root }, (config) => spawnSync(oxlint, [
+    const directory = `${root}-link`;
+    symlinkSync(root, directory, 'junction');
+    temporary.push(directory);
+    const result = withOxlintConfig({ paths: files, repoRoot: root, directory }, (config) => spawnSync(oxlint, [
       '--config', config, '--no-ignore', '--format=json', ...files,
-    ], { cwd: root, encoding: 'utf8' }));
+    ], { cwd: directory, encoding: 'utf8' }));
 
     const { diagnostics } = JSON.parse(result.stdout) as { diagnostics: Array<{ filename: string; code: string }> };
     expect(diagnostics.map(({ filename, code }) => [filename, code])).toEqual([
