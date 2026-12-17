@@ -819,10 +819,12 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     f.host.dispose();
   });
 
+  // Continue either saves the reply again before clearing the checkpoint, or stops with the checkpoint kept.
   it.each([
-    ['missing setup receipt', `/message/extra/${OPENING_SETUP_KEY}`], ['third message', '/messageCount'],
-    ['reply without MVU variables', '/reply/variables'],
-  ] as const)('reports a %s from the final native save and preserves the reply for recovery', async (change, path) => {
+    ['missing setup receipt', `/message/extra/${OPENING_SETUP_KEY}`, 'kept'], ['third message', '/messageCount', null],
+    ['reply without MVU variables', '/reply/variables', 'saved'], ['missing reply', '/messageCount', 'saved'],
+    ['reply without its ownership receipt', '/reply', 'kept'], ['reply without its MVU marker', '/reply/mes', 'saved'],
+  ] as const)('reports a %s from the final native save and preserves the reply for recovery', async (change, path, resumed) => {
     const f = await hostFixture();
     const save = f.context.saveChat;
     const furtherSaves = vi.fn(save);
@@ -833,18 +835,36 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
       f.context.chat = clone(live);
       if (change === 'missing setup receipt') Reflect.deleteProperty(f.context.chat[0]!.extra, OPENING_SETUP_KEY);
       else if (change === 'reply without MVU variables') Object.assign(f.context.chat[1]!, { variables: [{}] });
+      else if (change === 'missing reply') f.context.chat.pop();
+      else if (change === 'reply without its ownership receipt') Reflect.deleteProperty(f.context.chat[1]!.extra, OPENING_REPLY_KEY);
+      else if (change === 'reply without its MVU marker') {
+        const reply = f.context.chat[1]!;
+        reply.mes = reply.mes.replace('<StatusPlaceHolderImpl/>', '');
+        reply.swipes = reply.swipes.map((swipe) => swipe.replace('<StatusPlaceHolderImpl/>', ''));
+      }
       else f.context.chat.push({ ...clone(live[1]!), is_user: true, mes: 'Next turn' });
       try { await save(...args); } finally { f.context.chat = live; }
     };
     await expect(f.host.start(f.draft, 4)).rejects.toMatchObject(changedFields('The saved result still needs confirmation.', path));
     const pending = f.host.pending()!;
-    expect((await createOpeningRecoveryStore(window, openingDraftKey(pending.target)).load())?.pending).toEqual(pending);
-    expect(f.server()[2]).toHaveProperty(['extra', OPENING_REPLY_KEY, 'data', 'attemptId'], pending.attemptId);
+    const durable = createOpeningRecoveryStore(window, openingDraftKey(pending.target));
+    expect((await durable.load())?.pending).toEqual(pending);
     expect(f.state.appended).toBe(1); expect(f.state.reloads).toBe(0);
     expect(furtherSaves).not.toHaveBeenCalled();
     // The completion receipt alone is not a verified save: recovery still confirms it.
     expect(f.host.savedPending()).toBe(false);
-    if (change !== 'third message') await expect(f.host.inspectRecoveryAction()).resolves.toBe('continue');
+    if (resumed === null) { f.host.dispose(); return; }
+    await expect(f.host.inspectRecoveryAction()).resolves.toBe('continue');
+    if (resumed === 'kept') {
+      await expect(f.host.resume()).rejects.toMatchObject({ name: 'CreatorError' });
+      expect((await durable.load())?.pending).toEqual(pending);
+      expect(furtherSaves).not.toHaveBeenCalled();
+    } else {
+      await f.host.resume();
+      expect(await durable.load()).toBeNull();
+      expect(f.server()[2]).toHaveProperty(['extra', OPENING_REPLY_KEY, 'data', 'attemptId'], pending.attemptId);
+      expect(f.server()[2]).toHaveProperty('mes', expect.stringContaining('<StatusPlaceHolderImpl/>'));
+    }
     f.host.dispose();
   });
 
