@@ -323,6 +323,7 @@ export function configurationDiffFixture(): LocalPreviewUnifiedDiffViewModelV1 {
     afterEnabled: after,
     beforeDefaultEnabled: before,
     afterDefaultEnabled: after,
+    contentChangedFromInstalled: false,
   });
   return {
     groups: [

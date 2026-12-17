@@ -15,7 +15,6 @@ export type {
   LocalPreviewResolutionExplanationNodeV1,
   LocalPreviewResolutionExplanationV1,
 } from './resolution-explanations';
-export { LOCAL_PREVIEW_CORE_OWNER_ID } from './shared';
 export type { LocalPreviewViewModelNodeLabelV1 } from './shared';
 export * from './replacements';
 export * from './unified-diff';

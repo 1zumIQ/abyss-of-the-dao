@@ -279,7 +279,7 @@ export class FakeAdapter implements WorkshopTavernAdapter {
   captureCharacterRegexes(): WorkshopTavernAdapterEffect<WorkshopTavernCharacterRegexCapture> {
     return fromAsync(async () => {
       const regexes = cloneFixture(this.state.regexes);
-      const byId = new Map<string, { regex: WorkshopTavernObservedRegexV1; raw: unknown } | null>();
+      const byId = new Map<string, { regex: WorkshopTavernObservedRegexV1; raw: WorkshopTavernObservedRegexV1 } | null>();
       for (const regex of regexes) byId.set(regex.id, byId.has(regex.id) ? null : { regex, raw: regex });
       return {
         byId,

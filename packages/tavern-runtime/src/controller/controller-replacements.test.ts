@@ -588,11 +588,11 @@ function slotTarget(index: number) {
   return { packageId: 'daoyuan.core', entryId: members[index]!.sourceEntryId };
 }
 
-it('patches and restores a disabled built-in Helper script in place through the native writer', async () => {
+async function builtinScriptReplacement(enabled: boolean) {
   const target = { packageId: 'daoyuan.core', entryId: 'daoyuan.script.status' };
   const id = 'd556bd75-8bfe-48e8-b4cb-a7b177a95b0c';
   const original = signedScript(0, coreVersion);
-  const native = { type: 'script', id, ...original, enabled: false };
+  const native = { type: 'script', id, ...original, enabled };
   const { adapter, host } = scriptHarness({ tavernHelper: { scripts: [native] } });
   const card: WorkshopTavernPinnedCard = {
     coreVersion,
@@ -608,6 +608,39 @@ it('patches and restores a disabled built-in Helper script in place through the 
   const install = replacementPlan(await capture(harness), [{ release: loreFix }], [
     await planReplacement(target, 'script', [patch], { ...original, content }),
   ]);
+  return { target, original, native, adapter, host, harness, content, install };
+}
+
+it('accepts runtime state written by a starting built-in script after replacement', async () => {
+  const { adapter, host, harness, install, native, content } = await builtinScriptReplacement(true);
+  adapter.afterScriptMutation = () => host.server.replaceHelperField({ scripts: [{
+    ...native, content, data: { started: true }, info: 'Ready', button: { enabled: true, buttons: [] },
+  }] });
+
+  const result = await apply(harness, install, 'install-script-startup');
+
+  expect(result.partial).toBe(false);
+  expect(storedScripts(host)).toMatchObject([{ content, data: { started: true } }]);
+});
+
+it.each([{ content: 'other code' }, { enabled: false }, { button: { enabled: false, buttons: [] } }])(
+  'rejects built-in script readback drift in %j',
+  async (drift) => {
+    const { adapter, host, harness, install, native, content } = await builtinScriptReplacement(true);
+    adapter.afterScriptMutation = () => host.server.replaceHelperField({ scripts: [{ ...native, content, ...drift }] });
+
+    const prepared = await prepare(harness, install);
+    await harness.send(applyPreparedMessage(prepared.previewId, 'install-script-drift'));
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure', code: 'partial-apply',
+      diagnostic: { stage: 'apply-final-verification', field: 'replacements', reason: 'readback-mismatch' },
+    });
+  },
+);
+
+it('patches and restores a disabled built-in Helper script in place through the native writer', async () => {
+  const { target, original, native, host, harness, content, install } = await builtinScriptReplacement(false);
   await apply(harness, install, 'install-script-replacement');
   expect(storedScripts(host)).toEqual([{ ...native, content }]);
   const removal = replacementPlan(await capture(harness), [], [await planReplacement(target, 'script', [], original)]);

@@ -1,4 +1,5 @@
 /** Other cards' saved Workshop links for installation maintenance. */
+import { isHostRecord as isRecord } from '../host-operations/values';
 import * as Effect from 'effect/Effect';
 import { z } from 'zod';
 import {
@@ -15,7 +16,7 @@ import {
   WORKSHOP_TAVERN_WORLD_BOOK_PREFIX,
   workshopTavernCharacterLinkKey,
 } from '../domain';
-import { isRecord, projectPersistedCharacterLinks, readPersistedCharacter, type PersistedSettingsReader } from './owner-host';
+import { projectPersistedCharacterLinks, readPersistedCharacter, type PersistedSettingsReader } from './owner-host';
 import { diagnoseTavernHostFailure } from '../shared/diagnostics';
 import { hostCall, thrownAsFailure, untilAborted } from '../shared/host-effect';
 

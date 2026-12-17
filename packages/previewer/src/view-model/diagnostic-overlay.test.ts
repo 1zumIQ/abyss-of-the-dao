@@ -20,12 +20,10 @@ function overlay(diagnostics: readonly LocalPreviewActualDiagnosticV1[]) {
 describe('actionable local preview diagnostics', () => {
   it('normalizes older overlays without evidence fields', () => {
     const current = overlay([{ code: 'TAVERN_EXTENSION_MISSING', effect: 'blocking' }]);
-    const historical = { ...current, items: current.items.map((item) => {
-      const oldItem = { ...item };
-      delete oldItem.details;
-      delete oldItem.omittedDetailCount;
-      return oldItem;
-    }) };
+    const historical = {
+      ...current,
+      items: current.items.map(({ details: _details, omittedDetailCount: _count, ...item }) => item),
+    };
     const decoded = localPreviewDiagnosticOverlayViewModelSchemaV1.parse(historical);
     expect(decoded.items[0]!.details).toEqual([]);
     expect(decoded.items[0]!.omittedDetailCount).toBe(0);

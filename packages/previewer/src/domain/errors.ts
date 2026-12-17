@@ -1,4 +1,5 @@
-import type { LocalSnapshotResourceName } from './limits';
+import type { z } from 'zod';
+import type { localSnapshotResourceViolationSchema } from './limits';
 
 // Shared by Worker diagnostics and initial UI failure presentation. Keep this
 // vocabulary independent of Worker message schemas and transport codecs.
@@ -10,23 +11,6 @@ export const workshopPreviewFailureStageCodes = Object.freeze({
 } as const);
 
 export type WorkshopPreviewImportStage = keyof typeof workshopPreviewFailureStageCodes;
-
-export const localSnapshotDecodeErrorCodes = [
-  'LOCAL_SNAPSHOT_FILE_INVALID',
-  'LOCAL_SNAPSHOT_FILE_READ_FAILED',
-  'LOCAL_SNAPSHOT_DECLARED_BYTES_EXCEEDED',
-  'LOCAL_SNAPSHOT_INPUT_BYTES_EXCEEDED',
-  'LOCAL_SNAPSHOT_INVALID_UTF8',
-  'LOCAL_SNAPSHOT_INVALID_JSON',
-  'LOCAL_SNAPSHOT_JSON_DEPTH_EXCEEDED',
-  'LOCAL_SNAPSHOT_JSON_NODE_LIMIT_EXCEEDED',
-  'LOCAL_SNAPSHOT_JSON_STRING_LIMIT_EXCEEDED',
-  'LOCAL_SNAPSHOT_ENTRY_LIMIT_EXCEEDED',
-  'LOCAL_SNAPSHOT_CARD_INVALID',
-] as const;
-
-export type LocalSnapshotDecodeErrorCode =
-  typeof localSnapshotDecodeErrorCodes[number];
 
 export const localSnapshotDecodeErrorKindByCode = Object.freeze({
   LOCAL_SNAPSHOT_FILE_INVALID: 'input',
@@ -40,22 +24,12 @@ export const localSnapshotDecodeErrorKindByCode = Object.freeze({
   LOCAL_SNAPSHOT_JSON_STRING_LIMIT_EXCEEDED: 'resource-limit',
   LOCAL_SNAPSHOT_ENTRY_LIMIT_EXCEEDED: 'resource-limit',
   LOCAL_SNAPSHOT_CARD_INVALID: 'schema',
-} satisfies Record<LocalSnapshotDecodeErrorCode, LocalSnapshotDecodeErrorKind>);
+} as const);
 
-type LocalSnapshotDecodeErrorKind =
-  | 'input'
-  | 'io'
-  | 'encoding'
-  | 'syntax'
-  | 'schema'
-  | 'resource-limit';
-
-export type LocalSnapshotResourceViolation = Readonly<{
-  resource: LocalSnapshotResourceName;
-  limit: number;
-  actual: number;
-  stage: 'file-preflight' | 'decoded-input' | 'json-structure';
-}>;
+export type LocalSnapshotDecodeErrorCode = keyof typeof localSnapshotDecodeErrorKindByCode;
+type LocalSnapshotDecodeErrorKind = typeof localSnapshotDecodeErrorKindByCode[LocalSnapshotDecodeErrorCode];
+export const localSnapshotDecodeErrorCodes = Object.keys(localSnapshotDecodeErrorKindByCode) as LocalSnapshotDecodeErrorCode[];
+export type LocalSnapshotResourceViolation = Readonly<z.output<typeof localSnapshotResourceViolationSchema>>;
 
 type LocalSnapshotDecodeErrorOptions = ErrorOptions & Readonly<{
   resourceViolation?: LocalSnapshotResourceViolation;

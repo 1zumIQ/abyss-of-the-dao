@@ -16,6 +16,7 @@ const solverConstraintSchemaV1 = z.strictObject({
   }),
 });
 
+const relationKinds = ['dependencies', 'conflicts'] as const;
 const solverVersionSchemaV1 = z.strictObject({
   versionId: versionIdSchemaV1,
   dependencies: z.array(solverConstraintSchemaV1)
@@ -44,7 +45,7 @@ export const localPreviewSolverInputSchemaV1 = z.strictObject({
     cancelRequested: z.boolean(),
   }),
 }).superRefine((input, context) => {
-  const nodes = new Map<string, Map<number, true>>();
+  const nodes = new Map<string, Set<number>>();
   let versionCount = 0;
   let relationCount = input.rootRequirements.length;
   input.nodes.forEach((node, nodeIndex) => {
@@ -56,7 +57,7 @@ export const localPreviewSolverInputSchemaV1 = z.strictObject({
       });
       return;
     }
-    const versions = new Map<number, true>();
+    const versions = new Set<number>();
     node.versions.forEach((version, versionIndex) => {
       if (versions.has(version.versionId)) {
         context.addIssue({
@@ -65,14 +66,11 @@ export const localPreviewSolverInputSchemaV1 = z.strictObject({
           message: 'Solver version IDs must be unique per node',
         });
       }
-      versions.set(version.versionId, true);
+      versions.add(version.versionId);
       relationCount += version.dependencies.length + version.conflicts.length;
-      for (const [kind, constraints] of [
-        ['dependencies', version.dependencies],
-        ['conflicts', version.conflicts],
-      ] as const) {
+      for (const kind of relationKinds) {
         const targets = new Set<string>();
-        constraints.forEach((constraint, constraintIndex) => {
+        version[kind].forEach((constraint, constraintIndex) => {
           if (constraint.nodeId === node.nodeId || targets.has(constraint.nodeId)) {
             context.addIssue({
               code: 'custom',
@@ -137,11 +135,8 @@ export const localPreviewSolverInputSchemaV1 = z.strictObject({
   });
   input.nodes.forEach((node, nodeIndex) => {
     node.versions.forEach((version, versionIndex) => {
-      for (const [kind, constraints] of [
-        ['dependencies', version.dependencies],
-        ['conflicts', version.conflicts],
-      ] as const) {
-        constraints.forEach((constraint, constraintIndex) => validateConstraint(
+      for (const kind of relationKinds) {
+        version[kind].forEach((constraint, constraintIndex) => validateConstraint(
           constraint,
           ['nodes', nodeIndex, 'versions', versionIndex, kind, constraintIndex],
         ));
@@ -150,20 +145,24 @@ export const localPreviewSolverInputSchemaV1 = z.strictObject({
   });
 });
 
+const metricSchema = z.number().int().nonnegative().safe();
 const solverMetricsSchemaV1 = z.strictObject({
-  solverIterations: z.number().int().nonnegative().safe(),
-  decisions: z.number().int().nonnegative().safe(),
-  dependencyLookups: z.number().int().nonnegative().safe(),
-  prioritizations: z.number().int().nonnegative().safe(),
-  maxConflictCount: z.number().int().nonnegative().safe(),
-  elapsedMs: z.number().int().nonnegative().safe(),
+  solverIterations: metricSchema,
+  decisions: metricSchema,
+  dependencyLookups: metricSchema,
+  prioritizations: metricSchema,
+  maxConflictCount: metricSchema,
+  elapsedMs: metricSchema,
 });
 
+const nodeReason = {
+  nodeId: resolutionNodeIdSchemaV1,
+  allowedVersionIds: versionIdsSchemaV1,
+};
 const solverReasonSchemaV1 = z.discriminatedUnion('kind', [
   z.strictObject({
     kind: z.literal('presence'),
-    nodeId: resolutionNodeIdSchemaV1,
-    allowedVersionIds: versionIdsSchemaV1,
+    ...nodeReason,
   }),
   z.strictObject({
     kind: z.literal('dependency'),
@@ -181,8 +180,7 @@ const solverReasonSchemaV1 = z.discriminatedUnion('kind', [
   }),
   z.strictObject({
     kind: z.literal('no-versions'),
-    nodeId: resolutionNodeIdSchemaV1,
-    allowedVersionIds: versionIdsSchemaV1,
+    ...nodeReason,
   }),
 ]);
 

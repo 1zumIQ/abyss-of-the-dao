@@ -33,6 +33,7 @@ import {
   isControlEntry,
   entryKey,
   type PlanEntryIdentity,
+  type LocatedLedgerEntry,
 } from './support';
 import { ledgerRegexEntry, ledgerScriptEntry, ledgerWorldbookEntry } from './kinds';
 import {
@@ -88,8 +89,7 @@ export type CaptureRecord = Readonly<{
 function observedWorldbookEntry(
   entry: WorkshopTavernHostWorldbookEntry,
 ): WorkshopTavernSnapshot['worldbookEntries'][number]['entry'] {
-  const observed = { ...entry };
-  delete observed.extra;
+  const { extra: _extra, ...observed } = entry;
   return observed;
 }
 
@@ -205,14 +205,7 @@ export function inventoryMaps(ledger: WorkshopTavernInstallationLedger) {
     pkg.packageId,
     pkg,
   ]));
-  type LocatedInventoryEntry = WorkshopTavernInstallationLedger[
-    'packages'
-  ][number]['entries'][number] & Readonly<{
-    packageId: string;
-    version: string;
-    artifactSha256: string;
-  }>;
-  const entries = new Map<string, LocatedInventoryEntry>();
+  const entries = new Map<string, LocatedLedgerEntry>();
   let duplicate = releases.size !== ledger.packages.length;
   for (const pkg of ledger.packages) {
     for (const entry of pkg.entries) {
@@ -230,8 +223,8 @@ export function inventoryMaps(ledger: WorkshopTavernInstallationLedger) {
   // identical to the ownership checks. A null locator records an ambiguous ID.
   let worldbookCount = 0;
   let regexCount = 0;
-  const regexesById = new Map<string, LocatedInventoryEntry | null>();
-  const scriptsById = new Map<string, LocatedInventoryEntry | null>();
+  const regexesById = new Map<string, LocatedLedgerEntry | null>();
+  const scriptsById = new Map<string, LocatedLedgerEntry | null>();
   for (const entry of entries.values()) {
     const regex = ledgerRegexEntry(entry);
     const script = ledgerScriptEntry(entry);

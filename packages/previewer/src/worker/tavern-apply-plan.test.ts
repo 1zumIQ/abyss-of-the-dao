@@ -1640,7 +1640,7 @@ describe('Workshop Tavern in-place replacement plan', () => {
     const { input, view } = await withReplacements(poolPlanInput(scenario, proposal));
     expect(view.proposed?.issues).toEqual([]);
     // Every slot still holds its published original: a newly patched entry is never a local edit.
-    expect([...view.observed.values()]).toEqual(Array(8).fill('expected'));
+    expect([...view.observed.values()]).toEqual(Array(8).fill('exact'));
 
     const result = createWorkshopTavernApplyPlanDraft(input);
 
@@ -1682,8 +1682,8 @@ describe('Workshop Tavern in-place replacement plan', () => {
     const first = { packageId: 'daoyuan.core', entryId: POOL_SOURCE_ENTRY_IDS[0]! };
 
     const kept = await withReplacements(poolPlanInput(scenario, proposal));
-    expect(kept.view.observed.get(localPreviewReplacementTargetKey(first))).toBe('differs');
-    expect([...kept.view.observed.values()].filter((value) => value === 'expected')).toHaveLength(7);
+    expect(kept.view.observed.get(localPreviewReplacementTargetKey(first))).toBe('modified');
+    expect([...kept.view.observed.values()].filter((value) => value === 'exact')).toHaveLength(7);
     const keptPlan = createWorkshopTavernApplyPlanDraft(kept.input).plan;
     expect(keptPlan.source.packages).toEqual([expect.objectContaining({
       release: expect.objectContaining({ packageId: DLC_PACKAGE_ID }),

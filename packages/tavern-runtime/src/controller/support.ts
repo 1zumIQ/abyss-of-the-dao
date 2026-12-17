@@ -2,6 +2,7 @@ import { workshopEntryKey } from '@daoyuan/content/workshop-identity';
 import { digestSha256 } from '@daoyuan/crypto/sha256';
 import type {
   WorkshopTavernApplyPlan,
+  WorkshopTavernPlanReleaseV1,
   WorkshopTavernFailureDiagnostic,
   WorkshopTavernObservedRegexV1,
 } from '@daoyuan/domain/tavern';
@@ -19,14 +20,13 @@ import {
 const SOURCE_TARGET_APPLY_HASH_DOMAIN =
   'daoyuan.workshop.tavern.source-target-apply.v1';
 
-export type PlanEntryIdentity = Readonly<{
-  packageId: string;
-  version: string;
-  artifactSha256: string;
-  entryId: string;
-  /** A kind the plan installs, as the host ABI names it. */
-  kind: WorkshopTavernApplyPlan['source']['packages'][number]['entries'][number]['kind'];
-}>;
+export type PlanEntryIdentity = Readonly<
+  Pick<WorkshopTavernPlanReleaseV1, 'packageId' | 'version' | 'artifactSha256'>
+  & Pick<WorkshopTavernApplyPlan['source']['packages'][number]['entries'][number], 'entryId' | 'kind'>
+>;
+
+export type LocatedLedgerEntry = WorkshopTavernInstallationLedger['packages'][number]['entries'][number]
+  & Pick<PlanEntryIdentity, 'packageId' | 'version' | 'artifactSha256'>;
 
 /**
  * The expected content in-place replacements give one package-owned target
@@ -38,7 +38,7 @@ export type PlanEntryIdentity = Readonly<{
 export type PackageTargetReplacement = Readonly<{
   content: unknown;
   sourceContent: unknown;
-  write: 'reconcile' | 'restore';
+  write: WorkshopTavernApplyPlan['target']['replacements'][number]['write'];
 }>;
 
 /**
@@ -70,10 +70,8 @@ export type ResolvedWorldbookEntry = Readonly<{
   entry: WorkshopTavernHostWorldbookEntry;
 }>;
 
-export type ResolvedRegexEntry = Readonly<{
-  identity: PlanEntryIdentity & Readonly<{ kind: 'regex' }>;
+export type ResolvedRegexEntry = MaterializedSourceRegexEntry & Readonly<{
   expected: WorkshopTavernObservedRegexV1 | null;
-  regex: WorkshopTavernObservedRegexV1;
   mutation: 'none' | 'enabled' | 'content-restoring-signed';
 }>;
 
@@ -92,10 +90,8 @@ export type MaterializedSourceScriptEntry = Readonly<{
  * `enabled` changes only the switch of the stored script, keeping its
  * current body and runtime state; `content` writes the signed body.
  */
-export type ResolvedScriptEntry = Readonly<{
-  identity: PlanEntryIdentity & Readonly<{ kind: 'script' }>;
+export type ResolvedScriptEntry = MaterializedSourceScriptEntry & Readonly<{
   expected: WorkshopTavernObservedScriptV1 | null;
-  script: WorkshopTavernObservedScriptV1;
   mutation: 'none' | 'enabled' | 'content';
 }>;
 

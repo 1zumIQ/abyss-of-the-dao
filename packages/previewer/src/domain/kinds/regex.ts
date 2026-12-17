@@ -1,3 +1,4 @@
+import type { WorkshopControlledBody } from '@daoyuan/domain/entry-content';
 import {
   regexEntrySchemaV1,
   type RegexEntryV1,
@@ -10,29 +11,10 @@ import {
   projectTavernOriginalToWorkshopEntryContent,
   projectWorkshopDymodRegexObservableV2,
 } from '@daoyuan/rules/tavern-projection';
-import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
-
-import { isRecord } from '@daoyuan/previewer/domain/bounded-json';
+import { compareInstalledContent } from '@daoyuan/previewer/domain/installed-content';
 
 import type { PreviewerBuiltinCapture, PreviewerBuiltinEntry, PreviewerEntryKind } from './behavior';
-import {
-  contentFields,
-  pickFields,
-  projectControlledFields,
-} from './fields';
-
-const regexControlledKeys = [
-  'runOnEdit',
-  'findRegex',
-  'trimStrings',
-  'replaceString',
-  'placement',
-  'substituteRegex',
-  'minDepth',
-  'maxDepth',
-  'markdownOnly',
-  'promptOnly',
-] as const satisfies readonly (keyof RegexEntryV1)[];
+import { contentFields, pickFields } from './fields';
 
 const regexFieldLabels = Object.freeze({
   runOnEdit: "Run on edit",
@@ -45,10 +27,10 @@ const regexFieldLabels = Object.freeze({
   maxDepth: "Maximum depth",
   markdownOnly: "Markdown only",
   promptOnly: "Prompt only",
-} satisfies Readonly<Record<typeof regexControlledKeys[number], string>>);
+} satisfies Readonly<Record<keyof WorkshopControlledBody<'regex'>, string>>);
 
 function controlledRegexContent(entry: RegexEntryV1) {
-  return pickFields(entry, regexControlledKeys);
+  return pickFields(entry, regexFieldLabels);
 }
 
 /**
@@ -122,29 +104,26 @@ export const regexPreviewerKind: PreviewerEntryKind<'regex'> = {
   },
   body: (entry) => entry.content,
   controlled: controlledRegexContent,
+  compareContent: compareInstalledContent,
   tavern: {
     observable: projectWorkshopDymodRegexObservableV2,
-    parse: (candidate) => regexEntrySchemaV1.parse(candidate),
-  },
-  normalize(raw, body, original) {
-    const projected = projectControlledFields(raw, original);
-    if (!isRecord(projected)) return null;
-    const parsed = regexEntrySchemaV1.safeParse({ ...body, ...projected });
-    return parsed.success ? controlledRegexContent(parsed.data) : null;
+    schema: regexEntrySchemaV1,
   },
   wholeFields: false,
   switchField: { key: 'disabled', inverted: true },
-  fields: contentFields('regex', regexControlledKeys, regexFieldLabels),
+  fields: contentFields('regex', regexFieldLabels),
   signedMarker: (definition) => ({ kind: 'regex', content: definition.content }),
   core: {
     original: builtinRegexOriginal,
-    matches(capture, expected) {
+    compare(capture, expected) {
       if (capture.kind !== 'tavern-observable' || capture.value.kind !== 'regex') return null;
       try {
         const projected = projectWorkshopDymodRegexObservableV2(expected);
-        return projected.kind === 'regex' && canonicalJsonEquals(projected.content, capture.value.content);
+        return projected.kind === 'regex'
+          ? compareInstalledContent(capture.value.content, projected.content)
+          : 'modified';
       } catch {
-        return false;
+        return 'modified';
       }
     },
   },

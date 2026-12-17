@@ -287,6 +287,6 @@ describe('a card replaced while patches remain', () => {
       comparisons: compareLocalPreviewReplacements(proposed, proposed),
       packageContent: new Map(),
     });
-    expect(observed.get('daoyuan.core\u0000' + LORE_ID)).toBe('differs');
+    expect(observed.get('daoyuan.core\u0000' + LORE_ID)).toBe('modified');
   });
 });

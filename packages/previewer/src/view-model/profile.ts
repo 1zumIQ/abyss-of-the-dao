@@ -6,6 +6,10 @@ import { localPreviewActualDiagnosticCodes } from '@daoyuan/previewer/domain/act
 import { localPreviewCheckDiagnosticCodes } from '@daoyuan/previewer/domain/verdict';
 import { localPreviewResolutionDiagnosticCodes } from '@daoyuan/previewer/domain/proposal';
 
+// The copied report lists more IDs than the overlay.
+export const LOCAL_PREVIEW_TAVERN_APPLY_EVIDENCE_OVERLAY_IDS = 4;
+export const LOCAL_PREVIEW_REPLACEMENT_POINTER_LIMIT_V1 = 16;
+
 /**
  * Every diagnostic a projection can carry comes from one closed universe of
  * codes, so the universe size is the only honest bound for the overlay list.

@@ -5,6 +5,7 @@ import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import { replacementFailure, type BuiltinOf, type CoreKindOriginal } from './core';
 import {
   builtinScriptOriginal,
+  workshopScriptContent,
   projectScriptEntryToObservedTavernHelperScriptV1,
   type WorkshopTavernObservedScriptV1,
 } from '@daoyuan/domain/tavern/helper-script';
@@ -33,12 +34,6 @@ const scriptCoreOriginal: CoreKindOriginal<BuiltinOf<'script'>> = Effect.fn('tav
 
 export function writtenCoreScript(script: WorkshopTavernObservedScriptV1, content: WorkshopEntryPatchJson) {
   return projectScriptEntryToObservedTavernHelperScriptV1(content as ScriptContent, script.id, script.enabled);
-}
-
-/** A script apart from its switch: what an in-place replacement controls. */
-export function controlledScript(script: WorkshopTavernObservedScriptV1): unknown {
-  const { enabled: _enabled, ...content } = script;
-  return content;
 }
 
 /**
@@ -102,49 +97,35 @@ export const scriptTavernRuntimeKind: TavernRuntimeEntryKind<'script'> = {
       throw new TypeError('Verified target script has the wrong kind');
     }
     const replacement = context.replacements.get(sourceKey);
+    const recorded = capture.inventory?.entries.get(sourceKey);
+    const scriptId = current?.id ?? allocateManagedId(
+      'script',
+      recorded?.kind === 'script' ? recorded.scriptId : null,
+      occupiedScriptIds,
+      createScriptId,
+    );
+    const project = (content: ScriptContent) =>
+      projectScriptEntryToObservedTavernHelperScriptV1(content, scriptId, entry.enabled);
     let target: WorkshopTavernObservedScriptV1;
     let writeReplacement = false;
     if (replacement !== undefined) {
-      const recorded = capture.inventory?.entries.get(sourceKey);
-      const scriptId = current?.id ?? allocateManagedId(
-        'script',
-        recorded?.kind === 'script' ? recorded.scriptId : null,
-        occupiedScriptIds,
-        createScriptId,
-      );
-      const replacedScript = (content: unknown) => projectScriptEntryToObservedTavernHelperScriptV1(
-        content as ScriptContent,
-        scriptId,
-        entry.enabled,
-      );
-      const expected = replacedScript(replacement.content);
+      const expected = project(replacement.content as ScriptContent);
       writeReplacement = replacementWrites({
         restoresSigned: entry.body.mode === 'restore-signed',
         write: replacement.write,
-        expected: controlledScript(expected),
+        expected: workshopScriptContent(expected),
         source: replacement.sourceContent === undefined
           ? undefined
-          : controlledScript(replacedScript(replacement.sourceContent)),
-        current: current === null ? null : controlledScript(current),
+          : workshopScriptContent(project(replacement.sourceContent as ScriptContent)),
+        current: current === null ? null : workshopScriptContent(current),
       });
       target = writeReplacement ? expected : { ...current!, enabled: entry.enabled };
     } else if (entry.body.mode === 'preserve-current') {
       // Same release: the current code, buttons and data stay as they are.
       target = { ...current!, enabled: entry.enabled };
-    } else if (signed?.kind === 'script') {
-      const recorded = capture.inventory?.entries.get(sourceKey);
-      const scriptId = current?.id ?? allocateManagedId(
-        'script',
-        recorded?.kind === 'script' ? recorded.scriptId : null,
-        occupiedScriptIds,
-        createScriptId,
-      );
+    } else if (signed !== undefined) {
       // Upgrade, downgrade and restore replace the whole body, data included.
-      target = projectScriptEntryToObservedTavernHelperScriptV1(
-        signed.content,
-        scriptId,
-        entry.enabled,
-      );
+      target = project(signed.content);
     } else {
       target = targetMaterializationFailure(
         'character-scripts',

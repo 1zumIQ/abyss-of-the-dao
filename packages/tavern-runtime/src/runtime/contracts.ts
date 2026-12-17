@@ -10,12 +10,7 @@ export const WORKSHOP_TAVERN_RUNTIME_KEY =
 export const DAOYUAN_WORKSHOP_PUBLIC_API_KEY =
   'DaoyuanWorkshopAPI' as const;
 
-export type WorkshopTavernRuntimeRegistration = Readonly<{
-  releaseId: string;
-  buildId?: string;
-  channel: 'prod' | 'preview';
-  workshopOrigin: string;
-}>;
+export type WorkshopTavernRuntimeRegistration = Readonly<z.output<typeof REGISTRATION_SCHEMA>>;
 
 type WorkshopTavernHostApi = Readonly<{
   registerBridge(registration: WorkshopTavernRuntimeRegistration): void;
@@ -30,9 +25,10 @@ export type DaoyuanWorkshopRuntime = WorkshopTavernHostApi & Readonly<{
   characters: WorkshopCharacters;
 }>;
 
+const registrationId = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/u);
 const REGISTRATION_SCHEMA = z.object({
-  releaseId: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/u),
-  buildId: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/u).optional(),
+  releaseId: registrationId,
+  buildId: registrationId.optional(),
   channel: z.enum(['prod', 'preview']),
   workshopOrigin: z.string().refine((value) => {
     try {

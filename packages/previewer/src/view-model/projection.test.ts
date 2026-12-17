@@ -943,6 +943,7 @@ describe('local preview projection historical diagnostics', () => {
         title: 'Retained package entry',
         actualContentStatus: 'modified-package-content',
         proposedContentStatus: 'exact',
+        canRestoreOriginal: false,
         contentChangedFromActual: true,
         actualEnabled: true,
         proposedEnabled: true,
@@ -966,6 +967,7 @@ describe('local preview projection historical diagnostics', () => {
       entries: retainedBodyRestore.entries.map((entry) => ({
         ...entry,
         proposedContentStatus: entry.actualContentStatus,
+        canRestoreOriginal: true,
         contentChangedFromActual: false,
         proposedEnabled: false,
         switchChangedFromActual: true,
@@ -1138,7 +1140,7 @@ describe('local preview projection of historical releases and in-place replaceme
     return {
       proposed,
       comparisons: compareLocalPreviewReplacements(actual, proposed),
-      observed: new Map([[`${CORE_ID}\u0000${poolTarget.entryId}`, 'expected']]),
+      observed: new Map([[`${CORE_ID}\u0000${poolTarget.entryId}`, 'exact']]),
       restores: new Set(),
       ...fields,
     };
@@ -1190,7 +1192,7 @@ describe('local preview projection of historical releases and in-place replaceme
     const projection = project(replacementActual(), {
       replacements: preview({
         actual: { targets: [], issues: [] },
-        observed: new Map([[`${CORE_ID}\u0000${poolTarget.entryId}`, 'differs']]),
+        observed: new Map([[`${CORE_ID}\u0000${poolTarget.entryId}`, 'modified']]),
       }),
     });
 
@@ -1208,8 +1210,39 @@ describe('local preview projection of historical releases and in-place replaceme
     }]);
   });
 
+  it('shows a patched script as unchanged until its live values are explicitly reset', () => {
+    const base = replacementActual();
+    const entryId = 'daoyuan.script.counter';
+    const key = `${CORE_ID}\u0000${entryId}`;
+    const state = {
+      ...base,
+      core: {
+        ...base.core!,
+        entries: [{ ...base.core!.entries[0]!, entryId, kind: 'script' as const }],
+      },
+    };
+    const installed: LocalPreviewReplacementAnalysis = {
+      targets: [{
+        target: { packageId: CORE_ID, entryId }, kind: 'script', ownerVersion: '5.3.0',
+        declarations: [patchA], status: 'merged', expected: { data: { count: 1 } },
+        changes: [{ pointer: '/data/count', contributors: [patchA] }],
+      }],
+      issues: [],
+    };
+    const replacements = preview({
+      actual: installed, proposed: installed, observed: new Map([[key, 'runtime-only']]),
+    });
+    const current = project(state, { replacements });
+    expect(current.graph.replacements[0]).toMatchObject({ observation: 'expected', canRestore: true });
+    expect(current.diff.summary.hasChanges).toBe(false);
+    const reset = project(state, { replacements: { ...replacements, restores: new Set([key]) } });
+    expect(reset.graph.replacements[0]).toMatchObject({ restorePending: true, canRestore: false });
+    expect(reset.diff.groups.flatMap(group => group.items).find(item => item.kind === 'core')?.entryGroups)
+      .toEqual([{ groupId: 'content-changed', items: [expect.objectContaining({ entryId })] }]);
+  });
+
   it('offers restoring local edits only for a differing target without a planned restore, and never read-only', () => {
-    const differing = new Map([[`${CORE_ID}\u0000${poolTarget.entryId}`, 'differs' as const]]);
+    const differing = new Map([[`${CORE_ID}\u0000${poolTarget.entryId}`, 'modified' as const]]);
     const planned = project(replacementActual(), {
       replacements: preview({ observed: differing, restores: new Set([`${CORE_ID}\u0000${poolTarget.entryId}`]) }),
     });

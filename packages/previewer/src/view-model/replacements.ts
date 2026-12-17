@@ -1,81 +1,25 @@
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
+import type { LocalPreviewGraphViewModelV1 } from './contracts';
 import { DAOYUAN_CORE_ID } from '@daoyuan/domain/card-manifest';
 
+import { canRestoreObservedContent, matchesInstalledContent } from '@daoyuan/previewer/domain/installed-content';
 import {
   workshopEntryPatchFailurePointer,
   type LocalPreviewReplacementAnalysis,
-  type WorkshopEntryMergedChange,
-  type LocalPreviewReplacementObservation,
   type LocalPreviewReplacementPreview,
-  type LocalPreviewReplacementTargetStatus,
   type LocalPreviewReplacementTarget,
 } from '@daoyuan/previewer/domain/replacements';
 import { replacementDiagnosticCode, type LocalPreviewVerdictDiagnosticCode } from '@daoyuan/previewer/domain/verdict';
 
-import { localPreviewViewModelProfileV1 } from './profile';
+import { LOCAL_PREVIEW_REPLACEMENT_POINTER_LIMIT_V1, localPreviewViewModelProfileV1 } from './profile';
 import {
-  compareViewModelText,
   localPreviewViewModelNodeId,
   localPreviewViewModelRelationTargetKind,
   type LocalPreviewViewModelNodeLabelV1,
 } from './shared';
 
-/** One `replace` entry of one exact release, as the preview names its provider. */
-export type LocalPreviewReplacementDeclarationViewModel = Readonly<{
-  packageId: string;
-  nodeId: string;
-  version: string;
-  /** The patch's own entry ID: it identifies the declaration, never a physical entry. */
-  entryId: string;
-  label: LocalPreviewViewModelNodeLabelV1;
-}>;
-
-/**
- * One existing entry patched in place, as the configuration preview shows it.
- * Bodies stay in the Worker: the target lists its providers, the pointers
- * their merged results change or contest, and how the captured content
- * compares with the content the proposal expects.
- */
-export type LocalPreviewReplacementTargetViewModel = Readonly<{
-  target: Readonly<{ packageId: string; entryId: string }>;
-  /** The node that owns the physical entry: the core or a package. */
-  ownerNodeId: string;
-  ownerLabel: LocalPreviewViewModelNodeLabelV1;
-  kind: string;
-  /** The exact owner version the patches apply to; the installed one when no provider remains. */
-  ownerVersion: string;
-  /**
-   * The proposed merge result. `original` means the last provider leaves while
-   * the owner stays, so the published original is written back.
-   */
-  status: LocalPreviewReplacementTargetStatus | 'original';
-  /** How the providers and expected content change from the installed configuration. */
-  change: 'added' | 'changed' | 'preserved' | 'removed';
-  /** Proposed providers in merge order (resolver load order, then binary entry ID); installed ones when removed. */
-  declarations: readonly LocalPreviewReplacementDeclarationViewModel[];
-  changes: readonly WorkshopEntryMergedChange[];
-  conflicts: readonly WorkshopEntryMergedChange[];
-  /** Declarations whose own patch cannot apply to the original, with the failing pointer when one is known. */
-  invalidPatches: readonly Readonly<{
-    packageId: string;
-    version: string;
-    entryId: string;
-    reason: 'operation-failed' | 'identity-changed' | 'content-invalid';
-    pointer: string | null;
-  }>[];
-  /** Pointers at which the merged content fails validation. */
-  invalidPointers: readonly string[];
-  /** Pointers listed beyond the display limit, across the four lists above. */
-  omittedPointerCount: number;
-  /** The captured content against the expected content; null when the target is not observed. */
-  observation: LocalPreviewReplacementObservation | null;
-  /** The player asked to restore this target's local edits on the next save. */
-  restorePending: boolean;
-  /** Whether "Restore local edits" can plan a write for this entry now. */
-  canRestore: boolean;
-}>;
-
-/** Pointers each target lists before the rest are only counted. */
-export const LOCAL_PREVIEW_REPLACEMENT_POINTER_LIMIT_V1 = 16;
+export type LocalPreviewReplacementTargetViewModel = LocalPreviewGraphViewModelV1['replacements'][number];
+export type LocalPreviewReplacementDeclarationViewModel = LocalPreviewReplacementTargetViewModel['declarations'][number];
 
 function addCode(
   codes: Map<string, Set<LocalPreviewVerdictDiagnosticCode>>,
@@ -111,7 +55,7 @@ export function localPreviewReplacementNodeCodes(
     }
   }
   return new Map([...codes].map(([ownerId, ownerCodes]) => (
-    [ownerId, Object.freeze([...ownerCodes].sort(compareViewModelText))] as const
+    [ownerId, Object.freeze([...ownerCodes].sort(compareUtf16CodeUnits))] as const
   )));
 }
 
@@ -149,13 +93,15 @@ export function createLocalPreviewReplacementTargetsViewModel(input: Readonly<{
 }>): readonly LocalPreviewReplacementTargetViewModel[] {
   const preview = input.replacements;
   if (preview === null) return Object.freeze([]);
-  const keys = [...preview.comparisons.keys()].sort(compareViewModelText);
+  const keys = [...preview.comparisons.keys()].sort(compareUtf16CodeUnits);
   const items = keys.flatMap((key): LocalPreviewReplacementTargetViewModel[] => {
     const { before, after, contentChanged } = preview.comparisons.get(key)!;
     const shown = after ?? before!;
     if (after === undefined && !input.hasProposedEntry(shown.target)) return [];
     const budget: PointerBudget = { remaining: LOCAL_PREVIEW_REPLACEMENT_POINTER_LIMIT_V1, omitted: 0 };
-    const observation = after === undefined ? null : preview.observed.get(key) ?? null;
+    const comparison = after === undefined ? null : preview.observed.get(key) ?? null;
+    const observation = comparison === 'modified' ? 'differs' as const
+      : matchesInstalledContent(comparison) ? 'expected' as const : comparison;
     const restorePending = after !== undefined && preview.restores.has(key);
     const ownerKind = localPreviewViewModelRelationTargetKind(shown.target.packageId);
     return [{
@@ -190,7 +136,7 @@ export function createLocalPreviewReplacementTargetsViewModel(input: Readonly<{
       // through its package's content restore, which compares the same way.
       canRestore: !input.readOnly
         && !restorePending
-        && observation === 'differs'
+        && canRestoreObservedContent(comparison)
         && ownerKind === 'core',
     }];
   });

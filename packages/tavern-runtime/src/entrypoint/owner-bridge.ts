@@ -1,3 +1,4 @@
+import { isHostRecord as isRecord } from '../host-operations/values';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 
@@ -8,7 +9,7 @@ import type { TimerPort } from '@daoyuan/effect-kit/timer-port';
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
-import type { WorkshopTavernRecordedCacheConflictEvidenceV1 } from '@daoyuan/domain/tavern';
+import { sameHostValue, type WorkshopTavernRecordedCacheConflictEvidenceV1 } from '@daoyuan/domain/tavern';
 import { inspectTavernHelperScriptTreesV1, visitTavernHelperScriptIdsV1 } from '@daoyuan/domain/tavern/helper-script';
 
 import { withHostReadDeadline } from '../host-operations/deadline';
@@ -37,6 +38,13 @@ import {
   workshopTavernCharacterLinkKey,
   workshopTavernWorldbookNameSchema,
 } from '../domain';
+import {
+  characterRegexMutationSchema,
+  characterScriptMutationSchema,
+  type CharacterRegexMutation,
+  type CharacterScriptMutation,
+} from '../shared/character-bridge';
+import { distinctBindings, distinctWorldbookNames, worldbookSwitchSchema } from '../shared/worldbook-bridge';
 import { WorkshopBootstrapError } from './bootstrap-error';
 import type { WorkshopTavernCharacterRefresh } from './character-refresh';
 import { createWorkshopChatRefresh, loadSillyTavernScript, type SillyTavernScriptLoader } from './chat-refresh';
@@ -61,12 +69,9 @@ import {
 } from './owner-host-state';
 import {
   type PersistedWorldbookStore,
-  type CharacterRegexTarget,
   type WorkshopWorldbookState,
-  isRecord,
   cloneHostValue,
   getCurrentCharacterRegexState,
-  sameHostValue,
   samePersistedHostValue,
   compareWorldbookWorkingCopy,
   parseCharacterWorldbookBindings,
@@ -120,41 +125,6 @@ type TavernEventSubscription = Readonly<{
   stop(): void;
 }>;
 
-type CharacterRegexMutation = Readonly<{
-  target: CharacterRegexTarget;
-  expectedRawRegexes: readonly unknown[];
-  removals: readonly Readonly<{
-    id: string;
-    scriptName: string;
-    expected: Readonly<Record<string, unknown>>;
-  }>[];
-  updates: readonly Readonly<{
-    id: string;
-    scriptName: string;
-    expectedScriptName: string | null;
-    expected: Readonly<Record<string, unknown>> | null;
-    mode: 'merge' | 'replace';
-    fields: Readonly<Record<string, unknown>>;
-  }>[];
-  managedOrderIds: readonly string[];
-}>;
-
-type CharacterScriptMutation = Readonly<{
-  target: CharacterRegexTarget;
-  expectedRawTrees: readonly unknown[];
-  removals: readonly string[];
-  updates: readonly (
-    | Readonly<{ id: string; mode: 'enabled'; enabled: boolean }>
-    | Readonly<{ id: string; mode: 'replace'; existing: boolean; fields: Readonly<Record<string, unknown>> }>
-  )[];
-}>;
-
-type WorldbookEnabledChange = Readonly<{
-  uid: number;
-  expectedEnabled: boolean;
-  enabled: boolean;
-}>;
-
 /**
  * Missing interfaces are safe to name in user-facing notices; the capability
  * identifier is the only actionable detail a Tavern screenshot can carry.
@@ -193,147 +163,10 @@ function requireOwnerRuntimeCapabilities(
   return nativeRefresh.refresh;
 }
 
-function parseCharacterRegexMutation(input: unknown): CharacterRegexMutation {
-  if (
-    !isRecord(input)
-    || !isRecord(input.target)
-    || (
-      typeof input.target.sessionIndex !== 'string'
-      && typeof input.target.sessionIndex !== 'number'
-    )
-    || (
-      typeof input.target.sessionIndex === 'number'
-      && !Number.isFinite(input.target.sessionIndex)
-    )
-    || typeof input.target.avatar !== 'string'
-    || input.target.avatar.length === 0
-    || !Array.isArray(input.expectedRawRegexes)
-    || !Array.isArray(input.removals)
-    || !Array.isArray(input.updates)
-    || !Array.isArray(input.managedOrderIds)
-  ) {
-    throw new TypeError('Workshop character Regex mutation is invalid');
-  }
-  const removals = input.removals.map((removal): CharacterRegexMutation['removals'][number] => {
-    if (
-      !isRecord(removal)
-      || typeof removal.id !== 'string'
-      || typeof removal.scriptName !== 'string'
-      || !isRecord(removal.expected)
-    ) {
-      throw new TypeError('Workshop character Regex mutation is invalid');
-    }
-    return {
-      id: removal.id,
-      scriptName: removal.scriptName,
-      expected: removal.expected,
-    };
-  });
-  const updates = input.updates.map((update): CharacterRegexMutation['updates'][number] => {
-    if (
-      !isRecord(update)
-      || typeof update.id !== 'string'
-      || typeof update.scriptName !== 'string'
-      || (update.expected !== null && !isRecord(update.expected))
-      || (
-        update.expected === null
-          ? update.expectedScriptName !== null
-          : typeof update.expectedScriptName !== 'string'
-      )
-      || (update.mode !== 'merge' && update.mode !== 'replace')
-      || !isRecord(update.fields)
-      || ('id' in update.fields && update.fields.id !== update.id)
-      || (
-        'scriptName' in update.fields
-        && update.fields.scriptName !== update.scriptName
-      )
-    ) {
-      throw new TypeError('Workshop character Regex mutation is invalid');
-    }
-    const expectedScriptName = typeof update.expectedScriptName === 'string'
-      ? update.expectedScriptName
-      : null;
-    return {
-      id: update.id,
-      scriptName: update.scriptName,
-      expectedScriptName,
-      expected: update.expected,
-      mode: update.mode,
-      fields: update.fields,
-    };
-  });
-  const managedOrderIds = input.managedOrderIds;
-  const mutationIds = [
-    ...removals.map(({ id }) => id),
-    ...updates.map(({ id }) => id),
-  ];
-  if (
-    new Set(mutationIds).size !== mutationIds.length
-    || managedOrderIds.some((id) => typeof id !== 'string')
-    || new Set(managedOrderIds).size !== managedOrderIds.length
-  ) {
-    throw new TypeError('Workshop character Regex mutation is invalid');
-  }
-  return {
-    target: {
-      sessionIndex: input.target.sessionIndex,
-      avatar: input.target.avatar,
-    },
-    expectedRawRegexes: input.expectedRawRegexes,
-    removals,
-    updates,
-    managedOrderIds,
-  };
-}
-
-function parseCharacterScriptMutation(input: unknown): CharacterScriptMutation {
-  if (
-    !isRecord(input)
-    || !isRecord(input.target)
-    || (
-      typeof input.target.sessionIndex !== 'string'
-      && typeof input.target.sessionIndex !== 'number'
-    )
-    || typeof input.target.avatar !== 'string'
-    || input.target.avatar.length === 0
-    || !Array.isArray(input.expectedRawTrees)
-    || !Array.isArray(input.removals)
-    || input.removals.some((id) => typeof id !== 'string' || id.length === 0)
-    || !Array.isArray(input.updates)
-  ) {
-    throw new TypeError('Workshop character script mutation is invalid');
-  }
-  const updates = input.updates.map((update): CharacterScriptMutation['updates'][number] => {
-    if (!isRecord(update) || typeof update.id !== 'string' || update.id.length === 0) {
-      throw new TypeError('Workshop character script mutation is invalid');
-    }
-    if (update.mode === 'enabled' && typeof update.enabled === 'boolean') {
-      return { id: update.id, mode: 'enabled', enabled: update.enabled };
-    }
-    if (
-      update.mode === 'replace'
-      && typeof update.existing === 'boolean'
-      && isRecord(update.fields)
-      && update.fields.type === 'script'
-      && update.fields.id === update.id
-    ) {
-      return { id: update.id, mode: 'replace', existing: update.existing, fields: update.fields };
-    }
-    throw new TypeError('Workshop character script mutation is invalid');
-  });
-  const ids = [...input.removals as string[], ...updates.map(({ id }) => id)];
-  if (new Set(ids).size !== ids.length) {
-    throw new TypeError('Workshop character script mutation is invalid');
-  }
-  return {
-    target: {
-      sessionIndex: input.target.sessionIndex as string | number,
-      avatar: input.target.avatar,
-    },
-    expectedRawTrees: input.expectedRawTrees,
-    removals: input.removals as string[],
-    updates,
-  };
+function parseMutation<Schema extends z.ZodType>(schema: Schema, input: unknown, message: string): z.output<Schema> {
+  const result = schema.safeParse(input);
+  if (!result.success) throw new TypeError(message);
+  return result.data;
 }
 
 /**
@@ -404,7 +237,9 @@ function mutateWorkshopCharacterScripts(
   assertCanSubmit?: () => void,
 ): Effect.Effect<void, unknown> {
   return withMutationSubmission(assertCanSubmit, (onSubmissionStarted) => Effect.gen(function* () {
-    const mutation = parseCharacterScriptMutation(input);
+    const mutation = parseMutation(
+      characterScriptMutationSchema, input, 'Workshop character script mutation is invalid',
+    );
     const initialState = getCurrentCharacterRegexState(frame);
     if (
       !Object.is(initialState.characterId, mutation.target.sessionIndex)
@@ -627,32 +462,14 @@ function captureWorkshopScriptExecution(frame: TavernFrame): Readonly<{
   return Object.freeze({ characterEnabled: effective.includes(identity.key) });
 }
 
-function parseWorldbookEnabledChanges(
-  input: unknown,
-): readonly WorldbookEnabledChange[] {
-  if (!Array.isArray(input)) {
-    throw new TypeError('Workshop Worldbook changes are invalid');
-  }
-  const changes = input.map((change): WorldbookEnabledChange => {
-    if (
-      !isRecord(change)
-      || !Number.isSafeInteger(change.uid)
-      || typeof change.expectedEnabled !== 'boolean'
-      || typeof change.enabled !== 'boolean'
-    ) {
-      throw new TypeError('Workshop Worldbook changes are invalid');
-    }
-    return {
-      uid: change.uid as number,
-      expectedEnabled: change.expectedEnabled,
-      enabled: change.enabled,
-    };
-  });
-  if (new Set(changes.map(({ uid }) => uid)).size !== changes.length) {
-    throw new TypeError('Workshop Worldbook changes are invalid');
-  }
-  return changes;
+function distinctWorldbookEntries(changes: readonly { uid: number }[]): boolean {
+  return new Set(changes.map(({ uid }) => uid)).size === changes.length;
 }
+
+const worldbookSwitches = z.array(worldbookSwitchSchema).refine(distinctWorldbookEntries);
+const worldbookRewrites = z.array(worldbookSwitchSchema.extend({
+  entry: z.custom<Readonly<Record<string, unknown>>>(isRecord).optional(),
+})).refine(distinctWorldbookEntries);
 
 /** Tavern Helper names each generate/generateRaw request with a nonempty string. */
 function isHelperGenerationId(value: unknown): value is string {
@@ -1388,7 +1205,9 @@ function mutateWorkshopCharacterRegexes(
   assertCanSubmit?: () => void,
 ): Effect.Effect<void, unknown> {
   return withMutationSubmission(assertCanSubmit, (onSubmissionStarted) => Effect.gen(function* () {
-    const mutation = parseCharacterRegexMutation(input);
+    const mutation = parseMutation(
+      characterRegexMutationSchema, input, 'Workshop character Regex mutation is invalid',
+    );
     const sessionMatches = (state: ReturnType<typeof getCurrentCharacterRegexState>) => (
       Object.is(state.characterId, mutation.target.sessionIndex)
       && state.avatar === mutation.target.avatar
@@ -1449,7 +1268,7 @@ function mutateWorkshopCharacterRegexes(
 /** The current book with each change applied, or a conflict when it no longer matches the capture. */
 function worldbookWithEntriesEnabled(
   currentData: unknown,
-  changes: ReturnType<typeof parseWorldbookEnabledChanges>,
+  changes: readonly z.output<typeof worldbookSwitchSchema>[],
 ): Record<string, unknown> {
   if (!isRecord(currentData) || !isRecord(currentData.entries)) {
     throwMutationConflict('SillyTavern Worldbook target changed');
@@ -1491,7 +1310,7 @@ const setWorkshopWorldbookEntriesEnabled = Effect.fn('tavern.set-worldbook-entri
   workshopTavernWorldbookNameSchema.parse(name);
   yield* writes.run('worldbook entries write', (write) => Effect.gen(function* () {
     const { expectedRaw, data } = yield* Effect.gen(function* () {
-      const changes = parseWorldbookEnabledChanges(input);
+      const changes = parseMutation(worldbookSwitches, input, 'Workshop Worldbook changes are invalid');
       let expected: unknown;
       if (captured === undefined) {
         const state = yield* readWorldbookBeforeWrite(writes, write, store, name);
@@ -1517,22 +1336,6 @@ const setWorkshopWorldbookEntriesEnabled = Effect.fn('tavern.set-worldbook-entri
   frame.requestWorldbookEditorReload(name);
 }, thrownAsFailure);
 
-function parseWorldbookEntryRewrites(
-  input: unknown,
-): readonly Readonly<{ uid: number; expectedEnabled: boolean; enabled: boolean; entry?: Readonly<Record<string, unknown>> }>[] {
-  if (!Array.isArray(input)) throw new TypeError('Workshop Worldbook changes are invalid');
-  const switches = parseWorldbookEnabledChanges(input.map((change: unknown) => {
-    if (!isRecord(change)) return change;
-    const { entry: _entry, ...rest } = change;
-    return rest;
-  }));
-  return switches.map((change, index) => {
-    const { entry } = input[index] as Readonly<{ entry?: unknown }>;
-    if (entry !== undefined && !isRecord(entry)) throw new TypeError('Workshop Worldbook changes are invalid');
-    return entry === undefined ? change : { ...change, entry };
-  });
-}
-
 /**
  * The apply's in-place writer: rewrites existing entries of one book from
  * the preflight capture, switches and content alike, in one save. Each entry
@@ -1553,7 +1356,7 @@ const rewriteWorkshopWorldbookEntries = Effect.fn('tavern.rewrite-worldbook-entr
   workshopTavernWorldbookNameSchema.parse(name);
   yield* writes.run('worldbook entries write', (write) => Effect.gen(function* () {
     const { expectedRaw, data } = yield* Effect.gen(function* () {
-      const changes = parseWorldbookEntryRewrites(input);
+      const changes = parseMutation(worldbookRewrites, input, 'Workshop Worldbook changes are invalid');
       if (typeof rawFingerprint !== 'string') {
         throw new TypeError('Workshop Worldbook preflight raw is invalid');
       }
@@ -1623,17 +1426,6 @@ const saveAndConfirmAdditionalBindings = Effect.fn('tavern.confirm-additional-bi
     }
   }
 }, thrownAsFailure);
-
-/** The form the adapter observes: SillyTavern reads additional books as a distinct, non-empty set. */
-function distinctWorldbookNames(names: unknown): unknown {
-  return Array.isArray(names) ? [...new Set(names.filter((name) => name !== ''))] : names;
-}
-
-function distinctBindings(bindings: unknown): unknown {
-  return isRecord(bindings)
-    ? { ...bindings, additional: distinctWorldbookNames(bindings.additional) }
-    : bindings;
-}
 
 // Use the same target and untouched rows as the normal readback. Keep the
 // Worldbook names out of the cross-tab reservation.

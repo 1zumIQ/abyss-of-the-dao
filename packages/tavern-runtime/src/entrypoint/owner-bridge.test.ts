@@ -2786,6 +2786,14 @@ describe('Workshop Tavern lifecycle bridge', () => {
       managedOrderIds: ['managed'],
     };
 
+    await expect(mutate({
+      ...replacement,
+      updates: [{ ...replacement.updates[0], fields: { id: 'other' } }],
+    })).rejects.toMatchObject(NOT_SUBMITTED);
+    await expect(mutate({
+      ...replacement,
+      removals: [{ id: original.id, scriptName: original.scriptName, expected: original }],
+    })).rejects.toMatchObject(NOT_SUBMITTED);
     characterId = 2;
     await expect(mutate(replacement)).rejects.toMatchObject(MUTATION_CONFLICT);
     characterId = 1;
@@ -3243,6 +3251,20 @@ describe('Workshop Tavern owner bridge character scripts', () => {
       expect(capture.unusableItems).toMatchObject([{ id: 'runtime-data', position: 2 }]);
       expect(capture.rawTrees).toEqual(raw);
     } finally { scope.close(); }
+  });
+
+  it('rejects conflicting script writes before touching the stored collection', async () => {
+    const { host, adapter } = scriptBridge();
+    const capture = (await runPromise(adapter.captureCharacterScripts()))!;
+    const before = host.server.read();
+    const failure = await runPromise(adapter.mutateCharacterScripts({
+      target: capture.target,
+      expectedRawTrees: capture.rawTrees,
+      removals: [scriptId],
+      updates: [{ kind: 'enabled', id: scriptId, enabled: false }],
+    })).catch((error: unknown) => error);
+    expect(failure).toMatchObject({ submission: 'not-submitted' });
+    expect(host.server.read()).toEqual(before);
   });
 
   it('merges a switch change into the stored script, keeping its saved state', async () => {

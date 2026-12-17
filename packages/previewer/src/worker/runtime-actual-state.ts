@@ -105,6 +105,7 @@ export function rebuildWorkshopPreviewActualState(
     recognition,
     closure: session.evidenceClosure,
     replacements: installedReplacements,
+    verifiedOriginals: session.core?.verified,
   });
   const currentProposal = session.proposalState
     ?? createLocalPreviewProposalStateV1();

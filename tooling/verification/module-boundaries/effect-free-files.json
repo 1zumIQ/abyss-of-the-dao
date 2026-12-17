@@ -253,6 +253,7 @@
     "packages/previewer/src/domain/errors.ts",
     "packages/previewer/src/domain/historical-relation-diagnostics.ts",
     "packages/previewer/src/domain/index.ts",
+    "packages/previewer/src/domain/installed-content.ts",
     "packages/previewer/src/domain/installed-package-recognition.ts",
     "packages/previewer/src/domain/kinds/character.ts",
     "packages/previewer/src/domain/kinds/entity.ts",

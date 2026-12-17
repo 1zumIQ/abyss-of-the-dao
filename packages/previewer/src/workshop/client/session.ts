@@ -217,35 +217,18 @@ type WorkshopLocalPreviewDetailRequestOptions = Readonly<{
   signal?: AbortSignal;
 }>;
 
-type PendingStateAction = Readonly<{
-  expected: 'state';
-  sessionRevision: number;
-  actionId: string;
-  resolve(state: WorkshopPreviewWorkerViewState): void;
-  reject(error: Error): void;
-}>;
+type PendingReply<Value> = Pick<ReturnType<typeof pendingCompletion<Value>>, 'resolve' | 'reject'>
+  & Readonly<{ sessionRevision: number }>;
 
-type PendingFetchPlanAction = Readonly<{
-  expected: 'release-document-fetch-plan';
-  sessionRevision: number;
-  actionId: string;
-  resolve(plan: ReleaseDocumentFetchPlan): void;
-  reject(error: Error): void;
-}>;
+type ActionResult = {
+  state: WorkshopPreviewWorkerViewState;
+  'release-document-fetch-plan': ReleaseDocumentFetchPlan;
+  'state-or-release-document-fetch-plan': WorkshopPreviewWorkerViewState | ReleaseDocumentFetchPlan;
+};
 
-type PendingResolutionAction = Readonly<{
-  expected: 'state-or-release-document-fetch-plan';
-  sessionRevision: number;
-  actionId: string;
-  resolve(state: WorkshopPreviewWorkerViewState | ReleaseDocumentFetchPlan): void;
-  reject(error: Error): void;
-}>;
-
-type PendingAction = (
-  | PendingStateAction
-  | PendingFetchPlanAction
-  | PendingResolutionAction
-) & Readonly<{ workload: WorkshopPreviewActionWorkload }>;
+type PendingAction = Readonly<{ actionId: string; workload: WorkshopPreviewActionWorkload }> & {
+  [Expected in keyof ActionResult]: Readonly<{ expected: Expected }> & PendingReply<ActionResult[Expected]>
+}[keyof ActionResult];
 
 type WorkshopLocalPreviewDetailSuccessV1 = Extract<
   WorkshopLocalPreviewDetailResponse,
@@ -268,32 +251,18 @@ type WorkshopLocalPreviewDetailNodeKind = Extract<
   { kind: 'node' }
 >['nodeKind'];
 
-type LocalPreviewDetailExpectation =
-  | Readonly<{
-    kind: 'node';
-    nodeKind: WorkshopLocalPreviewDetailNodeKind;
-    ownerId: string;
-  }>
-  | Readonly<{
-    kind: 'package-entry-content';
-    packageId: string;
-    version: string;
-    entryId: string;
-  }>;
+// Distribute over the request union to keep the payload of each kind.
+type WithoutContext<Request, Key extends keyof Request> = Request extends unknown ? Omit<Request, Key> : never;
+type LocalPreviewDetailExpectation = WithoutContext<
+  WorkshopLocalPreviewDetailRequest, 'channel' | 'requestId' | 'sessionRevision'
+>;
 
-type PendingLocalPreviewDetail = Readonly<{
+type PendingLocalPreviewDetail = PendingReply<WorkshopLocalPreviewDetailSuccessV1> & Readonly<{
   expected: LocalPreviewDetailExpectation;
-  sessionRevision: number;
   detachExternalAbort(): void;
-  resolve(result: WorkshopLocalPreviewDetailSuccessV1): void;
-  reject(error: Error): void;
 }>;
 
-type PendingTavernApplyPlan = Readonly<{
-  sessionRevision: number;
-  resolve(result: WorkshopTavernApplyPlanWorkerResponse): void;
-  reject(error: Error): void;
-}>;
+type PendingTavernApplyPlan = PendingReply<WorkshopTavernApplyPlanWorkerResponse>;
 
 function localPreviewDetailMatchesExpectation(
   expected: LocalPreviewDetailExpectation,
@@ -314,12 +283,7 @@ function localPreviewDetailMatchesExpectation(
   return false;
 }
 
-type WorkshopPreviewWorkerRequestPayload =
-  WorkshopPreviewWorkerRequest extends infer Request
-    ? Request extends WorkshopPreviewWorkerRequest
-      ? Omit<Request, 'sessionRevision' | 'actionId'>
-      : never
-    : never;
+type WorkshopPreviewWorkerRequestPayload = WithoutContext<WorkshopPreviewWorkerRequest, 'sessionRevision' | 'actionId'>;
 
 function freezeTree<Value>(value: Value): Value {
   return deepFreezeLocalPreviewValue(value) as Value;
@@ -1356,7 +1320,7 @@ export class WorkshopPreviewSession {
       ...payload,
       sessionRevision,
       actionId,
-    } as WorkshopPreviewWorkerRequest);
+    });
     const bytes = workerRequestBytes(request);
     const pendingContext = {
       sessionRevision,
@@ -1376,12 +1340,7 @@ export class WorkshopPreviewSession {
     const completion = pendingCompletion<
       WorkshopPreviewWorkerViewState | ReleaseDocumentFetchPlan
     >();
-    const settle = { resolve: completion.resolve, reject: completion.reject };
-    this.#pending = expected === 'state'
-      ? { expected, ...pendingContext, ...settle }
-      : expected === 'release-document-fetch-plan'
-        ? { expected, ...pendingContext, ...settle }
-        : { expected, ...pendingContext, ...settle };
+    this.#pending = { ...pendingContext, expected, resolve: completion.resolve, reject: completion.reject };
     worker.postMessage(request, bytes.map(({ buffer }) => buffer)
       .filter((buffer): buffer is ArrayBuffer => buffer instanceof ArrayBuffer));
     return completion.settled;

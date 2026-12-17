@@ -1,13 +1,16 @@
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import { workshopPublisherIdOf } from '@daoyuan/content/workshop-identity';
 
+import type {
+  LocalPreviewDiagnosticOverlayViewModelV1,
+  LocalPreviewGraphViewModelV1,
+  LocalPreviewUnifiedDiffViewModelV1,
+} from './contracts';
 import type {
   LocalPreviewGraphEdgeViewModelV1,
   LocalPreviewGraphNodeViewModelV1,
   LocalPreviewGraphUnresolvedRelationV1,
-  LocalPreviewGraphViewModelV1,
-} from './graph';
-import type { LocalPreviewDiagnosticOverlayViewModelV1 } from './diagnostic-overlay';
-import type { LocalPreviewUnifiedDiffViewModelV1 } from './unified-diff';
+  } from './graph';
 
 /**
  * The configuration overview: a client-side fold of the projection's graph for heavy configurations.
@@ -132,12 +135,6 @@ const DEFAULT_MINIMUM_FOLDED_NODES = 16;
 const DEFAULT_HUB_MINIMUM_DEPENDENTS = 8;
 
 const TYPE_ORDER: Readonly<Record<ConfigurationItemTypeV1, number>> = { core: 0, dlc: 1, mod: 2 };
-
-function compareText(left: string, right: string): number {
-  if (left < right) return -1;
-  if (left > right) return 1;
-  return 0;
-}
 
 export function configurationItemType(node: Pick<LocalPreviewGraphNodeViewModelV1, 'kind' | 'packageType'>): ConfigurationItemTypeV1 {
   if (node.kind === 'core') return 'core';
@@ -309,7 +306,7 @@ export function foldConfigurationGraph(
   const index = indexGraph(graph);
   const unresolved = unresolvedByDeclarer(graph);
   const statuses = new Map(graph.nodes.map((node) => [node.nodeId, statusOf(node, unresolved)] as const));
-  const sortedNodes = [...graph.nodes].sort((left, right) => compareText(left.nodeId, right.nodeId));
+  const sortedNodes = [...graph.nodes].sort((left, right) => compareUtf16CodeUnits(left.nodeId, right.nodeId));
   const folded = sortedNodes.length > minimumFoldedNodes;
 
   const reasons = new Map<string, ConfigurationOverviewItemReasonV1>();
@@ -362,7 +359,7 @@ export function foldConfigurationGraph(
       else for (const anchor of anchorsOf(requirement, visiting)) anchors.add(anchor);
     }
     visiting.delete(nodeId);
-    const result = [...anchors].sort(compareText);
+    const result = [...anchors].sort(compareUtf16CodeUnits);
     anchorsCache.set(nodeId, result);
     return result;
   };
@@ -403,7 +400,7 @@ export function foldConfigurationGraph(
     });
   }
   const groups = [...groupDrafts.entries()]
-    .sort(([left], [right]) => compareText(left, right))
+    .sort(([left], [right]) => compareUtf16CodeUnits(left, right))
     .map(([id, draft]): ConfigurationOverviewGroupNodeV1 => {
       const counts = emptyCounts();
       const publishers = new Set<string>();
@@ -438,12 +435,12 @@ export function foldConfigurationGraph(
     .sort((left, right) => (
       TYPE_ORDER[left.type] - TYPE_ORDER[right.type]
       || right.memberNodeIds.length - left.memberNodeIds.length
-      || compareText(left.id, right.id)
+      || compareUtf16CodeUnits(left.id, right.id)
     ));
   nodes.push(...groups);
 
   const edges: ConfigurationOverviewEdgeV1[] = [];
-  const sortedEdges = [...graph.edges].sort((left, right) => compareText(left.edgeId, right.edgeId));
+  const sortedEdges = [...graph.edges].sort((left, right) => compareUtf16CodeUnits(left.edgeId, right.edgeId));
   for (const edge of sortedEdges) {
     if (!reasons.has(edge.sourceNodeId) || !reasons.has(edge.targetNodeId)) continue;
     edges.push({
@@ -490,7 +487,7 @@ export function foldConfigurationGraph(
     }
   }
   const missing = new Map<string, { relation: LocalPreviewGraphUnresolvedRelationV1; requiredBy: Set<string>; ranges: Set<string> }>();
-  const sortedRelations = [...graph.unresolvedRelations].sort((left, right) => compareText(left.relationId, right.relationId));
+  const sortedRelations = [...graph.unresolvedRelations].sort((left, right) => compareUtf16CodeUnits(left.relationId, right.relationId));
   for (const relation of sortedRelations) {
     if (relation.kind !== 'dependency' || !reasons.has(relation.declaredByNodeId)) continue;
     if (index.nodesById.has(relation.targetNodeId)) continue;
@@ -517,8 +514,8 @@ export function foldConfigurationGraph(
       targetNodeId,
       targetOwnerId: entry.relation.targetOwnerId,
       targetKind: entry.relation.targetKind,
-      requiredByNodeIds: [...entry.requiredBy].sort(compareText),
-      ranges: [...entry.ranges].sort(compareText),
+      requiredByNodeIds: [...entry.requiredBy].sort(compareUtf16CodeUnits),
+      ranges: [...entry.ranges].sort(compareUtf16CodeUnits),
     });
   }
 
@@ -618,7 +615,7 @@ export function configurationCategories(
   overview: Pick<ConfigurationOverviewV1, 'nodes'>,
 ): ConfigurationCategoriesV1 {
   const statuses = configurationItemStatuses(graph);
-  const nodes = [...graph.nodes].sort((left, right) => compareText(left.nodeId, right.nodeId));
+  const nodes = [...graph.nodes].sort((left, right) => compareUtf16CodeUnits(left.nodeId, right.nodeId));
   const ids = (predicate: (node: LocalPreviewGraphNodeViewModelV1) => boolean) => (
     nodes.filter(predicate).map(({ nodeId }) => nodeId)
   );
@@ -786,7 +783,7 @@ export function createConfigurationSearchIndex(input: Readonly<{
       status: null,
     });
   }
-  for (const [nodeId, entries] of [...input.entries].sort(([left], [right]) => compareText(left, right))) {
+  for (const [nodeId, entries] of [...input.entries].sort(([left], [right]) => compareUtf16CodeUnits(left, right))) {
     if (!nodeIds.has(nodeId)) continue;
     for (const entry of entries) {
       records.push({
@@ -847,8 +844,8 @@ export function searchConfiguration(
     const sorted = matched[scope].sort((left, right) => (
       left.rank - right.rank
       || left.status - right.status
-      || compareText(left.hit.title, right.hit.title)
-      || compareText(left.hit.targetId, right.hit.targetId)
+      || compareUtf16CodeUnits(left.hit.title, right.hit.title)
+      || compareUtf16CodeUnits(left.hit.targetId, right.hit.targetId)
     ));
     totals[scope] = sorted.length;
     hits[scope] = sorted.slice(0, limitPerScope).map(({ hit }) => hit);

@@ -627,7 +627,7 @@ describe('local PackageRelease controlled content', () => {
 
     expect(entry.proposed).toMatchObject({
       enabled: true,
-      contentStatus: 'modified-package-content',
+      contentStatus: 'modified',
       raw: {
         enabled: true,
         content: 'Privately modified character body',
@@ -950,15 +950,17 @@ describe('local PackageRelease script content', () => {
 
   it('shows local script variables and buttons whole, and restores the signed values', () => {
     const state = scriptState({
+      info: 'Started',
       data: { round: 9, notes: ['kept locally'] },
       button: { enabled: true, buttons: [{ name: 'Started', visible: false }] },
     });
     const [entry] = projectLocalPreviewPackageContentInventoryV1(state).entries;
     expect(entry).toMatchObject({
-      actualContentStatus: 'modified-package-content',
-      proposedContentStatus: 'modified-package-content',
+      actualContentStatus: 'exact',
+      proposedContentStatus: 'exact',
       contentChangedFromActual: false,
-      diagnostics: [{ code: 'PACKAGE_RELEASE_ENTRY_CONTENT_MODIFIED', effect: 'warning' }],
+      canRestoreOriginal: true,
+      diagnostics: [],
     });
     const detail = projectLocalPreviewPackageContentEntryDetailV1(state, SCRIPT_ENTRY_ID);
     expect(detail.fields.map(({ fieldId }) => fieldId)).toEqual([
@@ -978,9 +980,14 @@ describe('local PackageRelease script content', () => {
     expect(detail.fields.find(({ fieldId }) => fieldId === 'script.content'))
       .toMatchObject({ actualChangedFromOriginal: false });
 
+    expect(hasLocalPreviewPackageWorkspaceChangesV1(projectLocalPreviewPackageContentInventoryV1(state))).toBe(false);
     const restored = restoreEntryOriginal(state, SCRIPT_ENTRY_ID);
+    expect(projectLocalPreviewPackageBodyIntentV1(restoreAllOriginal(state)))
+      .toEqual(projectLocalPreviewPackageBodyIntentV1(restored));
+    expect(hasLocalPreviewPackageWorkspaceChangesV1(projectLocalPreviewPackageContentInventoryV1(restored))).toBe(true);
     expect(projectLocalPreviewPackageContentInventoryV1(restored).entries[0]).toMatchObject({
       proposedContentStatus: 'exact',
+      canRestoreOriginal: false,
       contentChangedFromActual: true,
     });
     expect(projectLocalPreviewPackageBodyIntentV1(restored).entries).toEqual([
@@ -992,6 +999,19 @@ describe('local PackageRelease script content', () => {
         proposed: { status: 'value', preview: '{"round":1}' },
         proposedChangedFromActual: true,
       });
+  });
+
+  it.each([
+    { content: 'other code' },
+    { button: { enabled: false, buttons: [] } },
+    { export_with: { data: false, button: true } },
+    { name: 'Renamed' },
+  ])('still reports a real script edit alongside runtime changes in %j', (edit) => {
+    const state = scriptState({ ...edit, data: { round: 9 }, info: 'Started' });
+    expect(projectLocalPreviewPackageContentInventoryV1(state).entries[0]).toMatchObject({
+      actualContentStatus: 'modified-package-content',
+      diagnostics: [{ code: 'PACKAGE_RELEASE_ENTRY_CONTENT_MODIFIED', effect: 'warning' }],
+    });
   });
 
   it('keeps a reset switch in the script record', () => {

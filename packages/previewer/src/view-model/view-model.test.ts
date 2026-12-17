@@ -754,6 +754,7 @@ describe('local preview UI view models', () => {
         title: '上下文测试正则',
         actualContentStatus: 'modified-package-content',
         proposedContentStatus: 'modified-package-content',
+        canRestoreOriginal: true,
         contentChangedFromActual: false,
         actualEnabled: true,
         proposedEnabled: true,

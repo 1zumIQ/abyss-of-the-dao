@@ -1,12 +1,14 @@
+import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
 import { workshopEntryKey } from '@daoyuan/content/workshop-identity';
 import { z } from 'zod';
 import { CARD_SOURCE_TYPES } from '@daoyuan/domain/card-manifest';
 import { packageTypeSchemaV1 } from '@daoyuan/domain/mod-content/manifest';
 
-import { localPreviewActualDiagnosticCodes } from '@daoyuan/previewer/domain/actual-state';
+import { localPreviewActualDiagnosticCodes, localPreviewOwnershipReasonsV1 } from '@daoyuan/previewer/domain/actual-state';
 import {
   localPreviewCheckDiagnosticCodes,
   localPreviewNoVerdictReasons,
+  localPreviewVerdicts,
   localPreviewVerdictDiagnosticEffectV1,
 } from '@daoyuan/previewer/domain/verdict';
 import {
@@ -19,20 +21,10 @@ import {
   workshopTavernApplyUnavailableInputsV1,
 } from '@daoyuan/previewer/domain/tavern-apply-rejection';
 
-import type { LocalPreviewDiagnosticOverlayViewModelV1 } from './diagnostic-overlay';
-import {
-  LOCAL_PREVIEW_TAVERN_APPLY_EVIDENCE_OVERLAY_IDS,
-  localPreviewOwnershipReasonsV1,
-  localPreviewReplacementDetailReasonsV1,
-} from './diagnostic-subjects';
-import { LOCAL_PREVIEW_REPLACEMENT_POINTER_LIMIT_V1 } from './replacements';
-import {
-  localPreviewGraphEdgeStatusLabelsV1,
-  localPreviewGraphNodeStatusLabelsV1,
-  type LocalPreviewGraphViewModelV1,
-} from './graph';
 import { availablePackageUpdateVersion } from './package-update';
 import {
+  LOCAL_PREVIEW_TAVERN_APPLY_EVIDENCE_OVERLAY_IDS,
+  LOCAL_PREVIEW_REPLACEMENT_POINTER_LIMIT_V1,
   localPreviewDiagnosticDetailValueMaxLengthV1,
   localPreviewResolutionExplanationFactMaxLengthV1,
   localPreviewResolutionExplanationListLimitV1,
@@ -40,7 +32,6 @@ import {
   localPreviewReportableProfileNamesV1,
   localPreviewViewModelProfileV1,
 } from './profile';
-import type { LocalPreviewUnifiedDiffViewModelV1 } from './unified-diff';
 import { localPreviewViewModelNodeLabelSchemaV1 } from './shared';
 
 const VIEW_MODEL_ID_MAX_LENGTH = 1_536;
@@ -129,12 +120,55 @@ const localPreviewVerdictViewModelSchemaV1 = z.discriminatedUnion(
     }),
     z.object({
       status: z.literal('verdict'),
-      verdict: z.enum(['valid', 'valid-with-warnings', 'invalid']),
+      verdict: z.enum(localPreviewVerdicts),
       reason: z.null(),
       diagnosticCodes: diagnosticCodesSchema,
     }),
   ],
 );
+
+/**
+ * Locale-free ids for the status labels a node can carry; the UI owns the
+ * wording. `update-available` pairs with `availableUpdateVersion`.
+ */
+export const localPreviewGraphNodeStatusLabelsV1 = [
+  'runtime-enabled',
+  'runtime-mixed',
+  'runtime-disabled',
+  'runtime-unknown',
+  'will-uninstall',
+  'installation-prepared',
+  'installed',
+  'will-change-version',
+  'adjusted',
+  'version-locked',
+  'conflicting',
+  'action-required',
+  'warning-entry',
+  'warning-relation',
+  'warning-content',
+  'warning-environment',
+  'warning-coverage',
+  'warning-version',
+  'warning-unconfirmed',
+  'update-available',
+] as const;
+
+/** Locale-free ids for the status labels a relation edge can carry. */
+export const localPreviewGraphEdgeStatusLabelsV1 = [
+  'dependency-added',
+  'conflict-added',
+  'dependency-removed',
+  'conflict-removed',
+  'relation-changed',
+  'core-unverified',
+  'dependency-cycle',
+  'conflicting',
+  'action-required',
+  'relation-unconfirmed',
+  'dependency',
+  'conflict',
+] as const;
 
 const graphNodeStatusTokenSchema = z.enum([
   'actual',
@@ -180,6 +214,7 @@ const graphNodeSchema = z.object({
   ownerId: ownerIdSchema,
   packageType: packageTypeSchemaV1.nullable(),
   label: localPreviewViewModelNodeLabelSchemaV1,
+  // The Registry publishes this for MODs only. Historical projections can omit it.
   publisherName: z.string().min(1).max(256).nullable().default(null),
   required: z.boolean(),
   canChangeMembership: z.boolean(),
@@ -408,12 +443,17 @@ const replacementPointersSchema = boundedArray(
   LOCAL_PREVIEW_REPLACEMENT_POINTER_LIMIT_V1,
   'Replacement pointers',
 );
-const graphReplacementTargetSchema = z.object({
+/**
+ * Provider order follows the merge. Bodies stay in the Worker. The four
+ * pointer lists share a budget, and omittedPointerCount covers all of them.
+ */
+export const graphReplacementTargetSchema = z.object({
   target: z.object({ packageId: ownerIdSchema, entryId: ownerIdSchema }),
   ownerNodeId: viewModelIdSchema,
   ownerLabel: localPreviewViewModelNodeLabelSchemaV1,
   kind: z.string().min(1).max(64),
   ownerVersion: versionSchema,
+  // Original means the last provider leaves and the published original is restored.
   status: z.enum(['merged', 'original-unavailable', 'invalid-patch', 'conflict', 'invalid-result', 'original']),
   change: z.enum(['added', 'changed', 'preserved', 'removed']),
   declarations: boundedArray(
@@ -439,6 +479,7 @@ const graphReplacementTargetSchema = z.object({
   ),
   invalidPointers: boundedArray(replacementPointerSchema, LOCAL_PREVIEW_REPLACEMENT_POINTER_LIMIT_V1, 'Invalid replacement pointers'),
   omittedPointerCount: safeCountSchema,
+  // A null observation means the target was not observed.
   observation: z.enum(['expected', 'differs', 'unverified', 'owner-changed']).nullable(),
   restorePending: z.boolean(),
   canRestore: z.boolean(),
@@ -450,11 +491,13 @@ const graphReplacementTargetSchema = z.object({
       message: 'Only a target without providers returns to its original',
     });
   }
-  if (target.canRestore && (target.observation !== 'differs' || target.restorePending)) {
+  // A script can match the installed behavior and still have runtime data to reset.
+  const resettableScript = target.kind === 'script' && target.observation === 'expected';
+  if (target.canRestore && (target.restorePending || (target.observation !== 'differs' && !resettableScript))) {
     context.addIssue({
       code: 'custom',
       path: ['canRestore'],
-      message: 'Only a differing target without a pending restore can be restored',
+      message: 'Restoring requires a local edit or script state and no pending restore',
     });
   }
 });
@@ -468,6 +511,7 @@ export const localPreviewGraphViewModelSchemaV1 = z.object({
   nodes: graphNodesSchema,
   edges: graphEdgesSchema,
   unresolvedRelations: graphUnresolvedRelationsSchema,
+  // Includes installed targets losing their last provider while their owner stays.
   replacements: graphReplacementTargetsSchema,
   verdict: localPreviewVerdictViewModelSchemaV1,
   summary: z.object({
@@ -609,12 +653,16 @@ export const localPreviewGraphViewModelSchemaV1 = z.object({
       });
     }
   }
-}) satisfies z.ZodType<LocalPreviewGraphViewModelV1>;
+});
 
+export type LocalPreviewGraphViewModelV1 = ReadonlyData<z.output<typeof localPreviewGraphViewModelSchemaV1>>;
+
+const entryChangeSchema = z.enum(['added', 'removed', 'enabled-changed', 'content-changed']);
+const nodeChangeSchema = z.enum(['added', 'version-changed', 'removed', 'settings-changed']);
 const diffEntryItemSchema = z.object({
   entryId: ownerIdSchema,
   kind: z.string().min(1).max(64),
-  change: z.enum(['added', 'removed', 'enabled-changed', 'content-changed']),
+  change: entryChangeSchema,
   beforeEnabled: optionalBooleanSchema,
   afterEnabled: optionalBooleanSchema,
   beforeDefaultEnabled: optionalBooleanSchema,
@@ -622,7 +670,7 @@ const diffEntryItemSchema = z.object({
   contentChangedFromInstalled: z.boolean().default(false),
 });
 const diffEntryGroupSchema = z.object({
-  groupId: z.enum(['added', 'removed', 'enabled-changed', 'content-changed']),
+  groupId: entryChangeSchema,
   items: boundedArray(
     diffEntryItemSchema,
     localPreviewViewModelProfileV1.diffEntryItems,
@@ -644,7 +692,7 @@ const diffNodeItemSchema = z.object({
   kind: nodeKindSchema,
   ownerId: ownerIdSchema,
   label: localPreviewViewModelNodeLabelSchemaV1,
-  groupId: z.enum(['added', 'version-changed', 'removed', 'settings-changed']),
+  groupId: nodeChangeSchema,
   beforeVersion: versionSchema.nullable(),
   afterVersion: versionSchema.nullable(),
   beforeRuntimeStatus: runtimeStatusSchema.nullable(),
@@ -681,7 +729,7 @@ const diffNodeItemSchema = z.object({
   }
 });
 const diffNodeGroupSchema = z.object({
-  groupId: z.enum(['added', 'version-changed', 'removed', 'settings-changed']),
+  groupId: nodeChangeSchema,
   items: boundedArray(
     diffNodeItemSchema,
     localPreviewViewModelProfileV1.diffNodeItems,
@@ -743,7 +791,9 @@ const localPreviewUnifiedDiffViewModelSchemaV1 = z.object({
       message: 'Diff summary must match the projected items',
     });
   }
-}) satisfies z.ZodType<LocalPreviewUnifiedDiffViewModelV1>;
+});
+
+export type LocalPreviewUnifiedDiffViewModelV1 = ReadonlyData<z.output<typeof localPreviewUnifiedDiffViewModelSchemaV1>>;
 
 // Every emitted reference is filtered to the graph it belongs to, so each
 // reference list is bounded by the matching graph dimension.
@@ -763,8 +813,26 @@ const referencedUnresolvedIdsSchema = boundedArray(
   'Referenced unresolved relation IDs',
 );
 
+/**
+ * Why one in-place replacement blocks the plan: a target issue, a merge
+ * status other than merged, or a character-pool slot the runtime would not
+ * recognize.
+ */
+const localPreviewReplacementDetailReasonsV1 = [
+  'owner-dependency-missing',
+  'target-missing',
+  'target-kind-mismatch',
+  'target-is-replacement',
+  'original-unavailable',
+  'invalid-patch',
+  'conflict',
+  'invalid-result',
+  'character-pool-slot',
+] as const;
+
 const diagnosticDetailValueSchema = z.string().max(localPreviewDiagnosticDetailValueMaxLengthV1);
 const diagnosticDetailSourceTypeSchema = z.enum(CARD_SOURCE_TYPES);
+// Bounded evidence only. A null value means the host field was unreadable.
 const diagnosticDetailSchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('ownership'),
@@ -907,6 +975,7 @@ const explanationNodeSchema = z.discriminatedUnion('kind', [
     subject: z.enum(['withdrawn-package', 'package', 'component']),
   }),
 ]);
+// Total counts every fact, including those not listed.
 const explanationListSchema = z.object({
   items: boundedArray(
     explanationFactSchema,
@@ -1043,7 +1112,9 @@ export const localPreviewDiagnosticOverlayViewModelSchemaV1 = z.object({
     ['items'],
     'Diagnostic overlay codes must be unique',
   );
-}) satisfies z.ZodType<LocalPreviewDiagnosticOverlayViewModelV1>;
+});
+
+export type LocalPreviewDiagnosticOverlayViewModelV1 = ReadonlyData<z.output<typeof localPreviewDiagnosticOverlayViewModelSchemaV1>>;
 
 const localPreviewPackageIntentSchemaV1 = z.discriminatedUnion('operation', [
   z.object({

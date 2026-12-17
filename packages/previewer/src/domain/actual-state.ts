@@ -1,5 +1,8 @@
+import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
+import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import {
   workshopTavernReleaseCoordinateKeyV1,
+  workshopTavernOwnershipEvidenceSchema,
   type WorkshopTavernRegexExecutionV1,
   type WorkshopTavernOwnershipEvidence,
   type WorkshopTavernScriptExecutionV1,
@@ -19,7 +22,7 @@ import type {
   LocalCardManifestBindingV1,
   LocalManagedEntryBindingStatus,
 } from './card-manifest-binding';
-import { localPreviewCoreObservedContentMatches } from './core-originals';
+import { compareLocalPreviewCoreContent } from './core-originals';
 import { deepFreezeLocalPreviewValue } from './deep-freeze';
 import {
   localPreviewReplacementEffectiveDefaults,
@@ -44,6 +47,7 @@ import {
   resolveLocalRegexEffectiveEnabledV1,
   type LocalSnapshotV1,
 } from './local-snapshot';
+import { matchesInstalledContent } from './installed-content';
 import { previewerEntrySource } from './kinds';
 import {
   hydratedReleaseLookup,
@@ -54,6 +58,9 @@ import {
 
 // Kept as this module's export; modules it imports take it from './deep-freeze'.
 export { deepFreezeLocalPreviewValue };
+
+export const localPreviewOwnershipReasonsV1 =
+  workshopTavernOwnershipEvidenceSchema.shape.candidates.element.shape.reasons.element.options;
 
 export const localPreviewActualDiagnosticCodes = [
   'CARD_MANIFEST_NAME_MISMATCH',
@@ -171,12 +178,7 @@ export type LocalPreviewActualEntryV1 = Readonly<{
  * A named set of built-in entries a player browses and switches together.
  * Card data only: it owns nothing, is never persisted and never resolved.
  */
-export type LocalPreviewEntryGroupV1 = Readonly<{
-  id: string;
-  displayName: string;
-  description: string;
-  memberEntryIds: readonly string[];
-}>;
+export type LocalPreviewEntryGroupV1 = ReadonlyData<CardEntryGroup>;
 
 /**
  * The exact card as its one required root. `daoyuan.core` owns every
@@ -368,6 +370,7 @@ function coreState(
   binding: LocalCardManifestBindingV1,
   snapshot: LocalSnapshotV1,
   replacements: LocalPreviewReplacementAnalysis | null,
+  verifiedOriginals: ReadonlyMap<string, WorkshopEntryPatchJson> | undefined,
   defaults: ReadonlyMap<string, boolean> | undefined,
 ): LocalPreviewActualCoreV1 | null {
   if (binding.status !== 'exact') return null;
@@ -387,19 +390,25 @@ function coreState(
       // An installed in-place replacement is judged against the content its
       // providers expect: a valid combination of patches is never a local edit.
       const replacement = expected.get(definition.entryId);
-      if (replacement !== undefined && localBinding !== undefined && localBinding.sourceIndex !== null) {
-        const matches = replacement.expected === null
+      // The full source hash remains the admission check. It also covers
+      // runtime fields that are outside a script's installed behavior.
+      const expectedBody = replacement !== undefined ? replacement.expected
+        : definition.kind === 'script' && localBinding?.status === 'modified'
+          ? verifiedOriginals?.get(definition.entryId) ?? null
+          : undefined;
+      if (expectedBody !== undefined && localBinding && localBinding.sourceIndex !== null) {
+        const comparison = expectedBody === null
           ? null
-          : localPreviewCoreObservedContentMatches(definition, snapshot, localBinding.sourceIndex, replacement.expected);
+          : compareLocalPreviewCoreContent(definition, snapshot, localBinding.sourceIndex, expectedBody);
         const others = diagnostics.filter(({ code }) => (
           code !== 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED'
           && code !== 'CARD_MANIFEST_ENTRY_RECURSION_DELAY_CLEARED'
           && code !== 'CARD_MANIFEST_ENTRY_TAVERN_OBSERVABLE_HASH_MISSING'
         ));
-        if (matches === true) {
+        if (matchesInstalledContent(comparison)) {
           bindingStatus = 'exact';
           diagnostics = others;
-        } else if (matches === false) {
+        } else if (comparison === 'modified') {
           bindingStatus = 'modified';
           diagnostics = [...others, diagnostic('CARD_MANIFEST_ENTRY_CONTENT_MODIFIED')];
         } else {
@@ -426,10 +435,8 @@ function coreState(
     id: DAOYUAN_CORE_ID,
     version: binding.coreVersion,
     entries,
-    entryGroups: Object.freeze(binding.manifest.entryGroups.map((group: CardEntryGroup) => Object.freeze({
-      id: group.id,
-      displayName: group.displayName,
-      description: group.description,
+    entryGroups: Object.freeze(binding.manifest.entryGroups.map(group => Object.freeze({
+      ...group,
       memberEntryIds: Object.freeze(group.memberEntryIds.filter((entryId) => memberIds.has(entryId))),
     }))),
     diagnostics: stableDiagnostics(entries.flatMap(({ diagnostics }) => diagnostics)),
@@ -871,11 +878,12 @@ export function createLocalPreviewActualStateV1(input: Readonly<{
   closure: HydratedReleaseDocumentClosureV1 | null;
   /** The installed configuration's in-place replacements, when its releases are verified. */
   replacements?: LocalPreviewReplacementAnalysis | null;
+  verifiedOriginals?: ReadonlyMap<string, WorkshopEntryPatchJson>;
 }>): LocalPreviewActualStateV1 {
   const defaults = input.replacements?.targets.length
     ? localPreviewReplacementEffectiveDefaults(input.replacements)
     : undefined;
-  const core = coreState(input.binding, input.snapshot, input.replacements ?? null, defaults);
+  const core = coreState(input.binding, input.snapshot, input.replacements ?? null, input.verifiedOriginals, defaults);
   const packageProjection = packageStates(
     input.snapshot,
     input.recognition,

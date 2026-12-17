@@ -174,9 +174,12 @@ worldbook entry remains accessible to existing `getwi` callers by name.
 
 Entry and package restore compare observed controlled content with the
 expected result of all installed contributions. Ignore native switches and
-unmanaged host metadata. Restore only actual drift. Preserve providers
-and switches. Restoring a locally edited entry with installed patches
-writes the merged result.
+unmanaged host metadata. Preserve providers and switches. Restoring a
+locally edited entry with installed patches writes the merged result.
+For [scripts](./workshop-package-scripts.md), differences confined to
+`data`, `info` and `button.buttons` leave the installed status unchanged.
+An explicit reset writes those values from the merged result. The reset
+appears in the proposed changes and can be undone before applying it.
 
 ### Changing the installation
 

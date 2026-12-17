@@ -1,3 +1,5 @@
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
+import type { LocalPreviewGraphViewModelV1 } from './contracts';
 import { workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import type {
   LocalPreviewDiffV1,
@@ -27,230 +29,40 @@ import {
   pinnedRegistryLookupV1,
   type VerifiedPinnedRegistryIndexV1,
 } from '@daoyuan/previewer/domain/pinned-registry';
-import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import type { LocalPreviewReplacementPreview } from '@daoyuan/previewer/domain/replacements';
 import { analyzeLocalPreviewHistoricalRelationsV1 } from '@daoyuan/previewer/domain';
 import { localPreviewPackageContentKeyV1 } from '@daoyuan/previewer/domain/package-release-content';
 
 import { localPreviewDiagnosticCategoriesV1 } from './diagnostic-overlay';
 import {
-  compareViewModelText,
   freezeLocalPreviewViewModel,
   localPreviewViewModelNodeLabel,
-  type LocalPreviewViewModelNodeLabelV1,
   localPreviewViewModelNodeId,
   localPreviewViewModelRelationTargetKind,
   uniqueSortedViewModelText,
-  type LocalPreviewViewModelNodeKindV1,
   type LocalPreviewViewModelRelationTargetKindV1,
 } from './shared';
 import {
   createLocalPreviewReplacementTargetsViewModel,
   localPreviewReplacementNodeCodes,
-  type LocalPreviewReplacementTargetViewModel,
 } from './replacements';
 import { assertLocalPreviewViewModelProfileV1 } from './profile';
 import { availablePackageUpdateVersion } from './package-update';
 
-type LocalPreviewGraphNodeStatusTokenV1 =
-  | 'actual'
-  | 'proposed'
-  | 'added'
-  | 'removed'
-  | 'changed'
-  | 'conflict'
-  | 'blocked';
+export type LocalPreviewGraphNodeViewModelV1 = LocalPreviewGraphViewModelV1['nodes'][number];
+export type LocalPreviewGraphEdgeViewModelV1 = LocalPreviewGraphViewModelV1['edges'][number];
+export type LocalPreviewGraphUnresolvedRelationV1 = LocalPreviewGraphViewModelV1['unresolvedRelations'][number];
 
-/**
- * Locale-free ids for the status labels a node can carry; the UI owns the
- * wording. `update-available` pairs with `availableUpdateVersion`.
- */
-export const localPreviewGraphNodeStatusLabelsV1 = [
-  'runtime-enabled',
-  'runtime-mixed',
-  'runtime-disabled',
-  'runtime-unknown',
-  'will-uninstall',
-  'installation-prepared',
-  'installed',
-  'will-change-version',
-  'adjusted',
-  'version-locked',
-  'conflicting',
-  'action-required',
-  'warning-entry',
-  'warning-relation',
-  'warning-content',
-  'warning-environment',
-  'warning-coverage',
-  'warning-version',
-  'warning-unconfirmed',
-  'update-available',
-] as const;
+type LocalPreviewGraphNodeStatusTokenV1 = LocalPreviewGraphNodeViewModelV1['statusTokens'][number];
+type LocalPreviewGraphNodeChangeV1 = LocalPreviewGraphNodeViewModelV1['change'];
+type LocalPreviewGraphAttentionV1 = LocalPreviewGraphNodeViewModelV1['attention'];
+type LocalPreviewGraphSidePresenceV1 = LocalPreviewGraphEdgeViewModelV1['presence']['actual'];
+type LocalPreviewGraphRelationSatisfactionV1 = LocalPreviewGraphEdgeViewModelV1['satisfaction']['actual'];
+type LocalPreviewGraphRelationDeclarationV1 = LocalPreviewGraphEdgeViewModelV1['declarations']['actual'][number];
+type LocalPreviewGraphEdgeChangeV1 = LocalPreviewGraphEdgeViewModelV1['change'];
 
-type LocalPreviewGraphNodeStatusLabelV1 =
-  typeof localPreviewGraphNodeStatusLabelsV1[number];
-
-/** Locale-free ids for the status labels a relation edge can carry. */
-export const localPreviewGraphEdgeStatusLabelsV1 = [
-  'dependency-added',
-  'conflict-added',
-  'dependency-removed',
-  'conflict-removed',
-  'relation-changed',
-  'core-unverified',
-  'dependency-cycle',
-  'conflicting',
-  'action-required',
-  'relation-unconfirmed',
-  'dependency',
-  'conflict',
-] as const;
-
-type LocalPreviewGraphEdgeStatusLabelV1 =
-  typeof localPreviewGraphEdgeStatusLabelsV1[number];
-
-type LocalPreviewGraphNodeChangeV1 =
-  | 'preserved'
-  | 'added'
-  | 'removed'
-  | 'version-changed'
-  | 'settings-changed';
-
-type LocalPreviewGraphAttentionV1 =
-  | 'none'
-  | 'warning'
-  | 'blocked'
-  | 'conflict';
-
-type LocalPreviewGraphSidePresenceV1 =
-  | 'absent'
-  | 'installed'
-  | 'unverified';
-
-type LocalPreviewGraphRelationSatisfactionV1 =
-  | 'absent'
-  | 'satisfied'
-  | 'unsatisfied'
-  | 'conflicting'
-  | 'unverified';
-
-export type LocalPreviewGraphNodeViewModelV1 = Readonly<{
-  nodeId: string;
-  kind: LocalPreviewViewModelNodeKindV1;
-  ownerId: string;
-  packageType: WorkshopPackageType | null;
-  label: LocalPreviewViewModelNodeLabelV1;
-  /**
-   * A MOD publisher's name as the Registry publishes it, from their Discord account; null for DLC, the core and
-   * a MOD the Registry does not list.
-   */
-  publisherName: string | null;
-  required: boolean;
-  canChangeMembership: boolean;
-  membership: Readonly<{
-    actual: boolean;
-    proposed: boolean;
-  }>;
-  versions: Readonly<{
-    actual: string | null;
-    proposed: string | null;
-  }>;
-  availableUpdateVersion: string | null;
-  runtimeStatus: Readonly<{
-    actual: LocalPreviewRuntimeStatusV1 | null;
-    proposed: LocalPreviewRuntimeStatusV1 | null;
-  }>;
-  availability: Readonly<{
-    actual: string | null;
-    proposed: LocalPreviewProposedPackageV1['availability'] | null;
-  }>;
-  change: LocalPreviewGraphNodeChangeV1;
-  changedEntryCount: number;
-  hardPinned: boolean;
-  hardExcluded: boolean;
-  provenance: LocalPreviewProposedPackageV1['provenance'] | null;
-  attention: LocalPreviewGraphAttentionV1;
-  blocked: boolean;
-  diagnosticCodes: readonly LocalPreviewVerdictDiagnosticCode[];
-  statusTokens: readonly LocalPreviewGraphNodeStatusTokenV1[];
-  statusLabels: readonly LocalPreviewGraphNodeStatusLabelV1[];
-}>;
-
-type LocalPreviewGraphRelationDeclarationV1 = Readonly<{
-  declaredByNodeId: string;
-  targetNodeId: string;
-  range: string;
-}>;
-
-type LocalPreviewGraphEdgeChangeV1 =
-  | 'preserved'
-  | 'added'
-  | 'removed'
-  | 'changed';
-
-export type LocalPreviewGraphEdgeViewModelV1 = Readonly<{
-  edgeId: string;
-  kind: 'dependency' | 'conflict';
-  sourceNodeId: string;
-  targetNodeId: string;
-  declarations: Readonly<{
-    actual: readonly LocalPreviewGraphRelationDeclarationV1[];
-    proposed: readonly LocalPreviewGraphRelationDeclarationV1[];
-  }>;
-  change: LocalPreviewGraphEdgeChangeV1;
-  presence: Readonly<{
-    actual: LocalPreviewGraphSidePresenceV1;
-    proposed: LocalPreviewGraphSidePresenceV1;
-  }>;
-  satisfaction: Readonly<{
-    actual: LocalPreviewGraphRelationSatisfactionV1;
-    proposed: LocalPreviewGraphRelationSatisfactionV1;
-  }>;
-  verification: 'verified' | 'core-unverified';
-  attention: LocalPreviewGraphAttentionV1;
-  statusLabels: readonly LocalPreviewGraphEdgeStatusLabelV1[];
-}>;
-
-export type LocalPreviewGraphUnresolvedRelationV1 = Readonly<{
-  relationId: string;
-  kind: 'dependency' | 'conflict';
-  declaredByNodeId: string;
-  targetOwnerId: string;
-  targetKind: LocalPreviewViewModelRelationTargetKindV1;
-  targetNodeId: string;
-  ranges: Readonly<{
-    actual: string | null;
-    proposed: string | null;
-  }>;
-  change: LocalPreviewGraphEdgeChangeV1;
-  verification: 'verified' | 'core-unverified';
-  attention: LocalPreviewGraphAttentionV1;
-}>;
-
-export type LocalPreviewGraphViewModelV1 = Readonly<{
-  nodes: readonly LocalPreviewGraphNodeViewModelV1[];
-  edges: readonly LocalPreviewGraphEdgeViewModelV1[];
-  unresolvedRelations: readonly LocalPreviewGraphUnresolvedRelationV1[];
-  /**
-   * Every entry patched in place in the proposed configuration, and every
-   * target that loses its last provider while its owner stays, by target.
-   */
-  replacements: readonly LocalPreviewReplacementTargetViewModel[];
-  verdict: LocalPreviewVerdictResultV1;
-  summary: Readonly<{
-    nodeCount: number;
-    edgeCount: number;
-    addedNodes: number;
-    removedNodes: number;
-    changedNodes: number;
-    conflictNodes: number;
-    blockedNodes: number;
-    unresolvedRelations: number;
-    packagesToInstall: number;
-    packagesToUninstall: number;
-  }>;
-}>;
+type LocalPreviewGraphNodeStatusLabelV1 = LocalPreviewGraphNodeViewModelV1['statusLabels'][number];
+type LocalPreviewGraphEdgeStatusLabelV1 = LocalPreviewGraphEdgeViewModelV1['statusLabels'][number];
 
 type LocalPreviewGraphViewModelInputV1 = Readonly<{
   state: LocalPreviewProposalStateV1;
@@ -333,10 +145,10 @@ function relationFacts(
     verification: relation.verification,
     diagnosticCode: relation.diagnosticCode,
   })).sort((left, right) => (
-    compareViewModelText(left.kind, right.kind)
-    || compareViewModelText(left.declaredByNodeId, right.declaredByNodeId)
-    || compareViewModelText(left.targetOwnerId, right.targetOwnerId)
-    || compareViewModelText(left.range, right.range)
+    compareUtf16CodeUnits(left.kind, right.kind)
+    || compareUtf16CodeUnits(left.declaredByNodeId, right.declaredByNodeId)
+    || compareUtf16CodeUnits(left.targetOwnerId, right.targetOwnerId)
+    || compareUtf16CodeUnits(left.range, right.range)
   ));
 }
 
@@ -393,7 +205,7 @@ export function edgeCoordinates(fact: Pick<RelationFact, 'kind' | 'declaredByNod
     };
   }
   const [sourceNodeId, targetNodeId] = [fact.declaredByNodeId, fact.targetNodeId]
-    .sort(compareViewModelText) as [string, string];
+    .sort(compareUtf16CodeUnits) as [string, string];
   return {
     key: `conflict:${sourceNodeId}<->${targetNodeId}`,
     sourceNodeId,
@@ -423,9 +235,9 @@ function addEdgeFacts(
 
 function sortFacts(facts: readonly RelationFact[]): readonly RelationFact[] {
   return Object.freeze([...facts].sort((left, right) => (
-    compareViewModelText(left.declaredByNodeId, right.declaredByNodeId)
-    || compareViewModelText(left.targetOwnerId, right.targetOwnerId)
-    || compareViewModelText(left.range, right.range)
+    compareUtf16CodeUnits(left.declaredByNodeId, right.declaredByNodeId)
+    || compareUtf16CodeUnits(left.targetOwnerId, right.targetOwnerId)
+    || compareUtf16CodeUnits(left.range, right.range)
   )));
 }
 
@@ -540,7 +352,7 @@ function buildEdges(
   addEdgeFacts(accumulators, actualFacts, 'actual');
   addEdgeFacts(accumulators, proposedFacts, 'proposed');
   return [...accumulators.entries()]
-    .sort(([left], [right]) => compareViewModelText(left, right))
+    .sort(([left], [right]) => compareUtf16CodeUnits(left, right))
     .map(([edgeId, edge]): LocalPreviewGraphEdgeViewModelV1 => {
       const actualFactsForEdge = sortFacts(edge.actual);
       const proposedFactsForEdge = sortFacts(edge.proposed);
@@ -624,7 +436,7 @@ function buildUnresolvedRelations(
   addUnresolvedFacts(accumulators, actualFacts, 'actual');
   addUnresolvedFacts(accumulators, proposedFacts, 'proposed');
   return [...accumulators.entries()]
-    .sort(([left], [right]) => compareViewModelText(left, right))
+    .sort(([left], [right]) => compareUtf16CodeUnits(left, right))
     .map(([relationId, relation]): LocalPreviewGraphUnresolvedRelationV1 => {
       const proposedPresence = relation.proposed === null
         ? 'absent' as const
@@ -820,7 +632,7 @@ function proposedRelationDiagnosticCodesByNodeId(
     }
   }
   return new Map([...codes].map(([nodeId, nodeCodes]) => (
-    [nodeId, Object.freeze([...nodeCodes].sort(compareViewModelText))] as const
+    [nodeId, Object.freeze([...nodeCodes].sort(compareUtf16CodeUnits))] as const
   )));
 }
 
@@ -1057,5 +869,5 @@ export function createLocalPreviewGraphViewModelV1(
     }),
     verdict: input.verdict,
     summary,
-  }) as LocalPreviewGraphViewModelV1;
+  });
 }
