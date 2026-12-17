@@ -22,7 +22,11 @@ import type {
 } from './card-manifest-binding';
 import { localPreviewCoreObservedContentMatches } from './core-originals';
 import { deepFreezeLocalPreviewValue } from './deep-freeze';
-import type { LocalPreviewReplacementAnalysis } from './replacements';
+import {
+  localPreviewReplacementEffectiveDefaults,
+  localPreviewReplacementTargetKey,
+  type LocalPreviewReplacementAnalysis,
+} from './replacements';
 import {
   capturedInstallationIndex,
   installedEntrySourceKindV1,
@@ -154,6 +158,8 @@ export type LocalPreviewActualEntryV1 = Readonly<{
   enabled: boolean | null;
   effectiveEnabled: boolean | null;
   defaultEnabled: boolean | null;
+  /** Retained when an installed patch overrides a built-in default, for removal. */
+  publishedDefaultEnabled?: boolean;
   bindingStatus:
     | LocalManagedEntryBindingStatus
     | 'recognized'
@@ -363,6 +369,7 @@ function coreState(
   binding: LocalCardManifestBindingV1,
   snapshot: LocalSnapshotV1,
   replacements: LocalPreviewReplacementAnalysis | null,
+  defaults: ReadonlyMap<string, boolean> | undefined,
 ): LocalPreviewActualCoreV1 | null {
   if (binding.status !== 'exact') return null;
   const bindings = new Map(binding.entries.map((entry) => [entry.entryId, entry] as const));
@@ -402,12 +409,14 @@ function coreState(
         }
       }
       const enabled = localBinding?.enabled ?? null;
+      const patchedDefault = replacement && defaults?.get(localPreviewReplacementTargetKey(replacement.target));
       return Object.freeze({
         entryId: definition.entryId,
         kind: definition.kind,
         enabled,
         effectiveEnabled: effectiveEntryEnabled(snapshot, definition.kind, enabled),
-        defaultEnabled: definition.defaultEnabled,
+        defaultEnabled: patchedDefault ?? definition.defaultEnabled,
+        ...(patchedDefault === undefined ? {} : { publishedDefaultEnabled: definition.defaultEnabled }),
         bindingStatus,
         diagnostics: stableDiagnostics(diagnostics),
       });
@@ -467,6 +476,7 @@ function verifiedPackageEntries(
   recognition: InstalledPackageReleaseRecognitionV1 | undefined,
   hydrated: HydratedReleaseDocumentV1,
   recoverableMissing = false,
+  defaults?: ReadonlyMap<string, boolean>,
 ): Readonly<{
   entries: readonly LocalPreviewActualEntryV1[];
   diagnosticCodes: readonly LocalPreviewActualDiagnosticCode[];
@@ -505,7 +515,8 @@ function verifiedPackageEntries(
         kind: definition.type,
         enabled,
         effectiveEnabled,
-        defaultEnabled: definition.defaultEnabled,
+        defaultEnabled: defaults?.get(localPreviewReplacementTargetKey({ packageId: hydrated.packageId, entryId }))
+          ?? definition.defaultEnabled,
         bindingStatus: 'recognized',
         diagnostics: stableDiagnostics(entryDiagnostics),
       });
@@ -574,6 +585,7 @@ function packageStates(
   snapshot: LocalSnapshotV1,
   recognition: InstalledPackageRecognitionV1,
   closure: HydratedReleaseDocumentClosureV1 | null,
+  defaults: ReadonlyMap<string, boolean> | undefined,
 ): Readonly<{
   packages: readonly LocalPreviewActualPackageV1[];
   hasMissingDocument: boolean;
@@ -613,7 +625,7 @@ function packageStates(
         if (ineligible !== null) diagnosticCodes.push(ineligible);
         let entries: readonly LocalPreviewActualEntryV1[] = Object.freeze([]);
         if (hydrated !== undefined) {
-          const verified = verifiedPackageEntries(snapshot, recognized, hydrated, recoveryRequired);
+          const verified = verifiedPackageEntries(snapshot, recognized, hydrated, recoveryRequired, defaults);
           entries = verified.entries;
           diagnosticCodes.push(...verified.diagnosticCodes);
         } else if (recognized !== undefined) {
@@ -861,11 +873,15 @@ export function createLocalPreviewActualStateV1(input: Readonly<{
   /** The installed configuration's in-place replacements, when its releases are verified. */
   replacements?: LocalPreviewReplacementAnalysis | null;
 }>): LocalPreviewActualStateV1 {
-  const core = coreState(input.binding, input.snapshot, input.replacements ?? null);
+  const defaults = input.replacements?.targets.length
+    ? localPreviewReplacementEffectiveDefaults(input.replacements)
+    : undefined;
+  const core = coreState(input.binding, input.snapshot, input.replacements ?? null, defaults);
   const packageProjection = packageStates(
     input.snapshot,
     input.recognition,
     input.closure,
+    defaults,
   );
   const diagnostics = [
     ...input.binding.diagnostics.map(cardDiagnostic),
