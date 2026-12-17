@@ -821,6 +821,7 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
 
   it.each([
     ['missing setup receipt', `/message/extra/${OPENING_SETUP_KEY}`], ['third message', '/messageCount'],
+    ['reply without MVU variables', '/reply/variables'],
   ] as const)('reports a %s from the final native save and preserves the reply for recovery', async (change, path) => {
     const f = await hostFixture();
     const save = f.context.saveChat;
@@ -831,6 +832,7 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
       const live = f.context.chat;
       f.context.chat = clone(live);
       if (change === 'missing setup receipt') Reflect.deleteProperty(f.context.chat[0]!.extra, OPENING_SETUP_KEY);
+      else if (change === 'reply without MVU variables') Object.assign(f.context.chat[1]!, { variables: [{}] });
       else f.context.chat.push({ ...clone(live[1]!), is_user: true, mes: 'Next turn' });
       try { await save(...args); } finally { f.context.chat = live; }
     };
@@ -839,7 +841,11 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     expect((await createOpeningRecoveryStore(window, openingDraftKey(pending.target)).load())?.pending).toEqual(pending);
     expect(f.server()[2]).toHaveProperty(['extra', OPENING_REPLY_KEY, 'data', 'attemptId'], pending.attemptId);
     expect(f.state.appended).toBe(1); expect(f.state.reloads).toBe(0);
-    expect(furtherSaves).not.toHaveBeenCalled(); f.host.dispose();
+    expect(furtherSaves).not.toHaveBeenCalled();
+    // The completion receipt alone is not a verified save: recovery still confirms it.
+    expect(f.host.savedPending()).toBe(false);
+    if (change !== 'third message') await expect(f.host.inspectRecoveryAction()).resolves.toBe('continue');
+    f.host.dispose();
   });
 
   it('renders authored setup facts literally while preserving their original bytes in the model context', async () => {
