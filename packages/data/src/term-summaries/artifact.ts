@@ -276,11 +276,13 @@ function loreHashInput(entry: LoreRecord): Record<string, unknown> {
   ]);
 }
 
-export function pickFields(value: object, fields: readonly string[]): Record<string, unknown> {
-  const source = value as Record<string, unknown>;
+export function pickFields<Value extends object>(
+  value: Value,
+  fields: readonly (keyof Value & string)[],
+): Record<string, unknown> {
   const result: Record<string, unknown> = {};
   for (const field of fields) {
-    result[field] = source[field];
+    result[field] = value[field];
   }
   return result;
 }

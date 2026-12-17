@@ -13,6 +13,22 @@ function source(overrides: Readonly<{ entries?: unknown[]; regex?: unknown[]; sc
 }
 
 describe('diffCardSources', () => {
+  it('pairs duplicate keys once and includes the changes that precede an unchanged duplicate', () => {
+    const diff = diffCardSources(source({
+      entries: [{ id: 1, comment: 'a', content: 'old' }, { id: 1, comment: 'b' }],
+      regex: [{ id: 'old-1', scriptName: 'r' }, { id: 'old-2', scriptName: 'r' }],
+      scripts: [{ name: 's', data: { count: 1 } }, { name: 's', content: 'same' }],
+    }), source({
+      entries: [{ id: 1, comment: 'a', content: 'new' }],
+      regex: [{ id: 'new', scriptName: 'r' }],
+      scripts: [{ name: 's', data: { count: 2 } }, { name: 's', content: 'same' }],
+    }));
+    expect(diff.worldbook.contentChanged).toEqual([{ id: 1, name: 'a' }]);
+    expect(diff.worldbook.removed).toEqual([{ id: 1, name: 'b' }]);
+    expect(diff.regex.rotated).toEqual([{ previousId: 'old-1', id: 'new', name: 'r' }]);
+    expect(diff.sourceScripts.changed).toEqual(['s']);
+  });
+
   it('reports Worldbook, Regex, source script and field changes by stable key', () => {
     const before = source({
       entries: [

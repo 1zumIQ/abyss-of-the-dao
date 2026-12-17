@@ -19,14 +19,8 @@ export type TermResolution<TCandidate extends TermResolutionCandidate = TermReso
   candidates: TCandidate[];
 };
 
-export type ResolvedTermMatch<TCandidate extends TermResolutionCandidate = TermResolutionCandidate> = {
-  start: number;
-  end: number;
-  text: string;
-  primary: TCandidate;
-  alternatives: TCandidate[];
-  candidates: TCandidate[];
-};
+export type ResolvedTermMatch<TCandidate extends TermResolutionCandidate = TermResolutionCandidate> =
+  Omit<TermResolution<TCandidate>, 'term'> & { start: number; end: number; text: string };
 
 type ResolvedTermMatchOptions = {
   maxMatches?: number;
@@ -35,6 +29,7 @@ type ResolvedTermMatchOptions = {
 };
 
 export type ResolvedTermMatcher<TCandidate extends TermResolutionCandidate = TermResolutionCandidate> = {
+  readonly maxTermLength: number;
   findMatches(text: string, options?: ResolvedTermMatchOptions): ResolvedTermMatch<TCandidate>[];
   getCandidate(id: string): TCandidate | undefined;
   /** The resolution of one term among the normalized candidates, as `findMatches` resolves it. */
@@ -85,11 +80,12 @@ export function createResolvedTermMatcher<TCandidate extends TermResolutionCandi
 ): ResolvedTermMatcher<TCandidate> {
   const candidatesById = normalizeCandidates(candidates);
   const resolutionsByTerm = buildResolutionsByTerm(candidatesById);
-  const trie = buildTermTrie(resolutionsByTerm);
+  const { trie, maxTermLength } = buildTermTrie(resolutionsByTerm);
   const firstCodes = new Uint8Array(65536);
   for (const code of trie.keys()) firstCodes[code] = 1;
 
   return {
+    maxTermLength,
     findMatches(text, options) {
       const maxMatches = normalizeMaxMatches(options?.maxMatches);
       if (trie.size === 0 || maxMatches <= 0 || text.length === 0) {
@@ -166,11 +162,13 @@ function buildResolutionsByTerm<TCandidate extends TermResolutionCandidate>(
 
 function buildTermTrie<TCandidate extends TermResolutionCandidate>(
   resolutionsByTerm: ReadonlyMap<string, TermResolution<TCandidate>>,
-): TermTrie<TCandidate> {
-  const root: TermTrie<TCandidate> = new Map();
+) {
+  const trie: TermTrie<TCandidate> = new Map();
+  let maxTermLength = 0;
 
   for (const [term, resolution] of resolutionsByTerm) {
-    let children = root;
+    maxTermLength = Math.max(maxTermLength, term.length);
+    let children = trie;
     let node: TermTrieNode<TCandidate> | undefined;
     for (let index = 0; index < term.length; index += 1) {
       const code = term.charCodeAt(index);
@@ -189,7 +187,7 @@ function buildTermTrie<TCandidate extends TermResolutionCandidate>(
     }
   }
 
-  return root;
+  return { trie, maxTermLength };
 }
 
 /**

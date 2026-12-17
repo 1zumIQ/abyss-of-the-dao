@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 
+import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
 import { z } from 'zod';
 
 /**
@@ -10,22 +11,22 @@ import { z } from 'zod';
  */
 const worldbookEntrySchema = z.looseObject({
   id: z.number().int(),
-  comment: z.string().default(''),
-  content: z.string().default(''),
+  comment: z.string().optional(),
+  content: z.string().optional(),
 });
 const regexScriptSchema = z.looseObject({
   id: z.string(),
-  scriptName: z.string().default(''),
-  findRegex: z.string().default(''),
-  replaceString: z.string().default(''),
+  scriptName: z.string().optional(),
+  findRegex: z.string().optional(),
+  replaceString: z.string().optional(),
 });
-const sourceScriptSchema = z.looseObject({ name: z.string().default('') });
+const sourceScriptSchema = z.looseObject({ name: z.string().optional() });
 const cardSourceSchema = z.looseObject({
   data: z.looseObject({
     character_book: z.looseObject({ entries: z.array(worldbookEntrySchema) }),
     extensions: z.looseObject({
       regex_scripts: z.array(regexScriptSchema),
-      tavern_helper: z.looseObject({ scripts: z.array(sourceScriptSchema).default([]) }).optional(),
+      tavern_helper: z.looseObject({ scripts: z.array(sourceScriptSchema).optional() }).optional(),
     }),
   }),
 });
@@ -34,27 +35,12 @@ type Named = Readonly<{ id: string | number; name: string }>;
 type Renamed = Named & Readonly<{ previousName: string }>;
 type Changed = Named & Readonly<{ fields: readonly string[] }>;
 
-export type CardSourceDiff = Readonly<{
-  worldbook: Readonly<{
-    added: readonly Named[];
-    removed: readonly Named[];
-    renamed: readonly Renamed[];
-    contentChanged: readonly Named[];
-    settingsChanged: readonly Changed[];
-  }>;
-  regex: Readonly<{
-    added: readonly Named[];
-    removed: readonly Named[];
-    renamed: readonly Renamed[];
-    /** A removed UUID whose script name reappears under a new UUID. */
-    rotated: readonly Readonly<{ name: string; previousId: string; id: string }>[];
-    contentChanged: readonly Named[];
-    settingsChanged: readonly Changed[];
-  }>;
-  sourceScripts: Readonly<{ added: readonly string[]; removed: readonly string[]; changed: readonly string[] }>;
-  /** Changed top-level card and `data` fields other than the compared collections. */
-  fields: readonly string[];
-}>;
+export type CardSourceDiff = ReadonlyData<ReturnType<typeof diffCardSources>>;
+
+/** Validate the core fields, then compare the original JSON. A parsed projection can lose own keys such as __proto__. */
+function assertCardSource(value: unknown): asserts value is z.input<typeof cardSourceSchema> {
+  cardSourceSchema.parse(value);
+}
 
 const IDENTITY_AND_CONTENT = {
   worldbook: new Set(['id', 'comment', 'content']),
@@ -63,8 +49,36 @@ const IDENTITY_AND_CONTENT = {
 
 function changedKeys(left: Readonly<Record<string, unknown>>, right: Readonly<Record<string, unknown>>, ignored: ReadonlySet<string>): string[] {
   return [...new Set([...Object.keys(left), ...Object.keys(right)])]
-    .filter((key) => !ignored.has(key) && !isDeepStrictEqual(left[key], right[key]))
+    .filter((key) => !ignored.has(key) && (
+      !Object.hasOwn(left, key) || !Object.hasOwn(right, key) || !isDeepStrictEqual(left[key], right[key])
+    ))
     .sort();
+}
+
+/**
+ * Match each occurrence once. The source order breaks ties for duplicate IDs
+ * or script names. Reordering distinct keys has no effect.
+ */
+function pairByKey<T>(before: readonly T[], after: readonly T[], keyOf: (value: T) => string | number) {
+  const positions = new Map<string | number, number[]>();
+  for (let index = before.length - 1; index >= 0; index--) {
+    const key = keyOf(before[index]!);
+    const matches = positions.get(key);
+    if (matches) matches.push(index);
+    else positions.set(key, [index]);
+  }
+  const removed = new Map(before.entries());
+  const added: T[] = [];
+  const pairs: [T, T][] = [];
+  for (const value of after) {
+    const index = positions.get(keyOf(value))?.pop();
+    if (index === undefined) added.push(value);
+    else {
+      removed.delete(index);
+      pairs.push([before[index]!, value]);
+    }
+  }
+  return { added, removed: [...removed.values()], pairs };
 }
 
 function diffById<T extends Readonly<Record<string, unknown>>>(
@@ -73,19 +87,16 @@ function diffById<T extends Readonly<Record<string, unknown>>>(
   keys: Readonly<{ id: (value: T) => string | number; name: (value: T) => string; content: (value: T) => unknown }>,
   ignored: ReadonlySet<string>,
 ) {
-  const previous = new Map(before.map((value) => [keys.id(value), value]));
-  const next = new Map(after.map((value) => [keys.id(value), value]));
+  const { added, removed, pairs } = pairByKey(before, after, keys.id);
   const named = (value: T): Named => ({ id: keys.id(value), name: keys.name(value) });
   const result = {
-    added: after.filter((value) => !previous.has(keys.id(value))).map(named),
-    removed: before.filter((value) => !next.has(keys.id(value))).map(named),
+    added: added.map(named),
+    removed: removed.map(named),
     renamed: [] as Renamed[],
     contentChanged: [] as Named[],
     settingsChanged: [] as Changed[],
   };
-  for (const value of after) {
-    const old = previous.get(keys.id(value));
-    if (!old) continue;
+  for (const [old, value] of pairs) {
     if (keys.name(old) !== keys.name(value)) result.renamed.push({ ...named(value), previousName: keys.name(old) });
     if (!isDeepStrictEqual(keys.content(old), keys.content(value))) result.contentChanged.push(named(value));
     const fields = changedKeys(old, value, ignored);
@@ -96,27 +107,30 @@ function diffById<T extends Readonly<Record<string, unknown>>>(
 
 const COLLECTION_FIELDS = new Set(['character_book', 'extensions']);
 
-export function diffCardSources(fromInput: unknown, toInput: unknown): CardSourceDiff {
-  const from = cardSourceSchema.parse(fromInput);
-  const to = cardSourceSchema.parse(toInput);
+export function diffCardSources(from: unknown, to: unknown) {
+  assertCardSource(from);
+  assertCardSource(to);
 
   const worldbook = diffById(from.data.character_book.entries, to.data.character_book.entries, {
     id: (entry) => entry.id,
-    name: (entry) => entry.comment,
-    content: (entry) => entry.content,
+    name: (entry) => entry.comment ?? '',
+    content: (entry) => entry.content ?? '',
   }, IDENTITY_AND_CONTENT.worldbook);
   const regexDiff = diffById(from.data.extensions.regex_scripts, to.data.extensions.regex_scripts, {
     id: (script) => script.id,
-    name: (script) => script.scriptName,
-    content: (script) => [script.findRegex, script.replaceString],
+    name: (script) => script.scriptName ?? '',
+    content: (script) => [script.findRegex ?? '', script.replaceString ?? ''],
   }, IDENTITY_AND_CONTENT.regex);
-  const rotated = regexDiff.removed.flatMap((removed) => {
-    const added = regexDiff.added.find(({ name }) => name === removed.name);
-    return added ? [{ name: removed.name, previousId: String(removed.id), id: String(added.id) }] : [];
-  });
+  const rotated = pairByKey(regexDiff.added, regexDiff.removed, ({ name }) => name).pairs
+    .map(([added, removed]) => ({ name: removed.name, previousId: String(removed.id), id: String(added.id) }));
 
-  const scriptsBefore = new Map((from.data.extensions.tavern_helper?.scripts ?? []).map((script) => [script.name, script]));
-  const scriptsAfter = new Map((to.data.extensions.tavern_helper?.scripts ?? []).map((script) => [script.name, script]));
+  const scriptName = (script: z.input<typeof sourceScriptSchema>) => script.name ?? '';
+  const scripts = pairByKey(
+    from.data.extensions.tavern_helper?.scripts ?? [],
+    to.data.extensions.tavern_helper?.scripts ?? [],
+    scriptName,
+  );
+  const scriptIdentity = new Set(['name']);
 
   const extensionFields = changedKeys(from.data.extensions, to.data.extensions, new Set(['regex_scripts', 'tavern_helper']))
     .map((key) => `data.extensions.${key}`);
@@ -131,10 +145,11 @@ export function diffCardSources(fromInput: unknown, toInput: unknown): CardSourc
     worldbook,
     regex: { ...regexDiff, rotated },
     sourceScripts: {
-      added: [...scriptsAfter.keys()].filter((name) => !scriptsBefore.has(name)),
-      removed: [...scriptsBefore.keys()].filter((name) => !scriptsAfter.has(name)),
-      changed: [...scriptsAfter].filter(([name, script]) => scriptsBefore.has(name) && !isDeepStrictEqual(scriptsBefore.get(name), script))
-        .map(([name]) => name),
+      added: scripts.added.map(scriptName),
+      removed: scripts.removed.map(scriptName),
+      changed: scripts.pairs.flatMap(([before, after]) => (
+        changedKeys(before, after, scriptIdentity).length ? [scriptName(after)] : []
+      )),
     },
     fields: [...topFields, ...dataFields, ...bookFields, ...extensionFields, ...helperFields],
   };

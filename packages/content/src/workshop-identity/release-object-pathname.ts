@@ -59,29 +59,39 @@ export type WorkshopDymodReleaseAssetIdentityV1 = z.infer<
   typeof workshopDymodReleaseAssetIdentitySchemaV1
 >;
 
-function decodeWorkshopDymodReleaseAssetPathnameV1(
-  pathname: string,
-): WorkshopDymodReleaseAssetIdentityV1 | null {
-  const groups = workshopDymodReleaseAssetPathnamePattern.exec(pathname)?.groups;
-  if (!groups) return null;
-  const identity = workshopDymodReleaseAssetIdentitySchemaV1.safeParse({
-    packageRecordId: groups.packageRecordId,
-    version: groups.version,
-    sha256: groups.sha256,
-  });
-  return identity.success ? Object.freeze(identity.data) : null;
+/** The named groups are the identity fields. Keep the original pathname for signed documents. */
+function releaseAssetPathname<Identity extends object>(
+  pattern: RegExp,
+  schema: z.ZodType<Identity>,
+  version: 'V1' | 'V2',
+) {
+  const layout = version === 'V1' ? 'immutable V1' : 'package-shared V2';
+  const path = z.string().max(512).regex(
+    pattern,
+    `Workshop Dymod release asset pathname must use the ${layout} content pathname`,
+  );
+  const error = `Workshop Dymod release asset pathname must contain a canonical ${version} identity`;
+  function read(pathname: string) {
+    const groups = pattern.exec(pathname)?.groups;
+    const identity = groups && schema.safeParse(groups);
+    return identity?.success ? Object.freeze(identity.data) : null;
+  }
+  return {
+    pathname: path.refine((pathname) => read(pathname) !== null, error),
+    identity: path.transform((pathname, context) => {
+      const identity = read(pathname);
+      if (identity !== null) return identity;
+      context.addIssue({ code: 'custom', message: error });
+      return z.NEVER;
+    }),
+  };
 }
 
-export const workshopDymodReleaseAssetPathnameSchemaV1 = z.string()
-  .max(512)
-  .regex(
-    workshopDymodReleaseAssetPathnamePattern,
-    'Workshop Dymod release asset pathname must use the immutable V1 content pathname',
-  )
-  .refine(
-    (pathname) => decodeWorkshopDymodReleaseAssetPathnameV1(pathname) !== null,
-    'Workshop Dymod release asset pathname must contain a canonical V1 identity',
-  );
+const releaseKeyed = releaseAssetPathname(
+  workshopDymodReleaseAssetPathnamePattern, workshopDymodReleaseAssetIdentitySchemaV1, 'V1',
+);
+export const workshopDymodReleaseAssetPathnameSchemaV1 = releaseKeyed.pathname;
+export const parseWorkshopDymodReleaseAssetPathnameV1 = releaseKeyed.identity.parse;
 
 export function buildWorkshopDymodReleaseAssetPathnameV1(
   input: WorkshopDymodReleaseAssetIdentityV1,
@@ -91,54 +101,24 @@ export function buildWorkshopDymodReleaseAssetPathnameV1(
   return `packages/${packageRecordId}/releases/${version}/assets/${sha256}.webp`;
 }
 
-export function parseWorkshopDymodReleaseAssetPathnameV1(
-  input: unknown,
-): WorkshopDymodReleaseAssetIdentityV1 {
-  const pathname = workshopDymodReleaseAssetPathnameSchemaV1.parse(input);
-  const identity = decodeWorkshopDymodReleaseAssetPathnameV1(pathname);
-  if (identity === null) {
-    throw new TypeError('Workshop Dymod release asset pathname is invalid');
-  }
-  return identity;
-}
-
 const workshopDymodReleaseAssetPathnamePatternV2 = whole(`${PACKAGE_DIRECTORY}/assets/(?<sha256>${SHA256})\\.webp`);
 
 /**
  * V2 keys a published image by its package and content alone, so every release
  * of the package that holds the same bytes names the same object.
  */
-export const workshopDymodReleaseAssetIdentitySchemaV2 = z.strictObject({
-  packageRecordId: lowercaseUuidV7Schema,
-  sha256: lowercaseSha256Schema,
-});
+export const workshopDymodReleaseAssetIdentitySchemaV2 =
+  workshopDymodReleaseAssetIdentitySchemaV1.omit({ version: true });
 
 export type WorkshopDymodReleaseAssetIdentityV2 = z.infer<
   typeof workshopDymodReleaseAssetIdentitySchemaV2
 >;
 
-function decodeWorkshopDymodReleaseAssetPathnameV2(
-  pathname: string,
-): WorkshopDymodReleaseAssetIdentityV2 | null {
-  const groups = workshopDymodReleaseAssetPathnamePatternV2.exec(pathname)?.groups;
-  if (!groups) return null;
-  const identity = workshopDymodReleaseAssetIdentitySchemaV2.safeParse({
-    packageRecordId: groups.packageRecordId,
-    sha256: groups.sha256,
-  });
-  return identity.success ? Object.freeze(identity.data) : null;
-}
-
-export const workshopDymodReleaseAssetPathnameSchemaV2 = z.string()
-  .max(512)
-  .regex(
-    workshopDymodReleaseAssetPathnamePatternV2,
-    'Workshop Dymod release asset pathname must use the package-shared V2 content pathname',
-  )
-  .refine(
-    (pathname) => decodeWorkshopDymodReleaseAssetPathnameV2(pathname) !== null,
-    'Workshop Dymod release asset pathname must contain a canonical V2 identity',
-  );
+const packageShared = releaseAssetPathname(
+  workshopDymodReleaseAssetPathnamePatternV2, workshopDymodReleaseAssetIdentitySchemaV2, 'V2',
+);
+export const workshopDymodReleaseAssetPathnameSchemaV2 = packageShared.pathname;
+export const parseWorkshopDymodReleaseAssetPathnameV2 = packageShared.identity.parse;
 
 export function buildWorkshopDymodReleaseAssetPathnameV2(
   input: WorkshopDymodReleaseAssetIdentityV2,
@@ -146,17 +126,6 @@ export function buildWorkshopDymodReleaseAssetPathnameV2(
   const { packageRecordId, sha256 } =
     workshopDymodReleaseAssetIdentitySchemaV2.parse(input);
   return `packages/${packageRecordId}/assets/${sha256}.webp`;
-}
-
-export function parseWorkshopDymodReleaseAssetPathnameV2(
-  input: unknown,
-): WorkshopDymodReleaseAssetIdentityV2 {
-  const pathname = workshopDymodReleaseAssetPathnameSchemaV2.parse(input);
-  const identity = decodeWorkshopDymodReleaseAssetPathnameV2(pathname);
-  if (identity === null) {
-    throw new TypeError('Workshop Dymod release asset pathname is invalid');
-  }
-  return identity;
 }
 
 /**
@@ -169,20 +138,19 @@ export const workshopDymodReleaseAssetPathnameSchema = z.union([
   workshopDymodReleaseAssetPathnameSchemaV2,
 ]);
 
-/** What a published image pathname of either layout names; V2 has no release version. */
-export type WorkshopDymodReleaseAssetIdentity = Readonly<{
-  packageRecordId: string;
-  version: string | null;
-  sha256: string;
-}>;
+const releaseAssetIdentity = z.union([
+  releaseKeyed.identity,
+  packageShared.identity.transform((identity) => Object.freeze({ ...identity, version: null })),
+]);
 
-export function parseWorkshopDymodReleaseAssetPathname(
-  input: unknown,
-): WorkshopDymodReleaseAssetIdentity {
-  const pathname = workshopDymodReleaseAssetPathnameSchema.parse(input);
-  const shared = decodeWorkshopDymodReleaseAssetPathnameV2(pathname);
-  if (shared !== null) return Object.freeze({ ...shared, version: null });
-  return parseWorkshopDymodReleaseAssetPathnameV1(pathname);
+/** What a published image pathname of either layout names. V2 has no release version. */
+export type WorkshopDymodReleaseAssetIdentity = z.output<typeof releaseAssetIdentity>;
+export const parseWorkshopDymodReleaseAssetPathname = releaseAssetIdentity.parse;
+
+/** Non-throwing for cross-field refinements, which can also receive an invalid pathname. */
+export function readWorkshopDymodReleaseAssetIdentity(pathname: string): WorkshopDymodReleaseAssetIdentity | null {
+  const result = releaseAssetIdentity.safeParse(pathname);
+  return result.success ? result.data : null;
 }
 
 /**

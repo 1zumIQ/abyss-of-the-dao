@@ -66,3 +66,17 @@ export type CharacterImage = ManagedImage;
 /** Managed image projection consumed by presentation components that do not need source metadata. */
 export type PortraitAsset = ManagedImageAsset;
 export type CharacterRecord = z.infer<typeof characterRecordSchema>;
+
+const nonNegativeSafeIntegerSchema = z.number().int().safe().nonnegative();
+
+export const characterStatsSchema = z.object({
+  sourceEntries: nonNegativeSafeIntegerSchema,
+  characterCount: nonNegativeSafeIntegerSchema,
+  imageCount: nonNegativeSafeIntegerSchema,
+  excludedEntries: nonNegativeSafeIntegerSchema,
+  namelessCount: nonNegativeSafeIntegerSchema,
+  missingGenderCount: nonNegativeSafeIntegerSchema,
+  missingRealmCount: nonNegativeSafeIntegerSchema,
+  missingImageCount: nonNegativeSafeIntegerSchema,
+  femalePortraitVariantCount: nonNegativeSafeIntegerSchema.optional(),
+});

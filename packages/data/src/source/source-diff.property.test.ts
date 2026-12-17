@@ -105,11 +105,7 @@ describe('card source diff', () => {
     );
   });
 
-  // Counterexample: two Worldbook entries share ID 1 with different content
-  // ({ id: 1, content: '' } and { id: 1, content: '甲' }); comparing that
-  // source with itself reports entry 1 as content-changed, because each side
-  // keeps only the last entry per ID while every entry is compared.
-  it.fails('finds no change between a source and itself, even when IDs repeat', () => {
+  it('finds no change between a source and itself, even when IDs repeat', () => {
     fc.assert(
       fc.property(anyCardArb, (card) => {
         expect(isEmpty(diffCardSources(card, card))).toBe(true);
@@ -118,9 +114,7 @@ describe('card source diff', () => {
     );
   });
 
-  // Counterexample: `data.__proto__` set to { x: 1 } on one side only. The
-  // schema parse drops the own `__proto__` key, so `fields` stays empty.
-  it.fails('reports every changed card data field, whatever its name', () => {
+  it('reports every changed card data field, whatever its name', () => {
     fc.assert(
       fc.property(fc.constantFrom('creator', 'constructor', 'toString', '__proto__'), fc.nat(3), (field, value) => {
         const card = (extra: string) => JSON.parse(

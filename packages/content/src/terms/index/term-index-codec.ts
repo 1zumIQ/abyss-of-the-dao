@@ -1,7 +1,6 @@
 import {
   createEnvelopeSchema,
   createVersionedEnvelopeCodec,
-  type SchemaEnvelope,
 } from '@daoyuan/schema/versioned-envelope';
 import {
   isRegisteredVersionKey,
@@ -12,9 +11,7 @@ import { z } from 'zod';
 
 export const TERM_INDEX_SCHEMA_VERSION = 3 as const;
 
-const trimmedNonEmptyStringSchema = z.string()
-  .transform((value) => value.trim())
-  .pipe(z.string().min(1));
+const trimmedNonEmptyStringSchema = z.string().trim().min(1);
 
 const generatedAtSchema = z.string()
   .refine((value) => Number.isFinite(Date.parse(value)), 'Expected a valid timestamp')
@@ -36,7 +33,7 @@ export const termRecordSchema = z.object({
   terms: z.array(trimmedNonEmptyStringSchema)
     .min(1)
     .transform((terms) => Array.from(new Set(terms))),
-  summary: z.string().transform((value) => value.trim()),
+  summary: z.string().trim(),
   href: trimmedNonEmptyStringSchema,
   embedHref: trimmedNonEmptyStringSchema,
   imageThumb: trimmedNonEmptyStringSchema.optional(),
@@ -48,14 +45,16 @@ export const termRecordSchema = z.object({
   priority: z.number().finite().optional(),
 });
 
-export const termIndexDataSchema = z.object({
+const termIndexFields = {
   sourceVersion: sourceVersionSchema,
   generatedAt: generatedAtSchema,
   canonicalOrigin: originSchema,
   assetOrigin: originSchema,
   appOrigin: originSchema,
   records: z.array(termRecordSchema),
-}).superRefine((index, context) => {
+};
+
+export const termIndexDataSchema = z.object(termIndexFields).superRefine((index, context) => {
   const recordIds = new Set<string>();
   index.records.forEach((record, recordIndex) => {
     if (recordIds.has(record.id)) {
@@ -69,23 +68,9 @@ export const termIndexDataSchema = z.object({
   });
 });
 
-const termIndexV1Schema = z.object({
-  schemaVersion: z.literal(1),
-  sourceVersion: sourceVersionSchema,
-  generatedAt: generatedAtSchema,
-  canonicalOrigin: originSchema,
-  records: z.array(termRecordSchema),
-});
-
-const termIndexV2Schema = z.object({
-  schemaVersion: z.literal(2),
-  sourceVersion: sourceVersionSchema,
-  generatedAt: generatedAtSchema,
-  canonicalOrigin: originSchema,
-  assetOrigin: originSchema,
-  appOrigin: originSchema,
-  records: z.array(termRecordSchema),
-});
+const termIndexV2Schema = z.object({ schemaVersion: z.literal(2), ...termIndexFields });
+const termIndexV1Schema = termIndexV2Schema.omit({ assetOrigin: true, appOrigin: true })
+  .extend({ schemaVersion: z.literal(1) });
 
 const termIndexV3Schema = createEnvelopeSchema(
   TERM_INDEX_SCHEMA_VERSION,
@@ -101,7 +86,6 @@ const persistedTermIndexSchema = z.discriminatedUnion('schemaVersion', [
 export type TermKind = z.infer<typeof termRecordSchema>['kind'];
 export type TermRecord = z.infer<typeof termRecordSchema>;
 export type TermIndex = z.infer<typeof termIndexDataSchema>;
-export type TermIndexEnvelope = SchemaEnvelope<typeof TERM_INDEX_SCHEMA_VERSION, TermIndex>;
 
 type PersistedTermIndex = z.infer<typeof persistedTermIndexSchema>;
 
@@ -116,40 +100,13 @@ export const termIndexCodec = createVersionedEnvelopeCodec<
   migrate: migrateTermIndex,
 });
 
-export function decodeTermIndex(value: unknown): TermIndexEnvelope {
-  return termIndexCodec.decode(value);
-}
-
-export function decodeTermIndexJson(source: string): TermIndexEnvelope {
-  return termIndexCodec.decodeJson(source);
-}
-
-export function encodeTermIndex(index: TermIndex): TermIndexEnvelope {
-  return termIndexCodec.encode(index);
-}
-
 function migrateTermIndex(
   persisted: Exclude<PersistedTermIndex, { schemaVersion: typeof TERM_INDEX_SCHEMA_VERSION }>,
 ): TermIndex {
-  if (persisted.schemaVersion === 1) {
-    return {
-      sourceVersion: persisted.sourceVersion,
-      generatedAt: persisted.generatedAt,
-      canonicalOrigin: persisted.canonicalOrigin,
-      assetOrigin: persisted.canonicalOrigin,
-      appOrigin: persisted.canonicalOrigin,
-      records: persisted.records,
-    };
-  }
-
-  return {
-    sourceVersion: persisted.sourceVersion,
-    generatedAt: persisted.generatedAt,
-    canonicalOrigin: persisted.canonicalOrigin,
-    assetOrigin: persisted.assetOrigin,
-    appOrigin: persisted.appOrigin,
-    records: persisted.records,
-  };
+  const { schemaVersion: _schemaVersion, ...index } = persisted;
+  return 'assetOrigin' in index
+    ? index
+    : { ...index, assetOrigin: index.canonicalOrigin, appOrigin: index.canonicalOrigin };
 }
 
 function isHttpOrigin(value: string): boolean {

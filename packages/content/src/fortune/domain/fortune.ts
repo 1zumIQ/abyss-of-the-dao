@@ -1,5 +1,3 @@
-import type { ConcreteVersionKey } from '@daoyuan/content/versioning';
-
 export const FORTUNE_CATEGORIES = [
   { id: 'true', label: '真气运', sourcePool: 'trueFortunePresets' },
   { id: 'restricted', label: '普通气运', sourcePool: 'restrictedFortunePresets' },
@@ -14,34 +12,6 @@ export const FORTUNE_CATEGORIES = [
 
 export type FortuneCategoryId = (typeof FORTUNE_CATEGORIES)[number]['id'];
 export type FortuneSourcePool = (typeof FORTUNE_CATEGORIES)[number]['sourcePool'];
-
-export interface FortuneRecord {
-  id: number;
-  category: FortuneCategoryId;
-  categoryLabel: string;
-  sourcePool: FortuneSourcePool;
-  name: string;
-  description: string;
-  spiritRoot?: string;
-}
-
-export interface FortuneCategorySummary {
-  id: FortuneCategoryId;
-  label: string;
-  count: number;
-}
-
-export interface FortuneData {
-  schemaVersion: 1;
-  sourceVersion: ConcreteVersionKey;
-  generatedAt: string;
-  stats: {
-    fortuneCount: number;
-    byCategory: Record<FortuneCategoryId, number>;
-  };
-  categories: FortuneCategorySummary[];
-  fortunes: FortuneRecord[];
-}
 
 export function displayFortuneName(name: string): string {
   return name.replace(/^真·/, '');

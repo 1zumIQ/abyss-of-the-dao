@@ -56,18 +56,18 @@ export const catalogImages = {
   manifestPath: IMAGE_ASSET_MANIFEST_PATH,
   selectVersions: selectImageSyncVersions,
   readCatalog: (versions) => ({
-    entries: readSourceImageEntries(versions as readonly ConcreteVersionKey[]),
+    entries: readSourceImageEntries(versions),
     current: readImageAssetManifest(IMAGE_ASSET_MANIFEST_PATH),
   }),
   sync: ({ entries, current, ...options }, context) => syncImageAssetsWithSummary({
     ...options,
-    entries: entries as SourceImageEntry[],
-    manifest: current as ImageAssetManifest,
+    entries,
+    manifest: current,
     environment: context.environment,
     log: context.log,
   }),
-  diff: (current, next) => diffImageAssetManifestEntries(current as ImageAssetManifest, next as ImageAssetManifest),
-  writeManifest: (manifest) => writeImageAssetManifest(manifest as ImageAssetManifest, IMAGE_ASSET_MANIFEST_PATH),
+  diff: diffImageAssetManifestEntries,
+  writeManifest: (manifest) => writeImageAssetManifest(manifest, IMAGE_ASSET_MANIFEST_PATH),
   cleanupDirectory: (directory) => normalizeImageCleanupDirectory(directory ?? DEFAULT_IMAGE_CLEANUP_DIRECTORY),
   readCleanupManifest: () => readImageAssetManifest(IMAGE_ASSET_CLEANUP_MANIFEST_PATH),
   cleanupClient: (context) => runPromise(portStep(() => createImageCleanupR2Client({ environment: context.environment })).pipe(
@@ -78,10 +78,10 @@ export const catalogImages = {
     )),
   )),
   clean: ({ manifest, directory, apply, client }) => cleanUnusedImageAssets({
-    manifest: manifest as ImageAssetManifest,
+    manifest,
     directory,
     apply,
-    listObjects: (client as CleanupClient).listObjects,
-    deleteObject: (client as CleanupClient).deleteObject,
+    listObjects: client.listObjects,
+    deleteObject: client.deleteObject,
   }),
-} satisfies ImagesProvision;
+} satisfies ImagesProvision<ConcreteVersionKey, SourceImageEntry[], ImageAssetManifest, CleanupClient>;

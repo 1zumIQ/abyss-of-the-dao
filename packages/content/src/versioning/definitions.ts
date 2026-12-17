@@ -1,27 +1,7 @@
-export type CardComponentProfile = 'base' | 'treasure' | 'expanded';
+import type { VersionDefinitions } from './card-identity';
 
-export type CardDefinition = Readonly<{
-  coreVersion: string;
-  catalogVersion: string;
-  formalName: string;
-  aliases: readonly string[];
-  manifest: false | Readonly<{
-    componentProfile: CardComponentProfile;
-    inheritsFrom?: string;
-  }>;
-  characterPools: boolean;
-  opening: boolean;
-}>;
-
-type VersionDefinitions = Readonly<{
-  catalog: readonly Readonly<{ key: string; label: string; coreVersion: string }>[];
-  catalogPolicy: Readonly<{
-    published: readonly string[];
-    default: string;
-    termIndexLatest: string;
-  }>;
-  cards: readonly CardDefinition[];
-}>;
+export type CardDefinition = VersionDefinitions['cards'][number];
+export type CardComponentProfile = Exclude<CardDefinition['manifest'], false>['componentProfile'];
 
 /**
  * The only handwritten game-version registration. Keep cards in release order;
