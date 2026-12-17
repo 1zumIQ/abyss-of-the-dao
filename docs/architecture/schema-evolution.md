@@ -71,7 +71,7 @@ Ordinary same-stack trusted TypeScript objects need no Envelope. Static authorin
 A boundary is same-build when every writer and reader of its bytes is emitted
 by one build artifact and nothing stores, caches or forwards the bytes beyond
 that artifact's lifetime. Examples: a dedicated Worker the page loads through a
-bundler `?worker` import (its hashed URL pins the bundle that created it), a
+bundler-generated URL (its hash pins the bundle that created it), a
 file one tooling run writes and the same run reads, or generated data that
 only code of the same package build imports. Such a boundary still decodes
 from `unknown` with its owning Zod schemas, but carries no Envelope, no
