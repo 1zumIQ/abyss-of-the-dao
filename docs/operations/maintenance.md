@@ -65,11 +65,9 @@ The exact `source.json` is also the registered card source that in-place
 replacements of built-in entries read their originals from
 (`@daoyuan/card-data/source-originals`); each original is verified against its
 Manifest binding. A card registered with `--character-pools` also needs a
-release of the official DLC `dlc:daoyuan.workshop_character_pool` whose version
-equals the core version. `buildWorkshopCharacterPoolDlcRelease` in
-`@daoyuan/card-data/character-pool-dlc` generates its content: a dependency on
-exactly that core and eight Regex replacements. Publishing that release is a
-separate, authorized Workshop write; `bump` never performs it.
+matching [character-pool DLC release](./workshop-cli-authoring.md#official-character-pool-dlc).
+Publishing it is a separate, authorized Workshop write; `bump` never performs
+it.
 
 ## Patch release of an existing series
 

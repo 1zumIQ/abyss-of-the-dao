@@ -149,12 +149,9 @@ publication can subsequently complete the same work item.
 
 ## Official character-pool DLC
 
-`dlc:daoyuan.workshop_character_pool` has one release per supported exact core
-version, and the release version equals that core version. Each release
-directly requires `"daoyuan.core": "<core version>"`, declares no conflicts and
-carries exactly eight Regex replacements of the core's character-pool slots
-with no additions. The card data generates those replacements; nobody edits
-them by hand.
+`dlc:daoyuan.workshop_character_pool` has one
+[release per supported core version](../compose/spec/workshop-single-core-and-entry-replacement.md#official-character-pool-dlc).
+Card Data generates its contents; nobody edits them by hand.
 
 To publish the release for a core version, create or reuse that version's DLC
 draft as an administrator: `workshop package create --type dlc` for the first
