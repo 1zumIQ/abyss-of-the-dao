@@ -1992,6 +1992,20 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     }, regexFixture.transfer)).rejects.toMatchObject(rejected);
   });
 
+  it('consumes a transferred archive without detaching a borrowed release document view', async () => {
+    const artifactBytes = Uint8Array.from(fixture.transfer.artifactBytes);
+    const shared = new Uint8Array(fixture.transfer.releaseDocumentBytes.length + 1);
+    shared.set(fixture.transfer.releaseDocumentBytes, 1);
+    const result = await runPromise(transportVerifier().verifyDecoded({
+      plan: fixture.plan,
+      registrySnapshot: fixture.registrySnapshot,
+      artifacts: [{ ...fixture.transfer, artifactBytes, releaseDocumentBytes: shared.subarray(1) }],
+    }, 'transfer'));
+    expect(result.materials[0]?.entries[0]?.entryId).toBe(dymodTestEntryId);
+    expect(artifactBytes.byteLength).toBe(0);
+    expect(shared.subarray(1)).toEqual(fixture.transfer.releaseDocumentBytes);
+  });
+
   it('checks the artifact digest after the host has decoded the frame', async () => {
     const artifactBytes = Uint8Array.from(fixture.transfer.artifactBytes);
     artifactBytes[0]! ^= 1;

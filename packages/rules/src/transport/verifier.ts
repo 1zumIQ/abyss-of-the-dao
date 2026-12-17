@@ -98,6 +98,16 @@ function requireRules<Input>(
   );
 }
 
+// The MessagePort gives the host exclusive ownership of complete buffers.
+// Move them out of the long-lived frame while each release is verified.
+// Borrowed views and shared memory must always get a private snapshot.
+function takeBytes(bytes: Uint8Array): Uint8Array {
+  const { buffer } = bytes;
+  return buffer instanceof ArrayBuffer && bytes.byteLength === buffer.byteLength
+    ? structuredClone(bytes, { transfer: [buffer] })
+    : Uint8Array.from(bytes);
+}
+
 /**
  * The signed-release steps shared by every verifier: the bytes against their
  * recorded Registry identity, the manifest signature, the archive files and
@@ -108,10 +118,16 @@ const verifyReleaseBytes = Effect.fn('rules.verify-release-bytes')(function* (
   transfer: WorkshopTavernArtifactTransferV1,
   registry: WorkshopDymodPublicKeyRegistryEnvelopeV1,
   selection?: WorkshopTavernVerifiedPlanSelection,
+  ownership?: 'transfer',
 ): Effect.fn.Return<WorkshopDymodVerifiedReleaseMaterial, unknown> {
-  yield* requireRules(releaseBytesRuleset, { release, transfer });
+  const input = ownership === 'transfer' ? {
+    release: transfer.release,
+    releaseDocumentBytes: takeBytes(transfer.releaseDocumentBytes),
+    artifactBytes: takeBytes(transfer.artifactBytes),
+  } : transfer;
+  yield* requireRules(releaseBytesRuleset, { release, transfer: input });
   const document = normalizeWorkshopReleaseDocument(decodeCanonicalJson(
-    transfer.releaseDocumentBytes,
+    input.releaseDocumentBytes,
     workshopReleaseDocumentPersistedSchema,
   ));
   yield* requireRules(releaseIdentityRuleset, { document, release });
@@ -119,7 +135,7 @@ const verifyReleaseBytes = Effect.fn('rules.verify-release-bytes')(function* (
   // Bounded ZIP decoding supplies untrusted bytes. No content interpretation
   // or signed material escapes this stage until its manifest signature passes.
   const archive = yield* readDymodZip(
-    Uint8Array.from(transfer.artifactBytes),
+    ownership === 'transfer' ? input.artifactBytes : Uint8Array.from(input.artifactBytes),
     (bytes) => decodeCanonicalJson(bytes, workshopDymodManifestWireSchema),
   );
   yield* requireRules(manifestSignatureRuleset, {
@@ -127,7 +143,7 @@ const verifyReleaseBytes = Effect.fn('rules.verify-release-bytes')(function* (
     registry,
   });
   yield* requireRules(archiveFilesRuleset, { document, ...archive });
-  const contents = decodeArchiveContents(archive.manifest, archive.files);
+  const contents = decodeArchiveContents(archive.manifest, archive.files, document);
   yield* requireRules(signedContentsRuleset, {
     document,
     manifest: archive.manifest,
@@ -189,6 +205,7 @@ export function createWorkshopDymodTransportVerifier(
   const verify = (
     readProof: () => Pick<Input, 'plan' | 'registrySnapshot'>,
     readArtifacts: () => Input['artifacts'],
+    ownership?: 'transfer',
   ) => Effect.suspend(() => {
     let stage: WorkshopDymodVerificationStage = 'registry-snapshot';
     return Effect.gen(function* () {
@@ -223,6 +240,7 @@ export function createWorkshopDymodTransportVerifier(
           artifact,
           registry,
           selections.get(key),
+          ownership,
         ));
       }
       return Object.freeze({
@@ -241,8 +259,8 @@ export function createWorkshopDymodTransportVerifier(
         registrySnapshot: workshopTavernRegistrySnapshotTransferSchemaV1.parse(input.registrySnapshot),
       }), () => workshopTavernArtifactTransfersSchemaV1.parse(input.artifacts)));
     },
-    verifyDecoded(input) {
-      return verify(() => input, () => input.artifacts);
+    verifyDecoded(input, ownership) {
+      return verify(() => input, () => input.artifacts, ownership);
     },
   });
 }

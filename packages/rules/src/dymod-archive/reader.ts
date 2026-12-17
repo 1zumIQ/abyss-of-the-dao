@@ -200,8 +200,9 @@ export function verifyDymodArchiveSnapshot(
     if (!build || (build.context !== context && !canonicalJsonEquals(build.context, context))) {
       assertDymodArchiveClosure(wireManifest, extracted, context);
     }
+    // Public files can outlive ownership of the input archive.
     const files = extracted.map(({ path, bytes }, i) => (
-      immutableVerifiedFile(path, bytes, wireManifest.payload.files[i].sha256)
+      immutableVerifiedFile(path, Uint8Array.from(bytes), wireManifest.payload.files[i].sha256)
     ));
     return Object.freeze({
       artifactSha256,

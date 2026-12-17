@@ -543,13 +543,13 @@ function deferred<T>(): Readonly<{ promise: Promise<T>; resolve(value: T): void;
   return { promise, resolve, reject };
 }
 
-function tavernArtifactApplyDraft(releaseCount = 2) {
+function tavernArtifactApplyDraft(releaseCount = 2, artifactBytes = 1) {
   const releases = Array.from({ length: releaseCount }, (_, index) => ({
     packageId: `mod:publisher.example-${index}`,
     version: '1.0.0',
     artifact: {
       sha256: String(index).padStart(2, '0').repeat(32),
-      byteLength: 1,
+      byteLength: artifactBytes,
       mediaType: 'application/vnd.daoyuan.dymod+zip' as const,
     },
     releaseDocumentSha256: String(index + 40).padStart(2, '0').repeat(32),
@@ -1788,6 +1788,23 @@ describe('Workshop preview artifact downloads', () => {
       Array.from({ length: releaseCount }, (_, index) => `mod:publisher.example-${index}`),
     );
     expect(artifacts.map((artifact) => artifact.artifactBytes[0])).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+
+  it('admits an oversized download alone and waits for its buffer before starting the next one', async () => {
+    const first = deferred<void>();
+    privateArtifacts.download.mockImplementation(async input => {
+      if (input.release.packageId.endsWith('-0')) await first.promise;
+      return { ...input, artifactBytes: Uint8Array.of(1) };
+    });
+    renderTavernPreview({
+      createTavernApplyPlan: async () => tavernArtifactApplyDraft(2, 18 * 1024 * 1024),
+    }, artifactAuthorization());
+
+    const outcome = startApplyFlow();
+    await waitFor(() => expect(privateArtifacts.download).toHaveBeenCalledOnce());
+    first.resolve();
+    expect(await settle(outcome)).toBe('applied');
+    expect(privateArtifacts.download).toHaveBeenCalledTimes(2);
   });
 
   it('aborts in-flight artifact downloads when one download fails', async () => {

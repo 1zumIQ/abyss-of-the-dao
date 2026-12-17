@@ -2,7 +2,7 @@ import { normalizeReleaseRelations } from '@daoyuan/domain/resolution/historical
 import { replacementLoadOrder } from '@daoyuan/domain/resolution/replacement-targets';
 import { compareWorkshopEntryPatchDeclarations } from '@daoyuan/domain/entry-patch';
 import { decodeCanonicalBase64Url } from '@daoyuan/schema/base64';
-import { matchesCanonicalJsonText } from '@daoyuan/schema/canonical-json';
+import { matchesCanonicalJsonText, matchesParsedCanonicalJsonBytes } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
 import {
@@ -116,8 +116,8 @@ type TransportInput = Readonly<{
 
 export type WorkshopDymodTransportVerifier = Readonly<{
   verify(input: TransportInput): Promise<WorkshopDymodVerifiedTransport>;
-  /** Only for the Controller after its frame codec has admitted the whole message. */
-  verifyDecoded(input: TransportInput): Effect.Effect<WorkshopDymodVerifiedTransport, Error>;
+  /** Only after frame admission. A single-use MessagePort receiver can surrender its buffers. */
+  verifyDecoded(input: TransportInput, ownership?: 'transfer'): Effect.Effect<WorkshopDymodVerifiedTransport, Error>;
 }>;
 
 export type WorkshopDymodTransportVerifierOptions = Readonly<{
@@ -427,6 +427,7 @@ export function createPlanSelections(
 export function decodeArchiveContents(
   manifest: WorkshopDymodManifestWire,
   files: readonly DymodArchiveContentFile[],
+  document: WorkshopReleaseDocument,
 ): Readonly<{
   entryDocuments: ReadonlyMap<string, DymodEntryDocumentV1 | DymodReplacementDocument>;
   textDocuments: ReadonlyMap<string, string>;
@@ -437,7 +438,15 @@ export function decodeArchiveContents(
   for (const { path, bytes } of files) {
     const indexed = entryByPath.get(path);
     if (indexed) {
-      entryDocuments.set(indexed.entryId, decodeCanonicalJson(bytes, indexed.schema));
+      // The signed ReleaseDocument already supplied a decoded candidate.
+      // Apply the archive version's strict schema and prove exact canonical
+      // bytes, including member order and escaping, without a second JSON tree.
+      const entry = document.entries[indexed.entryId];
+      if (!entry) return fail();
+      const candidate = isWorkshopReplacementEntry(entry) ? { target: entry.target, patch: entry.patch } : entry.content;
+      const parsed = indexed.schema.safeParse(candidate);
+      if (!parsed.success || !matchesParsedCanonicalJsonBytes(parsed.data, bytes)) return fail();
+      entryDocuments.set(indexed.entryId, parsed.data);
     } else {
       textDocuments.set(path, decodeUtf8(bytes));
     }

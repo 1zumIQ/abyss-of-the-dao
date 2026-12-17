@@ -11,5 +11,7 @@ export function createWorkshopTransportArtifactVerifier(
   publicKeyRegistry: unknown,
 ): WorkshopTavernArtifactVerifier {
   const verifier = createWorkshopDymodTransportVerifier(publicKeyRegistry);
-  return Object.freeze({ verify: verifier.verifyDecoded });
+  return Object.freeze<WorkshopTavernArtifactVerifier>({
+    verify: input => verifier.verifyDecoded(input, 'transfer'),
+  });
 }

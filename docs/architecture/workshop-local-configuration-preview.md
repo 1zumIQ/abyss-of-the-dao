@@ -65,6 +65,12 @@ equality against the received text and checks the requested snapshot ID on
 every import. No wire buffer or previous serialized document is cached.
 A rejected import leaves the committed projection and undo intact.
 
+Downloads keep evidence order and run up to four at a time. Batches account
+for artifact and ReleaseDocument bytes together, with a 16 MiB working
+budget. A larger valid release runs alone. This scheduling budget does not
+change the aggregate admission limit. The page transfers the completed
+buffers to Tavern, whose verifier consumes each private pair in turn.
+
 The actual batch includes Ledger releases and all available releases recognized
 in the captured physical content, including packages not yet in the Ledger.
 Source evidence remains in the closure when its target is removed or changed.

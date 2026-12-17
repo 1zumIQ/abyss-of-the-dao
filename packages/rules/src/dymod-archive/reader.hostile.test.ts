@@ -31,7 +31,7 @@ import {
 } from './builder';
 import { inspectDymodRawZipProfile } from '@daoyuan/domain/dymod/archive-profile';
 import { isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
-import { readDymodArchive, type ReadDymodArchiveOptions } from './reader';
+import { readDymodArchive, readOwnedDymodArchive, type ReadDymodArchiveOptions } from './reader';
 import {
   createDymodTestBuild,
   dymodTestAssetOrigin,
@@ -301,6 +301,14 @@ describe('hostile Dymod ZIP metadata', () => {
     bytes[entry.dataOffset] ^= 1;
     await expect(readDymodArchive(bytes, strictReadOptions(fixture)))
       .rejects.toMatchObject({ code: 'FILE_INTEGRITY_INVALID' });
+  });
+
+  it('keeps verified files independent when the caller reuses its archive after verification', async () => {
+    const bytes = built.artifactBytes;
+    const { files } = await readOwnedDymodArchive(bytes, strictReadOptions(fixture));
+    const expected = files[0].bytes;
+    bytes.fill(0);
+    expect(files[0].bytes).toEqual(expected);
   });
 
   it('rejects entry-count, manifest, entry, and artifact size limits', async () => {
