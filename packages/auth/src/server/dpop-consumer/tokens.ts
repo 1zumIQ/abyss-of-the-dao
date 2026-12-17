@@ -3,16 +3,17 @@ import 'server-only';
 import { hkdfSync } from 'node:crypto';
 import {
   consumerPolicyIdSchema,
-  daoyuanWikiLegalVersionSchema,
-  dpopJwkThumbprintSchema,
+  dpopGrantClaimsSchema,
+  dpopGrantHeaderSchema,
+  dpopGrantMetadata,
+  type DpopGrantMetadata,
   DPOP_GRANT_AUDIENCE,
   DPOP_GRANT_SCHEMA_VERSION,
-  DPOP_GRANT_TYPE,
   type ConsumerPolicyId,
   type DaoyuanWikiLegalVersion,
   DPOP_GRANT_TTL_SECONDS,
 } from '@daoyuan/auth/contracts';
-import type { AuthEnvironment } from '@daoyuan/auth/session/config';
+import type { AuthEnvironment, AuthSessionRuntimeConfig } from '@daoyuan/auth/session/config';
 import { runtimeEnvironmentSchema } from '@daoyuan/schema/runtime-environment';
 import { jwtVerify } from 'jose';
 import { z } from 'zod';
@@ -26,87 +27,34 @@ export const DPOP_ACCESS_TOKEN_TYPE = 'daoyuan-dpop-access+jwt' as const;
 export const DPOP_GRANT_KEY_SALT = 'daoyuan-dpop-grant-key:v2' as const;
 export const DPOP_ACCESS_TOKEN_KEY_SALT = 'daoyuan-dpop-access-key:v2' as const;
 
-const pseudonymousSubjectSchema = z.string().regex(/^[a-f0-9]{64}$/u);
 const accessTokenIdSchema = z.string().regex(/^[A-Za-z0-9_-]{32}$/u);
-const dpopGrantHeaderSchema = z.strictObject({
-  alg: z.literal('HS256'),
-  typ: z.literal(DPOP_GRANT_TYPE),
-});
 const dpopAccessTokenHeaderSchema = z.strictObject({
   alg: z.literal('HS256'),
   typ: z.literal(DPOP_ACCESS_TOKEN_TYPE),
 });
-const sortedConsumerPolicyIdsSchema = z.array(consumerPolicyIdSchema)
-  .min(1)
-  .max(16)
-  .superRefine((value, context) => {
-    const sorted = [...new Set(value)].sort();
-    if (
-      sorted.length !== value.length
-      || sorted.some((policyId, index) => value[index] !== policyId)
-    ) {
-      context.addIssue({
-        code: 'custom',
-        message: 'Consumer policy IDs must be sorted and unique',
-      });
-    }
-  });
-
-export const dpopGrantClaimsSchema = z.strictObject({
-  schemaVersion: z.literal(DPOP_GRANT_SCHEMA_VERSION),
-  iss: z.string(),
-  aud: z.literal(DPOP_GRANT_AUDIENCE),
-  sub: pseudonymousSubjectSchema,
-  iat: z.number().int().nonnegative(),
-  exp: z.number().int().positive(),
-  legalVersion: daoyuanWikiLegalVersionSchema,
-  consumerPolicyIds: sortedConsumerPolicyIdsSchema,
-  cnf: z.strictObject({
-    jkt: dpopJwkThumbprintSchema,
-  }),
-});
-
 export const dpopAccessTokenClaimsSchema = z.strictObject({
   schemaVersion: z.literal(DPOP_ACCESS_TOKEN_SCHEMA_VERSION),
-  iss: z.string(),
+  iss: dpopGrantClaimsSchema.shape.iss,
   aud: z.string(),
-  sub: pseudonymousSubjectSchema,
-  iat: z.number().int().nonnegative(),
-  exp: z.number().int().positive(),
-  legalVersion: daoyuanWikiLegalVersionSchema,
+  sub: dpopGrantClaimsSchema.shape.sub,
+  iat: dpopGrantClaimsSchema.shape.iat,
+  exp: dpopGrantClaimsSchema.shape.exp,
+  legalVersion: dpopGrantClaimsSchema.shape.legalVersion,
   jti: accessTokenIdSchema,
   consumerPolicyId: consumerPolicyIdSchema,
   scope: z.string(),
-  cnf: z.strictObject({
-    jkt: dpopJwkThumbprintSchema,
-  }),
+  cnf: dpopGrantClaimsSchema.shape.cnf,
 });
 
 export type DpopGrantClaims = z.infer<typeof dpopGrantClaimsSchema>;
 export type DpopAccessTokenClaims = z.infer<typeof dpopAccessTokenClaimsSchema>;
 
-export type DpopTokenKeyConfig = Readonly<{
-  environment: AuthEnvironment;
-  sessionSecret: Uint8Array;
-}>;
+export type DpopTokenKeyConfig = Pick<AuthSessionRuntimeConfig, 'environment' | 'sessionSecret'>;
 
-export type VerifiedDpopGrant = Readonly<{
-  subject: string;
-  jkt: string;
-  consumerPolicyIds: readonly ConsumerPolicyId[];
-  legalVersion: DaoyuanWikiLegalVersion;
-  issuedAt: number;
-  expiresAt: number;
-}>;
-
-export type VerifiedDpopAccessToken = Readonly<{
-  subject: string;
-  jkt: string;
+export type VerifiedDpopGrant = DpopGrantMetadata & Readonly<{ subject: DpopGrantClaims['sub'] }>;
+export type VerifiedDpopAccessToken = Omit<VerifiedDpopGrant, 'consumerPolicyIds'> & Readonly<{
   policyId: ConsumerPolicyId;
-  legalVersion: DaoyuanWikiLegalVersion;
-  tokenId: string;
-  issuedAt: number;
-  expiresAt: number;
+  tokenId: DpopAccessTokenClaims['jti'];
 }>;
 
 export function dpopTokenIssuer(environment: AuthEnvironment): string {
@@ -245,19 +193,9 @@ export const verifyDpopGrant = Effect.fn('auth.verify-dpop-grant')(function* (
   if (!parsed.success) return null;
   const payload = parsed.data;
   const nowSeconds = Math.floor(now.getTime() / 1_000);
-  if (
-    payload.iss !== dpopTokenIssuer(config.environment)
-    || payload.exp !== payload.iat + DPOP_GRANT_TTL_SECONDS
-    || payload.iat > nowSeconds + 1
-  ) return null;
-  return Object.freeze({
-    subject: payload.sub,
-    jkt: payload.cnf.jkt,
-    consumerPolicyIds: Object.freeze([...payload.consumerPolicyIds]),
-    legalVersion: payload.legalVersion,
-    issuedAt: payload.iat,
-    expiresAt: payload.exp,
-  });
+  if (payload.iss !== dpopTokenIssuer(config.environment) || payload.iat > nowSeconds + 1) return null;
+  const metadata = dpopGrantMetadata(payload);
+  return metadata && Object.freeze({ subject: payload.sub, ...metadata });
 });
 
 export const verifyDpopAccessToken = Effect.fn('auth.verify-dpop-access-token')(function* (

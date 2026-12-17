@@ -4,6 +4,7 @@ import {
   createUnversionedLegacySchema,
   createVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
+import { canonicalIsoTimestampSchema } from '@daoyuan/schema/text';
 import { z } from 'zod';
 
 export const AUTH_BROWSER_SCHEMA_VERSION = 2 as const;
@@ -11,11 +12,6 @@ export const AUTH_BROWSER_SCHEMA_VERSION = 2 as const;
 export const AUTH_SESSION_CHANNEL_NAME = 'daoyuan:auth';
 
 export const authSessionKeySchema = z.string().regex(/^[A-Za-z0-9_-]{16,64}$/u);
-
-const canonicalIsoTimestampSchema = z.string().refine((value) => {
-  const timestamp = Date.parse(value);
-  return Number.isFinite(timestamp) && new Date(timestamp).toISOString() === value;
-}, { message: 'Expected a canonical ISO timestamp' });
 
 const authProfileSchema = z.object({
   username: z.string(),

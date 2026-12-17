@@ -10,20 +10,15 @@ import {
   verifyDpopGrant,
   verifyDpopGrantExchangeProof,
   type DpopConsumerReplayPort,
+  type DpopTokenKeyConfig,
 } from '@daoyuan/auth/server/dpop-consumer';
-import type { AuthEnvironment } from '@daoyuan/auth/session/config';
+import type { AuthOriginRuntimeConfig } from '@daoyuan/auth/session/config';
 import type { SiteRequestLimiter } from '@daoyuan/redis/server';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { mintDpopConsumerAccessToken } from './access-token';
 
 const MAX_DPOP_PROOF_CHARS = 8_192;
-
-type DpopTokenExchangeConfig = Readonly<{
-  environment: AuthEnvironment;
-  sessionSecret: Uint8Array;
-  authOrigin: string;
-}>;
 
 export type DpopTokenExchangeResult =
   | Readonly<{
@@ -51,7 +46,7 @@ function readDpopProof(request: Request): string | null {
 export const exchangeDpopConsumerToken = Effect.fn('auth.exchange-dpop-consumer-token')(function* (
   request: Request,
   input: DpopTokenExchangeRequest,
-  config: DpopTokenExchangeConfig,
+  config: DpopTokenKeyConfig & AuthOriginRuntimeConfig,
   { replay, admitSiteRequest }: Readonly<{
     replay: DpopConsumerReplayPort;
     admitSiteRequest: SiteRequestLimiter;

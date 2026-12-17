@@ -139,6 +139,8 @@ export const authIdentitySnapshotSchema = z.strictObject({
   avatarHash: discordAvatarHashSchema,
 });
 
+export type DiscordIdentity = Readonly<AuthIdentitySnapshot & { id: z.output<typeof discordSubjectSchema> }>;
+
 const discordPublicDisplayNameProjectionSchema = authIdentitySnapshotSchema.transform(
   (snapshot, context) => {
     for (const candidate of [snapshot.displayName, snapshot.username]) {
