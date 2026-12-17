@@ -42,7 +42,9 @@ export async function prepareOpeningMvu(input: unknown, draft: OpeningDraft, val
     if (old !== undefined && (typeof old !== typeof value || Array.isArray(old) !== Array.isArray(value)
       || (old === null) !== (value === null))) { skip(path, 'The current field type does not match'); return; }
     if (old !== undefined && equal(old, value)) return;
-    const candidate = jsonObjectSchema.parse({ ...variables, stat_data: statData });
+    // Native validation mutates its candidate, so each field gets an isolated
+    // copy. The tree was decoded as JSON once; copying it needs no new decode.
+    const candidate: JsonObject = structuredClone({ ...variables, stat_data: statData });
     // Lodash bracket paths escape quotes and backslashes, leaving controls literal.
     const commandPath = path.map((part) => `["${part.replace(/\\/gu, '\\\\').replace(/"/gu, '\\"')}"]`).join('');
     const commands: OpeningMvuCommand[] = [{ type: 'set', full_match: `Opening settings ${path.join('.')}`,
@@ -60,12 +62,11 @@ export async function prepareOpeningMvu(input: unknown, draft: OpeningDraft, val
     set(path, result);
   }
 
+  /** `statData` is this preparation's own copy, so an accepted value is set in place. */
   function set(path: string[], value: JsonValue) {
-    let parent = statData;
-    for (const key of path.slice(0, -1)) {
-      const child = jsonObjectSchema.parse(parent[key]);
-      parent[key] = child; parent = child;
-    }
+    const parent = path.slice(0, -1).reduce<JsonObject | undefined>((data, key) => data && object(data[key]), statData);
+    // `apply` found this parent before validating; nothing else changes it meanwhile.
+    if (!parent) throw new TypeError(`The MVU field parent ${path.slice(0, -1).join('.')} is not an object.`);
     Object.defineProperty(parent, path.at(-1)!, { value, enumerable: true, writable: true, configurable: true });
   }
 
