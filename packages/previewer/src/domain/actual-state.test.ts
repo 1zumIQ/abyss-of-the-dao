@@ -912,6 +912,40 @@ describe('local preview actual state', () => {
       actual.core?.entries.find(({ entryId }) => entryId === 'daoyuan.regex.optional')
     );
 
+    it('restores the installed group default after import and the published default after removal', async () => {
+      const entryId = 'daoyuan.regex.optional';
+      const binding = modifiedBinding();
+      const actual = createLocalPreviewActualStateV1({
+        snapshot: capturedWith(patchedRegex),
+        binding: {
+          ...binding,
+          entries: binding.entries.map(entry => entry.entryId === entryId && entry.enabled !== null
+            ? { ...entry, enabled: false } : entry),
+        },
+        recognition: recognition(),
+        closure: closure(),
+        replacements: {
+          ...installed,
+          targets: [{ ...installed.targets[0]!, original: { ...patchedRegex, disabled: true } }],
+        },
+      });
+      const imported = createLocalPreviewProposalStateV1(actual);
+      const members = (state: typeof imported) => localPreviewEntryGroupMembersV1(state, 'daoyuan.optional');
+      expect(members(imported)).toMatchObject([{ enabled: false, effectiveDefault: true }]);
+      const restored = applyLocalPreviewDirectSwitchActionV1(imported, {
+        actionId: 'group-defaults',
+        action: { kind: 'apply-entry-group', groupId: 'daoyuan.optional', action: 'restore-defaults' },
+      });
+      expect(members(restored)).toMatchObject([{ enabled: true }]);
+      const removed = await executeLocalPreviewProposalActionV1(restored, {
+        actionId: 'remove-provider',
+        action: { kind: 'remove-package', packageId: PACKAGE_ID },
+        resolver: { resolve: async () => ({ status: 'resolved', packages: [], diagnosticCodes: [] }) },
+        releaseDefaults: { hydrate: async () => ({ status: 'complete', releases: [], coreDefaults: [] }) },
+      });
+      expect(members(removed)).toMatchObject([{ enabled: true, effectiveDefault: false }]);
+    });
+
     it('is exact when its observed content equals the expected content, whatever its switch', () => {
       for (const content of [patchedRegex, { ...patchedRegex, disabled: true }]) {
         const actual = createLocalPreviewActualStateV1({

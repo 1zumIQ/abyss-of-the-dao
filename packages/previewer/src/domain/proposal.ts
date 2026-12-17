@@ -1225,7 +1225,7 @@ function coreWithEffectiveDefaults(
 ): LocalPreviewProposedCoreV1 | null {
   if (direct.core === null) return null;
   const published = new Map((direct.actual?.core?.entries ?? []).map((entry) => (
-    [entry.entryId, entry.defaultEnabled] as const
+    [entry.entryId, entry.publishedDefaultEnabled ?? entry.defaultEnabled] as const
   )));
   const effective = new Map(coreDefaults.map(({ entryId, defaultEnabled }) => [entryId, defaultEnabled] as const));
   return Object.freeze({

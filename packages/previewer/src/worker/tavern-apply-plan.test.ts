@@ -1756,6 +1756,42 @@ describe('Workshop Tavern in-place replacement plan', () => {
     expect(result.plan.evidence).toEqual([expect.objectContaining({ packageId: DLC_PACKAGE_ID })]);
   });
 
+  it('restores the core when a withdrawn patch-only provider has no physical markers', async () => {
+    const scenario = poolScenario({ installedDlc: true });
+    const gap: HydratedReleaseDocumentClosureV1 = {
+      ...completeClosure(),
+      status: 'unverified-withdrawn',
+      withdrawn: [{ packageId: DLC_PACKAGE_ID, version: CORE_VERSION, verification: 'unverified-withdrawn' }],
+    };
+    const actual = createLocalPreviewActualStateV1({ ...scenario, closure: gap, replacements: null });
+    const proposal = await executeLocalPreviewProposalActionV1(createLocalPreviewProposalStateV1(actual), {
+      actionId: 'remove-withdrawn-dlc',
+      action: { kind: 'remove-package', packageId: DLC_PACKAGE_ID },
+      ...actionPorts([]),
+    });
+    const base = poolPlanInput(scenario, proposal);
+    const release = scenario.dlc.indexPackage.releases[0]!;
+    const { input } = await withReplacements({
+      ...base,
+      evidenceClosure: gap,
+      index: {
+        ...base.index,
+        packages: [{
+          packageId: DLC_PACKAGE_ID, availability: 'withdrawn',
+          releases: [{
+            version: CORE_VERSION, artifact: { sha256: release.artifact.sha256 },
+            dependencies: release.dependencies, conflicts: release.conflicts,
+          }],
+        }],
+      } as RegistryIndex,
+    });
+    const { plan } = createWorkshopTavernApplyPlanDraft(input);
+    expect(plan.source.packages).toMatchObject([{ release: { packageId: DLC_PACKAGE_ID }, entries: [] }]);
+    expect(plan.target.packages).toEqual([]);
+    expect(plan.evidence).toEqual([]);
+    expect(plan.target.replacements.map(item => item.target.entryId).sort()).toEqual([...POOL_SOURCE_ENTRY_IDS].sort());
+  });
+
   it('lists no target whose owner package leaves with its providers', async () => {
     const releases = packageTargetReleases({
       b: [{ op: 'replace', path: '/worldbook/content', value: 'Patched by B' }],

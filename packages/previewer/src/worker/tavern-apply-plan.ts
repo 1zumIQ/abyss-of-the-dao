@@ -582,10 +582,14 @@ export function createSourcePackages(
 
   for (const installed of installation?.packages ?? []) {
     const registryPackage = lookup.registryPackage(installed.packageId);
-    const withdrawn = registryPackage?.availability === 'withdrawn'
-      && lookup.release(registryPackage, installed.version)?.artifact.sha256 === installed.artifactSha256;
-    if (!withdrawn) continue;
-    if (!isWorkshopTavernLedgerPackageInventoryExactV1(
+    if (registryPackage?.availability !== 'withdrawn') continue;
+    const matchesRelease = lookup.release(registryPackage, installed.version)?.artifact.sha256 === installed.artifactSha256;
+    // A patch-only provider is identified by its Ledger declarations. A
+    // physical claim for any version of that package contradicts this proof.
+    if (matchesRelease && installed.entries.length === 0
+      && providers.has(workshopTavernReleaseCoordinateKeyV1(installed.packageId, installed.version))
+      && !recognizedReleasesByPackage(input.recognition).has(installed.packageId)) continue;
+    if (!matchesRelease || !isWorkshopTavernLedgerPackageInventoryExactV1(
       input.snapshot,
       installed,
       input.recognition,
