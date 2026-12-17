@@ -1,6 +1,10 @@
 'use client';
 
+import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
+import * as Effect from 'effect/Effect';
+import pMap from 'p-map';
 import {
+  type WorkshopTavernArtifactTransferV1,
   workshopTavernReleaseCoordinateKeyV1 as releaseKey,
   type WorkshopTavernApplyPlan,
   type WorkshopTavernRegistrySnapshotTransferV1,
@@ -74,3 +78,32 @@ export function createWorkshopTavernApplyPreparation(
     downloads: Object.freeze(downloads),
   });
 }
+
+// Bound simultaneous response buffers and digest inputs. Already completed
+// evidence stays in plan order until the bridge transfers ownership.
+const IN_FLIGHT_BYTES = 16 * 1024 * 1024;
+const DOWNLOAD_CONCURRENCY = 4;
+
+export const downloadWorkshopArtifacts = promiseFunction(Effect.fn('preview.download-artifacts')(function* (
+  downloads: readonly WorkshopTavernArtifactDownloadInputV1[],
+  download: (input: WorkshopTavernArtifactDownloadInputV1) => Promise<WorkshopTavernArtifactTransferV1>,
+  signal: AbortSignal,
+) {
+  const artifacts: WorkshopTavernArtifactTransferV1[] = [];
+  for (let first = 0; first < downloads.length;) {
+    let end = first;
+    let bytes = 0;
+    while (end < downloads.length) {
+      const item = downloads[end]!;
+      bytes += item.release.artifact.byteLength + item.releaseDocumentBytes.byteLength;
+      // A single valid large release always fits on its own.
+      if (end > first && bytes > IN_FLIGHT_BYTES) break;
+      end++;
+    }
+    const batch = downloads.slice(first, end);
+    const completed = yield* portStep(() => pMap(batch, download, { concurrency: DOWNLOAD_CONCURRENCY, signal }));
+    artifacts.push(...completed);
+    first = end;
+  }
+  return artifacts;
+}));

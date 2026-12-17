@@ -1,6 +1,6 @@
 import { isDerivedWorkshopPackageIdentity } from '@daoyuan/content/workshop-identity';
 import { defineRule, defineRuleset } from '@daoyuan/rule-engine/engine';
-import { requireCanonicalJson, safeCanonicalJsonEquals } from '@daoyuan/schema/canonical-json';
+import { encodeCanonicalJsonBytes, safeCanonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { verifyEd25519Signature } from '@daoyuan/crypto/ed25519';
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 
@@ -41,7 +41,6 @@ import {
   type WorkshopTavernVerifiedPlanSelection,
 } from './support';
 
-const encoder = new TextEncoder();
 
 export type TransportFinding = Readonly<{
   code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED';
@@ -74,9 +73,7 @@ const registryDescriptorSignatureRule = defineRule<
       return (yield* portStep(() => verifyEd25519Signature({
         publicKeyBytes: base64url(trusted.value, 'registry-snapshot'),
         signatureBytes: base64url(descriptor.signature.value, 'registry-snapshot'),
-        protectedBytes: encoder.encode(requireCanonicalJson(
-          createRegistrySnapshotProtectedMessageV1(descriptor),
-        )),
+        protectedBytes: encodeCanonicalJsonBytes(createRegistrySnapshotProtectedMessageV1(descriptor)),
       }))) ? [] : rejected;
     }));
   },
@@ -155,6 +152,9 @@ const transferSelectionRule = defineRule<Readonly<{
       if (
         !membership
         || artifactHashes.has(transfer.release.artifact.sha256)
+        // Reject oversized borrowed views before allocating any private snapshot.
+        || transfer.artifactBytes.byteLength !== membership.release.artifact.byteLength
+        || transfer.artifactBytes.byteLength > WORKSHOP_DYMOD_LIMITS.artifactBytes
         || transfer.releaseDocumentBytes.byteLength !== membership.releaseDocumentByteLength
         || !safeCanonicalJsonEquals(transfer.release, membership.release)
       ) return rejected;
@@ -238,7 +238,7 @@ const manifestSignatureRule = defineRule<Readonly<{
       return (yield* portStep(() => verifyEd25519Signature({
         publicKeyBytes: base64url(trusted.value),
         signatureBytes: base64url(manifest.signature.value),
-        protectedBytes: encoder.encode(requireCanonicalJson(protectedValue)),
+        protectedBytes: encodeCanonicalJsonBytes(protectedValue),
       }))) ? [] : rejected;
     }));
   },
