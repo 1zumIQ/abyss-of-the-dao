@@ -3,15 +3,13 @@ import 'server-only';
 import { effectiveReplacementSchema } from '@daoyuan/rules/entry/effective';
 import semver from 'semver';
 
-import { authoredPatchImageFailure, replacementOwnerIssue, workshopPatchedEntryContentSchema, type WorkshopEntryKind } from '@daoyuan/domain/entry-content';
+import { authoredPatchImageFailure, replacementOwnerIssue, type WorkshopEntryKind } from '@daoyuan/domain/entry-content';
 import {
-  workshopEntryIdentityPointers,
   requiresExactReplacementOwner,
   workshopReplacementEntries,
 } from '@daoyuan/domain/entry-content/facts';
 
 import {
-  evaluateWorkshopEntryPatch,
   mergeEvaluatedEntryPatches,
   DAOYUAN_CORE_ID,
   workshopEntryPatchTargetKey,
@@ -28,6 +26,7 @@ import {
 } from '@daoyuan/domain/resolution/contracts';
 import { groupReplacementDeclarations, replacementTargetIssue, type ReplacementOwnerEntry } from '@daoyuan/domain/resolution/replacement-targets';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
+import { evaluateSubmissionReplacement } from '@daoyuan/domain/submission/content';
 import type { StoredValidationSnapshotData, ValidationSnapshotDataV3 } from '@daoyuan/domain/submission/validation-snapshot';
 import type { ValidationRuleFindingV1 } from '@daoyuan/rules/findings';
 
@@ -285,7 +284,10 @@ function evaluateReplacement(input: WorkshopValidationRuleInput, prepared: Prepa
   const { ownerVersion, ...base } = prepared;
   const { entryId, target, kind, patch } = base;
   const original = input.replacementOriginals?.get({ target, ownerVersion });
-  if (!original || 'unavailable' in original || original.kind !== kind || original.ownerVersion !== ownerVersion) {
+  const result = original && !('unavailable' in original) && original.ownerVersion === ownerVersion
+    ? evaluateSubmissionReplacement({ type: kind, patch }, original)
+    : null;
+  if (!result) {
     const reason = original && 'unavailable' in original ? original.unavailable : 'no matching original was supplied';
     return { ...base, evaluation: null, findings: [ruleFinding(
       'replacement_original_unavailable',
@@ -293,16 +295,11 @@ function evaluateReplacement(input: WorkshopValidationRuleInput, prepared: Prepa
       entryLocator(entryId, '/target'),
     )] };
   }
-  const evaluation = evaluateWorkshopEntryPatch({
-    original: original.content,
-    patch,
-    identityPointers: workshopEntryIdentityPointers(kind),
-    contentSchema: workshopPatchedEntryContentSchema(kind, 'authored'),
-  });
+  const { evaluation } = result;
   if (!evaluation.ok) return {
     ...base, evaluation: null, findings: patchFailureFindings(entryId, target, ownerVersion, evaluation.failure),
   };
-  const imageIssue = authoredPatchImageFailure(original.content, evaluation.content);
+  const imageIssue = authoredPatchImageFailure(result.original, evaluation.content);
   if (imageIssue?.reason === 'image-provenance') {
     return { ...base, evaluation: null, findings: [ruleFinding(
       'replacement_content_invalid',
@@ -311,7 +308,7 @@ function evaluateReplacement(input: WorkshopValidationRuleInput, prepared: Prepa
     )] };
   }
   return { ...base, findings: [], evaluation: {
-    ownerVersion, original: original.content, content: evaluation.content,
+    ownerVersion, original: result.original, content: evaluation.content,
   } };
 }
 

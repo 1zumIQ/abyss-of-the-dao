@@ -748,14 +748,11 @@ const publicReleaseRelationPreviewItemsSchema = z.array(
   });
 });
 
-export const publicReleaseRelationsProjectionSchema = z.object({
-  ...publicReleasePartitionIdentityShapeV1,
-  availability: registryReleaseAvailabilitySchemaV1,
+export const releaseRelationPreviewSchema = z.object({
   dependencies: publicReleaseRelationPreviewItemsSchema,
   conflicts: publicReleaseRelationPreviewItemsSchema,
   ineligibleComponentIds: publicReleaseIneligibleComponentIdsSchema,
   truncated: z.boolean(),
-  completeArtifactUrl: registryArtifactDownloadPathSchemaV1.nullable(),
 }).superRefine((projection, context) => {
   if (
     projection.dependencies.length + projection.conflicts.length
@@ -782,6 +779,13 @@ export const publicReleaseRelationsProjectionSchema = z.object({
       message: 'A release target cannot be both a dependency and a conflict',
     });
   });
+});
+
+export const publicReleaseRelationsProjectionSchema = releaseRelationPreviewSchema.safeExtend({
+  ...publicReleasePartitionIdentityShapeV1,
+  availability: registryReleaseAvailabilitySchemaV1,
+  completeArtifactUrl: registryArtifactDownloadPathSchemaV1.nullable(),
+}).superRefine((projection, context) => {
   const hasArtifactUrl = projection.completeArtifactUrl !== null;
   if (
     (projection.availability === 'available' && !hasArtifactUrl)
@@ -1023,9 +1027,6 @@ export type PublicReleaseAssetsV1 = z.infer<
 >;
 export type PublicReleaseRelations = z.infer<
   typeof publicReleaseRelationsProjectionSchema
->;
-export type PublicReleaseRelationProjectionItem = z.infer<
-  typeof publicReleaseRelationProjectionItemSchema
 >;
 export type PublicPackageDetail = z.infer<typeof publicPackageDetailSchema>;
 export type PublicPublisherDetailV1 = z.infer<typeof publicPublisherDetailSchemaV1>;

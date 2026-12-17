@@ -14,7 +14,6 @@ import { createWorkshopPackageDraft } from './package-create';
 import { readCurrentDraftSource } from './current-draft-source';
 import { readAuthoringEntry, readAuthoringEntryList } from './section-read-query';
 import {
-  createInMemoryWorkshopReplacementOriginalReader,
   listWorkshopReplacementTargets,
   readWorkshopReplacementOriginal,
   type WorkshopReplacementOriginalReader,
@@ -44,17 +43,16 @@ const regexContent = {
   markdownOnly: false,
   promptOnly: false,
 };
-const originals = createInMemoryWorkshopReplacementOriginalReader({
-  'daoyuan.core': {
-    '5.6.0': {
-      [target.entryId]: { kind: 'regex', content: regexContent },
-      'daoyuan.regex.patched_elsewhere': { replacement: true },
-    },
-    '5.7.0': {
-      [target.entryId]: { kind: 'regex', content: { ...regexContent, replaceString: 'c' } },
-    },
+const originals: WorkshopReplacementOriginalReader = {
+  async read({ ownerVersion, target: requested }) {
+    if (ownerVersion !== '5.6.0' && ownerVersion !== '5.7.0') return { status: 'unavailable', reason: 'owner-version-unavailable' };
+    if (requested.entryId !== target.entryId) return { status: 'unavailable', reason: 'target-missing' };
+    return { status: 'available', kind: 'regex', content: { ...regexContent, replaceString: ownerVersion === '5.7.0' ? 'c' : 'b' } };
   },
-}) as WorkshopReplacementOriginalReader;
+  listTargets: async () => ({
+    status: 'available', entries: [{ entryId: target.entryId, kind: 'regex', label: regexContent.scriptName }],
+  }),
+};
 
 const entries = createWorkshopDraftSectionCommands({
   scriptAuthoringEnabled: async () => true, deploymentEnvironment: () => 'preview', replacementOriginals: originals,
@@ -156,12 +154,13 @@ describe('replacement commands', () => {
   it('applies the script authoring switch to a built-in script before saving', async () => {
     const { draftId } = await draft();
     const entryId = 'daoyuan.script.wiki';
-    const scripts = createInMemoryWorkshopReplacementOriginalReader({
-      'daoyuan.core': { '5.6.0': { [entryId]: { kind: 'script', content: {
+    const scripts: WorkshopReplacementOriginalReader = {
+      ...originals,
+      read: async () => ({ status: 'available', kind: 'script', content: {
         name: 'Wiki', enabled: false, content: 'const x = 1;', info: '', data: {},
         button: { enabled: false, buttons: [] }, export_with: { data: true, button: true },
-      } } } },
-    });
+      } }),
+    };
     const commands = createWorkshopDraftSectionCommands({
       scriptAuthoringEnabled: async () => false, deploymentEnvironment: () => 'preview', replacementOriginals: scripts,
     });
@@ -198,10 +197,10 @@ describe('replacement original reads', () => {
     });
   });
 
-  it('fail closed on content that is not published content of its kind', async () => {
-    const broken = createInMemoryWorkshopReplacementOriginalReader({
-      'daoyuan.core': { '5.6.0': { [target.entryId]: { kind: 'regex', content: { scriptName: 'x' } } } },
-    });
+  it('reports an invalid published original as unavailable', async () => {
+    const broken: WorkshopReplacementOriginalReader = {
+      ...originals, read: async () => ({ status: 'unavailable', reason: 'content-invalid' }),
+    };
     await expect(readWorkshopReplacementOriginal(actor, {
       packageId: 'daoyuan.core', entryId: target.entryId, ownerVersion: '5.6.0',
     }, broken)).rejects.toMatchObject({ code: 'REPLACEMENT_ORIGINAL_UNAVAILABLE', check: { reason: 'replacement_content_invalid' } });

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { createInMemoryScriptReviewReplacementOriginals } from '@daoyuan/script-review/testing/replacement-originals';
+import { createSubmissionOriginals } from '@daoyuan/domain/submission/testing/validation-fixtures';
 
 import type { ScriptReviewReplacementOriginalReader } from './persistence';
 import {
@@ -38,7 +38,7 @@ function content(
   return { contentVersion: 4, dependencies, entries };
 }
 
-const originals = () => createInMemoryScriptReviewReplacementOriginals([
+const originals = () => createSubmissionOriginals([
   { target, kind: 'script', ownerVersion: '1.2.0', content: original },
 ]);
 
@@ -62,12 +62,12 @@ describe('Script Review replacement sources', () => {
   });
 
   it.each([
-    ['a mismatched target kind', createInMemoryScriptReviewReplacementOriginals([
+    ['a mismatched target kind', createSubmissionOriginals([
       { target, kind: 'regex', ownerVersion: '1.2.0', content: original },
     ])],
-    ['an unknown target', createInMemoryScriptReviewReplacementOriginals([])],
+    ['an unknown target', createSubmissionOriginals([])],
     ['a failing reader', vi.fn<ScriptReviewReplacementOriginalReader>(async () => { throw new Error('storage unavailable'); })],
-    ['an original that is not a script', createInMemoryScriptReviewReplacementOriginals([
+    ['an original that is not a script', createSubmissionOriginals([
       { target, kind: 'script', ownerVersion: '1.2.0', content: { displayName: 'Not a script' } },
     ])],
   ])('fails closed when the original is unavailable: %s', async (_case, reader) => {

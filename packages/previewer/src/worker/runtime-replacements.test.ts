@@ -1,4 +1,4 @@
-import { currentTavernSnapshot, emptyTavernSnapshot } from '../../testing/tavern-snapshot';
+import { currentTavernSnapshot, emptyTavernSnapshot, loreEntry } from '../../testing/tavern-snapshot';
 import { describe, expect, it } from 'vitest';
 
 import type { CardBuiltinEntry } from '@daoyuan/domain/card-manifest';
@@ -39,47 +39,12 @@ const definitions = [{
   sourceBinding: { sourceType: 'worldbook', sourceId: 7, sourceName: 'Core Lore', contentHash: HASH },
 }] as unknown as readonly CardBuiltinEntry[];
 
-function loreEntry(content: string) {
-  return {
-    uid: 7,
-    name: 'Core Lore',
-    enabled: false,
-    strategy: {
-      type: 'selective' as const,
-      keys: ['lore'],
-      keysSecondary: { logic: 'and_any' as const, keys: [] },
-      scanDepth: 4,
-    },
-    position: { type: 'after_character_definition' as const, role: 'system' as const, depth: 0, order: 100 },
-    content,
-    probability: 100,
-    recursion: { preventIncoming: false, preventOutgoing: false, delayUntil: null },
-    effect: { sticky: null, cooldown: null, delay: null },
-    outletName: '',
-    group: '',
-    groupOverride: false,
-    groupWeight: 100,
-    useGroupScoring: false,
-    matchWholeWords: null,
-    caseSensitive: null,
-    automationId: '',
-    matchPersonaDescription: false,
-    matchCharacterDescription: false,
-    matchCharacterPersonality: false,
-    matchCharacterDepthPrompt: false,
-    matchScenario: false,
-    matchCreatorNotes: false,
-    triggers: [],
-    ignoreBudget: false,
-  };
-}
-
 function snapshot(content: string) {
   return createLocalSnapshotFromWorkshopTavern({
     ...emptyTavernSnapshot(),
     snapshotId: 'snapshot_document_originals',
     cardName: 'Fixture card',
-    worldbookEntries: [{ sourceId: 'worldbook_source_0', source: 'primary', managed: null, entry: loreEntry(content) }],
+    worldbookEntries: [{ sourceId: 'worldbook_source_0', source: 'primary', managed: null, entry: loreEntry('Core Lore', content) }],
   });
 }
 
@@ -236,7 +201,7 @@ describe('a card replaced while patches remain', () => {
       snapshotId: 'snapshot_replaced_card',
       cardName: 'Fixture card',
       // The new card's record is its own unpatched original.
-      worldbookEntries: [{ sourceId: 'worldbook_source_0', source: 'primary', managed: null, entry: loreEntry('Published lore') }],
+      worldbookEntries: [{ sourceId: 'worldbook_source_0', source: 'primary', managed: null, entry: loreEntry('Core Lore', 'Published lore') }],
       installation: {
         installationId: '01890d57-02d8-4cc1-98a1-123456789777',
         revision: 2,
@@ -296,7 +261,7 @@ describe('a card replaced while patches remain', () => {
       ...currentTavernSnapshot(),
       snapshotId: 'snapshot_same_card',
       cardName: 'Fixture card',
-      worldbookEntries: [{ sourceId: 'worldbook_source_0', source: 'primary', managed: null, entry: loreEntry('My local edit') }],
+      worldbookEntries: [{ sourceId: 'worldbook_source_0', source: 'primary', managed: null, entry: loreEntry('Core Lore', 'My local edit') }],
       installation: {
         installationId: '01890d57-02d8-4cc1-98a1-123456789777',
         revision: 2,

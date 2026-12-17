@@ -16,7 +16,7 @@ import {
   createReviewTestSnapshot,
   reviewPrivateAssetSource,
   reviewTestIds,
-} from './test-fixtures';
+} from './__fixtures__/review';
 
 /** The stored form of test content: Regex/script bodies move to test resources. */
 const storedReviewContent = (content: Parameters<typeof createStoredSubmissionContent>[0]) => createStoredSubmissionContent(content).content;

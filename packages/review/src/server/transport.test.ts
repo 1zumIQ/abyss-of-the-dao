@@ -19,7 +19,7 @@ import {
   reviewPrivateAssetSource,
   reviewTestIds,
   validWorldbook,
-} from './test-fixtures';
+} from './__fixtures__/review';
 import {
   authorRejectionCasTokenMatches,
   projectAuthorRejectedRevisionTransport,

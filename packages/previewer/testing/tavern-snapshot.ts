@@ -49,3 +49,38 @@ export function tavernRegex(
     ...fields,
   };
 }
+
+export function loreEntry(name = 'Core Lore', content = 'Published lore') {
+  return {
+    uid: 7,
+    name,
+    enabled: false,
+    strategy: {
+      type: 'selective' as const,
+      keys: ['lore'],
+      keysSecondary: { logic: 'and_any' as const, keys: [] },
+      scanDepth: 4,
+    },
+    position: { type: 'after_character_definition' as const, role: 'system' as const, depth: 0, order: 100 },
+    content,
+    probability: 100,
+    recursion: { preventIncoming: false, preventOutgoing: false, delayUntil: null },
+    effect: { sticky: null, cooldown: null, delay: null },
+    outletName: '',
+    group: '',
+    groupOverride: false,
+    groupWeight: 100,
+    useGroupScoring: false,
+    matchWholeWords: null,
+    caseSensitive: null,
+    automationId: '',
+    matchPersonaDescription: false,
+    matchCharacterDescription: false,
+    matchCharacterPersonality: false,
+    matchCharacterDepthPrompt: false,
+    matchScenario: false,
+    matchCreatorNotes: false,
+    triggers: [],
+    ignoreBudget: false,
+  };
+}

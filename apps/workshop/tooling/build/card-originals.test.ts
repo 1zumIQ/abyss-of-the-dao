@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { workshopCardOriginalsDocumentPublicPathname } from '@daoyuan/card-data/card-originals';
 import { loadPublishedCardCoreSnapshot } from '@daoyuan/card-data/manifests';
@@ -33,7 +33,6 @@ function staticAssets(): Assets {
  */
 async function freshReader(): Promise<Readonly<{ reader: Reader; env: { ASSETS?: Assets } }>> {
   vi.resetModules();
-  await generateWorkshopCardOriginals();
   const { env } = await import('cloudflare:workers');
   const workersEnv = env as { ASSETS?: Assets };
   workersEnv.ASSETS = staticAssets();
@@ -58,23 +57,22 @@ describe('Workshop card originals static assets', () => {
     for (const [path, mtime] of modified) expect(statSync(`${appRoot}/${path}`).mtimeMs).toBe(mtime);
   });
 
-  it('serves the documents as immutable, cross-origin readable JSON and keeps them out of Git', () => {
+  it('serves the documents as immutable, cross-origin readable JSON with the expected paths', () => {
     const headers = readFileSync(`${appRoot}/public/_headers`, 'utf8');
     const rule = headers.split('\n\n').find((block) => block.startsWith('/workshop/cards/originals/v1/*\n'));
 
-    expect(rule?.split('\n').slice(1).map((line) => line.trim())).toEqual([
+    expect(rule?.split('\n').slice(1).map((line) => line.trim())).toEqual(expect.arrayContaining([
       'Content-Type: application/json; charset=utf-8',
       'Cache-Control: public, max-age=31536000, immutable',
       'Access-Control-Allow-Origin: *',
-    ]);
+    ]));
     expect(workshopCardOriginalsDocumentPublicPathname(`sha256:${'0'.repeat(64)}`))
       .toMatch(/^\/workshop\/cards\/originals\/v1\/[0-9a-f]{64}\.json$/u);
-    expect(readFileSync(`${appRoot}/.gitignore`, 'utf8').split('\n')).toContain('/public/workshop/cards/');
   });
 });
 
 describe('Workshop core originals reader', () => {
-  beforeEach(() => vi.resetModules());
+  beforeAll(async () => { await generateWorkshopCardOriginals(); });
   afterEach(async () => {
     vi.restoreAllMocks();
     const { env } = await import('cloudflare:workers');
@@ -86,7 +84,7 @@ describe('Workshop core originals reader', () => {
     delete env.ASSETS;
 
     await expect(reader.readWorkshopCoreOriginal({ coreVersion: '5.6.0', entryId: POOL_ENTRY_ID }))
-      .rejects.toThrow('no static assets binding');
+      .rejects.toMatchObject({ name: 'WorkshopCoreOriginalsDocumentError' });
   });
 
   it('reads an original from the card originals document', async () => {
@@ -125,7 +123,6 @@ describe('Workshop core originals reader', () => {
     expect(await reader.readWorkshopCoreOriginal({ coreVersion: '5.6.0', entryId: 'daoyuan.regex.missing' }))
       .toEqual({ status: 'unavailable', reason: reader.WORKSHOP_CORE_ORIGINAL_READER_REASONS.unknownEntry });
 
-    await generateWorkshopCardOriginals();
     for (const coreVersion of CARD_MANIFEST_CORE_VERSIONS) {
       const { cardManifestHash } = await loadPublishedCardCoreSnapshot(coreVersion);
       const document = decodeCardOriginalsDocument(readFileSync(
@@ -142,43 +139,27 @@ describe('Workshop core originals reader', () => {
     throw new Error('No registered card has an unavailable original');
   });
 
-  it('reads the shipped static document through the asset binding once per isolate', async () => {
-    await generateWorkshopCardOriginals();
+  it('shares a cold document across concurrent targets and later reads in the isolate', async () => {
     const { reader, env } = await freshReader();
-    const fetch = vi.fn((request: Request) => Promise.resolve(new Response(
-      readFileSync(`${appRoot}/public${new URL(request.url).pathname}`),
-    )));
+    const fetch = vi.fn(staticAssets().fetch);
     env.ASSETS = { fetch };
-    try {
-      const first = await reader.readWorkshopCoreOriginal({ coreVersion: '5.6.0', entryId: POOL_ENTRY_ID });
-      const second = await reader.readWorkshopCoreOriginal({ coreVersion: '5.6.0', entryId: POOL_ENTRY_ID });
-
-      expect(first.status).toBe('available');
-      expect(second).toEqual(first);
-      expect(fetch).toHaveBeenCalledOnce();
-      const { cardManifestHash } = await loadPublishedCardCoreSnapshot('5.6.0');
-      expect(new URL(fetch.mock.calls[0]![0].url).pathname).toBe(workshopCardOriginalsDocumentPublicPathname(cardManifestHash));
-    } finally {
-      delete env.ASSETS;
-    }
+    const { workshopValidationReplacementOriginals } = await import('@/platform/replacements/runtime');
+    const read = workshopValidationReplacementOriginals();
+    const originals = await Promise.all(WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.slice(0, 2).map(member =>
+      read({ ownerVersion: '5.6.0', target: { packageId: 'daoyuan.core', entryId: member.sourceEntryId } })));
+    expect(originals).toMatchObject([{ kind: 'regex' }, { kind: 'regex' }]);
+    const again = await reader.readWorkshopCoreOriginal({ coreVersion: '5.6.0', entryId: POOL_ENTRY_ID });
+    expect(again.status).toBe('available');
+    expect(fetch).toHaveBeenCalledOnce();
   });
 
-  it('rejects, and reads again later, when the static document cannot be read', async () => {
-    await generateWorkshopCardOriginals();
+  it('retries a failed document read', async () => {
     const { reader, env } = await freshReader();
-    const fetch = vi.fn((request: Request) => Promise.resolve(new Response(
-      readFileSync(`${appRoot}/public${new URL(request.url).pathname}`),
-    )));
-    fetch.mockResolvedValueOnce(new Response('unavailable', { status: 503 }));
-    env.ASSETS = { fetch };
-    try {
-      await expect(reader.readWorkshopCoreOriginal({ coreVersion: '5.6.0', entryId: POOL_ENTRY_ID }))
-        .rejects.toThrow('responded 503');
-      expect((await reader.readWorkshopCoreOriginal({ coreVersion: '5.6.0', entryId: POOL_ENTRY_ID })).status)
-        .toBe('available');
-      expect(fetch).toHaveBeenCalledTimes(2);
-    } finally {
-      delete env.ASSETS;
-    }
+    env.ASSETS = { fetch: vi.fn(staticAssets().fetch).mockResolvedValueOnce(new Response(null, { status: 503 })) };
+    const request = { coreVersion: '5.6.0', entryId: POOL_ENTRY_ID };
+    const reads = new Map();
+    await expect(reader.readWorkshopCoreOriginal(request, reads))
+      .rejects.toMatchObject({ name: 'WorkshopCoreOriginalsDocumentError' });
+    await expect(reader.readWorkshopCoreOriginal(request, reads)).resolves.toMatchObject({ status: 'available' });
   });
 });

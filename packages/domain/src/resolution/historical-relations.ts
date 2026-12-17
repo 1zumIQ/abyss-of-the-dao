@@ -15,6 +15,13 @@ export function isHistoricalCardComponentId(targetId: string): boolean {
     && workshopPackageTypeOf(targetId) === undefined;
 }
 
+export function interpretReleaseDependencyTargetId(declaredId: string): string {
+  if (!isHistoricalCardComponentId(declaredId)) return declaredId;
+  return declaredId === WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop
+    ? WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId
+    : DAOYUAN_CORE_ID;
+}
+
 /** One constraint a release places on a node; several may name the same node. */
 export type ResolutionRelation = Readonly<{ targetId: string; range: string }>;
 
@@ -59,11 +66,7 @@ export function normalizeReleaseRelations(relations: Readonly<{
 }>): NormalizedReleaseRelations {
   const dependencies = new Map<string, ResolutionRelation>();
   for (const [declaredId, range] of Object.entries(relations.dependencies)) {
-    const targetId = !isHistoricalCardComponentId(declaredId)
-      ? declaredId
-      : declaredId === WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop
-        ? WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId
-        : DAOYUAN_CORE_ID;
+    const targetId = interpretReleaseDependencyTargetId(declaredId);
     dependencies.set(`${targetId}\u0000${range}`, { targetId, range });
   }
   const conflicts: ResolutionRelation[] = [];

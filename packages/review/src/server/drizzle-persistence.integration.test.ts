@@ -37,7 +37,7 @@ import { createWorkshopValidationCatalogPort } from '@daoyuan/validation/server/
 import {
   storedReviewSnapshot,
   createReviewTestSnapshot as createValidValidationSnapshot,
-} from './test-fixtures';
+} from './__fixtures__/review';
 import {
   withReplicaFixtureWrites,
 } from '@daoyuan/database/testing/workshop/pglite';

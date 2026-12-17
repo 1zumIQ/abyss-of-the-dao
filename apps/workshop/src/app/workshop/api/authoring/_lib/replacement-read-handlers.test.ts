@@ -1,9 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-import {
-  createInMemoryWorkshopReplacementOriginalReader,
-  type WorkshopReplacementOriginalReader,
-} from '@daoyuan/editor/authoring/server/replacement-originals';
+import type { WorkshopReplacementOriginalReader } from '@daoyuan/editor/authoring/server/replacement-originals';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopReadOnlyRequestIdentity } from '@daoyuan/workshop-governance/identity/server/read-only-identity';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
@@ -41,14 +38,12 @@ const regexContent = {
   markdownOnly: false,
   promptOnly: false,
 };
-const memoryOriginals = createInMemoryWorkshopReplacementOriginalReader({
-  'daoyuan.core': {
-    '5.2.0': {
-      [target.entryId]: { kind: 'regex', content: regexContent },
-      'daoyuan.regex.patched_elsewhere': { replacement: true },
-    },
-  },
-}) as WorkshopReplacementOriginalReader;
+const memoryOriginals: WorkshopReplacementOriginalReader = {
+  read: async () => ({ status: 'available', kind: 'regex', content: regexContent }),
+  listTargets: async () => ({
+    status: 'available', entries: [{ entryId: target.entryId, kind: 'regex', label: regexContent.scriptName }],
+  }),
+};
 
 function handlersWith(
   originals: WorkshopReplacementOriginalReader = memoryOriginals,
@@ -104,14 +99,10 @@ describe('Workshop replacement original HTTP reads', () => {
     });
   });
 
-  it.each([
-    ['an unknown owner version', { ...target, ownerVersion: '9.9.9' }],
-    ['a missing entry', { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.missing', ownerVersion: '5.2.0' }],
-    ['a replacement target', { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.patched_elsewhere', ownerVersion: '5.2.0' }],
-  ])('answers %s as an unavailable original', async (_case, query) => {
-    const response = await handlersWith().getReplacementOriginal(
-      originalRequest(new URLSearchParams(query).toString()),
-    );
+  it('answers an unavailable original with 422', async () => {
+    const response = await handlersWith({
+      ...memoryOriginals, read: async () => ({ status: 'unavailable', reason: 'target-missing' }),
+    }).getReplacementOriginal(originalRequest(new URLSearchParams({ ...target, ownerVersion: '5.2.0' }).toString()));
 
     expect(response.status).toBe(422);
     await expect(response.json()).resolves.toMatchObject({

@@ -1,6 +1,6 @@
 import {
   builtinEntryIdSchema,
-  cardComponentIdSchema,
+  cardEntryGroupSchemaV1,
   DAOYUAN_CORE_ID,
   planCardEntryGroupSwitches,
   type CardEntryGroupMemberState,
@@ -404,7 +404,7 @@ export const localPreviewDirectSwitchActionSchemaV1 = z.discriminatedUnion(
      */
     z.object({
       kind: z.literal('apply-entry-group'),
-      groupId: cardComponentIdSchema,
+      groupId: cardEntryGroupSchemaV1.shape.id,
       action: z.enum(['enable-all', 'disable-all', 'restore-defaults']),
     }),
   ],

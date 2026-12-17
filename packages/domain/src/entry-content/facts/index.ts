@@ -1,3 +1,4 @@
+import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import {
   WORKSHOP_ENTRY_KIND_FACTS,
@@ -186,6 +187,11 @@ export function workshopEntryDefaultEnabled(entry: WorkshopEntryDefaultSource): 
   if (entry.type === 'regex') return !entry.content.disabled;
   if (entry.type === 'script') return entry.content.enabled;
   return entry.content.worldbook.enabled;
+}
+
+// The patch evaluator has already validated the content against this kind.
+export function replacementDefaultEnabled(type: WorkshopEntryKind, content: WorkshopEntryPatchJson): boolean {
+  return workshopEntryDefaultEnabled({ type, content } as WorkshopEntryDefaultSource);
 }
 
 /** Editor, submission validation and review present the same inventory to resolution. */

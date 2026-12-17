@@ -2,7 +2,7 @@ import type { CardBuiltinEntry } from '@daoyuan/domain/card-manifest';
 import { mergePublishedReplacements } from '@daoyuan/rules/entry/effective';
 import {
   isWorkshopReplacementEntry,
-  workshopEntryDefaultEnabled,
+  replacementDefaultEnabled,
 } from '@daoyuan/domain/entry-content/facts';
 import {
   workshopEntryPatchTargetKey,
@@ -227,8 +227,8 @@ export function localPreviewReplacementEffectiveDefaults(
   const defaults = new Map<string, boolean>();
   for (const target of analysis.targets) {
     if (target.status !== 'merged' || target.expected === null || target.original === null) continue;
-    const before = workshopEntryDefaultEnabled({ type: target.kind, content: target.original } as never);
-    const after = workshopEntryDefaultEnabled({ type: target.kind, content: target.expected } as never);
+    const before = replacementDefaultEnabled(target.kind, target.original);
+    const after = replacementDefaultEnabled(target.kind, target.expected);
     if (before !== after) defaults.set(workshopEntryPatchTargetKey(target.target), after);
   }
   return defaults;

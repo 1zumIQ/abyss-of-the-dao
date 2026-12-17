@@ -6,6 +6,7 @@ import {
   DAOYUAN_CORE_ID,
   replacementTargetsToRestore,
   workshopEntryPatchTargetKey as targetKey,
+  type WorkshopEntryMergeResult,
   type WorkshopEntryPatchDeclaration,
   type WorkshopEntryPatchJson,
 } from '@daoyuan/domain/entry-patch';
@@ -100,26 +101,43 @@ function isCoreTarget(target: WorkshopTavernReplacementTargetV1): boolean {
   return target.packageId === DAOYUAN_CORE_ID;
 }
 
-type PlanPackage = Readonly<{
-  release: Readonly<{ packageId: string; version: string; artifactSha256: string; releaseDocumentSha256: string }>;
-  entries: readonly Readonly<{ entryId: string }>[];
-}>;
+type PlanPackage = WorkshopTavernApplyPlan['target' | 'source']['packages'][number];
 
-/** What one side of the plan (source or target) derives expected content from. */
-type Side = Readonly<{
-  packages: readonly PlanPackage[];
-  evidence: ReadonlyMap<string, WorkshopDymodVerifiedReleaseMaterial>;
-}>;
-
-function sidePackage(side: Side, packageId: string): PlanPackage | undefined {
-  return side.packages.find(({ release }) => release.packageId === packageId);
+function indexEntries<T extends { entryId: string }>(entries: readonly T[]) {
+  return new Map(entries.map(entry => [entry.entryId, entry]));
 }
+
+/** Index only releases used by a replacement, sharing verified material across both sides. */
+function replacementSides(plan: WorkshopTavernApplyPlan, evidence: ReadonlyMap<string, WorkshopDymodVerifiedReleaseMaterial>) {
+  const indexed = new Map<string, {
+    entries: ReadonlyMap<string, WorkshopDymodVerifiedReleaseMaterial['entries'][number]>;
+    replacements: ReadonlyMap<string, WorkshopDymodVerifiedReleaseMaterial['replacements'][number]>;
+  }>();
+  function verified(pkg: PlanPackage) {
+    const key = workshopTavernPlanReleaseKeyV1(pkg.release);
+    const known = indexed.get(key);
+    if (known) return known;
+    const material = evidence.get(key);
+    if (!material) return undefined;
+    const index = { entries: indexEntries(material.entries), replacements: indexEntries(material.replacements) };
+    indexed.set(key, index);
+    return index;
+  }
+  function side(name: 'source' | 'target') {
+    const packages: readonly PlanPackage[] = plan[name].packages;
+    return { name, byId: new Map(packages.map(pkg => [pkg.release.packageId, pkg])), verified };
+  }
+  return { sourceSide: side('source'), targetSide: side('target') };
+}
+
+type Side = ReturnType<typeof replacementSides>['targetSide'];
 
 /** A target's decoded published original. */
 type Original = Readonly<{ original: WorkshopEntryPatchJson }>;
 
 const coreOriginal = Effect.fn('tavern.controller.core-original')(function* (
   card: WorkshopTavernPinnedCard | null,
+  definitions: ReadonlyMap<string, CardBuiltinEntry>,
   capture: CoreCapture | null,
   target: WorkshopTavernReplacementTargetV1,
   kind: TavernRuntimeKind,
@@ -131,7 +149,7 @@ const coreOriginal = Effect.fn('tavern.controller.core-original')(function* (
       target,
     );
   }
-  const definition = card.entries.find(({ entryId }) => entryId === target.entryId);
+  const definition = definitions.get(target.entryId);
   if (definition === undefined || definition.kind !== kind) {
     return replacementFailure(
       'replacement-target-unavailable',
@@ -149,23 +167,22 @@ function packageOriginal(
   side: Side,
   target: WorkshopTavernReplacementTargetV1,
   kind: TavernRuntimeKind,
-  strict: boolean,
 ): Original | undefined {
-  const owner = sidePackage(side, target.packageId);
+  const owner = side.byId.get(target.packageId);
   if (owner === undefined) {
-    return strict
+    return side.name === 'target'
       ? replacementFailure('replacement-target-unavailable', 'The target owner is not installed', target)
       : undefined;
   }
-  const verified = side.evidence.get(workshopTavernPlanReleaseKeyV1(owner.release));
+  const verified = side.verified(owner);
   if (verified === undefined) {
-    return strict
+    return side.name === 'target'
       ? replacementFailure('replacement-original-unavailable', 'The target owner release is not verified', target)
       : undefined;
   }
-  const signed = verified.entries.find(({ entryId }) => entryId === target.entryId);
+  const signed = verified.entries.get(target.entryId);
   if (signed === undefined || signed.kind !== kind) {
-    return strict
+    return side.name === 'target'
       ? replacementFailure('replacement-target-unavailable', 'The exact owner release has no such entry', target)
       : undefined;
   }
@@ -178,22 +195,21 @@ function declarationPatches(
   target: WorkshopTavernReplacementTargetV1,
   kind: TavernRuntimeKind,
   declarations: readonly WorkshopTavernReplacementDeclarationV1[],
-  strict: boolean,
 ): readonly WorkshopEntryPatchDeclaration[] | undefined {
   const patches: WorkshopEntryPatchDeclaration[] = [];
   for (const [loadOrder, declaration] of declarations.entries()) {
-    const pkg = sidePackage(side, declaration.packageId);
+    const pkg = side.byId.get(declaration.packageId);
     const verified = pkg?.release.version === declaration.version
-      ? side.evidence.get(workshopTavernPlanReleaseKeyV1(pkg.release))
+      ? side.verified(pkg)
       : undefined;
-    const signed = verified?.replacements.find(({ entryId }) => entryId === declaration.entryId);
+    const signed = verified?.replacements.get(declaration.entryId);
     if (
       signed === undefined
       || signed.kind !== kind
       || signed.target.packageId !== target.packageId
       || signed.target.entryId !== target.entryId
     ) {
-      if (!strict) return undefined;
+      if (side.name === 'source') return undefined;
       return replacementFailure(
         verified === undefined ? 'replacement-original-unavailable' : 'replacement-patch-invalid',
         verified === undefined
@@ -208,48 +224,36 @@ function declarationPatches(
   return patches;
 }
 
-type Merged = Readonly<{ status: 'merged'; content: WorkshopEntryPatchJson }>
-  | Readonly<{ status: 'failed'; fail: () => never }>;
+function merge(kind: TavernRuntimeKind, owner: Original, declarations: readonly WorkshopEntryPatchDeclaration[]) {
+  return declarations.length === 0
+    ? { status: 'merged' as const, content: owner.original }
+    : mergePublishedReplacements(kind, owner.original, declarations);
+}
 
-function merge(
+function failMerge(
   target: WorkshopTavernReplacementTargetV1,
-  kind: TavernRuntimeKind,
-  owner: Original,
-  declarations: readonly WorkshopEntryPatchDeclaration[],
-): Merged {
-  if (declarations.length === 0) return { status: 'merged', content: owner.original };
-  const result = mergePublishedReplacements(kind, owner.original, declarations);
+  result: Exclude<WorkshopEntryMergeResult, { status: 'merged' }>,
+): never {
   switch (result.status) {
-    case 'merged':
-      return { status: 'merged', content: result.content };
     case 'invalid-patch': {
       const [first] = result.failures;
-      return {
-        status: 'failed',
-        fail: () => replacementFailure('replacement-patch-invalid', 'A patch cannot be applied to its target', target, {
-          pointer: first!.failure.reason === 'operation-failed'
-            ? first!.failure.pointer
-            : first!.failure.issues[0]?.pointer ?? '',
-          contributors: result.failures.map(({ declaration }) => declaration),
-        }),
-      };
+      return replacementFailure('replacement-patch-invalid', 'A patch cannot be applied to its target', target, {
+        pointer: first!.failure.reason === 'operation-failed'
+          ? first!.failure.pointer
+          : first!.failure.issues[0]?.pointer ?? '',
+        contributors: result.failures.map(({ declaration }) => declaration),
+      });
     }
     case 'conflict':
-      return {
-        status: 'failed',
-        fail: () => replacementFailure('replacement-conflict', 'Patches to one target cannot coexist', target, {
-          pointer: result.conflicts[0]!.pointer,
-          contributors: result.conflicts[0]!.contributors,
-        }),
-      };
+      return replacementFailure('replacement-conflict', 'Patches to one target cannot coexist', target, {
+        pointer: result.conflicts[0]!.pointer,
+        contributors: result.conflicts[0]!.contributors,
+      });
     case 'invalid-result':
-      return {
-        status: 'failed',
-        fail: () => replacementFailure('replacement-conflict', 'Patches to one target combine into invalid content', target, {
-          pointer: result.issues[0]?.pointer ?? '',
-          contributors: result.contributors,
-        }),
-      };
+      return replacementFailure('replacement-conflict', 'Patches to one target combine into invalid content', target, {
+        pointer: result.issues[0]?.pointer ?? '',
+        contributors: result.contributors,
+      });
   }
 }
 
@@ -258,10 +262,9 @@ function merge(
  * be reconciled by the plan, with an empty provider set when its last patch
  * goes: otherwise a removed provider's edit would silently stay.
  */
-function assertSourceTargetsReconciled(plan: WorkshopTavernApplyPlan): void {
+function assertSourceTargetsReconciled(plan: WorkshopTavernApplyPlan, side: Side): void {
   const missing = replacementTargetsToRestore(plan.source.replacements, plan.target.replacements, target =>
-    plan.target.packages.some(({ release, entries }) => release.packageId === target.packageId
-      && entries.some(({ entryId }) => entryId === target.entryId)));
+    side.byId.get(target.packageId)?.entries.some(({ entryId }) => entryId === target.entryId) ?? false);
   if (missing.length) throw new TypeError('Plan omits an installed replacement target whose owner stays');
 }
 
@@ -338,14 +341,17 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
   }>,
 ): Effect.fn.Return<ReplacementResolution, unknown> {
   const { capture, plan, evidence } = input;
-  assertSourceTargetsReconciled(plan);
-  const targetSide: Side = { packages: plan.target.packages, evidence };
-  const sourceSide: Side = { packages: plan.source.packages, evidence };
+  if (!plan.source.replacements.length && !plan.target.replacements.length
+    && !plan.target.packages.some(({ release }) => release.packageId === WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId)) {
+    return { replacements: [], coreTargets: [], packageTargets: new Map() };
+  }
+  const { targetSide, sourceSide } = replacementSides(plan, evidence);
+  assertSourceTargetsReconciled(plan, targetSide);
   const sourceReplacements = new Map(plan.source.replacements.map((replacement) => (
     [targetKey(replacement.target), replacement] as const
   )));
   const needsCard = plan.target.coreVersion !== undefined
-    || plan.target.packages.some(({ release }) => release.packageId === WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId);
+    || targetSide.byId.has(WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId);
   const card = needsCard && input.coreCardSource !== null
     ? yield* input.coreCardSource.resolve({
         cardName: capture.state.cardName,
@@ -359,6 +365,7 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
       first.target, { contributors: first.declarations });
   }
 
+  const definitions = indexEntries(card?.entries ?? []);
   const coreCapture = card && {
     regexes: capture.characterRegexCapture.byId,
     primary: capture.state.bindings.primary,
@@ -372,12 +379,12 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
   for (const replacement of plan.target.replacements) {
     const { target } = replacement;
     const kind = replacement.kind as TavernRuntimeKind;
-    const core = isCoreTarget(target) ? yield* coreOriginal(card, coreCapture, target, kind) : null;
-    const ownerVersion = core ? plan.target.coreVersion! : sidePackage(targetSide, target.packageId)!.release.version;
-    const owner = core ?? packageOriginal(targetSide, target, kind, true)!;
-    const patches = declarationPatches(targetSide, target, kind, replacement.declarations, true)!;
-    const merged = merge(target, kind, owner, patches);
-    if (merged.status === 'failed') return merged.fail();
+    const core = isCoreTarget(target) ? yield* coreOriginal(card, definitions, coreCapture, target, kind) : null;
+    const ownerVersion = core ? plan.target.coreVersion! : targetSide.byId.get(target.packageId)!.release.version;
+    const owner = core ?? packageOriginal(targetSide, target, kind)!;
+    const patches = declarationPatches(targetSide, target, kind, replacement.declarations)!;
+    const merged = merge(kind, owner, patches);
+    if (merged.status !== 'merged') return failMerge(target, merged);
     const contentSha256 = yield* Effect.promise(() => workshopReplacementContentSha256({
       target,
       kind,
@@ -400,17 +407,17 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
     // it holds, and no local edit is preserved.
     const recorded = sourceReplacements.get(targetKey(target));
     const ownerChanged = recorded !== undefined && recorded.ownerVersion !== ownerVersion;
-    const sourceOwner = ownerChanged ? undefined : core ?? packageOriginal(sourceSide, target, kind, false);
+    const sourceOwner = ownerChanged ? undefined : core ?? packageOriginal(sourceSide, target, kind);
     const sourcePatches = sourceOwner === undefined
       ? undefined
-      : declarationPatches(sourceSide, target, kind, recorded?.declarations ?? [], false);
+      : declarationPatches(sourceSide, target, kind, recorded?.declarations ?? []);
     const sourceMerged = sourceOwner === undefined || sourcePatches === undefined
       ? undefined
       // Identical object references prove both sides used the same verified material, in order.
       : sourceOwner.original === owner.original && sourcePatches.length === patches.length
         && sourcePatches.every((item, index) => item.patch === patches[index]!.patch)
         ? merged
-        : merge(target, kind, sourceOwner, sourcePatches);
+        : merge(kind, sourceOwner, sourcePatches);
     const sourceContent = sourceMerged?.status === 'merged' ? sourceMerged.content : undefined;
 
     const resolved: ResolvedReplacement = Object.freeze({

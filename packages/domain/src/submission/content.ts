@@ -74,10 +74,10 @@ export type SubmissionOriginal =
   | Readonly<{ status: 'unavailable' }>;
 export type SubmissionOriginalReader = (request: SubmissionOriginalRequest) => Promise<SubmissionOriginal>;
 
-/** Both review paths evaluate the same frozen original, but report failures differently. */
+/** Validation and both review paths evaluate the same frozen original and report failures separately. */
 export function evaluateSubmissionReplacement(
   entry: Readonly<{ type: WorkshopEntryKind; patch: readonly WorkshopEntryPatchOperation[] }>,
-  original: Extract<SubmissionOriginal, { status: 'available' }>,
+  original: Readonly<{ kind: WorkshopEntryKind; content: WorkshopEntryPatchJson }>,
 ) {
   // The reader verified the card binding or decoded the release at its published version.
   if (original.kind !== entry.type) return null;

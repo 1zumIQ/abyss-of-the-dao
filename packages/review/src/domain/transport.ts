@@ -814,7 +814,6 @@ export const reviewSubmissionEntryRawTransportCodec = createCurrentVersionedEnve
   schemaVersion: 3,
   dataSchema: reviewSubmissionEntryRawTransportSchemaV3,
 });
-export const reviewSubmissionEntryRawTransportResponseSchemaV3 = reviewSubmissionEntryRawTransportCodec.currentSchema;
 
 export type ReviewSubmissionEntryRawTransport = z.infer<
   typeof reviewSubmissionEntryRawTransportSchemaV3

@@ -57,7 +57,7 @@ export const workshopDraftWebMcpValueSchemas = {
   readme: normalizedTextSchema,
   entry: webMcpDraftEntrySchema,
   entryResource: webMcpDraftEntryResourceSchema,
-  entryReplacement: webMcpDraftEntryReplacementSchema,
+  entryReplacement: z.object({ entry: webMcpDraftEntryReplacementSchema }).transform(({ entry }) => entry),
   style: normalizedTextSchema,
 } as const;
 

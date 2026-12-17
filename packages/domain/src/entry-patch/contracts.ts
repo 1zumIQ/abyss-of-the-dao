@@ -1,4 +1,4 @@
-import { DAOYUAN_CORE_ID, WORKSHOP_PACKAGE_ID_PATTERN, WORKSHOP_RELEASE_ENTRY_ID_PATTERN } from '@daoyuan/content/workshop-identity';
+import { DAOYUAN_CORE_ID, workshopEntryKey as workshopEntryPatchTargetKey, WORKSHOP_PACKAGE_ID_PATTERN, WORKSHOP_RELEASE_ENTRY_ID_PATTERN } from '@daoyuan/content/workshop-identity';
 import { assertStrictJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
@@ -161,10 +161,7 @@ export const workshopEntryPatchTargetSchema = z.strictObject({
 });
 export type WorkshopEntryPatchTarget = z.infer<typeof workshopEntryPatchTargetSchema>;
 
-/** Stable key of one target, for grouping declarations by the entry they patch. */
-export function workshopEntryPatchTargetKey(target: WorkshopEntryPatchTarget): string {
-  return `${target.packageId}\u0000${target.entryId}`;
-}
+export { workshopEntryPatchTargetKey };
 
 /** The declaration a finding or a merged field names: one `replace` entry of one exact release. */
 export type WorkshopEntryPatchDeclarationRef = Readonly<{

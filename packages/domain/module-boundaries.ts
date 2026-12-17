@@ -105,7 +105,7 @@ export default {
     'domain.entry-content': ['content.images', 'domain.entry-patch', 'domain.mod-content'],
     // RFC 6902 evaluation and merge over opaque JSON: no entry kind, no carrier.
     'domain.entry-patch': ['content.workshop-identity', 'schema.canonical-json', 'schema.text'],
-    'domain.entry-content.facts': ['content.wiki-dataset'],
+    'domain.entry-content.facts': ['content.wiki-dataset', 'domain.entry-patch'],
     'domain.entry-content.draft-content': ['content.images', 'domain.mod-content', 'domain.dymod', 'schema.text'],
     'domain.entry-content.resource': ['domain.entry-content', 'domain.mod-content'],
     'domain.entry-content.kind-content': [
