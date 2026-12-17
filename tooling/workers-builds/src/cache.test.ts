@@ -63,6 +63,8 @@ it('restores signed outputs remotely and builds through cache failures', async (
     TURBO_API: `http://127.0.0.1:${address.port}`,
     TURBO_TEAM: 'workers-preview-test',
     TURBO_CACHE_DIR: join(directory, 'inherited-cache'),
+    // A forced test run still needs the fixture builds to read back the signed artifact.
+    TURBO_FORCE: 'false',
     TURBO_TELEMETRY_DISABLED: '1',
   };
   const run = async () => {
