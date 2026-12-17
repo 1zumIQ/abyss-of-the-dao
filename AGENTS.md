@@ -13,6 +13,7 @@ Hooks and tests enforce the mechanical rules: pnpm only, the commit subject form
 
 | Change | Read |
 | --- | --- |
+| Data models, schemas, projections or equality | [Data modeling](./docs/architecture/data-modeling.md). Trace the value from its producer to its consumers. |
 | Anything stored, or sent between separately deployed parts: database rows, Redis and R2 values, browser or Tavern storage, `.dymod` and other artifacts, HTTP and message contracts | [Data and production compatibility](./CONTRIBUTING.md#data-and-production-compatibility), then [schema evolution](./docs/architecture/schema-evolution.md). Shipped bytes keep arriving: a changed shape gets a new version, the old reader stays until its bytes can no longer arrive, a shipped version or migration is never edited, and the lineage row in the owning workspace's README records the change |
 | Workspace, package, route or deployment boundaries | [Architecture](./CONTRIBUTING.md#architecture) and [project structure](./docs/architecture/project-structure.md) |
 | CI | [Continuous integration](./docs/operations/ci.md) |
