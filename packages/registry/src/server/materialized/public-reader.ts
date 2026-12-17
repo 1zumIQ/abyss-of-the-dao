@@ -1,4 +1,4 @@
-import { interpretedDependencyTargetId, releaseIneligibleComponentIds } from '@daoyuan/registry/domain';
+import { projectBoundedReleaseRelations, releaseIneligibleComponentIds } from '@daoyuan/registry/domain';
 import { registryArtifactDownloadApiPath } from '@daoyuan/domain/registry/artifact-download';
 import 'server-only';
 
@@ -6,7 +6,6 @@ import {
   DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE,
 } from '@daoyuan/domain/dymod/media-types';
 import {
-  MAX_PUBLIC_RELEASE_RELATION_PREVIEW_ITEMS,
   publicExactReleaseDetailSchema,
   publicPackageDetailSchema,
   publicReleaseAssetsProjectionSchemaV1,
@@ -38,7 +37,6 @@ import {
   projectPublicReleaseEntries,
 } from '@daoyuan/registry/domain/release-document-presentation';
 import { createReadmePreview } from '@daoyuan/domain/readme-preview';
-import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, workshopEntryKindsAt } from '@daoyuan/domain/entry-content';
 
 import * as Effect from 'effect/Effect';
@@ -179,24 +177,7 @@ function projectAssets(
 function projectRelations(
   verified: VerifiedMaterializedReleaseDocumentV1,
 ): PublicReleaseRelations {
-  const candidates = [
-    ...Object.entries(verified.document.dependencies).map(([targetId, range]) => ({
-      kind: 'dependency' as const,
-      targetId,
-      range,
-    })),
-    ...Object.entries(verified.document.conflicts).map(([targetId, range]) => ({
-      kind: 'conflict' as const,
-      targetId,
-      range,
-    })),
-  ].sort((left, right) => {
-    const byTargetId = compareBinaryText(left.targetId, right.targetId);
-    return byTargetId !== 0
-      ? byTargetId
-      : left.kind === 'dependency' ? -1 : 1;
-  });
-  const preview = candidates.slice(0, MAX_PUBLIC_RELEASE_RELATION_PREVIEW_ITEMS);
+  const relations = projectBoundedReleaseRelations(verified.document.dependencies, verified.document.conflicts);
   const packageId = verified.workshopPackage.packageId;
   const version = verified.release.version;
   // Relations stay as signed; a historical card-component dependency also
@@ -205,18 +186,10 @@ function projectRelations(
     packageId,
     version,
     availability: verified.release.availability,
-    dependencies: preview
-      .filter(({ kind }) => kind === 'dependency')
-      .map(({ targetId, range }) => ({
-        targetId,
-        range,
-        interpretedTargetId: interpretedDependencyTargetId(targetId, range),
-      })),
-    conflicts: preview
-      .filter(({ kind }) => kind === 'conflict')
-      .map(({ targetId, range }) => ({ targetId, range, interpretedTargetId: null })),
-    ineligibleComponentIds: releaseIneligibleComponentIds(verified.document.conflicts),
-    truncated: candidates.length > preview.length,
+    dependencies: relations.dependencies,
+    conflicts: relations.conflicts,
+    ineligibleComponentIds: relations.ineligibleComponentIds,
+    truncated: relations.truncated,
     completeArtifactUrl: verified.release.availability === 'available'
       ? registryArtifactDownloadApiPath(packageId, version)
       : null,

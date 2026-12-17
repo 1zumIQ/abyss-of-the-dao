@@ -30,6 +30,11 @@ export function workshopPackageTypeOf(value: string): WorkshopPackageType | unde
   return WORKSHOP_PACKAGE_TYPES.find((type) => value.startsWith(`${type}:`));
 }
 
+/** One physical or declared entry within an owner, independent of release version. */
+export function workshopEntryKey(target: Readonly<{ packageId: string; entryId: string }>): string {
+  return `${target.packageId}\u0000${target.entryId}`;
+}
+
 const PACKAGE_LOCAL_NAME = '[a-z][a-z0-9]*(?:_[a-z0-9]+)*';
 const PUBLISHER_ID = 'pub_v[1-9]\\d*_[0-9a-f]{32}';
 /** Every DLC is official: its name begins with this namespace where a MOD's begins with its publisher ID. */

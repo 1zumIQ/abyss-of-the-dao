@@ -1,4 +1,4 @@
-import { emptyTavernSnapshot, tavernRegex } from '../../testing/tavern-snapshot';
+import { emptyTavernSnapshot, loreEntry, tavernRegex } from '../../testing/tavern-snapshot';
 import { describe, expect, it } from 'vitest';
 
 import type { CardBuiltinEntry } from '@daoyuan/domain/card-manifest';
@@ -66,41 +66,6 @@ const definitions: readonly CardBuiltinEntry[] = [{
   defaultEnabled: true,
   sourceBinding: { sourceType: 'worldbook', sourceId: 7, sourceName: 'Core Lore', contentHash: HASH },
 }] as unknown as readonly CardBuiltinEntry[];
-
-function loreEntry(name = 'Core Lore', content = 'Published lore') {
-  return {
-    uid: 7,
-    name,
-    enabled: false,
-    strategy: {
-      type: 'selective' as const,
-      keys: ['lore'],
-      keysSecondary: { logic: 'and_any' as const, keys: [] },
-      scanDepth: 4,
-    },
-    position: { type: 'after_character_definition' as const, role: 'system' as const, depth: 0, order: 100 },
-    content,
-    probability: 100,
-    recursion: { preventIncoming: false, preventOutgoing: false, delayUntil: null },
-    effect: { sticky: null, cooldown: null, delay: null },
-    outletName: '',
-    group: '',
-    groupOverride: false,
-    groupWeight: 100,
-    useGroupScoring: false,
-    matchWholeWords: null,
-    caseSensitive: null,
-    automationId: '',
-    matchPersonaDescription: false,
-    matchCharacterDescription: false,
-    matchCharacterPersonality: false,
-    matchCharacterDepthPrompt: false,
-    matchScenario: false,
-    matchCreatorNotes: false,
-    triggers: [],
-    ignoreBudget: false,
-  };
-}
 
 function snapshot(regexes = [registered, captured], lore = loreEntry()) {
   return createLocalSnapshotFromWorkshopTavern({

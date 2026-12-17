@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { validWorldbook } from '@daoyuan/domain/submission/testing/validation-fixtures';
 import { translate } from '@daoyuan/i18n/core';
 import { releasePresentationMessages } from '@daoyuan/release-presentation/messages';
 import { render, screen } from '@testing-library/react';
@@ -30,50 +31,14 @@ function worldbookEntity(
   return {
     displayName: '雪原',
     worldbook: {
-      id: 0,
+      ...validWorldbook(),
       keys: overrides.keys ?? ['snow', 'field'],
       secondary_keys: ['quiet'],
       comment: overrides.comment ?? '覆盖雪原场景',
       content: 'A quiet field of snow.\n<script>alert(1)</script>',
       constant: overrides.constant ?? true,
       selective: overrides.selective ?? true,
-      insertion_order: 100,
       enabled: overrides.enabled ?? true,
-      position: 'before_char',
-      use_regex: true,
-      extensions: {
-        position: 0,
-        exclude_recursion: false,
-        display_index: 0,
-        probability: 100,
-        useProbability: true,
-        depth: 4,
-        selectiveLogic: 0,
-        outlet_name: '',
-        group: '',
-        group_override: false,
-        group_weight: 100,
-        prevent_recursion: false,
-        delay_until_recursion: false,
-        scan_depth: null,
-        match_whole_words: null,
-        use_group_scoring: false,
-        case_sensitive: null,
-        automation_id: '',
-        role: 0,
-        vectorized: false,
-        sticky: null,
-        cooldown: null,
-        delay: null,
-        match_persona_description: false,
-        match_character_description: false,
-        match_character_personality: false,
-        match_character_depth_prompt: false,
-        match_scenario: false,
-        match_creator_notes: false,
-        triggers: [],
-        ignore_budget: false,
-      },
     },
     images: [{ assetId, theme: '雪原立绘', tags: [], comment: undefined }],
   };

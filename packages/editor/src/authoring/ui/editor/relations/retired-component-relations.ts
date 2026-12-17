@@ -1,6 +1,6 @@
 import {
   isHistoricalCardComponentId,
-  DAOYUAN_CORE_ID,
+  interpretReleaseDependencyTargetId,
 } from '@daoyuan/domain/resolution/historical-relations';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 
@@ -39,9 +39,7 @@ export function retiredComponentRelationFix(
   componentId: string,
 ): RetiredComponentRelationFix {
   if (kind === 'conflicts') return { kind: 'remove', reason: 'conflict', targetId: null };
-  const targetId = componentId === WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop
-    ? CHARACTER_POOL_DLC_ID
-    : DAOYUAN_CORE_ID;
+  const targetId = interpretReleaseDependencyTargetId(componentId);
   // An existing declaration of the replacement keeps its own range; the
   // author decides whether it still states what the component meant.
   return Object.hasOwn(value.dependencies, targetId) || Object.hasOwn(value.conflicts, targetId)

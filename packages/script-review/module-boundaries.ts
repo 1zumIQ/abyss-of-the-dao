@@ -28,11 +28,6 @@ export default {
       importPath: '@daoyuan/script-review/testing/messages',
     },
     {
-      id: 'script-review.test.replacement-originals',
-      entryFile: 'packages/script-review/testing/replacement-originals.ts',
-      importPath: '@daoyuan/script-review/testing/replacement-originals',
-    },
-    {
       id: 'script-review.test.report-fixtures',
       entryFile: 'packages/script-review/testing/report-fixtures.ts',
       importPath: '@daoyuan/script-review/testing/report-fixtures',

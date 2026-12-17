@@ -226,14 +226,11 @@ function mergeSlot(
     && Array.isArray(original)
     && distinct.every(({ value }) => keepsPrefix(value, original))
   ) {
-    const ordered = [...distinct].sort((left, right) => compareWorkshopEntryPatchDeclarations(
-      [...left.declarations].sort(compareWorkshopEntryPatchDeclarations)[0]!,
-      [...right.declarations].sort(compareWorkshopEntryPatchDeclarations)[0]!,
-    ));
-    state.changes.push({ pointer, contributors: contributorsOf(ordered) });
+    // Groups retain the first occurrence of each suffix in declaration order.
+    state.changes.push({ pointer, contributors: contributorsOf(distinct) });
     return [
       ...original,
-      ...ordered.flatMap(({ value }) => (value as WorkshopEntryPatchJson[]).slice(original.length)),
+      ...distinct.flatMap(({ value }) => (value as WorkshopEntryPatchJson[]).slice(original.length)),
     ];
   }
 
@@ -263,13 +260,12 @@ export function mergeWorkshopEntryPatches(input: Readonly<{
   /** The content schema of the target kind that every result must satisfy. */
   contentSchema: z.ZodType;
 }>): WorkshopEntryMergeResult {
-  const declarations = [...input.declarations].sort(compareWorkshopEntryPatchDeclarations);
   const failures: Array<Readonly<{
-    declaration: WorkshopEntryPatchDeclarationRef;
+    declaration: WorkshopEntryPatchDeclaration;
     failure: WorkshopEntryPatchFailure;
   }>> = [];
   const results: { declaration: WorkshopEntryPatchDeclaration; content: WorkshopEntryPatchJson }[] = [];
-  for (const declaration of declarations) {
+  for (const declaration of input.declarations) {
     const evaluation = evaluateWorkshopEntryPatch({
       original: input.original,
       patch: declaration.patch,
@@ -279,22 +275,26 @@ export function mergeWorkshopEntryPatches(input: Readonly<{
     if (evaluation.ok) {
       results.push({ content: evaluation.content, declaration });
     } else {
-      failures.push({ declaration: declarationRef(declaration), failure: evaluation.failure });
+      failures.push({ declaration, failure: evaluation.failure });
     }
   }
-  if (failures.length > 0) return { status: 'invalid-patch', failures };
+  if (failures.length > 0) return {
+    status: 'invalid-patch',
+    failures: failures.sort((a, b) => compareWorkshopEntryPatchDeclarations(a.declaration, b.declaration))
+      .map(({ declaration, failure }) => ({ declaration: declarationRef(declaration), failure })),
+  };
 
   return mergeEvaluatedEntryPatches({ ...input, evaluations: results });
 }
 
-/** Combine results already checked against the same original within one analysis. */
+/** Combine results checked against one original, in declaration order. */
 export function mergeEvaluatedEntryPatches(input: Readonly<{
   original: WorkshopEntryPatchJson;
   contentSchema: z.ZodType;
   evaluations: readonly Readonly<{ declaration: WorkshopEntryPatchDeclaration; content: WorkshopEntryPatchJson }>[];
 }>): Exclude<WorkshopEntryMergeResult, { status: 'invalid-patch' }> {
-  const results = input.evaluations.map(({ declaration, content }) => ({ value: content, declarations: [declaration] }));
-  const declarations = input.evaluations.map(({ declaration }) => declaration);
+  const results = input.evaluations.map(({ declaration, content }) => ({ value: content, declarations: [declaration] }))
+    .sort((a, b) => compareWorkshopEntryPatchDeclarations(a.declarations[0]!, b.declarations[0]!));
   const state: MergeState = { changes: [], conflicts: [] };
   const merged = mergeSlot(
     [],
@@ -304,7 +304,7 @@ export function mergeEvaluatedEntryPatches(input: Readonly<{
   );
   if (state.conflicts.length > 0) return { status: 'conflict', conflicts: state.conflicts };
 
-  const contributors = declarations.map(declarationRef);
+  const contributors = results.map(({ declarations }) => declarationRef(declarations[0]!));
   // Every result is valid content, so the root is present; independently valid
   // patches can still combine into content that is not.
   const content = merged as WorkshopEntryPatchJson;

@@ -10,14 +10,15 @@ import {
   createWorkshopValidationReplacementOriginalReader,
 } from './adapters';
 import type { SubmissionOriginalRequestsRead } from '@daoyuan/validation/server/drizzle-submission-lineage';
-import type { WorkshopCoreOriginalRequest } from './core-originals';
+import type { CoreDocumentReads, WorkshopCoreOriginalRequest } from './core-originals';
 import { createOperationOriginalReader, createWorkshopReplacementOriginalReader, type WorkshopReplacementOriginalSources } from './originals';
 
 const readCoreOriginal = Effect.fn('workshop.replacement-originals.read-core-source')(function* (
   request: WorkshopCoreOriginalRequest,
+  reads?: CoreDocumentReads,
 ) {
   const { readWorkshopCoreOriginal } = yield* portStep(() => import('./core-originals'));
-  return yield* portStep(() => readWorkshopCoreOriginal(request));
+  return yield* portStep(() => readWorkshopCoreOriginal(request, reads));
 });
 
 const listCoreEntries = Effect.fn('workshop.replacement-originals.list-core-entries')(function* (coreVersion: string) {
@@ -50,9 +51,17 @@ const sources: WorkshopReplacementOriginalSources = {
 /** The editor's replacement commands and original reads. */
 export const workshopEditorReplacementOriginals = createWorkshopReplacementOriginalReader(sources);
 
+function operationOriginals() {
+  const reads: CoreDocumentReads = new Map();
+  return createOperationOriginalReader({
+    ...sources,
+    readCoreOriginal: (request) => runPromise(readCoreOriginal(request, reads)),
+  });
+}
+
 /** Validation and Script Review each own one reader per operation. */
 export function workshopValidationReplacementOriginals() {
-  return createWorkshopValidationReplacementOriginalReader(createOperationOriginalReader(sources));
+  return createWorkshopValidationReplacementOriginalReader(operationOriginals());
 }
 
 /** The composed reader, kept once composed; a failed composition is not kept, so a later read retries it. */
@@ -85,5 +94,5 @@ export const workshopSubmissionReplacementOriginals = createWorkshopSubmissionRe
 
 /** Script review reads multiple targets together. Never share its releases across Workflow steps. */
 export function workshopScriptReviewOriginals() {
-  return createWorkshopSubmissionReplacementOriginalReader(createOperationOriginalReader(sources), submissionRequests);
+  return createWorkshopSubmissionReplacementOriginalReader(operationOriginals(), submissionRequests);
 }

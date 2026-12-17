@@ -6,11 +6,11 @@ import { shareWorkshopPGliteDatabaseAcrossFile } from '@daoyuan/database/testing
 import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/workshop/local-pglite';
 import type { MaterializedAuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
 import {
+  createSubmissionOriginals,
   createValidScriptValidationDraft,
   createValidValidationDraft,
   validationTestIds,
 } from '@daoyuan/domain/submission/testing/validation-fixtures';
-import { createInMemoryScriptReviewReplacementOriginals } from '@daoyuan/script-review/testing/replacement-originals';
 import { materializedAuthoringDraftDataSchema } from '@daoyuan/domain/mod-content/draft';
 import { seedScriptReviewSubmission,
   createScriptReviewTestAttemptPersistence,
@@ -199,22 +199,22 @@ describe('Script Review admission of committed submissions', () => {
         },
       });
     };
-    const persistenceWith = (originals: ReturnType<typeof createInMemoryScriptReviewReplacementOriginals>) => (
+    const persistenceWith = (originals: ReturnType<typeof createSubmissionOriginals>) => (
       createScriptReviewTestAttemptPersistence({ replacementOriginals: originals })
     );
     const snapshot = { submissionId: ids.submission, expectedSnapshotHash: snapshotHash };
-    const readSources = async (originals: ReturnType<typeof createInMemoryScriptReviewReplacementOriginals>) => {
+    const readSources = async (originals: ReturnType<typeof createSubmissionOriginals>) => {
       const opened = await inTransaction((transaction) => persistenceWith(originals).readSubmissionScripts(transaction, snapshot));
       return opened.ok ? opened.value() : opened;
     };
-    const readSubject = async (originals: ReturnType<typeof createInMemoryScriptReviewReplacementOriginals>) => {
+    const readSubject = async (originals: ReturnType<typeof createSubmissionOriginals>) => {
       const opened = await inTransaction((transaction) => persistenceWith(originals).readSubmissionReviewSubject(transaction, snapshot));
       return opened.ok ? opened.value() : opened;
     };
 
     it('is a script entry reviewed as its patched target', async () => {
       await seedSubmission(replacementDraft());
-      const originals = createInMemoryScriptReviewReplacementOriginals([{ target, kind: 'script', ownerVersion: '5.2.0', content: original }]);
+      const originals = createSubmissionOriginals([{ target, kind: 'script', ownerVersion: '5.2.0', content: original }]);
 
       await expect(scriptEntryIds()).resolves.toEqual({
         ok: true,
@@ -247,7 +247,7 @@ describe('Script Review admission of committed submissions', () => {
 
     it('fails every source read closed without its original', async () => {
       await seedSubmission(replacementDraft());
-      const missing = createInMemoryScriptReviewReplacementOriginals([]);
+      const missing = createSubmissionOriginals([]);
       await expect(readSources(missing)).resolves.toMatchObject({ ok: false, code: 'replacement_original_unavailable' });
       await expect(readSubject(missing)).resolves.toMatchObject({ ok: false, code: 'replacement_original_unavailable' });
     });
@@ -257,7 +257,7 @@ describe('Script Review admission of committed submissions', () => {
         { op: 'test', path: '/content', value: 'other();' },
         { op: 'replace', path: '/content', value: 'fetch(secret);' },
       ]));
-      const originals = createInMemoryScriptReviewReplacementOriginals([{ target, kind: 'script', ownerVersion: '5.2.0', content: original }]);
+      const originals = createSubmissionOriginals([{ target, kind: 'script', ownerVersion: '5.2.0', content: original }]);
       await expect(readSources(originals)).resolves.toMatchObject({ ok: false, code: 'replacement_patch_invalid' });
       await expect(readSubject(originals)).resolves.toMatchObject({ ok: false, code: 'replacement_patch_invalid' });
     });

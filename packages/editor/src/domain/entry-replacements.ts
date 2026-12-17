@@ -7,10 +7,9 @@ import {
 import {
   isWorkshopEntityEntry,
   isWorkshopReplacementEntry,
-  workshopEntryDefaultEnabled,
+  replacementDefaultEnabled,
   workshopEntryDefaultPointer,
   workshopEntryIdentityPointers,
-  type WorkshopEntryDefaultSource,
 } from '@daoyuan/domain/entry-content/facts';
 import {
   evaluateWorkshopEntryPatch,
@@ -124,9 +123,7 @@ export function withReplacementIdentity(
 }
 
 /** The effective default switch of a replacement's edited form. */
-export function replacementDefaultEnabled(kind: WorkshopEntryKind, content: WorkshopEntryPatchJson): boolean {
-  return workshopEntryDefaultEnabled({ type: kind, operation: 'add', content } as unknown as WorkshopEntryDefaultSource);
-}
+export { replacementDefaultEnabled };
 
 /**
  * The edited form with its effective default switch set. The kind's native

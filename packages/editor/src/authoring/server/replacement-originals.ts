@@ -1,4 +1,4 @@
-import { isPublishedOriginalContent, type WorkshopEntryKind } from '@daoyuan/domain/entry-content';
+import type { WorkshopEntryKind } from '@daoyuan/domain/entry-content';
 import 'server-only';
 
 import {
@@ -10,7 +10,6 @@ import {
 } from '@daoyuan/editor/authoring/domain';
 import { WorkshopAuthoringError } from '@daoyuan/editor/domain/contracts';
 import type { DraftReplacementOriginal } from '@daoyuan/editor/domain/entry-replacements';
-import { workshopEntryLabel, type WorkshopEntryFactSource } from '@daoyuan/domain/entry-content/facts';
 import type { WorkshopEntryPatchJson, WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
 import { requireWorkshopCapability, type WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import * as Effect from 'effect/Effect';
@@ -61,45 +60,6 @@ export const unavailableWorkshopReplacementOriginalReader: WorkshopReplacementOr
   read: () => Promise.resolve({ status: 'unavailable', reason: 'owner-version-unavailable' } as const),
   listTargets: () => Promise.resolve({ status: 'unavailable', reason: 'owner-version-unavailable' } as const),
 });
-
-/** One owner version's entries by entry ID: an addition's kind and content, or a replacement. */
-export type InMemoryReplacementOwnerVersion = Readonly<Record<
-  string,
-  Readonly<{ kind: WorkshopEntryKind; content: WorkshopEntryPatchJson }> | Readonly<{ replacement: true }>
->>;
-
-/** An in-memory reader for tests: owners by ID, their versions by version. */
-export function createInMemoryWorkshopReplacementOriginalReader(
-  owners: Readonly<Record<string, Readonly<Record<string, InMemoryReplacementOwnerVersion>>>>,
-): WorkshopReplacementOriginalReader {
-  return Object.freeze({
-    read({ target, ownerVersion }) {
-      const entries = owners[target.packageId]?.[ownerVersion];
-      const entry = entries?.[target.entryId];
-      return Promise.resolve<WorkshopReplacementOriginalRead>(entries === undefined
-        ? { status: 'unavailable', reason: 'owner-version-unavailable' }
-        : entry === undefined
-          ? { status: 'unavailable', reason: 'target-missing' }
-          : 'replacement' in entry
-            ? { status: 'unavailable', reason: 'target-is-replacement' }
-            : !isPublishedOriginalContent(entry.kind, entry.content)
-              ? { status: 'unavailable', reason: 'content-invalid' }
-              : { status: 'available', kind: entry.kind, content: structuredClone(entry.content) });
-    },
-    listTargets({ ownerId, ownerVersion }) {
-      const entries = owners[ownerId]?.[ownerVersion];
-      if (entries === undefined) return Promise.resolve({ status: 'unavailable', reason: 'owner-version-unavailable' } as const);
-      return Promise.resolve({
-        status: 'available',
-        entries: Object.entries(entries).flatMap(([entryId, entry]) => ('replacement' in entry ? [] : [{
-          entryId,
-          kind: entry.kind,
-          label: workshopEntryLabel({ type: entry.kind, operation: 'add', content: entry.content } as unknown as WorkshopEntryFactSource),
-        }])),
-      } as const);
-    },
-  });
-}
 
 function unavailable(reason: string, target: Readonly<{ packageId: string; entryId?: string }>, ownerVersion: string): never {
   throw new WorkshopAuthoringError(

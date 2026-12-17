@@ -18,7 +18,7 @@ import type { RegistryTarget } from '@daoyuan/registry/domain/contracts';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 
 import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
-import { DraftEditorProvider, useDraftCoordinator } from '../../state';
+import { DraftEditorProvider, DraftMutationRequestError, useDraftCoordinator, useDraftSection } from '../../state';
 import { AuthoringIssuesProvider } from '../AuthoringIssues';
 import { EntryEditor } from './EntryEditor';
 import { messages } from './messages';
@@ -113,10 +113,15 @@ function editorReadModel(): WorkshopAuthoringEditorReadModelV1 {
 
 function SaveButton() {
   const coordinator = useDraftCoordinator();
+  // EntryWorkspace normally owns the list flushed before a deletion.
+  useDraftSection('entries', { revision: 1, value: [] }, {
+    load: async () => ({ revision: 2, value: [] }),
+    save: async () => ({ revision: 2, changed: false }),
+  });
   return <button type="button" onClick={() => void coordinator.flush(`entry:${entryId}`)}>Save replacement</button>;
 }
 
-function renderReplacement(initial = readModel()) {
+function renderReplacement(initial = readModel(), onDeleted?: () => void) {
   return render(
     <clock.Provider>
       <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false, dedupingInterval: 0 }}>
@@ -127,6 +132,7 @@ function renderReplacement(initial = readModel()) {
               editable
               focusPointer={null}
               initial={initial}
+              onDeleted={onDeleted}
               onUploadImage={async () => 'asset_019f7920-0000-7000-8000-0000000000bb'}
               textPosition={null}
             />
@@ -188,14 +194,42 @@ describe('a replacement in the entry editor', () => {
     await settled();
 
     await user.type(screen.getByRole('textbox', { name: t('worldbookfields.primaryKeywords') }), '雪{Enter}');
+    const version = screen.getByRole('combobox', { name: t('replacemententry.originalVersion') });
+    expect(version).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Save replacement' }));
     await clock.advance(1_000);
 
     await waitFor(() => expect(api.updateEntry).toHaveBeenCalled());
     const saved = api.updateEntry.mock.calls.at(-1)![0];
     expect(saved).toMatchObject({ draftId, entryId, entry: { target }, ownerVersion: '5.6.0' });
+    await waitFor(() => expect(version).toBeEnabled());
     // An appended keyword stays an append, so it merges with other providers' keywords.
     expect(saved.entry.patch).toEqual([{ op: 'add', path: '/worldbook/keys/-', value: '雪' }]);
+  });
+
+  it('confirms a lost save response from the stored patch without local version metadata', async () => {
+    const user = userEvent.setup();
+    api.updateEntry.mockRejectedValueOnce(new DraftMutationRequestError('Offline', true));
+    api.getEntry.mockResolvedValueOnce({ ...readModel([{ op: 'add', path: '/worldbook/keys/-', value: '雪' }]), revision: 2 });
+    renderReplacement();
+    await settled();
+    await user.type(screen.getByRole('textbox', { name: t('worldbookfields.primaryKeywords') }), '雪{Enter}');
+    await user.click(screen.getByRole('button', { name: 'Save replacement' }));
+    await clock.advance(1_000);
+    await waitFor(() => expect(screen.getByRole('combobox', { name: t('replacemententry.originalVersion') })).toBeEnabled());
+  });
+
+  it('notifies the workspace once after a confirmed deletion', async () => {
+    const user = userEvent.setup();
+    const onDeleted = vi.fn();
+    api.deleteEntry.mockResolvedValue({ draftId, revision: 2, changed: true, payloadBytes: 1 });
+    renderReplacement(readModel(), onDeleted);
+    await settled();
+    const confirm = { name: t('entryeditor.deleteEntry') };
+    await user.click(screen.getByRole('button', confirm));
+    await user.click(within(await screen.findByRole('dialog', { name: t('deleteEntry2') })).getByRole('button', confirm));
+    await clock.advance(1_000);
+    await waitFor(() => expect(onDeleted).toHaveBeenCalledOnce());
   });
 
   it('reopens a stored patch on the original and reports one that no longer applies, starting again as the same replacement', async () => {

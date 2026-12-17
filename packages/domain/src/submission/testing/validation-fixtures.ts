@@ -1,3 +1,4 @@
+import { workshopEntryPatchTargetKey, type WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 import {
   legacyAuthoringDraftCodecV3,
@@ -22,7 +23,9 @@ import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex, utf8ToBytes } from '@noble/hashes/utils.js';
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+  isPublishedOriginalContent,
   workshopEntryBodyVersion,
+  type WorkshopEntryKind,
   type WorkshopEntryContentVersion,
 } from '@daoyuan/domain/entry-content';
 
@@ -37,6 +40,8 @@ import {
   projectValidationSnapshotToSubmissionContent,
   storedSubmissionContentDataSchema,
   submissionContentCodec,
+  type SubmissionOriginalReader,
+  type SubmissionOriginalRequest,
   type StoredSubmissionContentData,
   type SubmissionContentData,
 } from '../content';
@@ -60,7 +65,7 @@ export const validationTestIds = Object.freeze({
   packageId: `mod:pub_v1_${'a'.repeat(32)}.snow`,
 });
 
-function validWorldbook() {
+export function validWorldbook() {
   return {
     id: 0,
     keys: [],
@@ -471,4 +476,23 @@ export function createReleaseBaselineTestFixture() {
       releaseEnvironment: 'preview',
     }),
   };
+}
+
+/** Frozen submission originals shared by Review and Script Review tests. */
+export function createSubmissionOriginals(originals: readonly Readonly<{
+  target: WorkshopEntryPatchTarget;
+  kind: WorkshopEntryKind;
+  ownerVersion: string;
+  content: unknown;
+}>[]) {
+  const byTarget = new Map(originals.map((original) => [workshopEntryPatchTargetKey(original.target), original]));
+  const requests: SubmissionOriginalRequest[] = [];
+  const read: SubmissionOriginalReader = async (request) => {
+    requests.push(request);
+    const original = byTarget.get(workshopEntryPatchTargetKey(request.target));
+    return original === undefined || !isPublishedOriginalContent(original.kind, original.content)
+      ? { status: 'unavailable' }
+      : { status: 'available', kind: original.kind, ownerVersion: original.ownerVersion, content: structuredClone(original.content) };
+  };
+  return Object.assign(read, { requests });
 }

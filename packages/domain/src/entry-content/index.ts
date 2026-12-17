@@ -764,5 +764,4 @@ export type WorkshopDraftEntry = z.infer<typeof workshopDraftEntrySchema>;
 /** A current Draft entry that adds a physical entry, and one that patches an existing entry. */
 export type WorkshopDraftAddedEntry = Extract<WorkshopDraftEntry, Readonly<{ operation: 'add' }>>;
 export type WorkshopDraftReplacementEntry = Extract<WorkshopDraftEntry, Readonly<{ operation: 'replace' }>>;
-export type WorkshopReleasedAddedEntry = Extract<WorkshopReleasedEntry, Readonly<{ operation: 'add' }>>;
 export type WorkshopReleasedReplacementEntry = Extract<WorkshopReleasedEntry, Readonly<{ operation: 'replace' }>>;

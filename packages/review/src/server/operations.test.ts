@@ -20,7 +20,6 @@ import {
   projectValidationSnapshotToSubmissionContent,
   type StoredSubmissionContentData,
 } from '@daoyuan/domain/submission/content';
-import { createInMemoryReviewReplacementOriginals } from '@daoyuan/review/testing/replacement-originals';
 import {
   encodeSubmissionContent,
   encodeValidationExecutionReport,
@@ -31,7 +30,7 @@ import {
   createReviewTestCatalog as createValidTrustedCatalog,
   createReviewTestSnapshot as createValidValidationSnapshot,
   reviewTestIds as validationTestIds,
-} from './test-fixtures';
+} from './__fixtures__/review';
 
 import type {
   ReviewSubmissionRead,
@@ -55,6 +54,7 @@ import {
 import { createWorkshopReviewReadOperations, type ReviewReplacementOriginalReader } from './read-operations';
 import { projectReviewMutationToken } from './transport';
 import {
+  createSubmissionOriginals,
   createStoredSubmissionContent,
   createTestEntryContentStore,
   createValidScriptValidationDraft,
@@ -1608,7 +1608,7 @@ describe('Workshop review of in-place replacements', () => {
   ];
 
   it('evaluates the patch on the exact original the owner range admits, after the read transaction', async () => {
-    const originals = createInMemoryReviewReplacementOriginals([{ target, kind: 'worldbook', ownerVersion: '5.2.0', content: original }]);
+    const originals = createSubmissionOriginals([{ target, kind: 'worldbook', ownerVersion: '5.2.0', content: original }]);
     const submission = withReplacement(rewrite);
     const review = service(persistenceMock(contentReads(submission)), { replacementOriginals: originals });
     const opened = await review.openSubmissionEntry(actor(['moderator']), null, ids.submission, replacementId);
@@ -1639,17 +1639,17 @@ describe('Workshop review of in-place replacements', () => {
     const unavailable = { status: 'original-unavailable' };
     // No reader, an unknown target, a failing reader and an original of another kind.
     expect(await readRaw(submission)).toMatchObject({ effect: unavailable });
-    expect(await readRaw(submission, createInMemoryReviewReplacementOriginals([]))).toMatchObject({ effect: unavailable });
+    expect(await readRaw(submission, createSubmissionOriginals([]))).toMatchObject({ effect: unavailable });
     expect(await readRaw(submission, async () => {
       throw new Error('Release content is withdrawn');
     })).toMatchObject({ effect: unavailable });
-    expect(await readRaw(submission, createInMemoryReviewReplacementOriginals([{
+    expect(await readRaw(submission, createSubmissionOriginals([{
       target, kind: 'worldbook', ownerVersion: '5.2.0', content: { name: 'Not a Worldbook entity' },
     }]))).toMatchObject({ effect: unavailable });
   });
 
   it('reports a patch that does not apply, keeping the original it was evaluated on', async () => {
-    const originals = createInMemoryReviewReplacementOriginals([{ target, kind: 'worldbook', ownerVersion: '5.2.0', content: original }]);
+    const originals = createSubmissionOriginals([{ target, kind: 'worldbook', ownerVersion: '5.2.0', content: original }]);
     expect(await readRaw(withReplacement([
       { op: 'test', path: '/worldbook/content', value: 'Some other text.' },
       { op: 'replace', path: '/worldbook/content', value: 'A field of fresh snow.' },

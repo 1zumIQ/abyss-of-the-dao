@@ -14,7 +14,7 @@ import {
 import { z } from 'zod';
 import { characterInjectionSchema } from '@daoyuan/domain/entry-content/kind-content';
 import { imageSchemaV2 } from '@daoyuan/content/images';
-import { WORKSHOP_PACKAGE_TYPES, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
+import { WORKSHOP_PACKAGE_TYPES, workshopEntryKey, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import { EMBED_THEMES } from '@daoyuan/embed/protocol/theme';
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
@@ -852,13 +852,13 @@ function addReplacementRecordIssues(
   const targets = new Set<string>();
   const declarations = new Set<string>();
   replacements.forEach((replacement, index) => {
-    const targetKey = `${replacement.target.packageId}\u0000${replacement.target.entryId}`;
+    const targetKey = workshopEntryKey(replacement.target);
     if (targets.has(targetKey)) {
       context.addIssue({ code: 'custom', path: [index, 'target'], message: 'Replacement targets must be unique' });
     }
     targets.add(targetKey);
     for (const declaration of replacement.declarations) {
-      const key = `${declaration.packageId}\u0000${declaration.entryId}`;
+      const key = workshopEntryKey(declaration);
       if (declarations.has(key)) {
         context.addIssue({
           code: 'custom',
@@ -2223,10 +2223,6 @@ const workshopTavernApplyTargetSchemaV3 = z.strictObject({
     .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
 });
 
-function replacementTargetKey(target: z.infer<typeof workshopTavernReplacementTargetSchemaV1>): string {
-  return `${target.packageId}\u0000${target.entryId}`;
-}
-
 // The source restates the Ledger. Target declarations are checked against
 // signed ReleaseDocuments by the transport verifier.
 function addPlanReplacementIssues(
@@ -2250,7 +2246,7 @@ function addPlanReplacementIssues(
   ] as const));
   const sourceTargets = new Set<string>();
   plan.source.replacements.forEach((replacement, index) => {
-    const key = replacementTargetKey(replacement.target);
+    const key = workshopEntryKey(replacement.target);
     if (sourceTargets.has(key)) {
       context.addIssue({
         code: 'custom',
@@ -2270,14 +2266,14 @@ function addPlanReplacementIssues(
   const ownedEntries = new Map<string, string>();
   for (const pkg of packages.values()) {
     for (const entry of pkg.entries) {
-      ownedEntries.set(replacementTargetKey({ packageId: pkg.release.packageId, entryId: entry.entryId }), entry.kind);
+      ownedEntries.set(workshopEntryKey({ packageId: pkg.release.packageId, entryId: entry.entryId }), entry.kind);
     }
   }
   const targets = new Set<string>();
   const used = new Set<string>();
   plan.target.replacements.forEach((replacement, index) => {
     const path = ['target', 'replacements', index] as const;
-    const targetKey = replacementTargetKey(replacement.target);
+    const targetKey = workshopEntryKey(replacement.target);
     if (targets.has(targetKey)) {
       context.addIssue({ code: 'custom', path: [...path, 'target'], message: 'Replacement targets must be unique' });
     }
@@ -2296,7 +2292,7 @@ function addPlanReplacementIssues(
       if (!provider || provider.release.version !== declaration.version
         || !workshopEntryContentVersionHasOperations(provider.contentVersion)
         || declaration.packageId === replacement.target.packageId
-        || ownedEntries.has(replacementTargetKey(declaration)) || used.has(key)) {
+        || ownedEntries.has(workshopEntryKey(declaration)) || used.has(key)) {
         context.addIssue({
           code: 'custom', path: [...path, 'declarations'],
           message: 'A patch must name a unique declaration of a selected provider other than its owner',
@@ -2386,8 +2382,8 @@ export const workshopTavernApplyPlanSchemaV3 = z.strictObject({
     for (const entry of state.cardScripts) logicalEntryKeys.add(`card-script\u0000${entry.sourceId}`);
     for (const entry of state.primaryWorldbooks) logicalEntryKeys.add(`primary-worldbook\u0000${entry.sourceId}`);
     for (const { target, declarations } of state.replacements) {
-      logicalEntryKeys.add(`replacement\u0000${replacementTargetKey(target)}`);
-      for (const declaration of declarations) logicalEntryKeys.add(replacementTargetKey(declaration));
+      logicalEntryKeys.add(`replacement\u0000${workshopEntryKey(target)}`);
+      for (const declaration of declarations) logicalEntryKeys.add(workshopEntryKey(declaration));
     }
   }
   if (logicalEntryKeys.size > WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries) {
@@ -3683,11 +3679,9 @@ export type WorkshopTavernApplyPlanV3 = z.infer<
 export type WorkshopTavernApplyPlan = WorkshopTavernApplyPlanV3;
 export type WorkshopTavernPlanSourcePackageV3 = z.infer<typeof workshopTavernPlanSourcePackageSchemaV3>;
 export type WorkshopTavernPlanTargetPackageV3 = z.infer<typeof workshopTavernPlanTargetPackageSchemaV3>;
-export type WorkshopTavernPlanReplacementV1 = z.infer<typeof workshopTavernPlanReplacementSchemaV1>;
 export type WorkshopTavernReplacementRecordV1 = z.infer<typeof workshopTavernReplacementRecordSchemaV1>;
 export type WorkshopTavernReplacementTargetV1 = z.infer<typeof workshopTavernReplacementTargetSchemaV1>;
 export type WorkshopTavernReplacementDeclarationV1 = z.infer<typeof workshopTavernReplacementDeclarationSchemaV1>;
-export type WorkshopTavernInstallationSummaryV4 = z.infer<typeof workshopTavernInstallationSummarySchemaV4>;
 export type WorkshopTavernCapturedInstallationSummaryV3 = z.infer<
   typeof workshopTavernCapturedInstallationSummarySchemaV3
 >;

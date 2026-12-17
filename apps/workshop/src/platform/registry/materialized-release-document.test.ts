@@ -1,39 +1,34 @@
-import { generateKeyPairSync } from 'node:crypto';
-
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 import { runPromise } from '@daoyuan/effect-kit/run';
-import * as Effect from 'effect/Effect';
-import { WorkshopRegistryError } from '@daoyuan/registry/domain/errors';
+import { readWorkshopReleaseDocument } from './materialized-runtime';
 
-const mocks = vi.hoisted(() => ({
-  loadSnapshot: vi.fn(),
-  fetchReleaseDocumentBytes: vi.fn(),
-  loadVerified: vi.fn(),
-  assertFresh: vi.fn(),
-}));
-
+const loadSnapshot = vi.hoisted(() => vi.fn());
 vi.mock('@daoyuan/registry/server/materialized/read-runtime', () => ({
   createWorkshopMaterializedRegistryRuntime: () => ({
-    loadSnapshot: mocks.loadSnapshot,
-    fetchReleaseDocumentBytes: mocks.fetchReleaseDocumentBytes,
+    loadSnapshot,
+    fetchReleaseDocumentBytes: async () => { throw new Error('Offline'); },
   }),
 }));
-vi.mock('@daoyuan/registry/server/materialized/release-document', () => ({
-  readVerifiedMaterializedReleaseDocument: mocks.loadVerified,
-}));
-vi.mock('@daoyuan/domain/registry/snapshot', async (importOriginal) => ({
-  ...await importOriginal<typeof import('@daoyuan/domain/registry/snapshot')>(),
-  assertRegistrySnapshotDescriptorFreshAtV1: mocks.assertFresh,
-}));
 
-const { readWorkshopReleaseDocument } = await import('./materialized-runtime');
+const identity = { packageId: 'dlc:daoyuan.winter', version: '1.0.0' };
+const indexSha256 = 'c'.repeat(64);
+const day = 86_400_000;
+const now = Date.now();
+const descriptor = {
+  schemaVersion: 1, trustDomain: 'preview', generation: '1',
+  createdAt: new Date(now - day).toISOString(), expiresAt: new Date(now + 6 * day).toISOString(),
+  contentBaseUrl: 'https://workshop-content.example/',
+  indexPath: `workshop-static/registry/v1/indexes/${indexSha256}.json`, indexSha256, indexByteLength: 1,
+  signature: { algorithm: 'Ed25519', keyId: 'preview-registry-v1', value: 'A'.repeat(86) },
+};
+const index = { packages: [{
+  packageId: identity.packageId, availability: 'available',
+  releases: [{ version: identity.version, availability: 'yanked', releaseDocument: { pathname: 'release.json', byteLength: 1 } }],
+}] };
 
-const identity = { packageId: 'dlc:daoyuan.winter', version: '1.0.0' } as const;
-const snapshot = { descriptor: { contentBaseUrl: 'https://workshop-content.example/' } };
-const document = { entries: {} };
-
-beforeEach(() => {
+beforeAll(() => {
+  loadSnapshot.mockResolvedValue({ descriptor, index });
   vi.stubEnv('DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN', 'https://workshop-content.example');
   vi.stubEnv('DAOYUAN_ENVIRONMENT', 'development');
   vi.stubEnv('DAOYUAN_WORKSHOP_DYMOD_TRUSTED_PUBLIC_KEY_REGISTRY', JSON.stringify({
@@ -45,46 +40,29 @@ beforeEach(() => {
           algorithm: 'Ed25519',
           format: 'raw',
           encoding: 'base64url',
-          value: generateKeyPairSync('ed25519').publicKey.export({ format: 'jwk' }).x!,
+          value: 'A'.repeat(43),
         },
       },
     },
   }));
-  mocks.loadSnapshot.mockReset().mockResolvedValue(snapshot);
-  mocks.loadVerified.mockReset();
-  mocks.assertFresh.mockReset();
 });
 
-afterEach(() => {
+afterAll(() => {
   vi.unstubAllEnvs();
 });
 
-describe('listed ReleaseDocument of the current Registry', () => {
-  it.each(['available', 'yanked'] as const)('reads a verified %s release for frozen review', async (availability) => {
-    mocks.loadVerified.mockReturnValueOnce(Effect.succeed({ release: { availability }, document }));
-
-    await expect(runPromise(readWorkshopReleaseDocument(identity, 'listed'))).resolves.toEqual({ contentBaseUrl: snapshot.descriptor.contentBaseUrl, document });
-    expect(mocks.assertFresh).toHaveBeenCalledWith(snapshot.descriptor, expect.any(Number));
-    expect(mocks.loadVerified).toHaveBeenCalledWith(
-      snapshot,
-      identity.packageId,
-      identity.version,
-      mocks.fetchReleaseDocumentBytes,
-      'listed',
-    );
+describe('ReleaseDocument admission', () => {
+  it('hides a yanked release from authoring but surfaces a read outage for frozen review', async () => {
+    await expect(runPromise(readWorkshopReleaseDocument(identity, 'available'))).resolves.toBeNull();
+    await expect(runPromise(readWorkshopReleaseDocument(identity, 'listed')))
+      .rejects.toMatchObject({ code: 'MATERIALIZED_RELEASE_DOCUMENT_READ_FAILED' });
   });
 
-  it.each(['PACKAGE_NOT_FOUND', 'RELEASE_NOT_FOUND'] as const)('answers %s as no release', async (code) => {
-    mocks.loadVerified.mockReturnValueOnce(Effect.fail(new WorkshopRegistryError(code, 'missing')));
-
-    await expect(runPromise(readWorkshopReleaseDocument(identity, 'listed'))).resolves.toBeNull();
-  });
-
-  it('rejects a stale Registry or a failed document read', async () => {
-    mocks.assertFresh.mockImplementationOnce(() => { throw new Error('stale descriptor'); });
-    await expect(runPromise(readWorkshopReleaseDocument(identity, 'listed'))).rejects.toThrow('stale descriptor');
-
-    mocks.loadVerified.mockReturnValueOnce(Effect.fail(new Error('fetch failed')));
-    await expect(runPromise(readWorkshopReleaseDocument(identity, 'listed'))).rejects.toThrow('fetch failed');
+  it('distinguishes a missing package from an expired snapshot', async () => {
+    await expect(runPromise(readWorkshopReleaseDocument({ ...identity, packageId: 'dlc:daoyuan.other' }, 'listed')))
+      .resolves.toBeNull();
+    loadSnapshot.mockResolvedValueOnce({ descriptor: { ...descriptor, createdAt: new Date(now - 8 * day).toISOString(), expiresAt: descriptor.createdAt }, index });
+    await expect(runPromise(readWorkshopReleaseDocument(identity, 'listed')))
+      .rejects.toMatchObject({ code: 'REGISTRY_SNAPSHOT_EXPIRED' });
   });
 });

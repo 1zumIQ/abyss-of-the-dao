@@ -114,8 +114,12 @@ const readDocument = Effect.fn('workshop.core-originals.read-document')(function
   return document;
 });
 
+// In-flight asset I/O belongs to one validation run or Script Review step.
+export type CoreDocumentReads = Map<SourceContentHash, ReturnType<typeof readDocument>>;
+
 const readOriginal = Effect.fn('workshop.core-originals.read-original')(function* (
   request: WorkshopCoreOriginalRequest,
+  reads?: CoreDocumentReads,
 ) {
   const core = yield* portStep(() => loadPublishedCardCoreSnapshot(request.coreVersion)).pipe(
     Effect.catch((error) => (
@@ -129,7 +133,16 @@ const readOriginal = Effect.fn('workshop.core-originals.read-original')(function
   if (entry === undefined) {
     return { status: 'unavailable', reason: WORKSHOP_CORE_ORIGINAL_READER_REASONS.unknownEntry } as const;
   }
-  const document = yield* readDocument(core.card.coreVersion, core.cardManifestHash);
+  const { cardManifestHash: hash } = core;
+  let load = reads?.get(hash);
+  if (!load) {
+    load = readDocument(core.card.coreVersion, hash);
+    if (reads) {
+      load = yield* Effect.cached(load.pipe(Effect.ensuring(Effect.sync(() => { reads.delete(hash); }))));
+      reads.set(hash, load);
+    }
+  }
+  const document = yield* load;
   const original = Object.hasOwn(document.originals, entry.entryId) ? document.originals[entry.entryId] : undefined;
   if (original === undefined || original.kind !== entry.kind) {
     return yield* Effect.fail(new WorkshopCoreOriginalsDocumentError(
@@ -154,6 +167,7 @@ const readOriginal = Effect.fn('workshop.core-originals.read-original')(function
  */
 export function readWorkshopCoreOriginal(
   request: WorkshopCoreOriginalRequest,
+  reads?: CoreDocumentReads,
 ): Promise<WorkshopCoreOriginal> {
-  return runPromise(readOriginal(request));
+  return runPromise(readOriginal(request, reads));
 }

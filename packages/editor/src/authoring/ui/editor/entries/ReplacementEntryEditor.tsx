@@ -1,4 +1,5 @@
 'use client';
+import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { replacementOwnerVersion } from '@daoyuan/domain/mod-content/manifest';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { Badge } from '@daoyuan/ui/badge';
@@ -55,6 +56,7 @@ import { authoringDataKeys } from '../../data-keys';
 import { presentAuthoringFailureNotice, presentDraftSaveMessage } from '../../failures';
 import {
   useAutosave,
+  useDraftCoordinator,
   useDraftScriptEditingEnabled,
   useDraftSection,
 } from '../../state';
@@ -69,6 +71,8 @@ import { editorEntryForm, entryTypeLabel } from './kinds';
 import type { EditorEntityEntry } from './kinds/behavior';
 import type { WorldbookFieldsHandle } from './kinds/EntryFields';
 import { messages } from './messages';
+
+type ReplacementEdit = Readonly<{ entry: WorkshopDraftReplacementEntry; ownerVersion?: string | undefined }>;
 
 type ReplacementReadModel = WorkshopAuthoringEntryReadModel & Readonly<{ entry: WorkshopDraftReplacementEntry }>;
 
@@ -152,35 +156,28 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
   const declaredRange = relations?.dependencies[target.packageId];
   const baseline = replacementOwnerVersion(owner.versions, declaredRange);
   // A candidate outside the dependency range is editable, but needs a new dependency.
-  const ownerVersion = chosenVersion ?? baseline ?? owner.versions[0] ?? null;
-  const ownerVersionRef = useRef(ownerVersion);
-  ownerVersionRef.current = ownerVersion;
-  const originalRead = useSWR(
-    ownerVersion === null ? null : authoringDataKeys.replacementOriginal(target.packageId, target.entryId, ownerVersion),
-    () => getReplacementOriginal(target, ownerVersion!),
-    { revalidateOnFocus: false, revalidateOnReconnect: false },
-  );
-  const original: WorkshopReplacementOriginalV1 | undefined = originalRead.data?.ownerVersion === ownerVersion
-    ? originalRead.data
-    : undefined;
-
+  const coordinator = useDraftCoordinator();
   const adapter = useMemo(() => ({
+    // The server stores only the entry. Keep the local baseline across a rebase
+    // and compare just the persisted fields when confirming an uncertain save.
+    equal: (a: ReplacementEdit, b: ReplacementEdit) => canonicalJsonEquals(a.entry, b.entry),
     load: () => runPromise(Effect.gen(function* () {
       const loaded = yield* awaitPort(getEntry(draftId, entryId));
-      return { revision: loaded.revision, value: loaded.entry as WorkshopDraftReplacementEntry };
+      const ownerVersion = coordinator.getSectionSnapshot<ReplacementEdit>(sectionId)?.value.ownerVersion;
+      return { revision: loaded.revision, value: { entry: loaded.entry as WorkshopDraftReplacementEntry, ownerVersion } };
     })),
     // The patch is checked against the original the author edited.
-    save: (entry: WorkshopDraftReplacementEntry, expectedRevision: number) => updateEntry({
+    save: ({ entry, ownerVersion }: ReplacementEdit, expectedRevision: number) => updateEntry({
       draftId,
       entryId,
       expectedRevision,
-      ownerVersion: ownerVersionRef.current!,
+      ownerVersion: ownerVersion!,
       entry,
     }),
-  }), [draftId, entryId]);
-  const controller = useDraftSection<WorkshopDraftReplacementEntry>(sectionId, {
+  }), [coordinator, draftId, entryId, sectionId]);
+  const controller = useDraftSection<ReplacementEdit>(sectionId, {
     revision: initial.revision,
-    value: initial.entry,
+    value: { entry: initial.entry },
   }, adapter);
   useAutosave(controller);
   useDraftWebMcpSectionPort({
@@ -191,7 +188,18 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
     editable: false,
     onTargetRemoved: () => onDeleted?.(entryId),
   });
-  const value = controller.snapshot.value;
+  const { value: edit, generation, savedGeneration } = controller.snapshot;
+  const value = edit.entry;
+  const pendingEdit = generation !== savedGeneration;
+  const ownerVersion = (pendingEdit ? edit.ownerVersion : null) ?? chosenVersion ?? baseline ?? owner.versions[0] ?? null;
+  const originalRead = useSWR(
+    ownerVersion === null ? null : authoringDataKeys.replacementOriginal(target.packageId, target.entryId, ownerVersion),
+    () => getReplacementOriginal(target, ownerVersion!),
+    { revalidateOnFocus: false, revalidateOnReconnect: false },
+  );
+  const original: WorkshopReplacementOriginalV1 | undefined = originalRead.data?.ownerVersion === ownerVersion
+    ? originalRead.data
+    : undefined;
   const assetIds = useMemo(() => new Set(assets.map((asset) => asset.assetId)), [assets]);
   const evaluation = useMemo(() => (original
     ? evaluateDraftReplacement({ original, patch: value.patch, assetIds })
@@ -206,9 +214,12 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
   const [dependencyPending, setDependencyPending] = useState(false);
   const [dependencyError, setDependencyError] = useState<unknown>(null);
 
+  function updatePatch(patch: WorkshopDraftReplacementEntry['patch']) {
+    if (original) controller.update({ entry: { ...value, patch }, ownerVersion: original.ownerVersion });
+  }
+
   function change(content: WorkshopEntryPatchJson) {
-    if (!original) return;
-    controller.update({ ...value, patch: draftReplacementPatch(original, content) });
+    if (original) updatePatch(draftReplacementPatch(original, content));
   }
 
   function addOwnerDependency() {
@@ -241,7 +252,6 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
       Effect.gen(function* () {
         yield* awaitPort(deleteEntryNow());
         setDeleteOpen(false);
-        onDeleted?.(entryId);
       }).pipe(Effect.ensuring(Effect.sync(() => {
         setDeleting(false);
       }))),
@@ -327,7 +337,7 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
         <FieldLabel htmlFor={`entry-${entryId}-owner-version`}>{translateCopy('replacemententry.originalVersion')}</FieldLabel>
         <NativeSelect
           id={`entry-${entryId}-owner-version`}
-          disabled={owner.versions.length === 0}
+          disabled={pendingEdit || owner.versions.length === 0}
           value={ownerVersion ?? ''}
           onChange={(event) => setChosenVersion(event.currentTarget.value)}
         >
@@ -360,7 +370,7 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
       {original && evaluation && !evaluation.ok ? (
         <Notice
           action={editable ? (
-            <Button type="button" size="sm" variant="outline" onClick={() => controller.update({ ...value, patch: [] })}>
+            <Button type="button" size="sm" variant="outline" onClick={() => updatePatch([])}>
               {translateCopy('replacemententry.recreate')}
             </Button>
           ) : undefined}

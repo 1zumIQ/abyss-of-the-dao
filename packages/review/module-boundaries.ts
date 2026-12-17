@@ -35,11 +35,6 @@ export default {
       entryFile: `${root}/testing/messages.ts`,
       importPath: '@daoyuan/review/testing/messages',
     },
-    {
-      id: 'review.test.replacement-originals',
-      entryFile: `${root}/testing/replacement-originals.ts`,
-      importPath: '@daoyuan/review/testing/replacement-originals',
-    },
   ],
   privateAreas: [
     // Per-kind entry labels, detail views and modals.

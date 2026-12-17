@@ -767,7 +767,6 @@ function metricsWithMemory(
 }
 
 type SolverAttempt = Readonly<{
-  wire: LocalPreviewSolverInputV1;
   output: LocalPreviewSolverOutputV1;
   graphReasons?: readonly LocalPreviewResolutionReasonV1[];
   resolved?: ReturnType<typeof resolvedPackagesAndGraph>;
@@ -845,13 +844,11 @@ async function solveWithAcyclicLoadOrder(
 }>> {
   let metrics: LocalPreviewSolverMetricsV1 | null = null;
 
-  const run = async (
-    wire: LocalPreviewSolverInputV1,
-    exclusions: ReadonlySet<string>,
-  ): Promise<SolverAttempt> => {
+  const { wire } = compiled;
+  const run = async (exclusions: ReadonlySet<string>) => {
     const stop = (
       reason: 'cancelled' | 'deadline-exceeded' | 'resource-exhausted',
-    ): SolverAttempt => {
+    ) => {
       const output: LocalPreviewSolverOutputV1 = Object.freeze({
         schemaVersion: LocalPreviewSolverWireSchemaVersion,
         status: 'incomplete',
@@ -888,48 +885,40 @@ async function solveWithAcyclicLoadOrder(
     return Object.freeze({ wire: boundedWire, output });
   };
 
-  const attempt = async (wire: LocalPreviewSolverInputV1): Promise<SolverAttempt> => {
-    const pending: string[][] = [[]];
-    const visited = new Set<string>();
-    let lastUnsatisfiable: SolverAttempt | null = null;
-    let graphReasons: readonly LocalPreviewResolutionReasonV1[] | undefined;
-    while (pending.length > 0) {
-      const branchExclusions = pending.pop()!;
-      const candidate = await run(wire, new Set(branchExclusions));
-      if (candidate.output.status === 'unsatisfiable') {
-        lastUnsatisfiable = candidate;
-        continue;
-      }
-      if (candidate.output.status !== 'resolved') return candidate;
-      const resolved = resolvedPackagesAndGraph(compiled, candidate.wire, candidate.output.selections);
-      // Cycle exclusions only guide this search. Later component preferences
-      // must retain the original candidates, since a different valid branch
-      // can satisfy a preference that this assignment cannot.
-      if (resolved.valid) return { wire, output: candidate.output, resolved };
-      graphReasons ??= resolved.graphReasons;
-      const cycle = resolved.graphReasons.find(reason => reason.kind === 'dependency-cycle');
-      if (!cycle) throw new ResolverAdapterInputError('Selected graph has no valid load order');
-
-      // Every acyclic alternative must change at least one selected version in
-      // this cycle. Each exclusion belongs to its own branch, so rejecting one
-      // release here cannot hide a solution that instead changes its dependency.
-      // All branches use run(), sharing the original time/iteration/cancel budget.
-      for (const nodeId of [...cycle.nodeIds].reverse()) {
-        const versionId = resolved.selected.get(nodeId)!.versionId;
-        const exclusions = [...branchExclusions, `${nodeId}\u0000${versionId}`].sort(compareBinaryText);
-        const key = JSON.stringify(exclusions);
-        if (visited.has(key)) continue;
-        visited.add(key);
-        // Materialize only the next branch, after checking its remaining budget.
-        pending.push(exclusions);
-      }
+  const pending: string[][] = [[]];
+  const visited = new Set<string>();
+  let lastUnsatisfiable: LocalPreviewSolverOutputV1 | null = null;
+  let graphReasons: readonly LocalPreviewResolutionReasonV1[] | undefined;
+  while (pending.length > 0) {
+    const branchExclusions = pending.pop()!;
+    const { wire: candidateWire, output } = await run(new Set(branchExclusions));
+    if (output.status === 'unsatisfiable') {
+      lastUnsatisfiable = output;
+      continue;
     }
-    if (!lastUnsatisfiable) throw new ResolverAdapterInputError('Cycle alternatives did not terminate');
-    return { ...lastUnsatisfiable, ...(graphReasons === undefined ? {} : { graphReasons }) };
-  };
+    if (output.status !== 'resolved') return { attempt: { output }, metrics };
+    const resolved = resolvedPackagesAndGraph(compiled, candidateWire, output.selections);
+    if (resolved.valid) return { attempt: { output, resolved }, metrics };
+    graphReasons ??= resolved.graphReasons;
+    const cycle = resolved.graphReasons.find(reason => reason.kind === 'dependency-cycle');
+    if (!cycle) throw new ResolverAdapterInputError('Selected graph has no valid load order');
 
-  const selectedAttempt = await attempt(compiled.wire);
-  return Object.freeze({ attempt: selectedAttempt, metrics });
+    // Every acyclic alternative must change at least one selected version in
+    // this cycle. Each exclusion belongs to its own branch, so rejecting one
+    // release here cannot hide a solution that instead changes its dependency.
+    // All branches use run(), sharing the original time/iteration/cancel budget.
+    for (const nodeId of [...cycle.nodeIds].reverse()) {
+      const versionId = resolved.selected.get(nodeId)!.versionId;
+      const exclusions = [...branchExclusions, `${nodeId}\u0000${versionId}`].sort(compareBinaryText);
+      const key = JSON.stringify(exclusions);
+      if (visited.has(key)) continue;
+      visited.add(key);
+      // Materialize only the next branch, after checking its remaining budget.
+      pending.push(exclusions);
+    }
+  }
+  if (!lastUnsatisfiable) throw new ResolverAdapterInputError('Cycle alternatives did not terminate');
+  return { attempt: { output: lastUnsatisfiable, ...(graphReasons === undefined ? {} : { graphReasons }) }, metrics };
 }
 
 function incompleteResult(
