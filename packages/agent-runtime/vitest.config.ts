@@ -15,5 +15,5 @@ export default defineDaoyuanVitestConfig({
     include: ['src/**/*.test.ts'],
   },
 }, {
-  probes: ['src/prompt-deadline.workerd.test.ts', 'src/think-submission.workerd.test.ts'],
+  probes: ['src/model-access.workerd.test.ts', 'src/prompt-deadline.workerd.test.ts', 'src/think-submission.workerd.test.ts'],
 });

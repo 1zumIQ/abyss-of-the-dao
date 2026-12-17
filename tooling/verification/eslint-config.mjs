@@ -155,6 +155,25 @@ export default [
     },
   },
   {
+    // A Workers RPC method forwards property access to the remote receiver.
+    // Keep this convention local to adapters that handle RPC bindings.
+    files: [
+      'apps/*/src/platform/providers/cloudflare/**/*.ts',
+      'apps/*/src/app/cloudflare-worker.ts',
+      'packages/agent-runtime/src/**/*.ts',
+    ],
+    ignores: hostAccessExemptions,
+    rules: {
+      'no-restricted-syntax': ['error', cryptoSubtleRestriction, ...tavernHostRestrictions, {
+        selector: [
+          'CallExpression > MemberExpression.callee[computed=false][property.name=/^(call|apply|bind)$/]:not([object.name="Reflect"])',
+          'CallExpression > MemberExpression.callee[computed=true][property.value=/^(call|apply|bind)$/]:not([object.name="Reflect"])',
+        ].join(', '),
+        message: 'Invoke Workers RPC methods directly or use Reflect.apply. Method helpers are dispatched remotely.',
+      }],
+    },
+  },
+  {
     // The disk-file runner requests types only for files a residual typed rule needs them for.
     files: typeCheckedFiles,
     languageOptions: {

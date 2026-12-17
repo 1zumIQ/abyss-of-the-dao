@@ -129,7 +129,7 @@ function renderCreator(draft?: OpeningDraft, presets = directory, hostOverrides:
     host: {
       target: null, initialDraft: draft ? { values: draft, step: 0, pending: null } : null, initialError: null, initialSaveError: null,
       cancel: vi.fn(() => false), saveDraft: vi.fn(), pending: () => null, subscribe: () => () => undefined, maintainCompletedOpening: async () => {}, legacyPresets: () => ({ presets: [], warning: null }),
-      inspectRecoveryAction: async () => 'continue',
+      inspectRecoveryAction: async () => 'continue', savedPending: () => false,
       ...hostOverrides,
     },
     directoryClient: {
@@ -263,6 +263,36 @@ describe('character creator opening recovery', () => {
       notify({ type: 'pending-changed' });
     } };
   }
+
+  it('names a verified opening awaiting cleanup as saved, through a draft conflict', async () => {
+    const values = createOpeningDraft(); values.protagonist.name = 'Lin';
+    values.opening = { kind: 'fixed', text: 'The gate opens.' };
+    const record = openingPendingSchema.parse({ ...openingFixture.data.pending, layout: 'two-message', values, firstText: 'The gate opens.', setupText: 'Lin' });
+    let pending: typeof record | null = null;
+    let saved = false;
+    let notify!: Parameters<CharacterCreatorHost['subscribe']>[0];
+    const cleanupKey = 'Opening saved. This browser kept its local recovery record. Clean it up below, then refresh the chat.' as const;
+    const view = renderCreator(values, directory, {
+      target: record.target, pending: () => pending, savedPending: () => saved,
+      subscribe: (listener) => { notify = listener; return () => undefined; },
+      start: async () => {
+        // The server copy is verified; deleting the checkpoint failed.
+        pending = record; saved = true;
+        notify({ type: 'pending-changed' });
+        notify({ type: 'progress', message: { key: cleanupKey } });
+      },
+    });
+    await clickAndRender(view.getAllByRole('button', { name: ccText('Start game') })[0]!);
+    const banner = within(await view.findByRole('region', { name: ccText('The opening was saved') }));
+    expect(view.queryByRole('region', { name: ccText('The previous opening is incomplete') })).toBeNull();
+    expect(banner.getByRole('button', { name: ccText('Clean up the recovery record') })).toBeTruthy();
+    expect(view.getByText(ccText(cleanupKey))).toBeTruthy();
+    // A newer draft elsewhere still requires a reload, and the save stays named.
+    notify({ type: 'storage-conflict', message: { key: 'Another window changed this draft. Your edits are preserved. Reload to continue.' } });
+    await nextTick();
+    expect(view.getByRole('region', { name: ccText('The opening was saved') })).toBeTruthy();
+    expect(banner.getByRole('button', { name: ccText('Clean up the recovery record') }).hasAttribute('disabled')).toBe(true);
+  });
 
   it('shows progress and lets the user stop regeneration inside the recovery banner', async () => {
     const { view, banner, notify, cancel } = renderRecovery();
