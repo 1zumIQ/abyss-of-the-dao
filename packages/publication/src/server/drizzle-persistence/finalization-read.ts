@@ -1,4 +1,5 @@
 import 'server-only';
+import { safeCanonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 
 import {
   and,
@@ -44,10 +45,8 @@ import type {
 } from '../persistence';
 import { decodeBuildEnvelope } from './artifact-build';
 import {
-  canonicalEqual,
   exactFence,
   failure,
-  iso,
   lockAttempt,
   lockPublicationState,
   mapObject,
@@ -256,7 +255,7 @@ export const lockCurrentEligibility = Effect.fn('publication.lock-current-eligib
     true,
   );
   if (!packageFacts.ok) return packageFacts;
-  if (!canonicalEqual(
+  if (!safeCanonicalJsonEquals(
     packageFacts.value.relationPackageRecords,
     read.relationPackageRecords,
   )) return failure('data_integrity');
@@ -587,7 +586,7 @@ export const lockFinalization = Effect.fn('publication.lock-finalization')(funct
     false,
   );
   if (!packageFacts.ok) return packageFacts;
-  if (!canonicalEqual(
+  if (!safeCanonicalJsonEquals(
     packageFacts.value.relationPackageRecords,
     read.relationPackageRecords,
   )) return failure('data_integrity');
@@ -608,7 +607,7 @@ export const lockFinalization = Effect.fn('publication.lock-finalization')(funct
     fence.releasePublicationId,
   )).for('update'));
   if (existingRelease) {
-    return success(Object.freeze({ publishedAt: iso(existingRelease.publishedAt) }));
+    return success(Object.freeze({ publishedAt: existingRelease.publishedAt.toISOString() }));
   }
   if (packageFacts.value.sourcePackage.deletedAt !== null) {
     return failure('state_conflict');

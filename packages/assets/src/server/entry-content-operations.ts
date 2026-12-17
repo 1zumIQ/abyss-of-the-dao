@@ -1,5 +1,7 @@
 import 'server-only';
 
+import type { WorkshopTransactionRunner } from '@daoyuan/database/workshop/contract';
+
 import * as Effect from 'effect/Effect';
 
 import { markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
@@ -26,7 +28,6 @@ import {
   type WorkshopEntryResourceKind,
   type WorkshopEntryResourceMetadata,
 } from '@daoyuan/domain/entry-content/resource';
-import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import {
   buildPrivateEntryContentBlobPathname,
   type WorkshopBlobStorePort,
@@ -48,10 +49,8 @@ import {
   deferCommittedCleanupOutbox,
   imagePersistenceStep,
   runCommittedImageMutation,
-  type WorkshopCleanupOutboxDeferrer,
-  type WorkshopImageClock,
+  type AssetRequestOptions,
   type WorkshopImageIdGenerator,
-  type WorkshopImageTransactionRunner,
 } from './operation-primitives';
 import type {
   AttachEntryContentRecord,
@@ -109,26 +108,22 @@ export type WorkshopEntryContentOperations = Readonly<{
   ) => Promise<AttachedEntryContentV1>;
 }>;
 
-type CreateWorkshopEntryContentOperationsOptions<Transaction> = Readonly<{
+type CreateWorkshopEntryContentOperationsOptions<Transaction> = AssetRequestOptions<Transaction> & Readonly<{
   persistence: WorkshopEntryContentPersistence<Transaction>;
   /** Editor applies the ready upload in the mutation actor's transaction. */
   applyPreparedContent: (
     transaction: Transaction,
     record: AttachEntryContentRecord,
   ) => Promise<WorkshopImagePersistenceResult<PersistedAttachedEntryContent>>;
-  requestIdentity: WorkshopRequestIdentity<Transaction>;
   blobPlatform: Readonly<{
     environment: 'preview' | 'production';
     privateStore: WorkshopBlobStorePort<'private'>;
   }>;
-  runTransaction: WorkshopImageTransactionRunner<Transaction>;
+  runTransaction: WorkshopTransactionRunner<Transaction>;
   prepareEntryContent: WorkshopEntryContentPreparer;
   /** The Editor script availability; script resources are refused while it is closed. */
   isScriptAuthoringEnabled: () => Promise<boolean>;
-  deferCleanupOutbox?: WorkshopCleanupOutboxDeferrer;
-  generateId?: WorkshopImageIdGenerator;
   generateRegexId?: WorkshopImageIdGenerator;
-  now?: WorkshopImageClock;
   /** Runs each operation and its upload deadline; tests pass a runner with a virtual clock. */
   runner?: EffectRunner;
 }>;

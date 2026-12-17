@@ -13,6 +13,7 @@ import type {
 import type {
   ConsumerReleaseAssetPageV1,
   ConsumerReleaseContentV1,
+  ConsumerReleaseContentViewV1,
   ConsumerReleaseEntryDetailPageV1,
   ConsumerReleaseEntryPageV1,
   ConsumerReleaseReadmePageV1,
@@ -101,14 +102,6 @@ export type WorkshopConsumerRegistryClient = Readonly<{
   ): Promise<WorkshopConsumerRegistryQueryResultV1>;
 }>;
 
-export type WorkshopConsumerReleaseContentViewV1 =
-  | Readonly<{ kind: 'entries'; offset: number }>
-  | Readonly<{ kind: 'assets'; offset: number }>
-  | Readonly<{ kind: 'styles'; offset: number }>
-  | Readonly<{ kind: 'readme'; offset: number }>
-  | Readonly<{ kind: 'entry-detail'; entryId: string; offset: number; collection?: 'opening-presets' }>
-  | Readonly<{ kind: 'style-detail'; path: string; offset: number }>;
-
 export type WorkshopConsumerReleaseContentViewResultV1 =
   | Readonly<{ kind: 'entries'; projection: ConsumerReleaseEntryPageV1 }>
   | Readonly<{ kind: 'assets'; projection: ConsumerReleaseAssetPageV1 }>
@@ -160,7 +153,7 @@ export class WorkshopConsumerReleaseContentError extends Error {
       pendingDocumentCount?: number;
       pendingBytes?: number;
       deadlineMs?: number;
-      viewKind?: WorkshopConsumerReleaseContentViewV1['kind'];
+      viewKind?: ConsumerReleaseContentViewV1['kind'];
       offset?: number;
     }>,
   ) {
@@ -188,7 +181,7 @@ export type WorkshopConsumerReleaseContentClient = Readonly<{
   query(
     packageId: string,
     version: string,
-    view: WorkshopConsumerReleaseContentViewV1,
+    view: ConsumerReleaseContentViewV1,
     options?: WorkshopConsumerReleaseContentRequestOptions,
   ): Promise<WorkshopConsumerReleaseContentViewResultV1>;
 }>;

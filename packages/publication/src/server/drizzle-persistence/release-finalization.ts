@@ -1,4 +1,5 @@
 import 'server-only';
+import { safeCanonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { DAOYUAN_CORE_ID } from '@daoyuan/domain/card-manifest';
 
 import {
@@ -69,10 +70,8 @@ import type {
 import { projectPackageRelease } from '../release-projector';
 
 import {
-  canonicalEqual,
   exactFence,
   failure,
-  iso,
   lockAttempt,
   lockPublicationState,
   mapObject,
@@ -222,14 +221,14 @@ function sameReleaseReplay(
     && row.version === lineage.version
     && row.displayName === content.package.displayName
     && row.summary === content.summary
-    && canonicalEqual(persistedTags.data, content.tags)
+    && safeCanonicalJsonEquals(persistedTags.data, content.tags)
     && row.baseReleaseId === lineage.baseReleaseId
     && row.environment === release.environment
     && row.buildPlanHash === publication.inputHash
     && row.buildHash === build.hash
     && row.buildProfileHash === build.data.buildProfileHash
     && row.authoringSnapshotHash === release.authoringSnapshotHash
-    && canonicalEqual(
+    && safeCanonicalJsonEquals(
       row.manifestEnvelope,
       buildWire.data.data.signedManifest.manifest,
     )
@@ -247,7 +246,7 @@ function sameReleaseReplay(
     && row.artifactSha256 === release.artifact.sha256
     && row.artifactByteLength === release.artifact.byteLength
     && row.artifactContentType === release.artifact.contentType
-    && iso(row.publishedAt) === release.publishedAt;
+    && row.publishedAt.toISOString() === release.publishedAt;
 }
 
 const sameReleaseProjectionReplay = Effect.fn('publication.same-release-projection-replay')(function* (
@@ -268,9 +267,9 @@ const sameReleaseProjectionReplay = Effect.fn('publication.same-release-projecti
     !authoringSnapshot
     || authoringSnapshot.sourceSubmissionId !== release.sourceLineage.submissionId
     || authoringSnapshot.sourceContentHash !== release.sourceLineage.contentHash
-    || !canonicalEqual(authoringSnapshot.snapshotEnvelope, release.authoringSnapshot)
+    || !safeCanonicalJsonEquals(authoringSnapshot.snapshotEnvelope, release.authoringSnapshot)
     || authoringSnapshot.snapshotHash !== release.authoringSnapshotHash
-    || iso(authoringSnapshot.createdAt) !== release.publishedAt
+    || authoringSnapshot.createdAt.toISOString() !== release.publishedAt
   ) return false;
 
   const relationRows = yield* awaitPort(transaction.select().from(
@@ -301,7 +300,7 @@ const sameReleaseProjectionReplay = Effect.fn('publication.same-release-projecti
     const rightKey = `${right.relationKind}\0${right.targetId}`;
     return leftKey < rightKey ? -1 : leftKey > rightKey ? 1 : 0;
   });
-  if (!canonicalEqual(persistedRelations, expectedRelations)) return false;
+  if (!safeCanonicalJsonEquals(persistedRelations, expectedRelations)) return false;
 
   const entryRows = yield* awaitPort(transaction.select().from(
     workshopPackageReleaseEntries,
@@ -316,7 +315,7 @@ const sameReleaseProjectionReplay = Effect.fn('publication.same-release-projecti
   const expectedEntries = [...release.entries].sort((left, right) => (
     left.entryId < right.entryId ? -1 : left.entryId > right.entryId ? 1 : 0
   ));
-  if (!canonicalEqual(persistedEntries, expectedEntries)) return false;
+  if (!safeCanonicalJsonEquals(persistedEntries, expectedEntries)) return false;
 
   yield* awaitPort(transaction.select({
     assetId: workshopPackageReleaseAssets.assetId,
@@ -357,7 +356,7 @@ const sameReleaseProjectionReplay = Effect.fn('publication.same-release-projecti
   const expectedAssets = [...release.assets].sort((left, right) => (
     left.assetId < right.assetId ? -1 : left.assetId > right.assetId ? 1 : 0
   )).map(({ contentType: _contentType, ...asset }) => asset);
-  return canonicalEqual(persistedAssets, expectedAssets);
+  return safeCanonicalJsonEquals(persistedAssets, expectedAssets);
 });
 
 function sameVerifiedReleaseObjectInventory(

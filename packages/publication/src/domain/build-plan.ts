@@ -218,6 +218,11 @@ export const publicationBuildPlanCodec = createVersionedEnvelopeCodec({
   migrate: (persisted) => persisted.data,
 });
 export type FrozenPublicationPlan = z.infer<typeof frozenPublicationPlanDataSchemaV4>;
+/** The public configuration selected at approval, before the active signing key is frozen. */
+export type PublicationPlanSelection = Readonly<Pick<FrozenPublicationPlan,
+  'environment' | 'trustDomain' | 'publicStoreIdentity' | 'publicOrigin' | 'buildProfile'
+> & { activeKeyId: FrozenPublicationPlan['keyId'] }>;
+
 export type PublicationBuildProfile = z.infer<typeof publicationBuildProfileSchemaV4>;
 export type PublicationSourceLineageV1 = z.infer<
   typeof publicationSourceLineageSchemaV1

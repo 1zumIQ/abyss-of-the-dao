@@ -394,13 +394,10 @@ describe('Workshop R2 Blob adapter', () => {
       maximumSizeInBytes: 2,
     };
 
-    await expect(pointer.createIfAbsent(input)).resolves.toEqual({
-      status: 'conflict',
-    });
-    await expect(pointer.compareAndSwap({
-      ...input,
-      expectedEtag: '"etag-v1"',
-    })).resolves.toMatchObject({ status: 'swapped' });
+    // A caller can reuse a swap object. Its etag must never turn a create into an overwrite.
+    const swap = { ...input, expectedEtag: '"etag-v1"' };
+    await expect(pointer.createIfAbsent(swap)).resolves.toEqual({ status: 'conflict' });
+    await expect(pointer.compareAndSwap(swap)).resolves.toMatchObject({ status: 'swapped' });
 
     expect(put.mock.calls[0]?.[2]).toMatchObject({
       onlyIf: { etagDoesNotMatch: '*' },

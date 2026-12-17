@@ -343,8 +343,21 @@ const projectedReleaseContentSchema = consumerReleaseContentSchemaV1.extend({ re
 
 const consumerPageOffsetSchemaV1 = z.number().int().nonnegative().safe();
 /** Client-session request schemas, re-exported across the content-domain boundary. */
-export const consumerReleaseEntryIdSchemaV1 = entryIdSchema;
-export const consumerReleaseStylePathSchemaV1 = draftStylePathSchemaV1;
+export const consumerReleaseContentViewSchemaV1 = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('entries'), offset: consumerPageOffsetSchemaV1.max(RELEASE_DOCUMENT_MAX_ENTRIES) }),
+  z.object({ kind: z.literal('assets'), offset: consumerPageOffsetSchemaV1.max(MAX_PUBLIC_RELEASE_ASSET_ITEMS) }),
+  z.object({ kind: z.literal('styles'), offset: consumerPageOffsetSchemaV1 }),
+  z.object({ kind: z.literal('readme'), offset: consumerPageOffsetSchemaV1 }),
+  z.object({
+    kind: z.literal('entry-detail'),
+    collection: z.literal('opening-presets').optional(),
+    entryId: entryIdSchema,
+    offset: consumerPageOffsetSchemaV1,
+  }),
+  z.object({ kind: z.literal('style-detail'), path: draftStylePathSchemaV1, offset: consumerPageOffsetSchemaV1 }),
+]);
+export type ConsumerReleaseContentViewV1 = Readonly<z.output<typeof consumerReleaseContentViewSchemaV1>>;
+
 const consumerTextPageSchemaV1 = z.object({
   offset: consumerPageOffsetSchemaV1,
   source: normalizedTextSchema,
@@ -384,90 +397,49 @@ const consumerTextPageSchemaV1 = z.object({
   }
 });
 
-function addConsumerPageBoundsIssues(
-  input: Readonly<{
-    offset: number;
-    visibleCount: number;
-    totalCount: number;
-    nextOffset: number | null;
-    pageLimit: number;
-  }>,
-  context: z.RefinementCtx,
-): void {
-  const expectedVisible = Math.min(
-    input.pageLimit,
-    Math.max(0, input.totalCount - input.offset),
-  );
-  const expectedNext = input.offset + expectedVisible < input.totalCount
-    ? input.offset + expectedVisible
-    : null;
-  if (
-    input.offset > input.totalCount
-    || input.visibleCount !== expectedVisible
-    || input.nextOffset !== expectedNext
-  ) {
-    context.addIssue({
-      code: 'custom',
-      path: ['nextOffset'],
-      message: 'Consumer release page bounds are inconsistent',
-    });
-  }
+function inventoryPageSchema<Item extends z.ZodType>(
+  items: z.ZodArray<Item>,
+  limit: number,
+  totalCount = z.number().int().nonnegative().safe(),
+) {
+  return z.object({
+    packageId: packageIdSchemaV1,
+    version: packageVersionSchema,
+    offset: consumerPageOffsetSchemaV1,
+    items: items.max(limit),
+    totalCount,
+    nextOffset: consumerPageOffsetSchemaV1.nullable(),
+  }).superRefine((page, context) => {
+    const expectedEnd = Math.min(page.offset + limit, page.totalCount);
+    const expectedNext = expectedEnd < page.totalCount ? expectedEnd : null;
+    if (page.offset > page.totalCount || page.items.length !== expectedEnd - page.offset || page.nextOffset !== expectedNext) {
+      context.addIssue({
+        code: 'custom',
+        path: ['nextOffset'],
+        message: 'Consumer release page bounds are inconsistent',
+      });
+    }
+  });
 }
 
-const consumerReleaseEntryPageSchemaV1 = z.object({
-  packageId: packageIdSchemaV1,
-  version: packageVersionSchema,
-  offset: consumerPageOffsetSchemaV1,
-  items: z.array(consumerReleaseEntryItemSchemaV1)
-    .max(CONSUMER_RELEASE_ENTRY_PAGE_ITEMS)
-    .superRefine((items, context) => addReleaseEntryOrderIssues(
-      items,
-      false,
-      'Consumer release entry page must preserve release order',
-      context,
-    )),
-  totalCount: z.number().int().nonnegative().max(RELEASE_DOCUMENT_MAX_ENTRIES).safe(),
-  nextOffset: consumerPageOffsetSchemaV1.nullable(),
-}).superRefine((page, context) => addConsumerPageBoundsIssues({
-  offset: page.offset,
-  visibleCount: page.items.length,
-  totalCount: page.totalCount,
-  nextOffset: page.nextOffset,
-  pageLimit: CONSUMER_RELEASE_ENTRY_PAGE_ITEMS,
-}, context));
+const consumerReleaseEntryPageSchemaV1 = inventoryPageSchema(
+  z.array(consumerReleaseEntryItemSchemaV1).superRefine((items, context) => addReleaseEntryOrderIssues(
+    items, false, 'Consumer release entry page must preserve release order', context,
+  )),
+  CONSUMER_RELEASE_ENTRY_PAGE_ITEMS,
+  z.number().int().nonnegative().max(RELEASE_DOCUMENT_MAX_ENTRIES).safe(),
+);
 
-const consumerReleaseAssetPageSchemaV1 = z.object({
-  packageId: packageIdSchemaV1,
-  version: packageVersionSchema,
-  offset: consumerPageOffsetSchemaV1,
-  items: consumerReleaseAssetsSchemaV1.shape.items
-    .max(CONSUMER_RELEASE_ASSET_PAGE_ITEMS),
-  totalCount: z.number().int().nonnegative().max(MAX_PUBLIC_RELEASE_ASSET_ITEMS).safe(),
-  nextOffset: consumerPageOffsetSchemaV1.nullable(),
-}).superRefine((page, context) => addConsumerPageBoundsIssues({
-  offset: page.offset,
-  visibleCount: page.items.length,
-  totalCount: page.totalCount,
-  nextOffset: page.nextOffset,
-  pageLimit: CONSUMER_RELEASE_ASSET_PAGE_ITEMS,
-}, context));
+const consumerReleaseAssetPageSchemaV1 = inventoryPageSchema(
+  consumerReleaseAssetsSchemaV1.shape.items,
+  CONSUMER_RELEASE_ASSET_PAGE_ITEMS,
+  z.number().int().nonnegative().max(MAX_PUBLIC_RELEASE_ASSET_ITEMS).safe(),
+);
 
-export const consumerReleaseStylePageSchemaV1 = z.object({
-  packageId: packageIdSchemaV1,
-  version: packageVersionSchema,
-  offset: consumerPageOffsetSchemaV1,
-  items: z.array(consumerReleaseStyleItemSchemaV1)
-    .max(CONSUMER_RELEASE_STYLE_PAGE_ITEMS)
-    .superRefine(addReleaseStylePageIssues),
-  totalCount: z.number().int().nonnegative().safe(),
-  nextOffset: consumerPageOffsetSchemaV1.nullable(),
-}).superRefine((page, context) => addConsumerPageBoundsIssues({
-  offset: page.offset,
-  visibleCount: page.items.length,
-  totalCount: page.totalCount,
-  nextOffset: page.nextOffset,
-  pageLimit: CONSUMER_RELEASE_STYLE_PAGE_ITEMS,
-}, context)).superRefine((page, context) => {
+export const consumerReleaseStylePageSchemaV1 = inventoryPageSchema(
+  z.array(consumerReleaseStyleItemSchemaV1).superRefine(addReleaseStylePageIssues),
+  CONSUMER_RELEASE_STYLE_PAGE_ITEMS,
+).superRefine((page, context) => {
   addReleaseStyleStartOrdinalIssue(page.items, page.offset, context);
 });
 
@@ -714,6 +686,16 @@ function projectTextPage(source: string, offset: number, knownByteLength?: numbe
   } as const;
 }
 
+function inventoryPage<Item>(
+  packageId: string,
+  version: string,
+  offset: number,
+  { items, totalCount }: Readonly<{ items: readonly Item[]; totalCount: number }>,
+) {
+  const end = offset + items.length;
+  return { packageId, version, offset, items, totalCount, nextOffset: end < totalCount ? end : null };
+}
+
 /** Projects one bounded inventory page from an already verified document. */
 export function projectConsumerReleaseEntryPage(
   packageId: string,
@@ -721,17 +703,9 @@ export function projectConsumerReleaseEntryPage(
   document: ReleaseDocumentWire,
   offset: number,
 ): ConsumerReleaseEntryPageV1 {
-  const { items, totalCount } = projectConsumerEntries(document, offset);
-  return consumerReleaseEntryPageSchemaV1.parse({
-    packageId,
-    version,
-    offset,
-    items,
-    totalCount,
-    nextOffset: offset + items.length < totalCount
-      ? offset + items.length
-      : null,
-  });
+  return consumerReleaseEntryPageSchemaV1.parse(
+    inventoryPage(packageId, version, offset, projectConsumerEntries(document, offset)),
+  );
 }
 
 /** Projects one bounded asset page with its immutable content URL. */
@@ -743,16 +717,9 @@ export function projectConsumerReleaseAssetPage(
 ): ConsumerReleaseAssetPageV1 {
   requirePageOffset(offset, assets.length);
   const items = assets.slice(offset, offset + CONSUMER_RELEASE_ASSET_PAGE_ITEMS);
-  return consumerReleaseAssetPageSchemaV1.parse({
-    packageId,
-    version,
-    offset,
-    items,
-    totalCount: assets.length,
-    nextOffset: offset + items.length < assets.length
-      ? offset + items.length
-      : null,
-  });
+  return consumerReleaseAssetPageSchemaV1.parse(inventoryPage(packageId, version, offset, {
+    items, totalCount: assets.length,
+  }));
 }
 
 /** Projects one bounded CSS inventory page in exact styleOrder. */
@@ -762,17 +729,9 @@ export function projectConsumerReleaseStylePage(
   document: ReleaseDocumentWire,
   offset: number,
 ): ConsumerReleaseStylePageV1 {
-  const { items, totalCount } = projectReleaseStyles(document, offset);
-  return consumerReleaseStylePageSchemaV1.parse({
-    packageId,
-    version,
-    offset,
-    items,
-    totalCount,
-    nextOffset: offset + items.length < totalCount
-      ? offset + items.length
-      : null,
-  });
+  return consumerReleaseStylePageSchemaV1.parse(
+    inventoryPage(packageId, version, offset, projectReleaseStyles(document, offset)),
+  );
 }
 
 /** README continuation is raw Markdown text and is rendered as inert text. */

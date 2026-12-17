@@ -2,6 +2,8 @@ import 'server-only';
 
 import { and, asc, eq, inArray } from 'drizzle-orm';
 
+import type { RegistryReleaseDocumentCleanup } from '@daoyuan/publication/server/drizzle-package-cleanup-handoff';
+import { publicStoreIdentityForEnvironment } from '@daoyuan/publication/domain/shared';
 import { blobCleanupObjectUrlV1 } from '@daoyuan/publication/domain';
 import {
   decodePersistedPublicationBuildPlan,
@@ -19,43 +21,13 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
-type RegistryReleaseDocumentCleanupObject = Readonly<{
-  objectId: string;
-  releasePublicationId: string;
-  status: 'planned' | 'written' | 'verified';
-  environment: 'preview' | 'production';
-  storeIdentity: 'workshop-blob-public' | 'workshop-preview-blob-public';
-  packageRecordId: string;
-  packageId: string;
-  version: string;
-  publicOrigin: string;
-  pathname: string;
-  destination: Readonly<{
-    url: string;
-    downloadUrl: string;
-    etag: string;
-  }> | null;
-  sha256: string;
-  byteLength: number;
-}>;
-
 type LockedRegistryCleanupHandoff =
   | Readonly<{ disposition: 'none' | 'in_progress' | 'published' }>
-  | Readonly<{
+  | RegistryReleaseDocumentCleanup & Readonly<{
       disposition: 'cleanup';
       requestIds: readonly string[];
       snapshotIds: readonly string[];
-      releaseDocumentObjectIds: readonly string[];
-      objects: readonly RegistryReleaseDocumentCleanupObject[];
-      environment: 'preview' | 'production';
-      storeIdentity: 'workshop-blob-public' | 'workshop-preview-blob-public';
     }>;
-
-function publicStoreIdentity(environment: 'preview' | 'production') {
-  return environment === 'production'
-    ? 'workshop-blob-public' as const
-    : 'workshop-preview-blob-public' as const;
-}
 
 function releaseDocumentDestination(
   publicOrigin: string,
@@ -198,7 +170,7 @@ export function lockRegistryCleanupHandoff(
         || object.kind !== 'release_document'
         || object.environment !== environment
         || object.environment !== object.trustDomain
-        || object.storeIdentity !== publicStoreIdentity(object.environment)
+        || object.storeIdentity !== publicStoreIdentityForEnvironment(object.environment)
         || object.canonicalSha256 !== object.representationSha256
         || object.canonicalByteLength !== object.representationByteLength
         || object.mediaType !== 'application/json'
@@ -208,7 +180,7 @@ export function lockRegistryCleanupHandoff(
       throw new Error('Registry ReleaseDocument cleanup identity is inconsistent');
     }
 
-    const storeIdentity = publicStoreIdentity(environment);
+    const storeIdentity = publicStoreIdentityForEnvironment(environment);
     const cleanupObjects = objects.map((object) => {
       const plan = decodePersistedPublicationBuildPlan(
         object.publicationInputEnvelope,
@@ -238,9 +210,6 @@ export function lockRegistryCleanupHandoff(
         objectId: object.objectId,
         releasePublicationId: object.releasePublicationId!,
         status: object.status,
-        environment: object.environment,
-        storeIdentity,
-        packageRecordId: object.packageRecordId,
         packageId: object.packageId,
         version: object.version,
         publicOrigin: plan.publicOrigin,
@@ -255,7 +224,6 @@ export function lockRegistryCleanupHandoff(
       disposition: 'cleanup',
       requestIds: Object.freeze(requestIds),
       snapshotIds: Object.freeze(snapshots.map(({ snapshotId }) => snapshotId)),
-      releaseDocumentObjectIds: Object.freeze(objects.map(({ objectId }) => objectId)),
       objects: Object.freeze(cleanupObjects),
       environment,
       storeIdentity,
@@ -282,10 +250,10 @@ export function deleteRegistryCleanupLedger(
       workshopRegistryPublicationRequests.requestId,
       handoff.requestIds,
     )));
-    if (handoff.releaseDocumentObjectIds.length > 0) {
+    if (handoff.objects.length > 0) {
       yield* awaitPort(transaction.delete(workshopRegistryObjects).where(inArray(
         workshopRegistryObjects.objectId,
-        handoff.releaseDocumentObjectIds,
+        handoff.objects.map(({ objectId }) => objectId),
       )));
     }
   }));

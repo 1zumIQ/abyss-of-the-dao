@@ -32,13 +32,9 @@ export type WorkshopBlobRead<
   metadata: WorkshopBlobMetadata<Access>;
 }>;
 
-type WorkshopBlobWrite = Readonly<{
-  pathname: string;
-  /** Server-only provider URL persisted as object metadata; never expose through preview DTOs. */
-  url: string;
-  contentType: string;
-  contentDisposition: string;
-  etag: string;
+type WorkshopBlobWrite = Pick<WorkshopBlobMetadataBase,
+  'pathname' | 'url' | 'contentType' | 'contentDisposition' | 'etag'
+> & Readonly<{
   /** Present only when the provider verified the write against this SHA-256. */
   verifiedSha256?: string;
 }>;
@@ -86,34 +82,16 @@ export type WorkshopBlobReadOptions = WorkshopBlobOperationOptions & Readonly<{
   bodyTimeoutMs?: number;
 }>;
 
-type WorkshopRegistryCurrentPointerCasInput = Readonly<{
-  /** Canonical signed descriptor bytes; unbounded streams and browser Blobs are excluded. */
+export type WorkshopRegistryPointerWrite = Pick<PutWorkshopBlobInput,
+  'cacheControlMaxAge' | 'maximumSizeInBytes' | 'signal'
+> & Readonly<{
+  /** Canonical signed descriptor bytes. */
   body: Exclude<WorkshopBlobBody, Blob>;
   contentType: 'application/json';
-  cacheControlMaxAge: number;
-  maximumSizeInBytes: number;
-  /** Opaque strong ETag returned by the last verified pointer read. */
-  expectedEtag: string;
-  signal?: AbortSignal;
 }>;
 
-type WorkshopRegistryCurrentPointerCreateInput = Omit<
-  WorkshopRegistryCurrentPointerCasInput,
-  'expectedEtag'
->;
-
-type WorkshopRegistryCurrentPointerCasResult =
-  | Readonly<{
-      status: 'swapped';
-      blob: WorkshopBlobWrite;
-    }>
-  | Readonly<{ status: 'conflict' }>;
-
-type WorkshopRegistryCurrentPointerCreateResult =
-  | Readonly<{
-      status: 'created';
-      blob: WorkshopBlobWrite;
-    }>
+type PointerWriteResult<Status extends 'swapped' | 'created'> =
+  | Readonly<{ status: Status; blob: WorkshopBlobWrite }>
   | Readonly<{ status: 'conflict' }>;
 
 /**
@@ -126,11 +104,12 @@ export type WorkshopRegistryCurrentPointerStorePort = Readonly<{
   ) => Promise<WorkshopBlobRead<'private'> | null>;
   /** Bootstrap the first pointer without replacing an object that already exists. */
   createIfAbsent: (
-    input: WorkshopRegistryCurrentPointerCreateInput,
-  ) => Promise<WorkshopRegistryCurrentPointerCreateResult>;
+    input: WorkshopRegistryPointerWrite,
+  ) => Promise<PointerWriteResult<'created'>>;
   compareAndSwap: (
-    input: WorkshopRegistryCurrentPointerCasInput,
-  ) => Promise<WorkshopRegistryCurrentPointerCasResult>;
+    /** The opaque strong ETag of the last verified pointer read is mandatory for a swap. */
+    input: WorkshopRegistryPointerWrite & { readonly expectedEtag: string },
+  ) => Promise<PointerWriteResult<'swapped'>>;
 }>;
 
 /**
@@ -166,28 +145,19 @@ export type WorkshopBlobStorePort<Access extends WorkshopBlobAccess = WorkshopBl
   ) => Promise<void>;
 }>;
 
-/** Exact provider surface for previews and other immutable object reads. */
-export type WorkshopBlobReadStorePort<
-  Access extends WorkshopBlobAccess = WorkshopBlobAccess,
-> = Readonly<{
-  access: Access;
-  get: (
-    pathname: ServerOwnedBlobPathname,
-    options?: WorkshopBlobReadOptions,
-  ) => Promise<WorkshopBlobRead<Access> | null>;
-}>;
-
-/** Read-only Blob platform; it intentionally cannot upload, overwrite, or delete. */
-export type WorkshopBlobReadPlatformPort = Readonly<{
-  environment: 'preview' | 'production';
-  publicStore: WorkshopBlobReadStorePort<'public'>;
-  privateStore: WorkshopBlobReadStorePort<'private'>;
-}>;
-
-type WorkshopPrivateBlobStorePort = WorkshopBlobStorePort<'private'>;
-
 export type WorkshopBlobPlatformPort = Readonly<{
   environment: 'preview' | 'production';
   publicStore: WorkshopBlobStorePort<'public'>;
-  privateStore: WorkshopPrivateBlobStorePort;
+  privateStore: WorkshopBlobStorePort<'private'>;
+}>;
+
+/** Exact provider surface for previews and other immutable object reads. */
+export type WorkshopBlobReadStorePort<Access extends WorkshopBlobAccess = WorkshopBlobAccess> =
+  Pick<WorkshopBlobStorePort<Access>, 'access' | 'get'>;
+
+/** Read-only Blob platform. It cannot upload, overwrite or delete. */
+export type WorkshopBlobReadPlatformPort = Readonly<{
+  environment: WorkshopBlobPlatformPort['environment'];
+  publicStore: WorkshopBlobReadStorePort<'public'>;
+  privateStore: WorkshopBlobReadStorePort<'private'>;
 }>;

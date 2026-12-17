@@ -1,7 +1,11 @@
 import 'server-only';
 
 import { publicationWorkflowRunId } from '@daoyuan/publication/domain/attempt';
-import { privateStoreIdentityForEnvironment } from '@daoyuan/publication/domain/shared';
+import {
+  privateStoreIdentityForEnvironment,
+  type PublicationEnvironment,
+  type PublicationPublicStoreIdentity,
+} from '@daoyuan/publication/domain/shared';
 import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
@@ -24,7 +28,7 @@ const cleanupRecordIdSchema = z.uuidv7();
 
 type LockedPublicationCleanupHandoff = Readonly<{
   sourcePublicationIds: readonly string[];
-  environment: 'preview' | 'production';
+  environment: PublicationEnvironment;
   objects: readonly Readonly<{ objectId: string }>[];
   workflowRunIds: readonly string[];
 }>;
@@ -266,9 +270,6 @@ type RegistryReleaseDocumentCleanupObject = Readonly<{
   objectId: string;
   releasePublicationId: string;
   status: 'planned' | 'written' | 'verified';
-  environment: 'preview' | 'production';
-  storeIdentity: 'workshop-blob-public' | 'workshop-preview-blob-public';
-  packageRecordId: string;
   packageId: string;
   version: string;
   publicOrigin: string;
@@ -282,6 +283,12 @@ type RegistryReleaseDocumentCleanupObject = Readonly<{
   byteLength: number;
 }>;
 
+export type RegistryReleaseDocumentCleanup = Readonly<{
+  objects: readonly RegistryReleaseDocumentCleanupObject[];
+  environment: PublicationEnvironment;
+  storeIdentity: PublicationPublicStoreIdentity;
+}>;
+
 /**
  * Adds Registry's ReleaseDocument objects to the package's cleanup batch,
  * creating the batch unless the publication handoff already did
@@ -290,11 +297,7 @@ type RegistryReleaseDocumentCleanupObject = Readonly<{
 export const persistRegistryReleaseDocumentCleanup = Effect.fn('publication.persist-registry-release-document-cleanup')(function* (
   transaction: WorkshopDatabaseTransaction,
   input: Readonly<{
-    handoff: Readonly<{
-      objects: readonly RegistryReleaseDocumentCleanupObject[];
-      environment: 'preview' | 'production';
-      storeIdentity: 'workshop-blob-public' | 'workshop-preview-blob-public';
-    }>;
+    handoff: RegistryReleaseDocumentCleanup,
     cleanupBatchId: string;
     packageRecordId: string;
     requestedAt: Date;
@@ -339,14 +342,14 @@ export const persistRegistryReleaseDocumentCleanup = Effect.fn('publication.pers
     ordinal: 101,
     buildPlanHash: null,
     objectInventoryHash: null,
-    ownerPackageRecordId: object.packageRecordId,
+    ownerPackageRecordId: input.packageRecordId,
     ownerPackageId: object.packageId,
     ownerVersion: object.version,
     kind: 'registry_release_document' as const,
     assetId: null,
-    environment: object.environment,
+    environment: input.handoff.environment,
     store: 'public',
-    storeIdentity: object.storeIdentity,
+    storeIdentity: input.handoff.storeIdentity,
     publicOrigin: object.publicOrigin,
     pathname: object.pathname,
     url: object.destination?.url ?? null,

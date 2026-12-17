@@ -11,21 +11,26 @@ import {
   workshopPackageReleases,
   workshopPackages,
   workshopRegistryPublicationRequests,
+  workshopRegistryRequestKind,
+  workshopRegistryRequestStatus,
 } from '@daoyuan/database/workshop/schema';
 import { REGISTRY_CONSUMER_CACHE_REFRESH_MAX_REQUESTS } from '@daoyuan/registry/domain/consumer-cache-invalidation';
 import * as Effect from 'effect/Effect';
 
 import {
+  uuidV7Schema,
   environmentSchema,
+  packagesInputSchema,
+  requestIdSchema,
+} from './persistence-inputs';
+import {
   parseInput,
   persistenceError,
-  requestIdSchema,
-  uuidV7Schema,
 } from './drizzle-persistence-records';
 import type {
   RegistryConsumerCachePackageRead,
   RegistryConsumerCacheRequestRead,
-  RegistryPublicationEnvironment,
+  RegistryConsumerCachePackagesInput,
 } from './persistence';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
@@ -33,27 +38,12 @@ const requestIdsInputSchema = z.array(requestIdSchema)
   .min(1)
   .max(REGISTRY_CONSUMER_CACHE_REFRESH_MAX_REQUESTS);
 
-const packagesInputSchema = z.strictObject({
-  environment: environmentSchema,
-  packageRecordIds: z.array(uuidV7Schema).max(REGISTRY_CONSUMER_CACHE_REFRESH_MAX_REQUESTS),
-  publisherIds: z.array(publisherIdSchema).max(REGISTRY_CONSUMER_CACHE_REFRESH_MAX_REQUESTS),
-});
-
 const requestRowSchema = z.object({
   requestId: requestIdSchema,
   environment: environmentSchema,
   trustDomain: registryTrustDomainSchema,
-  status: z.enum(['pending', 'running', 'failed', 'succeeded']),
-  kind: z.enum([
-    'release_published',
-    'package_withdrawn',
-    'package_restored',
-    'release_yanked',
-    'release_restored',
-    'publisher_profile_changed',
-    'card_manifests_changed',
-    'snapshot_renewal',
-  ]),
+  status: z.enum(workshopRegistryRequestStatus.enumValues),
+  kind: z.enum(workshopRegistryRequestKind.enumValues),
 });
 
 function invalidScopeFacts(cause?: unknown): never {
@@ -136,11 +126,7 @@ export const readConsumerCacheRequests = Effect.fn('registry.publication.persist
  */
 export const readConsumerCachePackages = Effect.fn('registry.publication.persistence.read-consumer-cache-packages')(function* (
   transaction: WorkshopDatabaseTransaction,
-  inputValue: Readonly<{
-    environment: RegistryPublicationEnvironment;
-    packageRecordIds: readonly string[];
-    publisherIds: readonly string[];
-  }>,
+  inputValue: RegistryConsumerCachePackagesInput,
 ): Effect.fn.Return<readonly RegistryConsumerCachePackageRead[], unknown> {
   const input = parseInput(packagesInputSchema, inputValue);
   const packageRecordIds = [...new Set(input.packageRecordIds)];

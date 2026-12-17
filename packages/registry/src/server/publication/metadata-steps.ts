@@ -1,3 +1,4 @@
+import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import 'server-only';
 
 import {
@@ -32,7 +33,6 @@ import type {
   RegistrySnapshotWriter,
 } from './snapshot-writer';
 import {
-  exactCanonical,
   type VerifiedRegistryReader,
 } from './verified-current';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
@@ -131,7 +131,7 @@ export function createRegistryMetadataPublicationSteps<Transaction>(
           existing.trustDomain !== signingKeys.trustDomain
           || existing.kind !== decodedSource.kind
           || existing.sourceChangedAt !== input.sourceChangedAt
-          || !exactCanonical(existing.source, decodedSource)
+          || !canonicalJsonEquals(existing.source, decodedSource)
         )) {
           throw serviceError(
             'REGISTRY_MAINTENANCE_REQUEST_DIVERGED',

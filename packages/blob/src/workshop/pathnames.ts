@@ -6,6 +6,8 @@ import {
   workshopDymodReleaseAssetDerivedPathnames,
   workshopDymodReleaseAssetOgPathname,
   workshopReleaseVersionSchema,
+  type WorkshopDymodReleaseAssetIdentityV1,
+  type WorkshopDymodReleaseAssetIdentityV2,
 } from '@daoyuan/content/workshop-identity/release-object-pathname';
 import { sha256Schema } from '@daoyuan/domain/mod-content/primitives';
 import { REGISTRY_CURRENT_PATHNAME_V1 } from '@daoyuan/domain/registry/authority';
@@ -34,11 +36,6 @@ const privateEntryContentPathInputSchema = z.strictObject({
   sha256: sha256Schema,
 });
 
-const packageImagePathInputSchema = z.strictObject({
-  packageRecordId: storageIdentitySchema,
-  sha256: sha256Schema,
-});
-
 const releasePathInputSchema = z.strictObject({
   packageRecordId: storageIdentitySchema,
   version: workshopReleaseVersionSchema,
@@ -52,7 +49,6 @@ const scriptReviewReportPathInputSchema = z.strictObject({
 
 type PrivateImagePathInput = z.input<typeof privateImagePathInputSchema>;
 type ReleasePathInput = z.input<typeof releasePathInputSchema>;
-type ReleaseImagePathInput = ReleasePathInput & { sha256: string };
 type ScriptReviewReportPathInput = z.input<typeof scriptReviewReportPathInputSchema>;
 
 export function asServerOwnedPathname(pathname: string): ServerOwnedBlobPathname {
@@ -62,12 +58,7 @@ export function asServerOwnedPathname(pathname: string): ServerOwnedBlobPathname
 const PRIVATE_IMAGE_PATH_REGEX =
   /^packages\/([0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/drafts\/([0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/assets\/([0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})\/([0-9a-f]{64})\.webp$/u;
 
-type ParsedPrivateImagePath = Readonly<{
-  packageRecordId: string;
-  draftId: string;
-  privateObjectId: string;
-  sha256: string;
-}>;
+type ParsedPrivateImagePath = Readonly<z.output<typeof privateImagePathInputSchema>>;
 
 /**
  * Parses and verifies that a pathname strictly complies with Workshop's server-owned
@@ -153,7 +144,7 @@ export function buildPrivateEntryContentBlobPathname(
  * signed manifest names it. New publications use the package image path.
  */
 export function buildReleaseImageBlobPathname(
-  input: ReleaseImagePathInput,
+  input: WorkshopDymodReleaseAssetIdentityV1,
 ): ServerOwnedBlobPathname {
   return asServerOwnedPathname(
     buildWorkshopDymodReleaseAssetPathnameV1(input),
@@ -166,11 +157,9 @@ export function buildReleaseImageBlobPathname(
  * package and environment and changed bytes get a new object.
  */
 export function buildPackageImageBlobPathname(
-  input: z.input<typeof packageImagePathInputSchema>,
+  input: WorkshopDymodReleaseAssetIdentityV2,
 ): ServerOwnedBlobPathname {
-  return asServerOwnedPathname(
-    buildWorkshopDymodReleaseAssetPathnameV2(packageImagePathInputSchema.parse(input)),
-  );
+  return asServerOwnedPathname(buildWorkshopDymodReleaseAssetPathnameV2(input));
 }
 
 /** The OG derivative beside a published image. */

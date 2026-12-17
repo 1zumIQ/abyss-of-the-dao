@@ -1,5 +1,7 @@
 import 'server-only';
 
+import type { WorkshopTransactionRunner } from '@daoyuan/database/workshop/contract';
+
 import * as Effect from 'effect/Effect';
 
 import { markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
@@ -18,7 +20,6 @@ import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MIME_TYPE,
 } from '@daoyuan/domain/normalized-image';
-import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import {
   buildPrivateImageBlobPathname,
   type WorkshopBlobStorePort,
@@ -43,10 +44,7 @@ import {
   deferCommittedCleanupOutbox,
   imagePersistenceStep,
   runCommittedImageMutation,
-  type WorkshopCleanupOutboxDeferrer,
-  type WorkshopImageClock,
-  type WorkshopImageIdGenerator,
-  type WorkshopImageTransactionRunner,
+  type AssetRequestOptions,
 } from './operation-primitives';
 import type {
   NormalizeImageAdmission,
@@ -132,15 +130,11 @@ export type WorkshopImageSupersededFailureReporter = (
 
 const runUntracedStage: WorkshopImageNormalizationStageRunner = (_stage, operation) => operation;
 
-type CreateWorkshopImageNormalizationOperationsOptions<Transaction> = Readonly<{
+type CreateWorkshopImageNormalizationOperationsOptions<Transaction> = AssetRequestOptions<Transaction> & Readonly<{
   persistence: WorkshopImageNormalizationPersistence<Transaction>;
-  requestIdentity: WorkshopRequestIdentity<Transaction>;
   blobPlatform: WorkshopImageNormalizationBlobPort;
-  runTransaction: WorkshopImageTransactionRunner<Transaction>;
+  runTransaction: WorkshopTransactionRunner<Transaction>;
   normalizeImage: WorkshopImageNormalizer;
-  deferCleanupOutbox?: WorkshopCleanupOutboxDeferrer;
-  generateId?: WorkshopImageIdGenerator;
-  now?: WorkshopImageClock;
   normalizationComputeTimeoutMs?: number;
   runStage?: WorkshopImageNormalizationStageRunner;
   reportSupersededFailure?: WorkshopImageSupersededFailureReporter;

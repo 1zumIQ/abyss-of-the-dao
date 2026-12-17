@@ -30,6 +30,11 @@ import * as Effect from 'effect/Effect';
 import { createDrizzleRegistryAvailabilityAuthorityPersistence } from './drizzle-governance-producer';
 import { readReleasePackageProjection } from './drizzle-persistence-metadata';
 import {
+  requestIdSchema,
+  prepareInputSchema,
+  nonterminalReleaseReadInputSchema,
+} from './persistence-inputs';
+import {
   assertExactReleaseDocument,
   assertExactRequestReplay,
   assertSourceChangedAtMatchesSource,
@@ -40,12 +45,9 @@ import {
   decodeRequestRow,
   ensureExactEnvironment,
   nextUpdatedAt,
-  nonterminalReleaseReadInputSchema,
   normalizeSource,
   parseInput,
   persistenceError,
-  prepareInputSchema,
-  requestIdSchema,
   readRequestByIdempotencyKeyRow,
   readHeadRow,
   readRequestRow,

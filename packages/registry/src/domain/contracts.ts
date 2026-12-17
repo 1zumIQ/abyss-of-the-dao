@@ -242,14 +242,8 @@ export const packageListQueryCodec = createSingleVersionEnvelopeCodec({
   dataSchema: packageListQueryDataSchemaV1,
 });
 
-const publisherPackageListQueryDataSchemaV1 = z.object({
-  query: registrySearchQuerySchemaV1.default(null),
-  cursor: opaqueRegistryCursorSchemaV1.nullable().default(null),
-  limit: z.number()
-    .int()
-    .min(1)
-    .max(MAX_PACKAGE_LIST_PAGE_SIZE)
-    .default(DEFAULT_PACKAGE_LIST_PAGE_SIZE),
+const publisherPackageListQueryDataSchemaV1 = packageListQueryDataSchemaV1.pick({
+  query: true, cursor: true, limit: true,
 });
 
 export const publisherPackageListQueryCodec = createSingleVersionEnvelopeCodec({
@@ -257,9 +251,8 @@ export const publisherPackageListQueryCodec = createSingleVersionEnvelopeCodec({
   dataSchema: publisherPackageListQueryDataSchemaV1,
 });
 
-const registryTargetsQueryDataSchemaV1 = z.object({
+const registryTargetsQueryDataSchemaV1 = publisherPackageListQueryDataSchemaV1.extend({
   query: registryTargetSearchQuerySchemaV1,
-  cursor: opaqueRegistryCursorSchemaV1.nullable().default(null),
   limit: z.number()
     .int()
     .min(1)

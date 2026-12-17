@@ -9,96 +9,40 @@ import {
 } from '@daoyuan/domain/mod-content/release-identity';
 
 import {
-  publicationAttemptReasonSchema,
+  publicationAttemptDataSchemaV1,
+  publicationAttemptSummarySchemaV1,
 } from './attempt';
 import {
   publicationAttemptIdSchema,
-  publicationFailureSchemaV1 as durablePublicationFailureSchemaV1,
+  publicationFailureDataSchemaV1 as workshopPublicationFailureSchemaV1,
 } from './shared';
 import {
   releasePublicationIdSchema,
+  releasePublicationStatusSchema,
 } from './release-publication';
 
 export const WORKSHOP_PUBLICATION_HTTP_SCHEMA_VERSION = 1 as const;
 export const WORKSHOP_PUBLICATION_STATUS_MAX_ATTEMPTS = 100;
 const WORKSHOP_PUBLICATION_OPERATIONS_MAX_PAGE_SIZE = 50;
 
-const workshopPublicationFailureSchemaV1 = z.object({
-  ...durablePublicationFailureSchemaV1.shape,
-});
-
-const publicationAttemptIdentityShapeV1 = {
-  attemptId: publicationAttemptIdSchema,
-  reason: publicationAttemptReasonSchema,
-  createdAt: z.iso.datetime({ offset: true }),
-} as const;
-
-const workshopPublicationAttemptSummarySchemaV1 = z.discriminatedUnion(
-  'status',
-  [
-    z.object({
-      ...publicationAttemptIdentityShapeV1,
-      status: z.literal('pending'),
-      startedAt: z.null(),
-      finishedAt: z.null(),
-      failure: z.null(),
-    }),
-    z.object({
-      ...publicationAttemptIdentityShapeV1,
-      status: z.literal('running'),
-      startedAt: z.iso.datetime({ offset: true }),
-      finishedAt: z.null(),
-      failure: z.null(),
-    }),
-    z.object({
-      ...publicationAttemptIdentityShapeV1,
-      status: z.literal('failed'),
-      startedAt: z.iso.datetime({ offset: true }).nullable(),
-      finishedAt: z.iso.datetime({ offset: true }),
-      failure: workshopPublicationFailureSchemaV1,
-    }),
-    z.object({
-      ...publicationAttemptIdentityShapeV1,
-      status: z.literal('succeeded'),
-      startedAt: z.iso.datetime({ offset: true }),
-      finishedAt: z.iso.datetime({ offset: true }),
-      failure: z.null(),
-    }),
-  ],
-).superRefine((attempt, context) => {
-  const createdAt = Date.parse(attempt.createdAt);
-  const startedAt = attempt.startedAt === null
-    ? null
-    : Date.parse(attempt.startedAt);
-  const finishedAt = attempt.finishedAt === null
-    ? null
-    : Date.parse(attempt.finishedAt);
-  if (startedAt !== null && startedAt < createdAt) {
-    context.addIssue({
-      code: 'custom',
-      path: ['startedAt'],
-      message: 'A publication attempt cannot start before it is created',
-    });
-  }
-  if (finishedAt !== null && finishedAt < (startedAt ?? createdAt)) {
-    context.addIssue({
-      code: 'custom',
-      path: ['finishedAt'],
-      message: 'A publication attempt cannot finish before it starts',
-    });
-  }
-});
-
 const publicationStatusIdentityShapeV1 = {
   releasePublicationId: releasePublicationIdSchema,
   packageId: packageIdSchemaV1,
   version: packageVersionSchema,
   attemptCount: z.number().int().nonnegative().safe(),
-  attempts: z.array(workshopPublicationAttemptSummarySchemaV1)
+  attempts: z.array(publicationAttemptSummarySchemaV1)
     .max(WORKSHOP_PUBLICATION_STATUS_MAX_ATTEMPTS),
   createdAt: z.iso.datetime({ offset: true }),
   updatedAt: z.iso.datetime({ offset: true }),
 } as const;
+
+export const publicationStatusReadSchema = z.object({
+  ...publicationStatusIdentityShapeV1,
+  attempts: z.array(publicationAttemptDataSchemaV1).max(WORKSHOP_PUBLICATION_STATUS_MAX_ATTEMPTS),
+  status: releasePublicationStatusSchema,
+  canRetry: z.boolean(),
+  releaseId: packageReleaseIdSchema.nullable(),
+});
 
 export const workshopPublicationStatusDataSchemaV1 = z.discriminatedUnion(
   'status',
