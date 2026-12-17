@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./manifest-hashes": "./src/manifests/published-hashes.ts",
     "./manifests": "./src/manifests/index.ts",
     "./character-pools": "./src/manifests/character-pools.ts",
     "./character-pool-dlc": "./src/character-pool-dlc/index.ts",

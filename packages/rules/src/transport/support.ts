@@ -1,3 +1,4 @@
+import type { PublishedCardManifest } from '@daoyuan/domain/card-manifest';
 import { normalizeReleaseRelations } from '@daoyuan/domain/resolution/historical-relations';
 import { replacementLoadOrder } from '@daoyuan/domain/resolution/replacement-targets';
 import { compareWorkshopEntryPatchDeclarations } from '@daoyuan/domain/entry-patch';
@@ -104,6 +105,8 @@ export type WorkshopDymodVerifiedReleaseMaterial = Readonly<{
 }>;
 
 export type WorkshopDymodVerifiedTransport = Readonly<{
+  /** Only built-in replacements need the matching card from the signed Index. */
+  cardManifest?: PublishedCardManifest;
   registry: WorkshopDymodVerifiedRegistryAuthority;
   materials: readonly WorkshopDymodVerifiedReleaseMaterial[];
 }>;

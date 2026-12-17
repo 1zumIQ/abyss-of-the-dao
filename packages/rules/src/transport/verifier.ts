@@ -3,6 +3,7 @@ import {
   runRuleset,
   type Ruleset,
 } from '@daoyuan/rule-engine/engine';
+import { selectedRegistryCardManifest } from '@daoyuan/domain/registry/card-manifest';
 import { assertStrictJson } from '@daoyuan/schema/canonical-json';
 
 import { CryptoOperationError } from '@daoyuan/crypto/errors';
@@ -228,6 +229,10 @@ export function createWorkshopDymodTransportVerifier(
       const memberships = selectRegistryMemberships(index, selections, plan.target);
       yield* requireRules(registryMembershipRuleset, { memberships, evidence: plan.evidence }, stage);
 
+      const cardManifest = plan.target.coreVersion === undefined
+        ? undefined
+        : selectedRegistryCardManifest(index, plan.target.coreVersion);
+
       // This boundary also applies when preservation/removal needs no artifact.
       stage = 'artifacts';
       const artifacts = readArtifacts();
@@ -244,6 +249,7 @@ export function createWorkshopDymodTransportVerifier(
         ));
       }
       return Object.freeze({
+        ...(cardManifest && { cardManifest }),
         registry: createVerifiedRegistryAuthority(descriptor, plan.evidence, memberships),
         materials: Object.freeze(materials),
       });

@@ -1,5 +1,5 @@
 import type { ImageV2 } from '@daoyuan/content/images';
-import type { CardBuiltinEntry } from '@daoyuan/domain/card-manifest';
+import type { CardBuiltinEntry, PublishedCardManifest } from '@daoyuan/domain/card-manifest';
 import { mergePublishedReplacements } from '@daoyuan/rules/entry/effective';
 import { isWorkshopEntityEntryKind, workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import {
@@ -63,6 +63,7 @@ export type WorkshopTavernCoreCardSource = Readonly<{
   resolve(input: Readonly<{
     cardName: string;
     targetIds: ReadonlySet<string>;
+    cardManifest: PublishedCardManifest | undefined;
   }>): Effect.Effect<WorkshopTavernPinnedCard | null, unknown>;
 }>;
 
@@ -284,6 +285,7 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
     plan: WorkshopTavernApplyPlan;
     evidence: VerifiedEvidence;
     coreCardSource: WorkshopTavernCoreCardSource | null;
+    cardManifest: PublishedCardManifest | undefined;
     /** Whether the host can rewrite a primary Worldbook entry's content in place. */
     rewritesWorldbookEntries: boolean;
   }>,
@@ -303,6 +305,7 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
   const card = needsCard && input.coreCardSource !== null
     ? yield* input.coreCardSource.resolve({
         cardName: capture.state.cardName,
+        cardManifest: input.cardManifest,
         targetIds: new Set(plan.target.replacements.filter(({ target }) => isCoreTarget(target)).map(({ target }) => target.entryId)),
       })
     : null;

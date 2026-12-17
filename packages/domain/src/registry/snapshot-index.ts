@@ -17,7 +17,6 @@ import {
 import {
   cardManifestDataSchemaV1,
   type PublishedCardManifest,
-  cardManifestDataSchemaV2,
 } from '@daoyuan/domain/card-manifest';
 import { assertStrictJson, sameParsedJson } from '@daoyuan/schema/canonical-json';
 import {
@@ -87,11 +86,11 @@ import {
 import {
   compactRegistryCardManifest,
   expandRegistryCardManifest,
+  registryCardManifestSchemaV1,
   registryCardManifestSchemaV4,
+  registryCardManifestSchemaV7,
   registryCardManifestSchema,
 } from './index-card-manifest';
-
-export const registryCardManifestSchemaV1 = cardManifestDataSchemaV1.refine((manifest) => manifest.contentVersion === undefined || manifest.contentVersion === 1, { message: 'Historical Registry Index requires entry-content 1' });
 
 const registryReleasePresentationShapeV1 = {
   version: packageVersionSchema,
@@ -868,7 +867,7 @@ const registryIndexCompactSchemaV6 = registryIndexCompactSchemaV5.extend({
 // V7 retains compact historical cards and carries native single-core data for new cards.
 const registryIndexCompactSchemaV7 = registryIndexCompactSchemaV6.extend({
   schemaVersion: z.literal(RegistryIndexSchemaVersion),
-  cardManifests: z.array(z.union([registryCardManifestSchema, cardManifestDataSchemaV2])).max(REGISTRY_INDEX_MAX_CARD_MANIFESTS),
+  cardManifests: z.array(registryCardManifestSchemaV7).max(REGISTRY_INDEX_MAX_CARD_MANIFESTS),
 });
 
 type CompactRegistryIndex = z.infer<typeof registryIndexCompactSchemaV7> | z.infer<typeof registryIndexCompactSchemaV6>

@@ -1138,6 +1138,7 @@ export class WorkshopTavernController {
         plan,
         evidence,
         coreCardSource: this.#coreCardSource,
+        cardManifest: verification.cardManifest,
         rewritesWorldbookEntries: this.#adapter.rewritesWorldbookEntries === true,
       });
       failureDiagnostic = { stage: 'target-materialization', field: 'plan' };
