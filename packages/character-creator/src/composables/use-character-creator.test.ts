@@ -21,7 +21,7 @@ function setup(initialDraft: OpeningChatDraft | null = null, initialError: Creat
     target: { avatar: 'lin.png', chatId: 'chat-a', characterName: '道渊', coreVersion: '5.3.0', messageId: 0, swipeId: 0 },
     initialDraft, initialError, initialSaveError: null,
     saveDraft: vi.fn(), start: vi.fn(async () => undefined), resume: vi.fn(async () => undefined), retryWithNewWorldbook: vi.fn(async () => undefined),
-    cancel: vi.fn(() => false), pending: () => initialDraft?.pending ?? null, inspectRecoveryAction: async () => 'continue', rawDraft: () => null, rawLegacyPresets: () => null, resetDraft: vi.fn(),
+    cancel: vi.fn(() => false), pending: () => initialDraft?.pending ?? null, inspectRecoveryAction: async () => 'continue', savedPending: () => false, rawDraft: () => null, rawLegacyPresets: () => null, resetDraft: vi.fn(),
     reloadDraft: vi.fn(async () => initialDraft), maintainCompletedOpening: async () => {}, isCurrent: () => true, legacyPresets: () => ({ presets: [], warning: null }),
     subscribe: (next) => { listener = next; return () => { listener = undefined; }; }, dispose: vi.fn(),
     ...overrides,
@@ -176,7 +176,7 @@ describe('character creator draft actions', () => {
   });
   it.each([
     'Opening saved. Refresh chat to see the first turn.',
-    'Opening saved. This browser kept its local recovery record. Continue the opening to clean it up, then refresh the chat.',
+    'Opening saved. This browser kept its local recovery record. Clean it up below, then refresh the chat.',
   ] as const)('keeps the guidance for a saved opening that still needs the player: %s', async (key) => {
     const { state, host, notify } = setup();
     state.edit((draft) => { draft.protagonist.name = '林青'; draft.opening = { kind: 'fixed', text: '山门在望。' }; });
