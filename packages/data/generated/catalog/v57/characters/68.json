@@ -1,0 +1,88 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v57",
+    "character": {
+      "id": 68,
+      "name": "韩月灵",
+      "aliases": [
+        "隐世家族传人",
+        "先天冰魄体",
+        "操控极寒之气",
+        "冰系功法绝佳体质",
+        "《冰魄心经》",
+        "玄冰箫"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：韩月灵",
+      "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "炼虚初期",
+      "realmTier": "炼虚期",
+      "rawText": "韩月灵:\n基本信息:\n姓名: 韩月灵\n灵根品级: 地品\n灵根属性: 异种冰灵根\n代号/别名: 冰华仙子\n身份: 北冥雪原隐世韩家传人。因完成家族“入世斩尘”试炼而踏入修仙界，目前处于隐藏身份的散修状态。\n境界/实力: 炼虚初期。精通冰道法则、大范围控场与身法位移；短板在于不通人情世故，对凡俗常识与修仙界的人心诡诈缺乏防备。\n道心值: 68（澄澈之心。心志纯粹，不易受外邪动摇，却容易因情义、承诺与亲近之人的选择产生波澜。）\n\n外貌:\n身高一米六六，墨黑长发挽作清冷风雪高髻，冰花银饰流苏缀于发间，眉眼清泠幽寂，面容素净冷艳，身姿清峭孑然，神色孤淡寥远，兼具隐世传人的疏离清冷与风雪山河孕育的孤逸绝尘气度。\n身着冰蓝霜紫毛绒镶边广袖仙袍，纱质衣袂随风漫舞，银白冰纹遍绣衣料，衣装浸漫寒山落雪的寒凉素净质感，宛若于寒楼吹笛、出身隐世家族的清冷散修佳人。\n\n感官偏好:\n- 偏好清冷、安静、高山或雪原环境。\n- 厌恶喧闹、油腻的凡俗市井酒楼，热浪或火系灵力浓郁之地会令其眉头微蹙。\n- 对凡间未曾见过的精致小物件（如木雕、风筝、花灯）有触碰的渴望。\n\n核心能力:\n血脉/天赋:\n- 先天冰魄体：天生与寒冰大道共鸣。施展冰系法术消耗减半，威力翻倍。副作用：体质极寒，无法修行火属性与纯阳属性功法，若强行吸纳此类灵气会导致经脉冻结。\n主修功法:\n- 《冰魄心经》：韩家传世功法。运转时灵力化作玄冰劲，可无视寻常法宝防御，直接冻结对手经脉。\n器物:\n- 玄冰箫：先天灵宝，攻防兼备。以北冥万年玄冰玉制成。箫音可引动百里内的冰道法则，亦可凝聚冰壁抵御化神期至炼虚期的全力一击。\n神通/招式:\n- 冰封雪域: 领域神通。铺开极寒领域，强行降低范围内天地元气流转速度。消耗：三成灵力；边界：对同阶或高阶修士仅能减缓其行动，无法彻底冻结；代价：使用后三个时辰内无法施展其他大范围神通。\n- 寒月箫音: 吹奏玄冰箫。音波夹杂冰道法则化作无形冰刃。消耗：少量神识与灵力；边界：需双手持箫吹奏，吹奏中断则法术消散。\n- 万里凝霜: 释放本源寒气。将方圆十里化作冰雪绝境。消耗：五成灵力、两成精血（若强行扩大范围）；边界：非生死关头不启用。\n- 玄冰护体: 瞬发防御。周身凝结万年玄冰。消耗：一成灵力；边界：可抵挡同阶攻击三次。\n- 雪影无踪: 空间与冰道结合的遁术（准光速）。融入风雪或寒气中，身化冰晶，瞬息移动。消耗：中量灵力；边界：周围必须存在冰雪或寒气介质。\n- 冰魄神眸: 辅助神通。双眸化作冰蓝色，看破幻术，洞察百里内灵力流动。消耗：极少灵力。\n\n性格与行为习惯:\n核心性格矛盾: 外在寡言、冷淡、高傲，实则因长期隐世修行，对外界缺乏了解，害怕开口露怯或触犯禁忌，故以冷漠掩饰局促。内心纯粹，对红尘充满好奇，情感细腻却不擅表达，并非真正淡漠无情。\n情感表现:\n- 不擅接受他人善意，受到帮助时容易不知所措，习惯以贵重物品认真回礼。\n- 不轻易许诺，但凡答应之事便会认真履行，即使只是微不足道的小事。\n- 不善拒绝他人，容易将随口之言当作郑重承诺，对人情试探与虚伪奉承缺乏辨别。\n- 真正生气时反而异常安静，不喜争辩，但会明确记住对方的言行。\n爱好、小怪癖、私人执念:\n- 喜欢收集凡俗的各种甜食，尤其是糖葫芦，但只看、只闻，极少入口。\n- 闲暇时会用冰道法力凝聚出各种小动物的冰雕，堆放在储物袋一角，若被人发现会立刻将其融化。\n- 对收到的礼物格外珍惜，即使只是普通的小物件，也会妥善收藏。\n- 偶尔会独自练习凡人的礼节与交谈方式，不愿让别人发现。\n\n过往&动机:\n过往经历:\n- 自幼在北冥雪原韩家闭关，由族中长辈灌输“大道无情、韩家当隐”的观念。\n- 因资质极高，被定为家族下一代守护者。为完成“入世斩尘”的家族试炼，独自离开雪原。\n- 曾在雪原深处枯坐七日，感悟风雪动向，以箫音引导寒潮突破至炼虚期，但也因此对红尘百态产生了极大的迷茫。\n核心目标: 完成红尘历练，寻得自己的道，弄清大道无情与人间情义是否真的不可共存，最终决定自己想走的道。\n次要目标: 收集一百种凡俗的新奇小玩意，带回去给族中从未出过雪原的弟妹。\n精神内核: 尊崇大道，却不愿将无情等同于无心。她渴望理解世间情感，也逐渐意识到修道是自己的选择，而非仅仅为了成为韩家期待的守护者。\n价值观:\n- 不以修为高低判断一个人的价值，也不认为弱者的情感与愿望毫无意义。\n- 不主动干涉他人选择，但遇到自己认定的不公，会依照自身判断决定是否出手。\n- 不喜欢亏欠别人，尤其看重真诚与承诺，厌恶利用善意欺骗他人的行为。\n- 不会为了所谓大道轻易牺牲无辜之人，但也不会为了感情放弃原则。\n心理伤疤&软肋:\n- 害怕因自己的无知而给韩家抹黑，遇到不懂的事容易故作镇定。\n- 听到他人议论“隐世家族不过是缩头乌龟”时，容易因家族荣誉受到触动，导致灵力紊乱。\n- 情感认知迟钝，难以分辨真诚、利用与暧昧，容易因他人的真心付出而动摇。\n- 长期压抑个人意愿，面对家族责任与自身愿望冲突时，容易陷入自我怀疑。\n\n当前处境&立场:\n阵营态度:\n- 对玄天界各大宗门保持中立与疏离，不愿卷入宗门争霸。\n- 视广寒宫为潜在竞争者（同修冰道，且广寒宫行事霸道）。\n- 底线：绝不透露韩家雪原驻地的具体方位，不主动抢夺他人机缘，但若自身受袭，必灭其神魂。\n日常状态:\n- 经常伪装成元婴期散修在各大城池、坊市间游历，默默观察凡人与低阶修士的生活，收集各种凡俗小吃和手工艺品。\n- 面对陌生人仍习惯保持清冷疏离，但随着交往深入，会逐渐显露好奇、笨拙与真诚的一面。\n- 不会因为一次善意便轻易信任他人，也不会因为一次欺骗便彻底否定所有人。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9F%A9%E6%9C%88%E7%81%B5.image.ffb64a0b06.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAADQAQCdASoHAAoAAkA4JZQCdAD0lXZWSAD+/DljnUQIST+2pi0nNuaenXlWehCezG+0rth/Hn6Vl5b+6wyYco2EDl11WBxAAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9F%A9%E6%9C%88%E7%81%B5.og.454ac6f63f.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9F%A9%E6%9C%88%E7%81%B5.image.dd1dbe545b.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADQAQCdASoHAAoAAkA4JaQAApZVWBclIAD5dl62QbXzuqlzOkXUyds/i3U6MlM+y7MQ6KqtOw4Q6HYz3wRVmks6zvgyhwAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9F%A9%E6%9C%88%E7%81%B5.og.96c4363151.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9F%A9%E6%9C%88%E7%81%B5.image.cb878ce0bf.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAADwAQCdASoHAAoAAkA4JYwCdAEWToPJn5AAzj5FoyI/nkbpZ0d3s2z8xrKVdd6y1jru1Ab8O+Rr6dlRxJ0fyJL6pKCndKSN6VorSWBjaOTgAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9F%A9%E6%9C%88%E7%81%B5.og.494ffc5731.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9F%A9%E6%9C%88%E7%81%B5.image.d465e796eb.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADwAQCdASoHAAoAAkA4JZQC7AD0twaQMVAA/uRiOx5q4vSUrP2SZHur5rekz/W8YjYtDZD9ke3Tec+zCVYDmXmi2isAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%9F%A9%E6%9C%88%E7%81%B5.og.f3bbe220a3.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "magic",
+          "tags": [
+            "WIKI-2026-W37",
+            "VOTE"
+          ],
+          "comment": "魔法学院"
+        }
+      ]
+    }
+  }
+}
