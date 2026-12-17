@@ -46,6 +46,7 @@
     "packages/character-creator/src/host/theme.ts",
     "packages/character-creator/src/i18n.ts",
     "packages/character-creator/src/main.ts",
+    "packages/character-creator/src/opening-fortunes.ts",
     "packages/character-creator/src/opening-messages.ts",
     "packages/character-creator/src/persistence/chat-draft.ts",
     "packages/character-creator/src/persistence/contracts.ts",
