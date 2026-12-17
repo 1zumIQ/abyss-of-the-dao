@@ -2,7 +2,9 @@
 
 Exact CardManifest describes the reviewed single core of one canonical game version: every source-backed built-in entry with its stable ID, source binding and default switch, plus Entry Groups for browsing and batch switch edits. Shared game-version definitions own coreVersion/formal name/aliases/capabilities; source card is immutable audited input. Wiki current series selection cannot rewrite old exact identity/hash. Card Data uniquely builds manifests, pools, Entry Groups, built-in originals and the official character-pool DLC releases from Data's source exports; no app source is imported across Workshop/Scripts. Shipped CardManifest v1 bytes keep their components and generated Regex; readers normalize them to the single core ([card core](./workshop-card-core.md)).
 
-A package that adds a participating Character declares a direct SemVer dependency on the official DLC `dlc:daoyuan.workshop_character_pool`; runtime does not invent dependencies from content type or cardinality. The DLC has one release per exact core version that patches the card's eight pool Regex in place. Historical releases that depended on `daoyuan.regex.workshop_character_injection` are read as depending on the DLC with the same range. daoyuan.core is the fixed root; the full proposed graph covers all installed packages, not an isolated per-package solve.
+The [official pool DLC](./workshop-card-core.md#official-character-pool-dlc)
+patches eight original Regex slots. The linked submission rule governs
+author dependencies. Runtime consumes the resolved installation.
 
 Built-in entries own their native switch; their bodies change only through installed `replace` entries, which patch them in place from the exact registered original. Actual enabled values come from Tavern capture, defaults from Manifest and installed patches. Stable entryId binds source/managed records. Exact SourceBinding/marker/ledger/full-hash closure admits current data; fuzzy display/body comparison never recovers identity. Native names/UUIDs are observed at host owner; signed verification of every contributing release defines replacement authority.
 

@@ -8,18 +8,9 @@
 
 ## One core
 
-An exact registered card is one fixed root, `daoyuan.core`, at that card's
-version. The core owns every source-backed built-in entry with its stable
-entry ID, source binding, default switch and exact source data. Installed Mods
-and DLCs own the entries they add. Only the core and packages are resolution
-nodes: there is no component node, activation, peer preference, exclusion or
-saved component selection.
-
-Installation and native activation stay independent. A switch edit never
-changes graph membership, satisfies a conflict or releases a replacement
-target. Import preserves observed switches, including groups that are all off,
-and an old component selection sidecar is never read as switch intent or
-written again.
+The current core owns all source-backed built-ins. Preinstalled DLCs,
+line edits and roster-based planning remain pending. Import preserves
+observed switches and ignores historical component selections.
 
 `@daoyuan/domain/card-manifest` holds the model:
 
@@ -41,39 +32,18 @@ written again.
 
 ## Entry Groups
 
-An Entry Group is card data that lets a player browse and switch a named set of
-built-in entries together. An entry may belong to several groups, and every
-group shows the same native switch. `summarizeCardEntryGroup` counts enabled,
-total and unavailable members; `planCardEntryGroupSwitches` turns all on, turns
-all off or restores each member's current effective default, including an
-installed patch to that default. The batch goes through the same preview,
-confirmation and writes as individual switch edits. A group is never
-persisted, never a solver node and never a relation or replacement target.
+`summarizeCardEntryGroup` counts enabled, total and unavailable members.
+`planCardEntryGroupSwitches` expands [group actions](../compose/spec/workshop-single-core-and-entry-replacement.md#entry-groups)
+into ordinary entry edits. Overlapping groups share the native switch
+and the effective default computed from installed patches.
 
 ## Package entries
 
-A package's `entries` collection is keyed by the declaring package's entry ID.
-Each entry states an `operation` beside its kind (`type`):
-
-| Operation | Fields | Effect |
-| --- | --- | --- |
-| `add` | `type`, `operation`, `content` | Creates a physical entry owned by the package. |
-| `replace` | `type`, `operation`, `target: { packageId, entryId }`, `patch` | Patches the existing built-in or package entry named by `target` in place. |
-
-Entry-content version 4 introduced operations
-([entry-content contract](../compose/spec/workshop-entry-content-contract.md)).
-Entries of versions 1–3 state none and are read as additions. A replacement has
-no physical UID, default switch, ordering slot or dependency node of its own;
-it follows its package's version and lifecycle. Both operations count for
-runtime eligibility, so a release of patches only is installable, while
-opening presets alone stay data-only.
-
-Writers choose the lowest entry-content version that represents a release
-exactly, so a release without replacements keeps its previous bytes and tags.
-In a `.dymod` archive a replacement's index entry is
-`{ type, operation: 'replace', path }` and its signed document is
-`{ target, patch }` ([format](./workshop-dymod-format.md)). Registry counts keep
-their `<kind>Entries` keys and count both operations.
+[Entry Content](../compose/spec/workshop-entry-content-contract.md) v4
+introduces `add` and `replace`. Replacements use JSON Patch. Earlier entries
+normalize to additions. Registry counts include both operations. The
+[archive format](./workshop-dymod-format.md) owns signed fields and
+[schema evolution](./schema-evolution.md) covers version selection.
 
 ## Patches
 
@@ -87,13 +57,10 @@ their `<kind>Entries` keys and count both operations.
   replacement or move. Identity pointers come from the kind facts: the
   display name and worldbook ID and comment of Worldbook and Character
   entries, the Regex ID and script name, and the Script name.
-- `mergeWorkshopEntryPatches` merges every declaration's independent result
-  against the same original. Objects merge by member, scalars and other arrays
-  are indivisible, and `/images`, `/worldbook/keys` and
-  `/worldbook/secondary_keys` combine appends that keep the original as a
-  prefix, in resolver load order and then binary entry ID. It returns
-  `merged`, `invalid-patch`, `conflict` (with the JSON Pointer and
-  contributors) or `invalid-result`.
+- `mergeWorkshopEntryPatches` implements the structured
+  [merge rules](../compose/spec/workshop-single-core-and-entry-replacement.md#merging-changes-to-one-entry).
+  It returns `merged`, `invalid-patch`, `conflict` (with the JSON Pointer
+  and contributors) or `invalid-result`.
 - `generateWorkshopEntryPatch` produces a patch from an edited copy for the
   editor, expressing appends to those arrays as `add …/-`.
 
@@ -102,33 +69,15 @@ numbers and image selections survive autosave. Submission checks complete
 authored content. Preview and Tavern check the published effective body at
 the patch vocabulary, regardless of the original release's wire version.
 
-A change to the default switch pointer changes the entry's effective default,
-which initialization and explicit resets use. Live switches survive patch
-changes and restores.
-
 ## Resolution
 
-`@daoyuan/domain/resolution` solves the core and packages only. Each exact
-release's relations are interpreted at read time by
-`normalizeReleaseRelations`; signed bytes are never rewritten:
-
-| Historical declaration | Interpretation |
-| --- | --- |
-| Dependency on `daoyuan.regex.workshop_character_injection` | Dependency on `dlc:daoyuan.workshop_character_pool` with the same range. |
-| Dependency on any other card component | Dependency on `daoyuan.core` with the same range. |
-| Conflict on any card component | The release is ineligible (`RELEASE_INELIGIBLE`), whatever the range. |
-
-A conflict on `daoyuan.core` itself stays an ordinary conflict. A
-replacement's target owner must be a direct dependency of the declaring
-release. After the package graph resolves, `analyzeReplacementTargets` groups
-replacements by target and reports a missing target owner dependency, a
-missing target, a kind mismatch or a target that is itself a replacement. The
-TypeScript solver and the Previewer's WebAssembly kernel share
-`solverSemanticVectors`. The resolver request and response are in-process
-values without an Envelope (`ResolverVersion` 2). The trusted catalog keeps its
-v2 shape: a card is one required `daoyuan.core` that owns every built-in entry
-(`trustedCardManifestOfCore`), and entry-content 4 release entries state their
-operation and target.
+`@daoyuan/domain/resolution` applies the [historical mappings](../compose/spec/workshop-single-core-and-entry-replacement.md#historical-releases)
+through `normalizeReleaseRelations` without changing signed bytes.
+A conflict on `daoyuan.core` itself remains an ordinary conflict.
+The TypeScript solver and Previewer's WebAssembly kernel share
+`solverSemanticVectors`. After resolution, `analyzeReplacementTargets`
+checks direct dependencies, target existence, kind and ownership.
+The trusted catalog projects the card through `trustedCardManifestOfCore`.
 
 ## Official character-pool DLC
 
@@ -139,46 +88,32 @@ additions. Each patch, from `workshopCharacterPoolSlotPatch`, targets one
 original pool slot of the
 [character Regex contract](../../packages/domain/src/tavern/character-regex-contract.ts)
 and changes only `findRegex` and `replaceString`. Card Data still supplies the
-pools, and the runtime performs the draw. A new Mod that adds a participating
-Character must depend directly on the DLC; author validation rule
-`character.pool-dlc-dependency` enforces it.
+pools, and the runtime performs the draw. The current
+[submission rule](../../packages/rules/src/submission/rules/character-pool-dlc-dependency.ts)
+requires a direct pool dependency for a participating addition or when
+an individual or merged replacement enables participation absent from
+the original. An unchanged participation state adds no requirement.
+The pool itself is exempt. The [planned rule](../compose/spec/workshop-single-core-and-entry-replacement.md#character-management)
+moves this decision to installation planning.
 
 ## Validation
 
-Author validation (ruleset `2026-12-15.v1`) evaluates every replacement in rule
-`entry.replacement`. Validation and Review select the highest available version satisfying the direct
-dependency in the frozen catalog for both core and package targets. An
-unavailable baseline blocks submission. Each declaration is evaluated once
-and the merge reuses those results. The editor offers to pin the selected
-version. A script whose code depends on its original requires an exact pin.
-A literal assignment of the complete code fixes the reviewed result across a
-version range. Script Review analyzes the resulting code for both built-in
-and package targets. Preview and preflight evaluate the actual resolved
-version, including a lower version selected by another constraint.
-Rules read originals through a
-synchronous port. The validation runner first reads every original that
-`workshopReplacementOriginalRequests` lists, through the application's
-`ValidationReplacementOriginalReader`. A missing original blocks the gate; a
-failed read retries the run.
+Validation and Review select the highest version satisfying the direct
+dependency in the frozen catalog. The runner preloads the originals
+listed by `workshopReplacementOriginalRequests` for synchronous rules.
+An unavailable original blocks submission. A read failure retries the run.
+`entry.replacement` reuses individual evaluations for merging. Script
+Review checks the resulting code under the [pinning rules](../compose/spec/workshop-single-core-and-entry-replacement.md#json-patch-and-resources).
+Preview and preflight use the actual resolved owner, which can be older.
 
 ## Installation
 
-Preview and Tavern preflight derive the same merged content from the same
-verified releases: registered card source for built-ins, verified release
-content for package entries. Apply plan V3 lists only additions in package inventories. The source keeps
-the recorded owner version. The target takes it from the selected owner
-release or the single `target.coreVersion` for built-ins. Each target carries
-its declarations,
-merged `contentSha256` (`workshopReplacementContentSha256`) and whether to
-`reconcile` or `restore`. The Tavern host writes each changed target once in
-place, keeping its owner, book, UID, identity and live switch. The Installation
-Ledger records each target's declarations so later imports recompute from the
-complete provider set. Removing the last patch restores the original from the
-owner's final exact version; no backup of an overwritten body is kept. The
-[Tavern integration](./workshop-tavern-integration-v2.md) and
-[local preview](./workshop-local-configuration-preview.md) pages own the exact
-plan, preflight and restore behavior, and
-[schema evolution](./schema-evolution.md) owns the version lineages.
+[Preview](./workshop-local-configuration-preview.md) and
+[Tavern preflight](./workshop-tavern-integration-v2.md#source-target-apply)
+independently compute `workshopReplacementContentSha256` from verified
+originals and contributors. The ledger records declarations for later
+reconciliation. `replacementWrites` compares controlled content to decide
+whether to preserve a local edit or write the recomputed result.
 
 Built-in originals come from one immutable card originals document per
 published CardManifest (`@daoyuan/domain/card-manifest/originals`). The

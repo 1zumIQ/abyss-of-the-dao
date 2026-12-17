@@ -26,49 +26,41 @@ own, without Workshop or a second maintained edition.
 
 ## Decision
 
-Remove CardComponent from the active model. Derive one required logical
-`daoyuan.core` and preinstalled official DLCs from the complete card at
-build time. Only core and packages participate in dependency resolution.
-Entry Groups organize browsing and batch switch edits. A native switch
-never determines whether its owner is installed.
+Use one required core and ordinary packages. Derive preinstalled DLCs
+from the complete card so maintainers can ship one edition. Keep Entry
+Groups for browsing and batch switching without giving them installation
+state. Reuse bundled bindings on reinstall to preserve named lookups.
+Separate the distributed card used for recognition from the logical
+originals used for composition. Verify their equivalence by reconstructing
+the complete card at build time.
 
-An `add` entry belongs to its declaring package. Preinstalled additions
-reuse their original card bindings. Uninstall disables those records in
-place to preserve UIDs and named lookups. Ordinary additions are deleted.
-A `replace` entry edits a target owned by a direct dependency while
-preserving its identity and ownership.
+Use JSON Patch for structured edits and Unified Diff for lines in shared
+Worldbook and Character bodies. Whole-field replacement alone would make
+independent passages conflict. [Merge independent results](../compose/spec/workshop-single-core-and-entry-replacement.md#merging-changes-to-one-entry)
+against the same owner original so load order only orders appends.
 
-Apply standard JSON Patch to structured content. For Worldbook and
-Character bodies, an optional `textPatch` records a Unified Diff against
-the owner's exact original body. For shared indexes this is the logical
-core body. Bundled DLCs contribute their passages as ordinary insertions.
-Three-way merge preserves unrelated upstream changes. Edits to different
-words on the same line can still conflict.
+Require an exact body hash for line edits. This permits unchanged bodies
+across versions and covers bundled passages. Defer automatic three-way
+rebasing. It would require historical originals at installation and could
+combine template changes outside the reviewed context.
 
-After package resolution, [merge changes](../compose/spec/workshop-single-core-and-entry-replacement.md#merging-changes-to-one-entry)
-against the same published original. Multiple authors can revise a
-description and add images to the same character. Reject incompatible
-results before writing. Load order determines append order only.
-
-Workshop [requires the pool during planning](../compose/spec/workshop-single-core-and-entry-replacement.md#character-management)
-for changes to packages containing `character` entries and for direct
-Character changes. A mandatory author dependency would require the pool
-on an untouched card and disappear when a bundled faction is removed,
-just when its characters must leave the static rosters.
-
-Use `dlc:daoyuan.workshop_character_pool` with eight Regex replacements
-for the exact core version. Keep it while the managed Character state
-differs from the complete distribution. Runtime uses installation,
-switches and participation flags to select candidates.
+Derive the [pool requirement](../compose/spec/workshop-single-core-and-entry-replacement.md#character-management)
+from the final draw candidates. A dependency declared by a bundled faction
+would disappear on removal, just when its characters must leave the static
+rosters. Requiring the pool for every Character edit would couple artwork
+to eight potentially conflicting Regex writes. Comparing effective rosters
+costs a planning pass but avoids both problems.
 
 ## Consequences
 
 - First import recognizes bundled releases without changing the card.
   The ledger preserves subsequent removals. Rebuilding core with all
   bundled releases must reproduce the original content.
-- Even an image-only Character replacement can require installing the
-  pool. The same rule covers third-party packages and preinstalled DLCs
-  without inspecting patch contents or generating new static rosters.
+- Authors must refresh line edits when the underlying body changes.
+  Disjoint template edits can still interact at runtime.
+- A changed roster may require another solve with the official pool DLC.
+  Restoring the original rosters permits its explicit removal if no
+  package requires it.
 - The [historical mapping](../compose/spec/workshop-single-core-and-entry-replacement.md#historical-releases)
   preserves dependency ranges. A legacy component conflict cannot identify
   the intended edits, so it blocks installation of that release.
