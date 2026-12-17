@@ -556,7 +556,10 @@ export function buildCapacityCheckedMutations(
     ledger,
   }, inventoryMaps(ledger), createOpaqueId(), new Map(), createOpaqueId, capture.snapshot.diagnostics);
   admitWorkshopTavernSnapshotSize(snapshot, 'target-materialization');
-  return { regexMutation, scriptMutation, primarySwitches };
+  const primaryWrites = [...primarySwitches].filter(([, changes]) => changes.some(
+    change => change.expectedEnabled !== change.enabled || change.entry !== undefined,
+  ));
+  return { regexMutation, scriptMutation, primaryWrites };
 }
 
 function buildRegexMutation(

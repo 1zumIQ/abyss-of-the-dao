@@ -118,8 +118,9 @@ export function readCharacterWorldbook(
   reader: ReturnType<WorkshopTavernAdapter['createReadScope']>,
   name: string,
   managedName: string | undefined,
+  writeTarget = false,
 ): Effect.Effect<WorkshopTavernWorldbookProjection, unknown> {
-  return reader.readWorldbook(name, { skipUnusableEntries: name !== managedName });
+  return reader.readWorldbook(name, { skipUnusableEntries: name !== managedName, observationOnly: !writeTarget });
 }
 
 export function inspectManagedWorldbook(
@@ -544,7 +545,7 @@ const readRuntimeContent = Effect.fn('tavern.runtime-content.read')(function* (
   if (managed !== null && !managed.bound) {
     return yield* Effect.fail(new WorkshopTavernRuntimeEntitiesInvalidError());
   }
-  const worldbook = managed === null ? null : yield* reader.readWorldbook(managed.name);
+  const worldbook = managed === null ? null : yield* reader.readWorldbook(managed.name, { observationOnly: true });
   const inventory = managed === null ? null : inventoryMaps(managed.ledger);
   if (worldbook !== null && inventory !== null && !inspectWorldbookInventory(worldbook, inventory).exact) {
     return yield* Effect.fail(new WorkshopTavernRuntimeEntitiesInvalidError());

@@ -1133,6 +1133,16 @@ describe('SillyTavern Workshop adapter', () => {
     expect(mutate).toHaveBeenCalledOnce();
   });
 
+  it('observes entries without a raw book and refuses to use that observation as a write precondition', async () => {
+    const host = createHost({ Current: [rawWorldbookEntry()] });
+    const adapter = createSillyTavernWorkshopAdapter(host);
+    const observed = await runPromise(adapter.readWorldbook('Current', { observationOnly: true }));
+    expect(observed.entries).toHaveLength(1);
+    expect(observed.rawFingerprint).toBeUndefined();
+    await expect(runPromise(adapter.replaceWorldbook('Current', observed, observed.entries)))
+      .rejects.toBeInstanceOf(WorkshopTavernMutationConflictError);
+  });
+
   it('carries the captured Worldbook identity and binding preconditions to the owner', async () => {
     const rawWorldbook = {
       entries: { 0: { uid: 0, hostOnly: { preserve: true } } },
@@ -1154,7 +1164,7 @@ describe('SillyTavern Workshop adapter', () => {
     const adapter = createSillyTavernWorkshopAdapter(host);
     const expected = await runPromise(adapter.readWorldbook('Current'));
     // The fingerprint is the whole raw book, so unmodelled fields are part of it.
-    expect(JSON.parse(expected.rawFingerprint)).toEqual(rawWorldbook);
+    expect(JSON.parse(expected.rawFingerprint!)).toEqual(rawWorldbook);
     readSnapshot.mockClear();
 
     await runPromise(adapter.replaceWorldbook('Current', expected, expected.entries));

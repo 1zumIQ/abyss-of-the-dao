@@ -32,7 +32,7 @@ import {
   type WorkshopTavernObservedScriptV1,
   type TavernHelperScriptObservationReportV1,
 } from '@daoyuan/domain/tavern/helper-script';
-import { canonicalJsonEquals, requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { assertStrictJson, canonicalJsonEquals, requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import * as Effect from 'effect/Effect';
 import * as Result from 'effect/Result';
 import { z } from 'zod';
@@ -175,8 +175,8 @@ export type WorkshopTavernCharacterLinks = ReadonlyData<Omit<z.output<typeof cha
 export type WorkshopTavernWorldbookProjection = Readonly<{
   name: string;
   entries: readonly WorkshopTavernHostWorldbookEntry[];
-  /** Serialized whole raw book, including unmodelled fields; managed books use canonical JSON. */
-  rawFingerprint: string;
+  /** Present only when a write may need the complete raw book, including unmodelled fields. */
+  rawFingerprint?: string;
   /** Stored entries `skipUnusableEntries` left out of `entries`; the book itself is untouched. */
   unusableItems: readonly WorkshopTavernUnusableWorldbookEntryV1[];
 }>;
@@ -276,10 +276,11 @@ type ReadAdapter = Readonly<{
    * may ask for it: every managed entry is part of the installation.
    * `fingerprintOnly` skips the content projection (no entries) and keeps the
    * canonical raw fingerprint, which is all maintenance writes compare.
+   * `observationOnly` projects entries without retaining write evidence.
    */
   readWorldbook(
     name: string,
-    options?: Readonly<{ skipUnusableEntries?: boolean; fingerprintOnly?: boolean }>,
+    options?: Readonly<{ skipUnusableEntries?: boolean; fingerprintOnly?: boolean; observationOnly?: boolean }>,
   ): WorkshopTavernAdapterEffect<WorkshopTavernWorldbookProjection>;
   captureCharacterRegexes(): WorkshopTavernAdapterEffect<WorkshopTavernCharacterRegexCapture>;
   readCharacterRegexes(): WorkshopTavernAdapterEffect<readonly WorkshopTavernObservedRegexV1[]>;
@@ -620,7 +621,7 @@ function assertSnapshotValue(
   input?: unknown,
 ): void {
   try {
-    requireCanonicalJson(value);
+    assertStrictJson(value);
   } catch (error) {
     throw new WorkshopTavernAdapterError(
       { ...diagnostic, reason: 'schema-invalid' },
@@ -896,7 +897,7 @@ function normalizeWorldbookSnapshot(
   name: string,
   input: unknown,
   skipUnusableEntries: boolean,
-  fingerprintOnly = false,
+  options: Parameters<ReadAdapter['readWorldbook']>[1],
 ): Readonly<{
   projection: WorkshopTavernWorldbookProjection | null;
 }> {
@@ -904,16 +905,15 @@ function normalizeWorldbookSnapshot(
   if (snapshot.status === 'absent') {
     return Object.freeze({ projection: null });
   }
-  if (fingerprintOnly) {
+  if (options?.fingerprintOnly) {
     return Object.freeze({
       projection: Object.freeze({ name, entries: [], rawFingerprint: requireCanonicalJson(snapshot.raw), unusableItems: [] }),
     });
   }
   // Managed replacement compares canonical fingerprints. A primary patch only
   // needs the complete serialized raw, including unusable/unmodelled fields.
-  const rawFingerprint = skipUnusableEntries
-    ? JSON.stringify(snapshot.raw)
-    : requireCanonicalJson(snapshot.raw);
+  const observationOnly = options?.observationOnly === true;
+  if (observationOnly && !skipUnusableEntries) assertStrictJson(snapshot.raw);
   const entries: WorkshopTavernHostWorldbookEntry[] = [];
   const unusableItems: WorkshopTavernUnusableWorldbookEntryV1[] = [];
   projectHostItems(snapshot.entries, {
@@ -933,7 +933,9 @@ function normalizeWorldbookSnapshot(
     projection: Object.freeze({
       name,
       entries: Object.freeze(entries),
-      rawFingerprint,
+      ...(observationOnly ? {} : {
+        rawFingerprint: skipUnusableEntries ? JSON.stringify(snapshot.raw) : requireCanonicalJson(snapshot.raw),
+      }),
       unusableItems: Object.freeze(unusableItems),
     }),
   });
@@ -1586,7 +1588,7 @@ function createReadAdapter(
             parsedName,
             rawSnapshot,
             options?.skipUnusableEntries === true,
-            options?.fingerprintOnly === true,
+            options,
           );
           return snapshot.projection === null
             ? Effect.fail(new WorkshopTavernHostError('worldbook-missing', 'SillyTavern Worldbook is unavailable'))
@@ -1654,6 +1656,14 @@ function createReadAdapter(
   });
 }
 
+/** A book observed without a write precondition must never authorize creation or replacement. */
+function writeFingerprint(expected: WorkshopTavernWorldbookProjection): string {
+  if (expected.rawFingerprint === undefined) {
+    throw new WorkshopTavernMutationConflictError({ conflict: 'target-changed' });
+  }
+  return expected.rawFingerprint;
+}
+
 export function createSillyTavernWorkshopAdapter(
   source: unknown,
   { timers }: Readonly<{
@@ -1692,7 +1702,7 @@ export function createSillyTavernWorkshopAdapter(
       if (!parsedName.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX) || expected.name !== parsedName) {
         throw new WorkshopTavernMutationConflictError({ conflict: 'target-changed' });
       }
-      return mutate(parsedName, expected.rawFingerprint, assertCanSubmit);
+      return mutate(parsedName, writeFingerprint(expected), assertCanSubmit);
     });
   }
 
@@ -1860,7 +1870,7 @@ export function createSillyTavernWorkshopAdapter(
         return parsedName;
       }).pipe(Effect.flatMap((parsedName) => withDiagnostic(
         { stage: 'apply-preflight', field: 'worldbook' },
-        withDeadline(timers, 'checkWorldbookCache', (signal) => check(parsedName, expected?.rawFingerprint ?? null, {
+        withDeadline(timers, 'checkWorldbookCache', (signal) => check(parsedName, expected === null ? null : writeFingerprint(expected), {
           signal, ...(options?.ifAvailable ? { ifAvailable: true } : {}),
         }), parsedName, undefined, options?.signal),
       )), Effect.asVoid);
@@ -1887,7 +1897,7 @@ export function createSillyTavernWorkshopAdapter(
             return (applyWrites?.setWorkshopWorldbookEntriesEnabled ?? host.setWorkshopWorldbookEntriesEnabled)(
               workshopTavernWorldbookNameSchema.parse(name),
               parsedChanges,
-              expected?.rawFingerprint,
+              expected === undefined ? undefined : writeFingerprint(expected),
               assertCanSubmit,
             );
           }
@@ -1903,7 +1913,7 @@ export function createSillyTavernWorkshopAdapter(
             parsedChanges.map(({ entry, ...change }) => (entry === undefined
               ? change
               : { ...change, entry: toHostWorldbookEntry({ ...entry, enabled: change.enabled }) })),
-            expected?.rawFingerprint,
+            expected === undefined ? undefined : writeFingerprint(expected),
             assertCanSubmit,
           );
         })),
@@ -1932,7 +1942,7 @@ export function createSillyTavernWorkshopAdapter(
           parsedName,
           entries.map(toHostWorldbookEntry),
           { render: 'debounced' },
-          expected?.rawFingerprint ?? null,
+          expected === null ? null : writeFingerprint(expected),
           assertCanSubmit,
         ))),
         Effect.as(host.applyWorldbookWrites === undefined ? undefined : 'submitted' as const),
