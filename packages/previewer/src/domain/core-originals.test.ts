@@ -15,7 +15,7 @@ import {
 import type { LocalCardManifestBindingV1 } from './card-manifest-binding';
 import {
   createLocalPreviewCoreReplacementSource,
-  localPreviewCoreObservedContentMatches,
+  compareLocalPreviewCoreContent,
 } from './core-originals';
 import { LOCAL_FILE_SNAPSHOT_COVERAGE_V1 } from './local-snapshot';
 import { createLocalSnapshotFromWorkshopTavern } from './tavern-local-snapshot';
@@ -164,13 +164,13 @@ describe('local preview core replacement originals', () => {
     expect(observable.kind).toBe('tavern-observable');
     expect(projectWorkshopDymodWorldbookObservableV2((original as { worldbook: unknown }).worldbook))
       .toEqual(observable.kind === 'tavern-observable' ? observable.value : null);
-    expect(localPreviewCoreObservedContentMatches(definitions[2]!, local, 0, original!)).toBe(true);
-    expect(localPreviewCoreObservedContentMatches(
+    expect(compareLocalPreviewCoreContent(definitions[2]!, local, 0, original!)).toBe('exact');
+    expect(compareLocalPreviewCoreContent(
       definitions[2]!,
       snapshot(undefined, loreEntry('Core Lore', 'Edited lore')),
       0,
       original!,
-    )).toBe(false);
+    )).toBe('modified');
   });
 
   it('reads a built-in whose capture is modified, renamed or absent, and unknown entries, as unavailable', () => {
@@ -204,17 +204,17 @@ describe('local preview core replacement originals', () => {
 
   it('compares captured controlled content with expected content, never the switch', () => {
     const local = snapshot();
-    const expected = projectTavernOriginalToWorkshopEntryContent({ kind: 'regex', tavernRegex: registered }) as never;
+    const expected = projectTavernOriginalToWorkshopEntryContent({ kind: 'regex', tavernRegex: registered });
     const definition = definitions[0]!;
 
-    expect(localPreviewCoreObservedContentMatches(definition, local, 0, expected)).toBe(true);
-    expect(localPreviewCoreObservedContentMatches(definition, local, 0, {
-      ...(expected as Record<string, unknown>), disabled: false,
-    } as never)).toBe(true);
-    expect(localPreviewCoreObservedContentMatches(definition, local, 0, {
-      ...(expected as Record<string, unknown>), replaceString: 'other',
-    } as never)).toBe(false);
+    expect(compareLocalPreviewCoreContent(definition, local, 0, expected)).toBe('exact');
+    expect(compareLocalPreviewCoreContent(definition, local, 0, {
+      ...expected, disabled: false,
+    })).toBe('exact');
+    expect(compareLocalPreviewCoreContent(definition, local, 0, {
+      ...expected, replaceString: 'other',
+    })).toBe('modified');
     // Content that projects to no Worldbook behavior never matches a capture.
-    expect(localPreviewCoreObservedContentMatches(definitions[2]!, local, 0, {})).toBe(false);
+    expect(compareLocalPreviewCoreContent(definitions[2]!, local, 0, {})).toBe('modified');
   });
 });

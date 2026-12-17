@@ -27,6 +27,7 @@ import {
   type LocalPreviewProposalStateV1,
 } from '@daoyuan/previewer/domain/proposal';
 import { previewReleaseEntries, type HydratedReleaseDocumentClosureV1 } from '@daoyuan/previewer/domain/release-document-closure';
+import { canRestoreObservedContent } from '@daoyuan/previewer/domain/installed-content';
 import {
   localPreviewReplacementTargetKey,
   type LocalPreviewReplacementAnalysis,
@@ -779,7 +780,7 @@ export class WorkshopPreviewWorkerRuntime {
   ): void {
     const observed = this.#replacementView?.observed;
     const keys = targets.map((target) => localPreviewReplacementTargetKey(target));
-    if (observed === undefined || keys.some((key) => observed.get(key) !== 'differs')) {
+    if (observed === undefined || keys.some((key) => !canRestoreObservedContent(observed.get(key)))) {
       throw new PackageSelectionError();
     }
     const previous = this.#replacements.restores;
@@ -932,8 +933,12 @@ export class WorkshopPreviewWorkerRuntime {
     if (binding?.status !== 'exact' || !snapshot) return null;
     const current = binding === this.#binding && snapshot === this.#snapshot ? this.#replacements.core : null;
     if (!this.#readCoreOriginals) return current ?? createLocalPreviewCoreReplacementSource(binding, snapshot);
-    const targets = new Set<string>();
-    for (const { target } of snapshot?.tavern?.installation?.replacements ?? []) {
+    // The signed script hash includes initial runtime state. Only a verified
+    // original can tell a running script's data change from a code change.
+    const targets = new Set(binding.entries
+      .filter(entry => entry.kind === 'script' && entry.status === 'modified')
+      .map(entry => entry.entryId));
+    for (const { target } of snapshot.tavern?.installation?.replacements ?? []) {
       if (target.packageId === DAOYUAN_CORE_ID) targets.add(target.entryId);
     }
     for (const { document } of closure?.releases ?? []) {

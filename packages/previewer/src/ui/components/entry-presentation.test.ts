@@ -48,6 +48,14 @@ describe('script entry presentation', () => {
     expect(entryFacts(scriptEntry())).toEqual([expect.objectContaining({ summary: true })]);
   });
 
+  it('shows a pending reset but leaves live script values out of the adjusted filter', () => {
+    const content = { ...scriptEntry().content, canRestoreOriginal: true };
+    expect(entryFacts(scriptEntry({ content }))).toEqual([expect.objectContaining({ summary: true })]);
+    expect(entryFacts(scriptEntry({
+      content: { ...content, canRestoreOriginal: false, changedFromInstalled: true },
+    }))).toEqual([{ label: 'Content', value: 'Content restored.' }]);
+  });
+
   it('says a version change replaces local script variables and buttons', () => {
     expect(entryFacts(scriptEntry({
       replacesLocalContent: true,

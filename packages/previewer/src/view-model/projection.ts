@@ -595,7 +595,7 @@ export function createLocalPreviewProjectionV1(
 ): LocalPreviewProjectionV1 {
   const replacements = input.replacements ?? null;
   const diff = removeUnverifiedEntryChanges(
-    createLocalPreviewDiffV1(state, replacements?.comparisons),
+    createLocalPreviewDiffV1(state, replacements),
     input.closure,
   );
   const hasDirectChanges = Object.values(diff.summary).some((count) => count > 0);

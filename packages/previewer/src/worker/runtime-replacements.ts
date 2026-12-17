@@ -21,6 +21,7 @@ import {
 } from '@daoyuan/previewer/domain/package-release-content';
 import type { LocalPreviewProposalStateV1 } from '@daoyuan/previewer/domain/proposal';
 import { hydratedReleaseLookup, previewReleaseEntries, type HydratedReleaseDocumentClosureV1 } from '@daoyuan/previewer/domain/release-document-closure';
+import { canRestoreObservedContent, type InstalledContentObservation } from '@daoyuan/previewer/domain/installed-content';
 import {
   analyzeLocalPreviewReplacements,
   compareLocalPreviewReplacements,
@@ -30,7 +31,6 @@ import {
   localPreviewReplacementTargetKey,
   type LocalPreviewCoreReplacementSource,
   type LocalPreviewReplacementAnalysis,
-  type LocalPreviewReplacementObservation,
   type LocalPreviewReplacementPreview,
   type LocalPreviewReplacementRelease,
 } from '@daoyuan/previewer/domain/replacements';
@@ -128,7 +128,7 @@ export function workshopPreviewInstalledReplacements(input: Readonly<{
 
 /**
  * How each proposed target's captured content compares with what the current
- * installation expects of it, on controlled content only. `differs` is a
+ * installation expects of it, on controlled content only. `modified` is a
  * local edit that changing its patches or a restore discards; a target the
  * proposal newly patches still holds its expected original, so it never
  * reads as edited. A package-owned target is read through its package body
@@ -143,33 +143,26 @@ export function workshopPreviewReplacementObservations(input: Readonly<{
   installed: LocalPreviewReplacementAnalysis | null;
   comparisons: LocalPreviewReplacementPreview['comparisons'];
   packageContent: ReadonlyMap<string, LocalPreviewPackageContentStateV1>;
-}>): ReadonlyMap<string, LocalPreviewReplacementObservation> {
-  const observed = new Map<string, LocalPreviewReplacementObservation>();
+}>): ReadonlyMap<string, InstalledContentObservation> {
+  const observed = new Map<string, InstalledContentObservation>();
   if (!input.comparisons.size) return observed;
   const installation = input.snapshot && capturedInstallationIndex(input.snapshot);
   for (const [key, { before, after: target }] of input.comparisons) {
     if (!target) continue;
     const recordedOwnerVersion = installation?.replacementOwnerVersions.get(key);
-    let observation: LocalPreviewReplacementObservation = 'unverified';
+    let observation: InstalledContentObservation = 'unverified';
     if (recordedOwnerVersion !== undefined && recordedOwnerVersion !== target.ownerVersion) {
       observation = 'owner-changed';
     } else if (target.target.packageId === DAOYUAN_CORE_ID && input.core && input.installed) {
       const expected = before ? before.expected : input.core.original(target.target.entryId);
-      const matches = expected === null ? null : input.core.matches(target.target.entryId, expected);
-      observation = matches === null ? 'unverified' : matches ? 'expected' : 'differs';
+      if (expected !== null) observation = input.core.compare(target.target.entryId, expected) ?? 'unverified';
     } else if (installation?.packages.get(target.target.packageId)?.installed.version === target.ownerVersion) {
       const content = input.packageContent.get(localPreviewPackageContentKeyV1(
         target.target.packageId,
         target.ownerVersion,
       ));
       const entry = content && workshopEntriesById(content.entries).get(target.target.entryId);
-      observation = entry === undefined
-        ? 'unverified'
-        : entry.actual.contentStatus === 'exact'
-          ? 'expected'
-          : entry.actual.contentStatus === 'modified-package-content'
-            ? 'differs'
-            : 'unverified';
+      observation = entry?.actual.contentStatus ?? 'unverified';
     }
     observed.set(key, observation);
   }
@@ -254,7 +247,7 @@ export async function refreshWorkshopPreviewReplacementView(input: ReplacementIn
   const { core, installed, restores } = input.replacements;
   const { previous, proposal, snapshot, binding, evidenceClosure } = input;
   const effectiveRestores = (observed: LocalPreviewReplacementPreview['observed']) =>
-    new Set([...restores].filter(key => observed.get(key) === 'differs'));
+    new Set([...restores].filter(key => canRestoreObservedContent(observed.get(key))));
   const before = previous?.proposalState?.packages;
   if (binding?.status === 'exact' && previous?.binding === binding
     && previous.snapshot === snapshot && previous.evidenceClosure === evidenceClosure

@@ -4,8 +4,10 @@
  * character and Worldbook readers, and their projections. It holds no state;
  * each caller owns its requests, freshness and confirmation.
  */
+import { isHostRecord as isRecord } from '../host-operations/values';
 import {
   WORKSHOP_TAVERN_CACHE_CONFLICT_DIFFERENCE_LIMIT,
+  sameHostValue,
   workshopTavernCacheConflictFieldNameSchemaV1,
   workshopTavernWorldbookEntrySchemaV2,
   type WorkshopTavernCacheConflictDifferenceV1,
@@ -21,6 +23,8 @@ import {
 } from '@daoyuan/domain/tavern/helper-script';
 import * as Effect from 'effect/Effect';
 import { z } from 'zod';
+import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
+import { characterWorldbookBindingsSchema } from '../shared/worldbook-bridge';
 
 import { hostCall, thrownAsFailure } from '../shared/host-effect';
 import {
@@ -104,27 +108,11 @@ export type PersistedWorldbookStore = Readonly<{
 /** An uncached settings read; interrupting it aborts its request. */
 export type PersistedSettingsReader = () => Effect.Effect<unknown, unknown>;
 
-
-type CharacterSessionIndex = string | number;
-
-export type CharacterRegexTarget = Readonly<{
-  sessionIndex: CharacterSessionIndex;
-  avatar: string;
-}>;
-
-export type CharacterWorldbookBindings = Readonly<{
-  primary: string | null;
-  additional: readonly string[];
-}>;
+export type CharacterWorldbookBindings = ReadonlyData<z.output<typeof characterWorldbookBindingsSchema>>;
 
 export type WorkshopWorldbookState =
   | Readonly<{ status: 'absent' }>
   | Readonly<{ status: 'present'; raw: unknown }>;
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
 
 export function cloneHostValue<T>(sourceWindow: Window, value: T): T {
   const clone = (sourceWindow as Window & Record<string, unknown>)
@@ -237,24 +225,6 @@ export function readHelperCharacterKey(
     isRecord(card) && card.name === name
   ));
   return namesakes.length === 1 ? Object.freeze({ byAvatar: false, key: name }) : null;
-}
-
-export function sameHostValue(left: unknown, right: unknown): boolean {
-  if (Object.is(left, right)) return true;
-  if (Array.isArray(left) || Array.isArray(right)) {
-    return Array.isArray(left)
-      && Array.isArray(right)
-      && left.length === right.length
-      && left.every((value, index) => sameHostValue(value, right[index]));
-  }
-  if (!isRecord(left) || !isRecord(right)) return false;
-  const leftKeys = Object.keys(left);
-  const rightKeys = Object.keys(right);
-  return leftKeys.length === rightKeys.length
-    && leftKeys.every((key) => (
-      Object.prototype.hasOwnProperty.call(right, key)
-      && sameHostValue(left[key], right[key])
-    ));
 }
 
 /** Compare what Tavern saves, including native toJSON hooks and NaN depths saved as null. */
@@ -687,18 +657,11 @@ export function compareWorldbookWorkingCopy(
 export function parseCharacterWorldbookBindings(
   input: unknown,
 ): CharacterWorldbookBindings {
-  if (
-    !isRecord(input)
-    || (input.primary !== null && typeof input.primary !== 'string')
-    || !Array.isArray(input.additional)
-    || input.additional.some((name) => typeof name !== 'string')
-  ) {
+  const result = characterWorldbookBindingsSchema.safeParse(input);
+  if (!result.success) {
     throw new WorkshopTavernHostError('character-bindings-invalid', 'Workshop character bindings are invalid');
   }
-  return {
-    primary: input.primary,
-    additional: input.additional,
-  } as CharacterWorldbookBindings;
+  return result.data;
 }
 
 export function createPersistedWorldbookStore(

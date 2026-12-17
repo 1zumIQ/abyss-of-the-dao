@@ -7,12 +7,14 @@ import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits'
 import { z } from 'zod';
 import {
   localSnapshotDecodeErrorCodes,
+  workshopPreviewFailureStageCodes,
+  type WorkshopPreviewImportStage,
   type LocalSnapshotDecodeError,
 } from '@daoyuan/previewer/domain/errors';
 
 import {
   LOCAL_SNAPSHOT_RESOURCE_LIMITS_V1,
-  localSnapshotResourceNames,
+  localSnapshotResourceViolationSchema,
 } from '@daoyuan/previewer/domain/limits';
 import {
   localPreviewDirectSwitchActionSchemaV1,
@@ -348,20 +350,9 @@ const workshopPreviewWorkerActionErrorCodeSchema = z.enum([
   'CLIENT_PROFILE_LIMIT_EXCEEDED',
 ]);
 
-const localSnapshotResourceViolationSchema = z.object({
-  resource: z.enum(localSnapshotResourceNames),
-  limit: z.number().int().nonnegative().safe(),
-  actual: z.number().int().nonnegative().safe(),
-  stage: z.enum(['file-preflight', 'decoded-input', 'json-structure']),
-});
-
 const workshopPreviewFailureDiagnosticSchema = z.object({
-  stage: z.enum(['snapshot-decode', 'snapshot-import', 'release-document-load', 'automatic-check']),
-  code: z.enum([
-    'TAVERN_SNAPSHOT_DECODE_FAILED', 'TAVERN_SNAPSHOT_IMPORT_FAILED',
-    'RELEASE_DOCUMENT_LOAD_FAILED', 'AUTOMATIC_CHECK_FAILED',
-    'LOCAL_PREVIEW_PROJECTION_INVALID',
-  ]).optional(),
+  stage: z.enum(Object.keys(workshopPreviewFailureStageCodes) as WorkshopPreviewImportStage[]),
+  code: z.enum([...Object.values(workshopPreviewFailureStageCodes), 'LOCAL_PREVIEW_PROJECTION_INVALID']).optional(),
   /** Present when a client profile limit actually stopped the check. */
   profileViolation: localPreviewProfileViolationSchemaV1.optional(),
 });

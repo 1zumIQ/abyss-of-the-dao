@@ -1,4 +1,5 @@
 'use client';
+import { DAOYUAN_CORE_ID } from '@daoyuan/content/workshop-identity';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -14,7 +15,6 @@ import { useId, useState, type ReactNode } from 'react';
 import { useScopedEffect } from '@daoyuan/effect-kit/react';
 
 import {
-  LOCAL_PREVIEW_CORE_OWNER_ID,
   localPreviewInteractionNodeSchemaV1,
   type LocalPreviewGraphNodeViewModelV1,
   type LocalPreviewInteractionEntryContentDetailV1,
@@ -85,7 +85,7 @@ type EntryOwner = Extract<LocalPreviewInteractionSwitchActionV1, { kind: 'set-en
 /** The switch owner of an item's entries: the card's core, or a package. */
 function entryOwner(node: Pick<LocalPreviewInteractionNodeV1, 'kind' | 'ownerId'>): EntryOwner {
   return node.kind === 'core'
-    ? { kind: 'core', id: LOCAL_PREVIEW_CORE_OWNER_ID }
+    ? { kind: 'core', id: DAOYUAN_CORE_ID }
     : { kind: 'package', id: node.ownerId };
 }
 

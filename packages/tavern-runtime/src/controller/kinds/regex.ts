@@ -4,8 +4,7 @@ import { observableHash, replacementFailure, restoredOriginal, type CoreCapture,
 import {
   formatWorkshopManagedEntryMarkerV1,
   projectWorkshopTavernRegexObservableV1,
-  projectWorkshopTavernRegexObservableV2,
-  workshopTavernObservedRegexSchemaV1,
+  projectVerifiedTavernRegex,
   type WorkshopTavernObservedRegexV1,
 } from '@daoyuan/domain/tavern';
 import { projectTavernOriginalToWorkshopEntryContent, projectWorkshopDymodRegexToTavernV2 } from '@daoyuan/rules/tavern-projection';
@@ -69,14 +68,12 @@ const regexCoreOriginal: CoreKindOriginal<BuiltinOf<'regex'>> = Effect.fn('taver
 });
 
 export function writtenCoreRegex(regex: WorkshopTavernObservedRegexV1, content: WorkshopEntryPatchJson) {
-  return workshopTavernObservedRegexSchemaV1.parse(projectWorkshopDymodRegexToTavernV2(
-    content as RegexContent, regex.scriptName, regex.id, regex.enabled,
-  ));
+  return projectWorkshopDymodRegexToTavernV2(content as RegexContent, regex.scriptName, regex.id, regex.enabled);
 }
 
 /** A Regex's behavior apart from its identity and switch: what an in-place replacement controls. */
 export function controlledRegex(regex: WorkshopTavernObservedRegexV1): unknown {
-  return projectWorkshopTavernRegexObservableV2(regex);
+  return projectVerifiedTavernRegex(regex);
 }
 
 
@@ -267,18 +264,16 @@ export const regexTavernRuntimeKind: TavernRuntimeEntryKind<'regex'> = {
         ));
     // A replaced entry takes its expected content in place: its ID, marker and planned switch.
     const replacement = context.replacements.get(sourceKey);
-    const replacedRegex = (content: unknown) => workshopTavernObservedRegexSchemaV1.parse(
-      projectWorkshopDymodRegexToTavernV2(
-        content as RegexContent,
-        marker ?? current?.scriptName ?? targetMaterializationFailure(
-          'regexes',
-          'signed-regex-body-unavailable',
-          'Signed target Regex name is unavailable',
-          { packageId: pkg.release.packageId, entryId: entry.entryId },
-        ),
-        regexId,
-        entry.enabled,
+    const replacedRegex = (content: unknown) => projectWorkshopDymodRegexToTavernV2(
+      content as RegexContent,
+      marker ?? current?.scriptName ?? targetMaterializationFailure(
+        'regexes',
+        'signed-regex-body-unavailable',
+        'Signed target Regex name is unavailable',
+        { packageId: pkg.release.packageId, entryId: entry.entryId },
       ),
+      regexId,
+      entry.enabled,
     );
     const expectedTarget = replacement === undefined ? undefined : replacedRegex(replacement.content);
     const writeReplacement = expectedTarget !== undefined && replacementWrites({

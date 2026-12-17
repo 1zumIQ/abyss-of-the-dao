@@ -115,17 +115,7 @@ export type PreparedRecord = PreparedPlan & Readonly<{
 }>;
 
 /** Console/Sentry-only triage label; the protocol diagnostic stays 'snapshot'. */
-export type ApplyReadbackSlot =
-  | 'character-id'
-  | 'bindings'
-  | 'managed-worldbook'
-  | 'workshop-regexes'
-  | 'workshop-scripts'
-  | 'card-regexes'
-  | 'card-scripts'
-  | 'primary-worldbooks'
-  | 'replacement-targets'
-  | 'blocked';
+export type ApplyReadbackSlot = 'character-id' | typeof finalReadbackSlotComparisons[number]['slot'];
 
 type ApplyReadbackValueShape =
   | 'missing'
@@ -355,7 +345,7 @@ export function normalizeApplyState(
     cardScripts: finalReadbackSlotReaders.cardScripts(capture, scope),
     cardRegexes: finalReadbackSlotReaders.cardRegexes(capture, scope),
     primaryWorldbooks: finalReadbackSlotReaders.primaryWorldbooks(capture, scope),
-    coreTargets: finalReadbackSlotReaders.coreTargets(capture, scope),
+    coreTargets: finalReadbackSlotReaders.coreTargets(capture, scope, 'preflight'),
   });
 }
 
@@ -435,6 +425,9 @@ export function buildTargetState(
     );
   const sourceRegexes = new Map(sourceState.cardRegexes.map(entry => [entry.sourceId, entry.regex]));
   const scripts = coreScriptRewrites(prepared.coreTargets);
+  const scriptSwitches = new Map(prepared.plan.target.cardScripts.map(
+    state => [scope.cardScripts.get(state.sourceId), state.enabled],
+  ));
   const regexes = new Map(prepared.coreTargets.flatMap(({ written }) =>
     written?.kind === 'regex' ? [[written.regex.id, written.regex] as const] : []));
   return Object.freeze({
@@ -466,10 +459,12 @@ export function buildTargetState(
       };
     })),
     primaryWorldbooks: Object.freeze(primaryWorldbooks),
-    // The scope and both readback states follow the same core target order.
-    coreTargets: Object.freeze(sourceState.coreTargets.map(({ key, content }, index) => {
-      const { written } = prepared.coreTargets[index]!;
-      return { key, content: written ? controlledCoreRecord(written) : content };
+    coreTargets: Object.freeze(prepared.coreTargets.map(({ key, written, record }) => {
+      const target = written ?? record;
+      if (target.kind !== 'script') return { key, content: controlledCoreRecord(target) };
+      const { script } = target;
+      const enabled = scriptSwitches.get(script.id) ?? script.enabled;
+      return { key, content: omitTavernHelperScriptRuntimeStateV1({ ...script, enabled }) };
     })),
   });
 }
@@ -888,12 +883,18 @@ const finalReadbackSlotReaders = Object.freeze({
       regex: requireUniqueRegexLocator(capture, identity),
     })),
   ),
-  coreTargets: (capture: CaptureRecord, scope: ApplyReadbackScope) => Object.freeze(
+  coreTargets: (
+    capture: CaptureRecord,
+    scope: ApplyReadbackScope,
+    stage: 'preflight' | 'readback' = 'readback',
+  ) => Object.freeze(
     scope.coreTargets.map(({ key, locator }) => {
       if (locator.kind === 'script') {
         const script = capture.locators.scripts.byId.get(locator.id);
         if (!script) throw new TypeError('Built-in script readback is ambiguous');
-        return { key, content: controlledCoreRecord({ kind: 'script', script }) };
+        // Preflight protects the whole captured body. After activation the
+        // script may have changed its own data, info or buttons.
+        return { key, content: stage === 'preflight' ? script : omitTavernHelperScriptRuntimeStateV1(script) };
       }
       if (locator.kind === 'regex') {
         return {
@@ -921,10 +922,7 @@ const finalReadbackSlotReaders = Object.freeze({
   ),
 });
 
-const finalReadbackSlotComparisons: readonly Readonly<{
-  slot: ApplyReadbackSlot;
-  key: keyof typeof finalReadbackSlotReaders;
-}>[] = [
+const finalReadbackSlotComparisons = [
   { slot: 'blocked', key: 'blocked' },
   { slot: 'bindings', key: 'bindings' },
   { slot: 'managed-worldbook', key: 'managedWorldbook' },
@@ -934,7 +932,7 @@ const finalReadbackSlotComparisons: readonly Readonly<{
   { slot: 'card-regexes', key: 'cardRegexes' },
   { slot: 'primary-worldbooks', key: 'primaryWorldbooks' },
   { slot: 'replacement-targets', key: 'coreTargets' },
-];
+] as const satisfies readonly { slot: string; key: keyof typeof finalReadbackSlotReaders }[];
 
 const READBACK_DIFFERENCE_LIMIT = 8;
 const READBACK_DIFFERENCE_DEPTH = 16;

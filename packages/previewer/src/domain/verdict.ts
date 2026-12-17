@@ -76,21 +76,10 @@ export const localPreviewNoVerdictReasons = [
 export type LocalPreviewNoVerdictReason =
   typeof localPreviewNoVerdictReasons[number];
 
-type LocalPreviewVerdictV1 = 'valid' | 'valid-with-warnings' | 'invalid';
+export const localPreviewVerdicts = ['valid', 'valid-with-warnings', 'invalid'] as const;
+type LocalPreviewVerdictV1 = typeof localPreviewVerdicts[number];
 
-export type LocalPreviewVerdictResultV1 =
-  | Readonly<{
-    status: 'no-verdict';
-    verdict: null;
-    reason: LocalPreviewNoVerdictReason;
-    diagnosticCodes: readonly LocalPreviewVerdictDiagnosticCode[];
-  }>
-  | Readonly<{
-    status: 'verdict';
-    verdict: LocalPreviewVerdictV1;
-    reason: null;
-    diagnosticCodes: readonly LocalPreviewVerdictDiagnosticCode[];
-  }>;
+export type LocalPreviewVerdictResultV1 = ReturnType<typeof evaluateLocalPreviewVerdictV1>;
 
 /** Warnings describe reviewable findings and never block applying a plan. */
 export function isLocalPreviewVerdictApplicableV1(
@@ -234,19 +223,13 @@ function stableCodes(
 function noVerdict(
   reason: LocalPreviewNoVerdictReason,
   codes: Iterable<LocalPreviewVerdictDiagnosticCode>,
-): LocalPreviewVerdictResultV1 {
+) {
   return deepFreezeLocalPreviewValue({
     status: 'no-verdict',
     verdict: null,
     reason,
     diagnosticCodes: stableCodes(codes),
-  }) as LocalPreviewVerdictResultV1;
-}
-
-function phaseReason(
-  phase: Exclude<LocalPreviewVerdictPhaseV1, 'complete'>,
-): LocalPreviewNoVerdictReason {
-  return phase;
+  } as const);
 }
 
 function normalizeExtraDiagnostic(
@@ -357,7 +340,7 @@ export function evaluateLocalPreviewVerdictV1(input: Readonly<{
     code: LocalPreviewCheckDiagnosticCode;
     effect?: LocalPreviewVerdictDiagnosticV1['effect'];
   }>[];
-}>): LocalPreviewVerdictResultV1 {
+}>) {
   const actualDiagnostics = scopedActualDiagnostics(input.state);
   const actualCodes = actualDiagnostics.map(({ code }) => code);
   const resolutionCodes = input.state.resolution.diagnosticCodes;
@@ -369,7 +352,7 @@ export function evaluateLocalPreviewVerdictV1(input: Readonly<{
   ];
 
   if (input.phase !== 'complete') {
-    return noVerdict(phaseReason(input.phase), allCodes);
+    return noVerdict(input.phase, allCodes);
   }
   if (input.state.actual === null) {
     return noVerdict('pending-card-context', allCodes);
@@ -429,5 +412,5 @@ export function evaluateLocalPreviewVerdictV1(input: Readonly<{
     verdict,
     reason: null,
     diagnosticCodes: codes,
-  }) as LocalPreviewVerdictResultV1;
+  } as const);
 }

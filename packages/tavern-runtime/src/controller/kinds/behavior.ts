@@ -5,15 +5,13 @@ import type {
   WorkshopTavernObservedRegexV1,
 } from '@daoyuan/domain/tavern';
 import type { WorkshopTavernObservedScriptV1 } from '@daoyuan/domain/tavern/helper-script';
-import type {
-  WorkshopDymodVerifiedReleaseMaterial,
-} from '@daoyuan/rules/transport/verifier';
 
 import type {
   WorkshopTavernHostWorldbookEntry,
   WorkshopTavernInstallationLedger,
 } from '../../domain';
 import type {
+  LocatedLedgerEntry,
   PackageTargetReplacement,
   MaterializedSourceRegexEntry,
   MaterializedSourceScriptEntry,
@@ -31,12 +29,6 @@ type LedgerPackage = WorkshopTavernInstallationLedger['packages'][number];
 
 export type LedgerInventoryEntry = LedgerPackage['entries'][number];
 
-type LocatedLedgerInventoryEntry = LedgerInventoryEntry & Readonly<{
-  packageId: string;
-  version: string;
-  artifactSha256: string;
-}>;
-
 /** What per-kind materialization reads of the capture record. */
 type CapturedHost = Readonly<{
   state: Readonly<{ regexes: readonly WorkshopTavernObservedRegexV1[] }>;
@@ -45,8 +37,8 @@ type CapturedHost = Readonly<{
   characterScriptCapture: unknown;
   managedWorldbook: Readonly<{ name: string }> | null;
   inventory: Readonly<{
-    entries: ReadonlyMap<string, LocatedLedgerInventoryEntry>;
-    regexesById: ReadonlyMap<string, LocatedLedgerInventoryEntry | null>;
+    entries: ReadonlyMap<string, LocatedLedgerEntry>;
+    regexesById: ReadonlyMap<string, LocatedLedgerEntry | null>;
     worldbookClaims: ReadonlyMap<string, WorkshopTavernHostWorldbookEntry | null>;
     observedRegexes: ReadonlyMap<string, WorkshopTavernObservedRegexV1 | null>;
     managedScripts: ReadonlyMap<string, WorkshopTavernObservedScriptV1>;
@@ -78,7 +70,7 @@ export type SourceMaterialization = Readonly<{
 type LedgerSourceEntry<Kind extends TavernRuntimeKind> = Readonly<{
   pkg: PlanSourcePackage;
   recorded: LedgerInventoryEntry;
-  material: WorkshopDymodVerifiedReleaseMaterial | undefined;
+  material: VerifiedRelease | undefined;
   signed: VerifiedMaterialEntry | undefined;
   entry: PlanSourcePackage['entries'][number] & Readonly<{ kind: Kind }>;
   identity: PlanEntryIdentity;
@@ -87,7 +79,7 @@ type LedgerSourceEntry<Kind extends TavernRuntimeKind> = Readonly<{
 /** A source entry of a release only its markers prove. */
 type MarkerSourceEntry<Kind extends TavernRuntimeKind> = Readonly<{
   pkg: PlanSourcePackage;
-  material: WorkshopDymodVerifiedReleaseMaterial;
+  material: VerifiedRelease;
   entry: PlanSourcePackage['entries'][number] & Readonly<{ kind: Kind }>;
   signed: Extract<VerifiedMaterialEntry, { kind: Kind }>;
   identity: PlanEntryIdentity;

@@ -156,7 +156,7 @@ function packageOriginal(
       ? replacementFailure('replacement-target-unavailable', 'The exact owner release has no such entry', target)
       : undefined;
   }
-  return { original: signed.content as unknown as WorkshopEntryPatchJson };
+  return { original: signed.content };
 }
 
 function declarationPatches(side: Side, record: Pick<PlanReplacement, 'target' | 'kind' | 'declarations'>) {

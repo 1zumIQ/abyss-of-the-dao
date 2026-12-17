@@ -424,8 +424,8 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
     ...empty.overlay,
     state: 'conflict',
     items: [
-      { code: 'DEPENDENCY_CONFLICT', severity: 'blocked', nodeIds: [ids.qingyun, ids.leijie], edgeIds: [], unresolvedRelationIds: [], explanations: [] },
-      { code: 'TAVERN_CHARACTER_SCRIPTS_DISABLED', severity: 'warning', nodeIds: [], edgeIds: [], unresolvedRelationIds: [], explanations: [] },
+      { code: 'DEPENDENCY_CONFLICT', severity: 'blocked', nodeIds: [ids.qingyun, ids.leijie], edgeIds: [], unresolvedRelationIds: [], details: [], omittedDetailCount: 0, explanations: [] },
+      { code: 'TAVERN_CHARACTER_SCRIPTS_DISABLED', severity: 'warning', nodeIds: [], edgeIds: [], unresolvedRelationIds: [], details: [], omittedDetailCount: 0, explanations: [] },
     ],
   };
 
@@ -815,6 +815,8 @@ describe('ConfigurationWorkbench inspector', () => {
     nodeIds: [ids.qingyun, ids.leijie],
     edgeIds: [],
     unresolvedRelationIds: [],
+    details: [],
+    omittedDetailCount: 0,
     explanations: [],
   };
   const conflictOverlay = { ...empty.overlay, state: 'conflict' as const, items: [conflict] };

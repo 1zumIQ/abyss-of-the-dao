@@ -1,6 +1,5 @@
-import { workshopPackageLocalNameOf } from '@daoyuan/content/workshop-identity';
+import { DAOYUAN_CORE_ID, workshopPackageLocalNameOf } from '@daoyuan/content/workshop-identity';
 import {
-  LOCAL_PREVIEW_CORE_OWNER_ID,
   type LocalPreviewDiagnosticDetailV1,
   type LocalPreviewDiagnosticOverlayItemV1,
   type LocalPreviewLocatorTitleVariantV1,
@@ -417,7 +416,7 @@ function detailList(values: readonly string[], omittedCount: number, t: LocalPre
 
 /** One package by its local name, or the card's core. */
 function ownerText(packageId: string, t: LocalPreviewGraphTranslator): string {
-  return packageId === LOCAL_PREVIEW_CORE_OWNER_ID ? t('node.core') : workshopPackageLocalNameOf(packageId);
+  return packageId === DAOYUAN_CORE_ID ? t('node.core') : workshopPackageLocalNameOf(packageId);
 }
 
 /** An in-place replacement finding: the target and its owner version, why, the field and who contributes. */

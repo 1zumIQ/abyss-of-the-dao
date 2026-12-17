@@ -95,32 +95,29 @@ export type LocalManagedEntryBindingV1 =
   | LocalManagedEntryLocatedBindingV1
   | LocalManagedEntryUnlocatedBindingV1;
 
-type ExactLocalCardManifestBindingV1 = Readonly<{
-  status: 'exact';
+type CardBinding = Readonly<{
   coverage: WorkshopTavernSnapshotCoverageV1;
-  coreVersion: CardCoreVersion;
-  cardManifestHash: SourceContentHash;
-  matchedNameKind: 'formal' | 'alias';
-  /** The exact card as one core, normalized after its published hash was taken. */
-  manifest: CardManifestData;
   entries: readonly LocalManagedEntryBindingV1[];
   diagnostics: readonly LocalCardManifestBindingDiagnostic[];
 }>;
 
-type UnsupportedLocalCardManifestBindingV1 = Readonly<{
+type UnsupportedLocalCardManifestBindingV1 = CardBinding & Readonly<{
   status: 'unsupported-card';
-  coverage: WorkshopTavernSnapshotCoverageV1;
   coreVersion: null;
   cardManifestHash: null;
   matchedNameKind: null;
   manifest: null;
-  entries: readonly LocalManagedEntryBindingV1[];
-  diagnostics: readonly LocalCardManifestBindingDiagnostic[];
 }>;
 
-export type LocalCardManifestBindingV1 =
-  | ExactLocalCardManifestBindingV1
-  | UnsupportedLocalCardManifestBindingV1;
+export type LocalCardManifestBindingV1 = UnsupportedLocalCardManifestBindingV1
+  | (CardBinding & Readonly<{
+    status: 'exact';
+    coreVersion: CardCoreVersion;
+    cardManifestHash: SourceContentHash;
+    matchedNameKind: 'formal' | 'alias';
+    /** The exact card as one core, normalized after its published hash was taken. */
+    manifest: CardManifestData;
+  }>);
 
 type PreparedLocalCardManifestV1 = Readonly<{
   manifest: CardManifestData;

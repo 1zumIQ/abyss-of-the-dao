@@ -46,11 +46,7 @@ export function encodeWorkshopResolverWorkerRequest(
   return { kind: 'solve', requestId: requestIdSchema.parse(input.requestId), input: input.input };
 }
 
-export function decodeWorkshopResolverWorkerRequest(
-  input: unknown,
-): WorkshopResolverWorkerRequest {
-  return resolverWorkerRequestSchema.parse(input);
-}
+export const decodeWorkshopResolverWorkerRequest = resolverWorkerRequestSchema.parse;
 
 export function encodeWorkshopResolverWorkerResponse(
   input: WorkshopResolverWorkerResponse,
@@ -58,11 +54,7 @@ export function encodeWorkshopResolverWorkerResponse(
   return resolverWorkerResponseSchema.parse(input);
 }
 
-export function decodeWorkshopResolverWorkerResponse(
-  input: unknown,
-): WorkshopResolverWorkerResponse {
-  return resolverWorkerResponseSchema.parse(input);
-}
+export const decodeWorkshopResolverWorkerResponse = resolverWorkerResponseSchema.parse;
 
 const addressedRequestSchema = z.object({ requestId: requestIdSchema });
 

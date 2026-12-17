@@ -61,6 +61,7 @@ function restoredContent(): LocalPreviewPackageContentInventoryV1 {
       title: 'Markdown 渲染测试条目',
       actualContentStatus: 'modified-package-content',
       proposedContentStatus: 'exact',
+      canRestoreOriginal: false,
       contentChangedFromActual: true,
       actualEnabled: true,
       proposedEnabled: true,

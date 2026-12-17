@@ -1,3 +1,4 @@
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import { z } from 'zod';
 import { packageTypeSchemaV1 } from '@daoyuan/domain/mod-content/manifest';
 import { workshopContentNameSchema } from '@daoyuan/domain/dymod/content-text';
@@ -28,11 +29,11 @@ import {
 } from '@daoyuan/previewer/domain/release-document-closure';
 import { pinnedRegistryLookupV1, type VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
 
-import { graphStateIndex, type LocalPreviewGraphViewModelV1 } from './graph';
+import { graphReplacementTargetSchema, type LocalPreviewGraphViewModelV1 } from './contracts';
+import { graphStateIndex, } from './graph';
 import type { LocalPreviewReplacementTargetViewModel } from './replacements';
 import { localPreviewViewModelProfileV1 } from './profile';
 import {
-  compareViewModelText,
   freezeLocalPreviewViewModel,
   localPreviewViewModelNodeId,
   localPreviewViewModelNodeLabelSchemaV1,
@@ -91,8 +92,8 @@ const localPreviewInteractionEntrySchemaV1 = z.object({
    * its content. Null for an entry no patch touches, in either configuration.
    */
   replacement: z.object({
-    status: z.enum(['merged', 'original-unavailable', 'invalid-patch', 'conflict', 'invalid-result', 'original']),
-    change: z.enum(['added', 'changed', 'preserved', 'removed']),
+    status: graphReplacementTargetSchema.shape.status,
+    change: graphReplacementTargetSchema.shape.change,
     providerCount: z.number().int().nonnegative().safe(),
     /** Providers in merge order, the first few by name and exact version. */
     providers: z.array(z.object({
@@ -102,9 +103,9 @@ const localPreviewInteractionEntrySchemaV1 = z.object({
     /** The fields the merged result changes from the published original, or contests; the first few. */
     pointers: z.array(z.string().max(1_536)).max(LOCAL_PREVIEW_INTERACTION_REPLACEMENT_LIST_LIMIT_V1).readonly(),
     conflicting: z.boolean(),
-    observation: z.enum(['expected', 'differs', 'unverified', 'owner-changed']).nullable(),
-    restorePending: z.boolean(),
-    canRestore: z.boolean(),
+    observation: graphReplacementTargetSchema.shape.observation,
+    restorePending: graphReplacementTargetSchema.shape.restorePending,
+    canRestore: graphReplacementTargetSchema.shape.canRestore,
   }).nullable(),
 }).readonly();
 
@@ -374,7 +375,7 @@ function nodeEntries(
   const entryIds = [...new Set([
     ...actualEntries.keys(),
     ...proposedEntries.keys(),
-  ])].sort(compareViewModelText);
+  ])].sort(compareUtf16CodeUnits);
   // Prefer the current version inventory's title; use the proposed inventory only when no current version exists.
   const titleByEntryId = new Map<string, string>();
   if (node.kind === 'core') {
@@ -432,9 +433,7 @@ function nodeEntries(
     const detailAvailable = node.kind === 'package'
       && content !== undefined
       && content.actualContentStatus !== 'unverified';
-    const canRestoreOriginal = !input.readOnly
-      && detailAvailable
-      && nextStatus === 'modified';
+    const canRestoreOriginal = !input.readOnly && !missing && detailAvailable && content.canRestoreOriginal;
     const installedEnabled = actual?.enabled ?? null;
     const nextEnabled = proposed?.enabled ?? null;
     const defaultEnabled = proposed?.defaultEnabled ?? actual?.defaultEnabled ?? null;
@@ -456,7 +455,9 @@ function nodeEntries(
         && proposedVersion !== null
         && actualVersion !== proposedVersion
         && proposed !== undefined
-        && installedStatus === 'modified',
+        && !missing
+        && content !== undefined
+        && (content.canRestoreOriginal || content.contentChangedFromActual),
       editable,
       canResetSwitchDefault: editable
         && nextEnabled !== defaultEnabled,
@@ -464,7 +465,8 @@ function nodeEntries(
         installedStatus,
         nextStatus,
         changedFromInstalled: restoringMissing || (node.kind === 'core'
-          ? installedStatus !== nextStatus || (replacement !== undefined && replacement.change !== 'preserved')
+          ? installedStatus !== nextStatus || replacement?.restorePending === true
+            || (replacement !== undefined && replacement.change !== 'preserved')
           : content?.contentChangedFromActual ?? false),
         detailAvailable,
         canRestoreOriginal,

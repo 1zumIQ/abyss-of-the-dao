@@ -98,6 +98,9 @@ export function entryFacts(entry: LocalPreviewInteractionEntryV1, t: MessageTran
         contentStatusLabel(entry.content.nextStatus, t)
       }`,
     });
+  } else if (entry.content.changedFromInstalled && entry.content.nextStatus === 'exact'
+    && (!entry.replacement || entry.replacement.change === 'preserved')) {
+    facts.push({ label: t("content"), value: t("content_restored") });
   } else if (entry.content.nextStatus !== 'exact') {
     facts.push({
       label: t("content"),

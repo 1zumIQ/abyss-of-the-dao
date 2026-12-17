@@ -129,11 +129,13 @@ function proposedNodes(state: LocalPreviewProposalStateV1): readonly ComparableN
   ];
 }
 
+type ReplacementChanges = Pick<LocalPreviewReplacementPreview, 'comparisons' | 'restores'>;
+
 function entryDiff(
   ownerId: string,
   beforeEntries: readonly ComparableEntry[],
   afterEntries: readonly ComparableEntry[],
-  replacements: LocalPreviewReplacementPreview['comparisons'] | undefined,
+  replacements: ReplacementChanges | null,
 ): readonly LocalPreviewEntryDiffV1[] {
   const before = workshopEntriesById(beforeEntries);
   const after = workshopEntriesById(afterEntries);
@@ -143,8 +145,11 @@ function entryDiff(
     const afterEntry = after.get(entryId);
     // An in-place replacement changes the expected content of an entry that
     // stays where it is: the same physical entry, owner and switch.
-    const contentChanged = replacements?.size
-      && replacements.get(localPreviewReplacementTargetKey({ packageId: ownerId, entryId }))?.contentChanged;
+    let contentChanged = false;
+    if (replacements?.comparisons.size) {
+      const key = localPreviewReplacementTargetKey({ packageId: ownerId, entryId });
+      contentChanged = replacements.restores.has(key) || replacements.comparisons.get(key)?.contentChanged === true;
+    }
     const change = !beforeEntry
       ? 'added' as const
       : !afterEntry
@@ -169,12 +174,12 @@ function entryDiff(
 /**
  * Creates the one deterministic actual-to-proposed diff used by graph and
  * detail UI. `replacements` are the in-place replacement analyses of the
- * installed and the proposed configuration; an entry whose expected content
- * differs between them is a content change.
+ * installed and proposed configurations. Either a change of expected content
+ * or an explicit restore changes the body without changing the entry ID.
  */
 export function createLocalPreviewDiffV1(
   state: LocalPreviewProposalStateV1,
-  replacements?: LocalPreviewReplacementPreview['comparisons'],
+  replacements: ReplacementChanges | null = null,
 ): LocalPreviewDiffV1 {
   const before = new Map(actualNodes(state.actual).map((node) => [nodeKey(node), node] as const));
   const after = new Map(proposedNodes(state).map((node) => [nodeKey(node), node] as const));

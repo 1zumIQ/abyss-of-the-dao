@@ -211,6 +211,8 @@ export function configurationPreviewProjection(): WorkshopPreviewContextValue['s
       nodeIds: [id.qingyun, id.leijie],
       edgeIds: [],
       unresolvedRelationIds: [],
+      details: [],
+      omittedDetailCount: 0,
       explanations: [],
     }],
     minimumConflict: null,

@@ -12,7 +12,7 @@ import {
   type LocalPreviewPackageContentInventoryV1,
 } from '@daoyuan/previewer/domain/package-release-content';
 
-import type { LocalPreviewGraphViewModelV1 } from './graph';
+import type { LocalPreviewGraphViewModelV1 } from './contracts';
 import { createLocalPreviewInteractionReader, createLocalPreviewInteractionProjectionV1 } from './interaction';
 import type { LocalPreviewReplacementTargetViewModel } from './replacements';
 
@@ -136,6 +136,7 @@ function contentInventory(): LocalPreviewPackageContentInventoryV1 {
       title: '交互测试条目',
       actualContentStatus: 'modified-package-content',
       proposedContentStatus: 'modified-package-content',
+      canRestoreOriginal: true,
       contentChangedFromActual: false,
       actualEnabled: false,
       proposedEnabled: false,

@@ -1,3 +1,4 @@
+import { isHostRecord as isRecord } from '../../host-operations/values';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import type { WorkshopTavernMaintenanceSummaryV1 } from '@daoyuan/domain/tavern';
 import * as Effect from 'effect/Effect';
@@ -75,10 +76,6 @@ export function maintenanceFactsDigest(
     links: includeLinks ? links : null,
     touched: [...read.books].map(([name, book]) => [name, book.rawFingerprint]),
   })));
-}
-
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /** The canonical raw a detach must persist: everything the book stored but its Binding. */

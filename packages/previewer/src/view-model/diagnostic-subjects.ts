@@ -1,175 +1,29 @@
-import { DAOYUAN_CORE_ID, type CardSourceType } from '@daoyuan/domain/card-manifest';
+import type { LocalPreviewDiagnosticOverlayViewModelV1 } from './contracts';
+import { DAOYUAN_CORE_ID } from '@daoyuan/domain/card-manifest';
 import type { LocalPreviewDiagnosticSubjectV1 } from '@daoyuan/previewer/domain/actual-state';
 import { matchesCardEntrySourceName } from '@daoyuan/previewer/domain/card-entry-name';
 import {
   workshopTavernApplyPlanErrorCodeV1,
   type LocalPreviewTavernApplyRejectionV1,
   type WorkshopTavernApplyPlanFailureEvidenceV1,
-  type WorkshopTavernApplyPlanFailureReasonV1,
-  type workshopTavernApplyEvidenceEntryKindsV1,
-  type workshopTavernApplyUnavailableInputsV1,
 } from '@daoyuan/previewer/domain/tavern-apply-rejection';
 
 import { workshopEntryPatchFailurePointer, type LocalPreviewReplacementAnalysis } from '@daoyuan/previewer/domain/replacements';
 import { replacementDiagnosticCode } from '@daoyuan/previewer/domain/verdict';
 
 import {
+  LOCAL_PREVIEW_TAVERN_APPLY_EVIDENCE_OVERLAY_IDS,
   localPreviewDiagnosticDetailValueMaxLengthV1,
   localPreviewViewModelProfileV1,
 } from './profile';
 
-type OwnershipSubject = Extract<LocalPreviewDiagnosticSubjectV1, { kind: 'ownership' }>;
-type LocalPreviewOwnershipReasonV1 = OwnershipSubject['candidates'][number]['reasons'][number];
-
-const ownershipReasons: Readonly<Record<LocalPreviewOwnershipReasonV1, null>> = {
-  unbound: null,
-  'binding-count': null,
-  'ledger-count': null,
-  'invalid-binding': null,
-  'invalid-ledger': null,
-  'character-mismatch': null,
-  'installation-mismatch': null,
-  'name-mismatch': null,
-  'multiple-candidates': null,
-};
-export const localPreviewOwnershipReasonsV1 = Object.freeze(
-  Object.keys(ownershipReasons),
-) as readonly [LocalPreviewOwnershipReasonV1, ...LocalPreviewOwnershipReasonV1[]];
-
-/**
- * Why one in-place replacement blocks the plan: a target issue, a merge
- * status other than merged, or a character-pool slot the runtime would not
- * recognize.
- */
-export const localPreviewReplacementDetailReasonsV1 = [
-  'owner-dependency-missing',
-  'target-missing',
-  'target-kind-mismatch',
-  'target-is-replacement',
-  'original-unavailable',
-  'invalid-patch',
-  'conflict',
-  'invalid-result',
-  'character-pool-slot',
-] as const;
-
-type LocalPreviewReplacementDetailReasonV1 = typeof localPreviewReplacementDetailReasonsV1[number];
-
-type LocalPreviewDetailContributorV1 = Readonly<{ packageId: string; version: string; entryId: string }>;
-
-/**
- * One locale-free evidence line. Values are bounded host text: null means the
- * host value was unreadable, and the UI supplies every surrounding word.
- */
 export type LocalPreviewDiagnosticDetailV1 =
-  | Readonly<{
-    kind: 'ownership';
-    worldbookName: string;
-    nameTruncated: boolean;
-    bound: boolean;
-    bindingCount: number;
-    validBindingCount: number;
-    ledgerCount: number;
-    validLedgerCount: number;
-    reasons: readonly LocalPreviewOwnershipReasonV1[];
-  }>
-  | Readonly<{
-    kind: 'third-party-entry';
-    name: string | null;
-    uid: number | null;
-  }>
-  | Readonly<{
-    kind: 'locator';
-    sourceType: CardSourceType;
-    name: string | null;
-    position: number;
-    id: string | null;
-  }>
-  | Readonly<{
-    kind: 'locator-expected';
-    sourceType: CardSourceType;
-    name: string;
-    id: string;
-    candidateCount: number;
-  }>
-  | Readonly<{
-    kind: 'locator-candidate';
-    expectedName: string;
-    position: number;
-    name: string | null;
-    id: string | null;
-    idMatches: boolean;
-    nameMatches: boolean;
-  }>
-  | Readonly<{ kind: 'extension'; id: string; version: string | null; versionRange: string }>
-  | Readonly<{
-    kind: 'regex-conflict';
-    characterName: string | null;
-    scope: 'global' | 'preset';
-    externalName: string | null;
-    id: string;
-  }>
-  | Readonly<{ kind: 'runtime'; version: string; versionRange: string }>
-  /** A historical release conflicts with card components, so it can never be installed. */
-  | Readonly<{
-    kind: 'release-ineligible';
-    packageId: string;
-    version: string;
-    componentIds: readonly string[];
-    omittedComponentCount: number;
-  }>
-  /**
-   * One in-place replacement that blocks the plan: its target entry and exact
-   * owner version, the JSON Pointer at issue when there is one, and the
-   * declarations that contribute to it.
-   */
-  | Readonly<{
-    kind: 'replacement';
-    reason: LocalPreviewReplacementDetailReasonV1;
-    packageId: string;
-    entryId: string;
-    ownerVersion: string | null;
-    pointer: string | null;
-    contributors: readonly LocalPreviewDetailContributorV1[];
-    omittedContributorCount: number;
-  }>
-  | Readonly<{
-    kind: 'tavern-apply-rejection';
-    reason: WorkshopTavernApplyPlanFailureReasonV1;
-    /** The stable error code users copy when reporting the rejection. */
-    code: string;
-    packageId: string | null;
-    entryId: string | null;
-  }>
-  | Readonly<{ kind: 'tavern-apply-evidence'; fact: LocalPreviewTavernApplyEvidenceFactV1 }>;
-
-type EntryKind = (typeof workshopTavernApplyEvidenceEntryKindsV1)[number];
-
-/**
- * One bounded comparison fact behind a rejected Tavern apply check, shown in
- * the preflight overlay beside the reason. IDs are public package entry IDs or
- * opaque host IDs; at most four per fact, the rest counted.
- */
+  LocalPreviewDiagnosticOverlayViewModelV1['items'][number]['details'][number];
+type LocalPreviewReplacementDetailReasonV1 = Extract<LocalPreviewDiagnosticDetailV1, { kind: 'replacement' }>['reason'];
+type LocalPreviewDetailContributorV1 =
+  Extract<LocalPreviewDiagnosticDetailV1, { kind: 'replacement' }>['contributors'][number];
 type LocalPreviewTavernApplyEvidenceFactV1 =
-  | Readonly<{ type: 'ledger-regex'; recordedId: string | null; signedId: string | null }>
-  | Readonly<{ type: 'observed-regex'; ids: readonly (string | null)[]; omittedCount: number }>
-  | Readonly<{ type: 'entry-count'; expected: number; observed: number }>
-  | Readonly<{
-    type: 'entries';
-    difference: 'missing' | 'unexpected' | 'duplicated';
-    ids: readonly string[];
-    omittedCount: number;
-  }>
-  | Readonly<{
-    type: 'kind';
-    entries: readonly Readonly<{ entryId: string; expectedKind: EntryKind; observedKind: EntryKind }>[];
-    omittedCount: number;
-  }>
-  | Readonly<{ type: 'order' }>
-  | Readonly<{ type: 'unavailable'; inputs: readonly (typeof workshopTavernApplyUnavailableInputsV1)[number][] }>;
-
-/** At most this many IDs per overlay fact; the copied report lists more. */
-export const LOCAL_PREVIEW_TAVERN_APPLY_EVIDENCE_OVERLAY_IDS = 4;
+  Extract<LocalPreviewDiagnosticDetailV1, { kind: 'tavern-apply-evidence' }>['fact'];
 
 function boundedFact<Value>(values: readonly Value[], omitted: number): Readonly<{
   items: Value[];

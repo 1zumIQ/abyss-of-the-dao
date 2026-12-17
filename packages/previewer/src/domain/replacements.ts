@@ -13,7 +13,7 @@ import {
   type WorkshopEntryPatchJson,
   type WorkshopEntryPatchTarget,
 } from '@daoyuan/domain/entry-patch';
-import type { ReleaseDocument, ReleaseDocumentEntry } from '@daoyuan/domain/registry/release-document';
+import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import {
   analyzeReplacementTargets,
   replacementLoadOrder,
@@ -30,10 +30,9 @@ import {
 } from '@daoyuan/domain/tavern/character-regex-contract';
 
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
+import type { InstalledContentObservation } from './installed-content';
 import { previewReleaseEntries } from './release-document-closure';
 import { deepFreezeLocalPreviewValue } from './deep-freeze';
-
-type WorkshopEntryKind = ReleaseDocumentEntry['type'];
 
 /** One exact, verified release of the configuration a replacement analysis reads. */
 export type LocalPreviewReplacementRelease = Readonly<{
@@ -56,10 +55,7 @@ export type LocalPreviewCoreReplacementSource = Readonly<{
 type FailedMerge = Extract<WorkshopEntryMergeResult, { status: 'invalid-patch' | 'conflict' }>;
 
 /** Only a successful merge has an effective body or a changed default. */
-export type LocalPreviewReplacementTarget = Readonly<{
-  target: WorkshopEntryPatchTarget;
-  kind: WorkshopEntryKind;
-  ownerVersion: string;
+export type LocalPreviewReplacementTarget = Pick<ReplacementTargetGroup, 'target' | 'kind' | 'ownerVersion'> & Readonly<{
   declarations: readonly WorkshopEntryPatchDeclarationRef[];
 }> & (
   | Readonly<{
@@ -231,17 +227,6 @@ export function localPreviewReplacementOriginal(input: Readonly<{
   return addedContent(input.owners.get(input.target.packageId)?.document.entries[input.target.entryId]);
 }
 
-/**
- * How the captured content of one proposed target compares with its expected
- * content, on controlled content only: `expected` needs no write to restore,
- * `differs` holds a local edit that changing patches or a restore discards,
- * `unverified` cannot be compared. `owner-changed`: the installed patches were
- * computed on another owner version (the card was replaced or the owner
- * package changes version), so saving rewrites the target from the new
- * owner's original whatever it now holds.
- */
-export type LocalPreviewReplacementObservation = 'expected' | 'differs' | 'unverified' | 'owner-changed';
-
 type ReplacementComparison = Readonly<{
   before?: LocalPreviewReplacementTarget;
   after?: LocalPreviewReplacementTarget;
@@ -274,7 +259,7 @@ export type LocalPreviewReplacementPreview = Readonly<{
   /** The proposed configuration. */
   proposed: LocalPreviewReplacementAnalysis | null;
   /** Per proposed target key: the captured content against its expected content. */
-  observed: ReadonlyMap<string, LocalPreviewReplacementObservation>;
+  observed: ReadonlyMap<string, InstalledContentObservation>;
   /** Targets the player asked to restore to their expected content. */
   restores: ReadonlySet<string>;
 }>;

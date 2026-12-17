@@ -5,11 +5,12 @@
  * writers never receive a capture scope. See
  * docs/compose/spec/workshop-tavern-capture-read-scope.md.
  */
+import { isHostRecord as isRecord } from '../host-operations/values';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Fiber from 'effect/Fiber';
 
-import { WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT } from '@daoyuan/domain/tavern';
+import { WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT, sameHostValue } from '@daoyuan/domain/tavern';
 import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 import { runnerTimers } from '@daoyuan/effect-kit/timers';
 import type { TimerPort } from '@daoyuan/effect-kit/timer-port';
@@ -25,13 +26,10 @@ import {
   sessionWorldbookNamesSchema,
   type PersistedWorldbookStore,
   type PersistedSettingsReader,
-  type CharacterRegexTarget,
   type CharacterWorldbookBindings,
   type WorkshopWorldbookState,
-  isRecord,
   cloneHostValue,
   getCurrentCharacterRegexState,
-  sameHostValue,
   samePersistedHostValue,
   parseCharacterWorldbookBindings,
   createPersistedWorldbookStore,
@@ -50,6 +48,7 @@ import {
   compareLoadedCharacterScripts,
   sameCharacterScriptsIgnoringRuntimeState,
 } from './owner-host';
+import type { CharacterRegexCapture, CharacterScriptCapture } from '../shared/character-bridge';
 import type { CharacterScriptSynchronization } from '../domain/character-script-synchronization';
 import { describeWorkshopCharacterLinks } from './character-links';
 import { hostCall, thrownAsFailure, untilAborted } from '../shared/host-effect';
@@ -83,29 +82,6 @@ type SharedRead<T> = Readonly<{
   consume: Effect.Effect<T, unknown>;
   abort(reason: unknown): void;
   readonly abandoned: boolean;
-}>;
-
-type CharacterRegexCapture = Readonly<{
-  target: CharacterRegexTarget;
-  rawRegexes: readonly unknown[];
-}>;
-
-type CharacterScriptCapture = Readonly<{
-  target: CharacterRegexTarget;
-  rawTrees: readonly unknown[];
-  /** IDs Helper's global and preset collections already use. */
-  hostScriptIds: readonly string[];
-  hostScriptIdsComplete: boolean;
-  synchronized?: boolean;
-  synchronization?: CharacterScriptSynchronization;
-  helperIdentifiesCharacter?: boolean;
-  /**
-   * Whether a `{ scripts }` merge keeps Helper's other character settings:
-   * false when the field is stored as an entry list. The writer checks again.
-   */
-  containerWritable: boolean;
-  /** Present when the capture was asked to compare Helper's collection with the stored one. */
-  activeMatchesStored?: boolean;
 }>;
 
 function captureRawScriptTrees(frame: TavernFrame, trees: readonly unknown[]): readonly unknown[] {
@@ -591,7 +567,7 @@ const captureWorkshopCharacterRegexes = Effect.fn('tavern.capture-character-rege
   return Object.freeze({
     target,
     rawRegexes: Object.freeze(cloneHostValue(frame.window, persistedRegexes)),
-  }) as CharacterRegexCapture;
+  }) satisfies CharacterRegexCapture;
 }, thrownAsFailure);
 
 /**
@@ -665,7 +641,7 @@ const captureWorkshopCharacterScripts = Effect.fn('tavern.capture-character-scri
     ...(identifiesCharacter === undefined ? {} : { helperIdentifiesCharacter: identifiesCharacter }),
     ...(compareActive ? { activeMatchesStored: helperHoldsStoredScripts(frame, persisted) } : {}),
     ...readTavernHelperScopeScriptIds(frame),
-  }) as CharacterScriptCapture;
+  }) satisfies CharacterScriptCapture;
 }, thrownAsFailure);
 
 function readCharacterPrimaryWorldbookFromPayload(input: unknown): string | null {
@@ -724,6 +700,6 @@ const captureWorkshopCharacterBindings = Effect.fn('tavern.capture-character-bin
   if (!sameHostValue(persistedBindings, finalBindings)) {
     throw new WorkshopTavernHostError('character-bindings-unsynchronized', 'SillyTavern character bindings are not synchronized');
   }
-  return persistedBindings as CharacterWorldbookBindings;
+  return persistedBindings satisfies CharacterWorldbookBindings;
 }, thrownAsFailure);
 

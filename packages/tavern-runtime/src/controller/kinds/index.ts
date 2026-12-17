@@ -1,10 +1,11 @@
+import { workshopScriptContent } from '@daoyuan/domain/tavern/helper-script';
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import type { CoreReplacementRecord } from './core';
 import { controlledEntityEntry, writtenCoreEntity } from './entity';
 import type { TavernRuntimeEntryKind, TavernRuntimeKind } from './behavior';
 import { characterTavernRuntimeKind } from './character';
 import { controlledRegex, regexTavernRuntimeKind, writtenCoreRegex } from './regex';
-import { controlledScript, scriptTavernRuntimeKind, writtenCoreScript } from './script';
+import { scriptTavernRuntimeKind, writtenCoreScript } from './script';
 import { worldbookTavernRuntimeKind } from './worldbook';
 
 export { ledgerWorldbookEntry } from './entity';
@@ -35,10 +36,10 @@ export function tavernRuntimeEntryKind<Kind extends TavernRuntimeKind>(
 
 export { replacementFailure, type CoreCapture, type CoreReplacementRecord } from './core';
 
-/** Readback and preflight compare the same controlled host fields. */
+/** Content controlled by a replacement, independent of switch changes. */
 export function controlledCoreRecord(record: CoreReplacementRecord): unknown {
   switch (record.kind) {
-    case 'script': return controlledScript(record.script);
+    case 'script': return workshopScriptContent(record.script);
     case 'regex': return controlledRegex(record.regex);
     case 'worldbook': return controlledEntityEntry(record.entry);
   }

@@ -1,3 +1,5 @@
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
+import type { LocalPreviewGraphViewModelV1, LocalPreviewUnifiedDiffViewModelV1 } from './contracts';
 import {
   type LocalPreviewDiffV1,
   type LocalPreviewEntryDiffV1,
@@ -8,16 +10,12 @@ import {
   localPreviewPackageContentKeyV1,
   type LocalPreviewPackageContentInventoryV1,
 } from '@daoyuan/previewer/domain/package-release-content';
-import { type LocalPreviewRuntimeStatusV1 } from '@daoyuan/previewer/domain/actual-state';
 import { type VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
 
-import type { LocalPreviewGraphViewModelV1 } from './graph';
 import { assertLocalPreviewViewModelProfileV1 } from './profile';
 import {
-  compareViewModelText,
   freezeLocalPreviewViewModel,
   localPreviewViewModelNodeLabel,
-  type LocalPreviewViewModelNodeLabelV1,
   localPreviewViewModelNodeId,
 } from './shared';
 
@@ -41,69 +39,10 @@ const localPreviewUnifiedEntryDiffGroupOrderV1 = [
 type LocalPreviewUnifiedEntryDiffGroupIdV1 =
   typeof localPreviewUnifiedEntryDiffGroupOrderV1[number];
 
-export type LocalPreviewUnifiedEntryDiffItemV1 = Readonly<{
-  entryId: string;
-  kind: string;
-  change: LocalPreviewUnifiedEntryDiffGroupIdV1;
-  beforeEnabled: boolean | null;
-  afterEnabled: boolean | null;
-  beforeDefaultEnabled: boolean | null;
-  afterDefaultEnabled: boolean | null;
-  contentChangedFromInstalled?: boolean;
-}>;
-
-export type LocalPreviewUnifiedEntryDiffGroupV1 = Readonly<{
-  groupId: LocalPreviewUnifiedEntryDiffGroupIdV1;
-  items: readonly LocalPreviewUnifiedEntryDiffItemV1[];
-}>;
-
-/**
- * What changes for a node, free of wording. Versions, runtime states and
- * installation ownership come from the item's own before/after fields.
- */
-type LocalPreviewUnifiedNodeStatusV1 = Readonly<{
-  kind:
-    | 'added'
-    | 'removed'
-    | 'version-changed'
-    | 'runtime-changed'
-    | 'ownership-changed'
-    | 'entries-adjusted';
-}>;
-
-export type LocalPreviewUnifiedNodeDiffItemV1 = Readonly<{
-  nodeId: string;
-  kind: LocalPreviewNodeDiffV1['kind'];
-  ownerId: string;
-  label: LocalPreviewViewModelNodeLabelV1;
-  groupId: LocalPreviewUnifiedDiffGroupIdV1;
-  beforeVersion: string | null;
-  afterVersion: string | null;
-  beforeRuntimeStatus: LocalPreviewRuntimeStatusV1 | null;
-  afterRuntimeStatus: LocalPreviewRuntimeStatusV1 | null;
-  beforeInstallationOwnership: 'manual' | 'automatic' | null;
-  afterInstallationOwnership: 'manual' | 'automatic' | null;
-  hardPinned: boolean;
-  hardExcluded: boolean;
-  provenance: LocalPreviewNodeDiffV1['provenance'];
-  entryGroups: readonly LocalPreviewUnifiedEntryDiffGroupV1[];
-  status: LocalPreviewUnifiedNodeStatusV1;
-}>;
-
-type LocalPreviewUnifiedNodeDiffGroupV1 = Readonly<{
-  groupId: LocalPreviewUnifiedDiffGroupIdV1;
-  items: readonly LocalPreviewUnifiedNodeDiffItemV1[];
-}>;
-
-export type LocalPreviewUnifiedDiffViewModelV1 = Readonly<{
-  groups: readonly LocalPreviewUnifiedNodeDiffGroupV1[];
-  summary: Readonly<{
-    hasChanges: boolean;
-    changedNodes: number;
-    changedEntries: number;
-    unchangedNodes: number;
-  }>;
-}>;
+export type LocalPreviewUnifiedNodeDiffItemV1 = LocalPreviewUnifiedDiffViewModelV1['groups'][number]['items'][number];
+export type LocalPreviewUnifiedEntryDiffGroupV1 = LocalPreviewUnifiedNodeDiffItemV1['entryGroups'][number];
+export type LocalPreviewUnifiedEntryDiffItemV1 = LocalPreviewUnifiedEntryDiffGroupV1['items'][number];
+type LocalPreviewUnifiedNodeStatusV1 = LocalPreviewUnifiedNodeDiffItemV1['status'];
 
 type LocalPreviewUnifiedDiffViewModelInputV1 = Readonly<{
   diff: LocalPreviewDiffV1;
@@ -154,8 +93,8 @@ function entryGroups(
     const items = [...changedByEntryId.values()]
       .filter(({ change }) => change === groupId)
       .sort((left, right) => (
-        compareViewModelText(left.kind, right.kind)
-        || compareViewModelText(left.entryId, right.entryId)
+        compareUtf16CodeUnits(left.kind, right.kind)
+        || compareUtf16CodeUnits(left.entryId, right.entryId)
       ))
       .map((entry): LocalPreviewUnifiedEntryDiffItemV1 => {
         const contentChangedFromInstalled = contentChanges.has(entry.entryId);
@@ -242,8 +181,8 @@ export function createLocalPreviewUnifiedDiffViewModelV1(
     const groupItems = items
       .filter((item) => item.groupId === groupId)
       .sort((left, right) => (
-        compareViewModelText(left.kind, right.kind)
-        || compareViewModelText(left.ownerId, right.ownerId)
+        compareUtf16CodeUnits(left.kind, right.kind)
+        || compareUtf16CodeUnits(left.ownerId, right.ownerId)
       ));
     return groupItems.length > 0 ? [{ groupId, items: groupItems }] : [];
   });
@@ -259,5 +198,5 @@ export function createLocalPreviewUnifiedDiffViewModelV1(
     changedEntries,
     unchangedNodes,
   };
-  return freezeLocalPreviewViewModel({ groups, summary }) as LocalPreviewUnifiedDiffViewModelV1;
+  return freezeLocalPreviewViewModel({ groups, summary });
 }

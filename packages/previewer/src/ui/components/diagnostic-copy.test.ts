@@ -373,6 +373,8 @@ describe('diagnostic finding copy', () => {
       nodeIds: ['package:one', 'package:two'],
       edgeIds: [],
       unresolvedRelationIds: [],
+      details: [],
+      omittedDetailCount: 0,
       explanations: [removedDependencyExplanation, {
         kind: 'no-versions',
         node: { kind: 'unrecognized', subject: 'package' },
@@ -396,6 +398,8 @@ describe('diagnostic finding copy', () => {
       nodeIds: ['package:one', 'package:two'],
       edgeIds: [],
       unresolvedRelationIds: [],
+      details: [],
+      omittedDetailCount: 0,
       explanations: [],
     }, {
       code: 'UNAVAILABLE_PACKAGE_RELEASE',
@@ -403,6 +407,8 @@ describe('diagnostic finding copy', () => {
       nodeIds: ['package:other'],
       edgeIds: [],
       unresolvedRelationIds: [],
+      details: [],
+      omittedDetailCount: 0,
       explanations: [],
     }, {
       code: 'MODIFIED_LOCAL_CONTENT',
@@ -410,6 +416,8 @@ describe('diagnostic finding copy', () => {
       nodeIds: NODES.map(({ nodeId }) => nodeId),
       edgeIds: [],
       unresolvedRelationIds: [],
+      details: [],
+      omittedDetailCount: 0,
       explanations: [],
     }, {
       code: 'EXTERNAL_SCOPE_UNVERIFIED',
@@ -417,6 +425,8 @@ describe('diagnostic finding copy', () => {
       nodeIds: [],
       edgeIds: [],
       unresolvedRelationIds: [],
+      details: [],
+      omittedDetailCount: 0,
       explanations: [],
     }]);
 

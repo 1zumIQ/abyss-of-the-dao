@@ -1,6 +1,6 @@
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import { z } from 'zod';
-import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
-import { DAOYUAN_CORE_ID } from '@daoyuan/domain/card-manifest';
+import { DAOYUAN_CORE_ID, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 
 import { deepFreezeLocalPreviewValue } from '@daoyuan/previewer/domain/actual-state';
 import {
@@ -8,29 +8,17 @@ import {
   type VerifiedPinnedRegistryIndexV1,
 } from '@daoyuan/previewer/domain/pinned-registry';
 
-/** The owner ID of the card's one core, which owns every built-in entry. */
-export const LOCAL_PREVIEW_CORE_OWNER_ID = DAOYUAN_CORE_ID;
-
-/** The card's one core, `daoyuan.core`, and the installed packages. */
-export type LocalPreviewViewModelNodeKindV1 = 'core' | 'package';
-
 /**
  * What a relation can name: a node, or the card component a release
  * published before the single core conflicts with. A component is never a
  * node; it only appears as the missing target of such a conflict.
  */
-export type LocalPreviewViewModelRelationTargetKindV1 = LocalPreviewViewModelNodeKindV1 | 'component';
+export type LocalPreviewViewModelRelationTargetKindV1 = 'core' | 'package' | 'component';
 
 /** The node kind of a resolution or relation ID: the core, a package, or a historical component. */
 export function localPreviewViewModelRelationTargetKind(id: string): LocalPreviewViewModelRelationTargetKindV1 {
   if (id === DAOYUAN_CORE_ID) return 'core';
   return workshopPackageTypeOf(id) !== undefined ? 'package' : 'component';
-}
-
-export function compareViewModelText(left: string, right: string): number {
-  if (left < right) return -1;
-  if (left > right) return 1;
-  return 0;
 }
 
 export function localPreviewViewModelNodeId(
@@ -89,7 +77,7 @@ export function localPreviewViewModelNodeLabel(
 export function uniqueSortedViewModelText(
   values: Iterable<string>,
 ): readonly string[] {
-  return Object.freeze([...new Set(values)].sort(compareViewModelText));
+  return Object.freeze([...new Set(values)].sort(compareUtf16CodeUnits));
 }
 
 export function freezeLocalPreviewViewModel<Value>(value: Value): Readonly<Value> {

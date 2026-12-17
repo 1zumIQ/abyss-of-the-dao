@@ -70,6 +70,7 @@ export default {
       'domain.registry-limits',
     ],
     'previewer.domain.kinds': [
+      'domain.entry-content',
       'domain.entry-content.facts',
       'domain.entry-patch',
       'domain.registry',

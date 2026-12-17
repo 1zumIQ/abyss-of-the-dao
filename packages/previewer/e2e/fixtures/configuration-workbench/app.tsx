@@ -81,6 +81,8 @@ const overlay = (tavern: boolean): LocalPreviewDiagnosticOverlayViewModelV1 => (
       nodeIds: [id.qingyun, id.leijie],
       edgeIds: [],
       unresolvedRelationIds: [],
+      details: [],
+      omittedDetailCount: 0,
       explanations: [],
     },
     // The runtime notice only Tavern gives: its snapshot says character scripts are off in Tavern Helper.
@@ -90,6 +92,8 @@ const overlay = (tavern: boolean): LocalPreviewDiagnosticOverlayViewModelV1 => (
       nodeIds: [],
       edgeIds: [],
       unresolvedRelationIds: [],
+      details: [],
+      omittedDetailCount: 0,
       explanations: [],
     }] : []),
   ],

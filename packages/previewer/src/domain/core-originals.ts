@@ -39,10 +39,10 @@ export function createLocalPreviewCoreReplacementSource(
     version: binding.coreVersion,
     definitions,
     verified,
-    matches(entryId: string, expected: WorkshopEntryPatchJson): boolean | null {
+    compare(entryId: string, expected: WorkshopEntryPatchJson) {
       const entry = definitions.get(entryId);
       const index = bindings.get(entryId)?.sourceIndex;
-      return entry && index != null ? localPreviewCoreObservedContentMatches(entry, snapshot, index, expected) : null;
+      return entry && index != null ? compareLocalPreviewCoreContent(entry, snapshot, index, expected) : null;
     },
     original(entryId: string): WorkshopEntryPatchJson | null {
       const entry = definitions.get(entryId);
@@ -60,16 +60,16 @@ export function createLocalPreviewCoreReplacementSource(
 }
 
 /**
- * Whether a captured built-in record holds an installed replacement's
+ * How a captured built-in record compares to an installed replacement's
  * expected content, judged on controlled content only: the native switch and
  * unmanaged host metadata never count. Null when its kind cannot compare.
  */
-export function localPreviewCoreObservedContentMatches(
+export function compareLocalPreviewCoreContent(
   entry: CardBuiltinEntry,
   snapshot: LocalSnapshotV1,
   sourceIndex: number,
   expected: WorkshopEntryPatchJson,
-): boolean | null {
+) {
   const capture = capturedRecord(entry, snapshot, sourceIndex);
-  return capture === null ? null : previewerEntryKind(entry.kind).core?.matches(capture.identity, expected) ?? null;
+  return capture === null ? null : previewerEntryKind(entry.kind).core?.compare(capture.identity, expected) ?? null;
 }

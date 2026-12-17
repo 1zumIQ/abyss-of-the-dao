@@ -1,5 +1,5 @@
 import { manifestComponent } from '../../testing/card';
-import { tavernRegex, emptyTavernSnapshot } from '../../testing/tavern-snapshot';
+import { tavernRegex, emptyTavernSnapshot, currentTavernSnapshot } from '../../testing/tavern-snapshot';
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { encodeBase64Url } from '@daoyuan/schema/base64';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
@@ -13,6 +13,7 @@ import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { initSync, solve_json as solveJson } from '@daoyuan/previewer/resolver-wasm';
 import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 import {
+  encodeWorkshopTavernSnapshotBytes,
   encodeWorkshopTavernSnapshotBytesV1,
   formatWorkshopManagedEntryMarkerV1,
   projectWorkshopTavernRegexObservableV1,
@@ -46,6 +47,7 @@ import {
   verifyRegistryIndexBytesAgainstDescriptorV1,
   encodeRegistryCanonicalJson,
   identifyRegistryIndex,
+  compactRegistryCardManifest,
 } from '@daoyuan/domain/registry/snapshot';
 import {
   registrySnapshotDescriptorWireSchemaV1,
@@ -766,8 +768,15 @@ async function createSignedFixture(
       : [cardManifest],
     packages,
   };
-  // A shipped V3 wire; identification validates it under its original schema.
-  const indexIdentity = await identifyRegistryIndex(index);
+  // Scripts require the v5 vocabulary. Other fixtures exercise the shipped v3 reader.
+  const indexIdentity = await identifyRegistryIndex(cardManifest?.contentVersion === 2
+    ? {
+        schemaVersion: 5,
+        packages: [],
+        openingDirectory: { sha256: index.openingDirectory.sha256, byteLength: index.openingDirectory.byteLength },
+        cardManifests: [compactRegistryCardManifest(cardManifest)],
+      }
+    : index);
   const keyPair = await nativeSubtleForTest().generateKey(
     { name: 'Ed25519' },
     true,
@@ -2548,6 +2557,14 @@ describe('Workshop preview Worker runtime', () => {
       expect.objectContaining({ type: 'error', code: 'not-valid' }),
     );
 
+    // The only modified entry has already been restored. A redundant bulk
+    // request must leave the next undo pointing at the effective edit.
+    await harness.send({
+      kind: 'apply-package-content',
+      packageId,
+      version,
+      operation: { kind: 'restore-package-original' },
+    });
     const restoredRemoval = finalState(await harness.send({ kind: 'undo' }));
     expect(restoredRemoval.projection.capabilities.tavernApply).toEqual({
       mode: 'package-removal',
@@ -3002,6 +3019,63 @@ describe('Workshop preview Worker runtime', () => {
 
     await importCard('snapshot_without_replacements');
     expect(reads).toEqual([]);
+  });
+
+  it('distinguishes live script data from a built-in edit only with a verified original', async () => {
+    const id = '01890d57-02d8-4cc1-98a1-000000000001';
+    const entryId = 'daoyuan.script.worker';
+    const original = {
+      name: 'Worker', content: 'console.info("worker")', enabled: true, info: '',
+      data: { round: 1 }, button: { enabled: true, buttons: [] }, export_with: { data: true, button: true },
+    };
+    const contentHash = `sha256:${await sha256(encoder.encode(canonicalizeJson({ id, ...original })))}` as const;
+    const manifest: CardManifestDataV1 = {
+      coreVersion: '5.2.0',
+      contentVersion: 2,
+      source: { catalogVersion: 'v52', formalName: 'Worker Script Card', aliases: [], contentHash: `sha256:${'f'.repeat(64)}` },
+      components: [manifestComponent({ id: 'daoyuan.core', displayName: 'Core', required: true, memberEntryIds: [entryId] })],
+      entries: [{
+        entryId, kind: 'script', provenance: 'source-backed', defaultEnabled: true,
+        sourceBinding: { sourceType: 'script', sourceId: id, sourceName: original.name, contentHash },
+      }],
+    };
+    const fixture = await createSignedFixture(1, '', false, manifest);
+    let available = true;
+    const reads: string[][] = [];
+    const harness = createHarness({
+      fixture, resolverKernel,
+      readCoreOriginals: async ({ entries }) => {
+        reads.push(entries.map((entry) => entry.entryId));
+        return available ? new Map([[entryId, original]]) : new Map();
+      },
+    });
+    await harness.bootstrap();
+    const running = { ...original, data: { round: 7 }, info: 'Started',
+      button: { enabled: true, buttons: [{ name: 'Run', visible: true }] } };
+    for (const [status, content] of [
+      ['exact', running.content],
+      ['modified', 'console.info("changed")'],
+      ['unverified', running.content],
+    ] as const) {
+      available = status !== 'unverified';
+      const snapshotId = `snapshot_worker_script_${status}`;
+      const state = finalState(await harness.send({
+        kind: 'import-tavern-snapshot', snapshotId,
+        snapshotBytes: encodeWorkshopTavernSnapshotBytes({
+          ...currentTavernSnapshot(), snapshotId, cardName: manifest.source.formalName,
+          scripts: [{ sourceId: 'worker-script', managed: null, script: { id, ...running, content } }],
+        }),
+      }));
+      expect(state.projection.graph.verdict.diagnosticCodes.includes('CARD_MANIFEST_ENTRY_CONTENT_MODIFIED'))
+        .toBe(status === 'modified');
+      expect(await harness.detailNode('daoyuan.core')).toContainEqual(expect.objectContaining({
+        status: 'success',
+        result: expect.objectContaining({ node: expect.objectContaining({
+          entries: [expect.objectContaining({ entryId, content: expect.objectContaining({ installedStatus: status }) })],
+        }) }),
+      }));
+    }
+    expect(reads).toEqual([[entryId], [entryId], [entryId]]);
   });
 
   it('applies an Entry Group batch as ordinary switch edits with one undo frame', async () => {
