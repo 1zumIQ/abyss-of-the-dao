@@ -20,12 +20,17 @@ component selections and stop writing the selection sidecar.
 
 ### Preinstalled DLCs
 
-Card maintainers identify the entries and shared passages belonging to
-each DLC. At build time derive logical core and ordinary DLC releases
-from the complete source. Each bundled release requires its exact core.
-Card data records the bundled versions and reuses the original bindings
-for their additions. Verify that core plus all bundled releases reconstructs
-the distributed content under the normal merge rules.
+Card Data derives logical core and ordinary DLC releases from the complete
+card using maintainer-specified entries and passages. Each bundled release
+requires that exact core. Record bundled versions and reuse the distributed
+physical bindings for additions.
+
+The distribution identifies the shipped card and verifies its physical
+bindings. Publish the logical owner originals with their own integrity
+evidence bound to that exact distribution. Verify at build time that normal
+composition of core and all bundles reproduces the distribution. A shared
+index can have different logical and distributed hashes. A capture matching
+the distribution alone cannot establish its logical original.
 
 For example, in 5.6.0 `dlc:daoyuan.taohuazhuozhuo` owns the three
 Characters (UIDs 293–295) and the faction entry (302). Its two positive
@@ -39,7 +44,9 @@ the installed set. When reading a legacy ledger that predates preinstallation,
 include those releases alongside its recorded packages. Preserve observed
 switches even when all are off. The next confirmed apply records the final
 set in the installation ledger. Thereafter the ledger determines membership,
-including intentional removals. Never infer installation from native switches.
+including intentional removals. Even an empty confirmed set must round-trip
+distinctly from a legacy ledger with unknown bundle membership. Never infer
+installation from native switches.
 
 Workshop exposes a bundled DLC toggle as an ordinary install or uninstall
 request. Resolve dependents, conflicts and replacements as for any package.
@@ -105,19 +112,20 @@ additions. Opening presets alone remain data-only.
 2. At publication, apply the normal submission and review rules, including
    executable content review. Sign the operation, target, patches and
    referenced resources with the release.
-3. Resolve packages including [the pool requirement](#character-management).
+3. Resolve packages with their declared dependencies.
    Check that the exact selected owner provides a
    built-in or added entry of the declared type. A missing or incompatible
    target blocks apply. Never create a substitute or switch versions silently.
 4. Group all declarations by target ID pair. Evaluate each independently
    against the same published original, then [merge their results](#merging-changes-to-one-entry).
    Content conflicts stay outside the dependency graph.
+5. Check the [pool requirement](#character-management) against the merged
+   candidates. If the pool must be added, repeat resolution and merging
+   once with the exact pool release required.
 
-The published original is the owner's entry before any replacements.
-For shared core entries, generate and verify patches and `baseHash`
-against the logical core entry at the corresponding version.
-The editor can show the complete distribution alongside the owner source.
-Never use the already composed card as a patch base.
+Use the verified owner original before any replacements for authoring,
+validation, preview, preflight and restoration. For shared entries this
+is the logical core body. The editor may also show the complete card.
 
 ## JSON Patch and resources
 
@@ -145,49 +153,28 @@ normal publication and URL verification. Merge the published values
 directly. Project the final image list into installation metadata and the
 runtime image index.
 
-For example, an art Mod can append an outfit to another Mod's character.
-
-```json
-{
-  "type": "character",
-  "operation": "replace",
-  "target": {
-    "packageId": "mod:pub_v1_0123456789abcdef0123456789abcdef.characters",
-    "entryId": "entry_019ac375-2a81-7c02-9019-7ed13a459252"
-  },
-  "patch": [
-    {
-      "op": "add",
-      "path": "/images/-",
-      "value": {
-        "assetId": "asset_019ac375-2a81-7c02-9019-7ed13a459253",
-        "theme": "Winter",
-        "tags": ["outdoor"]
-      }
-    }
-  ]
-}
-```
+For example, an art Mod appends an outfit to a dependency's Character
+with `add` at `/images/-`. The Mod supplies the outfit asset.
 
 ## Text patch eligibility
 
-A `worldbook` or `character` replacement may include one `textPatch`.
-It always edits `/worldbook/content`, regardless of content or line count.
-The editor generates a Unified Diff. Whole-field JSON replacement remains
-available for every supported string field.
+A Worldbook or Character declaration may edit `/worldbook/content` with
+one Unified Diff. If it also supplies JSON Patch, the resulting JSON body
+must equal the original before applying the diff. Replacing a parent
+object is allowed if it preserves the body. Use JSON Patch alone for a
+whole-field change.
 
-If a declaration includes both forms, compare the JSON Patch result's
-body with the original. An unchanged body leaves the text patch free to
-apply, even if the JSON operations replaced a parent object. An actual
-body change follows the same whole-string conflict rule as any other
-contribution.
+These rules also cover mixed text and EJS. Review the effective authored
+body under the applicable executable-content rules. A clean line merge
+does not establish that combined templates behave correctly. Show the
+combined body in preview.
 
 ### Signed declaration
 
-Record the target owner's exact authoring version, SHA-256 of the normalized
-body's UTF-8 bytes and a Unified Diff with one or more hunks. Omit file
-headers. Preserve whitespace, line endings and the final newline if present.
-This example edits line two of
+Sign the exact authoring version, SHA-256 of the owner body's UTF-8 bytes
+and one or more hunks without file headers. Preserve whitespace, line
+endings and the presence or absence of a final newline. For example,
+this edits line two of
 `"Ascension\nSurvive three trials.\nGain five years of life.\n"`.
 
 ```json
@@ -200,21 +187,16 @@ This example edits line two of
 }
 ```
 
-### Three-way merge across versions
+### Exact body baseline
 
-1. Verify the base version and hash at publication. At install time, use
-   the resolved original if its body matches `baseHash`. Otherwise read
-   the verified body from `baseVersion` and check its hash. Missing or
-   mismatched evidence blocks the patch.
-2. Apply the diff at the declared coordinates on that exact base. Require
-   valid hunks and exact context and deletions. Never search for another
-   match or apply only part of the diff.
-3. When upstream changed, three-way merge the author's result and the
-   resolved original against the authoring base. In the example, an
-   upstream reward of eight years survives alongside nine trials. An
-   upstream edit to five trials conflicts with the author's nine.
-4. Express each provider's result relative to the resolved original and
-   combine the changes using the same line rules.
+Verify the authoring version and body hash at publication. At install
+time require the resolved original to match `baseHash`, even when the
+dependency range permits a newer version. Identical bodies across versions
+are compatible. A changed body requires the author to regenerate and review
+the edit. Do not fetch historical bodies to rebase it.
+
+Apply all hunks at their declared coordinates with exact context and
+deletions. Reject malformed or partial matches without searching elsewhere.
 
 ### Line conflicts
 
@@ -222,8 +204,8 @@ Compare actual changed lines and insertion points. Overlapping context
 and edits to adjacent lines can coexist. Apply identical edits once.
 Different edits to the same line, editing a deleted line, inserting inside
 a deletion and different insertions at the same interior boundary conflict.
-For pure end appends keep the upstream suffix first, followed by distinct
-provider suffixes in the [array append order](#merging-changes-to-one-entry).
+For pure end appends concatenate distinct provider suffixes in the
+[array append order](#merging-changes-to-one-entry).
 
 ## Merging changes to one entry
 
@@ -254,7 +236,7 @@ Preview and Tavern preflight independently verify the same signed inputs,
 contributors and deterministic result. Installation does not repeat
 submission review.
 
-Report invalid patches, upstream conflicts and provider conflicts with
+Report invalid patches, baseline mismatches and provider conflicts with
 the target, field, affected lines where applicable, package versions and
 entry IDs. Block the plan before writing. Never drop a contributor or
 insert conflict markers.
@@ -276,36 +258,23 @@ the original pools and the runtime performs the draw.
 
 ### Character management
 
-Workshop supplies the pool requirement during planning. Authors need
-no pool dependency declaration. Honor explicit dependencies, including
-historical mappings, through normal resolution.
+Authors need no pool declaration. Honor explicit dependencies, including
+historical mappings. Derive any additional requirement from the final
+candidates for each slot.
+Compare the [runtime selection](#runtime-selection) over the resolved
+installation with the distributed static rosters, preserving candidate
+identity and multiplicity. Include transitive packages and proposed switch
+edits. A change of version, description or artwork alone has no effect.
 
-A release contains Characters if any entry has `type: "character"`.
-Count both `add` and `replace`, including image-only edits, disabled
-entries and characters excluded from both pools. Apply this test to
-all Mods and DLCs regardless of origin.
+If any roster differs, require the matching pool DLC. Its eight Regex
+edits supply no Characters. Verify the
+final selection and dependencies in preview and Tavern preflight. Reject
+an unsatisfied requirement or an incompatible explicit removal. Show an
+automatic installation in the same confirmation. Import stays read-only.
 
-Preview and Tavern preflight use two comparisons over the full dependency
-closure, including transitive changes.
-
-1. **Current to target.** An install, removal or version change requires
-   the pool if either the outgoing or incoming release contains Characters.
-   Direct Character edits, restores and switch changes, including batch
-   edits, also require it.
-2. **Complete distribution to target.** The pool must remain installed
-   while a release containing Characters differs in presence or version,
-   or a managed Character switch differs from its distributed setting.
-
-When required, include the matching pool DLC in resolution and show any
-installation in the same confirmation. Declining cancels the plan.
-Viewing or importing a card never installs anything.
-
-Remove the pool only on explicit request. Reject removal if the second
-comparison or a package dependency still requires it. Otherwise a plan
-using the installed pool may restore the distributed Character state and
-remove the pool together. Recompute the eight slots from their originals
-and remaining providers. Never generate custom static rosters for
-individual selections.
+Keep an installed pool until explicitly removed. A plan may restore the
+distributed rosters and remove the pool together when dependencies allow.
+Ordinary replacement reconciliation handles the eight slots.
 
 ### Runtime selection
 
@@ -325,14 +294,8 @@ worldbook entry remains accessible to existing `getwi` callers by name.
 Entry and package restore compare observed controlled content with the
 expected result of all installed contributions. Ignore native switches and
 unmanaged host metadata. Restore only actual drift. Preserve providers
-and switches, applying the pool requirement for Character changes.
-
-| Published original | Expected | Observed | Restore |
-| --- | --- | --- | --- |
-| A | A | A | No write |
-| A | A | C | Restore A |
-| A | B | B | No write |
-| A | B | C | Restore B |
+and switches. Restoring a locally edited entry with installed patches
+writes the merged result.
 
 ### Changing the installation
 
@@ -374,17 +337,20 @@ contains Workshop templates.
   through entry 93, unrelated edits, the three characters' absence from
   draws and the four retained bindings. Reimport, reinstall and verify
   the original UIDs and one copy of each passage.
-- Require the pool for a transitive image-only Character replacement,
-  a release dropping its last Character and a group Character switch.
-  Reject premature pool removal. Allow explicit removal when the same
-  plan returns to the distributed state and dependencies permit it.
-  A Worldbook-only change on a stock card needs no pool.
+- Confirm removal of all bundles survives a ledger round trip. A legacy
+  ledger with unknown membership still imports bundled releases.
+- On a stock card, a transitive image-only edit and a nonparticipating
+  addition need no pool. A group switch changing a roster requires it.
+  Reject removal while candidates differ or a dependency requires it.
+  Allow removal alongside restoration of the distributed rosters.
+
 - Resolve an eight-patch DLC with zero added entries and allow removal of
   a blocked historical release. Verify all eight switches survive.
-- Combine a parent-object edit that leaves the body unchanged with a text
-  edit. Reject a changed identity, a missing required base and an invalid
-  hunk. Check the three-way example and report conflicting lines before
-  writing.
+- Combine a parent edit preserving the body with a text edit. Reject a
+  second body edit in that declaration, changed identity or invalid hunk.
+  Accept an unchanged body across versions and reject a changed baseline.
+  Merge independent lines and report conflicting lines before writing.
+
 - Combine a description edit and two outfit appends in different selection
   orders. Preview and preflight must agree. Reimport without duplicates,
   restore a local edit, remove one provider, then remove the last after
