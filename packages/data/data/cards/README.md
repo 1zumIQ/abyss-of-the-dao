@@ -85,6 +85,14 @@ Original 5.4.0 attachment and repaired metadata evidence belongs to the
 - The card contains 369 Worldbook rows, 26 Regexes and seven Tavern Helper
   scripts. See the [5.6 compatibility review](../catalog/versions/v56/README.md).
 
-These entries end at 5.6.0 and skip 5.5.4, 5.5.6 and 5.5.7: `daoyuan version
+`5.7.0/source.json` was extracted intact from the supplied PNG.
+
+- PNG SHA-256 `f7d67288b1ce5d6c0084b2e0fe1020f741100928ee7b21288508a268e4f3ac2a`.
+- All chunk CRCs passed. Both `chara` and `ccv3` decode to the same 8,098,473 bytes.
+- JSON SHA-256 `2818e59f24420ca0ff5423ccabe26c61e6842d1ad84eb3fe138fc4b151c9fbf2`.
+- 371 Worldbook rows, 27 Regexes and seven Tavern Helper scripts.
+  See the [5.7 compatibility review](../catalog/versions/v57/README.md).
+
+These entries end at 5.7.0 and skip 5.5.4, 5.5.6 and 5.5.7: `daoyuan version
 extract` reports a version's provenance in its run artifact, which is not
 committed.

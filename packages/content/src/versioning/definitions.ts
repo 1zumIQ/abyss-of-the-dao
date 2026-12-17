@@ -37,11 +37,12 @@ export const VERSION_DEFINITIONS = {
     { key: 'v54', label: '5.4', coreVersion: '5.4.2' },
     { key: 'v55', label: '5.5', coreVersion: '5.5.7' },
     { key: 'v56', label: '5.6', coreVersion: '5.6.0' },
+    { key: 'v57', label: '5.7', coreVersion: '5.7.0' },
   ],
   catalogPolicy: {
-    published: ['v49', 'v50', 'v51', 'v52', 'v53', 'v54', 'v55', 'v56'],
-    default: 'v56',
-    termIndexLatest: 'v56',
+    published: ['v49', 'v50', 'v51', 'v52', 'v53', 'v54', 'v55', 'v56', 'v57'],
+    default: 'v57',
+    termIndexLatest: 'v57',
   },
   cards: [
     {
@@ -185,6 +186,15 @@ export const VERSION_DEFINITIONS = {
       formalName: '《道渊》v5.6',
       aliases: [],
       manifest: { componentProfile: 'expanded', inheritsFrom: '5.5.7' },
+      characterPools: true,
+      opening: true,
+    },
+    {
+      coreVersion: '5.7.0',
+      catalogVersion: 'v57',
+      formalName: '《道渊》v5.7',
+      aliases: [],
+      manifest: { componentProfile: 'expanded', inheritsFrom: '5.6.0' },
       characterPools: true,
       opening: true,
     },
