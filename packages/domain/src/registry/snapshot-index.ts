@@ -19,7 +19,7 @@ import {
   type PublishedCardManifest,
   cardManifestDataSchemaV2,
 } from '@daoyuan/domain/card-manifest';
-import { assertStrictJson } from '@daoyuan/schema/canonical-json';
+import { assertStrictJson, sameParsedJson } from '@daoyuan/schema/canonical-json';
 import {
   lowerDownlevelExactly,
   lowestRepresentableDownlevel,
@@ -1236,16 +1236,6 @@ const compactCatalogSemantics = z.custom<RegistryIndexCurrentObject>().superRefi
 const indexReadSchema = createRegistryLosslessCanonicalWireSchema(
   indexReadShape, { maxCanonicalByteLength: REGISTRY_INDEX_MAX_CANONICAL_BYTES },
 );
-
-// Both operands have passed strict JSON admission; Zod has detached the right
-// side. Compare their members without repeating descriptor/Unicode validation.
-function sameParsedJson(left: unknown, right: unknown): boolean {
-  if (left === right) return true;
-  if (!left || !right || typeof left !== 'object' || typeof right !== 'object' || Array.isArray(left) !== Array.isArray(right)) return false;
-  const keys = Object.keys(left);
-  return keys.length === Object.keys(right).length && keys.every(key =>
-    Object.hasOwn(right, key) && sameParsedJson(Reflect.get(left, key), Reflect.get(right, key)));
-}
 
 export function authenticateRegistryIndexCanonicalBytes(bytes: Uint8Array, expectedIdentity?: Readonly<{ byteLength: number; sha256: string }>) {
   return authenticateRegistryVersionedCanonicalWireBytes({

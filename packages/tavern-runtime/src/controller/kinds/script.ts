@@ -1,5 +1,5 @@
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
-import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
+import { encodeCanonicalJsonBytes } from '@daoyuan/schema/canonical-json';
 import * as Effect from 'effect/Effect';
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import { replacementFailure, type BuiltinOf, type CoreKindOriginal } from './core';
@@ -25,7 +25,7 @@ const scriptCoreOriginal: CoreKindOriginal<BuiltinOf<'script'>> = Effect.fn('tav
   const record = { kind: 'script', script } as const;
   if (published !== undefined) return { record, original: published };
   const source = { ...script, enabled: definition.defaultEnabled };
-  const hash = yield* Effect.promise(() => digestSha256Hex(new TextEncoder().encode(canonicalizeJson(source))));
+  const hash = yield* Effect.promise(() => digestSha256Hex(encodeCanonicalJsonBytes(source)));
   if (`sha256:${hash}` !== binding.contentHash) {
     return replacementFailure('replacement-original-unavailable', 'The captured script differs from the published original', target);
   }

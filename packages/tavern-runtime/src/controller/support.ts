@@ -7,7 +7,7 @@ import type {
   WorkshopTavernObservedRegexV1,
 } from '@daoyuan/domain/tavern';
 import type { WorkshopTavernObservedScriptV1 } from '@daoyuan/domain/tavern/helper-script';
-import { canonicalJsonEquals, requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalJsonEquals, encodeCanonicalJsonBytes } from '@daoyuan/schema/canonical-json';
 import * as Effect from 'effect/Effect';
 
 import {
@@ -127,7 +127,6 @@ type FailureSubject = Readonly<{ packageId: string; entryId?: string }>;
 
 /** At most this many observed Regexes enter one piece of evidence. */
 const REGEX_EVIDENCE_LIMIT = 8;
-const utf8Encoder = new TextEncoder();
 
 /** One captured character Regex a check looked at; never its body. */
 type ObservedRegexEvidence = Readonly<{
@@ -299,7 +298,7 @@ export function sha256Hex(bytes: Uint8Array): Effect.Effect<string, unknown> {
 /** SHA-256 of `value`'s canonical JSON under a fixed domain, so hashes of different purposes never collide. */
 export function domainHash(domain: string, value: unknown): Effect.Effect<string, unknown> {
   return Effect.try({
-    try: () => utf8Encoder.encode(requireCanonicalJson({ domain, value })),
+    try: () => encodeCanonicalJsonBytes({ domain, value }),
     catch: (error) => error,
   }).pipe(Effect.flatMap(sha256Hex));
 }

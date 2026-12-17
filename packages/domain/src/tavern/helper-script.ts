@@ -6,7 +6,7 @@ import {
 } from '@daoyuan/domain/dymod/content-text';
 import type { WorkshopControlledBody } from '@daoyuan/domain/entry-content';
 import { scriptButtonSchemaV1, scriptEntrySchemaV1, workshopScriptDataSchemaV1, type ScriptEntryV1 } from '@daoyuan/domain/entry-content/kind-content';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { assertStrictJson } from '@daoyuan/schema/canonical-json';
 import { boundedIdentifierSchema, isNativeRecord, sameHostValue } from './host-primitives';
 
 /**
@@ -282,7 +282,7 @@ export function inspectTavernHelperScriptTreesV1(input: unknown): TavernHelperSc
     try {
       const observed = workshopTavernObservedScriptSchemaV1.parse(native);
       // Non-JSON fields are checked per item, like observation limits.
-      requireCanonicalJson(observed);
+      assertStrictJson(observed);
       return observed;
     } catch {
       // Observation limits are independent from native acceptance. A failed
