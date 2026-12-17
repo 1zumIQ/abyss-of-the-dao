@@ -7,7 +7,7 @@ import {
   type WorkshopEntryPatchTarget,
 } from '@daoyuan/domain/entry-patch';
 import type { ReleaseDocumentEntry } from '@daoyuan/domain/registry/release-document';
-import { workshopReplacementContentSha256 } from '@daoyuan/domain/tavern/replacement-content';
+import { startWorkshopReplacementDigest } from '@daoyuan/domain/tavern/replacement-content';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 import { deepFreezeLocalPreviewValue } from '@daoyuan/previewer/domain/actual-state';
@@ -199,24 +199,41 @@ export async function planWorkshopPreviewReplacements(input: Readonly<{
     target: issue.kind === 'target' ? issue.target : { packageId: DAOYUAN_CORE_ID, entryId: issue.entryId },
   };
   if (!analysis.targets.length && !source.length) return emptyPlan;
-  const replacements: HashedReplacement[] = [];
+  const pending: (Omit<HashedReplacement, 'contentSha256'> & { content: unknown })[] = [];
   for (const { target, kind, declarations, expected } of analysis.targets) {
     if (expected === null) return { status: 'blocked', target };
-    const contentSha256 = await workshopReplacementContentSha256({ target, kind, content: expected });
-    replacements.push({ target, kind, declarations, contentSha256 });
+    pending.push({ target, kind, declarations, content: expected });
   }
   if (source.length) {
     const owners = new Map(releases.map(release => [release.packageId, release]));
-    const restores = replacementTargetsToRestore(source, replacements, target => {
+    const restores = replacementTargetsToRestore(source, pending, target => {
       const entry = owners.get(target.packageId)?.document.entries[target.entryId];
       return entry !== undefined && !isWorkshopReplacementEntry(entry);
     });
     for (const { target, kind } of restores) {
       const content = localPreviewReplacementOriginal({ core: input.core, owners, target });
       if (content === null) return { status: 'blocked', target };
-      const contentSha256 = await workshopReplacementContentSha256({ target, kind, content });
-      replacements.push({ target, kind, declarations: [], contentSha256 });
+      pending.push({ target, kind, declarations: [], content });
     }
+  }
+
+  // Overlap small digests. A large body ends the batch immediately, so
+  // at most one such buffer overlaps up to 256 KiB of preceding inputs.
+  const replacements: HashedReplacement[] = [];
+  for (let index = 0; index < pending.length;) {
+    const first = index;
+    const hashes: Promise<string>[] = [];
+    let bytes = 0;
+    while (index < pending.length && hashes.length < 4 && bytes < 256 * 1024) {
+      const digest = startWorkshopReplacementDigest(pending[index++]!);
+      hashes.push(digest.sha256);
+      bytes += digest.byteLength;
+    }
+    const results = await Promise.all(hashes);
+    results.forEach((contentSha256, i) => {
+      const { target, kind, declarations } = pending[first + i]!;
+      replacements.push({ target, kind, declarations, contentSha256 });
+    });
   }
   // The plan hash uses UTF-16 target order, including restorations and non-ASCII built-ins.
   replacements.sort((a, b) =>

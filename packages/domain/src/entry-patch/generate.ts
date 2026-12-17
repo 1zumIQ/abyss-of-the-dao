@@ -2,9 +2,9 @@ import { appendJsonPointer, jsonPointerSegments, readJsonPath } from '@daoyuan/s
 // See apply.ts: only the default import loads under Node's native ESM loader.
 import jsonPatch from 'fast-json-patch';
 
-const { compare, deepClone } = jsonPatch;
+const { compare } = jsonPatch;
 
-import { workshopEntryPatchSlotsEqual } from './apply';
+import { copyPatchJson, workshopEntryPatchSlotsEqual } from './apply';
 import {
   type WorkshopEntryPatchJson,
   type WorkshopEntryPatchOperation,
@@ -33,7 +33,7 @@ export function generateWorkshopEntryPatch(
   original: WorkshopEntryPatchJson,
   edited: WorkshopEntryPatchJson,
 ): WorkshopEntryPatchOperation[] {
-  const comparable = deepClone(edited) as WorkshopEntryPatchJson;
+  const comparable = copyPatchJson(edited);
   const appended: WorkshopEntryPatchOperation[] = [];
   for (const pointer of WORKSHOP_ENTRY_APPENDABLE_POINTERS) {
     const path = jsonPointerSegments(pointer);
@@ -47,10 +47,10 @@ export function generateWorkshopEntryPatch(
     ) {
       continue;
     }
-    replaceSlot(comparable, path, deepClone(before) as WorkshopEntryPatchJson);
+    replaceSlot(comparable, path, before);
     const end = appendJsonPointer(pointer, '-');
     for (const value of after.slice(before.length)) {
-      appended.push({ op: 'add', path: end, value: deepClone(value) as WorkshopEntryPatchJson });
+      appended.push({ op: 'add', path: end, value: copyPatchJson(value) });
     }
   }
   return [
