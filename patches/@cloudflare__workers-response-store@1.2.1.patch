@@ -567,7 +567,7 @@ index acd3714cc43f7acc2f79981ae492a9ec7a6ca117..8a4d5ede0423c92a7ed5a24a52e282de
  }
  function createWorkersResponseStoreClient(options) {
 diff --git a/dist/metadata-do.d.ts b/dist/metadata-do.d.ts
-index b67a1b24702dddacc94792880c79d52652589fd1..ecc6fca53afc4b84e47725042d942041c8101da6 100644
+index b67a1b24702dddacc94792880c79d52652589fd1..cc4c22b6daf5f2f4e11166e91ff73cc1bcb5aaf5 100644
 --- a/dist/metadata-do.d.ts
 +++ b/dist/metadata-do.d.ts
 @@ -46,6 +46,15 @@ export type TombstoneDrainResult = {
@@ -609,7 +609,15 @@ index b67a1b24702dddacc94792880c79d52652589fd1..ecc6fca53afc4b84e47725042d942041
    private cleanupAlarmKnown;
    constructor(ctx: DurableObjectState, env: CacheMetadataEnv);
    private ensureCleanupAlarm;
-@@ -145,10 +157,12 @@ export declare class CacheMetadata extends DurableObject<CacheMetadataEnv> {
+@@ -98,6 +110,7 @@ export declare class CacheMetadata extends DurableObject<CacheMetadataEnv> {
+   listExpiredPendingObjects(cutoff: number, limit: number): string[];
+   sweepExpiredPendingObjects(cutoff?: number): Promise<number>;
+   alarm(): Promise<void>;
++  retire(versionId: string): Promise<"retired" | "absent" | "protected" | "busy">;
+   retryPendingTombstones(): Promise<boolean>;
+   /** Whether R2 or edge work is left once this run's batch is flushed, and why. */
+   private flushPendingTombstones;
+@@ -145,10 +158,12 @@ export declare class CacheMetadata extends DurableObject<CacheMetadataEnv> {
    invalidateMatching(options: Pick<ResponseStoreInvalidateOptions, "tags" | "pathPrefixes">, invalidatedAt: number, expiresAt?: number, edgeFlushAt?: number): Promise<PurgeReservation>;
    private writeR2Update;
    private finishCompletedTombstones;
@@ -626,7 +634,7 @@ index b67a1b24702dddacc94792880c79d52652589fd1..ecc6fca53afc4b84e47725042d942041
  export {};
 \ No newline at end of file
 diff --git a/dist/metadata-do.js b/dist/metadata-do.js
-index 0b4c4dfd12514a9ea01724f3b191dbb5a4c8682a..519231535875c7a4bd64426ac5a57ad5c40b0392 100644
+index 0b4c4dfd12514a9ea01724f3b191dbb5a4c8682a..e4e04bac03ddb1b59367fd96630e7c2962deb691 100644
 --- a/dist/metadata-do.js
 +++ b/dist/metadata-do.js
 @@ -1,4 +1,6 @@
@@ -753,7 +761,7 @@ index 0b4c4dfd12514a9ea01724f3b191dbb5a4c8682a..519231535875c7a4bd64426ac5a57ad5
  function storedEntryFromRow(row) {
  	if (row.tombstoned || row.active_revision === null || row.object_key === null || row.response_headers === null || row.fresh_until === null || row.swr_until === null) return null;
  	return {
-@@ -62,6 +167,12 @@ function storedEntriesFromRows(rows) {
+@@ -62,9 +167,17 @@ function storedEntriesFromRows(rows) {
  }
  var CacheMetadata = class extends DurableObject {
  	cleanupAlarmKnown = false;
@@ -765,16 +773,52 @@ index 0b4c4dfd12514a9ea01724f3b191dbb5a4c8682a..519231535875c7a4bd64426ac5a57ad5
 +	#edgeRefused = false;
  	constructor(ctx, env) {
  		super(ctx, env);
- 		ctx.blockConcurrencyWhile(async () => {
-@@ -214,6 +325,7 @@ var CacheMetadata = class extends DurableObject {
+-		ctx.blockConcurrencyWhile(async () => {
++		ctx.blockConcurrencyWhile(async () => this.#initialize(ctx));
++	}
++	#initialize(ctx) {
+ 			ctx.storage.sql.exec(`
+         CREATE TABLE IF NOT EXISTS entries (
+           key_hash TEXT PRIMARY KEY,
+@@ -214,6 +327,37 @@ var CacheMetadata = class extends DurableObject {
            ON pending_r2_tombstones(tombstone_sequence, key_hash)
            WHERE r2_complete = 1 AND edge_purge_complete = 0;
        `);
 +			applyDaoyuanPatchMigrations(ctx);
++	}
++	// Only the owning Worker's retention Workflow calls this RPC. Keep the
++	// same ordering as alarm retries, then fence fresh requests during deletion.
++	#retired = false;
++	async retire(versionId) {
++		return this.#exclusive(async () => {
++			if (this.#retired) return "absent";
++			const ctx = this.ctx;
++			if (ctx.id.name !== versionId + ":r2-v2" || versionId === this.env.CF_VERSION_METADATA?.id) return "protected";
++			return ctx.blockConcurrencyWhile(async () => {
++				const now = Date.now();
++				if (this.#queuedPages.size || ctx.storage.sql.exec(`
++					SELECT EXISTS(SELECT 1 FROM pending_r2_tombstones)
++					    OR EXISTS(SELECT 1 FROM daoyuan_edge_tag_purges)
++					    OR EXISTS(SELECT 1 FROM pending_objects WHERE created_at > ?)
++					    OR EXISTS(SELECT 1 FROM revalidation_claims WHERE expires_at > ?) AS busy
++				`, now - ORPHAN_RETENTION_MS, now).one().busy) return "busy";
++				await ctx.storage.deleteAll();
++				this.cleanupAlarmKnown = false;
++				this.#retired = true;
++				// deleteAll drops the schema but does not evict the instance. Rebuild
++				// it only on a real cache access, never on a replay of this RPC.
++				Object.defineProperty(this, "ctx", { configurable: true, get: () => {
++					this.#initialize(ctx);
++					this.#retired = false;
++					Object.defineProperty(this, "ctx", { configurable: true, value: ctx });
++					return ctx;
++				} });
++				return "retired";
++			});
  		});
  	}
  	async ensureCleanupAlarm(createdAt) {
-@@ -288,7 +400,7 @@ var CacheMetadata = class extends DurableObject {
+@@ -288,7 +432,7 @@ var CacheMetadata = class extends DurableObject {
  		if (projection === "entry") conditions.push("tombstoned = 0 AND active_revision IS NOT NULL");
  		if (projection === "refresh") conditions.push(REFRESHABLE_ENTRY);
  		if (!options.purgeEverything) conditions.push(`(${selectors.join(" OR ")})`);
@@ -783,7 +827,7 @@ index 0b4c4dfd12514a9ea01724f3b191dbb5a4c8682a..519231535875c7a4bd64426ac5a57ad5
  	}
  	replaceEntryTags(keyHash, tags) {
  		this.ctx.storage.sql.exec("DELETE FROM entry_tags WHERE key_hash = ?", keyHash);
-@@ -376,35 +488,28 @@ var CacheMetadata = class extends DurableObject {
+@@ -376,35 +520,28 @@ var CacheMetadata = class extends DurableObject {
  		return (await this.flushPendingTombstones()).state !== "none";
  	}
  	/** Whether R2 or edge work is left once this run's batch is flushed, and why. */
@@ -841,7 +885,7 @@ index 0b4c4dfd12514a9ea01724f3b191dbb5a4c8682a..519231535875c7a4bd64426ac5a57ad5
  	}
  	async claimRevalidation(keyHash, activeRevision, cacheKey, objectKeyPrefix, now, leaseMs) {
  		const claim = this.ctx.storage.transactionSync(() => {
-@@ -550,13 +655,14 @@ var CacheMetadata = class extends DurableObject {
+@@ -550,13 +687,14 @@ var CacheMetadata = class extends DurableObject {
            fresh_until = ?, swr_until = ?,
            revalidator_id = ?, revalidator_args = ?, expiry_behavior = ?, cache_tags = ?, tombstoned = 0,
            replaced_revision = ?,
@@ -857,7 +901,7 @@ index 0b4c4dfd12514a9ea01724f3b191dbb5a4c8682a..519231535875c7a4bd64426ac5a57ad5
  			if (published) this.replaceEntryTags(keyHash, metadata.cacheTags);
  			this.ctx.storage.sql.exec("DELETE FROM pending_objects WHERE object_key = ?", reservationObjectKey);
  			if (claimId) this.ctx.storage.sql.exec("DELETE FROM revalidation_claims WHERE key_hash = ? AND claim_id = ?", keyHash, claimId);
-@@ -635,6 +741,7 @@ var CacheMetadata = class extends DurableObject {
+@@ -635,6 +773,7 @@ var CacheMetadata = class extends DurableObject {
            ELSE pending_r2_tombstones.tombstone_sequence
          END,
          edge_invalidate = 0,
@@ -865,7 +909,7 @@ index 0b4c4dfd12514a9ea01724f3b191dbb5a4c8682a..519231535875c7a4bd64426ac5a57ad5
          edge_purge_complete = 0`, revision, this.tombstoneSequence(true), keyHash));
  		return this.scheduleEdgeFlush(edgeFlushAt);
  	}
-@@ -719,15 +826,19 @@ var CacheMetadata = class extends DurableObject {
+@@ -719,15 +858,19 @@ var CacheMetadata = class extends DurableObject {
  			const tombstoneSequence = this.tombstoneSequence(matches.some((row) => row.object_key !== null));
  			const tags = normalizeTags(options.tags ?? []);
  			this.recordInvalidations(matches.map((row) => row.key_hash), tags, invalidatedAt, invalidatedAt, 0);
@@ -888,7 +932,7 @@ index 0b4c4dfd12514a9ea01724f3b191dbb5a4c8682a..519231535875c7a4bd64426ac5a57ad5
  				]));
  				const keyHashes = batch.map((row) => row.key_hash);
  				const placeholders = keyHashes.map(() => "?").join(", ");
-@@ -798,6 +909,8 @@ var CacheMetadata = class extends DurableObject {
+@@ -798,6 +941,8 @@ var CacheMetadata = class extends DurableObject {
              fresh_until = excluded.fresh_until,
              swr_until = excluded.swr_until,
              edge_invalidate = MIN(pending_r2_tombstones.edge_invalidate, excluded.edge_invalidate),
@@ -897,7 +941,7 @@ index 0b4c4dfd12514a9ea01724f3b191dbb5a4c8682a..519231535875c7a4bd64426ac5a57ad5
              r2_complete = 0,
              edge_purge_complete = 0`, ...batch.flatMap((row) => [
  				row.key_hash,
-@@ -818,7 +931,10 @@ var CacheMetadata = class extends DurableObject {
+@@ -818,7 +963,10 @@ var CacheMetadata = class extends DurableObject {
              active_revision = latest_revision + 1,
              fresh_until = MIN(fresh_until, ?),
              swr_until = MIN(swr_until, COALESCE(?, swr_until)),
@@ -909,7 +953,7 @@ index 0b4c4dfd12514a9ea01724f3b191dbb5a4c8682a..519231535875c7a4bd64426ac5a57ad5
            WHERE key_hash IN (${placeholders})`, invalidatedAt, expiresAt ?? null, ...keyHashes);
  				this.ctx.storage.sql.exec(`DELETE FROM revalidation_claims WHERE key_hash IN (${placeholders})`, ...keyHashes);
  			}
-@@ -853,16 +969,20 @@ var CacheMetadata = class extends DurableObject {
+@@ -853,16 +1001,20 @@ var CacheMetadata = class extends DurableObject {
  					await object?.body.cancel();
  					return completed(tombstoned);
  				}
@@ -933,7 +977,7 @@ index 0b4c4dfd12514a9ea01724f3b191dbb5a4c8682a..519231535875c7a4bd64426ac5a57ad5
  						latestRevision: String(entry.revision),
  						tombstoned: "1"
  					}
-@@ -883,7 +1003,8 @@ var CacheMetadata = class extends DurableObject {
+@@ -883,7 +1035,8 @@ var CacheMetadata = class extends DurableObject {
  		for (const batch of batches(entries, MAX_SQL_PARAMETERS / 2)) this.ctx.storage.sql.exec(`DELETE FROM pending_r2_tombstones
          WHERE r2_complete = 1 AND edge_purge_complete = 1 AND (${batch.map(() => "(key_hash = ? AND revision = ?)").join(" OR ")})`, ...batch.flatMap((entry) => [entry.keyHash, entry.revision]));
  	}
@@ -943,7 +987,7 @@ index 0b4c4dfd12514a9ea01724f3b191dbb5a4c8682a..519231535875c7a4bd64426ac5a57ad5
  		const filters = ["r2_complete = 0"];
  		const parameters = [];
  		if (keyHash !== void 0) {
-@@ -898,6 +1019,11 @@ var CacheMetadata = class extends DurableObject {
+@@ -898,6 +1051,11 @@ var CacheMetadata = class extends DurableObject {
  			filters.push("tombstone_sequence = ?");
  			parameters.push(tombstoneSequence);
  		}
@@ -955,7 +999,7 @@ index 0b4c4dfd12514a9ea01724f3b191dbb5a4c8682a..519231535875c7a4bd64426ac5a57ad5
  		parameters.push(limit);
  		const rows = this.ctx.storage.sql.exec(`SELECT * FROM pending_r2_tombstones
          WHERE ${filters.join(" AND ")}
-@@ -921,6 +1047,12 @@ var CacheMetadata = class extends DurableObject {
+@@ -921,6 +1079,12 @@ var CacheMetadata = class extends DurableObject {
  			}
  			this.finishCompletedTombstones(purged);
  		});
@@ -968,7 +1012,7 @@ index 0b4c4dfd12514a9ea01724f3b191dbb5a4c8682a..519231535875c7a4bd64426ac5a57ad5
  		const failures = settled.flatMap((result) => result.status === "rejected" ? [result.reason instanceof Error ? result.reason.message : String(result.reason)] : []);
  		if (failures.length) await this.scheduleCleanupAlarm(Date.now() + ORPHAN_CLEANUP_RETRY_MS).catch((error) => this.logCleanupFailure(error));
  		return {
-@@ -930,11 +1062,29 @@ var CacheMetadata = class extends DurableObject {
+@@ -930,11 +1094,29 @@ var CacheMetadata = class extends DurableObject {
  			purged
  		};
  	}
@@ -1002,7 +1046,7 @@ index 0b4c4dfd12514a9ea01724f3b191dbb5a4c8682a..519231535875c7a4bd64426ac5a57ad5
  	}
  	markTombstonesEdgePurged(entries) {
  		this.ctx.storage.transactionSync(() => {
-@@ -945,6 +1095,187 @@ var CacheMetadata = class extends DurableObject {
+@@ -945,6 +1127,187 @@ var CacheMetadata = class extends DurableObject {
  	markTombstonesEdgePurgedThrough(tombstoneSequence) {
  		this.ctx.storage.sql.exec(`DELETE FROM pending_r2_tombstones
        WHERE r2_complete = 1 AND edge_purge_complete = 0 AND tombstone_sequence <= ?`, tombstoneSequence);

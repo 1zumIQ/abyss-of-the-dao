@@ -121,23 +121,35 @@ has three steps. This workflow applies them as follows.
    from returning. The tool only reads and writes the `CACHE_BODIES` bucket that
    the app's `wrangler.jsonc` names for the target. Registry history, MOD
    artifacts, business objects and other buckets stay outside this workflow.
-3. **Reclaim `CacheMetadata` SQLite storage: deferred.** No application-owned
-   path calls `deleteAll()` on a named object. The REST API lists only opaque
-   object IDs. A read on 2026-10-24 found 7, 6, 39 and 69 `CacheMetadata`
-   objects with stored data for `daoyuan-wiki`, `daoyuan-workshop`,
-   `daoyuan-wiki-preview` and `daoyuan-workshop-preview`. The same buckets had 7,
-   6, 39 and 22 version prefixes, so Durable Object retention cannot be inferred
-   from R2. The receipt lists the retired versions' object names (`<version-id>:r2-v2`,
-   or one `:metadata-shard:<index>-of-<count>` name per shard) for a later
-   administrative path. Never delete the shared namespace while active versions
-   use it.
+3. **Reclaim SQLite storage in the owning Worker.** The operator CLI still
+   reports deferred metadata. The [retention Workflow](../../packages/cache/src/response-store-retention.ts)
+   matches each known version's `<version-id>:r2-v2` ID against stored objects,
+   including versions with no R2 prefix. Both adapters use a single shard.
+   Extend discovery before introducing another layout. Never delete a namespace.
 
-The [scheduled cleanup](./ci.md#scheduled-cache-maintenance) uses this same
-classifier with a rollback depth of zero on both targets. It leaves current,
-candidate, settling and unknown versions alone. An older rollback starts cold.
-The operator CLI retains its default rollback window for manual plans.
-A manual `--retain` applies to that plan alone. Pause the scheduled job before
-deliberately warming an older rollback target.
+## Scheduled retirement
+
+The Workflow runs daily at 04:47 UTC for Wiki and 04:57 UTC for Workshop in
+each environment. Configure the Worker secret `RESPONSE_STORE_READER` as JSON
+with `worker` (script name), `namespace` (that script's CacheMetadata namespace
+ID), `account` (account ID) and `token` (Workers Metadata Read-Only). Keep it
+out of the repository, Workflow input, step results and logs. R2 and Durable
+Object writes use only the Worker's own bindings.
+
+Each step reads the first remaining page, rechecks deployment history and
+deletes up to 1,000 keys. On an empty prefix the patched object serializes
+retirement with purge work and defers while any invalidations or live writes
+remain. A retry reads live state. The Workflow output counts acknowledged
+bodies, bytes, retired objects and deferrals. Lost acknowledgements can
+undercount removals. Inspect failed steps in Cloudflare Workflows and rerun
+the Workflow with empty input. Remove the schedule and stop running instances
+to pause maintenance.
+
+The Workflow uses the CLI's classifier with a rollback depth of zero on both
+targets. It leaves current, candidate, settling and unknown versions alone.
+An older rollback starts cold. The CLI retains its default rollback window
+for manual plans. A manual `--retain` applies to that plan alone. Pause
+scheduled retirement before deliberately warming an older rollback target.
 
 ## Pending tombstones of a superseded version
 
