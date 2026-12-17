@@ -306,6 +306,7 @@
 
 /* ---- Per-category button variants ---- */
 
+.c-fortune-list__item--tiandao,
 .c-fortune-list__item--true {
   --fortune-btn-accent: 228 200 120;
   --fortune-btn-text: #ddc876;
@@ -320,6 +321,7 @@
   --fortune-btn-text-active: #ecddc6;
 }
 
+.c-fortune-list__item--jiuqi,
 .c-fortune-list__item--female {
   --fortune-btn-accent: 218 130 118;
   --fortune-btn-text: #e6afa8;
@@ -412,7 +414,7 @@
   display: flex;
   align-items: center;
   gap: 0.375rem;
-  flex-shrink: 0;
+  flex-wrap: wrap;
 }
 
 .c-fortune-detail-panel__description {
@@ -547,6 +549,7 @@
   --fortune-btn-shadow-color: color-mix(in srgb, var(--shadow-color) 24%, transparent);
 }
 
+[data-theme='light'] .c-fortune-list__item--tiandao,
 [data-theme='light'] .c-fortune-list__item--true {
   --fortune-btn-accent: 138 109 47;
   --fortune-btn-text: #8e7028;
@@ -561,6 +564,7 @@
   --fortune-btn-text-active: #514530;
 }
 
+[data-theme='light'] .c-fortune-list__item--jiuqi,
 [data-theme='light'] .c-fortune-list__item--female {
   --fortune-btn-accent: 186 84 76;
   --fortune-btn-text: #a34a44;

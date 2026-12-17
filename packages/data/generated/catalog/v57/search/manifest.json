@@ -25,14 +25,14 @@
       "fortunes": {
         "artifacts": {
           "legacy": {
-            "sha256": "sha256:26f45b22c08c6da13da49e72b6dfb20c20c17b314d7382db3d22c5805fe1a444"
+            "sha256": "sha256:d0efd91d245d5bf2b8789d5461d5b202df6097cb18671c07c9e9f90b432db9d2"
           },
           "orama": {
-            "sha256": "sha256:78b03fbe0c81a358b15b80742fa7dff2b322225609ad5ab9adef633650f66bfc"
+            "sha256": "sha256:dc3b66115bc54086012a8e1b2eec7e9f57452280680581678653a24076476a69"
           }
         },
-        "documentCount": 749,
-        "documentSetHash": "sha256:5cec0cd40ef645fdd0c18b7841e40f69d805764d75e5a393f84cdb47420e9648"
+        "documentCount": 769,
+        "documentSetHash": "sha256:149dde26e05fb52aaf604f81bfc85781e0573f81b998307b651e19225481f786"
       },
       "lore": {
         "artifacts": {
@@ -47,7 +47,7 @@
         "documentSetHash": "sha256:a766ba0fce09bad588c2f030467f330b47ffaf0c918ccb6ed90f8c38a9efd78d"
       }
     },
-    "searchRevision": "sha256:d1cef4927b5a64e8b3fef54343cfe87b5add31051aa4e907a8c847db761d060b",
+    "searchRevision": "sha256:fc34bda2d031718833a05a69ff083b42aa5cc8ca4f99b7c3bb49522d53775a89",
     "sourceVersion": "v57"
   },
   "schemaVersion": 1

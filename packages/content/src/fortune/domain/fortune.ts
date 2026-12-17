@@ -8,6 +8,8 @@ export const FORTUNE_CATEGORIES = [
   { id: 'male', label: '男性向', sourcePool: 'maleEroPresets' },
   { id: 'heavy-female', label: '女性向重口', sourcePool: 'heavyEroFemalePresets' },
   { id: 'heavy', label: '重口', sourcePool: 'heavyEroPresets' },
+  { id: 'tiandao', label: '天道伴生气运', sourcePool: 'tiandaoBonusFortunes', roots: 'normalTiandao' },
+  { id: 'jiuqi', label: '玖柒伴生气运', sourcePool: 'jiuqiBonusFortunes', roots: 'jiuqiTiandao' },
 ] as const;
 
 export type FortuneCategoryId = (typeof FORTUNE_CATEGORIES)[number]['id'];
@@ -20,6 +22,7 @@ export interface FortuneRecord {
   sourcePool: FortuneSourcePool;
   name: string;
   description: string;
+  spiritRoot?: string;
 }
 
 export interface FortuneCategorySummary {
