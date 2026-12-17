@@ -134,3 +134,19 @@ describe('opening MVU same-path updates', () => {
     expect(new Set(candidates).size).toBe(candidates.length);
   });
 });
+
+it.each([true, false])('writes the 5.7 companion effect with counter support %s', async (supported) => {
+  const { variables, draft } = fixture();
+  draft.protagonist.spiritRoot = '时空灵根';
+  const current = schema.extend({ 主角: schema.shape.主角.extend({
+    气运: z.record(z.string(), z.object({
+      效果: z.string().prefault(''),
+      ...(supported ? { 剩余次数: z.number().nullable().prefault(null) } : {}),
+    })),
+  }) });
+  const result = await prepareOpeningMvu(variables, draft, createMvuValidator(current), signal, '5.7.0');
+  const path = ['主角', '气运', '天·杂鱼读档—重来一次吧'];
+  expect(result.statData).toHaveProperty([...path, '效果'], expect.stringContaining('仅限一次'));
+  if (supported) expect(result.statData).toHaveProperty([...path, '剩余次数'], 1);
+  else expect(result.statData).not.toHaveProperty([...path, '剩余次数']);
+});

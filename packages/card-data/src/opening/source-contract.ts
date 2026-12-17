@@ -10,6 +10,7 @@ export const OPENING_POOL_NAMES = [
   'neutralEroPresets', 'maleEroPresets', 'heavyEroFemalePresets', 'heavyEroPresets',
 ] as const;
 const sourceFortuneSchema = z.object({ name: z.string(), desc: z.string() }).strict();
+const bonuses = z.record(z.string(), sourceFortuneSchema.extend({ remaining: z.literal(1) }));
 export const openingSourceDataSchema = z.object({
   trueFortunePresets: z.array(sourceFortuneSchema), restrictedFortunePresets: z.array(sourceFortuneSchema),
   femaleEroPresets: z.array(sourceFortuneSchema), neutralEroPresets: z.array(sourceFortuneSchema),
@@ -17,8 +18,17 @@ export const openingSourceDataSchema = z.object({
   heavyEroPresets: z.array(sourceFortuneSchema),
   spiritRootConfig: z.object({
     attributes: z.array(z.string()),
-    grades: z.array(z.object({ name: z.string(), probability: z.number(), class: z.string(), desc: z.string() })),
-  }),
+    normalTiandao: z.array(z.string()).optional(),
+    jiuqiTiandao: z.array(z.string()).optional(),
+    tiandaoBonusFortunes: bonuses.optional(),
+    jiuqiBonusFortunes: bonuses.optional(),
+    grades: z.array(z.object({ type: z.enum(['tiandao', 'jiuqi']).optional(), name: z.string(), probability: z.number(), class: z.string(), desc: z.string() })),
+  }).refine((roots) => roots.grades.every(({ type, class: style }) => {
+    if (!type) return style !== 'tiandao' && style !== 'jiuqi';
+    const pool = type === 'jiuqi' ? roots.jiuqiTiandao : roots.normalTiandao;
+    const map = type === 'jiuqi' ? roots.jiuqiBonusFortunes : roots.tiandaoBonusFortunes;
+    return pool?.length && map && pool.every((root) => Object.hasOwn(map, root));
+  }), 'Special spirit roots require their matching companion fortunes'),
 });
 export type OpeningSourceData = z.infer<typeof openingSourceDataSchema>;
 // Private build-embedded projection: every supported core must have a full snapshot.

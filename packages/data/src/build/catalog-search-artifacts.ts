@@ -109,7 +109,7 @@ export function buildCatalogSearchProjection({
     generatedAt: string;
     fortunes: readonly Pick<
       FortuneRecord,
-      'id' | 'name' | 'categoryLabel' | 'description'
+      'id' | 'name' | 'categoryLabel' | 'description' | 'spiritRoot'
     >[];
   }>;
   dictionary: CatalogSearchPinyinDictionary;
@@ -156,7 +156,7 @@ export function buildCatalogSearchProjection({
           key: `fortune:${fortune.id}`,
           title: fortune.name,
           aliases: [],
-          keywords: [fortune.categoryLabel],
+          keywords: fortune.spiritRoot ? [fortune.categoryLabel, fortune.spiritRoot] : [fortune.categoryLabel],
           content: fortune.description,
         })),
       ),

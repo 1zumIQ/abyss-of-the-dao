@@ -33,6 +33,7 @@ const expandedLabel = () => expanded.value === 'identity' ? ccText('Identity') :
 
 <template>
   <ModeLedger
+    :version="version"
     :mode="draft.mode"
     :disabled="disabled"
     @mode="emit('mode', $event)"
@@ -158,6 +159,15 @@ const expandedLabel = () => expanded.value === 'identity' ? ccText('Identity') :
         rows="1"
         :disabled="disabled"
         @input="input('spiritRoot', $event)"
+      />
+      <SpiritRootRoll
+        v-if="version === '5.7.0'"
+        :draft="draft"
+        :version="version"
+        :disabled="disabled"
+        labelledby="cc-spiritRoot"
+        @change="(next, rolled) => emit('random', next, rolled)"
+        @error="emit('error', $event)"
       />
     </SheetCell>
     <SheetCell

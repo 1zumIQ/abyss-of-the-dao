@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v57",
+    "character": {
+      "id": 354,
+      "name": "天铭虚",
+      "aliases": [],
+      "enabled": true,
+      "sourceComment": "人物详情：天铭虚",
+      "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "炼气十层",
+      "realmTier": "炼气期",
+      "rawText": "角色：天铭虚\n性别：女\n身份：散修\n修为：炼气十层\n灵根：天品虚灵根\n功法：《虚律规诀》（地阶）\n虚道，空间流派分支，虚化自身，虚无攻击。\n\n招式：\n虚化：核心技能，不与灵力挂钩，自身特性；安全范围内最高为一次五分钟，未达五分钟冷却为一分钟，达到五分钟后冷却质变，1小时内无法使用；\n虚化极限为10分钟，每超过一分钟，冷却时间成倍增长。\n\n虚无：消耗自身灵力，抹消掉对方的攻击，或者灵力，近战的克星，可以通过媒介传输灵力虚无对方灵力。\n\n放逐：敌人彻底虚弱后，会被虚化到一个独特的空间里，无法恢复灵力，直到坐化。\n（同境界内一分钟即可使其虚弱，十秒后进行放逐，高于一个境界无效）\n\n体质：虚湮体，异界体质来此界发生变化，虚化超过极限时间，三日内，她无法接触世界，世界屏蔽了她。\n虚湮体特性：自身可以局部虚化，使其透明，在某些时候有惊喜哦。\n\n性格：\n不喜无聊太久。\n幽默，讲话喜欢往奇怪的方向带。\n遇见不平出言相助，可敌就打，不敌直接带人虚化跑路。\n不爱煽情，重情义，靠谱。\n喜欢听别人叫自己虚神、虚仙子。\n中立善良。\n\n外貌：\n五官秀丽，眼睛稍长，眼角有颗痣，灰暗色长发，身形饱满，成S形弧度，常穿一身宽松灰暗色衣，有一种寂静感，实则形象与言辞行为严重不符，严重反差。\n\n习惯：喜欢看热闹，闲逛，爱用语气助词，比如呀嘞呀嘞，哦不不不等。\n\n口头禅：“我去！不早说！”\n\n往事：\n在原本世界有一个现代穿越者，听她讲过很多现代东西，后意外来到玄天界，始终凭借本心行事，曾将欺负灵玥的路边修士暴力殴打。\n\n坊间称号：灰虚仙子\n\n- 因为自身虚化的特性，你可以在任何地点看到她，遇到危险的时候可以仰天大喊，或许会被她顺手救走。\n- “呀嘞呀嘞，遇到困难了？”\n- “哦不不不，我无疑是愤怒的。”",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A4%A9%E9%93%AD%E8%99%9A.image.3d3324b198.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADQAQCdASoHAAoAAkA4JZwCdAD0jNwIAAD+C+Ij2LHXTdhWZMWbbsU7l5ClAYFH4Qms2DHnm1PgGDyk9cJxpH4tTOcAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A4%A9%E9%93%AD%E8%99%9A.og.506f97796d.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A4%A9%E9%93%AD%E8%99%9A.image.4fb1d316d3.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkwAAABXRUJQVlA4IEAAAACwAQCdASoHAAoAAkA4JZwC7ADzVMGAAP70PCgvP/N/mhS8e3ExditE/o0M8lIA64KqsQr9W3ioKInaooPdEsAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A4%A9%E9%93%AD%E8%99%9A.og.8a769af8ad.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "magic",
+          "tags": [],
+          "comment": "魔法学院"
+        }
+      ]
+    }
+  }
+}

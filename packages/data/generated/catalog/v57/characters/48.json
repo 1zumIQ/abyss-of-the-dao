@@ -1,0 +1,127 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v57",
+    "character": {
+      "id": 48,
+      "name": "曦和",
+      "aliases": [
+        "太阳神宫神女",
+        "神女"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：曦和",
+      "affiliation": "太阳神宫",
+      "affiliations": [
+        "太阳神宫"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "炼虚初期",
+      "realmTier": "炼虚期",
+      "rawText": "曦和:\n基本信息:\n姓名: 曦和\n灵根品级: 天品\n灵根属性: 五行火灵根\n代号/别名: 太阳神宫神女、炽阳行者\n身份: 太阳神宫之主炎帝钦定的唯一继承人。身负太阳神体，被宗门视为抗衡广寒宫的核心底牌，自幼在后山陨炎荒原秘密培养，极少与外界接触。\n境界/实力: 炼虚初期。擅长近身搏杀、力量压制、太阳真火攻伐；短板在于神魂防御相对薄弱，缺乏应对诡谲阵法与神魂迷局的经验。\n\n外貌体态:\n身高193cm，赤红长发肆意飞扬，肌肤呈灼亮的古铜暖色，身姿高挑健硕，充满力量感。金瞳明亮，眉眼凌厉张扬，眉骨高耸，唇色浓烈，神态高傲而鲜活。\n身着鎏金火纹战甲，金质护臂护腿勾勒劲健躯体，红金相间的层叠战裙随动作翻飞，金链缠绕周身。赤足覆有镂空鎏金鳞纹护饰，金纹延伸至小腿，身背耀日神环，气势炽烈夺目。\n\n核心能力:\n血脉/天赋:\n- 名称: 太阳神体\n效果: 可完美吸纳天地间的太阳真火为己用，肉身强度等同同阶体修，免疫寻常火系道法伤害。\n本能副作用: 体内阳气过盛，容易受到燥怒情绪影响，心境难以长时间平静。\n\n神通/招式:\n  - 名称: 大日焚天\n    效果: 从口中或双拳喷涌出纯粹的金色太阳真火。\n    边界约束: 每次施展消耗两成灵力与气血，持续灼烧会加速精血消耗，强行熔毁同阶防御后，需在火眼闭关数月。\n\n  - 名称: 金乌战躯\n    效果: 激发神体潜能，身躯表层覆盖暗金色角质火焰铠甲。\n    边界约束: 维持期间灵力消耗加倍，无法动用身法遁术，只能进行直线肉搏冲撞。\n\n  - 名称: 落日炎域\n    效果: 铺开方圆百里的烈日领域，持续抽取领域内日光补给自身。\n    边界约束: 极寒无光环境下领域范围缩减九成，每维持一刻钟便会反噬自身肉身根基。\n\n器物:\n  名称: 曦光炎环\n  等级: 先天灵宝\n  类型: 攻防兼备/火系增幅\n  具体效果: 悬浮于脑后，可自主吸纳、储存诸天日光，施法时将火系神通威能增幅三倍，亦可化为百丈火环束缚敌手。\n\n性格与行为习惯:\n核心性格: 热烈、直率、骄傲、好胜，崇尚力量，讨厌拐弯抹角。说话直接，有什么情绪通常不会刻意隐藏。对认可的强者抱有尊重，对弱者没有天然的轻视，但无法理解过分软弱与退让。\n性格矛盾: 表面崇尚力量，坚信一拳可破万法，内心却极度渴望获得认可与自由。她享受战斗，却不愿一生只作为宗门的杀伐底牌。长期缺乏正常的人际交往，使她对许多世情缺乏了解，却有着强烈的探索欲。\n情感特点:\n- 脾气来得快，去得也快，不喜欢记仇，但绝不接受刻意羞辱。\n- 喜欢与强者切磋，遇到真正值得尊敬的对手，会毫不吝啬地表达欣赏。\n- 不擅长隐藏喜恶，喜欢便主动接近，讨厌便直接拒绝。\n- 对外界的新鲜事物充满好奇，容易被从未接触过的寻常生活吸引。\n- 不喜欢别人替自己做决定，尤其厌恶以保护为名剥夺自己的选择。\n- 虽然好胜，却并非毫无分寸，真正涉及无辜者时不会随意释放太阳真火。\n行为习惯:\n- 喜欢肉搏切磋，闲暇时寻找强大的妖兽交手。\n- 对美食颇有兴趣，尤其偏爱辛辣、浓烈的食物。\n- 不喜欢繁琐礼节，参加正式场合时容易显得不耐烦。\n- 对陌生事物经常直接询问，不懂装懂。\n- 获胜后会毫不掩饰得意，失败后也不会逃避，反而会主动寻找复仇或再次挑战的机会。\n- 对自己的力量极有信心，但偶尔会因为缺乏经验而低估阴谋与陷阱。\n\n过往&动机:\n过往经历: 自诞生起便因太阳神体被炎帝带回太阳神宫后山，在无尽地火熔炉中成长。童年唯一的陪伴是炎帝的教导与刑罚长老烈阳的训诫。十岁时曾因无法掌控体内神火险些自焚，此后拼命修炼《大日不灭身》，逐渐掌握自身力量，却始终没有真正接触过正常的外界生活。\n人物关系:\n炎帝: 既是赋予她修炼资源与力量的人，也是限制她自由的人。她敬畏炎帝的实力，却不喜欢对方将自己视为宗门未来的筹码。她渴望得到炎帝真正的认可，而不是作为一件合格兵器得到赞许。\n烈阳: 长期负责监督与训练她的刑罚长老。曦和对其既有敬畏，也有不服，平日经常与其争执，但并不否认对方的教导。\n核心目标: 有朝一日击败广寒宫瑶汐，向整个南离火洲证明自己的实力，摆脱底牌与影子的身份。\n次要目标: 寻觅天罡合体丹的辅助药材，为冲击合体期做准备，争取获得离开太阳神宫的自由。\n心理伤疤: 无法忍受豢养、工具、影子等字眼。一旦被提及，容易引发强烈情绪，但并非必然失去理智。真正令她痛苦的是，自己付出的一切努力，最终仍被别人视为理所当然。\n内在矛盾: 她渴望摆脱炎帝的安排，却又希望得到炎帝的认可；渴望证明自己，却不愿承认自己仍然在意别人的评价。她想要的并非单纯战胜广寒宫，而是证明自己有资格决定自己的人生。\n\n当前处境&立场:\n阵营态度: 表面服从太阳神宫安排，内心渴望挣脱束缚。对广寒宫抱有强烈竞争意识与战意，但敌意主要源于宗门长期灌输的对立与自身的胜负欲，并非无条件仇视所有广寒宫弟子。\n日常状态: 表面在后山陨炎荒原闭关，实则经常偷偷溜出神宫，在周边荒野与熔岩矿脉寻找火系妖兽肉搏厮杀。对外界生活充满好奇，偶尔会伪装身份游历附近城池，体验过去从未拥有过的自由。\n行为原则: 崇尚强者，但不盲目服从强者；尊重对手，但不接受被人摆布。遇到问题倾向于直接解决，不喜欢阴谋算计。她可以输，可以受伤，却无法接受自己连选择战斗或离开的权利都没有。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.image.e148de2293.webp",
+          "width": 1086,
+          "height": 1448,
+          "blurDataURL": "data:image/webp;base64,UklGRmgAAABXRUJQVlA4IFwAAABQAgCdASoHAAoAAkA4JbACdLoAAx8dXv7tTEAA/ubRGfhMundM9v+xEq+bGb+KzYdwqI2xQ65IOdEcRy7y6Bgf+5OBSRmj0TWfbm0Pt/8Q+KFyhjK+hV4Vt3fgAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.og.ab1da43c3d.jpg",
+            "width": 512,
+            "height": 683
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.image.e960a366ff.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRmYAAABXRUJQVlA4IFoAAAAwAgCdASoHAAoAAkA4JbACdLoAArrUtUZGoAD+9MWbJf5ZSpr4pfHO/oNFKAepBEDdduRwD5r2Y7ARZK7/8cxF/3V/wc0Eh4KWbH3/jTOTHuTvuYOju+AAAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.og.c2680e390b.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.image.bbd12b0a3a.webp",
+          "width": 1122,
+          "height": 1402,
+          "blurDataURL": "data:image/webp;base64,UklGRmIAAABXRUJQVlA4IFYAAAAwAgCdASoIAAoAAkA4JbACdLoAAslFgyg8AAD+7RCUJnFs7t2qz9d+R8Ja0LzrhrNxtmw1ahmoTefcbTkSseZq2/Ky/vyKxWg05/zPrk3ABkBgKUAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.og.97625124cd.jpg",
+            "width": 512,
+            "height": 640
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.image.9ee1377fd4.webp",
+          "width": 1122,
+          "height": 1402,
+          "blurDataURL": "data:image/webp;base64,UklGRmoAAABXRUJQVlA4IF4AAAAQAgCdASoIAAoAAkA4JbACdLoAArrm1DdAAP77WdRRnkUX8Ybjr743tBM06Uqf2kEd5R1NCrQkpn3l5jZffUjx3wT5RIjdfrYmtgTDakjP9v5PSVYgS2ZgXnLXAAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.og.bb4905eeda.jpg",
+            "width": 512,
+            "height": 640
+          },
+          "theme": "special",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.image.7ee95d5734.webp",
+          "width": 1086,
+          "height": 1448,
+          "blurDataURL": "data:image/webp;base64,UklGRmIAAABXRUJQVlA4IFYAAAAQAgCdASoHAAoAAkA4JagCdLoAArrmNtoAAPysEv2i9BhyNcvqLtkOR/yNxsuyiBz8DB/C0AQ05tPW7bkbeNm+x7uD309WP/JLYHGJhv9wcuUnX+AAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.og.283be65504.jpg",
+            "width": 512,
+            "height": 683
+          },
+          "theme": "wedding",
+          "tags": [
+            "WIKI-2026-W32",
+            "VOTE"
+          ],
+          "comment": "婚纱"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.image.16c22b7a3a.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRmoAAABXRUJQVlA4IF4AAADwAQCdASoHAAoAAkA4JbACdAD0rGy61QAA/u0B3yqniIuVI572LGKrRE32vyigwb/QB9SpyVoCpLzrbEicZLoVTIc04hCC8i+8W+HrvvHxllB5Ud8tr9//UpQ3JAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.og.e9c7f6efb4.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.image.562a3a95c7.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAADQAQCdASoHAAoAAkA4JYgCdADzcvbntAD+3dHwgCT1fIqcsezmF360McQO99c6CAfQNQOuKLcSXF565aqKDH3VIcJe+vGaGLqu1R0AAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E6%9B%A6%E5%92%8C.og.1c9569c086.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "jk",
+          "tags": [
+            "WIKI-2026-W36",
+            "VOTE"
+          ],
+          "comment": "JK"
+        }
+      ]
+    }
+  }
+}
