@@ -4,7 +4,10 @@ import type * as NextEnv from '@next/env';
 import { defineConfig } from 'drizzle-kit';
 import { z } from 'zod';
 
+import type { Target } from '@daoyuan/cli/target';
 import { workshopDrizzleSchemaConfig } from '@daoyuan/database/tooling/workshop/drizzle-schema-config';
+
+import { postgresDatabaseName, readPostgresUrl } from './postgres-url';
 
 const { loadEnvConfig } = createRequire(import.meta.url)('@next/env') as typeof NextEnv;
 
@@ -12,70 +15,25 @@ export type WorkshopMigrationEnvironmentVariable =
   | 'STORAGE_PREVIEW_DATABASE_URL_UNPOOLED'
   | 'STORAGE_PROD_DATABASE_URL_UNPOOLED';
 
-const connectionUrlSchema = z.string().min(1).superRefine((value, context) => {
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    context.addIssue({ code: 'custom', message: 'Expected a PostgreSQL connection URL' });
-    return;
+function migrationConnection(
+  variableName: WorkshopMigrationEnvironmentVariable,
+  environment: Readonly<Record<string, string | undefined>>,
+) {
+  const connection = readPostgresUrl(environment[variableName]);
+  const databaseName = connection && postgresDatabaseName(connection.url);
+  if (!connection || connection.pooled || !databaseName) {
+    throw new Error(`Workshop migration configuration is invalid: ${variableName}`);
   }
-  if (!['postgres:', 'postgresql:'].includes(url.protocol)) {
-    context.addIssue({ code: 'custom', message: 'Expected a PostgreSQL connection URL' });
-  }
-  if (!url.username || !url.password || !url.hostname || url.pathname === '/') {
-    context.addIssue({ code: 'custom', message: 'Connection URL is missing required credentials' });
-  }
-  if (url.hostname.includes('-pooler.')) {
-    context.addIssue({ code: 'custom', message: 'Migrations require an unpooled connection URL' });
-  }
-  if (url.hash) {
-    context.addIssue({ code: 'custom', message: 'Connection URL must not contain a fragment' });
-  }
-  const databasePath = url.pathname.slice(1);
-  try {
-    const databaseName = decodeURIComponent(databasePath);
-    if (!databaseName || databaseName.includes('/') || databaseName.includes('\0')) {
-      context.addIssue({ code: 'custom', message: 'Connection URL has an invalid database name' });
-    }
-  } catch {
-    context.addIssue({ code: 'custom', message: 'Connection URL has an invalid database name' });
-  }
-});
-
-export type WorkshopMigrationConnection = Readonly<{
-  connectionString: string;
-  databaseName: string;
-}>;
+  return { ...connection, databaseName };
+}
 
 export function resolveWorkshopMigrationConnection(
   variableName: WorkshopMigrationEnvironmentVariable,
   environment: Readonly<Record<string, string | undefined>>,
-): WorkshopMigrationConnection {
-  const parsed = connectionUrlSchema.safeParse(environment[variableName]);
-  if (!parsed.success) {
-    throw new Error(`Workshop migration configuration is invalid: ${variableName}`);
-  }
-  const url = new URL(parsed.data);
-  return Object.freeze({
-    connectionString: parsed.data,
-    databaseName: decodeURIComponent(url.pathname.slice(1)),
-  });
+) {
+  const { connectionString, databaseName } = migrationConnection(variableName, environment);
+  return Object.freeze({ connectionString, databaseName });
 }
-
-function loadWorkshopMigrationConnection(
-  variableName: WorkshopMigrationEnvironmentVariable,
-): WorkshopMigrationConnection {
-  const { combinedEnv } = loadEnvConfig(
-    process.cwd(),
-    process.env.NODE_ENV !== 'production',
-    { info: () => undefined, error: () => undefined },
-    true,
-  );
-  return resolveWorkshopMigrationConnection(variableName, combinedEnv);
-}
-
-export type WorkshopDatabaseTarget = 'preview' | 'production';
 
 const candidateIdentitySchema = z.object({
   host: z.string().min(1).max(255),
@@ -85,17 +43,14 @@ const candidateIdentitySchema = z.object({
 });
 
 export function resolveWorkshopPostgresConfiguration(
-  target: WorkshopDatabaseTarget,
+  target: Target,
   environment: Readonly<Record<string, string | undefined>>,
 ) {
   const prefix = target === 'production' ? 'STORAGE_PROD' : 'STORAGE_PREVIEW';
-  const connection = resolveWorkshopMigrationConnection(
-    `${prefix}_DATABASE_URL_UNPOOLED`, environment,
-  );
-  const url = new URL(connection.connectionString);
+  const { connectionString, databaseName, url } = migrationConnection(`${prefix}_DATABASE_URL_UNPOOLED`, environment);
   const observed = {
     host: url.hostname, port: Number(url.port || 5432),
-    database: connection.databaseName, role: decodeURIComponent(url.username),
+    database: databaseName, role: decodeURIComponent(url.username),
   };
   const candidate = target === 'production' && environment.STORAGE_PROD_DATABASE_TARGET !== undefined;
   const invalidOptions = [...url.searchParams.keys()].some(key => (
@@ -128,21 +83,19 @@ export function resolveWorkshopPostgresConfiguration(
   return {
     identity,
     candidate,
-    connectionString: candidate ? url.toString() : connection.connectionString,
+    connectionString: candidate ? url.toString() : connectionString,
     providerProjectId: candidate ? null : environment[`${prefix}_NEON_PROJECT_ID`] || null,
   };
 }
 
-export function loadWorkshopPostgresConfiguration(target: WorkshopDatabaseTarget) {
+export type WorkshopPostgresConfiguration = ReturnType<typeof resolveWorkshopPostgresConfiguration>;
+
+export function createMigrationConfig(variableName: WorkshopMigrationEnvironmentVariable) {
   const { combinedEnv } = loadEnvConfig(
     process.cwd(), process.env.NODE_ENV !== 'production',
     { info: () => undefined, error: () => undefined }, true,
   );
-  return resolveWorkshopPostgresConfiguration(target, combinedEnv);
-}
-
-export function createMigrationConfig(variableName: WorkshopMigrationEnvironmentVariable) {
-  const connection = loadWorkshopMigrationConnection(variableName);
+  const connection = resolveWorkshopMigrationConnection(variableName, combinedEnv);
   return defineConfig({
     ...workshopDrizzleSchemaConfig,
     dbCredentials: { url: connection.connectionString },
