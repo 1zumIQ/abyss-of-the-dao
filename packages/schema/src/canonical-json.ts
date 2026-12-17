@@ -85,13 +85,15 @@ function assertPrimitive(input: unknown): asserts input is JsonPrimitive {
   }
 }
 
-type Traversal = Readonly<{
-  active: Set<object>;
-  local: Prototypes;
-}>;
+type Traversal = {
+  readonly active: Set<object>;
+  readonly local: Prototypes;
+  scratch?: Uint8Array;
+  readonly unescaped?: Map<number, string>;
+};
 
-function traversal(): Traversal {
-  return { active: new Set(), local: localPrototypes() };
+function traversal(unescaped?: Map<number, string>): Traversal {
+  return { active: new Set(), local: localPrototypes(), unescaped };
 }
 
 /** Read only data descriptors, in input order, so no getter or serialization hook runs. */
@@ -256,8 +258,22 @@ export function canonicalizeParsedJson(input: unknown): string {
 }
 
 /** Count quotes, escapes and UTF-8 bytes while checking surrogate pairs. */
-function quotedByteLength(text: string, key: boolean): number {
+function quotedByteLength(text: string, key: boolean, state: Traversal): number {
   if (text.length >= 8 && /^[ !#-\[\]-~]*$/u.test(text)) return text.length + 2;
+  if (text.length > chunkSize) {
+    if (!isWellFormedUnicode(text)) rejectSurrogate(key);
+    // At most six ASCII bytes per UTF-16 unit (a JSON control escape).
+    // Reuse one scratch area for the measurement, not one per entry.
+    const scratch = state.scratch ??= new Uint8Array(chunkSize * 6);
+    let bytes = 2;
+    for (let start = 0; start < text.length;) {
+      const end = scalarChunkEnd(text, start);
+      const part = text.slice(start, end);
+      bytes += encoder.encodeInto(escapedBody(part), scratch).written;
+      start = end;
+    }
+    return bytes;
+  }
   let bytes = 2;
   for (let i = 0; i < text.length; i++) {
     const unit = text.charCodeAt(i);
@@ -280,7 +296,12 @@ function measure(
   input: unknown, state: Traversal, complete: WeakMap<object, number>, countBytes: boolean,
 ): number {
   if (input === null || typeof input !== 'object') {
-    if (countBytes && typeof input === 'string') return quotedByteLength(input, false);
+    if (countBytes && typeof input === 'string') {
+      const bytes = quotedByteLength(input, false, state);
+      // Only unescaped ASCII has one UTF-8 byte per UTF-16 unit plus the two quotes.
+      if (input.length > chunkSize && bytes === input.length + 2) state.unescaped?.set(input.length, input);
+      return bytes;
+    }
     assertPrimitive(input);
     return countBytes ? String(input).length : 0;
   }
@@ -289,7 +310,7 @@ function measure(
   let bytes = 2;
   const members = visitMembers(input, state, (_key, value) => {
     bytes += measure(value, state, complete, countBytes);
-  }, countBytes ? (key) => { bytes += quotedByteLength(key, true) + 1; } : checkKey);
+  }, countBytes ? (key) => { bytes += quotedByteLength(key, true, state) + 1; } : checkKey);
   const result = countBytes ? bytes + Math.max(0, members - 1) : members;
   complete.set(input, result);
   return result;
@@ -308,11 +329,23 @@ export function canonicalJsonByteLength(input: unknown): number {
 // Bound both the escaped text of a single large field and the accumulation
 // of small tokens. JSON string escaping is independent across scalar boundaries.
 const chunkSize = 16 * 1024;
+
+function escapedBody(part: string): string {
+  return needsEscape.test(part) ? JSON.stringify(part).slice(1, -1) : part;
+}
+
+function scalarChunkEnd(value: string, start: number): number {
+  const end = Math.min(start + chunkSize, value.length);
+  const last = value.charCodeAt(end - 1);
+  return end < value.length && last >= 0xd800 && last <= 0xdbff ? end - 1 : end;
+}
+
 // Only for JSON.parse results, or plain schema data admitted by a strict measurement.
 function writeParsedChunks(
   input: unknown,
   write: (chunk: string) => boolean,
   compareStringBody?: (value: string) => boolean,
+  unescaped?: ReadonlyMap<number, string>,
 ): boolean {
   const orders = new Map<number, FieldOrder>();
   let buffer = '';
@@ -332,13 +365,14 @@ function writeParsedChunks(
         assertPrimitive(value);
         return compareStringBody(value) && append('"');
       }
+      // Length selects one candidate. A different string of the same length
+      // still goes through normal escaping.
+      const raw = unescaped?.get(value.length) === value;
       for (let start = 0; start < value.length;) {
-        let end = Math.min(start + chunkSize, value.length);
-        const last = value.charCodeAt(end - 1);
-        if (end < value.length && last >= 0xd800 && last <= 0xdbff) end--;
+        const end = scalarChunkEnd(value, start);
         const part = value.slice(start, end);
         assertPrimitive(part);
-        if (!append(needsEscape.test(part) ? JSON.stringify(part).slice(1, -1) : part)) return false;
+        if (!append(raw ? part : escapedBody(part))) return false;
         start = end;
       }
       return append('"');
@@ -366,14 +400,44 @@ function writeParsedChunks(
 
 const encoder = new TextEncoder();
 
+/** Strict RFC 8785 bytes without constructing a second, full-size UTF-16 document. */
+export function encodeCanonicalJsonBytes(input: unknown): Uint8Array {
+  const unescaped = new Map<number, string>();
+  const bytes = new Uint8Array(measure(input, traversal(unescaped), new WeakMap(), true));
+  writeMeasuredBytes(input, bytes, unescaped);
+  return bytes;
+}
+
+/** Compare encoded wire bytes to validated JSON without retaining a second decoded tree. */
+export function matchesParsedCanonicalJsonBytes(input: unknown, bytes: Uint8Array): boolean {
+  const scratch = new Uint8Array(Math.min(bytes.length, chunkSize * 4));
+  let offset = 0;
+  const matches = writeParsedChunks(input, chunk => {
+    for (let start = 0; start < chunk.length;) {
+      const { read, written } = encoder.encodeInto(chunk.slice(start), scratch);
+      if (!read || offset + written > bytes.length) return false;
+      for (let i = 0; i < written; i++) {
+        if (bytes[offset++] !== scratch[i]) return false;
+      }
+      start += read;
+    }
+    return true;
+  });
+  return matches && offset === bytes.byteLength;
+}
+
 /** Fill the exact destination for already measured plain JSON data. */
 export function writeParsedCanonicalJsonBytes(input: unknown, bytes: Uint8Array): void {
+  writeMeasuredBytes(input, bytes);
+}
+
+function writeMeasuredBytes(input: unknown, bytes: Uint8Array, unescaped?: ReadonlyMap<number, string>): void {
   let offset = 0;
   const complete = writeParsedChunks(input, chunk => {
     const { read, written } = encoder.encodeInto(chunk, bytes.subarray(offset));
     offset += written;
     return read === chunk.length;
-  });
+  }, undefined, unescaped);
   if (!complete || offset !== bytes.length) throw new RangeError('Canonical JSON length changed');
 }
 
@@ -429,6 +493,15 @@ export function matchesCanonicalJsonText(input: unknown, text: string): boolean 
   }
 
   return writeParsedChunks(input, match, matchStringBody) && offset === text.length;
+}
+
+/** Only for already admitted JSON. Avoid repeating descriptor and Unicode checks for every subtree. */
+export function sameParsedJson(left: unknown, right: unknown): boolean {
+  if (left === right) return true;
+  if (!left || !right || typeof left !== 'object' || typeof right !== 'object' || Array.isArray(left) !== Array.isArray(right)) return false;
+  const keys = Object.keys(left);
+  return keys.length === Object.keys(right).length && keys.every(key =>
+    Object.hasOwn(right, key) && sameParsedJson(Reflect.get(left, key), Reflect.get(right, key)));
 }
 
 function compareValidatedLeft(

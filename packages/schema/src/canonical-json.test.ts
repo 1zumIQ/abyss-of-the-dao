@@ -7,17 +7,17 @@ import {
   canonicalizeJson,
   canonicalizeParsedJson,
   matchesCanonicalJsonText,
-  writeParsedCanonicalJsonBytes,
+  encodeCanonicalJsonBytes,
   requireCanonicalJson,
 } from '@daoyuan/schema/canonical-json';
 
 describe('canonical JSON', () => {
   it('streams the same bytes across surrogate, escape and field boundaries', () => {
     const body = '雪'.repeat(16383) + '😀\n"\\\u0000'.repeat(8000);
-    const value = { z: [body, '界'.repeat(20_000), -0, 1e-12], a: { 2: false, 10: null } };
+    // An unescaped string of the same length must never mask the escapes in body.
+    const value = { z: [body, 'x'.repeat(body.length), '界'.repeat(20_000), -0, 1e-12], a: { 2: false, 10: null } };
     const text = canonicalizeJson(value);
-    const bytes = new Uint8Array(canonicalJsonByteLength(value));
-    writeParsedCanonicalJsonBytes(value, bytes);
+    const bytes = encodeCanonicalJsonBytes(value);
     expect(new TextDecoder().decode(bytes)).toBe(text);
     expect(matchesCanonicalJsonText(value, text)).toBe(true);
     expect(matchesCanonicalJsonText(value, text + ' ')).toBe(false);

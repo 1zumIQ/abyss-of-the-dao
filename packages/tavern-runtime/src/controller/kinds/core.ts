@@ -8,7 +8,7 @@ import {
   type WorkshopTavernReplacementTargetV1,
 } from '@daoyuan/domain/tavern';
 import type { WorkshopTavernObservedScriptV1 } from '@daoyuan/domain/tavern/helper-script';
-import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
+import { encodeCanonicalJsonBytes } from '@daoyuan/schema/canonical-json';
 import * as Effect from 'effect/Effect';
 
 import type { WorkshopTavernHostWorldbookEntry } from '../../domain';
@@ -68,8 +68,8 @@ export function replacementFailure(
 export const observableHash = Effect.fn('tavern.controller.replacement-observable-hash')(function* (
   entry: WorkshopTavernObservableEntryV1,
 ) {
-  const payload = canonicalizeJson(workshopTavernObservableHashPayloadV1(entry));
-  return `sha256:${yield* Effect.promise(() => digestSha256Hex(new TextEncoder().encode(payload)))}`;
+  const payload = encodeCanonicalJsonBytes(workshopTavernObservableHashPayloadV1(entry));
+  return `sha256:${yield* Effect.promise(() => digestSha256Hex(payload))}`;
 });
 
 /** Restores a published original from a Tavern value; a value no content projects to has none. */
