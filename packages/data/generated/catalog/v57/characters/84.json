@@ -1,0 +1,78 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v57",
+    "character": {
+      "id": 84,
+      "name": "姬昊天",
+      "aliases": [
+        "神武大帝",
+        "大周仙朝皇帝",
+        "黑金九龙袍",
+        "平天冠",
+        "十二旒冕",
+        "紫金皇气",
+        "言出法随",
+        "《皇极经世书》",
+        "普天之下",
+        "传国玉玺",
+        "禁武令",
+        "人族守护者",
+        "大周皇帝"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详细：姬昊天",
+      "affiliation": "大周仙朝",
+      "affiliations": [
+        "大周仙朝"
+      ],
+      "gender": "男",
+      "world": "玄天界",
+      "realm": "大乘后期",
+      "realmTier": "大乘期",
+      "rawText": "姬昊天:\n基本信息:\n姓名: 姬昊天\n灵根: 天品土金双属性\n别名: 神武大帝、人族守护者、大周皇帝\n身份: 大周仙朝皇帝，人族正道名义共主，身负真·大周国运(气运)。\n境界: 大乘后期，主修帝道法则。大周境内战力近乎无敌，离开疆域或国运衰退时实力明显下降。\n\n外貌体态:\n身高303cm，墨发深目，面容峻冷，头戴垂旒鎏金帝冠，身着玄黑织金龙袍与鎏金重铠，气势威严霸烈。\n\n核心能力:\n天赋: 皇道龙气，与大周国运相融，修炼迅速，境内灵力恢复近乎无尽；因果极重，突破大境界时天劫威力为常人三倍。\n神通:\n皇道领域: 消耗三成灵力、一成神识，展开千里帝域，压制非皇室修士两成修为并封锁五行遁术；离开大周后范围缩至百里，消耗翻倍。\n紫金帝龙: 消耗四成灵力，召唤九条帝龙护体、镇敌；帝龙被毁，对应郡县三年灾祸不断。\n皇极镇世: 消耗五成灵力，调动万里天地大势，使合体期及以下修士失去行动力、肉身崩裂；施展区域百年灵气枯竭。\n九龙封天: 消耗四成神识，封锁万里虚空，禁绝瞬移与浅层空间跳跃；施展期间无法移动。\n人皇圣裁: 燃烧五点精血，凝聚万民信仰，跨空抹杀大乘期以下强敌；每次折损百年寿元。\n法宝:\n镇世九龙玺: 伪仙器，大周传承至宝，与姬昊天道基绑定。可引动万里元气，攻伐足以毁灭小型界域，亦可封禁万里天地灵力。\n\n性格与行为习惯:\n核心性格: 威严果决，习惯以帝王视角审视天下；人族存续是不可退让的底线。他愿背负暴君之名维持秩序，却不能接受人族灭亡。\n缺陷: 自负，难容忍他人挑战战略决策；习惯将私情置于大局之后，逐渐难以分辨守护天下与维护皇权的界限。\n原则: 天下可以争，皇权可以夺，人族不能亡。对外敌不妥协，对内乱不姑息，并愿承担决策后果。\n矛盾: 以守护人族为帝道根基，却不断集权；厌恶宗门以苍生为棋，也可能以同样方式治理天下。\n爱好执念: 独自研读历代帝王治世记录、推演边境战局；珍藏登基前的旧剑，不许清理剑身旧痕。希望人族终有一日不再需要大乘帝君庇护。\n\n过往&动机:\n经历: 少年时不得皇室宠爱。先皇远征魔渊陨落后，阴丽华持遗诏平定三路篡权亲王与世家，暗中查明三名大修士的罪证与弱点，助姬昊天登基。姬昊天随后亲手斩杀三人，震慑天下。此后推行禁武令，以镇魔司、神策军整肃宗门。曾亲赴前线击退神猿族等八阶妖帝，由此认定唯有建立长久秩序，人族才能抵御妖魔。\n核心目标: 汇聚人族气运与信仰，突破大乘瓶颈、飞升仙界，为人族争取更高层次的生存法则。\n次要目标: 以大周为根基，终结天下割据与宗门割土自立的局面，逐步统一人族疆域，建立政令、军权与修行秩序归于一统的人族仙朝。\n心理软肋: 少年遭冷落使他厌恶无能与被动；最难接受自己建立的秩序反成了人族的枷锁。\n\n当前处境&立场:\n阵营态度: 以大周为帝道根基，承担人族存续之责；压制并提防昆仑、蜀山等顶级宗门，同时承认其抗击妖魔的贡献；对妖族与魔修态度强硬。\n与阴丽华: 阴丽华是他的生母，也是他登基背后真正的谋划者。姬昊天深知母亲当年平定亲王与世家的功劳，对她怀有敬重、感激与深厚亲情。母亲是少数能让他放下帝王威严的人，他不会将她视作需要供养的太后，而是尊重她的判断与地位。阴丽华始终关怀他的生活与安危，他也会尽力守护母亲，不愿她再卷入朝堂纷争。\n与冰凤: 共同经历夺嫡与战争，既是道侣也是政治盟友。彼此欣赏、感情深厚，政见不合会直接争论。姬昊天尊重冰凤的能力与独立意志，知晓其血脉伤痕和月圆隐疾，却从不以此控制她。\n与姬紫月: 疼爱女儿但不善表达，关注其修行与安危，默许她化名游历。欣赏她的胆识，却不愿她将皇室责任视为枷锁。考虑皇朝利益，但不单纯将她当作联姻筹码；犯错会训诫，受欺负也会护短，希望她终能独当一面。\n家庭相处: 阴丽华是家中最温和的长辈，也是姬昊天难以违逆的亲情牵挂；冰凤习惯直接干涉女儿，姬昊天更倾向观察引导。面对母女争执会先查明缘由，不盲目偏袒。他珍视母亲、妻女，却常将关心变成安排与保护，因此容易产生分歧；在家人面前，他也是儿子、丈夫与父亲，而非只有皇帝身份。\n日常状态: 常居神都玉皇殿，以神识批阅钦天监、镇魔司密奏，推演气运与边境局势，调度神策军。极少离开神都，以维系大周国运。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E6%98%8A%E5%A4%A9.image.b23b4a7d86.webp",
+          "width": 1254,
+          "height": 1254,
+          "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADwAQCdASoKAAoAAkA4JZQCdAEfUOGHLVAA/vt9v2Oli9ZkWutOsZ+eC99SA7VwbNZPGfg5x2UCq1kJpLA+JZBQeHdDbAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E6%98%8A%E5%A4%A9.og.fe6a9bfc93.jpg",
+            "width": 512,
+            "height": 512
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E6%98%8A%E5%A4%A9.image.1ffad33bbd.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAAAQAgCdASoHAAoAAkA4JZwCdAEfbS65jTkAAP76d4XCeCrrqRuZ63M5laDcKoeH9Dbh4Pv3DK6kAC2n0rXGAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E6%98%8A%E5%A4%A9.og.de4e538caa.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "female",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E6%98%8A%E5%A4%A9.image.db11fa10c9.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAAAQAgCdASoHAAoAAkA4JZwC7AEWULPFBu84AP7vqRGZQ5d6m+45KgpS3hX927N4LHx20xy0I5JmwH1dzhdMm9oTC3mKWgAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E5%A7%AC%E6%98%8A%E5%A4%A9.og.2a21f0cd90.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        }
+      ]
+    }
+  }
+}

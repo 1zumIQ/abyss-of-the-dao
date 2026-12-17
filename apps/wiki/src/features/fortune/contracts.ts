@@ -15,7 +15,7 @@ import {
 type DatasetFortuneRecord = DatasetFortuneIndex['fortunes'][number];
 
 /** A fortune's card; its category's label is the category list's. */
-export type FortuneSummaryRecord = Pick<DatasetFortuneRecord, 'id' | 'category' | 'name'>;
+export type FortuneSummaryRecord = Pick<DatasetFortuneRecord, 'id' | 'category' | 'name' | 'spiritRoot'>;
 
 export type FortuneSummaryData = {
   sourceVersion: VersionKey;

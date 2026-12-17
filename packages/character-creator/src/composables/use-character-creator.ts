@@ -86,7 +86,7 @@ export function useCharacterCreator(options: CharacterCreatorOptions) {
   const conflict = shallowRef<{ result: OpeningApplyResult; propose: Proposal; label: ChangeLabel } | null>(null);
   const skipped = shallowRef<OpeningApplyResult['skipped']>([]);
   const issues = computed(() => [
-    ...validateOpeningStart(draft.value),
+    ...validateOpeningStart(draft.value, host.target?.coreVersion ?? DEFAULT_OPENING_CORE_VERSION),
     ...validateOpeningRandomState(host.target?.coreVersion ?? DEFAULT_OPENING_CORE_VERSION, draft.value),
   ]);
   const canEdit = computed(() => !busy.value && !pending.value && !targetChanged.value);

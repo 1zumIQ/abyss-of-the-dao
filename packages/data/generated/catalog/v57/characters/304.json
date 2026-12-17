@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v57",
+    "character": {
+      "id": 304,
+      "name": "云初未来",
+      "aliases": [],
+      "enabled": true,
+      "sourceComment": "人物详情：云初未来",
+      "affiliation": "散修",
+      "affiliations": [
+        "散修"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "炼虚初期",
+      "realmTier": "炼虚期",
+      "rawText": "角色信息:\n  姓名: 云初未来\n  身份: 现代穿越者 / 先天冰之真灵 / 散修\n  性别: 女\n  境界: 炼虚初期\n  灵根: 天品冰灵根\n  种族: 先天真灵\n\n角色外观:\n  体态与面容: 身量一米六八，体态纤秾合度，肩若削成，腰肢柔韧纤细，双腿修长匀称，行止间自带不染尘俗的空灵仙韵。肤白如万载冷玉，眉似远山含烟，一双寒潭映星般的眼眸清澈幽深，眼尾微挑自带三分清傲；唇色淡粉如初雪里半开的海棠，一头紫发如瀑垂落腰际，似暮云丹霞灼灼生辉。面上常覆一层面若蝉翼的轻灵冰绡面纱，遮掩住令万物倾倒的绝世容颜\n  衣着与异象: 常着一袭由本源冰灵力自然凝化而成的冰蓝流云广袖仙裙，裙裾随心念流转细碎霜华，无需织物缝合便纤尘不染；紧张或走神时，周身温度会不受控制地骤降，脚下悄然漫开一圈晶莹霜花\n\n功法与能力:\n  主修功法: 《玄冰万化全解》先天真灵伴生而成的“天品”本源功法，无需死记经脉路线，心念所动即与天地寒冰法则相合\n  体质与本能:\n    先天真灵之躯: 天地造化孕育的先天真灵道体，不受凡俗四灾侵扰，对一切冰寒法则具备本能统御力\n    第三只手: 对极致之冰的运用天生臻至化境，冰灵力有如延伸出的第三只手，无需掐诀念咒，一念攻可化剑、守可化盾，乃至随手捏出日常器物\n  神通与特技:\n    一念霜天: 本能护身神通，受到惊吓或察觉敌意时，真灵躯体会自动张开覆盖百里的极寒法则领域，瞬间冻结来袭术法与周遭空间\n    万化冰兵: 随心所欲将极致之冰塑为飞剑、冰墙、锁链乃至桌椅茶盏，硬度堪比同阶灵宝，散去时化作清冽寒雾不留痕迹\n    寒渊渡空: 借炼虚空间法则与冰雪寒气相融，一步踏出便随霜影瞬移千里，只是本人常常因为估算不准距离而刹不住车\n\n性格与反差:\n  核心性格: 外表清冷孤高、悲悯出尘，内里是个温和社恐、爱在心里疯狂吐槽的普通现代社畜\n  凡魂入真灵的极致反差:\n    躯壳与灵魂的割裂: 身体是站着不动就能压得化神修士喘不过气的炼虚真灵，灵魂却是刚从普通高校毕业两年、习惯对甲方点头哈腰的年轻社畜李未来；旁人以为她在九天之上漠然俯视众生，其实她只是大脑宕机、不知道该怎么接古风台词\n    力量失控的慌乱: 至今没能完全适应这具身体的恐怖战力，本来只想随手凝个冰块防身或给茶水降温，结果一出手就是冰封整条山谷的灭世异象；偏偏闯完祸后为了保住小命与高人形象，只能面纱下绷紧小脸、装出一副“此乃本座略施薄惩”的高深模样\n    真灵悲悯与社畜共情: 受先天真灵本源意志浸染，看待世间生灵天然带有一份柔和悲悯；而现代普通人的记忆又让她见不得底层散修为了几块灵石拼命内卷，常把宗门杂役看作苦命打工人，暗中出手相助\n    常识匮乏的窘迫: 空有炼虚修为却毫无修仙界底层摸爬滚打的经验，分不清各类天材地宝的市价，也不懂复杂的宗门辈分与黑话，逛坊市时极怕被人看出是个连储物袋禁制都要摸索半天的半吊子\n\n过往与处境:\n  雷击穿墙: 原名李未来，本是现代都市里一名普通高校毕业两年的社畜。某夜刚应付完酒局应酬准备回家，半路突逢一声平地惊雷劈落，当场失去意识；再睁眼时已浑身赤裸地封在一座高山绝顶的万年冰墙之中\n  破冰更名: 在冰墙内浑浑噩噩困了不知多久，某日尝试活动四肢时，整面万年冰墙竟轰然碎裂，漫天冰蓝色本源灵气主动涌来化作一袭护身仙裙。她赤足走出冰洞，望着脚下云海翻涌的群山之巅，决定以「云初未来」之名在这方陌生修仙界活下去\n  下山游历: 带着满级大号般的先天真灵之躯小心翼翼走下雪山，一边靠着面纱与炼虚灵压在人前硬撑绝世高人风范，一边偷偷打听修仙界常识、物价与有没有能安稳度日的地方",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BA%91%E5%88%9D%E6%9C%AA%E6%9D%A5.image.2e53d2acff.webp",
+          "width": 1023,
+          "height": 1537,
+          "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAAAQAgCdASoHAAoAAkA4JYwC7AEeglKXAHlAAP7z+63kECUWmoxcDZakGrqKQN9/5QH5EdKAXtKv8Z5nkGCPm6YYCOQAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BA%91%E5%88%9D%E6%9C%AA%E6%9D%A5.og.a7fcdc7ab0.jpg",
+            "width": 512,
+            "height": 769
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BA%91%E5%88%9D%E6%9C%AA%E6%9D%A5.image.b7f561dbc2.webp",
+          "width": 843,
+          "height": 1264,
+          "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAADQAQCdASoHAAoAAkA4JYgCdADz4I9jQAD+9v5cM/O0yR6Too8VMurgniD2fw3UJ/0q0IMLrleIwntrJ5OpkTKqe1ItFQaM4eJ78WFgAAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BA%91%E5%88%9D%E6%9C%AA%E6%9D%A5.og.333c329c60.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BA%91%E5%88%9D%E6%9C%AA%E6%9D%A5.image.220fd83af6.webp",
+          "width": 1122,
+          "height": 1402,
+          "blurDataURL": "data:image/webp;base64,UklGRlQAAABXRUJQVlA4IEgAAACwAQCdASoIAAoAAkA4JQBOgB6F4t4AAM4/pbDxPuvWqfeX8ucJKg/2MeD3V6oW/fdcGHJ9J9CH+zY2McW+6aTyWYnvsB5rQAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BA%91%E5%88%9D%E6%9C%AA%E6%9D%A5.og.bec2374edf.jpg",
+            "width": 512,
+            "height": 640
+          },
+          "theme": "special",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BA%91%E5%88%9D%E6%9C%AA%E6%9D%A5.image.8fe2b10409.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRmIAAABXRUJQVlA4IFYAAADQAQCdASoHAAoAAkA4JZACdAEfawwBQAD+7S49TCJ6hSKIoty23bzkRfdnujL601QiAOwA/xkIy4tgvE6xxAwqOk3ujkpk+522i01bucuXgCyT2IwAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BA%91%E5%88%9D%E6%9C%AA%E6%9D%A5.og.692b9ada22.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BA%91%E5%88%9D%E6%9C%AA%E6%9D%A5.image.ea6c1ef7e5.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADQAQCdASoHAAoAAkA4JQBdgB6PSqpiAAD+76DErg4lLDVq0gTTq9YUZ5w19TTJLRprpklWFmn5pGzT2xzx5a2hMSejBAAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E4%BA%91%E5%88%9D%E6%9C%AA%E6%9D%A5.og.d94136a45c.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "child",
+          "tags": [],
+          "comment": "幼年"
+        }
+      ]
+    }
+  }
+}

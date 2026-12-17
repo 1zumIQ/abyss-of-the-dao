@@ -3101,9 +3101,10 @@ describe('opening start without avoidable stops', () => {
     schema._zod.run = (...args) => { runs += 1; return run.apply(schema._zod, args); };
     try { await f.host.start(f.draft, 4); }
     finally { schema._zod.run = run; }
-    // Start's decode and the pending record it builds, then each checkpoint's
-    // encode: the frozen draft, and a generated opening's returned story.
-    expect(runs).toBe(kind === 'fixed' ? 3 : 4);
+    // Start and pending creation each parse once. Each checkpoint validates
+    // the current draft and reads its v1 projection back through the v2 codec.
+    const checkpoints = kind === 'fixed' ? 1 : 2;
+    expect(runs).toBe(2 + checkpoints * 2);
     expect(f.host.pending()).toBeNull(); f.host.dispose();
   });
 

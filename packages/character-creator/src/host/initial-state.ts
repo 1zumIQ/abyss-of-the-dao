@@ -1,15 +1,15 @@
+import { openingFortunes } from '../opening-fortunes';
 import { z } from 'zod';
 import {
-  getOpeningEffectiveFortunes,
   getOpeningEffectiveSpiritRoot,
 } from '@daoyuan/rules/opening';
 import {
   type OpeningDraft,
 } from '@daoyuan/domain/opening/draft';
 
-// Supported core versions share this verified ZOD initialization. Only absent default fields normalize;
+// Only absent defaults from the target card may normalize;
 // coercions, unknown fields and progressed values are never accepted as a new chat.
-export function createUnstartedStatData() {
+export function createUnstartedStatData(coreVersion?: string) {
   const craft = () => ({ 阶级: '未入门', 熟练度: 0, 成功率: 0, 次数: 0 });
   return {
     世界: { 当前时间: '未知', 当前地点: '未知', 危机程度: '无', 遭遇冷却: 0, 动向: {} },
@@ -18,7 +18,10 @@ export function createUnstartedStatData() {
       境界: '凡人（DC:0）', 宗门: '无', 宗门贡献: 0, 所在界: '玄天界',
       生命: 100, 精血: 100, 灵力: 100, 修为: 0, 神识: 100, 道心: 50,
       神念: '无', 气运: {}, 灵根: '未知', 状态: '无异常',
-      炼丹: craft(), 炼器: craft(), 储物袋: {}, 功法: {}, 器物: {},
+      ...(coreVersion === '5.7.0'
+        ? { 灵石: { 下品灵石: 0, 中品灵石: 0, 上品灵石: 0, 极品灵石: 0, 仙灵石: 0 } }
+        : { 炼丹: craft(), 炼器: craft() }),
+      储物袋: {}, 功法: {}, 器物: {},
     },
     道侣: {}, 灵宠: {}, 人物: {}, 机遇: {}, 绝色榜: {}, 玉简: {}, $器灵台词: [],
   };
@@ -35,20 +38,20 @@ function containsOnlyDefaults(input: unknown, defaults: unknown): boolean {
   return input === defaults;
 }
 
-export function isUnstartedMvu(input: unknown): boolean {
+export function isUnstartedMvu(input: unknown, coreVersion?: string): boolean {
   const parsed = z.object({ stat_data: z.unknown() }).safeParse(input);
   if (!parsed.success) return false;
   // Source [initvar] starts at 20; ZOD registration later clamps it to 15.
   // Empty schema initialization and the original editor's reset use 0.
   return [0, 15, 20].some((cooldown) => {
-    const defaults = createUnstartedStatData();
+    const defaults = createUnstartedStatData(coreVersion);
     defaults.世界.遭遇冷却 = cooldown;
     return containsOnlyDefaults(parsed.data.stat_data, defaults);
   });
 }
 
-export function createOpeningStatData(draft: OpeningDraft): Record<string, unknown> {
-  const initial = createUnstartedStatData();
+export function createOpeningStatData(draft: OpeningDraft, coreVersion?: string): Record<string, unknown> {
+  const initial = createUnstartedStatData(coreVersion);
   const p = draft.protagonist;
   return {
     ...initial,
@@ -60,7 +63,8 @@ export function createOpeningStatData(draft: OpeningDraft): Record<string, unkno
         描述: item.description, 类型: item.type || '未知', 境界: item.realm || '未入门',
         熟练度: item.proficiency ?? 0,
       }])),
-      气运: Object.fromEntries(getOpeningEffectiveFortunes(draft).map((item) => [item.name, {
+      气运: Object.fromEntries(openingFortunes(draft, coreVersion).map((item) => [item.name, {
+        ...(item.remaining === undefined ? {} : { 剩余次数: item.remaining }),
         效果: item.description, 类型: '被动', 使用状态: '常驻', 压制状态: '正常',
       }])),
     },

@@ -1,7 +1,8 @@
 <script setup lang="ts">
+import { openingFortunes } from '../opening-fortunes';
 import { ccText } from '../i18n';
 import { computed, nextTick, onMounted, ref, useId } from 'vue';
-import { getOpeningEffectiveFortunes, getOpeningEffectiveSpiritRoot, type OpeningIssue } from '@daoyuan/rules/opening';
+import { getOpeningEffectiveSpiritRoot, type OpeningIssue } from '@daoyuan/rules/opening';
 import { type OpeningDraft } from '@daoyuan/domain/opening/draft';
 import CcIcon from './CcIcon.vue';
 import { fieldStep, modeLabels, steps } from './fields';
@@ -9,12 +10,12 @@ import type { StepState } from './step-states';
 
 /** The live overview (命格): beside the form on wide frames, a bottom sheet on narrow ones. */
 /** Edit links stay locked while the opening runs or awaits recovery. */
-const props = defineProps<{ draft: OpeningDraft; issues: readonly OpeningIssue[]; states: readonly StepState[]; step: number; sheet: boolean; startDisabled: boolean; starting: boolean; disabled?: boolean; pending?: boolean; progress?: string | null; canStop?: boolean }>();
+const props = defineProps<{ version?: string; draft: OpeningDraft; issues: readonly OpeningIssue[]; states: readonly StepState[]; step: number; sheet: boolean; startDisabled: boolean; starting: boolean; disabled?: boolean; pending?: boolean; progress?: string | null; canStop?: boolean }>();
 const emit = defineEmits<{ edit: [step: number, field?: string]; start: []; stop: []; close: [] }>();
 const id = useId();
 const panel = ref<HTMLElement>();
 const close = ref<HTMLButtonElement>();
-const fortunes = computed(() => getOpeningEffectiveFortunes(props.draft));
+const fortunes = computed(() => openingFortunes(props.draft, props.version));
 const spiritRoot = computed(() => getOpeningEffectiveSpiritRoot(props.draft));
 const doneCount = computed(() => props.states.filter((state) => state === 'done').length);
 const opening = computed(() => props.draft.opening.kind === 'fixed' ? props.draft.opening.text : props.draft.opening.scene);
