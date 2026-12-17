@@ -87,6 +87,7 @@
     "./tavern/character-regex-contract": "./src/tavern/character-regex-contract.ts",
     "./tavern/discovery": "./src/tavern/discovery.ts",
     "./tavern/helper-script": "./src/tavern/helper-script.ts",
+    "./tavern/host-primitives": "./src/tavern/host-primitives.ts",
     "./tavern/read-limits": "./src/tavern/read-limits.ts",
     "./tavern/replacement-content": "./src/tavern/replacement-content.ts",
     "./tavern/reporting": "./src/tavern/reporting.ts"

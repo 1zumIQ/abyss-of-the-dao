@@ -181,7 +181,7 @@ export default {
     'domain.entry-index': [
       'schema.deep-freeze',
       'domain.dymod',
-      'domain.entry-content',
+      'domain.entry-content.facts',
       'domain.mod-content',
       'schema.text',
       'schema.versioned-envelope',
