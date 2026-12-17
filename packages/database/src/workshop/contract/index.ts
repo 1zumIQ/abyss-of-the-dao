@@ -5,6 +5,11 @@ import { resolveWorkshopDeploymentEnvironment } from '@daoyuan/schema/workshop-r
 
 import type * as schema from '@daoyuan/database/workshop/schema';
 
+/** The ILIKE pattern of a non-empty search: a substring in which LIKE wildcards match themselves. */
+export function workshopContainsPattern(search: string): string {
+  return `%${search.replace(/[\\%_]/gu, '\\$&')}%`;
+}
+
 export type WorkshopDatabase = NodePgDatabase<typeof schema>;
 
 /** Shared transaction shape; feature modules must not import it from Identity. */

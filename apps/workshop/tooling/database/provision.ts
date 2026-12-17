@@ -7,12 +7,10 @@ import {
   assertWorkshopAdministratorTarget,
   readWorkshopCommandEnvironment,
 } from '../environment/workshop-command-environment';
-import { resolveWorkshopPostgresConfiguration } from './drizzle-config';
+import { resolveWorkshopPostgresConfiguration, type WorkshopPostgresConfiguration } from './drizzle-config';
 import { formatWorkshopRemoteCatalogFailure, runWorkshopRemoteCatalogVerification } from './remote-catalog-verifier';
 import { formatWorkshopRemotePreflightFailure, runWorkshopRemoteDatabasePreflight } from './remote-preflight';
 import { readWorkshopMigrationPlan, runWorkshopTargetMigrations, type WorkshopMigrationPlan } from './run-migrations';
-
-type WorkshopPostgresConfiguration = ReturnType<typeof resolveWorkshopPostgresConfiguration>;
 
 /** Fixed Workshop tooling codes; anything else may quote driver messages, SQL values or hosts. */
 export const WORKSHOP_FAILURE_CODE = /^WORKSHOP_[A-Z_]+$/u;
@@ -65,22 +63,18 @@ export const workshopDatabase = {
   },
   async preflight(target, connection) {
     try {
-      return await runWorkshopRemoteDatabasePreflight(target, connection as WorkshopPostgresConfiguration);
+      return await runWorkshopRemoteDatabasePreflight(target, connection);
     } catch (error) {
       throw failed(formatWorkshopRemotePreflightFailure(error));
     }
   },
   migrationPlan: readWorkshopMigrationPlan,
-  migrate: (target, connection, plan) => runWorkshopTargetMigrations(
-    target,
-    connection as WorkshopPostgresConfiguration,
-    plan as WorkshopMigrationPlan,
-  ),
+  migrate: runWorkshopTargetMigrations,
   async verifyRemote(target, connection) {
     try {
-      return await runWorkshopRemoteCatalogVerification(target, connection as WorkshopPostgresConfiguration);
+      return await runWorkshopRemoteCatalogVerification(target, connection);
     } catch (error) {
       throw failed(formatWorkshopRemoteCatalogFailure(error));
     }
   },
-} satisfies DatabaseProvision;
+} satisfies DatabaseProvision<WorkshopPostgresConfiguration, WorkshopMigrationPlan>;
