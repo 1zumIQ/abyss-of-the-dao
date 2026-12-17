@@ -1,19 +1,16 @@
-import { formatWorkshopEntryPatchPointer } from '@daoyuan/domain/entry-patch';
+import type { JSONType } from 'zod';
+import type { ReviewJsonValueChangeV1 } from '@daoyuan/domain/content-diff';
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
+import { appendJsonPointer } from '@daoyuan/schema/json-pointer';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 /**
  * One field an in-place replacement changes on its target, from the target's
  * original to the patched result, at its RFC 6901 JSON Pointer.
  */
-export type ReviewEffectiveChange =
-  | Readonly<{ kind: 'added'; pointer: string; after: unknown }>
-  | Readonly<{ kind: 'removed'; pointer: string; before: unknown }>
-  | Readonly<{ kind: 'changed'; pointer: string; before: unknown; after: unknown }>;
+export type ReviewEffectiveChange = Readonly<ReviewJsonValueChangeV1>;
 
-type JsonRecord = Readonly<Record<string, unknown>>;
-
-function isRecord(value: unknown): value is JsonRecord {
+function isRecord(value: JSONType): value is Record<string, JSONType> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
@@ -24,8 +21,8 @@ function isRecord(value: unknown): value is JsonRecord {
  * the whole list, as the version diff reports it.
  */
 export function reviewEffectiveChanges(
-  original: unknown,
-  result: unknown,
+  original: JSONType,
+  result: JSONType,
   pointer = '',
 ): readonly ReviewEffectiveChange[] {
   if (canonicalJsonEquals(original, result)) return [];
@@ -35,9 +32,9 @@ export function reviewEffectiveChanges(
   const keys = [...new Set([...Object.keys(original), ...Object.keys(result)])]
     .sort(compareUtf16CodeUnits);
   return keys.flatMap((key): readonly ReviewEffectiveChange[] => {
-    const childPointer = pointer + formatWorkshopEntryPatchPointer([key]);
-    if (!Object.hasOwn(original, key)) return [{ kind: 'added', pointer: childPointer, after: result[key] }];
-    if (!Object.hasOwn(result, key)) return [{ kind: 'removed', pointer: childPointer, before: original[key] }];
-    return reviewEffectiveChanges(original[key], result[key], childPointer);
+    const childPointer = appendJsonPointer(pointer, key);
+    if (!Object.hasOwn(original, key)) return [{ kind: 'added', pointer: childPointer, after: result[key]! }];
+    if (!Object.hasOwn(result, key)) return [{ kind: 'removed', pointer: childPointer, before: original[key]! }];
+    return reviewEffectiveChanges(original[key]!, result[key]!, childPointer);
   });
 }

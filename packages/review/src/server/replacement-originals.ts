@@ -6,12 +6,8 @@ import type {
 } from '@daoyuan/domain/submission/content';
 
 import { evaluateSubmissionReplacement } from '@daoyuan/domain/submission/content';
-import type { WorkshopEntryKind } from '@daoyuan/domain/entry-content';
-import {
-  type WorkshopEntryPatchFailure,
-  type WorkshopEntryPatchOperation,
-  type WorkshopEntryPatchTarget,
-} from '@daoyuan/domain/entry-patch';
+import type { WorkshopReleasedReplacementEntry } from '@daoyuan/domain/entry-content';
+import type { WorkshopEntryPatchFailure } from '@daoyuan/domain/entry-patch';
 import {
   WORKSHOP_REVIEW_REPLACEMENT_ISSUE_MAX_ITEMS,
   type ReviewReplacementEffectTransport,
@@ -21,14 +17,6 @@ import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
 export type { ReviewReplacementOriginal, ReviewReplacementOriginalRequest, ReviewReplacementOriginalReader };
-
-/** A stored in-place replacement, as frozen Submission Content holds it. */
-export type ReviewReplacementEntry = Readonly<{
-  type: WorkshopEntryKind;
-  operation: 'replace';
-  target: WorkshopEntryPatchTarget;
-  patch: readonly WorkshopEntryPatchOperation[];
-}>;
 
 const FAILURE_MESSAGE_MAX_CHARS = 512;
 
@@ -67,7 +55,7 @@ const unavailable = Object.freeze({ status: 'original-unavailable' }) satisfies 
 export const readReviewReplacementEffect = Effect.fn('review.read-replacement-effect')(function* (
   request: Readonly<{
     submissionId: string;
-    entry: ReviewReplacementEntry;
+    entry: WorkshopReleasedReplacementEntry;
   }>,
   readOriginal: ReviewReplacementOriginalReader | undefined,
 ): Effect.fn.Return<ReviewReplacementEffectTransport, unknown> {

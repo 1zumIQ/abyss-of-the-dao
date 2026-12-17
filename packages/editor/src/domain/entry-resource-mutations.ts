@@ -87,7 +87,7 @@ export function attachCreatedResourceEntries(
       }
       usedLocalIds.add(localId);
     }
-    entries[entryId] = referenceOf(input.type, input.metadata, localId, input.source) as AuthoringDraftEntry;
+    entries[entryId] = referenceOf(input.type, input.metadata, localId, input.source);
     const orderingKey = workshopEntryOrderingKey(input.type);
     (ordering[orderingKey] ??= [...current.ordering[orderingKey]]).push(entryId);
     entryIds.push(entryId);
@@ -126,7 +126,7 @@ export function replaceResourceEntrySource(
     ...current,
     entries: {
       ...current.entries,
-      [entryId]: { ...(entry as WorkshopEntryResourceReference), source: input.source } as AuthoringDraftEntry,
+      [entryId]: { ...entry, source: input.source },
     },
   };
 }

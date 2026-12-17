@@ -4,7 +4,7 @@ import { runRulesetSync } from '@daoyuan/rule-engine/engine';
 import type { z } from 'zod';
 
 import { editorEntryRuleset } from '@daoyuan/rules/entry';
-import { jsonPointerFromPath } from '@daoyuan/rules/findings/locators';
+import { formatJsonPointer } from '@daoyuan/schema/json-pointer';
 import { presentFindingCode } from '@daoyuan/rules/findings/presentation';
 
 import type { WorkshopDraftAddedEntry } from '@daoyuan/domain/entry-content';
@@ -70,7 +70,7 @@ export function localEntryIssues(entry: WorkshopDraftAddedEntry, locale: Locale 
       return [];
     }
     const normalized: LocalEntryIssue = {
-      pointer: jsonPointerFromPath(finding.path),
+      pointer: formatJsonPointer(finding.path),
       message: finding.schemaIssue
         ? humanEntryIssue(finding.schemaIssue, locale)
         : presentFindingCode({

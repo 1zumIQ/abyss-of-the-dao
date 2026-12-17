@@ -1,3 +1,4 @@
+import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import { storedSubmissionContentDataSchema } from '@daoyuan/domain/submission/content';
 import { isAddedEntityEntry } from '@daoyuan/editor/domain/entry-operations';
 import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
@@ -51,7 +52,6 @@ import {
   encodeSubmissionContent,
   encodeValidationExecutionReport,
   encodeValidationSnapshot,
-  sha256CanonicalJson,
 } from '@daoyuan/validation/server/canonical';
 import {
   encodeValidatedSnapshotSubmissionCandidate,
@@ -412,7 +412,7 @@ async function submitActiveWorkflowWithCover(): Promise<void> {
     await removeActiveWorkflow();
     await insertRejectedSubmissionEvidence({
       detailsEnvelope: rejection,
-      detailsHash: sha256CanonicalJson(rejection).sha256,
+      detailsHash: canonicalJsonSha256(rejection),
       contentEnvelope: candidate.envelope,
       contentHash: candidate.contentHash,
       payloadBytes: candidate.payloadBytes,
@@ -1219,7 +1219,7 @@ describe('Workshop authoring private read models', () => {
       reason,
       feedback: [],
     });
-    const detailsHash = sha256CanonicalJson(details).sha256;
+    const detailsHash = canonicalJsonSha256(details);
     const lineageHash = 'f'.repeat(64);
     await withReplicaFixtureWrites(database, async () => {
       await removeActiveWorkflow();
@@ -1300,7 +1300,7 @@ describe('Workshop authoring private read models', () => {
           blurDataURL: 'data:image/webp;base64,AAAA',
         },
       },
-      catalogHash: sha256CanonicalJson(trustedCatalog).sha256,
+      catalogHash: canonicalJsonSha256(trustedCatalog),
       trustedCatalog,
     });
     const encodedSnapshot = encodeValidationSnapshot(snapshot);
@@ -2057,7 +2057,7 @@ describe('Workshop authoring private read models', () => {
         relatedLocators: [],
       }],
     });
-    const detailsHash = sha256CanonicalJson(details).sha256;
+    const detailsHash = canonicalJsonSha256(details);
     const lineageHash = 'f'.repeat(64);
     await withReplicaFixtureWrites(database, async () => {
       await insertRejectedSubmissionEvidence({
@@ -2101,7 +2101,7 @@ describe('Workshop authoring private read models', () => {
       await withReplicaFixtureWrites(database, async () => {
         await insertRejectedSubmissionEvidence({
           detailsEnvelope: details,
-          detailsHash: invalid === 'hash' ? 'a'.repeat(64) : sha256CanonicalJson(details).sha256,
+          detailsHash: invalid === 'hash' ? 'a'.repeat(64) : canonicalJsonSha256(details),
           contentHash: 'f'.repeat(64),
         });
         await database.query(`

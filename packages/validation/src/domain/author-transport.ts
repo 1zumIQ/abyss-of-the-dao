@@ -1,8 +1,6 @@
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
-
 import {
   WorkshopValidationProtocolSchemaVersion,
   validationFindingSummarySchemaV1,
@@ -10,6 +8,7 @@ import {
   validationRulesetVersionSchema,
   validationRunIdSchema,
   validationRunStaleReasonSchemaV1,
+  submittedVersionSchemaV1,
 } from './contracts';
 
 const authorValidationIdentityShapeV1 = {
@@ -111,13 +110,14 @@ export const workshopAuthorValidationRunTransportResponseSchemaV1 =
     workshopAuthorValidationRunTransportSchemaV1,
   );
 
-const workshopAuthorSubmittedVersionTransportSchemaV1 = z.object({
-  submissionId: z.uuidv7(),
-  version: packageVersionSchema,
-  workItemStatus: z.literal('awaiting_review'),
-  submittedAt: z.iso.datetime({ offset: true }),
-  changed: z.boolean(),
-});
+// Explicit public allowlist. Internal identities and hashes never reach the browser.
+const workshopAuthorSubmittedVersionTransportSchemaV1 = submittedVersionSchemaV1.pick({
+  submissionId: true,
+  version: true,
+  workItemStatus: true,
+  submittedAt: true,
+  changed: true,
+}).strip();
 
 export const workshopAuthorSubmitDraftOutcomeTransportSchemaV1 =
   z.discriminatedUnion('outcome', [

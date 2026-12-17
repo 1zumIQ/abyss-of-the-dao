@@ -1,31 +1,18 @@
 import 'server-only';
 
-import { z } from 'zod';
 import { WORKSHOP_PACKAGE_TYPES, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
-import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
-import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import {
   hasWorkshopReviewCapability,
   requireWorkshopCapability,
   type WorkshopActor,
 } from '@daoyuan/workshop-governance/identity/domain';
 import {
-  WORKSHOP_PUBLICATION_STATUS_MAX_ATTEMPTS,
+  publicationStatusReadSchema,
   workshopPublicationOperationsDataSchema,
   workshopPublicationStatusDataSchemaV1,
   type WorkshopPublicationOperationsQuery,
   type WorkshopPublicationStatusDataV1,
 } from '@daoyuan/publication/domain/browser-transport';
-import {
-  packageReleaseIdSchema,
-} from '@daoyuan/domain/mod-content/release-identity';
-import {
-  publicationAttemptDataSchemaV1,
-} from '@daoyuan/publication/domain/attempt';
-import {
-  releasePublicationIdSchema,
-  releasePublicationStatusSchema,
-} from '@daoyuan/publication/domain/release-publication';
 import type {
   createPublicationAdministrationReads,
 } from '@daoyuan/publication/server/administration-read';
@@ -41,20 +28,6 @@ import {
 import * as Effect from 'effect/Effect';
 import { awaitPort, promiseFunction } from '@daoyuan/effect-kit/ports';
 
-const publicationStatusReadSchema = z.object({
-  releasePublicationId: releasePublicationIdSchema,
-  packageId: packageIdSchemaV1,
-  version: packageVersionSchema,
-  status: releasePublicationStatusSchema,
-  canRetry: z.boolean(),
-  releaseId: packageReleaseIdSchema.nullable(),
-  attemptCount: z.number().int().nonnegative().safe(),
-  attempts: z.array(publicationAttemptDataSchemaV1)
-    .max(WORKSHOP_PUBLICATION_STATUS_MAX_ATTEMPTS),
-  createdAt: z.iso.datetime({ offset: true }),
-  updatedAt: z.iso.datetime({ offset: true }),
-});
-
 function publicationOperationPackageTypes(
   actor: WorkshopActor,
 ): readonly WorkshopPackageType[] {
@@ -63,29 +36,12 @@ function publicationOperationPackageTypes(
   )));
 }
 
-function projectPublicationStatus(
-  rawStatus: unknown,
-): WorkshopPublicationStatusDataV1 {
+function projectPublicationStatus(rawStatus: unknown): WorkshopPublicationStatusDataV1 {
   const status = publicationStatusReadSchema.parse(rawStatus);
+  // The public schema strips the durable attempt's initiator and publication ID.
   return workshopPublicationStatusDataSchemaV1.parse({
-    releasePublicationId: status.releasePublicationId,
-    packageId: status.packageId,
-    version: status.version,
-    status: status.status,
-    canRetry: status.canRetry,
-    releaseId: status.releaseId,
-    attemptCount: status.attemptCount,
-    attempts: status.attempts.map((attempt) => ({
-      attemptId: attempt.attemptId,
-      reason: attempt.reason,
-      status: attempt.status,
-      createdAt: attempt.createdAt,
-      startedAt: attempt.startedAt,
-      finishedAt: attempt.finishedAt,
-      failure: attempt.failure === null ? null : attempt.failure.data,
-    })),
-    createdAt: status.createdAt,
-    updatedAt: status.updatedAt,
+    ...status,
+    attempts: status.attempts.map(attempt => ({ ...attempt, failure: attempt.failure?.data ?? null })),
   });
 }
 

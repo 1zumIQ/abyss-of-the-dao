@@ -82,8 +82,12 @@ export function EntryImagesEditor({
     const index = images.indexOf(current);
     // The image was deleted or replaced while its upload was running.
     if (index < 0) return;
-    const { url: _url, ...metadata } = current as DraftSourceImage & { url?: string };
-    updateImage(index, { ...metadata, assetId });
+    if ('url' in current) {
+      const { url: _url, ...metadata } = current;
+      updateImage(index, { ...metadata, assetId });
+    } else {
+      updateImage(index, { ...current, assetId });
+    }
   };
 
   const moveImage = (index: number, offset: -1 | 1) => {
@@ -143,7 +147,7 @@ export function EntryImagesEditor({
             </Button>
             <ol className="c-entries-images__thumbs">
               {images.map((entry, index) => {
-                const asset = entry.assetId
+                const asset = 'assetId' in entry && entry.assetId
                   ? assets.find((candidate) => candidate.assetId === entry.assetId) ?? null
                   : null;
                 return (
@@ -205,8 +209,8 @@ export function EntryImagesEditor({
               disabled={disabled}
               id={`${idPrefix}-image-${currentPage}-assetId`}
               slot={image}
-              value={image.assetId ?? null}
-              publishedUrl={'url' in image && typeof image.url === 'string' ? image.url : undefined}
+              value={'assetId' in image ? image.assetId : null}
+              publishedUrl={'url' in image ? image.url : undefined}
               onQuickUpload={onQuickUpload}
               onChange={(assetId, droppedOn = image) => replaceAsset(droppedOn, assetId)}
             />

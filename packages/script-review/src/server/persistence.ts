@@ -1,4 +1,6 @@
 import 'server-only';
+import type { WorkshopEntryContent } from '@daoyuan/domain/entry-content';
+import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
 import type {
   SubmissionOriginal as ScriptReviewReplacementOriginal,
   SubmissionOriginalRequest as ScriptReviewReplacementOriginalRequest,
@@ -36,16 +38,15 @@ export type ScriptReviewPersistenceResult<Value> =
  * One script entry's reviewed code: an added script's authored code exactly as
  * the frozen submission stores it, or a script replacement's patched target.
  */
-export type ScriptReviewScriptSource = Readonly<{ entryId: string; content: string }>;
+export type ScriptReviewScriptSource = Pick<ScriptReviewSubjectScript, 'entryId' | 'content'>;
 
-/** A script entry as the Agent reviews it: its code and the authored fields that describe it. */
-export type ScriptReviewSubjectScript = ScriptReviewScriptSource & Readonly<{
-  name: string;
-  enabled: boolean;
-  info: string;
-  buttons: Readonly<{ enabled: boolean; buttons: readonly Readonly<{ name: string; visible: boolean }>[] }>;
-  /** The script's initial `data`, a JSON object. */
-  data: Readonly<Record<string, unknown>>;
+type ScriptBody = WorkshopEntryContent<'script'>;
+
+/** The Agent's claims format names the native button field `buttons`. */
+export type ScriptReviewSubjectScript = Readonly<Pick<ScriptBody, 'name' | 'content' | 'enabled' | 'info'> & {
+  entryId: string;
+  buttons: ReadonlyData<ScriptBody['button']>;
+  data: Readonly<ScriptBody['data']>;
 }>;
 
 /** The frozen review subject: the author's package description and every script entry. */

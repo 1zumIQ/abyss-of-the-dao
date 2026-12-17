@@ -12,116 +12,52 @@ import {
 
 type AuthorValidationPurpose = WorkshopAuthorValidationRunTransportV1['purpose'];
 
-function identity(input: Readonly<{
-  purpose: AuthorValidationPurpose;
-  validationRunId: string;
-  revision: number;
-  rulesetVersion: string;
-  staleReasons: ValidationRunReadModelV1['staleReasons'];
-  isStale: boolean;
-}>) {
+function visibleValidation(
+  source: ValidationRunReadModelV1 | ValidationExecutionReportDataV1,
+  purpose: AuthorValidationPurpose,
+) {
+  const staleReasons = 'staleReasons' in source ? source.staleReasons : [];
+  const identity = {
+    purpose,
+    validationRunId: source.validationRunId,
+    revision: source.revision,
+    rulesetVersion: source.rulesetVersion,
+    matchesDraftRevision: !staleReasons.includes('revision_changed'),
+    staleReasons,
+    isStale: 'isStale' in source && source.isStale,
+  };
+  if (source.status === 'queued' || source.status === 'running') {
+    return { ...identity, status: source.status, canSubmit: false };
+  }
+  const report = 'report' in source ? source.report : source;
+  if (report.status === 'failed') {
+    return { ...identity, status: report.status, failure: report.failure, canSubmit: false };
+  }
   return {
-    purpose: input.purpose,
-    validationRunId: input.validationRunId,
-    revision: input.revision,
-    rulesetVersion: input.rulesetVersion,
-    matchesDraftRevision: !input.staleReasons.includes('revision_changed'),
-    staleReasons: input.staleReasons,
-    isStale: input.isStale,
-  } as const;
+    ...identity,
+    status: report.status,
+    summary: report.summary,
+    canSubmit: purpose === 'draft_gate' && ('canSubmit' in source ? source.canSubmit : report.summary.gate === 'passed'),
+  };
 }
 
 export function projectWorkshopAuthorValidationRunTransport(
   run: ValidationRunReadModelV1,
   purpose: AuthorValidationPurpose = 'draft_gate',
 ): WorkshopAuthorValidationRunTransportV1 {
-  const visibleIdentity = identity({
-    purpose,
-    validationRunId: run.validationRunId,
-    revision: run.revision,
-    rulesetVersion: run.rulesetVersion,
-    staleReasons: run.staleReasons,
-    isStale: run.isStale,
-  });
-  if (run.status === 'queued' || run.status === 'running') {
-    return workshopAuthorValidationRunTransportSchemaV1.parse({
-      ...visibleIdentity,
-      status: run.status,
-      canSubmit: false,
-    });
-  }
-  if (run.status === 'failed') {
-    return workshopAuthorValidationRunTransportSchemaV1.parse({
-      ...visibleIdentity,
-      status: 'failed',
-      failure: run.report.failure,
-      canSubmit: false,
-    });
-  }
-  return workshopAuthorValidationRunTransportSchemaV1.parse({
-    ...visibleIdentity,
-    status: 'completed',
-    summary: run.report.summary,
-    canSubmit: purpose === 'submission_evidence' ? false : run.canSubmit,
-  });
-}
-
-function projectReport(
-  report: ValidationExecutionReportDataV1,
-  purpose: AuthorValidationPurpose,
-): WorkshopAuthorValidationRunTransportV1 {
-  const visibleIdentity = identity({
-    purpose,
-    validationRunId: report.validationRunId,
-    revision: report.revision,
-    rulesetVersion: report.rulesetVersion,
-    staleReasons: [],
-    isStale: false,
-  });
-  if (report.status === 'failed') {
-    return workshopAuthorValidationRunTransportSchemaV1.parse({
-      ...visibleIdentity,
-      status: 'failed',
-      failure: report.failure,
-      canSubmit: false,
-    });
-  }
-  return workshopAuthorValidationRunTransportSchemaV1.parse({
-    ...visibleIdentity,
-    status: 'completed',
-    summary: report.summary,
-    canSubmit: purpose === 'draft_gate' && report.summary.gate === 'passed',
-  });
+  return workshopAuthorValidationRunTransportSchemaV1.parse(visibleValidation(run, purpose));
 }
 
 export function projectWorkshopAuthorSubmitDraftOutcomeTransport(
   outcome: SubmitDraftOutcomeV1,
 ): WorkshopAuthorSubmitDraftOutcomeTransportV1 {
-  if (outcome.outcome === 'validation_pending') {
-    return workshopAuthorSubmitDraftOutcomeTransportSchemaV1.parse({
-      outcome: outcome.outcome,
-      validation: projectWorkshopAuthorValidationRunTransport(outcome.run),
-    });
-  }
-  const purpose = outcome.outcome === 'submitted'
-    ? 'submission_evidence' as const
-    : 'draft_gate' as const;
-  const validation = projectReport(outcome.report, purpose);
-  if (outcome.outcome !== 'submitted') {
-    return workshopAuthorSubmitDraftOutcomeTransportSchemaV1.parse({
-      outcome: outcome.outcome,
-      validation,
-    });
-  }
+  const submitted = outcome.outcome === 'submitted';
   return workshopAuthorSubmitDraftOutcomeTransportSchemaV1.parse({
     outcome: outcome.outcome,
-    submission: {
-      submissionId: outcome.submission.submissionId,
-      version: outcome.submission.version,
-      workItemStatus: outcome.submission.workItemStatus,
-      submittedAt: outcome.submission.submittedAt,
-      changed: outcome.submission.changed,
-    },
-    validation,
+    ...(submitted && { submission: outcome.submission }),
+    validation: visibleValidation(
+      outcome.outcome === 'validation_pending' ? outcome.run : outcome.report,
+      submitted ? 'submission_evidence' : 'draft_gate',
+    ),
   });
 }

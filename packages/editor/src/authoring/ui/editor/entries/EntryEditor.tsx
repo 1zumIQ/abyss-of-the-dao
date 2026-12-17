@@ -15,7 +15,7 @@ import type {
   WorkshopAuthoringEntryReadModel,
   WorkshopAuthoringMode,
 } from '@daoyuan/editor/authoring/domain';
-import { withEntryRecursionDisabled } from '@daoyuan/editor/domain/entry-mutations';
+import { withDerivedEntryFields, withEntryRecursionDisabled } from '@daoyuan/editor/domain/entry-mutations';
 import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
 import {
   isWorkshopReplacementEntry,
@@ -53,7 +53,7 @@ import type { WorldbookFieldsHandle } from './kinds/EntryFields';
 import { editorEntryForm, editorResourceEntryForm, entryTypeLabel } from './kinds';
 import type { EditorEntityEntry } from './kinds/behavior';
 import { ResourceEntryFields, type ResourceReplacementOutcome } from './ResourceEntryFields';
-import { ReplacementEntryEditor, type ReplacementEntryEditorProps } from './ReplacementEntryEditor';
+import { ReplacementEntryEditor } from './ReplacementEntryEditor';
 
 export interface EntryEditorProps {
   initialOwnerVersion?: string;
@@ -82,27 +82,14 @@ type ResourceEntryReadModel = WorkshopAuthoringEntryReadModel & Readonly<{ entry
  * A replacement edits the exact original of another owner's entry.
  */
 export const EntryEditor = memo(function EntryEditor(props: EntryEditorProps) {
-  const { entry } = props.initial;
+  const { entry, ...identity } = props.initial;
   if (isWorkshopReplacementEntry(entry)) {
-    return (
-      <ReplacementEntryEditor
-        focusPointer={props.focusPointer}
-        textPosition={props.textPosition}
-        initialOwnerVersion={props.initialOwnerVersion}
-        assets={props.assets}
-        editable={props.editable}
-        initial={props.initial as ReplacementEntryEditorProps['initial']}
-        onDeleted={props.onDeleted}
-        onEntryCollectionMutationPendingChange={props.onEntryCollectionMutationPendingChange}
-        onUploadImage={props.onUploadImage}
-        variant={props.variant}
-      />
-    );
+    return <ReplacementEntryEditor {...props} initial={{ ...identity, entry }} />;
   }
   if (isWorkshopEntryResourceReference(entry)) {
-    return <ResourceEntryEditor {...props} initial={props.initial as ResourceEntryReadModel} />;
+    return <ResourceEntryEditor {...props} initial={{ ...identity, entry }} />;
   }
-  return <InlineEntryEditor {...props} initial={props.initial as InlineEntryReadModel} />;
+  return <InlineEntryEditor {...props} initial={{ ...identity, entry }} />;
 });
 
 function EntryTitle({ entryId, label, type }: Readonly<{
@@ -139,7 +126,8 @@ const ResourceEntryEditor = memo(function ResourceEntryEditor({
   const adapter = useMemo(() => ({
     load: () => runPromise(Effect.gen(function* () {
       const loaded = yield* awaitPort(getEntry(initial.draftId, initial.entryId));
-      return { revision: loaded.revision, value: loaded.entry as WorkshopEntryResourceReference };
+      if (!isWorkshopEntryResourceReference(loaded.entry)) throw new TypeError('Expected a Draft resource reference');
+      return { revision: loaded.revision, value: loaded.entry };
     })),
     // A metadata save sends only the name and default switch; it never carries content.
     save: (entry: WorkshopEntryResourceReference, expectedRevision: number) => updateEntryMetadata({
@@ -298,7 +286,10 @@ const InlineEntryEditor = memo(function InlineEntryEditor({
   const adapter = useMemo(() => ({
     load: () => runPromise(Effect.gen(function* () {
       const loaded = yield* awaitPort(getEntry(initial.draftId, initial.entryId));
-      return { revision: loaded.revision, value: loaded.entry as EditorEntityEntry };
+      if (isWorkshopReplacementEntry(loaded.entry) || isWorkshopEntryResourceReference(loaded.entry)) {
+        throw new TypeError('Expected a Draft entity addition');
+      }
+      return { revision: loaded.revision, value: loaded.entry };
     })),
     save: (entry: EditorEntityEntry, expectedRevision: number) => updateEntry({
       draftId: initial.draftId,
@@ -536,6 +527,10 @@ const InlineEntryEditor = memo(function InlineEntryEditor({
       <Form.Fields
         entry={entry}
         update={controller.update}
+        onNameBlur={() => {
+          const next = withDerivedEntryFields(entry);
+          if (next !== entry) controller.update(next);
+        }}
         flush={controller.flush}
         editable={editable}
         idPrefix={idPrefix}

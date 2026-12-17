@@ -5,6 +5,7 @@ import { and, asc, eq } from 'drizzle-orm';
 import type { WorkshopDatabase, WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   isWorkshopReplacementEntry,
+  isWorkshopScriptEntry,
   workshopScriptEntryIds,
   workshopScriptEntrySources,
 } from '@daoyuan/domain/entry-content/facts';
@@ -13,11 +14,8 @@ import {
   frozenRecordIdentityMatches,
   verifyLegacyEntryContentRecord,
 } from '@daoyuan/domain/submission/legacy-entry-content-storage';
-import {
-  isWorkshopEntryResourceReference,
-  materializeWorkshopEntries,
-  type EntryContentResolver,
-} from '@daoyuan/domain/entry-content/resource';
+import { materializeWorkshopEntries } from '@daoyuan/domain/submission/materialize';
+import type { EntryContentResolver } from '@daoyuan/domain/entry-content/resource';
 import {
   workshopScriptReviewAttempts,
   workshopSubmissionLineage,
@@ -220,18 +218,15 @@ const readSubmissionScriptNames = Effect.fn('script-review.read-submission-scrip
   return decode(() => Object.freeze(Object.fromEntries(workshopScriptEntryIds(entries).flatMap((entryId) => {
     const entry = entries[entryId]!;
     if (isWorkshopReplacementEntry(entry)) return [];
-    return [[entryId, isWorkshopEntryResourceReference(entry) ? entry.name : (entry as unknown as ScriptSubjectEntry).content.name]];
+    if (!isWorkshopScriptEntry(entry)) throw new Error('Expected a submitted script');
+    return [[entryId, entry.name]];
   }))));
 });
 
-/**
- * Every script entry, by entry ID: an added script materialized from its
- * resource, a replacement as submitted, and each replacement's patched body.
- */
 type SubmittedScriptEntries = Readonly<{
   content: SubmissionContent;
-  scripts: Readonly<Record<string, ScriptSubjectEntry | Readonly<{ type: 'script'; operation: 'replace' }>>>;
-  patched: Readonly<Record<string, ScriptReviewScriptBody>>;
+  /** Added and replaced scripts share the same effective native body. */
+  scripts: Readonly<Record<string, ScriptSubjectEntry>>;
 }>;
 
 type ScriptSourceReaders = Readonly<{
@@ -266,31 +261,26 @@ const readSubmittedScriptEntries = Effect.fn('script-review.read-submitted-scrip
   stored: VerifiedSubmissionContent['stored'],
   readers: ScriptSourceReaders,
 ): Result<SubmittedScriptEntries> {
-  const scriptIds = workshopScriptEntryIds(content.entries);
-  const replacementIds = scriptIds.filter((entryId) => isWorkshopReplacementEntry(content.entries[entryId]!));
-  const addedEntries = Object.fromEntries(scriptIds
-    .filter((entryId) => !replacementIds.includes(entryId))
-    .map((entryId) => [entryId, content.entries[entryId]!]));
-  const replacements = Object.fromEntries(replacementIds.map((entryId) => [entryId, content.entries[entryId]!]));
-  if (scriptIds.length === 0) return Object.freeze({ ok: true, value: { content, scripts: {}, patched: {} } });
-
-  let added: Readonly<Record<string, ScriptSubjectEntry>> = {};
+  const addedEntries = Object.fromEntries(Object.entries(content.entries).filter(([, entry]) =>
+    isWorkshopScriptEntry(entry) && !isWorkshopReplacementEntry(entry)));
+  const scripts: Record<string, ScriptSubjectEntry> = {};
   if (Object.keys(addedEntries).length > 0) {
     const { entryContent } = readers;
     if (!entryContent) return failure('data_integrity', new Error('Script Review cannot read entry content resources'));
-    const materialized = yield* Effect.gen(function* (): Result<Readonly<Record<string, ScriptSubjectEntry>>> {
+    const materialized = yield* Effect.gen(function* () {
       const resolver = entryContent(packageRecordId);
       if (!(yield* portStep(() => verifyLegacyEntryContentRecord(stored.envelope, stored, resolver, canonicalJsonIdentity)))) {
-        return failure('data_integrity', new Error('Frozen submission content does not match its recorded identity'));
+        throw new Error('Frozen submission content does not match its recorded identity');
       }
-      const scripts = yield* portStep(() => materializeWorkshopEntries(addedEntries, content.contentVersion, resolver));
-      return Object.freeze({ ok: true, value: scripts as Readonly<Record<string, ScriptSubjectEntry>> });
-    }).pipe(
-      Effect.catchDefect(Effect.fail),
-      Effect.catch((cause) => Effect.succeed(failure<Readonly<Record<string, ScriptSubjectEntry>>>('data_integrity', cause))),
-    );
-    if (!materialized.ok) return materialized;
-    added = materialized.value;
+      const added = yield* materializeWorkshopEntries(addedEntries, content.contentVersion, resolver, (_, entry) => entry);
+      for (const [entryId, entry] of Object.entries(added)) {
+        if (!isWorkshopScriptEntry(entry) || isWorkshopReplacementEntry(entry)) {
+          throw new Error('Expected a materialized script');
+        }
+        scripts[entryId] = entry;
+      }
+    }).pipe(Effect.catchDefect(Effect.fail), Effect.result);
+    if (materialized._tag === 'Failure') return failure('data_integrity', materialized.failure);
   }
 
   const patched = yield* readScriptReviewReplacementBodies(submissionId, content, readers.replacementOriginals?.()).pipe(
@@ -298,24 +288,9 @@ const readSubmittedScriptEntries = Effect.fn('script-review.read-submitted-scrip
     Effect.catch((cause) => Effect.succeed(failure<Readonly<Record<string, ScriptReviewScriptBody>>>('data_integrity', cause))),
   );
   if (!patched.ok) return patched;
-  return Object.freeze({
-    ok: true,
-    value: {
-      content,
-      scripts: { ...added, ...replacements } as SubmittedScriptEntries['scripts'],
-      patched: patched.value,
-    },
-  });
+  for (const [entryId, body] of Object.entries(patched.value)) scripts[entryId] = { type: 'script', content: body };
+  return Object.freeze({ ok: true, value: { content, scripts } });
 });
-
-/** A script entry's reviewed body: its own, or a replacement's patched target. */
-function reviewedScriptBody(submitted: SubmittedScriptEntries, entryId: string): ScriptReviewScriptBody {
-  const entry = submitted.scripts[entryId]!;
-  if (!isWorkshopReplacementEntry(entry)) return (entry as ScriptSubjectEntry).content;
-  const body = submitted.patched[entryId];
-  if (body === undefined) throw new Error(`Script replacement ${entryId} has no patched body`);
-  return body;
-}
 
 function readSubmissionScripts(readers: ScriptSourceReaders) {
   return Effect.fn('script-review.read-submission-scripts')(function* (
@@ -329,11 +304,7 @@ function readSubmissionScripts(readers: ScriptSourceReaders) {
       value: promiseFunction(Effect.fn('script-review.read-submission-script-sources')(function* (): Result<readonly ScriptReviewScriptSource[]> {
         const read = yield* portStep(() => opened.value());
         if (!read.ok) return read;
-        const submitted = read.value;
-        return decode(() => workshopScriptEntrySources(
-          submitted.scripts as Parameters<typeof workshopScriptEntrySources>[0],
-          (entryId) => reviewedScriptBody(submitted, entryId).content,
-        ));
+        return decode(() => workshopScriptEntrySources(read.value.scripts));
       })),
     });
   });
@@ -358,7 +329,7 @@ const readReviewSubject = Effect.fn('script-review.read-review-subject')(functio
     summary,
     readme,
     scripts: Object.freeze(Object.keys(scripts).sort().map((entryId) => {
-      const content = reviewedScriptBody(submitted.value, entryId);
+      const { content } = scripts[entryId]!;
       return Object.freeze({
         entryId,
         name: content.name,

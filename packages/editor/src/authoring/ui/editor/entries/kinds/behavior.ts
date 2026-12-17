@@ -1,7 +1,6 @@
-import type { ComponentType, RefObject } from 'react';
+import type { ComponentType, ReactNode, RefObject } from 'react';
 import type { Locale } from '@daoyuan/i18n/core';
-import type { WorkshopDraftAddedEntry } from '@daoyuan/domain/entry-content';
-import type { DraftWorldbookEntityV1 } from '@daoyuan/domain/entry-content/draft-content';
+import type { WorkshopDraftAddedEntry, WorkshopPatchedEntryContent } from '@daoyuan/domain/entry-content';
 import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/kinds';
 import type {
   EditorTextPosition,
@@ -17,20 +16,24 @@ import type { messages } from '../messages';
  * form of a replacement (its target after the patch). Regex/script entries are
  * resources.
  */
-type EditorEntryOf<Kind extends WorkshopEntityEntryKind> = Extract<WorkshopDraftAddedEntry, { type: Kind }>;
+export type EditorFormEntry = {
+  [K in WorkshopEntityEntryKind]: { type: K; operation: 'add'; content: WorkshopPatchedEntryContent<K, 'draft'> }
+}[WorkshopEntityEntryKind];
+type EditorEntryOf<Kind extends WorkshopEntityEntryKind> = Extract<EditorFormEntry, { type: Kind }>;
 
 /** A Worldbook or Character entry with its inline body. */
-export type EditorEntityEntry = EditorEntryOf<WorkshopEntityEntryKind>;
+export type EditorEntityEntry = Extract<WorkshopDraftAddedEntry, { type: WorkshopEntityEntryKind }>;
 
 type EntryMessageKey = keyof typeof messages['en'];
 
 /** The images of a Worldbook or Character entry, which the entity image editor edits. */
-export type EditorEntityImages = DraftWorldbookEntityV1['images'];
+export type EditorEntityImages = EditorFormEntry['content']['images'];
 
 /** What every entry form receives from the entry editor. */
-export type EditorEntryFormProps<Kind extends WorkshopEntityEntryKind> = Readonly<{
-  entry: EditorEntryOf<Kind>;
-  update: (entry: EditorEntityEntry) => void;
+export type EditorEntryFormProps<Entry extends EditorFormEntry> = Readonly<{
+  entry: Entry;
+  update: (entry: Entry) => void;
+  onNameBlur?: () => void;
   flush: () => Promise<void>;
   editable: boolean;
   idPrefix: string;
@@ -74,7 +77,7 @@ export type EditorEntryForm<Kind extends WorkshopEntityEntryKind> = EditorEntryK
   /** Example name in the new-entry field. */
   namePlaceholder: EntryMessageKey;
   Action: ComponentType<EditorEntryActionProps>;
-  Fields: ComponentType<EditorEntryFormProps<Kind>>;
+  Fields<Entry extends EditorEntryOf<Kind>>(props: EditorEntryFormProps<Entry>): ReactNode;
   /** Whether an editable entry shows the character-pool dependency notice. */
   showsDependencyNotice?(entry: EditorEntryOf<Kind>): boolean;
   /** The form element of a body path, for issue navigation. */

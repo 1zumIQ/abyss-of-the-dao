@@ -32,7 +32,8 @@ import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
 import { parseTavernJsonImportEntry } from '@daoyuan/editor/domain/tavern-json-import';
 import { normalizeDraftEntityContent, type WorkshopDraftReplacementEntry, type WorkshopEntryKind } from '@daoyuan/domain/entry-content';
 import {
-  isWorkshopEntityEntry,
+  isWorkshopEntityEntryKind,
+  isWorkshopReplacementEntry,
   workshopEntryLabel,
   type WorkshopEntityEntryKind,
   type WorkshopEntryFactSource,
@@ -66,7 +67,7 @@ import { useRegistryTargetSearch } from '../data/relations-data';
 import { retryRead } from '../data/retry-read';
 import { CharacterDependencyNotice, useDraftRelations } from './CharacterDependencyNotice';
 import { editorEntryForm, entryTypeLabel } from './kinds';
-import type { EditorEntityEntry } from './kinds/behavior';
+import type { EditorFormEntry } from './kinds/behavior';
 import type { WorldbookFieldsHandle } from './kinds/EntryFields';
 import { messages } from './messages';
 
@@ -94,16 +95,6 @@ function useOwnerVersions(ownerId: string) {
     ? search.data?.find((candidate) => candidate.targetId === ownerId)
     : undefined;
   return { versions: target?.availableVersions ?? [], search };
-}
-
-function patchImages(content: WorkshopEntryPatchJson | null): readonly WorkshopEntryPatchJson[] {
-  if (content === null || typeof content !== 'object' || Array.isArray(content)) return [];
-  const images = content.images;
-  return Array.isArray(images) ? images : [];
-}
-
-function isPublishedImage(image: WorkshopEntryPatchJson): boolean {
-  return typeof image === 'object' && image !== null && !Array.isArray(image) && typeof image.url === 'string';
 }
 
 /** One line per patch operation: what the author changed of the original. */
@@ -157,7 +148,8 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
     load: () => runPromise(Effect.gen(function* () {
       const loaded = yield* awaitPort(getEntry(draftId, entryId));
       const ownerVersion = coordinator.getSectionSnapshot<ReplacementEdit>(sectionId)?.value.ownerVersion;
-      return { revision: loaded.revision, value: { entry: loaded.entry as WorkshopDraftReplacementEntry, ownerVersion } };
+      if (!isWorkshopReplacementEntry(loaded.entry)) throw new TypeError('Expected a Draft replacement');
+      return { revision: loaded.revision, value: { entry: loaded.entry, ownerVersion } };
     })),
     // The patch is checked against the original the author edited.
     save: ({ entry, ownerVersion }: ReplacementEdit, expectedRevision: number) => updateEntry({
@@ -191,6 +183,7 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
     { revalidateOnFocus: false, revalidateOnReconnect: false },
   );
   const original: WorkshopReplacementOriginalV1 | undefined = originalRead.data?.ownerVersion === ownerVersion
+    && originalRead.data.kind === kind && canonicalJsonEquals(originalRead.data.target, target)
     ? originalRead.data
     : undefined;
   const assetIds = useMemo(() => new Set(assets.map((asset) => asset.assetId)), [assets]);
@@ -344,7 +337,7 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
       </Field>
 
       {ownerVersion !== null && !original ? (
-        originalRead.error ? (
+        originalRead.error || originalRead.data ? (
           <Notice
             action={(
               <Button type="button" size="sm" variant="outline" onClick={() => { retryRead(() => originalRead.mutate()); }}>
@@ -385,9 +378,9 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
               ? <p>{translateCopy('replacemententry.noChanges')}</p>
               : <pre className="c-mono">{patchSummary(value.patch)}</pre>}
           </details>
-          {isWorkshopEntityEntry({ type: kind }) ? (
+          {isWorkshopEntityEntryKind(kind) && 'worldbook' in edited ? (
             <ReplacementEntityFields
-              kind={kind as WorkshopEntityEntryKind}
+              kind={kind}
               original={original.content}
               edited={edited}
               change={change}
@@ -447,7 +440,7 @@ function ReplacementEntityFields({
 }: Readonly<{
   kind: WorkshopEntityEntryKind;
   original: WorkshopEntryPatchJson;
-  edited: WorkshopEntryPatchJson;
+  edited: EditorFormEntry['content'];
   change: (content: WorkshopEntryPatchJson) => void;
   editable: boolean;
   entryId: string;
@@ -462,15 +455,10 @@ function ReplacementEntityFields({
 }>) {
   const translateCopy = useTranslations(messages);
   const Form = editorEntryForm(kind);
-  const images = patchImages(edited);
-  const retained = images.filter(isPublishedImage);
-  const formEntry = {
-    type: kind,
-    operation: 'add',
-    content: edited,
-  } as unknown as EditorEntityEntry;
+  const retained = edited.images.filter((image) => 'url' in image);
+  const formEntry: EditorFormEntry = { type: kind, operation: 'add', content: edited };
   const focusTargetId = focusPointer
-    ? Form.fieldId(formEntry as never, `entry-${entryId}`, entryContentPathForPointer(focusPointer))
+    ? Form.fieldId(formEntry, `entry-${entryId}`, entryContentPathForPointer(focusPointer))
     : null;
   useEffect(() => {
     if (!focusTargetId) return;
@@ -480,11 +468,11 @@ function ReplacementEntityFields({
     });
     return () => window.cancelAnimationFrame(frame);
   }, [entryId, focusTargetId, textPosition, worldbookFieldsRef]);
-  const originalEntry = { type: kind, operation: 'add', content: original } as unknown as EditorEntityEntry;
+  const originalEntry: EditorFormEntry = { type: kind, operation: 'add', content: original as EditorFormEntry['content'] };
   // A replacement that turns participation on for its target needs the
   // character-pool DLC like a new participating Character.
-  const turnsParticipationOn = Form.showsDependencyNotice?.(formEntry as never) === true
-    && Form.showsDependencyNotice?.(originalEntry as never) !== true;
+  const turnsParticipationOn = Form.showsDependencyNotice?.(formEntry) === true
+    && Form.showsDependencyNotice?.(originalEntry) !== true;
   return (
     <>
       {variant === 'full' && editable && turnsParticipationOn ? <CharacterDependencyNotice draftId={draftId} /> : null}
@@ -492,7 +480,7 @@ function ReplacementEntityFields({
         <p className="c-entries-editor__note">{translateCopy('replacemententry.retainedImages', { value1: retained.length })}</p>
       ) : null}
       <Form.Fields
-        entry={formEntry as never}
+        entry={formEntry}
         update={(next) => change(normalizeDraftEntityContent(next.content))}
         flush={flush}
         editable={editable}
@@ -554,7 +542,7 @@ function ReplacementResourceFields({
         setStatus('invalid');
         return;
       }
-      change(imported.entry.content as WorkshopEntryPatchJson);
+      change(imported.entry.content);
       setStatus('changed');
     }));
   }

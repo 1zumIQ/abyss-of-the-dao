@@ -38,7 +38,7 @@ export default {
     },
   ],
   allowedEdges: {
-    'editor.ui': ['domain.entry-content', 'i18n.core', 'rule-engine.engine', 'rules.entry', 'rules.findings'],
+    'editor.ui': ['domain.entry-content', 'i18n.core', 'rule-engine.engine', 'rules.entry', 'rules.findings', 'schema.json-pointer'],
     'editor.ui.components.keyword-chips': ['ui.code-point-limit', 'editor.ui', 'i18n.react', 'domain.dymod'],
     'editor.ui.components.sortable-list': ['editor.ui', 'i18n.react'],
     'editor.domain': [
@@ -57,6 +57,7 @@ export default {
       'rule-engine.engine',
       'rules.entry',
       'schema.canonical-json',
+      'schema.json-pointer',
       'schema.text',
       'schema.versioned-envelope',
       'editor.domain.kinds',
@@ -117,6 +118,7 @@ export default {
       'rules.findings',
       'rules.opening',
       'schema.canonical-json',
+      'schema.json-pointer',
       'schema.text',
       'ui.badge',
       'ui.button',
@@ -178,6 +180,7 @@ export default {
       'schema.versioned-envelope',
       'validation.domain',
       'workshop-governance.identity.domain',
+      'schema.json-pointer',
     ],
     'editor.authoring.server': [
       'effect-kit.ports',
@@ -244,7 +247,6 @@ export default {
       'editor.authoring.domain',
       'editor.authoring.ui',
       'editor.authoring.ui.editor.entries.messages',
-      'editor.domain',
       'editor.ui.components.keyword-chips',
       'i18n.core',
       'i18n.react',

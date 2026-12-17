@@ -32,7 +32,7 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
-import { createDrizzleWorkshopContentDiffBaselinePort } from './drizzle-baseline';
+import { readReleaseDiffBaseline } from '@daoyuan/validation/server/release-baseline';
 
 import {
   resolveSubmissionPublicationCandidate,
@@ -381,9 +381,8 @@ export function createWorkshopReviewReadOperations<Transaction>(
           return reviewSubmissionEntryRawTransportSchemaV3.parse({
             contentVersion: content.contentVersion,
             entryId,
-            type: native.type,
+            ...native,
             operation: 'add',
-            content: native.content,
           });
         }));
       }));
@@ -458,7 +457,7 @@ export function createDrizzleWorkshopReviewReadOperations(
 ): WorkshopReviewReadOperations<WorkshopDatabaseTransaction> {
   return createWorkshopReviewReadOperations<WorkshopDatabaseTransaction>({
     persistence: createDrizzleWorkshopReviewReadPersistence(),
-    baseline: createDrizzleWorkshopContentDiffBaselinePort(),
+    baseline: { readBaseline: (transaction, address) => runPromise(readReleaseDiffBaseline(transaction, address)) },
     catalog: options.catalog,
     currentRulesetVersion: ACTIVE_WORKSHOP_VALIDATION_RULESET_VERSION,
     entryContent: options.entryContent,

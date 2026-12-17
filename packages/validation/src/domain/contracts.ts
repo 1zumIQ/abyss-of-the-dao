@@ -109,16 +109,31 @@ export const validationFindingSummarySchemaV1 = z.strictObject({
   gate: z.enum(['passed', 'blocked']),
 });
 
-const validationExecutionReportBaseShape = {
+const validationIdentityShape = {
   validationRunId: validationRunIdSchema,
-  snapshotId: z.uuidv7(),
-  draftId: z.uuidv7(),
-  revision: z.number().int().nonnegative().safe(),
-  sourceDraftHash: sha256Schema,
+  draftId: draftValidationAddressSchemaV1.shape.draftId,
+  revision: draftValidationAddressSchemaV1.shape.expectedRevision,
   snapshotHash: sha256Schema,
   catalogHash: sha256Schema,
   rulesetVersion: validationRulesetVersionSchema,
 } as const;
+
+const validationExecutionReportBaseShape = {
+  ...validationIdentityShape,
+  snapshotId: z.uuidv7(),
+  sourceDraftHash: sha256Schema,
+} as const;
+
+type ValidationIdentity = Pick<ValidationExecutionReportDataV1, keyof typeof validationIdentityShape>;
+
+function matchesValidationIdentity(report: ValidationIdentity, record: ValidationIdentity): boolean {
+  return report.validationRunId === record.validationRunId
+    && report.draftId === record.draftId
+    && report.revision === record.revision
+    && report.snapshotHash === record.snapshotHash
+    && report.catalogHash === record.catalogHash
+    && report.rulesetVersion === record.rulesetVersion;
+}
 
 export const completedValidationExecutionReportSchemaV1 = z.object({
   ...validationExecutionReportBaseShape,
@@ -167,13 +182,8 @@ export const validationExecutionReportCodec = createSingleVersionEnvelopeCodec({
 export const validationExecutionReportEnvelopeSchemaV1 = validationExecutionReportCodec.currentSchema;
 
 const validationRunReadIdentityShape = {
-  validationRunId: validationRunIdSchema,
-  snapshotId: z.uuidv7(),
-  draftId: z.uuidv7(),
-  revision: z.number().int().nonnegative().safe(),
-  snapshotHash: sha256Schema,
-  catalogHash: sha256Schema,
-  rulesetVersion: validationRulesetVersionSchema,
+  ...validationIdentityShape,
+  snapshotId: validationExecutionReportBaseShape.snapshotId,
   staleReasons: validationRunStaleReasonsSchemaV1,
   isStale: z.boolean(),
 } as const;
@@ -219,14 +229,7 @@ export const validationRunReadModelSchemaV1 = z.discriminatedUnion('status', [
     });
   }
   if (run.status === 'queued' || run.status === 'running') return;
-  const reportIdentityMatches = run.report.validationRunId === run.validationRunId
-    && run.report.snapshotId === run.snapshotId
-    && run.report.draftId === run.draftId
-    && run.report.revision === run.revision
-    && run.report.snapshotHash === run.snapshotHash
-    && run.report.catalogHash === run.catalogHash
-    && run.report.rulesetVersion === run.rulesetVersion;
-  if (!reportIdentityMatches) {
+  if (run.report.snapshotId !== run.snapshotId || !matchesValidationIdentity(run.report, run)) {
     context.addIssue({
       code: 'custom',
       path: ['report'],
@@ -261,12 +264,7 @@ export const submittedVersionSchemaV1 = z.strictObject({
   packageRecordId: z.uuidv7(),
   packageId: packageIdSchemaV1,
   workItemId: z.uuidv7(),
-  draftId: z.uuidv7(),
-  revision: z.number().int().nonnegative().safe(),
-  validationRunId: validationRunIdSchema,
-  snapshotHash: sha256Schema,
-  catalogHash: sha256Schema,
-  rulesetVersion: validationRulesetVersionSchema,
+  ...validationIdentityShape,
   reportHash: sha256Schema,
   contentHash: sha256Schema,
   version: packageVersionSchema,
@@ -311,13 +309,7 @@ export const submitDraftOutcomeSchemaV1 = z.discriminatedUnion('outcome', [
     submission: submittedVersionSchemaV1,
     report: passingValidationExecutionReportSchemaV1,
   }).superRefine(({ submission, report }, context) => {
-    const identityMatches = submission.validationRunId === report.validationRunId
-      && submission.draftId === report.draftId
-      && submission.revision === report.revision
-      && submission.snapshotHash === report.snapshotHash
-      && submission.catalogHash === report.catalogHash
-      && submission.rulesetVersion === report.rulesetVersion;
-    if (!identityMatches) {
+    if (!matchesValidationIdentity(report, submission)) {
       context.addIssue({
         code: 'custom',
         path: ['report'],
@@ -383,29 +375,15 @@ export type ValidationInfrastructureFailureV1 = z.infer<
 export type ValidationExecutionReportDataV1 = z.infer<
   typeof validationExecutionReportDataSchemaV1
 >;
-type ValidationExecutionReportLineageV1 = Readonly<{
-  validationRunId: string;
-  snapshotId: string;
-  draftId: string;
-  revision: number;
-  sourceDraftHash: string;
-  snapshotHash: string;
-  catalogHash: string;
-  rulesetVersion: string;
-}>;
+type ValidationExecutionReportLineageV1 = Pick<ValidationExecutionReportDataV1, keyof typeof validationExecutionReportBaseShape>;
 
 export function validationExecutionReportMatchesLineage(
   report: ValidationExecutionReportDataV1,
   lineage: ValidationExecutionReportLineageV1,
 ): boolean {
-  return report.validationRunId === lineage.validationRunId
+  return matchesValidationIdentity(report, lineage)
     && report.snapshotId === lineage.snapshotId
-    && report.draftId === lineage.draftId
-    && report.revision === lineage.revision
-    && report.sourceDraftHash === lineage.sourceDraftHash
-    && report.snapshotHash === lineage.snapshotHash
-    && report.catalogHash === lineage.catalogHash
-    && report.rulesetVersion === lineage.rulesetVersion;
+    && report.sourceDraftHash === lineage.sourceDraftHash;
 }
 export type ValidationRunReadModelV1 = z.infer<typeof validationRunReadModelSchemaV1>;
 export type SubmittedVersionV1 = z.infer<typeof submittedVersionSchemaV1>;

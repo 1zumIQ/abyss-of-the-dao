@@ -183,7 +183,19 @@ function resetDiagnostics(
   section.operation = operation;
 }
 
-/** Records the copyable facts of a failure and the failure itself. */
+/**
+ * Accept a committed read for the initiating section or any sibling it refreshed.
+ * Rebase edits made during the read before acknowledging the new server value.
+ */
+function acceptReload(section: MutableSection, value: unknown): void {
+  const clean = section.generation === section.savedGeneration;
+  section.value = clean ? value : rebaseLocalEdits(section.acknowledgedValue, section.value, value);
+  section.acknowledgedValue = value;
+  section.state = clean ? 'clean' : 'dirty';
+  if (clean) delete section.dirtyOrigin;
+  resetDiagnostics(section);
+}
+
 /**
  * Rejections the coordinator published before raising them: a section error
  * or a blocked Draft, which the save status shows with its recovery. Marked
@@ -317,11 +329,7 @@ export class DraftMutationCoordinator {
     if (current) {
       current.adapter = adapter as DraftSectionAdapter<unknown>;
       if (current.generation === current.savedGeneration && read.revision >= this.#revision) {
-        current.value = read.value;
-        current.acknowledgedValue = read.value;
-        current.state = 'clean';
-        resetDiagnostics(current);
-        delete current.dirtyOrigin;
+        acceptReload(current, read.value);
         this.#revision = read.revision;
       }
       this.#publish();
@@ -618,15 +626,7 @@ export class DraftMutationCoordinator {
         // and the read as the reload a delivered response would have started.
         yield* this.#acceptRevision(committed.revision, sectionId);
         yield* this.#acceptRevision(loaded.revision, sectionId);
-        if (section.generation === section.savedGeneration) {
-          section.value = loaded.value;
-          delete section.dirtyOrigin;
-        } else {
-          section.value = rebaseLocalEdits(section.acknowledgedValue, section.value, loaded.value);
-        }
-        section.acknowledgedValue = loaded.value;
-        section.state = section.generation === section.savedGeneration ? 'clean' : 'dirty';
-        resetDiagnostics(section);
+        acceptReload(section, loaded.value);
         this.#publish();
         return committed;
       }).pipe(
@@ -751,22 +751,7 @@ export class DraftMutationCoordinator {
     return Effect.gen({ self: this }, function* () {
       const loaded = yield* portStep(() => reloadSection.adapter.load());
       yield* this.#acceptRevision(loaded.revision, reloadId);
-      if (reloadSection.generation === reloadSection.savedGeneration) {
-        reloadSection.value = loaded.value;
-        delete reloadSection.dirtyOrigin;
-      } else {
-        // The next save pairs this value with the mutation's revision, so
-        // the edits made meanwhile must not carry fields from before it.
-        reloadSection.value = rebaseLocalEdits(
-          reloadSection.acknowledgedValue,
-          reloadSection.value,
-          loaded.value,
-        );
-      }
-      reloadSection.acknowledgedValue = loaded.value;
-      reloadSection.state = reloadSection.generation === reloadSection.savedGeneration
-        ? 'clean'
-        : 'dirty';
+      acceptReload(reloadSection, loaded.value);
     });
   }
 

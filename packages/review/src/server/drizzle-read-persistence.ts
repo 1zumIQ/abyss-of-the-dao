@@ -1,7 +1,8 @@
+import { safeCanonicalJsonEquals } from '@daoyuan/schema/canonical-json';
+import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 import 'server-only';
 
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
@@ -35,7 +36,6 @@ import { frozenRecordIdentityMatches } from '@daoyuan/domain/submission/legacy-e
 import {
   decodeValidationExecutionReport,
   decodeValidationSnapshotWithLineage,
-  sha256CanonicalJson,
 } from '@daoyuan/validation/server/canonical';
 import {
   loadWorkshopSubmissionLineage,
@@ -92,14 +92,6 @@ export const reviewPersistenceFailure = <Value = never>(
 export const reviewPersistenceSuccess = <Value>(
   value: Value,
 ): ReviewPersistenceResult<Value> => ({ ok: true, value });
-
-export function canonicalReviewValueEqual(left: unknown, right: unknown): boolean {
-  try {
-    return requireCanonicalJson(left) === requireCanonicalJson(right);
-  } catch {
-    return false;
-  }
-}
 
 type SubmissionRow = WorkshopSubmissionLineage;
 
@@ -324,7 +316,7 @@ export const readPersistedReviewDecision = Effect.fn('review.read-persisted-revi
       || audit.eventType !== (decision.outcome === 'approved'
         ? 'submission_review_approved'
         : 'submission_review_rejected')
-      || !canonicalReviewValueEqual(audit.detailsEnvelope, {
+      || !safeCanonicalJsonEquals(audit.detailsEnvelope, {
         schemaVersion: 1,
         data: { decisionId: decision.decisionId },
       })
@@ -398,7 +390,7 @@ function verifyFrozenSubmissionContent(
   packageType: WorkshopPackageType,
 ): ReviewPersistenceResult<Pick<ReviewSubmissionRead, 'contentEnvelope' | 'content' | 'storedContent'>> {
   if (row.contentEnvelope === null || row.payloadBytes === null) return reviewPersistenceFailure('REVIEW_DATA_INTEGRITY_FAILED');
-  const persistedContent = sha256CanonicalJson(row.contentEnvelope);
+  const persistedContent = canonicalJsonIdentity(row.contentEnvelope);
   if (!frozenRecordIdentityMatches(
     row.contentEnvelope,
     { sha256: persistedContent.sha256, payloadBytes: Buffer.byteLength(persistedContent.canonicalJson, 'utf8') },

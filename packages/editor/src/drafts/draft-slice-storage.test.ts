@@ -7,7 +7,6 @@ import { describe, expect, it } from 'vitest';
 import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import {
-  AuthoringDraftSliceIntegrityError,
   decodeAuthoringDraftSliceFromStorage,
   encodeAuthoringDraftSliceForStorage,
   materializeAuthoringDraftFromStorage,
@@ -180,16 +179,19 @@ describe('authoring Draft slice storage', () => {
         tags: ['story'],
       },
     });
-    expect(() => decodeAuthoringDraftSliceFromStorage(
-      basicAddress,
-      encoded.envelope,
-      { ...encoded, payloadBytes: encoded.payloadBytes + 1 },
-    )).toThrow(expect.objectContaining({ code: 'SLICE_PAYLOAD_BYTES_MISMATCH' }));
-    expect(() => decodeAuthoringDraftSliceFromStorage(
-      basicAddress,
-      encoded.envelope,
-      { ...encoded, contentHash: '0'.repeat(64) },
-    )).toThrow(AuthoringDraftSliceIntegrityError);
+    const row = {
+      ...basicAddress,
+      draftRevision: 1,
+      valueEnvelope: encoded.envelope,
+      valueHash: encoded.contentHash,
+      valueBytes: encoded.payloadBytes,
+    };
+    expect(() => decodeAuthoringDraftSliceFromStorage({ ...row, valueBytes: row.valueBytes + 1 }, 1))
+      .toThrow(expect.objectContaining({ code: 'SLICE_PAYLOAD_BYTES_MISMATCH' }));
+    expect(() => decodeAuthoringDraftSliceFromStorage({ ...row, valueHash: '0'.repeat(64) }, 1))
+      .toThrow(expect.objectContaining({ code: 'SLICE_CONTENT_HASH_MISMATCH' }));
+    expect(() => decodeAuthoringDraftSliceFromStorage(row, 1, { kind: 'relations', itemKey: '' }))
+      .toThrow(expect.objectContaining({ code: 'SLICE_ADDRESS_MISMATCH' }));
 
     const future = {
       ...authoringDraftSliceCodec.encode({
@@ -203,18 +205,15 @@ describe('authoring Draft slice storage', () => {
       }),
       schemaVersion: 5,
     };
-    expect(() => decodeAuthoringDraftSliceFromStorage(
-      basicAddress,
-      future,
-      persistedIntegrity(future),
-    )).toThrow();
+    const historical = (kind: 'basic' | 'opening_presets', valueEnvelope: unknown) => {
+      const { contentHash, payloadBytes } = persistedIntegrity(valueEnvelope);
+      return { ...row, kind, valueEnvelope, valueHash: contentHash, valueBytes: payloadBytes };
+    };
+    expect(() => decodeAuthoringDraftSliceFromStorage(historical('basic', future), 1)).toThrow();
 
     const historicalTombstone = JSON.parse('{"schemaVersion":1,"data":{"present":false}}') as unknown;
-    expect(() => decodeAuthoringDraftSliceFromStorage(
-      { kind: 'opening_presets', itemKey: '' },
-      historicalTombstone,
-      persistedIntegrity(historicalTombstone),
-    )).toThrow(expect.objectContaining({ code: 'SLICE_VERSION_INVALID' }));
+    expect(() => decodeAuthoringDraftSliceFromStorage(historical('opening_presets', historicalTombstone), 1))
+      .toThrow(expect.objectContaining({ code: 'SLICE_VERSION_INVALID' }));
   });
 });
 

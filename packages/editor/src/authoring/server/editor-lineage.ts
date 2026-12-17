@@ -1,8 +1,8 @@
+import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import 'server-only';
 
 import { reviewDecisionDetailsCodec } from '@daoyuan/review/domain';
 import type { PublicationEvidenceRow } from '@daoyuan/publication/server/publication-evidence';
-import { sha256CanonicalJson } from '@daoyuan/validation/server/canonical';
 
 import {
   authoringReadIntegrityFailure as integrityFailure,
@@ -97,7 +97,7 @@ function assertApprovedDecision(row: EditorLineageRow): void {
   }
   try {
     if (
-      sha256CanonicalJson(row.decisionDetailsEnvelope).sha256
+      canonicalJsonSha256(row.decisionDetailsEnvelope)
       !== row.decisionDetailsHash
       || reviewDecisionDetailsCodec.decode(row.decisionDetailsEnvelope).data.outcome
         !== 'approved'

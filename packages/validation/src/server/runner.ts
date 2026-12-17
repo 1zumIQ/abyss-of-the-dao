@@ -27,6 +27,7 @@ import {
   completedValidationExecutionReportSchemaV1,
   validationExecutionReportDataSchemaV1,
   type ValidationExecutionReportDataV1,
+  type ValidationInfrastructureFailureV1,
 } from '@daoyuan/validation/domain';
 import {
   validationRuleFindingSchemaV1,
@@ -43,7 +44,7 @@ import {
   type ValidationSnapshotDataV3,
 } from '@daoyuan/domain/submission/validation-snapshot';
 
-import { deepFreeze } from './deep-freeze';
+import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import type { LegacyValidationSnapshot } from './persistence';
 import {
   EntryContentIntegrityError,
@@ -238,15 +239,8 @@ function reportBase(
 function failedReport(
   input: RunValidationRulesetInput,
   snapshot: ReportSnapshotIdentity,
-  failure: Readonly<{
-    code:
-      | 'runner_input_invalid'
-      | 'ruleset_integrity_failed'
-      | 'rule_execution_failed'
-      | 'rule_execution_timed_out';
-    message: string;
-    retryable: boolean;
-    failedRuleId?: string;
+  failure: Readonly<ValidationInfrastructureFailureV1 & {
+    code: Exclude<ValidationInfrastructureFailureV1['code'], 'workflow_start_failed'>;
   }>,
 ): ValidationExecutionReportDataV1 {
   return validationExecutionReportDataSchemaV1.parse({

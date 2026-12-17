@@ -1,3 +1,4 @@
+import { safeCanonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import 'server-only';
 
 import { insertFrozenEntryContentReferences } from '@daoyuan/assets/server/drizzle-entry-content-references';
@@ -68,7 +69,6 @@ import {
 } from '../submission-projection';
 import {
   decodeSnapshotRow,
-  exactCanonicalValue,
   failure,
   success,
   verifySubmissionCandidateProjection,
@@ -579,7 +579,7 @@ export const promoteSubmission = Effect.fn('validation.promote-submission')(func
     if (
       !frozenSource
       || !contentAsset
-      || !exactCanonicalValue(contentAsset.source, frozenSource)
+      || !safeCanonicalJsonEquals(contentAsset.source, frozenSource)
     ) {
       return failure('SOURCE_BINDING_INVALID');
     }
@@ -603,14 +603,12 @@ export const promoteSubmission = Effect.fn('validation.promote-submission')(func
         packageId: target.packageId,
         packageType: target.packageType,
         blobEnvironment: options.blobEnvironment,
-        draftAssets: record.candidate.snapshot.draft.data.assets,
-        draftEntries: record.candidate.snapshot.draft.data.entries,
+        draft: record.candidate.snapshot.draft.data,
       },
-      options.releaseAuthoringSnapshotDecoder,
     );
     if (
       !inherited
-      || !exactCanonicalValue(
+      || !safeCanonicalJsonEquals(
         inherited.baseRelease,
         record.candidate.snapshot.baseRelease,
       )
@@ -623,7 +621,7 @@ export const promoteSubmission = Effect.fn('validation.promote-submission')(func
         inherited.assetSources[assetId],
       ]),
     );
-    if (!exactCanonicalValue(usedInheritedSources, inheritedAssetSources)) {
+    if (!safeCanonicalJsonEquals(usedInheritedSources, inheritedAssetSources)) {
       return failure('SOURCE_BINDING_INVALID');
     }
   }
@@ -677,7 +675,7 @@ export const promoteSubmission = Effect.fn('validation.promote-submission')(func
       || asset.source.environment !== options.blobEnvironment
       || asset.source.privateObjectId !== sourceRow.privateObjectId
       || asset.blobId !== sourceRow.blobId
-      || !exactCanonicalValue(asset.source, frozenSource)
+      || !safeCanonicalJsonEquals(asset.source, frozenSource)
       || sourceRow.environment !== options.blobEnvironment
       || sourceRow.state !== 'active'
       || sourceRow.sha256 !== frozenSource.sha256

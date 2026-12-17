@@ -34,9 +34,9 @@ import type {
 } from './persistence';
 
 // Run/status readers never consume the large persisted submission candidate.
-const { submissionCandidateEnvelope: _candidate, ...runColumns } = getTableColumns(workshopValidationRuns);
-export const validationRunColumns = runColumns;
-type RunRow = Omit<typeof workshopValidationRuns.$inferSelect, 'submissionCandidateEnvelope'>;
+const { submissionCandidateEnvelope: _candidate, ...validationRunColumns } = getTableColumns(workshopValidationRuns);
+export { validationRunColumns };
+type RunRow = Pick<typeof workshopValidationRuns.$inferSelect, keyof typeof validationRunColumns>;
 
 const failure = <Value = never>(
   code: WorkshopValidationErrorCode,

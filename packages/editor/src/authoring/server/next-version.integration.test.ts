@@ -43,6 +43,7 @@ import {
   workshopPackageReleaseAuthoringSnapshots,
   workshopReleaseEntryContentReferences,
   workshopReleasePublicationObjects,
+  workshopReleasePublications,
 } from '@daoyuan/database/workshop/schema';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { withReplicaFixtureWrites } from '@daoyuan/database/testing/workshop/pglite';
@@ -156,12 +157,6 @@ function nextVersionRecord(
     draftId: ids.draft,
   };
 }
-
-const releaseAuthoringSnapshotDecoder = Object.freeze({
-  decode(persisted: unknown) {
-    return packageReleaseAuthoringSnapshotCodec.decode(persisted).data;
-  },
-});
 
 type SeededRelease = Readonly<{
   releaseId: string;
@@ -312,6 +307,22 @@ async function seedRelease(release: SeededRelease, includeAsset: boolean): Promi
   const publishedAt = new Date(release.version === '10.0.0'
     ? '2026-07-19T00:00:00Z'
     : '2026-07-20T00:00:00Z');
+  await seedRows(testDatabase, workshopReleasePublications, {
+    releasePublicationId,
+    approvalDecisionId: `019b1022-8a8e-7a86-96e8-3d458ac389${suffix}`,
+    submissionId: release.submissionId,
+    packageRecordId: ids.packageRecord,
+    version: release.version,
+    plannedReleaseId: release.releaseId,
+    status: 'succeeded',
+    inputEnvelope: {},
+    inputHash: hash('4'),
+    objectPlanCount: includeAsset ? 2 : 1,
+    objectPlanHash: hash('5'),
+    objectPlanSealedAt: publishedAt,
+    createdAt: publishedAt,
+    updatedAt: publishedAt,
+  });
   await seedPackageRelease(testDatabase, {
     releaseId: release.releaseId,
     releasePublicationId,
@@ -540,7 +551,6 @@ function createTestValidationService(
     },
     persistence: createDrizzleWorkshopValidationPersistence({
       blobEnvironment,
-      releaseAuthoringSnapshotDecoder,
       drafts: drizzleDraftAdmission,
     }),
     catalog,
@@ -1312,6 +1322,17 @@ describe('Workshop next-version Draft persistence', () => {
     expect(usageAfter.rows[0]?.unpublished_content_bytes).toBe(
       usageBefore.rows[0]?.unpublished_content_bytes,
     );
+  });
+
+  it('rejects a valid snapshot bound to a different publication submission', async () => {
+    await withReplicaFixtureWrites(database, async () => {
+      await database.query(
+        'update workshop_release_publications set submission_id = $2 where planned_release_id = $1',
+        [ids.latestRelease, ids.nextSubmission],
+      );
+    });
+    await expect(createNextVersion()).rejects.toMatchObject({ code: 'PACKAGE_RELEASE_DATA_INVALID' });
+    await expect(database.query('select 1 from workshop_package_version_workflows')).resolves.toMatchObject({ rows: [] });
   });
 
   it('fails closed when the latest release snapshot hash no longer matches its envelope', async () => {

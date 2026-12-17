@@ -1,3 +1,4 @@
+import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 import { describe, expect, it } from 'vitest';
 
 import type {
@@ -7,7 +8,6 @@ import type {
 import { WorkshopValidationError } from '@daoyuan/validation/domain';
 
 import { createWorkshopValidationCatalogPort } from './catalog';
-import { sha256CanonicalJson } from './canonical';
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 
@@ -45,7 +45,7 @@ describe('Workshop validation catalog port', () => {
 
     expect(catalog.catalogHash).toMatch(/^[0-9a-f]{64}$/u);
     expect(catalog.canonicalBytes).toBe(Buffer.byteLength(
-      sha256CanonicalJson(catalog.envelope).canonicalJson,
+      canonicalJsonIdentity(catalog.envelope).canonicalJson,
       'utf8',
     ));
     expect(catalog.envelope.data.packages).toMatchObject([

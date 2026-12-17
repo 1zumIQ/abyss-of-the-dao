@@ -9,7 +9,8 @@ import {
   useRef,
 } from 'react';
 
-import type { PackageIdentityV1 } from '@daoyuan/domain/mod-content/manifest';
+import type { ReviewSubmissionDiffTransport } from '@daoyuan/review/domain';
+import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
 import {
   TextDiffScopeHint,
 } from '@daoyuan/review/ui/text-diff-scope-hint';
@@ -19,172 +20,20 @@ import { Badge } from '@daoyuan/ui/badge';
 
 import './ReviewDiffCompact.css';
 
-// Shown verbatim; the transport owns the entry-kind vocabulary.
-type EntryType = string;
-type AuthorVisibleScalar = string | number | boolean | null;
-type AuthorVisibleValueChange =
-  | Readonly<{
-      kind: 'added';
-      pointer: string;
-      after: AuthorVisibleScalar;
-    }>
-  | Readonly<{
-      kind: 'removed';
-      pointer: string;
-      before: AuthorVisibleScalar;
-    }>
-  | Readonly<{
-      kind: 'changed';
-      pointer: string;
-      before: AuthorVisibleScalar;
-      after: AuthorVisibleScalar;
-    }>;
-
-type AuthorVisibleEntryFieldChange =
-  | Readonly<{
-      kind: 'added';
-      pointer: string;
-      after?: AuthorVisibleScalar;
-    }>
-  | Readonly<{
-      kind: 'removed';
-      pointer: string;
-      before?: AuthorVisibleScalar;
-    }>
-  | Readonly<{
-      kind: 'changed';
-      pointer: string;
-      before?: AuthorVisibleScalar;
-      after?: AuthorVisibleScalar;
-    }>;
-
-type AuthorVisibleRelationChange = Readonly<{
-  kind: 'added' | 'removed' | 'changed';
-  relation: 'dependency' | 'conflict';
-  targetId: string;
-  beforeRange: string | null;
-  afterRange: string | null;
-}>;
-
-type AuthorVisibleEntryChange =
-  | Readonly<{
-      kind: 'added';
-      entryId: string;
-      afterType: EntryType;
-      afterIndex: number;
-    }>
-  | Readonly<{
-      kind: 'removed';
-      entryId: string;
-      beforeType: EntryType;
-      beforeIndex: number;
-    }>
-  | Readonly<{
-      kind: 'changed';
-      entryId: string;
-      beforeType: EntryType;
-      afterType: EntryType;
-      beforeIndex: number;
-      afterIndex: number;
-      moved: boolean;
-      fieldChangeCount: number;
-      fieldChanges: readonly AuthorVisibleEntryFieldChange[];
-      fieldChangesTruncated: boolean;
-    }>;
-
-type AuthorVisibleAsset = Readonly<{
-  assetId: string;
-  label: string;
-  path: string;
-}>;
-type AuthorVisibleAssetChange =
-  | Readonly<{
-      kind: 'added';
-      assetId: string;
-      after: AuthorVisibleAsset;
-    }>
-  | Readonly<{
-      kind: 'removed';
-      assetId: string;
-      before: AuthorVisibleAsset;
-    }>
-  | Readonly<{
-      kind: 'changed';
-      assetId: string;
-      before: AuthorVisibleAsset;
-      after: AuthorVisibleAsset;
-      pathChange: Readonly<{ before: string; after: string }> | null;
-      contentChanged: boolean;
-      metadataChangeCount: number;
-      metadataChanges: readonly AuthorVisibleValueChange[];
-      metadataChangesTruncated: boolean;
-    }>;
-
-type AuthorVisibleTextChange = Readonly<{
-  path: string;
-  kind: 'added' | 'removed' | 'changed';
-  beforeIndex: number | null;
-  afterIndex: number | null;
-  moved: boolean;
-  contentChanged: boolean;
-  beforeLineCount: number;
-  afterLineCount: number;
-  addedLineCount: number;
-  removedLineCount: number;
-  beforeByteLength: number;
-  afterByteLength: number;
-}>;
-
-type AuthorVisibleReplacementSide = Readonly<{
-  target: Readonly<{ packageId: string; entryId: string }>;
-}> | null;
-
-/** A visible entry change that is an in-place replacement on either side. */
-type AuthorVisibleReplacement = Readonly<{
-  entryId: string;
-  before: AuthorVisibleReplacementSide;
-  after: AuthorVisibleReplacementSide;
-}>;
-
-type DiffSectionVisibility = Readonly<{
-  totalCount: number;
-  visibleCount: number;
-  truncated: boolean;
-}>;
-
-type ReviewDiffDisplayData = Readonly<{
-  isInitialRelease: boolean;
-  baselinePackage: PackageIdentityV1 | null;
-  currentPackage: PackageIdentityV1;
-  packageChanges: readonly AuthorVisibleValueChange[];
-  relationChanges: readonly AuthorVisibleRelationChange[];
-  entryChanges: readonly AuthorVisibleEntryChange[];
-  assetChanges: readonly AuthorVisibleAssetChange[];
-  readmeChange: AuthorVisibleTextChange | null;
-  styleChanges: readonly AuthorVisibleTextChange[];
-  /** Entry changes that are in-place replacements; absent where the diff does not say. */
-  replacements?: readonly AuthorVisibleReplacement[];
-  summary: Readonly<{
-    packageFieldChanges: number;
-    relationChanges: number;
-    entryChanges: number;
-    assetChanges: number;
-    textFileChanges: number;
-  }>;
-  sections: Readonly<{
-    packageChanges: DiffSectionVisibility;
-    relationChanges: DiffSectionVisibility;
-    entryChanges: DiffSectionVisibility;
-    entryFieldChanges: DiffSectionVisibility;
-    valueChanges: DiffSectionVisibility;
-    assetChanges: DiffSectionVisibility;
-    styleChanges: DiffSectionVisibility;
-  }>;
-}>;
-
-type ChangeKind = 'added' | 'removed' | 'changed';
-
-
+// Draft and Review share the bounded diff. Only Review supplies replacement targets.
+type ReviewDiffDisplayData = ReadonlyData<
+  Omit<ReviewSubmissionDiffTransport, 'contentVersion' | 'replacements'>
+  & Partial<Pick<ReviewSubmissionDiffTransport, 'replacements'>>
+>;
+type AuthorVisibleValueChange = ReviewDiffDisplayData['packageChanges'][number];
+type AuthorVisibleScalar = Extract<AuthorVisibleValueChange, { kind: 'added' }>['after'];
+type AuthorVisibleEntryChange = ReviewDiffDisplayData['entryChanges'][number];
+type AuthorVisibleAssetChange = ReviewDiffDisplayData['assetChanges'][number];
+type AuthorVisibleTextChange = ReviewDiffDisplayData['styleChanges'][number];
+type AuthorVisibleReplacement = NonNullable<ReviewDiffDisplayData['replacements']>[number];
+type AuthorVisibleReplacementSide = AuthorVisibleReplacement['before'];
+type DiffSectionVisibility = ReviewDiffDisplayData['sections']['entryChanges'];
+type ChangeKind = AuthorVisibleValueChange['kind'];
 
 const KIND_GLYPH: Readonly<Record<ChangeKind, string>> = {
   added: '+',

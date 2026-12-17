@@ -1,8 +1,8 @@
+import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { publicationFailureCodec } from '@daoyuan/publication/domain/shared';
 import { reviewDecisionDetailsCodec } from '@daoyuan/review/domain';
-import { sha256CanonicalJson } from '@daoyuan/validation/server/canonical';
 
 import { verifyEditorLineage, type EditorLineageRow } from './editor-lineage';
 
@@ -74,7 +74,7 @@ function decided(outcome: 'approved' | 'rejected', details: unknown): EditorLine
     decisionId: ids.decision,
     decisionOutcome: outcome,
     decisionDetailsEnvelope: details,
-    decisionDetailsHash: sha256CanonicalJson(details).sha256,
+    decisionDetailsHash: canonicalJsonSha256(details),
     decidedAt: new Date('2026-08-20T00:00:00Z'),
   };
 }
@@ -100,7 +100,7 @@ function published(
     attemptId: ids.attempt,
     attemptStatus: attempt.status,
     attemptFailureEnvelope: failed ? failure : null,
-    attemptFailureHash: failed ? attempt.failureHash ?? sha256CanonicalJson(failure).sha256 : null,
+    attemptFailureHash: failed ? attempt.failureHash ?? canonicalJsonSha256(failure) : null,
   };
 }
 
@@ -172,7 +172,7 @@ describe('editor lineage verification', () => {
       workflowStatus: 'rejected',
       decisionOutcome: 'rejected',
       decisionDetailsEnvelope: rejection,
-      decisionDetailsHash: sha256CanonicalJson(rejection).sha256,
+      decisionDetailsHash: canonicalJsonSha256(rejection),
     })).toThrow(expect.objectContaining({ code: 'AUTHORING_READ_MODEL_INTEGRITY_FAILED' }));
   });
 });

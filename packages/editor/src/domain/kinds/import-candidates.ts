@@ -58,7 +58,4 @@ export function editorImportCandidateSchemaAt<V extends WorkshopEntryContentVers
   return z.discriminatedUnion('type', options as [ImportCandidateAt<V>, ...ImportCandidateAt<V>[]]);
 }
 
-export type EditorImportCandidate =
-  | z.infer<typeof worldbookImportCandidateSchemaV1>
-  | z.infer<typeof regexImportCandidateSchemaV1>
-  | z.infer<typeof scriptImportCandidateSchemaV1>;
+export type EditorImportCandidate = z.output<ImportCandidates[keyof ImportCandidates]>;

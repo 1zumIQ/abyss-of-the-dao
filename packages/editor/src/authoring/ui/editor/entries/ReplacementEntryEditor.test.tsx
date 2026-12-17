@@ -173,6 +173,21 @@ describe('a replacement in the entry editor', () => {
     expect(screen.getByText(t('replacemententry.changes', { value1: 0 }))).toBeInTheDocument();
   });
 
+  it('keeps the form closed and offers a retry when the same version returned a different target', async () => {
+    api.getReplacementOriginal.mockImplementation(async (_target: unknown, ownerVersion: string) => ({
+      ...original(ownerVersion),
+      target: { ...target, entryId: 'daoyuan.character.another' },
+    }));
+    renderReplacement();
+    await clock.advance(1_000);
+    const retry = await screen.findByRole('button', { name: t('replacemententry.retry') });
+    expect(screen.queryByRole('textbox', { name: t('entryeditor.characterName') })).toBeNull();
+    api.getReplacementOriginal.mockImplementation(async (_target: unknown, ownerVersion: string) => original(ownerVersion));
+    await userEvent.setup().click(retry);
+    await settled();
+    expect(screen.getByRole('textbox', { name: t('entryeditor.characterName') })).toHaveValue('白雪');
+  });
+
   it('keeps the form mounted while clearing an order and saves the completed number', async () => {
     const user = userEvent.setup();
     renderReplacement();

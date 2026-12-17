@@ -1,3 +1,4 @@
+import { formatJsonPointer } from '@daoyuan/schema/json-pointer';
 import { z } from 'zod';
 import { isWellFormedUnicode } from '@daoyuan/schema/text';
 import { runRulesetSync } from '@daoyuan/rule-engine/engine';
@@ -254,14 +255,8 @@ type LocatedCandidate = Readonly<{
   candidate: TavernJsonImportEntryCandidateV2;
 }>;
 
-function pointerSegment(value: string | number): string {
-  return String(workshopJsonDiagnosticPathSegment(value))
-    .replaceAll('~', '~0')
-    .replaceAll('/', '~1');
-}
-
 function pointer(path: string, ...segments: readonly (string | number)[]): string {
-  return `${path}${segments.map((segment) => `/${pointerSegment(segment)}`).join('')}`;
+  return path + formatJsonPointer(segments.map(workshopJsonDiagnosticPathSegment));
 }
 
 function issue(
