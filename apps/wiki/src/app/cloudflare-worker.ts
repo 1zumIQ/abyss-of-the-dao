@@ -1,3 +1,4 @@
+import { ResponseStoreRetentionWorkflow as Retention } from '@daoyuan/cache/response-store-retention';
 import { WorkerEntrypoint } from 'cloudflare:workers';
 import * as Data from 'effect/Data';
 import handler from 'vinext/server/fetch-handler';
@@ -23,6 +24,7 @@ import {
   wikiDurableObject,
   wikiEntrypoint,
   wikiWorkerHandler,
+  wikiWorkflow,
 } from '@/platform/providers/cloudflare/entry';
 import { wikiCloudflareSentryOptions } from '#wiki/provider/observability';
 import {
@@ -247,3 +249,5 @@ const wikiCloudflareHandler = {
 export default wikiWorkerHandler(wikiCloudflareSentryOptions, wikiCloudflareHandler, {
   scheduled: () => ({ operation: 'weekly_applause_revalidation' }),
 });
+
+export const ResponseStoreRetentionWorkflow = wikiWorkflow(wikiCloudflareSentryOptions, Retention, 'retire_response_store');

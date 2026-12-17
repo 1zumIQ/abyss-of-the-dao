@@ -8,6 +8,7 @@ vi.mock('cloudflare:workers', async (importOriginal) => ({
   DurableObject: class {
     constructor(readonly ctx: unknown, readonly env: unknown) {}
   },
+  WorkflowEntrypoint: class {},
   WorkerEntrypoint: class {
     constructor(readonly ctx: unknown, readonly env: unknown) {}
   },
@@ -25,6 +26,7 @@ it('exports every entry through the wrapper of its kind, which applies Sentry', 
   // A new export fails here until it goes through `platform/providers/cloudflare/entry`.
   expect(entries).toEqual({
     default: 'worker',
+    ResponseStoreRetentionWorkflow: 'workflow',
     WikiCatalogPointer: 'durable_object',
     WikiImageBinding: 'entrypoint',
     WikiCatalogPointerBinding: 'entrypoint',

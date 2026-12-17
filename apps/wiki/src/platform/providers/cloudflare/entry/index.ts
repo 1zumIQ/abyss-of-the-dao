@@ -9,6 +9,7 @@ import {
   markObservedEntry,
   observeObjectClass,
   observeWorkerHandler,
+  observeWorkflowClass,
   type EntryObservation,
   type ObservedObjectOptions,
   type WorkerHandlerShape,
@@ -119,4 +120,14 @@ export function wikiEntrypoint<Base extends EntryClass>(
     observed as never,
   ) as unknown as Base;
   return markObservedEntry(instrumented, { kind: 'entrypoint', name: EntrypointClass.name, sentry: true });
+}
+
+export function wikiWorkflow<Base extends abstract new (...args: never[]) => { run(event: never, step: never): Promise<unknown> }>(
+  sentryOptions: SentryOptions,
+  WorkflowClass: Base,
+  operation: string,
+): Base {
+  const observed = observeWorkflowClass(WorkflowClass, { operation, observation: wikiObservation });
+  const instrumented = Sentry.instrumentWorkflowWithSentry(sentryOptions, observed as never) as unknown as Base;
+  return markObservedEntry(instrumented, { kind: 'workflow', name: WorkflowClass.name, sentry: true });
 }

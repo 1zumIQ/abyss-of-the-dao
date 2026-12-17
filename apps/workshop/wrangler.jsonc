@@ -118,6 +118,11 @@
   "dev": { "enable_containers": false },
   "workflows": [
     {
+      "binding": "RESPONSE_STORE_RETENTION",
+      "name": "daoyuan-workshop-local-response-store-retention",
+      "class_name": "ResponseStoreRetentionWorkflow"
+    },
+    {
       "binding": "WORKSHOP_VALIDATION_WORKFLOW",
       "name": "daoyuan-workshop-local-validation",
       "class_name": "WorkshopValidationWorkflow"
@@ -315,6 +320,12 @@
         }
       ],
       "workflows": [
+        {
+          "binding": "RESPONSE_STORE_RETENTION",
+          "name": "daoyuan-workshop-response-store-retention",
+          "class_name": "ResponseStoreRetentionWorkflow",
+          "schedules": ["57 4 * * *"]
+        },
         {
           "binding": "WORKSHOP_VALIDATION_WORKFLOW",
           "name": "daoyuan-workshop-validation",
@@ -523,6 +534,12 @@
         }
       ],
       "workflows": [
+        {
+          "binding": "RESPONSE_STORE_RETENTION",
+          "name": "daoyuan-workshop-preview-response-store-retention",
+          "class_name": "ResponseStoreRetentionWorkflow",
+          "schedules": ["57 4 * * *"]
+        },
         {
           "binding": "WORKSHOP_VALIDATION_WORKFLOW",
           "name": "daoyuan-workshop-preview-validation",

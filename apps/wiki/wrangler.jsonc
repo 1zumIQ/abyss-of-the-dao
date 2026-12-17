@@ -72,6 +72,14 @@
     { "name": "SHARE_IMAGE_RATE_LIMITER", "namespace_id": "11004", "simple": { "limit": 60, "period": 10 } },
     { "name": "SHARE_CREATE_RATE_LIMITER", "namespace_id": "11005", "simple": { "limit": 20, "period": 60 } }
   ],
+  "workflows": [
+    {
+      "binding": "RESPONSE_STORE_RETENTION",
+      "name": "daoyuan-wiki-response-store-retention",
+      "class_name": "ResponseStoreRetentionWorkflow",
+      "schedules": ["47 4 * * *"]
+    }
+  ],
   "triggers": {
     "crons": ["1 16 * * 1"]
   },
@@ -128,6 +136,14 @@
           { "name": "WIKI_CATALOG_POINTER", "class_name": "WikiCatalogPointer" }
         ]
       },
+      "workflows": [
+        {
+          "binding": "RESPONSE_STORE_RETENTION",
+          "name": "daoyuan-wiki-preview-response-store-retention",
+          "class_name": "ResponseStoreRetentionWorkflow",
+          "schedules": ["47 4 * * *"]
+        }
+      ],
       "triggers": {
         "crons": ["1 16 * * 1"]
       }
