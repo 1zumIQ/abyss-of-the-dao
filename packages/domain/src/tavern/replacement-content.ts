@@ -1,7 +1,7 @@
 import { DAOYUAN_CORE_ID } from '@daoyuan/content/workshop-identity';
 import { isWorkshopCharacterPoolSlotBody, WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from './character-regex-contract';
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
-import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
+import { encodeCanonicalJsonBytes } from '@daoyuan/schema/canonical-json';
 
 /**
  * Domain separation of the expected-content hash a plan names for each
@@ -10,7 +10,12 @@ import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 export const WORKSHOP_TAVERN_REPLACEMENT_CONTENT_HASH_DOMAIN =
   'daoyuan.workshop.tavern.replacement-content.v1' as const;
 
-const UTF8_ENCODER = new TextEncoder();
+type ExpectedContent = Readonly<{
+  target: Readonly<{ packageId: string; entryId: string }>;
+  kind: string;
+  /** The merged published Entry Content, or the owner's original when no provider remains. */
+  content: unknown;
+}>;
 
 /**
  * The SHA-256 a plan V3 names as `contentSha256` for one replacement target:
@@ -20,18 +25,19 @@ const UTF8_ENCODER = new TextEncoder();
  * write, so both sides must hash through this one function. It returns the
  * platform digest's Promise; Effect callers enter it through `Effect.promise`.
  */
-export function workshopReplacementContentSha256(expected: Readonly<{
-  target: Readonly<{ packageId: string; entryId: string }>;
-  kind: string;
-  /** The merged published Entry Content, or the owner's original when no provider remains. */
-  content: unknown;
-}>): Promise<string> {
-  return digestSha256Hex(UTF8_ENCODER.encode(canonicalizeJson({
+export function workshopReplacementContentSha256(expected: ExpectedContent): Promise<string> {
+  return startWorkshopReplacementDigest(expected).sha256;
+}
+
+/** The preview queue accounts for the exact input to the digest already in flight. */
+export function startWorkshopReplacementDigest(expected: ExpectedContent) {
+  const bytes = encodeCanonicalJsonBytes({
     domain: WORKSHOP_TAVERN_REPLACEMENT_CONTENT_HASH_DOMAIN,
     target: { packageId: expected.target.packageId, entryId: expected.target.entryId },
     kind: expected.kind,
     content: expected.content,
-  })));
+  });
+  return { byteLength: bytes.byteLength, sha256: digestSha256Hex(bytes) };
 }
 
 /** Preview and preflight check the selected DLC against the same pinned card and merged slots. */

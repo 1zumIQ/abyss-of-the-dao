@@ -1,10 +1,10 @@
 import { formatJsonPointer, parseJsonPointer, readJsonPath, type JsonSlot } from '@daoyuan/schema/json-pointer';
-import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
+import { sameParsedJson } from '@daoyuan/schema/canonical-json';
 // The default import is the one both the CommonJS and ESM builds provide to
 // Node's native loader; their named exports are not statically detectable.
-import jsonPatch, { type Operation } from 'fast-json-patch';
+import jsonPatch from 'fast-json-patch';
 
-const { applyPatch, deepClone, JsonPatchError } = jsonPatch;
+const { applyPatch, JsonPatchError } = jsonPatch;
 type JsonPatchError = InstanceType<typeof JsonPatchError>;
 import type { z } from 'zod';
 
@@ -13,6 +13,22 @@ import {
   type WorkshopEntryPatchOperation,
 } from './contracts';
 
+/**
+ * Copy each JSON container independently, including repeated references.
+ * Patch operations mutate their input and may edit an earlier inserted value.
+ * Sharing immutable strings avoids serializing a large body once per provider.
+ */
+export function copyPatchJson(value: WorkshopEntryPatchJson): WorkshopEntryPatchJson {
+  if (value === null || typeof value !== 'object') return value;
+  if (Array.isArray(value)) return value.map(copyPatchJson);
+  const copy = { ...value };
+  for (const key of Object.keys(copy)) {
+    const child = copy[key]!;
+    if (child !== null && typeof child === 'object') copy[key] = copyPatchJson(child);
+  }
+  return copy;
+}
+
 /** Whether two slots hold the same JSON value, or are both absent. */
 export function workshopEntryPatchSlotsEqual(
   left: JsonSlot,
@@ -20,7 +36,7 @@ export function workshopEntryPatchSlotsEqual(
 ): boolean {
   if (left === right) return true;
   if (left === null || right === null || typeof left !== 'object' || typeof right !== 'object') return false;
-  return canonicalJsonEquals(left, right);
+  return sameParsedJson(left, right);
 }
 
 export type WorkshopEntryPatchIssue = Readonly<{
@@ -110,8 +126,10 @@ export function evaluateWorkshopEntryPatch<Schema extends Pick<z.ZodType, 'safeP
   let content: WorkshopEntryPatchJson;
   try {
     content = applyPatch(
-      deepClone(input.original) as WorkshopEntryPatchJson,
-      deepClone(input.patch) as Operation[],
+      copyPatchJson(input.original),
+      input.patch.map(operation => 'value' in operation
+        ? { ...operation, value: copyPatchJson(operation.value) }
+        : operation),
       true,
       true,
       true,

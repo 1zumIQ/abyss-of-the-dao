@@ -111,6 +111,7 @@ describe('evaluating one patch', () => {
       { op: 'add', path: '/images/-', value: image('Winter') },
       { op: 'copy', from: '/images/1/theme', path: '/worldbook/keys/-' },
       { op: 'test', path: '/worldbook/keys/1', value: 'Winter' },
+      { op: 'replace', path: '/images/1/tags/0', value: 'snow' },
     ];
     const frozenPatch = structuredClone(patch);
     const result = evaluateWorkshopEntryPatch({
@@ -118,7 +119,7 @@ describe('evaluating one patch', () => {
     });
     expect(result).toMatchObject({
       ok: true,
-      content: { images: [image('Spring'), image('Winter')], worldbook: { keys: ['Lin', 'Winter'] } },
+      content: { images: [image('Spring'), { ...image('Winter'), tags: ['snow'] }], worldbook: { keys: ['Lin', 'Winter'] } },
     });
     expect(original).toEqual(character());
     expect(patch).toEqual(frozenPatch);
