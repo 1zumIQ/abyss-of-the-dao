@@ -33,7 +33,7 @@ function inventory(env: Env, input: z.infer<typeof reader>) {
   const read = promiseFunction(Effect.fn('cache.read-metadata')(function* (path: string) {
     const response = yield* portStep(() => fetch('https://api.cloudflare.com/client/v4/accounts/' + account + path, {
       headers: { Authorization: 'Bearer ' + token },
-      redirect: 'error',
+      redirect: 'manual',
     }));
     if (!response.ok) throw new Error('Worker metadata unavailable (' + response.status + ')');
     return envelope.parse(yield* portStep(() => response.json()));
