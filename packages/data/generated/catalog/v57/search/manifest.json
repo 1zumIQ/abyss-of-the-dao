@@ -1,0 +1,54 @@
+{
+  "data": {
+    "format": {
+      "documentSchemaVersion": 2,
+      "engineVersion": "3.1.18",
+      "oramaSchemaFingerprint": "orama-schema:v2:id,title,aliases[],keywords[],content,pinyin[],pinyinInitials:sort=disabled",
+      "persistenceFormatVersion": 2,
+      "rankingFingerprint": "catalog-ranking:v3:exact,important,pinyin,content,initials:boost=3,2,1:threshold=0:unique-query-tokens:text-exact:pinyin-prefix:legacy-union:bm25",
+      "tokenizerFingerprint": "orama-tokenizer:v1:mandarin@3.1.18:content-stopwords@3.1.18:important-preserved:pinyin-pro@3.28.2:dictionary=sha256:2edf62e6868cdfa22fef9e5b235ac5a7c24d686391b4019948678797e844b28f"
+    },
+    "generatedAt": "2026-12-17T08:40:54.000Z",
+    "scopes": {
+      "characters": {
+        "artifacts": {
+          "legacy": {
+            "sha256": "sha256:adbaddd4dcdb60c3dea866153c3cb02c1defa5d1c4b23721839ecf484ebf1261"
+          },
+          "orama": {
+            "sha256": "sha256:5b07ce46c7cfdf440e39132ef80847c139147217db62f7a5acc2e2a5ff416be7"
+          }
+        },
+        "documentCount": 197,
+        "documentSetHash": "sha256:2f87c51f19f0d767c6ea39c1bc45b31afbbf16661d7b36269d09f630825cfa75"
+      },
+      "fortunes": {
+        "artifacts": {
+          "legacy": {
+            "sha256": "sha256:26f45b22c08c6da13da49e72b6dfb20c20c17b314d7382db3d22c5805fe1a444"
+          },
+          "orama": {
+            "sha256": "sha256:78b03fbe0c81a358b15b80742fa7dff2b322225609ad5ab9adef633650f66bfc"
+          }
+        },
+        "documentCount": 749,
+        "documentSetHash": "sha256:5cec0cd40ef645fdd0c18b7841e40f69d805764d75e5a393f84cdb47420e9648"
+      },
+      "lore": {
+        "artifacts": {
+          "legacy": {
+            "sha256": "sha256:80e8a79b819b14453e0a6bfc47c3b6d8bd8a183479752fa50f5a1273b1f3310c"
+          },
+          "orama": {
+            "sha256": "sha256:fa9a1f2243f5912bacda76b1ea04bf8559d656bbb3096053410c69d96fcfe9a5"
+          }
+        },
+        "documentCount": 153,
+        "documentSetHash": "sha256:a766ba0fce09bad588c2f030467f330b47ffaf0c918ccb6ed90f8c38a9efd78d"
+      }
+    },
+    "searchRevision": "sha256:d1cef4927b5a64e8b3fef54343cfe87b5add31051aa4e907a8c847db761d060b",
+    "sourceVersion": "v57"
+  },
+  "schemaVersion": 1
+}

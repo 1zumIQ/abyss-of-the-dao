@@ -10,4 +10,5 @@ export const datasetIndexLoaders: Record<ConcreteVersionKey, () => Promise<unkno
   v54: () => import('./v54/index.json').then((module) => module.default),
   v55: () => import('./v55/index.json').then((module) => module.default),
   v56: () => import('./v56/index.json').then((module) => module.default),
+  v57: () => import('./v57/index.json').then((module) => module.default),
 };
