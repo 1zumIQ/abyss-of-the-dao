@@ -74,6 +74,30 @@ describe('character query', () => {
     }));
   });
 
+  it('gives names priority over aliases and keeps different permanent IDs out of the same version list', async () => {
+    const source: CatalogSource = {
+      ...generatedCatalogSource,
+      loadDatasetIndex: async (version) => {
+        const index = await generatedCatalogSource.loadDatasetIndex(version);
+        const [first, second] = index.characters;
+        return {
+          ...index,
+          characters: [
+            { ...first!, name: 'First', aliases: ['River'] },
+            ...(version === 'v53' ? [{ ...second!, name: 'River', aliases: ['Stream'] }] : []),
+          ],
+        };
+      },
+    };
+    const reader = createCatalogReader({ source, assetOrigin: () => null, publishedVersions: async () => ['v51', 'v53'] });
+    await expect(reader.getCharacterVersionAvailability('River')).resolves.toEqual({
+      canonicalName: 'River', matchedBy: 'name', versions: ['v53'], aliases: ['Stream'],
+    });
+    const index = await source.loadDatasetIndex('v53');
+    const character = await reader.findDatasetCharacterByName('v53', 'River');
+    expect(character?.id).toBe(index.characters[1]!.id);
+  });
+
   it('enumerates only the versions the deployment publishes', async () => {
     const reader = createCatalogReader({
       source: generatedCatalogSource,

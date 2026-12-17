@@ -6,17 +6,18 @@ import * as Fiber from 'effect/Fiber';
 import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 import type { VersionKey } from '@daoyuan/content/versioning';
-import type { DatasetIndex } from '@daoyuan/data/artifacts';
+import { resolveCharacterAvailability } from './character-availability';
 import {
   findCharacterByName,
   loadCharacterDataset,
   loadCharacterTermSummary,
   type CatalogSource,
 } from '@daoyuan/data/server/catalog';
-import type {
-  CharacterData,
-  CharacterLinkEntry,
-  CharacterNavigationEntry,
+import {
+  characterNavigationEntry,
+  type CharacterData,
+  type CharacterLinkEntry,
+  type CharacterNavigationEntry,
 } from '@daoyuan/content/character/domain';
 import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import { decodeCharacterRouteName } from '@daoyuan/content/character/routes';
@@ -29,66 +30,10 @@ export type CharacterRouteResolution = {
   matchedBy: 'name' | 'alias';
 };
 
-export type CharacterVersionAvailability = {
-  canonicalName: string;
-  matchedBy: 'name' | 'alias';
-  versions: VersionKey[];
-  /** The aliases of the latest version that has the character. */
-  aliases: string[];
-};
-
 export type CharacterRouteContext = CharacterRouteResolution & {
   versionsWithCharacter: VersionKey[];
   charactersForNavigation: CharacterNavigationEntry[];
 };
-
-function toNavigationEntry(entry: CharacterNavigationEntry): CharacterNavigationEntry {
-  return {
-    id: entry.id,
-    name: entry.name,
-    aliases: [...entry.aliases],
-  };
-}
-
-/** The published versions whose index lists the name, and the name's canonical form. */
-function availabilityOfName(
-  indexes: ReadonlyArray<{ version: VersionKey; index: DatasetIndex }>,
-  nameValue: string,
-): CharacterVersionAvailability | null {
-  const decodedName = decodeCharacterRouteName(nameValue).trim();
-  if (!decodedName) return null;
-
-  const matches: Array<{
-    version: VersionKey;
-    canonicalName: string;
-    matchedBy: 'name' | 'alias';
-    aliases: readonly string[];
-  }> = [];
-
-  for (const { version, index } of indexes) {
-    const entry = index.characters.find((item) => (
-      item.name === decodedName || item.aliases.includes(decodedName)
-    ));
-    if (!entry) continue;
-    matches.push({
-      version,
-      canonicalName: entry.name,
-      matchedBy: entry.name === decodedName ? 'name' : 'alias',
-      // As the version routes them: an alias that names another character is not this one's.
-      aliases: entry.aliases.filter((alias) => !index.characters.some((item) => item.name === alias)),
-    });
-  }
-
-  if (matches.length === 0) return null;
-
-  const canonicalMatch = matches.find((item) => item.matchedBy === 'name') ?? matches[0];
-  return {
-    canonicalName: canonicalMatch.canonicalName,
-    matchedBy: canonicalMatch.matchedBy,
-    versions: matches.map((item) => item.version),
-    aliases: [...new Set(matches.at(-1)?.aliases ?? [])].sort(),
-  };
-}
 
 /** Character reads that project catalog images through the deployment's asset origin. */
 export function createCharacterReads(
@@ -122,7 +67,7 @@ export function createCharacterReads(
   ) {
     const version = requireWikiCatalogVersion(versionValue);
     const index = yield* portStep(() => source.loadDatasetIndex(version));
-    return index.characters.map(toNavigationEntry);
+    return index.characters.map(characterNavigationEntry);
   });
 
   const resolveCharacterRouteName = Effect.fn('wiki.character-reads.resolve-route-name')(function* (
@@ -146,10 +91,11 @@ export function createCharacterReads(
   /** Every published version's index, oldest first, read together. */
   const loadPublishedIndexes = Effect.fn('wiki.character-reads.published-indexes')(function* () {
     const versions = yield* portStep(() => publishedVersions());
-    return yield* Effect.forEach(versions, (version) => Effect.map(
+    const pairs = yield* Effect.forEach(versions, (version) => Effect.map(
       portStep(() => source.loadDatasetIndex(version)),
-      (index) => ({ version, index }),
+      (index) => [version, index] as const,
     ), { concurrency: 'unbounded' });
+    return new Map(pairs);
   });
 
   const getCharacterRouteContext = Effect.fn('wiki.character-reads.route-context')(function* (
@@ -169,7 +115,7 @@ export function createCharacterReads(
       Fiber.join(indexesLoading),
       Fiber.join(navigationLoading),
     ]);
-    const availability = availabilityOfName(indexes, resolution.canonicalName);
+    const availability = resolveCharacterAvailability(indexes, resolution.canonicalName, resolution.character.id);
     if (!availability) return null;
 
     return {
@@ -182,14 +128,14 @@ export function createCharacterReads(
   const getCharacterVersionAvailability = Effect.fn('wiki.character-reads.version-availability')(function* (
     nameValue: string,
   ) {
-    if (!decodeCharacterRouteName(nameValue).trim()) return null;
-    return availabilityOfName(yield* loadPublishedIndexes(), nameValue);
+    const name = decodeCharacterRouteName(nameValue).trim();
+    return name ? resolveCharacterAvailability(yield* loadPublishedIndexes(), name) : null;
   });
 
   const getAllKnownCharacterLinks = Effect.fn('wiki.character-reads.known-character-links')(function* () {
     const byName = new Map<string, Set<string>>();
 
-    for (const { index } of yield* loadPublishedIndexes()) {
+    for (const index of (yield* loadPublishedIndexes()).values()) {
       for (const character of index.characters) {
         const aliases = byName.get(character.name) ?? new Set<string>();
         for (const alias of character.aliases) {

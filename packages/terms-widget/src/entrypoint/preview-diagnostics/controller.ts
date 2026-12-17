@@ -1,4 +1,4 @@
-import { decodeTermIndexJson } from '@daoyuan/content/terms/index';
+import { termIndexCodec } from '@daoyuan/content/terms/index';
 import {
   createHostOperationScope,
   readHostFailure,
@@ -254,7 +254,7 @@ async function probeTermIndex({
     if (!response.ok) {
       throw new Error(`HTTP ${response.status}`);
     }
-    const decoded = decodeTermIndexJson(response.text);
+    const decoded = termIndexCodec.decodeJson(response.text);
     if (!isAdmissibleDeclaredOrigin(decoded.data.appOrigin)) {
       throw new Error('The term index declared an untrusted appOrigin.');
     }

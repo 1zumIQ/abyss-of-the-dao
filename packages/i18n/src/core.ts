@@ -17,6 +17,11 @@ export function parseLocale(value: unknown): Locale | null {
   return parsed.success ? parsed.data : null;
 }
 
+/** A language tag can include a script or region. Route and cookie values stay exact. */
+export function localeFromLanguageTag(tag: string | undefined): Locale | null {
+  return parseLocale(tag?.split('-')[0]?.toLowerCase());
+}
+
 /** English owns the message keys; each supported translation supplies all of them. */
 export function defineMessages<const English extends Readonly<Record<string, string>>>(
   messages: Readonly<{
