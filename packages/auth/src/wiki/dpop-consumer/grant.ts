@@ -5,22 +5,16 @@ import {
   type BoundDpopAttemptEnvelope,
   DPOP_GRANT_TYPE,
 } from '@daoyuan/auth/contracts';
-import { createDpopGrantClaims, deriveDpopGrantKey } from '@daoyuan/auth/server/dpop-consumer';
+import { createDpopGrantClaims, deriveDpopGrantKey, type DpopTokenKeyConfig } from '@daoyuan/auth/server/dpop-consumer';
 import { SignJWT } from 'jose';
-import type { AuthEnvironment } from '@daoyuan/auth/session/config';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { DPOP_PERSISTENT_CONSUMER_POLICY_IDS } from './consumer-registry';
 
-type DpopGrantConfig = Readonly<{
-  environment: AuthEnvironment;
-  sessionSecret: Uint8Array;
-}>;
-
 export const mintDpopConsumerGrant = Effect.fn('auth.mint-dpop-consumer-grant')(function* (
   attemptValue: BoundDpopAttemptEnvelope,
   subject: string,
-  config: DpopGrantConfig,
+  config: DpopTokenKeyConfig,
   now: Date = new Date(),
 ): Effect.fn.Return<string, unknown> {
   const attempt = boundDpopAttemptCodec.decode(attemptValue);

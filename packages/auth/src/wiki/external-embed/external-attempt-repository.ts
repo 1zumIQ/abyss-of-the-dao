@@ -1,20 +1,25 @@
 import 'server-only';
 
-import type { DaoyuanWikiLegalVersion } from '@daoyuan/auth/contracts';
+import { z } from 'zod';
+import { daoyuanWikiLegalVersionSchema, type DaoyuanWikiLegalVersion } from '@daoyuan/auth/contracts';
 
-export type ExternalEmbedAttemptCompletion =
-  | { ok: true; sessionToken: string }
-  | { ok: false; error: 'cancelled' | 'failed' };
+export const secretDigestSchema = z.string().regex(/^[a-f0-9]{64}$/u);
+export const completionSchema = z.discriminatedUnion('ok', [
+  z.strictObject({ ok: z.literal(true), sessionToken: z.string().min(1).max(4_096) }),
+  z.strictObject({ ok: z.literal(false), error: z.enum(['cancelled', 'failed']) }),
+]);
+const fields = {
+  secretDigest: secretDigestSchema,
+  legalVersion: daoyuanWikiLegalVersionSchema,
+};
+export const externalEmbedAttemptStateSchema = z.discriminatedUnion('status', [
+  z.strictObject({ status: z.literal('created'), ...fields }),
+  z.strictObject({ status: z.literal('started'), ...fields }),
+  z.strictObject({ status: z.literal('completed'), ...fields, result: completionSchema }),
+]);
 
-export type ExternalEmbedAttemptState =
-  | { status: 'created'; secretDigest: string; legalVersion: DaoyuanWikiLegalVersion }
-  | { status: 'started'; secretDigest: string; legalVersion: DaoyuanWikiLegalVersion }
-  | {
-      status: 'completed';
-      secretDigest: string;
-      legalVersion: DaoyuanWikiLegalVersion;
-      result: ExternalEmbedAttemptCompletion;
-    };
+export type ExternalEmbedAttemptCompletion = z.output<typeof completionSchema>;
+export type ExternalEmbedAttemptState = z.output<typeof externalEmbedAttemptStateSchema>;
 
 export interface ExternalEmbedAttemptRepository {
   create(

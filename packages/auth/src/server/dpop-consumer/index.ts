@@ -32,7 +32,6 @@ export {
   deriveDpopAccessTokenKey,
   deriveDpopGrantKey,
   dpopAccessTokenClaimsSchema,
-  dpopGrantClaimsSchema,
   dpopTokenIssuer,
   verifyDpopAccessToken,
   verifyDpopGrant,
