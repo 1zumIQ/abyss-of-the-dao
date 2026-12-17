@@ -352,6 +352,7 @@
     "packages/schema/src/canonical-json.ts",
     "packages/schema/src/deep-freeze.ts",
     "packages/schema/src/discord-avatar.ts",
+    "packages/schema/src/json-pointer.ts",
     "packages/schema/src/text.ts",
     "packages/schema/src/versioned-envelope.ts",
     "packages/tavern-runtime/src/entrypoint/bootstrap-error.ts",

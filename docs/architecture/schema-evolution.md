@@ -277,7 +277,10 @@ durable state read after a rollback) registers shipped versions on its codec
 (`createVersionedEnvelopeCodec({ downlevel: [{ schemaVersion, envelopeSchema,
 lower }] })`). `encode`/`encodeJson` emit the lowest registered version whose pure
 `lower(data)` validates and decodes back through the lineage's own reader
-deep-equal to the value; otherwise the next, and current always represents.
+deep-equal to the value. For JSON output, an object member whose value is
+`undefined` is absent. Object transport and `encodeAt` distinguish that member
+from an absent one. Array positions and typed bytes stay exact. If no older
+version qualifies, the writer emits the current version.
 `encodeAt(version, data)` encodes exactly, and `lowerDownlevelExactly` /
 `lowestRepresentableDownlevel` serve wires that are not Envelopes. No content
 predicate chooses a version. Hashed or signed bytes carry their version and sealed

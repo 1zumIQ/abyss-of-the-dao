@@ -61,6 +61,18 @@ export const normalizedTextSchema = wellFormedUnicodeTextSchema
     message: 'Text must use LF line endings',
   });
 
+/** Require the exact UTC spelling emitted by Date.toISOString, including milliseconds. */
+export function parseCanonicalIsoTimestamp(value: unknown): number | null {
+  if (typeof value !== 'string') return null;
+  const timestamp = Date.parse(value);
+  return Number.isFinite(timestamp) && new Date(timestamp).toISOString() === value ? timestamp : null;
+}
+
+export const canonicalIsoTimestampSchema = z.string().refine(
+  (value) => parseCanonicalIsoTimestamp(value) !== null,
+  { message: 'Expected a canonical ISO timestamp' },
+);
+
 /** Canonical identity of one Workflow instance run, as its provider reports it. */
 export const workflowRunIdSchema = normalizedTextSchema
   .min(1)
