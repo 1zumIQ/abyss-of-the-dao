@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
 import { parse as parseVueSfc } from '@vue/compiler-sfc';
-import { createProjectModuleResolver } from '@daoyuan/build-analysis/module-resolver';
+import { createProjectModuleResolver, scriptExtensions } from '@daoyuan/build-analysis/module-resolver';
 
 export type ImportEdge = {
   from: string;
@@ -32,17 +32,7 @@ export type BuildImportGraphOptions = {
   sourceRoots?: readonly string[];
 };
 
-const sourceExtensions = new Set([
-  '.ts',
-  '.tsx',
-  '.mts',
-  '.cts',
-  '.js',
-  '.jsx',
-  '.mjs',
-  '.cjs',
-  '.vue',
-]);
+const sourceExtensions = new Set<string>([...scriptExtensions, '.vue']);
 
 const moduleResourceExtensions = new Set([
   '.css',
@@ -223,7 +213,16 @@ function collectScriptFacts(sourceFile: ts.SourceFile) {
   }
 
   const visit = (node: ts.Node): void => {
-    if (
+    if (ts.isNewExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'Worker') {
+      // Vite emits this URL as a separate module entry. An ordinary asset URL is not a module edge.
+      const url = node.arguments?.[0];
+      if (url && ts.isNewExpression(url) && ts.isIdentifier(url.expression) && url.expression.text === 'URL') {
+        const [specifier, base] = url.arguments ?? [];
+        if (specifier && ts.isStringLiteralLike(specifier) && base?.getText(sourceFile) === 'import.meta.url') {
+          add(specifier, false, true);
+        }
+      }
+    } else if (
       ts.isCallExpression(node)
       && node.arguments.length === 1
       && ts.isStringLiteralLike(node.arguments[0])
