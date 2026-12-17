@@ -167,12 +167,13 @@ function hasOwnReply(message: OpeningMessage, pending: OpeningTwoPending): boole
 /**
  * Whether the server copy shows this two-message attempt's verified completion.
  * The final save writes the completion beside the setup receipt, after the reply
- * has MVU variables; a save that kept the completion but lost either still needs
- * confirmation. Later play can delete the reply or rewrite its text and marker.
+ * is owned and processed by MVU; a save that kept the completion but lost any
+ * of them still needs confirmation. Only later play, which adds messages, may
+ * delete the reply or rewrite its text and marker.
  */
-function hasVerifiedTwoCompletion(server: Pick<OpeningCapture, 'message' | 'reply'>, pending: OpeningTwoPending): boolean {
+function hasVerifiedTwoCompletion(server: Pick<OpeningCapture, 'message' | 'reply' | 'messageCount'>, pending: OpeningTwoPending): boolean {
   return hasOwnCompletion(server.message, pending) && hasOwnSetup(server.message, pending)
-    && !(server.reply && hasOwnReply(server.reply, pending) && !readMvuReplyEvidence(server.reply).variables);
+    && (server.messageCount > 2 || (server.reply !== null && hasParsedReply(server.reply, pending)));
 }
 
 function hasParsedReply(message: OpeningMessage, pending: OpeningTwoPending): boolean {
