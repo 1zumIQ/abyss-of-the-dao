@@ -2,6 +2,7 @@ import 'server-only';
 
 import { inArray, sql, type SQL } from 'drizzle-orm';
 import { z } from 'zod';
+import { truncateCodePoints } from '@daoyuan/schema/text';
 
 import {
   authoringDraftDataSchema,
@@ -17,7 +18,6 @@ import {
 import {
   WORKSHOP_ENTRY_ORDERING_KEYS,
   workshopEntryOrderingKey,
-  workshopReleaseInventoryEntryIds,
 } from '@daoyuan/domain/entry-content/facts';
 import { workshopEntryPatchTargetSchema } from '@daoyuan/domain/entry-patch';
 import {
@@ -210,19 +210,20 @@ function collectionRows(kind: 'entry' | 'style'): SQL {
     from ${slices} where ${slices.draftId} = ${drafts.draftId} and ${slices.kind} = ${kind}`;
 }
 
+/** The collection leaves SQL immediately. Build its JSON once without materializing an intermediate JSONB tree. */
 function collectionProjection(kind: 'entry' | 'style'): SQL {
   const basePath = kind === 'entry' ? '{data,entries}' : '{data,styles}';
   // An entry of a version without operations is an addition.
   const value = kind === 'entry'
     ? sql`case when item_value ->> 'operation' = 'replace'
-      then jsonb_build_object('type', item_value -> 'type', 'operation', 'replace', 'target', item_value -> 'target')
-      else jsonb_build_object('type', item_value -> 'type', 'operation', 'add',
+      then json_build_object('type', item_value -> 'type', 'operation', 'replace', 'target', item_value -> 'target')
+      else json_build_object('type', item_value -> 'type', 'operation', 'add',
         'localId', ${entrySummaryValue(({ localIdPath }) => localIdPath)},
         'label', ${entrySummaryValue(({ labelPath }) => labelPath)}) end`
-    : sql`jsonb_build_object('type', jsonb_typeof(item_value), 'byteLength', case when jsonb_typeof(item_value) = 'string' then octet_length(item_value #>> '{}') end)`;
-  return sql`jsonb_build_object('baseType', jsonb_typeof(${drafts.contentEnvelope} #> ${basePath}),
-    'items', (select coalesce(jsonb_agg(jsonb_build_object('itemKey', item_key, 'present', present,
-      'sliceVersion', slice_version, 'sliceRevision', slice_revision, 'value', ${value})), '[]'::jsonb)
+    : sql`json_build_object('type', jsonb_typeof(item_value), 'byteLength', case when jsonb_typeof(item_value) = 'string' then octet_length(item_value #>> '{}') end)`;
+  return sql`json_build_object('baseType', jsonb_typeof(${drafts.contentEnvelope} #> ${basePath}),
+    'items', (select coalesce(json_agg(json_build_object('itemKey', item_key, 'present', present,
+      'sliceVersion', slice_version, 'sliceRevision', slice_revision, 'value', ${value})), '[]'::json)
       from (${collectionRows(kind)}) as current_item))`;
 }
 
@@ -334,7 +335,7 @@ export const readAuthoringDraftProjections = Effect.fn('editor.read-authoring-dr
     draftId: drafts.draftId,
     revision: drafts.revision,
     baseVersion: sql<unknown>`${drafts.contentEnvelope} -> 'schemaVersion'`,
-    content: sql<unknown>`jsonb_build_object(${sql.join(columns, sql`, `)})`,
+    content: sql<unknown>`json_build_object(${sql.join(columns, sql`, `)})`,
   }).from(drafts).where(inArray(drafts.draftId, [...draftIds])));
 
   return new Map(rows.map((row) => {
@@ -364,36 +365,37 @@ export const readAuthoringDraftProjections = Effect.fn('editor.read-authoring-dr
       ordering = normalizeWorkshopEntryOrdering({ ...section.value, openingPresetOrder: [] });
     }
     if (selection.entryList) {
-      const summaries = collectionItems(raw.entryList, row.revision).map((item) => [
-        entryIdSchema.parse(item.itemKey), entrySummarySchema.parse(item.value),
-      ] as const);
-      const additions = new Map(summaries.flatMap(([entryId, entry]) => (
-        entry.operation === 'add' ? [[entryId, entry] as const] : []
-      )));
-      // Replacements have no ordering slot; they follow the ordered entries by binary entry ID.
-      const replacements = summaries
-        .flatMap(([entryId, entry]) => (entry.operation === 'replace' ? [[entryId, entry] as const] : []))
-        .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
-      const order = workshopReleaseInventoryEntryIds(ordering!);
-      requireExactOrder(order, additions);
-      const orderingKeyById = new Map(WORKSHOP_ENTRY_ORDERING_KEYS
-        .flatMap((key) => ordering![key].map((entryId) => [entryId, key] as const)));
-      // Worldbook numeric IDs and Regex UUIDs never compare equal across kinds.
+      const additions = new Map<string, Extract<EntrySummary, { operation: 'add' }>>();
+      const replacements: AuthoringDraftReadEntryList[number][] = [];
+      for (const item of collectionItems(raw.entryList, row.revision)) {
+        const entryId = entryIdSchema.parse(item.itemKey);
+        const entry = entrySummarySchema.parse(item.value);
+        if (entry.operation === 'add') additions.set(entryId, entry);
+        else replacements.push({ entryId, ...entry });
+      }
+      // Consume the additions in their native order. A missing or repeated ID
+      // cannot be consumed, and no unordered addition may be left over.
+      const entries: AuthoringDraftReadEntryList[number][] = [];
       const localIds = new Set<string | number>();
-      result.entryList = [
-        ...order.map((entryId, index) => {
-          const entry = additions.get(entryId)!;
-          if (workshopEntryOrderingKey(entry.type) !== orderingKeyById.get(entryId)) {
+      for (const key of WORKSHOP_ENTRY_ORDERING_KEYS) {
+        for (const entryId of ordering![key]) {
+          const entry = additions.get(entryId);
+          if (!entry) throw new AuthoringDraftSliceIntegrityError('PROJECTION_ORDER_INVALID');
+          additions.delete(entryId);
+          if (workshopEntryOrderingKey(entry.type) !== key) {
             throw new AuthoringDraftSliceIntegrityError('PROJECTION_ENTRY_TYPE_MISMATCH');
           }
           if (entry.localId !== null) {
             if (localIds.has(entry.localId)) throw new AuthoringDraftSliceIntegrityError('PROJECTION_ENTRY_IDENTITY_DUPLICATE');
             localIds.add(entry.localId);
           }
-          return { entryId, ...entry, label: Array.from(entry.label).slice(0, 120).join(''), order: index };
-        }),
-        ...replacements.map(([entryId, entry]) => ({ entryId, ...entry })),
-      ];
+          entries.push({ entryId, ...entry, label: truncateCodePoints(entry.label, 120), order: entries.length });
+        }
+      }
+      if (additions.size) throw new AuthoringDraftSliceIntegrityError('PROJECTION_ORDER_INVALID');
+      // Replacements have no ordering slot and follow additions by binary ID.
+      replacements.sort((a, b) => a.entryId < b.entryId ? -1 : a.entryId > b.entryId ? 1 : 0);
+      result.entryList = entries.concat(replacements);
     }
     if (selection.styleList) {
       const styles = new Map(collectionItems(raw.styleList, row.revision).map((item) => [
