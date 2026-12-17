@@ -1,96 +1,80 @@
 # ADR: One Workshop core and in-place entry replacement
 
-**Accepted on 2026-12-15.** Implemented; the
-[card core](../architecture/workshop-card-core.md) page describes the
-implementation. The
-[specification](../compose/spec/workshop-single-core-and-entry-replacement.md)
-defines installation, migration and recovery behavior.
+**Accepted on 2026-12-15.** Amended on 2026-12-16 for line edits,
+preinstalled DLCs and Character management.
+The [current implementation](../architecture/workshop-card-core.md)
+covers single core and JSON Patch. The amendments are pending.
+The [specification](../compose/spec/workshop-single-core-and-entry-replacement.md)
+defines the contracts and acceptance criteria.
 
 ## Context
 
-Changing one built-in entry currently forces an author to reason about its
-entire component. In card 5.6.0 the base worldbook component owns 328 entries.
-Splitting it further would make content organization part of the public
-dependency contract every time the card changes.
+In card 5.6.0 the base worldbook component owns 328 entries. An author
+changing one entry should not have to replace its siblings. Splitting
+components further would tie package compatibility to how the card groups
+content.
 
-A native switch controls automatic activation. An enabled EJS template can
-still call `getwi` by name on a disabled entry. Disabling that entry and
-adding a copy elsewhere leaves the original lookup intact. Even an entry-level
-conflict would only express mutual exclusion. It would never redirect the read.
+An enabled EJS template can read a disabled entry by name with `getwi`.
+Adding a second entry and disabling the first leaves that lookup pointing
+at the original. An in-place edit preserves existing callers.
+
+In 5.6.0, switching off the three characters and faction in the original
+Taohuazhuozhuo group leaves their introductions in two shared indexes.
+The Xuantian controller reads both through `getwi`. Static Regex rosters
+can still draw the characters. The complete card must also work on its
+own, without Workshop or a second maintained edition.
 
 ## Decision
 
-Remove CardComponent entirely from the active model. The exact card supplies
-one required, fixed root, `daoyuan.core`, which owns all built-in entries.
-Mod and DLC releases retain their package identities. Only core and packages
-participate in dependency resolution. Stable entry IDs, source bindings and
-native switches survive.
+Remove CardComponent from the active model. Derive one required logical
+`daoyuan.core` and preinstalled official DLCs from the complete card at
+build time. Only core and packages participate in dependency resolution.
+Entry Groups organize browsing and batch switch edits. A native switch
+never determines whether its owner is installed.
 
-Keep **Entry Groups** for browsing and batch switch edits. A group lists
-entries. It owns no content, carries no version or selection state and
-cannot appear in a dependency or conflict. Players can turn all editable
-members on or off. Restoring individual defaults is a separate action that
-keeps default-off EJS resources off.
+An `add` entry belongs to its declaring package. Preinstalled additions
+reuse their original card bindings. Uninstall disables those records in
+place to preserve UIDs and named lookups. Ordinary additions are deleted.
+A `replace` entry edits a target owned by a direct dependency while
+preserving its identity and ownership.
 
-Keep a single package `entries` collection. Each entry has a content `type`
-and an `operation` of `add` or `replace`. Both share the same editor, review,
-resource and release workflow. An addition creates a physical entry. A
-replacement has its own package entry ID for authoring and version history,
-but updates an existing target in place without allocating a second UID.
+Apply standard JSON Patch to structured content. For Worldbook and
+Character bodies, an optional `textPatch` records a Unified Diff against
+the owner's exact original body. For shared indexes this is the logical
+core body. Bundled DLCs contribute their passages as ordinary insertions.
+Three-way merge preserves unrelated upstream changes. Edits to different
+words on the same line can still conflict.
 
-Require a direct dependency on the target owner. Resolve packages first.
-Several Mods and DLCs may patch the same entry. For example, one author
-can revise a character's description while two others each add an outfit.
-Rejecting all three on target identity alone would prevent compatible edits.
+After package resolution, [merge changes](../compose/spec/workshop-single-core-and-entry-replacement.md#merging-changes-to-one-entry)
+against the same published original. Multiple authors can revise a
+description and add images to the same character. Reject incompatible
+results before writing. Load order determines append order only.
 
-Use [fast-json-patch](https://github.com/Starcounter-Jack/JSON-Patch) to
-generate, validate and apply [JSON Patch](https://www.rfc-editor.org/rfc/rfc6902.html).
-Evaluate each declaration independently against the same exact published
-Entry Content. Workshop merges the resulting changes by field. Disjoint
-edits, identical results and compatible image or keyword appends coexist.
-Incompatible changes block installation with the field and contributors
-identified. Load order determines append order and never decides a winner.
-The [merge rules](../compose/spec/workshop-single-core-and-entry-replacement.md#merging-changes-to-one-entry)
-also govern preview, installation and recovery.
+Workshop [requires the pool during planning](../compose/spec/workshop-single-core-and-entry-replacement.md#character-management)
+for changes to packages containing `character` entries and for direct
+Character changes. A mandatory author dependency would require the pool
+on an untouched card and disappear when a bundled faction is removed,
+just when its characters must leave the static rosters.
 
-Preserve target identity and ownership. Authors can edit other content,
-including images supplied by a patch package. Native switch defaults can
-change without overriding a player's current selection.
-
-Deliver Workshop character-pool injection as **one official DLC**,
-`dlc:daoyuan.workshop_character_pool`. Each release requires one exact core
-version and carries eight Regex entries with `operation: "replace"`.
-Every participating Mod must depend directly on the DLC. The two former
-injection components and their special candidate selection disappear.
-
-Map the historical `daoyuan.regex.workshop_character_injection` dependency
-directly to the DLC, preserving its version range. The DLC supplies the
-core dependency. Map other component dependencies to core. A historical
-release declaring any card component conflict is ineligible for installation.
-All historical package entries remain additions. A component conflict carries
-no evidence of which entries an author intended to overwrite. Guessing targets
-could destroy unrelated content, while ignoring the conflict could enable
-incompatible content together.
+Use `dlc:daoyuan.workshop_character_pool` with eight Regex replacements
+for the exact core version. Keep it while the managed Character state
+differs from the complete distribution. Runtime uses installation,
+switches and participation flags to select candidates.
 
 ## Consequences
 
-- Authors can change one entry without copying its siblings. Rearranging
-  Entry Groups cannot invalidate a Mod or change the dependency graph.
-- Core compatibility establishes the card version. It guarantees neither an
-  active script nor a particular optional feature selection. A player can
-  turn off any of the eight Regex switches without removing the DLC.
-- Authors of blocked releases must publish a compatible release. Other
-  releases of the same package remain independently eligible.
-- Restore compares observed content with the content expected from the
-  installed releases. Matching entries require no write. Restoring local
-  edits keeps installed patches in effect.
-- Removing a provider recomputes the result from the target's resolved
-  original and all remaining patches. Only removal of the last patch
-  restores the original. Local edits can be lost. We accept that trade-off
-  and store no backup of the overwritten body. Rebuilding requires access
-  to the verified sources.
-- Historical readers remain at the data boundary under
-  [schema evolution](../architecture/schema-evolution.md). They do not
-  reconstruct a legacy component graph. The
-  [component architecture](../architecture/workshop-card-components.md)
-  describes the implementation before this change.
+- First import recognizes bundled releases without changing the card.
+  The ledger preserves subsequent removals. Rebuilding core with all
+  bundled releases must reproduce the original content.
+- Even an image-only Character replacement can require installing the
+  pool. The same rule covers third-party packages and preinstalled DLCs
+  without inspecting patch contents or generating new static rosters.
+- The [historical mapping](../compose/spec/workshop-single-core-and-entry-replacement.md#historical-releases)
+  preserves dependency ranges. A legacy component conflict cannot identify
+  the intended edits, so it blocks installation of that release.
+- Restoring local edits keeps installed patches in effect. Removing a
+  provider recomputes content from verified sources and remaining patches.
+  Local edits can be lost. We accept this cost to avoid storing backups.
+- The [component architecture](../architecture/workshop-card-components.md)
+  describes the earlier implementation. Historical readers preserve
+  access to shipped data without rebuilding the old selection model.
