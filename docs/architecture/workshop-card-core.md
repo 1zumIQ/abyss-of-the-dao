@@ -111,14 +111,21 @@ originals and contributors. The ledger records declarations for later
 reconciliation. `replacementWrites` compares controlled content to decide
 whether to preserve a local edit or write the recomputed result.
 
-Built-in originals come from one immutable card originals document per
-published CardManifest (`@daoyuan/domain/card-manifest/originals`). The
-Workshop build derives it from the exact registered `source.json` with
-`@daoyuan/card-data/source-originals` and serves it as a static asset at
-`/workshop/cards/originals/v1/<manifest hash>.json`; the server reads it
-through the `ASSETS` binding. Preview and the Tavern host download it on demand for built-in targets with
-`@daoyuan/card-data/card-originals` and verify the requested Worldbook, Character and Regex originals against the binding's
-`tavernObservableHash`. A Script reproduces the complete Helper record with
+The Workshop build derives built-in originals from the registered
+`source.json` with `@daoyuan/card-data/source-originals`. Preview, Scripts
+and the server use the manifest's source bindings as the directory of
+immutable parts at `/workshop/cards/original-parts/v1/<manifest hash>/<part>.json`.
+The eight pool slots share one file. Other Regex and Script bodies have
+individual files. Characters share a file and Worldbook entries use the
+first hex digit of the source hash. Each reader retains at most 2 MiB of
+parts by uncompressed byte length. The server uses the `ASSETS` binding
+and shares pending I/O only inside one operation.
+
+Workshop continues serving the immutable v1 complete files for earlier
+Scripts releases. On a missing part (HTTP 404), a browser may read the v1
+document without retaining it. A malformed response cannot trigger this
+fallback. All readers verify requested Worldbook, Character and Regex
+originals against the binding's `tavernObservableHash`. A Script reproduces the complete Helper record with
 its registered ID and default switch for comparison with `contentHash`.
 CRLF code keeps its original line endings. A verified original takes priority
 over a capture. A capture can supply the original only while it matches the

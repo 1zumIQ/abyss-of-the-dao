@@ -5,6 +5,9 @@ import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 import {
   CARD_ORIGINALS_DOCUMENT_SCHEMA_VERSION,
   cardOriginalsDocumentCodec,
+  cardOriginalsPartPathname,
+  decodeCardOriginalsPart,
+  encodeCardOriginalsPart,
   cardOriginalsDocumentPathname,
   decodeCardOriginalsDocument,
   encodeCardOriginalsDocument,
@@ -60,5 +63,17 @@ describe('card originals document v1', () => {
   it('addresses each document by its CardManifest hash under its schema version', () => {
     expect(cardOriginalsDocumentPathname(HASH)).toBe(`cards/originals/v1/${'ab'.repeat(32)}.json`);
     expect(() => cardOriginalsDocumentPathname('sha256:../../x' as typeof HASH)).toThrow();
+  });
+});
+
+describe('immutable originals parts', () => {
+  it('binds the requested part to its v1 path and rejects a different part or version', () => {
+    const frozen = '{"data":{"cardManifestHash":"sha256:abababababababababababababababababababababababababababababababab","coreVersion":"5.6.0","originals":{"daoyuan.regex.slot":{"kind":"regex","reason":"unrepresentable","status":"unavailable"}},"part":"pool"},"schemaVersion":1}';
+    expect(cardOriginalsPartPathname(HASH, 'pool')).toBe(`cards/original-parts/v1/${'ab'.repeat(32)}/pool.json`);
+    const part = decodeCardOriginalsPart(frozen, 'pool');
+    expect(encodeCardOriginalsPart(part, 'pool')).toBe(frozen);
+    expect(() => decodeCardOriginalsPart(frozen, 'characters')).toThrow();
+    expect(() => decodeCardOriginalsPart(frozen.replace('"schemaVersion":1', '"schemaVersion":2'), 'pool')).toThrow();
+    expect(() => cardOriginalsPartPathname(HASH, '../pool')).toThrow();
   });
 });

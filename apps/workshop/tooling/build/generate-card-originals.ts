@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { workshopCardOriginalsDocumentPublicPathname } from '@daoyuan/card-data/card-originals';
+import { workshopCardOriginalsDocumentPublicPathname, workshopCardOriginalsPartPublicPathname } from '@daoyuan/card-data/card-originals';
 import {
   buildRegisteredCardOriginalsDocument,
 } from '@daoyuan/card-data/source-originals';
@@ -21,18 +21,6 @@ import { CARD_MANIFEST_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
 const workshopRoot = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const publicRoot = join(workshopRoot, 'public');
 
-/** The directory every document lives below, derived from the shared public pathname. */
-function documentsRoot(pathnames: readonly string[]): string {
-  const [first] = pathnames;
-  if (first === undefined) throw new Error('No registered card has an originals document');
-  // `/workshop/cards/originals/v1/<hash>.json` → `public/workshop/cards`
-  const root = join(publicRoot, ...first.split('/').filter(Boolean).slice(0, 2));
-  if (relative(publicRoot, root) !== join('workshop', 'cards')) {
-    throw new Error('Refusing to write card originals outside public/workshop/cards');
-  }
-  return root;
-}
-
 function listFiles(directory: string): string[] {
   if (!existsSync(directory)) return [];
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
@@ -42,27 +30,30 @@ function listFiles(directory: string): string[] {
 }
 
 export async function generateWorkshopCardOriginals(): Promise<readonly string[]> {
-  const documents = await Promise.all(CARD_MANIFEST_CORE_VERSIONS.map(async (coreVersion) => (
-    buildRegisteredCardOriginalsDocument(coreVersion, await readRegisteredCardSourceFile(coreVersion))
-  )));
-  const targets = new Map(documents.map((document) => [
-    join(publicRoot, workshopCardOriginalsDocumentPublicPathname(document.cardManifestHash)),
-    document.json,
-  ] as const));
-  const root = documentsRoot(documents.map(({ cardManifestHash }) => (
-    workshopCardOriginalsDocumentPublicPathname(cardManifestHash)
-  )));
-  // A document no registered card names any more is not served.
-  for (const stale of listFiles(root).filter((path) => !targets.has(path))) {
-    rmSync(stale, { force: true });
-  }
-  for (const [path, json] of targets) {
-    // Unchanged documents keep their files, so a watching development server sees no change.
-    if (existsSync(path) && readFileSync(path, 'utf8') === json) continue;
+  const targets = new Set<string>();
+  const root = join(publicRoot, 'workshop', 'cards');
+  function write(pathname: string, body: string) {
+    const path = join(publicRoot, pathname);
+    targets.add(path);
+    if (existsSync(path) && readFileSync(path, 'utf8') === body) return;
     mkdirSync(dirname(path), { recursive: true });
-    writeFileSync(path, json, 'utf8');
+    writeFileSync(path, body, 'utf8');
   }
-  return [...targets.keys()].map((path) => relative(workshopRoot, path));
+  // Derive one card at a time so that the build never holds every parsed source at once.
+  for (const coreVersion of CARD_MANIFEST_CORE_VERSIONS) {
+    const { cardManifestHash, json, parts } = await buildRegisteredCardOriginalsDocument(
+      coreVersion, await readRegisteredCardSourceFile(coreVersion),
+    );
+    write(workshopCardOriginalsDocumentPublicPathname(cardManifestHash), json);
+    for (const [part, body] of parts) write(workshopCardOriginalsPartPublicPathname(cardManifestHash, part), body);
+  }
+  // A document no registered card names any more is not served.
+  for (const resource of ['originals', 'original-parts']) {
+    for (const path of listFiles(join(root, resource, 'v1'))) {
+      if (!targets.has(path)) rmSync(path, { force: true });
+    }
+  }
+  return [...targets].map((path) => relative(workshopRoot, path));
 }
 
 if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

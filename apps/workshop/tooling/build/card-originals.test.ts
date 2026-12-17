@@ -3,10 +3,10 @@ import { fileURLToPath } from 'node:url';
 
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 
-import { workshopCardOriginalsDocumentPublicPathname } from '@daoyuan/card-data/card-originals';
+import { workshopCardOriginalsDocumentPublicPathname, workshopCardOriginalsPartPublicPathname } from '@daoyuan/card-data/card-originals';
 import { loadPublishedCardCoreSnapshot } from '@daoyuan/card-data/manifests';
 import { CARD_MANIFEST_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
-import { decodeCardOriginalsDocument } from '@daoyuan/domain/card-manifest/originals';
+import { cardOriginalsPart, decodeCardOriginalsDocument, decodeCardOriginalsPart } from '@daoyuan/domain/card-manifest/originals';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 import { projectTavernOriginalToWorkshopEntryContent } from '@daoyuan/rules/tavern-projection';
 
@@ -42,32 +42,41 @@ async function freshReader(): Promise<Readonly<{ reader: Reader; env: { ASSETS?:
 describe('Workshop card originals static assets', () => {
   it('writes the document of every registered card at its public pathname, unchanged across runs', async () => {
     const written = await generateWorkshopCardOriginals();
-    expect(written).toHaveLength(CARD_MANIFEST_CORE_VERSIONS.length);
+    const expected = new Set<string>();
     const modified = new Map(written.map((path) => [path, statSync(`${appRoot}/${path}`).mtimeMs] as const));
 
     for (const coreVersion of CARD_MANIFEST_CORE_VERSIONS) {
-      const { cardManifestHash } = await loadPublishedCardCoreSnapshot(coreVersion);
+      const { card, cardManifestHash } = await loadPublishedCardCoreSnapshot(coreVersion);
       const path = `public${workshopCardOriginalsDocumentPublicPathname(cardManifestHash)}`;
-      expect(written).toContain(path);
+      expected.add(path);
       const document = decodeCardOriginalsDocument(readFileSync(`${appRoot}/${path}`, 'utf8'));
-      expect(document).toMatchObject({ coreVersion, cardManifestHash });
+      const originals = {};
+      for (const part of new Set(card.entries.map(cardOriginalsPart))) {
+        const partPath = `public${workshopCardOriginalsPartPublicPathname(cardManifestHash, part)}`;
+        expected.add(partPath);
+        const decoded = decodeCardOriginalsPart(readFileSync(`${appRoot}/${partPath}`, 'utf8'), part);
+        expect(decoded).toMatchObject({ coreVersion, cardManifestHash });
+        expect(Object.keys(decoded.originals).sort()).toEqual(
+          card.entries.filter(entry => cardOriginalsPart(entry) === part).map(entry => entry.entryId).sort(),
+        );
+        Object.assign(originals, decoded.originals);
+      }
+      expect(originals).toEqual(document.originals);
     }
-
+    expect(new Set(written)).toEqual(expected);
     await generateWorkshopCardOriginals();
     for (const [path, mtime] of modified) expect(statSync(`${appRoot}/${path}`).mtimeMs).toBe(mtime);
   });
 
-  it('serves the documents as immutable, cross-origin readable JSON with the expected paths', () => {
+  it.each(['originals', 'original-parts'])('serves %s as immutable, cross-origin readable JSON', resource => {
     const headers = readFileSync(`${appRoot}/public/_headers`, 'utf8');
-    const rule = headers.split('\n\n').find((block) => block.startsWith('/workshop/cards/originals/v1/*\n'));
+    const rule = headers.split('\n\n').find((block) => block.startsWith(`/workshop/cards/${resource}/v1/*\n`));
 
     expect(rule?.split('\n').slice(1).map((line) => line.trim())).toEqual(expect.arrayContaining([
       'Content-Type: application/json; charset=utf-8',
       'Cache-Control: public, max-age=31536000, immutable',
       'Access-Control-Allow-Origin: *',
     ]));
-    expect(workshopCardOriginalsDocumentPublicPathname(`sha256:${'0'.repeat(64)}`))
-      .toMatch(/^\/workshop\/cards\/originals\/v1\/[0-9a-f]{64}\.json$/u);
   });
 });
 

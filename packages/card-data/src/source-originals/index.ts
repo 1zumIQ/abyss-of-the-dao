@@ -18,6 +18,8 @@ import type {
 } from '@daoyuan/domain/card-manifest';
 import {
   cardOriginalsDocumentPathname,
+  cardOriginalsPart,
+  encodeCardOriginalsPart,
   encodeCardOriginalsDocument,
   type CardOriginalV1,
 } from '@daoyuan/domain/card-manifest/originals';
@@ -285,6 +287,7 @@ export type RegisteredCardOriginalsDocument = Readonly<{
   pathname: string;
   /** The document's exact canonical JSON. */
   json: string;
+  parts: ReadonlyMap<string, string>;
 }>;
 
 function documentOriginal(original: RegisteredCardSourceOriginal): CardOriginalV1 {
@@ -300,18 +303,28 @@ const buildDocument = Effect.fn('card-data.build-originals-document')(function* 
 ) {
   const core = yield* portStep(() => loadCore(coreVersion));
   const derived = deriveRegisteredCardSourceOriginals(core, rawSource);
-  const json = encodeCardOriginalsDocument({
+  const data = {
     coreVersion: derived.coreVersion,
     cardManifestHash: derived.cardManifestHash,
     originals: Object.fromEntries(Object.entries(derived.originals).map(([entryId, original]) => (
       [entryId, documentOriginal(original)] as const
     ))),
-  });
+  };
+  const groups = new Map<string, Record<string, CardOriginalV1>>();
+  for (const entry of core.card.entries) {
+    const part = cardOriginalsPart(entry);
+    const group = groups.get(part) ?? {};
+    group[entry.entryId] = data.originals[entry.entryId]!;
+    groups.set(part, group);
+  }
   return Object.freeze({
     coreVersion: derived.coreVersion,
     cardManifestHash: derived.cardManifestHash,
     pathname: cardOriginalsDocumentPathname(derived.cardManifestHash),
-    json,
+    json: encodeCardOriginalsDocument(data),
+    parts: new Map(Array.from(groups, ([part, originals]) => [
+      part, encodeCardOriginalsPart({ ...data, originals }, part),
+    ])),
   }) satisfies RegisteredCardOriginalsDocument;
 });
 
