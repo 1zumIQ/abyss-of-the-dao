@@ -1203,6 +1203,29 @@ describe('real Tavern boundary opening flow without secure-context crypto APIs',
     expect(f.state.appended).toBe(1); expect(f.state.parsed).toBe(1); expect(f.state.reloads).toBe(0);
     resumed.dispose();
   });
+  it.each(['an edited reply', 'a deleted reply', 'a lost setup receipt'] as const)('cleans up a verified opening in the same page without writing the chat, given %s', async (change) => {
+    const f = await hostFixture(); await leaveCompletedPending(f);
+    if (change === 'an edited reply') {
+      f.context.chat[1]!.mes = '用户改写的第一轮'; f.context.chat[1]!.swipes[0] = '用户改写的第一轮';
+    } else if (change === 'a deleted reply') f.context.chat.splice(1, 1);
+    else Reflect.deleteProperty(f.context.chat[0]!.extra, OPENING_SETUP_KEY);
+    await f.context.saveChat();
+    const persisted = f.server(); const saves = vi.spyOn(f.context, 'saveChat');
+    const pending = f.host.pending()!;
+    await expect(f.host.inspectRecoveryAction()).resolves.toBe('clean-up');
+    const durable = createOpeningRecoveryStore(window, openingDraftKey(pending.target));
+    if (change === 'a lost setup receipt') {
+      await expect(f.host.resume()).rejects.toMatchObject(changedFields(
+        'The target chat message was changed externally. Preserve the current record and investigate.', `/message/extra/${OPENING_SETUP_KEY}`));
+      expect((await durable.load())?.pending).toEqual(pending);
+    } else {
+      await f.host.resume();
+      expect(f.host.pending()).toBeNull(); expect(await durable.load()).toBeNull();
+    }
+    expect(f.server()).toEqual(persisted); expect(saves).not.toHaveBeenCalled();
+    expect(f.state.appended).toBe(1); expect(f.state.reloads).toBe(0);
+    f.host.dispose();
+  });
   it('exports the saved opening guide through the selected native editor', async () => {
     const f = await hostFixture();
     await f.host.start(f.draft, 4);

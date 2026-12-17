@@ -760,6 +760,20 @@ export async function createCharacterCreatorSession(
     };
     // Start's own read is the current server copy: nothing has been written since.
     let server = fresh ?? await cancellableStep(scope, () => adapter.readChat(scope, pending.target));
+    if (pending.attemptId === verifiedAttempt) {
+      // This page verified the save, so the player may since have edited or deleted the reply:
+      // cleanup only clears the local record and never writes the chat.
+      const fields = [
+        ...(hasOwnCompletion(server.message, pending) ? [] : [`/message/extra/${OPENING_OWNERSHIP_KEY}`]),
+        ...(hasOwnSetup(server.message, pending) ? [] : [`/message/extra/${OPENING_SETUP_KEY}`]),
+      ];
+      if (fields.length) {
+        throw new CreatorError('The target chat message was changed externally. Preserve the current record and investigate.', undefined,
+          `The target chat message was changed externally. Preserve the current record and investigate. Changed fields: ${fields.join(', ')}.`);
+      }
+      await finish(scope, pending, { reload: false });
+      return;
+    }
     // Two-message openings never bind or convert their guide, so they need no guide maintenance.
     if (hasVerifiedTwoCompletion(server, pending)) { await finish(scope, pending, { reload: false }); return; }
     if (!fresh) {
