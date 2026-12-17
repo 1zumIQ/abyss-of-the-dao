@@ -8,8 +8,6 @@
 export {
   DAOYUAN_CORE_ID,
   WORKSHOP_ENTRY_PATCH_LIMITS,
-  formatWorkshopEntryPatchPointer,
-  parseWorkshopEntryPatchPointer,
   workshopEntryPatchOperationSchema,
   workshopEntryPatchToolOperationSchema,
   workshopBuiltinEntryIdKind,
@@ -25,16 +23,13 @@ export {
 } from './contracts';
 export {
   evaluateWorkshopEntryPatch,
-  readWorkshopEntryPatchSlot,
   workshopEntryContentIssues,
   workshopEntryPatchFailurePointer,
   workshopEntryIdentityIssues,
   workshopEntryPatchSlotsEqual,
-  WORKSHOP_ENTRY_PATCH_MISSING,
   type WorkshopEntryPatchEvaluation,
   type WorkshopEntryPatchFailure,
   type WorkshopEntryPatchIssue,
-  type WorkshopEntryPatchSlot,
 } from './apply';
 export {
   bindWorkshopEntryPatches,

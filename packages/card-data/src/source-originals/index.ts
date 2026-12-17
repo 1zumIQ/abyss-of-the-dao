@@ -168,7 +168,7 @@ const ORIGINAL_OF_SOURCE: { readonly [T in CardSourceType]: (
     });
     if (content === null) return { unavailable: 'unrepresentable' };
     if (!sameObservable('worldbook', binding, content.worldbook)) return { unavailable: 'observable-mismatch' };
-    return { content: content as unknown as WorkshopEntryPatchJson };
+    return { content };
   },
   regex(entry, records) {
     const { sourceBinding: binding } = entry;
@@ -200,7 +200,7 @@ const ORIGINAL_OF_SOURCE: { readonly [T in CardSourceType]: (
         return { unavailable: 'manifest-regex-mismatch' };
       }
     }
-    return { content: content as unknown as WorkshopEntryPatchJson };
+    return { content };
   },
   // A script has no observable hash: its binding names the record Tavern
   // Helper loads, and its body is that record without the host ID. The body

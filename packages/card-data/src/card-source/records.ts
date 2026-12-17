@@ -1,3 +1,4 @@
+import { cardSourceLocators } from '@daoyuan/domain/card-manifest';
 import {
   observeTavernHelperScriptTreesV1,
   readTavernHelperCharacterScriptCollectionV1,
@@ -20,13 +21,13 @@ import { z } from 'zod';
  */
 
 const sourceWorldbookEntrySchema = z.looseObject({
-  id: z.number().int().nonnegative(),
+  id: cardSourceLocators.worldbook.shape.sourceId,
   comment: z.string(),
   enabled: z.boolean(),
 });
 
 const sourceRegexEntrySchema = z.looseObject({
-  id: z.uuidv4().refine((value) => value === value.toLowerCase()),
+  id: cardSourceLocators.regex.shape.sourceId,
   scriptName: z.string(),
   disabled: z.boolean(),
 });

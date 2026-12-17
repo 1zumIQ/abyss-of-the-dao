@@ -1,3 +1,4 @@
+import { JSON_POINTER_PATTERN } from '@daoyuan/schema/json-pointer';
 import { assetIdSchema, entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
 import { normalizedTextSchema } from '@daoyuan/schema/text';
@@ -37,7 +38,7 @@ const textRangeSchema = z.strictObject({
   { path: ['end'], message: 'Text range end must not precede start' },
 );
 
-const jsonPointerSchema = z.string().regex(/^(?:\/(?:[^~/]|~0|~1)*)*$/);
+const jsonPointerSchema = z.string().regex(JSON_POINTER_PATTERN);
 
 export const validationLocatorSchemaV1 = z.discriminatedUnion('area', [
   z.strictObject({

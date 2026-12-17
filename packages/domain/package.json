@@ -13,6 +13,7 @@
     "./card-manifest/testing/v52-partial-manifest": "./src/card-manifest/testing/v52-partial-manifest.fixture.ts",
     "./content-diff": "./src/content-diff/index.ts",
     "./content-diff/computation": "./src/content-diff/computation/index.ts",
+    "./content-diff/computation/release-baseline": "./src/content-diff/computation/release-baseline.ts",
     "./dymod/archive": "./src/dymod/archive/index.ts",
     "./dymod/archive-profile": "./src/dymod/archive-profile.ts",
     "./dymod/build-profile": "./src/dymod/build-profile.ts",

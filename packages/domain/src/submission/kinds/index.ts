@@ -1,5 +1,5 @@
 import type {
-  WorkshopDraftAddedEntry,
+  WorkshopEntryAddition,
   WorkshopDraftEntry,
   WorkshopDraftReplacementEntry,
 } from '@daoyuan/domain/entry-content';
@@ -20,21 +20,14 @@ const SUBMISSION_ENTRY_KINDS = {
   script: scriptSubmissionKind,
 } satisfies SubmissionEntryKinds;
 
-function submissionEntryKind<Kind extends WorkshopEntryKind>(kind: Kind): SubmissionEntryKind<Kind> {
-  const kinds: SubmissionEntryKinds = SUBMISSION_ENTRY_KINDS;
-  return kinds[kind];
-}
-
 /**
  * The submitted form of one added Draft entry: its body with Tavern's
  * string-typed integers normalized. An entry of a version without operations
  * states none, and neither does its submitted form.
  */
-export function submissionReleasedEntry(
-  entry: Omit<WorkshopDraftAddedEntry, 'operation'> & Readonly<{ operation?: 'add' }>,
-): Readonly<{ type: WorkshopDraftEntry['type']; operation?: 'add'; content: unknown }> {
-  const kind = submissionEntryKind(entry.type) as SubmissionEntryKind<WorkshopEntryKind>;
-  const { content } = kind.releasedEntry(entry as WorkshopDraftAddedEntry);
+export function submissionReleasedEntry<Kind extends WorkshopEntryKind>(entry: WorkshopEntryAddition<Kind, 'draft'>) {
+  const normalize: SubmissionEntryKinds = SUBMISSION_ENTRY_KINDS;
+  const content = normalize[entry.type](entry.content);
   return entry.operation === undefined
     ? { type: entry.type, content }
     : { type: entry.type, operation: entry.operation, content };

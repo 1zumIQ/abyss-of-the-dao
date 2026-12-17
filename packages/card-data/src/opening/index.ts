@@ -1,15 +1,22 @@
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import { z } from 'zod';
 import type { OpeningCoreVersion } from '@daoyuan/content/versioning/cards';
-import type { OpeningIssue } from '@daoyuan/rules/opening';
+import { openingModeRules, type OpeningIssue } from '@daoyuan/rules/opening';
 import {
+  openingFortuneKey,
   type OpeningDraft,
   type OpeningFortuneCandidate,
 } from '@daoyuan/domain/opening/draft';
 import type { OpeningIssueCode } from '@daoyuan/domain/opening/issues';
 import rawSnapshot from './builtin-data.json';
 import rawCardIdentities from './card-identities.json';
-import { openingSourceDataSchema, openingCoreVersionSchema, type OpeningSourceData } from '@daoyuan/card-data/opening/contracts';
+import {
+  openingCompanionCategory,
+  openingSourceDataSchema,
+  openingCoreVersionSchema,
+  type OpeningSourceData,
+  type OpeningSourceFortune,
+} from '@daoyuan/card-data/opening/contracts';
 
 export { OPENING_CREATOR_GREETING } from '@daoyuan/card-data/opening/contracts';
 
@@ -30,57 +37,58 @@ export function getOpeningCardIdentity(name: unknown): { coreVersion: OpeningCor
 export function getOpeningBuiltinData(coreVersion: string): OpeningSourceData {
   return structuredClone(openingSnapshot(coreVersion).data);
 }
-type SourceFortune = OpeningSourceData['restrictedFortunePresets'][number];
-export function toOpeningFortuneCandidate(fortune: SourceFortune, kind: 'normal' | 'ero', isTrue = false): OpeningFortuneCandidate {
+export function toOpeningFortuneCandidate(fortune: OpeningSourceFortune, kind: OpeningFortuneCandidate['kind'], isTrue = false): OpeningFortuneCandidate {
   return { fortune: { name: fortune.name, description: fortune.desc }, kind, isTrue };
 }
-export function getOpeningEroFortunePool(data: OpeningSourceData): SourceFortune[] {
+export function getOpeningEroFortunePool(data: OpeningSourceData): OpeningSourceFortune[] {
   return [...data.femaleEroPresets, ...data.maleEroPresets, ...data.neutralEroPresets, ...data.heavyEroPresets, ...data.heavyEroFemalePresets];
-}
-
-function fortuneKey({ kind, isTrue, fortune }: OpeningFortuneCandidate): string {
-  return JSON.stringify([kind, isTrue, fortune.name, fortune.description]);
 }
 
 type Roots = OpeningSourceData['spiritRootConfig'];
 type Grade = Roots['grades'][number];
 
-export function openingRootPool(config: Roots, grade: Grade) {
-  if (grade.type === 'jiuqi') return config.jiuqiTiandao!;
-  if (grade.type === 'tiandao') return config.normalTiandao!;
-  if (grade.name === '天品') return config.attributes;
-  return config.attributes.slice(0, ['地品', '玄品'].includes(grade.name) ? 8 : 5);
-}
-
-export function openingRootText(config: Roots, grade: Grade, attribute: string) {
-  let description = grade.desc;
+function rootOutcomes(config: Roots, grade: Grade) {
   if (grade.type) {
-    const jiuqi = grade.type === 'jiuqi';
-    const bonus = (jiuqi ? config.jiuqiBonusFortunes : config.tiandaoBonusFortunes)![attribute]!;
-    description = (jiuqi ? '瑶池同源天道灵根' : '天道灵根') + `，附带一次性伴生气运【${bonus.name}】`;
+    const category = openingCompanionCategory(grade.type);
+    const description = grade.type === 'jiuqi' ? '瑶池同源天道灵根' : '天道灵根';
+    const bonuses = config[category.sourcePool]!;
+    return config[category.roots]!.map(attribute => (
+      `${grade.name} · ${attribute} (${description}，附带一次性伴生气运【${bonuses[attribute]!.name}】)`
+    ));
   }
-  return `${grade.name} · ${attribute} (${description})`;
+  const attributes = grade.name === '天品' ? config.attributes
+    : config.attributes.slice(0, ['地品', '玄品'].includes(grade.name) ? 8 : 5);
+  return attributes.map(attribute => `${grade.name} · ${attribute} (${grade.desc})`);
 }
 
+/** Custom roots follow the card's priority when a description names both kinds. */
 export function openingRootBonus(coreVersion: string, text: string) {
   const config = openingSnapshot(coreVersion).data.spiritRootConfig;
-  const jiuqi = config.jiuqiTiandao?.find((name) => text.includes(name));
-  if (jiuqi) return config.jiuqiBonusFortunes?.[jiuqi];
-  const normal = config.normalTiandao?.find((name) => text.includes(name));
-  return normal ? config.tiandaoBonusFortunes?.[normal] : undefined;
+  for (const kind of ['jiuqi', 'tiandao'] as const) {
+    const category = openingCompanionCategory(kind);
+    const name = config[category.roots]?.find(attribute => text.includes(attribute));
+    if (name) return config[category.sourcePool]?.[name];
+  }
+}
+
+/** Keep source order and probabilities for the draw, and exactly those outcomes for recovery. */
+export function openingRootGrades(coreVersion: string) {
+  return openingSnapshot(coreVersion).grades;
 }
 
 function indexOpeningData(version: OpeningCoreVersion) {
   const data = deepFreeze(openingSourceDataSchema.parse(rawSnapshot[version]));
-  const keys = (pool: SourceFortune[], kind: 'normal' | 'ero', isTrue = false) =>
-    pool.map((fortune) => fortuneKey(toOpeningFortuneCandidate(fortune, kind, isTrue)));
+  const keys = (pool: OpeningSourceFortune[], kind: OpeningFortuneCandidate['kind'], isTrue = false) =>
+    pool.map((fortune) => openingFortuneKey(toOpeningFortuneCandidate(fortune, kind, isTrue)));
   const trueKeys = keys(data.trueFortunePresets, 'normal', true);
   const fortunes = new Set([...keys(data.restrictedFortunePresets, 'normal'), ...trueKeys, ...keys(getOpeningEroFortunePool(data), 'ero')]);
   const randomTrue = new Set(trueKeys.slice(0, data.restrictedFortunePresets.length));
-  const spiritRootValues = new Set(data.spiritRootConfig.grades.flatMap((grade) => {
-    return openingRootPool(data.spiritRootConfig, grade).map((attribute) => openingRootText(data.spiritRootConfig, grade, attribute));
-  }));
-  return { data, fortunes, randomTrue, spiritRootValues };
+  const grades = deepFreeze(data.spiritRootConfig.grades.map(grade => ({
+    probability: grade.probability,
+    outcomes: rootOutcomes(data.spiritRootConfig, grade),
+  })));
+  const spiritRootValues = new Set(grades.flatMap(grade => grade.outcomes));
+  return { data, fortunes, randomTrue, grades, spiritRootValues };
 }
 
 function openingSnapshot(coreVersion: string) {
@@ -100,10 +108,12 @@ export function validateOpeningRandomState(coreVersion: string, draft: OpeningDr
   const add = (field: string, code: OpeningIssueCode) => issues.push({ field, code });
   const { random: state } = draft;
   const candidates = [...state.candidates, ...state.selected];
-  if (candidates.some((item) => !fortunes.has(fortuneKey(item)))) {
+  if (candidates.some((item) => !fortunes.has(openingFortuneKey(item)))) {
     add('random', 'fortuneOutsideSourceCard');
   }
-  if ((state.customSelection ? state.candidates : candidates).some((item) => item.isTrue && !(coreVersion === '5.7.0' && draft.mode === 'hard') && !randomTrue.has(fortuneKey(item)))) {
+  const rolled = state.customSelection ? state.candidates : candidates;
+  if (!openingModeRules(draft.mode, coreVersion).mixedFortunes
+    && rolled.some((item) => item.isTrue && !randomTrue.has(openingFortuneKey(item)))) {
     add('random', 'trueFortuneOutsideRandomRange');
   }
   if (state.spiritRootResult !== null && !spiritRootValues.has(state.spiritRootResult)) add('random.spiritRootResult', 'spiritRootNotOriginal');

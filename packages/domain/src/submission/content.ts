@@ -76,20 +76,21 @@ export type SubmissionOriginal =
 export type SubmissionOriginalReader = (request: SubmissionOriginalRequest) => Promise<SubmissionOriginal>;
 
 /** Validation and both review paths evaluate the same frozen original and report failures separately. */
-export function evaluateSubmissionReplacement(
-  entry: Readonly<{ type: WorkshopEntryKind; patch: readonly WorkshopEntryPatchOperation[] }>,
+export function evaluateSubmissionReplacement<Kind extends WorkshopEntryKind>(
+  entry: Readonly<{ type: Kind; patch: readonly WorkshopEntryPatchOperation[] }>,
   original: Readonly<{ kind: WorkshopEntryKind; content: WorkshopEntryPatchJson }>,
 ) {
   // The reader verified the card binding or decoded the release at its published version.
   if (original.kind !== entry.type) return null;
   const { content } = original;
+  const contentSchema = workshopPatchedEntryContentSchema(entry.type, 'authored');
   return {
     original: content,
-    evaluation: evaluateWorkshopEntryPatch({
+    evaluation: evaluateWorkshopEntryPatch<typeof contentSchema>({
       original: content,
       patch: entry.patch,
       identityPointers: workshopEntryIdentityPointers(entry.type),
-      contentSchema: workshopPatchedEntryContentSchema(entry.type, 'authored'),
+      contentSchema,
     }),
   };
 }

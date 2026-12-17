@@ -1,4 +1,6 @@
-import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
+import type { WorkshopEntryResourceReference } from '@daoyuan/domain/entry-content/resource';
+import type { WorkshopEntryContent, WorkshopNativeBody } from '@daoyuan/domain/entry-content';
+import type { WorkshopEntryPatchJson, WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
 import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import {
   WORKSHOP_ENTRY_KIND_FACTS,
@@ -92,7 +94,7 @@ export type WorkshopReplacementEntry<Entry> = Extract<Entry, Readonly<{ operatio
 export function isWorkshopReplacementEntry<Entry extends object>(
   entry: Entry,
 ): entry is WorkshopReplacementEntry<Entry> & Entry {
-  return (entry as Readonly<{ operation?: unknown }>).operation === 'replace';
+  return 'operation' in entry && entry.operation === 'replace';
 }
 
 type IdentifiedEntry = Readonly<{ entryId: string }>;
@@ -158,46 +160,29 @@ export function workshopEntryDefaultPointer(kind: WorkshopEntryKind): string {
   return WORKSHOP_ENTRY_KIND_FACTS[kind].defaultPointer;
 }
 
-export function characterRequiresPoolInjection(content: Readonly<{
-  worldbook: Readonly<{ enabled: boolean }>;
-  injection?: Readonly<{ beautyRankings?: boolean; automaticEncounters?: boolean }>;
-}>): boolean {
+export function characterRequiresPoolInjection(content: Pick<WorkshopEntryContent<'character'>, 'injection'> & {
+  worldbook: Pick<WorkshopNativeBody<'character'>, 'enabled'>;
+}): boolean {
   return content.worldbook.enabled
     && (content.injection?.beautyRankings !== false || content.injection?.automaticEncounters !== false);
 }
 
-type EntityContent = Readonly<{
-  displayName: string;
-  worldbook: Readonly<{ id: number; enabled: boolean }>;
-}>;
-
-/**
- * A Regex or script resource reference: the entry's effective metadata
- * without its content, which lives in an immutable resource.
- */
-type ResourceReferenceFacts =
-  | Readonly<{ type: 'regex'; name: string; enabled: boolean; localId: string; source: object }>
-  | Readonly<{ type: 'script'; name: string; enabled: boolean; source: object }>;
+type EntityContent = Pick<WorkshopEntryContent<'worldbook'>, 'displayName'> & {
+  worldbook: Pick<WorkshopNativeBody<'worldbook'>, 'id' | 'enabled'>;
+};
 
 export type WorkshopEntryFactSource =
   | Readonly<{ type: WorkshopEntityEntryKind; content: EntityContent }>
-  | Readonly<{ type: 'regex'; content: Readonly<{ id: string; scriptName: string; disabled: boolean }> }>
-  | Readonly<{ type: 'script'; content: Readonly<{ name: string; enabled: boolean }> }>
-  | ResourceReferenceFacts;
-
-/** The fields the default switch reads. */
-export type WorkshopEntryDefaultSource =
-  | Readonly<{ type: WorkshopEntityEntryKind; content: Readonly<{ worldbook: Readonly<{ enabled: boolean }> }> }>
-  | Readonly<{ type: 'regex'; content: Readonly<{ disabled: boolean }> }>
-  | Readonly<{ type: 'script'; content: Readonly<{ enabled: boolean }> }>
-  | ResourceReferenceFacts;
+  | Readonly<{ type: 'regex'; content: Pick<WorkshopNativeBody<'regex'>, 'id' | 'scriptName' | 'disabled'> }>
+  | Readonly<{ type: 'script'; content: Pick<WorkshopNativeBody<'script'>, 'name' | 'enabled'> }>
+  | Readonly<WorkshopEntryResourceReference>;
 
 /**
  * The author default switch. The native field in each body owns it; manifests,
  * ReleaseDocuments and resolver candidates only restate this value. A
  * resource reference owns it on the reference.
  */
-export function workshopEntryDefaultEnabled(entry: WorkshopEntryDefaultSource): boolean {
+export function workshopEntryDefaultEnabled(entry: WorkshopEntryFactSource): boolean {
   if ('source' in entry) return entry.enabled;
   if (entry.type === 'regex') return !entry.content.disabled;
   if (entry.type === 'script') return entry.content.enabled;
@@ -206,14 +191,14 @@ export function workshopEntryDefaultEnabled(entry: WorkshopEntryDefaultSource): 
 
 // The patch evaluator has already validated the content against this kind.
 export function replacementDefaultEnabled(type: WorkshopEntryKind, content: WorkshopEntryPatchJson): boolean {
-  return workshopEntryDefaultEnabled({ type, content } as WorkshopEntryDefaultSource);
+  return workshopEntryDefaultEnabled({ type, content } as WorkshopEntryFactSource);
 }
 
 /** Editor, submission validation and review present the same inventory to resolution. */
-export function workshopCandidateEntries(entries: Readonly<Record<string, WorkshopEntryDefaultSource | Readonly<{
+export function workshopCandidateEntries(entries: Readonly<Record<string, WorkshopEntryFactSource | Readonly<{
   type: WorkshopEntryKind;
   operation: 'replace';
-  target: Readonly<{ packageId: string; entryId: string }>;
+  target: WorkshopEntryPatchTarget;
 }>>>) {
   return Object.entries(entries)
     .sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)
@@ -259,6 +244,12 @@ export function isWorkshopEntityEntry<Entry extends Readonly<{ type: WorkshopEnt
   return isWorkshopEntityEntryKind(entry.type);
 }
 
+export function isWorkshopScriptEntry<Entry extends { type: WorkshopEntryKind }>(
+  entry: Entry,
+): entry is Extract<Entry, { type: 'script' }> {
+  return entry.type === 'script';
+}
+
 /**
  * Sorted IDs of the script entries, whose presence is the sole trigger of
  * Script Review analysis and whose set every analysis stage must cover.
@@ -267,7 +258,7 @@ export function workshopScriptEntryIds(
   entries: Readonly<Record<string, Readonly<{ type: WorkshopEntryKind }>>>,
 ): readonly string[] {
   return Object.freeze(Object.entries(entries)
-    .filter(([, entry]) => entry.type === 'script')
+    .filter(([, entry]) => isWorkshopScriptEntry(entry))
     .map(([entryId]) => entryId)
     .sort());
 }
@@ -286,7 +277,7 @@ export function requireNativeWorkshopEntry<Entry extends Readonly<{ type: Worksh
   entry: Entry,
   consumer: string,
 ): Entry {
-  const body: unknown = (entry as Readonly<{ content?: unknown }>).content;
+  const body = 'content' in entry ? entry.content : undefined;
   if ('source' in entry || typeof body !== 'object' || body === null) {
     throw new UnmaterializedWorkshopEntryError(
       `${consumer} needs a materialized ${entry.type} entry, not a resource reference; materialize its resource first`,
@@ -295,26 +286,15 @@ export function requireNativeWorkshopEntry<Entry extends Readonly<{ type: Worksh
   return entry;
 }
 
-type ScriptSourceEntry = Readonly<{ type: 'script'; content: Readonly<{ content: string }> }>;
+type ScriptSourceEntry = Readonly<{ type: 'script'; content: Pick<WorkshopNativeBody<'script'>, 'content'> }>;
 
-/**
- * Each script entry's code, sorted by entry ID, as Script Review analyses it.
- * An added script contributes its authored code. A script replacement has no
- * body of its own: what runs is its target after the patch, so the caller
- * supplies that code through `replacementSource`, evaluated against the
- * target's exact published original. Without it a replacement cannot be
- * analysed and fails as an unmaterialized entry.
- */
+/** Code only, in binary entry ID order. Callers supply effective bodies for patched scripts. */
 export function workshopScriptEntrySources(
   entries: Readonly<Record<string, Readonly<{ type: Exclude<WorkshopEntryKind, 'script'> }> | ScriptSourceEntry>>,
-  replacementSource?: (entryId: string) => string,
 ): readonly Readonly<{ entryId: string; content: string }>[] {
   return Object.freeze(workshopScriptEntryIds(entries).map((entryId) => {
-    const candidate = entries[entryId] as ScriptSourceEntry;
-    if (replacementSource !== undefined && isWorkshopReplacementEntry(candidate)) {
-      return Object.freeze({ entryId, content: replacementSource(entryId) });
-    }
-    const entry = requireNativeWorkshopEntry(candidate, 'Script source analysis');
+    const entry = requireNativeWorkshopEntry(entries[entryId]!, 'Script source analysis');
+    if (!isWorkshopScriptEntry(entry)) throw new TypeError('Expected a script entry');
     return Object.freeze({ entryId, content: entry.content.content });
   }));
 }

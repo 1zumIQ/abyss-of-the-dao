@@ -2,7 +2,7 @@ import { normalizeReleaseRelations } from '@daoyuan/domain/resolution/historical
 import { replacementLoadOrder } from '@daoyuan/domain/resolution/replacement-targets';
 import { compareWorkshopEntryPatchDeclarations } from '@daoyuan/domain/entry-patch';
 import { decodeCanonicalBase64Url } from '@daoyuan/schema/base64';
-import { matchesCanonicalJsonText, safeCanonicalJsonEquals } from '@daoyuan/schema/canonical-json';
+import { matchesCanonicalJsonText } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
 
 import {
@@ -18,10 +18,9 @@ import {
 import {
   registrySnapshotDescriptorWireSchemaV1,
 } from '@daoyuan/domain/registry/authority';
-import { dymodReplacementDocumentSchema, type DymodEntryDocumentV1, type DymodReplacementDocument } from '@daoyuan/domain/dymod/manifest-wire';
+import { dymodEntriesByPath, type DymodEntryDocumentV1, type DymodReplacementDocument } from '@daoyuan/domain/dymod/manifest-wire';
 import type { WorkshopEntryPatch, WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
 import {
-  workshopDymodEntrySchema,
   type WorkshopDymodManifestWire,
   type WorkshopReleaseDocument,
 } from '@daoyuan/domain/dymod/contracts';
@@ -218,8 +217,6 @@ function fail(cause?: unknown): never {
 function failRegistry(cause?: unknown): never {
   throw workshopDymodVerificationFailure(cause, 'registry-snapshot');
 }
-
-export const sameJson = safeCanonicalJsonEquals;
 
 function decodeUtf8(
   bytes: Uint8Array,
@@ -434,21 +431,13 @@ export function decodeArchiveContents(
   entryDocuments: ReadonlyMap<string, DymodEntryDocumentV1 | DymodReplacementDocument>;
   textDocuments: ReadonlyMap<string, string>;
 }> {
-  const entryByPath = new Map(Object.entries(manifest.payload.entries).map(
-    ([entryId, entry]) => [entry.path, { entryId, entry }] as const,
-  ));
+  const entryByPath = dymodEntriesByPath(manifest.payload);
   const entryDocuments = new Map<string, DymodEntryDocumentV1 | DymodReplacementDocument>();
   const textDocuments = new Map<string, string>();
   for (const { path, bytes } of files) {
     const indexed = entryByPath.get(path);
     if (indexed) {
-      // A replacement signs `{ target, patch }` instead of a body.
-      entryDocuments.set(indexed.entryId, decodeCanonicalJson<DymodEntryDocumentV1 | DymodReplacementDocument>(
-        bytes,
-        isWorkshopReplacementEntry(indexed.entry)
-          ? dymodReplacementDocumentSchema
-          : workshopDymodEntrySchema(indexed.entry.type, 'contentVersion' in manifest.payload ? manifest.payload.contentVersion : 1),
-      ));
+      entryDocuments.set(indexed.entryId, decodeCanonicalJson(bytes, indexed.schema));
     } else {
       textDocuments.set(path, decodeUtf8(bytes));
     }

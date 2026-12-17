@@ -9,7 +9,7 @@ import {
   createVersionedEnvelopeCodec,
   type SchemaEnvelope,
 } from '@daoyuan/schema/versioned-envelope';
-import { normalizedTextSchema } from '@daoyuan/schema/text';
+import { compareUtf16CodeUnits, normalizedTextSchema } from '@daoyuan/schema/text';
 import {
   REGISTERED_VERSION_KEYS,
 } from '@daoyuan/content/versioning';
@@ -29,12 +29,10 @@ import {
   createKnownDependencyGraph,
   findDependencyCycle,
 } from './dependency-graph';
-import { compareCardSourceNamesBinary } from './binary-text';
 import { getCardManifestRegistration } from '@daoyuan/content/versioning/cards';
 import { packageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 
 export const CARD_MANIFEST_SCHEMA_VERSION = 1 as const;
-export const DAOYUAN_CORE_COMPONENT_ID = DAOYUAN_CORE_ID;
 export const CARD_COMPONENT_DISPLAY_NAME_MAX_LENGTH = 256;
 export const CARD_COMPONENT_DESCRIPTION_MAX_LENGTH = 1_024;
 
@@ -98,7 +96,7 @@ const cardSourceAliasSchemaV1 = z.array(cardSourceNameSchema)
       }
       if (
         index > 0
-        && compareCardSourceNamesBinary(aliases[index - 1]!, alias) >= 0
+        && compareUtf16CodeUnits(aliases[index - 1]!, alias) >= 0
       ) {
         context.addIssue({
           code: 'custom',
@@ -140,25 +138,43 @@ const lowercaseUuidV4Schema = z.uuidv4().refine(
 export const CARD_SOURCE_TYPES = Object.freeze(['worldbook', 'regex', 'script'] as const);
 export type CardSourceType = typeof CARD_SOURCE_TYPES[number];
 
-export const worldbookSourceBindingSchemaV1 = z.strictObject({
+// A source plan locates raw records. A signed binding also carries the original
+// hash, may bind its Tavern projection and requires a canonical source name.
+const worldbookLocator = z.strictObject({
   sourceType: z.literal('worldbook'),
   sourceId: z.number().int().nonnegative(),
-  sourceName: cardSourceNameSchema,
-  contentHash: sourceContentHashSchema,
-  tavernObservableHash: sourceContentHashSchema.optional(),
+  sourceName: z.string(),
 });
-
-export const regexSourceBindingSchemaV1 = z.strictObject({
+const regexLocator = z.strictObject({
   sourceType: z.literal('regex'),
   sourceId: lowercaseUuidV4Schema,
+  sourceName: z.string(),
+});
+export const cardSourceLocators = {
+  worldbook: worldbookLocator,
+  regex: regexLocator,
+  script: regexLocator.extend({ sourceType: z.literal('script') }),
+} satisfies Record<CardSourceType, z.ZodObject>;
+
+export type CardSourceLocator = z.output<(typeof cardSourceLocators)[CardSourceType]>;
+
+export function cardSourceIdKey(sourceType: CardSourceType, sourceId: CardSourceLocator['sourceId']): string {
+  return `${sourceType}:${sourceId}`;
+}
+
+/** Inheritance requires the name as well as a unique position in the source collection. */
+export function cardSourceLocatorKey(locator: CardSourceLocator): string {
+  return `${cardSourceIdKey(locator.sourceType, locator.sourceId)}:${locator.sourceName}`;
+}
+
+const bindingFields = {
   sourceName: cardSourceNameSchema,
   contentHash: sourceContentHashSchema,
   tavernObservableHash: sourceContentHashSchema.optional(),
-});
-
-export const scriptSourceBindingSchemaV1 = regexSourceBindingSchemaV1.extend({
-  sourceType: z.literal('script'),
-});
+};
+export const worldbookSourceBindingSchemaV1 = cardSourceLocators.worldbook.extend(bindingFields);
+export const regexSourceBindingSchemaV1 = cardSourceLocators.regex.extend(bindingFields);
+export const scriptSourceBindingSchemaV1 = cardSourceLocators.script.extend(bindingFields);
 
 export const sourceBindingSchemaV1 = z.discriminatedUnion('sourceType', [
   worldbookSourceBindingSchemaV1,
@@ -308,15 +324,8 @@ export const cardComponentSchemaV1 = z.strictObject({
   }
 });
 
-type CardManifestDataForValidation = Readonly<{
-  coreVersion: z.infer<typeof cardCoreVersionSchema>;
-  source: Readonly<{ catalogVersion: (typeof REGISTERED_VERSION_KEYS)[number] }>;
-  components: readonly z.infer<typeof cardComponentSchemaV1>[];
-  entries: readonly z.infer<typeof managedEntryDefinitionSchemaV1>[];
-}>;
-
 function addCardManifestDataIssues(
-  manifest: CardManifestDataForValidation,
+  manifest: z.output<typeof cardManifestDataBaseSchemaV1>,
   context: z.RefinementCtx,
 ): void {
     const registration = getCardManifestRegistration(manifest.coreVersion);
@@ -352,7 +361,7 @@ function addCardManifestDataIssues(
       });
     }
 
-    const core = componentsById.get(DAOYUAN_CORE_COMPONENT_ID);
+    const core = componentsById.get(DAOYUAN_CORE_ID);
     if (!core) {
       context.addIssue({
         code: 'custom',
@@ -375,7 +384,7 @@ function addCardManifestDataIssues(
     }
 
     manifest.components.forEach((component, index) => {
-      if (component.id !== DAOYUAN_CORE_COMPONENT_ID && component.required) {
+      if (component.id !== DAOYUAN_CORE_ID && component.required) {
         context.addIssue({
           code: 'custom',
           path: ['components', index, 'required'],
@@ -413,10 +422,10 @@ function addCardManifestDataIssues(
       }
     });
 
-    const entriesById = new Map<string, number>();
+    const entriesByStableId = new Map<string, typeof manifest.entries[number]>();
     const sourceOwners = new Map<string, string>();
     manifest.entries.forEach((entry, index) => {
-      if (entriesById.has(entry.entryId)) {
+      if (entriesByStableId.has(entry.entryId)) {
         context.addIssue({
           code: 'custom',
           path: ['entries', index, 'entryId'],
@@ -424,10 +433,10 @@ function addCardManifestDataIssues(
         });
         return;
       }
-      entriesById.set(entry.entryId, index);
+      entriesByStableId.set(entry.entryId, entry);
 
       if (entry.provenance !== 'source-backed') return;
-      const sourceKey = `${entry.sourceBinding.sourceType}:${entry.sourceBinding.sourceId}`;
+      const sourceKey = cardSourceIdKey(entry.sourceBinding.sourceType, entry.sourceBinding.sourceId);
       const existingSourceOwner = sourceOwners.get(sourceKey);
       if (existingSourceOwner) {
         context.addIssue({
@@ -440,9 +449,6 @@ function addCardManifestDataIssues(
       sourceOwners.set(sourceKey, entry.entryId);
     });
 
-    const entriesByStableId = new Map(
-      manifest.entries.map((entry) => [entry.entryId, entry] as const),
-    );
     const generatedOwners = new Map<string, string>();
     manifest.entries.forEach((entry, index) => {
       if (entry.provenance !== 'build-generated') return;
@@ -507,7 +513,7 @@ function addCardManifestDataIssues(
     const entryOwners = new Map<string, string>();
     manifest.components.forEach((component, componentIndex) => {
       component.memberEntryIds.forEach((entryId, memberIndex) => {
-        if (!entriesById.has(entryId)) {
+        if (!entriesByStableId.has(entryId)) {
           context.addIssue({
             code: 'custom',
             path: ['components', componentIndex, 'memberEntryIds', memberIndex],

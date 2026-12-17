@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type { BoundEntry } from './builtin-entry-registry';
 
 import { lowestWorkshopEntryContentVersion } from '@daoyuan/domain/entry-content';
 
@@ -22,6 +23,9 @@ import { z } from 'zod';
 import {
   CARD_MANIFEST_CURRENT_SCHEMA_VERSION,
   CARD_SOURCE_TYPES,
+  cardSourceIdKey,
+  cardSourceLocators,
+  type CardSourceLocator,
   builtinEntryIdSchema,
   cardComponentSchemaV1,
   cardEntryGroupSchemaV1,
@@ -73,63 +77,61 @@ const blankSourceWorldbookPlaceholderSchema = z.looseObject({
 });
 
 /** A blank editor row stays in the exact source and has no managed identity. */
-export function isBlankSourceWorldbookPlaceholder(entry: SourceWorldbookEntry): boolean {
+function isBlankSourceWorldbookPlaceholder(entry: SourceWorldbookEntry): boolean {
   return entry.comment === '' && blankSourceWorldbookPlaceholderSchema.safeParse(entry).success;
 }
 
-const sourceWorldbookLocatorSchema = z.strictObject({
-  sourceType: z.literal('worldbook'),
-  sourceId: z.number().int().nonnegative(),
-  sourceName: z.string(),
-});
-
-const sourceRegexLocatorSchema = z.strictObject({
-  sourceType: z.literal('regex'),
-  sourceId: z.uuidv4().refine((value) => value === value.toLowerCase()),
-  sourceName: z.string(),
-});
-
-const sourceScriptLocatorSchema = sourceRegexLocatorSchema.extend({ sourceType: z.literal('script') });
-
-export function readCardSourceScripts(source: z.infer<typeof cardSourceJsonSchema>) {
+function readCardSourceScripts(source: z.infer<typeof cardSourceJsonSchema>) {
   const scripts = observeCardSourceScripts(source);
   if (scripts === null) throw new CardManifestSourceMappingError('Source character scripts are unreadable');
   return scripts;
 }
 
-const cardManifestSourceMappingSchema = z.union([
-  z.strictObject({
+/** The source positions available to reviewed identities, in CardManifest order. */
+export function readCardSourceLocators(
+  source: z.output<typeof cardSourceJsonSchema>,
+  includeScripts: boolean,
+): CardSourceLocator[] {
+  const records: Record<CardSourceType, CardSourceLocator[]> = {
+    worldbook: source.data.character_book.entries
+      .filter((entry) => !isBlankSourceWorldbookPlaceholder(entry))
+      .map(({ id, comment }) => ({ sourceType: 'worldbook', sourceId: id, sourceName: comment })),
+    regex: source.data.extensions.regex_scripts.map(({ id, scriptName }) => (
+      { sourceType: 'regex', sourceId: id, sourceName: scriptName }
+    )),
+    script: includeScripts ? readCardSourceScripts(source).map(({ id, name }) => (
+      { sourceType: 'script', sourceId: id, sourceName: name }
+    )) : [],
+  };
+  return CARD_SOURCE_TYPES.flatMap((type) => records[type]);
+}
+
+function sourceMapping<Kind extends ManagedEntryDefinitionV1['kind'], Locator extends z.ZodObject>(
+  kind: Kind,
+  sourceLocator: Locator,
+) {
+  return z.strictObject({
     entryId: builtinEntryIdSchema,
-    kind: z.literal('script'),
+    kind: z.literal(kind),
     provenance: z.literal('source-backed'),
-    sourceLocator: sourceScriptLocatorSchema,
-  }),
-  z.strictObject({
-    entryId: builtinEntryIdSchema,
-    kind: z.literal('worldbook'),
-    provenance: z.literal('source-backed'),
-    sourceLocator: sourceWorldbookLocatorSchema,
-  }),
-  z.strictObject({
-    entryId: builtinEntryIdSchema,
-    kind: z.literal('character'),
-    provenance: z.literal('source-backed'),
-    sourceLocator: sourceWorldbookLocatorSchema,
-  }),
-  z.strictObject({
-    entryId: builtinEntryIdSchema,
-    kind: z.literal('regex'),
-    provenance: z.literal('source-backed'),
-    sourceLocator: sourceRegexLocatorSchema,
-  }),
-  z.strictObject({
-    entryId: builtinEntryIdSchema,
-    kind: z.literal('regex'),
-    provenance: z.literal('build-generated'),
-    derivedFromEntryId: builtinEntryIdSchema,
-    tavernRegex: workshopTavernRegexSchemaV1,
-  }),
+    sourceLocator,
+  });
+}
+
+const sourceBackedMappingSchema = z.discriminatedUnion('kind', [
+  sourceMapping('script', cardSourceLocators.script),
+  sourceMapping('worldbook', cardSourceLocators.worldbook),
+  sourceMapping('character', cardSourceLocators.worldbook),
+  sourceMapping('regex', cardSourceLocators.regex),
 ]);
+const generatedMappingSchema = z.strictObject({
+  entryId: builtinEntryIdSchema,
+  kind: z.literal('regex'),
+  provenance: z.literal('build-generated'),
+  derivedFromEntryId: builtinEntryIdSchema,
+  tavernRegex: workshopTavernRegexSchemaV1,
+});
+const cardManifestSourceMappingSchema = z.union([sourceBackedMappingSchema, generatedMappingSchema]);
 
 const cardManifestSourcePlanIdentitySchema = {
   coreVersion: cardCoreVersionSchema,
@@ -160,10 +162,7 @@ export type CardManifestSourcePlan = z.infer<typeof cardManifestSourcePlanSchema
 export const cardManifestSourcePlanSchemaV2 = z.strictObject({
   ...cardManifestSourcePlanIdentitySchema,
   entryGroups: z.array(cardEntryGroupSchemaV1),
-  entries: z.array(cardManifestSourceMappingSchema.refine(
-    (entry) => entry.provenance === 'source-backed',
-    'A single-core manifest has only source-backed entries',
-  )),
+  entries: z.array(sourceBackedMappingSchema),
 });
 
 export type CardManifestSourcePlanV2 = z.infer<typeof cardManifestSourcePlanSchemaV2>;
@@ -179,11 +178,6 @@ const WORKSHOP_CHARACTER_POOL_SOURCE_ENTRY_ID_SET = new Set<string>(
 const SUPPORTED_WORKSHOP_CHARACTER_POOL_CORE_VERSIONS = new Set<string>(
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.coreVersions,
 );
-
-type SourceBackedRegexPlanEntry = Extract<
-  z.infer<typeof cardManifestSourceMappingSchema>,
-  { readonly kind: 'regex'; readonly provenance: 'source-backed' }
->;
 
 function parseLegacyCharacterPool(replaceString: string): readonly string[] {
   let names: string[];
@@ -239,12 +233,9 @@ function hasCompleteUniqueCharacterMatching(
 export function buildWorkshopCharacterPoolArtifacts(
   source: z.infer<typeof cardSourceJsonSchema>,
   coreVersion: string,
-  sourcePlanEntries: readonly SourceBackedRegexPlanEntry[],
+  reviewed: Iterable<BoundEntry>,
 ): Readonly<{
-  generatedEntries: readonly Extract<
-    z.infer<typeof cardManifestSourceMappingSchema>,
-    { readonly provenance: 'build-generated' }
-  >[];
+  generatedEntries: readonly z.output<typeof generatedMappingSchema>[];
   legacyPools: WorkshopLegacyCharacterPools;
 }> {
   if (!SUPPORTED_WORKSHOP_CHARACTER_POOL_CORE_VERSIONS.has(coreVersion)) {
@@ -252,9 +243,9 @@ export function buildWorkshopCharacterPoolArtifacts(
       `Core ${coreVersion} does not support Workshop character-pool injection`,
     );
   }
-  const mappingsByEntryId = new Map(
-    sourcePlanEntries.map((entry) => [entry.entryId, entry] as const),
-  );
+  const regexLocators = new Map([...reviewed].flatMap(({ entryId, kind, sourceLocator }) =>
+    kind === 'regex' && sourceLocator.sourceType === 'regex' ? [[entryId, sourceLocator] as const] : [],
+  ));
   const sourceRegexById = new Map(
     source.data.extensions.regex_scripts.map((entry) => [entry.id, entry] as const),
   );
@@ -262,14 +253,14 @@ export function buildWorkshopCharacterPoolArtifacts(
   const legacyPools: Array<readonly string[]> = [];
   const generatedEntries = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map(
     ({ generatedEntryId, slot: placeholder, sourceEntryId }, slotIndex) => {
-      const mapping = mappingsByEntryId.get(sourceEntryId);
-      if (!mapping) {
+      const locator = regexLocators.get(sourceEntryId);
+      if (!locator) {
         throw new CardManifestSourceMappingError(
           `Missing reviewed character-pool source entry: ${sourceEntryId}`,
         );
       }
-      const sourceRegex = sourceRegexById.get(mapping.sourceLocator.sourceId);
-      if (!sourceRegex || sourceRegex.scriptName !== mapping.sourceLocator.sourceName) {
+      const sourceRegex = sourceRegexById.get(locator.sourceId);
+      if (!sourceRegex || sourceRegex.scriptName !== locator.sourceName) {
         throw new CardManifestSourceMappingError(
           `Character-pool source locator no longer matches: ${sourceEntryId}`,
         );
@@ -299,7 +290,7 @@ export function buildWorkshopCharacterPoolArtifacts(
       legacyPools[slotIndex] = parseLegacyCharacterPool(
         normalizedSource.replaceString,
       );
-      return cardManifestSourceMappingSchema.parse({
+      return generatedMappingSchema.parse({
         entryId: generatedEntryId,
         kind: 'regex',
         provenance: 'build-generated',
@@ -326,10 +317,7 @@ export function buildWorkshopCharacterPoolArtifacts(
     );
   }
   return {
-    generatedEntries: generatedEntries as ReadonlyArray<Extract<
-      z.infer<typeof cardManifestSourceMappingSchema>,
-      { readonly provenance: 'build-generated' }
-    >>,
+    generatedEntries,
     legacyPools: legacyPools as unknown as WorkshopLegacyCharacterPools,
   };
 }
@@ -412,10 +400,6 @@ function computeSourceTavernObservableHash(
   }
 }
 
-function sourceMappingKey(sourceType: CardSourceType, sourceId: number | string): string {
-  return `${sourceType}:${sourceId}`;
-}
-
 type ResolvableSourcePlan = Readonly<{
   coreVersion: string;
   source: CardManifestSourcePlan['source'];
@@ -482,7 +466,7 @@ function resolveSourcePlan(
   for (const mapping of plan.entries) {
     if (mapping.provenance === 'build-generated') continue;
     const { sourceLocator } = mapping;
-    const key = sourceMappingKey(sourceLocator.sourceType, sourceLocator.sourceId);
+    const key = cardSourceIdKey(sourceLocator.sourceType, sourceLocator.sourceId);
     if (mappedSourceKeys.has(key)) {
       throw new CardManifestSourceMappingError(
         `Source entry is mapped more than once: ${key}`,
@@ -634,14 +618,14 @@ function resolveSourcePlan(
     (entry) => !isBlankSourceWorldbookPlaceholder(entry),
   );
   const unmappedWorldbooks = reviewableWorldbooks
-    .filter((entry) => !mappedSourceKeys.has(sourceMappingKey('worldbook', entry.id)))
+    .filter((entry) => !mappedSourceKeys.has(cardSourceIdKey('worldbook', entry.id)))
     .map((entry) => ({ sourceId: entry.id, sourceName: entry.comment }));
   const unmappedRegex = source.data.extensions.regex_scripts
-    .filter((entry) => !mappedSourceKeys.has(sourceMappingKey('regex', entry.id)))
+    .filter((entry) => !mappedSourceKeys.has(cardSourceIdKey('regex', entry.id)))
     .map((entry) => ({ sourceId: entry.id, sourceName: entry.scriptName }));
 
   if (plan.entries.some((entry) => entry.kind === 'script')
-    && scripts.some((entry) => !mappedSourceKeys.has(sourceMappingKey('script', entry.id)))) {
+    && scripts.some((entry) => !mappedSourceKeys.has(cardSourceIdKey('script', entry.id)))) {
     throw new CardManifestSourceMappingError('Every source character script requires a reviewed mapping');
   }
 

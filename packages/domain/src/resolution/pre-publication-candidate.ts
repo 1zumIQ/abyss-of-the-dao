@@ -3,7 +3,7 @@ import { z } from 'zod';
 
 import { lowestWorkshopEntryContentVersion } from '@daoyuan/domain/entry-content';
 import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
-import { hasExplicitPrereleaseComparator } from '@daoyuan/domain/mod-content/semver-policy';
+import { classifyWorkshopSemverRange } from '@daoyuan/domain/mod-content/semver-policy';
 import { packageTypeSchemaV1 } from '@daoyuan/domain/mod-content/manifest';
 
 import {
@@ -67,7 +67,7 @@ export const prePublicationPackageCandidateSchemaV1 = z.strictObject({
           message: 'A package cannot relate to itself',
         });
       }
-      if (hasExplicitPrereleaseComparator(range)) {
+      if (classifyWorkshopSemverRange(range) === 'prerelease') {
         context.addIssue({
           code: 'custom',
           path: [relationName, targetId],

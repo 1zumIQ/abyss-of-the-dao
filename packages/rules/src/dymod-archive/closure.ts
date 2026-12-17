@@ -29,8 +29,7 @@ import {
   type DecodedDymodEntryDocuments,
 } from '@daoyuan/rules/manifest-semantics';
 import {
-  dymodEntryDocumentSchema,
-  dymodReplacementDocumentSchema,
+  dymodEntriesByPath,
   type DymodEntryDocumentV1,
   type DymodReplacementDocument,
 } from '@daoyuan/domain/dymod/manifest-wire';
@@ -400,21 +399,12 @@ export function assertDymodArchiveClosure(
   }
 
   const entryDocuments: Record<string, DymodEntryDocumentV1 | DymodReplacementDocument> = {};
-  const indexedEntriesByPath = new Map(Object.entries(manifest.payload.entries).map(
-    ([entryId, index]) => [index.path, { entryId, index }] as const,
-  ));
+  const indexedEntriesByPath = dymodEntriesByPath(manifest.payload);
   const textFiles = new Map<string, string>();
   for (const { path, bytes } of files) {
     const indexedEntry = indexedEntriesByPath.get(path);
     if (indexedEntry !== undefined) {
-      // A replacement signs its target and ordered patch instead of a body.
-      entryDocuments[indexedEntry.entryId] = isWorkshopReplacementEntry(indexedEntry.index)
-        ? decodeCanonicalEntryJson(path, bytes, dymodReplacementDocumentSchema)
-        : decodeCanonicalEntryJson(
-            path,
-            bytes,
-            dymodEntryDocumentSchema(indexedEntry.index.type, 'contentVersion' in manifest.payload ? manifest.payload.contentVersion : 1),
-          );
+      entryDocuments[indexedEntry.entryId] = decodeCanonicalEntryJson(path, bytes, indexedEntry.schema);
     } else {
       textFiles.set(path, assertTextContent(path, bytes));
     }

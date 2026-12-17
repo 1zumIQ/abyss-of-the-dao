@@ -8,10 +8,10 @@ import {
   workshopEntryDefaultPointer,
   workshopEntryIdentityPointers,
   workshopReplacementEntries,
-  type WorkshopEntryDefaultSource,
+  type WorkshopEntryFactSource,
 } from '@daoyuan/domain/entry-content/facts';
 import { WORKSHOP_ENTRY_KINDS, type WorkshopEntryKind } from '@daoyuan/domain/entry-content/kinds';
-import { parseWorkshopEntryPatchPointer } from '@daoyuan/domain/entry-patch';
+import { parseJsonPointer } from '@daoyuan/schema/json-pointer';
 
 const target = { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.snow' };
 const replacement = { type: 'regex', operation: 'replace', target, patch: [] } as const;
@@ -27,7 +27,7 @@ const contents: Readonly<Record<WorkshopEntryKind, Record<string, unknown>>> = {
 
 /** The parent object and member name a pointer addresses in a content value. */
 function locate(content: Record<string, unknown>, pointer: string): [Record<string, unknown>, string] {
-  const tokens = parseWorkshopEntryPatchPointer(pointer);
+  const tokens = parseJsonPointer(pointer);
   if (tokens === null || tokens.length === 0) throw new TypeError(`Expected a member pointer: ${pointer}`);
   const parent = tokens.slice(0, -1).reduce<Record<string, unknown>>(
     (value, token) => value[token] as Record<string, unknown>,
@@ -69,11 +69,11 @@ describe('entry patch facts', () => {
 
   it.each(WORKSHOP_ENTRY_KINDS)('names the %s switch the author default reads', (kind) => {
     const content = structuredClone(contents[kind]);
-    const before = workshopEntryDefaultEnabled({ type: kind, content } as WorkshopEntryDefaultSource);
+    const before = workshopEntryDefaultEnabled({ type: kind, content } as WorkshopEntryFactSource);
     const [parent, member] = locate(content, workshopEntryDefaultPointer(kind));
     expect(typeof parent[member]).toBe('boolean');
 
     parent[member] = !parent[member];
-    expect(workshopEntryDefaultEnabled({ type: kind, content } as WorkshopEntryDefaultSource)).toBe(!before);
+    expect(workshopEntryDefaultEnabled({ type: kind, content } as WorkshopEntryFactSource)).toBe(!before);
   });
 });

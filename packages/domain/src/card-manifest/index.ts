@@ -3,7 +3,6 @@ export {
   CARD_COMPONENT_DESCRIPTION_MAX_LENGTH,
   CARD_COMPONENT_DISPLAY_NAME_MAX_LENGTH,
   CARD_MANIFEST_SCHEMA_VERSION,
-  DAOYUAN_CORE_COMPONENT_ID,
   builtinEntryIdSchema,
   cardComponentIdSchema,
   cardComponentSchemaV1,
@@ -11,6 +10,9 @@ export {
   cardManifestDataSchemaV1,
   cardManifestEnvelopeSchemaV1,
   cardSourceDescriptorSchemaV1,
+  cardSourceIdKey,
+  cardSourceLocatorKey,
+  cardSourceLocators,
   managedEntryDefinitionSchemaV1,
   regexSourceBindingSchemaV1,
   scriptSourceBindingSchemaV1,
@@ -27,6 +29,7 @@ export {
   type CardManifestDataV1,
   type CardManifestEnvelopeV1,
   type CardSourceDescriptorV1,
+  type CardSourceLocator,
   type CardSourceType,
   type ManagedEntryDefinitionV1,
   type RegexSourceBindingV1,
@@ -61,7 +64,8 @@ export {
   type CardEntryGroupMemberState,
   type CardEntryGroupSummary,
 } from './entry-groups';
-export { compareCardSourceNamesBinary } from './binary-text';
+/** CardManifest v1 source names use the same UTF-16 ordering as canonical JSON keys. */
+export { compareUtf16CodeUnits as compareCardSourceNamesBinary } from '@daoyuan/schema/text';
 export {
   WORKSHOP_CHARACTER_POOL_COMPONENT_RANGE,
   WORKSHOP_CHARACTER_POOL_SLOTS,

@@ -67,7 +67,7 @@ import {
   workshopTavernMaintenanceSummarySchemaV1,
 } from './maintenance';
 
-export { WORKSHOP_TAVERN_PROTOCOL_LIMITS } from './host-primitives';
+export { WORKSHOP_TAVERN_PROTOCOL_LIMITS, sameHostValue } from './host-primitives';
 export {
   observableWorkshopTavernWorldbookSecondaryKeys,
   type WorkshopTavernWorldbookStrategyType,
@@ -343,50 +343,23 @@ export type WorkshopTavernObservableEntryV2 = z.infer<
 >;
 
 export function createWorkshopTavernObservableEntryV1(
-  input:
-    | Readonly<{
-      kind: 'worldbook';
-      content: z.input<typeof workshopTavernWorldbookObservableContentSchemaV1>;
-    }>
-    | Readonly<{
-      kind: 'regex';
-      content: z.input<typeof workshopTavernRegexObservableContentSchemaV1>;
-    }>,
+  input: z.input<typeof workshopTavernObservableEntrySchemaV1>,
 ): WorkshopTavernObservableEntryV1 {
   return workshopTavernObservableEntrySchemaV1.parse(input);
 }
 
-export function createWorkshopTavernObservableEntryV2(
-  input:
-    | Readonly<{
-      kind: 'worldbook';
-      content: z.input<typeof workshopTavernWorldbookObservableContentSchemaV2>;
-    }>
-    | Readonly<{
-      kind: 'regex';
-      content: z.input<typeof workshopTavernRegexObservableContentSchemaV1>;
-    }>,
-): WorkshopTavernObservableEntryV2 {
-  return workshopTavernObservableEntrySchemaV2.parse(input);
+/** Only the six shipped fields participate in the CardManifest V1 hash. */
+function worldbookObservableV1(
+  { strategy, position, content, probability, recursion, effect }: z.output<typeof workshopTavernWorldbookObservableContentSchemaV1>,
+): WorkshopTavernObservableEntryV1 {
+  return { kind: 'worldbook', content: { strategy, position, content, probability, recursion, effect } };
 }
 
 export function projectWorkshopTavernWorldbookObservableV1(
   input: WorkshopTavernObservedWorldbookEntryV1
     | WorkshopTavernObservedWorldbookEntryV2,
 ): WorkshopTavernObservableEntryV1 {
-  const parsed = workshopTavernObservedWorldbookEntryCompatibilitySchema
-    .parse(input);
-  return createWorkshopTavernObservableEntryV1({
-    kind: 'worldbook',
-    content: {
-      strategy: parsed.strategy,
-      position: parsed.position,
-      content: parsed.content,
-      probability: parsed.probability,
-      recursion: parsed.recursion,
-      effect: parsed.effect,
-    },
-  });
+  return worldbookObservableV1(workshopTavernObservedWorldbookEntryCompatibilitySchema.parse(input));
 }
 
 export function projectWorkshopTavernWorldbookObservableV2(
@@ -431,11 +404,7 @@ export function projectWorkshopTavernObservableV2ToV1(
 ): WorkshopTavernObservableEntryV1 {
   // Callers pass a decoded V2 entry. Regex has the same schema in both versions.
   if (input.kind === 'regex') return input;
-  const { strategy, position, content, probability, recursion, effect } = input.content;
-  return {
-    kind: 'worldbook',
-    content: { strategy, position, content, probability, recursion, effect },
-  };
+  return worldbookObservableV1(input.content);
 }
 
 /**

@@ -19,5 +19,6 @@ export const workshopDymodVersionSchemaV1 = z.string().max(256).refine((value) =
 export const workshopDymodEntityDisplayNameSchemaV1 =
   workshopNormalizedLabelSchema.max(IMAGE_NAME_MAX_LENGTH);
 
+export const WORKSHOP_PACKAGE_TITLE_MAX_LENGTH = 120;
 export const workshopDymodPackageDisplayNameSchemaV1 =
-  workshopNormalizedLabelSchema.max(120);
+  workshopNormalizedLabelSchema.max(WORKSHOP_PACKAGE_TITLE_MAX_LENGTH);

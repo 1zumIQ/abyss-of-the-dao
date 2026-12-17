@@ -7,7 +7,7 @@ export default {
     // content-diff computation are server operations.
     runtimeKind: (key) => key.startsWith('./resource-references')
       || key === './dymod/archive' || key === './dymod/compiler' || key === './dymod/signing'
-      || key === './content-diff/computation'
+      || key === './content-diff/computation' || key === './content-diff/computation/release-baseline'
       ? 'server'
       : 'browser-safe',
     toId: 'capability-directory',
@@ -99,12 +99,18 @@ export default {
       'domain.opening',
       'domain.submission',
       'schema.canonical-json-identity',
+      'schema.json-pointer',
       'schema.text',
     ],
-    'domain.entry-content': ['content.images', 'domain.entry-patch', 'domain.mod-content'],
+    'domain.entry-content': ['content.images', 'domain.entry-patch', 'domain.mod-content', 'schema.json-pointer'],
     // RFC 6902 evaluation and merge over opaque JSON: no entry kind, no carrier.
-    'domain.entry-patch': ['content.workshop-identity', 'schema.canonical-json', 'schema.text'],
-    'domain.entry-content.facts': ['content.wiki-dataset', 'domain.entry-patch'],
+    'domain.entry-patch': ['content.workshop-identity', 'schema.canonical-json', 'schema.json-pointer', 'schema.text'],
+    'domain.entry-content.facts': [
+      'content.wiki-dataset',
+      'domain.entry-content',
+      'domain.entry-content.resource',
+      'domain.entry-patch',
+    ],
     'domain.entry-content.draft-content': ['content.images', 'domain.mod-content', 'domain.dymod', 'schema.text'],
     'domain.entry-content.resource': ['domain.entry-content', 'domain.mod-content'],
     'domain.entry-content.kind-content': [
@@ -120,9 +126,7 @@ export default {
       'domain.dymod',
       'domain.entry-content',
       'domain.entry-content.facts',
-      'domain.normalized-image',
       'domain.opening',
-      'schema.base64',
       'schema.text',
       'schema.versioned-envelope',
     ],

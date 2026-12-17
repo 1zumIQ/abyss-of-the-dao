@@ -252,9 +252,7 @@ export const characterEntrySchemaV1 = worldbookEntitySchemaV1;
  * Published Worldbook entity body, as signed in `.dymod` entry documents and
  * restated by ReleaseDocuments: images carry their published URL.
  */
-export const publishedWorldbookEntitySchemaV1 = z.strictObject({
-  displayName: workshopDymodEntityDisplayNameSchemaV1,
-  worldbook: worldbookEntrySchemaV1,
+export const publishedWorldbookEntitySchemaV1 = worldbookEntitySchemaV1.extend({
   images: z.array(imageSchemaV2),
 });
 

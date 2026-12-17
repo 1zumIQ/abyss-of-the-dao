@@ -2,9 +2,9 @@ import {
   installableWorkshopEntryKindSchemaAt,
   workshopEntryContentVersionSchema,
 } from '@daoyuan/domain/entry-content';
+import { DAOYUAN_CORE_ID } from '@daoyuan/content/workshop-identity';
 import { cardCoreVersionSchema } from '@daoyuan/content/versioning/card-identity';
 import { getCardManifestRegistration } from '@daoyuan/content/versioning/cards';
-import { REGISTERED_VERSION_KEYS } from '@daoyuan/content/versioning';
 import { z } from 'zod';
 
 import {
@@ -16,7 +16,7 @@ import {
   cardManifestDataSchemaV1,
   cardManifestEnvelopeSchemaV1,
   cardSourceDescriptorSchemaV1,
-  DAOYUAN_CORE_COMPONENT_ID,
+  cardSourceIdKey,
   sourceBackedManagedEntryDefinitionSchemaV1,
   type CardManifestDataV1,
 } from './contracts';
@@ -25,7 +25,7 @@ import {
  * The one fixed, required root the exact registered card supplies. It owns
  * every built-in entry and is the only card node a relation may name.
  */
-export const DAOYUAN_CORE_ID = DAOYUAN_CORE_COMPONENT_ID;
+export { DAOYUAN_CORE_ID };
 
 export const CARD_MANIFEST_CURRENT_SCHEMA_VERSION = 2 as const;
 
@@ -58,15 +58,17 @@ export const cardEntryGroupSchemaV1 = z.strictObject({
 const cardBuiltinEntrySchemaV2 = sourceBackedManagedEntryDefinitionSchemaV1
   .superRefine(addManagedRegexEntryIssues);
 
-type CardManifestCoreData = Readonly<{
-  coreVersion: z.infer<typeof cardCoreVersionSchema>;
-  source: Readonly<{ catalogVersion: (typeof REGISTERED_VERSION_KEYS)[number] }>;
-  contentVersion?: z.infer<typeof workshopEntryContentVersionSchema>;
-  entries: readonly z.infer<typeof cardBuiltinEntrySchemaV2>[];
-  entryGroups: readonly z.infer<typeof cardEntryGroupSchemaV1>[];
-}>;
-
-function addCardManifestCoreIssues(manifest: CardManifestCoreData, context: z.RefinementCtx): void {
+/**
+ * CardManifest v2: the exact card as one core. Every entry is source-backed
+ * and belongs to `daoyuan.core`; Entry Groups replace the components of v1.
+ */
+export const cardManifestDataSchemaV2 = z.strictObject({
+  coreVersion: cardCoreVersionSchema,
+  source: cardSourceDescriptorSchemaV1,
+  contentVersion: workshopEntryContentVersionSchema.optional(),
+  entries: z.array(cardBuiltinEntrySchemaV2),
+  entryGroups: z.array(cardEntryGroupSchemaV1),
+}).superRefine((manifest, context) => {
   if (getCardManifestRegistration(manifest.coreVersion)?.catalogVersion !== manifest.source.catalogVersion) {
     context.addIssue({
       code: 'custom',
@@ -93,7 +95,7 @@ function addCardManifestCoreIssues(manifest: CardManifestCoreData, context: z.Re
         message: 'Entry kind is not admitted by the manifest entry-content version',
       });
     }
-    const sourceKey = `${entry.sourceBinding.sourceType}:${entry.sourceBinding.sourceId}`;
+    const sourceKey = cardSourceIdKey(entry.sourceBinding.sourceType, entry.sourceBinding.sourceId);
     const existing = sourceOwners.get(sourceKey);
     if (existing !== undefined) {
       context.addIssue({
@@ -124,19 +126,7 @@ function addCardManifestCoreIssues(manifest: CardManifestCoreData, context: z.Re
       }
     });
   });
-}
-
-/**
- * CardManifest v2: the exact card as one core. Every entry is source-backed
- * and belongs to `daoyuan.core`; Entry Groups replace the components of v1.
- */
-export const cardManifestDataSchemaV2 = z.strictObject({
-  coreVersion: cardCoreVersionSchema,
-  source: cardSourceDescriptorSchemaV1,
-  contentVersion: workshopEntryContentVersionSchema.optional(),
-  entries: z.array(cardBuiltinEntrySchemaV2),
-  entryGroups: z.array(cardEntryGroupSchemaV1),
-}).superRefine(addCardManifestCoreIssues);
+});
 
 export const cardManifestEnvelopeSchemaV2 = z.strictObject({
   schemaVersion: z.literal(CARD_MANIFEST_CURRENT_SCHEMA_VERSION),

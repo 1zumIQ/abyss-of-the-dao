@@ -44,7 +44,7 @@ export default {
       'domain.mod-content',
       'rules.tavern-projection',
     ],
-    'rules.findings': ['domain.mod-content', 'i18n.core', 'domain.dymod', 'schema.text'],
+    'rules.findings': ['domain.mod-content', 'i18n.core', 'domain.dymod', 'schema.json-pointer', 'schema.text'],
     'rules.manifest-semantics': [
       'content.workshop-identity',
       'domain.dymod',
@@ -71,6 +71,7 @@ export default {
       'rules.entry',
       'rules.entry.kinds',
       'rules.findings',
+      'schema.json-pointer',
     ],
     'rules.card-manifest-integrity': [
       'domain.card-manifest',
@@ -93,7 +94,7 @@ export default {
       'rule-engine.engine',
       'rules.tavern-projection.kinds',
     ],
-    'rules.tavern-projection.kinds': ['domain.tavern', 'schema.canonical-json'],
+    'rules.tavern-projection.kinds': ['domain.entry-content', 'domain.tavern', 'schema.canonical-json'],
     'rules.dymod-archive.zip': ['domain.dymod', 'effect-kit.ports'],
     'rules.transport': [
       'rules.dymod-archive.zip',

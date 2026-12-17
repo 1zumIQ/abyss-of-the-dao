@@ -186,41 +186,30 @@ const builtinEntryDefinitionSchemaV1 = z.object({
  * From the first version with operations an entry states its own: an
  * addition restates its default switch, a replacement names its target.
  */
-function packageEntryDefinitionsSchemaAt(version: WorkshopEntryContentVersion) {
-  const addition = z.object({
-    entryId: entryIdSchema,
-    kind: workshopEntryKindSchemaAt(version),
-    defaultEnabled: z.boolean(),
-  });
-  const entry = workshopEntryContentVersionHasOperations(version)
+function packageEntrySchemaAt(version: WorkshopEntryContentVersion) {
+  const identity = z.object({ entryId: entryIdSchema, kind: workshopEntryKindSchemaAt(version) });
+  const addition = identity.extend({ defaultEnabled: z.boolean() });
+  return workshopEntryContentVersionHasOperations(version)
     ? z.discriminatedUnion('operation', [
         addition.extend({ operation: z.literal('add') }),
-        z.object({
-          entryId: entryIdSchema,
-          kind: workshopEntryKindSchemaAt(version),
-          operation: z.literal('replace'),
-          target: workshopEntryPatchTargetSchema,
-        }),
+        identity.extend({ operation: z.literal('replace'), target: workshopEntryPatchTargetSchema }),
       ])
     : addition;
-  return z.array(entry as z.ZodType<TrustedPackageEntryDefinition>).superRefine((entries, context) => {
+}
+
+type PackageEntry = z.output<ReturnType<typeof packageEntrySchemaAt>>;
+
+/** An addition of a version without operations has no operation tag. */
+export type TrustedPackageEntryDefinition =
+  | Readonly<Extract<PackageEntry, { defaultEnabled: boolean }> & { operation?: 'add' }>
+  | Readonly<Extract<PackageEntry, { operation: 'replace' }>>;
+
+function packageEntryDefinitionsSchemaAt(version: WorkshopEntryContentVersion) {
+  const entry: z.ZodType<TrustedPackageEntryDefinition> = packageEntrySchemaAt(version);
+  return z.array(entry).superRefine((entries, context) => {
     unique(entries, ({ entryId }) => entryId, context, 'Release entry IDs must be unique');
   });
 }
-
-type TrustedPackageEntryKind = z.infer<ReturnType<typeof workshopEntryKindSchemaAt<WorkshopEntryContentVersion>>>;
-/**
- * One release entry as resolution reads it. An entry of a version without
- * operations states none and is an addition.
- */
-export type TrustedPackageEntryDefinition =
-  | Readonly<{ entryId: string; kind: TrustedPackageEntryKind; operation?: 'add'; defaultEnabled: boolean }>
-  | Readonly<{
-      entryId: string;
-      kind: TrustedPackageEntryKind;
-      operation: 'replace';
-      target: z.infer<typeof workshopEntryPatchTargetSchema>;
-    }>;
 
 function trustedCardComponentSchemaAt(version: WorkshopEntryContentVersion) {
   return z.object({

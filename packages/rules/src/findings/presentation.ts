@@ -1,3 +1,4 @@
+import { jsonPointerSegments } from '@daoyuan/schema/json-pointer';
 import { WORKSHOP_DYMOD_LIMITS } from '@daoyuan/domain/dymod/contracts';
 import { defineMessages, translate, translateDiagnosticCode, type Locale, type MessageParameters } from '@daoyuan/i18n/core';
 import type { ValidationLocatorV1 } from './index';
@@ -241,8 +242,7 @@ export function presentFindingCode(
   const range = textRange ?? (locator && 'textRange' in locator ? locator.textRange : undefined);
   let message: string;
   if (code === 'submission_schema_invalid' && locator) {
-    const [field] = ('pointer' in locator ? locator.pointer ?? '' : '').split('/').slice(1)
-      .map((segment) => segment.replaceAll('~1', '/').replaceAll('~0', '~'));
+    const [field] = jsonPointerSegments('pointer' in locator ? locator.pointer : undefined);
     const key = locator.area === 'package' && ['displayName', 'summary', 'slug', 'openingPresets'].includes(field ?? '')
       ? field
       : locator.area;

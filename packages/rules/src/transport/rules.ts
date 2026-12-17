@@ -1,6 +1,6 @@
 import { isDerivedWorkshopPackageIdentity } from '@daoyuan/content/workshop-identity';
 import { defineRule, defineRuleset } from '@daoyuan/rule-engine/engine';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { requireCanonicalJson, safeCanonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { verifyEd25519Signature } from '@daoyuan/crypto/ed25519';
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 
@@ -33,7 +33,6 @@ import type { DymodArchiveContentFile } from '../dymod-archive/zip/read';
 import {
   base64url,
   releaseKey,
-  sameJson,
   type RegistryDescriptor,
   type WorkshopDymodVerifiedRegistryRelease,
   type WorkshopDymodVerifiedReleaseEntry,
@@ -96,7 +95,7 @@ const registrySnapshotIdentityRule = defineRule<
         !Number.isSafeInteger(observedAtEpochMilliseconds)
         || observedAtEpochMilliseconds < Date.parse(descriptor.createdAt)
         || observedAtEpochMilliseconds >= Date.parse(descriptor.expiresAt)
-        || !sameJson(plan.registry, {
+        || !safeCanonicalJsonEquals(plan.registry, {
           trustDomain: descriptor.trustDomain,
           generation: descriptor.generation,
           indexSha256: descriptor.indexSha256,
@@ -127,7 +126,7 @@ const registryMembershipRule = defineRule<Readonly<{
   evaluate({ memberships, evidence }) {
     for (const release of evidence) {
       const membership = memberships.get(releaseKey(release));
-      if (!membership || !sameJson(release, membership.release)) return rejected;
+      if (!membership || !safeCanonicalJsonEquals(release, membership.release)) return rejected;
     }
     return [];
   },
@@ -157,7 +156,7 @@ const transferSelectionRule = defineRule<Readonly<{
         !membership
         || artifactHashes.has(transfer.release.artifact.sha256)
         || transfer.releaseDocumentBytes.byteLength !== membership.releaseDocumentByteLength
-        || !sameJson(transfer.release, membership.release)
+        || !safeCanonicalJsonEquals(transfer.release, membership.release)
       ) return rejected;
       artifactHashes.add(transfer.release.artifact.sha256);
     }
@@ -208,7 +207,7 @@ const releaseIdentityRule = defineRule<Readonly<{
     return (
       document.package.id !== release.packageId
       || document.package.version !== release.version
-      || !sameJson(document.artifact, release.artifact)
+      || !safeCanonicalJsonEquals(document.artifact, release.artifact)
     ) ? rejected : [];
   },
 });
@@ -333,7 +332,7 @@ const releaseContentRule = defineRule<SignedContentsInput, TransportFinding>({
   target: 'Signed package and entry content',
   evaluate({ document, manifest, entryDocuments }) {
     if (
-      !sameJson(document.package, manifest.payload.package)
+      !safeCanonicalJsonEquals(document.package, manifest.payload.package)
       || !isDerivedWorkshopPackageIdentity(manifest.payload.package)
     ) {
       return rejected;
@@ -342,13 +341,13 @@ const releaseContentRule = defineRule<SignedContentsInput, TransportFinding>({
     // release's images by package-shared pathnames, earlier versions by release.
     if ((manifest.schemaVersion >= 4) !== (document.schemaVersion === 4)) return rejected;
     if (
-      !sameJson(document.dependencies, manifest.payload.dependencies)
-      || !sameJson(document.conflicts, manifest.payload.conflicts)
-      || !sameJson(document.ordering, normalizeWorkshopEntryOrdering({
+      !safeCanonicalJsonEquals(document.dependencies, manifest.payload.dependencies)
+      || !safeCanonicalJsonEquals(document.conflicts, manifest.payload.conflicts)
+      || !safeCanonicalJsonEquals(document.ordering, normalizeWorkshopEntryOrdering({
         ...manifest.payload.ordering,
         openingPresetOrder: manifest.schemaVersion === 1 ? [] : manifest.payload.ordering.openingPresetOrder,
       }))
-      || !sameJson(document.openingPresets, manifest.schemaVersion === 1 ? {} : manifest.payload.openingPresets)
+      || !safeCanonicalJsonEquals(document.openingPresets, manifest.schemaVersion === 1 ? {} : manifest.payload.openingPresets)
       || Object.keys(document.entries).length
         !== Object.keys(manifest.payload.entries).length
     ) {
@@ -369,13 +368,13 @@ const releaseContentRule = defineRule<SignedContentsInput, TransportFinding>({
       }
       if (isWorkshopReplacementEntry(releaseEntry)) {
         // The signed document is exactly the declared target and ordered patch.
-        if (!sameJson(content, { target: releaseEntry.target, patch: releaseEntry.patch })) return rejected;
+        if (!safeCanonicalJsonEquals(content, { target: releaseEntry.target, patch: releaseEntry.patch })) return rejected;
         continue;
       }
       if (
         isWorkshopReplacementEntry(manifestEntry)
         || manifestEntry.defaultEnabled !== releaseEntry.defaultEnabled
-        || !sameJson(content, releaseEntry.content)
+        || !safeCanonicalJsonEquals(content, releaseEntry.content)
       ) {
         return rejected;
       }
@@ -491,7 +490,7 @@ const planInventoryRule = defineRule<Readonly<{
         const seen = new Set<string>();
         for (const { entryId, kind, target } of planned.declarations) {
           const entry = signed.get(entryId);
-          if (!entry || seen.has(entryId) || kind !== entry.kind || !sameJson(target, entry.target)) return rejected;
+          if (!entry || seen.has(entryId) || kind !== entry.kind || !safeCanonicalJsonEquals(target, entry.target)) return rejected;
           seen.add(entryId);
         }
       }
