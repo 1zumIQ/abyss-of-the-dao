@@ -62,8 +62,10 @@ const showPendingStatus = computed(() => showPendingBanner.value && status.value
 const feedbackStatus = computed(() => starting.value || showPendingStatus.value || status.value === globalError.value ? null : status.value);
 const resumeLabel = computed(() => {
   if (activeAction.value === 'resume') {
+    if (recoveryAction.value === 'clean-up') return ccText('Cleaning up the recovery record…');
     return ccText(recoveryAction.value === 'generate' ? 'Regenerating first turn…' : 'Continuing opening…');
   }
+  if (recoveryAction.value === 'clean-up') return ccText('Clean up the recovery record');
   return ccText(recoveryAction.value === 'generate' ? 'Regenerate first turn' : 'Continue opening');
 });
 const accessVisible = computed(() => accessExpanded.value && directory.value.status === 'access-required');
@@ -435,9 +437,12 @@ function switchOpening(kind: 'fixed' | 'generated') {
           aria-labelledby="cc-pending-heading"
         >
           <h2 id="cc-pending-heading">
-            {{ ccText('The previous opening is incomplete') }}
+            {{ ccText(recoveryAction === 'clean-up' ? 'The opening was saved' : 'The previous opening is incomplete') }}
           </h2>
-          <p v-if="activeAction !== 'resume' && activeAction !== 'retry' && recoveryAction === 'generate' && !(isCreatorFailure(status) && status.outcome === 'opening-awaiting-generation')">
+          <p v-if="recoveryAction === 'clean-up'">
+            {{ ccText('This browser kept the opening’s local recovery record. Cleaning it up does not change the chat.') }}
+          </p>
+          <p v-else-if="activeAction !== 'resume' && activeAction !== 'retry' && recoveryAction === 'generate' && !(isCreatorFailure(status) && status.outcome === 'opening-awaiting-generation')">
             {{ ccText('Floor zero is saved. You can generate the first turn again.') }}
           </p>
           <p v-else-if="pending?.layout === 'two-message' && pending.values.opening.kind === 'generated' && pending.firstText !== null">

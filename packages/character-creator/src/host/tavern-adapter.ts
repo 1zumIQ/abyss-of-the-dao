@@ -3,7 +3,7 @@ import { getOpeningCardIdentity, OPENING_CREATOR_GREETING } from '@daoyuan/card-
 import { OPENING_CORE_VERSIONS, formatCardCoreVersionLabel } from '@daoyuan/content/versioning/cards';
 import { WORKSHOP_TAVERN_READ_LIMITS } from '@daoyuan/domain/tavern/read-limits';
 import { connectTavernHost, type HostOperationScope, type TavernHost } from '@daoyuan/tavern-runtime/host-operations';
-import { jsonObjectSchema, openingCompletionCodec, OPENING_OWNERSHIP_KEY, openingMessageSchema, openingTargetSchema, type OpeningTarget } from '../persistence/contracts';
+import { jsonObjectSchema, openingCompletionCodec, OPENING_OWNERSHIP_KEY, openingMessageSchema, openingTargetSchema, type OpeningPending, type OpeningTarget } from '../persistence/contracts';
 import type { OpeningMvuCommand } from './mvu-update';
 import { hostValueType, openingMemoryJsonSchema, openingMemoryMessageJsonSchema } from './memory-json';
 import { ccText, CreatorError } from '../i18n';
@@ -34,10 +34,8 @@ export const worldbookSchema = z.object({
 }).catchall(z.json());
 export type OpeningWorldbook = z.infer<typeof worldbookSchema>;
 export type OpeningMessage = z.infer<typeof openingMessageSchema>;
-export type OpeningCapture = {
-  target: OpeningTarget; message: OpeningMessage; reply: OpeningMessage | null; messageCount: number;
-  metadata: z.infer<typeof jsonObjectSchema>; worldbookName: string | null;
-};
+export type OpeningMessages = { target: OpeningTarget; message: OpeningMessage; reply: OpeningMessage | null; messageCount: number };
+export type OpeningCapture = OpeningMessages & { metadata: z.infer<typeof jsonObjectSchema>; worldbookName: string | null };
 
 /** Host reads and writes wait this long before their outcome is unknown. */
 const HOST_TIMEOUT_MS = 20_000;
@@ -45,6 +43,7 @@ const HOST_TIMEOUT_MS = 20_000;
 export const REPLY_CONFIRMATION_TIMEOUT_MS = 180_000;
 /** No chat file holds this slug, so a native save under it is refused until a read replaces it. */
 const OPENING_RELOAD_INTEGRITY = 'daoyuan-opening-reload-pending';
+type OpeningPendingLayout = OpeningPending['layout'];
 
 function parseHost<T>(boundary: readonly (string | number)[], schema: z.ZodType<T>, value: unknown): T {
   const result = schema.safeParse(value, {
@@ -83,13 +82,29 @@ export function messageValues(message: OpeningMessage): z.infer<typeof jsonObjec
   return message.variables?.[String(message.swipe_id ?? 0)] ?? {};
 }
 
+/**
+ * The evidence of native MVU processing on a reply. MVU appends its status
+ * marker to every non-user message it processes, and only then saves that
+ * swipe's variables. Variables alone can be inherited or copied, so they never
+ * prove processing without the marker.
+ */
+export type MvuReplyEvidence = { marker: boolean; variables: boolean };
+
 /** Reads only MVU's marker and the active swipe's variable envelope, even for a live host message. */
-export function hasMvuReplyData(reply: unknown): boolean {
+export function readMvuReplyEvidence(reply: unknown): MvuReplyEvidence {
   const message = replyProbeSchema.safeParse(reply);
-  if (!message.success || !message.data.mes.includes('<StatusPlaceHolderImpl/>')) return false;
-  const { variables, swipe_id } = message.data;
-  return typeof variables === 'object' && variables !== null
-    && mvuVariablesSchema.safeParse(Reflect.get(variables, swipe_id ?? 0)).success;
+  if (!message.success) return { marker: false, variables: false };
+  const { mes, variables, swipe_id } = message.data;
+  return {
+    marker: mes.includes('<StatusPlaceHolderImpl/>'),
+    variables: typeof variables === 'object' && variables !== null
+      && mvuVariablesSchema.safeParse(Reflect.get(variables, swipe_id ?? 0)).success,
+  };
+}
+
+export function hasMvuReplyData(reply: unknown): boolean {
+  const { marker, variables } = readMvuReplyEvidence(reply);
+  return marker && variables;
 }
 
 /** Creator's projections of the Tavern host; Runtime's entry executes every host call. */
@@ -129,17 +144,21 @@ export function createTavernOpeningAdapter(frameWindow: Window) {
       messageId: 0, swipeId: swipe.swipe_id ?? 0 });
     return { state, chat, target };
   };
-  const capture = (): OpeningCapture => {
-    const { state, chat, target } = currentChat();
+  const messagesOf = ({ chat, target }: ReturnType<typeof currentChat>): OpeningMessages => {
     // Later messages belong to the chat; an opening reads only its first two.
     const message = liveMessage(chat, 0);
     if (host.readCurrentMessageId() !== 0) {
       throw new CreatorError('The current message is not the initial message. Preserve the save and create a new chat. Changed fields: /target/messageId.');
     }
-    const metadata = parseHost(['chatMetadata'], chatMetadataSchema, state.chatMetadata);
-    const worldbookName = parseHost(['chatMetadata', 'world_info'], worldbookNameSchema, metadata.world_info ?? null);
     const reply = chat[1] === undefined ? null : liveMessage(chat, 1);
-    return { target, message, reply, messageCount: chat.length, metadata, worldbookName };
+    return { target, message, reply, messageCount: chat.length };
+  };
+  const capture = (): OpeningCapture => {
+    const current = currentChat();
+    const messages = messagesOf(current);
+    const metadata = parseHost(['chatMetadata'], chatMetadataSchema, current.state.chatMetadata);
+    const worldbookName = parseHost(['chatMetadata', 'world_info'], worldbookNameSchema, metadata.world_info ?? null);
+    return { ...messages, metadata, worldbookName };
   };
   const readChat = async (scope: HostOperationScope, target: OpeningTarget): Promise<OpeningCapture> => {
     const raw = await host.readChatFile(scope, { characterName: target.characterName, chatId: target.chatId, avatar: target.avatar });
@@ -179,6 +198,14 @@ export function createTavernOpeningAdapter(frameWindow: Window) {
   };
   return {
     sourceWindow: host.window, setMetadata, identifyTarget: () => currentChat().target, capture, readChat, readWorldbook,
+    /**
+     * Identifies the live chat once. Its messages are decoded on request and
+     * its metadata never, for checks that compare only the opening messages.
+     */
+    liveOpening: () => {
+      const current = currentChat();
+      return { target: current.target, messages: () => messagesOf(current) };
+    },
     mvuReplyReady: () => hasMvuReplyData(parseHost(['chatState', 'chat'], hostListSchema, host.readChatState().chat)[1]),
     completedOpening,
     unbindOpeningWorldbook: async (scope: HostOperationScope, name: string, assertTarget: () => void): Promise<void> => {
@@ -213,7 +240,11 @@ export function createTavernOpeningAdapter(frameWindow: Window) {
       // the supplied copy and removes accepted commands; no listener means no acceptance.
       await host.validateMvuCommands(scope, variables, commands);
     },
-    notifySkippedMvu: (skipped: string[]): void => {
+    /**
+     * Lists the fields MVU did not accept. A two-message opening shows the full
+     * settings on floor zero; a historical single-message one keeps them only in its guide.
+     */
+    notifySkippedMvu: (skipped: string[], layout: OpeningPendingLayout): void => {
       if (!skipped.length) return;
       console.warn('[DaoYuan Character Creator] Some opening fields were not written to MVU:', skipped);
       const fields = [...new Set(skipped.map((notice) => {
@@ -221,8 +252,16 @@ export function createTavernOpeningAdapter(frameWindow: Window) {
         return separator < 0 ? notice : notice.slice(0, separator);
       }))].join('\n');
       host.warn(
-        ccText('Your full settings are saved in the opening guide.\n{fields}', { fields }),
+        layout === 'two-message' ? ccText('Your full settings are in the opening setup at the top of the chat.\n{fields}', { fields })
+          : ccText('Your full settings are saved in the opening guide.\n{fields}', { fields }),
         ccText('Some character settings could not be applied'),
+        { timeOut: 0, extendedTimeOut: 0, closeButton: true, escapeHtml: true });
+    },
+    /** The opening was saved without its reference guide; floor zero still shows the full settings. */
+    notifyGuideNotSaved: (): void => {
+      host.warn(
+        ccText('The opening guide worldbook could not be saved. Your full settings are in the opening setup at the top of the chat, where you can copy them.'),
+        ccText('The opening guide was not saved'),
         { timeOut: 0, extendedTimeOut: 0, closeButton: true, escapeHtml: true });
     },
     createEmptyWorldbook: async (scope: HostOperationScope, name: string): Promise<void> => {

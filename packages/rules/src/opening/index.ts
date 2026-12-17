@@ -193,6 +193,11 @@ export function validateOpeningRandomRules({ mode, random }: Pick<OpeningDraft, 
 export function validateOpeningStart(draft: OpeningDraft): OpeningIssue[] {
   const result = openingDraftSchema.safeParse(draft);
   if (!result.success) return result.error.issues.map((issue) => ({ field: issue.path.join('.'), code: openingSchemaIssueCode(issue) }));
+  return validateParsedOpeningStart(draft);
+}
+
+/** The start rules beyond the draft schema, for a draft its caller has just parsed with `openingDraftSchema`. */
+export function validateParsedOpeningStart(draft: OpeningDraft): OpeningIssue[] {
   const issues: OpeningIssue[] = [];
   const add = (field: string, code: OpeningIssueCode) => issues.push({ field, code });
   const { mode, protagonist, random } = draft;
