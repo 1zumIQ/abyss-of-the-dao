@@ -10,7 +10,7 @@ import {
   getApplausePeriodField,
 } from './storage-keys';
 import type { RedisHashStore, RedisScriptExecutor, RedisScriptRunner } from '@daoyuan/redis/server';
-import { APPLAUSE_QUOTA_SCRIPT } from './scripts/quota';
+import { APPLAUSE_QUOTA_SCRIPT_SOURCE } from './scripts/generated/script-sources';
 import {
   encodeApplauseQuotaCommand,
   encodeApplauseWriteCommand,
@@ -39,7 +39,7 @@ describe('RedisApplauseRepository', () => {
     const redisStore: RedisHashStore & RedisScriptRunner = {
       ...redis,
       createScript(source) {
-        return source === APPLAUSE_QUOTA_SCRIPT
+        return source === APPLAUSE_QUOTA_SCRIPT_SOURCE
           ? { execute: quotaExecute }
           : { execute };
       },

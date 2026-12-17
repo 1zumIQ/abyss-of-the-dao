@@ -189,6 +189,10 @@ describe('applause embed messages', () => {
       schemaVersion: DAOYUAN_APPLAUSE_EMBED_MESSAGE_VERSION + 1,
       data: frozenEmbedState,
     })).toBeNull();
+    expect(decodeHost({
+      ...frozenHostGesture,
+      schemaVersion: DAOYUAN_APPLAUSE_EMBED_MESSAGE_VERSION + 1,
+    })).toBeNull();
     expect(decodeApplauseEmbedMessage({
       version: 2,
       channelId,

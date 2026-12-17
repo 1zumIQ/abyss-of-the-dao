@@ -1,3 +1,4 @@
+import { parseCanonicalIsoTimestamp } from '@daoyuan/schema/text';
 import 'server-only';
 
 import { createHash } from 'node:crypto';
@@ -10,12 +11,11 @@ import {
   decodeApplauseWeeklySnapshot,
   parseApplauseRankingResponse,
   parseApplauseWeeklyResponse,
-  parseCanonicalIsoTimestamp,
   APPLAUSE_CACHE_FRESHNESS_HEADROOM_MS,
   APPLAUSE_FULL_CHAIN_FRESH_MS,
   APPLAUSE_SCHEMA_VERSION,
-  encodeApplauseRankingResponse,
-  encodeApplauseWeeklyResponse,
+  applauseRankingResponseCodec,
+  applauseWeeklyResponseCodec,
   type ApplauseRankingResponse,
   type ApplauseWeeklySnapshot,
 } from '@daoyuan/applause/protocol';
@@ -41,10 +41,16 @@ export interface ApplauseRankingSnapshotCache {
   setFull(snapshot: ApplauseRankingResponse): Promise<void>;
 }
 
-type RankingSnapshot = ApplauseWeeklySnapshot | ApplauseRankingResponse;
+export type RankingSnapshot = ApplauseWeeklySnapshot | ApplauseRankingResponse;
 
 function isFullSnapshot(snapshot: RankingSnapshot): snapshot is ApplauseRankingResponse {
   return 'day' in snapshot.periods;
+}
+
+export function encodeRankingSnapshot(snapshot: RankingSnapshot) {
+  return isFullSnapshot(snapshot)
+    ? applauseRankingResponseCodec.encode(snapshot)
+    : applauseWeeklyResponseCodec.encode(snapshot);
 }
 
 export function getApplauseRankingSnapshotFreshUntilMs(snapshot: RankingSnapshot): number | null {
@@ -120,9 +126,7 @@ export function createApplauseRankingCache(options: {
     return runPromise(Effect.suspend(() => {
       const ttl = cacheTtlSeconds(snapshot, closed);
       if (ttl < 1) return Effect.void;
-      const encoded = isFullSnapshot(snapshot)
-        ? encodeApplauseRankingResponse(snapshot)
-        : encodeApplauseWeeklyResponse(snapshot);
+      const encoded = encodeRankingSnapshot(snapshot);
       return portStep(() => options.cache.set(key, encoded, {
         name,
         tags,

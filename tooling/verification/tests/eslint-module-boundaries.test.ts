@@ -56,12 +56,12 @@ const fixtures: LintFixture[] = [
     name: 'external test private import',
     rejected: true,
     file: 'packages/applause/src/client/fixture.test.ts',
-    code: "import { APPLAUSE_QUOTA_SCRIPT } from '../server/redis/scripts/quota';\nvoid APPLAUSE_QUOTA_SCRIPT;\n",
+    code: "import { APPLAUSE_QUOTA_SCRIPT_SOURCE } from '../server/redis/scripts/generated/script-sources';\nvoid APPLAUSE_QUOTA_SCRIPT_SOURCE;\n",
   },
   {
     name: 'contained private area from the owning area test',
     file: 'packages/applause/src/server/redis/fixture.test.ts',
-    code: "import { APPLAUSE_QUOTA_SCRIPT } from './scripts/quota';\nvoid APPLAUSE_QUOTA_SCRIPT;\n",
+    code: "import { APPLAUSE_QUOTA_SCRIPT_SOURCE } from './scripts/generated/script-sources';\nvoid APPLAUSE_QUOTA_SCRIPT_SOURCE;\n",
   },
   {
     name: 'external test app import',
@@ -152,7 +152,7 @@ const fixtures: LintFixture[] = [
   {
     name: 'package test harness exercises its private implementation',
     file: 'packages/applause/testing/redis.ts',
-    code: "import { APPLAUSE_QUOTA_SCRIPT } from '../src/server/redis/scripts/quota';\nvoid APPLAUSE_QUOTA_SCRIPT;\n",
+    code: "import { APPLAUSE_QUOTA_SCRIPT_SOURCE } from '../src/server/redis/scripts/generated/script-sources';\nvoid APPLAUSE_QUOTA_SCRIPT_SOURCE;\n",
   },
   {
     name: 'package browser fixture uses its own test support',
@@ -179,7 +179,7 @@ const fixtures: LintFixture[] = [
     name: 'package browser fixture imports another package private implementation',
     rejected: true,
     file: 'packages/notifications/e2e/fixtures/center/app.tsx',
-    code: "import { APPLAUSE_QUOTA_SCRIPT } from '../../../../applause/src/server/redis/scripts/quota';\nvoid APPLAUSE_QUOTA_SCRIPT;\n",
+    code: "import { APPLAUSE_QUOTA_SCRIPT_SOURCE } from '../../../../applause/src/server/redis/scripts/generated/script-sources';\nvoid APPLAUSE_QUOTA_SCRIPT_SOURCE;\n",
   },
   {
     name: 'package browser fixture imports App implementation',
@@ -191,7 +191,7 @@ const fixtures: LintFixture[] = [
     name: 'package build tooling cannot import a private implementation without an entry',
     rejected: true,
     file: 'packages/applause/tooling/build.ts',
-    code: "import { APPLAUSE_QUOTA_SCRIPT } from '../src/server/redis/scripts/quota';\nvoid APPLAUSE_QUOTA_SCRIPT;\n",
+    code: "import { APPLAUSE_QUOTA_SCRIPT_SOURCE } from '../src/server/redis/scripts/generated/script-sources';\nvoid APPLAUSE_QUOTA_SCRIPT_SOURCE;\n",
   },
   {
     name: 'exact public entry from a Vitest loader',

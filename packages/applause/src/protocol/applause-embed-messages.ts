@@ -1,7 +1,4 @@
-import {
-  createEnvelopeSchema,
-  createVersionedEnvelopeCodec,
-} from '@daoyuan/schema/versioned-envelope';
+import { createVersionedMessageCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
 const DAOYUAN_APPLAUSE_HOST_MESSAGE_SOURCE = 'daoyuan-applause-host';
@@ -88,17 +85,17 @@ const hostGesturePayloadSchema = z.object({
   }
 });
 
-const hostOwnerFields = {
+const messageOwnerSchema = z.object({
   channelId: channelIdSchema,
   ownerId: ownerIdSchema,
   revision: revisionSchema,
+});
+const hostOwnerFields = {
+  ...messageOwnerSchema.shape,
   source: z.literal(DAOYUAN_APPLAUSE_HOST_MESSAGE_SOURCE),
 };
-
 const embedOwnerFields = {
-  channelId: channelIdSchema,
-  ownerId: ownerIdSchema,
-  revision: revisionSchema,
+  ...messageOwnerSchema.shape,
   source: z.literal(DAOYUAN_APPLAUSE_EMBED_MESSAGE_SOURCE),
 };
 
@@ -156,53 +153,17 @@ const applauseEmbedMessageDataSchema = z.discriminatedUnion('type', [
   }),
 ]);
 
-function createLegacyMessageSchema<Message>(messageSchema: z.ZodType<Message>) {
-  return z.unknown().transform((value, context): { data: Message } | typeof z.NEVER => {
-    const version = z.object({
-      version: z.literal(DAOYUAN_APPLAUSE_EMBED_LEGACY_MESSAGE_VERSION),
-    }).safeParse(value);
-    const message = messageSchema.safeParse(value);
-    if (!version.success || !message.success) {
-      const issues = [
-        ...(version.success ? [] : version.error.issues),
-        ...(message.success ? [] : message.error.issues),
-      ];
-      for (const issue of issues) {
-        context.addIssue({ code: 'custom', path: issue.path, message: issue.message });
-      }
-      return z.NEVER;
-    }
-    return { data: message.data };
-  });
-}
-
-const currentHostMessageEnvelopeSchema = createEnvelopeSchema(
-  DAOYUAN_APPLAUSE_EMBED_MESSAGE_VERSION,
-  applauseHostMessageDataSchema,
-);
-const currentEmbedMessageEnvelopeSchema = createEnvelopeSchema(
-  DAOYUAN_APPLAUSE_EMBED_MESSAGE_VERSION,
-  applauseEmbedMessageDataSchema,
-);
-
-const applauseHostMessageCodec = createVersionedEnvelopeCodec({
+const messageVersions = {
   schemaVersion: DAOYUAN_APPLAUSE_EMBED_MESSAGE_VERSION,
+  legacyVersion: DAOYUAN_APPLAUSE_EMBED_LEGACY_MESSAGE_VERSION,
+};
+const applauseHostMessageCodec = createVersionedMessageCodec({
+  ...messageVersions,
   dataSchema: applauseHostMessageDataSchema,
-  persistedSchema: z.union([
-    currentHostMessageEnvelopeSchema,
-    createLegacyMessageSchema(applauseHostMessageDataSchema),
-  ]),
-  migrate: (persisted) => persisted.data,
 });
-
-const applauseEmbedMessageCodec = createVersionedEnvelopeCodec({
-  schemaVersion: DAOYUAN_APPLAUSE_EMBED_MESSAGE_VERSION,
+const applauseEmbedMessageCodec = createVersionedMessageCodec({
+  ...messageVersions,
   dataSchema: applauseEmbedMessageDataSchema,
-  persistedSchema: z.union([
-    currentEmbedMessageEnvelopeSchema,
-    createLegacyMessageSchema(applauseEmbedMessageDataSchema),
-  ]),
-  migrate: (persisted) => persisted.data,
 });
 
 export type ApplauseEmbedTarget = z.infer<typeof applauseEmbedTargetSchema>;
@@ -213,11 +174,7 @@ export type ApplauseHostMessage = z.infer<typeof applauseHostMessageDataSchema>;
 export type ApplauseEmbedMessage = z.infer<typeof applauseEmbedMessageDataSchema>;
 
 /** The element interaction that every message except `ready` belongs to. */
-export type ApplauseMessageOwner = {
-  channelId: string;
-  ownerId: string;
-  revision: number;
-};
+export type ApplauseMessageOwner = z.output<typeof messageOwnerSchema>;
 
 type MessageBody<Message> = Message extends unknown
   ? Omit<Message, keyof ApplauseMessageOwner | 'source'>
