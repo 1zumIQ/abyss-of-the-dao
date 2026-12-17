@@ -24,7 +24,8 @@ export function getModalImageAspect(size: ModalImageSize | undefined): number | 
 /** The same portrait geometry for loading, Wiki and Workshop images. */
 export function getModalMediaStyle(size: ModalImageSize | undefined): ModalMediaStyle {
   const aspect = getModalImageAspect(size) ?? 0.667;
-  const format = (value: number) => value.toFixed(3).replace(/0+$/, '').replace(/\.$/, '');
+  // Never round a positive ratio or its reciprocal to a CSS zero.
+  const format = (value: number) => String(Number(value.toFixed(3)) || value);
   return {
     '--modal-media-aspect': format(Math.min(0.78, Math.max(0.62, aspect))),
     '--modal-image-aspect': format(aspect),

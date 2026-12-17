@@ -15,7 +15,7 @@ import {
 } from '@daoyuan/content/wiki-dataset';
 import { workshopWikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
-import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
+import type { WorkshopDatabase, WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { workshopEntryWikiKind } from '@daoyuan/domain/entry-content/facts';
 import {
   wikiEntries,
@@ -150,7 +150,6 @@ export type WikiEntryInitialSource = Readonly<{
   images: readonly ManagedImage[];
 }>;
 
-type Transaction = Parameters<Parameters<WorkshopDatabase['transaction']>[0]>[0];
 type HeadRow = WikiEntryRevision & Readonly<{ document: unknown; sourceMaterialHash: string | null }>;
 type NewRevision = Readonly<{
   sourceReleaseId: string;
@@ -166,7 +165,7 @@ type NewRevision = Readonly<{
   visibilityReason?: string | null;
 }>;
 type Unselected = Exclude<WikiRevisionOutcome | WikiImageRefreshOutcome, { status: 'selected' }>;
-type BuildRevision = (head: HeadRow | null, transaction: Transaction) => Effect.Effect<NewRevision, unknown>;
+type BuildRevision = (head: HeadRow | null, transaction: WorkshopDatabaseTransaction) => Effect.Effect<NewRevision, unknown>;
 
 /** Rolls the transaction back and carries the outcome to the caller. */
 class Unselectable extends Error {
@@ -238,7 +237,7 @@ function encodeDocument(document: unknown): unknown {
 function selectRevision<Outcome extends WikiRevisionOutcome | WikiImageRefreshOutcome = WikiRevisionOutcome>(
   database: WorkshopDatabase,
   operation: Selection,
-  builder: BuildRevision | { prepare(transaction: Transaction): Effect.Effect<BuildRevision, unknown> },
+  builder: BuildRevision | { prepare(transaction: WorkshopDatabaseTransaction): Effect.Effect<BuildRevision, unknown> },
 ): Effect.Effect<Outcome, unknown> {
   return inTransaction(database, (transaction) => Effect.gen(function* () {
     const [identity] = yield* portStep(() => transaction
@@ -314,7 +313,7 @@ function humanContent(actorProfileId: string) {
 
 /** The version of an available release and the document kind of its entry; rejects anything else. */
 const initialSource = Effect.fn('wiki-authoring.initial-source')(function* (
-  transaction: Transaction,
+  transaction: WorkshopDatabaseTransaction,
   entryId: string,
   releaseId: string,
 ): Effect.fn.Return<Readonly<{ kind: WikiEntryKind; version: string }>, unknown> {
@@ -541,7 +540,7 @@ export function acceptGeneratedWikiSummary(
 
 /** Whether `releaseId` and `otherReleaseId` hold the entry with the same content. */
 const sameContent = Effect.fn('wiki-authoring.same-content')(function* (
-  transaction: Transaction,
+  transaction: WorkshopDatabaseTransaction,
   entryId: string,
   releaseId: string,
   otherReleaseId: string,
@@ -568,7 +567,7 @@ const sameContent = Effect.fn('wiki-authoring.same-content')(function* (
  * Returns the release's version.
  */
 const admitGeneratedResult = Effect.fn('wiki-authoring.admit-generated-result')(function* (
-  transaction: Transaction,
+  transaction: WorkshopDatabaseTransaction,
   input: Readonly<{ runId: string; entryId: string; releaseId: string; rewrite?: boolean }>,
   head: HeadRow | null,
   kind: WikiEntryKind,

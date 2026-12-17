@@ -73,11 +73,7 @@ describe('Wiki client failure IDs', () => {
     );
   });
 
-  // Open: a quiet report that is neither logged nor captured is not kept, so
-  // the ID it returned is not the one the error shows afterwards. Minimal
-  // counterexample: a server-rendered error (or any error before consent)
-  // reported with `logToConsole: false`, then `wikiClientFailureIdFor(error)`.
-  it.fails('keeps the ID a quiet report returned for every later use of the error', async () => {
+  it('keeps the ID a quiet report returned for every later use of the error', async () => {
     await fc.assert(
       fc.asyncProperty(fc.array(stepArb, { minLength: 1, maxLength: 12 }), fc.boolean(), checkOneIdPerError),
       { numRuns: 150, seed: 20261227 },

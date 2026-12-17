@@ -1,4 +1,4 @@
-import { DEFAULT_LOCALE, parseLocale, type Locale } from '@daoyuan/i18n/core';
+import { DEFAULT_LOCALE, localeFromLanguageTag, type Locale } from '@daoyuan/i18n/core';
 
 import { pathnameLocale, type LocaleBasePath } from '@daoyuan/i18n/routing';
 
@@ -9,7 +9,7 @@ let pageLocale: Locale | null = null;
 
 function getBrowserLocale(): Locale {
   for (const language of [...window.navigator.languages, window.navigator.language]) {
-    const locale = parseLocale(language.split('-')[0]?.toLowerCase());
+    const locale = localeFromLanguageTag(language);
     if (locale) return locale;
   }
   return DEFAULT_LOCALE;
@@ -22,7 +22,7 @@ function getBrowserLocale(): Locale {
 export function getHostLocale(
   hostDocument: Document | undefined = typeof document === 'undefined' ? undefined : document,
 ): Locale {
-  return parseLocale(hostDocument?.documentElement.lang.toLowerCase().split('-')[0]) ?? getClientLocale();
+  return localeFromLanguageTag(hostDocument?.documentElement.lang) ?? getClientLocale();
 }
 
 /**

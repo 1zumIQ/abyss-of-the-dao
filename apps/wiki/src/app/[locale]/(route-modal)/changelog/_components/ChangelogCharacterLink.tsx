@@ -3,7 +3,7 @@
 import type { ComponentProps, MouseEvent } from 'react';
 import { publicWikiRoute } from '@/shared/routing/public-route';
 import { useRouteModalActions } from '@/features/modal/navigation/RouteModalCoordinator';
-import type { WikiPortraitSource } from '@/shared/character/portrait';
+import type { ImageSource } from '@daoyuan/ui/image';
 import { IntentLink } from '@daoyuan/ui/intent-prefetch-link';
 import { decodedImageHandoffFrom } from '@/shared/character/portrait';
 import { resolveRootSlotModalRoute } from '@/features/modal/navigation/source-resolvers';
@@ -14,7 +14,7 @@ type ChangelogCharacterLinkProps = Omit<
 > & {
   href: import('next').Route;
   as: import('next').Route;
-  portrait?: WikiPortraitSource;
+  portrait?: ImageSource;
   targetName?: string;
 };
 

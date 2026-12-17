@@ -65,10 +65,7 @@ describe('modal media geometry', () => {
     );
   });
 
-  // Open: three decimals round the aspect of a very tall image to zero, which CSS
-  // then divides by and uses as an aspect-ratio. Minimal counterexample:
-  // { width: 1, height: 2001 } publishes '--modal-image-aspect': '0'.
-  it.fails('publishes a positive image aspect for every positive pixel size', () => {
+  it('publishes a positive image aspect for every positive pixel size', () => {
     const pixelsArb = fc.oneof(fc.integer({ min: 1, max: 20_000 }), fc.constantFrom(1, 2, 20_000));
     fc.assert(
       fc.property(pixelsArb, pixelsArb, (width, height) => {

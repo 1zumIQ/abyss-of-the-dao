@@ -68,6 +68,11 @@ describe('embed message protocol', () => {
       data: createEmbedReadyMessage(),
     })).toBeNull();
     expect(decodeDaoyuanEmbedMessage({
+      schemaVersion: DAOYUAN_EMBED_MESSAGE_VERSION + 1,
+      version: 1,
+      ...createEmbedReadyMessage(),
+    })).toBeNull();
+    expect(decodeDaoyuanEmbedMessage({
       version: 1,
       source: 'evil',
       type: 'ready',

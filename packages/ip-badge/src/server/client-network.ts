@@ -73,11 +73,14 @@ function countryNameFor(code: string | undefined, locale: Locale): string | unde
   }
 }
 
+const cloudflareIpHeaders = ['cf-connecting-ipv6', 'cf-connecting-ip'] as const;
+
 function cloudflareClientIp(headers: Headers): string | undefined {
   if (!headers.has('cf-ray')) return undefined;
-
-  return normalizeIp(headers.get('cf-connecting-ipv6'))
-    ?? normalizeIp(headers.get('cf-connecting-ip'));
+  for (const name of cloudflareIpHeaders) {
+    const ip = normalizeIp(headers.get(name));
+    if (ip) return ip;
+  }
 }
 
 /** A consulted IP source: absent, or present without a valid address. */
@@ -97,7 +100,7 @@ function sourceState(value: string | null): ClientIpSourceState {
 export function describeClientNetworkFailure(request: Request): ClientNetworkFailure {
   const cloudflare = request.headers.has('cf-ray');
   const names = cloudflare
-    ? ['cf-connecting-ipv6', 'cf-connecting-ip', 'x-real-ip']
+    ? [...cloudflareIpHeaders, 'x-real-ip']
     : ['x-real-ip'];
   return {
     provider: cloudflare ? 'cloudflare' : 'other',

@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { VersionKey } from '@daoyuan/content/versioning';
+import { missingCharacterInVersion } from '@/shared/catalog/character-availability';
 import { getCharacterDetailRouteData, type CharacterDetailRouteData } from '@/shared/catalog/character-detail-projection';
 import type { CatalogReader } from '@/shared/catalog/reader';
 import { requireWikiCatalogVersion } from '@/shared/catalog/version';
@@ -12,18 +12,9 @@ type FoundModalCharacterRouteData = CharacterDetailRouteData & {
   kind: 'found';
 };
 
-type MissingModalCharacterRouteData = {
-  kind: 'missing-in-version';
-  version: VersionKey;
-  canonicalName: string;
-  matchedBy: 'name' | 'alias';
-  versionsWithCharacter: VersionKey[];
-  aliases: readonly string[];
-};
-
 export type ModalCharacterRouteData =
   | FoundModalCharacterRouteData
-  | MissingModalCharacterRouteData;
+  | ReturnType<typeof missingCharacterInVersion>;
 
 export function getModalCharacterRouteData(
   catalog: CatalogReader,
@@ -41,15 +32,6 @@ export function getModalCharacterRouteData(
     }
 
     const availability = yield* portStep(() => catalog.getCharacterVersionAvailability(rawName));
-    if (!availability) return null;
-
-    return {
-      kind: 'missing-in-version',
-      version,
-      canonicalName: availability.canonicalName,
-      matchedBy: availability.matchedBy,
-      versionsWithCharacter: availability.versions,
-      aliases: availability.aliases,
-    };
+    return availability ? missingCharacterInVersion(version, availability) : null;
   }));
 }

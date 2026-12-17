@@ -17,7 +17,8 @@ function isAbortSignal(value: unknown): value is AbortSignal {
 }
 
 const executionOptionsSchema = z.object({
-  signal: z.custom<AbortSignal>(isAbortSignal).optional(),
+  // A caller that omits cancellation cannot interrupt this local signal.
+  signal: z.custom<AbortSignal>(isAbortSignal).default(() => new AbortController().signal),
 }).prefault({});
 
 function normalizeExecutionOptions(value: unknown): WebMcpExecutionOptions {
@@ -25,10 +26,7 @@ function normalizeExecutionOptions(value: unknown): WebMcpExecutionOptions {
   if (!decoded.success) {
     throw new TypeError('Invalid WebMCP execution context: expected options with an AbortSignal.');
   }
-  return {
-    // Some hosts omit cancellation; a local signal cannot observe host cancellation.
-    signal: decoded.data.signal ?? new AbortController().signal,
-  };
+  return decoded.data;
 }
 
 export type JsonValue = z.infer<typeof jsonValueSchema>;
@@ -39,9 +37,7 @@ export interface WebMcpToolAnnotations {
   readonly untrustedContentHint?: boolean;
 }
 
-export interface WebMcpExecutionOptions {
-  readonly signal: AbortSignal;
-}
+export type WebMcpExecutionOptions = Readonly<z.output<typeof executionOptionsSchema>>;
 
 export interface WebMcpTool {
   readonly name: string;

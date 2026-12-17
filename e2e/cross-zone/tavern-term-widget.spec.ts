@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Locator, type Page } from '@playwright/test';
-import { decodeTermIndex } from '@daoyuan/content/terms/index';
+import { termIndexCodec } from '@daoyuan/content/terms/index';
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import sharp from 'sharp';
@@ -64,7 +64,7 @@ async function readModalIframeSrc(page: Page): Promise<string> {
 async function fixtureCharacterEmbedTarget(request: APIRequestContext): Promise<URL> {
   const response = await request.get('/scripts/prod/latest/term-index/latest.json');
   expect(response.ok()).toBe(true);
-  const index = decodeTermIndex(await response.json()).data;
+  const index = termIndexCodec.decode(await response.json()).data;
   const record = index.records.find((item) => item.kind === 'character' && item.title === '林雪');
   if (!record?.embedHref) throw new Error('Fixture term index is missing the 林雪 embed target');
   return new URL(record.embedHref);
