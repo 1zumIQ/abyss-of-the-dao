@@ -218,20 +218,19 @@ it('reads keys from Secrets Store bindings, treating a missing store secret as u
 
   await expect(agentProviderKey(storeEnv(async () => 'sk-store'), modelAccess, stored)).resolves.toBe('sk-store');
   await expect(agentProviderKey(storeEnv(async () => ''), modelAccess, stored)).resolves.toBeNull();
-  await expect(agentProviderKey(storeEnv(() => Promise.reject(new Error('not found'))), modelAccess, stored))
+  await expect(agentProviderKey(storeEnv(() => Promise.reject(new Error('Secret "STORED" not found'))), modelAccess, stored))
     .resolves.toBeNull();
 });
 
-it('names the Secrets Store rejection as the cause when a model needs a stored key it could not read', async () => {
+it('preserves store failures during the readiness check and model creation', async () => {
   const stored = { ...settings('anthropic').provider, apiKeySecret: 'SCRIPT_REVIEW_AGENT_KEY_STORED' };
   const storeFailure = new Error('Secrets Store unavailable');
   const storeEnv = { ...env, SCRIPT_REVIEW_AGENT_KEY_STORED: { get: () => Promise.reject(storeFailure) } };
 
+  const failure = { _tag: 'AgentCredentialReadFailed', cause: storeFailure };
+  await expect(agentCredentialAvailable(storeEnv, modelAccess, stored)).rejects.toMatchObject(failure);
   await expect(createAgentModel(storeEnv as never, modelAccess, settings('anthropic', { provider: stored }), metadata))
-    .rejects.toMatchObject({
-      message: 'The Script Review Agent key secret of provider direct is not set',
-      cause: storeFailure,
-    });
+    .rejects.toMatchObject(failure);
 });
 
 it('reads another task\'s key secrets only under that task\'s prefix', async () => {
