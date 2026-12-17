@@ -127,7 +127,7 @@ const resolveSubject = Effect.fn('ops-cli.worker.resolve-subject')(function* (re
   if (reference.kind === 'cli') return {} as CapabilityContext['subject'];
   const declaration = yield* importDeclaration(repositoryRoot, reference.workspace);
   if (reference.kind === 'provision') {
-    const lazy = declaration.provides?.[reference.provision as keyof NonNullable<typeof declaration.provides>];
+    const lazy = declaration.provides?.[reference.provision];
     if (!lazy) return yield* Effect.fail(new Error(`${reference.workspace} does not provide ${reference.provision}`));
     return { provision: yield* portStep((): Promise<unknown> => lazy.load()) } as CapabilityContext['subject'];
   }

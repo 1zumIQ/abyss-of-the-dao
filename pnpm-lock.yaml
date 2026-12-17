@@ -5501,12 +5501,12 @@ importers:
       '@daoyuan/effect-kit':
         specifier: workspace:*
         version: link:../../packages/effect-kit
+      '@daoyuan/workers-builds':
+        specifier: workspace:*
+        version: link:../workers-builds
       effect:
         specifier: 'catalog:'
         version: 4.2.1
-      jsonc-parser:
-        specifier: 'catalog:'
-        version: 3.3.1
       zod:
         specifier: 'catalog:'
         version: 4.6.6

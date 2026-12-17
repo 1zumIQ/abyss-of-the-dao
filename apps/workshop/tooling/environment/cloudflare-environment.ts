@@ -13,6 +13,7 @@ import {
 import { parse as parseDotenv } from 'dotenv';
 import { z } from 'zod';
 
+import { readPostgresUrl } from '../database/postgres-url';
 import type { WorkshopDeploymentTarget } from '../deployment/contracts';
 
 const sharedRuntimeVariableNames = Object.freeze([
@@ -135,25 +136,6 @@ const cloudflareDevelopmentOriginSchema = z.strictObject({
   },
 );
 
-const localPostgresUrlSchema = z.string().superRefine((value, context) => {
-  let url: URL;
-  try {
-    url = new URL(value);
-  } catch {
-    context.addIssue({ code: 'custom', message: 'Expected a PostgreSQL URL' });
-    return;
-  }
-  if (
-    !['postgres:', 'postgresql:'].includes(url.protocol)
-    || !url.username
-    || !url.password
-    || !url.hostname.includes('-pooler.')
-    || url.pathname === '/'
-    || url.hash
-  ) {
-    context.addIssue({ code: 'custom', message: 'Expected a pooled PostgreSQL URL' });
-  }
-});
 const workersBuildInputSchema = z.strictObject({
   DAOYUAN_ENVIRONMENT: z.enum(['preview', 'production']),
   DAOYUAN_WORKSHOP_PLATFORM_PROVIDER: z.literal('cloudflare'),
@@ -507,10 +489,8 @@ export async function cloudflareDevelopmentEnvironment(
       portOffset,
     ),
   };
-  const localConnectionString = localPostgresUrlSchema.safeParse(
-    rawInput.STORAGE_PREVIEW_DATABASE_URL,
-  );
-  if (!localConnectionString.success) {
+  const localConnection = readPostgresUrl(rawInput.STORAGE_PREVIEW_DATABASE_URL);
+  if (!localConnection?.pooled) {
     throw new Error(formatInvalidVariables(['STORAGE_PREVIEW_DATABASE_URL']));
   }
   const apiToken = nonEmptyValueSchema.safeParse(rawInput.CLOUDFLARE_API_TOKEN);
@@ -541,7 +521,7 @@ export async function cloudflareDevelopmentEnvironment(
       CLOUDFLARE_INCLUDE_PROCESS_ENV: 'false',
       CLOUDFLARE_LOAD_DEV_VARS_FROM_DOT_ENV: 'false',
       [WORKSHOP_LOCAL_HYPERDRIVE_CONNECTION_VARIABLE]:
-        localConnectionString.data,
+        localConnection.connectionString,
       // Wrangler does not currently implement remote Queue producers in local
       // development. The Cloudflare provider uses the supported Queue HTTP
       // Push API instead, while deployed environments keep native bindings.

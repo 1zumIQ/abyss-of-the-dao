@@ -14,7 +14,7 @@ import type { CharacterRecord } from '@daoyuan/content/character/domain/contract
 import type { LoreRecord } from '@daoyuan/content/lore/domain';
 import {
   buildTermIndex,
-  encodeTermIndex,
+  termIndexCodec,
   type TermRecord,
 } from '@daoyuan/content/terms/index';
 import {
@@ -26,6 +26,9 @@ import {
 import { catalogDataPackageRoot } from '@daoyuan/data/paths';
 import { loadScriptsToolingEnv, scriptsToolingEnvMode } from '../env/load-env';
 import {
+  SCRIPT_BUNDLES,
+  parseScriptChannel,
+  trimScriptOrigin,
   createScriptReleaseManifest,
   serializeScriptReleaseManifest,
   type ScriptChannel,
@@ -94,23 +97,17 @@ export function getScriptOutputPaths(outputRoot = projectRoot, channel: ScriptCh
     channelRoot,
     sourceMapRoot: path.join(outputRoot, '.sentry-sourcemaps', channel),
     termIndexDir: path.join(channelRoot, 'term-index'),
-    loaderBundle: path.join(channelRoot, 'daoyuan-term-widget.js'),
-    loaderMinBundle: path.join(channelRoot, 'daoyuan-term-widget.min.js'),
-    runtimeBundle: path.join(channelRoot, 'daoyuan-term-widget.runtime.js'),
-    runtimeMinBundle: path.join(channelRoot, 'daoyuan-term-widget.runtime.min.js'),
-    applauseBundle: path.join(channelRoot, 'daoyuan-applause.js'),
-    applauseMinBundle: path.join(channelRoot, 'daoyuan-applause.min.js'),
-    workshopBundle: path.join(channelRoot, 'daoyuan-workshop.js'),
-    workshopMinBundle: path.join(channelRoot, 'daoyuan-workshop.min.js'),
-    workshopControllerBundle: path.join(
-      channelRoot,
-      'daoyuan-workshop-controller.js',
-    ),
-    workshopControllerMinBundle: path.join(
-      channelRoot,
-      'daoyuan-workshop-controller.min.js',
-    ),
-    workshopSentryBundle: path.join(channelRoot, 'daoyuan-workshop-sentry.js'),
+    loaderBundle: path.join(channelRoot, SCRIPT_BUNDLES.loader),
+    loaderMinBundle: path.join(channelRoot, SCRIPT_BUNDLES.loaderMin),
+    runtimeBundle: path.join(channelRoot, SCRIPT_BUNDLES.runtime),
+    runtimeMinBundle: path.join(channelRoot, SCRIPT_BUNDLES.runtimeMin),
+    applauseBundle: path.join(channelRoot, SCRIPT_BUNDLES.applause),
+    applauseMinBundle: path.join(channelRoot, SCRIPT_BUNDLES.applauseMin),
+    workshopBundle: path.join(channelRoot, SCRIPT_BUNDLES.workshop),
+    workshopMinBundle: path.join(channelRoot, SCRIPT_BUNDLES.workshopMin),
+    workshopControllerBundle: path.join(channelRoot, SCRIPT_BUNDLES.workshopController),
+    workshopControllerMinBundle: path.join(channelRoot, SCRIPT_BUNDLES.workshopControllerMin),
+    workshopSentryBundle: path.join(channelRoot, SCRIPT_BUNDLES.workshopSentry),
     manifest: path.join(channelRoot, 'manifest.json'),
   };
 }
@@ -121,13 +118,13 @@ export async function buildScriptAssets(options: BuildScriptAssetsOptions = {}):
   const summaryRoot = options.summaryRoot ?? catalogDataPackageRoot;
   const channel = options.channel ?? 'prod';
   const env = options.environment ?? process.env;
-  const canonicalOrigin = normalizeOrigin(options.canonicalOrigin
+  const canonicalOrigin = trimScriptOrigin(options.canonicalOrigin
     ?? configuredOrigin(env.NEXT_PUBLIC_CANONICAL_ORIGIN)
     ?? defaultCanonicalOriginForBuild(env));
-  const assetOrigin = normalizeOrigin(options.assetOrigin
+  const assetOrigin = trimScriptOrigin(options.assetOrigin
     ?? configuredOrigin(env.NEXT_PUBLIC_SCRIPT_ASSET_ORIGIN)
     ?? defaultAssetOriginForBuild(env));
-  const appOrigin = normalizeOrigin(options.appOrigin
+  const appOrigin = trimScriptOrigin(options.appOrigin
     ?? configuredOrigin(env.NEXT_PUBLIC_SCRIPT_APP_ORIGIN)
     ?? defaultAppOriginForBuild(env));
   const releaseId = options.releaseId ?? 'local';
@@ -172,7 +169,7 @@ export async function buildScriptAssets(options: BuildScriptAssetsOptions = {}):
     return {
       version,
       generatedAt,
-      serializedIndex: `${JSON.stringify(encodeTermIndex({ ...index, records }), null, 2)}\n`,
+      serializedIndex: `${JSON.stringify(termIndexCodec.encode({ ...index, records }), null, 2)}\n`,
     };
   });
   const generatedAt = options.now?.().toISOString()
@@ -222,7 +219,7 @@ export async function buildScriptAssets(options: BuildScriptAssetsOptions = {}):
     for (const [entryPoint, outfile, minify, define] of bundles) {
       await buildWidgetBundle(build, entryPoint, outfile, minify, { ...define, ...regionalOrigin },
         entryPoint === 'src/entrypoints/workshop-bootstrap.ts'
-          ? ['./daoyuan-workshop-sentry.js'] : undefined,
+          ? [`./${SCRIPT_BUNDLES.workshopSentry}`] : undefined,
         sourceMaps ? paths.sourceMapRoot : undefined);
     }
     for (const [controllerFile, minify] of [
@@ -231,7 +228,7 @@ export async function buildScriptAssets(options: BuildScriptAssetsOptions = {}):
     ] as const) {
       await buildWidgetBundle(build, 'src/entrypoints/workshop-controller.ts',
         controllerFile, minify, { ...workshopControllerDefinitions, ...regionalOrigin },
-        ['./daoyuan-workshop-sentry.js'], sourceMaps ? paths.sourceMapRoot : undefined);
+        [`./${SCRIPT_BUNDLES.workshopSentry}`], sourceMaps ? paths.sourceMapRoot : undefined);
     }
     await buildWidgetBundle(build,
       'src/entrypoints/workshop-sentry.ts',
@@ -397,10 +394,6 @@ function readStrictTermSummaries({
   });
 }
 
-function normalizeOrigin(origin: string): string {
-  return origin.replace(/\/+$/, '');
-}
-
 function defaultAssetOriginForBuild(env: BuildEnvironment): string {
   if (env.VERCEL_ENV === 'production') return DEFAULT_SCRIPT_PROD_ZONE_ORIGIN;
   if (env.VERCEL_ENV === 'preview') return previewOrigin('DAOYUAN_PREVIEW_SCRIPTS_ORIGIN');
@@ -433,7 +426,7 @@ function configuredOrigin(value: string | undefined): string | undefined {
   if (!trimmed) {
     return undefined;
   }
-  return normalizeOrigin(trimmed.startsWith('http://') || trimmed.startsWith('https://')
+  return trimScriptOrigin(trimmed.startsWith('http://') || trimmed.startsWith('https://')
     ? trimmed
     : `https://${trimmed}`);
 }
@@ -443,9 +436,9 @@ function parseArgs(argv: string[]): BuildScriptAssetsOptions {
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === '--channel') {
-      args.channel = parseChannel(argv[++index]);
+      args.channel = parseScriptChannel(argv[++index]);
     } else if (arg.startsWith('--channel=')) {
-      args.channel = parseChannel(arg.slice('--channel='.length));
+      args.channel = parseScriptChannel(arg.slice('--channel='.length));
     } else if (arg === '--canonical-origin') {
       args.canonicalOrigin = requireValue(arg, argv[++index]);
     } else if (arg.startsWith('--canonical-origin=')) {
@@ -471,13 +464,6 @@ function parseArgs(argv: string[]): BuildScriptAssetsOptions {
     }
   }
   return args;
-}
-
-function parseChannel(value: string | undefined): ScriptChannel {
-  if (value === 'prod' || value === 'preview') {
-    return value;
-  }
-  throw new Error(`Invalid channel: ${value ?? ''}`);
 }
 
 function requireValue(flag: string, value: string | undefined): string {

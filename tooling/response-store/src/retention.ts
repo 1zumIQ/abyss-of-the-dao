@@ -14,6 +14,7 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 
 import {
   CACHE_ROOT,
+  cacheVersionPrefix,
   classifyPrefixes,
   newestFirst,
   type Deployment,
@@ -273,7 +274,7 @@ export const classifyRetirementTargets = Effect.fn('response-store.classify-reti
 }>): Effect.fn.Return<PrefixClassification[], unknown> {
   const [deployments, versions] = yield* readDeploymentSource(source);
   return yield* classify({
-    prefixes: targets.map(({ versionId }) => `${CACHE_ROOT}${versionId}/`),
+    prefixes: targets.map(({ versionId }) => cacheVersionPrefix(versionId)),
     deployments,
     versions,
     policy,

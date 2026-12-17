@@ -5,8 +5,7 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { fileURLToPath } from 'node:url';
 import {
-  decodeTermIndexJson,
-  encodeTermIndex,
+  termIndexCodec,
   type TermIndex,
   type TermRecord,
 } from '@daoyuan/content/terms/index';
@@ -18,7 +17,9 @@ import { ScriptPublishError, ScriptPublishProgress } from './script-publish-outc
 import {
   LATEST_CACHE_CONTROL,
   RELEASE_CACHE_CONTROL,
+  createScriptReleaseId,
   createScriptReleaseManifest,
+  trimScriptOrigin,
   decodeScriptReleaseManifestJson,
   serializeScriptReleaseManifest,
   type ScriptChannel,
@@ -88,8 +89,8 @@ export async function publishScriptAssets(options: PublishScriptAssetsOptions): 
   const channel = options.channel ?? 'prod';
   const bucket = options.bucket ?? DEFAULT_BUCKET;
   const environment = options.environment ?? process.env;
-  const assetOrigin = normalizeOrigin(options.assetOrigin ?? DEFAULT_SCRIPT_CDN_ORIGIN);
-  const appOrigin = normalizeOrigin(options.appOrigin ?? (
+  const assetOrigin = trimScriptOrigin(options.assetOrigin ?? DEFAULT_SCRIPT_CDN_ORIGIN);
+  const appOrigin = trimScriptOrigin(options.appOrigin ?? (
     channel === 'prod' ? DEFAULT_SCRIPT_PROD_APP_ORIGIN : ''
   ));
   const uploadObject = options.uploadObject ?? ((upload) => defaultUploadObject(bucket, upload, environment));
@@ -147,7 +148,7 @@ export async function publishScriptAssets(options: PublishScriptAssetsOptions): 
   }
 
   const gitSha = options.gitSha ?? await (options.getGitSha ?? (() => defaultGitSha(environment)))();
-  const releaseId = options.releaseId ?? createReleaseId(options.now?.() ?? new Date(), gitSha);
+  const releaseId = options.releaseId ?? createScriptReleaseId(options.now?.() ?? new Date(), gitSha);
   const packageRoot = getScriptOutputPaths(options.outputRoot ?? scriptsAppRoot, channel).channelRoot;
   const files = readLocalPackageFiles(packageRoot);
   const sourceManifest = readLocalManifest(packageRoot);
@@ -471,7 +472,7 @@ function rewriteTermIndexJson(
     appOrigin: string;
   },
 ): string {
-  const termIndex = decodeTermIndexJson(source).data;
+  const termIndex = termIndexCodec.decodeJson(source).data;
   const rewritten: TermIndex = {
     ...termIndex,
     assetOrigin,
@@ -483,11 +484,11 @@ function rewriteTermIndexJson(
 }
 
 function normalizeTermIndexJson(source: string): string {
-  return serializeTermIndex(decodeTermIndexJson(source).data);
+  return serializeTermIndex(termIndexCodec.decodeJson(source).data);
 }
 
 function serializeTermIndex(index: TermIndex): string {
-  return `${JSON.stringify(encodeTermIndex(index), null, 2)}\n`;
+  return `${JSON.stringify(termIndexCodec.encode(index), null, 2)}\n`;
 }
 
 function rewriteTermIndexRecord(record: TermRecord, appOrigin: string): TermRecord {
@@ -554,11 +555,6 @@ function contentTypeForPath(relativePath: string): ScriptUpload['contentType'] {
     return 'application/json; charset=utf-8';
   }
   throw new Error(`Unsupported script package file: ${relativePath}`);
-}
-
-function createReleaseId(date: Date, gitSha: string): string {
-  const timestamp = date.toISOString().replace(/\.\d{3}Z$/, '').replace(/[-:T]/g, '');
-  return `${timestamp}-${gitSha.slice(0, 7)}`;
 }
 
 type Environment = Readonly<Record<string, string | undefined>>;
@@ -694,8 +690,4 @@ function execWrangler(args: string[], environment: Environment) {
     ['--filter', '@daoyuan/scripts', 'exec', 'wrangler', ...args],
     { cwd: root, env: { ...environment } as NodeJS.ProcessEnv },
   );
-}
-
-function normalizeOrigin(origin: string): string {
-  return origin.replace(/\/+$/, '');
 }

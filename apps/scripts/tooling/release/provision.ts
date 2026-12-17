@@ -91,8 +91,8 @@ export const scripts = {
     log: context.log,
   }),
   resolveRelease: ({ channel, appOrigin }) => resolveScriptReleaseArgs({ channel, appOrigin }),
-  planRelease: (release, context) => planScriptRelease(release as ReleaseScriptArgs, scriptReleaseDependencies(context)),
-  runRelease: (release, context) => runScriptRelease(release as ReleaseScriptArgs, scriptReleaseDependencies(context)),
+  planRelease: (release, context) => planScriptRelease(release, scriptReleaseDependencies(context)),
+  runRelease: (release, context) => runScriptRelease(release, scriptReleaseDependencies(context)),
   async cacheRulesAccess(zoneId, context) {
     // The legacy script loads the Scripts env files; CLOUDFLARE_ZONE_ID may live there.
     const environment = toolingEnvironment(context);
@@ -110,4 +110,4 @@ export const scripts = {
     DEFAULT_SCRIPT_CDN_ORIGIN,
     createCloudflareDependencies(zoneId, { token: Promise.resolve(token), log: context.log }),
   ),
-} satisfies ScriptsProvision;
+} satisfies ScriptsProvision<ReleaseScriptArgs>;

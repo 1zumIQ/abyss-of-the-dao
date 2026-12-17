@@ -1,3 +1,4 @@
+import { isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
 import { failed } from '@daoyuan/cli/operation';
 import type { OperatorClient } from '@daoyuan/cli/operator';
 import {
@@ -9,11 +10,10 @@ import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import { defineOperation } from '../../../kernel/operation';
 import { step } from '../../../kernel/step';
-import { sameContent } from '../../creator/artifact';
+import { safeCanonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import {
   createDraftReplacement,
   draftAdditions,
-  isDraftReplacementSummary,
   readDraftEditor,
   readDraftEntries,
   readDraftReplacement,
@@ -43,7 +43,7 @@ const readDraftState = Effect.fn('ops-cli.workshop.dlc.read-draft-state')(functi
   const relations = yield* readDraftSection(client, draftId, 'relations');
   const entries = yield* readDraftEntries(client, draftId);
   const replacements: DraftReplacement[] = [];
-  for (const summary of entries.filter(isDraftReplacementSummary)) {
+  for (const summary of entries.filter(isWorkshopReplacementEntry)) {
     replacements.push(yield* readDraftReplacement(client, draftId, summary.entryId));
   }
   const revision = editor.draft.revision;
@@ -95,7 +95,7 @@ function planRelease(release: Release, state: DraftState, targets: readonly Read
     }
     const existing = stored.get(slotIndex);
     const action: SlotAction = existing === undefined ? 'create'
-      : sameContent(existing.entry.patch, entry.patch) ? 'unchanged' : 'update';
+      : safeCanonicalJsonEquals(existing.entry.patch, entry.patch) ? 'unchanged' : 'update';
     return {
       slotIndex, target: entry.target.entryId, label: original?.label ?? null,
       action, entryId: existing?.entryId ?? null,
@@ -103,7 +103,7 @@ function planRelease(release: Release, state: DraftState, targets: readonly Read
   });
   const expected = { dependencies: release.dependencies, conflicts: release.conflicts };
   const relations = {
-    action: sameContent(state.relations, expected) ? 'unchanged' as const : 'update' as const,
+    action: safeCanonicalJsonEquals(state.relations, expected) ? 'unchanged' as const : 'update' as const,
     before: state.relations,
     after: expected,
   };

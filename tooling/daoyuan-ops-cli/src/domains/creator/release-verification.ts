@@ -23,7 +23,8 @@ import { verifyWorkshopDymodRelease } from '@daoyuan/rules/transport/verifier';
 import * as Effect from 'effect/Effect';
 import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 
-import { contentDigest, sameContent, type LocalRegexArtifact } from './artifact';
+import { safeCanonicalJsonEquals } from '@daoyuan/schema/canonical-json';
+import { contentDigest, type LocalRegexArtifact } from './artifact';
 
 /**
  * Proves that a published release carries the local Regex artifact. The
@@ -144,7 +145,7 @@ const downloadArtifact = Effect.fn('ops-cli.creator.download-artifact')(function
   if (
     capability.packageId !== recorded.packageId
     || capability.version !== recorded.version
-    || !sameContent(capability.artifact, recorded.artifact)
+    || !safeCanonicalJsonEquals(capability.artifact, recorded.artifact)
   ) {
     return yield* Effect.fail(failed('The artifact download capability does not name the recorded release artifact'));
   }
@@ -198,7 +199,7 @@ export const verifyPublishedRegex = Effect.fn('ops-cli.creator.verify-published-
       candidate.kind === 'regex' && (candidate.content as { id?: unknown }).id === artifact.content.id
     ));
     if (!entry) return yield* Effect.fail(failed(`The signed release has no Regex entry with ID ${artifact.content.id}`));
-    if (!sameContent(entry.content, artifact.content)) {
+    if (!safeCanonicalJsonEquals(entry.content, artifact.content)) {
       return yield* Effect.fail(failed(`The signed Regex entry ${entry.entryId} differs from ${artifact.path} (signed ${contentDigest(entry.content)}, local ${artifact.digest})`));
     }
     return {

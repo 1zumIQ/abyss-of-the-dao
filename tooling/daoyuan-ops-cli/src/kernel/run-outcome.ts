@@ -3,11 +3,11 @@ import { join } from 'node:path';
 import * as Effect from 'effect/Effect';
 import * as Fiber from 'effect/Fiber';
 
-import type { StepRecord } from '@daoyuan/cli/operation';
+import { stepRecordSchema, type StepRecord } from '@daoyuan/cli/operation';
 import { fork } from '@daoyuan/effect-kit/run';
 import { z } from 'zod';
 
-import type { Envelope } from './envelope';
+import { outcomeFields, type Envelope } from './envelope';
 import type { RunDirectory } from './run-directory';
 import { OUTCOME_FILE, writeJsonAtomically } from './run-directory';
 
@@ -16,15 +16,6 @@ import { OUTCOME_FILE, writeJsonAtomically } from './run-directory';
  * finally its envelope. `running` with a supervisor that no longer exists
  * means the run was killed before it could record an outcome.
  */
-export type RunState = 'running' | 'finished' | 'interrupted';
-
-const stepSchema = z.looseObject({
-  name: z.string(),
-  status: z.enum(['passed', 'failed', 'blocked', 'manual_required', 'skipped']),
-  durationMs: z.number(),
-  detail: z.string().optional(),
-});
-
 export const runOutcomeSchema = z.looseObject({
   version: z.literal(1),
   runId: z.string(),
@@ -35,15 +26,10 @@ export const runOutcomeSchema = z.looseObject({
   startedAt: z.string(),
   updatedAt: z.string(),
   currentStep: z.string().optional(),
-  steps: z.array(stepSchema),
-  envelope: z.looseObject({
-    status: z.enum(['passed', 'failed', 'blocked', 'manual_required']),
-    failedStep: z.string().optional(),
-    reason: z.string().optional(),
-    debugCommand: z.string().optional(),
-    durationMs: z.number().optional(),
-  }).optional(),
+  steps: z.array(stepRecordSchema.loose()),
+  envelope: z.looseObject(outcomeFields).optional(),
 });
+export type RunState = RunOutcome['state'];
 export type RunOutcome = z.infer<typeof runOutcomeSchema>;
 
 export type RunProgress = Readonly<{
