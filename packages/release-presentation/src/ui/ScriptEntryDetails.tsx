@@ -1,5 +1,6 @@
 'use client';
 
+import type { WorkshopDymodScriptEntryV1 } from '@daoyuan/domain/dymod/contracts';
 import type { ReactNode } from 'react';
 
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
@@ -10,19 +11,7 @@ import { SafeMarkdown } from './SafeMarkdown';
 
 const utf8Encoder = new TextEncoder();
 
-export type ScriptEntryDetailsValue = Readonly<{
-  name: string;
-  enabled: boolean;
-  content: string;
-  info: string;
-  button: Readonly<{
-    enabled: boolean;
-    buttons: readonly Readonly<{ name: string; visible: boolean }>[];
-  }>;
-  /** Shown as formatted JSON. */
-  data: Readonly<Record<string, unknown>>;
-  export_with: Readonly<{ data: boolean; button: boolean }>;
-}>;
+type ScriptEntryDetailsValue = Readonly<WorkshopDymodScriptEntryV1>;
 
 /**
  * Read-only Tavern Helper script body shared by Registry and Review. Code and

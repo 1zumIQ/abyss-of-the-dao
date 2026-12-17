@@ -1,5 +1,7 @@
 import 'server-only';
 
+import type { z } from 'zod';
+
 import type { WorkshopTransactionRunner } from '@daoyuan/database/workshop/contract';
 import type { NormalizedPrivateImageMetadataV1 } from '@daoyuan/domain/assets';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
@@ -18,17 +20,14 @@ import type {
   VerifiedPublicationObjectLedger,
 } from '@daoyuan/publication/domain';
 import type {
-  PublicationAttemptDataV1,
   PublicationExecutionFenceV1,
 } from '@daoyuan/publication/domain/attempt';
 import type {
   PublicationFailureV1,
 } from '@daoyuan/publication/domain/shared';
 import type {
-  ReleasePublicationStatus,
-} from '@daoyuan/publication/domain/release-publication';
-import type {
   WorkshopPublicationOperationsData,
+  publicationStatusReadSchema,
   WorkshopPublicationOperationsQuery,
 } from '@daoyuan/publication/domain/browser-transport';
 
@@ -46,17 +45,9 @@ export type PublicationPersistenceResult<Value> =
   | Readonly<{ ok: true; value: Value }>
   | Readonly<{ ok: false; code: PublicationPersistenceFailureCode; cause?: unknown }>;
 
-export type PublicationStatusRead = Readonly<{
-  releasePublicationId: string;
-  packageId: string;
-  version: string;
-  status: ReleasePublicationStatus;
-  canRetry: boolean;
-  releaseId: string | null;
-  attemptCount: number;
-  attempts: readonly PublicationAttemptDataV1[];
-  createdAt: string;
-  updatedAt: string;
+type PublicationStatusRow = z.output<typeof publicationStatusReadSchema>;
+export type PublicationStatusRead = Readonly<Omit<PublicationStatusRow, 'attempts'> & {
+  attempts: Readonly<PublicationStatusRow['attempts']>;
 }>;
 
 export type PublicationOperationsReadQuery = Readonly<{
@@ -208,13 +199,11 @@ export type PublicationFinalizationFacts = Readonly<{
 }>;
 
 /** What publicationFinalizationIdentity hashes. */
-export type PublicationFinalizationIdentityFacts = Readonly<{
-  build: Readonly<{ hash: string }>;
-  submissionContent: Readonly<{ hash: string; payloadBytes: number }>;
-  artifact: PublicationFinalizationRead['artifact'];
-  assets: PublicationFinalizationRead['assets'];
-  relationPackageRecords: PublicationFinalizationRead['relationPackageRecords'];
-}>;
+export type PublicationFinalizationIdentityFacts =
+  Pick<PublicationFinalizationRead, 'artifact' | 'assets' | 'relationPackageRecords'> & Readonly<{
+    build: Pick<PublicationFinalizationRead['build'], 'hash'>;
+    submissionContent: Pick<PublicationFinalizationRead['submissionContent'], 'hash' | 'payloadBytes'>;
+  }>;
 
 /**
  * In-memory only: the immutable identity a projection read, plus the facts its

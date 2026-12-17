@@ -1,3 +1,4 @@
+import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import 'server-only';
 
 import type {
@@ -44,7 +45,6 @@ import {
   serviceError,
   unwrapPublicationResult,
 } from './service-failure';
-import { exactCanonical } from './verified-current';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 type ReleasePublicationSource = Readonly<{
@@ -159,7 +159,7 @@ export function releaseRequestMatchesProjection(
     release: source.release,
     history: projectRegistryWithdrawnPackageV1(source.targetPackage),
   });
-  return exactCanonical(immutable(request.source), immutable(projection.source));
+  return canonicalJsonEquals(immutable(request.source), immutable(projection.source));
 }
 
 export function requireReleaseRequestLineage(

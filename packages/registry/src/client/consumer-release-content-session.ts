@@ -1,9 +1,5 @@
-import { z } from 'zod';
 import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 
-import {
-  MAX_PUBLIC_RELEASE_ASSET_ITEMS,
-} from '@daoyuan/registry/domain/contracts';
 import {
   REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
   RegistryClientProfileLimitExceededError,
@@ -13,11 +9,10 @@ import {
   type RegistryAvailablePackageV6,
   registryReleaseRuntimeEntryCount,
 } from '@daoyuan/domain/registry/snapshot';
-import { RELEASE_DOCUMENT_MAX_ENTRIES } from '@daoyuan/domain/registry/snapshot-limits';
 import {
   releaseDocumentMatchesEntryQuery,
-  consumerReleaseEntryIdSchemaV1,
-  consumerReleaseStylePathSchemaV1,
+  consumerReleaseContentViewSchemaV1,
+  type ConsumerReleaseContentViewV1,
   projectOrderedReleaseAssets,
   type ConsumerReleaseAssetItemV1,
   projectConsumerReleaseAssetPage,
@@ -50,7 +45,6 @@ import {
   type WorkshopConsumerReleaseContentClient,
   type WorkshopConsumerReleaseContentRequestOptions,
   type WorkshopConsumerReleaseContentViewResultV1,
-  type WorkshopConsumerReleaseContentViewV1,
 } from './consumer-contracts';
 import {
   readReleaseDocumentBytes,
@@ -64,38 +58,6 @@ export const RELEASE_DOCUMENT_DEADLINE_MS = 30_000;
 
 class WorkshopConsumerReleaseDocumentDeadlineError extends Error {}
 class WorkshopConsumerReleaseDocumentSnapshotExpiryError extends Error {}
-
-const releaseContentViewSchemaV1 = z.discriminatedUnion('kind', [
-  z.object({
-    kind: z.literal('entries'),
-    offset: z.number().int().nonnegative()
-      .max(RELEASE_DOCUMENT_MAX_ENTRIES).safe(),
-  }),
-  z.object({
-    kind: z.literal('assets'),
-    offset: z.number().int().nonnegative()
-      .max(MAX_PUBLIC_RELEASE_ASSET_ITEMS).safe(),
-  }),
-  z.object({
-    kind: z.literal('styles'),
-    offset: z.number().int().nonnegative().safe(),
-  }),
-  z.object({
-    kind: z.literal('readme'),
-    offset: z.number().int().nonnegative().safe(),
-  }),
-  z.object({
-    kind: z.literal('entry-detail'),
-    collection: z.literal('opening-presets').optional(),
-    entryId: consumerReleaseEntryIdSchemaV1,
-    offset: z.number().int().nonnegative().safe(),
-  }),
-  z.object({
-    kind: z.literal('style-detail'),
-    path: consumerReleaseStylePathSchemaV1,
-    offset: z.number().int().nonnegative().safe(),
-  }),
-]);
 
 type CachedReleaseDocument = Readonly<{
   document: Awaited<
@@ -411,7 +373,7 @@ implements WorkshopConsumerReleaseContentSessionPort {
   readonly query = (
     packageId: string,
     version: string,
-    viewInput: WorkshopConsumerReleaseContentViewV1,
+    viewInput: ConsumerReleaseContentViewV1,
     options: WorkshopConsumerReleaseContentRequestOptions = {},
   ): Promise<WorkshopConsumerReleaseContentViewResultV1> => this.#run(Effect.try({
     try: () => this.#queryNow(packageId, version, viewInput, options),
@@ -421,7 +383,7 @@ implements WorkshopConsumerReleaseContentSessionPort {
   #queryNow(
     packageId: string,
     version: string,
-    viewInput: WorkshopConsumerReleaseContentViewV1,
+    viewInput: ConsumerReleaseContentViewV1,
     options: WorkshopConsumerReleaseContentRequestOptions,
   ): WorkshopConsumerReleaseContentViewResultV1 {
     this.#assertActive();
@@ -433,7 +395,7 @@ implements WorkshopConsumerReleaseContentSessionPort {
     if (!cached) {
       throw new WorkshopConsumerReleaseContentError('CONTENT_NOT_LOADED');
     }
-    const parsed = releaseContentViewSchemaV1.safeParse(viewInput);
+    const parsed = consumerReleaseContentViewSchemaV1.safeParse(viewInput);
     if (!parsed.success) {
       throw new WorkshopConsumerReleaseContentError('QUERY_INVALID');
     }

@@ -1,5 +1,7 @@
+import 'server-only';
+
+import { environmentSchema, etagSchema, idempotencyKeySchema, uuidV7Schema } from './persistence-inputs';
 import {
-  registryOpeningDirectoryLocatorSchemaV1,
   decodeRegistrySnapshotDescriptorWire,
 } from '@daoyuan/domain/registry/snapshot';
 import {
@@ -9,7 +11,6 @@ import {
   registrySha256Schema,
   registryTrustDomainSchema,
 } from '@daoyuan/domain/registry/authority';
-import 'server-only';
 
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { and, eq, getTableColumns, sql } from 'drizzle-orm';
@@ -57,93 +58,8 @@ type SnapshotRow = typeof workshopRegistrySnapshots.$inferSelect & Readonly<{
 }>;
 type HeadRow = typeof workshopRegistryHeadProjection.$inferSelect;
 
-export const uuidV7Schema = z.uuidv7();
-export const environmentSchema = z.enum(['preview', 'production']);
 const sha256Schema = registrySha256Schema;
 const safeNonnegativeIntegerSchema = z.number().int().nonnegative().safe();
-/** @alias Publication request IDs are UUIDv7 values. */
-export const requestIdSchema = uuidV7Schema;
-const idempotencyKeySchema = z.string().min(1).max(255).refine(
-  (value) => value.trim() === value,
-  'Registry idempotency key must not have surrounding whitespace',
-);
-const isoTimestampSchema = z.iso.datetime();
-const objectUrlSchema = z.url().max(2_048).refine(
-  (value) => value.startsWith('https://'),
-  'Registry object URL must use HTTPS',
-);
-const etagSchema = z.string().min(1).max(512);
-
-export const prepareInputSchema = z.strictObject({
-  requestId: uuidV7Schema,
-  environment: environmentSchema,
-  trustDomain: registryTrustDomainSchema,
-  idempotencyKey: idempotencyKeySchema,
-  sourceChangedAt: isoTimestampSchema,
-  sourceEnvelope: z.unknown(),
-  expectedHeadDescriptorHash: sha256Schema.nullish(),
-  packageRecordId: uuidV7Schema.nullish(),
-  relatedPackageRecords: z.record(
-    z.string().trim().min(1).max(255),
-    uuidV7Schema,
-  ).optional(),
-  releaseDocumentObjectId: uuidV7Schema.nullish(),
-});
-
-export const idempotencyReadInputSchema = z.strictObject({
-  environment: environmentSchema,
-  idempotencyKey: idempotencyKeySchema,
-});
-
-export const nonterminalReleaseReadInputSchema = z.strictObject({
-  environment: environmentSchema,
-  trustDomain: registryTrustDomainSchema,
-  releasePublicationId: uuidV7Schema,
-});
-
-export const packageWithdrawalReservationInputSchema = z.strictObject({
-  packageRecordId: uuidV7Schema,
-  environment: environmentSchema,
-  trustDomain: registryTrustDomainSchema,
-});
-
-export const planInputSchema = z.strictObject({
-  requestId: requestIdSchema,
-  indexObjectId: uuidV7Schema,
-  snapshotId: uuidV7Schema,
-  indexSha256: sha256Schema,
-  indexByteLength: registryByteLengthSchema,
-  openingDirectory: registryOpeningDirectoryLocatorSchemaV1.safeExtend({objectId: uuidV7Schema}).nullable().optional().default(null),
-});
-
-export const writtenInputSchema = z.strictObject({
-  requestId: requestIdSchema,
-  objectId: uuidV7Schema,
-  url: objectUrlSchema,
-  etag: etagSchema,
-});
-
-export const verifiedInputSchema = z.strictObject({
-  requestId: requestIdSchema,
-  objectId: uuidV7Schema,
-});
-
-export const snapshotReadyInputSchema = z.strictObject({
-  requestId: requestIdSchema,
-  snapshotId: uuidV7Schema,
-  descriptorEnvelope: z.unknown(),
-});
-
-export const failureInputSchema = z.strictObject({
-  requestId: requestIdSchema,
-  failureEnvelope: z.unknown(),
-});
-
-export const finalizePostCasInputSchema = z.strictObject({
-  requestId: requestIdSchema,
-  snapshotId: uuidV7Schema,
-  currentEtag: etagSchema,
-});
 
 export const nextUpdatedAt = sql<Date>`greatest(
   statement_timestamp(),
@@ -457,9 +373,7 @@ export function decodeObjectRow(row: ObjectRow): RegistryPublicationObjectRead {
     if (environment !== trustDomain) {
       throw new TypeError('Registry object environment mismatch');
     }
-    const expectedStore = environment === 'production'
-      ? 'workshop-blob-public'
-      : 'workshop-preview-blob-public';
+    const expectedStore = storeIdentity(environment);
     if (row.storeIdentity !== expectedStore || row.mediaType !== 'application/json') {
       throw new TypeError('Registry object store identity is invalid');
     }

@@ -462,6 +462,13 @@ describe('RegistrySnapshot publication source envelope', () => {
       package: { ...availablePackage, releases: [...availablePackage.releases] },
     }))).toEqual([issueAt('custom', ['data', 'package', 'releases', 0])]);
     expect(zodIssues(() => encodeInvalidSource({
+      kind: 'package_restored',
+      packageRecordId,
+      availabilityRevision: 3,
+      availabilityUpdatedAt: '2026-07-20T02:00:00.000Z',
+      package: availablePackage,
+    }))).toEqual([issueAt('custom', ['data', 'availabilityRevision'])]);
+    expect(zodIssues(() => encodeInvalidSource({
       kind: 'package_withdrawn',
       packageRecordId,
       availabilityRevision: 2,

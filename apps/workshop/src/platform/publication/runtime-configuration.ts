@@ -4,13 +4,9 @@ import type { WorkshopDymodSigningConfiguration } from '@daoyuan/domain/dymod/si
 import { readWorkshopDymodSigningConfiguration } from '@/platform/dymod-keys/signing-config';
 import {
   PUBLICATION_BUILD_PROFILE_V4,
-  type PublicationBuildProfile,
+  type PublicationPlanSelection,
 } from '@daoyuan/publication/domain/build-plan';
-import {
-  publicStoreIdentityForEnvironment,
-  type PublicationEnvironment,
-  type PublicationPublicStoreIdentity,
-} from '@daoyuan/publication/domain/shared';
+import { publicStoreIdentityForEnvironment } from '@daoyuan/publication/domain/shared';
 import {
   resolveWorkshopR2RuntimeConfig,
 } from '@daoyuan/blob/workshop/server/r2-runtime-config';
@@ -23,21 +19,12 @@ import {
 } from './runtime-config';
 import { assertWorkshopPublicationSigningKeyIsolation } from './runtime-key-isolation';
 
-type WorkshopPublicationPlanSelection = Readonly<{
-  environment: PublicationEnvironment;
-  trustDomain: PublicationEnvironment;
-  activeKeyId: string;
-  publicStoreIdentity: PublicationPublicStoreIdentity;
-  publicOrigin: string;
-  buildProfile: PublicationBuildProfile;
-}>;
-
 type WorkshopResolvedPublicationRuntimeComponents = Readonly<{
   publication: WorkshopPublicationRuntimeConfiguration;
   database: WorkshopRuntimeDatabaseConfig;
   blob: ReturnType<typeof resolveWorkshopR2RuntimeConfig>;
   signing: WorkshopDymodSigningConfiguration;
-  planSelection: WorkshopPublicationPlanSelection;
+  planSelection: PublicationPlanSelection;
 }>;
 
 export function resolveWorkshopPublicationRuntimeComponents(
@@ -74,10 +61,10 @@ export function resolveWorkshopPublicationRuntimeComponents(
   });
 }
 
-let planSelection: WorkshopPublicationPlanSelection | undefined;
+let planSelection: PublicationPlanSelection | undefined;
 
 export function getWorkshopPublicationPlanSelection():
-WorkshopPublicationPlanSelection {
+PublicationPlanSelection {
   planSelection ??= resolveWorkshopPublicationRuntimeComponents().planSelection;
   return planSelection;
 }

@@ -9,6 +9,8 @@ import {
 import {
   readWorkshopBlobWithinLimit,
   type ServerOwnedBlobPathname,
+  type PutWorkshopBlobInput,
+  type WorkshopBlobAccess,
   type WorkshopBlobBody,
   type WorkshopBlobMetadata,
   type WorkshopBlobStorePort,
@@ -38,40 +40,13 @@ export type PublicationPublicBlobIdentity = PublicationBlobContentIdentity & Rea
 }>;
 
 /** A public release object names both URLs; a private source names neither. */
-type PublicationBlobIdentity =
-  | (PublicationBlobContentIdentity & Readonly<{ url?: undefined; downloadUrl?: undefined }>)
-  | PublicationPublicBlobIdentity;
-
-type PublicationPublicBlobDestination = Readonly<{
-  pathname: ServerOwnedBlobPathname;
-  url: string;
-  downloadUrl: string;
-  etag: string;
-  contentType: string;
-  byteLength: number;
-}>;
-
-type PublicationPrivateBlobDestination = Readonly<{
-  pathname: ServerOwnedBlobPathname;
-  /** Stable provider object metadata; never a signed read capability. */
-  url: string;
-  etag: string;
-  contentType: string;
-  byteLength: number;
-}>;
+type PublicationBlobIdentity<Access extends WorkshopBlobAccess = WorkshopBlobAccess> =
+  Access extends 'public' ? PublicationPublicBlobIdentity
+    : PublicationBlobContentIdentity & Readonly<{ url?: undefined; downloadUrl?: undefined }>;
 
 type VerifiedPublicationBlob = Readonly<{
   bytes: Buffer;
   metadata: WorkshopBlobMetadata;
-}>;
-
-type VerifiedPublicationPublicBlob = VerifiedPublicationBlob & Readonly<{
-  destination: PublicationPublicBlobDestination;
-}>;
-
-type VerifiedPublicationPrivateBlob = Readonly<{
-  metadata: WorkshopBlobMetadata<'private'>;
-  destination: PublicationPrivateBlobDestination;
 }>;
 
 type PublicationObjectStorageErrorCode =
@@ -200,13 +175,11 @@ export const readVerifiedPublicationSource = Effect.fn('publication.read-verifie
   return verified;
 });
 
-type PutImmutablePublicationObjectInput = Readonly<{
-  store: WorkshopBlobStorePort<'public'>;
-  identity: PublicationPublicBlobIdentity;
+type ImmutableWrite<Access extends WorkshopBlobAccess> = Readonly<{
+  store: WorkshopBlobStorePort<Access>;
+  identity: PublicationBlobIdentity<Access>;
   body: Exclude<WorkshopBlobBody, Blob>;
-  cacheControlMaxAge: number;
-  signal?: AbortSignal;
-}>;
+}> & Pick<PutWorkshopBlobInput, 'cacheControlMaxAge' | 'signal'>;
 
 function bodyBytes(body: WorkshopBlobBody): Uint8Array {
   if (typeof body === 'string') return Buffer.from(body, 'utf8');
@@ -216,184 +189,89 @@ function bodyBytes(body: WorkshopBlobBody): Uint8Array {
 }
 
 /**
- * Idempotently creates an immutable public object and verifies provider
- * readback. A lost PUT response is accepted only when the exact object exists.
- * The body is shared with the store and must not change until this settles.
+ * An immutable PUT can lose its response. Only a fresh HEAD and GET of the
+ * exact object can establish success. The caller keeps the input bytes stable
+ * until readback settles, so even a large archive needs no second buffer.
  */
-export const putImmutablePublicationObject = Effect.fn('publication.put-immutable-publication-object')(function* (
-  input: PutImmutablePublicationObjectInput,
-): Effect.fn.Return<VerifiedPublicationPublicBlob, unknown> {
-  const bytes = bodyBytes(input.body);
-  if (
-    bytes.byteLength !== input.identity.byteLength
-    || sha256(bytes) !== input.identity.sha256
-  ) {
+const writeAndVerify = Effect.fn('publication.write-and-verify')(function* <Access extends WorkshopBlobAccess>(
+  { store, identity, body, signal, cacheControlMaxAge }: ImmutableWrite<Access>,
+) {
+  const bytes = bodyBytes(body);
+  if (bytes.byteLength !== identity.byteLength || sha256(bytes) !== identity.sha256) {
     throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
   }
-
-  let existing = yield* awaitPort(input.store.head(input.identity.pathname, { signal: input.signal }));
+  const buffer = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const { pathname, contentType, byteLength } = identity;
+  const matches = (metadata: WorkshopBlobMetadata) => metadataMatches(metadata, identity)
+    && (hasCompletePublicIdentity(identity) || isCanonicalWorkshopPrivateObjectUrl(metadata.url, pathname));
+  let existing = yield* awaitPort(store.head(pathname, { signal }));
   let writeFailure: unknown;
   if (existing === null) {
     yield* Effect.gen(function* () {
-      const written = yield* portStep(() => input.store.put({
-        pathname: input.identity.pathname,
-        body: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
-        contentType: input.identity.contentType,
-        cacheControlMaxAge: input.cacheControlMaxAge,
-        maximumSizeInBytes: input.identity.byteLength,
+      const written = yield* portStep(() => store.put({
+        pathname,
+        body: buffer,
+        contentType,
+        cacheControlMaxAge,
+        maximumSizeInBytes: byteLength,
         waitForCompletion: true,
-        signal: input.signal,
+        signal,
       }));
-      if (
-        written.pathname !== input.identity.pathname
-        || written.contentType !== input.identity.contentType
-        || !publicUrlMatches(written.url, written.downloadUrl, input.identity)
-      ) {
+      const urlMatches = hasCompletePublicIdentity(identity)
+        ? 'downloadUrl' in written && publicUrlMatches(written.url, written.downloadUrl, identity)
+        : isCanonicalWorkshopPrivateObjectUrl(written.url, pathname);
+      if (written.pathname !== pathname || written.contentType !== contentType || !urlMatches) {
         return yield* Effect.fail(new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT'));
       }
     }).pipe(
       Effect.catchDefect(Effect.fail),
-      Effect.catch((error) => Effect.sync(() => {
-        writeFailure = error;
-      })),
+      Effect.catch((error) => Effect.sync(() => { writeFailure = error; })),
     );
-    existing = yield* awaitPort(input.store.head(input.identity.pathname, { signal: input.signal }));
+    existing = yield* awaitPort(store.head(pathname, { signal }));
     if (existing === null && writeFailure !== undefined) {
-      throw new Error('Publication Blob write failed before the object became visible', {
-        cause: writeFailure,
-      });
+      const message = store.access === 'private'
+        ? 'Private publication Blob write failed before the object became visible'
+        : 'Publication Blob write failed before the object became visible';
+      throw new Error(message, { cause: writeFailure });
     }
     if (existing === null) throw new PublicationObjectStorageError('OBJECT_NOT_FOUND');
   }
-  if (!metadataMatches(existing, input.identity)) {
-    throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT', {
-      cause: writeFailure,
-    });
+  if (!matches(existing)) {
+    throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT', { cause: writeFailure });
   }
-
-  const readback = yield* awaitPort(input.store.get(input.identity.pathname, {
-    signal: input.signal,
-    bodyTimeoutMs: 45_000,
-  }));
+  const readback = yield* awaitPort(store.get(pathname, { signal, bodyTimeoutMs: 45_000 }));
   if (readback === null) throw new PublicationObjectStorageError('OBJECT_NOT_FOUND');
-  if (
-    !metadataMatches(readback.metadata, input.identity)
-    || readback.metadata.etag !== existing.etag
-  ) {
+  if (!matches(readback.metadata) || readback.metadata.etag !== existing.etag) {
     yield* awaitPort(readback.stream.cancel());
     throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
   }
-  yield* verifyPublicationObjectStream(readback.stream, input.identity);
-  return Object.freeze({
-    bytes: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
+  yield* verifyPublicationObjectStream(readback.stream, identity);
+  const { url, etag } = readback.metadata;
+  return {
+    bytes: buffer,
     metadata: readback.metadata,
-    destination: Object.freeze({
-      pathname: input.identity.pathname,
-      url: input.identity.url,
-      downloadUrl: input.identity.downloadUrl,
-      etag: readback.metadata.etag,
-      contentType: input.identity.contentType,
-      byteLength: input.identity.byteLength,
-    }),
+    destination: { pathname, url, etag, contentType, byteLength },
+  };
+});
+
+/** Public objects retain the bytes and the verified public download URL. */
+export const putImmutablePublicationObject = Effect.fn('publication.put-immutable-publication-object')(function* (
+  input: ImmutableWrite<'public'>,
+) {
+  const { bytes, metadata, destination } = yield* writeAndVerify(input);
+  return Object.freeze({
+    bytes,
+    metadata,
+    destination: Object.freeze({ ...destination, downloadUrl: input.identity.downloadUrl }),
   });
 });
 
-type PutImmutablePrivatePublicationObjectInput = Readonly<{
-  store: WorkshopBlobStorePort<'private'>;
-  identity: PublicationBlobContentIdentity;
-  body: Exclude<WorkshopBlobBody, Blob>;
-  cacheControlMaxAge: number;
-  signal?: AbortSignal;
-}>;
-
-/**
- * Idempotently creates and streams back one already hostile-reader-verified
- * artifact. Exact hash/length equality carries that admission through readback;
- * it needs neither a second archive buffer nor another content parse. The stable
- * provider URL is retained only as server-side object metadata; no delegation
- * or presigned read capability is created by publication. The body is shared
- * with the store without a copy and must not change until this settles.
- */
+/** A private artifact retains only server metadata, never bytes or a signed read capability. */
 export const putImmutablePrivatePublicationObject = Effect.fn('publication.put-immutable-private-publication-object')(function* (
-  input: PutImmutablePrivatePublicationObjectInput,
-): Effect.fn.Return<VerifiedPublicationPrivateBlob, unknown> {
-  const bytes = bodyBytes(input.body);
-  if (
-    bytes.byteLength !== input.identity.byteLength
-    || sha256(bytes) !== input.identity.sha256
-  ) {
-    throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
-  }
-
-  let existing = yield* awaitPort(input.store.head(input.identity.pathname, { signal: input.signal }));
-  let writeFailure: unknown;
-  if (existing === null) {
-    yield* Effect.gen(function* () {
-      const written = yield* portStep(() => input.store.put({
-        pathname: input.identity.pathname,
-        // Artifacts can reach the archive budget, so the write shares these bytes;
-        // the body contract below makes changing them while pending a caller error.
-        body: Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength),
-        contentType: input.identity.contentType,
-        cacheControlMaxAge: input.cacheControlMaxAge,
-        maximumSizeInBytes: input.identity.byteLength,
-        waitForCompletion: true,
-        signal: input.signal,
-      }));
-      if (
-        written.pathname !== input.identity.pathname
-        || written.contentType !== input.identity.contentType
-        || !isCanonicalWorkshopPrivateObjectUrl(written.url, input.identity.pathname)
-      ) {
-        return yield* Effect.fail(new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT'));
-      }
-    }).pipe(
-      Effect.catchDefect(Effect.fail),
-      Effect.catch((error) => Effect.sync(() => {
-        writeFailure = error;
-      })),
-    );
-    existing = yield* awaitPort(input.store.head(input.identity.pathname, { signal: input.signal }));
-    if (existing === null && writeFailure !== undefined) {
-      throw new Error('Private publication Blob write failed before the object became visible', {
-        cause: writeFailure,
-      });
-    }
-    if (existing === null) throw new PublicationObjectStorageError('OBJECT_NOT_FOUND');
-  }
-  if (
-    !metadataMatches(existing, input.identity)
-    || !isCanonicalWorkshopPrivateObjectUrl(existing.url, input.identity.pathname)
-  ) {
-    throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT', {
-      cause: writeFailure,
-    });
-  }
-
-  const verified = yield* awaitPort(input.store.get(input.identity.pathname, { signal: input.signal, bodyTimeoutMs: 45_000 }));
-  if (verified === null) throw new PublicationObjectStorageError('OBJECT_NOT_FOUND');
-  if (
-    !metadataMatches(verified.metadata, input.identity)
-    || verified.metadata.etag !== existing.etag
-    || !isCanonicalWorkshopPrivateObjectUrl(
-      verified.metadata.url,
-      input.identity.pathname,
-    )
-  ) {
-    yield* awaitPort(verified.stream.cancel());
-    throw new PublicationObjectStorageError('OBJECT_IDENTITY_CONFLICT');
-  }
-  yield* verifyPublicationObjectStream(verified.stream, input.identity);
-  return Object.freeze({
-    metadata: verified.metadata,
-    destination: Object.freeze({
-      pathname: input.identity.pathname,
-      url: verified.metadata.url,
-      etag: verified.metadata.etag,
-      contentType: input.identity.contentType,
-      byteLength: input.identity.byteLength,
-    }),
-  });
+  input: ImmutableWrite<'private'>,
+) {
+  const { metadata, destination } = yield* writeAndVerify(input);
+  return Object.freeze({ metadata, destination: Object.freeze(destination) });
 });
 
 type DeleteVerifiedPublicationObjectResult = Readonly<{

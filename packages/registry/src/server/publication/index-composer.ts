@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalJsonEquals, requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import semver from 'semver';
 import { z } from 'zod';
 
@@ -13,11 +13,8 @@ import {
   identifyRegistryIndex,
   isRegistryEntryCountKey,
   registryIndexWireSchemaV1,
-  registryPackageSchemaV6,
-  registryPackageSchemaV3,
-  registryPackageSchemaV1,
-  normalizeRegistryPackageV1,
-  normalizeRegistryPackageV3,
+  decodeRegistryAvailablePackage,
+  registryWithdrawnPackageSchemaV2,
   RegistryIndexSchemaVersion,
   projectRegistryWithdrawnPackageV1,
   type RegistryAvailablePackageV6,
@@ -158,10 +155,10 @@ function parseBootstrapPackages(
 ): readonly RegistryPackageV6[] {
   return Object.freeze(inputs
     .map((input) => {
-      const current = registryPackageSchemaV6.safeParse(input);
-      if (current.success) return current.data;
-      const v3 = registryPackageSchemaV3.safeParse(input);
-      return normalizeRegistryPackageV3(v3.success ? v3.data : normalizeRegistryPackageV1(registryPackageSchemaV1.parse(input)));
+      if (typeof input === 'object' && input !== null && 'availability' in input && input.availability === 'withdrawn') {
+        return registryWithdrawnPackageSchemaV2.parse(input);
+      }
+      return decodeRegistryAvailablePackage(input);
     })
     .sort((left, right) => compareBinaryText(left.packageId, right.packageId)));
 }
@@ -283,7 +280,7 @@ function overlayReleasePublished(
   } else {
     const existing = packages[packageIndex];
     if (existing.availability === 'available'
-      && exactPackageProjection(existing, targetPackage)) {
+      && canonicalJsonEquals(existing, targetPackage)) {
       return converged;
     }
     if (existing.releases.some(({ version }) => version === mutation.release.version)) {
@@ -299,7 +296,7 @@ function overlayReleasePublished(
     const existingHistory = existing.availability === 'available'
       ? projectRegistryWithdrawnPackageV1(existing)
       : existing;
-    if (!exactPackageProjection(existingHistory, historicalTarget)) {
+    if (!canonicalJsonEquals(existingHistory, historicalTarget)) {
       fail('restored-package-history-mismatch');
     }
     if (!semver.gt(mutation.release.version, existing.releases[0].version)) {
@@ -400,13 +397,6 @@ function overlayReleaseAvailability(
   return { ...previous, packages };
 }
 
-function exactPackageProjection(
-  left: RegistryPackageV6,
-  right: RegistryPackageV6,
-): boolean {
-  return requireCanonicalJson(left) === requireCanonicalJson(right);
-}
-
 function overlayPackageTargetState(
   previous: RegistryIndex,
   mutation: RegistryPackageWithdrawnMutationV2 | RegistryPackageRestoredMutationV5,
@@ -418,7 +408,7 @@ function overlayPackageTargetState(
   if (packageIndex < 0) fail('package-not-found');
   const existing = previous.packages[packageIndex];
 
-  if (exactPackageProjection(existing, targetPackage)) {
+  if (canonicalJsonEquals(existing, targetPackage)) {
     if (targetPackage.availability === 'available') {
       assertPackageRecord(targetPackage, mutation.packageRecordId);
     }
@@ -430,7 +420,7 @@ function overlayPackageTargetState(
       fail('restored-package-history-mismatch');
     }
     assertPackageRecord(existing, mutation.packageRecordId);
-    if (!exactPackageProjection(
+    if (!canonicalJsonEquals(
       projectRegistryWithdrawnPackageV1(existing),
       targetPackage,
     )) {
@@ -446,7 +436,7 @@ function overlayPackageTargetState(
     const existingHistory = existing.availability === 'available'
       ? projectRegistryWithdrawnPackageV1(existing)
       : existing;
-    if (!exactPackageProjection(
+    if (!canonicalJsonEquals(
       existingHistory,
       projectRegistryWithdrawnPackageV1(targetPackage),
     )) {

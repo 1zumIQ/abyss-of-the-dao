@@ -20,16 +20,19 @@ import * as Effect from 'effect/Effect';
 
 import { createDrizzleRegistryAvailabilityAuthorityPersistence } from './drizzle-governance-producer';
 import {
+  packageWithdrawalReservationInputSchema,
+} from './persistence-inputs';
+import {
   decodeRequestRow,
   decodeSnapshotRow,
   selectSnapshotRows,
   ensureExactEnvironment,
-  packageWithdrawalReservationInputSchema,
   parseInput,
   persistenceError,
 } from './drizzle-persistence-records';
 import {
   type RegistryPackageWithdrawalReservationRead,
+  type RegistryWithdrawalReservationInput,
   type RegistryPublicationEnvironment,
   type RegistryPublicationPersistence,
   type RegistryPublicationRequestRead,
@@ -53,45 +56,19 @@ export const readReleasePackageProjection = Effect.fn('registry.publication.pers
     transaction,
     input.packageRecordId,
   ));
-  if (authority.package.type === 'dlc') {
-    if (authority.publisherAuthority.type !== 'dlc') {
-      throw persistenceError(
-        'data_integrity',
-        'Registry DLC publisher authority is invalid',
-      );
-    }
-    return Object.freeze({
-      ...authority.package,
-      releases: authority.releases,
-      availability: authority.availability,
-      availabilityRevision: authority.availabilityRevision,
-      availabilityUpdatedAt: authority.availabilityUpdatedAt,
-      publisherAuthority: authority.publisherAuthority,
-    });
+  const { package: pkg, publisherAuthority, ...state } = authority;
+  if (pkg.type === 'dlc' && publisherAuthority.type === 'dlc') {
+    return Object.freeze({ ...pkg, ...state, publisherAuthority });
   }
-  if (authority.publisherAuthority.type !== 'mod') {
-    throw persistenceError(
-      'data_integrity',
-      'Registry MOD publisher authority is invalid',
-    );
+  if (pkg.type === 'mod' && publisherAuthority.type === 'mod') {
+    return Object.freeze({ ...pkg, ...state, publisherAuthority });
   }
-  return Object.freeze({
-    ...authority.package,
-    releases: authority.releases,
-    availability: authority.availability,
-    availabilityRevision: authority.availabilityRevision,
-    availabilityUpdatedAt: authority.availabilityUpdatedAt,
-    publisherAuthority: authority.publisherAuthority,
-  });
+  throw persistenceError('data_integrity', 'Registry publisher authority does not match its package type');
 });
 
 export const lockPackageWithdrawalReservation = Effect.fn('registry.publication.persistence.lock-package-withdrawal-reservation')(function* (
   transaction: WorkshopDatabaseTransaction,
-  inputValue: Readonly<{
-    packageRecordId: string;
-    environment: RegistryPublicationEnvironment;
-    trustDomain: RegistryPublicationEnvironment;
-  }>,
+  inputValue: RegistryWithdrawalReservationInput,
 ): Effect.fn.Return<RegistryPackageWithdrawalReservationRead, unknown> {
   const input = parseInput(packageWithdrawalReservationInputSchema, inputValue);
   ensureExactEnvironment(input.environment, input.trustDomain);

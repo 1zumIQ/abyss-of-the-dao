@@ -19,6 +19,15 @@ import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/con
 import * as Effect from 'effect/Effect';
 
 import {
+  requestIdSchema,
+  planInputSchema,
+  verifiedInputSchema,
+  writtenInputSchema,
+  snapshotReadyInputSchema,
+  failureInputSchema,
+  finalizePostCasInputSchema,
+} from './persistence-inputs';
+import {
   assertExactIndexObject,
   assertExactReleaseDocument,
   canonicalEqual,
@@ -26,8 +35,6 @@ import {
   decodeObjectRow,
   decodeRequestRow,
   decodeSnapshotRow,
-  failureInputSchema,
-  finalizePostCasInputSchema,
   nextHeadUpdatedAt,
   nextObjectUpdatedAt,
   nextSnapshotUpdatedAt,
@@ -35,17 +42,12 @@ import {
   normalizeFailure,
   parseInput,
   persistenceError,
-  planInputSchema,
   readHeadRow,
   readObjectRow,
   readRequestRow,
-  requestIdSchema,
   readSnapshotByRequestRow,
   readSnapshotRow,
-  snapshotReadyInputSchema,
   storeIdentity,
-  verifiedInputSchema,
-  writtenInputSchema,
   type ObjectRow,
 } from './drizzle-persistence-records';
 import { requireRunningRequest } from './drizzle-persistence-requests';

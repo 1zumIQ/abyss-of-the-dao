@@ -1,3 +1,4 @@
+import type { ConsumerReleaseContentViewV1 } from '@daoyuan/registry/domain/release-document-presentation';
 import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 import { rememberSnapshotFailureUpload } from './snapshot-failure-upload';
 
@@ -34,7 +35,6 @@ import {
   type WorkshopConsumerRegistrySessionSnapshot,
   type WorkshopConsumerReleaseContentClient,
   type WorkshopConsumerReleaseContentRequestOptions,
-  type WorkshopConsumerReleaseContentViewV1,
 } from './consumer-contracts';
 import type {
   WorkshopConsumerReleaseContentSessionOptions,
@@ -394,7 +394,7 @@ implements WorkshopConsumerRegistrySessionPort {
   #queryReleaseContent(
     packageId: string,
     version: string,
-    view: WorkshopConsumerReleaseContentViewV1,
+    view: ConsumerReleaseContentViewV1,
     options: WorkshopConsumerReleaseContentRequestOptions = {},
   ) {
     return Effect.suspend(() => {

@@ -1,23 +1,20 @@
 import 'server-only';
 
-import { createHash } from 'node:crypto';
-
 import * as Effect from 'effect/Effect';
 
 import {
   WorkshopImageError,
   type GetDraftAssetPreviewCommandV1,
   type GetPrivateImagePreviewCommandV1,
-  type NormalizedPrivateImageMetadataV1,
 } from '@daoyuan/domain/assets';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import type {
   WorkshopReadOnlyRequestIdentity,
 } from '@daoyuan/workshop-governance/identity/server/read-only-identity';
 import {
-  readWorkshopBlobWithinLimit,
-  sameWorkshopBlobEtag,
-  type ServerOwnedBlobPathname,
+  matchesWorkshopBlobMetadata,
+  readVerifiedWorkshopBlob,
+  streamVerifiedBlob,
   type WorkshopBlobOperationOptions,
   type WorkshopBlobReadPlatformPort,
   type WorkshopBlobReadStorePort,
@@ -27,6 +24,7 @@ import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 import { imagePersistenceStep } from './operation-primitives';
 import type {
   DraftAssetPreviewDescriptor,
+  ImagePreviewDescriptor,
   PrivateImagePreviewDescriptor,
   WorkshopImagePreviewPersistence,
 } from './persistence';
@@ -34,16 +32,6 @@ import type {
 type WorkshopImagePreviewRead = Readonly<{
   stream: ReadableStream<Uint8Array>;
   metadata: Readonly<{ size: number; etag: string }>;
-}>;
-
-/** Persistence decoded the image identity with the Domain image schema. */
-type ImagePreviewDescriptor = Readonly<{
-  pathname: ServerOwnedBlobPathname;
-  blobId: string;
-  sha256: string;
-  mimeType: NormalizedPrivateImageMetadataV1['mimeType'];
-  byteLength: number;
-  etag: string;
 }>;
 
 type ImagePreviewFailureCode = 'PRIVATE_IMAGE_NOT_AVAILABLE' | 'ASSET_NOT_FOUND';
@@ -67,22 +55,6 @@ type CreateWorkshopImagePreviewOperationsOptions<Transaction> = Readonly<{
   blobPlatform: WorkshopBlobReadPlatformPort;
 }>;
 
-function streamVerifiedImageBytes(bytes: Uint8Array): ReadableStream<Uint8Array> {
-  const chunkSize = 64 * 1024;
-  let offset = 0;
-  return new ReadableStream<Uint8Array>({
-    pull(controller) {
-      if (offset >= bytes.byteLength) {
-        controller.close();
-        return;
-      }
-      const nextOffset = Math.min(offset + chunkSize, bytes.byteLength);
-      controller.enqueue(bytes.subarray(offset, nextOffset));
-      offset = nextOffset;
-    },
-  }, { highWaterMark: 0 });
-}
-
 const openVerifiedImagePreview = Effect.fn('assets.open-verified-image-preview')(function* (
   store: WorkshopBlobReadStorePort,
   descriptor: ImagePreviewDescriptor,
@@ -95,22 +67,17 @@ const openVerifiedImagePreview = Effect.fn('assets.open-verified-image-preview')
   const unavailable = () => new WorkshopImageError(failureCode, unavailableMessage);
   const image = yield* portStep(() => store.get(descriptor.pathname, operationOptions));
   if (!image) return yield* Effect.fail(unavailable());
-  if (
-    image.metadata.pathname !== descriptor.pathname
-    || image.metadata.contentType !== descriptor.mimeType
-    || image.metadata.size !== descriptor.byteLength
-    || !sameWorkshopBlobEtag(image.metadata.etag, descriptor.etag)
-  ) {
+  if (!matchesWorkshopBlobMetadata(image.metadata, descriptor)) {
     yield* portStep(() => image.stream.cancel());
     return yield* Effect.fail(unavailable());
   }
 
-  const bytes = yield* portStep(() => readWorkshopBlobWithinLimit(image, descriptor.byteLength));
-  if (createHash('sha256').update(bytes).digest('hex') !== descriptor.sha256) {
+  const bytes = yield* readVerifiedWorkshopBlob(image, descriptor);
+  if (!bytes) {
     return yield* Effect.fail(unavailable());
   }
   return Object.freeze({
-    stream: streamVerifiedImageBytes(bytes),
+    stream: streamVerifiedBlob(bytes),
     metadata: Object.freeze({ size: descriptor.byteLength, etag: descriptor.etag }),
   }) satisfies WorkshopImagePreviewRead;
 });
