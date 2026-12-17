@@ -6,6 +6,7 @@ import { createOpeningDraft, openingDraftSchema } from '@daoyuan/domain/opening/
 import { HostOperationEndedError } from '@daoyuan/tavern-runtime/host-operations';
 import type { CreatorMessageKey } from '../i18n';
 import { prepareOpeningMvu } from './mvu-update';
+import { jsonObjectSchema } from '../persistence/contracts';
 import { createMvuValidator } from './fixtures/mvu-validator';
 
 const technique = z.object({ 描述: z.string().prefault(''), 类型: z.string().prefault('未知'),
@@ -104,5 +105,32 @@ describe('opening MVU same-path updates', () => {
   it('reports missing MVU separately from an already opened chat', async () => {
     await expect(prepareOpeningMvu({}, createOpeningDraft(), createMvuValidator(schema), signal)).rejects
       .toMatchObject({ key: 'MVU variables for this opening are not initialized. Check MVU and the variable script before retrying.' satisfies CreatorMessageKey });
+  });
+  it('decodes the variable tree once however many fields it validates on isolated copies', async () => {
+    const { draft, variables } = fixture();
+    draft.protagonist.techniques = [{ name: '太初诀', description: '运转周天', proficiency: 3 }];
+    draft.companions = [{ name: '明月', realm: '筑基', appearance: '青衫' }];
+    const candidates: unknown[] = [];
+    const validate = createMvuValidator(schema);
+    // Count every run of the variable-tree schema.
+    const tree = jsonObjectSchema as unknown as { _zod: { run: (...args: unknown[]) => unknown } };
+    const run = tree._zod.run;
+    let runs = 0;
+    let native = false;
+    tree._zod.run = (...args) => { if (!native) runs += 1; return run.apply(tree._zod, args); };
+    try {
+      const result = await prepareOpeningMvu(variables, draft, async (candidate, commands) => {
+        candidates.push(candidate);
+        // The fixture's own Zod stands in for native MVU and is not counted.
+        native = true;
+        try { await validate(candidate, commands); } finally { native = false; }
+      }, signal);
+      expect(result.statData).toMatchObject({ 主角: { 姓名: '青禾', 功法: { 太初诀: { 熟练度: 3 } } }, 道侣: { 明月: { 境界: '筑基' } } });
+    } finally { tree._zod.run = run; }
+    // The input, its stat_data and the result; no validated field decodes the tree again.
+    expect(runs).toBe(3);
+    expect(candidates.length).toBeGreaterThan(4);
+    // Each validation mutates its own copy, never another's or the result's.
+    expect(new Set(candidates).size).toBe(candidates.length);
   });
 });
