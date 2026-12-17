@@ -69,7 +69,7 @@ export function releaseDocumentMatchesEntryQuery(document: ReleaseDocumentWire, 
       if ([worldbook.comment, ...worldbook.keys, ...worldbook.secondary_keys].some(matches)) return true;
     }
   }
-  for (const [, { target }] of workshopReplacementEntries(document.entries)) {
+  for (const [, { target }] of replacementEntries(document)) {
     if (matches(target.packageId) || matches(target.entryId)) return true;
   }
   const matchesText = (value: unknown): boolean => {
@@ -575,6 +575,20 @@ export class ReleaseDocumentPresentationError extends Error {
   }
 }
 
+// A session reuses the verified document for the overview, search and every
+// page. Replacement IDs have no signed ordering, so index them once.
+type ReplacementEntries = ReturnType<typeof workshopReplacementEntries<ReleaseDocumentWire['entries'][string]>>;
+const replacementsByDocument = new WeakMap<ReleaseDocumentWire, ReplacementEntries>();
+
+function replacementEntries(document: ReleaseDocumentWire): ReplacementEntries {
+  let entries = replacementsByDocument.get(document);
+  if (!entries) {
+    entries = workshopReplacementEntries(document.entries);
+    replacementsByDocument.set(document, entries);
+  }
+  return entries;
+}
+
 /** Ordinals restart in each signed ordering. Only read entries inside this page. */
 function projectReleaseEntryRange<Item>(
   document: ReleaseDocumentWire,
@@ -597,12 +611,14 @@ function projectReleaseEntryRange<Item>(
     }
   }
   // Replacements follow all signed orderings, without consuming an ordinal.
-  for (const [entryId, entry] of workshopReplacementEntries(document.entries)) {
-    if (totalCount >= offset && items.length < limit) {
-      items.push(project({ entryId, operation: 'replace', kind: entry.type, target: entry.target }, entry));
-    }
-    totalCount += 1;
+  const replacements = replacementEntries(document);
+  const start = Math.max(0, offset - totalCount);
+  const end = Math.min(replacements.length, offset + limit - totalCount);
+  for (let index = start; index < end; index += 1) {
+    const [entryId, entry] = replacements[index]!;
+    items.push(project({ entryId, operation: 'replace', kind: entry.type, target: entry.target }, entry));
   }
+  totalCount += replacements.length;
   requirePageOffset(offset, totalCount);
   return { items, totalCount };
 }

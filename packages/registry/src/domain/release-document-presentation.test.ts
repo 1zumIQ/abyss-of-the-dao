@@ -903,6 +903,25 @@ describe('entry replacement presentation', () => {
     });
   });
 
+  it('continues from the last addition through a replacement split across pages', () => {
+    const document = replacingDocument(true);
+    const ids = Array.from({ length: 79 }, (_, index) => entryId(index + 100));
+    const mixed = decodeReleaseDocumentWire({
+      ...document,
+      entries: {
+        ...Object.fromEntries(ids.map(id => [id, document.entries[additionId]])),
+        ...Object.fromEntries(Object.entries(document.entries).filter(([id]) => id !== additionId)),
+      },
+      ordering: { ...document.ordering, regexOrder: ids },
+    });
+    const first = projectConsumerReleaseEntryPage(packageId, version, mixed, 0);
+    expect(first.items.slice(-2)).toEqual([
+      expect.objectContaining({ entryId: ids.at(-1), ordinal: 78 }), replacementItems[0],
+    ]);
+    expect(projectConsumerReleaseEntryPage(packageId, version, mixed, first.nextOffset!))
+      .toMatchObject({ items: [replacementItems[1]], totalCount: 81, nextOffset: null });
+  });
+
   it('presents a patch-only release as a non-empty inventory', () => {
     const document = replacingDocument(false);
     const [release] = fixture().workshopPackage.releases;

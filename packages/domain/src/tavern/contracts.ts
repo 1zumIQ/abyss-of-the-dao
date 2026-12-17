@@ -1159,7 +1159,7 @@ function migrateWorkshopTavernSnapshotV3(
   };
 }
 
-function migrateCapturedInstallation(installation: WorkshopTavernSnapshotV4['installation']) {
+function migrateCapturedInstallation<Installation extends object>(installation: Installation | null) {
   return installation === null ? null : { ...installation, replacements: [] };
 }
 
@@ -1182,7 +1182,7 @@ function migrateWorkshopTavernSnapshotV4(
  * when the installation records no replacement; an earlier page then reads it
  * as a card without a saved component selection, which it already supports.
  */
-function lowerSnapshotInstallation(snapshot: Pick<WorkshopTavernSnapshotV5, 'installation'>): unknown {
+function lowerSnapshotInstallation(snapshot: z.infer<typeof snapshotInstallation>): unknown {
   if (snapshot.installation === null) return { ...snapshot, componentSelection: null };
   const { replacements, ...installation } = snapshot.installation;
   return {
@@ -1243,17 +1243,19 @@ const workshopTavernSnapshotPersistedSchema = z.union([
   createUnversionedLegacySchema(workshopTavernSnapshotSchemaV1),
 ]);
 
-// Only installation and componentSelection differ. The other fields share
-// their schemas and refinements and pass through unchanged, so the exact
-// down-level round trip need not clone or compare the captured records.
+// Both envelopes use the very same package inventory schema. Keep it with
+// the other unchanged records outside the down-level round trip. The writer
+// validates the full snapshot once before extracting the versioned fields.
 const snapshotInstallationV6 = createEnvelopeSchema(
   WORKSHOP_TAVERN_COMPONENT_SNAPSHOT_SCHEMA_VERSION,
   z.strictObject({
-    installation: workshopTavernSnapshotShapeV4.installation,
+    installation: workshopTavernCapturedInstallationSummarySchemaV2.omit({ packages: true }).nullable(),
     componentSelection: workshopTavernSnapshotShapeV4.componentSelection,
   }),
 );
-const snapshotInstallation = z.strictObject({ installation: workshopTavernSnapshotSchemaV5.shape.installation });
+const snapshotInstallation = z.strictObject({
+  installation: workshopTavernCapturedInstallationSummarySchemaV3.omit({ packages: true }).nullable(),
+});
 const snapshotInstallationCodec = createVersionedEnvelopeCodec({
   schemaVersion: WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION,
   dataSchema: snapshotInstallation,
@@ -1270,8 +1272,20 @@ const snapshotInstallationCodec = createVersionedEnvelopeCodec({
 });
 
 function snapshotEnvelope({ installation, ...records }: WorkshopTavernSnapshot) {
-  const envelope = snapshotInstallationCodec.encode({ installation });
-  return { schemaVersion: envelope.schemaVersion, data: { ...records, ...envelope.data } };
+  if (installation === null) {
+    const envelope = snapshotInstallationCodec.encode({ installation });
+    return { schemaVersion: envelope.schemaVersion, data: { ...records, ...envelope.data } };
+  }
+  const { packages, ...summary } = installation;
+  const envelope = snapshotInstallationCodec.encode({ installation: summary });
+  return {
+    schemaVersion: envelope.schemaVersion,
+    data: {
+      ...records,
+      ...envelope.data,
+      installation: envelope.data.installation === null ? null : { ...envelope.data.installation, packages },
+    },
+  };
 }
 
 const fatalUtf8Decoder = new TextDecoder('utf-8', { fatal: true });
