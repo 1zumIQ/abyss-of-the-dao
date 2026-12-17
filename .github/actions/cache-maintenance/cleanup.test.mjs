@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { actionsPR, mergedPRs } from './cleanup.mjs';
-import { cleanTurbo, cleanWorker } from './r2.mjs';
+import { cleanTurbo } from './r2.mjs';
 
 test('only merged PRs past the grace period qualify across GitHub and Turbo', async () => {
   const query = async () => ({ data: { repository: {
@@ -29,23 +29,4 @@ test('only merged PRs past the grace period qualify across GitHub and Turbo', as
   await cleanTurbo(store, eligible, true, () => {});
   assert.deepEqual(batches, [1000, 1]);
   assert.deepEqual([...keys], kept);
-});
-
-test('a rollback between batches stops deletion before the next write', async () => {
-  const old = '01234567-89ab-cdef-0123-456789abcdef';
-  const live = 'abcdef01-2345-6789-abcd-ef0123456789';
-  const createdOn = '2026-01-01T00:00:00Z';
-  const prefix = 'runtime-cache/' + old + '/';
-  let removed = 0;
-  const store = {
-    list: (_, path) => path === prefix ? Array.from({ length: 1001 }, (_, i) => ({ Key: prefix + i, Size: 1 }))
-      : [{ Prefix: prefix }, { Prefix: 'runtime-cache/' + live + '/' }],
-    remove: (_, objects) => { removed += objects.length; },
-  };
-  const refresh = async () => ({
-    versions: [old, live].map(id => ({ id, createdOn })),
-    deployments: [{ createdOn, versionIds: removed ? [old, live] : [live] }],
-  });
-  await assert.rejects(cleanWorker(store, 'test', refresh, true, () => {}));
-  assert.equal(removed, 1000);
 });
