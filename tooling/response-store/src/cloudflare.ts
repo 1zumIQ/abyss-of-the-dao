@@ -8,12 +8,12 @@ import { z } from 'zod';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
 
-import type { CacheBucket, DeploymentSource } from '@daoyuan/response-store-tooling/retention';
+import { deploymentSource, type DeploymentSource } from '@daoyuan/cache/response-store-source';
+import type { CacheBucket } from '@daoyuan/response-store-tooling/retention';
 
 const API_BASE_URL = 'https://api.cloudflare.com/client/v4';
 const REQUEST_TIMEOUT_MS = 30_000;
 const LIST_PAGE_SIZE = 1000;
-const VERSION_PAGE_SIZE = 100;
 
 export const appSchema = z.enum(['wiki', 'workshop']);
 export const targetSchema = z.enum(['preview', 'production']);
@@ -64,19 +64,6 @@ const envelopeSchema = z.looseObject({
   result: z.unknown().optional(),
   result_info: z.unknown().optional(),
 });
-const deploymentsSchema = z.looseObject({
-  deployments: z.array(z.looseObject({
-    created_on: z.string(),
-    versions: z.array(z.looseObject({ version_id: z.string() })),
-  })),
-});
-const versionsSchema = z.looseObject({
-  items: z.array(z.looseObject({
-    id: z.string(),
-    metadata: z.looseObject({ created_on: z.string() }),
-  })),
-});
-const versionPageInfoSchema = z.looseObject({ total_count: z.number() });
 const objectsSchema = z.array(z.looseObject({ key: z.string(), size: z.number() }));
 const objectPageInfoSchema = z.looseObject({
   cursor: z.string().optional(),
@@ -154,31 +141,7 @@ export function createCloudflareClient({
 
   return {
     deployments(worker) {
-      const script = `/workers/scripts/${encodeURIComponent(worker)}`;
-      return {
-        deployments: () => run(Effect.gen(function* () {
-          const { result } = yield* request(`${script}/deployments`);
-          return deploymentsSchema.parse(result).deployments.map((deployment) => ({
-            createdOn: deployment.created_on,
-            versionIds: deployment.versions.map(({ version_id }) => version_id),
-          }));
-        })),
-        versions: () => run(Effect.gen(function* () {
-          const versions: { id: string; createdOn: string }[] = [];
-          for (let page = 1; ; page += 1) {
-            const { result, result_info } = yield* request(
-              `${script}/versions?page=${page}&per_page=${VERSION_PAGE_SIZE}`,
-            );
-            const { items } = versionsSchema.parse(result);
-            versions.push(...items.map(({ id, metadata }) => ({ id, createdOn: metadata.created_on })));
-            const { total_count } = versionPageInfoSchema.parse(result_info);
-            if (versions.length >= total_count) return versions;
-            if (items.length === 0) {
-              return yield* Effect.fail(new Error(`Worker ${worker} listed ${versions.length} of ${total_count} versions.`));
-            }
-          }
-        })),
-      };
+      return deploymentSource(worker, path => run(request(path)));
     },
     bucket(name) {
       const objects = `/r2/buckets/${encodeURIComponent(name)}/objects`;

@@ -5,6 +5,9 @@
  * classifies them against the Worker's deployments and versions, and deletes
  * only whole prefixes that are still retired when the deletion runs.
  */
+import type { DeploymentSource } from '@daoyuan/cache/response-store-source';
+export type { DeploymentSource } from '@daoyuan/cache/response-store-source';
+
 import * as Effect from 'effect/Effect';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -16,8 +19,7 @@ import {
   type Deployment,
   type PrefixClassification,
   type RetentionPolicy,
-  type WorkerVersion,
-} from './policy';
+} from '@daoyuan/cache/response-store-policy';
 
 export {
   classifyPrefixes,
@@ -28,16 +30,9 @@ export {
   type PrefixClassification,
   type RetentionPolicy,
   type WorkerVersion,
-} from './policy';
+} from '@daoyuan/cache/response-store-policy';
 
 const DELETE_BATCH_SIZE = 1000;
-
-export type DeploymentSource = Readonly<{
-  /** Most recent deployments, in any order. The newest one is current. */
-  deployments(): Promise<readonly Deployment[]>;
-  /** Every version of the Worker. */
-  versions(): Promise<readonly WorkerVersion[]>;
-}>;
 
 type ListedObject = Readonly<{ key: string; size: number }>;
 type ListPage = Readonly<{
@@ -311,7 +306,7 @@ export const retireVersions = Effect.fn('response-store.retire-versions')(functi
 
   const metadataStorage = {
     outcome: 'deferred',
-    reason: 'No application-owned path calls deleteAll() on retired CacheMetadata objects.',
+    reason: 'The owning Worker retires CacheMetadata in its scheduled Workflow.',
     durableObjectNames: targets.flatMap(({ versionId, layouts }) => (
       metadataObjectNames(versionId, layouts)
     )),
