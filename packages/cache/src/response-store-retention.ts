@@ -28,9 +28,8 @@ const objects = z.array(z.object({ id: z.string(), hasStoredData: z.boolean() })
 const pagination = z.object({ cursor: z.string().nullish() }).nullish();
 const policy = { rollbackDepth: 0, retain: [], settleMs: DEFAULT_SETTLE_MS };
 
-function inventory(env: Env) {
-  // Only the deployed secret selects the account and script. Never persist it in a step.
-  const { account, namespace, worker, token } = reader.parse(JSON.parse(env.RESPONSE_STORE_READER));
+function inventory(env: Env, input: z.infer<typeof reader>) {
+  const { account, namespace, worker, token } = input;
   const read = promiseFunction(Effect.fn('cache.read-metadata')(function* (path: string) {
     const response = yield* portStep(() => fetch('https://api.cloudflare.com/client/v4/accounts/' + account + path, {
       headers: { Authorization: 'Bearer ' + token },
@@ -118,7 +117,12 @@ export class ResponseStoreRetentionWorkflow extends WorkflowEntrypoint<Env> {
 }
 
 const retain = Effect.fn('cache.retain')(function* (env: Env, step: WorkflowStep) {
-  const { discover, removePage } = inventory(env);
+  // Do not persist the reader or report JSON parse errors containing secret fragments.
+  const input = yield* Effect.try({
+    try: () => reader.parse(JSON.parse(env.RESPONSE_STORE_READER)),
+    catch: () => new Error('Response Store metadata reader unavailable'),
+  });
+  const { discover, removePage } = inventory(env, input);
   const candidates = yield* portStep(() => step.do('Discover retired versions', discover));
   const summary = { bodies: 0, bytes: 0, metadata: 0, deferred: 0 };
   for (const [index, candidate] of candidates.entries()) {
