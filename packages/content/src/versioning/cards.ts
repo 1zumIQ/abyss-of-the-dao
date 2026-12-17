@@ -1,6 +1,5 @@
 import {
   VERSION_DEFINITIONS,
-  type CardComponentProfile,
   type CardDefinition,
 } from './definitions';
 import type { RegisteredVersionKey } from './registry';
@@ -19,14 +18,9 @@ export type WorkshopCharacterPoolCoreVersion = Extract<
   { characterPools: true }
 >['coreVersion'];
 
-export type CardManifestRegistration = Readonly<{
-  coreVersion: CardManifestCoreVersion;
-  catalogVersion: RegisteredVersionKey;
-  formalName: string;
-  aliases: readonly string[];
-  componentProfile: CardComponentProfile;
-  inheritsFrom?: string;
-}>;
+export type CardManifestRegistration = Pick<CardDefinition, 'formalName' | 'aliases'>
+  & Exclude<CardDefinition['manifest'], false>
+  & Readonly<{ coreVersion: CardManifestCoreVersion; catalogVersion: RegisteredVersionKey }>;
 
 function hasManifest(card: CardDefinition): card is ManifestCardDefinition {
   return card.manifest !== false;

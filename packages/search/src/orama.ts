@@ -14,6 +14,8 @@ import { index as oramaIndex } from '@orama/orama/components';
 import { stopwords as mandarinStopwords } from '@orama/stopwords/mandarin';
 import { createTokenizer as createMandarinTokenizer } from '@orama/tokenizers/mandarin';
 
+import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
+import type { CatalogSearchDocument } from '@daoyuan/search/contracts';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import {
   runSearch,
@@ -27,6 +29,10 @@ import { normalizeSearchQuery } from '@daoyuan/search/query';
 import { derivePinyinQuery } from '@daoyuan/search/query/pinyin';
 import type { SearchHit, SearchMatchTier } from '@daoyuan/search/ranking';
 
+type SearchFields = ReadonlyData<Omit<CatalogSearchDocument, 'key'>>;
+export type OramaSearchDocument<TKey extends string> = SearchFields & { readonly key: TKey };
+export type NativeOramaSearchDocument = SearchFields & { readonly id: string };
+
 const ORAMA_SEARCH_SCHEMA = Object.freeze({
   id: 'string',
   title: 'string',
@@ -35,27 +41,9 @@ const ORAMA_SEARCH_SCHEMA = Object.freeze({
   content: 'string',
   pinyin: 'string[]',
   pinyinInitials: 'string',
-} as const);
-
-export type OramaSearchDocument<TKey extends string> = Readonly<{
-  key: TKey;
-  title: string;
-  aliases: readonly string[];
-  keywords: readonly string[];
-  content: string;
-  pinyin: readonly string[];
-  pinyinInitials: string;
-}>;
-
-export type NativeOramaSearchDocument = Readonly<{
-  id: string;
-  title: string;
-  aliases: readonly string[];
-  keywords: readonly string[];
-  content: string;
-  pinyin: readonly string[];
-  pinyinInitials: string;
-}>;
+} as const satisfies {
+  [Key in keyof NativeOramaSearchDocument]: NativeOramaSearchDocument[Key] extends string ? 'string' : 'string[]';
+});
 
 export type OramaCatalogMatchTiers = Readonly<{
   titleExact: SearchMatchTier;

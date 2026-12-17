@@ -18,6 +18,13 @@ function sourceWithCreationScript(replaceString: string) {
 }
 
 describe('fortune extractor', () => {
+  it('rejects executable expressions even if they would produce a valid preset', () => {
+    const source = sourceWithCreationScript(`
+      const trueFortunePresets = [{ name: 'First', desc: String('computed') }];
+    `);
+    expect(() => extractFortunePresetsFromSource(source)).toThrow(/literal/u);
+  });
+
   it('extracts ordered fortune pools from the creation script', () => {
     const source = sourceWithCreationScript(`
       const trueFortunePresets = [

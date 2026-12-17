@@ -1,17 +1,15 @@
+import type { VersionDefinitions } from './card-identity';
 import { VERSION_DEFINITIONS } from './definitions';
 import { cardSourceFile } from './card-source';
 
-export type CatalogVersionRegistration = {
-  key: string;
-  label: string;
-  coreVersion: string;
+export type CatalogVersionRegistration = VersionDefinitions['catalog'][number] & {
   /** Path relative to the Catalog Data package, within data/cards. */
-  sourceFile: string;
+  readonly sourceFile: string;
 };
 
 type RegisteredCatalogDefinition = (typeof VERSION_DEFINITIONS.catalog)[number];
 // Preserve each key/core relation so publishing a subset cannot widen its cores.
-type DerivedCatalogRegistration = RegisteredCatalogDefinition & Readonly<{ sourceFile: string }>;
+type DerivedCatalogRegistration = RegisteredCatalogDefinition & Pick<CatalogVersionRegistration, 'sourceFile'>;
 
 export const CATALOG_VERSION_REGISTRY: readonly DerivedCatalogRegistration[] = Object.freeze(
   VERSION_DEFINITIONS.catalog.map((registration) => ({
@@ -26,7 +24,7 @@ export type ConcreteVersionKey = RegisteredVersionKey;
 
 export const REGISTERED_VERSION_KEYS = Object.freeze(
   CATALOG_VERSION_REGISTRY.map(({ key }) => key),
-) as readonly RegisteredVersionKey[];
+);
 
 const REGISTRY_BY_KEY = new Map(
   CATALOG_VERSION_REGISTRY.map((registration) => [registration.key, registration]),

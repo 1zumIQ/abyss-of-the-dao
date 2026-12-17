@@ -104,6 +104,8 @@
     "packages/content/src/character/routes/index.ts",
     "packages/content/src/character/routes/paths.ts",
     "packages/content/src/character/routes/portrait-route-state.ts",
+    "packages/content/src/fortune/domain/fortune.ts",
+    "packages/content/src/fortune/domain/index.ts",
     "packages/content/src/images/index.ts",
     "packages/content/src/images/limits.ts",
     "packages/content/src/lore/routes/index.ts",

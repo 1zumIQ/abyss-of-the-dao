@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   applySourceImageOverrides,
   appendSourceImageHistory,
-  characterImagesFromIndex,
+  sourceImagesFromIndex,
   decodeLegacySourcePortraits,
   decodeImagesJson,
   discoverSourceImages,
@@ -39,7 +39,7 @@ describe('images.json decoding', () => {
   it('validates the complete index and projects character metadata without sect UI data', () => {
     const decoded = decodeImagesJson(index);
     expect(Object.keys(decoded.data.entities)).toEqual(['林若悠', '玉灵宫']);
-    expect(characterImagesFromIndex(decoded)).toEqual({
+    expect(sourceImagesFromIndex(decoded).character).toEqual({
       林若悠: [{
         url: 'https://example.com/one.png',
         theme: 'nai',
@@ -97,6 +97,14 @@ describe('images.json decoding', () => {
 });
 
 describe('legacy source adaptation', () => {
+  it('rejects a computed portrait key instead of evaluating it while reading the card', () => {
+    const source = { data: { extensions: { regex_scripts: [{
+      scriptName: 'MVU状态栏',
+      replaceString: 'const charPortraits = { ["Name"]: "https://example.com/image.png" };',
+    }] } } };
+    expect(() => decodeLegacySourcePortraits(source)).toThrow(/literal/u);
+  });
+
   it('emits current arrays and repairs known protocol-relative legacy entries', () => {
     const source = {
       data: {
@@ -206,7 +214,7 @@ describe('theme-aware source images', () => {
       },
     })) as unknown;
 
-    const projected = characterImagesFromIndex(decodeImagesJson(input));
+    const projected = sourceImagesFromIndex(decodeImagesJson(input)).character;
     const resolved = resolveSourceImageCharacterNames(projected, [
       { name: '__proto__', aliases: [] },
       { name: 'constructor', aliases: [] },

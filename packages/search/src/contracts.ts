@@ -1,10 +1,12 @@
 import {
   createCurrentVersionedEnvelopeCodec,
   createEnvelopeSchema,
+  type SchemaEnvelope,
 } from '@daoyuan/schema/versioned-envelope';
 import type { SearchOutcome } from '@daoyuan/search/provider';
 import type { SearchMatchTier } from '@daoyuan/search/ranking';
 import { normalizeSearchQuery } from '@daoyuan/search/query';
+import { canonicalIsoTimestampSchema } from '@daoyuan/schema/text';
 import { z } from 'zod';
 
 export const CATALOG_SEARCH_DOCUMENTS_SCHEMA_VERSION = 2 as const;
@@ -43,10 +45,6 @@ export const CATALOG_SEARCH_LIMITS = Object.freeze({
 const sha256Schema = z.string().regex(/^sha256:[a-f0-9]{64}$/u);
 const versionSchema = z.string().min(1);
 const scopeSchema = z.string().min(1);
-const canonicalIsoTimestampSchema = z.string().refine((value) => {
-  const timestamp = Date.parse(value);
-  return Number.isFinite(timestamp) && new Date(timestamp).toISOString() === value;
-}, { message: 'Expected a canonical ISO timestamp' });
 const normalizedTextSchema = z.string().refine(
   (value) => normalizeSearchQuery(value) === value,
   { message: 'Catalog search text must use canonical query normalization' },
@@ -137,21 +135,20 @@ const catalogSearchFormatSchema = z.object({
   tokenizerFingerprint: z.string().min(1),
   rankingFingerprint: z.string().min(1),
 });
-const searchManifestDataWithoutRevisionSchema = z.object({
+export const searchManifestDataSchema = z.object({
   sourceVersion: versionSchema,
   generatedAt: canonicalIsoTimestampSchema,
   format: catalogSearchFormatSchema,
   scopes: z.record(scopeSchema, searchScopeDescriptorSchema),
+  searchRevision: sha256Schema,
 });
-export const searchManifestDataSchema = searchManifestDataWithoutRevisionSchema
-  .extend({ searchRevision: sha256Schema });
 // The revision must be content-addressed: `generatedAt` is git-derived
 // metadata that changes on every source commit, so the hashed descriptor
 // excludes it even though the served manifest keeps the field.
-export const searchRevisionDescriptorDataSchema = z.object({
-  sourceVersion: versionSchema,
-  format: catalogSearchFormatSchema,
-  scopes: z.record(scopeSchema, searchScopeDescriptorSchema),
+export const searchRevisionDescriptorDataSchema = searchManifestDataSchema.pick({
+  sourceVersion: true,
+  format: true,
+  scopes: true,
 });
 export const searchManifestCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: CATALOG_SEARCH_MANIFEST_SCHEMA_VERSION,
@@ -177,7 +174,7 @@ export type CatalogSearchFormat = z.infer<typeof catalogSearchFormatSchema>;
 export type CatalogSearchManifestData = z.infer<
   typeof searchManifestDataSchema
 >;
-export type CatalogSearchManifest = Readonly<{ schemaVersion: number; data: CatalogSearchManifestData }>;
+export type CatalogSearchManifest = SchemaEnvelope<number, CatalogSearchManifestData>;
 export type SearchRevisionDescriptor = z.infer<
   typeof catalogSearchRevisionDescriptorSchema
 >;

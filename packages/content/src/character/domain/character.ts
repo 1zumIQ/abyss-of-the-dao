@@ -1,6 +1,8 @@
+import type { z } from 'zod';
 import type { ConcreteVersionKey } from '@daoyuan/content/versioning';
 import {
   REALM_TIERS,
+  type characterStatsSchema,
   type CharacterImage,
   type CharacterRecord,
   type Gender,
@@ -59,23 +61,17 @@ export type CharacterNavigationEntry = Pick<CharacterRecord, 'id' | 'name' | 'al
 
 export type CharacterLinkEntry = Pick<CharacterRecord, 'name' | 'aliases'>;
 
+export function characterNavigationEntry({ id, name, aliases }: CharacterNavigationEntry): CharacterNavigationEntry {
+  return { id, name, aliases: [...aliases] };
+}
+
 export const CHARACTER_DATA_SCHEMA_VERSION = 4 as const;
 
 export interface CharacterData {
   schemaVersion: typeof CHARACTER_DATA_SCHEMA_VERSION;
   sourceVersion: ConcreteVersionKey;
   generatedAt: string;
-  stats: {
-    sourceEntries: number;
-    characterCount: number;
-    imageCount: number;
-    excludedEntries: number;
-    namelessCount: number;
-    missingGenderCount: number;
-    missingRealmCount: number;
-    missingImageCount: number;
-    femalePortraitVariantCount?: number;
-  };
+  stats: z.output<typeof characterStatsSchema>;
   characters: CharacterRecord[];
 }
 

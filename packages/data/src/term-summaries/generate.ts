@@ -669,7 +669,7 @@ const generateRecordWithRetries = Effect.fn('data.generate-record-with-retries')
       record,
       existingSummary,
       publicContext: publicContextForSource(source),
-      fullDetailSource: fullDetailSourceForSource(source),
+      fullDetailSource: source.value.rawText,
       attempt,
       previousSummary,
       validationIssues,
@@ -705,7 +705,7 @@ function requireSource(context: TermSummaryBuildContext, id: string): SourceReco
 
 function publicContextForSource(source: SourceRecord): Record<string, unknown> {
   if (source.kind === 'character') {
-    return pickFields(source.value as unknown as Record<string, unknown>, [
+    return pickFields(source.value, [
       'aliases',
       'affiliation',
       'gender',
@@ -716,15 +716,11 @@ function publicContextForSource(source: SourceRecord): Record<string, unknown> {
       'position',
     ]);
   }
-  return pickFields(source.value as unknown as Record<string, unknown>, [
+  return pickFields(source.value, [
     'category',
     'keys',
     'sourceComment',
   ]);
-}
-
-function fullDetailSourceForSource(source: SourceRecord): string {
-  return source.kind === 'character' ? source.value.rawText : source.value.rawText;
 }
 
 function llmUserPayload(request: TermSummaryLlmRequest): Record<string, unknown> {

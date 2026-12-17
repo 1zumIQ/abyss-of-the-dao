@@ -23,8 +23,6 @@ export {
   type VersionKey,
 } from './policy';
 export {
-  isConcreteVersionKey,
   normalizeVersionKey,
-  resolveConcreteVersionKey,
   versionPath,
 } from './normalization';

@@ -2274,6 +2274,9 @@ importers:
       '@types/validator':
         specifier: 'catalog:'
         version: 13.15.11
+      acorn:
+        specifier: 'catalog:'
+        version: 8.17.0
       eslint:
         specifier: 'catalog:'
         version: 10.16.0(jiti@2.7.0)(supports-color@10.2.2)

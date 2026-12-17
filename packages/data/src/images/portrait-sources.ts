@@ -1,5 +1,3 @@
-import vm from 'node:vm';
-
 import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
 import {
   imageIndexSchemaV2,
@@ -10,7 +8,7 @@ import type { ConcreteVersionKey } from '@daoyuan/content/versioning';
 import validator from 'validator';
 import { z } from 'zod';
 
-import { decodeSourceRegexScripts } from '@daoyuan/data/source-json';
+import { decodeSourceRegexScripts, readSourceLiteral } from '@daoyuan/data/source-json';
 import { getOwnRecordValue, setOwnRecordValue } from '../own-record';
 
 export const PORTRAIT_TYPES = ['default', 'female', 'special'] as const;
@@ -22,12 +20,11 @@ export type SourcePortraitOverrideMap = Record<string, string[] | null>;
 export type SourcePortraitOverrides = Partial<Record<PortraitType, SourcePortraitOverrideMap>>;
 export type SourcePortraitHistory = Partial<Record<PortraitType, SourcePortraitMap>>;
 
-type SourceImage = ImageV2;
-export type SourceImageMap = Record<string, SourceImage[]>;
-export type SourceImageEntityType = 'character' | 'sect';
+export type SourceImageMap = Record<string, ImageV2[]>;
+export type SourceImageEntityType = ImageIndexV2['data']['entities'][string]['type'];
 export type SourceImageDomains = Readonly<Record<SourceImageEntityType, SourceImageMap>>;
 
-export interface SourceImageEntry extends SourceImage {
+export interface SourceImageEntry extends ImageV2 {
   entityType: SourceImageEntityType;
   version: ConcreteVersionKey;
   name: string;
@@ -125,54 +122,12 @@ export function sourcePortraitsToImages(portraits: SourcePortraits): SourceImage
   return images;
 }
 
-export function characterImagesFromIndex(index: ImageIndexV2): SourceImageMap {
-  return Object.fromEntries(
-    Object.entries(index.data.entities)
-      .filter(([, entity]) => entity.type === 'character')
-      .map(([name, entity]) => [name, entity.images.map((image) => ({ ...image }))]),
-  );
-}
-
-function sectImagesFromIndex(index: ImageIndexV2): SourceImageMap {
-  return Object.fromEntries(
-    Object.entries(index.data.entities)
-      .filter(([, entity]) => entity.type === 'sect')
-      .map(([name, entity]) => [name, entity.images.map((image) => ({ ...image }))]),
-  );
-}
-
-function sliceBalancedObject(source: string, objectStart: number): string {
-  let depth = 0;
-  let quote: '"' | "'" | '`' | '' = '';
-  let escaped = false;
-
-  for (let index = objectStart; index < source.length; index += 1) {
-    const char = source[index];
-
-    if (quote) {
-      if (escaped) {
-        escaped = false;
-      } else if (char === '\\') {
-        escaped = true;
-      } else if (char === quote) {
-        quote = '';
-      }
-      continue;
-    }
-
-    if (char === '"' || char === "'" || char === '`') {
-      quote = char;
-      continue;
-    }
-
-    if (char === '{') depth += 1;
-    if (char === '}') {
-      depth -= 1;
-      if (depth === 0) return source.slice(objectStart, index + 1);
-    }
+export function sourceImagesFromIndex(index: ImageIndexV2): SourceImageDomains {
+  const images: SourceImageDomains = { character: {}, sect: {} };
+  for (const [name, entity] of Object.entries(index.data.entities)) {
+    setOwnRecordValue(images[entity.type], name, entity.images.map((image) => ({ ...image })));
   }
-
-  throw new Error('Unterminated object literal');
+  return images;
 }
 
 function normalizeLegacyEntry(name: string, sourceUrl: string): readonly [string, string] {
@@ -202,16 +157,9 @@ function extractLegacyDeclaration(
     throw new Error(`Cannot find const ${declarationName}`);
   }
 
-  const objectStart = source.indexOf('{', declarationStart);
-  if (objectStart === -1) {
-    throw new Error(`Cannot find object literal for ${declarationName}`);
-  }
-
-  const objectLiteral = sliceBalancedObject(source, objectStart);
-  const evaluated = vm.runInNewContext(`(${objectLiteral})`, {}, { timeout: 1_000 }) as unknown;
-  const parsed = legacyImageMapSchema.safeParse(evaluated);
+  const parsed = legacyImageMapSchema.safeParse(readSourceLiteral(source, declarationStart + startToken.length));
   if (!parsed.success) {
-    throw new Error(`${declarationName} did not evaluate to a string record`, {
+    throw new Error(`${declarationName} is not a string record`, {
       cause: parsed.error,
     });
   }
@@ -274,10 +222,7 @@ export function discoverSourceImages(input: Readonly<{
     input.imagesJson,
     input.imagesLabel ?? 'images.json',
   );
-  return {
-    character: characterImagesFromIndex(index),
-    sect: sectImagesFromIndex(index),
-  };
+  return sourceImagesFromIndex(index);
 }
 
 function replaceImageTheme(
@@ -362,7 +307,7 @@ export function resolveSourceImageCharacterNames(
   }
 
   const result: SourceImageMap = {};
-  const append = (name: string, entries: readonly SourceImage[]) => {
+  const append = (name: string, entries: readonly ImageV2[]) => {
     const target = getOwnRecordValue(result, name) ?? [];
     const seen = new Set(target.map((image) => JSON.stringify(image)));
     for (const image of entries) {
