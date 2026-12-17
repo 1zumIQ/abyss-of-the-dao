@@ -1,9 +1,7 @@
 import 'server-only';
 
 import {
-  getValidationRunCommandSchemaV1,
   validationRunIdSchema,
-  workshopAuthorValidationRunTransportResponseSchemaV1,
   WorkshopValidationError,
 } from '@daoyuan/validation/domain';
 import {
@@ -25,7 +23,7 @@ import {
   projectWorkshopValidationHttpError,
   workshopValidationHttpError,
 } from '@/app/workshop/api/validation/_lib/http';
-import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
+import { workshopValidatedBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import { z } from 'zod';
 import { respondWorkshopRoute } from '@/app/workshop/api/_lib/http-effect';
 import * as Effect from 'effect/Effect';
@@ -54,16 +52,12 @@ export function handleWorkshopValidationRunStatus(
     }
 
     return yield* portStep(() => respondWorkshopRoute('validation', Effect.gen(function* () {
-      const command = getValidationRunCommandSchemaV1.parse({
-        schemaVersion: WORKSHOP_VALIDATION_HTTP_SCHEMA_VERSION,
-        data: { validationRunId: parameters.runId },
-      });
       const outcome = yield* portStep(() => workshopReadOnlyRequestIdentity.withReadOnlyActor(
         request,
         (actor, transaction) => readCurrentWorkshopValidationRun(
           actor,
           transaction,
-          command.data.validationRunId,
+          parameters.runId,
         ),
         process.env,
       ));
@@ -73,8 +67,7 @@ export function handleWorkshopValidationRunStatus(
           'The requested Workshop validation run does not exist',
         ));
       }
-      return workshopBrowserJsonResponse(
-        workshopAuthorValidationRunTransportResponseSchemaV1,
+      return workshopValidatedBrowserJsonResponse(
         {
           schemaVersion: WORKSHOP_VALIDATION_HTTP_SCHEMA_VERSION,
           data: projectWorkshopAuthorValidationRunTransport(outcome.result),

@@ -1081,6 +1081,9 @@ importers:
       '@daoyuan/embed':
         specifier: workspace:*
         version: link:../../packages/embed
+      '@daoyuan/http':
+        specifier: workspace:*
+        version: link:../../packages/http
       '@daoyuan/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n

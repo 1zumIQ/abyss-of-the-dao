@@ -66,46 +66,37 @@ const workshopFailureSubsystemSchema = z.enum([
   'validation',
 ]);
 
-export const sanitizedWorkshopErrorSchema: z.ZodType<SanitizedWorkshopError> =
-  z.strictObject({
-    kind: operationalLabelSchema,
-    code: operationalLabelSchema.optional(),
-    reason: operationalLabelSchema.optional(),
-    classification: operationalLabelSchema.optional(),
-    phase: operationalLabelSchema.optional(),
-    field: operationalLabelSchema.optional(),
-    variableName: operationalLabelSchema.optional(),
-    environment: operationalLabelSchema.optional(),
-    trustDomain: operationalLabelSchema.optional(),
-    durationMs: z.number().int().nonnegative().optional(),
-    providerStatus: z.number().int().min(100).max(599).optional(),
-    retryable: z.boolean().optional(),
-    invalidVariables: z.array(operationalLabelSchema).max(16).optional(),
-    /** Bounded label→counter facts, e.g. one check's closure usage. */
-    counters: z.record(operationalLabelSchema, z.number().int().nonnegative().safe())
-      .refine((counters) => Object.keys(counters).length <= 16, 'Too many counters')
-      .optional(),
-    cause: z.lazy(() => sanitizedWorkshopErrorSchema).optional(),
-  });
+const sanitizedErrorFields = z.strictObject({
+  kind: operationalLabelSchema,
+  code: operationalLabelSchema.optional(),
+  reason: operationalLabelSchema.optional(),
+  classification: operationalLabelSchema.optional(),
+  phase: operationalLabelSchema.optional(),
+  field: operationalLabelSchema.optional(),
+  variableName: operationalLabelSchema.optional(),
+  environment: operationalLabelSchema.optional(),
+  trustDomain: operationalLabelSchema.optional(),
+  /** Elapsed time of the failed operation, absent from historical events. */
+  durationMs: z.number().int().nonnegative().optional(),
+  providerStatus: z.number().int().min(100).max(599).optional(),
+  retryable: z.boolean().optional(),
+  invalidVariables: z.array(operationalLabelSchema).max(16).optional(),
+  /** Bounded label→counter facts, e.g. one check's closure usage. */
+  counters: z.record(operationalLabelSchema, z.number().int().nonnegative().safe())
+    .refine((counters) => Object.keys(counters).length <= 16, 'Too many counters')
+    .optional(),
+});
 
-export type SanitizedWorkshopError = Readonly<{
-  kind: string;
-  code?: string;
-  reason?: string;
-  classification?: string;
-  phase?: string;
-  field?: string;
-  variableName?: string;
-  environment?: string;
-  trustDomain?: string;
-  /** Elapsed time of the failed operation; absent in historical events. */
-  durationMs?: number;
-  providerStatus?: number;
-  retryable?: boolean;
-  invalidVariables?: readonly string[];
-  counters?: Readonly<Record<string, number>>;
-  cause?: SanitizedWorkshopError;
-}>;
+type SanitizedFields = z.output<typeof sanitizedErrorFields>;
+export type SanitizedWorkshopError = {
+  readonly [Key in keyof SanitizedFields]: Readonly<SanitizedFields[Key]>;
+} & {
+  readonly cause?: SanitizedWorkshopError;
+};
+
+export const sanitizedWorkshopErrorSchema: z.ZodType<SanitizedWorkshopError> = sanitizedErrorFields.extend({
+  cause: z.lazy(() => sanitizedWorkshopErrorSchema).optional(),
+});
 
 export const sanitizedWorkshopFailureSchema = z.strictObject({
   schemaVersion: z.literal(WORKSHOP_FAILURE_SCHEMA_VERSION),
@@ -158,14 +149,14 @@ export type WorkshopFailureOutcome = z.infer<
 export type WorkshopFailureContext = Readonly<{
   /** Existing local report identity; never sourced from a public request. */
   failureId?: string;
-  level?: 'warning' | 'error' | 'fatal';
+  level?: SanitizedWorkshopFailure['level'];
   boundary: WorkshopFailureBoundary;
   subsystem: WorkshopFailureSubsystem;
   operation: string;
   actionId?: string;
   httpStatus?: number;
   httpCode?: string;
-  routeType?: 'render' | 'route' | 'action' | 'proxy';
+  routeType?: SanitizedWorkshopFailure['routeType'];
   method?: string;
   /** Provider request identity (Cloudflare Ray ID); never a business ID. */
   requestId?: string;

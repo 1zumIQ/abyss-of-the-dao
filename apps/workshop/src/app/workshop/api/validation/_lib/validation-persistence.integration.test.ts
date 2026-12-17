@@ -1,3 +1,4 @@
+import { canonicalJsonIdentity, canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -16,9 +17,6 @@ import {
   type WorkshopActor,
 } from '@daoyuan/workshop-governance/identity/domain';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import {
-  packageReleaseAuthoringSnapshotCodec,
-} from '@daoyuan/domain/submission/published-authoring-snapshot';
 import {
   submissionContentCodec,
 } from '@daoyuan/domain/submission/content';
@@ -50,7 +48,6 @@ import { activeWorkshopValidationRuleset } from '@daoyuan/rules/submission';
 import {
   encodeValidationExecutionReport,
   encodeValidationSnapshot,
-  sha256CanonicalJson,
 } from '@daoyuan/validation/server/canonical';
 import { createStaticWorkshopValidationCatalogPort } from '@daoyuan/validation/testing/static-catalog';
 import { createDrizzleWorkshopValidationPersistence } from '@daoyuan/validation/server/drizzle-persistence';
@@ -119,12 +116,6 @@ type PrepareRunInput = Omit<
   'admission'
 >;
 
-const releaseAuthoringSnapshotDecoder = Object.freeze({
-  decode(persisted: unknown) {
-    return packageReleaseAuthoringSnapshotCodec.decode(persisted).data;
-  },
-});
-
 function catalogPort() {
   return createStaticWorkshopValidationCatalogPort<WorkshopDatabaseTransaction>(
     createValidTrustedCatalog(),
@@ -152,7 +143,7 @@ function encodeQuotaFillerDraft(targetPayloadBytes: number) {
   });
   const baseEnvelope = authoringDraftCodec.encode(baseDraft);
   const basePayloadBytes = new TextEncoder().encode(
-    sha256CanonicalJson(baseEnvelope).canonicalJson,
+    canonicalJsonIdentity(baseEnvelope).canonicalJson,
   ).byteLength;
   let remainingBytes = targetPayloadBytes - basePayloadBytes;
   if (
@@ -168,7 +159,7 @@ function encodeQuotaFillerDraft(targetPayloadBytes: number) {
   }));
   const draft = authoringDraftDataSchema.parse({ ...baseDraft, styles });
   const envelope = authoringDraftCodec.encode(draft);
-  const encoded = sha256CanonicalJson(envelope);
+  const encoded = canonicalJsonIdentity(envelope);
   const payloadBytes = new TextEncoder().encode(encoded.canonicalJson).byteLength;
   if (payloadBytes !== targetPayloadBytes) {
     throw new Error('Quota filler Draft did not reach its exact canonical payload size');
@@ -414,7 +405,6 @@ beforeEach(async () => {
   persistence = createDrizzleWorkshopValidationPersistence({
     blobEnvironment: 'preview',
     drafts: drizzleDraftAdmission,
-    releaseAuthoringSnapshotDecoder,
   });
   await seedWorkshopAccounts(testDatabase, [{
     profileId,
@@ -458,7 +448,7 @@ describe('Drizzle Workshop validation persistence', () => {
         },
       },
     };
-    const reportHash = sha256CanonicalJson(reportWithoutFailureCode).sha256;
+    const reportHash = canonicalJsonSha256(reportWithoutFailureCode);
     await expect(testDatabase.database.query(`
       update workshop_validation_runs
       set status = 'failed',
@@ -788,7 +778,7 @@ describe('Drizzle Workshop validation persistence', () => {
         dataExtension: true,
       },
     };
-    const encoded = sha256CanonicalJson(extendedEnvelope);
+    const encoded = canonicalJsonIdentity(extendedEnvelope);
     const payloadBytes = new TextEncoder().encode(encoded.canonicalJson).byteLength;
     await testDatabase.database.exec(`
       alter table workshop_authoring_drafts
@@ -864,10 +854,10 @@ describe('Drizzle Workshop validation persistence', () => {
       };
     };
     envelope.data.trustedCatalog.schemaVersion = 3;
-    envelope.data.catalogHash = sha256CanonicalJson(
+    envelope.data.catalogHash = canonicalJsonIdentity(
       envelope.data.trustedCatalog,
     ).sha256;
-    const identity = sha256CanonicalJson(envelope);
+    const identity = canonicalJsonIdentity(envelope);
     const payloadBytes = new TextEncoder().encode(identity.canonicalJson).byteLength;
     const snapshotId = '01890d57-02d8-7cc1-98a1-123456789acf';
     const validationRunId = '01890d57-02d8-7cc1-98a1-123456789ace';
@@ -947,7 +937,7 @@ describe('Drizzle Workshop validation persistence', () => {
         reportExtension: true,
       },
     };
-    const extendedIdentity = sha256CanonicalJson(extendedEnvelope);
+    const extendedIdentity = canonicalJsonIdentity(extendedEnvelope);
     await testDatabase.database.exec(`
       alter table workshop_validation_runs disable trigger user;
     `);
@@ -1119,7 +1109,7 @@ describe('Drizzle Workshop validation persistence', () => {
       schemaVersion: 4,
       data: { ...candidate.data, contentVersion: 2, entries: lowerWorkshopEntryOperations(candidate.data.entries, 2) },
     };
-    const { sha256, canonicalJson } = sha256CanonicalJson(envelope);
+    const { sha256, canonicalJson } = canonicalJsonIdentity(envelope);
     await seedFrozenCandidate({ envelope, contentHash: sha256, payloadBytes: Buffer.byteLength(canonicalJson) });
 
     await expect(promoteOwnerRun(7)).resolves.toMatchObject({
@@ -1512,7 +1502,7 @@ describe('Drizzle Workshop validation persistence', () => {
           ? 'Unvalidated content'
           : `${candidate.data.readme}\nUnvalidated content`,
       });
-      const driftedIdentity = sha256CanonicalJson(driftedEnvelope);
+      const driftedIdentity = canonicalJsonIdentity(driftedEnvelope);
       return {
         envelope: driftedEnvelope,
         contentHash: driftedIdentity.sha256,
@@ -1521,7 +1511,7 @@ describe('Drizzle Workshop validation persistence', () => {
     }],
     ['an envelope outside its schema', (candidate) => {
       const invalidEnvelope = { ...candidate.envelope, unexpected: true };
-      const invalidEnvelopeIdentity = sha256CanonicalJson(invalidEnvelope);
+      const invalidEnvelopeIdentity = canonicalJsonIdentity(invalidEnvelope);
       return {
         envelope: invalidEnvelope,
         contentHash: invalidEnvelopeIdentity.sha256,
@@ -1774,7 +1764,6 @@ describe('Drizzle Workshop validation persistence', () => {
       const productionPersistence = createDrizzleWorkshopValidationPersistence({
         blobEnvironment: 'production',
         drafts: drizzleDraftAdmission,
-        releaseAuthoringSnapshotDecoder,
       });
 
       await expect(prepareOwnerRun(8, productionPersistence)).resolves.toEqual({

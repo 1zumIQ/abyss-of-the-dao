@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { parseWikiQueueQuery } from '@/app/workshop/_lib/wiki-query';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import type { WikiGenerationStart } from '@daoyuan/wiki-authoring/agent/generation';
 import {
@@ -29,7 +30,7 @@ vi.mock('@daoyuan/wiki-authoring/server/generation-runs', () => runs);
 vi.mock('@daoyuan/wiki-authoring/server/wiki-queue', () => queue);
 vi.mock('@daoyuan/wiki-authoring/server/entry-revisions', () => revisions);
 
-const { createWikiAdministrationHttpHandlers, parseWikiQueueQuery } = await import('./administration-handlers');
+const { createWikiAdministrationHttpHandlers } = await import('./administration-handlers');
 type Dependencies = Parameters<typeof createWikiAdministrationHttpHandlers>[0];
 
 const ACTOR = '018f0000-0000-7000-8000-0000000000d1';

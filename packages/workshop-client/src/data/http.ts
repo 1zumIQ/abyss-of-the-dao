@@ -9,7 +9,7 @@ import { z } from 'zod';
 import { readRayIdHeader } from '@daoyuan/monitoring/failure-reference';
 import { readWorkshopFailureId } from '@daoyuan/workshop-observability/support';
 
-const errorEnvelopeSchema = z.object({
+export const workshopDataErrorEnvelopeSchema = z.object({
   schemaVersion: z.literal(1),
   data: z.object({
     code: z.string(),
@@ -142,7 +142,7 @@ export function requestWorkshopData<Value>(
       // Status and Retry-After remain authoritative for non-JSON error bodies;
       // retain the body-read failure as the diagnostic cause.
       const parsed = yield* portStep(() => response.json() as Promise<unknown>).pipe(Effect.match({
-        onSuccess: (raw) => errorEnvelopeSchema.safeParse(raw),
+        onSuccess: (raw) => workshopDataErrorEnvelopeSchema.safeParse(raw),
         onFailure: (error) => ({ success: false as const, error }),
       }));
       return yield* Effect.fail(new WorkshopDataError(

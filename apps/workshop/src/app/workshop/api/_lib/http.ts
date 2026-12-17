@@ -5,6 +5,7 @@ import * as Exit from 'effect/Exit';
 import * as Result from 'effect/Result';
 import { z } from 'zod';
 
+import { contentLengthExceedsLimit, hasIdentityContentEncoding } from '@daoyuan/http/request-body';
 import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 import type { WorkshopIdentityErrorCode } from '@daoyuan/workshop-governance/identity/domain';
 import { WORKSHOP_API_RESPONSE_SECURITY_HEADERS } from '@daoyuan/workshop-client/server/browser-json';
@@ -156,15 +157,6 @@ function hasSupportedJsonContentType(value: string | null): boolean {
   return true;
 }
 
-function contentLengthExceedsLimit(value: string | null, maxBytes: number): boolean {
-  if (!value || !/^\d+$/u.test(value.trim())) return false;
-  try {
-    return BigInt(value.trim()) > BigInt(maxBytes);
-  } catch {
-    return false;
-  }
-}
-
 /** Stops reading a body that is not wanted; a failed cancel changes nothing for the caller. */
 function cancelReading(reader: ReadableStreamDefaultReader<Uint8Array>): Effect.Effect<void> {
   return portStep(() => reader.cancel()).pipe(
@@ -230,11 +222,8 @@ export function parseWorkshopJson<Value>(
     if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0) {
       return yield* Effect.die(new TypeError('Workshop JSON byte limit must be a positive safe integer'));
     }
-    const contentEncoding = request.headers.get('content-encoding');
-    if (contentEncoding !== null && contentEncoding.trim().toLowerCase() !== 'identity') {
-      return { ok: false, code: 'UNSUPPORTED_MEDIA_TYPE', status: 415 };
-    }
-    if (!hasSupportedJsonContentType(request.headers.get('content-type'))) {
+    if (!hasIdentityContentEncoding(request.headers.get('content-encoding'))
+      || !hasSupportedJsonContentType(request.headers.get('content-type'))) {
       return { ok: false, code: 'UNSUPPORTED_MEDIA_TYPE', status: 415 };
     }
     if (contentLengthExceedsLimit(request.headers.get('content-length'), maxBytes)) {

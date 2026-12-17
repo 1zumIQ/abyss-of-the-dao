@@ -1,12 +1,9 @@
-import {
-  handleNotificationRequest,
-  type NotificationWorkerEnvironment,
-} from '@daoyuan/notifications/worker';
+import { handleNotificationRequest } from '@daoyuan/notifications/worker';
 
 export { NotificationAdministration, NotificationFeed, NotificationUser } from '@daoyuan/notifications/worker';
 
 const notificationWorker = {
-  fetch: (request: Request, environment: NotificationWorkerEnvironment) => handleNotificationRequest(request, environment),
+  fetch: handleNotificationRequest,
 };
 
 export default notificationWorker;

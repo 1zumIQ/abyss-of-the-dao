@@ -100,28 +100,38 @@ export function wikiPackageAdministrationRoute(
   });
 }
 
-/** The Wiki destination's queues, with the queue, search, filters and page in the URL. */
-export function wikiAdministrationRoute(query: Partial<WikiQueueQuery> = {}): Route {
-  return withSearch('/workshop/admin/wiki', {
-    queue: query.queue === undefined || query.queue === 'unreviewed' ? undefined : query.queue,
+export function wikiQueueParameters(query: Partial<WikiQueueQuery>) {
+  return {
+    queue: query.queue,
     q: query.search || undefined,
     work: query.packageRecordId ?? undefined,
-    kind: query.kind === undefined || query.kind === 'all' ? undefined : query.kind,
+    kind: query.kind === 'all' ? undefined : query.kind,
     model: query.model ?? undefined,
     cursorSortAt: query.cursor?.sortAt,
     cursorEntryId: query.cursor?.entryId,
+  };
+}
+
+export function wikiRunsParameters(query: Partial<WikiRunsQuery>) {
+  return {
+    q: query.search || undefined,
+    status: query.status === 'all' ? undefined : query.status,
+    by: query.startedBy === 'anyone' ? undefined : query.startedBy,
+    cursorStartedAt: query.cursor?.startedAt,
+    cursorRunId: query.cursor?.runId,
+  };
+}
+
+/** The page omits the default queue. API requests name it explicitly. */
+export function wikiAdministrationRoute(query: Partial<WikiQueueQuery> = {}): Route {
+  return withSearch('/workshop/admin/wiki', {
+    ...wikiQueueParameters(query),
+    queue: query.queue === 'unreviewed' ? undefined : query.queue,
   });
 }
 
-/** The Wiki destination's generation runs, with the search, status filter and page in the URL. */
 export function wikiRunsAdministrationRoute(query: Partial<WikiRunsQuery> = {}): Route {
-  return withSearch('/workshop/admin/wiki/runs', {
-    q: query.search || undefined,
-    status: query.status === undefined || query.status === 'all' ? undefined : query.status,
-    by: query.startedBy === undefined || query.startedBy === 'anyone' ? undefined : query.startedBy,
-    cursorStartedAt: query.cursor?.startedAt,
-    cursorRunId: query.cursor?.runId,
-  });
+  return withSearch('/workshop/admin/wiki/runs', wikiRunsParameters(query));
 }
 
 /** The Wiki editor of one released entry, by its bare entry UUID. */

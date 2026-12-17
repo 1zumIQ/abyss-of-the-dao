@@ -1,3 +1,4 @@
+import { parsePackageGovernanceQuery } from '@/app/workshop/_lib/governance-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { WorkshopIdentityError, type WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
@@ -12,7 +13,6 @@ import {
 
 import {
   createPackageGovernanceHandlers,
-  parsePackageGovernanceQuery,
 } from './governance-handlers';
 
 const listPublishedPackages = vi.hoisted(() => vi.fn<

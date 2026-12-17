@@ -84,6 +84,7 @@
     "@daoyuan/editor": "workspace:*",
     "@daoyuan/effect-kit": "workspace:*",
     "@daoyuan/embed": "workspace:*",
+    "@daoyuan/http": "workspace:*",
     "@daoyuan/i18n": "workspace:*",
     "@daoyuan/modal": "workspace:*",
     "@daoyuan/monitoring": "workspace:*",
