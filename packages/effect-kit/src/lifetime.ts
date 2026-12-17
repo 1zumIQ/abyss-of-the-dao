@@ -130,13 +130,13 @@ function makeLifetime(runner: EffectRunner, scope: Scope.Closeable): Lifetime {
         },
       };
     },
-    await: (effect, settle) => {
+    await<A, E>(effect: Effect.Effect<A, E>, settle: (outcome: Settled<A>) => void) {
       if (isClosed()) return;
-      const handle = provide(FiberHandle.make<unknown, unknown>());
+      const handle = provide(FiberHandle.make<A, E>());
       const fiber = runner.runSync(FiberHandle.run(handle, effect));
       fiber.addObserver((exit) => {
         if (Exit.isSuccess(exit)) {
-          runAction(() => { settle({ kind: 'succeeded', value: exit.value as never }); });
+          runAction(() => { settle({ kind: 'succeeded', value: exit.value }); });
           return;
         }
         const report = causeReport(exit.cause);
