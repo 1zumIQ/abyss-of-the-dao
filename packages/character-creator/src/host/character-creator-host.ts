@@ -164,6 +164,17 @@ function hasOwnReply(message: OpeningMessage, pending: OpeningTwoPending): boole
     && receipt.data.data.worldbookName === pending.worldbookName && !message.is_user && !message.is_system;
 }
 
+/**
+ * Whether the server copy shows this two-message attempt's verified completion.
+ * The final save writes the completion beside the setup receipt, after the reply
+ * has MVU variables; a save that kept the completion but lost either still needs
+ * confirmation. Later play can delete the reply or rewrite its text and marker.
+ */
+function hasVerifiedTwoCompletion(server: Pick<OpeningCapture, 'message' | 'reply'>, pending: OpeningTwoPending): boolean {
+  return hasOwnCompletion(server.message, pending) && hasOwnSetup(server.message, pending)
+    && !(server.reply && hasOwnReply(server.reply, pending) && !readMvuReplyEvidence(server.reply).variables);
+}
+
 function hasParsedReply(message: OpeningMessage, pending: OpeningTwoPending): boolean {
   return hasOwnReply(message, pending) && hasMvuReplyData(message);
 }
@@ -749,7 +760,7 @@ export async function createCharacterCreatorSession(
     // Start's own read is the current server copy: nothing has been written since.
     let server = fresh ?? await cancellableStep(scope, () => adapter.readChat(scope, pending.target));
     // Two-message openings never bind or convert their guide, so they need no guide maintenance.
-    if (hasOwnCompletion(server.message, pending)) { await finish(scope, pending, { reload: false }); return; }
+    if (hasVerifiedTwoCompletion(server, pending)) { await finish(scope, pending, { reload: false }); return; }
     if (!fresh) {
       // A recovered record is untrusted input; Start validated its own values.
       const issues = [...validateOpeningStart(pending.values), ...validateOpeningRandomState(pending.target.coreVersion, pending.values)];
@@ -1015,7 +1026,7 @@ export async function createCharacterCreatorSession(
       if (!pending || !jsonEqual(pending.target, target)) return 'continue';
       if (pending.attemptId === verifiedAttempt) return 'clean-up';
       const server = await adapter.readChat(session, pending.target);
-      if (hasOwnCompletion(server.message, pending)) return 'clean-up';
+      if (pending.layout === 'two-message' ? hasVerifiedTwoCompletion(server, pending) : hasOwnCompletion(server.message, pending)) return 'clean-up';
       const memory = adapter.capture();
       if (pending.layout === 'two-message' && pending.firstText === null && hasOwnSetup(server.message, pending)
         && !hasOwnCompletion(server.message, pending) && !openingConflicts(server, pending.target, pending).length
