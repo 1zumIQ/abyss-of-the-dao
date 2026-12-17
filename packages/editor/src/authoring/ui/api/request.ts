@@ -14,6 +14,7 @@ import { readWorkshopFailureId } from '@daoyuan/workshop-observability/support';
 
 import {
   parseRetryAfterMilliseconds,
+  workshopDataErrorEnvelopeSchema,
   WorkshopDataError,
 } from '@daoyuan/workshop-client/data';
 
@@ -32,14 +33,6 @@ export {
 const envelopeSchema = z.object({
   schemaVersion: z.literal(1),
   data: z.unknown(),
-});
-
-const errorEnvelopeSchema = z.object({
-  schemaVersion: z.literal(1),
-  data: z.object({
-    code: z.string(),
-    message: z.string().min(1),
-  }),
 });
 
 export function encoded(value: string): string {
@@ -167,7 +160,7 @@ function decodedResponse<Value>(
     : { success: false } as const;
   if (parsed.success) return parsed.data;
   if (!response.ok) {
-    const error = errorEnvelopeSchema.safeParse(body);
+    const error = workshopDataErrorEnvelopeSchema.safeParse(body);
     if (!error.success && mutating && acceptedOutcomeStatuses.includes(response.status)) {
       throw new DraftMutationRequestError("The server returned an incompatible submission result", true, failureId, null, { cause: parsed.error ?? error.error }, response.status, 'result');
     }

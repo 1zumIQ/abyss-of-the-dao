@@ -1,43 +1,12 @@
 'use client';
 
-import { WORKSHOP_PACKAGE_TYPES, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
-
-type ReviewQueueIdentity = Readonly<{
-  data: Readonly<{
-    packageType: 'all' | WorkshopPackageType;
-    lane: string;
-    cursor: Readonly<{
-      submittedAt: string;
-      submissionId: string;
-    }> | null;
-    limit: number;
-  }>;
-}>;
-
-type ReviewDecisionsIdentity = Readonly<{
-  data: Readonly<{
-    packageType: 'all' | WorkshopPackageType;
-    cursor: Readonly<{ decidedAt: string; decisionId: string }> | null;
-    limit: number;
-  }>;
-}>;
-
-type ReviewPublicationOperationsIdentity = Readonly<{
-  packageType: 'all' | WorkshopPackageType;
-  cursor: Readonly<{ updatedAt: string; releasePublicationId: string }> | null;
-  limit: number;
-}>;
-
-type ReviewSectionIdentity =
-  | Readonly<{
-      kind: 'relations' | 'entries' | 'styles' | 'assets' | 'validation' | 'feedback' | 'opening-presets';
-      offset: number;
-    }>
-  | Readonly<{ kind: 'package' }>
-  | Readonly<{ kind: 'entry'; entryId: string }>
-  | Readonly<{ kind: 'opening-preset'; entryId: string }>
-  | Readonly<{ kind: 'readme' }>
-  | Readonly<{ kind: 'style'; path: string }>;
+import { WORKSHOP_PACKAGE_TYPES } from '@daoyuan/content/workshop-identity';
+import type {
+  ListReviewDecisionsQueryV1,
+  ListReviewQueueQueryV1,
+  ReviewSubmissionSectionQueryV2,
+} from '@daoyuan/review/domain';
+import type { WorkshopPublicationOperationsQuery } from '@daoyuan/publication/domain/browser-transport';
 
 /**
  * Review SWR keys describe resource identity only. Authentication
@@ -45,7 +14,7 @@ type ReviewSectionIdentity =
  * never be added to these tuples.
  */
 export const reviewDataKeys = Object.freeze({
-  queue: (query: ReviewQueueIdentity) => (
+  queue: (query: Pick<ListReviewQueueQueryV1, 'data'>) => (
     [
       'workshop-data',
       'review',
@@ -57,7 +26,7 @@ export const reviewDataKeys = Object.freeze({
       query.data.limit,
     ] as const
   ),
-  decisions: (query: ReviewDecisionsIdentity) => (
+  decisions: (query: Pick<ListReviewDecisionsQueryV1, 'data'>) => (
     [
       'workshop-data',
       'review',
@@ -76,7 +45,7 @@ export const reviewDataKeys = Object.freeze({
   ),
   submissionSection: (
     submissionId: string,
-    section: ReviewSectionIdentity,
+    section: ReviewSubmissionSectionQueryV2,
   ) => (
     [
       'workshop-data',
@@ -95,7 +64,7 @@ export const reviewDataKeys = Object.freeze({
   publication: (releasePublicationId: string) => (
     ['workshop-data', 'review', 'publication', releasePublicationId] as const
   ),
-  publicationOperations: (query: ReviewPublicationOperationsIdentity) => (
+  publicationOperations: (query: WorkshopPublicationOperationsQuery) => (
     [
       'workshop-data',
       'review',
@@ -134,7 +103,7 @@ export const reviewDataInvalidations = Object.freeze({
     ] as const
   ),
   /** Whether `publicationRetried` already reloads this task-list page, by its whole key. */
-  publicationRetryReloads: (query: ReviewPublicationOperationsIdentity) => {
+  publicationRetryReloads: (query: WorkshopPublicationOperationsQuery) => {
     const key = reviewDataKeys.publicationOperations(query);
     return publicationRetryFirstPages.some((firstPage) => (
       firstPage.length === key.length

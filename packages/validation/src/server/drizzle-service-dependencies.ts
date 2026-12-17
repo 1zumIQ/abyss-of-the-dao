@@ -1,9 +1,6 @@
 import 'server-only';
 
 import {
-  packageReleaseAuthoringSnapshotCodec,
-} from '@daoyuan/domain/submission/published-authoring-snapshot';
-import {
   resolveWorkshopDatabaseEnvironment,
   type WorkshopDatabaseExecutor,
   type WorkshopDatabaseTransaction,
@@ -16,12 +13,6 @@ import {
 import type { ValidationDraftPort } from './draft-port';
 import { createDrizzleWorkshopValidationPersistence } from './drizzle-persistence';
 import type { CreateWorkshopValidationRequestOperationsOptions } from './service';
-
-const releaseAuthoringSnapshotDecoder = Object.freeze({
-  decode(persisted: unknown) {
-    return packageReleaseAuthoringSnapshotCodec.decode(persisted).data;
-  },
-});
 
 /** The configured database, catalog cache and Authoring Draft admission Validation runs over. */
 export type WorkshopValidationBindings = Readonly<{
@@ -42,7 +33,6 @@ export function createDrizzleValidationPorts(
   return Object.freeze({
     persistence: createDrizzleWorkshopValidationPersistence({
       blobEnvironment,
-      releaseAuthoringSnapshotDecoder,
       drafts: bindings.drafts,
     }),
     catalog: createDrizzleWorkshopValidationCatalogPort(

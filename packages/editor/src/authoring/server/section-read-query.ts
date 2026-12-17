@@ -7,7 +7,6 @@ import {
   type EntryContentResolver,
   type WorkshopEntryResourceContent,
   type WorkshopEntryResourceKind,
-  type WorkshopEntryResourceReference,
 } from '@daoyuan/domain/entry-content/resource';
 
 import {
@@ -648,7 +647,7 @@ export function readAuthoringEntryResourceReference(
           revision: context.row.revision,
           packageRecordId: context.row.packageRecordId,
           entryId: value.entryId,
-          reference: value.entry as WorkshopEntryResourceReference,
+          reference: value.entry,
         });
       },
     );

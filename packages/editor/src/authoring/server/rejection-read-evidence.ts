@@ -1,7 +1,7 @@
+import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import 'server-only';
 
 import { reviewDecisionDetailsCodec } from '@daoyuan/review/domain';
-import { sha256CanonicalJson } from '@daoyuan/validation/server/canonical';
 
 import { authoringReadIntegrityFailure } from './draft-read-context';
 import { WorkshopAuthoringReadModelError } from './read-model';
@@ -27,7 +27,7 @@ export function decodeAuthoringRejection(evidence: AuthoringRejectionEvidence) {
     return authoringReadIntegrityFailure('Workshop rejection lineage is incomplete');
   }
   try {
-    if (sha256CanonicalJson(evidence.detailsEnvelope).sha256 !== evidence.detailsHash) {
+    if (canonicalJsonSha256(evidence.detailsEnvelope) !== evidence.detailsHash) {
       return authoringReadIntegrityFailure('Workshop review decision hash does not match');
     }
     const details = reviewDecisionDetailsCodec.decode(evidence.detailsEnvelope).data;

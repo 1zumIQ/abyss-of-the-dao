@@ -19,6 +19,7 @@ export default {
       'i18n.routing',
       'redis.server',
       'schema.base64',
+      'schema.text',
       'schema.versioned-envelope',
       'sharing.domain',
       'effect-kit.ports',

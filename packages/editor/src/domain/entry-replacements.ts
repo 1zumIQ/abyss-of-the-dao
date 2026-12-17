@@ -1,11 +1,13 @@
+import { JSON_MISSING, jsonPointerSegments, readJsonPath, type JsonSlot } from '@daoyuan/schema/json-pointer';
 import {
   authoredPatchImageFailure,
   workshopPatchedEntryContentSchema,
   type WorkshopDraftReplacementEntry,
   type WorkshopEntryKind,
+  type WorkshopPatchedEntryContent,
 } from '@daoyuan/domain/entry-content';
 import {
-  isWorkshopEntityEntry,
+  isWorkshopEntityEntryKind,
   isWorkshopReplacementEntry,
   replacementDefaultEnabled,
   workshopEntryDefaultPointer,
@@ -14,15 +16,12 @@ import {
 import {
   evaluateWorkshopEntryPatch,
   generateWorkshopEntryPatch,
-  parseWorkshopEntryPatchPointer,
-  readWorkshopEntryPatchSlot,
-  WORKSHOP_ENTRY_PATCH_MISSING,
   type WorkshopEntryPatchFailure,
   type WorkshopEntryPatchJson,
   type WorkshopEntryPatchOperation,
   type WorkshopEntryPatchTarget,
 } from '@daoyuan/domain/entry-patch';
-import type { AuthoringDraftEntry, ReadonlyAuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
+import type { ReadonlyAuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
 import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 
@@ -45,12 +44,12 @@ export type DraftReplacementFailure =
   | Readonly<{ reason: 'asset-missing'; pointer: string; assetId: string }>;
 
 export type DraftReplacementEvaluation =
-  | Readonly<{ ok: true; content: WorkshopEntryPatchJson }>
+  | Readonly<{ ok: true; content: WorkshopPatchedEntryContent<WorkshopEntryKind, 'draft'> }>
   | Readonly<{ ok: false; failure: DraftReplacementFailure }>;
 
 type PatchObject = Readonly<{ [key: string]: WorkshopEntryPatchJson }>;
 
-function isPatchObject(value: WorkshopEntryPatchJson | typeof WORKSHOP_ENTRY_PATCH_MISSING): value is PatchObject {
+function isPatchObject(value: JsonSlot): value is PatchObject {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
@@ -74,7 +73,7 @@ export function evaluateDraftReplacement(input: Readonly<{
     contentSchema: workshopPatchedEntryContentSchema(kind, 'draft'),
   });
   if (!evaluated.ok) return evaluated;
-  if (isWorkshopEntityEntry({ type: kind })) {
+  if (isWorkshopEntityEntryKind(kind)) {
     const failure = authoredPatchImageFailure(original, evaluated.content, { patch: input.patch, ids: input.assetIds });
     if (failure !== null) return { ok: false, failure };
   }
@@ -92,14 +91,14 @@ export function draftReplacementPatch(
 function withSlot(
   document: WorkshopEntryPatchJson,
   tokens: readonly string[],
-  value: WorkshopEntryPatchJson | typeof WORKSHOP_ENTRY_PATCH_MISSING,
+  value: JsonSlot,
 ): WorkshopEntryPatchJson {
   const [head, ...rest] = tokens;
-  if (head === undefined) return value === WORKSHOP_ENTRY_PATCH_MISSING ? document : value;
+  if (head === undefined) return value === JSON_MISSING ? document : value;
   if (!isPatchObject(document)) throw new TypeError('Expected an entry object');
   if (rest.length === 0) {
     const { [head]: _removed, ...others } = document;
-    return value === WORKSHOP_ENTRY_PATCH_MISSING ? others : { ...others, [head]: value };
+    return value === JSON_MISSING ? others : { ...others, [head]: value };
   }
   const child = document[head];
   if (child === undefined) throw new TypeError('Missing entry field');
@@ -116,8 +115,8 @@ export function withReplacementIdentity(
 ): WorkshopEntryPatchJson {
   let restored = edited;
   for (const pointer of workshopEntryIdentityPointers(original.kind)) {
-    const tokens = parseWorkshopEntryPatchPointer(pointer) ?? [];
-    restored = withSlot(restored, tokens, readWorkshopEntryPatchSlot(original.content, pointer));
+    const tokens = jsonPointerSegments(pointer);
+    restored = withSlot(restored, tokens, readJsonPath(original.content, tokens));
   }
   return restored;
 }
@@ -136,9 +135,8 @@ export function withReplacementDefaultEnabled(
   enabled: boolean,
 ): WorkshopEntryPatchJson {
   if (replacementDefaultEnabled(kind, content) === enabled) return content;
-  const pointer = workshopEntryDefaultPointer(kind);
-  const current = readWorkshopEntryPatchSlot(content, pointer);
-  return withSlot(content, parseWorkshopEntryPatchPointer(pointer) ?? [], current !== true);
+  const tokens = jsonPointerSegments(workshopEntryDefaultPointer(kind));
+  return withSlot(content, tokens, readJsonPath(content, tokens) !== true);
 }
 
 function requireEvaluation(
@@ -199,10 +197,10 @@ export function createDraftReplacement(
     operation: 'replace',
     target: { packageId: input.target.packageId, entryId: input.target.entryId },
     patch: [...input.patch],
-  } as WorkshopDraftReplacementEntry;
+  } satisfies WorkshopDraftReplacementEntry;
   return Object.freeze({
     entryId,
-    draft: { ...current, entries: { ...current.entries, [entryId]: entry as AuthoringDraftEntry } },
+    draft: { ...current, entries: { ...current.entries, [entryId]: entry } },
   });
 }
 
@@ -232,6 +230,6 @@ export function updateDraftReplacement(
   }
   if (canonicalJsonEquals(entry.patch, input.patch)) return current;
   requireEvaluation(input.original, entry.type, input.patch, current);
-  const next = { ...entry, patch: [...input.patch] } as WorkshopDraftReplacementEntry;
-  return { ...current, entries: { ...current.entries, [entryId]: next as AuthoringDraftEntry } };
+  const next = { ...entry, patch: [...input.patch] };
+  return { ...current, entries: { ...current.entries, [entryId]: next } };
 }

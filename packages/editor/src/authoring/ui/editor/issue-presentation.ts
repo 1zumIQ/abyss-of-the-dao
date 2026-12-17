@@ -1,3 +1,4 @@
+import { jsonPointerSegments } from '@daoyuan/schema/json-pointer';
 import { messages } from './messages';
 import { translate, DEFAULT_LOCALE, type Locale } from '@daoyuan/i18n/core';
 import type { ValidationFindingV1, ValidationLocatorV1 } from '@daoyuan/rules/findings';
@@ -5,7 +6,6 @@ import { presentFindingCode } from '@daoyuan/rules/findings/presentation';
 
 import {
   editorSectionForLocator,
-  pointerSegments,
   type DraftEditorSection,
 } from '../routes';
 import type { DraftSectionSnapshot } from '../state/draft-mutation-coordinator';
@@ -26,7 +26,7 @@ export function locatorLinkLabel(locator: ValidationLocatorV1, locale: Locale = 
     return locator.area === 'styles' ? translate(messages, locale, "locatorlinklabel.styleFile", { value1: String(target.path) }) : translate(messages, locale, "locatorlinklabel.document", { value1: String(target.path) });
   }
   if (locator.area === 'version') return translate(messages, locale, "locatorlinklabel.basicInformationVersion");
-  const [root, targetId] = pointerSegments(locatorPointer(locator));
+  const [root, targetId] = jsonPointerSegments(locatorPointer(locator));
   if (root === 'openingPresets') return targetId ? translate(messages, locale, "locatorlinklabel.openingPreset", { value1: String(targetId) }) : translate(messages, locale, "openingpresetsworkspace.openingPresets");
   if (root === 'dependencies' || root === 'conflicts') {
     const relationLabel = root === 'dependencies' ? translate(messages, locale, "commonrelationshortcuts.dependency") : translate(messages, locale, "commonrelationshortcuts.conflict");

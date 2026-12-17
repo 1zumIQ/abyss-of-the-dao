@@ -7,7 +7,6 @@ import {
   isWorkshopReplacementEntry,
   workshopAddedEntries,
   workshopEntryLabel,
-  type WorkshopEntryFactSource,
 } from '@daoyuan/domain/entry-content/facts';
 import {
   DAOYUAN_CORE_ID,
@@ -119,15 +118,14 @@ const readPackageOriginal = Effect.fn('workshop.replacement-originals.read-packa
   if (isWorkshopReplacementEntry(entry)) {
     return unavailable('target-is-replacement', `${targetName(target, ownerVersion)} is itself a replacement`);
   }
-  const added = entry as Readonly<{ type: WorkshopEntryKind; content: WorkshopEntryPatchJson }>;
-  return Object.freeze({ status: 'available', kind: added.type, ownerVersion, content: structuredClone(added.content) });
+  return Object.freeze({ status: 'available', kind: entry.type, ownerVersion, content: structuredClone(entry.content) });
 });
 
 function releaseTargets(document: ReleaseDocument): readonly WorkshopReplacementTargetEntry[] {
   return Object.freeze(workshopAddedEntries(document.entries).map(([entryId, entry]) => Object.freeze({
     entryId,
     kind: entry.type,
-    label: workshopEntryLabel(entry as unknown as WorkshopEntryFactSource),
+    label: workshopEntryLabel(entry),
   })));
 }
 

@@ -1,15 +1,14 @@
+import { canonicalJsonIdentity, canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import { describe, expect, it } from 'vitest';
 
 import { activeWorkshopValidationRuleset } from '@daoyuan/rules/submission';
 import {
-  ValidationCanonicalError,
   decodeValidationExecutionReport,
   decodeValidationSnapshot,
   decodeValidationSnapshotWithLineage,
   encodeSubmissionContent,
   encodeValidationExecutionReport,
   encodeValidationSnapshot,
-  sha256CanonicalJson,
 } from './canonical';
 import { projectValidatedSnapshotToSubmissionContent } from './submission-projection';
 import { runValidationRuleset } from './runner';
@@ -47,7 +46,7 @@ describe('validation canonical identities and code registry', () => {
       envelopeExtension: true,
       data: { ...first.envelope.data, snapshotExtension: true },
     };
-    const extendedIdentity = sha256CanonicalJson(extendedEnvelope);
+    const extendedIdentity = canonicalJsonIdentity(extendedEnvelope);
     const decodedExtended = decodeValidationSnapshot(extendedEnvelope, {
       snapshotHash: extendedIdentity.sha256,
       payloadBytes: new TextEncoder().encode(extendedIdentity.canonicalJson).byteLength,
@@ -71,7 +70,7 @@ describe('validation canonical identities and code registry', () => {
         catalogHash: first.envelope.data.catalogHash,
       },
     };
-    const extendedCatalogIdentity = sha256CanonicalJson(extendedCatalogSnapshot);
+    const extendedCatalogIdentity = canonicalJsonIdentity(extendedCatalogSnapshot);
     const normalized = decodeValidationSnapshot(extendedCatalogSnapshot, {
       snapshotHash: extendedCatalogIdentity.sha256,
       payloadBytes: new TextEncoder()
@@ -98,8 +97,11 @@ describe('validation canonical identities and code registry', () => {
     expect(() => decodeValidationSnapshot(encoded.envelope, {
       snapshotHash: '0'.repeat(64),
       payloadBytes: encoded.payloadBytes,
-    }))
-      .toThrow(ValidationCanonicalError);
+    })).toThrow(expect.objectContaining({ code: 'SNAPSHOT_HASH_MISMATCH' }));
+    expect(() => decodeValidationSnapshot(encoded.envelope, {
+      snapshotHash: encoded.snapshotHash + 'f',
+      payloadBytes: encoded.payloadBytes,
+    })).toThrow(expect.objectContaining({ code: 'SNAPSHOT_HASH_MISMATCH' }));
     expect(() => decodeValidationSnapshot(encoded.envelope, {
       snapshotHash: encoded.snapshotHash,
       payloadBytes: encoded.payloadBytes + 1,
@@ -117,7 +119,7 @@ describe('validation canonical identities and code registry', () => {
       payloadBytes: encoded.payloadBytes,
     }))
       .toThrow(expect.objectContaining({ code: 'SNAPSHOT_HASH_MISMATCH' }));
-    const poisonedIdentity = sha256CanonicalJson(poisonedEnvelope);
+    const poisonedIdentity = canonicalJsonIdentity(poisonedEnvelope);
     expect(() => decodeValidationSnapshot(
       poisonedEnvelope,
       {
@@ -144,7 +146,7 @@ describe('validation canonical identities and code registry', () => {
     const encoded = encodeValidationSnapshot(snapshot);
 
     expect(encoded.envelope.schemaVersion).toBe(4);
-    expect(sha256CanonicalJson(encoded.envelope).sha256).toBe(encoded.snapshotHash);
+    expect(canonicalJsonSha256(encoded.envelope)).toBe(encoded.snapshotHash);
   });
 
   it('binds report and submission envelopes to their canonical hashes', async () => {
@@ -166,7 +168,7 @@ describe('validation canonical identities and code registry', () => {
     if (encodedReport.envelope.data.status !== 'completed') {
       throw new Error('Expected an encoded completed report');
     }
-    expect(sha256CanonicalJson(encodedReport.envelope).sha256)
+    expect(canonicalJsonSha256(encodedReport.envelope))
       .toBe(encodedReport.reportHash);
     const callerEnvelope = structuredClone(encodedReport.envelope);
     const decodedReport = decodeValidationExecutionReport(callerEnvelope, encodedReport.reportHash);
@@ -177,7 +179,7 @@ describe('validation canonical identities and code registry', () => {
       expect(Object.isFrozen(decodedReport.envelope.data.findings)).toBe(true);
     }
     const futureReport = { ...encodedReport.envelope, schemaVersion: 2 };
-    expect(() => decodeValidationExecutionReport(futureReport, sha256CanonicalJson(futureReport).sha256))
+    expect(() => decodeValidationExecutionReport(futureReport, canonicalJsonSha256(futureReport)))
       .toThrow(zodIssue(['schemaVersion'], 'invalid_value'));
     const extendedReportEnvelope = {
       ...encodedReport.envelope,
@@ -187,7 +189,7 @@ describe('validation canonical identities and code registry', () => {
         reportExtension: true,
       },
     };
-    const extendedReportHash = sha256CanonicalJson(extendedReportEnvelope).sha256;
+    const extendedReportHash = canonicalJsonSha256(extendedReportEnvelope);
     expect(decodeValidationExecutionReport(
       extendedReportEnvelope,
       extendedReportHash,
@@ -200,7 +202,7 @@ describe('validation canonical identities and code registry', () => {
     const projection = projectValidatedSnapshotToSubmissionContent(snapshot);
     if (!projection.success) throw new Error('Expected valid submission projection');
     const encodedContent = encodeSubmissionContent(projection.data);
-    expect(sha256CanonicalJson(encodedContent.envelope).sha256)
+    expect(canonicalJsonSha256(encodedContent.envelope))
       .toBe(encodedContent.contentHash);
     const displayName = projection.data.package.displayName;
     projection.data.package.displayName = 'Changed caller-owned display name';

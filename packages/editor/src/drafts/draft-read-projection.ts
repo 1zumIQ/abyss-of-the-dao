@@ -13,31 +13,35 @@ import {
   normalizeWorkshopEntryOrdering,
   withWorkshopEntryOperation,
   workshopEntryKindsAt,
-  type WorkshopDraftEntry,
 } from '@daoyuan/domain/entry-content';
 import {
   WORKSHOP_ENTRY_ORDERING_KEYS,
   workshopEntryOrderingKey,
   workshopReleaseInventoryEntryIds,
 } from '@daoyuan/domain/entry-content/facts';
-import { workshopEntryPatchTargetSchema, type WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
+import { workshopEntryPatchTargetSchema } from '@daoyuan/domain/entry-patch';
 import {
   authoringDraftSliceAddressSchemaV2,
+  authoringDraftSliceVersionSchema,
   parseAuthoringDraftSlice,
   type AuthoringDraftSliceAddressV2,
   type AuthoringDraftSlicePersistedSchemaVersion,
   type ParsedAuthoringDraftSliceV1,
 } from '@daoyuan/domain/mod-content/draft-slices';
-import { entryIdSchema, sha256Schema } from '@daoyuan/domain/mod-content/primitives';
+import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
 import { workshopAuthoringDrafts as drafts, workshopAuthoringDraftSlices as slices } from '@daoyuan/database/workshop/schema';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
-import { AuthoringDraftSliceIntegrityError, decodeAuthoringDraftSliceFromStorage } from './draft-slice-storage';
+import {
+  AuthoringDraftSliceIntegrityError,
+  decodeAuthoringDraftSliceFromStorage,
+  persistedSliceSchema,
+} from './draft-slice-storage';
 
-type FixedKind = 'basic' | 'relations' | 'readme' | 'assets' | 'opening_presets';
+type FixedKind = Exclude<AuthoringDraftSliceAddressV2['kind'], 'entry' | 'style' | 'ordering'>;
 export type AuthoringDraftReadSelection = Readonly<{
   fixed?: readonly FixedKind[];
   /**
@@ -53,54 +57,32 @@ export type AuthoringDraftReadSelection = Readonly<{
   stylePath?: string | null;
 }>;
 
-type AuthoringDraftReadBasic = Pick<AuthoringDraftData, 'version' | 'displayName' | 'summary' | 'tags'>;
-type AuthoringDraftReadRelations = Pick<AuthoringDraftData, 'dependencies' | 'conflicts'>;
-type AuthoringDraftReadOpeningPresets = Readonly<{
-  openingPresets: AuthoringDraftData['openingPresets'];
-  openingPresetOrder: AuthoringDraftData['ordering']['openingPresetOrder'];
-}>;
+type SectionValue<Kind extends FixedKind> = Extract<ParsedAuthoringDraftSliceV1, { kind: Kind }>['value'];
+
 /**
  * Additions in their ordering, then replacements by binary entry ID: a
  * replacement has no ordering slot, local ID or name of its own.
  */
-type AuthoringDraftReadEntryList = readonly (
-  | Readonly<{
-    entryId: string;
-    type: WorkshopDraftEntry['type'];
-    operation: 'add';
-    localId: number | string | null;
-    label: string;
-    order: number;
-  }>
-  | Readonly<{
-    entryId: string;
-    type: WorkshopDraftEntry['type'];
-    operation: 'replace';
-    target: WorkshopEntryPatchTarget;
-  }>
-)[];
+type EntrySummary = z.output<typeof entrySummarySchema>;
+type AuthoringDraftReadEntryList = readonly Readonly<{ entryId: string } & (
+  | (Extract<EntrySummary, { operation: 'add' }> & { order: number })
+  | Extract<EntrySummary, { operation: 'replace' }>
+)>[];
 type AuthoringDraftReadStyleList = readonly Readonly<{
   path: string;
   order: number;
   byteLength: number;
 }>[];
-type AuthoringDraftReadSummary = Readonly<{
-  displayName: string;
-  dependencyCount: number;
-  conflictCount: number;
-  entryCount: number;
-  assetCount: number;
-  styleCount: number;
-  hasReadme: boolean;
-}>;
+type AuthoringDraftReadSummary = Readonly<z.output<typeof summarySchema>>;
+
 export type AuthoringDraftReadProjection = Readonly<{
   draftId: string;
   revision: number;
-  basic?: AuthoringDraftReadBasic;
-  relations?: AuthoringDraftReadRelations;
-  readme?: string | null;
-  assets?: AuthoringDraftData['assets'];
-  openingPresets?: AuthoringDraftReadOpeningPresets;
+  basic?: SectionValue<'basic'>;
+  relations?: SectionValue<'relations'>;
+  readme?: SectionValue<'readme'>;
+  assets?: SectionValue<'assets'>;
+  openingPresets?: SectionValue<'opening_presets'>;
   summary?: AuthoringDraftReadSummary;
   entryList?: AuthoringDraftReadEntryList;
   styleList?: AuthoringDraftReadStyleList;
@@ -114,16 +96,7 @@ const projectionContentSchema = z.object({
   ordering: z.unknown().optional(), entry: z.unknown().optional(), style: z.unknown().optional(),
 });
 
-const versionSchema = z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]);
 const integerSchema = z.number().int().nonnegative().safe();
-const persistedSliceSchema = z.object({
-  draftRevision: integerSchema.positive(),
-  kind: z.string(),
-  itemKey: z.string(),
-  valueEnvelope: z.unknown(),
-  valueHash: sha256Schema,
-  valueBytes: integerSchema,
-});
 const sectionSourceSchema = z.object({
   address: authoringDraftSliceAddressSchemaV2,
   basePresent: z.boolean(),
@@ -142,7 +115,7 @@ const summarySchema = z.object({
 const collectionItemSchema = z.object({
   itemKey: z.string(),
   present: z.boolean(),
-  sliceVersion: versionSchema.nullable(),
+  sliceVersion: authoringDraftSliceVersionSchema.nullable(),
   sliceRevision: integerSchema.positive().nullable(),
   value: z.unknown(),
 });
@@ -166,7 +139,7 @@ function entrySummaryValue(path: (summary: typeof entrySummaries[number][1]) => 
 }
 const entrySummarySchema = z.discriminatedUnion(
   'type',
-  entrySummaryMembers as unknown as [typeof entrySummaryMembers[number], ...typeof entrySummaryMembers],
+  entrySummaryMembers as [typeof entrySummaryMembers[number], ...typeof entrySummaryMembers],
 );
 const styleSummarySchema = z.object({ type: z.literal('string'), byteLength: integerSchema });
 
@@ -207,9 +180,14 @@ function sourceSection(kind: AuthoringDraftSliceAddressV2['kind'], itemKey: SQL 
   )`;
 }
 
+const readableSliceVersions = sql.join(
+  authoringDraftSliceVersionSchema.options.map(({ value }) => sql`${String(value)}::jsonb`),
+  sql`, `,
+);
+
 function readableSlice(): SQL {
   return sql`${slices.draftRevision} > 0 and ${slices.draftRevision} <= ${drafts.revision}
-    and ${slices.valueEnvelope} -> 'schemaVersion' in ('1'::jsonb, '2'::jsonb, '3'::jsonb, '4'::jsonb)
+    and ${slices.valueEnvelope} -> 'schemaVersion' in (${readableSliceVersions})
     and jsonb_typeof(${slices.valueEnvelope} #> '{data,present}') = 'boolean'`;
 }
 
@@ -253,7 +231,7 @@ function collectionCount(kind: 'entry' | 'style'): SQL {
   return sql`(select case when jsonb_typeof(${drafts.contentEnvelope} #> ${basePath}) = 'object'
     and coalesce(bool_and((jsonb_typeof(present) = 'boolean' and
       (slice_revision is null or (slice_revision > 0 and slice_revision <= ${drafts.revision}
-        and slice_version in ('1'::jsonb, '2'::jsonb, '3'::jsonb, '4'::jsonb)))) is true), true)
+        and slice_version in (${readableSliceVersions})))) is true), true)
     then count(*) filter(where present = 'true'::jsonb)::integer end
     from (${collectionRows(kind)}) as current_item)`;
 }
@@ -283,13 +261,7 @@ function decodeSection(
 ): ParsedAuthoringDraftSliceV1 {
   const source = sectionSourceSchema.parse(value);
   if (source.slice) {
-    if (source.slice.draftRevision > revision) throw new AuthoringDraftSliceIntegrityError('SLICE_REVISION_INVALID');
-    if (source.slice.kind !== source.address.kind || source.slice.itemKey !== source.address.itemKey) {
-      throw new AuthoringDraftSliceIntegrityError('SLICE_ADDRESS_MISMATCH');
-    }
-    return decodeAuthoringDraftSliceFromStorage(source.address, source.slice.valueEnvelope, {
-      contentHash: source.slice.valueHash, payloadBytes: source.slice.valueBytes,
-    });
+    return decodeAuthoringDraftSliceFromStorage(source.slice, revision, source.address).slice;
   }
   // Draft v1/v2 bases hold the same entry and ordering shapes as v1/v2 slices,
   // and tagged v3 base sections the shapes of v3 slices.
@@ -366,7 +338,8 @@ export const readAuthoringDraftProjections = Effect.fn('editor.read-authoring-dr
   }).from(drafts).where(inArray(drafts.draftId, [...draftIds])));
 
   return new Map(rows.map((row) => {
-    const baseVersion = versionSchema.parse(row.baseVersion);
+    // A projected base section uses the slice reader of the corresponding Draft version.
+    const baseVersion = authoringDraftSliceVersionSchema.parse(row.baseVersion);
     const raw = projectionContentSchema.parse(row.content);
     const result: { -readonly [Key in keyof AuthoringDraftReadProjection]: AuthoringDraftReadProjection[Key] } = {
       draftId: row.draftId, revision: row.revision,

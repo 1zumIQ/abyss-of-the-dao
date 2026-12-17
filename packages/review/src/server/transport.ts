@@ -72,38 +72,35 @@ import { reviewEntryKindLabel } from '../ui/kinds/labels';
 const AUTHOR_REJECTION_CAS_DOMAIN = 'daoyuan.workshop.author-rejection-cas.v1\0';
 const REVIEW_MUTATION_CAS_DOMAIN = 'daoyuan.workshop.review-mutation-cas.v1\0';
 
-export function projectReviewMutationToken(
-  submission: Pick<ReviewQueueItemV1, 'submissionId' | 'snapshotHash'>,
-): string {
-  const digest = createHash('sha256')
-    .update(REVIEW_MUTATION_CAS_DOMAIN, 'utf8')
-    .update(submission.submissionId, 'utf8')
+type SubmissionIdentity = Pick<ReviewQueueItemV1, 'submissionId' | 'snapshotHash'>;
+
+function submissionDigest(domain: string, { submissionId, snapshotHash }: SubmissionIdentity): string {
+  return createHash('sha256')
+    .update(domain, 'utf8')
+    .update(submissionId, 'utf8')
     .update('\0', 'utf8')
-    .update(submission.snapshotHash, 'utf8')
+    .update(snapshotHash, 'utf8')
     .digest('base64url');
+}
+
+function matchesToken(expected: string, candidate: string): boolean {
+  const left = Buffer.from(expected);
+  const right = Buffer.from(candidate);
+  return left.byteLength === right.byteLength && timingSafeEqual(left, right);
+}
+
+export function projectReviewMutationToken(submission: SubmissionIdentity): string {
+  const digest = submissionDigest(REVIEW_MUTATION_CAS_DOMAIN, submission);
   return reviewSubmissionMutationTokenSchemaV1.parse(`review_cas_v1_${digest}`);
 }
 
-export function reviewMutationTokenMatches(
-  submission: Pick<ReviewQueueItemV1, 'submissionId' | 'snapshotHash'>,
-  candidate: string,
-): boolean {
+export function reviewMutationTokenMatches(submission: SubmissionIdentity, candidate: string): boolean {
   const parsed = reviewSubmissionMutationTokenSchemaV1.safeParse(candidate);
-  if (!parsed.success) return false;
-  const expected = Buffer.from(projectReviewMutationToken(submission), 'utf8');
-  const actual = Buffer.from(parsed.data, 'utf8');
-  return expected.byteLength === actual.byteLength && timingSafeEqual(expected, actual);
+  return parsed.success && matchesToken(projectReviewMutationToken(submission), parsed.data);
 }
 
-function rejectionCasToken(
-  rejection: Pick<SubmissionRejectionReadModelV1, 'submissionId' | 'snapshotHash'>,
-): string {
-  const digest = createHash('sha256')
-    .update(AUTHOR_REJECTION_CAS_DOMAIN, 'utf8')
-    .update(rejection.submissionId, 'utf8')
-    .update('\0', 'utf8')
-    .update(rejection.snapshotHash, 'utf8')
-    .digest('base64url');
+function rejectionCasToken(rejection: SubmissionIdentity): string {
+  const digest = submissionDigest(AUTHOR_REJECTION_CAS_DOMAIN, rejection);
   return authorRejectionRevisionCasTokenSchemaV1.parse(`rejection_cas_v1_${digest}`);
 }
 
@@ -120,10 +117,7 @@ export function authorRejectionCasTokenMatches(
   candidate: string,
 ): boolean {
   const parsed = authorRejectionRevisionCasTokenSchemaV1.safeParse(candidate);
-  if (!parsed.success) return false;
-  const expected = Buffer.from(rejectionCasToken(rejection), 'utf8');
-  const actual = Buffer.from(parsed.data, 'utf8');
-  return expected.byteLength === actual.byteLength && timingSafeEqual(expected, actual);
+  return parsed.success && matchesToken(rejectionCasToken(rejection), parsed.data);
 }
 
 export function projectAuthorRejectedRevisionTransport(

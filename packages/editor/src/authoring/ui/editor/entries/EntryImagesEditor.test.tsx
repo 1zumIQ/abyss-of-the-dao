@@ -42,13 +42,16 @@ function Harness({
 }
 
 describe('EntryImagesEditor', () => {
-  it('keeps theme and note edits made while a dropped image uploads', async () => {
+  it.each([
+    { assetId: null },
+    { url: 'https://content.example/portrait.webp' },
+  ])('replaces %o with the uploaded asset while keeping edits made during the upload', async (source) => {
     let finishUpload!: (assetId: string) => void;
     const onImages = vi.fn();
     render(
       <Harness
         initial={[
-          { assetId: null, theme: 'default', tags: [], comment: 'before' },
+          { ...source, theme: 'default', tags: [], comment: 'before' },
           { assetId: null, theme: 'second', tags: [] },
         ]}
         onImages={onImages}

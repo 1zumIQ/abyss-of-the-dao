@@ -23,7 +23,6 @@ import {
 import {
   encodeSubmissionContent,
   encodeValidationExecutionReport,
-  sha256CanonicalJson,
 } from '@daoyuan/validation/server/canonical';
 import {
   storedReviewSnapshot,
@@ -358,7 +357,7 @@ function decisionCommand(
 
 function frozenCatalog(value = createValidTrustedCatalog()) {
   const envelope = trustedCatalogSnapshotCodec.encode(value);
-  const encoded = sha256CanonicalJson(envelope);
+  const encoded = canonicalJsonIdentity(envelope);
   return {
     envelope,
     catalogHash: encoded.sha256,

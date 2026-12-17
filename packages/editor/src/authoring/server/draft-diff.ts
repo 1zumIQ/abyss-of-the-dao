@@ -23,7 +23,7 @@ import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/con
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
-import { readDraftDiffBaseline } from './content-diff-baseline';
+import { readReleaseDiffBaseline } from '@daoyuan/validation/server/release-baseline';
 import {
   canReadCurrentDraft,
   readCurrentDraftSource,
@@ -95,7 +95,7 @@ export function readDraftDiff(
     const current = projectAuthoringDraftForReviewDiff(source);
     let baseline = null;
     if (source.baseReleaseId !== null) {
-      const persisted = yield* readDraftDiffBaseline(transaction, {
+      const persisted = yield* readReleaseDiffBaseline(transaction, {
         packageRecordId: source.packageRecordId,
         baseReleaseId: source.baseReleaseId,
       });

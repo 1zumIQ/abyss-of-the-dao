@@ -1,16 +1,10 @@
+import { jsonPointerSegments } from '@daoyuan/schema/json-pointer';
 import {
   type EditorTextPosition,
 } from '@daoyuan/editor/authoring/domain';
 
-function decodePointer(pointer: string): readonly string[] {
-  if (pointer === '') return [];
-  return pointer.slice(1).split('/').map((segment) => (
-    segment.replaceAll('~1', '/').replaceAll('~0', '~')
-  ));
-}
-
 export function basicFieldIdForPointer(pointer: string | null): string | null {
-  const field = pointer ? decodePointer(pointer)[0] : undefined;
+  const field = jsonPointerSegments(pointer)[0];
   if (field === 'version') return 'draft-version';
   if (field === 'displayName') return 'draft-display-name';
   if (field === 'summary') return 'draft-summary';
@@ -19,21 +13,21 @@ export function basicFieldIdForPointer(pointer: string | null): string | null {
 }
 
 export function relationRegionIdForPointer(pointer: string | null): string | null {
-  const root = pointer ? decodePointer(pointer)[0] : undefined;
+  const root = jsonPointerSegments(pointer)[0];
   if (root === 'dependencies') return 'relation-list-dependencies';
   if (root === 'conflicts') return 'relation-list-conflicts';
   return null;
 }
 
 export function entryRegionIdForPointer(pointer: string | null): string | null {
-  const root = pointer ? decodePointer(pointer)[0] : undefined;
+  const root = jsonPointerSegments(pointer)[0];
   if (root === 'entries') return 'entry-browser';
   if (root === 'ordering') return 'entry-order-list';
   return null;
 }
 
 export function assetRegionIdForPointer(pointer: string | null): string | null {
-  const [root, collection] = pointer ? decodePointer(pointer) : [];
+  const [root, collection] = jsonPointerSegments(pointer);
   if (root === 'assets') return 'asset-library-title';
   if (root === 'ordering' && collection === 'styleOrder') return 'style-order-list';
   return null;
@@ -41,7 +35,7 @@ export function assetRegionIdForPointer(pointer: string | null): string | null {
 
 /** The entry body path of a Draft entry pointer. */
 export function entryContentPathForPointer(pointer: string): readonly string[] {
-  const path = decodePointer(pointer);
+  const path = jsonPointerSegments(pointer);
   return path[0] === 'content' ? path.slice(1) : path;
 }
 

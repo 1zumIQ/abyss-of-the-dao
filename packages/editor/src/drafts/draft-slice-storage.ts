@@ -26,42 +26,34 @@ import {
   WORKSHOP_ENTRY_CONTENT_VERSIONS,
   type WorkshopEntryContentVersion,
 } from '@daoyuan/domain/entry-content';
+import type { workshopAuthoringDrafts } from '@daoyuan/database/workshop/schema';
+import { sha256Schema } from '@daoyuan/domain/mod-content/primitives';
 import { z } from 'zod';
 import { canonicalJsonEquals, canonicalizeParsedJson } from '@daoyuan/schema/canonical-json';
 import { canonicalJsonIdentity, canonicalJsonSha256, sha256Utf8 } from '@daoyuan/schema/canonical-json-identity';
 
 import {
   decodeAuthoringDraftFromStorage,
-  parseAuthoringDraftForStorage,
   type DecodedAuthoringDraft,
 } from './draft-storage';
 
-type PersistedAuthoringDraftSlice = Readonly<{
-  draftRevision: number;
-  kind: AuthoringDraftSliceAddressV2['kind'];
-  itemKey: string;
-  valueEnvelope: unknown;
-  valueHash: string;
-  valueBytes: number;
-}>;
+export const persistedSliceSchema = z.object({
+  draftRevision: z.int().positive(),
+  kind: z.string(),
+  itemKey: z.string(),
+  valueEnvelope: z.unknown(),
+  valueHash: sha256Schema,
+  valueBytes: z.int().nonnegative(),
+});
+type PersistedAuthoringDraftSlice = Readonly<z.output<typeof persistedSliceSchema>>;
 
-export type MaterializedAuthoringDraftStorage = Readonly<{
-  draftId: string;
-  revision: number;
-  contentEnvelope: unknown;
-  contentHash: string;
-  payloadBytes: number;
-  baseContentHash: string;
-  basePayloadBytes: number;
-}>;
+export type MaterializedAuthoringDraftStorage = Readonly<Pick<typeof workshopAuthoringDrafts.$inferSelect,
+  'draftId' | 'revision' | 'contentEnvelope' | 'contentHash' | 'payloadBytes' | 'baseContentHash' | 'basePayloadBytes'
+>>;
 
 export type MaterializedAuthoringDraft = DecodedAuthoringDraft & Readonly<{ currentContentHash: string }>;
 
-type EncodedAuthoringDraftSlice = Readonly<{
-  envelope: ReturnType<typeof authoringDraftSliceCodec.encode>;
-  contentHash: string;
-  payloadBytes: number;
-}>;
+type EncodedAuthoringDraftSlice = ReturnType<typeof encodeSliceData>;
 
 export type AuthoringDraftSliceWrite = Readonly<{
   address: AuthoringDraftSliceAddressV2;
@@ -105,7 +97,7 @@ export function encodeSliceFromValidatedDraft(address: AuthoringDraftSliceAddres
   return encodeSliceData(readAuthoringDraftSlice(draft, address));
 }
 
-function encodeSliceData(data: AuthoringDraftSliceDataV1): EncodedAuthoringDraftSlice {
+function encodeSliceData(data: AuthoringDraftSliceDataV1) {
   const envelope = authoringDraftSliceCodec.encode(data);
   const { sha256, payloadBytes } = canonicalJsonIdentity(envelope);
   return Object.freeze({
@@ -115,31 +107,30 @@ function encodeSliceData(data: AuthoringDraftSliceDataV1): EncodedAuthoringDraft
   });
 }
 
-/** Verifies one slice's stored bytes once, then parses its value once. */
+/**
+ * Both a full overlay and a selected section check the stored row before decoding it.
+ * A section also has an independent address selected by the query.
+ */
 export function decodeAuthoringDraftSliceFromStorage(
-  address: AuthoringDraftSliceAddressV2,
-  value: unknown,
-  expected: Readonly<{ contentHash: string; payloadBytes: number }>,
-): ParsedAuthoringDraftSliceV1 {
-  return decodeVersionedSlice(address, value, expected).slice;
-}
-
-function decodeVersionedSlice(
-  address: AuthoringDraftSliceAddressV2,
-  value: unknown,
-  expected: Readonly<{ contentHash: string; payloadBytes: number }>,
-): Readonly<{
-  schemaVersion: AuthoringDraftSlicePersistedSchemaVersion;
-  slice: ParsedAuthoringDraftSliceV1;
-}> {
-  const identity = canonicalJsonIdentity(value);
-  if (identity.sha256 !== expected.contentHash) {
+  row: PersistedAuthoringDraftSlice,
+  revision: number,
+  selected?: AuthoringDraftSliceAddressV2,
+) {
+  if (!Number.isSafeInteger(row.draftRevision) || row.draftRevision <= 0 || row.draftRevision > revision) {
+    throw new AuthoringDraftSliceIntegrityError('SLICE_REVISION_INVALID');
+  }
+  if (selected && (row.kind !== selected.kind || row.itemKey !== selected.itemKey)) {
+    throw new AuthoringDraftSliceIntegrityError('SLICE_ADDRESS_MISMATCH');
+  }
+  const address = selected ?? authoringDraftSliceAddressSchemaV2.parse({ kind: row.kind, itemKey: row.itemKey });
+  const identity = canonicalJsonIdentity(row.valueEnvelope);
+  if (identity.sha256 !== row.valueHash) {
     throw new AuthoringDraftSliceIntegrityError('SLICE_CONTENT_HASH_MISMATCH');
   }
-  if (identity.payloadBytes !== expected.payloadBytes) {
+  if (identity.payloadBytes !== row.valueBytes) {
     throw new AuthoringDraftSliceIntegrityError('SLICE_PAYLOAD_BYTES_MISMATCH');
   }
-  const wire = authoringDraftSliceCodec.persistedSchema.parse(value);
+  const wire = authoringDraftSliceCodec.persistedSchema.parse(row.valueEnvelope);
   if (wire.schemaVersion === 1 && address.kind === 'opening_presets') {
     throw new AuthoringDraftSliceIntegrityError('SLICE_VERSION_INVALID');
   }
@@ -223,7 +214,7 @@ const verifiedEntryOverlaySchema = authoringDraftDataSchema.safeExtend({
 
 export function materializeAuthoringDraftFromStorage(
   row: MaterializedAuthoringDraftStorage,
-  slices: readonly PersistedAuthoringDraftSlice[],
+  slices: readonly (PersistedAuthoringDraftSlice & Pick<AuthoringDraftSliceAddressV2, 'kind'>)[],
 ): MaterializedAuthoringDraft {
   const base = decodeAuthoringDraftFromStorage(row.contentEnvelope, {
     contentHash: row.baseContentHash,
@@ -245,18 +236,7 @@ export function materializeAuthoringDraftFromStorage(
   let minimumContentVersion = base.persistedContentVersion;
   const seen = new Set<string>();
   for (const slice of slices) {
-    if (
-      !Number.isSafeInteger(slice.draftRevision)
-      || slice.draftRevision <= 0
-      || slice.draftRevision > row.revision
-    ) {
-      throw new AuthoringDraftSliceIntegrityError('SLICE_REVISION_INVALID');
-    }
-    const { schemaVersion: sliceVersion, slice: decoded } = decodeVersionedSlice(
-      authoringDraftSliceAddressSchemaV2.parse({ kind: slice.kind, itemKey: slice.itemKey }),
-      slice.valueEnvelope,
-      { contentHash: slice.valueHash, payloadBytes: slice.valueBytes },
-    );
+    const { schemaVersion: sliceVersion, slice: decoded } = decodeAuthoringDraftSliceFromStorage(slice, row.revision);
     if (decoded.kind === 'entry' && decoded.present && decoded.contentVersion !== CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION) {
       currentEntryBodies = false;
     }
@@ -272,7 +252,7 @@ export function materializeAuthoringDraftFromStorage(
     decodedSlices.push(decoded);
   }
   const overlay = applyAuthoringDraftSlices(base.data, decodedSlices);
-  const data = currentEntryBodies ? verifiedEntryOverlaySchema.parse(overlay) : parseAuthoringDraftForStorage(overlay);
+  const data = currentEntryBodies ? verifiedEntryOverlaySchema.parse(overlay) : authoringDraftDataSchema.parse(overlay);
   // Base and slice identities admitted strict JSON. Their decoded, detached
   // values and the checked overlay need only canonical ordering for the final hash.
   const envelope = Object.freeze({ schemaVersion: AuthoringDraftSchemaVersion, data });

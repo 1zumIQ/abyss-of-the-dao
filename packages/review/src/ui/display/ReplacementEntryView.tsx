@@ -5,6 +5,7 @@ import { messages } from './messages';
 import { Badge } from '@daoyuan/ui/badge';
 
 import type {
+  ReviewReplacementEffectTransport,
   ReviewReplacementEntryRawTransport,
   ReviewReplacementFailureTransport,
 } from '@daoyuan/review/domain';
@@ -24,9 +25,9 @@ const CHANGE_BADGE_VARIANT = {
   changed: 'outline',
 } as const satisfies Record<ReviewEffectiveChange['kind'], string>;
 
-function EffectiveChanges({ original, result }: Readonly<{ original: unknown; result: unknown }>) {
+function EffectiveChanges({ effect }: Readonly<{ effect: Extract<ReviewReplacementEffectTransport, { status: 'patched' }> }>) {
   const translateCopy = useTranslations(messages);
-  const changes = reviewEffectiveChanges(original, result);
+  const changes = reviewEffectiveChanges(effect.original, effect.result);
   const changeLabels: Readonly<Record<ReviewEffectiveChange['kind'], string>> = {
     added: translateCopy('replacemententry.added'),
     removed: translateCopy('replacemententry.removed'),
@@ -173,7 +174,7 @@ export function ReplacementEntryView({
       {effect.status === 'patch-invalid' ? <PatchFailure failure={effect.failure} /> : null}
       {effect.status === 'patched' ? (
         <>
-          <EffectiveChanges original={effect.original} result={effect.result} />
+          <EffectiveChanges effect={effect} />
           <PatchedEntry entry={entry} result={effect.result} submissionId={submissionId} />
         </>
       ) : null}

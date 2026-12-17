@@ -43,28 +43,10 @@ const baseUrlSchema = z.url({ protocol: /^https$/u }).max(500).refine((value) =>
   return url.username === '' && url.password === '' && url.search === '' && url.hash === '';
 }, { message: 'A provider base URL carries no credentials, query or fragment' });
 
-export type AgentProvider = Readonly<{
-  id: string;
-  access: AgentAccess;
-  /** `null`: the provider API's own endpoint. */
-  baseUrl: string | null;
-  /** The Worker secret holding the key; `null` for AI Gateway. */
-  apiKeySecret: string | null;
-  /** Kept for historical settings snapshots. Gateway requests use the task's deployment binding. */
-  gateway: string | null;
-}>;
+export type AgentProvider = Readonly<z.output<AgentSettingsPolicy['settingsSchema']>['provider']>;
 
 /** An Agent's provider, model and budget, fixed for each run when it starts. */
-export type AgentSettings = Readonly<{
-  provider: AgentProvider;
-  model: string;
-  /** `null`: the provider's default effort. */
-  effort: string | null;
-  maxSteps: number;
-  promptTimeoutMinutes: number;
-  /** The published SDK commit the run works from. */
-  sdkRevision: string;
-}>;
+export type AgentSettings = Readonly<z.output<AgentSettingsPolicy['settingsSchema']> & { provider: AgentProvider }>;
 
 /** The settings tables' rows, undecoded: operators edit them directly, so every read validates them. */
 export type AgentSettingsRows = Readonly<{
@@ -149,17 +131,18 @@ export function createAgentSettingsPolicy(options: AgentSettingsPolicyOptions) {
 
   const settingsSchema = z.object({
     provider: z.object({
-      id: slugSchema,
-      access: agentAccessSchema,
-      baseUrl: baseUrlSchema.nullable(),
-      apiKeySecret: secretNameSchema.nullable(),
+      id: providerRowSchema.shape.provider,
+      access: providerRowSchema.shape.access,
+      baseUrl: providerRowSchema.shape.base_url,
+      apiKeySecret: providerRowSchema.shape.api_key_secret,
+      // Historical snapshots keep this field. Requests use the deployment binding.
       gateway: z.string().min(1).max(64).nullable(),
     }),
-    model: modelSchema,
-    effort: effortSchema,
-    maxSteps: maxStepsSchema,
-    promptTimeoutMinutes: promptTimeoutMinutesSchema,
-    sdkRevision: agentSdkRevisionSchema,
+    model: agentRowSchema.shape.model,
+    effort: agentRowSchema.shape.effort,
+    maxSteps: agentRowSchema.shape.max_steps,
+    promptTimeoutMinutes: agentRowSchema.shape.prompt_timeout_minutes,
+    sdkRevision: agentRowSchema.shape.sdk_revision,
   });
 
   /** The read-only administration view of the settings; it never carries a key. */
@@ -182,7 +165,7 @@ export function createAgentSettingsPolicy(options: AgentSettingsPolicyOptions) {
     const agent = agentRowSchema.safeParse(rows.agent);
     if (!agent.success) return { kind: 'invalid', problems: columns('agent', agent.error) };
     const providerRow = rows.providers.find((row) => (
-      typeof row === 'object' && row !== null && (row as { provider?: unknown }).provider === agent.data.provider
+      typeof row === 'object' && row !== null && 'provider' in row && row.provider === agent.data.provider
     ));
     if (providerRow === undefined) return { kind: 'invalid', problems: ['agent.provider'] };
     const provider = providerRowSchema.safeParse(providerRow);

@@ -1,4 +1,5 @@
 'use client';
+import { jsonPointerSegments } from '@daoyuan/schema/json-pointer';
 import { codePointLimit } from '@daoyuan/ui/code-point-limit';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
@@ -32,7 +33,7 @@ import { OPENING_MODE_LABELS, openingModeLabel } from '@daoyuan/release-presenta
 
 function openingFieldId(entryId: string, pointer: string | null): string | null {
   if (!pointer) return null;
-  const path = pointer.split('/').slice(1).map((segment) => segment.replaceAll('~1', '/').replaceAll('~0', '~'));
+  const path = jsonPointerSegments(pointer);
   const content = path[0] === 'openingPresets' ? path.slice(2) : path;
   const prefix = `opening-${entryId}`;
   if (content[0] === 'displayName') return `${prefix}-title`;

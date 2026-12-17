@@ -1,12 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 
+import type { WorkshopEntryPatchOperation } from '@daoyuan/domain/entry-patch';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { createSubmissionOriginals } from '@daoyuan/domain/submission/testing/validation-fixtures';
 
 import type { ScriptReviewReplacementOriginalReader } from './persistence';
 import {
   readScriptReviewReplacementBodies,
-  scriptReviewReplacementEntryIds,
   type ScriptReviewReplacementContent,
 } from './replacement-sources';
 
@@ -26,16 +26,12 @@ const original = {
   export_with: { data: true, button: true },
 };
 
-function content(
-  patch: readonly unknown[],
-  dependencies: Readonly<Record<string, string>> = { [ownerId]: '^1.0.0' },
-): ScriptReviewReplacementContent {
-  const entries: Readonly<Record<string, Readonly<{ type: string; operation: string }>>> = {
-    [addedId]: { type: 'script', operation: 'add', content: original } as Readonly<{ type: string; operation: string }>,
-    [replacementId]: { type: 'script', operation: 'replace', target, patch } as Readonly<{ type: string; operation: string }>,
-    other: { type: 'worldbook', operation: 'replace', target, patch } as Readonly<{ type: string; operation: string }>,
-  };
-  return { contentVersion: 4, dependencies, entries };
+function content(patch: readonly WorkshopEntryPatchOperation[]): ScriptReviewReplacementContent {
+  return { entries: {
+    [addedId]: { type: 'script', operation: 'add' },
+    [replacementId]: { type: 'script', operation: 'replace', target, patch: [...patch] },
+    other: { type: 'worldbook', operation: 'replace', target, patch: [...patch] },
+  } };
 }
 
 const originals = () => createSubmissionOriginals([
@@ -47,10 +43,6 @@ function read(entries: ScriptReviewReplacementContent, reader: ScriptReviewRepla
 }
 
 describe('Script Review replacement sources', () => {
-  it('lists only script replacements', () => {
-    expect(scriptReviewReplacementEntryIds(content([]))).toEqual([replacementId]);
-  });
-
   it('reviews a script replacement as its patched target, never as the bare patch', async () => {
     const reader = originals();
     const result = await read(content([{ op: 'replace', path: '/content', value: 'fetch(secret);' }]), reader);
@@ -98,7 +90,7 @@ describe('Script Review replacement sources', () => {
     ['a missing location', [{ op: 'replace', path: '/missing/field', value: 1 }]],
     ['an identity change', [{ op: 'replace', path: '/name', value: 'Renamed' }]],
     ['an invalid result', [{ op: 'replace', path: '/content', value: 42 }]],
-  ])('fails closed when the patch does not apply: %s', async (_case, patch) => {
+  ] as const)('fails closed when the patch does not apply: %s', async (_case, patch) => {
     await expect(read(content(patch))).resolves.toMatchObject({ ok: false, code: 'replacement_patch_invalid' });
   });
 

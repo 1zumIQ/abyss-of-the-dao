@@ -6,19 +6,18 @@ import { HelpHint } from '@daoyuan/ui/help-hint';
 import { SettingsToggleRow } from '@daoyuan/ui/settings-toggle-row';
 import { Input } from '@daoyuan/ui/input';
 import { IMAGE_NAME_MAX_LENGTH } from '@daoyuan/content/images/limits';
-import { withDerivedEntryFields } from '@daoyuan/editor/domain/entry-mutations';
 
 import { EntryImagesEditor } from '@daoyuan/editor/authoring/ui/editor/entries/EntryImagesEditor';
 import { WorldbookFields } from './EntryFields';
 import { messages } from '../messages';
-import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/kinds';
-import type { EditorEntryFormProps } from './behavior';
+import type { EditorEntryFormProps, EditorFormEntry } from './behavior';
 
 /** Worldbook and character entries share the entity form: name, images and Worldbook fields. */
-export function EntityFields({
+export function EntityFields<Entry extends EditorFormEntry>({
   entry,
   character,
   update,
+  onNameBlur,
   editable,
   idPrefix,
   entryId,
@@ -28,7 +27,7 @@ export function EntityFields({
   flush,
   worldbookFieldsRef,
   identityLocked = false,
-}: EditorEntryFormProps<WorkshopEntityEntryKind> & Readonly<{ character: boolean }>) {
+}: EditorEntryFormProps<Entry> & Readonly<{ character: boolean }>) {
   const translateCopy = useTranslations(messages);
   return (
     <div className="c-entries-entity">
@@ -47,11 +46,7 @@ export function EntityFields({
           value={entry.content.displayName}
           {...codePointLimit(IMAGE_NAME_MAX_LENGTH)}
           disabled={!editable || identityLocked}
-          onBlur={() => {
-            if (!editable || identityLocked) return;
-            const next = withDerivedEntryFields(entry);
-            if (next !== entry) update(next);
-          }}
+          onBlur={editable && !identityLocked ? onNameBlur : undefined}
           onChange={(event) => update({ ...entry, content: { ...entry.content, displayName: event.currentTarget.value } })}
         />
       </Field>

@@ -12,23 +12,28 @@ export const workshopDraftLocatorSchema = z.strictObject({ draftId: workshopDraf
 export type WorkshopDraftLocator = z.infer<typeof workshopDraftLocatorSchema>;
 
 /** The entry a `/drafts/[draftId]/entries/[entryId]` route addresses. */
-export const workshopDraftEntryLocatorSchema = z.strictObject({
-  draftId: workshopDraftIdSchema,
+export const workshopDraftEntryLocatorSchema = workshopDraftLocatorSchema.extend({
   entryId: entryIdSchema,
 });
 
 /** The style a `/drafts/[draftId]/styles/[styleName]` route addresses, as its package path. */
-export const workshopDraftStyleLocatorSchema = z.strictObject({
-  draftId: workshopDraftIdSchema,
+export const workshopDraftStyleLocatorSchema = workshopDraftLocatorSchema.extend({
   styleName: z.string().regex(/^[a-z][a-z0-9_-]*\.css$/u),
 }).transform(({ draftId, styleName }) => ({
   draftId,
   path: draftStylePathSchemaV1.parse(`assets/${styleName}`),
 }));
 
-export const savedAuthoringDraftSchemaV1 = z.object({
-  draftId: workshopDraftIdSchema,
+export const draftRevisionShape = {
+  ...workshopDraftLocatorSchema.shape,
   revision: z.number().int().nonnegative().safe(),
+} as const;
+
+export const draftMutationBodySchemaV1 = z.object({ expectedRevision: draftRevisionShape.revision });
+export const draftMutationAddressSchemaV1 = draftMutationBodySchemaV1.extend(workshopDraftLocatorSchema.shape);
+
+export const savedAuthoringDraftSchemaV1 = z.object({
+  ...draftRevisionShape,
   changed: z.boolean(),
   payloadBytes: z.number().int().nonnegative().safe(),
 });

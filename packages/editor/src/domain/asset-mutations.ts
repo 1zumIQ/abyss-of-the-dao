@@ -1,6 +1,6 @@
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
+import type { z } from 'zod';
 
 import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import { assetIdSchema, assetPathSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
@@ -11,20 +11,14 @@ import {
   WorkshopAuthoringCommandSchemaVersion,
   WorkshopAuthoringError,
   savedAuthoringDraftSchemaV1,
-  workshopDraftIdSchema,
+  draftMutationBodySchemaV1,
+  draftMutationAddressSchemaV1,
+  workshopDraftLocatorSchema,
 } from './contracts';
 import { mapWorkshopEntryPatchImages } from '@daoyuan/domain/entry-content';
 import { isAddedEntityEntry } from './entry-operations';
 
-const draftAssetMutationBodySchemaV1 = z.object({
-  expectedRevision: z.number().int().nonnegative().safe(),
-});
-const draftAssetMutationAddressSchemaV1 = draftAssetMutationBodySchemaV1.extend({
-  draftId: workshopDraftIdSchema,
-  assetId: assetIdSchema,
-});
-
-const renameDraftAssetBodyDataSchemaV1 = draftAssetMutationBodySchemaV1.extend({
+const renameDraftAssetBodyDataSchemaV1 = draftMutationBodySchemaV1.extend({
   path: assetPathSchemaV1,
 });
 
@@ -36,22 +30,22 @@ export const renameDraftAssetBodySchemaV1 = createEnvelopeSchema(
 export const renameDraftAssetCommandSchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
   renameDraftAssetBodyDataSchemaV1.extend({
-    draftId: workshopDraftIdSchema,
+    ...workshopDraftLocatorSchema.shape,
     assetId: assetIdSchema,
   }),
 );
 
 export const deleteDraftAssetBodySchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
-  draftAssetMutationBodySchemaV1,
+  draftMutationBodySchemaV1,
 );
 
 export const deleteDraftAssetCommandSchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
-  draftAssetMutationAddressSchemaV1,
+  draftMutationAddressSchemaV1.extend({ assetId: assetIdSchema }),
 );
 
-const deleteDraftCoverBodyDataSchemaV1 = draftAssetMutationBodySchemaV1.extend({
+const deleteDraftCoverBodyDataSchemaV1 = draftMutationBodySchemaV1.extend({
   assetId: assetIdSchema,
 });
 
@@ -62,7 +56,7 @@ export const deleteDraftCoverBodySchemaV1 = createEnvelopeSchema(
 
 export const deleteDraftCoverCommandSchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
-  deleteDraftCoverBodyDataSchemaV1.extend({ draftId: workshopDraftIdSchema }),
+  deleteDraftCoverBodyDataSchemaV1.extend(workshopDraftLocatorSchema.shape),
 );
 
 export const renamedDraftAssetSchemaV1 = savedAuthoringDraftSchemaV1.extend({

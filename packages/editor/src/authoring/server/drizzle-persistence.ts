@@ -265,7 +265,7 @@ export const persistNextVersionDraft = Effect.fn('editor.persist-next-version-dr
       packageRecordId: record.packageRecordId,
       packageId: lockedPackage.packageId,
       packageType: lockedPackage.packageType,
-      releaseId: release.releaseId,
+      baseReleaseId: release.releaseId,
     });
     if (!projectedDraft) return failure('PACKAGE_RELEASE_DATA_INVALID');
     try {

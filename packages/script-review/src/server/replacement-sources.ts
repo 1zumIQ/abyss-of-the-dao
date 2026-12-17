@@ -1,13 +1,9 @@
 import 'server-only';
 
 import { evaluateSubmissionReplacement } from '@daoyuan/domain/submission/content';
-import type { WorkshopEntryContentVersion } from '@daoyuan/domain/entry-content';
-import { isWorkshopReplacementEntry, workshopScriptEntryIds } from '@daoyuan/domain/entry-content/facts';
-import {
-  workshopEntryPatchTargetKey,
-  type WorkshopEntryPatchOperation,
-  type WorkshopEntryPatchTarget,
-} from '@daoyuan/domain/entry-patch';
+import type { WorkshopEntryContent, WorkshopReleasedReplacementEntry, WorkshopEntryKind } from '@daoyuan/domain/entry-content';
+import { isWorkshopScriptEntry, workshopReplacementEntries } from '@daoyuan/domain/entry-content/facts';
+import { workshopEntryPatchTargetKey } from '@daoyuan/domain/entry-patch';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
@@ -15,26 +11,12 @@ import type {
   ScriptReviewPersistenceResult,
   ScriptReviewReplacementOriginal,
   ScriptReviewReplacementOriginalReader,
-  ScriptReviewSubjectScript,
 } from './persistence';
 
-/** A script body as Entry Content stores it; a patched replacement yields the same shape. */
-export type ScriptReviewScriptBody = Omit<ScriptReviewSubjectScript, 'entryId' | 'buttons'> & Readonly<{
-  button: ScriptReviewSubjectScript['buttons'];
-}>;
+export type ScriptReviewScriptBody = WorkshopEntryContent<'script'>;
 
-type ScriptReplacement = Readonly<{
-  type: 'script';
-  operation: 'replace';
-  target: WorkshopEntryPatchTarget;
-  patch: readonly WorkshopEntryPatchOperation[];
-}>;
-
-/** The frozen submission facts a script replacement is evaluated from. */
 export type ScriptReviewReplacementContent = Readonly<{
-  contentVersion: WorkshopEntryContentVersion;
-  entries: Readonly<Record<string, Readonly<{ type: string }>>>;
-  dependencies: Readonly<Record<string, string>>;
+  entries: Readonly<Record<string, WorkshopReleasedReplacementEntry | { type: WorkshopEntryKind; operation: 'add' }>>;
 }>;
 
 function failure<Value>(
@@ -42,12 +24,6 @@ function failure<Value>(
   cause?: unknown,
 ): ScriptReviewPersistenceResult<Value> {
   return Object.freeze({ ok: false, code, ...(cause === undefined ? {} : { cause }) });
-}
-
-/** The script entries of the content that patch an existing script, by entry ID. */
-export function scriptReviewReplacementEntryIds(content: Pick<ScriptReviewReplacementContent, 'entries'>): readonly string[] {
-  return workshopScriptEntryIds(content.entries as Parameters<typeof workshopScriptEntryIds>[0])
-    .filter((entryId) => isWorkshopReplacementEntry(content.entries[entryId]!));
 }
 
 /**
@@ -63,16 +39,16 @@ export const readScriptReviewReplacementBodies = Effect.fn('script-review.read-r
   content: ScriptReviewReplacementContent,
   readOriginal: ScriptReviewReplacementOriginalReader | undefined,
 ): Effect.fn.Return<ScriptReviewPersistenceResult<Readonly<Record<string, ScriptReviewScriptBody>>>, unknown> {
-  const entryIds = scriptReviewReplacementEntryIds(content);
-  if (entryIds.length === 0) return Object.freeze({ ok: true, value: Object.freeze({}) });
+  const targets = workshopReplacementEntries(content.entries).flatMap(([entryId, entry]) =>
+    isWorkshopScriptEntry(entry) ? [[entryId, entry] as const] : []);
+  if (targets.length === 0) return Object.freeze({ ok: true, value: Object.freeze({}) });
   if (readOriginal === undefined) {
     return failure('replacement_original_unavailable', new Error('Script Review cannot read replacement originals'));
   }
   // Each declaration runs independently against the same frozen target.
   const originals = new Map<string, Extract<ScriptReviewReplacementOriginal, { status: 'available' }>>();
   const bodies: Record<string, ScriptReviewScriptBody> = {};
-  for (const entryId of entryIds) {
-    const entry = content.entries[entryId] as ScriptReplacement;
+  for (const [entryId, entry] of targets) {
     const key = workshopEntryPatchTargetKey(entry.target);
     const original = originals.get(key) ?? (yield* portStep(() => readOriginal({ submissionId, target: entry.target })).pipe(
       Effect.catchDefect(Effect.fail),
@@ -88,7 +64,7 @@ export const readScriptReviewReplacementBodies = Effect.fn('script-review.read-r
     if (!result) return failure('replacement_original_unavailable');
     const evaluated = result.evaluation;
     if (!evaluated.ok) return failure('replacement_patch_invalid', evaluated.failure);
-    bodies[entryId] = evaluated.content as unknown as ScriptReviewScriptBody;
+    bodies[entryId] = evaluated.content;
   }
   return Object.freeze({ ok: true, value: Object.freeze(bodies) });
 });

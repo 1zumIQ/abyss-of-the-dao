@@ -10,6 +10,7 @@ import { useState } from 'react';
 
 import type {
   ReviewDiffMetadataTransportV1,
+  ReviewSubmissionDiffTransport,
 } from '@daoyuan/review/domain';
 import {
   shouldWithdrawWorkshopData,
@@ -31,7 +32,7 @@ import { useReviewSubmissionDiff } from './hooks';
 
 function metadataMatches(
   metadata: ReviewDiffMetadataTransportV1,
-  diff: Parameters<typeof ReviewDiffCompact>[0]['diff'],
+  diff: ReviewSubmissionDiffTransport,
 ): boolean {
   return metadata.isInitialRelease === diff.isInitialRelease
     && metadata.currentPackage.id === diff.currentPackage.id

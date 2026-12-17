@@ -17,6 +17,7 @@ import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution/contract
 import {
   PUBLICATION_BUILD_PROFILE_V3,
   PUBLICATION_BUILD_PROFILE_V4,
+  type PublicationPlanSelection,
 } from '@daoyuan/publication/domain/build-plan';
 import {
   type CommittedPublicationWorkflowStarter,
@@ -71,7 +72,6 @@ import {
 } from './canonical';
 import {
   createWorkshopApprovalPublicationPlanFactory,
-  type WorkshopApprovalPublicationPlanSelection,
 } from './approval-publication';
 import {
   createDrizzleWorkshopReviewDecisionStep,
@@ -1122,7 +1122,7 @@ describe('Drizzle Workshop review persistence', () => {
 
   it('reads the publication plan selection only for an approval that freezes a plan', async () => {
     const unavailable = new Error('Publication signing configuration is unavailable');
-    const readPublicationPlanSelection = vi.fn((): WorkshopApprovalPublicationPlanSelection => {
+    const readPublicationPlanSelection = vi.fn((): PublicationPlanSelection => {
       throw unavailable;
     });
     const step = createDrizzleWorkshopReviewDecisionStep({
