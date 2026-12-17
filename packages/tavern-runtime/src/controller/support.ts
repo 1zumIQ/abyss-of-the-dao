@@ -1,3 +1,4 @@
+import { workshopEntryKey } from '@daoyuan/content/workshop-identity';
 import { digestSha256 } from '@daoyuan/crypto/sha256';
 import type {
   WorkshopTavernApplyPlan,
@@ -311,24 +312,19 @@ export function entryKey(
   packageId: string,
   entryId: string,
 ): string {
-  return `${packageId}\u0000${entryId}`;
+  return workshopEntryKey({ packageId, entryId });
 }
-
-/** One prepared replacement target as the plan hash covers it. */
-type PreparedReplacementHashInput = Readonly<{
-  target: Readonly<{ packageId: string; entryId: string }>;
-  kind: string;
-  declarations: readonly unknown[];
-  contentSha256: string;
-  /** Whether the apply writes the target's content. */
-  written: boolean;
-}>;
 
 function applyHashPayload(
   plan: WorkshopTavernApplyPlan,
   target: MaterializedApplyTarget,
-  replacements: readonly PreparedReplacementHashInput[],
+  writtenCoreKeys: ReadonlySet<string>,
 ) {
+  const replacements = plan.target.replacements.map(({ target, kind, declarations, contentSha256 }) => ({
+    target, kind, declarations, contentSha256,
+    // Package-owned writes are covered by the materialized entries.
+    written: writtenCoreKeys.has(workshopEntryKey(target)),
+  }));
   return {
     plan,
     target: {
@@ -346,11 +342,11 @@ function applyHashPayload(
 export function applyHash(
   plan: WorkshopTavernApplyPlan,
   target: MaterializedApplyTarget,
-  replacements: readonly PreparedReplacementHashInput[] = [],
+  writtenCoreKeys: ReadonlySet<string>,
 ): Effect.Effect<string, unknown> {
   return domainHash(
     SOURCE_TARGET_APPLY_HASH_DOMAIN,
-    applyHashPayload(plan, target, replacements),
+    applyHashPayload(plan, target, writtenCoreKeys),
   );
 }
 

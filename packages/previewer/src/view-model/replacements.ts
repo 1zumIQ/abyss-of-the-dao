@@ -1,15 +1,15 @@
 import { DAOYUAN_CORE_ID } from '@daoyuan/domain/card-manifest';
 
 import {
-  localPreviewReplacementTargetKey,
+  workshopEntryPatchFailurePointer,
   type LocalPreviewReplacementAnalysis,
-  type LocalPreviewReplacementField,
+  type WorkshopEntryMergedChange,
   type LocalPreviewReplacementObservation,
   type LocalPreviewReplacementPreview,
   type LocalPreviewReplacementTargetStatus,
   type LocalPreviewReplacementTarget,
 } from '@daoyuan/previewer/domain/replacements';
-import type { LocalPreviewVerdictDiagnosticCode } from '@daoyuan/previewer/domain/verdict';
+import { replacementDiagnosticCode, type LocalPreviewVerdictDiagnosticCode } from '@daoyuan/previewer/domain/verdict';
 
 import { localPreviewViewModelProfileV1 } from './profile';
 import {
@@ -27,12 +27,6 @@ export type LocalPreviewReplacementDeclarationViewModel = Readonly<{
   /** The patch's own entry ID: it identifies the declaration, never a physical entry. */
   entryId: string;
   label: LocalPreviewViewModelNodeLabelV1;
-}>;
-
-/** A JSON Pointer of the target and the declarations whose results changed it. */
-export type LocalPreviewReplacementPointerViewModel = Readonly<{
-  pointer: string;
-  contributors: readonly Readonly<{ packageId: string; version: string; entryId: string }>[];
 }>;
 
 /**
@@ -58,8 +52,8 @@ export type LocalPreviewReplacementTargetViewModel = Readonly<{
   change: 'added' | 'changed' | 'preserved' | 'removed';
   /** Proposed providers in merge order (resolver load order, then binary entry ID); installed ones when removed. */
   declarations: readonly LocalPreviewReplacementDeclarationViewModel[];
-  changes: readonly LocalPreviewReplacementPointerViewModel[];
-  conflicts: readonly LocalPreviewReplacementPointerViewModel[];
+  changes: readonly WorkshopEntryMergedChange[];
+  conflicts: readonly WorkshopEntryMergedChange[];
   /** Declarations whose own patch cannot apply to the original, with the failing pointer when one is known. */
   invalidPatches: readonly Readonly<{
     packageId: string;
@@ -83,16 +77,6 @@ export type LocalPreviewReplacementTargetViewModel = Readonly<{
 /** Pointers each target lists before the rest are only counted. */
 export const LOCAL_PREVIEW_REPLACEMENT_POINTER_LIMIT_V1 = 16;
 
-const statusCodes = {
-  'original-unavailable': 'REPLACEMENT_ORIGINAL_UNAVAILABLE',
-  'invalid-patch': 'REPLACEMENT_PATCH_INVALID',
-  conflict: 'REPLACEMENT_CONFLICT',
-  'invalid-result': 'REPLACEMENT_RESULT_INVALID',
-} as const satisfies Readonly<Record<
-  Exclude<LocalPreviewReplacementTargetStatus, 'merged'>,
-  LocalPreviewVerdictDiagnosticCode
->>;
-
 function addCode(
   codes: Map<string, Set<LocalPreviewVerdictDiagnosticCode>>,
   ownerId: string,
@@ -113,16 +97,17 @@ export function localPreviewReplacementNodeCodes(
   const codes = new Map<string, Set<LocalPreviewVerdictDiagnosticCode>>();
   for (const target of analysis?.targets ?? []) {
     if (target.status === 'merged') continue;
-    const code = statusCodes[target.status];
+    const code = replacementDiagnosticCode[target.status];
     addCode(codes, target.target.packageId, code);
     for (const { packageId } of target.declarations) addCode(codes, packageId, code);
   }
   for (const issue of analysis?.issues ?? []) {
+    const code = replacementDiagnosticCode[issue.kind];
     if (issue.kind === 'target') {
-      addCode(codes, issue.declaration.packageId, 'REPLACEMENT_TARGET_INVALID');
-      if (issue.ownerVersion !== null) addCode(codes, issue.target.packageId, 'REPLACEMENT_TARGET_INVALID');
+      addCode(codes, issue.declaration.packageId, code);
+      if (issue.ownerVersion !== null) addCode(codes, issue.target.packageId, code);
     } else {
-      addCode(codes, DAOYUAN_CORE_ID, 'CHARACTER_POOL_SLOT_INVALID');
+      addCode(codes, DAOYUAN_CORE_ID, code);
     }
   }
   return new Map([...codes].map(([ownerId, ownerCodes]) => (
@@ -138,9 +123,7 @@ function sameDeclarations(left: LocalPreviewReplacementTarget, right: LocalPrevi
         && declaration.version === other.version
         && declaration.entryId === other.entryId;
     })
-    && left.ownerVersion === right.ownerVersion
-    && left.status === right.status
-    && JSON.stringify(left.expected) === JSON.stringify(right.expected);
+    && left.ownerVersion === right.ownerVersion;
 }
 
 type PointerBudget = { remaining: number; omitted: number };
@@ -152,22 +135,6 @@ function boundedPointers<Value>(values: readonly Value[], budget: PointerBudget)
   return Object.freeze(listed);
 }
 
-function pointerViewModels(
-  fields: readonly LocalPreviewReplacementField[],
-): readonly LocalPreviewReplacementPointerViewModel[] {
-  return fields.map(({ pointer, contributors }) => Object.freeze({
-    pointer,
-    contributors: Object.freeze(contributors.map(({ packageId, version, entryId }) => (
-      Object.freeze({ packageId, version, entryId })
-    ))),
-  }));
-}
-
-function failurePointer(failure: LocalPreviewReplacementTarget['failures'][number]['failure']): string | null {
-  if (failure.reason === 'operation-failed') return failure.pointer;
-  return failure.issues[0]?.pointer ?? null;
-}
-
 /**
  * Every target of the proposed configuration, and every installed target that
  * loses its last provider while its owner stays, in target order. A target
@@ -176,24 +143,17 @@ function failurePointer(failure: LocalPreviewReplacementTarget['failures'][numbe
 export function createLocalPreviewReplacementTargetsViewModel(input: Readonly<{
   replacements: LocalPreviewReplacementPreview | null;
   readOnly: boolean;
-  /** Owner IDs that stay in the proposed configuration. */
-  proposedOwnerIds: ReadonlySet<string>;
+  /** An upgraded owner can drop the entry even when the package stays. */
+  hasProposedEntry(target: LocalPreviewReplacementTarget['target']): boolean;
   labelOf(ownerId: string, version: string | null): LocalPreviewViewModelNodeLabelV1;
 }>): readonly LocalPreviewReplacementTargetViewModel[] {
   const preview = input.replacements;
   if (preview === null) return Object.freeze([]);
-  const actual = new Map((preview.actual?.targets ?? []).map((target) => (
-    [localPreviewReplacementTargetKey(target.target), target] as const
-  )));
-  const proposed = new Map((preview.proposed?.targets ?? []).map((target) => (
-    [localPreviewReplacementTargetKey(target.target), target] as const
-  )));
-  const keys = [...new Set([...proposed.keys(), ...actual.keys()])].sort(compareViewModelText);
+  const keys = [...preview.comparisons.keys()].sort(compareViewModelText);
   const items = keys.flatMap((key): LocalPreviewReplacementTargetViewModel[] => {
-    const after = proposed.get(key);
-    const before = actual.get(key);
+    const { before, after, contentChanged } = preview.comparisons.get(key)!;
     const shown = after ?? before!;
-    if (after === undefined && !input.proposedOwnerIds.has(shown.target.packageId)) return [];
+    if (after === undefined && !input.hasProposedEntry(shown.target)) return [];
     const budget: PointerBudget = { remaining: LOCAL_PREVIEW_REPLACEMENT_POINTER_LIMIT_V1, omitted: 0 };
     const observation = after === undefined ? null : preview.observed.get(key) ?? null;
     const restorePending = after !== undefined && preview.restores.has(key);
@@ -207,7 +167,7 @@ export function createLocalPreviewReplacementTargetsViewModel(input: Readonly<{
       status: after === undefined ? 'original' : after.status,
       change: after === undefined
         ? 'removed'
-        : before === undefined ? 'added' : sameDeclarations(before, after) ? 'preserved' : 'changed',
+        : before === undefined ? 'added' : contentChanged || !sameDeclarations(before, after) ? 'changed' : 'preserved',
       declarations: Object.freeze(shown.declarations.map(({ packageId, version, entryId }) => Object.freeze({
         packageId,
         nodeId: localPreviewViewModelNodeId('package', packageId),
@@ -215,18 +175,14 @@ export function createLocalPreviewReplacementTargetsViewModel(input: Readonly<{
         entryId,
         label: input.labelOf(packageId, version),
       }))),
-      changes: after === undefined ? Object.freeze([]) : boundedPointers(pointerViewModels(after.changes), budget),
-      conflicts: after === undefined ? Object.freeze([]) : boundedPointers(pointerViewModels(after.conflicts), budget),
-      invalidPatches: after === undefined ? Object.freeze([]) : boundedPointers(after.failures.map(({ declaration, failure }) => (
-        Object.freeze({
-          packageId: declaration.packageId,
-          version: declaration.version,
-          entryId: declaration.entryId,
-          reason: failure.reason,
-          pointer: failurePointer(failure),
-        })
-      )), budget),
-      invalidPointers: after === undefined ? Object.freeze([]) : boundedPointers(after.invalidPointers, budget),
+      changes: after?.status === 'merged' ? boundedPointers(after.changes, budget) : [],
+      conflicts: after?.status === 'conflict' ? boundedPointers(after.conflicts, budget) : [],
+      invalidPatches: after?.status === 'invalid-patch'
+        ? boundedPointers(after.failures, budget).map(({ declaration, failure }) => ({
+            ...declaration, reason: failure.reason, pointer: workshopEntryPatchFailurePointer(failure),
+          }))
+        : [],
+      invalidPointers: after?.status === 'invalid-result' ? boundedPointers(after.invalidPointers, budget) : [],
       omittedPointerCount: budget.omitted,
       observation,
       restorePending,

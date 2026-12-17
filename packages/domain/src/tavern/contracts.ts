@@ -2091,7 +2091,7 @@ function addSourceTargetApplyPlanIssues(
   for (const state of [plan.source, plan.target]) {
     for (const pkg of state.packages) {
       for (const entry of pkg.entries) {
-        logicalEntryKeys.add(`${pkg.release.packageId}\u0000${entry.entryId}`);
+        logicalEntryKeys.add(workshopEntryKey({ packageId: pkg.release.packageId, entryId: entry.entryId }));
       }
     }
     for (const entry of state.cardRegexes) {
@@ -2375,7 +2375,7 @@ export const workshopTavernApplyPlanSchemaV3 = z.strictObject({
   for (const state of [plan.source, plan.target]) {
     for (const pkg of state.packages) {
       for (const entry of pkg.entries) {
-        logicalEntryKeys.add(`${pkg.release.packageId}\u0000${entry.entryId}`);
+        logicalEntryKeys.add(workshopEntryKey({ packageId: pkg.release.packageId, entryId: entry.entryId }));
       }
     }
     for (const entry of state.cardRegexes) logicalEntryKeys.add(`card-regex\u0000${entry.sourceId}`);

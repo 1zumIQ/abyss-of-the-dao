@@ -6,7 +6,7 @@ import {
 import { isDerivedWorkshopPackageIdentity } from '@daoyuan/content/workshop-identity';
 import { isDymodArchiveEntryDocumentPath, isDymodArchivePayloadPath } from '@daoyuan/domain/dymod/archive-profile';
 import { isNormalizedImageBlobId } from '@daoyuan/domain/normalized-image';
-import { normalizeWorkshopEntryOrdering } from '@daoyuan/domain/entry-content';
+import { isExactWorkshopOrder, normalizeWorkshopEntryOrdering, replacementOwnerIssue } from '@daoyuan/domain/entry-content';
 import {
   isWorkshopReplacementEntry,
   WORKSHOP_ENTRY_ORDERING_KEYS,
@@ -112,12 +112,6 @@ function locatorFromPath(path: readonly (string | number)[]): ValidationLocatorV
 
 function hasDuplicates(values: readonly string[]): boolean {
   return new Set(values).size !== values.length;
-}
-
-function sameMembers(actual: readonly string[], expected: readonly string[]): boolean {
-  if (actual.length !== expected.length || hasDuplicates(actual)) return false;
-  const expectedSet = new Set(expected);
-  return actual.every((value) => expectedSet.has(value));
 }
 
 function entryIdFromPath(path: string): string | undefined {
@@ -295,13 +289,14 @@ function validateRelationships<Document>(
         continue;
       }
       const owner = replacement.document.target.packageId;
-      if (owner === payload.package.id) {
+      const issue = replacementOwnerIssue(payload.package.id, owner, Object.hasOwn(payload.dependencies, owner));
+      if (issue === 'self-target') {
         addIssue(
           'replacement_self_target',
           ['entries', entryId, 'target', 'packageId'],
           'A replacement cannot target an entry of its own package',
         );
-      } else if (!Object.hasOwn(payload.dependencies, owner)) {
+      } else if (issue === 'dependency-missing') {
         addIssue(
           'replacement_owner_dependency_missing',
           ['entries', entryId, 'target', 'packageId'],
@@ -364,7 +359,7 @@ function validateRelationships<Document>(
 
   const ordering = normalizeWorkshopEntryOrdering(payload.ordering);
   for (const [key, entryIds] of entryIdsByOrdering) {
-    if (!sameMembers(ordering[key], entryIds)) {
+    if (!isExactWorkshopOrder(ordering[key], entryIds)) {
       addIssue(
         'ordering_invalid',
         ['payload', 'ordering', key],
@@ -390,7 +385,7 @@ function validateRelationships<Document>(
   const indexedEntryPaths = Object.values(payload.entries).map((entry) => entry.path);
   // Manifest v1/v2 schemas never admit `scripts/` paths; v3 adds them.
   const archivedEntryPaths = filePaths.filter(isDymodArchiveEntryDocumentPath);
-  if (!sameMembers(archivedEntryPaths, indexedEntryPaths)) {
+  if (!isExactWorkshopOrder(archivedEntryPaths, indexedEntryPaths)) {
     addIssue(
       'file_inventory_invalid',
       ['payload', 'files'],
@@ -398,7 +393,7 @@ function validateRelationships<Document>(
     );
   }
   const stylePaths = filePaths.filter((path) => path.endsWith('.css'));
-  if (!sameMembers(payload.ordering.styleOrder, stylePaths)) {
+  if (!isExactWorkshopOrder(payload.ordering.styleOrder, stylePaths)) {
     addIssue(
       'ordering_invalid',
       ['payload', 'ordering', 'styleOrder'],

@@ -5,7 +5,7 @@ import {
   listReviewDecisionsQuerySchemaV1,
   listReviewQueueQuerySchemaV1,
   reviewSubmissionEntryRawTransportSchemaV3,
-  reviewSubmissionSectionQuerySchemaV2,
+  reviewSubmissionSectionTransportSchemaV3,
   WorkshopReviewError,
   type ListReviewDecisionsQueryV1,
   type ListReviewQueueQueryV1,
@@ -316,9 +316,8 @@ export function createWorkshopReviewReadOperations<Transaction>(
     },
 
     // A section reads and verifies only the source it serves.
-    getSubmissionSection(actor, transaction, submissionId, rawQuery) {
+    getSubmissionSection(actor, transaction, submissionId, query) {
       return runPromise(Effect.gen(function* () {
-        const query = reviewSubmissionSectionQuerySchemaV2.parse(rawQuery);
         if (isReviewContentSectionQuery(query)) {
           return projectReviewContentSectionTransport(
             (yield* readVisibleContent(actor, transaction, submissionId)).contentEnvelope,
@@ -341,7 +340,7 @@ export function createWorkshopReviewReadOperations<Transaction>(
             )))),
             query.offset,
           );
-      }));
+      }).pipe(Effect.map(section => reviewSubmissionSectionTransportSchemaV3.parse(section))));
     },
 
     getSubmissionReadme(actor, transaction, submissionId) {

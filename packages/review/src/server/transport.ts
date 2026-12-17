@@ -14,8 +14,7 @@ import {
   isWorkshopReplacementEntry,
   workshopEntryDefaultEnabled,
   workshopEntryLabel,
-  workshopReleaseInventoryEntryIds,
-  workshopReplacementEntries,
+  workshopReviewEntryIds,
 } from '@daoyuan/domain/entry-content/facts';
 import {
   projectReviewDiffDataTransport,
@@ -35,8 +34,6 @@ import {
   reviewSubmissionDetailTransportSchemaV4,
   reviewResolutionSummaryTransportSchemaV1,
   reviewSubmissionMutationTokenSchemaV1,
-  reviewSubmissionSectionQuerySchemaV2,
-  reviewSubmissionSectionTransportSchemaV3,
   WORKSHOP_REVIEW_LOCATOR_OPTION_MAX_ITEMS,
   WORKSHOP_REVIEW_SOURCE_PREVIEW_MAX_BYTES,
   WORKSHOP_REVIEW_SECTION_PAGE_SIZE,
@@ -328,22 +325,10 @@ export function projectReviewResolutionSummaryTransport(
 
 const EN_COLLATOR = new Intl.Collator('en');
 
-/**
- * Every entry in the order Review lists them: additions in their signed
- * inventory order, then in-place replacements, which have no ordering slot,
- * by binary entry ID.
- */
-function reviewEntryIds(content: Pick<StoredSubmissionContentData, 'entries' | 'ordering'>): readonly string[] {
-  return [
-    ...workshopReleaseInventoryEntryIds(content.ordering),
-    ...workshopReplacementEntries(content.entries).map(([entryId]) => entryId),
-  ];
-}
-
 function locatorOptions(detail: Pick<ReviewSubmissionDetailReadModelV2, 'content'>) {
   const content = detail.content.data;
   const limit = WORKSHOP_REVIEW_LOCATOR_OPTION_MAX_ITEMS;
-  const orderedEntryIds = reviewEntryIds(content);
+  const orderedEntryIds = workshopReviewEntryIds(content);
   const assets = Object.entries(content.assets)
     .sort(([left], [right]) => EN_COLLATOR.compare(left, right));
   const dependencies = Object.entries(content.dependencies)
@@ -498,29 +483,25 @@ export function projectReviewContentSectionTransport(
   query: ReviewContentSectionQuery,
 ): ReviewSubmissionSectionTransport {
   const content = contentEnvelope.data;
-  let projected: unknown;
 
   switch (query.kind) {
     case 'opening-presets':
-      projected = { kind: query.kind, ...paginate(content.ordering.openingPresetOrder.map((entryId, position) => ({
+      return { kind: query.kind, ...paginate(content.ordering.openingPresetOrder.map((entryId, position) => ({
         entryId, displayName: content.openingPresets[entryId]!.displayName,
         scope: content.openingPresets[entryId]!.scope, position,
       })), query.offset) };
-      break;
     case 'opening-preset': {
       const preset = content.openingPresets[query.entryId];
       if (!preset) throw new WorkshopReviewError('SUBMISSION_NOT_FOUND', 'Review opening preset not found');
-      projected = { kind: query.kind, entryId: query.entryId, preset };
-      break;
+      return { kind: query.kind, entryId: query.entryId, preset };
     }
     case 'package':
-      projected = {
+      return {
         kind: query.kind,
         package: content.package,
         summary: content.summary,
         tags: content.tags,
       };
-      break;
     case 'relations': {
       const items = [
         ...Object.entries(content.dependencies).map(([targetId, range]) => ({
@@ -533,11 +514,10 @@ export function projectReviewContentSectionTransport(
         EN_COLLATOR.compare(left.relation, right.relation)
         || EN_COLLATOR.compare(left.targetId, right.targetId)
       ));
-      projected = { kind: query.kind, ...paginate(items, query.offset) };
-      break;
+      return { kind: query.kind, ...paginate(items, query.offset) };
     }
     case 'entries': {
-      const ids = reviewEntryIds(content);
+      const ids = workshopReviewEntryIds(content);
       const items = ids.flatMap((entryId, position): ReviewEntrySummaryTransport[] => {
         const entry = content.entries[entryId];
         if (!entry) return [];
@@ -566,19 +546,18 @@ export function projectReviewContentSectionTransport(
           recursionWarning: !(excludeRecursion && preventRecursion),
         }];
       });
-      projected = {
+      return {
         kind: query.kind,
         contentVersion: content.contentVersion,
         ...paginate(items, query.offset),
       };
-      break;
     }
     case 'entry': {
       const entry = content.entries[query.entryId];
       if (!entry) {
         throw new WorkshopReviewError('SUBMISSION_NOT_FOUND', 'Review entry not found');
       }
-      projected = {
+      return {
         kind: query.kind,
         contentVersion: content.contentVersion,
         entryId: query.entryId,
@@ -593,38 +572,32 @@ export function projectReviewContentSectionTransport(
               ...projectReviewSourcePreview(JSON.stringify(reviewEntryContent(entry))),
             }),
       };
-      break;
     }
     case 'readme':
-      projected = { kind: query.kind, ...projectReviewMarkdownPreview(content.readme) };
-      break;
+      return { kind: query.kind, ...projectReviewMarkdownPreview(content.readme) };
     case 'styles': {
       const items = content.ordering.styleOrder.map((path, position) => ({ path, position }));
-      projected = { kind: query.kind, ...paginate(items, query.offset) };
-      break;
+      return { kind: query.kind, ...paginate(items, query.offset) };
     }
     case 'style': {
       const source = content.styles[query.path];
       if (source === undefined) {
         throw new WorkshopReviewError('SUBMISSION_NOT_FOUND', 'Review style not found');
       }
-      projected = {
+      return {
         kind: query.kind,
         path: query.path,
         ...projectReviewSourcePreview(source),
       };
-      break;
     }
     case 'assets': {
       const items = Object.entries(content.assets)
         .sort(([left], [right]) => EN_COLLATOR.compare(left, right))
         .map(([assetId, asset]) => ({ assetId, asset: projectAsset(asset) }));
-      projected = { kind: query.kind, ...paginate(items, query.offset) };
-      break;
+      return { kind: query.kind, ...paginate(items, query.offset) };
     }
   }
 
-  return reviewSubmissionSectionTransportSchemaV3.parse(projected);
 }
 
 /** Projects one page of the verified validation report's findings. */
@@ -632,10 +605,10 @@ export function projectReviewValidationSectionTransport(
   validationReport: ReviewSubmissionDetailReadModelV2['validationReport'],
   offset: number,
 ): ReviewSubmissionSectionTransport {
-  return reviewSubmissionSectionTransportSchemaV3.parse({
+  return {
     kind: 'validation',
     ...paginate(validationReport.data.findings, offset),
-  });
+  };
 }
 
 /** Projects one page of a rejection's feedback; any other decision has none. */
@@ -644,10 +617,10 @@ export function projectReviewFeedbackSectionTransport(
   offset: number,
 ): ReviewSubmissionSectionTransport {
   const items = decision?.outcome === 'rejected' ? decision.feedback : [];
-  return reviewSubmissionSectionTransportSchemaV3.parse({
+  return {
     kind: 'feedback',
     ...paginate(items, offset),
-  });
+  };
 }
 
 /** Projects any section from the sources a full detail read verified. */
@@ -656,9 +629,8 @@ export function projectReviewSubmissionSectionTransport(
     ReviewSubmissionDetailReadModelV2,
     'content' | 'validationReport' | 'decision'
   >,
-  rawQuery: ReviewSubmissionSectionQueryV2,
+  query: ReviewSubmissionSectionQueryV2,
 ): ReviewSubmissionSectionTransport {
-  const query = reviewSubmissionSectionQuerySchemaV2.parse(rawQuery);
   if (isReviewContentSectionQuery(query)) {
     return projectReviewContentSectionTransport(detail.content, query);
   }

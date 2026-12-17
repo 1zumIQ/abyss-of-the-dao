@@ -1295,18 +1295,18 @@ export type TavernJsonImportedEntry = Readonly<{
  * Parses exactly one native Regex or script object with the same importer,
  * normalization and publication checks as the import preview. A resource
  * upload checks the resulting kind without parsing a second time. A collection
- * cannot be imported as a single resource, even if it contains just one entry.
+ * is allowed only for in-place editing of one entry, never for an uploaded resource.
  */
 export function parseTavernJsonImportEntry(
   text: string,
-  options: Readonly<{ scriptEditingEnabled: boolean }>,
+  options: Readonly<{ scriptEditingEnabled: boolean; allowSingleItemCollection?: boolean }>,
 ): TavernJsonImportedEntry | 'too-large' | null {
   const preview = parseTavernJsonImport(text, {
     mode: 'append',
     existingEntries: [],
     scriptEditingEnabled: options.scriptEditingEnabled,
   });
-  if (preview.format !== 'regex-single' && preview.format !== 'script-single') return null;
+  if (!options.allowSingleItemCollection && preview.format !== 'regex-single' && preview.format !== 'script-single') return null;
   if (preview.issues.some(({ code }) => code === 'entry-too-large')) return 'too-large';
   const [candidate] = preview.entries;
   if (!preview.canImport || preview.entries.length !== 1 || !candidate) {

@@ -10,8 +10,8 @@ import {
   type workshopTavernApplyUnavailableInputsV1,
 } from '@daoyuan/previewer/domain/tavern-apply-rejection';
 
-import type { LocalPreviewReplacementAnalysis } from '@daoyuan/previewer/domain/replacements';
-import type { LocalPreviewVerdictDiagnosticCode } from '@daoyuan/previewer/domain/verdict';
+import { workshopEntryPatchFailurePointer, type LocalPreviewReplacementAnalysis } from '@daoyuan/previewer/domain/replacements';
+import { replacementDiagnosticCode } from '@daoyuan/previewer/domain/verdict';
 
 import {
   localPreviewDiagnosticDetailValueMaxLengthV1,
@@ -361,15 +361,7 @@ function replacementDetail(
   });
 }
 
-type LocalPreviewReplacementCheckCodeV1 = Extract<
-  LocalPreviewVerdictDiagnosticCode,
-  | 'REPLACEMENT_TARGET_INVALID'
-  | 'REPLACEMENT_ORIGINAL_UNAVAILABLE'
-  | 'REPLACEMENT_PATCH_INVALID'
-  | 'REPLACEMENT_CONFLICT'
-  | 'REPLACEMENT_RESULT_INVALID'
-  | 'CHARACTER_POOL_SLOT_INVALID'
->;
+type LocalPreviewReplacementCheckCodeV1 = typeof replacementDiagnosticCode[keyof typeof replacementDiagnosticCode];
 
 /**
  * The evidence behind each blocking replacement check of one analysis: each
@@ -387,9 +379,9 @@ export function presentLocalPreviewReplacementDetails(
   };
   for (const issue of analysis?.issues ?? []) {
     if (issue.kind === 'target') {
-      add('REPLACEMENT_TARGET_INVALID', replacementDetail(issue.reason, issue.target, issue.ownerVersion, null, [issue.declaration]));
+      add(replacementDiagnosticCode[issue.kind], replacementDetail(issue.reason, issue.target, issue.ownerVersion, null, [issue.declaration]));
     } else {
-      add('CHARACTER_POOL_SLOT_INVALID', replacementDetail(
+      add(replacementDiagnosticCode[issue.kind], replacementDetail(
         'character-pool-slot',
         { packageId: DAOYUAN_CORE_ID, entryId: issue.entryId },
         issue.coreVersion,
@@ -403,29 +395,29 @@ export function presentLocalPreviewReplacementDetails(
       case 'merged':
         break;
       case 'original-unavailable':
-        add('REPLACEMENT_ORIGINAL_UNAVAILABLE', replacementDetail(
+        add(replacementDiagnosticCode[target.status], replacementDetail(
           'original-unavailable', target.target, target.ownerVersion, null, target.declarations,
         ));
         break;
       case 'invalid-patch':
         for (const { declaration, failure } of target.failures) {
-          add('REPLACEMENT_PATCH_INVALID', replacementDetail(
+          add(replacementDiagnosticCode[target.status], replacementDetail(
             'invalid-patch',
             target.target,
             target.ownerVersion,
-            failure.reason === 'operation-failed' ? failure.pointer : failure.issues[0]?.pointer ?? null,
+            workshopEntryPatchFailurePointer(failure),
             [declaration],
           ));
         }
         break;
       case 'conflict':
         for (const { pointer, contributors } of target.conflicts) {
-          add('REPLACEMENT_CONFLICT', replacementDetail('conflict', target.target, target.ownerVersion, pointer, contributors));
+          add(replacementDiagnosticCode[target.status], replacementDetail('conflict', target.target, target.ownerVersion, pointer, contributors));
         }
         break;
       case 'invalid-result':
         for (const pointer of target.invalidPointers.length > 0 ? target.invalidPointers : [null]) {
-          add('REPLACEMENT_RESULT_INVALID', replacementDetail(
+          add(replacementDiagnosticCode[target.status], replacementDetail(
             'invalid-result', target.target, target.ownerVersion, pointer, target.declarations,
           ));
         }

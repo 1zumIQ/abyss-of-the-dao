@@ -1,7 +1,6 @@
-import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
+import { DAOYUAN_CORE_ID } from '@daoyuan/domain/entry-patch';
 import {
   createLocalPreviewActualStateV1,
-  type LocalPreviewActualStateV1,
 } from '@daoyuan/previewer/domain/actual-state';
 import type { LocalCardManifestBindingV1 } from '@daoyuan/previewer/domain/card-manifest-binding';
 import { recognizedReleasesByPackage, type InstalledPackageRecognitionV1 } from '@daoyuan/previewer/domain/installed-package-recognition';
@@ -22,13 +21,12 @@ import {
   type HydratedReleaseDocumentClosureV1,
 } from '@daoyuan/previewer/domain/release-document-closure';
 import type {
-  LocalPreviewCoreReplacementSource,
   LocalPreviewReplacementAnalysis,
 } from '@daoyuan/previewer/domain/replacements';
 
 import type { WorkshopPreviewWorkerUndo } from './runtime-action-checkpoint';
 import {
-  workshopPreviewCoreReplacementSource,
+  type WorkshopPreviewReplacementSession,
   workshopPreviewInstalledReplacements,
 } from './runtime-replacements';
 
@@ -44,19 +42,16 @@ type WorkshopPreviewCardEvidence = Readonly<{
  * Records the release the card has installed for each package: the Ledger's
  * when the snapshot carries one, otherwise the one release recognized for it.
  */
-export function rebuildWorkshopPreviewActualReleases(
-  actualReleases: Map<string, string>,
-  evidence: WorkshopPreviewCardEvidence,
-): void {
-  actualReleases.clear();
+export function workshopPreviewActualReleases(evidence: WorkshopPreviewCardEvidence): ReadonlyMap<string, string> {
+  const actualReleases = new Map<string, string>();
   const installation = evidence.snapshot?.tavern?.installation;
   if (installation !== null && installation !== undefined) {
     for (const pkg of installation.packages) {
       actualReleases.set(pkg.packageId, pkg.version);
     }
-    return;
+    return actualReleases;
   }
-  if (!evidence.recognition) return;
+  if (!evidence.recognition) return actualReleases;
   const releasesByPackageId = recognizedReleasesByPackage(evidence.recognition);
   for (const [packageId, releases] of releasesByPackageId) {
     const release = releases.length === 1 ? releases[0] : undefined;
@@ -71,43 +66,37 @@ export function rebuildWorkshopPreviewActualReleases(
       actualReleases.set(packageId, release.version);
     }
   }
+  return actualReleases;
 }
 
 /**
  * Derives the actual state from the captured card and its evidence, and
- * reopens the package content workspaces. Returns the actual state and the
- * proposal re-based on it; the runtime commits both.
+ * reopens the package content workspaces. The proposal owns its actual baseline.
  */
 export function rebuildWorkshopPreviewActualState(
   session: WorkshopPreviewCardEvidence & Readonly<{
     binding: LocalCardManifestBindingV1 | null;
     evidenceClosure: HydratedReleaseDocumentClosureV1 | null;
-    actualState: LocalPreviewActualStateV1 | null;
     proposalState: LocalPreviewProposalStateV1 | null;
-    /** The built-in originals the card's originals document proved, when it was read. */
-    coreOriginals?: ReadonlyMap<string, WorkshopEntryPatchJson> | null;
+    core: WorkshopPreviewReplacementSession['core'];
   }>,
   target: Readonly<{
     packageContent: Map<string, LocalPreviewPackageContentStateV1>;
     undo: WorkshopPreviewWorkerUndo[];
   }>,
 ): Readonly<{
-  actualState: LocalPreviewActualStateV1 | null;
   proposalState: LocalPreviewProposalStateV1 | null;
-  /** The exact card as the owner of built-in replacement targets. */
-  core: LocalPreviewCoreReplacementSource | null;
   /** The installed configuration's replacements; null while unverified. */
   installedReplacements: LocalPreviewReplacementAnalysis | null;
 }> {
   const { snapshot, binding, recognition } = session;
   if (!snapshot || !binding || !recognition) {
     target.packageContent.clear();
-    return { actualState: null, proposalState: null, core: null, installedReplacements: null };
+    return { proposalState: null, installedReplacements: null };
   }
-  const core = workshopPreviewCoreReplacementSource(binding, snapshot, session.coreOriginals ?? null);
   const installedReplacements = workshopPreviewInstalledReplacements({
     snapshot,
-    core,
+    core: session.core,
     closure: session.evidenceClosure,
   });
   const actual = createLocalPreviewActualStateV1({
@@ -117,13 +106,12 @@ export function rebuildWorkshopPreviewActualState(
     closure: session.evidenceClosure,
     replacements: installedReplacements,
   });
-  const provisionalActual = session.actualState;
   const currentProposal = session.proposalState
     ?? createLocalPreviewProposalStateV1();
-  const proposalState = provisionalActual === null
+  const proposalState = currentProposal.actual === null
     ? selectLocalPreviewActualStateV1(currentProposal, actual)
     : hydrateLocalPreviewActualStateV1(currentProposal, actual);
-  if (provisionalActual === null) {
+  if (currentProposal.actual === null) {
     // Pre-card undo frames cannot restore a selected card safely.
     target.undo.length = 0;
   }
@@ -134,29 +122,19 @@ export function rebuildWorkshopPreviewActualState(
     evidenceClosure: session.evidenceClosure,
     installedReplacements,
   });
-  return { actualState: actual, proposalState, core, installedReplacements };
+  return { proposalState, installedReplacements };
 }
 
-/**
- * The installed expected content of each patched entry of one exact release:
- * its package body workspace compares with, and restores to, that content.
- */
-function installedExpectedContent(
-  installed: LocalPreviewReplacementAnalysis | null | undefined,
-  release: Readonly<{ packageId: string; version: string }>,
-): ReadonlyMap<string, unknown> | undefined {
-  const expected = new Map<string, unknown>();
-  for (const target of installed?.targets ?? []) {
-    if (
-      target.target.packageId === release.packageId
-      && target.ownerVersion === release.version
-      && target.status === 'merged'
-      && target.expected !== null
-    ) {
-      expected.set(target.target.entryId, target.expected);
-    }
+function installedExpectedContent(installed: LocalPreviewReplacementAnalysis | null | undefined) {
+  const byRelease = new Map<string, Map<string, unknown>>();
+  for (const item of installed?.targets ?? []) {
+    if (item.status !== 'merged' || item.target.packageId === DAOYUAN_CORE_ID) continue;
+    const key = localPreviewPackageContentKeyV1(item.target.packageId, item.ownerVersion);
+    const entries = byRelease.get(key) ?? new Map<string, unknown>();
+    entries.set(item.target.entryId, item.expected);
+    byRelease.set(key, entries);
   }
-  return expected.size === 0 ? undefined : expected;
+  return byRelease;
 }
 
 /**
@@ -175,6 +153,7 @@ export function addWorkshopPreviewPhysicalPackageContent(
   const { snapshot, recognition } = session;
   if (!snapshot || !recognition) return;
   const byPackage = recognizedReleasesByPackage(recognition);
+  let expected: ReturnType<typeof installedExpectedContent> | undefined;
   for (const release of session.evidenceClosure?.releases ?? []) {
     const key = localPreviewPackageContentKeyV1(release.packageId, release.version);
     if (packageContent.has(key)) continue;
@@ -183,7 +162,8 @@ export function addWorkshopPreviewPhysicalPackageContent(
       && candidate.status === release.availability
     ));
     if (!releaseRecognition) continue;
-    const expectedContent = installedExpectedContent(session.installedReplacements, release);
+    expected ??= installedExpectedContent(session.installedReplacements);
+    const expectedContent = expected.get(key);
     packageContent.set(key, createLocalPreviewPackageContentStateV1({
       snapshot,
       recognition: releaseRecognition,

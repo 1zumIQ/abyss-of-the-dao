@@ -6,7 +6,7 @@ import {
 } from './actual-state';
 import { LOCAL_FILE_SNAPSHOT_COVERAGE_V1 } from './local-snapshot';
 import { createLocalPreviewDiffV1 } from './diff';
-import type { LocalPreviewReplacementAnalysis } from './replacements';
+import { compareLocalPreviewReplacements, type LocalPreviewReplacementAnalysis } from './replacements';
 import {
   createLocalPreviewProposalStateV1,
   executeLocalPreviewProposalActionV1,
@@ -224,19 +224,14 @@ describe('local preview unified diff', () => {
       targets: ReadonlyArray<Readonly<{ packageId: string; entryId: string; expected: unknown; status?: string }>>,
     ): LocalPreviewReplacementAnalysis {
       return {
-        loadOrder: [],
         targets: targets.map(({ packageId, entryId, expected, status }) => ({
           target: { packageId, entryId },
           kind: 'regex',
           ownerVersion: '1.0.0',
           declarations: [],
           status: status ?? 'merged',
-          original: {},
           expected,
           changes: [],
-          conflicts: [],
-          failures: [],
-          invalidPointers: [],
         })),
         issues: [],
       } as unknown as LocalPreviewReplacementAnalysis;
@@ -244,10 +239,10 @@ describe('local preview unified diff', () => {
 
     it('marks a built-in entry whose expected content changes, keeping its switch and owner', () => {
       const state = createLocalPreviewProposalStateV1(actual());
-      const diff = createLocalPreviewDiffV1(state, {
-        actual: null,
-        proposed: analysis([{ packageId: 'daoyuan.core', entryId: CORE_ENTRY, expected: { findRegex: 'patched' } }]),
-      });
+      const diff = createLocalPreviewDiffV1(state, compareLocalPreviewReplacements(
+        null,
+        analysis([{ packageId: 'daoyuan.core', entryId: CORE_ENTRY, expected: { findRegex: 'patched' } }]),
+      ));
 
       expect(diff.nodes.find(({ kind }) => kind === 'core')).toMatchObject({
         change: 'unchanged',
@@ -262,11 +257,11 @@ describe('local preview unified diff', () => {
         { packageId: PACKAGE_ID, entryId: ENTRY_A, expected: { a: 1, b: 2 } },
         { packageId: 'daoyuan.core', entryId: CORE_ENTRY, expected: { findRegex: 'patched' } },
       ]);
-      const diff = createLocalPreviewDiffV1(state, {
-        actual: patched,
+      const diff = createLocalPreviewDiffV1(state, compareLocalPreviewReplacements(
+        patched,
         // Same content in another member order is no change; ENTRY_A is restored.
-        proposed: analysis([{ packageId: 'daoyuan.core', entryId: CORE_ENTRY, expected: { findRegex: 'patched' } }]),
-      });
+        analysis([{ packageId: 'daoyuan.core', entryId: CORE_ENTRY, expected: { findRegex: 'patched' } }]),
+      ));
 
       expect(diff.nodes.find(({ id }) => id === PACKAGE_ID)?.entries).toEqual([
         expect.objectContaining({ entryId: ENTRY_A, change: 'content-changed' }),
@@ -275,18 +270,18 @@ describe('local preview unified diff', () => {
       expect(diff.nodes.find(({ kind }) => kind === 'core')?.entries).toEqual([
         expect.objectContaining({ entryId: CORE_ENTRY, change: 'unchanged' }),
       ]);
-      expect(createLocalPreviewDiffV1(state, {
-        actual: analysis([{ packageId: PACKAGE_ID, entryId: ENTRY_A, expected: { a: 1, b: 2 } }]),
-        proposed: analysis([{ packageId: PACKAGE_ID, entryId: ENTRY_A, expected: { b: 2, a: 1 } }]),
-      }).summary.changedEntries).toBe(0);
+      expect(createLocalPreviewDiffV1(state, compareLocalPreviewReplacements(
+        analysis([{ packageId: PACKAGE_ID, entryId: ENTRY_A, expected: { a: 1, b: 2 } }]),
+        analysis([{ packageId: PACKAGE_ID, entryId: ENTRY_A, expected: { b: 2, a: 1 } }]),
+      )).summary.changedEntries).toBe(0);
     });
 
     it('treats a target that cannot be merged as changed content', () => {
       const state = createLocalPreviewProposalStateV1(actual());
-      const diff = createLocalPreviewDiffV1(state, {
-        actual: analysis([{ packageId: 'daoyuan.core', entryId: CORE_ENTRY, expected: { findRegex: 'patched' } }]),
-        proposed: analysis([{ packageId: 'daoyuan.core', entryId: CORE_ENTRY, expected: null, status: 'conflict' }]),
-      });
+      const diff = createLocalPreviewDiffV1(state, compareLocalPreviewReplacements(
+        analysis([{ packageId: 'daoyuan.core', entryId: CORE_ENTRY, expected: { findRegex: 'patched' } }]),
+        analysis([{ packageId: 'daoyuan.core', entryId: CORE_ENTRY, expected: null, status: 'conflict' }]),
+      ));
       expect(diff.nodes.find(({ kind }) => kind === 'core')?.entries[0]).toMatchObject({ change: 'content-changed' });
     });
   });

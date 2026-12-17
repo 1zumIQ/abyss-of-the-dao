@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 import { translate } from '@daoyuan/i18n/core';
 import { releasePresentationMessages } from '@daoyuan/release-presentation/messages';
 import { reviewDisplayMessages } from '@daoyuan/review/testing/messages';
@@ -21,7 +22,7 @@ const t = (key: keyof typeof messages.en) => translate(messages, 'en', key);
 const display = (key: keyof typeof reviewDisplayMessages.en) => translate(reviewDisplayMessages, 'en', key);
 const registry = (key: keyof typeof releasePresentationMessages.en) => translate(releasePresentationMessages, 'en', key);
 
-// Complete Worldbook entity with required fields, matching the entries.test.ts fixture shape.
+const worldbook = createDymodTestWorldbook();
 const worldbookRaw: ReviewSubmissionEntryRawTransport = {
   contentVersion: 2,
   entryId: 'entry_worldbook_1',
@@ -30,50 +31,8 @@ const worldbookRaw: ReviewSubmissionEntryRawTransport = {
   content: {
     displayName: '雪原世界书',
     worldbook: {
-      id: 12,
-      keys: ['雪原'],
-      secondary_keys: [],
-      comment: '',
-      content: '正文内容',
-      constant: false,
-      selective: false,
-      insertion_order: 10,
-      enabled: true,
-      position: 'before_char',
-      use_regex: true,
-      extensions: {
-        position: 0,
-        exclude_recursion: true,
-        display_index: 0,
-        probability: 100,
-        useProbability: false,
-        depth: 4,
-        selectiveLogic: 0,
-        outlet_name: '',
-        group: '',
-        group_override: false,
-        group_weight: 100,
-        prevent_recursion: true,
-        delay_until_recursion: false,
-        scan_depth: null,
-        match_whole_words: null,
-        use_group_scoring: false,
-        case_sensitive: null,
-        automation_id: '',
-        role: 0,
-        vectorized: false,
-        sticky: null,
-        cooldown: null,
-        delay: null,
-        match_persona_description: false,
-        match_character_description: false,
-        match_character_personality: false,
-        match_character_depth_prompt: false,
-        match_scenario: false,
-        match_creator_notes: false,
-        triggers: [],
-        ignore_budget: false,
-      },
+      ...worldbook, id: 12, keys: ['雪原'], content: '正文内容', insertion_order: 10,
+      extensions: { ...worldbook.extensions, exclude_recursion: true, prevent_recursion: true, useProbability: false },
     },
     images: [],
   },

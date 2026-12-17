@@ -1,10 +1,12 @@
 import type { ImageV2 } from '@daoyuan/content/images';
 import type { CardBuiltinEntry } from '@daoyuan/domain/card-manifest';
 import { mergePublishedReplacements } from '@daoyuan/rules/entry/effective';
-import { isWorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
+import { isWorkshopEntityEntryKind, workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import {
   DAOYUAN_CORE_ID,
+  bindWorkshopEntryPatches,
   replacementTargetsToRestore,
+  workshopEntryPatchFailurePointer,
   workshopEntryPatchTargetKey as targetKey,
   type WorkshopEntryMergeResult,
   type WorkshopEntryPatchDeclaration,
@@ -13,19 +15,17 @@ import {
 import {
   workshopTavernPlanReleaseKeyV1,
   type WorkshopTavernApplyPlan,
-  type WorkshopTavernReplacementDeclarationV1,
   type WorkshopTavernReplacementRecordV1,
   type WorkshopTavernReplacementTargetV1,
 } from '@daoyuan/domain/tavern';
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
-  characterPoolSlotIssues,
 } from '@daoyuan/domain/tavern/character-regex-contract';
-import { workshopReplacementContentSha256 } from '@daoyuan/domain/tavern/replacement-content';
+import { characterPoolSlotIssues, workshopReplacementContentSha256 } from '@daoyuan/domain/tavern/replacement-content';
 import * as Effect from 'effect/Effect';
 
 import type { CaptureRecord } from './inventory';
-import type { WorkshopDymodVerifiedReleaseMaterial } from '@daoyuan/rules/transport/verifier';
+import type { VerifiedEvidence } from './plan-materialization';
 import {
   controlledCoreRecord, replacementFailure, tavernRuntimeEntryKind, writtenCoreRecord,
   type CoreCapture, type CoreReplacementRecord, type TavernRuntimeKind,
@@ -68,29 +68,21 @@ export type WorkshopTavernCoreCardSource = Readonly<{
 
 type PlanReplacement = WorkshopTavernApplyPlan['target']['replacements'][number];
 
-type ResolvedReplacement = Readonly<{
-  target: WorkshopTavernReplacementTargetV1;
-  kind: TavernRuntimeKind;
-  /** The exact owner version whose original `content` was computed from. */
+type ResolvedReplacement = PlanReplacement & Readonly<{
   ownerVersion: string;
-  /** The final provider set, in merge order; empty restores the owner's original. */
-  declarations: readonly WorkshopTavernReplacementDeclarationV1[];
-  /** The merged expected Entry Content, or the owner's original without providers. */
   content: WorkshopEntryPatchJson;
-  contentSha256: string;
-  write: PlanReplacement['write'];
 }>;
 
 /** A built-in target: where it lives and the record the apply leaves, if it writes one. */
 export type CoreTargetWrite = Readonly<{
-  replacement: ResolvedReplacement;
+  key: string;
   record: CoreReplacementRecord;
   /** The in-place record the apply writes, keeping the live switch; null when it writes nothing. */
   written: CoreReplacementRecord | null;
 }>;
 
-export type ReplacementResolution = Readonly<{
-  replacements: readonly ResolvedReplacement[];
+type ReplacementResolution = Readonly<{
+  records: WorkshopTavernReplacementRecordV1[];
   /** Package-owned targets, by entry key, for target materialization. */
   packageTargets: ReadonlyMap<string, PackageTargetReplacement>;
   /** Built-in targets with their captured physical record and planned write. */
@@ -103,41 +95,19 @@ function isCoreTarget(target: WorkshopTavernReplacementTargetV1): boolean {
 
 type PlanPackage = WorkshopTavernApplyPlan['target' | 'source']['packages'][number];
 
-function indexEntries<T extends { entryId: string }>(entries: readonly T[]) {
-  return new Map(entries.map(entry => [entry.entryId, entry]));
+function replacementSide(plan: WorkshopTavernApplyPlan, name: 'source' | 'target', evidence: VerifiedEvidence) {
+  const packages: readonly PlanPackage[] = plan[name].packages;
+  const byId = new Map(packages.map(pkg => [pkg.release.packageId, pkg]));
+  return { name, byId, verified: (pkg: PlanPackage) => evidence.get(workshopTavernPlanReleaseKeyV1(pkg.release)) };
 }
 
-/** Index only releases used by a replacement, sharing verified material across both sides. */
-function replacementSides(plan: WorkshopTavernApplyPlan, evidence: ReadonlyMap<string, WorkshopDymodVerifiedReleaseMaterial>) {
-  const indexed = new Map<string, {
-    entries: ReadonlyMap<string, WorkshopDymodVerifiedReleaseMaterial['entries'][number]>;
-    replacements: ReadonlyMap<string, WorkshopDymodVerifiedReleaseMaterial['replacements'][number]>;
-  }>();
-  function verified(pkg: PlanPackage) {
-    const key = workshopTavernPlanReleaseKeyV1(pkg.release);
-    const known = indexed.get(key);
-    if (known) return known;
-    const material = evidence.get(key);
-    if (!material) return undefined;
-    const index = { entries: indexEntries(material.entries), replacements: indexEntries(material.replacements) };
-    indexed.set(key, index);
-    return index;
-  }
-  function side(name: 'source' | 'target') {
-    const packages: readonly PlanPackage[] = plan[name].packages;
-    return { name, byId: new Map(packages.map(pkg => [pkg.release.packageId, pkg])), verified };
-  }
-  return { sourceSide: side('source'), targetSide: side('target') };
-}
-
-type Side = ReturnType<typeof replacementSides>['targetSide'];
+type Side = ReturnType<typeof replacementSide>;
 
 /** A target's decoded published original. */
 type Original = Readonly<{ original: WorkshopEntryPatchJson }>;
 
 const coreOriginal = Effect.fn('tavern.controller.core-original')(function* (
   card: WorkshopTavernPinnedCard | null,
-  definitions: ReadonlyMap<string, CardBuiltinEntry>,
   capture: CoreCapture | null,
   target: WorkshopTavernReplacementTargetV1,
   kind: TavernRuntimeKind,
@@ -149,7 +119,7 @@ const coreOriginal = Effect.fn('tavern.controller.core-original')(function* (
       target,
     );
   }
-  const definition = definitions.get(target.entryId);
+  const definition = workshopEntriesById(card.entries).get(target.entryId);
   if (definition === undefined || definition.kind !== kind) {
     return replacementFailure(
       'replacement-target-unavailable',
@@ -180,7 +150,7 @@ function packageOriginal(
       ? replacementFailure('replacement-original-unavailable', 'The target owner release is not verified', target)
       : undefined;
   }
-  const signed = verified.entries.get(target.entryId);
+  const signed = workshopEntriesById(verified.entries).get(target.entryId);
   if (signed === undefined || signed.kind !== kind) {
     return side.name === 'target'
       ? replacementFailure('replacement-target-unavailable', 'The exact owner release has no such entry', target)
@@ -189,39 +159,21 @@ function packageOriginal(
   return { original: signed.content as unknown as WorkshopEntryPatchJson };
 }
 
-/** The signed patches of the declarations, in merge order. */
-function declarationPatches(
-  side: Side,
-  target: WorkshopTavernReplacementTargetV1,
-  kind: TavernRuntimeKind,
-  declarations: readonly WorkshopTavernReplacementDeclarationV1[],
-): readonly WorkshopEntryPatchDeclaration[] | undefined {
-  const patches: WorkshopEntryPatchDeclaration[] = [];
-  for (const [loadOrder, declaration] of declarations.entries()) {
-    const pkg = side.byId.get(declaration.packageId);
-    const verified = pkg?.release.version === declaration.version
-      ? side.verified(pkg)
-      : undefined;
-    const signed = verified?.replacements.get(declaration.entryId);
-    if (
-      signed === undefined
-      || signed.kind !== kind
-      || signed.target.packageId !== target.packageId
-      || signed.target.entryId !== target.entryId
-    ) {
-      if (side.name === 'source') return undefined;
-      return replacementFailure(
-        verified === undefined ? 'replacement-original-unavailable' : 'replacement-patch-invalid',
-        verified === undefined
-          ? 'A declared patch has no verified release'
-          : 'A declared patch is not signed for this target',
-        target,
-        { contributors: [declaration] },
-      );
-    }
-    patches.push({ ...declaration, loadOrder, patch: signed.patch });
-  }
-  return patches;
+function declarationPatches(side: Side, record: Pick<PlanReplacement, 'target' | 'kind' | 'declarations'>) {
+  const result = bindWorkshopEntryPatches(record, ({ packageId, version }) => {
+    const pkg = side.byId.get(packageId);
+    const material = pkg?.release.version === version ? side.verified(pkg) : undefined;
+    return material && workshopEntriesById(material.replacements);
+  });
+  if (result.patches) return result.patches;
+  if (side.name === 'source') return undefined;
+  return replacementFailure(
+    result.reason,
+    result.reason === 'replacement-original-unavailable'
+      ? 'A declared patch has no verified release'
+      : 'A declared patch is not signed for this target',
+    record.target, { contributors: [result.ref] },
+  );
 }
 
 function merge(kind: TavernRuntimeKind, owner: Original, declarations: readonly WorkshopEntryPatchDeclaration[]) {
@@ -238,9 +190,7 @@ function failMerge(
     case 'invalid-patch': {
       const [first] = result.failures;
       return replacementFailure('replacement-patch-invalid', 'A patch cannot be applied to its target', target, {
-        pointer: first!.failure.reason === 'operation-failed'
-          ? first!.failure.pointer
-          : first!.failure.issues[0]?.pointer ?? '',
+        pointer: workshopEntryPatchFailurePointer(first!.failure) ?? '',
         contributors: result.failures.map(({ declaration }) => declaration),
       });
     }
@@ -275,12 +225,10 @@ function assertSourceTargetsReconciled(plan: WorkshopTavernApplyPlan, side: Side
  * the runtime recognizes its slots by it.
  */
 function assertCharacterPoolSlots(
-  plan: WorkshopTavernApplyPlan,
+  dlc: PlanPackage | undefined,
   card: WorkshopTavernPinnedCard | null,
   replacements: readonly ResolvedReplacement[],
 ): void {
-  const contract = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT;
-  const dlc = plan.target.packages.find(({ release }) => release.packageId === contract.dlcPackageId);
   if (dlc === undefined) return;
   const [invalid] = characterPoolSlotIssues(card?.coreVersion, dlc.release.version, replacements, item => item.content);
   if (!invalid) return;
@@ -321,7 +269,7 @@ function coreTargetWrite(
       { contributors: replacement.declarations },
     );
   }
-  return Object.freeze({ replacement, record, written: writes ? written : null });
+  return Object.freeze({ key: targetKey(replacement.target), record, written: writes ? written : null });
 }
 
 /**
@@ -334,24 +282,24 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
   input: Readonly<{
     capture: CaptureRecord;
     plan: WorkshopTavernApplyPlan;
-    evidence: ReadonlyMap<string, WorkshopDymodVerifiedReleaseMaterial>;
+    evidence: VerifiedEvidence;
     coreCardSource: WorkshopTavernCoreCardSource | null;
     /** Whether the host can rewrite a primary Worldbook entry's content in place. */
     rewritesWorldbookEntries: boolean;
   }>,
 ): Effect.fn.Return<ReplacementResolution, unknown> {
   const { capture, plan, evidence } = input;
-  if (!plan.source.replacements.length && !plan.target.replacements.length
-    && !plan.target.packages.some(({ release }) => release.packageId === WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId)) {
-    return { replacements: [], coreTargets: [], packageTargets: new Map() };
+  const pool = plan.target.packages.find(({ release }) => release.packageId === WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId);
+  if (!plan.source.replacements.length && !plan.target.replacements.length && !pool) {
+    return { records: [], coreTargets: [], packageTargets: new Map() };
   }
-  const { targetSide, sourceSide } = replacementSides(plan, evidence);
+  const targetSide = replacementSide(plan, 'target', evidence);
+  const sourceSide = replacementSide(plan, 'source', evidence);
   assertSourceTargetsReconciled(plan, targetSide);
   const sourceReplacements = new Map(plan.source.replacements.map((replacement) => (
     [targetKey(replacement.target), replacement] as const
   )));
-  const needsCard = plan.target.coreVersion !== undefined
-    || targetSide.byId.has(WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId);
+  const needsCard = plan.target.coreVersion !== undefined || pool !== undefined;
   const card = needsCard && input.coreCardSource !== null
     ? yield* input.coreCardSource.resolve({
         cardName: capture.state.cardName,
@@ -365,7 +313,6 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
       first.target, { contributors: first.declarations });
   }
 
-  const definitions = indexEntries(card?.entries ?? []);
   const coreCapture = card && {
     regexes: capture.characterRegexCapture.byId,
     primary: capture.state.bindings.primary,
@@ -379,10 +326,10 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
   for (const replacement of plan.target.replacements) {
     const { target } = replacement;
     const kind = replacement.kind as TavernRuntimeKind;
-    const core = isCoreTarget(target) ? yield* coreOriginal(card, definitions, coreCapture, target, kind) : null;
+    const core = isCoreTarget(target) ? yield* coreOriginal(card, coreCapture, target, kind) : null;
     const ownerVersion = core ? plan.target.coreVersion! : targetSide.byId.get(target.packageId)!.release.version;
     const owner = core ?? packageOriginal(targetSide, target, kind)!;
-    const patches = declarationPatches(targetSide, target, kind, replacement.declarations)!;
+    const patches = declarationPatches(targetSide, replacement)!;
     const merged = merge(kind, owner, patches);
     if (merged.status !== 'merged') return failMerge(target, merged);
     const contentSha256 = yield* Effect.promise(() => workshopReplacementContentSha256({
@@ -410,7 +357,7 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
     const sourceOwner = ownerChanged ? undefined : core ?? packageOriginal(sourceSide, target, kind);
     const sourcePatches = sourceOwner === undefined
       ? undefined
-      : declarationPatches(sourceSide, target, kind, recorded?.declarations ?? []);
+      : recorded ? declarationPatches(sourceSide, recorded) : [];
     const sourceMerged = sourceOwner === undefined || sourcePatches === undefined
       ? undefined
       // Identical object references prove both sides used the same verified material, in order.
@@ -420,15 +367,7 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
         : merge(kind, sourceOwner, sourcePatches);
     const sourceContent = sourceMerged?.status === 'merged' ? sourceMerged.content : undefined;
 
-    const resolved: ResolvedReplacement = Object.freeze({
-      target,
-      kind,
-      ownerVersion,
-      declarations: replacement.declarations,
-      content: merged.content,
-      contentSha256,
-      write: replacement.write,
-    });
+    const resolved = { ...replacement, ownerVersion, content: merged.content };
     replacements.push(resolved);
     if (core !== null) {
       coreTargets.push(coreTargetWrite(resolved, core.record, sourceContent, input.rewritesWorldbookEntries));
@@ -440,19 +379,19 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
       }));
     }
   }
-  assertCharacterPoolSlots(plan, card, replacements);
+  assertCharacterPoolSlots(pool, card, replacements);
   return Object.freeze({
-    replacements: Object.freeze(replacements),
+    records: ledgerReplacementRecords(replacements),
     packageTargets,
     coreTargets: Object.freeze(coreTargets),
   });
 });
 
 /** The Ledger's replacement records: every target that keeps a provider, entity images included. */
-export function ledgerReplacementRecords(
-  resolution: ReplacementResolution | null,
+function ledgerReplacementRecords(
+  replacements: readonly ResolvedReplacement[],
 ): WorkshopTavernReplacementRecordV1[] {
-  return (resolution?.replacements ?? [])
+  return replacements
     .filter(({ declarations }) => declarations.length > 0)
     .map(({ target, kind, ownerVersion, declarations, content }) => {
       const images = isWorkshopEntityEntryKind(kind)

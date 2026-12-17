@@ -51,9 +51,8 @@ export function workshopEntryPatchSlotsEqual(
   left: WorkshopEntryPatchSlot,
   right: WorkshopEntryPatchSlot,
 ): boolean {
-  if (left === WORKSHOP_ENTRY_PATCH_MISSING || right === WORKSHOP_ENTRY_PATCH_MISSING) {
-    return left === right;
-  }
+  if (left === right) return true;
+  if (left === null || right === null || typeof left !== 'object' || typeof right !== 'object') return false;
   return canonicalJsonEquals(left, right);
 }
 
@@ -79,6 +78,12 @@ export type WorkshopEntryPatchFailure =
     }>
   | Readonly<{ reason: 'identity-changed'; issues: readonly WorkshopEntryPatchIssue[] }>
   | Readonly<{ reason: 'content-invalid'; issues: readonly WorkshopEntryPatchIssue[] }>;
+
+export function workshopEntryPatchFailurePointer(
+  failure: Readonly<{ pointer: string }> | Readonly<{ issues: readonly WorkshopEntryPatchIssue[] }>,
+): string | null {
+  return 'pointer' in failure ? failure.pointer : failure.issues[0]?.pointer ?? null;
+}
 
 export type WorkshopEntryPatchEvaluation =
   | Readonly<{ ok: true; content: WorkshopEntryPatchJson }>

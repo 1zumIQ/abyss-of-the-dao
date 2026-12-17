@@ -262,11 +262,15 @@ describe('merging the patches of one target', () => {
     expect(mergeCharacter([two])).toMatchObject({ status: 'merged', content: { worldbook: { constant: true } } });
   });
 
-  it('contributes identical appended arrays once', () => {
+  it('keeps each distinct suffix in load order and credits all providers of a repeated suffix', () => {
     const duplicate = declaration('copy', 5, winter.patch);
-    expect(mergeCharacter([winter, duplicate])).toMatchObject({
+    expect(mergeCharacter([duplicate, summer, winter])).toMatchObject({
       status: 'merged',
-      content: { images: [image('Spring'), image('Winter')] },
+      content: { images: [image('Spring'), image('Winter'), image('Summer')] },
+      changes: [{
+        pointer: '/images',
+        contributors: [winter, summer, duplicate].map(({ packageId }) => ({ packageId })),
+      }],
     });
   });
 

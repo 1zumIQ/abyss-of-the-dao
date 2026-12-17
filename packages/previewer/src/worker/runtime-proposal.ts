@@ -2,7 +2,6 @@ import { pinnedRegistryLookupV1 } from '@daoyuan/previewer/domain/pinned-registr
 import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import { DAOYUAN_CORE_ID } from '@daoyuan/domain/entry-patch';
 import { registryReleaseRuntimeEntryCount } from '@daoyuan/domain/registry/snapshot';
-import type { LocalPreviewActualStateV1 } from '@daoyuan/previewer/domain/actual-state';
 import type { LocalCardManifestBindingV1 } from '@daoyuan/previewer/domain/card-manifest-binding';
 import type { InstalledPackageRecognitionV1 } from '@daoyuan/previewer/domain/installed-package-recognition';
 import type { LocalSnapshotV1 } from '@daoyuan/previewer/domain/local-snapshot';
@@ -91,7 +90,6 @@ export type PendingProposalCommit = Readonly<{
 type WorkshopPreviewPackageIntentContext = Readonly<{
   registry: WorkshopPreviewRegistryState | null;
   binding: LocalCardManifestBindingV1 | null;
-  actualState: LocalPreviewActualStateV1 | null;
   proposalState: LocalPreviewProposalStateV1 | null;
   actualReleases: ReadonlyMap<string, string>;
   packageIntents: WorkshopPreviewPackageIntentCoordinator;
@@ -161,7 +159,7 @@ export function executeWorkshopPreviewPackageIntents(
   if (context.binding?.status === 'unsupported-card') {
     throw new PackageSelectionError();
   }
-  const selected = new Set((context.proposalState ?? context.actualState)?.packages.map(({ id }) => id));
+  const selected = new Set(context.proposalState?.packages.map(({ id }) => id));
   const actions: LocalPreviewPackageBatchMemberV1[] = [];
   const intents: PackageIntentMember[] = [];
   for (const member of request.intents) {
@@ -230,7 +228,7 @@ function resolvePackageIntentAction(
   });
   if (!available) throw new PackageSelectionError();
   if (!installable) throw new PresetOnlyPackageSelectionError();
-  const current = selected?.has(packageId) ?? (context.proposalState ?? context.actualState)?.packages.some(
+  const current = selected?.has(packageId) ?? context.proposalState?.packages.some(
     ({ id }) => id === packageId,
   );
   return current ? { kind: 'unlock-package', packageId } : { kind: 'add-package', packageId, packageType: pkg.type };
@@ -284,24 +282,20 @@ function releaseDefaultsForClosure(
       selection.version,
     ));
     if (!release) throw new PackageSelectionError();
-    return { selection, document: release.document };
+    return release;
   });
   const analysis = analyzeLocalPreviewReplacements({
     core,
     resolvedOrder: [...(core ? [DAOYUAN_CORE_ID] : []), ...selections.map(({ packageId }) => packageId)],
-    releases: selected.map(({ selection, document }) => ({
-      packageId: selection.packageId,
-      version: selection.version,
-      document,
-    })),
+    releases: selected,
   });
   const effective = localPreviewReplacementEffectiveDefaults(analysis);
-  const releases = selected.map(({ selection, document }) => ({
+  const releases = selections.map((selection, index) => ({
     packageId: selection.packageId,
     packageType: selection.packageType,
     version: selection.version,
     artifactSha256: selection.artifactSha256,
-    entries: previewReleaseEntries(document).installable.map(
+    entries: previewReleaseEntries(selected[index]!.document).installable.map(
       ([entryId, entry]) => ({
         entryId,
         kind: entry.type,
@@ -312,13 +306,10 @@ function releaseDefaultsForClosure(
       }),
     ),
   }));
-  const coreDefaults = (core?.entries ?? []).flatMap(({ entryId }) => {
-    const defaultEnabled = effective.get(localPreviewReplacementTargetKey({
-      packageId: DAOYUAN_CORE_ID,
-      entryId,
-    }));
-    return defaultEnabled === undefined ? [] : [{ entryId, defaultEnabled }];
-  });
+  const coreDefaults = analysis.targets.flatMap(item => (
+    item.target.packageId === DAOYUAN_CORE_ID && item.status === 'merged' && item.defaultEnabled !== undefined
+      ? [{ entryId: item.target.entryId, defaultEnabled: item.defaultEnabled }] : []
+  ));
   return { defaults: { status: 'complete', releases, coreDefaults }, analysis };
 }
 
@@ -415,18 +406,13 @@ function synchronizePackageContent(
 export function applyWorkshopPreviewDirectSwitch(
   actionId: string,
   action: LocalPreviewDirectSwitchActionV1,
-  session: Readonly<{
-    actualState: LocalPreviewActualStateV1 | null;
-    proposalState: LocalPreviewProposalStateV1 | null;
-  }>,
+  current: LocalPreviewProposalStateV1 | null,
   target: Readonly<{
     packageContent: Map<string, LocalPreviewPackageContentStateV1>;
     undo: WorkshopPreviewWorkerUndo[];
   }>,
 ): LocalPreviewProposalStateV1 {
-  const proposal = session.proposalState ?? createLocalPreviewProposalStateV1(
-    session.actualState,
-  );
+  const proposal = current ?? createLocalPreviewProposalStateV1();
   const proposalState = applyLocalPreviewDirectSwitchActionV1(proposal, {
     actionId,
     action,

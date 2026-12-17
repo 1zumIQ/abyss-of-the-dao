@@ -1,3 +1,5 @@
+import { workshopEntryPatchTargetKey } from '@daoyuan/domain/entry-patch';
+import { workshopTavernReleaseCoordinateKeyV1 } from '@daoyuan/domain/tavern';
 import type { WorkshopInstallableEntryKind } from '@daoyuan/domain/entry-content/facts';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
@@ -118,6 +120,8 @@ type PhysicalEntryIndex = Readonly<{
 
 type InstallationIndex = Readonly<{
   packages: ReadonlyMap<string, Readonly<IndexedPackage>>;
+  replacementOwnerVersions: ReadonlyMap<string, string>;
+  replacementProviders: ReadonlySet<string>;
   regexIds: ReadonlySet<string>;
   observedRegexIds: ReadonlySet<string>;
   physicalEntries(recognition: InstalledPackageReleaseRecognitionV1): PhysicalEntryIndex;
@@ -169,7 +173,15 @@ export function capturedInstallationIndex(snapshot: LocalSnapshotV1): Installati
     physical.set(recognition, result);
     return result;
   }
-  const index = { packages, regexIds, observedRegexIds, physicalEntries };
+  const replacementOwnerVersions = new Map<string, string>();
+  const replacementProviders = new Set<string>();
+  for (const { target, ownerVersion, declarations } of snapshot.tavern?.installation?.replacements ?? []) {
+    replacementOwnerVersions.set(workshopEntryPatchTargetKey(target), ownerVersion);
+    for (const { packageId, version } of declarations) {
+      replacementProviders.add(workshopTavernReleaseCoordinateKeyV1(packageId, version));
+    }
+  }
+  const index = { packages, regexIds, observedRegexIds, physicalEntries, replacementOwnerVersions, replacementProviders };
   installations.set(snapshot, index);
   return index;
 }

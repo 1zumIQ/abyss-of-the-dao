@@ -689,8 +689,31 @@ export const reviewSubmissionSectionTransportCodec = createCurrentVersionedEnvel
   schemaVersion: 3,
   dataSchema: reviewSubmissionSectionTransportSchemaV3,
 });
-export const reviewSubmissionSectionTransportResponseSchemaV3 = reviewSubmissionSectionTransportCodec.currentSchema;
 export type ReviewSubmissionSectionQueryV2 = z.infer<typeof reviewSubmissionSectionQuerySchemaV2>;
+
+/** Page and API use the same exact query. An empty page search opens the default section. */
+export function parseReviewSubmissionSectionSearch(
+  search: URLSearchParams | Readonly<Record<string, string | string[] | undefined>>,
+): ReviewSubmissionSectionQueryV2 | null | undefined {
+  const params = new Map<string, string>();
+  for (const [key, value] of search instanceof URLSearchParams ? search : Object.entries(search)) {
+    if (value === undefined) continue;
+    if (typeof value !== 'string' || params.has(key) || key === 'kind') return undefined;
+    params.set(key, value);
+  }
+  if (params.size === 0) return null;
+  const kind = params.get('section');
+  params.delete('section');
+  const offset = params.get('offset');
+  if (offset !== undefined && !/^(?:0|[1-9]\d*)$/u.test(offset)) return undefined;
+  const parsed = reviewSubmissionSectionQuerySchemaV2.safeParse({
+    kind, ...Object.fromEntries(params), ...(offset === undefined ? {} : { offset: Number(offset) }),
+  });
+  // The query union strips unknown fields. Reject any that do not belong to this section.
+  if (!parsed.success || [...params.keys()].some(key => !Object.hasOwn(parsed.data, key))) return undefined;
+  return parsed.data;
+}
+
 export type ReviewSubmissionSectionTransport = z.infer<typeof reviewSubmissionSectionTransportSchemaV3>;
 
 export const reviewSubmissionDetailTransportSchemaV4 = z.object({

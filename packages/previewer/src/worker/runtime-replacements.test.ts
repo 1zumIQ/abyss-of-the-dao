@@ -1,3 +1,4 @@
+import { createLocalPreviewCoreReplacementSource } from '@daoyuan/previewer/domain/core-originals';
 import { currentTavernSnapshot, emptyTavernSnapshot, loreEntry } from '../../testing/tavern-snapshot';
 import { describe, expect, it } from 'vitest';
 
@@ -7,10 +8,11 @@ import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document'
 import { workshopReplacementContentSha256 } from '@daoyuan/domain/tavern/replacement-content';
 
 import type { LocalCardManifestBindingV1 } from '@daoyuan/previewer/domain/card-manifest-binding';
-import { createLocalPreviewDocumentCoreOriginals } from '@daoyuan/previewer/domain/core-originals';
 import { LOCAL_FILE_SNAPSHOT_COVERAGE_V1 } from '@daoyuan/previewer/domain/local-snapshot';
 import {
   analyzeLocalPreviewReplacements,
+  compareLocalPreviewReplacements,
+  EMPTY_LOCAL_PREVIEW_REPLACEMENT_ANALYSIS_V1,
   type LocalPreviewReplacementRelease,
 } from '@daoyuan/previewer/domain/replacements';
 import { createLocalSnapshotFromWorkshopTavern } from '@daoyuan/previewer/domain/tavern-local-snapshot';
@@ -20,7 +22,6 @@ import type { HydratedReleaseDocumentClosureV1 } from '@daoyuan/previewer/domain
 import {
   planWorkshopPreviewReplacements,
   refreshWorkshopPreviewReplacementView,
-  workshopPreviewCoreReplacementSource,
   workshopPreviewInstalledReplacements,
   workshopPreviewReplacementObservations,
   type WorkshopPreviewLedgerReplacement,
@@ -68,7 +69,7 @@ function binding(loreStatus: 'exact' | 'modified'): LocalCardManifestBindingV1 {
 }
 
 /** The published original, as the card originals document states it. */
-const documentOriginal = workshopPreviewCoreReplacementSource(binding('exact'), snapshot('Published lore'))!
+const documentOriginal = createLocalPreviewCoreReplacementSource(binding('exact'), snapshot('Published lore'))!
   .original(LORE_ID)!;
 const documentOriginals: ReadonlyMap<string, WorkshopEntryPatchJson> = new Map([[LORE_ID, documentOriginal]]);
 
@@ -100,25 +101,16 @@ const withContent = (content: string) => ({
 });
 
 describe('built-in originals from the card originals document', () => {
-  it('prefers a proved original and restores the others from the capture', () => {
-    const fromCapture = { displayName: 'from capture' };
-    const port = createLocalPreviewDocumentCoreOriginals(documentOriginals, () => fromCapture);
-
-    expect(port({ entry: definitions[0]!, exactCapture: null })).toBe(documentOriginal);
-    expect(port({ entry: { ...definitions[0]!, entryId: 'daoyuan.worldbook.other' } as CardBuiltinEntry, exactCapture: null }))
-      .toBe(fromCapture);
-  });
-
   it('keeps a patched built-in entry reconcilable and restorable', async () => {
     const patched = snapshot('Patched lore');
     // Without the document, the patched capture stands for no original.
-    const captureOnly = workshopPreviewCoreReplacementSource(binding('modified'), patched);
+    const captureOnly = createLocalPreviewCoreReplacementSource(binding('modified'), patched);
     expect(captureOnly?.original(LORE_ID)).toBeNull();
-    expect(planWorkshopPreviewReplacements({
-      core: captureOnly, source: ledger('1.0.0'), releases: [], restores: new Set(),
+    expect(await planWorkshopPreviewReplacements({
+      core: captureOnly, source: ledger('1.0.0'), releases: [], analysis: EMPTY_LOCAL_PREVIEW_REPLACEMENT_ANALYSIS_V1,
     })).toEqual({ status: 'blocked', target: loreTarget });
 
-    const core = workshopPreviewCoreReplacementSource(binding('modified'), patched, documentOriginals);
+    const core = createLocalPreviewCoreReplacementSource(binding('modified'), patched, documentOriginals);
     expect(core?.original(LORE_ID)).toBe(documentOriginal);
 
     // A provider upgrade recomputes from the published original.
@@ -126,30 +118,28 @@ describe('built-in originals from the card originals document', () => {
     const analysis = analyzeLocalPreviewReplacements({ core, releases: [upgraded] });
     expect(analysis.issues).toEqual([]);
     expect(analysis.targets).toEqual([expect.objectContaining({ status: 'merged', expected: withContent('Patched lore v2') })]);
-    const reconciled = planWorkshopPreviewReplacements({
-      core, source: ledger('1.0.0'), releases: [upgraded], analysis, restores: new Set(),
+    const reconciled = await planWorkshopPreviewReplacements({
+      core, source: ledger('1.0.0'), releases: [upgraded], analysis,
     });
-    expect(reconciled).toMatchObject({ status: 'planned', replacements: [{ target: loreTarget, write: 'reconcile' }] });
+    expect(reconciled).toMatchObject({ status: 'planned', replacements: [{ target: loreTarget }] });
 
     // The last patch goes: the plan restores the document's original, whose
     // expected-content hash is the one the Tavern host derives from the same document.
-    const removal = planWorkshopPreviewReplacements({ core, source: ledger('2.0.0'), releases: [], restores: new Set() });
+    const removal = await planWorkshopPreviewReplacements({ core, source: ledger('2.0.0'), releases: [], analysis: EMPTY_LOCAL_PREVIEW_REPLACEMENT_ANALYSIS_V1 });
     expect(removal).toEqual({
       status: 'planned',
       replacements: [{
-        target: loreTarget, kind: 'worldbook', declarations: [], content: documentOriginal, write: 'reconcile',
+        target: loreTarget, kind: 'worldbook', declarations: [],
+        contentSha256: await workshopReplacementContentSha256({ target: loreTarget, kind: 'worldbook', content: documentOriginal }),
       }],
     });
-    if (removal.status !== 'planned') throw new Error('Expected a planned removal');
-    expect(await workshopReplacementContentSha256({ target: loreTarget, kind: 'worldbook', content: removal.replacements[0]!.content }))
-      .toBe(await workshopReplacementContentSha256({ target: loreTarget, kind: 'worldbook', content: structuredClone(documentOriginal) }));
   });
 });
 
 it('reuses signed results on restore and undo, but invalidates them when the selected version changes', async () => {
   const captured = snapshot('My edit');
   const card = binding('modified');
-  const core = workshopPreviewCoreReplacementSource(card, captured, documentOriginals);
+  const core = createLocalPreviewCoreReplacementSource(card, captured, documentOriginals);
   const releases = ['1.0.0', '2.0.0'].map(version =>
     fix(version, [{ op: 'replace', path: '/worldbook/content', value: version }]));
   const proposal = (version: string) => ({ packages: [{ id: FIX, version }] }) as unknown as
@@ -166,29 +156,31 @@ it('reuses signed results on restore and undo, but invalidates them when the sel
   const restored = await refreshWorkshopPreviewReplacementView({
     ...input, previous, replacements: { ...input.replacements, restores: new Set([key]) },
   });
-  expect(restored.preview.proposed).toBe(first.preview.proposed);
-  expect(restored.plan.contentSha256).toBe(first.plan.contentSha256);
-  expect(restored.plan.planned).toMatchObject({ replacements: [{ write: 'restore' }] });
-  const undo = await refreshWorkshopPreviewReplacementView({ ...input, previous: { ...previous, replacementView: restored } });
-  expect(undo.plan.planned).toMatchObject({ replacements: [{ write: 'reconcile' }] });
+  expect(restored.plan).toBe(first.plan);
+  expect(restored.restores.has(key)).toBe(true);
+  const undo = await refreshWorkshopPreviewReplacementView({ ...input, previous: { ...previous,
+    replacements: { ...input.replacements, restores: restored.restores }, replacementView: restored,
+  } });
+  expect(undo.restores.size).toBe(0);
   const upgraded = await refreshWorkshopPreviewReplacementView({ ...input, previous, proposal: proposal('2.0.0') });
-  expect(upgraded.plan.planned).toMatchObject({ replacements: [{ content: withContent('2.0.0') }] });
-  expect(upgraded.plan.contentSha256.get(key)).not.toBe(first.plan.contentSha256.get(key));
+  expect(upgraded.plan).toMatchObject({ replacements: [{
+    contentSha256: await workshopReplacementContentSha256({ target: loreTarget, kind: 'worldbook', content: withContent('2.0.0') }),
+  }] });
 });
 
-it('skips restoration when an owner upgrade removes the patched addition', () => {
+it('skips restoration when an owner upgrade removes the patched addition', async () => {
   const ownerId = 'dlc:daoyuan.lore';
   const entryId = 'entry_019ac375-2a81-7c02-9019-7ed13a459252';
   const owner = fix('2.0.0', []);
   const source = [{ ...ledger('1.0.0')[0]!, target: { packageId: ownerId, entryId }, ownerVersion: '1.0.0' }];
   const release = { ...owner, packageId: ownerId, document: { ...owner.document, entries: {} } };
-  expect(planWorkshopPreviewReplacements({
-    core: null, source, releases: [release], restores: new Set(),
+  expect(await planWorkshopPreviewReplacements({
+    core: null, source, releases: [release], analysis: EMPTY_LOCAL_PREVIEW_REPLACEMENT_ANALYSIS_V1,
   })).toEqual({ status: 'planned', replacements: [] });
 });
 
-it('blocks removing the last core patch when the card is unavailable', () => {
-  expect(planWorkshopPreviewReplacements({ core: null, source: ledger('1.0.0'), releases: [], restores: new Set() }))
+it('blocks removing the last core patch when the card is unavailable', async () => {
+  expect(await planWorkshopPreviewReplacements({ core: null, source: ledger('1.0.0'), releases: [], analysis: EMPTY_LOCAL_PREVIEW_REPLACEMENT_ANALYSIS_V1 }))
     .toMatchObject({ status: 'blocked', target: loreTarget });
 });
 
@@ -219,10 +211,29 @@ describe('a card replaced while patches remain', () => {
         replacements: [...ledger('1.0.0', '5.1.0')],
       },
     });
-    const core = workshopPreviewCoreReplacementSource(binding('exact'), captured, documentOriginals);
+    const core = createLocalPreviewCoreReplacementSource(binding('exact'), captured, documentOriginals);
     const closure = { releases: [installed] } as unknown as HydratedReleaseDocumentClosureV1;
     return { installed, captured, core, closure };
   }
+
+  it('uses only recorded declarations for a partial installation and all signed declarations for the proposal', () => {
+    const { installed, captured, core } = replacedCard();
+    const release = { ...installed, document: {
+      ...installed.document,
+      entries: {
+        ...installed.document.entries,
+        'entry_019ac375-2a81-7c02-9019-7ed13a459267': {
+          type: 'worldbook', operation: 'replace', target: loreTarget,
+          patch: [{ op: 'replace', path: '/worldbook/constant', value: true }],
+        },
+      },
+    } } as LocalPreviewReplacementRelease;
+    const closure = { releases: [release] } as unknown as HydratedReleaseDocumentClosureV1;
+    const actual = workshopPreviewInstalledReplacements({ snapshot: captured, core, closure });
+    expect(actual?.targets[0]?.expected).toEqual(withContent('Patched lore'));
+    const proposed = analyzeLocalPreviewReplacements({ core, releases: [release] });
+    expect(proposed.targets[0]?.expected).toMatchObject({ worldbook: { constant: true } });
+  });
 
   it('keeps the recorded owner version on the installed target and rewrites it from the new original', async () => {
     const { installed, captured, core, closure } = replacedCard();
@@ -234,25 +245,22 @@ describe('a card replaced while patches remain', () => {
     // The unpatched record differs from the expected content, yet it is no local edit to keep or restore.
     const observed = workshopPreviewReplacementObservations({
       snapshot: captured,
-      binding: binding('exact'),
       core,
       installed: actual,
-      proposed,
+      comparisons: compareLocalPreviewReplacements(actual, proposed),
       packageContent: new Map(),
     });
     expect(observed.get('daoyuan.core\u0000' + LORE_ID)).toBe('owner-changed');
 
-    const plan = planWorkshopPreviewReplacements({
-      core, source: ledger('1.0.0', '5.1.0'), releases: [installed], analysis: proposed, restores: new Set(),
+    const plan = await planWorkshopPreviewReplacements({
+      core, source: ledger('1.0.0', '5.1.0'), releases: [installed], analysis: proposed,
     });
     expect(plan).toMatchObject({
       status: 'planned',
-      replacements: [{ target: loreTarget, write: 'reconcile', content: withContent('Patched lore') }],
+      replacements: [{ target: loreTarget, contentSha256: await workshopReplacementContentSha256({
+        target: loreTarget, kind: 'worldbook', content: withContent('Patched lore'),
+      }) }],
     });
-    if (plan.status !== 'planned') throw new Error('Expected a plan');
-    // The host derives the same hash from the same verified original and patch.
-    expect(await workshopReplacementContentSha256({ target: loreTarget, kind: 'worldbook', content: plan.replacements[0]!.content }))
-      .toBe(await workshopReplacementContentSha256({ target: loreTarget, kind: 'worldbook', content: withContent('Patched lore') }));
   });
 
   it('compares local edits while the owner version stays', () => {
@@ -274,10 +282,9 @@ describe('a card replaced while patches remain', () => {
     const proposed = analyzeLocalPreviewReplacements({ core, releases: [installed] });
     const observed = workshopPreviewReplacementObservations({
       snapshot: captured,
-      binding: binding('modified'),
-      core,
+      core: createLocalPreviewCoreReplacementSource(binding('modified'), captured, documentOriginals),
       installed: proposed,
-      proposed,
+      comparisons: compareLocalPreviewReplacements(proposed, proposed),
       packageContent: new Map(),
     });
     expect(observed.get('daoyuan.core\u0000' + LORE_ID)).toBe('differs');

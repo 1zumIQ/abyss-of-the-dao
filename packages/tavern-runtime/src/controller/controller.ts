@@ -96,7 +96,6 @@ import {
   type CaptureRecord,
 } from './inventory';
 import {
-  ledgerReplacementRecords,
   resolvePlanReplacements,
   type WorkshopTavernCoreCardSource,
 } from './replacements';
@@ -1146,27 +1145,22 @@ export class WorkshopTavernController {
         evidence,
         this.#createRegexId,
         this.#createScriptId,
-        { packageTargets: replacements.packageTargets, records: ledgerReplacementRecords(replacements) },
+        replacements,
       );
-      const scope = createApplyReadbackScope(capture, plan, source, target, replacements);
-      const planHash = yield* applyHash(plan, target, replacements.replacements.map((replacement) => ({
-        target: replacement.target,
-        kind: replacement.kind,
-        declarations: replacement.declarations,
-        contentSha256: replacement.contentSha256,
-        // Package-owned targets are hashed as the entries the target materializes.
-        written: replacements.coreTargets.some((core) => core.replacement === replacement && core.written !== null),
-      })));
+      const { coreTargets } = replacements;
+      const scope = createApplyReadbackScope(capture, plan, source, target, coreTargets);
+      const written = new Set(coreTargets.filter(item => item.written !== null).map(item => item.key));
+      const planHash = yield* applyHash(plan, target, written);
       if (!this.#isActionCurrent(actionEpoch)) return false;
       const previewId = this.#createOpaqueId();
       const preparedPlan: PreparedPlan = {
         previewId,
         capture,
         plan,
-        verification,
+        registry: verification.registry,
         source,
         target,
-        replacements,
+        coreTargets,
         planHash,
       };
       const sourceState = normalizeApplyState(capture, scope);
@@ -1345,7 +1339,7 @@ export class WorkshopTavernController {
         return;
       }
       if (!verifiedRegistryAuthorityIsCurrent(
-        prepared.verification.registry,
+        prepared.registry,
         this.#now,
       )) {
         this.#refuseApply(emit, message.actionId, prepared, writes, 'verification-failed', {

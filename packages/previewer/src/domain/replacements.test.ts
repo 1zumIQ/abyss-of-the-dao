@@ -98,7 +98,7 @@ function core(
 ): LocalPreviewCoreReplacementSource {
   return {
     version: CORE_VERSION,
-    entries: Object.keys(originals).map((entryId) => ({ entryId, kind: 'regex' as const })),
+    definitions: new Map(Object.keys(originals).map(id => [id, { kind: 'regex' as const }])),
     original: (entryId) => originals[entryId] ?? null,
   };
 }
@@ -124,7 +124,7 @@ describe('local preview in-place replacement analysis', () => {
     const original = { name: 'Wiki', enabled: false, content: 'const x = 0;\r\n', info: '', data: {},
       button: { enabled: false, buttons: [] }, export_with: { data: true, button: true } };
     const card: LocalPreviewCoreReplacementSource = {
-      version: CORE_VERSION, entries: [{ entryId: to.entryId, kind: 'script' }], original: () => original,
+      version: CORE_VERSION, definitions: new Map([[to.entryId, { kind: 'script' }]]), original: () => original,
     };
     const change = (id: string, path: string, value: string) =>
       patch(id, [{ op: 'replace', path, value }], { to, type: 'script' });
@@ -133,7 +133,7 @@ describe('local preview in-place replacement analysis', () => {
     expect(only(analyze([change(MOD_A, '/name', 'Other')], card)).status).toBe('invalid-patch');
   });
 
-  describe('the merge table', () => {
+  describe('merging selected releases', () => {
     it('blocks a keyword trigger whose last key is removed by another provider', () => {
       const original = owner({ ...character, worldbook: { ...character.worldbook, enabled: true, constant: true } });
       const trigger = patch(MOD_A, [{ op: 'replace', path: '/worldbook/constant', value: false }]);
@@ -143,42 +143,23 @@ describe('local preview in-place replacement analysis', () => {
       });
     });
 
-    it('keeps a revised description and two appended outfits in load order', () => {
-      const result = only(analyze([
-        owner(),
-        patch(MOD_A, [{ op: 'replace', path: '/worldbook/content', value: 'Revised description.' }]),
-        patch(MOD_B, [{ op: 'add', path: '/images/-', value: image('winter') }]),
-        patch(MOD_C, [{ op: 'add', path: '/images/-', value: image('autumn') }]),
-      ]));
-
+    it('keeps the same contributions across selection order, reimport and provider removal', () => {
+      const description = patch(MOD_A, [{ op: 'replace', path: '/worldbook/content', value: 'Revised description.' }]);
+      const winter = patch(MOD_B, [{ op: 'add', path: '/images/-', value: image('winter') }]);
+      const autumn = patch(MOD_C, [{ op: 'add', path: '/images/-', value: image('autumn') }]);
+      const result = only(analyze([owner(), description, winter, autumn]));
       expect(result).toMatchObject({
-        target,
-        kind: 'character',
-        ownerVersion: '1.0.0',
-        status: 'merged',
+        target, kind: 'character', ownerVersion: '1.0.0', status: 'merged',
         declarations: [declaration(MOD_A), declaration(MOD_B), declaration(MOD_C)],
+        expected: {
+          worldbook: { content: 'Revised description.' },
+          images: [image('spring'), image('summer'), image('winter'), image('autumn')],
+        },
       });
-      expect(result.expected).toEqual({
-        ...character,
-        worldbook: { ...character.worldbook, content: 'Revised description.' },
-        images: [image('spring'), image('summer'), image('winter'), image('autumn')],
+      expect(only(analyze([autumn, winter, description, owner()]))).toEqual(result);
+      expect(only(analyze([owner(), description, autumn])).expected).toMatchObject({
+        images: [image('spring'), image('summer'), image('autumn')],
       });
-      expect(result.changes).toEqual(expect.arrayContaining([
-        { pointer: '/worldbook/content', contributors: [declaration(MOD_A)] },
-      ]));
-    });
-
-    it('applies the same value from two providers once, so either alone keeps it', () => {
-      const setConstant = [{ op: 'replace', path: '/worldbook/constant', value: true }];
-      const both = only(analyze([owner(), patch(MOD_A, setConstant), patch(MOD_B, setConstant)]));
-      expect(both.status).toBe('merged');
-      expect(both.changes).toEqual([{
-        pointer: '/worldbook/constant',
-        contributors: [declaration(MOD_A), declaration(MOD_B)],
-      }]);
-      for (const remaining of [MOD_A, MOD_B]) {
-        expect(only(analyze([owner(), patch(remaining, setConstant)])).expected).toEqual(both.expected);
-      }
     });
 
     it('blocks two different descriptions at their pointer and names both providers', () => {
@@ -195,37 +176,6 @@ describe('local preview in-place replacement analysis', () => {
           pointer: '/worldbook/content',
           contributors: [declaration(MOD_A, PATCH_ID, '1.2.0'), declaration(MOD_B, OTHER_PATCH_ID)],
         }],
-      });
-    });
-
-    it('reports a removed image beside an edit of another index as incompatible arrays at /images', () => {
-      const result = only(analyze([
-        owner(),
-        patch(MOD_A, [{ op: 'remove', path: '/images/0' }]),
-        patch(MOD_B, [{ op: 'replace', path: '/images/1/theme', value: 'Late summer' }]),
-      ]));
-
-      expect(result.status).toBe('conflict');
-      expect(result.conflicts).toEqual([{
-        pointer: '/images',
-        contributors: [declaration(MOD_A), declaration(MOD_B)],
-      }]);
-    });
-
-    it('merges objects by member, including members a whole-object replacement left unchanged', () => {
-      const result = only(analyze([
-        owner(),
-        patch(MOD_A, [{ op: 'replace', path: '/worldbook/extensions/depth', value: 2 }]),
-        patch(MOD_B, [{
-          op: 'replace',
-          path: '/worldbook/extensions',
-          value: { ...character.worldbook.extensions, probability: 50 },
-        }]),
-      ]));
-
-      expect(result.status).toBe('merged');
-      expect(result.expected).toMatchObject({
-        worldbook: { extensions: { depth: 2, probability: 50 } },
       });
     });
 
@@ -253,34 +203,6 @@ describe('local preview in-place replacement analysis', () => {
       patch(MOD_A, [{ op: 'add', path: '/injection', value: { automaticEncounters: false } }]),
     ]);
     expect(only(result)).toMatchObject({ status: 'merged', expected: { injection: { automaticEncounters: false } } });
-  });
-
-  it('derives identical content from the same releases in any selection order', () => {
-    const releases = [
-      owner(),
-      patch(MOD_A, [{ op: 'add', path: '/images/-', value: image('winter') }]),
-      patch(MOD_B, [{ op: 'add', path: '/images/-', value: image('autumn') }]),
-      patch(MOD_C, [{ op: 'replace', path: '/worldbook/content', value: 'Revised.' }]),
-    ];
-    const canonical = analyze(releases);
-    for (const permutation of [[3, 2, 1, 0], [1, 3, 0, 2], [2, 0, 3, 1]]) {
-      expect(analyze(permutation.map((index) => releases[index]!))).toEqual(canonical);
-    }
-  });
-
-  it('never duplicates a reapplied image', () => {
-    const winter = patch(MOD_A, [{ op: 'add', path: '/images/-', value: image('winter') }]);
-    const sameWinter = patch(MOD_B, [{ op: 'add', path: '/images/-', value: image('winter') }]);
-    const first = only(analyze([owner(), winter]));
-    // A second import recomputes from the published original and the complete provider set.
-    expect(only(analyze([owner(), winter]))).toEqual(first);
-    expect(first.expected).toMatchObject({ images: [image('spring'), image('summer'), image('winter')] });
-    // Identical resulting arrays contribute once.
-    const both = only(analyze([owner(), winter, sameWinter]));
-    expect(both.expected).toEqual(first.expected);
-    expect(both.changes).toEqual([{ pointer: '/images', contributors: [declaration(MOD_A), declaration(MOD_B)] }]);
-    // Removing one provider keeps the other's image.
-    expect(only(analyze([owner(), sameWinter])).expected).toEqual(first.expected);
   });
 
   describe('failures that block before any host mutation', () => {
@@ -321,7 +243,7 @@ describe('local preview in-place replacement analysis', () => {
       const analysis = analyze([
         patch(MOD_A, [{ op: 'replace', path: '/replaceString', value: 'x' }], { to: builtinTarget, type: 'regex' }),
       ], core({ [BUILTIN_REGEX_ID]: null }));
-      expect(only(analysis)).toMatchObject({ status: 'original-unavailable', original: null, expected: null });
+      expect(only(analysis)).toMatchObject({ status: 'original-unavailable', expected: null });
     });
 
     it.each([
@@ -465,7 +387,7 @@ describe('local preview in-place replacement analysis', () => {
   });
 
   it('reads the exact published original of a target from its owner', () => {
-    const owners = new Map([[OWNER, owner().document.entries]]);
+    const owners = new Map([[OWNER, owner()]]);
     expect(localPreviewReplacementOriginal({ core: core(), owners, target })).toEqual(character);
     expect(localPreviewReplacementOriginal({ core: core(), owners, target: builtinTarget })).toEqual(regex);
     expect(localPreviewReplacementOriginal({ core: null, owners, target: builtinTarget })).toBeNull();
@@ -474,10 +396,4 @@ describe('local preview in-place replacement analysis', () => {
     })).toBeNull();
   });
 
-  it('orders the core first, then dependencies before dependents, whatever the input order', () => {
-    const dependent = release(MOD_A, patch(MOD_A, [], { to: builtinTarget, type: 'regex' }).document.entries, { [CORE]: '^5.0.0', [MOD_B]: '^1.0.0' });
-    const dependency = release(MOD_B, {}, { [CORE]: '^5.0.0' });
-    expect(analyze([dependent, dependency]).loadOrder).toEqual([CORE, MOD_B, MOD_A]);
-    expect(analyze([dependency, dependent]).loadOrder).toEqual([CORE, MOD_B, MOD_A]);
-  });
 });

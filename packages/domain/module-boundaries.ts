@@ -72,7 +72,6 @@ export default {
       'crypto.sha256',
       'domain.dymod',
       'domain.entry-content',
-      'domain.entry-content.facts',
       'domain.mod-content',
       'domain.normalized-image',
       'domain.opening',

@@ -1,4 +1,5 @@
 import semver from 'semver';
+import { requiresExactReplacementOwner } from '@daoyuan/domain/entry-content/facts';
 import { canonicalBase64UrlBytesSchema } from '@daoyuan/schema/base64';
 import { z } from 'zod';
 import {
@@ -47,6 +48,13 @@ export const packageVersionSchema = workshopDymodVersionSchemaV1;
 /** Highest available owner version admitted by the declared dependency. */
 export function replacementOwnerVersion(versions: readonly string[], range: string | undefined): string | null {
   return range ? semver.maxSatisfying([...versions], range) : null;
+}
+
+export function replacementOwnerNeedsPin(
+  entry: Parameters<typeof requiresExactReplacementOwner>[0],
+  range: string,
+): boolean {
+  return requiresExactReplacementOwner(entry) && !semver.valid(range);
 }
 
 export const semverRangeSchema = z.string().min(1).refine(

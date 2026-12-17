@@ -1,3 +1,4 @@
+import { workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 import {
@@ -174,13 +175,16 @@ const resolutionDiagnosticEffects = {
   LocalPreviewVerdictDiagnosticV1['effect']
 >>;
 
-const replacementStatusDiagnostic = {
+export const replacementDiagnosticCode = {
+  target: 'REPLACEMENT_TARGET_INVALID',
+  'character-pool-slot': 'CHARACTER_POOL_SLOT_INVALID',
   'original-unavailable': 'REPLACEMENT_ORIGINAL_UNAVAILABLE',
   'invalid-patch': 'REPLACEMENT_PATCH_INVALID',
   conflict: 'REPLACEMENT_CONFLICT',
   'invalid-result': 'REPLACEMENT_RESULT_INVALID',
 } as const satisfies Readonly<Record<
-  Exclude<LocalPreviewReplacementAnalysis['targets'][number]['status'], 'merged'>,
+  Exclude<LocalPreviewReplacementAnalysis['targets'][number]['status'], 'merged'>
+    | LocalPreviewReplacementAnalysis['issues'][number]['kind'],
   LocalPreviewCheckDiagnosticCode
 >>;
 
@@ -195,10 +199,10 @@ export function localPreviewReplacementCheckDiagnosticsV1(
   if (analysis === null) return Object.freeze([]);
   const codes = new Set<LocalPreviewCheckDiagnosticCode>();
   for (const target of analysis.targets) {
-    if (target.status !== 'merged') codes.add(replacementStatusDiagnostic[target.status]);
+    if (target.status !== 'merged') codes.add(replacementDiagnosticCode[target.status]);
   }
   for (const issue of analysis.issues) {
-    codes.add(issue.kind === 'target' ? 'REPLACEMENT_TARGET_INVALID' : 'CHARACTER_POOL_SLOT_INVALID');
+    codes.add(replacementDiagnosticCode[issue.kind]);
   }
   return Object.freeze([...codes].sort(compareUtf16CodeUnits).map((code) => Object.freeze({ code })));
 }
@@ -289,9 +293,7 @@ export function proposedPackageSupersedesActualDiagnostics(
     return true;
   }
 
-  const actualEntries = new Map(actualPackage.entries.map((entry) => (
-    [entry.entryId, entry] as const
-  )));
+  const actualEntries = workshopEntriesById(actualPackage.entries);
   if (actualEntries.size !== proposedPackage.entries.length) return true;
   return proposedPackage.entries.some((entry) => {
     const actualEntry = actualEntries.get(entry.entryId);

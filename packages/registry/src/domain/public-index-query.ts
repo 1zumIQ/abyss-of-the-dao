@@ -759,7 +759,7 @@ function consumerExactRelease(
   release: RegistryAvailablePackageReleaseV6,
 ): ConsumerExactReleaseV1 {
   const materialized = exactRelease(workshopPackage, release);
-  return consumerExactReleaseSchemaV1.parse({
+  return {
     packageId: materialized.packageId,
     type: materialized.type,
     publisher: materialized.publisher,
@@ -780,7 +780,7 @@ function consumerExactRelease(
       byteLength: materialized.artifact.byteLength,
       mediaType: materialized.artifact.mediaType,
     },
-  });
+  };
 }
 
 function latestAvailableRelease(
@@ -1422,7 +1422,7 @@ export function createPublicIndexQuery(
       const { pkg: workshopPackage, release } = requireCoordinate(rawPackageId, rawVersion);
       return {
         package: consumerPackageSummary(workshopPackage),
-        release: consumerExactRelease(workshopPackage, release),
+        release: consumerExactReleaseSchemaV1.parse(consumerExactRelease(workshopPackage, release)),
         history: history(workshopPackage),
       };
     },

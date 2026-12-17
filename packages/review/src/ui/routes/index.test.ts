@@ -2,11 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import {
   WorkshopReviewProtocolSchemaVersion,
+  parseReviewSubmissionSectionSearch,
   type ListReviewQueueQueryV1,
 } from '@daoyuan/review/domain';
 
 import {
-  parseReviewSubmissionSectionSearch,
   reviewDecisionsPagePath,
   reviewDeskViewPath,
   reviewPublicationPagePath,
@@ -100,6 +100,8 @@ describe('review ui routes', () => {
 
   it('parses only exact section-specific page query shapes', () => {
     expect(parseReviewSubmissionSectionSearch({})).toBeNull();
+    expect(parseReviewSubmissionSectionSearch(new URLSearchParams('section=entries&offset=1&offset=2'))).toBeUndefined();
+    expect(parseReviewSubmissionSectionSearch(new URLSearchParams('section=constructor'))).toBeUndefined();
     expect(parseReviewSubmissionSectionSearch({
       section: 'relations',
       offset: '20',

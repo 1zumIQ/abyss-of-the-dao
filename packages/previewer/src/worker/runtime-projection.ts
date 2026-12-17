@@ -1,11 +1,9 @@
-import type { LocalPreviewActualStateV1 } from '@daoyuan/previewer/domain/actual-state';
 import {
   projectLocalPreviewPackageContentInventoryV1,
   type LocalPreviewPackageContentInventoryV1,
   type LocalPreviewPackageContentStateV1,
 } from '@daoyuan/previewer/domain/package-release-content';
 import type { LocalPreviewProposalStateV1 } from '@daoyuan/previewer/domain/proposal';
-import type { LocalPreviewReplacementPreview } from '@daoyuan/previewer/domain/replacements';
 import {
   createEmptyLocalPreviewProjectionV1,
   createLocalPreviewEffectiveProposalStateV1,
@@ -26,8 +24,6 @@ import type { WorkshopPreviewPackageIntent } from './runtime-package-intents';
 
 /** The Worker state a projection reads, at projection time. */
 export type WorkshopPreviewProjectionState = WorkshopTavernApplyState & Readonly<{
-  replacements: LocalPreviewReplacementPreview | null;
-  actualState: LocalPreviewActualStateV1 | null;
   packageIntents: ReadonlyMap<string, WorkshopPreviewPackageIntent>;
 }>;
 
@@ -46,7 +42,7 @@ function createProjectionInput(state: WorkshopPreviewProjectionState) {
   }
   return {
     registryIndex: state.registry?.index ?? null,
-    actual: state.actualState,
+    actual: state.proposalState?.actual ?? null,
     proposalState: state.proposalState,
     closure: state.evidenceClosure,
     packageContent,
@@ -83,13 +79,11 @@ function projectionSource(state: WorkshopPreviewProjectionState): readonly unkno
   const source: unknown[] = [
     state.registry,
     state.snapshot,
-    state.actualState,
     state.proposalState,
     state.evidenceClosure,
     state.latestRevision,
     state.readOnly,
     state.replacements,
-    state.replacementPlan,
     state.recognition,
     state.binding,
   ];

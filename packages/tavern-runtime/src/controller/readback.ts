@@ -8,7 +8,7 @@ import {
   type WorkshopTavernObservedScriptV1,
 } from '@daoyuan/domain/tavern/helper-script';
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
-import type { WorkshopDymodVerifiedTransport } from '@daoyuan/rules/transport/verifier';
+import type { WorkshopDymodVerifiedRegistryAuthority } from '@daoyuan/rules/transport/verifier';
 
 import type {
   CapturedWorkshopTavernState,
@@ -27,7 +27,7 @@ import {
   type WorkshopTavernInstallationLedger,
 } from '../domain';
 import { controlledCoreRecord } from './kinds';
-import type { CoreTargetWrite, ReplacementResolution } from './replacements';
+import type { CoreTargetWrite } from './replacements';
 
 import {
   isControlEntry,
@@ -48,11 +48,10 @@ export type PreparedPlan = Readonly<{
   previewId: string;
   capture: CaptureRecord;
   plan: WorkshopTavernApplyPlan;
-  verification: WorkshopDymodVerifiedTransport;
+  registry: WorkshopDymodVerifiedRegistryAuthority;
   source: MaterializedApplySource;
   target: MaterializedApplyTarget;
-  /** The plan's replacements as derived from verified material before any write. */
-  replacements: ReplacementResolution;
+  coreTargets: readonly CoreTargetWrite[];
   planHash: string;
 }>;
 
@@ -188,7 +187,7 @@ function buildLedger(prepared: PreparedPlan): WorkshopTavernInstallationLedger {
     kind: 'installation-ledger',
     installationId: prepared.capture.installationId,
     revision: prepared.capture.expectedRevision + 1,
-    registry: prepared.verification.registry.identity,
+    registry: prepared.registry.identity,
     planHash: prepared.planHash,
     packages: prepared.target.packages,
     replacements: prepared.target.replacements,
@@ -264,7 +263,7 @@ export function createApplyReadbackScope(
   plan: WorkshopTavernApplyPlan,
   source: MaterializedApplySource,
   target: MaterializedApplyTarget,
-  replacements: ReplacementResolution,
+  writes: readonly CoreTargetWrite[],
 ): ApplyReadbackScope {
   const packageRegexIds = new Set(source.regexes.map(({ regex }) => regex.id));
   const cardRegexes = plan.source.cardRegexes.map((state) => {
@@ -318,8 +317,8 @@ export function createApplyReadbackScope(
       uid: sourceRef.uid,
     });
   });
-  const coreTargets = replacements.coreTargets.map(({ replacement, record }) => Object.freeze({
-    key: `${replacement.target.packageId}\u0000${replacement.target.entryId}`,
+  const coreTargets = writes.map(({ key, record }) => Object.freeze({
+    key,
     locator: record.kind === 'script'
       ? { kind: 'script' as const, id: record.script.id }
       : record.kind === 'regex'
@@ -424,7 +423,7 @@ export function buildTargetState(
   // A switch-only apply can leave the existing book and ledger at their
   // current revision when none of the data they own needs to change.
   const keepManagedWorldbook = existing?.bound === true && managedWorldbook !== null
-    && canonicalJsonEquals(existing.ledger.registry, prepared.verification.registry.identity)
+    && canonicalJsonEquals(existing.ledger.registry, prepared.registry.identity)
     && canonicalJsonEquals(existing.ledger.packages, prepared.target.packages)
     && canonicalJsonEquals(existing.ledger.replacements, prepared.target.replacements)
     && canonicalJsonEquals(prepared.source.packages, prepared.target.packages)
@@ -434,7 +433,10 @@ export function buildTargetState(
       managedWorldbook.entries.filter((entry) => !isControlEntry(entry)),
       prepared.target.worldbookEntries.map(({ entry }) => entry),
     );
-  const coreWrites = coreWritesByKey(prepared.replacements.coreTargets);
+  const sourceRegexes = new Map(sourceState.cardRegexes.map(entry => [entry.sourceId, entry.regex]));
+  const scripts = coreScriptRewrites(prepared.coreTargets);
+  const regexes = new Map(prepared.coreTargets.flatMap(({ written }) =>
+    written?.kind === 'regex' ? [[written.regex.id, written.regex] as const] : []));
   return Object.freeze({
     characterId: prepared.capture.characterId,
     blocked: false,
@@ -451,36 +453,30 @@ export function buildTargetState(
       const source = sourceScripts.get(state.sourceId);
       if (!source || typeof source.script !== 'object' || source.script === null) throw new TypeError('Card script target has no source');
       const id = scope.cardScripts.get(state.sourceId);
-      const rewrite = prepared.replacements.coreTargets.find(({ written }) => written?.kind === 'script' && written.script.id === id)?.written;
-      const script = rewrite?.kind === 'script' ? rewrite.script : source.script;
+      const script = id === undefined ? source.script : scripts.get(id) ?? source.script;
       return { sourceId: state.sourceId, script: omitTavernHelperScriptRuntimeStateV1({ ...script, enabled: state.enabled }) };
     })),
     cardRegexes: Object.freeze(prepared.plan.target.cardRegexes.map((state) => {
-      const source = sourceState.cardRegexes.find((entry) => entry.sourceId === state.sourceId);
+      const source = sourceRegexes.get(state.sourceId);
       if (source === undefined) throw new TypeError('Card Regex target has no source');
-      const written = coreWrites.get(source.regex.id);
+      const written = regexes.get(source.id);
       return {
         sourceId: state.sourceId,
-        regex: { ...(written ?? source.regex), enabled: state.enabled },
+        regex: { ...(written ?? source), enabled: state.enabled },
       };
     })),
     primaryWorldbooks: Object.freeze(primaryWorldbooks),
-    coreTargets: Object.freeze(sourceState.coreTargets.map(({ key, content }) => {
-      const write = prepared.replacements.coreTargets.find(({ replacement }) => (
-        `${replacement.target.packageId}\u0000${replacement.target.entryId}` === key
-      ));
-      return { key, content: write?.written ? controlledCoreRecord(write.written) : content };
+    // The scope and both readback states follow the same core target order.
+    coreTargets: Object.freeze(sourceState.coreTargets.map(({ key, content }, index) => {
+      const { written } = prepared.coreTargets[index]!;
+      return { key, content: written ? controlledCoreRecord(written) : content };
     })),
   });
 }
 
-/** The written body of each built-in Regex a replacement rewrites, by host ID. */
-function coreWritesByKey(
-  coreTargets: readonly CoreTargetWrite[],
-): ReadonlyMap<string, WorkshopTavernObservedRegexV1> {
-  return new Map(coreTargets.flatMap(({ written }) => (
-    written?.kind === 'regex' ? [[written.regex.id, written.regex] as const] : []
-  )));
+function coreScriptRewrites(coreTargets: readonly CoreTargetWrite[]) {
+  return new Map(coreTargets.flatMap(({ written }) =>
+    written?.kind === 'script' ? [[written.script.id, written.script] as const] : []));
 }
 
 /**
@@ -590,7 +586,7 @@ function buildRegexMutation(
   // A built-in Regex a replacement rewrites is written once, in place, with
   // the switch the plan leaves it: its live one unless the plan flips it.
   const written = new Set<string>();
-  for (const { record, written: rewrite } of prepared.replacements.coreTargets) {
+  for (const { record, written: rewrite } of prepared.coreTargets) {
     if (record.kind !== 'regex' || rewrite?.kind !== 'regex') continue;
     const expected = requireUniqueRegexLocator(capture, record.regex);
     written.add(expected.id);
@@ -669,8 +665,7 @@ function buildScriptMutation(
   prepared: PreparedRecord,
   capture: CaptureRecord,
 ): WorkshopTavernCharacterScriptMutation | null {
-  const rewrites = new Map(prepared.replacements.coreTargets.flatMap(({ written }) =>
-    written?.kind === 'script' ? [[written.script.id, written.script] as const] : []));
+  const rewrites = coreScriptRewrites(prepared.coreTargets);
   if (rewrites.size === 0 && prepared.source.scripts.length === 0 && prepared.target.scripts.length === 0
     && prepared.plan.target.cardScripts.length === 0) {
     return null;
@@ -804,7 +799,7 @@ function coreWorldbookRewrites(
   prepared: PreparedPlan,
 ): ReadonlyMap<string, ReadonlyMap<number, WorkshopTavernHostWorldbookEntry>> {
   const byWorldbook = new Map<string, Map<number, WorkshopTavernHostWorldbookEntry>>();
-  for (const { written } of prepared.replacements.coreTargets) {
+  for (const { written } of prepared.coreTargets) {
     if (written?.kind !== 'worldbook') continue;
     const entries = byWorldbook.get(written.worldbookName) ?? new Map<number, WorkshopTavernHostWorldbookEntry>();
     entries.set(written.entry.uid, written.entry);

@@ -27,6 +27,7 @@ export {
   evaluateWorkshopEntryPatch,
   readWorkshopEntryPatchSlot,
   workshopEntryContentIssues,
+  workshopEntryPatchFailurePointer,
   workshopEntryIdentityIssues,
   workshopEntryPatchSlotsEqual,
   WORKSHOP_ENTRY_PATCH_MISSING,
@@ -36,6 +37,7 @@ export {
   type WorkshopEntryPatchSlot,
 } from './apply';
 export {
+  bindWorkshopEntryPatches,
   compareWorkshopEntryPatchDeclarations,
   mergeWorkshopEntryPatches,
   mergeEvaluatedEntryPatches,

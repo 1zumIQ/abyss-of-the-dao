@@ -748,12 +748,19 @@ const publicReleaseRelationPreviewItemsSchema = z.array(
   });
 });
 
-export const releaseRelationPreviewSchema = z.object({
+export const releaseRelationPreviewShape = {
   dependencies: publicReleaseRelationPreviewItemsSchema,
   conflicts: publicReleaseRelationPreviewItemsSchema,
   ineligibleComponentIds: publicReleaseIneligibleComponentIdsSchema,
-  truncated: z.boolean(),
-}).superRefine((projection, context) => {
+};
+
+export function addReleaseRelationPreviewIssues(
+  projection: Readonly<{
+    dependencies: readonly { targetId: string }[];
+    conflicts: readonly { targetId: string; interpretedTargetId: string | null }[];
+  }>,
+  context: z.RefinementCtx,
+) {
   if (
     projection.dependencies.length + projection.conflicts.length
       > MAX_PUBLIC_RELEASE_RELATION_PREVIEW_ITEMS
@@ -779,13 +786,16 @@ export const releaseRelationPreviewSchema = z.object({
       message: 'A release target cannot be both a dependency and a conflict',
     });
   });
-});
+}
 
-export const publicReleaseRelationsProjectionSchema = releaseRelationPreviewSchema.safeExtend({
+// Preserve the field order of the public response alongside the shared checks.
+export const publicReleaseRelationsProjectionSchema = z.object({
   ...publicReleasePartitionIdentityShapeV1,
   availability: registryReleaseAvailabilitySchemaV1,
+  ...releaseRelationPreviewShape,
+  truncated: z.boolean(),
   completeArtifactUrl: registryArtifactDownloadPathSchemaV1.nullable(),
-}).superRefine((projection, context) => {
+}).superRefine(addReleaseRelationPreviewIssues).superRefine((projection, context) => {
   const hasArtifactUrl = projection.completeArtifactUrl !== null;
   if (
     (projection.availability === 'available' && !hasArtifactUrl)

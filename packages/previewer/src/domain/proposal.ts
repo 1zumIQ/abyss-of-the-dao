@@ -1,3 +1,4 @@
+import { workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import {
   builtinEntryIdSchema,
   cardEntryGroupSchemaV1,
@@ -839,7 +840,7 @@ export function localPreviewEntryGroupMembersV1(
 ): readonly CardEntryGroupMemberState[] | null {
   const group = state.actual?.core?.entryGroups.find(({ id }) => id === groupId);
   if (group === undefined || state.core === null) return null;
-  const entries = new Map(state.core.entries.map((entry) => [entry.entryId, entry] as const));
+  const entries = workshopEntriesById(state.core.entries);
   return Object.freeze(group.memberEntryIds.map((entryId) => {
     const entry = entries.get(entryId);
     return Object.freeze({
@@ -1280,17 +1281,11 @@ export async function prepareLocalPreviewProposalActionV1(
 /** Commits a prepared action only after its selected release defaults are known. */
 export function commitPreparedLocalPreviewProposalActionV1(
   prepared: PreparedLocalPreviewProposalActionV1,
-  releaseDefaults: LocalPreviewReleaseDefaultsResultV1 | null,
+  hydrated: LocalPreviewReleaseDefaultsResultV1 | null,
 ): LocalPreviewProposalStateV1 {
   const { actionId, before, direct, result } = prepared;
-  const hydrated = releaseDefaults === null
-    ? null
-    : localPreviewReleaseDefaultsResultSchemaV1.parse(releaseDefaults);
   if (result.status === 'resolved' && hydrated === null) {
     fail('RESOLUTION_RESULT_INVALID');
-  }
-  if (result.status === 'resolved' && hydrated?.status === 'complete') {
-    assertHydratedReleaseDefaults(result.packages, hydrated.releases);
   }
   const diagnosticCodes = stableDiagnosticCodes(result.diagnosticCodes);
   const resolution: LocalPreviewProposalResolutionStateV1 = result.status === 'resolved'
@@ -1334,9 +1329,13 @@ export async function executeLocalPreviewProposalActionV1(
   }>,
 ): Promise<LocalPreviewProposalStateV1> {
   const prepared = await prepareLocalPreviewProposalActionV1(state, input);
-  const hydrated = prepared.result.status === 'resolved'
-    ? await input.releaseDefaults.hydrate(prepared.result.packages)
-    : null;
+  if (prepared.result.status !== 'resolved') return commitPreparedLocalPreviewProposalActionV1(prepared, null);
+  // A port can return arbitrary defaults. The Worker builds them directly from
+  // the selected releases in its verified closure and skips this second decode.
+  const hydrated = localPreviewReleaseDefaultsResultSchemaV1.parse(
+    await input.releaseDefaults.hydrate(prepared.result.packages),
+  );
+  if (hydrated.status === 'complete') assertHydratedReleaseDefaults(prepared.result.packages, hydrated.releases);
   return commitPreparedLocalPreviewProposalActionV1(prepared, hydrated);
 }
 

@@ -108,7 +108,7 @@ describe('local preview core replacement originals', () => {
     const original = source.original(REGISTERED_ID);
 
     expect(source.version).toBe('5.2.0');
-    expect(source.entries.map(({ entryId }) => entryId)).toEqual([REGISTERED_ID, CAPTURED_ID, LORE_ID]);
+    expect([...source.definitions.keys()]).toEqual([REGISTERED_ID, CAPTURED_ID, LORE_ID]);
     expect(original).toEqual({
       id: registered.id,
       scriptName: 'Status bar',
@@ -183,18 +183,11 @@ describe('local preview core replacement originals', () => {
       .toBeNull();
   });
 
-  it('reads every built-in original through one injectable originals port', () => {
-    const seen: string[] = [];
-    const source = createLocalPreviewCoreReplacementSource(binding(), snapshot(), ({ entry, exactCapture }) => {
-      seen.push(`${entry.entryId}:${exactCapture === null ? 'none' : String(exactCapture.sourceId)}`);
-      return entry.entryId === LORE_ID ? { displayName: 'From originals document' } : null;
-    })!;
-
+  it('prefers verified originals and falls back to exact captures for other entries', () => {
+    const verified = new Map([[LORE_ID, { displayName: 'From originals document' }]]);
+    const source = createLocalPreviewCoreReplacementSource(binding(), snapshot(), verified)!;
     expect(source.original(LORE_ID)).toEqual({ displayName: 'From originals document' });
-    expect(source.original(REGISTERED_ID)).toBeNull();
-    // Each original is read once per source.
-    expect(source.original(LORE_ID)).toEqual({ displayName: 'From originals document' });
-    expect(seen).toEqual([`${LORE_ID}:7`, `${REGISTERED_ID}:${registered.id}`]);
+    expect(source.original(REGISTERED_ID)).toMatchObject({ id: registered.id });
   });
 
   it('has no core source for an unsupported card', () => {

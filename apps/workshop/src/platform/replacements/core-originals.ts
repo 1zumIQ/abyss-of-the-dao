@@ -17,6 +17,7 @@ import {
 } from '@daoyuan/domain/card-manifest/originals';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
+import { workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import type { WorkshopEntryKind } from '@daoyuan/domain/entry-content/kinds';
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 
@@ -129,7 +130,7 @@ const readOriginal = Effect.fn('workshop.core-originals.read-original')(function
   if (core === null) {
     return { status: 'unavailable', reason: WORKSHOP_CORE_ORIGINAL_READER_REASONS.unpublishedCore } as const;
   }
-  const entry = core.card.entries.find(({ entryId }) => entryId === request.entryId);
+  const entry = workshopEntriesById(core.card.entries).get(request.entryId);
   if (entry === undefined) {
     return { status: 'unavailable', reason: WORKSHOP_CORE_ORIGINAL_READER_REASONS.unknownEntry } as const;
   }

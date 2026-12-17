@@ -18,13 +18,16 @@ import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import {
   byWorkshopEntryContentVersion,
+  CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+  isExactWorkshopOrder,
+  workshopEntryOrders,
   workshopDraftEntrySchema,
   type WorkshopDraftReplacementEntry,
   workshopEntityEntryKindSchemaAt,
   workshopEntryKindSchemaAt,
   workshopEntryOrderingShapeAt,
   workshopEntryUnion,
-  withWorkshopEntryOperations,
+  withWorkshopEntryOperation,
   type WorkshopDraftAddedEntry,
   type WorkshopDraftEntry,
   type WorkshopEntryContentVersion,
@@ -612,7 +615,7 @@ export function updateDraftEntry(
   if (!currentEntry) {
     throw new WorkshopAuthoringError('ENTRY_NOT_FOUND', 'The Draft entry does not exist');
   }
-  const nextEntry = withWorkshopEntryOperations({ [entryId]: requestedEntry as object })[entryId]! as WorkshopDraftEntry;
+  const nextEntry = withWorkshopEntryOperation(requestedEntry);
   if (isWorkshopReplacementEntry(currentEntry) || isWorkshopReplacementEntry(nextEntry)) {
     throw new WorkshopAuthoringError(
       'ENTRY_CONVERSION_INVALID',
@@ -742,16 +745,6 @@ export function disableDraftEntryRecursion(
   });
 }
 
-function hasExactMembers(
-  proposed: readonly string[],
-  expected: readonly string[],
-): boolean {
-  if (proposed.length !== expected.length) return false;
-  const proposedSet = new Set(proposed);
-  return proposedSet.size === proposed.length
-    && expected.every((value) => proposedSet.has(value));
-}
-
 /**
  * Each given ordering must exactly cover its own entries. An ordering the
  * command's entry-content version lacks is absent and stays unchanged.
@@ -761,14 +754,10 @@ export function reorderDraftEntries(
   requested: Readonly<Partial<Record<WorkshopEntryOrderingKey, readonly string[]>>>,
 ): ReadonlyAuthoringDraftData {
   const ordering = { ...current.ordering };
-  for (const key of WORKSHOP_ENTRY_ORDERING_KEYS) {
+  for (const [key, { entryIds }] of workshopEntryOrders(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, current.entries)) {
     const proposed = requested[key];
     if (proposed === undefined) continue;
-    // A replacement has no ordering slot: its target keeps its owner's placement.
-    const expected = Object.entries(current.entries)
-      .filter(([, entry]) => isAddedEntry(entry) && workshopEntryOrderingKey(entry.type) === key)
-      .map(([entryId]) => entryId);
-    if (!hasExactMembers(proposed, expected)) {
+    if (!isExactWorkshopOrder(proposed, entryIds)) {
       throw new WorkshopAuthoringError(
         'ENTRY_ORDER_INVALID',
         'Entry ordering must exactly cover the current Draft entries',

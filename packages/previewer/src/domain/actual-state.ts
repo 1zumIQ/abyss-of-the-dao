@@ -9,8 +9,7 @@ import {
 } from '@daoyuan/domain/tavern';
 import { workshopPackageTypeOf, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import { DAOYUAN_CORE_ID, type CardBuiltinEntry, type CardEntryGroup } from '@daoyuan/domain/card-manifest';
-import type { WorkshopInstallableEntryKind } from '@daoyuan/domain/entry-content/facts';
-import { normalizeReleaseRelations } from '@daoyuan/domain/resolution/historical-relations';
+import { workshopEntriesById, type WorkshopInstallableEntryKind } from '@daoyuan/domain/entry-content/facts';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 
@@ -372,7 +371,7 @@ function coreState(
   defaults: ReadonlyMap<string, boolean> | undefined,
 ): LocalPreviewActualCoreV1 | null {
   if (binding.status !== 'exact') return null;
-  const bindings = new Map(binding.entries.map((entry) => [entry.entryId, entry] as const));
+  const bindings = workshopEntriesById(binding.entries);
   const expected = new Map((replacements?.targets ?? []).flatMap((target) => (
     target.target.packageId === DAOYUAN_CORE_ID
       ? [[target.target.entryId, target] as const]
@@ -443,7 +442,7 @@ function releaseIneligibility(
   version: string,
   hydrated: HydratedReleaseDocumentV1,
 ): LocalPreviewActualDiagnosticV1 | null {
-  const { ineligibleComponentIds } = normalizeReleaseRelations(hydrated.document);
+  const { ineligibleComponentIds } = previewReleaseEntries(hydrated.document).relations;
   return ineligibleComponentIds.length === 0 ? null : diagnostic('PACKAGE_RELEASE_INELIGIBLE', [Object.freeze({
     kind: 'release-ineligible' as const,
     packageId,

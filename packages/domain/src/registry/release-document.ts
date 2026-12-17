@@ -1,5 +1,7 @@
 import { OPENING_PRESETS_PER_PACKAGE, openingPresetContentSchema } from '@daoyuan/domain/opening/contracts';
 import {
+  normalizeWorkshopReleaseDocument,
+  type WorkshopReleaseDocument,
   workshopReleaseDocumentEntrySchemaAt,
   workshopReleaseDocumentEntrySchemaV1,
   workshopDymodImageNormalizerVersionSchemaV1,
@@ -35,15 +37,13 @@ import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   lowerWorkshopEntryOperations,
   lowerWorkshopEntryOrdering,
-  normalizeWorkshopEntryOrdering,
-  withWorkshopEntryOperations,
+  workshopEntryOrders,
+  isExactWorkshopOrder,
   workshopEntryKindsAt,
-  workshopEntryOrderingKeysAt,
   workshopEntryOrderingShapeAt,
   type WorkshopEntryContentVersion,
   type WorkshopEntryKind,
 } from '@daoyuan/domain/entry-content';
-import { workshopEntryOrderingKey } from '@daoyuan/domain/entry-content/facts';
 import { lowerDownlevelExactly, type DownlevelVersion } from '@daoyuan/schema/versioned-envelope';
 import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
 
@@ -154,17 +154,8 @@ function addReleaseDocumentIssues(
     conflicts: document.conflicts,
   }, context, [], !current || Object.keys(document.entries).length > 0);
 
-  // Each entry ordering of the document's entry-content version, over its
-  // additions: a replacement has no ordering slot of its own.
-  for (const key of workshopEntryOrderingKeysAt(version)) {
-    addExactPermutationIssues(
-      document.ordering[key] ?? [],
-      Object.entries(document.entries)
-        .filter(([, entry]) => entry.operation !== 'replace' && workshopEntryOrderingKey(entry.type) === key)
-        .map(([entryId]) => entryId),
-      ['ordering', key],
-      context,
-    );
+  for (const [key, { entryIds }] of workshopEntryOrders(version, document.entries)) {
+    addExactPermutationIssues(document.ordering[key] ?? [], entryIds, ['ordering', key], context);
   }
   addExactPermutationIssues(
     document.ordering.styleOrder,
@@ -201,13 +192,7 @@ function addExactPermutationIssues(
   path: readonly PropertyKey[],
   context: z.RefinementCtx,
 ): void {
-  const actualSet = new Set(actual);
-  const expectedSet = new Set(expected);
-  if (
-    actualSet.size !== actual.length
-    || actualSet.size !== expectedSet.size
-    || [...actualSet].some((value) => !expectedSet.has(value))
-  ) {
+  if (!isExactWorkshopOrder(actual, expected)) {
     context.addIssue({
       code: 'custom',
       path: [...path],
@@ -309,7 +294,6 @@ export const releaseDocumentWireSchemaV4 = createRegistryLosslessCanonicalWireSc
   releaseDocumentObjectSchemaV4,
   { maxCanonicalByteLength: RELEASE_DOCUMENT_MAX_CANONICAL_BYTES },
 );
-const releaseDocumentCurrentObjectSchema = releaseDocumentObjectSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, ReleaseDocumentSchemaVersion);
 type ReleaseDocumentWireV2 = z.infer<typeof releaseDocumentWireSchemaV2>;
 type ReleaseDocumentWireV3 = z.infer<typeof releaseDocumentWireSchemaV3>;
 type ReleaseDocumentWireV4 = z.infer<typeof releaseDocumentWireSchemaV4>;
@@ -333,8 +317,7 @@ type ReleaseDocumentAsset = ReleaseDocumentAssetV1;
  * `schemaVersion` keeps where its images are: 3 for the release-keyed
  * documents (v1–v3), 4 for the package-shared ones.
  */
-export type ReleaseDocument = Omit<z.infer<typeof releaseDocumentCurrentObjectSchema>, 'contentVersion' | 'schemaVersion'>
-  & Readonly<{ schemaVersion: 3 | typeof ReleaseDocumentSchemaVersion; contentVersion: WorkshopEntryContentVersion }>;
+export type ReleaseDocument = WorkshopReleaseDocument;
 export type ReleaseDocumentEntry = ReleaseDocument['entries'][string];
 export type ReleaseDocumentWireSchemaVersion = 1 | 2 | 3 | 4;
 
@@ -375,32 +358,8 @@ export function decodeReleaseDocumentVersionedWire(
   const document = decodePersistedReleaseDocument(input);
   return Object.freeze({
     sourceSchemaVersion: document.schemaVersion,
-    current: normalizeReleaseDocument(document),
+    current: normalizeWorkshopReleaseDocument(document),
   });
-}
-
-/**
- * Historical documents gain empty preset collections and every current entry
- * ordering. Call only after the original bytes passed their canonical, hash
- * and length checks.
- */
-function normalizeReleaseDocument(document: ReleaseDocumentPersistedWire): ReleaseDocument {
-  // An entry published under a version without operations is an addition.
-  const entries = withWorkshopEntryOperations(document.entries);
-  if (document.schemaVersion === 3 || document.schemaVersion === ReleaseDocumentSchemaVersion) {
-    return { ...document, entries, ordering: normalizeWorkshopEntryOrdering(document.ordering) } as ReleaseDocument;
-  }
-  return {
-    ...document,
-    entries,
-    schemaVersion: 3,
-    contentVersion: 1,
-    openingPresets: document.schemaVersion === 2 ? document.openingPresets : {},
-    ordering: normalizeWorkshopEntryOrdering({
-      ...document.ordering,
-      openingPresetOrder: document.schemaVersion === 2 ? document.ordering.openingPresetOrder : [],
-    }),
-  } as ReleaseDocument;
 }
 
 function readBackReleaseDocument(wire: unknown) {

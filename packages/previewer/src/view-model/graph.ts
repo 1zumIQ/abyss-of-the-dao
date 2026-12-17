@@ -1,3 +1,4 @@
+import { workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import type {
   LocalPreviewDiffV1,
   LocalPreviewHistoricalRelationAnalysisV1,
@@ -30,7 +31,6 @@ import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import type { LocalPreviewReplacementPreview } from '@daoyuan/previewer/domain/replacements';
 import { analyzeLocalPreviewHistoricalRelationsV1 } from '@daoyuan/previewer/domain';
 import { localPreviewPackageContentKeyV1 } from '@daoyuan/previewer/domain/package-release-content';
-import { localPreviewRuntimeStatusV1 } from '@daoyuan/previewer/domain/actual-state';
 
 import { localPreviewDiagnosticCategoriesV1 } from './diagnostic-overlay';
 import {
@@ -40,7 +40,6 @@ import {
   type LocalPreviewViewModelNodeLabelV1,
   localPreviewViewModelNodeId,
   localPreviewViewModelRelationTargetKind,
-  localPreviewViewModelNodeKey,
   uniqueSortedViewModelText,
   type LocalPreviewViewModelNodeKindV1,
   type LocalPreviewViewModelRelationTargetKindV1,
@@ -266,18 +265,6 @@ type LocalPreviewGraphViewModelInputV1 = Readonly<{
   replacements?: LocalPreviewReplacementPreview | null;
 }>;
 
-type GraphSideNode = Readonly<{
-  nodeId: string;
-  kind: LocalPreviewViewModelNodeKindV1;
-  ownerId: string;
-  version: string | null;
-  runtimeStatus: LocalPreviewRuntimeStatusV1;
-  packageType: WorkshopPackageType | null;
-  availability: string | null;
-  required: boolean;
-  diagnostics: readonly LocalPreviewActualDiagnosticV1[];
-}>;
-
 type RelationFact = Readonly<{
   kind: 'dependency' | 'conflict';
   declaredByNodeId: string;
@@ -312,63 +299,6 @@ type UnresolvedAccumulator = {
   proposed: RelationFact | null;
 };
 
-function actualSideNodes(state: LocalPreviewProposalStateV1): readonly GraphSideNode[] {
-  if (!state.actual) return [];
-  const core = state.actual.core;
-  return [
-    ...(core === null ? [] : [{
-      nodeId: localPreviewViewModelNodeId('core', core.id),
-      kind: 'core' as const,
-      ownerId: core.id,
-      version: core.version,
-      runtimeStatus: localPreviewRuntimeStatusV1(core.entries),
-      packageType: null,
-      availability: null,
-      required: true,
-      diagnostics: core.diagnostics,
-    }]),
-    ...state.actual.packages.map((pkg): GraphSideNode => ({
-      nodeId: localPreviewViewModelNodeId('package', pkg.id),
-      kind: 'package',
-      ownerId: pkg.id,
-      version: pkg.selectedRelease?.version ?? null,
-      runtimeStatus: localPreviewRuntimeStatusV1(pkg.entries),
-      packageType: pkg.packageType,
-      availability: pkg.selectedRelease?.availability ?? null,
-      required: false,
-      diagnostics: pkg.diagnostics,
-    })),
-  ];
-}
-
-function proposedSideNodes(state: LocalPreviewProposalStateV1): readonly GraphSideNode[] {
-  const core = state.core;
-  return [
-    ...(core === null ? [] : [{
-      nodeId: localPreviewViewModelNodeId('core', core.id),
-      kind: 'core' as const,
-      ownerId: core.id,
-      version: core.version,
-      runtimeStatus: localPreviewRuntimeStatusV1(core.entries),
-      packageType: null,
-      availability: null,
-      required: true,
-      diagnostics: [],
-    }]),
-    ...state.packages.map((pkg): GraphSideNode => ({
-      nodeId: localPreviewViewModelNodeId('package', pkg.id),
-      kind: 'package',
-      ownerId: pkg.id,
-      version: pkg.version,
-      runtimeStatus: localPreviewRuntimeStatusV1(pkg.entries),
-      packageType: pkg.packageType,
-      availability: pkg.availability,
-      required: false,
-      diagnostics: [],
-    })),
-  ];
-}
-
 function nodeChange(
   diff: LocalPreviewNodeDiffV1,
   hasContentChanges: boolean,
@@ -382,18 +312,6 @@ function nodeChange(
     || diff.entries.some(({ change }) => change !== 'unchanged')
     ? 'settings-changed'
     : 'preserved';
-}
-
-function nodeLabel(
-  node: GraphSideNode,
-  index: VerifiedPinnedRegistryIndexV1 | null | undefined,
-): LocalPreviewViewModelNodeLabelV1 {
-  return localPreviewViewModelNodeLabel(
-    node.kind,
-    node.ownerId,
-    node.version,
-    index,
-  );
 }
 
 function relationFacts(
@@ -772,22 +690,6 @@ export function graphStateIndex(state: LocalPreviewProposalStateV1): GraphStateI
   return index;
 }
 
-function proposedNodeDiagnosticCodes(
-  diff: LocalPreviewNodeDiffV1,
-  state: LocalPreviewProposalStateV1,
-): readonly LocalPreviewVerdictDiagnosticCode[] {
-  if (!state.actual) return [];
-  const index = graphStateIndex(state);
-  if (diff.kind === 'core') {
-    return state.actual.core?.diagnostics.map(({ code }) => code) ?? [];
-  }
-  const actual = index.actualPackages.get(diff.id);
-  const proposed = index.proposedPackages.get(diff.id);
-  return actual && !proposedPackageSupersedesActualDiagnostics(actual, proposed)
-    ? actual.diagnostics.map(({ code }) => code)
-    : [];
-}
-
 function diagnosticAttention(
   diagnostics: readonly LocalPreviewActualDiagnosticV1[],
 ): LocalPreviewGraphAttentionV1 {
@@ -922,25 +824,6 @@ function proposedRelationDiagnosticCodesByNodeId(
   )));
 }
 
-function assertDiffCoversState(
-  diff: LocalPreviewDiffV1,
-  actualNodes: ReadonlyMap<string, GraphSideNode>,
-  proposedNodes: ReadonlyMap<string, GraphSideNode>,
-): void {
-  const diffKeys = new Set(diff.nodes.map(({ kind, id }) => (
-    localPreviewViewModelNodeKey(kind, id)
-  )));
-  const stateKeys = new Set([...actualNodes.values(), ...proposedNodes.values()].map((node) => (
-    localPreviewViewModelNodeKey(node.kind, node.ownerId)
-  )));
-  if (
-    diffKeys.size !== stateKeys.size
-    || [...stateKeys].some((key) => !diffKeys.has(key))
-  ) {
-    throw new TypeError('Local preview diff does not cover the proposal state');
-  }
-}
-
 function canChangeNodeMembership(diff: LocalPreviewNodeDiffV1): boolean {
   return diff.kind === 'package' && !diff.hardExcluded && (diff.change !== 'added' || diff.provenance === 'user');
 }
@@ -954,24 +837,14 @@ function canChangeNodeMembership(diff: LocalPreviewNodeDiffV1): boolean {
 export function createLocalPreviewGraphViewModelV1(
   input: LocalPreviewGraphViewModelInputV1,
 ): LocalPreviewGraphViewModelV1 {
-  // The diff carries both sides' nodes, so one assertion covers every node the
-  // view model can render; `assertDiffCoversState` below keeps that invariant.
+  // The diff already resolved membership, versions and switch status on both sides.
   assertLocalPreviewViewModelProfileV1('graphNodes', input.diff.nodes.length);
-  const actualNodes = new Map(actualSideNodes(input.state).map((node) => (
-    [node.nodeId, node] as const
-  )));
-  const proposedNodes = new Map(proposedSideNodes(input.state).map((node) => (
-    [node.nodeId, node] as const
-  )));
-  assertDiffCoversState(input.diff, actualNodes, proposedNodes);
-
-  const nodeIdByOwnerId = new Map<string, string>();
-  for (const node of [...actualNodes.values(), ...proposedNodes.values()]) {
-    const prior = nodeIdByOwnerId.get(node.ownerId);
-    if (prior !== undefined && prior !== node.nodeId) {
-      throw new TypeError('Local preview graph owner IDs must be globally unique');
-    }
-    nodeIdByOwnerId.set(node.ownerId, node.nodeId);
+  const actualIds = new Map<string, string>();
+  const proposedIds = new Map<string, string>();
+  for (const { kind, id, change } of input.diff.nodes) {
+    const nodeId = localPreviewViewModelNodeId(kind, id);
+    if (change !== 'added') actualIds.set(id, nodeId);
+    if (change !== 'removed') proposedIds.set(id, nodeId);
   }
   const relationAnalysis = input.registryIndex
     ? analyzeLocalPreviewHistoricalRelationsV1({
@@ -981,13 +854,13 @@ export function createLocalPreviewGraphViewModelV1(
     : null;
   const allActualFacts = relationFacts(
     relationAnalysis?.actual.relations ?? [],
-    new Map([...actualNodes.values()].map((node) => [node.ownerId, node.nodeId])),
+    actualIds,
   );
   const allProposedFacts = relationFacts(
     relationAnalysis?.proposed.relations ?? [],
-    new Map([...proposedNodes.values()].map((node) => [node.ownerId, node.nodeId])),
+    proposedIds,
   );
-  const visibleNodeIds = new Set(proposedNodes.keys());
+  const visibleNodeIds = new Set(proposedIds.values());
   for (const packageId of input.sourceOnlyPackageIds ?? []) {
     visibleNodeIds.add(localPreviewViewModelNodeId('package', packageId));
   }
@@ -1040,10 +913,14 @@ export function createLocalPreviewGraphViewModelV1(
     .filter((diff) => visibleNodeIds.has(localPreviewViewModelNodeId(diff.kind, diff.id)))
     .map((diff): LocalPreviewGraphNodeViewModelV1 => {
     const nodeId = localPreviewViewModelNodeId(diff.kind, diff.id);
-    const actual = actualNodes.get(nodeId);
-    const proposed = proposedNodes.get(nodeId);
-    if (!actual && !proposed) throw new TypeError('Local preview graph node is missing');
-    const representative = proposed ?? actual!;
+    const actual = actualIds.has(diff.id);
+    const proposed = proposedIds.has(diff.id);
+    const actualPackage = index.actualPackages.get(diff.id);
+    const proposedPackage = index.proposedPackages.get(diff.id);
+    const diagnostics = diff.kind === 'core'
+      ? input.state.actual?.core?.diagnostics ?? []
+      : actualPackage && !proposedPackageSupersedesActualDiagnostics(actualPackage, proposedPackage)
+        ? actualPackage.diagnostics : [];
     const packageContent = diff.kind === 'package'
       && diff.beforeVersion !== null
       ? input.packageContent?.get(
@@ -1057,24 +934,16 @@ export function createLocalPreviewGraphViewModelV1(
       proposedContentStatus === 'modified-package-content'
     )) ?? false;
     const change = nodeChange(diff, contentChangedEntryIds.length > 0);
-    const proposedActualCodes = proposedNodeDiagnosticCodes(diff, input.state);
-    const replacementCodes = proposed === undefined ? [] : replacementCodesByOwnerId.get(diff.id) ?? [];
+    const replacementCodes = proposed ? replacementCodesByOwnerId.get(diff.id) ?? [] : [];
     const proposedCodes = uniqueSortedViewModelText([
-      ...proposedActualCodes,
+      ...diagnostics.map(({ code }) => code),
       ...(relationCodesByNodeId.get(nodeId) ?? []),
       ...(hasModifiedLocalContent ? ['MODIFIED_LOCAL_CONTENT' as const] : []),
       ...replacementCodes,
     ]) as readonly LocalPreviewVerdictDiagnosticCode[];
-    const proposedDiagnostics = (actual?.diagnostics ?? []).filter(({ code }) => (
-      proposedActualCodes.includes(code)
-    ));
-    const availability = diff.kind === 'package'
-      ? index.proposedPackages.get(diff.id)?.availability ?? null
-      : null;
+    const availability = proposedPackage?.availability ?? null;
     const attention = strongestAttention([
-      diff.kind === 'core'
-        ? diagnosticAttention(actual?.diagnostics ?? [])
-        : diagnosticAttention(proposedDiagnostics),
+      diagnosticAttention(diagnostics),
       // A provider or owner of an in-place replacement that cannot be written blocks.
       replacementCodes.length > 0 ? 'blocked' : 'none',
       hasModifiedLocalContent ? 'warning' : 'none',
@@ -1084,9 +953,9 @@ export function createLocalPreviewGraphViewModelV1(
     const labels = [...nodeStatusLabels(
       diff.kind,
       change,
-      actual !== undefined,
-      proposed !== undefined,
-      proposed?.runtimeStatus ?? null,
+      actual,
+      proposed,
+      diff.afterRuntimeStatus,
       diff.hardPinned,
       attention,
       nodeWarningLabel(proposedCodes, availability),
@@ -1100,8 +969,8 @@ export function createLocalPreviewGraphViewModelV1(
     const availableUpdateVersion = input.state.actual?.cardContext === 'unsupported-card'
       ? null
       : availablePackageUpdateVersion({
-        actualVersion: actual?.version ?? null,
-        proposedVersion: proposed?.version ?? null,
+        actualVersion: diff.beforeVersion,
+        proposedVersion: diff.afterVersion,
         latestAvailableVersion,
       });
     if (availableUpdateVersion !== null) labels.push('update-available');
@@ -1109,20 +978,20 @@ export function createLocalPreviewGraphViewModelV1(
       nodeId,
       kind: diff.kind,
       ownerId: diff.id,
-      packageType: representative.packageType,
-      label: nodeLabel(representative, input.registryIndex),
+      packageType: proposedPackage?.packageType ?? actualPackage?.packageType ?? null,
+      label: localPreviewViewModelNodeLabel(diff.kind, diff.id, proposed ? diff.afterVersion : diff.beforeVersion, input.registryIndex),
       publisherName: registryPackage?.availability === 'available' ? registryPackage.publisher?.currentDisplayName ?? null : null,
-      required: representative.required,
-      canChangeMembership: !input.readOnly && proposed !== undefined && canChangeNodeMembership(diff),
-      membership: { actual: actual !== undefined, proposed: proposed !== undefined },
-      versions: { actual: actual?.version ?? null, proposed: proposed?.version ?? null },
+      required: diff.kind === 'core',
+      canChangeMembership: !input.readOnly && proposed && canChangeNodeMembership(diff),
+      membership: { actual, proposed },
+      versions: { actual: diff.beforeVersion, proposed: diff.afterVersion },
       availableUpdateVersion,
       runtimeStatus: {
-        actual: actual?.runtimeStatus ?? null,
-        proposed: proposed?.runtimeStatus ?? null,
+        actual: diff.beforeRuntimeStatus,
+        proposed: diff.afterRuntimeStatus,
       },
       availability: {
-        actual: actual?.availability ?? null,
+        actual: actualPackage?.selectedRelease?.availability ?? null,
         proposed: availability,
       },
       change,
@@ -1139,8 +1008,8 @@ export function createLocalPreviewGraphViewModelV1(
       blocked: attention === 'blocked' || attention === 'conflict',
       diagnosticCodes: proposedCodes,
       statusTokens: nodeStatusTokens(
-        actual !== undefined,
-        proposed !== undefined,
+        actual,
+        proposed,
         change,
         attention,
       ),
@@ -1175,7 +1044,10 @@ export function createLocalPreviewGraphViewModelV1(
     replacements: createLocalPreviewReplacementTargetsViewModel({
       replacements: input.replacements ?? null,
       readOnly: input.readOnly,
-      proposedOwnerIds: new Set([...proposedNodes.values()].map(({ ownerId }) => ownerId)),
+      hasProposedEntry: ({ packageId, entryId }) => {
+        const owner = input.state.core?.id === packageId ? input.state.core : index.proposedPackages.get(packageId);
+        return !!owner && workshopEntriesById(owner.entries).has(entryId);
+      },
       labelOf: (ownerId, version) => labelByOwnerId.get(ownerId) ?? localPreviewViewModelNodeLabel(
         localPreviewViewModelRelationTargetKind(ownerId),
         ownerId,

@@ -18,20 +18,14 @@ import {
   type WorkshopDymodPublicKeyRegistryEnvelopeV1,
   type WorkshopReleaseDocument,
 } from '@daoyuan/domain/dymod/contracts';
-import { mapWorkshopEntryPatchImages, normalizeWorkshopEntryOrdering } from '@daoyuan/domain/entry-content';
+import { normalizeWorkshopEntryOrdering } from '@daoyuan/domain/entry-content';
 import {
-  isWorkshopEntityEntry,
   isWorkshopReplacementEntry,
-  workshopAddedEntries,
+  workshopEntriesById,
   workshopEntryLocalId,
-  workshopReplacementEntries,
 } from '@daoyuan/domain/entry-content/facts';
-import { isSafeWorkshopMarkdownExternalLink } from '@daoyuan/domain/dymod/markdown-link-policy';
-import { workshopDymodPackageReleaseRootAssetIds } from '@daoyuan/domain/dymod/release-root-policy';
-import {
-  inspectWorkshopCssResources,
-  inspectWorkshopMarkdownResources,
-} from '@daoyuan/domain/dymod/resource-inspector';
+import { workshopReleaseResourceIssue } from '@daoyuan/domain/dymod/resource-inspector';
+import type { decodeArchiveContents } from './support';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -313,9 +307,7 @@ export const archiveFilesRuleset = defineRuleset({
 type SignedContentsInput = Readonly<{
   document: WorkshopReleaseDocument;
   manifest: WorkshopDymodManifestWire;
-  entryDocuments: ReadonlyMap<string, unknown>;
-  textDocuments: ReadonlyMap<string, string>;
-}>;
+}> & ReturnType<typeof decodeArchiveContents>;
 
 const signedTextContentRule = defineRule<SignedContentsInput, TransportFinding>({
   ruleId: 'installation.content.signed-text',
@@ -462,63 +454,11 @@ const resourceReferencesRule = defineRule<SignedContentsInput, TransportFinding>
   // V2 counts the release's images a replacement's patch values name.
   ruleVersion: '2',
   target: 'Release resource references and limits',
-  evaluate({ document, manifest }) {
+  evaluate({ document, manifest, entryDocuments, textDocuments }) {
     const assetIdByUrl = indexVerifiedResourceUrls(document, manifest);
     if (!assetIdByUrl) return rejected;
-    const referenced = new Set(
-      workshopDymodPackageReleaseRootAssetIds(document.assets),
-    );
-    const addMarkdownReferences = (source: string, allowRawHtml: boolean) => {
-      const inspection = inspectWorkshopMarkdownResources(source);
-      if (!allowRawHtml && inspection.rawHtmlRanges.length > 0) return false;
-      for (const reference of inspection.references) {
-        const assetId = assetIdByUrl.get(reference.destination);
-        if (assetId) {
-          referenced.add(assetId);
-        } else if (
-          reference.kind === 'image'
-          || !isSafeWorkshopMarkdownExternalLink(reference.destination)
-        ) return false;
-      }
-      return true;
-    };
-    for (const [, replacement] of workshopReplacementEntries(document.entries)) {
-      // A patch names this release's images by URL; an image its target
-      // already published keeps its owner's URL, which is not this release's.
-      if (!isWorkshopEntityEntry(replacement)) continue;
-      mapWorkshopEntryPatchImages(replacement.patch, (image) => {
-        const assetId = typeof image.url === 'string' ? assetIdByUrl.get(image.url) : undefined;
-        if (assetId !== undefined) referenced.add(assetId);
-        return image;
-      });
-    }
-    for (const [, entry] of workshopAddedEntries(document.entries)) {
-      // Regex and script bodies reference no package resources.
-      if (!isWorkshopEntityEntry(entry)) continue;
-      for (const image of entry.content.images) {
-        const assetId = assetIdByUrl.get(image.url);
-        if (!assetId) return rejected;
-        referenced.add(assetId);
-      }
-      if (!addMarkdownReferences(entry.content.worldbook.content, true)) {
-        return rejected;
-      }
-    }
-    if (document.readme !== null && !addMarkdownReferences(document.readme, false)) {
-      return rejected;
-    }
-    for (const css of Object.values(document.styles)) {
-      const inspection = inspectWorkshopCssResources(css);
-      if (inspection.importRanges.length > 0) return rejected;
-      for (const reference of inspection.references) {
-        const assetId = reference.destination === null
-          ? undefined
-          : assetIdByUrl.get(reference.destination);
-        if (!assetId) return rejected;
-        referenced.add(assetId);
-      }
-    }
-    return referenced.size === assetIdByUrl.size ? [] : rejected;
+    const issue = workshopReleaseResourceIssue(manifest.payload, id => entryDocuments.get(id), textDocuments, assetIdByUrl);
+    return issue ? rejected : [];
   },
 });
 
@@ -545,7 +485,7 @@ const planInventoryRule = defineRule<Readonly<{
   evaluate({ selection: { source, target }, contentVersion, entries, replacements }) {
     if (target && target.declarations.length !== replacements.length) return rejected;
     if (replacements.length || source?.declarations.length || target?.declarations.length) {
-      const signed = new Map(replacements.map(entry => [entry.entryId, entry]));
+      const signed = workshopEntriesById(replacements);
       for (const planned of [source, target]) {
         if (!planned) continue;
         const seen = new Set<string>();

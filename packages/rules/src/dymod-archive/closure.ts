@@ -2,17 +2,14 @@ import 'server-only';
 
 import { createHash } from 'node:crypto';
 
-import { isSafeWorkshopMarkdownExternalLink } from '@daoyuan/domain/dymod/markdown-link-policy';
+import { workshopReleaseResourceIssue } from '@daoyuan/domain/dymod/resource-inspector';
 import {
-  isWorkshopEntityEntry,
   isWorkshopReplacementEntry,
 } from '@daoyuan/domain/entry-content/facts';
-import { mapWorkshopEntryPatchImages } from '@daoyuan/domain/entry-content';
 import {
   buildWorkshopDymodReleaseAssetPathnameV1,
   buildWorkshopDymodReleaseAssetPathnameV2,
 } from '@daoyuan/content/workshop-identity/release-object-pathname';
-import { workshopDymodPackageReleaseRootAssetIds } from '@daoyuan/domain/dymod/release-root-policy';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import { z } from 'zod';
@@ -31,10 +28,6 @@ import {
   validateDecodedManifestSemantics,
   type DecodedDymodEntryDocuments,
 } from '@daoyuan/rules/manifest-semantics';
-import {
-  inspectCssResourceReferences,
-  inspectMarkdownResourceReferences,
-} from '@daoyuan/domain/resource-references';
 import {
   dymodEntryDocumentSchema,
   dymodReplacementDocumentSchema,
@@ -261,109 +254,15 @@ function assertResourceClosure(
     assetIdByUrl.set(url.href, assetId);
   }
 
-  const referencedAssetIds = new Set(
-    workshopDymodPackageReleaseRootAssetIds(manifest.payload.assets),
-  );
-  const addMarkdownReferences = (
-    source: string,
-    { allowRawHtml }: Readonly<{ allowRawHtml: boolean }>,
-  ) => {
-    const inspection = inspectMarkdownResourceReferences(source);
-    if (!allowRawHtml && inspection.rawHtmlRanges.length > 0) {
-      throw new TypeError('Compiled Markdown raw HTML is forbidden');
-    }
-    for (const reference of inspection.references) {
-      const assetId = assetIdByUrl.get(reference.destination);
-      if (assetId !== undefined) {
-        referencedAssetIds.add(assetId);
-      } else if (
-        reference.kind === 'image'
-        || !isSafeWorkshopMarkdownExternalLink(reference.destination)
-      ) {
-        throw new TypeError(
-          'Compiled Markdown contains an unresolved or external image resource',
-        );
-      }
-    }
-  };
-
   try {
-    for (const [entryId, index] of Object.entries(manifest.payload.entries)) {
-      // Regex and script bodies are signed verbatim and reference no package resources.
-      if (!isWorkshopEntityEntry(index)) continue;
-      if (isWorkshopReplacementEntry(index)) {
-        // A patch value names this package's images by their published URL;
-        // an image the target already published keeps its owner's URL, and
-        // patched text is not Markdown this package compiled.
-        const document = entryDocuments[entryId];
-        if (document === undefined || !('patch' in document)) {
-          throw new DymodArchiveError(
-            'RESOURCE_CLOSURE_INVALID',
-            `Replacement ${entryId} is missing its validated document`,
-          );
-        }
-        mapWorkshopEntryPatchImages(document.patch, (image) => {
-          const assetId = typeof image.url === 'string' ? assetIdByUrl.get(image.url) : undefined;
-          if (assetId !== undefined) referencedAssetIds.add(assetId);
-          return image;
-        });
-        continue;
-      }
-      const document = entryDocuments[entryId];
-      if (document === undefined || !('images' in document)) {
-        throw new DymodArchiveError(
-          'RESOURCE_CLOSURE_INVALID',
-          `Worldbook entity ${entryId} is missing its validated document`,
-        );
-      }
-      for (const image of document.images) {
-        const assetId = assetIdByUrl.get(image.url);
-        if (assetId === undefined) {
-          throw new DymodArchiveError(
-            'RESOURCE_CLOSURE_INVALID',
-            `Worldbook entity ${entryId} references an undeclared image URL`,
-          );
-        }
-        referencedAssetIds.add(assetId);
-      }
-      addMarkdownReferences(document.worldbook.content, { allowRawHtml: true });
-    }
-    const readme = textFiles.get('README.md');
-    if (readme !== undefined) {
-      addMarkdownReferences(readme, { allowRawHtml: false });
-    }
-
-    for (const [path, css] of textFiles) {
-      if (!path.endsWith('.css')) continue;
-      const inspection = inspectCssResourceReferences(css);
-      if (inspection.importRanges.length > 0) {
-        throw new TypeError('CSS imports are forbidden');
-      }
-      for (const { destination } of inspection.references) {
-        const assetId = destination === null ? undefined : assetIdByUrl.get(destination);
-        if (assetId === undefined) {
-          throw new TypeError('CSS contains an unresolved or external resource');
-        }
-        referencedAssetIds.add(assetId);
-      }
-    }
+    const issue = workshopReleaseResourceIssue(manifest.payload, id => entryDocuments[id], textFiles, assetIdByUrl);
+    if (issue) throw new DymodArchiveError('RESOURCE_CLOSURE_INVALID', issue);
   } catch (error) {
     if (error instanceof DymodArchiveError) throw error;
     throw new DymodArchiveError(
       'RESOURCE_CLOSURE_INVALID',
       'Compiled Markdown or CSS resource references are not closed',
       { cause: error },
-    );
-  }
-
-  const assetIds = Object.keys(manifest.payload.assets);
-  if (
-    referencedAssetIds.size !== assetIds.length
-    || assetIds.some((assetId) => !referencedAssetIds.has(assetId))
-  ) {
-    throw new DymodArchiveError(
-      'RESOURCE_CLOSURE_INVALID',
-      'Every declared asset must be a package release root or used by entry, README, or CSS content',
     );
   }
 }

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import type { ReleaseDocumentEntry } from '@daoyuan/domain/registry/release-document';
 
 import {
-  localPreviewInstallableAddedEntriesV1,
+  partitionPreviewReleaseEntries,
   localPreviewInstallableAddedEntryV1,
 } from './release-entries';
 
@@ -33,8 +33,8 @@ const entries: Readonly<Record<string, ReleaseDocumentEntry>> = {
 
 describe('local preview release entries', () => {
   it('lists only the physical additions a release installs', () => {
-    expect(localPreviewInstallableAddedEntriesV1(entries)).toEqual([[ADDED_ID, added]]);
-    expect(localPreviewInstallableAddedEntriesV1({ [PATCH_A_ID]: replacement('regex') })).toEqual([]);
+    expect(partitionPreviewReleaseEntries(entries).installable).toEqual([[ADDED_ID, added]]);
+    expect(partitionPreviewReleaseEntries({ [PATCH_A_ID]: replacement('regex') }).installable).toEqual([]);
   });
 
   it('never reads a replacement as an installable addition', () => {

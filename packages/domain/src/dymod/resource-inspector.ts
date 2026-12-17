@@ -7,6 +7,12 @@ import valueParser, {
 } from 'postcss-value-parser';
 import { visit } from 'unist-util-visit';
 
+import { isWorkshopEntityEntry, isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
+import { mapWorkshopEntryPatchImages } from '@daoyuan/domain/entry-content';
+import type { DymodEntryDocumentV1, DymodReplacementDocument } from './manifest-wire';
+import type { WorkshopDymodManifestWire } from './contracts';
+import { workshopDymodPackageReleaseRootAssetIds } from './release-root-policy';
+import { isSafeWorkshopMarkdownExternalLink } from './markdown-link-policy';
 import { forEachMarkdownSegment, workshopMarkdownParser } from './markdown-segments';
 
 export type WorkshopResourceReferenceTextRange = Readonly<{
@@ -235,4 +241,54 @@ export function inspectWorkshopCssResources(
     references: Object.freeze(references),
     importRanges: Object.freeze(importRanges),
   });
+}
+
+/**
+ * Both archive verification and Tavern installation inspect the signed files.
+ * Their respective authorities verify the URL-to-asset map before this check.
+ */
+export function workshopReleaseResourceIssue(
+  payload: WorkshopDymodManifestWire['payload'],
+  entryDocument: (id: string) => DymodEntryDocumentV1 | DymodReplacementDocument | undefined,
+  texts: ReadonlyMap<string, string>,
+  byUrl: ReadonlyMap<string, string>,
+): string | null {
+  const referenced = new Set(workshopDymodPackageReleaseRootAssetIds(payload.assets));
+  function use(url: string | null) {
+    const id = url === null ? undefined : byUrl.get(url);
+    if (id === undefined) return false;
+    referenced.add(id);
+    return true;
+  }
+  function markdown(source: string, allowHtml: boolean) {
+    const { references, rawHtmlRanges } = inspectWorkshopMarkdownResources(source);
+    return (allowHtml || !rawHtmlRanges.length) && references.every(({ kind, destination }) =>
+      use(destination) || (kind === 'link' && isSafeWorkshopMarkdownExternalLink(destination)));
+  }
+  for (const [id, index] of Object.entries(payload.entries)) {
+    if (!isWorkshopEntityEntry(index)) continue;
+    const entry = entryDocument(id);
+    if (isWorkshopReplacementEntry(index)) {
+      if (!entry || !('patch' in entry)) return `Replacement ${id} is missing its validated document`;
+      // Inherited images belong to the target. Only this package's images count.
+      mapWorkshopEntryPatchImages(entry.patch, image => {
+        if (typeof image.url === 'string') use(image.url);
+        return image;
+      });
+      continue;
+    }
+    if (!entry || !('images' in entry)) return `Worldbook entity ${id} is missing its validated document`;
+    if (!entry.images.every(image => use(image.url))) return `Worldbook entity ${id} references an undeclared image URL`;
+    if (!markdown(entry.worldbook.content, true)) return 'Worldbook Markdown contains an unresolved or external resource';
+  }
+  for (const [path, text] of texts) {
+    if (path === 'README.md') {
+      if (!markdown(text, false)) return 'README contains raw HTML or an unresolved or external resource';
+    } else if (path.endsWith('.css')) {
+      const { importRanges, references } = inspectWorkshopCssResources(text);
+      if (importRanges.length) return 'CSS imports are forbidden';
+      if (!references.every(({ destination }) => use(destination))) return 'CSS contains an unresolved or external resource';
+    }
+  }
+  return referenced.size === byUrl.size ? null : 'Every declared asset must be a package release root or used by entry, README, or CSS content';
 }

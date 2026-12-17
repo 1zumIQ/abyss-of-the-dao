@@ -389,6 +389,7 @@
         "$TURBO_ROOT$/packages/config/testing/vitest-config.ts",
         "$TURBO_ROOT$/packages/config/testing/vitest-profile-reporter.ts",
         "$TURBO_ROOT$/packages/config/testing/vitest-setup.ts",
+        "$TURBO_ROOT$/packages/domain/src/mod-content/testing/fixtures.ts",
         "$TURBO_ROOT$/packages/effect-kit/src/testing-react.ts",
         "$TURBO_ROOT$/packages/monitoring/testing/browser-failure-reporter.ts",
         "$TURBO_ROOT$/packages/release-presentation/src/ui/opening-preset-values.css",

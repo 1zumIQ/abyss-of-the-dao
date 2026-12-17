@@ -1,6 +1,6 @@
 'use client';
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
-import { replacementOwnerVersion } from '@daoyuan/domain/mod-content/manifest';
+import { replacementOwnerNeedsPin, replacementOwnerVersion } from '@daoyuan/domain/mod-content/manifest';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
@@ -27,20 +27,18 @@ import {
   evaluateDraftReplacement,
   replacementDefaultEnabled,
   withReplacementDefaultEnabled,
-  type DraftReplacementFailure,
 } from '@daoyuan/editor/domain/entry-replacements';
 import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
-import { parseTavernJsonImport } from '@daoyuan/editor/domain/tavern-json-import';
+import { parseTavernJsonImportEntry } from '@daoyuan/editor/domain/tavern-json-import';
 import { normalizeDraftEntityContent, type WorkshopDraftReplacementEntry, type WorkshopEntryKind } from '@daoyuan/domain/entry-content';
 import {
   isWorkshopEntityEntry,
-  requiresExactReplacementOwner,
   workshopEntryLabel,
   type WorkshopEntityEntryKind,
   type WorkshopEntryFactSource,
 } from '@daoyuan/domain/entry-content/facts';
 import { isWorkshopEntryResourceKind } from '@daoyuan/domain/entry-content/resource';
-import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
+import { workshopEntryPatchFailurePointer, type WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import { WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS } from '@daoyuan/domain/mod-content';
 import { EntryDeleteDialog, useEntryDeletion } from './EntryDeletion';
 import { readEntryFile } from './ResourceEntryFields';
@@ -116,11 +114,6 @@ function patchSummary(patch: WorkshopDraftReplacementEntry['patch']): string {
     const line = `${operation.op} ${operation.path || '/'}${from}${value}`;
     return line.length > 240 ? `${line.slice(0, 239)}…` : line;
   }).join('\n');
-}
-
-function failurePointer(failure: DraftReplacementFailure): string {
-  if ('issues' in failure) return failure.issues[0]?.pointer ?? '';
-  return failure.pointer;
 }
 
 /**
@@ -261,7 +254,7 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
 
   const dependencyMissing = relations !== undefined && declaredRange === undefined;
   const needsPin = declaredRange !== undefined && ownerVersion !== null
-    && (ownerVersion !== baseline || (requiresExactReplacementOwner(value) && declaredRange !== ownerVersion));
+    && (ownerVersion !== baseline || replacementOwnerNeedsPin(value, declaredRange));
 
   return (
     <article className="c-entries-editor c-panel" aria-labelledby="entry-editor-title">
@@ -379,7 +372,7 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
           tone="error"
         >
           {translateCopy('replacemententry.patchFailed', { value1: target.packageId, value2: original.ownerVersion })}
-          {' '}<code className="c-mono">{failurePointer(evaluation.failure) || '/'}</code>
+          {' '}<code className="c-mono">{workshopEntryPatchFailurePointer(evaluation.failure) || '/'}</code>
         </Notice>
       ) : null}
 
@@ -554,18 +547,14 @@ function ReplacementResourceFields({
       }
       setStatus('reading');
       const text = yield* readEntryFile(file).pipe(Effect.orElseSucceed(() => null));
-      const preview = text === null
-        ? null
-        : parseTavernJsonImport(text, { mode: 'append', existingEntries: [], scriptEditingEnabled: true });
-      const [candidate] = preview?.entries ?? [];
-      const imported = preview?.canImport && preview.entries.length === 1 && candidate?.type === kind
-        ? editorEntryKind(kind).importedEntry?.(candidate as never)
-        : undefined;
-      if (!imported || !('content' in imported)) {
+      const imported = text === null ? null : parseTavernJsonImportEntry(text, {
+        scriptEditingEnabled: true, allowSingleItemCollection: true,
+      });
+      if (!imported || imported === 'too-large' || imported.entry.type !== kind) {
         setStatus('invalid');
         return;
       }
-      change(imported.content as WorkshopEntryPatchJson);
+      change(imported.entry.content as WorkshopEntryPatchJson);
       setStatus('changed');
     }));
   }
