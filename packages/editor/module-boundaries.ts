@@ -227,6 +227,7 @@ export default {
       'workshop-observability.failure',
     ],
     'editor.drafts': [
+      'schema.text',
       'effect-kit.ports',
       'effect-kit.run',
       'schema.canonical-json',
