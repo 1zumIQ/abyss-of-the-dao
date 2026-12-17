@@ -338,6 +338,37 @@ overruns against its own target, and the table shows the candidate target. A zer
 baseline has no percentage change. Do not infer device performance from
 desktop Chromium or set a new gate from one runner.
 
+## Scheduled cache maintenance
+
+[Cache maintenance](../../.github/workflows/cache-maintenance.yml) runs daily
+at 04:37 UTC on the original repository's `dev-cf` branch. Manual dispatch
+previews by default. Select **apply** to delete. Set the repository variable
+`CACHE_MAINTENANCE` to `off` to suspend both jobs. Runs never overlap.
+
+- GitHub Actions caches qualify only under an exact `refs/pull/N/merge` ref.
+  Delete by ID, largest first, at most 500 per run, with a second between
+  requests. The next run picks up any remainder.
+- Turbo considers only `daoyuan-ci-pr-N/<hash>` in the cache bucket. Both jobs
+  batch PR lookups and require a GitHub merge timestamp at least one hour old.
+  Keep open and closed-unmerged PRs, branch caches, shared Turbo artifacts
+  and Actions artifacts. Historical key migrations are one-time operations.
+  The [seven-day expiration](./workers-build-cache.md#service-deployment-and-retention)
+  still covers abandoned Turbo entries.
+  Delete up to 1,000 objects per S3 request and verify the remaining keys.
+
+Wiki and Workshop run [Response Store retirement](./response-store-retention.md#scheduled-retirement)
+in Cloudflare Workflows. The Actions switch does not pause those schedules.
+
+Only the GitHub cache job gets Actions write access. Only the R2 job uses
+the `cache-maintenance` environment. Restrict that environment to the
+`dev-cf` branch with no tag rules. Set `CLOUDFLARE_ACCOUNT_ID`,
+`CACHE_CLEANUP_TOKEN` and `CACHE_R2_ACCESS_KEY_ID` there. Use an account
+token with Bucket Item Read/Write only for the Turbo cache. The access key ID is that
+token's ID. Derive its S3 secret in memory. Never use deployment credentials.
+Neither job installs project dependencies, runs PR code or uploads inventories.
+Public summaries contain counts and byte totals. Reproduce the selection
+tests with `node --test .github/actions/cache-maintenance/*.test.mjs` on Node 24+.
+
 ## Remote cache
 
 The [cache Worker](../../tooling/turbo-cache/README.md) serves signed Turbo

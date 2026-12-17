@@ -14,6 +14,7 @@
     "lint": "node ../../tooling/verification/lint.mjs src vitest.config.ts --max-warnings=0"
   },
   "dependencies": {
+    "@daoyuan/cache": "workspace:*",
     "@daoyuan/cli": "workspace:*",
     "@daoyuan/effect-kit": "workspace:*",
     "effect": "catalog:",

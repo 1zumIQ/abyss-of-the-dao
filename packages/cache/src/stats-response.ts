@@ -11,6 +11,6 @@ export function statsJsonResponse(request: Request, json: string, headers: Heade
     return new Response(null, { status: 304, headers });
   }
   headers.set('Content-Type', 'application/json; charset=utf-8');
-  headers.set('Content-Length', String(Buffer.byteLength(json)));
+  headers.set('Content-Length', String(new TextEncoder().encode(json).byteLength));
   return new Response(head ? null : json, { headers });
 }
