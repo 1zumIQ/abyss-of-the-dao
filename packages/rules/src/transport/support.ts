@@ -139,7 +139,6 @@ const registryIndexReleaseDocumentIdentitySchema = z.looseObject({
 });
 
 const registryIndexAvailableReleaseSchema = z.looseObject({
-  dependencies: z.record(z.string(), z.string()).optional(),
   version: z.string().min(1).max(256),
   availability: z.enum(['available', 'yanked']),
   artifact: registryIndexArtifactIdentitySchema,
@@ -152,10 +151,13 @@ const registryIndexCompactReleaseSchema = registryIndexAvailableReleaseSchema.ex
   releaseDocument: registryIndexReleaseDocumentIdentitySchema.omit({ mediaType: true }),
 });
 
-// After the complete signed bytes pass canonical comparison, withdrawn history
-// contributes its version and any dependencies needed to verify patch order.
+// Dependency order is needed only for a shared replacement target. Read
+// these fields from the authenticated input, including retained history.
+const registryOrderDependencies = z.object({
+  dependencies: z.record(z.string(), z.string()).optional(),
+});
+
 const registryIndexHistoricalReleaseSchema = z.object({
-  dependencies: registryIndexAvailableReleaseSchema.shape.dependencies,
   version: registryIndexAvailableReleaseSchema.shape.version,
 });
 
@@ -303,6 +305,12 @@ export function selectRegistryMemberships(
   const ordered = target.replacements.some(item => item.declarations.length > 1)
     ? new Set(target.packages.map(pkg => releaseKey(pkg.release)))
     : null;
+  function recordDependencies(key: string, input: unknown) {
+    if (!ordered?.has(key)) return;
+    const parsed = registryOrderDependencies.safeParse(input);
+    if (!parsed.success) failRegistry(parsed.error);
+    dependencies.set(key, parsed.data.dependencies ?? {});
+  }
   const packageIds = new Set<string>();
   const available = index.schemaVersion >= 4 ? registryIndexCompactReleaseSchema : registryIndexAvailableReleaseSchema;
   let releaseCount = 0;
@@ -314,13 +322,12 @@ export function selectRegistryMemberships(
     for (const input of pkg.releases) {
       if (pkg.availability === 'withdrawn') {
         const release = decodeRegistryRelease(registryIndexHistoricalReleaseSchema, input, versions);
-        const key = workshopTavernReleaseCoordinateKeyV1(pkg.packageId, release.version);
-        if (ordered?.has(key)) dependencies.set(key, release.dependencies ?? {});
+        if (ordered) recordDependencies(workshopTavernReleaseCoordinateKeyV1(pkg.packageId, release.version), input);
         continue;
       }
       const release = decodeRegistryRelease(available, input, versions);
       const key = workshopTavernReleaseCoordinateKeyV1(pkg.packageId, release.version);
-      if (ordered?.has(key)) dependencies.set(key, release.dependencies ?? {});
+      if (ordered) recordDependencies(key, input);
       if (release.availability === 'yanked' || !selected.has(key)) continue;
       memberships.set(key, {
         release: Object.freeze({
