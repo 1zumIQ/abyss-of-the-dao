@@ -287,6 +287,9 @@ describe('buildScriptAssets', () => {
         expect(readsEffect(file), file).toBe(false);
       }
       expect(readsEffect(paths.workshopControllerMinBundle)).toBe(true);
+      // The Controller pins the one signed card by hash. Never ship the historical catalog in every script.
+      expect(outputSources.get(paths.workshopControllerMinBundle)!.filter(source =>
+        source.includes('/manifests/published-manifests/'))).toEqual([]);
 
       const sdk = outputs.get(paths.workshopSentryBundle);
       expect(Object.keys(sdk!.inputs).some((input) => input.includes('/@sentry/'))).toBe(true);

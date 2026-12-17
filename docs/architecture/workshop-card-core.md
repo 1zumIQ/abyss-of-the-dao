@@ -111,6 +111,12 @@ originals and contributors. The ledger records declarations for later
 reconciliation. `replacementWrites` compares controlled content to decide
 whether to preserve a local edit or write the recomputed result.
 
+The Scripts controller carries each published CardManifest's SHA-256. It
+selects only the plan's card from the authenticated Registry Index and checks
+its published envelope against the hash for the independently captured card
+name. Missing, mismatched or ambiguous evidence cannot authorize a built-in
+write. No historical card catalog is bundled into the controller.
+
 The Workshop build derives built-in originals from the registered
 `source.json` with `@daoyuan/card-data/source-originals`. Preview, Scripts
 and the server use the manifest's source bindings as the directory of

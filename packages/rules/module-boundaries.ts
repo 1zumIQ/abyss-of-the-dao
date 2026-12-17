@@ -97,6 +97,7 @@ export default {
     'rules.tavern-projection.kinds': ['domain.entry-content', 'domain.tavern', 'schema.canonical-json'],
     'rules.dymod-archive.zip': ['domain.dymod', 'effect-kit.ports'],
     'rules.transport': [
+      'domain.card-manifest',
       'rules.dymod-archive.zip',
       'effect-kit.ports',
       'effect-kit.run',
