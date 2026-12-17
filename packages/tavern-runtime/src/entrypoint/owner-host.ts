@@ -4,6 +4,7 @@
  * character and Worldbook readers, and their projections. It holds no state;
  * each caller owns its requests, freshness and confirmation.
  */
+import { digestSha256HexSync } from '@daoyuan/crypto/sha256';
 import { isHostRecord as isRecord } from '../host-operations/values';
 import {
   WORKSHOP_TAVERN_CACHE_CONFLICT_DIFFERENCE_LIMIT,
@@ -622,11 +623,31 @@ function hasFewerDifferences(candidate: WorldbookComparison, current: WorldbookC
   return false;
 }
 
+/** JSON spelling distinguishes an unpaired surrogate from a literal replacement character. */
+export function worldbookBodyBytes(text: string) {
+  return new TextEncoder().encode(JSON.stringify(text));
+}
+
+/**
+ * Late native reads still need field-level differences. Shorten only long
+ * prose (including its originalData mirror) and keep the CR distinction used
+ * by the editor's textarea rule. Tags distinguish literal input from proofs.
+ */
+export function worldbookHistoryJson(value: unknown, identify: (text: string) => string): string {
+  return JSON.stringify(value, (key, field: unknown) => {
+    if (key !== 'content' || typeof field !== 'string') return field;
+    if (field.length < 1024) return '=' + field;
+    return (field.includes('\r') ? '\r' : '#') + identify(field);
+  });
+}
+
+export type AcknowledgedWorldbookWrite = Readonly<{ replaced: string; written: string }>;
+
 /** Compare one snapshot of the live cache with the durable book and, only on conflict, its predecessor. */
 export function compareWorldbookWorkingCopy(
   working: unknown,
   persisted: unknown,
-  readSuperseded?: (persistedJson: string) => string | undefined,
+  readSuperseded?: () => AcknowledgedWorldbookWrite | undefined,
 ): WorkshopTavernRecordedCacheConflictEvidenceV1 | null {
   let copy: unknown;
   let book: unknown;
@@ -645,9 +666,25 @@ export function compareWorldbookWorkingCopy(
   }
   const current = compareRevision(copy, book);
   if (!current) return null;
-  const previous = isRecord(book) ? readSuperseded?.(rawBook) : undefined;
-  if (previous === undefined) return current.evidence;
-  const superseded = compareRevision(copy, JSON.parse(previous));
+  const previous = isRecord(book) ? readSuperseded?.() : undefined;
+  if (!previous) return current.evidence;
+  // The final cache check must stay synchronous with submission. Digest
+  // shared entry bodies only once, and only on a conflict with persistence.
+  const digests = new Map<string, string>();
+  const identify = (text: string) => {
+    let digest = digests.get(text);
+    if (digest === undefined) {
+      digest = digestSha256HexSync(worldbookBodyBytes(text));
+      digests.set(text, digest);
+    }
+    return digest;
+  };
+  // compareRevision may have applied noSave mirrors to its private book.
+  const durable = worldbookHistoryJson(JSON.parse(rawBook), identify);
+  if (durable !== previous.written && !sameHostValue(JSON.parse(durable), JSON.parse(previous.written))) {
+    return current.evidence;
+  }
+  const superseded = compareRevision(JSON.parse(worldbookHistoryJson(copy, identify)), JSON.parse(previous.replaced));
   if (!superseded) return null;
   return hasFewerDifferences(superseded, current)
     ? { ...superseded.evidence, baseline: 'superseded' }

@@ -470,7 +470,9 @@ describe('Worldbook working-copy comparison and conflict localization', () => {
     const cached = book(entries);
     let reads = 0;
     const working = { toJSON: () => ++reads === 1 ? cached : book({}) };
-    const result = compareWorldbookWorkingCopy(working, book({}), () => JSON.stringify(book({})));
+    const result = compareWorldbookWorkingCopy(working, book({}), () => ({
+      replaced: JSON.stringify(book({})), written: JSON.stringify(book({})),
+    }));
     expect(result).toMatchObject({ truncated: true, entryCounts: { cached: 11, expected: 0 } });
     expect(result?.baseline).toBeUndefined();
     expect(result?.differences).toHaveLength(WORKSHOP_TAVERN_CACHE_CONFLICT_DIFFERENCE_LIMIT);
