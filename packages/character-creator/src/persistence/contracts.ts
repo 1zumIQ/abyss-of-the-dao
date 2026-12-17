@@ -19,6 +19,12 @@ export const openingMessageSchema = z.object({
   variables: z.union([z.array(jsonObjectSchema), z.record(z.string(), jsonObjectSchema)]).optional(),
   extra: jsonObjectSchema.optional(),
 }).catchall(z.json());
+// Older creators only understand a single-roll counter up to ten.
+const legacyDraft = openingDraftSchema.extend({
+  random: openingDraftSchema.shape.random.omit({ spiritRootTenUsed: true }).extend({
+    spiritRootRolls: z.number().int().nonnegative().max(10),
+  }),
+});
 const openingPendingSchemaV1 = z.object({
   attemptId: z.uuid(), target: openingTargetSchema.extend({
     cardManifestHash: z.string().regex(/^sha256:[a-f0-9]{64}$/u),
@@ -28,7 +34,7 @@ const openingPendingSchemaV1 = z.object({
     worldbookName: z.string().nullable(), worldbookHash: z.string().nullable(),
     worldbook: jsonObjectSchema.nullable(),
   }),
-  values: openingDraftSchema,
+  values: legacyDraft,
   firstText: z.string().min(1).max(OPENING_TEXT_MAX_LENGTH), worldbookName: z.string().min(1).max(1024),
 }).refine((value) => value.worldbookName === `道渊开局 · ${value.attemptId}`,
   'Pending worldbook identity mismatch').refine((value) => value.baseline.worldbookName === null
@@ -56,12 +62,16 @@ const openingTwoPendingSchema = z.object({
   firstText: z.string().min(1).max(OPENING_TEXT_MAX_LENGTH).nullable(),
   setupText: z.string().min(1),
 }).refine((value) => value.worldbookName === `道渊开局 · ${value.attemptId}`, 'Pending worldbook identity mismatch');
-export const openingPendingSchema = z.discriminatedUnion('layout', [openingSinglePendingSchema, openingTwoPendingSchema]);
+const legacyPending = z.discriminatedUnion('layout', [openingSinglePendingSchema, openingTwoPendingSchema]);
+export const openingPendingSchema = z.discriminatedUnion('layout', [
+  openingSinglePendingSchema.safeExtend({ values: openingDraftSchema }),
+  openingTwoPendingSchema.safeExtend({ values: openingDraftSchema }),
+]);
 export type OpeningSinglePending = z.infer<typeof openingSinglePendingSchema>;
 export type OpeningTwoPending = z.infer<typeof openingTwoPendingSchema>;
 export type OpeningPending = z.infer<typeof openingPendingSchema>;
 const openingChatDraftSchemaV1 = z.object({
-  values: openingDraftSchema, step: z.number().int().min(0).max(4),
+  values: legacyDraft, step: z.number().int().min(0).max(4),
   pending: openingPendingSchemaV1.nullable().default(null),
 });
 const openingChatDraftSchemaV2 = openingChatDraftSchemaV1.extend({
@@ -71,7 +81,7 @@ const openingChatDraftSchemaV3 = openingChatDraftSchemaV1.extend({
   pending: openingPendingSchemaV3.nullable().default(null),
 });
 const openingChatDraftSchemaV4 = openingChatDraftSchemaV1.extend({
-  pending: openingPendingSchema.nullable().default(null),
+  pending: legacyPending.nullable().default(null),
 });
 /**
  * The editor's state between visits. A fixed first turn may still break the
@@ -79,21 +89,30 @@ const openingChatDraftSchemaV4 = openingChatDraftSchemaV1.extend({
  */
 const openingSavedDraftSchema = openingDraftSchema.extend({ opening: openingEditableSchema });
 // V5 admits a fixed first turn that still breaks the format rules; v4 readers reject it.
-const openingChatDraftSchema = openingChatDraftSchemaV4.extend({ values: openingSavedDraftSchema });
+const openingChatDraftSchemaV5 = openingChatDraftSchemaV4.extend({
+  values: legacyDraft.extend({ opening: openingEditableSchema }),
+});
+const openingChatDraftSchema = openingChatDraftSchemaV4.extend({
+  values: openingSavedDraftSchema, pending: openingPendingSchema.nullable().default(null),
+});
 export type OpeningChatDraft = z.infer<typeof openingChatDraftSchema>;
 export const openingChatDraftCodec = createVersionedEnvelopeCodec({
-  schemaVersion: 5, dataSchema: openingChatDraftSchema,
+  schemaVersion: 6, dataSchema: openingChatDraftSchema,
   persistedSchema: z.discriminatedUnion('schemaVersion', [
     createEnvelopeSchema(1, openingChatDraftSchemaV1),
     createEnvelopeSchema(2, openingChatDraftSchemaV2),
     createEnvelopeSchema(3, openingChatDraftSchemaV3),
     createEnvelopeSchema(4, openingChatDraftSchemaV4),
-    createEnvelopeSchema(5, openingChatDraftSchema),
+    createEnvelopeSchema(5, openingChatDraftSchemaV5),
+    createEnvelopeSchema(6, openingChatDraftSchema),
   ]),
   // Creator releases that read only v4 keep reading every draft v4 can hold.
-  downlevel: [{ schemaVersion: 4, envelopeSchema: createEnvelopeSchema(4, openingChatDraftSchemaV4), lower: (data) => data }],
+  downlevel: [
+    { schemaVersion: 4, envelopeSchema: createEnvelopeSchema(4, openingChatDraftSchemaV4), lower: (data) => data },
+    { schemaVersion: 5, envelopeSchema: createEnvelopeSchema(5, openingChatDraftSchemaV5), lower: (data) => data },
+  ],
   migrate: (stored): OpeningChatDraft => {
-    if (stored.schemaVersion === 4) return stored.data;
+    if (stored.schemaVersion === 4 || stored.schemaVersion === 5) return stored.data;
     if (stored.schemaVersion === 3) return { ...stored.data,
       pending: stored.data.pending ? { ...stored.data.pending, layout: 'single-message' } : null };
     if (stored.schemaVersion === 2) return { ...stored.data,
@@ -111,9 +130,15 @@ export const openingChatDraftCodec = createVersionedEnvelopeCodec({
     return { ...stored.data, pending: { ...pending, layout: 'single-message', mvu: null, settingEntries: [{ comment: '开局设定', content: settingText }] } };
   },
 });
-export const openingRecoveryCodec = createCurrentVersionedEnvelopeCodec({
-  schemaVersion: 1,
-  dataSchema: z.object({ step: openingChatDraftSchema.shape.step, pending: openingPendingSchema }),
+const recoveryV1 = z.object({ step: openingChatDraftSchema.shape.step, pending: legacyPending });
+const recovery = recoveryV1.extend({ pending: openingPendingSchema });
+export const openingRecoveryCodec = createVersionedEnvelopeCodec({
+  schemaVersion: 2, dataSchema: recovery,
+  persistedSchema: z.discriminatedUnion('schemaVersion', [
+    createEnvelopeSchema(1, recoveryV1), createEnvelopeSchema(2, recovery),
+  ]),
+  downlevel: [{ schemaVersion: 1, envelopeSchema: createEnvelopeSchema(1, recoveryV1), lower: (data) => data }],
+  migrate: (stored) => stored.data,
 });
 export const OPENING_OWNERSHIP_KEY = 'daoyuanOpening';
 const openingOwnershipSchema = z.object({

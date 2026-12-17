@@ -716,7 +716,7 @@ export async function createCharacterCreatorSession(
     }
     requireBaseline(pending, server);
     if (pending.mvu === null) requireInitial({ target: pending.target, message: pending.baseline.message }, true);
-    const issues = [...validateOpeningStart(pending.values), ...validateOpeningRandomState(pending.target.coreVersion, pending.values), ...validateOpeningFirstText(pending.firstText, pending.values.opening.kind)];
+    const issues = [...validateOpeningStart(pending.values, pending.target.coreVersion), ...validateOpeningRandomState(pending.target.coreVersion, pending.values), ...validateOpeningFirstText(pending.firstText, pending.values.opening.kind)];
     if (issues.length) throw new CreatorError('The pending opening could not be verified. Preserve its original content and update the creator.');
     try { metadataBaseline = { memory: adapter.capture().metadata, server: server.metadata }; }
     catch {
@@ -778,7 +778,7 @@ export async function createCharacterCreatorSession(
     if (hasVerifiedTwoCompletion(server, pending)) { await finish(scope, pending, { reload: false }); return; }
     if (!fresh) {
       // A recovered record is untrusted input; Start validated its own values.
-      const issues = [...validateOpeningStart(pending.values), ...validateOpeningRandomState(pending.target.coreVersion, pending.values)];
+      const issues = [...validateOpeningStart(pending.values, pending.target.coreVersion), ...validateOpeningRandomState(pending.target.coreVersion, pending.values)];
       const textIssues = pending.firstText === null ? [] : validateOpeningFirstText(pending.firstText, pending.values.opening.kind);
       if (issues.length || textIssues.length) throw new CreatorError('The pending opening could not be verified. Preserve its original content and update the creator.');
     }
@@ -998,7 +998,7 @@ export async function createCharacterCreatorSession(
         const parsed = openingDraftSchema.safeParse(values);
         if (!parsed.success) throw new OpeningRuleError(openingSchemaIssueCode(parsed.error.issues[0]!));
         const frozen = parsed.data;
-        const issues = [...validateParsedOpeningStart(frozen), ...validateOpeningRandomState(target?.coreVersion ?? '', frozen)];
+        const issues = [...validateParsedOpeningStart(frozen, target?.coreVersion), ...validateOpeningRandomState(target?.coreVersion ?? '', frozen)];
         if (issues.length) throw new OpeningRuleError(issues[0]!.code);
         assertDraftCurrent();
         const baseline = adapter.capture();
@@ -1015,9 +1015,9 @@ export async function createCharacterCreatorSession(
           throw new CreatorError('MVU variables for this opening are not initialized. Check MVU and the variable script before retrying.');
         }
         const mvu = await cancellableStep(scope, () => prepareOpeningMvu(variables, frozen,
-          (candidate, commands) => adapter.validateMvu(scope, candidate, commands), scope.signal));
+          (candidate, commands) => adapter.validateMvu(scope, candidate, commands), scope.signal, baseline.target.coreVersion));
         const attemptId = uuidv4();
-        const settingEntries = createOpeningSettingEntries(frozen);
+        const settingEntries = createOpeningSettingEntries(frozen, baseline.target.coreVersion);
         const settingText = settingEntries.map((entry) => entry.content).join('\n\n');
         const setupText = [settingText, frozen.opening.kind === 'generated' && frozen.opening.scene
           ? `【开局情景】\n${frozen.opening.scene}` : ''].filter(Boolean).join('\n\n');

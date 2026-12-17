@@ -17,7 +17,8 @@ import { encodeOpeningDirectoryBridgeMessage, openingDirectoryBridgeMessageSchem
 import { invalidateRegionalAvailability, recordRegionalAvailability } from '@daoyuan/embed/host/regional-availability';
 import { createOpeningDirectoryClient, type OpeningDirectoryClientState } from '../directory/client';
 import type { CharacterCreatorOptions } from '../composables/use-character-creator';
-import { OPENING_MODE_RULES } from '@daoyuan/rules/opening';
+import { openingModeRules } from '@daoyuan/rules/opening';
+import { DEFAULT_OPENING_CORE_VERSION } from '@daoyuan/content/versioning/cards';
 import { creatorFailureOf } from '../diagnostics';
 import { OpeningStorageError } from '../persistence/chat-draft';
 import { openingChatDraftCodec, openingPendingSchema, openingTargetSchema } from '../persistence/contracts';
@@ -632,7 +633,7 @@ describe('character creator redesigned workspace', () => {
     expect(hard.getAttribute('aria-pressed')).toBe('true');
     expect(modes.getByRole('button', { name: ccText('Easy') }).getAttribute('aria-pressed')).toBe('false');
     expect(document.getElementById(hard.getAttribute('aria-describedby')!)?.textContent)
-      .toContain(ccText('{count} rolls', { count: OPENING_MODE_RULES.hard.spiritRootRolls }));
+      .toContain(ccText('{count} rolls', { count: openingModeRules('hard', DEFAULT_OPENING_CORE_VERSION).spiritRootRolls }));
   });
 
   it('edits a long sheet field in the larger editor and keeps the text in the sheet', async () => {
@@ -661,6 +662,23 @@ describe('character creator redesigned workspace', () => {
     expect(within(view.getByRole('group', { name: ccText('Opening mode') })).getByRole('button', { name: ccText('Easy') }).getAttribute('aria-pressed')).toBe('true');
   });
 
+  it('selects another result from a 5.7 ten-roll without spending more rolls', async () => {
+    const view = renderCreator(createOpeningDraft('normal'), directory, { target: {
+      avatar: 'card.png', characterName: 'Creator', chatId: 'roots', coreVersion: '5.7.0', messageId: 0, swipeId: 0,
+    } });
+    const ten = view.getByRole('button', { name: ccText('Roll 10') });
+    const rng = vi.spyOn(Math, 'random').mockReturnValue(0).mockReturnValueOnce(0.997);
+    try { await clickAndRender(ten); } finally { rng.mockRestore(); }
+    expect(ten.hasAttribute('disabled')).toBe(true);
+    const choices = view.getByRole('combobox', { name: ccText('Choose a spirit root from this roll') }) as HTMLSelectElement;
+    expect(choices.value).toContain('时空灵根');
+    expect(choices.options).toHaveLength(10);
+    fireEvent.change(choices, { target: { value: choices.options[1]!.value } });
+    await nextTick();
+    expect(choices.value).toContain('金灵根');
+    expect(view.getByRole('img', { name: ccText('Rolled {used} of {limit}', { used: 10, limit: 20 }) })).toBeTruthy();
+  });
+
   it('rolls the spirit root inside the character sheet and clears the start issue', async () => {
     const draft = createOpeningDraft('normal');
     draft.protagonist.name = '林青';
@@ -670,7 +688,7 @@ describe('character creator redesigned workspace', () => {
     await clickAndRender(view.getByRole('button', { name: ccText('Roll spirit root') }));
     expect(view.getByRole('button', { name: ccText('Reroll spirit root') })).toBeTruthy();
     expect(overview.queryByText(ccText('spiritRootRollMissing'))).toBeNull();
-    expect(view.getByRole('img', { name: ccText('Rolled {used} of {limit}', { used: 1, limit: OPENING_MODE_RULES.normal.spiritRootRolls }) })).toBeTruthy();
+    expect(view.getByRole('img', { name: ccText('Rolled {used} of {limit}', { used: 1, limit: openingModeRules('normal', DEFAULT_OPENING_CORE_VERSION).spiritRootRolls }) })).toBeTruthy();
   });
 
   it('reads a candidate in full, picks it, and keeps it with its full text in the chosen area', async () => {

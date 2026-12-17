@@ -19,6 +19,11 @@ export const OPENING_MODE_RULES = Object.freeze({
   normal: { spiritRootRolls: 10, fortuneRolls: 10, manualFortunes: false, companions: false, cheat: true, customSelection: false },
   hard: { spiritRootRolls: 3, fortuneRolls: 5, manualFortunes: false, companions: false, cheat: false, customSelection: false },
 });
+export function openingModeRules(mode: Mode, coreVersion?: string) {
+  const original = OPENING_MODE_RULES[mode];
+  if (coreVersion !== '5.7.0' || mode === 'simple') return original;
+  return { ...original, spiritRootRolls: mode === 'normal' ? 20 : 5, cheat: true };
+}
 export type OpeningIssue = { field: string; code: OpeningIssueCode };
 export type OpeningConflict = {
   id: string; field: string; name: string; existing: Fortune | Technique | Companion; incoming: unknown;
@@ -168,16 +173,19 @@ export function getOpeningEffectiveFortunes(draft: OpeningDraft): Fortune[] {
   return [...(draft.mode === 'simple' ? draft.protagonist.fortunes : []), ...draft.random.selected.map((item) => item.fortune)].map(clone);
 }
 /** Shared by start validation and draws; it does not require completed character fields. */
-export function validateOpeningRandomRules({ mode, random }: Pick<OpeningDraft, 'mode' | 'random'>): OpeningIssue[] {
+export function validateOpeningRandomRules({ mode, random }: Pick<OpeningDraft, 'mode' | 'random'>, coreVersion?: string): OpeningIssue[] {
   const issues: OpeningIssue[] = [];
   const add = (field: string, code: OpeningIssueCode) => issues.push({ field, code });
-  const rules = OPENING_MODE_RULES[mode];
+  const rules = openingModeRules(mode, coreVersion);
+  if (random.spiritRootTenUsed && (mode !== 'normal' || coreVersion !== '5.7.0' || random.spiritRootRolls < 10)) {
+    add('random.spiritRootRolls', 'invalidSpiritRootRolls');
+  }
   if (random.spiritRootRolls > rules.spiritRootRolls || (random.spiritRootResult !== null && random.spiritRootRolls === 0)) add('random.spiritRootRolls', 'invalidSpiritRootRolls');
   if (rules.fortuneRolls !== null && random.fortuneRolls > rules.fortuneRolls) add('random.fortuneRolls', 'fortuneRollLimitExceeded');
   if (!rules.cheat && random.cheat) add('random.cheat', 'cheatUnavailable');
   if (!rules.customSelection && random.customSelection) add('random.customSelection', 'customSelectionUnavailable');
-  if (mode === 'hard' && [...random.candidates, ...random.selected].some((item) => item.isTrue)) add('random', 'trueFortunesUnavailable');
-  if (random.candidates.length > (random.ero ? 10 : mode === 'hard' ? 5 : 10)) add('random.candidates', 'unverifiedFortuneCandidates');
+  if (!rules.cheat && [...random.candidates, ...random.selected].some((item) => item.isTrue)) add('random', 'trueFortunesUnavailable');
+  if (random.candidates.length > (mode === 'hard' && (coreVersion === '5.7.0' || !random.ero) ? 5 : 10)) add('random.candidates', 'unverifiedFortuneCandidates');
   if (!openingUniqueNames(random.candidates.map((item) => item.fortune))) add('random.candidates', 'duplicateFortuneCandidates');
   if (random.candidates.length && random.fortuneRolls === 0) add('random.candidates', 'unverifiedFortuneCandidates');
   if (random.heavy && !random.ero) add('random.heavy', 'heavyRequiresEro');
@@ -190,14 +198,14 @@ export function validateOpeningRandomRules({ mode, random }: Pick<OpeningDraft, 
   return issues;
 }
 
-export function validateOpeningStart(draft: OpeningDraft): OpeningIssue[] {
+export function validateOpeningStart(draft: OpeningDraft, coreVersion?: string): OpeningIssue[] {
   const result = openingDraftSchema.safeParse(draft);
   if (!result.success) return result.error.issues.map((issue) => ({ field: issue.path.join('.'), code: openingSchemaIssueCode(issue) }));
-  return validateParsedOpeningStart(draft);
+  return validateParsedOpeningStart(draft, coreVersion);
 }
 
 /** The start rules beyond the draft schema, for a draft its caller has just parsed with `openingDraftSchema`. */
-export function validateParsedOpeningStart(draft: OpeningDraft): OpeningIssue[] {
+export function validateParsedOpeningStart(draft: OpeningDraft, coreVersion?: string): OpeningIssue[] {
   const issues: OpeningIssue[] = [];
   const add = (field: string, code: OpeningIssueCode) => issues.push({ field, code });
   const { mode, protagonist, random } = draft;
@@ -211,5 +219,5 @@ export function validateParsedOpeningStart(draft: OpeningDraft): OpeningIssue[] 
     if (draft.companions.length) add('companions', 'companionsUnavailable');
   }
   if (!openingUniqueNames(getOpeningEffectiveFortunes(draft))) add('protagonist.fortunes', 'duplicateEffectiveFortunes');
-  return [...issues, ...validateOpeningRandomRules(draft)];
+  return [...issues, ...validateOpeningRandomRules(draft, coreVersion)];
 }

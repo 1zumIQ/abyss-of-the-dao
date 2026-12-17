@@ -3,7 +3,7 @@ import { ccText } from '../i18n';
 import { computed, ref } from 'vue';
 import type { OpeningCoreVersion } from '@daoyuan/content/versioning/cards';
 import { drawOpeningFortunes, getOpeningSelectableFortunes, selectOpeningFortune, setOpeningRandomOptions } from '../random';
-import { OPENING_MODE_RULES } from '@daoyuan/rules/opening';
+import { openingModeRules } from '@daoyuan/rules/opening';
 import { type OpeningDraft, type OpeningFortuneCandidate, type OpeningRandomState } from '@daoyuan/domain/opening/draft';
 import CcIcon from './CcIcon.vue';
 import EmptyState from './EmptyState.vue';
@@ -26,7 +26,7 @@ const openKey = ref<string | null>(null);
 const CHOSEN_PREVIEW = 4;
 const chosenAll = ref(false);
 const chosenShown = computed(() => chosenAll.value ? selected.value : selected.value.slice(0, CHOSEN_PREVIEW));
-const rules = computed(() => OPENING_MODE_RULES[props.draft.mode]);
+const rules = computed(() => openingModeRules(props.draft.mode, props.version));
 const free = computed(() => props.draft.random.customSelection);
 const pool = computed(() => free.value ? getOpeningSelectableFortunes(props.draft, props.version) : props.draft.random.candidates);
 const selected = computed(() => props.draft.random.selected);
@@ -86,7 +86,7 @@ function draw() {
   catch (error) { emit('error', error); }
 }
 function toggle(key: 'cheat' | 'ero' | 'heavy' | 'customSelection', on: boolean) {
-  try { emit('change', setOpeningRandomOptions(props.draft, { [key]: !on } as Partial<OpeningRandomState>), false); }
+  try { emit('change', setOpeningRandomOptions(props.draft, { [key]: !on } as Partial<OpeningRandomState>, props.version), false); }
   catch (error) { emit('error', error); }
 }
 function pick(candidate: OpeningFortuneCandidate) {

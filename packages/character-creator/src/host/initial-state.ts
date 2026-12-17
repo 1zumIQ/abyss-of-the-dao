@@ -1,6 +1,6 @@
+import { openingFortunes } from '../opening-fortunes';
 import { z } from 'zod';
 import {
-  getOpeningEffectiveFortunes,
   getOpeningEffectiveSpiritRoot,
 } from '@daoyuan/rules/opening';
 import {
@@ -63,7 +63,8 @@ export function createOpeningStatData(draft: OpeningDraft, coreVersion?: string)
         描述: item.description, 类型: item.type || '未知', 境界: item.realm || '未入门',
         熟练度: item.proficiency ?? 0,
       }])),
-      气运: Object.fromEntries(getOpeningEffectiveFortunes(draft).map((item) => [item.name, {
+      气运: Object.fromEntries(openingFortunes(draft, coreVersion).map((item) => [item.name, {
+        ...(item.remaining === undefined ? {} : { 剩余次数: item.remaining }),
         效果: item.description, 类型: '被动', 使用状态: '常驻', 压制状态: '正常',
       }])),
     },

@@ -21,3 +21,20 @@ and spirit root configuration are generated from the new card.
 The [upstream image index](https://github.com/YttriumCarbide/Daoyuan/blob/dfd9c09a97fe40b8393ca62f268456a019e2cef5/images.json)
 matches v56 byte for byte. The same portrait overrides and historical images
 apply. The term index reuses 290 summaries and includes 40 reviewed records.
+
+## Opening rules
+
+Ordinary heavenly roots account for 1.6% of draws. The two special pools
+each account for 0.2% and contain ten attributes. A custom root uses the
+same lookup as a rolled root, with the 玖柒 pool taking precedence. The
+creator derives the one-use fortune from the active root at display and
+start time. Replacing the root drops its bonus without editing manual picks.
+The base card's ZOD script omits the remaining-use field, so the effect text
+carries the one-use restriction. Hosts with a counter also receive the value 1.
+
+Easy mode supports custom roots and unlimited draws in batches of 1, 10 or
+100. Normal mode allows 20 draws with one optional batch of ten. Hard mode
+allows five singles. A batch picks the highest grade first and allows choosing
+another result. Only the final selection and spent attempts survive a reload.
+Hard mode draws five fortune candidates total. When enabled, true fortunes
+and the extra pool each have a separate 5% share of each draw.
