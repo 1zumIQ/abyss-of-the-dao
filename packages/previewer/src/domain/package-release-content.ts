@@ -609,28 +609,20 @@ export function projectLocalPreviewPackageBodyIntentV1(
   return deepFreezeLocalPreviewValue({ packageId: state.packageId, version: state.version, entries });
 }
 
-function diagnostics(
-  entry: LocalPreviewPackageContentEntryStateV1,
-): readonly LocalPreviewPackageContentDiagnosticV1[] {
-  if (installedContentStatus(entry.actual) === 'exact') return Object.freeze([]);
-  return Object.freeze([Object.freeze(entry.actual.contentStatus === 'unverified'
-    ? {
-        code: 'PACKAGE_RELEASE_ENTRY_CONTENT_UNVERIFIED' as const,
-        effect: 'blocking' as const,
-      }
-    : {
-        code: 'PACKAGE_RELEASE_ENTRY_CONTENT_MODIFIED' as const,
-        effect: 'warning' as const,
-      })]);
-}
+const inventoryDiagnostics = deepFreezeLocalPreviewValue({
+  exact: [],
+  unverified: [{ code: 'PACKAGE_RELEASE_ENTRY_CONTENT_UNVERIFIED', effect: 'blocking' }],
+  'modified-package-content': [{ code: 'PACKAGE_RELEASE_ENTRY_CONTENT_MODIFIED', effect: 'warning' }],
+} satisfies Record<LocalPreviewPackageContentStatusV1, LocalPreviewPackageContentDiagnosticV1[]>);
 
 function projectInventoryEntry(entry: LocalPreviewPackageContentEntryStateV1) {
+  const actualContentStatus = installedContentStatus(entry.actual);
   return {
     detailId: entry.entryId,
     entryId: entry.entryId,
     kind: entry.kind,
     title: entry.title,
-    actualContentStatus: installedContentStatus(entry.actual),
+    actualContentStatus,
     proposedContentStatus: installedContentStatus(entry.proposed),
     canRestoreOriginal: canRestoreObservedContent(entry.proposed.contentStatus),
     contentChangedFromActual: entry.proposedBodyMode === 'restore-signed' && canRestoreObservedContent(entry.actual.contentStatus),
@@ -638,7 +630,7 @@ function projectInventoryEntry(entry: LocalPreviewPackageContentEntryStateV1) {
     proposedEnabled: entry.proposed.enabled,
     defaultEnabled: entry.defaultEnabled,
     switchChangedFromActual: entry.actual.enabled !== entry.proposed.enabled,
-    diagnostics: diagnostics(entry),
+    diagnostics: inventoryDiagnostics[actualContentStatus],
   };
 }
 

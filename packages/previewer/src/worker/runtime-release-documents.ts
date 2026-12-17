@@ -102,6 +102,18 @@ export class WorkshopPreviewReleaseDocuments<Proposal> {
     if (closure !== null) this.#verified = closure;
   }
 
+  /** On a new baseline only the releases still on the card can be reused. */
+  retainInstalled(installed: readonly ReleaseSelection[]): void {
+    if (!this.#verified) return;
+    const available = hydratedReleaseLookup(this.#verified);
+    const selections = installed.filter(({ packageId, version }) =>
+      available.has(workshopTavernReleaseCoordinateKeyV1(packageId, version)));
+    if (selections.length === 0) this.clear();
+    else if (selections.length < available.size) {
+      this.#verified = composeHydratedReleaseDocumentEvidenceV1({ sources: [this.#verified], selections });
+    }
+  }
+
   clear(): void {
     this.#verified = null;
   }

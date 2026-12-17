@@ -51,7 +51,19 @@ capture with an unreadable-script notice is reported as unreadable data, rather
 than inferred to mean unsupported Helper APIs. Partial observations continue to
 allow plans involving readable scripts.
 
-The Worker's document module retains only the latest committed, profile-bounded public evidence closure. Both actual-state hydration and proposal actions use its fetch planning to read and verify only missing releases under the same Index identity. Importing a card or Tavern snapshot, including the readback after apply, clears prior card/proposal state, selections and undo while retaining that public evidence for reuse; it never installs retained selections into the new snapshot. A completed action replaces the retained closure rather than accumulating proposal history, and disposal clears it. Proposal actions commit without a fetch round trip when none are new.
+The Worker retains one committed, profile-bounded public evidence closure.
+A new card or Tavern capture keeps only the releases still installed or
+recognized on that card, under the same Index identity. Both hydration lanes
+verify the missing releases. Refresh clears proposals and undo. Only the
+current action owns a rollback checkpoint. Expiry or disposal releases the
+reuse cache.
+
+Repeated Tavern imports can reuse large immutable string values from the
+previous projection. A prefix only selects a candidate. The reader compares
+the complete canonical token, checks the full schema, verifies canonical
+equality against the received text and checks the requested snapshot ID on
+every import. No wire buffer or previous serialized document is cached.
+A rejected import leaves the committed projection and undo intact.
 
 The actual batch includes Ledger releases and all available releases recognized
 in the captured physical content, including packages not yet in the Ledger.

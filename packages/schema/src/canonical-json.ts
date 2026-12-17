@@ -448,8 +448,101 @@ const stringEscapes = Array.from({ length: 128 }, (_, code) => {
   return needsEscape.test(character) ? JSON.stringify(character).slice(1, -1) : undefined;
 });
 
+type PreviousBody = Readonly<{ value: string; length: number }>;
+
+/**
+ * One verified document's large string values in wire order. Keep no wire
+ * text or buffers. An index belongs to the projection that can reuse it.
+ */
+export class CanonicalJsonTextIndex {
+  readonly #byPrefix = new Map<string, PreviousBody[]>();
+  #indexedLength = 0;
+
+  static parse(text: string, previous?: CanonicalJsonTextIndex) {
+    const verified = new Map<number, PreviousBody>();
+    const raw: unknown = previous ? previous.#parse(text, verified) : JSON.parse(text);
+    return {
+      raw,
+      matches(value: unknown, current?: CanonicalJsonTextIndex) {
+        if (current) {
+          current.#byPrefix.clear();
+          current.#indexedLength = 0;
+        }
+        return matchParsedText(value, text, verified, current && ((body, start, end) => {
+          // Only string-valued object members are candidates. Derive the
+          // key from a small copy, never a slice retaining the source text.
+          if (text[start - 2] !== ':') return;
+          const prefix = JSON.stringify(body.slice(0, 32)).slice(1, 25);
+          const bucket = current.#byPrefix.get(prefix) ?? [];
+          current.#indexedLength += end - start;
+          bucket.push({ value: body, length: end - start });
+          current.#byPrefix.set(prefix, bucket);
+        }));
+      },
+    };
+  }
+
+  #parse(text: string, verified: Map<number, PreviousBody>): unknown {
+    // A reviver walks every metadata field. On a large collection of small
+    // entries that costs more than it saves. Keep the native path there.
+    if (this.#indexedLength * 2 < text.length) return JSON.parse(text);
+    const positions = new Map<string, number>();
+    const pieces: string[] = [];
+    const reused: string[] = [];
+    let cursor = 0;
+    for (let start = text.indexOf('":"'); start >= 0; start = text.indexOf('":"', start)) {
+      start += 3;
+      const prefix = text.slice(start, start + 24);
+      const bucket = this.#byPrefix.get(prefix);
+      if (!bucket) continue;
+      const index = positions.get(prefix) ?? 0;
+      const body = bucket[index];
+      if (!body) continue;
+      positions.set(prefix, index + 1);
+      const end = start + body.length;
+      if (text[end] !== '"') continue;
+      // With the same canonical length an escape cannot be replaced by a
+      // literal control character. A changed token stays in the native parse.
+      const matches = body.length === body.value.length
+        ? text.slice(start, end) === body.value
+        : matchesCanonicalJsonText(body.value, text.slice(start - 1, end + 1));
+      if (!matches) continue;
+      // A lone surrogate cannot occur in admitted canonical JSON. Use an
+      // index because JSON.parse visits integer keys in numeric order.
+      pieces.push(text.slice(cursor, start), '\ud800', String(reused.length));
+      verified.set(start, body);
+      reused.push(body.value);
+      cursor = end;
+      start = end + 1;
+    }
+    if (!reused.length) return JSON.parse(text);
+    pieces.push(text.slice(cursor));
+    const compact = pieces.join('');
+    // Never interpret an input escape as one of our private markers. A
+    // literal lone surrogate cannot come from fatal UTF-8 decoding.
+    if (compact.includes('\\ud800') || compact.includes('\\uD800')) {
+      verified.clear();
+      return JSON.parse(text);
+    }
+    return JSON.parse(compact, (_key, value: unknown) => (
+      typeof value === 'string' && value.charCodeAt(0) === 0xd800 && value.charCodeAt(1) >= 48 && value.charCodeAt(1) <= 57
+        ? reused[Number(value.slice(1))]
+        : value
+    ));
+  }
+}
+
 /** Compare schema output with the text already accepted by JSON.parse. */
 export function matchesCanonicalJsonText(input: unknown, text: string): boolean {
+  return matchParsedText(input, text);
+}
+
+function matchParsedText(
+  input: unknown,
+  text: string,
+  verified?: ReadonlyMap<number, PreviousBody>,
+  onLongString?: (value: string, start: number, end: number) => void,
+): boolean {
   let offset = 0;
   let nextEscape = -1;
 
@@ -463,6 +556,13 @@ export function matchesCanonicalJsonText(input: unknown, text: string): boolean 
   function matchStringBody(value: string): boolean {
     // JSON.parse ruled out literal control characters. A raw span may not cross
     // a closing quote. Cache the next backslash across adjacent long strings.
+    const start = offset;
+    const matched = verified?.get(start);
+    if (matched && matched.value === value) {
+      offset += matched.length;
+      onLongString?.(value, start, offset);
+      return true;
+    }
     for (let pos = 0; pos < value.length;) {
       if (nextEscape < offset) {
         nextEscape = text.indexOf('\\', offset);
@@ -489,6 +589,7 @@ export function matchesCanonicalJsonText(input: unknown, text: string): boolean 
       } else if (!text.startsWith(escape, offset)) return false;
       offset += escape.length;
     }
+    onLongString?.(value, start, offset);
     return true;
   }
 

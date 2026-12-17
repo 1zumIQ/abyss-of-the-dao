@@ -2,7 +2,8 @@ import { createLocalPreviewCoreReplacementSource } from '@daoyuan/previewer/doma
 import { DAOYUAN_CORE_ID } from '@daoyuan/domain/entry-patch';
 import type { CardBuiltinEntry, SourceContentHash } from '@daoyuan/domain/card-manifest';
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
-import { decodeWorkshopTavernSnapshotBytes } from '@daoyuan/domain/tavern';
+import { decodeWorkshopTavernSnapshotBytes, type WorkshopTavernSnapshot } from '@daoyuan/domain/tavern';
+import { CanonicalJsonTextIndex } from '@daoyuan/schema/canonical-json';
 
 import type { LocalCardManifestBindingV1 } from '@daoyuan/previewer/domain/card-manifest-binding';
 import {
@@ -64,6 +65,7 @@ import {
 import {
   composeWorkshopPreviewEvidenceClosure,
   workshopPreviewActualReleases,
+  workshopPreviewEvidenceSelections,
   rebuildWorkshopPreviewActualState,
 } from './runtime-actual-state';
 import { respondToLocalPreviewDetailRequest } from './runtime-detail';
@@ -187,7 +189,11 @@ export class WorkshopPreviewWorkerRuntime {
   #registry: WorkshopPreviewRegistryState | null = null;
   #resolver: LocalPreviewResolverV1 | null = null;
   #registryAttempted = false;
+  // Only the current action may roll back. A superseded asynchronous read
+  // must not keep a former card, undo stack or evidence alive until it settles.
+  #checkpoint: WorkshopPreviewWorkerActionCheckpoint | null = null;
   #snapshot: LocalSnapshotV1 | null = null;
+  readonly #snapshotBodies = new WeakMap<LocalSnapshotV1, CanonicalJsonTextIndex>();
   #baseline = 0;
   #binding: LocalCardManifestBindingV1 | null = null;
   #recognition: InstalledPackageRecognitionV1 | null = null;
@@ -231,6 +237,7 @@ export class WorkshopPreviewWorkerRuntime {
         this.#resolverKernel.cancelCurrent?.();
         this.#readOnly = true;
         this.#projections.clear();
+        this.#releaseDocuments.clear();
         this.#pendingHydration = null;
         this.#sessionEpoch += 1;
       },
@@ -251,6 +258,7 @@ export class WorkshopPreviewWorkerRuntime {
     this.#resolverKernel.dispose?.();
     this.#expiry.clear();
     this.#registry = null;
+    this.#checkpoint = null;
     this.#resolver = null;
     this.#snapshot = null;
     this.#binding = null;
@@ -310,7 +318,7 @@ export class WorkshopPreviewWorkerRuntime {
     }
 
     this.#prepareAction(request);
-    const checkpoint = this.#captureActionCheckpoint();
+    this.#checkpoint = this.#captureActionCheckpoint();
     const diagnosticContext: { stage?: WorkshopPreviewImportStage } = {
       stage: request.kind === 'import-tavern-snapshot' ? 'snapshot-decode'
         : request.kind === 'prepare-actual-release-documents'
@@ -331,14 +339,14 @@ export class WorkshopPreviewWorkerRuntime {
       const outcome = await this.#execute(request, actionEpoch, diagnosticContext);
       if (!this.#isCurrent(request)) return true;
       if (outcome.kind === 'state') {
-        const view = await this.#deriveReplacementView(checkpoint, outcome.analysis);
+        const view = await this.#deriveReplacementView(this.#checkpoint, outcome.analysis);
         if (!this.#isCurrent(request)) return true;
         this.#replacementView = view;
       }
       if (actionEpoch !== this.#sessionEpoch && this.#readOnly) return true;
       if (outcome.kind === 'release-document-fetch-plan') {
         if (this.#expiry.hasExpired()) {
-          this.#restoreActionCheckpoint(checkpoint);
+          this.#restoreActionCheckpoint();
           this.#expiry.commit(true);
           return true;
         }
@@ -358,7 +366,7 @@ export class WorkshopPreviewWorkerRuntime {
       );
       projectingResult = false;
       if (this.#expiry.hasExpired()) {
-        this.#restoreActionCheckpoint(checkpoint);
+        this.#restoreActionCheckpoint();
         this.#expiry.commit(true);
         return true;
       }
@@ -368,11 +376,15 @@ export class WorkshopPreviewWorkerRuntime {
         actionId: request.actionId,
         state,
       });
-      this.#releaseDocuments.retain(this.#evidenceClosure);
+      if (request.kind === 'import-card' || request.kind === 'import-tavern-snapshot') {
+        this.#releaseDocuments.retainInstalled(workshopPreviewEvidenceSelections(this.#actualEvidence()));
+      } else if (!this.#readOnly) {
+        this.#releaseDocuments.retain(this.#evidenceClosure);
+      }
     } catch (error) {
       if (error instanceof StaleActionCommitError) return true;
       if (!this.#isCurrent(request)) return true;
-      this.#restoreActionCheckpoint(checkpoint);
+      this.#restoreActionCheckpoint();
       this.#expiry.expireIfNecessary(true);
       this.#emit({
         kind: 'error',
@@ -384,6 +396,8 @@ export class WorkshopPreviewWorkerRuntime {
           reportFailure: this.#reportFailure,
         }),
       });
+    } finally {
+      if (this.#isCurrent(request)) this.#checkpoint = null;
     }
     return true;
   }
@@ -440,9 +454,10 @@ export class WorkshopPreviewWorkerRuntime {
     });
   }
 
-  #restoreActionCheckpoint(
-    checkpoint: WorkshopPreviewWorkerActionCheckpoint,
-  ): void {
+  #restoreActionCheckpoint(): void {
+    const checkpoint = this.#checkpoint;
+    if (!checkpoint) return;
+    this.#projections.clear();
     this.#snapshot = checkpoint.snapshot;
     this.#actualReleases = checkpoint.actualReleases;
     this.#baseline = checkpoint.baseline;
@@ -467,6 +482,7 @@ export class WorkshopPreviewWorkerRuntime {
 
   #acceptAction(request: WorkshopPreviewWorkerRequest): boolean {
     if (request.sessionRevision <= this.#latestRevision) return false;
+    this.#checkpoint = null;
     this.#latestRevision = request.sessionRevision;
     this.#latestActionId = null;
     if (this.#seenActionIds.has(request.actionId)) {
@@ -519,15 +535,22 @@ export class WorkshopPreviewWorkerRuntime {
     }
     if (request.kind === 'import-tavern-snapshot') {
       const transferredBytes = request.snapshotBytes.byteLength;
-      const snapshot = decodeWorkshopTavernSnapshotBytes(request.snapshotBytes);
-      // A browser MessageEvent still references its buffer during synchronous
-      // projection. Only the dedicated Worker owns that incoming transfer.
-      const buffer = request.snapshotBytes.buffer;
-      if (this.#ownsTransfers && buffer instanceof ArrayBuffer) {
-        // transfer is newer than our minimum browser target.
-        (buffer as ArrayBuffer & { transfer?(length: number): ArrayBuffer }).transfer?.(0);
+      const bodies = new CanonicalJsonTextIndex();
+      let snapshot: WorkshopTavernSnapshot;
+      try {
+        snapshot = decodeWorkshopTavernSnapshotBytes(request.snapshotBytes, {
+          previous: this.#snapshot ? this.#snapshotBodies.get(this.#snapshot) : undefined,
+          current: bodies,
+        });
+      } finally {
+        // MessageEvent retains its transfer even on rejection. The dedicated
+        // Worker owns this buffer; other callers may still hold their input.
+        const buffer = request.snapshotBytes.buffer;
+        if (this.#ownsTransfers && buffer instanceof ArrayBuffer) {
+          (buffer as ArrayBuffer & { transfer?(length: number): ArrayBuffer }).transfer?.(0);
+        }
+        request.snapshotBytes = new Uint8Array(0);
       }
-      request.snapshotBytes = new Uint8Array(0);
       if (snapshot.snapshotId !== request.snapshotId) {
         throw new LocalSnapshotDecodeError(
           'LOCAL_SNAPSHOT_CARD_INVALID',
@@ -535,14 +558,9 @@ export class WorkshopPreviewWorkerRuntime {
         );
       }
       diagnosticContext.stage = 'snapshot-import';
-      await this.#importSnapshot(
-        request,
-        actionEpoch,
-        createLocalSnapshotFromVerifiedWorkshopTavern(
-          snapshot,
-          transferredBytes,
-        ),
-      );
+      const local = createLocalSnapshotFromVerifiedWorkshopTavern(snapshot, transferredBytes);
+      this.#snapshotBodies.set(local, bodies);
+      await this.#importSnapshot(request, actionEpoch, local);
       return { kind: 'state' };
     }
     if (
@@ -636,10 +654,12 @@ export class WorkshopPreviewWorkerRuntime {
         packageIntents: this.#packageIntentCoordinator.current,
       })
       : null;
+    this.#assertCommitFence(request, actionEpoch, registry);
     const core = await this.#resolveCore(analysis?.binding ?? null, snapshot, null);
 
     this.#assertCommitFence(request, actionEpoch, registry);
     if (!isFirstCard) {
+      this.#projections.clear();
       this.#clearTransientPlan();
       this.#baseline += 1;
     }
@@ -798,7 +818,9 @@ export class WorkshopPreviewWorkerRuntime {
     proposed?: LocalPreviewReplacementAnalysis,
   ): Promise<WorkshopPreviewReplacementView> {
     return refreshWorkshopPreviewReplacementView({
-      previous,
+      // Only an edit on this card can reuse its view. A pending digest on
+      // a new card must not keep the old undo and release evidence alive.
+      previous: previous.snapshot === this.#snapshot ? previous : undefined,
       snapshot: this.#snapshot,
       binding: this.#binding,
       proposal: this.#proposalState,

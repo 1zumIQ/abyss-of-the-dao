@@ -3209,6 +3209,30 @@ describe('Workshop preview Worker runtime', () => {
     return { harness, card, locallyEdited: finalState(checking) };
   }
 
+  it('keeps undo and the committed baseline when a repeat capture claims the wrong ID', async () => {
+    const { harness, card } = await bootRegexWorker();
+    const snapshotId = 'snapshot_repeat_original';
+    const large = { ...card, regexes: card.regexes.map((regex, i) => (
+      i === 0 ? { ...regex, replaceString: '原文😀'.repeat(10_000) } : regex
+    )) };
+    const capture = (id: string) => harness.send({
+      kind: 'import-tavern-snapshot', snapshotId: id, snapshotBytes: customRegexSnapshotBytes(large, snapshotId),
+    });
+    const initial = finalState(await capture(snapshotId));
+    await harness.send({
+      kind: 'apply-direct-switch',
+      action: {
+        kind: 'set-entry-enabled', owner: { kind: 'core', id: 'daoyuan.core' },
+        entryId: card.modifiedEntryId, enabled: false,
+      },
+    });
+
+    expect((await capture('snapshot_repeat_wrong')).at(-1)).toMatchObject({ kind: 'error', failure: { code: 'CARD_INVALID' } });
+    expect(finalState(await harness.send({ kind: 'undo' }))).toMatchObject({ baseline: initial.baseline, undoDepth: 0 });
+    expect(finalState(await capture(snapshotId))).toMatchObject({ baseline: initial.baseline + 1, undoDepth: 0 });
+    harness.runtime.dispose();
+  });
+
   it('checks a local Regex edit as an ordinary switch change of the core', async () => {
     const { harness, card, locallyEdited } = await disableModifiedRegex();
     expect(locallyEdited.projection.graph.verdict).toMatchObject({
