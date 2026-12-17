@@ -4,7 +4,7 @@ import { PackagesData } from '@daoyuan/workshop-administration/ui/data/PackagesD
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
-import { parsePackageGovernancePageQuery } from '../_lib/package-governance-query';
+import { parsePackageGovernanceQuery } from '@/app/workshop/_lib/governance-query';
 
 export default function WorkshopPackageGovernancePage({
   searchParams,
@@ -12,7 +12,7 @@ export default function WorkshopPackageGovernancePage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }>) {
   return runPromise(Effect.gen(function* () {
-    const query = parsePackageGovernancePageQuery((yield* portStep(() => searchParams)));
+    const query = parsePackageGovernanceQuery((yield* portStep(() => searchParams)));
     if (!query) notFound();
     return <PackagesData query={query} />;
   }));

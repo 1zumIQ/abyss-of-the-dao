@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { queryLimit, readWorkshopQuery } from '@/app/workshop/_lib/query';
+
 import { z } from 'zod';
 
 import type {
@@ -77,23 +79,6 @@ function isWorkshopEnabled(environment: WorkshopEnvironment): boolean {
   return environment.DAOYUAN_WORKSHOP_ZONE_ENABLED === 'true';
 }
 
-function singletonSearch(
-  request: Request,
-  allowed: ReadonlySet<string>,
-): Readonly<Record<string, string>> | null {
-  const output: Record<string, string> = {};
-  for (const [key, value] of new URL(request.url).searchParams) {
-    if (!allowed.has(key) || key in output) return null;
-    output[key] = value;
-  }
-  return output;
-}
-
-function parseLimit(value: string | undefined): number | undefined {
-  if (value === undefined) return undefined;
-  return /^(?:[1-9]|[1-4][0-9]|50)$/u.test(value) ? Number(value) : Number.NaN;
-}
-
 /**
  * A cleanup list's query parser: `cursorPlannedAt` and the lane's cursor ID
  * parameter, both or neither, and an optional `limit`.
@@ -104,14 +89,14 @@ function cleanupListQuery<Query>(
   idField: string,
 ): (request: Request) => Query | null {
   return (request) => {
-    const values = singletonSearch(request, new Set(['cursorPlannedAt', idParameter, 'limit']));
+    const values = readWorkshopQuery(request, ['cursorPlannedAt', idParameter, 'limit']);
     if (!values) return null;
-    const plannedAt = values.cursorPlannedAt;
-    const id = values[idParameter];
+    const plannedAt = values.get('cursorPlannedAt');
+    const id = values.get(idParameter);
     if ((plannedAt === undefined) !== (id === undefined)) return null;
     const parsed = schema.safeParse({
       cursor: plannedAt && id ? { plannedAt, [idField]: id } : null,
-      limit: parseLimit(values.limit) ?? 30,
+      limit: queryLimit(values.get('limit')),
     });
     return parsed.success ? parsed.data : null;
   };

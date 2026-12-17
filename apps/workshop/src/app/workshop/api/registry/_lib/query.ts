@@ -1,7 +1,5 @@
 import 'server-only';
 
-import { z } from 'zod';
-
 import {
   WorkshopRegistryProtocolSchemaVersion,
   packageListQueryCodec,
@@ -11,125 +9,25 @@ import {
   type PublisherPackageListQueryV1,
   type RegistryTargetsQueryV1,
 } from '@daoyuan/registry/domain/contracts';
-
-const LIMIT_PATTERN = /^(?:[1-9]|[1-9]\d|100)$/u;
-const packageListQueryKeySchema = z.enum([
-  'schemaVersion',
-  'query',
-  'type',
-  'tag',
-  'cursor',
-  'limit',
-]);
-const publisherPackageListQueryKeySchema = z.enum([
-  'schemaVersion',
-  'query',
-  'cursor',
-  'limit',
-]);
-const registryTargetsQueryKeySchema = z.enum([
-  'schemaVersion',
-  'query',
-  'cursor',
-  'limit',
-]);
-
-function readQueryValues(
-  request: Request,
-  keySchema: z.ZodType<string>,
-): Map<string, string> | null {
-  let entries: [string, string][];
-  try {
-    entries = Array.from(new URL(request.url).searchParams.entries());
-  } catch {
-    return null;
-  }
-
-  const values = new Map<string, string>();
-  for (const [key, value] of entries) {
-    if (!keySchema.safeParse(key).success || values.has(key)) return null;
-    values.set(key, value);
-  }
-  const schemaVersion = values.get('schemaVersion');
-  if (
-    schemaVersion !== undefined
-    && schemaVersion !== String(WorkshopRegistryProtocolSchemaVersion)
-  ) {
-    return null;
-  }
-  return values;
-}
-
-function readLimit(values: ReadonlyMap<string, string>): number | undefined | null {
-  const value = values.get('limit');
-  if (value === undefined) return undefined;
-  return LIMIT_PATTERN.test(value) ? Number(value) : null;
-}
+import { parseWorkshopList } from '@/app/workshop/api/_lib/query';
 
 export function parseWorkshopRegistryPackageListQuery(
   request: Request,
 ): PackageListQueryV1 | null {
-  const values = readQueryValues(request, packageListQueryKeySchema);
-  if (!values) return null;
-
-  const data: Record<string, unknown> = {};
-  const query = values.get('query');
-  if (query !== undefined) data.query = query;
-  const type = values.get('type');
-  if (type !== undefined) data.type = type;
-  const tag = values.get('tag');
-  if (tag !== undefined) data.tag = tag;
-  const cursor = values.get('cursor');
-  if (cursor !== undefined) data.cursor = cursor;
-  const limit = readLimit(values);
-  if (limit === null) return null;
-  if (limit !== undefined) data.limit = limit;
-
-  const parsed = packageListQueryCodec.currentSchema.safeParse({
-    schemaVersion: WorkshopRegistryProtocolSchemaVersion,
-    data,
-  });
-  return parsed.success ? parsed.data : null;
+  return parseWorkshopList(request, packageListQueryCodec.currentSchema, ['query', 'type', 'tag'],
+    { version: WorkshopRegistryProtocolSchemaVersion });
 }
 
 export function parseWorkshopRegistryPublisherPackageListQuery(
   request: Request,
 ): PublisherPackageListQueryV1 | null {
-  const values = readQueryValues(request, publisherPackageListQueryKeySchema);
-  if (!values) return null;
-
-  const data: Record<string, unknown> = {};
-  const query = values.get('query');
-  if (query !== undefined) data.query = query;
-  const cursor = values.get('cursor');
-  if (cursor !== undefined) data.cursor = cursor;
-  const limit = readLimit(values);
-  if (limit === null) return null;
-  if (limit !== undefined) data.limit = limit;
-
-  const parsed = publisherPackageListQueryCodec.currentSchema.safeParse({
-    schemaVersion: WorkshopRegistryProtocolSchemaVersion,
-    data,
-  });
-  return parsed.success ? parsed.data : null;
+  return parseWorkshopList(request, publisherPackageListQueryCodec.currentSchema, ['query'],
+    { version: WorkshopRegistryProtocolSchemaVersion });
 }
 
 export function parseWorkshopRegistryTargetsQuery(
   request: Request,
 ): RegistryTargetsQueryV1 | null {
-  const values = readQueryValues(request, registryTargetsQueryKeySchema);
-  if (!values) return null;
-  const limit = readLimit(values);
-  if (limit === null) return null;
-  const data: Record<string, unknown> = {};
-  const query = values.get('query');
-  if (query !== undefined) data.query = query;
-  const cursor = values.get('cursor');
-  if (cursor !== undefined) data.cursor = cursor;
-  if (limit !== undefined) data.limit = limit;
-  const parsed = registryTargetsQueryCodec.currentSchema.safeParse({
-    schemaVersion: WorkshopRegistryProtocolSchemaVersion,
-    data,
-  });
-  return parsed.success ? parsed.data : null;
+  return parseWorkshopList(request, registryTargetsQueryCodec.currentSchema, ['query'],
+    { version: WorkshopRegistryProtocolSchemaVersion });
 }

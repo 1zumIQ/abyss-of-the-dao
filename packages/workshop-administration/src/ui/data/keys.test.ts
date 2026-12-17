@@ -24,7 +24,7 @@ describe('Administration SWR resource keys', () => {
       deletion: 'all',
       cursor: null,
       limit: 50,
-    };
+    } as const;
     expect(administrationDataInvalidations.packageChanged(packagesQuery))
       .toEqual([administrationDataKeys.packages(packagesQuery)]);
   });

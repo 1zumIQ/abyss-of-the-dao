@@ -15,6 +15,8 @@ import {
 import { packageIdSchemaV1, packageTitleSchema } from '@daoyuan/domain/mod-content/primitives';
 
 import {
+  workshopActorSchema,
+  type WorkshopRole,
   workshopProfileStatusSchema,
   workshopRoleGrantIdSchema,
   workshopRoleSchema,
@@ -41,22 +43,18 @@ export const WORKSHOP_OPERATOR_ROLE_GRANT_REASON =
 const workshopAdminReasonSchema = workshopNormalizedLabelSchema
   .max(WORKSHOP_ADMIN_REASON_MAX_CHARS);
 
-const canonicalRoleOrder = Object.freeze({
-  moderator: 0,
-  admin: 1,
-} satisfies Record<z.infer<typeof workshopRoleSchema>, number>);
+function compareRoles(left: WorkshopRole, right: WorkshopRole) {
+  return workshopRoleSchema.options.indexOf(left) - workshopRoleSchema.options.indexOf(right);
+}
 
-const canonicalRolesSchema = z.array(workshopRoleSchema).max(2)
+/** Persisted audit roles and mutations follow the schema's moderator-first order. */
+export function canonicalWorkshopRoles(roles: Iterable<WorkshopRole>): WorkshopRole[] {
+  return [...new Set(roles)].sort(compareRoles);
+}
+
+const canonicalRolesSchema = workshopActorSchema.shape.roles
   .superRefine((roles, context) => {
-    if (new Set(roles).size !== roles.length) {
-      context.addIssue({
-        code: 'custom',
-        message: 'Workshop roles must be unique',
-      });
-    }
-    if (roles.some((role, index) => (
-      canonicalRoleOrder[role] < canonicalRoleOrder[roles[index - 1]!]
-    ))) {
+    if (roles.some((role, index) => index > 0 && compareRoles(role, roles[index - 1]!) < 0)) {
       context.addIssue({
         code: 'custom',
         message: 'Workshop roles must use canonical order',
@@ -140,11 +138,6 @@ export const workshopAdminSearchSchemaV1 = z.string()
   .max(WORKSHOP_ADMIN_SEARCH_MAX_CHARS)
   .transform((value) => value.normalize('NFC').trim().replace(/\s+/gu, ' '))
   .pipe(normalizedTextSchema.max(WORKSHOP_ADMIN_SEARCH_MAX_CHARS));
-
-/** The ILIKE pattern of a non-empty search: a substring in which LIKE wildcards match themselves. */
-export function workshopAdminSearchPattern(search: string): string {
-  return `%${search.replace(/[\\%_]/gu, '\\$&')}%`;
-}
 
 /** A publisher's name as administration lists show it: the account's last known display name. */
 export const workshopPublisherDisplayNameSchemaV1 = z.string().min(1).max(100);
@@ -404,9 +397,7 @@ const workshopPublisherAdministrationAuditDataSchemaV1 =
       });
     }
     const expectedRoles = data.action === 'role_granted'
-      ? [...data.before.roles, data.role].sort(
-          (left, right) => canonicalRoleOrder[left] - canonicalRoleOrder[right],
-        )
+      ? canonicalWorkshopRoles([...data.before.roles, data.role])
       : data.before.roles.filter((role) => role !== data.role);
     if (expectedRoles.join('\u0000') !== data.after.roles.join('\u0000')) {
       context.addIssue({

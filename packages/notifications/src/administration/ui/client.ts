@@ -23,6 +23,7 @@ import {
   type AdminNotification,
   type AdminNotificationCursor,
   type NotificationErrorCode,
+  type PauseSenderCommand,
   type RetractNotificationsCommand,
 } from '@daoyuan/notifications/contracts';
 import type {
@@ -155,7 +156,7 @@ export function createNotificationAdministrationClient(host: Pick<
     return request(`${base}/senders`, (raw) => adminSenderListCodec.decode(raw).data);
   }
   /** Pausing stops the sender's new sends; the answer is the updated list. */
-  function pauseSender(command: Readonly<{ key: string; paused: boolean }>) {
+  function pauseSender(command: PauseSenderCommand) {
     return request(`${base}/senders`, (raw) => adminSenderListCodec.decode(raw).data, 'PUT', pauseSenderCommandCodec.encode(command));
   }
   /** One send from the form; a retry with the same batch ID returns its first result. */

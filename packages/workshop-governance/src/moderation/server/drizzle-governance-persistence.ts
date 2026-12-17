@@ -1,7 +1,6 @@
 import 'server-only';
 
-import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
-import { workshopAdminSearchPattern } from '@daoyuan/workshop-governance/identity/domain';
+import { workshopContainsPattern, type WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   workshopPackageGovernanceReadModelSchemaV1,
 } from '@daoyuan/workshop-governance/moderation/domain';
@@ -34,7 +33,7 @@ type ListPublishedPackagesQuery = Parameters<
   WorkshopPackageGovernancePersistence<WorkshopDatabaseTransaction>['listPublishedPackages']
 >[1];
 
-const firstPublishedAtMilliseconds = sql<Date>`date_trunc(
+export const firstPublishedAtMilliseconds = sql<Date>`date_trunc(
   'milliseconds', ${workshopPackages.firstPublishedAt}
 )`.mapWith(workshopPackages.firstPublishedAt);
 
@@ -42,7 +41,7 @@ const firstPublishedAtMilliseconds = sql<Date>`date_trunc(
  * A work's most recently published release, which names it. The window
  * counts every release of the work before the limit keeps the latest.
  */
-function latestReleaseOfEachPackage(transaction: WorkshopDatabaseTransaction) {
+export function latestReleaseOfPackage(transaction: WorkshopDatabaseTransaction) {
   return transaction.select({
     version: workshopPackageReleases.version,
     displayName: workshopPackageReleases.displayName,
@@ -57,7 +56,7 @@ function latestReleaseOfEachPackage(transaction: WorkshopDatabaseTransaction) {
 
 function queryConditions(
   query: ListPublishedPackagesQuery,
-  latestRelease: ReturnType<typeof latestReleaseOfEachPackage>,
+  latestRelease: ReturnType<typeof latestReleaseOfPackage>,
 ): SQL[] {
   const conditions: SQL[] = [isNotNull(workshopPackages.firstPublishedAt)];
   if (query.packageType !== 'all') {
@@ -69,7 +68,7 @@ function queryConditions(
     conditions.push(isNotNull(workshopPackages.deletedAt));
   }
   if (query.search) {
-    const pattern = workshopAdminSearchPattern(query.search);
+    const pattern = workshopContainsPattern(query.search);
     conditions.push(or(
       ilike(latestRelease.displayName, pattern),
       ilike(workshopPublisherProfiles.lastKnownDisplayName, pattern),
@@ -94,7 +93,7 @@ WorkshopPackageGovernancePersistence<WorkshopDatabaseTransaction> {
   return Object.freeze({
     listPublishedPackages(transaction, query) {
       return runPromise(Effect.gen(function* () {
-        const latestRelease = latestReleaseOfEachPackage(transaction);
+        const latestRelease = latestReleaseOfPackage(transaction);
         const rows = yield* awaitPort(transaction.select({
           packageRecordId: workshopPackages.packageRecordId,
           packageId: workshopPackages.packageId,

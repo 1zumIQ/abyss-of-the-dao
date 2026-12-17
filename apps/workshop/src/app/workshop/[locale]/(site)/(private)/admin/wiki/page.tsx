@@ -4,7 +4,7 @@ import { WikiQueueData } from '@daoyuan/workshop-administration/ui/wiki/WikiQueu
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
-import { parseWikiQueuePageQuery } from '../_lib/wiki-query';
+import { parseWikiQueueQuery } from '@/app/workshop/_lib/wiki-query';
 
 export default function WorkshopWikiQueuePage({
   searchParams,
@@ -12,7 +12,7 @@ export default function WorkshopWikiQueuePage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }>) {
   return runPromise(Effect.gen(function* () {
-    const query = parseWikiQueuePageQuery((yield* portStep(() => searchParams)));
+    const query = parseWikiQueueQuery((yield* portStep(() => searchParams)));
     if (!query) notFound();
     return <WikiQueueData query={query} />;
   }));

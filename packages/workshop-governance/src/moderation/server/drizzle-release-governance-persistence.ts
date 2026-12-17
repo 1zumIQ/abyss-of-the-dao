@@ -5,6 +5,7 @@ import semver from 'semver';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { WORKSHOP_WIKI_DOCUMENTED_ENTRY_KINDS } from '@daoyuan/domain/entry-content/facts';
 import {
+  type WorkshopPackageReleaseGovernanceCursorV1,
   workshopPackageReleaseGovernanceItemSchemaV1,
   workshopPackageReleaseGovernancePackageSchemaV1,
   workshopPackageReleaseGovernanceReadModelSchemaV1,
@@ -31,11 +32,8 @@ import { alias } from 'drizzle-orm/pg-core';
 import * as Effect from 'effect/Effect';
 import { awaitPort, promiseFunction } from '@daoyuan/effect-kit/ports';
 
+import { firstPublishedAtMilliseconds, latestReleaseOfPackage } from './drizzle-governance-persistence';
 import type { WorkshopPackageReleaseReadPersistence } from './persistence';
-
-const packageFirstPublishedAtMilliseconds = sql<Date>`date_trunc(
-  'milliseconds', ${workshopPackages.firstPublishedAt}
-)`.mapWith(workshopPackages.firstPublishedAt);
 
 const packageAvailabilityUpdatedAtMilliseconds = sql<Date>`date_trunc(
   'milliseconds', ${workshopPackages.availabilityUpdatedAt}
@@ -68,27 +66,7 @@ function publisherReference(profile: Readonly<{
     };
 }
 
-/**
- * The work's most recently published release, which names it, with the number of releases the
- * work has. The window counts every release before the limit keeps the latest.
- */
-function latestReleaseOfPackage(transaction: WorkshopDatabaseTransaction) {
-  return transaction.select({
-    version: workshopPackageReleases.version,
-    displayName: workshopPackageReleases.displayName,
-    releaseCount: sql<number>`(count(*) over ())::integer`.as('release_count'),
-  }).from(workshopPackageReleases).where(
-    eq(workshopPackageReleases.packageRecordId, workshopPackages.packageRecordId),
-  ).orderBy(
-    desc(workshopPackageReleases.publishedAt),
-    desc(workshopPackageReleases.releaseId),
-  ).limit(1).as('latest_release');
-}
-
-function releaseCursorCondition(cursor: Readonly<{
-  publishedAt: string;
-  releaseId: string;
-}> | null): SQL | undefined {
+function releaseCursorCondition(cursor: WorkshopPackageReleaseGovernanceCursorV1 | null): SQL | undefined {
   if (!cursor) return undefined;
   const publishedAt = new Date(cursor.publishedAt);
   return or(
@@ -146,7 +124,7 @@ const readPackage = Effect.fn('governance.read-package')(function* (
     ownerPublisherId: ownerProfile.publisherId,
     ownerDisplayName: ownerProfile.lastKnownDisplayName,
     ownerUsername: ownerProfile.lastKnownUsername,
-    firstPublishedAt: packageFirstPublishedAtMilliseconds,
+    firstPublishedAt: firstPublishedAtMilliseconds,
     deletedAt: workshopPackages.deletedAt,
     unlistedByPublisherId: unlistedByProfile.publisherId,
     unlistedByDisplayName: unlistedByProfile.lastKnownDisplayName,

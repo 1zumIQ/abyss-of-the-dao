@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 
-import { parsePackageGovernancePageQuery } from './package-governance-query';
+import { parsePackageGovernanceQuery, parseReleaseGovernanceQuery } from '@/app/workshop/_lib/governance-query';
 
 describe('package governance page query', () => {
   it('normalizes search, filters and keyset pagination', () => {
-    expect(parsePackageGovernancePageQuery({
+    expect(parsePackageGovernanceQuery({
       q: '  Snow  peak ',
       packageType: 'mod',
       deletion: 'active',
@@ -20,7 +20,21 @@ describe('package governance page query', () => {
       },
       limit: 50,
     });
-    expect(parsePackageGovernancePageQuery({})).toMatchObject({ search: '' });
+    expect(parsePackageGovernanceQuery({})).toMatchObject({ search: '' });
+  });
+
+  it('shares release cursors with the API while reserving version and limit for requests', () => {
+    const cursor = { publishedAt: '2026-07-19T01:00:00.000Z', releaseId: '019b1022-8a8e-7a86-96e8-3d458ac39601' };
+    const params = { cursorPublishedAt: cursor.publishedAt, cursorReleaseId: cursor.releaseId };
+    const request = (query: Record<string, string>) => new Request(`https://workshop.example/?${new URLSearchParams(query)}`);
+    const api = { ...params, schemaVersion: '1', limit: '10' };
+    expect(parseReleaseGovernanceQuery(params)).toEqual({ cursor, limit: 50 });
+    expect(parseReleaseGovernanceQuery(request(api))).toEqual({ cursor, limit: 10 });
+    expect(parseReleaseGovernanceQuery(api)).toBeNull();
+    expect(parseReleaseGovernanceQuery({ cursorReleaseId: cursor.releaseId })).toBeNull();
+    const empty = { ...params, cursorPublishedAt: '' };
+    expect(parseReleaseGovernanceQuery(empty)).toEqual({ cursor: null, limit: 50 });
+    expect(parseReleaseGovernanceQuery(request(empty))).toBeNull();
   });
 
   it.each([
@@ -31,6 +45,6 @@ describe('package governance page query', () => {
     { cursorFirstPublishedAt: '2026-07-19T01:00:00.000Z' },
     { deletion: 'hidden' },
   ])('rejects an invalid route query %#', (query) => {
-    expect(parsePackageGovernancePageQuery(query)).toBeNull();
+    expect(parsePackageGovernanceQuery(query)).toBeNull();
   });
 });

@@ -9,6 +9,7 @@ import {
   type WorkshopPublisherAdminMutationResultV1,
   type WorkshopProfileStatus,
   type WorkshopRole,
+  canonicalWorkshopRoles,
 } from '@daoyuan/workshop-governance/identity/domain';
 import { v7 as uuidV7 } from 'uuid';
 import { z } from 'zod';
@@ -23,17 +24,6 @@ const operatorRoleGrantInputSchema = z.strictObject({
   role: workshopRoleSchema,
   targetPublisherId: publisherIdSchema,
 });
-
-const canonicalRoleOrder = Object.freeze({
-  moderator: 0,
-  admin: 1,
-} satisfies Record<WorkshopRole, number>);
-
-function canonicalRoles(roles: Iterable<WorkshopRole>): WorkshopRole[] {
-  return [...new Set(roles)].sort(
-    (left, right) => canonicalRoleOrder[left] - canonicalRoleOrder[right],
-  );
-}
 
 export type WorkshopOperatorRoleGrantTarget = Readonly<{
   bootstrapCompleted: boolean;
@@ -154,7 +144,7 @@ export function createWorkshopOperatorRoleGrantService<Transaction>(
             publisherId: target.publisherId,
             reason: WORKSHOP_OPERATOR_ROLE_GRANT_REASON,
             role: parsed.role,
-            roles: canonicalRoles([...target.roles, parsed.role]),
+            roles: canonicalWorkshopRoles([...target.roles, parsed.role]),
             securityRevision: target.securityRevision,
             status: target.status,
           });

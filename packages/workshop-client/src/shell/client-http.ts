@@ -66,13 +66,9 @@ export type WorkshopMutationReport = Readonly<{
  * The transport facts the shared presenter and details need. Mutation clients
  * with their own error classes supply them instead of re-deriving outcomes.
  */
-export type WorkshopMutationFailureFacts = Readonly<{
-  status: number | null;
-  code: string | null;
-  outcomeUnknown: boolean;
-  failureId: string | null;
-  stage: WorkshopMutationFailureStage;
-}>;
+export type WorkshopMutationFailureFacts = Pick<WorkshopMutationError,
+  'status' | 'code' | 'outcomeUnknown' | 'failureId' | 'stage'
+>;
 
 type WorkshopMutationFailureMessageKey = Extract<keyof typeof messages.en, `mutationfailure.${string}`>;
 

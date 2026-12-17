@@ -18,7 +18,7 @@ export const workshopPublisherPublicProjectionSchema = z.strictObject({
   publicProjectionChangedAt: z.date(),
 });
 
-const uniqueRolesSchema = z.array(workshopRoleSchema).max(2).superRefine((roles, context) => {
+const uniqueRolesSchema = z.array(workshopRoleSchema).max(workshopRoleSchema.options.length).superRefine((roles, context) => {
   if (new Set(roles).size !== roles.length) {
     context.addIssue({ code: 'custom', message: 'Workshop roles must be unique' });
   }

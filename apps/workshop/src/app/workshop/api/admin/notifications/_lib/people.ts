@@ -1,16 +1,13 @@
 import 'server-only';
 
 import { and, eq, ilike, inArray, isNotNull, isNull, or } from 'drizzle-orm';
-import type { WorkshopDatabaseExecutor } from '@daoyuan/database/workshop/contract';
+import { workshopContainsPattern, type WorkshopDatabaseExecutor } from '@daoyuan/database/workshop/contract';
 import { workshopPublisherProfiles, workshopRoleGrants } from '@daoyuan/database/workshop/schema';
-import type { NotificationPeopleDirectory } from '@daoyuan/notifications/administration/server';
-import { workshopAdminSearchPattern } from '@daoyuan/workshop-governance/identity/domain';
+import { NOTIFICATION_ADMIN_RECIPIENT_SEARCH_LIMIT } from '@daoyuan/notifications/contracts';
+import type { NotificationPeopleDirectory, NotificationPerson } from '@daoyuan/notifications/administration/server';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
-
-/** The most profiles one search resolves to Discord accounts. */
-const PEOPLE_SEARCH_LIMIT = 100;
 
 const profileColumns = {
   discordId: workshopPublisherProfiles.discordAccountId,
@@ -19,12 +16,10 @@ const profileColumns = {
   username: workshopPublisherProfiles.lastKnownUsername,
 };
 
-type ProfileRow = Readonly<{ discordId: string | null; publisherId: string; displayName: string; username: string }>;
+type ProfileRow = Omit<NotificationPerson, 'discordId'> & { discordId: string | null };
 
-function toPerson(row: ProfileRow) {
-  return row.discordId === null
-    ? null
-    : { discordId: row.discordId, publisherId: row.publisherId, displayName: row.displayName, username: row.username };
+function hasDiscordId(row: ProfileRow): row is NotificationPerson {
+  return row.discordId !== null;
 }
 
 /**
@@ -34,7 +29,7 @@ function toPerson(row: ProfileRow) {
  */
 export function createWorkshopNotificationPeople(database: WorkshopDatabaseExecutor): NotificationPeopleDirectory & Readonly<{
   /** The administrator behind a publisher ID, to name them as a sender. */
-  byPublisherId(publisherId: string): Promise<Readonly<{ publisherId: string; displayName: string; username: string }> | null>;
+  byPublisherId(publisherId: string): Promise<Omit<NotificationPerson, 'discordId'> | null>;
 }> {
   return Object.freeze({
     byDiscordIds(discordIds) {
@@ -42,13 +37,13 @@ export function createWorkshopNotificationPeople(database: WorkshopDatabaseExecu
         if (discordIds.length === 0) return [];
         const rows = yield* portStep(() => database((db) => db.select(profileColumns).from(workshopPublisherProfiles)
           .where(inArray(workshopPublisherProfiles.discordAccountId, [...discordIds]))));
-        return rows.map(toPerson).filter((person) => person !== null);
+        return rows.filter(hasDiscordId);
       }));
     },
 
     search(text) {
       return runPromise(Effect.gen(function* () {
-        const pattern = workshopAdminSearchPattern(text.replace(/^@/u, ''));
+        const pattern = workshopContainsPattern(text.replace(/^@/u, ''));
         const rows = yield* portStep(() => database((db) => db.select(profileColumns).from(workshopPublisherProfiles)
           .where(and(
             isNotNull(workshopPublisherProfiles.discordAccountId),
@@ -58,8 +53,8 @@ export function createWorkshopNotificationPeople(database: WorkshopDatabaseExecu
             ),
           ))
           .orderBy(workshopPublisherProfiles.lastKnownDisplayName)
-          .limit(PEOPLE_SEARCH_LIMIT)));
-        return rows.map(toPerson).filter((person) => person !== null);
+          .limit(NOTIFICATION_ADMIN_RECIPIENT_SEARCH_LIMIT)));
+        return rows.filter(hasDiscordId);
       }));
     },
 
@@ -74,7 +69,7 @@ export function createWorkshopNotificationPeople(database: WorkshopDatabaseExecu
             isNotNull(workshopPublisherProfiles.discordAccountId),
           ))
           .orderBy(workshopPublisherProfiles.lastKnownDisplayName, workshopPublisherProfiles.publisherId)));
-        return rows.map(toPerson).filter((person) => person !== null);
+        return rows.filter(hasDiscordId);
       }));
     },
 

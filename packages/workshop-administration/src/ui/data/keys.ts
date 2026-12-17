@@ -1,58 +1,20 @@
-type PublisherListIdentity = Readonly<{
-  search: string;
-  status: string;
-  role: string;
-  cursor: string | null;
-  limit: number;
-}>;
+import type {
+  ListWorkshopPrivateObjectCleanupQueryV1,
+  ListWorkshopPublicationCleanupQueryV1,
+  ListWorkshopScriptReviewReportCleanupQueryV1,
+  ListWorkshopUploadCleanupQueryV1,
+} from '@daoyuan/workshop-administration/domain';
+import type {
+  ListWorkshopAdminHistoryQueryV1,
+  ListWorkshopPublishersQueryV1,
+} from '@daoyuan/workshop-governance/identity/domain';
+import type {
+  ListWorkshopPackageGovernanceQueryV1,
+  ListWorkshopPackageReleaseGovernanceQueryV1,
+} from '@daoyuan/workshop-governance/moderation/domain';
+import type { PublisherAdministrationDetailQueries } from './client';
 
-type HistoryIdentity = Readonly<{
-  cursor: Readonly<{ occurredAt: string; eventId: string }> | null;
-  limit: number;
-}>;
-
-type PublisherWorksIdentity = Readonly<{
-  cursor: Readonly<{
-    lastPublishedAt: string;
-    packageId: string;
-  }> | null;
-  limit: number;
-}>;
-
-type PackageGovernanceIdentity = Readonly<{
-  search: string;
-  packageType: string;
-  deletion: string;
-  cursor: Readonly<{ firstPublishedAt: string; packageId: string }> | null;
-  limit: number;
-}>;
-
-type PackageReleaseIdentity = Readonly<{
-  cursor: Readonly<{ publishedAt: string; releaseId: string }> | null;
-  limit: number;
-}>;
-
-type UploadCleanupIdentity = Readonly<{
-  cursor: Readonly<{ plannedAt: string; uploadIntentId: string }> | null;
-  limit: number;
-}>;
-
-type PrivateObjectCleanupIdentity = Readonly<{
-  cursor: Readonly<{ plannedAt: string; privateObjectId: string }> | null;
-  limit: number;
-}>;
-
-type PublicationCleanupIdentity = Readonly<{
-  cursor: Readonly<{ plannedAt: string; cleanupBatchId: string }> | null;
-  limit: number;
-}>;
-
-type ScriptReviewReportCleanupIdentity = Readonly<{
-  cursor: Readonly<{ plannedAt: string; packageRecordId: string }> | null;
-  limit: number;
-}>;
-
-function historySegments(query: HistoryIdentity) {
+function historySegments(query: ListWorkshopAdminHistoryQueryV1) {
   return [
     query.cursor?.occurredAt ?? null,
     query.cursor?.eventId ?? null,
@@ -67,7 +29,7 @@ function historySegments(query: HistoryIdentity) {
  */
 export const administrationDataKeys = Object.freeze({
   navigation: () => ['workshop-data', 'administration', 'navigation'] as const,
-  publishers: (query: PublisherListIdentity) => (
+  publishers: (query: ListWorkshopPublishersQueryV1) => (
     [
       'workshop-data',
       'administration',
@@ -81,11 +43,7 @@ export const administrationDataKeys = Object.freeze({
   ),
   publisherDetail: (
     publisherId: string,
-    queries: Readonly<{
-      punishments: HistoryIdentity;
-      roles: HistoryIdentity;
-      works: PublisherWorksIdentity;
-    }>,
+    queries: PublisherAdministrationDetailQueries,
   ) => (
     [
       'workshop-data',
@@ -99,7 +57,7 @@ export const administrationDataKeys = Object.freeze({
       ...historySegments(queries.roles),
     ] as const
   ),
-  packages: (query: PackageGovernanceIdentity) => (
+  packages: (query: ListWorkshopPackageGovernanceQueryV1) => (
     [
       'workshop-data',
       'administration',
@@ -114,7 +72,7 @@ export const administrationDataKeys = Object.freeze({
   ),
   packageReleases: (
     packageRecordId: string,
-    query: PackageReleaseIdentity,
+    query: ListWorkshopPackageReleaseGovernanceQueryV1,
   ) => (
     [
       'workshop-data',
@@ -134,7 +92,7 @@ export const administrationDataKeys = Object.freeze({
       coreVersion ?? null,
     ] as const
   ),
-  uploadCleanup: (query: UploadCleanupIdentity) => (
+  uploadCleanup: (query: ListWorkshopUploadCleanupQueryV1) => (
     [
       'workshop-data',
       'administration',
@@ -145,7 +103,7 @@ export const administrationDataKeys = Object.freeze({
       query.limit,
     ] as const
   ),
-  privateObjectCleanup: (query: PrivateObjectCleanupIdentity) => (
+  privateObjectCleanup: (query: ListWorkshopPrivateObjectCleanupQueryV1) => (
     [
       'workshop-data',
       'administration',
@@ -156,7 +114,7 @@ export const administrationDataKeys = Object.freeze({
       query.limit,
     ] as const
   ),
-  publicationCleanup: (query: PublicationCleanupIdentity) => (
+  publicationCleanup: (query: ListWorkshopPublicationCleanupQueryV1) => (
     [
       'workshop-data',
       'administration',
@@ -167,7 +125,7 @@ export const administrationDataKeys = Object.freeze({
       query.limit,
     ] as const
   ),
-  scriptReviewReportCleanup: (query: ScriptReviewReportCleanupIdentity) => (
+  scriptReviewReportCleanup: (query: ListWorkshopScriptReviewReportCleanupQueryV1) => (
     [
       'workshop-data',
       'administration',
