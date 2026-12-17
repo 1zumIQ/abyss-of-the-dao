@@ -260,6 +260,9 @@ describe('buildScriptAssets', () => {
         expect(sdkReferences.length).toBeGreaterThan(0);
         expect(sdkReferences.every((dependency) => dependency.kind === 'dynamic-import' && dependency.external)).toBe(true);
       }
+      for (const file of [paths.runtimeMinBundle, paths.workshopMinBundle]) {
+        expect(outputSources.get(file)!.filter(source => source.includes('/fast-json-patch/')), file).toEqual([]);
+      }
       // Terms Widget reaches Tavern only through the host-operations entry,
       // whose closure holds no installation, controller or schema code.
       const tavernRuntimeRoot = path.join(repoRoot, 'packages/tavern-runtime/');

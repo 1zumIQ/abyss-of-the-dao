@@ -61,6 +61,9 @@ export function workshopEntryWikiKind<Kind extends WorkshopEntryKind>(
   return WORKSHOP_ENTRY_KIND_FACTS[kind].wikiKind;
 }
 
+/** The live entity kinds used by the installed-entry index. */
+export const WORKSHOP_ENTITY_ENTRY_KINDS = Object.freeze(WORKSHOP_ENTRY_KINDS.filter(isWorkshopEntityEntryKind));
+
 /** The kinds the Wiki documents, in vocabulary order. */
 export const WORKSHOP_WIKI_DOCUMENTED_ENTRY_KINDS: readonly WorkshopWikiDocumentedEntryKind[] = Object.freeze(
   WORKSHOP_ENTRY_KINDS.filter((kind): kind is WorkshopWikiDocumentedEntryKind => workshopEntryWikiKind(kind) !== null),
