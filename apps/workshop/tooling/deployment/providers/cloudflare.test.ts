@@ -153,7 +153,7 @@ function deploymentEnvironment(
 
 type BrowserBuildOptions = Readonly<{
   registryTrustLocation?: 'entry' | 'reachable-import' | 'unreachable-chunk';
-  workerBaseUrl?: string;
+  workerBaseExpression?: string;
   writeWorkerAsset?: boolean;
 }>;
 
@@ -209,11 +209,9 @@ async function writeBrowserBuildFixture(
   await writeFile(
     join(staticRoot, 'chunks/preview.js'),
     `const create=()=>new Worker(${
-      options.workerBaseUrl === undefined
+      options.workerBaseExpression === undefined
         ? JSON.stringify(workerUrl)
-        : `new URL(${JSON.stringify(workerUrl)},${JSON.stringify(
-            options.workerBaseUrl,
-          )})`
+        : `new URL(${JSON.stringify(workerUrl)},${options.workerBaseExpression})`
     },{type:"module"});`,
   );
   if (options.writeWorkerAsset !== false) {
@@ -713,8 +711,16 @@ describe('Cloudflare browser build artifact', () => {
     expect(cloudflareBrowserBuildConfigurationSha256(browserBuildEnvironment())).toMatch(/^[a-f0-9]{64}$/u);
   });
 
+  it('accepts the hashed Worker path Vite resolves against the current client module', async () => {
+    const projectRoot = await temporaryProject();
+    const environment = browserBuildEnvironment();
+    await writeBrowserBuildFixture(projectRoot, environment, WORKER_URL, { workerBaseExpression: '``+import.meta.url' });
+    await expect(assertCloudflareBrowserBuildArtifact(projectRoot, environment)).resolves.toBeUndefined();
+  });
+
   it.each([
-    ['import-meta URL rewritten against a file build root', WORKER_URL, { workerBaseUrl: 'file:///ROOT/preview-worker-provider.ts' }],
+    ['dynamic base', WORKER_URL, { workerBaseExpression: 'otherOrigin' }],
+    ['import-meta URL rewritten against a file build root', WORKER_URL, { workerBaseExpression: '"file:///ROOT/preview-worker-provider.ts"' }],
     ['file URL', 'file:///private/_next/static/workers/0a1b2c3d-fixture.js', {}],
     ['blob URL', 'blob:https://preview.example/_next/static/workers/0a1b2c3d-fixture.js', {}],
     ['cross-origin URL', 'https://assets.example/_next/static/workers/0a1b2c3d-fixture.js', {}],

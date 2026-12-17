@@ -4,8 +4,8 @@ import { pathToFileURL } from 'node:url';
 
 import * as Effect from 'effect/Effect';
 
-import type { AppDeclaration, Lazy } from '@daoyuan/app-manifest/declaration';
-import { appDeclarationSchema } from '@daoyuan/app-manifest/declaration';
+import type { ProvisionName } from '@daoyuan/app-manifest/provisions';
+import { appDeclarationSchema, type AppDeclaration } from '@daoyuan/app-manifest/declaration';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
 import type { OperationContract } from './operation';
@@ -46,7 +46,7 @@ export const importDeclaration = Effect.fn('ops-cli.import-declaration')(functio
       `${workspace}/${DECLARATION_FILE} is invalid: ${parsed.error.issues.map((issue) => issue.path.join('.')).join(', ')}`,
     ));
   }
-  return module.default as AppDeclaration;
+  return parsed.data;
 });
 
 export const loadDeclarations = Effect.fn('ops-cli.load-declarations')(function* (repositoryRoot: string) {
@@ -59,7 +59,7 @@ export const loadDeclarations = Effect.fn('ops-cli.load-declarations')(function*
 /** How the worker finds its subject again inside the declaring workspace. */
 export type SubjectReference =
   | Readonly<{ kind: 'cli' }>
-  | Readonly<{ kind: 'provision'; workspace: string; provision: string }>
+  | Readonly<{ kind: 'provision'; workspace: string; provision: ProvisionName }>
   | Readonly<{ kind: 'worker'; workspace: string; name: string }>
   | Readonly<{ kind: 'ruleset'; workspace: string; name: string }>;
 
@@ -75,8 +75,8 @@ export type TargetResolution =
   | Readonly<{ ok: true; facet?: string; targets: readonly RunTarget[]; skipped: readonly Readonly<{ name: string; reason: string }>[] }>
   | Readonly<{ ok: false; reason: string }>;
 
-function conditionsOf(value: unknown): readonly string[] {
-  return (value as Partial<Lazy<unknown>> | undefined)?.conditions ?? [];
+function conditionsOf(value: { conditions?: readonly string[] } | true | undefined): readonly string[] {
+  return value && value !== true ? value.conditions ?? [] : [];
 }
 
 /** The targets one run acts on, from the contract's placement, the parsed input and the declarations. */
@@ -98,7 +98,7 @@ export function resolveTargets(
     if (providers.length !== 1) {
       return { ok: false, reason: `${providers.length} Apps provide ${placement.provision}; exactly one must` };
     }
-    const [{ workspace, declaration }] = providers as [LoadedDeclaration];
+    const { workspace, declaration } = providers[0]!;
     return {
       ok: true,
       targets: [{

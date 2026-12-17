@@ -304,6 +304,11 @@ describe('Response Store prefix classification', () => {
     ...overrides,
   }).map(({ class: kind, reason }) => `${kind}: ${reason}`);
 
+  it('never retires a lookalike prefix even if the embedded version is retired', () => {
+    expect(classes({ prefixes: [`another-cache/${retiredDeployed}/`, `runtime-cache/${retiredDeployed}x`] }))
+      .toEqual(['unknown: not a Worker version ID', 'unknown: not a Worker version ID']);
+  });
+
   it('keeps explicitly retained versions', () => {
     expect(classes({ policy: { ...policy, retain: [retiredUploaded] } })[2])
       .toBe('rollback-protected: explicitly retained');

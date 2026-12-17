@@ -20,9 +20,7 @@ export default defineOperation(imagesCleanContract, Effect.fn('ops-cli.assets.im
   } catch (error) {
     return { status: 'failed', reason: (error as Error).message };
   }
-  const manifest = yield* step(context, 'read-manifest', Effect.gen(function* () {
-  return images.readCleanupManifest();
-}));
+  const manifest = yield* step(context, 'read-manifest', Effect.sync(() => images.readCleanupManifest()));
   const client = yield* step(context, 'resolve-credentials', portStep(() => images.cleanupClient(provisionContext(context))));
   const result = yield* step(context, input.apply ? 'apply-cleanup' : 'plan-cleanup', portStep(() => (
     images.clean({ manifest, directory, apply: input.apply, client })

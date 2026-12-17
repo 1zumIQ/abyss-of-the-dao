@@ -1,18 +1,21 @@
-import { createCloudflareWafPlanner, CLOUDFLARE_WAF_PHASES } from '@daoyuan/cloudflare-waf/rules';
+import {
+  assertCloudflareRulesSucceeded,
+  cloudflareRulesResponseSchema,
+  createCloudflareWafPlanner,
+  CLOUDFLARE_WAF_PHASES,
+  readCloudflareRuleset,
+  type CloudflareWafRuleset,
+  type CloudflareRulesResponse,
+} from '@daoyuan/cloudflare-waf/rules';
 import { stableSerialize } from '@daoyuan/cloudflare-waf/fingerprint';
 import { syncCloudflareWafPhases, type CloudflareWafSyncDependencies } from '@daoyuan/cloudflare-waf/sync';
 import { createCloudflareWafClient } from '@daoyuan/cloudflare-waf/waf-client';
 import { createScriptCdnRegionRules } from './script-cdn-region-rules';
 import {
-  assertCloudflareCacheRulesResponse,
   createScriptCdnCacheRules,
-  decodeCloudflareCacheRulesResponse,
-  decodeCloudflareCacheRulesetResponse,
   planScriptCdnCacheRules,
   scriptCdnCacheRuleInput,
   type ScriptCdnCacheRule,
-  type ScriptCdnCacheRuleset,
-  type CloudflareCacheRulesResponse,
 } from './script-cdn-cache-rules';
 import { readWranglerAuthToken } from './script-cloudflare-auth';
 
@@ -21,7 +24,7 @@ const CLOUDFLARE_API_ORIGIN = 'https://api.cloudflare.com/client/v4';
 
 export type ScriptCdnCacheSyncDependencies = Readonly<{
   transforms: CloudflareWafSyncDependencies;
-  readRuleset(): Promise<ScriptCdnCacheRuleset | null>;
+  readRuleset(): Promise<CloudflareWafRuleset | null>;
   createRuleset(rules: readonly ScriptCdnCacheRule[]): Promise<void>;
   addRule(rulesetId: string, rule: ScriptCdnCacheRule): Promise<void>;
   updateRule(rulesetId: string, ruleId: string, rule: ScriptCdnCacheRule): Promise<void>;
@@ -112,7 +115,7 @@ async function syncCacheRules(
     throw new Error('Cloudflare Cache Rules readback is missing after synchronization');
   }
   const managed = new Set(desiredRules.map(({ ref }) => ref));
-  const unmanaged = (ruleset: ScriptCdnCacheRuleset | null) =>
+  const unmanaged = (ruleset: CloudflareWafRuleset | null) =>
     stableSerialize((ruleset?.rules ?? []).filter(({ ref }) => !ref || !managed.has(ref)));
   if (unmanaged(readback) !== unmanaged(initial)) {
     throw new Error('Scripts CDN cache synchronization changed an unmanaged rule');
@@ -138,7 +141,7 @@ export function createCloudflareDependencies(
     async readRuleset() {
       const response = await cloudflareRequest(token, entrypointPath, { method: 'GET' });
       if (response.status === 404) return null;
-      return decodeCloudflareCacheRulesetResponse(response.body);
+      return readCloudflareRuleset(response.body, 'Cloudflare Cache Rules');
     },
     async createRuleset(rules) {
       const response = await cloudflareRequest(token, entrypointPath, {
@@ -147,7 +150,7 @@ export function createCloudflareDependencies(
           rules: rules.map(scriptCdnCacheRuleInput),
         }),
       });
-      assertCloudflareCacheRulesResponse(response.body);
+      assertCloudflareRulesSucceeded(response.body, 'Cloudflare Cache Rules');
     },
     async addRule(rulesetId, rule) {
       const response = await cloudflareRequest(
@@ -158,7 +161,7 @@ export function createCloudflareDependencies(
           body: JSON.stringify(scriptCdnCacheRuleInput(rule)),
         },
       );
-      assertCloudflareCacheRulesResponse(response.body);
+      assertCloudflareRulesSucceeded(response.body, 'Cloudflare Cache Rules');
     },
     async updateRule(rulesetId, ruleId, rule) {
       const response = await cloudflareRequest(
@@ -169,7 +172,7 @@ export function createCloudflareDependencies(
           body: JSON.stringify(scriptCdnCacheRuleInput(rule)),
         },
       );
-      assertCloudflareCacheRulesResponse(response.body);
+      assertCloudflareRulesSucceeded(response.body, 'Cloudflare Cache Rules');
     },
     log,
   };
@@ -179,7 +182,7 @@ async function cloudflareRequest(
   token: Promise<string>,
   pathname: string,
   init: RequestInit,
-): Promise<{ status: number; body: CloudflareCacheRulesResponse }> {
+): Promise<{ status: number; body: CloudflareRulesResponse }> {
   const response = await fetch(`${CLOUDFLARE_API_ORIGIN}${pathname}`, {
     ...init,
     headers: {
@@ -188,9 +191,9 @@ async function cloudflareRequest(
     },
   });
   const source = await response.text();
-  let body: CloudflareCacheRulesResponse;
+  let body: CloudflareRulesResponse;
   try {
-    body = decodeCloudflareCacheRulesResponse(JSON.parse(source) as unknown);
+    body = cloudflareRulesResponseSchema.parse(JSON.parse(source));
   } catch (error) {
     throw new Error(
       `Cloudflare Cache Rules returned unreadable JSON (${response.status})`,
@@ -198,7 +201,7 @@ async function cloudflareRequest(
     );
   }
   if (!response.ok && response.status !== 404) {
-    assertCloudflareCacheRulesResponse(body);
+    assertCloudflareRulesSucceeded(body, 'Cloudflare Cache Rules');
     throw new Error(`Cloudflare Cache Rules request failed (${response.status})`);
   }
   return { status: response.status, body };

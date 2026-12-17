@@ -4,6 +4,8 @@ import { targetEnvironmentFileName } from '@daoyuan/cli/target';
 import type { RevalidationSmokeProvision } from '@daoyuan/app-manifest/provisions';
 
 import {
+  type WorkshopConsumerRevalidationSmokeInput,
+  type WorkshopRevalidationSmokeCommand,
   prepareWorkshopRevalidationSmoke,
   runWorkshopConsumerRevalidationSmoke,
   workshopRevalidationSmokeCommand,
@@ -18,20 +20,17 @@ function messageOf(error: unknown, fallback: string): string {
   return safeFailureCode(error, CLOUDFLARE_INPUT_FAILURE, fallback);
 }
 
-type SmokeCommand = ReturnType<typeof workshopRevalidationSmokeCommand>;
-
 /** The deployed Workshop cache revalidation smoke, for `verify smoke-revalidation`. */
 export const workshopRevalidationSmoke = {
   command: workshopRevalidationSmokeCommand,
   async prepare(command, context) {
-    const smokeCommand = command as SmokeCommand;
     try {
-      return await prepareWorkshopRevalidationSmoke(smokeCommand, context.workspaceRoot, context.environment);
+      return await prepareWorkshopRevalidationSmoke(command, context.workspaceRoot, context.environment);
     } catch (error) {
-      throw blocked(messageOf(error, `Workshop ${smokeCommand.target} Cloudflare Queue trigger could not be prepared`), {
-        missing: [targetEnvironmentFileName('apps/workshop', 'cloudflare', smokeCommand.target)],
+      throw blocked(messageOf(error, `Workshop ${command.target} Cloudflare Queue trigger could not be prepared`), {
+        missing: [targetEnvironmentFileName('apps/workshop', 'cloudflare', command.target)],
       });
     }
   },
-  run: (smoke) => runWorkshopConsumerRevalidationSmoke(smoke as Awaited<ReturnType<typeof prepareWorkshopRevalidationSmoke>>),
-} satisfies RevalidationSmokeProvision;
+  run: runWorkshopConsumerRevalidationSmoke,
+} satisfies RevalidationSmokeProvision<WorkshopRevalidationSmokeCommand, WorkshopConsumerRevalidationSmokeInput>;

@@ -10,12 +10,12 @@ import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
 import {
-  assertCloudflareWafResponse,
-  decodeCloudflareWafResponse,
-  decodeCloudflareWafRulesetResponse,
+  assertCloudflareRulesSucceeded,
+  cloudflareRulesResponseSchema,
+  readCloudflareRuleset,
   type CloudflareWafDesiredRule,
   type CloudflareWafPhase,
-  type CloudflareWafResponse,
+  type CloudflareRulesResponse,
   type CloudflareWafRuleset,
   cloudflareWafRuleInput,
 } from '@daoyuan/cloudflare-waf/rules';
@@ -89,12 +89,12 @@ export function createCloudflareWafClient(
       entrypointPath(phase),
       { method: 'GET' },
     ).pipe(Effect.map((response) => (
-      response.status === 404 ? null : decodeCloudflareWafRulesetResponse(response.body)
+      response.status === 404 ? null : readCloudflareRuleset(response.body, 'Cloudflare WAF')
     )))),
     createPhase: (phase, rules) => run(cloudflareWafRequest(token, entrypointPath(phase), {
       method: 'PUT',
       body: JSON.stringify({ rules: rules.map(cloudflareWafRuleInput) }),
-    }).pipe(Effect.map((response) => assertCloudflareWafResponse(response.body)))),
+    }).pipe(Effect.map((response) => assertCloudflareRulesSucceeded(response.body, 'Cloudflare WAF')))),
     addRule: (rulesetId, rule) => run(cloudflareWafRequest(
       token,
       `/zones/${zoneId}/rulesets/${rulesetId}/rules`,
@@ -102,7 +102,7 @@ export function createCloudflareWafClient(
         method: 'POST',
         body: JSON.stringify(cloudflareWafRuleInput(rule)),
       },
-    ).pipe(Effect.map((response) => assertCloudflareWafResponse(response.body)))),
+    ).pipe(Effect.map((response) => assertCloudflareRulesSucceeded(response.body, 'Cloudflare WAF')))),
     updateRule: (rulesetId, ruleId, rule) => run(cloudflareWafRequest(
       token,
       `/zones/${zoneId}/rulesets/${rulesetId}/rules/${ruleId}`,
@@ -110,7 +110,7 @@ export function createCloudflareWafClient(
         method: 'PATCH',
         body: JSON.stringify(cloudflareWafRuleInput(rule)),
       },
-    ).pipe(Effect.map((response) => assertCloudflareWafResponse(response.body)))),
+    ).pipe(Effect.map((response) => assertCloudflareRulesSucceeded(response.body, 'Cloudflare WAF')))),
   };
 }
 
@@ -123,7 +123,7 @@ const cloudflareWafRequest = Effect.fn('cloudflare-waf.request')(function* (
   token: Promise<string>,
   pathname: string,
   init: RequestInit,
-): Effect.fn.Return<{ status: number; body: CloudflareWafResponse }, unknown> {
+): Effect.fn.Return<{ status: number; body: CloudflareRulesResponse }, unknown> {
   const authorization = yield* awaitPort(token);
   const response = yield* portStep(() => fetch(`${CLOUDFLARE_API_ORIGIN}${pathname}`, {
     ...init,
@@ -134,14 +134,14 @@ const cloudflareWafRequest = Effect.fn('cloudflare-waf.request')(function* (
   }));
   const source = yield* portStep(() => response.text());
   const body = yield* Effect.try({
-    try: () => decodeCloudflareWafResponse(JSON.parse(source) as unknown),
+    try: () => cloudflareRulesResponseSchema.parse(JSON.parse(source)),
     catch: (error) => new Error(
       `Cloudflare WAF returned unreadable JSON (${response.status})`,
       { cause: error },
     ),
   });
   if (!response.ok && response.status !== 404) {
-    assertCloudflareWafResponse(body);
+    assertCloudflareRulesSucceeded(body, 'Cloudflare WAF');
     return yield* Effect.fail(new Error(`Cloudflare WAF request failed (${response.status})`));
   }
   return { status: response.status, body };

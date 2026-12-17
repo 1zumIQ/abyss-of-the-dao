@@ -1,8 +1,8 @@
-import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 import * as Effect from 'effect/Effect';
-import { parse as parseJsonc } from 'jsonc-parser';
+import { readWranglerSource, wranglerTargetEnvironment, wranglerWorkerName } from '@daoyuan/workers-builds/wrangler-source';
+import type { Target } from '@daoyuan/cli/target';
 import { z } from 'zod';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -16,16 +16,11 @@ const REQUEST_TIMEOUT_MS = 30_000;
 const LIST_PAGE_SIZE = 1000;
 
 export const appSchema = z.enum(['wiki', 'workshop']);
-export const targetSchema = z.enum(['preview', 'production']);
 export type CacheApp = z.infer<typeof appSchema>;
-export type CacheTarget = z.infer<typeof targetSchema>;
+export type { Target as CacheTarget };
 
 const workerConfigSchema = z.looseObject({
-  name: z.string().min(1),
   r2_buckets: z.array(z.looseObject({ binding: z.string(), bucket_name: z.string().min(1) })),
-});
-const wranglerConfigSchema = z.looseObject({
-  env: z.record(z.string(), z.unknown()).optional(),
 });
 
 export type CacheStorageTarget = Readonly<{ worker: string; bucket: string }>;
@@ -38,20 +33,18 @@ export type CacheStorageTarget = Readonly<{ worker: string; bucket: string }>;
 export const resolveStorageTarget = Effect.fn('response-store.resolve-storage-target')(function* (
   repositoryRoot: string,
   app: CacheApp,
-  target: CacheTarget,
+  target: Target,
 ): Effect.fn.Return<CacheStorageTarget, unknown> {
-  const source = yield* portStep(() => readFile(resolve(repositoryRoot, 'apps', app, 'wrangler.jsonc'), 'utf8'));
   return yield* Effect.try({
     try: () => {
-      const errors: { error: number; offset: number; length: number }[] = [];
-      const config = wranglerConfigSchema.parse(parseJsonc(source, errors, { allowTrailingComma: true }));
-      if (errors.length > 0) throw new Error(`apps/${app}/wrangler.jsonc is invalid.`);
-      const section = config.env?.[target] ?? (target === 'production' ? config : undefined);
+      const config = readWranglerSource(resolve(repositoryRoot, 'apps', app));
+      const environment = wranglerTargetEnvironment(config, target);
+      const section = environment ? config.env?.[environment] : config;
       if (!section) throw new Error(`apps/${app}/wrangler.jsonc does not define ${target}.`);
       const worker = workerConfigSchema.parse(section);
       const bucket = worker.r2_buckets.find(({ binding }) => binding === 'CACHE_BODIES');
       if (!bucket) throw new Error(`apps/${app} ${target} has no CACHE_BODIES bucket.`);
-      return { worker: worker.name, bucket: bucket.bucket_name };
+      return { worker: wranglerWorkerName(config, environment), bucket: bucket.bucket_name };
     },
     catch: (error) => error,
   });
