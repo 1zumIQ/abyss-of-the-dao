@@ -242,7 +242,7 @@ rendered until the next chat change.
 Workshop entry content (Worldbook, Character, Regex and script entries) has one
 frozen, versioned owner, the entry-content contract (EC) in
 `@daoyuan/domain/entry-content`. EC reader range: versions 1–4 (1 is the shipped
-vocabulary, 2 adds `script`, 3 adds optional per-Character injection switches, 4 adds each entry's `operation`: `add`, or `replace` with a `target` and an RFC 6902 `patch` instead of content). Entries of versions 1–3 state no operation and are read as additions; a carrier reaches EC 4 only when it holds a replacement, so releases without one keep their tags and bytes. A new kind or a field change in one kind is a new
+vocabulary, 2 adds `script`, 3 adds optional per-Character injection switches, 4 adds [entry operations](./workshop-dymod-format.md)). Entries of versions 1–3 state no operation and are read as additions; a carrier reaches EC 4 only when it holds a replacement, so releases without one keep their tags and bytes. A new kind or a field change in one kind is a new
 EC version; no carrier lineage changes for it. Shipped-kind facts are immutable
 in this in-band-tag model: changing one would alter how older tags are read and
 requires an explicit per-version fact design. See the

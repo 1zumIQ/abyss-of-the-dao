@@ -3,14 +3,14 @@
 > This page describes the current implementation of the
 > [single-core decision](../decisions/2026-12-15-workshop-single-core-and-entry-replacement.md).
 > The [specification](../compose/spec/workshop-single-core-and-entry-replacement.md)
-> remains the normative behavior. [Card components](./workshop-card-components.md)
+> defines its rules. [Preinstalled DLCs, text patches and pool planning](../compose/spec/workshop-preinstalled-dlcs-and-text-patches.md)
+> are pending. [Card components](./workshop-card-components.md)
 > describes the model this replaced; its bytes remain readable as history.
 
 ## One core
 
-The current core owns all source-backed built-ins. Preinstalled DLCs,
-line edits and roster-based planning remain pending. Import preserves
-observed switches and ignores historical component selections.
+The core owns all source-backed built-ins. Import preserves observed
+switches and ignores historical component selections.
 
 `@daoyuan/domain/card-manifest` holds the model:
 
@@ -81,19 +81,15 @@ The trusted catalog projects the card through `trustedCardManifestOfCore`.
 
 ## Official character-pool DLC
 
-`dlc:daoyuan.workshop_character_pool` has one release per supported exact core
-version, with release version equal to the core version and a dependency on
-exactly that core. Each release has eight `regex` replacements and no
-additions. Each patch, from `workshopCharacterPoolSlotPatch`, targets one
-original pool slot of the
-[character Regex contract](../../packages/domain/src/tavern/character-regex-contract.ts)
-and changes only `findRegex` and `replaceString`. Card Data still supplies the
-pools, and the runtime performs the draw. The current
+The [specification](../compose/spec/workshop-single-core-and-entry-replacement.md#official-character-pool-dlc)
+defines the releases. `workshopCharacterPoolSlotPatch` generates each patch
+and `characterPoolSlotIssues` checks the merged slots in Preview and Tavern.
+The current
 [submission rule](../../packages/rules/src/submission/rules/character-pool-dlc-dependency.ts)
 requires a direct pool dependency for a participating addition or when
 an individual or merged replacement enables participation absent from
 the original. An unchanged participation state adds no requirement.
-The pool itself is exempt. The [planned rule](../compose/spec/workshop-single-core-and-entry-replacement.md#character-management)
+The pool itself is exempt. The [planned rule](../compose/spec/workshop-preinstalled-dlcs-and-text-patches.md#character-management)
 moves this decision to installation planning.
 
 ## Validation
