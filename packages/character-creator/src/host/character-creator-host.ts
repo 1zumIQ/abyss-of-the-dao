@@ -1041,7 +1041,11 @@ export async function createCharacterCreatorSession(
       if (!pending || !jsonEqual(pending.target, target)) return 'continue';
       if (pending.attemptId === verifiedAttempt) return 'clean-up';
       const server = await adapter.readChat(session, pending.target);
-      if (pending.layout === 'two-message' ? hasVerifiedTwoCompletion(server, pending) : hasOwnCompletion(server.message, pending)) return 'clean-up';
+      if (pending.layout === 'two-message' ? hasVerifiedTwoCompletion(server, pending) : hasOwnCompletion(server.message, pending)) {
+        // Remember the verification, so the offered cleanup stays read-only after later edits.
+        if (activeRecovery?.pending === pending) verifiedAttempt = pending.attemptId;
+        return 'clean-up';
+      }
       const memory = adapter.capture();
       if (pending.layout === 'two-message' && pending.firstText === null && hasOwnSetup(server.message, pending)
         && !hasOwnCompletion(server.message, pending) && !openingConflicts(server, pending.target, pending).length
