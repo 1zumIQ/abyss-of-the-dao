@@ -1,0 +1,67 @@
+name: Cache maintenance
+
+on:
+  schedule:
+    - cron: '37 4 * * *'
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: Delete eligible cache objects
+        type: boolean
+        default: false
+
+permissions: {}
+concurrency:
+  group: cache-maintenance
+  cancel-in-progress: false
+
+jobs:
+  actions:
+    if: &trusted github.repository_id == '1262441547' && github.ref == 'refs/heads/dev-cf' && vars.CACHE_MAINTENANCE != 'off'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      actions: write
+      pull-requests: read
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/actions/cache-maintenance
+            tooling/response-store/src
+      - &node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - &test
+        run: node --test .github/actions/cache-maintenance/*.test.mjs
+      - name: Maintain caches
+        env:
+          APPLY: ${{ github.event_name == 'schedule' || inputs.apply }}
+          GH_TOKEN: ${{ github.token }}
+        run: node .github/actions/cache-maintenance/cleanup.mjs actions
+
+  r2:
+    if: *trusted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    environment: cache-maintenance
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - *checkout
+      - *node
+      - *test
+      - name: Maintain R2 caches
+        env:
+          APPLY: ${{ github.event_name == 'schedule' || inputs.apply }}
+          GH_TOKEN: ${{ github.token }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CACHE_CLEANUP_TOKEN: ${{ secrets.CACHE_CLEANUP_TOKEN }}
+          CACHE_R2_ACCESS_KEY_ID: ${{ secrets.CACHE_R2_ACCESS_KEY_ID }}
+        run: node .github/actions/cache-maintenance/cleanup.mjs r2

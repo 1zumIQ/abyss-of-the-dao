@@ -1,3 +1,4 @@
+import { ResponseStoreRetentionWorkflow as Retention } from '@daoyuan/cache/response-store-retention';
 import * as Effect from 'effect/Effect';
 import handler from 'vinext/server/fetch-handler';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -18,7 +19,7 @@ import {
 } from '@/platform/publication/cleanup-runtime';
 import { getWorkshopScriptReviewReportCleanup } from '@/platform/script-review/report-cleanup';
 import { runObservedWorkshopRequest } from '@/platform/providers/cloudflare/observability-server';
-import { workshopAgent, workshopWorkerHandler } from '@/platform/providers/cloudflare/observed-entry';
+import { workshopAgent, workshopWorkerHandler, workshopWorkflow } from '@/platform/providers/cloudflare/observed-entry';
 import {
   WorkshopScriptReviewAgent as ScriptReviewAgentClass,
 } from '@/platform/providers/cloudflare/script-review-agent';
@@ -178,4 +179,9 @@ export default workshopWorkerHandler(workshopCloudflareHandler, {
     operation: controller.cron === RECONCILIATION_CRON ? 'reconcile_workflows'
       : controller.cron === MAINTENANCE_CRON ? 'scheduled_maintenance' : 'unknown_scheduled_trigger',
   }),
+});
+
+export const ResponseStoreRetentionWorkflow = workshopWorkflow(Retention, {
+  operation: 'retire_response_store',
+  subsystem: 'assets',
 });

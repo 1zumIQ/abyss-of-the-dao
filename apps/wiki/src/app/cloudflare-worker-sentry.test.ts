@@ -11,6 +11,7 @@ vi.mock('cloudflare:workers', async (importOriginal) => ({
   DurableObject: class {
     constructor(readonly ctx: unknown, readonly env: unknown) {}
   },
+  WorkflowEntrypoint: class {},
   WorkerEntrypoint: class {
     constructor(readonly ctx: unknown, readonly env: unknown) {}
   },

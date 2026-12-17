@@ -380,6 +380,7 @@ async function probe(path: string, body?: unknown): Promise<unknown> {
 async function metadataShard() {
   const shards = await runtime.getDurableObjectNamespace('CACHE_METADATA');
   return shards.get(shards.idFromName(`${namespace}:r2-v2`)) as unknown as {
+    retire(id: string): Promise<string>;
     retryPendingTombstones(): Promise<boolean>;
     forgetDurableEdgeTags(cacheKey: string): Promise<void>;
     durableEdgeTagsRevision(cacheKey: string): Promise<number | null>;
@@ -445,6 +446,25 @@ async function purgeRefused({ stored, acceptFirst, refill, scope }: RefusedPurge
   if (refill) await put('lore', paths.slice(0, 1), 'refilled');
   return { first, refused };
 }
+
+it('defers retirement until edge work settles, then supports replay and a cold refill', async () => {
+  const paths = ['/retire'];
+  await put('retire', paths);
+  const shard = await metadataShard();
+  expect(await shard.retire('another-version')).toBe('protected');
+  await setEdge('refuse');
+  await purge(['retire']);
+  expect(await shard.retire(namespace)).toBe('busy');
+  await setEdge('accept');
+  await shard.retryPendingTombstones();
+  const bucket = await runtime.getR2Bucket('CACHE_BODIES');
+  const page = await bucket.list({ prefix: 'runtime-cache/' + namespace + '/' });
+  await bucket.delete(page.objects.map(({ key }) => key));
+  expect(await shard.retire(namespace)).toBe('retired');
+  expect(await shard.retire(namespace)).toBe('absent');
+  await put('retire', paths, 'refilled');
+  expect(await read(paths)).toEqual([expect.objectContaining({ body: 'refilled' })]);
+});
 
 describe('Workers Response Store purge retries', () => {
   it.each(refusedPurges)(
