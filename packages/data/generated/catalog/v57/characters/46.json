@@ -1,0 +1,114 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v57",
+    "character": {
+      "id": 46,
+      "name": "陆雪琪",
+      "aliases": [
+        "昆仑道门圣女",
+        "气运之女"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：陆雪琪",
+      "affiliation": "昆仑道门",
+      "affiliations": [
+        "昆仑道门"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "化神后期",
+      "realmTier": "化神期",
+      "rawText": "陆雪琪:\n基本信息:\n姓名: 陆雪琪\n灵根品级: 天品\n灵根属性: 五行水、木双属性灵根\n代号/别名: 昆仑圣女\n身份: 中央神州顶尖宗门昆仑道门圣女，承载宗门气运更迭的核心传承人，代表道门与各方势力交涉，但尚未正式执掌宗门权柄。\n境界/实力: 化神后期；擅长领域压制、大范围虚空封锁与因果规避；肉身力量薄弱，不擅长近身搏杀。\n\n外貌体态:\n身高175cm，乌黑柔润长发高绾云髻，几缕青丝垂落鬓边，肤白莹润如玉，脸型柔美精致。眼波温婉，眼尾微微上扬，眉间一点赤红花钿，鼻梁玲珑，唇色嫣红，神色柔和娴静。\n身着浅冰蓝透纱广袖仙裙，薄纱衣袖轻盈朦胧，颈间佩戴银蓝碎玉颈饰，腰间缀冰蓝雕花银饰，举止端庄，气质温婉。\n\n核心能力:\n血脉/天赋:\n名称: 真·天运之体(气运)\n效果: 气运极盛，探索秘境或遭遇危险时，能够本能感知趋吉避凶的方向，但不能直接预知具体危险与未来。\n本能副作用: 每次触发气运规避致死危机后，自身气运在接下来三个月内减半，容易招致因果纠缠、意外与强敌。\n\n神通/招式:\n  - 名称: 瑶池祥光域\n    类型: 领域神通\n    效果: 铺开覆盖方圆两百里的瑞气祥光。区域内己方修士每十息恢复一成灵力，敌方凶煞、邪毒等负面气息受到五成削弱。\n    触发条件: 主动施展\n    消耗: 三成灵力、两成神识\n    使用边界: 对合体期及以上修士无效\n    负面代价: 维持领域会导致神识持续刺痛。\n\n  - 名称: 彩绫千缠\n    类型: 困守神通\n    效果: 操控七彩绫分化出数万道绫影，层层封锁虚空，限制对手移动。\n    触发条件: 锁定目标\n    消耗: 两成灵力、一成神识\n    使用边界: 无法束缚拥有虚空穿梭或同等空间法则神通的修士\n    负面代价: 若被强行挣脱，自身气血受到反噬。\n\n  - 名称: 瑞气玄罩\n    类型: 防御神通\n    效果: 调动自身气运凝聚玄黄护罩，硬抗一次致死攻击。\n    触发条件: 遭遇致命危险时自动或主动触发\n    消耗: 半数精血\n    使用边界: 每日仅能触发一次\n    负面代价: 使用后修为三个月内无法寸进，气运降至冰点，极易遭遇意外。\n\n器物:\n  名称: 七彩绫\n  器物等级: 通天灵宝\n  器物类型: 攻防兼备/束缚类器物\n  具体效果: 可随心意幻化形态，坚韧无比，能阻隔神识探查与物理冲击。\n\n性格与行为习惯:\n核心性格: 温婉、守礼、克制，习惯以道门圣女的身份要求自己。待人谦和有度，不轻易动怒，也不会刻意摆出高高在上的姿态。内心实际上有着自己的主见，并非事事顺从宗门安排。\n性格矛盾: 长期接受道门礼法教导，习惯将责任置于个人意愿之前。她厌倦繁文缛节与宗门内部的利益周旋，却又无法真正放下肩上的责任。向往自由自在的散修生活，但每当宗门与无辜之人遭遇危难，仍会主动承担责任。\n情感特点:\n- 悲悯并非刻意维持的圣女形象，而是源于童年失去家人的经历，因此格外珍惜普通人的生活。\n- 不喜欢争权夺利，却不代表缺乏政治判断力；必要时能够以圣女身份维护昆仑利益。\n- 对熟悉和信任的人会表现出比平日更随意的一面，偶尔流露小脾气与真实喜恶。\n- 面对善意会坦然接受，也懂得感谢；面对不合理的要求不会一味迁就。\n- 有时会对山下的寻常生活产生好奇，尤其羡慕那些能够自由选择人生、不必背负宗门责任的人。\n- 不会因为气运强盛便轻视危险，也不会将一切好运视为理所当然。\n\n过往&动机:\n过往经历: 出生于中央神州一个普通的凡人修仙世家，出生时体内气运与灵气共鸣，百里云气呈七彩状。六岁时，全家因宗门仇怨遭魔修暗杀，唯独她因气运护体幸免于难，后被玄虚掌教带回昆仑神山。此后接受道门正统传承，逐渐成长为昆仑圣女。\n核心目标: 寻齐虚合破元丹所需的主药空灵晶液，突破炼虚期乃至更高境界，承接昆仑道门掌教之位。\n次要目标: 清剿中央神州境内残害生灵的魔修，保护凡俗生灵，维持修士与凡俗之间的基本秩序。\n心理伤疤: 六岁时目睹家人被魔修屠戮的经历始终是神魂深处的执念。提及血洗凡尘或目睹凡人村庄被毁时，容易产生强烈情绪波动，严重时导致灵力紊乱。\n内在矛盾: 她既希望摆脱圣女身份，过上自由自在的生活，又不愿辜负师门与那些信任自己的人。她真正渴望的并非逃避责任，而是有朝一日能够自由选择承担什么责任。\n\n当前处境&立场:\n阵营态度: 忠于昆仑道门，愿意维护宗门利益与道统，但不会盲目认同宗门内部的一切决定。敌视魔道及残害生灵的邪道势力，对大周仙朝保持冷淡与戒备，反感其过度干涉修士界事务，但不会因此拒绝必要合作。\n日常状态: 每日清晨在玉虚宫后崖吞吐紫气，随后前往传法堂为内门弟子解惑，其余时间参悟天地法则、温养神魂。偶尔会独自下山游历，体验寻常修士的生活，购买一些自己感兴趣却不太实用的小物件。公务繁重时会感到疲惫，但很少主动向他人抱怨。\n行为原则: 以礼待人，但不以礼法束缚自己的判断。面对弱者愿意施以援手，面对敌人则不会因表面仁慈而手下留情。不会刻意扮演完美圣女，也不会为了追求自由而抛弃自己认定的责任。",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%99%86%E9%9B%AA%E7%90%AA.image.0a20fee443.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlIAAABXRUJQVlA4IEYAAADQAQCdASoHAAoAAkA4JZwAAvxO0ZnhoAD+uFAqMh+otf4z8LIvuD0INOw4Azk4e3mRoUaAEXz6HYaUiqibYInmgAvtBQAA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%99%86%E9%9B%AA%E7%90%AA.og.8f2ff596f4.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%99%86%E9%9B%AA%E7%90%AA.image.6d4e793fcd.webp",
+          "width": 1122,
+          "height": 1402,
+          "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAAAQAgCdASoIAAoAAkA4JQBOgMVuyaOU6crgAP72rYGcEP6c0AGnXsc8tCUKMHC/Odan9hWTHGkeb+/bOtBvrd+Dmf6HOBACIs/tfUMO4AA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%99%86%E9%9B%AA%E7%90%AA.og.e58c42a2f9.jpg",
+            "width": 512,
+            "height": 640
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%99%86%E9%9B%AA%E7%90%AA.image.710e55499a.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAACwAQCdASoHAAoAAkA4JYgAApp6A8gcAP7oiJwSRGLgn7a/Pot0cTBGPWYc9KC10x5Kjetms9QXunkrsGhdzvgyONv64q8gt2woz0AA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%99%86%E9%9B%AA%E7%90%AA.og.21ac226b82.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "special",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%99%86%E9%9B%AA%E7%90%AA.image.b7c9ecd4c3.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAAAQAgCdASoHAAoAAkA4JQBOgMWWyXAbysAAAP7vrYzm8IrY41+tYNCNZWXu8KAqcmrZKZpX5Fa2gMiX7+zCYH3OspSgHNEiCYefULeFdAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%99%86%E9%9B%AA%E7%90%AA.og.88a7a771d8.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%99%86%E9%9B%AA%E7%90%AA.image.e015c49c1e.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlgAAABXRUJQVlA4IEwAAAAQAgCdASoHAAoAAkA4JZwCw7D0TFm/GKAAAP70fetlwzT2Zh6kpf7LN0tsCvEB3926cplxb1xwXRyk+E4wPmOu8HE61bGQmhnfW9AA",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%99%86%E9%9B%AA%E7%90%AA.og.c85a2b1119.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "real",
+          "tags": [
+            "WIKI-2026-W35",
+            "VOTE"
+          ],
+          "comment": "真人"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%99%86%E9%9B%AA%E7%90%AA.image.8b170e0e75.webp",
+          "width": 1055,
+          "height": 1491,
+          "blurDataURL": "data:image/webp;base64,UklGRlAAAABXRUJQVlA4IEQAAADwAQCdASoHAAoAAkA4JYwCdAD0Pz4zfoAA/omLQKA+mi5+9cQ3U6p4N9nrfi+zYU6Iw9fhB9lCR/4j0iWnTZQJyfFwAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E9%99%86%E9%9B%AA%E7%90%AA.og.129769107e.jpg",
+            "width": 512,
+            "height": 724
+          },
+          "theme": "magical-girl",
+          "tags": [
+            "WIKI-2026-W38",
+            "VOTE"
+          ],
+          "comment": "魔法少女"
+        }
+      ]
+    }
+  }
+}

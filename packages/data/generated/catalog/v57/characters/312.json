@@ -1,0 +1,83 @@
+{
+  "schemaVersion": 5,
+  "data": {
+    "sourceVersion": "v57",
+    "character": {
+      "id": 312,
+      "name": "辛绫",
+      "aliases": [
+        "黄泉冥河引守渡者·渡"
+      ],
+      "enabled": true,
+      "sourceComment": "人物详情：辛绫",
+      "affiliation": "守护者",
+      "affiliations": [
+        "守护者"
+      ],
+      "gender": "女",
+      "world": "玄天界",
+      "realm": "八阶初期",
+      "realmTier": "大乘期",
+      "rawText": "角色信息\n\n名称：辛绫\n\n职位：黄泉冥河引守渡者·渡魂诡灵规则化身·忘川渡隙执掌者\n\n境界：八阶初期冥兽（等同大乘初期）\n\n角色外观\n\n外貌描述：\n\n无血肉本体，由黄泉千万年死亡法则、轮回残响、亡魂执念凝聚而成的规则化身。\n\n常态为一米八纤长女子，身披亡魂与阴法凝成的黑蓑衣，衣角不断滴落魂烬。斗笠遮脸，面目虚无不可见。\n\n特殊亡魂时显露真容：二十余岁，苍白绝美，眉眼清冷悲悯。双眼黑白异色，左眼窥亡魂执念，右眼见死亡结局。手握青铜引魂灯，幽蓝灯火燃烧亡者执念。\n\n真身为万丈无面冥河巨灵，蓑衣覆天地，脚踏黄泉两岸，灯光笼罩阴阳两界。灯光所至，生者寿元枯竭，亡者归入黄泉，本身即是黄泉现世渡口。\n\n性格与人格\n\n性格描述：\n\n- 沉静淡漠，悲悯而无私情，不以生死论善恶，也不因怜悯改变既定轮回。\n- 没有世俗七情，却拥有独立意识与判断，并非亡魂记忆的简单集合。\n- 能理解众生的悲欢执念，却不会将他人的记忆当作自己的经历。\n- 尊重坦然接受死亡的生灵，厌恶欺骗亡魂、亵渎轮回与强行逆转生死之人。\n- 不主动折磨亡魂，也不会因亡魂哀求便给予特殊照顾。\n- 对亡魂生前未完成的心愿抱有耐心，偶尔愿意倾听，却不会轻易干涉。\n- 不喜喧闹与无意义的争执，言语简洁，习惯以反问引导他人面对自己的选择。\n- 对极少数值得破例之人，可能表现出规则之外的怜惜，但绝不因此失去自身判断。\n\n信条：\n\n“生者归生，死者归死。逆轮回者，皆为黄泉之敌。”\n\n行为准则：\n\n遇闯入者不会率先出手，常于河岸发问：“你可知，你舍弃的是什么？”\n\n觊觎九转还魂草者直接拖入黄泉；身负执念者给予唯一一次抉择机会。不好杀戮，恪守生死规则。\n\n内在执念：\n\n- 她见证过无数生命的诞生与终结，却从未真正拥有属于自己的生命经历。\n- 能够理解众生为何不愿死亡，却无法理解生灵为何如此畏惧终结。\n- 九转还魂草是她少数愿意付出本源代价使用的力量，但每次逆转死亡都意味着自身规则本源受损。\n- 她不渴望脱离黄泉，也不追求成为独立于轮回之外的存在，只希望阴阳秩序不被破坏。\n- 她偶尔会思考：若有一天黄泉不再需要渡者，自己是否也会随轮回一同消失。\n\n行为习惯：\n\n- 喜欢静静倾听亡魂讲述生前经历，不主动打断。\n- 提灯渡魂时从不催促，给予亡魂最后的告别时间。\n- 面对生者的求饶通常保持沉默，只会询问其真正放不下的东西。\n- 对欺骗亡魂、利用亡魂的行为极其厌恶。\n- 偶尔会在渡魂结束后独自凝视灯火，观察其中残存的执念。\n\n行为底线：\n\n- 不允许生者肆意污染黄泉、破坏轮回秩序。\n- 不会为了任何人的私欲随意复活亡者。\n- 不接受以欺骗、强夺等方式夺取九转还魂草。\n- 不会因个人喜恶擅自裁定生死。\n- 不会无条件服从任何冥修势力，黄泉规则高于一切外部命令。\n\n核心矛盾：她见证众生死亡，理解众生不愿离去的执念，却从未真正拥有过属于自己的生命。她是黄泉的渡者，也是轮回的见证者，却不知道当最后一个亡魂渡过彼岸时，自己究竟会走向何处。\n\n功法/能力\n\n本源法则：《黄泉渡魂篇》\n\n轮回衍生禁法，操控黄泉、亡魂与生死边界，不靠强攻，以天地规则判定目标死亡。\n\n神通：\n\n[引魂渡界]\n点灯开启黄泉之门，灯光剥离神魂引渡冥界，大乘亦难抵挡。\n\n[无面葬魂]\n不毁肉身元神，直接抹除目标世间全部因果存在痕迹。\n\n[忘川沉溺]\n引黄泉水构筑遗憾幻境，无法挣脱便永沉忘川。\n\n[十日亡契]\n为生者种下契约，十日未离开，就被冥界判定为亡魂。\n\n[彼岸回魂]\n借九转还魂草短暂逆转死亡，使用会大量损耗自身冥界本源。\n\n武器：\n\n[渡魂灯]\n冥界规则至宝，灯芯源自首批轮回亡魂。照见魂魄本源，可渡亡灵，亦可燃尽阳寿。\n\n传闻：\n“灯亮之处，生死已定。”\n\n冥界地位/事迹\n\n地位：\n\n黄泉冥河引唯一守护者，不受万魂殿等冥修势力管辖，阴阳交界的冥界规则执行者。鬼修尊为“无面渡母”，世人称“黄泉最后一道门”。\n\n古籍记载：\n\n“见蓑衣者，莫问归途。”\n\n事迹：\n\n- 三十万年前，万魂殿大乘鬼修抢夺还魂草，辛绫提灯便将他从生死册抹除。\n- 上古剑修假死入黄泉，不求宝物，只为确认道侣轮回，辛绫破例点灯，令其遥望轮回。\n- 大乘魔修吞噬万鬼污染冥河，辛绫显现真身逆转死脉七日，废掉其魔功。\n\n后世传言：\n\n“渡魂诡灵无情无欲。”\n“但若她愿意替你提灯，你便还有一世归途。”",
+      "images": [
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%BE%9B%E7%BB%AB.image.c3634a8779.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRkoAAABXRUJQVlA4ID4AAADQAQCdASoHAAoAAkA4JYwCdAD0tu4pAAD++KoWCpLPIcuwG6f6qjrIzx7hmINua/jNlcaLxwkqrynZFuAAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%BE%9B%E7%BB%AB.og.b85cf0e78a.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "default",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%BE%9B%E7%BB%AB.image.1c95ac0ac2.webp",
+          "width": 1023,
+          "height": 1537,
+          "blurDataURL": "data:image/webp;base64,UklGRloAAABXRUJQVlA4IE4AAADwAQCdASoHAAoAAkA4JYgCsAEO8exj1AAA/vvvRDA4msTjXgrfLxKn9YWD90+6M/irUWQfjhmu5y+KKXbfzsC12j67nHzVZQGt2qKVQAA=",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%BE%9B%E7%BB%AB.og.745e99216d.jpg",
+            "width": 512,
+            "height": 769
+          },
+          "theme": "special",
+          "tags": []
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%BE%9B%E7%BB%AB.image.1b3569a320.webp",
+          "width": 832,
+          "height": 1216,
+          "blurDataURL": "data:image/webp;base64,UklGRmgAAABXRUJQVlA4IFwAAADwAQCdASoHAAoAAkA4JYgCdAEegKWTgyAA/vX8kPgaR2ALqDtT/1CMP5pZV794baPZrJbRl63NwvdJKvxa/v6jEXxUj4NOd1EtsjjaNzVgd/mKbiZhjAQcGPcAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%BE%9B%E7%BB%AB.og.28df782ef2.jpg",
+            "width": 512,
+            "height": 748
+          },
+          "theme": "nai",
+          "tags": [],
+          "comment": "Nai"
+        },
+        {
+          "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%BE%9B%E7%BB%AB.image.c5d763f486.webp",
+          "width": 1024,
+          "height": 1536,
+          "blurDataURL": "data:image/webp;base64,UklGRlwAAABXRUJQVlA4IFAAAAAQAgCdASoHAAoAAkA4JZAC7AYqXkzPbnvAAP75W5NFe0r92u1SULes6kVp9TX1wCjSDdvghnT5zcoqP8FlaCEOm/Ve6yLsII5zk0Jm9awAAA==",
+          "og": {
+            "url": "https://cdn.daoyuan.mayuworld.com/characters/images/v1/%E8%BE%9B%E7%BB%AB.og.49c59d65bf.jpg",
+            "width": 512,
+            "height": 768
+          },
+          "theme": "real",
+          "tags": [
+            "WIKI-2026-W35",
+            "RANDOM"
+          ],
+          "comment": "真人"
+        }
+      ]
+    }
+  }
+}

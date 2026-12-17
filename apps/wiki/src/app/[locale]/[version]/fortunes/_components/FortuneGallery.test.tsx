@@ -73,6 +73,8 @@ const mockSampleData: FortuneSummaryData = {
       male: 0,
       heavy: 0,
       'heavy-female': 0,
+      tiandao: 0,
+      jiuqi: 0,
     },
   },
   categories: [
@@ -126,13 +128,14 @@ function descriptionResponse(
 async function renderFortunePage(
   fetchImpl: typeof fetch = vi.fn(async () => descriptionResponse()),
   initialSearch = '',
+  data = mockSampleData,
 ) {
-  window.history.replaceState(null, '', `/v52/fortunes${initialSearch}`);
+  window.history.replaceState(null, '', `/${data.sourceVersion}/fortunes${initialSearch}`);
   vi.stubGlobal('fetch', fetchImpl);
   const result = render(
     <WikiCatalogDataProvider>
       <MobileShell tabs={[]} title="气运库" linkComponent={TestLink}>
-        <FortunePageProvider version="v52" initialData={mockSampleData}>
+        <FortunePageProvider version={data.sourceVersion} initialData={data}>
           <FortuneDirectory />
           <FortuneGallery />
         </FortunePageProvider>
@@ -306,6 +309,34 @@ describe('FortuneGallery', () => {
     expect(screen.getByRole('button', { name: '机缘' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '稳扎稳打' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '桃花照命' })).toBeInTheDocument();
+  });
+
+  it('filters companion fortunes and shows the bound root before loading effects', async () => {
+    await renderFortunePage(vi.fn(() => new Promise<Response>(() => {})), '', {
+      ...mockSampleData,
+      sourceVersion: 'v57',
+      stats: {
+        fortuneCount: 5,
+        byCategory: { ...mockSampleData.stats.byCategory, tiandao: 1, jiuqi: 1 },
+      },
+      categories: [
+        ...mockSampleData.categories,
+        { id: 'tiandao', label: '天道伴生气运', count: 1 },
+        { id: 'jiuqi', label: '玖柒伴生气运', count: 1 },
+      ],
+      fortunes: [
+        ...mockSampleData.fortunes,
+        { id: 750, category: 'tiandao', name: '天·杂鱼读档', spiritRoot: '时空灵根' },
+        { id: 760, category: 'jiuqi', name: '玖·彼岸花开', spiritRoot: '彼岸灵根' },
+      ],
+    });
+    expect(screen.getAllByPlaceholderText('Search names, effects or spirit roots').length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole('button', { name: /Jiuqi companions/u }));
+    expect(screen.queryByRole('button', { name: '天·杂鱼读档' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '玖·彼岸花开' }));
+    const panel = screen.getByLabelText('Fortune details');
+    expect(panel).toHaveTextContent('彼岸灵根');
+    expect(panel).toHaveTextContent('Single use');
   });
 
   it('shows fortune details in the bottom panel when an item is clicked', async () => {

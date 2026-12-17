@@ -3,7 +3,7 @@ import { ccText, creatorLocale, connectCreatorLocale } from '../i18n';
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, useId, watch } from 'vue';
 import type { AtomicField } from '@daoyuan/domain/opening/directory';
 import { type Fortune, type Technique } from '@daoyuan/domain/opening/contracts';
-import { OPENING_MODE_RULES } from '@daoyuan/rules/opening';
+import { openingModeRules } from '@daoyuan/rules/opening';
 import type { OpeningDraft } from '@daoyuan/domain/opening/draft';
 import { DEFAULT_OPENING_CORE_VERSION, formatCardCoreVersionLabel } from '@daoyuan/content/versioning/cards';
 import { workshopExactReleasePagePath } from '@daoyuan/content/workshop-identity';
@@ -231,9 +231,11 @@ function randomChange(next: OpeningDraft, rolled: boolean, picked?: { name: stri
   const previous = draft.value;
   if (rolled) history.value = [];
   draft.value = next; flush();
-  if (!rolled) status.value = picked ? { key: picked.selected ? 'Selected {name}' : 'Removed {name}', params: { name: picked.name } } : { key: 'Original fortune selection updated.' };
+  if (previous.protagonist.spiritRoot !== next.protagonist.spiritRoot || (!rolled && previous.random.spiritRootResult !== next.random.spiritRootResult)) {
+    status.value = { key: 'Spirit root updated.' };
+  } else if (!rolled) status.value = picked ? { key: picked.selected ? 'Selected {name}' : 'Removed {name}', params: { name: picked.name } } : { key: 'Original fortune selection updated.' };
   else {
-    const rules = OPENING_MODE_RULES[next.mode];
+    const rules = openingModeRules(next.mode, version);
     const rootRolled = next.random.spiritRootRolls > previous.random.spiritRootRolls;
     const left = rootRolled ? rules.spiritRootRolls - next.random.spiritRootRolls : rules.fortuneRolls === null ? null : rules.fortuneRolls - next.random.fortuneRolls;
     status.value = rootRolled
@@ -678,6 +680,7 @@ function switchOpening(kind: 'fixed' | 'generated') {
       />
       <OverviewPanel
         v-if="!presetPage && (wide || overviewOpen)"
+        :version="version"
         :draft="draft"
         :issues="issues"
         :states="stepStates"

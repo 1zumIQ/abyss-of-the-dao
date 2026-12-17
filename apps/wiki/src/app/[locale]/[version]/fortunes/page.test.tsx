@@ -36,6 +36,8 @@ describe('fortune route page', () => {
           male: 0,
           heavy: 0,
           'heavy-female': 0,
+          tiandao: 0,
+          jiuqi: 0,
         },
       },
       categories: [{ id: 'true', label: '真气运', count: 1 }],

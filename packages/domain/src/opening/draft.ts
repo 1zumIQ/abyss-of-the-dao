@@ -15,7 +15,8 @@ export function sameOpeningFortuneCandidate(left: OpeningFortuneCandidate, right
     && left.fortune.name === right.fortune.name && left.fortune.description === right.fortune.description;
 }
 export const openingRandomStateSchema = z.object({
-  spiritRootRolls: z.number().int().nonnegative().max(10),
+  spiritRootRolls: z.number().int().nonnegative().max(20),
+  spiritRootTenUsed: z.literal(true).optional(),
   fortuneRolls: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
   spiritRootResult: z.string().max(OPENING_PARAGRAPH_MAX_LENGTH).nullable(),
   candidates: z.array(openingFortuneCandidateSchema),

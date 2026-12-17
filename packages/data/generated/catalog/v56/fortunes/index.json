@@ -1,8 +1,8 @@
 {
-  "schemaVersion": 2,
+  "schemaVersion": 3,
   "data": {
     "sourceVersion": "v56",
-    "generatedAt": "2026-12-05T12:00:05.000Z",
+    "generatedAt": "2026-12-17T08:40:54.000Z",
     "stats": {
       "fortuneCount": 749,
       "byCategory": {
@@ -12,7 +12,9 @@
         "neutral": 42,
         "male": 136,
         "heavy-female": 16,
-        "heavy": 124
+        "heavy": 124,
+        "tiandao": 0,
+        "jiuqi": 0
       }
     },
     "categories": [

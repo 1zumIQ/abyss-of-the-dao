@@ -1,6 +1,6 @@
+import { openingFortunes } from '../opening-fortunes';
 import type { OpeningSettingEntry } from '../persistence/contracts';
 import {
-  getOpeningEffectiveFortunes,
   getOpeningEffectiveSpiritRoot,
 } from '@daoyuan/rules/opening';
 import {
@@ -13,7 +13,7 @@ function fields(entries: readonly (readonly [string, string | number | undefined
 }
 
 /** Editable native worldbook entries; generation joins these same bodies. */
-export function createOpeningSettingEntries(draft: OpeningDraft): OpeningSettingEntry[] {
+export function createOpeningSettingEntries(draft: OpeningDraft, coreVersion?: string): OpeningSettingEntry[] {
   const hero = draft.protagonist;
   const entries: OpeningSettingEntry[] = [{
     comment: `${hero.name}-人物设定`,
@@ -31,7 +31,7 @@ export function createOpeningSettingEntries(draft: OpeningDraft): OpeningSetting
       ]), item.description].filter(Boolean).join('\n'),
     });
   }
-  for (const item of getOpeningEffectiveFortunes(draft)) {
+  for (const item of openingFortunes(draft, coreVersion)) {
     entries.push({
       comment: `${hero.name}-气运命格-${item.name}`,
       content: `【${hero.name}的天道气运-${item.name}】${item.description ? `\n${item.description}` : ''}`,
