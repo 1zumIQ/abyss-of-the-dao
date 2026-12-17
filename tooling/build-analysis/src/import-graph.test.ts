@@ -31,6 +31,9 @@ describe('static import graph', () => {
         "void import('./dependency');",
         "void require('./dependency');",
         "type Loaded = import('./dependency').Kind;",
+        "new Worker(new URL('./dependency.ts', import.meta.url), { type: 'module' });",
+        "new URL('./asset.svg', import.meta.url);",
+        "new Worker(new URL('./external.js', otherOrigin));",
         'void process.env.PUBLIC_NAME;',
         "void process.env['QUOTED_NAME'];",
         'void process.env[value];',
@@ -41,7 +44,7 @@ describe('static import graph', () => {
       const consumer = graph.nodes.get(path.join(projectRoot, 'src/app/consumer.ts'))!;
       expect(consumer.imports.map(({ typeOnly, dynamic }) => [typeOnly, dynamic])).toEqual([
         [false, false], [false, false], [true, false], [true, false],
-        [false, false], [false, true], [false, true], [true, true],
+        [false, false], [false, true], [false, true], [true, true], [false, true],
       ]);
       expect(consumer.imports.every(({ to }) => to === path.join(projectRoot, 'src/app/dependency.ts'))).toBe(true);
       expect([...consumer.directives]).toEqual(['use client']);
