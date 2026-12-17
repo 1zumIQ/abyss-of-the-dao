@@ -7,8 +7,8 @@ import {
 } from '@daoyuan/schema/versioned-envelope';
 import {
   canonicalJsonByteLength,
+  CanonicalJsonTextIndex,
   canonicalJsonEquals,
-  matchesCanonicalJsonText,
   writeParsedCanonicalJsonBytes,
 } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
@@ -1297,21 +1297,25 @@ export function encodeWorkshopTavernSnapshotBytesV1(
   );
 }
 
-function parseSnapshotJson(bytes: Uint8Array) {
+function parseSnapshotJson(bytes: Uint8Array, previous?: CanonicalJsonTextIndex) {
   try {
     const text = fatalUtf8Decoder.decode(bytes);
-    return { text, raw: JSON.parse(text) as unknown };
+    return CanonicalJsonTextIndex.parse(text, previous);
   } catch {
     // eslint-disable-next-line daoyuan-errors/caught-error-cause -- JSON.parse's SyntaxError quotes the user's Tavern chat content.
     throw new TypeError('Workshop Tavern snapshot bytes are invalid');
   }
 }
 
-function decodeCanonicalSnapshot<T>(input: unknown, schema: z.ZodType<T>): T {
+function decodeCanonicalSnapshot<T>(
+  input: unknown,
+  schema: z.ZodType<T>,
+  reuse?: { previous?: CanonicalJsonTextIndex; current: CanonicalJsonTextIndex },
+): T {
   const bytes = transferableSnapshotBytesSchema.parse(input);
-  const { text, raw } = parseSnapshotJson(bytes);
+  const { raw, matches } = parseSnapshotJson(bytes, reuse?.previous);
   const parsed = schema.parse(raw);
-  if (!matchesCanonicalJsonText(parsed, text)) {
+  if (!matches(parsed, reuse?.current)) {
     throw new TypeError('Workshop Tavern snapshot bytes are not canonical');
   }
   return parsed;
@@ -1415,8 +1419,9 @@ export function measureWorkshopTavernSnapshotWithRegexScope(
 /** Reads shipped raw V1 and Envelope V2-V7 bytes into the current data shape. */
 export function decodeWorkshopTavernSnapshotBytes(
   input: unknown,
+  reuse?: { previous?: CanonicalJsonTextIndex; current: CanonicalJsonTextIndex },
 ): WorkshopTavernSnapshot {
-  const persisted = decodeCanonicalSnapshot(input, workshopTavernSnapshotPersistedSchema);
+  const persisted = decodeCanonicalSnapshot(input, workshopTavernSnapshotPersistedSchema, reuse);
   if ('schemaVersion' in persisted && persisted.schemaVersion === WORKSHOP_TAVERN_SNAPSHOT_SCHEMA_VERSION) return persisted.data;
   if ('schemaVersion' in persisted && persisted.schemaVersion === WORKSHOP_TAVERN_COMPONENT_SNAPSHOT_SCHEMA_VERSION) {
     return migrateWorkshopTavernSnapshotV4(persisted.data);

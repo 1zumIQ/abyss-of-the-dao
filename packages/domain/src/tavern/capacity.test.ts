@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { CanonicalJsonTextIndex } from '@daoyuan/schema/canonical-json';
 import { ZodError } from 'zod';
 import {
   WORKSHOP_CONTENT_LIMITS,
@@ -254,6 +255,30 @@ describe('Tavern observation capacity', () => {
     input.externalRegexes = [];
     input.unusableItems = [{ scope: 'characterRegexes', position: 1, id: null, name: null, enabled: true }];
     expect(workshopTavernSnapshotSchemaV5.safeParse(input).success).toBe(false);
+  });
+
+  it('rechecks every byte of a repeated capture including edited bodies sharing a prefix', () => {
+    const prefix = '同一正文😀'.repeat(4_000);
+    const input = currentSnapshot();
+    input.worldbookEntries = ['one', 'two', 'three'].map((suffix, uid) => ({
+      sourceId: `source_0000000${uid}`, source: 'primary', managed: null,
+      entry: { ...worldbookEntry(), uid, content: prefix + '\n"\\' + suffix },
+    }));
+    const bytes = encodeWorkshopTavernSnapshotBytes(input);
+    const previous = new CanonicalJsonTextIndex();
+    decodeWorkshopTavernSnapshotBytes(bytes, { current: previous });
+    const read = (capture: Uint8Array) => decodeWorkshopTavernSnapshotBytes(capture, {
+      previous, current: new CanonicalJsonTextIndex(),
+    });
+
+    expect(read(bytes)).toEqual(input);
+    const text = new TextDecoder().decode(bytes);
+    const changed = new TextEncoder().encode(text.replace(input.snapshotId, 'refreshed_capture_01234').replace('two"', 'TWO"'));
+    const result = read(changed);
+    expect(result.snapshotId).toBe('refreshed_capture_01234');
+    expect(result.worldbookEntries[1]!.entry.content).toBe(prefix + '\n"\\TWO');
+    expect(() => read(new TextEncoder().encode(text.replace('\\n', '\n')))).toThrow();
+    expect(() => read(new TextEncoder().encode(text.replace('one"', '\\u006fne"')))).toThrow();
   });
 
   it('transfers a canonical v5 snapshot above the historical 16 MiB limit', () => {
