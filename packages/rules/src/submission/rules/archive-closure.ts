@@ -1,13 +1,8 @@
 import 'server-only';
 
 import { defineRule } from '@daoyuan/rule-engine/engine';
-import { workshopEntryKindsAt } from '@daoyuan/domain/entry-content';
-import {
-  workshopAddedEntries,
-  workshopEntryArchivePath,
-  workshopEntryOrderGroup,
-  workshopEntryOrderingKey,
-} from '@daoyuan/domain/entry-content/facts';
+import { isExactWorkshopOrder, workshopEntryOrders } from '@daoyuan/domain/entry-content';
+import { workshopEntryArchivePath } from '@daoyuan/domain/entry-content/facts';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import type {
   ValidationRuleFindingV1,
@@ -20,13 +15,6 @@ import {
 } from '../findings';
 import { analyzeSnapshotResourceReferences } from '../resource-analysis';
 import type { WorkshopValidationRuleInput } from '../replacements';
-
-function sameExactMembers(actual: readonly string[], expected: readonly string[]): boolean {
-  const expectedSet = new Set(expected);
-  return actual.length === expected.length
-    && new Set(actual).size === actual.length
-    && actual.every((value) => expectedSet.has(value));
-}
 
 /**
  * Version 4: orderings close over additions only, since a replacement has no
@@ -41,15 +29,8 @@ export const archiveClosureRule = defineRule<WorkshopValidationRuleInput, Valida
     const { data: draft } = snapshot.draft;
     // Each entry ordering of the Draft's version closes over the additions of
     // its kinds and reports under its release order group.
-    const orderings = new Map(workshopEntryKindsAt(draft.contentVersion).map((kind) => [
-      workshopEntryOrderingKey(kind),
-      { group: workshopEntryOrderGroup(kind), entryIds: [] as string[] },
-    ]));
-    for (const [entryId, entry] of workshopAddedEntries(draft.entries)) {
-      orderings.get(workshopEntryOrderingKey(entry.type))?.entryIds.push(entryId);
-    }
-    for (const [key, { group, entryIds }] of orderings) {
-      if (!sameExactMembers(draft.ordering[key], entryIds)) {
+    for (const [key, { group, entryIds }] of workshopEntryOrders(draft.contentVersion, draft.entries)) {
+      if (!isExactWorkshopOrder(draft.ordering[key], entryIds)) {
         findings.push(ruleFinding(
           `${group}_order_incomplete`,
           `${group.charAt(0).toUpperCase()}${group.slice(1)} order must be a complete duplicate-free entry permutation`,
@@ -57,7 +38,7 @@ export const archiveClosureRule = defineRule<WorkshopValidationRuleInput, Valida
         ));
       }
     }
-    if (!sameExactMembers(draft.ordering.styleOrder, Object.keys(draft.styles))) {
+    if (!isExactWorkshopOrder(draft.ordering.styleOrder, Object.keys(draft.styles))) {
       findings.push(ruleFinding(
         'style_order_incomplete',
         'Style order must be a complete duplicate-free file permutation',

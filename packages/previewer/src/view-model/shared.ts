@@ -40,13 +40,6 @@ export function localPreviewViewModelNodeId(
   return `${kind}:${id}`;
 }
 
-export function localPreviewViewModelNodeKey(
-  kind: LocalPreviewViewModelNodeKindV1,
-  id: string,
-): string {
-  return `${kind}\u0000${id}`;
-}
-
 export const localPreviewViewModelNodeLabelSchemaV1 = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('named'), name: z.string().min(1).max(512) }),
   // The card's core: the UI names it in the active locale.
@@ -73,10 +66,7 @@ export function localPreviewViewModelNodeLabel(
     // Only a historical relation names a component: it keeps the name the
     // card manifest it was published against gave it.
     const lookup = index ? pinnedRegistryLookupV1(index.current) : null;
-    const manifest = version === null
-      ? lookup?.latestManifestWithComponent(ownerId)
-      : lookup?.manifest(version);
-    const name = manifest && lookup?.component(manifest, ownerId)?.displayName;
+    const name = lookup?.historicalComponentName(ownerId, version);
     return name === undefined
       ? { kind: 'unrecognized', subject: 'component' }
       : { kind: 'named', name };

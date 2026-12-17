@@ -28,7 +28,6 @@ import {
   WORKSHOP_ENTRY_ORDERING_KEYS,
   workshopEntryOrderGroup,
   workshopEntryOrderingKey,
-  workshopReleaseInventoryEntryIds,
   type WorkshopEntryOrderingKey,
 } from '@daoyuan/domain/entry-content/facts';
 import { HelpHint } from '@daoyuan/ui/help-hint';
@@ -69,7 +68,10 @@ import { ReplacementPickerDialog, type ReplacementPick } from './ReplacementPick
 import { editorEntryForm, entryOrderGroupTitle, entryTypeLabel } from './kinds';
 import { importTavernEntries, type TavernImportFailure } from './entry-import';
 import { isWorkshopEntryResourceKind } from '@daoyuan/domain/entry-content/resource';
-import { EntryOrderGroup, entryListLabel, entrySelectionControlId, type EntryListItem } from './EntryOrderGroup';
+import {
+  byOrdering, entryCollectionValue, entryOrdersEqual, groupEntries, orderedEntryItems, type EntryCollectionValue,
+} from './entry-collection';
+import { EntryOrderGroup, entryListLabel, entrySelectionControlId } from './EntryOrderGroup';
 import {
   TavernJsonImportDialog,
   type TavernJsonImportCommitInput,
@@ -110,55 +112,6 @@ export interface EntryWorkspaceProps {
   navigation?: Pick<EditorNavigationState, 'entryId' | 'focusPointer' | 'textPosition'>;
 }
 
-type EntryOrderings<Value> = Readonly<Record<WorkshopEntryOrderingKey, Value>>;
-
-type EntryCollectionValue = EntryOrderings<readonly string[]> & Readonly<{
-  entries: readonly EntryListItem[];
-}>;
-
-/** One value per entry ordering, in signed inventory order. */
-function byOrdering<Value>(value: (key: WorkshopEntryOrderingKey) => Value): EntryOrderings<Value> {
-  return Object.fromEntries(WORKSHOP_ENTRY_ORDERING_KEYS.map((key) => [key, value(key)])) as EntryOrderings<Value>;
-}
-
-/** The additions of one ordering; a replacement has no ordering slot. */
-function entriesOf(entries: readonly EntryListItem[], key: WorkshopEntryOrderingKey): EntryListItem[] {
-  return entries.filter((entry) => entry.operation === 'add' && workshopEntryOrderingKey(entry.type) === key);
-}
-
-/** Replacements, after the ordered entries by entry ID as the server lists them. */
-function replacementsOf(entries: readonly EntryListItem[]): EntryListItem[] {
-  return entries.filter((entry) => entry.operation === 'replace');
-}
-
-function entryCollectionValue(entries: readonly EntryListItem[]): EntryCollectionValue {
-  return {
-    entries,
-    ...byOrdering((key) => entriesOf(entries, key).map((entry) => entry.entryId)),
-  };
-}
-
-function orderedEntryItems(value: EntryCollectionValue): readonly EntryListItem[] {
-  const byId = new Map(value.entries.map((entry) => [entry.entryId, entry]));
-  const orderedIds = workshopReleaseInventoryEntryIds(value);
-  const ordered = orderedIds.flatMap((entryId) => {
-    const entry = byId.get(entryId);
-    return entry ? [entry] : [];
-  });
-  const orderedSet = new Set(orderedIds);
-  return [
-    ...ordered,
-    ...value.entries.filter((entry) => !orderedSet.has(entry.entryId)),
-  ];
-}
-
-function entryOrdersEqual(left: EntryCollectionValue, right: EntryCollectionValue): boolean {
-  return WORKSHOP_ENTRY_ORDERING_KEYS.every((key) => (
-    left[key].length === right[key].length
-    && left[key].every((entryId, index) => entryId === right[key][index])
-  ));
-}
-
 export function EntryWorkspace({ assets, editable, initialEntry, initialList, navigation }: EntryWorkspaceProps) {
   const translateCopy = useTranslations(messages);
   const { locale } = useLocale();
@@ -181,7 +134,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   }), [initialList.draftId]);
   const listController = useDraftSection<EntryCollectionValue>('entries', {
     revision: initialList.revision,
-    value: entryCollectionValue(initialList.entries),
+    value: useMemo(() => entryCollectionValue(initialList.entries), [initialList.entries]),
   }, listAdapter);
   useDraftWebMcpStructuralAnchor('entries');
   useAutosave(listController);
@@ -227,17 +180,17 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   const listValue = listController.snapshot.value;
   const assetItems = assetController.snapshot.value;
   const entries = useMemo(() => orderedEntryItems(listValue), [listValue]);
-  const entriesByOrder = useMemo(() => byOrdering((key) => entriesOf(entries, key)), [entries]);
+  const entriesByOrder = useMemo(() => groupEntries(entries), [entries]);
   const visibleEntries = useMemo(() => {
+    if (filter === 'all' && !query) return entries;
     const normalizedQuery = query.toLocaleLowerCase('zh-CN');
     return entries.filter((entry) => (
       (filter === 'all' || entry.type === filter)
       && entryListLabel(entry).toLocaleLowerCase('zh-CN').includes(normalizedQuery)
     ));
   }, [entries, filter, query]);
-  const visibleByOrder = useMemo(() => byOrdering((key) => entriesOf(visibleEntries, key)), [visibleEntries]);
-  const allReplacements = useMemo(() => replacementsOf(entries), [entries]);
-  const visibleReplacements = useMemo(() => replacementsOf(visibleEntries), [visibleEntries]);
+  const visibleByOrder = useMemo(() => visibleEntries === entries ? entriesByOrder : groupEntries(visibleEntries),
+    [entries, entriesByOrder, visibleEntries]);
   const visibleEntriesRef = useRef(visibleEntries);
   const mutationEntriesRef = useRef<typeof visibleEntries | null>(null);
   useLayoutEffect(() => {
@@ -879,13 +832,13 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
                       />
                     );
                   })}
-                  {visibleReplacements.length === 0 ? null : (
+                  {visibleByOrder.replacements.length === 0 ? null : (
                     <EntryOrderGroup
-                      allEntries={allReplacements}
+                      allEntries={entriesByOrder.replacements}
                       contextId="replacement-entry-list"
                       disabled={batchMode ? batchDisabled : collectionDisabled}
                       orderingDisabled
-                      entries={visibleReplacements}
+                      entries={visibleByOrder.replacements}
                       selectedEntryId={selected?.entryId ?? null}
                       selection={batchSelection}
                       title={translateCopy("entryworkspace.replacements")}

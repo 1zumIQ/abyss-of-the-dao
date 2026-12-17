@@ -1,4 +1,5 @@
-import { cardManifestEntries, pinnedRegistryLookupV1 } from '@daoyuan/previewer/domain/pinned-registry';
+import { workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
+import { pinnedRegistryLookupV1 } from '@daoyuan/previewer/domain/pinned-registry';
 import {
   isWorkshopTavernEntryInventoryContainedV1,
   isWorkshopTavernEntryInventoryExactV1,
@@ -79,12 +80,8 @@ import {
 
 import { workshopEntryPatchTargetKey } from '@daoyuan/domain/entry-patch';
 import {
-  planWorkshopPreviewReplacements,
   workshopPreviewLedgerReplacements,
-  workshopPreviewProposalReplacementReleases,
-  workshopPreviewRetainedReleases,
-  type WorkshopPreviewPlannedReplacement,
-  type WorkshopPreviewReplacementPlanInput,
+  type WorkshopPreviewReplacementView,
 } from './runtime-replacements';
 import {
   workshopTavernApplyPlanWorkerResponseSchema,
@@ -98,12 +95,8 @@ type TavernPlanBaseInput = Readonly<{
   snapshot: LocalSnapshotV1;
   recognition: InstalledPackageRecognitionV1;
   evidenceClosure: HydratedReleaseDocumentClosureV1 | null;
-  /**
-   * The card as owner of built-in targets, the targets to restore and the
-   * expected-content hashes the Worker derived after the last commit. Null
-   * when nothing was derived; a plan that lists a replacement then fails.
-   */
-  replacements?: WorkshopPreviewReplacementPlanInput | null;
+  /** Prepared once for this selection, before synchronous preflight. */
+  replacements: WorkshopPreviewReplacementView;
 }>;
 
 type WorkshopTavernApplySourceInputV1 = Pick<
@@ -290,7 +283,7 @@ function currentRegexIds(
           evidence('readable-regex-locator', [sourceIndex]),
         );
       }
-      const key = `${release.packageId}\u0000${entry.entryId}`;
+      const key = workshopEntryPatchTargetKey({ packageId: release.packageId, entryId: entry.entryId });
       const prior = ids.get(key);
       if (prior !== undefined && prior.regexId !== projection.locator.sourceId) {
         return packageRejection(
@@ -324,10 +317,8 @@ function createBuiltinCardChanges(
     return planFailure('card-recognition-invalid');
   }
   const tavern = input.snapshot.tavern;
-  const definitions = cardManifestEntries(input.binding.manifest);
-  const bindings = new Map(input.binding.entries.map((entry) => (
-    [entry.entryId, entry] as const
-  )));
+  const definitions = workshopEntriesById(input.binding.manifest.entries);
+  const bindings = workshopEntriesById(input.binding.entries);
   const installedPhysicalRegexIds = new Set(
     [...installedRegexIds.values()].map(({ regexId }) => regexId),
   );
@@ -572,9 +563,8 @@ export function createSourcePackages(
     throw new WorkshopTavernApplyPlanFailure('source-evidence-unavailable', evidence === undefined ? undefined : { evidence });
   }
   const installation = input.snapshot.tavern?.installation;
-  const providers = new Set(workshopPreviewLedgerReplacements(input.snapshot).flatMap(({ declarations }) =>
-    declarations.map(({ packageId, version }) => workshopTavernReleaseCoordinateKeyV1(packageId, version))));
-  const { packages: installedByPackageId, physicalEntries, regexIds, observedRegexIds } = capturedInstallationIndex(input.snapshot);
+  const { packages: installedByPackageId, replacementProviders: providers, physicalEntries, regexIds, observedRegexIds }
+    = capturedInstallationIndex(input.snapshot);
   if (installedByPackageId.size !== (installation?.packages.length ?? 0)) {
     return planFailure('installed-package-ambiguous');
   }
@@ -1056,7 +1046,7 @@ function createTargetPackage(
   for (const entry of entries) {
     if (entry.body.mode !== 'preserve-current') continue;
     const recordedEntry = ledger?.entries.get(entry.entryId);
-    const current = installedRegexIds.get(`${proposed.id}\u0000${entry.entryId}`);
+    const current = installedRegexIds.get(workshopEntryPatchTargetKey({ packageId: proposed.id, entryId: entry.entryId }));
     if (!preservesWorkshopTavernLedgerRegexV1({
       release,
       installed: ledger?.installed,
@@ -1205,95 +1195,45 @@ function removalTargetPackages(
     }));
 }
 
-type PlanReplacementLists = Readonly<{
-  source: WorkshopTavernApplyPlanWorkerResponse['plan']['source']['replacements'];
-  target: WorkshopTavernApplyPlanWorkerResponse['plan']['target']['replacements'];
-  /** Releases whose evidence the host needs to re-derive the target side. */
-  evidenceKeys: ReadonlySet<string>;
-  /** Source providers whose evidence lets the host keep unchanged content, when available. */
-  sourceEvidenceKeys: ReadonlySet<string>;
-}>;
-
-function replacementRejection(
-  target: Readonly<{ packageId: string; entryId: string }> | null,
-  message: string,
-): never {
-  throw new WorkshopTavernApplyPlanFailure('replacement-plan-invalid', {
-    cause: new TypeError(message),
-    ...(target === null ? {} : { subject: { packageId: target.packageId, entryId: target.entryId } }),
-  });
+function replacementEvidenceKeys(
+  replacements: readonly Readonly<{
+    target: { packageId: string };
+    declarations: readonly { packageId: string; version: string }[];
+  }>[],
+  owners: readonly { packageId: string; version: string }[],
+) {
+  const keys = new Set<string>();
+  if (!replacements.length) return keys;
+  const versions = new Map(owners.map(({ packageId, version }) => [packageId, version]));
+  for (const { target, declarations } of replacements) {
+    for (const { packageId, version } of declarations) keys.add(workshopTavernReleaseCoordinateKeyV1(packageId, version));
+    const version = versions.get(target.packageId);
+    if (version !== undefined) keys.add(workshopTavernReleaseCoordinateKeyV1(target.packageId, version));
+  }
+  return keys;
 }
 
-/**
- * Keeps every patched entry in step with its final providers. The source is
- * what the captured Ledger records; the target lists each target with a
- * provider in the final configuration, each target that loses its last
- * provider while its owner stays, and each explicit restore, with the hash of
- * the expected content the host must derive identically before any write.
- * A target that cannot be merged, or whose original is unavailable, blocks
- * the plan.
- */
-function createReplacementLists(
-  input: TavernPlanInput,
-  targetPackages: readonly WorkshopTavernPlanTargetPackageV3[],
-): PlanReplacementLists {
-  const records = workshopPreviewLedgerReplacements(input.snapshot);
-  const planned = input.replacements?.planned ?? planWorkshopPreviewReplacements({
-    core: null,
-    source: records,
-    releases: input.mode === 'proposal'
-      ? workshopPreviewProposalReplacementReleases(input.proposal, input.evidenceClosure)
-      : workshopPreviewRetainedReleases(input.snapshot, input.evidenceClosure, new Set(input.removePackageIds)),
-    restores: new Set(),
-  });
-  if (planned.status === 'blocked') {
-    return replacementRejection(planned.target, 'Workshop Tavern in-place replacement cannot be planned');
+/** Only restore intent changes between plans for the same verified selection. */
+function createReplacementLists(input: TavernPlanInput, targetPackages: readonly WorkshopTavernPlanTargetPackageV3[]) {
+  const { plan, restores } = input.replacements;
+  if (plan.status === 'blocked') {
+    throw new WorkshopTavernApplyPlanFailure('replacement-plan-invalid', {
+      cause: new TypeError('Workshop Tavern in-place replacement cannot be planned'),
+      subject: plan.target,
+    });
   }
-  const hashes = input.replacements?.contentSha256 ?? new Map<string, string>();
-  const targetVersions = new Map(targetPackages.map(({ release }) => [release.packageId, release.version] as const));
-  const evidenceKeys = new Set<string>();
-  const target = planned.replacements.map((replacement: WorkshopPreviewPlannedReplacement) => {
-    const contentSha256 = hashes.get(workshopEntryPatchTargetKey(replacement.target));
-    if (contentSha256 === undefined) {
-      return replacementRejection(replacement.target, 'Workshop Tavern replacement content is not verified');
-    }
-    for (const { packageId, version } of replacement.declarations) {
-      evidenceKeys.add(workshopTavernReleaseCoordinateKeyV1(packageId, version));
-    }
-    const ownerVersion = targetVersions.get(replacement.target.packageId);
-    if (ownerVersion !== undefined) {
-      evidenceKeys.add(workshopTavernReleaseCoordinateKeyV1(replacement.target.packageId, ownerVersion));
-    }
-    return {
-      target: { packageId: replacement.target.packageId, entryId: replacement.target.entryId },
-      kind: replacement.kind,
-      declarations: replacement.declarations.map(({ packageId, version, entryId }) => ({ packageId, version, entryId })),
-      contentSha256,
-      write: replacement.write,
-    };
-  });
-  const installedVersions = new Map((input.snapshot.tavern?.installation?.packages ?? []).map(({ packageId, version }) => (
-    [packageId, version] as const
-  )));
-  const sourceEvidenceKeys = new Set<string>();
-  const source = records.map(({ target: entry, kind, ownerVersion: recordedOwnerVersion, declarations }) => {
-    for (const { packageId, version } of declarations) {
-      sourceEvidenceKeys.add(workshopTavernReleaseCoordinateKeyV1(packageId, version));
-    }
-    const ownerVersion = installedVersions.get(entry.packageId);
-    if (ownerVersion !== undefined) {
-      sourceEvidenceKeys.add(workshopTavernReleaseCoordinateKeyV1(entry.packageId, ownerVersion));
-    }
-    return {
-      target: { packageId: entry.packageId, entryId: entry.entryId },
-      kind,
-      // The owner version the Ledger records the content was computed from; the host
-      // recomputes from the new original when the target's differs.
-      ownerVersion: recordedOwnerVersion,
-      declarations: declarations.map(({ packageId, version, entryId }) => ({ packageId, version, entryId })),
-    };
-  });
-  return { source, target, evidenceKeys, sourceEvidenceKeys };
+  const source = workshopPreviewLedgerReplacements(input.snapshot).map(({ target, kind, ownerVersion, declarations }) =>
+    ({ target, kind, ownerVersion, declarations }));
+  const target = plan.replacements.map(replacement => ({
+    ...replacement,
+    write: input.mode === 'proposal' && restores.has(workshopEntryPatchTargetKey(replacement.target)) ? 'restore' : 'reconcile',
+  }));
+  return {
+    source, target,
+    evidenceKeys: replacementEvidenceKeys(target, target.length ? targetPackages.map(pkg => pkg.release) : []),
+    // Source evidence is optional. Only verified releases can prove a local edit safe to keep.
+    sourceEvidenceKeys: replacementEvidenceKeys(source, input.snapshot.tavern?.installation?.packages ?? []),
+  };
 }
 
 /** Whether a release can be named as evidence: available in the pinned Index, with its document hydrated. */

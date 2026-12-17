@@ -15,6 +15,7 @@ import { awaitPort } from '@daoyuan/effect-kit/ports';
 import {
   DraftMutationObservationError,
 } from '../state/draft-mutation-coordinator';
+import { orderedEntryItems } from '../editor/entries/entry-collection';
 import { readOpeningPresets, requireOpeningPreset } from './opening-presets-tools';
 import { inspectReplacement, replacementInspectViews } from './replacement-tools';
 import {
@@ -33,7 +34,6 @@ import {
   requireCurrentDraftRevision,
   requireBinding,
   safely,
-  orderedEntries,
   throwIfAborted,
   WorkshopWebMcpError,
   type CurrentDraftSectionBinding,
@@ -120,7 +120,7 @@ function localEntries(runtime: DraftToolRuntime) {
   return value.success
     ? {
         revision: runtime.coordinator.getSnapshot().revision,
-        entries: orderedEntries(value.data),
+        entries: orderedEntryItems(value.data),
       }
     : null;
 }

@@ -1,4 +1,3 @@
-import { DAOYUAN_CORE_ID } from '@daoyuan/content/workshop-identity';
 import { WORKSHOP_CHARACTER_POOL_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
 
 /**
@@ -192,49 +191,9 @@ export function workshopCharacterPoolSlotPatch(
 export function isWorkshopCharacterPoolSlotBody(
   coreVersion: string,
   slotIndex: number,
-  body: Readonly<{ findRegex: string; replaceString: string }>,
+  body: unknown,
 ): boolean {
-  return body.findRegex === workshopCharacterPoolFindRegex(slotPlaceholder(slotIndex))
+  return typeof body === 'object' && body !== null && 'findRegex' in body && 'replaceString' in body
+    && body.findRegex === workshopCharacterPoolFindRegex(slotPlaceholder(slotIndex))
     && body.replaceString === workshopCharacterPoolReplaceString(coreVersion, slotIndex);
-}
-
-
-/** Preview and preflight check the selected DLC against the same pinned card and merged slots. */
-export function characterPoolSlotIssues<T extends {
-  target: { packageId: string; entryId: string };
-  declarations: readonly { packageId: string }[];
-}>(
-  coreVersion: string | undefined,
-  dlcVersion: string,
-  targets: readonly T[],
-  contentOf: (item: T) => unknown,
-) {
-  const issues: { entryId: string; reason: 'version' | 'missing' | 'template' }[] = [];
-  const { members, dlcPackageId } = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT;
-  if (coreVersion !== dlcVersion) {
-    issues.push({ entryId: members[0]!.sourceEntryId, reason: 'version' });
-    return issues;
-  }
-  // A restore or another package's patch cannot stand in for the DLC's own declaration.
-  const slots = new Map<string, T>();
-  for (const item of targets) {
-    if (item.target.packageId === DAOYUAN_CORE_ID && item.declarations.some(d => d.packageId === dlcPackageId)) {
-      slots.set(item.target.entryId, item);
-    }
-  }
-  for (const [index, { sourceEntryId: entryId }] of members.entries()) {
-    const item = slots.get(entryId);
-    const body = item && contentOf(item);
-    if (body === undefined || body === null) {
-      issues.push({ entryId, reason: 'missing' });
-    } else if (typeof body !== 'object'
-      || !('findRegex' in body) || typeof body.findRegex !== 'string'
-      || !('replaceString' in body) || typeof body.replaceString !== 'string'
-      || !isWorkshopCharacterPoolSlotBody(coreVersion, index, {
-        findRegex: body.findRegex, replaceString: body.replaceString,
-      })) {
-      issues.push({ entryId, reason: 'template' });
-    }
-  }
-  return issues;
 }

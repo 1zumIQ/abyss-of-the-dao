@@ -14,9 +14,10 @@ import {
   type LocalPreviewPackageContentInventoryV1,
 } from '@daoyuan/previewer/domain/package-release-content';
 import { type VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
-import type {
-  LocalPreviewReplacementAnalysis,
-  LocalPreviewReplacementPreview,
+import {
+  compareLocalPreviewReplacements,
+  type LocalPreviewReplacementAnalysis,
+  type LocalPreviewReplacementPreview,
 } from '@daoyuan/previewer/domain/replacements';
 
 import { localPreviewProjectionSchemaV1 } from './contracts';
@@ -1120,33 +1121,23 @@ describe('local preview projection of historical releases and in-place replaceme
     }) as LocalPreviewActualStateV1;
   }
 
-  function analysis(
-    target: Partial<LocalPreviewReplacementAnalysis['targets'][number]>,
-  ): LocalPreviewReplacementAnalysis {
+  function analysis(expected = { findRegex: 'a', replaceString: 'patched' }): LocalPreviewReplacementAnalysis {
     return {
-      loadOrder: [CORE_ID, TARGET_ID],
       targets: [{
-        target: poolTarget,
-        kind: 'regex',
-        ownerVersion: '5.3.0',
-        declarations: [patchA, patchB],
-        status: 'merged',
-        original: { findRegex: 'a', replaceString: 'original' },
-        expected: { findRegex: 'a', replaceString: 'patched' },
+        target: poolTarget, kind: 'regex', ownerVersion: '5.3.0', declarations: [patchA, patchB],
+        status: 'merged', expected,
         changes: [{ pointer: '/replaceString', contributors: [patchA, patchB] }],
-        conflicts: [],
-        failures: [],
-        invalidPointers: [],
-        ...target,
       }],
       issues: [],
     };
   }
 
-  function preview(fields: Partial<LocalPreviewReplacementPreview> = {}): LocalPreviewReplacementPreview {
+  function preview({ actual = analysis(), proposed = analysis(), ...fields }: Partial<LocalPreviewReplacementPreview> & {
+    actual?: LocalPreviewReplacementAnalysis;
+  } = {}): LocalPreviewReplacementPreview {
     return {
-      actual: analysis({}),
-      proposed: analysis({}),
+      proposed,
+      comparisons: compareLocalPreviewReplacements(actual, proposed),
       observed: new Map([[`${CORE_ID}\u0000${poolTarget.entryId}`, 'expected']]),
       restores: new Set(),
       ...fields,
@@ -1156,12 +1147,13 @@ describe('local preview projection of historical releases and in-place replaceme
   it('blocks a conflict between valid patches before any write, naming the field and every contributor', () => {
     const projection = project(replacementActual(), {
       replacements: preview({
-        proposed: analysis({
-          status: 'conflict',
-          expected: null,
-          changes: [],
-          conflicts: [{ pointer: '/replaceString', contributors: [patchA, patchB] }],
-        }),
+        proposed: {
+          targets: [{
+            target: poolTarget, kind: 'regex', ownerVersion: '5.3.0', declarations: [patchA, patchB],
+            status: 'conflict', expected: null, conflicts: [{ pointer: '/replaceString', contributors: [patchA, patchB] }],
+          }],
+          issues: [],
+        },
       }),
     });
 
@@ -1197,7 +1189,7 @@ describe('local preview projection of historical releases and in-place replaceme
   it('marks a built-in entry whose expected content changes and keeps the same switch', () => {
     const projection = project(replacementActual(), {
       replacements: preview({
-        actual: { loadOrder: [CORE_ID], targets: [], issues: [] },
+        actual: { targets: [], issues: [] },
         observed: new Map([[`${CORE_ID}\u0000${poolTarget.entryId}`, 'differs']]),
       }),
     });
@@ -1224,14 +1216,17 @@ describe('local preview projection of historical releases and in-place replaceme
     expect(planned.graph.replacements[0]).toMatchObject({ restorePending: true, canRestore: false });
     const readOnly = project(replacementActual(), { readOnly: true, replacements: preview({ observed: differing }) });
     expect(readOnly.graph.replacements[0]).toMatchObject({ canRestore: false });
-    const matching = project(replacementActual(), { replacements: preview() });
+    // Reordering object fields changes neither the entry diff nor the provider list.
+    const matching = project(replacementActual(), {
+      replacements: preview({ proposed: analysis({ replaceString: 'patched', findRegex: 'a' }) }),
+    });
     expect(matching.graph.replacements[0]).toMatchObject({ observation: 'expected', change: 'preserved', canRestore: false });
     expect(matching.diff.summary.hasChanges).toBe(false);
   });
 
   it('lists a target that loses its last provider while its owner stays, and drops one whose owner leaves', () => {
     const projection = project(replacementActual(), {
-      replacements: preview({ proposed: { loadOrder: [CORE_ID], targets: [], issues: [] } }),
+      replacements: preview({ proposed: { targets: [], issues: [] } }),
     });
     expect(projection.graph.replacements).toEqual([expect.objectContaining({
       target: poolTarget,
@@ -1242,12 +1237,15 @@ describe('local preview projection of historical releases and in-place replaceme
     })]);
 
     const packageTarget = { packageId: TARGET_ID, entryId: 'entry_target_lore' };
+    const removedEntry = preview({
+      actual: { targets: [{ ...analysis().targets[0]!, target: packageTarget }], issues: [] },
+      proposed: { targets: [], issues: [] },
+    });
+    // A retained owner with no remaining target cannot restore that entry.
+    expect(project(replacementActual(), { replacements: removedEntry }).graph.replacements).toEqual([]);
     const removedOwner = project(replacementActual(), {
       packageIntents: new Map([[TARGET_ID, { operation: 'remove', version: null }]]),
-      replacements: preview({
-        actual: { loadOrder: [CORE_ID, TARGET_ID], targets: [{ ...analysis({}).targets[0]!, target: packageTarget }], issues: [] },
-        proposed: { loadOrder: [CORE_ID], targets: [], issues: [] },
-      }),
+      replacements: removedEntry,
     });
     expect(removedOwner.graph.replacements).toEqual([]);
   });

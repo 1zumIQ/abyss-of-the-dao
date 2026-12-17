@@ -1,3 +1,4 @@
+import { characterPoolSlotIssues } from '@daoyuan/domain/tavern/replacement-content';
 import type { CardBuiltinEntry } from '@daoyuan/domain/card-manifest';
 import { mergePublishedReplacements } from '@daoyuan/rules/entry/effective';
 import {
@@ -7,7 +8,8 @@ import {
 import {
   workshopEntryPatchTargetKey,
   type WorkshopEntryPatchDeclarationRef,
-  type WorkshopEntryPatchFailure,
+  type WorkshopEntryMergeResult,
+  type WorkshopEntryMergedChange,
   type WorkshopEntryPatchJson,
   type WorkshopEntryPatchTarget,
 } from '@daoyuan/domain/entry-patch';
@@ -15,8 +17,8 @@ import type { ReleaseDocument, ReleaseDocumentEntry } from '@daoyuan/domain/regi
 import {
   analyzeReplacementTargets,
   replacementLoadOrder,
-  normalizeReleaseRelations,
   DAOYUAN_CORE_ID,
+  type ReplacementTargetGroup,
   type ReplacementTargetIssue,
   type ReplacementTargetNode,
 } from '@daoyuan/domain/resolution';
@@ -24,10 +26,11 @@ import {
   compareBinaryText,
 } from '@daoyuan/domain/resolution/graph';
 import {
-  characterPoolSlotIssues,
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
 } from '@daoyuan/domain/tavern/character-regex-contract';
 
+import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
+import { previewReleaseEntries } from './release-document-closure';
 import { deepFreezeLocalPreviewValue } from './deep-freeze';
 
 type WorkshopEntryKind = ReleaseDocumentEntry['type'];
@@ -46,42 +49,33 @@ export type LocalPreviewReplacementRelease = Readonly<{
  */
 export type LocalPreviewCoreReplacementSource = Readonly<{
   version: string;
-  entries: readonly Pick<CardBuiltinEntry, 'entryId' | 'kind'>[];
+  definitions: ReadonlyMap<string, Pick<CardBuiltinEntry, 'kind'>>;
   original(entryId: string): WorkshopEntryPatchJson | null;
 }>;
 
-export type LocalPreviewReplacementTargetStatus =
-  | 'merged'
-  /** The exact published original cannot be obtained; every change that needs it blocks. */
-  | 'original-unavailable'
-  | 'invalid-patch'
-  | 'conflict'
-  | 'invalid-result';
+type FailedMerge = Extract<WorkshopEntryMergeResult, { status: 'invalid-patch' | 'conflict' }>;
 
-export type LocalPreviewReplacementField = Readonly<{
-  pointer: string;
-  contributors: readonly WorkshopEntryPatchDeclarationRef[];
-}>;
-
-/** One existing entry patched in place, with its providers in merge order. */
+/** Only a successful merge has an effective body or a changed default. */
 export type LocalPreviewReplacementTarget = Readonly<{
   target: WorkshopEntryPatchTarget;
   kind: WorkshopEntryKind;
-  /** The exact selected version of the owner (`daoyuan.core` is the card's core version). */
   ownerVersion: string;
   declarations: readonly WorkshopEntryPatchDeclarationRef[];
-  status: LocalPreviewReplacementTargetStatus;
-  original: WorkshopEntryPatchJson | null;
-  /** The merged expected content; null unless `merged`. */
-  expected: WorkshopEntryPatchJson | null;
-  changes: readonly LocalPreviewReplacementField[];
-  conflicts: readonly LocalPreviewReplacementField[];
-  failures: readonly Readonly<{
-    declaration: WorkshopEntryPatchDeclarationRef;
-    failure: WorkshopEntryPatchFailure;
-  }>[];
-  invalidPointers: readonly string[];
-}>;
+}> & (
+  | Readonly<{
+      status: 'merged';
+      expected: WorkshopEntryPatchJson;
+      changes: readonly WorkshopEntryMergedChange[];
+      defaultEnabled?: boolean;
+    }>
+  | (Readonly<{ expected: null }> & (
+      | FailedMerge
+      | Readonly<{ status: 'original-unavailable' }>
+      | Readonly<{ status: 'invalid-result'; invalidPointers: readonly string[] }>
+    ))
+);
+
+export type LocalPreviewReplacementTargetStatus = LocalPreviewReplacementTarget['status'];
 
 export type LocalPreviewReplacementIssue =
   | (Readonly<{ kind: 'target' }> & ReplacementTargetIssue)
@@ -89,19 +83,17 @@ export type LocalPreviewReplacementIssue =
   | Readonly<{ kind: 'character-pool-slot'; entryId: string; coreVersion: string }>;
 
 export type LocalPreviewReplacementAnalysis = Readonly<{
-  /** Resolver load order of the core and every release. */
-  loadOrder: readonly string[];
   targets: readonly LocalPreviewReplacementTarget[];
   issues: readonly LocalPreviewReplacementIssue[];
 }>;
 
 export const EMPTY_LOCAL_PREVIEW_REPLACEMENT_ANALYSIS_V1: LocalPreviewReplacementAnalysis = deepFreezeLocalPreviewValue({
-  loadOrder: [],
   targets: [],
   issues: [],
 });
 
 export { workshopEntryPatchTargetKey as localPreviewReplacementTargetKey };
+export { workshopEntryPatchFailurePointer, type WorkshopEntryMergedChange } from '@daoyuan/domain/entry-patch';
 
 type ReleaseEntry = ReleaseDocument['entries'][string];
 
@@ -124,23 +116,18 @@ export function analyzeLocalPreviewReplacements(input: Readonly<{
   releases: readonly LocalPreviewReplacementRelease[];
 }>): LocalPreviewReplacementAnalysis {
   const pool = input.releases.find(release => release.packageId === WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId);
-  const providers = input.releases.map(({ packageId, version, document }) => {
-    const replacements = [];
-    for (const [entryId, entry] of Object.entries(document.entries)) {
-      if (isWorkshopReplacementEntry(entry)) replacements.push({ entryId, kind: entry.type, target: entry.target });
-    }
-    return { packageId, version, document, replacements };
+  if (!pool && !input.releases.some(({ document }) => previewReleaseEntries(document).replacements.length)) {
+    return EMPTY_LOCAL_PREVIEW_REPLACEMENT_ANALYSIS_V1;
+  }
+  const releases = input.releases.map(({ packageId, version, document }) => {
+    const { replacements, relations } = previewReleaseEntries(document);
+    return { packageId, version, document, replacements, dependencies: relations.dependencies };
   });
-  if (!pool && providers.every(item => !item.replacements.length)) return EMPTY_LOCAL_PREVIEW_REPLACEMENT_ANALYSIS_V1;
-
-  const releases = providers.map(release => ({
-    ...release, dependencies: normalizeReleaseRelations(release.document).dependencies,
-  }));
   const loadOrder = input.resolvedOrder ?? replacementLoadOrder(input.core?.version ?? null, releases);
   if (!loadOrder) throw new TypeError('Replacement dependencies have a cycle');
   const position = new Map(loadOrder.map((id, index) => [id, index] as const));
-  const owners = new Map(releases.map(({ packageId, document }) => [packageId, document.entries] as const));
-  const builtins = new Map(input.core?.entries.map(entry => [entry.entryId, entry.kind]));
+  const owners = new Map(input.releases.map(release => [release.packageId, release]));
+  const builtins = input.core?.definitions;
   const nodes: ReplacementTargetNode[] = [
     ...(input.core === null ? [] : [{
       id: DAOYUAN_CORE_ID,
@@ -148,7 +135,7 @@ export function analyzeLocalPreviewReplacements(input: Readonly<{
       loadOrder: position.get(DAOYUAN_CORE_ID) ?? 0,
       dependencyIds: [],
       entry: (id: string) => {
-        const kind = builtins.get(id);
+        const kind = builtins?.get(id)?.kind;
         return kind && { kind, operation: 'add' as const };
       },
       replacements: [],
@@ -168,43 +155,7 @@ export function analyzeLocalPreviewReplacements(input: Readonly<{
   ];
   const analysis = analyzeReplacementTargets(nodes);
 
-  const targets = analysis.groups.map((group): LocalPreviewReplacementTarget => {
-    const kind = group.kind as WorkshopEntryKind;
-    const original = localPreviewReplacementOriginal({ core: input.core, owners, target: group.target });
-    const declarations = group.declarations.map(({ packageId, version, entryId }) => ({ packageId, version, entryId }));
-    const base = {
-      target: group.target,
-      kind,
-      ownerVersion: group.ownerVersion,
-      declarations,
-      original,
-      expected: null,
-      changes: [],
-      conflicts: [],
-      failures: [],
-      invalidPointers: [],
-    };
-    if (original === null) return { ...base, status: 'original-unavailable' };
-    const result = mergePublishedReplacements(kind, original, group.declarations.map(declaration => ({
-      ...declaration,
-      // Only declarations collected from replacement entries reach this group.
-      patch: (owners.get(declaration.packageId)![declaration.entryId]! as Extract<ReleaseEntry, { operation: 'replace' }>).patch,
-    })));
-    switch (result.status) {
-      case 'merged':
-        return { ...base, status: 'merged', expected: result.content, changes: result.changes };
-      case 'invalid-patch':
-        return { ...base, status: 'invalid-patch', failures: result.failures };
-      case 'conflict':
-        return { ...base, status: 'conflict', conflicts: result.conflicts };
-      case 'invalid-result':
-        return {
-          ...base,
-          status: 'invalid-result',
-          invalidPointers: [...new Set(result.issues.map(({ pointer }) => pointer))].sort(compareBinaryText),
-        };
-    }
-  });
+  const targets = analysis.groups.map(group => mergeLocalPreviewTarget(group, input.core, owners));
 
   const issues: LocalPreviewReplacementIssue[] = analysis.issues.map((issue) => ({ kind: 'target', ...issue }));
   if (pool) {
@@ -213,7 +164,38 @@ export function analyzeLocalPreviewReplacements(input: Readonly<{
     }
   }
 
-  return deepFreezeLocalPreviewValue({ loadOrder, targets, issues });
+  return deepFreezeLocalPreviewValue({ targets, issues });
+}
+
+export function mergeLocalPreviewTarget(
+  group: ReplacementTargetGroup,
+  core: LocalPreviewCoreReplacementSource | null,
+  owners: ReadonlyMap<string, LocalPreviewReplacementRelease>,
+): LocalPreviewReplacementTarget {
+  const { kind } = group;
+  const original = localPreviewReplacementOriginal({ core, owners, target: group.target });
+  const base = { target: group.target, kind, ownerVersion: group.ownerVersion };
+  const declarations = () => group.declarations.map(({ packageId, version, entryId }) => ({ packageId, version, entryId }));
+  if (original === null) return { ...base, declarations: declarations(), status: 'original-unavailable', expected: null };
+  const result = mergePublishedReplacements(kind, original, group.declarations);
+  switch (result.status) {
+    case 'merged': {
+      const before = replacementDefaultEnabled(kind, original);
+      const after = replacementDefaultEnabled(kind, result.content);
+      return {
+        ...base, status: 'merged', declarations: result.contributors, expected: result.content, changes: result.changes,
+        ...(before === after ? {} : { defaultEnabled: after }),
+      };
+    }
+    case 'invalid-patch':
+    case 'conflict':
+      return { ...base, ...result, declarations: declarations(), expected: null };
+    case 'invalid-result':
+      return {
+        ...base, status: 'invalid-result', declarations: result.contributors, expected: null,
+        invalidPointers: [...new Set(result.issues.map(({ pointer }) => pointer))].sort(compareBinaryText),
+      };
+  }
 }
 
 /**
@@ -226,10 +208,9 @@ export function localPreviewReplacementEffectiveDefaults(
 ): ReadonlyMap<string, boolean> {
   const defaults = new Map<string, boolean>();
   for (const target of analysis.targets) {
-    if (target.status !== 'merged' || target.expected === null || target.original === null) continue;
-    const before = replacementDefaultEnabled(target.kind, target.original);
-    const after = replacementDefaultEnabled(target.kind, target.expected);
-    if (before !== after) defaults.set(workshopEntryPatchTargetKey(target.target), after);
+    if (target.status === 'merged' && target.defaultEnabled !== undefined) {
+      defaults.set(workshopEntryPatchTargetKey(target.target), target.defaultEnabled);
+    }
   }
   return defaults;
 }
@@ -241,13 +222,13 @@ export function localPreviewReplacementEffectiveDefaults(
  */
 export function localPreviewReplacementOriginal(input: Readonly<{
   core: LocalPreviewCoreReplacementSource | null;
-  owners: ReadonlyMap<string, ReleaseDocument['entries']>;
+  owners: ReadonlyMap<string, LocalPreviewReplacementRelease>;
   target: WorkshopEntryPatchTarget;
 }>): WorkshopEntryPatchJson | null {
   if (input.target.packageId === DAOYUAN_CORE_ID) {
     return input.core?.original(input.target.entryId) ?? null;
   }
-  return addedContent(input.owners.get(input.target.packageId)?.[input.target.entryId]);
+  return addedContent(input.owners.get(input.target.packageId)?.document.entries[input.target.entryId]);
 }
 
 /**
@@ -261,13 +242,35 @@ export function localPreviewReplacementOriginal(input: Readonly<{
  */
 export type LocalPreviewReplacementObservation = 'expected' | 'differs' | 'unverified' | 'owner-changed';
 
-/**
- * Everything the configuration preview shows about in-place replacements.
- * The Worker derives it after each commit from verified sources only.
- */
+type ReplacementComparison = Readonly<{
+  before?: LocalPreviewReplacementTarget;
+  after?: LocalPreviewReplacementTarget;
+  contentChanged: boolean;
+}>;
+
+/** Compare controlled content once for both the entry diff and the provider list. */
+export function compareLocalPreviewReplacements(
+  actual: LocalPreviewReplacementAnalysis | null,
+  proposed: LocalPreviewReplacementAnalysis | null,
+): ReadonlyMap<string, ReplacementComparison> {
+  const pairs = new Map<string, ReplacementComparison>();
+  for (const before of actual?.targets ?? []) {
+    pairs.set(workshopEntryPatchTargetKey(before.target), { before, contentChanged: true });
+  }
+  for (const after of proposed?.targets ?? []) {
+    const key = workshopEntryPatchTargetKey(after.target);
+    const before = pairs.get(key)?.before;
+    pairs.set(key, before ? {
+      before, after,
+      contentChanged: before.status !== after.status
+        || (before.expected !== after.expected && !canonicalJsonEquals(before.expected, after.expected)),
+    } : { after, contentChanged: true });
+  }
+  return pairs;
+}
+
 export type LocalPreviewReplacementPreview = Readonly<{
-  /** The installed configuration, from the captured Ledger's exact releases. */
-  actual: LocalPreviewReplacementAnalysis | null;
+  comparisons: ReturnType<typeof compareLocalPreviewReplacements>;
   /** The proposed configuration. */
   proposed: LocalPreviewReplacementAnalysis | null;
   /** Per proposed target key: the captured content against its expected content. */

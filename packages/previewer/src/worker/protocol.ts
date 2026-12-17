@@ -1,3 +1,4 @@
+import { workshopEntryPatchTargetKey } from '@daoyuan/domain/entry-patch';
 import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   workshopTavernSnapshotSchemaV4,
@@ -233,7 +234,7 @@ const workshopPreviewWorkerLocalActionRequestSchema = z.union([
         .min(1)
         .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries)
         .refine((targets) => (
-          new Set(targets.map(({ packageId, entryId }) => `${packageId}\u0000${entryId}`)).size
+          new Set(targets.map(workshopEntryPatchTargetKey)).size
             === targets.length
         ), 'Replacement targets must be unique'),
     }),

@@ -1,11 +1,12 @@
 import {
   workshopEntryPatchTargetKey,
   compareWorkshopEntryPatchDeclarations,
+  type WorkshopEntryPatchDeclaration,
   type WorkshopEntryPatchDeclarationRef,
   type WorkshopEntryPatchTarget,
 } from '@daoyuan/domain/entry-patch';
 
-import { replacementOwnerIssue } from '@daoyuan/domain/entry-content';
+import { replacementOwnerIssue, type WorkshopEntryKind } from '@daoyuan/domain/entry-content';
 import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import { analyzeSelectedDependencyGraph, compareBinaryText, type SelectedResolutionNode } from './graph';
 import { DAOYUAN_CORE_ID } from './historical-relations';
@@ -13,14 +14,15 @@ import { DAOYUAN_CORE_ID } from './historical-relations';
 /** One entry of an exact selected owner: an addition, or a patch of another entry. */
 export type ReplacementOwnerEntry = Readonly<{
   kind: string;
-  operation: 'add' | 'replace';
+  operation?: 'add' | 'replace';
 }>;
 
 /** One selected `replace` entry, as its exact release declares it. */
 export type ReplacementDeclaration = Readonly<{
   entryId: string;
-  kind: string;
+  kind: WorkshopEntryKind;
   target: WorkshopEntryPatchTarget;
+  patch: WorkshopEntryPatchDeclaration['patch'];
 }>;
 
 /**
@@ -63,10 +65,10 @@ export type ReplacementTargetIssue = Readonly<{
 /** Every selected declaration that patches one existing entry of one exact owner. */
 export type ReplacementTargetGroup = Readonly<{
   target: WorkshopEntryPatchTarget;
-  kind: string;
+  kind: WorkshopEntryKind;
   ownerVersion: string;
   /** In the order that fixes append order: load order, then binary entry ID. */
-  declarations: readonly (WorkshopEntryPatchDeclarationRef & Readonly<{ loadOrder: number }>)[];
+  declarations: readonly WorkshopEntryPatchDeclaration[];
 }>;
 
 /** Both frozen submissions and resolved installations merge one ordered group per physical target. */
@@ -107,9 +109,9 @@ export function analyzeReplacementTargets(nodes: readonly ReplacementTargetNode[
   const nodesById = new Map(nodes.map((node) => [node.id, node] as const));
   const valid: Array<{
     target: WorkshopEntryPatchTarget;
-    kind: string;
+    kind: WorkshopEntryKind;
     ownerVersion: string;
-    declaration: WorkshopEntryPatchDeclarationRef & { loadOrder: number };
+    declaration: WorkshopEntryPatchDeclaration;
   }> = [];
   const issues: ReplacementTargetIssue[] = [];
 
@@ -132,7 +134,7 @@ export function analyzeReplacementTargets(nodes: readonly ReplacementTargetNode[
       }
       valid.push({
         target: replacement.target, kind: replacement.kind, ownerVersion: owner.version,
-        declaration: { ...declaration, loadOrder: node.loadOrder },
+        declaration: { ...declaration, loadOrder: node.loadOrder, patch: replacement.patch },
       });
     }
   }

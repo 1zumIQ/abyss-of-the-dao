@@ -6,7 +6,7 @@ import { z } from 'zod';
 
 import {
   byWorkshopEntryContentVersion,
-  withWorkshopEntryOperations,
+  withWorkshopEntryOperation,
   workshopEntryOrderingShapeAt,
   workshopTaggedEntryUnion,
   type WorkshopEntryContentVersion,
@@ -325,7 +325,7 @@ export function applyAuthoringDraftSlices(
         // A slice keeps the tag it was written with; an entry of a version
         // without operations joins the current Draft as an addition.
         if (slice.present) {
-          result.entries[slice.itemKey] = withWorkshopEntryOperations({ [slice.itemKey]: slice.value })[slice.itemKey]!;
+          result.entries[slice.itemKey] = withWorkshopEntryOperation(slice.value);
         } else {
           delete result.entries[slice.itemKey];
         }

@@ -25,8 +25,7 @@ import {
 import {
   isWorkshopReplacementEntry,
   workshopEntryOrderGroup,
-  workshopReleaseInventoryEntryIds,
-  workshopReplacementEntries,
+  workshopReviewEntryIds,
 } from '@daoyuan/domain/entry-content/facts';
 import {
   isWorkshopEntryResourceReference,
@@ -146,13 +145,7 @@ export function projectContentForReviewDiff(
       ...projectRelations(content.dependencies, 'dependency'),
       ...projectRelations(content.conflicts, 'conflict'),
     ],
-    // Additions keep their signed inventory order. Replacements have no
-    // ordering slot and follow by binary entry ID, the order that breaks ties
-    // between the patches of one package.
-    entries: [
-      ...workshopReleaseInventoryEntryIds(content.ordering),
-      ...workshopReplacementEntries(content.entries).map(([entryId]) => entryId),
-    ].map((entryId, order) => {
+    entries: workshopReviewEntryIds(content).map((entryId, order) => {
       const entry = content.entries[entryId];
       if (!entry) {
         throw new TypeError(`Content ordering references missing entry ${entryId}`);

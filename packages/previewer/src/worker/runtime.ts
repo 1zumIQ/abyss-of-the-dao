@@ -1,10 +1,9 @@
-import { workshopReplacementEntries } from '@daoyuan/domain/entry-content/facts';
+import { createLocalPreviewCoreReplacementSource } from '@daoyuan/previewer/domain/core-originals';
 import { DAOYUAN_CORE_ID } from '@daoyuan/domain/entry-patch';
 import type { CardBuiltinEntry, SourceContentHash } from '@daoyuan/domain/card-manifest';
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import { decodeWorkshopTavernSnapshotBytes } from '@daoyuan/domain/tavern';
 
-import type { LocalPreviewActualStateV1 } from '@daoyuan/previewer/domain/actual-state';
 import type { LocalCardManifestBindingV1 } from '@daoyuan/previewer/domain/card-manifest-binding';
 import {
   LocalSnapshotDecodeError,
@@ -27,7 +26,7 @@ import {
   type LocalPreviewProposalActionV1,
   type LocalPreviewProposalStateV1,
 } from '@daoyuan/previewer/domain/proposal';
-import type { HydratedReleaseDocumentClosureV1 } from '@daoyuan/previewer/domain/release-document-closure';
+import { previewReleaseEntries, type HydratedReleaseDocumentClosureV1 } from '@daoyuan/previewer/domain/release-document-closure';
 import {
   localPreviewReplacementTargetKey,
   type LocalPreviewReplacementAnalysis,
@@ -57,15 +56,13 @@ import {
 } from './protocol';
 import {
   createWorkshopPreviewWorkerActionCheckpoint,
-  EMPTY_WORKSHOP_PREVIEW_REPLACEMENT_SESSION,
   restoreWorkshopPreviewWorkerCheckpointCollections,
-  type WorkshopPreviewReplacementSession,
   type WorkshopPreviewWorkerActionCheckpoint,
   type WorkshopPreviewWorkerUndo,
 } from './runtime-action-checkpoint';
 import {
   composeWorkshopPreviewEvidenceClosure,
-  rebuildWorkshopPreviewActualReleases,
+  workshopPreviewActualReleases,
   rebuildWorkshopPreviewActualState,
 } from './runtime-actual-state';
 import { respondToLocalPreviewDetailRequest } from './runtime-detail';
@@ -117,7 +114,8 @@ import {
 } from './runtime-release-documents';
 import {
   refreshWorkshopPreviewReplacementView,
-  workshopPreviewCoreReplacementSource,
+  EMPTY_WORKSHOP_PREVIEW_REPLACEMENT_SESSION,
+  type WorkshopPreviewReplacementSession,
   type WorkshopPreviewReplacementView,
 } from './runtime-replacements';
 import {
@@ -189,12 +187,10 @@ export class WorkshopPreviewWorkerRuntime {
   #resolver: LocalPreviewResolverV1 | null = null;
   #registryAttempted = false;
   #snapshot: LocalSnapshotV1 | null = null;
-  #hasImportedCard = false;
   #baseline = 0;
   #binding: LocalCardManifestBindingV1 | null = null;
   #recognition: InstalledPackageRecognitionV1 | null = null;
   #evidenceClosure: HydratedReleaseDocumentClosureV1 | null = null;
-  #actualState: LocalPreviewActualStateV1 | null = null;
   #proposalState: LocalPreviewProposalStateV1 | null = null;
   #pendingHydration: PendingHydration | null = null;
   #replacements: WorkshopPreviewReplacementSession = EMPTY_WORKSHOP_PREVIEW_REPLACEMENT_SESSION;
@@ -213,7 +209,7 @@ export class WorkshopPreviewWorkerRuntime {
     string,
     LocalPreviewPackageContentStateV1
   >();
-  readonly #actualReleases = new Map<string, string>();
+  #actualReleases: ReadonlyMap<string, string> = new Map();
   readonly #seenActionIds = new Set<string>();
   constructor(options: WorkshopPreviewWorkerRuntimeOptions) {
     this.#postMessage = options.postMessage;
@@ -258,18 +254,10 @@ export class WorkshopPreviewWorkerRuntime {
     this.#snapshot = null;
     this.#binding = null;
     this.#recognition = null;
-    this.#evidenceClosure = null;
     this.#releaseDocuments.clear();
-    this.#actualState = null;
-    this.#proposalState = null;
-    this.#pendingHydration = null;
-    this.#replacements = EMPTY_WORKSHOP_PREVIEW_REPLACEMENT_SESSION;
-    this.#replacementView = null;
+    this.#clearTransientPlan();
     this.#projections.clear();
-    this.#packageContent.clear();
-    this.#packageIntentCoordinator.clear();
-    this.#undo.length = 0;
-    this.#actualReleases.clear();
+    this.#actualReleases = new Map();
     this.#seenActionIds.clear();
     this.#lastStableProjection = createEmptyWorkshopPreviewStableProjection(
       'snapshot-expired',
@@ -342,8 +330,9 @@ export class WorkshopPreviewWorkerRuntime {
       const outcome = await this.#execute(request, actionEpoch, diagnosticContext);
       if (!this.#isCurrent(request)) return true;
       if (outcome.kind === 'state') {
-        await this.#refreshReplacementView(checkpoint, outcome.analysis);
+        const view = await this.#deriveReplacementView(checkpoint, outcome.analysis);
         if (!this.#isCurrent(request)) return true;
+        this.#replacementView = view;
       }
       if (actionEpoch !== this.#sessionEpoch && this.#readOnly) return true;
       if (outcome.kind === 'release-document-fetch-plan') {
@@ -435,12 +424,10 @@ export class WorkshopPreviewWorkerRuntime {
       sessionEpoch: this.#sessionEpoch,
       readOnly: this.#readOnly,
       snapshot: this.#snapshot,
-      hasImportedCard: this.#hasImportedCard,
       baseline: this.#baseline,
       binding: this.#binding,
       recognition: this.#recognition,
       evidenceClosure: this.#evidenceClosure,
-      actualState: this.#actualState,
       proposalState: this.#proposalState,
       packageContent: this.#packageContent,
       packageIntents: this.#packageIntentCoordinator,
@@ -456,12 +443,11 @@ export class WorkshopPreviewWorkerRuntime {
     checkpoint: WorkshopPreviewWorkerActionCheckpoint,
   ): void {
     this.#snapshot = checkpoint.snapshot;
-    this.#hasImportedCard = checkpoint.hasImportedCard;
+    this.#actualReleases = checkpoint.actualReleases;
     this.#baseline = checkpoint.baseline;
     this.#binding = checkpoint.binding;
     this.#recognition = checkpoint.recognition;
     this.#evidenceClosure = checkpoint.evidenceClosure;
-    this.#actualState = checkpoint.actualState;
     this.#proposalState = checkpoint.proposalState;
     this.#replacements = checkpoint.replacements;
     this.#replacementView = checkpoint.replacementView;
@@ -469,7 +455,6 @@ export class WorkshopPreviewWorkerRuntime {
       packageContent: this.#packageContent,
       packageIntents: this.#packageIntentCoordinator,
       undo: this.#undo,
-      actualReleases: this.#actualReleases,
     });
     if (
       this.#sessionEpoch === checkpoint.sessionEpoch
@@ -641,7 +626,7 @@ export class WorkshopPreviewWorkerRuntime {
     snapshot: LocalSnapshotV1,
   ): Promise<void> {
     const registry = this.#registry;
-    const isFirstCard = !this.#hasImportedCard;
+    const isFirstCard = this.#snapshot === null;
     const analysis = registry
       ? await analyzeWorkshopPreviewSnapshot(snapshot, {
         registry,
@@ -650,21 +635,19 @@ export class WorkshopPreviewWorkerRuntime {
         packageIntents: this.#packageIntentCoordinator.current,
       })
       : null;
-    const originals = await this.#loadCoreOriginals(analysis?.binding ?? null, snapshot, null);
+    const core = await this.#resolveCore(analysis?.binding ?? null, snapshot, null);
 
     this.#assertCommitFence(request, actionEpoch, registry);
     if (!isFirstCard) {
-      this.#actualReleases.clear();
       this.#clearTransientPlan();
       this.#baseline += 1;
     }
-    this.#replacements = { ...this.#replacements, originals };
+    this.#replacements = { ...this.#replacements, core };
     this.#snapshot = snapshot;
     this.#binding = analysis?.binding ?? null;
     this.#recognition = analysis?.recognition ?? null;
     this.#evidenceClosure = null;
-    this.#hasImportedCard = true;
-    rebuildWorkshopPreviewActualReleases(this.#actualReleases, {
+    this.#actualReleases = workshopPreviewActualReleases({
       snapshot: this.#snapshot,
       recognition: this.#recognition,
     });
@@ -675,7 +658,6 @@ export class WorkshopPreviewWorkerRuntime {
     return {
       registry: this.#registry,
       binding: this.#binding,
-      actualState: this.#actualState,
       proposalState: this.#proposalState,
       actualReleases: this.#actualReleases,
       packageIntents: this.#packageIntentCoordinator,
@@ -708,9 +690,7 @@ export class WorkshopPreviewWorkerRuntime {
     actionEpoch: number,
   ): Promise<WorkerExecutionOutcome> {
     const registry = this.#requireRegistry();
-    const proposal = this.#proposalState ?? createLocalPreviewProposalStateV1(
-      this.#actualState,
-    );
+    const proposal = this.#proposalState ?? createLocalPreviewProposalStateV1();
     const prepared = await prepareLocalPreviewProposalActionV1(proposal, {
       actionId: request.actionId,
       action,
@@ -752,9 +732,9 @@ export class WorkshopPreviewWorkerRuntime {
     // fetch round trip.
     this.#pendingHydration = null;
     const closure = await hydratePendingReleaseDocuments(hydration, []);
-    const originals = await this.#loadCoreOriginals(this.#binding, this.#snapshot, closure);
+    const core = await this.#resolveCore(this.#binding, this.#snapshot, closure);
     this.#assertCommitFence(request, actionEpoch, registry);
-    this.#setCoreOriginals(originals);
+    this.#replacements = { ...this.#replacements, core };
     return { ...committed, analysis: this.#commitProposalAction(pending, closure) };
   }
 
@@ -784,10 +764,7 @@ export class WorkshopPreviewWorkerRuntime {
     this.#proposalState = applyWorkshopPreviewDirectSwitch(
       request.actionId,
       action,
-      {
-        actualState: this.#actualState,
-        proposalState: this.#proposalState,
-      },
+      this.#proposalState,
       { packageContent: this.#packageContent, undo: this.#undo },
     );
   }
@@ -800,7 +777,7 @@ export class WorkshopPreviewWorkerRuntime {
   #restoreReplacementTargets(
     targets: readonly Readonly<{ packageId: string; entryId: string }>[],
   ): void {
-    const observed = this.#replacementView?.preview.observed;
+    const observed = this.#replacementView?.observed;
     const keys = targets.map((target) => localPreviewReplacementTargetKey(target));
     if (observed === undefined || keys.some((key) => observed.get(key) !== 'differs')) {
       throw new PackageSelectionError();
@@ -815,11 +792,11 @@ export class WorkshopPreviewWorkerRuntime {
   }
 
   /** Derives the replacement preview and expected-content hashes of the committed state. */
-  async #refreshReplacementView(
+  #deriveReplacementView(
     previous: WorkshopPreviewWorkerActionCheckpoint,
     proposed?: LocalPreviewReplacementAnalysis,
-  ): Promise<void> {
-    this.#replacementView = await refreshWorkshopPreviewReplacementView({
+  ): Promise<WorkshopPreviewReplacementView> {
+    return refreshWorkshopPreviewReplacementView({
       previous,
       snapshot: this.#snapshot,
       binding: this.#binding,
@@ -917,9 +894,9 @@ export class WorkshopPreviewWorkerRuntime {
       pendingHydration,
       { actionEpoch, registry: this.#registry },
     );
-    const originals = await this.#loadCoreOriginals(this.#binding, this.#snapshot, closure);
+    const core = await this.#resolveCore(this.#binding, this.#snapshot, closure);
     this.#assertCommitFence(request, actionEpoch, pending.registry);
-    this.#setCoreOriginals(originals);
+    this.#replacements = { ...this.#replacements, core };
     if (pending.lane === 'actual') {
       this.#evidenceClosure = closure;
       this.#rebuildActualStateAndContent();
@@ -939,7 +916,6 @@ export class WorkshopPreviewWorkerRuntime {
   #clearTransientPlan(): void {
     this.#pendingHydration = null;
     this.#evidenceClosure = null;
-    this.#actualState = null;
     this.#proposalState = null;
     this.#replacements = EMPTY_WORKSHOP_PREVIEW_REPLACEMENT_SESSION;
     this.#replacementView = null;
@@ -948,37 +924,33 @@ export class WorkshopPreviewWorkerRuntime {
     this.#undo.length = 0;
   }
 
-  async #loadCoreOriginals(
+  async #resolveCore(
     binding: LocalCardManifestBindingV1 | null,
     snapshot: LocalSnapshotV1 | null,
     closure: HydratedReleaseDocumentClosureV1 | null,
-  ): Promise<ReadonlyMap<string, WorkshopEntryPatchJson> | null> {
-    if (!this.#readCoreOriginals || binding?.status !== 'exact') return null;
+  ): Promise<WorkshopPreviewReplacementSession['core']> {
+    if (binding?.status !== 'exact' || !snapshot) return null;
+    const current = binding === this.#binding && snapshot === this.#snapshot ? this.#replacements.core : null;
+    if (!this.#readCoreOriginals) return current ?? createLocalPreviewCoreReplacementSource(binding, snapshot);
     const targets = new Set<string>();
     for (const { target } of snapshot?.tavern?.installation?.replacements ?? []) {
       if (target.packageId === DAOYUAN_CORE_ID) targets.add(target.entryId);
     }
     for (const { document } of closure?.releases ?? []) {
-      for (const [, { target }] of workshopReplacementEntries(document.entries)) {
+      for (const { target } of previewReleaseEntries(document).replacements) {
         if (target.packageId === DAOYUAN_CORE_ID) targets.add(target.entryId);
       }
     }
-    if (!targets.size) return null;
-    return this.#readCoreOriginals({
+    for (const id of current?.verified.keys() ?? []) targets.delete(id);
+    if (!targets.size) return current ?? createLocalPreviewCoreReplacementSource(binding, snapshot);
+    const originals = await this.#readCoreOriginals({
       coreVersion: binding.coreVersion,
       cardManifestHash: binding.cardManifestHash,
       entries: binding.manifest.entries.filter(entry => targets.has(entry.entryId)),
     });
-  }
-
-  #setCoreOriginals(originals: ReadonlyMap<string, WorkshopEntryPatchJson> | null): void {
-    if (!originals?.size) return;
-    const combined = new Map([...(this.#replacements.originals ?? []), ...originals]);
-    this.#replacements = {
-      ...this.#replacements,
-      originals: combined,
-      core: workshopPreviewCoreReplacementSource(this.#binding, this.#snapshot, combined),
-    };
+    if (current && !originals.size) return current;
+    return createLocalPreviewCoreReplacementSource(binding, snapshot,
+      current ? new Map([...current.verified, ...originals]) : originals);
   }
 
   #rebuildActualStateAndContent(): void {
@@ -988,18 +960,15 @@ export class WorkshopPreviewWorkerRuntime {
       binding,
       recognition: this.#recognition,
       evidenceClosure: this.#evidenceClosure,
-      actualState: this.#actualState,
       proposalState: this.#proposalState,
-      coreOriginals: this.#replacements.originals,
+      core: this.#replacements.core,
     }, {
       packageContent: this.#packageContent,
       undo: this.#undo,
     });
-    this.#actualState = rebuilt.actualState;
     this.#proposalState = rebuilt.proposalState;
     this.#replacements = Object.freeze({
       ...this.#replacements,
-      core: rebuilt.core,
       installed: rebuilt.installedReplacements,
     });
   }
@@ -1065,15 +1034,13 @@ export class WorkshopPreviewWorkerRuntime {
     return {
       registry: this.#registry,
       snapshot: this.#snapshot,
-      actualState: this.#actualState,
       proposalState: this.#proposalState,
       evidenceClosure: this.#evidenceClosure,
       packageContent: this.#packageContent,
       packageIntents: this.#packageIntentCoordinator.current,
       latestRevision: this.#latestRevision,
       readOnly: this.#readOnly,
-      replacements: this.#replacementView?.preview ?? null,
-      replacementPlan: this.#replacementView?.plan ?? null,
+      replacements: this.#replacementView,
       binding: this.#binding,
       recognition: this.#recognition,
       reportFailure: this.#reportFailure,

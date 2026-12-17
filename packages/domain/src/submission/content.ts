@@ -35,6 +35,7 @@ import {
 } from '@daoyuan/domain/mod-content/manifest';
 import {
   workshopPatchedEntryContentSchema,
+  workshopRuntimeContentIssues,
   type WorkshopEntryKind,
   addWorkshopReplacementOwnerIssues,
   atCurrentWorkshopEntryContentVersion,
@@ -169,20 +170,7 @@ export const submissionContentEnvelopeSchemaV1 = createEnvelopeSchema(
   submissionContentDataSchemaV1,
 );
 
-type SubmissionContentRefinementInput = Readonly<{
-  dependencies: Readonly<Record<string, string>>;
-  entries: Readonly<Record<string, unknown>>;
-  openingPresets: Readonly<Record<string, unknown>>;
-  ordering: Readonly<{ openingPresetOrder: readonly string[] }>;
-}>;
-
-function refineSubmissionRuntimeContent(content: SubmissionContentRefinementInput, context: z.RefinementCtx): void {
-  const presets = Object.keys(content.openingPresets);
-  if (Object.keys(content.entries).length + presets.length === 0) context.addIssue({ code: 'custom', path: ['openingPresets'], message: 'A submission must contain runtime content or an opening preset' });
-  if (Object.keys(content.entries).length > 0 && Object.keys(content.dependencies).length === 0) context.addIssue({ code: 'custom', path: ['dependencies'], message: 'Runtime content must declare a dependency path' });
-  const order = content.ordering.openingPresetOrder;
-  if (order.length !== presets.length || new Set(order).size !== order.length || order.some((id) => !Object.hasOwn(content.openingPresets, id))) context.addIssue({ code: 'custom', path: ['ordering', 'openingPresetOrder'], message: 'Opening preset ordering must be an exact permutation' });
-}
+const refineSubmissionRuntimeContent = workshopRuntimeContentIssues('submission');
 
 /**
  * A submitted replacement names an entry of another owner that the

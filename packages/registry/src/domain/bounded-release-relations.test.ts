@@ -32,17 +32,9 @@ describe('bounded release relations', () => {
 
   it('rejects a target that is both required and conflicting', () => {
     const targetId = 'dlc:daoyuan.duplicate';
-    expect(zodIssues(() => projectBoundedReleaseRelations(
-      { [targetId]: '^1.0.0' },
-      { [targetId]: '^1.0.0' },
-    ))).toEqual([expect.objectContaining({ code: 'custom', path: ['conflicts', 0, 'targetId'] })]);
-    expect(zodIssues(() => boundedReleaseRelationsSchemaV1.parse({
-      dependencies: [{ targetId, range: '^1.0.0', interpretedTargetId: null }],
-      conflicts: [{ targetId, range: '^1.0.0', interpretedTargetId: null }],
-      ineligibleComponentIds: [],
-      totalCount: 2,
-      truncated: false,
-    }))).toEqual([expect.objectContaining({ code: 'custom', path: ['conflicts', 0, 'targetId'] })]);
+    const preview = projectBoundedReleaseRelations({ [targetId]: '^1.0.0' }, { [targetId]: '^1.0.0' });
+    expect(zodIssues(() => boundedReleaseRelationsSchemaV1.parse(preview)))
+      .toEqual([expect.objectContaining({ code: 'custom', path: ['conflicts', 0, 'targetId'] })]);
   });
 
   it('lists each historical card-component dependency beside the node resolution reads it as', () => {

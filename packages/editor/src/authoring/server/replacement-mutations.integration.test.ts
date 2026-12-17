@@ -1,3 +1,4 @@
+import { createTestReplacementRegex } from '@daoyuan/domain/mod-content/testing/fixtures';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
@@ -27,22 +28,7 @@ const actor: WorkshopActor = {
   status: 'active',
   roles: [],
 };
-const target = { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.workshop_slot_1' } as const;
-const regexContent = {
-  id: '550e8400-e29b-41d4-a716-446655440000',
-  scriptName: 'Workshop slot 1',
-  disabled: true,
-  runOnEdit: false,
-  findRegex: '/a/g',
-  trimStrings: [],
-  replaceString: 'b',
-  placement: [2],
-  substituteRegex: 0,
-  minDepth: null,
-  maxDepth: null,
-  markdownOnly: false,
-  promptOnly: false,
-};
+const { target, regexContent } = createTestReplacementRegex();
 const originals: WorkshopReplacementOriginalReader = {
   async read({ ownerVersion, target: requested }) {
     if (ownerVersion !== '5.6.0' && ownerVersion !== '5.7.0') return { status: 'unavailable', reason: 'owner-version-unavailable' };

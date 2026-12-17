@@ -48,17 +48,17 @@ describe('replacement target analysis', () => {
   it.each([
     ['the owner is not selected', node(ART_MOD, 1, {
       dependencyIds: [CORE, CHARACTERS_MOD],
-      replacements: [{ entryId: entryId('51'), kind: 'character', target: { packageId: CHARACTERS_MOD, entryId: entryId('52') } }],
+      replacements: [{ entryId: entryId('51'), kind: 'character', patch: [], target: { packageId: CHARACTERS_MOD, entryId: entryId('52') } }],
     }), 'owner-dependency-missing', null],
     ['the declaring release does not depend on the owner directly', node(ART_MOD, 2, {
       dependencyIds: [POOL_DLC],
-      replacements: [{ entryId: entryId('51'), kind: 'regex', target: { packageId: CORE, entryId: SLOT } }],
+      replacements: [{ entryId: entryId('51'), kind: 'regex', patch: [], target: { packageId: CORE, entryId: SLOT } }],
     }), 'owner-dependency-missing', '5.6.0'],
     ['the owner has no such entry', node(ART_MOD, 1, {
-      replacements: [{ entryId: entryId('51'), kind: 'worldbook', target: { packageId: CORE, entryId: 'daoyuan.worldbook.不存在' } }],
+      replacements: [{ entryId: entryId('51'), kind: 'worldbook', patch: [], target: { packageId: CORE, entryId: 'daoyuan.worldbook.不存在' } }],
     }), 'target-missing', '5.6.0'],
     ['the target is of another kind', node(ART_MOD, 1, {
-      replacements: [{ entryId: entryId('51'), kind: 'worldbook', target: { packageId: CORE, entryId: SLOT } }],
+      replacements: [{ entryId: entryId('51'), kind: 'worldbook', patch: [], target: { packageId: CORE, entryId: SLOT } }],
     }), 'target-kind-mismatch', '5.6.0'],
   ] as const)('blocks a replacement when %s', (_name, declaring, reason, ownerVersion) => {
     const { groups, issues } = analyzeReplacementTargets([core(), declaring]);
@@ -79,11 +79,11 @@ describe('replacement target analysis', () => {
       node(POOL_DLC, 1, {
         version: '5.6.0',
         entry: id => id === entryId('60') ? { kind: 'regex', operation: 'replace' } : undefined,
-        replacements: [{ entryId: entryId('60'), kind: 'regex', target: patched }],
+        replacements: [{ entryId: entryId('60'), kind: 'regex', patch: [], target: patched }],
       }),
       node(ART_MOD, 2, {
         dependencyIds: [POOL_DLC],
-        replacements: [{ entryId: entryId('51'), kind: 'regex', target: { packageId: POOL_DLC, entryId: entryId('60') } }],
+        replacements: [{ entryId: entryId('51'), kind: 'regex', patch: [], target: { packageId: POOL_DLC, entryId: entryId('60') } }],
       }),
     ]);
 
@@ -105,13 +105,13 @@ describe('replacement target analysis', () => {
       }),
       node(STORY_MOD, 3, {
         dependencyIds: [CHARACTERS_MOD],
-        replacements: [{ entryId: entryId('70'), kind: 'character', target }],
+        replacements: [{ entryId: entryId('70'), kind: 'character', patch: [], target }],
       }),
       node(ART_MOD, 2, {
         dependencyIds: [CHARACTERS_MOD],
         replacements: [
-          { entryId: entryId('59'), kind: 'character', target },
-          { entryId: entryId('51'), kind: 'character', target },
+          { entryId: entryId('59'), kind: 'character', patch: [], target },
+          { entryId: entryId('51'), kind: 'character', patch: [], target },
         ],
       }),
     ]);
@@ -122,9 +122,9 @@ describe('replacement target analysis', () => {
       kind: 'character',
       ownerVersion: '1.0.0',
       declarations: [
-        { packageId: ART_MOD, version: '1.0.0', entryId: entryId('51'), loadOrder: 2 },
-        { packageId: ART_MOD, version: '1.0.0', entryId: entryId('59'), loadOrder: 2 },
-        { packageId: STORY_MOD, version: '1.0.0', entryId: entryId('70'), loadOrder: 3 },
+        { packageId: ART_MOD, version: '1.0.0', entryId: entryId('51'), loadOrder: 2, patch: [] },
+        { packageId: ART_MOD, version: '1.0.0', entryId: entryId('59'), loadOrder: 2, patch: [] },
+        { packageId: STORY_MOD, version: '1.0.0', entryId: entryId('70'), loadOrder: 3, patch: [] },
       ],
     }]);
   });
@@ -134,12 +134,12 @@ describe('replacement target analysis', () => {
       core(),
       node(POOL_DLC, 1, {
         version: '5.6.0',
-        replacements: [{ entryId: entryId('60'), kind: 'regex', target: { packageId: CORE, entryId: SLOT } }],
+        replacements: [{ entryId: entryId('60'), kind: 'regex', patch: [], target: { packageId: CORE, entryId: SLOT } }],
       }),
       node(ART_MOD, 2, {
         replacements: [
-          { entryId: entryId('51'), kind: 'regex', target: { packageId: CORE, entryId: SLOT } },
-          { entryId: entryId('53'), kind: 'worldbook', target: { packageId: CORE, entryId: LOOKUP } },
+          { entryId: entryId('51'), kind: 'regex', patch: [], target: { packageId: CORE, entryId: SLOT } },
+          { entryId: entryId('53'), kind: 'worldbook', patch: [], target: { packageId: CORE, entryId: LOOKUP } },
         ],
       }),
     ]);
@@ -154,6 +154,4 @@ describe('replacement target analysis', () => {
       { target: { packageId: CORE, entryId: LOOKUP }, ownerVersion: '5.6.0', declaredBy: [ART_MOD] },
     ]);
   });
-
-
 });

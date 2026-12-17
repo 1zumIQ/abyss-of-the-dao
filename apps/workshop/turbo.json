@@ -1110,6 +1110,7 @@
         "$TURBO_ROOT$/packages/database/testing/workshop/snapshot-cache.ts",
         "$TURBO_ROOT$/packages/database/tooling/workshop/local-pglite.ts",
         "$TURBO_ROOT$/packages/database/tooling/workshop/migration-contract.ts",
+        "$TURBO_ROOT$/packages/domain/src/mod-content/testing/fixtures.ts",
         "$TURBO_ROOT$/packages/domain/src/submission/testing/validation-fixtures.ts",
         "$TURBO_ROOT$/packages/schema/src/versioned-envelope-testing.ts",
         "$TURBO_ROOT$/packages/validation/testing/static-catalog.ts",

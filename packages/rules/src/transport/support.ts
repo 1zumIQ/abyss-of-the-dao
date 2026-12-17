@@ -18,7 +18,7 @@ import {
 import {
   registrySnapshotDescriptorWireSchemaV1,
 } from '@daoyuan/domain/registry/authority';
-import { dymodReplacementDocumentSchema } from '@daoyuan/domain/dymod/manifest-wire';
+import { dymodReplacementDocumentSchema, type DymodEntryDocumentV1, type DymodReplacementDocument } from '@daoyuan/domain/dymod/manifest-wire';
 import type { WorkshopEntryPatch, WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
 import {
   workshopDymodEntrySchema,
@@ -431,19 +431,19 @@ export function decodeArchiveContents(
   manifest: WorkshopDymodManifestWire,
   files: readonly DymodArchiveContentFile[],
 ): Readonly<{
-  entryDocuments: ReadonlyMap<string, unknown>;
+  entryDocuments: ReadonlyMap<string, DymodEntryDocumentV1 | DymodReplacementDocument>;
   textDocuments: ReadonlyMap<string, string>;
 }> {
   const entryByPath = new Map(Object.entries(manifest.payload.entries).map(
     ([entryId, entry]) => [entry.path, { entryId, entry }] as const,
   ));
-  const entryDocuments = new Map<string, unknown>();
+  const entryDocuments = new Map<string, DymodEntryDocumentV1 | DymodReplacementDocument>();
   const textDocuments = new Map<string, string>();
   for (const { path, bytes } of files) {
     const indexed = entryByPath.get(path);
     if (indexed) {
       // A replacement signs `{ target, patch }` instead of a body.
-      entryDocuments.set(indexed.entryId, decodeCanonicalJson<unknown>(
+      entryDocuments.set(indexed.entryId, decodeCanonicalJson<DymodEntryDocumentV1 | DymodReplacementDocument>(
         bytes,
         isWorkshopReplacementEntry(indexed.entry)
           ? dymodReplacementDocumentSchema
@@ -462,13 +462,11 @@ export function createVerifiedReleaseInventory(
 ): Pick<WorkshopDymodVerifiedReleaseMaterial, 'entries' | 'replacements'> {
   const signed = workshopReleaseInventoryEntryIds(document.ordering);
   const patches = workshopReplacementEntries(document.entries);
-  if (signed.length + patches.length !== Object.keys(document.entries).length) fail();
-  const seen = new Set<string>();
+  // The decoded ReleaseDocument already proves the exact permutation of additions.
   const entries: WorkshopDymodVerifiedReleaseEntry[] = [];
   for (const entryId of signed) {
     const entry = document.entries[entryId];
-    if (!entry || isWorkshopReplacementEntry(entry) || seen.has(entryId)) fail();
-    seen.add(entryId);
+    if (!entry || isWorkshopReplacementEntry(entry)) fail();
     if (isWorkshopInstallableEntry(entry)) {
       entries.push(Object.freeze({
         entryId,

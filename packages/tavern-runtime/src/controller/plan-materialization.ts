@@ -5,10 +5,12 @@ import {
   parseWorkshopManagedEntryMarkerV1,
   workshopTavernPlanReleaseKeyV1,
   workshopTavernEvidenceReleaseKeyV1,
+  workshopTavernReleaseCoordinateKeyV1,
   type WorkshopTavernApplyPlan,
   type WorkshopTavernPlanReleaseV1,
 } from '@daoyuan/domain/tavern';
-import { isWorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
+import { workshopEntryPatchTargetKey } from '@daoyuan/domain/entry-patch';
+import { isWorkshopEntityEntryKind, workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import type {
   WorkshopDymodVerifiedReleaseMaterial,
@@ -56,37 +58,36 @@ export function assertPlanClosure(
   }
 }
 
-/** The transport verifier bound each material to this plan, including both hashes and entry order. */
-export function verifiedEvidenceLookup(
-  verification: WorkshopDymodVerifiedTransport,
-): ReadonlyMap<string, WorkshopDymodVerifiedReleaseMaterial> {
+export type VerifiedEvidence = ReadonlyMap<string, WorkshopDymodVerifiedReleaseMaterial>;
+
+/** The transport verifier bound each material to the plan, including both hashes and entry order. */
+export function verifiedEvidenceLookup(verification: WorkshopDymodVerifiedTransport): VerifiedEvidence {
   return new Map(verification.materials.map(material => [
     workshopTavernEvidenceReleaseKeyV1(material.release), material,
   ]));
 }
 
-/**
- * The plan's source replacements are exactly the captured Ledger's: the
- * provider sets every target has, in their recorded merge order.
- */
-function assertSourceReplacements(capture: CaptureRecord, plan: WorkshopTavernApplyPlan): void {
-  const recorded = (capture.managedWorldbook?.ledger.replacements ?? [])
-    .map(({ target, kind, ownerVersion, declarations }) => ({ target, kind, ownerVersion, declarations }));
-  const key = ({ target }: Readonly<{ target: Readonly<{ packageId: string; entryId: string }> }>) => (
-    `${target.packageId}\u0000${target.entryId}`
-  );
-  const sort = <Item extends Parameters<typeof key>[0]>(items: readonly Item[]) => [...items]
-    .sort((left, right) => (key(left) < key(right) ? -1 : key(left) > key(right) ? 1 : 0));
-  if (!canonicalJsonEquals(sort(recorded), sort(plan.source.replacements))) {
-    throw new TypeError('Plan source replacements do not match the captured ledger');
+/** Compare unique targets by identity, preserving the signed declaration order within each. */
+function assertSourceReplacements(capture: CaptureRecord, plan: WorkshopTavernApplyPlan) {
+  const recorded = capture.managedWorldbook?.ledger.replacements ?? [];
+  const targets = new Map(plan.source.replacements.map(item => [workshopEntryPatchTargetKey(item.target), item]));
+  if (targets.size !== recorded.length) throw new TypeError('Plan source replacements do not match the captured ledger');
+  const providers = new Set<string>();
+  if (!recorded.length) return providers;
+  const releases = new Set(plan.source.packages.map(({ release }) =>
+    workshopTavernReleaseCoordinateKeyV1(release.packageId, release.version)));
+  for (const { target, kind, ownerVersion, declarations } of recorded) {
+    const selected = targets.get(workshopEntryPatchTargetKey(target));
+    if (selected?.kind !== kind || selected.ownerVersion !== ownerVersion || !canonicalJsonEquals(selected.declarations, declarations)) {
+      throw new TypeError('Plan source replacements do not match the captured ledger');
+    }
+    for (const { packageId, version } of declarations) {
+      const key = workshopTavernReleaseCoordinateKeyV1(packageId, version);
+      if (!releases.has(key)) throw new TypeError('Plan source omits an installed replacement provider');
+      providers.add(key);
+    }
   }
-  // A package with only patches has no physical entry to prove it present.
-  const sourceReleases = new Set(plan.source.packages.map(({ release }) => `${release.packageId}\u0000${release.version}`));
-  if (recorded.some(({ declarations }) => declarations.some(({ packageId, version }) => (
-    !sourceReleases.has(`${packageId}\u0000${version}`)
-  )))) {
-    throw new TypeError('Plan source omits an installed replacement provider');
-  }
+  return providers;
 }
 
 function planIdentity(
@@ -108,9 +109,9 @@ function planIdentity(
 export function materializeApplySource(
   capture: CaptureRecord,
   plan: WorkshopTavernApplyPlan,
-  evidence: ReadonlyMap<string, WorkshopDymodVerifiedReleaseMaterial>,
+  evidence: VerifiedEvidence,
 ): MaterializedApplySource {
-  assertSourceReplacements(capture, plan);
+  const providers = assertSourceReplacements(capture, plan);
   const currentPackages = capture.inventory?.releases;
   const packages: MaterializedApplySource['packages'][number][] = [];
   const worldbookEntries: ResolvedWorldbookEntry[] = [];
@@ -133,7 +134,7 @@ export function materializeApplySource(
   for (const pkg of plan.source.packages) {
     const material = evidence.get(workshopTavernPlanReleaseKeyV1(pkg.release));
     // A source may cover only some signed entries after a partial installation.
-    const signedEntries = material && new Map(material.entries.map(entry => [entry.entryId, entry]));
+    const signedEntries = material && workshopEntriesById(material.entries);
     const installed = currentPackages?.get(pkg.release.packageId);
     if (isWorkshopTavernPlanReleaseExactV1(installed, pkg.release)) {
       // The source describes captured physical entries, so it may be a subset
@@ -156,9 +157,7 @@ export function materializeApplySource(
     }
 
     // Matching content never proves that a provider is installed: only a Ledger does.
-    if (!material || !signedEntries || plan.source.replacements.some(item =>
-      item.declarations.some(d => d.packageId === pkg.release.packageId && d.version === pkg.release.version)
-    )) {
+    if (!material || !signedEntries || providers.has(workshopTavernReleaseCoordinateKeyV1(pkg.release.packageId, pkg.release.version))) {
       targetMaterializationFailure(
         'regexes',
         'source-marker-package-unverified',
@@ -283,13 +282,13 @@ export function materializeApplyTarget(
   capture: CaptureRecord,
   plan: WorkshopTavernApplyPlan,
   source: MaterializedApplySource,
-  evidence: ReadonlyMap<string, WorkshopDymodVerifiedReleaseMaterial>,
+  evidence: VerifiedEvidence,
   createRegexId: () => string,
   createScriptId: () => string,
   replacements: Readonly<{
     packageTargets: ReadonlyMap<string, PackageTargetReplacement>;
     records: WorkshopTavernInstallationLedger['replacements'];
-  }> = { packageTargets: new Map(), records: [] },
+  }>,
 ): MaterializedApplyTarget {
   const sourcePackages = new Map(source.packages.map((pkg) => (
     [workshopTavernPlanReleaseKeyV1(pkg), pkg] as const

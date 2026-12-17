@@ -95,6 +95,21 @@ export function isWorkshopReplacementEntry<Entry extends object>(
   return (entry as Readonly<{ operation?: unknown }>).operation === 'replace';
 }
 
+type IdentifiedEntry = Readonly<{ entryId: string }>;
+const immutableEntryIndexes = new WeakMap<readonly IdentifiedEntry[], ReadonlyMap<string, IdentifiedEntry>>();
+
+/** Reuse lookups only for immutable inventories, keyed by the exact array that supplied each entry. */
+export function workshopEntriesById<Entry extends IdentifiedEntry>(entries: readonly Entry[]): ReadonlyMap<string, Entry> {
+  const cached = immutableEntryIndexes.get(entries);
+  if (cached) return cached as ReadonlyMap<string, Entry>;
+  const index = new Map<string, Entry>();
+  for (const entry of entries) {
+    if (!index.has(entry.entryId)) index.set(entry.entryId, entry);
+  }
+  if (Object.isFrozen(entries)) immutableEntryIndexes.set(entries, index);
+  return index;
+}
+
 /** `[entryId, entry]` pairs of the entries that add a physical entry, in key order. */
 export function workshopAddedEntries<Entry extends object>(
   entries: Readonly<Record<string, Entry>>,
@@ -337,4 +352,15 @@ export function workshopReleaseInventoryEntryIds(
   ordering: Readonly<Partial<Record<WorkshopEntryOrderingKey, readonly string[]>>>,
 ): readonly string[] {
   return WORKSHOP_ENTRY_ORDERING_KEYS.flatMap((key) => ordering[key] ?? []);
+}
+
+/** Review and diff list ordered additions first, then declarations by binary ID. */
+export function workshopReviewEntryIds<Entry extends object>(content: Readonly<{
+  entries: Readonly<Record<string, Entry>>;
+  ordering: Parameters<typeof workshopReleaseInventoryEntryIds>[0];
+}>): string[] {
+  return [
+    ...workshopReleaseInventoryEntryIds(content.ordering),
+    ...workshopReplacementEntries(content.entries).map(([entryId]) => entryId),
+  ];
 }

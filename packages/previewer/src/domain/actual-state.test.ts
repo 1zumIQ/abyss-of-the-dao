@@ -866,22 +866,17 @@ describe('local preview actual state', () => {
       markdownOnly: false, promptOnly: false,
     };
     const installed = {
-      loadOrder: ['daoyuan.core', PACKAGE_ID],
       targets: [{
         target: { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.optional' },
         kind: 'regex',
         ownerVersion: '5.2.0',
         declarations: [{ packageId: PACKAGE_ID, version: '1.0.0', entryId: ENTRY_ID }],
         status: 'merged',
-        original: { ...patchedRegex, findRegex: 'published', replaceString: '' },
         expected: patchedRegex,
         changes: [],
-        conflicts: [],
-        failures: [],
-        invalidPointers: [],
       }],
       issues: [],
-    } as unknown as LocalPreviewReplacementAnalysis;
+    } as const satisfies LocalPreviewReplacementAnalysis;
 
     function capturedWith(content: typeof patchedRegex): LocalSnapshotV1 {
       const base = snapshot();
@@ -926,7 +921,7 @@ describe('local preview actual state', () => {
         closure: closure(),
         replacements: {
           ...installed,
-          targets: [{ ...installed.targets[0]!, original: { ...patchedRegex, disabled: true } }],
+          targets: [{ ...installed.targets[0]!, defaultEnabled: true }],
         },
       });
       const imported = createLocalPreviewProposalStateV1(actual);
@@ -981,8 +976,8 @@ describe('local preview actual state', () => {
         closure: closure(),
         replacements: {
           ...installed,
-          targets: installed.targets.map((target) => ({ ...target, status: 'conflict', expected: null })),
-        } as unknown as LocalPreviewReplacementAnalysis,
+          targets: [{ ...installed.targets[0], status: 'conflict', conflicts: [], expected: null }],
+        },
       });
       expect(patchedEntry(actual)).toMatchObject({ bindingStatus: 'unverified', diagnostics: [] });
     });

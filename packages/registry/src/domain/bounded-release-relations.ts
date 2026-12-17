@@ -5,7 +5,8 @@ import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 
 import {
   MAX_PUBLIC_RELEASE_RELATION_PREVIEW_ITEMS,
-  releaseRelationPreviewSchema,
+  addReleaseRelationPreviewIssues,
+  releaseRelationPreviewShape,
 } from './contracts';
 
 /**
@@ -15,9 +16,11 @@ import {
  * only the previewed ones, so a truncated preview never hides that the
  * release cannot be installed.
  */
-export const boundedReleaseRelationsSchemaV1 = releaseRelationPreviewSchema.safeExtend({
+export const boundedReleaseRelationsSchemaV1 = z.object({
+  ...releaseRelationPreviewShape,
   totalCount: z.number().int().nonnegative().safe(),
-}).superRefine((projection, context) => {
+  truncated: z.boolean(),
+}).superRefine(addReleaseRelationPreviewIssues).superRefine((projection, context) => {
   const visibleCount = projection.dependencies.length + projection.conflicts.length;
   if (
     visibleCount > projection.totalCount
@@ -46,6 +49,7 @@ export function releaseIneligibleComponentIds(
     .sort(compareBinaryText);
 }
 
+/** Project verified relations. The enclosing page or API schema validates the result. */
 export function projectBoundedReleaseRelations(
   dependencies: Readonly<Record<string, string>>,
   conflicts: Readonly<Record<string, string>>,
@@ -71,11 +75,11 @@ export function projectBoundedReleaseRelations(
     const interpreted = kind === 'dependency' ? interpretReleaseDependencyTargetId(targetId) : targetId;
     return { targetId, range, interpretedTargetId: interpreted === targetId ? null : interpreted };
   };
-  return boundedReleaseRelationsSchemaV1.parse({
+  return {
     dependencies: preview.filter(({ kind }) => kind === 'dependency').map(item),
     conflicts: preview.filter(({ kind }) => kind === 'conflict').map(item),
     ineligibleComponentIds: releaseIneligibleComponentIds(conflicts),
     totalCount: candidates.length,
     truncated: preview.length < candidates.length,
-  });
+  };
 }

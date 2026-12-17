@@ -310,19 +310,14 @@ describe('local preview diagnostic evidence', () => {
       { packageId: 'mod:pub_v1_00000000000000000000000000000002.beta', version: '2.1.0', entryId: 'entry_beta_patch' },
     ];
     const analysis: LocalPreviewReplacementAnalysis = {
-      loadOrder: ['daoyuan.core', contributors[0]!.packageId, contributors[1]!.packageId],
       targets: [{
         target: { packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.heroine' },
         kind: 'worldbook',
         ownerVersion: '5.6.0',
         declarations: contributors,
         status: 'conflict',
-        original: null,
         expected: null,
-        changes: [],
         conflicts: [{ pointer: '/worldbook/content', contributors }],
-        failures: [],
-        invalidPointers: [],
       }],
       issues: [{
         kind: 'target',

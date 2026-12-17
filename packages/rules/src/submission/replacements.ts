@@ -1,12 +1,11 @@
 import 'server-only';
 
 import { effectiveReplacementSchema } from '@daoyuan/rules/entry/effective';
-import semver from 'semver';
 
 import { authoredPatchImageFailure, replacementOwnerIssue, type WorkshopEntryKind } from '@daoyuan/domain/entry-content';
 import {
-  requiresExactReplacementOwner,
   workshopReplacementEntries,
+  workshopEntriesById,
 } from '@daoyuan/domain/entry-content/facts';
 
 import {
@@ -18,7 +17,7 @@ import {
   type WorkshopEntryPatchJson,
   type WorkshopEntryPatchTarget,
 } from '@daoyuan/domain/entry-patch';
-import { replacementOwnerVersion, semverRangeSchema } from '@daoyuan/domain/mod-content/manifest';
+import { replacementOwnerNeedsPin, replacementOwnerVersion, semverRangeSchema } from '@daoyuan/domain/mod-content/manifest';
 import {
   trustedCardCoreEntries,
   trustedCatalogSnapshotCodec,
@@ -120,10 +119,7 @@ function ownerBaseline(catalog: TrustedCatalogSnapshotDataV2, ownerId: string, r
     const version = replacementOwnerVersion(catalog.cardManifests.map(card => card.coreVersion), range);
     const card = catalog.cardManifests.find(candidate => candidate.coreVersion === version);
     if (!card) return undefined;
-    const entries = new Map(trustedCardCoreEntries(card).map(entry => [
-      entry.entryId, { kind: entry.kind, operation: 'add' as const },
-    ]));
-    return { version: card.coreVersion, entries };
+    return { version: card.coreVersion, entries: workshopEntriesById(trustedCardCoreEntries(card)) };
   }
   const owner = catalog.packages.find(candidate => candidate.id === ownerId);
   if (owner?.availability !== 'available') return undefined;
@@ -131,10 +127,7 @@ function ownerBaseline(catalog: TrustedCatalogSnapshotDataV2, ownerId: string, r
   const version = replacementOwnerVersion(available.map(release => release.version), range);
   const release = available.find(candidate => candidate.version === version);
   if (!release) return undefined;
-  const entries = new Map(release.entries.map(entry => [
-    entry.entryId, { kind: entry.kind, operation: entry.operation === 'replace' ? 'replace' as const : 'add' as const },
-  ]));
-  return { version: release.version, entries };
+  return { version: release.version, entries: workshopEntriesById(release.entries) };
 }
 
 function targetName(target: WorkshopEntryPatchTarget): string {
@@ -250,7 +243,7 @@ function prepareReplacement(
       break;
   }
   const { range, owner } = selection;
-  if (requiresExactReplacementOwner(entry) && !semver.valid(range)) {
+  if (replacementOwnerNeedsPin(entry, range)) {
     return { ...base, evaluation: null, findings: [ruleFinding(
       'replacement_script_target_invalid',
       'Pin a script replacement to the exact owner version under review.',

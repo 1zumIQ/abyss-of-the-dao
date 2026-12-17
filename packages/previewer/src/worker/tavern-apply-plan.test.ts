@@ -1,3 +1,4 @@
+import { createLocalPreviewCoreReplacementSource } from '@daoyuan/previewer/domain/core-originals';
 import { localCardSnapshot } from '../../testing/card';
 import { currentTavernSnapshot, tavernRegex, emptyTavernSnapshot } from '../../testing/tavern-snapshot';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
@@ -57,7 +58,6 @@ import { evaluateLocalPreviewVerdictV1 } from '@daoyuan/previewer/domain/verdict
 import { localPreviewReplacementTargetKey } from '@daoyuan/previewer/domain/replacements';
 import {
   refreshWorkshopPreviewReplacementView,
-  workshopPreviewCoreReplacementSource,
   workshopPreviewInstalledReplacements,
 } from './runtime-replacements';
 import { type LocalCardManifestBindingV1 } from '@daoyuan/previewer/domain/card-manifest-binding';
@@ -79,7 +79,7 @@ import {
   type ReleaseDocumentEntry,
 } from '@daoyuan/domain/registry/release-document';
 import {
-  localPreviewInstallableAddedEntriesV1,
+  partitionPreviewReleaseEntries,
   localPreviewInstallableAddedEntryV1,
 } from '@daoyuan/previewer/domain/release-entries';
 import {
@@ -214,7 +214,7 @@ function releaseFixture(
   // A hydrated document is read as current, as the Worker reads verified bytes.
   const document = decodeReleaseDocumentWire(wire);
   // A release installs its additions; a replacement owns no entry or switch.
-  const entries = localPreviewInstallableAddedEntriesV1(document.entries).map(([entryId, entry]) => ({
+  const entries = partitionPreviewReleaseEntries(document.entries).installable.map(([entryId, entry]) => ({
     entryId, kind: entry.type, defaultEnabled: entry.defaultEnabled,
   }));
   const kinds = Object.values(document.entries).map(({ type }) => type);
@@ -726,6 +726,11 @@ function actionPorts(
   };
 }
 
+const noReplacements = {
+  proposed: null, comparisons: new Map(), observed: new Map(), restores: new Set<string>(),
+  plan: { status: 'planned', replacements: [] },
+} as const;
+
 function planInput(
   input: Readonly<{
     snapshot: LocalSnapshotV1;
@@ -738,6 +743,7 @@ function planInput(
 ) {
   return {
     mode: 'proposal' as const,
+    replacements: noReplacements,
     requestId: 'request_pool_apply_plan',
     snapshotId: input.snapshot.tavern!.snapshotId,
     sessionRevision: 1,
@@ -1420,7 +1426,7 @@ function poolScenario(options: Readonly<{
     releases: [dlc.hydrated],
     usage: { releases: 1, releaseDocumentBytes: dlc.hydrated.canonicalBytes.byteLength, entries: 8 },
   };
-  const core = workshopPreviewCoreReplacementSource(binding, snapshot);
+  const core = createLocalPreviewCoreReplacementSource(binding, snapshot);
   const installed = workshopPreviewInstalledReplacements({ snapshot, core, closure });
   const actual = createLocalPreviewActualStateV1({ snapshot, binding, recognition, closure, replacements: installed });
   return { ...base, dlc, snapshot, binding, recognition, closure, core, installed, actual, currentRegexes };
@@ -1433,7 +1439,7 @@ async function withReplacements(
   input: ProposalDraftInput,
   restores: readonly Readonly<{ packageId: string; entryId: string }>[] = [],
 ) {
-  const core = workshopPreviewCoreReplacementSource(input.binding, input.snapshot);
+  const core = createLocalPreviewCoreReplacementSource(input.binding, input.snapshot);
   const view = await refreshWorkshopPreviewReplacementView({
     snapshot: input.snapshot,
     binding: input.binding,
@@ -1451,7 +1457,7 @@ async function withReplacements(
       restores: new Set(restores.map((target) => localPreviewReplacementTargetKey(target))),
     },
   });
-  return { input: { ...input, replacements: view.plan }, view };
+  return { input: { ...input, replacements: view }, view };
 }
 
 function poolPlanInput(
@@ -1632,9 +1638,9 @@ describe('Workshop Tavern in-place replacement plan', () => {
       },
     );
     const { input, view } = await withReplacements(poolPlanInput(scenario, proposal));
-    expect(view.preview.proposed?.issues).toEqual([]);
+    expect(view.proposed?.issues).toEqual([]);
     // Every slot still holds its published original: a newly patched entry is never a local edit.
-    expect([...view.preview.observed.values()]).toEqual(Array(8).fill('expected'));
+    expect([...view.observed.values()]).toEqual(Array(8).fill('expected'));
 
     const result = createWorkshopTavernApplyPlanDraft(input);
 
@@ -1676,8 +1682,8 @@ describe('Workshop Tavern in-place replacement plan', () => {
     const first = { packageId: 'daoyuan.core', entryId: POOL_SOURCE_ENTRY_IDS[0]! };
 
     const kept = await withReplacements(poolPlanInput(scenario, proposal));
-    expect(kept.view.preview.observed.get(localPreviewReplacementTargetKey(first))).toBe('differs');
-    expect([...kept.view.preview.observed.values()].filter((value) => value === 'expected')).toHaveLength(7);
+    expect(kept.view.observed.get(localPreviewReplacementTargetKey(first))).toBe('differs');
+    expect([...kept.view.observed.values()].filter((value) => value === 'expected')).toHaveLength(7);
     const keptPlan = createWorkshopTavernApplyPlanDraft(kept.input).plan;
     expect(keptPlan.source.packages).toEqual([expect.objectContaining({
       release: expect.objectContaining({ packageId: DLC_PACKAGE_ID }),
@@ -1687,7 +1693,7 @@ describe('Workshop Tavern in-place replacement plan', () => {
     expect(keptPlan.target.replacements.map(({ write }) => write)).toEqual(Array(8).fill('reconcile'));
 
     const restored = await withReplacements(poolPlanInput(scenario, proposal), [first]);
-    expect(restored.view.preview.restores).toEqual(new Set([localPreviewReplacementTargetKey(first)]));
+    expect(restored.view.restores).toEqual(new Set([localPreviewReplacementTargetKey(first)]));
     const restoredPlan = createWorkshopTavernApplyPlanDraft(restored.input).plan;
     expect(restoredPlan.target.replacements.find(({ target }) => target.entryId === first.entryId))
       .toMatchObject({ write: 'restore' });
@@ -1698,7 +1704,7 @@ describe('Workshop Tavern in-place replacement plan', () => {
     // A restore of a slot that holds its expected content changes nothing.
     const second = { packageId: 'daoyuan.core', entryId: POOL_SOURCE_ENTRY_IDS[1]! };
     const ignored = await withReplacements(poolPlanInput(scenario, proposal), [second]);
-    expect(ignored.view.preview.restores.size).toBe(0);
+    expect(ignored.view.restores.size).toBe(0);
   });
 
   it('names the recorded and the final core version when the card was replaced', async () => {
@@ -1866,7 +1872,7 @@ describe('Workshop Tavern in-place replacement plan', () => {
     expect(left.evidence.map(({ packageId }) => packageId).sort()).toEqual(
       [OWNER_PACKAGE_ID, PROVIDER_B_PACKAGE_ID, PROVIDER_C_PACKAGE_ID].sort(),
     );
-    const merged = forward.view.preview.proposed?.targets[0]?.expected as unknown as Readonly<{
+    const merged = forward.view.proposed?.targets[0]?.expected as unknown as Readonly<{
       worldbook: Readonly<{ content: string; keys: readonly string[] }>;
     }>;
     expect(merged.worldbook.content).toBe('Patched by B');
@@ -1878,33 +1884,15 @@ describe('Workshop Tavern in-place replacement plan', () => {
       b: [{ op: 'replace', path: '/worldbook/content', value: 'Patched by B' }],
       c: [{ op: 'replace', path: '/worldbook/content', value: 'Patched by C' }],
     });
-    expect(conflicting.view.preview.proposed?.targets[0]).toMatchObject({
+    expect(conflicting.view.proposed?.targets[0]).toMatchObject({
       status: 'conflict',
       conflicts: [expect.objectContaining({ pointer: '/worldbook/content' })],
     });
-    expect(conflicting.view.plan.contentSha256.size).toBe(0);
     const failure = rejection(() => createWorkshopTavernApplyPlanDraft(conflicting.input));
     expect(failure).toMatchObject({
       reason: 'replacement-plan-invalid',
       subject: { packageId: OWNER_PACKAGE_ID, entryId: OWNER_ENTRY_ID },
     });
-  });
-
-  it('rejects a listed replacement whose expected content was not hashed after the commit', async () => {
-    const scenario = poolScenario();
-    const proposal = await executeLocalPreviewProposalActionV1(
-      createLocalPreviewProposalStateV1(scenario.actual),
-      {
-        actionId: 'install-character-pool-dlc-unhashed',
-        action: { kind: 'select-exact-release', release: scenario.dlc.exactRelease },
-        ...actionPorts([scenario.dlc.exactRelease]),
-      },
-    );
-    const { input } = await withReplacements(poolPlanInput(scenario, proposal));
-    expect(() => createWorkshopTavernApplyPlanDraft({
-      ...input,
-      replacements: { ...input.replacements, contentSha256: new Map() },
-    })).toThrow(expect.objectContaining({ reason: 'replacement-plan-invalid' }));
   });
 
   it('blocks apply while an installed release conflicts with a card component', () => {
@@ -2218,7 +2206,6 @@ describe('Workshop Tavern package apply plan', () => {
           identity: { ...input.evidenceClosure!.registryIndexIdentity, canonicalJson: '{}', bytes: new Uint8Array([1]) },
         },
       },
-      actualState: input.proposal.actual,
       proposalState: input.proposal,
       packageIntents: new Map(),
       evidenceClosure: {
@@ -2230,8 +2217,7 @@ describe('Workshop Tavern package apply plan', () => {
         }],
       },
       packageContent,
-      replacements: null,
-      replacementPlan: null,
+      replacements: noReplacements,
       reportFailure,
       readOnly: false,
       latestRevision: 3,
@@ -2528,6 +2514,7 @@ describe('Workshop Tavern package apply plan', () => {
     };
     const result = createWorkshopTavernApplyPlanDraft({
       mode: 'remove-packages',
+      replacements: noReplacements,
       requestId: 'request_missing_package_removal',
       snapshotId,
       sessionRevision: 1,
@@ -3000,6 +2987,7 @@ function structuralCorePlan(
   }
   const input = {
     mode: 'proposal',
+    replacements: noReplacements,
     requestId: 'request_0123456789',
     snapshotId: SNAPSHOT_ID,
     sessionRevision: proposal.sessionRevision,

@@ -25,7 +25,8 @@ import {
   lowestWorkshopEntryContentVersion,
   mapWorkshopEntryPatchImages,
   workshopEntryContentVersionHasOperations,
-  workshopEntryOrderingKeysAt,
+  workshopEntryOrders,
+  isExactWorkshopOrder,
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
 } from '@daoyuan/domain/entry-content';
 import type { WorkshopEntryPatch, WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
@@ -36,7 +37,6 @@ import {
   requireNativeWorkshopEntry,
   workshopEntryArchivePath,
   workshopEntryDefaultEnabled,
-  workshopEntryOrderingKey,
 } from '@daoyuan/domain/entry-content/facts';
 import { lowerDownlevelExactly, lowestRepresentableDownlevel } from '@daoyuan/schema/versioned-envelope';
 import {
@@ -144,23 +144,13 @@ function sortedRecord<Value>(record: Readonly<Record<string, Value>>): Record<st
   return Object.fromEntries(sortedEntries(record));
 }
 
-function sameExactMembers(actual: readonly string[], expected: readonly string[]): boolean {
-  const expectedSet = new Set(expected);
-  return actual.length === expected.length
-    && new Set(actual).size === actual.length
-    && actual.every((value) => expectedSet.has(value));
-}
-
 function assertOrdering(content: SubmissionContentData): void {
-  // A replacement has no ordering slot: its target keeps its owner's placement.
-  const orderedEntryIds = (key: string) => sortedEntries(content.entries)
-    .filter(([, entry]) => !isWorkshopReplacementEntry(entry) && workshopEntryOrderingKey(entry.type) === key)
-    .map(([entryId]) => entryId);
+  for (const [key, { entryIds }] of workshopEntryOrders(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, content.entries)) {
+    if (!isExactWorkshopOrder(content.ordering[key], entryIds)) throw new DymodContentCompilerError('ORDERING_INVALID');
+  }
   if (
-    workshopEntryOrderingKeysAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION)
-      .some((key) => !sameExactMembers(content.ordering[key], orderedEntryIds(key)))
-    || !sameExactMembers(content.ordering.styleOrder, Object.keys(content.styles))
-    || !sameExactMembers(content.ordering.openingPresetOrder, Object.keys(content.openingPresets))
+    !isExactWorkshopOrder(content.ordering.styleOrder, Object.keys(content.styles))
+    || !isExactWorkshopOrder(content.ordering.openingPresetOrder, Object.keys(content.openingPresets))
   ) {
     throw new DymodContentCompilerError('ORDERING_INVALID');
   }

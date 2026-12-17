@@ -11,7 +11,7 @@ import {
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   normalizeWorkshopEntryOrdering,
-  withWorkshopEntryOperations,
+  withWorkshopEntryOperation,
   workshopEntryKindsAt,
   type WorkshopDraftEntry,
 } from '@daoyuan/domain/entry-content';
@@ -436,7 +436,7 @@ export const readAuthoringDraftProjections = Effect.fn('editor.read-authoring-dr
       result.entry = section?.present
         ? {
           entryId: section.itemKey,
-          entry: withWorkshopEntryOperations({ [section.itemKey]: section.value })[section.itemKey]! as AuthoringDraftData['entries'][string],
+          entry: withWorkshopEntryOperation(section.value),
         }
         : null;
     }

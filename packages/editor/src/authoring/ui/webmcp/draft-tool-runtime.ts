@@ -21,7 +21,6 @@ import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   workshopEntryOrderingShapeAt,
 } from '@daoyuan/domain/entry-content';
-import { workshopReleaseInventoryEntryIds } from '@daoyuan/domain/entry-content/facts';
 import { WorkshopDataError } from '@daoyuan/workshop-client/data';
 import { reportWorkshopClientFailure } from '@daoyuan/workshop-observability/browser-reporter';
 
@@ -94,17 +93,6 @@ export const entryCollectionSchema = z.strictObject({
   entries: z.array(workshopAuthoringEntrySummarySchema),
   ...workshopEntryOrderingShapeAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
 });
-
-export function orderedEntries(value: z.infer<typeof entryCollectionSchema>) {
-  const byId = new Map(value.entries.map((entry) => [entry.entryId, entry]));
-  const orderedIds = workshopReleaseInventoryEntryIds(value);
-  const ordered = orderedIds.flatMap((entryId) => {
-    const entry = byId.get(entryId);
-    return entry ? [entry] : [];
-  });
-  const included = new Set(orderedIds);
-  return [...ordered, ...value.entries.filter((entry) => !included.has(entry.entryId))];
-}
 
 export interface WorkshopDraftToolApi {
   getEditorShell: typeof getEditorShell;

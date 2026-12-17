@@ -11,6 +11,7 @@ import {
 import { openingPresetContentMapSchema } from '@daoyuan/domain/opening/contracts';
 import {
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
+  RELEASE_DOCUMENT_MAX_ENTRIES,
 } from '@daoyuan/domain/registry/snapshot-limits';
 
 import { workshopPackageTagsSchema } from './package-tags';
@@ -46,7 +47,9 @@ import {
   normalizeWorkshopEntryOrdering,
   workshopEntryContentSchemaAt,
   workshopEntryKindsAt,
-  workshopEntryOrderingKeysAt,
+  workshopEntryOrders,
+  isExactWorkshopOrder,
+  workshopRuntimeContentIssues,
   workshopEntryOrderingShapeAt,
   workshopEntryReferenceUnion,
   workshopEntryUnion,
@@ -58,7 +61,6 @@ import {
 import {
   workshopEntryArchiveDirectory,
   workshopEntryDefaultEnabled,
-  workshopEntryOrderingKey,
   type WorkshopEntryDefaultSource,
 } from '@daoyuan/domain/entry-content/facts';
 import {
@@ -406,7 +408,7 @@ const workshopReleaseDocumentBaseSchemaV1 = z.strictObject({
   conflicts: relationMapSchema,
   entries: z.record(entryIdSchema, workshopReleaseDocumentEntrySchemaV1)
     .refine((entries) => Object.keys(entries).length > 0)
-    .refine((entries) => Object.keys(entries).length <= 4_096),
+    .refine((entries) => Object.keys(entries).length <= RELEASE_DOCUMENT_MAX_ENTRIES),
   ordering: z.strictObject({
     worldbookOrder: z.array(entryIdSchema),
     regexOrder: z.array(entryIdSchema),
@@ -442,32 +444,14 @@ const validateReleaseDocumentRefinementInput = (
   document: ReleaseDocumentRefinementInput,
   context: z.RefinementCtx,
 ): void => {
-  if (Object.keys(document.dependencies).length === 0 && Object.keys(document.entries).length > 0) {
+  if (!document.openingPresets && Object.keys(document.dependencies).length === 0 && Object.keys(document.entries).length > 0) {
     context.addIssue({
       code: 'custom',
       path: ['dependencies'],
       message: 'A release must declare a dependency path',
     });
   }
-  if (
-    Object.hasOwn(document.dependencies, document.package.id)
-    || Object.hasOwn(document.conflicts, document.package.id)
-  ) {
-    context.addIssue({
-      code: 'custom',
-      path: ['dependencies'],
-      message: 'A package cannot relate to itself',
-    });
-  }
-  for (const target of Object.keys(document.conflicts)) {
-    if (Object.hasOwn(document.dependencies, target)) {
-      context.addIssue({
-        code: 'custom',
-        path: ['conflicts', target],
-        message: 'A relation cannot be both dependency and conflict',
-      });
-    }
-  }
+  validateManifestRelations(document, context);
   for (const [assetId, asset] of imageKeys === 'release' ? Object.entries(document.assets) : []) {
     const pathname = releaseAssetPathnameIdentity(asset.pathname);
     if (pathname !== null && pathname.version !== document.package.version) {
@@ -483,22 +467,12 @@ const validateReleaseDocumentRefinementInput = (
     dependencies: document.dependencies,
     entries: document.entries,
   }, context);
-  const entryIds = new Map<string, string[]>();
-  for (const [entryId, entry] of Object.entries(document.entries)) {
-    // A replacement has no ordering slot: its target keeps its owner's placement.
-    if (entry.operation === 'replace') continue;
-    const key = workshopEntryOrderingKey(entry.type);
-    entryIds.set(key, [...entryIds.get(key) ?? [], entryId]);
-  }
   for (const [path, actual, expected] of [
-    ...workshopEntryOrderingKeysAt(version).map((key) => [key, document.ordering[key] ?? [], entryIds.get(key) ?? []] as const),
+    ...Array.from(workshopEntryOrders(version, document.entries), ([key, { entryIds }]) =>
+      [key, document.ordering[key] ?? [], entryIds] as const),
     ['styleOrder', document.ordering.styleOrder, Object.keys(document.styles)] as const,
   ]) {
-    if (
-      new Set(actual).size !== actual.length
-      || actual.length !== expected.length
-      || actual.some((value) => !expected.includes(value))
-    ) {
+    if (!isExactWorkshopOrder(actual, expected)) {
       context.addIssue({
         code: 'custom',
         path: ['ordering', path],
@@ -522,6 +496,8 @@ const validateReleaseDocumentRefinementInput = (
 
 export const workshopReleaseDocumentSchemaV1 = workshopReleaseDocumentBaseSchemaV1.superRefine(validateReleaseDocumentRefinementInput(1));
 
+const validateOpeningContent = workshopRuntimeContentIssues('package');
+
 export const workshopDymodManifestPayloadSchemaV2 = z.strictObject({
   ...workshopDymodManifestPayloadSchemaV1.shape,
   dependencies: relationMapSchema,
@@ -530,14 +506,6 @@ export const workshopDymodManifestPayloadSchemaV2 = z.strictObject({
   ordering: workshopDymodManifestPayloadSchemaV1.shape.ordering.extend({ openingPresetOrder: z.array(entryIdSchema) }),
 }).superRefine(validateManifestRelations).superRefine(validateOpeningContent);
 
-function validateOpeningContent(value: { entries: Record<string, unknown>; dependencies: Record<string, string>; openingPresets: Record<string, unknown>; ordering: { openingPresetOrder: string[] } }, context: z.RefinementCtx): void {
-  const presets = Object.keys(value.openingPresets);
-  const entries = Object.keys(value.entries);
-  if (entries.length + presets.length === 0) context.addIssue({ code: 'custom', path: ['openingPresets'], message: 'A package must contain runtime content or an opening preset' });
-  if (entries.length > 0 && Object.keys(value.dependencies).length === 0) context.addIssue({ code: 'custom', path: ['dependencies'], message: 'Runtime content must declare a dependency path' });
-  const order = value.ordering.openingPresetOrder;
-  if (order.length !== presets.length || new Set(order).size !== order.length || order.some((id) => !Object.hasOwn(value.openingPresets, id))) context.addIssue({ code: 'custom', path: ['ordering', 'openingPresetOrder'], message: 'Opening preset ordering must be an exact permutation' });
-}
 export const workshopDymodManifestSchemaV2 = z.strictObject({ schemaVersion: z.literal(2), payload: workshopDymodManifestPayloadSchemaV2, signature: workshopDymodManifestSchemaV1.shape.signature });
 
 /**
@@ -592,7 +560,7 @@ export const workshopDymodProtectedSignatureSchemaV4 = z.strictObject({ ...works
 export const workshopReleaseDocumentSchemaV2 = z.strictObject({
   ...workshopReleaseDocumentBaseSchemaV1.shape,
   schemaVersion: z.literal(2),
-  entries: z.record(entryIdSchema, workshopReleaseDocumentEntrySchemaV1).refine((entries) => Object.keys(entries).length <= 4_096),
+  entries: z.record(entryIdSchema, workshopReleaseDocumentEntrySchemaV1).refine((entries) => Object.keys(entries).length <= RELEASE_DOCUMENT_MAX_ENTRIES),
   openingPresets: openingPresetContentMapSchema,
   ordering: workshopReleaseDocumentBaseSchemaV1.shape.ordering.extend({ openingPresetOrder: z.array(entryIdSchema) }),
 }).superRefine(validateReleaseDocumentRefinementInput(1)).superRefine(validateOpeningContent);
@@ -608,7 +576,7 @@ function workshopReleaseDocumentSchemaAt<V extends WorkshopEntryContentVersion, 
     schemaVersion: z.literal(schemaVersion),
     contentVersion: z.literal(version),
     entries: z.record(entryIdSchema, workshopReleaseDocumentEntrySchemaAt(version))
-      .refine((entries) => Object.keys(entries).length <= 4_096),
+      .refine((entries) => Object.keys(entries).length <= RELEASE_DOCUMENT_MAX_ENTRIES),
     // Typed over every version, so the refinements accept each member.
     ordering: z.strictObject({
       ...workshopEntryOrderingShapeAt<WorkshopEntryContentVersion>(version),

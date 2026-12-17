@@ -501,18 +501,22 @@ export function byWorkshopEntryContentVersionAsCurrent<Current extends z.ZodObje
   return z.discriminatedUnion('contentVersion', members as unknown as [Current, ...Current[]]);
 }
 
+type WithOperation<Entry> = Entry extends Readonly<{ operation: WorkshopEntryOperation }>
+  ? Entry : Entry & { operation: 'add' };
+
 /**
  * Entries read at the current version: an entry of V1–V3 states no operation
  * and is an addition under its own package identity. A historical entry never
  * becomes a replacement, whatever its name, ID or body resembles.
  */
+export function withWorkshopEntryOperation<Entry extends object>(entry: Entry): WithOperation<Entry> {
+  return ('operation' in entry ? entry : { ...entry, operation: 'add' }) as WithOperation<Entry>;
+}
+
 export function withWorkshopEntryOperations<Entry extends object>(
   entries: Readonly<Record<string, Entry>>,
-): Record<string, Entry extends Readonly<{ operation: WorkshopEntryOperation }> ? Entry : Entry & { operation: 'add' }> {
-  return Object.fromEntries(Object.entries(entries).map(([entryId, entry]) => [
-    entryId,
-    'operation' in entry ? entry : { ...entry, operation: 'add' },
-  ])) as never;
+): Record<string, WithOperation<Entry>> {
+  return Object.fromEntries(Object.entries(entries).map(([id, entry]) => [id, withWorkshopEntryOperation(entry)]));
 }
 
 /**
@@ -609,6 +613,52 @@ export function lowerWorkshopEntryOrdering<Ordering extends Readonly<Record<stri
   return result as Ordering;
 }
 
+type OrderableEntries = Readonly<Record<string, Readonly<{ type: WorkshopEntryKind; operation?: WorkshopEntryOperation }>>>;
+
+/** Group additions once. Replacements never consume a physical ordering slot. */
+export function workshopEntryOrders(version: WorkshopEntryContentVersion, entries: OrderableEntries) {
+  const orders = new Map(workshopEntryKindsAt(version).map(kind => {
+    const { orderingKey, orderGroup } = WORKSHOP_ENTRY_KIND_FACTS[kind];
+    return [orderingKey, { group: orderGroup, entryIds: [] as string[] }] as const;
+  }));
+  for (const [id, entry] of Object.entries(entries)) {
+    if (entry.operation !== 'replace') orders.get(WORKSHOP_ENTRY_KIND_FACTS[entry.type].orderingKey)?.entryIds.push(id);
+  }
+  return orders;
+}
+
+/** Each expected ID or path must occur exactly once. */
+export function isExactWorkshopOrder(actual: readonly string[], expected: readonly string[]): boolean {
+  if (actual.length !== expected.length) return false;
+  const remaining = new Set(expected);
+  return actual.every(id => remaining.delete(id));
+}
+
+/**
+ * Submissions and signed packages admit preset-only content. An addition or
+ * replacement is runtime content and requires a dependency path.
+ */
+export function workshopRuntimeContentIssues(owner: 'submission' | 'package') {
+  return (content: Readonly<{
+    dependencies: Readonly<Record<string, string>>;
+    entries: Readonly<Record<string, unknown>>;
+    openingPresets: Readonly<Record<string, unknown>>;
+    ordering: Readonly<{ openingPresetOrder: readonly string[] }>;
+  }>, context: z.RefinementCtx): void => {
+    const runtime = Object.keys(content.entries).length > 0;
+    const presets = Object.keys(content.openingPresets);
+    if (!runtime && !presets.length) context.addIssue({
+      code: 'custom', path: ['openingPresets'], message: `A ${owner} must contain runtime content or an opening preset`,
+    });
+    if (runtime && !Object.keys(content.dependencies).length) context.addIssue({
+      code: 'custom', path: ['dependencies'], message: 'Runtime content must declare a dependency path',
+    });
+    if (!isExactWorkshopOrder(content.ordering.openingPresetOrder, presets)) context.addIssue({
+      code: 'custom', path: ['ordering', 'openingPresetOrder'], message: 'Opening preset ordering must be an exact permutation',
+    });
+  };
+}
+
 /**
  * Exact-permutation check binding each ordering of `version` to the additions
  * of its kinds. A replacement has no physical entry of its own and therefore
@@ -616,16 +666,13 @@ export function lowerWorkshopEntryOrdering<Ordering extends Readonly<Record<stri
  */
 export function addWorkshopEntryOrderingIssues(
   version: WorkshopEntryContentVersion,
-  entries: Readonly<Record<string, Readonly<{ type: WorkshopEntryKind; operation?: WorkshopEntryOperation }>>>,
+  entries: OrderableEntries,
   ordering: Readonly<Partial<Record<string, readonly string[]>>>,
   context: z.RefinementCtx,
   path: readonly (string | number)[] = ['ordering'],
 ): void {
-  for (const key of workshopEntryOrderingKeysAt(version)) {
-    const expected = Object.entries(entries)
-      .filter(([, entry]) => entry.operation !== 'replace' && WORKSHOP_ENTRY_KIND_FACTS[entry.type].orderingKey === key)
-      .map(([entryId]) => entryId);
-    addExactPermutationIssues(ordering[key] ?? [], expected, [...path, key], context);
+  for (const [key, { entryIds }] of workshopEntryOrders(version, entries)) {
+    addExactPermutationIssues(ordering[key] ?? [], entryIds, [...path, key], context);
   }
 }
 

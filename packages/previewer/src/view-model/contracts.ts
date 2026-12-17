@@ -1,3 +1,4 @@
+import { workshopEntryKey } from '@daoyuan/content/workshop-identity';
 import { z } from 'zod';
 import { CARD_SOURCE_TYPES } from '@daoyuan/domain/card-manifest';
 import { packageTypeSchemaV1 } from '@daoyuan/domain/mod-content/manifest';
@@ -509,7 +510,7 @@ export const localPreviewGraphViewModelSchemaV1 = z.object({
     'Unresolved relation IDs must be unique',
   );
   addUniqueTextIssues(
-    graph.replacements.map(({ target }) => `${target.packageId}\u0000${target.entryId}`),
+    graph.replacements.map(({ target }) => workshopEntryKey(target)),
     context,
     ['replacements'],
     'Replacement targets must be unique',

@@ -78,7 +78,7 @@ export default {
       'tavern-runtime.controller.support',
       'tavern-runtime.domain',
     ],
-    'tavern-runtime.controller.support': ['crypto.sha256', 'domain.tavern', 'tavern-runtime.domain'],
+    'tavern-runtime.controller.support': ['content.workshop-identity', 'crypto.sha256', 'domain.tavern', 'tavern-runtime.domain'],
     'tavern-runtime.domain': ['content.workshop-identity', 'domain.entry-content', 'domain.tavern'],
     'tavern-runtime.host-operations': ['tavern-runtime.host-operations.kernel'],
     'tavern-runtime.host-operations.kernel': ['domain.tavern', 'effect-kit.timer-port', 'monitoring.failure-limits'],

@@ -1,21 +1,19 @@
-import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
+import { workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 import {
   deepFreezeLocalPreviewValue,
   localPreviewRuntimeStatusV1,
-  type LocalPreviewActualEntryV1,
   type LocalPreviewActualStateV1,
   type LocalPreviewRuntimeStatusV1,
 } from './actual-state';
 import type {
   LocalPreviewPackageProvenanceV1,
   LocalPreviewProposalStateV1,
-  LocalPreviewProposedEntryV1,
 } from './proposal';
 import {
   localPreviewReplacementTargetKey,
-  type LocalPreviewReplacementAnalysis,
+  type LocalPreviewReplacementPreview,
 } from './replacements';
 
 export type LocalPreviewEntryDiffV1 = Readonly<{
@@ -84,24 +82,6 @@ function nodeKey(node: Pick<ComparableNode, 'kind' | 'id'>): string {
   return `${node.kind}\u0000${node.id}`;
 }
 
-function actualEntry(entry: LocalPreviewActualEntryV1): ComparableEntry {
-  return {
-    entryId: entry.entryId,
-    kind: entry.kind,
-    enabled: entry.enabled,
-    defaultEnabled: entry.defaultEnabled,
-  };
-}
-
-function proposedEntry(entry: LocalPreviewProposedEntryV1): ComparableEntry {
-  return {
-    entryId: entry.entryId,
-    kind: entry.kind,
-    enabled: entry.enabled,
-    defaultEnabled: entry.defaultEnabled,
-  };
-}
-
 function actualNodes(actual: LocalPreviewActualStateV1 | null): readonly ComparableNode[] {
   if (!actual) return [];
   return [
@@ -110,7 +90,7 @@ function actualNodes(actual: LocalPreviewActualStateV1 | null): readonly Compara
       id: actual.core.id,
       version: actual.core.version,
       runtimeStatus: localPreviewRuntimeStatusV1(actual.core.entries),
-      entries: actual.core.entries.map(actualEntry),
+      entries: actual.core.entries,
       provenance: null,
       installationOwnership: null,
     }]),
@@ -119,7 +99,7 @@ function actualNodes(actual: LocalPreviewActualStateV1 | null): readonly Compara
       id: pkg.id,
       version: pkg.selectedRelease?.version ?? null,
       runtimeStatus: localPreviewRuntimeStatusV1(pkg.entries),
-      entries: pkg.entries.map(actualEntry),
+      entries: pkg.entries,
       provenance: 'actual',
       installationOwnership: pkg.installationOwnership,
     })),
@@ -133,7 +113,7 @@ function proposedNodes(state: LocalPreviewProposalStateV1): readonly ComparableN
       id: state.core.id,
       version: state.core.version,
       runtimeStatus: localPreviewRuntimeStatusV1(state.core.entries),
-      entries: state.core.entries.map(proposedEntry),
+      entries: state.core.entries,
       provenance: null,
       installationOwnership: null,
     }]),
@@ -142,40 +122,29 @@ function proposedNodes(state: LocalPreviewProposalStateV1): readonly ComparableN
       id: pkg.id,
       version: pkg.version,
       runtimeStatus: localPreviewRuntimeStatusV1(pkg.entries),
-      entries: pkg.entries.map(proposedEntry),
+      entries: pkg.entries,
       provenance: pkg.provenance,
       installationOwnership: pkg.installationOwnership,
     })),
   ];
 }
 
-/** The canonical expected content of every target, or its blocking status. */
-function expectedByTarget(
-  analysis: LocalPreviewReplacementAnalysis | null | undefined,
-): ReadonlyMap<string, string> {
-  return new Map((analysis?.targets ?? []).map((target) => [
-    localPreviewReplacementTargetKey(target.target),
-    target.expected === null ? `\u0000${target.status}` : canonicalizeJson(target.expected),
-  ] as const));
-}
-
 function entryDiff(
   ownerId: string,
   beforeEntries: readonly ComparableEntry[],
   afterEntries: readonly ComparableEntry[],
-  beforeExpected: ReadonlyMap<string, string>,
-  afterExpected: ReadonlyMap<string, string>,
+  replacements: LocalPreviewReplacementPreview['comparisons'] | undefined,
 ): readonly LocalPreviewEntryDiffV1[] {
-  const before = new Map(beforeEntries.map((entry) => [entry.entryId, entry] as const));
-  const after = new Map(afterEntries.map((entry) => [entry.entryId, entry] as const));
+  const before = workshopEntriesById(beforeEntries);
+  const after = workshopEntriesById(afterEntries);
   const ids = [...new Set([...before.keys(), ...after.keys()])].sort(compareUtf16CodeUnits);
   return Object.freeze(ids.map((entryId): LocalPreviewEntryDiffV1 => {
     const beforeEntry = before.get(entryId);
     const afterEntry = after.get(entryId);
-    const key = localPreviewReplacementTargetKey({ packageId: ownerId, entryId });
     // An in-place replacement changes the expected content of an entry that
     // stays where it is: the same physical entry, owner and switch.
-    const contentChanged = (beforeExpected.get(key) ?? null) !== (afterExpected.get(key) ?? null);
+    const contentChanged = replacements?.size
+      && replacements.get(localPreviewReplacementTargetKey({ packageId: ownerId, entryId }))?.contentChanged;
     const change = !beforeEntry
       ? 'added' as const
       : !afterEntry
@@ -205,17 +174,12 @@ function entryDiff(
  */
 export function createLocalPreviewDiffV1(
   state: LocalPreviewProposalStateV1,
-  replacements: Readonly<{
-    actual: LocalPreviewReplacementAnalysis | null;
-    proposed: LocalPreviewReplacementAnalysis | null;
-  }> | null = null,
+  replacements?: LocalPreviewReplacementPreview['comparisons'],
 ): LocalPreviewDiffV1 {
   const before = new Map(actualNodes(state.actual).map((node) => [nodeKey(node), node] as const));
   const after = new Map(proposedNodes(state).map((node) => [nodeKey(node), node] as const));
   const pins = new Set(state.hardPins.map(({ packageId }) => packageId));
   const exclusions = new Set(state.hardExclusions);
-  const beforeExpected = expectedByTarget(replacements?.actual);
-  const afterExpected = expectedByTarget(replacements?.proposed);
   const keys = [...new Set([...before.keys(), ...after.keys()])]
     .sort(compareUtf16CodeUnits);
   const nodes = Object.freeze(keys.map((key): LocalPreviewNodeDiffV1 => {
@@ -251,7 +215,7 @@ export function createLocalPreviewDiffV1(
       hardPinned,
       hardExcluded: kind === 'package' && exclusions.has(id),
       provenance: hardPinned && change === 'added' ? 'user' : afterNode?.provenance ?? null,
-      entries: entryDiff(id, beforeNode?.entries ?? [], afterNode?.entries ?? [], beforeExpected, afterExpected),
+      entries: entryDiff(id, beforeNode?.entries ?? [], afterNode?.entries ?? [], replacements),
     });
   }));
 

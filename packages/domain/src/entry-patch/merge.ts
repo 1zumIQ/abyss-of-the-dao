@@ -1,3 +1,4 @@
+import { canonicalizeParsedJson } from '@daoyuan/schema/canonical-json';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import type { z } from 'zod';
 
@@ -15,6 +16,7 @@ import {
   type WorkshopEntryPatchDeclarationRef,
   type WorkshopEntryPatchJson,
   type WorkshopEntryPatchOperation,
+  type WorkshopEntryPatchTarget,
 } from './contracts';
 
 /**
@@ -34,6 +36,36 @@ export type WorkshopEntryPatchDeclaration = WorkshopEntryPatchDeclarationRef & R
   loadOrder: number;
   patch: readonly WorkshopEntryPatchOperation[];
 }>;
+
+/**
+ * Bind a Ledger or plan to signed declarations in its recorded order. A
+ * partial source must never pick up other patches from the same release.
+ */
+export function bindWorkshopEntryPatches(
+  record: Readonly<{
+    target: WorkshopEntryPatchTarget;
+    kind: string;
+    declarations: readonly WorkshopEntryPatchDeclarationRef[];
+  }>,
+  release: (ref: WorkshopEntryPatchDeclarationRef) => ReadonlyMap<string, Readonly<{
+    kind: string;
+    target: WorkshopEntryPatchTarget;
+    patch: WorkshopEntryPatchDeclaration['patch'];
+  }>> | undefined,
+) {
+  const patches: WorkshopEntryPatchDeclaration[] = [];
+  for (const [loadOrder, ref] of record.declarations.entries()) {
+    const entries = release(ref);
+    if (!entries) return { reason: 'replacement-original-unavailable', ref } as const;
+    const signed = entries.get(ref.entryId);
+    if (signed?.kind !== record.kind || signed.target.packageId !== record.target.packageId
+      || signed.target.entryId !== record.target.entryId) {
+      return { reason: 'replacement-patch-invalid', ref } as const;
+    }
+    patches.push({ ...ref, loadOrder, patch: signed.patch });
+  }
+  return { patches } as const;
+}
 
 /** A field of the merged content that differs from the original, and who set it. */
 export type WorkshopEntryMergedChange = Readonly<{
@@ -76,7 +108,7 @@ export type WorkshopEntryMergeResult =
       contributors: readonly WorkshopEntryPatchDeclarationRef[];
     }>;
 
-type Candidate = Readonly<{ value: WorkshopEntryPatchSlot; declarations: readonly WorkshopEntryPatchDeclaration[] }>;
+type Candidate = Readonly<{ value: WorkshopEntryPatchSlot; declaration: WorkshopEntryPatchDeclarationRef }>;
 
 function declarationRef(declaration: WorkshopEntryPatchDeclarationRef): WorkshopEntryPatchDeclarationRef {
   return { packageId: declaration.packageId, version: declaration.version, entryId: declaration.entryId };
@@ -101,40 +133,16 @@ function isPlainObject(value: WorkshopEntryPatchSlot): value is { [key: string]:
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** Groups candidates that propose the same value, keeping declaration order. */
-function distinctCandidates(candidates: readonly Candidate[]): Candidate[] {
-  const groups: Candidate[] = [];
-  for (const candidate of candidates) {
-    const index = groups.findIndex(({ value }) => workshopEntryPatchSlotsEqual(value, candidate.value));
-    if (index < 0) {
-      groups.push(candidate);
-    } else {
-      groups[index] = {
-        value: groups[index]!.value,
-        declarations: [...groups[index]!.declarations, ...candidate.declarations],
-      };
-    }
-  }
-  return groups;
-}
-
 function keepsPrefix(value: WorkshopEntryPatchSlot, prefix: readonly WorkshopEntryPatchJson[]): value is WorkshopEntryPatchJson[] {
   return Array.isArray(value)
     && value.length > prefix.length
-    && workshopEntryPatchSlotsEqual(value.slice(0, prefix.length), [...prefix]);
+    && prefix.every((item, i) => workshopEntryPatchSlotsEqual(item, value[i]!));
 }
 
 type MergeState = {
   readonly changes: WorkshopEntryMergedChange[];
   readonly conflicts: WorkshopEntryMergeConflict[];
 };
-
-function contributorsOf(candidates: readonly Candidate[]): WorkshopEntryPatchDeclarationRef[] {
-  return candidates
-    .flatMap(({ declarations }) => declarations)
-    .sort(compareWorkshopEntryPatchDeclarations)
-    .map(declarationRef);
-}
 
 /**
  * Records the fields one agreed value changes, at the deepest location that
@@ -179,10 +187,10 @@ function mergeSlot(
 ): WorkshopEntryPatchSlot {
   if (changed.length === 0) return original;
   const pointer = formatWorkshopEntryPatchPointer(tokens);
-  const distinct = distinctCandidates(changed);
-  if (distinct.length === 1) {
-    recordChanges(tokens, original, distinct[0]!.value, contributorsOf(distinct), state);
-    return distinct[0]!.value;
+  const first = changed[0]!.value;
+  if (changed.every(item => workshopEntryPatchSlotsEqual(item.value, first))) {
+    recordChanges(tokens, original, first, changed.map(item => item.declaration), state);
+    return first;
   }
 
   // Objects merge by member, including independent additions to an object the
@@ -190,11 +198,11 @@ function mergeSlot(
   // it conflicts with any different edit to the value or its descendants.
   if (
     (original === WORKSHOP_ENTRY_PATCH_MISSING || isPlainObject(original))
-    && distinct.every(({ value }) => isPlainObject(value))
+    && changed.every(({ value }) => isPlainObject(value))
   ) {
     const base = original === WORKSHOP_ENTRY_PATCH_MISSING ? {} : original;
     const added = new Set<string>();
-    for (const { value } of distinct) {
+    for (const { value } of changed) {
       for (const key of Object.keys(value as object)) {
         if (!Object.hasOwn(base, key)) added.add(key);
       }
@@ -202,12 +210,12 @@ function mergeSlot(
     const merged: { [key: string]: WorkshopEntryPatchJson } = {};
     for (const key of [...Object.keys(base), ...[...added].sort(compareUtf16CodeUnits)]) {
       const member: WorkshopEntryPatchSlot = Object.hasOwn(base, key) ? base[key]! : WORKSHOP_ENTRY_PATCH_MISSING;
-      const memberChanged = distinct
-        .map(({ value, declarations }): Candidate => {
+      const memberChanged = changed
+        .map(({ value, declaration }): Candidate => {
           const object = value as { [key: string]: WorkshopEntryPatchJson };
           return {
             value: Object.hasOwn(object, key) ? object[key]! : WORKSHOP_ENTRY_PATCH_MISSING,
-            declarations,
+            declaration,
           };
         })
         .filter(({ value }) => !workshopEntryPatchSlotsEqual(value, member));
@@ -224,19 +232,25 @@ function mergeSlot(
   if (
     WORKSHOP_ENTRY_APPENDABLE_POINTERS.includes(pointer)
     && Array.isArray(original)
-    && distinct.every(({ value }) => keepsPrefix(value, original))
+    && changed.every(({ value }) => keepsPrefix(value, original))
   ) {
-    // Groups retain the first occurrence of each suffix in declaration order.
-    state.changes.push({ pointer, contributors: contributorsOf(distinct) });
-    return [
-      ...original,
-      ...distinct.flatMap(({ value }) => (value as WorkshopEntryPatchJson[]).slice(original.length)),
-    ];
+    const merged = [...original];
+    const suffixes = new Set<string>();
+    for (const { value } of changed) {
+      // Only suffixes need deduplication. Every declaration still contributes.
+      const suffix = (value as WorkshopEntryPatchJson[]).slice(original.length);
+      const key = canonicalizeParsedJson(suffix);
+      if (suffixes.has(key)) continue;
+      suffixes.add(key);
+      for (const item of suffix) merged.push(item);
+    }
+    state.changes.push({ pointer, contributors: changed.map(item => item.declaration) });
+    return merged;
   }
 
   // Scalars, complete text and script bodies, other arrays and non-append
   // edits to an array are indivisible: divergent results conflict here.
-  state.conflicts.push({ pointer, contributors: contributorsOf(distinct) });
+  state.conflicts.push({ pointer, contributors: changed.map(item => item.declaration) });
   return original;
 }
 
@@ -293,8 +307,9 @@ export function mergeEvaluatedEntryPatches(input: Readonly<{
   contentSchema: z.ZodType;
   evaluations: readonly Readonly<{ declaration: WorkshopEntryPatchDeclaration; content: WorkshopEntryPatchJson }>[];
 }>): Exclude<WorkshopEntryMergeResult, { status: 'invalid-patch' }> {
-  const results = input.evaluations.map(({ declaration, content }) => ({ value: content, declarations: [declaration] }))
-    .sort((a, b) => compareWorkshopEntryPatchDeclarations(a.declarations[0]!, b.declarations[0]!));
+  const results = [...input.evaluations]
+    .sort((a, b) => compareWorkshopEntryPatchDeclarations(a.declaration, b.declaration))
+    .map(({ declaration, content }) => ({ value: content, declaration: declarationRef(declaration) }));
   const state: MergeState = { changes: [], conflicts: [] };
   const merged = mergeSlot(
     [],
@@ -304,7 +319,7 @@ export function mergeEvaluatedEntryPatches(input: Readonly<{
   );
   if (state.conflicts.length > 0) return { status: 'conflict', conflicts: state.conflicts };
 
-  const contributors = results.map(({ declarations }) => declarationRef(declarations[0]!));
+  const contributors = results.map(item => item.declaration);
   // Every result is valid content, so the root is present; independently valid
   // patches can still combine into content that is not.
   const content = merged as WorkshopEntryPatchJson;

@@ -106,3 +106,24 @@ export function createDymodTestWorldbook(): WorkshopDymodWorldbookEntryV1 {
     },
   };
 }
+
+/** A native Regex and the built-in target shared by authoring API, UI tool and mutation tests. */
+export function createTestReplacementRegex() {
+  const target = { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.workshop_slot_1' } as const;
+  const regexContent = {
+    id: '550e8400-e29b-41d4-a716-446655440000',
+    scriptName: 'Workshop slot 1',
+    disabled: true,
+    runOnEdit: false,
+    findRegex: '/a/g',
+    trimStrings: [],
+    replaceString: 'b',
+    placement: [2],
+    substituteRegex: 0,
+    minDepth: null,
+    maxDepth: null,
+    markdownOnly: false,
+    promptOnly: false,
+  };
+  return { target, regexContent };
+}

@@ -34,7 +34,7 @@ export type WorkshopTavernApplyState = Readonly<{
   proposalState: ProposalInput['proposal'] | null;
   evidenceClosure: PlanInput['evidenceClosure'];
   packageContent: ProposalInput['packageContent'];
-  replacementPlan: PlanInput['replacements'];
+  replacements: PlanInput['replacements'] | null;
   latestRevision: number;
   readOnly: boolean;
 }>;
@@ -160,7 +160,7 @@ function planInput(
   capability: ApplyCapability,
 ): PlanInput | null {
   const { registry, snapshot, recognition, binding, proposalState: proposal, evidenceClosure, packageContent } = state;
-  if (!registry || !snapshot?.tavern || recognition === null) return null;
+  if (!registry || !snapshot?.tavern || recognition === null || !state.replacements) return null;
   const base = {
     snapshotId: snapshot.tavern.snapshotId,
     descriptor: registry.descriptor,
@@ -169,7 +169,7 @@ function planInput(
     recognition,
     evidenceClosure,
     packageContent,
-    replacements: state.replacementPlan,
+    replacements: state.replacements,
   };
   if (capability.mode === 'package-removal') {
     return { ...base, mode: 'remove-packages', removePackageIds: capability.removePackageIds };
