@@ -354,19 +354,16 @@ previews by default. Select **apply** to delete. Set the repository variable
   and Actions artifacts. Historical key migrations are one-time operations.
   The [seven-day expiration](./workers-build-cache.md#service-deployment-and-retention)
   still covers abandoned Turbo entries.
-- For the four [Response Stores](./response-store-retention.md), keep all
-  versions of the current deployment, candidates, unknown prefixes and the
-  one-hour settling window. There is no additional rollback window for the
-  scheduled job. Recheck deployments before each batch. Use S3 to list and
-  delete up to 1,000 keys at once, one bucket at a time, then check for
-  leftovers. After interruption, dispatch a new preview against live state.
+  Delete up to 1,000 objects per S3 request and verify the remaining keys.
+
+Wiki and Workshop run [Response Store retirement](./response-store-retention.md#scheduled-retirement)
+in Cloudflare Workflows. The Actions switch does not pause those schedules.
 
 Only the GitHub cache job gets Actions write access. Only the R2 job uses
 the `cache-maintenance` environment. Restrict that environment to the
 `dev-cf` branch with no tag rules. Set `CLOUDFLARE_ACCOUNT_ID`,
 `CACHE_CLEANUP_TOKEN` and `CACHE_R2_ACCESS_KEY_ID` there. Use an account
-token with Workers Metadata Read-Only and Bucket Item Read/Write only for
-the four response caches and the Turbo cache. The access key ID is that
+token with Bucket Item Read/Write only for the Turbo cache. The access key ID is that
 token's ID. Derive its S3 secret in memory. Never use deployment credentials.
 Neither job installs project dependencies, runs PR code or uploads inventories.
 Public summaries contain counts and byte totals. Reproduce the selection
