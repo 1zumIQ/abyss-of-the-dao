@@ -1,3 +1,4 @@
+import { parseJsonPointer } from '@daoyuan/schema/json-pointer';
 import { DAOYUAN_CORE_ID, workshopEntryKey as workshopEntryPatchTargetKey, WORKSHOP_PACKAGE_ID_PATTERN, WORKSHOP_RELEASE_ENTRY_ID_PATTERN } from '@daoyuan/content/workshop-identity';
 import { assertStrictJson } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
@@ -19,41 +20,15 @@ export const WORKSHOP_ENTRY_PATCH_LIMITS = Object.freeze({
   pointerDepth: 32,
 } as const);
 
-export type WorkshopEntryPatchJson =
-  | null
-  | boolean
-  | number
-  | string
-  | WorkshopEntryPatchJson[]
-  | { [key: string]: WorkshopEntryPatchJson };
+export type WorkshopEntryPatchJson = z.JSONType;
 
 /** Member names that reach an object's prototype chain rather than its data. */
 const PROTOTYPE_MEMBER_NAMES: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype']);
 
-/**
- * The reference tokens of an RFC 6901 JSON Pointer, or null when the text is
- * not one. The empty pointer names the whole document.
- */
-export function parseWorkshopEntryPatchPointer(pointer: string): readonly string[] | null {
-  if (pointer === '') return [];
-  if (!pointer.startsWith('/')) return null;
-  const tokens: string[] = [];
-  for (const raw of pointer.slice(1).split('/')) {
-    if (/~(?![01])/u.test(raw)) return null;
-    tokens.push(raw.replaceAll('~1', '/').replaceAll('~0', '~'));
-  }
-  return tokens;
-}
-
-/** The RFC 6901 JSON Pointer naming the given reference tokens. */
-export function formatWorkshopEntryPatchPointer(tokens: readonly string[]): string {
-  return tokens.map((token) => `/${token.replaceAll('~', '~0').replaceAll('/', '~1')}`).join('');
-}
-
 const pointerSchema = z.string()
   .max(WORKSHOP_ENTRY_PATCH_LIMITS.pointerLength)
   .superRefine((pointer, context) => {
-    const tokens = parseWorkshopEntryPatchPointer(pointer);
+    const tokens = parseJsonPointer(pointer);
     if (tokens === null) {
       context.addIssue({ code: 'custom', message: 'Expected an RFC 6901 JSON Pointer' });
       return;

@@ -15,7 +15,7 @@ import {
   draftCharacterEntrySchemaV1,
   draftRegexEntrySchemaV1,
   draftScriptEntrySchemaV1,
-  draftSourceImageSchemaV1,
+  draftPatchImages,
   draftWorldbookEntitySchemaV1,
 } from '@daoyuan/domain/entry-content/draft-content';
 import {
@@ -93,6 +93,12 @@ const publishedContentV3 = Object.freeze({
   ...publishedContentV2,
   character: publishedWorldbookEntitySchemaV1.extend(characterFieldsV3),
 });
+const entryContentV3 = Object.freeze({
+  released: releasedContentV3,
+  draft: draftContentV3,
+  published: publishedContentV3,
+  orderingKeys: Object.freeze(['worldbookOrder', 'regexOrder', 'scriptOrder'] as const),
+});
 const WORKSHOP_ENTRY_CONTENT = Object.freeze({
   1: Object.freeze({
     released: releasedContentV1,
@@ -106,24 +112,14 @@ const WORKSHOP_ENTRY_CONTENT = Object.freeze({
     published: publishedContentV2,
     orderingKeys: Object.freeze(['worldbookOrder', 'regexOrder', 'scriptOrder'] as const),
   }),
-  3: Object.freeze({
-    released: releasedContentV3,
-    draft: draftContentV3,
-    published: publishedContentV3,
-    orderingKeys: Object.freeze(['worldbookOrder', 'regexOrder', 'scriptOrder'] as const),
-  }),
+  3: entryContentV3,
   // V4 keeps the V3 bodies; what changes is the entry around them.
-  4: Object.freeze({
-    released: releasedContentV3,
-    draft: draftContentV3,
-    published: publishedContentV3,
-    orderingKeys: Object.freeze(['worldbookOrder', 'regexOrder', 'scriptOrder'] as const),
-  }),
+  4: entryContentV3,
 });
 
 type EntryContentVersions = typeof WORKSHOP_ENTRY_CONTENT;
 /** Draft (incomplete), released (submitted) and published (signed, image URLs) bodies. */
-export type WorkshopEntryContentForm = 'released' | 'draft' | 'published';
+export type WorkshopEntryContentForm = Exclude<keyof EntryContentVersions[1], 'orderingKeys'>;
 type ContentMap<V extends WorkshopEntryContentVersion, F extends WorkshopEntryContentForm> =
   EntryContentVersions[V][F];
 // Per-version types distribute over a union of versions, so a schema built for
@@ -133,77 +129,68 @@ export type WorkshopEntryKindAt<V extends WorkshopEntryContentVersion> =
 export type WorkshopEntryOrderingKeyAt<V extends WorkshopEntryContentVersion> =
   EntryContentVersions[V]['orderingKeys'][number];
 
-type EntryMember<Kind extends string, Content, Extra extends z.ZodRawShape> =
-  z.ZodObject<{ type: z.ZodLiteral<Kind>; content: Content & z.ZodType } & Extra, z.core.$strict>;
-
-/** An operation-bearing addition: the body of V1–V3 beside `operation: 'add'`. */
-type AddedEntryMember<Kind extends string, Content, Extra extends z.ZodRawShape> =
-  z.ZodObject<
-    { type: z.ZodLiteral<Kind>; operation: z.ZodLiteral<'add'>; content: Content & z.ZodType } & Extra,
-    z.core.$strict
-  >;
-
 type EntryPatchSchema<F extends WorkshopEntryContentForm> =
   F extends 'draft' ? typeof draftEntryPatchSchema : typeof workshopEntryPatchSchema;
 
-/** A replacement: the target's stable identity and the ordered patch, instead of a body. */
-type ReplacementEntryMember<
+type KindMember<Kind extends string, Fields extends z.ZodRawShape> =
+  z.ZodObject<{ type: z.ZodLiteral<Kind> } & Fields, z.core.$strict>;
+
+// Match the actual nested discriminators. Prior to operations, each kind has only its addition.
+type EntryVariants<
+  V extends WorkshopEntryContentVersion,
   Kind extends string,
-  F extends WorkshopEntryContentForm,
-  ReplaceExtra extends z.ZodRawShape,
-> = z.ZodObject<
-  {
-    type: z.ZodLiteral<Kind>;
-    operation: z.ZodLiteral<'replace'>;
-    target: typeof workshopEntryPatchTargetSchema;
-    patch: EntryPatchSchema<F>;
-  } & ReplaceExtra,
-  z.core.$strict
->;
+  Add extends z.ZodRawShape,
+  Replace extends z.ZodRawShape,
+> = V extends WorkshopEntryOperationVersion
+  ? z.ZodDiscriminatedUnion<[
+      KindMember<Kind, Add & { operation: z.ZodLiteral<'add'> }>,
+      KindMember<Kind, Replace & { operation: z.ZodLiteral<'replace'> }>,
+    ], 'operation'>
+  : KindMember<Kind, Add>;
+
+// An authoring carrier may substitute a resource reference for a kind's addition.
+// Replacements always use the same target and patch, irrespective of how bodies are stored.
+type AdditionReferences = Readonly<Record<string, z.ZodObject>>;
 
 type EntryMembers<
   V extends WorkshopEntryContentVersion,
   F extends WorkshopEntryContentForm,
   Extra extends z.ZodRawShape,
   ReplaceExtra extends z.ZodRawShape,
-> = V extends WorkshopEntryOperationVersion ? {
-  [Kind in keyof ContentMap<V, F> & string]:
-    | AddedEntryMember<Kind, ContentMap<V, F>[Kind], Extra>
-    | ReplacementEntryMember<Kind, F, ReplaceExtra>
-}[keyof ContentMap<V, F> & string] : V extends WorkshopEntryContentVersion ? {
-  [Kind in keyof ContentMap<V, F> & string]: EntryMember<Kind, ContentMap<V, F>[Kind], Extra>
+  References extends AdditionReferences,
+> = V extends WorkshopEntryContentVersion ? {
+  [Kind in keyof ContentMap<V, F> & string]: EntryVariants<
+    V,
+    Kind,
+    (Kind extends keyof References ? References[Kind]['shape'] : { content: ContentMap<V, F>[Kind] & z.ZodType }) & Extra,
+    { target: typeof workshopEntryPatchTargetSchema; patch: EntryPatchSchema<F> } & ReplaceExtra
+  >
 }[keyof ContentMap<V, F> & string] : never;
 
 type ReferenceMembers<
   V extends WorkshopEntryContentVersion,
-  Shape extends z.ZodRawShape,
-  ReplaceShape extends z.ZodRawShape,
-> = V extends WorkshopEntryOperationVersion ? {
-  [Kind in WorkshopEntryKindAt<V>]:
-    | z.ZodObject<{ type: z.ZodLiteral<Kind>; operation: z.ZodLiteral<'add'> } & Shape, z.core.$strict>
-    | z.ZodObject<{ type: z.ZodLiteral<Kind>; operation: z.ZodLiteral<'replace'> } & ReplaceShape, z.core.$strict>
-}[WorkshopEntryKindAt<V>] : V extends WorkshopEntryContentVersion ? {
-  [Kind in WorkshopEntryKindAt<V>]: z.ZodObject<{ type: z.ZodLiteral<Kind> } & Shape, z.core.$strict>
+  Add extends z.ZodRawShape,
+  Replace extends z.ZodRawShape,
+> = V extends WorkshopEntryContentVersion ? {
+  [Kind in WorkshopEntryKindAt<V>]: EntryVariants<V, Kind, Add, Replace>
 }[WorkshopEntryKindAt<V>] : never;
+
+type ByEntryKind<Member extends z.core.$ZodTypeDiscriminable> =
+  z.ZodDiscriminatedUnion<[Member, ...Member[]], 'type'>;
 
 export type WorkshopEntryReferenceUnion<
   V extends WorkshopEntryContentVersion,
   Shape extends z.ZodRawShape,
   ReplaceShape extends z.ZodRawShape = Record<never, never>,
-> = z.ZodDiscriminatedUnion<
-  [ReferenceMembers<V, Shape, ReplaceShape>, ...ReferenceMembers<V, Shape, ReplaceShape>[]],
-  'type'
->;
+> = ByEntryKind<ReferenceMembers<V, Shape, ReplaceShape>>;
 
 export type WorkshopEntryUnion<
   V extends WorkshopEntryContentVersion,
   F extends WorkshopEntryContentForm,
   Extra extends z.ZodRawShape = Record<never, never>,
   ReplaceExtra extends z.ZodRawShape = Record<never, never>,
-> = z.ZodDiscriminatedUnion<
-  [EntryMembers<V, F, Extra, ReplaceExtra>, ...EntryMembers<V, F, Extra, ReplaceExtra>[]],
-  'type'
->;
+  References extends AdditionReferences = Record<never, never>,
+> = ByEntryKind<EntryMembers<V, F, Extra, ReplaceExtra, References>>;
 
 /**
  * An incomplete Draft may hold a replacement the author has not edited yet,
@@ -241,8 +228,8 @@ function addReplacementTargetKindIssues(
  * their own additions, such as authoring carriers whose Regex and script
  * additions are resource references.
  */
-export function workshopReplacementEntrySchema(
-  kind: string,
+export function workshopReplacementEntrySchema<Kind extends WorkshopEntryKind>(
+  kind: Kind,
   form: WorkshopEntryContentForm,
   replaceExtra?: z.ZodRawShape,
 ) {
@@ -256,12 +243,16 @@ export function workshopReplacementEntrySchema(
 }
 
 /** The body schema of one kind in one form at a version. */
+type ContentSchemaAt<V extends WorkshopEntryContentVersion, F extends WorkshopEntryContentForm, K extends WorkshopEntryKind> =
+  V extends WorkshopEntryContentVersion ? ContentMap<V, F>[K & keyof ContentMap<V, F>] : never;
+
 export function workshopEntryContentSchemaAt<
   V extends WorkshopEntryContentVersion,
   F extends WorkshopEntryContentForm,
-  K extends keyof ContentMap<V, F>,
->(version: V, form: F, kind: K): ContentMap<V, F>[K] {
-  return (WORKSHOP_ENTRY_CONTENT[version][form] as ContentMap<V, F>)[kind];
+  K extends WorkshopEntryKindAt<V>,
+>(version: V, form: F, kind: K): ContentSchemaAt<V, F, K> {
+  const members: Readonly<Record<string, z.ZodType>> = WORKSHOP_ENTRY_CONTENT[version][form];
+  return members[kind] as ContentSchemaAt<V, F, K>;
 }
 
 export function workshopPublishedEntrySchemaAt(version: WorkshopEntryContentVersion, kind: WorkshopEntryKind) {
@@ -284,6 +275,24 @@ export function workshopEntryOrderingKeysAt<V extends WorkshopEntryContentVersio
 }
 
 /**
+ * Body, resource and index carriers supply their own fields. The content version
+ * selects the kinds and decides whether each kind also branches on operation.
+ */
+export function workshopEntryVariants<V extends WorkshopEntryContentVersion>(
+  version: V,
+  addition: (kind: WorkshopEntryKindAt<V>, operation: z.ZodRawShape) => z.ZodObject,
+  replacement: (kind: WorkshopEntryKindAt<V>) => z.ZodObject,
+) {
+  const operations = workshopEntryContentVersionHasOperations(version);
+  const tag: z.ZodRawShape = operations ? { operation: z.literal('add') } : {};
+  const members = workshopEntryKindsAt(version).map((kind) => {
+    const add = addition(kind, tag);
+    return operations ? z.discriminatedUnion('operation', [add, replacement(kind)]) : add;
+  });
+  return z.discriminatedUnion('type', members as [typeof members[number], ...typeof members]);
+}
+
+/**
  * Entries of one frozen version and form. V1–V3 entries are `{ type, content,
  * ...extra }`. From V4 an entry states its operation: `{ type, operation:
  * 'add', content, ...extra }` or `{ type, operation: 'replace', target, patch,
@@ -297,28 +306,29 @@ export function workshopEntryUnion<
   Extra extends z.ZodRawShape = Record<never, never>,
   ReplaceExtra extends z.ZodRawShape = Record<never, never>,
 >(version: V, form: F, extra?: Extra, replaceExtra?: ReplaceExtra): WorkshopEntryUnion<V, F, Extra, ReplaceExtra> {
-  const content = WORKSHOP_ENTRY_CONTENT[version][form] as Readonly<Record<string, z.ZodType>>;
-  const members = Object.entries(content).map(([kind, schema]) => (
-    workshopEntryContentVersionHasOperations(version)
-      ? z.discriminatedUnion('operation', [
-          z.strictObject({ type: z.literal(kind), operation: z.literal('add'), content: schema, ...extra }),
-          workshopReplacementEntrySchema(kind, form, replaceExtra),
-        ])
-      : z.strictObject({ type: z.literal(kind), content: schema, ...extra })
-  ));
-  return z.discriminatedUnion('type', members as unknown as [z.ZodObject, ...z.ZodObject[]]) as unknown as
-    WorkshopEntryUnion<V, F, Extra, ReplaceExtra>;
+  return workshopEntryVariants(
+    version,
+    (kind, operation) => z.strictObject({
+      type: z.literal(kind),
+      ...operation,
+      content: workshopEntryContentSchemaAt(version, form, kind),
+      ...extra,
+    }),
+    (kind) => workshopReplacementEntrySchema(kind, form, replaceExtra),
+  ) as WorkshopEntryUnion<V, F, Extra, ReplaceExtra>;
 }
 
 export type WorkshopTaggedEntryUnion<
   F extends WorkshopEntryContentForm,
   Extra extends z.ZodRawShape = Record<never, never>,
+  References extends AdditionReferences = Record<never, never>,
 > = z.ZodDiscriminatedUnion<{
   [V in WorkshopEntryContentVersion]: WorkshopEntryUnion<
     V,
     F,
     Extra & { contentVersion: z.ZodLiteral<V> },
-    Extra & { contentVersion: z.ZodLiteral<V> }
+    Extra & { contentVersion: z.ZodLiteral<V> },
+    References
   >
 }[WorkshopEntryContentVersion][], 'contentVersion'>;
 
@@ -331,12 +341,10 @@ export function workshopTaggedEntryUnion<
   F extends WorkshopEntryContentForm,
   Extra extends z.ZodRawShape = Record<never, never>,
 >(form: F, extra?: Extra): WorkshopTaggedEntryUnion<F, Extra> {
-  const members = WORKSHOP_ENTRY_CONTENT_VERSIONS.map((version) => {
+  return byWorkshopEntryContentVersion((version) => {
     const tagged = { ...extra, contentVersion: z.literal(version) };
     return workshopEntryUnion(version, form, tagged, tagged);
-  });
-  return z.discriminatedUnion('contentVersion', members as unknown as [z.ZodObject, ...z.ZodObject[]]) as unknown as
-    WorkshopTaggedEntryUnion<F, Extra>;
+  }) as unknown as WorkshopTaggedEntryUnion<F, Extra>;
 }
 
 /**
@@ -367,7 +375,7 @@ export function workshopTaggedEntryBodyUnion<F extends WorkshopEntryContentForm>
   const members = WORKSHOP_ENTRY_CONTENT_VERSIONS
     .filter((version) => !workshopEntryContentVersionHasOperations(version))
     .map((version) => workshopEntryUnion(version, form, { contentVersion: z.literal(version) }));
-  return z.discriminatedUnion('contentVersion', members as unknown as [z.ZodObject, ...z.ZodObject[]]) as unknown as
+  return z.discriminatedUnion('contentVersion', members as [typeof members[number], ...typeof members]) as
     WorkshopTaggedEntryBodyUnion<F>;
 }
 
@@ -387,16 +395,11 @@ export function workshopEntryReferenceUnion<
   member: (kind: WorkshopEntryKindAt<V>) => Shape,
   replaceMember?: (kind: WorkshopEntryKindAt<V>) => ReplaceShape,
 ): WorkshopEntryReferenceUnion<V, Shape, ReplaceShape> {
-  const members = workshopEntryKindsAt(version).map((kind) => (
-    workshopEntryContentVersionHasOperations(version)
-      ? z.discriminatedUnion('operation', [
-          z.strictObject({ type: z.literal(kind), operation: z.literal('add'), ...member(kind) }),
-          z.strictObject({ type: z.literal(kind), operation: z.literal('replace'), ...replaceMember?.(kind) }),
-        ])
-      : z.strictObject({ type: z.literal(kind), ...member(kind) })
-  ));
-  return z.discriminatedUnion('type', members as unknown as [z.ZodObject, ...z.ZodObject[]]) as unknown as
-    WorkshopEntryReferenceUnion<V, Shape, ReplaceShape>;
+  return workshopEntryVariants(
+    version,
+    (kind, operation) => z.strictObject({ type: z.literal(kind), ...operation, ...member(kind) }),
+    (kind) => z.strictObject({ type: z.literal(kind), operation: z.literal('replace'), ...replaceMember?.(kind) }),
+  ) as WorkshopEntryReferenceUnion<V, Shape, ReplaceShape>;
 }
 
 /** The kind enum of one frozen version, for carriers that only name kinds. */
@@ -478,7 +481,7 @@ export function workshopEntryKindShapeAt<V extends WorkshopEntryContentVersion, 
  * makes: every member is a frozen entry-content version, and readers that do
  * not know a tag reject it.
  */
-export function byWorkshopEntryContentVersion<Schema extends z.ZodObject>(
+export function byWorkshopEntryContentVersion<Schema extends z.core.$ZodTypeDiscriminable>(
   build: (version: WorkshopEntryContentVersion) => Schema,
 ): z.ZodDiscriminatedUnion<Schema[], 'contentVersion'> {
   const members = WORKSHOP_ENTRY_CONTENT_VERSIONS.map(build);
@@ -758,35 +761,37 @@ export const replacementScriptContentSchema = scriptEntrySchemaV1.extend({
   content: z.string().refine(text => scriptEntrySchemaV1.shape.content.safeParse(text.replaceAll('\r\n', '\n')).success),
 });
 
-const draftPatchImages = z.array(z.union([
-  draftSourceImageSchemaV1,
-  draftSourceImageSchemaV1.omit({ assetId: true }).extend({ url: imageSchemaV2.shape.url }),
-]));
 const authoredPatchImages = z.array(authoredPatchImageSchema);
 const patchedBodies = {
   draft: {
     ...draftContentV3,
+    script: replacementScriptContentSchema,
     worldbook: draftContentV3.worldbook.extend({ images: draftPatchImages }),
     character: draftContentV3.character.extend({ images: draftPatchImages }),
   },
   authored: {
     ...publishedContentV3,
+    script: replacementScriptContentSchema,
     worldbook: publishedContentV3.worldbook.extend({ images: authoredPatchImages }),
     character: publishedContentV3.character.extend({ images: authoredPatchImages }),
   },
-  published: publishedContentV3,
+  published: { ...publishedContentV3, script: replacementScriptContentSchema },
 };
+
+// Patch evaluation validates the input and returns the exact value, before any schema normalization.
+export type WorkshopPatchedEntryContent<Kind extends WorkshopEntryKind, Form extends keyof typeof patchedBodies> =
+  z.input<typeof patchedBodies[Form][Kind]>;
 
 /**
  * The original's version governs its decoding. Effective content uses the
  * current patch vocabulary. Draft forms admit incomplete input, submitted
  * images may name managed assets, and installation requires published URLs.
  */
-export function workshopPatchedEntryContentSchema(
-  kind: WorkshopEntryKind,
-  form: keyof typeof patchedBodies,
-): z.ZodType {
-  return kind === 'script' ? replacementScriptContentSchema : patchedBodies[form][kind];
+export function workshopPatchedEntryContentSchema<Kind extends WorkshopEntryKind, Form extends keyof typeof patchedBodies>(
+  kind: Kind,
+  form: Form,
+): typeof patchedBodies[Form][Kind] {
+  return patchedBodies[form][kind];
 }
 
 /**
@@ -808,6 +813,34 @@ export const workshopReleasedEntrySchema = workshopEntryUnion(CURRENT_WORKSHOP_E
 export const workshopDraftEntrySchema = workshopEntryUnion(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, 'draft');
 export type WorkshopReleasedEntry = z.infer<typeof workshopReleasedEntrySchema>;
 export type WorkshopDraftEntry = z.infer<typeof workshopDraftEntrySchema>;
+
+/** Current content indexed by kind. Operation, identity and carrier metadata live outside it. */
+export type WorkshopEntryContent<
+  Kind extends WorkshopEntryKind,
+  Form extends WorkshopEntryContentForm = 'published',
+> = z.output<ContentMap<typeof CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, Form>[Kind]>;
+
+/**
+ * A complete addition across carrier versions. Before operations, the tag was absent.
+ * The mapped union keeps each kind paired with its own content.
+ */
+export type WorkshopEntryAddition<Kind extends WorkshopEntryKind, Form extends WorkshopEntryContentForm> = {
+  [K in Kind]: Readonly<{ type: K; operation?: 'add'; content: WorkshopEntryContent<K, Form> }>;
+}[Kind];
+
+/** The body installed in a native collection. Both entity kinds install their Worldbook. */
+export type WorkshopNativeBody<Kind extends WorkshopInstallableEntryKind> =
+  Kind extends WorkshopEntityEntryKind ? WorkshopEntryContent<Kind>['worldbook'] : WorkshopEntryContent<Kind>;
+
+/**
+ * Fields restored from an addition. The host locator, marker and live switch
+ * belong to the installation. A script's name and initial state are authored.
+ */
+export type WorkshopControlledBody<Kind extends WorkshopInstallableEntryKind> =
+  Kind extends WorkshopEntityEntryKind ? Omit<WorkshopNativeBody<Kind>, 'id' | 'comment' | 'enabled'>
+    : Kind extends 'regex' ? Omit<WorkshopNativeBody<Kind>, 'id' | 'scriptName' | 'disabled'>
+    : Omit<WorkshopNativeBody<Kind>, 'enabled'>;
+
 /** A current Draft entry that adds a physical entry, and one that patches an existing entry. */
 export type WorkshopDraftAddedEntry = Extract<WorkshopDraftEntry, Readonly<{ operation: 'add' }>>;
 export type WorkshopDraftReplacementEntry = Extract<WorkshopDraftEntry, Readonly<{ operation: 'replace' }>>;

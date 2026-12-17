@@ -1,5 +1,5 @@
+import { parseJsonPointer } from '@daoyuan/schema/json-pointer';
 import {
-  parseWorkshopEntryPatchPointer,
   type WorkshopEntryPatchJson,
   type WorkshopEntryPatchOperation,
 } from '@daoyuan/domain/entry-patch';
@@ -31,7 +31,7 @@ export function mapWorkshopEntryPatchImages(
       result.push(operation);
       continue;
     }
-    const tokens = parseWorkshopEntryPatchPointer(operation.path);
+    const tokens = parseJsonPointer(operation.path);
     let { value, path } = operation;
     if (tokens?.length === 0 && isPatchImage(value) && 'images' in value) {
       value = { ...value, images: mapList(value.images!) };

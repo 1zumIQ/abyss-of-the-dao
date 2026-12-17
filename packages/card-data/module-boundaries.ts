@@ -21,7 +21,7 @@ export default {
   ],
   allowedEdges: {
     'card-data.manifests': ['rules.card-manifest-integrity', 'domain.card-manifest', 'content.versioning', 'effect-kit.ports', 'effect-kit.run'],
-    'card-data.card-source': ['domain.tavern', 'rules.tavern-projection', 'schema.canonical-json'],
+    'card-data.card-source': ['domain.card-manifest', 'domain.tavern', 'rules.tavern-projection', 'schema.canonical-json'],
     // Built-in entry originals from registered card source, verified against the published manifests,
     // and the card originals documents built from them.
     'card-data.source-originals': [
@@ -80,7 +80,7 @@ export default {
       'data.version-definitions',
       'effect-kit.run',
     ],
-    'card-data.opening-contracts': ['content.versioning'],
+    'card-data.opening-contracts': ['content.fortune.domain', 'content.versioning'],
     'card-data.opening-build': [
       'data.source-json',
       'card-data.opening-contracts',

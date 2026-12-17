@@ -8,7 +8,7 @@ import { z } from 'zod';
 import {
   WORKSHOP_PUBLIC_BLOB_URL_MAX_BYTES,
 } from '@daoyuan/domain/assets';
-import { WORKSHOP_DYMOD_LIMITS, workshopDymodManifestPayloadSchemaV2, workshopDymodManifestPayloadSchemaV3, workshopDymodManifestPayloadSchemaV4 } from '@daoyuan/domain/dymod/contracts';
+import { WORKSHOP_DYMOD_LIMITS, type WorkshopReleaseDocument } from '@daoyuan/domain/dymod/contracts';
 import {
   WORKSHOP_NORMALIZED_IMAGE_MAX_BYTES,
   WORKSHOP_NORMALIZED_IMAGE_MAX_EDGE,
@@ -29,12 +29,13 @@ import {
   isExactWorkshopOrder,
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
 } from '@daoyuan/domain/entry-content';
-import type { WorkshopEntryPatch, WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
+import type { WorkshopEntryPatch } from '@daoyuan/domain/entry-patch';
 import {
   isWorkshopEntityEntry,
   isWorkshopEntityEntryKind,
   isWorkshopReplacementEntry,
   requireNativeWorkshopEntry,
+  type WorkshopAddedEntry,
   workshopEntryArchivePath,
   workshopEntryDefaultEnabled,
 } from '@daoyuan/domain/entry-content/facts';
@@ -63,9 +64,8 @@ import {
   dymodManifestPayloadSourceSchemaV1,
   dymodManifestPayloadSourceSchemaV2,
   dymodManifestPayloadSourceSchemaV3,
-  dymodManifestPayloadSourceSchemaV4,
   readBackDymodManifestPayloadSource,
-  type DymodEntryDocumentV1,
+  type DymodManifestWire,
 } from '@daoyuan/domain/dymod/manifest-wire';
 import { manifestPayloadSchemaV1 } from '@daoyuan/domain/mod-content/manifest';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
@@ -99,7 +99,7 @@ type CompileDymodContentOptions = Readonly<{
   /** Frozen by ReleasePublication and reused unchanged by every retry. */
   profile?: DymodContentCompilerProfile;
   /** Historical output selected from verified frozen wire evidence. */
-  manifestVersion?: 1 | 2 | 3 | 4;
+  manifestVersion?: DymodManifestWire['schemaVersion'];
 }>;
 
 type CompiledDymodContentFile = Readonly<{
@@ -107,27 +107,23 @@ type CompiledDymodContentFile = Readonly<{
   bytes: Uint8Array;
 }>;
 
-type CompiledDymodPublishedEntry = Readonly<{
-  type: SubmissionContentData['entries'][string]['type'];
-  operation: 'add';
-  defaultEnabled: boolean;
-  content: DymodEntryDocumentV1;
-}> | Readonly<{
-  type: SubmissionContentData['entries'][string]['type'];
-  operation: 'replace';
-  target: WorkshopEntryPatchTarget;
-  patch: WorkshopEntryPatch;
-}>;
+type PublishedEntry = WorkshopReleaseDocument['entries'][string];
+
+function parseManifestSource(manifestVersion: DymodManifestWire['schemaVersion'], source: unknown) {
+  switch (manifestVersion) {
+    case 1: return { manifestVersion, manifestPayloadSource: dymodManifestPayloadSourceSchemaV1.parse(source) } as const;
+    case 2: return { manifestVersion, manifestPayloadSource: dymodManifestPayloadSourceSchemaV2.parse(source) } as const;
+    case 3: return { manifestVersion, manifestPayloadSource: dymodManifestPayloadSourceSchemaV3.parse(source) } as const;
+    case 4: return { manifestVersion, manifestPayloadSource: dymodManifestPayloadSourceSchemaV3.parse(source) } as const;
+  }
+}
 
 export type CompiledDymodContent = Readonly<{
   files: readonly CompiledDymodContentFile[];
-  entries: Readonly<Record<string, CompiledDymodPublishedEntry>>;
+  entries: Readonly<Record<string, Readonly<PublishedEntry>>>;
   readme: string | null;
   styles: Readonly<Record<string, string>>;
-}> & (Readonly<{ manifestVersion: 1; manifestPayloadSource: Omit<z.infer<typeof manifestPayloadSchemaV1>, 'files'> }>
-  | Readonly<{ manifestVersion: 2; manifestPayloadSource: Omit<z.infer<typeof workshopDymodManifestPayloadSchemaV2>, 'files'> }>
-  | Readonly<{ manifestVersion: 3; manifestPayloadSource: Omit<z.infer<typeof workshopDymodManifestPayloadSchemaV3>, 'files'> }>
-  | Readonly<{ manifestVersion: 4; manifestPayloadSource: Omit<z.infer<typeof workshopDymodManifestPayloadSchemaV4>, 'files'> }>);
+}> & ReturnType<typeof parseManifestSource>;
 
 type VerifiedPublicBlob = z.infer<typeof verifiedPublicBlobsSchemaV1>[number];
 
@@ -358,17 +354,18 @@ function compileEntryPatch(
   });
 }
 
-function compileEntryContent(
-  entry: Exclude<SubmissionContentData['entries'][string], Readonly<{ operation: 'replace' }>>,
+function compileAddition(
+  entry: WorkshopAddedEntry<SubmissionContentData['entries'][string]>,
   assetsById: ReadonlyMap<string, ResolvedAsset>,
   assetsByPath: ReadonlyMap<string, ResolvedAsset>,
   referencedAssetIds: Set<string>,
   maxBytes: number,
-): DymodEntryDocumentV1 {
+): WorkshopAddedEntry<PublishedEntry> {
   // The compiler signs native bodies; a resource reference is a caller error.
   requireNativeWorkshopEntry(entry, 'The Dymod content compiler');
   // Only entity bodies own package resources; other bodies are signed verbatim.
-  if (!isWorkshopEntityEntry(entry)) return entry.content;
+  const defaultEnabled = workshopEntryDefaultEnabled(entry);
+  if (!isWorkshopEntityEntry(entry)) return { ...entry, defaultEnabled };
 
   try {
     const compiledContent = compilePackageMarkdown(
@@ -394,9 +391,10 @@ function compileEntryContent(
       },
     );
     projection.referencedAssetIds.forEach((assetId) => referencedAssetIds.add(assetId));
-    return 'injection' in entry.content && entry.content.injection !== undefined
+    const content = 'injection' in entry.content && entry.content.injection !== undefined
       ? { ...projection.content, injection: entry.content.injection }
       : projection.content;
+    return { ...entry, defaultEnabled, content };
   } catch (error) {
     if (error instanceof DymodContentCompilerError) throw error;
     throw new DymodContentCompilerError('ASSET_CLOSURE_INVALID', { cause: error });
@@ -425,7 +423,7 @@ function normalizedTextBytes(value: string): Uint8Array {
  * signer/archive builder. It performs no database, Blob, Workflow, hashing,
  * signing, or ZIP work.
  */
-function compileContent(rawInput: CompileDymodContentInput, manifestVersion: 1 | 2 | 3 | 4): CompiledDymodContent {
+function compileContent(rawInput: CompileDymodContentInput, manifestVersion: DymodManifestWire['schemaVersion']): CompiledDymodContent {
   const parsed = compileDymodContentInputSchema.safeParse(rawInput);
   if (!parsed.success) {
     throw new DymodContentCompilerError('INPUT_INVALID', { cause: parsed.error });
@@ -438,7 +436,8 @@ function compileContent(rawInput: CompileDymodContentInput, manifestVersion: 1 |
     throw new DymodContentCompilerError('INPUT_INVALID');
   }
   // Historical manifests hold only entry-content 1; only frozen v1/v2 replays use them.
-  if (manifestVersion < 3 && lowestWorkshopEntryContentVersion(Object.values(content.entries)) !== 1) {
+  const contentVersion = lowestWorkshopEntryContentVersion(Object.values(content.entries));
+  if (manifestVersion < 3 && contentVersion !== 1) {
     throw new DymodContentCompilerError('INPUT_INVALID');
   }
 
@@ -452,12 +451,11 @@ function compileContent(rawInput: CompileDymodContentInput, manifestVersion: 1 |
     checkFile(path, bytes.byteLength);
     files.push(Object.freeze({ path, bytes }));
   };
-  const entries: Record<string, CompiledDymodPublishedEntry> = {};
+  const entries: Record<string, PublishedEntry> = {};
   const styles: Record<string, string> = {};
   const entryIndexes: Record<string, unknown> = {};
   // Manifest v3 and v4 sign the canonical entry-content tag; an index entry
   // states its operation exactly when that version has operations.
-  const contentVersion = lowestWorkshopEntryContentVersion(Object.values(content.entries));
   const operations = workshopEntryContentVersionHasOperations(contentVersion);
 
   for (const [entryId, entry] of sortedEntries(content.entries)) {
@@ -466,30 +464,24 @@ function compileContent(rawInput: CompileDymodContentInput, manifestVersion: 1 |
       // A replacement signs its target and ordered patch as its entry document.
       const patch = compileEntryPatch(entry, assetsById, referencedAssetIds);
       appendFile(path, canonicalJsonBytes({ target: entry.target, patch }));
-      entries[entryId] = Object.freeze({ type: entry.type, operation: 'replace', target: entry.target, patch });
+      entries[entryId] = Object.freeze({ ...entry, patch });
       entryIndexes[entryId] = { type: entry.type, operation: 'replace', path };
       continue;
     }
-    const publishedContent = compileEntryContent(
+    const addition = compileAddition(
       entry,
       assetsById,
       assetsByPath,
       referencedAssetIds,
       dymodPayloadFileByteLimit(path),
     );
-    appendFile(path, canonicalJsonBytes(publishedContent));
-    const defaultEnabled = workshopEntryDefaultEnabled(entry);
-    entries[entryId] = Object.freeze({
-      type: entry.type,
-      operation: 'add',
-      defaultEnabled,
-      content: publishedContent,
-    });
+    appendFile(path, canonicalJsonBytes(addition.content));
+    entries[entryId] = Object.freeze(addition);
     entryIndexes[entryId] = {
       type: entry.type,
       ...(operations ? { operation: 'add' } : {}),
       path,
-      defaultEnabled,
+      defaultEnabled: addition.defaultEnabled,
     };
   }
 
@@ -548,14 +540,7 @@ function compileContent(rawInput: CompileDymodContentInput, manifestVersion: 1 |
       compareBinaryText(left.blobId, right.blobId)
     )),
   };
-  const projection = manifestVersion === 1
-    ? { manifestVersion: 1 as const, manifestPayloadSource: dymodManifestPayloadSourceSchemaV1.parse(payloadSource) }
-    : manifestVersion === 2
-      ? { manifestVersion: 2 as const, manifestPayloadSource: dymodManifestPayloadSourceSchemaV2.parse(payloadSource) }
-      : manifestVersion === 3
-        ? { manifestVersion: 3 as const, manifestPayloadSource: dymodManifestPayloadSourceSchemaV3.parse(payloadSource) }
-        : { manifestVersion: 4 as const, manifestPayloadSource: dymodManifestPayloadSourceSchemaV4.parse(payloadSource) };
-
+  const projection = parseManifestSource(manifestVersion, payloadSource);
   Object.freeze(projection.manifestPayloadSource);
   return Object.freeze({
     ...projection,

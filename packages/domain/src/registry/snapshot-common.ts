@@ -2,8 +2,7 @@ import { discordPublicAvatarUrlSchema } from '@daoyuan/schema/discord-avatar';
 import {
   WORKSHOP_RELEASE_ARTIFACT_PATHNAME_PATTERN,
   WORKSHOP_RELEASE_DOCUMENT_PATHNAME_PATTERN,
-  parseWorkshopDymodReleaseAssetPathname,
-  parseWorkshopDymodReleaseAssetPathnameV1,
+  readWorkshopDymodReleaseAssetIdentity,
   workshopDymodReleaseAssetPathnameSchema,
   workshopDymodReleaseAssetPathnameSchemaV1,
 } from '@daoyuan/content/workshop-identity/release-object-pathname';
@@ -16,6 +15,7 @@ import {
 } from '@daoyuan/domain/registry/authority';
 import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
+  workshopTavernArtifactIdentitySchemaV1,
 } from '@daoyuan/domain/tavern';
 import { z } from 'zod';
 
@@ -27,7 +27,6 @@ import {
 } from '@daoyuan/domain/normalized-image';
 import { normalizedTextSchema } from '@daoyuan/schema/text';
 import { publisherIdSchema, semverRangeSchema } from '@daoyuan/domain/mod-content/manifest';
-import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import {
   resolutionNodeIdSchemaV1,
 } from '@daoyuan/domain/resolution/contracts';
@@ -88,9 +87,8 @@ export function parseRegistryReleaseLocatorPathnameV1(
     resource: pathname.slice(pathname.lastIndexOf('/') + 1) as RegistryReleaseLocatorPartsV1['resource'],
     assetSha256: null,
   });
-  const asset = workshopDymodReleaseAssetPathnameSchemaV1.safeParse(pathname);
-  if (asset.success) {
-    const identity = parseWorkshopDymodReleaseAssetPathnameV1(asset.data);
+  const identity = readWorkshopDymodReleaseAssetIdentity(pathname);
+  if (identity && identity.version !== null) {
     return Object.freeze({
       packageRecordId: identity.packageRecordId,
       version: identity.version,
@@ -110,11 +108,7 @@ export const registryReleaseAvailabilitySchemaV1 = z.enum([
   'yanked',
 ]);
 
-export const registryArtifactIdentitySchemaV1 = z.strictObject({
-  sha256: registrySha256Schema,
-  byteLength: registryByteLengthSchema,
-  mediaType: z.literal(DYMOD_ARTIFACT_MEDIA_TYPE),
-});
+export const registryArtifactIdentitySchemaV1 = workshopTavernArtifactIdentitySchemaV1;
 
 export const registryReleaseDocumentLocatorSchemaV1 = z.strictObject({
   pathname: registryReleaseDocumentPathnameSchemaV1,
@@ -122,24 +116,6 @@ export const registryReleaseDocumentLocatorSchemaV1 = z.strictObject({
   byteLength: registryByteLengthSchema.max(RELEASE_DOCUMENT_MAX_CANONICAL_BYTES),
   mediaType: z.literal('application/json'),
 });
-
-/**
- * What a published image pathname of either layout names. A package-shared
- * pathname carries no release version.
- */
-export function parseRegistryImageLocatorPathname(pathname: string): Readonly<{
-  packageRecordId: string;
-  version: string | null;
-  assetSha256: string;
-}> | null {
-  if (!workshopDymodReleaseAssetPathnameSchema.safeParse(pathname).success) return null;
-  const identity = parseWorkshopDymodReleaseAssetPathname(pathname);
-  return Object.freeze({
-    packageRecordId: identity.packageRecordId,
-    version: identity.version,
-    assetSha256: identity.sha256,
-  });
-}
 
 const registryReleaseThumbnailLocatorShapeV1 = {
   pathname: workshopDymodReleaseAssetPathnameSchemaV1,
@@ -169,7 +145,7 @@ export const registryReleaseThumbnailLocatorSchemaV2 = z.strictObject({
   ...registryReleaseThumbnailLocatorShapeV1,
   pathname: workshopDymodReleaseAssetPathnameSchema,
 }).superRefine((thumbnail, context) => {
-  if (parseRegistryImageLocatorPathname(thumbnail.pathname)?.assetSha256 !== thumbnail.sha256) {
+  if (readWorkshopDymodReleaseAssetIdentity(thumbnail.pathname)?.sha256 !== thumbnail.sha256) {
     context.addIssue({
       code: 'custom',
       path: ['pathname'],

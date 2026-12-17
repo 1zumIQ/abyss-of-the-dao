@@ -7,6 +7,7 @@ import {
 import {
   buildWorkshopDymodReleaseAssetPathnameV2,
   workshopDymodReleaseAssetIdentitySchemaV1,
+  readWorkshopDymodReleaseAssetIdentity,
 } from '@daoyuan/content/workshop-identity/release-object-pathname';
 import { OPENING_PRESETS_PER_PACKAGE } from '@daoyuan/domain/opening/contracts';
 import {
@@ -58,7 +59,6 @@ import {
   addRegistryRelationIssues,
   registryArtifactIdentitySchemaV1,
   registryPackageAvailabilitySchemaV1,
-  parseRegistryImageLocatorPathname,
   parseRegistryReleaseLocatorPathnameV1,
   registryPublisherSummarySchemaV1,
   registryPublisherSummarySchemaV2,
@@ -257,14 +257,14 @@ function addAvailablePackageIssues(
     if ('thumbnail' in release && release.thumbnail !== null) {
       // Each version's schema fixes the pathname layout it admits; a
       // package-shared pathname names no release version.
-      const thumbnailLocator = parseRegistryImageLocatorPathname(
+      const thumbnailLocator = readWorkshopDymodReleaseAssetIdentity(
         release.thumbnail.pathname,
       );
       if (
         !thumbnailLocator
         || (thumbnailLocator.version !== null && thumbnailLocator.version !== release.version)
         || thumbnailLocator.packageRecordId !== documentLocator?.packageRecordId
-        || thumbnailLocator.assetSha256 !== release.thumbnail.sha256
+        || thumbnailLocator.sha256 !== release.thumbnail.sha256
       ) {
         context.addIssue({
           code: 'custom',
@@ -325,13 +325,13 @@ export const registryPackageSchemaV1 = z.union([
   registryWithdrawnPackageSchemaV1,
 ]);
 
+const registryReleaseCountsSchemaV2 = registryReleasePresentationShapeV1.counts.extend({
+  dependencies: z.number().int().nonnegative().safe(),
+  openingPresets: z.number().int().nonnegative().max(OPENING_PRESETS_PER_PACKAGE).safe(),
+});
 export const registryAvailablePackageReleaseSchemaV2 = z.union([
-  registryAvailableReleaseSchemaV1.safeExtend({ counts: registryReleasePresentationShapeV1.counts.extend({
-    dependencies: z.number().int().nonnegative().safe(), openingPresets: z.number().int().nonnegative().max(OPENING_PRESETS_PER_PACKAGE).safe(),
-  }) }),
-  registryYankedReleaseSchemaV1.safeExtend({ counts: registryReleasePresentationShapeV1.counts.extend({
-    dependencies: z.number().int().nonnegative().safe(), openingPresets: z.number().int().nonnegative().max(OPENING_PRESETS_PER_PACKAGE).safe(),
-  }) }),
+  registryAvailableReleaseSchemaV1.safeExtend({ counts: registryReleaseCountsSchemaV2 }),
+  registryYankedReleaseSchemaV1.safeExtend({ counts: registryReleaseCountsSchemaV2 }),
 ]);
 const availablePackageShapeV2 = { ...availablePackageShapeV1, releases: z.array(registryAvailablePackageReleaseSchemaV2).min(1).max(REGISTRY_INDEX_MAX_RELEASES_PER_PACKAGE) };
 export const registryAvailablePackageSchemaV3 = z.union([
@@ -381,12 +381,12 @@ export type RegistryPackageV3 = z.infer<typeof registryPackageSchemaV3>;
  * Current release counts: one `<kind>Entries` count per current kind, and the
  * counts of kinds of a later entry-content version this reader does not know.
  */
-const registryReleaseCountsSchemaV5 = registryAvailablePackageReleaseSchemaV2.options[0].shape.counts.extend(
+const registryReleaseCountsSchemaV5 = registryReleaseCountsSchemaV2.extend(
   Object.fromEntries(workshopEntryKindsAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION)
     .map((kind) => [`${kind}Entries`, registryCountSchema])) as Record<`${CurrentEntryKind}Entries`, typeof registryCountSchema>,
 ).catchall(registryCountSchema).superRefine((counts, context) => {
   for (const key of Object.keys(counts)) {
-    if (!(key in registryAvailablePackageReleaseSchemaV2.options[0].shape.counts.shape) && !registryEntryCountKeyPattern.test(key)) {
+    if (!(key in registryReleaseCountsSchemaV2.shape) && !registryEntryCountKeyPattern.test(key)) {
       context.addIssue({ code: 'custom', path: [key], message: 'Release counts must name an entry kind' });
     }
   }
@@ -474,6 +474,8 @@ export function normalizeRegistryReleaseV2<Release extends Readonly<{ counts: Re
   return { ...release, contentVersion: 1, counts: { ...release.counts, ...currentEntryCounts(release.counts) } };
 }
 
+export function normalizeRegistryPackageV3(pkg: RegistryAvailablePackageV3): RegistryAvailablePackageV6;
+export function normalizeRegistryPackageV3(pkg: RegistryPackageV3): RegistryPackageV6;
 export function normalizeRegistryPackageV3(pkg: RegistryPackageV3): RegistryPackageV6 {
   return pkg.availability === 'withdrawn' ? pkg : {
     ...pkg,
@@ -486,8 +488,15 @@ export const registryIndexWireSchemaV2 = createRegistryLosslessCanonicalWireSche
 export type RegistryAvailablePackageReleaseV2 = z.infer<typeof registryAvailablePackageReleaseSchemaV2>;
 export type RegistryAvailablePackageV2 = z.infer<typeof registryAvailablePackageSchemaV2>;
 type RegistryPackageV2 = z.infer<typeof registryPackageSchemaV2>;
+
+export function normalizeRegistryReleaseV1(release: RegistryAvailablePackageReleaseV1): RegistryAvailablePackageReleaseV2 {
+  return { ...release, counts: { ...release.counts, openingPresets: 0 } };
+}
+
+export function normalizeRegistryPackageV1(pkg: RegistryAvailablePackageV1): RegistryAvailablePackageV2;
+export function normalizeRegistryPackageV1(pkg: RegistryPackageV1): RegistryPackageV2;
 export function normalizeRegistryPackageV1(pkg: RegistryPackageV1): RegistryPackageV2 {
-  return pkg.availability === 'withdrawn' ? pkg : { ...pkg, releases: pkg.releases.map(release => ({ ...release, counts: {...release.counts, openingPresets: 0} })) };
+  return pkg.availability === 'withdrawn' ? pkg : { ...pkg, releases: pkg.releases.map(normalizeRegistryReleaseV1) };
 }
 
 const registryIndexObjectSchemaV1 = z.strictObject({
@@ -992,7 +1001,7 @@ function compactRegistryIndexWire<const SchemaVersion extends 4 | 5 | 6 | typeof
               height: release.thumbnail.height,
               blurDataURL: release.thumbnail.blurDataURL,
               ...(schemaVersion >= 6
-                && parseRegistryImageLocatorPathname(release.thumbnail.pathname)?.version === null
+                && readWorkshopDymodReleaseAssetIdentity(release.thumbnail.pathname)?.version === null
                 ? { pathnameVersion: 2 as const }
                 : {}),
             } } : {}),
@@ -1176,7 +1185,7 @@ export function decodeRegistryAvailablePackage(
   const v3 = registryAvailablePackageSchemaV3.safeParse(input);
   return normalizeRegistryPackageV3(v3.success
     ? v3.data
-    : normalizeRegistryPackageV1(registryAvailablePackageSchemaV1.parse(input)) as RegistryAvailablePackageV2) as RegistryAvailablePackageV6;
+    : normalizeRegistryPackageV1(registryAvailablePackageSchemaV1.parse(input)));
 }
 
 const indexVersionProbe = z.object({
@@ -1281,7 +1290,7 @@ function decodeRegistryIndex(input: unknown, canonicalBytesVerified: boolean): D
     current: {
       ...historical,
       schemaVersion: RegistryIndexSchemaVersion,
-      packages: historical.packages.map((pkg) => normalizeRegistryPackageV3(pkg as RegistryPackageV3)),
+      packages: historical.packages.map(normalizeRegistryPackageV3),
     },
   });
 }

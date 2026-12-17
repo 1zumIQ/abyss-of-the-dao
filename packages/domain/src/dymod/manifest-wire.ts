@@ -1,14 +1,20 @@
-import { workshopDymodEntrySchema, workshopDymodManifestPayloadSourceSchemaV3, workshopDymodManifestPayloadSourceSchemaV4, workshopDymodManifestPayloadSchemaV2, workshopDymodManifestPayloadSchemaV3, workshopDymodManifestPayloadSchemaV4 } from '@daoyuan/domain/dymod/contracts';
+import {
+  workshopDymodEntrySchema,
+  workshopDymodManifestPayloadSourceSchemaV3,
+  workshopDymodManifestPayloadSchemaV2,
+  workshopDymodManifestPayloadSchemaV3,
+} from '@daoyuan/domain/dymod/contracts';
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   lowerWorkshopEntryOrdering,
   normalizeWorkshopEntryOrdering,
-  workshopEntryContentSchemaAt,
+  type WorkshopEntryContent,
   WORKSHOP_ENTRY_CONTENT_VERSIONS,
   workshopEntryKindsAt,
   type WorkshopEntryContentVersion,
   type WorkshopEntryKindAt,
 } from '@daoyuan/domain/entry-content';
+import { isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
 import { workshopEntryPatchSchema, workshopEntryPatchTargetSchema } from '@daoyuan/domain/entry-patch';
 import { assertStrictJson } from '@daoyuan/schema/canonical-json';
 import type { DownlevelReadBack, DownlevelVersion } from '@daoyuan/schema/versioned-envelope';
@@ -86,8 +92,6 @@ export const dymodManifestPayloadSchemaV2 = withDymodCryptographicJsonPreconditi
 export const dymodManifestPayloadSourceSchemaV2 = withDymodCryptographicJsonPrecondition(z.strictObject(workshopDymodManifestPayloadSchemaV2.shape).omit({ files: true }));
 export const dymodManifestPayloadSchemaV3 = withDymodCryptographicJsonPrecondition(workshopDymodManifestPayloadSchemaV3);
 export const dymodManifestPayloadSourceSchemaV3 = withDymodCryptographicJsonPrecondition(workshopDymodManifestPayloadSourceSchemaV3);
-export const dymodManifestPayloadSchemaV4 = withDymodCryptographicJsonPrecondition(workshopDymodManifestPayloadSchemaV4);
-export const dymodManifestPayloadSourceSchemaV4 = withDymodCryptographicJsonPrecondition(workshopDymodManifestPayloadSourceSchemaV4);
 
 export const dymodManifestPayloadSchemaV1 = withDymodCryptographicJsonPrecondition(
   manifestPayloadSchemaV1,
@@ -98,9 +102,7 @@ export const dymodManifestPayloadSourceSchemaV1 = withDymodCryptographicJsonPrec
 );
 
 type CurrentEntryKind = WorkshopEntryKindAt<typeof CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION>;
-export type DymodEntryDocumentV1 = z.output<ReturnType<
-  typeof workshopEntryContentSchemaAt<typeof CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, 'published', CurrentEntryKind>
->>;
+export type DymodEntryDocumentV1 = WorkshopEntryContent<CurrentEntryKind>;
 
 const entryDocumentSchemas = new Map(WORKSHOP_ENTRY_CONTENT_VERSIONS.map((version) => [
   version,
@@ -136,7 +138,23 @@ export type DymodEntryDocumentsV1 = Readonly<Record<string, DymodEntryDocumentV1
 
 export type DymodManifestPayloadSourceV2 = z.infer<typeof dymodManifestPayloadSourceSchemaV2>;
 export type DymodManifestPayloadSourceV3 = z.infer<typeof dymodManifestPayloadSourceSchemaV3>;
-export type DymodManifestPayloadSourceV4 = z.infer<typeof dymodManifestPayloadSourceSchemaV4>;
+
+export function dymodManifestContentVersion(
+  payload: DymodManifestWire['payload'] | DymodManifestPayloadSourceV2 | DymodManifestPayloadSourceV3,
+): WorkshopEntryContentVersion {
+  return 'contentVersion' in payload ? payload.contentVersion : 1;
+}
+
+/** Only the signed index selects the decoder of a file. Replacements carry a patch in every kind. */
+export function dymodEntriesByPath(payload: DymodManifestWire['payload']) {
+  const version = dymodManifestContentVersion(payload);
+  return new Map(Object.entries(payload.entries).map(([entryId, entry]) => {
+    const schema: z.ZodType<DymodEntryDocumentV1 | DymodReplacementDocument> = isWorkshopReplacementEntry(entry)
+      ? dymodReplacementDocumentSchema
+      : dymodEntryDocumentSchema(entry.type, version);
+    return [entry.path, { entryId, entry, schema }] as const;
+  }));
+}
 
 /**
  * The Manifest payload a source reads as: the signed entry-content tag (v1/v2
@@ -148,7 +166,7 @@ export function readDymodManifestPayloadSource(
 ) {
   return {
     ...source,
-    contentVersion: 'contentVersion' in source ? source.contentVersion : 1,
+    contentVersion: dymodManifestContentVersion(source),
     ordering: normalizeWorkshopEntryOrdering(source.ordering),
   };
 }
@@ -179,7 +197,7 @@ export const dymodManifestPayloadSourceDownlevelV2: DownlevelVersion<DymodManife
  */
 function lowerImagelessDymodManifestPayloadSource<Wire>(
   lower: (payload: DymodManifestPayloadSourceV3) => Wire,
-): (payload: DymodManifestPayloadSourceV4) => Wire | undefined {
+): (payload: DymodManifestPayloadSourceV3) => Wire | undefined {
   return (payload) => (payload.blobs.length === 0 ? lower(payload) : undefined);
 }
 
@@ -188,7 +206,7 @@ function lowerImagelessDymodManifestPayloadSource<Wire>(
  * v3 otherwise, each only for a payload that publishes no image.
  */
 export const dymodManifestPayloadSourceDownlevelFromV4: readonly DownlevelVersion<
-  DymodManifestPayloadSourceV4,
+  DymodManifestPayloadSourceV3,
   2 | 3,
   DymodManifestPayloadSourceV2 | DymodManifestPayloadSourceV3
 >[] = [

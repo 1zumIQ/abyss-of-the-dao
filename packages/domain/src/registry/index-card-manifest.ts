@@ -1,7 +1,7 @@
 import { workshopEntryContentVersionSchema } from '@daoyuan/domain/entry-content';
 import { workshopTavernRegexSchemaV1 } from '@daoyuan/domain/tavern';
 import {
-  DAOYUAN_CORE_COMPONENT_ID,
+  DAOYUAN_CORE_ID,
   builtinEntryIdSchema,
   cardComponentSchemaV1,
   cardSourceDescriptorSchemaV1,
@@ -221,7 +221,7 @@ export function expandRegistryCardManifest(
     source: { ...manifest.source, aliases: manifest.source.aliases ?? [] },
     components: manifest.components.map((component) => ({
       ...component,
-      required: component.id === DAOYUAN_CORE_COMPONENT_ID,
+      required: component.id === DAOYUAN_CORE_ID,
       memberEntryIds: component.memberEntryIds ?? [],
       dependencies: component.dependencies ?? {},
       conflicts: component.conflicts ?? {},

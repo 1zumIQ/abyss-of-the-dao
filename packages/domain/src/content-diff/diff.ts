@@ -1,3 +1,4 @@
+import { JSON_POINTER_PATTERN } from '@daoyuan/schema/json-pointer';
 import { z } from 'zod';
 
 import {
@@ -15,7 +16,7 @@ import {
   workshopEntryKindSchemaAt,
 } from '@daoyuan/domain/entry-content';
 
-const jsonPointerSchema = z.string().regex(/^(?:\/(?:[^~/]|~0|~1)*)*$/u);
+const jsonPointerSchema = z.string().regex(JSON_POINTER_PATTERN);
 
 export const reviewJsonValueChangeSchemaV1 = z.discriminatedUnion('kind', [
   z.strictObject({

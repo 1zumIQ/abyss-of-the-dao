@@ -11,9 +11,7 @@ import {
   scriptCodeRule as authoringScriptCodeRule,
   type AuthoringEntryFinding,
 } from '@daoyuan/rules/entry';
-import {
-  jsonPointerFromPath,
-} from '@daoyuan/rules/findings/locators';
+import { formatJsonPointer } from '@daoyuan/schema/json-pointer';
 import { entryLocator, ruleFinding } from '../findings';
 import { analyzeSubmissionReplacements, type WorkshopValidationRuleInput } from '../replacements';
 
@@ -39,7 +37,7 @@ const entryFindingScope = {
   mapFinding: (finding: AuthoringEntryFinding, entryId: string) => ruleFinding(
     finding.code,
     finding.message,
-    entryLocator(entryId, jsonPointerFromPath(finding.path)),
+    entryLocator(entryId, formatJsonPointer(finding.path)),
     finding.textRange === undefined ? {} : { textRange: finding.textRange },
   ),
 };

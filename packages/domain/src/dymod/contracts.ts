@@ -1,13 +1,7 @@
-import semver from 'semver';
+import { classifyWorkshopSemverRange } from '@daoyuan/domain/mod-content/semver-policy';
 import { canonicalBase64UrlBytesSchema } from '@daoyuan/schema/base64';
 import { z } from 'zod';
-import {
-  WORKSHOP_DLC_PACKAGE_NAME_PATTERN,
-  WORKSHOP_MOD_PACKAGE_NAME_PATTERN,
-  WORKSHOP_PUBLISHER_ID_PATTERN,
-  WORKSHOP_RELEASE_ENTRY_ID_SOURCE,
-  workshopPackageTypeOf,
-} from '@daoyuan/content/workshop-identity';
+import { WORKSHOP_RELEASE_ENTRY_ID_SOURCE } from '@daoyuan/content/workshop-identity';
 import { openingPresetContentMapSchema } from '@daoyuan/domain/opening/contracts';
 import {
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
@@ -17,12 +11,10 @@ import {
 import { workshopPackageTagsSchema } from './package-tags';
 import { workshopTavernArtifactIdentitySchemaV1 } from '@daoyuan/domain/tavern';
 import {
-  parseWorkshopDymodReleaseAssetPathname,
-  workshopDymodReleaseAssetPathnameSchema,
+  readWorkshopDymodReleaseAssetIdentity,
   workshopDymodReleaseAssetPathnameSchemaV1,
   workshopDymodReleaseAssetPathnameSchemaV2,
 } from '@daoyuan/content/workshop-identity/release-object-pathname';
-import { workshopDymodDisplayLabelSchemaV1 } from './text-contracts';
 import {
   refineNormalizedImageBlobId,
   workshopImageBlurDataUrlSchema,
@@ -35,10 +27,13 @@ import {
   assetPathSchemaV1,
   blobIdSchema,
   sha256Schema,
+  displayLabelSchema,
   packageIdSchemaV1,
+  packageIdentitySchemaV1,
+  packageSummarySchema,
+  stylePathSchemaV1,
   entryIdSchema,
 } from '@daoyuan/domain/mod-content/primitives';
-import { workshopNormalizedLabelSchema as labelSchema } from './content-text';
 import { normalizedTextSchema } from '@daoyuan/schema/text';
 import {
   byWorkshopEntryContentVersion,
@@ -61,12 +56,8 @@ import {
 import {
   workshopEntryArchiveDirectory,
   workshopEntryDefaultEnabled,
-  type WorkshopEntryDefaultSource,
+  type WorkshopEntryFactSource,
 } from '@daoyuan/domain/entry-content/facts';
-import {
-  workshopDymodPackageDisplayNameSchemaV1,
-  workshopDymodVersionSchemaV1,
-} from './identity-contracts';
 
 // Frozen `.dymod` bodies are the entry-content schemas of the version that
 // introduced each kind; entries of every readable version use these kinds.
@@ -75,7 +66,6 @@ const workshopDymodScriptEntrySchemaV1 = workshopEntryContentSchemaAt(2, 'releas
 const workshopDymodWorldbookEntrySchemaV1 = workshopEntryContentSchemaAt(1, 'released', 'worldbook').shape.worldbook;
 const publishedWorldbookEntitySchemaV1 = workshopEntryContentSchemaAt(1, 'published', 'worldbook');
 
-export { workshopDymodDisplayLabelSchemaV1 } from './text-contracts';
 export {
   workshopDymodRegexEntrySchemaV1,
   workshopDymodScriptEntrySchemaV1,
@@ -115,41 +105,12 @@ export const WORKSHOP_DYMOD_LIMITS = Object.freeze({
   releaseImageBytes: 1024 * 1024 * 1024,
 } as const);
 
-const displayLabelSchema = workshopDymodDisplayLabelSchemaV1;
-const packageSummarySchema = labelSchema.max(120);
 const keyIdSchema = z.string().regex(/^[a-z0-9][a-z0-9._-]{0,63}$/u);
-const signatureValueSchema = canonicalBase64UrlBytesSchema(64);
-const comparatorOperatorPrefix = /^[<>=~^]+/u;
-const semverRangeSchema = z.string().min(1).refine((value) => (
-  semver.validRange(value) !== null
-  && !value.split(/\s+|\|\|/u).some((token) => {
-    const parsed = semver.parse(token.replace(comparatorOperatorPrefix, ''));
-    return parsed !== null && parsed.prerelease.length > 0;
-  })
-));
-const publisherIdSchema = z.string().regex(WORKSHOP_PUBLISHER_ID_PATTERN);
-
-const dlcPackageSchema = z.strictObject({
-  type: z.literal('dlc'),
-  id: packageIdSchemaV1.refine(
-    (value) => workshopPackageTypeOf(value) === 'dlc',
-  ),
-  name: z.string().regex(WORKSHOP_DLC_PACKAGE_NAME_PATTERN),
-  version: workshopDymodVersionSchemaV1,
-  displayName: workshopDymodPackageDisplayNameSchemaV1,
-});
-const modPackageSchema = z.strictObject({
-  type: z.literal('mod'),
-  id: packageIdSchemaV1.refine(
-    (value) => workshopPackageTypeOf(value) === 'mod',
-  ),
-  name: z.string().regex(WORKSHOP_MOD_PACKAGE_NAME_PATTERN),
-  version: workshopDymodVersionSchemaV1,
-  displayName: workshopDymodPackageDisplayNameSchemaV1,
-  publisherId: publisherIdSchema,
-});
-export const workshopDymodPackageIdentitySchemaV1 =
-  z.discriminatedUnion('type', [dlcPackageSchema, modPackageSchema]);
+const signatureValueSchema = canonicalBase64UrlBytesSchema(
+  64,
+  'Expected a canonical unpadded Base64URL Ed25519 signature',
+);
+const semverRangeSchema = z.string().min(1).refine((value) => classifyWorkshopSemverRange(value) === 'stable');
 const cardComponentIdSchema = normalizedTextSchema.regex(
   /^daoyuan\.[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)*$/u,
 );
@@ -162,10 +123,6 @@ const relationMapSchema = z.record(relationTargetIdSchema, semverRangeSchema);
 /** The published entity body that entry content owns. */
 export const workshopDymodWorldbookEntitySchemaV1 = publishedWorldbookEntitySchemaV1;
 
-/** @alias Character entries share the worldbook entity shape. */
-export const workshopDymodCharacterEntrySchemaV1 =
-  workshopDymodWorldbookEntitySchemaV1;
-
 /** Archive path of one entry document, under its kind's signed archive directory. */
 function entryPathSchema(kind: WorkshopEntryKind) {
   return z.string().regex(new RegExp(
@@ -175,22 +132,17 @@ function entryPathSchema(kind: WorkshopEntryKind) {
 }
 
 /** Entry document paths of shipped Manifest v1/v2 and PackageRelease v1-v3: entry-content 1. */
-export const workshopDymodEntryDocumentPathSchemaV1 = z.union(workshopEntryKindsAt(1).map(entryPathSchema));
+export const workshopDymodEntryDocumentPathSchemaV1 = workshopDymodEntryDocumentPathSchemaAt(1);
 /** Entry document paths of one entry-content version, for Manifest v3 and PackageRelease v4. */
 export function workshopDymodEntryDocumentPathSchemaAt(version: WorkshopEntryContentVersion) {
   return z.union(workshopEntryKindsAt(version).map(entryPathSchema));
 }
 
 const readmePathSchema = z.literal('README.md');
-const stylePathSchema = z.string().regex(/^assets\/[a-z][a-z0-9_-]*\.css$/u);
-/** Shipped Manifest v1/v2 archive paths; scripts first appear in Manifest v3. */
-const archivePathSchema = z.union([
-  ...workshopEntryKindsAt(1).map(entryPathSchema),
-  readmePathSchema,
-  stylePathSchema,
-]);
+const archivePathSchema = archivePathSchemaAt(1);
+
 function archivePathSchemaAt(version: WorkshopEntryContentVersion) {
-  return z.union([...workshopEntryKindsAt(version).map(entryPathSchema), readmePathSchema, stylePathSchema]);
+  return z.union([...workshopEntryKindsAt(version).map(entryPathSchema), readmePathSchema, stylePathSchemaV1]);
 }
 const manifestEntryMember = (kind: WorkshopEntryKind) => ({
   path: entryPathSchema(kind),
@@ -230,18 +182,15 @@ const manifestBlobSchema = z.strictObject({
 });
 
 export const workshopDymodManifestPayloadSchemaV1 = z.strictObject({
-  package: workshopDymodPackageIdentitySchemaV1,
+  package: packageIdentitySchemaV1,
   dependencies: relationMapSchema
     .refine((value) => Object.keys(value).length > 0),
   conflicts: relationMapSchema,
   entries: z.record(entryIdSchema, workshopDymodManifestEntrySchemaV1)
     .refine((value) => Object.keys(value).length > 0),
   ordering: z.strictObject({
-    worldbookOrder: z.array(entryIdSchema),
-    regexOrder: z.array(entryIdSchema),
-    styleOrder: z.array(z.string().regex(
-      /^assets\/[a-z][a-z0-9_-]*\.css$/u,
-    )),
+    ...workshopEntryOrderingShapeAt(1),
+    styleOrder: z.array(stylePathSchemaV1),
   }),
   files: z.array(manifestFileSchema),
   assets: z.record(assetIdSchema, manifestAssetSchema)
@@ -293,34 +242,17 @@ export const workshopDymodProtectedSignatureSchemaV1 = z.strictObject({
   payload: workshopDymodManifestPayloadSchemaV1,
 });
 
-const releaseWorldbookEntrySchema = z.strictObject({
-  type: z.literal('worldbook'),
-  defaultEnabled: z.boolean(),
-  content: workshopDymodWorldbookEntitySchemaV1,
-});
-const releaseCharacterEntrySchema = z.strictObject({
-  type: z.literal('character'),
-  defaultEnabled: z.boolean(),
-  content: workshopDymodCharacterEntrySchemaV1,
-});
-const releaseRegexEntrySchema = z.strictObject({
-  type: z.literal('regex'),
-  defaultEnabled: z.boolean(),
-  content: workshopDymodRegexEntrySchemaV1,
-});
-
 /**
  * The release-level default always restates the native switch in the signed
  * body. A replacement has neither: a patch that changes its target's switch
  * changes that target's effective default.
  */
 function refineReleaseEntryDefault(
-  entry: (WorkshopEntryDefaultSource & Readonly<{ defaultEnabled: boolean }>) | Readonly<{ operation: 'replace' }>,
+  entry: (WorkshopEntryFactSource & Readonly<{ defaultEnabled: boolean }>) | Readonly<{ operation: 'replace' }>,
   context: z.RefinementCtx,
 ): void {
-  if ('operation' in entry && entry.operation === 'replace') return;
-  const addition = entry as WorkshopEntryDefaultSource & Readonly<{ defaultEnabled: boolean }>;
-  if (addition.defaultEnabled !== workshopEntryDefaultEnabled(addition)) {
+  if (!('defaultEnabled' in entry)) return;
+  if (entry.defaultEnabled !== workshopEntryDefaultEnabled(entry)) {
     context.addIssue({
       code: 'custom',
       path: ['defaultEnabled'],
@@ -333,11 +265,7 @@ function refineReleaseEntryDefault(
  * Shipped ReleaseDocument v1/v2 entry union; it never contains scripts. The
  * Registry reads ReleaseDocuments with these same entry unions.
  */
-export const workshopReleaseDocumentEntrySchemaV1 = z.discriminatedUnion('type', [
-  releaseWorldbookEntrySchema,
-  releaseCharacterEntrySchema,
-  releaseRegexEntrySchema,
-]).superRefine(refineReleaseEntryDefault);
+export const workshopReleaseDocumentEntrySchemaV1 = workshopReleaseDocumentEntrySchemaAt(1);
 
 /**
  * ReleaseDocument v3 entries of one entry-content version: published bodies
@@ -348,8 +276,8 @@ export function workshopReleaseDocumentEntrySchemaAt<V extends WorkshopEntryCont
     .superRefine(refineReleaseEntryDefault as (entry: unknown, context: z.RefinementCtx) => void);
 }
 
-const releaseAssetShapeV1 = {
-  label: labelSchema.max(256),
+export const workshopReleaseAssetShapeV1 = {
+  label: displayLabelSchema,
   path: assetPathSchemaV1,
   pathname: workshopDymodReleaseAssetPathnameSchemaV1,
   normalizerVersion: workshopDymodImageNormalizerVersionSchemaV1,
@@ -362,24 +290,12 @@ const releaseAssetShapeV1 = {
   height: workshopNormalizedImageEdgeSchema,
 } as const;
 
-/**
- * What a published image pathname names, or null when it is not one. The
- * pathname field reports a wrong layout itself, and refinements still run
- * after that issue, so they must never throw on such a value: a persisted
- * document is a union tried version by version.
- */
-function releaseAssetPathnameIdentity(pathname: string) {
-  return workshopDymodReleaseAssetPathnameSchema.safeParse(pathname).success
-    ? parseWorkshopDymodReleaseAssetPathname(pathname)
-    : null;
-}
-
 function refineReleaseAsset(
   asset: Readonly<{ blobId: string; sha256: string; pathname: string }>,
   context: z.RefinementCtx,
 ): void {
   refineNormalizedImageBlobId(asset, context);
-  const identity = releaseAssetPathnameIdentity(asset.pathname);
+  const identity = readWorkshopDymodReleaseAssetIdentity(asset.pathname);
   if (identity !== null && identity.sha256 !== asset.sha256) {
     context.addIssue({
       code: 'custom',
@@ -390,17 +306,17 @@ function refineReleaseAsset(
 }
 
 /** ReleaseDocument v1–v3 name each image by its release (V1 pathname). */
-const releaseAssetSchema = z.strictObject(releaseAssetShapeV1).superRefine(refineReleaseAsset);
+const releaseAssetSchema = z.strictObject(workshopReleaseAssetShapeV1).superRefine(refineReleaseAsset);
 
 /** ReleaseDocument v4 names each image by its package-shared V2 pathname. */
 const releaseAssetSchemaV4 = z.strictObject({
-  ...releaseAssetShapeV1,
+  ...workshopReleaseAssetShapeV1,
   pathname: workshopDymodReleaseAssetPathnameSchemaV2,
 }).superRefine(refineReleaseAsset);
 
-const workshopReleaseDocumentBaseSchemaV1 = z.strictObject({
-  schemaVersion: z.literal(1),
-  package: workshopDymodPackageIdentitySchemaV1,
+/** Registry and archive readers share the fields but enforce their own relation and image limits. */
+export const workshopReleaseDocumentFieldsV1 = {
+  package: packageIdentitySchemaV1,
   summary: packageSummarySchema,
   tags: workshopPackageTagsSchema,
   artifact: workshopTavernArtifactIdentitySchemaV1,
@@ -409,25 +325,21 @@ const workshopReleaseDocumentBaseSchemaV1 = z.strictObject({
   entries: z.record(entryIdSchema, workshopReleaseDocumentEntrySchemaV1)
     .refine((entries) => Object.keys(entries).length > 0)
     .refine((entries) => Object.keys(entries).length <= RELEASE_DOCUMENT_MAX_ENTRIES),
-  ordering: z.strictObject({
-    worldbookOrder: z.array(entryIdSchema),
-    regexOrder: z.array(entryIdSchema),
-    styleOrder: z.array(z.string().regex(
-      /^assets\/[a-z][a-z0-9_-]*\.css$/u,
-    )),
-  }),
+  ordering: workshopDymodManifestPayloadSchemaV1.shape.ordering,
   readme: normalizedTextSchema.nullable(),
-  styles: z.record(
-    z.string().regex(/^assets\/[a-z][a-z0-9_-]*\.css$/u),
-    normalizedTextSchema,
-  ),
+  styles: z.record(stylePathSchemaV1, normalizedTextSchema),
+} as const;
+
+const workshopReleaseDocumentBaseSchemaV1 = z.strictObject({
+  schemaVersion: z.literal(1),
+  ...workshopReleaseDocumentFieldsV1,
   assets: z.record(assetIdSchema, releaseAssetSchema)
     .refine(
       (assets) => Object.keys(assets).length <= WORKSHOP_DYMOD_LIMITS.imageCount,
     ),
 });
 
-type ReleaseDocumentRefinementInput = Omit<z.infer<typeof workshopReleaseDocumentBaseSchemaV1>, 'schemaVersion' | 'entries' | 'ordering'> & {
+export type ReleaseDocumentRefinementInput = Omit<z.infer<typeof workshopReleaseDocumentBaseSchemaV1>, 'schemaVersion' | 'entries' | 'ordering'> & {
   entries: Readonly<Record<string, Readonly<{
     type: WorkshopEntryKind;
     operation?: 'add' | 'replace';
@@ -436,6 +348,34 @@ type ReleaseDocumentRefinementInput = Omit<z.infer<typeof workshopReleaseDocumen
   openingPresets?: Record<string, unknown>;
   ordering: Readonly<{ styleOrder: readonly string[] } & Partial<Record<string, readonly string[]>>>;
 };
+
+/** Content ownership and physical order are identical in a Registry document and its archive. */
+export function addReleaseEntryIssues(
+  version: WorkshopEntryContentVersion,
+  document: ReleaseDocumentRefinementInput,
+  context: z.RefinementCtx,
+  message = 'Release ordering is not an exact permutation',
+): void {
+  addWorkshopReplacementOwnerIssues({
+    packageId: document.package.id,
+    dependencies: document.dependencies,
+    entries: document.entries,
+  }, context);
+  for (const [path, actual, expected] of [
+    ...Array.from(workshopEntryOrders(version, document.entries), ([key, { entryIds }]) =>
+      [key, document.ordering[key] ?? [], entryIds] as const),
+    ['styleOrder', document.ordering.styleOrder, Object.keys(document.styles)] as const,
+  ]) {
+    if (!isExactWorkshopOrder(actual, expected)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['ordering', path],
+        message,
+      });
+    }
+  }
+}
+
 /** Document invariants; entry orderings are those of the document's entry-content version. */
 const validateReleaseDocumentRefinementInput = (
   version: WorkshopEntryContentVersion,
@@ -453,7 +393,7 @@ const validateReleaseDocumentRefinementInput = (
   }
   validateManifestRelations(document, context);
   for (const [assetId, asset] of imageKeys === 'release' ? Object.entries(document.assets) : []) {
-    const pathname = releaseAssetPathnameIdentity(asset.pathname);
+    const pathname = readWorkshopDymodReleaseAssetIdentity(asset.pathname);
     if (pathname !== null && pathname.version !== document.package.version) {
       context.addIssue({
         code: 'custom',
@@ -462,24 +402,7 @@ const validateReleaseDocumentRefinementInput = (
       });
     }
   }
-  addWorkshopReplacementOwnerIssues({
-    packageId: document.package.id,
-    dependencies: document.dependencies,
-    entries: document.entries,
-  }, context);
-  for (const [path, actual, expected] of [
-    ...Array.from(workshopEntryOrders(version, document.entries), ([key, { entryIds }]) =>
-      [key, document.ordering[key] ?? [], entryIds] as const),
-    ['styleOrder', document.ordering.styleOrder, Object.keys(document.styles)] as const,
-  ]) {
-    if (!isExactWorkshopOrder(actual, expected)) {
-      context.addIssue({
-        code: 'custom',
-        path: ['ordering', path],
-        message: 'Release ordering is not an exact permutation',
-      });
-    }
-  }
+  addReleaseEntryIssues(version, document, context);
   const virtualPaths = Object.values(document.assets).map(({ path }) => path);
   const pathnames = Object.values(document.assets).map(({ pathname }) => pathname);
   if (
@@ -508,6 +431,14 @@ export const workshopDymodManifestPayloadSchemaV2 = z.strictObject({
 
 export const workshopDymodManifestSchemaV2 = z.strictObject({ schemaVersion: z.literal(2), payload: workshopDymodManifestPayloadSchemaV2, signature: workshopDymodManifestSchemaV1.shape.signature });
 
+export function workshopPackageOrderingSchemaAt(version: WorkshopEntryContentVersion) {
+  return z.strictObject({
+    ...workshopEntryOrderingShapeAt(version),
+    styleOrder: z.array(stylePathSchemaV1),
+    openingPresetOrder: z.array(entryIdSchema),
+  });
+}
+
 /**
  * Manifest v3 fields at one entry-content version: the signed tag, entry
  * index, archive documents and entry orderings all come from that version.
@@ -521,12 +452,7 @@ function manifestPayloadShapeAt<V extends WorkshopEntryContentVersion>(version: 
       workshopEntryReferenceUnion(version, manifestEntryMember, manifestReplacementMember),
     ),
     files: z.array(manifestFileSchema.extend({ path: archivePathSchemaAt(version) })),
-    // Typed over every version, so the refinements accept each member.
-    ordering: z.strictObject({
-      ...workshopEntryOrderingShapeAt<WorkshopEntryContentVersion>(version),
-      styleOrder: workshopDymodManifestPayloadSchemaV2.shape.ordering.shape.styleOrder,
-      openingPresetOrder: workshopDymodManifestPayloadSchemaV2.shape.ordering.shape.openingPresetOrder,
-    }),
+    ordering: workshopPackageOrderingSchemaAt(version),
   };
 }
 
@@ -549,20 +475,17 @@ export const workshopDymodManifestSchemaV3 = z.strictObject({ schemaVersion: z.l
  * images are: every Blob URL names a package-shared V2 pathname, where v1–v3
  * name a release-scoped V1 pathname. Archive closure enforces each.
  */
-export const workshopDymodManifestPayloadSchemaV4 = byWorkshopEntryContentVersion(manifestPayloadSchemaAt);
-/** The unsigned v4 payload a compiler emits, before archive files exist. */
-export const workshopDymodManifestPayloadSourceSchemaV4 = byWorkshopEntryContentVersion(manifestPayloadSourceSchemaAt);
-export const workshopDymodManifestSchemaV4 = z.strictObject({ schemaVersion: z.literal(4), payload: workshopDymodManifestPayloadSchemaV4, signature: workshopDymodManifestSchemaV1.shape.signature });
+export const workshopDymodManifestSchemaV4 = z.strictObject({ schemaVersion: z.literal(4), payload: workshopDymodManifestPayloadSchemaV3, signature: workshopDymodManifestSchemaV1.shape.signature });
 export const workshopDymodManifestWireSchema = z.discriminatedUnion('schemaVersion', [workshopDymodManifestSchemaV1, workshopDymodManifestSchemaV2, workshopDymodManifestSchemaV3, workshopDymodManifestSchemaV4]);
 export const workshopDymodProtectedSignatureSchemaV2 = z.strictObject({ ...workshopDymodProtectedSignatureSchemaV1.shape, schemaVersion: z.literal(2), payload: workshopDymodManifestPayloadSchemaV2 });
 export const workshopDymodProtectedSignatureSchemaV3 = z.strictObject({ ...workshopDymodProtectedSignatureSchemaV1.shape, schemaVersion: z.literal(3), payload: workshopDymodManifestPayloadSchemaV3 });
-export const workshopDymodProtectedSignatureSchemaV4 = z.strictObject({ ...workshopDymodProtectedSignatureSchemaV1.shape, schemaVersion: z.literal(4), payload: workshopDymodManifestPayloadSchemaV4 });
+export const workshopDymodProtectedSignatureSchemaV4 = z.strictObject({ ...workshopDymodProtectedSignatureSchemaV1.shape, schemaVersion: z.literal(4), payload: workshopDymodManifestPayloadSchemaV3 });
 export const workshopReleaseDocumentSchemaV2 = z.strictObject({
   ...workshopReleaseDocumentBaseSchemaV1.shape,
   schemaVersion: z.literal(2),
   entries: z.record(entryIdSchema, workshopReleaseDocumentEntrySchemaV1).refine((entries) => Object.keys(entries).length <= RELEASE_DOCUMENT_MAX_ENTRIES),
   openingPresets: openingPresetContentMapSchema,
-  ordering: workshopReleaseDocumentBaseSchemaV1.shape.ordering.extend({ openingPresetOrder: z.array(entryIdSchema) }),
+  ordering: workshopDymodManifestPayloadSchemaV2.shape.ordering,
 }).superRefine(validateReleaseDocumentRefinementInput(1)).superRefine(validateOpeningContent);
 
 /**
@@ -577,12 +500,7 @@ function workshopReleaseDocumentSchemaAt<V extends WorkshopEntryContentVersion, 
     contentVersion: z.literal(version),
     entries: z.record(entryIdSchema, workshopReleaseDocumentEntrySchemaAt(version))
       .refine((entries) => Object.keys(entries).length <= RELEASE_DOCUMENT_MAX_ENTRIES),
-    // Typed over every version, so the refinements accept each member.
-    ordering: z.strictObject({
-      ...workshopEntryOrderingShapeAt<WorkshopEntryContentVersion>(version),
-      styleOrder: workshopReleaseDocumentSchemaV2.shape.ordering.shape.styleOrder,
-      openingPresetOrder: workshopReleaseDocumentSchemaV2.shape.ordering.shape.openingPresetOrder,
-    }),
+    ordering: workshopPackageOrderingSchemaAt(version),
     assets: z.record(assetIdSchema, schemaVersion === 4 ? releaseAssetSchemaV4 : releaseAssetSchema)
       .refine(
         (assets) => Object.keys(assets).length <= WORKSHOP_DYMOD_LIMITS.imageCount,

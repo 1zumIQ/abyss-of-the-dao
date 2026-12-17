@@ -1,62 +1,42 @@
-import { OPENING_PRESETS_PER_PACKAGE, openingPresetContentSchema } from '@daoyuan/domain/opening/contracts';
+import { openingPresetContentMapSchema } from '@daoyuan/domain/opening/contracts';
 import {
+  addReleaseEntryIssues,
+  type ReleaseDocumentRefinementInput,
+  workshopPackageOrderingSchemaAt,
+  workshopReleaseAssetShapeV1,
+  workshopReleaseDocumentFieldsV1,
   normalizeWorkshopReleaseDocument,
   type WorkshopReleaseDocument,
   workshopReleaseDocumentEntrySchemaAt,
   workshopReleaseDocumentEntrySchemaV1,
-  workshopDymodImageNormalizerVersionSchemaV1,
 } from '@daoyuan/domain/dymod/contracts';
 import {
   createRegistryLosslessCanonicalWireSchema,
 } from '@daoyuan/domain/registry/authority';
 import { z } from 'zod';
 
+import { refineNormalizedImageBlobId } from '@daoyuan/domain/normalized-image';
+import { assetIdSchema, entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import {
-  refineNormalizedImageBlobId,
-  workshopImageBlurDataUrlSchema,
-  workshopNormalizedImageByteLengthSchema,
-  workshopNormalizedImageEdgeSchema,
-  workshopNormalizedImageMediaTypeSchema,
-} from '@daoyuan/domain/normalized-image';
-import {
-  assetIdSchema,
-  blobIdSchema,
-  entryIdSchema,
-  packageSummarySchema,
-  sha256Schema,
-  assetPathSchemaV1,
-} from '@daoyuan/domain/mod-content/primitives';
-import { normalizedTextSchema } from '@daoyuan/schema/text';
-import {
-  workshopPackageTagsSchema,
-} from '@daoyuan/domain/dymod/package-tags';
-import { packageIdentitySchemaV1 } from '@daoyuan/domain/mod-content/manifest';
-import {
-  addWorkshopReplacementOwnerIssues,
   byWorkshopEntryContentVersion,
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   lowerWorkshopEntryOperations,
   lowerWorkshopEntryOrdering,
-  workshopEntryOrders,
   isExactWorkshopOrder,
   workshopEntryKindsAt,
-  workshopEntryOrderingShapeAt,
   type WorkshopEntryContentVersion,
   type WorkshopEntryKind,
 } from '@daoyuan/domain/entry-content';
 import { lowerDownlevelExactly, type DownlevelVersion } from '@daoyuan/schema/versioned-envelope';
-import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
 
 import {
   ReleaseDocumentSchemaVersion,
   addRegistryRelationIssues,
-  registryArtifactIdentitySchemaV1,
   registryRelationMapSchemaV1,
-  parseRegistryImageLocatorPathname,
 } from './snapshot-common';
 import {
-  workshopDymodReleaseAssetPathnameSchemaV1,
   workshopDymodReleaseAssetPathnameSchemaV2,
+  readWorkshopDymodReleaseAssetIdentity,
 } from '@daoyuan/content/workshop-identity/release-object-pathname';
 import {
   RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
@@ -68,27 +48,15 @@ import {
   type RegistryCanonicalIdentity,
 } from './snapshot-codec';
 
-const releaseDocumentAssetBaseShape = {
-  label: normalizedTextSchema
-    .min(1)
-    .max(256)
-    .refine((value) => value === value.trim(), 'Asset label must be canonical'),
-  path: assetPathSchemaV1,
-  pathname: workshopDymodReleaseAssetPathnameSchemaV1,
-  blobId: blobIdSchema,
-  sha256: sha256Schema,
-  byteLength: workshopNormalizedImageByteLengthSchema,
-  mediaType: workshopNormalizedImageMediaTypeSchema,
-  width: workshopNormalizedImageEdgeSchema,
-  height: workshopNormalizedImageEdgeSchema,
-} as const;
+// Preserve the Registry field order when extending the historical asset shape.
+const { normalizerVersion, blurDataURL, ...releaseDocumentAssetBaseShape } = workshopReleaseAssetShapeV1;
 
 function addReleaseDocumentAssetIssues(
   asset: Readonly<{ blobId: string; sha256: string; pathname: string }>,
   context: z.RefinementCtx,
 ): void {
   refineNormalizedImageBlobId(asset, context);
-  if (parseRegistryImageLocatorPathname(asset.pathname)?.assetSha256 !== asset.sha256) {
+  if (readWorkshopDymodReleaseAssetIdentity(asset.pathname)?.sha256 !== asset.sha256) {
     context.addIssue({
       code: 'custom',
       path: ['pathname'],
@@ -98,10 +66,7 @@ function addReleaseDocumentAssetIssues(
 }
 
 const releaseDocumentObjectBaseShape = {
-  package: packageIdentitySchemaV1,
-  summary: packageSummarySchema,
-  tags: workshopPackageTagsSchema,
-  artifact: registryArtifactIdentitySchemaV1,
+  ...workshopReleaseDocumentFieldsV1,
   dependencies: registryRelationMapSchemaV1,
   conflicts: registryRelationMapSchemaV1,
   entries: z.record(entryIdSchema, workshopReleaseDocumentEntrySchemaV1)
@@ -113,56 +78,21 @@ const releaseDocumentObjectBaseShape = {
       (entries) => Object.keys(entries).length <= RELEASE_DOCUMENT_MAX_ENTRIES,
       `ReleaseDocument cannot contain more than ${RELEASE_DOCUMENT_MAX_ENTRIES} entries`,
     ),
-  ordering: z.strictObject({
-    worldbookOrder: z.array(entryIdSchema),
-    regexOrder: z.array(entryIdSchema),
-    styleOrder: z.array(draftStylePathSchemaV1),
-  }),
-  readme: normalizedTextSchema.nullable(),
-  styles: z.record(draftStylePathSchemaV1, normalizedTextSchema),
 } as const;
 
 function addReleaseDocumentIssues(
   version: WorkshopEntryContentVersion,
-  document: Readonly<{
-    package: z.infer<typeof packageIdentitySchemaV1>;
-    dependencies: Readonly<Record<string, string>>;
-    conflicts: Readonly<Record<string, string>>;
-    entries: Readonly<Record<string, Readonly<{
-      type: WorkshopEntryKind;
-      operation?: 'add' | 'replace';
-      target?: Readonly<{ packageId: string; entryId: string }>;
-    }>>>;
-    ordering: Readonly<{ styleOrder: readonly string[] } & Partial<Record<string, readonly string[]>>>;
-    styles: Readonly<Record<string, string>>;
-    assets: Readonly<Record<string, Readonly<{
-      path: string;
-      pathname: string;
-    }>>>;
-  }>,
+  document: ReleaseDocumentRefinementInput,
   context: z.RefinementCtx,
   current = false,
 ): void {
-  addWorkshopReplacementOwnerIssues({
-    packageId: document.package.id,
-    dependencies: document.dependencies,
-    entries: document.entries,
-  }, context);
   addRegistryRelationIssues({
     packageId: document.package.id,
     dependencies: document.dependencies,
     conflicts: document.conflicts,
   }, context, [], !current || Object.keys(document.entries).length > 0);
 
-  for (const [key, { entryIds }] of workshopEntryOrders(version, document.entries)) {
-    addExactPermutationIssues(document.ordering[key] ?? [], entryIds, ['ordering', key], context);
-  }
-  addExactPermutationIssues(
-    document.ordering.styleOrder,
-    Object.keys(document.styles),
-    ['ordering', 'styleOrder'],
-    context,
-  );
+  addReleaseEntryIssues(version, document, context, 'ReleaseDocument ordering must be an exact permutation');
 
   const assetPathnames = new Set<string>();
   const assetVirtualPaths = new Set<string>();
@@ -204,16 +134,16 @@ function addExactPermutationIssues(
 /** ReleaseDocument v1–v3 name each image by its release (V1 pathname). */
 const releaseDocumentAssetSchemaV1 = z.strictObject({
   ...releaseDocumentAssetBaseShape,
-  normalizerVersion: workshopDymodImageNormalizerVersionSchemaV1,
-  blurDataURL: workshopImageBlurDataUrlSchema,
+  normalizerVersion,
+  blurDataURL,
 }).superRefine(addReleaseDocumentAssetIssues);
 
 /** ReleaseDocument v4 names each image by its package-shared V2 pathname. */
 const releaseDocumentAssetSchemaV4 = z.strictObject({
   ...releaseDocumentAssetBaseShape,
   pathname: workshopDymodReleaseAssetPathnameSchemaV2,
-  normalizerVersion: workshopDymodImageNormalizerVersionSchemaV1,
-  blurDataURL: workshopImageBlurDataUrlSchema,
+  normalizerVersion,
+  blurDataURL,
 }).superRefine(addReleaseDocumentAssetIssues);
 
 const releaseDocumentObjectSchemaV1 = z.strictObject({
@@ -234,7 +164,7 @@ const releaseDocumentObjectSchemaV2 = z.strictObject({
   ...releaseDocumentObjectBaseShape,
   schemaVersion: z.literal(2),
   entries: z.record(entryIdSchema, workshopReleaseDocumentEntrySchemaV1).refine(entries => Object.keys(entries).length <= RELEASE_DOCUMENT_MAX_ENTRIES),
-  openingPresets: z.record(entryIdSchema, openingPresetContentSchema).refine(presets => Object.keys(presets).length <= OPENING_PRESETS_PER_PACKAGE, 'Too many opening presets in one release'),
+  openingPresets: openingPresetContentMapSchema,
   ordering: releaseDocumentObjectBaseShape.ordering.extend({ openingPresetOrder: z.array(entryIdSchema) }),
   assets: z.record(assetIdSchema, releaseDocumentAssetSchemaV1),
 }).superRefine((document, context) => {
@@ -271,13 +201,8 @@ function releaseDocumentObjectSchemaAt<V extends WorkshopEntryContentVersion, S 
     contentVersion: z.literal(version),
     entries: z.record(entryIdSchema, workshopReleaseDocumentEntrySchemaAt(version))
       .refine(entries => Object.keys(entries).length <= RELEASE_DOCUMENT_MAX_ENTRIES),
-    openingPresets: z.record(entryIdSchema, openingPresetContentSchema).refine(presets => Object.keys(presets).length <= OPENING_PRESETS_PER_PACKAGE, 'Too many opening presets in one release'),
-    // Typed over every version, so the refinements accept each member.
-    ordering: z.strictObject({
-      ...workshopEntryOrderingShapeAt<WorkshopEntryContentVersion>(version),
-      styleOrder: z.array(draftStylePathSchemaV1),
-      openingPresetOrder: z.array(entryIdSchema),
-    }),
+    openingPresets: openingPresetContentMapSchema,
+    ordering: workshopPackageOrderingSchemaAt(version),
     assets: z.record(assetIdSchema, schemaVersion === 4 ? releaseDocumentAssetSchemaV4 : releaseDocumentAssetSchemaV1),
   }).superRefine((document, context) => {
     addReleaseDocumentIssues(version, document, context, true);
@@ -297,7 +222,7 @@ export const releaseDocumentWireSchemaV4 = createRegistryLosslessCanonicalWireSc
 type ReleaseDocumentWireV2 = z.infer<typeof releaseDocumentWireSchemaV2>;
 type ReleaseDocumentWireV3 = z.infer<typeof releaseDocumentWireSchemaV3>;
 type ReleaseDocumentWireV4 = z.infer<typeof releaseDocumentWireSchemaV4>;
-export type ReleaseDocumentPersistedWire = ReleaseDocumentWireV1 | ReleaseDocumentWireV2 | ReleaseDocumentWireV3 | ReleaseDocumentWireV4;
+export type ReleaseDocumentPersistedWire = z.output<typeof releaseDocumentPersistedWireSchema>;
 
 export const releaseDocumentPersistedWireSchema = createRegistryLosslessCanonicalWireSchema(
   z.discriminatedUnion('schemaVersion', [
@@ -308,9 +233,7 @@ export const releaseDocumentPersistedWireSchema = createRegistryLosslessCanonica
 
 /** Entries representable by the shipped v1/v2 contracts; they never include scripts. */
 export type ReleaseDocumentEntryV1 = z.infer<typeof workshopReleaseDocumentEntrySchemaV1>;
-type ReleaseDocumentAssetV1 = z.infer<typeof releaseDocumentAssetSchemaV1>;
 export type ReleaseDocumentWireV1 = z.infer<typeof releaseDocumentWireSchemaV1>;
-type ReleaseDocumentAsset = ReleaseDocumentAssetV1;
 /**
  * A verified ReleaseDocument read as current: every entry ordering present,
  * the signed entry-content tag kept (shipped v1/v2 are entry-content 1).
@@ -319,13 +242,10 @@ type ReleaseDocumentAsset = ReleaseDocumentAssetV1;
  */
 export type ReleaseDocument = WorkshopReleaseDocument;
 export type ReleaseDocumentEntry = ReleaseDocument['entries'][string];
-export type ReleaseDocumentWireSchemaVersion = 1 | 2 | 3 | 4;
+export type ReleaseDocumentWireSchemaVersion = ReleaseDocumentPersistedWire['schemaVersion'];
 
-export function releaseDocumentAssetEntries(
-  document: ReleaseDocument,
-): Array<[string, ReleaseDocumentAsset]> {
-  const assets: Readonly<Record<string, ReleaseDocumentAsset>> = document.assets;
-  return Object.entries(assets);
+export function releaseDocumentAssetEntries(document: ReleaseDocument) {
+  return Object.entries(document.assets);
 }
 
 function decodePersistedReleaseDocument(input: unknown): ReleaseDocumentPersistedWire {

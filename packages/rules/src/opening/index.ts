@@ -14,16 +14,43 @@ import {
 import { OpeningRuleError, openingSchemaIssueCode, type OpeningIssueCode } from '@daoyuan/domain/opening/issues';
 
 export const OPENING_NORMAL_REALMS = ['未修炼', '练气一层', '筑基初期'] as const;
-export const OPENING_MODE_RULES = Object.freeze({
+const OPENING_MODE_RULES = Object.freeze({
   simple: { spiritRootRolls: 0, fortuneRolls: null, manualFortunes: true, companions: true, cheat: true, customSelection: true },
   normal: { spiritRootRolls: 10, fortuneRolls: 10, manualFortunes: false, companions: false, cheat: true, customSelection: false },
   hard: { spiritRootRolls: 3, fortuneRolls: 5, manualFortunes: false, companions: false, cheat: false, customSelection: false },
 });
 export function openingModeRules(mode: Mode, coreVersion?: string) {
-  const original = OPENING_MODE_RULES[mode];
-  if (coreVersion !== '5.7.0' || mode === 'simple') return original;
-  return { ...original, spiritRootRolls: mode === 'normal' ? 20 : 5, cheat: true };
+  const base = OPENING_MODE_RULES[mode];
+  const expanded = coreVersion === '5.7.0';
+  return {
+    ...base,
+    spiritRootRolls: !expanded || mode === 'simple' ? base.spiritRootRolls : mode === 'normal' ? 20 : 5,
+    cheat: base.cheat || expanded,
+    batchRoots: expanded && mode !== 'hard',
+    mixedFortunes: expanded && mode === 'hard',
+  };
 }
+
+/** A simple-mode batch is a free choice. Normal mode can spend ten rolls together once. */
+export function canRollOpeningRoots(
+  { mode, random }: Pick<OpeningDraft, 'mode' | 'random'>,
+  coreVersion: string,
+  count: 1 | 10 | 100,
+): boolean {
+  const rules = openingModeRules(mode, coreVersion);
+  if (mode === 'simple') return rules.batchRoots;
+  if (random.spiritRootRolls + count > rules.spiritRootRolls) return false;
+  return count === 1 || (count === 10 && rules.batchRoots && !random.spiritRootTenUsed);
+}
+
+/** Older hard-mode draws add five extra candidates. A mixed draw uses five slots in total. */
+export function openingFortuneCandidateLimit(
+  { mode, random }: Pick<OpeningDraft, 'mode' | 'random'>,
+  coreVersion?: string,
+) {
+  return mode === 'hard' && (!random.ero || openingModeRules(mode, coreVersion).mixedFortunes) ? 5 : 10;
+}
+
 export type OpeningIssue = { field: string; code: OpeningIssueCode };
 export type OpeningConflict = {
   id: string; field: string; name: string; existing: Fortune | Technique | Companion; incoming: unknown;
@@ -177,7 +204,7 @@ export function validateOpeningRandomRules({ mode, random }: Pick<OpeningDraft, 
   const issues: OpeningIssue[] = [];
   const add = (field: string, code: OpeningIssueCode) => issues.push({ field, code });
   const rules = openingModeRules(mode, coreVersion);
-  if (random.spiritRootTenUsed && (mode !== 'normal' || coreVersion !== '5.7.0' || random.spiritRootRolls < 10)) {
+  if (random.spiritRootTenUsed && (mode !== 'normal' || !rules.batchRoots || random.spiritRootRolls < 10)) {
     add('random.spiritRootRolls', 'invalidSpiritRootRolls');
   }
   if (random.spiritRootRolls > rules.spiritRootRolls || (random.spiritRootResult !== null && random.spiritRootRolls === 0)) add('random.spiritRootRolls', 'invalidSpiritRootRolls');
@@ -185,7 +212,7 @@ export function validateOpeningRandomRules({ mode, random }: Pick<OpeningDraft, 
   if (!rules.cheat && random.cheat) add('random.cheat', 'cheatUnavailable');
   if (!rules.customSelection && random.customSelection) add('random.customSelection', 'customSelectionUnavailable');
   if (!rules.cheat && [...random.candidates, ...random.selected].some((item) => item.isTrue)) add('random', 'trueFortunesUnavailable');
-  if (random.candidates.length > (mode === 'hard' && (coreVersion === '5.7.0' || !random.ero) ? 5 : 10)) add('random.candidates', 'unverifiedFortuneCandidates');
+  if (random.candidates.length > openingFortuneCandidateLimit({ mode, random }, coreVersion)) add('random.candidates', 'unverifiedFortuneCandidates');
   if (!openingUniqueNames(random.candidates.map((item) => item.fortune))) add('random.candidates', 'duplicateFortuneCandidates');
   if (random.candidates.length && random.fortuneRolls === 0) add('random.candidates', 'unverifiedFortuneCandidates');
   if (random.heavy && !random.ero) add('random.heavy', 'heavyRequiresEro');

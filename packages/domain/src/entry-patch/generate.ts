@@ -1,15 +1,11 @@
+import { appendJsonPointer, jsonPointerSegments, readJsonPath } from '@daoyuan/schema/json-pointer';
 // See apply.ts: only the default import loads under Node's native ESM loader.
 import jsonPatch from 'fast-json-patch';
 
 const { compare, deepClone } = jsonPatch;
 
+import { workshopEntryPatchSlotsEqual } from './apply';
 import {
-  readWorkshopEntryPatchSlot,
-  workshopEntryPatchSlotsEqual,
-} from './apply';
-import {
-  formatWorkshopEntryPatchPointer,
-  parseWorkshopEntryPatchPointer,
   type WorkshopEntryPatchJson,
   type WorkshopEntryPatchOperation,
 } from './contracts';
@@ -17,10 +13,9 @@ import { WORKSHOP_ENTRY_APPENDABLE_POINTERS } from './merge';
 
 function replaceSlot(
   document: WorkshopEntryPatchJson,
-  pointer: string,
+  tokens: readonly string[],
   value: WorkshopEntryPatchJson,
 ): void {
-  const tokens = parseWorkshopEntryPatchPointer(pointer) ?? [];
   let parent = document as { [key: string]: WorkshopEntryPatchJson };
   for (const token of tokens.slice(0, -1)) parent = parent[token] as { [key: string]: WorkshopEntryPatchJson };
   parent[tokens.at(-1)!] = value;
@@ -41,8 +36,9 @@ export function generateWorkshopEntryPatch(
   const comparable = deepClone(edited) as WorkshopEntryPatchJson;
   const appended: WorkshopEntryPatchOperation[] = [];
   for (const pointer of WORKSHOP_ENTRY_APPENDABLE_POINTERS) {
-    const before = readWorkshopEntryPatchSlot(original, pointer);
-    const after = readWorkshopEntryPatchSlot(edited, pointer);
+    const path = jsonPointerSegments(pointer);
+    const before = readJsonPath(original, path);
+    const after = readJsonPath(edited, path);
     if (
       !Array.isArray(before)
       || !Array.isArray(after)
@@ -51,8 +47,8 @@ export function generateWorkshopEntryPatch(
     ) {
       continue;
     }
-    replaceSlot(comparable, pointer, deepClone(before) as WorkshopEntryPatchJson);
-    const end = formatWorkshopEntryPatchPointer([...(parseWorkshopEntryPatchPointer(pointer) ?? []), '-']);
+    replaceSlot(comparable, path, deepClone(before) as WorkshopEntryPatchJson);
+    const end = appendJsonPointer(pointer, '-');
     for (const value of after.slice(before.length)) {
       appended.push({ op: 'add', path: end, value: deepClone(value) as WorkshopEntryPatchJson });
     }

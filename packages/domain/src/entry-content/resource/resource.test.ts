@@ -1,3 +1,5 @@
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { materializeWorkshopEntries } from '@daoyuan/domain/submission/materialize';
 import { describe, expect, it, vi } from 'vitest';
 
 import { regexEntrySchemaV1, scriptEntrySchemaV1 } from '@daoyuan/domain/entry-content/kind-content';
@@ -6,7 +8,6 @@ import {
   draftEntryResourceReferenceMembers,
   EntryContentResourceMismatchError,
   entryContentResourceSchemaV1,
-  materializeWorkshopEntries,
   materializeWorkshopEntryResource,
   parseEntryContentResource,
   seedWorkshopEntryResourceMetadata,
@@ -57,7 +58,7 @@ describe('entry content resources', () => {
   it('reads each shared object once while materializing entries', async () => {
     const read = vi.fn<EntryContentResolver['read']>(async () => resource as never);
     const inline = { type: 'worldbook', content: {} };
-    const entries = await materializeWorkshopEntries({ a: reference, b: { ...reference, name: 'Second' }, c: inline }, 2, { read });
+    const entries = await runPromise(materializeWorkshopEntries({ a: reference, b: { ...reference, name: 'Second' }, c: inline }, 2, { read }, (_, entry) => entry));
 
     expect(read).toHaveBeenCalledTimes(1);
     expect(entries.c).toBe(inline);
@@ -140,11 +141,12 @@ describe('entry content resources with entry operations', () => {
   });
 
   it('materializes a body vocabulary resource into a carrier with operations', async () => {
-    const entries = await materializeWorkshopEntries(
+    const entries = await runPromise(materializeWorkshopEntries(
       { added: { ...reference, operation: 'add' }, replaced: replacement },
       4,
       { read: async () => ({ ...resource, contentVersion: 3 }) as never },
-    );
+      (_, entry) => entry,
+    ));
 
     expect(entries.added).toMatchObject({ operation: 'add', content: { scriptName: 'Effective' } });
     expect(entries.replaced).toBe(replacement);

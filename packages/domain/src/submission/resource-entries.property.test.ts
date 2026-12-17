@@ -2,10 +2,11 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import {
-  readEntryContentResourcesInBatches,
   type EntryContentResourceV1,
   type EntryContentSourceIdentity,
-} from './index';
+} from '@daoyuan/domain/entry-content/resource';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import { readEntryContentResourcesInBatches } from './resource-entries';
 
 // The batching contract only passes resources through, so a tagged stand-in
 // lets each visit be matched to the read that produced it.
@@ -34,7 +35,7 @@ describe('batched entry-content resource reads', () => {
           },
         };
 
-        const done = readEntryContentResourcesInBatches(
+        const done = runPromise(readEntryContentResourcesInBatches(
           items,
           ({ index }) => ({ privateObjectId: `object-${index}`, blobId: `blob-${index}` }),
           resolver,
@@ -45,7 +46,7 @@ describe('batched entry-content resource reads', () => {
             expect(started).toBe(Math.min(count, Math.ceil((item.index + 1) / 8) * 8));
             visits.push(item.index);
           },
-        );
+        ));
         await scheduler.waitFor(done);
 
         expect(visits).toEqual(items.map(({ index }) => index));

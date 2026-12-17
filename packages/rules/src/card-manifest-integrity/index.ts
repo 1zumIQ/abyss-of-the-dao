@@ -5,7 +5,6 @@ import {
 } from '@daoyuan/domain/tavern/character-regex-contract';
 
 import {
-  DAOYUAN_CORE_COMPONENT_ID,
   DAOYUAN_CORE_ID,
   WORKSHOP_CHARACTER_POOL_COMPONENT_RANGE,
   cardManifestDataSchemaV1,
@@ -382,14 +381,14 @@ export function validateDecodedCardManifestCatalogIntegrity(
   const dependencyGraph = assertAcyclic(nodes);
 
   for (const component of manifest.components) {
-    if (component.id === DAOYUAN_CORE_COMPONENT_ID) continue;
+    if (component.id === DAOYUAN_CORE_ID) continue;
     if (!hasDependencyPath(
       dependencyGraph,
       component.id,
-      DAOYUAN_CORE_COMPONENT_ID,
+      DAOYUAN_CORE_ID,
     )) {
       throw new CardManifestCatalogIntegrityError(
-        `CardComponent ${component.id} does not reach ${DAOYUAN_CORE_COMPONENT_ID}`,
+        `CardComponent ${component.id} does not reach ${DAOYUAN_CORE_ID}`,
       );
     }
   }

@@ -1,11 +1,14 @@
-import { wellFormedUnicodeTextSchema } from '@daoyuan/schema/text';
+import { normalizedTextSchema } from '@daoyuan/schema/text';
 import { z } from 'zod';
 
 import reviewedRegistryJson from './builtin-entry-registry.json';
 import {
   builtinEntryIdSchema,
   cardComponentIdSchema,
-  type CardSourceType,
+  cardSourceIdKey,
+  cardSourceLocatorKey,
+  cardSourceLocators,
+  type ManagedEntryDefinitionV1,
 } from '@daoyuan/domain/card-manifest';
 import {
   CARD_MANIFEST_CORE_VERSIONS,
@@ -36,42 +39,12 @@ const V1_CARD_COMPONENT_IDS = [
 const coreVersionSchema = z.enum(CARD_MANIFEST_CORE_VERSIONS);
 const v1CardComponentIdSchema = z.enum(V1_CARD_COMPONENT_IDS)
   .refine((value) => cardComponentIdSchema.safeParse(value).success);
-const sourceNameSchema = wellFormedUnicodeTextSchema
-  .min(1)
-  .refine((value) => value.normalize('NFC') === value, {
-    message: 'Source name must use NFC normalization',
-  })
-  .refine((value) => !value.includes('\r'), {
-    message: 'Source name must use LF line endings',
-  });
-
-const worldbookSourceLocatorSchema = z.strictObject({
-  sourceType: z.literal('worldbook'),
-  sourceId: z.number().int().nonnegative(),
-  sourceName: sourceNameSchema,
-});
-
-const regexSourceLocatorSchema = z.strictObject({
-  sourceType: z.literal('regex'),
-  sourceId: z.uuidv4().refine((value) => value === value.toLowerCase()),
-  sourceName: sourceNameSchema,
-});
-
-const versionedWorldbookBindingSchema = z.strictObject({
-  coreVersions: z.array(coreVersionSchema).min(1),
-  sourceLocator: worldbookSourceLocatorSchema,
-});
-
-const versionedRegexBindingSchema = z.strictObject({
-  coreVersions: z.array(coreVersionSchema).min(1),
-  sourceLocator: regexSourceLocatorSchema,
-});
-
-const scriptSourceLocatorSchema = regexSourceLocatorSchema.extend({ sourceType: z.literal('script') });
-const versionedScriptBindingSchema = z.strictObject({
-  coreVersions: z.array(coreVersionSchema).min(1),
-  sourceLocator: scriptSourceLocatorSchema,
-});
+const reviewedName = { sourceName: normalizedTextSchema.min(1) };
+const reviewedLocators = {
+  worldbook: cardSourceLocators.worldbook.extend(reviewedName),
+  regex: cardSourceLocators.regex.extend(reviewedName),
+  script: cardSourceLocators.script.extend(reviewedName),
+};
 
 /**
  * `componentId` names the v1 component that owned the entry in a shipped v1
@@ -84,31 +57,26 @@ const registryEntryGroupingShape = {
   additionalEntryGroupIds: z.array(v1CardComponentIdSchema).min(1).optional(),
 };
 
+function registryEntry<Kind extends ManagedEntryDefinitionV1['kind'], Locator extends z.ZodObject>(
+  kind: Kind,
+  sourceLocator: Locator,
+) {
+  return z.strictObject({
+    entryId: builtinEntryIdSchema,
+    kind: z.literal(kind),
+    ...registryEntryGroupingShape,
+    bindings: z.array(z.strictObject({
+      coreVersions: z.array(coreVersionSchema).min(1),
+      sourceLocator,
+    })).min(1),
+  });
+}
+
 const registryEntrySchema = z.discriminatedUnion('kind', [
-  z.strictObject({
-    entryId: builtinEntryIdSchema,
-    kind: z.literal('worldbook'),
-    ...registryEntryGroupingShape,
-    bindings: z.array(versionedWorldbookBindingSchema).min(1),
-  }),
-  z.strictObject({
-    entryId: builtinEntryIdSchema,
-    kind: z.literal('character'),
-    ...registryEntryGroupingShape,
-    bindings: z.array(versionedWorldbookBindingSchema).min(1),
-  }),
-  z.strictObject({
-    entryId: builtinEntryIdSchema,
-    kind: z.literal('script'),
-    ...registryEntryGroupingShape,
-    bindings: z.array(versionedScriptBindingSchema).min(1),
-  }),
-  z.strictObject({
-    entryId: builtinEntryIdSchema,
-    kind: z.literal('regex'),
-    ...registryEntryGroupingShape,
-    bindings: z.array(versionedRegexBindingSchema).min(1),
-  }),
+  registryEntry('worldbook', reviewedLocators.worldbook),
+  registryEntry('character', reviewedLocators.worldbook),
+  registryEntry('script', reviewedLocators.script),
+  registryEntry('regex', reviewedLocators.regex),
 ]);
 
 const APPROVED_MULTI_LOCATOR_ENTRY_IDS = new Set<string>([
@@ -246,14 +214,6 @@ const APPROVED_MULTI_LOCATOR_ENTRY_IDS = new Set<string>([
   'daoyuan.regex.吃鱼_mvu状态栏_v1_9_5',
 ]);
 
-function locatorIdentityKey(locator: Readonly<{
-  sourceType: CardSourceType;
-  sourceId: number | string;
-  sourceName: string;
-}>): string {
-  return `${locator.sourceType}:${locator.sourceId}:${locator.sourceName}`;
-}
-
 export const builtinEntryRegistrySchema = z.strictObject({
   reviewState: z.literal('reviewed'),
   entries: z.array(registryEntrySchema).min(1),
@@ -303,7 +263,7 @@ export const builtinEntryRegistrySchema = z.strictObject({
     const entryCoreVersions = new Set<string>();
     const locatorKeys = new Set<string>();
     entry.bindings.forEach((binding, bindingIndex) => {
-      const locatorKey = locatorIdentityKey(binding.sourceLocator);
+      const locatorKey = cardSourceLocatorKey(binding.sourceLocator);
       locatorKeys.add(locatorKey);
       const existingLocatorOwner = locatorOwners.get(locatorKey);
       if (existingLocatorOwner && existingLocatorOwner !== entry.entryId) {
@@ -332,11 +292,8 @@ export const builtinEntryRegistrySchema = z.strictObject({
         }
         entryCoreVersions.add(coreVersion);
 
-        const sourceKey = [
-          coreVersion,
-          binding.sourceLocator.sourceType,
-          binding.sourceLocator.sourceId,
-        ].join(':');
+        const { sourceType, sourceId } = binding.sourceLocator;
+        const sourceKey = `${coreVersion}:${cardSourceIdKey(sourceType, sourceId)}`;
         const existingSourceOwner = versionSourceOwners.get(sourceKey);
         if (existingSourceOwner && existingSourceOwner !== entry.entryId) {
           context.addIssue({
@@ -377,10 +334,7 @@ export const BUILTIN_ENTRY_REGISTRY = builtinEntryRegistrySchema.parse(
   reviewedRegistryJson,
 );
 
-type BoundEntry = Readonly<{
-  entryId: string;
-  kind: ReviewedBuiltinEntry['kind'];
-  componentId: V1CardComponentId;
+export type BoundEntry = Readonly<Pick<ReviewedBuiltinEntry, 'entryId' | 'kind' | 'componentId'> & {
   /** Every Entry Group that lists the entry in a single-core manifest, `componentId` first. */
   entryGroupIds: readonly V1CardComponentId[];
   sourceLocator: ReviewedBuiltinEntryBinding['sourceLocator'];
@@ -401,4 +355,19 @@ for (const { entryId, kind, componentId, additionalEntryGroupIds, bindings } of 
 
 export function getReviewedBuiltinEntriesForCoreVersion(coreVersion: CardManifestCoreVersion): readonly BoundEntry[] {
   return entriesByVersion.get(coreVersion) ?? [];
+}
+
+/** Nearest reviewed ancestor wins, and only on an exact source locator. */
+export function matchReviewedCardEntries(
+  sourceKeys: ReadonlySet<string>,
+  lineage: readonly CardManifestCoreVersion[],
+) {
+  const matches = new Map<string, BoundEntry>();
+  for (const version of lineage) {
+    for (const entry of getReviewedBuiltinEntriesForCoreVersion(version)) {
+      const key = cardSourceLocatorKey(entry.sourceLocator);
+      if (sourceKeys.has(key) && !matches.has(key)) matches.set(key, entry);
+    }
+  }
+  return matches;
 }

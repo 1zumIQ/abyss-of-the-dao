@@ -2,9 +2,8 @@ import semver from 'semver';
 
 const COMPARATOR_OPERATOR_PREFIX = /^[<>=~^]+/u;
 
-/** Returns whether a valid SemVer range explicitly names a prerelease. */
-export function hasExplicitPrereleaseComparator(range: string): boolean {
-  if (semver.validRange(range) === null) return false;
+export function classifyWorkshopSemverRange(range: string): 'invalid' | 'prerelease' | 'stable' {
+  if (semver.validRange(range) === null) return 'invalid';
 
   /**
    * Inspect only complete author tokens with semver itself. Range#set cannot
@@ -16,5 +15,5 @@ export function hasExplicitPrereleaseComparator(range: string): boolean {
     const versionToken = token.replace(COMPARATOR_OPERATOR_PREFIX, '');
     const parsed = semver.parse(versionToken);
     return parsed !== null && parsed.prerelease.length > 0;
-  });
+  }) ? 'prerelease' : 'stable';
 }

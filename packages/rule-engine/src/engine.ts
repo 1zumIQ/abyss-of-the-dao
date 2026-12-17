@@ -2,33 +2,25 @@ import { z } from 'zod';
 
 export type MaybePromise<Value> = Value | Promise<Value>;
 
-export type RuleSeverity = 'error' | 'warning' | 'info';
-
-export interface RuleIdentity {
-  readonly ruleId: string;
-  readonly ruleVersion: string;
-  readonly target: string;
-}
+export type RuleSeverity = z.output<typeof severitySchema>;
+export type RuleIdentity = Readonly<z.output<typeof identitySchema>>;
 
 export interface Rule<Input, Finding> extends RuleIdentity {
   readonly evaluate: (input: Input) => MaybePromise<readonly Finding[]>;
 }
 
-export interface RuleBinding<Input, Finding> {
+export interface RuleBinding<Input, Finding> extends Pick<Rule<Input, Finding>, 'evaluate'> {
   readonly rule: RuleIdentity;
-  readonly evaluate: (input: Input) => MaybePromise<readonly Finding[]>;
   /** Stops at the first Promise without scheduling any later selected input. */
   readonly evaluateSync: (input: Input) => readonly Finding[];
 }
 
 export interface Ruleset<Input, Finding> {
   readonly rulesetVersion: string;
-  readonly rules: readonly Readonly<{
+  readonly rules: readonly (Pick<RuleBinding<Input, Finding>, 'evaluate' | 'evaluateSync'> & Readonly<{
     definition: RuleIdentity;
-    evaluate: (input: Input) => MaybePromise<readonly Finding[]>;
-    evaluateSync: (input: Input) => readonly Finding[];
     severity: RuleSeverity;
-  }>[];
+  }>)[];
 }
 
 export interface RuleResult<Finding> extends RuleIdentity {
@@ -77,10 +69,9 @@ export class RuleExecutionError extends Error {
 
 /** Rule and ruleset versions share one bounded token grammar. */
 export const ruleVersionSchema = z.string().min(1).max(64).regex(/^[a-z0-9][a-z0-9._-]*$/u);
-const versionSchema = ruleVersionSchema;
 const identitySchema = z.object({
   ruleId: z.string().min(1).max(128).regex(/^[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*$/u),
-  ruleVersion: versionSchema,
+  ruleVersion: ruleVersionSchema,
   target: z.string().refine((value) => value.trim().length > 0),
 });
 const severitySchema = z.enum(['error', 'warning', 'info']);
@@ -139,6 +130,13 @@ function synchronousEvaluator<Input, Finding>(
   return (input: Input) => requireSynchronous(evaluate(input));
 }
 
+function checkedRuleIdentity<Input, Finding>(definition: Rule<Input, Finding> | RuleBinding<Input, Finding>) {
+  const rule = 'rule' in definition ? definition.rule : definition;
+  identitySchema.parse(rule);
+  assertEvaluator(definition.evaluate);
+  return rule;
+}
+
 export function scopeRule<Root, Input, Finding, Scope, MappedFinding>(
   definition: Rule<Input, Finding> | RuleBinding<Input, Finding>,
   options: Readonly<{
@@ -146,9 +144,7 @@ export function scopeRule<Root, Input, Finding, Scope, MappedFinding>(
     mapFinding: (finding: Finding, scope: Scope) => MappedFinding;
   }>,
 ): RuleBinding<Root, MappedFinding> {
-  const rule = 'rule' in definition ? definition.rule : definition;
-  identitySchema.parse(rule);
-  assertEvaluator(definition.evaluate);
+  const rule = checkedRuleIdentity(definition);
   assertEvaluator(options.select);
   assertEvaluator(options.mapFinding);
   const evaluateInput = definition.evaluate;
@@ -197,15 +193,13 @@ export function defineRuleset<Input, Finding>(input: Readonly<{
     severity: RuleSeverity;
   }>[];
 }>): Ruleset<Input, Finding> {
-  const rulesetVersion = versionSchema.parse(input.rulesetVersion);
+  const rulesetVersion = ruleVersionSchema.parse(input.rulesetVersion);
   if (!isReadonlyArray(input.rules) || input.rules.length === 0) {
     throw new TypeError('A ruleset must contain at least one rule');
   }
   const ruleIds = new Set<string>();
   const rules = input.rules.map(({ definition, severity }) => {
-    const rule = 'rule' in definition ? definition.rule : definition;
-    identitySchema.parse(rule);
-    assertEvaluator(definition.evaluate);
+    const rule = checkedRuleIdentity(definition);
     if (ruleIds.has(rule.ruleId)) {
       throw new TypeError(`A ruleset cannot register ruleId ${rule.ruleId} more than once`);
     }
@@ -226,13 +220,15 @@ function createRuleResult<Input, Finding>(
   normalizeFindings: RuleExecutionOptions<Finding>['normalizeFindings'],
 ): RuleResult<Finding> {
   const findings = requireFindings<Finding>(value);
-  const normalized = normalizeFindings ? normalizeFindings(findings, rule.definition) : findings;
+  const normalized = normalizeFindings
+    ? requireFindings<Finding>(normalizeFindings(findings, rule.definition))
+    : findings;
   return Object.freeze({
     ruleId: rule.definition.ruleId,
     ruleVersion: rule.definition.ruleVersion,
     target: rule.definition.target,
     severity: rule.severity,
-    findings: Object.freeze([...requireFindings<Finding>(normalized)]),
+    findings: Object.freeze([...normalized]),
   });
 }
 

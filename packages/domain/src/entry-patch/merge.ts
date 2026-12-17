@@ -1,18 +1,16 @@
+import { formatJsonPointer, JSON_MISSING, type JsonSlot } from '@daoyuan/schema/json-pointer';
 import { canonicalizeParsedJson } from '@daoyuan/schema/canonical-json';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import type { z } from 'zod';
 
 import {
   evaluateWorkshopEntryPatch,
-  WORKSHOP_ENTRY_PATCH_MISSING,
   workshopEntryContentIssues,
   workshopEntryPatchSlotsEqual,
   type WorkshopEntryPatchFailure,
   type WorkshopEntryPatchIssue,
-  type WorkshopEntryPatchSlot,
 } from './apply';
 import {
-  formatWorkshopEntryPatchPointer,
   type WorkshopEntryPatchDeclarationRef,
   type WorkshopEntryPatchJson,
   type WorkshopEntryPatchOperation,
@@ -108,7 +106,7 @@ export type WorkshopEntryMergeResult =
       contributors: readonly WorkshopEntryPatchDeclarationRef[];
     }>;
 
-type Candidate = Readonly<{ value: WorkshopEntryPatchSlot; declaration: WorkshopEntryPatchDeclarationRef }>;
+type Candidate = Readonly<{ value: JsonSlot; declaration: WorkshopEntryPatchDeclarationRef }>;
 
 function declarationRef(declaration: WorkshopEntryPatchDeclarationRef): WorkshopEntryPatchDeclarationRef {
   return { packageId: declaration.packageId, version: declaration.version, entryId: declaration.entryId };
@@ -129,11 +127,11 @@ export function compareWorkshopEntryPatchDeclarations(
     || compareUtf16CodeUnits(left.entryId, right.entryId);
 }
 
-function isPlainObject(value: WorkshopEntryPatchSlot): value is { [key: string]: WorkshopEntryPatchJson } {
+function isPlainObject(value: JsonSlot): value is { [key: string]: WorkshopEntryPatchJson } {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function keepsPrefix(value: WorkshopEntryPatchSlot, prefix: readonly WorkshopEntryPatchJson[]): value is WorkshopEntryPatchJson[] {
+function keepsPrefix(value: JsonSlot, prefix: readonly WorkshopEntryPatchJson[]): value is WorkshopEntryPatchJson[] {
   return Array.isArray(value)
     && value.length > prefix.length
     && prefix.every((item, i) => workshopEntryPatchSlotsEqual(item, value[i]!));
@@ -151,22 +149,22 @@ type MergeState = {
  */
 function recordChanges(
   tokens: readonly string[],
-  original: WorkshopEntryPatchSlot,
-  value: WorkshopEntryPatchSlot,
+  original: JsonSlot,
+  value: JsonSlot,
   contributors: readonly WorkshopEntryPatchDeclarationRef[],
   state: MergeState,
 ): void {
   if (workshopEntryPatchSlotsEqual(original, value)) return;
   if (!isPlainObject(original) || !isPlainObject(value)) {
-    state.changes.push({ pointer: formatWorkshopEntryPatchPointer(tokens), contributors });
+    state.changes.push({ pointer: formatJsonPointer(tokens), contributors });
     return;
   }
   const added = Object.keys(value).filter((key) => !Object.hasOwn(original, key)).sort(compareUtf16CodeUnits);
   for (const key of [...Object.keys(original), ...added]) {
     recordChanges(
       [...tokens, key],
-      Object.hasOwn(original, key) ? original[key]! : WORKSHOP_ENTRY_PATCH_MISSING,
-      Object.hasOwn(value, key) ? value[key]! : WORKSHOP_ENTRY_PATCH_MISSING,
+      Object.hasOwn(original, key) ? original[key]! : JSON_MISSING,
+      Object.hasOwn(value, key) ? value[key]! : JSON_MISSING,
       contributors,
       state,
     );
@@ -181,12 +179,12 @@ function recordChanges(
  */
 function mergeSlot(
   tokens: readonly string[],
-  original: WorkshopEntryPatchSlot,
+  original: JsonSlot,
   changed: readonly Candidate[],
   state: MergeState,
-): WorkshopEntryPatchSlot {
+): JsonSlot {
   if (changed.length === 0) return original;
-  const pointer = formatWorkshopEntryPatchPointer(tokens);
+  const pointer = formatJsonPointer(tokens);
   const first = changed[0]!.value;
   if (changed.every(item => workshopEntryPatchSlotsEqual(item.value, first))) {
     recordChanges(tokens, original, first, changed.map(item => item.declaration), state);
@@ -197,10 +195,10 @@ function mergeSlot(
   // original lacks. A deletion or a change of type is not an object here, so
   // it conflicts with any different edit to the value or its descendants.
   if (
-    (original === WORKSHOP_ENTRY_PATCH_MISSING || isPlainObject(original))
+    (original === JSON_MISSING || isPlainObject(original))
     && changed.every(({ value }) => isPlainObject(value))
   ) {
-    const base = original === WORKSHOP_ENTRY_PATCH_MISSING ? {} : original;
+    const base = original === JSON_MISSING ? {} : original;
     const added = new Set<string>();
     for (const { value } of changed) {
       for (const key of Object.keys(value as object)) {
@@ -209,18 +207,18 @@ function mergeSlot(
     }
     const merged: { [key: string]: WorkshopEntryPatchJson } = {};
     for (const key of [...Object.keys(base), ...[...added].sort(compareUtf16CodeUnits)]) {
-      const member: WorkshopEntryPatchSlot = Object.hasOwn(base, key) ? base[key]! : WORKSHOP_ENTRY_PATCH_MISSING;
+      const member: JsonSlot = Object.hasOwn(base, key) ? base[key]! : JSON_MISSING;
       const memberChanged = changed
         .map(({ value, declaration }): Candidate => {
           const object = value as { [key: string]: WorkshopEntryPatchJson };
           return {
-            value: Object.hasOwn(object, key) ? object[key]! : WORKSHOP_ENTRY_PATCH_MISSING,
+            value: Object.hasOwn(object, key) ? object[key]! : JSON_MISSING,
             declaration,
           };
         })
         .filter(({ value }) => !workshopEntryPatchSlotsEqual(value, member));
       const result = mergeSlot([...tokens, key], member, memberChanged, state);
-      if (result !== WORKSHOP_ENTRY_PATCH_MISSING) merged[key] = result;
+      if (result !== JSON_MISSING) merged[key] = result;
     }
     return merged;
   }
