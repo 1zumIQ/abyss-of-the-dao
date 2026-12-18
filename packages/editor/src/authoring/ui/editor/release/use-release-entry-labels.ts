@@ -25,7 +25,7 @@ export function useReleaseEntryLabels(
   );
   return useMemo(
     () => (data
-      ? new Map(data.entries.map((entry) => [entry.entryId, entry.label]))
+      ? new Map(data.entries.map((entry) => [entry.entryId, entry.operation === 'add' ? entry.label : entry.target.entryId]))
       : NO_LABELS),
     [data],
   );
