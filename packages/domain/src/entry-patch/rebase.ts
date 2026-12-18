@@ -1,7 +1,7 @@
 import { diffLines } from 'diff';
 
 import type { WorkshopEntryPatchJson } from './contracts';
-import { appendTextChange, appendTextEdit, applyTextEdits, beforeSuffix, suffixSeparator, textEditRelation, type TextEdit } from './text';
+import { appendTextChange, appendTextEdit, applyTextEdits, beforeSuffix, normalizeFinalAppend, suffixSeparator, textEditRelation, type TextEdit } from './text';
 
 // Myers can take quadratic work on unrelated bodies. A fixed distance,
 // unlike a deadline, gives Preview and Tavern the same refusal.
@@ -96,15 +96,16 @@ function upstreamTextEdits(base: string, current: string): OwnerEdit[] | null {
 export function rebaseTextEdits(
   base: string, current: string, authored: readonly TextEdit[], history: TextHistory,
 ): TextEdit[] | { line: number } | null {
+  // Repeated lines can put identical changes at disjoint coordinates, so
+  // agreement must be checked even when the spans would never conflict.
+  if (applyTextEdits(base, authored) === current) return [];
   let upstream = history.upstream.get(base);
   if (upstream === undefined) {
     upstream = upstreamTextEdits(base, current);
+    if (upstream) normalizeFinalAppend(base, upstream);
     history.upstream.set(base, upstream);
   }
-  // Different hunk boundaries can describe the same result. Only materialize
-  // the authored body when the spans alone cannot establish agreement.
-  const conflict = (line?: number) => applyTextEdits(base, authored) === current ? [] : line ? { line } : null;
-  if (!upstream) return conflict();
+  if (!upstream) return null;
   const edits: TextEdit[] = [];
   let index = 0;
   let shift = 0;
@@ -120,7 +121,7 @@ export function rebaseTextEdits(
       if (relation === 'equal') continue author;
       if (other.ambiguousStart !== undefined && edit.start < other.end && (edit.end > other.ambiguousStart
         || (edit.start === edit.end && edit.start === other.ambiguousStart && other.start === other.end))) {
-        return conflict(edit.line);
+        return { line: edit.line };
       }
       if (relation === 'append') {
         start = end = current.length;
@@ -135,7 +136,7 @@ export function rebaseTextEdits(
         }
         break;
       }
-      if (relation === 'conflict') return conflict(Math.max(other.line, edit.line));
+      if (relation === 'conflict') return { line: Math.max(other.line, edit.line) };
       const delta = other.insert.length - (other.end - other.start);
       if (typeof relation === 'object') {
         insert = relation.insert;

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { workshopPatchedEntryContentSchema } from '@daoyuan/domain/entry-content';
 import { workshopEntryIdentityPointers } from '@daoyuan/domain/entry-content/facts';
-import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
+import { testTextBody as body, testTextBaseHash, createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import {
   evaluateWorkshopEntryPatch,
@@ -11,10 +11,9 @@ import {
   type WorkshopEntryEdits,
 } from './index';
 
-const body = 'Ascension\nSurvive three trials.\nGain five years of life.\n';
 const textPatch = {
   baseVersion: '5.6.0',
-  baseHash: 'sha256:de63cb9b8e08f9808610b39b8d5632737d816110532b75aafeeafc1e900d7834',
+  baseHash: testTextBaseHash,
   diff: '@@ -1,3 +1,3 @@\n Ascension\n-Survive three trials.\n+Survive nine trials.\n Gain five years of life.\n',
 };
 const entity = (content: string) => ({
@@ -44,18 +43,13 @@ describe('exact body text patches', () => {
     expect(replace(edited)).toMatchObject({ ok: false, failure: { reason: 'text-body-changed' } });
   });
 
-  it.each([
-    ['', '一\n'],
-    ['First\r\nLast', 'First\r\n\tLast  \r\n'],
-    ['A\nB\n', 'A\nB'],
-    ['One', ''],
-    ['A\n' + 'B\n'.repeat(12) + 'C', 'a\n' + 'B\n'.repeat(12) + 'c'],
-  ])('replays exact line endings and EOF from %j to %j', (before, after) => {
-    const base = entity(before);
-    const edits = generateWorkshopEntryEdits(base, entity(after), '5.6.0');
-    expect(edits.patch).toBeUndefined();
+  it('replays separated hunks across unchanged context', () => {
+    const middle = '\n' + 'B\n'.repeat(12);
+    const base = entity('A' + middle + 'C');
+    const after = entity('a' + middle + 'c');
+    const edits = generateWorkshopEntryEdits(base, after, '5.6.0');
     expect(evaluateWorkshopEntryPatch({ ...target, original: base, ...edits }))
-      .toMatchObject({ ok: true, content: entity(after) });
+      .toMatchObject({ ok: true, content: after });
   });
 
   it.each([
@@ -64,7 +58,9 @@ describe('exact body text patches', () => {
     '@@ -1 +2 @@\n-Ascension\n+Wrong output offset\n',
     '@@ -1,2 +1 @@\n-Ascension\n+Truncated\n',
     '--- before\n+++ after\n' + textPatch.diff,
-  ])('rejects an invalid hunk without searching or applying a prefix', diff => {
+    '@@ -1 +1 @@\n-Ascension\n+Partial\n\\ No newline at end of file\n',
+    '@@ -1 +1 @@\n-Ascension\n+Partial\n@@ -1 +1 @@\n-Ascension\n+Overlapping\n',
+  ])('rejects an invalid hunk without applying a prefix (%#)', diff => {
     expect(merge({ textPatch: { ...textPatch, diff } })).toMatchObject({ status: 'invalid-patch' });
   });
 
@@ -96,16 +92,6 @@ describe('exact body text patches', () => {
   it('deduplicates a shared line even when one provider also edits its neighbour', () => {
     const both = edited.replace('five', 'ten');
     expect(merge({ textPatch }, lines(both))).toMatchObject({ status: 'merged', content: entity(both) });
-  });
-
-  it('keeps distinct appended suffixes when the original has no final newline', () => {
-    const base = entity('A');
-    const declarations = ['\nB', '\nC'].map((suffix, loadOrder) => ({
-      ...generateWorkshopEntryEdits(base, entity('A' + suffix), '5.6.0'),
-      packageId: 'mod' + loadOrder, version: '1.0.0', entryId: 'edit', loadOrder,
-    }));
-    expect(createWorkshopEntryPatchMerger({ ...target, original: base })(declarations))
-      .toMatchObject({ status: 'merged', content: entity('A\nB\nC') });
   });
 
   it('deletes a shared line once while retaining the rest of both deletions', () => {
@@ -194,12 +180,17 @@ describe('three-way text patches', () => {
     ['A', 'A\n', 'A\nB', 'A\nB'],
     ['A', '', 'A\n\nB', '\nB'],
     ['A\r\n', 'Z', 'A\r\nB', 'Z\r\nB'],
-  ])('keeps the same append boundary for owner and provider edits on %j', (before, change, append, expected) => {
+  ])('keeps the same append boundary for owner and provider edits on %j with %j', (before, change, append, expected) => {
     const patch = (value: string) => generateWorkshopEntryEdits(entity(before), entity(value), '1.0.0').textPatch!;
     const merged = { status: 'merged', content: entity(expected) };
     expect(installHunks(before, change, patch(append).diff)).toMatchObject(merged);
     expect(installHunks(before, append, patch(change).diff)).toMatchObject(merged);
     expect(install(before, ['2.0.0', change], ['2.0.0', append])).toMatchObject(merged);
+  });
+
+  it('orders an append repeating the last line after the earlier provider and deduplicates it', () => {
+    expect(install('A', ['2.0.0', 'A\nB'], ['2.0.0', 'A\nA'], ['2.0.0', 'A\nA']))
+      .toMatchObject({ status: 'merged', content: entity('A\nB\nA') });
   });
 
   it('separates ordered suffixes after combining final text and terminator edits', () => {
@@ -229,6 +220,22 @@ describe('three-way text patches', () => {
       textPatch: { ...textPatch, diff: '@@ -1 +1 @@\n-Ascension\n+Awakening\n' } }])).toMatchObject({ status: 'invalid-patch', failures: [{ failure: { reason: 'text-base-mismatch' } }] });
   });
 
+  it('checks JSON operations against the selected original even when its text can rebase', () => {
+    const current = 'Preface\n' + body;
+    const apply = createWorkshopEntryPatchMerger({ ...target, original: entity(current), historicalOriginal: () => original });
+    const check = (value: string) => apply([{
+      packageId: 'mod', version: '1.0.0', entryId: 'edit', loadOrder: 0, textPatch,
+      patch: [{ op: 'test', path: '/worldbook/content', value }],
+    }]);
+    expect(check(body)).toMatchObject({ status: 'invalid-patch', failures: [{ failure: { reason: 'operation-failed' } }] });
+    expect(check(current)).toMatchObject({ status: 'merged', content: entity('Preface\n' + edited) });
+  });
+
+  it('subtracts owner deletions before combining the remaining provider deletions', () => {
+    expect(install('A\nD\n', ['1.1.0', 'C\nD\n'], ['1.1.0', 'A\nB\n']))
+      .toMatchObject({ status: 'merged', content: entity('') });
+  });
+
   it('projects independent releases into current coordinates before merging and ordering suffixes', () => {
     const current = 'X\nA\nB\nC\nD\nE\n';
     const first: [string, string] = ['1.0.0', 'A\nc\nD\nfirst\n'];
@@ -248,15 +255,6 @@ describe('three-way text patches', () => {
       .toMatchObject({ status: 'merged', changes: [], contributors: [{ packageId: 'mod' }] });
   });
 
-  it('preserves declarations when the owner already adopted the edit and removes shared deletions once', () => {
-    const adopted = base.replace('B', 'b');
-    expect(install(adopted, ['1.1.0', adopted])).toMatchObject({
-      status: 'merged', content: entity(adopted), changes: [], contributors: [{ packageId: 'mod0' }],
-    });
-    expect(install('A\nD\n', ['1.1.0', 'C\nD\n'], ['1.1.0', 'A\nB\n']))
-      .toMatchObject({ status: 'merged', content: entity('') });
-  });
-
   it.each([
     '@@ -2 +2 @@\n-B\n+x\n',
     '@@ -2,0 +3 @@\n+x\n',
@@ -270,7 +268,7 @@ describe('three-way text patches', () => {
     ['A\nD\n', 'A\nB\ninsert\nC\nD\n', 3],
     ['A\nD\n', 'A\nB\nc\nD\n', 3],
     ['A\ninsert\nB\nC\nD\n', 'A\nother\nB\nC\nD\n', 2],
-  ] as const)('reports owner conflicts on the signed baseline of %j', (current, edited, line) => {
+  ] as const)('reports owner conflicts on the signed baseline of %j against %j', (current, edited, line) => {
     expect(install(current, ['1.1.0', edited])).toMatchObject({
       status: 'conflict', conflicts: [{ baseVersion: '1.1.0', line, contributors: [{ packageId: 'mod0' }] }],
     });

@@ -1,3 +1,4 @@
+import { createTestTextPatch } from '@daoyuan/domain/mod-content/testing/fixtures';
 import { describe, expect, it } from 'vitest';
 
 import { reviewTextPatchDiff, writtenTextPatchDiff } from './text-patch-diff';
@@ -22,17 +23,8 @@ describe('writtenTextPatchDiff', () => {
   });
 });
 
-describe('reviewTextPatchDiff', () => {
-  const original = { worldbook: { content: 'a\nb\nc\nd\ne' } };
-
-  it('applies the edit to the original body it was made against', () => {
-    const result = reviewTextPatchDiff('@@ -1,2 +1,2 @@\n a\n-b\n+B\n', original);
-    expect(result.applied).toBe(true);
-    expect(summary(result.rows)).toEqual(['same 1 a', 'del - b', 'ins 2 B', 'same 3 c', 'gap 2']);
-  });
-
-  it('draws the edit as written when it does not apply or there is no original', () => {
-    expect(reviewTextPatchDiff('@@ -1,2 +1,2 @@\n a\n-x\n+B\n', original).applied).toBe(false);
-    expect(reviewTextPatchDiff('@@ -1,2 +1,2 @@\n a\n-b\n+B\n').applied).toBe(false);
-  });
+it('shows only the signed hunk when its context fits but the untouched body changed', () => {
+  const result = reviewTextPatchDiff(createTestTextPatch('5.4.0'), { ownerVersion: '5.4.0', original: { worldbook: { content: 'Ascension\nAnother ending\n' } } });
+  expect(result.status).toBe('text-base-mismatch');
+  expect(summary(result.rows)).toEqual(['del - Ascension', 'ins 1 Awakening']);
 });

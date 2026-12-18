@@ -13,7 +13,7 @@ import semver from 'semver';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { initSync, solve_json as solveJson } from '@daoyuan/previewer/resolver-wasm';
-import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
+import { testTextBody, createTestTextPatch, createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 import {
   encodeWorkshopTavernSnapshotBytes,
   encodeWorkshopTavernSnapshotBytesV1,
@@ -1572,10 +1572,7 @@ describe('Workshop preview Worker runtime', () => {
     const fixture = await createSignedFixture(1, '', true, null, {
       priorCore: true, releases: [{
         packageIndex: 0, version, dependencies: { 'daoyuan.core': '>=5.1.0' },
-        worldbook: { target, textPatch: {
-          baseVersion: '5.1.0', baseHash: 'sha256:de63cb9b8e08f9808610b39b8d5632737d816110532b75aafeeafc1e900d7834',
-          diff: '@@ -1 +1 @@\n-Ascension\n+Awakening\n',
-        } },
+        worldbook: { target, textPatch: createTestTextPatch('5.1.0') },
       }],
     });
     const original = (content: string) => ({
@@ -1583,7 +1580,7 @@ describe('Workshop preview Worker runtime', () => {
     });
     const harness = createHarness({ fixture, resolverKernel, readCoreOriginals: async ({ coreVersion }) =>
       new Map([[target.entryId, original(coreVersion === '5.1.0'
-        ? 'Ascension\nSurvive three trials.\nGain five years of life.\n' : 'New preface\nAscension\n')]]) });
+        ? testTextBody : 'New preface\nAscension\n')]]) });
     await harness.bootstrap();
     const snapshotId = 'snapshot_rebased_core';
     await harness.send({
@@ -1626,12 +1623,9 @@ describe('Workshop preview Worker runtime', () => {
       releases: [
         { packageIndex: 0, version, worldbook: 'Preface\nAscension\nNew trials.\n' },
         { packageIndex: 0, version: baseVersion, artifactSha256: '4'.repeat(64),
-          worldbook: 'Ascension\nSurvive three trials.\nGain five years of life.\n' },
+          worldbook: testTextBody },
         { packageIndex: 1, version, dependencies: { [packageId]: '>=1.0.0' },
-          worldbook: { target, textPatch: {
-            baseVersion, baseHash: 'sha256:de63cb9b8e08f9808610b39b8d5632737d816110532b75aafeeafc1e900d7834',
-            diff: '@@ -1 +1 @@\n-Ascension\n+Awakening\n',
-          } } },
+          worldbook: { target, textPatch: createTestTextPatch(baseVersion) } },
       ],
     });
     const harness = createHarness({ fixture, resolverKernel });

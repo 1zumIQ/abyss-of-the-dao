@@ -1,5 +1,5 @@
 import type { WorkshopDraftReplacementEntry } from '@daoyuan/domain/entry-content';
-import { createDymodTestWorldbook, createTestReplacementRegex } from '@daoyuan/domain/mod-content/testing/fixtures';
+import { testTextBody, createTestTextPatch, createDymodTestWorldbook, createTestReplacementRegex } from '@daoyuan/domain/mod-content/testing/fixtures';
 import { describe, expect, it, vi } from 'vitest';
 
 import type {
@@ -118,12 +118,9 @@ describe('replacement WebMCP tools', () => {
     const target = { packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.snow' };
     const content = {
       displayName: 'Snow', images: [],
-      worldbook: { ...createDymodTestWorldbook(), content: 'Ascension\nSurvive three trials.\nGain five years of life.\n' },
+      worldbook: { ...createDymodTestWorldbook(), content: testTextBody },
     };
-    const textPatch = {
-      baseVersion: '5.6.0', baseHash: 'sha256:de63cb9b8e08f9808610b39b8d5632737d816110532b75aafeeafc1e900d7834',
-      diff: '@@ -1 +1 @@\n-Ascension\n+Awakening\n',
-    };
+    const textPatch = createTestTextPatch('5.6.0');
     h.api.getReplacementOriginal.mockResolvedValue({ target, ownerVersion: '5.6.0', kind: 'worldbook', content });
     h.api.getAssets.mockRejectedValue(new Error('Unavailable'));
     await expect(h.manage.execute({

@@ -12,7 +12,7 @@ import { workshopPatchedEntryContentSchema } from '@daoyuan/domain/entry-content
 import { workshopEntryIdentityPointers } from '@daoyuan/domain/entry-content/facts';
 import { regexEntrySchemaV1 } from '@daoyuan/domain/entry-content/kind-content';
 import {
-  generateWorkshopEntryPatch, createWorkshopEntryPatchMerger, DAOYUAN_CORE_ID, type WorkshopEntryPatchJson,
+  generateWorkshopEntryEdits, generateWorkshopEntryPatch, createWorkshopEntryPatchMerger, DAOYUAN_CORE_ID, type WorkshopEntryPatchJson,
 } from '@daoyuan/domain/entry-patch';
 import { buildDymodArchive } from '@daoyuan/rules/dymod-archive';
 import { compileDymodContent } from '@daoyuan/domain/dymod/compiler';
@@ -29,7 +29,7 @@ import {
 } from '@daoyuan/validation/resolution/server/published-catalog';
 import { submissionContentDataSchema } from '@daoyuan/domain/submission/content';
 import { createDymodTestBuild, dymodTestPackageRecordId, dymodTestPublicKeyValue, dymodTestSigningKeyId } from '@daoyuan/rules/testing/dymod-archive-fixtures';
-import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
+import { createDymodTestWorldbook, createDymodTestPackage, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 const [regexPath, outputPath] = process.argv.slice(2);
 if (!regexPath || !outputPath) throw new Error('Usage: creator-install-fixture.ts <compiled Regex JSON> <output JSON>');
@@ -55,15 +55,27 @@ const latest = originals.at(-1)!;
 const patch = generateWorkshopEntryPatch(latest.content, patched(latest.content));
 const trustedCatalog = await createPublishedWorkshopTrustedCatalogLoader({ loadTrustedPackages: async () => [] })(null);
 const coreRange = OPENING_CORE_VERSIONS.join(' || ');
-const packages = await Promise.all(['creator', 'regular'].map(async kind => {
+const regularId = '01890d57-02d8-7cc1-98a1-123456789abd';
+const textEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abe';
+const bookTarget = { packageId: createDymodTestPackage().id + '_regular', entryId: `entry_${regularId}` };
+const book = { displayName: 'Retained ordinary content', worldbook: createDymodTestWorldbook(), images: [] };
+const editedBook = { ...book, worldbook: { ...book.worldbook, content: 'Snow falls over DaoYuan.\n梅花开了。' } };
+const textEdit = generateWorkshopEntryEdits(book, editedBook, '1.0.0');
+const bookHash = (content: typeof book) => workshopReplacementContentSha256({ target: bookTarget, kind: 'worldbook', content });
+const packages = [];
+for (const kind of ['regular', 'creator'] as const) {
   const fixture = createDymodTestBuild();
-  const recordId = kind === 'creator' ? dymodTestPackageRecordId : '01890d57-02d8-7cc1-98a1-123456789abd';
+  const recordId = kind === 'creator' ? dymodTestPackageRecordId : regularId;
   const entryId = `entry_${recordId}`;
   const identity = { ...fixture.packageIdentity, id: `${fixture.packageIdentity.id}_${kind}`, name: `${fixture.packageIdentity.name}_${kind}`, displayName: kind === 'creator' ? 'Compiled creator acceptance' : 'Retained ordinary content' };
   const content = submissionContentDataSchema.parse({
     package: identity, summary: 'Disposable native installation acceptance', tags: ['utility'],
-    dependencies: { [DAOYUAN_CORE_ID]: coreRange }, conflicts: {},
-    contentVersion: dymodTestContentVersion, entries: { [entryId]: kind === 'creator' ? { type: 'regex', operation: 'replace', target, patch } : { type: 'worldbook', operation: 'add', content: { displayName: 'Retained ordinary content', worldbook: createDymodTestWorldbook(), images: [] } } },
+    dependencies: { [DAOYUAN_CORE_ID]: coreRange, ...(kind === 'creator' && { [bookTarget.packageId]: '1.0.0' }) }, conflicts: {},
+    contentVersion: dymodTestContentVersion,
+    entries: kind === 'creator' ? {
+      [entryId]: { type: 'regex', operation: 'replace', target, patch },
+      [textEntryId]: { type: 'worldbook', operation: 'replace', target: bookTarget, ...textEdit },
+    } : { [entryId]: { type: 'worldbook', operation: 'add', content: book } },
     // A replacement owns no ordering slot.
     openingPresets: {}, ordering: { worldbookOrder: kind === 'regular' ? [entryId] : [], regexOrder: [], styleOrder: [], openingPresetOrder: [], scriptOrder: [] }, readme: null, styles: {}, assets: {},
   });
@@ -74,10 +86,19 @@ const packages = await Promise.all(['creator', 'regular'].map(async kind => {
   const document = await identifyReleaseDocument(encodeReleaseDocumentWireAt(compiled.manifestVersion, { schemaVersion: compiled.manifestVersion === 4 ? 4 : 3, contentVersion, package: content.package, summary: content.summary, tags: content.tags,
     artifact: { sha256: built.artifactSha256, byteLength: built.artifactBytes.byteLength, mediaType: 'application/vnd.daoyuan.dymod+zip' }, dependencies: content.dependencies, conflicts: content.conflicts,
     entries: compiled.entries as ReleaseDocument['entries'], openingPresets: {}, ordering: content.ordering, readme: null, styles: {}, assets: {} }));
-  return { kind, recordId, entryId, contentVersion, content, built, document };
-}));
+  packages.unshift({ kind, recordId, entryId, contentVersion, content, built, document });
+  if (kind === 'regular') {
+    trustedCatalog.packages.push({
+      id: identity.id, type: 'mod', availability: 'available',
+      releases: [{
+        version: identity.version, contentVersion: 1, availability: 'available', artifactSha256: built.artifactSha256,
+        blobIds: [], dependencies: content.dependencies, conflicts: {}, entries: [{ entryId, kind: 'worldbook', defaultEnabled: true }],
+      }],
+    });
+  }
+}
 const creator = packages.find(pkg => pkg.kind === 'creator')!;
-if (creator.contentVersion !== 4) throw new Error('A replacement release must be entry-content 4');
+if (creator.contentVersion !== 5) throw new Error('A text patch requires entry-content 5');
 const directory = await identifyOpeningDirectory({ schemaVersion: 1, data: { sources: [], presets: [], atoms: {} } });
 const now = Date.now();
 const manifests = (await Promise.all(OPENING_CORE_VERSIONS.map(loadPublishedCardCoreSnapshot))).map(({ published }) => published.data);
@@ -86,7 +107,7 @@ const index = encodeRegistryIndexWire({ schemaVersion: RegistryIndexSchemaVersio
   releases: [{ contentVersion: pkg.contentVersion, version: '1.0.0', availability: 'available', displayName: pkg.content.package.displayName, summary: pkg.content.summary, tags: pkg.content.tags, publishedAt: new Date(now - 1000).toISOString(),
     artifact: { sha256: pkg.built.artifactSha256, byteLength: pkg.built.artifactBytes.byteLength, mediaType: 'application/vnd.daoyuan.dymod+zip' }, dependencies: pkg.content.dependencies, conflicts: pkg.content.conflicts, thumbnail: null,
     // Release counts count replacements with additions.
-    counts: { dependencies: 1, conflicts: 0, worldbookEntries: pkg.kind === 'regular' ? 1 : 0, characterEntries: 0, regexEntries: pkg.kind === 'creator' ? 1 : 0, scriptEntries: 0, openingPresets: 0, styles: 0, assets: 0 },
+    counts: { dependencies: Object.keys(pkg.content.dependencies).length, conflicts: 0, worldbookEntries: 1, characterEntries: 0, regexEntries: pkg.kind === 'creator' ? 1 : 0, scriptEntries: 0, openingPresets: 0, styles: 0, assets: 0 },
     releaseDocument: { pathname: `packages/${pkg.recordId}/releases/1.0.0/release-document.json`, sha256: pkg.document.sha256, byteLength: pkg.document.byteLength, mediaType: 'application/json' } }],
 })) });
 const indexIdentity = await identifyRegistryIndex(index);
@@ -114,8 +135,8 @@ for (const original of originals) {
     restored: { contentSha256: await workshopReplacementContentSha256({ target, kind: 'regex', content: original.content }) } });
 }
 const key = (value: string) => ({ algorithm: 'Ed25519', format: 'raw', encoding: 'base64url', value });
-// Version 2: the creator is a patch-only package that replaces the built-in creator in place.
-const fixture = { schemaVersion: 2, kind: 'daoyuan-creator-native-install', publicKeyRegistry: { schemaVersion: 1, data: { trustDomain: 'preview', keys: { [keyId]: key(z.string().parse(pair.publicKey.export({ format: 'jwk' }).x)), [dymodTestSigningKeyId]: key(dymodTestPublicKeyValue) } } },
+const fixture = { schemaVersion: 3, kind: 'daoyuan-creator-native-install',
+  book: { target: bookTarget, textEntryId, installed: await bookHash(editedBook), restored: await bookHash(book) }, publicKeyRegistry: { schemaVersion: 1, data: { trustDomain: 'preview', keys: { [keyId]: key(z.string().parse(pair.publicKey.export({ format: 'jwk' }).x)), [dymodTestSigningKeyId]: key(dymodTestPublicKeyValue) } } },
   registry: { trustDomain: 'preview', generation: '1', indexSha256: indexIdentity.sha256 }, descriptorBytes: [...signed.identity.bytes], indexBytes: [...indexIdentity.bytes], target, resolutions,
   packages: packages.map(pkg => ({ kind: pkg.kind, entryId: pkg.entryId, contentVersion: pkg.contentVersion, release: { packageId: pkg.content.package.id, version: '1.0.0', artifact: { sha256: pkg.built.artifactSha256, byteLength: pkg.built.artifactBytes.byteLength, mediaType: 'application/vnd.daoyuan.dymod+zip' }, releaseDocumentSha256: pkg.document.sha256 }, artifactBytes: [...pkg.built.artifactBytes], releaseDocumentBytes: [...pkg.document.bytes] })) };
 await mkdir(path.dirname(path.resolve(outputPath)), { recursive: true });

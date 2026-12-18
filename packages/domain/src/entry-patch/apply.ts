@@ -188,10 +188,10 @@ export function evaluateWorkshopEntryPatch(
     const body = workshopTextBody(input.original);
     const location = { pointer: TEXT_POINTER, baseVersion } as const;
     const mismatch = { ok: false, failure: { reason: 'text-base-mismatch', ...location } } as const;
-    if (body === undefined || (input.authoringVersion !== undefined && input.authoringVersion !== baseVersion)) return mismatch;
+    if (body === undefined) return mismatch;
     // Set only when the signed base is a historical body that needs a rebase.
     let historical: Readonly<{ base: string; history: TextHistory }> | undefined;
-    if (!matchesWorkshopTextBase(body, textPatch, bodyHashes)) {
+    if (!matchesWorkshopTextBase(body, textPatch, bodyHashes, input.authoringVersion)) {
       const { history } = input;
       if (!history) return mismatch;
       const base = workshopTextBody(history.original(baseVersion) ?? null);

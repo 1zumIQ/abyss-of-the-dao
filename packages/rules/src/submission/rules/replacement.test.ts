@@ -1,3 +1,4 @@
+import { testTextBody, testTextBaseHash } from '@daoyuan/domain/mod-content/testing/fixtures';
 import { WORKSHOP_TAVERN_PROTOCOL_LIMITS } from '@daoyuan/domain/tavern';
 import { materializedAuthoringDraftDataSchema } from '@daoyuan/domain/mod-content/draft';
 import {
@@ -202,12 +203,12 @@ describe('entry replacement rule', () => {
     const table = originalTable({
       [`${coreId} ${coreWorldbookId}@5.3.0`]: {
         kind: 'worldbook',
-        content: { ...original, worldbook: { ...original.worldbook as object, content: 'Ascension\nSurvive three trials.\nGain five years of life.\n' } },
+        content: { ...original, worldbook: { ...original.worldbook as object, content: testTextBody } },
       },
     });
     const text = (diff: string, baseVersion = '5.3.0') => ({
       type: 'worldbook', operation: 'replace', target: coreWorldbook,
-      textPatch: { baseVersion, baseHash: 'sha256:de63cb9b8e08f9808610b39b8d5632737d816110532b75aafeeafc1e900d7834', diff },
+      textPatch: { baseVersion, baseHash: testTextBaseHash, diff },
     });
     const edit = '@@ -1 +1 @@\n-Ascension\n+Awakening\n';
     const wrongVersion = snapshotWith({ entries: { [firstId]: text(edit, '5.2.0') } });
