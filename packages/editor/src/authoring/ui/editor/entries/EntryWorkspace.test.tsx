@@ -7,7 +7,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { ENTRY_RECURSION_ACTIVATION_FINDING_CODE } from '@daoyuan/rules/entry';
 import { presentFindingCode } from '@daoyuan/rules/findings/presentation';
-import { uiMessages } from '@daoyuan/ui/messages';
 import { workshopShellMessages } from '@daoyuan/workshop-client/testing/messages';
 import type { WebMcpRegisterToolOptions, WebMcpTool } from '@daoyuan/webmcp/registration';
 
@@ -17,7 +16,6 @@ import {
 import {
   createDraftEntry,
 } from '@daoyuan/editor/domain/entry-mutations';
-import { messages as componentMessages } from '@daoyuan/editor/ui/messages';
 import {
   type WorkshopAuthoringEntryList,
   type WorkshopAuthoringEntryReadModel,
@@ -43,20 +41,13 @@ const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
   translate(messages, 'en', key, parameters);
 const tAuthoring = (key: keyof typeof authoringMessages.en, parameters?: MessageParameters) =>
   translate(authoringMessages, 'en', key, parameters);
-const tComponent = (key: keyof typeof componentMessages.en, parameters?: MessageParameters) =>
-  translate(componentMessages, 'en', key, parameters);
-const tUi = (key: keyof typeof uiMessages.en, parameters?: MessageParameters) =>
-  translate(uiMessages, 'en', key, parameters);
 // The Workshop shell catalog owns ConfirmDialog's default cancel label.
 const confirmDialogCancel = translate(workshopShellMessages, 'en', 'confirmdialog.cancel');
 // @daoyuan/ui keeps the Markdown view tab labels private to MarkdownViewTabs.
 const markdownSourceView = 'Source';
 const markdownPreviewView = 'Preview';
 
-const keywordDeleteName = (keyword: string) => tComponent('stringchips.delete', {
-  value1: tComponent('keywordchips.keyword'),
-  value2: keyword,
-});
+const keywordDeleteName = (keyword: string) => t('fields.removeKeyword', { value1: keyword });
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
 
 const api = vi.hoisted(() => ({
@@ -698,23 +689,6 @@ describe('EntryWorkspace character dependency notice', () => {
 });
 
 describe('EntryWorkspace entry fields', () => {
-  it('keeps character naming guidance inside the accessible help hint', async () => {
-    const user = userEvent.setup();
-    renderWorkspace({ initialEntry: characterB('雪') });
-
-    const help = screen.getByRole('button', { name: tUi('viewHelpFor', { label: t('entryeditor.characterName') }) });
-    act(() => {
-      help.focus();
-    });
-    expect(await screen.findByRole('tooltip'))
-      .toHaveTextContent(t('entryeditor.enterTheCharacterNameDirectlyWithoutColonsOrOr'));
-    await user.keyboard('{Escape}');
-    await waitFor(() => {
-      expect(screen.queryByRole('tooltip')).not.toBeInTheDocument();
-    });
-    expect(help).toHaveFocus();
-  });
-
   it('returns from content preview and focuses source when its issue is selected', async () => {
     renderWorkspace({
       feedback: [{ entryId: entryA, pointer: '/content/worldbook/content', message: '正文资源引用无效' }],
@@ -825,7 +799,7 @@ describe('EntryWorkspace entry fields', () => {
     const notice = within(screen.getByRole('article', { name: 'A' })).getByRole('status');
     await user.click(within(notice).getByRole('button', { name: warning }));
 
-    expect(screen.getByRole('checkbox', { name: t('worldbookfields.stopScanningAfterActivation') })).toHaveFocus();
+    expect(screen.getByRole('checkbox', { name: t('fields.preventRecursion') })).toHaveFocus();
   });
 
   it('disables recursion for the current entry from the warning action', async () => {
@@ -836,8 +810,8 @@ describe('EntryWorkspace entry fields', () => {
     await user.click(within(editor).getByRole('button', { name: t('entryeditor.disableRecursion') }));
 
     expect(within(editor).queryByRole('status')).not.toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: t('worldbookfields.stopScanningAfterActivation') })).toBeChecked();
-    expect(screen.getByRole('checkbox', { name: t('worldbookfields.doNotScanThisEntrySContent') })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: t('fields.preventRecursion'), hidden: true })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: t('fields.excludeRecursion'), hidden: true })).toBeChecked();
 
     await user.click(saveNow());
     await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith(expect.objectContaining({
@@ -868,7 +842,7 @@ describe('EntryWorkspace entry fields', () => {
       expectedRevision: 1,
     }));
     await waitFor(() => expect(within(editor).queryByRole('status')).not.toBeInTheDocument());
-    expect(screen.getByRole('checkbox', { name: t('worldbookfields.stopScanningAfterActivation') })).toBeChecked();
+    expect(screen.getByRole('checkbox', { name: t('fields.preventRecursion'), hidden: true })).toBeChecked();
   });
 
   it('saves both the disabled recursion and text typed while it was being disabled for every entry', async () => {
@@ -883,7 +857,7 @@ describe('EntryWorkspace entry fields', () => {
     await user.type(nameField(), ' edited');
 
     await act(async () => bulkWrite.resolve({ revision: 3, changed: true }));
-    await waitFor(() => expect(screen.getByRole('checkbox', { name: t('worldbookfields.stopScanningAfterActivation') })).toBeChecked());
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: t('fields.preventRecursion'), hidden: true })).toBeChecked());
     await user.click(saveNow());
 
     await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith(expect.objectContaining({
@@ -1041,22 +1015,27 @@ describe('EntryWorkspace entry images', () => {
     ['worldbook', () => worldbookA()],
     ['character', () => characterB()],
   ] as const;
-  const theme = () => screen.getByRole('textbox', { name: t('entryimageseditor.theme') });
-  const addImage = () => screen.getByRole('button', { name: t('entryimageseditor.addEntryImage') });
+  const theme = () => screen.getByRole('textbox', { name: t('fields.theme') });
+  const addImage = () => screen.getByRole('button', { name: t('fields.addImage') });
   const imageCard = (position: number) => screen.getByRole('button', {
-    name: t('entryimageseditor.entryImage', { value1: position }),
+    name: t('fields.changeImageNumber', { value1: position }),
   });
 
-  async function addEmptyImage(user: ReturnType<typeof userEvent.setup>) {
-    await user.click(addImage());
-    await user.click(await screen.findByRole('option', { name: t('entryimagepicker.noImage') }));
+  /** Uploads one image through the add dialog's drop zone. */
+  async function addUploadedImage(file = new File(['portrait'], 'portrait.png', { type: 'image/png' })) {
+    preparePortraitUpload();
+    fireEvent.click(addImage());
+    fireEvent.drop(await screen.findByRole('button', { name: new RegExp(escapeRegExp(t('fields.pickerDrop')), 'u') }), {
+      dataTransfer: { files: [file] },
+    });
+    await waitFor(() => expect(imageCard(1)).toBeInTheDocument());
+    return file;
   }
 
-  it.each(fixtures)('adds an empty %s image with the default theme', async (_kind, fixture) => {
-    const user = userEvent.setup();
+  it.each(fixtures)('adds an uploaded %s image with the default theme', async (_kind, fixture) => {
     renderWorkspace({ initialEntry: fixture() });
 
-    await addEmptyImage(user);
+    await addUploadedImage();
 
     expect(imageCard(1)).toBeInTheDocument();
     expect(theme()).toHaveValue('default');
@@ -1065,23 +1044,23 @@ describe('EntryWorkspace entry images', () => {
   it.each(fixtures)('saves the edited image theme, tags, and comment of a %s entry', async (_kind, fixture) => {
     const user = userEvent.setup();
     renderWorkspace({ initialEntry: fixture() });
-    await addEmptyImage(user);
+    await addUploadedImage();
 
     await user.clear(theme());
     await user.type(theme(), 'night');
-    await user.type(screen.getByRole('textbox', { name: t('entryimageseditor.noteOptional') }), 'Night scene');
-    await user.type(screen.getByRole('textbox', { name: t('entryimageseditor.tags') }), 'snow');
+    await user.type(screen.getByRole('textbox', { name: t('fields.noteOptional') }), 'Night scene');
+    await user.type(screen.getByRole('textbox', { name: t('fields.addTag') }), 'snow');
     await user.keyboard('{Enter}');
     await user.click(saveNow());
 
-    expect(screen.getByRole('textbox', { name: t('entryimageseditor.tags') })).toHaveValue('');
+    expect(screen.getByRole('textbox', { name: t('fields.addTag') })).toHaveValue('');
     await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith(expect.objectContaining({
       draftId,
       entryId: fixture().entryId,
       entry: expect.objectContaining({
         content: expect.objectContaining({
           images: [{
-            assetId: null,
+            assetId: portraitAssetId,
             theme: 'night',
             tags: ['snow'],
             comment: 'Night scene',
@@ -1095,18 +1074,9 @@ describe('EntryWorkspace entry images', () => {
     vi.stubGlobal('crypto', {
       getRandomValues: globalThis.crypto.getRandomValues.bind(globalThis.crypto),
     });
-    preparePortraitUpload();
     renderWorkspace({ initialEntry: characterB() });
 
-    fireEvent.click(addImage());
-    const dropZone = screen.getByRole('button', { name: t('entryimagequickupload.selectEntryImage') });
-    const upload = screen.getByRole('button', { name: tAuthoring('imagequickupload.upload') });
-    expect(upload).toBeDisabled();
-
-    const file = new File(['portrait'], 'portrait.png', { type: 'image/png' });
-    fireEvent.drop(dropZone, { dataTransfer: { files: [file] } });
-    expect(screen.getByText('portrait.png')).toBeInTheDocument();
-    fireEvent.click(upload);
+    const file = await addUploadedImage();
 
     await waitFor(() => expect(api.uploadAndAttachImage).toHaveBeenCalledWith({
       file,
@@ -1119,8 +1089,7 @@ describe('EntryWorkspace entry images', () => {
       },
       onProgress: expect.any(Function),
     }));
-    await waitFor(() => expect(screen.queryByRole('button', { name: t('entryimagequickupload.selectEntryImage') }))
-      .not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(imageCard(1)).toBeInTheDocument();
   });
 
@@ -1131,7 +1100,7 @@ describe('EntryWorkspace entry images', () => {
     const file = new File(['portrait'], 'portrait.png', { type: 'image/png' });
     fireEvent.drop(addImage(), { dataTransfer: { files: [file] } });
 
-    expect(await screen.findByRole('button', { name: t('entryimageseditor.entryImage', { value1: 1 }) })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: t('fields.changeImageNumber', { value1: 1 }) })).toBeInTheDocument();
     await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith({
       draftId,
       entryId: entryB,
@@ -1152,7 +1121,7 @@ describe('EntryWorkspace entry images', () => {
     const file = new File(['portrait'], 'portrait.png', { type: 'image/png' });
     fireEvent.drop(addImage(), { dataTransfer: { files: [file] } });
 
-    expect(await screen.findByRole('button', { name: t('entryimageseditor.entryImage', { value1: 1 }) })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: t('fields.changeImageNumber', { value1: 1 }) })).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: t('stateCopy.saveFailedClickToRetry') }));
     await waitFor(() => expect(api.updateEntry).toHaveBeenCalledTimes(2));
     expect(screen.queryByRole('button', { name: t('stateCopy.saveFailedClickToRetry') })).not.toBeInTheDocument();
@@ -1162,8 +1131,8 @@ describe('EntryWorkspace entry images', () => {
   const nightImage = expect.objectContaining({ theme: 'night', comment: 'Night scene' });
 
   it.each([
-    ['a moved image order', 'entryimageseditor.moveImageDown', [nightImage, dayImage]],
-    ['an image deletion', 'entryimageseditor.deleteImage', [nightImage]],
+    ['a moved image order', 'fields.moveImageDown', [nightImage, dayImage]],
+    ['an image deletion', 'fields.deleteImageNumber', [nightImage]],
   ] as const)('saves %s', async (_change, action, images) => {
     renderWorkspace({ initialEntry: entryWithImages() });
 
@@ -1186,7 +1155,7 @@ describe('EntryWorkspace entry images', () => {
       dataTransfer: { files: [new File(['portrait'], 'portrait.png', { type: 'image/png' })] },
     });
     await waitFor(() => expect(api.uploadAndAttachImage).toHaveBeenCalledOnce());
-    fireEvent.click(screen.getByRole('button', { name: t('entryimageseditor.deleteImage', { value1: 1 }) }));
+    fireEvent.click(screen.getByRole('button', { name: t('fields.deleteImageNumber', { value1: 1 }) }));
 
     await act(async () => upload.resolve({
       normalized: {},
@@ -1209,20 +1178,20 @@ describe('EntryWorkspace entry images', () => {
     renderWorkspace({ initialEntry: entryWithImages() });
 
     expect(theme()).toHaveValue('day');
-    expect(screen.getByRole('button', { name: t('entryimageseditor.image', { value1: 1 }) }))
+    expect(screen.getByRole('button', { name: t('fields.imageLabel', { value1: 1 }) }))
       .toHaveAttribute('aria-current', 'page');
-    expect(screen.getByRole('button', { name: t('entryimageseditor.previousImage') })).toBeDisabled();
+    expect(screen.getByRole('button', { name: t('fields.previousImage') })).toBeDisabled();
   });
 
   it('pages between images with the thumbnail strip and the arrows', () => {
     renderWorkspace({ initialEntry: entryWithImages() });
 
-    fireEvent.click(screen.getByRole('button', { name: t('entryimageseditor.image', { value1: 2 }) }));
+    fireEvent.click(screen.getByRole('button', { name: t('fields.imageLabel', { value1: 2 }) }));
     expect(theme()).toHaveValue('night');
-    expect(screen.getByRole('button', { name: t('entryimageseditor.nextImage') })).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: t('entryimageseditor.previousImage') }));
+    expect(screen.getByRole('button', { name: t('fields.nextImage') })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: t('fields.previousImage') }));
     expect(theme()).toHaveValue('day');
-    fireEvent.click(screen.getByRole('button', { name: t('entryimageseditor.nextImage') }));
+    fireEvent.click(screen.getByRole('button', { name: t('fields.nextImage') }));
     expect(theme()).toHaveValue('night');
   });
 });
@@ -1578,9 +1547,9 @@ function renderSingleCharacter(editable = true) {
 
 describe('EntryEditor single character', () => {
   const characterName = () => screen.getByRole('textbox', { name: t('entryeditor.characterName') });
-  const primaryKeywords = () => screen.getByRole('textbox', { name: t('worldbookfields.primaryKeywords') });
-  const content = () => screen.getByRole('textbox', { name: t('worldbookfields.injectedContent') });
-  const addImage = () => screen.getByRole('button', { name: t('entryimageseditor.addEntryImage') });
+  const primaryKeywords = () => screen.getByRole('textbox', { name: t('fields.addPrimaryKeyword') });
+  const content = () => screen.getByRole('textbox', { name: t('fields.content') });
+  const addImage = () => screen.getByRole('button', { name: t('fields.addImage') });
 
   it('saves character details and encounter eligibility through the quick editor', async () => {
     const user = userEvent.setup();
@@ -1592,7 +1561,7 @@ describe('EntryEditor single character', () => {
     await user.type(primaryKeywords(), '旅人{Enter}');
     await user.click(content());
     await user.paste('她是一位远行的旅人。');
-    await user.click(screen.getByRole('switch', { name: t('worldbookfields.automaticEncounters') }));
+    await user.click(screen.getByRole('switch', { name: t('fields.automaticEncounters') }));
     await user.click(screen.getByRole('button', { name: '保存角色' }));
 
     await waitFor(() => expect(api.updateEntry).toHaveBeenCalledWith(expect.objectContaining({
@@ -1616,11 +1585,12 @@ describe('EntryEditor single character', () => {
     ['entry ID', () => screen.queryByText(t('entryeditor.entryId'))],
     ['delete action', () => screen.queryByRole('button', { name: t('entryeditor.deleteEntry') })],
     ['worldbook conversion', () => screen.queryByRole('button', { name: t('entryeditor.convertToWorldbook') })],
-    ['secondary keywords', () => screen.queryByRole('textbox', { name: t('worldbookfields.secondaryKeywords') })],
-    ['entry note', () => screen.queryByRole('textbox', { name: t('worldbookfields.entryNameNote') })],
-    ['always-active switch', () => screen.queryByRole('checkbox', { name: t('worldbookfields.alwaysActive') })],
-    ['insertion position', () => screen.queryByRole('combobox', { name: t('worldbookfields.insertionPosition') })],
-    ['advanced settings', () => screen.queryByText(t('worldbookfields.advancedSettings'))],
+    ['secondary keywords', () => screen.queryByRole('textbox', { name: t('fields.addSecondaryKeyword') })],
+    ['entry note', () => screen.queryByRole('textbox', { name: t('fields.nameNote') })],
+    ['activation', () => screen.queryByRole('group', { name: t('fields.activation') })],
+    ['insertion position', () => screen.queryByRole('combobox', { name: t('fields.position') })],
+    ['inclusion group', () => screen.queryByRole('heading', { name: t('fields.inclusionGroup') })],
+    ['advanced settings', () => screen.queryByText(t('fields.advanced'))],
     ['data view', () => screen.queryByText(t('entryeditor.viewEntryDataReadOnly'))],
   ] as const)('omits the %s', (_control, query) => {
     renderSingleCharacter();

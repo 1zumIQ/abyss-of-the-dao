@@ -167,6 +167,7 @@ describe('a replacement in the entry editor', () => {
     expect(api.getReplacementOriginal).toHaveBeenCalledWith(target, '5.6.0');
     expect(screen.getByRole('textbox', { name: t('entryeditor.characterName') })).toHaveValue('白雪');
     expect(screen.getByRole('textbox', { name: t('entryeditor.characterName') })).toBeDisabled();
+    expect(screen.getByText(t('fields.fromTheOriginal'))).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: t('worldbookfields.entryNameNote') })).toBeDisabled();
     expect(screen.getByText(t('replacemententry.identityLocked'))).toBeVisible();
     expect(screen.getByText(t('replacemententry.retainedImages', { value1: 1 }))).toBeVisible();
@@ -208,7 +209,7 @@ describe('a replacement in the entry editor', () => {
     renderReplacement();
     await settled();
 
-    await user.type(screen.getByRole('textbox', { name: t('worldbookfields.primaryKeywords') }), '雪{Enter}');
+    await user.type(screen.getByRole('textbox', { name: t('fields.addPrimaryKeyword') }), '雪{Enter}');
     const version = screen.getByRole('combobox', { name: t('replacemententry.originalVersion') });
     expect(version).toBeDisabled();
     await user.click(screen.getByRole('button', { name: 'Save replacement' }));
@@ -228,7 +229,7 @@ describe('a replacement in the entry editor', () => {
     api.getEntry.mockResolvedValueOnce({ ...readModel([{ op: 'add', path: '/worldbook/keys/-', value: '雪' }]), revision: 2 });
     renderReplacement();
     await settled();
-    await user.type(screen.getByRole('textbox', { name: t('worldbookfields.primaryKeywords') }), '雪{Enter}');
+    await user.type(screen.getByRole('textbox', { name: t('fields.addPrimaryKeyword') }), '雪{Enter}');
     await user.click(screen.getByRole('button', { name: 'Save replacement' }));
     await clock.advance(1_000);
     await waitFor(() => expect(screen.getByRole('combobox', { name: t('replacemententry.originalVersion') })).toBeEnabled());
