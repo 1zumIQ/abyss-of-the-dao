@@ -150,6 +150,7 @@ export default {
       'ui.state-panel',
       'ui.textarea',
       'ui.toast',
+      'ui.tooltip',
       'ui.window-virtualizer',
       'validation.domain',
       'webmcp.registration',
