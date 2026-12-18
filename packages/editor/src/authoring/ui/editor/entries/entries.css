@@ -2320,8 +2320,9 @@
   font-size: var(--text-md);
   font-weight: 650;
 }
-/* The canvas has no phone layout for the changes table or a long header; on phones the badges wrap under the
-   name, and each changed field stacks: its name, then the original and this draft side by side, then Revert. */
+/* Phones: the entry's badges wrap under the name. Each changed field is its name with Revert beside it,
+   then one full-width line each for the original and this draft, the side named in a fixed label column,
+   so values never squeeze into half the width. */
 @media (max-width: 40rem) {
   .c-head__title {
     flex-wrap: wrap;
@@ -2347,29 +2348,42 @@
   }
   .c-diff__table tr {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: var(--space-2);
+    padding-block: var(--space-3);
     border-bottom: 0.0625rem solid var(--line);
   }
   .c-diff__table tr:last-child {
     border-bottom: 0;
   }
   .c-diff__table td {
-    padding: var(--space-2) var(--space-4) 0;
+    padding: 0 var(--space-4);
     border-bottom: 0;
   }
-  .c-diff__table td:first-child,
-  .c-diff__table td:last-child {
-    grid-column: 1 / -1;
+  .c-diff__table td:first-child {
+    grid-row: 1;
+    grid-column: 1;
+    padding-inline-end: 0;
   }
   .c-diff__table td:last-child {
-    padding-block: 0 var(--space-2);
+    grid-row: 1;
+    grid-column: 2;
+    align-self: start;
+    margin-block-start: calc(-1 * var(--space-1));
+    padding: 0 var(--space-2) 0 0;
+  }
+  .c-diff__table td[data-label] {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: 6.5rem minmax(0, 1fr);
+    column-gap: var(--space-3);
+    align-items: start;
   }
   .c-diff__table td[data-label]::before {
-    display: block;
-    margin-bottom: 0.25rem;
     color: var(--text-faint);
     font-size: var(--text-xs);
     font-weight: 600;
+    line-height: 1.5rem;
     content: attr(data-label);
   }
 }
