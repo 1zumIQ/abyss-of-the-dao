@@ -99,7 +99,7 @@
 
 .c-basic-label {
   display: flex;
-  height: 1.5rem;
+  min-height: 1.5rem;
   min-width: 0;
   align-items: center;
   gap: var(--space-2);
@@ -128,10 +128,10 @@
 
 .c-basic-label__error {
   min-width: 0;
-  overflow: hidden;
   color: var(--error);
   font-weight: 600;
-  text-overflow: ellipsis;
+  text-align: end;
+  white-space: normal;
 }
 
 .c-basic-hint {
