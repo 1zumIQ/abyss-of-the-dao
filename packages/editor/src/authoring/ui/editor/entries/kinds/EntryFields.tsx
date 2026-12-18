@@ -47,7 +47,8 @@ import {
   FieldLabel,
   Section,
   Segmented,
-  SubGroup,
+  SettingRow,
+  SettingsGroup,
   TagsInput,
   Tip,
   TipText,
@@ -103,28 +104,37 @@ export function draftNumberInputError(
  */
 function NumberField({
   className,
+  description,
   disabled,
   help,
   id,
   label,
+  leading,
   max,
   min,
   onChange,
   onClear,
   placeholder,
+  row = false,
   unit,
   value,
 }: Readonly<{
   className?: string;
+  /** In a row: the description line under the label. */
+  description?: ReactNode;
   disabled: boolean;
   help?: ReactNode;
   id: string;
   label: string;
+  /** In a row: a control before the number, such as the checkbox that turns it on. */
+  leading?: ReactNode;
   max?: number;
   min?: number;
   onChange: (value: string) => void;
   onClear?: () => void;
   placeholder?: string;
+  /** An Advanced setting row: the label beside the number, not over it. */
+  row?: boolean;
   unit?: string;
   value: number | string | null;
 }>) {
@@ -150,15 +160,26 @@ function NumberField({
       onBlur={() => setTouched(true)}
     />
   );
+  const fieldLabel = (
+    <FieldLabel
+      label={label}
+      htmlFor={id}
+      help={help}
+      aside={error ? <span className="c-label__error" id={errorId} role="alert">{error}</span> : undefined}
+    />
+  );
+  const control = unit ? <div className="c-unit">{input}<span>{unit}</span></div> : input;
+  if (row) {
+    return (
+      <SettingRow label={fieldLabel} description={description} invalid={error !== null}>
+        {leading ? <span className="c-set__pair">{leading}{control}</span> : control}
+      </SettingRow>
+    );
+  }
   return (
     <div className={className ? `c-field ${className}` : 'c-field'} data-invalid={error ? true : undefined}>
-      <FieldLabel
-        label={label}
-        htmlFor={id}
-        help={help}
-        aside={error ? <span className="c-label__error" id={errorId} role="alert">{error}</span> : undefined}
-      />
-      {unit ? <div className="c-unit">{input}<span>{unit}</span></div> : input}
+      {fieldLabel}
+      {control}
     </div>
   );
 }
@@ -645,7 +666,7 @@ export const WorldbookFields = forwardRef<
       {full ? (
         <section className="c-sec c-sec--advanced">
           <details
-            className="c-advanced"
+            className="c-advanced c-advanced--flat"
             onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}
           >
             <summary className="c-ed-disclosure" data-state={advancedOpen ? 'open' : 'closed'}>
@@ -664,36 +685,37 @@ export const WorldbookFields = forwardRef<
               ) : null}
             </summary>
             <div className="c-advanced__body">
-              <div className="c-subs">
-                <SubGroup title={t('fields.insertion')}>
-                  <div className="c-sub__row">
-                    <div className="c-field">
-                      <FieldLabel label={t('fields.role')} htmlFor={advancedId('role')} help={t('fields.roleHelp')} />
-                      <NativeSelect
-                        id={advancedId('role')}
-                        value={String(extension.role)}
-                        disabled={disabled || !atDepth}
-                        onChange={(event) => setExtension('role', Number(event.currentTarget.value))}
-                      >
-                        {ROLE_KEYS.map((key, index) => (
-                          <NativeSelectOption key={key} value={String(index)}>{t(key)}</NativeSelectOption>
-                        ))}
-                      </NativeSelect>
-                    </div>
-                    <NumberField
-                      id={advancedId('depth')}
-                      label={t('fields.depth')}
-                      help={t('fields.depthHelp')}
-                      min={0}
-                      max={9999}
-                      placeholder="4"
-                      value={extension.depth}
+              <div className="c-adv">
+                <SettingsGroup title={t('fields.insertion')}>
+                  <SettingRow label={<FieldLabel label={t('fields.role')} htmlFor={advancedId('role')} help={t('fields.roleHelp')} />}>
+                    <NativeSelect
+                      id={advancedId('role')}
+                      value={String(extension.role)}
                       disabled={disabled || !atDepth}
-                      onChange={(value) => setExtension('depth', value)}
-                    />
-                  </div>
-                  <div className="c-field">
-                    <FieldLabel label={t('fields.outlet')} htmlFor={advancedId('outlet')} help={t('fields.outletHelp')} />
+                      onChange={(event) => setExtension('role', Number(event.currentTarget.value))}
+                    >
+                      {ROLE_KEYS.map((key, index) => (
+                        <NativeSelectOption key={key} value={String(index)}>{t(key)}</NativeSelectOption>
+                      ))}
+                    </NativeSelect>
+                  </SettingRow>
+                  <NumberField
+                    row
+                    id={advancedId('depth')}
+                    label={t('fields.depth')}
+                    help={t('fields.depthHelp')}
+                    min={0}
+                    max={9999}
+                    placeholder="4"
+                    unit={t('fields.messagesUnit')}
+                    value={extension.depth}
+                    disabled={disabled || !atDepth}
+                    onChange={(value) => setExtension('depth', value)}
+                  />
+                  <SettingRow
+                    stack
+                    label={<FieldLabel label={t('fields.outlet')} htmlFor={advancedId('outlet')} help={t('fields.outletHelp')} />}
+                  >
                     <Input
                       id={advancedId('outlet')}
                       value={extension.outlet_name}
@@ -702,98 +724,90 @@ export const WorldbookFields = forwardRef<
                       disabled={disabled}
                       onChange={(event) => setExtension('outlet_name', event.currentTarget.value)}
                     />
-                  </div>
-                </SubGroup>
-                <SubGroup title={t('fields.probability')}>
-                  <div className="c-sub__row c-sub__row--end">
-                    <CheckField
-                      id={advancedId('useProbability')}
-                      label={t('fields.useProbability')}
-                      checked={extension.useProbability}
-                      disabled={disabled}
-                      onChange={(value) => setExtension('useProbability', value)}
-                    />
-                    <NumberField
-                      id={advancedId('probability')}
-                      label={t('fields.chance')}
-                      min={0}
-                      max={100}
-                      placeholder="100"
-                      unit="%"
-                      value={extension.probability}
-                      disabled={disabled || !extension.useProbability}
-                      onChange={(value) => setExtension('probability', value)}
-                    />
-                  </div>
-                  <p className="c-hint">
-                    {!extension.useProbability
+                  </SettingRow>
+                </SettingsGroup>
+                <SettingsGroup title={t('fields.probability')}>
+                  <NumberField
+                    row
+                    id={advancedId('probability')}
+                    label={t('fields.chance')}
+                    description={!extension.useProbability
                       ? t('fields.probabilityOff')
                       : Number(extension.probability) >= 100
                         ? t('fields.probabilityAlways')
                         : t('fields.probabilitySome', { value1: String(extension.probability) })}
-                  </p>
-                </SubGroup>
-                <SubGroup title={t('fields.matching')}>
-                  <div className="c-sub__row">
-                    <NumberField
-                      id={advancedId('scanDepth')}
-                      label={t('fields.scanDepth')}
-                      help={t('fields.scanDepthHelp')}
-                      min={0}
-                      max={1000}
-                      placeholder={t('fields.global')}
-                      unit={t('fields.messagesUnit')}
-                      value={extension.scan_depth}
-                      disabled={disabled}
-                      onChange={(value) => setExtension('scan_depth', value)}
-                      onClear={() => setExtension('scan_depth', null)}
-                    />
-                    <div className="c-field">
+                    leading={(
+                      <Checkbox
+                        id={advancedId('useProbability')}
+                        aria-label={t('fields.useProbability')}
+                        checked={extension.useProbability}
+                        disabled={disabled}
+                        onCheckedChange={(value) => setExtension('useProbability', value === true)}
+                      />
+                    )}
+                    min={0}
+                    max={100}
+                    placeholder="100"
+                    unit="%"
+                    value={extension.probability}
+                    disabled={disabled || !extension.useProbability}
+                    onChange={(value) => setExtension('probability', value)}
+                  />
+                </SettingsGroup>
+                <SettingsGroup title={t('fields.matching')}>
+                  <NumberField
+                    row
+                    id={advancedId('scanDepth')}
+                    label={t('fields.scanDepth')}
+                    help={t('fields.scanDepthHelp')}
+                    min={0}
+                    max={1000}
+                    placeholder={t('fields.global')}
+                    unit={t('fields.messagesUnit')}
+                    value={extension.scan_depth}
+                    disabled={disabled}
+                    onChange={(value) => setExtension('scan_depth', value)}
+                    onClear={() => setExtension('scan_depth', null)}
+                  />
+                  <SettingRow
+                    label={(
                       <FieldLabel
                         label={t('fields.secondaryLogic')}
                         htmlFor={advancedId('selectiveLogic')}
                         help={t('fields.secondaryLogicHelp')}
                       />
-                      <NativeSelect
-                        id={advancedId('selectiveLogic')}
-                        aria-label={t('fields.secondaryLogicLabel')}
-                        value={String(extension.selectiveLogic)}
-                        disabled={disabled}
-                        onChange={(event) => setExtension('selectiveLogic', Number(event.currentTarget.value))}
-                      >
-                        {LOGIC_KEYS.map((key, index) => (
-                          <NativeSelectOption key={key} value={String(index)}>{t(key)}</NativeSelectOption>
-                        ))}
-                      </NativeSelect>
-                    </div>
-                  </div>
-                  <div className="c-sub__row">
-                    <div className="c-field">
-                      <FieldLabel as="div" label={t('fields.caseSensitive')} />
+                    )}
+                  >
+                    <NativeSelect
+                      id={advancedId('selectiveLogic')}
+                      aria-label={t('fields.secondaryLogicLabel')}
+                      value={String(extension.selectiveLogic)}
+                      disabled={disabled}
+                      onChange={(event) => setExtension('selectiveLogic', Number(event.currentTarget.value))}
+                    >
+                      {LOGIC_KEYS.map((key, index) => (
+                        <NativeSelectOption key={key} value={String(index)}>{t(key)}</NativeSelectOption>
+                      ))}
+                    </NativeSelect>
+                  </SettingRow>
+                  {([
+                    ['case_sensitive', 'caseSensitive', 'fields.caseSensitive'],
+                    ['match_whole_words', 'wholeWords', 'fields.wholeWords'],
+                  ] as const).map(([key, field, label]) => (
+                    <SettingRow key={key} label={<FieldLabel as="div" label={t(label)} />}>
                       <Segmented
-                        label={t('fields.caseSensitive')}
-                        value={triState(extension.case_sensitive)}
+                        label={t(label)}
+                        value={triState(extension[key])}
                         disabled={disabled}
-                        pressedId={advancedId('caseSensitive')}
+                        pressedId={advancedId(field)}
                         options={[['global', t('fields.global')], ['on', t('fields.on')], ['off', t('fields.off')]]}
-                        onChange={(value) => setExtension('case_sensitive', fromTriState(value))}
+                        onChange={(value) => setExtension(key, fromTriState(value))}
                       />
-                    </div>
-                    <div className="c-field">
-                      <FieldLabel as="div" label={t('fields.wholeWords')} />
-                      <Segmented
-                        label={t('fields.wholeWords')}
-                        value={triState(extension.match_whole_words)}
-                        disabled={disabled}
-                        pressedId={advancedId('wholeWords')}
-                        options={[['global', t('fields.global')], ['on', t('fields.on')], ['off', t('fields.off')]]}
-                        onChange={(value) => setExtension('match_whole_words', fromTriState(value))}
-                      />
-                    </div>
-                  </div>
-                </SubGroup>
-                <SubGroup title={t('fields.alsoMatchIn')} help={t('fields.alsoMatchInHelp')}>
-                  <div className="c-checks">
+                    </SettingRow>
+                  ))}
+                </SettingsGroup>
+                <SettingsGroup title={t('fields.alsoMatchIn')} help={t('fields.alsoMatchInHelp')}>
+                  <div className="c-adv-checks">
                     {MATCH_SOURCES.map(([key, field, label]) => (
                       <CheckField
                         key={key}
@@ -805,26 +819,26 @@ export const WorldbookFields = forwardRef<
                       />
                     ))}
                   </div>
-                </SubGroup>
-                <SubGroup title={t('fields.recursion')}>
-                  <div className="c-checks c-checks--1">
-                    <CheckField
-                      id={advancedId('excludeRecursion')}
-                      label={t('fields.excludeRecursion')}
-                      help={t('fields.excludeRecursionHelp')}
-                      checked={extension.exclude_recursion}
-                      disabled={disabled}
-                      onChange={(value) => setExtension('exclude_recursion', value)}
-                    />
-                    <CheckField
-                      id={advancedId('preventRecursion')}
-                      label={t('fields.preventRecursion')}
-                      help={t('fields.preventRecursionHelp')}
-                      checked={extension.prevent_recursion}
-                      disabled={disabled}
-                      onChange={(value) => setExtension('prevent_recursion', value)}
-                    />
-                    <div className="c-sub__inline">
+                </SettingsGroup>
+                <SettingsGroup title={t('fields.recursion')}>
+                  <CheckField
+                    id={advancedId('excludeRecursion')}
+                    label={t('fields.excludeRecursion')}
+                    help={t('fields.excludeRecursionHelp')}
+                    checked={extension.exclude_recursion}
+                    disabled={disabled}
+                    onChange={(value) => setExtension('exclude_recursion', value)}
+                  />
+                  <CheckField
+                    id={advancedId('preventRecursion')}
+                    label={t('fields.preventRecursion')}
+                    help={t('fields.preventRecursionHelp')}
+                    checked={extension.prevent_recursion}
+                    disabled={disabled}
+                    onChange={(value) => setExtension('prevent_recursion', value)}
+                  />
+                  <SettingRow
+                    label={(
                       <CheckField
                         id={advancedId('delayUntilRecursion')}
                         label={t('fields.delayRecursion')}
@@ -833,42 +847,42 @@ export const WorldbookFields = forwardRef<
                         disabled={disabled}
                         onChange={(value) => setExtension('delay_until_recursion', value)}
                       />
-                      <DelayLevelInput
-                        id={advancedId('delayRecursionCount')}
-                        label={t('fields.recursionLevel')}
-                        unit={t('fields.levelUnit')}
-                        value={typeof extension.delay_until_recursion === 'boolean' ? null : extension.delay_until_recursion}
-                        disabled={disabled || !delayRecursion}
-                        onChange={(value) => setExtension('delay_until_recursion', value ?? true)}
-                      />
-                    </div>
-                  </div>
-                </SubGroup>
-                <SubGroup title={t('fields.timedEffects')}>
-                  <div className="c-sub__row c-sub__row--3">
-                    {([
-                      ['sticky', 'sticky', 'fields.sticky', 'fields.stickyHelp'],
-                      ['cooldown', 'cooldown', 'fields.cooldown', 'fields.cooldownHelp'],
-                      ['delay', 'delay', 'fields.delay', 'fields.delayHelp'],
-                    ] as const).map(([key, field, label, help]) => (
-                      <NumberField
-                        key={key}
-                        id={advancedId(field)}
-                        label={t(label)}
-                        help={t(help)}
-                        min={0}
-                        max={999999}
-                        placeholder={t('fields.off')}
-                        unit={t('fields.messagesUnit')}
-                        value={extension[key]}
-                        disabled={disabled}
-                        onChange={(value) => setExtension(key, value)}
-                        onClear={() => setExtension(key, null)}
-                      />
-                    ))}
-                  </div>
-                </SubGroup>
-                <SubGroup title={t('fields.generationTypes')} help={t('fields.generationTypesHelp')}>
+                    )}
+                  >
+                    <DelayLevelInput
+                      id={advancedId('delayRecursionCount')}
+                      label={t('fields.recursionLevel')}
+                      unit={t('fields.levelUnit')}
+                      value={typeof extension.delay_until_recursion === 'boolean' ? null : extension.delay_until_recursion}
+                      disabled={disabled || !delayRecursion}
+                      onChange={(value) => setExtension('delay_until_recursion', value ?? true)}
+                    />
+                  </SettingRow>
+                </SettingsGroup>
+                <SettingsGroup title={t('fields.timedEffects')}>
+                  {([
+                    ['sticky', 'sticky', 'fields.sticky', 'fields.stickyHelp'],
+                    ['cooldown', 'cooldown', 'fields.cooldown', 'fields.cooldownHelp'],
+                    ['delay', 'delay', 'fields.delay', 'fields.delayHelp'],
+                  ] as const).map(([key, field, label, help]) => (
+                    <NumberField
+                      key={key}
+                      row
+                      id={advancedId(field)}
+                      label={t(label)}
+                      help={t(help)}
+                      min={0}
+                      max={999999}
+                      placeholder={t('fields.off')}
+                      unit={t('fields.messagesUnit')}
+                      value={extension[key]}
+                      disabled={disabled}
+                      onChange={(value) => setExtension(key, value)}
+                      onClear={() => setExtension(key, null)}
+                    />
+                  ))}
+                </SettingsGroup>
+                <SettingsGroup title={t('fields.generationTypes')} help={t('fields.generationTypesHelp')}>
                   <div className="c-chips" role="group" aria-label={t('fields.generationTypes')}>
                     {TRIGGERS.map(([trigger, field, label]) => {
                       const pressed = extension.triggers.includes(trigger);
@@ -895,36 +909,38 @@ export const WorldbookFields = forwardRef<
                       ? t('fields.triggersSome', { value1: String(extension.triggers.length) })
                       : t('fields.triggersNone')}
                   </p>
-                </SubGroup>
-                <SubGroup title={t('fields.other')}>
-                  <div className="c-checks c-checks--1">
-                    <CheckField
-                      id={advancedId('ignoreBudget')}
-                      label={t('fields.ignoreBudget')}
-                      help={t('fields.ignoreBudgetHelp')}
-                      checked={extension.ignore_budget}
-                      disabled={disabled}
-                      onChange={(value) => setExtension('ignore_budget', value)}
-                    />
-                    <CheckField
-                      id={advancedId('vectorized')}
-                      label={t('fields.vectorized')}
-                      help={t('fields.vectorizedHelp')}
-                      checked={extension.vectorized}
-                      disabled={disabled}
-                      onChange={(vectorized) => onChange({
-                        ...content,
-                        constant: vectorized ? false : content.constant,
-                        extensions: { ...extension, vectorized },
-                      })}
-                    />
-                  </div>
-                  <div className="c-field">
-                    <FieldLabel
-                      label={t('fields.automationId')}
-                      htmlFor={advancedId('automation')}
-                      help={t('fields.automationIdHelp')}
-                    />
+                </SettingsGroup>
+                <SettingsGroup title={t('fields.other')}>
+                  <CheckField
+                    id={advancedId('ignoreBudget')}
+                    label={t('fields.ignoreBudget')}
+                    help={t('fields.ignoreBudgetHelp')}
+                    checked={extension.ignore_budget}
+                    disabled={disabled}
+                    onChange={(value) => setExtension('ignore_budget', value)}
+                  />
+                  <CheckField
+                    id={advancedId('vectorized')}
+                    label={t('fields.vectorized')}
+                    help={t('fields.vectorizedHelp')}
+                    checked={extension.vectorized}
+                    disabled={disabled}
+                    onChange={(vectorized) => onChange({
+                      ...content,
+                      constant: vectorized ? false : content.constant,
+                      extensions: { ...extension, vectorized },
+                    })}
+                  />
+                  <SettingRow
+                    stack
+                    label={(
+                      <FieldLabel
+                        label={t('fields.automationId')}
+                        htmlFor={advancedId('automation')}
+                        help={t('fields.automationIdHelp')}
+                      />
+                    )}
+                  >
                     <Input
                       id={advancedId('automation')}
                       value={extension.automation_id}
@@ -933,8 +949,8 @@ export const WorldbookFields = forwardRef<
                       disabled={disabled}
                       onChange={(event) => setExtension('automation_id', event.currentTarget.value)}
                     />
-                  </div>
-                </SubGroup>
+                  </SettingRow>
+                </SettingsGroup>
               </div>
               <div className="c-advanced__foot">
                 {changes.length > 0 ? (
@@ -965,7 +981,7 @@ function DelayLevelInput({ disabled, id, label, onChange, unit, value }: Readonl
   const [touched, setTouched] = useState(false);
   const error = touched ? draftNumberInputError(value, { min: 2 }, locale) : null;
   return (
-    <div className="c-unit c-unit--sm">
+    <div className="c-unit">
       <Input
         id={id}
         type="text"
