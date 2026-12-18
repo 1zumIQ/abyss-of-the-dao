@@ -3,38 +3,78 @@ import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
-
 import { DAOYUAN_CORE_ID } from '@daoyuan/domain/resolution/historical-relations';
 import { Button } from '@daoyuan/ui/button';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@daoyuan/ui/tooltip';
+import { Check } from 'lucide-react';
 
 import type { WorkshopAuthoringEditorRelationsV1 } from '@daoyuan/editor/authoring/domain';
 
+import type { AuthoringRelationTarget } from '../../api/relations';
 import { useRegistryTargetSearch } from '../data/relations-data';
 import { retryRead } from '../data/retry-read';
 import { CHARACTER_POOL_DLC_ID } from './retired-component-relations';
 
 type RelationsValue = Pick<WorkshopAuthoringEditorRelationsV1, 'dependencies' | 'conflicts'>;
-type RelationKind = keyof RelationsValue;
+export type RelationKind = keyof RelationsValue;
+
+type CommonRelation = Readonly<{
+  kind: RelationKind;
+  targetId: string;
+  label: string;
+  why: string;
+}>;
 
 /**
  * Dependencies most works declare: the card core and the official
  * character-pool DLC, which every work with a participating Character needs.
  * Relations name only core and packages, so there are no component shortcuts.
  */
-function getCommonRelations(locale: Locale = DEFAULT_LOCALE) {
+function getCommonRelations(locale: Locale = DEFAULT_LOCALE): readonly CommonRelation[] {
   return [
-    { kind: 'dependencies', targetId: DAOYUAN_CORE_ID, label: translate(messages, locale, "relationspreview.daoyuanCore") },
+    {
+      kind: 'dependencies',
+      targetId: DAOYUAN_CORE_ID,
+      label: translate(messages, locale, 'target.daoyuanCore'),
+      why: translate(messages, locale, 'shortcut.coreWhy'),
+    },
     {
       kind: 'dependencies',
       targetId: CHARACTER_POOL_DLC_ID,
-      label: translate(messages, locale, "commonRelations.workshopCharacterPool"),
+      label: translate(messages, locale, 'target.characterPool'),
+      why: translate(messages, locale, 'shortcut.poolWhy'),
     },
-  ] as const;
+  ];
 }
 
-
-export function commonRelationName(targetId: string, locale: Locale = DEFAULT_LOCALE): string | undefined {
+function commonRelationName(targetId: string, locale: Locale = DEFAULT_LOCALE): string | undefined {
   return getCommonRelations(locale).find((item) => item.targetId === targetId)?.label;
+}
+
+export function targetLabel(target: AuthoringRelationTarget, locale: Locale = DEFAULT_LOCALE): string {
+  return target.kind === 'core' ? translate(messages, locale, 'target.daoyuanCore') : target.latestRelease.displayName;
+}
+
+/** Looks a declared target up in the public directory; the exact id match is the only accepted answer. */
+export function useRelationTarget(targetId: string) {
+  const search = useRegistryTargetSearch(targetId);
+  const target = search.normalizedQuery === targetId
+    ? search.data?.find((candidate) => candidate.targetId === targetId)
+    : undefined;
+  return { search, target };
+}
+
+/** The name readers know a target by: the shortcut label, the directory name, then the id. */
+export function useRelationTargetName(targetId: string): string {
+  const { locale } = useLocale();
+  const { target } = useRelationTarget(targetId);
+  return commonRelationName(targetId, locale) ?? (target ? targetLabel(target, locale) : targetId);
+}
+
+/** The range a new declaration starts with: compatible with the latest version, or every version of a conflict. */
+export function initialRelationRange(kind: RelationKind, latest: string | undefined): string | null {
+  if (kind === 'conflicts') return '*';
+  return latest ? `^${latest}` : null;
 }
 
 function CommonRelationShortcut({
@@ -43,73 +83,67 @@ function CommonRelationShortcut({
   editable,
   onAdd,
 }: Readonly<{
-  item: ReturnType<typeof getCommonRelations>[number];
+  item: CommonRelation;
   value: RelationsValue;
   editable: boolean;
   onAdd: (kind: RelationKind, targetId: string, range: string) => void;
 }>) {
   const translateCopy = useTranslations(messages);
-  const search = useRegistryTargetSearch(item.targetId);
-  const target = search.normalizedQuery === item.targetId
-    ? search.data?.find((candidate) => candidate.targetId === item.targetId)
-    : undefined;
-  const available = Boolean(target?.availableVersions.length);
-  const oppositeKind = item.kind === 'dependencies' ? 'conflicts' : 'dependencies';
-  const added = Object.hasOwn(value[item.kind], item.targetId);
-  const opposite = Object.hasOwn(value[oppositeKind], item.targetId);
+  const { search, target } = useRelationTarget(item.targetId);
+  const range = initialRelationRange(item.kind, target?.availableVersions[0]);
+  const added = Object.hasOwn(value.dependencies, item.targetId)
+    || Object.hasOwn(value.conflicts, item.targetId);
+  const addedKind: RelationKind = Object.hasOwn(value.dependencies, item.targetId) ? 'dependencies' : 'conflicts';
   const loading = search.isLoading || search.isValidating;
-  const unavailable = !loading && !search.error && !available;
-  const blocked = !editable || added || opposite;
-  const disabled = blocked || loading || !!search.error || !available;
-  const descriptionId = `relation-shortcut-${item.targetId}-description`;
-  const status = added ? translateCopy("commonrelationshortcut.added")
-    : opposite ? translateCopy("commonrelationshortcut.alreadyIn", { value1: String(oppositeKind === 'dependencies' ? translateCopy('relation.dependency') : translateCopy('relation.conflict')) })
-      : !editable ? translateCopy("commonrelationshortcut.readOnly")
-        : loading ? translateCopy("commonrelationshortcut.loadingVersions")
-          : search.error ? translateCopy("commonrelationshortcut.readFailed")
-            : unavailable ? translateCopy("commonrelationshortcut.unavailable")
-              : translateCopy("commonrelationshortcut.allVersions");
-  const description = added ? null
-    : opposite ? translateCopy("commonrelationshortcut.alreadyDeclaredAsRemoveTheOriginalDeclarationBeforeChanging", { value1: String(oppositeKind === 'dependencies' ? translateCopy('relation.dependency') : translateCopy('relation.conflict')) })
-      : loading ? null
-        : search.error ? translateCopy("commonrelationshortcut.thePublicDirectoryCouldNotBeLoadedRetry")
-        : unavailable ? translateCopy("commonrelationshortcut.thePublicDirectoryHasNoAvailableVersionsTry")
-          : null;
+  const unavailable = !loading && !search.error && (!target || range === null);
+  const disabled = !editable || added || loading || Boolean(search.error) || unavailable;
+  const tip = added
+    ? translateCopy(addedKind === 'dependencies' ? 'shortcut.alreadyDependency' : 'shortcut.alreadyConflict', { name: item.label })
+    : !editable ? translateCopy('shortcut.readOnly')
+      : loading ? translateCopy('shortcut.loading')
+        : search.error ? translateCopy('shortcut.failed')
+          : unavailable ? translateCopy('shortcut.unavailable')
+            : item.why;
 
   return (
-    <div className="c-relations-shortcut">
-      <Button
-        aria-describedby={description ? descriptionId : undefined}
-        className="c-relations-shortcut__button"
-        disabled={disabled}
-        onClick={() => {
-          if (!disabled) onAdd(item.kind, item.targetId, '*');
-        }}
-        size="sm"
-        type="button"
-        variant="outline"
-      >
-        <span>{item.label}</span>
-        <span className="c-relations-shortcut__status">{status}</span>
-      </Button>
-      {description ? (
-        <p className="c-relations-shortcut__description" id={descriptionId}>{description}</p>
-      ) : null}
-      {!blocked && (search.error || unavailable) ? (
+    <>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          {/* A disabled button gets no pointer events, so the wrapper carries the tooltip. */}
+          <span className="c-relations-chip-wrap" tabIndex={disabled ? 0 : undefined}>
+            <button
+              aria-pressed={added}
+              className="c-relations-chip"
+              disabled={disabled}
+              onClick={() => {
+                if (!disabled && range !== null) onAdd(item.kind, item.targetId, range);
+              }}
+              type="button"
+            >
+              <Check aria-hidden="true" />
+              {item.label}
+            </button>
+          </span>
+        </TooltipTrigger>
+        <TooltipContent side="top">{tip}</TooltipContent>
+      </Tooltip>
+      {editable && !added && (search.error || unavailable) ? (
         <Button
-          aria-label={translateCopy("commonrelationshortcut.retryLoading", { value1: String(item.label) })}
+          aria-label={translateCopy('shortcut.retry', { name: item.label })}
           disabled={loading}
           onClick={() => { retryRead(() => search.mutate()); }}
           size="sm"
           type="button"
           variant="ghost"
         >
-          {translateCopy("commonrelationshortcut.retry")}</Button>
+          {translateCopy('add.retry')}
+        </Button>
       ) : null}
-    </div>
+    </>
   );
 }
 
+/** Common dependencies as chips, whichever kind is being added; a pressed chip is already declared. */
 export function CommonRelationShortcuts({
   value,
   editable,
@@ -120,16 +154,7 @@ export function CommonRelationShortcuts({
   onAdd: (kind: RelationKind, targetId: string, range: string) => void;
 }>) {
   const { locale } = useLocale();
-  const translateCopy = useTranslations(messages);
-  const items = getCommonRelations(locale);
-  return (
-    <div aria-label={translateCopy("commonrelationshortcuts.commonRelations")} className="c-relations-shortcuts" role="group">
-      <p className="c-relations-shortcuts__label">{translateCopy('commonrelationshortcuts.commonDependencies')}</p>
-      <div className="c-relations-shortcuts__items">
-        {items.map((item) => (
-          <CommonRelationShortcut editable={editable} item={item} key={item.targetId} onAdd={onAdd} value={value} />
-        ))}
-      </div>
-    </div>
-  );
+  return getCommonRelations(locale).map((item) => (
+    <CommonRelationShortcut editable={editable} item={item} key={item.targetId} onAdd={onAdd} value={value} />
+  ));
 }
