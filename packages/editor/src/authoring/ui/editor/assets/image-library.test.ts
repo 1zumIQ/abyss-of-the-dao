@@ -4,13 +4,22 @@ import type { WorkshopAuthoringAssetDescriptorV1 } from '@daoyuan/editor/authori
 
 import {
   groupImages,
+  imageFilterGroupsOn,
+  imageFilterTheme,
   imageFolderTree,
+  imageFormatOptions,
   imageGroupKey,
   imagePickerFolders,
   imageRailRows,
+  imageShape,
   imageTheme,
+  imageThemeOptions,
   inImageScope,
+  NO_IMAGE_FILTER,
+  passesImageFilter,
+  toggleFilterValue,
   uploadTarget,
+  type ImageFilter,
 } from './image-library';
 
 const draftId = '019f7920-0000-7000-8000-000000000001';
@@ -100,5 +109,64 @@ describe('upload targets', () => {
   it('falls back to image for names without ASCII letters and never takes the cover path', () => {
     expect(uploadTarget('苏晚晴.jpg', 'assets', [])).toEqual({ label: '苏晚晴', path: 'assets/image.webp' });
     expect(uploadTarget('cover.webp', 'assets', [])).toEqual({ label: 'cover', path: 'assets/cover-2.webp' });
+  });
+});
+
+describe('image filter', () => {
+  // Normalized images are WebP today; a filter reads whatever format the descriptor carries.
+  function sized(path: string, width: number, height: number, mimeType = 'image/webp') {
+    return { ...asset(path), width, height, mimeType } as WorkshopAuthoringAssetDescriptorV1;
+  }
+  const portrait = sized('assets/characters/su/default/front.webp', 8, 12);
+  const battle = sized('assets/characters/su/battle/side.webp', 12, 8);
+  const square = sized('assets/characters/su/battle/icon.png', 8, 8, 'image/png');
+  const scene = sized('assets/scenes/gate.webp', 16, 9);
+  const library = [portrait, battle, square, scene];
+
+  it('reads shape from width and height', () => {
+    expect([portrait, battle, square].map(imageShape)).toEqual(['portrait', 'landscape', 'square']);
+  });
+
+  it('files an image under the folder below its group, with default kept as a theme', () => {
+    expect(imageFilterTheme(portrait.path)).toBe('default');
+    expect(imageFilterTheme(battle.path)).toBe('battle');
+    expect(imageFilterTheme(scene.path)).toBe('');
+  });
+
+  it('lets an image through when every group that is on matches it', () => {
+    const filter: ImageFilter = { formats: ['WebP'], shape: 'landscape', themes: ['battle'] };
+    expect(library.filter((image) => passesImageFilter(image, filter))).toEqual([battle]);
+    expect(library.filter((image) => passesImageFilter(image, NO_IMAGE_FILTER))).toEqual(library);
+  });
+
+  it('counts the groups that are on', () => {
+    expect(imageFilterGroupsOn(NO_IMAGE_FILTER)).toBe(0);
+    expect(imageFilterGroupsOn({ formats: ['PNG', 'WebP'], shape: 'any', themes: ['battle'] })).toBe(2);
+    expect(imageFilterGroupsOn({ formats: [], shape: 'square', themes: [] })).toBe(1);
+  });
+
+  it('counts each format under the other groups but not its own', () => {
+    const filter: ImageFilter = { formats: ['PNG'], shape: 'any', themes: ['battle'] };
+    expect(imageFormatOptions(library, library, filter)).toEqual([
+      { value: 'WebP', count: 1 },
+      { value: 'PNG', count: 1 },
+    ]);
+  });
+
+  it('offers only the formats the library holds', () => {
+    expect(imageFormatOptions([portrait, scene], [portrait], NO_IMAGE_FILTER)).toEqual([{ value: 'WebP', count: 1 }]);
+  });
+
+  it('lists default first, then the other themes, counted under the other groups', () => {
+    const filter: ImageFilter = { formats: [], shape: 'landscape', themes: ['default'] };
+    expect(imageThemeOptions(library, library, filter)).toEqual([
+      { value: 'default', count: 0 },
+      { value: 'battle', count: 1 },
+    ]);
+  });
+
+  it('toggles a value in a filter list', () => {
+    expect(toggleFilterValue(['PNG'], 'WebP')).toEqual(['PNG', 'WebP']);
+    expect(toggleFilterValue(['PNG', 'WebP'], 'PNG')).toEqual(['WebP']);
   });
 });
