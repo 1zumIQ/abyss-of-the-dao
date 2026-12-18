@@ -189,9 +189,9 @@ for (const { width, layout } of [{ width: 320, layout: 'list' }, { width: 1280, 
 }
 
 for (const width of [320, 1280]) {
-  test(`version diffs keep text rows inside both panels without scrollbars at ${width}px`, async ({ page }) => {
+  test(`version diffs keep text rows inside the review panel without scrollbars at ${width}px`, async ({ page }) => {
     await open(page, width, '/diffs');
-    for (const surface of ['Review version diff', 'Release version diff']) {
+    for (const surface of ['Review version diff']) {
       const section = page.getByRole('region', { name: surface, exact: true });
       await section.getByRole('tab', { name: startingWith(client('diffTabs.text')) }).click();
       const panel = section.getByRole('tabpanel');

@@ -1,0 +1,32 @@
+'use client';
+import { useMemo } from 'react';
+import useSWR from 'swr';
+
+import { getEntryList } from '../../api/entries';
+
+const NO_LABELS: ReadonlyMap<string, string> = new Map();
+
+/**
+ * Entry names for the change list. The draft diff carries entry IDs only, so the
+ * list reads the draft's entry summaries once per revision, and only when the
+ * diff has entry changes. Removed entries and a failed read fall back to the ID.
+ */
+export function useReleaseEntryLabels(
+  draftId: string,
+  revision: number | null,
+  enabled: boolean,
+): ReadonlyMap<string, string> {
+  const { data } = useSWR(
+    enabled && revision !== null
+      ? ['workshop-data', 'authoring', 'release-entry-labels', draftId, revision] as const
+      : null,
+    () => getEntryList(draftId),
+    { revalidateOnFocus: false, revalidateOnReconnect: false },
+  );
+  return useMemo(
+    () => (data
+      ? new Map(data.entries.map((entry) => [entry.entryId, entry.label]))
+      : NO_LABELS),
+    [data],
+  );
+}

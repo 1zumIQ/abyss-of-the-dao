@@ -115,7 +115,6 @@ export default {
       'release-presentation.ui',
       'publication.domain',
       'review.domain',
-      'review.ui.client',
       'rules.entry',
       'rules.findings',
       'rules.opening',

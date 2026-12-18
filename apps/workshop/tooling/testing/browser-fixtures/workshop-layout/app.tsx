@@ -21,7 +21,6 @@ import { ReviewFeedbackFixture, ReviewSubmissionFixture } from './review-submiss
 
 import { createFixtureAppRouter } from '@daoyuan/config/testing/fixture-app-router';
 
-import '@daoyuan/editor/authoring/ui/editor/release/release.css';
 import './fixture.css';
 
 const parameters = new URLSearchParams(window.location.search);
@@ -161,7 +160,7 @@ const diff: ReviewDiffCompactProps['diff'] = {
   },
 };
 
-/** The review desk and the editor's release workspace both embed the compact diff. */
+/** The review desk embeds the compact diff. */
 function Diffs() {
   return (
     <Shell>
@@ -174,20 +173,6 @@ function Diffs() {
             <ReviewDiffCompact diff={diff} />
           </div>
         </section>
-        <div className="c-release">
-          <div className="c-release__layout">
-            <section aria-labelledby="release-diff-title" className="c-panel c-release-card c-release-diff">
-              <div className="c-panel__head">
-                <h3 className="c-panel__title" id="release-diff-title">Release version diff</h3>
-              </div>
-              <div className="c-panel__body c-release-diff__body">
-                <div className="c-release-diff__content">
-                  <ReviewDiffCompact diff={diff} />
-                </div>
-              </div>
-            </section>
-          </div>
-        </div>
       </div>
     </Shell>
   );
