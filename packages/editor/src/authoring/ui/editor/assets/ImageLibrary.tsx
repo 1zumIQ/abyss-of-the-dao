@@ -78,6 +78,11 @@ export interface ImageLibraryProps {
   onUpload: (files: readonly File[], folder: string) => void;
 }
 
+/** The rail views that are not a folder; uploads from them go to `assets`. */
+function isViewScope(scope: ImageLibraryScope): scope is 'all' | 'new' | 'top' {
+  return scope === 'all' || scope === 'new' || scope === 'top';
+}
+
 function isTyping(target: EventTarget | null): boolean {
   return target instanceof HTMLElement
     && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
@@ -103,17 +108,12 @@ export function ImageLibrary({
   const [selecting, setSelecting] = useState(false);
   const [checked, setChecked] = useState<ReadonlySet<string>>(() => new Set());
   const [currentId, setCurrentId] = useState<string | null>(focusAssetId);
-  const [groupLimit, setGroupLimit] = useState(() => {
-    if (!focusAssetId) return GROUP_PAGE;
-    const groups = groupImages(sortImages(assets, 'path'));
-    const asset = assets.find((candidate) => candidate.assetId === focusAssetId);
-    const index = asset ? groups.findIndex((group) => group.key === imageGroupKey(asset.path)) : -1;
-    return Math.max(GROUP_PAGE, index + 1);
+  // The deep-linked image's group starts open and within the shown groups.
+  const [focusGroup] = useState(() => {
+    const asset = focusAssetId ? assets.find((candidate) => candidate.assetId === focusAssetId) : undefined;
+    return asset ? imageGroupKey(asset.path) : null;
   });
-  const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(() => {
-    const asset = assets.find((candidate) => candidate.assetId === focusAssetId);
-    return new Set(asset ? [imageGroupKey(asset.path)] : []);
-  });
+  const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(() => new Set(focusGroup ? [focusGroup] : []));
   const [railExpanded, setRailExpanded] = useState<ReadonlySet<string>>(() => new Set());
   const [dropActive, setDropActive] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -127,11 +127,14 @@ export function ImageLibrary({
     inImageScope(asset, scope) && matchesImageQuery(asset, query) && (!theme || imageTheme(asset.path) === theme)
   )), sort), [assets, query, scope, sort, theme]);
   const groups = useMemo(() => groupImages(list), [list]);
+  const [groupLimit, setGroupLimit] = useState(() => (
+    Math.max(GROUP_PAGE, groups.findIndex((group) => group.key === focusGroup) + 1)
+  ));
   const shownGroups = groups.slice(0, groupLimit);
   const fold = useFolderFold(shownGroups.map((group) => group.key));
   const current = assets.find((asset) => asset.assetId === currentId) ?? list[0] ?? null;
   const canAct = editable && !busy;
-  const uploadFolder = scope === 'all' || scope === 'new' || scope === 'top' ? 'assets' : scope;
+  const uploadFolder = isViewScope(scope) ? 'assets' : scope;
 
   // "/" moves focus to the search field, as the hint inside it says.
   useEffect(() => {
@@ -214,7 +217,7 @@ export function ImageLibrary({
     { value: 'new', label: translateCopy('imagelibrary.newInThisDraft'), count: assets.filter((asset) => inImageScope(asset, 'new')).length },
     { value: 'top', label: translateCopy('imagelibrary.coverAndReadme'), count: assets.filter((asset) => inImageScope(asset, 'top')).length },
   ];
-  const crumb = scope === 'all' || scope === 'new' || scope === 'top'
+  const crumb = isViewScope(scope)
     ? viewNodes.find((node) => node.value === scope)?.label
     : folderDisplayPath(scope).split('/').join(' / ');
   const countLabel = list.length === 1

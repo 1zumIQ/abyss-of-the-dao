@@ -13,7 +13,7 @@ import type { WorkshopAuthoringEditorRelationsV1 } from '@daoyuan/editor/authori
 import type { AuthoringRelationTarget } from '../../api/relations';
 import { useRegistryTargetSearch } from '../data/relations-data';
 import { retryRead } from '../data/retry-read';
-import { CHARACTER_POOL_DLC_ID } from './retired-component-relations';
+import { CHARACTER_POOL_DLC_ID, declaredRelationKind } from './retired-component-relations';
 
 type RelationsValue = Pick<WorkshopAuthoringEditorRelationsV1, 'dependencies' | 'conflicts'>;
 export type RelationKind = keyof RelationsValue;
@@ -65,10 +65,15 @@ export function useRelationTarget(targetId: string) {
 }
 
 /** The name readers know a target by: the shortcut label, the directory name, then the id. */
+export function relationTargetName(targetId: string, target: AuthoringRelationTarget | undefined, locale: Locale = DEFAULT_LOCALE): string {
+  return commonRelationName(targetId, locale) ?? (target ? targetLabel(target, locale) : targetId);
+}
+
+/** {@link relationTargetName} with the target looked up in the public directory. */
 export function useRelationTargetName(targetId: string): string {
   const { locale } = useLocale();
   const { target } = useRelationTarget(targetId);
-  return commonRelationName(targetId, locale) ?? (target ? targetLabel(target, locale) : targetId);
+  return relationTargetName(targetId, target, locale);
 }
 
 /** The range a new declaration starts with: compatible with the latest version, or every version of a conflict. */
@@ -91,9 +96,8 @@ function CommonRelationShortcut({
   const translateCopy = useTranslations(messages);
   const { search, target } = useRelationTarget(item.targetId);
   const range = initialRelationRange(item.kind, target?.availableVersions[0]);
-  const added = Object.hasOwn(value.dependencies, item.targetId)
-    || Object.hasOwn(value.conflicts, item.targetId);
-  const addedKind: RelationKind = Object.hasOwn(value.dependencies, item.targetId) ? 'dependencies' : 'conflicts';
+  const addedKind = declaredRelationKind(value, item.targetId);
+  const added = addedKind !== null;
   const loading = search.isLoading || search.isValidating;
   const unavailable = !loading && !search.error && (!target || range === null);
   const disabled = !editable || added || loading || Boolean(search.error) || unavailable;

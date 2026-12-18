@@ -3,6 +3,8 @@ import { translate, type Locale } from '@daoyuan/i18n/core';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { codePointLength } from '@daoyuan/schema/text';
 import {
+  OPENING_PROFICIENCY_MAX,
+  OPENING_PROFICIENCY_MIN,
   openingPresetContentSchema,
   type CompanionFields,
   type Mode,
@@ -13,7 +15,7 @@ import { buildOpeningDirectory } from '@daoyuan/domain/opening/directory-project
 import { openingSchemaIssueCode, type OpeningIssueCode } from '@daoyuan/domain/opening/issues';
 import { createOpeningDraft } from '@daoyuan/domain/opening/draft';
 import { applyOpeningPreset, openingModeRules } from '@daoyuan/rules/opening';
-import { openingModeLabel, openingValueLabel } from '@daoyuan/release-presentation/domain/opening-preset-fields';
+import { getCompanionFields, openingModeLabel, openingValueLabel } from '@daoyuan/release-presentation/domain/opening-preset-fields';
 import { Badge } from '@daoyuan/ui/badge';
 import { HelpHint } from '@daoyuan/ui/help-hint';
 import { useMemo, type ReactNode } from 'react';
@@ -82,7 +84,6 @@ function skippedFieldLabel(field: string, locale: Locale): string {
 }
 
 const FACT_FIELDS = ['gender', 'race', 'realm', 'spiritRoot', 'identity'] as const;
-const COMPANION_FACT_FIELDS = ['name', 'gender', 'race', 'age', 'realm', 'appearance', 'clothing', 'personality', 'abilities', 'backstory'] as const;
 
 function Section({ title, count, children }: Readonly<{ title: string; count?: string; children: ReactNode }>) {
   return (
@@ -107,16 +108,15 @@ function Facts({ facts }: Readonly<{ facts: readonly { key: string; label: strin
 }
 
 /** "What the player gets": the loaded result of the preset, one block per section, as the new-game screen applies it. */
-export function OpeningPresetPreview({ entryId, value, source, previewMode }: Readonly<{
+export function OpeningPresetPreview({ entryId, value, source, mode }: Readonly<{
   entryId: string;
   value: OpeningPresetContent;
   source: DirectorySource;
-  /** The mode a partial combination is previewed in; a complete opening uses its own mode. */
-  previewMode: Mode;
+  /** The preset's own mode, or for a partial combination the mode it is previewed in. */
+  mode: Mode;
 }>) {
   const translateCopy = useTranslations(messages);
   const { locale } = useLocale();
-  const mode = value.scope === 'complete' ? value.values.mode : previewMode;
   const preview = useMemo(() => {
     const parsed = openingPresetContentSchema.safeParse(value);
     if (!parsed.success) return { kind: 'invalid' as const, issues: parsed.error.issues };
@@ -130,6 +130,7 @@ export function OpeningPresetPreview({ entryId, value, source, previewMode }: Re
   }, [entryId, mode, source, value]);
 
   const modeLabel = openingModeLabel(mode, locale);
+  const rules = openingModeRules(mode);
   const partial = value.scope === 'partial';
   const authored = value.values.protagonist ?? {};
 
@@ -153,7 +154,7 @@ export function OpeningPresetPreview({ entryId, value, source, previewMode }: Re
     const protagonist = draft.protagonist;
     const shows = (field: keyof typeof authored) => !partial || authored[field] !== undefined;
     const facts = FACT_FIELDS.filter(shows).map((key) => {
-      const rolled = key === 'spiritRoot' && (skippedFields.has('protagonist.spiritRoot') || (!partial && openingModeRules(mode).spiritRootRolls > 0));
+      const rolled = key === 'spiritRoot' && (skippedFields.has('protagonist.spiritRoot') || (!partial && rules.spiritRootRolls > 0));
       const text = authored[key] !== undefined && !skippedFields.has(`protagonist.${key}`) ? protagonist[key] : '';
       return {
         key,
@@ -164,10 +165,10 @@ export function OpeningPresetPreview({ entryId, value, source, previewMode }: Re
     });
     const showCharacter = !partial || [...FACT_FIELDS, 'name' as const].some((key) => authored[key] !== undefined);
     const name = shows('name') ? protagonist.name : '';
-    const fortunesDrawn = !openingModeRules(mode).manualFortunes;
+    const fortunesDrawn = !rules.manualFortunes;
     const currentCompanion: CompanionFields = value.scope === 'partial' ? value.values.companion ?? {} : {};
-    const companionFacts = COMPANION_FACT_FIELDS.filter((key) => currentCompanion[key] !== undefined).map((key) => ({
-      key, label: openingValueLabel(key, locale), value: currentCompanion[key] || translateCopy('got.playerChooses'), open: !currentCompanion[key],
+    const companionFacts = getCompanionFields(locale).filter(({ key }) => currentCompanion[key] !== undefined).map(({ key, label }) => ({
+      key, label, value: currentCompanion[key] || translateCopy('got.playerChooses'), open: !currentCompanion[key],
     }));
     const notices = [
       ...skipped.map((issue) => translateCopy('openingpresetpreview.fieldIssue', {
@@ -191,11 +192,11 @@ export function OpeningPresetPreview({ entryId, value, source, previewMode }: Re
           <Section title={translateCopy('techniques')} count={String(protagonist.techniques.length)}>
             {protagonist.techniques.length > 0 ? (
               <ul className="c-opening-got__techs">{protagonist.techniques.map((technique) => {
-                const proficiency = Math.max(0, Math.min(100, technique.proficiency ?? 0));
+                const proficiency = technique.proficiency ?? 0;
                 return (
                   <li key={technique.name}>
                     <span className="c-opening-got__tech-name"><b>{technique.name || translateCopy('got.unnamed')}</b><small>{[technique.type, technique.realm].filter(Boolean).join(' · ')}</small></span>
-                    <span className="c-opening-got__meter" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={proficiency} aria-label={translateCopy('got.proficiency', { value1: technique.name })}><i style={{ width: `${proficiency}%` }} /></span>
+                    <span className="c-opening-got__meter" role="meter" aria-valuemin={OPENING_PROFICIENCY_MIN} aria-valuemax={OPENING_PROFICIENCY_MAX} aria-valuenow={proficiency} aria-label={translateCopy('got.proficiency', { value1: technique.name })}><i style={{ width: `${proficiency}%` }} /></span>
                     <span className="c-opening-got__num">{proficiency}</span>
                   </li>
                 );

@@ -15,11 +15,12 @@ import { getCompanionFields, getProtagonistFields } from '@daoyuan/release-prese
 import { messages } from './messages';
 import { IncludeBox } from './opening-ui';
 
-type TextFieldDefinition = Readonly<{ key: string; label: string; maxLength?: number; paragraph?: boolean }>;
+type ProtagonistFieldDefinition = ReturnType<typeof getProtagonistFields>[number];
+type CompanionFieldDefinition = ReturnType<typeof getCompanionFields>[number];
 
 /** One labelled text field. In a partial combination its include box decides whether the field is shared. */
 function OpeningTextField({ field, id, value, partial, disabled, multiline, placeholder, onChange }: Readonly<{
-  field: TextFieldDefinition;
+  field: ProtagonistFieldDefinition | CompanionFieldDefinition;
   multiline: boolean;
   id: string;
   value: string | undefined;
@@ -52,11 +53,11 @@ function OpeningTextField({ field, id, value, partial, disabled, multiline, plac
   );
 }
 
-function setField<Fields extends Record<string, unknown>>(fields: Fields, key: string, next: string | undefined): Fields {
-  const updated: Record<string, unknown> = { ...fields };
+function setField<Fields, Key extends keyof Fields>(fields: Fields, key: Key, next: Fields[Key] | undefined): Fields {
+  const updated = { ...fields };
   if (next === undefined) delete updated[key];
   else updated[key] = next;
-  return updated as Fields;
+  return updated;
 }
 
 /** Character fields: six one-line fields in three columns, then the appearance paragraph. */
@@ -71,15 +72,15 @@ export function OpeningCharacterFields({ value, partial, disabled, idPrefix, rol
 }>) {
   const translateCopy = useTranslations(messages);
   const { locale } = useLocale();
-  const fields: readonly TextFieldDefinition[] = getProtagonistFields(locale);
-  const field = (definition: TextFieldDefinition) => {
+  const fields = getProtagonistFields(locale);
+  const field = (definition: ProtagonistFieldDefinition) => {
     const rolled = definition.key === 'spiritRoot' && rolledMode !== null;
     return (
       <OpeningTextField
         key={definition.key}
         field={definition}
         id={`${idPrefix}-${definition.key}`}
-        value={value[definition.key as keyof ProtagonistFields] as string | undefined}
+        value={value[definition.key]}
         partial={partial}
         multiline={definition.key === 'appearance'}
         disabled={disabled || rolled}
@@ -105,14 +106,14 @@ export function OpeningCurrentCompanionFields({ value, disabled, idPrefix, onCha
 }>) {
   const translateCopy = useTranslations(messages);
   const { locale } = useLocale();
-  const fields: readonly TextFieldDefinition[] = getCompanionFields(locale);
+  const fields = getCompanionFields(locale);
   const headingId = `${idPrefix}-heading`;
-  const field = (definition: TextFieldDefinition) => (
+  const field = (definition: CompanionFieldDefinition) => (
     <OpeningTextField
       key={definition.key}
       field={definition}
       id={`${idPrefix}-${definition.key}`}
-      value={value[definition.key as keyof CompanionFields]}
+      value={value[definition.key]}
       partial
       multiline={definition.paragraph === true}
       disabled={disabled}

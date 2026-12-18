@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { TooltipProvider } from '@daoyuan/ui/tooltip';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -62,12 +63,14 @@ function renderEditor(
     <clock.Provider>
       <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false, dedupingInterval: 0 }}>
         <DraftEditorProvider draftId={draftId} revision={1}>
-          <RelationsEditor
-            editable={editable}
-            focusPointer={focusPointer}
-            initial={{ draftId, revision: 1, ...value }}
-            packageId="mod:publisher.example"
-          />
+          <TooltipProvider>
+            <RelationsEditor
+              editable={editable}
+              focusPointer={focusPointer}
+              initial={{ draftId, revision: 1, ...value }}
+              packageId="mod:publisher.example"
+            />
+          </TooltipProvider>
         </DraftEditorProvider>
       </SWRConfig>
     </clock.Provider>,

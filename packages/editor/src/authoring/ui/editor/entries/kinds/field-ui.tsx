@@ -231,11 +231,11 @@ export function Segmented<Value extends string>({
   );
 }
 
-function splitTokens(raw: string): readonly string[] {
-  return raw
-    .split(/[,，]/u)
-    .map((token) => token.trim())
-    .filter((token) => token.length > 0);
+const TOKEN_SEPARATOR = /[,，]/u;
+
+/** The trimmed, non-empty tokens of separated text segments. */
+function tokensOf(segments: readonly string[]): readonly string[] {
+  return segments.map((token) => token.trim()).filter((token) => token.length > 0);
 }
 
 /**
@@ -271,7 +271,7 @@ export function TagsInput({
     if (next.length !== values.length) onChange(next);
   };
   const commitText = () => {
-    addTokens(splitTokens(text));
+    addTokens(tokensOf(text.split(TOKEN_SEPARATOR)));
     setText('');
   };
   const removeValue = (value: string) => {
@@ -307,12 +307,12 @@ export function TagsInput({
         {...codePointLimit(maxLength)}
         onChange={(event) => {
           const raw = event.currentTarget.value;
-          if (!/[,，]/u.test(raw)) {
+          const segments = raw.split(TOKEN_SEPARATOR);
+          if (segments.length === 1) {
             setText(raw);
             return;
           }
-          const segments = raw.split(/[,，]/u);
-          addTokens(splitTokens(segments.slice(0, -1).join(',')));
+          addTokens(tokensOf(segments.slice(0, -1)));
           setText(segments.at(-1) ?? '');
         }}
         onKeyDown={(event) => {
@@ -347,7 +347,7 @@ export function ValueMenu({
   /** Accessible name of the menu button. */
   label: string;
   onChange: (value: string) => void;
-  options: readonly Readonly<{ value: string; label: string; count?: number }>[];
+  options: readonly Readonly<{ value: string; label: string }>[];
   /** Heading of the menu. */
   title: string;
   value: string;
@@ -365,7 +365,6 @@ export function ValueMenu({
           {options.map((option) => (
             <DropdownMenuRadioItem key={option.value} value={option.value}>
               <span className="c-ed-menu__grow">{option.label}</span>
-              {option.count === undefined ? null : <small className="c-ed-menu__count">{option.count}</small>}
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>

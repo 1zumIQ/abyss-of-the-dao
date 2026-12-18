@@ -40,7 +40,7 @@ export interface EntryImagePickerProps<Slot = never> {
   ariaLabel: string;
   assets: readonly Asset[];
   /** Add variants: images already in the entry, shown as added. */
-  attachedAssetIds?: readonly string[];
+  attachedAssetIds?: ReadonlySet<string>;
   dialogTitle?: string;
   dialogDescription?: string;
   disabled: boolean;
@@ -74,7 +74,7 @@ function pickImageFiles(files: ArrayLike<File> | null | undefined): File[] {
 export function EntryImagePicker<Slot = never>({
   ariaLabel,
   assets,
-  attachedAssetIds = [],
+  attachedAssetIds,
   dialogTitle,
   dialogDescription,
   disabled,
@@ -346,7 +346,7 @@ export function EntryImagePicker<Slot = never>({
         }}
         mode={multi ? 'add' : 'replace'}
         assets={assets}
-        attachedAssetIds={multi ? new Set(attachedAssetIds) : undefined}
+        attachedAssetIds={multi ? attachedAssetIds : undefined}
         currentAssetId={multi ? null : value}
         title={dialogTitle}
         description={dialogDescription}

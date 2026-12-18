@@ -4,7 +4,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Trash2 } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 
 import { Button } from '@daoyuan/ui/button';
 import { HelpHint } from '@daoyuan/ui/help-hint';
@@ -69,7 +69,9 @@ export function EntryImagesEditor({
       ? assets.find((candidate) => candidate.assetId === image.assetId) ?? null
       : null
   );
-  const attachedAssetIds = images.flatMap((image) => ('assetId' in image && image.assetId ? [image.assetId] : []));
+  const attachedAssetIds = useMemo(() => new Set(
+    images.flatMap((image) => ('assetId' in image && image.assetId ? [image.assetId] : [])),
+  ), [images]);
   const titleId = `${idPrefix}-images-title`;
   const addTitle = entryName.trim()
     ? t('fields.pickerAddTitle', { value1: entryName.trim() })

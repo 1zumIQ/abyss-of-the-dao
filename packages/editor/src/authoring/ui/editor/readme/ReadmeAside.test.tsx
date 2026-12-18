@@ -8,6 +8,7 @@ import type { WorkshopAuthoringAssetDescriptorV1 } from '@daoyuan/editor/authori
 
 import { messages } from './messages';
 import { ReadmeAside } from './ReadmeAside';
+import { readmeFacts } from './readme-model';
 
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
   translate(messages, 'en', key, parameters);
@@ -32,7 +33,7 @@ function asset(index: number): WorkshopAuthoringAssetDescriptorV1 {
 const assets = Array.from({ length: 30 }, (_, index) => asset(index + 1));
 
 function renderAside(readme: string, onInsert = vi.fn(), editable = true) {
-  render(<ReadmeAside assets={assets} editable={editable} readme={readme} onInsert={onInsert} />);
+  render(<ReadmeAside assets={assets} editable={editable} facts={readmeFacts(readme)} onInsert={onInsert} />);
   return onInsert;
 }
 

@@ -10,7 +10,10 @@ import { useState } from 'react';
 import type { WorkshopEntryKind } from '@daoyuan/domain/entry-content';
 import { isWorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
+import { JSON_MISSING, readJsonPath, type JsonSlot } from '@daoyuan/schema/json-pointer';
+import { withOriginalSlots } from '@daoyuan/editor/domain/entry-replacements';
 
+import { WORLDBOOK_POSITION_KEYS } from './kinds/EntryFields';
 import { Segmented, Tip } from './kinds/field-ui';
 import { messages } from './messages';
 
@@ -27,18 +30,10 @@ type DiffField = Readonly<{
   kind: FieldKind;
 }>;
 
-type Token = Readonly<{ text: string; full: string; cut: boolean; className: string }>;
+/** A row with both sides' values; a member either side lacks is JSON_MISSING. */
+type DiffRow = Readonly<{ field: DiffField; before: JsonSlot; after: JsonSlot; changed: boolean }>;
 
-const POSITION_KEYS = [
-  'worldbookfields.beforeCharacterDefinition',
-  'worldbookfields.afterCharacterDefinition',
-  'worldbookfields.beforeAuthorSNote',
-  'worldbookfields.afterAuthorSNote',
-  'worldbookfields.atSpecifiedDepth',
-  'worldbookfields.beforeExampleMessages',
-  'worldbookfields.afterExampleMessages',
-  'worldbookfields.atSpecifiedOutlet',
-] as const satisfies readonly MessageKey[];
+type Token = Readonly<{ text: string; full: string; cut: boolean; className: string }>;
 
 /** The worldbook fields an author changes most, always listed in this order. */
 const ENTITY_FIELDS: readonly Readonly<{ id: string; label: MessageKey; path: readonly string[]; kind: FieldKind; also?: readonly string[] }>[] = [
@@ -53,27 +48,13 @@ const ENTITY_FIELDS: readonly Readonly<{ id: string; label: MessageKey; path: re
   { id: 'display-order', label: 'fields.displayOrder', path: ['worldbook', 'extensions', 'display_index'], kind: 'value' },
 ];
 
-function isObject(value: Json | undefined): value is Readonly<Record<string, Json>> {
+function isObject(value: JsonSlot): value is Readonly<Record<string, Json>> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-function valueAt(content: Json, path: readonly string[]): Json | undefined {
-  let current: Json | undefined = content;
-  for (const key of path) {
-    if (!isObject(current)) return undefined;
-    current = current[key];
-  }
-  return current;
-}
-
-function withValueAt(content: Json, path: readonly string[], value: Json | undefined): Json {
-  const [key, ...rest] = path;
-  if (key === undefined) return value ?? null;
-  const object: Record<string, Json> = isObject(content) ? { ...content } : {};
-  const next = rest.length === 0 ? value : withValueAt(object[key] ?? {}, rest, value);
-  if (next === undefined) delete object[key];
-  else object[key] = next;
-  return object;
+/** Whether two members hold the same JSON; a missing member counts as null. */
+function sameSlot(left: JsonSlot, right: JsonSlot): boolean {
+  return canonicalJsonEquals(left === JSON_MISSING ? null : left, right === JSON_MISSING ? null : right);
 }
 
 /** Changed members of the objects at `prefix` that no listed field covers, as rows of their own. */
@@ -84,15 +65,15 @@ function otherChangedFields(
   covered: ReadonlySet<string>,
   nested: readonly string[],
 ): DiffField[] {
-  const before = valueAt(original, prefix);
-  const after = valueAt(edited, prefix);
+  const before = readJsonPath(original, prefix);
+  const after = readJsonPath(edited, prefix);
   const keys = new Set([...Object.keys(isObject(before) ? before : {}), ...Object.keys(isObject(after) ? after : {})]);
   const fields: DiffField[] = [];
   for (const key of [...keys].sort()) {
     const path = [...prefix, key];
     const id = path.join('.');
     if (covered.has(id) || nested.includes(id)) continue;
-    if (canonicalJsonEquals(valueAt(original, path) ?? null, valueAt(edited, path) ?? null)) continue;
+    if (sameSlot(readJsonPath(original, path), readJsonPath(edited, path))) continue;
     fields.push({ id, label: key, path, revertPaths: [path], kind: id === 'images' ? 'images' : 'json' });
   }
   return fields;
@@ -119,8 +100,8 @@ function diffFields(kind: WorkshopEntryKind, original: Json, edited: Json, t: (k
 }
 
 /** A JSON value as text: strings as they are, everything else as JSON. */
-function asText(value: Json | undefined): string {
-  if (value === undefined) return '';
+function asText(value: JsonSlot): string {
+  if (value === JSON_MISSING) return '';
   return typeof value === 'string' ? value : JSON.stringify(value);
 }
 
@@ -131,15 +112,16 @@ function shorten(text: string, length: number): Readonly<{ text: string; cut: bo
 /** The tokens of one side of a row, marked against the other side. */
 function tokensFor(
   field: DiffField,
-  value: Json | undefined,
-  other: Json | undefined,
+  value: JsonSlot,
+  other: JsonSlot,
+  changed: boolean,
   side: 'original' | 'draft',
   t: (key: MessageKey, parameters?: Readonly<Record<string, string>>) => string,
 ): Token[] {
   const changedClass = side === 'draft' ? 'c-ins' : 'c-del';
-  const same = canonicalJsonEquals(value ?? null, other ?? null);
+  const same = !changed;
   const plain = (text: string, className = ''): Token => ({ text, full: text, cut: false, className });
-  if (value === undefined) return [plain(t('diff.unset'), 'c-diff__none')];
+  if (value === JSON_MISSING) return [plain(t('diff.unset'), 'c-diff__none')];
   if (field.kind === 'list' && Array.isArray(value)) {
     const others = Array.isArray(other) ? other.map(asText) : [];
     const items = value.map((item) => {
@@ -154,7 +136,7 @@ function tokensFor(
     return [plain(t('diff.imagesCount', { value1: String(value.length) }), same ? '' : changedClass)];
   }
   if (field.kind === 'position') {
-    const key = POSITION_KEYS[Number(value)];
+    const key = WORLDBOOK_POSITION_KEYS[Number(value)];
     return [plain(key ? t(key) : asText(value), same ? '' : changedClass)];
   }
   if (field.kind === 'text') {
@@ -221,20 +203,16 @@ export function ReplacementDiff({
   const t = useTranslations(messages);
   const { locale } = useLocale();
   const [view, setView] = useState<'changed' | 'all'>('changed');
-  const rows = diffFields(kind, original, edited, t).map((field) => {
-    const before = valueAt(original, field.path);
-    const after = valueAt(edited, field.path);
-    return { field, before, after, changed: !canonicalJsonEquals(before ?? null, after ?? null) };
+  const rows = diffFields(kind, original, edited, t).map((field): DiffRow => {
+    const before = readJsonPath(original, field.path);
+    const after = readJsonPath(edited, field.path);
+    return { field, before, after, changed: !sameSlot(before, after) };
   });
   const changedCount = rows.filter((row) => row.changed).length;
   const shown = rows.filter((row) => view === 'all' || row.changed);
   const titleId = 'entry-replacement-diff-title';
 
-  const revert = (field: DiffField) => {
-    let next = edited;
-    for (const path of field.revertPaths) next = withValueAt(next, path, valueAt(original, path));
-    onChange(next);
-  };
+  const revert = (field: DiffField) => onChange(withOriginalSlots(original, edited, field.revertPaths));
 
   return (
     <section className="c-diff" aria-labelledby={titleId}>
@@ -283,9 +261,9 @@ export function ReplacementDiff({
               <tr key={field.id} className={changed ? undefined : 'is-same'}>
                 <td className="c-diff__field">{field.label}<small>{field.path.join('.')}</small></td>
                 <td data-label={t('diff.original', { value1: ownerVersion })}>
-                  <Tokens tokens={tokensFor(field, before, after, 'original', t)} />
+                  <Tokens tokens={tokensFor(field, before, after, changed, 'original', t)} />
                 </td>
-                <td data-label={t('diff.thisDraft')}><Tokens tokens={tokensFor(field, after, before, 'draft', t)} /></td>
+                <td data-label={t('diff.thisDraft')}><Tokens tokens={tokensFor(field, after, before, changed, 'draft', t)} /></td>
                 <td>
                   {changed ? (
                     <Tip content={t('diff.revertTip', { value1: label })}>

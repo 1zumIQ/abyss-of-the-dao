@@ -81,14 +81,14 @@ function Segmented<Value extends string>({ id, label, options, value, disabled, 
   );
 }
 
-export function OpeningPresetForm({ entryId, value, disabled, onChange, focusPointer = null, previewMode, onPreviewMode, entryNames, otherCompanions, onLoadEntries }: Readonly<{
+export function OpeningPresetForm({ entryId, value, disabled, onChange, focusPointer = null, mode, onPreviewMode, entryNames, otherCompanions, onLoadEntries }: Readonly<{
   entryId: string;
   value: OpeningPresetContent;
   disabled: boolean;
   onChange: (value: OpeningPresetContent) => void;
   focusPointer?: string | null;
-  /** A partial combination has no mode of its own; this mode drives its preview. */
-  previewMode: Mode;
+  /** The preset's own mode, or for a partial combination, which has none, the mode its preview uses. */
+  mode: Mode;
   onPreviewMode: (mode: Mode) => void;
   entryNames: readonly string[] | null;
   otherCompanions: readonly CompanionSource[];
@@ -97,7 +97,6 @@ export function OpeningPresetForm({ entryId, value, disabled, onChange, focusPoi
   const translateCopy = useTranslations(messages);
   const { locale } = useLocale();
   const partial = value.scope === 'partial';
-  const mode = value.scope === 'complete' ? value.values.mode : previewMode;
   const modeLabel = openingModeLabel(mode, locale);
   const rules = openingModeRules(mode);
   const protagonist: ProtagonistFields = value.values.protagonist ?? {};

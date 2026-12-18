@@ -10,6 +10,13 @@ import {
 } from 'react';
 
 import type { ReviewSubmissionDiffTransport } from '@daoyuan/review/domain';
+import {
+  reviewDiffAssetLabel,
+  reviewDiffAssetSubject,
+  reviewDiffChangeTotals,
+  reviewDiffRelationRanges,
+  reviewDiffScalarText,
+} from '@daoyuan/domain/content-diff';
 import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
 import {
   TextDiffScopeHint,
@@ -26,7 +33,6 @@ type ReviewDiffDisplayData = ReadonlyData<
   & Partial<Pick<ReviewSubmissionDiffTransport, 'replacements'>>
 >;
 type AuthorVisibleValueChange = ReviewDiffDisplayData['packageChanges'][number];
-type AuthorVisibleScalar = Extract<AuthorVisibleValueChange, { kind: 'added' }>['after'];
 type AuthorVisibleEntryChange = ReviewDiffDisplayData['entryChanges'][number];
 type AuthorVisibleAssetChange = ReviewDiffDisplayData['assetChanges'][number];
 type AuthorVisibleTextChange = ReviewDiffDisplayData['styleChanges'][number];
@@ -56,12 +62,6 @@ function KindGlyph({ kind }: Readonly<{ kind: ChangeKind }>) {
   );
 }
 
-function formatScalar(value: AuthorVisibleScalar): string {
-  if (value === null) return 'null';
-  if (typeof value === 'string') return JSON.stringify(value).slice(1, -1);
-  return String(value);
-}
-
 function ValueChangeRow({ change }: Readonly<{ change: AuthorVisibleValueChange }>) {
   return (
     <li className="c-review-compact__row c-review-compact__row--value">
@@ -71,16 +71,16 @@ function ValueChangeRow({ change }: Readonly<{ change: AuthorVisibleValueChange 
       </code>
       <span className="c-review-compact__values">
         {'before' in change ? (
-          <code className="c-mono" title={formatScalar(change.before)}>
-            {formatScalar(change.before)}
+          <code className="c-mono" title={reviewDiffScalarText(change.before)}>
+            {reviewDiffScalarText(change.before)}
           </code>
         ) : null}
         {'before' in change && 'after' in change ? (
           <span aria-hidden="true" className="c-review-compact__arrow">→</span>
         ) : null}
         {'after' in change ? (
-          <code className="c-mono" title={formatScalar(change.after)}>
-            {formatScalar(change.after)}
+          <code className="c-mono" title={reviewDiffScalarText(change.after)}>
+            {reviewDiffScalarText(change.after)}
           </code>
         ) : null}
       </span>
@@ -92,6 +92,7 @@ function RelationChangeRow({
   change,
 }: Readonly<{ change: ReviewDiffDisplayData['relationChanges'][number] }>) {
   const translateCopy = useTranslations(messages);
+  const ranges = reviewDiffRelationRanges(change);
   return (
     <li className="c-review-compact__row">
       <KindGlyph kind={change.kind} />
@@ -102,9 +103,9 @@ function RelationChangeRow({
         {change.targetId}
       </code>
       <span className="c-review-compact__values">
-        <code className="c-mono">{change.beforeRange ?? '∅'}</code>
+        <code className="c-mono">{ranges.before}</code>
         <span aria-hidden="true" className="c-review-compact__arrow">→</span>
-        <code className="c-mono">{change.afterRange ?? '∅'}</code>
+        <code className="c-mono">{ranges.after}</code>
       </span>
     </li>
   );
@@ -173,19 +174,15 @@ function EntryChangeRow({
   );
 }
 
-function assetLabel(asset: Readonly<{ label: string; path: string }>): string {
-  return asset.label || asset.path;
-}
-
 function AssetChangeRow({ change }: Readonly<{ change: AuthorVisibleAssetChange }>) {
   const translateCopy = useTranslations(messages);
-  const subject = change.kind === 'removed' ? change.before : change.after;
+  const subject = reviewDiffAssetSubject(change);
   return (
     <li className="c-review-compact__row c-review-compact__row--block">
       <div className="c-review-compact__line">
         <KindGlyph kind={change.kind} />
         <span className="c-review-compact__name" title={change.assetId}>
-          {assetLabel(subject)}
+          {reviewDiffAssetLabel(subject)}
         </span>
         {change.kind === 'changed' && change.pathChange ? (
           <span className="c-review-compact__values">
@@ -296,18 +293,18 @@ export function ReviewDiffCompact({ diff }: ReviewDiffCompactProps) {
     ...(diff.readmeChange === null ? [] : [diff.readmeChange]),
     ...diff.styleChanges,
   ];
-  const readmeCount = diff.readmeChange === null ? 0 : 1;
+  const totals = reviewDiffChangeTotals(diff);
   const textVisibility = {
-    totalCount: readmeCount + diff.sections.styleChanges.totalCount,
-    visibleCount: readmeCount + diff.sections.styleChanges.visibleCount,
+    totalCount: totals.textFiles,
+    visibleCount: totals.readme + diff.sections.styleChanges.visibleCount,
     truncated: diff.sections.styleChanges.truncated,
   };
   const counts: Readonly<Record<DiffTabId, number>> = {
-    package: diff.summary.packageFieldChanges,
-    relations: diff.summary.relationChanges,
-    entries: diff.summary.entryChanges,
-    assets: diff.summary.assetChanges,
-    text: diff.summary.textFileChanges,
+    package: totals.packageFields,
+    relations: totals.relations,
+    entries: totals.entries,
+    assets: totals.assets,
+    text: totals.textFiles,
   };
   // The open tab is recorded on the history entry, so returning to the diff reopens it.
   const [active, setActive] = useHistoryEntryState<DiffTabId>(

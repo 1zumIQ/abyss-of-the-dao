@@ -61,6 +61,22 @@ describe('tavernImportReviewRows', () => {
     expect(rows).toEqual([expect.objectContaining({ path: '/entries/2', candidate: null, status: 'not-imported' })]);
   });
 
+  it('gives an issue to the entry whose pointer prefixes its path by whole segments', () => {
+    const preview = parseTavernJsonImport(JSON.stringify({
+      entries: {
+        1: { uid: 1, comment: 'One', content: 'a', useGroupScoring: false },
+        10: { uid: 10, comment: 'Ten', content: 'b', useGroupScoring: false, extra: true },
+      },
+    }), options);
+
+    const rows = tavernImportReviewRows(preview);
+
+    expect(rows.map(({ path, status }) => [path, status])).toEqual([
+      ['/entries/1', 'ready'],
+      ['/entries/10', 'converted'],
+    ]);
+  });
+
   it('attaches every issue of a single regex to its one row', () => {
     const preview = parseTavernJsonImport(JSON.stringify({
       id: '123e4567-e89b-42d3-a456-426614174001', scriptName: 'Only', findRegex: 'a', placement: [2], extra: 1,

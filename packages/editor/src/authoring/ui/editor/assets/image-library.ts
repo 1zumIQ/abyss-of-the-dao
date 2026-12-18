@@ -174,7 +174,10 @@ export function imagePickerFolders(assets: readonly Asset[]): Array<Readonly<{ v
   ];
 }
 
-/** Folder slug and label for an uploaded file: the label keeps the file's own name, the path is made safe. */
+/**
+ * Folder slug and label for an uploaded file: the label keeps the file's own name, the path is made safe.
+ * `folder` is `assets` or a folder of an existing image, so it is already canonical.
+ */
 export function uploadTarget(
   fileName: string,
   folder: string,
@@ -193,10 +196,9 @@ export function uploadTarget(
     .replace(/^[-_]+|-+$/g, '')
     .slice(0, 64)
     .replace(/[-_]+$/, '') || 'image';
-  const base = /^assets(?:\/[a-z0-9][a-z0-9_-]{0,63})*$/.test(folder) ? folder : 'assets';
   return {
     label: label.trim() || 'image',
-    path: uniqueAssetPath([...takenPaths, WORKSHOP_DYMOD_COVER_ASSET_PATH], `${base}/${slug}.webp`),
+    path: uniqueAssetPath([...takenPaths, WORKSHOP_DYMOD_COVER_ASSET_PATH], `${folder}/${slug}.webp`),
   };
 }
 

@@ -64,6 +64,7 @@ function ChangeRow({ row }: Readonly<{ row: ReleaseChangeRow }>) {
 export interface ReleaseChangesProps {
   draftId: string;
   projectionRevision: number | null;
+  /** The release the Draft builds on, which the diff compares with; the page header reads the same one. */
   baseVersion: string | null;
   diffState: ReturnType<typeof useDraftDiffProjection>;
 }
@@ -88,11 +89,10 @@ export function ReleaseChanges({
     () => (diff ? releaseChangeCategories(diff, entryLabels, locale) : null),
     [diff, entryLabels, locale],
   );
-  const category = categories?.find((item) => item.id === current) ?? null;
+  const category = categories?.[current] ?? null;
   const number = (value: number) => value.toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US');
-  const comparedVersion = diff?.baselinePackage?.version ?? baseVersion;
-  const comparedLabel = comparedVersion
-    ? translateCopy('releasechanges.latestRelease', { value1: comparedVersion })
+  const comparedLabel = baseVersion
+    ? translateCopy('releasechanges.latestRelease', { value1: baseVersion })
     : translateCopy('versionsubmissionworkspace.firstPublication');
 
   let state: string | null = null;
@@ -130,7 +130,7 @@ export function ReleaseChanges({
       <div className="c-release-diff">
         <nav aria-label={translateCopy('releasechanges.categories')} className="c-lib__rail">
           {RELEASE_CHANGE_CATEGORY_IDS.map((id) => {
-            const total = categories?.find((item) => item.id === id)?.total;
+            const total = categories?.[id].total;
             return (
               <button
                 aria-current={current === id ? 'true' : undefined}

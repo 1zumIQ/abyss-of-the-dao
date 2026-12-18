@@ -154,6 +154,7 @@ export default {
       'schema.deep-freeze',
       'effect-kit.ports',
       'effect-kit.run',
+      'domain.content-diff',
       'modal.entry',
       'i18n.core',
       'i18n.react',

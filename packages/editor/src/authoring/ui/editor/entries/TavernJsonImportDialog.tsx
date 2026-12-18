@@ -29,7 +29,7 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { formatBytes } from '../assets/asset-files';
-import { entryContentCandidateLabel, type TavernImportFailure } from './entry-import';
+import type { TavernImportFailure } from './entry-import';
 import {
   tavernImportCandidateKeys,
   tavernImportCandidateName,
@@ -42,6 +42,13 @@ import {
 type FailureMessage = AuthoringFailureNotice<keyof typeof messages.en>;
 type SourceKind = 'file' | 'paste';
 type RowFilter = 'all' | TavernImportRowStatus;
+/** One parse of a source, with what the review shows of it. */
+type ImportReview = Readonly<{
+  source: string;
+  sourceBytes: number;
+  preview: TavernJsonImportPreview;
+  rows: readonly TavernImportRow[];
+}>;
 
 export type TavernJsonImportCommitInput = Readonly<{
   mode: TavernJsonImportModeV1;
@@ -87,11 +94,8 @@ function TavernJsonImportSession({
   const [sourceError, setSourceError] = useState<FailureMessage | null>(null);
   const renderedSourceError = presentAuthoringFailureNotice(sourceError, messages, locale);
   // A preview belongs to the exact source and mode it parsed; any later source change discards it.
-  const [previewState, setPreviewState] = useState<Readonly<{
-    source: string;
-    preview: TavernJsonImportPreview;
-  }> | null>(null);
-  const preview = previewState !== null && previewState.source === source ? previewState.preview : null;
+  const [previewState, setPreviewState] = useState<ImportReview | null>(null);
+  const review = previewState !== null && previewState.source === source ? previewState : null;
   const [filter, setFilter] = useState<RowFilter>('all');
   const [readingFile, setReadingFile] = useState(false);
   const [dragging, setDragging] = useState(false);
@@ -111,17 +115,19 @@ function TavernJsonImportSession({
     ? 'importing'
     : failures.length > 0
       ? 'done'
-      : preview !== null
+      : review !== null
         ? 'review'
         : 'source';
 
-  function parse(text: string, importMode: TavernJsonImportModeV1): void {
+  function parse(
+    text: string,
+    importMode: TavernJsonImportModeV1,
+    sourceBytes = utf8Encoder.encode(text).byteLength,
+  ): void {
     setSubmitError(null);
     setFilter('all');
-    setPreviewState({
-      source: text,
-      preview: parseTavernJsonImport(text, { mode: importMode, existingEntries, scriptEditingEnabled }),
-    });
+    const parsed = parseTavernJsonImport(text, { mode: importMode, existingEntries, scriptEditingEnabled });
+    setPreviewState({ source: text, sourceBytes, preview: parsed, rows: tavernImportReviewRows(parsed) });
   }
 
   function readFile(selected: File | undefined): Promise<void> {
@@ -143,7 +149,7 @@ function TavernJsonImportSession({
         if (sequence !== fileReadSequence.current) return;
         setReadingFile(false);
         setSource(text);
-        parse(text, mode);
+        parse(text, mode, selected.size);
       }).pipe(
         Effect.catchDefect(Effect.fail),
         Effect.catch(() => Effect.sync(() => {
@@ -175,7 +181,7 @@ function TavernJsonImportSession({
   function changeMode(next: TavernJsonImportModeV1): void {
     setMode(next);
     // Identity checks differ by mode, so the review follows the mode.
-    if (preview !== null) parse(source, next);
+    if (review !== null) parse(source, next, review.sourceBytes);
   }
 
   function backToSource(): void {
@@ -340,11 +346,10 @@ function TavernJsonImportSession({
         <DialogDescription>{stepLabel}</DialogDescription>
       </div>
       {step === 'source' ? sourceStep : null}
-      {step === 'review' && preview !== null ? (
+      {step === 'review' && review !== null ? (
         <TavernJsonImportReview
-          preview={preview}
+          review={review}
           fileLabel={file?.name ?? translateCopy("tavernimport.pastedJson")}
-          sourceBytes={file?.size ?? utf8Encoder.encode(source).byteLength}
           existingEntries={existingEntries}
           mode={mode}
           filter={filter}
@@ -354,9 +359,7 @@ function TavernJsonImportSession({
           onFilter={setFilter}
           onMode={changeMode}
           onBack={backToSource}
-          onConfirm={() => {
-            if (preview.canImport) void commit(mode, preview.entries);
-          }}
+          onConfirm={() => void commit(mode, review.preview.entries)}
         />
       ) : null}
       {step === 'importing' ? (
@@ -382,7 +385,7 @@ function TavernJsonImportSession({
       ) : null}
       {step === 'done' ? (
         <TavernJsonImportDone
-          preview={preview}
+          review={review}
           failures={failures}
           busy={busy}
           submitError={renderedSubmitError}
@@ -408,9 +411,8 @@ function FooterFeedback({ message, details }: Readonly<{ message: string | null;
 }
 
 function TavernJsonImportReview({
-  preview,
+  review: { preview, rows, sourceBytes },
   fileLabel,
-  sourceBytes,
   existingEntries,
   mode,
   filter,
@@ -422,9 +424,8 @@ function TavernJsonImportReview({
   onBack,
   onConfirm,
 }: Readonly<{
-  preview: TavernJsonImportPreview;
+  review: ImportReview;
   fileLabel: string;
-  sourceBytes: number;
   existingEntries: readonly TavernJsonImportExistingEntry[];
   mode: TavernJsonImportModeV1;
   filter: RowFilter;
@@ -437,7 +438,6 @@ function TavernJsonImportReview({
   onConfirm: () => void;
 }>) {
   const translateCopy = useTranslations(messages);
-  const rows = tavernImportReviewRows(preview);
   const counts = tavernImportRowCounts(rows);
   const shown = filter === 'all' ? rows : rows.filter(({ status }) => status === filter);
   const format = {
@@ -613,14 +613,14 @@ function TavernJsonImportRows({ rows }: Readonly<{ rows: readonly TavernImportRo
 }
 
 function TavernJsonImportDone({
-  preview,
+  review,
   failures,
   busy,
   submitError,
   submitFailureDetails,
   onRetry,
 }: Readonly<{
-  preview: TavernJsonImportPreview | null;
+  review: ImportReview | null;
   failures: readonly TavernImportFailure[];
   busy: boolean;
   submitError: string | null;
@@ -629,11 +629,11 @@ function TavernJsonImportDone({
 }>) {
   const translateCopy = useTranslations(messages);
   const { locale } = useLocale();
-  const total = preview?.counts.total ?? failures.length;
+  const total = review?.preview.counts.total ?? failures.length;
   const failed = new Set<unknown>(failures.map(({ candidate }) => candidate));
-  const converted = preview === null
+  const converted = review === null
     ? 0
-    : tavernImportReviewRows(preview)
+    : review.rows
       .filter(({ candidate, status }) => status === 'converted' && candidate !== null && !failed.has(candidate))
       .length;
   const summary = [
@@ -655,7 +655,7 @@ function TavernJsonImportDone({
           {failures.map(({ candidate, error }, index) => (
             <li key={index} className="c-tavern-import__row c-tavern-import__row--not-imported">
               <span className="c-tavern-import__row-text">
-                <b>{entryContentCandidateLabel(candidate) || candidate.type}</b>
+                <b>{tavernImportCandidateName(candidate) || candidate.type}</b>
                 <small className="c-tavern-import__note">
                   {presentAuthoringFailureNotice({ error, fallbackKey: "tavernjsonimportsession.tavernJsonCouldNotBeImported" }, messages, locale)}
                 </small>

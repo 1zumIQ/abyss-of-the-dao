@@ -155,6 +155,13 @@ function IssueRow({ draftId, issue, onNavigate }: { draftId: string; issue: Auth
   );
 }
 
+/** "1 issue" or "N issues", for the drawer trigger and the section nav counts. */
+export function issueCountLabel(count: number, locale: Locale = DEFAULT_LOCALE): string {
+  return count === 1
+    ? translate(messages, locale, "authoringissuesdrawer.issuesOne")
+    : translate(messages, locale, "authoringissuesdrawer.issues", { value1: String(count) });
+}
+
 /** Severity tallies for the drawer header, errors first. */
 function issueTallies(issues: readonly AuthoringIssue[]) {
   return (['error', 'warning', 'info'] as const)
@@ -192,7 +199,7 @@ export function AuthoringIssuesDrawer({
   } = useAuthoringValidation();
   const stale = isAuthoringValidationStale(validation, revision);
   const triggerLabel = issues.length > 0
-    ? (issues.length === 1 ? translateCopy("authoringissuesdrawer.issuesOne") : translateCopy("authoringissuesdrawer.issues", { value1: String(issues.length) }))
+    ? issueCountLabel(issues.length, locale)
     : validationUnavailable
       ? translateCopy("compactissuesindicator.checksUnavailable")
       : translateCopy("compactissuesindicator.noIssues");

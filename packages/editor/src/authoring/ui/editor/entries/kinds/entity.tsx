@@ -30,7 +30,6 @@ export function EntityFields<Entry extends EditorFormEntry>({
   onUploadImage,
   flush,
   worldbookFieldsRef,
-  inclusionGroups,
   identityLocked = false,
 }: EditorEntryFormProps<Entry> & Readonly<{ character: boolean }>) {
   const translateCopy = useTranslations(messages);
@@ -91,7 +90,6 @@ export function EntityFields<Entry extends EditorFormEntry>({
             </div>
           </Tip>
         ))}
-        inclusionGroups={inclusionGroups}
         variant={variant}
         assets={assets}
         idPrefix={`${idPrefix}-worldbook`}

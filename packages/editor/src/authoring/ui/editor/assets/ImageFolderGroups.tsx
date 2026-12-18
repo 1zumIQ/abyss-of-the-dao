@@ -22,6 +22,17 @@ export interface ImageFolderGroupsProps {
   renderTile: (asset: WorkshopAuthoringAssetDescriptorV1) => ReactNode;
 }
 
+/** The images a group shows: none while folded, every one once opened, else the first `perGroup`. */
+export function shownGroupImages(
+  group: ImageGroup,
+  collapsed: boolean,
+  expanded: boolean,
+  perGroup: number,
+): readonly WorkshopAuthoringAssetDescriptorV1[] {
+  if (collapsed) return [];
+  return expanded ? group.images : group.images.slice(0, perGroup);
+}
+
 /**
  * Images in folder groups on one grid. Each group starts with a header cell that folds the group in
  * place; a long group shows its first images and a cell for the rest.
@@ -40,10 +51,10 @@ export function ImageFolderGroups({
     <div className="c-groups">
       {groups.map((group) => {
         const state = fold.group(group.key);
-        const name = folderDisplayPath(group.key).split('/').at(-1) ?? group.key;
         const path = folderDisplayPath(group.key);
+        const name = path.split('/').at(-1) ?? group.key;
         const expanded = openGroups.has(group.key);
-        const shown = state.collapsed ? [] : expanded ? group.images : group.images.slice(0, perGroup);
+        const shown = shownGroupImages(group, state.collapsed, expanded, perGroup);
         const hasRest = !state.collapsed && group.images.length > perGroup;
         return (
           <section key={group.key} className={state.className} aria-label={path}>

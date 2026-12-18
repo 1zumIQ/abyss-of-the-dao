@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import useSWR from 'swr';
 
 import { getEntryList } from '../../api/entries';
+import { entryListLabel } from '../entries/EntryOrderGroup';
 
 const NO_LABELS: ReadonlyMap<string, string> = new Map();
 
@@ -25,7 +26,7 @@ export function useReleaseEntryLabels(
   );
   return useMemo(
     () => (data
-      ? new Map(data.entries.map((entry) => [entry.entryId, entry.operation === 'add' ? entry.label : entry.target.entryId]))
+      ? new Map(data.entries.map((entry) => [entry.entryId, entryListLabel(entry)]))
       : NO_LABELS),
     [data],
   );

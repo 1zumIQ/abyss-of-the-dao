@@ -12,7 +12,6 @@ import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { HelpHint } from '@daoyuan/ui/help-hint';
 import { SectionHead } from '@daoyuan/ui/section-head';
-import { TooltipProvider } from '@daoyuan/ui/tooltip';
 import { ChevronLeft, Copy, Trash2 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { v7 as uuidV7 } from 'uuid';
@@ -78,6 +77,7 @@ export function OpeningPresetsWorkspace({ initial, editable, source, selectedPre
   const selectedId = selectionId && Object.hasOwn(collection.openingPresets, selectionId)
     ? selectionId : collection.openingPresetOrder[0] ?? null;
   const selected = selectedId ? collection.openingPresets[selectedId] : undefined;
+  const mode = selected?.scope === 'complete' ? selected.values.mode : previewMode;
   const atLimit = collection.openingPresetOrder.length >= OPENING_PRESETS_PER_PACKAGE;
   const otherCompanions = useMemo<CompanionSource[]>(() => collection.openingPresetOrder
     .filter((entryId) => entryId !== selectedId)
@@ -167,79 +167,77 @@ export function OpeningPresetsWorkspace({ initial, editable, source, selectedPre
   const name = selected ? selected.displayName || translateCopy('openingpresetsworkspace.untitledPreset') : '';
 
   return (
-    <TooltipProvider delayDuration={250}>
-      <section className="c-ed-section c-opening" data-view={phoneView} aria-labelledby="opening-presets-title">
-        <SectionHead
-          headingId="opening-presets-title"
-          title={translateCopy('openingpresetsworkspace.openingPresets')}
-          titleExtras={(
-            <HelpHint label={translateCopy('openingpresetsworkspace.openingPresets')}>
-              {translateCopy('openingpresetsworkspace.completeOpeningsContainCharacterSettingsAndOpeningContentPartial')}
-            </HelpHint>
-          )}
-          actions={(
-            <span className={saveMessage ? 'c-opening-feedback is-error' : 'c-opening-feedback'} role="status" aria-live="polite"
-              aria-label={translateCopy('openingpresetsworkspace.openingPresetActions')} title={feedback || undefined}>{feedback}</span>
-          )}
-        />
-        <div className="c-opening__page">
-          <div className="c-opening__main">
-            <div className="c-opening__layout" data-view={phoneView}>
-              <OpeningPresetList presets={collection.openingPresets} order={collection.openingPresetOrder} selectedId={selectedId}
-                editable={editable} atLimit={atLimit} onSelect={open} onMove={move} onCreate={add} />
-              <div className="c-opening__pane">
-                <div className="c-opening__back">
-                  <Button type="button" variant="ghost" size="sm" onClick={() => setPhoneView('list')}><ChevronLeft aria-hidden="true" />{translateCopy('openingpresetsworkspace.backToPresets')}</Button>
-                  <span>{position}</span>
-                </div>
-                <article className="c-opening-editor c-panel" aria-label={name || undefined}>
-                  {selected && selectedId ? (
-                    <>
-                      <header className="c-opening-editor__head">
-                        <div className="c-opening-editor__text">
-                          <div className="c-opening-editor__title">
-                            <Tip label={name}><h3 tabIndex={0}>{name}</h3></Tip>
-                          </div>
-                          <div className="c-opening-editor__meta">
-                            <Badge variant="outline">{kindLabel}</Badge>
-                            <HelpHint label={kindLabel} size="compact">
-                              {selected.scope === 'partial' ? translateCopy('openingpresetsworkspace.partialCombinationHint') : translateCopy('openingpresetsworkspace.completeOpeningHint')}
-                            </HelpHint>
-                          </div>
-                        </div>
-                        <div className="c-opening-editor__actions">
-                          <Tip label={translateCopy('openingpresetsworkspace.copyPreset')}>
-                            <Button type="button" variant="outline" size="icon" disabled={!editable || atLimit} aria-label={translateCopy('openingpresetsworkspace.copyPreset')} onClick={duplicate}><Copy aria-hidden="true" /></Button>
-                          </Tip>
-                          <Tip label={translateCopy('openingpresetsworkspace.deletePreset')}>
-                            <Button ref={deleteButton} type="button" variant="outline" size="icon" className="c-opening-danger" disabled={!editable} aria-label={translateCopy('openingpresetsworkspace.deletePreset')} onClick={() => setDeleteOpen(true)}><Trash2 aria-hidden="true" /></Button>
-                          </Tip>
-                        </div>
-                      </header>
-                      <OpeningPresetForm key={selectedId} entryId={selectedId} value={selected} disabled={!editable}
-                        focusPointer={selectionId === selectedPresetId ? focusPointer : null}
-                        previewMode={previewMode} onPreviewMode={setPreviewMode}
-                        entryNames={entryNames} otherCompanions={otherCompanions} onLoadEntries={loadEntryNames}
-                        onChange={(content) => controller.update({ ...collection, openingPresets: { ...collection.openingPresets, [selectedId]: content } })} />
-                    </>
-                  ) : (
-                    <div className="c-opening-editor__nothing"><p>{translateCopy('openingpresetsworkspace.noPresets')}</p></div>
-                  )}
-                </article>
+    <section className="c-ed-section c-opening" data-view={phoneView} aria-labelledby="opening-presets-title">
+      <SectionHead
+        headingId="opening-presets-title"
+        title={translateCopy('openingpresetsworkspace.openingPresets')}
+        titleExtras={(
+          <HelpHint label={translateCopy('openingpresetsworkspace.openingPresets')}>
+            {translateCopy('openingpresetsworkspace.completeOpeningsContainCharacterSettingsAndOpeningContentPartial')}
+          </HelpHint>
+        )}
+        actions={(
+          <span className={saveMessage ? 'c-opening-feedback is-error' : 'c-opening-feedback'} role="status" aria-live="polite"
+            aria-label={translateCopy('openingpresetsworkspace.openingPresetActions')} title={feedback || undefined}>{feedback}</span>
+        )}
+      />
+      <div className="c-opening__page">
+        <div className="c-opening__main">
+          <div className="c-opening__layout" data-view={phoneView}>
+            <OpeningPresetList presets={collection.openingPresets} order={collection.openingPresetOrder} selectedId={selectedId}
+              editable={editable} atLimit={atLimit} onSelect={open} onMove={move} onCreate={add} />
+            <div className="c-opening__pane">
+              <div className="c-opening__back">
+                <Button type="button" variant="ghost" size="sm" onClick={() => setPhoneView('list')}><ChevronLeft aria-hidden="true" />{translateCopy('openingpresetsworkspace.backToPresets')}</Button>
+                <span>{position}</span>
               </div>
+              <article className="c-opening-editor c-panel" aria-label={name || undefined}>
+                {selected && selectedId ? (
+                  <>
+                    <header className="c-opening-editor__head">
+                      <div className="c-opening-editor__text">
+                        <div className="c-opening-editor__title">
+                          <Tip label={name}><h3 tabIndex={0}>{name}</h3></Tip>
+                        </div>
+                        <div className="c-opening-editor__meta">
+                          <Badge variant="outline">{kindLabel}</Badge>
+                          <HelpHint label={kindLabel} size="compact">
+                            {selected.scope === 'partial' ? translateCopy('openingpresetsworkspace.partialCombinationHint') : translateCopy('openingpresetsworkspace.completeOpeningHint')}
+                          </HelpHint>
+                        </div>
+                      </div>
+                      <div className="c-opening-editor__actions">
+                        <Tip label={translateCopy('openingpresetsworkspace.copyPreset')}>
+                          <Button type="button" variant="outline" size="icon" disabled={!editable || atLimit} aria-label={translateCopy('openingpresetsworkspace.copyPreset')} onClick={duplicate}><Copy aria-hidden="true" /></Button>
+                        </Tip>
+                        <Tip label={translateCopy('openingpresetsworkspace.deletePreset')}>
+                          <Button ref={deleteButton} type="button" variant="outline" size="icon" className="c-opening-danger" disabled={!editable} aria-label={translateCopy('openingpresetsworkspace.deletePreset')} onClick={() => setDeleteOpen(true)}><Trash2 aria-hidden="true" /></Button>
+                        </Tip>
+                      </div>
+                    </header>
+                    <OpeningPresetForm key={selectedId} entryId={selectedId} value={selected} disabled={!editable}
+                      focusPointer={selectionId === selectedPresetId ? focusPointer : null}
+                      mode={mode} onPreviewMode={setPreviewMode}
+                      entryNames={entryNames} otherCompanions={otherCompanions} onLoadEntries={loadEntryNames}
+                      onChange={(content) => controller.update({ ...collection, openingPresets: { ...collection.openingPresets, [selectedId]: content } })} />
+                  </>
+                ) : (
+                  <div className="c-opening-editor__nothing"><p>{translateCopy('openingpresetsworkspace.noPresets')}</p></div>
+                )}
+              </article>
             </div>
           </div>
-          <aside className="c-opening__aside">
-            {selected && selectedId
-              ? <OpeningPresetPreview key={`preview-${selectedId}`} entryId={selectedId} value={selected} source={source} previewMode={previewMode} />
-              : <OpeningPresetPreviewCard />}
-          </aside>
         </div>
-        <ConfirmDialog open={deleteOpen} onOpenChange={setDeleteOpen} title={translateCopy('openingpresetsworkspace.deleteThisPreset')} description={translateCopy('openingpresetsworkspace.willBeRemovedFromTheCurrentDraft', { value1: String(selected?.displayName ?? translateCopy('preset.thisPreset')) })} confirmLabel={translateCopy('openingpresetsworkspace.deletePreset')} destructive onConfirm={remove} onCloseAutoFocus={(event) => {
-          event.preventDefault();
-          deleteButton.current?.focus();
-        }} />
-      </section>
-    </TooltipProvider>
+        <aside className="c-opening__aside">
+          {selected && selectedId
+            ? <OpeningPresetPreview key={`preview-${selectedId}`} entryId={selectedId} value={selected} source={source} mode={mode} />
+            : <OpeningPresetPreviewCard />}
+        </aside>
+      </div>
+      <ConfirmDialog open={deleteOpen} onOpenChange={setDeleteOpen} title={translateCopy('openingpresetsworkspace.deleteThisPreset')} description={translateCopy('openingpresetsworkspace.willBeRemovedFromTheCurrentDraft', { value1: String(selected?.displayName ?? translateCopy('preset.thisPreset')) })} confirmLabel={translateCopy('openingpresetsworkspace.deletePreset')} destructive onConfirm={remove} onCloseAutoFocus={(event) => {
+        event.preventDefault();
+        deleteButton.current?.focus();
+      }} />
+    </section>
   );
 }

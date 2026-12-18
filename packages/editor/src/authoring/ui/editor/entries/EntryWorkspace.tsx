@@ -24,7 +24,6 @@ import {
   DropdownMenuTrigger,
 } from '@daoyuan/ui/dropdown-menu';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@daoyuan/ui/collapsible';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@daoyuan/ui/tooltip';
 import {
   ChevronDown, ChevronLeft, ChevronRight, ChevronUp, FileText, Import, ListChecks, ListFilter, PenSquare, Plus, Search, Trash2, X,
 } from 'lucide-react';
@@ -77,7 +76,7 @@ import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
 import { EntryEditor } from './EntryEditor';
 import { ReplacementPickerDialog, type ReplacementPick } from './ReplacementPickerDialog';
 import { editorEntryForm, entryOrderGroupTitle, entryTypeLabel } from './kinds';
-import { Segmented } from './kinds/field-ui';
+import { Segmented, Tip } from './kinds/field-ui';
 import { importTavernEntries, type TavernImportFailure } from './entry-import';
 import { isWorkshopEntryResourceKind } from '@daoyuan/domain/entry-content/resource';
 import {
@@ -213,40 +212,32 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   const entries = useMemo(() => orderedEntryItems(listValue), [listValue]);
   const entriesByOrder = useMemo(() => groupEntries(entries), [entries]);
   const entryAreaIssues = useAuthoringFieldIssues({ area: 'entries' });
-  const authoritativeIssueCounts = useMemo(() => {
-    const counts = new Map<string, number>();
+  // Per entry: its number of issues and the first issue's message, as the list row summary.
+  const authoritativeIssues = useMemo(() => {
+    const byEntry = new Map<string, { count: number; summary: string }>();
     for (const issue of entryAreaIssues) {
-      if (issue.locator.target.kind === 'entry') {
-        const { entryId } = issue.locator.target;
-        counts.set(entryId, (counts.get(entryId) ?? 0) + 1);
-      }
+      if (issue.locator.target.kind !== 'entry') continue;
+      const current = byEntry.get(issue.locator.target.entryId);
+      if (current) current.count += 1;
+      else byEntry.set(issue.locator.target.entryId, { count: 1, summary: issue.message });
     }
-    return counts;
+    return byEntry;
   }, [entryAreaIssues]);
-  const issueSummaries = useMemo(() => {
-    const summaries = new Map<string, string>();
-    for (const issue of entryAreaIssues) {
-      if (issue.locator.target.kind === 'entry' && !summaries.has(issue.locator.target.entryId)) {
-        summaries.set(issue.locator.target.entryId, issue.message);
-      }
-    }
-    return summaries;
-  }, [entryAreaIssues]);
-  const issueSummaryFor = useCallback((entryId: string) => issueSummaries.get(entryId) ?? null, [issueSummaries]);
+  const issueSummaryFor = useCallback((entryId: string) => authoritativeIssues.get(entryId)?.summary ?? null, [authoritativeIssues]);
   const issueCountFor = useCallback((entryId: string) => (
-    authoritativeIssueCounts.get(entryId) ?? 0
-  ), [authoritativeIssueCounts]);
+    authoritativeIssues.get(entryId)?.count ?? 0
+  ), [authoritativeIssues]);
   const visibleEntries = useMemo(() => {
     if (filter === 'all' && !query && !onlyIssues && !onlyChanges) return entries;
     const normalizedQuery = query.toLocaleLowerCase('zh-CN');
     return entries.filter((entry) => (
       (filter === 'all' || entry.type === filter)
-      && (!onlyIssues || authoritativeIssueCounts.has(entry.entryId))
+      && (!onlyIssues || authoritativeIssues.has(entry.entryId))
       && (!onlyChanges || entry.operation === 'replace')
       && (entryListLabel(entry).toLocaleLowerCase('zh-CN').includes(normalizedQuery)
         || (entry.operation === 'replace' && entry.target.packageId.toLocaleLowerCase('zh-CN').includes(normalizedQuery)))
     ));
-  }, [authoritativeIssueCounts, entries, filter, onlyChanges, onlyIssues, query]);
+  }, [authoritativeIssues, entries, filter, onlyChanges, onlyIssues, query]);
   const visibleByOrder = useMemo(() => visibleEntries === entries ? entriesByOrder : groupEntries(visibleEntries),
     [entries, entriesByOrder, visibleEntries]);
   const visibleEntriesRef = useRef(visibleEntries);
@@ -656,7 +647,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     .filter((type) => describesScripts || !editorEntryKind(type).requiresScriptEditing);
   const newLabelMax = editorEntryKind(newType).labelMaxLength;
   const replacements = entriesByOrder.replacements.length;
-  const entriesWithIssues = entries.filter((entry) => authoritativeIssueCounts.has(entry.entryId)).length;
+  const entriesWithIssues = entries.filter((entry) => authoritativeIssues.has(entry.entryId)).length;
   // Long lists number their rows and get the overview rail in place of a scrollbar.
   const large = entries.length > LARGE_ENTRY_LIST;
   const selectedIndex = selected ? visibleEntries.findIndex((entry) => entry.entryId === selected.entryId) : -1;
@@ -735,7 +726,9 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     const byKey = new Map<string, EntryListItem[]>();
     for (const entry of visibleEntries) {
       const key = entry.operation === 'replace' ? 'replacements' : entry.type;
-      byKey.set(key, [...byKey.get(key) ?? [], entry]);
+      const list = byKey.get(key);
+      if (list) list.push(entry);
+      else byKey.set(key, [entry]);
     }
     return [...byKey.entries()]
       .sort((left, right) => right[1].length - left[1].length)
@@ -743,7 +736,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
         key,
         label: key === 'replacements' ? translateCopy('entryworkspace.replacements') : entryTypeLabel(list[0]!.type, locale),
         list,
-        hasIssues: list.some((entry) => authoritativeIssueCounts.has(entry.entryId)),
+        hasIssues: list.some((entry) => authoritativeIssues.has(entry.entryId)),
         all: key === 'replacements' ? entriesByOrder.replacements : entriesByOrder[workshopEntryOrderingKey(list[0]!.type)],
       }));
   })();
@@ -1072,7 +1065,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
                   const top = ((index + 0.5) / visibleEntries.length) * 100;
                   const label = entryListLabel(entry);
                   const marks: OverviewMark[] = [];
-                  if (authoritativeIssueCounts.has(entry.entryId)) {
+                  if (authoritativeIssues.has(entry.entryId)) {
                     marks.push({ key: `${entry.entryId}:issue`, top, tone: 'error', title: `${label}: ${issueSummaryFor(entry.entryId) ?? ''}`, entry });
                   } else if (entry.operation === 'replace') {
                     marks.push({ key: `${entry.entryId}:change`, top, tone: 'gold', title: translateCopy('browser.railChanged', { value1: label }), entry });
@@ -1186,16 +1179,6 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
 
 /** Entry lists longer than this number their rows and show the overview rail. */
 const LARGE_ENTRY_LIST = 40;
-
-/** A text or control with its explanation in a tooltip. */
-function Tip({ children, content, align = 'center' }: Readonly<{ children: ReactNode; content: ReactNode; align?: 'start' | 'center' | 'end' }>) {
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>{children}</TooltipTrigger>
-      <TooltipContent side="top" align={align}>{content}</TooltipContent>
-    </Tooltip>
-  );
-}
 
 /** One way to start an entry other than by name, in the New entry popover. */
 function ComposerOption({ icon, title, detail, onSelect }: Readonly<{ icon: ReactNode; title: string; detail: string; onSelect: () => void }>) {

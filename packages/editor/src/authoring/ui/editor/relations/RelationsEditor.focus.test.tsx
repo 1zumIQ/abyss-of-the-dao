@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { TooltipProvider } from '@daoyuan/ui/tooltip';
 import {
   fireEvent,
   render,
@@ -45,16 +46,18 @@ function renderEditor(
   return render(
     <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false, dedupingInterval: 0 }}>
       <DraftEditorProvider draftId={draftId} revision={1}>
-        <RelationsEditor
-          editable
-          initial={{
-            draftId,
-            revision: 1,
-            dependencies,
-            conflicts: {},
-          }}
-          packageId="mod:publisher.example"
-        />
+        <TooltipProvider>
+          <RelationsEditor
+            editable
+            initial={{
+              draftId,
+              revision: 1,
+              dependencies,
+              conflicts: {},
+            }}
+            packageId="mod:publisher.example"
+          />
+        </TooltipProvider>
       </DraftEditorProvider>
     </SWRConfig>,
   );
