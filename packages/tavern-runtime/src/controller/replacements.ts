@@ -6,7 +6,7 @@ import {
   DAOYUAN_CORE_ID,
   bindWorkshopEntryPatches,
   replacementTargetsToRestore,
-  workshopEntryPatchFailurePointer,
+  workshopEntryPatchFailureLocation,
   workshopEntryPatchTargetKey as targetKey,
   type WorkshopEntryMergeResult,
   type WorkshopEntryPatchDeclaration,
@@ -189,11 +189,12 @@ function failMerge(
 ): never {
   switch (result.status) {
     case 'invalid-patch': {
-      const [first] = result.failures;
+      const { declaration, failure } = result.failures[0]!;
+      const { pointer, ...location } = workshopEntryPatchFailureLocation(failure);
       return replacementFailure('replacement-patch-invalid', 'A patch cannot be applied to its target', target, {
-        pointer: workshopEntryPatchFailurePointer(first!.failure) ?? '',
-        ...(first!.failure.reason === 'text-base-mismatch' && { mismatchedBase: first!.failure.baseVersion }),
-        contributors: result.failures.map(({ declaration }) => declaration),
+        pointer: pointer ?? '',
+        ...location,
+        contributors: [declaration],
       });
     }
     case 'conflict':

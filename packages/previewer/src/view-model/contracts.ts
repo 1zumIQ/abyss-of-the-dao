@@ -473,7 +473,7 @@ export const graphReplacementTargetSchema = z.object({
   invalidPatches: boundedArray(
     replacementContributorSchema.extend({
       reason: z.enum(['operation-failed', 'identity-changed', 'content-invalid', 'text-base-mismatch', 'text-patch-invalid', 'text-body-changed']),
-      baseVersion: versionSchema.optional(),
+      mismatchedBase: versionSchema.optional(),
       pointer: replacementPointerSchema.nullable(),
     }),
     LOCAL_PREVIEW_REPLACEMENT_POINTER_LIMIT_V1,

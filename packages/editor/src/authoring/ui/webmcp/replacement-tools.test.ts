@@ -1,4 +1,5 @@
-import { createTestReplacementRegex } from '@daoyuan/domain/mod-content/testing/fixtures';
+import type { WorkshopDraftReplacementEntry } from '@daoyuan/domain/entry-content';
+import { createDymodTestWorldbook, createTestReplacementRegex } from '@daoyuan/domain/mod-content/testing/fixtures';
 import { describe, expect, it, vi } from 'vitest';
 
 import type {
@@ -36,7 +37,10 @@ function editor(): WorkshopAuthoringEditorReadModelV1 {
 }
 
 function harness(dependencies: Record<string, string> = { 'daoyuan.core': '^5.6.0' }) {
-  const server = { revision: 3, patch: [] as unknown[] };
+  const server: { revision: number; entry: WorkshopDraftReplacementEntry } = {
+    revision: 3,
+    entry: { type: 'regex', operation: 'replace', target, patch: [] },
+  };
   const coordinator = new DraftMutationCoordinator({ draftId, revision: 3 });
   const collection = { entries: [], worldbookOrder: [], regexOrder: [], scriptOrder: [] };
   coordinator.register('entries', { revision: 3, value: collection }, {
@@ -50,20 +54,20 @@ function harness(dependencies: Record<string, string> = { 'daoyuan.core': '^5.6.
   const api = {
     getAssets: vi.fn(async () => ({ draftId, revision: server.revision, assets: [] })),
     getRelationsSection: vi.fn(async () => ({ draftId, revision: server.revision, dependencies, conflicts: {} })),
-    getReplacementOriginal: vi.fn(async () => original),
+    getReplacementOriginal: vi.fn(async (): Promise<WorkshopReplacementOriginalV1> => original),
     listReplacementTargets: vi.fn(async () => ({
       ownerId: 'daoyuan.core', ownerVersion: '5.6.0', entries: [{ entryId: target.entryId, kind: 'regex', label: 'Workshop slot 1' }],
     })),
     getEntry: vi.fn(async () => ({
       draftId, revision: server.revision, contentVersion: 5, entryId: replacementId,
-      entry: { type: 'regex', operation: 'replace', target, patch: server.patch },
+      entry: server.entry,
     })),
-    createEntry: vi.fn(async (input: Readonly<{ expectedRevision: number; entry: { patch: unknown[] } }>) => {
-      server.patch = input.entry.patch;
+    createEntry: vi.fn(async (input: Readonly<{ expectedRevision: number; entry: WorkshopDraftReplacementEntry }>) => {
+      server.entry = input.entry;
       return { ...await bump(input), entryId: replacementId };
     }),
-    updateEntry: vi.fn(async (input: Readonly<{ expectedRevision: number; entry: { patch: unknown[] } }>) => {
-      server.patch = input.entry.patch;
+    updateEntry: vi.fn(async (input: Readonly<{ expectedRevision: number; entry: WorkshopDraftReplacementEntry }>) => {
+      server.entry = input.entry;
       return bump(input);
     }),
   };
@@ -107,6 +111,28 @@ describe('replacement WebMCP tools', () => {
     expect(h.api.createEntry).toHaveBeenCalledWith(expect.objectContaining({
       ownerVersion: '5.6.0', entry: { operation: 'replace', type: 'regex', target, patch: [{ op: 'replace', path: '/disabled', value: false }] },
     }));
+  });
+
+  it('edits a body when the asset list is unavailable', async () => {
+    const h = harness();
+    const target = { packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.snow' };
+    const content = {
+      displayName: 'Snow', images: [],
+      worldbook: { ...createDymodTestWorldbook(), content: 'Ascension\nSurvive three trials.\nGain five years of life.\n' },
+    };
+    const textPatch = {
+      baseVersion: '5.6.0', baseHash: 'sha256:de63cb9b8e08f9808610b39b8d5632737d816110532b75aafeeafc1e900d7834',
+      diff: '@@ -1 +1 @@\n-Ascension\n+Awakening\n',
+    };
+    h.api.getReplacementOriginal.mockResolvedValue({ target, ownerVersion: '5.6.0', kind: 'worldbook', content });
+    h.api.getAssets.mockRejectedValue(new Error('Unavailable'));
+    await expect(h.manage.execute({
+      action: 'create_replacement', expectedRevision: 3, target, ownerVersion: '5.6.0',
+      patch: [], textPatch,
+    })).resolves.toMatchObject({ ok: true, data: { hasTextPatch: true, patchOperations: 0 } });
+    expect(h.api.createEntry.mock.calls[0]![0].entry).toStrictEqual({ type: 'worldbook', operation: 'replace', target, textPatch });
+    await expect(h.inspect.execute({ view: 'replacement', entryId: replacementId, ownerVersion: '5.6.0' }))
+      .resolves.toMatchObject({ ok: true, data: { edited: { worldbook: { content: 'Awakening\nSurvive three trials.\nGain five years of life.\n' } } } });
   });
 
   it('updates a replacement with an explicit patch and inspects its original and edited result', async () => {

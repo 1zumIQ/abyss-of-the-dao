@@ -12,7 +12,7 @@ import {
   type WorkshopEntryPatchJson,
   type WorkshopEntryEdits,
 } from './contracts';
-import { applyTextEdits, readTextEdits, TEXT_POINTER, workshopTextHash, type TextEdit } from './text';
+import { applyTextEdits, readTextEdits, TEXT_POINTER, WORKSHOP_TEXT_PATH, workshopTextHash, type TextEdit } from './text';
 
 /**
  * Copy each JSON container independently, including repeated references.
@@ -73,6 +73,13 @@ export function workshopEntryPatchFailurePointer(
   return 'pointer' in failure ? failure.pointer : failure.issues[0]?.pointer ?? null;
 }
 
+export function workshopEntryPatchFailureLocation(failure: WorkshopEntryPatchFailure) {
+  return {
+    pointer: workshopEntryPatchFailurePointer(failure),
+    ...(failure.reason === 'text-base-mismatch' && { mismatchedBase: failure.baseVersion }),
+  };
+}
+
 export type WorkshopEntryPatchEvaluation<Content = unknown> =
   | Readonly<{ ok: true; content: WorkshopEntryPatchJson & Content; textEdits?: readonly TextEdit[] }>
   | Readonly<{ ok: false; failure: WorkshopEntryPatchFailure }>;
@@ -128,7 +135,7 @@ export function evaluateWorkshopEntryPatch<Schema extends Pick<z.ZodType, 'safeP
   identityPointers: readonly string[];
   /** The content schema of the target kind that the result must satisfy. */
   contentSchema: Schema;
-}>): WorkshopEntryPatchEvaluation<z.input<Schema>> {
+}>, bodyHashes?: Map<string, string>): WorkshopEntryPatchEvaluation<z.input<Schema>> {
   const { patch = [], textPatch } = input;
   let content = input.original;
   if (patch.length) {
@@ -160,14 +167,13 @@ export function evaluateWorkshopEntryPatch<Schema extends Pick<z.ZodType, 'safeP
   let textEdits: readonly TextEdit[] | null | undefined;
   if (textPatch) {
     const { baseVersion, baseHash, diff } = textPatch;
-    const path = ['worldbook', 'content'];
-    const body = readJsonPath(input.original, path);
+    const body = readJsonPath(input.original, WORKSHOP_TEXT_PATH);
     const location = { pointer: TEXT_POINTER, baseVersion } as const;
     if (typeof body !== 'string' || (input.authoringVersion !== undefined && input.authoringVersion !== baseVersion)
-      || workshopTextHash(body) !== baseHash) {
+      || workshopTextHash(body, bodyHashes) !== baseHash) {
       return { ok: false, failure: { reason: 'text-base-mismatch', ...location } };
     }
-    if (patch.length && readJsonPath(content, path) !== body) {
+    if (patch.length && readJsonPath(content, WORKSHOP_TEXT_PATH) !== body) {
       return { ok: false, failure: { reason: 'text-body-changed', ...location } };
     }
     textEdits = readTextEdits(body, diff);

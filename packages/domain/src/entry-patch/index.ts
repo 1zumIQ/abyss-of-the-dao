@@ -8,11 +8,12 @@
 export {
   DAOYUAN_CORE_ID,
   WORKSHOP_ENTRY_PATCH_LIMITS,
-  workshopEntryPatchOperationSchema,
   workshopEntryPatchToolOperationSchema,
   workshopBuiltinEntryIdKind,
   workshopEntryPatchSchema,
+  workshopDraftEntryPatchSchema,
   workshopEntryEdits,
+  workshopDraftEntryEdits,
   workshopReplacementDocument,
   workshopTextPatchSchema,
   type WorkshopEntryEdits,
@@ -30,6 +31,7 @@ export {
   evaluateWorkshopEntryPatch,
   workshopEntryContentIssues,
   workshopEntryPatchFailurePointer,
+  workshopEntryPatchFailureLocation,
   workshopEntryIdentityIssues,
   workshopEntryPatchSlotsEqual,
   type WorkshopEntryPatchEvaluation,
@@ -47,5 +49,5 @@ export {
   type WorkshopEntryMergeResult,
   type WorkshopEntryPatchDeclaration,
 } from './merge';
-export type { TextEdit } from './text';
+export { WORKSHOP_TEXT_PATH, TEXT_POINTER as WORKSHOP_TEXT_POINTER, type TextEdit } from './text';
 export { generateWorkshopEntryPatch, generateWorkshopEntryEdits } from './generate';

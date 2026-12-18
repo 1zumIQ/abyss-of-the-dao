@@ -24,6 +24,7 @@ import {
   lowerWorkshopEntryOrdering,
   lowestWorkshopEntryContentVersion,
   mapWorkshopEntryPatchImages,
+  replacementImagePatch,
   workshopEntryContentVersionHasOperations,
   workshopEntryOrders,
   isExactWorkshopOrder,
@@ -32,7 +33,6 @@ import {
 import { workshopReplacementDocument, type WorkshopEntryPatch } from '@daoyuan/domain/entry-patch';
 import {
   isWorkshopEntityEntry,
-  isWorkshopEntityEntryKind,
   isWorkshopReplacementEntry,
   requireNativeWorkshopEntry,
   type WorkshopAddedEntry,
@@ -334,7 +334,7 @@ function compileCss(
  * Markdown the package compiles, so it cannot name a package resource.
  */
 function compileEntryPatch(
-  patch: WorkshopEntryPatch,
+  patch: Readonly<WorkshopEntryPatch>,
   assetsById: ReadonlyMap<string, ResolvedAsset>,
   referencedAssetIds: Set<string>,
 ): WorkshopEntryPatch {
@@ -460,8 +460,9 @@ function compileContent(rawInput: CompileDymodContentInput, manifestVersion: Dym
   for (const [entryId, entry] of sortedEntries(content.entries)) {
     const path = workshopEntryArchivePath(entry.type, entryId);
     if (isWorkshopReplacementEntry(entry)) {
-      const published = entry.patch && isWorkshopEntityEntryKind(entry.type)
-        ? { ...entry, patch: compileEntryPatch(entry.patch, assetsById, referencedAssetIds) }
+      const patch = replacementImagePatch(entry.type, entry);
+      const published = patch
+        ? { ...entry, patch: compileEntryPatch(patch, assetsById, referencedAssetIds) }
         : entry;
       appendFile(path, canonicalJsonBytes(workshopReplacementDocument(published)));
       entries[entryId] = Object.freeze(published);

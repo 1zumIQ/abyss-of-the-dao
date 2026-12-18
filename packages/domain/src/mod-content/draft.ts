@@ -14,6 +14,7 @@ import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   workshopEntryOrderingShapeAt,
   workshopEntryPatchAssetIds,
+  replacementImagePatch,
   workshopEntryUnion,
   type WorkshopEntryUnion,
   type WorkshopEntryContentVersion,
@@ -143,7 +144,9 @@ function refineAuthoringDraftContent(version: WorkshopEntryContentVersion) {
       // A replacement owns no local ID: its target keeps its own. The images
       // its patch adds are the declaring Draft's assets, like any entry's.
       if (isWorkshopReplacementEntry(entry)) {
-        workshopEntryPatchAssetIds(entry.patch ?? []).forEach((assetId) => {
+        const patch = replacementImagePatch(entry.type, entry);
+        if (!patch) continue;
+        workshopEntryPatchAssetIds(patch).forEach((assetId) => {
           if (!(assetId in assets)) {
             context.addIssue({
               code: 'custom',

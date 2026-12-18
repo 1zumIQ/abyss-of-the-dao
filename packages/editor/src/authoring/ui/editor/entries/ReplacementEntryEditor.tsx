@@ -23,13 +23,15 @@ import type {
 } from '@daoyuan/editor/authoring/domain';
 import {
   draftReplacementEdits,
+  draftReplacementEntry,
+  EMPTY_REPLACEMENT_ASSET_IDS,
   evaluateDraftReplacement,
   replacementDefaultEnabled,
   withReplacementDefaultEnabled,
 } from '@daoyuan/editor/domain/entry-replacements';
 import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
 import { parseTavernJsonImportEntry } from '@daoyuan/editor/domain/tavern-json-import';
-import { normalizeDraftEntityContent, type WorkshopDraftReplacementEntry, type WorkshopEntryKind } from '@daoyuan/domain/entry-content';
+import { replacementImagePatch, normalizeDraftEntityContent, type WorkshopDraftReplacementEntry, type WorkshopEntryKind } from '@daoyuan/domain/entry-content';
 import {
   isWorkshopEntityEntryKind,
   isWorkshopReplacementEntry,
@@ -38,7 +40,7 @@ import {
   type WorkshopEntryFactSource,
 } from '@daoyuan/domain/entry-content/facts';
 import { isWorkshopEntryResourceKind } from '@daoyuan/domain/entry-content/resource';
-import { workshopEntryPatchFailurePointer, type WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
+import { WORKSHOP_TEXT_PATH, workshopEntryPatchFailurePointer, type WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import { WORKSHOP_LOCAL_JSON_RESOURCE_LIMITS } from '@daoyuan/domain/mod-content';
 import { EntryDeleteDialog, useEntryDeletion } from './EntryDeletion';
 import { readEntryFile } from './ResourceEntryFields';
@@ -173,9 +175,10 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
   });
   const { value: edit, generation, savedGeneration } = controller.snapshot;
   const value = edit.entry;
+  const textPatch = 'textPatch' in value ? value.textPatch : undefined;
   const [preferLines, setPreferLines] = useState(true);
   const pendingEdit = generation !== savedGeneration;
-  const ownerVersion = (pendingEdit ? edit.ownerVersion : null) ?? chosenVersion ?? value.textPatch?.baseVersion ?? baseline ?? owner.versions[0] ?? null;
+  const ownerVersion = (pendingEdit ? edit.ownerVersion : null) ?? chosenVersion ?? textPatch?.baseVersion ?? baseline ?? owner.versions[0] ?? null;
   const originalRead = useSWR(
     ownerVersion === null ? null : authoringDataKeys.replacementOriginal(target.packageId, target.entryId, ownerVersion),
     () => getReplacementOriginal(target, ownerVersion!),
@@ -185,16 +188,19 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
     && originalRead.data.kind === kind && canonicalJsonEquals(originalRead.data.target, target)
     ? originalRead.data
     : undefined;
-  const assetIds = useMemo(() => new Set(assets.map((asset) => asset.assetId)), [assets]);
+  const needsAssets = !!replacementImagePatch(kind, value);
+  const assetIds = useMemo(() => needsAssets
+    ? new Set(assets.map(asset => asset.assetId))
+    : EMPTY_REPLACEMENT_ASSET_IDS, [assets, needsAssets]);
   const evaluation = useMemo(() => (original
-    ? evaluateDraftReplacement({ original, patch: value.patch, textPatch: value.textPatch, assetIds })
-    : null), [assetIds, original, value.patch, value.textPatch]);
+    ? evaluateDraftReplacement({ original, patch: value.patch, textPatch, assetIds })
+    : null), [assetIds, original, value.patch, textPatch]);
   const edited = evaluation?.ok ? evaluation.content : null;
   // The saved edit owns its mode. Until the body changes, switching modes
   // only sets a preference and leaves unrelated JSON operations intact.
   const bodyChanged = original && edited && 'worldbook' in edited
-    && readJsonPath(original.content, ['worldbook', 'content']) !== edited.worldbook.content;
-  const byLine = bodyChanged ? !!value.textPatch : preferLines;
+    && readJsonPath(original.content, WORKSHOP_TEXT_PATH) !== edited.worldbook.content;
+  const byLine = bodyChanged ? !!textPatch : preferLines;
   const issues = useAuthoringFieldIssues({ area: 'entries', entryId });
   const hasErrors = issues.some((issue) => issue.severity === 'error');
   const worldbookFieldsRef = useRef<WorldbookFieldsHandle>(null);
@@ -206,7 +212,7 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
 
   function updatePatch(edits: ReturnType<typeof draftReplacementEdits>) {
     if (original) controller.update({
-      entry: { type: kind, operation: 'replace', target, ...edits },
+      entry: draftReplacementEntry(kind, target, edits),
       ownerVersion: original.ownerVersion,
     });
   }
@@ -376,7 +382,7 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
             original={original.content}
             edited={edited}
             ownerVersion={original.ownerVersion}
-            hasEdits={!!value.patch?.length || !!value.textPatch}
+            hasEdits={!!value.patch?.length || !!textPatch}
             editable={editable}
             onChange={change}
             onRevertAll={() => updatePatch({ patch: [] })}

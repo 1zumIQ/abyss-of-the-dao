@@ -102,7 +102,7 @@ export default {
       'schema.json-pointer',
       'schema.text',
     ],
-    'domain.entry-content': ['content.images', 'domain.entry-patch', 'domain.mod-content', 'schema.json-pointer'],
+    'domain.entry-content': ['content.images', 'domain.entry-patch', 'domain.mod-content', 'schema.json-pointer', 'schema.text'],
     // JSON Patch and exact-baseline text patches share one evaluation and merge.
     'domain.entry-patch': ['content.workshop-identity', 'crypto.sha256', 'domain.mod-content', 'schema.canonical-json', 'schema.json-pointer', 'schema.text'],
     'domain.entry-content.facts': [

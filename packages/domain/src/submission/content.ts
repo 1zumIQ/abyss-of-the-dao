@@ -79,6 +79,7 @@ export type SubmissionOriginalReader = (request: SubmissionOriginalRequest) => P
 export function evaluateSubmissionReplacement<Kind extends WorkshopEntryKind>(
   entry: WorkshopEntryEdits & Readonly<{ type: Kind }>,
   original: Readonly<{ kind: WorkshopEntryKind; ownerVersion: string; content: WorkshopEntryPatchJson }>,
+  bodyHashes?: Map<string, string>,
 ) {
   // The reader verified the card binding or decoded the release at its published version.
   if (original.kind !== entry.type) return null;
@@ -93,7 +94,7 @@ export function evaluateSubmissionReplacement<Kind extends WorkshopEntryKind>(
       authoringVersion: original.ownerVersion,
       identityPointers: workshopEntryIdentityPointers(entry.type),
       contentSchema,
-    }),
+    }, bodyHashes),
   };
 }
 

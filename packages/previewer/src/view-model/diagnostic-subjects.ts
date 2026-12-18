@@ -8,7 +8,7 @@ import {
   type WorkshopTavernApplyPlanFailureEvidenceV1,
 } from '@daoyuan/previewer/domain/tavern-apply-rejection';
 
-import { workshopEntryPatchFailurePointer, type LocalPreviewReplacementAnalysis } from '@daoyuan/previewer/domain/replacements';
+import { workshopEntryPatchFailureLocation, type LocalPreviewReplacementAnalysis } from '@daoyuan/previewer/domain/replacements';
 import { replacementDiagnosticCode } from '@daoyuan/previewer/domain/verdict';
 
 import {
@@ -257,13 +257,14 @@ export function presentLocalPreviewReplacementDetails(
         break;
       case 'invalid-patch':
         for (const { declaration, failure } of target.failures) {
+          const { pointer, ...location } = workshopEntryPatchFailureLocation(failure);
           add(replacementDiagnosticCode[target.status], replacementDetail(
             'invalid-patch',
             target.target,
             target.ownerVersion,
-            workshopEntryPatchFailurePointer(failure),
+            pointer,
             [declaration],
-            failure.reason === 'text-base-mismatch' ? { mismatchedBase: failure.baseVersion } : undefined,
+            location,
           ));
         }
         break;
