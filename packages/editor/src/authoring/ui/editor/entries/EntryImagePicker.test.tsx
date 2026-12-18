@@ -17,15 +17,22 @@ import { DiagnosticsUploadAvailability } from '@daoyuan/ui/diagnostics-upload';
 import type { WorkshopAuthoringAssetDescriptorV1 } from '@daoyuan/editor/authoring/domain';
 import { WorkshopAuthoringApiError } from '../../failures';
 
-import { messages as authoringMessages } from '../../messages';
 import { EntryImagePicker } from './EntryImagePicker';
 import { messages } from './messages';
 
+// Tooltips measure their trigger; jsdom has no ResizeObserver.
+class ResizeObserverStub {
+  observe(): void {}
+  unobserve(): void {}
+  disconnect(): void {}
+}
+vi.stubGlobal('ResizeObserver', ResizeObserverStub);
+
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
   translate(messages, 'en', key, parameters);
-const selectImageDialog = t('entryimagepicker.selectImage');
-const dropZone = t('entryimagequickupload.selectEntryImage');
-const upload = translate(authoringMessages, 'en', 'imagequickupload.upload');
+const changeImageDialog = t('fields.changeImage');
+const dropZone = new RegExp(t('fields.pickerDropOne'), 'u');
+const useImage = t('fields.pickerUseImage');
 const close = translate(uiMessages, 'en', 'close');
 // @daoyuan/ui keeps the diagnostics catalog private to its CopyErrorButton.
 const copyError = 'Copy error';
@@ -33,17 +40,19 @@ const copyError = 'Copy error';
 const draftId = '018f0000-0000-7000-8000-000000000001';
 const alphaId = 'asset_018f0000-0000-7000-8000-000000000002';
 const betaId = 'asset_018f0000-0000-7000-8000-000000000003';
+const gammaId = 'asset_018f0000-0000-7000-8000-000000000004';
 
 function asset(
   assetId: string,
   label: string,
   path: string,
+  source: WorkshopAuthoringAssetDescriptorV1['source'] = 'draft_private',
 ): WorkshopAuthoringAssetDescriptorV1 {
   return {
     assetId,
     label,
     path,
-    source: 'draft_private',
+    source,
     mimeType: 'image/webp',
     width: 768,
     height: 1024,
@@ -60,6 +69,7 @@ function asset(
 const assets = [
   asset(alphaId, 'Alpha', 'assets/alpha.webp'),
   asset(betaId, 'Beta', 'assets/beta.webp'),
+  asset(gammaId, 'Gamma', 'assets/characters/snow/night/gamma.webp', 'inherited_release'),
 ];
 
 function deferred<Value>() {
@@ -84,52 +94,83 @@ function Harness() {
   );
 }
 
-describe('EntryImagePicker accessibility', () => {
+describe('EntryImagePicker library', () => {
   async function openPicker() {
     render(<Harness />);
     const trigger = screen.getByRole('button', { name: 'Entity images' });
     fireEvent.click(trigger);
-    const dialog = await screen.findByRole('dialog', { name: selectImageDialog });
+    const dialog = await screen.findByRole('dialog', { name: changeImageDialog });
     return {
       trigger,
       dialog,
-      clear: within(dialog).getByRole('option', { name: t('entryimagepicker.noImage') }),
       alpha: within(dialog).getByRole('option', { name: /Alpha/u }),
       beta: within(dialog).getByRole('option', { name: /Beta/u }),
+      gamma: within(dialog).getByRole('option', { name: /Gamma/u }),
     };
   }
 
-  it('focuses the selected option and keeps only it in the tab order', async () => {
+  it('starts with the search focused and the current image selected', async () => {
     const { alpha, beta } = await openPicker();
 
-    await waitFor(() => expect(beta).toHaveFocus());
+    expect(screen.getByRole('searchbox', { name: t('fields.pickerSearchLabel') })).toHaveFocus();
+    expect(beta).toHaveAttribute('aria-selected', 'true');
     expect(beta).toHaveAttribute('tabindex', '0');
     expect(alpha).toHaveAttribute('tabindex', '-1');
   });
 
   it('moves focus with Home and wraps arrows past the first option', async () => {
-    const { beta, clear } = await openPicker();
-    await waitFor(() => expect(beta).toHaveFocus());
+    const { alpha, beta, gamma } = await openPicker();
+    act(() => beta.focus());
 
     fireEvent.keyDown(beta, { key: 'Home' });
-    expect(clear).toHaveFocus();
-    fireEvent.keyDown(clear, { key: 'ArrowLeft' });
-    expect(beta).toHaveFocus();
+    expect(alpha).toHaveFocus();
+    fireEvent.keyDown(alpha, { key: 'ArrowLeft' });
+    expect(gamma).toHaveFocus();
   });
 
   it('moves focus to the option a typed letter starts', async () => {
     const { alpha, beta } = await openPicker();
-    await waitFor(() => expect(beta).toHaveFocus());
+    act(() => beta.focus());
 
     fireEvent.keyDown(beta, { key: 'a' });
 
     expect(alpha).toHaveFocus();
   });
 
-  it('restores the opener after choosing an option', async () => {
-    const { alpha, trigger } = await openPicker();
+  it('narrows the library by search and by images new in the Draft', async () => {
+    const { dialog } = await openPicker();
+
+    fireEvent.change(within(dialog).getByRole('searchbox'), { target: { value: 'night' } });
+    expect(within(within(dialog).getByRole('listbox')).getAllByRole('option').map((option) => option.textContent)).toEqual([
+      expect.stringContaining('Gamma'),
+    ]);
+    expect(within(dialog).getByText('night')).toHaveClass('v2-theme-tag');
+
+    fireEvent.change(within(dialog).getByRole('searchbox'), { target: { value: '' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: t('fields.pickerFilterNew') }));
+    expect(within(dialog).queryByRole('option', { name: /Gamma/u })).not.toBeInTheDocument();
+    expect(within(dialog).getByText(t('fields.pickerCountSome', { value1: '2', value2: '3' }))).toBeInTheDocument();
+  });
+
+  it('folds a folder group in place at once when motion is reduced', async () => {
+    const matchMedia = vi.fn((query: string) => ({ matches: query.includes('reduce'), media: query }));
+    vi.stubGlobal('matchMedia', matchMedia);
+    const { dialog } = await openPicker();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: t('fields.pickerCollapse', { value1: 'characters/snow' }) }));
+
+    expect(within(dialog).queryByRole('option', { name: /Gamma/u })).not.toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: t('fields.pickerExpand', { value1: 'characters/snow' }) }))
+      .toHaveAttribute('aria-expanded', 'false');
+    vi.unstubAllGlobals();
+    vi.stubGlobal('ResizeObserver', ResizeObserverStub);
+  });
+
+  it('uses the picked image and restores the opener', async () => {
+    const { alpha, dialog, trigger } = await openPicker();
 
     fireEvent.click(alpha);
+    fireEvent.click(within(dialog).getByRole('button', { name: useImage }));
 
     await waitFor(() => expect(trigger).toHaveFocus());
     expect(trigger).toHaveTextContent('Alpha');
@@ -142,7 +183,9 @@ describe('EntryImagePicker accessibility', () => {
 
     await waitFor(() => expect(trigger).toHaveFocus());
   });
+});
 
+describe('EntryImagePicker uploads', () => {
   async function startPendingUpload(onChange = vi.fn()) {
     const pending = deferred<string>();
     const onQuickUpload = vi.fn(() => pending.promise);
@@ -158,12 +201,11 @@ describe('EntryImagePicker accessibility', () => {
       />,
     );
     fireEvent.click(screen.getByRole('button', { name: 'Entity images' }));
-    const dialog = await screen.findByRole('dialog', { name: selectImageDialog });
+    const dialog = await screen.findByRole('dialog', { name: changeImageDialog });
     const file = new File(['portrait'], 'portrait.png', { type: 'image/png' });
     fireEvent.drop(within(dialog).getByRole('button', { name: dropZone }), {
       dataTransfer: { files: [file] },
     });
-    fireEvent.click(within(dialog).getByRole('button', { name: upload }));
     await waitFor(() => expect(onQuickUpload).toHaveBeenCalledWith(file, expect.any(Function)));
     return { dialog, pending, unmount: view.unmount };
   }
@@ -173,7 +215,7 @@ describe('EntryImagePicker accessibility', () => {
     const { dialog } = await startPendingUpload(onChange);
 
     expect(within(dialog).queryByRole('button', { name: close })).not.toBeInTheDocument();
-    for (const option of within(dialog).getAllByRole('option')) {
+    for (const option of within(within(dialog).getByRole('listbox')).getAllByRole('option')) {
       expect(option).toBeDisabled();
     }
     fireEvent.keyDown(document, { key: 'Escape' });
@@ -212,15 +254,48 @@ describe('EntryImagePicker accessibility', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Entity images' }));
-    const dialog = await screen.findByRole('dialog', { name: selectImageDialog });
+    const dialog = await screen.findByRole('dialog', { name: changeImageDialog });
     const file = new File(['portrait'], 'portrait.png', { type: 'image/png' });
     fireEvent.drop(within(dialog).getByRole('button', { name: dropZone }), {
       dataTransfer: { files: [file] },
     });
-    fireEvent.click(within(dialog).getByRole('button', { name: upload }));
 
     await waitFor(() => expect(onChange).toHaveBeenCalledWith(alphaId));
-    expect(screen.queryByRole('dialog', { name: selectImageDialog })).not.toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: changeImageDialog })).not.toBeInTheDocument();
+  });
+
+  it('uploads every dropped image when adding, in order', async () => {
+    const onAdd = vi.fn();
+    const uploaded = [alphaId, betaId];
+    const onQuickUpload = vi.fn(() => Promise.resolve(uploaded.shift()!));
+    render(
+      <EntryImagePicker
+        ariaLabel="Add image"
+        assets={assets}
+        disabled={false}
+        id="entity-image-add"
+        dialogTitle="Add images"
+        onAdd={onAdd}
+        onChange={vi.fn()}
+        onQuickUpload={onQuickUpload}
+        value={null}
+        variant="add-block"
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add image' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add images' });
+    const files = [
+      new File(['one'], 'one.png', { type: 'image/png' }),
+      new File(['two'], 'two.png', { type: 'image/png' }),
+    ];
+    fireEvent.drop(within(dialog).getByRole('button', { name: new RegExp(t('fields.pickerDrop'), 'u') }), {
+      dataTransfer: { files },
+    });
+
+    await waitFor(() => expect(onAdd).toHaveBeenCalledWith([alphaId, betaId]));
+    expect(onQuickUpload).toHaveBeenNthCalledWith(1, files[0], expect.any(Function));
+    expect(onQuickUpload).toHaveBeenNthCalledWith(2, files[1], expect.any(Function));
   });
 
   it('reports failures and unlocks the picker after Strict Mode effect replay', async () => {
@@ -239,16 +314,15 @@ describe('EntryImagePicker accessibility', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Entity images' }));
-    const dialog = await screen.findByRole('dialog', { name: selectImageDialog });
+    const dialog = await screen.findByRole('dialog', { name: changeImageDialog });
     const file = new File(['portrait'], 'portrait.png', { type: 'image/png' });
     fireEvent.drop(within(dialog).getByRole('button', { name: dropZone }), {
       dataTransfer: { files: [file] },
     });
-    fireEvent.click(within(dialog).getByRole('button', { name: upload }));
 
     expect(await within(dialog).findByRole('alert')).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: close })).toBeEnabled();
-    for (const option of within(dialog).getAllByRole('option')) {
+    for (const option of within(within(dialog).getByRole('listbox')).getAllByRole('option')) {
       expect(option).toBeEnabled();
     }
   });

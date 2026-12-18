@@ -1,12 +1,19 @@
 /** @vitest-environment jsdom */
 
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState, type ComponentProps } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 
 import { EntryImagesEditor } from './EntryImagesEditor';
 import { messages } from './messages';
+
+// Tooltips measure their trigger; jsdom has no ResizeObserver.
+vi.stubGlobal('ResizeObserver', class {
+  observe(): void {}
+  unobserve(): void {}
+  disconnect(): void {}
+});
 
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
   translate(messages, 'en', key, parameters);
@@ -61,12 +68,12 @@ describe('EntryImagesEditor', () => {
       />,
     );
 
-    fireEvent.drop(screen.getByRole('button', { name: t('entryimageseditor.entryImage', { value1: 1 }) }), {
+    fireEvent.drop(screen.getByRole('button', { name: t('fields.changeImageNumber', { value1: 1 }) }), {
       dataTransfer: { files: [new File(['portrait'], 'portrait.png', { type: 'image/png' })] },
     });
     await waitFor(() => expect(finishUpload).toBeTypeOf('function'));
-    fireEvent.change(screen.getByRole('textbox', { name: t('entryimageseditor.theme') }), { target: { value: 'night' } });
-    fireEvent.change(screen.getByRole('textbox', { name: t('entryimageseditor.noteOptional') }), { target: { value: 'edited' } });
+    fireEvent.change(screen.getByRole('textbox', { name: t('fields.theme') }), { target: { value: 'night' } });
+    fireEvent.change(screen.getByRole('textbox', { name: t('fields.noteOptional') }), { target: { value: 'edited' } });
 
     await act(async () => {
       finishUpload(uploadedId);
@@ -75,6 +82,54 @@ describe('EntryImagesEditor', () => {
     expect(onImages).toHaveBeenLastCalledWith([
       { assetId: uploadedId, theme: 'night', tags: [], comment: 'edited' },
       { assetId: null, theme: 'second', tags: [] },
+    ]);
+  });
+
+  it('adds the library images picked in the dialog after the existing ones, in pick order', async () => {
+    const onImages = vi.fn();
+    const asset = (assetId: string, label: string) => ({
+      assetId,
+      label,
+      path: `assets/characters/snow/${label}.webp`,
+      source: 'draft_private' as const,
+      mimeType: 'image/webp' as const,
+      width: 768,
+      height: 1024,
+      byteLength: 12_345,
+      previewTarget: {
+        kind: 'draft_asset' as const,
+        draftId: '018f0000-0000-7000-8000-000000000001',
+        assetId,
+        contentVersion: 'c'.repeat(64),
+      },
+    });
+    const first = 'asset_018f0000-0000-7000-8000-000000000005';
+    const second = 'asset_018f0000-0000-7000-8000-000000000006';
+    const third = 'asset_018f0000-0000-7000-8000-000000000007';
+    render(
+      <EntryImagesEditor
+        assets={[asset(first, 'first'), asset(second, 'second'), asset(third, 'third')]}
+        disabled={false}
+        entryName="Snow"
+        idPrefix="entry"
+        images={[{ assetId: first, theme: 'default', tags: [] }]}
+        onChange={onImages}
+        onDirectUploadChange={async () => undefined}
+        onQuickUpload={async () => uploadedId}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: t('fields.addImage') }));
+    const dialog = await screen.findByRole('dialog', { name: t('fields.pickerAddTitle', { value1: 'Snow' }) });
+    expect(within(dialog).getByRole('option', { name: /first/u })).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.click(within(dialog).getByRole('option', { name: /third/u }));
+    fireEvent.click(within(dialog).getByRole('option', { name: /second/u }));
+    fireEvent.click(within(dialog).getByRole('button', { name: t('fields.pickerAddMany', { value1: '2' }) }));
+
+    expect(onImages).toHaveBeenLastCalledWith([
+      { assetId: first, theme: 'default', tags: [] },
+      { assetId: third, theme: 'default', tags: [] },
+      { assetId: second, theme: 'default', tags: [] },
     ]);
   });
 });

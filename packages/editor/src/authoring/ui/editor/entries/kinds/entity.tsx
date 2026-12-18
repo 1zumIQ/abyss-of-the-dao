@@ -1,18 +1,23 @@
 'use client';
 import { codePointLimit } from '@daoyuan/ui/code-point-limit';
 import { useTranslations } from '@daoyuan/i18n/react';
-import { Field, FieldLabel } from '@daoyuan/ui/field';
-import { HelpHint } from '@daoyuan/ui/help-hint';
 import { SettingsToggleRow } from '@daoyuan/ui/settings-toggle-row';
 import { Input } from '@daoyuan/ui/input';
 import { IMAGE_NAME_MAX_LENGTH } from '@daoyuan/content/images/limits';
+import { Lock } from 'lucide-react';
 
 import { EntryImagesEditor } from '@daoyuan/editor/authoring/ui/editor/entries/EntryImagesEditor';
 import { WorldbookFields } from './EntryFields';
+import { FieldLabel, Tip, TipText } from './field-ui';
 import { messages } from '../messages';
 import type { EditorEntryFormProps, EditorFormEntry } from './behavior';
 
-/** Worldbook and character entries share the entity form: name, images and Worldbook fields. */
+const INJECTION_SWITCHES = [
+  ['beautyRankings', 'fields.beautyRankings', 'fields.beautyRankingsTip'],
+  ['automaticEncounters', 'fields.automaticEncounters', 'fields.automaticEncountersTip'],
+] as const;
+
+/** Worldbook and character entries share the entity form: images, then the Worldbook sections with the name. */
 export function EntityFields<Entry extends EditorFormEntry>({
   entry,
   character,
@@ -20,39 +25,22 @@ export function EntityFields<Entry extends EditorFormEntry>({
   onNameBlur,
   editable,
   idPrefix,
-  entryId,
   variant,
   assets,
   onUploadImage,
   flush,
   worldbookFieldsRef,
+  inclusionGroups,
   identityLocked = false,
 }: EditorEntryFormProps<Entry> & Readonly<{ character: boolean }>) {
   const translateCopy = useTranslations(messages);
+  const nameLabel = translateCopy('fields.name');
   return (
-    <div className="c-entries-entity">
-      <Field>
-        <div className="c-entries-field-label-row">
-          <FieldLabel htmlFor={`${idPrefix}-display-name`}>
-            {character ? translateCopy("entryeditor.characterName") : translateCopy("entryeditor.worldbookName")}
-          </FieldLabel>
-          {character ? (
-            <HelpHint label={translateCopy("entryeditor.characterName")} size="compact">
-              {translateCopy("entryeditor.enterTheCharacterNameDirectlyWithoutColonsOrOr")}</HelpHint>
-          ) : null}
-        </div>
-        <Input
-          id={`${idPrefix}-display-name`}
-          value={entry.content.displayName}
-          {...codePointLimit(IMAGE_NAME_MAX_LENGTH)}
-          disabled={!editable || identityLocked}
-          onBlur={editable && !identityLocked ? onNameBlur : undefined}
-          onChange={(event) => update({ ...entry, content: { ...entry.content, displayName: event.currentTarget.value } })}
-        />
-      </Field>
+    <>
       <EntryImagesEditor
         assets={assets}
         disabled={!editable}
+        entryName={entry.content.displayName}
         idPrefix={idPrefix}
         images={entry.content.images}
         onQuickUpload={onUploadImage}
@@ -62,21 +50,35 @@ export function EntityFields<Entry extends EditorFormEntry>({
         })}
         onDirectUploadChange={flush}
       />
-      <section aria-labelledby={`entry-${entryId}-worldbook`}>
-        <div className="c-entries-subheading">
-          <div className="c-entries-field-label-row">
-            <h4 id={`entry-${entryId}-worldbook`}>{variant === 'single_character' ? translateCopy("entryeditor.characterSettings") : translateCopy("entryeditor.worldbookContent")}</h4>
-            <HelpHint label={variant === 'single_character' ? translateCopy("entryeditor.characterSettings") : translateCopy("entryeditor.worldbookContent")} size="compact">{variant === 'single_character' ? translateCopy("entryeditor.describeTheCharacterSIdentityPersonalityHistoryAndOther") : translateCopy("entryeditor.thisContentMatchesKeywordsAndIsInjectedIntoConversations")}</HelpHint>
+      <WorldbookFields
+        ref={worldbookFieldsRef}
+        character={character}
+        nameField={(
+          <div className="v2-field">
+            <FieldLabel
+              label={nameLabel}
+              htmlFor={`${idPrefix}-display-name`}
+              aside={identityLocked
+                ? <><Lock aria-hidden="true" />{translateCopy('fields.fromTheOriginal')}</>
+                : undefined}
+            />
+            <Input
+              id={`${idPrefix}-display-name`}
+              value={entry.content.displayName}
+              title={entry.content.displayName || undefined}
+              {...codePointLimit(IMAGE_NAME_MAX_LENGTH)}
+              disabled={!editable || identityLocked}
+              onBlur={editable && !identityLocked ? onNameBlur : undefined}
+              onChange={(event) => update({ ...entry, content: { ...entry.content, displayName: event.currentTarget.value } })}
+            />
           </div>
-        </div>
-        <WorldbookFields
-          ref={worldbookFieldsRef}
-          character={character}
-          injectionSwitches={entry.type === 'character' && (['beautyRankings', 'automaticEncounters'] as const).map((key) => (
-            <div key={key} className="c-entries-enable">
+        )}
+        injectionSwitches={entry.type === 'character' && INJECTION_SWITCHES.map(([key, label, tip]) => (
+          <Tip key={key} content={<TipText title={translateCopy(label)}><span>{translateCopy(tip)}</span></TipText>}>
+            <div className="v2-switch-cell">
               <SettingsToggleRow
                 id={`${idPrefix}-${key}`}
-                label={translateCopy(`worldbookfields.${key}`)}
+                label={translateCopy(label)}
                 checked={entry.content.injection?.[key] !== false}
                 disabled={!editable || !entry.content.worldbook.enabled}
                 onCheckedChange={(enabled) => {
@@ -87,16 +89,17 @@ export function EntityFields<Entry extends EditorFormEntry>({
                 }}
               />
             </div>
-          ))}
-          variant={variant}
-          assets={assets}
-          idPrefix={`${idPrefix}-worldbook`}
-          content={entry.content.worldbook}
-          disabled={!editable}
-          commentLocked={identityLocked}
-          onChange={(worldbook) => update({ ...entry, content: { ...entry.content, worldbook } })}
-        />
-      </section>
-    </div>
+          </Tip>
+        ))}
+        inclusionGroups={inclusionGroups}
+        variant={variant}
+        assets={assets}
+        idPrefix={`${idPrefix}-worldbook`}
+        content={entry.content.worldbook}
+        disabled={!editable}
+        commentLocked={identityLocked}
+        onChange={(worldbook) => update({ ...entry, content: { ...entry.content, worldbook } })}
+      />
+    </>
   );
 }

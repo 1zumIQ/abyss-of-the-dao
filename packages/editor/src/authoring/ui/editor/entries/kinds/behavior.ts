@@ -8,7 +8,7 @@ import type {
   WorkshopAuthoringMode,
 } from '@daoyuan/editor/authoring/domain';
 
-import type { WorldbookFieldsHandle } from './EntryFields';
+import type { InclusionGroups, WorldbookFieldsHandle } from './EntryFields';
 import type { messages } from '../messages';
 
 /**
@@ -49,6 +49,8 @@ export type EditorEntryFormProps<Entry extends EditorFormEntry> = Readonly<{
    * owner's entry, whose name and lookup comment stay its own.
    */
   identityLocked?: boolean;
+  /** The Draft's inclusion groups, for the Group menu and member count; omitted, only this entry's group shows. */
+  inclusionGroups?: InclusionGroups;
 }>;
 
 /** The entry editor's header action: a conversion, or why there is none. */

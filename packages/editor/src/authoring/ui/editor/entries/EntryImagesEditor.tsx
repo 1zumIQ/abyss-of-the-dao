@@ -3,22 +3,20 @@ import { codePointLimit } from '@daoyuan/ui/code-point-limit';
 import { useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
-
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 
 import { Button } from '@daoyuan/ui/button';
-import { Field, FieldLabel } from '@daoyuan/ui/field';
+import { HelpHint } from '@daoyuan/ui/help-hint';
 import { Input } from '@daoyuan/ui/input';
 import { Textarea } from '@daoyuan/ui/textarea';
 
 import type { WorkshopAuthoringAssetsReadModelV1 } from '@daoyuan/editor/authoring/domain';
 import { IMAGE_COMMENT_MAX_LENGTH, IMAGE_NAME_MAX_LENGTH } from '@daoyuan/content/images/limits';
-import { HelpHint } from '@daoyuan/ui/help-hint';
 
 import { draftAssetPreviewPath } from '../../api/asset-preview';
 import { EntryImagePicker } from './EntryImagePicker';
-import { StringChips } from '@daoyuan/editor/ui/components/keyword-chips';
+import { FieldLabel, TagsInput, Tip } from './kinds/field-ui';
 import type { EditorEntityImages } from './kinds/behavior';
 
 type DraftSourceImage = EditorEntityImages[number];
@@ -26,6 +24,8 @@ type DraftSourceImage = EditorEntityImages[number];
 interface EntryImagesEditorProps {
   assets: WorkshopAuthoringAssetsReadModelV1['assets'];
   disabled: boolean;
+  /** The entry's name, for the picker title. */
+  entryName?: string;
   idPrefix: string;
   images: EditorEntityImages;
   onChange: (images: EditorEntityImages) => void;
@@ -48,13 +48,14 @@ function withoutEmptyComment(
 export function EntryImagesEditor({
   assets,
   disabled,
+  entryName = '',
   idPrefix,
   images,
   onChange,
   onDirectUploadChange,
   onQuickUpload,
 }: EntryImagesEditorProps) {
-  const translateCopy = useTranslations(messages);
+  const t = useTranslations(messages);
   const [page, setPage] = useState(0);
   const count = images.length;
   // External deletion can make the page invalid; clamp to the final page during rendering without additional state synchronization.
@@ -63,6 +64,19 @@ export function EntryImagesEditor({
   // Each edit replaces an image object. Recording the replacements lets a late
   // direct-drop upload follow its image instead of the position it occupied.
   const replacementsRef = useRef(new WeakMap<DraftSourceImage, DraftSourceImage>());
+  const assetOf = (image: DraftSourceImage) => (
+    'assetId' in image && image.assetId
+      ? assets.find((candidate) => candidate.assetId === image.assetId) ?? null
+      : null
+  );
+  const attachedAssetIds = images.flatMap((image) => ('assetId' in image && image.assetId ? [image.assetId] : []));
+  const titleId = `${idPrefix}-images-title`;
+  const addTitle = entryName.trim()
+    ? t('fields.pickerAddTitle', { value1: entryName.trim() })
+    : t('fields.pickerAddTitleUnnamed');
+  const addDescription = count > 0
+    ? t('fields.pickerAddDescription', { value1: String(count) })
+    : t('fields.pickerAddDescriptionEmpty');
 
   const updateImage = (index: number, nextImage: DraftSourceImage) => {
     const previous = images[index];
@@ -102,44 +116,53 @@ export function EntryImagesEditor({
     setPage(destination);
   };
 
-  const appendImage = (assetId: string | null) => {
-    onChange([...images, { assetId, theme: 'default', tags: [] }]);
+  const appendImages = (assetIds: readonly (string | null)[]) => {
+    if (assetIds.length === 0) return;
+    onChange([...images, ...assetIds.map((assetId) => ({ assetId, theme: 'default', tags: [] }))]);
     setPage(count);
   };
 
+  const addPicker = (variant: 'add-tile' | 'add-block') => (
+    <EntryImagePicker
+      variant={variant}
+      ariaLabel={t('fields.addImage')}
+      assets={assets}
+      attachedAssetIds={attachedAssetIds}
+      dialogTitle={addTitle}
+      dialogDescription={addDescription}
+      disabled={disabled}
+      id={`${idPrefix}-image-add`}
+      tooltip={variant === 'add-tile' ? t('fields.addImagesTip') : undefined}
+      value={null}
+      onQuickUpload={onQuickUpload}
+      onChange={(assetId) => appendImages([assetId])}
+      onAdd={appendImages}
+      onDirectUploadChange={variant === 'add-block' ? onDirectUploadChange : undefined}
+    />
+  );
+
+  const comment = image?.comment ?? '';
+  const tagCount = image?.tags.length ?? 0;
+
   return (
-    <section className="c-entries-images" aria-labelledby={`${idPrefix}-images-title`}>
+    <section className="c-entries-images v2-sec" aria-labelledby={titleId}>
       <div className="c-entries-images__head">
-        <div className="c-entries-field-label-row">
-          <h4 id={`${idPrefix}-images-title`}>{translateCopy("entryimageseditor.entryImages")}</h4>
-          <HelpHint label={translateCopy("entryimageseditor.entryImages")} size="compact">
-            {translateCopy("entryimageseditor.theseImagesWillBePublishedWithTheEntryChange")}</HelpHint>
+        <div className="c-entries-field-label-row v2-label">
+          <h4 id={titleId}>{t('fields.images')}</h4>
+          <HelpHint label={t('fields.images')} size="compact">{t('fields.imagesHelp')}</HelpHint>
         </div>
         {count > 0 ? (
-          <span className="c-entries-images__count">{translateCopy("entryimageseditor.total", { value1: String(count) })}</span>
+          <span className="c-entries-images__count">{t('fields.imageCount', { value1: String(count) })}</span>
         ) : null}
       </div>
-      {image === null ? (
-        <EntryImagePicker
-          variant="add-block"
-          ariaLabel={translateCopy("entryimageseditor.addEntryImage")}
-          assets={assets}
-          dialogTitle={translateCopy("entryimageseditor.addEntryImage")}
-          disabled={disabled}
-          id={`${idPrefix}-image-add`}
-          value={null}
-          onQuickUpload={onQuickUpload}
-          onChange={appendImage}
-          onDirectUploadChange={onDirectUploadChange}
-        />
-      ) : (
+      {image === null ? addPicker('add-block') : (
         <>
-          <div className="c-entries-images__strip" role="group" aria-label={translateCopy("entryimageseditor.entryImagePagination")}>
+          <div className="c-entries-images__strip" role="group" aria-label={t('fields.imagePages')}>
             <Button
               type="button"
               variant="ghost"
               size="icon-sm"
-              aria-label={translateCopy("entryimageseditor.previousImage")}
+              aria-label={t('fields.previousImage')}
               disabled={currentPage === 0}
               onClick={() => setPage(currentPage - 1)}
             >
@@ -147,53 +170,45 @@ export function EntryImagesEditor({
             </Button>
             <ol className="c-entries-images__thumbs">
               {images.map((entry, index) => {
-                const asset = 'assetId' in entry && entry.assetId
-                  ? assets.find((candidate) => candidate.assetId === entry.assetId) ?? null
-                  : null;
+                const asset = assetOf(entry);
                 return (
                   <li key={index}>
-                    <button
-                      type="button"
-                      className="c-entries-images__thumb"
-                      aria-current={index === currentPage ? 'page' : undefined}
-                      aria-label={translateCopy("entryimageseditor.image", { value1: String(index + 1) })}
-                      onClick={() => setPage(index)}
+                    <Tip content={t('fields.imageTileTip', {
+                      value1: String(index + 1),
+                      value2: asset?.label ?? t('fields.imageEmpty'),
+                    })}
                     >
-                      {asset ? (
-                        /* authenticated preview URLs cannot pass through next/image. */
-                        <img
-                          src={draftAssetPreviewPath(asset.previewTarget)}
-                          alt=""
-                          loading="lazy"
-                        />
-                      ) : (
-                        <span className="c-entries-images__thumb-index" aria-hidden="true">
-                          {index + 1}
-                        </span>
-                      )}
-                    </button>
+                      <button
+                        type="button"
+                        className="c-entries-images__thumb"
+                        aria-current={index === currentPage ? 'page' : undefined}
+                        aria-label={t('fields.imageLabel', { value1: String(index + 1) })}
+                        onClick={() => setPage(index)}
+                      >
+                        {asset ? (
+                          /* authenticated preview URLs cannot pass through next/image. */
+                          <img
+                            src={draftAssetPreviewPath(asset.previewTarget)}
+                            alt=""
+                            loading="lazy"
+                          />
+                        ) : (
+                          <span className="c-entries-images__thumb-index" aria-hidden="true">
+                            {index + 1}
+                          </span>
+                        )}
+                      </button>
+                    </Tip>
                   </li>
                 );
               })}
-              <li>
-                <EntryImagePicker
-                  variant="add-tile"
-                  ariaLabel={translateCopy("entryimageseditor.addEntryImage")}
-                  assets={assets}
-                  dialogTitle={translateCopy("entryimageseditor.addEntryImage")}
-                  disabled={disabled}
-                  id={`${idPrefix}-image-add`}
-                  value={null}
-                  onQuickUpload={onQuickUpload}
-                  onChange={appendImage}
-                />
-              </li>
+              <li>{addPicker('add-tile')}</li>
             </ol>
             <Button
               type="button"
               variant="ghost"
               size="icon-sm"
-              aria-label={translateCopy("entryimageseditor.nextImage")}
+              aria-label={t('fields.nextImage')}
               disabled={currentPage === count - 1}
               onClick={() => setPage(currentPage + 1)}
             >
@@ -204,8 +219,9 @@ export function EntryImagesEditor({
             <EntryImagePicker
               key={currentPage}
               variant="media"
-              ariaLabel={translateCopy("entryimageseditor.entryImage", { value1: String(currentPage + 1) })}
+              ariaLabel={t('fields.changeImageNumber', { value1: String(currentPage + 1) })}
               assets={assets}
+              dialogTitle={t('fields.changeImageNumber', { value1: String(currentPage + 1) })}
               disabled={disabled}
               id={`${idPrefix}-image-${currentPage}-assetId`}
               slot={image}
@@ -216,83 +232,105 @@ export function EntryImagesEditor({
             />
             <div className="c-entries-image__body">
               <div className="c-entries-image__head">
-                <h5 aria-live="polite">{translateCopy("entryimageseditor.imagePosition", { value1: String(currentPage + 1), value2: String(count) })}</h5>
+                <h5 aria-live="polite">{t('fields.imagePosition', { value1: String(currentPage + 1), value2: String(count) })}</h5>
                 <div className="c-entries-image__actions">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    disabled={disabled || currentPage === 0}
-                    aria-label={translateCopy("entryimageseditor.moveImageUp", { value1: String(currentPage + 1) })}
-                    onClick={() => moveImage(currentPage, -1)}
-                  >
-                    {translateCopy("entryimageseditor.moveUp")}</Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    disabled={disabled || currentPage === count - 1}
-                    aria-label={translateCopy("entryimageseditor.moveImageDown", { value1: String(currentPage + 1) })}
-                    onClick={() => moveImage(currentPage, 1)}
-                  >
-                    {translateCopy("entryimageseditor.moveDown")}</Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="ghost"
-                    disabled={disabled}
-                    aria-label={translateCopy("entryimageseditor.deleteImage", { value1: String(currentPage + 1) })}
-                    onClick={() => onChange(images.filter((_, candidateIndex) => (
-                      candidateIndex !== currentPage
-                    )))}
-                  >
-                    {translateCopy("assetcardcontent.delete")}</Button>
+                  <Tip content={t('fields.moveUp')}>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="outline"
+                      disabled={disabled || currentPage === 0}
+                      aria-label={t('fields.moveImageUp', { value1: String(currentPage + 1) })}
+                      onClick={() => moveImage(currentPage, -1)}
+                    >
+                      <ChevronUp aria-hidden="true" />
+                    </Button>
+                  </Tip>
+                  <Tip content={t('fields.moveDown')}>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="outline"
+                      disabled={disabled || currentPage === count - 1}
+                      aria-label={t('fields.moveImageDown', { value1: String(currentPage + 1) })}
+                      onClick={() => moveImage(currentPage, 1)}
+                    >
+                      <ChevronDown aria-hidden="true" />
+                    </Button>
+                  </Tip>
+                  <Tip content={t('fields.deleteImage')}>
+                    <Button
+                      type="button"
+                      size="icon"
+                      variant="outline"
+                      className="v2-danger"
+                      disabled={disabled}
+                      aria-label={t('fields.deleteImageNumber', { value1: String(currentPage + 1) })}
+                      onClick={() => onChange(images.filter((_, candidateIndex) => (
+                        candidateIndex !== currentPage
+                      )))}
+                    >
+                      <Trash2 aria-hidden="true" />
+                    </Button>
+                  </Tip>
                 </div>
               </div>
-              <Field>
-                <FieldLabel htmlFor={`${idPrefix}-image-${currentPage}-theme`}>
-                  {translateCopy("entryimageseditor.theme")}</FieldLabel>
+              <div className="v2-field">
+                <FieldLabel label={t('fields.theme')} htmlFor={`${idPrefix}-image-${currentPage}-theme`} />
                 <Input
                   id={`${idPrefix}-image-${currentPage}-theme`}
                   value={image.theme}
                   {...codePointLimit(IMAGE_NAME_MAX_LENGTH)}
                   disabled={disabled}
-                  placeholder={translateCopy("entryimageseditor.forExampleDefaultNight")}
+                  placeholder={t('fields.themePlaceholder')}
                   onChange={(event) => updateImage(currentPage, {
                     ...image,
                     theme: event.currentTarget.value,
                   })}
                 />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor={`${idPrefix}-image-${currentPage}-tags`}>
-                  {translateCopy("entryimageseditor.tags")}</FieldLabel>
-                <StringChips
+              </div>
+              <div className="v2-field">
+                <FieldLabel
+                  as="div"
+                  label={t('fields.tags')}
+                  aside={tagCount === 1
+                    ? t('fields.tagCountOne', { value1: '1' })
+                    : t('fields.tagCountMany', { value1: String(tagCount) })}
+                />
+                <TagsInput
                   id={`${idPrefix}-image-${currentPage}-tags`}
                   values={image.tags}
                   disabled={disabled}
-                  itemLabel={translateCopy("entryimageseditor.tags")}
-                  countLabel={translateCopy("tags2")}
                   maxLength={IMAGE_NAME_MAX_LENGTH}
-                  placeholder={translateCopy("entryimageseditor.pressEnterToAddATag")}
+                  placeholder={t('fields.tagPlaceholder')}
+                  inputLabel={t('fields.addTag')}
+                  removeLabel={(value) => t('fields.removeTag', { value1: value })}
                   onChange={(tags) => updateImage(currentPage, { ...image, tags: [...tags] })}
                 />
-              </Field>
-              <Field>
-                <FieldLabel htmlFor={`${idPrefix}-image-${currentPage}-comment`}>
-                  {translateCopy("entryimageseditor.noteOptional")}</FieldLabel>
+              </div>
+              <div className="v2-field">
+                <FieldLabel
+                  label={t('fields.noteOptional')}
+                  htmlFor={`${idPrefix}-image-${currentPage}-comment`}
+                  aside={t('fields.characterCount', {
+                    value1: String(comment.length),
+                    value2: String(IMAGE_COMMENT_MAX_LENGTH),
+                  })}
+                />
                 <Textarea
                   id={`${idPrefix}-image-${currentPage}-comment`}
-                  value={image.comment ?? ''}
+                  className="v2-image-note"
+                  rows={2}
+                  value={comment}
                   {...codePointLimit(IMAGE_COMMENT_MAX_LENGTH)}
                   disabled={disabled}
-                  placeholder={translateCopy("entryimageseditor.describeTheImageSPurposeOrSetting")}
+                  placeholder={t('fields.notePlaceholder')}
                   onChange={(event) => updateImage(
                     currentPage,
                     withoutEmptyComment(image, event.currentTarget.value),
                   )}
                 />
-              </Field>
+              </div>
             </div>
           </article>
         </>
