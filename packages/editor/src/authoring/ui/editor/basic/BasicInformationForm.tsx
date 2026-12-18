@@ -58,7 +58,7 @@ const VERSION_BUMPS = [
 /** A field's error in its label row, named by the field through aria-describedby. */
 function FieldError({ id, message }: Readonly<{ id: string; message: string | null }>) {
   return message ? (
-    <span id={id} className="c-basic-label__error" role="alert" title={message}>{message}</span>
+    <span id={id} className="c-basic-label__error" role="alert">{message}</span>
   ) : null;
 }
 

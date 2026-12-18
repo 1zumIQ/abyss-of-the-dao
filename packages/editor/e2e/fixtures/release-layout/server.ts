@@ -6,6 +6,8 @@ import {
   type StaticReactSpa,
 } from '@daoyuan/config/testing/browser-fixture';
 
+import { WORKSHOP_AUTHORING_ENTRY_LIST_SCHEMA_VERSION } from '@daoyuan/editor/authoring/domain';
+
 import { createReleaseLayoutDiffResponse } from './diff';
 import {
   createReleaseLayoutEditor,
@@ -23,7 +25,7 @@ export async function startReleaseLayoutFixture(): Promise<StaticReactSpa> {
   for (const size of ['small', 'large'] as const satisfies readonly ReleaseLayoutFixtureSize[]) {
     const draft = `/workshop/api/drafts/${RELEASE_LAYOUT_DRAFT_IDS[size]}`;
     reads.set(`${draft}/diff`, JSON.stringify(createReleaseLayoutDiffResponse(size)));
-    reads.set(`${draft}/entries`, JSON.stringify({ schemaVersion: 2, data: createReleaseLayoutEntryList(size) }));
+    reads.set(`${draft}/entries`, JSON.stringify({ schemaVersion: WORKSHOP_AUTHORING_ENTRY_LIST_SCHEMA_VERSION, data: createReleaseLayoutEntryList(size) }));
     reads.set(`${draft}/editor`, JSON.stringify({ schemaVersion: 1, data: createReleaseLayoutEditor(size) }));
     reads.set(`${draft}/validation-findings`, JSON.stringify({ schemaVersion: 1, data: releaseLayoutFindings }));
   }
