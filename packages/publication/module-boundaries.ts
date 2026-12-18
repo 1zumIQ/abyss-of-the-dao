@@ -68,6 +68,7 @@ export default {
       'domain.dymod.signing',
       'domain.entry-content',
       'domain.entry-content.facts',
+      'domain.entry-patch',
       'domain.mod-content',
       'domain.normalized-image',
       'domain.resolution',

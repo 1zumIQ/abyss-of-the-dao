@@ -1,5 +1,5 @@
 import { createPatch, OMIT_HEADERS } from 'diff';
-import { TEXT_POINTER, workshopTextHash } from './text';
+import { WORKSHOP_TEXT_PATH, TEXT_POINTER, workshopTextHash } from './text';
 import { appendJsonPointer, jsonPointerSegments, readJsonPath } from '@daoyuan/schema/json-pointer';
 // See apply.ts: only the default import loads under Node's native ESM loader.
 import jsonPatch from 'fast-json-patch';
@@ -8,6 +8,7 @@ const { compare } = jsonPatch;
 
 import { copyPatchJson, workshopEntryPatchSlotsEqual } from './apply';
 import {
+  workshopDraftEntryEdits,
   type WorkshopEntryEdits,
   type WorkshopEntryPatchJson,
   type WorkshopEntryPatchOperation,
@@ -74,15 +75,15 @@ export function generateWorkshopEntryEdits(
   const index = patch.findIndex(op => op.path === TEXT_POINTER);
   const change = patch[index];
   if (change?.op !== 'replace' || typeof change.value !== 'string') return { patch };
-  const body = readJsonPath(original, ['worldbook', 'content']);
+  const body = readJsonPath(original, WORKSHOP_TEXT_PATH);
   if (typeof body !== 'string') return { patch };
   patch.splice(index, 1);
-  return {
-    ...(patch.length && { patch }),
+  return workshopDraftEntryEdits({
+    patch,
     textPatch: {
       baseVersion: textBaseVersion,
       baseHash: workshopTextHash(body),
       diff: createPatch('', body, change.value, undefined, undefined, { headerOptions: OMIT_HEADERS }),
     },
-  };
+  });
 }

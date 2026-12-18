@@ -74,14 +74,14 @@ function patchOperation(value: z.ZodType<WorkshopEntryPatchJson>) {
   ]);
 }
 
-export const workshopEntryPatchOperationSchema = patchOperation(valueSchema);
+const workshopEntryPatchOperationSchema = patchOperation(valueSchema);
 // Tool descriptors need a JSON Schema for the input side of the strict value check.
 export const workshopEntryPatchToolOperationSchema = patchOperation(z.json().pipe(valueSchema));
 
 /** The ordered operations of one `replace` entry, evaluated in document order. */
-export const workshopEntryPatchSchema = z.array(workshopEntryPatchOperationSchema)
-  .min(1)
+export const workshopDraftEntryPatchSchema = z.array(workshopEntryPatchOperationSchema)
   .max(WORKSHOP_ENTRY_PATCH_LIMITS.operations);
+export const workshopEntryPatchSchema = workshopDraftEntryPatchSchema.min(1);
 
 export type WorkshopEntryPatchOperation = z.infer<typeof workshopEntryPatchOperationSchema>;
 export type WorkshopEntryPatch = z.infer<typeof workshopEntryPatchSchema>;
@@ -105,6 +105,12 @@ export function workshopEntryEdits<P extends readonly WorkshopEntryPatchOperatio
     ...(patch && { patch }),
     ...(textPatch && { textPatch }),
   };
+}
+
+// Only drafts can be unfinished. A text edit alone is already complete.
+export function workshopDraftEntryEdits({ patch, textPatch }: WorkshopEntryEdits<WorkshopEntryPatch>): WorkshopEntryEdits<WorkshopEntryPatch> {
+  if (!textPatch) return { patch: patch ?? [] };
+  return patch?.length ? { patch, textPatch } : { textPatch };
 }
 
 /** The exact document signed for a replacement, also used for release comparisons. */

@@ -5,7 +5,8 @@ import type { z } from 'zod';
 import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import { assetIdSchema, assetPathSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import type { ReadonlyAuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
-import { isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
+import { workshopDraftEntryEdits } from '@daoyuan/domain/entry-patch';
+import { isWorkshopEntityEntry, isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
 
 import {
   WorkshopAuthoringCommandSchemaVersion,
@@ -204,12 +205,12 @@ function deleteDraftAssetWithScope(
   const entries = { ...rewritten.entries };
   for (const [entryId, entry] of Object.entries(entries)) {
     if (isWorkshopReplacementEntry(entry)) {
-      const { patch: previous, ...rest } = entry;
+      if (!isWorkshopEntityEntry(entry)) continue;
+      const { patch: previous, textPatch, ...rest } = entry;
       if (!previous) continue;
       const patch = mapWorkshopEntryPatchImages(previous, image => image.assetId === assetId ? undefined : image);
       if (!canonicalJsonEquals(patch, previous)) {
-        // Removing the last image edit can leave a complete text-only declaration.
-        entries[entryId] = patch.length || !entry.textPatch ? { ...rest, patch } : rest;
+        entries[entryId] = { ...rest, ...workshopDraftEntryEdits({ patch, textPatch }) };
       }
       continue;
     }

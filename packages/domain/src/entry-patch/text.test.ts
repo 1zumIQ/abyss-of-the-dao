@@ -76,6 +76,25 @@ describe('exact body text patches', () => {
       .toMatchObject({ status: 'merged', content: entity(next + 'A\nB\n') });
   });
 
+  it.each(['x', 'y'])('keeps consecutive insertions by one author before merging another edit (%s)', second => {
+    const diff = '@@ -1,0 +2 @@\n+x\n@@ -1,0 +3 @@\n+' + second + '\n';
+    expect(merge({ textPatch: { ...textPatch, diff } }, lines(edited)))
+      .toMatchObject({ status: 'merged', content: entity(edited.replace('Ascension\n', 'Ascension\nx\n' + second + '\n')) });
+  });
+
+  it('checks each declared hash against the shared original', () => {
+    const stale = { ...textPatch, baseHash: 'sha256:' + '0'.repeat(64) };
+    expect(merge({ textPatch }, { textPatch: stale })).toMatchObject({
+      status: 'invalid-patch',
+      failures: [{ declaration: { packageId: 'mod1' }, failure: { reason: 'text-base-mismatch' } }],
+    });
+  });
+
+  it.each(['a\rb', 'e\u0301'])('rejects invalid patched body text %j', content => {
+    expect(evaluateWorkshopEntryPatch({ ...target, ...lines(content) }))
+      .toMatchObject({ ok: false, failure: { reason: 'content-invalid' } });
+  });
+
   it('deduplicates a shared line even when one provider also edits its neighbour', () => {
     const both = edited.replace('five', 'ten');
     expect(merge({ textPatch }, lines(both))).toMatchObject({ status: 'merged', content: entity(both) });

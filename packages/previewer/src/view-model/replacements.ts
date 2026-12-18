@@ -4,7 +4,7 @@ import { DAOYUAN_CORE_ID } from '@daoyuan/domain/card-manifest';
 
 import { canRestoreObservedContent, matchesInstalledContent } from '@daoyuan/previewer/domain/installed-content';
 import {
-  workshopEntryPatchFailurePointer,
+  workshopEntryPatchFailureLocation,
   type LocalPreviewReplacementAnalysis,
   type LocalPreviewReplacementPreview,
   type LocalPreviewReplacementTarget,
@@ -125,8 +125,7 @@ export function createLocalPreviewReplacementTargetsViewModel(input: Readonly<{
       conflicts: after?.status === 'conflict' ? boundedPointers(after.conflicts, budget) : [],
       invalidPatches: after?.status === 'invalid-patch'
         ? boundedPointers(after.failures, budget).map(({ declaration, failure }) => ({
-            ...('baseVersion' in failure && { baseVersion: failure.baseVersion }),
-            ...declaration, reason: failure.reason, pointer: workshopEntryPatchFailurePointer(failure),
+            ...declaration, reason: failure.reason, ...workshopEntryPatchFailureLocation(failure),
           }))
         : [],
       invalidPointers: after?.status === 'invalid-result' ? boundedPointers(after.invalidPointers, budget) : [],

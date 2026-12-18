@@ -293,6 +293,7 @@ export function mergeWorkshopEntryPatches(input: Readonly<{
     failure: WorkshopEntryPatchFailure;
   }>> = [];
   const results: EvaluatedPatch[] = [];
+  const bodyHashes = new Map<string, string>();
   for (const declaration of input.declarations) {
     const evaluation = evaluateWorkshopEntryPatch({
       original: input.original,
@@ -300,7 +301,7 @@ export function mergeWorkshopEntryPatches(input: Readonly<{
       textPatch: declaration.textPatch,
       identityPointers: input.identityPointers,
       contentSchema: input.contentSchema,
-    });
+    }, bodyHashes);
     if (evaluation.ok) {
       results.push({ content: evaluation.content, textEdits: evaluation.textEdits, declaration });
     } else {

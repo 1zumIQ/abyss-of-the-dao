@@ -89,7 +89,7 @@ export const EMPTY_LOCAL_PREVIEW_REPLACEMENT_ANALYSIS_V1: LocalPreviewReplacemen
 });
 
 export { workshopEntryPatchTargetKey as localPreviewReplacementTargetKey };
-export { workshopEntryPatchFailurePointer, type WorkshopEntryMergedChange } from '@daoyuan/domain/entry-patch';
+export { workshopEntryPatchFailureLocation, type WorkshopEntryMergedChange } from '@daoyuan/domain/entry-patch';
 
 type ReleaseEntry = ReleaseDocument['entries'][string];
 

@@ -11,6 +11,7 @@ import {
   dymodManifestContentVersion,
   withDymodCryptographicJsonPrecondition,
 } from '@daoyuan/domain/dymod/manifest-wire';
+import { workshopReplacementDocument } from '@daoyuan/domain/entry-patch';
 import { isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
 import type { DymodManifestVerifier } from '@daoyuan/domain/dymod/signing';
 import { normalizedTextSchema } from '@daoyuan/schema/text';
@@ -73,16 +74,18 @@ export function readVerifiedPublicationArtifact(
       const text = decode(file);
       const indexed = entryByPath.get(file.path);
       if (indexed !== undefined) {
-        const { entry } = indexed;
+        const { path: _path, ...declaration } = indexed.entry;
         const body: unknown = JSON.parse(text);
-        if (isWorkshopReplacementEntry(entry)) {
-          const document = indexed.schema.parse(body);
-          if (!('target' in document) || requireCanonicalJson(document) !== text) throw new PublicationArtifactInputError();
-          entries[indexed.entryId] = { type: entry.type, operation: 'replace', ...document };
+        if (isWorkshopReplacementEntry(declaration)) {
+          if (typeof body !== 'object') throw new PublicationArtifactInputError();
+          const replacement = releaseEntry.parse({ ...body, ...declaration });
+          if (!isWorkshopReplacementEntry(replacement) || requireCanonicalJson(workshopReplacementDocument(replacement)) !== text) {
+            throw new PublicationArtifactInputError();
+          }
+          entries[indexed.entryId] = replacement;
           continue;
         }
         // Check the body with its signed kind and default before adding a historical operation.
-        const { path: _path, ...declaration } = entry;
         const addition = releaseEntry.parse({ ...declaration, content: body });
         if (isWorkshopReplacementEntry(addition) || requireCanonicalJson(addition.content) !== text) {
           throw new PublicationArtifactInputError();

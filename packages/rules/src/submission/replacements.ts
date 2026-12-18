@@ -2,7 +2,7 @@ import 'server-only';
 
 import { effectiveReplacementSchema } from '@daoyuan/rules/entry/effective';
 
-import { authoredPatchImageFailure, replacementOwnerIssue, type WorkshopEntryKind } from '@daoyuan/domain/entry-content';
+import { authoredPatchImageFailure, replacementImagePatch, replacementOwnerIssue, type WorkshopEntryKind } from '@daoyuan/domain/entry-content';
 import {
   workshopReplacementEntries,
   workshopEntriesById,
@@ -156,7 +156,7 @@ function patchFailureFindings(
           : failure.reason === 'text-body-changed'
             ? 'JSON Patch and textPatch cannot both edit the body'
             : `The text patch does not match the declared lines of ${at}`,
-        entryLocator(entryId, '/content/worldbook/content'),
+        entryLocator(entryId, contentPointer(failure.pointer)),
       )];
     case 'operation-failed':
       return [ruleFinding(
@@ -284,13 +284,17 @@ function prepareReplacement(
   return { entryId, target, ownerVersion: owner.version, entry };
 }
 
-function evaluateReplacement(input: WorkshopValidationRuleInput, prepared: PreparedReplacement): WorkshopReplacementAnalysis {
+function evaluateReplacement(
+  input: WorkshopValidationRuleInput,
+  prepared: PreparedReplacement,
+  bodyHashes: Map<string, string>,
+): WorkshopReplacementAnalysis {
   if (!('ownerVersion' in prepared)) return prepared;
   const { ownerVersion, entryId, target, entry } = prepared;
   const base = { entryId, target, kind: entry.type };
   const original = input.replacementOriginals?.get({ target, ownerVersion });
   const result = original && !('unavailable' in original) && original.ownerVersion === ownerVersion
-    ? evaluateSubmissionReplacement(entry, original)
+    ? evaluateSubmissionReplacement(entry, original, bodyHashes)
     : null;
   if (!result) {
     const reason = original && 'unavailable' in original ? original.unavailable : 'no matching original was supplied';
@@ -304,7 +308,7 @@ function evaluateReplacement(input: WorkshopValidationRuleInput, prepared: Prepa
   if (!evaluation.ok) return {
     ...base, evaluation: null, findings: patchFailureFindings(entryId, target, ownerVersion, evaluation.failure),
   };
-  const imageIssue = entry.patch?.length ? authoredPatchImageFailure(result.original, evaluation.content) : null;
+  const imageIssue = replacementImagePatch(entry.type, entry) ? authoredPatchImageFailure(result.original, evaluation.content) : null;
   if (imageIssue?.reason === 'image-provenance') {
     return { ...base, evaluation: null, findings: [ruleFinding(
       'replacement_content_invalid',
@@ -447,7 +451,8 @@ export function analyzeSubmissionReplacements(
   const cached = reusable ? frozenAnalyses.get(input) : undefined;
   if (cached) return cached;
   const declarations = input.replacementOriginals?.declarations ?? prepareSubmissionReplacements(input).declarations;
-  const replacements = declarations.map(declaration => evaluateReplacement(input, declaration));
+  const bodyHashes = new Map<string, string>();
+  const replacements = declarations.map(declaration => evaluateReplacement(input, declaration, bodyHashes));
   const analysis = Object.freeze({ replacements, ...mergeReplacements(input, replacements) });
   if (reusable) frozenAnalyses.set(input, analysis);
   return analysis;

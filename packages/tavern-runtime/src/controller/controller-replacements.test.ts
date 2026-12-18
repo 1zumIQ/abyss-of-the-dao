@@ -464,12 +464,18 @@ describe('In-place replacement of package entries', () => {
       const edit = signPatch(loreFix, 3, 'worldbook', characterTarget, {
         baseVersion: '0.9.0', baseHash: 'sha256:' + 'd'.repeat(64), diff: '@@ -0,0 +1 @@\n+Intro\n',
       });
+      const other = signPatch(loreOther, 4, 'worldbook', characterTarget, [
+        { op: 'test', path: '/worldbook/enabled', value: 'invalid' },
+      ]);
       const emitted = await refusedPreparation(harness, replacementPlan(snapshot, [
         { release: ownerV1, entries: [ownerEntry(snapshot, 'worldbook')] },
         { release: loreFix, contentVersion: 5 },
-      ], [await planReplacement(characterTarget, 'worldbook', [edit], withContent('Intro\nmanaged content'))]));
+        { release: loreOther },
+      ], [await planReplacement(characterTarget, 'worldbook', [edit, other], withContent('Intro\nmanaged content'))]));
       expect(emitted).toMatchObject({ partial: false, diagnostic: { reason: 'replacement-patch-invalid' } });
-      expect(failureReports.at(-1)?.error).toMatchObject({ evidence: { mismatchedBase: '0.9.0' } });
+      expect(failureReports.at(-1)?.error).toMatchObject({ evidence: {
+        pointer: '/worldbook/content', mismatchedBase: '0.9.0', contributors: [{ packageId: edit.packageId, entryId: edit.entryId }],
+      } });
       unchanged();
     });
 

@@ -1,11 +1,17 @@
+import { formatJsonPointer } from '@daoyuan/schema/json-pointer';
 import { digestSha256HexSync } from '@daoyuan/crypto/sha256';
 
 import type { WorkshopEntryPatchDeclarationRef } from './contracts';
 
-export const TEXT_POINTER = '/worldbook/content';
+export const WORKSHOP_TEXT_PATH = Object.freeze(['worldbook', 'content'] as const);
+export const TEXT_POINTER = formatJsonPointer(WORKSHOP_TEXT_PATH);
 
-export function workshopTextHash(body: string): string {
-  return 'sha256:' + digestSha256HexSync(new TextEncoder().encode(body));
+export function workshopTextHash(body: string, hashes?: Map<string, string>): string {
+  const known = hashes?.get(body);
+  if (known) return known;
+  const hash = 'sha256:' + digestSha256HexSync(new TextEncoder().encode(body));
+  hashes?.set(body, hash);
+  return hash;
 }
 
 /** Offsets in the exact original, derived only after checking its lines. */
@@ -42,7 +48,7 @@ export function readTextEdits(body: string, diff: string): TextEdit[] | null {
       offset = lf + 1;
       oldLine++;
     }
-    const before = edits.length;
+    const before = edits.at(-1);
     let outputLines = 0;
     let changeStart = offset;
     let changeLine = oldLine;
@@ -64,10 +70,12 @@ export function readTextEdits(body: string, diff: string): TextEdit[] | null {
       } else {
         const insert = replacements.join('');
         const removed = body.slice(changeStart, offset);
-        // Unified Diff represents an append to an unterminated final line as
-        // a replacement of that line. Only its new suffix contributes.
-        if (offset === body.length && removed && !removed.endsWith('\n')
+        if (!removed && before?.start === offset && before.end === offset) {
+          // Consecutive hunks at one boundary form a single author's insertion.
+          edits[edits.length - 1] = { ...before, insert: before.insert + insert };
+        } else if (offset === body.length && removed && !removed.endsWith('\n')
           && (insert.startsWith(removed + '\n') || insert.startsWith(removed + '\r\n'))) {
+          // Appending to an unterminated line replaces it with itself and a suffix.
           edits.push({ start: offset, end: offset, line: oldLine + 1, insert: insert.slice(removed.length) });
         } else {
           edits.push({ start: changeStart, end: offset, line: changeLine + 1, insert });
@@ -101,7 +109,7 @@ export function readTextEdits(body: string, diff: string): TextEdit[] | null {
       }
     }
     flush();
-    if (oldLine !== start + oldCount || outputLines !== newCount || edits.length === before) return null;
+    if (oldLine !== start + oldCount || outputLines !== newCount || edits.at(-1) === before) return null;
     delta += newCount - oldCount;
   }
   return edits.length && (!newEof || offset === body.length) ? edits : null;

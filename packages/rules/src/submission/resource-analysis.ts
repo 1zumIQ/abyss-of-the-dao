@@ -2,7 +2,7 @@ import 'server-only';
 
 import { isSafeWorkshopMarkdownExternalLink } from '@daoyuan/domain/dymod/markdown-link-policy';
 import { workshopDymodPackageReleaseRootAssetIds } from '@daoyuan/domain/dymod/release-root-policy';
-import { workshopEntryPatchAssetIds } from '@daoyuan/domain/entry-content';
+import { replacementImagePatch, workshopEntryPatchAssetIds } from '@daoyuan/domain/entry-content';
 import { isWorkshopEntityEntry, isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
 
 import {
@@ -203,7 +203,7 @@ export function analyzeSnapshotResourceReferences(
     if (isWorkshopReplacementEntry(entry)) {
       // A patch names the declaring package's new images by asset; images it
       // keeps from its target retain their owner's published URLs.
-      entry.patch?.forEach((operation, index) => {
+      replacementImagePatch(entry.type, entry)?.forEach((operation, index) => {
         for (const assetId of workshopEntryPatchAssetIds([operation])) {
           referencedAssetIds.add(assetId);
           if (assetId in snapshot.draft.data.assets) continue;

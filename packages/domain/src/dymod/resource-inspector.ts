@@ -271,7 +271,8 @@ export function workshopReleaseResourceIssue(
     if (isWorkshopReplacementEntry(index)) {
       if (!entry || !('target' in entry)) return `Replacement ${id} is missing its validated document`;
       // Inherited images belong to the target. Only this package's images count.
-      mapWorkshopEntryPatchImages(entry.patch ?? [], image => {
+      if (!entry.patch) continue;
+      mapWorkshopEntryPatchImages(entry.patch, image => {
         if (typeof image.url === 'string') use(image.url);
         return image;
       });

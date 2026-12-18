@@ -2,10 +2,13 @@
 import { z } from 'zod';
 
 import {
+  draftReplacementEntry,
+  EMPTY_REPLACEMENT_ASSET_IDS,
   evaluateDraftReplacement,
   type DraftReplacementOriginal,
 } from '@daoyuan/editor/domain/entry-replacements';
-import { isWorkshopEntityEntryKind, isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
+import { replacementImagePatch } from '@daoyuan/domain/entry-content';
+import { isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
 import {
   generateWorkshopEntryEdits,
   workshopEntryEdits,
@@ -13,6 +16,7 @@ import {
   workshopEntryPatchToolOperationSchema,
   workshopEntryPatchTargetSchema,
   WORKSHOP_ENTRY_PATCH_LIMITS,
+  WORKSHOP_TEXT_POINTER,
   type WorkshopEntryPatchJson,
   type WorkshopEntryEdits,
   type WorkshopEntryPatchTarget,
@@ -70,7 +74,7 @@ function oneChange<Shape extends z.ZodRawShape>(shape: Shape) {
     edited: editedSchema.optional(),
     patch: patchSchema.optional(),
     textPatch: workshopTextPatchSchema.optional().describe(
-      'Exact Unified Diff hunks for /worldbook/content, without file headers. JSON Patch must preserve the body.',
+      'Exact Unified Diff hunks for ' + WORKSHOP_TEXT_POINTER + ', without file headers. JSON Patch must preserve the body.',
     ),
   }).refine(input => !('edited' in input && ('patch' in input || 'textPatch' in input)), {
     message: 'Give edited or explicit patches, not both',
@@ -102,7 +106,10 @@ export type ReplacementManageInput = z.infer<typeof replacementManageActions[num
 const readAssetIds = Effect.fn('editor.webmcp.read-replacement-assets')(function* (
   runtime: DraftToolRuntime,
   signal: AbortSignal,
+  original: DraftReplacementOriginal,
+  edits: WorkshopEntryEdits,
 ) {
+  if (!replacementImagePatch(original.kind, edits)) return EMPTY_REPLACEMENT_ASSET_IDS;
   const loaded = yield* abortableRead(runtime.api.getAssets(runtime.draftId), signal);
   return new Set(loaded.assets.map(({ assetId }) => assetId));
 });
@@ -173,7 +180,7 @@ export const inspectReplacement = Effect.fn('editor.webmcp.inspect-replacement')
   const evaluated = evaluateDraftReplacement({
     original,
     ...edits,
-    assetIds: isWorkshopEntityEntryKind(original.kind) ? yield* readAssetIds(runtime, signal) : new Set<string>(),
+    assetIds: yield* readAssetIds(runtime, signal, original, edits),
   });
   return {
     view: input.view,
@@ -198,7 +205,7 @@ export const manageReplacement = Effect.fn('editor.webmcp.manage-replacement')(f
   const stored = input.action === 'update_replacement'
     ? yield* readStoredReplacement(runtime, input.entryId, signal)
     : null;
-  const target = stored?.entry.target ?? (input as Extract<ReplacementManageInput, { action: 'create_replacement' }>).target;
+  const target = input.action === 'create_replacement' ? input.target : stored!.entry.target;
   // An explicit update already has its target and patch. The server evaluates
   // both against the exact original before committing the change.
   const original = !stored || input.edited !== undefined
@@ -208,63 +215,43 @@ export const manageReplacement = Effect.fn('editor.webmcp.manage-replacement')(f
     ? generateWorkshopEntryEdits(original!.content, input.edited as WorkshopEntryPatchJson, input.ownerVersion)
     : workshopEntryEdits(input.patch || input.textPatch ? input : stored?.entry ?? { patch: [] });
   if (original) {
-    const assets = isWorkshopEntityEntryKind(original.kind) ? yield* readAssetIds(runtime, signal) : new Set<string>();
+    const assets = yield* readAssetIds(runtime, signal, original, edits);
     requireApplicable(original, edits, assets);
   }
   const missing = yield* ownerDependencyMissing(runtime, target.packageId, signal);
   throwIfAborted(signal);
+  const entry = draftReplacementEntry(stored?.entry.type ?? original!.kind, target, edits);
+  const command = { draftId: runtime.draftId, ownerVersion: input.ownerVersion, entry };
+  const response = (entryId: string, { revision, changed }: { revision: number; changed: boolean }) => ({
+    action: input.action,
+    entryId,
+    operation: entry.operation,
+    target,
+    ownerVersion: input.ownerVersion,
+    patchOperations: edits.patch?.length ?? 0,
+    ...(edits.textPatch && { hasTextPatch: true }),
+    revision,
+    changed,
+    ownerDependencyMissing: missing,
+    editorPath: entryEditorPath(runtime.draftId, entryId),
+  });
   if (input.action === 'create_replacement') {
     const result = yield* awaitPort(structural(
       runtime,
       'create_draft_replacement',
       input.expectedRevision,
-      (expectedRevision) => runtime.api.createEntry({
-        draftId: runtime.draftId,
-        expectedRevision,
-        ownerVersion: input.ownerVersion,
-        entry: { type: original!.kind, operation: 'replace', target, ...edits },
-      }),
+      expectedRevision => runtime.api.createEntry({ ...command, expectedRevision }),
       ['entries'],
     ));
-    return {
-      action: input.action,
-      entryId: result.entryId,
-      operation: 'replace' as const,
-      target,
-      ownerVersion: input.ownerVersion,
-      patchOperations: edits.patch?.length ?? 0,
-      ...(edits.textPatch && { hasTextPatch: true }),
-      revision: result.revision,
-      changed: result.changed,
-      ownerDependencyMissing: missing,
-      editorPath: entryEditorPath(runtime.draftId, result.entryId),
-    };
+    return response(result.entryId, result);
   }
   const binding = currentBindingFor(runtime, 'entry', input.entryId);
   const result = yield* awaitPort(structural(
     runtime,
     'update_draft_replacement',
     input.expectedRevision,
-    (expectedRevision) => runtime.api.updateEntry({
-      draftId: runtime.draftId,
-      entryId: input.entryId,
-      expectedRevision,
-      ownerVersion: input.ownerVersion,
-      entry: { type: stored!.entry.type, operation: 'replace', target, ...edits },
-    }),
+    expectedRevision => runtime.api.updateEntry({ ...command, entryId: input.entryId, expectedRevision }),
     ['entries', ...(binding ? [binding.sectionId] : [])],
   ));
-  return {
-    action: input.action,
-    entryId: input.entryId,
-    operation: 'replace' as const,
-    target,
-    ownerVersion: input.ownerVersion,
-    patchOperations: edits.patch?.length ?? 0,
-    ...(edits.textPatch && { hasTextPatch: true }),
-    revision: result.revision,
-    changed: result.changed,
-    ownerDependencyMissing: missing,
-    editorPath: entryEditorPath(runtime.draftId, input.entryId),
-  };
+  return response(input.entryId, result);
 });

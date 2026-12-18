@@ -1,13 +1,14 @@
+import { nfcTextSchema } from '@daoyuan/schema/text';
 import { imageSchemaV2 } from '@daoyuan/content/images';
 import {
   type WorkshopEntryPatchJson,
+  type WorkshopEntryEdits,
   workshopBuiltinEntryIdKind,
-  workshopEntryPatchOperationSchema,
+  workshopDraftEntryPatchSchema,
   workshopEntryPatchSchema,
   workshopTextPatchSchema,
   workshopEntryPatchTargetSchema,
   DAOYUAN_CORE_ID,
-  WORKSHOP_ENTRY_PATCH_LIMITS,
 } from '@daoyuan/domain/entry-patch';
 import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import { z } from 'zod';
@@ -57,6 +58,7 @@ export type WorkshopEntryOperation = typeof WORKSHOP_ENTRY_OPERATIONS[number];
 
 /** The first version whose entries state their `operation`. */
 const FIRST_ENTRY_OPERATION_VERSION = 4;
+const FIRST_TEXT_PATCH_VERSION = 5;
 /** Versions whose entries state their `operation`; earlier entries are all additions. */
 export type WorkshopEntryOperationVersion = Exclude<WorkshopEntryContentVersion, 1 | 2 | 3>;
 
@@ -135,15 +137,9 @@ export type WorkshopEntryKindAt<V extends WorkshopEntryContentVersion> =
 export type WorkshopEntryOrderingKeyAt<V extends WorkshopEntryContentVersion> =
   EntryContentVersions[V]['orderingKeys'][number];
 
-type EntryPatchSchema<F extends WorkshopEntryContentForm> =
-  F extends 'draft' ? typeof draftEntryPatchSchema : typeof workshopEntryPatchSchema;
-
-type ReplacementFields<V extends WorkshopEntryContentVersion, F extends WorkshopEntryContentForm> = {
-  target: typeof workshopEntryPatchTargetSchema;
-} & (V extends 5 ? {
-  patch: z.ZodOptional<EntryPatchSchema<F>>;
-  textPatch: z.ZodOptional<typeof workshopTextPatchSchema>;
-} : { patch: EntryPatchSchema<F> });
+type ReplacementFields<V extends WorkshopEntryContentVersion, Kind extends string> =
+  (typeof releasedReplacements)[[V, Kind] extends [typeof FIRST_TEXT_PATCH_VERSION, WorkshopEntityEntryKind]
+    ? 'withText' : 'json']['shape'];
 
 type KindMember<Kind extends string, Fields extends z.ZodRawShape> =
   z.ZodObject<{ type: z.ZodLiteral<Kind> } & Fields, z.core.$strict>;
@@ -176,7 +172,7 @@ type EntryMembers<
     V,
     Kind,
     (Kind extends keyof References ? References[Kind]['shape'] : { content: ContentMap<V, F>[Kind] & z.ZodType }) & Extra,
-    ReplacementFields<V, F> & ReplaceExtra
+    ReplacementFields<V, Kind> & ReplaceExtra
   >
 }[keyof ContentMap<V, F> & string] : never;
 
@@ -205,16 +201,18 @@ export type WorkshopEntryUnion<
   References extends AdditionReferences = Record<never, never>,
 > = ByEntryKind<EntryMembers<V, F, Extra, ReplaceExtra, References>>;
 
-/**
- * An incomplete Draft may hold a replacement the author has not edited yet,
- * so its patch may be empty; submission requires a nonempty patch or a text edit.
- */
-const draftEntryPatchSchema = z.array(workshopEntryPatchOperationSchema)
-  .max(WORKSHOP_ENTRY_PATCH_LIMITS.operations);
-
-function entryPatchSchema<F extends WorkshopEntryContentForm>(form: F): EntryPatchSchema<F> {
-  return (form === 'draft' ? draftEntryPatchSchema : workshopEntryPatchSchema) as EntryPatchSchema<F>;
+function replacementSchemas(patch: typeof workshopEntryPatchSchema) {
+  const json = z.strictObject({ target: workshopEntryPatchTargetSchema, patch });
+  const withText = json.partial({ patch: true }).extend({ textPatch: workshopTextPatchSchema.optional() })
+    .refine(entry => entry.patch !== undefined || entry.textPatch !== undefined, {
+      path: ['patch'], message: 'A replacement requires patch or textPatch',
+    });
+  return { json, withText };
 }
+
+// Only an unfinished draft may have an empty JSON patch.
+const draftReplacements = replacementSchemas(workshopDraftEntryPatchSchema);
+const releasedReplacements = replacementSchemas(workshopEntryPatchSchema);
 
 /**
  * A built-in entry ID names its kind, so a replacement of a `daoyuan.core`
@@ -245,13 +243,9 @@ export function workshopReplacementDocumentSchema(
   kind: WorkshopEntryKind,
   form: WorkshopEntryContentForm,
 ) {
-  const patch = entryPatchSchema(form);
-  const target = workshopEntryPatchTargetSchema;
-  if (version < 5 || !WORKSHOP_ENTRY_KIND_FACTS[kind].entity) return z.strictObject({ target, patch });
-  return z.strictObject({ target, patch: patch.optional(), textPatch: workshopTextPatchSchema.optional() })
-    .refine(entry => entry.patch !== undefined || entry.textPatch !== undefined, {
-      path: ['patch'], message: 'A replacement requires patch or textPatch',
-    });
+  const schemas = form === 'draft' ? draftReplacements : releasedReplacements;
+  return version >= FIRST_TEXT_PATCH_VERSION && WORKSHOP_ENTRY_KIND_FACTS[kind].entity
+    ? schemas.withText : schemas.json;
 }
 
 export function workshopReplacementEntrySchema<Kind extends WorkshopEntryKind>(
@@ -557,7 +551,7 @@ export function lowerWorkshopEntryOperations<Entry extends Readonly<{ operation?
   version: WorkshopEntryContentVersion,
 ): Record<string, unknown> | null {
   if (workshopEntryContentVersionHasOperations(version)) {
-    if (version === 4 && Object.values(entries).some(entry => 'textPatch' in entry)) return null;
+    if (version < FIRST_TEXT_PATCH_VERSION && Object.values(entries).some(entry => 'textPatch' in entry)) return null;
     return { ...entries };
   }
   const lowered: Record<string, unknown> = {};
@@ -597,7 +591,7 @@ export function lowestWorkshopEntryContentVersion(
 ): WorkshopEntryContentVersion {
   let version: WorkshopEntryContentVersion = 1;
   for (const { type, operation, content, textPatch } of entries) {
-    if (textPatch !== undefined) return 5;
+    if (textPatch !== undefined) return FIRST_TEXT_PATCH_VERSION;
     if (operation === 'replace') version = FIRST_ENTRY_OPERATION_VERSION;
     const introduced = type === 'character' && typeof content === 'object' && content !== null && 'injection' in content
       ? 3
@@ -791,10 +785,9 @@ export const replacementScriptContentSchema = scriptEntrySchemaV1.extend({
 });
 
 const authoredPatchImages = z.array(authoredPatchImageSchema);
-// A hunk preserves CRLF bytes. Validate the same text rules without rewriting
-// either the patched body or the published original it is checked against.
-const patchBodyText = z.string().refine(text =>
-  publishedWorldbookEntitySchemaV1.shape.worldbook.shape.content.safeParse(text.replaceAll('\r\n', '\n')).success);
+const patchBodyText = nfcTextSchema.refine(text => !/\r(?!\n)/u.test(text), {
+  message: 'Text must use LF or CRLF line endings',
+});
 const patchedWorldbook = publishedWorldbookEntitySchemaV1.shape.worldbook.safeExtend({ content: patchBodyText });
 const patchedDraftWorldbook = draftWorldbookEntitySchemaV1.shape.worldbook.safeExtend({ content: patchBodyText });
 const patchedBodies = {
@@ -840,6 +833,10 @@ export function workshopPatchedEntryContentSchema<Kind extends WorkshopEntryKind
  */
 export function isPublishedOriginalContent(kind: WorkshopEntryKind, content: unknown): content is WorkshopEntryPatchJson {
   return workshopPatchedEntryContentSchema(kind, 'published').safeParse(content).success;
+}
+
+export function replacementImagePatch(kind: WorkshopEntryKind, { patch }: WorkshopEntryEdits) {
+  return patch?.length && WORKSHOP_ENTRY_KIND_FACTS[kind].entity ? patch : undefined;
 }
 
 export {

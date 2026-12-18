@@ -52,11 +52,13 @@ export const wellFormedUnicodeTextSchema = z.string().refine(isWellFormedUnicode
   message: 'Text must be well-formed Unicode',
 });
 
-/** Well-formed text in Unicode NFC with LF line endings. */
-export const normalizedTextSchema = wellFormedUnicodeTextSchema
+export const nfcTextSchema = wellFormedUnicodeTextSchema
   .refine((value) => isAscii(value) || value.normalize('NFC') === value, {
     message: 'Text must use NFC normalization',
-  })
+  });
+
+/** Well-formed text in Unicode NFC with LF line endings. */
+export const normalizedTextSchema = nfcTextSchema
   .refine((value) => !value.includes('\r'), {
     message: 'Text must use LF line endings',
   });
