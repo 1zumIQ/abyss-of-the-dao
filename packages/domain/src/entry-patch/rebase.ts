@@ -1,7 +1,7 @@
 import { diffLines } from 'diff';
 
 import type { WorkshopEntryPatchJson } from './contracts';
-import { appendTextChange, appendTextEdit, applyTextEdits, textEditRelation, type TextEdit } from './text';
+import { appendTextChange, appendTextEdit, applyTextEdits, beforeSuffix, suffixSeparator, textEditRelation, type TextEdit } from './text';
 
 // Myers can take quadratic work on unrelated bodies. A fixed distance,
 // unlike a deadline, gives Preview and Tavern the same refusal.
@@ -111,19 +111,37 @@ export function rebaseTextEdits(
   let line = 1;
   let cursor = 0;
   author: for (const edit of authored) {
+    let { insert } = edit;
     let start = edit.start + shift;
     let end = edit.end + shift;
     while (index < upstream.length) {
       const other = upstream[index]!;
-      const relation = textEditRelation(other, edit, base.length);
+      const relation = textEditRelation(other, edit, base);
       if (relation === 'equal') continue author;
       if (other.ambiguousStart !== undefined && edit.start < other.end && (edit.end > other.ambiguousStart
         || (edit.start === edit.end && edit.start === other.ambiguousStart && other.start === other.end))) {
         return conflict(edit.line);
       }
-      if (relation === 'after') break;
+      if (relation === 'append') {
+        start = end = current.length;
+        break;
+      }
+      if (relation === 'after') {
+        // The former final line now precedes the owner's suffix.
+        if (edit.end === base.length) {
+          const separator = other.separator ?? suffixSeparator(base);
+          if (!base.endsWith('\n')) end += separator.length;
+          insert = beforeSuffix(insert, separator);
+        }
+        break;
+      }
       if (relation === 'conflict') return conflict(Math.max(other.line, edit.line));
       const delta = other.insert.length - (other.end - other.start);
+      if (typeof relation === 'object') {
+        insert = relation.insert;
+        end += delta;
+        break;
+      }
       if (relation === 'delete') {
         // The shared part is already gone. A longer owner deletion can
         // still conflict with the next authored edit, so leave it pending.
@@ -133,7 +151,6 @@ export function rebaseTextEdits(
           break;
         }
       } else {
-        // Includes distinct EOF appends: the owner's suffix stays first.
         start += delta;
       }
       end += delta;
@@ -146,15 +163,7 @@ export function rebaseTextEdits(
       cursor = lf < 0 ? current.length : lf + 1;
       line++;
     }
-    let { insert } = edit;
-    // A signed EOF append includes the separator only for an unterminated
-    // last line. Account for a separator now supplied or removed by the owner.
-    if (edit.start === base.length && base && current) {
-      const terminator = /\r?\n$/u.exec(base)?.[0];
-      if (terminator && !current.endsWith('\n')) insert = terminator + insert;
-      if (!terminator && current.endsWith('\n')) insert = insert.replace(/^\r?\n/u, '');
-    }
-    appendTextEdit(edits, { start, end, line, insert });
+    appendTextEdit(edits, { ...edit, start, end, line, insert });
   }
   return edits;
 }

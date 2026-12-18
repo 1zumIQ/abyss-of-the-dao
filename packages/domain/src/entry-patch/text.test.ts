@@ -173,6 +173,46 @@ describe('three-way text patches', () => {
       .toMatchObject({ status: 'merged', content: entity('A' + lf + 'B\n') });
   });
 
+  it.each([
+    ['A\n', 'A', 'B\n', 'B'],
+    ['A', 'A\r\n', 'B', 'B\r\n'],
+    ['A\r\n', 'A\n', 'B\r\n', 'B\n'],
+  ])('combines independent final text and terminator edits on %j', (before, ending, text, expected) => {
+    const patch = (value: string) => generateWorkshopEntryEdits(entity(before), entity(value), '1.0.0').textPatch!;
+    for (const [current, authored] of [[ending, text], [text, ending]] as const) {
+      expect(installHunks(before, current, patch(authored).diff))
+        .toMatchObject({ status: 'merged', content: entity(expected) });
+    }
+  });
+
+  it('combines final-line edits across providers but still rejects competing text', () => {
+    const ending = lines(body.trimEnd());
+    const text = lines(body.replace('five', 'ten'));
+    expect(merge(ending, text)).toMatchObject({ status: 'merged', content: entity(body.trimEnd().replace('five', 'ten')) });
+    expect(merge(ending, text, lines(body.replace('five', 'six')))).toMatchObject({
+      status: 'conflict', conflicts: [{ contributors: [{ packageId: 'mod1' }, { packageId: 'mod2' }] }],
+    });
+  });
+
+  it.each([
+    ['A\n', 'A', 'A\nB', 'A\nB'],
+    ['A', 'A\n', 'A\nB', 'A\nB'],
+    ['A', '', 'A\n\nB', '\nB'],
+    ['A\r\n', 'Z', 'A\r\nB', 'Z\r\nB'],
+  ])('keeps the same append boundary for owner and provider edits on %j', (before, change, append, expected) => {
+    const patch = (value: string) => generateWorkshopEntryEdits(entity(before), entity(value), '1.0.0').textPatch!;
+    const merged = { status: 'merged', content: entity(expected) };
+    expect(installHunks(before, change, patch(append).diff)).toMatchObject(merged);
+    expect(installHunks(before, append, patch(change).diff)).toMatchObject(merged);
+    expect(install(before, ['2.0.0', change], ['2.0.0', append])).toMatchObject(merged);
+  });
+
+  it('separates ordered suffixes after combining final text and terminator edits', () => {
+    const text = body.replace('five', 'ten');
+    expect(merge(lines(body.trimEnd()), lines(text), lines(body + 'B'), lines(body + 'C')))
+      .toMatchObject({ status: 'merged', content: entity(text + 'B\nC') });
+  });
+
   it('maps edits past a large pure insertion or deletion without a general alignment', () => {
     const large = 'A\n' + 'X\n'.repeat(4097) + 'B\n';
     expect(installHunks('A\nB\n', large, '@@ -2 +2 @@\n-B\n+b\n'))
