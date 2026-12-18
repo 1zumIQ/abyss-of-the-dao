@@ -2,13 +2,11 @@
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { replacementOwnerNeedsPin, replacementOwnerVersion } from '@daoyuan/domain/mod-content/manifest';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
-import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { FeedbackHint } from '@daoyuan/ui/feedback';
-import { Field, FieldDescription, FieldLabel } from '@daoyuan/ui/field';
+import { Field, FieldLabel } from '@daoyuan/ui/field';
 import { Input } from '@daoyuan/ui/input';
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';
-import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
 import { Notice } from '@daoyuan/ui/notice';
 import { SettingsToggleRow } from '@daoyuan/ui/settings-toggle-row';
 import { RefreshCw } from 'lucide-react';
@@ -67,6 +65,8 @@ import { useRegistryTargetSearch } from '../data/relations-data';
 import { retryRead } from '../data/retry-read';
 import { CharacterDependencyNotice, useDraftRelations } from './CharacterDependencyNotice';
 import { editorEntryForm, entryTypeLabel } from './kinds';
+import { EntryHead } from './EntryHead';
+import { ReplacementDiff } from './ReplacementDiff';
 import type { EditorFormEntry } from './kinds/behavior';
 import type { WorldbookFieldsHandle } from './kinds/EntryFields';
 import { messages } from './messages';
@@ -86,25 +86,19 @@ export interface ReplacementEntryEditorProps {
   onEntryCollectionMutationPendingChange?: (pending: boolean) => void;
   onUploadImage: (file: File, onProgress: (percentage: number) => void) => Promise<string>;
   variant?: WorkshopAuthoringMode;
+  onPrevious?: () => void;
+  onNext?: () => void;
+  listNumber?: number;
 }
 
-/** The published versions of the target's owner, highest first, from the public directory. */
-function useOwnerVersions(ownerId: string) {
+/** The published versions of the target's owner, highest first, and its name, from the public directory. */
+function useOwnerVersions(ownerId: string, coreLabel: string) {
   const search = useRegistryTargetSearch(ownerId);
   const target = search.normalizedQuery === ownerId
     ? search.data?.find((candidate) => candidate.targetId === ownerId)
     : undefined;
-  return { versions: target?.availableVersions ?? [], search };
-}
-
-/** One line per patch operation: what the author changed of the original. */
-function patchSummary(patch: WorkshopDraftReplacementEntry['patch']): string {
-  return patch.map((operation) => {
-    const value = 'value' in operation ? ` ${JSON.stringify(operation.value)}` : '';
-    const from = 'from' in operation ? ` ← ${operation.from}` : '';
-    const line = `${operation.op} ${operation.path || '/'}${from}${value}`;
-    return line.length > 240 ? `${line.slice(0, 239)}…` : line;
-  }).join('\n');
+  const label = target === undefined ? ownerId : target.kind === 'core' ? coreLabel : target.latestRelease.displayName;
+  return { versions: target?.availableVersions ?? [], label, search };
 }
 
 /**
@@ -125,6 +119,9 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
   onEntryCollectionMutationPendingChange,
   onUploadImage,
   variant = 'full',
+  onPrevious,
+  onNext,
+  listNumber,
 }: ReplacementEntryEditorProps) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
@@ -134,7 +131,7 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
   const scriptLocked = editorEntryKind(kind).requiresScriptEditing && !scriptEditingEnabled;
   const editable = sectionEditable && !scriptLocked;
   const sectionId = `entry:${entryId}`;
-  const owner = useOwnerVersions(target.packageId);
+  const owner = useOwnerVersions(target.packageId, translateCopy('head.daoyuanCore'));
   const { relations } = useDraftRelations(draftId);
   const [chosenVersion, setChosenVersion] = useState<string | null>(initialOwnerVersion ?? null);
   const declaredRange = relations?.dependencies[target.packageId];
@@ -250,38 +247,30 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
     && (ownerVersion !== baseline || replacementOwnerNeedsPin(value, declaredRange));
 
   return (
-    <article className="c-entries-editor c-panel" aria-labelledby="entry-editor-title">
-      <header className="c-entries-editor__head">
-        <div className="c-entries-editor__title">
-          <div className="c-entries-editor__title-row">
-            <h3 id="entry-editor-title" tabIndex={-1} title={target.entryId}>
-              {translateCopy('replacemententry.title', { value1: original
-                ? workshopEntryLabel({ type: kind, operation: 'add', content: original.content } as unknown as WorkshopEntryFactSource)
-                : target.entryId })}
-            </h3>
-            <Badge variant="outline">{entryTypeLabel(kind, locale)}</Badge>
-            <Badge variant="outline">{translateCopy('replacemententry.badge')}</Badge>
-          </div>
-          <p className="c-entries-editor__id">{translateCopy('entryeditor.entryId')}<code className="c-mono">{entryId}</code></p>
-          <p className="c-entries-editor__id">
-            {translateCopy('replacemententry.target')}{' '}
-            <code className="c-mono" title={`${target.packageId} · ${target.entryId}`}>{target.packageId} · {target.entryId}</code>
-          </p>
-        </div>
-        <div className="c-entries-editor__actions">
-          <FeedbackHint label={translateCopy('entryeditor.entrySave')} message={presentDraftSaveMessage(controller.snapshot.message, locale)} />
-          <Button
-            ref={deleteButtonRef}
-            type="button"
-            size="sm"
-            variant="destructive"
-            disabled={!sectionEditable || deleting}
-            onClick={() => setDeleteOpen(true)}
-          >
-            {translateCopy('entryeditor.deleteEntry')}
-          </Button>
-        </div>
-      </header>
+    <article className="v2-editor c-panel" aria-labelledby="entry-editor-title">
+      <EntryHead
+        entryId={entryId}
+        type={kind}
+        title={original
+          ? workshopEntryLabel({ type: kind, operation: 'add', content: original.content } as unknown as WorkshopEntryFactSource)
+          : target.entryId}
+        listNumber={listNumber}
+        onPrevious={onPrevious}
+        onNext={onNext}
+        replacement={{
+          sourceLabel: owner.label,
+          sourceId: target.packageId,
+          targetId: target.entryId,
+          versions: owner.versions,
+          version: ownerVersion,
+          versionDisabled: pendingEdit || owner.versions.length === 0,
+          onVersionChange: setChosenVersion,
+        }}
+        deleteDisabled={!sectionEditable || deleting}
+        onDelete={() => setDeleteOpen(true)}
+        menuRef={deleteButtonRef}
+        feedback={<FeedbackHint label={translateCopy('entryeditor.entrySave')} message={presentDraftSaveMessage(controller.snapshot.message, locale)} />}
+      />
 
       {issues.length > 0 ? (
         <Notice
@@ -319,22 +308,9 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
         </Notice>
       ) : null}
 
-      <Field>
-        <FieldLabel htmlFor={`entry-${entryId}-owner-version`}>{translateCopy('replacemententry.originalVersion')}</FieldLabel>
-        <NativeSelect
-          id={`entry-${entryId}-owner-version`}
-          disabled={pendingEdit || owner.versions.length === 0}
-          value={ownerVersion ?? ''}
-          onChange={(event) => setChosenVersion(event.currentTarget.value)}
-        >
-          {owner.versions.map((version) => <NativeSelectOption key={version} value={version}>{version}</NativeSelectOption>)}
-        </NativeSelect>
-        <FieldDescription>
-          {owner.versions.length === 0 && !owner.search.isLoading
-            ? translateCopy('replacemententry.noVersions')
-            : `${target.packageId} · ${translateCopy('replacemententry.originalVersionHelp')}`}
-        </FieldDescription>
-      </Field>
+      {owner.versions.length === 0 && !owner.search.isLoading ? (
+        <Notice role="status" tone="warning">{translateCopy('replacemententry.noVersions')}</Notice>
+      ) : null}
 
       {ownerVersion !== null && !original ? (
         originalRead.error || originalRead.data ? (
@@ -371,13 +347,16 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
 
       {original && edited !== null ? (
         <>
-          <p className="c-entries-editor__note">{translateCopy('replacemententry.identityLocked')}</p>
-          <details className="c-disclosure c-disclosure--boxed c-entries-json">
-            <summary>{translateCopy('replacemententry.changes', { value1: value.patch.length })}</summary>
-            {value.patch.length === 0
-              ? <p>{translateCopy('replacemententry.noChanges')}</p>
-              : <pre className="c-mono">{patchSummary(value.patch)}</pre>}
-          </details>
+          <ReplacementDiff
+            kind={kind}
+            original={original.content}
+            edited={edited}
+            ownerVersion={original.ownerVersion}
+            patchSize={value.patch.length}
+            editable={editable}
+            onChange={change}
+            onRevertAll={() => updatePatch([])}
+          />
           {isWorkshopEntityEntryKind(kind) && 'worldbook' in edited ? (
             <ReplacementEntityFields
               kind={kind}

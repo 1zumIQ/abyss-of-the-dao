@@ -5,8 +5,8 @@ import { messages } from './messages';
 
 import { FeedbackHint } from '@daoyuan/ui/feedback';
 
-import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
+import { ChevronRight } from 'lucide-react';
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type FocusEvent } from 'react';
 
 import type {
@@ -50,7 +50,8 @@ import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 import { entryContentPathForPointer, focusEditorElement, focusTextPosition } from '../navigation';
 import { CharacterDependencyNotice } from './CharacterDependencyNotice';
 import type { WorldbookFieldsHandle } from './kinds/EntryFields';
-import { editorEntryForm, editorResourceEntryForm, entryTypeLabel } from './kinds';
+import { editorEntryForm, editorResourceEntryForm } from './kinds';
+import { EntryHead } from './EntryHead';
 import type { EditorEntityEntry } from './kinds/behavior';
 import { ResourceEntryFields, type ResourceReplacementOutcome } from './ResourceEntryFields';
 import { ReplacementEntryEditor } from './ReplacementEntryEditor';
@@ -71,6 +72,12 @@ export interface EntryEditorProps {
   ) => Promise<string>;
   textPosition: EditorTextPosition | null;
   variant?: WorkshopAuthoringMode;
+  /** Opens the entry above this one in the list; the header's step button is disabled without it. */
+  onPrevious?: () => void;
+  /** Opens the entry below this one in the list. */
+  onNext?: () => void;
+  /** The entry's number in the list, shown as a `#n` badge when given. */
+  listNumber?: number;
 }
 
 type InlineEntryReadModel = WorkshopAuthoringEntryReadModel & Readonly<{ entry: EditorEntityEntry }>;
@@ -92,29 +99,14 @@ export const EntryEditor = memo(function EntryEditor(props: EntryEditorProps) {
   return <InlineEntryEditor {...props} initial={{ ...identity, entry }} />;
 });
 
-function EntryTitle({ entryId, label, type }: Readonly<{
-  entryId: string;
-  label: string;
-  type: WorkshopAuthoringEntryReadModel['entry']['type'];
-}>) {
-  const { locale } = useLocale();
-  const translateCopy = useTranslations(messages);
-  return (
-    <div className="c-entries-editor__title">
-      <div className="c-entries-editor__title-row">
-        <h3 id="entry-editor-title" tabIndex={-1} title={label}>{label}</h3>
-        <Badge variant="outline">{entryTypeLabel(type, locale)}</Badge>
-      </div>
-      <p className="c-entries-editor__id">{translateCopy("entryeditor.entryId")}<code className="c-mono">{entryId}</code></p>
-    </div>
-  );
-}
-
 const ResourceEntryEditor = memo(function ResourceEntryEditor({
   editable: sectionEditable,
   initial,
+  listNumber,
   onDeleted,
   onEntryCollectionMutationPendingChange,
+  onNext,
+  onPrevious,
 }: EntryEditorProps & Readonly<{ initial: ResourceEntryReadModel }>) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
@@ -190,23 +182,20 @@ const ResourceEntryEditor = memo(function ResourceEntryEditor({
   }
 
   return (
-    <article className="c-entries-editor c-panel" aria-labelledby="entry-editor-title">
-      <header className="c-entries-editor__head">
-        <EntryTitle entryId={initial.entryId} label={workshopEntryLabel(entry)} type={entry.type} />
-        <div className="c-entries-editor__actions">
-          <FeedbackHint label={translateCopy("entryeditor.entrySave")} message={presentDraftSaveMessage(controller.snapshot.message, locale)} />
-          <p className="c-entries-editor__note">{translateCopy(editorResourceEntryForm(entry.type).conversionNote)}</p>
-          <Button
-            ref={deleteButtonRef}
-            type="button"
-            size="sm"
-            variant="destructive"
-            disabled={!sectionEditable || deleting}
-            onClick={() => setDeleteOpen(true)}
-          >
-            {translateCopy("entryeditor.deleteEntry")}</Button>
-        </div>
-      </header>
+    <article className="v2-editor c-panel" aria-labelledby="entry-editor-title">
+      <EntryHead
+        entryId={initial.entryId}
+        type={entry.type}
+        title={workshopEntryLabel(entry)}
+        listNumber={listNumber}
+        onPrevious={onPrevious}
+        onNext={onNext}
+        conversionNote={translateCopy(editorResourceEntryForm(entry.type).conversionNote)}
+        deleteDisabled={!sectionEditable || deleting}
+        onDelete={() => setDeleteOpen(true)}
+        menuRef={deleteButtonRef}
+        feedback={<FeedbackHint label={translateCopy("entryeditor.entrySave")} message={presentDraftSaveMessage(controller.snapshot.message, locale)} />}
+      />
 
       {scriptLocked && sectionEditable ? (
         <Notice role="status" tone="info">{translateCopy("entryeditor.scriptEditingUnavailable")}</Notice>
@@ -230,7 +219,6 @@ const ResourceEntryEditor = memo(function ResourceEntryEditor({
         </Notice>
       ) : null}
 
-      <p className="c-entries-editor__note">{translateCopy("resourceentry.contentChangesByReplacing")}</p>
       <ResourceEntryFields
         entry={entry}
         draftId={initial.draftId}
@@ -275,6 +263,9 @@ const InlineEntryEditor = memo(function InlineEntryEditor({
   onUploadImage,
   textPosition,
   variant = 'full',
+  listNumber,
+  onNext,
+  onPrevious,
 }: EntryEditorProps & Readonly<{ initial: InlineEntryReadModel }>) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
@@ -434,33 +425,30 @@ const InlineEntryEditor = memo(function InlineEntryEditor({
 
   return (
     <article
-      className="c-entries-editor c-panel"
+      className="v2-editor c-panel"
       aria-labelledby="entry-editor-title"
       onBlurCapture={touchField}
     >
       {variant === 'full' ? (
-        <header className="c-entries-editor__head">
-          <EntryTitle entryId={initial.entryId} label={entryLabel} type={entry.type} />
-          <div className="c-entries-editor__actions">
-            <FeedbackHint label={translateCopy("entryeditor.entrySave")} message={presentDraftSaveMessage(controller.snapshot.message, locale)} />
-            <Form.Action
-              editable={editable}
-              pending={pending}
-              convert={(targetType) => settleDraftCommand(portStep(() => convert(targetType)), 'convert_draft_entry')}
-            />
-            <Button
-              ref={deleteButtonRef}
-              type="button"
-              size="sm"
-              variant="destructive"
-              disabled={!sectionEditable || pending !== null}
-              onClick={() => setDeleteOpen(true)}
-            >
-              {translateCopy("entryeditor.deleteEntry")}</Button>
-          </div>
-        </header>
+        <EntryHead
+          entryId={initial.entryId}
+          type={entry.type}
+          title={entryLabel}
+          listNumber={listNumber}
+          onPrevious={onPrevious}
+          onNext={onNext}
+          conversion={{
+            label: pending === 'convert' ? translateCopy('head.converting') : translateCopy(Form.conversion.label),
+            disabled: !editable || pending !== null,
+            onSelect: () => settleDraftCommand(portStep(() => convert(Form.conversion.target)), 'convert_draft_entry'),
+          }}
+          deleteDisabled={!sectionEditable || pending !== null}
+          onDelete={() => setDeleteOpen(true)}
+          menuRef={deleteButtonRef}
+          feedback={<FeedbackHint label={translateCopy("entryeditor.entrySave")} message={presentDraftSaveMessage(controller.snapshot.message, locale)} />}
+        />
       ) : (
-        <div className="c-entries-editor__title-row">
+        <div className="v2-sec__head">
           <h3 id="entry-editor-title">{translateCopy("entryeditor.characterContent")}</h3>
           <FeedbackHint label={translateCopy("entryeditor.characterContentSave")} message={presentDraftSaveMessage(controller.snapshot.message, locale)} />
         </div>
@@ -544,10 +532,17 @@ const InlineEntryEditor = memo(function InlineEntryEditor({
       />
 
       {variant === 'full' ? (
-        <details className="c-disclosure c-disclosure--boxed c-entries-json" onToggle={(event) => setJsonOpen(event.currentTarget.open)}>
-          <summary>{translateCopy("entryeditor.viewEntryDataReadOnly")}</summary>
-          {jsonOpen ? <pre className="c-mono">{entryJson}</pre> : null}
-        </details>
+        <section className="v2-sec v2-sec--advanced">
+          <details className="v2-advanced c-entries-json" onToggle={(event) => setJsonOpen(event.currentTarget.open)}>
+            <summary className="v2-disclosure" data-state={jsonOpen ? 'open' : 'closed'}>
+              <ChevronRight aria-hidden="true" />
+              <b>{translateCopy("entryeditor.viewEntryDataReadOnly")}</b>
+            </summary>
+            <div className="v2-advanced__body">
+              {jsonOpen ? <pre className="c-mono">{entryJson}</pre> : null}
+            </div>
+          </details>
+        </section>
       ) : null}
 
       {variant === 'full' ? <EntryDeleteDialog

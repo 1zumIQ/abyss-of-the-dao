@@ -34,6 +34,7 @@ import { AuthoringIssuesProvider } from '../AuthoringIssues';
 import { AutosaveStatus } from '../AutosaveStatus';
 import { EntryWorkspace } from './EntryWorkspace';
 import { EntryEditor } from './EntryEditor';
+import { TooltipProvider } from '@daoyuan/ui/tooltip';
 import { messages } from './messages';
 import { forgetRememberedState } from '@daoyuan/workshop-client/shell/use-remembered-state';
 
@@ -292,12 +293,14 @@ function renderWorkspace(options: Readonly<{
           scriptEditingEnabled={options.scriptEditingEnabled}
         >
           <AuthoringIssuesProvider editor={options.editor ?? editorReadModel(options.feedback)}>
+            <TooltipProvider>
             <EntryWorkspace
               assets={{ draftId, revision: initialList.revision, assets: [] }}
               editable={options.editable ?? true}
               initialEntry={options.initialEntry ?? null}
               initialList={initialList}
             />
+            </TooltipProvider>
             <AutosaveStatus compact />
             {options.onNavigate ? (
               <a href={`/workshop/drafts/${draftId}/basic`} onClick={options.onNavigate}>
@@ -310,40 +313,55 @@ function renderWorkspace(options: Readonly<{
   );
 }
 
-const entityTypePrefix = new RegExp(
-  `^(?:${[t('entryworkspace.worldbook'), t('entryworkspace.character')].map(escapeRegExp).join('|')})`,
-  'u',
-);
-
-/** `hidden` reads the list while a modal dialog hides the rest of the page. */
+/** The names of the worldbook and character rows, in list order. `hidden` reads the list behind a modal dialog. */
 function displayedEntryLabels({ hidden = false }: { hidden?: boolean } = {}): readonly string[] {
   const group = screen.getByRole('region', { name: t('entryworkspace.worldbookAndCharacterOrder'), hidden });
-  return within(group).getAllByRole('button', { name: entityTypePrefix, hidden })
-    .map((button) => button.textContent?.replace(entityTypePrefix, '').trim() ?? '');
+  return [...group.querySelectorAll<HTMLButtonElement>('.v2-row__main')].map((button) => button.getAttribute('aria-label') ?? '');
 }
 
+/** The list row that opens an entry; it is named by the entry's name alone. */
 function entrySelectionButton(label: string): HTMLButtonElement {
-  return screen.getByRole('button', {
-    name: new RegExp(`${entityTypePrefix.source}\\s*${escapeRegExp(label)}$`, 'u'),
-  });
+  return screen.getByRole('button', { name: label });
 }
 
-const scriptRowName = (label: string) => new RegExp(
-  `^${escapeRegExp(t('entryworkspace.script'))}\\s*${escapeRegExp(label)}$`,
-  'u',
-);
+const scriptRowName = (label: string) => label;
 
 const nameField = () => screen.getByRole('textbox', { name: t('entryeditor.worldbookName') });
 const saveNow = () => screen.getByRole('button', { name: t('autosavestatus.saveChangesNow') });
-const moveDown = (label: string) => screen.getByRole('button', {
-  name: t('assetstylesworkspace.moveDown', { value1: label }),
+/** A row's reorder grip; Alt+Arrow keys on it move the entry one place. */
+const grip = (label: string, hidden = false) => screen.getByRole('button', {
+  name: t('entryordergroup.reorder', { value1: label }),
+  hidden,
 });
+function moveDown(label: string) {
+  fireEvent.keyDown(grip(label), { key: 'ArrowDown', altKey: true });
+}
 const savedStatus = () => screen.getByRole('status', { name: t('compactStateCopy.saved') });
-const bulkSelection = () => screen.getByRole('button', { name: t('entryworkspace.bulkSelection') });
+const bulkSelection = () => screen.getByRole('button', { name: t('browser.selectEntries') });
 const selectionBox = (label: string) => screen.getByRole('checkbox', { name: t('entryordergroup.select', { value1: label }) });
-const search = () => screen.getByRole('textbox', { name: t('entryworkspace.searchEntries') });
-const typeFilter = () => screen.getByRole('combobox', { name: t('entryworkspace.filterEntryTypes') });
-const newEntryName = () => screen.getByRole('textbox', { name: t('entryworkspace.newEntryName') });
+const search = () => screen.getByRole('searchbox', { name: t('browser.searchLabel') });
+const typeFilterButton = () => screen.getByRole('button', { name: /^Type: /u });
+/** Picks a type in the list's type filter menu (Radix menus open on pointer down). */
+function filterByType(label: string) {
+  fireEvent.pointerDown(typeFilterButton(), { button: 0, ctrlKey: false, pointerType: 'mouse' });
+  fireEvent.click(screen.getByRole('menuitemradio', { name: label }));
+}
+const newButton = () => screen.getByRole('button', { name: t('browser.new') });
+/** Opens the New entry popover and returns it. */
+function openComposer(): HTMLElement {
+  fireEvent.click(newButton());
+  return screen.getByRole('dialog', { name: t('browser.newEntry') });
+}
+/** Creates a worldbook entry by name through the New entry popover. */
+function createWorldbookEntry(label: string) {
+  const composer = openComposer();
+  fireEvent.change(composer.querySelector<HTMLTextAreaElement>('#entry-new-name')!, { target: { value: label } });
+  fireEvent.click(within(composer).getByRole('button', { name: t('browser.createType', { value1: 'worldbook' }) }));
+}
+/** Opens the Tavern JSON import from the New entry popover. */
+function openTavernImport() {
+  fireEvent.click(within(openComposer()).getByRole('button', { name: new RegExp(`^${escapeRegExp(t('entryworkspace.importTavernJson'))}`, 'u') }));
+}
 const preventDefault = (event: React.MouseEvent<HTMLAnchorElement>) => {
   event.preventDefault();
 };
@@ -356,7 +374,7 @@ async function startSelection(user: ReturnType<typeof userEvent.setup>, labels: 
 }
 
 async function confirmBatchDeletion(user: ReturnType<typeof userEvent.setup>, count: number) {
-  await user.click(screen.getByRole('button', { name: t('entryworkspace.deleteSelected', { value1: count }) }));
+  await user.click(screen.getByRole('button', { name: t('browser.deleteSelected') }));
   await user.click(within(screen.getByRole('dialog')).getByRole('button', {
     name: t('entryworkspace.deleteEntries', { value1: count }),
   }));
@@ -379,9 +397,15 @@ async function appendTavernImport(user: ReturnType<typeof userEvent.setup>, valu
   await user.click(screen.getByRole('button', { name: t('tavernimport.confirmAppend', { value1: 1 }) }));
 }
 
+/** Opens the entry header's more menu (Radix menus open on pointer down) and returns its items. */
+function openEntryMenu(): HTMLElement {
+  fireEvent.pointerDown(screen.getByRole('button', { name: /^More actions for /u }), { button: 0, ctrlKey: false, pointerType: 'mouse' });
+  return screen.getByRole('menu');
+}
+
 /** Deletes the open entry through its confirmation dialog; returns the confirm button. */
 function confirmEntryDeletion(): HTMLElement {
-  fireEvent.click(screen.getByRole('button', { name: t('entryeditor.deleteEntry') }));
+  fireEvent.click(within(openEntryMenu()).getByRole('menuitem', { name: t('head.delete') }));
   const confirm = within(screen.getByRole('dialog')).getByRole('button', { name: t('entryeditor.deleteEntry') });
   fireEvent.click(confirm);
   return confirm;
@@ -415,9 +439,11 @@ afterEach(() => {
 
 describe('EntryWorkspace bulk deletion', () => {
   const selectAll = () => screen.getByRole('checkbox', { name: t('entryworkspace.selectAllCurrentResults') });
-  const deleteSelected = (count: number) => screen.getByRole('button', {
-    name: t('entryworkspace.deleteSelected', { value1: count }),
-  });
+  /** The delete button, after checking the bar counts `count` selected entries. */
+  const deleteSelected = (count: number) => {
+    expect(screen.getByText(new RegExp(`^${count} of \\d+ selected$`, 'u'))).toBeInTheDocument();
+    return screen.getByRole('button', { name: t('browser.deleteSelected') });
+  };
   it('marks select-all as partial, then selects every visible entry', async () => {
     const user = userEvent.setup();
     renderWorkspace();
@@ -430,35 +456,21 @@ describe('EntryWorkspace bulk deletion', () => {
   });
 
   it.each([
-    ['type filter', async (user: ReturnType<typeof userEvent.setup>) => {
-      await user.selectOptions(typeFilter(), 'regex');
+    ['type filter', async () => {
+      filterByType('Regex');
     }, 2],
     ['search', async (user: ReturnType<typeof userEvent.setup>) => {
       await user.type(search(), 'Regex A');
     }, 1],
-  ] as const)('clears the selection on a %s change and selects only the entries it shows', async (_change, narrow, visible) => {
+  ] as const)('selects only the entries a %s shows', async (_change, narrow, visible) => {
     const user = userEvent.setup();
     renderWorkspace();
-    await startSelection(user, []);
-    await user.click(selectAll());
-
     await narrow(user);
-    expect(deleteSelected(0)).toBeDisabled();
+    await startSelection(user, []);
+
     await user.click(selectAll());
 
     expect(deleteSelected(visible)).toBeEnabled();
-  });
-
-  it('clears the selection when the search is cleared', async () => {
-    const user = userEvent.setup();
-    renderWorkspace();
-    await startSelection(user, []);
-    await user.type(search(), 'Regex A');
-    await user.click(selectAll());
-
-    await user.clear(search());
-
-    expect(deleteSelected(0)).toBeDisabled();
   });
 
   it('keeps the selection and returns focus when deletion is cancelled', async () => {
@@ -480,10 +492,10 @@ describe('EntryWorkspace bulk deletion', () => {
     renderWorkspace();
     await startSelection(user, ['A']);
 
-    await user.click(screen.getByRole('button', { name: t('entryworkspace.exitBulkSelection') }));
+    await user.click(screen.getByRole('button', { name: t('browser.done') }));
 
     await waitFor(() => expect(bulkSelection()).toHaveFocus());
-    expect(moveDown('A')).toBeEnabled();
+    expect(grip('A')).toBeEnabled();
   });
 
   describe('with a pending entry edit and reorder', () => {
@@ -497,7 +509,7 @@ describe('EntryWorkspace bulk deletion', () => {
     function renderEditedWorkspace() {
       renderWorkspace({ initialEntry: worldbookA() });
       fireEvent.change(nameField(), { target: { value: 'Changed A' } });
-      fireEvent.click(moveDown('A'));
+      moveDown('A');
     }
 
     it('closes the open entry when selection starts', async () => {
@@ -543,8 +555,8 @@ describe('EntryWorkspace bulk deletion', () => {
     await confirmBatchDeletion(user, 1);
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByRole('button', { name: t('entryworkspace.deleteEntries', { value1: 1 }) })).toBeDisabled();
-    expect(screen.getByRole('textbox', { name: t('entryworkspace.searchEntries'), hidden: true })).toBeDisabled();
-    expect(screen.getByRole('button', { name: t('entryworkspace.exitBulkSelection'), hidden: true })).toBeDisabled();
+    expect(screen.getByRole('checkbox', { name: t('entryworkspace.selectAllCurrentResults'), hidden: true })).toBeDisabled();
+    expect(screen.getByRole('button', { name: t('browser.done'), hidden: true })).toBeDisabled();
     await user.keyboard('{Escape}');
     expect(screen.getByRole('dialog')).toBeInTheDocument();
     await act(async () => response.resolve({ revision: 2, changed: true }));
@@ -574,7 +586,7 @@ describe('EntryWorkspace bulk deletion', () => {
     await waitFor(() => expect(screen.getByRole('alert', { name: t('entryworkspace.entryActionResults') }))
       .toHaveTextContent(t('entryworkspace.deletionCompletedButTheEntryListCouldNotBe')));
     expect(bulkSelection()).toBeDisabled();
-    expect(newEntryName()).toBeDisabled();
+    expect(newButton()).toBeDisabled();
     expect(api.deleteEntries).toHaveBeenCalledTimes(1);
   });
 
@@ -616,7 +628,7 @@ describe('EntryWorkspace bulk deletion', () => {
     await screen.findByText(t('entryworkspace.noMatchingEntries'));
     expect(bulkSelection()).toBeDisabled();
     await waitFor(() => expect(screen.getByRole('complementary')).toHaveFocus());
-    expect(newEntryName()).toBeEnabled();
+    expect(newButton()).toBeEnabled();
   });
 });
 
@@ -634,8 +646,8 @@ describe('EntryWorkspace replacements', () => {
       } as WorkshopAuthoringEntryReadModel,
     });
 
-    expect(await screen.findByRole('heading', { name: t('replacemententry.title', { value1: target.entryId }) })).toBeVisible();
-    expect(screen.getByText(target.entryId, { selector: '.c-entries-item__label' }).closest('li')).toHaveClass('is-selected');
+    expect(await screen.findByRole('heading', { name: target.entryId })).toBeVisible();
+    expect(screen.getByRole('button', { name: target.entryId, current: true }).closest('li')).toHaveClass('is-current');
   });
 });
 
@@ -742,7 +754,7 @@ describe('EntryWorkspace entry fields', () => {
 
     await user.type(search(), 'Regex A');
     expect(search()).toHaveFocus();
-    await user.selectOptions(typeFilter(), 'regex');
+    filterByType('Regex');
     expect(nameField()).toHaveValue('A edited');
     expect(screen.getByRole('article', { name: 'A edited' })).toBeInTheDocument();
 
@@ -757,15 +769,16 @@ describe('EntryWorkspace entry fields', () => {
     const user = userEvent.setup();
     renderWorkspace({ initialEntry: recursiveEntryReadModel() });
 
-    const row = within(screen.getByRole('region', { name: t('entryworkspace.worldbookAndCharacterOrder') }))
-      .getByRole('button', { name: entityTypePrefix, pressed: true });
+    const current = within(screen.getByRole('region', { name: t('entryworkspace.worldbookAndCharacterOrder') }))
+      .getByRole('button', { current: true });
+    const row = current.closest('li')!;
     const issueCount = t('entryissuecount.pendingIssues', { value1: 1 });
-    expect(within(row).getByRole('img', { name: issueCount })).toBeInTheDocument();
+    expect(within(row).getByTitle(issueCount)).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: t('entryeditor.disableRecursion') }));
 
-    expect(within(row).queryByRole('img', { name: issueCount })).not.toBeInTheDocument();
-    expect(row).toHaveAttribute('aria-pressed', 'true');
+    expect(within(row).queryByTitle(issueCount)).not.toBeInTheDocument();
+    expect(current).toHaveAttribute('aria-current', 'true');
   });
 
   it('shows current entry JSON only while the read-only data view is open', async () => {
@@ -978,12 +991,12 @@ describe('EntryWorkspace entry fields', () => {
   });
 
   it.each([
-    ['character to a worldbook', 'entryeditor.convertToWorldbook', entryB, 'worldbook', () => characterB()],
-    ['worldbook to a character', 'entryeditor.convertToCharacter', entryA, 'character', () => worldbookA()],
+    ['character to a worldbook', 'head.convertToWorldbook', entryB, 'worldbook', () => characterB()],
+    ['worldbook to a character', 'head.convertToCharacter', entryA, 'character', () => worldbookA()],
   ] as const)('converts a %s through the discriminant-only command', async (_change, action, entryId, targetType, fixture) => {
     renderWorkspace({ initialEntry: fixture() });
 
-    fireEvent.click(screen.getByRole('button', { name: t(action) }));
+    fireEvent.click(within(openEntryMenu()).getByRole('menuitem', { name: t(action) }));
 
     await waitFor(() => expect(api.convertEntry).toHaveBeenCalledWith({
       draftId,
@@ -1002,11 +1015,11 @@ describe('EntryWorkspace entry fields', () => {
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'B' })).toHaveFocus();
     });
-    expect(entryButton).toHaveAttribute('aria-pressed', 'true');
+    expect(entryButton).toHaveAttribute('aria-current', 'true');
 
-    fireEvent.click(screen.getByRole('button', { name: t('back') }));
+    fireEvent.click(screen.getByRole('button', { name: t('entryworkspace.contentEntries') }));
     await waitFor(() => expect(entryButton).toHaveFocus());
-    expect(entryButton).toHaveAttribute('aria-pressed', 'false');
+    expect(entryButton).not.toHaveAttribute('aria-current');
   });
 });
 
@@ -1209,7 +1222,7 @@ describe('EntryWorkspace ordering coordination', () => {
     const onNavigate = vi.fn(preventDefault);
     renderWorkspace({ onNavigate });
 
-    fireEvent.click(moveDown('A'));
+    moveDown('A');
     expect(displayedEntryLabels().slice(0, 3)).toEqual(['B', 'A', 'C']);
 
     fireEvent.click(screen.getByRole('link', { name: 'Basic info' }));
@@ -1222,9 +1235,9 @@ describe('EntryWorkspace ordering coordination', () => {
   it('coalesces consecutive worldbook and Regex moves into one latest-value save', async () => {
     renderWorkspace();
 
-    fireEvent.click(moveDown('A'));
-    fireEvent.click(moveDown('A'));
-    fireEvent.click(moveDown('Regex A'));
+    moveDown('A');
+    moveDown('A');
+    moveDown('Regex A');
 
     expect(api.reorderEntries).not.toHaveBeenCalled();
     await clock.advance(10_000);
@@ -1246,7 +1259,7 @@ describe('EntryWorkspace ordering coordination', () => {
       .mockResolvedValueOnce(entryReadModel(entryC, 'C', 2));
     api.updateEntry.mockResolvedValue({ revision: 3, changed: true });
     renderWorkspace();
-    await user.click(moveDown('A'));
+    moveDown('A');
     await user.click(entrySelectionButton('C'));
     await user.click(saveNow());
     await waitFor(() => expect(savedStatus()).toBeInTheDocument());
@@ -1268,7 +1281,7 @@ describe('EntryWorkspace ordering coordination', () => {
       api.reorderEntries.mockRejectedValueOnce(new DraftRevisionConflictError('草稿版本冲突'));
       onNavigate.mockClear();
       renderWorkspace({ onNavigate });
-      fireEvent.click(moveDown('A'));
+      moveDown('A');
       fireEvent.click(screen.getByRole('link', { name: 'Basic info' }));
       await screen.findByRole('alert', { name: t('autosavestatus.versionConflict') });
     }
@@ -1284,7 +1297,7 @@ describe('EntryWorkspace ordering coordination', () => {
     it('keeps later moves local instead of saving them', async () => {
       await renderConflicted();
 
-      fireEvent.click(moveDown('A'));
+      moveDown('A');
 
       expect(displayedEntryLabels().slice(0, 3)).toEqual(['B', 'C', 'A']);
       expect(api.reorderEntries).toHaveBeenCalledTimes(1);
@@ -1308,9 +1321,8 @@ describe('EntryWorkspace ordering coordination', () => {
     api.getEntry.mockResolvedValue(entryReadModel(newEntryId, 'New', 3));
     renderWorkspace();
 
-    fireEvent.click(moveDown('A'));
-    fireEvent.change(newEntryName(), { target: { value: 'New' } });
-    fireEvent.click(screen.getByRole('button', { name: t('entryworkspace.create') }));
+    moveDown('A');
+    createWorldbookEntry('New');
 
     await waitFor(() => expect(api.createEntry).toHaveBeenCalledWith({
       draftId,
@@ -1335,8 +1347,8 @@ describe('EntryWorkspace ordering coordination', () => {
     }]));
     renderWorkspace({ initialEntry: worldbookA() });
 
-    fireEvent.click(moveDown('A'));
-    fireEvent.click(screen.getByRole('button', { name: t('entryworkspace.importTavernJson') }));
+    moveDown('A');
+    openTavernImport();
     await chooseTavernJson(importedLore);
     fireEvent.click(screen.getByRole('button', { name: t('tavernjsonimportsession.replace') }));
     fireEvent.click(screen.getByRole('button', { name: t('tavernimport.confirmReplace', { value1: 1 }) }));
@@ -1363,12 +1375,12 @@ describe('EntryWorkspace ordering coordination', () => {
     api.reorderEntries.mockRejectedValueOnce(new DraftRevisionConflictError());
     renderWorkspace();
 
-    await user.click(screen.getByRole('button', { name: t('entryworkspace.importTavernJson') }));
+    openTavernImport();
     await appendTavernImport(user, importedLore);
     const appended = t('entryworkspace.appendedImportedEntries', { value1: 1 });
     expect(await screen.findByRole('status', { name: t('entryworkspace.importResults') })).toHaveTextContent(appended);
 
-    await user.click(moveDown('A'));
+    moveDown('A');
     await user.click(saveNow());
 
     const conflict = tAuthoring('presentworkshopauthoringfailure.theDraftWasUpdatedOnAnotherPageReloadThe');
@@ -1382,7 +1394,7 @@ describe('EntryWorkspace ordering coordination', () => {
     api.getEntryList.mockRejectedValue(new Error('Couldn’t load'));
     renderWorkspace();
 
-    fireEvent.click(screen.getByRole('button', { name: t('entryworkspace.importTavernJson') }));
+    openTavernImport();
     await chooseTavernJson(importedLore);
     fireEvent.click(screen.getByRole('button', { name: t('tavernimport.confirmAppend', { value1: 1 }) }));
 
@@ -1409,12 +1421,10 @@ describe('EntryWorkspace ordering coordination', () => {
     api.getEntry.mockResolvedValue(entryReadModel(newEntryId, 'New', 2));
     renderWorkspace();
 
-    fireEvent.change(newEntryName(), { target: { value: 'New' } });
-    fireEvent.click(screen.getByRole('button', { name: t('entryworkspace.create') }));
-    await waitForInAct(() => expect(moveDown('A')).toBeDisabled());
+    createWorldbookEntry('New');
+    await waitForInAct(() => expect(grip('A')).toBeDisabled());
 
-    const moveButton = moveDown('A');
-    fireEvent.click(moveButton);
+    moveDown('A');
     expect(displayedEntryLabels().slice(0, 3)).toEqual(['A', 'B', 'C']);
 
     await act(async () => {
@@ -1436,7 +1446,7 @@ describe('EntryWorkspace ordering coordination', () => {
     api.getEntryList.mockResolvedValue(entryList(3, entriesWithout(entryA)));
     renderWorkspace({ initialEntry: worldbookA() });
 
-    fireEvent.click(moveDown('A'));
+    moveDown('A');
     confirmEntryDeletion();
 
     await waitFor(() => expect(api.deleteEntry).toHaveBeenCalledWith({
@@ -1490,10 +1500,7 @@ describe('EntryWorkspace ordering coordination', () => {
     confirmEntryDeletion();
     await waitForInAct(() => expect(api.deleteEntry).toHaveBeenCalledTimes(1));
 
-    const dragHandle = screen.getByRole('button', {
-      name: t('assetstylesworkspace.dragToReorder', { value1: 'A' }),
-      hidden: true,
-    });
+    const dragHandle = grip('A', true);
     expect(dragHandle).toBeDisabled();
     fireEvent.keyDown(dragHandle, { code: 'Space', key: ' ' });
     fireEvent.keyDown(dragHandle, { code: 'ArrowDown', key: 'ArrowDown' });
@@ -1528,6 +1535,7 @@ function renderSingleCharacter(editable = true) {
       <SWRConfig value={{ provider: () => new Map(), shouldRetryOnError: false }}>
         <DraftEditorProvider draftId={draftId} revision={initial.revision}>
           <AuthoringIssuesProvider editor={editorReadModel()}>
+            <TooltipProvider>
             <EntryEditor
               assets={[]}
               editable={editable}
@@ -1537,6 +1545,7 @@ function renderSingleCharacter(editable = true) {
               textPosition={null}
               variant="single_character"
             />
+            </TooltipProvider>
             <SaveEntryButton />
           </AuthoringIssuesProvider>
         </DraftEditorProvider>
@@ -1583,8 +1592,7 @@ describe('EntryEditor single character', () => {
 
   it.each([
     ['entry ID', () => screen.queryByText(t('entryeditor.entryId'))],
-    ['delete action', () => screen.queryByRole('button', { name: t('entryeditor.deleteEntry') })],
-    ['worldbook conversion', () => screen.queryByRole('button', { name: t('entryeditor.convertToWorldbook') })],
+    ['entry menu', () => screen.queryByRole('button', { name: /^More actions for /u })],
     ['secondary keywords', () => screen.queryByRole('textbox', { name: t('fields.addSecondaryKeyword') })],
     ['entry note', () => screen.queryByRole('textbox', { name: t('fields.nameNote') })],
     ['activation', () => screen.queryByRole('group', { name: t('fields.activation') })],
@@ -1653,7 +1661,10 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
     };
   }
   const scriptName = () => screen.getByRole('textbox', { name: t('resourceentry.name') });
-  const newEntryType = () => screen.getByRole('combobox', { name: t('entryworkspace.newEntryType') });
+  /** Opens the regex and script file import from the New entry popover. */
+  const openResourceImport = (composer = openComposer()) => fireEvent.click(within(composer).getByRole('button', {
+    name: new RegExp(`^${escapeRegExp(t('browser.importResource'))}`, 'u'),
+  }));
   const renderOpenScript = (options: Parameters<typeof renderWorkspace>[0] = {}) =>
     renderWorkspace({ initialList: scriptList(), initialEntry: scriptReadModel(), ...options });
 
@@ -1669,9 +1680,10 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
   it.each([
     ['withholds', 'unavailable', false],
     ['offers', 'available', true],
-  ] as const)('%s script creation while script editing is %s', (_outcome, _availability, scriptEditingEnabled) => {
+  ] as const)('%s the script type while script editing is %s', (_outcome, _availability, scriptEditingEnabled) => {
     renderWorkspace({ scriptEditingEnabled });
-    const option = within(newEntryType()).queryByRole('option', { name: t('entryworkspace.script') });
+    fireEvent.pointerDown(typeFilterButton(), { button: 0, ctrlKey: false, pointerType: 'mouse' });
+    const option = screen.queryByRole('menuitemradio', { name: t('entryworkspace.script') });
     if (scriptEditingEnabled) expect(option).toBeInTheDocument();
     else expect(option).not.toBeInTheDocument();
   });
@@ -1679,22 +1691,24 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
   it('keeps the entry search and type filter when the section remounts after a section switch', () => {
     const { unmount } = renderWorkspace();
     fireEvent.change(search(), { target: { value: 'Regex' } });
-    fireEvent.change(typeFilter(), { target: { value: 'regex' } });
+    filterByType('Regex');
     unmount();
 
     renderWorkspace();
     expect(search()).toHaveValue('Regex');
-    expect(typeFilter()).toHaveValue('regex');
+    expect(typeFilterButton()).toHaveAccessibleName(t('browser.typeIs', { value1: 'Regex' }));
   });
 
-  it('asks for a file instead of a name when creating a script', async () => {
-    const user = userEvent.setup();
+  it('creates entries by name only for the field-edited kinds; scripts come from a file', () => {
     renderWorkspace({ scriptEditingEnabled: true });
 
-    await user.selectOptions(newEntryType(), 'script');
+    const composer = openComposer();
+    const types = within(composer).getByRole('group', { name: t('entryworkspace.newEntryType') });
+    expect(within(types).getAllByRole('button').map((button) => button.textContent))
+      .toEqual([t('entryworkspace.worldbook'), t('entryworkspace.character')]);
+    openResourceImport(composer);
 
-    expect(screen.queryByRole('textbox', { name: t('entryworkspace.newEntryName') })).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: t('entryworkspace.importEntryFile') })).toBeEnabled();
+    expect(screen.getByRole('textbox', { name: t('tavernjsonimportsession.pasteTavernJson') })).toBeInTheDocument();
   });
 
   it('creates a script only from an uploaded file, attached by the import after its upload', async () => {
@@ -1705,8 +1719,7 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
     api.getEntryList.mockResolvedValue(scriptList(2));
     renderWorkspace({ scriptEditingEnabled: true });
 
-    await user.selectOptions(newEntryType(), 'script');
-    await user.click(screen.getByRole('button', { name: t('entryworkspace.importEntryFile') }));
+    openResourceImport();
     await appendTavernImport(user, exportedScript);
 
     await waitFor(() => expect(api.importEntries).toHaveBeenCalledExactlyOnceWith({
@@ -1792,8 +1805,8 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
     it('locks the script order', () => {
       renderReadOnlyScripts();
 
-      expect(moveDown('Round counter')).toBeDisabled();
-      expect(screen.getByRole('button', { name: t('assetstylesworkspace.moveUp', { value1: 'Status bar' }) })).toBeDisabled();
+      expect(grip('Round counter')).toBeDisabled();
+      expect(grip('Status bar')).toBeDisabled();
     });
   });
 
@@ -1805,7 +1818,7 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
     renderOpenScript();
 
     expect(screen.getByRole('button', { name: scriptRowName('Round counter') })).toBeInTheDocument();
-    fireEvent.click(moveDown('A'));
+    moveDown('A');
     const confirm = confirmEntryDeletion();
 
     await waitFor(() => expect(api.reorderEntries).toHaveBeenCalledTimes(1));
@@ -1823,14 +1836,14 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
   it('does not delete a script when the draft is read-only', () => {
     renderOpenScript({ editable: false });
 
-    expect(screen.getByRole('button', { name: t('entryeditor.deleteEntry') })).toBeDisabled();
+    expect(within(openEntryMenu()).getByRole('menuitem', { name: t('head.delete') })).toHaveAttribute('aria-disabled', 'true');
   });
 
   it('does not delete a script if pending order changes cannot be saved', async () => {
     api.reorderEntries.mockRejectedValue(new Error('Save unavailable'));
     renderOpenScript();
 
-    fireEvent.click(moveDown('A'));
+    moveDown('A');
     confirmEntryDeletion();
 
     await waitFor(() => expect(api.reorderEntries).toHaveBeenCalledTimes(1));

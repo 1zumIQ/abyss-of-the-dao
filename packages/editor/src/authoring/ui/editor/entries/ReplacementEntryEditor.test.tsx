@@ -23,6 +23,13 @@ import { AuthoringIssuesProvider } from '../AuthoringIssues';
 import { EntryEditor } from './EntryEditor';
 import { messages } from './messages';
 
+// Tooltips measure their trigger; jsdom has no ResizeObserver.
+vi.stubGlobal('ResizeObserver', class {
+  observe(): void {}
+  unobserve(): void {}
+  disconnect(): void {}
+});
+
 const t = (key: keyof typeof messages.en, parameters?: MessageParameters) => translate(messages, 'en', key, parameters);
 
 const api = vi.hoisted(() => ({
@@ -169,9 +176,10 @@ describe('a replacement in the entry editor', () => {
     expect(screen.getByRole('textbox', { name: t('entryeditor.characterName') })).toBeDisabled();
     expect(screen.getByText(t('fields.fromTheOriginal'))).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: t('worldbookfields.entryNameNote') })).toBeDisabled();
-    expect(screen.getByText(t('replacemententry.identityLocked'))).toBeVisible();
     expect(screen.getByText(t('replacemententry.retainedImages', { value1: 1 }))).toBeVisible();
-    expect(screen.getByText(t('replacemententry.changes', { value1: 0 }))).toBeInTheDocument();
+    const changes = screen.getByRole('region', { name: t('diff.title') });
+    expect(within(changes).getByText(t('diff.noChanges'))).toBeInTheDocument();
+    expect(within(changes).getByText(t('diff.empty'))).toBeInTheDocument();
   });
 
   it('keeps the form closed and offers a retry when the same version returned a different target', async () => {
@@ -223,6 +231,22 @@ describe('a replacement in the entry editor', () => {
     expect(saved.entry.patch).toEqual([{ op: 'add', path: '/worldbook/keys/-', value: '雪' }]);
   });
 
+  it('lists a changed field next to the original and reverts it', async () => {
+    const user = userEvent.setup();
+    renderReplacement();
+    await settled();
+
+    await user.type(screen.getByRole('textbox', { name: t('fields.addPrimaryKeyword') }), '雪{Enter}');
+    const changes = screen.getByRole('region', { name: t('diff.title') });
+    expect(within(changes).getByText(t('diff.fieldsOne'))).toBeInTheDocument();
+    const row = within(changes).getByRole('row', { name: new RegExp(t('fields.primaryKeywords'), 'u') });
+    expect(within(row).getAllByText('雪').at(-1)).toHaveClass('v2-tag--added');
+    await user.click(within(row).getByRole('button', { name: t('diff.revert') }));
+
+    expect(within(changes).getByText(t('diff.noChanges'))).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: new RegExp(`^${t('fields.removeKeyword', { value1: '雪' })}$`, 'u') })).toBeNull();
+  });
+
   it('confirms a lost save response from the stored patch without local version metadata', async () => {
     const user = userEvent.setup();
     api.updateEntry.mockRejectedValueOnce(new DraftMutationRequestError('Offline', true));
@@ -242,7 +266,8 @@ describe('a replacement in the entry editor', () => {
     renderReplacement(readModel(), onDeleted);
     await settled();
     const confirm = { name: t('entryeditor.deleteEntry') };
-    await user.click(screen.getByRole('button', confirm));
+    await user.click(screen.getByRole('button', { name: t('head.moreActions', { value1: '白雪' }) }));
+    await user.click(await screen.findByRole('menuitem', { name: t('head.delete') }));
     await user.click(within(await screen.findByRole('dialog', { name: t('deleteEntry2') })).getByRole('button', confirm));
     await clock.advance(1_000);
     await waitFor(() => expect(onDeleted).toHaveBeenCalledOnce());

@@ -17,28 +17,60 @@ import {
   DropdownMenuTrigger,
 } from '@daoyuan/ui/dropdown-menu';
 import { ChevronDown, X } from 'lucide-react';
-import { useState, type ComponentProps, type ReactElement, type ReactNode } from 'react';
+import { useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 
 // Form controls of the entry editor sections (v2-* classes in entries.css), shared by the entry forms.
 
-/** A tooltip on one trigger element; explanatory text and truncated values show here. */
+function focusVisible(element: HTMLElement | null): boolean {
+  try {
+    return element?.matches(':focus-visible') ?? false;
+  } catch {
+    // Engines without :focus-visible count every focus as keyboard focus.
+    return true;
+  }
+}
+
+/**
+ * A tooltip on one trigger element; explanatory text and truncated values show here.
+ * With `pointerOrKeyboard`, focus the page moves there itself (such as an entry
+ * title focused on open) does not open it: only hover and keyboard focus do.
+ */
 export function Tip({
   align,
   children,
   className,
   content,
+  pointerOrKeyboard = false,
   side = 'top',
 }: Readonly<{
   align?: ComponentProps<typeof TooltipContent>['align'];
   children: ReactElement;
   className?: string;
   content: ReactNode;
+  pointerOrKeyboard?: boolean;
   side?: ComponentProps<typeof TooltipContent>['side'];
 }>) {
+  const [open, setOpen] = useState(false);
+  const hoveringRef = useRef(false);
+  const triggerRef = useRef<HTMLElement | null>(null);
+  const controlled = pointerOrKeyboard ? {
+    open,
+    onOpenChange: (next: boolean) => {
+      if (next && !hoveringRef.current && !focusVisible(triggerRef.current)) return;
+      setOpen(next);
+    },
+  } : {};
   return (
     <TooltipProvider delayDuration={300}>
-      <Tooltip>
-        <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <Tooltip {...controlled}>
+        <TooltipTrigger
+          asChild
+          ref={pointerOrKeyboard ? (node) => { triggerRef.current = node; } : undefined}
+          onPointerEnter={pointerOrKeyboard ? () => { hoveringRef.current = true; } : undefined}
+          onPointerLeave={pointerOrKeyboard ? () => { hoveringRef.current = false; } : undefined}
+        >
+          {children}
+        </TooltipTrigger>
         <TooltipContent side={side} align={align} className={className}>{content}</TooltipContent>
       </Tooltip>
     </TooltipProvider>

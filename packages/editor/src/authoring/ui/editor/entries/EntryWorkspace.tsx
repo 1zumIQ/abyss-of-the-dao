@@ -1,5 +1,6 @@
 'use client';
 import { codePointLimit } from '@daoyuan/ui/code-point-limit';
+import { codePointLength } from '@daoyuan/schema/text';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import type { MessageParameters } from '@daoyuan/i18n/core';
 import { messages } from './messages';
@@ -11,12 +12,23 @@ import { FeedbackStatus } from '@daoyuan/ui/feedback';
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { Checkbox } from '@daoyuan/ui/checkbox';
-import { cn } from '@daoyuan/ui/cn';
-import { Field, FieldLabel } from '@daoyuan/ui/field';
-import { Input } from '@daoyuan/ui/input';
-import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
-import { FilePenLine, Import, ListChecks, Trash2 } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Textarea } from '@daoyuan/ui/textarea';
+import { Popover, PopoverContent, PopoverTrigger } from '@daoyuan/ui/popover';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@daoyuan/ui/dropdown-menu';
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@daoyuan/ui/collapsible';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@daoyuan/ui/tooltip';
+import {
+  ChevronDown, ChevronLeft, ChevronRight, ChevronUp, FileText, Import, ListChecks, ListFilter, PenSquare, Plus, Search, Trash2, X,
+} from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 
 import type {
   EditorNavigationState,
@@ -56,7 +68,6 @@ import {
 } from '../../state';
 import { useDraftWebMcpStructuralAnchor } from '../../webmcp/DraftWebMcpProvider';
 import { useAuthoringFieldIssues } from '../AuthoringIssues';
-import { EditorBackButton } from '../EditorBackButton';
 import {
   entryRegionIdForPointer,
   focusEditorElement,
@@ -66,12 +77,13 @@ import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
 import { EntryEditor } from './EntryEditor';
 import { ReplacementPickerDialog, type ReplacementPick } from './ReplacementPickerDialog';
 import { editorEntryForm, entryOrderGroupTitle, entryTypeLabel } from './kinds';
+import { Segmented } from './kinds/field-ui';
 import { importTavernEntries, type TavernImportFailure } from './entry-import';
 import { isWorkshopEntryResourceKind } from '@daoyuan/domain/entry-content/resource';
 import {
   byOrdering, entryCollectionValue, entryOrdersEqual, groupEntries, orderedEntryItems, type EntryCollectionValue,
 } from './entry-collection';
-import { EntryOrderGroup, entryListLabel, entrySelectionControlId } from './EntryOrderGroup';
+import { EntryRows, EntryTypeIcon, entryListLabel, entrySelectionControlId, type EntryListItem } from './EntryOrderGroup';
 import {
   TavernJsonImportDialog,
   type TavernJsonImportCommitInput,
@@ -148,6 +160,27 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   );
   const { type: filter, query } = browserFilters;
   const [newType, setNewType] = useState<EntryType>('worldbook');
+  const [composerOpen, setComposerOpen] = useState(false);
+  // Order: the entries in the order Tavern reads them. Grouped: folded by type, for long lists.
+  const [view, setView] = useRememberedState<'order' | 'grouped'>(`entry-browser-view:${initialList.draftId}`, 'order');
+  const [openFolds, setOpenFolds] = useState<ReadonlySet<string>>(new Set());
+  const [onlyIssues, setOnlyIssues] = useState(false);
+  const [onlyChanges, setOnlyChanges] = useState(false);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // "/" focuses the entry search from anywhere outside a text field.
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== '/' || event.altKey || event.ctrlKey || event.metaKey) return;
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      if (target?.closest('input, textarea, select, [contenteditable="true"], [role="dialog"]')) return;
+      if (!searchRef.current) return;
+      event.preventDefault();
+      searchRef.current.focus();
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, []);
   const [newLabel, setNewLabel] = useState('');
   const [message, setMessage] = useState<FailureMessage | null>(null);
   const renderedMessage = presentAuthoringFailureNotice(message, messages, locale);
@@ -173,22 +206,47 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   const [batchDeleteOpen, setBatchDeleteOpen] = useState(false);
   const batchButtonRef = useRef<HTMLButtonElement>(null);
   const batchDeleteButtonRef = useRef<HTMLButtonElement>(null);
-  const workspaceRef = useRef<HTMLElement>(null);
-  const browserRef = useRef<HTMLElement>(null);
   const entryRequestSequence = useRef(0);
   const pendingListFocusRef = useRef<string | null>(null);
   const listValue = listController.snapshot.value;
   const assetItems = assetController.snapshot.value;
   const entries = useMemo(() => orderedEntryItems(listValue), [listValue]);
   const entriesByOrder = useMemo(() => groupEntries(entries), [entries]);
+  const entryAreaIssues = useAuthoringFieldIssues({ area: 'entries' });
+  const authoritativeIssueCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const issue of entryAreaIssues) {
+      if (issue.locator.target.kind === 'entry') {
+        const { entryId } = issue.locator.target;
+        counts.set(entryId, (counts.get(entryId) ?? 0) + 1);
+      }
+    }
+    return counts;
+  }, [entryAreaIssues]);
+  const issueSummaries = useMemo(() => {
+    const summaries = new Map<string, string>();
+    for (const issue of entryAreaIssues) {
+      if (issue.locator.target.kind === 'entry' && !summaries.has(issue.locator.target.entryId)) {
+        summaries.set(issue.locator.target.entryId, issue.message);
+      }
+    }
+    return summaries;
+  }, [entryAreaIssues]);
+  const issueSummaryFor = useCallback((entryId: string) => issueSummaries.get(entryId) ?? null, [issueSummaries]);
+  const issueCountFor = useCallback((entryId: string) => (
+    authoritativeIssueCounts.get(entryId) ?? 0
+  ), [authoritativeIssueCounts]);
   const visibleEntries = useMemo(() => {
-    if (filter === 'all' && !query) return entries;
+    if (filter === 'all' && !query && !onlyIssues && !onlyChanges) return entries;
     const normalizedQuery = query.toLocaleLowerCase('zh-CN');
     return entries.filter((entry) => (
       (filter === 'all' || entry.type === filter)
-      && entryListLabel(entry).toLocaleLowerCase('zh-CN').includes(normalizedQuery)
+      && (!onlyIssues || authoritativeIssueCounts.has(entry.entryId))
+      && (!onlyChanges || entry.operation === 'replace')
+      && (entryListLabel(entry).toLocaleLowerCase('zh-CN').includes(normalizedQuery)
+        || (entry.operation === 'replace' && entry.target.packageId.toLocaleLowerCase('zh-CN').includes(normalizedQuery)))
     ));
-  }, [entries, filter, query]);
+  }, [authoritativeIssueCounts, entries, filter, onlyChanges, onlyIssues, query]);
   const visibleByOrder = useMemo(() => visibleEntries === entries ? entriesByOrder : groupEntries(visibleEntries),
     [entries, entriesByOrder, visibleEntries]);
   const visibleEntriesRef = useRef(visibleEntries);
@@ -202,7 +260,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     mutationEntriesRef.current = pending ? visibleEntriesRef.current : null;
     setEntryCollectionMutationPending(pending);
   }, []);
-  const filterActive = filter !== 'all' || query !== '';
+  const filterActive = filter !== 'all' || query !== '' || onlyIssues || onlyChanges;
   const collectionDisabled = !editable
     || entryListStale
     || creating
@@ -216,74 +274,18 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     .filter((entry) => batchSelection?.has(entry.entryId))
     .map((entry) => entry.entryId);
 
-  useLayoutEffect(() => {
-    const workspace = workspaceRef.current;
-    const browser = browserRef.current;
-    if (!workspace || !browser) return;
-    let frame: number | null = null;
-    const measure = () => {
-      frame = null;
-      if (getComputedStyle(browser).position !== 'sticky' || browser.getClientRects().length === 0) {
-        browser.style.removeProperty('--entry-browser-viewport-offset');
-        return;
-      }
-      // The normal-flow top and the stuck top differ, especially while details load.
-      const offset = `${Math.max(0, Math.ceil(browser.getBoundingClientRect().top))}px`;
-      if (browser.style.getPropertyValue('--entry-browser-viewport-offset') !== offset) {
-        browser.style.setProperty('--entry-browser-viewport-offset', offset);
-      }
-    };
-    const schedule = () => {
-      if (frame === null) frame = window.requestAnimationFrame(measure);
-    };
-    const onScroll = (event: Event) => {
-      if (event.target === browser) return;
-      if (event.target instanceof Element && !event.target.contains(browser)) return;
-      schedule();
-    };
-    measure();
-    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(schedule);
-    observer?.observe(workspace);
-    observer?.observe(browser);
-    window.addEventListener('resize', schedule);
-    window.addEventListener('scroll', onScroll, { capture: true, passive: true });
-    window.visualViewport?.addEventListener('resize', schedule);
-    return () => {
-      if (frame !== null) window.cancelAnimationFrame(frame);
-      observer?.disconnect();
-      window.removeEventListener('resize', schedule);
-      window.removeEventListener('scroll', onScroll, true);
-      window.visualViewport?.removeEventListener('resize', schedule);
-      browser.style.removeProperty('--entry-browser-viewport-offset');
-    };
-  }, []);
-
   useEffect(() => {
     const targetId = pendingListFocusRef.current;
     if (selected !== null || loading || targetId === null) return;
     pendingListFocusRef.current = null;
     const frame = window.requestAnimationFrame(() => {
       const target = document.getElementById(targetId)
-        ?? document.querySelector<HTMLElement>('.c-entries-browser__create input');
+        ?? searchRef.current;
       target?.focus({ preventScroll: true });
     });
     return () => window.cancelAnimationFrame(frame);
   }, [entries, loading, selected]);
 
-  const entryAreaIssues = useAuthoringFieldIssues({ area: 'entries' });
-  const authoritativeIssueCounts = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const issue of entryAreaIssues) {
-      if (issue.locator.target.kind === 'entry') {
-        const { entryId } = issue.locator.target;
-        counts.set(entryId, (counts.get(entryId) ?? 0) + 1);
-      }
-    }
-    return counts;
-  }, [entryAreaIssues]);
-  const issueCountFor = useCallback((entryId: string) => (
-    authoritativeIssueCounts.get(entryId) ?? 0
-  ), [authoritativeIssueCounts]);
 
   useEffect(() => {
     if (navigation?.entryId) return undefined;
@@ -374,6 +376,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
           return created;
         }))));
         setNewLabel('');
+        setComposerOpen(false);
         if (createdId) yield* awaitPort(selectEntry(createdId));
       }).pipe(
         Effect.catchDefect(Effect.fail),
@@ -645,24 +648,128 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
 
   const saveMessage = presentDraftSaveMessage(listController.snapshot.message, locale);
   const operationError = renderedMessage ?? (entryListStale ? null : saveMessage);
-  const selectedLabel = selected
-    ? (() => {
-      const item = entries.find((entry) => entry.entryId === selected.entryId);
-      return item ? entryListLabel(item) : null;
-    })()
-    : null;
-  const newResourceEntry = isWorkshopEntryResourceKind(newType);
-  const newEntryPlaceholder = newResourceEntry ? '' : translateCopy(editorEntryForm(newType).namePlaceholder);
   const describesScripts = scriptEditingEnabled || entriesByOrder.scriptOrder.length > 0;
-  // Script types are offered only while scripts are editable or described.
-  const entryTypeOptions = (scriptsShown: boolean) => workshopEntryKindsAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION)
-    .filter((type) => scriptsShown || !editorEntryKind(type).requiresScriptEditing)
-    .map((type) => (
-      <NativeSelectOption key={type} value={type}>{entryTypeLabel(type, locale)}</NativeSelectOption>
-    ));
+  // New entries by name: the field-edited kinds. Regex and script entries come from a file.
+  const newEntryTypes = workshopEntryKindsAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION)
+    .filter((type) => !isWorkshopEntryResourceKind(type));
+  const typeOptions = workshopEntryKindsAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION)
+    .filter((type) => describesScripts || !editorEntryKind(type).requiresScriptEditing);
+  const newLabelMax = editorEntryKind(newType).labelMaxLength;
+  const replacements = entriesByOrder.replacements.length;
+  const entriesWithIssues = entries.filter((entry) => authoritativeIssueCounts.has(entry.entryId)).length;
+  // Long lists number their rows and get the overview rail in place of a scrollbar.
+  const large = entries.length > LARGE_ENTRY_LIST;
+  const selectedIndex = selected ? visibleEntries.findIndex((entry) => entry.entryId === selected.entryId) : -1;
+  const previousEntry = selectedIndex > 0 ? visibleEntries[selectedIndex - 1] : undefined;
+  const nextEntry = selectedIndex >= 0 ? visibleEntries[selectedIndex + 1] : undefined;
+  const selectedNumber = (() => {
+    if (!large || !selected) return undefined;
+    const item = entries.find((entry) => entry.entryId === selected.entryId);
+    if (!item) return undefined;
+    const list = item.operation === 'replace' ? entriesByOrder.replacements : entriesByOrder[workshopEntryOrderingKey(item.type)];
+    return list.findIndex((entry) => entry.entryId === item.entryId) + 1;
+  })();
+  const phoneView = selected || loading ? 'detail' : 'list';
+  const orderingHint = view === 'grouped'
+    ? translateCopy('browser.reorderInOrderView')
+    : batchMode ? translateCopy('browser.reorderAfterSelecting') : translateCopy('browser.reorderHint');
+
+  function openEntry(entry: EntryListItem | undefined) {
+    if (!entry) return;
+    void selectEntry(entry.entryId);
+    window.requestAnimationFrame(() => {
+      document.getElementById(entrySelectionControlId(entry.entryId))?.scrollIntoView({ block: 'nearest' });
+    });
+  }
+
+  function clearFilters() {
+    setBrowserFilters({ type: 'all', query: '' });
+    setOnlyIssues(false);
+    setOnlyChanges(false);
+    if (batchMode) setBatchSelection(new Set());
+  }
+
+  function openFromComposer(open: (value: boolean) => void) {
+    setComposerOpen(false);
+    setMessage(null);
+    setNotice(null);
+    open(true);
+  }
+
+  const rowProps = {
+    disabled: batchMode ? batchDisabled : collectionDisabled,
+    numbered: large,
+    orderingHint,
+    selectedEntryId: selected?.entryId ?? null,
+    selection: batchSelection,
+    issueCountFor,
+    issueSummaryFor,
+    onMove: moveEntry,
+    onReorder: moveEntryTo,
+    onSelect: selectEntry,
+    onToggle: toggleBatchEntry,
+  };
+  const orderLists = [
+    ...WORKSHOP_ENTRY_ORDERING_KEYS.map((key) => {
+      const groupType = visibleByOrder[key][0]?.type;
+      return groupType === undefined ? null : {
+        key,
+        title: translateCopy(entryOrderGroupTitle(groupType)),
+        all: entriesByOrder[key],
+        shown: visibleByOrder[key],
+        contextId: `${workshopEntryOrderGroup(groupType)}-entry-order-sortable`,
+        orderingDisabled: view === 'grouped' || orderingLockedFor(groupType),
+      };
+    }),
+    visibleByOrder.replacements.length === 0 ? null : {
+      key: 'replacements',
+      title: translateCopy('entryworkspace.replacements'),
+      all: entriesByOrder.replacements,
+      shown: visibleByOrder.replacements,
+      contextId: 'replacement-entry-list',
+      orderingDisabled: true,
+    },
+  ].filter((list) => list !== null);
+  // Grouped view: one fold per type, and one for the changes to existing entries.
+  const folds = (() => {
+    const byKey = new Map<string, EntryListItem[]>();
+    for (const entry of visibleEntries) {
+      const key = entry.operation === 'replace' ? 'replacements' : entry.type;
+      byKey.set(key, [...byKey.get(key) ?? [], entry]);
+    }
+    return [...byKey.entries()]
+      .sort((left, right) => right[1].length - left[1].length)
+      .map(([key, list]) => ({
+        key,
+        label: key === 'replacements' ? translateCopy('entryworkspace.replacements') : entryTypeLabel(list[0]!.type, locale),
+        list,
+        hasIssues: list.some((entry) => authoritativeIssueCounts.has(entry.entryId)),
+        all: key === 'replacements' ? entriesByOrder.replacements : entriesByOrder[workshopEntryOrderingKey(list[0]!.type)],
+      }));
+  })();
+  const countLabel = (shown: number, total: number) => (filterActive
+    ? translateCopy('browser.countOf', { value1: String(shown), value2: String(total) })
+    : String(total));
+  const footLeft = translateCopy(entriesWithIssues === 1 ? 'browser.footOne' : 'browser.footOther', {
+    value1: String(entries.length),
+    value2: String(entriesWithIssues),
+  });
+  const footRight = view === 'order' ? translateCopy('browser.reorderHint') : translateCopy('browser.reorderInOrderView');
 
   return (
-    <section ref={workspaceRef} className="c-ed-section c-entries" aria-labelledby="entries-title">
+    <section
+      className="c-ed-section c-entries"
+      data-view={phoneView}
+      aria-labelledby="entries-title"
+      onKeyDown={(event) => {
+        // Alt+Up / Alt+Down steps through the list from anywhere outside a text field or a grip.
+        const target = event.target as HTMLElement;
+        if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
+        if (target.closest('input, textarea, select, [contenteditable="true"], .v2-row__grip')) return;
+        event.preventDefault();
+        openEntry(event.key === 'ArrowUp' ? previousEntry : nextEntry);
+      }}
+    >
       <SectionHead
         className="c-entries-head"
         headingId="entries-title"
@@ -673,214 +780,358 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
             <HelpHint label={translateCopy("entryworkspace.contentEntries")}>
               {describesScripts
                 ? translateCopy("entryworkspace.manageEntriesIncludingScripts")
-                : translateCopy("entryworkspace.manageWorldbookCharacterAndRegexEntriesDragToReorder")}</HelpHint>
+                : translateCopy("browser.entriesHelp")}</HelpHint>
           </>
         )}
         actions={(
-          <>
-            <FeedbackStatus
-              className="c-entries-head__feedback"
-              label={operationError ? translateCopy("entryworkspace.entryActions") : notice?.kind === 'import' ? translateCopy("entryworkspace.importResults") : translateCopy("entryworkspace.entryActionResults")}
-              message={operationError ?? renderedNotice ?? saveMessage}
-              tone={operationError ? 'error' : entryListStale ? 'warning' : 'success'}
-            >
-              {renderedMessage && messageDetails ? <FailureDetails {...messageDetails} /> : null}
-            </FeedbackStatus>
-            {!batchMode ? (
-              <Button
-                type="button"
-                size="icon-sm"
-                variant="outline"
-                aria-label={translateCopy("entryworkspace.replaceExisting")}
-                title={translateCopy("entryworkspace.replaceExisting")}
-                disabled={orderingDisabled}
-                onClick={() => {
-                  setMessage(null);
-                  setNotice(null);
-                  setReplaceOpen(true);
-                }}
-              >
-                <FilePenLine aria-hidden="true" />
-              </Button>
-            ) : null}
-            {!batchMode ? (
-              <Button
-                type="button"
-                size="icon-sm"
-                variant="outline"
-                aria-label={translateCopy("entryworkspace.importTavernJson")}
-                title={translateCopy("entryworkspace.importTavernJson")}
-                disabled={orderingDisabled}
-                onClick={() => {
-                  setMessage(null);
-                  setNotice(null);
-                  setImportOpen(true);
-                }}
-              >
-                <Import aria-hidden="true" />
-              </Button>
-            ) : null}
-          </>
+          <FeedbackStatus
+            className="c-entries-head__feedback v2-feedback"
+            label={operationError ? translateCopy("entryworkspace.entryActions") : notice?.kind === 'import' ? translateCopy("entryworkspace.importResults") : translateCopy("entryworkspace.entryActionResults")}
+            message={operationError ?? renderedNotice ?? saveMessage}
+            tone={operationError ? 'error' : entryListStale ? 'warning' : 'success'}
+          >
+            {renderedMessage && messageDetails ? <FailureDetails {...messageDetails} /> : null}
+          </FeedbackStatus>
         )}
       />
-      <div className={cn('c-entries-layout', (selected || loading) && 'has-selection')}>
-        <aside ref={browserRef} id="entry-browser" className="c-entries-browser c-panel" tabIndex={-1}>
-          {!batchMode ? (
-            <div className="c-entries-browser__create">
-              <NativeSelect aria-label={translateCopy("entryworkspace.newEntryType")} value={newType} disabled={orderingDisabled} onChange={(event) => setNewType(event.currentTarget.value as EntryType)}>
-                {entryTypeOptions(scriptEditingEnabled)}
-              </NativeSelect>
-              {newResourceEntry ? (
-                <Button type="button" disabled={orderingDisabled} onClick={() => void addEntry()}>{translateCopy("entryworkspace.importEntryFile")}</Button>
-              ) : (
-                <div className="c-entries-browser__create-fields">
-                  <Input aria-label={translateCopy("entryworkspace.newEntryName")} value={newLabel} {...codePointLimit(editorEntryKind(newType).labelMaxLength)} disabled={orderingDisabled} placeholder={newEntryPlaceholder} onChange={(event) => setNewLabel(event.currentTarget.value)} />
-                  <Button type="button" disabled={!newLabel || orderingDisabled} onClick={() => void addEntry()}>{creating ? translateCopy("entryworkspace.creating") : translateCopy("entryworkspace.create")}</Button>
-                </div>
-              )}
-            </div>
-          ) : null}
-          <div className="c-entries-browser__filters">
-            <Input value={query} placeholder={translateCopy("entryworkspace.searchEntries")} aria-label={translateCopy("entryworkspace.searchEntries")} disabled={batchPending !== null || batchDeleteOpen} onChange={(event) => {
-              setBrowserFilters({ type: filter, query: event.currentTarget.value });
-              if (batchMode) setBatchSelection(new Set());
-            }} />
-            <NativeSelect value={filter} aria-label={translateCopy("entryworkspace.filterEntryTypes")} disabled={batchPending !== null || batchDeleteOpen} onChange={(event) => {
-              setBrowserFilters({ type: event.currentTarget.value as typeof filter, query });
-              if (batchMode) setBatchSelection(new Set());
-            }}>
-              <NativeSelectOption value="all">{translateCopy("entryworkspace.allTypes")}</NativeSelectOption>
-              {entryTypeOptions(describesScripts)}
-            </NativeSelect>
-          </div>
-          <div className="c-entries-batch" aria-label={translateCopy("entryworkspace.bulkEntryActions")}>
-            {batchMode ? (
-              <>
-                <Field orientation="horizontal" className="c-entries-batch__select-all">
-                  <Checkbox
-                    id="entry-select-all"
-                    aria-label={translateCopy("entryworkspace.selectAllCurrentResults")}
-                    checked={selectedBatchIds.length === 0 ? false : selectedBatchIds.length === visibleEntries.length ? true : 'indeterminate'}
-                    disabled={batchDisabled || visibleEntries.length === 0}
-                    onCheckedChange={(checked) => setBatchSelection(new Set(checked === true ? visibleEntries.map((entry) => entry.entryId) : []))}
-                  />
-                  <FieldLabel htmlFor="entry-select-all">
-                    <span className="c-entries-batch__full-label">{translateCopy("entryworkspace.selectAllCurrentResults")}</span>
-                    <span className="c-entries-batch__compact-label">{translateCopy("entryworkspace.selectAll")}</span>
-                  </FieldLabel>
-                </Field>
-                <span className="c-entries-batch__count" role="status">{translateCopy("entryworkspace.selected", { value1: String(selectedBatchIds.length) })}</span>
-                <div className="c-entries-batch__actions">
+      <div className="v2-entries" data-view={phoneView}>
+        <aside id="entry-browser" className="v2-browser c-panel" tabIndex={-1} aria-label={translateCopy('browser.label')}>
+          {batchMode ? (
+            <div className="v2-toolbar v2-toolbar--select" aria-label={translateCopy("entryworkspace.bulkEntryActions")}>
+              <Checkbox
+                id="entry-select-all"
+                aria-label={translateCopy("entryworkspace.selectAllCurrentResults")}
+                checked={selectedBatchIds.length === 0 ? false : selectedBatchIds.length === visibleEntries.length ? true : 'indeterminate'}
+                disabled={batchDisabled || visibleEntries.length === 0}
+                onCheckedChange={(checked) => setBatchSelection(new Set(checked === true ? visibleEntries.map((entry) => entry.entryId) : []))}
+              />
+              <span className="v2-sel-count" role="status">
+                {translateCopy('browser.selectedOf', { value1: String(selectedBatchIds.length), value2: String(visibleEntries.length) })}
+              </span>
+              <span className="v2-toolbar__end">
+                <Tip content={translateCopy('browser.deleteSelected')}>
                   <Button
                     ref={batchDeleteButtonRef}
-                    size="sm"
                     type="button"
-                    variant="destructive"
+                    size="icon"
+                    variant="ghost"
+                    className="v2-danger"
+                    aria-label={translateCopy('browser.deleteSelected')}
                     disabled={batchDisabled || selectedBatchIds.length === 0}
                     onClick={() => setBatchDeleteOpen(true)}
                   >
-                    <Trash2 aria-hidden="true" data-icon="inline-start" />
-                    {translateCopy("entryworkspace.deleteSelected", { value1: String(selectedBatchIds.length) })}
+                    <Trash2 aria-hidden="true" />
                   </Button>
-                  <Button size="sm" type="button" variant="ghost" aria-label={translateCopy("entryworkspace.exitBulkSelection")} disabled={batchPending !== null} onClick={exitBatchSelection}>
-                    <span className="c-entries-batch__full-label">{translateCopy("entryworkspace.exitBulkSelection")}</span>
-                    <span className="c-entries-batch__compact-label">{translateCopy("entryworkspace.exit")}</span>
+                </Tip>
+                <Button size="sm" type="button" variant="outline" disabled={batchPending !== null} onClick={exitBatchSelection}>
+                  {translateCopy('browser.done')}
+                </Button>
+              </span>
+            </div>
+          ) : (
+            <div className="v2-toolbar">
+              <label className="v2-search">
+                <Search aria-hidden="true" />
+                <input
+                  ref={searchRef}
+                  type="search"
+                  value={query}
+                  placeholder={translateCopy("entryworkspace.searchEntries")}
+                  aria-label={translateCopy('browser.searchLabel')}
+                  disabled={batchPending !== null || batchDeleteOpen}
+                  onChange={(event) => setBrowserFilters({ type: filter, query: event.currentTarget.value })}
+                />
+                <kbd className="v2-kbd">/</kbd>
+              </label>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    size="icon"
+                    variant="outline"
+                    className="v2-filter-btn"
+                    aria-label={filter === 'all' ? translateCopy('browser.typeAll') : translateCopy('browser.typeIs', { value1: entryTypeLabel(filter, locale) })}
+                    title={filter === 'all' ? translateCopy('browser.typeAll') : translateCopy('browser.typeIs', { value1: entryTypeLabel(filter, locale) })}
+                  >
+                    <ListFilter aria-hidden="true" />
+                    {filter === 'all' ? null : <span className="v2-icon-btn__badge">1</span>}
                   </Button>
-                </div>
-              </>
-            ) : (
-              <Button
-                ref={batchButtonRef}
-                size="sm"
-                type="button"
-                variant="ghost"
-                disabled={orderingDisabled || batchDisabled || loading || visibleEntries.length === 0}
-                onClick={() => void startBatchSelection()}
-              >
-                <ListChecks aria-hidden="true" data-icon="inline-start" />
-                {batchPending === 'select' ? translateCopy("entryworkspace.saving") : translateCopy("entryworkspace.bulkSelection")}
-              </Button>
-            )}
-          </div>
-          <div id="entry-order-list" tabIndex={-1}>
-            {visibleEntries.length === 0 ? <p className="c-entries-browser__empty">{translateCopy("entryworkspace.noMatchingEntries")}</p> : (
-              <>
-                {batchMode ? (
-                  <p className="c-entries-hint">{translateCopy("entryworkspace.changingSearchOrFiltersClearsTheSelection")}</p>
-                ) : filterActive ? (
-                  <p className="c-entries-hint">{translateCopy("entryworkspace.sortingWhileFilteredAppliesToTheCompleteList")}</p>
-                ) : null}
-                <div className="c-entries-order-groups">
-                  {WORKSHOP_ENTRY_ORDERING_KEYS.map((key) => {
-                    const groupType = visibleByOrder[key][0]?.type;
-                    return groupType === undefined ? null : (
-                      <EntryOrderGroup
-                        key={key}
-                        allEntries={entriesByOrder[key]}
-                        contextId={`${workshopEntryOrderGroup(groupType)}-entry-order-sortable`}
-                        disabled={batchMode ? batchDisabled : collectionDisabled}
-                        orderingDisabled={orderingLockedFor(groupType)}
-                        entries={visibleByOrder[key]}
-                        selectedEntryId={selected?.entryId ?? null}
-                        selection={batchSelection}
-                        title={translateCopy(entryOrderGroupTitle(groupType))}
-                        issueCountFor={issueCountFor}
-                        onMove={moveEntry}
-                        onReorder={moveEntryTo}
-                        onSelect={selectEntry}
-                        onToggle={toggleBatchEntry}
-                      />
-                    );
-                  })}
-                  {visibleByOrder.replacements.length === 0 ? null : (
-                    <EntryOrderGroup
-                      allEntries={entriesByOrder.replacements}
-                      contextId="replacement-entry-list"
-                      disabled={batchMode ? batchDisabled : collectionDisabled}
-                      orderingDisabled
-                      entries={visibleByOrder.replacements}
-                      selectedEntryId={selected?.entryId ?? null}
-                      selection={batchSelection}
-                      title={translateCopy("entryworkspace.replacements")}
-                      issueCountFor={issueCountFor}
-                      onMove={moveEntry}
-                      onReorder={moveEntryTo}
-                      onSelect={selectEntry}
-                      onToggle={toggleBatchEntry}
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="v2-menu">
+                  <p className="v2-menu__label">{translateCopy('entryworkspace.newEntryType')}</p>
+                  <DropdownMenuRadioGroup value={filter} onValueChange={(value) => setBrowserFilters({ type: value as typeof filter, query })}>
+                    <DropdownMenuRadioItem value="all">{translateCopy("entryworkspace.allTypes")}</DropdownMenuRadioItem>
+                    {typeOptions.map((type) => (
+                      <DropdownMenuRadioItem key={type} value={type}>{entryTypeLabel(type, locale)}</DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <Tip content={translateCopy('browser.selectEntries')}>
+                <Button
+                  ref={batchButtonRef}
+                  type="button"
+                  size="icon"
+                  variant="outline"
+                  aria-label={batchPending === 'select' ? translateCopy("entryworkspace.saving") : translateCopy('browser.selectEntries')}
+                  disabled={orderingDisabled || batchDisabled || loading || visibleEntries.length === 0}
+                  onClick={() => void startBatchSelection()}
+                >
+                  <ListChecks aria-hidden="true" />
+                </Button>
+              </Tip>
+              <Popover open={composerOpen} onOpenChange={setComposerOpen}>
+                <PopoverTrigger asChild>
+                  <Button type="button" className="v2-new" disabled={orderingDisabled}>
+                    <Plus aria-hidden="true" data-icon="inline-start" />
+                    {translateCopy('browser.new')}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent align="start" side="bottom" className="v2-composer" aria-label={translateCopy('browser.newEntry')}>
+                  <div className="v2-composer__head">
+                    <h3>{translateCopy('browser.newEntry')}</h3>
+                    <Button type="button" variant="ghost" size="icon-sm" aria-label={translateCopy('browser.close')} onClick={() => setComposerOpen(false)}>
+                      <X aria-hidden="true" />
+                    </Button>
+                  </div>
+                  <div className="v2-field">
+                    <span className="v2-label">{translateCopy('entryworkspace.newEntryType')}</span>
+                    <div className="c-segmented v2-seg-fill" role="group" aria-label={translateCopy('entryworkspace.newEntryType')}>
+                      {newEntryTypes.map((type) => (
+                        <button
+                          key={type}
+                          type="button"
+                          className="c-segmented__item"
+                          aria-pressed={newType === type}
+                          onClick={() => setNewType(type)}
+                        >
+                          <EntryTypeIcon type={type} />
+                          {entryTypeLabel(type, locale)}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                  <div className="v2-field">
+                    <label className="v2-label" htmlFor="entry-new-name">
+                      {translateCopy('browser.name')}
+                      <span className="v2-label__aside">{`${codePointLength(newLabel)} / ${newLabelMax}`}</span>
+                    </label>
+                    <Textarea
+                      id="entry-new-name"
+                      rows={2}
+                      className="v2-composer__name"
+                      value={newLabel}
+                      {...codePointLimit(newLabelMax)}
+                      placeholder={isWorkshopEntryResourceKind(newType) ? '' : translateCopy(editorEntryForm(newType).namePlaceholder)}
+                      onChange={(event) => setNewLabel(event.currentTarget.value.replace(/\n/gu, ''))}
+                      onKeyDown={(event) => {
+                        if (event.key !== 'Enter') return;
+                        event.preventDefault();
+                        if (newLabel.trim()) void addEntry();
+                      }}
                     />
-                  )}
+                    <p className="v2-hint">{translateCopy('browser.nameHint')}</p>
+                  </div>
+                  <div className="v2-composer__foot">
+                    <Button type="button" variant="ghost" onClick={() => setComposerOpen(false)}>{translateCopy('browser.cancel')}</Button>
+                    <Button type="button" disabled={!newLabel.trim() || orderingDisabled} onClick={() => void addEntry()}>
+                      {creating ? translateCopy("entryworkspace.creating") : translateCopy('browser.createType', { value1: entryTypeLabel(newType, locale).toLocaleLowerCase(locale) })}
+                    </Button>
+                  </div>
+                  <div className="v2-composer__or">
+                    <p>{translateCopy('browser.orStartFrom')}</p>
+                    <ComposerOption icon={<PenSquare aria-hidden="true" />} title={translateCopy('entryworkspace.replaceExisting')} detail={translateCopy('browser.replaceExistingDetail')} onSelect={() => openFromComposer(setReplaceOpen)} />
+                    <ComposerOption icon={<Import aria-hidden="true" />} title={translateCopy('entryworkspace.importTavernJson')} detail={translateCopy('browser.importTavernDetail')} onSelect={() => openFromComposer(setImportOpen)} />
+                    <ComposerOption icon={<FileText aria-hidden="true" />} title={translateCopy('browser.importResource')} detail={translateCopy('browser.importResourceDetail')} onSelect={() => openFromComposer(setImportOpen)} />
+                  </div>
+                </PopoverContent>
+              </Popover>
+            </div>
+          )}
+          <div className="v2-scope">
+            <Segmented
+              label={translateCopy('browser.view')}
+              value={view}
+              options={[['order', translateCopy('browser.order')], ['grouped', translateCopy('browser.grouped')]]}
+              onChange={setView}
+            />
+            <Tip content={onlyIssues ? translateCopy('browser.onlyIssuesOn') : translateCopy('browser.onlyIssuesOff', { value1: String(entriesWithIssues) })}>
+              <button
+                type="button"
+                className="v2-filter-chip v2-filter-chip--error"
+                aria-pressed={onlyIssues}
+                aria-label={translateCopy('browser.issues')}
+                onClick={() => {
+                  setOnlyIssues(!onlyIssues);
+                  // A filter change clears the selection, so no hidden entry stays selected.
+                  if (batchMode) setBatchSelection(new Set());
+                }}
+              >
+                <i />{entriesWithIssues}
+              </button>
+            </Tip>
+            <Tip content={onlyChanges ? translateCopy('browser.onlyChangesOn') : translateCopy('browser.onlyChangesOff', { value1: String(replacements) })}>
+              <button
+                type="button"
+                className="v2-filter-chip v2-filter-chip--gold"
+                aria-pressed={onlyChanges}
+                aria-label={translateCopy('browser.changes')}
+                onClick={() => {
+                  setOnlyChanges(!onlyChanges);
+                  // A filter change clears the selection, so no hidden entry stays selected.
+                  if (batchMode) setBatchSelection(new Set());
+                }}
+              >
+                <i />{replacements}
+              </button>
+            </Tip>
+            {view === 'grouped' ? (
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button type="button" variant="ghost" size="sm" className="v2-groupby" title={translateCopy('browser.groupByIs', { value1: translateCopy('browser.groupByType') })}>
+                    <span className="v2-btn-text">{translateCopy('browser.groupByType')}</span>
+                    <ChevronDown aria-hidden="true" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="v2-menu">
+                  <p className="v2-menu__label">{translateCopy('browser.groupBy')}</p>
+                  <DropdownMenuRadioGroup value="type">
+                    <DropdownMenuRadioItem value="type">{translateCopy('browser.groupByType')}</DropdownMenuRadioItem>
+                  </DropdownMenuRadioGroup>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={() => setOpenFolds(new Set())}>{translateCopy('browser.collapseAll')}</DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            ) : null}
+            <span className="v2-range" role="status">
+              {filterActive
+                ? translateCopy('browser.countOf', { value1: String(visibleEntries.length), value2: String(entries.length) })
+                : translateCopy('browser.entriesCount', { value1: String(entries.length) })}
+            </span>
+          </div>
+          <div className="v2-list-wrap">
+            <div
+              ref={listRef}
+              id="entry-order-list"
+              tabIndex={-1}
+              className={large ? 'v2-vlist is-large' : 'v2-vlist'}
+            >
+              {visibleEntries.length === 0 ? (
+                <div className="v2-list-empty">
+                  <p>{translateCopy("entryworkspace.noMatchingEntries")}</p>
+                  {filterActive ? (
+                    <Button type="button" variant="outline" size="sm" onClick={clearFilters}>{translateCopy('browser.clearFilters')}</Button>
+                  ) : null}
                 </div>
-              </>
-            )}
+              ) : view === 'order' ? orderLists.map((list) => (
+                <section key={list.key} aria-label={list.title}>
+                  <h3 id={`${list.contextId}-title`} className="v2-group-head">
+                    {list.title}<span>{countLabel(list.shown.length, list.all.length)}</span>
+                  </h3>
+                  <EntryRows
+                    {...rowProps}
+                    allEntries={list.all}
+                    contextId={list.contextId}
+                    orderingDisabled={list.orderingDisabled}
+                    entries={list.shown}
+                  />
+                </section>
+              )) : folds.map((fold) => (
+                <Collapsible
+                  key={fold.key}
+                  open={openFolds.has(fold.key)}
+                  onOpenChange={(open) => setOpenFolds((current) => {
+                    const next = new Set(current);
+                    if (open) next.add(fold.key);
+                    else next.delete(fold.key);
+                    return next;
+                  })}
+                >
+                  <CollapsibleTrigger className="v2-fold">
+                    <ChevronRight aria-hidden="true" />
+                    <span className="v2-fold__label">{fold.label}</span>
+                    <small>{fold.list.length}</small>
+                    <span className={fold.hasIssues ? 'v2-dot' : 'v2-dot is-hidden'} title={translateCopy('browser.foldHasIssues')} />
+                  </CollapsibleTrigger>
+                  <CollapsibleContent>
+                    <EntryRows
+                      {...rowProps}
+                      allEntries={fold.all}
+                      contextId={`entry-fold-${fold.key}`}
+                      orderingDisabled
+                      entries={fold.list}
+                    />
+                  </CollapsibleContent>
+                </Collapsible>
+              ))}
+            </div>
+            {large ? (
+              <OverviewRail
+                listRef={listRef}
+                marks={visibleEntries.flatMap((entry, index) => {
+                  const top = ((index + 0.5) / visibleEntries.length) * 100;
+                  const label = entryListLabel(entry);
+                  const marks: OverviewMark[] = [];
+                  if (authoritativeIssueCounts.has(entry.entryId)) {
+                    marks.push({ key: `${entry.entryId}:issue`, top, tone: 'error', title: `${label}: ${issueSummaryFor(entry.entryId) ?? ''}`, entry });
+                  } else if (entry.operation === 'replace') {
+                    marks.push({ key: `${entry.entryId}:change`, top, tone: 'gold', title: translateCopy('browser.railChanged', { value1: label }), entry });
+                  }
+                  if (entry.entryId === selected?.entryId) {
+                    marks.push({ key: `${entry.entryId}:current`, top, tone: 'current', title: translateCopy('browser.railOpen', { value1: label }), entry });
+                  }
+                  return marks;
+                })}
+                label={translateCopy('browser.overview')}
+                onOpen={openEntry}
+              />
+            ) : null}
+          </div>
+          <div className="v2-browser__foot">
+            <Tip content={footLeft}><span className="v2-foot__left" tabIndex={0}>{footLeft}</span></Tip>
+            <Tip content={footRight} align="end"><span className="v2-foot__right" tabIndex={0}>{footRight}</span></Tip>
           </div>
         </aside>
         <div className="c-entries-detail">
           {selected ? (
             <>
-              <div className="c-entries-detail__bar">
-                <EditorBackButton
-                  className="c-entries-detail__back"
-                  onClick={() => void closeSelected()}
-                />
-                {selectedLabel ? <span className="c-entries-detail__name c-truncate">{selectedLabel}</span> : null}
+              <div className="v2-phone-back">
+                <Button type="button" variant="ghost" size="sm" onClick={() => void closeSelected()}>
+                  <ChevronLeft aria-hidden="true" data-icon="inline-start" />
+                  {translateCopy("entryworkspace.contentEntries")}
+                </Button>
+                <span>
+                  {selectedIndex >= 0
+                    ? translateCopy('browser.countOf', { value1: String(selectedIndex + 1), value2: String(visibleEntries.length) })
+                    : null}
+                </span>
+                <Button type="button" variant="ghost" size="icon-sm" aria-label={translateCopy('browser.previousEntry')} disabled={!previousEntry} onClick={() => openEntry(previousEntry)}>
+                  <ChevronUp aria-hidden="true" />
+                </Button>
+                <Button type="button" variant="ghost" size="icon-sm" aria-label={translateCopy('browser.nextEntry')} disabled={!nextEntry} onClick={() => openEntry(nextEntry)}>
+                  <ChevronDown aria-hidden="true" />
+                </Button>
               </div>
               <EntryEditor
                 key={selected.entryId}
+                initialOwnerVersion={initialOwnerVersion}
                 assets={assetItems}
                 closeAllRecursionPending={closingRecursion}
                 editable={editable && !entryListStale && !importing && batchPending === null}
                 focusPointer={navigation?.focusPointer ?? null}
                 initial={selected}
-                initialOwnerVersion={initialOwnerVersion}
+                listNumber={selectedNumber}
                 onCloseAllRecursion={closeRecursionForAllEntries}
                 onDeleted={handleDeleted}
                 onEntryCollectionMutationPendingChange={handleCollectionMutationPending}
+                onNext={nextEntry ? () => openEntry(nextEntry) : undefined}
+                onPrevious={previousEntry ? () => openEntry(previousEntry) : undefined}
                 onUploadImage={uploadEntryImage}
                 textPosition={navigation?.textPosition ?? null}
               />
             </>
           ) : loading ? (
-            <div className="c-entries-skeleton" role="status">
+            <div className="c-entries-skeleton v2-editor c-panel" role="status">
               <span className="c-skeleton c-entries-skeleton__title" />
               <span className="c-skeleton c-entries-skeleton__line" />
               <span className="c-skeleton c-entries-skeleton__line" />
@@ -888,8 +1139,8 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
               <span className="c-entries-sr">{translateCopy("entryworkspace.loadingEntry")}</span>
             </div>
           ) : (
-            <div className="c-empty">
-              <p className="c-empty__description">{translateCopy("entryworkspace.selectAnEntryToStartEditing")}</p>
+            <div className="v2-editor c-panel v2-nothing">
+              <p>{translateCopy('browser.nothingOpen')}</p>
             </div>
           )}
         </div>
@@ -930,5 +1181,119 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
         onPick={createReplacementEntry}
       />
     </section>
+  );
+}
+
+/** Entry lists longer than this number their rows and show the overview rail. */
+const LARGE_ENTRY_LIST = 40;
+
+/** A text or control with its explanation in a tooltip. */
+function Tip({ children, content, align = 'center' }: Readonly<{ children: ReactNode; content: ReactNode; align?: 'start' | 'center' | 'end' }>) {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>{children}</TooltipTrigger>
+      <TooltipContent side="top" align={align}>{content}</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** One way to start an entry other than by name, in the New entry popover. */
+function ComposerOption({ icon, title, detail, onSelect }: Readonly<{ icon: ReactNode; title: string; detail: string; onSelect: () => void }>) {
+  return (
+    <button type="button" className="v2-option" onClick={onSelect}>
+      <span className="v2-option__icon">{icon}</span>
+      <span><b>{title}</b><small>{detail}</small></span>
+      <ChevronRight aria-hidden="true" />
+    </button>
+  );
+}
+
+type OverviewMark = Readonly<{
+  key: string;
+  top: number;
+  tone: 'error' | 'gold' | 'current';
+  title: string;
+  entry: EntryListItem;
+}>;
+
+/**
+ * The overview rail of a long list, in place of its scrollbar: issue (red), change (gold) and open-entry marks
+ * along the whole list over a draggable thumb; a click on the track scrolls there, a mark opens its entry.
+ */
+function OverviewRail({ listRef, marks, label, onOpen }: Readonly<{
+  listRef: RefObject<HTMLDivElement | null>;
+  marks: readonly OverviewMark[];
+  label: string;
+  onOpen: (entry: EntryListItem) => void;
+}>) {
+  const thumbRef = useRef<HTMLSpanElement>(null);
+  const railRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    const thumb = thumbRef.current;
+    if (!list || !thumb) return undefined;
+    const update = () => {
+      if (!list.scrollHeight) return;
+      thumb.style.top = `${(list.scrollTop / list.scrollHeight) * 100}%`;
+      thumb.style.height = `${Math.max(4, (list.clientHeight / list.scrollHeight) * 100)}%`;
+    };
+    update();
+    const observer = typeof ResizeObserver === 'undefined' ? undefined : new ResizeObserver(update);
+    observer?.observe(list);
+    list.addEventListener('scroll', update, { passive: true });
+    return () => {
+      observer?.disconnect();
+      list.removeEventListener('scroll', update);
+    };
+  }, [listRef, marks.length]);
+  return (
+    <div
+      ref={railRef}
+      className="v2-rail"
+      role="group"
+      aria-label={label}
+      onPointerDown={(event) => {
+        const list = listRef.current;
+        if (event.target !== event.currentTarget || !list) return;
+        const rect = event.currentTarget.getBoundingClientRect();
+        list.scrollTo({ top: ((event.clientY - rect.top) / rect.height) * list.scrollHeight - list.clientHeight / 2, behavior: 'smooth' });
+      }}
+    >
+      <span
+        ref={thumbRef}
+        className="v2-rail__thumb"
+        onPointerDown={(event) => {
+          const list = listRef.current;
+          const rail = railRef.current;
+          if (!list || !rail) return;
+          event.preventDefault();
+          event.stopPropagation();
+          const startY = event.clientY;
+          const start = list.scrollTop;
+          const ratio = list.scrollHeight / rail.getBoundingClientRect().height;
+          rail.classList.add('is-dragging');
+          const move = (moved: PointerEvent) => { list.scrollTop = start + (moved.clientY - startY) * ratio; };
+          const up = () => {
+            rail.classList.remove('is-dragging');
+            window.removeEventListener('pointermove', move);
+            window.removeEventListener('pointerup', up);
+          };
+          window.addEventListener('pointermove', move);
+          window.addEventListener('pointerup', up);
+        }}
+      />
+      {marks.map((mark) => (
+        <button
+          key={mark.key}
+          type="button"
+          tabIndex={-1}
+          className={`v2-rail__mark v2-rail__mark--${mark.tone}`}
+          style={{ top: `${mark.top}%` }}
+          title={mark.title}
+          aria-label={mark.title}
+          onClick={() => onOpen(mark.entry)}
+        />
+      ))}
+    </div>
   );
 }
