@@ -116,6 +116,7 @@ export default {
       'rule-engine.engine',
       'schema.base64',
       'schema.canonical-json',
+      'schema.deep-freeze',
     ],
     'rules.dymod-archive': [
       'rules.dymod-archive.zip',

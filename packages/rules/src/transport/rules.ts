@@ -1,6 +1,6 @@
 import { isDerivedWorkshopPackageIdentity } from '@daoyuan/content/workshop-identity';
 import { defineRule, defineRuleset } from '@daoyuan/rule-engine/engine';
-import { encodeCanonicalJsonBytes, safeCanonicalJsonEquals } from '@daoyuan/schema/canonical-json';
+import { encodeCanonicalJsonBytes, safeCanonicalJsonEquals, sameParsedJson } from '@daoyuan/schema/canonical-json';
 import { verifyEd25519Signature } from '@daoyuan/crypto/ed25519';
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 
@@ -357,6 +357,8 @@ const releaseContentRule = defineRule<SignedContentsInput, TransportFinding>({
     const localIds = new Set<number | string>();
     for (const [entryId, releaseEntry] of Object.entries(document.entries)) {
       const manifestEntry = manifest.payload.entries[entryId];
+      // Both sides passed strict JSON and their own versioned schema. Compare
+      // the decoded values without validating the same large strings again.
       const content = entryDocuments.get(entryId);
       if (
         !manifestEntry
@@ -368,13 +370,13 @@ const releaseContentRule = defineRule<SignedContentsInput, TransportFinding>({
       }
       if (isWorkshopReplacementEntry(releaseEntry)) {
         // The signed document is exactly the declared target and ordered patch.
-        if (!safeCanonicalJsonEquals(content, { target: releaseEntry.target, patch: releaseEntry.patch })) return rejected;
+        if (!sameParsedJson(content, { target: releaseEntry.target, patch: releaseEntry.patch })) return rejected;
         continue;
       }
       if (
         isWorkshopReplacementEntry(manifestEntry)
         || manifestEntry.defaultEnabled !== releaseEntry.defaultEnabled
-        || !safeCanonicalJsonEquals(content, releaseEntry.content)
+        || !sameParsedJson(content, releaseEntry.content)
       ) {
         return rejected;
       }

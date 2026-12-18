@@ -706,6 +706,29 @@ describe('Workshop RegistrySnapshot protocol v1', () => {
     )).rejects.toMatchObject({ reason: 'non-canonical-json' });
   });
 
+  it('checks the exact escape spelling even at the end of a long ReleaseDocument body', async () => {
+    const chain = await createCanonicalHashChain();
+    const readme = '雪'.repeat(20_000) + '\nend';
+    const identity = await identifyReleaseDocument({ ...releaseDocument, readme });
+    const verify = async (bytes: Uint8Array) => {
+      const release = chain.indexPackage.releases[0];
+      return verifyReleaseDocumentBytesAgainstIndexReleaseV1({
+        ...chain.indexPackage,
+        releases: [{
+          ...release,
+          releaseDocument: {
+            ...release.releaseDocument,
+            sha256: await sha256Hex(bytes),
+            byteLength: bytes.byteLength,
+          },
+        }, chain.indexPackage.releases[1]],
+      }, '2.0.0', bytes);
+    };
+    await expect(verify(identity.bytes)).resolves.toMatchObject({ wire: { readme } });
+    const escaped = identity.canonicalJson.replace('\\nend', '\\u000aend');
+    await expect(verify(utf8Encoder.encode(escaped))).rejects.toMatchObject({ reason: 'non-canonical-json' });
+  });
+
   it('fails closed when either side of the content hash chain is displaced', async () => {
     const chain = await createCanonicalHashChain();
     const wrongIndexHash = sha('f');
