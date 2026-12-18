@@ -233,13 +233,13 @@ export function ImageLibrary({
       <TooltipTrigger asChild>
         <button
           type="button"
-          className="v2-node"
+          className="c-node"
           style={depth > 0 ? { paddingInlineStart: `${0.5 + depth}rem` } : undefined}
           aria-current={scope === value ? 'true' : undefined}
           onClick={() => pickScope(value)}
         >
-          <span className="v2-node__chev">{open ? <ChevronDown aria-hidden="true" /> : null}</span>
-          <span className="v2-node__label">{label}</span>
+          <span className="c-node__chev">{open ? <ChevronDown aria-hidden="true" /> : null}</span>
+          <span className="c-node__label">{label}</span>
           <small>{count}</small>
         </button>
       </TooltipTrigger>
@@ -250,7 +250,7 @@ export function ImageLibrary({
   return (
     <div
       id="asset-library-title"
-      className={`v2-lib c-panel${dropActive ? ' is-drop' : ''}`}
+      className={`c-lib c-panel${dropActive ? ' is-drop' : ''}`}
       tabIndex={-1}
       aria-label={translateCopy('assetstylesworkspace.imageLibrary')}
       onDragEnter={handleDragEnter}
@@ -261,7 +261,7 @@ export function ImageLibrary({
       onDrop={handleDrop}
       onPaste={handlePaste}
     >
-      <nav className="v2-lib__rail" aria-label={translateCopy('imagelibrary.imageFolders')}>
+      <nav className="c-lib__rail" aria-label={translateCopy('imagelibrary.imageFolders')}>
         {viewNodes.map((node) => railNode(node.value, node.label, node.count, node.value, 0, false))}
         {tree.length > 0 ? <p>{translateCopy('imagelibrary.folders')}</p> : null}
         {rows.map((row) => row.kind === 'folder'
@@ -271,12 +271,12 @@ export function ImageLibrary({
               <TooltipTrigger asChild>
                 <button
                   type="button"
-                  className="v2-node"
+                  className="c-node"
                   style={{ paddingInlineStart: `${0.5 + row.depth}rem` }}
                   onClick={() => setRailExpanded((currentSet) => new Set(currentSet).add(row.parent.path))}
                 >
-                  <span className="v2-node__chev" />
-                  <span className="v2-node__label">{translateCopy('imagelibrary.moreFolders', { count: row.folders, folder: row.parent.name })}</span>
+                  <span className="c-node__chev" />
+                  <span className="c-node__label">{translateCopy('imagelibrary.moreFolders', { count: row.folders, folder: row.parent.name })}</span>
                   <small>{row.images}</small>
                 </button>
               </TooltipTrigger>
@@ -285,17 +285,17 @@ export function ImageLibrary({
           ))}
       </nav>
 
-      <div className="v2-lib__main">
-        <div className="v2-toolbar">
+      <div className="c-lib__main">
+        <div className="c-ed-toolbar">
           {selecting ? (
             <>
-              <span className="v2-sel-count">{translateCopy('imagelibrary.selected', { count: checked.size })}</span>
-              <span className="v2-toolbar__end">
+              <span className="c-sel-count">{translateCopy('imagelibrary.selected', { count: checked.size })}</span>
+              <span className="c-ed-toolbar__end">
                 <Button
                   type="button"
                   variant="ghost"
                   size="icon"
-                  className="v2-danger"
+                  className="c-ed-danger"
                   aria-label={translateCopy('imagelibrary.deleteSelected')}
                   disabled={!canAct || checked.size === 0}
                   onClick={() => onDelete(checkedAssets.filter((asset) => asset.path !== WORKSHOP_DYMOD_COVER_ASSET_PATH))}
@@ -307,7 +307,7 @@ export function ImageLibrary({
             </>
           ) : (
             <>
-              <label className="v2-search">
+              <label className="c-search">
                 <Search />
                 <input
                   ref={searchRef}
@@ -320,7 +320,7 @@ export function ImageLibrary({
                     setGroupLimit(GROUP_PAGE);
                   }}
                 />
-                <kbd className="v2-kbd">/</kbd>
+                <kbd className="c-kbd">/</kbd>
               </label>
               <DropdownMenu>
                 <Tooltip>
@@ -403,17 +403,17 @@ export function ImageLibrary({
             onChange={chooseReplacement}
           />
         </div>
-        <div className="v2-lib__crumb">
+        <div className="c-lib__crumb">
           <Folder aria-hidden="true" />
           <span>{crumb}</span>
-          <span className="v2-lib__count">{countLabel}</span>
+          <span className="c-lib__count">{countLabel}</span>
           <Tooltip>
             <TooltipTrigger asChild>
               <Button
                 type="button"
                 variant="ghost"
                 size="icon-sm"
-                className="v2-lib__fold"
+                className="c-lib__fold"
                 aria-label={translateCopy(fold.anyOpen ? 'imagegroups.collapseAll' : 'imagegroups.expandAll')}
                 disabled={shownGroups.length === 0}
                 onClick={fold.toggleAll}
@@ -428,7 +428,7 @@ export function ImageLibrary({
             </TooltipContent>
           </Tooltip>
         </div>
-        <div className="v2-lib__body">
+        <div className="c-lib__body">
           <ImageFolderGroups
             fold={fold}
             groups={shownGroups}
@@ -444,7 +444,7 @@ export function ImageLibrary({
               const ids = group.images.map((asset) => asset.assetId);
               const count = ids.filter((id) => checked.has(id)).length;
               return (
-                <span className="v2-group__all">
+                <span className="c-group__all">
                   <Checkbox
                     checked={count === ids.length ? true : count > 0 ? 'indeterminate' : false}
                     aria-label={translateCopy('imagelibrary.selectAllIn', { count: ids.length, folder: folderDisplayPath(group.key) })}
@@ -460,9 +460,9 @@ export function ImageLibrary({
               return (
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <div className={`v2-tile${isCurrent ? ' is-current' : ''}`}>
+                    <div className={`c-tile${isCurrent ? ' is-current' : ''}`}>
                       {selecting ? (
-                        <span className="v2-tile__check">
+                        <span className="c-tile__check">
                           <Checkbox
                             checked={checked.has(asset.assetId)}
                             aria-label={translateCopy('imagelibrary.selectImage', { name: asset.label })}
@@ -473,7 +473,7 @@ export function ImageLibrary({
                       <button
                         type="button"
                         id={`authoring-asset-${asset.assetId}`}
-                        className="v2-shot"
+                        className="c-shot"
                         aria-pressed={selecting ? checked.has(asset.assetId) : isCurrent}
                         onClick={() => {
                           if (selecting) toggleChecked([asset.assetId], !checked.has(asset.assetId));
@@ -489,17 +489,17 @@ export function ImageLibrary({
                           loading="lazy"
                           referrerPolicy="no-referrer"
                         />
-                        {tileTheme ? <span className="v2-theme-tag">{tileTheme}</span> : null}
+                        {tileTheme ? <span className="c-theme-tag">{tileTheme}</span> : null}
                       </button>
                       {asset.source === 'draft_private'
-                        ? <Badge variant="success" className="v2-tile__flag">{translateCopy('imagelibrary.new')}</Badge>
+                        ? <Badge variant="success" className="c-tile__flag">{translateCopy('imagelibrary.new')}</Badge>
                         : null}
                       <b>{asset.label}</b>
                       <small>{meta}</small>
                     </div>
                   </TooltipTrigger>
                   <TooltipContent side="top">
-                    <span className="v2-picker__tip">
+                    <span className="c-picker__tip">
                       <b>{asset.label}</b>
                       <code>{asset.path}</code>
                       <span>{meta} · {formatBytes(asset.byteLength)}</span>
@@ -510,7 +510,7 @@ export function ImageLibrary({
             }}
           />
           {groups.length > groupLimit ? (
-            <div className="v2-picker__more">
+            <div className="c-picker__more">
               <Button type="button" variant="outline" size="sm" onClick={() => setGroupLimit((limit) => limit + GROUP_PAGE)}>
                 {translateCopy('imagegroups.showMoreGroups', {
                   count: Math.min(GROUP_PAGE, groups.length - groupLimit),
@@ -520,7 +520,7 @@ export function ImageLibrary({
             </div>
           ) : null}
           {list.length === 0 ? (
-            <p className="v2-list-empty">
+            <p className="c-list-empty">
               {assets.length === 0
                 ? translateCopy('assetstylesworkspace.noImagesUploadedYet')
                 : translateCopy('imagelibrary.noImagesMatch')}
@@ -530,8 +530,8 @@ export function ImageLibrary({
       </div>
 
       {current ? (
-        <aside className="v2-inspector" aria-label={translateCopy('imagelibrary.imageDetails')}>
-          <div className="v2-shot v2-inspector__preview">
+        <aside className="c-inspector" aria-label={translateCopy('imagelibrary.imageDetails')}>
+          <div className="c-shot c-inspector__preview">
             <img
               src={draftAssetPreviewPath(current.previewTarget)}
               alt=""
@@ -546,7 +546,7 @@ export function ImageLibrary({
             </TooltipTrigger>
             <TooltipContent side="top">{current.label}</TooltipContent>
           </Tooltip>
-          <dl className="v2-kv">
+          <dl className="c-kv">
             <dt>{translateCopy('assetstylesworkspace.filePath')}</dt>
             <dd>
               <Tooltip>
@@ -563,10 +563,10 @@ export function ImageLibrary({
             <FieldIssueList className="c-assets-issues" id={`asset-issues-${current.assetId}`} issues={currentIssues} />
           ) : null}
           {current.path === WORKSHOP_DYMOD_COVER_ASSET_PATH ? (
-            <p className="v2-hint">{translateCopy('assetcardcontent.manageTheCoverInBasicInformation')}</p>
+            <p className="c-hint">{translateCopy('assetcardcontent.manageTheCoverInBasicInformation')}</p>
           ) : (
             <>
-              <div className="v2-inspector__actions">
+              <div className="c-inspector__actions">
                 <Button
                   id={`authoring-asset-${current.assetId}-rename`}
                   type="button"
@@ -584,7 +584,7 @@ export function ImageLibrary({
                   {translateCopy('assetcardcontent.delete')}
                 </Button>
               </div>
-              <p className="v2-hint">{translateCopy('imagelibrary.deleteHint')}</p>
+              <p className="c-hint">{translateCopy('imagelibrary.deleteHint')}</p>
             </>
           )}
         </aside>

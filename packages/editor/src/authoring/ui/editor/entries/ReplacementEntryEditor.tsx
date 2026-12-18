@@ -247,7 +247,7 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
     && (ownerVersion !== baseline || replacementOwnerNeedsPin(value, declaredRange));
 
   return (
-    <article className="v2-editor c-panel" aria-labelledby="entry-editor-title">
+    <article className="c-editor c-panel" aria-labelledby="entry-editor-title">
       <EntryHead
         entryId={entryId}
         type={kind}

@@ -17,7 +17,7 @@ function reducedMotion(): boolean {
 
 export interface FolderFoldState {
   collapsed: boolean;
-  /** `v2-group` state classes: folded, and playing in or out. */
+  /** `c-group` state classes: folded, and playing in or out. */
   className: string;
   onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void;
   onToggle: (event: MouseEvent<HTMLButtonElement>) => void;
@@ -66,7 +66,7 @@ export function useFolderFold(keys: readonly string[]) {
     const moving = motion?.keys.includes(key) ? motion.kind : null;
     return {
       collapsed,
-      className: `v2-group${collapsed ? ' is-collapsed' : ''}${moving === 'in' ? ' is-entering' : moving === 'out' ? ' is-leaving' : ''}`,
+      className: `c-group${collapsed ? ' is-collapsed' : ''}${moving === 'in' ? ' is-entering' : moving === 'out' ? ' is-leaving' : ''}`,
       onToggle: (event) => setFold(event.altKey ? keys : [key], !collapsed),
       onKeyDown: (event) => {
         if (event.key === 'ArrowLeft' && !collapsed) {

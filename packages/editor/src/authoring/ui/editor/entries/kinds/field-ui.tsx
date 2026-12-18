@@ -19,7 +19,7 @@ import {
 import { ChevronDown, X } from 'lucide-react';
 import { useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 
-// Form controls of the entry editor sections (v2-* classes in entries.css), shared by the entry forms.
+// Form controls of the entry editor sections (styled in entries.css), shared by the entry forms.
 
 function focusVisible(element: HTMLElement | null): boolean {
   try {
@@ -80,7 +80,7 @@ export function Tip({
 /** A bold tooltip title over a short explanation. */
 export function TipText({ title, children }: Readonly<{ title: ReactNode; children?: ReactNode }>) {
   return (
-    <span className="v2-picker__tip">
+    <span className="c-picker__tip">
       <b>{title}</b>
       {children}
     </span>
@@ -110,14 +110,14 @@ export function FieldLabel({
   label: string;
 }>) {
   return (
-    <div className="v2-label">
+    <div className="c-label">
       {as === 'label'
         ? <label htmlFor={htmlFor} id={id}>{label}</label>
         : <span id={id}>{label}</span>}
       {help ? <HelpHint label={label} size="compact">{help}</HelpHint> : null}
       {children}
       {aside !== undefined && aside !== null && aside !== false
-        ? <span className="v2-label__aside">{aside}</span>
+        ? <span className="c-label__aside">{aside}</span>
         : null}
     </div>
   );
@@ -138,8 +138,8 @@ export function Section({
   titleId?: string;
 }>) {
   return (
-    <section className={className ? `v2-sec ${className}` : 'v2-sec'} aria-labelledby={titleId}>
-      <div className="v2-sec__head">
+    <section className={className ? `c-sec ${className}` : 'c-sec'} aria-labelledby={titleId}>
+      <div className="c-sec__head">
         <h4 id={titleId}>{title}</h4>
         {help ? <HelpHint label={title} size="compact">{help}</HelpHint> : null}
       </div>
@@ -165,7 +165,7 @@ export function CheckField({
   onChange: (checked: boolean) => void;
 }>) {
   return (
-    <div className="v2-check">
+    <div className="c-check">
       <Checkbox
         id={id}
         checked={checked}
@@ -185,8 +185,8 @@ export function SubGroup({
   title,
 }: Readonly<{ children: ReactNode; help?: ReactNode; title: string }>) {
   return (
-    <fieldset className="v2-sub">
-      <h5 className="v2-sub__head">
+    <fieldset className="c-sub">
+      <h5 className="c-sub__head">
         {title}
         {help ? <HelpHint label={title} size="compact">{help}</HelpHint> : null}
       </h5>
@@ -279,10 +279,10 @@ export function TagsInput({
   };
 
   return (
-    <div className="v2-tags">
+    <div className="c-tags">
       {values.map((value) => (
         <Tip key={value} content={value}>
-          <span className="v2-tag" tabIndex={0}>
+          <span className="c-tag" tabIndex={0}>
             <span>{value}</span>
             <button
               type="button"
@@ -297,7 +297,7 @@ export function TagsInput({
       ))}
       <input
         id={id}
-        className="v2-tags__input"
+        className="c-tags__input"
         type="text"
         value={text}
         disabled={disabled}
@@ -359,13 +359,13 @@ export function ValueMenu({
           <ChevronDown aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="v2-menu">
-        <p className="v2-menu__label">{title}</p>
+      <DropdownMenuContent align="end" className="c-ed-menu">
+        <p className="c-ed-menu__label">{title}</p>
         <DropdownMenuRadioGroup value={value} onValueChange={onChange}>
           {options.map((option) => (
             <DropdownMenuRadioItem key={option.value} value={option.value}>
-              <span className="v2-menu__grow">{option.label}</span>
-              {option.count === undefined ? null : <small className="v2-menu__count">{option.count}</small>}
+              <span className="c-ed-menu__grow">{option.label}</span>
+              {option.count === undefined ? null : <small className="c-ed-menu__count">{option.count}</small>}
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>

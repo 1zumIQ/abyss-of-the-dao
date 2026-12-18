@@ -157,7 +157,6 @@
         "!src/authoring/ui/webmcp/authoring-guide-tool.test.ts",
         "!src/authoring/ui/webmcp/replacement-tools.test.ts",
         "!src/authoring/ui/webmcp/workshop-draft-tools.test.ts",
-        "!src/ui/components/keyword-chips/KeywordChips.test.tsx",
         "!src/ui/components/sortable-list/order.test.ts",
         "!src/ui/local-validation.property.test.ts",
         "!src/ui/local-validation.test.ts"
@@ -376,7 +375,6 @@
         "src/domain/*",
         "src/domain/kinds/*",
         "src/ui/*",
-        "src/ui/components/keyword-chips/*",
         "src/ui/components/sortable-list/*",
         "!**/*.test.*",
         "$TURBO_ROOT$/packages/config/testing/fail-on-unexpected-console.ts",
@@ -464,7 +462,6 @@
         "src/authoring/ui/webmcp/authoring-guide-tool.test.ts",
         "src/authoring/ui/webmcp/replacement-tools.test.ts",
         "src/authoring/ui/webmcp/workshop-draft-tools.test.ts",
-        "src/ui/components/keyword-chips/KeywordChips.test.tsx",
         "src/ui/components/sortable-list/order.test.ts",
         "src/ui/local-validation.property.test.ts",
         "src/ui/local-validation.test.ts",

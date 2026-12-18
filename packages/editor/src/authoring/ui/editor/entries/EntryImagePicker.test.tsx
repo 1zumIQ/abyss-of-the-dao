@@ -144,7 +144,7 @@ describe('EntryImagePicker library', () => {
     expect(within(within(dialog).getByRole('listbox')).getAllByRole('option').map((option) => option.textContent)).toEqual([
       expect.stringContaining('Gamma'),
     ]);
-    expect(within(dialog).getByText('night')).toHaveClass('v2-theme-tag');
+    expect(within(dialog).getByText('night')).toHaveClass('c-theme-tag');
 
     fireEvent.change(within(dialog).getByRole('searchbox'), { target: { value: '' } });
     fireEvent.click(within(dialog).getByRole('button', { name: t('fields.pickerFilterNew') }));

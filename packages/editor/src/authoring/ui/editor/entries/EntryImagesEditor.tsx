@@ -145,9 +145,9 @@ export function EntryImagesEditor({
   const tagCount = image?.tags.length ?? 0;
 
   return (
-    <section className="c-entries-images v2-sec" aria-labelledby={titleId}>
+    <section className="c-entries-images c-sec" aria-labelledby={titleId}>
       <div className="c-entries-images__head">
-        <div className="c-entries-field-label-row v2-label">
+        <div className="c-entries-field-label-row c-label">
           <h4 id={titleId}>{t('fields.images')}</h4>
           <HelpHint label={t('fields.images')} size="compact">{t('fields.imagesHelp')}</HelpHint>
         </div>
@@ -263,7 +263,7 @@ export function EntryImagesEditor({
                       type="button"
                       size="icon"
                       variant="outline"
-                      className="v2-danger"
+                      className="c-ed-danger"
                       disabled={disabled}
                       aria-label={t('fields.deleteImageNumber', { value1: String(currentPage + 1) })}
                       onClick={() => onChange(images.filter((_, candidateIndex) => (
@@ -275,7 +275,7 @@ export function EntryImagesEditor({
                   </Tip>
                 </div>
               </div>
-              <div className="v2-field">
+              <div className="c-field">
                 <FieldLabel label={t('fields.theme')} htmlFor={`${idPrefix}-image-${currentPage}-theme`} />
                 <Input
                   id={`${idPrefix}-image-${currentPage}-theme`}
@@ -289,7 +289,7 @@ export function EntryImagesEditor({
                   })}
                 />
               </div>
-              <div className="v2-field">
+              <div className="c-field">
                 <FieldLabel
                   as="div"
                   label={t('fields.tags')}
@@ -308,7 +308,7 @@ export function EntryImagesEditor({
                   onChange={(tags) => updateImage(currentPage, { ...image, tags: [...tags] })}
                 />
               </div>
-              <div className="v2-field">
+              <div className="c-field">
                 <FieldLabel
                   label={t('fields.noteOptional')}
                   htmlFor={`${idPrefix}-image-${currentPage}-comment`}
@@ -319,7 +319,7 @@ export function EntryImagesEditor({
                 />
                 <Textarea
                   id={`${idPrefix}-image-${currentPage}-comment`}
-                  className="v2-image-note"
+                  className="c-image-note"
                   rows={2}
                   value={comment}
                   {...codePointLimit(IMAGE_COMMENT_MAX_LENGTH)}

@@ -182,12 +182,12 @@ function imageFile(name: string) {
 /** The CSS files in rail order. */
 function styleOrder(): string[] {
   const rail = screen.getByRole('navigation', { name: t('assetstylesworkspace.cssFiles') });
-  return within(rail).getAllByRole('listitem').map((item) => item.querySelector('.v2-node__label')?.textContent ?? '');
+  return within(rail).getAllByRole('listitem').map((item) => item.querySelector('.c-node__label')?.textContent ?? '');
 }
 
 function styleNode(path: string): HTMLElement {
   const rail = screen.getByRole('navigation', { name: t('assetstylesworkspace.cssFiles') });
-  const node = within(rail).getAllByRole('button').find((button) => button.querySelector('.v2-node__label')?.textContent === path);
+  const node = within(rail).getAllByRole('button').find((button) => button.querySelector('.c-node__label')?.textContent === path);
   if (!node) throw new TypeError(`Expected a CSS file ${path}`);
   return node;
 }

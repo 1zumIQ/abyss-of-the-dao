@@ -186,13 +186,13 @@ function StyleEditor({ assets, draftId, editable, initial, onDeleted, textPositi
   }
 
   return (
-    <div className="v2-css__main">
-      <div className="v2-lib__crumb">
+    <div className="c-css__main">
+      <div className="c-lib__crumb">
         <FileIcon aria-hidden="true" />
         <span id="style-editor-title" className="c-assets-crumb__name">{initial.path}</span>
         <HelpHint label={translateCopy("styleeditor.cssReferenceRules")} size="compact">
           {translateCopy("styleeditor.cssCanOnlyReferenceImagesInThisDraftImport")}</HelpHint>
-        <span className="v2-lib__count" data-over={bytes > WORKSHOP_EDITOR_STYLE_MAX_BYTES || undefined}>
+        <span className="c-lib__count" data-over={bytes > WORKSHOP_EDITOR_STYLE_MAX_BYTES || undefined}>
           {formatBytes(bytes)} / {formatBytes(WORKSHOP_EDITOR_STYLE_MAX_BYTES)}
         </span>
         <DropdownMenu>
@@ -230,7 +230,7 @@ function StyleEditor({ assets, draftId, editable, initial, onDeleted, textPositi
               type="button"
               variant="ghost"
               size="icon-sm"
-              className="v2-lib__fold v2-danger"
+              className="c-lib__fold c-ed-danger"
               aria-label={deleting ? translateCopy("styleeditor.deleting") : translateCopy("styleeditor.deleteStyle")}
               disabled={!editable || deleting}
               onClick={() => setDeleteConfirmOpen(true)}
@@ -245,7 +245,7 @@ function StyleEditor({ assets, draftId, editable, initial, onDeleted, textPositi
         <CssCodeEditor
           ref={editorRef}
           id={`style-source-${domId}`}
-          className="v2-css__editor"
+          className="c-css__editor"
           value={controller.snapshot.value}
           disabled={!editable}
           lineWrapping
@@ -696,13 +696,13 @@ export function AssetStylesWorkspace({
           actions={(
             <>
               {uploadStatus ? (
-                <span className="v2-feedback c-assets-upload-status" role="status" aria-busy="true">
+                <span className="c-feedback c-assets-upload-status" role="status" aria-busy="true">
                   <LoadingIcon />
                   {uploadStatus}
                 </span>
               ) : uploadOutcome ? (
                 // A failure is announced by its feedback button below; this line only shows it.
-                <span className="v2-feedback" role="status" title={uploadMessage ?? undefined}>
+                <span className="c-feedback" role="status" title={uploadMessage ?? undefined}>
                   {uploadMessage}
                 </span>
               ) : null}
@@ -717,11 +717,11 @@ export function AssetStylesWorkspace({
               <div className="c-segmented" role="group" aria-label={translateCopy("assetstylesworkspace.show")}>
                 <button type="button" className="c-segmented__item" aria-pressed={tab === 'images'} onClick={() => showTab('images')}>
                   {translateCopy("assetstylesworkspace.imagesTab")}
-                  <small className="v2-seg-count">{assetItems.length}</small>
+                  <small className="c-seg-count">{assetItems.length}</small>
                 </button>
                 <button type="button" className="c-segmented__item" aria-pressed={tab === 'css'} onClick={() => showTab('css')}>
                   {translateCopy("assetstylesworkspace.cssStyles")}
-                  <small className="v2-seg-count">{styleItems.length}</small>
+                  <small className="c-seg-count">{styleItems.length}</small>
                 </button>
               </div>
             </>
@@ -741,8 +741,8 @@ export function AssetStylesWorkspace({
             onUpload={(files, folder) => void uploadImages(files, folder)}
           />
         ) : (
-          <div className="v2-css c-panel">
-            <nav id="style-order-list" className="v2-lib__rail" tabIndex={-1} aria-label={translateCopy("assetstylesworkspace.cssFiles")}>
+          <div className="c-css c-panel">
+            <nav id="style-order-list" className="c-lib__rail" tabIndex={-1} aria-label={translateCopy("assetstylesworkspace.cssFiles")}>
               <p className="c-assets-rail-head">
                 {translateCopy("assetstylesworkspace.filesHeading")}
                 <HelpHint label={translateCopy("assetstylesworkspace.cssStyles")} size="compact">
@@ -767,7 +767,7 @@ export function AssetStylesWorkspace({
                             <button
                               ref={setActivatorNodeRef}
                               type="button"
-                              className="v2-node"
+                              className="c-node"
                               aria-current={selectedStylePath === style.path ? 'true' : undefined}
                               aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
                               // Pointer drags only: the keyboard moves files with Alt+Arrow, and Enter selects.
@@ -776,7 +776,7 @@ export function AssetStylesWorkspace({
                               onKeyDown={(event) => handleStyleKeyDown(event, style.path)}
                             >
                               <span />
-                              <span className="v2-node__label">{style.path}</span>
+                              <span className="c-node__label">{style.path}</span>
                               <small>{formatBytes(style.byteLength)}</small>
                             </button>
                           </TooltipTrigger>
@@ -793,7 +793,7 @@ export function AssetStylesWorkspace({
                 type="button"
                 variant="outline"
                 size="sm"
-                className="v2-css__new"
+                className="c-css__new"
                 disabled={!editable || pendingAction !== null}
                 onClick={() => setCreateStyleOpen(true)}
               >
@@ -802,7 +802,7 @@ export function AssetStylesWorkspace({
               </Button>
             </nav>
             {loadingStyle ? (
-              <div className="v2-css__main"><p className="v2-list-empty">{translateCopy("assetstylesworkspace.loadingStyle")}</p></div>
+              <div className="c-css__main"><p className="c-list-empty">{translateCopy("assetstylesworkspace.loadingStyle")}</p></div>
             ) : loadedStyle ? (
               <StyleEditor
                 key={loadedStyle.path}
@@ -817,7 +817,7 @@ export function AssetStylesWorkspace({
                 }}
               />
             ) : (
-              <div className="v2-css__main"><p className="v2-list-empty">{translateCopy("assetstylesworkspace.selectCssOrCreateANewStyle")}</p></div>
+              <div className="c-css__main"><p className="c-list-empty">{translateCopy("assetstylesworkspace.selectCssOrCreateANewStyle")}</p></div>
             )}
           </div>
         )}

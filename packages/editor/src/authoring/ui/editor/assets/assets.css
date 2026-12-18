@@ -1,17 +1,17 @@
 @import "./image-picker.css";
 
 /* Images and styles: the image library (folder rail, toolbar, folder groups, inspector), the CSS files pane,
-   and the image picker dialog that shares the library's folder groups. Class names follow the iteration 2
-   canvas (`v2-*`); `c-assets-*` names are this workspace's own glue. Breakpoints are 40rem and 64rem. */
+   and the image picker dialog that shares the library's folder groups. `c-assets-*` names are this
+   workspace's own glue. Breakpoints are 40rem and 64rem. */
 
 /* Section head: the Images / CSS styles switch with counts. ---------------------------------------------- */
-.c-assets .v2-seg-count {
+.c-assets .c-seg-count {
   margin-inline-start: 0.375rem;
   color: var(--text-faint);
   font-variant-numeric: tabular-nums;
 }
 
-.v2-feedback {
+.c-feedback {
   min-width: 0;
   overflow: hidden;
   color: var(--text-muted);
@@ -31,7 +31,7 @@
   display: none;
 }
 
-.v2-hint {
+.c-hint {
   min-height: 1.125rem;
   margin: 0;
   color: var(--text-faint);
@@ -39,11 +39,11 @@
   line-height: 1.5;
 }
 
-.v2-danger {
+.c-ed-danger {
   color: var(--error);
 }
 
-.v2-list-empty {
+.c-list-empty {
   display: grid;
   justify-items: start;
   gap: var(--space-3);
@@ -54,7 +54,7 @@
 }
 
 /* Toolbar and search. ------------------------------------------------------------------------------------ */
-.v2-toolbar {
+.c-ed-toolbar {
   display: flex;
   min-width: 0;
   height: 3.5rem;
@@ -65,14 +65,14 @@
   border-bottom: 0.0625rem solid var(--line);
 }
 
-.v2-toolbar__end {
+.c-ed-toolbar__end {
   display: flex;
   align-items: center;
   gap: var(--space-1);
   margin-inline-start: auto;
 }
 
-.v2-search {
+.c-search {
   display: flex;
   min-width: 0;
   height: 2rem;
@@ -86,11 +86,11 @@
   font-size: var(--text-sm);
 }
 
-.v2-search:focus-within {
+.c-search:focus-within {
   border-color: var(--ring);
 }
 
-.v2-search input {
+.c-search input {
   min-width: 0;
   flex: 1;
   border: 0;
@@ -100,13 +100,13 @@
   font: inherit;
 }
 
-.v2-search svg {
+.c-search svg {
   width: 1rem;
   height: 1rem;
   flex: none;
 }
 
-.v2-kbd {
+.c-kbd {
   padding: 0 0.3125rem;
   border: 0.0625rem solid var(--line);
   border-radius: var(--radius-sm);
@@ -116,7 +116,7 @@
   line-height: 1.125rem;
 }
 
-.v2-sel-count {
+.c-sel-count {
   min-width: 7rem;
   font-size: var(--text-sm);
   font-weight: 600;
@@ -124,8 +124,8 @@
 }
 
 /* Library and CSS panes: rail, main column, inspector. ----------------------------------------------------- */
-.v2-lib,
-.v2-css {
+.c-lib,
+.c-css {
   display: grid;
   height: 52rem;
   grid-template-columns: 15rem minmax(0, 1fr) 20rem;
@@ -133,22 +133,22 @@
   padding: 0;
 }
 
-.v2-css {
+.c-css {
   height: 36rem;
   grid-template-columns: 15rem minmax(0, 1fr);
 }
 
-.v2-lib:focus-visible {
+.c-lib:focus-visible {
   outline: 0.125rem solid var(--ring);
   outline-offset: 0.125rem;
 }
 
-.v2-lib.is-drop {
+.c-lib.is-drop {
   outline: 0.125rem dashed var(--gold-bright);
   outline-offset: -0.125rem;
 }
 
-.v2-lib__rail {
+.c-lib__rail {
   display: flex;
   min-height: 0;
   flex-direction: column;
@@ -160,7 +160,7 @@
   scrollbar-width: thin;
 }
 
-.v2-lib__rail > p {
+.c-lib__rail > p {
   margin: var(--space-3) 0 var(--space-1);
   padding: 0 0.5rem;
   color: var(--text-faint);
@@ -174,7 +174,7 @@
   gap: var(--space-1);
 }
 
-.v2-node {
+.c-node {
   display: grid;
   width: 100%;
   height: 2rem;
@@ -192,28 +192,28 @@
   cursor: pointer;
 }
 
-.v2-node:hover {
+.c-node:hover {
   background: var(--panel-raised);
 }
 
-.v2-node__label {
+.c-node__label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.v2-node small {
+.c-node small {
   color: var(--text-faint);
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
 }
 
-.v2-node svg {
+.c-node svg {
   width: 0.875rem;
   height: 0.875rem;
 }
 
-.v2-node[aria-current="true"] {
+.c-node[aria-current="true"] {
   color: var(--gold-bright);
   background: var(--gold-soft);
   font-weight: 600;
@@ -233,8 +233,8 @@
   z-index: 1;
 }
 
-.v2-lib__main,
-.v2-css__main {
+.c-lib__main,
+.c-css__main {
   display: grid;
   min-width: 0;
   min-height: 0;
@@ -242,15 +242,15 @@
   grid-template-rows: auto auto minmax(0, 1fr);
 }
 
-.v2-css__main {
+.c-css__main {
   grid-template-rows: auto minmax(0, 1fr);
 }
 
-.v2-css__new {
+.c-css__new {
   margin: var(--space-2);
 }
 
-.v2-css__editor {
+.c-css__editor {
   height: 100%;
 }
 
@@ -265,7 +265,7 @@
   border-top: 0.0625rem solid var(--line);
 }
 
-.v2-lib__crumb {
+.c-lib__crumb {
   display: flex;
   height: 2.5rem;
   align-items: center;
@@ -276,7 +276,7 @@
   font-size: var(--text-xs);
 }
 
-.v2-lib__crumb > svg {
+.c-lib__crumb > svg {
   width: 0.875rem;
   height: 0.875rem;
   flex: none;
@@ -290,7 +290,7 @@
   white-space: nowrap;
 }
 
-.v2-lib__count {
+.c-lib__count {
   margin-inline-start: auto;
   margin-inline-end: calc(var(--space-2) * -1 + 0.125rem);
   color: var(--text-faint);
@@ -298,11 +298,11 @@
   white-space: nowrap;
 }
 
-.v2-lib__count[data-over] {
+.c-lib__count[data-over] {
   color: var(--error);
 }
 
-.v2-lib__fold {
+.c-lib__fold {
   margin-inline-end: calc(var(--space-4) * -1 + var(--space-2));
   color: var(--text-faint);
 }
@@ -316,15 +316,15 @@
   color: var(--text);
 }
 
-.v2-lib__fold:hover {
+.c-lib__fold:hover {
   color: var(--text);
 }
 
-.v2-lib__fold.v2-danger {
+.c-lib__fold.c-ed-danger {
   color: var(--error);
 }
 
-.v2-lib__body {
+.c-lib__body {
   min-height: 0;
   overflow-y: auto;
   padding: 0 var(--space-4) var(--space-4);
@@ -361,7 +361,7 @@
 }
 
 /* Thumbnails. ------------------------------------------------------------------------------------------- */
-.v2-shot {
+.c-shot {
   position: relative;
   display: grid;
   overflow: hidden;
@@ -376,53 +376,53 @@
   cursor: pointer;
 }
 
-.v2-shot > img {
+.c-shot > img {
   width: 100%;
   height: 100%;
   object-fit: cover;
   grid-area: 1 / 1;
 }
 
-.v2-tile {
+.c-tile {
   position: relative;
   display: grid;
   min-width: 0;
   gap: 0.25rem;
 }
 
-.v2-tile .v2-shot {
+.c-tile .c-shot {
   position: relative;
   aspect-ratio: 1;
 }
 
-.v2-tile .v2-shot:focus-visible {
+.c-tile .c-shot:focus-visible {
   outline: 0.125rem solid var(--ring);
   outline-offset: 0.125rem;
 }
 
-.v2-tile b,
-.v2-tile small {
+.c-tile b,
+.c-tile small {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.v2-tile b {
+.c-tile b {
   font-size: var(--text-xs);
   font-weight: 600;
 }
 
-.v2-tile small {
+.c-tile small {
   color: var(--text-faint);
   font-size: 0.625rem;
 }
 
-.v2-tile.is-current .v2-shot {
+.c-tile.is-current .c-shot {
   outline: 0.125rem solid var(--gold);
   outline-offset: 0.125rem;
 }
 
-.v2-tile__check {
+.c-tile__check {
   position: absolute;
   z-index: 1;
   top: 0.375rem;
@@ -433,14 +433,14 @@
   background: var(--panel);
 }
 
-.v2-tile__flag {
+.c-tile__flag {
   position: absolute;
   top: 0.375rem;
   right: 0.375rem;
 }
 
 /* Inspector. -------------------------------------------------------------------------------------------- */
-.v2-inspector {
+.c-inspector {
   display: flex;
   min-height: 0;
   flex-direction: column;
@@ -450,17 +450,17 @@
   border-inline-start: 0.0625rem solid var(--line);
 }
 
-.v2-inspector__preview {
+.c-inspector__preview {
   flex: none;
   aspect-ratio: 4 / 5;
   cursor: default;
 }
 
-.v2-inspector__preview > img {
+.c-inspector__preview > img {
   object-fit: contain;
 }
 
-.v2-inspector h4 {
+.c-inspector h4 {
   margin: 0;
   overflow: hidden;
   font-size: var(--text-md);
@@ -468,13 +468,13 @@
   white-space: nowrap;
 }
 
-.v2-inspector__actions {
+.c-inspector__actions {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
 }
 
-.v2-kv {
+.c-kv {
   display: grid;
   grid-template-columns: 4rem minmax(0, 1fr);
   gap: 0.375rem var(--space-3);
@@ -482,11 +482,11 @@
   font-size: var(--text-xs);
 }
 
-.v2-kv dt {
+.c-kv dt {
   color: var(--text-faint);
 }
 
-.v2-kv dd {
+.c-kv dd {
   min-width: 0;
   margin: 0;
   overflow: hidden;
@@ -495,7 +495,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-.v2-kv code {
+.c-kv code {
   display: block;
   overflow: hidden;
   font-family: var(--font-mono);
@@ -503,24 +503,24 @@
 }
 
 /* Tooltip body for a file: name, path, then details. */
-.v2-picker__tip {
+.c-picker__tip {
   display: grid;
   max-width: 20rem;
   gap: 0.125rem;
 }
 
-.v2-picker__tip b {
+.c-picker__tip b {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
 
-.v2-picker__tip code {
+.c-picker__tip code {
   opacity: 0.75;
   font-size: 0.6875rem;
   overflow-wrap: anywhere;
 }
 
-.v2-picker__tip span {
+.c-picker__tip span {
   opacity: 0.75;
 }
 
@@ -528,18 +528,18 @@
    sticks below it with the rest of the viewport, scrolling on its own. */
 @media (min-width: 64rem) {
   .c-ed-content .c-assets {
-    --v2-head-block-size: 2.5rem;
-    --v2-head-gap: var(--space-4);
+    --ed-section-head-block-size: 2.5rem;
+    --ed-section-head-gap: var(--space-4);
   }
 
   .c-ed-content .c-assets > .c-section-head {
     position: sticky;
     top: var(--workshop-header-block-size);
     z-index: 3;
-    height: var(--v2-head-block-size);
+    height: var(--ed-section-head-block-size);
     align-items: center;
-    margin-block-end: calc(var(--v2-head-gap) * -1);
-    padding-block-end: var(--v2-head-gap);
+    margin-block-end: calc(var(--ed-section-head-gap) * -1);
+    padding-block-end: var(--ed-section-head-gap);
     box-sizing: content-box;
     background: var(--bg);
   }
@@ -554,11 +554,11 @@
     pointer-events: none;
   }
 
-  .c-assets .v2-lib,
-  .c-assets .v2-css {
+  .c-assets .c-lib,
+  .c-assets .c-css {
     position: sticky;
-    top: calc(var(--workshop-header-block-size) + var(--v2-head-block-size) + var(--v2-head-gap));
-    height: calc(var(--ed-viewport-content-block-size) - var(--v2-head-block-size) - var(--v2-head-gap));
+    top: calc(var(--workshop-header-block-size) + var(--ed-section-head-block-size) + var(--ed-section-head-gap));
+    height: calc(var(--ed-viewport-content-block-size) - var(--ed-section-head-block-size) - var(--ed-section-head-gap));
   }
 }
 
@@ -591,19 +591,19 @@
     flex: 1 1 0;
   }
 
-  .c-assets .v2-feedback,
-  .c-assets .v2-kbd {
+  .c-assets .c-feedback,
+  .c-assets .c-kbd {
     display: none;
   }
 
-  .c-assets .v2-lib,
-  .c-assets .v2-css {
+  .c-assets .c-lib,
+  .c-assets .c-css {
     display: grid;
     height: auto;
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .c-assets .v2-lib__rail {
+  .c-assets .c-lib__rail {
     flex-direction: row;
     overflow-x: auto;
     overflow-y: hidden;
@@ -615,43 +615,43 @@
     flex-direction: row;
   }
 
-  .c-assets .v2-node {
+  .c-assets .c-node {
     width: auto;
     flex: none;
     grid-template-columns: auto auto;
   }
 
-  .c-assets .v2-node > .v2-node__chev,
-  .c-assets .v2-css .v2-node > :first-child,
-  .c-assets .v2-lib__rail > p {
+  .c-assets .c-node > .c-node__chev,
+  .c-assets .c-css .c-node > :first-child,
+  .c-assets .c-lib__rail > p {
     display: none;
   }
 
-  .c-assets .v2-css__new {
+  .c-assets .c-css__new {
     flex: none;
     margin: 0;
   }
 
-  .c-assets .v2-css__main {
+  .c-assets .c-css__main {
     min-height: 28rem;
   }
 
-  .c-assets .v2-inspector {
+  .c-assets .c-inspector {
     border-inline-start: 0;
     border-top: 0.0625rem solid var(--line);
   }
 
-  .c-assets .v2-toolbar {
+  .c-assets .c-ed-toolbar {
     height: auto;
     flex-wrap: wrap;
     padding-block: var(--space-2);
   }
 
-  .c-assets .v2-toolbar > .v2-search {
+  .c-assets .c-ed-toolbar > .c-search {
     flex: 1 1 100%;
   }
 
-  .c-assets .v2-lib__main {
+  .c-assets .c-lib__main {
     min-width: 0;
   }
 }

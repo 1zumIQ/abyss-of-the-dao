@@ -240,7 +240,7 @@ describe('a replacement in the entry editor', () => {
     const changes = screen.getByRole('region', { name: t('diff.title') });
     expect(within(changes).getByText(t('diff.fieldsOne'))).toBeInTheDocument();
     const row = within(changes).getByRole('row', { name: new RegExp(t('fields.primaryKeywords'), 'u') });
-    expect(within(row).getAllByText('雪').at(-1)).toHaveClass('v2-tag--added');
+    expect(within(row).getAllByText('雪').at(-1)).toHaveClass('c-tag--added');
     await user.click(within(row).getByRole('button', { name: t('diff.revert') }));
 
     expect(within(changes).getByText(t('diff.noChanges'))).toBeInTheDocument();

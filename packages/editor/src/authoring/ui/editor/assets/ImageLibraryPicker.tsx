@@ -200,7 +200,7 @@ function ImageLibraryPickerContent({
 
   return (
     <DialogContent
-      className="v2-picker"
+      className="c-picker"
       showCloseButton={!busy}
       onEscapeKeyDown={(event) => {
         if (busy) event.preventDefault();
@@ -215,14 +215,14 @@ function ImageLibraryPickerContent({
       onCloseAutoFocus={onCloseAutoFocus}
     >
       <TooltipProvider delayDuration={400}>
-        <div className="v2-picker__head">
+        <div className="c-picker__head">
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </div>
         {onUpload ? (
           <button
             type="button"
-            className={`c-dropzone v2-picker__drop${dropActive ? ' is-active' : ''}`}
+            className={`c-dropzone c-picker__drop${dropActive ? ' is-active' : ''}`}
             disabled={uploadDisabled || busy}
             onClick={() => uploadRef.current?.click()}
             onDragEnter={(event) => {
@@ -251,8 +251,8 @@ function ImageLibraryPickerContent({
           </button>
         ) : null}
         {uploadNotice}
-        <div className="v2-picker__bar">
-          <label className="v2-search">
+        <div className="c-picker__bar">
+          <label className="c-search">
             <Search />
             <input
               ref={searchRef}
@@ -267,7 +267,7 @@ function ImageLibraryPickerContent({
             />
           </label>
           <NativeSelect
-            className="v2-picker__folder"
+            className="c-picker__folder"
             aria-label={translateCopy('imagepicker.folder')}
             title={folder === 'all' ? translateCopy('imagepicker.allFolders') : folder}
             value={folder}
@@ -299,20 +299,20 @@ function ImageLibraryPickerContent({
               </button>
             ))}
           </div>
-          <span className="v2-picker__count" aria-live="polite">
+          <span className="c-picker__count" aria-live="polite">
             {list.length === assets.length
               ? translateCopy('imagelibrary.images', { count: assets.length })
               : `${list.length} / ${assets.length}`}
           </span>
         </div>
         <div
-          className="v2-picker__body"
+          className="c-picker__body"
           role="listbox"
           aria-multiselectable={multi}
           aria-label={translateCopy('imagepicker.library')}
         >
           {list.length === 0 ? (
-            <p className="v2-list-empty">{translateCopy('imagepicker.noImagesMatch')}</p>
+            <p className="c-list-empty">{translateCopy('imagepicker.noImagesMatch')}</p>
           ) : (
             <>
               <ImageFolderGroups
@@ -346,7 +346,7 @@ function ImageLibraryPickerContent({
                         <button
                           type="button"
                           role="option"
-                          className={`v2-picker__option${isSelected ? ' is-selected' : ''}${added ? ' is-added' : ''}`}
+                          className={`c-picker__option${isSelected ? ' is-selected' : ''}${added ? ' is-added' : ''}`}
                           aria-selected={isSelected}
                           aria-disabled={added || undefined}
                           disabled={busy}
@@ -359,7 +359,7 @@ function ImageLibraryPickerContent({
                           onKeyDown={(event) => handleOptionKeyDown(event, asset.assetId)}
                           onClick={() => toggle(asset)}
                         >
-                          <span className="v2-picker__thumb">
+                          <span className="c-picker__thumb">
                             <img
                               src={draftAssetPreviewPath(asset.previewTarget)}
                               alt=""
@@ -368,20 +368,20 @@ function ImageLibraryPickerContent({
                               loading="lazy"
                               referrerPolicy="no-referrer"
                             />
-                            {tileTheme ? <span className="v2-theme-tag">{tileTheme}</span> : null}
+                            {tileTheme ? <span className="c-theme-tag">{tileTheme}</span> : null}
                             {multi ? (
-                              <span className={`v2-picker__check${isSelected ? ' is-on' : ''}`} aria-hidden="true">
+                              <span className={`c-picker__check${isSelected ? ' is-on' : ''}`} aria-hidden="true">
                                 {isSelected ? selected.indexOf(asset.assetId) + 1 : ''}
                               </span>
                             ) : null}
-                            {added ? <span className="v2-picker__added">{translateCopy('imagepicker.added')}</span> : null}
+                            {added ? <span className="c-picker__added">{translateCopy('imagepicker.added')}</span> : null}
                           </span>
-                          <span className="v2-picker__name">{asset.label}</span>
-                          <span className="v2-picker__meta">{meta}</span>
+                          <span className="c-picker__name">{asset.label}</span>
+                          <span className="c-picker__meta">{meta}</span>
                         </button>
                       </TooltipTrigger>
                       <TooltipContent side="bottom" sideOffset={4}>
-                        <span className="v2-picker__tip">
+                        <span className="c-picker__tip">
                           <b>{asset.label}</b>
                           <code>{asset.path}</code>
                           {tileTheme ? <span>{translateCopy('imagepicker.theme', { theme: tileTheme })}</span> : null}
@@ -393,7 +393,7 @@ function ImageLibraryPickerContent({
                 }}
               />
               {groups.length > groupLimit ? (
-                <div className="v2-picker__more">
+                <div className="c-picker__more">
                   <Button type="button" variant="outline" size="sm" onClick={() => setGroupLimit((limit) => limit + GROUP_PAGE)}>
                     {translateCopy('imagegroups.showMoreGroups', {
                       count: Math.min(GROUP_PAGE, groups.length - groupLimit),
@@ -405,8 +405,8 @@ function ImageLibraryPickerContent({
             </>
           )}
         </div>
-        <div className="v2-picker__foot">
-          <span className="v2-picker__selection">
+        <div className="c-picker__foot">
+          <span className="c-picker__selection">
             {multi
               ? count === 0
                 ? translateCopy('imagepicker.selectImagesToAdd')
@@ -417,7 +417,7 @@ function ImageLibraryPickerContent({
                 ? translateCopy('imagepicker.selectAnImage')
                 : translateCopy('imagepicker.oneImageSelected')}
             {count > 0 ? (
-              <button type="button" className="v2-picker__link" onClick={() => setSelected([])}>
+              <button type="button" className="c-picker__link" onClick={() => setSelected([])}>
                 {translateCopy('imagepicker.clear')}
               </button>
             ) : null}

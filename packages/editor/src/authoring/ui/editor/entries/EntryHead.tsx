@@ -108,10 +108,10 @@ export function EntryHead({
     : copied === 'failed' ? t('head.copyFailed') : t('head.entryIdTip', { value1: entryId });
 
   return (
-    <header className="v2-head">
-      <span className="v2-head__icon"><TypeIcon type={type} /></span>
-      <div className="v2-head__text">
-        <div className="v2-head__title">
+    <header className="c-head">
+      <span className="c-head__icon"><TypeIcon type={type} /></span>
+      <div className="c-head__text">
+        <div className="c-head__title">
           <Tip side="bottom" align="start" content={title} pointerOrKeyboard>
             <h3 id="entry-editor-title" tabIndex={-1}>{title}</h3>
           </Tip>
@@ -123,15 +123,15 @@ export function EntryHead({
             <Badge variant="outline">{t('head.number', { value1: String(listNumber) })}</Badge>
           )}
         </div>
-        <div className="v2-head__meta">
+        <div className="c-head__meta">
           {replacement ? (
             <>
               <Tip content={t('head.sourceTip', { value1: replacement.sourceLabel, value2: replacement.sourceId })}>
-                <span className="v2-chip" tabIndex={0}><span>{replacement.sourceLabel}</span></span>
+                <span className="c-chip" tabIndex={0}><span>{replacement.sourceLabel}</span></span>
               </Tip>
               <NativeSelect
                 size="sm"
-                className="v2-version"
+                className="c-version"
                 aria-label={t('head.originalVersion')}
                 value={replacement.version ?? ''}
                 disabled={replacement.versionDisabled}
@@ -142,14 +142,14 @@ export function EntryHead({
                 ))}
               </NativeSelect>
               <Tip content={replacement.targetId}>
-                <span className="v2-chip" tabIndex={0}><code>{replacement.targetId}</code></span>
+                <span className="c-chip" tabIndex={0}><code>{replacement.targetId}</code></span>
               </Tip>
             </>
           ) : null}
           <Tip content={idTip}>
             <button
               type="button"
-              className="v2-chip v2-chip--button"
+              className="c-chip c-chip--button"
               aria-label={t('head.copyEntryId')}
               onClick={() => void copyId()}
               onPointerLeave={() => setCopied(null)}
@@ -161,14 +161,14 @@ export function EntryHead({
           </Tip>
         </div>
       </div>
-      <div className="v2-head__actions">
+      <div className="c-head__actions">
         {feedback}
         <Tip content={t('head.previousTip')}>
           <Button
             type="button"
             variant="outline"
             size="icon"
-            className="v2-head__step"
+            className="c-head__step"
             aria-label={t('head.previous')}
             disabled={!onPrevious}
             onClick={onPrevious}
@@ -181,7 +181,7 @@ export function EntryHead({
             type="button"
             variant="outline"
             size="icon"
-            className="v2-head__step"
+            className="c-head__step"
             aria-label={t('head.next')}
             disabled={!onNext}
             onClick={onNext}
@@ -201,7 +201,7 @@ export function EntryHead({
               <Ellipsis aria-hidden="true" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="v2-menu">
+          <DropdownMenuContent align="end" className="c-ed-menu">
             {conversion ? (
               <DropdownMenuItem disabled={conversion.disabled} onSelect={conversion.onSelect}>
                 {conversion.label}
@@ -212,8 +212,8 @@ export function EntryHead({
               <Copy aria-hidden="true" />
               {t('head.copyEntryId')}
             </DropdownMenuItem>
-            <div role="separator" className="v2-menu__separator" />
-            <DropdownMenuItem className="v2-menu__danger" disabled={deleteDisabled} onSelect={onDelete}>
+            <div role="separator" className="c-ed-menu__separator" />
+            <DropdownMenuItem className="c-ed-menu__danger" disabled={deleteDisabled} onSelect={onDelete}>
               <Trash2 aria-hidden="true" />
               {t('head.delete')}
             </DropdownMenuItem>

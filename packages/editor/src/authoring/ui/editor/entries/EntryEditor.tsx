@@ -182,7 +182,7 @@ const ResourceEntryEditor = memo(function ResourceEntryEditor({
   }
 
   return (
-    <article className="v2-editor c-panel" aria-labelledby="entry-editor-title">
+    <article className="c-editor c-panel" aria-labelledby="entry-editor-title">
       <EntryHead
         entryId={initial.entryId}
         type={entry.type}
@@ -425,7 +425,7 @@ const InlineEntryEditor = memo(function InlineEntryEditor({
 
   return (
     <article
-      className="v2-editor c-panel"
+      className="c-editor c-panel"
       aria-labelledby="entry-editor-title"
       onBlurCapture={touchField}
     >
@@ -448,7 +448,7 @@ const InlineEntryEditor = memo(function InlineEntryEditor({
           feedback={<FeedbackHint label={translateCopy("entryeditor.entrySave")} message={presentDraftSaveMessage(controller.snapshot.message, locale)} />}
         />
       ) : (
-        <div className="v2-sec__head">
+        <div className="c-sec__head">
           <h3 id="entry-editor-title">{translateCopy("entryeditor.characterContent")}</h3>
           <FeedbackHint label={translateCopy("entryeditor.characterContentSave")} message={presentDraftSaveMessage(controller.snapshot.message, locale)} />
         </div>
@@ -532,13 +532,13 @@ const InlineEntryEditor = memo(function InlineEntryEditor({
       />
 
       {variant === 'full' ? (
-        <section className="v2-sec v2-sec--advanced">
-          <details className="v2-advanced c-entries-json" onToggle={(event) => setJsonOpen(event.currentTarget.open)}>
-            <summary className="v2-disclosure" data-state={jsonOpen ? 'open' : 'closed'}>
+        <section className="c-sec c-sec--advanced">
+          <details className="c-advanced c-entries-json" onToggle={(event) => setJsonOpen(event.currentTarget.open)}>
+            <summary className="c-ed-disclosure" data-state={jsonOpen ? 'open' : 'closed'}>
               <ChevronRight aria-hidden="true" />
               <b>{translateCopy("entryeditor.viewEntryDataReadOnly")}</b>
             </summary>
-            <div className="v2-advanced__body">
+            <div className="c-advanced__body">
               {jsonOpen ? <pre className="c-mono">{entryJson}</pre> : null}
             </div>
           </details>
