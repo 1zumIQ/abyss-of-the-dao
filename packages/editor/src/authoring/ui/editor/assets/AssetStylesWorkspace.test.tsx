@@ -39,6 +39,7 @@ const api = vi.hoisted(() => ({
   reorderStyles: vi.fn(),
   uploadAndAttachImage: vi.fn(),
   getAssets: vi.fn(),
+  getStyle: vi.fn(),
 }));
 
 vi.mock('../../api/assets', async (importOriginal) => ({
@@ -49,6 +50,7 @@ vi.mock('../../api/assets', async (importOriginal) => ({
   getStyleList: api.getStyleList,
   reorderStyles: api.reorderStyles,
   getAssets: api.getAssets,
+  getStyle: api.getStyle,
 }));
 vi.mock('../../api/image-upload', () => ({
   uploadAndAttachImage: api.uploadAndAttachImage,
@@ -122,6 +124,18 @@ const libraryAssets = {
 
 const clock = installEffectTestClock();
 
+// Tooltips and checkboxes measure themselves; jsdom has no ResizeObserver.
+beforeEach(() => {
+  vi.stubGlobal('ResizeObserver', class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  });
+});
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
 function renderWorkspace(
   props: Partial<Parameters<typeof AssetStylesWorkspace>[0]> = {},
   extra: ReactNode = null,
@@ -138,75 +152,105 @@ function renderWorkspace(
   );
 }
 
-// AssetGallery activates virtualization in a microtask; jsdom stays on the initial static grid without layout.
-async function flushGallery() {
-  await act(async () => { await Promise.resolve(); });
+/** The library tile whose preview carries this label. */
+function tile(label: string): HTMLElement {
+  return screen.getByRole('button', { name: label });
 }
 
-/** The library card whose preview carries this label. */
-function assetCard(label: string): HTMLElement {
-  const card = screen.getAllByRole('article').find((article) => (
-    within(article).queryByRole('img', { name: label }) !== null
-  ));
-  if (!card) throw new TypeError(`Expected an asset card for ${label}`);
-  return card;
+function inspector(): HTMLElement {
+  return screen.getByRole('complementary', { name: t('imagelibrary.imageDetails') });
 }
 
-function uploadPanel() {
-  return screen.getByRole('region', { name: t('assetstylesworkspace.uploadImage') });
+function openTile(label: string) {
+  fireEvent.click(tile(label));
+  return inspector();
 }
 
-function uploadButton() {
-  return within(uploadPanel()).getByRole('button', { name: t('assetstylesworkspace.uploadImage') });
+function upload(files: readonly File[]) {
+  fireEvent.change(screen.getByTestId('asset-upload-input'), { target: { files } });
 }
 
-function nameField() {
-  return screen.getByRole('textbox', { name: t('assetstylesworkspace.imageName') });
+/** Alerts inside the workspace, apart from the save status beside it. */
+function workspaceAlert(): HTMLElement {
+  return within(screen.getByRole('region', { name: t('assetstylesworkspace.imagesAndStyles') })).getByRole('alert');
 }
 
-function pathField() {
-  return screen.getByRole('textbox', { name: t('assetstylesworkspace.filePath') });
+function imageFile(name: string) {
+  return new File(['image'], name, { type: 'image/webp' });
 }
 
-function dropImage() {
-  fireEvent.drop(screen.getByRole('button', { name: t('assetstylesworkspace.selectDropOrPasteAnImage') }), {
-    dataTransfer: { files: [new File(['image'], 'cover.webp', { type: 'image/webp' })] },
-  });
+/** The CSS files in rail order. */
+function styleOrder(): string[] {
+  const rail = screen.getByRole('navigation', { name: t('assetstylesworkspace.cssFiles') });
+  return within(rail).getAllByRole('listitem').map((item) => item.querySelector('.v2-node__label')?.textContent ?? '');
 }
 
-function moveButton(direction: 'up' | 'down', path: string) {
-  return screen.getByRole('button', {
-    name: t(direction === 'up' ? 'assetstylesworkspace.moveUp' : 'assetstylesworkspace.moveDown', { value1: path }),
-  });
+function styleNode(path: string): HTMLElement {
+  const rail = screen.getByRole('navigation', { name: t('assetstylesworkspace.cssFiles') });
+  const node = within(rail).getAllByRole('button').find((button) => button.querySelector('.v2-node__label')?.textContent === path);
+  if (!node) throw new TypeError(`Expected a CSS file ${path}`);
+  return node;
 }
 
-describe('AssetStylesWorkspace asset library', () => {
-  it('shows a preview for every image in the library', async () => {
+function moveStyle(path: string, key: 'ArrowUp' | 'ArrowDown') {
+  fireEvent.keyDown(styleNode(path), { key, altKey: true });
+}
+
+function showCss() {
+  fireEvent.click(screen.getByRole('button', { name: new RegExp(`^${t('assetstylesworkspace.cssStyles')}`) }));
+}
+
+describe('AssetStylesWorkspace image library', () => {
+  it('shows a preview for every image in the library', () => {
     renderWorkspace({ assets: libraryAssets });
-    await flushGallery();
 
     for (const asset of libraryAssets.assets) {
       expect(screen.getByRole('img', { name: asset.label })).toBeInTheDocument();
     }
   });
 
-  it('offers path and delete actions on ordinary images but not on the cover', async () => {
+  it('offers path, replace and delete actions on ordinary images but not on the cover', () => {
     renderWorkspace({ assets: libraryAssets });
-    await flushGallery();
 
-    const portrait = assetCard('角色主肖像');
+    const portrait = openTile('角色主肖像');
+    expect(within(portrait).getByRole('heading', { name: '角色主肖像' })).toBeInTheDocument();
     expect(within(portrait).getByRole('button', { name: t('assetcardcontent.changePath') })).toBeEnabled();
+    expect(within(portrait).getByRole('button', { name: t('imagelibrary.replaceFile') })).toBeEnabled();
     expect(within(portrait).getByRole('button', { name: t('assetcardcontent.delete') })).toBeEnabled();
-    const cover = assetCard('封面');
+    const cover = openTile('封面');
     expect(within(cover).queryByRole('button')).not.toBeInTheDocument();
+    expect(cover).toHaveTextContent(t('assetcardcontent.manageTheCoverInBasicInformation'));
+  });
+
+  it('narrows the images to a search', () => {
+    renderWorkspace({ assets: libraryAssets });
+
+    fireEvent.change(screen.getByRole('searchbox', { name: t('imagelibrary.searchLabel') }), { target: { value: 'scene' } });
+    expect(screen.getByRole('img', { name: '场景底图' })).toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: '角色主肖像' })).not.toBeInTheDocument();
+    expect(screen.getByText(t('imagelibrary.oneImage'))).toBeInTheDocument();
+
+    fireEvent.change(screen.getByRole('searchbox', { name: t('imagelibrary.searchLabel') }), { target: { value: 'nothing' } });
+    expect(screen.getByText(t('imagelibrary.noImagesMatch'))).toBeInTheDocument();
+  });
+
+  it('folds a folder group and unfolds it again', async () => {
+    renderWorkspace({ assets: libraryAssets });
+
+    fireEvent.click(screen.getByRole('button', { name: t('imagegroups.collapse', { folder: 'assets' }) }));
+    // The tiles play out before the group drops them.
+    expect(screen.getByRole('img', { name: '角色主肖像' })).toBeInTheDocument();
+    await clock.advance(200);
+    expect(screen.queryByRole('img', { name: '角色主肖像' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: t('imagegroups.expand', { folder: 'assets' }) }));
+    expect(screen.getByRole('img', { name: '角色主肖像' })).toBeInTheDocument();
   });
 
   it('shows a rename failure inside the open dialog and keeps it retryable', async () => {
     api.renameAsset.mockReset().mockRejectedValue(new Error('Offline'));
     renderWorkspace({ assets: libraryAssets });
-    await flushGallery();
 
-    fireEvent.click(within(assetCard('角色主肖像')).getByRole('button', { name: t('assetcardcontent.changePath') }));
+    fireEvent.click(within(openTile('角色主肖像')).getByRole('button', { name: t('assetcardcontent.changePath') }));
     const dialog = screen.getByRole('dialog');
     fireEvent.change(within(dialog).getByRole('textbox', { name: t('assetstylesworkspace.newFilePath') }), {
       target: { value: 'assets/renamed.webp' },
@@ -220,9 +264,8 @@ describe('AssetStylesWorkspace asset library', () => {
   it('shows a delete failure inside the open dialog and keeps it retryable', async () => {
     api.deleteAsset.mockReset().mockRejectedValue(new Error('Offline'));
     renderWorkspace({ assets: libraryAssets });
-    await flushGallery();
 
-    fireEvent.click(within(assetCard('角色主肖像')).getByRole('button', { name: t('assetcardcontent.delete') }));
+    fireEvent.click(within(openTile('角色主肖像')).getByRole('button', { name: t('assetcardcontent.delete') }));
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument();
     fireEvent.click(within(dialog).getByRole('button', { name: t('assetcardcontent.delete') }));
@@ -231,12 +274,36 @@ describe('AssetStylesWorkspace asset library', () => {
     expect(within(dialog).getByRole('button', { name: t('assetcardcontent.delete') })).toBeEnabled();
   });
 
+  it('deletes the selected images one at a time after one confirmation', async () => {
+    api.deleteAsset.mockReset().mockImplementation(async (input: Readonly<{ expectedRevision: number }>) => (
+      { revision: input.expectedRevision + 1, changed: true }
+    ));
+    api.getAssets.mockReset().mockResolvedValue({ draftId, revision: 3, assets: [libraryAssets.assets[2]] });
+    renderWorkspace({ assets: libraryAssets });
+
+    fireEvent.click(screen.getByRole('button', { name: t('imagelibrary.selectImages') }));
+    fireEvent.click(screen.getByRole('checkbox', { name: t('imagelibrary.selectImage', { name: '角色主肖像' }) }));
+    fireEvent.click(screen.getByRole('checkbox', { name: t('imagelibrary.selectImage', { name: '场景底图' }) }));
+    expect(screen.getByText(t('imagelibrary.selected', { count: 2 }))).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: t('imagelibrary.deleteSelected') }));
+    const dialog = screen.getByRole('dialog', { name: t('assetstylesworkspace.deleteImages', { count: 2 }) });
+    await act(async () => {
+      fireEvent.click(within(dialog).getByRole('button', { name: t('assetcardcontent.delete') }));
+    });
+
+    await waitFor(() => expect(api.deleteAsset).toHaveBeenCalledTimes(2));
+    expect(api.deleteAsset.mock.calls.map(([input]) => input.assetId)).toEqual([
+      libraryAssets.assets[0].assetId,
+      libraryAssets.assets[1].assetId,
+    ]);
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
   it('clears a rename failure once the dialog is cancelled', async () => {
     api.renameAsset.mockReset().mockRejectedValue(new Error('Offline'));
     renderWorkspace({ assets: libraryAssets });
-    await flushGallery();
 
-    fireEvent.click(within(assetCard('角色主肖像')).getByRole('button', { name: t('assetcardcontent.changePath') }));
+    fireEvent.click(within(openTile('角色主肖像')).getByRole('button', { name: t('assetcardcontent.changePath') }));
     const renameDialog = screen.getByRole('dialog');
     fireEvent.change(within(renameDialog).getByRole('textbox', { name: t('assetstylesworkspace.newFilePath') }), {
       target: { value: 'assets/renamed.webp' },
@@ -246,25 +313,24 @@ describe('AssetStylesWorkspace asset library', () => {
     fireEvent.click(within(renameDialog).getByRole('button', { name: authoringText('promptdialogcontent.cancel') }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
 
-    fireEvent.click(within(assetCard('角色主肖像')).getByRole('button', { name: t('assetcardcontent.delete') }));
+    fireEvent.click(within(inspector()).getByRole('button', { name: t('assetcardcontent.delete') }));
     expect(within(screen.getByRole('dialog')).queryByRole('alert')).not.toBeInTheDocument();
   });
 
-  it('focuses a deep-linked asset beyond the initial gallery window', async () => {
+  it('focuses a deep-linked image beyond the first images of its folder', async () => {
     const manyAssets = {
       draftId,
       revision: 1,
-      assets: Array.from({ length: 15 }, (_, index) => assetDescriptor({
+      assets: Array.from({ length: 30 }, (_, index) => assetDescriptor({
         assetId: `asset_019f7920-0000-7000-8000-0000000000${(index + 16).toString(16).padStart(2, '0')}`,
         label: `图片 ${index + 1}`,
-        path: `assets/image-${index + 1}.webp`,
+        path: `assets/image-${String(index + 1).padStart(2, '0')}.webp`,
       })),
     } satisfies WorkshopAuthoringAssetsReadModelV1;
-    renderWorkspace({ assets: manyAssets, selectedAssetId: 'asset_019f7920-0000-7000-8000-00000000001e' });
-    await flushGallery();
+    renderWorkspace({ assets: manyAssets, selectedAssetId: manyAssets.assets[29].assetId });
 
-    const target = assetCard('图片 15');
-    await waitFor(() => expect(target).toHaveFocus());
+    await waitFor(() => expect(tile('图片 30')).toHaveFocus());
+    expect(within(inspector()).getByRole('heading', { name: '图片 30' })).toBeInTheDocument();
   });
 });
 
@@ -272,30 +338,44 @@ describe('AssetStylesWorkspace style ordering', () => {
   beforeEach(() => {
     api.deleteStyle.mockReset();
     api.getStyleList.mockReset();
+    api.getStyle.mockReset().mockImplementation(async (_draftId: string, path: string) => (
+      { draftId, revision: 1, path, content: '', byteLength: 0 }
+    ));
     api.reorderStyles.mockReset();
     api.reorderStyles.mockImplementation(async (input: Readonly<{
       expectedRevision: number;
     }>) => ({ revision: input.expectedRevision + 1, changed: true }));
   });
 
+  it('opens the CSS tab on its first file', async () => {
+    renderWorkspace();
+    await act(async () => { showCss(); });
+
+    expect(api.getStyle).toHaveBeenCalledWith(draftId, 'assets/a.css');
+    expect(await screen.findByRole('textbox', { name: t('styleeditor.cssSource', { value1: 'assets/a.css' }) }))
+      .toBeInTheDocument();
+    expect(styleNode('assets/a.css')).toHaveAttribute('aria-current', 'true');
+  });
+
   it('exposes a reorder failure and restores the saved order', async () => {
     api.reorderStyles.mockRejectedValue(new Error('Offline'));
-    renderWorkspace();
-    fireEvent.click(moveButton('down', 'assets/a.css'));
+    renderWorkspace({ assetFocusPointer: '/ordering/styleOrder' });
+    moveStyle('assets/a.css', 'ArrowDown');
+    expect(styleOrder()).toEqual(['assets/b.css', 'assets/a.css', 'assets/c.css']);
     await clock.advance(WORKSHOP_AUTOSAVE_DEBOUNCE_MS);
     fireEvent.click(await screen.findByRole('button', { name: ui('viewFeedback', workspaceErrorLabel) }));
 
     expect(screen.getByRole('dialog', { name: ui('feedbackDetails', workspaceErrorLabel) }))
       .toHaveTextContent(t('assetstylesworkspace.cssOrderCouldNotBeSavedTheLastSaved'));
-    expect(moveButton('up', 'assets/a.css')).toBeDisabled();
+    expect(styleOrder()).toEqual(['assets/a.css', 'assets/b.css', 'assets/c.css']);
   });
 
   it('saves only the final CSS order ten seconds after the latest move', async () => {
-    renderWorkspace();
+    renderWorkspace({ assetFocusPointer: '/ordering/styleOrder' });
 
-    fireEvent.click(moveButton('down', 'assets/a.css'));
+    moveStyle('assets/a.css', 'ArrowDown');
     await clock.advance(5_000);
-    fireEvent.click(moveButton('down', 'assets/a.css'));
+    moveStyle('assets/a.css', 'ArrowDown');
     await clock.advance(WORKSHOP_AUTOSAVE_DEBOUNCE_MS - 1);
     expect(api.reorderStyles).not.toHaveBeenCalled();
 
@@ -322,7 +402,7 @@ describe('AssetStylesWorkspace style ordering', () => {
       renderWorkspace({
         selectedStyle: { draftId, revision: 1, path: 'assets/a.css', content: '.a {}', byteLength: 5 },
       });
-      fireEvent.click(moveButton('down', 'assets/a.css'));
+      moveStyle('assets/a.css', 'ArrowDown');
       fireEvent.click(screen.getByRole('button', { name: t('styleeditor.deleteStyle') }));
       await act(async () => {
         fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: t('assetcardcontent.delete') }));
@@ -343,10 +423,7 @@ describe('AssetStylesWorkspace style ordering', () => {
     it('removes the deleted style from the ordered list', async () => {
       await moveThenDeleteSelectedStyle();
 
-      expect(screen.queryByRole('button', { name: t('assetstylesworkspace.moveDown', { value1: 'assets/a.css' }) }))
-        .not.toBeInTheDocument();
-      expect(moveButton('up', 'assets/b.css')).toBeDisabled();
-      expect(moveButton('down', 'assets/c.css')).toBeDisabled();
+      expect(styleOrder()).toEqual(['assets/b.css', 'assets/c.css']);
     });
   });
 });
@@ -397,51 +474,43 @@ describe('AssetStylesWorkspace upload feedback', () => {
 
   async function startUpload() {
     renderWorkspace();
-    fireEvent.change(nameField(), { target: { value: '封面' } });
-    dropImage();
-    const upload = uploadButton();
-    fireEvent.click(upload);
+    upload([imageFile('portrait.webp')]);
     await waitFor(() => expect(reportProgress).toBeDefined());
-    return upload;
+    return screen.getByRole('button', { name: t('assetstylesworkspace.uploadImage') });
   }
 
-  it('marks the upload button busy and reports progress on it', async () => {
-    const upload = await startUpload();
+  it('disables Upload and reports progress while an image uploads', async () => {
+    const button = await startUpload();
 
-    expect(upload).toBeDisabled();
-    expect(upload).toHaveAttribute('aria-busy', 'true');
+    expect(button).toBeDisabled();
     act(() => reportProgress?.(42));
-    expect(within(upload).getByRole('status')).toHaveTextContent('42%');
+    expect(screen.getByRole('status')).toHaveTextContent(t('assetstylesworkspace.uploadProgress', { value1: '42' }));
     act(() => reportProgress?.(100));
-    expect(within(upload).getByRole('status')).toHaveTextContent(t('assetstylesworkspace.processingImage'));
+    expect(screen.getByRole('status')).toHaveTextContent(t('assetstylesworkspace.processingImage'));
   });
 
-  it('confirms a finished upload and keeps the spent selection from being re-sent', async () => {
-    const upload = await startUpload();
+  it('confirms a finished upload', async () => {
+    const button = await startUpload();
     await act(async () => { resolveUpload({ attached: { revision: 2 } }); });
 
-    expect(upload).toHaveAttribute('aria-busy', 'false');
-    expect(within(upload).queryByRole('status')).not.toBeInTheDocument();
-    expect(within(uploadPanel()).getByText(t('assetstylesworkspace.imageUploaded'))).toBeInTheDocument();
-    expect(upload).toBeDisabled();
+    expect(screen.getByRole('status')).toHaveTextContent(t('assetstylesworkspace.imageUploaded'));
+    expect(button).toBeEnabled();
   });
 
-  it('reports a failed upload and lets it be sent again', async () => {
-    const upload = await startUpload();
+  it('reports a failed upload and lets another be sent', async () => {
+    const button = await startUpload();
     await act(async () => { rejectUpload(new Error('Offline')); });
 
-    expect(upload).toHaveAttribute('aria-busy', 'false');
-    expect(within(upload).queryByRole('status')).not.toBeInTheDocument();
-    expect(within(uploadPanel()).getByRole('alert')).toBeInTheDocument();
-    expect(upload).toBeEnabled();
+    expect(workspaceAlert()).toBeInTheDocument();
+    expect(button).toBeEnabled();
   });
 });
 
-describe('AssetStylesWorkspace upload path handling', () => {
+describe('AssetStylesWorkspace upload paths', () => {
   const existingAsset = {
     assetId: '019f7920-0000-7000-8000-0000000000a1',
     label: '既有图片',
-    path: 'assets/image.webp',
+    path: 'assets/characters/su/image.webp',
     source: 'draft_private',
     mimeType: 'image/webp',
     width: 8,
@@ -462,57 +531,50 @@ describe('AssetStylesWorkspace upload path handling', () => {
 
   beforeEach(() => {
     api.uploadAndAttachImage.mockReset();
-    api.getAssets.mockReset();
+    api.getAssets.mockReset().mockResolvedValue(occupiedAssets);
   });
 
-  it('suggests the next free path for a new image', async () => {
-    renderWorkspace({ assets: occupiedAssets });
-    await flushGallery();
-    fireEvent.change(nameField(), { target: { value: '第二张' } });
-
-    expect(pathField()).toHaveValue('assets/image-2.webp');
-  });
-
-  it('refuses to upload a path that is already taken', async () => {
-    renderWorkspace({ assets: occupiedAssets });
-    await flushGallery();
-    fireEvent.change(nameField(), { target: { value: '第二张' } });
-    fireEvent.change(pathField(), { target: { value: 'assets/image.webp' } });
-    dropImage();
-
-    expect(pathField()).toBeInvalid();
-    expect(pathField()).toHaveAccessibleDescription(authoringText('failure.assetPathConflict'));
-    expect(uploadButton()).toBeDisabled();
-  });
-
-  it('advances the create path after a successful upload', async () => {
+  it('names a new image after its file and saves it in the open folder under a free path', async () => {
     api.uploadAndAttachImage.mockResolvedValue({ attached: { revision: 2 } });
-    api.getAssets.mockResolvedValue({
-      draftId,
-      revision: 2,
-      assets: [{
-        ...existingAsset,
-        assetId: '019f7920-0000-7000-8000-0000000000b2',
-        label: '新图片',
-        previewTarget: {
-          kind: 'draft_asset',
-          draftId,
-          assetId: '019f7920-0000-7000-8000-0000000000b2',
-          contentVersion: 'b'.repeat(64),
-        },
-      }],
-    });
-    renderWorkspace();
-    await flushGallery();
-    fireEvent.change(nameField(), { target: { value: '新图片' } });
-    dropImage();
-    fireEvent.click(uploadButton());
+    renderWorkspace({ assets: occupiedAssets });
+    fireEvent.click(screen.getByRole('button', { name: /^characters/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^su/ }));
 
-    await within(uploadPanel()).findByText(t('assetstylesworkspace.imageUploaded'));
-    expect(api.uploadAndAttachImage).toHaveBeenCalledWith(expect.objectContaining({
-      operation: { kind: 'create', label: '新图片', path: 'assets/image.webp' },
-    }));
-    await waitFor(() => expect(pathField()).toHaveValue('assets/image-2.webp'));
+    upload([imageFile('Image.PNG')]);
+
+    await waitFor(() => expect(api.uploadAndAttachImage).toHaveBeenCalledWith(expect.objectContaining({
+      operation: { kind: 'create', label: 'Image', path: 'assets/characters/su/image-2.webp' },
+    })));
+  });
+
+  it('uploads several images one after another', async () => {
+    let revision = 1;
+    api.getAssets.mockImplementation(async () => ({ ...occupiedAssets, revision }));
+    api.uploadAndAttachImage.mockImplementation(async (input: Readonly<{ expectedRevision: number }>) => {
+      revision = input.expectedRevision + 1;
+      return { attached: { revision } };
+    });
+    renderWorkspace({ assets: occupiedAssets });
+
+    upload([imageFile('first.webp'), imageFile('second.webp')]);
+
+    await waitFor(() => expect(api.uploadAndAttachImage).toHaveBeenCalledTimes(2));
+    expect(api.uploadAndAttachImage.mock.calls.map(([input]) => input.operation)).toEqual([
+      { kind: 'create', label: 'first', path: 'assets/first.webp' },
+      { kind: 'create', label: 'second', path: 'assets/second.webp' },
+    ]);
+    expect(await screen.findByRole('status')).toHaveTextContent(t('assetstylesworkspace.imagesUploaded'));
+  });
+
+  it('replaces the current image with a new file', async () => {
+    api.uploadAndAttachImage.mockResolvedValue({ attached: { revision: 2 } });
+    renderWorkspace({ assets: occupiedAssets });
+
+    fireEvent.change(screen.getByTestId('asset-replace-input'), { target: { files: [imageFile('new.webp')] } });
+
+    await waitFor(() => expect(api.uploadAndAttachImage).toHaveBeenCalledWith(expect.objectContaining({
+      operation: { kind: 'replace', assetId: existingAsset.assetId },
+    })));
   });
 
   describe('when attaching the upload fails', () => {
@@ -526,12 +588,9 @@ describe('AssetStylesWorkspace upload path handling', () => {
 
     async function failAttach() {
       renderWorkspace({ assets: occupiedAssets }, <AutosaveStatus />);
-      await flushGallery();
-      fireEvent.change(nameField(), { target: { value: '第二张' } });
-      dropImage();
-      fireEvent.click(uploadButton());
+      upload([imageFile('second.webp')]);
       await waitFor(() => {
-        expect(within(uploadPanel()).getByRole('alert')).toHaveTextContent(authoringText('failure.assetPathConflict'));
+        expect(workspaceAlert()).toHaveTextContent(authoringText('failure.assetPathConflict'));
       });
     }
 
@@ -542,7 +601,7 @@ describe('AssetStylesWorkspace upload path handling', () => {
       await waitFor(() => {
         expect(screen.getByRole('button', { name: t('stateCopy.saveFailedClickToRetry') })).toBeInTheDocument();
       });
-      expect(within(uploadPanel()).getByRole('alert')).toHaveTextContent(authoringText('failure.assetPathConflict'));
+      expect(workspaceAlert()).toHaveTextContent(authoringText('failure.assetPathConflict'));
       expect(api.uploadAndAttachImage).toHaveBeenCalledTimes(1);
     });
 

@@ -114,7 +114,7 @@ function presentImageValidationFailure(code: WorkshopAuthoringValidationErrorCod
   return translate(messages, locale, keyByCode[code], params);
 }
 
-export function assetPathConflictMessage(locale: Locale = DEFAULT_LOCALE): string {
+function assetPathConflictMessage(locale: Locale = DEFAULT_LOCALE): string {
   return translate(messages, locale, 'failure.assetPathConflict');
 }
 

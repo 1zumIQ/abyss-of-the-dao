@@ -119,7 +119,6 @@
     "@dnd-kit/sortable": "catalog:",
     "@dnd-kit/utilities": "catalog:",
     "@radix-ui/react-dropdown-menu": "catalog:",
-    "@tanstack/react-virtual": "catalog:",
     "drizzle-orm": "catalog:",
     "effect": "catalog:",
     "lucide-react": "catalog:",
