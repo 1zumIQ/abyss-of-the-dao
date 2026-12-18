@@ -1708,7 +1708,7 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
       .toEqual([t('entryworkspace.worldbook'), t('entryworkspace.character')]);
     openResourceImport(composer);
 
-    expect(screen.getByRole('textbox', { name: t('tavernjsonimportsession.pasteTavernJson') })).toBeInTheDocument();
+    expect(screen.getByText(t('tavernimport.stepSource'))).toBeInTheDocument();
   });
 
   it('creates a script only from an uploaded file, attached by the import after its upload', async () => {
