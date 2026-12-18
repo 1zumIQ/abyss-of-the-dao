@@ -84,6 +84,12 @@ vi.mock('../../api/entries', () => api);
 vi.mock('../../api/relations', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../api/relations')>(),
   getRelationsSection: api.getRelationsSection,
+  // A replacement looks up its owner's versions; no test here needs them.
+  searchRegistryTargets: vi.fn(async () => []),
+}));
+vi.mock('../../api/replacements', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../api/replacements')>(),
+  getReplacementOriginal: vi.fn(() => new Promise(() => {})),
 }));
 vi.mock('../../api/assets', async (importOriginal) => ({
   ...await importOriginal<typeof import('../../api/assets')>(),
@@ -618,6 +624,25 @@ describe('EntryWorkspace bulk deletion', () => {
     expect(bulkSelection()).toBeDisabled();
     await waitFor(() => expect(screen.getByRole('complementary')).toHaveFocus());
     expect(newEntryName()).toBeEnabled();
+  });
+});
+
+describe('EntryWorkspace replacements', () => {
+  it('keeps the list rendered while a replacement is selected', async () => {
+    const replacementId = 'entry_019f7920-0000-7000-8000-0000000000aa';
+    const target = { packageId: 'daoyuan.core', entryId: 'daoyuan.character.baixue' } as const;
+    // A replacement's section value wraps its entry with the owner version; the
+    // list's issue count must not read it as an addition.
+    renderWorkspace({
+      initialList: entryList(1, [...initialEntries, { entryId: replacementId, type: 'character', operation: 'replace', target }]),
+      initialEntry: {
+        draftId, revision: 1, contentVersion: 4, entryId: replacementId,
+        entry: { type: 'character', operation: 'replace', target, patch: [] },
+      } as WorkshopAuthoringEntryReadModel,
+    });
+
+    expect(await screen.findByRole('heading', { name: t('replacemententry.title', { value1: target.entryId }) })).toBeVisible();
+    expect(screen.getByText(target.entryId, { selector: '.c-entries-item__label' }).closest('li')).toHaveClass('is-selected');
   });
 });
 

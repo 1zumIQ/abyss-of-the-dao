@@ -13,8 +13,7 @@ import type { WorkshopAuthoringEntryList } from '@daoyuan/editor/authoring/domai
 import { AccessibleSortableItem, AccessibleSortableList } from '@daoyuan/editor/ui/components/sortable-list';
 import { useDraftSectionSnapshot } from '../../state';
 import { localEntryIssues } from '@daoyuan/editor/ui/local-validation';
-import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
-import { isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
+import type { WorkshopDraftAddedEntry } from '@daoyuan/domain/entry-content';
 import { entryTypeLabel } from './kinds';
 import {
   isWorkshopEntryResourceReference,
@@ -167,11 +166,13 @@ export function EntryOrderGroup({
 
 function SelectedEntryIssueCount({ entryId, issueCount }: Readonly<{ entryId: string; issueCount: number }>) {
   const { locale } = useLocale();
-  const entry = useDraftSectionSnapshot<WorkshopDraftEntry | WorkshopEntryResourceReference>(`entry:${entryId}`)?.value;
+  // Only an addition's section holds the entry itself; a replacement's holds
+  // its patch and owner version, and its edited form is checked by its editor.
+  const entry = useDraftSectionSnapshot<WorkshopDraftAddedEntry | WorkshopEntryResourceReference>(`entry:${entryId}`)?.value;
   // A Regex/script reference has no inline body to check; its content is
-  // validated on upload. A replacement's edited form is checked by its editor.
+  // validated on upload.
   const localIssueCount = useMemo(() => (
-    entry && !isWorkshopEntryResourceReference(entry) && !isWorkshopReplacementEntry(entry)
+    entry && !isWorkshopEntryResourceReference(entry)
       ? localEntryIssues(entry, locale).length
       : 0
   ), [entry, locale]);
@@ -193,7 +194,7 @@ function EntrySummary({ entry, issueCount, selected }: Readonly<{
     <>
       <span className="c-entries-item__meta">
         <Badge variant="outline" className="c-entries-item__type">{entryTypeLabel(entry.type, locale)}</Badge>
-        {selected ? <SelectedEntryIssueCount entryId={entry.entryId} issueCount={issueCount} /> : <EntryIssueCount count={issueCount} />}
+        {selected && entry.operation === 'add' ? <SelectedEntryIssueCount entryId={entry.entryId} issueCount={issueCount} /> : <EntryIssueCount count={issueCount} />}
       </span>
       <strong className="c-entries-item__label" title={entryListLabel(entry)}>{entryListLabel(entry)}</strong>
     </>
