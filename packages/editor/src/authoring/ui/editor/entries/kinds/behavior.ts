@@ -1,4 +1,4 @@
-import type { ComponentType, ReactNode, RefObject } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import type { Locale } from '@daoyuan/i18n/core';
 import type { WorkshopDraftAddedEntry, WorkshopPatchedEntryContent } from '@daoyuan/domain/entry-content';
 import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/kinds';
@@ -53,14 +53,6 @@ export type EditorEntryFormProps<Entry extends EditorFormEntry> = Readonly<{
   inclusionGroups?: InclusionGroups;
 }>;
 
-/** The entry editor's header action: a conversion, or why there is none. */
-type EditorEntryActionProps = Readonly<{
-  editable: boolean;
-  pending: 'delete' | 'convert' | null;
-  /** Starts the conversion; the editor settles its outcome. */
-  convert: (targetType: WorkshopEntityEntryKind) => void;
-}>;
-
 /** What the workspace shows of every entry kind. */
 type EditorEntryKindPresentation = Readonly<{
   typeLabel(locale: Locale): string;
@@ -78,7 +70,8 @@ export type EditorResourceEntryForm = EditorEntryKindPresentation & Readonly<{
 export type EditorEntryForm<Kind extends WorkshopEntityEntryKind> = EditorEntryKindPresentation & Readonly<{
   /** Example name in the new-entry field. */
   namePlaceholder: EntryMessageKey;
-  Action: ComponentType<EditorEntryActionProps>;
+  /** The entry header's conversion: the kind it converts to and the menu label. */
+  conversion: Readonly<{ target: WorkshopEntityEntryKind; label: EntryMessageKey }>;
   Fields<Entry extends EditorEntryOf<Kind>>(props: EditorEntryFormProps<Entry>): ReactNode;
   /** Whether an editable entry shows the character-pool dependency notice. */
   showsDependencyNotice?(entry: EditorEntryOf<Kind>): boolean;

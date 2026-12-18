@@ -2,11 +2,10 @@
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 import { Badge } from '@daoyuan/ui/badge';
-import { Button } from '@daoyuan/ui/button';
 import { Checkbox } from '@daoyuan/ui/checkbox';
-import { Field, FieldLabel } from '@daoyuan/ui/field';
-import { ArrowDown, ArrowUp, GripVertical } from 'lucide-react';
-import { useCallback, useMemo } from 'react';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@daoyuan/ui/tooltip';
+import { BookOpen, Braces, GripVertical, Regex, User } from 'lucide-react';
+import { useCallback, useMemo, type KeyboardEvent, type ReactNode } from 'react';
 
 import type { WorkshopAuthoringEntryList } from '@daoyuan/editor/authoring/domain';
 
@@ -34,38 +33,54 @@ export function entrySelectionControlId(entryId: string): string {
   return `entry-select-${encodeURIComponent(entryId)}`;
 }
 
-interface EntryOrderGroupProps {
+/** The type icon of an entry row and the entry header. */
+export function EntryTypeIcon({ type }: Readonly<{ type: EntryListItem['type'] }>) {
+  if (type === 'worldbook') return <BookOpen aria-hidden="true" />;
+  if (type === 'character') return <User aria-hidden="true" />;
+  if (type === 'regex') return <Regex aria-hidden="true" />;
+  return <Braces aria-hidden="true" />;
+}
+
+interface EntryRowsProps {
+  /** Every entry of this list, in order, to number rows and label drag announcements. */
   allEntries: readonly EntryListItem[];
   contextId: string;
   disabled: boolean;
   /** Keeps entries selectable while their order cannot change. */
   orderingDisabled?: boolean;
+  /** Why the grip is disabled, shown as its title. */
+  orderingHint: string;
   entries: readonly EntryListItem[];
+  /** Shows each entry's position (#n) in its list, for long lists. */
+  numbered: boolean;
   selectedEntryId: string | null;
   selection: ReadonlySet<string> | null;
-  title: string;
   issueCountFor: (entryId: string) => number;
+  issueSummaryFor: (entryId: string) => string | null;
   onMove: (entryId: string, direction: -1 | 1) => void;
   onReorder: (activeId: string, overId: string) => void;
   onSelect: (entryId: string) => void | Promise<void>;
   onToggle: (entryId: string) => void;
 }
 
-export function EntryOrderGroup({
+/** The rows of one ordered list: type icon, name and summary, status, and a grip to reorder. */
+export function EntryRows({
   allEntries,
   contextId,
   disabled,
   orderingDisabled = false,
+  orderingHint,
   entries,
+  numbered,
   selectedEntryId,
   selection,
-  title,
   issueCountFor,
+  issueSummaryFor,
   onMove,
   onReorder,
   onSelect,
   onToggle,
-}: EntryOrderGroupProps) {
+}: EntryRowsProps) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   const entryPositions = useMemo(
@@ -77,90 +92,133 @@ export function EntryOrderGroup({
     const entry = index === undefined ? undefined : allEntries[index];
     return entry ? `${entryTypeLabel(entry.type, locale)} ${entryListLabel(entry)}` : translateCopy("entryordergroup.entry");
   }, [allEntries, entryPositions, locale, translateCopy]);
-  const titleId = `${contextId}-title`;
-  const reorderDisabled = disabled || orderingDisabled;
+  const reorderDisabled = disabled || orderingDisabled || selection !== null;
 
-  if (selection !== null) {
+  function summary(entry: EntryListItem): string {
+    const issue = issueSummaryFor(entry.entryId);
+    if (issue) return issue;
+    return entry.operation === 'replace' ? entry.target.packageId : entryTypeLabel(entry.type, locale);
+  }
+
+  const rows = entries.map((entry) => {
+    const index = entryPositions.get(entry.entryId) ?? 0;
+    const current = selection === null && selectedEntryId === entry.entryId;
+    const checked = selection?.has(entry.entryId) ?? false;
+    const label = entryListLabel(entry);
+    const number = numbered ? `#${index + 1}` : '';
+    const sub = summary(entry);
+    const className = ['v2-row', current && 'is-current', checked && 'is-checked'].filter(Boolean).join(' ');
+    const main = (
+      <Tooltip delayDuration={500}>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            className="v2-row__main"
+            id={entrySelectionControlId(entry.entryId)}
+            aria-label={label}
+            aria-current={current ? 'true' : undefined}
+            disabled={disabled}
+            onClick={() => {
+              if (selection !== null) onToggle(entry.entryId);
+              else void onSelect(entry.entryId);
+            }}
+          >
+            <span className="v2-row__name">{label}</span>
+            <span className="v2-row__sub"><span className="v2-row__num">{number}</span>{sub}</span>
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side="right" align="start" className="v2-tip">
+          <strong>{label}</strong>
+          <span>{number ? `${number} · ${sub}` : sub}</span>
+        </TooltipContent>
+      </Tooltip>
+    );
+    const lead = selection !== null ? (
+      <Checkbox
+        aria-label={translateCopy("entryordergroup.select", { value1: label })}
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={() => onToggle(entry.entryId)}
+      />
+    ) : <span className="v2-row__icon"><EntryTypeIcon type={entry.type} /></span>;
+    const issues = entry.operation === 'add' && current
+      ? <SelectedEntryIssueCount entryId={entry.entryId} issueCount={issueCountFor(entry.entryId)} />
+      : <EntryIssueCount count={issueCountFor(entry.entryId)} />;
+    return { entry, className, lead, main, issues, index, label };
+  });
+
+  if (selection !== null || reorderDisabled) {
     return (
-      <section className="c-entries-order-group" aria-labelledby={titleId}>
-        <h3 id={titleId}>{title}</h3>
-        <ul className="c-entries-list">
-          {entries.map((entry) => (
-            <li key={entry.entryId} className={selection.has(entry.entryId) ? 'is-selected' : undefined}>
-              <Field orientation="horizontal" className="c-entries-item__selection">
-                <Checkbox
-                  id={`entry-check-${entry.entryId}`}
-                  aria-label={translateCopy("entryordergroup.select", { value1: entryListLabel(entry) })}
-                  checked={selection.has(entry.entryId)}
-                  disabled={disabled}
-                  onCheckedChange={() => onToggle(entry.entryId)}
-                />
-                <FieldLabel htmlFor={`entry-check-${entry.entryId}`} className="c-entries-item">
-                  <EntrySummary entry={entry} issueCount={issueCountFor(entry.entryId)} selected={false} />
-                </FieldLabel>
-              </Field>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <ol className="v2-list">
+        {rows.map(({ entry, className, lead, main, issues }) => (
+          <li key={entry.entryId} className={className}>
+            <span className="v2-row__lead">{lead}</span>
+            {main}
+            <RowEnd issues={issues}>
+              <button type="button" className="v2-row__grip" aria-label={translateCopy("entryordergroup.reorder", { value1: entryListLabel(entry) })} title={orderingHint} disabled>
+                <GripVertical aria-hidden="true" />
+              </button>
+            </RowEnd>
+          </li>
+        ))}
+      </ol>
     );
   }
 
   return (
-    <section className="c-entries-order-group" aria-labelledby={titleId}>
-      <h3 id={titleId}>{title}</h3>
-      <AccessibleSortableList
-        contextId={contextId}
-        getItemLabel={getEntrySortLabel}
-        items={entries.map((entry) => entry.entryId)}
-        onReorder={onReorder}
-      >
-        <ol className="c-entries-list">
-          {entries.map((entry) => {
-            const typeIndex = entryPositions.get(entry.entryId);
-            const issueCount = issueCountFor(entry.entryId);
-            return (
-              <AccessibleSortableItem
-                key={entry.entryId}
-                id={entry.entryId}
-                className={selectedEntryId === entry.entryId ? 'is-selected' : undefined}
-                disabled={reorderDisabled}
-              >
-                {({ attributes, listeners, setActivatorNodeRef }) => (
-                  <>
-                    <button
-                      aria-pressed={selectedEntryId === entry.entryId}
-                      className="c-entries-item"
-                      disabled={disabled}
-                      id={entrySelectionControlId(entry.entryId)}
-                      onClick={() => void onSelect(entry.entryId)}
-                      type="button"
-                    >
-                      <EntrySummary entry={entry} issueCount={issueCount} selected={selectedEntryId === entry.entryId} />
-                    </button>
-                    <div className="c-entries-item__controls">
-                      <Button
-                        ref={setActivatorNodeRef}
-                        type="button"
-                        size="icon-xs"
-                        variant="ghost"
-                        className="c-entries-item__handle"
-                        {...attributes}
-                        {...listeners}
-                        aria-label={translateCopy("assetstylesworkspace.dragToReorder", { value1: entryListLabel(entry) })}
-                        disabled={reorderDisabled}
-                      ><GripVertical aria-hidden="true" /></Button>
-                      <Button type="button" size="icon-xs" variant="ghost" aria-label={translateCopy("assetstylesworkspace.moveUp", { value1: entryListLabel(entry) })} disabled={reorderDisabled || typeIndex === 0} onClick={() => onMove(entry.entryId, -1)}><ArrowUp aria-hidden="true" /></Button>
-                      <Button type="button" size="icon-xs" variant="ghost" aria-label={translateCopy("assetstylesworkspace.moveDown", { value1: entryListLabel(entry) })} disabled={reorderDisabled || typeIndex === allEntries.length - 1} onClick={() => onMove(entry.entryId, 1)}><ArrowDown aria-hidden="true" /></Button>
-                    </div>
-                  </>
-                )}
-              </AccessibleSortableItem>
-            );
-          })}
-        </ol>
-      </AccessibleSortableList>
-    </section>
+    <AccessibleSortableList
+      contextId={contextId}
+      getItemLabel={getEntrySortLabel}
+      items={entries.map((entry) => entry.entryId)}
+      onReorder={onReorder}
+    >
+      <ol className="v2-list">
+        {rows.map(({ entry, className, lead, main, issues, label }) => (
+          <AccessibleSortableItem key={entry.entryId} id={entry.entryId} className={className} disabled={reorderDisabled}>
+            {({ attributes, listeners, setActivatorNodeRef }) => (
+              <>
+                <span className="v2-row__lead">{lead}</span>
+                {main}
+                <RowEnd issues={issues}>
+                  <button
+                    ref={setActivatorNodeRef}
+                    type="button"
+                    className="v2-row__grip"
+                    {...attributes}
+                    {...listeners}
+                    aria-label={translateCopy("entryordergroup.reorder", { value1: label })}
+                    title={orderingHint}
+                    onKeyDown={(event: KeyboardEvent<HTMLButtonElement>) => {
+                      // Alt+Up / Alt+Down moves the entry one place without picking it up.
+                      if (event.altKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+                        event.preventDefault();
+                        const id = event.currentTarget.id;
+                        onMove(entry.entryId, event.key === 'ArrowUp' ? -1 : 1);
+                        window.requestAnimationFrame(() => document.getElementById(id)?.focus());
+                        return;
+                      }
+                      listeners?.onKeyDown?.(event);
+                    }}
+                    id={`entry-grip-${encodeURIComponent(entry.entryId)}`}
+                  >
+                    <GripVertical aria-hidden="true" />
+                  </button>
+                </RowEnd>
+              </>
+            )}
+          </AccessibleSortableItem>
+        ))}
+      </ol>
+    </AccessibleSortableList>
+  );
+}
+
+function RowEnd({ issues, children }: Readonly<{ issues: ReactNode; children: ReactNode }>) {
+  return (
+    <span className="v2-row__end">
+      <span className="v2-row__status">{issues}</span>
+      {children}
+    </span>
   );
 }
 
@@ -181,22 +239,9 @@ function SelectedEntryIssueCount({ entryId, issueCount }: Readonly<{ entryId: st
 
 function EntryIssueCount({ count }: Readonly<{ count: number }>) {
   const translateCopy = useTranslations(messages);
-  return count > 0 ? <span className="c-entries-item__issues" role="img" aria-label={translateCopy("entryissuecount.pendingIssues", { value1: String(count) })} /> : null;
-}
-
-function EntrySummary({ entry, issueCount, selected }: Readonly<{
-  entry: EntryListItem;
-  issueCount: number;
-  selected: boolean;
-}>) {
-  const { locale } = useLocale();
-  return (
-    <>
-      <span className="c-entries-item__meta">
-        <Badge variant="outline" className="c-entries-item__type">{entryTypeLabel(entry.type, locale)}</Badge>
-        {selected && entry.operation === 'add' ? <SelectedEntryIssueCount entryId={entry.entryId} issueCount={issueCount} /> : <EntryIssueCount count={issueCount} />}
-      </span>
-      <strong className="c-entries-item__label" title={entryListLabel(entry)}>{entryListLabel(entry)}</strong>
-    </>
-  );
+  return count > 0 ? (
+    <Badge variant="destructive" title={translateCopy("entryissuecount.pendingIssues", { value1: String(count) })}>
+      {count}
+    </Badge>
+  ) : null;
 }
