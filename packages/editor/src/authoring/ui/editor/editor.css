@@ -40,10 +40,7 @@
 .c-ed-content .c-panel__body {
   padding: var(--ed-panel-padding);
 }
-
-/* The current item in any editor list reads like the current section in the sidebar. */
 .c-ed-nav__link[aria-current="page"],
-.c-entries-list li.is-selected,
 .c-assets-style-list li.is-selected {
   color: var(--gold-bright);
   background: var(--gold-soft);
@@ -702,7 +699,7 @@
   min-block-size: var(--ed-viewport-content-block-size);
 }
 
-/* Iteration 2 shell ---------------------------------------------------------------------------------------- */
+/* Editor shell ------------------------------------------------------------------------------------------------- */
 
 /* Sidebar footer: the save state sits in a fixed slot above the issues button, so a longer state never
    moves the button. */
@@ -802,7 +799,7 @@
 }
 
 /* Section feedback: one line in the title row; the full text is its title. */
-.v2-feedback {
+.c-feedback {
   min-width: 0;
   overflow: hidden;
   color: var(--text-muted);
@@ -813,21 +810,21 @@
 
 /* Desktop: the section title row sticks under the header. It also masks the band above it, under the floating
    top bar, so content that scrolls up past the title is hidden instead of showing through. Lists and asides
-   below it stick at --v2-head-block-size + --v2-head-gap. */
+   below it stick at --ed-section-head-block-size + --ed-section-head-gap. */
 @media (min-width: 64rem) {
   .c-ed-content {
-    --v2-head-block-size: 2.5rem;
-    --v2-head-gap: var(--space-4);
+    --ed-section-head-block-size: 2.5rem;
+    --ed-section-head-gap: var(--space-4);
   }
 
   .c-ed-content .c-ed-section > .c-section-head {
     position: sticky;
     top: var(--workshop-header-block-size);
     z-index: 3;
-    height: var(--v2-head-block-size);
+    height: var(--ed-section-head-block-size);
     align-items: center;
-    margin-block-end: calc(var(--v2-head-gap) * -1);
-    padding-block-end: var(--v2-head-gap);
+    margin-block-end: calc(var(--ed-section-head-gap) * -1);
+    padding-block-end: var(--ed-section-head-gap);
     box-sizing: content-box;
     background: var(--bg);
   }
@@ -912,7 +909,7 @@
     flex: 1 1 0;
   }
 
-  .c-section-head__actions .v2-feedback {
+  .c-section-head__actions .c-feedback {
     display: none;
   }
 }

@@ -107,13 +107,13 @@ export function EntryRows({
     const label = entryListLabel(entry);
     const number = numbered ? `#${index + 1}` : '';
     const sub = summary(entry);
-    const className = ['v2-row', current && 'is-current', checked && 'is-checked'].filter(Boolean).join(' ');
+    const className = ['c-row', current && 'is-current', checked && 'is-checked'].filter(Boolean).join(' ');
     const main = (
       <Tooltip delayDuration={500}>
         <TooltipTrigger asChild>
           <button
             type="button"
-            className="v2-row__main"
+            className="c-row__main"
             id={entrySelectionControlId(entry.entryId)}
             aria-label={label}
             aria-current={current ? 'true' : undefined}
@@ -123,11 +123,11 @@ export function EntryRows({
               else void onSelect(entry.entryId);
             }}
           >
-            <span className="v2-row__name">{label}</span>
-            <span className="v2-row__sub"><span className="v2-row__num">{number}</span>{sub}</span>
+            <span className="c-row__name">{label}</span>
+            <span className="c-row__sub"><span className="c-row__num">{number}</span>{sub}</span>
           </button>
         </TooltipTrigger>
-        <TooltipContent side="right" align="start" className="v2-tip">
+        <TooltipContent side="right" align="start" className="c-tip">
           <strong>{label}</strong>
           <span>{number ? `${number} · ${sub}` : sub}</span>
         </TooltipContent>
@@ -140,7 +140,7 @@ export function EntryRows({
         disabled={disabled}
         onCheckedChange={() => onToggle(entry.entryId)}
       />
-    ) : <span className="v2-row__icon"><EntryTypeIcon type={entry.type} /></span>;
+    ) : <span className="c-row__icon"><EntryTypeIcon type={entry.type} /></span>;
     const issues = entry.operation === 'add' && current
       ? <SelectedEntryIssueCount entryId={entry.entryId} issueCount={issueCountFor(entry.entryId)} />
       : <EntryIssueCount count={issueCountFor(entry.entryId)} />;
@@ -149,13 +149,13 @@ export function EntryRows({
 
   if (selection !== null || reorderDisabled) {
     return (
-      <ol className="v2-list">
+      <ol className="c-list">
         {rows.map(({ entry, className, lead, main, issues }) => (
           <li key={entry.entryId} className={className}>
-            <span className="v2-row__lead">{lead}</span>
+            <span className="c-row__lead">{lead}</span>
             {main}
             <RowEnd issues={issues}>
-              <button type="button" className="v2-row__grip" aria-label={translateCopy("entryordergroup.reorder", { value1: entryListLabel(entry) })} title={orderingHint} disabled>
+              <button type="button" className="c-row__grip" aria-label={translateCopy("entryordergroup.reorder", { value1: entryListLabel(entry) })} title={orderingHint} disabled>
                 <GripVertical aria-hidden="true" />
               </button>
             </RowEnd>
@@ -172,18 +172,18 @@ export function EntryRows({
       items={entries.map((entry) => entry.entryId)}
       onReorder={onReorder}
     >
-      <ol className="v2-list">
+      <ol className="c-list">
         {rows.map(({ entry, className, lead, main, issues, label }) => (
           <AccessibleSortableItem key={entry.entryId} id={entry.entryId} className={className} disabled={reorderDisabled}>
             {({ attributes, listeners, setActivatorNodeRef }) => (
               <>
-                <span className="v2-row__lead">{lead}</span>
+                <span className="c-row__lead">{lead}</span>
                 {main}
                 <RowEnd issues={issues}>
                   <button
                     ref={setActivatorNodeRef}
                     type="button"
-                    className="v2-row__grip"
+                    className="c-row__grip"
                     {...attributes}
                     {...listeners}
                     aria-label={translateCopy("entryordergroup.reorder", { value1: label })}
@@ -215,8 +215,8 @@ export function EntryRows({
 
 function RowEnd({ issues, children }: Readonly<{ issues: ReactNode; children: ReactNode }>) {
   return (
-    <span className="v2-row__end">
-      <span className="v2-row__status">{issues}</span>
+    <span className="c-row__end">
+      <span className="c-row__status">{issues}</span>
       {children}
     </span>
   );

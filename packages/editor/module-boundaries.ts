@@ -39,7 +39,6 @@ export default {
   ],
   allowedEdges: {
     'editor.ui': ['domain.entry-content', 'i18n.core', 'rule-engine.engine', 'rules.entry', 'rules.findings', 'schema.json-pointer'],
-    'editor.ui.components.keyword-chips': ['ui.code-point-limit', 'editor.ui', 'i18n.react', 'domain.dymod'],
     'editor.ui.components.sortable-list': ['editor.ui', 'i18n.react'],
     'editor.domain': [
       'effect-kit.ports',

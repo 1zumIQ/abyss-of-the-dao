@@ -60,8 +60,8 @@ type Translate = (key: keyof typeof messages.en, parameters?: MessageParameters)
 function EntryMarkdownPreviewLoading() {
   const translateCopy = useTranslations(messages);
   return (
-    <div className="v2-code__preview" aria-label={translateCopy('loading.entryPreview')}>
-      <p className="v2-hint">{translateCopy('loading.preparePreview')}</p>
+    <div className="c-code__preview" aria-label={translateCopy('loading.entryPreview')}>
+      <p className="c-hint">{translateCopy('loading.preparePreview')}</p>
     </div>
   );
 }
@@ -150,14 +150,14 @@ function NumberField({
     />
   );
   return (
-    <div className={className ? `v2-field ${className}` : 'v2-field'} data-invalid={error ? true : undefined}>
+    <div className={className ? `c-field ${className}` : 'c-field'} data-invalid={error ? true : undefined}>
       <FieldLabel
         label={label}
         htmlFor={id}
         help={help}
-        aside={error ? <span className="v2-label__error" id={errorId} role="alert">{error}</span> : undefined}
+        aside={error ? <span className="c-label__error" id={errorId} role="alert">{error}</span> : undefined}
       />
-      {unit ? <div className="v2-unit">{input}<span>{unit}</span></div> : input}
+      {unit ? <div className="c-unit">{input}<span>{unit}</span></div> : input}
     </div>
   );
 }
@@ -384,7 +384,7 @@ export const WorldbookFields = forwardRef<
 
   const enabledCell = full ? (
     <Tip content={<TipText title={t('fields.enabled')}><span>{t('fields.enabledTip')}</span></TipText>}>
-      <div className="v2-switch-cell">
+      <div className="c-switch-cell">
         <SettingsToggleRow
           id={id('enabled')}
           label={t('fields.enabled')}
@@ -399,10 +399,10 @@ export const WorldbookFields = forwardRef<
   return (
     <>
       <Section title={contentTitle} help={contentHelp}>
-        <div className="v2-grid-2">
+        <div className="c-grid-2">
           {nameField}
           {full ? (
-            <div className="v2-field">
+            <div className="c-field">
               <FieldLabel label={t('fields.nameNote')} htmlFor={id('comment')} />
               <Input
                 id={id('comment')}
@@ -413,7 +413,7 @@ export const WorldbookFields = forwardRef<
               />
             </div>
           ) : null}
-          <div className="v2-field">
+          <div className="c-field">
             <FieldLabel
               label={t('fields.primaryKeywords')}
               htmlFor={id('keys')}
@@ -432,15 +432,15 @@ export const WorldbookFields = forwardRef<
             />
           </div>
           {full ? (
-            <div className="v2-field">
-              <div className="v2-label">
+            <div className="c-field">
+              <div className="c-label">
                 {t('fields.secondaryKeywords')}
                 <HelpHint label={t('fields.secondaryKeywords')} size="compact">
                   {character
                     ? t('worldbookfields.secondaryConditionsAlsoApplyToRandomAppearances')
                     : t('fields.secondaryKeywordsHelp')}
                 </HelpHint>
-                <label className="v2-label__aside v2-inline-check" htmlFor={id('selective')}>
+                <label className="c-label__aside c-inline-check" htmlFor={id('selective')}>
                   <Checkbox
                     id={id('selective')}
                     checked={content.selective}
@@ -463,19 +463,19 @@ export const WorldbookFields = forwardRef<
             </div>
           ) : null}
         </div>
-        <div className="v2-field">
-          <div className="v2-label">
+        <div className="c-field">
+          <div className="c-label">
             <span id={id('content-label')}>{t('fields.content')}</span>
-            <span className="v2-label__aside">
+            <span className="c-label__aside">
               <MarkdownViewTabs label={t('fields.contentView')} value={contentView} onChange={setContentView} />
             </span>
           </div>
-          <div className="v2-code">
+          <div className="c-code">
             {contentView === 'preview' ? (
               <AuthoringMarkdownPreview
                 assets={assets}
-                className="v2-code__preview"
-                emptyClassName="v2-hint"
+                className="c-code__preview"
+                emptyClassName="c-hint"
                 emptyMessage={t('fields.contentEmpty')}
                 label={t('fields.contentPreview')}
                 value={content.content}
@@ -484,14 +484,14 @@ export const WorldbookFields = forwardRef<
               <MarkdownCodeEditor
                 ref={contentEditorRef}
                 id={id('content')}
-                className="v2-code__editor"
+                className="c-code__editor"
                 value={content.content}
                 disabled={disabled}
                 aria-labelledby={id('content-label')}
                 onChange={(value) => onChange({ ...content, content: value })}
               />
             )}
-            <div className="v2-code__foot">
+            <div className="c-code__foot">
               <span>{lines === 1
                 ? t('fields.contentStatsOne', { value1: String(characters) })
                 : t('fields.contentStats', { value1: String(lines), value2: String(characters) })}</span>
@@ -504,14 +504,14 @@ export const WorldbookFields = forwardRef<
       {enabledCell || injectionSwitches || full ? (
         <Section title={t('fields.behavior')}>
           {enabledCell || injectionSwitches ? (
-            <div className="v2-switches">
+            <div className="c-switches">
               {enabledCell}
               {injectionSwitches}
             </div>
           ) : null}
           {full ? (
-            <div className="v2-grid-4">
-              <div className="v2-field">
+            <div className="c-grid-4">
+              <div className="c-field">
                 <FieldLabel as="div" label={t('fields.activation')} help={t('fields.activationHelp')} />
                 <Segmented
                   label={t('fields.activation')}
@@ -532,7 +532,7 @@ export const WorldbookFields = forwardRef<
                   }}
                 />
               </div>
-              <div className="v2-field">
+              <div className="c-field">
                 <FieldLabel label={t('fields.position')} htmlFor={id('position')} help={t('fields.positionHelp')} />
                 <NativeSelect
                   id={id('position')}
@@ -579,10 +579,10 @@ export const WorldbookFields = forwardRef<
 
       {full ? (
         <Section title={t('fields.inclusionGroup')} help={t('fields.inclusionGroupHelp')}>
-          <div className="v2-grid-4 v2-group-fields">
-            <div className="v2-field v2-span-2">
+          <div className="c-grid-4 c-group-fields">
+            <div className="c-field c-span-2">
               <FieldLabel label={t('fields.group')} htmlFor={advancedId('group')} />
-              <div className="v2-combo">
+              <div className="c-combo">
                 <Input
                   id={advancedId('group')}
                   value={group}
@@ -620,22 +620,22 @@ export const WorldbookFields = forwardRef<
               disabled={disabled || noGroup}
               onChange={(value) => setExtension('group_weight', value)}
             />
-            <div className="v2-field">
+            <div className="c-field">
               <FieldLabel as="div" label={t('fields.members')} />
               <Tip content={membersTip}>
                 <Button
                   type="button"
                   variant="outline"
-                  className="v2-members"
+                  className="c-members"
                   disabled={noGroup || !inclusionGroups?.show}
                   onClick={() => inclusionGroups?.show?.(group)}
                 >
-                  <span className="v2-btn-text">{membersLabel}</span>
+                  <span className="c-btn-text">{membersLabel}</span>
                   <ChevronRight aria-hidden="true" />
                 </Button>
               </Tip>
             </div>
-            <div className="v2-span-2">
+            <div className="c-span-2">
               <CheckField
                 id={advancedId('groupOverride')}
                 label={t('fields.prioritize')}
@@ -645,7 +645,7 @@ export const WorldbookFields = forwardRef<
                 onChange={(value) => setExtension('group_override', value)}
               />
             </div>
-            <div className="v2-span-2">
+            <div className="c-span-2">
               <CheckField
                 id={advancedId('groupScoring')}
                 label={t('fields.groupScoring')}
@@ -660,31 +660,31 @@ export const WorldbookFields = forwardRef<
       ) : null}
 
       {full ? (
-        <section className="v2-sec v2-sec--advanced">
+        <section className="c-sec c-sec--advanced">
           <details
-            className="v2-advanced"
+            className="c-advanced"
             onToggle={(event) => setAdvancedOpen(event.currentTarget.open)}
           >
-            <summary className="v2-disclosure" data-state={advancedOpen ? 'open' : 'closed'}>
+            <summary className="c-ed-disclosure" data-state={advancedOpen ? 'open' : 'closed'}>
               <ChevronRight aria-hidden="true" />
               <b>{t('fields.advanced')}</b>
               <Tip
                 align="start"
                 content={changes.length > 0 ? changes.join(' · ') : t('fields.allDefaults')}
               >
-                <span className="v2-disclosure__summary">
+                <span className="c-ed-disclosure__summary">
                   {changes.length > 0 ? changes.join(' · ') : t('fields.allDefaults')}
                 </span>
               </Tip>
               {changes.length > 0 ? (
-                <small className="v2-disclosure__count">{t('fields.changedCount', { value1: String(changes.length) })}</small>
+                <small className="c-ed-disclosure__count">{t('fields.changedCount', { value1: String(changes.length) })}</small>
               ) : null}
             </summary>
-            <div className="v2-advanced__body">
-              <div className="v2-subs">
+            <div className="c-advanced__body">
+              <div className="c-subs">
                 <SubGroup title={t('fields.insertion')}>
-                  <div className="v2-sub__row">
-                    <div className="v2-field">
+                  <div className="c-sub__row">
+                    <div className="c-field">
                       <FieldLabel label={t('fields.role')} htmlFor={advancedId('role')} help={t('fields.roleHelp')} />
                       <NativeSelect
                         id={advancedId('role')}
@@ -709,7 +709,7 @@ export const WorldbookFields = forwardRef<
                       onChange={(value) => setExtension('depth', value)}
                     />
                   </div>
-                  <div className="v2-field">
+                  <div className="c-field">
                     <FieldLabel label={t('fields.outlet')} htmlFor={advancedId('outlet')} help={t('fields.outletHelp')} />
                     <Input
                       id={advancedId('outlet')}
@@ -722,7 +722,7 @@ export const WorldbookFields = forwardRef<
                   </div>
                 </SubGroup>
                 <SubGroup title={t('fields.probability')}>
-                  <div className="v2-sub__row v2-sub__row--end">
+                  <div className="c-sub__row c-sub__row--end">
                     <CheckField
                       id={advancedId('useProbability')}
                       label={t('fields.useProbability')}
@@ -742,7 +742,7 @@ export const WorldbookFields = forwardRef<
                       onChange={(value) => setExtension('probability', value)}
                     />
                   </div>
-                  <p className="v2-hint">
+                  <p className="c-hint">
                     {!extension.useProbability
                       ? t('fields.probabilityOff')
                       : Number(extension.probability) >= 100
@@ -751,7 +751,7 @@ export const WorldbookFields = forwardRef<
                   </p>
                 </SubGroup>
                 <SubGroup title={t('fields.matching')}>
-                  <div className="v2-sub__row">
+                  <div className="c-sub__row">
                     <NumberField
                       id={advancedId('scanDepth')}
                       label={t('fields.scanDepth')}
@@ -765,7 +765,7 @@ export const WorldbookFields = forwardRef<
                       onChange={(value) => setExtension('scan_depth', value)}
                       onClear={() => setExtension('scan_depth', null)}
                     />
-                    <div className="v2-field">
+                    <div className="c-field">
                       <FieldLabel
                         label={t('fields.secondaryLogic')}
                         htmlFor={advancedId('selectiveLogic')}
@@ -784,8 +784,8 @@ export const WorldbookFields = forwardRef<
                       </NativeSelect>
                     </div>
                   </div>
-                  <div className="v2-sub__row">
-                    <div className="v2-field">
+                  <div className="c-sub__row">
+                    <div className="c-field">
                       <FieldLabel as="div" label={t('fields.caseSensitive')} />
                       <Segmented
                         label={t('fields.caseSensitive')}
@@ -796,7 +796,7 @@ export const WorldbookFields = forwardRef<
                         onChange={(value) => setExtension('case_sensitive', fromTriState(value))}
                       />
                     </div>
-                    <div className="v2-field">
+                    <div className="c-field">
                       <FieldLabel as="div" label={t('fields.wholeWords')} />
                       <Segmented
                         label={t('fields.wholeWords')}
@@ -810,7 +810,7 @@ export const WorldbookFields = forwardRef<
                   </div>
                 </SubGroup>
                 <SubGroup title={t('fields.alsoMatchIn')} help={t('fields.alsoMatchInHelp')}>
-                  <div className="v2-checks">
+                  <div className="c-checks">
                     {MATCH_SOURCES.map(([key, field, label]) => (
                       <CheckField
                         key={key}
@@ -824,7 +824,7 @@ export const WorldbookFields = forwardRef<
                   </div>
                 </SubGroup>
                 <SubGroup title={t('fields.recursion')}>
-                  <div className="v2-checks v2-checks--1">
+                  <div className="c-checks c-checks--1">
                     <CheckField
                       id={advancedId('excludeRecursion')}
                       label={t('fields.excludeRecursion')}
@@ -841,7 +841,7 @@ export const WorldbookFields = forwardRef<
                       disabled={disabled}
                       onChange={(value) => setExtension('prevent_recursion', value)}
                     />
-                    <div className="v2-sub__inline">
+                    <div className="c-sub__inline">
                       <CheckField
                         id={advancedId('delayUntilRecursion')}
                         label={t('fields.delayRecursion')}
@@ -862,7 +862,7 @@ export const WorldbookFields = forwardRef<
                   </div>
                 </SubGroup>
                 <SubGroup title={t('fields.timedEffects')}>
-                  <div className="v2-sub__row v2-sub__row--3">
+                  <div className="c-sub__row c-sub__row--3">
                     {([
                       ['sticky', 'sticky', 'fields.sticky', 'fields.stickyHelp'],
                       ['cooldown', 'cooldown', 'fields.cooldown', 'fields.cooldownHelp'],
@@ -886,7 +886,7 @@ export const WorldbookFields = forwardRef<
                   </div>
                 </SubGroup>
                 <SubGroup title={t('fields.generationTypes')} help={t('fields.generationTypesHelp')}>
-                  <div className="v2-chips" role="group" aria-label={t('fields.generationTypes')}>
+                  <div className="c-chips" role="group" aria-label={t('fields.generationTypes')}>
                     {TRIGGERS.map(([trigger, field, label]) => {
                       const pressed = extension.triggers.includes(trigger);
                       return (
@@ -894,7 +894,7 @@ export const WorldbookFields = forwardRef<
                           key={trigger}
                           id={advancedId(field)}
                           type="button"
-                          className="v2-chip-toggle"
+                          className="c-chip-toggle"
                           aria-pressed={pressed}
                           disabled={disabled}
                           onClick={() => setExtension('triggers', pressed
@@ -907,14 +907,14 @@ export const WorldbookFields = forwardRef<
                       );
                     })}
                   </div>
-                  <p className="v2-hint">
+                  <p className="c-hint">
                     {extension.triggers.length > 0
                       ? t('fields.triggersSome', { value1: String(extension.triggers.length) })
                       : t('fields.triggersNone')}
                   </p>
                 </SubGroup>
                 <SubGroup title={t('fields.other')}>
-                  <div className="v2-checks v2-checks--1">
+                  <div className="c-checks c-checks--1">
                     <CheckField
                       id={advancedId('ignoreBudget')}
                       label={t('fields.ignoreBudget')}
@@ -936,7 +936,7 @@ export const WorldbookFields = forwardRef<
                       })}
                     />
                   </div>
-                  <div className="v2-field">
+                  <div className="c-field">
                     <FieldLabel
                       label={t('fields.automationId')}
                       htmlFor={advancedId('automation')}
@@ -953,7 +953,7 @@ export const WorldbookFields = forwardRef<
                   </div>
                 </SubGroup>
               </div>
-              <div className="v2-advanced__foot">
+              <div className="c-advanced__foot">
                 {changes.length > 0 ? (
                   <Button type="button" variant="ghost" size="sm" disabled={disabled} onClick={resetAdvanced}>
                     <Undo2 aria-hidden="true" />
@@ -982,7 +982,7 @@ function DelayLevelInput({ disabled, id, label, onChange, unit, value }: Readonl
   const [touched, setTouched] = useState(false);
   const error = touched ? draftNumberInputError(value, { min: 2 }, locale) : null;
   return (
-    <div className="v2-unit v2-unit--sm">
+    <div className="c-unit c-unit--sm">
       <Input
         id={id}
         type="text"

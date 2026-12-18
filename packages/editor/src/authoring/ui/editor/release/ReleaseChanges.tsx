@@ -25,9 +25,9 @@ const OP_GLYPH: Readonly<Record<ReleaseChangeOp, string>> = {
 };
 
 const OP_CLASS: Readonly<Record<ReleaseChangeOp, string>> = {
-  added: 'v2-op v2-op--add',
-  changed: 'v2-op v2-op--change',
-  removed: 'v2-op v2-op--remove',
+  added: 'c-op c-op--add',
+  changed: 'c-op c-op--change',
+  removed: 'c-op c-op--remove',
 };
 
 function ChangeRow({ row }: Readonly<{ row: ReleaseChangeRow }>) {
@@ -38,22 +38,22 @@ function ChangeRow({ row }: Readonly<{ row: ReleaseChangeRow }>) {
     removed: translateCopy('releasechanges.removed'),
   }[row.op];
   return (
-    <li className="v2-change">
+    <li className="c-change">
       <span className={OP_CLASS[row.op]} title={opLabel}>
         <span aria-hidden="true">{OP_GLYPH[row.op]}</span>
         <span className="sr-only">{opLabel}</span>
       </span>
       <Tooltip>
         <TooltipTrigger asChild>
-          <b className="v2-change__label" tabIndex={0}>{row.label}</b>
+          <b className="c-change__label" tabIndex={0}>{row.label}</b>
         </TooltipTrigger>
         <TooltipContent side="top">
-          <span className="v2-picker__tip"><b>{row.label}</b><code>{row.path}</code></span>
+          <span className="c-picker__tip"><b>{row.label}</b><code>{row.path}</code></span>
         </TooltipContent>
       </Tooltip>
       <Tooltip>
         <TooltipTrigger asChild>
-          <span className="v2-change__value" tabIndex={0}>{row.value}</span>
+          <span className="c-change__value" tabIndex={0}>{row.value}</span>
         </TooltipTrigger>
         <TooltipContent side="top">{row.value}</TooltipContent>
       </Tooltip>
@@ -115,42 +115,42 @@ export function ReleaseChanges({
 
   const title = releaseChangeCategoryLabel(current, locale);
   return (
-    <section aria-labelledby="release-changes-title" className="v2-card c-panel v2-card--fill">
-      <div className="v2-sec__head">
+    <section aria-labelledby="release-changes-title" className="c-card c-panel c-card--fill">
+      <div className="c-sec__head">
         <h4 id="release-changes-title">{translateCopy('releasechanges.title')}</h4>
         <HelpHint label={translateCopy('releasechanges.title')} size="compact">
           {translateCopy('releasechanges.help')}
         </HelpHint>
-        <span className="v2-sec__aside">
+        <span className="c-sec__aside">
           <span aria-label={translateCopy('versionsubmissionworkspace.comparisonVersion')} className="c-segmented" role="group">
             <button aria-pressed="true" className="c-segmented__item" type="button">{comparedLabel}</button>
           </span>
         </span>
       </div>
-      <div className="v2-release-diff">
-        <nav aria-label={translateCopy('releasechanges.categories')} className="v2-lib__rail">
+      <div className="c-release-diff">
+        <nav aria-label={translateCopy('releasechanges.categories')} className="c-lib__rail">
           {RELEASE_CHANGE_CATEGORY_IDS.map((id) => {
             const total = categories?.find((item) => item.id === id)?.total;
             return (
               <button
                 aria-current={current === id ? 'true' : undefined}
-                className="v2-node"
+                className="c-node"
                 key={id}
                 onClick={() => setCurrent(id)}
                 type="button"
               >
                 <span />
-                <span className="v2-node__label">{releaseChangeCategoryLabel(id, locale)}</span>
+                <span className="c-node__label">{releaseChangeCategoryLabel(id, locale)}</span>
                 <small>{total === undefined ? '' : number(total)}</small>
               </button>
             );
           })}
         </nav>
-        <div className="v2-release-diff__main">
-          <div className="v2-lib__crumb">
+        <div className="c-release-diff__main">
+          <div className="c-lib__crumb">
             <span>{title}</span>
             {category ? (
-              <span className="v2-lib__count">
+              <span className="c-lib__count">
                 {category.total === 1
                   ? translateCopy('releasechanges.oneChange')
                   : translateCopy('releasechanges.changes', { value1: number(category.total) })}
@@ -158,16 +158,16 @@ export function ReleaseChanges({
             ) : null}
           </div>
           {state !== null ? (
-            <p className="v2-hint v2-changes__more" data-tone={stateWarning ? 'warning' : undefined} role="status">{state}</p>
+            <p className="c-hint c-changes__more" data-tone={stateWarning ? 'warning' : undefined} role="status">{state}</p>
           ) : category && category.rows.length === 0 ? (
-            <p className="v2-hint v2-changes__more">{translateCopy('releasechanges.none')}</p>
+            <p className="c-hint c-changes__more">{translateCopy('releasechanges.none')}</p>
           ) : category ? (
-            <ul aria-label={title} className="v2-changes">
+            <ul aria-label={title} className="c-changes">
               {category.rows.map((row) => <ChangeRow key={row.key} row={row} />)}
             </ul>
           ) : null}
           {category && category.rows.length > 0 && category.rows.length < category.total ? (
-            <p className="v2-hint v2-changes__more">
+            <p className="c-hint c-changes__more">
               {translateCopy('releasechanges.showing', {
                 value1: number(category.rows.length),
                 value2: number(category.total),

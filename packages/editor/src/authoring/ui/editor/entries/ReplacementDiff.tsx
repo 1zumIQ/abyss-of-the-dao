@@ -136,18 +136,18 @@ function tokensFor(
   side: 'original' | 'draft',
   t: (key: MessageKey, parameters?: Readonly<Record<string, string>>) => string,
 ): Token[] {
-  const changedClass = side === 'draft' ? 'v2-ins' : 'v2-del';
+  const changedClass = side === 'draft' ? 'c-ins' : 'c-del';
   const same = canonicalJsonEquals(value ?? null, other ?? null);
   const plain = (text: string, className = ''): Token => ({ text, full: text, cut: false, className });
-  if (value === undefined) return [plain(t('diff.unset'), 'v2-diff__none')];
+  if (value === undefined) return [plain(t('diff.unset'), 'c-diff__none')];
   if (field.kind === 'list' && Array.isArray(value)) {
     const others = Array.isArray(other) ? other.map(asText) : [];
     const items = value.map((item) => {
       const text = asText(item);
       const added = !others.includes(text);
-      return { text, full: text, cut: true, className: `v2-tag${added ? (side === 'draft' ? ' v2-tag--added' : ' v2-tag--removed') : ''}` };
+      return { text, full: text, cut: true, className: `c-tag${added ? (side === 'draft' ? ' c-tag--added' : ' c-tag--removed') : ''}` };
     });
-    return items.length > 0 ? items : [plain(t('diff.none'), 'v2-diff__none')];
+    return items.length > 0 ? items : [plain(t('diff.none'), 'c-diff__none')];
   }
   if (field.kind === 'bool') return [plain(value ? t('diff.on') : t('diff.off'), same ? '' : changedClass)];
   if (field.kind === 'images' && Array.isArray(value)) {
@@ -161,7 +161,7 @@ function tokensFor(
     const text = asText(value);
     if (same) {
       const short = shorten(text, 60);
-      return [{ ...short, full: text, className: 'v2-diff__text' }];
+      return [{ ...short, full: text, className: 'c-diff__text' }];
     }
     // The first changed line only, after its line number.
     const lines = text.split('\n');
@@ -171,7 +171,7 @@ function tokensFor(
     const shown = line || t('diff.removed');
     const short = shorten(shown, 48);
     return [
-      plain(t('diff.line', { value1: String(index + 1) }), 'v2-diff__none'),
+      plain(t('diff.line', { value1: String(index + 1) }), 'c-diff__none'),
       { ...short, full: t('diff.lineFull', { value1: String(index + 1), value2: shown }), className: changedClass },
     ];
   }
@@ -182,9 +182,9 @@ function tokensFor(
 
 function Tokens({ tokens }: Readonly<{ tokens: readonly Token[] }>) {
   return (
-    <div className="v2-diff__value">
+    <div className="c-diff__value">
       {tokens.map((token, index) => (token.cut ? (
-        <Tip key={index} content={<span className="v2-tip-text">{token.full}</span>}>
+        <Tip key={index} content={<span className="c-tip-text">{token.full}</span>}>
           <span className={token.className || undefined} tabIndex={0}>{token.text}</span>
         </Tip>
       ) : (
@@ -237,17 +237,17 @@ export function ReplacementDiff({
   };
 
   return (
-    <section className="v2-diff" aria-labelledby={titleId}>
-      <div className="v2-diff__head">
+    <section className="c-diff" aria-labelledby={titleId}>
+      <div className="c-diff__head">
         <GitCompare aria-hidden="true" />
-        <span className="v2-diff__title" id={titleId}>{t('diff.title')}</span>
+        <span className="c-diff__title" id={titleId}>{t('diff.title')}</span>
         <HelpHint label={t('diff.title')} size="compact">{t('diff.help')}</HelpHint>
         <Badge variant="outline">
           {changedCount === 0
             ? t('diff.noChanges')
             : changedCount === 1 ? t('diff.fieldsOne') : t('diff.fieldsMany', { value1: String(changedCount) })}
         </Badge>
-        <span className="v2-diff__tools">
+        <span className="c-diff__tools">
           <Segmented
             label={t('diff.shown')}
             value={view}
@@ -260,8 +260,8 @@ export function ReplacementDiff({
           </Button>
         </span>
       </div>
-      {shown.length === 0 ? <p className="v2-diff__empty">{t('diff.empty')}</p> : null}
-      <table className="v2-diff__table">
+      {shown.length === 0 ? <p className="c-diff__empty">{t('diff.empty')}</p> : null}
+      <table className="c-diff__table">
         <colgroup>
           <col style={{ width: '11rem' }} />
           <col />
@@ -281,7 +281,7 @@ export function ReplacementDiff({
             const label = locale === 'en' ? field.label.toLowerCase() : field.label;
             return (
               <tr key={field.id} className={changed ? undefined : 'is-same'}>
-                <td className="v2-diff__field">{field.label}<small>{field.path.join('.')}</small></td>
+                <td className="c-diff__field">{field.label}<small>{field.path.join('.')}</small></td>
                 <td data-label={t('diff.original', { value1: ownerVersion })}>
                   <Tokens tokens={tokensFor(field, before, after, 'original', t)} />
                 </td>

@@ -765,7 +765,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
         // Alt+Up / Alt+Down steps through the list from anywhere outside a text field or a grip.
         const target = event.target as HTMLElement;
         if (!event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
-        if (target.closest('input, textarea, select, [contenteditable="true"], .v2-row__grip')) return;
+        if (target.closest('input, textarea, select, [contenteditable="true"], .c-row__grip')) return;
         event.preventDefault();
         openEntry(event.key === 'ArrowUp' ? previousEntry : nextEntry);
       }}
@@ -785,7 +785,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
         )}
         actions={(
           <FeedbackStatus
-            className="c-entries-head__feedback v2-feedback"
+            className="c-entries-head__feedback c-feedback"
             label={operationError ? translateCopy("entryworkspace.entryActions") : notice?.kind === 'import' ? translateCopy("entryworkspace.importResults") : translateCopy("entryworkspace.entryActionResults")}
             message={operationError ?? renderedNotice ?? saveMessage}
             tone={operationError ? 'error' : entryListStale ? 'warning' : 'success'}
@@ -794,10 +794,10 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
           </FeedbackStatus>
         )}
       />
-      <div className="v2-entries" data-view={phoneView}>
-        <aside id="entry-browser" className="v2-browser c-panel" tabIndex={-1} aria-label={translateCopy('browser.label')}>
+      <div className="c-ed-entries" data-view={phoneView}>
+        <aside id="entry-browser" className="c-browser c-panel" tabIndex={-1} aria-label={translateCopy('browser.label')}>
           {batchMode ? (
-            <div className="v2-toolbar v2-toolbar--select" aria-label={translateCopy("entryworkspace.bulkEntryActions")}>
+            <div className="c-ed-toolbar c-ed-toolbar--select" aria-label={translateCopy("entryworkspace.bulkEntryActions")}>
               <Checkbox
                 id="entry-select-all"
                 aria-label={translateCopy("entryworkspace.selectAllCurrentResults")}
@@ -805,17 +805,17 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
                 disabled={batchDisabled || visibleEntries.length === 0}
                 onCheckedChange={(checked) => setBatchSelection(new Set(checked === true ? visibleEntries.map((entry) => entry.entryId) : []))}
               />
-              <span className="v2-sel-count" role="status">
+              <span className="c-sel-count" role="status">
                 {translateCopy('browser.selectedOf', { value1: String(selectedBatchIds.length), value2: String(visibleEntries.length) })}
               </span>
-              <span className="v2-toolbar__end">
+              <span className="c-ed-toolbar__end">
                 <Tip content={translateCopy('browser.deleteSelected')}>
                   <Button
                     ref={batchDeleteButtonRef}
                     type="button"
                     size="icon"
                     variant="ghost"
-                    className="v2-danger"
+                    className="c-ed-danger"
                     aria-label={translateCopy('browser.deleteSelected')}
                     disabled={batchDisabled || selectedBatchIds.length === 0}
                     onClick={() => setBatchDeleteOpen(true)}
@@ -829,8 +829,8 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
               </span>
             </div>
           ) : (
-            <div className="v2-toolbar">
-              <label className="v2-search">
+            <div className="c-ed-toolbar">
+              <label className="c-search">
                 <Search aria-hidden="true" />
                 <input
                   ref={searchRef}
@@ -841,7 +841,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
                   disabled={batchPending !== null || batchDeleteOpen}
                   onChange={(event) => setBrowserFilters({ type: filter, query: event.currentTarget.value })}
                 />
-                <kbd className="v2-kbd">/</kbd>
+                <kbd className="c-kbd">/</kbd>
               </label>
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
@@ -849,16 +849,16 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
                     type="button"
                     size="icon"
                     variant="outline"
-                    className="v2-filter-btn"
+                    className="c-filter-btn"
                     aria-label={filter === 'all' ? translateCopy('browser.typeAll') : translateCopy('browser.typeIs', { value1: entryTypeLabel(filter, locale) })}
                     title={filter === 'all' ? translateCopy('browser.typeAll') : translateCopy('browser.typeIs', { value1: entryTypeLabel(filter, locale) })}
                   >
                     <ListFilter aria-hidden="true" />
-                    {filter === 'all' ? null : <span className="v2-icon-btn__badge">1</span>}
+                    {filter === 'all' ? null : <span className="c-icon-btn__badge">1</span>}
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="v2-menu">
-                  <p className="v2-menu__label">{translateCopy('entryworkspace.newEntryType')}</p>
+                <DropdownMenuContent align="end" className="c-ed-menu">
+                  <p className="c-ed-menu__label">{translateCopy('entryworkspace.newEntryType')}</p>
                   <DropdownMenuRadioGroup value={filter} onValueChange={(value) => setBrowserFilters({ type: value as typeof filter, query })}>
                     <DropdownMenuRadioItem value="all">{translateCopy("entryworkspace.allTypes")}</DropdownMenuRadioItem>
                     {typeOptions.map((type) => (
@@ -882,21 +882,21 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
               </Tip>
               <Popover open={composerOpen} onOpenChange={setComposerOpen}>
                 <PopoverTrigger asChild>
-                  <Button type="button" className="v2-new" disabled={orderingDisabled}>
+                  <Button type="button" className="c-new" disabled={orderingDisabled}>
                     <Plus aria-hidden="true" data-icon="inline-start" />
                     {translateCopy('browser.new')}
                   </Button>
                 </PopoverTrigger>
-                <PopoverContent align="start" side="bottom" className="v2-composer" aria-label={translateCopy('browser.newEntry')}>
-                  <div className="v2-composer__head">
+                <PopoverContent align="start" side="bottom" className="c-composer" aria-label={translateCopy('browser.newEntry')}>
+                  <div className="c-composer__head">
                     <h3>{translateCopy('browser.newEntry')}</h3>
                     <Button type="button" variant="ghost" size="icon-sm" aria-label={translateCopy('browser.close')} onClick={() => setComposerOpen(false)}>
                       <X aria-hidden="true" />
                     </Button>
                   </div>
-                  <div className="v2-field">
-                    <span className="v2-label">{translateCopy('entryworkspace.newEntryType')}</span>
-                    <div className="c-segmented v2-seg-fill" role="group" aria-label={translateCopy('entryworkspace.newEntryType')}>
+                  <div className="c-field">
+                    <span className="c-label">{translateCopy('entryworkspace.newEntryType')}</span>
+                    <div className="c-segmented c-seg-fill" role="group" aria-label={translateCopy('entryworkspace.newEntryType')}>
                       {newEntryTypes.map((type) => (
                         <button
                           key={type}
@@ -911,15 +911,15 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
                       ))}
                     </div>
                   </div>
-                  <div className="v2-field">
-                    <label className="v2-label" htmlFor="entry-new-name">
+                  <div className="c-field">
+                    <label className="c-label" htmlFor="entry-new-name">
                       {translateCopy('browser.name')}
-                      <span className="v2-label__aside">{`${codePointLength(newLabel)} / ${newLabelMax}`}</span>
+                      <span className="c-label__aside">{`${codePointLength(newLabel)} / ${newLabelMax}`}</span>
                     </label>
                     <Textarea
                       id="entry-new-name"
                       rows={2}
-                      className="v2-composer__name"
+                      className="c-composer__name"
                       value={newLabel}
                       {...codePointLimit(newLabelMax)}
                       placeholder={isWorkshopEntryResourceKind(newType) ? '' : translateCopy(editorEntryForm(newType).namePlaceholder)}
@@ -930,15 +930,15 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
                         if (newLabel.trim()) void addEntry();
                       }}
                     />
-                    <p className="v2-hint">{translateCopy('browser.nameHint')}</p>
+                    <p className="c-hint">{translateCopy('browser.nameHint')}</p>
                   </div>
-                  <div className="v2-composer__foot">
+                  <div className="c-composer__foot">
                     <Button type="button" variant="ghost" onClick={() => setComposerOpen(false)}>{translateCopy('browser.cancel')}</Button>
                     <Button type="button" disabled={!newLabel.trim() || orderingDisabled} onClick={() => void addEntry()}>
                       {creating ? translateCopy("entryworkspace.creating") : translateCopy('browser.createType', { value1: entryTypeLabel(newType, locale).toLocaleLowerCase(locale) })}
                     </Button>
                   </div>
-                  <div className="v2-composer__or">
+                  <div className="c-composer__or">
                     <p>{translateCopy('browser.orStartFrom')}</p>
                     <ComposerOption icon={<PenSquare aria-hidden="true" />} title={translateCopy('entryworkspace.replaceExisting')} detail={translateCopy('browser.replaceExistingDetail')} onSelect={() => openFromComposer(setReplaceOpen)} />
                     <ComposerOption icon={<Import aria-hidden="true" />} title={translateCopy('entryworkspace.importTavernJson')} detail={translateCopy('browser.importTavernDetail')} onSelect={() => openFromComposer(setImportOpen)} />
@@ -948,7 +948,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
               </Popover>
             </div>
           )}
-          <div className="v2-scope">
+          <div className="c-scope">
             <Segmented
               label={translateCopy('browser.view')}
               value={view}
@@ -958,7 +958,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
             <Tip content={onlyIssues ? translateCopy('browser.onlyIssuesOn') : translateCopy('browser.onlyIssuesOff', { value1: String(entriesWithIssues) })}>
               <button
                 type="button"
-                className="v2-filter-chip v2-filter-chip--error"
+                className="c-filter-chip c-filter-chip--error"
                 aria-pressed={onlyIssues}
                 aria-label={translateCopy('browser.issues')}
                 onClick={() => {
@@ -973,7 +973,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
             <Tip content={onlyChanges ? translateCopy('browser.onlyChangesOn') : translateCopy('browser.onlyChangesOff', { value1: String(replacements) })}>
               <button
                 type="button"
-                className="v2-filter-chip v2-filter-chip--gold"
+                className="c-filter-chip c-filter-chip--gold"
                 aria-pressed={onlyChanges}
                 aria-label={translateCopy('browser.changes')}
                 onClick={() => {
@@ -988,13 +988,13 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
             {view === 'grouped' ? (
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
-                  <Button type="button" variant="ghost" size="sm" className="v2-groupby" title={translateCopy('browser.groupByIs', { value1: translateCopy('browser.groupByType') })}>
-                    <span className="v2-btn-text">{translateCopy('browser.groupByType')}</span>
+                  <Button type="button" variant="ghost" size="sm" className="c-groupby" title={translateCopy('browser.groupByIs', { value1: translateCopy('browser.groupByType') })}>
+                    <span className="c-btn-text">{translateCopy('browser.groupByType')}</span>
                     <ChevronDown aria-hidden="true" />
                   </Button>
                 </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="v2-menu">
-                  <p className="v2-menu__label">{translateCopy('browser.groupBy')}</p>
+                <DropdownMenuContent align="end" className="c-ed-menu">
+                  <p className="c-ed-menu__label">{translateCopy('browser.groupBy')}</p>
                   <DropdownMenuRadioGroup value="type">
                     <DropdownMenuRadioItem value="type">{translateCopy('browser.groupByType')}</DropdownMenuRadioItem>
                   </DropdownMenuRadioGroup>
@@ -1003,21 +1003,21 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
                 </DropdownMenuContent>
               </DropdownMenu>
             ) : null}
-            <span className="v2-range" role="status">
+            <span className="c-range" role="status">
               {filterActive
                 ? translateCopy('browser.countOf', { value1: String(visibleEntries.length), value2: String(entries.length) })
                 : translateCopy('browser.entriesCount', { value1: String(entries.length) })}
             </span>
           </div>
-          <div className="v2-list-wrap">
+          <div className="c-list-wrap">
             <div
               ref={listRef}
               id="entry-order-list"
               tabIndex={-1}
-              className={large ? 'v2-vlist is-large' : 'v2-vlist'}
+              className={large ? 'c-vlist is-large' : 'c-vlist'}
             >
               {visibleEntries.length === 0 ? (
-                <div className="v2-list-empty">
+                <div className="c-list-empty">
                   <p>{translateCopy("entryworkspace.noMatchingEntries")}</p>
                   {filterActive ? (
                     <Button type="button" variant="outline" size="sm" onClick={clearFilters}>{translateCopy('browser.clearFilters')}</Button>
@@ -1025,7 +1025,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
                 </div>
               ) : view === 'order' ? orderLists.map((list) => (
                 <section key={list.key} aria-label={list.title}>
-                  <h3 id={`${list.contextId}-title`} className="v2-group-head">
+                  <h3 id={`${list.contextId}-title`} className="c-group-head">
                     {list.title}<span>{countLabel(list.shown.length, list.all.length)}</span>
                   </h3>
                   <EntryRows
@@ -1047,11 +1047,11 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
                     return next;
                   })}
                 >
-                  <CollapsibleTrigger className="v2-fold">
+                  <CollapsibleTrigger className="c-fold">
                     <ChevronRight aria-hidden="true" />
-                    <span className="v2-fold__label">{fold.label}</span>
+                    <span className="c-fold__label">{fold.label}</span>
                     <small>{fold.list.length}</small>
-                    <span className={fold.hasIssues ? 'v2-dot' : 'v2-dot is-hidden'} title={translateCopy('browser.foldHasIssues')} />
+                    <span className={fold.hasIssues ? 'c-dot' : 'c-dot is-hidden'} title={translateCopy('browser.foldHasIssues')} />
                   </CollapsibleTrigger>
                   <CollapsibleContent>
                     <EntryRows
@@ -1087,15 +1087,15 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
               />
             ) : null}
           </div>
-          <div className="v2-browser__foot">
-            <Tip content={footLeft}><span className="v2-foot__left" tabIndex={0}>{footLeft}</span></Tip>
-            <Tip content={footRight} align="end"><span className="v2-foot__right" tabIndex={0}>{footRight}</span></Tip>
+          <div className="c-browser__foot">
+            <Tip content={footLeft}><span className="c-foot__left" tabIndex={0}>{footLeft}</span></Tip>
+            <Tip content={footRight} align="end"><span className="c-foot__right" tabIndex={0}>{footRight}</span></Tip>
           </div>
         </aside>
         <div className="c-entries-detail">
           {selected ? (
             <>
-              <div className="v2-phone-back">
+              <div className="c-phone-back">
                 <Button type="button" variant="ghost" size="sm" onClick={() => void closeSelected()}>
                   <ChevronLeft aria-hidden="true" data-icon="inline-start" />
                   {translateCopy("entryworkspace.contentEntries")}
@@ -1131,7 +1131,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
               />
             </>
           ) : loading ? (
-            <div className="c-entries-skeleton v2-editor c-panel" role="status">
+            <div className="c-entries-skeleton c-editor c-panel" role="status">
               <span className="c-skeleton c-entries-skeleton__title" />
               <span className="c-skeleton c-entries-skeleton__line" />
               <span className="c-skeleton c-entries-skeleton__line" />
@@ -1139,7 +1139,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
               <span className="c-entries-sr">{translateCopy("entryworkspace.loadingEntry")}</span>
             </div>
           ) : (
-            <div className="v2-editor c-panel v2-nothing">
+            <div className="c-editor c-panel c-nothing">
               <p>{translateCopy('browser.nothingOpen')}</p>
             </div>
           )}
@@ -1200,8 +1200,8 @@ function Tip({ children, content, align = 'center' }: Readonly<{ children: React
 /** One way to start an entry other than by name, in the New entry popover. */
 function ComposerOption({ icon, title, detail, onSelect }: Readonly<{ icon: ReactNode; title: string; detail: string; onSelect: () => void }>) {
   return (
-    <button type="button" className="v2-option" onClick={onSelect}>
-      <span className="v2-option__icon">{icon}</span>
+    <button type="button" className="c-option" onClick={onSelect}>
+      <span className="c-option__icon">{icon}</span>
       <span><b>{title}</b><small>{detail}</small></span>
       <ChevronRight aria-hidden="true" />
     </button>
@@ -1249,7 +1249,7 @@ function OverviewRail({ listRef, marks, label, onOpen }: Readonly<{
   return (
     <div
       ref={railRef}
-      className="v2-rail"
+      className="c-rail"
       role="group"
       aria-label={label}
       onPointerDown={(event) => {
@@ -1261,7 +1261,7 @@ function OverviewRail({ listRef, marks, label, onOpen }: Readonly<{
     >
       <span
         ref={thumbRef}
-        className="v2-rail__thumb"
+        className="c-rail__thumb"
         onPointerDown={(event) => {
           const list = listRef.current;
           const rail = railRef.current;
@@ -1287,7 +1287,7 @@ function OverviewRail({ listRef, marks, label, onOpen }: Readonly<{
           key={mark.key}
           type="button"
           tabIndex={-1}
-          className={`v2-rail__mark v2-rail__mark--${mark.tone}`}
+          className={`c-rail__mark c-rail__mark--${mark.tone}`}
           style={{ top: `${mark.top}%` }}
           title={mark.title}
           aria-label={mark.title}

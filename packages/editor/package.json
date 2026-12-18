@@ -78,7 +78,6 @@
     "./drafts/draft-slice-storage": "./src/drafts/draft-slice-storage.ts",
     "./drafts/draft-storage": "./src/drafts/draft-storage.ts",
     "./drafts/drizzle-draft-slices": "./src/drafts/drizzle-draft-slices.ts",
-    "./ui/components/keyword-chips": "./src/ui/components/keyword-chips/KeywordChips.tsx",
     "./ui/components/sortable-list": "./src/ui/components/sortable-list/index.ts",
     "./ui/local-validation": "./src/ui/local-validation.ts",
     "./ui/messages": "./src/ui/messages.ts"

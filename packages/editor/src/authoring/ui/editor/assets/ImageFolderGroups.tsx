@@ -37,7 +37,7 @@ export function ImageFolderGroups({
 }: ImageFolderGroupsProps) {
   const translateCopy = useTranslations(messages);
   return (
-    <div className="v2-groups">
+    <div className="c-groups">
       {groups.map((group) => {
         const state = fold.group(group.key);
         const name = folderDisplayPath(group.key).split('/').at(-1) ?? group.key;
@@ -47,24 +47,24 @@ export function ImageFolderGroups({
         const hasRest = !state.collapsed && group.images.length > perGroup;
         return (
           <section key={group.key} className={state.className} aria-label={path}>
-            <h5 className="v2-group__head">
+            <h5 className="c-group__head">
               <Tooltip>
                 <TooltipTrigger asChild>
                   <button
                     type="button"
-                    className="v2-group__toggle"
+                    className="c-group__toggle"
                     aria-expanded={!state.collapsed}
                     aria-label={translateCopy(state.collapsed ? 'imagegroups.expand' : 'imagegroups.collapse', { folder: path })}
                     onClick={state.onToggle}
                     onKeyDown={state.onKeyDown}
                   >
-                    <span className="v2-group__chev" aria-hidden="true"><ChevronDown /></span>
-                    <span className="v2-group__name">{name}</span>
+                    <span className="c-group__chev" aria-hidden="true"><ChevronDown /></span>
+                    <span className="c-group__name">{name}</span>
                     <small>{group.images.length}</small>
                   </button>
                 </TooltipTrigger>
                 <TooltipContent side="top">
-                  <span className="v2-picker__tip">
+                  <span className="c-picker__tip">
                     <b>{name}</b>
                     <code>{path}</code>
                     <span>{translateCopy(state.collapsed ? 'imagegroups.unfoldHint' : 'imagegroups.foldHint')}</span>
@@ -73,12 +73,12 @@ export function ImageFolderGroups({
               </Tooltip>
               {headExtra?.(group)}
             </h5>
-            <div className="v2-group__tiles">
+            <div className="c-group__tiles">
               {shown.map((asset) => <div key={asset.assetId} className="c-assets-cell">{renderTile(asset)}</div>)}
               {hasRest ? (
                 <button
                   type="button"
-                  className="v2-group__more"
+                  className="c-group__more"
                   aria-label={expanded
                     ? translateCopy('imagegroups.showFewer')
                     : translateCopy('imagegroups.showAll', { count: group.images.length })}

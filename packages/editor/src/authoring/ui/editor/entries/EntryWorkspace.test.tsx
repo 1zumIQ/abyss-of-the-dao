@@ -316,7 +316,7 @@ function renderWorkspace(options: Readonly<{
 /** The names of the worldbook and character rows, in list order. `hidden` reads the list behind a modal dialog. */
 function displayedEntryLabels({ hidden = false }: { hidden?: boolean } = {}): readonly string[] {
   const group = screen.getByRole('region', { name: t('entryworkspace.worldbookAndCharacterOrder'), hidden });
-  return [...group.querySelectorAll<HTMLButtonElement>('.v2-row__main')].map((button) => button.getAttribute('aria-label') ?? '');
+  return [...group.querySelectorAll<HTMLButtonElement>('.c-row__main')].map((button) => button.getAttribute('aria-label') ?? '');
 }
 
 /** The list row that opens an entry; it is named by the entry's name alone. */

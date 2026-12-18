@@ -126,8 +126,8 @@ export function ResourceEntryFields({
   return (
     <>
       <Section title={translateCopy('fields.resourceEntry')}>
-        <div className="v2-grid-2">
-          <div className="v2-field">
+        <div className="c-grid-2">
+          <div className="c-field">
             <FieldLabel label={translateCopy('resourceentry.name')} htmlFor={`${idPrefix}-name`} />
             <Input
               id={`${idPrefix}-name`}
@@ -141,7 +141,7 @@ export function ResourceEntryFields({
         </div>
       </Section>
       <Section title={translateCopy('fields.resourceBehavior')}>
-        <div className="v2-switches" data-cells="1">
+        <div className="c-switches" data-cells="1">
           <Tip
             content={(
               <TipText title={translateCopy('resourceentry.enabledByDefault')}>
@@ -149,7 +149,7 @@ export function ResourceEntryFields({
               </TipText>
             )}
           >
-            <div className="v2-switch-cell">
+            <div className="c-switch-cell">
               <SettingsToggleRow
                 id={`${idPrefix}-enabled`}
                 label={translateCopy('resourceentry.enabledByDefault')}
@@ -162,13 +162,13 @@ export function ResourceEntryFields({
         </div>
       </Section>
 
-      <section className="v2-sec c-entries-resource" aria-labelledby={titleId} aria-busy={replacing}>
-        <div className="v2-sec__head">
+      <section className="c-sec c-entries-resource" aria-labelledby={titleId} aria-busy={replacing}>
+        <div className="c-sec__head">
           <h4 id={titleId}>{translateCopy('resourceentry.resource')}</h4>
           <HelpHint label={translateCopy('resourceentry.resource')} size="compact">
             {translateCopy('resourceentry.replaceHelp', { value1: kindLabel })}
           </HelpHint>
-          <div className="v2-sec__aside c-entries-resource__actions">
+          <div className="c-sec__aside c-entries-resource__actions">
             <label htmlFor={`${idPrefix}-replace`} className="sr-only">{translateCopy('resourceentry.replaceResource')}</label>
             <input
               ref={fileInputRef}
@@ -197,23 +197,23 @@ export function ResourceEntryFields({
             </Button>
           </div>
         </div>
-        <dl className="c-entries-resource__facts v2-grid-4">
-          <div className="v2-field">
-            <dt className="v2-label">{translateCopy('resourceentry.source')}</dt>
+        <dl className="c-entries-resource__facts c-grid-4">
+          <div className="c-field">
+            <dt className="c-label">{translateCopy('resourceentry.source')}</dt>
             <dd>{entry.source.kind === 'inherited_release'
               ? translateCopy('resourceentry.inheritedFromRelease')
               : translateCopy('resourceentry.uploadedForThisDraft')}</dd>
           </div>
-          <div className="v2-field">
-            <dt className="v2-label">{translateCopy('resourceentry.contentHash')}</dt>
+          <div className="c-field">
+            <dt className="c-label">{translateCopy('resourceentry.contentHash')}</dt>
             <dd>
               <Tip content={<code>{entry.source.blobId}</code>}>
                 <code className="c-mono" tabIndex={0}>{shortBlobId(entry.source.blobId)}</code>
               </Tip>
             </dd>
           </div>
-          <div className="v2-field">
-            <dt className="v2-label">{translateCopy('resourceentry.size')}</dt>
+          <div className="c-field">
+            <dt className="c-label">{translateCopy('resourceentry.size')}</dt>
             <dd>{translateCopy('resourceentry.sizeKib', {
               value1: (entry.source.byteLength / KIB).toLocaleString(locale, { maximumFractionDigits: 1 }),
             })}</dd>
@@ -255,21 +255,21 @@ function EntrySourceView({ draftId, entryId }: Readonly<{ draftId: string; entry
   }
 
   return (
-    <section className="v2-sec v2-sec--advanced">
+    <section className="c-sec c-sec--advanced">
       <details
-        className="v2-advanced c-entries-json"
+        className="c-advanced c-entries-json"
         onToggle={(event) => {
           const opened = event.currentTarget.open;
           setOpen(opened);
           if (opened && source.state === 'idle') fetchSource();
         }}
       >
-        <summary className="v2-disclosure" data-state={open ? 'open' : 'closed'}>
+        <summary className="c-ed-disclosure" data-state={open ? 'open' : 'closed'}>
           <ChevronRight aria-hidden="true" />
           <b>{translateCopy('resourceentry.viewSource')}</b>
         </summary>
-        <div className="v2-advanced__body">
-          {source.state === 'loading' ? <p className="v2-hint" role="status">{translateCopy('resourceentry.loadingSource')}</p> : null}
+        <div className="c-advanced__body">
+          {source.state === 'loading' ? <p className="c-hint" role="status">{translateCopy('resourceentry.loadingSource')}</p> : null}
           {source.state === 'failed' ? (
             <div role="alert">
               <p>{presentAuthoringFailureNotice({ error: source.error, fallbackKey: 'resourceentry.sourceUnavailable' }, messages, locale)}</p>

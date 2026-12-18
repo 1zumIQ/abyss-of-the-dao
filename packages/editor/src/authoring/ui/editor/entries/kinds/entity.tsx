@@ -54,7 +54,7 @@ export function EntityFields<Entry extends EditorFormEntry>({
         ref={worldbookFieldsRef}
         character={character}
         nameField={(
-          <div className="v2-field">
+          <div className="c-field">
             <FieldLabel
               label={nameLabel}
               htmlFor={`${idPrefix}-display-name`}
@@ -75,7 +75,7 @@ export function EntityFields<Entry extends EditorFormEntry>({
         )}
         injectionSwitches={entry.type === 'character' && INJECTION_SWITCHES.map(([key, label, tip]) => (
           <Tip key={key} content={<TipText title={translateCopy(label)}><span>{translateCopy(tip)}</span></TipText>}>
-            <div className="v2-switch-cell">
+            <div className="c-switch-cell">
               <SettingsToggleRow
                 id={`${idPrefix}-${key}`}
                 label={translateCopy(label)}

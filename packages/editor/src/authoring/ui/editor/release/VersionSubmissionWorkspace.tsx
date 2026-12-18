@@ -497,7 +497,7 @@ export function VersionSubmissionWorkspace({
     <TooltipProvider delayDuration={250}>
       <section
         aria-labelledby="release-title"
-        className="c-ed-section v2-pane v2-pane--release c-release"
+        className="c-ed-section c-pane c-pane--release c-release"
       >
         <SectionHead
           headingId="release-title"
@@ -508,7 +508,7 @@ export function VersionSubmissionWorkspace({
           )}
           actions={(
             <FeedbackStatus
-              className="v2-feedback"
+              className="c-feedback"
               label={translateCopy("releasecard.publicationActions")}
               message={noticeMessage}
               tone={notice?.tone ?? 'error'}
@@ -520,8 +520,8 @@ export function VersionSubmissionWorkspace({
           )}
         />
 
-        <div className="v2-page">
-          <div className="v2-page__main">
+        <div className="c-page">
+          <div className="c-page__main">
             <ReleaseChanges
               baseVersion={baseVersion}
               diffState={diffState}
@@ -530,39 +530,39 @@ export function VersionSubmissionWorkspace({
             />
           </div>
 
-          <aside className="v2-page__aside">
-            <section aria-labelledby="release-publication-title" className="v2-card c-panel">
-              <div className="v2-sec__head">
+          <aside className="c-page__aside">
+            <section aria-labelledby="release-publication-title" className="c-card c-panel">
+              <div className="c-sec__head">
                 <h4 id="release-publication-title">{translateCopy("releasecard.publication")}</h4>
               </div>
-              <ol aria-label={translateCopy("releasecard.publicationSteps")} className="v2-steps">
+              <ol aria-label={translateCopy("releasecard.publicationSteps")} className="c-steps">
                 {steps.map((step, index) => (
                   <li
                     aria-current={step.state === 'current' ? 'step' : undefined}
-                    className={`v2-step v2-step--${step.state}`}
+                    className={`c-step c-step--${step.state}`}
                     data-step={step.id}
                     key={step.id}
                   >
-                    <span aria-hidden="true" className="v2-step__n">{index + 1}</span>
+                    <span aria-hidden="true" className="c-step__n">{index + 1}</span>
                     <b>{step.label}</b>
                     <small>{step.status}</small>
                   </li>
                 ))}
               </ol>
-              {releaseNote ? <p className="v2-hint" role="note">{releaseNote}</p> : null}
+              {releaseNote ? <p className="c-hint" role="note">{releaseNote}</p> : null}
               {editor.publication?.failure ? (
                 <p className="c-workshop-notice" data-tone="warning" role="alert">
                   {presentPublicationFailure(editor.publication.failure, locale)}
                 </p>
               ) : null}
-              <div className="v2-validation">
-                <div className="v2-validation__head">
+              <div className="c-validation">
+                <div className="c-validation__head">
                   <span>{translateCopy("versionsubmissionworkspace.fullValidation")}</span>
                   <Badge variant={validationView.variant}>{validationView.label}</Badge>
                 </div>
-                <p className="v2-hint">{validationView.text}</p>
+                <p className="c-hint">{validationView.text}</p>
                 {pollFailure ? (
-                  <div className="c-workshop-notice v2-validation__poll" data-tone="warning" role="alert">
+                  <div className="c-workshop-notice c-validation__poll" data-tone="warning" role="alert">
                     <span>{translateCopy("versionsubmissionworkspace.validationStatusCouldNotBeRefreshedRepeatedly")}{pollFailure}</span>
                     <FailureDetails {...validationState.pollFailureDetails} operation="read_validation_run" />
                     <Button onClick={validationState.retryPoll} size="sm" type="button" variant="link">
@@ -572,7 +572,7 @@ export function VersionSubmissionWorkspace({
                 ) : null}
                 {validationView.failed ? (
                   <Button
-                    className="v2-validation__issues"
+                    className="c-validation__issues"
                     onClick={openIssuesDrawer}
                     size="sm"
                     type="button"
@@ -583,7 +583,7 @@ export function VersionSubmissionWorkspace({
                   </Button>
                 ) : null}
               </div>
-              <div className="v2-release-actions">
+              <div className="c-release-actions">
                 <Button
                   aria-busy={validating}
                   title={validating ? translateCopy("versionsubmissionworkspace.validating") : undefined}
@@ -597,7 +597,7 @@ export function VersionSubmissionWorkspace({
                 </Button>
                 <Tooltip>
                   <TooltipTrigger asChild>
-                    <span className="v2-tip-wrap" tabIndex={submitDisabled ? 0 : -1}>
+                    <span className="c-tip-wrap" tabIndex={submitDisabled ? 0 : -1}>
                       <Button
                         aria-busy={pending === 'submit'}
                         title={pending === 'submit' ? translateCopy("versionsubmissionworkspace.submitting") : undefined}
@@ -613,7 +613,7 @@ export function VersionSubmissionWorkspace({
                   <TooltipContent side="top">{submitTip}</TooltipContent>
                 </Tooltip>
               </div>
-              <dl className="v2-kv v2-release-stats">
+              <dl className="c-kv c-release-stats">
                 {stats.map(([key, value]) => (
                   <Fragment key={key}>
                     <dt>{key}</dt>
@@ -624,10 +624,10 @@ export function VersionSubmissionWorkspace({
             </section>
 
             {editor.rejection ? (
-              <section aria-labelledby="release-rejection-title" className="v2-card c-panel c-release-rejection">
-                <div className="v2-sec__head">
+              <section aria-labelledby="release-rejection-title" className="c-card c-panel c-release-rejection">
+                <div className="c-sec__head">
                   <h4 id="release-rejection-title">{translateCopy("versionsubmissionworkspace.rejectionFeedback")}</h4>
-                  <span className="v2-sec__aside">
+                  <span className="c-sec__aside">
                     <Badge variant="destructive">{translateCopy("issuerow.manualReview")}</Badge>
                   </span>
                 </div>
@@ -652,7 +652,7 @@ export function VersionSubmissionWorkspace({
             ) : null}
 
             {editor.permissions.canCreateNextVersion ? (
-              <section aria-labelledby="release-next-title" className="v2-danger-zone v2-action-zone">
+              <section aria-labelledby="release-next-title" className="c-danger-zone c-action-zone">
                 <div>
                   <b id="release-next-title">{translateCopy("versionsubmissionworkspace.editWork")}</b>
                   <small>{translateCopy("versionsubmissionworkspace.createADraftFromTheLatestPublishedVersion")}</small>
@@ -670,13 +670,13 @@ export function VersionSubmissionWorkspace({
             ) : null}
 
             {editor.permissions.canDeletePackage ? (
-              <section aria-labelledby="release-delete-title" className="v2-danger-zone">
+              <section aria-labelledby="release-delete-title" className="c-danger-zone">
                 <div>
                   <b id="release-delete-title">{translateCopy("versionsubmissionworkspace.deleteWork")}</b>
                   <small>{translateCopy("versionsubmissionworkspace.deletionCannotBeUndone")}</small>
                 </div>
                 <Button
-                  className="v2-danger"
+                  className="c-ed-danger"
                   disabled={pending !== null}
                   onClick={() => setDeleteDialogOpen(true)}
                   size="sm"
