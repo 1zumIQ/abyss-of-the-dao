@@ -110,9 +110,9 @@ describe('OpeningPresetsWorkspace', () => {
     rejectSave = false;
     vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
       if (url.endsWith('/entries')) {
-        return Response.json({ schemaVersion: 2, data: { draftId, revision: persisted.revision, contentVersion: 2, entries: [
-          { entryId: 'entry_019f7920-0000-7000-8000-000000000021', type: 'character', localId: 1, label: '苏晚晴', order: 0 },
-          { entryId: 'entry_019f7920-0000-7000-8000-000000000022', type: 'worldbook', localId: 2, label: '青云宗', order: 1 },
+        return Response.json({ schemaVersion: 3, data: { draftId, revision: persisted.revision, contentVersion: 4, entries: [
+          { entryId: 'entry_019f7920-0000-7000-8000-000000000021', type: 'character', operation: 'add', localId: 1, label: '苏晚晴', order: 0 },
+          { entryId: 'entry_019f7920-0000-7000-8000-000000000022', type: 'worldbook', operation: 'add', localId: 2, label: '青云宗', order: 1 },
         ] } });
       }
       if (!url.endsWith('/opening-presets')) throw new Error(`Unexpected request: ${url}`);

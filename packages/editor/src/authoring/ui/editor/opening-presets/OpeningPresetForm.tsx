@@ -34,7 +34,7 @@ import { IncludeBox, insertAfter, moveItem, nextOpeningItemName } from './openin
 
 const MODES = Object.keys(OPENING_MODE_LABELS) as Mode[];
 
-function pointerPath(pointer: string): string[] {
+function pointerPath(pointer: string): readonly string[] {
   const path = jsonPointerSegments(pointer);
   const content = path[0] === 'openingPresets' ? path.slice(2) : path;
   return content[0] === 'values' ? content.slice(1) : content;

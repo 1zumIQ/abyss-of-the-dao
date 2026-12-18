@@ -32,10 +32,11 @@ export function createReleaseLayoutEntryList(size: ReleaseLayoutFixtureSize): Wo
   return {
     draftId: RELEASE_LAYOUT_DRAFT_IDS[size],
     revision: RELEASE_LAYOUT_REVISION,
-    contentVersion: 2,
+    contentVersion: 4,
     entries: Array.from({ length: RELEASE_LAYOUT_ENTRY_COUNTS[size] }, (_, index) => ({
       entryId: releaseLayoutEntryId(index),
       type: 'worldbook' as const,
+      operation: 'add' as const,
       localId: index,
       label: releaseLayoutEntryLabel(index),
       order: index,
