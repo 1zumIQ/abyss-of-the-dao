@@ -121,11 +121,11 @@ export function OpeningTechniqueFields({ value, included, partial, disabled, idP
               <div className="c-opening-tech">
                 <label className="c-opening-tech__field">
                   <span>{translateCopy('techniqueType')}</span>
-                  <Input id={id('type')} value={item.type ?? ''} placeholder="剑法" aria-label={translateCopy('openingtechniquefields.techniqueType', { value1: String(index + 1) })} disabled={locked} {...codePointLimit(OPENING_LINE_MAX_LENGTH)} onChange={(event) => update(index, { type: optionalLine(event.currentTarget.value) })} />
+                  <Input id={id('type')} value={item.type ?? ''} placeholder={translateCopy('techniqueTypeExample')} aria-label={translateCopy('openingtechniquefields.techniqueType', { value1: String(index + 1) })} disabled={locked} {...codePointLimit(OPENING_LINE_MAX_LENGTH)} onChange={(event) => update(index, { type: optionalLine(event.currentTarget.value) })} />
                 </label>
                 <label className="c-opening-tech__field">
                   <span>{translateCopy('techniqueRealm')}</span>
-                  <Input id={id('realm')} value={item.realm ?? ''} placeholder="炼气" aria-label={translateCopy('openingtechniquefields.techniqueRealm', { value1: String(index + 1) })} disabled={locked} {...codePointLimit(OPENING_LINE_MAX_LENGTH)} onChange={(event) => update(index, { realm: optionalLine(event.currentTarget.value) })} />
+                  <Input id={id('realm')} value={item.realm ?? ''} placeholder={translateCopy('techniqueRealmExample')} aria-label={translateCopy('openingtechniquefields.techniqueRealm', { value1: String(index + 1) })} disabled={locked} {...codePointLimit(OPENING_LINE_MAX_LENGTH)} onChange={(event) => update(index, { realm: optionalLine(event.currentTarget.value) })} />
                 </label>
                 <label className="c-opening-tech__field c-opening-tech__field--num">
                   <span>{translateCopy('proficiency')}</span>

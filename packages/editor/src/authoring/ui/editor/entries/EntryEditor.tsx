@@ -52,7 +52,7 @@ import { CharacterDependencyNotice } from './CharacterDependencyNotice';
 import type { WorldbookFieldsHandle } from './kinds/EntryFields';
 import { editorEntryForm, editorResourceEntryForm } from './kinds';
 import { EntryHead } from './EntryHead';
-import type { EditorEntityEntry } from './kinds/behavior';
+import type { EditorEntityEntry, EntryImageUpload } from './kinds/behavior';
 import { ResourceEntryFields, type ResourceReplacementOutcome } from './ResourceEntryFields';
 import { ReplacementEntryEditor } from './ReplacementEntryEditor';
 
@@ -66,10 +66,7 @@ export interface EntryEditorProps {
   onCloseAllRecursion?: () => void | Promise<void>;
   onDeleted?: (entryId: string) => void;
   onEntryCollectionMutationPendingChange?: (pending: boolean) => void;
-  onUploadImage: (
-    file: File,
-    onProgress: (percentage: number) => void,
-  ) => Promise<string>;
+  onUploadImage: EntryImageUpload;
   textPosition: EditorTextPosition | null;
   variant?: WorkshopAuthoringMode;
   /** Opens the entry above this one in the list; the header's step button is disabled without it. */

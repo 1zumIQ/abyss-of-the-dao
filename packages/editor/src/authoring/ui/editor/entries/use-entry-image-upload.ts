@@ -23,8 +23,9 @@ export function useEntryImageUpload(initialAssets: WorkshopAuthoringAssetsReadMo
   const uploadEntryImage = useCallback((
     file: File,
     onProgress: (percentage: number) => void,
+    folder = 'assets',
   ): Promise<string> => runPromise(Effect.gen(function* () {
-    const path = `assets/image-${uuidV4()}.webp`;
+    const path = `${folder}/image-${uuidV4()}.webp`;
     let uploadedAssetId = '';
     yield* awaitPort(assetController.structural('attach_image', (expectedRevision) => runPromise(Effect.gen(function* () {
       const outcome = yield* awaitPort(uploadAndAttachImage({

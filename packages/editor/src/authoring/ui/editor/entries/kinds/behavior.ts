@@ -29,6 +29,8 @@ type EntryMessageKey = keyof typeof messages['en'];
 /** The images of a Worldbook or Character entry, which the entity image editor edits. */
 export type EditorEntityImages = EditorFormEntry['content']['images'];
 
+export type EntryImageUpload = (file: File, onProgress: (percentage: number) => void, folder?: string) => Promise<string>;
+
 /** What every entry form receives from the entry editor. */
 export type EditorEntryFormProps<Entry extends EditorFormEntry> = Readonly<{
   entry: Entry;
@@ -42,7 +44,7 @@ export type EditorEntryFormProps<Entry extends EditorFormEntry> = Readonly<{
   focusTargetId: string | null;
   textPosition: EditorTextPosition | null;
   assets: WorkshopAuthoringAssetsReadModelV1['assets'];
-  onUploadImage: (file: File, onProgress: (percentage: number) => void) => Promise<string>;
+  onUploadImage: EntryImageUpload;
   worldbookFieldsRef: RefObject<WorldbookFieldsHandle | null>;
   /**
    * Locks the fields that identify the entry: a replacement edits another

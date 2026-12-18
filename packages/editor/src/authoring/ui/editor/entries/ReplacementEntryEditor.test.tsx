@@ -231,6 +231,17 @@ describe('a replacement in the entry editor', () => {
     expect(saved.entry.patch).toEqual([{ op: 'add', path: '/worldbook/keys/-', value: '雪' }]);
   });
 
+  it('shows an appended line at the same position on both sides of the diff', async () => {
+    renderReplacement(readModel([{ op: 'replace', path: '/worldbook/content', value: '原文\n追加' }]));
+    await settled();
+
+    const changes = screen.getByRole('region', { name: t('diff.title') });
+    const row = within(changes).getByRole('row', { name: /worldbook\.content/u });
+    const line = t('diff.line', { value1: 2 });
+    expect(row).toHaveTextContent(line + t('diff.unset'));
+    expect(row).toHaveTextContent(line + '追加');
+  });
+
   it('lists a changed field next to the original and reverts it', async () => {
     const user = userEvent.setup();
     renderReplacement();

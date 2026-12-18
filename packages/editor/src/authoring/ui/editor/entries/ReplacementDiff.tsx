@@ -148,9 +148,9 @@ function tokensFor(
     // The first changed line only, after its line number.
     const lines = text.split('\n');
     const otherLines = asText(other).split('\n');
-    const index = Math.max(0, lines.findIndex((line, lineIndex) => line !== otherLines[lineIndex]));
-    const line = lines[index] ?? '';
-    const shown = line || t('diff.removed');
+    let index = 0;
+    while (index < lines.length && lines[index] === otherLines[index]) index += 1;
+    const shown = lines[index] ?? t('diff.unset');
     const short = shorten(shown, 48);
     return [
       plain(t('diff.line', { value1: String(index + 1) }), 'c-diff__none'),
