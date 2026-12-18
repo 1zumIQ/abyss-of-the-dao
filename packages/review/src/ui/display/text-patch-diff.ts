@@ -1,7 +1,7 @@
 import {
-  applyTextEdits,
-  readTextEdits,
-  workshopTextBody,
+  inspectWorkshopTextPatch,
+  readTextHunks,
+  type WorkshopTextPatch,
   type WorkshopEntryPatchJson,
 } from '@daoyuan/domain/entry-patch';
 import {
@@ -32,8 +32,6 @@ export function reviewLineDiff(before: string, after: string): ReviewLineDiff {
   const { lines } = diffTextLines(before, after);
   return counted(lines, lineDiffRows(lines));
 }
-
-const HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@/u;
 
 /**
  * A signed Unified Diff drawn as its author wrote it, without an original to
@@ -74,29 +72,22 @@ export function writtenTextPatchDiff(diff: string): ReviewLineDiff {
     removed = [];
     added = [];
   };
-  let inHunk = false;
-  for (const raw of diff.split('\n')) {
-    const header = HEADER.exec(raw);
-    if (header) {
-      flush();
-      inHunk = true;
-      const oldCount = Number(header[2] ?? 1);
-      const newCount = Number(header[4] ?? 1);
-      // A zero-length range names the line before the insertion or deletion.
-      const oldFirst = Number(header[1]) + (oldCount ? 0 : 1);
-      if (oldFirst - 1 > oldEnd) rows.push({ kind: 'gap', count: oldFirst - 1 - oldEnd });
-      oldEnd = oldFirst - 1 + oldCount;
-      newLine = Number(header[3]) - (newCount ? 1 : 0);
-      continue;
-    }
-    if (!inHunk) continue;
-    const text = raw.slice(1).replace(/\r$/u, '');
-    if (raw[0] === '-') removed.push(text);
-    else if (raw[0] === '+') added.push(text);
-    else if (raw[0] === ' ') {
-      flush();
-      newLine += 1;
-      push({ kind: 'same', number: newLine, parts: [{ text, marked: false }], block: null, first: false });
+
+  for (const { start, next, lines: payload } of readTextHunks(diff) ?? []) {
+    flush();
+    if (start > oldEnd) rows.push({ kind: 'gap', count: start - oldEnd });
+    oldEnd = start;
+    newLine = next;
+    for (const { op, value } of payload) {
+      const text = value.replace(/\r?\n?$/u, '');
+      if (op !== '+') oldEnd++;
+      if (op === '-') removed.push(text);
+      else if (op === '+') added.push(text);
+      else {
+        flush();
+        newLine++;
+        push({ kind: 'same', number: newLine, parts: [{ text, marked: false }], block: null, first: false });
+      }
     }
   }
   flush();
@@ -109,11 +100,11 @@ export function writtenTextPatchDiff(diff: string): ReviewLineDiff {
  * or when it does not apply there, drawn as written.
  */
 export function reviewTextPatchDiff(
-  diff: string,
-  original?: unknown,
-): ReviewLineDiff & Readonly<{ applied: boolean }> {
-  const body = original === undefined ? undefined : workshopTextBody(original as WorkshopEntryPatchJson);
-  const edits = body === undefined ? null : readTextEdits(body, diff);
-  if (body !== undefined && edits) return { ...reviewLineDiff(body, applyTextEdits(body, edits)), applied: true };
-  return { ...writtenTextPatchDiff(diff), applied: false };
+  patch: WorkshopTextPatch,
+  source?: { original: WorkshopEntryPatchJson; ownerVersion: string },
+) {
+  const result = inspectWorkshopTextPatch(patch, source);
+  return result.status === 'applied'
+    ? { ...reviewLineDiff(result.body, result.edited), status: result.status }
+    : { ...writtenTextPatchDiff(patch.diff), status: result.status };
 }

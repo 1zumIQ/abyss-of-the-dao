@@ -38,6 +38,8 @@ import {
   dymodTestSigningKeyId,
 } from '@daoyuan/rules/testing/dymod-archive-fixtures';
 import {
+  testTextBody,
+  createTestTextPatch,
   createDymodTestWorldbook,
 } from '@daoyuan/domain/mod-content/testing/fixtures';
 import {
@@ -668,11 +670,7 @@ const replacementTargets = [
   { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.pool' },
 ] as const;
 const replacementKinds = ['worldbook', 'regex'] as const;
-const signedTextPatch = {
-  baseVersion: '5.6.0',
-  baseHash: 'sha256:de63cb9b8e08f9808610b39b8d5632737d816110532b75aafeeafc1e900d7834',
-  diff: '@@ -1 +1 @@\n-Ascension\n+Awakening\n',
-};
+const signedTextPatch = createTestTextPatch('5.6.0');
 const replacementPatches = [
   [{ op: 'replace' as const, path: '/worldbook/content', value: 'Patched snow.' }],
   [{ op: 'replace' as const, path: '/replaceString', value: 'patched' }],
@@ -1863,7 +1861,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
           content: { displayName: 'Snow', worldbook: { ...createDymodTestWorldbook(), content }, images: [] },
         } },
       });
-      const body = 'Ascension\nSurvive three trials.\nGain five years of life.\n';
+      const body = testTextBody;
       const historical = originalBody(body);
       owner.releases.unshift({
         ...original, version, availability: 'yanked', releaseDocument: {

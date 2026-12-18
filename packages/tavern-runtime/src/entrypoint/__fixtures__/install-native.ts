@@ -22,9 +22,9 @@ import type * as Effect from 'effect/Effect';
 const bytes = z.array(z.number().int().min(0).max(255));
 // The expected content of the replaced built-in creator, which preview names in a plan V3.
 const expected = z.object({ contentSha256: z.string() });
-// Version 2: the compiled creator is a patch-only package that replaces the built-in creator in place.
 export const installFixtureSchema = z.object({
-  schemaVersion: z.literal(2), kind: z.literal('daoyuan-creator-native-install'),
+  schemaVersion: z.literal(3), kind: z.literal('daoyuan-creator-native-install'),
+  book: z.object({ target: workshopTavernReplacementTargetSchemaV1, textEntryId: z.string(), installed: z.string(), restored: z.string() }),
   publicKeyRegistry: workshopDymodPublicKeyRegistryEnvelopeSchemaV1,
   registry: workshopTavernApplyPlanSchemaV3.shape.registry,
   descriptorBytes: bytes, indexBytes: bytes,
@@ -115,9 +115,10 @@ export function createInstallHarness(sourceWindow: () => Window, input: unknown,
       })) ?? [];
       const selected = fixture.packages.filter(pkg => installed || pkg.kind === 'regular');
       const creator = fixture.packages.find(pkg => pkg.kind === 'creator')!;
+      const declarations = (entryId: string) => installed ? [{ packageId: creator.release.packageId, version: creator.release.version, entryId }] : [];
       // The built-in creator keeps its native switch; only its body is patched or restored in place.
       const plan = workshopTavernApplyPlanSchemaV3.parse({ kind: 'source-target', snapshotId: snapshot.snapshotId, registry: fixture.registry,
-        evidence: installed ? selected.map(pkg => pkg.release) : [],
+        evidence: selected.map(pkg => pkg.release),
         source: { packages: sourcePackages, cardRegexes: [], primaryWorldbooks: [], cardScripts: [],
           replacements: installedReplacements.map(({ target, kind, ownerVersion, declarations }) => ({ target, kind, ownerVersion, declarations })) },
         target: { coreVersion: version, packages: selected.map(pkg => ({
@@ -127,12 +128,15 @@ export function createInstallHarness(sourceWindow: () => Window, input: unknown,
         })), cardRegexes: [], primaryWorldbooks: [], cardScripts: [], replacements: [{
           // The card's exact core version owns the built-in creator.
           target: fixture.target, kind: 'regex',
-          declarations: installed ? [{ packageId: creator.release.packageId, version: creator.release.version, entryId: creator.entryId }] : [],
+          declarations: declarations(creator.entryId),
           contentSha256: (installed ? resolution.installed : resolution.restored).contentSha256, write: 'reconcile',
+        }, {
+          target: fixture.book.target, kind: 'worldbook', declarations: declarations(fixture.book.textEntryId),
+          contentSha256: installed ? fixture.book.installed : fixture.book.restored, write: 'reconcile',
         }] },
       });
       const prepared = await send({ type: 'prepare-apply', plan, registrySnapshot: { descriptorBytes: Uint8Array.from(fixture.descriptorBytes), indexBytes: Uint8Array.from(fixture.indexBytes) },
-        artifacts: installed ? selected.map(pkg => ({ release: pkg.release, releaseDocumentBytes: Uint8Array.from(pkg.releaseDocumentBytes), artifactBytes: Uint8Array.from(pkg.artifactBytes) })) : [] });
+        artifacts: selected.map(pkg => ({ release: pkg.release, releaseDocumentBytes: Uint8Array.from(pkg.releaseDocumentBytes), artifactBytes: Uint8Array.from(pkg.artifactBytes) })) });
       if (prepared.type !== 'prepared') throw new Error(`Native prepare failed: ${JSON.stringify(prepared)}`);
       const result = await send({ type: 'apply-prepared', previewId: prepared.previewId });
       if (result.type !== 'result') throw new Error(`Native apply failed: ${JSON.stringify(result)}`);

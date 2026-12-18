@@ -9,7 +9,7 @@ import { readVerifiedPublicationArtifact } from '@daoyuan/publication/server/ver
 import { createEd25519DymodManifestSigner, createEd25519DymodManifestVerifier } from '@daoyuan/domain/dymod/signing';
 import { compileDymodContent } from '@daoyuan/domain/dymod/compiler';
 import { writeDymodArchiveContainer } from '@daoyuan/domain/dymod/archive';
-import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
+import { createTestTextPatch, createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 import { submissionContentDataSchema } from '@daoyuan/domain/submission/content';
 import type { PublicationArtifactContent } from '@daoyuan/publication/server/verified-build-content';
 
@@ -39,10 +39,7 @@ async function replacementArtifact(byLine: boolean) {
   const additionId = 'entry_01890d57-02d8-7cc1-98a1-123456789b01';
   const replacementId = 'entry_01890d57-02d8-7cc1-98a1-123456789b02';
   const target = { packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.snow_mountain' };
-  const edits = byLine ? { textPatch: {
-    baseVersion: '5.6.0', baseHash: 'sha256:de63cb9b8e08f9808610b39b8d5632737d816110532b75aafeeafc1e900d7834',
-    diff: '@@ -1 +1 @@\n-Ascension\n+Awakening\n',
-  } } : { patch: [{ op: 'replace', path: '/worldbook/content', value: 'Snow falls on the mountain.' }] };
+  const edits = byLine ? { textPatch: createTestTextPatch('5.6.0') } : { patch: [{ op: 'replace', path: '/worldbook/content', value: 'Snow falls on the mountain.' }] };
   const publisherId = `pub_v1_${'a'.repeat(32)}`;
   const compiled = compileDymodContent({
     submissionContent: submissionContentDataSchema.parse({

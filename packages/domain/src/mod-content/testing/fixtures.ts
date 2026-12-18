@@ -8,6 +8,14 @@ import type { DymodManifestV1, PackageIdentityV1 } from '../manifest';
  */
 export const dymodTestContentVersion = CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION;
 
+// Fixed signed example from the text patch specification. Keep its bytes
+// independent of the diff generator and hash implementation under test.
+export const testTextBody = 'Ascension\nSurvive three trials.\nGain five years of life.\n';
+export const testTextBaseHash = 'sha256:de63cb9b8e08f9808610b39b8d5632737d816110532b75aafeeafc1e900d7834';
+export function createTestTextPatch(baseVersion: string) {
+  return { baseVersion, baseHash: testTextBaseHash, diff: '@@ -1 +1 @@\n-Ascension\n+Awakening\n' };
+}
+
 /** A valid published MOD identity for tests. */
 export function createDymodTestPackage(): PackageIdentityV1 {
   const publisherId = `pub_v1_${'a'.repeat(32)}`;

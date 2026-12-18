@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { createHash } from 'node:crypto';
 import { validWorldbook } from '@daoyuan/domain/submission/testing/validation-fixtures';
 import { translate } from '@daoyuan/i18n/core';
 import { releasePresentationMessages } from '@daoyuan/release-presentation/messages';
@@ -343,7 +344,7 @@ describe('EntryView', () => {
       ' <%= user %> 初入宗门时，持外门令牌一枚。',
       '',
     ].join('\n');
-    const baseHash = `sha256:b3c1f0e2a9d8${'0'.repeat(44)}6b5c4d3e`;
+    const baseHash = 'sha256:' + createHash('sha256').update(body).digest('hex');
     // As JSON, the shape a review read carries.
     const original = JSON.parse(JSON.stringify(worldbookEntity())) as Record<string, JSONType> & { worldbook: Record<string, JSONType> };
     const withBody = (content: string) => ({ ...original, worldbook: { ...original.worldbook, content } });
@@ -353,13 +354,13 @@ describe('EntryView', () => {
     ): ReviewSubmissionEntryRawTransport {
       return {
         entryId,
-        contentVersion: 4,
+        contentVersion: 5,
         type: 'worldbook',
         operation: 'replace',
         target: { packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.shijie' },
         textPatch: { baseVersion: '5.4.0', baseHash, diff },
         effect,
-      } as ReviewSubmissionEntryRawTransport;
+      };
     }
 
     function diffRows(container: Element) {
@@ -379,7 +380,7 @@ describe('EntryView', () => {
       })} submissionId={submissionId} />);
 
       expect(fact(t('replacemententry.editedFrom'))).toHaveTextContent('5.4.0');
-      expect(fact(t('replacemententry.originalBodyHash'))).toHaveTextContent(/^b3c1f0e2a9d8…6b5c4d3e$/u);
+      expect(fact(t('replacemententry.originalBodyHash'))).toHaveTextContent(/^[a-f0-9]{12}…[a-f0-9]{8}$/u);
       expect(screen.getByRole('heading', { name: t('replacemententry.bodyEdit') })).toBeVisible();
       expect(screen.getByText(t('replacemententry.lineCounts', { added: '2', removed: '1' }))).toBeVisible();
       expect(screen.getByText(t('replacemententry.bodyEditMismatch', { version: '5.4.0', ownerVersion: '5.5.0' }))).toBeVisible();
@@ -420,7 +421,6 @@ describe('EntryView', () => {
 
       expect(screen.getByText(t('replacemententry.fieldCountOne'))).toBeVisible();
       expect(fact(t('replacemententry.editedFrom'))).toBeUndefined();
-      expect(fact(t('replacemententry.originalBodyHash'))).toHaveTextContent('b3c1f0e2a9d8…6b5c4d3e');
       expect(screen.queryByText(t('replacemententry.bodyEdit'))).not.toBeInTheDocument();
       expect(screen.queryByLabelText(t('replacemententry.original'))).not.toBeInTheDocument();
       const changes = screen.getByRole('heading', { name: t('replacemententry.effectiveChanges') })

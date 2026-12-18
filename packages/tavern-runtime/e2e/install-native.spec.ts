@@ -69,7 +69,7 @@ async function connectNativeHarness(page: Page, version: string, originalCreator
 }
 
 for (const version of OPENING_CORE_VERSIONS) {
-  test(`${version} native install and original creator restore preserve ordinary MOD`, async ({ page }, info) => {
+  test(`${version} native reload and uninstall restore both the creator and the retained MOD body`, async ({ page }, info) => {
     expect(await (await page.request.get(`${fixture.url}/opening-e2e/identity.json`)).json()).toEqual({ kind: fixture.kind, instanceId: fixture.instanceId });
     const source = object.parse(JSON.parse(await readFile(path.join(repositoryRoot, `packages/data/data/cards/${version}/source.json`), 'utf8')));
     const data = object.parse(source.data); const extensions = object.parse(data.extensions);
@@ -124,9 +124,9 @@ for (const version of OPENING_CORE_VERSIONS) {
     const patchedCreator = installed.snapshot.regexes.find(item => item.regex.id === originalCreator!.id);
     expect(patchedCreator?.regex).toMatchObject({ id: originalCreator!.id, scriptName: originalCreator!.scriptName, enabled: originalCreator!.disabled !== true });
     expect(patchedCreator?.regex.replaceString).not.toBe(originalCreator!.replaceString);
-    expect(installed.snapshot.installation?.replacements).toEqual([expect.objectContaining({
+    expect(installed.snapshot.installation?.replacements).toEqual(expect.arrayContaining([expect.objectContaining({
       target: { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.开局创造人物2' }, kind: 'regex', ownerVersion: version,
-    })]);
+    }), expect.objectContaining({ kind: 'worldbook', ownerVersion: '1.0.0' })]));
     expect(installed.originalCreator).toMatchObject({ id: originalCreator!.id, replaceString: originalCreator!.replaceString });
     await expect.poll(async () => {
       for (const frame of page.frames()) if (await frame.getByRole('link', { name: 'Reshape Your Fate, return to character and mode' }).isVisible().catch(() => false)) return true;
@@ -138,7 +138,7 @@ for (const version of OPENING_CORE_VERSIONS) {
     expect(nativeInstalled.find(regex => regex.id === originalCreator!.id)).toMatchObject({ scriptName: originalCreator!.scriptName, disabled: originalCreator!.disabled, replaceString: patchedCreator!.regex.replaceString });
     expect(nativeInstalled.filter(regex => regex.id !== originalCreator!.id)).toEqual(baselineRegexes.filter(regex => regex.id !== originalCreator!.id));
     const ordinary = installed.snapshot.worldbookEntries.find(item => item.managed?.packageId.endsWith('_regular'));
-    expect(ordinary?.entry.content).toBe('Snow falls over DaoYuan.');
+    expect(ordinary?.entry.content).toBe('Snow falls over DaoYuan.\n梅花开了。');
     const cas = await page.evaluate(() => (window as unknown as TestWindow).__creatorInstallHarness.staleCasProbe());
     expect(cas.rejected).toBe(true);
     expect(readRegexes(object.parse(await post(page, '/api/characters/get', { avatar_url: avatar })))).toEqual(nativeInstalled);
@@ -148,14 +148,18 @@ for (const version of OPENING_CORE_VERSIONS) {
       const context = Reflect.get(window, 'SillyTavern').getContext();
       await context.selectCharacterById(context.characters.findIndex((character: { avatar: string }) => character.avatar === avatar));
     }, avatar);
+    const readBook = async () => object.parse(await post(page, '/api/worldinfo/get', { name: installed.managedWorldbookName }));
+    const bookBodies = (book: z.infer<typeof object>) => Object.values(z.record(z.string(), object).parse(book.entries)).map(entry => entry.content);
+    expect(bookBodies(await readBook())).toContain(ordinary!.entry.content);
     await connectNativeHarness(page, version, installed.originalCreator);
     const restored = await page.evaluate(() => (window as unknown as TestWindow).__creatorInstallHarness.apply(false));
     expect(restored.snapshot.installation?.replacements ?? []).toEqual([]);
-    expect(restored.snapshot.worldbookEntries.find(item => item.managed?.packageId.endsWith('_regular'))?.entry).toEqual(ordinary?.entry);
+    expect(restored.snapshot.worldbookEntries.find(item => item.managed?.packageId.endsWith('_regular'))?.entry).toEqual({ ...ordinary?.entry, content: 'Snow falls over DaoYuan.' });
     expect(readRegexes(object.parse(await post(page, '/api/characters/get', { avatar_url: avatar })))).toEqual(baselineRegexes);
-    const managedName = restored.managedWorldbookName;
-    const durableBook = object.parse(await post(page, '/api/worldinfo/get', { name: managedName }));
-    expect(Object.values(z.record(z.string(), object).parse(durableBook.entries)).some(entry => entry.content === 'Snow falls over DaoYuan.')).toBe(true);
+    const durableBook = await readBook();
+    const bodies = bookBodies(durableBook);
+    expect(bodies).toContain('Snow falls over DaoYuan.');
+    expect(bodies).not.toContain(ordinary!.entry.content);
     const evidencePath = info.outputPath('native-install-restore.json');
     await writeFile(evidencePath, JSON.stringify({ avatar, installed, cas, restored, durableBook }, null, 2));
     await info.attach('native-install-restore.json', { path: evidencePath, contentType: 'application/json' });

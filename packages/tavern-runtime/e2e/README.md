@@ -76,9 +76,9 @@ readback code. This is native controller integration, not a Workshop UI or
 Worker plan-drafting acceptance journey.
 
 For each supported version the controller installs the compiled creator and a
-separate ordinary worldbook MOD, disables the original creator, rejects a stale
+separate worldbook MOD, patches its body with a signed text edit, rejects a stale
 Regex capture without changing native state, reloads the native page, then removes the creator package
-and restores the original creator while preserving the ordinary MOD. Assertions
+and restores the original creator and the retained MOD's original body. Assertions
 include independent `/api/characters/get` and `/api/worldinfo/get` readbacks,
 byte-for-byte preservation of unrelated native Regexes, the original creator's
 restored fields, native installation inventory, and a final read after reload.

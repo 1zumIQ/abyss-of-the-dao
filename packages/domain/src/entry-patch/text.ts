@@ -19,8 +19,9 @@ export function workshopTextHash(body: string, hashes?: Map<string, string>): st
   return hash;
 }
 
-export function matchesWorkshopTextBase(body: string, patch: WorkshopTextPatch, hashes?: Map<string, string>) {
-  return workshopTextHash(body, hashes) === patch.baseHash;
+export function matchesWorkshopTextBase(body: string, patch: WorkshopTextPatch, hashes?: Map<string, string>, authoringVersion?: string) {
+  return (authoringVersion === undefined || patch.baseVersion === authoringVersion)
+    && workshopTextHash(body, hashes) === patch.baseHash;
 }
 
 /** Preload history only when another version could supply the signed body. */
@@ -56,6 +57,13 @@ export function appendTextEdit(edits: TextEdit[], edit: TextEdit) {
   }
 }
 
+function unterminatedAppend(tail: string, replacement: string, end: number, line: number): TextEdit | undefined {
+  if (!tail || tail.endsWith('\n')) return;
+  const separator = replacement.startsWith(tail + '\r\n') ? '\r\n' : '\n';
+  if (!replacement.startsWith(tail + separator)) return;
+  return { start: end, end, line, separator, insert: replacement.slice(tail.length + separator.length) };
+}
+
 /** Authored hunks and owner changes use the same line and EOF semantics. */
 export function appendTextChange(
   edits: TextEdit[], body: string, start: number, end: number,
@@ -73,35 +81,43 @@ export function appendTextChange(
     return;
   }
   const insert = replacements.join('');
-  const removed = body.slice(start, end);
-  // Appending to an unterminated line replaces it with itself and a suffix.
-  if (end === body.length && removed && !removed.endsWith('\n')
-    && (insert.startsWith(removed + '\n') || insert.startsWith(removed + '\r\n'))) {
-    const separator = insert[removed.length] === '\r' ? '\r\n' : '\n';
-    appendTextEdit(edits, { start: end, end, line: line + removedLines, separator,
-      insert: insert.slice(removed.length + separator.length) });
-  } else if (start === body.length) {
-    appendTextEdit(edits, { start, end, line, insert, separator: suffixSeparator(body) });
-  } else {
-    appendTextEdit(edits, { start, end, line, insert });
-  }
+  const append = end === body.length && unterminatedAppend(body.slice(start, end), insert, end, line + removedLines);
+  appendTextEdit(edits, append || {
+    start, end, line, insert, ...(start === body.length && { separator: suffixSeparator(body) }),
+  });
+}
+
+/**
+ * Diff algorithms can insert a copy before the last unterminated line
+ * instead of appending after it. Only the final edit can leave that line
+ * intact. Give equivalent suffixes the same coordinates and separator.
+ */
+export function normalizeFinalAppend(body: string, edits: TextEdit[]) {
+  const last = edits.at(-1);
+  if (!last || last.start !== last.end || last.start === body.length || body.endsWith('\n')
+    || last.start !== body.lastIndexOf('\n') + 1) return;
+  const tail = body.slice(last.start);
+  const append = unterminatedAppend(tail, last.insert + tail, body.length, last.line + 1);
+  if (append) edits[edits.length - 1] = append;
 }
 
 const HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(?: .*)?\r?$/u;
 const NO_NEWLINE = '\\ No newline at end of file';
 
-/**
- * Read hunk-only Unified Diff at its declared coordinates. A general patch
- * applier may search for matching context elsewhere, even at zero fuzz.
- * Keep line endings on the payload and discard context only after matching it.
- */
-export function readTextEdits(body: string, diff: string): TextEdit[] | null {
+type TextHunk = {
+  start: number;
+  next: number;
+  lines: { op: ' ' | '-' | '+'; value: string }[];
+};
+
+/** Decode the signed coordinates once, including when Review has no original. */
+export function readTextHunks(diff: string): TextHunk[] | null {
   const lines = diff.split('\n');
   if (lines.at(-1) === '') lines.pop();
-  const edits: TextEdit[] = [];
-  let offset = 0;
+  const hunks: TextHunk[] = [];
   let oldLine = 0;
   let delta = 0;
+  let oldEof = false;
   let newEof = false;
   for (let i = 0; i < lines.length;) {
     const header = HEADER.exec(lines[i++]!);
@@ -111,7 +127,46 @@ export function readTextEdits(body: string, diff: string): TextEdit[] | null {
     // A zero-length range names the line before the insertion or deletion.
     const start = Number(header[1]) - (oldCount ? 1 : 0);
     const next = Number(header[3]) - (newCount ? 1 : 0);
-    if (start < oldLine || next !== start + delta) return null;
+    if (!Number.isSafeInteger(start) || !Number.isSafeInteger(next) || start < oldLine || next !== start + delta) return null;
+    if (oldEof && start !== oldLine) return null;
+    const hunk: TextHunk = { start, next, lines: [] };
+    oldLine = start;
+    let outputLines = 0;
+    while (i < lines.length && !lines[i]!.startsWith('@@')) {
+      const raw = lines[i++]!;
+      const op = raw[0];
+      if (op !== ' ' && op !== '-' && op !== '+') return null;
+      const unterminated = lines[i] === NO_NEWLINE;
+      if (unterminated) i++;
+      const value = raw.slice(1) + (unterminated ? '' : '\n');
+      if (!value) return null;
+      if (op !== '+') {
+        if (oldEof) return null;
+        oldLine++;
+        oldEof = unterminated;
+      }
+      if (op !== '-') {
+        if (newEof) return null;
+        outputLines++;
+        newEof = unterminated;
+      }
+      hunk.lines.push({ op, value });
+    }
+    if (oldLine - start !== oldCount || outputLines !== newCount || !hunk.lines.some(line => line.op !== ' ')) return null;
+    delta += newCount - oldCount;
+    hunks.push(hunk);
+  }
+  return hunks.length ? hunks : null;
+}
+
+export function readTextEdits(body: string, diff: string): TextEdit[] | null {
+  const hunks = readTextHunks(diff);
+  if (!hunks) return null;
+  const edits: TextEdit[] = [];
+  let offset = 0;
+  let oldLine = 0;
+  let newEof = false;
+  for (const { start, lines } of hunks) {
     while (oldLine < start) {
       const lf = body.indexOf('\n', offset);
       if (lf < 0) return null;
@@ -119,7 +174,6 @@ export function readTextEdits(body: string, diff: string): TextEdit[] | null {
       oldLine++;
     }
     const before = edits.at(-1);
-    let outputLines = 0;
     let changeStart = offset;
     let changeLine = oldLine;
     const replacements: string[] = [];
@@ -128,25 +182,15 @@ export function readTextEdits(body: string, diff: string): TextEdit[] | null {
       appendTextChange(edits, body, changeStart, offset, changeLine + 1, oldLine - changeLine, replacements);
       replacements.length = 0;
     };
-    while (i < lines.length && !lines[i]!.startsWith('@@')) {
-      const raw = lines[i++]!;
-      const op = raw[0];
-      if (op !== ' ' && op !== '-' && op !== '+') return null;
-      const unterminated = lines[i] === NO_NEWLINE;
-      if (unterminated) i++;
-      const value = raw.slice(1) + (unterminated ? '' : '\n');
+    for (const { op, value } of lines) {
       if (op === ' ') flush();
       if (op !== '+') {
-        if (!value || !body.startsWith(value, offset)) return null;
+        if (!body.startsWith(value, offset)) return null;
         offset += value.length;
         oldLine++;
-        if (unterminated && offset !== body.length) return null;
+        if (!value.endsWith('\n') && offset !== body.length) return null;
       }
-      if (op !== '-') {
-        if (newEof || !value) return null;
-        outputLines++;
-        newEof = unterminated;
-      }
+      if (op !== '-') newEof = !value.endsWith('\n');
       if (op === '+') replacements.push(value);
       if (op === ' ') {
         changeStart = offset;
@@ -154,10 +198,11 @@ export function readTextEdits(body: string, diff: string): TextEdit[] | null {
       }
     }
     flush();
-    if (oldLine !== start + oldCount || outputLines !== newCount || edits.at(-1) === before) return null;
-    delta += newCount - oldCount;
+    if (edits.at(-1) === before) return null;
   }
-  return edits.length && (!newEof || offset === body.length) ? edits : null;
+  if (!edits.length || (newEof && offset !== body.length)) return null;
+  normalizeFinalAppend(body, edits);
+  return edits;
 }
 
 export function applyTextEdits(body: string, edits: readonly TextEdit[]): string {
@@ -170,6 +215,21 @@ export function applyTextEdits(body: string, edits: readonly TextEdit[]): string
     cursor = edit.end;
   }
   return result + body.slice(cursor);
+}
+
+/** Inspect a signed body independently when another part of the declaration failed. */
+export function inspectWorkshopTextPatch(
+  patch: WorkshopTextPatch,
+  source?: { original: WorkshopEntryPatchJson; ownerVersion: string },
+) {
+  if (!source) return { status: 'unavailable' } as const;
+  const body = workshopTextBody(source.original);
+  if (body === undefined || !matchesWorkshopTextBase(body, patch, undefined, source.ownerVersion)) {
+    return { status: 'text-base-mismatch' } as const;
+  }
+  const edits = readTextEdits(body, patch.diff);
+  return edits ? { status: 'applied', body, edited: applyTextEdits(body, edits) } as const
+    : { status: 'text-patch-invalid' } as const;
 }
 
 // Only a one-line replacement can separate final text from its terminator.

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
-import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
+import { createTestTextPatch, createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import {
   workshopCharacterPoolSlotPatch,
@@ -110,10 +110,7 @@ function analyze(releases: readonly LocalPreviewReplacementRelease[], coreSource
 
 it('only needs historical evidence when the resolved body changes', () => {
   const provider = release(MOD_A, {
-    [PATCH_ID]: { type: 'character', operation: 'replace', target, textPatch: {
-      baseVersion: '0.9.0', baseHash: 'sha256:de63cb9b8e08f9808610b39b8d5632737d816110532b75aafeeafc1e900d7834',
-      diff: '@@ -1 +1 @@\n-Ascension\n+Awakening\n',
-    } },
+    [PATCH_ID]: { type: 'character', operation: 'replace', target, textPatch: createTestTextPatch('0.9.0') },
   });
   const source = (last: string) => owner({
     ...character, worldbook: { ...character.worldbook, content: `Ascension\nSurvive three trials.\n${last}\n` },

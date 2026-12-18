@@ -176,16 +176,12 @@ function BodyEdit({
 }>) {
   const translateCopy = useTranslations(messages);
   const version = textPatch.baseVersion;
-  const mismatch = effect.status === 'patch-invalid' && effect.failure.reason === 'text-base-mismatch';
-  const diff = reviewTextPatchDiff(
-    textPatch.diff,
-    effect.status === 'patch-invalid' && !mismatch ? effect.original : undefined,
-  );
-  const note = diff.applied
+  const diff = reviewTextPatchDiff(textPatch, effect.status === 'patch-invalid' ? effect : undefined);
+  const note = diff.status === 'applied'
     ? translateCopy('replacemententry.bodyEditApplied', { version })
     : effect.status === 'original-unavailable'
       ? translateCopy('replacemententry.bodyEditUnavailable', { version })
-      : mismatch
+      : diff.status === 'text-base-mismatch'
         ? translateCopy('replacemententry.bodyEditMismatch', { version, ownerVersion: effect.ownerVersion })
         : translateCopy('replacemententry.bodyEditInvalid', { version });
   return (
