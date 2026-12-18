@@ -99,6 +99,11 @@ export type TavernJsonImportExistingEntry = Readonly<{
 export type TavernJsonImportPreview = Readonly<{
   format: TavernJsonImportFormat | null;
   entries: readonly TavernJsonImportEntryCandidateV2[];
+  /**
+   * The JSON pointer of each entry's source object, aligned with `entries`;
+   * an issue whose path starts with one belongs to that entry.
+   */
+  entryPaths: readonly string[];
   counts: Readonly<{ total: number; worldbook: number; regex: number; script: number }>;
   issues: readonly TavernJsonImportIssue[];
   canImport: boolean;
@@ -325,6 +330,7 @@ function emptyPreview(issues: readonly TavernJsonImportIssue[]): TavernJsonImpor
   return Object.freeze({
     format: null,
     entries: Object.freeze([]),
+    entryPaths: Object.freeze([]),
     counts: Object.freeze({ total: 0, worldbook: 0, regex: 0, script: 0 }),
     issues: Object.freeze([...issues]),
     canImport: false,
@@ -1161,6 +1167,7 @@ function buildPreview(
   return Object.freeze({
     format,
     entries: Object.freeze(hasErrors ? [] : mapped),
+    entryPaths: Object.freeze(hasErrors ? [] : located.map(({ path }) => path)),
     counts,
     issues: previewIssues,
     canImport: !hasErrors && mapped.length > 0,
