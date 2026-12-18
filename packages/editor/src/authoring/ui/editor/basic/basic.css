@@ -1,239 +1,433 @@
-/* Basic information section. BEM uses c-basic; the breakpoint is 40rem and units are rem. */
+/* Basic information section. BEM uses c-basic; the phone breakpoint is 40rem and units are rem.
+   Layout: the section title, then a work column (directory listing, cover) and a 20 rem aside that shows the
+   result (the directory card, the size). Every label row, hint and status slot has a fixed block size, so typing,
+   errors and toggles never move the layout. */
 
-.c-basic__label-group {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.c-basic__panel {
+.c-basic-page {
   display: grid;
-  min-width: 0;
-  gap: var(--space-5);
-  padding: var(--ed-panel-padding);
+  grid-template-columns: minmax(0, 1fr) 20rem;
+  align-items: start;
+  gap: var(--space-4);
 }
 
-.c-basic__grid {
+.c-basic-page__main,
+.c-basic-page__aside {
   display: grid;
   min-width: 0;
   align-content: start;
   gap: var(--space-4);
 }
 
-.c-basic__label-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-3);
+@media (max-width: 80rem) {
+  .c-basic-page {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
-.c-basic__count {
-  flex: 0 0 auto;
-  color: var(--text-faint);
-  font-size: var(--text-xs);
-  font-variant-numeric: tabular-nums;
+/* On desktop the section title sticks under the header and the aside sticks under the title. */
+@media (min-width: 64rem) {
+  .c-ed-content .c-basic {
+    --basic-head-block-size: 2.5rem;
+    --basic-head-gap: var(--space-4);
+  }
+
+  .c-ed-content .c-basic > .c-section-head {
+    position: sticky;
+    top: var(--workshop-header-block-size);
+    z-index: 3;
+    height: var(--basic-head-block-size);
+    box-sizing: content-box;
+    align-items: center;
+    margin-block-end: calc(var(--basic-head-gap) * -1);
+    padding-block-end: var(--basic-head-gap);
+    background: var(--bg);
+  }
+
+  .c-basic-page__aside {
+    position: sticky;
+    top: calc(var(--workshop-header-block-size) + var(--basic-head-block-size) + var(--basic-head-gap));
+    max-height: calc(var(--ed-viewport-content-block-size) - var(--basic-head-block-size) - var(--basic-head-gap));
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+}
+
+/* Cards: a panel with a 2 rem head row; the head never wraps. */
+.c-basic-card {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5) var(--space-5);
+}
+
+.c-basic-card__head {
+  display: flex;
+  height: 2rem;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-basic-card__head h4 {
+  margin: 0;
+  font-size: var(--text-md);
+  font-weight: 650;
   white-space: nowrap;
 }
 
-.c-basic__summary {
-  min-height: 6rem;
-  resize: vertical;
+.c-basic-card__aside {
+  width: 0;
+  flex: 1 1 auto;
+  margin-inline-start: auto;
 }
 
-.c-basic-tags {
+/* Fields. */
+.c-basic-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-4) var(--space-5);
+}
+
+.c-basic-field {
   display: grid;
   min-width: 0;
-  gap: var(--space-3);
-  margin: 0;
-  padding: 0;
-  border: 0;
+  align-content: start;
+  gap: var(--space-2);
 }
 
-.c-basic-tags legend {
-  width: 100%;
-  padding: 0;
+.c-basic-label {
+  display: flex;
+  height: 1.5rem;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
   font-size: var(--text-sm);
   font-weight: 600;
+  white-space: nowrap;
 }
 
-.c-basic-tags__description {
+.c-basic-label > label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.c-basic-label__aside {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.c-basic-label__error {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--error);
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+
+.c-basic-hint {
+  min-height: 1.125rem;
   margin: 0;
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  line-height: 1.6;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  line-height: 1.5;
 }
 
-.c-basic-tags__options {
+.c-basic-hint[data-error] {
+  color: var(--error);
+}
+
+/* Version: the input on its own line, the Patch / Minor / Major choices full width below it. */
+.c-basic-version {
+  display: flex;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-basic-version > [data-slot="input"] {
+  width: 100%;
+  flex: 1 1 100%;
+}
+
+.c-basic-version .c-segmented {
+  min-width: 0;
+  flex: 1 1 100%;
+}
+
+.c-basic-version .c-segmented__item {
+  min-width: 0;
+  flex: 1 1 0;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-basic-summary {
+  min-height: 4.25rem;
+  resize: none;
+}
+
+/* Tag chips keep their width when pressed: the check is always laid out, hidden until pressed. */
+.c-basic-chips {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
 }
 
-.c-basic-tags__option {
+.c-basic-chip {
   display: inline-flex;
-  min-height: var(--ed-form-control-block-size, 2.25rem);
+  height: 1.75rem;
   align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-1) var(--space-3);
+  gap: 0.25rem;
+  padding: 0 0.625rem;
   border: 0.0625rem solid var(--line);
   border-radius: var(--radius-full);
-  color: var(--text);
-  background: var(--panel-raised);
-  font-size: var(--text-sm);
+  color: var(--text-muted);
+  background: transparent;
+  font: inherit;
+  font-size: var(--text-xs);
   cursor: pointer;
 }
 
-.c-basic-tags__option:has([data-checked]) {
-  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
-  background: var(--accent);
+.c-basic-chip svg {
+  width: 0.75rem;
+  height: 0.75rem;
+  opacity: 0;
 }
 
-.c-basic-tags__option:has([data-disabled]) {
+.c-basic-chip:hover {
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+.c-basic-chip[aria-pressed="true"] {
+  border-color: var(--line-gold);
+  color: var(--gold-bright);
+  background: var(--gold-softer);
+}
+
+.c-basic-chip[aria-pressed="true"] svg {
+  opacity: 1;
+}
+
+.c-basic-chip:disabled {
   cursor: not-allowed;
-  opacity: 0.55;
+  opacity: 0.5;
 }
 
+.c-basic-chip[aria-pressed="true"]:disabled {
+  cursor: default;
+  opacity: 1;
+}
+
+/* Cover as one compact row: the image at its own shape, 6 rem tall; the name, path and size beside it; the
+   actions at the row's end. With no cover, the drop zone takes the row and "Choose from images" sits at its end. */
 .c-basic-cover {
   display: grid;
-  gap: var(--space-3);
-  padding-top: var(--space-5);
-  border-top: 0.0625rem solid var(--line);
-}
-
-.c-basic-cover__head {
-  display: flex;
-  min-width: 0;
+  grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
-  justify-content: space-between;
   gap: var(--space-4);
 }
 
-.c-basic-cover__title {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: var(--space-2);
+.c-basic-cover:has(> .c-basic-cover__drop) {
+  grid-template-columns: minmax(0, 1fr) auto;
 }
 
-.c-basic-cover__head h3 {
-  margin: 0;
-  font-size: var(--text-md);
-  font-weight: 650;
-}
-
-.c-basic-cover__body {
-  display: grid;
-  min-width: 0;
-  grid-template-areas: "preview content actions";
-  grid-template-columns: clamp(9rem, 26vw, 12.5rem) minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-3) var(--space-4);
-}
-
-.c-basic-cover__body--empty {
-  grid-template-areas: "preview actions";
-  grid-template-columns: clamp(9rem, 26vw, 12.5rem) minmax(0, 1fr);
-}
-
-.c-basic-cover__preview {
-  grid-area: preview;
+.c-basic-cover__img {
   position: relative;
   display: grid;
-  width: 100%;
+  width: auto;
+  height: 6rem;
+  max-width: 12rem;
   overflow: hidden;
-  aspect-ratio: 16 / 9;
+  aspect-ratio: var(--cover-ratio, 16 / 9);
   place-items: center;
   border: 0.0625rem solid var(--line);
   border-radius: var(--radius-md);
   color: var(--text-faint);
-  background: var(--panel-soft);
+  background: var(--panel-raised);
   font-size: var(--text-xs);
 }
 
-.c-basic-cover__preview img {
-  object-fit: cover;
+/* The whole cover, never cropped. */
+.c-basic-cover__img img {
+  object-fit: contain;
 }
 
-.c-basic-cover__metadata {
+.c-basic-cover__drop {
   display: grid;
-  grid-area: content;
-  min-width: 0;
-  gap: var(--space-1);
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  line-height: 1.6;
-}
-
-.c-basic-cover__bytes {
-  white-space: nowrap;
-}
-
-.c-basic-cover__actions {
-  grid-area: actions;
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  justify-content: flex-end;
+  width: 100%;
+  height: 6rem;
+  place-content: center;
+  justify-items: center;
   gap: var(--space-2);
+  text-align: center;
 }
 
-.c-basic-cover__metadata code {
+.c-basic-cover__info {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  align-content: center;
+  gap: var(--space-1) var(--space-4);
+}
+
+.c-basic-cover__info > b,
+.c-basic-cover__info > code {
+  min-width: 0;
   overflow: hidden;
-  color: var(--text);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-@media (min-width: 40rem) {
-  .c-basic__grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .c-basic__field--full {
-    grid-column: 1 / -1;
-  }
+.c-basic-cover__info > code {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
 }
 
-@media (max-width: 39.999rem) {
-  .c-basic-cover__body {
-    grid-template-areas:
-      "preview"
-      "content"
-      "actions";
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--space-3);
-  }
-
-  .c-basic-cover__body--empty {
-    grid-template-areas:
-      "preview"
-      "actions";
-  }
-
+.c-basic-cover__info > small {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
 }
 
-.c-basic__usage .c-meter__head {
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.c-basic-tags__heading,
-.c-basic__usage-value {
+.c-basic-cover__actions {
   display: flex;
+  grid-column: 2;
+  grid-row: 1 / span 3;
+  flex-wrap: nowrap;
   align-items: center;
-  justify-content: space-between;
   gap: var(--space-2);
 }
 
-.c-basic__usage-value {
+.c-basic-cover__input {
+  display: none;
+}
+
+.c-basic-danger {
+  color: var(--error);
+}
+
+.c-basic-menu {
+  min-width: 12rem;
+  max-width: 22rem;
+}
+
+.c-basic-menu__grow {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-@media (max-width: 22.999rem) {
-  .c-basic__usage .c-meter__head {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: var(--space-1);
+.c-basic-menu__path {
+  margin-inline-start: var(--space-3);
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+}
+
+/* The directory card preview keeps the directory's column width (about 15 rem on a wide screen) and stands in a
+   plain box so the card's own border and hover lift read as they do in the directory. */
+.c-basic-dircard {
+  display: grid;
+  justify-items: center;
+  padding: var(--space-4) var(--space-3);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+}
+
+.c-basic-dircard .c-pub-card {
+  width: min(100%, 15rem);
+  border-color: var(--border-content-card);
+}
+
+.c-basic-meter {
+  height: 0.375rem;
+  overflow: hidden;
+  border-radius: var(--radius-full);
+  background: var(--panel-soft);
+}
+
+.c-basic-meter > span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--gold-bright);
+}
+
+.c-basic-meter[data-state="critical"] > span {
+  background: var(--error);
+}
+
+/* Phone: one column; the aside follows the work. */
+@media (max-width: 40rem) {
+  .c-basic-page {
+    gap: var(--space-3);
+  }
+
+  .c-basic-card {
+    padding: var(--space-4);
+  }
+
+  .c-basic-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .c-basic-chips {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .c-basic-chip {
+    justify-content: center;
+  }
+
+  .c-basic-cover__img {
+    height: 4.5rem;
+    max-width: 8rem;
+  }
+
+  /* The image beside the name, path and size; the actions in a full row under both. */
+  .c-basic-cover:has(> .c-basic-cover__img) {
+    align-items: start;
+    row-gap: var(--space-1);
+  }
+
+  .c-basic-cover:has(> .c-basic-cover__img) > .c-basic-cover__info {
+    display: contents;
+  }
+
+  .c-basic-cover > .c-basic-cover__img {
+    grid-row: 1 / span 3;
+  }
+
+  .c-basic-cover .c-basic-cover__actions {
+    grid-column: 1 / -1;
+    grid-row: 4;
+    flex-wrap: wrap;
+    padding-top: var(--space-2);
+  }
+
+  .c-basic-cover:has(> .c-basic-cover__drop) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .c-basic-cover__drop {
+    height: 7rem;
   }
 }

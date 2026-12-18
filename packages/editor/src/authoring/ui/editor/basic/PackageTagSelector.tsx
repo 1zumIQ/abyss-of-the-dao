@@ -2,10 +2,9 @@
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
+import { Check } from 'lucide-react';
 
-import type { ReactNode } from 'react';
-
-import { Checkbox } from '@daoyuan/ui/checkbox';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@daoyuan/ui/tooltip';
 
 import {
   getWorkshopPackageTagDefinitions,
@@ -16,16 +15,21 @@ import {
   type WorkshopPackageTagId,
 } from '@daoyuan/domain/dymod/package-tags';
 
+/**
+ * Theme tags as toggle chips. Each chip keeps its width when pressed (the check is always laid out), and its
+ * tooltip says what the tag covers. Unselected chips disable at the tag limit.
+ */
 export function PackageTagSelector({
   disabled,
-  feedback,
   onChange,
   value,
+  labelledBy,
 }: Readonly<{
   disabled: boolean;
-  feedback?: ReactNode;
   onChange: (tags: WorkshopPackageTagId[]) => void;
   value: readonly WorkshopPackageTagId[];
+  /** The id of the visible label that names the group. */
+  labelledBy?: string;
 }>) {
   const translateCopy = useTranslations(messages);
   const { locale } = useLocale();
@@ -34,32 +38,40 @@ export function PackageTagSelector({
   const atLimit = value.length >= WORKSHOP_PACKAGE_TAG_MAX_COUNT;
 
   return (
-    <fieldset className="c-basic-tags" disabled={disabled}>
-      <legend><span className="c-basic-tags__heading">{translateCopy("basicinformationform.topicTags")}{feedback}</span></legend>
-      <p className="c-basic-tags__description">
-        {translateCopy("packagetagselector.selected")} {value.length} / {WORKSHOP_PACKAGE_TAG_MAX_COUNT}
-      </p>
-      <div className="c-basic-tags__options">
-        {tagDefinitions.map(({ id, label }) => {
-          const checked = selected.has(id);
+    <TooltipProvider delayDuration={250}>
+      <div
+        className="c-basic-chips"
+        role="group"
+        aria-label={labelledBy ? undefined : translateCopy("basicinformationform.topicTags")}
+        aria-labelledby={labelledBy}
+      >
+        {tagDefinitions.map(({ id, label }, index) => {
+          const pressed = selected.has(id);
           return (
-            <label className="c-basic-tags__option" key={id}>
-              <Checkbox
-                id={id === tagDefinitions[0].id ? 'draft-tags' : undefined}
-                checked={checked}
-                disabled={disabled || (atLimit && !checked)}
-                onCheckedChange={(nextChecked) => {
-                  const next = nextChecked === true
-                    ? [...value, id]
-                    : value.filter((tag) => tag !== id);
-                  onChange(orderWorkshopPackageTags(next));
-                }}
-              />
-              <span>{label}</span>
-            </label>
+            <Tooltip key={id}>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  id={index === 0 ? 'draft-tags' : undefined}
+                  className="c-basic-chip"
+                  aria-pressed={pressed}
+                  disabled={disabled || (atLimit && !pressed)}
+                  onClick={() => {
+                    const next = pressed
+                      ? value.filter((tag) => tag !== id)
+                      : [...value, id];
+                    onChange(orderWorkshopPackageTags(next));
+                  }}
+                >
+                  <Check aria-hidden="true" />
+                  {label}
+                </button>
+              </TooltipTrigger>
+              <TooltipContent side="top">{translateCopy(`packagetagselector.hint.${id}`)}</TooltipContent>
+            </Tooltip>
           );
         })}
       </div>
-    </fieldset>
+    </TooltipProvider>
   );
 }

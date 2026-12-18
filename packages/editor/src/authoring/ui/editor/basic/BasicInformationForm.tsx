@@ -5,10 +5,11 @@ import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
 
-import { Field, FieldLabel } from '@daoyuan/ui/field';
-import { FeedbackHint, InputFeedback } from '@daoyuan/ui/feedback';
-import { InputGroupInput, InputGroupTextarea } from '@daoyuan/ui/input-group';
+import { FeedbackHint } from '@daoyuan/ui/feedback';
+import { Input } from '@daoyuan/ui/input';
+import { Textarea } from '@daoyuan/ui/textarea';
 import { useEffect, useMemo, useState } from 'react';
+import semver from 'semver';
 
 import {
   WORKSHOP_EDITOR_BASIC_MAX_BYTES,
@@ -38,14 +39,28 @@ import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import { getBasicSection, saveBasicSection } from '../../api/basic';
 import { presentDraftSaveMessage } from '../../failures';
-import { useAutosave, useDraftSection } from '../../state';
+import { useAutosave, useDraftSection, useOptionalDraftEditor } from '../../state';
 import { useDraftWebMcpSectionPort } from '../../webmcp/DraftWebMcpProvider';
 import { workshopDraftWebMcpValueSchemas } from '../../webmcp/draft-tool-contracts';
 import { useAuthoringFieldIssues } from '../AuthoringIssues';
 import { basicFieldIdForPointer, focusEditorElement } from '../navigation';
+import { DirectoryCardPreview } from './DirectoryCardPreview';
 import { PackageCoverControl } from './PackageCoverControl';
 import { PackageTagSelector } from './PackageTagSelector';
 
+
+const VERSION_BUMPS = [
+  { kind: 'patch', labelKey: 'basicinformationform.bumpPatch' },
+  { kind: 'minor', labelKey: 'basicinformationform.bumpMinor' },
+  { kind: 'major', labelKey: 'basicinformationform.bumpMajor' },
+] as const;
+
+/** A field's error in its label row, named by the field through aria-describedby. */
+function FieldError({ id, message }: Readonly<{ id: string; message: string | null }>) {
+  return message ? (
+    <span id={id} className="c-basic-label__error" role="alert" title={message}>{message}</span>
+  ) : null;
+}
 
 function byteLength(value: WorkshopAuthoringBasicValueV1): number {
   return new TextEncoder().encode(JSON.stringify(value)).byteLength;
@@ -68,6 +83,7 @@ export function BasicInformationForm({
 }: BasicInformationFormProps) {
   const translateCopy = useTranslations(messages);
   const { locale } = useLocale();
+  const editor = useOptionalDraftEditor();
   const [touched, setTouched] = useState<
     ReadonlySet<keyof WorkshopAuthoringBasicValueV1>
   >(new Set());
@@ -161,6 +177,142 @@ export function BasicInformationForm({
     setTouched((current) => new Set(current).add(key));
   }
 
+  const published = editor?.latestRelease?.version ?? null;
+  const bumps = published === null ? [] : VERSION_BUMPS.map(({ kind, labelKey }) => {
+    const next = semver.inc(published, kind);
+    return next === null ? null : { kind, label: translateCopy(labelKey), version: next };
+  }).filter((bump) => bump !== null);
+  const versionHint = versionError
+    ?? (published === null
+      ? translateCopy("basicinformationform.notPublished")
+      : translateCopy("basicinformationform.publishedVersion", { version: published }));
+  const numberLocale = locale === 'zh' ? 'zh-CN' : 'en-US';
+
+  const listing = (
+    <section className="c-panel c-basic-card" aria-labelledby="basic-listing-title">
+      <div className="c-basic-card__head">
+        <h4 id="basic-listing-title">{translateCopy("basicinformationform.directoryListing")}</h4>
+      </div>
+      <div className="c-basic-grid">
+        {variant === 'full' ? (
+          <div className="c-basic-field">
+            <div className="c-basic-label">
+              <label htmlFor="draft-display-name">{translateCopy("basicinformationform.workName")}</label>
+              <HelpHint label={translateCopy("basicinformationform.workName")} size="compact">
+                {translateCopy("basicinformationform.shownInTheDirectoryAndWorkDetailsYouCan")}
+              </HelpHint>
+              <span className="c-basic-label__aside">
+                <FieldError id="draft-display-name-error" message={displayNameError} />
+                <span>{codePointLength(value.displayName)} / {WORKSHOP_PACKAGE_TITLE_MAX_LENGTH}</span>
+              </span>
+            </div>
+            <Input
+              id="draft-display-name"
+              value={value.displayName}
+              disabled={!editable}
+              aria-describedby={displayNameError ? 'draft-display-name-error' : undefined}
+              aria-invalid={displayNameError !== null}
+              {...codePointLimit(WORKSHOP_PACKAGE_TITLE_MAX_LENGTH)}
+              onChange={(event) => change('displayName', event.currentTarget.value)}
+              onBlur={() => blur('displayName')}
+            />
+          </div>
+        ) : null}
+        <div className="c-basic-field">
+          <div className="c-basic-label">
+            <label htmlFor="draft-version">{translateCopy("basicinformationform.version")}</label>
+            <HelpHint label={translateCopy("basicinformationform.version")} size="compact">
+              {translateCopy("basicinformationform.useThreeNumericPartsSuchAs120")}
+            </HelpHint>
+          </div>
+          <div className="c-basic-version">
+            <Input
+              id="draft-version"
+              value={value.version}
+              disabled={!editable}
+              placeholder="1.2.0"
+              inputMode="text"
+              autoCapitalize="none"
+              spellCheck={false}
+              aria-describedby="draft-version-hint"
+              aria-invalid={versionError !== null}
+              onChange={(event) => change('version', event.currentTarget.value)}
+              onBlur={() => blur('version')}
+            />
+            {bumps.length > 0 ? (
+              <div className="c-segmented" role="group" aria-label={translateCopy("basicinformationform.versionBump")}>
+                {bumps.map((bump) => (
+                  <button
+                    key={bump.kind}
+                    type="button"
+                    className="c-segmented__item"
+                    aria-pressed={value.version === bump.version}
+                    disabled={!editable}
+                    onClick={() => change('version', bump.version)}
+                  >
+                    {translateCopy("basicinformationform.bumpOption", { label: bump.label, version: bump.version })}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+          </div>
+          <p
+            id="draft-version-hint"
+            className="c-basic-hint"
+            data-error={versionError !== null || undefined}
+            role={versionError ? 'alert' : undefined}
+          >
+            {versionHint}
+          </p>
+        </div>
+      </div>
+      <div className="c-basic-field">
+        <div className="c-basic-label">
+          <label htmlFor="draft-summary">{translateCopy("basicinformationform.shortDescription")}</label>
+          <HelpHint label={translateCopy("basicinformationform.shortDescription")} size="compact">
+            {variant === 'full' ? translateCopy("basicinformationform.brieflyDescribeTheWorkForDirectoryCardsAddA") : translateCopy("basicinformationform.introduceThisCharacterInOneSentence")}
+          </HelpHint>
+          <span className="c-basic-label__aside">
+            <FieldError id="draft-summary-error" message={summaryError} />
+            <span>{codePointLength(value.summary)} / {WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH}</span>
+          </span>
+        </div>
+        <Textarea
+          id="draft-summary"
+          className="c-basic-summary"
+          rows={2}
+          value={value.summary}
+          disabled={!editable}
+          aria-describedby={summaryError ? 'draft-summary-error' : undefined}
+          aria-invalid={summaryError !== null}
+          {...codePointLimit(WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH)}
+          onChange={(event) => change('summary', event.currentTarget.value)}
+          onBlur={() => blur('summary')}
+        />
+      </div>
+      {variant === 'full' ? (
+        <div className="c-basic-field">
+          <div className="c-basic-label">
+            <span id="draft-tags-label">{translateCopy("basicinformationform.topicTags")}</span>
+            <HelpHint label={translateCopy("basicinformationform.topicTags")} size="compact">
+              {translateCopy("basicinformationform.tagsHelp", { value1: String(WORKSHOP_PACKAGE_TAG_MAX_COUNT) })}
+            </HelpHint>
+            <span className="c-basic-label__aside">
+              <FieldError id="draft-tags-error" message={tagsError} />
+              <span>{value.tags.length} / {WORKSHOP_PACKAGE_TAG_MAX_COUNT}</span>
+            </span>
+          </div>
+          <PackageTagSelector
+            labelledBy="draft-tags-label"
+            disabled={!editable}
+            value={value.tags}
+            onChange={(tags) => change('tags', tags)}
+          />
+        </div>
+      ) : null}
+    </section>
+  );
+
   return (
     <section className="c-ed-section c-basic" aria-labelledby="basic-title">
       <SectionHead
@@ -172,107 +324,48 @@ export function BasicInformationForm({
         )}
         actions={<FeedbackHint label={translateCopy("basicinformationform.basicInformationSave")} message={presentDraftSaveMessage(controller.snapshot.message, locale)} />}
       />
-      <div className="c-panel c-basic__panel">
-        {variant === 'full' ? (
-          <div className="c-basic__usage c-meter" data-state={bytesExceeded ? 'critical' : undefined}>
-            <div className="c-meter__head">
-              <span className="c-meter__label">{translateCopy("basicinformationform.basicInformationSize")}</span>
-              <span className="c-meter__value c-basic__usage-value">
-                {bytes.toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US')} / {WORKSHOP_EDITOR_BASIC_MAX_BYTES.toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US')} {translateCopy("basicinformationform.bytes")}<FeedbackHint label={translateCopy("basicinformationform.basicInformationSize")} message={bytesExceeded ? translateCopy("basicinformationform.theSizeLimitHasBeenExceededShortenTheContent") : null} />
-              </span>
-            </div>
-            <div className="c-meter__track">
-              <div
-                className="c-meter__fill"
-                style={{ width: `${Math.min(100, (bytes / WORKSHOP_EDITOR_BASIC_MAX_BYTES) * 100)}%` }}
-              />
-            </div>
+      {variant === 'full' ? (
+        <div className="c-basic-page">
+          <div className="c-basic-page__main">
+            {listing}
+            <PackageCoverControl editable={editable} initial={initialAssets} />
           </div>
-        ) : null}
-        <div className="c-basic__grid">
-          <Field data-invalid={versionError !== null}>
-            <div className="c-basic__label-group">
-              <FieldLabel htmlFor="draft-version">{translateCopy("basicinformationform.version")}</FieldLabel>
-              <HelpHint label={translateCopy("basicinformationform.version")} size="compact">
-                {translateCopy("basicinformationform.useThreeNumericPartsSuchAs120")}</HelpHint>
-            </div>
-            <InputFeedback label={translateCopy("basicinformationform.version")} message={versionError} descriptionId="draft-version-error">
-              <InputGroupInput
-                id="draft-version"
-                value={value.version}
-                disabled={!editable}
-                placeholder="1.2.0"
-                inputMode="text"
-                autoCapitalize="none"
-                spellCheck={false}
-                aria-describedby={versionError ? 'draft-version-error' : undefined}
-                aria-invalid={versionError !== null}
-                onChange={(event) => change('version', event.currentTarget.value)}
-                onBlur={() => blur('version')}
-              />
-            </InputFeedback>
-          </Field>
-          {variant === 'full' ? (
-            <Field data-invalid={displayNameError !== null}>
-              <div className="c-basic__label-row">
-                <div className="c-basic__label-group">
-                  <FieldLabel htmlFor="draft-display-name">{translateCopy("basicinformationform.workName")}</FieldLabel>
-                  <HelpHint label={translateCopy("basicinformationform.workName")} size="compact">
-                    {translateCopy("basicinformationform.shownInTheDirectoryAndWorkDetailsYouCan")}</HelpHint>
-                </div>
-                <span className="c-basic__count">{codePointLength(value.displayName)} / {WORKSHOP_PACKAGE_TITLE_MAX_LENGTH}</span>
-              </div>
-              <InputFeedback label={translateCopy("basicinformationform.workName")} message={displayNameError} descriptionId="draft-display-name-error">
-                <InputGroupInput
-                  id="draft-display-name"
-                  value={value.displayName}
-                  disabled={!editable}
-                  aria-describedby={displayNameError ? 'draft-display-name-error' : undefined}
-                  aria-invalid={displayNameError !== null}
-                  {...codePointLimit(WORKSHOP_PACKAGE_TITLE_MAX_LENGTH)}
-                  onChange={(event) => change('displayName', event.currentTarget.value)}
-                  onBlur={() => blur('displayName')}
-                />
-              </InputFeedback>
-            </Field>
-          ) : null}
-          <Field data-invalid={summaryError !== null} className="c-basic__field--full">
-            <div className="c-basic__label-row">
-              <div className="c-basic__label-group">
-                <FieldLabel htmlFor="draft-summary">{translateCopy("basicinformationform.shortDescription")}</FieldLabel>
-                <HelpHint label={translateCopy("basicinformationform.shortDescription")} size="compact">
-                  {variant === 'full' ? translateCopy("basicinformationform.brieflyDescribeTheWorkForDirectoryCardsAddA") : translateCopy("basicinformationform.introduceThisCharacterInOneSentence")}
+          <aside className="c-basic-page__aside">
+            <section className="c-panel c-basic-card" aria-labelledby="basic-card-title">
+              <div className="c-basic-card__head">
+                <h4 id="basic-card-title">{translateCopy("basicinformationform.directoryCard")}</h4>
+                <HelpHint label={translateCopy("basicinformationform.directoryCard")} size="compact">
+                  {translateCopy("basicinformationform.directoryCardHelp")}
                 </HelpHint>
               </div>
-              <span className="c-basic__count">{codePointLength(value.summary)} / {WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH}</span>
-            </div>
-            <InputFeedback label={translateCopy("basicinformationform.shortDescription")} message={summaryError} descriptionId="draft-summary-error">
-              <InputGroupTextarea
-                id="draft-summary"
-                className="c-basic__summary"
-                value={value.summary}
-                disabled={!editable}
-                aria-describedby={summaryError ? 'draft-summary-error' : undefined}
-                aria-invalid={summaryError !== null}
-                {...codePointLimit(WORKSHOP_PACKAGE_SUMMARY_MAX_LENGTH)}
-                onChange={(event) => change('summary', event.currentTarget.value)}
-                onBlur={() => blur('summary')}
+              <DirectoryCardPreview
+                editable={editable}
+                initialAssets={initialAssets}
+                value={value}
+                updatedAt={initial.updatedAt}
               />
-            </InputFeedback>
-          </Field>
-          {variant === 'full' ? (
-            <Field data-invalid={tagsError !== null} className="c-basic__field--full">
-              <PackageTagSelector
-                feedback={<FeedbackHint label={translateCopy("basicinformationform.topicTags")} message={tagsError} />}
-                disabled={!editable}
-                value={value.tags}
-                onChange={(tags) => change('tags', tags)}
-              />
-            </Field>
-          ) : null}
+            </section>
+            <section className="c-panel c-basic-card" aria-labelledby="basic-size-title">
+              <div className="c-basic-card__head">
+                <h4 id="basic-size-title">{translateCopy("basicinformationform.basicInformationSize")}</h4>
+                <FeedbackHint
+                  label={translateCopy("basicinformationform.basicInformationSize")}
+                  message={bytesExceeded ? translateCopy("basicinformationform.theSizeLimitHasBeenExceededShortenTheContent") : null}
+                />
+              </div>
+              <div className="c-basic-meter" data-state={bytesExceeded ? 'critical' : undefined}>
+                <span style={{ width: `${Math.max(1, Math.min(100, (bytes / WORKSHOP_EDITOR_BASIC_MAX_BYTES) * 100)).toFixed(1)}%` }} />
+              </div>
+              <p className="c-basic-hint">
+                {translateCopy("basicinformationform.sizeUsage", {
+                  used: bytes.toLocaleString(numberLocale),
+                  max: `${WORKSHOP_EDITOR_BASIC_MAX_BYTES / 1_024} KiB`,
+                })}
+              </p>
+            </section>
+          </aside>
         </div>
-        {variant === 'full' ? <PackageCoverControl editable={editable} initial={initialAssets} /> : null}
-      </div>
+      ) : listing}
     </section>
   );
 }
