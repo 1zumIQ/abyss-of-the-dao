@@ -2812,3 +2812,32 @@
     width: 8rem;
   }
 }
+
+/* The Advanced title is a section title: the same size, height and left edge as "Worldbook content" and the
+   others; its summary follows, and the chevron sits at the end of the row. */
+.c-advanced--flat .c-ed-disclosure {
+  height: 2rem;
+  gap: var(--space-2);
+  padding-inline: 0;
+}
+.c-advanced--flat .c-ed-disclosure > b {
+  order: 0;
+  flex: none;
+  font-size: var(--text-md);
+  font-weight: 650;
+}
+.c-advanced--flat .c-ed-disclosure__summary {
+  order: 1;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+.c-advanced--flat .c-ed-disclosure__count {
+  order: 2;
+  margin-inline-start: 0;
+}
+.c-advanced--flat .c-ed-disclosure > svg {
+  order: 3;
+}
+.c-advanced--flat .c-advanced__body {
+  padding-top: var(--space-4);
+}
