@@ -44,8 +44,7 @@
 /* The current item in any editor list reads like the current section in the sidebar. */
 .c-ed-nav__link[aria-current="page"],
 .c-entries-list li.is-selected,
-.c-assets-style-list li.is-selected,
-.c-opening-list__item:has([aria-pressed="true"]) {
+.c-assets-style-list li.is-selected {
   color: var(--gold-bright);
   background: var(--gold-soft);
 }
