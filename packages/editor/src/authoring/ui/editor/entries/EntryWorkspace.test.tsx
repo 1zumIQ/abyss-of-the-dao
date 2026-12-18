@@ -1699,6 +1699,26 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
     expect(typeFilterButton()).toHaveAccessibleName(t('browser.typeIs', { value1: 'Regex' }));
   });
 
+  it('keeps the type filter inside the search field, on the toolbar row with Select and New', () => {
+    renderWorkspace();
+
+    const field = search().closest('.c-search')!;
+    expect(field).toContainElement(typeFilterButton());
+    expect(field.parentElement).toContainElement(bulkSelection());
+    expect(field.parentElement).toContainElement(newButton());
+  });
+
+  it('opens the change picker from the New entry popover', async () => {
+    renderWorkspace();
+
+    fireEvent.click(within(openComposer()).getByRole('button', { name: new RegExp(`^${escapeRegExp(t('entryworkspace.replaceExisting'))}`, 'u') }));
+
+    const picker = screen.getByRole('dialog', { name: t('entryworkspace.replaceExisting') });
+    expect(screen.queryByRole('dialog', { name: t('browser.newEntry') })).not.toBeInTheDocument();
+    // The package search settles: this test's directory has no packages.
+    expect(await within(picker).findByText(t('replacementpicker.noOwners'))).toBeInTheDocument();
+  });
+
   it('creates entries by name only for the field-edited kinds; scripts come from a file', () => {
     renderWorkspace({ scriptEditingEnabled: true });
 

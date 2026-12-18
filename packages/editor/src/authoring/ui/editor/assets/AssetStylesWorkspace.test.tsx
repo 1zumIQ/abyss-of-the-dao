@@ -476,7 +476,7 @@ describe('AssetStylesWorkspace upload feedback', () => {
     renderWorkspace();
     upload([imageFile('portrait.webp')]);
     await waitFor(() => expect(reportProgress).toBeDefined());
-    return screen.getByRole('button', { name: t('assetstylesworkspace.uploadImage') });
+    return screen.getByRole('button', { name: t('imagelibrary.uploadImages') });
   }
 
   it('disables Upload and reports progress while an image uploads', async () => {

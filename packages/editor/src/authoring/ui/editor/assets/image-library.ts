@@ -205,3 +205,74 @@ export function uploadTarget(
 export function imageFormat(asset: Asset): string {
   return asset.mimeType.replace(/^image\//, '').toUpperCase().replace('WEBP', 'WebP');
 }
+
+/** The formats the filter offers, in the order it shows them. */
+const IMAGE_FORMATS = ['WebP', 'PNG', 'JPEG'] as const;
+
+export type ImageShape = 'portrait' | 'landscape' | 'square';
+
+export function imageShape(asset: Asset): ImageShape {
+  if (asset.width === asset.height) return 'square';
+  return asset.width > asset.height ? 'landscape' : 'portrait';
+}
+
+/**
+ * The theme an image is filed under: the folder below its group (`battle`, or `default` for the default theme),
+ * or '' for an image that sits in its group's own folder.
+ */
+export function imageFilterTheme(path: string): string {
+  return assetFolder(path).split('/').slice(3).join('/');
+}
+
+/** Image filters: formats and themes match any chosen value; an empty list or `any` lets every image through. */
+export interface ImageFilter {
+  formats: readonly string[];
+  shape: ImageShape | 'any';
+  themes: readonly string[];
+}
+
+export type ImageFilterGroup = 'format' | 'shape' | 'theme';
+
+export const NO_IMAGE_FILTER: ImageFilter = { formats: [], shape: 'any', themes: [] };
+
+/** Whether an image passes the filter; `skip` leaves one group out, so that group's own counts stay reachable. */
+export function passesImageFilter(asset: Asset, filter: ImageFilter, skip?: ImageFilterGroup): boolean {
+  return (skip === 'format' || filter.formats.length === 0 || filter.formats.includes(imageFormat(asset)))
+    && (skip === 'shape' || filter.shape === 'any' || imageShape(asset) === filter.shape)
+    && (skip === 'theme' || filter.themes.length === 0 || filter.themes.includes(imageFilterTheme(asset.path)));
+}
+
+/** The number of filter groups that are on, shown on the filter button. */
+export function imageFilterGroupsOn(filter: ImageFilter): number {
+  return (filter.formats.length > 0 ? 1 : 0) + (filter.shape === 'any' ? 0 : 1) + (filter.themes.length > 0 ? 1 : 0);
+}
+
+export interface ImageFilterOption {
+  value: string;
+  /** Images that would show with this value, given the other groups' filters. */
+  count: number;
+}
+
+/** Format choices: the formats the library holds, each counted in `shown` under the other groups' filters. */
+export function imageFormatOptions(library: readonly Asset[], shown: readonly Asset[], filter: ImageFilter): ImageFilterOption[] {
+  const held = new Set(library.map(imageFormat));
+  return IMAGE_FORMATS.filter((format) => held.has(format)).map((value) => ({
+    value,
+    count: shown.filter((asset) => imageFormat(asset) === value && passesImageFilter(asset, filter, 'format')).length,
+  }));
+}
+
+/** Theme choices: `default` first, then the library's other themes by name, counted like the formats. */
+export function imageThemeOptions(library: readonly Asset[], shown: readonly Asset[], filter: ImageFilter): ImageFilterOption[] {
+  const held = [...new Set(library.map((asset) => imageFilterTheme(asset.path)).filter(Boolean))]
+    .sort((a, b) => (a === 'default' ? -1 : b === 'default' ? 1 : a.localeCompare(b)));
+  return held.map((value) => ({
+    value,
+    count: shown.filter((asset) => imageFilterTheme(asset.path) === value && passesImageFilter(asset, filter, 'theme')).length,
+  }));
+}
+
+/** Removes a value from a filter list, or adds it. */
+export function toggleFilterValue(values: readonly string[], value: string): string[] {
+  return values.includes(value) ? values.filter((candidate) => candidate !== value) : [...values, value];
+}

@@ -25,7 +25,7 @@ import {
 } from '@daoyuan/ui/dropdown-menu';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@daoyuan/ui/collapsible';
 import {
-  ChevronDown, ChevronLeft, ChevronRight, ChevronUp, FileText, Import, ListChecks, ListFilter, PenSquare, Plus, Search, Trash2, X,
+  ChevronDown, ChevronLeft, ChevronRight, ChevronUp, FileText, Import, ListChecks, PenSquare, Plus, Trash2, X,
 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 
@@ -75,6 +75,7 @@ import { useEntryImageUpload } from './use-entry-image-upload';
 import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
 import { EntryEditor } from './EntryEditor';
 import { ReplacementPickerDialog, type ReplacementPick } from './ReplacementPickerDialog';
+import { FilterMenu, SearchField } from './SearchField';
 import { editorEntryForm, entryOrderGroupTitle, entryTypeLabel } from './kinds';
 import { Segmented, Tip } from './kinds/field-ui';
 import { importTavernEntries, type TavernImportFailure } from './entry-import';
@@ -824,43 +825,28 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
             </div>
           ) : (
             <div className="c-ed-toolbar">
-              <label className="c-search">
-                <Search aria-hidden="true" />
-                <input
-                  ref={searchRef}
-                  type="search"
-                  value={query}
-                  placeholder={translateCopy("entryworkspace.searchEntries")}
-                  aria-label={translateCopy('browser.searchLabel')}
-                  disabled={batchPending !== null || batchDeleteOpen}
-                  onChange={(event) => setBrowserFilters({ type: filter, query: event.currentTarget.value })}
-                />
-                <kbd className="c-kbd">/</kbd>
-              </label>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button
-                    type="button"
-                    size="icon"
-                    variant="outline"
-                    className="c-filter-btn"
-                    aria-label={filter === 'all' ? translateCopy('browser.typeAll') : translateCopy('browser.typeIs', { value1: entryTypeLabel(filter, locale) })}
-                    title={filter === 'all' ? translateCopy('browser.typeAll') : translateCopy('browser.typeIs', { value1: entryTypeLabel(filter, locale) })}
-                  >
-                    <ListFilter aria-hidden="true" />
-                    {filter === 'all' ? null : <span className="c-icon-btn__badge">1</span>}
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="c-ed-menu">
-                  <p className="c-ed-menu__label">{translateCopy('entryworkspace.newEntryType')}</p>
-                  <DropdownMenuRadioGroup value={filter} onValueChange={(value) => setBrowserFilters({ type: value as typeof filter, query })}>
-                    <DropdownMenuRadioItem value="all">{translateCopy("entryworkspace.allTypes")}</DropdownMenuRadioItem>
-                    {typeOptions.map((type) => (
-                      <DropdownMenuRadioItem key={type} value={type}>{entryTypeLabel(type, locale)}</DropdownMenuRadioItem>
-                    ))}
-                  </DropdownMenuRadioGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
+              <SearchField
+                inputRef={searchRef}
+                value={query}
+                placeholder={translateCopy("entryworkspace.searchEntries")}
+                label={translateCopy('browser.searchLabel')}
+                disabled={batchPending !== null || batchDeleteOpen}
+                shortcut
+                onChange={(value) => setBrowserFilters({ type: filter, query: value })}
+                end={(
+                  <FilterMenu
+                    label={filter === 'all' ? translateCopy('browser.typeAll') : translateCopy('browser.typeIs', { value1: entryTypeLabel(filter, locale) })}
+                    heading={translateCopy('entryworkspace.newEntryType')}
+                    value={filter}
+                    active={filter !== 'all'}
+                    options={[
+                      { value: 'all', label: translateCopy("entryworkspace.allTypes") },
+                      ...typeOptions.map((type) => ({ value: type, label: entryTypeLabel(type, locale) })),
+                    ]}
+                    onChange={(value) => setBrowserFilters({ type: value, query })}
+                  />
+                )}
+              />
               <Tip content={translateCopy('browser.selectEntries')}>
                 <Button
                   ref={batchButtonRef}
@@ -1171,7 +1157,12 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
         open={replaceOpen}
         scriptEditingEnabled={scriptEditingEnabled}
         creating={creatingReplacement}
+        replacements={entriesByOrder.replacements}
         onOpenChange={setReplaceOpen}
+        onOpenReplacement={(entryId) => {
+          setReplaceOpen(false);
+          openEntry(entriesByOrder.replacements.find((entry) => entry.entryId === entryId));
+        }}
         onPick={createReplacementEntry}
       />
     </section>

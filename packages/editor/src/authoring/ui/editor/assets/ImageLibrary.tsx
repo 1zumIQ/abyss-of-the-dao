@@ -1,6 +1,7 @@
 'use client';
 import { useTranslations } from '@daoyuan/i18n/react';
 import {
+  ArrowDownWideNarrow,
   ChevronDown,
   ChevronsDownUp,
   ChevronsUpDown,
@@ -10,6 +11,7 @@ import {
   ListFilter,
   Search,
   Trash,
+  X,
 } from 'lucide-react';
 import {
   useEffect,
@@ -18,6 +20,7 @@ import {
   useState,
   type ChangeEvent,
   type ClipboardEvent,
+  type CSSProperties,
   type DragEvent,
 } from 'react';
 
@@ -27,10 +30,12 @@ import { Checkbox } from '@daoyuan/ui/checkbox';
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@daoyuan/ui/dropdown-menu';
+import { Popover, PopoverContent, PopoverTrigger } from '@daoyuan/ui/popover';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@daoyuan/ui/tooltip';
 import { WORKSHOP_DYMOD_COVER_ASSET_PATH } from '@daoyuan/domain/dymod/release-root-policy';
 import type { WorkshopAuthoringAssetDescriptorV1 } from '@daoyuan/editor/authoring/domain';
@@ -44,13 +49,20 @@ import {
   folderDisplayPath,
   groupImages,
   imageFolderTree,
+  imageFilterGroupsOn,
   imageFormat,
+  imageFormatOptions,
   imageGroupKey,
   imageRailRows,
   imageTheme,
+  imageThemeOptions,
   inImageScope,
   matchesImageQuery,
+  NO_IMAGE_FILTER,
+  passesImageFilter,
   sortImages,
+  toggleFilterValue,
+  type ImageFilter,
   type ImageLibraryScope,
   type ImageSort,
 } from './image-library';
@@ -76,6 +88,13 @@ export interface ImageLibraryProps {
   onReplace: (asset: Asset, file: File) => void;
   /** Files to upload into a folder (`assets` or below). */
   onUpload: (files: readonly File[], folder: string) => void;
+}
+
+const SHAPES = ['any', 'portrait', 'landscape', 'square'] as const;
+
+/** A nested folder in the phone's folder menu steps in by one rem per level. */
+function folderIndent(depth: number): CSSProperties | undefined {
+  return depth > 0 ? { paddingInlineStart: `${1.25 + depth}rem` } : undefined;
 }
 
 /** The rail views that are not a folder; uploads from them go to `assets`. */
@@ -104,7 +123,8 @@ export function ImageLibrary({
   const [scope, setScope] = useState<ImageLibraryScope>('all');
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<ImageSort>('path');
-  const [theme, setTheme] = useState('');
+  const [filter, setFilter] = useState<ImageFilter>(NO_IMAGE_FILTER);
+  const [filterOpen, setFilterOpen] = useState(false);
   const [selecting, setSelecting] = useState(false);
   const [checked, setChecked] = useState<ReadonlySet<string>>(() => new Set());
   const [currentId, setCurrentId] = useState<string | null>(focusAssetId);
@@ -122,10 +142,11 @@ export function ImageLibrary({
   const dragDepth = useRef(0);
 
   const tree = useMemo(() => imageFolderTree(assets), [assets]);
-  const themes = useMemo(() => [...new Set(assets.map((asset) => imageTheme(asset.path)).filter(Boolean))].sort(), [assets]);
-  const list = useMemo(() => sortImages(assets.filter((asset) => (
-    inImageScope(asset, scope) && matchesImageQuery(asset, query) && (!theme || imageTheme(asset.path) === theme)
-  )), sort), [assets, query, scope, sort, theme]);
+  // The scope and the search pick the images; the filter narrows them, and its counts read from the same set.
+  const shown = useMemo(() => assets.filter((asset) => (
+    inImageScope(asset, scope) && matchesImageQuery(asset, query)
+  )), [assets, query, scope]);
+  const list = useMemo(() => sortImages(shown.filter((asset) => passesImageFilter(asset, filter)), sort), [filter, shown, sort]);
   const groups = useMemo(() => groupImages(list), [list]);
   const [groupLimit, setGroupLimit] = useState(() => (
     Math.max(GROUP_PAGE, groups.findIndex((group) => group.key === focusGroup) + 1)
@@ -152,6 +173,11 @@ export function ImageLibrary({
     setGroupLimit(GROUP_PAGE);
     const first = sortImages(assets.filter((asset) => inImageScope(asset, next)), sort)[0];
     if (first) setCurrentId(first.assetId);
+  }
+
+  function changeFilter(next: ImageFilter) {
+    setFilter(next);
+    setGroupLimit(GROUP_PAGE);
   }
 
   function toggleChecked(ids: readonly string[], on: boolean) {
@@ -218,7 +244,7 @@ export function ImageLibrary({
     { value: 'top', label: translateCopy('imagelibrary.coverAndReadme'), count: assets.filter((asset) => inImageScope(asset, 'top')).length },
   ];
   const crumb = isViewScope(scope)
-    ? viewNodes.find((node) => node.value === scope)?.label
+    ? viewNodes.find((node) => node.value === scope)?.label ?? ''
     : folderDisplayPath(scope).split('/').join(' / ');
   const countLabel = list.length === 1
     ? translateCopy('imagelibrary.oneImage')
@@ -229,6 +255,31 @@ export function ImageLibrary({
     size: translateCopy('imagelibrary.sortSize'),
   };
   const checkedAssets = assets.filter((asset) => checked.has(asset.assetId));
+  const allChecked = list.length > 0 && list.every((asset) => checked.has(asset.assetId));
+  const filtersOn = imageFilterGroupsOn(filter);
+  const filterLabel = filtersOn > 0
+    ? translateCopy('imagelibrary.filterImagesOn', { count: filtersOn })
+    : translateCopy('imagelibrary.filterImages');
+  const formatOptions = imageFormatOptions(assets, shown, filter);
+  const themeOptions = imageThemeOptions(assets, shown, filter);
+  const shapeLabels: Record<ImageFilter['shape'], string> = {
+    any: translateCopy('imagelibrary.shapeAny'),
+    portrait: translateCopy('imagelibrary.shapePortrait'),
+    landscape: translateCopy('imagelibrary.shapeLandscape'),
+    square: translateCopy('imagelibrary.shapeSquare'),
+  };
+  const themeLabel = (value: string) => (value === 'default' ? translateCopy('imagelibrary.themeDefault') : value);
+  const filterChips: Array<Readonly<{ group: string; label: string; remove: () => void }>> = [
+    ...(filter.formats.length > 0
+      ? [{ group: 'format', label: filter.formats.join(', '), remove: () => changeFilter({ ...filter, formats: [] }) }]
+      : []),
+    ...(filter.shape === 'any'
+      ? []
+      : [{ group: 'shape', label: shapeLabels[filter.shape], remove: () => changeFilter({ ...filter, shape: 'any' }) }]),
+    ...(filter.themes.length > 0
+      ? [{ group: 'theme', label: filter.themes.map(themeLabel).join(', '), remove: () => changeFilter({ ...filter, themes: [] }) }]
+      : []),
+  ];
   const currentIssues = current ? issuesById.get(current.assetId) ?? NO_ISSUES : NO_ISSUES;
 
   const railNode = (key: string, label: string, count: number, value: ImageLibraryScope, depth: number, open: boolean) => (
@@ -292,30 +343,41 @@ export function ImageLibrary({
         <div className="c-ed-toolbar">
           {selecting ? (
             <>
-              <span className="c-sel-count">{translateCopy('imagelibrary.selected', { count: checked.size })}</span>
+              <Checkbox
+                checked={allChecked ? true : checked.size > 0 ? 'indeterminate' : false}
+                aria-label={translateCopy('imagelibrary.selectAllShown')}
+                disabled={list.length === 0}
+                onCheckedChange={(value) => setChecked(new Set(value === true ? list.map((asset) => asset.assetId) : []))}
+              />
+              <span className="c-sel-count" role="status">{translateCopy('imagelibrary.selected', { count: checked.size })}</span>
               <span className="c-ed-toolbar__end">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  className="c-ed-danger"
-                  aria-label={translateCopy('imagelibrary.deleteSelected')}
-                  disabled={!canAct || checked.size === 0}
-                  onClick={() => onDelete(checkedAssets.filter((asset) => asset.path !== WORKSHOP_DYMOD_COVER_ASSET_PATH))}
-                >
-                  <Trash />
-                </Button>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon"
+                      className="c-ed-danger"
+                      aria-label={translateCopy('imagelibrary.deleteSelected')}
+                      disabled={!canAct || checked.size === 0}
+                      onClick={() => onDelete(checkedAssets.filter((asset) => asset.path !== WORKSHOP_DYMOD_COVER_ASSET_PATH))}
+                    >
+                      <Trash />
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent side="top">{translateCopy('imagelibrary.deleteSelected')}</TooltipContent>
+                </Tooltip>
                 <Button type="button" variant="outline" size="sm" onClick={toggleSelecting}>{translateCopy('imagelibrary.done')}</Button>
               </span>
             </>
           ) : (
             <>
-              <label className="c-search">
-                <Search />
+              <div className="c-search">
+                <Search aria-hidden="true" />
                 <input
                   ref={searchRef}
                   type="search"
-                  placeholder={translateCopy('imagelibrary.searchImages', { count: assets.length })}
+                  placeholder={translateCopy('imagelibrary.searchPlaceholder')}
                   aria-label={translateCopy('imagelibrary.searchLabel')}
                   value={query}
                   onChange={(event) => {
@@ -324,38 +386,120 @@ export function ImageLibrary({
                   }}
                 />
                 <kbd className="c-kbd">/</kbd>
-              </label>
-              <DropdownMenu>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <DropdownMenuTrigger asChild>
-                      <Button type="button" variant="outline" size="icon" aria-label={translateCopy('imagelibrary.filterImages')}>
-                        <ListFilter />
+                <span className="c-search__end">
+                  <Popover open={filterOpen} onOpenChange={setFilterOpen}>
+                    <PopoverTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        className="c-filter-btn c-search__filter"
+                        aria-label={filterLabel}
+                        title={filterLabel}
+                      >
+                        <ListFilter aria-hidden="true" />
+                        {filtersOn > 0 ? <span className="c-icon-btn__badge">{filtersOn}</span> : null}
                       </Button>
-                    </DropdownMenuTrigger>
-                  </TooltipTrigger>
-                  <TooltipContent side="top">{translateCopy('imagelibrary.filterHint')}</TooltipContent>
-                </Tooltip>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuRadioGroup value={theme} onValueChange={setTheme}>
-                    <DropdownMenuRadioItem value="">{translateCopy('imagelibrary.everyTheme')}</DropdownMenuRadioItem>
-                    {themes.map((value) => <DropdownMenuRadioItem key={value} value={value}>{value}</DropdownMenuRadioItem>)}
-                  </DropdownMenuRadioGroup>
-                </DropdownMenuContent>
-              </DropdownMenu>
+                    </PopoverTrigger>
+                    <PopoverContent
+                      align="end"
+                      side="bottom"
+                      className="c-filter-pop"
+                      aria-label={translateCopy('imagelibrary.filterImages')}
+                    >
+                      <div className="c-filter-pop__head">
+                        <h3>{translateCopy('imagelibrary.filter')}</h3>
+                        <Button type="button" variant="ghost" size="sm" disabled={filtersOn === 0} onClick={() => changeFilter(NO_IMAGE_FILTER)}>
+                          {translateCopy('imagelibrary.clear')}
+                        </Button>
+                      </div>
+                      {formatOptions.length > 1 ? (
+                        <div className="c-field">
+                          <span className="c-label">{translateCopy('imagelibrary.format')}</span>
+                          <div className="c-chip-row">
+                            {formatOptions.map((option) => (
+                              <button
+                                key={option.value}
+                                type="button"
+                                className="c-chip-toggle"
+                                aria-pressed={filter.formats.includes(option.value)}
+                                title={option.value}
+                                onClick={() => changeFilter({ ...filter, formats: toggleFilterValue(filter.formats, option.value) })}
+                              >
+                                {option.value}
+                                <small>{option.count}</small>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      ) : null}
+                      <div className="c-field">
+                        <span className="c-label">{translateCopy('imagelibrary.shape')}</span>
+                        <div className="c-segmented" role="group" aria-label={translateCopy('imagelibrary.shape')}>
+                          {SHAPES.map((value) => (
+                            <button
+                              key={value}
+                              type="button"
+                              className="c-segmented__item"
+                              aria-pressed={filter.shape === value}
+                              onClick={() => changeFilter({ ...filter, shape: value })}
+                            >
+                              {shapeLabels[value]}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                      {themeOptions.length > 0 ? (
+                        <div className="c-field">
+                          <span className="c-label">
+                            {translateCopy('imagelibrary.theme')}
+                            <span className="c-label__aside">{translateCopy('imagelibrary.characterImages')}</span>
+                          </span>
+                          <div className="c-chip-row">
+                            {themeOptions.map((option) => (
+                              <button
+                                key={option.value}
+                                type="button"
+                                className="c-chip-toggle"
+                                aria-pressed={filter.themes.includes(option.value)}
+                                title={themeLabel(option.value)}
+                                onClick={() => changeFilter({ ...filter, themes: toggleFilterValue(filter.themes, option.value) })}
+                              >
+                                {themeLabel(option.value)}
+                                <small>{option.count}</small>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      ) : null}
+                      <div className="c-filter-pop__foot">
+                        <Button type="button" onClick={() => setFilterOpen(false)}>
+                          {list.length === 1
+                            ? translateCopy('imagelibrary.showOneImage')
+                            : translateCopy('imagelibrary.showImages', { count: list.length })}
+                        </Button>
+                      </div>
+                    </PopoverContent>
+                  </Popover>
+                </span>
+              </div>
               <DropdownMenu>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <DropdownMenuTrigger asChild>
-                      <Button type="button" variant="ghost" size="sm" aria-label={translateCopy('imagelibrary.sortBy', { sort: sortLabels[sort] })}>
-                        {sortLabels[sort]}
-                        <ChevronDown />
-                      </Button>
-                    </DropdownMenuTrigger>
-                  </TooltipTrigger>
-                  <TooltipContent side="top">{translateCopy('imagelibrary.sort')}</TooltipContent>
-                </Tooltip>
-                <DropdownMenuContent align="end">
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="c-sort"
+                    aria-label={translateCopy('imagelibrary.sortBy', { sort: sortLabels[sort] })}
+                    title={translateCopy('imagelibrary.sortBy', { sort: sortLabels[sort] })}
+                  >
+                    <ArrowDownWideNarrow aria-hidden="true" />
+                    <span className="c-btn-text">{sortLabels[sort]}</span>
+                    <ChevronDown aria-hidden="true" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="c-ed-menu">
+                  <p className="c-ed-menu__label">{translateCopy('imagelibrary.sort')}</p>
                   <DropdownMenuRadioGroup value={sort} onValueChange={(value) => setSort(value as ImageSort)}>
                     {(Object.keys(sortLabels) as ImageSort[]).map((value) => (
                       <DropdownMenuRadioItem key={value} value={value}>{sortLabels[value]}</DropdownMenuRadioItem>
@@ -378,9 +522,15 @@ export function ImageLibrary({
                 </TooltipTrigger>
                 <TooltipContent side="top">{translateCopy('imagelibrary.selectImages')}</TooltipContent>
               </Tooltip>
-              <Button type="button" disabled={!canAct} onClick={() => uploadRef.current?.click()}>
+              <Button
+                type="button"
+                className="c-upload"
+                aria-label={translateCopy('imagelibrary.uploadImages')}
+                disabled={!canAct}
+                onClick={() => uploadRef.current?.click()}
+              >
                 <ImagePlus />
-                {translateCopy('assetstylesworkspace.uploadImage')}
+                <span className="c-btn-text">{translateCopy('assetstylesworkspace.uploadImage')}</span>
               </Button>
             </>
           )}
@@ -406,9 +556,83 @@ export function ImageLibrary({
             onChange={chooseReplacement}
           />
         </div>
+        {filterChips.length > 0 ? (
+          <div className="c-filter-chips" role="group" aria-label={translateCopy('imagelibrary.filters')}>
+            {filterChips.map((chip) => (
+              <span key={chip.group} className="c-filter-chip" title={chip.label}>
+                <span className="c-filter-chip__label">{chip.label}</span>
+                <button
+                  type="button"
+                  aria-label={translateCopy('imagelibrary.removeFilter', { label: chip.label })}
+                  onClick={chip.remove}
+                >
+                  <X aria-hidden="true" />
+                </button>
+              </span>
+            ))}
+            <Button type="button" variant="ghost" size="sm" onClick={() => changeFilter(NO_IMAGE_FILTER)}>
+              {translateCopy('imagelibrary.clearAll')}
+            </Button>
+          </div>
+        ) : null}
         <div className="c-lib__crumb">
-          <Folder aria-hidden="true" />
-          <span>{crumb}</span>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <button
+                type="button"
+                className="c-lib__folder-btn"
+                aria-label={translateCopy('imagelibrary.folderMenu', { folder: crumb })}
+                title={crumb}
+              >
+                <Folder aria-hidden="true" />
+                <span>{crumb}</span>
+                <ChevronDown aria-hidden="true" />
+              </button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start" className="c-ed-menu c-folder-menu">
+              <DropdownMenuRadioGroup value={scope} onValueChange={pickScope}>
+                {viewNodes.map((node) => (
+                  <DropdownMenuRadioItem key={node.value} value={node.value} className="c-folder-item">
+                    <span className="c-folder-item__label">{node.label}</span>
+                    <small>{node.count}</small>
+                  </DropdownMenuRadioItem>
+                ))}
+                {tree.length > 0 ? <p className="c-ed-menu__label">{translateCopy('imagelibrary.folders')}</p> : null}
+                {rows.map((row) => row.kind === 'folder' ? (
+                  <DropdownMenuRadioItem
+                    key={row.node.path}
+                    value={row.node.path}
+                    className="c-folder-item"
+                    style={folderIndent(row.node.depth)}
+                    title={folderDisplayPath(row.node.path)}
+                  >
+                    <span className="c-folder-item__label">{row.node.name}</span>
+                    <small>{row.node.count}</small>
+                  </DropdownMenuRadioItem>
+                ) : (
+                  <DropdownMenuItem
+                    key={`${row.parent.path}/…`}
+                    className="c-folder-item"
+                    style={folderIndent(row.depth)}
+                    title={translateCopy('imagelibrary.showEveryFolder', { folder: folderDisplayPath(row.parent.path) })}
+                    onSelect={(event) => {
+                      event.preventDefault();
+                      setRailExpanded((currentSet) => new Set(currentSet).add(row.parent.path));
+                    }}
+                  >
+                    <span className="c-folder-item__label">
+                      {translateCopy('imagelibrary.moreFolders', { count: row.folders, folder: row.parent.name })}
+                    </span>
+                    <small>{row.images}</small>
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <span className="c-lib__crumb-text" title={crumb}>
+            <Folder aria-hidden="true" />
+            <span>{crumb}</span>
+          </span>
           <span className="c-lib__count">{countLabel}</span>
           <Tooltip>
             <TooltipTrigger asChild>
