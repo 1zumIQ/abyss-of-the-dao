@@ -445,6 +445,9 @@ const replacementPointersSchema = boundedArray(
   LOCAL_PREVIEW_REPLACEMENT_POINTER_LIMIT_V1,
   'Replacement pointers',
 );
+export const replacementPatchFailureSchema = z.enum([
+  'operation-failed', 'identity-changed', 'content-invalid', 'text-base-mismatch', 'text-alignment-limit', 'text-patch-invalid', 'text-body-changed',
+]);
 /**
  * Provider order follows the merge. Bodies stay in the Worker. The four
  * pointer lists share a budget, and omittedPointerCount covers all of them.
@@ -474,9 +477,9 @@ export const graphReplacementTargetSchema = z.object({
   conflicts: replacementPointersSchema,
   invalidPatches: boundedArray(
     replacementContributorSchema.extend({
-      reason: z.enum(['operation-failed', 'identity-changed', 'content-invalid', 'text-base-mismatch', 'text-alignment-limit', 'text-patch-invalid', 'text-body-changed']),
-      mismatchedBase: versionSchema.optional(),
-      alignmentLimit: versionSchema.optional(),
+      reason: replacementPatchFailureSchema,
+      /** The authoring version a text failure concerns. */
+      baseVersion: versionSchema.optional(),
       pointer: replacementPointerSchema.nullable(),
     }),
     LOCAL_PREVIEW_REPLACEMENT_POINTER_LIMIT_V1,
@@ -915,8 +918,9 @@ const diagnosticDetailSchema = z.discriminatedUnion('kind', [
     ownerVersion: diagnosticDetailValueSchema.nullable(),
     pointer: diagnosticDetailValueSchema.nullable(),
     line: z.number().int().positive().optional(),
-    mismatchedBase: versionSchema.optional(),
-    alignmentLimit: versionSchema.optional(),
+    /** Why an invalid patch fails. */
+    failure: replacementPatchFailureSchema.optional(),
+    /** The authoring version of an owner conflict or a text failure. */
     baseVersion: versionSchema.optional(),
     contributors: z.array(z.object({
       packageId: diagnosticDetailValueSchema,

@@ -13,10 +13,7 @@ import {
   workshopTavernApplyPlanFailureReasonsV1,
   workshopTavernApplyPlanFailureSubjectSchemaV1,
 } from '@daoyuan/previewer/domain/tavern-apply-rejection';
-import {
-  REGISTRY_PREVIEW_MAX_RELEASES,
-  registryDocumentBudgetViolation,
-} from '@daoyuan/domain/registry/snapshot';
+import { REGISTRY_PREVIEW_MAX_RELEASES } from '@daoyuan/domain/registry/snapshot';
 
 import { workshopWorkerExceptionSchema } from './worker-exception';
 
@@ -106,12 +103,10 @@ export const workshopTavernApplyWorkerErrorResponseSchema = z.strictObject({
   }
 });
 
+// The Worker checks the document budget while drafting the plan, and the
+// Tavern verifier checks it again on its own side of the boundary.
 const workshopTavernApplyWorkerResponseSchema = z.union([
-  workshopTavernApplyPlanWorkerResponseSchema.refine(({ releaseDocuments, historicalDocuments = [] }) => {
-    const bytes = releaseDocuments.reduce((total, item) => total + item.bytes.byteLength, 0)
-      + historicalDocuments.reduce((total, item) => total + item.bytes.byteLength, 0);
-    return !registryDocumentBudgetViolation(releaseDocuments.length + historicalDocuments.length, bytes);
-  }, 'Tavern apply ReleaseDocuments exceed the client profile'),
+  workshopTavernApplyPlanWorkerResponseSchema,
   workshopTavernApplyWorkerErrorResponseSchema,
 ]);
 

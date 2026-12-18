@@ -485,7 +485,7 @@ describe('In-place replacement of package entries', () => {
       ], [await planReplacement(characterTarget, 'worldbook', [edit, other], withContent('Intro\nmanaged content'))]));
       expect(emitted).toMatchObject({ partial: false, diagnostic: { reason: 'replacement-patch-invalid' } });
       expect(failureReports.at(-1)?.error).toMatchObject({ evidence: {
-        pointer: '/worldbook/content', mismatchedBase: '0.9.0', contributors: [{ packageId: edit.packageId, entryId: edit.entryId }],
+        pointer: '/worldbook/content', failure: 'text-base-mismatch', baseVersion: '0.9.0', contributors: [{ packageId: edit.packageId, entryId: edit.entryId }],
       } });
       unchanged();
     });
@@ -710,7 +710,7 @@ describe('Official character-pool DLC', () => {
     const harness = createHarness(adapter, {
       coreCardSource: {
         resolve: input => Effect.sync(() => {
-          requested.push('cardName' in input ? input.cardName : input.coreVersion);
+          requested.push(input.cardName ?? input.cardManifest!.coreVersion);
           return pinnedCard(originals);
         }),
       },
@@ -931,7 +931,7 @@ describe('In-place replacement of built-in Worldbook entries', () => {
     // The card the host pins for each apply; a test may change it between applies.
     let pinned = card;
     const harness = createHarness(adapter, { coreCardSource: {
-      resolve: input => Effect.sync(() => 'cardName' in input ? pinned : { ...card, originals: new Map([[resourceTarget.entryId, original]]) }),
+      resolve: input => Effect.sync(() => input.cardName !== undefined ? pinned : { ...card, originals: new Map([[resourceTarget.entryId, original]]) }),
     } });
     const { extra: _extra, ...observed } = resource;
     const observable = projectWorkshopTavernWorldbookObservableV2(observed);

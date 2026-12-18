@@ -34,12 +34,7 @@ function projectFailure(failure: WorkshopEntryPatchFailure): ReviewReplacementFa
     };
   }
   if ('baseVersion' in failure) {
-    return {
-      reason: 'content-invalid',
-      issues: [{ pointer: failure.pointer, message: failure.reason === 'text-base-mismatch'
-        ? `The original does not match the text patch base at ${failure.baseVersion}`
-        : 'The text patch cannot apply to the original body' }],
-    };
+    return { reason: failure.reason, pointer: failure.pointer, baseVersion: failure.baseVersion };
   }
   return {
     reason: failure.reason,

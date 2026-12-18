@@ -759,12 +759,11 @@ export class WorkshopPreviewWorkerRuntime {
   #commitProposalAction(
     pending: PendingProposalCommit,
     hydratedTargetEvidence: HydratedReleaseDocumentClosureV1 | null,
-    bodyHashes?: Map<string, string>,
   ): WorkerExecutionOutcome {
     const committed = commitWorkshopPreviewProposalAction(
       pending,
       hydratedTargetEvidence,
-      { ...this.#actualEvidence(), bodyHashes },
+      this.#actualEvidence(),
       {
         packageContent: this.#packageContent,
         packageIntents: this.#packageIntentCoordinator,
@@ -919,7 +918,7 @@ export class WorkshopPreviewWorkerRuntime {
       const bound = lane === 'actual' ? bindInstalledReplacements(this.#snapshot, closure) : undefined;
       let core = await this.#resolveCore(this.#binding, this.#snapshot, lane === 'actual' ? null : closure);
       this.#assertCommitFence(request, sessionEpoch, registry);
-      const { cards, releases, bodyHashes } = workshopPreviewTextBaseRequests(
+      const { cards, releases } = workshopPreviewTextBaseRequests(
         closure, core, lane === 'actual' ? bound : 'proposal',
       );
       if (core && this.#readCoreOriginals && (cards.size || core.history.size)) {
@@ -945,7 +944,7 @@ export class WorkshopPreviewWorkerRuntime {
         }
         core = { ...core, history: originals };
       }
-      history = { core, bodyHashes, selected: closure, bound };
+      history = { core, selected: closure };
       if (releases.length) {
         const { hydration, fetchPlan } = this.#prepareReleaseDocumentSelections(
           request, releases, sessionEpoch, lane, pending.lane === 'proposal' ? pending.proposal : null, history,
@@ -966,10 +965,10 @@ export class WorkshopPreviewWorkerRuntime {
     this.#replacements = { ...this.#replacements, core: history.core };
     if (pending.lane === 'actual') {
       this.#evidenceClosure = closure;
-      this.#rebuildActualStateAndContent(history);
+      this.#rebuildActualStateAndContent();
     } else if (pending.proposal) {
       if (diagnosticContext) diagnosticContext.stage = 'automatic-check';
-      return this.#commitProposalAction(pending.proposal, closure, history.bodyHashes);
+      return this.#commitProposalAction(pending.proposal, closure);
     } else {
       this.#evidenceClosure = composeWorkshopPreviewEvidenceClosure(closure, pending.selections, this.#actualEvidence());
     }
@@ -1020,7 +1019,7 @@ export class WorkshopPreviewWorkerRuntime {
       current ? new Map([...current.verified, ...originals]) : originals, current?.history);
   }
 
-  #rebuildActualStateAndContent(history?: PendingHydration['history']): void {
+  #rebuildActualStateAndContent(): void {
     const binding = this.#binding;
     const rebuilt = rebuildWorkshopPreviewActualState({
       snapshot: this.#snapshot,
@@ -1029,8 +1028,6 @@ export class WorkshopPreviewWorkerRuntime {
       evidenceClosure: this.#evidenceClosure,
       proposalState: this.#proposalState,
       core: this.#replacements.core,
-      bodyHashes: history?.bodyHashes,
-      bound: history?.bound,
     }, {
       packageContent: this.#packageContent,
       undo: this.#undo,

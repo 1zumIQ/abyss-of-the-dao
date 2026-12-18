@@ -17,7 +17,7 @@ import {
 import { workshopEntryIdentityPointers } from '@daoyuan/domain/entry-content/facts';
 import {
   evaluateWorkshopEntryPatch,
-  mergeWorkshopEntryPatches,
+  createWorkshopEntryPatchMerger,
   type WorkshopEntryPatchJson,
 } from '@daoyuan/domain/entry-patch';
 import {
@@ -140,18 +140,17 @@ describe.each(WORKSHOP_CHARACTER_POOL_DLC_CORE_VERSIONS)('the character-pool DLC
       const generated = generatedBySource.get(entry.target.entryId);
       if (generated === undefined) continue;
       expect(generated.entryId).toBe(members[slotIndex]?.generatedEntryId);
-      const merged = mergeWorkshopEntryPatches({
+      const merged = createWorkshopEntryPatchMerger({
         original: originalContent(originals, entry.target.entryId),
-        declarations: [{
-          packageId: release.packageId,
-          version: release.version,
-          entryId: `slot-${slotIndex}`,
-          loadOrder: 1,
-          patch: entry.patch,
-        }],
         identityPointers: REGEX_IDENTITY,
         contentSchema: REGEX_PUBLISHED,
-      });
+      })([{
+        packageId: release.packageId,
+        version: release.version,
+        entryId: `slot-${slotIndex}`,
+        loadOrder: 1,
+        patch: entry.patch,
+      }]);
 
       expect(merged.status).toBe('merged');
       expect(merged.status === 'merged' ? merged.content : null)

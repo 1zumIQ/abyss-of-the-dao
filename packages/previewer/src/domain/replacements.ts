@@ -51,7 +51,8 @@ export type LocalPreviewCoreReplacementSource = Readonly<{
   version: string;
   definitions: ReadonlyMap<string, Pick<CardBuiltinEntry, 'kind'>>;
   original(entryId: string): WorkshopEntryPatchJson | null;
-  history?: ReadonlyMap<string, ReadonlyMap<string, WorkshopEntryPatchJson>>;
+  /** Verified originals of earlier or later card versions, by version and entry ID. */
+  history: ReadonlyMap<string, ReadonlyMap<string, WorkshopEntryPatchJson>>;
 }>;
 
 type FailedMerge = Extract<WorkshopEntryMergeResult, { status: 'invalid-patch' | 'conflict' }>;
@@ -131,7 +132,6 @@ export function analyzeLocalPreviewReplacements(input: Readonly<{
   releases: readonly LocalPreviewReplacementRelease[];
   installed?: LocalPreviewReplacementAnalysis | null;
   closure?: HydratedReleaseDocumentClosureV1 | null;
-  bodyHashes?: Map<string, string> | undefined;
 }>): LocalPreviewReplacementAnalysis {
   const pool = input.releases.find(release => release.packageId === WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId);
   if (!pool && !input.releases.some(({ document }) => previewReleaseEntries(document).replacements.length)) {
@@ -177,7 +177,7 @@ export function analyzeLocalPreviewReplacements(input: Readonly<{
   const targets = analysis.groups.map(group => {
     const prior = installed.get(workshopEntryPatchTargetKey(group.target));
     if (prior?.status === 'merged' && sameLocalPreviewReplacement(prior, group)) return prior;
-    return mergeLocalPreviewTarget(group, input.core, owners, input.closure, input.bodyHashes);
+    return mergeLocalPreviewTarget(group, input.core, owners, input.closure);
   });
 
   const issues: LocalPreviewReplacementIssue[] = analysis.issues.map((issue) => ({ kind: 'target', ...issue }));
@@ -195,7 +195,6 @@ export function mergeLocalPreviewTarget(
   core: LocalPreviewCoreReplacementSource | null,
   owners: ReadonlyMap<string, LocalPreviewReplacementRelease>,
   closure?: HydratedReleaseDocumentClosureV1 | null,
-  bodyHashes = new Map<string, string>(),
 ): LocalPreviewReplacementTarget {
   const { kind } = group;
   const original = localPreviewReplacementOriginal({ core, owners, target: group.target });
@@ -205,10 +204,9 @@ export function mergeLocalPreviewTarget(
   const { packageId, entryId } = group.target;
   const rebasedFrom = new Set<string>();
   const result = createPublishedReplacementMerger(kind, original, {
-    bodyHashes,
     historicalOriginal(version) {
       rebasedFrom.add(version);
-      if (packageId === DAOYUAN_CORE_ID) return core?.history?.get(version)?.get(entryId);
+      if (packageId === DAOYUAN_CORE_ID) return core?.history.get(version)?.get(entryId);
       const release = hydratedReleaseLookup(closure ?? null).get(releaseKey(packageId, version));
       return addedContent(release?.document.entries[entryId], kind) ?? undefined;
     },

@@ -54,8 +54,7 @@ export function replacementFailure(
     target: { packageId: target.packageId, entryId: target.entryId },
     ...(detail.pointer === undefined ? {} : { pointer: detail.pointer }),
     ...(detail.line && { line: detail.line }),
-    ...(detail.mismatchedBase && { mismatchedBase: detail.mismatchedBase }),
-    ...(detail.alignmentLimit && { alignmentLimit: detail.alignmentLimit }),
+    ...(detail.failure && { failure: detail.failure }),
     ...(detail.baseVersion && { baseVersion: detail.baseVersion }),
     contributors: contributors.slice(0, CONTRIBUTOR_EVIDENCE_LIMIT).map(({ packageId, version, entryId }) => (
       { packageId, version, entryId }

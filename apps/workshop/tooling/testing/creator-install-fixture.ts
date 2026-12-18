@@ -12,7 +12,7 @@ import { workshopPatchedEntryContentSchema } from '@daoyuan/domain/entry-content
 import { workshopEntryIdentityPointers } from '@daoyuan/domain/entry-content/facts';
 import { regexEntrySchemaV1 } from '@daoyuan/domain/entry-content/kind-content';
 import {
-  generateWorkshopEntryPatch, mergeWorkshopEntryPatches, DAOYUAN_CORE_ID, type WorkshopEntryPatchJson,
+  generateWorkshopEntryPatch, createWorkshopEntryPatchMerger, DAOYUAN_CORE_ID, type WorkshopEntryPatchJson,
 } from '@daoyuan/domain/entry-patch';
 import { buildDymodArchive } from '@daoyuan/rules/dymod-archive';
 import { compileDymodContent } from '@daoyuan/domain/dymod/compiler';
@@ -106,7 +106,7 @@ for (const original of originals) {
     if (result.packages.some(pkg => pkg.packageId === creator.content.package.id) !== installed) throw new Error('Creator installation was not resolved');
   }
   // The expected content a plan names: the creator patch merged on this core's original, or the original once it leaves.
-  const merged = mergeWorkshopEntryPatches({ original: original.content, declarations: [{ packageId: creator.content.package.id, version: '1.0.0', entryId: creator.entryId, loadOrder: 0, patch }], identityPointers, contentSchema: regexSchema });
+  const merged = createWorkshopEntryPatchMerger({ original: original.content, identityPointers, contentSchema: regexSchema })([{ packageId: creator.content.package.id, version: '1.0.0', entryId: creator.entryId, loadOrder: 0, patch }]);
   if (merged.status !== 'merged') throw new Error(`The creator patch does not apply to ${original.version}: ${JSON.stringify(merged)}`);
   if (!canonicalJsonEquals(merged.content, patched(original.content))) throw new Error(`The creator patch does not yield the compiled creator on ${original.version}`);
   resolutions.push({ version: original.version, creatorEntryIds: [target.entryId],

@@ -339,4 +339,26 @@ describe('local preview diagnostic evidence', () => {
     expect(target).toContain('has no such entry');
     expect(details.REPLACEMENT_PATCH_INVALID).toBeUndefined();
   });
+
+  it('names the authoring version by the text failure or owner conflict it concerns', () => {
+    const contributor = { packageId: 'mod:pub_v1_00000000000000000000000000000001.alpha', version: '1.0.0', entryId: 'entry_alpha_patch' };
+    const target = (entryId: string) => ({ packageId: 'daoyuan.core', entryId });
+    const text = (reason: 'text-base-mismatch' | 'text-alignment-limit' | 'text-patch-invalid') => detailText(
+      presentLocalPreviewReplacementDetails({ issues: [], targets: [{
+        target: target('daoyuan.worldbook.heroine'), kind: 'worldbook', ownerVersion: '5.6.0', declarations: [contributor],
+        status: 'invalid-patch', expected: null,
+        failures: [{ declaration: contributor, failure: { reason, pointer: '/worldbook/content', baseVersion: '5.1.0' } }],
+      }] }).REPLACEMENT_PATCH_INVALID,
+    );
+    expect(text('text-base-mismatch')).toContain('Could not verify the original body at 5.1.0');
+    expect(text('text-alignment-limit')).toContain('Changes since 5.1.0 exceed the automatic comparison limit');
+    expect(text('text-patch-invalid')).toContain('the change does not apply to the published original');
+    expect(text('text-patch-invalid')).not.toContain('5.1.0');
+    const conflict = detailText(presentLocalPreviewReplacementDetails({ issues: [], targets: [{
+      target: target('daoyuan.worldbook.heroine'), kind: 'worldbook', ownerVersion: '5.6.0', declarations: [contributor],
+      status: 'conflict', expected: null,
+      conflicts: [{ pointer: '/worldbook/content', baseVersion: '5.1.0', line: 2, contributors: [contributor] }],
+    }] }).REPLACEMENT_CONFLICT);
+    expect(conflict).toContain('Could not merge edits from 5.1.0 with changes by the owner');
+  });
 });

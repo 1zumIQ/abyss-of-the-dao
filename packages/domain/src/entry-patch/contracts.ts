@@ -94,6 +94,19 @@ export const workshopTextPatchSchema = z.strictObject({
 });
 export type WorkshopTextPatch = z.infer<typeof workshopTextPatchSchema>;
 
+/**
+ * Every package release a signed text patch names as its authoring version,
+ * whether or not the selected original still matches. Core history is a card
+ * version, never a package release.
+ */
+export function* workshopTextBaseReleases(
+  replacements: Iterable<Readonly<{ target: WorkshopEntryPatchTarget; textPatch?: WorkshopTextPatch | undefined }>>,
+) {
+  for (const { target, textPatch } of replacements) {
+    if (textPatch && target.packageId !== DAOYUAN_CORE_ID) yield { packageId: target.packageId, version: textPatch.baseVersion };
+  }
+}
+
 export type WorkshopEntryEdits<P extends readonly WorkshopEntryPatchOperation[] = readonly WorkshopEntryPatchOperation[]> = Readonly<{
   patch?: P | undefined;
   textPatch?: WorkshopTextPatch | undefined;

@@ -50,8 +50,6 @@ export type DraftReplacementEvaluation =
   | Readonly<{ ok: true; content: WorkshopPatchedEntryContent<WorkshopEntryKind, 'draft'> }>
   | Readonly<{ ok: false; failure: DraftReplacementFailure }>;
 
-export const EMPTY_REPLACEMENT_ASSET_IDS: ReadonlySet<string> = new Set();
-
 type PatchObject = Readonly<{ [key: string]: WorkshopEntryPatchJson }>;
 
 function isPatchObject(value: JsonSlot): value is PatchObject {
@@ -68,7 +66,7 @@ export function evaluateDraftReplacement(input: WorkshopEntryEdits & Readonly<{
   original: DraftReplacementOriginal;
   /** The Draft's own assets, which new images may name. */
   assetIds: ReadonlySet<string>;
-}>): DraftReplacementEvaluation {
+}>, bodyHashes?: Map<string, string>): DraftReplacementEvaluation {
   const { kind, content: original } = input.original;
   const evaluated = evaluateWorkshopEntryPatch({
     original,
@@ -77,7 +75,7 @@ export function evaluateDraftReplacement(input: WorkshopEntryEdits & Readonly<{
     authoringVersion: input.original.ownerVersion,
     identityPointers: workshopEntryIdentityPointers(kind),
     contentSchema: workshopPatchedEntryContentSchema(kind, 'draft'),
-  });
+  }, bodyHashes);
   if (!evaluated.ok) return evaluated;
   const patch = replacementImagePatch(kind, input);
   if (patch) {
@@ -87,13 +85,23 @@ export function evaluateDraftReplacement(input: WorkshopEntryEdits & Readonly<{
   return evaluated;
 }
 
-/** The patch that turns the original into the author's edited form; authors never write patch syntax. */
+/**
+ * The patch that turns the original into the author's edited form; authors
+ * never write patch syntax. An editor passes the `bodyHashes` it also gives
+ * evaluateDraftReplacement, so the original body is hashed once.
+ */
 export function draftReplacementEdits(
   original: DraftReplacementOriginal,
   edited: WorkshopEntryPatchJson,
   byLine: boolean,
+  bodyHashes?: Map<string, string>,
 ) {
-  return generateWorkshopEntryEdits(original.content, withReplacementIdentity(original, edited), byLine ? original.ownerVersion : undefined);
+  return generateWorkshopEntryEdits(
+    original.content,
+    withReplacementIdentity(original, edited),
+    byLine ? original.ownerVersion : undefined,
+    bodyHashes,
+  );
 }
 
 function withSlot(
@@ -185,8 +193,7 @@ function requireEvaluation(input: ReplacementChange, draft: ReadonlyAuthoringDra
       { check: { reason: 'replacement_target_kind', expected: { kind: type }, observed: { kind: original.kind } } },
     );
   }
-  const assetIds = replacementImagePatch(type, input) ? new Set(Object.keys(draft.assets)) : EMPTY_REPLACEMENT_ASSET_IDS;
-  const evaluated = evaluateDraftReplacement({ ...input, assetIds });
+  const evaluated = evaluateDraftReplacement({ ...input, assetIds: new Set(Object.keys(draft.assets)) });
   if (!evaluated.ok) {
     const { failure } = evaluated;
     throw new WorkshopAuthoringError(

@@ -126,10 +126,8 @@ export function workshopPreviewInstalledReplacements(input: Readonly<{
   snapshot: LocalSnapshotV1 | null;
   core: LocalPreviewCoreReplacementSource | null;
   closure: HydratedReleaseDocumentClosureV1 | null;
-  bodyHashes?: Map<string, string> | undefined;
-  bound?: ReturnType<typeof bindInstalledReplacements>;
 }>): LocalPreviewReplacementAnalysis | null {
-  const bound = input.bound === undefined ? bindInstalledReplacements(input.snapshot, input.closure) : input.bound;
+  const bound = bindInstalledReplacements(input.snapshot, input.closure);
   if (bound === undefined) return EMPTY_LOCAL_PREVIEW_REPLACEMENT_ANALYSIS_V1;
   if (!bound) return null;
   const { owners, groups } = bound;
@@ -140,7 +138,7 @@ export function workshopPreviewInstalledReplacements(input: Readonly<{
       ? input.core?.definitions.get(target.entryId)?.kind
       : owners.get(target.packageId)?.document.entries[target.entryId]?.type;
     if (ownerKind !== kind) return null;
-    targets.push(mergeLocalPreviewTarget(group, input.core, owners, input.closure, input.bodyHashes));
+    targets.push(mergeLocalPreviewTarget(group, input.core, owners, input.closure));
   }
   return deepFreezeLocalPreviewValue({ targets, issues: [] });
 }

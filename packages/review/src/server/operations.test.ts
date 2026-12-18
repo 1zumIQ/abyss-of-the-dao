@@ -1680,6 +1680,15 @@ describe('Workshop review of in-place replacements', () => {
     ]), originals)).toMatchObject({
       effect: { status: 'patch-invalid', failure: { reason: 'identity-changed' } },
     });
+    // The reviewer sees why a signed text patch does not apply, not a generic content failure.
+    expect(await readRaw(withReplacement({
+      baseVersion: '5.1.0', baseHash: `sha256:${'0'.repeat(64)}`, diff: '@@ -0,0 +1 @@\n+Hello\n',
+    }), originals)).toMatchObject({
+      effect: {
+        status: 'patch-invalid',
+        failure: { reason: 'text-base-mismatch', pointer: '/worldbook/content', baseVersion: '5.1.0' },
+      },
+    });
   });
 
   it('lists a replacement in the version diff by its target', async () => {

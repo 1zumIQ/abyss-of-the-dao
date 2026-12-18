@@ -1,4 +1,4 @@
-import { DAOYUAN_CORE_ID, workshopTextBaseVersion, type WorkshopEntryPatchTarget, type WorkshopTextPatch } from '@daoyuan/domain/entry-patch';
+import { DAOYUAN_CORE_ID, workshopTextBaseReleases, workshopTextBaseVersion, type WorkshopEntryPatchTarget, type WorkshopTextPatch } from '@daoyuan/domain/entry-patch';
 import { assertRegistryPreviewClosureBudgetUsageV1 } from '@daoyuan/domain/registry/snapshot';
 import { workshopTavernReleaseCoordinateKeyV1 } from '@daoyuan/domain/tavern';
 import { pinnedRegistryLookupV1 } from '@daoyuan/previewer/domain/pinned-registry';
@@ -42,9 +42,7 @@ type PendingReleaseDocumentHydrationBase = Readonly<{
   // A second batch can prove historical originals, never more providers.
   history?: {
     selected: HydratedReleaseDocumentClosureV1;
-    bound: ReturnType<typeof bindInstalledReplacements>;
     core: WorkshopPreviewReplacementSession['core'];
-    bodyHashes: Map<string, string>;
   };
 }>;
 
@@ -145,7 +143,7 @@ export function workshopPreviewTextBaseRequests(
       for (const { textPatch } of declarations) collect(target, textPatch);
     }
   }
-  return { cards, releases: [...releases.values()], bodyHashes };
+  return { cards, releases: [...releases.values()] };
 }
 
 /**
@@ -170,10 +168,10 @@ export class WorkshopPreviewReleaseDocuments<Proposal> {
       const release = available.get(key);
       if (!release) continue;
       keep.add(key);
-      for (const { target, textPatch } of previewReleaseEntries(release.document).replacements) {
-        if (!textPatch || target.packageId === DAOYUAN_CORE_ID) continue;
-        const base = workshopTavernReleaseCoordinateKeyV1(target.packageId, textPatch.baseVersion);
-        if (available.has(base)) keep.add(base);
+      // The installed analysis does not exist yet, so keep every cached base.
+      for (const base of workshopTextBaseReleases(previewReleaseEntries(release.document).replacements)) {
+        const baseKey = workshopTavernReleaseCoordinateKeyV1(base.packageId, base.version);
+        if (available.has(baseKey)) keep.add(baseKey);
       }
     }
     const selections = [...keep].map(key => available.get(key)!);

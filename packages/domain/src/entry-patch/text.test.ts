@@ -7,7 +7,7 @@ import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fi
 import {
   evaluateWorkshopEntryPatch,
   generateWorkshopEntryEdits,
-  mergeWorkshopEntryPatches,
+  createWorkshopEntryPatchMerger,
   type WorkshopEntryEdits,
 } from './index';
 
@@ -29,12 +29,9 @@ const target = {
 const edited = body.replace('three', 'nine');
 const lines = (content: string) => generateWorkshopEntryEdits(original, entity(content), '5.6.0');
 function merge(...providers: WorkshopEntryEdits[]) {
-  return mergeWorkshopEntryPatches({
-    ...target,
-    declarations: providers.map((edits, index) => ({
-      ...edits, packageId: 'mod' + index, version: '1.0.0', entryId: 'edit', loadOrder: index,
-    })).reverse(),
-  });
+  return createWorkshopEntryPatchMerger(target)(providers.map((edits, index) => ({
+    ...edits, packageId: 'mod' + index, version: '1.0.0', entryId: 'edit', loadOrder: index,
+  })).reverse());
 }
 
 describe('exact body text patches', () => {
@@ -107,7 +104,7 @@ describe('exact body text patches', () => {
       ...generateWorkshopEntryEdits(base, entity('A' + suffix), '5.6.0'),
       packageId: 'mod' + loadOrder, version: '1.0.0', entryId: 'edit', loadOrder,
     }));
-    expect(mergeWorkshopEntryPatches({ ...target, original: base, declarations }))
+    expect(createWorkshopEntryPatchMerger({ ...target, original: base })(declarations))
       .toMatchObject({ status: 'merged', content: entity('A\nB\nC') });
   });
 
@@ -136,27 +133,25 @@ describe('three-way text patches', () => {
   const earlier = 'A\nC\nD\n';
   const originals = new Map([['1.0.0', earlier], ['1.1.0', base]]);
   function install(current: string, ...edits: [string, string][]) {
-    return mergeWorkshopEntryPatches({
+    return createWorkshopEntryPatchMerger({
       ...target,
       original: entity(current),
       historicalOriginal(version) {
         const original = originals.get(version);
         return original === undefined ? undefined : entity(original);
       },
-      declarations: edits.map(([version, value], loadOrder) => ({
-        ...generateWorkshopEntryEdits(entity(originals.get(version) ?? current), entity(value), version),
-        packageId: 'mod' + loadOrder, version: '1.0.0', entryId: 'edit', loadOrder,
-      })),
-    });
+    })(edits.map(([version, value], loadOrder) => ({
+      ...generateWorkshopEntryEdits(entity(originals.get(version) ?? current), entity(value), version),
+      packageId: 'mod' + loadOrder, version: '1.0.0', entryId: 'edit', loadOrder,
+    })));
   }
 
   function installHunks(original: string, current: string, diff: string) {
     const baseHash = 'sha256:' + createHash('sha256').update(original).digest('hex');
-    return mergeWorkshopEntryPatches({
+    return createWorkshopEntryPatchMerger({
       ...target, original: entity(current), historicalOriginal: () => entity(original),
-      declarations: [{ packageId: 'mod', version: '1.0.0', entryId: 'edit', loadOrder: 0,
-        textPatch: { baseVersion: '1.0.0', baseHash, diff } }],
-    });
+    })([{ packageId: 'mod', version: '1.0.0', entryId: 'edit', loadOrder: 0,
+      textPatch: { baseVersion: '1.0.0', baseHash, diff } }]);
   }
 
   it('deduplicates an upstream insertion aligned to the opposite side of a repeated line', () => {
@@ -227,12 +222,11 @@ describe('three-way text patches', () => {
   });
 
   it('rejects a historical body whose untouched lines disagree with the signed hash', () => {
-    expect(mergeWorkshopEntryPatches({
+    expect(createWorkshopEntryPatchMerger({
       ...target, original: entity('New preface\n' + body),
       historicalOriginal: () => entity(body.replace('five', 'seven')),
-      declarations: [{ packageId: 'mod', version: '1.0.0', entryId: 'edit', loadOrder: 0,
-        textPatch: { ...textPatch, diff: '@@ -1 +1 @@\n-Ascension\n+Awakening\n' } }],
-    })).toMatchObject({ status: 'invalid-patch', failures: [{ failure: { reason: 'text-base-mismatch' } }] });
+    })([{ packageId: 'mod', version: '1.0.0', entryId: 'edit', loadOrder: 0,
+      textPatch: { ...textPatch, diff: '@@ -1 +1 @@\n-Ascension\n+Awakening\n' } }])).toMatchObject({ status: 'invalid-patch', failures: [{ failure: { reason: 'text-base-mismatch' } }] });
   });
 
   it('projects independent releases into current coordinates before merging and ordering suffixes', () => {

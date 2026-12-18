@@ -24,14 +24,13 @@ import type {
 import {
   draftReplacementEdits,
   draftReplacementEntry,
-  EMPTY_REPLACEMENT_ASSET_IDS,
   evaluateDraftReplacement,
   replacementDefaultEnabled,
   withReplacementDefaultEnabled,
 } from '@daoyuan/editor/domain/entry-replacements';
 import { editorEntryKind } from '@daoyuan/editor/domain/kinds';
 import { parseTavernJsonImportEntry } from '@daoyuan/editor/domain/tavern-json-import';
-import { replacementImagePatch, normalizeDraftEntityContent, type WorkshopDraftReplacementEntry, type WorkshopEntryKind } from '@daoyuan/domain/entry-content';
+import { normalizeDraftEntityContent, type WorkshopDraftReplacementEntry, type WorkshopEntryKind } from '@daoyuan/domain/entry-content';
 import {
   isWorkshopEntityEntryKind,
   isWorkshopReplacementEntry,
@@ -188,13 +187,12 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
     && originalRead.data.kind === kind && canonicalJsonEquals(originalRead.data.target, target)
     ? originalRead.data
     : undefined;
-  const needsAssets = !!replacementImagePatch(kind, value);
-  const assetIds = useMemo(() => needsAssets
-    ? new Set(assets.map(asset => asset.assetId))
-    : EMPTY_REPLACEMENT_ASSET_IDS, [assets, needsAssets]);
+  const assetIds = useMemo(() => new Set(assets.map(asset => asset.assetId)), [assets]);
+  // Generating and evaluating an edit both hash the loaded original's body.
+  const bodyHashes = useMemo(() => new Map<string, string>(), [original]);
   const evaluation = useMemo(() => (original
-    ? evaluateDraftReplacement({ original, patch: value.patch, textPatch, assetIds })
-    : null), [assetIds, original, value.patch, textPatch]);
+    ? evaluateDraftReplacement({ original, patch: value.patch, textPatch, assetIds }, bodyHashes)
+    : null), [assetIds, bodyHashes, original, value.patch, textPatch]);
   const edited = evaluation?.ok ? evaluation.content : null;
   // The saved edit owns its mode. Until the body changes, switching modes
   // only sets a preference and leaves unrelated JSON operations intact.
@@ -218,7 +216,7 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
   }
 
   function change(content: WorkshopEntryPatchJson) {
-    if (original) updatePatch(draftReplacementEdits(original, content, byLine));
+    if (original) updatePatch(draftReplacementEdits(original, content, byLine, bodyHashes));
   }
 
   function addOwnerDependency() {
@@ -373,7 +371,7 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
               disabled={!editable}
               onCheckedChange={(checked) => {
                 setPreferLines(checked);
-                if (bodyChanged) updatePatch(draftReplacementEdits(original, edited, checked));
+                if (bodyChanged) updatePatch(draftReplacementEdits(original, edited, checked, bodyHashes));
               }}
             />
           ) : null}

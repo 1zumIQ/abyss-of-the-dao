@@ -62,7 +62,6 @@ import {
   assertRegistryPreviewClosureBudgetUsageV1,
   type RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
-import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 import type { RegistrySnapshotDescriptorWireV1 } from '@daoyuan/domain/registry/authority';
 
 import type {
@@ -1456,14 +1455,9 @@ export function createWorkshopTavernApplyPlanDraft(
     }
   }
   withPlanFailureReason('plan-contract-invalid', () => {
+    // Hydration bounded each document. The response schema checks each again.
     let releaseDocumentBytes = 0;
-    for (const { hydrated } of releaseDocuments) {
-      const size = hydrated.canonicalByteLength;
-      if (!Number.isSafeInteger(size) || size <= 0 || size > RELEASE_DOCUMENT_MAX_CANONICAL_BYTES) {
-        throw new TypeError('Expected bounded ReleaseDocument bytes');
-      }
-      releaseDocumentBytes += size;
-    }
+    for (const { hydrated } of releaseDocuments) releaseDocumentBytes += hydrated.canonicalByteLength;
     for (const item of history.values()) releaseDocumentBytes += item.canonicalByteLength;
     assertRegistryPreviewClosureBudgetUsageV1({
       releases: releaseDocuments.length + history.size,
