@@ -61,11 +61,17 @@ function renderEditor(
 }
 
 function dependencyList() {
-  return screen.getByRole('region', { name: t('commonrelationshortcuts.dependency') });
+  return screen.getByRole('region', { name: t('list.dependencies') });
 }
 
 beforeEach(() => {
   vi.resetAllMocks();
+  // Tooltips measure their trigger when focus opens them.
+  vi.stubGlobal('ResizeObserver', class {
+    observe(): void {}
+    unobserve(): void {}
+    disconnect(): void {}
+  });
   api.getDraftResolutionPreview.mockImplementation(() => new Promise(() => {}));
   api.searchRegistryTargets.mockImplementation(async (query: string) => (
     query === 'core' || query === 'daoyuan.core' ? [core] : []
@@ -80,41 +86,36 @@ beforeEach(() => {
 });
 
 describe('RelationsEditor focus handoff', () => {
-  it('focuses the added relation range after the add form closes', async () => {
+  it('focuses the added relation version type after adding from the directory', async () => {
     renderEditor({});
-    const list = dependencyList();
-    const toggle = within(list).getByRole('button', { name: t('relationseditor.addDependency'), expanded: false });
-    fireEvent.click(toggle);
-
-    fireEvent.change(within(list).getByRole('combobox', { name: t('relationseditor.searchPublicDirectory') }), {
+    fireEvent.change(screen.getByRole('searchbox', { name: t('add.searchLabel') }), {
       target: { value: 'core' },
     });
-    fireEvent.click(await within(list).findByRole('option', { name: new RegExp(t('relationspreview.daoyuanCore'), 'u') }));
-    const submit = within(list).getAllByRole('button', { name: t('relationseditor.addDependency') })
-      .find((button) => button !== toggle);
-    fireEvent.click(submit!);
+    const results = await screen.findByRole('list', { name: t('add.results') });
+    fireEvent.click(within(results).getByRole('button', { name: t('add.addDependency') }));
 
-    const range = screen.getByRole('textbox', {
-      name: t('relationseditor.applicableVersionRangeFor', { value1: t('relationspreview.daoyuanCore') }),
-    });
-    await waitFor(() => expect(range).toHaveFocus());
+    const row = within(dependencyList()).getByRole('listitem');
+    const compatible = within(row).getByRole('button', { name: t('row.compatible'), pressed: true });
+    await waitFor(() => expect(compatible).toHaveFocus());
+    expect(within(row).getByText(t('row.compatibleUpdates', { version: '5.2.0' }))).toBeVisible();
   });
 
-  it('focuses an adjacent row, then the add control, after removals', async () => {
+  it('focuses an adjacent row, then the directory search, after removals', async () => {
     renderEditor({
-      'daoyuan.alpha': '^1.0.0',
-      'daoyuan.beta': '^2.0.0',
+      'dlc:daoyuan.alpha': '^1.0.0',
+      'dlc:daoyuan.beta': '^2.0.0',
     });
 
-    const [removeAlpha, removeBeta] = within(dependencyList()).getAllByRole('button', { name: t('packagecovercontrol.remove') });
-    if (!removeAlpha || !removeBeta) throw new TypeError('Expected both relation removal actions');
+    const removeAlpha = within(dependencyList()).getByRole('button', { name: t('row.remove', { name: 'dlc:daoyuan.alpha' }) });
+    const removeBeta = within(dependencyList()).getByRole('button', { name: t('row.remove', { name: 'dlc:daoyuan.beta' }) });
 
     fireEvent.click(removeAlpha);
     await waitFor(() => expect(removeBeta).toHaveFocus());
 
     fireEvent.click(removeBeta);
     await waitFor(() => {
-      expect(within(dependencyList()).getByRole('button', { name: t('relationseditor.addDependency') })).toHaveFocus();
+      expect(screen.getByRole('searchbox', { name: t('add.searchLabel') })).toHaveFocus();
     });
+    expect(screen.getByText(t('relations.removed', { name: 'dlc:daoyuan.beta' }))).toBeInTheDocument();
   });
 });

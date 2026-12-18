@@ -135,7 +135,7 @@ function ReplacementPickerSession({
             >
               {owners.map((candidate) => (
                 <NativeSelectOption key={candidate.targetId} value={candidate.targetId}>
-                  {ownerLabel(candidate, translateRelation('relationspreview.daoyuanCore'))}
+                  {ownerLabel(candidate, translateRelation('target.daoyuanCore'))}
                 </NativeSelectOption>
               ))}
             </NativeSelect>

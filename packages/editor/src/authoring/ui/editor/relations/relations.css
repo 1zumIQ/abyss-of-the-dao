@@ -1,538 +1,587 @@
-/* Dependency declarations use the full editor width with checks below. Declaration rows wrap with their container. */
+/* Dependencies and conflicts. The page layout of the editor's other pages: a sticky section title, the work column,
+   and a 20 rem aside with the dependency checks that sticks under the title on desktop. Every row and slot has a
+   fixed block size, so a state change swaps content inside its slot without moving the layout. */
 
-.c-relations__label-row {
+.c-relations {
+  --relations-head-block-size: 2.5rem;
+  --relations-head-gap: var(--space-4);
+}
+
+.c-relations__feedback {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-relations__page {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 20rem;
+  align-items: start;
+  gap: var(--space-4);
+}
+
+.c-relations__main,
+.c-relations__aside {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: var(--space-4);
+}
+
+@media (max-width: 80rem) {
+  .c-relations__page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (min-width: 64rem) {
+  .c-ed-content .c-relations > .c-section-head {
+    position: sticky;
+    top: var(--workshop-header-block-size);
+    z-index: 3;
+    height: var(--relations-head-block-size);
+    align-items: center;
+    margin-block-end: calc(var(--relations-head-gap) * -1);
+    padding-block-end: var(--relations-head-gap);
+    box-sizing: content-box;
+    background: var(--bg);
+  }
+
+  /* The title also masks the band above it, under the floating top bar. */
+  .c-ed-content .c-relations > .c-section-head::before {
+    position: absolute;
+    bottom: 100%;
+    inset-inline: 0;
+    height: var(--workshop-header-block-size);
+    background: var(--bg);
+    content: "";
+    pointer-events: none;
+  }
+
+  .c-relations__aside {
+    position: sticky;
+    top: calc(var(--workshop-header-block-size) + var(--relations-head-block-size) + var(--relations-head-gap));
+    max-height: calc(var(--ed-viewport-content-block-size) - var(--relations-head-block-size) - var(--relations-head-gap));
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+}
+
+/* Cards: a panel with a 2 rem head row that never wraps. */
+.c-relations-card {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  padding: var(--space-4) var(--space-5) var(--space-5);
+}
+
+.c-relations-card__head {
   display: flex;
+  height: 2rem;
   min-width: 0;
   align-items: center;
   gap: var(--space-2);
 }
 
-/* Declarations and addition panel. */
-.c-relations__layout {
-  display: grid;
-  align-items: start;
-  gap: var(--space-4);
-}
-
-.c-relations__lists {
-  display: grid;
-  align-content: start;
-  gap: var(--space-4);
-  min-width: 0;
-}
-
-/* Declaration list. */
-/* Container width determines one-row or two-row declarations independently of viewport breakpoints. */
-.c-relations-list {
-  container-type: inline-size;
-  /* Its head, rows and toolbars run to the panel's edges, so it leaves out the panel's inset. */
-  padding: 0;
-}
-
-.c-relations-list__empty {
+.c-relations-card__head h3 {
   margin: 0;
-  padding: var(--space-4);
+  font-size: var(--text-md);
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.c-relations-card__aside {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+.c-relations-hint {
+  min-height: 1.125rem;
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  line-height: 1.5;
+}
+
+.c-relations-hint.is-error {
+  color: var(--error);
+}
+
+.c-relations-danger {
+  color: var(--error);
+}
+
+.c-relations-field {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: var(--space-2);
+}
+
+.c-relations-label {
+  display: flex;
+  height: 1.5rem;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Add: the directory search and the kind to add as, then the common targets or the results. */
+.c-relations-add {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.c-relations-add .c-segmented {
+  flex: none;
+}
+
+.c-relations-search {
+  display: flex;
+  min-width: 0;
+  height: 2rem;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border: 0.0625rem solid var(--line-strong);
+  border-radius: var(--radius-full);
   color: var(--text-faint);
   font-size: var(--text-sm);
-  text-align: start;
 }
 
-.c-relations-list__rows {
+.c-relations-search:focus-within {
+  border-color: var(--ring);
+}
+
+.c-ed-shell .c-ed-content .c-relations-search input {
+  min-width: 0;
+  height: auto;
+  flex: 1;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  color: var(--text);
+  background: transparent;
+  box-shadow: none;
+  font: inherit;
+}
+
+.c-relations-search svg {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+}
+
+.c-relations-add__results {
+  min-height: 2rem;
+}
+
+.c-relations-shortcuts {
+  display: flex;
+  min-height: 2rem;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.c-relations-shortcuts__hint {
+  margin-inline-start: auto;
+}
+
+.c-relations-chip-wrap {
+  display: inline-flex;
+  border-radius: var(--radius-full);
+}
+
+/* Chip toggles whose width does not change when pressed: the check is always there, shown when pressed. */
+.c-relations-chip {
+  display: inline-flex;
+  height: 1.75rem;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0 0.625rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  background: transparent;
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.c-relations-chip svg {
+  width: 0.75rem;
+  height: 0.75rem;
+  opacity: 0;
+}
+
+.c-relations-chip:hover {
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+.c-relations-chip[aria-pressed="true"] {
+  border-color: var(--line-gold);
+  color: var(--gold-bright);
+  background: var(--gold-softer);
+}
+
+.c-relations-chip[aria-pressed="true"] svg {
+  opacity: 1;
+}
+
+.c-relations-chip:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.c-relations-chip[aria-pressed="true"]:disabled {
+  cursor: default;
+  opacity: 1;
+}
+
+.c-relations-search-error {
+  display: flex;
+  min-height: 2rem;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.c-relations-results {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-lg);
+  list-style: none;
+}
+
+.c-relations-result {
+  display: flex;
+  height: 3.25rem;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-3);
+  padding: 0 var(--space-3);
+}
+
+.c-relations-result + .c-relations-result {
+  border-top: 0.0625rem solid var(--line);
+}
+
+.c-relations-result > * {
+  flex: none;
+}
+
+.c-relations-result__text {
+  display: grid;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.c-relations-result > .c-relations-result__text {
+  flex: 1 1 auto;
+}
+
+.c-relations-result__text b,
+.c-relations-result__text small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-relations-result__text small {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
+
+/* Declarations: name and id, the version type, the range, and remove. */
+.c-relations-rows {
   display: grid;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-/* Mobile targets and remove buttons share a row, with the range input below. */
 .c-relations-row {
   display: grid;
-  grid-template-areas:
-    "target remove"
-    "range range";
-  grid-template-columns: minmax(0, 1fr) auto;
+  height: 3.5rem;
+  grid-template-columns: minmax(0, 1fr) 15rem 13rem 2rem;
   align-items: center;
-  gap: var(--space-2) var(--space-3);
-  padding: var(--space-2) var(--space-3);
+  gap: var(--space-3);
 }
 
 .c-relations-row + .c-relations-row {
   border-top: 0.0625rem solid var(--line);
 }
 
-.c-relations-row__target {
-  display: grid;
-  gap: var(--space-1);
-  min-width: 0;
-  grid-area: target;
-  align-items: center;
-}
-
-.c-relations-row__id {
-  min-width: 0;
-  overflow-wrap: anywhere;
-  color: var(--text-faint);
-  font-size: var(--text-xs);
-}
-
 .c-relations-row__name {
-  font-size: var(--text-sm);
-  font-weight: 600;
+  display: grid;
+  min-width: 0;
 }
 
-.c-relations-row__id--link {
-  color: var(--gold-bright);
-  text-underline-offset: 0.2em;
+.c-relations-row__name b,
+.c-relations-row__name code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.c-relations-row__id--link:hover {
-  text-decoration: underline;
+.c-relations-row__name code {
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+}
+
+.c-relations-row .c-segmented {
+  width: 100%;
+}
+
+.c-relations-row .c-segmented__item {
+  flex: 1 1 0;
 }
 
 .c-relations-row__range {
-  display: grid;
+  display: flex;
   min-width: 0;
-  grid-area: range;
-  gap: var(--space-1);
+  align-items: center;
 }
 
-.c-relations-row__error {
+.c-relations-row__range > * {
+  width: 100%;
+  min-width: 0;
+}
+
+.c-relations-row__range-text {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-ed-shell .c-ed-content input.c-relations-row__input {
+  font-family: var(--font-mono);
+}
+
+/* A relation that still names a retired card component: the row grows a line with the reason and its fix. */
+.c-relations-row.is-retired {
+  height: auto;
+  padding-block: var(--space-3);
+}
+
+.c-relations-row__retired {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-3);
+  grid-column: 1 / -1;
+}
+
+.c-relations-row__retired p {
+  min-width: 0;
+  flex: 1 1 auto;
   margin: 0;
   color: var(--error);
   font-size: var(--text-xs);
-  line-height: 1.6;
 }
 
-.c-relations-row__remove {
-  grid-area: remove;
-  justify-self: end;
-}
-
-/* Common targets and manual addition. */
-.c-relations-shortcuts {
-  display: grid;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
-}
-
-.c-relations-shortcuts__label {
-  margin: 0;
-  color: var(--text-faint);
-  font-size: var(--text-xs);
-}
-
-.c-relations-shortcuts__items {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: start;
-  gap: var(--space-3);
-}
-
-.c-relations-shortcut {
-  display: grid;
-  min-width: 0;
-  max-width: 100%;
-  justify-items: start;
-  gap: var(--space-1);
-}
-
-.c-relations-shortcut__button[data-slot="button"] {
-  height: auto;
-  min-height: var(--ed-form-control-block-size, 2.25rem);
-  max-width: 100%;
-  flex-wrap: wrap;
-  align-content: center;
-  align-items: baseline;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  padding-block: var(--space-2);
-}
-
-/* Shortcuts wrap naturally instead of inheriting single-line editor-button height. */
-.c-ed-shell .c-ed-content .c-relations-shortcut__button[data-slot="button"] {
-  height: auto;
-}
-
-.c-relations-shortcut__status {
-  color: var(--text-faint);
-  font-size: var(--text-xs);
-}
-
-.c-relations-shortcut__description {
-  max-width: 28ch;
-  margin: 0;
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-  line-height: 1.6;
-}
-
-.c-relations-add__details {
-  display: grid;
-  gap: var(--space-2);
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-}
-
-/* Inline addition form. */
-.c-relations-list__head-actions {
+/* Checks aside. */
+.c-relations-check-status {
   display: flex;
   align-items: center;
   gap: var(--space-2);
 }
 
+.c-relations-check-status small {
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+}
 
-.c-relations-add {
+.c-relations-check-retry {
+  justify-self: start;
+}
+
+.c-relations-kv {
   display: grid;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  border-bottom: 0.0625rem solid var(--line);
-  background: var(--panel-soft);
+  grid-template-columns: 4rem minmax(0, 1fr);
+  gap: 0.375rem var(--space-3);
+  margin: 0;
+  font-size: var(--text-xs);
 }
 
-.c-relations-add__search-control {
+.c-relations-kv dt {
+  color: var(--text-faint);
+}
+
+.c-relations-kv dd {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-relations-order {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.c-relations-order__item {
   position: relative;
+  display: grid;
+  height: 2.25rem;
+  grid-template-columns: 1.5rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
 }
 
-.c-relations-add__results {
+.c-relations-order__item + .c-relations-order__item::before {
   position: absolute;
-  z-index: 20;
-  inset-block-start: calc(100% + var(--space-1));
-  inset-inline: 0;
-  display: grid;
-  max-height: min(24rem, 50dvh);
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--popover);
-  box-shadow: var(--shadow-md);
-  scrollbar-width: thin;
+  top: -0.5rem;
+  left: 0.6875rem;
+  height: 1rem;
+  border-inline-start: 0.0625rem solid var(--line-strong);
+  content: "";
 }
 
-.c-relations-add__results > button {
-  display: grid;
+.c-relations-order__item b {
   min-width: 0;
-  gap: 0.125rem;
-  padding: var(--space-2) var(--space-3);
-  border: 0;
-  color: var(--text);
-  background: none;
-  font-size: var(--text-sm);
-  text-align: start;
-  cursor: pointer;
-  transition: background 120ms ease;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.c-relations-add__results > button + button {
-  border-top: 0.0625rem solid var(--line);
-}
-
-.c-relations-add__results > button:hover {
-  background: var(--panel-raised);
-}
-
-.c-relations-add__results > button:focus-visible {
-  position: relative;
-  z-index: 1;
-  outline: 0.125rem solid var(--ring);
-  outline-offset: -0.125rem;
-  background: var(--panel-raised);
-}
-
-.c-relations-add__results > button[aria-selected="true"] {
-  background: var(--gold-softer);
-  box-shadow: inset 0 0 0 0.0625rem var(--line-gold);
-}
-
-.c-relations-add__results strong {
-  overflow-wrap: anywhere;
-  font-weight: 600;
-}
-
-.c-relations-add__results span {
+.c-relations-order__item small {
   color: var(--text-faint);
   font-size: var(--text-xs);
-  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
 }
 
-.c-relations-add__selection {
+.c-relations-order__n {
   display: grid;
-  gap: var(--space-3);
-  padding: var(--space-3);
-  border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--panel);
-}
-
-.c-relations-add__selection-head {
-  display: grid;
-  min-width: 0;
-  gap: 0.125rem;
-}
-
-.c-relations-add__selection-head > span {
+  width: 1.5rem;
+  height: 1.5rem;
+  place-items: center;
+  border: 0.0625rem solid var(--line-strong);
+  border-radius: var(--radius-full);
   color: var(--text-faint);
-  font-size: var(--text-xs);
-  overflow-wrap: anywhere;
+  font-size: 0.6875rem;
 }
 
-.c-relations-add__core-path {
-  display: grid;
-  gap: var(--space-2);
-  font-size: var(--text-xs);
-}
-
-.c-relations-add__core-path > strong {
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-}
-
-.c-relations-add__core-path > p {
-  margin: 0;
-  color: var(--text-faint);
-  line-height: 1.6;
-}
-
-.c-relations-add__all-versions {
-  margin: var(--space-1) 0 0;
-  font-size: var(--text-xs);
-}
-
-.c-relations-add__all-versions a {
+.c-relations-order__item.is-self .c-relations-order__n {
+  border-color: var(--line-gold);
   color: var(--gold-bright);
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
+  background: var(--gold-softer);
 }
 
-.c-relations-add__candidate {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-}
-
-.c-relations-add__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-2);
-}
-
-/* Version-range mode select stays at the left of the action row. */
-.c-relations-add__mode {
-  max-width: 100%;
-  margin-inline-end: auto;
-}
-
-/* Registry resolution preview. */
-.c-relations-preview {
-  min-width: 0;
-  /* Its head, rows and toolbars run to the panel's edges, so it leaves out the panel's inset. */
-  padding: 0;
-}
-
-.c-relations-preview__body {
+.c-relations-issues {
   display: grid;
   gap: var(--space-3);
-}
-
-.c-relations-preview__summary,
-.c-relations-preview__cores {
-  margin: 0;
-  color: var(--text-muted);
-  font-size: var(--text-sm);
-  line-height: 1.6;
-}
-
-.c-relations-preview__cores code {
-  overflow-wrap: anywhere;
-}
-
-.c-relations-attempts {
-  display: grid;
   margin: 0;
   padding: 0;
-  gap: var(--space-2);
   list-style: none;
 }
 
-.c-relations-attempt {
+.c-relations-issues ul {
   display: grid;
-  gap: var(--space-2);
-  padding: var(--space-3);
-  border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-md);
-  background: var(--panel-soft);
-}
-
-.c-relations-attempt[data-status="resolved"] {
-  border-color: color-mix(in srgb, var(--success) 35%, transparent);
-}
-
-.c-relations-attempt__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-
-.c-relations-attempt__head > strong {
-  font-size: var(--text-sm);
-  overflow-wrap: anywhere;
-}
-
-.c-relations-attempt__issues {
-  display: grid;
+  gap: var(--space-1);
   margin: 0;
-  padding: 0;
-  gap: var(--space-2);
-  list-style: none;
-}
-
-.c-relations-attempt__issues > li {
-  display: grid;
-  gap: 0.125rem;
-  font-size: var(--text-sm);
-}
-
-.c-relations-attempt__issues strong {
+  padding-inline-start: var(--space-4);
   color: var(--error);
   font-size: var(--text-xs);
 }
 
-.c-relations-attempt__issues span {
-  color: var(--text-muted);
-  line-height: 1.6;
-  overflow-wrap: anywhere;
-}
-
-.c-relations-attempt__issues code {
-  color: var(--text-faint);
-  font-size: var(--text-xs);
-  overflow-wrap: anywhere;
-}
-
-.c-relations-attempt__details {
-  display: grid;
-  gap: var(--space-3);
-  font-size: var(--text-sm);
-}
-
-.c-relations-attempt__details > div {
-  display: grid;
-  gap: var(--space-2);
-}
-
-.c-relations-attempt__details strong {
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-}
-
-.c-relations-attempt__details details {
-  display: grid;
-  gap: var(--space-2);
-}
-
-/* Dependency paths and graph. */
-.c-relations-path {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  gap: var(--space-1);
-  list-style: none;
-}
-
-.c-relations-path > li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-2);
-  font-size: var(--text-xs);
-}
-
-.c-relations-path code {
-  overflow-wrap: anywhere;
-}
-
-.c-relations-path__range {
-  color: var(--text-faint);
-}
-
-.c-relations-graph {
-  display: grid;
-  gap: var(--space-4);
-  padding: var(--space-3);
-  border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-md);
-}
-
-.c-relations-graph > div {
-  display: grid;
-  align-content: start;
-  gap: var(--space-2);
-}
-
-.c-relations-graph strong {
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-}
-
-.c-relations-graph ol,
-.c-relations-graph ul {
-  display: grid;
-  margin: 0;
-  padding: 0;
-  gap: var(--space-1);
-  list-style: none;
-}
-
-.c-relations-graph li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-2);
-  font-size: var(--text-xs);
-}
-
-.c-relations-graph li code {
-  overflow-wrap: anywhere;
-}
-
-.c-relations-graph li span {
-  color: var(--text-faint);
-}
-
-/* Inline errors. */
-.c-relations-error {
-  margin: 0;
-  color: var(--error);
-  font-size: var(--text-sm);
-}
-
-/* Below 40rem, primary controls use the shared mobile height while headings remain compact. */
+/* Phone: search on its own row; each declaration is name and remove, then the version type, then the range. */
 @media (max-width: 40rem) {
-  .c-relations-row__remove,
-  .c-relations-add__mode [data-slot="native-select"],
-  .c-relations-add__results > button {
-    min-height: var(--control-block-size-mobile);
-  }
-}
-
-/* Containers at least 30rem wide use one-line declaration rows. */
-@container (min-width: 30rem) {
-  .c-relations-row {
-    grid-template-areas: "target range remove";
-    grid-template-columns: minmax(0, 1fr) minmax(9rem, 14rem) auto;
+  .c-relations__page {
     gap: var(--space-3);
-    padding: var(--space-2) var(--space-4);
   }
-}
 
-/* Tablet and desktop at 40rem or wider. */
-@media (min-width: 40rem) {
-  .c-relations-graph {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .c-relations-card {
+    padding: var(--space-4);
+  }
+
+  .c-relations-add {
+    flex-wrap: wrap;
+  }
+
+  .c-relations-row {
+    height: auto;
+    grid-template-columns: minmax(0, 1fr) 2rem;
+    gap: var(--space-2);
+    padding-block: var(--space-3);
+  }
+
+  .c-relations-shortcuts__hint {
+    flex-basis: 100%;
+    margin-inline-start: 0;
+  }
+
+  .c-ed-content .c-relations > .c-section-head {
+    flex-wrap: wrap;
+    row-gap: var(--space-2);
+  }
+
+  .c-relations__feedback {
+    display: none;
+  }
+
+  .c-relations-add > .c-relations-search {
+    flex: 1 1 100%;
+  }
+
+  .c-relations-add > .c-segmented {
+    width: 100%;
+  }
+
+  .c-relations-add > .c-segmented .c-segmented__item {
+    flex: 1 1 0;
+  }
+
+  .c-relations-row__name {
+    grid-column: 1;
+    grid-row: 1;
+  }
+
+  .c-relations-row__del {
+    grid-column: 2;
+    grid-row: 1;
+  }
+
+  .c-relations-row > .c-segmented {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .c-relations-row__range {
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
+
+  .c-relations-kv {
+    grid-template-columns: 8rem minmax(0, 1fr);
   }
 }
