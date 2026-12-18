@@ -1,4 +1,4 @@
-import { DAOYUAN_CORE_ID, workshopTextBaseVersion } from '@daoyuan/domain/entry-patch';
+import { DAOYUAN_CORE_ID, workshopTextBaseVersion, type WorkshopEntryPatchTarget, type WorkshopTextPatch } from '@daoyuan/domain/entry-patch';
 import { assertRegistryPreviewClosureBudgetUsageV1 } from '@daoyuan/domain/registry/snapshot';
 import { workshopTavernReleaseCoordinateKeyV1 } from '@daoyuan/domain/tavern';
 import { pinnedRegistryLookupV1 } from '@daoyuan/previewer/domain/pinned-registry';
@@ -16,7 +16,7 @@ import {
 } from '@daoyuan/previewer/domain/release-document-closure';
 
 import { localPreviewReplacementOriginal } from '@daoyuan/previewer/domain/replacements';
-import type { WorkshopPreviewReplacementSession } from './runtime-replacements';
+import type { bindInstalledReplacements, WorkshopPreviewReplacementSession } from './runtime-replacements';
 import type { WorkshopPreviewWorkerRequest } from './protocol';
 import { workshopPreviewEvidenceSelections } from './runtime-actual-state';
 import { CardAnalysisError, PackageSelectionError } from './runtime-errors';
@@ -42,6 +42,7 @@ type PendingReleaseDocumentHydrationBase = Readonly<{
   // A second batch can prove historical originals, never more providers.
   history?: {
     selected: HydratedReleaseDocumentClosureV1;
+    bound: ReturnType<typeof bindInstalledReplacements>;
     core: WorkshopPreviewReplacementSession['core'];
     bodyHashes: Map<string, string>;
   };
@@ -108,46 +109,42 @@ function verifiedReleaseKeys(
 export function workshopPreviewTextBaseRequests(
   closure: HydratedReleaseDocumentClosureV1,
   core: WorkshopPreviewReplacementSession['core'],
-  registry: WorkshopPreviewRegistryState,
-  installed?: ReadonlyMap<string, string>,
+  installed: ReturnType<typeof bindInstalledReplacements> | 'proposal',
 ) {
-  const owners = new Map(closure.releases
-    .filter(item => !installed || installed.get(item.packageId) === item.version)
-    .map(item => [item.packageId, item]));
+  const owners = installed === 'proposal'
+    ? new Map(closure.releases.map(item => [item.packageId, item]))
+    : installed?.owners;
   const bodyHashes = new Map<string, string>();
   const cards = new Map<string, Set<string>>();
   const releases = new Map<string, ReleaseSelection>();
-  const lookup = pinnedRegistryLookupV1(registry.index.current);
-  let bytes = closure.usage.releaseDocumentBytes;
-  for (const { document } of owners.values()) {
-    for (const { target, textPatch } of previewReleaseEntries(document).replacements) {
-      if (!textPatch) continue;
-      const { packageId, entryId } = target;
-      const builtin = packageId === DAOYUAN_CORE_ID;
-      const version = workshopTextBaseVersion(
-        localPreviewReplacementOriginal({ core, owners, target }),
-        builtin ? core?.version : owners.get(packageId)?.version, textPatch, bodyHashes,
-      );
-      if (!version) continue;
-      if (builtin) {
-        if (core?.history.get(version)?.has(entryId)) continue;
-        const ids = cards.get(version) ?? new Set<string>();
-        ids.add(entryId);
-        cards.set(version, ids);
-      } else {
-        const key = workshopTavernReleaseCoordinateKeyV1(packageId, version);
-        if (releases.has(key) || hydratedReleaseLookup(closure).has(key)) continue;
-        const pkg = lookup.registryPackage(packageId);
-        const release = pkg && lookup.release(pkg, version);
-        if (!release || !('releaseDocument' in release)) continue;
-        releases.set(key, { packageId, version });
-        bytes += release.releaseDocument.byteLength;
-      }
+  function collect(target: WorkshopEntryPatchTarget, textPatch?: WorkshopTextPatch) {
+    if (!textPatch || !owners) return;
+    const { packageId, entryId } = target;
+    const builtin = packageId === DAOYUAN_CORE_ID;
+    const version = workshopTextBaseVersion(
+      localPreviewReplacementOriginal({ core, owners, target }),
+      builtin ? core?.version : owners.get(packageId)?.version, textPatch, bodyHashes,
+    );
+    if (!version) return;
+    if (builtin) {
+      const ids = cards.get(version) ?? new Set<string>();
+      ids.add(entryId);
+      cards.set(version, ids);
+    } else {
+      const key = workshopTavernReleaseCoordinateKeyV1(packageId, version);
+      if (releases.has(key) || hydratedReleaseLookup(closure).has(key)) return;
+      releases.set(key, { packageId, version });
     }
   }
-  if (releases.size) assertRegistryPreviewClosureBudgetUsageV1({
-    ...closure.usage, releases: closure.usage.releases + releases.size, releaseDocumentBytes: bytes,
-  });
+  if (installed === 'proposal') {
+    for (const { document } of closure.releases) {
+      for (const entry of previewReleaseEntries(document).replacements) collect(entry.target, entry.textPatch);
+    }
+  } else if (installed) {
+    for (const { target, declarations } of installed.groups) {
+      for (const { textPatch } of declarations) collect(target, textPatch);
+    }
+  }
   return { cards, releases: [...releases.values()], bodyHashes };
 }
 
@@ -198,21 +195,33 @@ export class WorkshopPreviewReleaseDocuments<Proposal> {
       selections: readonly ReleaseSelection[];
       lane: PendingReleaseDocumentHydration<Proposal>['lane'];
       proposal: Proposal | null;
+      history?: PendingReleaseDocumentHydrationBase['history'];
     }>,
   ): Readonly<{
     hydration: PendingReleaseDocumentHydration<Proposal>;
     fetchPlan: WorkshopPreviewReleaseDocumentFetchPlan;
   }> {
-    const { registry, selections } = input;
+    const { registry, history } = input;
+    const selections: ReleaseSelection[] = [];
+    let bytes = 0;
     const verified = verifiedReleaseKeys(this.#verified, registry);
     const resources: PendingReleaseDocumentResource[] = [];
     const lookup = pinnedRegistryLookupV1(registry.index.current);
-    for (const selection of selections) {
-      if (verified.has(workshopTavernReleaseCoordinateKeyV1(selection.packageId, selection.version))) continue;
+    for (const selection of input.selections) {
+      const known = verified.get(workshopTavernReleaseCoordinateKeyV1(selection.packageId, selection.version));
+      if (known) {
+        selections.push(selection);
+        bytes += known.canonicalByteLength;
+        continue;
+      }
       const pkg = lookup.registryPackage(selection.packageId);
       const release = pkg && lookup.release(pkg, selection.version);
+      // Missing history is diagnosed on its declaration, not as an invalid selection.
+      if (history && (!release || !('releaseDocument' in release))) continue;
       if (!release) throw new PackageSelectionError();
+      selections.push(selection);
       if (!('releaseDocument' in release)) continue;
+      bytes += release.releaseDocument.byteLength;
       resources.push(Object.freeze({
         packageId: selection.packageId,
         version: selection.version,
@@ -223,7 +232,14 @@ export class WorkshopPreviewReleaseDocuments<Proposal> {
         byteLength: release.releaseDocument.byteLength,
       }));
     }
+    if (history) {
+      const { usage } = history.selected;
+      assertRegistryPreviewClosureBudgetUsageV1({
+        ...usage, releases: usage.releases + selections.length, releaseDocumentBytes: usage.releaseDocumentBytes + bytes,
+      });
+    }
     const hydration = {
+      ...(history && { history }),
       requestId: input.requestId,
       sessionEpoch: input.sessionEpoch,
       registry,

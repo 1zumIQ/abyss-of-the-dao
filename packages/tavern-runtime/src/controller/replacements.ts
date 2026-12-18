@@ -1,7 +1,7 @@
 import type { ImageV2 } from '@daoyuan/content/images';
 import type { CardBuiltinEntry, PublishedCardManifest } from '@daoyuan/domain/card-manifest';
 import type { WorkshopDymodVerifiedTransport } from '@daoyuan/rules/transport/verifier';
-import { mergePublishedReplacements } from '@daoyuan/rules/entry/effective';
+import { createPublishedReplacementMerger } from '@daoyuan/rules/entry/effective';
 import { isWorkshopEntityEntryKind, workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import {
   DAOYUAN_CORE_ID,
@@ -11,7 +11,6 @@ import {
   workshopTextBaseVersion,
   workshopEntryPatchTargetKey as targetKey,
   type WorkshopEntryMergeResult,
-  type WorkshopEntryPatchDeclaration,
   type WorkshopEntryPatchJson,
 } from '@daoyuan/domain/entry-patch';
 import {
@@ -177,15 +176,6 @@ function declarationPatches(side: Side, record: Pick<PlanReplacement, 'target' |
       : 'A declared patch is not signed for this target',
     record.target, { contributors: [result.ref] },
   );
-}
-
-function merge(
-  kind: TavernRuntimeKind, owner: Original, declarations: readonly WorkshopEntryPatchDeclaration[],
-  history: Parameters<typeof mergePublishedReplacements>[3],
-) {
-  return declarations.length === 0
-    ? { status: 'merged' as const, content: owner.original }
-    : mergePublishedReplacements(kind, owner.original, declarations, history);
 }
 
 function failMerge(
@@ -389,7 +379,8 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
         return entry?.kind === kind ? entry.content : undefined;
       },
     };
-    const merged = merge(kind, owner, patches, history);
+    const merge = createPublishedReplacementMerger(kind, owner.original, history);
+    const merged = merge(patches);
     if (merged.status !== 'merged') return failMerge(target, merged);
     const contentSha256 = yield* Effect.promise(() => workshopReplacementContentSha256({
       target,
@@ -405,14 +396,15 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
       );
     }
 
-    const sourceMerged = sourceOwner === undefined || sourcePatches === undefined
-      ? undefined
-      // Identical object references prove both sides used the same verified material, in order.
-      : sourceOwner.original === owner.original && sourcePatches.length === patches.length
-        && sourcePatches.every((item, index) => item.patch === patches[index]!.patch && item.textPatch === patches[index]!.textPatch)
-        ? merged
-        : merge(kind, sourceOwner, sourcePatches, history);
-    const sourceContent = sourceMerged?.status === 'merged' ? sourceMerged.content : undefined;
+    let sourceContent: WorkshopEntryPatchJson | undefined;
+    if (sourceOwner && sourcePatches) {
+      const sameOwner = sourceOwner.original === owner.original;
+      const unchanged = sameOwner && sourcePatches.length === patches.length
+        && sourcePatches.every((item, i) => item.patch === patches[i]!.patch && item.textPatch === patches[i]!.textPatch);
+      const mergeSource = sameOwner ? merge : createPublishedReplacementMerger(kind, sourceOwner.original, history);
+      const sourceMerged = unchanged ? merged : mergeSource(sourcePatches);
+      if (sourceMerged.status === 'merged') sourceContent = sourceMerged.content;
+    }
 
     const resolved = { ...replacement, ownerVersion, content: merged.content };
     replacements.push(resolved);

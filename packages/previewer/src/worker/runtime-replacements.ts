@@ -100,23 +100,15 @@ export function workshopPreviewLedgerReplacements(
  * from, which differs from the current card's after the card was replaced.
  * Null while a recorded release's signed document is not yet verified.
  */
-export function workshopPreviewInstalledReplacements(input: Readonly<{
-  snapshot: LocalSnapshotV1 | null;
-  core: LocalPreviewCoreReplacementSource | null;
-  closure: HydratedReleaseDocumentClosureV1 | null;
-  bodyHashes?: Map<string, string> | undefined;
-}>): LocalPreviewReplacementAnalysis | null {
-  const installation = input.snapshot?.tavern?.installation;
-  if (installation === null || installation === undefined || installation.replacements.length === 0) {
-    return EMPTY_LOCAL_PREVIEW_REPLACEMENT_ANALYSIS_V1;
-  }
-  const releases = workshopPreviewReplacementReleases(
-    input.closure,
-    installation.packages,
-  );
-  if (releases === null) return null;
+export function bindInstalledReplacements(
+  snapshot: LocalSnapshotV1 | null, closure: HydratedReleaseDocumentClosureV1 | null,
+) {
+  const installation = snapshot?.tavern?.installation;
+  if (!installation?.replacements.length) return;
+  const releases = workshopPreviewReplacementReleases(closure, installation.packages);
+  if (!releases) return null;
   const owners = new Map(releases.map(release => [release.packageId, release]));
-  const targets = [];
+  const groups = [];
   for (const record of installation.replacements) {
     const bound = bindWorkshopEntryPatches(record, ({ packageId, version }) => {
       const provider = owners.get(packageId);
@@ -125,11 +117,30 @@ export function workshopPreviewInstalledReplacements(input: Readonly<{
     });
     if (!bound.patches) return null;
     const { target, kind, ownerVersion } = record;
+    groups.push({ target, kind, ownerVersion, declarations: bound.patches });
+  }
+  return { owners, groups };
+}
+
+export function workshopPreviewInstalledReplacements(input: Readonly<{
+  snapshot: LocalSnapshotV1 | null;
+  core: LocalPreviewCoreReplacementSource | null;
+  closure: HydratedReleaseDocumentClosureV1 | null;
+  bodyHashes?: Map<string, string> | undefined;
+  bound?: ReturnType<typeof bindInstalledReplacements>;
+}>): LocalPreviewReplacementAnalysis | null {
+  const bound = input.bound === undefined ? bindInstalledReplacements(input.snapshot, input.closure) : input.bound;
+  if (bound === undefined) return EMPTY_LOCAL_PREVIEW_REPLACEMENT_ANALYSIS_V1;
+  if (!bound) return null;
+  const { owners, groups } = bound;
+  const targets = [];
+  for (const group of groups) {
+    const { target, kind } = group;
     const ownerKind = target.packageId === DAOYUAN_CORE_ID
       ? input.core?.definitions.get(target.entryId)?.kind
       : owners.get(target.packageId)?.document.entries[target.entryId]?.type;
     if (ownerKind !== kind) return null;
-    targets.push(mergeLocalPreviewTarget({ target, kind, ownerVersion, declarations: bound.patches }, input.core, owners, input.closure, input.bodyHashes));
+    targets.push(mergeLocalPreviewTarget(group, input.core, owners, input.closure, input.bodyHashes));
   }
   return deepFreezeLocalPreviewValue({ targets, issues: [] });
 }

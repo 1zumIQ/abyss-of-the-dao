@@ -29,29 +29,29 @@ type RegistryPreviewClosureBudgetUsageV1 = Readonly<{
   entries: number;
 }>;
 
+export function registryDocumentBudgetViolation(releases: number, releaseDocumentBytes: number) {
+  if (releases > REGISTRY_PREVIEW_MAX_RELEASES) {
+    return { budget: 'releases', actual: releases, limit: REGISTRY_PREVIEW_MAX_RELEASES } as const;
+  }
+  if (releaseDocumentBytes > REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES) {
+    return { budget: 'releaseDocumentBytes', actual: releaseDocumentBytes, limit: REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES } as const;
+  }
+}
+
 /** Applies the complete client closure profile to already measured usage. */
 export function assertRegistryPreviewClosureBudgetUsageV1(
   usage: RegistryPreviewClosureBudgetUsageV1,
 ): RegistryPreviewClosureBudgetUsageV1 {
-  assertClientProfileBudget('previewReleases', usage.releases, REGISTRY_PREVIEW_MAX_RELEASES);
-  assertClientProfileBudget(
-    'previewReleaseDocumentBytes',
-    usage.releaseDocumentBytes,
-    REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
+  const { releases, releaseDocumentBytes, entries } = usage;
+  for (const value of [releases, releaseDocumentBytes, entries]) {
+    if (!Number.isSafeInteger(value) || value < 0) throw new TypeError('Registry usage must be a non-negative safe integer');
+  }
+  const violation = registryDocumentBudgetViolation(releases, releaseDocumentBytes);
+  if (violation) throw new RegistryClientProfileLimitExceededError(
+    violation.budget === 'releases' ? 'previewReleases' : 'previewReleaseDocumentBytes', violation.actual, violation.limit,
   );
-  assertClientProfileBudget('previewEntries', usage.entries, REGISTRY_PREVIEW_MAX_ENTRIES);
+  if (entries > REGISTRY_PREVIEW_MAX_ENTRIES) {
+    throw new RegistryClientProfileLimitExceededError('previewEntries', entries, REGISTRY_PREVIEW_MAX_ENTRIES);
+  }
   return Object.freeze({ ...usage });
-}
-
-function assertClientProfileBudget(
-  budget: RegistryClientProfileBudgetName,
-  actual: number,
-  limit: number,
-): void {
-  if (!Number.isSafeInteger(actual) || actual < 0) {
-    throw new TypeError(`Registry ${budget} usage must be a non-negative safe integer`);
-  }
-  if (actual > limit) {
-    throw new RegistryClientProfileLimitExceededError(budget, actual, limit);
-  }
 }

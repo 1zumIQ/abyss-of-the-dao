@@ -240,6 +240,7 @@ export function createWorkshopPreviewPendingProposalCommit(
   mutation: PendingProposalCommit['mutation'],
   session: Readonly<{
     evidenceClosure: HydratedReleaseDocumentClosureV1 | null;
+    core: WorkshopPreviewProposalUndo['previousCore'];
     packageContent: ReadonlyMap<string, LocalPreviewPackageContentStateV1>;
     packageIntents: WorkshopPreviewPackageIntentCoordinator;
   }>,
@@ -255,6 +256,7 @@ export function createWorkshopPreviewPendingProposalCommit(
     undo: Object.freeze({
       kind: 'proposal' as const,
       previousEvidenceClosure: session.evidenceClosure,
+      previousCore: session.core,
       previousPackageContent: Object.freeze([...session.packageContent]),
       intents,
     }),

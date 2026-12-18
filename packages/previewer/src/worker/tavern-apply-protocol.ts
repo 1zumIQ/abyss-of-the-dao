@@ -15,7 +15,7 @@ import {
 } from '@daoyuan/previewer/domain/tavern-apply-rejection';
 import {
   REGISTRY_PREVIEW_MAX_RELEASES,
-  REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
+  registryDocumentBudgetViolation,
 } from '@daoyuan/domain/registry/snapshot';
 
 import { workshopWorkerExceptionSchema } from './worker-exception';
@@ -108,9 +108,9 @@ export const workshopTavernApplyWorkerErrorResponseSchema = z.strictObject({
 
 const workshopTavernApplyWorkerResponseSchema = z.union([
   workshopTavernApplyPlanWorkerResponseSchema.refine(({ releaseDocuments, historicalDocuments = [] }) => {
-    const documents = [...releaseDocuments, ...historicalDocuments];
-    return documents.length <= REGISTRY_PREVIEW_MAX_RELEASES
-      && documents.reduce((total, item) => total + item.bytes.byteLength, 0) <= REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES;
+    const bytes = releaseDocuments.reduce((total, item) => total + item.bytes.byteLength, 0)
+      + historicalDocuments.reduce((total, item) => total + item.bytes.byteLength, 0);
+    return !registryDocumentBudgetViolation(releaseDocuments.length + historicalDocuments.length, bytes);
   }, 'Tavern apply ReleaseDocuments exceed the client profile'),
   workshopTavernApplyWorkerErrorResponseSchema,
 ]);

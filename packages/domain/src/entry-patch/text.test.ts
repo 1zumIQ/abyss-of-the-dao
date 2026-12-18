@@ -159,6 +159,33 @@ describe('three-way text patches', () => {
     });
   }
 
+  it('deduplicates an upstream insertion aligned to the opposite side of a repeated line', () => {
+    const current = 'A\nB\nB\nC\n';
+    expect(installHunks('A\nB\nC\n', current, '@@ -1,0 +2 @@\n+B\n'))
+      .toMatchObject({ status: 'merged', content: entity(current), changes: [] });
+  });
+
+  it.each(['\n', '\r\n'])('preserves a single separator when the owner changes the final %j', lf => {
+    expect(installHunks('A' + lf, 'A', '@@ -1,0 +2 @@\n+B\n'))
+      .toMatchObject({ status: 'merged', content: entity('A' + lf + 'B\n') });
+    const diff = '@@ -1 +1,2 @@\n-A\n\\ No newline at end of file\n+A' + lf + '+B\n';
+    expect(installHunks('A', 'A' + lf, diff))
+      .toMatchObject({ status: 'merged', content: entity('A' + lf + 'B\n') });
+  });
+
+  it('maps edits past a large pure insertion or deletion without a general alignment', () => {
+    const large = 'A\n' + 'X\n'.repeat(4097) + 'B\n';
+    expect(installHunks('A\nB\n', large, '@@ -2 +2 @@\n-B\n+b\n'))
+      .toMatchObject({ status: 'merged', content: entity(large.replace('B', 'b')) });
+    expect(installHunks(large, 'A\nB\n', '@@ -4099 +4099 @@\n-B\n+b\n'))
+      .toMatchObject({ status: 'merged', content: entity('A\nb\n') });
+  });
+
+  it('distinguishes the alignment budget from a conflicting line', () => {
+    expect(installHunks('A\nB\n', 'X\n'.repeat(4097), '@@ -1 +1 @@\n-A\n+a\n'))
+      .toMatchObject({ status: 'invalid-patch', failures: [{ failure: { reason: 'text-alignment-limit' } }] });
+  });
+
   it('rejects a historical body whose untouched lines disagree with the signed hash', () => {
     expect(mergeWorkshopEntryPatches({
       ...target, original: entity('New preface\n' + body),

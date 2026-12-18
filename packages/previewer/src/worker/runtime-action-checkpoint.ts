@@ -30,6 +30,7 @@ import {
 
 export type WorkshopPreviewProposalUndo = Readonly<{
   kind: 'proposal';
+  previousCore: WorkshopPreviewReplacementSession['core'];
   previousEvidenceClosure: HydratedReleaseDocumentClosureV1 | null;
   previousPackageContent: readonly (
     readonly [string, LocalPreviewPackageContentStateV1]

@@ -70,9 +70,10 @@ Submission and Review check the exact authoring version and body hash.
 Preview and Tavern apply identical bodies directly across versions. On
 a changed body, they read the [historical original](../compose/spec/workshop-preinstalled-dlcs-and-text-patches.md#cross-version-three-way-merge)
 and verify the signed SHA-256. The hunk reader always matches exact signed
-coordinates. Only the owner side uses `diffLines`. An edit distance above
-4,096 line additions and deletions blocks automatic alignment to bound
-quadratic work deterministically. The evaluator projects surviving spans
+coordinates. A single block of inserted or deleted lines maps directly.
+For other changes, only the owner side uses `diffLines`. A distance above
+4,096 line additions and deletions stops that search to bound quadratic work.
+Preview distinguishes this limit from a conflicting edit. The evaluator projects surviving spans
 to the selected body before provider merging. A whole-body JSON edit still
 requires agreement on the whole result. Preview identifies rebased targets
 and loads their combined body on demand as inert text.

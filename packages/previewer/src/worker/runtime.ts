@@ -117,6 +117,7 @@ import {
   type WorkshopPreviewReleaseDocumentFetchPlan,
 } from './runtime-release-documents';
 import {
+  bindInstalledReplacements,
   refreshWorkshopPreviewReplacementView,
   EMPTY_WORKSHOP_PREVIEW_REPLACEMENT_SESSION,
   type WorkshopPreviewReplacementSession,
@@ -730,6 +731,7 @@ export class WorkshopPreviewWorkerRuntime {
       mutation,
       {
         evidenceClosure: this.#evidenceClosure,
+        core: this.#replacements.core,
         packageContent: this.#packageContent,
         packageIntents: this.#packageIntentCoordinator,
       },
@@ -854,6 +856,7 @@ export class WorkshopPreviewWorkerRuntime {
       return;
     }
     this.#evidenceClosure = undo.previousEvidenceClosure;
+    this.#replacements = { ...this.#replacements, core: undo.previousCore };
     this.#packageContent.clear();
     for (const [key, content] of undo.previousPackageContent) {
       this.#packageContent.set(key, content);
@@ -887,6 +890,7 @@ export class WorkshopPreviewWorkerRuntime {
     actionEpoch: number,
     lane: PendingHydration['lane'],
     proposal: PendingProposalCommit | null = null,
+    history?: PendingHydration['history'],
   ): ReturnType<WorkshopPreviewReleaseDocuments<PendingProposalCommit>['prepare']> {
     const registry = this.#requireRegistry();
     const prepared = this.#releaseDocuments.prepare({
@@ -896,6 +900,7 @@ export class WorkshopPreviewWorkerRuntime {
       selections,
       lane,
       proposal,
+      history,
     });
     this.#assertCommitFence(request, actionEpoch, registry);
     this.#pendingHydration = prepared.hydration;
@@ -911,36 +916,42 @@ export class WorkshopPreviewWorkerRuntime {
     const { registry, sessionEpoch, lane } = pending;
     let history = pending.history;
     if (!history) {
-      let core = await this.#resolveCore(this.#binding, this.#snapshot, closure);
+      const bound = lane === 'actual' ? bindInstalledReplacements(this.#snapshot, closure) : undefined;
+      let core = await this.#resolveCore(this.#binding, this.#snapshot, lane === 'actual' ? null : closure);
       this.#assertCommitFence(request, sessionEpoch, registry);
       const { cards, releases, bodyHashes } = workshopPreviewTextBaseRequests(
-        closure, core, registry, lane === 'actual' ? this.#actualReleases : undefined,
+        closure, core, lane === 'actual' ? bound : 'proposal',
       );
-      if (cards.size && core && this.#readCoreOriginals) {
-        const originals = new Map(core.history);
+      if (core && this.#readCoreOriginals && (cards.size || core.history.size)) {
+        const originals = new Map<string, ReadonlyMap<string, WorkshopEntryPatchJson>>();
         for (const [coreVersion, ids] of cards) {
+          const retained = new Map<string, WorkshopEntryPatchJson>();
+          const known = core.history.get(coreVersion);
+          for (const id of ids) {
+            const entry = known?.get(id);
+            if (entry !== undefined) retained.set(id, entry);
+          }
+          originals.set(coreVersion, retained);
+          if (retained.size === ids.size) continue;
           const card = registry.cardManifestCatalog.getManifest(coreVersion);
           if (!card) continue;
-          const entries = card.manifest.entries.filter(entry => ids.has(entry.entryId)
+          const entries = card.manifest.entries.filter(entry => ids.has(entry.entryId) && !retained.has(entry.entryId)
             && core?.definitions.get(entry.entryId)?.kind === entry.kind);
           const read = await this.#readCoreOriginals({
             coreVersion, entries, cardManifestHash: await card.loadCardManifestHash(),
           });
           this.#assertCommitFence(request, sessionEpoch, registry);
-          originals.set(coreVersion, new Map([...originals.get(coreVersion) ?? [], ...read]));
+          for (const [id, entry] of read) retained.set(id, entry);
         }
         core = { ...core, history: originals };
       }
-      history = { core, bodyHashes, selected: closure };
+      history = { core, bodyHashes, selected: closure, bound };
       if (releases.length) {
         const { hydration, fetchPlan } = this.#prepareReleaseDocumentSelections(
-          request, releases, sessionEpoch, lane, pending.lane === 'proposal' ? pending.proposal : null,
+          request, releases, sessionEpoch, lane, pending.lane === 'proposal' ? pending.proposal : null, history,
         );
-        pending = { ...hydration, history };
-        if (fetchPlan.resources.length) {
-          this.#pendingHydration = pending;
-          return fetchPlan;
-        }
+        if (fetchPlan.resources.length) return fetchPlan;
+        pending = hydration;
         this.#pendingHydration = null;
         closure = await hydratePendingReleaseDocuments(pending, []);
       }
@@ -955,7 +966,7 @@ export class WorkshopPreviewWorkerRuntime {
     this.#replacements = { ...this.#replacements, core: history.core };
     if (pending.lane === 'actual') {
       this.#evidenceClosure = closure;
-      this.#rebuildActualStateAndContent(history.bodyHashes);
+      this.#rebuildActualStateAndContent(history);
     } else if (pending.proposal) {
       if (diagnosticContext) diagnosticContext.stage = 'automatic-check';
       return this.#commitProposalAction(pending.proposal, closure, history.bodyHashes);
@@ -1009,7 +1020,7 @@ export class WorkshopPreviewWorkerRuntime {
       current ? new Map([...current.verified, ...originals]) : originals, current?.history);
   }
 
-  #rebuildActualStateAndContent(bodyHashes?: Map<string, string>): void {
+  #rebuildActualStateAndContent(history?: PendingHydration['history']): void {
     const binding = this.#binding;
     const rebuilt = rebuildWorkshopPreviewActualState({
       snapshot: this.#snapshot,
@@ -1018,7 +1029,8 @@ export class WorkshopPreviewWorkerRuntime {
       evidenceClosure: this.#evidenceClosure,
       proposalState: this.#proposalState,
       core: this.#replacements.core,
-      bodyHashes,
+      bodyHashes: history?.bodyHashes,
+      bound: history?.bound,
     }, {
       packageContent: this.#packageContent,
       undo: this.#undo,

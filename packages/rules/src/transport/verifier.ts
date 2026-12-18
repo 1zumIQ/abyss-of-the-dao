@@ -8,11 +8,10 @@ import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import { assertStrictJson, sameParsedJson } from '@daoyuan/schema/canonical-json';
 
 import { DAOYUAN_CORE_ID } from '@daoyuan/domain/entry-patch';
-import { REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
+import { registryDocumentBudgetViolation } from '@daoyuan/domain/registry/snapshot-budgets';
 import { CryptoOperationError } from '@daoyuan/crypto/errors';
 
 import {
-  WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   workshopTavernApplyPlanSchemaV3,
   workshopTavernArtifactTransferSchemaV1,
   workshopTavernArtifactTransfersSchemaV1,
@@ -285,8 +284,9 @@ export function createWorkshopDymodTransportVerifier(
       yield* requireRules(transferSelectionRuleset, { memberships, artifacts });
       const documentBytes = artifacts.reduce((n, item) => n + item.releaseDocumentBytes.byteLength, 0)
         + historicalDocuments.reduce((n, item) => n + item.bytes.byteLength, 0);
-      if (artifacts.length + historicalDocuments.length > WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages
-        || documentBytes > REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES) throw workshopDymodVerificationFailure();
+      if (registryDocumentBudgetViolation(artifacts.length + historicalDocuments.length, documentBytes)) {
+        throw workshopDymodVerificationFailure();
+      }
       const materials: WorkshopDymodVerifiedReleaseMaterial[] = [];
       for (const artifact of artifacts) {
         const key = releaseKey(artifact.release);

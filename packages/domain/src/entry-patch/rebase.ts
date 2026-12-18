@@ -22,7 +22,8 @@ export type TextHistory = {
 function repeatedSuffix(context: string, change: string): number {
   let end = context.length;
   let next = change.length;
-  while (end && change.endsWith('\n')) {
+  if (!change.endsWith('\n')) return 0;
+  while (end) {
     const a = end < 2 ? 0 : context.lastIndexOf('\n', end - 2) + 1;
     const b = next < 2 ? 0 : change.lastIndexOf('\n', next - 2) + 1;
     if (context.slice(a, end) !== change.slice(b, next)) break;
@@ -32,8 +33,32 @@ function repeatedSuffix(context: string, change: string): number {
   return context.length - end;
 }
 
+/** A single contiguous block needs no edit graph, even for thousands of lines. */
+function singleBlock(base: string, current: string): OwnerEdit | undefined {
+  if (base.length === current.length) return;
+  const adding = base.length < current.length;
+  const short = adding ? base : current;
+  const long = adding ? current : base;
+  let start = 0;
+  let line = 1;
+  for (let i = 0; i < short.length && short[i] === long[i]; i++) {
+    if (short[i] === '\n') {
+      start = i + 1;
+      line++;
+    }
+  }
+  const end = start + long.length - short.length;
+  if ((end !== long.length && long[end - 1] !== '\n') || !long.endsWith(short.slice(start))) return;
+  const block = long.slice(start, end);
+  const repeated = repeatedSuffix(short.slice(0, start), block);
+  return { start, end: adding ? start : end, line, insert: adding ? block : '',
+    ...(repeated && { ambiguousStart: start - repeated }) };
+}
+
 /** Only the owner side needs a diff. The signed hunks already locate the author's edits. */
 function upstreamTextEdits(base: string, current: string): OwnerEdit[] | null {
+  const single = singleBlock(base, current);
+  if (single) return [single];
   const edits: OwnerEdit[] = [];
   const parts = diffLines(base, current, { maxEditLength: MAX_OWNER_EDIT_DISTANCE });
   if (!parts) return null;
@@ -70,7 +95,7 @@ function upstreamTextEdits(base: string, current: string): OwnerEdit[] | null {
  */
 export function rebaseTextEdits(
   base: string, current: string, authored: readonly TextEdit[], history: TextHistory,
-): TextEdit[] | { line?: number } {
+): TextEdit[] | { line: number } | null {
   let upstream = history.upstream.get(base);
   if (upstream === undefined) {
     upstream = upstreamTextEdits(base, current);
@@ -78,7 +103,7 @@ export function rebaseTextEdits(
   }
   // Different hunk boundaries can describe the same result. Only materialize
   // the authored body when the spans alone cannot establish agreement.
-  const conflict = (line?: number) => applyTextEdits(base, authored) === current ? [] : line ? { line } : {};
+  const conflict = (line?: number) => applyTextEdits(base, authored) === current ? [] : line ? { line } : null;
   if (!upstream) return conflict();
   const edits: TextEdit[] = [];
   let index = 0;
@@ -92,7 +117,8 @@ export function rebaseTextEdits(
       const other = upstream[index]!;
       const relation = textEditRelation(other, edit, base.length);
       if (relation === 'equal') continue author;
-      if (other.ambiguousStart !== undefined && edit.start < other.end && edit.end > other.ambiguousStart) {
+      if (other.ambiguousStart !== undefined && edit.start < other.end && (edit.end > other.ambiguousStart
+        || (edit.start === edit.end && edit.start === other.ambiguousStart && other.start === other.end))) {
         return conflict(edit.line);
       }
       if (relation === 'after') break;
@@ -120,7 +146,15 @@ export function rebaseTextEdits(
       cursor = lf < 0 ? current.length : lf + 1;
       line++;
     }
-    appendTextEdit(edits, { start, end, line, insert: edit.insert });
+    let { insert } = edit;
+    // A signed EOF append includes the separator only for an unterminated
+    // last line. Account for a separator now supplied or removed by the owner.
+    if (edit.start === base.length && base && current) {
+      const terminator = /\r?\n$/u.exec(base)?.[0];
+      if (terminator && !current.endsWith('\n')) insert = terminator + insert;
+      if (!terminator && current.endsWith('\n')) insert = insert.replace(/^\r?\n/u, '');
+    }
+    appendTextEdit(edits, { start, end, line, insert });
   }
   return edits;
 }

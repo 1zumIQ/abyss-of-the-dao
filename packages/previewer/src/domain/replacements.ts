@@ -1,6 +1,6 @@
 import { characterPoolSlotIssues } from '@daoyuan/domain/tavern/replacement-content';
 import type { CardBuiltinEntry } from '@daoyuan/domain/card-manifest';
-import { mergePublishedReplacements } from '@daoyuan/rules/entry/effective';
+import { createPublishedReplacementMerger } from '@daoyuan/rules/entry/effective';
 import {
   isWorkshopReplacementEntry,
   replacementDefaultEnabled,
@@ -204,7 +204,7 @@ export function mergeLocalPreviewTarget(
   if (original === null) return { ...base, declarations: declarations(), status: 'original-unavailable', expected: null };
   const { packageId, entryId } = group.target;
   const rebasedFrom = new Set<string>();
-  const result = mergePublishedReplacements(kind, original, group.declarations, {
+  const result = createPublishedReplacementMerger(kind, original, {
     bodyHashes,
     historicalOriginal(version) {
       rebasedFrom.add(version);
@@ -212,7 +212,7 @@ export function mergeLocalPreviewTarget(
       const release = hydratedReleaseLookup(closure ?? null).get(releaseKey(packageId, version));
       return addedContent(release?.document.entries[entryId], kind) ?? undefined;
     },
-  });
+  })(group.declarations);
   switch (result.status) {
     case 'merged': {
       const before = replacementDefaultEnabled(kind, original);

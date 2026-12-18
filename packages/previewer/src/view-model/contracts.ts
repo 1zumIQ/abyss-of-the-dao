@@ -474,8 +474,9 @@ export const graphReplacementTargetSchema = z.object({
   conflicts: replacementPointersSchema,
   invalidPatches: boundedArray(
     replacementContributorSchema.extend({
-      reason: z.enum(['operation-failed', 'identity-changed', 'content-invalid', 'text-base-mismatch', 'text-patch-invalid', 'text-body-changed']),
+      reason: z.enum(['operation-failed', 'identity-changed', 'content-invalid', 'text-base-mismatch', 'text-alignment-limit', 'text-patch-invalid', 'text-body-changed']),
       mismatchedBase: versionSchema.optional(),
+      alignmentLimit: versionSchema.optional(),
       pointer: replacementPointerSchema.nullable(),
     }),
     LOCAL_PREVIEW_REPLACEMENT_POINTER_LIMIT_V1,
@@ -915,6 +916,7 @@ const diagnosticDetailSchema = z.discriminatedUnion('kind', [
     pointer: diagnosticDetailValueSchema.nullable(),
     line: z.number().int().positive().optional(),
     mismatchedBase: versionSchema.optional(),
+    alignmentLimit: versionSchema.optional(),
     baseVersion: versionSchema.optional(),
     contributors: z.array(z.object({
       packageId: diagnosticDetailValueSchema,

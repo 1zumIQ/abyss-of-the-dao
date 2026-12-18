@@ -41,6 +41,7 @@ export {
 export {
   bindWorkshopEntryPatches,
   compareWorkshopEntryPatchDeclarations,
+  createWorkshopEntryPatchMerger,
   mergeWorkshopEntryPatches,
   mergeEvaluatedEntryPatches,
   WORKSHOP_ENTRY_APPENDABLE_POINTERS,
