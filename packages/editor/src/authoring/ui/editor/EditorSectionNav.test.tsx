@@ -17,7 +17,7 @@ const t = (key: keyof typeof messages.en, parameters?: MessageParameters) => (
   translate(messages, 'en', key, parameters)
 );
 const route = (key: keyof typeof authoringMessages.en) => translate(authoringMessages, 'en', key);
-const issues = (count: number) => t('authoringissuesdrawer.issues', { value1: String(count) });
+const issues = (count: number) => (count === 1 ? t('authoringissuesdrawer.issuesOne') : t('authoringissuesdrawer.issues', { value1: String(count) }));
 const unsaved = () => t('editorsectionnav.unsavedChanges');
 
 vi.mock('next/navigation', () => ({ usePathname: () => '/workshop/drafts/draft-1/basic' }));

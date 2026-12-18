@@ -108,7 +108,7 @@ export function EditorSectionNav({ draftId, groups }: EditorSectionNavProps) {
                       <span className="c-ed-nav__dirty" title={translateCopy("editorsectionnav.unsavedChanges")} aria-label={translateCopy("editorsectionnav.unsavedChanges")} />
                     ) : null}
                     {count > 0 ? (
-                      <span className="c-ed-nav__count" aria-label={translateCopy("authoringissuesdrawer.issues", { value1: String(count) })}>
+                      <span className="c-ed-nav__count" aria-label={(count === 1 ? translateCopy("authoringissuesdrawer.issuesOne") : translateCopy("authoringissuesdrawer.issues", { value1: String(count) }))}>
                         {count}
                       </span>
                     ) : null}
