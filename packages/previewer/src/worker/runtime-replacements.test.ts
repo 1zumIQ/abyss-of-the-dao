@@ -19,7 +19,9 @@ import { createLocalSnapshotFromWorkshopTavern } from '@daoyuan/previewer/domain
 
 import type { HydratedReleaseDocumentClosureV1 } from '@daoyuan/previewer/domain/release-document-closure';
 
+import { workshopPreviewTextBaseRequests } from './runtime-release-documents';
 import {
+  bindInstalledReplacements,
   planWorkshopPreviewReplacements,
   refreshWorkshopPreviewReplacementView,
   workshopPreviewInstalledReplacements,
@@ -215,6 +217,22 @@ describe('a card replaced while patches remain', () => {
     const closure = { releases: [installed] } as unknown as HydratedReleaseDocumentClosureV1;
     return { installed, captured, core, closure };
   }
+
+  it('requests the history of an unrecorded text edit only for the full proposal', () => {
+    const { installed, captured, core } = replacedCard();
+    const release = { ...installed, document: {
+      ...installed.document,
+      entries: {
+        ...installed.document.entries,
+        'entry_019ac375-2a81-7c02-9019-7ed13a459267': { type: 'worldbook', operation: 'replace', target: loreTarget,
+          textPatch: { baseVersion: '5.1.0', baseHash: HASH, diff: '@@ -0,0 +1 @@\n+Intro\n' } },
+      },
+    } };
+    const closure = { releases: [release] } as unknown as HydratedReleaseDocumentClosureV1;
+    const bound = bindInstalledReplacements(captured, closure);
+    expect(workshopPreviewTextBaseRequests(closure, core, bound).cards.size).toBe(0);
+    expect(workshopPreviewTextBaseRequests(closure, core, 'proposal').cards.get('5.1.0')).toEqual(new Set([LORE_ID]));
+  });
 
   it('uses only recorded declarations for a partial installation and all signed declarations for the proposal', () => {
     const { installed, captured, core } = replacedCard();

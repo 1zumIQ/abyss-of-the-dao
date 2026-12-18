@@ -67,6 +67,7 @@
     "./registry/opening-directory": "./src/registry/opening-directory.ts",
     "./registry/release-document": "./src/registry/release-document.ts",
     "./registry/release-managed-images": "./src/registry/release-managed-images.ts",
+    "./registry/snapshot-budgets": "./src/registry/snapshot-budgets.ts",
     "./registry/snapshot": "./src/registry/snapshot.ts",
     "./registry/snapshot-limits": "./src/registry/snapshot-limits/index.ts",
     "./resolution": "./src/resolution/index.ts",

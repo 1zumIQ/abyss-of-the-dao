@@ -65,7 +65,6 @@ export type WorkshopEntryPatchFailure =
       pointer: typeof TEXT_POINTER;
       baseVersion: string;
     }>
-  | Readonly<{ reason: 'text-upstream-conflict'; pointer: typeof TEXT_POINTER; baseVersion: string; line?: number }>
   | Readonly<{ reason: 'identity-changed'; issues: readonly WorkshopEntryPatchIssue[] }>
   | Readonly<{ reason: 'content-invalid'; issues: readonly WorkshopEntryPatchIssue[] }>;
 
@@ -75,16 +74,20 @@ export function workshopEntryPatchFailurePointer(
   return 'pointer' in failure ? failure.pointer : failure.issues[0]?.pointer ?? null;
 }
 
-export function workshopEntryPatchFailureLocation(failure: WorkshopEntryPatchFailure) {
+export type InstalledPatchFailure = WorkshopEntryPatchFailure
+  | Readonly<{ reason: 'text-alignment-limit'; pointer: typeof TEXT_POINTER; baseVersion: string }>;
+
+export function workshopEntryPatchFailureLocation(failure: InstalledPatchFailure) {
   return {
     pointer: workshopEntryPatchFailurePointer(failure),
+    ...(failure.reason === 'text-alignment-limit' && { alignmentLimit: failure.baseVersion }),
     ...(failure.reason === 'text-base-mismatch' && { mismatchedBase: failure.baseVersion }),
   };
 }
 
-export type WorkshopEntryPatchEvaluation<Content = unknown> =
+export type WorkshopEntryPatchEvaluation<Content = unknown, Failure = WorkshopEntryPatchFailure> =
   | Readonly<{ ok: true; content: WorkshopEntryPatchJson & Content; textEdits?: readonly TextEdit[] }>
-  | Readonly<{ ok: false; failure: WorkshopEntryPatchFailure }>;
+  | Readonly<{ ok: false; failure: Failure }>;
 
 /**
  * Identity fields whose value differs between the original and a result.
@@ -118,6 +121,19 @@ export function workshopEntryContentIssues(
   }));
 }
 
+type ContentSchema = Pick<z.ZodType, 'safeParse'>;
+type PatchInput<Schema extends ContentSchema> = WorkshopEntryEdits & Readonly<{
+  original: WorkshopEntryPatchJson;
+  identityPointers: readonly string[];
+  contentSchema: Schema;
+}>;
+type Exact = { authoringVersion?: string | undefined; history?: never };
+type Installation = { history: TextHistory | undefined; authoringVersion?: never };
+export type InstalledEvaluation = WorkshopEntryPatchEvaluation<unknown, InstalledPatchFailure> | {
+  ok: false;
+  conflict: { pointer: typeof TEXT_POINTER; baseVersion: string; line: number };
+};
+
 /**
  * Evaluates one patch on its own copy of the target's published original.
  * Operations run in document order, so each `test`, `copy` and `move` sees the
@@ -129,17 +145,15 @@ export function workshopEntryContentIssues(
  * names, so a root replacement, an operation on a parent path and a move are
  * all held to it.
  */
-export function evaluateWorkshopEntryPatch<Schema extends Pick<z.ZodType, 'safeParse'>>(input: WorkshopEntryEdits & Readonly<{
-  original: WorkshopEntryPatchJson;
-  /** Only installation can supply verified historical originals of this target. */
-  history?: TextHistory | undefined;
-  /** Editing and submission require the exact authoring version. */
-  authoringVersion?: string | undefined;
-  /** The fields that identify an entry of the target's kind. */
-  identityPointers: readonly string[];
-  /** The content schema of the target kind that the result must satisfy. */
-  contentSchema: Schema;
-}>, bodyHashes?: Map<string, string>): WorkshopEntryPatchEvaluation<z.input<Schema>> {
+export function evaluateWorkshopEntryPatch<Schema extends ContentSchema>(
+  input: PatchInput<Schema> & Exact, bodyHashes?: Map<string, string>,
+): WorkshopEntryPatchEvaluation<z.input<Schema>>;
+export function evaluateWorkshopEntryPatch(
+  input: PatchInput<ContentSchema> & Installation, bodyHashes: Map<string, string>,
+): InstalledEvaluation;
+export function evaluateWorkshopEntryPatch(
+  input: PatchInput<ContentSchema> & (Exact | Installation), bodyHashes?: Map<string, string>,
+): InstalledEvaluation {
   const { patch = [], textPatch } = input;
   let content = input.original;
   if (patch.length) {
@@ -177,7 +191,7 @@ export function evaluateWorkshopEntryPatch<Schema extends Pick<z.ZodType, 'safeP
     if (body === undefined || (input.authoringVersion !== undefined && input.authoringVersion !== baseVersion)) return mismatch;
     let base = body;
     if (!matchesWorkshopTextBase(body, textPatch, bodyHashes)) {
-      if (!input.history || input.authoringVersion !== undefined) return mismatch;
+      if (!input.history) return mismatch;
       const historical = workshopTextBody(input.history.original(baseVersion) ?? null);
       if (historical === undefined || !matchesWorkshopTextBase(historical, textPatch, bodyHashes)) return mismatch;
       base = historical;
@@ -189,8 +203,9 @@ export function evaluateWorkshopEntryPatch<Schema extends Pick<z.ZodType, 'safeP
     if (!textEdits) return { ok: false, failure: { reason: 'text-patch-invalid', ...location } };
     if (input.history && base !== body) {
       const rebased = rebaseTextEdits(base, body, textEdits, input.history);
+      if (rebased === null) return { ok: false, failure: { reason: 'text-alignment-limit', ...location } };
       if (!Array.isArray(rebased)) return {
-        ok: false, failure: { reason: 'text-upstream-conflict', ...location, ...rebased },
+        ok: false, conflict: { ...location, ...rebased },
       };
       textEdits = rebased;
     }
@@ -208,7 +223,7 @@ export function evaluateWorkshopEntryPatch<Schema extends Pick<z.ZodType, 'safeP
   }
   // Validation proves the input shape. Return the patched bytes' value,
   // keeping any normalization or defaults out of signed content.
-  return { ok: true, content: content as WorkshopEntryPatchJson & z.input<Schema>, ...(textEdits && { textEdits }) };
+  return { ok: true, content, ...(textEdits && { textEdits }) };
 }
 
 /** A bounded, content-free reason: the library message embeds the document. */

@@ -1,7 +1,6 @@
 import { workshopEntryIdentityPointers } from '@daoyuan/domain/entry-content/facts';
 import {
-  mergeWorkshopEntryPatches,
-  type WorkshopEntryPatchDeclaration,
+  createWorkshopEntryPatchMerger,
   type WorkshopEntryPatchJson,
 } from '@daoyuan/domain/entry-patch';
 import { z } from 'zod';
@@ -27,15 +26,13 @@ export function effectiveReplacementSchema(kind: WorkshopEntryKind, form: 'autho
 }
 
 /** Both runtime consumers derive the same effective body from independently verified evidence. */
-export function mergePublishedReplacements(
+export function createPublishedReplacementMerger(
   kind: WorkshopEntryKind,
   original: WorkshopEntryPatchJson,
-  declarations: readonly WorkshopEntryPatchDeclaration[],
-  history?: Pick<Parameters<typeof mergeWorkshopEntryPatches>[0], 'historicalOriginal' | 'bodyHashes'>,
+  history?: Pick<Parameters<typeof createWorkshopEntryPatchMerger>[0], 'historicalOriginal' | 'bodyHashes'>,
 ) {
-  return mergeWorkshopEntryPatches({
+  return createWorkshopEntryPatchMerger({
     original,
-    declarations,
     ...history,
     identityPointers: workshopEntryIdentityPointers(kind),
     contentSchema: effectiveReplacementSchema(kind, 'published'),

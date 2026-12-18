@@ -5,9 +5,10 @@ import type { z } from 'zod';
 
 import {
   evaluateWorkshopEntryPatch,
+  type InstalledEvaluation,
+  type InstalledPatchFailure,
   workshopEntryContentIssues,
   workshopEntryPatchSlotsEqual,
-  type WorkshopEntryPatchFailure,
   type WorkshopEntryPatchIssue,
 } from './apply';
 import {
@@ -81,8 +82,6 @@ export type WorkshopEntryMergeConflict = Readonly<{
   contributors: readonly WorkshopEntryPatchDeclarationRef[];
 }>;
 
-type InvalidPatch = Exclude<WorkshopEntryPatchFailure, { reason: 'text-upstream-conflict' }>;
-
 /**
  * The single result for one target. `invalid-patch` names declarations that
  * cannot be evaluated on their own; `conflict` names fields where valid
@@ -102,7 +101,7 @@ export type WorkshopEntryMergeResult =
       status: 'invalid-patch';
       failures: readonly Readonly<{
         declaration: WorkshopEntryPatchDeclarationRef;
-        failure: InvalidPatch;
+        failure: InstalledPatchFailure;
       }>[];
     }>
   | Readonly<{ status: 'conflict'; conflicts: readonly WorkshopEntryMergeConflict[] }>
@@ -285,7 +284,7 @@ function mergeSlot(
  * a pure function of the original and the declaration set: selecting the same
  * packages in a different order yields the same content.
  */
-export function mergeWorkshopEntryPatches(input: Readonly<{
+type MergeInput = Readonly<{
   original: WorkshopEntryPatchJson;
   declarations: readonly WorkshopEntryPatchDeclaration[];
   historicalOriginal?: TextHistory['original'];
@@ -294,41 +293,54 @@ export function mergeWorkshopEntryPatches(input: Readonly<{
   identityPointers: readonly string[];
   /** The content schema of the target kind that every result must satisfy. */
   contentSchema: z.ZodType;
-}>): WorkshopEntryMergeResult {
-  const failures: Array<Readonly<{
-    declaration: WorkshopEntryPatchDeclaration;
-    failure: InvalidPatch;
-  }>> = [];
-  const results: EvaluatedPatch[] = [];
+}>;
+
+export function mergeWorkshopEntryPatches(input: MergeInput) {
+  return createWorkshopEntryPatchMerger(input)(input.declarations);
+}
+
+/** One verified original. Reuse identical signed edits across source and
+ * target while merging each provider set in its own order. */
+export function createWorkshopEntryPatchMerger(input: Omit<MergeInput, 'declarations'>) {
   const bodyHashes = input.bodyHashes ?? new Map<string, string>();
   const history: TextHistory | undefined = input.historicalOriginal && { original: input.historicalOriginal, upstream: new Map() };
-  const conflicts: WorkshopEntryMergeConflict[] = [];
-  for (const declaration of input.declarations) {
-    const evaluation = evaluateWorkshopEntryPatch({
-      original: input.original,
-      patch: declaration.patch,
-      textPatch: declaration.textPatch,
-      history,
-      identityPointers: input.identityPointers,
-      contentSchema: input.contentSchema,
-    }, bodyHashes);
-    if (evaluation.ok) {
-      results.push({ content: evaluation.content, textEdits: evaluation.textEdits, declaration });
-    } else if (evaluation.failure.reason === 'text-upstream-conflict') {
-      const { reason: _, ...location } = evaluation.failure;
-      conflicts.push({ ...location, contributors: [declarationRef(declaration)] });
-    } else {
-      failures.push({ declaration, failure: evaluation.failure });
-    }
+  const known = new Map<object, { declaration: WorkshopEntryPatchDeclaration; result: InstalledEvaluation }>();
+  function evaluate(declaration: WorkshopEntryPatchDeclaration) {
+    const { patch, textPatch } = declaration;
+    const key = patch ?? textPatch!;
+    const prior = known.get(key);
+    if (prior && prior.declaration.patch === patch && prior.declaration.textPatch === textPatch) return prior.result;
+    const { original, identityPointers, contentSchema } = input;
+    const result = evaluateWorkshopEntryPatch({ original, identityPointers, contentSchema, patch, textPatch, history }, bodyHashes);
+    known.set(key, { declaration, result });
+    return result;
   }
-  if (failures.length > 0) return {
-    status: 'invalid-patch',
-    failures: failures.sort((a, b) => compareWorkshopEntryPatchDeclarations(a.declaration, b.declaration))
-      .map(({ declaration, failure }) => ({ declaration: declarationRef(declaration), failure })),
-  };
+  return (declarations: MergeInput['declarations']): WorkshopEntryMergeResult => {
+    const failures: Array<Readonly<{
+      declaration: WorkshopEntryPatchDeclaration;
+      failure: InstalledPatchFailure;
+    }>> = [];
+    const results: EvaluatedPatch[] = [];
+    const conflicts: WorkshopEntryMergeConflict[] = [];
+    for (const declaration of declarations) {
+      const evaluation = evaluate(declaration);
+      if (evaluation.ok) {
+        results.push({ content: evaluation.content, textEdits: evaluation.textEdits, declaration });
+      } else if ('conflict' in evaluation) {
+        conflicts.push({ ...evaluation.conflict, contributors: [declarationRef(declaration)] });
+      } else {
+        failures.push({ declaration, failure: evaluation.failure });
+      }
+    }
+    if (failures.length > 0) return {
+      status: 'invalid-patch',
+      failures: failures.sort((a, b) => compareWorkshopEntryPatchDeclarations(a.declaration, b.declaration))
+        .map(({ declaration, failure }) => ({ declaration: declarationRef(declaration), failure })),
+    };
 
-  if (conflicts.length) return { status: 'conflict', conflicts };
-  return mergeEvaluatedEntryPatches({ ...input, evaluations: results });
+    if (conflicts.length) return { status: 'conflict', conflicts };
+    return mergeEvaluatedEntryPatches({ ...input, evaluations: results });
+  };
 }
 
 type EvaluatedPatch = Readonly<{
