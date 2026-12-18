@@ -11,16 +11,12 @@ import {
 } from '@daoyuan/ui/dropdown-menu';
 import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
 import {
-  BookOpen,
   ChevronDown,
   ChevronUp,
   Copy,
   Ellipsis,
-  FileCode,
   FilePenLine,
-  Regex,
   Trash2,
-  User,
 } from 'lucide-react';
 import { useState, type ReactNode, type RefObject } from 'react';
 import * as Effect from 'effect/Effect';
@@ -29,6 +25,7 @@ import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import type { WorkshopEntryKind } from '@daoyuan/domain/entry-content';
 
+import { EntryTypeIcon } from './EntryOrderGroup';
 import { entryTypeLabel } from './kinds';
 import { Tip } from './kinds/field-ui';
 import { messages } from './messages';
@@ -36,13 +33,6 @@ import { messages } from './messages';
 /** The short form of an entry ID shown in the header chip: `entry_019f…0002`. */
 function shortEntryId(entryId: string): string {
   return entryId.length > 16 ? `${entryId.slice(0, 10)}…${entryId.slice(-4)}` : entryId;
-}
-
-function TypeIcon({ type }: Readonly<{ type: WorkshopEntryKind }>) {
-  if (type === 'worldbook') return <BookOpen aria-hidden="true" />;
-  if (type === 'character') return <User aria-hidden="true" />;
-  if (type === 'regex') return <Regex aria-hidden="true" />;
-  return <FileCode aria-hidden="true" />;
 }
 
 /** What a replacement shows of its original in the header meta row. */
@@ -109,7 +99,7 @@ export function EntryHead({
 
   return (
     <header className="c-head">
-      <span className="c-head__icon"><TypeIcon type={type} /></span>
+      <span className="c-head__icon"><EntryTypeIcon type={type} /></span>
       <div className="c-head__text">
         <div className="c-head__title">
           <Tip side="bottom" align="start" content={title} pointerOrKeyboard>

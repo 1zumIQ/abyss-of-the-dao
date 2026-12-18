@@ -1,5 +1,6 @@
 /** @vitest-environment jsdom */
 
+import { TooltipProvider } from '@daoyuan/ui/tooltip';
 import { translate, type MessageParameters } from '@daoyuan/i18n/core';
 import { LocaleProvider, useLocale } from '@daoyuan/i18n/react';
 import { openingValueLabel } from '@daoyuan/release-presentation/domain/opening-preset-fields';
@@ -46,7 +47,9 @@ function renderWorkspace(initial = empty, editable = true) {
     <clock.Provider>
       <DraftEditorProvider draftId={draftId} revision={initial.revision}>
         <AutosaveStatus />
-        <OpeningPresetsWorkspace initial={initial} editable={editable} source={source} />
+        <TooltipProvider>
+          <OpeningPresetsWorkspace initial={initial} editable={editable} source={source} />
+        </TooltipProvider>
       </DraftEditorProvider>
     </clock.Provider>,
   );
@@ -134,7 +137,9 @@ describe('OpeningPresetsWorkspace', () => {
       <LocaleControls />
       <clock.Provider>
         <DraftEditorProvider draftId={draftId} revision={empty.revision}>
-          <OpeningPresetsWorkspace initial={empty} editable source={source} />
+          <TooltipProvider>
+            <OpeningPresetsWorkspace initial={empty} editable source={source} />
+          </TooltipProvider>
         </DraftEditorProvider>
       </clock.Provider>
     </LocaleProvider>);
@@ -267,6 +272,21 @@ describe('OpeningPresetsWorkspace', () => {
 
       expect(savedPreset().values.companions).toEqual([{ name: '阿离', clothing: '青衫' }]);
       expect(editor().getByRole('button', { name: t('companion.edit', { value1: '阿离' }) })).toBeInTheDocument();
+    });
+
+    it('orders companion fields alike in the companion dialog and in a partial combination', async () => {
+      const companionFieldOrder = (container: HTMLElement) => within(container).getAllByRole('textbox').map((input) => input.id.split('-').at(-1));
+      renderWorkspace();
+      create('partial');
+      const partialOrder = companionFieldOrder(editor().getByRole('region', { name: t('partialCurrentCompanionDetails') }));
+      create('complete');
+      fireEvent.click(within(openMenu(t('addDaoCompanion'))).getByRole('menuitem', { name: new RegExp(t('companion.newCompanion')) }));
+      const dialogOrder = companionFieldOrder(screen.getByRole('dialog', { name: t('companion.newCompanion') }));
+
+      expect(dialogOrder.slice(0, 5)).toEqual(['name', 'gender', 'race', 'age', 'realm']);
+      expect(partialOrder).toEqual(dialogOrder);
+      fireEvent.click(screen.getByRole('button', { name: t('companion.done') }));
+      await save();
     });
 
     it('offers character entries as companions and marks the ones already added', async () => {

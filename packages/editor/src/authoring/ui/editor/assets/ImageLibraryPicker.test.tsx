@@ -89,6 +89,12 @@ describe('ImageLibraryPicker', () => {
     expect(within(option('side')).getByText('battle')).toBeInTheDocument();
   });
 
+  it('starts in the folder of an image one level below assets', () => {
+    renderPicker({ attachedAssetIds: new Set(['asset_gate']) });
+
+    expect(screen.getByRole('combobox', { name: t('imagepicker.folder') })).toHaveValue('assets/scenes');
+  });
+
   it('narrows by search and clears the selection', () => {
     renderPicker();
 

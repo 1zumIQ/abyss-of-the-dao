@@ -6,13 +6,10 @@ import { useMemo } from 'react';
 
 import type { WorkshopAuthoringAssetsReadModelV1 } from '@daoyuan/editor/authoring/domain';
 import type { WorkshopAuthoringBasicValueV1 } from '@daoyuan/editor/domain/basic-value';
-import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
-import type { PublicPackageListItemV1 } from '@daoyuan/registry/domain/contracts';
-import { PackageCard } from '@daoyuan/registry/ui/client/PackageCard';
+import { PackageCard, type PackageCardItem } from '@daoyuan/registry/ui/client/PackageCard';
 import { createImageAdapter, ImageAdapterProvider } from '@daoyuan/ui/image/client';
 
 import { draftAssetPreviewPath } from '../../api/asset-preview';
-import { useOptionalDraftEditor } from '../../state';
 import { useDraftAssets } from '../use-draft-assets';
 import { findCover, type CoverAsset } from './PackageCoverControl';
 
@@ -24,6 +21,20 @@ const draftImageAdapter = createImageAdapter();
 /** The card shows the cover sharp at once; a transparent pixel stands in for the published blur. */
 const EMPTY_BLUR = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 
+/** What the card names beyond the edited values; the form reads it once and hands it down. */
+type DirectoryCardIdentity = Readonly<{
+  packageId: string;
+  packageType: PackageCardItem['type'];
+  /** The version the card shows: the edited one when it is valid, otherwise the published one. */
+  version: string;
+}>;
+
+type DirectoryCardValues = Readonly<{
+  identity: DirectoryCardIdentity;
+  value: WorkshopAuthoringBasicValueV1;
+  updatedAt: string;
+}>;
+
 /**
  * The directory card readers will see, drawn by the directory's own PackageCard from the values being edited.
  * The publisher identity and download count are not part of a Draft, so the card leaves them out.
@@ -31,58 +42,31 @@ const EMPTY_BLUR = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALA
 export function DirectoryCardPreview({
   editable,
   initialAssets,
-  value,
-  updatedAt,
-}: Readonly<{
+  ...card
+}: DirectoryCardValues & Readonly<{
   editable: boolean;
   initialAssets: WorkshopAuthoringAssetsReadModelV1;
-  value: WorkshopAuthoringBasicValueV1;
-  updatedAt: string;
 }>) {
   return editable
-    ? <EditableDirectoryCard initialAssets={initialAssets} value={value} updatedAt={updatedAt} />
-    : <DirectoryCard cover={findCover(initialAssets.assets)} draftId={initialAssets.draftId} value={value} updatedAt={updatedAt} />;
+    ? <EditableDirectoryCard initialAssets={initialAssets} {...card} />
+    : <DirectoryCard cover={findCover(initialAssets.assets)} {...card} />;
 }
 
 function EditableDirectoryCard({
   initialAssets,
-  value,
-  updatedAt,
-}: Readonly<{
-  initialAssets: WorkshopAuthoringAssetsReadModelV1;
-  value: WorkshopAuthoringBasicValueV1;
-  updatedAt: string;
-}>) {
+  ...card
+}: DirectoryCardValues & Readonly<{ initialAssets: WorkshopAuthoringAssetsReadModelV1 }>) {
   const controller = useDraftAssets(initialAssets);
-  return (
-    <DirectoryCard
-      cover={findCover(controller.snapshot.value)}
-      draftId={initialAssets.draftId}
-      value={value}
-      updatedAt={updatedAt}
-    />
-  );
+  return <DirectoryCard cover={findCover(controller.snapshot.value)} {...card} />;
 }
 
 function DirectoryCard({
   cover,
-  draftId,
+  identity,
   value,
   updatedAt,
-}: Readonly<{
-  cover: CoverAsset | null;
-  draftId: string;
-  value: WorkshopAuthoringBasicValueV1;
-  updatedAt: string;
-}>) {
+}: DirectoryCardValues & Readonly<{ cover: CoverAsset | null }>) {
   const translateCopy = useTranslations(messages);
-  const editor = useOptionalDraftEditor();
-  const published = editor?.latestRelease?.version ?? null;
-  const packageId = editor?.package.packageId ?? draftId;
-  const packageType = editor?.package.packageType ?? 'mod';
-  const version = packageVersionSchema.safeParse(value.version).success
-    ? value.version
-    : published ?? value.version;
   const displayName = value.displayName.trim() || translateCopy("basicinformationform.untitledWork");
   const summary = value.summary.trim() || translateCopy("basicinformationform.noSummary");
   const thumbnailUrl = cover ? draftAssetPreviewPath(cover.previewTarget) : null;
@@ -92,20 +76,20 @@ function DirectoryCard({
     height: cover.height,
     blurDataURL: EMPTY_BLUR,
   } : null), [cover, thumbnailUrl]);
-  // The card's shape is the directory's; the publisher and its seal are not known to a Draft.
-  const item = {
-    packageId,
-    type: packageType,
+  // The publisher and its seal are not known to a Draft.
+  const item: PackageCardItem = {
+    packageId: identity.packageId,
+    type: identity.packageType,
     publisher: null,
     thumbnail,
     latestRelease: {
-      version,
+      version: identity.version,
       displayName,
       summary,
-      tags: [...value.tags],
+      tags: value.tags,
       publishedAt: updatedAt,
     },
-  } as unknown as PublicPackageListItemV1;
+  };
 
   return (
     <div

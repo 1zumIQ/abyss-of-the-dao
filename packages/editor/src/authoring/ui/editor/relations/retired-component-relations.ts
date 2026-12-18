@@ -13,6 +13,13 @@ type RelationKind = keyof RelationsValue;
 /** The official DLC that carries the Workshop character-pool Regex edits. */
 export const CHARACTER_POOL_DLC_ID = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId;
 
+/** The list a target is already declared in, if any: a target is a dependency or a conflict, never both. */
+export function declaredRelationKind(value: RelationsValue, targetId: string): RelationKind | null {
+  if (Object.hasOwn(value.dependencies, targetId)) return 'dependencies';
+  if (Object.hasOwn(value.conflicts, targetId)) return 'conflicts';
+  return null;
+}
+
 /**
  * Whether a saved relation names a card component. Only `daoyuan.core` and
  * packages are relation targets now; a Draft written earlier may still name
@@ -42,7 +49,7 @@ export function retiredComponentRelationFix(
   const targetId = interpretReleaseDependencyTargetId(componentId);
   // An existing declaration of the replacement keeps its own range; the
   // author decides whether it still states what the component meant.
-  return Object.hasOwn(value.dependencies, targetId) || Object.hasOwn(value.conflicts, targetId)
+  return declaredRelationKind(value, targetId) !== null
     ? { kind: 'remove', reason: 'already-declared', targetId }
     : { kind: 'replace', targetId };
 }

@@ -1,6 +1,6 @@
 'use client';
 import { codePointLength, truncateCodePoints } from '@daoyuan/schema/text';
-import { OPENING_NAME_MAX_LENGTH } from '@daoyuan/domain/opening/contracts';
+import { OPENING_NAME_MAX_LENGTH, openingNameKey } from '@daoyuan/domain/opening/contracts';
 import { Checkbox } from '@daoyuan/ui/checkbox';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@daoyuan/ui/tooltip';
 import type { MessageParameters } from '@daoyuan/i18n/core';
@@ -42,11 +42,11 @@ export function IncludeBox({ label, checked, disabled, onChange }: Readonly<{
 
 /** A name that no other item in the list uses, within the name length limit. */
 export function nextOpeningItemName(label: string, existing: readonly { name: string }[]): string {
-  const names = new Set(existing.map((item) => item.name.trim()));
+  const names = new Set(existing.map((item) => openingNameKey(item.name)));
   const base = truncateCodePoints(label, OPENING_NAME_MAX_LENGTH).trimEnd();
   let suffix = 1;
   let name = base;
-  while (names.has(name)) {
+  while (names.has(openingNameKey(name))) {
     const ending = ` ${++suffix}`;
     name = truncateCodePoints(base, OPENING_NAME_MAX_LENGTH - codePointLength(ending)).trimEnd() + ending;
   }

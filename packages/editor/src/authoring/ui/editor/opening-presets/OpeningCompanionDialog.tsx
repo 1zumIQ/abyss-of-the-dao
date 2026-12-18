@@ -17,15 +17,14 @@ import { ChevronDown, ChevronUp, Copy, Trash2 } from 'lucide-react';
 import { messages } from './messages';
 import { Tip } from './opening-ui';
 
-/** The one-line fields in the order of the dialog's first row. */
-const LINE_FIELDS = ['name', 'gender', 'race', 'age', 'realm'] as const;
-const PLACEHOLDER_KEYS = {
+/** Example placeholders of the one-line fields; any other field shows its label. */
+const PLACEHOLDER_KEYS: Partial<Record<ReturnType<typeof getCompanionFields>[number]['key'], keyof typeof messages.en>> = {
   name: 'companion.placeholder.name',
   gender: 'companion.placeholder.gender',
   race: 'companion.placeholder.race',
   age: 'companion.placeholder.age',
   realm: 'companion.placeholder.realm',
-} as const satisfies Record<typeof LINE_FIELDS[number], keyof typeof messages.en>;
+};
 
 /** Edits every field of one traveling companion. Empty optional fields are left out of the preset. */
 export function OpeningCompanionDialog({ value, index, count, disabled, idPrefix, onChange, onMove, onCopy, onDelete, onClose }: Readonly<{
@@ -42,9 +41,13 @@ export function OpeningCompanionDialog({ value, index, count, disabled, idPrefix
 }>) {
   const translateCopy = useTranslations(messages);
   const { locale } = useLocale();
-  const fields: readonly Readonly<{ key: keyof Companion; label: string; maxLength?: number; paragraph?: boolean }>[] = getCompanionFields(locale);
-  const lines = LINE_FIELDS.map((key) => fields.find((field) => field.key === key)!);
+  const fields = getCompanionFields(locale);
+  const lines = fields.filter((field) => !field.paragraph);
   const paragraphs = fields.filter((field) => field.paragraph);
+  const placeholder = (field: typeof fields[number]) => {
+    const key = PLACEHOLDER_KEYS[field.key];
+    return key ? translateCopy(key) : field.label;
+  };
   function change(key: keyof Companion, next: string) {
     const updated: Companion = { ...value, name: key === 'name' ? next : value.name };
     if (key !== 'name') {
@@ -69,7 +72,7 @@ export function OpeningCompanionDialog({ value, index, count, disabled, idPrefix
             {lines.map((field) => (
               <div key={field.key} className="c-opening-field">
                 <label className="c-opening-label" htmlFor={id(field.key)}>{field.label}</label>
-                <Input id={id(field.key)} value={value[field.key] ?? ''} placeholder={translateCopy(PLACEHOLDER_KEYS[field.key as typeof LINE_FIELDS[number]])} disabled={disabled} {...codePointLimit(field.maxLength ?? OPENING_LINE_MAX_LENGTH)} onChange={(event) => change(field.key, event.currentTarget.value)} />
+                <Input id={id(field.key)} value={value[field.key] ?? ''} placeholder={placeholder(field)} disabled={disabled} {...codePointLimit(field.maxLength ?? OPENING_LINE_MAX_LENGTH)} onChange={(event) => change(field.key, event.currentTarget.value)} />
               </div>
             ))}
           </div>

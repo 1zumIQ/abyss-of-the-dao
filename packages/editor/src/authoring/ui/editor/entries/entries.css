@@ -1725,12 +1725,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.c-ed-menu__count {
-  margin-inline-start: var(--space-4);
-  color: var(--text-faint);
-  font-size: var(--text-xs);
-  font-variant-numeric: tabular-nums;
-}
 .c-sec--advanced {
   gap: 0;
 }

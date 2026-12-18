@@ -41,6 +41,7 @@ import {
   type WorldbookAdvancedFieldKey,
 } from './advanced-field-metadata';
 import type { DraftWorldbookEntityV1 } from '@daoyuan/domain/entry-content/draft-content';
+import { blankWorldbookExtensions } from '@daoyuan/editor/domain/kinds';
 import {
   CheckField,
   FieldLabel,
@@ -187,34 +188,50 @@ const MATCH_SOURCES = [
   ['match_creator_notes', 'matchNotes', 'fields.matchCreatorNotes'],
 ] as const satisfies readonly (readonly [keyof WorldbookExtensionsDraft, WorldbookAdvancedFieldKey, keyof typeof messages.en])[];
 
-/** The settings of the Advanced panel and their defaults, as a new entry has them. */
-const ADVANCED_DEFAULTS = {
-  role: 0,
-  depth: 4,
-  outlet_name: '',
-  useProbability: true,
-  probability: 100,
-  scan_depth: null,
-  selectiveLogic: 0,
-  case_sensitive: null,
-  match_whole_words: null,
-  match_persona_description: false,
-  match_character_description: false,
-  match_character_personality: false,
-  match_character_depth_prompt: false,
-  match_scenario: false,
-  match_creator_notes: false,
-  exclude_recursion: true,
-  prevent_recursion: true,
-  delay_until_recursion: false,
-  sticky: null,
-  cooldown: null,
-  delay: null,
-  triggers: [],
-  ignore_budget: false,
-  vectorized: false,
-  automation_id: '',
-} as const satisfies Partial<WorldbookExtensionsDraft>;
+/** The settings of the Advanced panel, in panel order. */
+const ADVANCED_KEYS = [
+  'role',
+  'depth',
+  'outlet_name',
+  'useProbability',
+  'probability',
+  'scan_depth',
+  'selectiveLogic',
+  'case_sensitive',
+  'match_whole_words',
+  'match_persona_description',
+  'match_character_description',
+  'match_character_personality',
+  'match_character_depth_prompt',
+  'match_scenario',
+  'match_creator_notes',
+  'exclude_recursion',
+  'prevent_recursion',
+  'delay_until_recursion',
+  'sticky',
+  'cooldown',
+  'delay',
+  'triggers',
+  'ignore_budget',
+  'vectorized',
+  'automation_id',
+] as const satisfies readonly (keyof WorldbookExtensionsDraft)[];
+
+type AdvancedSettings = Pick<WorldbookExtensionsDraft, typeof ADVANCED_KEYS[number]>;
+
+/** The Advanced settings of a new entry: what Reset restores and what counts as changed. */
+function advancedDefaults(): AdvancedSettings {
+  const blank = blankWorldbookExtensions();
+  return Object.fromEntries(ADVANCED_KEYS.map((key) => [key, blank[key]])) as unknown as AdvancedSettings;
+}
+
+const ADVANCED_DEFAULTS = advancedDefaults();
+
+function advancedChanged(extension: WorldbookExtensionsDraft, key: keyof typeof ADVANCED_DEFAULTS): boolean {
+  return key === 'triggers'
+    ? extension.triggers.length > 0
+    : !sameDraftValue(extension[key], ADVANCED_DEFAULTS[key]);
+}
 
 const ROLE_KEYS = ['fields.roleSystem', 'fields.roleUser', 'fields.roleAssistant'] as const;
 const LOGIC_KEYS = ['fields.logicAndAny', 'fields.logicNotAll', 'fields.logicNotAny', 'fields.logicAndAll'] as const;
@@ -222,50 +239,42 @@ const LOGIC_KEYS = ['fields.logicAndAny', 'fields.logicNotAll', 'fields.logicNot
 /** Short descriptions of the Advanced settings that differ from their defaults, in panel order. */
 function advancedChanges(extension: WorldbookExtensionsDraft, t: Translate): readonly string[] {
   const changes: string[] = [];
-  const add = (changed: boolean, text: () => string) => {
-    if (changed) changes.push(text());
+  const add = (changed: keyof typeof ADVANCED_DEFAULTS | boolean, text: () => string) => {
+    if (typeof changed === 'boolean' ? changed : advancedChanged(extension, changed)) changes.push(text());
   };
   const onOff = (value: boolean | null) => (value ? t('fields.summaryOnLower') : t('fields.summaryOffLower'));
   const role = Number(extension.role);
-  add(!sameDraftValue(extension.role, 0), () => t('fields.summaryRole', {
+  add('role', () => t('fields.summaryRole', {
     value1: ROLE_KEYS[role] ? t(ROLE_KEYS[role]) : String(extension.role),
   }));
-  add(!sameDraftValue(extension.depth, 4), () => t('fields.summaryDepth', { value1: String(extension.depth) }));
-  add(extension.outlet_name !== '', () => t('fields.summaryOutlet', { value1: extension.outlet_name }));
-  add(!extension.useProbability, () => t('fields.summaryProbabilityOff'));
-  add(!sameDraftValue(extension.probability, 100), () => t('fields.summaryProbability', { value1: String(extension.probability) }));
-  add(extension.scan_depth !== null, () => t('fields.summaryScanDepth', { value1: String(extension.scan_depth) }));
+  add('depth', () => t('fields.summaryDepth', { value1: String(extension.depth) }));
+  add('outlet_name', () => t('fields.summaryOutlet', { value1: extension.outlet_name }));
+  add('useProbability', () => t('fields.summaryProbabilityOff'));
+  add('probability', () => t('fields.summaryProbability', { value1: String(extension.probability) }));
+  add('scan_depth', () => t('fields.summaryScanDepth', { value1: String(extension.scan_depth) }));
   const logic = Number(extension.selectiveLogic);
-  add(!sameDraftValue(extension.selectiveLogic, 0), () => (LOGIC_KEYS[logic] ? t(LOGIC_KEYS[logic]) : String(extension.selectiveLogic)));
-  add(extension.case_sensitive !== null, () => t('fields.summaryCaseSensitive', { value1: onOff(extension.case_sensitive) }));
-  add(extension.match_whole_words !== null, () => t('fields.summaryWholeWords', { value1: onOff(extension.match_whole_words) }));
-  const matched = MATCH_SOURCES.filter(([key]) => extension[key] === true).length;
+  add('selectiveLogic', () => (LOGIC_KEYS[logic] ? t(LOGIC_KEYS[logic]) : String(extension.selectiveLogic)));
+  add('case_sensitive', () => t('fields.summaryCaseSensitive', { value1: onOff(extension.case_sensitive) }));
+  add('match_whole_words', () => t('fields.summaryWholeWords', { value1: onOff(extension.match_whole_words) }));
+  const matched = MATCH_SOURCES.filter(([key]) => advancedChanged(extension, key)).length;
   add(matched > 0, () => (matched === 1
     ? t('fields.summaryMatchOne')
     : t('fields.summaryMatchMany', { value1: String(matched) })));
-  add(!extension.exclude_recursion, () => t('fields.summaryExcludeRecursionOff'));
-  add(!extension.prevent_recursion, () => t('fields.summaryPreventRecursionOff'));
-  add(extension.delay_until_recursion !== false, () => t('fields.summaryDelayRecursion'));
+  add('exclude_recursion', () => t('fields.summaryExcludeRecursionOff'));
+  add('prevent_recursion', () => t('fields.summaryPreventRecursionOff'));
+  add('delay_until_recursion', () => t('fields.summaryDelayRecursion'));
   add(typeof extension.delay_until_recursion !== 'boolean', () => t('fields.summaryDelayLevel', {
     value1: String(extension.delay_until_recursion),
   }));
-  add(extension.sticky !== null, () => t('fields.summarySticky', { value1: String(extension.sticky) }));
-  add(extension.cooldown !== null, () => t('fields.summaryCooldown', { value1: String(extension.cooldown) }));
-  add(extension.delay !== null, () => t('fields.summaryDelay', { value1: String(extension.delay) }));
-  add(extension.triggers.length > 0, () => t('fields.summaryTriggers', { value1: String(extension.triggers.length) }));
-  add(extension.ignore_budget, () => t('fields.summaryIgnoreBudget'));
-  add(extension.vectorized, () => t('fields.summaryVectorized'));
-  add(extension.automation_id !== '', () => t('fields.summaryAutomation', { value1: extension.automation_id }));
+  add('sticky', () => t('fields.summarySticky', { value1: String(extension.sticky) }));
+  add('cooldown', () => t('fields.summaryCooldown', { value1: String(extension.cooldown) }));
+  add('delay', () => t('fields.summaryDelay', { value1: String(extension.delay) }));
+  add('triggers', () => t('fields.summaryTriggers', { value1: String(extension.triggers.length) }));
+  add('ignore_budget', () => t('fields.summaryIgnoreBudget'));
+  add('vectorized', () => t('fields.summaryVectorized'));
+  add('automation_id', () => t('fields.summaryAutomation', { value1: extension.automation_id }));
   return changes;
 }
-
-/** Inclusion groups of the other entries, which the Group menu and the member count read. */
-export type InclusionGroups = Readonly<{
-  /** Every group name used in the Draft, with its number of entries. */
-  groups: readonly Readonly<{ name: string; count: number }>[];
-  /** Shows the entries of a group in the list. */
-  show?: (group: string) => void;
-}>;
 
 export interface WorldbookFieldsProps {
   assets?: readonly WorkshopAuthoringAssetDescriptorV1[];
@@ -274,7 +283,6 @@ export interface WorldbookFieldsProps {
   injectionSwitches?: ReactNode;
   /** The entity's Name field, the first cell of the content grid. */
   nameField?: ReactNode;
-  inclusionGroups?: InclusionGroups;
   content: WorldbookDraft;
   variant?: WorkshopAuthoringMode;
   disabled: boolean;
@@ -288,7 +296,8 @@ export interface WorldbookFieldsHandle {
   focusContent: (position?: EditorTextPosition | null) => void;
 }
 
-const POSITION_KEYS = [
+/** Labels of the Worldbook insertion positions, by `extensions.position`. */
+export const WORLDBOOK_POSITION_KEYS = [
   'worldbookfields.beforeCharacterDefinition',
   'worldbookfields.afterCharacterDefinition',
   'worldbookfields.beforeAuthorSNote',
@@ -310,7 +319,6 @@ export const WorldbookFields = forwardRef<
 >(function WorldbookFields({
   assets = [],
   character = false,
-  inclusionGroups,
   injectionSwitches,
   nameField,
   variant = 'full',
@@ -354,32 +362,12 @@ export const WorldbookFields = forwardRef<
   const contentTitle = single ? t('fields.characterSettings') : t('fields.worldbookContent');
   const contentHelp = single ? t('fields.characterSettingsHelp') : t('fields.worldbookContentHelp');
 
-  const groupOptions = (() => {
-    const known = new Map((inclusionGroups?.groups ?? []).map(({ name, count }) => [name, count]));
-    if (!noGroup && !known.has(group)) known.set(group, 1);
-    return [...known.entries()].sort((left, right) => right[1] - left[1]);
-  })();
-  const memberCount = inclusionGroups && !noGroup
-    ? inclusionGroups.groups.find(({ name }) => name === group)?.count ?? 1
-    : null;
-  const membersLabel = noGroup
-    ? t('fields.membersNone')
-    : memberCount === null
-      ? t('fields.membersUnknown')
-      : memberCount === 1
-        ? t('fields.membersOne', { value1: '1' })
-        : t('fields.membersMany', { value1: String(memberCount) });
-  const membersTip = noGroup
-    ? t('fields.membersTipNone')
-    : memberCount === null
-      ? t('fields.membersTipUnknown', { value1: group })
-      : memberCount <= 1
-        ? t('fields.membersTipOnly', { value1: group })
-        : t('fields.membersTipMany', { value1: String(memberCount), value2: group });
+  const membersLabel = noGroup ? t('fields.membersNone') : t('fields.membersUnknown');
+  const membersTip = noGroup ? t('fields.membersTipNone') : t('fields.membersTipUnknown', { value1: group });
 
   const resetAdvanced = () => onChange({
     ...content,
-    extensions: { ...extension, ...ADVANCED_DEFAULTS, triggers: [] },
+    extensions: { ...extension, ...advancedDefaults() },
   });
 
   const enabledCell = full ? (
@@ -538,7 +526,7 @@ export const WorldbookFields = forwardRef<
                   id={id('position')}
                   value={String(extension.position)}
                   disabled={disabled}
-                  title={POSITION_KEYS[Number(extension.position)] ? t(POSITION_KEYS[Number(extension.position)]!) : undefined}
+                  title={WORLDBOOK_POSITION_KEYS[Number(extension.position)] ? t(WORLDBOOK_POSITION_KEYS[Number(extension.position)]!) : undefined}
                   onChange={(event) => {
                     const position = Number(event.currentTarget.value);
                     onChange({
@@ -548,7 +536,7 @@ export const WorldbookFields = forwardRef<
                     });
                   }}
                 >
-                  {POSITION_KEYS.map((key, index) => (
+                  {WORLDBOOK_POSITION_KEYS.map((key, index) => (
                     <NativeSelectOption key={key} value={String(index)}>{t(key)}</NativeSelectOption>
                   ))}
                 </NativeSelect>
@@ -599,11 +587,7 @@ export const WorldbookFields = forwardRef<
                   disabled={disabled}
                   options={[
                     { value: '', label: t('fields.noGroup') },
-                    ...groupOptions.map(([name, count]) => ({
-                      value: name,
-                      label: name,
-                      count: inclusionGroups ? count : undefined,
-                    })),
+                    ...(noGroup ? [] : [{ value: group, label: group }]),
                   ]}
                   onChange={(value) => setExtension('group', value)}
                 />
@@ -627,8 +611,7 @@ export const WorldbookFields = forwardRef<
                   type="button"
                   variant="outline"
                   className="c-members"
-                  disabled={noGroup || !inclusionGroups?.show}
-                  onClick={() => inclusionGroups?.show?.(group)}
+                  disabled
                 >
                   <span className="c-btn-text">{membersLabel}</span>
                   <ChevronRight aria-hidden="true" />

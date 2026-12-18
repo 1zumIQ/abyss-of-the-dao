@@ -106,6 +106,20 @@ function withSlot(
 }
 
 /**
+ * The edited form with the members at `paths` put back as the original has
+ * them; a member the original lacks is removed.
+ */
+export function withOriginalSlots(
+  original: WorkshopEntryPatchJson,
+  edited: WorkshopEntryPatchJson,
+  paths: readonly (readonly string[])[],
+): WorkshopEntryPatchJson {
+  let restored = edited;
+  for (const tokens of paths) restored = withSlot(restored, tokens, readJsonPath(original, tokens));
+  return restored;
+}
+
+/**
  * The edited form with the target's identifying fields restored from the
  * original: the editor locks them, so an edit never reaches them.
  */
@@ -113,12 +127,11 @@ export function withReplacementIdentity(
   original: DraftReplacementOriginal,
   edited: WorkshopEntryPatchJson,
 ): WorkshopEntryPatchJson {
-  let restored = edited;
-  for (const pointer of workshopEntryIdentityPointers(original.kind)) {
-    const tokens = jsonPointerSegments(pointer);
-    restored = withSlot(restored, tokens, readJsonPath(original.content, tokens));
-  }
-  return restored;
+  return withOriginalSlots(
+    original.content,
+    edited,
+    workshopEntryIdentityPointers(original.kind).map(jsonPointerSegments),
+  );
 }
 
 /** The effective default switch of a replacement's edited form. */

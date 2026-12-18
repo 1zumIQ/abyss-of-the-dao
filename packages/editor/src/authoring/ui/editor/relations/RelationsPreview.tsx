@@ -35,15 +35,12 @@ function coreSpan(versions: readonly string[]): string | null {
 }
 
 function LoadOrderItem({
-  id,
   index,
+  name,
   self,
+  tip,
   version,
-}: Readonly<{ id: string; index: number; self: boolean; version: string }>) {
-  const translateCopy = useTranslations(messages);
-  const targetName = useRelationTargetName(id);
-  const workName = useOptionalDraftEditor()?.draft.displayName ?? null;
-  const name = self ? workName ?? translateCopy('checks.thisWork') : targetName;
+}: Readonly<{ index: number; name: string; self: boolean; tip: string; version: string }>) {
   return (
     <li className={self ? 'c-relations-order__item is-self' : 'c-relations-order__item'}>
       <span className="c-relations-order__n">{index + 1}</span>
@@ -51,11 +48,17 @@ function LoadOrderItem({
         <TooltipTrigger asChild>
           <b tabIndex={0}>{name}</b>
         </TooltipTrigger>
-        <TooltipContent side="left">{self ? name : `${name} · ${id}`}</TooltipContent>
+        <TooltipContent side="left">{tip}</TooltipContent>
       </Tooltip>
       <small>{version}</small>
     </li>
   );
+}
+
+/** A load-order row for another package or Core, named as the directory knows it. */
+function TargetLoadOrderItem({ id, index, version }: Readonly<{ id: string; index: number; version: string }>) {
+  const name = useRelationTargetName(id);
+  return <LoadOrderItem index={index} name={name} self={false} tip={`${name} · ${id}`} version={version} />;
 }
 
 function LoadOrder({
@@ -64,6 +67,7 @@ function LoadOrder({
   selfVersion,
 }: Readonly<{ attempt: ResolvedAttempt; packageId: string; selfVersion: string }>) {
   const translateCopy = useTranslations(messages);
+  const workName = useOptionalDraftEditor()?.draft.displayName ?? translateCopy('checks.thisWork');
   const versionOf = (id: string, kind: 'core' | 'package') => {
     if (id === packageId) return selfVersion;
     if (kind === 'core') return attempt.coreVersion;
@@ -75,14 +79,9 @@ function LoadOrder({
     <div className="c-relations-field">
       <span className="c-relations-label">{translateCopy('checks.loadOrder')}</span>
       <ol className="c-relations-order">
-        {attempt.loadOrder.map(({ id, kind }, index) => (
-          <LoadOrderItem
-            id={id}
-            index={index}
-            key={`${kind}:${id}`}
-            self={id === packageId}
-            version={versionOf(id, kind)}
-          />
+        {attempt.loadOrder.map(({ id, kind }, index) => (id === packageId
+          ? <LoadOrderItem index={index} key={`${kind}:${id}`} name={workName} self tip={workName} version={versionOf(id, kind)} />
+          : <TargetLoadOrderItem id={id} index={index} key={`${kind}:${id}`} version={versionOf(id, kind)} />
         ))}
       </ol>
     </div>

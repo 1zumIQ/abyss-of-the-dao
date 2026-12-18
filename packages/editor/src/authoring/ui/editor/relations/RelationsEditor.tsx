@@ -7,7 +7,7 @@ import { Button } from '@daoyuan/ui/button';
 import { HelpHint } from '@daoyuan/ui/help-hint';
 import { Input } from '@daoyuan/ui/input';
 import { SectionHead } from '@daoyuan/ui/section-head';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@daoyuan/ui/tooltip';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@daoyuan/ui/tooltip';
 import { Search, Trash } from 'lucide-react';
 import semver from 'semver';
 import {
@@ -49,6 +49,7 @@ import {
   CommonRelationShortcuts,
   initialRelationRange,
   type RelationKind,
+  relationTargetName,
   targetLabel,
   useRelationTarget,
   useRelationTargetName,
@@ -57,6 +58,7 @@ import { RelationsPreview } from './RelationsPreview';
 import {
   applyRetiredComponentRelationFix,
   CHARACTER_POOL_DLC_ID,
+  declaredRelationKind,
   isRetiredComponentRelation,
   retiredComponentRelationFix,
   type RetiredComponentRelationFix,
@@ -107,10 +109,6 @@ function rangeForType(type: RangeType, range: string, latest: string | undefined
   return type === 'compatible' ? `^${version}` : version;
 }
 
-function relationKindOf(locator: RelationLocator): RelationKind {
-  return locator.kind === 'dependency' ? 'dependencies' : 'conflicts';
-}
-
 function relationLocator(kind: RelationKind, targetId: string): RelationLocator {
   return { kind: kind === 'dependencies' ? 'dependency' : 'conflict', targetId };
 }
@@ -124,8 +122,8 @@ function relationTypeId(relation: RelationLocator): string {
   return `${relationFieldId(relation)}-type`;
 }
 
-function relationRemoveButtonId(relation: RelationLocator): string {
-  return `relation-remove-${relationKindOf(relation)}-${encodeURIComponent(relation.targetId)}`;
+function relationRemoveButtonId(kind: RelationKind, targetId: string): string {
+  return `relation-remove-${kind}-${encodeURIComponent(targetId)}`;
 }
 
 function relationRangeKey(kind: RelationKind, targetId: string): string {
@@ -186,16 +184,12 @@ function RelationRow({
   targetId: string;
 }>) {
   const translateCopy = useTranslations(messages);
-  const name = useRelationTargetName(targetId);
+  const { locale } = useLocale();
   const { target } = useRelationTarget(targetId);
+  const name = relationTargetName(targetId, target, locale);
   const locator = relationLocator(kind, targetId);
   const retired = retiredFix !== null;
   const retiredId = `${relationFieldId(locator)}-retired`;
-  const replacementName = useRelationTargetName(retiredFix?.targetId ?? targetId);
-  const retiredMessage = retiredFix === null ? null
-    : retiredFix.kind === 'replace' ? translateCopy('row.componentRetired')
-      : retiredFix.reason === 'conflict' ? translateCopy('row.componentConflictRetired')
-        : translateCopy('row.componentReplacementDeclared', { name: replacementName });
   const type = forcedCustom ? 'custom' : rangeTypeOf(kind, range);
   const invalid = showError && !isValidRelationRange(range);
   const errorId = `${relationFieldId(locator)}-error`;
@@ -270,7 +264,7 @@ function RelationRow({
             aria-label={removeLabel}
             className="c-relations-danger c-relations-row__del"
             disabled={!editable}
-            id={relationRemoveButtonId(locator)}
+            id={relationRemoveButtonId(kind, targetId)}
             onClick={() => onRemove(name)}
             size="icon-sm"
             type="button"
@@ -283,24 +277,46 @@ function RelationRow({
       </Tooltip>
       {/* A Draft written before the single core may still name a card component: shown as no
           longer valid with its one-step fix, never rewritten silently. */}
-      {retiredMessage !== null ? (
-        <div className="c-relations-row__retired">
-          <p id={retiredId}>{retiredMessage}</p>
-          {retiredFix?.kind === 'replace' ? (
-            <Button
-              aria-describedby={retiredId}
-              disabled={!editable}
-              onClick={onFixRetired}
-              size="sm"
-              type="button"
-              variant="outline"
-            >
-              {translateCopy(retiredFix.targetId === CHARACTER_POOL_DLC_ID ? 'row.replaceWithCharacterPool' : 'row.replaceWithCore')}
-            </Button>
-          ) : null}
-        </div>
+      {retiredFix !== null ? (
+        <RetiredRelationNotice editable={editable} fix={retiredFix} id={retiredId} onFix={onFixRetired} />
       ) : null}
     </li>
+  );
+}
+
+/** Why a relation that still names a card component is no longer valid, with its one-step fix. */
+function RetiredRelationNotice({
+  editable,
+  fix,
+  id,
+  onFix,
+}: Readonly<{
+  editable: boolean;
+  fix: RetiredComponentRelationFix;
+  id: string;
+  onFix: () => void;
+}>) {
+  const translateCopy = useTranslations(messages);
+  const replacementName = useRelationTargetName(fix.targetId ?? '');
+  const message = fix.kind === 'replace' ? translateCopy('row.componentRetired')
+    : fix.reason === 'conflict' ? translateCopy('row.componentConflictRetired')
+      : translateCopy('row.componentReplacementDeclared', { name: replacementName });
+  return (
+    <div className="c-relations-row__retired">
+      <p id={id}>{message}</p>
+      {fix.kind === 'replace' ? (
+        <Button
+          aria-describedby={id}
+          disabled={!editable}
+          onClick={onFix}
+          size="sm"
+          type="button"
+          variant="outline"
+        >
+          {translateCopy(fix.targetId === CHARACTER_POOL_DLC_ID ? 'row.replaceWithCharacterPool' : 'row.replaceWithCore')}
+        </Button>
+      ) : null}
+    </div>
   );
 }
 
@@ -435,12 +451,6 @@ export function RelationsEditor({
     return () => window.cancelAnimationFrame(frame);
   }, [value, customKeys]);
 
-  function declaredKind(targetId: string): RelationKind | null {
-    if (Object.hasOwn(value.dependencies, targetId)) return 'dependencies';
-    if (Object.hasOwn(value.conflicts, targetId)) return 'conflicts';
-    return null;
-  }
-
   function forget(set: ReadonlySet<string>, key: string): ReadonlySet<string> {
     if (!set.has(key)) return set;
     const remaining = new Set(set);
@@ -449,7 +459,7 @@ export function RelationsEditor({
   }
 
   function addRelation(kind: RelationKind, targetId: string, range: string) {
-    if (!editable || declaredKind(targetId) !== null) return;
+    if (!editable || declaredRelationKind(value, targetId) !== null) return;
     pendingFocusIdRef.current = relationTypeId(relationLocator(kind, targetId));
     controller.update({ ...value, [kind]: { ...value[kind], [targetId]: range } });
     setQuery('');
@@ -535,7 +545,7 @@ export function RelationsEditor({
               const key = relationRangeKey(kind, targetId);
               const adjacent = entries[index + 1]?.[0] ?? entries[index - 1]?.[0] ?? null;
               const focusAfterRemoval = adjacent
-                ? relationRemoveButtonId(relationLocator(kind, adjacent))
+                ? relationRemoveButtonId(kind, adjacent)
                 : 'relation-search';
               return (
                 <RelationRow
@@ -564,117 +574,115 @@ export function RelationsEditor({
   });
 
   return (
-    <TooltipProvider delayDuration={250}>
-      <section className="c-ed-section c-relations">
-        <SectionHead
-          actions={(
-            <span aria-live="polite" className="c-relations__feedback" role="status" title={feedbackText}>
-              {feedbackText}
-            </span>
-          )}
-          headingId="relations-title"
-          title={translateCopy('relations.title')}
-          titleExtras={(
-            <HelpHint label={translateCopy('relations.title')}>{translateCopy('relations.help')}</HelpHint>
-          )}
-        />
-        <div className="c-relations__page">
-          <div className="c-relations__main">
-            <section aria-labelledby="relation-add-title" className="c-panel c-relations-card">
-              <div className="c-relations-card__head">
-                <h3 id="relation-add-title">{translateCopy('add.title')}</h3>
-                <HelpHint label={translateCopy('add.title')} size="compact">{translateCopy('add.help')}</HelpHint>
-              </div>
-              <div className="c-relations-add">
-                <label className="c-relations-search">
-                  <Search aria-hidden="true" />
-                  <input
-                    aria-describedby={searchMessage ? 'relation-search-error' : undefined}
-                    aria-label={translateCopy('add.searchLabel')}
-                    autoComplete="off"
+    <section className="c-ed-section c-relations">
+      <SectionHead
+        actions={(
+          <span aria-live="polite" className="c-relations__feedback" role="status" title={feedbackText}>
+            {feedbackText}
+          </span>
+        )}
+        headingId="relations-title"
+        title={translateCopy('relations.title')}
+        titleExtras={(
+          <HelpHint label={translateCopy('relations.title')}>{translateCopy('relations.help')}</HelpHint>
+        )}
+      />
+      <div className="c-relations__page">
+        <div className="c-relations__main">
+          <section aria-labelledby="relation-add-title" className="c-panel c-relations-card">
+            <div className="c-relations-card__head">
+              <h3 id="relation-add-title">{translateCopy('add.title')}</h3>
+              <HelpHint label={translateCopy('add.title')} size="compact">{translateCopy('add.help')}</HelpHint>
+            </div>
+            <div className="c-relations-add">
+              <label className="c-relations-search">
+                <Search aria-hidden="true" />
+                <input
+                  aria-describedby={searchMessage ? 'relation-search-error' : undefined}
+                  aria-label={translateCopy('add.searchLabel')}
+                  autoComplete="off"
+                  disabled={!editable}
+                  id="relation-search"
+                  onChange={(event) => setQuery(event.currentTarget.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Escape' && query) {
+                      event.preventDefault();
+                      setQuery('');
+                    }
+                  }}
+                  placeholder={translateCopy('add.searchPlaceholder')}
+                  type="search"
+                  value={query}
+                />
+              </label>
+              <div aria-label={translateCopy('add.as')} className="c-segmented" role="group">
+                {(['dependencies', 'conflicts'] as const).map((kind) => (
+                  <button
+                    aria-pressed={addKind === kind}
+                    className="c-segmented__item"
                     disabled={!editable}
-                    id="relation-search"
-                    onChange={(event) => setQuery(event.currentTarget.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Escape' && query) {
-                        event.preventDefault();
-                        setQuery('');
-                      }
-                    }}
-                    placeholder={translateCopy('add.searchPlaceholder')}
-                    type="search"
-                    value={query}
+                    key={kind}
+                    onClick={() => setAddKind(kind)}
+                    type="button"
+                  >
+                    {translateCopy(kind === 'dependencies' ? 'relation.dependency' : 'relation.conflict')}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="c-relations-add__results">
+              {!showResults ? (
+                <div aria-label={translateCopy('add.common')} className="c-relations-shortcuts" role="group">
+                  <span className="c-relations-hint">{translateCopy('add.common')}</span>
+                  <CommonRelationShortcuts
+                    editable={editable}
+                    onAdd={addRelation}
+                    value={value}
                   />
-                </label>
-                <div aria-label={translateCopy('add.as')} className="c-segmented" role="group">
-                  {(['dependencies', 'conflicts'] as const).map((kind) => (
-                    <button
-                      aria-pressed={addKind === kind}
-                      className="c-segmented__item"
-                      disabled={!editable}
-                      key={kind}
-                      onClick={() => setAddKind(kind)}
-                      type="button"
-                    >
-                      {translateCopy(kind === 'dependencies' ? 'relation.dependency' : 'relation.conflict')}
-                    </button>
-                  ))}
+                  <span className="c-relations-hint c-relations-shortcuts__hint">{translateCopy('add.searchHint')}</span>
                 </div>
-              </div>
-              <div className="c-relations-add__results">
-                {!showResults ? (
-                  <div aria-label={translateCopy('add.common')} className="c-relations-shortcuts" role="group">
-                    <span className="c-relations-hint">{translateCopy('add.common')}</span>
-                    <CommonRelationShortcuts
+              ) : searchMessage ? (
+                <div className="c-relations-search-error">
+                  <p className="c-relations-hint is-error" id="relation-search-error" role="alert">{searchMessage}</p>
+                  <Button
+                    onClick={() => { retryRead(() => searchState.mutate()); }}
+                    size="sm"
+                    type="button"
+                    variant="outline"
+                  >
+                    {translateCopy('add.retry')}
+                  </Button>
+                </div>
+              ) : results.length > 0 ? (
+                <ul aria-label={translateCopy('add.results')} className="c-relations-results">
+                  {results.map((target) => (
+                    <SearchResult
+                      addKind={addKind}
+                      added={declaredRelationKind(value, target.targetId)}
                       editable={editable}
+                      key={`${target.kind}:${target.targetId}`}
                       onAdd={addRelation}
-                      value={value}
+                      target={target}
                     />
-                    <span className="c-relations-hint c-relations-shortcuts__hint">{translateCopy('add.searchHint')}</span>
-                  </div>
-                ) : searchMessage ? (
-                  <div className="c-relations-search-error">
-                    <p className="c-relations-hint is-error" id="relation-search-error" role="alert">{searchMessage}</p>
-                    <Button
-                      onClick={() => { retryRead(() => searchState.mutate()); }}
-                      size="sm"
-                      type="button"
-                      variant="outline"
-                    >
-                      {translateCopy('add.retry')}
-                    </Button>
-                  </div>
-                ) : results.length > 0 ? (
-                  <ul aria-label={translateCopy('add.results')} className="c-relations-results">
-                    {results.map((target) => (
-                      <SearchResult
-                        addKind={addKind}
-                        added={declaredKind(target.targetId)}
-                        editable={editable}
-                        key={`${target.kind}:${target.targetId}`}
-                        onAdd={addRelation}
-                        target={target}
-                      />
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="c-relations-hint" role="status">
-                    {searching ? translateCopy('add.searching') : translateCopy('add.noResults')}
-                  </p>
-                )}
-              </div>
-            </section>
-            {lists}
-          </div>
-          <aside className="c-relations__aside">
-            <RelationsPreview
-              draftId={initial.draftId}
-              packageId={packageId}
-              revision={projectionRevision}
-            />
-          </aside>
+                  ))}
+                </ul>
+              ) : (
+                <p className="c-relations-hint" role="status">
+                  {searching ? translateCopy('add.searching') : translateCopy('add.noResults')}
+                </p>
+              )}
+            </div>
+          </section>
+          {lists}
         </div>
-      </section>
-    </TooltipProvider>
+        <aside className="c-relations__aside">
+          <RelationsPreview
+            draftId={initial.draftId}
+            packageId={packageId}
+            revision={projectionRevision}
+          />
+        </aside>
+      </div>
+    </section>
   );
 }

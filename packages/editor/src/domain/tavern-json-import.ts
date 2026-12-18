@@ -100,10 +100,11 @@ export type TavernJsonImportPreview = Readonly<{
   format: TavernJsonImportFormat | null;
   entries: readonly TavernJsonImportEntryCandidateV2[];
   /**
-   * The JSON pointer of each entry's source object, aligned with `entries`;
-   * an issue whose path starts with one belongs to that entry.
+   * The JSON pointer of every source object, in file order, whether or not it
+   * converted; `entries` aligns with it whenever it is not empty. An issue
+   * belongs to the source object whose pointer is its path or a prefix of it.
    */
-  entryPaths: readonly string[];
+  sourcePaths: readonly string[];
   counts: Readonly<{ total: number; worldbook: number; regex: number; script: number }>;
   issues: readonly TavernJsonImportIssue[];
   canImport: boolean;
@@ -330,7 +331,7 @@ function emptyPreview(issues: readonly TavernJsonImportIssue[]): TavernJsonImpor
   return Object.freeze({
     format: null,
     entries: Object.freeze([]),
-    entryPaths: Object.freeze([]),
+    sourcePaths: Object.freeze([]),
     counts: Object.freeze({ total: 0, worldbook: 0, regex: 0, script: 0 }),
     issues: Object.freeze([...issues]),
     canImport: false,
@@ -973,6 +974,7 @@ function parseScriptEntry(
   if (candidate?.type === 'script') appendEntryPublishIssues(candidate, '', issues);
   return buildPreview(
     'script-single',
+    [''],
     candidate ? [Object.freeze({ path: '', candidate })] : [],
     options,
     issues,
@@ -1142,6 +1144,7 @@ function exceedsSerializedCandidateBudget(
 
 function buildPreview(
   format: TavernJsonImportFormat,
+  sourcePaths: readonly string[],
   located: readonly LocatedCandidate[],
   options: TavernJsonImportParseOptions,
   issues: TavernJsonImportIssueCollector,
@@ -1167,7 +1170,7 @@ function buildPreview(
   return Object.freeze({
     format,
     entries: Object.freeze(hasErrors ? [] : mapped),
-    entryPaths: Object.freeze(hasErrors ? [] : located.map(({ path }) => path)),
+    sourcePaths: Object.freeze(sourcePaths),
     counts,
     issues: previewIssues,
     canImport: !hasErrors && mapped.length > 0,
@@ -1234,12 +1237,12 @@ export function parseTavernJsonImport(
         'Top-level worldbook metadata does not create Workshop entries.',
       ));
     }
-    const located = rawEntries.flatMap(([recordKey, rawEntry]) => {
-      const basePath = pointer('/entries', recordKey);
-      const candidate = parseWorldbookEntry(rawEntry, recordKey, basePath, issues);
+    const sourcePaths = rawEntries.map(([recordKey]) => pointer('/entries', recordKey));
+    const located = rawEntries.flatMap(([recordKey, rawEntry], index) => {
+      const candidate = parseWorldbookEntry(rawEntry, recordKey, sourcePaths[index]!, issues);
       return candidate ? [candidate] : [];
     });
-    return buildPreview('worldbook', located, options, issues);
+    return buildPreview('worldbook', sourcePaths, located, options, issues);
   }
 
   if (Array.isArray(root)) {
@@ -1254,12 +1257,12 @@ export function parseTavernJsonImport(
         `The regex count exceeds the import limit of ${formatCount(WORKSHOP_LOCAL_JSON_MAX_ENTRIES)}.`,
       )]);
     }
+    const sourcePaths = root.map((_, index) => pointer('', index));
     const located = root.flatMap((rawRegex, index) => {
-      const basePath = pointer('', index);
-      const candidate = parseRegexEntry(rawRegex, basePath, issues);
+      const candidate = parseRegexEntry(rawRegex, sourcePaths[index]!, issues);
       return candidate ? [candidate] : [];
     });
-    return buildPreview('regex-batch', located, options, issues);
+    return buildPreview('regex-batch', sourcePaths, located, options, issues);
   }
 
   // One native object at a time: a script, or a folder that is refused.
@@ -1276,7 +1279,7 @@ export function parseTavernJsonImport(
     )
   ) {
     const candidate = parseRegexEntry(root, '', issues);
-    return buildPreview('regex-single', candidate ? [candidate] : [], options, issues);
+    return buildPreview('regex-single', [''], candidate ? [candidate] : [], options, issues);
   }
 
   return emptyPreview([issue(

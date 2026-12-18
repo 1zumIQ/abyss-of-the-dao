@@ -12,10 +12,11 @@ import { resolveRovingFocusIndex } from '@daoyuan/workshop-client/shell/roving-f
 
 import { draftAssetPreviewPath } from '../../api/asset-preview';
 import { WORKSHOP_IMAGE_ACCEPT } from './asset-files';
-import { ImageFolderGroups } from './ImageFolderGroups';
+import { ImageFolderGroups, shownGroupImages } from './ImageFolderGroups';
 import {
   folderDisplayPath,
   groupImages,
+  imageGroupKey,
   imagePickerFolders,
   imageTheme,
   inImageScope,
@@ -102,9 +103,9 @@ function ImageLibraryPickerContent({
   }, [attachedPaths]);
   const folders = useMemo(() => imagePickerFolders(assets), [assets]);
   const [folder, setFolder] = useState(() => {
-    // Start in the folder of the image being replaced, or of the target's last image, so its siblings come first.
+    // Start in the folder of the image being replaced, or of the target's last image in library order, so its siblings come first.
     const last = assets.find((asset) => asset.assetId === currentAssetId)?.path ?? [...attachedPaths].at(-1);
-    const group = last?.split('/').slice(0, 3).join('/');
+    const group = last === undefined ? undefined : imageGroupKey(last);
     return group && folders.some((option) => option.value === group) ? group : 'all';
   });
   const [query, setQuery] = useState('');
@@ -119,8 +120,8 @@ function ImageLibraryPickerContent({
   const typeaheadRef = useRef({ query: '', timestamp: 0 });
 
   const list = useMemo(() => sortImages(assets.filter((asset) => (
-    (folder === 'all' || inImageScope(asset, folder))
-    && (filter === 'all' || (filter === 'new' ? asset.source === 'draft_private' : (usage?.get(asset.assetId) ?? 0) === 0))
+    inImageScope(asset, folder)
+    && (filter === 'all' || (filter === 'new' ? inImageScope(asset, 'new') : (usage?.get(asset.assetId) ?? 0) === 0))
     && matchesImageQuery(asset, query)
   )), 'path'), [assets, filter, folder, query, usage]);
   const groups = useMemo(() => groupImages(list), [list]);
@@ -129,10 +130,9 @@ function ImageLibraryPickerContent({
   const uploadFolder = folder === 'all' ? 'assets' : folder;
   const count = selected.length;
   // The tiles in view, in order: arrow keys and typeahead move between the selectable ones.
-  const focusable = shownGroups.flatMap((group) => {
-    if (fold.group(group.key).collapsed) return [];
-    return openGroups.has(group.key) ? group.images : group.images.slice(0, PER_GROUP);
-  }).filter((asset) => !(multi && attachedPaths.has(asset.path)));
+  const focusable = shownGroups.flatMap((group) => (
+    shownGroupImages(group, fold.group(group.key).collapsed, openGroups.has(group.key), PER_GROUP)
+  )).filter((asset) => !(multi && attachedAssetIds?.has(asset.assetId)));
   const tabStop = focusable.find((asset) => selected.includes(asset.assetId))?.assetId ?? focusable[0]?.assetId ?? null;
 
   function focusOption(assetId: string | undefined) {
@@ -162,7 +162,7 @@ function ImageLibraryPickerContent({
   }
 
   function toggle(asset: Asset) {
-    if (busy || (multi && attachedPaths.has(asset.path))) return;
+    if (busy || (multi && attachedAssetIds?.has(asset.assetId))) return;
     if (!multi) {
       setSelected([asset.assetId]);
       return;
@@ -327,7 +327,7 @@ function ImageLibraryPickerContent({
                   return next;
                 })}
                 renderTile={(asset) => {
-                  const added = multi && attachedPaths.has(asset.path);
+                  const added = multi && (attachedAssetIds?.has(asset.assetId) ?? false);
                   const isSelected = selected.includes(asset.assetId);
                   const used = usage?.get(asset.assetId);
                   const meta = added

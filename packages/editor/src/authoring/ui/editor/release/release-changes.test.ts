@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 
 import type { WorkshopAuthoringDraftDiffTransport } from '@daoyuan/editor/authoring/domain';
 
-import { releaseChangeCategories } from './release-changes';
+import {
+  RELEASE_CHANGE_CATEGORY_IDS,
+  releaseChangeCategories,
+  type ReleaseChangeCategoryId,
+} from './release-changes';
 
 type Diff = WorkshopAuthoringDraftDiffTransport['diff'];
 
@@ -81,10 +85,10 @@ function diff(overrides: Partial<Diff> = {}): Diff {
 
 describe('releaseChangeCategories', () => {
   const categories = releaseChangeCategories(diff(), new Map([['entry_a', '北冥 · 内门规矩']]), 'en');
-  const byId = (id: string) => categories.find((category) => category.id === id)!;
+  const byId = (id: ReleaseChangeCategoryId) => categories[id];
 
   it('groups the diff into the five categories with their full totals', () => {
-    expect(categories.map((category) => [category.id, category.total])).toEqual([
+    expect(RELEASE_CHANGE_CATEGORY_IDS.map((id) => [id, categories[id].total])).toEqual([
       ['work', 3],
       ['relations', 2],
       ['entries', 312],
@@ -118,5 +122,24 @@ describe('releaseChangeCategories', () => {
   it('lists images by label and README by its size', () => {
     expect(byId('images').rows[0]).toMatchObject({ label: 'Cover', path: '/assets/cover.webp', value: 'assets/cover.webp' });
     expect(byId('readme').rows[0]).toMatchObject({ label: 'README', path: '/README.md', value: '1,234 bytes' });
+  });
+
+  it('reads values as Review does: one line, with escapes and null visible', () => {
+    const multiline = releaseChangeCategories(diff({
+      packageChanges: [
+        { kind: 'changed', pointer: '/summary', before: 'Old', after: 'Line one\nLine two' },
+        { kind: 'removed', pointer: '/tags/0', before: null },
+      ],
+    }), new Map(), 'en');
+    expect(multiline.work.rows.map((row) => row.value)).toEqual(['Line one\\nLine two', 'null']);
+  });
+
+  it('counts styles with images', () => {
+    const withStyles = releaseChangeCategories(diff({
+      summary: { packageFieldChanges: 3, relationChanges: 2, entryChanges: 312, assetChanges: 1, textFileChanges: 4 },
+      sections: { ...diff().sections, styleChanges: visible(0, 3) },
+    }), new Map(), 'en');
+    expect(withStyles.images.total).toBe(4);
+    expect(withStyles.readme.total).toBe(1);
   });
 });

@@ -16,18 +16,11 @@ export type TavernImportRow = Readonly<{
   issues: readonly ImportIssue[];
 }>;
 
-/**
- * The source object an issue belongs to: one worldbook record or one item of a
- * regex batch. Anything else (a single regex or script, top-level fields) is
- * the whole file.
- */
-function issueRoot(format: TavernJsonImportPreview['format'], path: string): string {
-  const segments = path.split('/').slice(1);
-  if (format === 'worldbook' && segments[0] === 'entries' && segments.length >= 2) {
-    return `/entries/${segments[1]}`;
-  }
-  if (format === 'regex-batch' && segments.length >= 1 && /^\d+$/u.test(segments[0]!)) {
-    return `/${segments[0]}`;
+/** The source object an issue belongs to: the one whose pointer is its path or a prefix of it, else the whole file. */
+function issueOwner(sourcePaths: ReadonlySet<string>, path: string): string {
+  for (let end = path.length; end > 0; end = path.lastIndexOf('/', end - 1)) {
+    const prefix = path.slice(0, end);
+    if (sourcePaths.has(prefix)) return prefix;
   }
   return '';
 }
@@ -38,31 +31,28 @@ function statusOf(issues: readonly ImportIssue[]): TavernImportRowStatus {
 }
 
 /**
- * One row per source entry with the issues found in it, in file order, then
- * one row per source object whose issues belong to no importable entry. Any
- * error blocks the whole import, so its rows are marked not imported.
+ * One row per source object in file order, when it converted or has issues,
+ * then one row for issues of the whole file. Any error blocks the whole
+ * import, so no row has a candidate then.
  */
 export function tavernImportReviewRows(preview: TavernJsonImportPreview): readonly TavernImportRow[] {
-  const byRoot = new Map<string, ImportIssue[]>();
+  const sourcePaths = new Set(preview.sourcePaths);
+  const byOwner = new Map<string, ImportIssue[]>();
   for (const issue of preview.issues) {
-    const root = issueRoot(preview.format, issue.path);
-    const list = byRoot.get(root);
+    const owner = issueOwner(sourcePaths, issue.path);
+    const list = byOwner.get(owner);
     if (list) list.push(issue);
-    else byRoot.set(root, [issue]);
+    else byOwner.set(owner, [issue]);
   }
-  const rows: TavernImportRow[] = preview.entries.map((candidate, index) => {
-    const path = preview.entryPaths[index] ?? '';
-    const issues = byRoot.get(path) ?? [];
-    byRoot.delete(path);
-    return { path, candidate, status: statusOf(issues), issues };
-  });
-  // Issues come errors first; these rows follow the file instead, with the whole file last.
-  const rest = [...byRoot].sort(([left], [right]) => (
-    left === '' ? 1 : right === '' ? -1 : left.localeCompare(right, 'en', { numeric: true })
-  ));
-  for (const [path, issues] of rest) {
-    rows.push({ path, candidate: null, status: statusOf(issues), issues });
+  const rows: TavernImportRow[] = [];
+  for (const [index, path] of preview.sourcePaths.entries()) {
+    const candidate = preview.entries[index] ?? null;
+    const issues = byOwner.get(path) ?? [];
+    byOwner.delete(path);
+    if (candidate !== null || issues.length > 0) rows.push({ path, candidate, status: statusOf(issues), issues });
   }
+  const fileIssues = byOwner.get('');
+  if (fileIssues) rows.push({ path: '', candidate: null, status: statusOf(fileIssues), issues: fileIssues });
   return rows;
 }
 

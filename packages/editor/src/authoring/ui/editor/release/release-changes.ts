@@ -1,3 +1,10 @@
+import {
+  reviewDiffAssetLabel,
+  reviewDiffAssetSubject,
+  reviewDiffChangeTotals,
+  reviewDiffRelationRanges,
+  reviewDiffScalarText,
+} from '@daoyuan/domain/content-diff';
 import { translate, type Locale } from '@daoyuan/i18n/core';
 
 import type { WorkshopAuthoringDraftDiffTransport } from '@daoyuan/editor/authoring/domain';
@@ -6,7 +13,6 @@ import { entryTypeLabel } from '../entries/kinds';
 import { messages } from './messages';
 
 type Diff = WorkshopAuthoringDraftDiffTransport['diff'];
-type Scalar = string | number | boolean | null;
 
 export type ReleaseChangeOp = 'added' | 'changed' | 'removed';
 export type ReleaseChangeCategoryId = 'work' | 'relations' | 'entries' | 'images' | 'readme';
@@ -21,8 +27,6 @@ export interface ReleaseChangeRow {
 }
 
 export interface ReleaseChangeCategory {
-  readonly id: ReleaseChangeCategoryId;
-  readonly label: string;
   /** Every change in the category, including the ones the bounded diff does not carry. */
   readonly total: number;
   readonly rows: readonly ReleaseChangeRow[];
@@ -36,17 +40,13 @@ export const RELEASE_CHANGE_CATEGORY_IDS: readonly ReleaseChangeCategoryId[] = [
   'readme',
 ];
 
-const KNOWN_ENTRY_TYPES = new Set(['worldbook', 'character', 'regex', 'script']);
-
-function scalarText(value: Scalar | undefined): string {
-  if (value === undefined || value === null) return '∅';
-  return String(value);
-}
-
-function changeValue(change: Readonly<{ kind: ReleaseChangeOp; before?: Scalar; after?: Scalar }>): string {
-  if (change.kind === 'removed') return scalarText(change.before);
-  return scalarText(change.after);
-}
+const CATEGORY_LABEL_KEYS = {
+  work: 'releasechanges.workInformation',
+  relations: 'releasechanges.dependenciesAndConflicts',
+  entries: 'releasechanges.entries',
+  images: 'releasechanges.imagesAndStyles',
+  readme: 'releasechanges.readme',
+} as const satisfies Record<ReleaseChangeCategoryId, string>;
 
 /** Work information pointers read by their field name; unknown pointers keep the pointer itself. */
 function packageFieldLabel(pointer: string, locale: Locale): string {
@@ -60,12 +60,6 @@ function packageFieldLabel(pointer: string, locale: Locale): string {
     case 'ordering': return translate(messages, locale, 'releasechanges.fieldOpeningPresets');
     default: return pointer || '/';
   }
-}
-
-function entryTypeText(type: string, locale: Locale): string {
-  return KNOWN_ENTRY_TYPES.has(type)
-    ? entryTypeLabel(type as Parameters<typeof entryTypeLabel>[0], locale)
-    : type;
 }
 
 function byteText(bytes: number, locale: Locale): string {
@@ -93,17 +87,18 @@ function workRows(diff: Diff, locale: Locale): ReleaseChangeRow[] {
     path: change.pointer || '/',
     // A version reads as the step from the compared release; other fields show their value in this version.
     value: change.kind === 'changed' && change.pointer === '/version'
-      ? `${scalarText(change.before)} → ${scalarText(change.after)}`
-      : changeValue(change),
+      ? `${reviewDiffScalarText(change.before)} → ${reviewDiffScalarText(change.after)}`
+      : reviewDiffScalarText(change.kind === 'removed' ? change.before : change.after),
   }));
 }
 
 function relationRows(diff: Diff, locale: Locale): ReleaseChangeRow[] {
   return diff.relationChanges.map((change) => {
     const dependency = change.relation === 'dependency';
+    const ranges = reviewDiffRelationRanges(change);
     const range = change.kind === 'changed'
-      ? `${change.beforeRange ?? '∅'} → ${change.afterRange ?? '∅'}`
-      : (change.kind === 'removed' ? change.beforeRange : change.afterRange) ?? '∅';
+      ? `${ranges.before} → ${ranges.after}`
+      : change.kind === 'removed' ? ranges.before : ranges.after;
     return {
       key: `${change.relation}:${change.targetId}`,
       op: change.kind,
@@ -123,7 +118,7 @@ function entryRows(
 ): ReleaseChangeRow[] {
   return diff.entryChanges.map((change) => {
     const type = change.kind === 'removed' ? change.beforeType : change.afterType;
-    const parts = [entryTypeText(type, locale)];
+    const parts = [entryTypeLabel(type, locale)];
     if (change.kind === 'changed') {
       if (change.fieldChangeCount > 0) {
         parts.push(translate(messages, locale, 'releasechanges.fieldsChanged', {
@@ -144,7 +139,7 @@ function entryRows(
 
 function imageRows(diff: Diff, locale: Locale): ReleaseChangeRow[] {
   const assets = diff.assetChanges.map((change): ReleaseChangeRow => {
-    const asset = change.kind === 'removed' ? change.before : change.after;
+    const asset = reviewDiffAssetSubject(change);
     let value = asset.path;
     if (change.kind === 'changed') {
       if (change.pathChange) value = `${change.pathChange.before} → ${change.pathChange.after}`;
@@ -153,7 +148,7 @@ function imageRows(diff: Diff, locale: Locale): ReleaseChangeRow[] {
     return {
       key: `asset:${change.assetId}`,
       op: change.kind,
-      label: asset.label || asset.path,
+      label: reviewDiffAssetLabel(asset),
       path: `/${asset.path}`,
       value,
     };
@@ -185,49 +180,17 @@ export function releaseChangeCategories(
   diff: Diff,
   entryLabels: ReadonlyMap<string, string>,
   locale: Locale,
-): readonly ReleaseChangeCategory[] {
-  return [
-    {
-      id: 'work',
-      label: translate(messages, locale, 'releasechanges.workInformation'),
-      total: diff.summary.packageFieldChanges,
-      rows: workRows(diff, locale),
-    },
-    {
-      id: 'relations',
-      label: translate(messages, locale, 'releasechanges.dependenciesAndConflicts'),
-      total: diff.summary.relationChanges,
-      rows: relationRows(diff, locale),
-    },
-    {
-      id: 'entries',
-      label: translate(messages, locale, 'releasechanges.entries'),
-      total: diff.summary.entryChanges,
-      rows: entryRows(diff, entryLabels, locale),
-    },
-    {
-      id: 'images',
-      label: translate(messages, locale, 'releasechanges.imagesAndStyles'),
-      total: diff.summary.assetChanges + diff.sections.styleChanges.totalCount,
-      rows: imageRows(diff, locale),
-    },
-    {
-      id: 'readme',
-      label: translate(messages, locale, 'releasechanges.readme'),
-      total: diff.readmeChange === null ? 0 : 1,
-      rows: readmeRows(diff, locale),
-    },
-  ];
+): Readonly<Record<ReleaseChangeCategoryId, ReleaseChangeCategory>> {
+  const totals = reviewDiffChangeTotals(diff);
+  return {
+    work: { total: totals.packageFields, rows: workRows(diff, locale) },
+    relations: { total: totals.relations, rows: relationRows(diff, locale) },
+    entries: { total: totals.entries, rows: entryRows(diff, entryLabels, locale) },
+    images: { total: totals.assets + totals.styles, rows: imageRows(diff, locale) },
+    readme: { total: totals.readme, rows: readmeRows(diff, locale) },
+  };
 }
 
-/** Category labels for the rail before the diff has loaded. */
 export function releaseChangeCategoryLabel(id: ReleaseChangeCategoryId, locale: Locale): string {
-  const keys = {
-    work: 'releasechanges.workInformation',
-    relations: 'releasechanges.dependenciesAndConflicts',
-    entries: 'releasechanges.entries',
-    images: 'releasechanges.imagesAndStyles',
-    readme: 'releasechanges.readme',
-  } as const;
-  return translate(messages, locale, keys[id]);
+  return translate(messages, locale, CATEGORY_LABEL_KEYS[id]);
 }

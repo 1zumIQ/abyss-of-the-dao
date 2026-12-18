@@ -19,9 +19,8 @@ import { messages } from './messages';
 import {
   filterInsertableImages,
   README_INSERT_PAGE_SIZE,
-  readmeImagePaths,
   readmeImageScopes,
-  readmeOutline,
+  type ReadmeFacts,
   type ReadmeImageScope,
   type ReadmeImageScopeOption,
 } from './readme-model';
@@ -45,9 +44,8 @@ function Card({ aside, children, className, title }: Readonly<{
   );
 }
 
-function ReadmeOutline({ readme }: Readonly<{ readme: string }>) {
+function ReadmeOutline({ outline }: Readonly<{ outline: ReadmeFacts['outline'] }>) {
   const translateCopy = useTranslations(messages);
-  const outline = useMemo(() => readmeOutline(readme), [readme]);
   return (
     <Card title={translateCopy('readmeeditor.outline')}>
       {outline.length > 0 ? (
@@ -80,11 +78,11 @@ function scopeLabel(option: ReadmeImageScopeOption, translateCopy: Translate, fo
   return `${name} · ${format(option.count)}`;
 }
 
-function ReadmeInsertImage({ assets, editable, onInsert, readme }: Readonly<{
+function ReadmeInsertImage({ assets, editable, onInsert, facts }: Readonly<{
   assets: readonly WorkshopAuthoringAssetDescriptorV1[];
   editable: boolean;
   onInsert: (asset: WorkshopAuthoringAssetDescriptorV1) => void;
-  readme: string;
+  facts: ReadmeFacts;
 }>) {
   const translateCopy = useTranslations(messages);
   const { locale } = useLocale();
@@ -92,7 +90,7 @@ function ReadmeInsertImage({ assets, editable, onInsert, readme }: Readonly<{
   const [query, setQuery] = useState('');
   const [scope, setScope] = useState<ReadmeImageScope>('all');
   const [limit, setLimit] = useState(README_INSERT_PAGE_SIZE);
-  const inReadme = useMemo(() => readmeImagePaths(readme), [readme]);
+  const inReadme = facts.imagePaths;
   const scopes = useMemo(() => readmeImageScopes(assets, inReadme), [assets, inReadme]);
   const insertable = useMemo(
     () => filterInsertableImages(assets, query, scope, inReadme),
@@ -219,12 +217,13 @@ export function ReadmeAside(props: Readonly<{
   assets: readonly WorkshopAuthoringAssetDescriptorV1[];
   editable: boolean;
   onInsert: (asset: WorkshopAuthoringAssetDescriptorV1) => void;
-  readme: string;
+  /** The README's facts, read once by the editor. */
+  facts: ReadmeFacts;
 }>) {
   return (
     <TooltipProvider delayDuration={250}>
       <aside className="c-readme__aside">
-        <ReadmeOutline readme={props.readme} />
+        <ReadmeOutline outline={props.facts.outline} />
         <ReadmeInsertImage {...props} />
       </aside>
     </TooltipProvider>

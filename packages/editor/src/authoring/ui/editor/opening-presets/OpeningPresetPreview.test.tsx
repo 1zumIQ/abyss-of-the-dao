@@ -31,7 +31,7 @@ afterEach(() => { act(() => setClientLocale('en')); });
 
 function renderPreview(value: OpeningPresetContent, { locale = 'en', mode = 'simple' }: { locale?: Locale; mode?: Mode } = {}) {
   act(() => setClientLocale(locale));
-  render(<LocaleProvider><OpeningPresetPreview entryId={entryId} source={source} value={value} previewMode={mode} /></LocaleProvider>);
+  render(<LocaleProvider><OpeningPresetPreview entryId={entryId} source={source} value={value} mode={value.scope === 'complete' ? value.values.mode : mode} /></LocaleProvider>);
   const message = (key: MessageKey, parameters?: MessageParameters) => translate(messages, locale, key, parameters);
   const result = () => screen.getByRole('region', { name: message('openingpresetpreview.loadedResult') });
   const block = (key: MessageKey) => within(result()).getByRole('region', { name: message(key) });

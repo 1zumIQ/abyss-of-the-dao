@@ -6,11 +6,8 @@ import {
   appendReadmeImage,
   assetTopFolder,
   filterInsertableImages,
-  readmeImageCount,
-  readmeImagePaths,
+  readmeFacts,
   readmeImageScopes,
-  readmeLineCount,
-  readmeOutline,
 } from './readme-model';
 
 const draftId = '018f0000-0000-7000-8000-000000000001';
@@ -39,10 +36,10 @@ const cover = asset(1, 'Cover', 'assets/cover.webp');
 const smile = asset(2, 'Smile', 'assets/characters/lin/smile.webp', 'inherited_release');
 const gate = asset(3, 'Gate', 'assets/places/gate.webp', 'published_release');
 
-describe('readmeOutline', () => {
+describe('readmeFacts outline', () => {
   it('lists level 1 to 3 headings with their lines, outside fenced code', () => {
     const readme = '# Title\n\ntext\n## Contents ##\n```\n# not a heading\n```\n### Deep\n#### Too deep\n#no-space';
-    expect(readmeOutline(readme)).toEqual([
+    expect(readmeFacts(readme).outline).toEqual([
       { text: 'Title', level: 1, line: 1 },
       { text: 'Contents', level: 2, line: 4 },
       { text: 'Deep', level: 3, line: 8 },
@@ -53,20 +50,26 @@ describe('readmeOutline', () => {
 describe('README stats', () => {
   it('counts lines and image references', () => {
     const readme = '# A\n![x](assets/cover.webp)\n![y](assets/missing.webp)\n';
-    expect(readmeLineCount(readme)).toBe(4);
-    expect(readmeImageCount(readme)).toBe(2);
-    expect(readmeImageCount('')).toBe(0);
+    expect(readmeFacts(readme)).toMatchObject({ lineCount: 4, imageCount: 2 });
+    expect(readmeFacts('').imageCount).toBe(0);
+  });
+
+  it('skips images in fenced code, as the outline skips headings there', () => {
+    const readme = '![a](assets/cover.webp)\n```md\n![b](assets/places/gate.webp)\n```\n';
+    const facts = readmeFacts(readme);
+    expect(facts.imageCount).toBe(1);
+    expect([...facts.imagePaths]).toEqual(['assets/cover.webp']);
   });
 
   it('resolves referenced image paths', () => {
-    expect([...readmeImagePaths('![a](./assets/cover.webp) ![b](assets/places/gate.webp "Gate")')])
+    expect([...readmeFacts('![a](./assets/cover.webp) ![b](assets/places/gate.webp "Gate")').imagePaths])
       .toEqual(['assets/cover.webp', 'assets/places/gate.webp']);
   });
 });
 
 describe('Insert image filters', () => {
   const assets = [cover, smile, gate];
-  const inReadme = readmeImagePaths('![Cover](assets/cover.webp)');
+  const inReadme = readmeFacts('![Cover](assets/cover.webp)').imagePaths;
 
   it('groups images by their top two folders', () => {
     expect(assetTopFolder(cover.path)).toBe('assets');

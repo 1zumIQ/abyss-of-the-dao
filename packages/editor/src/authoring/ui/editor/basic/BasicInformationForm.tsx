@@ -178,10 +178,17 @@ export function BasicInformationForm({
   }
 
   const published = editor?.latestRelease?.version ?? null;
-  const bumps = published === null ? [] : VERSION_BUMPS.map(({ kind, labelKey }) => {
-    const next = semver.inc(published, kind);
-    return next === null ? null : { kind, label: translateCopy(labelKey), version: next };
-  }).filter((bump) => bump !== null);
+  // A release version is valid semver (packageVersionSchema), so every bump has a next version.
+  const bumps = published === null ? [] : VERSION_BUMPS.map(({ kind, labelKey }) => ({
+    kind,
+    label: translateCopy(labelKey),
+    version: semver.inc(published, kind)!,
+  }));
+  const cardIdentity = {
+    packageId: editor?.package.packageId ?? initial.draftId,
+    packageType: editor?.package.packageType ?? 'mod',
+    version: versionResult.success ? value.version : published ?? value.version,
+  } as const;
   const versionHint = versionError
     ?? (published === null
       ? translateCopy("basicinformationform.notPublished")
@@ -340,6 +347,7 @@ export function BasicInformationForm({
               </div>
               <DirectoryCardPreview
                 editable={editable}
+                identity={cardIdentity}
                 initialAssets={initialAssets}
                 value={value}
                 updatedAt={initial.updatedAt}

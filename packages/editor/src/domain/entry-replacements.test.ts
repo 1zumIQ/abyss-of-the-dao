@@ -13,6 +13,7 @@ import {
   evaluateDraftReplacement,
   replacementDefaultEnabled,
   updateDraftReplacement,
+  withOriginalSlots,
   withReplacementDefaultEnabled,
   type DraftReplacementOriginal,
 } from './entry-replacements';
@@ -183,6 +184,21 @@ describe('the replacement edited form', () => {
     expect(patch.some(({ path }) => path === '/displayName' || path === '/worldbook/comment')).toBe(false);
     expect(evaluateDraftReplacement({ original, patch, assetIds: new Set([assetId]) }))
       .toMatchObject({ ok: true, content: { displayName: '白雪', worldbook: { keys: ['白雪', '雪'] } } });
+  });
+
+  it('reverts members to the original and removes those the original lacks', () => {
+    const original = characterOriginal();
+    const edited = content(original);
+    edited.worldbook.keys = ['雪'];
+    (edited.worldbook as Record<string, unknown>).extra = 1;
+
+    const reverted = withOriginalSlots(original.content, edited as unknown as WorkshopEntryPatchJson, [
+      ['worldbook', 'keys'],
+      ['worldbook', 'extra'],
+    ]);
+
+    expect(reverted).toEqual(original.content);
+    expect(draftReplacementPatch(original, reverted)).toEqual([]);
   });
 
   it('sets the effective default through the kind’s native switch', () => {

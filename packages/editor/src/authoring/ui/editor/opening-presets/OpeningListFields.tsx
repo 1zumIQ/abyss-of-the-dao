@@ -5,6 +5,9 @@ import {
   OPENING_LINE_MAX_LENGTH,
   OPENING_NAME_MAX_LENGTH,
   OPENING_PARAGRAPH_MAX_LENGTH,
+  OPENING_PROFICIENCY_MAX,
+  OPENING_PROFICIENCY_MIN,
+  openingNameKey,
   type Companion,
   type Fortune,
   type Technique,
@@ -126,9 +129,9 @@ export function OpeningTechniqueFields({ value, included, partial, disabled, idP
                 </label>
                 <label className="c-opening-tech__field c-opening-tech__field--num">
                   <span>{translateCopy('proficiency')}</span>
-                  <Input id={id('proficiency')} type="number" min={0} max={100} step="any" value={item.proficiency ?? ''} aria-label={translateCopy('openingtechniquefields.techniqueProficiency', { value1: String(index + 1) })} disabled={locked} onChange={(event) => {
+                  <Input id={id('proficiency')} type="number" min={OPENING_PROFICIENCY_MIN} max={OPENING_PROFICIENCY_MAX} step="any" value={item.proficiency ?? ''} aria-label={translateCopy('openingtechniquefields.techniqueProficiency', { value1: String(index + 1) })} disabled={locked} onChange={(event) => {
                     const proficiency = event.currentTarget.valueAsNumber;
-                    update(index, { proficiency: Number.isFinite(proficiency) ? Math.min(100, Math.max(0, proficiency)) : undefined });
+                    update(index, { proficiency: Number.isFinite(proficiency) ? Math.min(OPENING_PROFICIENCY_MAX, Math.max(OPENING_PROFICIENCY_MIN, proficiency)) : undefined });
                   }} />
                   <small>{translateCopy('proficiencyMax')}</small>
                 </label>
@@ -217,7 +220,8 @@ export function OpeningCompanionList({ value, included, partial, disabled, locke
   const translateCopy = useTranslations(messages);
   const locked = disabled || !included;
   const addLocked = locked || lockedMode !== null;
-  const taken = (name: string) => value.some((companion) => companion.name.trim() === name.trim());
+  const takenNames = new Set(value.map((companion) => openingNameKey(companion.name)));
+  const taken = (name: string) => takenNames.has(openingNameKey(name));
   function add(companion: Companion) {
     onChange([...value, companion]);
     onEdit(value.length);

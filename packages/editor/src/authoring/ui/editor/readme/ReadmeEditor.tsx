@@ -44,8 +44,7 @@ import { FieldIssueList } from '../FieldIssueList';
 import { ReadmeAside } from './ReadmeAside';
 import {
   appendReadmeImage,
-  readmeImageCount,
-  readmeLineCount,
+  readmeFacts,
 } from './readme-model';
 
 
@@ -107,6 +106,7 @@ export function ReadmeEditor({ assets, editable, initial, textPosition = null }:
   const [appliedTextPosition, setAppliedTextPosition] = useState<string | null>(null);
   const readme = controller.snapshot.value;
   const bytes = useMemo(() => new TextEncoder().encode(readme).byteLength, [readme]);
+  const facts = useMemo(() => readmeFacts(readme), [readme]);
   const readmeIssues = useAuthoringFieldIssues({ area: 'readme' });
   const readmeIssueDescription = readmeIssues.length > 0 ? 'readme-field-issues' : undefined;
   const textPositionKey = textPosition ? `${textPosition.line}:${textPosition.column}` : null;
@@ -172,8 +172,8 @@ export function ReadmeEditor({ assets, editable, initial, textPosition = null }:
   );
 
   const formatNumber = (value: number) => value.toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US');
-  const lines = readmeLineCount(readme);
-  const images = readmeImageCount(readme);
+  const lines = facts.lineCount;
+  const images = facts.imageCount;
   const stats = [
     translateCopy('readmeeditor.statsBytes', {
       bytes: formatNumber(bytes),
@@ -237,7 +237,7 @@ export function ReadmeEditor({ assets, editable, initial, textPosition = null }:
             <FieldIssueList id="readme-field-issues" issues={readmeIssues} />
           ) : null}
         </div>
-        <ReadmeAside assets={assets} editable={editable} readme={readme} onInsert={insertAsset} />
+        <ReadmeAside assets={assets} editable={editable} facts={facts} onInsert={insertAsset} />
       </div>
     </section>
   );

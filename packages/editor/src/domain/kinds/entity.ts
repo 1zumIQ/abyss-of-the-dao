@@ -5,6 +5,43 @@ import { WorkshopAuthoringError } from '@daoyuan/editor/domain/contracts';
 import { isAddedEntityEntry } from '@daoyuan/editor/domain/entry-operations';
 import type { EditorEntryCreation } from './behavior';
 
+/** The extensions of a new worldbook entry; the Advanced panel counts a setting as changed against these. */
+export function blankWorldbookExtensions() {
+  return {
+    position: 1,
+    exclude_recursion: true,
+    display_index: 0,
+    probability: 100,
+    useProbability: true,
+    depth: 4,
+    selectiveLogic: 0,
+    outlet_name: '',
+    group: '',
+    group_override: false,
+    group_weight: 100,
+    prevent_recursion: true,
+    delay_until_recursion: false,
+    scan_depth: null,
+    match_whole_words: null,
+    use_group_scoring: false,
+    case_sensitive: null,
+    automation_id: '',
+    role: 0,
+    vectorized: false,
+    sticky: null,
+    cooldown: null,
+    delay: null,
+    match_persona_description: false,
+    match_character_description: false,
+    match_character_personality: false,
+    match_character_depth_prompt: false,
+    match_scenario: false,
+    match_creator_notes: false,
+    triggers: [],
+    ignore_budget: false,
+  };
+}
+
 function blankWorldbook(localId: number, label: string) {
   return {
     id: localId,
@@ -18,39 +55,7 @@ function blankWorldbook(localId: number, label: string) {
     enabled: true,
     position: 'after_char' as const,
     use_regex: true as const,
-    extensions: {
-      position: 1,
-      exclude_recursion: true,
-      display_index: 0,
-      probability: 100,
-      useProbability: true,
-      depth: 4,
-      selectiveLogic: 0,
-      outlet_name: '',
-      group: '',
-      group_override: false,
-      group_weight: 100,
-      prevent_recursion: true,
-      delay_until_recursion: false,
-      scan_depth: null,
-      match_whole_words: null,
-      use_group_scoring: false,
-      case_sensitive: null,
-      automation_id: '',
-      role: 0,
-      vectorized: false,
-      sticky: null,
-      cooldown: null,
-      delay: null,
-      match_persona_description: false,
-      match_character_description: false,
-      match_character_personality: false,
-      match_character_depth_prompt: false,
-      match_scenario: false,
-      match_creator_notes: false,
-      triggers: [],
-      ignore_budget: false,
-    },
+    extensions: blankWorldbookExtensions(),
   };
 }
 
