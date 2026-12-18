@@ -91,8 +91,8 @@ describe('Draft entry mutation contracts', () => {
       schemaVersion: 2,
       data: { draftId, expectedRevision: 0, contentVersion: 2, type: 'script', label: '状态栏' },
     }).success).toBe(true);
-    // Entry-content 1 has no scripts; 5 is not a version.
-    for (const contentVersion of [undefined, 1, 5]) {
+    // Entry-content 1 has no scripts; 6 is not a version.
+    for (const contentVersion of [undefined, 1, 6]) {
       expect(createDraftEntryCommandSchema.safeParse({
         schemaVersion: 2,
         data: { draftId, expectedRevision: 0, contentVersion, type: 'script', label: '状态栏' },

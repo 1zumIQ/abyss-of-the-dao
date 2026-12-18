@@ -1,3 +1,4 @@
+import { workshopReplacementDocument } from '@daoyuan/domain/entry-patch';
 import 'server-only';
 
 import { canonicalJsonEquals, requireCanonicalJson } from '@daoyuan/schema/canonical-json';
@@ -238,7 +239,7 @@ export function projectReleaseDocumentWireV1(
       if (entry.operation === 'replace') {
         // A replacement's signed document is its target and ordered patch.
         if (!isWorkshopReplacementEntry(index)) return fail();
-        checkFile(index.path, requireCanonicalJson({ target: entry.target, patch: entry.patch }));
+        checkFile(index.path, requireCanonicalJson(workshopReplacementDocument(entry)));
         continue;
       }
       if (isWorkshopReplacementEntry(index) || entry.defaultEnabled !== index.defaultEnabled) return fail();
@@ -281,7 +282,7 @@ export function projectReleaseDocumentWireV1(
       conflicts: content.conflicts,
       // Compiled entries pair each kind with its published body, or a
       // replacement with its target and published patch; the encoder
-      // validates them and states operations only under entry-content 4.
+      // validates them and states operations from entry-content 4 onward.
       entries: compiled.entries as ReleaseDocument['entries'],
       openingPresets: content.openingPresets,
       ordering: content.ordering,

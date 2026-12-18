@@ -1,3 +1,4 @@
+import { workshopReplacementDocument } from '@daoyuan/domain/entry-patch';
 import { isDerivedWorkshopPackageIdentity } from '@daoyuan/content/workshop-identity';
 import { defineRule, defineRuleset } from '@daoyuan/rule-engine/engine';
 import { encodeCanonicalJsonBytes, safeCanonicalJsonEquals, sameParsedJson } from '@daoyuan/schema/canonical-json';
@@ -370,7 +371,7 @@ const releaseContentRule = defineRule<SignedContentsInput, TransportFinding>({
       }
       if (isWorkshopReplacementEntry(releaseEntry)) {
         // The signed document is exactly the declared target and ordered patch.
-        if (!sameParsedJson(content, { target: releaseEntry.target, patch: releaseEntry.patch })) return rejected;
+        if (!sameParsedJson(content, workshopReplacementDocument(releaseEntry))) return rejected;
         continue;
       }
       if (

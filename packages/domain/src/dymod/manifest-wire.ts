@@ -11,11 +11,12 @@ import {
   type WorkshopEntryContent,
   WORKSHOP_ENTRY_CONTENT_VERSIONS,
   workshopEntryKindsAt,
+  workshopEntryContentVersionHasOperations,
+  workshopReplacementDocumentSchema,
   type WorkshopEntryContentVersion,
   type WorkshopEntryKindAt,
 } from '@daoyuan/domain/entry-content';
 import { isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
-import { workshopEntryPatchSchema, workshopEntryPatchTargetSchema } from '@daoyuan/domain/entry-patch';
 import { assertStrictJson } from '@daoyuan/schema/canonical-json';
 import type { DownlevelReadBack, DownlevelVersion } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
@@ -107,7 +108,12 @@ export type DymodEntryDocumentV1 = WorkshopEntryContent<CurrentEntryKind>;
 const entryDocumentSchemas = new Map(WORKSHOP_ENTRY_CONTENT_VERSIONS.map((version) => [
   version,
   new Map(workshopEntryKindsAt(version).map((kind) => [
-    kind, withDymodCryptographicJsonPrecondition<DymodEntryDocumentV1>(workshopDymodEntrySchema(kind, version)),
+    kind, {
+      add: withDymodCryptographicJsonPrecondition<DymodEntryDocumentV1>(workshopDymodEntrySchema(kind, version)),
+      replace: workshopEntryContentVersionHasOperations(version)
+        ? withDymodCryptographicJsonPrecondition<DymodReplacementDocument>(workshopReplacementDocumentSchema(version, kind, 'published'))
+        : z.never(),
+    },
   ])),
 ]));
 
@@ -115,20 +121,14 @@ export function dymodEntryDocumentSchema(
   kind: CurrentEntryKind,
   version: WorkshopEntryContentVersion = CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
 ): z.ZodType<DymodEntryDocumentV1> {
-  return entryDocumentSchemas.get(version)?.get(kind) ?? z.never();
+  return entryDocumentSchemas.get(version)?.get(kind)?.add ?? z.never();
 }
 
-/**
- * The signed entry document of a replacement: the existing entry it patches
- * and its ordered patch, instead of a native body. Its archive path, hash and
- * length are signed like any entry document's, so the operation, target and
- * patch are signed with the release.
- */
-export const dymodReplacementDocumentSchema = withDymodCryptographicJsonPrecondition(z.strictObject({
-  target: workshopEntryPatchTargetSchema,
-  patch: workshopEntryPatchSchema,
-}));
-export type DymodReplacementDocument = z.infer<typeof dymodReplacementDocumentSchema>;
+// The signed kind and EC tag decide whether the document admits a text diff.
+export function dymodReplacementDocumentSchema(kind: CurrentEntryKind, version: WorkshopEntryContentVersion) {
+  return entryDocumentSchemas.get(version)?.get(kind)?.replace ?? z.never();
+}
+export type DymodReplacementDocument = z.infer<ReturnType<typeof workshopReplacementDocumentSchema>>;
 
 export type DymodManifestWire = z.infer<typeof dymodManifestWireSchema>;
 export type DymodManifestPayloadSourceV1 = z.infer<
@@ -150,7 +150,7 @@ export function dymodEntriesByPath(payload: DymodManifestWire['payload']) {
   const version = dymodManifestContentVersion(payload);
   return new Map(Object.entries(payload.entries).map(([entryId, entry]) => {
     const schema: z.ZodType<DymodEntryDocumentV1 | DymodReplacementDocument> = isWorkshopReplacementEntry(entry)
-      ? dymodReplacementDocumentSchema
+      ? dymodReplacementDocumentSchema(entry.type, version)
       : dymodEntryDocumentSchema(entry.type, version);
     return [entry.path, { entryId, entry, schema }] as const;
   }));

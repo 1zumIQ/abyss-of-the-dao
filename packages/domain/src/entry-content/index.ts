@@ -4,6 +4,7 @@ import {
   workshopBuiltinEntryIdKind,
   workshopEntryPatchOperationSchema,
   workshopEntryPatchSchema,
+  workshopTextPatchSchema,
   workshopEntryPatchTargetSchema,
   DAOYUAN_CORE_ID,
   WORKSHOP_ENTRY_PATCH_LIMITS,
@@ -42,13 +43,13 @@ import {
  * version changes. V2 adds scripts and V3 adds character injection switches.
  * V4 gives every entry an `operation`: `add` creates a physical entry from its
  * content, as every entry of V1–V3 does, and `replace` patches an existing
- * built-in or package entry in place.
+ * built-in or package entry in place. V5 adds a signed textPatch on entity bodies.
  */
-export const WORKSHOP_ENTRY_CONTENT_VERSIONS = Object.freeze([1, 2, 3, 4] as const);
+export const WORKSHOP_ENTRY_CONTENT_VERSIONS = Object.freeze([1, 2, 3, 4, 5] as const);
 export type { WorkshopEntryKind };
 export { normalizeDraftEntityContent } from '@daoyuan/domain/entry-content/draft-content';
 export type WorkshopEntryContentVersion = typeof WORKSHOP_ENTRY_CONTENT_VERSIONS[number];
-export const CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION = 4 as const;
+export const CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION = 5 as const;
 
 /** The operations an entry of an operation-bearing version may declare. */
 export const WORKSHOP_ENTRY_OPERATIONS = Object.freeze(['add', 'replace'] as const);
@@ -65,6 +66,10 @@ export function workshopEntryContentVersionHasOperations(
 ): version is WorkshopEntryOperationVersion {
   return version >= FIRST_ENTRY_OPERATION_VERSION;
 }
+
+export const WORKSHOP_ENTRY_OPERATION_VERSIONS = WORKSHOP_ENTRY_CONTENT_VERSIONS.filter(
+  workshopEntryContentVersionHasOperations,
+);
 
 const releasedContentV1 = Object.freeze({
   worldbook: worldbookEntitySchemaV1,
@@ -115,6 +120,7 @@ const WORKSHOP_ENTRY_CONTENT = Object.freeze({
   3: entryContentV3,
   // V4 keeps the V3 bodies; what changes is the entry around them.
   4: entryContentV3,
+  5: entryContentV3,
 });
 
 type EntryContentVersions = typeof WORKSHOP_ENTRY_CONTENT;
@@ -131,6 +137,13 @@ export type WorkshopEntryOrderingKeyAt<V extends WorkshopEntryContentVersion> =
 
 type EntryPatchSchema<F extends WorkshopEntryContentForm> =
   F extends 'draft' ? typeof draftEntryPatchSchema : typeof workshopEntryPatchSchema;
+
+type ReplacementFields<V extends WorkshopEntryContentVersion, F extends WorkshopEntryContentForm> = {
+  target: typeof workshopEntryPatchTargetSchema;
+} & (V extends 5 ? {
+  patch: z.ZodOptional<EntryPatchSchema<F>>;
+  textPatch: z.ZodOptional<typeof workshopTextPatchSchema>;
+} : { patch: EntryPatchSchema<F> });
 
 type KindMember<Kind extends string, Fields extends z.ZodRawShape> =
   z.ZodObject<{ type: z.ZodLiteral<Kind> } & Fields, z.core.$strict>;
@@ -163,7 +176,7 @@ type EntryMembers<
     V,
     Kind,
     (Kind extends keyof References ? References[Kind]['shape'] : { content: ContentMap<V, F>[Kind] & z.ZodType }) & Extra,
-    { target: typeof workshopEntryPatchTargetSchema; patch: EntryPatchSchema<F> } & ReplaceExtra
+    ReplacementFields<V, F> & ReplaceExtra
   >
 }[keyof ContentMap<V, F> & string] : never;
 
@@ -194,7 +207,7 @@ export type WorkshopEntryUnion<
 
 /**
  * An incomplete Draft may hold a replacement the author has not edited yet,
- * so its patch may be empty; submission requires at least one operation.
+ * so its patch may be empty; submission requires a nonempty patch or a text edit.
  */
 const draftEntryPatchSchema = z.array(workshopEntryPatchOperationSchema)
   .max(WORKSHOP_ENTRY_PATCH_LIMITS.operations);
@@ -224,20 +237,32 @@ function addReplacementTargetKindIssues(
 }
 
 /**
- * The replacement member of one kind and form, for carriers that compose
- * their own additions, such as authoring carriers whose Regex and script
- * additions are resource references.
+ * Shared by tagged entries and the signed document inside an archive. Only
+ * entity replacements in EC 5 may use a text diff, with or without JSON edits.
  */
+export function workshopReplacementDocumentSchema(
+  version: WorkshopEntryContentVersion,
+  kind: WorkshopEntryKind,
+  form: WorkshopEntryContentForm,
+) {
+  const patch = entryPatchSchema(form);
+  const target = workshopEntryPatchTargetSchema;
+  if (version < 5 || !WORKSHOP_ENTRY_KIND_FACTS[kind].entity) return z.strictObject({ target, patch });
+  return z.strictObject({ target, patch: patch.optional(), textPatch: workshopTextPatchSchema.optional() })
+    .refine(entry => entry.patch !== undefined || entry.textPatch !== undefined, {
+      path: ['patch'], message: 'A replacement requires patch or textPatch',
+    });
+}
+
 export function workshopReplacementEntrySchema<Kind extends WorkshopEntryKind>(
+  version: WorkshopEntryContentVersion,
   kind: Kind,
   form: WorkshopEntryContentForm,
   replaceExtra?: z.ZodRawShape,
 ) {
-  return z.strictObject({
+  return workshopReplacementDocumentSchema(version, kind, form).safeExtend({
     type: z.literal(kind),
     operation: z.literal('replace'),
-    target: workshopEntryPatchTargetSchema,
-    patch: entryPatchSchema(form),
     ...replaceExtra,
   }).superRefine(addReplacementTargetKindIssues);
 }
@@ -295,8 +320,8 @@ export function workshopEntryVariants<V extends WorkshopEntryContentVersion>(
 /**
  * Entries of one frozen version and form. V1–V3 entries are `{ type, content,
  * ...extra }`. From V4 an entry states its operation: `{ type, operation:
- * 'add', content, ...extra }` or `{ type, operation: 'replace', target, patch,
- * ...replaceExtra }`. `extra` is the carrier's own fields of an addition, such
+ * 'add', content, ...extra }` or a replacement with a target and the edits
+ * its tag admits. `extra` is the carrier's own fields of an addition, such
  * as a ReleaseDocument's restated default switch; a replacement has no body
  * and no switch of its own, so it takes `replaceExtra` instead.
  */
@@ -314,7 +339,7 @@ export function workshopEntryUnion<
       content: workshopEntryContentSchemaAt(version, form, kind),
       ...extra,
     }),
-    (kind) => workshopReplacementEntrySchema(kind, form, replaceExtra),
+    (kind) => workshopReplacementEntrySchema(version, kind, form, replaceExtra),
   ) as WorkshopEntryUnion<V, F, Extra, ReplaceExtra>;
 }
 
@@ -531,7 +556,10 @@ export function lowerWorkshopEntryOperations<Entry extends Readonly<{ operation?
   entries: Readonly<Record<string, Entry>>,
   version: WorkshopEntryContentVersion,
 ): Record<string, unknown> | null {
-  if (workshopEntryContentVersionHasOperations(version)) return { ...entries };
+  if (workshopEntryContentVersionHasOperations(version)) {
+    if (version === 4 && Object.values(entries).some(entry => 'textPatch' in entry)) return null;
+    return { ...entries };
+  }
   const lowered: Record<string, unknown> = {};
   for (const [entryId, entry] of Object.entries(entries)) {
     if (entry.operation === 'replace') return null;
@@ -560,16 +588,17 @@ export const workshopEntryContentVersionSchema = z.union(
 );
 
 /**
- * Lowest vocabulary that represents the entries: a replacement needs the
+ * Lowest vocabulary that represents the entries: text patches need V5, other replacements the
  * first version with operations, authored character switches V3, and every
  * other entry the version that introduced its kind.
  */
 export function lowestWorkshopEntryContentVersion(
-  entries: Iterable<Readonly<{ type: WorkshopEntryKind; operation?: WorkshopEntryOperation; content?: unknown }>>,
+  entries: Iterable<Readonly<{ type: WorkshopEntryKind; operation?: WorkshopEntryOperation; content?: unknown; textPatch?: unknown }>>,
 ): WorkshopEntryContentVersion {
   let version: WorkshopEntryContentVersion = 1;
-  for (const { type, operation, content } of entries) {
-    if (operation === 'replace') return FIRST_ENTRY_OPERATION_VERSION;
+  for (const { type, operation, content, textPatch } of entries) {
+    if (textPatch !== undefined) return 5;
+    if (operation === 'replace') version = FIRST_ENTRY_OPERATION_VERSION;
     const introduced = type === 'character' && typeof content === 'object' && content !== null && 'injection' in content
       ? 3
       : WORKSHOP_ENTRY_KIND_FACTS[type].introducedIn;
@@ -762,20 +791,31 @@ export const replacementScriptContentSchema = scriptEntrySchemaV1.extend({
 });
 
 const authoredPatchImages = z.array(authoredPatchImageSchema);
+// A hunk preserves CRLF bytes. Validate the same text rules without rewriting
+// either the patched body or the published original it is checked against.
+const patchBodyText = z.string().refine(text =>
+  publishedWorldbookEntitySchemaV1.shape.worldbook.shape.content.safeParse(text.replaceAll('\r\n', '\n')).success);
+const patchedWorldbook = publishedWorldbookEntitySchemaV1.shape.worldbook.safeExtend({ content: patchBodyText });
+const patchedDraftWorldbook = draftWorldbookEntitySchemaV1.shape.worldbook.safeExtend({ content: patchBodyText });
 const patchedBodies = {
   draft: {
     ...draftContentV3,
     script: replacementScriptContentSchema,
-    worldbook: draftContentV3.worldbook.extend({ images: draftPatchImages }),
-    character: draftContentV3.character.extend({ images: draftPatchImages }),
+    worldbook: draftContentV3.worldbook.extend({ worldbook: patchedDraftWorldbook, images: draftPatchImages }),
+    character: draftContentV3.character.extend({ worldbook: patchedDraftWorldbook, images: draftPatchImages }),
   },
   authored: {
     ...publishedContentV3,
     script: replacementScriptContentSchema,
-    worldbook: publishedContentV3.worldbook.extend({ images: authoredPatchImages }),
-    character: publishedContentV3.character.extend({ images: authoredPatchImages }),
+    worldbook: publishedContentV3.worldbook.extend({ worldbook: patchedWorldbook, images: authoredPatchImages }),
+    character: publishedContentV3.character.extend({ worldbook: patchedWorldbook, images: authoredPatchImages }),
   },
-  published: { ...publishedContentV3, script: replacementScriptContentSchema },
+  published: {
+    ...publishedContentV3,
+    worldbook: publishedContentV3.worldbook.extend({ worldbook: patchedWorldbook }),
+    character: publishedContentV3.character.extend({ worldbook: patchedWorldbook }),
+    script: replacementScriptContentSchema,
+  },
 };
 
 // Patch evaluation validates the input and returns the exact value, before any schema normalization.

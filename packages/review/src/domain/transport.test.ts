@@ -319,7 +319,7 @@ describe('current review read codecs', () => {
     };
     expect(reviewSubmissionSectionTransportCodec.decode({ schemaVersion: 3, data: scriptSection }).data)
       .toEqual(scriptSection);
-    for (const contentVersion of [1, 5]) {
+    for (const contentVersion of [1, 6]) {
       expect(reviewSubmissionSectionTransportCodec.safeDecode({
         schemaVersion: 3, data: { ...scriptSection, contentVersion },
       }).success).toBe(false);

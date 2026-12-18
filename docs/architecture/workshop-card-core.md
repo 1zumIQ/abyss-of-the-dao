@@ -3,8 +3,8 @@
 > This page describes the current implementation of the
 > [single-core decision](../decisions/2026-12-15-workshop-single-core-and-entry-replacement.md).
 > The [specification](../compose/spec/workshop-single-core-and-entry-replacement.md)
-> defines its rules. [Preinstalled DLCs, text patches and pool planning](../compose/spec/workshop-preinstalled-dlcs-and-text-patches.md)
-> are pending. [Card components](./workshop-card-components.md)
+> defines its rules. The [text patch extension](../compose/spec/workshop-preinstalled-dlcs-and-text-patches.md#text-patches)
+> is implemented. Preinstalled DLCs and pool planning are pending. [Card components](./workshop-card-components.md)
 > describes the model this replaced; its bytes remain readable as history.
 
 ## One core
@@ -40,8 +40,8 @@ and the effective default computed from installed patches.
 ## Package entries
 
 [Entry Content](../compose/spec/workshop-entry-content-contract.md) v4
-introduces `add` and `replace`. Replacements use JSON Patch. Earlier entries
-normalize to additions. Registry counts include both operations. The
+introduces `add` and `replace`. Earlier entries normalize to additions.
+EC 5 adds exact-baseline line edits to Worldbook and Character replacements. Registry counts include both operations. The
 [archive format](./workshop-dymod-format.md) owns signed fields and
 [schema evolution](./schema-evolution.md) covers version selection.
 
@@ -61,8 +61,18 @@ normalize to additions. Registry counts include both operations. The
   [merge rules](../compose/spec/workshop-single-core-and-entry-replacement.md#merging-changes-to-one-entry).
   It returns `merged`, `invalid-patch`, `conflict` (with the JSON Pointer
   and contributors) or `invalid-result`.
-- `generateWorkshopEntryPatch` produces a patch from an edited copy for the
-  editor, expressing appends to those arrays as `add …/-`.
+- `generateWorkshopEntryEdits` keeps structured changes in RFC 6902, including
+  array appends at `/-`. When the author chooses line edits, it emits a
+  headerless Unified Diff for `/worldbook/content` instead of a JSON assignment.
+
+Submission and Review check the exact authoring version and body hash.
+Preview and Tavern accept any resolved version with the same original body
+hash. They match context and deletions only at their signed coordinates.
+The evaluator passes the actual changed spans to the merger. Context alone
+cannot conflict. Conflicting edits identify the line and contributors.
+A whole-body JSON edit still requires agreement on the whole result.
+The preview inspector loads the combined body on demand as inert text.
+A changed base requires a new authored edit. No three-way rebase runs.
 
 The editor checks intermediate values against Draft schemas so unfinished
 numbers and image selections survive autosave. Submission checks complete

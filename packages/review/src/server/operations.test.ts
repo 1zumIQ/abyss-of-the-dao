@@ -1582,10 +1582,12 @@ describe('Workshop review of in-place replacements', () => {
     images: [{ url: 'https://assets.example.test/snow.webp', theme: 'Snow', tags: [] }],
   };
 
-  function withReplacement(patch: readonly Readonly<Record<string, unknown>>[]): ReviewSubmissionRead {
+  function withReplacement(patch: readonly Readonly<Record<string, unknown>>[] | { baseVersion: string; baseHash: string; diff: string }): ReviewSubmissionRead {
     const replaced = storedReviewContent({
       ...base.content,
-      entries: { ...base.content.entries, [replacementId]: { type: 'worldbook', operation: 'replace', target, patch } },
+      entries: { ...base.content.entries, [replacementId]: {
+        type: 'worldbook', operation: 'replace', target, ...('diff' in patch ? { textPatch: patch } : { patch }),
+      } },
     } as never);
     const envelope = { schemaVersion: 4 as const, data: replaced };
     return { ...base, content: replaced, contentEnvelope: envelope, storedContent: storedContentRow(envelope) };
@@ -1631,6 +1633,18 @@ describe('Workshop review of in-place replacements', () => {
       submissionId: ids.submission,
       target,
     }]);
+  });
+
+  it('shows the effective mixed template and its exact signed text patch to the reviewer', async () => {
+    const textPatch = {
+      baseVersion: '5.2.0',
+      baseHash: 'sha256:33854b93dbe38ddffe201c011bcf9344785b10fed1aaf998b4a15a0b1fc7fc96',
+      diff: '@@ -0,0 +1 @@\n+Hello <%= name %>\n',
+    };
+    const originals = createSubmissionOriginals([{ target, kind: 'worldbook', ownerVersion: '5.2.0', content: original }]);
+    expect(await readRaw(withReplacement(textPatch), originals)).toMatchObject({
+      textPatch, effect: { status: 'patched', result: { worldbook: { content: 'Hello <%= name %>\nAn empty field.' } } },
+    });
   });
 
   it('states an unavailable original instead of showing the bare patch', async () => {

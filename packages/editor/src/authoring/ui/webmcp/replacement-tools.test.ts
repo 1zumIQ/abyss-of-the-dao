@@ -55,7 +55,7 @@ function harness(dependencies: Record<string, string> = { 'daoyuan.core': '^5.6.
       ownerId: 'daoyuan.core', ownerVersion: '5.6.0', entries: [{ entryId: target.entryId, kind: 'regex', label: 'Workshop slot 1' }],
     })),
     getEntry: vi.fn(async () => ({
-      draftId, revision: server.revision, contentVersion: 4, entryId: replacementId,
+      draftId, revision: server.revision, contentVersion: 5, entryId: replacementId,
       entry: { type: 'regex', operation: 'replace', target, patch: server.patch },
     })),
     createEntry: vi.fn(async (input: Readonly<{ expectedRevision: number; entry: { patch: unknown[] } }>) => {

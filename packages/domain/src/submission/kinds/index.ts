@@ -36,7 +36,7 @@ export function submissionReleasedEntry<Kind extends WorkshopEntryKind>(entry: W
 /**
  * The submitted form of one Draft entry. A replacement is submitted as
  * authored: its patch is evaluated as written, and the released schema then
- * requires at least one operation.
+ * requires a nonempty JSON Patch or a text patch.
  */
 export function submissionEntry(
   entry: WorkshopDraftEntry,

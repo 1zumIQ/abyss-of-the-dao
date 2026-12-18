@@ -1,7 +1,7 @@
 import type { OperatorClient } from '@daoyuan/cli/operator';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import { begunEntryContentUploadSchemaV1, uploadedEntryContentSchemaV1 } from '@daoyuan/domain/assets/entry-content';
-import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, workshopEntityEntryKindSchemaAt } from '@daoyuan/domain/entry-content';
+import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, workshopEntryContentVersionSchema, WORKSHOP_ENTRY_OPERATION_VERSIONS, workshopEntityEntryKindSchemaAt } from '@daoyuan/domain/entry-content';
 import { isWorkshopReplacementEntry, type WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
 import type { WorkshopEntryResourceKind } from '@daoyuan/domain/entry-content/resource';
 import { reviewDiffDataTransportSchemaV2 } from '@daoyuan/domain/content-diff';
@@ -93,7 +93,7 @@ const entryResponseSchema = envelope([1, 2], z.looseObject({
 // Entity content is inline on this existing route; no resource materialization is needed.
 const entityResponseSchema = envelope([3, 4], z.looseObject({
   ...draftEntry,
-  contentVersion: z.literal([1, 2, 3, 4]),
+  contentVersion: workshopEntryContentVersionSchema,
   entry: z.looseObject({
     type: workshopEntityEntryKindSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
     content: z.unknown(),
@@ -491,12 +491,12 @@ export const retryPublication = Effect.fn('ops-cli.workshop.retry-publication')(
   }))).data.data;
 });
 
-// Replacements: `{ type, operation: 'replace', target, patch }` entries of entry-content 4.
+// The character-pool operation reads Regex replacements, which always carry JSON Patch.
 
 // @daoyuan/editor/authoring/domain workshopAuthoringEntryReadModelSchemaV4, a replacement's
 // stored patch. Additions answer the other member of the same union.
 const replacementResponseSchema = envelope([4], z.looseObject({
-  ...draftEntry, contentVersion: z.literal(4),
+  ...draftEntry, contentVersion: z.literal(WORKSHOP_ENTRY_OPERATION_VERSIONS),
   entry: z.looseObject({
     type: z.string(), operation: z.literal('replace'), target: replacementTargetSchema, patch: z.array(z.unknown()),
   }),

@@ -1,3 +1,4 @@
+import type { WorkshopTextPatch } from '@daoyuan/domain/entry-patch';
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 import type { CardBuiltinEntry } from '@daoyuan/domain/card-manifest';
 import {
@@ -97,14 +98,14 @@ function signPatch(
   index: number,
   kind: 'character' | 'worldbook' | 'regex' | 'script',
   target: Readonly<{ packageId: string; entryId: string }>,
-  patch: readonly PatchOperation[],
+  patch: readonly PatchOperation[] | WorkshopTextPatch,
 ): Declaration & Readonly<{ kind: typeof kind; target: typeof target }> {
   const id = patchEntryId(index);
   registerSignedPatch(planRelease(identity), {
     entryId: id,
     kind,
     target: { ...target },
-    patch: patch as never,
+    ...('diff' in patch ? { textPatch: patch } : { patch: patch as never }),
   });
   return { packageId: identity.packageId, version: identity.version, entryId: id, kind, target };
 }
@@ -140,6 +141,7 @@ async function planReplacement(
 }
 
 type TargetPackageSpec = Readonly<{
+  contentVersion?: 4 | 5;
   release: WorkshopTavernReleaseIdentityV1;
   entries?: PlanTargetPackage['entries'];
 }>;
@@ -169,11 +171,11 @@ function replacementPlan(
     },
     target: {
       ...(replacements.some(({ target }) => target.packageId === 'daoyuan.core') && { coreVersion: extra.coreVersion ?? coreVersion }),
-      packages: packages.map(({ release: identity, entries = [] }) => ({
+      packages: packages.map(({ release: identity, entries = [], contentVersion = 4 }) => ({
         release: planRelease(identity),
         installationOwnership: 'manual' as const,
         entries,
-        ...(replacements.some(r => r.declarations.some(d => d.packageId === identity.packageId)) && { contentVersion: 4 }),
+        ...(replacements.some(r => r.declarations.some(d => d.packageId === identity.packageId)) && { contentVersion }),
       })),
       cardRegexes: extra.cardRegexes?.target ?? [],
       primaryWorldbooks: [],
@@ -300,6 +302,27 @@ describe('In-place replacement of package entries', () => {
     expect(managedLedger(adapter).packages.map(({ packageId: id }) => id)).toEqual([packageId]);
     expect(managedEntry(adapter).uid).toBe(installedUid);
     expect(failureReports).toEqual([]);
+  });
+
+  it('derives the combined text from both providers on the existing Worldbook entry', async () => {
+    const harness = createHarness();
+    await apply(harness, plan((await capture(harness)).snapshotId), 'action_install_owner');
+    const installed = managedEntry(harness.adapter);
+    const base = { baseVersion: '0.9.0', baseHash: 'sha256:0a10dad816a1435e3bd058fc127f7ad79cf8f73a589e9e9f534e7d17c2df4018' };
+    const intro = signPatch(loreFix, 3, 'worldbook', characterTarget, { ...base, diff: '@@ -0,0 +1 @@\n+Intro\n' });
+    const change = signPatch(loreOther, 4, 'worldbook', characterTarget, {
+      ...base, diff: '@@ -1 +1 @@\n-managed content\n\\ No newline at end of file\n+Story\n',
+    });
+    const content = 'Intro\nStory\n';
+    const snapshot = await capture(harness);
+    await apply(harness, replacementPlan(snapshot, [
+      { release: ownerV1, entries: [ownerEntry(snapshot, 'worldbook')] },
+      { release: loreFix, contentVersion: 5 },
+      { release: loreOther, contentVersion: 5 },
+    ], [await planReplacement(characterTarget, 'worldbook', [intro, change], {
+      displayName: '示例世界书', images: [], worldbook: signedWorldbook(content),
+    })]), 'action_combined_text');
+    expect(managedEntry(harness.adapter)).toEqual({ ...installed, content });
   });
 
   it('patches a disabled Worldbook entry in place and restores it when the patch-only package goes', async () => {
@@ -435,6 +458,20 @@ describe('In-place replacement of package entries', () => {
     }
     const original = { displayName: '示例世界书', images: [], worldbook: signedWorldbook() };
     const withContent = (content: string) => ({ ...original, worldbook: { ...original.worldbook, content } });
+
+    it('refuses a changed text baseline before writes, even when the hunk still fits', async () => {
+      const { harness, snapshot, unchanged } = await installedOwner();
+      const edit = signPatch(loreFix, 3, 'worldbook', characterTarget, {
+        baseVersion: '0.9.0', baseHash: 'sha256:' + 'd'.repeat(64), diff: '@@ -0,0 +1 @@\n+Intro\n',
+      });
+      const emitted = await refusedPreparation(harness, replacementPlan(snapshot, [
+        { release: ownerV1, entries: [ownerEntry(snapshot, 'worldbook')] },
+        { release: loreFix, contentVersion: 5 },
+      ], [await planReplacement(characterTarget, 'worldbook', [edit], withContent('Intro\nmanaged content'))]));
+      expect(emitted).toMatchObject({ partial: false, diagnostic: { reason: 'replacement-patch-invalid' } });
+      expect(failureReports.at(-1)?.error).toMatchObject({ evidence: { mismatchedBase: '0.9.0' } });
+      unchanged();
+    });
 
     it('names the pointer and both contributors of a conflict', async () => {
       const { harness, snapshot, unchanged } = await installedOwner();

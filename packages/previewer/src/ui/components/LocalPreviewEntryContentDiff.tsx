@@ -20,7 +20,7 @@ import * as Effect from 'effect/Effect';
 import { useScopedEffect } from '@daoyuan/effect-kit/react';
 
 import {
-  localPreviewInteractionEntryContentDetailSchemaV1,
+  type LocalPreviewReplacementBody,
   type LocalPreviewInteractionEntryContentDetailV1,
 } from '@daoyuan/previewer/view-model';
 
@@ -29,18 +29,18 @@ import styles from './local-preview-inspector.module.css';
 type MessageTranslator = (key: keyof typeof localPreviewExplorerMessages.en, params?: MessageParameters) => string;
 const englishTranslation: MessageTranslator = (key, params) => translate(localPreviewExplorerMessages, DEFAULT_LOCALE, key, params);
 
-export type LocalPreviewEntryContentDetailRequestV1 = Readonly<{
+type LocalPreviewEntryContentDetailRequestV1 = Readonly<{
   packageId: string;
   version: string;
   entryId: string;
-}>;
+}> | Pick<LocalPreviewReplacementBody, 'target'>;
 
 export interface LocalPreviewEntryContentDiffProps {
   request: LocalPreviewEntryContentDetailRequestV1;
   loadDetail(
     request: LocalPreviewEntryContentDetailRequestV1,
     options: Readonly<{ signal: AbortSignal }>,
-  ): Promise<LocalPreviewInteractionEntryContentDetailV1>;
+  ): Promise<LocalPreviewInteractionEntryContentDetailV1 | LocalPreviewReplacementBody>;
   /** Human-readable entry title; the raw entryId is not a display title. */
   title: string;
   onClose(): void;
@@ -89,7 +89,7 @@ type DetailState =
   | Readonly<{
     requestKey: string;
     status: 'ready';
-    detail: LocalPreviewInteractionEntryContentDetailV1;
+    detail: LocalPreviewInteractionEntryContentDetailV1 | LocalPreviewReplacementBody;
   }>
   | Readonly<{ requestKey: string; status: 'failed'; detail: null }>;
 
@@ -146,7 +146,8 @@ export function LocalPreviewEntryContentDiff({
 }: LocalPreviewEntryContentDiffProps) {
   const t = useTranslations(localPreviewExplorerMessages);
   const headingId = useId();
-  const { packageId, version, entryId } = request;
+  const { packageId, entryId } = 'target' in request ? request.target : request;
+  const version = 'target' in request ? null : request.version;
   const requestKey = `${packageId}\u0000${version}\u0000${entryId}`;
   const [state, setState] = useState<DetailState>({
     requestKey,
@@ -159,16 +160,15 @@ export function LocalPreviewEntryContentDiff({
 
   // Unmounting or another entry interrupts the load and aborts its request.
   useScopedEffect(() => Effect.tryPromise({
-    try: (signal) => loadDetail({ packageId, version, entryId }, { signal }),
+    try: (signal) => loadDetail(version === null
+      ? { target: { packageId, entryId } }
+      : { packageId, version, entryId }, { signal }),
     catch: (cause) => cause,
   }).pipe(Effect.match({
     onSuccess: (detail) => {
-      const parsed = localPreviewInteractionEntryContentDetailSchemaV1.safeParse(detail);
       startTransition(() => {
         React.addTransitionType('preview-entry');
-        setState(parsed.success
-          ? { requestKey, status: 'ready', detail: parsed.data }
-          : { requestKey, status: 'failed', detail: null });
+        setState({ requestKey, status: 'ready', detail });
       });
     },
     // The panel shows the failed state, as before.
@@ -187,7 +187,7 @@ export function LocalPreviewEntryContentDiff({
     >
       <header className={styles.entryDetail__head}>
         <div className={styles.entryDetail__heading}>
-          <Badge variant="outline">{t("content_changes")}</Badge>
+          <Badge variant="outline">{t(version === null ? 'combined_body' : 'content_changes')}</Badge>
           <h4 id={headingId}>{title}</h4>
         </div>
         <Button
@@ -217,6 +217,8 @@ export function LocalPreviewEntryContentDiff({
           {/* Both capacity limits and transient failures can cause read errors. The panel cannot distinguish them, so collapse and reopen to issue a fresh bounded read. */}
           <p>{t("content_is_temporarily_unavailable_collapse_and_reopen_this_entry_if_i")}</p>
         </div>
+      ) : 'body' in visibleState.detail ? (
+        <pre className={styles.entryPane__value}>{visibleState.detail.body}</pre>
       ) : visibleState.detail.fields.length === 0 ? (
         <p className={styles.entryDetail__empty}>{t("no_content_to_compare")}</p>
       ) : (

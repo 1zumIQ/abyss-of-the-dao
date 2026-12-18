@@ -1,6 +1,8 @@
 import { parseJsonPointer } from '@daoyuan/schema/json-pointer';
 import { DAOYUAN_CORE_ID, workshopEntryKey as workshopEntryPatchTargetKey, WORKSHOP_PACKAGE_ID_PATTERN, WORKSHOP_RELEASE_ENTRY_ID_PATTERN } from '@daoyuan/content/workshop-identity';
 import { assertStrictJson } from '@daoyuan/schema/canonical-json';
+import { blobIdSchema, packageVersionSchema } from '@daoyuan/domain/mod-content/primitives';
+import { wellFormedUnicodeTextSchema } from '@daoyuan/schema/text';
 import { z } from 'zod';
 
 /**
@@ -83,6 +85,34 @@ export const workshopEntryPatchSchema = z.array(workshopEntryPatchOperationSchem
 
 export type WorkshopEntryPatchOperation = z.infer<typeof workshopEntryPatchOperationSchema>;
 export type WorkshopEntryPatch = z.infer<typeof workshopEntryPatchSchema>;
+
+/** The signed diff applies only to the exact UTF-8 body of the author's original. */
+export const workshopTextPatchSchema = z.strictObject({
+  baseVersion: packageVersionSchema,
+  baseHash: blobIdSchema,
+  diff: wellFormedUnicodeTextSchema.startsWith('@@ -'),
+});
+export type WorkshopTextPatch = z.infer<typeof workshopTextPatchSchema>;
+
+export type WorkshopEntryEdits<P extends readonly WorkshopEntryPatchOperation[] = readonly WorkshopEntryPatchOperation[]> = Readonly<{
+  patch?: P | undefined;
+  textPatch?: WorkshopTextPatch | undefined;
+}>;
+
+/** Only the authored fields, without an entry's kind, identity or carrier metadata. */
+export function workshopEntryEdits<P extends readonly WorkshopEntryPatchOperation[]>({ patch, textPatch }: WorkshopEntryEdits<P>) {
+  return {
+    ...(patch && { patch }),
+    ...(textPatch && { textPatch }),
+  };
+}
+
+/** The exact document signed for a replacement, also used for release comparisons. */
+export function workshopReplacementDocument<P extends readonly WorkshopEntryPatchOperation[]>(
+  entry: WorkshopEntryEdits<P> & { target: WorkshopEntryPatchTarget },
+) {
+  return { target: entry.target, ...workshopEntryEdits(entry) };
+}
 
 /**
  * A built-in entry ID, `daoyuan.<kind>.<name>`. The exact registered card

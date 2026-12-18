@@ -175,6 +175,7 @@ export default {
       'ui.intent-prefetch-link',
     ],
     'registry.server': [
+      'domain.entry-patch',
       'effect-kit.ports',
       'effect-kit.run',
       'monitoring.effect',

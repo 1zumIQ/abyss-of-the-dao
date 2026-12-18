@@ -363,10 +363,7 @@ export function createWorkshopReviewReadOperations<Transaction>(
             return {
               contentVersion: content.contentVersion,
               entryId,
-              type: entry.type,
-              operation: 'replace',
-              target: entry.target,
-              patch: entry.patch,
+              ...entry,
               effect: yield* readReviewReplacementEffect({
                 submissionId: submission.queueItem.submissionId,
                 entry,

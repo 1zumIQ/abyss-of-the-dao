@@ -1,3 +1,4 @@
+import { workshopReplacementDocument } from '@daoyuan/domain/entry-patch';
 import {
   isWorkshopInstallableEntry,
   isWorkshopReplacementEntry,
@@ -16,7 +17,7 @@ export function partitionPreviewReleaseEntries(entries: Readonly<Record<string, 
   const all = Object.entries(entries);
   for (const [entryId, entry] of all) {
     if (isWorkshopReplacementEntry(entry)) {
-      replacements.push({ entryId, kind: entry.type, target: entry.target, patch: entry.patch });
+      replacements.push({ entryId, kind: entry.type, ...workshopReplacementDocument(entry) });
     } else if (isWorkshopInstallableEntry(entry)) {
       installable.push([entryId, entry]);
     }

@@ -143,11 +143,12 @@ export function workshopReplacementEntries<Entry extends object>(
  */
 export function requiresExactReplacementOwner(entry: Readonly<{
   type: WorkshopEntryKind;
-  patch: readonly Readonly<{ op: string; path: string; value?: unknown }>[];
+  patch?: readonly Readonly<{ op: string; path: string; value?: unknown }>[] | undefined;
 }>): boolean {
   if (entry.type !== 'script') return false;
-  for (let index = entry.patch.length - 1; index >= 0; index--) {
-    const { op, path } = entry.patch[index]!;
+  const patch = entry.patch ?? [];
+  for (let index = patch.length - 1; index >= 0; index--) {
+    const { op, path } = patch[index]!;
     if (op !== 'test' && (path === '' || path === '/content')) return op !== 'add' && op !== 'replace';
   }
   return true;

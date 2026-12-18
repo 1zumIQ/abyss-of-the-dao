@@ -197,6 +197,7 @@ function replacementDetail(
   ownerVersion: string | null,
   pointer: string | null,
   contributors: readonly LocalPreviewDetailContributorV1[],
+  location?: { line?: number; mismatchedBase?: string },
 ): LocalPreviewDiagnosticDetailV1 {
   const listed = boundedFact(contributors.map(({ packageId, version, entryId }) => Object.freeze({
     packageId: bounded(packageId),
@@ -205,6 +206,7 @@ function replacementDetail(
   })), 0);
   return Object.freeze({
     kind: 'replacement',
+    ...location,
     reason,
     packageId: bounded(target.packageId),
     entryId: bounded(target.entryId),
@@ -261,12 +263,13 @@ export function presentLocalPreviewReplacementDetails(
             target.ownerVersion,
             workshopEntryPatchFailurePointer(failure),
             [declaration],
+            failure.reason === 'text-base-mismatch' ? { mismatchedBase: failure.baseVersion } : undefined,
           ));
         }
         break;
       case 'conflict':
-        for (const { pointer, contributors } of target.conflicts) {
-          add(replacementDiagnosticCode[target.status], replacementDetail('conflict', target.target, target.ownerVersion, pointer, contributors));
+        for (const { pointer, contributors, line } of target.conflicts) {
+          add(replacementDiagnosticCode[target.status], replacementDetail('conflict', target.target, target.ownerVersion, pointer, contributors, line ? { line } : undefined));
         }
         break;
       case 'invalid-result':

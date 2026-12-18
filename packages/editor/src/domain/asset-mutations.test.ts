@@ -169,6 +169,21 @@ describe('Workshop Draft asset mutation contracts', () => {
     expect(deleted.styles['assets/theme.css']).toContain('background');
   });
 
+  it('keeps a text-only edit publishable when its last image operation is removed', () => {
+    const draft = draftWithAsset();
+    const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abf';
+    const replacement = {
+      type: 'worldbook' as const, operation: 'replace' as const,
+      target: { packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.snow' },
+      textPatch: { baseVersion: '5.6.0', baseHash: blobId, diff: '@@ -0,0 +1 @@\n+Snow\n' },
+    };
+    const patch = [{ op: 'add' as const, path: '/images/-', value: { assetId, theme: 'winter', tags: [] } }];
+    const deleted = deleteDraftAsset({ ...draft, entries: { [entryId]: { ...replacement, patch } } }, assetId, {
+      sourcePath: 'assets/snow.webp', entryContents: {}, readme: null, styles: {},
+    });
+    expect(deleted.entries[entryId]).toEqual(replacement);
+  });
+
   it('reserves cover rename and removal for the dedicated Basic Information mutation', () => {
     const ordinary = draftWithAsset();
     const cover = {

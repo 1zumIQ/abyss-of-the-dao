@@ -70,7 +70,7 @@ describe('tagged entry and ordering slices', () => {
     const current = parseAuthoringDraftSlice(entryAddress, { present: true, value: { contentVersion: 4, ...currentScript } });
     expect(current).toMatchObject({ contentVersion: 4, value: currentScript });
     expect(authoringDraftSliceData(current)).toEqual({ present: true, value: { contentVersion: 4, ...currentScript } });
-    expect(() => parseAuthoringDraftSlice(entryAddress, { present: true, value: { contentVersion: 5, ...currentScript } }))
+    expect(() => parseAuthoringDraftSlice(entryAddress, { present: true, value: { contentVersion: 6, ...currentScript } }))
       .toThrow();
     expect(() => parseAuthoringDraftSlice(entryAddress, { present: true, value: script })).toThrow();
     // A shipped v3 slice with an inline script body fails closed until it moves to a resource.

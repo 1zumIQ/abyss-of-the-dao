@@ -1244,7 +1244,6 @@
         "$TURBO_ROOT$/packages/config/testing/vitest-profile-reporter.ts",
         "$TURBO_ROOT$/packages/config/testing/vitest-setup.ts",
         "$TURBO_ROOT$/packages/crypto/testing/native-subtle.ts",
-        "$TURBO_ROOT$/packages/editor/src/authoring/ui/components/image-quick-upload/image-quick-upload.css",
         "$TURBO_ROOT$/packages/editor/src/authoring/ui/dashboard/StatusProgress.css",
         "$TURBO_ROOT$/packages/editor/src/authoring/ui/editor/basic/basic.css",
         "$TURBO_ROOT$/packages/editor/src/authoring/ui/editor/entries/entries.css",

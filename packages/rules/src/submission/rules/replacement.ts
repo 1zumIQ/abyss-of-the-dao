@@ -15,7 +15,7 @@ import { analyzeSubmissionReplacements, type WorkshopValidationRuleInput } from 
  */
 export const entryReplacementRule = defineRule<WorkshopValidationRuleInput, ValidationRuleFindingV1>({
   ruleId: 'entry.replacement',
-  ruleVersion: '1',
+  ruleVersion: '2',
   target: 'entries',
   evaluate(input) {
     const analysis = analyzeSubmissionReplacements(input);

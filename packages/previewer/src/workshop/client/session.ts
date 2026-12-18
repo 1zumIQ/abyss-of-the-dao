@@ -242,7 +242,7 @@ type WorkshopLocalPreviewNodeDetailV1 = Extract<
 
 type WorkshopLocalPreviewEntryContentDetailV1 = Extract<
   WorkshopLocalPreviewDetailSuccessV1,
-  { kind: 'package-entry-content' }
+  { kind: 'package-entry-content' | 'replacement-body' }
 >['detail'];
 
 /** The graph node kinds whose detail the Worker builds: the card's core and packages. */
@@ -271,6 +271,9 @@ function localPreviewDetailMatchesExpectation(
   if (expected.kind === 'node' && result.kind === 'node') {
     return result.node.kind === expected.nodeKind
       && result.node.ownerId === expected.ownerId;
+  }
+  if (expected.kind === 'replacement-body' && result.kind === 'replacement-body') {
+    return result.detail.target.packageId === expected.target.packageId && result.detail.target.entryId === expected.target.entryId;
   }
   if (
     expected.kind === 'package-entry-content'
@@ -881,20 +884,16 @@ export class WorkshopPreviewSession {
   }
 
   loadLocalPreviewEntryContentDetail(
-    input: Readonly<{
-      packageId: string;
-      version: string;
-      entryId: string;
-    }>,
+    input: Readonly<{ packageId: string; version: string; entryId: string }>
+      | Readonly<{ target: { packageId: string; entryId: string } }>,
     options: WorkshopLocalPreviewDetailRequestOptions = {},
   ): Promise<WorkshopLocalPreviewEntryContentDetailV1> {
     return runPromise(Effect.gen({ self: this }, function* () {
       yield* this.#prepareImport();
-      const result = yield* this.#dispatchLocalPreviewDetail({
-        kind: 'package-entry-content',
-        ...input,
-      }, options);
-      if (result.kind !== 'package-entry-content') {
+      const result = yield* this.#dispatchLocalPreviewDetail('target' in input
+        ? { kind: 'replacement-body', target: input.target }
+        : { kind: 'package-entry-content', ...input }, options);
+      if (result.kind === 'node') {
         return yield* Effect.fail(new WorkshopPreviewWorkerProtocolError());
       }
       return result.detail;

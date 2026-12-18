@@ -37,7 +37,7 @@ const webMcpDraftEntrySchema = z.discriminatedUnion(
 
 /** A replacement as stored: its target and patch. Agents change it with manage_entries. */
 const webMcpDraftEntryReplacementOptions = workshopEntryKindsAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION)
-  .map((kind) => workshopReplacementEntrySchema(kind, 'draft'));
+  .map((kind) => workshopReplacementEntrySchema(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, kind, 'draft'));
 const webMcpDraftEntryReplacementSchema = z.union(
   webMcpDraftEntryReplacementOptions as [
     typeof webMcpDraftEntryReplacementOptions[number],

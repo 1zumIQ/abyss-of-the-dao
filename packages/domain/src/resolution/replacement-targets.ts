@@ -1,5 +1,7 @@
 import {
   workshopEntryPatchTargetKey,
+  workshopEntryEdits,
+  type WorkshopEntryEdits,
   compareWorkshopEntryPatchDeclarations,
   type WorkshopEntryPatchDeclaration,
   type WorkshopEntryPatchDeclarationRef,
@@ -18,11 +20,10 @@ export type ReplacementOwnerEntry = Readonly<{
 }>;
 
 /** One selected `replace` entry, as its exact release declares it. */
-export type ReplacementDeclaration = Readonly<{
+export type ReplacementDeclaration = WorkshopEntryEdits & Readonly<{
   entryId: string;
   kind: WorkshopEntryKind;
   target: WorkshopEntryPatchTarget;
-  patch: WorkshopEntryPatchDeclaration['patch'];
 }>;
 
 /**
@@ -134,7 +135,7 @@ export function analyzeReplacementTargets(nodes: readonly ReplacementTargetNode[
       }
       valid.push({
         target: replacement.target, kind: replacement.kind, ownerVersion: owner.version,
-        declaration: { ...declaration, loadOrder: node.loadOrder, patch: replacement.patch },
+        declaration: { ...declaration, loadOrder: node.loadOrder, ...workshopEntryEdits(replacement) },
       });
     }
   }

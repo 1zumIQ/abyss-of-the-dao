@@ -434,6 +434,7 @@ const replacementPointerSchema = z.string().max(VIEW_MODEL_ID_MAX_LENGTH);
 const replacementPointersSchema = boundedArray(
   z.object({
     pointer: replacementPointerSchema,
+    line: z.number().int().positive().optional(),
     contributors: boundedArray(
       replacementContributorSchema,
       localPreviewViewModelProfileV1.replacementTargets,
@@ -471,7 +472,8 @@ export const graphReplacementTargetSchema = z.object({
   conflicts: replacementPointersSchema,
   invalidPatches: boundedArray(
     replacementContributorSchema.extend({
-      reason: z.enum(['operation-failed', 'identity-changed', 'content-invalid']),
+      reason: z.enum(['operation-failed', 'identity-changed', 'content-invalid', 'text-base-mismatch', 'text-patch-invalid', 'text-body-changed']),
+      baseVersion: versionSchema.optional(),
       pointer: replacementPointerSchema.nullable(),
     }),
     LOCAL_PREVIEW_REPLACEMENT_POINTER_LIMIT_V1,
@@ -909,6 +911,8 @@ const diagnosticDetailSchema = z.discriminatedUnion('kind', [
     entryId: diagnosticDetailValueSchema,
     ownerVersion: diagnosticDetailValueSchema.nullable(),
     pointer: diagnosticDetailValueSchema.nullable(),
+    line: z.number().int().positive().optional(),
+    mismatchedBase: versionSchema.optional(),
     contributors: z.array(z.object({
       packageId: diagnosticDetailValueSchema,
       version: diagnosticDetailValueSchema,

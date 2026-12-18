@@ -3,6 +3,7 @@
 import * as Effect from 'effect/Effect';
 import { useCallback } from 'react';
 
+import { isWorkshopScriptEntry } from '@daoyuan/domain/entry-content/facts';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
@@ -30,7 +31,7 @@ export function ReviewSubmissionWithAnalysis({
     (entry) => {
       // A script replacement's source is its patched result, as Script Review analysed it.
       const content = reviewedEntryContent(entry);
-      const source = entry.type === 'script' && typeof content === 'object' && content !== null && 'content' in content
+      const source = isWorkshopScriptEntry(entry) && typeof content === 'object' && content !== null && 'content' in content
         ? content.content
         : null;
       return typeof source === 'string' ? source : null;

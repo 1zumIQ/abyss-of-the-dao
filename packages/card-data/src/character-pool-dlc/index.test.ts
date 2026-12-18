@@ -83,7 +83,7 @@ describe.each(WORKSHOP_CHARACTER_POOL_DLC_CORE_VERSIONS)('the character-pool DLC
     expect(release.entries.map(({ target }) => target)).toEqual(
       members.map(({ sourceEntryId }) => ({ packageId: 'daoyuan.core', entryId: sourceEntryId })),
     );
-    const replacementSchema = workshopReplacementEntrySchema('regex', 'released');
+    const replacementSchema = workshopReplacementEntrySchema(release.contentVersion, 'regex', 'released');
     for (const entry of release.entries) {
       expect(entry).toMatchObject({ type: 'regex', operation: 'replace' });
       expect(replacementSchema.parse(entry)).toEqual(entry);

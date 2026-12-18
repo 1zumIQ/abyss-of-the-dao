@@ -37,10 +37,10 @@ function ownedByReplacementRule(snapshot: WorkshopValidationRuleInput, path: rea
     && isWorkshopReplacementEntry(entry);
 }
 
-/** Version 4 leaves replacement owner issues to the replacement rule. */
+/** Version 5 admits an entity replacement with a text patch alone. */
 export const submissionSchemaRule = defineRule<WorkshopValidationRuleInput, ValidationRuleFindingV1>({
   ruleId: 'submission.schema',
-  ruleVersion: '4',
+  ruleVersion: '5',
   target: 'snapshot',
   evaluate(snapshot) {
     const projection = projectValidationSnapshotToSubmissionContent(snapshot);

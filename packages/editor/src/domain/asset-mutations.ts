@@ -204,9 +204,12 @@ function deleteDraftAssetWithScope(
   const entries = { ...rewritten.entries };
   for (const [entryId, entry] of Object.entries(entries)) {
     if (isWorkshopReplacementEntry(entry)) {
-      const patch = mapWorkshopEntryPatchImages(entry.patch, image => image.assetId === assetId ? undefined : image);
-      if (!canonicalJsonEquals(patch, entry.patch)) {
-        entries[entryId] = { ...entry, patch };
+      const { patch: previous, ...rest } = entry;
+      if (!previous) continue;
+      const patch = mapWorkshopEntryPatchImages(previous, image => image.assetId === assetId ? undefined : image);
+      if (!canonicalJsonEquals(patch, previous)) {
+        // Removing the last image edit can leave a complete text-only declaration.
+        entries[entryId] = patch.length || !entry.textPatch ? { ...rest, patch } : rest;
       }
       continue;
     }

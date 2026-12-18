@@ -89,8 +89,8 @@ export function validateManifestSemanticsV1(
     manifest,
     entryDocuments,
     (kind, document) => kind.signedDocument.parse(document, version),
-    (document) => {
-      const parsed = dymodReplacementDocumentSchema.safeParse(document);
+    (document, kind) => {
+      const parsed = dymodReplacementDocumentSchema(kind, version).safeParse(document);
       return parsed.success ? { success: true, document: parsed.data } : { success: false, issues: parsed.error.issues };
     },
   );
@@ -98,7 +98,7 @@ export function validateManifestSemanticsV1(
 
 /**
  * The signed entry documents an archive decoded: each addition's body with its
- * signed kind and content version, and each replacement's `{ target, patch }`.
+ * signed kind and content version, and each replacement's target and edits.
  */
 export type DecodedDymodEntryDocuments = Readonly<Record<string, DymodEntryDocumentV1 | DymodReplacementDocument>>;
 
@@ -128,7 +128,7 @@ function validateRelationships<Document>(
     kind: SignedKind,
     document: Document,
   ) => ReturnType<SignedKind['signedDocument']['parse']>,
-  readReplacement: (document: Document) => ReplacementDocumentRead,
+  readReplacement: (document: Document, kind: DymodManifestWire['payload']['entries'][string]['type']) => ReplacementDocumentRead,
 ): ManifestSemanticValidationResult {
   const { payload } = manifest;
   const findings: ValidationFindingV1[] = [];
@@ -140,7 +140,7 @@ function validateRelationships<Document>(
     source: 'validation',
     ruleId: 'dymod.manifest.semantics',
     // V2 reads replacement entries: no ordering slot or switch of their own,
-    // a `{ target, patch }` document and a direct dependency on the target owner.
+    // a signed replacement document and a direct dependency on the target owner.
     ruleVersion: '2',
     code,
     severity: 'error',
@@ -214,7 +214,7 @@ function validateRelationships<Document>(
       // A replacement has no ordering slot, switch or local ID of its own:
       // its target keeps them. It patches an entry of another owner, which
       // its package depends on directly.
-      const replacement = readReplacement(rawDocument);
+      const replacement = readReplacement(rawDocument, index.type);
       if (!replacement.success) {
         for (const issue of replacement.issues) {
           addIssue(

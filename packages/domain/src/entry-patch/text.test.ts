@@ -1,0 +1,112 @@
+import { describe, expect, it } from 'vitest';
+import { workshopPatchedEntryContentSchema } from '@daoyuan/domain/entry-content';
+import { workshopEntryIdentityPointers } from '@daoyuan/domain/entry-content/facts';
+import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
+
+import {
+  evaluateWorkshopEntryPatch,
+  generateWorkshopEntryEdits,
+  mergeWorkshopEntryPatches,
+  type WorkshopEntryEdits,
+} from './index';
+
+const body = 'Ascension\nSurvive three trials.\nGain five years of life.\n';
+const textPatch = {
+  baseVersion: '5.6.0',
+  baseHash: 'sha256:de63cb9b8e08f9808610b39b8d5632737d816110532b75aafeeafc1e900d7834',
+  diff: '@@ -1,3 +1,3 @@\n Ascension\n-Survive three trials.\n+Survive nine trials.\n Gain five years of life.\n',
+};
+const entity = (content: string) => ({
+  displayName: 'Snow', worldbook: { ...createDymodTestWorldbook(), content }, images: [],
+});
+const original = entity(body);
+const target = {
+  original,
+  identityPointers: workshopEntryIdentityPointers('worldbook'),
+  contentSchema: workshopPatchedEntryContentSchema('worldbook', 'published'),
+};
+const edited = body.replace('three', 'nine');
+const lines = (content: string) => generateWorkshopEntryEdits(original, entity(content), '5.6.0');
+function merge(...providers: WorkshopEntryEdits[]) {
+  return mergeWorkshopEntryPatches({
+    ...target,
+    declarations: providers.map((edits, index) => ({
+      ...edits, packageId: 'mod' + index, version: '1.0.0', entryId: 'edit', loadOrder: index,
+    })).reverse(),
+  });
+}
+
+describe('exact body text patches', () => {
+  it('combines a parent edit preserving the body with the signed diff, rejecting a second body edit', () => {
+    const replace = (content: string) => evaluateWorkshopEntryPatch({
+      ...target, textPatch, authoringVersion: '5.6.0',
+      patch: [{ op: 'replace', path: '/worldbook', value: { ...original.worldbook, enabled: false, content } }],
+    });
+    expect(replace(body)).toMatchObject({ ok: true, content: { worldbook: { enabled: false, content: edited } } });
+    expect(replace(edited)).toMatchObject({ ok: false, failure: { reason: 'text-body-changed' } });
+  });
+
+  it.each([
+    ['', '一\n'],
+    ['First\r\nLast', 'First\r\n\tLast  \r\n'],
+    ['A\nB\n', 'A\nB'],
+    ['One', ''],
+    ['A\n' + 'B\n'.repeat(12) + 'C', 'a\n' + 'B\n'.repeat(12) + 'c'],
+  ])('replays exact line endings and EOF from %j to %j', (before, after) => {
+    const base = entity(before);
+    const edits = generateWorkshopEntryEdits(base, entity(after), '5.6.0');
+    expect(edits.patch).toBeUndefined();
+    expect(evaluateWorkshopEntryPatch({ ...target, original: base, ...edits }))
+      .toMatchObject({ ok: true, content: entity(after) });
+  });
+
+  it.each([
+    '@@ -1 +1 @@\n-Survive three trials.\n+Wrong location\n',
+    '@@ -1 +1 @@\n-Ascension\n+Changed\n@@ -3 +3 @@\n-Missing\n+Partial\n',
+    '@@ -1 +2 @@\n-Ascension\n+Wrong output offset\n',
+    '@@ -1,2 +1 @@\n-Ascension\n+Truncated\n',
+    '--- before\n+++ after\n' + textPatch.diff,
+  ])('rejects an invalid hunk without searching or applying a prefix', diff => {
+    expect(merge({ textPatch: { ...textPatch, diff } })).toMatchObject({ status: 'invalid-patch' });
+  });
+
+  it('merges adjacent edits despite overlapping context and deduplicates pure appends in load order', () => {
+    const next = edited.replace('five', 'ten');
+    expect(merge({ textPatch }, lines(body.replace('five', 'ten')), lines(body + 'A\n'), lines(body + 'B\n'), lines(body + 'A\n')))
+      .toMatchObject({ status: 'merged', content: entity(next + 'A\nB\n') });
+  });
+
+  it('deduplicates a shared line even when one provider also edits its neighbour', () => {
+    const both = edited.replace('five', 'ten');
+    expect(merge({ textPatch }, lines(both))).toMatchObject({ status: 'merged', content: entity(both) });
+  });
+
+  it('keeps distinct appended suffixes when the original has no final newline', () => {
+    const base = entity('A');
+    const declarations = ['\nB', '\nC'].map((suffix, loadOrder) => ({
+      ...generateWorkshopEntryEdits(base, entity('A' + suffix), '5.6.0'),
+      packageId: 'mod' + loadOrder, version: '1.0.0', entryId: 'edit', loadOrder,
+    }));
+    expect(mergeWorkshopEntryPatches({ ...target, original: base, declarations }))
+      .toMatchObject({ status: 'merged', content: entity('A\nB\nC') });
+  });
+
+  it('deletes a shared line once while retaining the rest of both deletions', () => {
+    expect(merge(lines('Gain five years of life.\n'), lines('Ascension\n')))
+      .toMatchObject({ status: 'merged', content: entity('') });
+  });
+
+  it('reports the original line for conflicting edits, including insertions inside a deletion', () => {
+    const conflict = { status: 'conflict', conflicts: [{ pointer: '/worldbook/content', line: 2 }] };
+    expect(merge({ textPatch }, lines(body.replace('three', 'four')))).toMatchObject(conflict);
+    const inserted = lines(body.replace('Ascension\n', 'Ascension\nA\n'));
+    expect(merge(inserted, lines(body.replace('Ascension\n', 'Ascension\nB\n')))).toMatchObject(conflict);
+    expect(merge(inserted, lines('Gain five years of life.\n'))).toMatchObject(conflict);
+  });
+
+  it('requires a whole-body provider to agree with every local edit', () => {
+    const whole = generateWorkshopEntryEdits(original, entity(edited));
+    expect(merge({ textPatch }, whole)).toMatchObject({ status: 'merged', content: entity(edited) });
+    expect(merge({ textPatch }, whole, lines(body.replace('five', 'ten')))).toMatchObject({ status: 'conflict' });
+  });
+});

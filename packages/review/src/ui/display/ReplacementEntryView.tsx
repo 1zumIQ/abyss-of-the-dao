@@ -179,16 +179,27 @@ export function ReplacementEntryView({
         </>
       ) : null}
 
-      <details className="c-disclosure c-disclosure--boxed" open={effect.status !== 'patched'}>
-        <summary>
-          {translateCopy('replacemententry.patch', { value1: String(entry.patch.length) })}
-        </summary>
-        <div className="c-disclosure__body">
-          <pre className="c-review-source">
-            <code>{formatStructuredValue(entry.patch)}</code>
-          </pre>
-        </div>
-      </details>
+      {'textPatch' in entry && entry.textPatch ? (
+        <details className="c-disclosure c-disclosure--boxed" open={effect.status !== 'patched'}>
+          <summary>{translateCopy('replacemententry.textPatch', { version: entry.textPatch.baseVersion })}</summary>
+          <div className="c-disclosure__body">
+            <code>{entry.textPatch.baseHash}</code>
+            <pre className="c-review-source"><code>{entry.textPatch.diff}</code></pre>
+          </div>
+        </details>
+      ) : null}
+      {entry.patch ? (
+        <details className="c-disclosure c-disclosure--boxed" open={effect.status !== 'patched'}>
+          <summary>
+            {translateCopy('replacemententry.patch', { value1: String(entry.patch.length) })}
+          </summary>
+          <div className="c-disclosure__body">
+            <pre className="c-review-source">
+              <code>{formatStructuredValue(entry.patch)}</code>
+            </pre>
+          </div>
+        </details>
+      ) : null}
       {effect.status === 'original-unavailable' ? null : (
         <details className="c-disclosure c-disclosure--boxed">
           <summary>{translateCopy('replacemententry.originalJson')}</summary>

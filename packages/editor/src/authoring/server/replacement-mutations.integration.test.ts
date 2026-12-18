@@ -1,4 +1,4 @@
-import { createTestReplacementRegex } from '@daoyuan/domain/mod-content/testing/fixtures';
+import { createDymodTestWorldbook, createTestReplacementRegex } from '@daoyuan/domain/mod-content/testing/fixtures';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
@@ -17,6 +17,7 @@ import { readAuthoringEntry, readAuthoringEntryList } from './section-read-query
 import {
   listWorkshopReplacementTargets,
   readWorkshopReplacementOriginal,
+  type WorkshopReplacementOriginalRead,
   type WorkshopReplacementOriginalReader,
 } from './replacement-originals';
 import { createWorkshopDraftSectionCommands } from './section-commands';
@@ -30,8 +31,13 @@ const actor: WorkshopActor = {
 };
 const { target, regexContent } = createTestReplacementRegex();
 const originals: WorkshopReplacementOriginalReader = {
-  async read({ ownerVersion, target: requested }) {
+  async read({ ownerVersion, target: requested }): Promise<WorkshopReplacementOriginalRead> {
     if (ownerVersion !== '5.6.0' && ownerVersion !== '5.7.0') return { status: 'unavailable', reason: 'owner-version-unavailable' };
+    if (requested.entryId === 'daoyuan.worldbook.snow') {
+      return { status: 'available', kind: 'worldbook', content: {
+        displayName: 'Snow', images: [], worldbook: { ...createDymodTestWorldbook(), content: 'An empty field.' },
+      } };
+    }
     if (requested.entryId !== target.entryId) return { status: 'unavailable', reason: 'target-missing' };
     return { status: 'available', kind: 'regex', content: { ...regexContent, replaceString: ownerVersion === '5.7.0' ? 'c' : 'b' } };
   },
@@ -108,6 +114,28 @@ describe('replacement commands', () => {
     expect(list?.entries).toEqual([{ entryId: created.entryId, type: 'regex', operation: 'replace', target }]);
     const read = await transaction((tx) => readAuthoringEntry(tx, actor, { draftId, entryId: created.entryId }));
     expect(read?.entry).toMatchObject({ operation: 'replace', target });
+  });
+
+  it('keeps a text-only replacement through the Draft slice and rejects a mismatched authoring version', async () => {
+    const { draftId } = await draft();
+    const entry = {
+      type: 'worldbook', operation: 'replace', target: { packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.snow' },
+      textPatch: {
+        baseVersion: '5.6.0',
+        baseHash: 'sha256:33854b93dbe38ddffe201c011bcf9344785b10fed1aaf998b4a15a0b1fc7fc96',
+        diff: '@@ -0,0 +1 @@\n+Fresh snow.\n',
+      },
+    };
+    const saveAt = async (ownerVersion: string) => {
+      const save = await entries.createEntry.prepare(entries.createEntry.commandSchema.parse({
+        schemaVersion: 3, data: { draftId, expectedRevision: 0, contentVersion: 5, ownerVersion, entry },
+      }), checkAccess);
+      return transaction(tx => save(actor, tx));
+    };
+    await expect(saveAt('5.7.0')).rejects.toMatchObject({ code: 'REPLACEMENT_PATCH_INVALID' });
+    const { entryId } = await saveAt('5.6.0');
+    const source = await transaction(tx => runPromise(readCurrentDraftSource(tx, draftId)));
+    expect(source?.draft.entries[entryId]).toEqual(entry);
   });
 
   it('checks the patch on the exact original the author edited', async () => {

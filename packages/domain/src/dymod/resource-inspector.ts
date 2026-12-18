@@ -269,9 +269,9 @@ export function workshopReleaseResourceIssue(
     if (!isWorkshopEntityEntry(index)) continue;
     const entry = entryDocument(id);
     if (isWorkshopReplacementEntry(index)) {
-      if (!entry || !('patch' in entry)) return `Replacement ${id} is missing its validated document`;
+      if (!entry || !('target' in entry)) return `Replacement ${id} is missing its validated document`;
       // Inherited images belong to the target. Only this package's images count.
-      mapWorkshopEntryPatchImages(entry.patch, image => {
+      mapWorkshopEntryPatchImages(entry.patch ?? [], image => {
         if (typeof image.url === 'string') use(image.url);
         return image;
       });

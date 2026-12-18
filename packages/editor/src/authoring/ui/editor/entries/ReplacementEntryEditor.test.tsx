@@ -93,7 +93,7 @@ function original(ownerVersion = '5.6.0'): WorkshopReplacementOriginalV1 {
 
 function readModel(patch: WorkshopEntryPatchOperation[] = []): WorkshopAuthoringEntryReadModel {
   return {
-    draftId, revision: 1, contentVersion: 4, entryId,
+    draftId, revision: 1, contentVersion: 5, entryId,
     entry: { type: 'character', operation: 'replace', target, patch },
   } as WorkshopAuthoringEntryReadModel;
 }
@@ -229,6 +229,21 @@ describe('a replacement in the entry editor', () => {
     await waitFor(() => expect(version).toBeEnabled());
     // An appended keyword stays an append, so it merges with other providers' keywords.
     expect(saved.entry.patch).toEqual([{ op: 'add', path: '/worldbook/keys/-', value: '雪' }]);
+  });
+
+  it('converts a whole-body replacement to a signed line edit while preserving independent JSON edits', async () => {
+    const user = userEvent.setup();
+    const order = { op: 'replace', path: '/worldbook/insertion_order', value: 39 } as const;
+    renderReplacement(readModel([order, { op: 'replace', path: '/worldbook/content', value: '原文\n追加' }]));
+    await settled();
+
+    await user.click(screen.getByRole('switch', { name: t('replacemententry.byLine') }));
+    await user.click(screen.getByRole('button', { name: 'Save replacement' }));
+    await clock.advance(1_000);
+    await waitFor(() => expect(api.updateEntry).toHaveBeenCalled());
+    const saved = api.updateEntry.mock.calls.at(-1)![0].entry;
+    expect(saved.patch).toEqual([order]);
+    expect(saved.textPatch).toMatchObject({ baseVersion: '5.6.0', diff: expect.stringContaining('+追加') });
   });
 
   it('shows an appended line at the same position on both sides of the diff', async () => {

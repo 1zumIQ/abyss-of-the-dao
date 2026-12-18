@@ -143,7 +143,7 @@ function refineAuthoringDraftContent(version: WorkshopEntryContentVersion) {
       // A replacement owns no local ID: its target keeps its own. The images
       // its patch adds are the declaring Draft's assets, like any entry's.
       if (isWorkshopReplacementEntry(entry)) {
-        workshopEntryPatchAssetIds(entry.patch).forEach((assetId) => {
+        workshopEntryPatchAssetIds(entry.patch ?? []).forEach((assetId) => {
           if (!(assetId in assets)) {
             context.addIssue({
               code: 'custom',

@@ -13,9 +13,11 @@ import {
 import {
   type WorkshopEntryPatchDeclarationRef,
   type WorkshopEntryPatchJson,
-  type WorkshopEntryPatchOperation,
+  type WorkshopEntryEdits,
+  workshopEntryEdits,
   type WorkshopEntryPatchTarget,
 } from './contracts';
+import { mergeTextEdits, TEXT_POINTER, type TextEdit } from './text';
 
 /**
  * Arrays that independent providers may each extend. Every other array is one
@@ -29,10 +31,9 @@ export const WORKSHOP_ENTRY_APPENDABLE_POINTERS: readonly string[] = Object.free
 ]);
 
 /** One selected `replace` entry, with what orders it among the providers of its target. */
-export type WorkshopEntryPatchDeclaration = WorkshopEntryPatchDeclarationRef & Readonly<{
+export type WorkshopEntryPatchDeclaration = WorkshopEntryPatchDeclarationRef & WorkshopEntryEdits & Readonly<{
   /** Position of the declaring package in the resolver load order. */
   loadOrder: number;
-  patch: readonly WorkshopEntryPatchOperation[];
 }>;
 
 /**
@@ -45,10 +46,9 @@ export function bindWorkshopEntryPatches(
     kind: string;
     declarations: readonly WorkshopEntryPatchDeclarationRef[];
   }>,
-  release: (ref: WorkshopEntryPatchDeclarationRef) => ReadonlyMap<string, Readonly<{
+  release: (ref: WorkshopEntryPatchDeclarationRef) => ReadonlyMap<string, WorkshopEntryEdits & Readonly<{
     kind: string;
     target: WorkshopEntryPatchTarget;
-    patch: WorkshopEntryPatchDeclaration['patch'];
   }>> | undefined,
 ) {
   const patches: WorkshopEntryPatchDeclaration[] = [];
@@ -60,7 +60,7 @@ export function bindWorkshopEntryPatches(
       || signed.target.entryId !== record.target.entryId) {
       return { reason: 'replacement-patch-invalid', ref } as const;
     }
-    patches.push({ ...ref, loadOrder, patch: signed.patch });
+    patches.push({ ...ref, loadOrder, ...workshopEntryEdits(signed) });
   }
   return { patches } as const;
 }
@@ -73,6 +73,7 @@ export type WorkshopEntryMergedChange = Readonly<{
 
 /** A field several valid patches set to values that cannot coexist. */
 export type WorkshopEntryMergeConflict = Readonly<{
+  line?: number;
   pointer: string;
   contributors: readonly WorkshopEntryPatchDeclarationRef[];
 }>;
@@ -106,7 +107,11 @@ export type WorkshopEntryMergeResult =
       contributors: readonly WorkshopEntryPatchDeclarationRef[];
     }>;
 
-type Candidate = Readonly<{ value: JsonSlot; declaration: WorkshopEntryPatchDeclarationRef }>;
+type Candidate = Readonly<{
+  value: JsonSlot;
+  declaration: WorkshopEntryPatchDeclarationRef;
+  textEdits?: readonly TextEdit[] | undefined;
+}>;
 
 function declarationRef(declaration: WorkshopEntryPatchDeclarationRef): WorkshopEntryPatchDeclarationRef {
   return { packageId: declaration.packageId, version: declaration.version, entryId: declaration.entryId };
@@ -209,11 +214,11 @@ function mergeSlot(
     for (const key of [...Object.keys(base), ...[...added].sort(compareUtf16CodeUnits)]) {
       const member: JsonSlot = Object.hasOwn(base, key) ? base[key]! : JSON_MISSING;
       const memberChanged = changed
-        .map(({ value, declaration }): Candidate => {
+        .map(({ value, declaration, textEdits }): Candidate => {
           const object = value as { [key: string]: WorkshopEntryPatchJson };
           return {
             value: Object.hasOwn(object, key) ? object[key]! : JSON_MISSING,
-            declaration,
+            declaration, textEdits,
           };
         })
         .filter(({ value }) => !workshopEntryPatchSlotsEqual(value, member));
@@ -246,6 +251,17 @@ function mergeSlot(
     return merged;
   }
 
+  if (pointer === TEXT_POINTER && typeof original === 'string'
+    && changed.every((item): item is Candidate & { textEdits: readonly TextEdit[] } => !!item.textEdits)) {
+    const result = mergeTextEdits(original, changed);
+    if (typeof result !== 'string') {
+      state.conflicts.push({ pointer, ...result });
+      return original;
+    }
+    state.changes.push({ pointer, contributors: changed.map(item => item.declaration) });
+    return result;
+  }
+
   // Scalars, complete text and script bodies, other arrays and non-append
   // edits to an array are indivisible: divergent results conflict here.
   state.conflicts.push({ pointer, contributors: changed.map(item => item.declaration) });
@@ -276,16 +292,17 @@ export function mergeWorkshopEntryPatches(input: Readonly<{
     declaration: WorkshopEntryPatchDeclaration;
     failure: WorkshopEntryPatchFailure;
   }>> = [];
-  const results: { declaration: WorkshopEntryPatchDeclaration; content: WorkshopEntryPatchJson }[] = [];
+  const results: EvaluatedPatch[] = [];
   for (const declaration of input.declarations) {
     const evaluation = evaluateWorkshopEntryPatch({
       original: input.original,
       patch: declaration.patch,
+      textPatch: declaration.textPatch,
       identityPointers: input.identityPointers,
       contentSchema: input.contentSchema,
     });
     if (evaluation.ok) {
-      results.push({ content: evaluation.content, declaration });
+      results.push({ content: evaluation.content, textEdits: evaluation.textEdits, declaration });
     } else {
       failures.push({ declaration, failure: evaluation.failure });
     }
@@ -299,15 +316,21 @@ export function mergeWorkshopEntryPatches(input: Readonly<{
   return mergeEvaluatedEntryPatches({ ...input, evaluations: results });
 }
 
+type EvaluatedPatch = Readonly<{
+  declaration: WorkshopEntryPatchDeclaration;
+  content: WorkshopEntryPatchJson;
+  textEdits?: readonly TextEdit[] | undefined;
+}>;
+
 /** Combine results checked against one original, in declaration order. */
 export function mergeEvaluatedEntryPatches(input: Readonly<{
   original: WorkshopEntryPatchJson;
   contentSchema: z.ZodType;
-  evaluations: readonly Readonly<{ declaration: WorkshopEntryPatchDeclaration; content: WorkshopEntryPatchJson }>[];
+  evaluations: readonly EvaluatedPatch[];
 }>): Exclude<WorkshopEntryMergeResult, { status: 'invalid-patch' }> {
   const results = [...input.evaluations]
     .sort((a, b) => compareWorkshopEntryPatchDeclarations(a.declaration, b.declaration))
-    .map(({ declaration, content }) => ({ value: content, declaration: declarationRef(declaration) }));
+    .map(({ declaration, content, textEdits }) => ({ value: content, declaration: declarationRef(declaration), textEdits }));
   const state: MergeState = { changes: [], conflicts: [] };
   const merged = mergeSlot(
     [],

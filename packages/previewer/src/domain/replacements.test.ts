@@ -62,7 +62,7 @@ function document(
   entries: Readonly<Record<string, unknown>>,
   dependencies: Readonly<Record<string, string>> = { [CORE]: `^${CORE_VERSION}`, [OWNER]: '^1.0.0' },
 ): ReleaseDocument {
-  return { contentVersion: 4, dependencies, conflicts: {}, entries } as unknown as ReleaseDocument;
+  return { contentVersion: 5, dependencies, conflicts: {}, entries } as unknown as ReleaseDocument;
 }
 
 function release(
@@ -106,6 +106,25 @@ function core(
 function analyze(releases: readonly LocalPreviewReplacementRelease[], coreSource = core()) {
   return analyzeLocalPreviewReplacements({ core: coreSource, releases });
 }
+
+it('accepts a different resolved version only while its exact body matches the text patch', () => {
+  const provider = release(MOD_A, {
+    [PATCH_ID]: { type: 'character', operation: 'replace', target, textPatch: {
+      baseVersion: '0.9.0', baseHash: 'sha256:de63cb9b8e08f9808610b39b8d5632737d816110532b75aafeeafc1e900d7834',
+      diff: '@@ -1 +1 @@\n-Ascension\n+Awakening\n',
+    } },
+  });
+  const source = (last: string) => owner({
+    ...character, worldbook: { ...character.worldbook, content: `Ascension\nSurvive three trials.\n${last}\n` },
+  });
+  expect(only(analyze([source('Gain five years of life.'), provider]))).toMatchObject({
+    status: 'merged', ownerVersion: '1.0.0',
+    expected: { worldbook: { content: 'Awakening\nSurvive three trials.\nGain five years of life.\n' } },
+  });
+  expect(only(analyze([source('Unrelated update.'), provider]))).toMatchObject({
+    status: 'invalid-patch', failures: [{ failure: { reason: 'text-base-mismatch', baseVersion: '0.9.0' } }],
+  });
+});
 
 function only(analysis: ReturnType<typeof analyze>) {
   expect(analysis.targets).toHaveLength(1);

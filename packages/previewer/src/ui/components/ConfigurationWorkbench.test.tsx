@@ -682,6 +682,24 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
         expect(within(panel).getByText(t('list.range', { start: 1, end: 6, total: 11 }))).toBeInTheDocument();
       });
 
+      it('shows the selected combined Worldbook body as inert text even when it contains a template', async () => {
+        const replacement = coreDetail().entries[0]!.replacement!;
+        const body = '<%= name %> <b>Snow</b>';
+        const entry = detailEntry(CONTROLLER, '玄天总控', true, {
+          replacement: { ...replacement, pointers: ['/worldbook/content'] },
+        });
+        renderWorkbench({
+          initialSelectedNodeId: ids.core,
+          loadNodeDetail: async () => coreDetail({ entries: [entry], entryGroups: [] }),
+          loadEntryContentDetail: async request => {
+            if (!('target' in request) || request.target.entryId !== CONTROLLER) throw new Error('Unexpected selection');
+            return { target: request.target, body };
+          },
+        });
+        fireEvent.click(await screen.findByRole('button', { name: graphT('combined_body') }));
+        expect(await screen.findByText(body)).toBeVisible();
+      });
+
       it('restores local edits to a patched built-in entry, by entry and for the core', async () => {
         const { entries, panel, restoreReplacementTargets } = await renderCore();
         const pool = within(entries).getAllByRole('listitem')[0]!;
