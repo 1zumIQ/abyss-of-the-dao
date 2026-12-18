@@ -147,6 +147,7 @@ function patchFailureFindings(
   const at = `${targetName(target)} at ${ownerVersion}`;
   switch (failure.reason) {
     case 'text-base-mismatch':
+    case 'text-upstream-conflict':
     case 'text-patch-invalid':
     case 'text-body-changed':
       return [ruleFinding(

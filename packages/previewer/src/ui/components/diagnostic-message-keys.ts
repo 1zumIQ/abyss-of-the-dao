@@ -429,8 +429,8 @@ function replacementDetailText(
     detail.ownerVersion === null
       ? t('diagnostic.detail.replacement.targetUnselected', { owner, entryId: detail.entryId })
       : t('diagnostic.detail.replacement.target', { owner, version: detail.ownerVersion, entryId: detail.entryId }),
-    detail.mismatchedBase
-      ? t('diagnostic.detail.replacement.base', { version: detail.mismatchedBase })
+    detail.baseVersion ? t('diagnostic.detail.replacement.upstream', { version: detail.baseVersion })
+      : detail.mismatchedBase ? t('diagnostic.detail.replacement.base', { version: detail.mismatchedBase })
       : t(`diagnostic.detail.replacement.reason.${detail.reason}`),
     detail.line ? t('diagnostic.detail.replacement.line', { line: detail.line }) : null,
     detail.pointer === null ? null : t('diagnostic.detail.replacement.pointer', { pointer: detail.pointer || '/' }),

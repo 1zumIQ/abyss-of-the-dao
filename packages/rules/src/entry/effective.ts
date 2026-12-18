@@ -31,10 +31,12 @@ export function mergePublishedReplacements(
   kind: WorkshopEntryKind,
   original: WorkshopEntryPatchJson,
   declarations: readonly WorkshopEntryPatchDeclaration[],
+  history?: Pick<Parameters<typeof mergeWorkshopEntryPatches>[0], 'historicalOriginal' | 'bodyHashes'>,
 ) {
   return mergeWorkshopEntryPatches({
     original,
     declarations,
+    ...history,
     identityPointers: workshopEntryIdentityPointers(kind),
     contentSchema: effectiveReplacementSchema(kind, 'published'),
   });

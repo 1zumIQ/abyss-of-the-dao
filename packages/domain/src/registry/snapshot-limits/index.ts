@@ -8,5 +8,7 @@ export const REGISTRY_INDEX_MAX_CARD_MANIFESTS = 64;
  * the DYM total-uncompressed budget (`WORKSHOP_DYMOD_LIMITS`).
  */
 export const RELEASE_DOCUMENT_MAX_CANONICAL_BYTES = 18 * 1_024 * 1_024;
+/** Canonical ReleaseDocuments, including historical evidence, share one browser budget. */
+export const REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES = 160 * 1_024 * 1_024;
 /** One ReleaseDocument's entry count. A single document is not the installation. */
 export const RELEASE_DOCUMENT_MAX_ENTRIES = 4_096;

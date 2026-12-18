@@ -26,6 +26,7 @@ import type {
 
 import type { WorkshopPreviewWorkerUndo } from './runtime-action-checkpoint';
 import {
+  historicalPackageReleases,
   type WorkshopPreviewReplacementSession,
   workshopPreviewInstalledReplacements,
 } from './runtime-replacements';
@@ -79,6 +80,7 @@ export function rebuildWorkshopPreviewActualState(
     evidenceClosure: HydratedReleaseDocumentClosureV1 | null;
     proposalState: LocalPreviewProposalStateV1 | null;
     core: WorkshopPreviewReplacementSession['core'];
+    bodyHashes?: Map<string, string> | undefined;
   }>,
   target: Readonly<{
     packageContent: Map<string, LocalPreviewPackageContentStateV1>;
@@ -97,6 +99,7 @@ export function rebuildWorkshopPreviewActualState(
   const installedReplacements = workshopPreviewInstalledReplacements({
     snapshot,
     core: session.core,
+    bodyHashes: session.bodyHashes,
     closure: session.evidenceClosure,
   });
   const actual = createLocalPreviewActualStateV1({
@@ -215,6 +218,7 @@ export function composeWorkshopPreviewEvidenceClosure(
   session: WorkshopPreviewCardEvidence & Readonly<{
     evidenceClosure: HydratedReleaseDocumentClosureV1 | null;
     actualReleases: ReadonlyMap<string, string>;
+    installedReplacements?: LocalPreviewReplacementAnalysis | null;
   }>,
 ): HydratedReleaseDocumentClosureV1 | null {
   const sources = [session.evidenceClosure, addition].filter(
@@ -223,8 +227,10 @@ export function composeWorkshopPreviewEvidenceClosure(
     ),
   );
   if (sources.length === 0) return null;
+  const history = session.installedReplacements?.targets.flatMap(historicalPackageReleases) ?? [];
+  const selected = addition ? [...addition.releases, ...addition.withdrawn] : targetSelections;
   return composeHydratedReleaseDocumentEvidenceV1({
     sources,
-    selections: workshopPreviewEvidenceSelections(session, targetSelections),
+    selections: workshopPreviewEvidenceSelections(session, [...selected, ...history]),
   });
 }

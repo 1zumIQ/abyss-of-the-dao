@@ -44,7 +44,7 @@ export function replacementFailure(
   reason: Extract<FailureReason, `replacement-${string}`> | 'host-capability-unavailable',
   message: string,
   target: WorkshopTavernReplacementTargetV1,
-  detail: Pick<ReplacementEvidence, 'pointer' | 'line' | 'mismatchedBase'> & {
+  detail: Omit<ReplacementEvidence, 'kind' | 'target' | 'contributors' | 'omittedContributorCount'> & {
     contributors?: readonly WorkshopEntryPatchDeclarationRef[];
   } = {},
 ): never {
@@ -55,6 +55,7 @@ export function replacementFailure(
     ...(detail.pointer === undefined ? {} : { pointer: detail.pointer }),
     ...(detail.line && { line: detail.line }),
     ...(detail.mismatchedBase && { mismatchedBase: detail.mismatchedBase }),
+    ...(detail.baseVersion && { baseVersion: detail.baseVersion }),
     contributors: contributors.slice(0, CONTRIBUTOR_EVIDENCE_LIMIT).map(({ packageId, version, entryId }) => (
       { packageId, version, entryId }
     )),

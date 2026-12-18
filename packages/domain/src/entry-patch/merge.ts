@@ -17,6 +17,7 @@ import {
   workshopEntryEdits,
   type WorkshopEntryPatchTarget,
 } from './contracts';
+import type { TextHistory } from './rebase';
 import { mergeTextEdits, TEXT_POINTER, type TextEdit } from './text';
 
 /**
@@ -73,10 +74,14 @@ export type WorkshopEntryMergedChange = Readonly<{
 
 /** A field several valid patches set to values that cannot coexist. */
 export type WorkshopEntryMergeConflict = Readonly<{
+  /** For an owner conflict, line refers to this author's original. */
+  baseVersion?: string;
   line?: number;
   pointer: string;
   contributors: readonly WorkshopEntryPatchDeclarationRef[];
 }>;
+
+type InvalidPatch = Exclude<WorkshopEntryPatchFailure, { reason: 'text-upstream-conflict' }>;
 
 /**
  * The single result for one target. `invalid-patch` names declarations that
@@ -97,7 +102,7 @@ export type WorkshopEntryMergeResult =
       status: 'invalid-patch';
       failures: readonly Readonly<{
         declaration: WorkshopEntryPatchDeclarationRef;
-        failure: WorkshopEntryPatchFailure;
+        failure: InvalidPatch;
       }>[];
     }>
   | Readonly<{ status: 'conflict'; conflicts: readonly WorkshopEntryMergeConflict[] }>
@@ -283,6 +288,8 @@ function mergeSlot(
 export function mergeWorkshopEntryPatches(input: Readonly<{
   original: WorkshopEntryPatchJson;
   declarations: readonly WorkshopEntryPatchDeclaration[];
+  historicalOriginal?: TextHistory['original'];
+  bodyHashes?: Map<string, string>;
   /** The fields that identify an entry of the target's kind. */
   identityPointers: readonly string[];
   /** The content schema of the target kind that every result must satisfy. */
@@ -290,20 +297,26 @@ export function mergeWorkshopEntryPatches(input: Readonly<{
 }>): WorkshopEntryMergeResult {
   const failures: Array<Readonly<{
     declaration: WorkshopEntryPatchDeclaration;
-    failure: WorkshopEntryPatchFailure;
+    failure: InvalidPatch;
   }>> = [];
   const results: EvaluatedPatch[] = [];
-  const bodyHashes = new Map<string, string>();
+  const bodyHashes = input.bodyHashes ?? new Map<string, string>();
+  const history: TextHistory | undefined = input.historicalOriginal && { original: input.historicalOriginal, upstream: new Map() };
+  const conflicts: WorkshopEntryMergeConflict[] = [];
   for (const declaration of input.declarations) {
     const evaluation = evaluateWorkshopEntryPatch({
       original: input.original,
       patch: declaration.patch,
       textPatch: declaration.textPatch,
+      history,
       identityPointers: input.identityPointers,
       contentSchema: input.contentSchema,
     }, bodyHashes);
     if (evaluation.ok) {
       results.push({ content: evaluation.content, textEdits: evaluation.textEdits, declaration });
+    } else if (evaluation.failure.reason === 'text-upstream-conflict') {
+      const { reason: _, ...location } = evaluation.failure;
+      conflicts.push({ ...location, contributors: [declarationRef(declaration)] });
     } else {
       failures.push({ declaration, failure: evaluation.failure });
     }
@@ -314,6 +327,7 @@ export function mergeWorkshopEntryPatches(input: Readonly<{
       .map(({ declaration, failure }) => ({ declaration: declarationRef(declaration), failure })),
   };
 
+  if (conflicts.length) return { status: 'conflict', conflicts };
   return mergeEvaluatedEntryPatches({ ...input, evaluations: results });
 }
 

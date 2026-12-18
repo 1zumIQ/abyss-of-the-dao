@@ -1544,6 +1544,7 @@ describe('Workshop Tavern iframe bridge', () => {
       received.push([
         [...decoded.data.registrySnapshot.descriptorBytes],
         [...decoded.data.registrySnapshot.indexBytes],
+        ...decoded.data.historicalDocuments?.map(item => [...item.bytes]) ?? [],
       ]);
       channel.port2.postMessage(workshopTavernHostMessageCodec.encode({
         source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
@@ -1561,7 +1562,9 @@ describe('Workshop Tavern iframe bridge', () => {
     await waitForBridgeStatus(bridge, 'ready');
 
     const proof = vi.fn(registrySnapshot);
-    await bridge.prepareApply(plan(), proof, []);
+    const history = new Uint8Array([12, 13]);
+    await bridge.prepareApply(plan(), proof, [], [{ packageId: 'mod:publisher.history', version: '1.0.0', bytes: history }]);
+    expect(history.byteLength).toBe(0);
     await bridge.prepareApply(plan(), proof, []);
 
     expect(proof).toHaveBeenCalledTimes(2);
@@ -1570,7 +1573,7 @@ describe('Workshop Tavern iframe bridge', () => {
       expect(value.indexBytes.byteLength).toBe(0);
     }
     expect(received).toEqual([
-      [[8, 9], [10, 11]],
+      [[8, 9], [10, 11], [12, 13]],
       [[8, 9], [10, 11]],
     ]);
     disconnect();

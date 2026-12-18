@@ -15,10 +15,11 @@ export function createPublishedWorkshopTavernCoreCardSource(
   options: Readonly<{ originals?: WorkshopCardOriginalsReader }> = {},
 ): WorkshopTavernCoreCardSource {
   return {
-    resolve: Effect.fn('tavern.runtime.resolve-core-card')(function* ({ cardName, targetIds, cardManifest }) {
-      const registration = CARD_MANIFEST_REGISTRY.find(({ formalName, aliases }) => (
-        formalName === cardName || (aliases as readonly string[]).includes(cardName)
-      ));
+    resolve: Effect.fn('tavern.runtime.resolve-core-card')(function* (input) {
+      const { targetIds, cardManifest } = input;
+      const registration = CARD_MANIFEST_REGISTRY.find(({ coreVersion, formalName, aliases }) =>
+        'coreVersion' in input ? coreVersion === input.coreVersion
+          : formalName === input.cardName || (aliases as readonly string[]).includes(input.cardName));
       if (!registration || cardManifest?.coreVersion !== registration.coreVersion) return null;
       const published = publishedCardEnvelope(cardManifest);
       const cardManifestHash = yield* Effect.tryPromise(() => computeDecodedCardManifestHash(published));

@@ -20,6 +20,13 @@ The Index writer emits compact v4, v5 or v6 as [schema lifecycle](./schema-evolu
 
 Index, ReleaseDocument and preview-closure budgets are Domain constants (`@daoyuan/domain/registry/snapshot-limits` and the Registry snapshot budgets). Images load separately. Profile-limit returns CLIENT_PROFILE_LIMIT_EXCEEDED with dimension/actual/limit; 75% watermarks alert. v4 removed unused publication Brotli-budget computation; HTTP compression remains CDN representation, not identity.
 
+A changed text baseline can require a second fetch plan after the selected
+ReleaseDocuments reveal their signed edits. Only missing historical owners
+are fetched. They share the verified closure and its limits through undo and
+reimport. Their own declarations never trigger more fetches or enter the
+installation. The Worker sends the necessary original bytes with the apply
+proof unless the same release already travels with a selected archive.
+
 Before the first ReleaseDocument fetch, authenticate every resource and reserve the complete
 plan's declared byte total against the existing aggregate budget. Up to six workers each read
 a distinct plan index once. The exact-byte reader allocates one output buffer of that resource's

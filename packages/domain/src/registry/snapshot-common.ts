@@ -44,10 +44,7 @@ export const ReleaseDocumentSchemaVersion = 4 as const;
  */
 export const REGISTRY_PREVIEW_MAX_RELEASES =
   WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages;
-// Accumulated canonical ReleaseDocument bytes: its own browser memory decision,
-// sized like the artifact aggregate the same closure transfers (eight maximal
-// ReleaseDocuments), not derived from it or from the host snapshot ceiling.
-export const REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES = 160 * 1_024 * 1_024;
+export { REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 export const REGISTRY_PREVIEW_MAX_ENTRIES =
   WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries;
 export const REGISTRY_BUDGET_WARNING_RATIO = 0.75;

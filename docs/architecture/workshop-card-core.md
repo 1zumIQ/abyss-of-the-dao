@@ -41,7 +41,8 @@ and the effective default computed from installed patches.
 
 [Entry Content](../compose/spec/workshop-entry-content-contract.md) v4
 introduces `add` and `replace`. Earlier entries normalize to additions.
-EC 5 adds exact-baseline line edits to Worldbook and Character replacements. Registry counts include both operations. The
+EC 5 binds Worldbook and Character line edits to an exact authoring body.
+Registry counts include both operations. The
 [archive format](./workshop-dymod-format.md) owns signed fields and
 [schema evolution](./schema-evolution.md) covers version selection.
 
@@ -66,13 +67,15 @@ EC 5 adds exact-baseline line edits to Worldbook and Character replacements. Reg
   headerless Unified Diff for `/worldbook/content` instead of a JSON assignment.
 
 Submission and Review check the exact authoring version and body hash.
-Preview and Tavern accept any resolved version with the same original body
-hash. They match context and deletions only at their signed coordinates.
-The evaluator passes the actual changed spans to the merger. Context alone
-cannot conflict. Conflicting edits identify the line and contributors.
-A whole-body JSON edit still requires agreement on the whole result.
-The preview inspector loads the combined body on demand as inert text.
-A changed base requires a new authored edit. No three-way rebase runs.
+Preview and Tavern apply identical bodies directly across versions. On
+a changed body, they read the [historical original](../compose/spec/workshop-preinstalled-dlcs-and-text-patches.md#cross-version-three-way-merge)
+and verify the signed SHA-256. The hunk reader always matches exact signed
+coordinates. Only the owner side uses `diffLines`. An edit distance above
+4,096 line additions and deletions blocks automatic alignment to bound
+quadratic work deterministically. The evaluator projects surviving spans
+to the selected body before provider merging. A whole-body JSON edit still
+requires agreement on the whole result. Preview identifies rebased targets
+and loads their combined body on demand as inert text.
 
 The editor checks intermediate values against Draft schemas so unfinished
 numbers and image selections survive autosave. Submission checks complete
@@ -122,10 +125,11 @@ reconciliation. `replacementWrites` compares controlled content to decide
 whether to preserve a local edit or write the recomputed result.
 
 The Scripts controller carries each published CardManifest's SHA-256. It
-selects only the plan's card from the authenticated Registry Index and checks
-its published envelope against the hash for the independently captured card
-name. Missing, mismatched or ambiguous evidence cannot authorize a built-in
-write. No historical card catalog is bundled into the controller.
+selects the plan's card and any required authoring versions from the
+authenticated Registry Index. Each published envelope must match its
+registered hash. The independently captured card name still identifies the
+current card. Missing, mismatched or ambiguous evidence cannot authorize a
+built-in write. No historical card catalog is bundled into the controller.
 
 The Workshop build derives built-in originals from the registered
 `source.json` with `@daoyuan/card-data/source-originals`. Preview, Scripts

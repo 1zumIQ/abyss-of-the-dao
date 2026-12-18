@@ -12,7 +12,8 @@ import {
   type WorkshopEntryPatchJson,
   type WorkshopEntryEdits,
 } from './contracts';
-import { applyTextEdits, readTextEdits, TEXT_POINTER, WORKSHOP_TEXT_PATH, workshopTextHash, type TextEdit } from './text';
+import { applyTextEdits, readTextEdits, TEXT_POINTER, workshopTextBody, matchesWorkshopTextBase, type TextEdit } from './text';
+import { rebaseTextEdits, type TextHistory } from './rebase';
 
 /**
  * Copy each JSON container independently, including repeated references.
@@ -64,6 +65,7 @@ export type WorkshopEntryPatchFailure =
       pointer: typeof TEXT_POINTER;
       baseVersion: string;
     }>
+  | Readonly<{ reason: 'text-upstream-conflict'; pointer: typeof TEXT_POINTER; baseVersion: string; line?: number }>
   | Readonly<{ reason: 'identity-changed'; issues: readonly WorkshopEntryPatchIssue[] }>
   | Readonly<{ reason: 'content-invalid'; issues: readonly WorkshopEntryPatchIssue[] }>;
 
@@ -129,7 +131,9 @@ export function workshopEntryContentIssues(
  */
 export function evaluateWorkshopEntryPatch<Schema extends Pick<z.ZodType, 'safeParse'>>(input: WorkshopEntryEdits & Readonly<{
   original: WorkshopEntryPatchJson;
-  /** Editing and submission bind the authoring version. Installation binds only the bytes. */
+  /** Only installation can supply verified historical originals of this target. */
+  history?: TextHistory | undefined;
+  /** Editing and submission require the exact authoring version. */
   authoringVersion?: string | undefined;
   /** The fields that identify an entry of the target's kind. */
   identityPointers: readonly string[];
@@ -166,18 +170,30 @@ export function evaluateWorkshopEntryPatch<Schema extends Pick<z.ZodType, 'safeP
   }
   let textEdits: readonly TextEdit[] | null | undefined;
   if (textPatch) {
-    const { baseVersion, baseHash, diff } = textPatch;
-    const body = readJsonPath(input.original, WORKSHOP_TEXT_PATH);
+    const { baseVersion, diff } = textPatch;
+    const body = workshopTextBody(input.original);
     const location = { pointer: TEXT_POINTER, baseVersion } as const;
-    if (typeof body !== 'string' || (input.authoringVersion !== undefined && input.authoringVersion !== baseVersion)
-      || workshopTextHash(body, bodyHashes) !== baseHash) {
-      return { ok: false, failure: { reason: 'text-base-mismatch', ...location } };
+    const mismatch = { ok: false, failure: { reason: 'text-base-mismatch', ...location } } as const;
+    if (body === undefined || (input.authoringVersion !== undefined && input.authoringVersion !== baseVersion)) return mismatch;
+    let base = body;
+    if (!matchesWorkshopTextBase(body, textPatch, bodyHashes)) {
+      if (!input.history || input.authoringVersion !== undefined) return mismatch;
+      const historical = workshopTextBody(input.history.original(baseVersion) ?? null);
+      if (historical === undefined || !matchesWorkshopTextBase(historical, textPatch, bodyHashes)) return mismatch;
+      base = historical;
     }
-    if (patch.length && readJsonPath(content, WORKSHOP_TEXT_PATH) !== body) {
+    if (patch.length && workshopTextBody(content) !== body) {
       return { ok: false, failure: { reason: 'text-body-changed', ...location } };
     }
-    textEdits = readTextEdits(body, diff);
+    textEdits = readTextEdits(base, diff);
     if (!textEdits) return { ok: false, failure: { reason: 'text-patch-invalid', ...location } };
+    if (input.history && base !== body) {
+      const rebased = rebaseTextEdits(base, body, textEdits, input.history);
+      if (!Array.isArray(rebased)) return {
+        ok: false, failure: { reason: 'text-upstream-conflict', ...location, ...rebased },
+      };
+      textEdits = rebased;
+    }
     // A text-only edit copies just the two objects on its path.
     const entity = content as { worldbook: { content: string } };
     content = { ...entity, worldbook: { ...entity.worldbook, content: applyTextEdits(body, textEdits) } };

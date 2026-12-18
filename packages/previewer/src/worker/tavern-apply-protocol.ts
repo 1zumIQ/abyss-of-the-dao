@@ -1,6 +1,8 @@
 import {
   workshopTavernApplyPlanSchemaV3,
   workshopTavernReleaseIdentitySchemaV1,
+  workshopTavernHistoricalDocumentsSchema,
+  workshopTavernReleaseDocumentBytesSchema,
   workshopTavernSnapshotSchemaV4,
 } from '@daoyuan/domain/tavern';
 import { z } from 'zod';
@@ -15,7 +17,6 @@ import {
   REGISTRY_PREVIEW_MAX_RELEASES,
   REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
 } from '@daoyuan/domain/registry/snapshot';
-import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 
 import { workshopWorkerExceptionSchema } from './worker-exception';
 
@@ -29,13 +30,6 @@ const requestIdSchema = z.string()
   .max(128)
   .regex(/^[A-Za-z0-9_-]+$/u);
 const sessionRevisionSchema = z.number().int().nonnegative().safe();
-const releaseDocumentBytesSchema = z.custom<Uint8Array>(
-  (value) => value instanceof Uint8Array
-    && value.byteLength > 0
-    && value.byteLength <= RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
-  'Expected bounded ReleaseDocument bytes',
-);
-
 const workshopTavernApplyWorkerRequestSchema = z.strictObject({
   source: z.literal(WORKSHOP_TAVERN_APPLY_WORKER_SOURCE),
   type: z.literal('create-apply-plan'),
@@ -46,29 +40,8 @@ const workshopTavernApplyWorkerRequestSchema = z.strictObject({
 
 const workshopTavernReleaseDocumentTransferSchema = z.strictObject({
   release: workshopTavernReleaseIdentitySchemaV1,
-  bytes: releaseDocumentBytesSchema,
+  bytes: workshopTavernReleaseDocumentBytesSchema,
 });
-
-const releaseDocumentTransfersSchema = z.unknown().superRefine(
-  (input: unknown, context) => {
-    if (!Array.isArray(input)) return;
-    let bytes = 0;
-    for (const value of input) {
-      if (typeof value !== 'object' || value === null) continue;
-      const candidate = (value as Readonly<Record<string, unknown>>).bytes;
-      if (candidate instanceof Uint8Array) bytes += candidate.byteLength;
-    }
-    if (bytes > REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES) {
-      context.addIssue({
-        code: 'custom',
-        message: 'Tavern apply ReleaseDocuments exceed the client profile',
-      });
-    }
-  },
-).pipe(
-  z.array(workshopTavernReleaseDocumentTransferSchema)
-    .max(REGISTRY_PREVIEW_MAX_RELEASES),
-);
 
 const workshopTavernApplyPlanWorkerResponseBaseSchema = z.strictObject({
   source: z.literal(WORKSHOP_TAVERN_APPLY_WORKER_SOURCE),
@@ -80,7 +53,8 @@ const workshopTavernApplyPlanWorkerResponseBaseSchema = z.strictObject({
 export const workshopTavernApplyPlanWorkerResponseSchema =
   workshopTavernApplyPlanWorkerResponseBaseSchema.extend({
     plan: workshopTavernApplyPlanSchemaV3,
-    releaseDocuments: releaseDocumentTransfersSchema,
+    releaseDocuments: z.array(workshopTavernReleaseDocumentTransferSchema).max(REGISTRY_PREVIEW_MAX_RELEASES),
+    historicalDocuments: workshopTavernHistoricalDocumentsSchema.optional(),
   });
 
 export const workshopTavernApplyWorkerErrorResponseSchema = z.strictObject({
@@ -133,7 +107,11 @@ export const workshopTavernApplyWorkerErrorResponseSchema = z.strictObject({
 });
 
 const workshopTavernApplyWorkerResponseSchema = z.union([
-  workshopTavernApplyPlanWorkerResponseSchema,
+  workshopTavernApplyPlanWorkerResponseSchema.refine(({ releaseDocuments, historicalDocuments = [] }) => {
+    const documents = [...releaseDocuments, ...historicalDocuments];
+    return documents.length <= REGISTRY_PREVIEW_MAX_RELEASES
+      && documents.reduce((total, item) => total + item.bytes.byteLength, 0) <= REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES;
+  }, 'Tavern apply ReleaseDocuments exceed the client profile'),
   workshopTavernApplyWorkerErrorResponseSchema,
 ]);
 

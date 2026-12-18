@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { workshopPatchedEntryContentSchema } from '@daoyuan/domain/entry-content';
 import { workshopEntryIdentityPointers } from '@daoyuan/domain/entry-content/facts';
@@ -127,5 +128,90 @@ describe('exact body text patches', () => {
     const whole = generateWorkshopEntryEdits(original, entity(edited));
     expect(merge({ textPatch }, whole)).toMatchObject({ status: 'merged', content: entity(edited) });
     expect(merge({ textPatch }, whole, lines(body.replace('five', 'ten')))).toMatchObject({ status: 'conflict' });
+  });
+});
+
+describe('three-way text patches', () => {
+  const base = 'A\nB\nC\nD\n';
+  const earlier = 'A\nC\nD\n';
+  const originals = new Map([['1.0.0', earlier], ['1.1.0', base]]);
+  function install(current: string, ...edits: [string, string][]) {
+    return mergeWorkshopEntryPatches({
+      ...target,
+      original: entity(current),
+      historicalOriginal(version) {
+        const original = originals.get(version);
+        return original === undefined ? undefined : entity(original);
+      },
+      declarations: edits.map(([version, value], loadOrder) => ({
+        ...generateWorkshopEntryEdits(entity(originals.get(version) ?? current), entity(value), version),
+        packageId: 'mod' + loadOrder, version: '1.0.0', entryId: 'edit', loadOrder,
+      })),
+    });
+  }
+
+  function installHunks(original: string, current: string, diff: string) {
+    const baseHash = 'sha256:' + createHash('sha256').update(original).digest('hex');
+    return mergeWorkshopEntryPatches({
+      ...target, original: entity(current), historicalOriginal: () => entity(original),
+      declarations: [{ packageId: 'mod', version: '1.0.0', entryId: 'edit', loadOrder: 0,
+        textPatch: { baseVersion: '1.0.0', baseHash, diff } }],
+    });
+  }
+
+  it('rejects a historical body whose untouched lines disagree with the signed hash', () => {
+    expect(mergeWorkshopEntryPatches({
+      ...target, original: entity('New preface\n' + body),
+      historicalOriginal: () => entity(body.replace('five', 'seven')),
+      declarations: [{ packageId: 'mod', version: '1.0.0', entryId: 'edit', loadOrder: 0,
+        textPatch: { ...textPatch, diff: '@@ -1 +1 @@\n-Ascension\n+Awakening\n' } }],
+    })).toMatchObject({ status: 'invalid-patch', failures: [{ failure: { reason: 'text-base-mismatch' } }] });
+  });
+
+  it('projects independent releases into current coordinates before merging and ordering suffixes', () => {
+    const current = 'X\nA\nB\nC\nD\nE\n';
+    const first: [string, string] = ['1.0.0', 'A\nc\nD\nfirst\n'];
+    const second: [string, string] = ['1.1.0', 'A\nb\nC\nD\nsecond\n'];
+    const third: [string, string] = ['1.2.0', current.replace('D', 'd')];
+    expect(install(current, first, second, third)).toMatchObject({
+      status: 'merged', content: entity('X\nA\nb\nc\nd\nE\nfirst\nsecond\n'),
+    });
+    expect(install(current, first, ['1.1.0', base.replace('C', 'other')])).toMatchObject({
+      status: 'conflict', conflicts: [{ line: 4, contributors: [{ packageId: 'mod0' }, { packageId: 'mod1' }] }],
+    });
+  });
+
+  it('recognizes an adopted edit even if the signed hunks divide the change differently', () => {
+    const diff = '@@ -2 +1,0 @@\n-B\n@@ -3 +2 @@\n-C\n+x\n';
+    expect(installHunks(base, 'A\nx\nD\n', diff))
+      .toMatchObject({ status: 'merged', changes: [], contributors: [{ packageId: 'mod' }] });
+  });
+
+  it('preserves declarations when the owner already adopted the edit and removes shared deletions once', () => {
+    const adopted = base.replace('B', 'b');
+    expect(install(adopted, ['1.1.0', adopted])).toMatchObject({
+      status: 'merged', content: entity(adopted), changes: [], contributors: [{ packageId: 'mod0' }],
+    });
+    expect(install('A\nD\n', ['1.1.0', 'C\nD\n'], ['1.1.0', 'A\nB\n']))
+      .toMatchObject({ status: 'merged', content: entity('') });
+  });
+
+  it.each([
+    '@@ -2 +2 @@\n-B\n+x\n',
+    '@@ -2,0 +3 @@\n+x\n',
+  ])('refuses an ambiguous edit among repeated lines (%j)', diff => {
+    expect(installHunks('A\nB\nB\nC\n', 'A\nB\nC\n', diff))
+      .toMatchObject({ status: 'conflict', conflicts: [{ baseVersion: '1.0.0' }] });
+  });
+
+  it.each([
+    ['A\nb\nC\nD\n', 'A\nother\nC\nD\n', 2],
+    ['A\nD\n', 'A\nB\ninsert\nC\nD\n', 3],
+    ['A\nD\n', 'A\nB\nc\nD\n', 3],
+    ['A\ninsert\nB\nC\nD\n', 'A\nother\nB\nC\nD\n', 2],
+  ] as const)('reports owner conflicts on the signed baseline of %j', (current, edited, line) => {
+    expect(install(current, ['1.1.0', edited])).toMatchObject({
+      status: 'conflict', conflicts: [{ baseVersion: '1.1.0', line, contributors: [{ packageId: 'mod0' }] }],
+    });
   });
 });

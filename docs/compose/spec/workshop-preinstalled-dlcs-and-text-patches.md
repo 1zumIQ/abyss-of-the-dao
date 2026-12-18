@@ -1,7 +1,7 @@
 # Workshop preinstalled DLCs, text patches and pool planning
 
-> Status: Accepted. Exact-baseline text patches are implemented in EC 5.
-> Preinstalled DLCs and pool planning are pending. Cross-version three-way merge is deferred.
+> Status: Accepted. EC 5 text patches support exact application and cross-version three-way merge.
+> Preinstalled DLCs and pool planning are pending.
 >
 > Decision: [Preinstalled DLCs, text patches and pool planning](../../decisions/2026-12-16-workshop-preinstalled-dlcs-and-text-patches.md).
 >
@@ -94,19 +94,49 @@ this edits line two of
 
 ### Exact body baseline
 
-Verify the authoring version and body hash at publication. At install
-time require the resolved original to match `baseHash`, even when the
-dependency range permits a newer version. Identical bodies across versions
-are compatible. For now a changed body blocks the patch until the author
-regenerates and reviews the edit.
+The editor, submission and review use the exact authoring version.
+Verify its body against `baseHash`. At installation, resolve dependencies
+and check the selected owner, target and kind as usual. If the resolved
+original matches `baseHash`, apply the edit directly at any permitted
+version. No history is needed.
 
-Cross-version three-way merge is deferred. `baseVersion` locates the
-authoring original, `baseHash` verifies it and `diff` reproduces the
-author's result, so adding the merge later needs no new signed fields.
-Until then installation uses `baseVersion` only to report a mismatch.
+Apply all hunks at their declared coordinates on the matching original.
+Require exact context and deletions. Reject malformed or partial matches
+without searching elsewhere.
 
-Apply all hunks at their declared coordinates with exact context and
-deletions. Reject malformed or partial matches without searching elsewhere.
+### Cross-version three-way merge
+
+When the resolved body differs, obtain the same owner's original addition
+at `baseVersion` by stable entry ID and kind. This works in either version
+direction. Verify the historical body against `baseHash` before reading
+the hunks. An unavailable or substituted original blocks any result that
+requires it. Current Tavern content never supplies a historical base.
+
+- For core, use that version's Registry CardManifest and verified original
+  parts. Scripts also pins the manifest against its registered hash.
+- For a package, use its exact ReleaseDocument from the pinned Registry.
+  A yanked release with a retained document may supply history. A withdrawn
+  package without a document cannot. History grants no installation rights,
+  adds no solver candidates and needs no private archive.
+
+Compare the signed edits to the owner changes from the historical body to
+the selected original. Preserve non-overlapping changes. Drop changes the
+owner already made and subtract shared deletions. Refuse conflicting edits
+and ambiguous matches across repeated lines. Owner appends precede provider
+appends. Preserve the contributor even when the owner absorbed its change.
+
+Map each declaration independently to the selected original's coordinates
+before merging providers. Apply JSON operations to the selected original,
+including any tests. They must still preserve its body when accompanied
+by a text patch. Never rebase a whole-field JSON assignment.
+
+Show the authoring versions used for a three-way merge and the combined
+body in Preview. Report owner conflicts against the author's version and
+provider conflicts against the selected version. Preview and Tavern verify
+the inputs independently and agree on the final content hash before writes.
+Recompute from the current owner when providers change. Removing the last
+provider restores that owner's original. Keep the signed declaration,
+live switches and existing local edit policy. Store no rebased diff or body.
 
 ### Line conflicts
 
@@ -183,5 +213,11 @@ edits.
   depends on it.
 - Combine a parent edit preserving the body with a text edit. Reject a
   second body edit in that declaration, changed identity or invalid hunk.
-  Accept an unchanged body across versions and reject a changed baseline.
-  Merge independent lines and report conflicting lines before writing.
+  Accept an unchanged body across versions without reading history.
+- Merge independent changes from several authoring versions against the
+  selected core or package. Confirm the historical version never appears
+  in the installation. Reject missing or altered evidence, owner conflicts
+  and conflicting providers before writing.
+- Reopen an installation with rebased edits. Preserve local edits on an
+  unchanged reconciliation, restore the combined body on explicit reset and
+  restore the current owner's body on removal of the final provider.

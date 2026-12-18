@@ -192,6 +192,7 @@ export type ReplacementEvidence = Readonly<{
   pointer?: string;
   line?: number;
   mismatchedBase?: string;
+  baseVersion?: string;
   contributors: readonly Readonly<{ packageId: string; version: string; entryId: string }>[];
   omittedContributorCount: number;
 }>;

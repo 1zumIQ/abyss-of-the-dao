@@ -14,7 +14,7 @@ import {
   type WorkshopTavernPlanSourcePackageV3,
   type WorkshopTavernPlanTargetPackageV3,
   type WorkshopTavernRegistryIdentityV1,
-  type WorkshopTavernRegistrySnapshotTransferV1,
+  type WorkshopTavernFrameMessage,
 } from '@daoyuan/domain/tavern';
 import {
   registrySnapshotDescriptorWireSchemaV1,
@@ -104,13 +104,14 @@ export type WorkshopDymodVerifiedReleaseMaterial = Readonly<{
 export type WorkshopDymodVerifiedTransport = Readonly<{
   /** Only built-in replacements need the matching card from the signed Index. */
   cardManifest?: PublishedCardManifest;
+  historicalCard?: (version: string) => PublishedCardManifest | undefined;
+  historicalEntries?: ReadonlyMap<string, WorkshopDymodVerifiedReleaseMaterial['entries']>;
   registry: WorkshopDymodVerifiedRegistryAuthority;
   materials: readonly WorkshopDymodVerifiedReleaseMaterial[];
 }>;
 
-type TransportInput = Readonly<{
-  plan: WorkshopTavernApplyPlan;
-  registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1;
+type TransportInput = Readonly<Pick<Extract<WorkshopTavernFrameMessage, { type: 'prepare-apply' }>,
+  'plan' | 'registrySnapshot' | 'historicalDocuments'> & {
   artifacts: readonly WorkshopTavernArtifactTransferV1[];
 }>;
 
@@ -291,12 +292,14 @@ function decodeRegistryRelease<Release extends { version: string }>(
   return parsed.data;
 }
 
-/** Validate the complete signed Index but retain only the releases named by this plan. */
+/** Historical evidence may be yanked. It never counts toward installable membership. */
 export function selectRegistryMemberships(
   index: ReturnType<typeof decodeRegistryIndex>,
   selected: Pick<ReadonlySet<string>, 'has'>,
   target: Pick<WorkshopTavernApplyPlan['target'], 'packages' | 'replacements'> = { packages: [], replacements: [] },
-): ReadonlyMap<string, RegistryReleaseMembership> {
+  historicalKeys?: ReadonlySet<string>,
+) {
+  const history = new Map<string, RegistryReleaseMembership>();
   const memberships = new Map<string, RegistryReleaseMembership>();
   const dependencies = new Map<string, Record<string, string>>();
   const ordered = target.replacements.some(item => item.declarations.length > 1)
@@ -325,8 +328,10 @@ export function selectRegistryMemberships(
       const release = decodeRegistryRelease(available, input, versions);
       const key = workshopTavernReleaseCoordinateKeyV1(pkg.packageId, release.version);
       if (ordered) recordDependencies(key, input);
-      if (release.availability === 'yanked' || !selected.has(key)) continue;
-      memberships.set(key, {
+      const historical = historicalKeys?.has(key);
+      if (!historical && (release.availability === 'yanked' || !selected.has(key))) continue;
+      const destination = historical ? history : memberships;
+      destination.set(key, {
         release: Object.freeze({
           packageId: pkg.packageId,
           version: release.version,
@@ -342,7 +347,7 @@ export function selectRegistryMemberships(
     }
   }
   if (ordered) verifyReplacementOrder(target, dependencies);
-  return memberships;
+  return { memberships, history };
 }
 
 // The signed Index covers dependencies even for retained packages without artifact transfers.
@@ -455,11 +460,8 @@ export function decodeArchiveContents(
 }
 
 // Additions consume signed slots. Replacements follow in binary ID order.
-export function createVerifiedReleaseInventory(
-  document: WorkshopReleaseDocument,
-): Pick<WorkshopDymodVerifiedReleaseMaterial, 'entries' | 'replacements'> {
+export function verifiedReleaseEntries(document: WorkshopReleaseDocument) {
   const signed = workshopReleaseInventoryEntryIds(document.ordering);
-  const patches = workshopReplacementEntries(document.entries);
   // The decoded ReleaseDocument already proves the exact permutation of additions.
   const entries: WorkshopDymodVerifiedReleaseEntry[] = [];
   for (const entryId of signed) {
@@ -474,10 +476,16 @@ export function createVerifiedReleaseInventory(
       }) as WorkshopDymodVerifiedReleaseEntry);
     }
   }
-  const replacements = patches.flatMap(([entryId, entry]) => (
+  return Object.freeze(entries);
+}
+
+export function createVerifiedReleaseInventory(
+  document: WorkshopReleaseDocument,
+): Pick<WorkshopDymodVerifiedReleaseMaterial, 'entries' | 'replacements'> {
+  const replacements = workshopReplacementEntries(document.entries).flatMap(([entryId, entry]) => (
     isWorkshopInstallableEntry(entry)
       ? [Object.freeze({ entryId, kind: entry.type, ...workshopReplacementDocument(entry) })]
       : []
   ));
-  return { entries: Object.freeze(entries), replacements: Object.freeze(replacements) };
+  return { entries: verifiedReleaseEntries(document), replacements: Object.freeze(replacements) };
 }

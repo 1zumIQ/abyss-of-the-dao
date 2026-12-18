@@ -231,7 +231,7 @@ describe('a card replaced while patches remain', () => {
     const closure = { releases: [release] } as unknown as HydratedReleaseDocumentClosureV1;
     const actual = workshopPreviewInstalledReplacements({ snapshot: captured, core, closure });
     expect(actual?.targets[0]?.expected).toEqual(withContent('Patched lore'));
-    const proposed = analyzeLocalPreviewReplacements({ core, releases: [release] });
+    const proposed = analyzeLocalPreviewReplacements({ core, releases: [release], installed: actual });
     expect(proposed.targets[0]?.expected).toMatchObject({ worldbook: { constant: true } });
   });
 

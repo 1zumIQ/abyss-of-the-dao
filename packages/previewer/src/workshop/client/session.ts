@@ -1000,17 +1000,13 @@ export class WorkshopPreviewSession {
         }));
       }
       const documents = fetchedValue.map((bytes) => ({ bytes }));
-      return yield* lane === 'actual'
-        ? this.#dispatch({
-          kind: 'complete-actual-release-documents',
-          requestId: plan.requestId,
-          documents,
-        })
-        : this.#dispatch({
-          kind: 'complete-release-documents',
-          requestId: plan.requestId,
-          documents,
-        });
+      const outcome = yield* this.#dispatchInternal({
+        kind: lane === 'actual' ? 'complete-actual-release-documents' : 'complete-release-documents',
+        requestId: plan.requestId,
+        documents,
+      }, 'state-or-release-document-fetch-plan');
+      // Signed declarations can reveal an additional batch of historical owner documents.
+      return 'kind' in outcome ? yield* this.#hydrateReleaseDocumentPlan(outcome, lane) : outcome;
     });
   }
 

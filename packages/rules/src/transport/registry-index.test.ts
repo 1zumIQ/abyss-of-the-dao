@@ -86,7 +86,7 @@ describe('Scripts Registry Index transport versions', () => {
     const selected = new Set(input.packages.flatMap((pkg) => pkg.releases.map(
       ({ version }) => releaseKey({ packageId: pkg.packageId, version }),
     )));
-    const memberships = selectRegistryMemberships(wire, selected);
+    const { memberships } = selectRegistryMemberships(wire, selected);
     expect(memberships.size).toBe(1);
     expect(memberships.get(releaseKey({ packageId: 'dlc:compact', version: release.version }))).toEqual({
       release: {
@@ -96,7 +96,7 @@ describe('Scripts Registry Index transport versions', () => {
       },
       releaseDocumentByteLength: release.releaseDocument.byteLength,
     });
-    expect(selectRegistryMemberships(wire, new Set()).size).toBe(0);
+    expect(selectRegistryMemberships(wire, new Set()).memberships.size).toBe(0);
     // V3 releases carry no compact form: every package states its availability.
     expect(registryIssuesThrownBy(() => decodeRegistryIndex(bytes({ ...input, schemaVersion: 3 }))))
       .toContainEqual(zodIssue(['packages', 0, 'availability'], 'invalid_value'));
