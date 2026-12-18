@@ -1906,11 +1906,14 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     it('checks signed replacement targets even after the host has decoded the plan', async () => {
       const plan = workshopTavernApplyPlanSchemaV3.parse(mixed.plan);
       plan.target.replacements[1]!.target.entryId = 'daoyuan.regex.other';
-      await expect(runPromise(transportVerifier().verifyDecoded({
-        plan,
+      const verifier = transportVerifier();
+      const verify = (candidate: typeof plan) => runPromise(verifier.verifyDecoded({
+        plan: candidate,
         registrySnapshot: mixed.registrySnapshot,
-        artifacts: [mixed.transfer],
-      }))).rejects.toMatchObject({ code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED', stage: 'artifacts' });
+        artifacts: [structuredClone(mixed.transfer)],
+      }, 'transfer'));
+      await verify(mixed.plan);
+      await expect(verify(plan)).rejects.toMatchObject({ code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED', stage: 'artifacts' });
     });
 
     it('verifies a partial source inventory of patches in signed order', async () => {
@@ -2004,6 +2007,27 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     expect(result.materials[0]?.entries[0]?.entryId).toBe(dymodTestEntryId);
     expect(artifactBytes.byteLength).toBe(0);
     expect(shared.subarray(1)).toEqual(fixture.transfer.releaseDocumentBytes);
+  });
+
+  it('rechecks transferred bytes and the current signing key after a successful installation', async () => {
+    const keys = registry();
+    const verifier = transportVerifier(keys);
+    const verify = (artifact = structuredClone(fixture.transfer)) => runPromise(verifier.verifyDecoded({
+      plan: fixture.plan,
+      registrySnapshot: fixture.registrySnapshot,
+      artifacts: [artifact],
+    }, 'transfer'));
+
+    const first = await verify();
+    const repeated = await verify();
+    expect(repeated.materials).toEqual(first.materials);
+    for (const field of ['artifactBytes', 'releaseDocumentBytes'] as const) {
+      const corrupted = structuredClone(fixture.transfer);
+      corrupted[field][0]! ^= 1;
+      await expect(verify(corrupted)).rejects.toMatchObject({ stage: 'artifacts' });
+    }
+    delete keys.data.keys[dymodTestSigningKeyId];
+    await expect(verify()).rejects.toMatchObject({ stage: 'artifacts' });
   });
 
   it('checks the artifact digest after the host has decoded the frame', async () => {

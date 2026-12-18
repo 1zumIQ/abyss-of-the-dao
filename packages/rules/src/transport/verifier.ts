@@ -4,7 +4,8 @@ import {
   type Ruleset,
 } from '@daoyuan/rule-engine/engine';
 import { selectedRegistryCardManifest } from '@daoyuan/domain/registry/card-manifest';
-import { assertStrictJson } from '@daoyuan/schema/canonical-json';
+import { deepFreeze } from '@daoyuan/schema/deep-freeze';
+import { assertStrictJson, sameParsedJson } from '@daoyuan/schema/canonical-json';
 
 import { CryptoOperationError } from '@daoyuan/crypto/errors';
 
@@ -22,6 +23,8 @@ import {
   workshopReleaseDocumentPersistedSchema,
   normalizeWorkshopReleaseDocument,
   type WorkshopDymodPublicKeyRegistryEnvelopeV1,
+  type WorkshopDymodManifestWire,
+  type WorkshopReleaseDocument,
 } from '@daoyuan/domain/dymod/contracts';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -109,24 +112,43 @@ function takeBytes(bytes: Uint8Array): Uint8Array {
     : Uint8Array.from(bytes);
 }
 
-/**
- * The signed-release steps shared by every verifier: the bytes against their
- * recorded Registry identity, the manifest signature, the archive files and
- * the signed contents. It returns the decoded document for caller rules.
- */
+// Limit retention to one release per controller. The byte budget refers to the
+// source document, not its heap footprint. Neither input buffer is retained.
+const MAX_REUSABLE_DOCUMENT_BYTES = 8 * 1024 * 1024;
+
+type ReleaseCache = {
+  last?: {
+    release: WorkshopDymodVerifiedRegistryRelease;
+    manifest: WorkshopDymodManifestWire;
+    contentVersion: WorkshopReleaseDocument['contentVersion'];
+    material: Omit<WorkshopDymodVerifiedReleaseMaterial, 'release'>;
+  };
+};
+
+// Only the receiving controller reuses the last immutable inventory. Check both
+// incoming hashes, current key authority and current plan even on a hit.
 const verifyReleaseBytes = Effect.fn('rules.verify-release-bytes')(function* (
   release: WorkshopDymodVerifiedRegistryRelease,
   transfer: WorkshopTavernArtifactTransferV1,
   registry: WorkshopDymodPublicKeyRegistryEnvelopeV1,
   selection?: WorkshopTavernVerifiedPlanSelection,
-  ownership?: 'transfer',
+  receiver?: ReleaseCache,
 ): Effect.fn.Return<WorkshopDymodVerifiedReleaseMaterial, unknown> {
-  const input = ownership === 'transfer' ? {
+  const input = receiver ? {
     release: transfer.release,
     releaseDocumentBytes: takeBytes(transfer.releaseDocumentBytes),
     artifactBytes: takeBytes(transfer.artifactBytes),
   } : transfer;
   yield* requireRules(releaseBytesRuleset, { release, transfer: input });
+  const prior = receiver?.last;
+  if (prior && sameParsedJson(prior.release, release)) {
+    yield* requireRules(manifestSignatureRuleset, { manifest: prior.manifest, registry });
+    if (selection) {
+      const { entries, replacements } = prior.material;
+      yield* requireRules(planInventoryRuleset, { selection, contentVersion: prior.contentVersion, entries, replacements });
+    }
+    return Object.freeze({ release, ...prior.material });
+  }
   const document = normalizeWorkshopReleaseDocument(decodeCanonicalJson(
     input.releaseDocumentBytes,
     workshopReleaseDocumentPersistedSchema,
@@ -136,7 +158,7 @@ const verifyReleaseBytes = Effect.fn('rules.verify-release-bytes')(function* (
   // Bounded ZIP decoding supplies untrusted bytes. No content interpretation
   // or signed material escapes this stage until its manifest signature passes.
   const archive = yield* readDymodZip(
-    ownership === 'transfer' ? input.artifactBytes : Uint8Array.from(input.artifactBytes),
+    receiver ? input.artifactBytes : Uint8Array.from(input.artifactBytes),
     (bytes) => decodeCanonicalJson(bytes, workshopDymodManifestWireSchema),
   );
   yield* requireRules(manifestSignatureRuleset, {
@@ -153,6 +175,15 @@ const verifyReleaseBytes = Effect.fn('rules.verify-release-bytes')(function* (
   const { entries, replacements } = createVerifiedReleaseInventory(document);
   if (selection) {
     yield* requireRules(planInventoryRuleset, { selection, contentVersion: document.contentVersion, entries, replacements });
+  }
+  if (receiver && input.releaseDocumentBytes.byteLength <= MAX_REUSABLE_DOCUMENT_BYTES) {
+    deepFreeze(document);
+    receiver.last = {
+      release: structuredClone(release),
+      manifest: archive.manifest,
+      contentVersion: document.contentVersion,
+      material: { package: document.package, entries, replacements },
+    };
   }
   return Object.freeze({ release, package: document.package, entries, replacements });
 });
@@ -201,6 +232,7 @@ export function createWorkshopDymodTransportVerifier(
   publicKeyRegistryInput: unknown,
   options: WorkshopDymodTransportVerifierOptions = {},
 ): WorkshopDymodTransportVerifier {
+  const cache: ReleaseCache = {};
   const now = options.now ?? Date.now;
   type Input = Parameters<WorkshopDymodTransportVerifier['verify']>[0];
   const verify = (
@@ -245,7 +277,7 @@ export function createWorkshopDymodTransportVerifier(
           artifact,
           registry,
           selections.get(key),
-          ownership,
+          ownership === 'transfer' ? cache : undefined,
         ));
       }
       return Object.freeze({
