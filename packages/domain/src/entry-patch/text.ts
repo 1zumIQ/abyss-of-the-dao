@@ -34,7 +34,16 @@ export function workshopTextBaseVersion(
 }
 
 /** Offsets in the exact original, derived only after checking its lines. */
-export type TextEdit = Readonly<{ start: number; end: number; line: number; insert: string }>;
+export type TextEdit = Readonly<{ start: number; end: number; line: number; insert: string; separator?: string }>;
+
+// An append carries its connecting newline separately from intentional blank lines.
+export function suffixSeparator(body: string) {
+  return body.endsWith('\r\n') ? '\r\n' : '\n';
+}
+
+export function beforeSuffix(prefix: string, separator: string) {
+  return prefix && !prefix.endsWith('\n') ? prefix + separator : prefix;
+}
 
 export function appendTextEdit(edits: TextEdit[], edit: TextEdit) {
   const last = edits.at(-1);
@@ -68,7 +77,11 @@ export function appendTextChange(
   // Appending to an unterminated line replaces it with itself and a suffix.
   if (end === body.length && removed && !removed.endsWith('\n')
     && (insert.startsWith(removed + '\n') || insert.startsWith(removed + '\r\n'))) {
-    appendTextEdit(edits, { start: end, end, line: line + removedLines, insert: insert.slice(removed.length) });
+    const separator = insert[removed.length] === '\r' ? '\r\n' : '\n';
+    appendTextEdit(edits, { start: end, end, line: line + removedLines, separator,
+      insert: insert.slice(removed.length + separator.length) });
+  } else if (start === body.length) {
+    appendTextEdit(edits, { start, end, line, insert, separator: suffixSeparator(body) });
   } else {
     appendTextEdit(edits, { start, end, line, insert });
   }
@@ -151,16 +164,36 @@ export function applyTextEdits(body: string, edits: readonly TextEdit[]): string
   let cursor = 0;
   let result = '';
   for (const edit of edits) {
-    result += body.slice(cursor, edit.start) + edit.insert;
+    result += body.slice(cursor, edit.start);
+    if (edit.separator) result = beforeSuffix(result, edit.separator);
+    result += edit.insert;
     cursor = edit.end;
   }
   return result + body.slice(cursor);
 }
 
-export function textEditRelation(left: TextEdit, right: TextEdit, length: number) {
+// Only a one-line replacement can separate final text from its terminator.
+function combineFinalLine(original: string, left: string, right: string) {
+  if (!left || !right) return;
+  const line = /^([^\r\n]*)(\r?\n)?$/u;
+  const base = line.exec(original);
+  const a = line.exec(left);
+  const b = line.exec(right);
+  if (!base || !a || !b) return;
+  const [ending, text] = a[1] === base[1] ? [a, b] : [b, a];
+  if (ending[1] === base[1] && text[2] === base[2]) {
+    return { insert: text[1]! + (ending[2] ?? '') };
+  }
+}
+
+export function textEditRelation(left: TextEdit, right: TextEdit, body: string) {
   if (left.start === right.start && left.end === right.end) {
     if (left.insert === right.insert) return 'equal';
-    return left.start === length ? 'append' : 'conflict';
+    if (left.start === body.length) return 'append';
+    if (left.end === body.length) {
+      return combineFinalLine(body.slice(left.start), left.insert, right.insert) ?? 'conflict';
+    }
+    return 'conflict';
   }
   if (left.end <= right.start) return 'before';
   if (right.end <= left.start) return 'after';
@@ -177,6 +210,7 @@ export function mergeTextEdits(
   const merged: TextEdit[] = [];
   const suffixes = new Set<string>();
   let previous: typeof ordered[number] | undefined;
+  let complementary: typeof previous;
   for (const item of ordered) {
     const { edit } = item;
     if (edit.start === body.length) {
@@ -184,7 +218,17 @@ export function mergeTextEdits(
       suffixes.add(edit.insert);
     } else if (previous) {
       const last = previous.edit;
-      const relation = textEditRelation(last, edit, body.length);
+      const relation = textEditRelation(last, edit, body);
+      if (typeof relation === 'object') {
+        // A third edit of the same part must agree with its first provider.
+        if (complementary) {
+          if (complementary.edit.insert === edit.insert) continue;
+          return { line: edit.line, contributors: [complementary.declaration, item.declaration] };
+        }
+        merged[merged.length - 1] = { ...last, ...relation };
+        complementary = item;
+        continue;
+      }
       if (relation === 'equal') continue;
       // Overlapping deletions agree on their shared lines. Keep the union
       // as a range so an insertion inside either deletion still conflicts.

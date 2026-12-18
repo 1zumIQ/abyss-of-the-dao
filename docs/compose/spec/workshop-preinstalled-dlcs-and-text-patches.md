@@ -144,8 +144,22 @@ Compare actual changed lines and insertion points. Overlapping context
 and edits to adjacent lines can coexist. Apply identical edits once.
 Different edits to the same line, editing a deleted line, inserting inside
 a deletion and different insertions at the same interior boundary conflict.
-For pure end appends concatenate distinct provider suffixes in the
+One exception applies both when rebasing against the owner and when merging
+providers. If one edit only changes the final line terminator (absent, LF
+or CRLF) and the other only replaces that line's text while preserving its
+original terminator, keep the new text with the new terminator. Both edits
+must replace the same single final line. Deletions and multi-line rewrites
+remain subject to the ordinary conflict rules.
+
+For pure end appends, join distinct provider suffixes in the
 [array append order](./workshop-single-core-and-entry-replacement.md#merging-changes-to-one-entry).
+Apply the same rule to owner and provider appends. Keep the separator
+that connects an unterminated line to a suffix separate from the payload.
+Use it only when the preceding output is nonempty and unterminated.
+Otherwise preserve the payload alone, including intentional blank lines.
+When a separator becomes necessary, use the original final line ending
+or LF if none was supplied. A former final line that now precedes a
+suffix must retain a line boundary even if its terminator was removed.
 
 Merge by line when every body change comes from `textPatch`. Otherwise the
 body stays indivisible: whole-string and local edits can coexist only when
