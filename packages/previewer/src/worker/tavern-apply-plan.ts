@@ -78,8 +78,9 @@ import {
   workshopTavernUnavailableInputEvidence,
 } from './tavern-apply-evidence';
 
-import { workshopEntryPatchTargetKey } from '@daoyuan/domain/entry-patch';
+import { DAOYUAN_CORE_ID, workshopEntryPatchTargetKey } from '@daoyuan/domain/entry-patch';
 import {
+  historicalPackageReleases,
   workshopPreviewLedgerReplacements,
   type WorkshopPreviewReplacementView,
 } from './runtime-replacements';
@@ -121,6 +122,7 @@ type TavernPlanInput = TavernProposalPlanInput | TavernRemovalPlanInput;
 
 type TavernLogicalApplyPlan = Readonly<{
   plan: WorkshopTavernApplyPlanWorkerResponse['plan'];
+  historicalDocuments?: readonly HydratedReleaseDocumentV1[];
   releaseDocuments: readonly Readonly<{
     release: WorkshopTavernReleaseIdentityV1;
     hydrated: HydratedReleaseDocumentV1;
@@ -1432,6 +1434,27 @@ export function createWorkshopTavernApplyPlanDraft(
     })
   ));
 
+  // Only verified providers can need history. An owner already transferred
+  // for the source or target supplies its own original without another copy.
+  const history = new Map<string, HydratedReleaseDocumentV1>();
+  for (const { target } of plan.target.replacements) {
+    if (target.packageId === DAOYUAN_CORE_ID) continue;
+    const comparison = input.replacements.comparisons.get(workshopEntryPatchTargetKey(target));
+    if (!comparison) continue;
+    const { before, after } = comparison;
+    // Source reconciliation is optional when the old owner or a provider
+    // cannot be verified. Do not require its history merely to uninstall it.
+    const keepSource = before && (!after || before.ownerVersion === after.ownerVersion)
+      && before.declarations.every(ref => evidenceKeys.has(workshopTavernReleaseCoordinateKeyV1(ref.packageId, ref.version)));
+    for (const item of [keepSource && before, after]) {
+      if (!item) continue;
+      for (const { packageId, version } of historicalPackageReleases(item)) {
+        const key = workshopTavernReleaseCoordinateKeyV1(packageId, version);
+        const document = documents.get(key);
+        if (!evidenceKeys.has(key) && document) history.set(key, document);
+      }
+    }
+  }
   withPlanFailureReason('plan-contract-invalid', () => {
     let releaseDocumentBytes = 0;
     for (const { hydrated } of releaseDocuments) {
@@ -1441,13 +1464,14 @@ export function createWorkshopTavernApplyPlanDraft(
       }
       releaseDocumentBytes += size;
     }
+    for (const item of history.values()) releaseDocumentBytes += item.canonicalByteLength;
     assertRegistryPreviewClosureBudgetUsageV1({
-      releases: releaseDocuments.length,
+      releases: releaseDocuments.length + history.size,
       entries: 0,
       releaseDocumentBytes,
     });
   });
-  return { plan, releaseDocuments };
+  return { plan, releaseDocuments, ...(history.size && { historicalDocuments: [...history.values()] }) };
 }
 
 const applyPlanResponseFieldsSchema = workshopTavernApplyPlanWorkerResponseSchema.omit({ plan: true });
@@ -1468,6 +1492,9 @@ export function createWorkshopTavernApplyPlanResponse(
       requestId: request.requestId,
       sessionRevision: request.sessionRevision,
       releaseDocuments,
+      ...(draft.historicalDocuments && { historicalDocuments: draft.historicalDocuments.map(item => ({
+        packageId: item.packageId, version: item.version, bytes: item.canonicalBytes,
+      })) }),
     })),
     plan: draft.plan,
   };

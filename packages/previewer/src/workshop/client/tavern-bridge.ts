@@ -11,6 +11,7 @@ import {
   type WorkshopTavernApplyPlan,
   type WorkshopTavernApplyPhaseV1,
   type WorkshopTavernArtifactTransferV1,
+  type WorkshopTavernHistoricalDocuments,
   type WorkshopTavernHostMessage,
   type WorkshopTavernInstallationInspectionV1,
   type WorkshopTavernMaintenanceRepairV1,
@@ -89,6 +90,7 @@ export type WorkshopTavernBridgeClient = Readonly<{
     plan: WorkshopTavernApplyPlan,
     copyRegistrySnapshot: () => WorkshopTavernRegistrySnapshotTransferV1,
     artifacts: readonly WorkshopTavernArtifactTransferV1[],
+    historicalDocuments?: WorkshopTavernHistoricalDocuments,
   ): Promise<WorkshopTavernPreparedApplyV1>;
   applyPrepared(
     previewId: string,
@@ -1350,6 +1352,7 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
       plan: WorkshopTavernApplyPlan,
       copyRegistrySnapshot: () => WorkshopTavernRegistrySnapshotTransferV1,
       artifacts: readonly WorkshopTavernArtifactTransferV1[],
+      historicalDocuments?: WorkshopTavernHistoricalDocuments,
     ): Promise<WorkshopTavernPreparedApplyV1> {
       return dispatchAction<WorkshopTavernPreparedApplyV1>(
         'prepare',
@@ -1371,10 +1374,12 @@ export function createWorkshopTavernBridgeClient(options: Readonly<{
               plan,
               registrySnapshot: registrySnapshotTransfer,
               artifacts: [...artifacts],
+              ...(historicalDocuments && { historicalDocuments }),
             }),
             transfer: [...new Set([
               registrySnapshotTransfer.descriptorBytes.buffer,
               registrySnapshotTransfer.indexBytes.buffer,
+              ...historicalDocuments?.map(({ bytes }) => bytes.buffer) ?? [],
               ...artifacts.flatMap((artifact) => [
                 artifact.releaseDocumentBytes.buffer,
                 artifact.artifactBytes.buffer,

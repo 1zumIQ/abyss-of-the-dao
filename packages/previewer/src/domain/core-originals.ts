@@ -30,6 +30,7 @@ export function createLocalPreviewCoreReplacementSource(
   binding: LocalCardManifestBindingV1 | null,
   snapshot: LocalSnapshotV1 | null,
   verified: ReadonlyMap<string, WorkshopEntryPatchJson> = new Map(),
+  history: ReadonlyMap<string, ReadonlyMap<string, WorkshopEntryPatchJson>> = new Map(),
 ) {
   if (binding?.status !== 'exact' || !snapshot) return null;
   const definitions = workshopEntriesById(binding.manifest.entries);
@@ -39,6 +40,7 @@ export function createLocalPreviewCoreReplacementSource(
     version: binding.coreVersion,
     definitions,
     verified,
+    history,
     compare(entryId: string, expected: WorkshopEntryPatchJson) {
       const entry = definitions.get(entryId);
       const index = bindings.get(entryId)?.sourceIndex;

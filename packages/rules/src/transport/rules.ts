@@ -170,6 +170,13 @@ export const transferSelectionRuleset = defineRuleset({
   rules: [{ definition: transferSelectionRule, severity: 'error' }],
 });
 
+export const matchesReleaseDocumentBytes = Effect.fn('rules.match-release-document')(function* (
+  bytes: Uint8Array, release: WorkshopDymodVerifiedRegistryRelease,
+) {
+  return bytes.byteLength <= WORKSHOP_DYMOD_LIMITS.releaseDocumentBytes
+    && (yield* portStep(() => digestSha256Hex(bytes))) === release.releaseDocumentSha256;
+});
+
 const releaseBytesRule = defineRule<Readonly<{
   release: WorkshopDymodVerifiedRegistryRelease;
   transfer: ArtifactTransfer;
@@ -182,10 +189,8 @@ const releaseBytesRule = defineRule<Readonly<{
       if (
         transfer.artifactBytes.byteLength !== release.artifact.byteLength
         || transfer.artifactBytes.byteLength > WORKSHOP_DYMOD_LIMITS.artifactBytes
-        || transfer.releaseDocumentBytes.byteLength > WORKSHOP_DYMOD_LIMITS.releaseDocumentBytes
         || (yield* portStep(() => digestSha256Hex(transfer.artifactBytes))) !== release.artifact.sha256
-        || (yield* portStep(() => digestSha256Hex(transfer.releaseDocumentBytes)))
-          !== release.releaseDocumentSha256
+        || !(yield* matchesReleaseDocumentBytes(transfer.releaseDocumentBytes, release))
       ) return rejected;
       return [];
     }));

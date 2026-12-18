@@ -7,12 +7,17 @@ import { selectedRegistryCardManifest } from '@daoyuan/domain/registry/card-mani
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import { assertStrictJson, sameParsedJson } from '@daoyuan/schema/canonical-json';
 
+import { DAOYUAN_CORE_ID } from '@daoyuan/domain/entry-patch';
+import { REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 import { CryptoOperationError } from '@daoyuan/crypto/errors';
 
 import {
+  WORKSHOP_TAVERN_PROTOCOL_LIMITS,
   workshopTavernApplyPlanSchemaV3,
   workshopTavernArtifactTransferSchemaV1,
   workshopTavernArtifactTransfersSchemaV1,
+  workshopTavernHistoricalDocumentsSchema,
+  workshopTavernReleaseCoordinateKeyV1,
   workshopTavernRegistrySnapshotTransferSchemaV1,
   type WorkshopTavernArtifactTransferV1,
 } from '@daoyuan/domain/tavern';
@@ -38,6 +43,7 @@ import {
 import {
   archiveFilesRuleset,
   manifestSignatureRuleset,
+  matchesReleaseDocumentBytes,
   planInventoryRuleset,
   registryDescriptorRuleset,
   registryMembershipRuleset,
@@ -51,6 +57,7 @@ import {
   createPlanSelections,
   createVerifiedRegistryAuthority,
   createVerifiedReleaseInventory,
+  verifiedReleaseEntries,
   decodeArchiveContents,
   decodeCanonicalJson,
   decodeRegistryIndex,
@@ -125,6 +132,14 @@ type ReleaseCache = {
   };
 };
 
+const verifiedDocument = Effect.fn('rules.verify-release-document')(function* (
+  release: WorkshopDymodVerifiedRegistryRelease, bytes: Uint8Array,
+) {
+  const document = normalizeWorkshopReleaseDocument(decodeCanonicalJson(bytes, workshopReleaseDocumentPersistedSchema));
+  yield* requireRules(releaseIdentityRuleset, { document, release });
+  return document;
+});
+
 // Only the receiving controller reuses the last immutable inventory. Check both
 // incoming hashes, current key authority and current plan even on a hit.
 const verifyReleaseBytes = Effect.fn('rules.verify-release-bytes')(function* (
@@ -149,11 +164,7 @@ const verifyReleaseBytes = Effect.fn('rules.verify-release-bytes')(function* (
     }
     return Object.freeze({ release, ...prior.material });
   }
-  const document = normalizeWorkshopReleaseDocument(decodeCanonicalJson(
-    input.releaseDocumentBytes,
-    workshopReleaseDocumentPersistedSchema,
-  ));
-  yield* requireRules(releaseIdentityRuleset, { document, release });
+  const document = yield* verifiedDocument(release, input.releaseDocumentBytes);
 
   // Bounded ZIP decoding supplies untrusted bytes. No content interpretation
   // or signed material escapes this stage until its manifest signature passes.
@@ -236,13 +247,13 @@ export function createWorkshopDymodTransportVerifier(
   const now = options.now ?? Date.now;
   type Input = Parameters<WorkshopDymodTransportVerifier['verify']>[0];
   const verify = (
-    readProof: () => Pick<Input, 'plan' | 'registrySnapshot'>,
+    readProof: () => Omit<Input, 'artifacts'>,
     readArtifacts: () => Input['artifacts'],
     ownership?: 'transfer',
   ) => Effect.suspend(() => {
     let stage: WorkshopDymodVerificationStage = 'registry-snapshot';
     return Effect.gen(function* () {
-      const { plan, registrySnapshot } = readProof();
+      const { plan, registrySnapshot, historicalDocuments = [] } = readProof();
       const registry = parsePublicKeyRegistry(publicKeyRegistryInput);
       const descriptor = decodeCanonicalJson(
         registrySnapshot.descriptorBytes,
@@ -258,17 +269,24 @@ export function createWorkshopDymodTransportVerifier(
       }, stage);
       const index = decodeRegistryIndex(registrySnapshot.indexBytes);
       const selections = createPlanSelections(plan);
-      const memberships = selectRegistryMemberships(index, selections, plan.target);
+      const { memberships, history } = selectRegistryMemberships(
+        index, selections, plan.target, new Set(historicalDocuments.map(releaseKey)),
+      );
+      if (history.size !== historicalDocuments.length) throw workshopDymodVerificationFailure();
       yield* requireRules(registryMembershipRuleset, { memberships, evidence: plan.evidence }, stage);
 
-      const cardManifest = plan.target.coreVersion === undefined
-        ? undefined
-        : selectedRegistryCardManifest(index, plan.target.coreVersion);
+      const cards = { schemaVersion: index.schemaVersion, cardManifests: index.cardManifests };
+      const historicalCard = (version: string) => selectedRegistryCardManifest(cards, version);
+      const cardManifest = plan.target.coreVersion === undefined ? undefined : historicalCard(plan.target.coreVersion);
 
       // This boundary also applies when preservation/removal needs no artifact.
       stage = 'artifacts';
       const artifacts = readArtifacts();
       yield* requireRules(transferSelectionRuleset, { memberships, artifacts });
+      const documentBytes = artifacts.reduce((n, item) => n + item.releaseDocumentBytes.byteLength, 0)
+        + historicalDocuments.reduce((n, item) => n + item.bytes.byteLength, 0);
+      if (artifacts.length + historicalDocuments.length > WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages
+        || documentBytes > REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES) throw workshopDymodVerificationFailure();
       const materials: WorkshopDymodVerifiedReleaseMaterial[] = [];
       for (const artifact of artifacts) {
         const key = releaseKey(artifact.release);
@@ -280,8 +298,33 @@ export function createWorkshopDymodTransportVerifier(
           ownership === 'transfer' ? cache : undefined,
         ));
       }
+      // Only a signed text patch can name a historical owner. Reuse the
+      // signed inventory when this version also participates in the plan.
+      const baseReleases = new Set<string>();
+      for (const { replacements } of materials) {
+        for (const patch of replacements) {
+          if ('textPatch' in patch && patch.textPatch && patch.target.packageId !== DAOYUAN_CORE_ID) {
+            baseReleases.add(workshopTavernReleaseCoordinateKeyV1(patch.target.packageId, patch.textPatch.baseVersion));
+          }
+        }
+      }
+      const historicalEntries = new Map<string, WorkshopDymodVerifiedReleaseMaterial['entries']>();
+      for (const { release, entries } of materials) {
+        const key = releaseKey(release);
+        if (baseReleases.has(key)) historicalEntries.set(key, entries);
+      }
+      for (const item of historicalDocuments) {
+        const key = releaseKey(item);
+        const { release, releaseDocumentByteLength } = history.get(key)!;
+        if (!baseReleases.has(key) || item.bytes.byteLength !== releaseDocumentByteLength) throw workshopDymodVerificationFailure();
+        const bytes = ownership === 'transfer' ? takeBytes(item.bytes) : Uint8Array.from(item.bytes);
+        if (!(yield* matchesReleaseDocumentBytes(bytes, release))) throw workshopDymodVerificationFailure();
+        const document = yield* verifiedDocument(release, bytes);
+        historicalEntries.set(key, verifiedReleaseEntries(document));
+      }
       return Object.freeze({
-        ...(cardManifest && { cardManifest }),
+        ...(cardManifest && { cardManifest, historicalCard }),
+        ...(historicalEntries.size && { historicalEntries }),
         registry: createVerifiedRegistryAuthority(descriptor, plan.evidence, memberships),
         materials: Object.freeze(materials),
       });
@@ -295,6 +338,7 @@ export function createWorkshopDymodTransportVerifier(
       return runPromise(verify(() => ({
         plan: workshopTavernApplyPlanSchemaV3.parse(input.plan),
         registrySnapshot: workshopTavernRegistrySnapshotTransferSchemaV1.parse(input.registrySnapshot),
+        historicalDocuments: workshopTavernHistoricalDocumentsSchema.optional().parse(input.historicalDocuments),
       }), () => workshopTavernArtifactTransfersSchemaV1.parse(input.artifacts)));
     },
     verifyDecoded(input, ownership) {

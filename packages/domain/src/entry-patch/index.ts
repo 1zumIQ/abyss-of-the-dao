@@ -1,5 +1,5 @@
 /**
- * In-place entry replacement: JSON and exact text patches declared against
+ * In-place entry replacement: JSON and signed text patches declared against
  * one existing built-in or package entry, and the rules that merge every
  * selected patch of one target into its single expected content. Preview,
  * Tavern preflight, restoration and review all derive content through this
@@ -49,5 +49,5 @@ export {
   type WorkshopEntryMergeResult,
   type WorkshopEntryPatchDeclaration,
 } from './merge';
-export { WORKSHOP_TEXT_PATH, TEXT_POINTER as WORKSHOP_TEXT_POINTER, type TextEdit } from './text';
+export { workshopTextBaseVersion, WORKSHOP_TEXT_PATH, TEXT_POINTER as WORKSHOP_TEXT_POINTER, type TextEdit } from './text';
 export { generateWorkshopEntryPatch, generateWorkshopEntryEdits } from './generate';

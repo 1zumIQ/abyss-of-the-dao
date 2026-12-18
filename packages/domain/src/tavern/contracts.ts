@@ -1,3 +1,4 @@
+import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 import { WORKSHOP_TAVERN_READ_LIMITS } from './read-limits';
 import {
   createCurrentVersionedEnvelopeCodec,
@@ -2504,6 +2505,17 @@ export const workshopTavernFrameMessageDataSchemaV2 = z.discriminatedUnion(
   ],
 );
 
+/** Public historical owner evidence travels without a private artifact or installation identity. */
+export const workshopTavernReleaseDocumentBytesSchema = z.custom<Uint8Array>(
+  value => value instanceof Uint8Array && value.byteLength > 0 && value.byteLength <= RELEASE_DOCUMENT_MAX_CANONICAL_BYTES,
+  'Expected bounded ReleaseDocument bytes',
+);
+export const workshopTavernHistoricalDocumentsSchema = z.array(
+  workshopTavernReleaseIdentitySchemaV1.pick({ packageId: true, version: true })
+    .extend({ bytes: workshopTavernReleaseDocumentBytesSchema }),
+).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages).readonly();
+export type WorkshopTavernHistoricalDocuments = z.infer<typeof workshopTavernHistoricalDocumentsSchema>;
+
 /** Frame V3 prepares a plan V3; every other command keeps its frame V2 shape. */
 export const workshopTavernFrameMessageDataSchemaV3 = z.discriminatedUnion(
   'type',
@@ -2512,6 +2524,7 @@ export const workshopTavernFrameMessageDataSchemaV3 = z.discriminatedUnion(
     ...workshopTavernFrameMaintenanceMessageSchemasV1,
     workshopTavernFramePrepareApplyMessageSchemaV1.extend({
       plan: workshopTavernApplyPlanSchemaV3,
+      historicalDocuments: workshopTavernHistoricalDocumentsSchema.optional(),
     }),
   ],
 );

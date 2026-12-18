@@ -4,6 +4,7 @@ import { DAOYUAN_CORE_ID } from '@daoyuan/domain/card-manifest';
 
 import { canRestoreObservedContent, matchesInstalledContent } from '@daoyuan/previewer/domain/installed-content';
 import {
+  sameLocalPreviewReplacement,
   workshopEntryPatchFailureLocation,
   type LocalPreviewReplacementAnalysis,
   type LocalPreviewReplacementPreview,
@@ -59,17 +60,6 @@ export function localPreviewReplacementNodeCodes(
   )));
 }
 
-function sameDeclarations(left: LocalPreviewReplacementTarget, right: LocalPreviewReplacementTarget): boolean {
-  return left.declarations.length === right.declarations.length
-    && left.declarations.every((declaration, index) => {
-      const other = right.declarations[index]!;
-      return declaration.packageId === other.packageId
-        && declaration.version === other.version
-        && declaration.entryId === other.entryId;
-    })
-    && left.ownerVersion === right.ownerVersion;
-}
-
 type PointerBudget = { remaining: number; omitted: number };
 
 function boundedPointers<Value>(values: readonly Value[], budget: PointerBudget): readonly Value[] {
@@ -110,10 +100,11 @@ export function createLocalPreviewReplacementTargetsViewModel(input: Readonly<{
       ownerLabel: input.labelOf(shown.target.packageId, shown.ownerVersion),
       kind: shown.kind,
       ownerVersion: shown.ownerVersion,
+      ...(after?.status === 'merged' && after.rebasedFrom && { rebasedFrom: after.rebasedFrom }),
       status: after === undefined ? 'original' : after.status,
       change: after === undefined
         ? 'removed'
-        : before === undefined ? 'added' : contentChanged || !sameDeclarations(before, after) ? 'changed' : 'preserved',
+        : before === undefined ? 'added' : contentChanged || !sameLocalPreviewReplacement(before, after) ? 'changed' : 'preserved',
       declarations: Object.freeze(shown.declarations.map(({ packageId, version, entryId }) => Object.freeze({
         packageId,
         nodeId: localPreviewViewModelNodeId('package', packageId),

@@ -6,8 +6,6 @@ import pMap from 'p-map';
 import {
   type WorkshopTavernArtifactTransferV1,
   workshopTavernReleaseCoordinateKeyV1 as releaseKey,
-  type WorkshopTavernApplyPlan,
-  type WorkshopTavernRegistrySnapshotTransferV1,
   type WorkshopTavernReleaseIdentityV1,
 } from '@daoyuan/domain/tavern';
 
@@ -20,19 +18,13 @@ type WorkshopTavernArtifactDownloadInputV1 = Readonly<{
   releaseDocumentBytes: Uint8Array;
 }>;
 
-type WorkshopTavernApplyPreparationV1 = Readonly<{
-  plan: WorkshopTavernApplyPlan;
-  copyRegistrySnapshot: () => WorkshopTavernRegistrySnapshotTransferV1;
-  downloads: readonly WorkshopTavernArtifactDownloadInputV1[];
-}>;
-
 /**
  * Prepares the Worker-owned final plan after Session decodes its response. The
  * main realm never decodes or retains the private Tavern snapshot.
  */
 export function createWorkshopTavernApplyPreparation(
   draft: WorkshopTavernApplyPlanDraftV1,
-): WorkshopTavernApplyPreparationV1 {
+) {
   // WorkshopPreviewSession already decoded the Worker message from unknown.
   const response = draft.workerResponse;
   if (response.type !== 'apply-plan') {
@@ -76,6 +68,7 @@ export function createWorkshopTavernApplyPreparation(
     plan: response.plan,
     copyRegistrySnapshot: draft.copyRegistrySnapshot,
     downloads: Object.freeze(downloads),
+    historicalDocuments: response.historicalDocuments,
   });
 }
 

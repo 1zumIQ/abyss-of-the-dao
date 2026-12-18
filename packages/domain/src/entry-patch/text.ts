@@ -1,10 +1,15 @@
-import { formatJsonPointer } from '@daoyuan/schema/json-pointer';
+import { formatJsonPointer, readJsonPath } from '@daoyuan/schema/json-pointer';
 import { digestSha256HexSync } from '@daoyuan/crypto/sha256';
 
-import type { WorkshopEntryPatchDeclarationRef } from './contracts';
+import type { WorkshopEntryPatchDeclarationRef, WorkshopEntryPatchJson, WorkshopTextPatch } from './contracts';
 
 export const WORKSHOP_TEXT_PATH = Object.freeze(['worldbook', 'content'] as const);
 export const TEXT_POINTER = formatJsonPointer(WORKSHOP_TEXT_PATH);
+
+export function workshopTextBody(original: WorkshopEntryPatchJson) {
+  const body = readJsonPath(original, WORKSHOP_TEXT_PATH);
+  return typeof body === 'string' ? body : undefined;
+}
 
 export function workshopTextHash(body: string, hashes?: Map<string, string>): string {
   const known = hashes?.get(body);
@@ -14,8 +19,60 @@ export function workshopTextHash(body: string, hashes?: Map<string, string>): st
   return hash;
 }
 
+export function matchesWorkshopTextBase(body: string, patch: WorkshopTextPatch, hashes?: Map<string, string>) {
+  return workshopTextHash(body, hashes) === patch.baseHash;
+}
+
+/** Preload history only when another version could supply the signed body. */
+export function workshopTextBaseVersion(
+  original: WorkshopEntryPatchJson, ownerVersion: string | undefined,
+  patch: WorkshopTextPatch, hashes: Map<string, string>,
+) {
+  if (patch.baseVersion === ownerVersion) return;
+  const body = workshopTextBody(original);
+  if (body !== undefined && !matchesWorkshopTextBase(body, patch, hashes)) return patch.baseVersion;
+}
+
 /** Offsets in the exact original, derived only after checking its lines. */
 export type TextEdit = Readonly<{ start: number; end: number; line: number; insert: string }>;
+
+export function appendTextEdit(edits: TextEdit[], edit: TextEdit) {
+  const last = edits.at(-1);
+  // One author can insert at one boundary in several hunks or across a
+  // range deleted upstream. Keep the complete insertion in author order.
+  if (edit.start === edit.end && last?.start === edit.start && last.end === edit.end) {
+    edits[edits.length - 1] = { ...last, insert: last.insert + edit.insert };
+  } else {
+    edits.push(edit);
+  }
+}
+
+/** Authored hunks and owner changes use the same line and EOF semantics. */
+export function appendTextChange(
+  edits: TextEdit[], body: string, start: number, end: number,
+  line: number, removedLines: number, replacements: readonly string[],
+) {
+  if (removedLines === replacements.length) {
+    // Adjacent replacements may share only one changed line with another edit.
+    for (const insert of replacements) {
+      const lf = body.indexOf('\n', start);
+      const next = lf < 0 ? body.length : lf + 1;
+      if (body.slice(start, next) !== insert) edits.push({ start, end: next, line, insert });
+      start = next;
+      line++;
+    }
+    return;
+  }
+  const insert = replacements.join('');
+  const removed = body.slice(start, end);
+  // Appending to an unterminated line replaces it with itself and a suffix.
+  if (end === body.length && removed && !removed.endsWith('\n')
+    && (insert.startsWith(removed + '\n') || insert.startsWith(removed + '\r\n'))) {
+    appendTextEdit(edits, { start: end, end, line: line + removedLines, insert: insert.slice(removed.length) });
+  } else {
+    appendTextEdit(edits, { start, end, line, insert });
+  }
+}
 
 const HEADER = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@(?: .*)?\r?$/u;
 const NO_NEWLINE = '\\ No newline at end of file';
@@ -55,32 +112,7 @@ export function readTextEdits(body: string, diff: string): TextEdit[] | null {
     const replacements: string[] = [];
     const flush = () => {
       if (!replacements.length && offset === changeStart) return;
-      // Two adjacent replacements can share just one changed line with
-      // another provider. Compare paired lines individually in that case.
-      if (oldLine - changeLine === replacements.length) {
-        for (const insert of replacements) {
-          const lf = body.indexOf('\n', changeStart);
-          const end = lf < 0 ? body.length : lf + 1;
-          if (body.slice(changeStart, end) !== insert) {
-            edits.push({ start: changeStart, end, line: changeLine + 1, insert });
-          }
-          changeStart = end;
-          changeLine++;
-        }
-      } else {
-        const insert = replacements.join('');
-        const removed = body.slice(changeStart, offset);
-        if (!removed && before?.start === offset && before.end === offset) {
-          // Consecutive hunks at one boundary form a single author's insertion.
-          edits[edits.length - 1] = { ...before, insert: before.insert + insert };
-        } else if (offset === body.length && removed && !removed.endsWith('\n')
-          && (insert.startsWith(removed + '\n') || insert.startsWith(removed + '\r\n'))) {
-          // Appending to an unterminated line replaces it with itself and a suffix.
-          edits.push({ start: offset, end: offset, line: oldLine + 1, insert: insert.slice(removed.length) });
-        } else {
-          edits.push({ start: changeStart, end: offset, line: changeLine + 1, insert });
-        }
-      }
+      appendTextChange(edits, body, changeStart, offset, changeLine + 1, oldLine - changeLine, replacements);
       replacements.length = 0;
     };
     while (i < lines.length && !lines[i]!.startsWith('@@')) {
@@ -125,6 +157,16 @@ export function applyTextEdits(body: string, edits: readonly TextEdit[]): string
   return result + body.slice(cursor);
 }
 
+export function textEditRelation(left: TextEdit, right: TextEdit, length: number) {
+  if (left.start === right.start && left.end === right.end) {
+    if (left.insert === right.insert) return 'equal';
+    return left.start === length ? 'append' : 'conflict';
+  }
+  if (left.end <= right.start) return 'before';
+  if (right.end <= left.start) return 'after';
+  return !left.insert && !right.insert ? 'delete' : 'conflict';
+}
+
 /** Stable sorting keeps declaration order for insertions at the same boundary. */
 export function mergeTextEdits(
   body: string,
@@ -142,18 +184,18 @@ export function mergeTextEdits(
       suffixes.add(edit.insert);
     } else if (previous) {
       const last = previous.edit;
-      const sameRange = last.start === edit.start && last.end === edit.end;
-      if (sameRange && last.insert === edit.insert) continue;
+      const relation = textEditRelation(last, edit, body.length);
+      if (relation === 'equal') continue;
       // Overlapping deletions agree on their shared lines. Keep the union
       // as a range so an insertion inside either deletion still conflicts.
-      if (!last.insert && !edit.insert && edit.start < last.end) {
+      if (relation === 'delete') {
         if (edit.end > last.end) {
           merged[merged.length - 1] = { ...merged.at(-1)!, end: edit.end };
           previous = item;
         }
         continue;
       }
-      if (sameRange || edit.start < last.end) {
+      if (relation === 'conflict') {
         return { line: edit.line, contributors: [previous.declaration, item.declaration] };
       }
     }

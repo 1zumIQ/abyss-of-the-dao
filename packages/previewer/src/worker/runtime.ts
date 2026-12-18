@@ -27,7 +27,7 @@ import {
   type LocalPreviewProposalActionV1,
   type LocalPreviewProposalStateV1,
 } from '@daoyuan/previewer/domain/proposal';
-import { previewReleaseEntries, type HydratedReleaseDocumentClosureV1 } from '@daoyuan/previewer/domain/release-document-closure';
+import { composeHydratedReleaseDocumentEvidenceV1, previewReleaseEntries, type HydratedReleaseDocumentClosureV1 } from '@daoyuan/previewer/domain/release-document-closure';
 import { canRestoreObservedContent } from '@daoyuan/previewer/domain/installed-content';
 import {
   localPreviewReplacementTargetKey,
@@ -112,6 +112,7 @@ import {
   hydrateWorkshopPreviewReleaseDocuments,
   WorkshopPreviewReleaseDocuments,
   workshopPreviewActualReleaseDocumentSelections,
+  workshopPreviewTextBaseRequests,
   type PendingReleaseDocumentHydration,
   type WorkshopPreviewReleaseDocumentFetchPlan,
 } from './runtime-release-documents';
@@ -607,8 +608,13 @@ export class WorkshopPreviewWorkerRuntime {
       return this.#prepareActualReleaseDocuments(request, actionEpoch);
     }
 
-    const analysis = await this.#completeReleaseDocuments(request, actionEpoch, diagnosticContext);
-    return { kind: 'state', analysis };
+    diagnosticContext.stage = 'release-document-load';
+    const hydration = this.#pendingHydration;
+    this.#pendingHydration = null;
+    const { pending, closure } = await hydrateWorkshopPreviewReleaseDocuments(
+      request, hydration, { actionEpoch, registry: this.#registry },
+    );
+    return this.#finishHydration(request, pending, closure, diagnosticContext);
   }
 
   async #bootstrapRegistry(
@@ -729,16 +735,7 @@ export class WorkshopPreviewWorkerRuntime {
       },
     );
 
-    const committed: WorkerExecutionOutcome = {
-      kind: 'state',
-      packageIntentDirection: pending.mutation.kind === 'intents'
-        ? pending.mutation.direction
-        : null,
-    };
-    if (prepared.result.status !== 'resolved') {
-      this.#commitProposalAction(pending, null);
-      return committed;
-    }
+    if (prepared.result.status !== 'resolved') return this.#commitProposalAction(pending, null);
     const selections = prepared.result.packages.map(({ packageId, version }) => (
       Object.freeze({ packageId, version })
     ));
@@ -754,20 +751,18 @@ export class WorkshopPreviewWorkerRuntime {
     // fetch round trip.
     this.#pendingHydration = null;
     const closure = await hydratePendingReleaseDocuments(hydration, []);
-    const core = await this.#resolveCore(this.#binding, this.#snapshot, closure);
-    this.#assertCommitFence(request, actionEpoch, registry);
-    this.#replacements = { ...this.#replacements, core };
-    return { ...committed, analysis: this.#commitProposalAction(pending, closure) };
+    return this.#finishHydration(request, hydration, closure);
   }
 
   #commitProposalAction(
     pending: PendingProposalCommit,
     hydratedTargetEvidence: HydratedReleaseDocumentClosureV1 | null,
-  ): LocalPreviewReplacementAnalysis | undefined {
+    bodyHashes?: Map<string, string>,
+  ): WorkerExecutionOutcome {
     const committed = commitWorkshopPreviewProposalAction(
       pending,
       hydratedTargetEvidence,
-      this.#actualEvidence(),
+      { ...this.#actualEvidence(), bodyHashes },
       {
         packageContent: this.#packageContent,
         packageIntents: this.#packageIntentCoordinator,
@@ -776,7 +771,11 @@ export class WorkshopPreviewWorkerRuntime {
     );
     this.#proposalState = committed.proposalState;
     this.#evidenceClosure = committed.evidenceClosure;
-    return committed.analysis;
+    return {
+      kind: 'state',
+      packageIntentDirection: pending.mutation.kind === 'intents' ? pending.mutation.direction : null,
+      analysis: committed.analysis,
+    };
   }
 
   #applyDirectSwitch(
@@ -903,38 +902,67 @@ export class WorkshopPreviewWorkerRuntime {
     return prepared;
   }
 
-  async #completeReleaseDocuments(
-    request: Extract<WorkshopPreviewWorkerRequest, {
-      kind: 'complete-release-documents' | 'complete-actual-release-documents';
-    }>,
-    actionEpoch: number,
-    diagnosticContext: { stage?: WorkshopPreviewImportStage },
-  ): Promise<LocalPreviewReplacementAnalysis | undefined> {
-    diagnosticContext.stage = 'release-document-load';
-    const pendingHydration = this.#pendingHydration;
-    this.#pendingHydration = null;
-    const { pending, closure } = await hydrateWorkshopPreviewReleaseDocuments(
-      request,
-      pendingHydration,
-      { actionEpoch, registry: this.#registry },
-    );
-    const core = await this.#resolveCore(this.#binding, this.#snapshot, closure);
-    this.#assertCommitFence(request, actionEpoch, pending.registry);
-    this.#replacements = { ...this.#replacements, core };
+  async #finishHydration(
+    request: WorkshopPreviewWorkerRequest,
+    pending: PendingHydration,
+    closure: HydratedReleaseDocumentClosureV1,
+    diagnosticContext?: { stage?: WorkshopPreviewImportStage },
+  ): Promise<WorkerExecutionOutcome> {
+    const { registry, sessionEpoch, lane } = pending;
+    let history = pending.history;
+    if (!history) {
+      let core = await this.#resolveCore(this.#binding, this.#snapshot, closure);
+      this.#assertCommitFence(request, sessionEpoch, registry);
+      const { cards, releases, bodyHashes } = workshopPreviewTextBaseRequests(
+        closure, core, registry, lane === 'actual' ? this.#actualReleases : undefined,
+      );
+      if (cards.size && core && this.#readCoreOriginals) {
+        const originals = new Map(core.history);
+        for (const [coreVersion, ids] of cards) {
+          const card = registry.cardManifestCatalog.getManifest(coreVersion);
+          if (!card) continue;
+          const entries = card.manifest.entries.filter(entry => ids.has(entry.entryId)
+            && core?.definitions.get(entry.entryId)?.kind === entry.kind);
+          const read = await this.#readCoreOriginals({
+            coreVersion, entries, cardManifestHash: await card.loadCardManifestHash(),
+          });
+          this.#assertCommitFence(request, sessionEpoch, registry);
+          originals.set(coreVersion, new Map([...originals.get(coreVersion) ?? [], ...read]));
+        }
+        core = { ...core, history: originals };
+      }
+      history = { core, bodyHashes, selected: closure };
+      if (releases.length) {
+        const { hydration, fetchPlan } = this.#prepareReleaseDocumentSelections(
+          request, releases, sessionEpoch, lane, pending.lane === 'proposal' ? pending.proposal : null,
+        );
+        pending = { ...hydration, history };
+        if (fetchPlan.resources.length) {
+          this.#pendingHydration = pending;
+          return fetchPlan;
+        }
+        this.#pendingHydration = null;
+        closure = await hydratePendingReleaseDocuments(pending, []);
+      }
+    }
+    if (pending.history) {
+      const { selected } = history;
+      closure = composeHydratedReleaseDocumentEvidenceV1({
+        sources: [selected, closure], selections: [...selected.releases, ...selected.withdrawn, ...pending.selections],
+      });
+    }
+    this.#assertCommitFence(request, sessionEpoch, registry);
+    this.#replacements = { ...this.#replacements, core: history.core };
     if (pending.lane === 'actual') {
       this.#evidenceClosure = closure;
-      this.#rebuildActualStateAndContent();
+      this.#rebuildActualStateAndContent(history.bodyHashes);
     } else if (pending.proposal) {
-      diagnosticContext.stage = 'automatic-check';
-      return this.#commitProposalAction(pending.proposal, closure);
+      if (diagnosticContext) diagnosticContext.stage = 'automatic-check';
+      return this.#commitProposalAction(pending.proposal, closure, history.bodyHashes);
     } else {
-      this.#evidenceClosure = composeWorkshopPreviewEvidenceClosure(
-        closure,
-        pending.selections,
-        this.#actualEvidence(),
-      );
+      this.#evidenceClosure = composeWorkshopPreviewEvidenceClosure(closure, pending.selections, this.#actualEvidence());
     }
-    return undefined;
+    return { kind: 'state' };
   }
 
   #clearTransientPlan(): void {
@@ -978,10 +1006,10 @@ export class WorkshopPreviewWorkerRuntime {
     });
     if (current && !originals.size) return current;
     return createLocalPreviewCoreReplacementSource(binding, snapshot,
-      current ? new Map([...current.verified, ...originals]) : originals);
+      current ? new Map([...current.verified, ...originals]) : originals, current?.history);
   }
 
-  #rebuildActualStateAndContent(): void {
+  #rebuildActualStateAndContent(bodyHashes?: Map<string, string>): void {
     const binding = this.#binding;
     const rebuilt = rebuildWorkshopPreviewActualState({
       snapshot: this.#snapshot,
@@ -990,6 +1018,7 @@ export class WorkshopPreviewWorkerRuntime {
       evidenceClosure: this.#evidenceClosure,
       proposalState: this.#proposalState,
       core: this.#replacements.core,
+      bodyHashes,
     }, {
       packageContent: this.#packageContent,
       undo: this.#undo,

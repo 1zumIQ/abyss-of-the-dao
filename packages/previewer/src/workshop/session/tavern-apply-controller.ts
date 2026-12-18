@@ -698,6 +698,7 @@ export class WorkshopTavernApplyController<
             preparation.plan,
             preparation.copyRegistrySnapshot,
             artifacts,
+            preparation.historicalDocuments,
           ),
           signal,
         );

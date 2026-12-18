@@ -435,6 +435,7 @@ const replacementPointersSchema = boundedArray(
   z.object({
     pointer: replacementPointerSchema,
     line: z.number().int().positive().optional(),
+    baseVersion: versionSchema.optional(),
     contributors: boundedArray(
       replacementContributorSchema,
       localPreviewViewModelProfileV1.replacementTargets,
@@ -454,6 +455,7 @@ export const graphReplacementTargetSchema = z.object({
   ownerLabel: localPreviewViewModelNodeLabelSchemaV1,
   kind: z.string().min(1).max(64),
   ownerVersion: versionSchema,
+  rebasedFrom: boundedArray(versionSchema, localPreviewViewModelProfileV1.replacementTargets, 'Text bases').readonly().optional(),
   // Original means the last provider leaves and the published original is restored.
   status: z.enum(['merged', 'original-unavailable', 'invalid-patch', 'conflict', 'invalid-result', 'original']),
   change: z.enum(['added', 'changed', 'preserved', 'removed']),
@@ -913,6 +915,7 @@ const diagnosticDetailSchema = z.discriminatedUnion('kind', [
     pointer: diagnosticDetailValueSchema.nullable(),
     line: z.number().int().positive().optional(),
     mismatchedBase: versionSchema.optional(),
+    baseVersion: versionSchema.optional(),
     contributors: z.array(z.object({
       packageId: diagnosticDetailValueSchema,
       version: diagnosticDetailValueSchema,

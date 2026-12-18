@@ -147,7 +147,7 @@ type ExplorerT = ReturnType<typeof useTranslations<keyof typeof localPreviewExpl
  * A patched entry's in-place replacement in words: who patches it, in merge order, which fields their merged result
  * changes or contests, whether that changes on save, and how the read content compares with what they expect.
  */
-function replacementLine(replacement: EntryReplacement, t: ConfigurationT, explorerT: ExplorerT): string {
+function replacementLine(replacement: EntryReplacement, current: string | null, t: ConfigurationT, explorerT: ExplorerT): string {
   const providers = replacement.providers
     .map(({ label, version }) => `${localPreviewNodeLabelText(label, explorerT)} v${version}`)
     .join(t('replacement.listSeparator'));
@@ -162,9 +162,13 @@ function replacementLine(replacement: EntryReplacement, t: ConfigurationT, explo
       replacement.conflicting ? 'replacement.conflictFields' : 'replacement.fields',
       { pointers: replacement.pointers.map((pointer) => pointer || '/').join(t('replacement.listSeparator')) },
     ),
+    replacement.rebasedFrom?.length && current ? t('replacement.rebased', {
+      versions: replacement.rebasedFrom.join(t('replacement.listSeparator')), current,
+    }) : null,
     replacement.conflictLine ? t('replacement.line', { line: replacement.conflictLine }) : null,
-    replacement.mismatchedBase ? t('replacement.base', { version: replacement.mismatchedBase })
-      : replacement.status === 'merged' || replacement.status === 'original' ? null : t(`replacement.status.${replacement.status}`),
+    replacement.baseVersion && current ? t('replacement.upstream', { version: replacement.baseVersion, current })
+      : replacement.mismatchedBase ? t('replacement.base', { version: replacement.mismatchedBase })
+        : replacement.status === 'merged' || replacement.status === 'original' ? null : t(`replacement.status.${replacement.status}`),
     replacement.change === 'added' || replacement.change === 'changed' ? t(`replacement.change.${replacement.change}`) : null,
     replacement.restorePending
       ? t('replacement.restorePending')
@@ -613,7 +617,7 @@ export function ConfigurationItemDetail({
                     <span className={styles.ent__sub} data-tone={entry.notRunning ? 'warn' : adjusted ? 'gold' : 'muted'}>{sub}</span>
                     {entry.replacement === null ? null : (
                       <span className={styles.ent__sub} data-tone={replacementTone(entry.replacement)}>
-                        {replacementLine(entry.replacement, t, explorerT)}
+                        {replacementLine(entry.replacement, node.versions.next, t, explorerT)}
                       </span>
                     )}
                     {entry.canResetSwitchDefault || restorable || restorableEdits || combined || entry.content.detailAvailable ? (

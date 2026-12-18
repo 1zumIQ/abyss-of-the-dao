@@ -1350,8 +1350,10 @@ describe('Workshop preview Tavern operations', () => {
 
   it('imports the verified Tavern readback as the next baseline after apply', async () => {
     const importTavernSnapshot = vi.fn(async () => READY_STATE);
+    const historicalDocuments = [{ packageId: 'mod:publisher.history', version: '1.0.0', bytes: new Uint8Array([12, 13]) }];
+    const draft = tavernApplyDraft();
     renderTavernPreview({
-      createTavernApplyPlan: async () => tavernApplyDraft(),
+      createTavernApplyPlan: async () => ({ ...draft, workerResponse: { ...draft.workerResponse, historicalDocuments } }),
       importTavernSnapshot,
     });
 
@@ -1360,6 +1362,7 @@ describe('Workshop preview Tavern operations', () => {
       expect.objectContaining({ snapshotId: 'snapshot-test' }),
       expect.any(Function),
       [],
+      historicalDocuments,
     );
     expect(tavernBridge.client.prepareApply.mock.calls.at(-1)![1]()).toEqual({
       descriptorBytes: new Uint8Array([8, 9]),

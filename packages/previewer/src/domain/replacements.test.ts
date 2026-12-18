@@ -107,7 +107,7 @@ function analyze(releases: readonly LocalPreviewReplacementRelease[], coreSource
   return analyzeLocalPreviewReplacements({ core: coreSource, releases });
 }
 
-it('accepts a different resolved version only while its exact body matches the text patch', () => {
+it('only needs historical evidence when the resolved body changes', () => {
   const provider = release(MOD_A, {
     [PATCH_ID]: { type: 'character', operation: 'replace', target, textPatch: {
       baseVersion: '0.9.0', baseHash: 'sha256:de63cb9b8e08f9808610b39b8d5632737d816110532b75aafeeafc1e900d7834',

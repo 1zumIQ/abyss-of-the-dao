@@ -93,7 +93,7 @@ export function respondToTavernApplyRequest(
     const response = createWorkshopTavernApplyPlanResponse(request, draft);
     return Object.freeze({
       response,
-      transfer: response.releaseDocuments.map(({ bytes }) => bytes.buffer)
+      transfer: [...response.releaseDocuments, ...response.historicalDocuments ?? []].map(({ bytes }) => bytes.buffer)
         .filter((buffer): buffer is ArrayBuffer => buffer instanceof ArrayBuffer),
     });
   } catch (error) {

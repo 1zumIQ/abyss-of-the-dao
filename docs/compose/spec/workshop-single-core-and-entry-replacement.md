@@ -5,7 +5,7 @@
 > Decision: [One Workshop core and in-place entry replacement](../../decisions/2026-12-15-workshop-single-core-and-entry-replacement.md).
 >
 > Extended by: [preinstalled DLCs, text patches and pool planning](./workshop-preinstalled-dlcs-and-text-patches.md),
-> with exact-baseline text patches implemented in EC 5.
+> with EC 5 line edits and cross-version three-way merge.
 
 ## Installation model
 

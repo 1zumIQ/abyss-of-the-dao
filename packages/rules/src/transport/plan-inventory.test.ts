@@ -141,7 +141,7 @@ it('verifies append order from signed dependencies and binary patch IDs, indepen
     replacements: [{ target: snowTarget, kind: 'worldbook',
       declarations, contentSha256: 'a'.repeat(64), write: 'reconcile' }],
   });
-  expect(check(first, second, third).size).toBe(0);
+  expect(check(first, second, third).memberships.size).toBe(0);
   expect(() => check(second, first, third)).toThrow();
   expect(() => check(first, third, second)).toThrow();
 });

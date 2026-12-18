@@ -165,6 +165,7 @@
     "packages/domain/src/entry-patch/generate.ts",
     "packages/domain/src/entry-patch/index.ts",
     "packages/domain/src/entry-patch/merge.ts",
+    "packages/domain/src/entry-patch/rebase.ts",
     "packages/domain/src/entry-patch/text.ts",
     "packages/domain/src/mod-content/bounded-json.ts",
     "packages/domain/src/mod-content/draft-entry-identity.ts",

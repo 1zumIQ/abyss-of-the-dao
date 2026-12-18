@@ -1,5 +1,6 @@
 import type { ImageV2 } from '@daoyuan/content/images';
 import type { CardBuiltinEntry, PublishedCardManifest } from '@daoyuan/domain/card-manifest';
+import type { WorkshopDymodVerifiedTransport } from '@daoyuan/rules/transport/verifier';
 import { mergePublishedReplacements } from '@daoyuan/rules/entry/effective';
 import { isWorkshopEntityEntryKind, workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import {
@@ -7,6 +8,7 @@ import {
   bindWorkshopEntryPatches,
   replacementTargetsToRestore,
   workshopEntryPatchFailureLocation,
+  workshopTextBaseVersion,
   workshopEntryPatchTargetKey as targetKey,
   type WorkshopEntryMergeResult,
   type WorkshopEntryPatchDeclaration,
@@ -14,6 +16,7 @@ import {
 } from '@daoyuan/domain/entry-patch';
 import {
   workshopTavernPlanReleaseKeyV1,
+  workshopTavernReleaseCoordinateKeyV1,
   type WorkshopTavernApplyPlan,
   type WorkshopTavernReplacementRecordV1,
   type WorkshopTavernReplacementTargetV1,
@@ -60,8 +63,7 @@ export type WorkshopTavernPinnedCard = Readonly<{
  * plan is refused before any write.
  */
 export type WorkshopTavernCoreCardSource = Readonly<{
-  resolve(input: Readonly<{
-    cardName: string;
+  resolve(input: Readonly<({ cardName: string } | { coreVersion: string }) & {
     targetIds: ReadonlySet<string>;
     cardManifest: PublishedCardManifest | undefined;
   }>): Effect.Effect<WorkshopTavernPinnedCard | null, unknown>;
@@ -177,10 +179,13 @@ function declarationPatches(side: Side, record: Pick<PlanReplacement, 'target' |
   );
 }
 
-function merge(kind: TavernRuntimeKind, owner: Original, declarations: readonly WorkshopEntryPatchDeclaration[]) {
+function merge(
+  kind: TavernRuntimeKind, owner: Original, declarations: readonly WorkshopEntryPatchDeclaration[],
+  history: Parameters<typeof mergePublishedReplacements>[3],
+) {
   return declarations.length === 0
     ? { status: 'merged' as const, content: owner.original }
-    : mergePublishedReplacements(kind, owner.original, declarations);
+    : mergePublishedReplacements(kind, owner.original, declarations, history);
 }
 
 function failMerge(
@@ -198,11 +203,7 @@ function failMerge(
       });
     }
     case 'conflict':
-      return replacementFailure('replacement-conflict', 'Patches to one target cannot coexist', target, {
-        pointer: result.conflicts[0]!.pointer,
-        ...(result.conflicts[0]!.line && { line: result.conflicts[0]!.line }),
-        contributors: result.conflicts[0]!.contributors,
-      });
+      return replacementFailure('replacement-conflict', 'Patches to one target cannot coexist', target, result.conflicts[0]);
     case 'invalid-result':
       return replacementFailure('replacement-conflict', 'Patches to one target combine into invalid content', target, {
         pointer: result.issues[0]?.pointer ?? '',
@@ -288,7 +289,7 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
     plan: WorkshopTavernApplyPlan;
     evidence: VerifiedEvidence;
     coreCardSource: WorkshopTavernCoreCardSource | null;
-    cardManifest: PublishedCardManifest | undefined;
+    verification: WorkshopDymodVerifiedTransport;
     /** Whether the host can rewrite a primary Worldbook entry's content in place. */
     rewritesWorldbookEntries: boolean;
   }>,
@@ -308,7 +309,7 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
   const card = needsCard && input.coreCardSource !== null
     ? yield* input.coreCardSource.resolve({
         cardName: capture.state.cardName,
-        cardManifest: input.cardManifest,
+        cardManifest: input.verification.cardManifest,
         targetIds: new Set(plan.target.replacements.filter(({ target }) => isCoreTarget(target)).map(({ target }) => target.entryId)),
       })
     : null;
@@ -329,6 +330,9 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
   const replacements: ResolvedReplacement[] = [];
   const packageTargets = new Map<string, PackageTargetReplacement>();
   const coreTargets: CoreTargetWrite[] = [];
+  const pending = [];
+  const neededCards = new Map<string, Set<string>>();
+  const bodyHashes = new Map<string, string>();
   for (const replacement of plan.target.replacements) {
     const { target } = replacement;
     const kind = replacement.kind as TavernRuntimeKind;
@@ -336,7 +340,56 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
     const ownerVersion = core ? plan.target.coreVersion! : targetSide.byId.get(target.packageId)!.release.version;
     const owner = core ?? packageOriginal(targetSide, target, kind)!;
     const patches = declarationPatches(targetSide, replacement)!;
-    const merged = merge(kind, owner, patches);
+    // The source side: the recorded providers on the recorded owner version.
+    // When verified evidence cannot derive it, a reconcile counts as a change.
+    // A recorded owner version other than the final one is such a case: the
+    // card was replaced or the owner changed version while patches remain, so
+    // the target takes the content recomputed from the new original whatever
+    // it holds, and no local edit is preserved.
+    const recorded = sourceReplacements.get(targetKey(target));
+    const ownerChanged = recorded !== undefined && recorded.ownerVersion !== ownerVersion;
+    const sourceOwner = ownerChanged ? undefined : core ?? packageOriginal(sourceSide, target, kind);
+    const sourcePatches = sourceOwner === undefined
+      ? undefined
+      : recorded ? declarationPatches(sourceSide, recorded) : [];
+    if (core) {
+      for (const { textPatch } of [...patches, ...sourcePatches ?? []]) {
+        if (!textPatch) continue;
+        const version = workshopTextBaseVersion(owner.original, ownerVersion, textPatch, bodyHashes);
+        if (!version) continue;
+        const ids = neededCards.get(version) ?? new Set<string>();
+        ids.add(target.entryId);
+        neededCards.set(version, ids);
+      }
+    }
+    pending.push({ replacement, kind, core, ownerVersion, owner, patches, sourceOwner, sourcePatches });
+  }
+
+  // Load each historical card once. A capture can only prove the current
+  // card, never the original of a previous or later release.
+  const cards = new Map<string, WorkshopTavernPinnedCard>();
+  for (const [coreVersion, targetIds] of neededCards) {
+    const cardManifest = input.verification.historicalCard?.(coreVersion);
+    if (!cardManifest || !input.coreCardSource) continue;
+    const historical = yield* input.coreCardSource.resolve({ coreVersion, targetIds, cardManifest });
+    if (historical) cards.set(coreVersion, historical);
+  }
+  for (const { replacement, kind, core, ownerVersion, owner, patches, sourceOwner, sourcePatches } of pending) {
+    const { target } = replacement;
+    const history = {
+      bodyHashes,
+      historicalOriginal(version: string) {
+        if (core) {
+          const card = cards.get(version);
+          return card && workshopEntriesById(card.entries).get(target.entryId)?.kind === kind
+            ? card.originals?.get(target.entryId) : undefined;
+        }
+        const entries = input.verification.historicalEntries?.get(workshopTavernReleaseCoordinateKeyV1(target.packageId, version));
+        const entry = entries && workshopEntriesById(entries).get(target.entryId);
+        return entry?.kind === kind ? entry.content : undefined;
+      },
+    };
+    const merged = merge(kind, owner, patches, history);
     if (merged.status !== 'merged') return failMerge(target, merged);
     const contentSha256 = yield* Effect.promise(() => workshopReplacementContentSha256({
       target,
@@ -352,25 +405,13 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
       );
     }
 
-    // The source side: the recorded providers on the recorded owner version.
-    // When verified evidence cannot derive it, a reconcile counts as a change.
-    // A recorded owner version other than the final one is such a case: the
-    // card was replaced or the owner changed version while patches remain, so
-    // the target takes the content recomputed from the new original whatever
-    // it holds, and no local edit is preserved.
-    const recorded = sourceReplacements.get(targetKey(target));
-    const ownerChanged = recorded !== undefined && recorded.ownerVersion !== ownerVersion;
-    const sourceOwner = ownerChanged ? undefined : core ?? packageOriginal(sourceSide, target, kind);
-    const sourcePatches = sourceOwner === undefined
-      ? undefined
-      : recorded ? declarationPatches(sourceSide, recorded) : [];
     const sourceMerged = sourceOwner === undefined || sourcePatches === undefined
       ? undefined
       // Identical object references prove both sides used the same verified material, in order.
       : sourceOwner.original === owner.original && sourcePatches.length === patches.length
         && sourcePatches.every((item, index) => item.patch === patches[index]!.patch && item.textPatch === patches[index]!.textPatch)
         ? merged
-        : merge(kind, sourceOwner, sourcePatches);
+        : merge(kind, sourceOwner, sourcePatches, history);
     const sourceContent = sourceMerged?.status === 'merged' ? sourceMerged.content : undefined;
 
     const resolved = { ...replacement, ownerVersion, content: merged.content };

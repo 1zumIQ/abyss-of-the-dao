@@ -683,12 +683,28 @@ const replacementPatches = [
  * replacements of core entries, with or without one Worldbook addition, and
  * the plan V3 that installs it.
  */
-async function createReplacementFixture(withAddition: boolean): Promise<VerifierFixture> {
-  const contentVersion = withAddition ? 5 : 4;
-  const edits = (index: number) => withAddition && index === 0
+async function createReplacementFixture(withAddition: boolean, owner?: VerifierFixture): Promise<VerifierFixture> {
+  const contentVersion = withAddition || owner ? 5 : 4;
+  const edits = (index: number) => contentVersion === 5 && index === 0
     ? { textPatch: signedTextPatch }
     : { patch: replacementPatches[index] };
   const source = createDymodTestBuild();
+  const targets = owner
+    ? [{ packageId: owner.releaseDocument.package.id, entryId: dymodTestEntryId }, replacementTargets[1]]
+    : replacementTargets;
+  if (owner) {
+    const { packageId, version, artifact } = owner.transfer.release;
+    // The fixture shares this identity between its manifest and verification context.
+    source.packageIdentity.id += '_lore';
+    source.packageIdentity.name += '_lore';
+    source.input.manifestPayloadSource.dependencies[packageId] = '*';
+    source.options.verificationContext.trustedCatalog.packages.push({
+      id: packageId, type: 'mod', availability: 'available', releases: [{
+        version, contentVersion: 1, availability: 'available', artifactSha256: artifact.sha256, blobIds: [],
+        dependencies: owner.releaseDocument.dependencies, conflicts: {}, entries: [],
+      }],
+    });
+  }
   const additionSource = source.input.manifestPayloadSource.entries[dymodTestEntryId]!;
   const additionFile = source.input.files.find(({ path }) => path === additionSource.path)!;
   const additionContent = JSON.parse(new TextDecoder().decode(additionFile.bytes)) as WorkshopReleaseDocument['entries'][string];
@@ -716,7 +732,7 @@ async function createReplacementFixture(withAddition: boolean): Promise<Verifier
       ...(withAddition ? [additionFile] : []),
       ...replacementEntryIds.map((_entryId, index) => ({
         path: replacementPath(index),
-        bytes: canonicalBytes({ target: replacementTargets[index], ...edits(index) }),
+        bytes: canonicalBytes({ target: targets[index], ...edits(index) }),
       })),
     ],
   } as unknown as BuildDymodArchiveInput, source.options);
@@ -747,7 +763,7 @@ async function createReplacementFixture(withAddition: boolean): Promise<Verifier
       ...Object.fromEntries(replacementEntryIds.map((entryId, index) => [entryId, {
         type: replacementKinds[index],
         operation: 'replace',
-        target: replacementTargets[index],
+        target: targets[index],
         ...edits(index),
       }])),
     },
@@ -771,10 +787,10 @@ async function createReplacementFixture(withAddition: boolean): Promise<Verifier
     kind: 'source-target',
     snapshotId: 'snapshot_fixture_0002',
     registry: registryAuthority.identity,
-    evidence: [release],
+    evidence: [...owner?.plan.evidence ?? [], release],
     source: { packages: [], cardRegexes: [], primaryWorldbooks: [], cardScripts: [], replacements: [] },
     target: {
-      packages: [{
+      packages: [...owner?.plan.target.packages ?? [], {
         release: {
           packageId: release.packageId,
           version: release.version,
@@ -795,7 +811,7 @@ async function createReplacementFixture(withAddition: boolean): Promise<Verifier
       cardScripts: [],
       coreVersion: '5.6.0',
       replacements: replacementEntryIds.map((entryId, index) => ({
-        target: replacementTargets[index],
+        target: targets[index],
         kind: replacementKinds[index],
         declarations: [{ packageId: release.packageId, version: release.version, entryId }],
         contentSha256: 'd'.repeat(64),
@@ -1830,6 +1846,44 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
       target: replacementTargets[index],
       ...(byLine && index === 0 ? { textPatch: signedTextPatch } : { patch: replacementPatches[index] }),
     }));
+
+    it('authenticates a yanked text base separately from both installed artifacts and rejects substituted bytes', async () => {
+      const provider = await createReplacementFixture(false, fixture);
+      const readIndex = (release: VerifierFixture) =>
+        registryIndexWireSchemaV2.parse(JSON.parse(new TextDecoder().decode(release.registrySnapshot.indexBytes)));
+      const index = readIndex(fixture);
+      const owner = index.packages[0]!;
+      if (owner.availability === 'withdrawn') throw new TypeError('Expected a published owner');
+      const original = owner.releases[0]!;
+      const version = signedTextPatch.baseVersion;
+      const originalBody = (content: string) => canonicalBytes({
+        ...fixture.releaseDocument, contentVersion: 5, package: { ...fixture.releaseDocument.package, version },
+        entries: { [dymodTestEntryId]: {
+          type: 'worldbook', operation: 'add', defaultEnabled: true,
+          content: { displayName: 'Snow', worldbook: { ...createDymodTestWorldbook(), content }, images: [] },
+        } },
+      });
+      const body = 'Ascension\nSurvive three trials.\nGain five years of life.\n';
+      const historical = originalBody(body);
+      owner.releases.unshift({
+        ...original, version, availability: 'yanked', releaseDocument: {
+          ...original.releaseDocument, sha256: sha256(historical), byteLength: historical.length,
+          pathname: original.releaseDocument.pathname.replace('/1.0.0/', '/' + version + '/'),
+        },
+      });
+      index.packages.push(...readIndex(provider).packages);
+      const registrySnapshot = await bindRegistryIndexBytes(fixture.registrySnapshot, canonicalBytes(index));
+      const verify = (bytes: Uint8Array) => transportVerifier().verify({
+        registrySnapshot, artifacts: [fixture.transfer, provider.transfer],
+        plan: { ...provider.plan, registry: { ...provider.plan.registry, indexSha256: sha256(registrySnapshot.indexBytes) } },
+        historicalDocuments: [{ packageId: owner.packageId, version, bytes }],
+      });
+      const result = await verify(historical);
+      expect(result.materials).toHaveLength(2);
+      expect([...result.historicalEntries!.values()]).toMatchObject([[{ entryId: dymodTestEntryId, kind: 'worldbook' }]]);
+      const forged = originalBody(body.replace('three', 'seven'));
+      await expect(verify(forged)).rejects.toMatchObject({ code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED' });
+    });
 
     it('verifies a patch-only release and returns its replacements apart from additions', async () => {
       const { materials } = await verifyFixture(patchOnly);

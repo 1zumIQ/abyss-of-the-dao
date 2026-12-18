@@ -1,5 +1,7 @@
+import type { WorkshopEntryPatchTarget, WorkshopTextPatch } from '@daoyuan/domain/entry-patch';
 import { manifestComponent } from '../../testing/card';
-import { tavernRegex, emptyTavernSnapshot, currentTavernSnapshot } from '../../testing/tavern-snapshot';
+import { tavernRegex, emptyTavernSnapshot, currentTavernSnapshot, loreEntry } from '../../testing/tavern-snapshot';
+import { workshopReplacementContentSha256 } from '@daoyuan/domain/tavern/replacement-content';
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { encodeBase64Url } from '@daoyuan/schema/base64';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
@@ -46,6 +48,8 @@ import {
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
   verifyRegistryIndexBytesAgainstDescriptorV1,
   encodeRegistryCanonicalJson,
+  decodeRegistryIndexWire,
+  encodeRegistryIndexWire,
   identifyRegistryIndex,
   compactRegistryCardManifest,
 } from '@daoyuan/domain/registry/snapshot';
@@ -56,6 +60,7 @@ import {
 import {
   releaseDocumentWireSchemaV1,
   releaseDocumentWireSchemaV2,
+  releaseDocumentWireSchemaV4,
 } from '@daoyuan/domain/registry/release-document';
 import { identifyOpeningDirectory, openingDirectoryLocator } from '@daoyuan/domain/registry/opening-directory';
 
@@ -544,12 +549,14 @@ async function createSignedFixture(
   cardManifest: CardManifestDataV1 | null = null,
   options: Readonly<{
     withdrawnPackageIndexes?: readonly number[];
+    priorCore?: boolean;
     presetOnly?: boolean;
     missingEntryKind?: 'worldbook' | 'regex';
     releases?: readonly Readonly<{
       packageIndex: number;
       version: string;
       artifactSha256?: string;
+      worldbook?: string | { target: WorkshopEntryPatchTarget; textPatch: WorkshopTextPatch };
       dependencies?: Readonly<Record<string, string>>;
       conflicts?: Readonly<Record<string, string>>;
     }>[];
@@ -659,7 +666,17 @@ async function createSignedFixture(
           : { worldbookOrder: [missingEntryId] });
       }
       const content = options.presetOnly ? {...releaseDocumentInput, schemaVersion: 2, dependencies: {}, entries: {}, openingPresets: {[indexedEntryId]: {displayName: '开局姓名', scope: 'partial', values: {protagonist: {name: '林青'}}}}, ordering: {worldbookOrder: [], regexOrder: [], styleOrder: [], openingPresetOrder: [indexedEntryId]}, styles: {}} : releaseDocumentInput;
-      const encoded = options.presetOnly
+      const body = release.worldbook;
+      const encoded = body !== undefined ? encodeRegistryCanonicalJson(releaseDocumentWireSchemaV4, {
+        ...content, schemaVersion: 4, contentVersion: 5, openingPresets: {},
+        entries: { [indexedEntryId]: typeof body === 'string'
+          ? { type: 'worldbook', operation: 'add', defaultEnabled: true, content: {
+              displayName: 'Snow', worldbook: { ...createDymodTestWorldbook(), content: body }, images: [],
+            } }
+          : { type: 'worldbook', operation: 'replace', ...body } },
+        ordering: { ...content.ordering, scriptOrder: [], openingPresetOrder: [],
+          worldbookOrder: typeof body === 'string' ? [indexedEntryId] : [], regexOrder: [] },
+      }) : options.presetOnly
         ? encodeRegistryCanonicalJson(releaseDocumentWireSchemaV2, content)
         : encodeRegistryCanonicalJson(releaseDocumentWireSchemaV1, content);
       return Object.freeze({
@@ -667,6 +684,7 @@ async function createSignedFixture(
         pathname: `packages/${fixturePackageRecordId(packageIndex)}`
           + `/releases/${releaseVersion}/release-document.json`,
         input: content,
+        worldbook: body !== undefined,
         encoded,
         sha256: await sha256(encoded.bytes),
       });
@@ -713,9 +731,9 @@ async function createSignedFixture(
             counts: {
               dependencies: Object.keys(releaseDocument.input.dependencies).length,
               conflicts: Object.keys(releaseDocument.input.conflicts).length,
-              worldbookEntries: packageIndex === 0 && options.missingEntryKind === 'worldbook' ? 1 : 0,
+              worldbookEntries: releaseDocument.worldbook || (packageIndex === 0 && options.missingEntryKind === 'worldbook') ? 1 : 0,
               characterEntries: 0,
-              regexEntries: options.presetOnly ? 0 : packageIndex === 0 && options.missingEntryKind === 'regex' ? 2 : 1,
+              regexEntries: options.presetOnly || releaseDocument.worldbook ? 0 : packageIndex === 0 && options.missingEntryKind === 'regex' ? 2 : 1,
               openingPresets: options.presetOnly ? 1 : 0,
               styles: options.presetOnly ? 0 : 1,
               assets: 0,
@@ -764,12 +782,25 @@ async function createSignedFixture(
           contentHash: `sha256:${'e'.repeat(64)}`,
         },
       }],
-        }] : []
+        } satisfies CardManifestDataV1] : []
       : [cardManifest],
     packages,
   };
-  // Scripts require the v5 vocabulary. Other fixtures exercise the shipped v3 reader.
-  const indexIdentity = await identifyRegistryIndex(cardManifest?.contentVersion === 2
+  if (options.priorCore) {
+    const cards: CardManifestDataV1[] = index.cardManifests;
+    const current = cards[0]!;
+    cards.unshift({
+      ...current, coreVersion: '5.1.0',
+      source: { ...current.source, catalogVersion: 'v51', formalName: 'Previous core' },
+    });
+  }
+  // Scripts and text patches need the tagged vocabulary. The other fixtures exercise the shipped v3 reader.
+  const current = primaryReleaseDocument.worldbook ? decodeRegistryIndexWire(index) : null;
+  const indexIdentity = await identifyRegistryIndex(current ? encodeRegistryIndexWire({
+    ...current, packages: current.packages.map(pkg => pkg.availability === 'withdrawn' ? pkg : ({
+      ...pkg, releases: pkg.releases.map(release => ({ ...release, contentVersion: 5 })),
+    })),
+  }) : cardManifest?.contentVersion === 2
     ? {
         schemaVersion: 5,
         packages: [],
@@ -1534,6 +1565,103 @@ describe('Workshop preview Worker runtime', () => {
         hardPinned: false,
       })]),
     );
+  });
+
+  it('rebuilds an installed core edit from the two published originals, ignoring a local change', async () => {
+    const target = { packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.core_lore' };
+    const fixture = await createSignedFixture(1, '', true, null, {
+      priorCore: true, releases: [{
+        packageIndex: 0, version, dependencies: { 'daoyuan.core': '>=5.1.0' },
+        worldbook: { target, textPatch: {
+          baseVersion: '5.1.0', baseHash: 'sha256:de63cb9b8e08f9808610b39b8d5632737d816110532b75aafeeafc1e900d7834',
+          diff: '@@ -1 +1 @@\n-Ascension\n+Awakening\n',
+        } },
+      }],
+    });
+    const original = (content: string) => ({
+      displayName: 'Core Lore', worldbook: { ...createDymodTestWorldbook(), content, id: 7, comment: 'Core Lore' }, images: [],
+    });
+    const harness = createHarness({ fixture, resolverKernel, readCoreOriginals: async ({ coreVersion }) =>
+      new Map([[target.entryId, original(coreVersion === '5.1.0'
+        ? 'Ascension\nSurvive three trials.\nGain five years of life.\n' : 'New preface\nAscension\n')]]) });
+    await harness.bootstrap();
+    const snapshotId = 'snapshot_rebased_core';
+    await harness.send({
+      kind: 'import-tavern-snapshot', snapshotId,
+      snapshotBytes: encodeWorkshopTavernSnapshotBytes({
+        ...currentTavernSnapshot(), snapshotId, cardName: 'PRIVATE_CARD_ALPHA',
+        worldbookEntries: [{ sourceId: 'lore_test', source: 'primary', managed: null, entry: loreEntry('Core Lore', 'Local edit') }],
+        installation: {
+          installationId: '01890d57-02d8-4cc1-98a1-123456789777', revision: 2,
+          registry: { trustDomain: 'preview', generation: '1', indexSha256: fixture.descriptor.indexSha256 },
+          planHash: '6'.repeat(64),
+          packages: [{ packageId, version, displayName: 'Lore', installationOwnership: 'manual',
+            artifactSha256, releaseDocumentSha256: await sha256(fixture.releaseDocumentBytes), entries: [] }],
+          replacements: [{ target, kind: 'worldbook', ownerVersion: '5.2.0', declarations: [{ packageId, version, entryId }] }],
+        },
+      }),
+    });
+    const fetch = releaseDocumentFetchPlan(await harness.send({ kind: 'prepare-actual-release-documents' }));
+    const preview = finalState(await harness.send({
+      kind: 'complete-actual-release-documents', requestId: fetch.requestId, documents: fixtureDocumentsForPlan(fixture, fetch),
+    }));
+    expect(preview.projection.graph.replacements).toMatchObject([{
+      status: 'merged', change: 'preserved', rebasedFrom: ['5.1.0'], observation: 'differs', canRestore: true,
+    }]);
+    await harness.send({ kind: 'restore-replacement-targets', targets: [target] });
+    const [result] = await harness.createTavernApplyPlan(snapshotId);
+    expect(result).toMatchObject({ type: 'apply-plan', plan: { target: { replacements: [{
+      write: 'restore', contentSha256: await workshopReplacementContentSha256({
+        target, kind: 'worldbook', content: original('New preface\nAwakening\n'),
+      }),
+    }] } } });
+    harness.runtime.dispose();
+  });
+
+  it('hydrates a changed text baseline without adding the historical owner to the installation', async () => {
+    const card = await customRegexCardFixture();
+    const target = { packageId, entryId };
+    const baseVersion = '1.0.0';
+    const fixture = await createSignedFixture(2, '', false, card.manifest, {
+      releases: [
+        { packageIndex: 0, version, worldbook: 'Preface\nAscension\nNew trials.\n' },
+        { packageIndex: 0, version: baseVersion, artifactSha256: '4'.repeat(64),
+          worldbook: 'Ascension\nSurvive three trials.\nGain five years of life.\n' },
+        { packageIndex: 1, version, dependencies: { [packageId]: '>=1.0.0' },
+          worldbook: { target, textPatch: {
+            baseVersion, baseHash: 'sha256:de63cb9b8e08f9808610b39b8d5632737d816110532b75aafeeafc1e900d7834',
+            diff: '@@ -1 +1 @@\n-Ascension\n+Awakening\n',
+          } } },
+      ],
+    });
+    const harness = createHarness({ fixture, resolverKernel });
+    await harness.bootstrap();
+    const snapshotId = 'snapshot_text_history';
+    await harness.send({
+      kind: 'import-tavern-snapshot', snapshotId, snapshotBytes: customRegexSnapshotBytes(card, snapshotId),
+    });
+    const selected = releaseDocumentFetchPlan(await harness.send({
+      kind: 'set-package-intent', packageId: fixturePackageId(1), intent: { operation: 'add-unlocked' },
+    }));
+    const finish = (batch: ReleaseDocumentFetchPlan) => harness.send({
+      kind: 'complete-release-documents', requestId: batch.requestId, documents: fixtureDocumentsForPlan(fixture, batch),
+    });
+    const history = releaseDocumentFetchPlan(await finish(selected));
+    expect(history.resources.map(item => item.url)).toEqual([fixture.releaseDocumentResources[1]!.url]);
+    const preview = finalState(await finish(history));
+    expect(preview.projection.graph.replacements).toMatchObject([{ status: 'merged', ownerVersion: version, rebasedFrom: [baseVersion] }]);
+    const [result] = await harness.createTavernApplyPlan(snapshotId);
+    if (result?.type !== 'apply-plan') throw new TypeError('Expected a plan');
+    expect(result.plan.target.packages.map(pkg => pkg.release.version)).toEqual([version, version]);
+    expect(result.plan.target.replacements[0]?.contentSha256).toBe(await workshopReplacementContentSha256({
+      target, kind: 'worldbook', content: {
+        displayName: 'Snow', images: [], worldbook: { ...createDymodTestWorldbook(), content: 'Preface\nAwakening\nNew trials.\n' },
+      },
+    }));
+    expect(result.historicalDocuments).toEqual([{ packageId, version: baseVersion, bytes: fixture.releaseDocumentResources[1]!.bytes }]);
+    expect(finalState(await harness.send({ kind: 'repair' })).projection.graph.replacements)
+      .toMatchObject([{ status: 'merged', rebasedFrom: [baseVersion] }]);
+    harness.runtime.dispose();
   });
 
   it('atomically commits a real WASM selection after document hydration', async () => {

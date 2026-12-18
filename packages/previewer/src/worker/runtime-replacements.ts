@@ -32,6 +32,7 @@ import {
   type LocalPreviewCoreReplacementSource,
   type LocalPreviewReplacementAnalysis,
   type LocalPreviewReplacementPreview,
+  type LocalPreviewReplacementTarget,
   type LocalPreviewReplacementRelease,
 } from '@daoyuan/previewer/domain/replacements';
 
@@ -52,6 +53,12 @@ export const EMPTY_WORKSHOP_PREVIEW_REPLACEMENT_SESSION: WorkshopPreviewReplacem
 });
 
 type CapturedInstallation = NonNullable<NonNullable<LocalSnapshotV1['tavern']>['installation']>;
+
+export function historicalPackageReleases(item: LocalPreviewReplacementTarget) {
+  const { packageId } = item.target;
+  return item.status === 'merged' && packageId !== DAOYUAN_CORE_ID && item.rebasedFrom
+    ? item.rebasedFrom.map(version => ({ packageId, version })) : [];
+}
 
 /** The replacement records of a captured Installation Ledger. */
 export type WorkshopPreviewLedgerReplacement = CapturedInstallation['replacements'][number];
@@ -97,6 +104,7 @@ export function workshopPreviewInstalledReplacements(input: Readonly<{
   snapshot: LocalSnapshotV1 | null;
   core: LocalPreviewCoreReplacementSource | null;
   closure: HydratedReleaseDocumentClosureV1 | null;
+  bodyHashes?: Map<string, string> | undefined;
 }>): LocalPreviewReplacementAnalysis | null {
   const installation = input.snapshot?.tavern?.installation;
   if (installation === null || installation === undefined || installation.replacements.length === 0) {
@@ -121,7 +129,7 @@ export function workshopPreviewInstalledReplacements(input: Readonly<{
       ? input.core?.definitions.get(target.entryId)?.kind
       : owners.get(target.packageId)?.document.entries[target.entryId]?.type;
     if (ownerKind !== kind) return null;
-    targets.push(mergeLocalPreviewTarget({ target, kind, ownerVersion, declarations: bound.patches }, input.core, owners));
+    targets.push(mergeLocalPreviewTarget({ target, kind, ownerVersion, declarations: bound.patches }, input.core, owners, input.closure, input.bodyHashes));
   }
   return deepFreezeLocalPreviewValue({ targets, issues: [] });
 }
@@ -275,25 +283,19 @@ export async function refreshWorkshopPreviewReplacementView(input: ReplacementIn
     const view = previous.replacementView;
     return previous.replacements.restores === restores ? view : { ...view, restores: effectiveRestores(view.observed) };
   }
-  const releases = proposal && workshopPreviewReplacementReleases(evidenceClosure, proposal.packages);
-  const proposed = releases && (input.proposed ?? analyzeLocalPreviewReplacements({ core, releases }));
+  const installedPackages = binding?.status === 'unsupported-card' ? snapshot?.tavern?.installation?.packages : undefined;
+  const retained = installedPackages?.filter(pkg => input.packageIntents.get(pkg.packageId)?.operation !== 'remove');
+  const removing = retained && retained.length !== installedPackages?.length;
+  const selections = removing ? retained : proposal?.packages;
+  const releases = selections ? workshopPreviewReplacementReleases(evidenceClosure, selections) : null;
+  const proposed = releases && (input.proposed ?? analyzeLocalPreviewReplacements({ core, releases, installed, closure: evidenceClosure }));
   const comparisons = compareLocalPreviewReplacements(installed, proposed);
   const observed = workshopPreviewReplacementObservations({
     snapshot, core, installed, comparisons, packageContent: input.packageContent,
   });
   const source = workshopPreviewLedgerReplacements(snapshot);
-  let plan = emptyPlan;
-  if (binding?.status === 'exact') {
-    plan = await planWorkshopPreviewReplacements({ core, source, releases, analysis: proposed });
-  } else if (binding?.status === 'unsupported-card') {
-    const packages = snapshot?.tavern?.installation?.packages ?? [];
-    const retained = packages.filter(pkg => input.packageIntents.get(pkg.packageId)?.operation !== 'remove');
-    if (retained.length !== packages.length) {
-      const remaining = workshopPreviewReplacementReleases(evidenceClosure, retained);
-      plan = await planWorkshopPreviewReplacements({
-        core, source, releases: remaining, analysis: remaining && analyzeLocalPreviewReplacements({ core, releases: remaining }),
-      });
-    }
-  }
+  const plan = binding?.status === 'exact' || removing
+    ? await planWorkshopPreviewReplacements({ core, source, releases, analysis: proposed })
+    : emptyPlan;
   return { proposed, comparisons, observed, restores: effectiveRestores(observed), plan };
 }

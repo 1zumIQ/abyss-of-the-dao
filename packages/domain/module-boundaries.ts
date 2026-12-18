@@ -103,7 +103,7 @@ export default {
       'schema.text',
     ],
     'domain.entry-content': ['content.images', 'domain.entry-patch', 'domain.mod-content', 'schema.json-pointer', 'schema.text'],
-    // JSON Patch and exact-baseline text patches share one evaluation and merge.
+    // JSON Patch and signed text edits share one evaluation and merge.
     'domain.entry-patch': ['content.workshop-identity', 'crypto.sha256', 'domain.mod-content', 'schema.canonical-json', 'schema.json-pointer', 'schema.text'],
     'domain.entry-content.facts': [
       'content.wiki-dataset',
@@ -197,6 +197,7 @@ export default {
     ],
     'domain.opening': ['domain.dymod', 'schema.text', 'schema.versioned-envelope', 'domain.mod-content'],
     'domain.tavern': [
+      'domain.registry-limits',
       'crypto.sha256',
       'embed.protocol',
       'content.images',

@@ -31,7 +31,8 @@ import {
 
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import type { InstalledContentObservation } from './installed-content';
-import { previewReleaseEntries } from './release-document-closure';
+import { workshopTavernReleaseCoordinateKeyV1 as releaseKey } from '@daoyuan/domain/tavern';
+import { hydratedReleaseLookup, previewReleaseEntries, type HydratedReleaseDocumentClosureV1 } from './release-document-closure';
 import { deepFreezeLocalPreviewValue } from './deep-freeze';
 
 /** One exact, verified release of the configuration a replacement analysis reads. */
@@ -50,6 +51,7 @@ export type LocalPreviewCoreReplacementSource = Readonly<{
   version: string;
   definitions: ReadonlyMap<string, Pick<CardBuiltinEntry, 'kind'>>;
   original(entryId: string): WorkshopEntryPatchJson | null;
+  history?: ReadonlyMap<string, ReadonlyMap<string, WorkshopEntryPatchJson>>;
 }>;
 
 type FailedMerge = Extract<WorkshopEntryMergeResult, { status: 'invalid-patch' | 'conflict' }>;
@@ -61,6 +63,8 @@ export type LocalPreviewReplacementTarget = Pick<ReplacementTargetGroup, 'target
   | Readonly<{
       status: 'merged';
       expected: WorkshopEntryPatchJson;
+      /** Only versions whose signed changes required a three-way merge. */
+      rebasedFrom?: readonly string[];
       changes: readonly WorkshopEntryMergedChange[];
       defaultEnabled?: boolean;
     }>
@@ -91,10 +95,25 @@ export const EMPTY_LOCAL_PREVIEW_REPLACEMENT_ANALYSIS_V1: LocalPreviewReplacemen
 export { workshopEntryPatchTargetKey as localPreviewReplacementTargetKey };
 export { workshopEntryPatchFailureLocation, type WorkshopEntryMergedChange } from '@daoyuan/domain/entry-patch';
 
+type ReplacementIdentity = Pick<LocalPreviewReplacementTarget, 'ownerVersion' | 'declarations'>;
+
+/** Within a pinned Index the exact owner and ordered signed declarations fix the result. */
+export function sameLocalPreviewReplacement(left: ReplacementIdentity, right: ReplacementIdentity): boolean {
+  if (left === right) return true;
+  return left.ownerVersion === right.ownerVersion
+    && left.declarations.length === right.declarations.length
+    && left.declarations.every((declaration, index) => {
+      const other = right.declarations[index]!;
+      return declaration.packageId === other.packageId
+        && declaration.version === other.version
+        && declaration.entryId === other.entryId;
+    });
+}
+
 type ReleaseEntry = ReleaseDocument['entries'][string];
 
-function addedContent(entry: ReleaseEntry | undefined): WorkshopEntryPatchJson | null {
-  if (entry === undefined || isWorkshopReplacementEntry(entry)) return null;
+function addedContent(entry: ReleaseEntry | undefined, kind?: ReleaseEntry['type']): WorkshopEntryPatchJson | null {
+  if (entry === undefined || isWorkshopReplacementEntry(entry) || (kind && entry.type !== kind)) return null;
   return entry.content as WorkshopEntryPatchJson;
 }
 
@@ -110,6 +129,9 @@ export function analyzeLocalPreviewReplacements(input: Readonly<{
   resolvedOrder?: readonly string[];
   core: LocalPreviewCoreReplacementSource | null;
   releases: readonly LocalPreviewReplacementRelease[];
+  installed?: LocalPreviewReplacementAnalysis | null;
+  closure?: HydratedReleaseDocumentClosureV1 | null;
+  bodyHashes?: Map<string, string> | undefined;
 }>): LocalPreviewReplacementAnalysis {
   const pool = input.releases.find(release => release.packageId === WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId);
   if (!pool && !input.releases.some(({ document }) => previewReleaseEntries(document).replacements.length)) {
@@ -151,7 +173,12 @@ export function analyzeLocalPreviewReplacements(input: Readonly<{
   ];
   const analysis = analyzeReplacementTargets(nodes);
 
-  const targets = analysis.groups.map(group => mergeLocalPreviewTarget(group, input.core, owners));
+  const installed = new Map(input.installed?.targets.map(item => [workshopEntryPatchTargetKey(item.target), item]));
+  const targets = analysis.groups.map(group => {
+    const prior = installed.get(workshopEntryPatchTargetKey(group.target));
+    if (prior?.status === 'merged' && sameLocalPreviewReplacement(prior, group)) return prior;
+    return mergeLocalPreviewTarget(group, input.core, owners, input.closure, input.bodyHashes);
+  });
 
   const issues: LocalPreviewReplacementIssue[] = analysis.issues.map((issue) => ({ kind: 'target', ...issue }));
   if (pool) {
@@ -167,19 +194,32 @@ export function mergeLocalPreviewTarget(
   group: ReplacementTargetGroup,
   core: LocalPreviewCoreReplacementSource | null,
   owners: ReadonlyMap<string, LocalPreviewReplacementRelease>,
+  closure?: HydratedReleaseDocumentClosureV1 | null,
+  bodyHashes = new Map<string, string>(),
 ): LocalPreviewReplacementTarget {
   const { kind } = group;
   const original = localPreviewReplacementOriginal({ core, owners, target: group.target });
   const base = { target: group.target, kind, ownerVersion: group.ownerVersion };
   const declarations = () => group.declarations.map(({ packageId, version, entryId }) => ({ packageId, version, entryId }));
   if (original === null) return { ...base, declarations: declarations(), status: 'original-unavailable', expected: null };
-  const result = mergePublishedReplacements(kind, original, group.declarations);
+  const { packageId, entryId } = group.target;
+  const rebasedFrom = new Set<string>();
+  const result = mergePublishedReplacements(kind, original, group.declarations, {
+    bodyHashes,
+    historicalOriginal(version) {
+      rebasedFrom.add(version);
+      if (packageId === DAOYUAN_CORE_ID) return core?.history?.get(version)?.get(entryId);
+      const release = hydratedReleaseLookup(closure ?? null).get(releaseKey(packageId, version));
+      return addedContent(release?.document.entries[entryId], kind) ?? undefined;
+    },
+  });
   switch (result.status) {
     case 'merged': {
       const before = replacementDefaultEnabled(kind, original);
       const after = replacementDefaultEnabled(kind, result.content);
       return {
         ...base, status: 'merged', declarations: result.contributors, expected: result.content, changes: result.changes,
+        ...(rebasedFrom.size && { rebasedFrom: [...rebasedFrom] }),
         ...(before === after ? {} : { defaultEnabled: after }),
       };
     }

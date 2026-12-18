@@ -1,3 +1,5 @@
+import { DAOYUAN_CORE_ID, workshopTextBaseVersion } from '@daoyuan/domain/entry-patch';
+import { assertRegistryPreviewClosureBudgetUsageV1 } from '@daoyuan/domain/registry/snapshot';
 import { workshopTavernReleaseCoordinateKeyV1 } from '@daoyuan/domain/tavern';
 import { pinnedRegistryLookupV1 } from '@daoyuan/previewer/domain/pinned-registry';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
@@ -9,9 +11,12 @@ import {
   composeHydratedReleaseDocumentEvidenceV1,
   hydrateExactReleaseDocumentClosureV1,
   hydratedReleaseLookup,
+  previewReleaseEntries,
   type HydratedReleaseDocumentClosureV1,
 } from '@daoyuan/previewer/domain/release-document-closure';
 
+import { localPreviewReplacementOriginal } from '@daoyuan/previewer/domain/replacements';
+import type { WorkshopPreviewReplacementSession } from './runtime-replacements';
 import type { WorkshopPreviewWorkerRequest } from './protocol';
 import { workshopPreviewEvidenceSelections } from './runtime-actual-state';
 import { CardAnalysisError, PackageSelectionError } from './runtime-errors';
@@ -34,6 +39,12 @@ type PendingReleaseDocumentHydrationBase = Readonly<{
   resources: readonly PendingReleaseDocumentResource[];
   // Releases already verified under this Index; only the rest are hydrated.
   reused: HydratedReleaseDocumentClosureV1 | null;
+  // A second batch can prove historical originals, never more providers.
+  history?: {
+    selected: HydratedReleaseDocumentClosureV1;
+    core: WorkshopPreviewReplacementSession['core'];
+    bodyHashes: Map<string, string>;
+  };
 }>;
 
 /**
@@ -91,6 +102,56 @@ function verifiedReleaseKeys(
 }
 
 /**
+ * Only selected declarations whose owner body changed need another release.
+ * The actual lane can contain physical debris alongside the Ledger version.
+ */
+export function workshopPreviewTextBaseRequests(
+  closure: HydratedReleaseDocumentClosureV1,
+  core: WorkshopPreviewReplacementSession['core'],
+  registry: WorkshopPreviewRegistryState,
+  installed?: ReadonlyMap<string, string>,
+) {
+  const owners = new Map(closure.releases
+    .filter(item => !installed || installed.get(item.packageId) === item.version)
+    .map(item => [item.packageId, item]));
+  const bodyHashes = new Map<string, string>();
+  const cards = new Map<string, Set<string>>();
+  const releases = new Map<string, ReleaseSelection>();
+  const lookup = pinnedRegistryLookupV1(registry.index.current);
+  let bytes = closure.usage.releaseDocumentBytes;
+  for (const { document } of owners.values()) {
+    for (const { target, textPatch } of previewReleaseEntries(document).replacements) {
+      if (!textPatch) continue;
+      const { packageId, entryId } = target;
+      const builtin = packageId === DAOYUAN_CORE_ID;
+      const version = workshopTextBaseVersion(
+        localPreviewReplacementOriginal({ core, owners, target }),
+        builtin ? core?.version : owners.get(packageId)?.version, textPatch, bodyHashes,
+      );
+      if (!version) continue;
+      if (builtin) {
+        if (core?.history.get(version)?.has(entryId)) continue;
+        const ids = cards.get(version) ?? new Set<string>();
+        ids.add(entryId);
+        cards.set(version, ids);
+      } else {
+        const key = workshopTavernReleaseCoordinateKeyV1(packageId, version);
+        if (releases.has(key) || hydratedReleaseLookup(closure).has(key)) continue;
+        const pkg = lookup.registryPackage(packageId);
+        const release = pkg && lookup.release(pkg, version);
+        if (!release || !('releaseDocument' in release)) continue;
+        releases.set(key, { packageId, version });
+        bytes += release.releaseDocument.byteLength;
+      }
+    }
+  }
+  if (releases.size) assertRegistryPreviewClosureBudgetUsageV1({
+    ...closure.usage, releases: closure.usage.releases + releases.size, releaseDocumentBytes: bytes,
+  });
+  return { cards, releases: [...releases.values()], bodyHashes };
+}
+
+/**
  * Session-owned public document evidence, independent of card/proposal state.
  * Retain only the latest committed closure, bounded by the closure profile;
  * importing another snapshot may reuse its documents, never its selections.
@@ -102,12 +163,23 @@ export class WorkshopPreviewReleaseDocuments<Proposal> {
     if (closure !== null) this.#verified = closure;
   }
 
-  /** On a new baseline only the releases still on the card can be reused. */
+  /** On reimport, keep evidence for the installed releases and their signed bases. */
   retainInstalled(installed: readonly ReleaseSelection[]): void {
     if (!this.#verified) return;
     const available = hydratedReleaseLookup(this.#verified);
-    const selections = installed.filter(({ packageId, version }) =>
-      available.has(workshopTavernReleaseCoordinateKeyV1(packageId, version)));
+    const keep = new Set<string>();
+    for (const { packageId, version } of installed) {
+      const key = workshopTavernReleaseCoordinateKeyV1(packageId, version);
+      const release = available.get(key);
+      if (!release) continue;
+      keep.add(key);
+      for (const { target, textPatch } of previewReleaseEntries(release.document).replacements) {
+        if (!textPatch || target.packageId === DAOYUAN_CORE_ID) continue;
+        const base = workshopTavernReleaseCoordinateKeyV1(target.packageId, textPatch.baseVersion);
+        if (available.has(base)) keep.add(base);
+      }
+    }
+    const selections = [...keep].map(key => available.get(key)!);
     if (selections.length === 0) this.clear();
     else if (selections.length < available.size) {
       this.#verified = composeHydratedReleaseDocumentEvidenceV1({ sources: [this.#verified], selections });
@@ -234,7 +306,7 @@ export async function hydratePendingReleaseDocuments<Proposal>(
     return composeHydratedReleaseDocumentEvidenceV1({ sources: [pending.reused], selections: pending.selections });
   }
   const closure = await hydrateExactReleaseDocumentClosureV1({
-    index: pending.registry.index, selections, documents, lane: pending.lane,
+    index: pending.registry.index, selections, documents, lane: pending.history ? 'actual' : pending.lane,
   });
   return pending.reused === null
     ? closure

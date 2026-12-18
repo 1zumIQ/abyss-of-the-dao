@@ -6,14 +6,11 @@ import { v4 as uuidv4 } from 'uuid';
 import {
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
-  type WorkshopTavernApplyPlan,
-  type WorkshopTavernArtifactTransferV1,
   type WorkshopTavernFailureDiagnostic,
   type WorkshopTavernFailureEvidenceV3,
   type WorkshopTavernFrameMessage,
   type WorkshopTavernHostMessage,
   type WorkshopTavernInstallationInspectionV1,
-  type WorkshopTavernRegistrySnapshotTransferV1,
   type WorkshopTavernSnapshotKnownNoticeV1,
   type WorkshopTavernSnapshot,
 } from '@daoyuan/domain/tavern';
@@ -21,6 +18,7 @@ import {
   WorkshopDymodVerificationError,
   WorkshopDymodCryptoError,
   type WorkshopDymodVerifiedRegistryAuthority,
+  type WorkshopDymodTransportVerifier,
   type WorkshopDymodVerifiedTransport,
 } from '@daoyuan/rules/transport/verifier';
 import { liveRunner, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
@@ -184,11 +182,7 @@ type HostMessageBody =
     : never;
 
 export type WorkshopTavernArtifactVerifier = Readonly<{
-  verify(input: Readonly<{
-    plan: WorkshopTavernApplyPlan;
-    registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1;
-    artifacts: readonly WorkshopTavernArtifactTransferV1[];
-  }>): Effect.Effect<WorkshopDymodVerifiedTransport, unknown>;
+  verify(input: Parameters<WorkshopDymodTransportVerifier['verifyDecoded']>[0]): Effect.Effect<WorkshopDymodVerifiedTransport, unknown>;
 }>;
 
 /** Effect Kit's `TimerPort`, named through the host-operations kernel that this area depends on. */
@@ -1112,18 +1106,14 @@ export class WorkshopTavernController {
       if (!capture) {
         return yield* Effect.fail(new WorkshopTavernHostError('snapshot-unavailable', 'Snapshot is unavailable'));
       }
-      const { plan, registrySnapshot, artifacts } = message;
+      const { plan } = message;
       failureDiagnostic = { stage: 'plan-validation', field: 'plan' };
       assertPlanClosure(capture, plan);
       failureDiagnostic = {
         stage: 'artifact-verification',
         field: 'artifacts',
       };
-      const verification = yield* this.#artifactVerifier.verify({
-        plan,
-        registrySnapshot,
-        artifacts,
-      });
+      const verification = yield* this.#artifactVerifier.verify(message);
       failureDiagnostic = {
         stage: 'target-materialization',
         field: 'plan',
@@ -1138,7 +1128,7 @@ export class WorkshopTavernController {
         plan,
         evidence,
         coreCardSource: this.#coreCardSource,
-        cardManifest: verification.cardManifest,
+        verification,
         rewritesWorldbookEntries: this.#adapter.rewritesWorldbookEntries === true,
       });
       failureDiagnostic = { stage: 'target-materialization', field: 'plan' };
