@@ -192,7 +192,7 @@ export function AuthoringIssuesDrawer({
   } = useAuthoringValidation();
   const stale = isAuthoringValidationStale(validation, revision);
   const triggerLabel = issues.length > 0
-    ? translateCopy("authoringissuesdrawer.issues", { value1: String(issues.length) })
+    ? (issues.length === 1 ? translateCopy("authoringissuesdrawer.issuesOne") : translateCopy("authoringissuesdrawer.issues", { value1: String(issues.length) }))
     : validationUnavailable
       ? translateCopy("compactissuesindicator.checksUnavailable")
       : translateCopy("compactissuesindicator.noIssues");
