@@ -29,7 +29,7 @@ import {
   isExactWorkshopOrder,
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
 } from '@daoyuan/domain/entry-content';
-import type { WorkshopEntryPatch } from '@daoyuan/domain/entry-patch';
+import { workshopReplacementDocument, type WorkshopEntryPatch } from '@daoyuan/domain/entry-patch';
 import {
   isWorkshopEntityEntry,
   isWorkshopEntityEntryKind,
@@ -334,13 +334,12 @@ function compileCss(
  * Markdown the package compiles, so it cannot name a package resource.
  */
 function compileEntryPatch(
-  entry: Readonly<{ type: SubmissionContentData['entries'][string]['type']; patch: WorkshopEntryPatch }>,
+  patch: WorkshopEntryPatch,
   assetsById: ReadonlyMap<string, ResolvedAsset>,
   referencedAssetIds: Set<string>,
 ): WorkshopEntryPatch {
-  if (!isWorkshopEntityEntryKind(entry.type)) return entry.patch;
   const publishedPath = (path: string) => path.replace(/^\/images\/(\d+)\/assetId$/u, '/images/$1/url');
-  return mapWorkshopEntryPatchImages(entry.patch, (image) => {
+  return mapWorkshopEntryPatchImages(patch, (image) => {
     const { assetId, ...published } = image;
     if (typeof assetId !== 'string') return image;
     const asset = assetsById.get(assetId);
@@ -461,10 +460,11 @@ function compileContent(rawInput: CompileDymodContentInput, manifestVersion: Dym
   for (const [entryId, entry] of sortedEntries(content.entries)) {
     const path = workshopEntryArchivePath(entry.type, entryId);
     if (isWorkshopReplacementEntry(entry)) {
-      // A replacement signs its target and ordered patch as its entry document.
-      const patch = compileEntryPatch(entry, assetsById, referencedAssetIds);
-      appendFile(path, canonicalJsonBytes({ target: entry.target, patch }));
-      entries[entryId] = Object.freeze({ ...entry, patch });
+      const published = entry.patch && isWorkshopEntityEntryKind(entry.type)
+        ? { ...entry, patch: compileEntryPatch(entry.patch, assetsById, referencedAssetIds) }
+        : entry;
+      appendFile(path, canonicalJsonBytes(workshopReplacementDocument(published)));
+      entries[entryId] = Object.freeze(published);
       entryIndexes[entryId] = { type: entry.type, operation: 'replace', path };
       continue;
     }

@@ -44,13 +44,17 @@ export function replacementFailure(
   reason: Extract<FailureReason, `replacement-${string}`> | 'host-capability-unavailable',
   message: string,
   target: WorkshopTavernReplacementTargetV1,
-  detail: Readonly<{ pointer?: string; contributors?: readonly WorkshopEntryPatchDeclarationRef[] }> = {},
+  detail: Pick<ReplacementEvidence, 'pointer' | 'line' | 'mismatchedBase'> & {
+    contributors?: readonly WorkshopEntryPatchDeclarationRef[];
+  } = {},
 ): never {
   const contributors = detail.contributors ?? [];
   const evidence: ReplacementEvidence = {
     kind: 'replacement',
     target: { packageId: target.packageId, entryId: target.entryId },
     ...(detail.pointer === undefined ? {} : { pointer: detail.pointer }),
+    ...(detail.line && { line: detail.line }),
+    ...(detail.mismatchedBase && { mismatchedBase: detail.mismatchedBase }),
     contributors: contributors.slice(0, CONTRIBUTOR_EVIDENCE_LIMIT).map(({ packageId, version, entryId }) => (
       { packageId, version, entryId }
     )),

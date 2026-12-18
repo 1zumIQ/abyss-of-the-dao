@@ -26,7 +26,9 @@ import {
 import { WORKSHOP_PACKAGE_TYPES, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import {
   byWorkshopEntryContentVersion,
-  WORKSHOP_ENTRY_CONTENT_VERSIONS,
+  WORKSHOP_ENTRY_OPERATION_VERSIONS,
+  workshopReplacementEntrySchema,
+  workshopEntryKindsAt,
   workshopEntryContentVersionHasOperations,
   workshopEntryKindSchemaAt,
   type WorkshopEntryContentVersion,
@@ -34,7 +36,6 @@ import {
 } from '@daoyuan/domain/entry-content';
 import {
   WORKSHOP_ENTRY_PATCH_LIMITS,
-  workshopEntryPatchSchema,
   workshopEntryPatchTargetSchema,
 } from '@daoyuan/domain/entry-patch';
 import {
@@ -585,7 +586,7 @@ function reviewEntrySectionTransportShape<Kind extends string>(
     kind: z.literal('entry'),
     entryId: entryIdSchema,
     type: kindSchema,
-    /** A replacement's preview is its `{ target, patch }`. */
+    /** A replacement previews its target and edits. */
     operation: operationSchema,
     preview: boundedReviewSourcePreviewSchemaV1,
     sourceByteLength: z.number().int().positive().safe(),
@@ -795,20 +796,14 @@ const reviewReplacementEffectTransportSchemaV1 = z.discriminatedUnion('status', 
   }),
 ]);
 
-const WORKSHOP_ENTRY_OPERATION_VERSIONS = WORKSHOP_ENTRY_CONTENT_VERSIONS.filter(
-  workshopEntryContentVersionHasOperations,
-);
-
 function reviewReplacementEntryRawTransportSchemaAt(version: WorkshopEntryOperationVersion) {
-  return z.object({
-    entryId: entryIdSchema,
-    contentVersion: z.literal(version),
-    type: workshopEntryKindSchemaAt(version),
-    operation: z.literal('replace'),
-    target: workshopEntryPatchTargetSchema,
-    patch: workshopEntryPatchSchema,
-    effect: reviewReplacementEffectTransportSchemaV1,
-  });
+  const members = workshopEntryKindsAt(version).map(kind =>
+    workshopReplacementEntrySchema(version, kind, 'released').safeExtend({
+      entryId: entryIdSchema,
+      contentVersion: z.literal(version),
+      effect: reviewReplacementEffectTransportSchemaV1,
+    }));
+  return z.discriminatedUnion('type', members as [typeof members[number], ...typeof members]);
 }
 
 /**

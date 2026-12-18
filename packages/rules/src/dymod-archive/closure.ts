@@ -310,7 +310,7 @@ function assertDependencyClosure(
         return { entryId, kind: entry.type, operation: 'add' as const, defaultEnabled: entry.defaultEnabled };
       }
       const document = entryDocuments[entryId];
-      if (document === undefined || !('patch' in document)) {
+      if (document === undefined || !('target' in document)) {
         throw new DymodArchiveError(
           'DEPENDENCY_CLOSURE_INVALID',
           `Replacement ${entryId} is missing its validated document`,

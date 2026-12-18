@@ -668,17 +668,26 @@ const replacementTargets = [
   { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.pool' },
 ] as const;
 const replacementKinds = ['worldbook', 'regex'] as const;
+const signedTextPatch = {
+  baseVersion: '5.6.0',
+  baseHash: 'sha256:de63cb9b8e08f9808610b39b8d5632737d816110532b75aafeeafc1e900d7834',
+  diff: '@@ -1 +1 @@\n-Ascension\n+Awakening\n',
+};
 const replacementPatches = [
   [{ op: 'replace' as const, path: '/worldbook/content', value: 'Patched snow.' }],
   [{ op: 'replace' as const, path: '/replaceString', value: 'patched' }],
 ];
 
 /**
- * A Manifest v4 and ReleaseDocument v4 at entry-content 4 with two
+ * A Manifest v4 and ReleaseDocument v4 with two
  * replacements of core entries, with or without one Worldbook addition, and
  * the plan V3 that installs it.
  */
 async function createReplacementFixture(withAddition: boolean): Promise<VerifierFixture> {
+  const contentVersion = withAddition ? 5 : 4;
+  const edits = (index: number) => withAddition && index === 0
+    ? { textPatch: signedTextPatch }
+    : { patch: replacementPatches[index] };
   const source = createDymodTestBuild();
   const additionSource = source.input.manifestPayloadSource.entries[dymodTestEntryId]!;
   const additionFile = source.input.files.find(({ path }) => path === additionSource.path)!;
@@ -689,7 +698,7 @@ async function createReplacementFixture(withAddition: boolean): Promise<Verifier
   const built = await buildDymodArchive({
     manifestPayloadSource: {
       ...source.input.manifestPayloadSource,
-      contentVersion: 4,
+      contentVersion,
       entries: {
         ...(withAddition ? { [dymodTestEntryId]: { ...additionSource, operation: 'add' } } : {}),
         ...Object.fromEntries(replacementEntryIds.map((entryId, index) => [entryId, {
@@ -707,7 +716,7 @@ async function createReplacementFixture(withAddition: boolean): Promise<Verifier
       ...(withAddition ? [additionFile] : []),
       ...replacementEntryIds.map((_entryId, index) => ({
         path: replacementPath(index),
-        bytes: canonicalBytes({ target: replacementTargets[index], patch: replacementPatches[index] }),
+        bytes: canonicalBytes({ target: replacementTargets[index], ...edits(index) }),
       })),
     ],
   } as unknown as BuildDymodArchiveInput, source.options);
@@ -718,7 +727,7 @@ async function createReplacementFixture(withAddition: boolean): Promise<Verifier
   };
   const releaseDocument = {
     schemaVersion: 4,
-    contentVersion: 4,
+    contentVersion,
     openingPresets: {},
     package: source.packageIdentity,
     summary: 'Snow',
@@ -739,7 +748,7 @@ async function createReplacementFixture(withAddition: boolean): Promise<Verifier
         type: replacementKinds[index],
         operation: 'replace',
         target: replacementTargets[index],
-        patch: replacementPatches[index],
+        ...edits(index),
       }])),
     },
     ordering: {
@@ -773,7 +782,7 @@ async function createReplacementFixture(withAddition: boolean): Promise<Verifier
           releaseDocumentSha256: release.releaseDocumentSha256,
         },
         installationOwnership: 'manual',
-        contentVersion: 4,
+        contentVersion,
         entries: withAddition ? [{
           entryId: dymodTestEntryId,
           kind: 'worldbook',
@@ -1815,11 +1824,11 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
       ]);
     });
 
-    const expectedReplacements = () => replacementEntryIds.map((entryId, index) => ({
+    const expectedReplacements = (byLine = false) => replacementEntryIds.map((entryId, index) => ({
       entryId,
       kind: replacementKinds[index],
       target: replacementTargets[index],
-      patch: replacementPatches[index],
+      ...(byLine && index === 0 ? { textPatch: signedTextPatch } : { patch: replacementPatches[index] }),
     }));
 
     it('verifies a patch-only release and returns its replacements apart from additions', async () => {
@@ -1840,10 +1849,13 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
       const { materials } = await verifyFixture(mixed);
       expect(materials[0]?.entries.map(({ entryId, kind }) => ({ entryId, kind })))
         .toEqual([{ entryId: dymodTestEntryId, kind: 'worldbook' }]);
-      expect(materials[0]?.replacements).toEqual(expectedReplacements());
+      expect(materials[0]?.replacements).toEqual(expectedReplacements(true));
     });
 
     it.each([
+      ['a different text hunk', (entry: Record<string, unknown>) => ({
+        ...entry, textPatch: { ...signedTextPatch, diff: '@@ -1 +1 @@\n-Ascension\n+Other\n' },
+      })],
       ['a different patch', (entry: Record<string, unknown>) => ({
         ...entry,
         patch: [{ op: 'replace', path: '/worldbook/content', value: 'Other snow.' }],

@@ -278,13 +278,13 @@ export const workshopAuthoringEntryReadModelSchemaV4 = z.object({
 
 /**
  * Current first-party entry list response. V3 lists the entries of
- * entry-content 4, which state their operation; replacements follow the
+ * current entry content, which state their operation; replacements follow the
  * ordered entries. Open pages that decode V2 refresh.
  */
 export const WORKSHOP_AUTHORING_ENTRY_LIST_SCHEMA_VERSION = 3 as const;
 /**
- * Current first-party entry response. V4 reads entries of entry-content 4,
- * including replacements (`{ type, operation: 'replace', target, patch }`).
+ * Current first-party entry response. V4 reads the current entry vocabulary,
+ * including the target and signed edits of a replacement.
  */
 export const WORKSHOP_AUTHORING_ENTRY_READ_SCHEMA_VERSION = 4 as const;
 
@@ -301,7 +301,7 @@ export const workshopAuthoringEntryReadModelCodec = createCurrentVersionedEnvelo
 /**
  * Readonly source of one Regex/script addition: its materialized native body,
  * the resource content with the reference metadata applied. Independent
- * current-only lineage: V2 reads entry-content 4, whose entries state their
+ * current-only lineage: V2 reads current entry content. Entries state their
  * operation; open pages that decode V1 refresh.
  */
 export const workshopAuthoringEntrySourceSchemaV2 = z.object({

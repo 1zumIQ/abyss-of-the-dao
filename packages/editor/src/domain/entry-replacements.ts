@@ -15,11 +15,11 @@ import {
 } from '@daoyuan/domain/entry-content/facts';
 import {
   evaluateWorkshopEntryPatch,
-  generateWorkshopEntryPatch,
+  generateWorkshopEntryEdits,
+  workshopEntryEdits,
+  type WorkshopEntryEdits,
   type WorkshopEntryPatchFailure,
   type WorkshopEntryPatchJson,
-  type WorkshopEntryPatchOperation,
-  type WorkshopEntryPatchTarget,
 } from '@daoyuan/domain/entry-patch';
 import type { ReadonlyAuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
 import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
@@ -30,6 +30,7 @@ import { WorkshopAuthoringError } from './contracts';
 /** The exact original of a target at one owner version, as normalized Entry Content of its kind. */
 export type DraftReplacementOriginal = Readonly<{
   kind: WorkshopEntryKind;
+  ownerVersion: string;
   content: WorkshopEntryPatchJson;
 }>;
 
@@ -59,9 +60,8 @@ function isPatchObject(value: JsonSlot): value is PatchObject {
  * and leave content its kind admits before publication resolves the Draft's
  * new images. Authoring, the editor form and the Agent tools share it.
  */
-export function evaluateDraftReplacement(input: Readonly<{
+export function evaluateDraftReplacement(input: WorkshopEntryEdits & Readonly<{
   original: DraftReplacementOriginal;
-  patch: readonly WorkshopEntryPatchOperation[];
   /** The Draft's own assets, which new images may name. */
   assetIds: ReadonlySet<string>;
 }>): DraftReplacementEvaluation {
@@ -69,11 +69,13 @@ export function evaluateDraftReplacement(input: Readonly<{
   const evaluated = evaluateWorkshopEntryPatch({
     original,
     patch: input.patch,
+    textPatch: input.textPatch,
+    authoringVersion: input.original.ownerVersion,
     identityPointers: workshopEntryIdentityPointers(kind),
     contentSchema: workshopPatchedEntryContentSchema(kind, 'draft'),
   });
   if (!evaluated.ok) return evaluated;
-  if (isWorkshopEntityEntryKind(kind)) {
+  if (input.patch?.length && isWorkshopEntityEntryKind(kind)) {
     const failure = authoredPatchImageFailure(original, evaluated.content, { patch: input.patch, ids: input.assetIds });
     if (failure !== null) return { ok: false, failure };
   }
@@ -81,11 +83,12 @@ export function evaluateDraftReplacement(input: Readonly<{
 }
 
 /** The patch that turns the original into the author's edited form; authors never write patch syntax. */
-export function draftReplacementPatch(
+export function draftReplacementEdits(
   original: DraftReplacementOriginal,
   edited: WorkshopEntryPatchJson,
-): WorkshopEntryPatchOperation[] {
-  return generateWorkshopEntryPatch(original.content, withReplacementIdentity(original, edited));
+  byLine: boolean,
+) {
+  return generateWorkshopEntryEdits(original.content, withReplacementIdentity(original, edited), byLine ? original.ownerVersion : undefined);
 }
 
 function withSlot(
@@ -152,12 +155,12 @@ export function withReplacementDefaultEnabled(
   return withSlot(content, tokens, readJsonPath(content, tokens) !== true);
 }
 
-function requireEvaluation(
-  original: DraftReplacementOriginal,
-  type: WorkshopEntryKind,
-  patch: readonly WorkshopEntryPatchOperation[],
-  draft: ReadonlyAuthoringDraftData,
-): void {
+type ReplacementChange = Omit<WorkshopDraftReplacementEntry, 'operation'> & Readonly<{
+  original: DraftReplacementOriginal;
+}>;
+
+function requireEvaluation(input: ReplacementChange, draft: ReadonlyAuthoringDraftData): void {
+  const { original, type } = input;
   if (original.kind !== type) {
     throw new WorkshopAuthoringError(
       'REPLACEMENT_TARGET_INVALID',
@@ -165,7 +168,7 @@ function requireEvaluation(
       { check: { reason: 'replacement_target_kind', expected: { kind: type }, observed: { kind: original.kind } } },
     );
   }
-  const evaluated = evaluateDraftReplacement({ original, patch, assetIds: new Set(Object.keys(draft.assets)) });
+  const evaluated = evaluateDraftReplacement({ ...input, assetIds: new Set(Object.keys(draft.assets)) });
   if (!evaluated.ok) {
     const { failure } = evaluated;
     throw new WorkshopAuthoringError(
@@ -192,15 +195,10 @@ function requireEvaluation(
  */
 export function createDraftReplacement(
   current: ReadonlyAuthoringDraftData,
-  input: Readonly<{
-    type: WorkshopEntryKind;
-    target: WorkshopEntryPatchTarget;
-    patch: readonly WorkshopEntryPatchOperation[];
-    original: DraftReplacementOriginal;
-  }>,
+  input: ReplacementChange,
   identities: Readonly<{ entryId: () => string }>,
 ): Readonly<{ draft: ReadonlyAuthoringDraftData; entryId: string }> {
-  requireEvaluation(input.original, input.type, input.patch, current);
+  requireEvaluation(input, current);
   const entryId = entryIdSchema.parse(identities.entryId());
   if (entryId in current.entries) {
     throw new WorkshopAuthoringError('ENTRY_IDENTITY_CHANGED', 'Entry identity already exists');
@@ -209,7 +207,7 @@ export function createDraftReplacement(
     type: input.type,
     operation: 'replace',
     target: { packageId: input.target.packageId, entryId: input.target.entryId },
-    patch: [...input.patch],
+    ...workshopEntryEdits(input),
   } satisfies WorkshopDraftReplacementEntry;
   return Object.freeze({
     entryId,
@@ -221,13 +219,7 @@ export function createDraftReplacement(
 export function updateDraftReplacement(
   current: ReadonlyAuthoringDraftData,
   entryId: string,
-  input: Readonly<{
-    type: WorkshopEntryKind;
-    /** The target the command restates; it must be the stored one. */
-    target: WorkshopEntryPatchTarget;
-    patch: readonly WorkshopEntryPatchOperation[];
-    original: DraftReplacementOriginal;
-  }>,
+  input: ReplacementChange,
 ): ReadonlyAuthoringDraftData {
   const entry = current.entries[entryId];
   if (!entry) throw new WorkshopAuthoringError('ENTRY_NOT_FOUND', 'The Draft entry does not exist');
@@ -241,8 +233,8 @@ export function updateDraftReplacement(
       { check: { reason: 'replacement_target_changed', expected: {}, observed: {} } },
     );
   }
-  if (canonicalJsonEquals(entry.patch, input.patch)) return current;
-  requireEvaluation(input.original, entry.type, input.patch, current);
-  const next = { ...entry, patch: [...input.patch] };
+  const next = { type: entry.type, operation: entry.operation, target: entry.target, ...workshopEntryEdits(input) };
+  if (canonicalJsonEquals(entry, next)) return current;
+  requireEvaluation(input, current);
   return { ...current, entries: { ...current.entries, [entryId]: next } };
 }

@@ -9,7 +9,6 @@ import { workshopReleaseDocumentEntrySchemaAt } from '@daoyuan/domain/dymod/cont
 import {
   dymodEntriesByPath,
   dymodManifestContentVersion,
-  dymodReplacementDocumentSchema,
   withDymodCryptographicJsonPrecondition,
 } from '@daoyuan/domain/dymod/manifest-wire';
 import { isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
@@ -77,9 +76,8 @@ export function readVerifiedPublicationArtifact(
         const { entry } = indexed;
         const body: unknown = JSON.parse(text);
         if (isWorkshopReplacementEntry(entry)) {
-          // A replacement's signed document is its target and ordered patch.
-          const document = dymodReplacementDocumentSchema.parse(body);
-          if (requireCanonicalJson(document) !== text) throw new PublicationArtifactInputError();
+          const document = indexed.schema.parse(body);
+          if (!('target' in document) || requireCanonicalJson(document) !== text) throw new PublicationArtifactInputError();
           entries[indexed.entryId] = { type: entry.type, operation: 'replace', ...document };
           continue;
         }

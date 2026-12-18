@@ -353,7 +353,7 @@ describe('createWorkshopDraftTools', () => {
       draftId,
       revision: 3,
       entryId,
-      contentVersion: 4 as const,
+      contentVersion: 5 as const,
       entry: { type: 'regex' as const, operation: 'add' as const, content: {
         id: reference.localId, scriptName: 'Tidy', disabled: false, runOnEdit: false, findRegex: 'snow',
         trimStrings: [], replaceString: '', placement: [2 as const], substituteRegex: 0, minDepth: null,

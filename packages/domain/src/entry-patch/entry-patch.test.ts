@@ -52,7 +52,7 @@ function declaration(
   loadOrder: number,
   patch: readonly WorkshopEntryPatchOperation[],
   entry = '1',
-): WorkshopEntryPatchDeclaration {
+) {
   return {
     packageId: `mod:pub_v1_0123456789abcdef0123456789abcdef.${packageName}`,
     version: '1.0.0',

@@ -1,7 +1,7 @@
 import type { PublishedCardManifest } from '@daoyuan/domain/card-manifest';
 import { normalizeReleaseRelations } from '@daoyuan/domain/resolution/historical-relations';
 import { replacementLoadOrder } from '@daoyuan/domain/resolution/replacement-targets';
-import { compareWorkshopEntryPatchDeclarations } from '@daoyuan/domain/entry-patch';
+import { compareWorkshopEntryPatchDeclarations, workshopReplacementDocument } from '@daoyuan/domain/entry-patch';
 import { decodeCanonicalBase64Url } from '@daoyuan/schema/base64';
 import { matchesCanonicalJsonText, matchesParsedCanonicalJsonBytes } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
@@ -20,7 +20,6 @@ import {
   registrySnapshotDescriptorWireSchemaV1,
 } from '@daoyuan/domain/registry/authority';
 import { dymodEntriesByPath, type DymodEntryDocumentV1, type DymodReplacementDocument } from '@daoyuan/domain/dymod/manifest-wire';
-import type { WorkshopEntryPatch, WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
 import {
   type WorkshopDymodManifestWire,
   type WorkshopReleaseDocument,
@@ -79,11 +78,9 @@ export type WorkshopDymodVerifiedReleaseEntry = VerifiedReleaseEntry<WorkshopDym
  * and stable identity of the existing entry it patches, and the published
  * patch exactly as signed. It owns no physical entry, switch or ordering slot.
  */
-export type WorkshopDymodVerifiedReleaseReplacement = Readonly<{
+export type WorkshopDymodVerifiedReleaseReplacement = DymodReplacementDocument & Readonly<{
   entryId: string;
   kind: WorkshopDymodReleaseEntry['type'];
-  target: WorkshopEntryPatchTarget;
-  patch: WorkshopEntryPatch;
 }>;
 
 export type WorkshopDymodVerifiedRegistryRelease = WorkshopTavernReleaseIdentityV1;
@@ -446,7 +443,7 @@ export function decodeArchiveContents(
       // bytes, including member order and escaping, without a second JSON tree.
       const entry = document.entries[indexed.entryId];
       if (!entry) return fail();
-      const candidate = isWorkshopReplacementEntry(entry) ? { target: entry.target, patch: entry.patch } : entry.content;
+      const candidate = isWorkshopReplacementEntry(entry) ? workshopReplacementDocument(entry) : entry.content;
       const parsed = indexed.schema.safeParse(candidate);
       if (!parsed.success || !matchesParsedCanonicalJsonBytes(parsed.data, bytes)) return fail();
       entryDocuments.set(indexed.entryId, parsed.data);
@@ -479,7 +476,7 @@ export function createVerifiedReleaseInventory(
   }
   const replacements = patches.flatMap(([entryId, entry]) => (
     isWorkshopInstallableEntry(entry)
-      ? [Object.freeze({ entryId, kind: entry.type, target: entry.target, patch: entry.patch })]
+      ? [Object.freeze({ entryId, kind: entry.type, ...workshopReplacementDocument(entry) })]
       : []
   ));
   return { entries: Object.freeze(entries), replacements: Object.freeze(replacements) };

@@ -46,7 +46,6 @@ export default {
   ],
   allowedEdges: {
     'domain.dymod': [
-      'domain.entry-patch',
       'domain.registry-limits',
       'schema.base64',
       'schema.canonical-json',
@@ -89,6 +88,7 @@ export default {
     'domain.assets': ['domain.mod-content', 'domain.dymod', 'domain.entry-content.resource', 'domain.normalized-image'],
     'domain.content-diff': ['domain.entry-content', 'domain.mod-content', 'domain.dymod'],
     'domain.content-diff.computation': [
+      'domain.entry-patch',
       'schema.canonical-json',
       'domain.content-diff',
       'domain.dymod',
@@ -103,8 +103,8 @@ export default {
       'schema.text',
     ],
     'domain.entry-content': ['content.images', 'domain.entry-patch', 'domain.mod-content', 'schema.json-pointer'],
-    // RFC 6902 evaluation and merge over opaque JSON: no entry kind, no carrier.
-    'domain.entry-patch': ['content.workshop-identity', 'schema.canonical-json', 'schema.json-pointer', 'schema.text'],
+    // JSON Patch and exact-baseline text patches share one evaluation and merge.
+    'domain.entry-patch': ['content.workshop-identity', 'crypto.sha256', 'domain.mod-content', 'schema.canonical-json', 'schema.json-pointer', 'schema.text'],
     'domain.entry-content.facts': [
       'content.wiki-dataset',
       'domain.entry-content',

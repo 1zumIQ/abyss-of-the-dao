@@ -67,6 +67,18 @@ describe('TextCodeEditor localization', () => {
     expect(await screen.findByText('已删除所选内容')).toBeInTheDocument();
   });
 
+  it('preserves untouched CRLF and LF lines when editing a mixed source', async () => {
+    const editor = createRef<TextCodeEditorHandle>();
+    let value = 'First\r\nSecond\nLast';
+    render(<LocaleProvider initialLocale="en"><MarkdownCodeEditor ref={editor} value={value} onChange={next => { value = next; }} /></LocaleProvider>);
+    await waitFor(() => expect(editor.current?.getSelection()).toBeTruthy());
+    act(() => {
+      editor.current!.focusAt({ line: 2 });
+      editor.current!.replaceSelection('New ');
+    });
+    expect(value).toBe('First\r\nNew Second\nLast');
+  });
+
   it('opens search and line navigation in Chinese for an initially Chinese page', async () => {
     setClientLocale('zh');
     render(<LocaleProvider initialLocale="zh"><MarkdownCodeEditor value={authoredText} onChange={() => undefined} aria-label="Notification body" /></LocaleProvider>);

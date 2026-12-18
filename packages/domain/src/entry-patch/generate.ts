@@ -1,3 +1,5 @@
+import { createPatch, OMIT_HEADERS } from 'diff';
+import { TEXT_POINTER, workshopTextHash } from './text';
 import { appendJsonPointer, jsonPointerSegments, readJsonPath } from '@daoyuan/schema/json-pointer';
 // See apply.ts: only the default import loads under Node's native ESM loader.
 import jsonPatch from 'fast-json-patch';
@@ -6,6 +8,7 @@ const { compare } = jsonPatch;
 
 import { copyPatchJson, workshopEntryPatchSlotsEqual } from './apply';
 import {
+  type WorkshopEntryEdits,
   type WorkshopEntryPatchJson,
   type WorkshopEntryPatchOperation,
 } from './contracts';
@@ -57,4 +60,29 @@ export function generateWorkshopEntryPatch(
     ...(compare(original as object, comparable as object) as WorkshopEntryPatchOperation[]),
     ...appended,
   ];
+}
+
+/** Only an explicit whole-body edit stays in JSON Patch. Other fields keep
+ * the same RFC 6902 operations, including append and identity semantics. */
+export function generateWorkshopEntryEdits(
+  original: WorkshopEntryPatchJson,
+  edited: WorkshopEntryPatchJson,
+  textBaseVersion?: string,
+): WorkshopEntryEdits<WorkshopEntryPatchOperation[]> {
+  const patch = generateWorkshopEntryPatch(original, edited);
+  if (textBaseVersion === undefined) return { patch };
+  const index = patch.findIndex(op => op.path === TEXT_POINTER);
+  const change = patch[index];
+  if (change?.op !== 'replace' || typeof change.value !== 'string') return { patch };
+  const body = readJsonPath(original, ['worldbook', 'content']);
+  if (typeof body !== 'string') return { patch };
+  patch.splice(index, 1);
+  return {
+    ...(patch.length && { patch }),
+    textPatch: {
+      baseVersion: textBaseVersion,
+      baseHash: workshopTextHash(body),
+      diff: createPatch('', body, change.value, undefined, undefined, { headerOptions: OMIT_HEADERS }),
+    },
+  };
 }

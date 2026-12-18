@@ -197,6 +197,30 @@ async function codes(input: WorkshopValidationRuleInput) {
 }
 
 describe('entry replacement rule', () => {
+  it('requires the reviewed version and exact body, then merges the authored lines for the frozen target', async () => {
+    const original = worldbookOriginal();
+    const table = originalTable({
+      [`${coreId} ${coreWorldbookId}@5.3.0`]: {
+        kind: 'worldbook',
+        content: { ...original, worldbook: { ...original.worldbook as object, content: 'Ascension\nSurvive three trials.\nGain five years of life.\n' } },
+      },
+    });
+    const text = (diff: string, baseVersion = '5.3.0') => ({
+      type: 'worldbook', operation: 'replace', target: coreWorldbook,
+      textPatch: { baseVersion, baseHash: 'sha256:de63cb9b8e08f9808610b39b8d5632737d816110532b75aafeeafc1e900d7834', diff },
+    });
+    const edit = '@@ -1 +1 @@\n-Ascension\n+Awakening\n';
+    const wrongVersion = snapshotWith({ entries: { [firstId]: text(edit, '5.2.0') } });
+    expect(await codes(withOriginals(wrongVersion, table))).toEqual(['replacement_text_base_mismatch']);
+    const snapshot = snapshotWith({ entries: {
+      [firstId]: text(edit),
+      [secondId]: text('@@ -2 +2 @@\n-Survive three trials.\n+Survive nine trials.\n'),
+    } });
+    expect(analyzeSubmissionReplacements(withOriginals(snapshot, table)).merges).toMatchObject([{
+      content: { worldbook: { content: 'Awakening\nSurvive nine trials.\nGain five years of life.\n' } },
+    }]);
+  });
+
   it('evaluates a core replacement against the newest satisfying frozen core', async () => {
     const input = withOriginals(snapshotWith({
       entries: { [firstId]: replacement('worldbook', coreWorldbook, [describeSnow]) },

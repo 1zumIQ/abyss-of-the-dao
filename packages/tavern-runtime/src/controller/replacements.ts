@@ -192,12 +192,14 @@ function failMerge(
       const [first] = result.failures;
       return replacementFailure('replacement-patch-invalid', 'A patch cannot be applied to its target', target, {
         pointer: workshopEntryPatchFailurePointer(first!.failure) ?? '',
+        ...(first!.failure.reason === 'text-base-mismatch' && { mismatchedBase: first!.failure.baseVersion }),
         contributors: result.failures.map(({ declaration }) => declaration),
       });
     }
     case 'conflict':
       return replacementFailure('replacement-conflict', 'Patches to one target cannot coexist', target, {
         pointer: result.conflicts[0]!.pointer,
+        ...(result.conflicts[0]!.line && { line: result.conflicts[0]!.line }),
         contributors: result.conflicts[0]!.contributors,
       });
     case 'invalid-result':
@@ -365,7 +367,7 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
       ? undefined
       // Identical object references prove both sides used the same verified material, in order.
       : sourceOwner.original === owner.original && sourcePatches.length === patches.length
-        && sourcePatches.every((item, index) => item.patch === patches[index]!.patch)
+        && sourcePatches.every((item, index) => item.patch === patches[index]!.patch && item.textPatch === patches[index]!.textPatch)
         ? merged
         : merge(kind, sourceOwner, sourcePatches);
     const sourceContent = sourceMerged?.status === 'merged' ? sourceMerged.content : undefined;

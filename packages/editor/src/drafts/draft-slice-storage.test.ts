@@ -346,7 +346,7 @@ describe('Draft aggregates recorded before entry operations', () => {
 
     const materialized = materializeAuthoringDraftFromStorage(row, slices);
 
-    expect(materialized.data.contentVersion).toBe(4);
+    expect(materialized.data.contentVersion).toBe(5);
     expect(materialized.data.entries[entryId]).toEqual({ ...editedEntry, operation: 'add' });
   });
 

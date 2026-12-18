@@ -10,8 +10,9 @@ import type { z } from 'zod';
 
 import {
   type WorkshopEntryPatchJson,
-  type WorkshopEntryPatchOperation,
+  type WorkshopEntryEdits,
 } from './contracts';
+import { applyTextEdits, readTextEdits, TEXT_POINTER, workshopTextHash, type TextEdit } from './text';
 
 /**
  * Copy each JSON container independently, including repeated references.
@@ -47,9 +48,8 @@ export type WorkshopEntryPatchIssue = Readonly<{
 
 /**
  * Why one patch cannot be evaluated against its target. `operation-failed`
- * covers a failed `test` and every operation RFC 6902 rejects; the other two
- * reject a result that no longer is the target entry or no longer is valid
- * content of its kind.
+ * covers RFC 6902 errors. Text failures name the authoring version without
+ * exposing the body. Identity and schema checks apply to every result.
  */
 export type WorkshopEntryPatchFailure =
   | Readonly<{
@@ -58,6 +58,11 @@ export type WorkshopEntryPatchFailure =
       operationIndex: number;
       pointer: string;
       message: string;
+    }>
+  | Readonly<{
+      reason: 'text-base-mismatch' | 'text-patch-invalid' | 'text-body-changed';
+      pointer: typeof TEXT_POINTER;
+      baseVersion: string;
     }>
   | Readonly<{ reason: 'identity-changed'; issues: readonly WorkshopEntryPatchIssue[] }>
   | Readonly<{ reason: 'content-invalid'; issues: readonly WorkshopEntryPatchIssue[] }>;
@@ -69,7 +74,7 @@ export function workshopEntryPatchFailurePointer(
 }
 
 export type WorkshopEntryPatchEvaluation<Content = unknown> =
-  | Readonly<{ ok: true; content: WorkshopEntryPatchJson & Content }>
+  | Readonly<{ ok: true; content: WorkshopEntryPatchJson & Content; textEdits?: readonly TextEdit[] }>
   | Readonly<{ ok: false; failure: WorkshopEntryPatchFailure }>;
 
 /**
@@ -115,38 +120,61 @@ export function workshopEntryContentIssues(
  * names, so a root replacement, an operation on a parent path and a move are
  * all held to it.
  */
-export function evaluateWorkshopEntryPatch<Schema extends Pick<z.ZodType, 'safeParse'>>(input: Readonly<{
+export function evaluateWorkshopEntryPatch<Schema extends Pick<z.ZodType, 'safeParse'>>(input: WorkshopEntryEdits & Readonly<{
   original: WorkshopEntryPatchJson;
-  patch: readonly WorkshopEntryPatchOperation[];
+  /** Editing and submission bind the authoring version. Installation binds only the bytes. */
+  authoringVersion?: string | undefined;
   /** The fields that identify an entry of the target's kind. */
   identityPointers: readonly string[];
   /** The content schema of the target kind that the result must satisfy. */
   contentSchema: Schema;
 }>): WorkshopEntryPatchEvaluation<z.input<Schema>> {
-  let content: WorkshopEntryPatchJson;
-  try {
-    content = applyPatch(
-      copyPatchJson(input.original),
-      input.patch.map(operation => 'value' in operation
-        ? { ...operation, value: copyPatchJson(operation.value) }
-        : operation),
-      true,
-      true,
-      true,
-    ).newDocument;
-  } catch (error) {
-    if (!(error instanceof JsonPatchError)) throw error;
-    const operationIndex = error.index ?? 0;
-    const failed = input.patch[operationIndex];
-    return {
-      ok: false,
-      failure: {
-        reason: 'operation-failed',
-        operationIndex,
-        pointer: failed?.path ?? '',
-        message: operationFailureMessage(error),
-      },
-    };
+  const { patch = [], textPatch } = input;
+  let content = input.original;
+  if (patch.length) {
+    try {
+      content = applyPatch(
+        copyPatchJson(input.original),
+        patch.map(operation => 'value' in operation
+          ? { ...operation, value: copyPatchJson(operation.value) }
+          : operation),
+        true,
+        true,
+        true,
+      ).newDocument;
+    } catch (error) {
+      if (!(error instanceof JsonPatchError)) throw error;
+      const operationIndex = error.index ?? 0;
+      const failed = patch[operationIndex];
+      return {
+        ok: false,
+        failure: {
+          reason: 'operation-failed',
+          operationIndex,
+          pointer: failed?.path ?? '',
+          message: operationFailureMessage(error),
+        },
+      };
+    }
+  }
+  let textEdits: readonly TextEdit[] | null | undefined;
+  if (textPatch) {
+    const { baseVersion, baseHash, diff } = textPatch;
+    const path = ['worldbook', 'content'];
+    const body = readJsonPath(input.original, path);
+    const location = { pointer: TEXT_POINTER, baseVersion } as const;
+    if (typeof body !== 'string' || (input.authoringVersion !== undefined && input.authoringVersion !== baseVersion)
+      || workshopTextHash(body) !== baseHash) {
+      return { ok: false, failure: { reason: 'text-base-mismatch', ...location } };
+    }
+    if (patch.length && readJsonPath(content, path) !== body) {
+      return { ok: false, failure: { reason: 'text-body-changed', ...location } };
+    }
+    textEdits = readTextEdits(body, diff);
+    if (!textEdits) return { ok: false, failure: { reason: 'text-patch-invalid', ...location } };
+    // A text-only edit copies just the two objects on its path.
+    const entity = content as { worldbook: { content: string } };
+    content = { ...entity, worldbook: { ...entity.worldbook, content: applyTextEdits(body, textEdits) } };
   }
   const identityIssues = workshopEntryIdentityIssues(input.identityPointers, input.original, content);
   if (identityIssues.length > 0) {
@@ -158,7 +186,7 @@ export function evaluateWorkshopEntryPatch<Schema extends Pick<z.ZodType, 'safeP
   }
   // Validation proves the input shape. Return the patched bytes' value,
   // keeping any normalization or defaults out of signed content.
-  return { ok: true, content: content as WorkshopEntryPatchJson & z.input<Schema> };
+  return { ok: true, content: content as WorkshopEntryPatchJson & z.input<Schema>, ...(textEdits && { textEdits }) };
 }
 
 /** A bounded, content-free reason: the library message embeds the document. */

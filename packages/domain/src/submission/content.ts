@@ -61,7 +61,7 @@ import {
   type ValidationSnapshotDataV3,
 } from './validation-snapshot';
 import { workshopEntryIdentityPointers } from '@daoyuan/domain/entry-content/facts';
-import { evaluateWorkshopEntryPatch, type WorkshopEntryPatchJson, type WorkshopEntryPatchOperation } from '@daoyuan/domain/entry-patch';
+import { evaluateWorkshopEntryPatch, type WorkshopEntryPatchJson, type WorkshopEntryEdits } from '@daoyuan/domain/entry-patch';
 import { submissionEntry } from './kinds';
 import { readLegacyEntryContentRecord } from './legacy-entry-content-storage';
 
@@ -77,8 +77,8 @@ export type SubmissionOriginalReader = (request: SubmissionOriginalRequest) => P
 
 /** Validation and both review paths evaluate the same frozen original and report failures separately. */
 export function evaluateSubmissionReplacement<Kind extends WorkshopEntryKind>(
-  entry: Readonly<{ type: Kind; patch: readonly WorkshopEntryPatchOperation[] }>,
-  original: Readonly<{ kind: WorkshopEntryKind; content: WorkshopEntryPatchJson }>,
+  entry: WorkshopEntryEdits & Readonly<{ type: Kind }>,
+  original: Readonly<{ kind: WorkshopEntryKind; ownerVersion: string; content: WorkshopEntryPatchJson }>,
 ) {
   // The reader verified the card binding or decoded the release at its published version.
   if (original.kind !== entry.type) return null;
@@ -89,6 +89,8 @@ export function evaluateSubmissionReplacement<Kind extends WorkshopEntryKind>(
     evaluation: evaluateWorkshopEntryPatch<typeof contentSchema>({
       original: content,
       patch: entry.patch,
+      textPatch: entry.textPatch,
+      authoringVersion: original.ownerVersion,
       identityPointers: workshopEntryIdentityPointers(entry.type),
       contentSchema,
     }),

@@ -190,6 +190,8 @@ export type ReplacementEvidence = Readonly<{
   kind: 'replacement';
   target: Readonly<{ packageId: string; entryId: string }>;
   pointer?: string;
+  line?: number;
+  mismatchedBase?: string;
   contributors: readonly Readonly<{ packageId: string; version: string; entryId: string }>[];
   omittedContributorCount: number;
 }>;

@@ -9,7 +9,7 @@ import { WorkshopAuthoringError } from './contracts';
 import { createDraftEntry, createDraftEntryCommandSchema } from './entry-mutations';
 import {
   createDraftReplacement,
-  draftReplacementPatch,
+  draftReplacementEdits,
   evaluateDraftReplacement,
   replacementDefaultEnabled,
   updateDraftReplacement,
@@ -31,12 +31,12 @@ function characterOriginal(): DraftReplacementOriginal {
     regexId: () => '550e8400-e29b-41d4-a716-446655440000',
   });
   const entry = draft.entries[entryId]! as { content: Record<string, unknown> };
-  return { kind: 'character', content: { ...entry.content, images: [publishedImage] } as WorkshopEntryPatchJson };
+  return { kind: 'character', ownerVersion: '5.6.0', content: { ...entry.content, images: [publishedImage] } as WorkshopEntryPatchJson };
 }
 
 function regexOriginal(): DraftReplacementOriginal {
   return {
-    kind: 'regex',
+    kind: 'regex', ownerVersion: '5.6.0',
     content: {
       id: '550e8400-e29b-41d4-a716-446655440000',
       scriptName: 'Workshop slot 1',
@@ -177,7 +177,7 @@ describe('the replacement edited form', () => {
     edited.worldbook.keys = ['白雪', '雪'];
     edited.images = [...edited.images, { assetId, theme: 'Winter', tags: [] }];
 
-    const patch = draftReplacementPatch(original, edited as unknown as WorkshopEntryPatchJson);
+    const patch = draftReplacementEdits(original, edited as unknown as WorkshopEntryPatchJson, false).patch!;
 
     // An appended image stays an append, so it survives a longer published list.
     expect(patch).toContainEqual({ op: 'add', path: '/images/-', value: { assetId, theme: 'Winter', tags: [] } });
@@ -198,7 +198,7 @@ describe('the replacement edited form', () => {
     ]);
 
     expect(reverted).toEqual(original.content);
-    expect(draftReplacementPatch(original, reverted)).toEqual([]);
+    expect(draftReplacementEdits(original, reverted, false).patch).toEqual([]);
   });
 
   it('sets the effective default through the kind’s native switch', () => {
@@ -206,7 +206,7 @@ describe('the replacement edited form', () => {
     expect(replacementDefaultEnabled('regex', regex.content)).toBe(false);
     const enabled = withReplacementDefaultEnabled('regex', regex.content, true);
     expect(enabled).toMatchObject({ disabled: false });
-    expect(draftReplacementPatch(regex, enabled)).toEqual([{ op: 'replace', path: '/disabled', value: false }]);
+    expect(draftReplacementEdits(regex, enabled, false).patch).toEqual([{ op: 'replace', path: '/disabled', value: false }]);
 
     const character = characterOriginal();
     expect(withReplacementDefaultEnabled('character', character.content, false))
@@ -241,7 +241,7 @@ describe('replacement Draft mutations', () => {
     expect(authoringDraftDataSchema.safeParse(draft).success).toBe(true);
   });
 
-  it('accepts the command only at the current entry-content version', () => {
+  it('accepts a V4 replacement command and rejects a tag predating replacements', () => {
     const data = {
       draftId, expectedRevision: 0, contentVersion: 4, ownerVersion: '5.6.0',
       entry: { operation: 'replace', type: 'regex', target: { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.slot' }, patch: [] },

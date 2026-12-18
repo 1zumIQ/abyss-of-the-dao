@@ -1,6 +1,7 @@
 # Workshop preinstalled DLCs, text patches and pool planning
 
-> Status: Accepted. Implementation is pending.
+> Status: Accepted. Exact-baseline text patches are implemented in EC 5.
+> Preinstalled DLCs and pool planning are pending. Cross-version three-way merge is deferred.
 >
 > Decision: [Preinstalled DLCs, text patches and pool planning](../../decisions/2026-12-16-workshop-preinstalled-dlcs-and-text-patches.md).
 >

@@ -1,3 +1,4 @@
+import { workshopReplacementDocument } from '@daoyuan/domain/entry-patch';
 import 'server-only';
 
 import { z } from 'zod';
@@ -20,6 +21,7 @@ import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-tex
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   workshopEntryKindSchemaAt,
+  type WorkshopReleasedReplacementEntry,
   workshopEntryOrderGroupSchemaAt,
 } from '@daoyuan/domain/entry-content';
 import {
@@ -48,8 +50,8 @@ const reviewDiffEntryProjectionSchemaV1 = z.strictObject({
   entryId: entryIdSchema,
   type: workshopEntryKindSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
   /**
-   * Absent for an addition. A replacement compares by its target and ordered
-   * patch, which `content` then holds as `{ target, patch }`.
+   * Absent for an addition. A replacement compares by its target and edits,
+   * including the signed text baseline and hunks.
    */
   operation: z.literal('replace').optional(),
   content: z.json(),
@@ -114,12 +116,7 @@ export type ReviewDiffContentSource = Readonly<{
     type: ReviewDiffEntryProjectionV1['type'];
     operation?: 'add';
     content: ReviewDiffEntryProjectionV1['content'];
-  }> | Readonly<{
-    type: ReviewDiffEntryProjectionV1['type'];
-    operation: 'replace';
-    target: Readonly<{ packageId: string; entryId: string }>;
-    patch: readonly ReviewDiffEntryProjectionV1['content'][];
-  }> | (WorkshopEntryResourceReference & Readonly<{ operation?: 'add' }>)>>;
+  }> | WorkshopReleasedReplacementEntry | (WorkshopEntryResourceReference & Readonly<{ operation?: 'add' }>)>>;
   assets: Readonly<Record<string, Readonly<{ label: string; path: string; blobId: string }>>>;
   readme: string | null;
   styles: Readonly<Record<string, string>>;
@@ -155,7 +152,7 @@ export function projectContentForReviewDiff(
           entryId,
           type: entry.type,
           operation: 'replace' as const,
-          content: { target: { ...entry.target }, patch: [...entry.patch] },
+          content: workshopReplacementDocument(entry),
           orderGroup: workshopEntryOrderGroup(entry.type),
           order,
         };

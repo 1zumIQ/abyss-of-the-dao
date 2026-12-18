@@ -17,14 +17,13 @@ import { useScopedEffect } from '@daoyuan/effect-kit/react';
 import {
   localPreviewInteractionNodeSchemaV1,
   type LocalPreviewGraphNodeViewModelV1,
-  type LocalPreviewInteractionEntryContentDetailV1,
   type LocalPreviewInteractionEntryV1,
   type LocalPreviewInteractionNodeV1,
   type LocalPreviewInteractionPackageContentActionV1,
   type LocalPreviewInteractionSwitchActionV1,
 } from '@daoyuan/previewer/view-model';
 
-import { LocalPreviewEntryContentDiff, type LocalPreviewEntryContentDetailRequestV1 } from '../LocalPreviewEntryContentDiff';
+import { LocalPreviewEntryContentDiff, type LocalPreviewEntryContentDiffProps } from '../LocalPreviewEntryContentDiff';
 import { enabledLabel, entryFacts, entryKindLabel, entryTitle } from '../entry-presentation';
 import { localPreviewNodeLabelText } from '../node-label-text';
 import styles from './configuration.module.css';
@@ -65,10 +64,7 @@ export interface ConfigurationDetailActions {
     request: Readonly<{ nodeKind: LocalPreviewInteractionNodeV1['kind']; ownerId: string }>,
     options: Readonly<{ signal: AbortSignal }>,
   ): Promise<LocalPreviewInteractionNodeV1>;
-  loadEntryContentDetail(
-    request: LocalPreviewEntryContentDetailRequestV1,
-    options: Readonly<{ signal: AbortSignal }>,
-  ): Promise<LocalPreviewInteractionEntryContentDetailV1>;
+  loadEntryContentDetail: LocalPreviewEntryContentDiffProps['loadDetail'];
   setPackageIntent(packageId: string, intent: ConfigurationPackageIntent): Promise<boolean>;
 }
 
@@ -166,7 +162,9 @@ function replacementLine(replacement: EntryReplacement, t: ConfigurationT, explo
       replacement.conflicting ? 'replacement.conflictFields' : 'replacement.fields',
       { pointers: replacement.pointers.map((pointer) => pointer || '/').join(t('replacement.listSeparator')) },
     ),
-    replacement.status === 'merged' || replacement.status === 'original' ? null : t(`replacement.status.${replacement.status}`),
+    replacement.conflictLine ? t('replacement.line', { line: replacement.conflictLine }) : null,
+    replacement.mismatchedBase ? t('replacement.base', { version: replacement.mismatchedBase })
+      : replacement.status === 'merged' || replacement.status === 'original' ? null : t(`replacement.status.${replacement.status}`),
     replacement.change === 'added' || replacement.change === 'changed' ? t(`replacement.change.${replacement.change}`) : null,
     replacement.restorePending
       ? t('replacement.restorePending')
@@ -205,7 +203,7 @@ export function ConfigurationItemDetail({
   const [pending, setPending] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [filter, setFilter] = useState<EntryFilter>({ nodeId: '', adjusted: false, groupId: null, page: 0 });
-  const [openDiff, setOpenDiff] = useState<{ nodeId: string; entryId: string } | null>(null);
+  const [openDiff, setOpenDiff] = useState<{ nodeId: string; entryId: string; combined: boolean } | null>(null);
   const filterId = useId();
 
   // A new revision keeps the loaded detail of the same item on screen while it reloads.
@@ -604,7 +602,9 @@ export function ConfigurationItemDetail({
               const sub = entryLine(entry, adjusted, t, explorerT);
               const restorable = node.kind === 'package' && entry.content.canRestoreOriginal;
               const restorableEdits = entry.replacement?.canRestore === true;
-              const diffOpen = diffEntryId === entry.entryId && installedVersion !== null;
+              const combined = entry.replacement?.status === 'merged' && (entry.kind === 'worldbook' || entry.kind === 'character');
+              const bodyOpen = combined && diffEntryId === entry.entryId && openDiff?.combined;
+              const diffOpen = !openDiff?.combined && diffEntryId === entry.entryId && installedVersion !== null;
               return (
                 <li className={styles.ent} key={entry.entryId}>
                   <span className={styles.ent__kind}>{entryKindLabel(entry.kind, explorerT)}</span>
@@ -616,7 +616,7 @@ export function ConfigurationItemDetail({
                         {replacementLine(entry.replacement, t, explorerT)}
                       </span>
                     )}
-                    {entry.canResetSwitchDefault || restorable || restorableEdits || entry.content.detailAvailable ? (
+                    {entry.canResetSwitchDefault || restorable || restorableEdits || combined || entry.content.detailAvailable ? (
                       <span className={styles.ent__acts}>
                         {entry.canResetSwitchDefault ? (
                           <button
@@ -665,10 +665,19 @@ export function ConfigurationItemDetail({
                             {t('replacement.restoreLocalEdits')}
                           </button>
                         ) : null}
+                        {combined ? (
+                          <button
+                            aria-expanded={bodyOpen}
+                            onClick={() => setOpenDiff(bodyOpen ? null : { nodeId: node.nodeId, entryId: entry.entryId, combined: true })}
+                            type="button"
+                          >
+                            {explorerT('combined_body')}
+                          </button>
+                        ) : null}
                         {entry.content.detailAvailable && installedVersion !== null ? (
                           <button
                             aria-expanded={diffOpen}
-                            onClick={() => setOpenDiff(diffOpen ? null : { nodeId: node.nodeId, entryId: entry.entryId })}
+                            onClick={() => setOpenDiff(diffOpen ? null : { nodeId: node.nodeId, entryId: entry.entryId, combined: false })}
                             type="button"
                           >
                             {explorerT('view_content_changes')}
@@ -693,12 +702,15 @@ export function ConfigurationItemDetail({
                     role="switch"
                     type="button"
                   />
-                  {diffOpen && installedVersion !== null ? (
+                  {bodyOpen || (diffOpen && installedVersion !== null) ? (
                     <div className={styles.ent__diff}>
                       <LocalPreviewEntryContentDiff
                         loadDetail={loadEntryContentDetail}
                         onClose={() => setOpenDiff(null)}
-                        request={{ packageId: node.ownerId, version: installedVersion, entryId: entry.entryId }}
+                        key={visible.requestKey}
+                        request={bodyOpen
+                          ? { target: { packageId: node.ownerId, entryId: entry.entryId } }
+                          : { packageId: node.ownerId, version: installedVersion!, entryId: entry.entryId }}
                         title={name}
                       />
                     </div>

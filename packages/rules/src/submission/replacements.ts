@@ -12,7 +12,7 @@ import {
   mergeEvaluatedEntryPatches,
   DAOYUAN_CORE_ID,
   workshopEntryPatchTargetKey,
-  type WorkshopEntryPatch,
+  type TextEdit,
   type WorkshopEntryPatchFailure,
   type WorkshopEntryPatchJson,
   type WorkshopEntryPatchTarget,
@@ -75,6 +75,7 @@ type OriginalSnapshot = StoredValidationSnapshotData | ValidationSnapshotDataV3;
 
 /** One successful evaluation of a replacement against one exact owner version. */
 export type WorkshopReplacementEvaluation = Readonly<{
+  textEdits?: readonly TextEdit[] | undefined;
   ownerVersion: string;
   original: WorkshopEntryPatchJson;
   content: WorkshopEntryPatchJson;
@@ -84,7 +85,6 @@ export type WorkshopReplacementAnalysis = Readonly<{
   entryId: string;
   kind: WorkshopEntryKind;
   target: WorkshopEntryPatchTarget;
-  patch: WorkshopEntryPatch;
   findings: readonly ValidationRuleFindingV1[];
   evaluation: WorkshopReplacementEvaluation | null;
 }>;
@@ -146,6 +146,18 @@ function patchFailureFindings(
 ): ValidationRuleFindingV1[] {
   const at = `${targetName(target)} at ${ownerVersion}`;
   switch (failure.reason) {
+    case 'text-base-mismatch':
+    case 'text-patch-invalid':
+    case 'text-body-changed':
+      return [ruleFinding(
+        failure.reason === 'text-base-mismatch' ? 'replacement_text_base_mismatch' : 'replacement_text_invalid',
+        failure.reason === 'text-base-mismatch'
+          ? `The text patch authored at ${failure.baseVersion} does not match the original of ${at}`
+          : failure.reason === 'text-body-changed'
+            ? 'JSON Patch and textPatch cannot both edit the body'
+            : `The text patch does not match the declared lines of ${at}`,
+        entryLocator(entryId, '/content/worldbook/content'),
+      )];
     case 'operation-failed':
       return [ruleFinding(
         'replacement_patch_operation_failed',
@@ -205,7 +217,7 @@ function targetIssueMessage(issue: TargetIssue, at: string, ownerEntry: Replacem
 }
 
 type PreparedReplacement = WorkshopReplacementAnalysis
-  | (Omit<WorkshopReplacementAnalysis, 'findings' | 'evaluation'> & { ownerVersion: string });
+  | (WorkshopReplacementOriginalRequest & { entryId: string; entry: ReplacementEntry });
 
 function prepareReplacement(
   selection: OwnerSelection,
@@ -214,7 +226,7 @@ function prepareReplacement(
 ): PreparedReplacement {
   const { target } = entry;
   const kind: WorkshopEntryKind = entry.type;
-  const base = { entryId, kind, target, patch: entry.patch };
+  const base = { entryId, kind, target };
   const targetLocator = entryLocator(entryId, '/target/packageId');
   switch (selection.status) {
     case 'self-target':
@@ -269,16 +281,16 @@ function prepareReplacement(
     targetIssueMessage(issue, `${targetName(target)} at ${owner.version}`, targetEntry, kind),
     entryLocator(entryId, '/target/entryId'),
   )] };
-  return { ...base, ownerVersion: owner.version };
+  return { entryId, target, ownerVersion: owner.version, entry };
 }
 
 function evaluateReplacement(input: WorkshopValidationRuleInput, prepared: PreparedReplacement): WorkshopReplacementAnalysis {
   if (!('ownerVersion' in prepared)) return prepared;
-  const { ownerVersion, ...base } = prepared;
-  const { entryId, target, kind, patch } = base;
+  const { ownerVersion, entryId, target, entry } = prepared;
+  const base = { entryId, target, kind: entry.type };
   const original = input.replacementOriginals?.get({ target, ownerVersion });
   const result = original && !('unavailable' in original) && original.ownerVersion === ownerVersion
-    ? evaluateSubmissionReplacement({ type: kind, patch }, original)
+    ? evaluateSubmissionReplacement(entry, original)
     : null;
   if (!result) {
     const reason = original && 'unavailable' in original ? original.unavailable : 'no matching original was supplied';
@@ -292,7 +304,7 @@ function evaluateReplacement(input: WorkshopValidationRuleInput, prepared: Prepa
   if (!evaluation.ok) return {
     ...base, evaluation: null, findings: patchFailureFindings(entryId, target, ownerVersion, evaluation.failure),
   };
-  const imageIssue = authoredPatchImageFailure(result.original, evaluation.content);
+  const imageIssue = entry.patch?.length ? authoredPatchImageFailure(result.original, evaluation.content) : null;
   if (imageIssue?.reason === 'image-provenance') {
     return { ...base, evaluation: null, findings: [ruleFinding(
       'replacement_content_invalid',
@@ -301,7 +313,7 @@ function evaluateReplacement(input: WorkshopValidationRuleInput, prepared: Prepa
     )] };
   }
   return { ...base, findings: [], evaluation: {
-    ownerVersion, original: result.original, content: evaluation.content,
+    ownerVersion, original: result.original, content: evaluation.content, textEdits: evaluation.textEdits,
   } };
 }
 
@@ -375,8 +387,9 @@ function mergeReplacements(
     const { original, ownerVersion } = first.evaluation!;
     const result = mergeEvaluatedEntryPatches({
       original,
-      evaluations: group.map(({ entryId, patch, evaluation }) => ({
-        declaration: { packageId: input.packageId, version: input.draft.data.version, entryId, loadOrder: 0, patch },
+      evaluations: group.map(({ entryId, evaluation }) => ({
+        declaration: { packageId: input.packageId, version: input.draft.data.version, entryId, loadOrder: 0 },
+        textEdits: evaluation!.textEdits,
         content: evaluation!.content,
       })),
       contentSchema: effectiveReplacementSchema(first.kind, 'authored'),
@@ -394,11 +407,15 @@ function mergeReplacements(
     } else if (result.status === 'conflict') {
       for (const conflict of result.conflicts) {
         const [located, ...related] = conflict.contributors.map(({ entryId }) => entryId).sort(compareBinaryText);
+        const position = conflict.line && { line: conflict.line, column: 1 };
         mergeFindings.push(ruleFinding(
           'replacement_conflict',
-          `Replacements ${[located, ...related].join(', ')} set ${conflict.pointer || '/'} of ${at} to values that cannot coexist`,
+          `Replacements ${[located, ...related].join(', ')} set ${conflict.pointer || '/'}${conflict.line ? ` line ${conflict.line}` : ''} of ${at} to values that cannot coexist`,
           entryLocator(located!, contentPointer(conflict.pointer)),
-          { relatedLocators: related.map((entryId) => entryLocator(entryId, contentPointer(conflict.pointer))) },
+          {
+            relatedLocators: related.map(entryId => entryLocator(entryId, contentPointer(conflict.pointer))),
+            ...(position && { textRange: { start: position, end: position } }),
+          },
         ));
       }
     } else if (result.status === 'invalid-result') {

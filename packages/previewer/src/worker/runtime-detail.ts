@@ -1,3 +1,5 @@
+import { isWorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
+import { localPreviewReplacementTargetKey, type LocalPreviewReplacementPreview } from '@daoyuan/previewer/domain/replacements';
 import type { LocalPreviewClosureBudgetNameV1 } from '@daoyuan/previewer/domain/release-document-closure';
 import {
   projectLocalPreviewPackageContentEntryDetailV1,
@@ -58,6 +60,7 @@ export function profileViolationForError(
 /** The Worker state a selected-detail request reads, at request time. */
 type WorkshopLocalPreviewDetailRequestState = Readonly<{
   latestRevision: number;
+  replacements: LocalPreviewReplacementPreview | null;
   reportFailure: WorkshopPreviewWorkerFailureReporter;
   interactionNode(
     request: Readonly<{
@@ -108,6 +111,22 @@ export function respondToLocalPreviewDetailRequest(
         sessionRevision: request.sessionRevision,
         status: 'success',
         result: { kind: 'node', node },
+      };
+    }
+
+    if (request.kind === 'replacement-body') {
+      const { target } = request;
+      const proposed = state.replacements?.comparisons.get(localPreviewReplacementTargetKey(target))?.after;
+      if (proposed?.status !== 'merged' || !isWorkshopEntityEntryKind(proposed.kind)) {
+        return fail('ENTRY_NOT_FOUND');
+      }
+      const { worldbook } = proposed.expected as { worldbook: { content: string } };
+      return {
+        channel: 'local-preview-detail',
+        requestId: request.requestId,
+        sessionRevision: request.sessionRevision,
+        status: 'success',
+        result: { kind: request.kind, detail: { target, body: worldbook.content } },
       };
     }
 

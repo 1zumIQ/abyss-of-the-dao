@@ -125,6 +125,7 @@ export function createLocalPreviewReplacementTargetsViewModel(input: Readonly<{
       conflicts: after?.status === 'conflict' ? boundedPointers(after.conflicts, budget) : [],
       invalidPatches: after?.status === 'invalid-patch'
         ? boundedPointers(after.failures, budget).map(({ declaration, failure }) => ({
+            ...('baseVersion' in failure && { baseVersion: failure.baseVersion }),
             ...declaration, reason: failure.reason, pointer: workshopEntryPatchFailurePointer(failure),
           }))
         : [],

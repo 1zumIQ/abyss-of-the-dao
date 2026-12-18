@@ -423,6 +423,7 @@ export class WorkshopPreviewWorkerRuntime {
     this.#expiry.expireIfNecessary(true);
     this.#emitLocalPreviewDetail(respondToLocalPreviewDetailRequest(request, {
       latestRevision: this.#latestRevision,
+      replacements: this.#replacementView,
       reportFailure: this.#reportFailure,
       interactionNode: ({ nodeKind, ownerId }) => this.#projections.interactionNode(
         this.#projectionState(), nodeKind, ownerId,

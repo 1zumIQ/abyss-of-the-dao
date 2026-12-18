@@ -1,3 +1,4 @@
+import { workshopReplacementDocument } from '@daoyuan/domain/entry-patch';
 import { OPENING_PRESETS_PER_PACKAGE, openingPresetContentSchema } from '@daoyuan/domain/opening/contracts';
 import { workshopEntryLabelSchema, workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
 import {
@@ -485,7 +486,7 @@ const consumerReleaseEntrySourcePageShapeV1 = {
 
 /**
  * An entry shown as bounded source text: an addition's body, or a
- * replacement's target and ordered patch, `{ target, patch }`. The target is
+ * replacement's target and signed edits. The target is
  * restated so a later page of a long patch still names it.
  */
 const consumerReleaseEntrySourcePageSchemaV1 = z.discriminatedUnion('operation', [
@@ -784,7 +785,7 @@ export function projectConsumerReleaseEntryDetailPage(
   const entry = document.entries[entryId];
   if (!entry) throw new ReleaseDocumentPresentationError();
   if (isWorkshopReplacementEntry(entry)) {
-    const { target, patch } = entry;
+    const { target } = entry;
     return consumerReleaseEntryDetailPageSchemaV1.parse({
       presentation: 'source',
       operation: 'replace',
@@ -793,7 +794,7 @@ export function projectConsumerReleaseEntryDetailPage(
       entryId,
       kind: entry.type,
       target,
-      page: projectTextPage(JSON.stringify({ target, patch }, null, 2), offset),
+      page: projectTextPage(JSON.stringify(workshopReplacementDocument(entry), null, 2), offset),
     });
   }
   const source = JSON.stringify(entry.content, null, 2);

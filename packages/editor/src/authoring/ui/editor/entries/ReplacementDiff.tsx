@@ -188,7 +188,7 @@ export function ReplacementDiff({
   onRevertAll,
   original,
   ownerVersion,
-  patchSize,
+  hasEdits,
 }: Readonly<{
   editable: boolean;
   edited: Json;
@@ -197,8 +197,8 @@ export function ReplacementDiff({
   onRevertAll: () => void;
   original: Json;
   ownerVersion: string;
-  /** Number of patch operations; a patch can be non-empty while no listed value differs. */
-  patchSize: number;
+  /** A patch can be non-empty even when no listed value differs. */
+  hasEdits: boolean;
 }>) {
   const t = useTranslations(messages);
   const { locale } = useLocale();
@@ -232,7 +232,7 @@ export function ReplacementDiff({
             options={[['changed', t('diff.changedOnly')], ['all', t('diff.allFields')]]}
             onChange={setView}
           />
-          <Button type="button" variant="ghost" size="sm" disabled={!editable || patchSize === 0} onClick={onRevertAll}>
+          <Button type="button" variant="ghost" size="sm" disabled={!editable || !hasEdits} onClick={onRevertAll}>
             <Undo2 aria-hidden="true" />
             {t('diff.revertAll')}
           </Button>

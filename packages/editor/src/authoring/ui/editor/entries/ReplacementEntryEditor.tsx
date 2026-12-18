@@ -1,4 +1,5 @@
 'use client';
+import { readJsonPath } from '@daoyuan/schema/json-pointer';
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { replacementOwnerNeedsPin, replacementOwnerVersion } from '@daoyuan/domain/mod-content/manifest';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
@@ -21,7 +22,7 @@ import type {
   WorkshopReplacementOriginalV1,
 } from '@daoyuan/editor/authoring/domain';
 import {
-  draftReplacementPatch,
+  draftReplacementEdits,
   evaluateDraftReplacement,
   replacementDefaultEnabled,
   withReplacementDefaultEnabled,
@@ -172,8 +173,9 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
   });
   const { value: edit, generation, savedGeneration } = controller.snapshot;
   const value = edit.entry;
+  const [preferLines, setPreferLines] = useState(true);
   const pendingEdit = generation !== savedGeneration;
-  const ownerVersion = (pendingEdit ? edit.ownerVersion : null) ?? chosenVersion ?? baseline ?? owner.versions[0] ?? null;
+  const ownerVersion = (pendingEdit ? edit.ownerVersion : null) ?? chosenVersion ?? value.textPatch?.baseVersion ?? baseline ?? owner.versions[0] ?? null;
   const originalRead = useSWR(
     ownerVersion === null ? null : authoringDataKeys.replacementOriginal(target.packageId, target.entryId, ownerVersion),
     () => getReplacementOriginal(target, ownerVersion!),
@@ -185,9 +187,14 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
     : undefined;
   const assetIds = useMemo(() => new Set(assets.map((asset) => asset.assetId)), [assets]);
   const evaluation = useMemo(() => (original
-    ? evaluateDraftReplacement({ original, patch: value.patch, assetIds })
-    : null), [assetIds, original, value.patch]);
+    ? evaluateDraftReplacement({ original, patch: value.patch, textPatch: value.textPatch, assetIds })
+    : null), [assetIds, original, value.patch, value.textPatch]);
   const edited = evaluation?.ok ? evaluation.content : null;
+  // The saved edit owns its mode. Until the body changes, switching modes
+  // only sets a preference and leaves unrelated JSON operations intact.
+  const bodyChanged = original && edited && 'worldbook' in edited
+    && readJsonPath(original.content, ['worldbook', 'content']) !== edited.worldbook.content;
+  const byLine = bodyChanged ? !!value.textPatch : preferLines;
   const issues = useAuthoringFieldIssues({ area: 'entries', entryId });
   const hasErrors = issues.some((issue) => issue.severity === 'error');
   const worldbookFieldsRef = useRef<WorldbookFieldsHandle>(null);
@@ -197,12 +204,15 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
   const [dependencyPending, setDependencyPending] = useState(false);
   const [dependencyError, setDependencyError] = useState<unknown>(null);
 
-  function updatePatch(patch: WorkshopDraftReplacementEntry['patch']) {
-    if (original) controller.update({ entry: { ...value, patch }, ownerVersion: original.ownerVersion });
+  function updatePatch(edits: ReturnType<typeof draftReplacementEdits>) {
+    if (original) controller.update({
+      entry: { type: kind, operation: 'replace', target, ...edits },
+      ownerVersion: original.ownerVersion,
+    });
   }
 
   function change(content: WorkshopEntryPatchJson) {
-    if (original) updatePatch(draftReplacementPatch(original, content));
+    if (original) updatePatch(draftReplacementEdits(original, content, byLine));
   }
 
   function addOwnerDependency() {
@@ -332,7 +342,7 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
       {original && evaluation && !evaluation.ok ? (
         <Notice
           action={editable ? (
-            <Button type="button" size="sm" variant="outline" onClick={() => updatePatch([])}>
+            <Button type="button" size="sm" variant="outline" onClick={() => updatePatch({ patch: [] })}>
               {translateCopy('replacemententry.recreate')}
             </Button>
           ) : undefined}
@@ -340,22 +350,36 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
           title={translateCopy('replacemententry.patchFailedTitle')}
           tone="error"
         >
-          {translateCopy('replacemententry.patchFailed', { value1: target.packageId, value2: original.ownerVersion })}
+          {evaluation.failure.reason === 'text-base-mismatch'
+            ? translateCopy('replacemententry.textMismatch', { version: evaluation.failure.baseVersion })
+            : translateCopy('replacemententry.patchFailed', { value1: target.packageId, value2: original.ownerVersion })}
           {' '}<code className="c-mono">{workshopEntryPatchFailurePointer(evaluation.failure) || '/'}</code>
         </Notice>
       ) : null}
 
       {original && edited !== null ? (
         <>
+          {isWorkshopEntityEntryKind(kind) ? (
+            <SettingsToggleRow
+              label={translateCopy('replacemententry.byLine')}
+              description={translateCopy('replacemententry.byLineHelp')}
+              checked={byLine}
+              disabled={!editable}
+              onCheckedChange={(checked) => {
+                setPreferLines(checked);
+                if (bodyChanged) updatePatch(draftReplacementEdits(original, edited, checked));
+              }}
+            />
+          ) : null}
           <ReplacementDiff
             kind={kind}
             original={original.content}
             edited={edited}
             ownerVersion={original.ownerVersion}
-            patchSize={value.patch.length}
+            hasEdits={!!value.patch?.length || !!value.textPatch}
             editable={editable}
             onChange={change}
-            onRevertAll={() => updatePatch([])}
+            onRevertAll={() => updatePatch({ patch: [] })}
           />
           {isWorkshopEntityEntryKind(kind) && 'worldbook' in edited ? (
             <ReplacementEntityFields

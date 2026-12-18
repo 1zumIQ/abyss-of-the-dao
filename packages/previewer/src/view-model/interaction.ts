@@ -1,7 +1,7 @@
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import { z } from 'zod';
 import { packageTypeSchemaV1 } from '@daoyuan/domain/mod-content/manifest';
-import { workshopContentNameSchema } from '@daoyuan/domain/dymod/content-text';
+import { workshopContentNameSchema, workshopContentTextSchema } from '@daoyuan/domain/dymod/content-text';
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   installableWorkshopEntryKindsAt,
@@ -103,6 +103,8 @@ const localPreviewInteractionEntrySchemaV1 = z.object({
     /** The fields the merged result changes from the published original, or contests; the first few. */
     pointers: z.array(z.string().max(1_536)).max(LOCAL_PREVIEW_INTERACTION_REPLACEMENT_LIST_LIMIT_V1).readonly(),
     conflicting: z.boolean(),
+    conflictLine: z.number().int().positive().optional(),
+    mismatchedBase: z.string().optional(),
     observation: graphReplacementTargetSchema.shape.observation,
     restorePending: graphReplacementTargetSchema.shape.restorePending,
     canRestore: graphReplacementTargetSchema.shape.canRestore,
@@ -240,6 +242,13 @@ export type LocalPreviewInteractionPackageContentActionV1 = Extract<
   LocalPreviewPackageContentOperationV1,
   { kind: 'restore-entry-original' | 'restore-package-original' }
 >;
+// Only a selected replacement transfers the combined body out of the Worker.
+export const localPreviewReplacementBodySchema = z.object({
+  target: graphReplacementTargetSchema.shape.target,
+  body: workshopContentTextSchema,
+});
+export type LocalPreviewReplacementBody = z.infer<typeof localPreviewReplacementBodySchema>;
+
 export type LocalPreviewInteractionEntryContentDetailV1 =
   LocalPreviewPackageContentSelectedEntryDetailV1;
 export const localPreviewInteractionEntryContentDetailSchemaV1 =
@@ -483,6 +492,8 @@ function nodeEntries(
           ...replacement.changes.map(({ pointer }) => pointer),
         ])].slice(0, LOCAL_PREVIEW_INTERACTION_REPLACEMENT_LIST_LIMIT_V1),
         conflicting: replacement.conflicts.length > 0,
+        conflictLine: replacement.conflicts.find(conflict => conflict.line)?.line,
+        mismatchedBase: replacement.invalidPatches.find(patch => patch.reason === 'text-base-mismatch')?.baseVersion,
         observation: replacement.observation,
         restorePending: replacement.restorePending,
         canRestore: replacement.canRestore,

@@ -19,9 +19,9 @@ import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import {
   byWorkshopEntryContentVersion,
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+  WORKSHOP_ENTRY_OPERATION_VERSIONS,
   isExactWorkshopOrder,
   workshopEntryOrders,
-  workshopDraftEntrySchema,
   type WorkshopDraftReplacementEntry,
   workshopEntityEntryKindSchemaAt,
   workshopEntryKindSchemaAt,
@@ -145,18 +145,22 @@ function createInlineDraftEntryDataSchemaAt(version: WorkshopEntryContentVersion
     label: workshopDymodEntityDisplayNameSchemaV1,
   });
 }
-// Both POST and PUT carry the same replacement entry. The version selects
-// the original for this edit only and never becomes a Draft field.
-const replacementData = z.strictObject({
-  ...draftMutationBodySchemaV1.shape,
-  contentVersion: z.literal(4),
-  ownerVersion: packageVersionSchema,
-  entry: workshopDraftEntrySchema.refine(
-    (entry): entry is WorkshopDraftReplacementEntry => isWorkshopReplacementEntry(entry),
-    'Only a replacement has an original owner version',
-  ),
-});
-const replacementBody = createEnvelopeSchema(WorkshopAuthoringEntryCommandSchemaVersion, replacementData);
+// The command's EC tag selects the replacement vocabulary. V4 commands
+// cannot smuggle text edits through the current draft schema.
+function replacementData<Shape extends z.ZodRawShape>(address: Shape) {
+  const entries = WORKSHOP_ENTRY_OPERATION_VERSIONS.map(version => z.strictObject({
+    ...draftMutationBodySchemaV1.shape,
+    ...address,
+    contentVersion: z.literal(version),
+    ownerVersion: packageVersionSchema,
+    entry: workshopEntryUnion(version, 'draft').refine(
+      (entry): entry is WorkshopDraftReplacementEntry => isWorkshopReplacementEntry(entry),
+      'Only a replacement has an original owner version',
+    ),
+  }));
+  return z.discriminatedUnion('contentVersion', entries as [typeof entries[number], ...typeof entries]);
+}
+const replacementBody = createEnvelopeSchema(WorkshopAuthoringEntryCommandSchemaVersion, replacementData({}));
 
 const createDraftEntryBodySchemaV3 = createEnvelopeSchema(
   WorkshopAuthoringEntryCommandSchemaVersion,
@@ -170,7 +174,7 @@ export const createDraftEntryBodySchema = z.union([
 ]);
 
 export const createDraftEntryCommandSchema = z.union([
-  createEnvelopeSchema(WorkshopAuthoringEntryCommandSchemaVersion, replacementData.extend(draftAddressShape)),
+  createEnvelopeSchema(WorkshopAuthoringEntryCommandSchemaVersion, replacementData(draftAddressShape)),
   createEnvelopeSchema(
     WorkshopAuthoringCommandSchemaVersion,
     z.discriminatedUnion('type', [
@@ -223,7 +227,7 @@ export const updateDraftEntryBodySchema = z.union([
 const entryAddressShape = workshopDraftEntryLocatorSchema.shape;
 
 export const updateDraftEntryCommandSchema = z.union([
-  createEnvelopeSchema(WorkshopAuthoringEntryCommandSchemaVersion, replacementData.extend(entryAddressShape)),
+  createEnvelopeSchema(WorkshopAuthoringEntryCommandSchemaVersion, replacementData(entryAddressShape)),
   createEnvelopeSchema(
     WorkshopAuthoringCommandSchemaVersion,
     updateDraftEntryBodyDataSchemaV1.extend(entryAddressShape),

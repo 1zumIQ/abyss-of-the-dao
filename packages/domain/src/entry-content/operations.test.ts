@@ -71,6 +71,16 @@ describe('entries of an entry-content version with operations', () => {
       .toContainEqual(zodIssue(['patch'], 'too_small'));
   });
 
+  it('keeps signed text edits exclusive to V5 entities even beside a V4 JSON patch', () => {
+    const textPatch = { baseVersion: '5.6.0', baseHash: `sha256:${'a'.repeat(64)}`, diff: '@@ -0,0 +1 @@\n+Snow\n' };
+    const entry = { type: 'worldbook', operation: 'replace', target: packageTarget, textPatch } as const;
+    const v5 = workshopEntryUnion(5, 'published');
+    expect(v5.parse(entry)).toEqual(entry);
+    expect(v5.safeParse({ ...entry, type: 'script', patch }).success).toBe(false);
+    expect(workshopEntryUnion(4, 'published').safeParse({ ...entry, patch }).success).toBe(false);
+    expect(lowestWorkshopEntryContentVersion([replacement('regex'), entry])).toBe(5);
+  });
+
   it('lets an unfinished Draft replacement hold an empty patch', () => {
     expect(workshopEntryUnion(4, 'draft').safeParse({ ...replacement('worldbook'), patch: [] }).success).toBe(true);
   });
@@ -134,7 +144,7 @@ describe('tagged entries', () => {
     expect(schema.safeParse({ contentVersion: 3, ...addition('regex') }).success).toBe(false);
   });
 
-  it.each([[1, 1], [2, 2], [3, 3], [4, 3]] as const)(
+  it.each([[1, 1], [2, 2], [3, 3], [4, 3], [5, 3]] as const)(
     'stores a body of entry-content %i under body vocabulary %i',
     (version, bodyVersion) => {
       // Stored Regex/script resources carry this tag in their hashed bytes.

@@ -124,7 +124,7 @@ describe('compiled character creator Workshop installation', () => {
     expect(document!.bytes.byteLength).toBeLessThanOrEqual(DYMOD_MAX_ENTRY_DOCUMENT_BYTES);
     expect(built.artifactBytes.byteLength).toBeLessThanOrEqual(DYMOD_MAX_ARTIFACT_BYTES);
     expect(new TextDecoder().decode(document!.bytes)).toBe(requireCanonicalJson({target, patch}));
-    expect(dymodReplacementDocumentSchema.parse(JSON.parse(new TextDecoder().decode(document!.bytes)))).toEqual({target, patch});
+    expect(dymodReplacementDocumentSchema('regex', 4).parse(JSON.parse(new TextDecoder().decode(document!.bytes)))).toEqual({target, patch});
     expect(verified.manifest.payload.dependencies).toEqual({[DAOYUAN_CORE_ID]: supportedCoreRange});
     expect(verified.manifest.payload.conflicts).toEqual({});
     expect(verified.manifest.payload.entries[dymodTestEntryId]).toEqual({type: 'regex', operation: 'replace', path: `regex/${dymodTestEntryId}.json`});

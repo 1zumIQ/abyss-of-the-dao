@@ -164,7 +164,7 @@ export function workshopAuthoringEntryUnion<
     (kind, operation) => isWorkshopEntryResourceKind(kind)
       ? references[kind].extend({ ...extra, ...operation })
       : z.strictObject({ type: z.literal(kind), content: workshopEntryContentSchemaAt(version, form, kind), ...extra, ...operation }),
-    (kind) => workshopReplacementEntrySchema(kind, form, extra),
+    (kind) => workshopReplacementEntrySchema(version, kind, form, extra),
   ) as WorkshopEntryUnion<V, F, Extra, Extra, typeof references>;
 }
 
