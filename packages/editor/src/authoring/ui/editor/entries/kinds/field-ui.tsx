@@ -178,20 +178,49 @@ export function CheckField({
   );
 }
 
-/** A group of settings in the Advanced panel. */
-export function SubGroup({
+/** A group of settings in the Advanced panel: a small heading over rows split by hairlines. */
+export function SettingsGroup({
   children,
   help,
   title,
 }: Readonly<{ children: ReactNode; help?: ReactNode; title: string }>) {
   return (
-    <fieldset className="c-sub">
-      <h5 className="c-sub__head">
+    <section className="c-adv-group" aria-label={title}>
+      <h5 className="c-adv-group__head">
         {title}
         {help ? <HelpHint label={title} size="compact">{help}</HelpHint> : null}
       </h5>
-      {children}
-    </fieldset>
+      <div className="c-adv-group__rows">{children}</div>
+    </section>
+  );
+}
+
+/**
+ * One setting row: its label, with a description line where given, beside a
+ * control of fixed width. With `stack`, the control takes the row's width under
+ * its label.
+ */
+export function SettingRow({
+  children,
+  description,
+  invalid = false,
+  label,
+  stack = false,
+}: Readonly<{
+  children: ReactNode;
+  description?: ReactNode;
+  invalid?: boolean;
+  label: ReactNode;
+  stack?: boolean;
+}>) {
+  return (
+    <div className={stack ? 'c-set c-set--stack' : 'c-set'} data-invalid={invalid ? true : undefined}>
+      <div className="c-set__label">
+        {label}
+        {description ? <p className="c-set__desc">{description}</p> : null}
+      </div>
+      <div className="c-set__control">{children}</div>
+    </div>
   );
 }
 

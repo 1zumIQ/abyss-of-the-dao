@@ -32,6 +32,7 @@ const copy = {
   'fields.advanced': 'Advanced',
   'fields.activation': 'Activation',
   'fields.activationAlways': 'Always',
+  'fields.chance': 'Chance',
   'fields.content': 'Content',
   'fields.contentPreview': 'Content preview',
   'fields.contentView': 'Content view',
@@ -39,8 +40,12 @@ const copy = {
   'fields.excludeRecursion': 'Not triggered by other entries',
   'fields.order': 'Order',
   'fields.position': 'Position',
+  'fields.probability': 'Probability',
+  'fields.probabilityAlways': 'Always inserted when it activates.',
+  'fields.probabilityOff': 'Off: always inserted when it activates.',
   'fields.resetAdvanced': 'Reset advanced to defaults',
   'fields.scanDepth': 'Scan depth',
+  'fields.useProbability': 'Use probability',
   'fields.vectorized': 'Vectorized',
   'worldbookfields.afterCharacterDefinition': 'After character definition',
   'worldbookfields.atSpecifiedDepth': 'At specified depth',
@@ -133,6 +138,23 @@ describe('WorldbookFields advanced panel', () => {
     expect(current.extensions.delay_until_recursion).toBe(false);
     expect(screen.getByText('All defaults')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: t('fields.resetAdvanced') })).not.toBeInTheDocument();
+  });
+
+  it('puts the probability switch and chance in one row, described by the hint', () => {
+    let current = worldbookContent();
+    render(<WorldbookHarness onValue={(value) => { current = value; }} />);
+    fireEvent.click(screen.getByText(t('fields.advanced')));
+
+    const probability = screen.getByRole('region', { name: t('fields.probability') });
+    const chance = within(probability).getByRole('textbox', { name: t('fields.chance') });
+    const use = within(probability).getByRole('checkbox', { name: t('fields.useProbability') });
+    expect(chance.closest('.c-set')).toBe(use.closest('.c-set'));
+    expect(within(probability).getByText(t('fields.probabilityAlways'))).toHaveClass('c-set__desc');
+
+    fireEvent.click(use);
+    expect(current.extensions.useProbability).toBe(false);
+    expect(chance).toBeDisabled();
+    expect(within(probability).getByText(t('fields.probabilityOff'))).toBeInTheDocument();
   });
 });
 

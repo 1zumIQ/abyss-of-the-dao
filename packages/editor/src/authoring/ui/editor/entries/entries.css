@@ -1753,67 +1753,6 @@
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
 }
-.c-subs {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-3);
-}
-.c-sub {
-  display: grid;
-  min-width: 0;
-  align-content: start;
-  gap: var(--space-3);
-  margin: 0;
-  padding: var(--space-3) var(--space-4) var(--space-4);
-  border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-md);
-  background: color-mix(in oklab, var(--panel-raised) 35%, transparent);
-}
-.c-sub__head {
-  display: flex;
-  height: 1.5rem;
-  align-items: center;
-  gap: var(--space-2);
-  margin: 0;
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-  font-weight: 650;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-}
-.c-sub__row {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-3);
-}
-.c-sub__row--3 {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-.c-sub__row--end {
-  align-items: end;
-}
-.c-sub__inline {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: var(--space-3);
-}
-.c-sub .c-field > .c-segmented,
-.c-sub .c-field .c-segmented {
-  height: 2rem;
-  box-sizing: border-box;
-}
-.c-sub .c-segmented__item {
-  flex: 1 1 0;
-}
-.c-checks {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 0 var(--space-3);
-}
-.c-checks--1 {
-  grid-template-columns: minmax(0, 1fr);
-}
 .c-unit {
   position: relative;
   display: flex;
@@ -1835,10 +1774,6 @@
   font-size: var(--text-xs);
   pointer-events: none;
   transform: translateY(-50%);
-}
-.c-unit--sm {
-  width: 6.5rem;
-  flex: none;
 }
 .c-chips {
   display: flex;
@@ -1879,26 +1814,11 @@
 .c-advanced__foot {
   display: flex;
   min-height: 2rem;
-  justify-content: flex-end;
+  justify-content: flex-start;
   margin-top: var(--space-3);
 }
 .c-advanced__foot:empty {
   display: none;
-}
-.c-sub .c-segmented {
-  display: flex;
-  width: 100%;
-  min-width: 0;
-  padding: 0.125rem;
-}
-.c-sub .c-segmented__item {
-  min-width: 0;
-  flex: 1 1 0;
-  justify-content: center;
-  padding-inline: 0.25rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .c-check {
   align-items: flex-start;
@@ -1917,13 +1837,6 @@
   text-overflow: clip;
   white-space: normal;
   overflow-wrap: anywhere;
-}
-.c-sub__inline {
-  align-items: center;
-}
-.c-sub__inline .c-check {
-  min-width: 0;
-  flex: 1 1 auto;
 }
 .c-ed-disclosure > :not(svg):not(b):not(small) {
   min-width: 0;
@@ -2041,9 +1954,6 @@
   .c-switches > * + * {
     border-inline-start: 0;
     border-top: 0.0625rem solid var(--line);
-  }
-  .c-subs {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 @media (max-width: 40rem) {
@@ -2728,5 +2638,177 @@
   }
   .c-rp__foot {
     display: none;
+  }
+}
+
+/* Advanced, flat: the section is the disclosure and a settings list. No box around Advanced or its groups; a group
+   is a small heading over rows split by hairlines. A row is its label (with help, and a description line where
+   the value needs reading) beside a control of fixed width. Groups pack two across where the editor is wide. */
+.c-advanced--flat {
+  border: 0;
+  border-radius: 0;
+}
+.c-advanced--flat > .c-ed-disclosure {
+  padding-inline: 0;
+}
+.c-advanced--flat > .c-advanced__body {
+  padding: 0 0 var(--space-2);
+}
+.c-adv {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 21rem), 1fr));
+  align-items: start;
+  gap: var(--space-5) var(--space-8, 2rem);
+}
+.c-adv-group {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+}
+.c-adv-group__head {
+  display: flex;
+  height: 1.75rem;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.c-adv-group__rows {
+  display: grid;
+  min-width: 0;
+  border-top: 0.0625rem solid var(--line);
+}
+.c-adv-group__rows > * {
+  border-bottom: 0.0625rem solid var(--line);
+}
+.c-adv-group__rows > .c-check {
+  min-height: 2.75rem;
+  align-items: center;
+  padding-block: var(--space-2);
+}
+.c-adv-group__rows > .c-check > :first-child {
+  margin-top: 0;
+}
+.c-adv-group__rows > .c-chips {
+  padding-block: var(--space-3) var(--space-2);
+  border-bottom: 0;
+}
+.c-adv-group__rows > .c-hint {
+  margin: 0;
+  padding-bottom: var(--space-3);
+}
+.c-set {
+  display: grid;
+  min-width: 0;
+  min-height: 2.75rem;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-1) var(--space-3);
+  padding-block: var(--space-2);
+}
+.c-set__label {
+  display: grid;
+  min-width: 0;
+  gap: 0.125rem;
+}
+.c-set__label > .c-label {
+  min-height: 1.5rem;
+}
+.c-set__label > .c-check {
+  min-height: 1.5rem;
+  padding-block: 0;
+  align-items: center;
+}
+.c-set__label > .c-check > :first-child {
+  margin-top: 0;
+}
+.c-set__desc {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  line-height: 1.125rem;
+}
+.c-set__control {
+  display: flex;
+  min-width: 0;
+  justify-content: flex-end;
+}
+/* Fixed control widths: numbers 7rem, selects 9.5rem, three-way choices 11.5rem. */
+.c-set__control > .c-unit,
+.c-set__control > input,
+.c-set__pair > .c-unit {
+  width: 7rem;
+  flex: none;
+}
+.c-set__control > [data-slot="native-select-wrapper"],
+.c-set__control > [data-slot="native-select-wrapper"] select {
+  width: 9.5rem;
+}
+.c-set__control > .c-segmented {
+  display: flex;
+  width: 11.5rem;
+  height: 2rem;
+  min-height: 0;
+  box-sizing: border-box;
+  padding: 0.125rem;
+}
+.c-set__control > .c-segmented > .c-segmented__item {
+  min-width: 0;
+  flex: 1 1 0;
+  justify-content: center;
+  padding-inline: 0.375rem;
+  white-space: nowrap;
+}
+.c-set__pair {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+/* A text field takes the row's width, under its label. */
+.c-set--stack {
+  grid-template-columns: minmax(0, 1fr);
+}
+.c-set--stack > .c-set__control {
+  justify-content: stretch;
+}
+.c-set--stack > .c-set__control > * {
+  width: 100%;
+}
+.c-adv-checks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--space-3);
+  padding-block: var(--space-1);
+}
+.c-adv-checks > .c-check {
+  min-height: 2.5rem;
+  align-items: center;
+  padding-block: 0;
+}
+.c-adv-checks > .c-check > :first-child {
+  margin-top: 0;
+}
+@media (max-width: 40rem) {
+  /* Phones: one column of groups; the same rows, so controls keep their width and nothing is cut. */
+  .c-adv {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-5);
+  }
+  .c-set__control > .c-segmented {
+    width: 10.5rem;
+    min-height: var(--navigation-control-size-mobile);
+  }
+  .c-set__control > [data-slot="native-select-wrapper"],
+  .c-set__control > [data-slot="native-select-wrapper"] select {
+    width: 8.5rem;
+  }
+  /* Phone inputs use the 16px text that stops zoom on focus, so number fields widen to keep "Global" whole. */
+  .c-set__control > .c-unit,
+  .c-set__pair > .c-unit {
+    width: 8rem;
   }
 }
