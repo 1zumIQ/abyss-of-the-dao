@@ -22,6 +22,7 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { pickImageFile } from '../assets/asset-files';
 import { ImageLibraryPicker } from '../assets/ImageLibraryPicker';
+import type { EntryImageUpload } from './kinds/behavior';
 import { Tip, TipText } from './kinds/field-ui';
 
 /**
@@ -51,10 +52,7 @@ export interface EntryImagePickerProps<Slot = never> {
   /** A direct-drop upload finishing later names the slot it was dropped on. */
   onChange: (assetId: string | null, droppedOn?: Slot) => void;
   onDirectUploadChange?: () => Promise<void>;
-  onQuickUpload?: (
-    file: File,
-    onProgress: (percentage: number) => void,
-  ) => Promise<string>;
+  onQuickUpload?: EntryImageUpload;
   /** What this picker currently edits; a direct drop reports it back with its late result. */
   slot?: Slot;
   /** Tooltip of the trigger. */
@@ -148,7 +146,7 @@ export function EntryImagePicker<Slot = never>({
     setOpen(false);
   };
 
-  function uploadFiles(files: readonly File[]) {
+  function uploadFiles(files: readonly File[], folder: string) {
     return runPromise(Effect.gen(function* () {
       if (!onQuickUpload || disabled || uploadPendingRef.current || files.length === 0) return;
       const batch = multi ? files : files.slice(0, 1);
@@ -160,7 +158,7 @@ export function EntryImagePicker<Slot = never>({
           setUploading({ index: index + 1, total: batch.length, percent: 0 });
           const assetId = yield* awaitPort(onQuickUpload(file, (percent) => {
             if (mountedRef.current) setUploading({ index: index + 1, total: batch.length, percent });
-          }));
+          }, folder));
           uploaded.push(assetId);
         }
       }).pipe(
@@ -359,7 +357,7 @@ export function EntryImagePicker<Slot = never>({
             {uploadErrorDetails ? <FailureDetails {...uploadErrorDetails} compact /> : null}
           </div>
         ) : null}
-        onUpload={onQuickUpload ? (files) => void uploadFiles(pickImageFiles(files)) : undefined}
+        onUpload={onQuickUpload ? (files, folder) => void uploadFiles(pickImageFiles(files), folder) : undefined}
         onConfirm={confirm}
         onCloseAutoFocus={(event) => {
           event.preventDefault();

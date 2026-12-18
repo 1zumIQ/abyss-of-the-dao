@@ -67,7 +67,7 @@ import { CharacterDependencyNotice, useDraftRelations } from './CharacterDepende
 import { editorEntryForm, entryTypeLabel } from './kinds';
 import { EntryHead } from './EntryHead';
 import { ReplacementDiff } from './ReplacementDiff';
-import type { EditorFormEntry } from './kinds/behavior';
+import type { EditorFormEntry, EntryImageUpload } from './kinds/behavior';
 import type { WorldbookFieldsHandle } from './kinds/EntryFields';
 import { messages } from './messages';
 
@@ -84,7 +84,7 @@ export interface ReplacementEntryEditorProps {
   initial: ReplacementReadModel;
   onDeleted?: (entryId: string) => void;
   onEntryCollectionMutationPendingChange?: (pending: boolean) => void;
-  onUploadImage: (file: File, onProgress: (percentage: number) => void) => Promise<string>;
+  onUploadImage: EntryImageUpload;
   variant?: WorkshopAuthoringMode;
   onPrevious?: () => void;
   onNext?: () => void;
@@ -425,7 +425,7 @@ function ReplacementEntityFields({
   entryId: string;
   variant: WorkshopAuthoringMode;
   assets: WorkshopAuthoringAssetsReadModelV1['assets'];
-  onUploadImage: (file: File, onProgress: (percentage: number) => void) => Promise<string>;
+  onUploadImage: EntryImageUpload;
   flush: () => Promise<void>;
   focusPointer: string | null;
   textPosition: EditorTextPosition | null;

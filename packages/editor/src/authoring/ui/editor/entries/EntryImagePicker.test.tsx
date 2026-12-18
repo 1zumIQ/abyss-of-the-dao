@@ -206,7 +206,7 @@ describe('EntryImagePicker uploads', () => {
     fireEvent.drop(within(dialog).getByRole('button', { name: dropZone }), {
       dataTransfer: { files: [file] },
     });
-    await waitFor(() => expect(onQuickUpload).toHaveBeenCalledWith(file, expect.any(Function)));
+    await waitFor(() => expect(onQuickUpload).toHaveBeenCalledWith(file, expect.any(Function), 'assets'));
     return { dialog, pending, unmount: view.unmount };
   }
 
@@ -275,6 +275,7 @@ describe('EntryImagePicker uploads', () => {
         disabled={false}
         id="entity-image-add"
         dialogTitle="Add images"
+        attachedAssetIds={new Set([gammaId])}
         onAdd={onAdd}
         onChange={vi.fn()}
         onQuickUpload={onQuickUpload}
@@ -294,8 +295,8 @@ describe('EntryImagePicker uploads', () => {
     });
 
     await waitFor(() => expect(onAdd).toHaveBeenCalledWith([alphaId, betaId]));
-    expect(onQuickUpload).toHaveBeenNthCalledWith(1, files[0], expect.any(Function));
-    expect(onQuickUpload).toHaveBeenNthCalledWith(2, files[1], expect.any(Function));
+    expect(onQuickUpload).toHaveBeenNthCalledWith(1, files[0], expect.any(Function), 'assets/characters/snow');
+    expect(onQuickUpload).toHaveBeenNthCalledWith(2, files[1], expect.any(Function), 'assets/characters/snow');
   });
 
   it('reports failures and unlocks the picker after Strict Mode effect replay', async () => {

@@ -66,7 +66,7 @@ import {
   useDraftSection,
 } from '../../state';
 import { useDraftWebMcpStructuralAnchor } from '../../webmcp/DraftWebMcpProvider';
-import { useAuthoringFieldIssues } from '../AuthoringIssues';
+import { useAuthoringValidation } from '../AuthoringIssues';
 import {
   entryRegionIdForPointer,
   focusEditorElement,
@@ -211,18 +211,18 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
   const assetItems = assetController.snapshot.value;
   const entries = useMemo(() => orderedEntryItems(listValue), [listValue]);
   const entriesByOrder = useMemo(() => groupEntries(entries), [entries]);
-  const entryAreaIssues = useAuthoringFieldIssues({ area: 'entries' });
+  const { issues } = useAuthoringValidation();
   // Per entry: its number of issues and the first issue's message, as the list row summary.
   const authoritativeIssues = useMemo(() => {
     const byEntry = new Map<string, { count: number; summary: string }>();
-    for (const issue of entryAreaIssues) {
-      if (issue.locator.target.kind !== 'entry') continue;
+    for (const issue of issues) {
+      if (!issue.currentForFields || issue.locator.area !== 'entries' || issue.locator.target.kind !== 'entry') continue;
       const current = byEntry.get(issue.locator.target.entryId);
       if (current) current.count += 1;
       else byEntry.set(issue.locator.target.entryId, { count: 1, summary: issue.message });
     }
     return byEntry;
-  }, [entryAreaIssues]);
+  }, [issues]);
   const issueSummaryFor = useCallback((entryId: string) => authoritativeIssues.get(entryId)?.summary ?? null, [authoritativeIssues]);
   const issueCountFor = useCallback((entryId: string) => (
     authoritativeIssues.get(entryId)?.count ?? 0
@@ -722,7 +722,8 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
     },
   ].filter((list) => list !== null);
   // Grouped view: one fold per type, and one for the changes to existing entries.
-  const folds = (() => {
+  const folds = useMemo(() => {
+    if (view !== 'grouped') return [];
     const byKey = new Map<string, EntryListItem[]>();
     for (const entry of visibleEntries) {
       const key = entry.operation === 'replace' ? 'replacements' : entry.type;
@@ -739,7 +740,7 @@ export function EntryWorkspace({ assets, editable, initialEntry, initialList, na
         hasIssues: list.some((entry) => authoritativeIssues.has(entry.entryId)),
         all: key === 'replacements' ? entriesByOrder.replacements : entriesByOrder[workshopEntryOrderingKey(list[0]!.type)],
       }));
-  })();
+  }, [view, visibleEntries, entriesByOrder, authoritativeIssues, translateCopy, locale]);
   const countLabel = (shown: number, total: number) => (filterActive
     ? translateCopy('browser.countOf', { value1: String(shown), value2: String(total) })
     : String(total));

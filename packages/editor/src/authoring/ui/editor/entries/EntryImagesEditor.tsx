@@ -17,7 +17,7 @@ import { IMAGE_COMMENT_MAX_LENGTH, IMAGE_NAME_MAX_LENGTH } from '@daoyuan/conten
 import { draftAssetPreviewPath } from '../../api/asset-preview';
 import { EntryImagePicker } from './EntryImagePicker';
 import { FieldLabel, TagsInput, Tip } from './kinds/field-ui';
-import type { EditorEntityImages } from './kinds/behavior';
+import type { EditorEntityImages, EntryImageUpload } from './kinds/behavior';
 
 type DraftSourceImage = EditorEntityImages[number];
 
@@ -30,10 +30,7 @@ interface EntryImagesEditorProps {
   images: EditorEntityImages;
   onChange: (images: EditorEntityImages) => void;
   onDirectUploadChange: () => Promise<void>;
-  onQuickUpload: (
-    file: File,
-    onProgress: (percentage: number) => void,
-  ) => Promise<string>;
+  onQuickUpload: EntryImageUpload;
 }
 
 function withoutEmptyComment(

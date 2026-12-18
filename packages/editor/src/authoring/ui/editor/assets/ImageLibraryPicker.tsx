@@ -27,7 +27,7 @@ import { messages } from './messages';
 import { useFolderFold } from './use-folder-fold';
 
 type Asset = WorkshopAuthoringAssetDescriptorV1;
-type PickerFilter = 'all' | 'unused' | 'new';
+type PickerFilter = 'all' | 'new';
 
 const GROUP_PAGE = 8;
 const PER_GROUP = 12;
@@ -56,8 +56,6 @@ export interface ImageLibraryPickerProps {
   uploadStatus?: ReactNode;
   title: string;
   uploadDisabled?: boolean;
-  /** How many entries use each image. Without it the Not used filter is hidden. */
-  usage?: ReadonlyMap<string, number>;
 }
 
 /** Add images: upload, or pick from a library of hundreds, in folder groups that fold. */
@@ -86,7 +84,6 @@ function ImageLibraryPickerContent({
   uploadDisabled = false,
   uploadNotice,
   uploadStatus,
-  usage,
 }: ImageLibraryPickerProps) {
   const translateCopy = useTranslations(messages);
   const multi = mode === 'add';
@@ -121,9 +118,9 @@ function ImageLibraryPickerContent({
 
   const list = useMemo(() => sortImages(assets.filter((asset) => (
     inImageScope(asset, folder)
-    && (filter === 'all' || (filter === 'new' ? inImageScope(asset, 'new') : (usage?.get(asset.assetId) ?? 0) === 0))
+    && (filter === 'all' || inImageScope(asset, 'new'))
     && matchesImageQuery(asset, query)
-  )), 'path'), [assets, filter, folder, query, usage]);
+  )), 'path'), [assets, filter, folder, query]);
   const groups = useMemo(() => groupImages(list), [list]);
   const shownGroups = groups.slice(0, groupLimit);
   const fold = useFolderFold(shownGroups.map((group) => group.key));
@@ -190,7 +187,6 @@ function ImageLibraryPickerContent({
 
   const filters: Array<[PickerFilter, string]> = [
     ['all', translateCopy('imagepicker.all')],
-    ...(usage ? [['unused', translateCopy('imagepicker.notUsed')] as [PickerFilter, string]] : []),
     ['new', translateCopy('imagepicker.newInDraft')],
   ];
   const resetPaging = () => setGroupLimit(GROUP_PAGE);
@@ -329,16 +325,9 @@ function ImageLibraryPickerContent({
                 renderTile={(asset) => {
                   const added = multi && (attachedAssetIds?.has(asset.assetId) ?? false);
                   const isSelected = selected.includes(asset.assetId);
-                  const used = usage?.get(asset.assetId);
                   const meta = added
                     ? translateCopy('imagepicker.alreadyInThisEntry')
-                    : used === undefined
-                      ? `${asset.width} × ${asset.height}`
-                      : used === 0
-                        ? translateCopy('imagepicker.notUsed')
-                        : used === 1
-                          ? translateCopy('imagepicker.usedByOne')
-                          : translateCopy('imagepicker.usedBy', { count: used });
+                    : `${asset.width} × ${asset.height}`;
                   const tileTheme = imageTheme(asset.path);
                   return (
                     <Tooltip>

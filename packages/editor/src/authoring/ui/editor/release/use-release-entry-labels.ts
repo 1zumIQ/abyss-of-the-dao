@@ -25,9 +25,9 @@ export function useReleaseEntryLabels(
     { revalidateOnFocus: false, revalidateOnReconnect: false },
   );
   return useMemo(
-    () => (data
+    () => (data?.revision === revision
       ? new Map(data.entries.map((entry) => [entry.entryId, entryListLabel(entry)]))
       : NO_LABELS),
-    [data],
+    [data, revision],
   );
 }
