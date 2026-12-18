@@ -191,8 +191,9 @@ export type ReplacementEvidence = Readonly<{
   target: Readonly<{ packageId: string; entryId: string }>;
   pointer?: string;
   line?: number;
-  mismatchedBase?: string;
-  alignmentLimit?: string;
+  /** Why an invalid patch fails. */
+  failure?: string;
+  /** The authoring version of an owner conflict or a text failure. */
   baseVersion?: string;
   contributors: readonly Readonly<{ packageId: string; version: string; entryId: string }>[];
   omittedContributorCount: number;

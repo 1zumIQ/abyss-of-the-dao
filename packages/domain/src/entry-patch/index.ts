@@ -15,6 +15,7 @@ export {
   workshopEntryEdits,
   workshopDraftEntryEdits,
   workshopReplacementDocument,
+  workshopTextBaseReleases,
   workshopTextPatchSchema,
   type WorkshopEntryEdits,
   type WorkshopTextPatch,
@@ -42,7 +43,6 @@ export {
   bindWorkshopEntryPatches,
   compareWorkshopEntryPatchDeclarations,
   createWorkshopEntryPatchMerger,
-  mergeWorkshopEntryPatches,
   mergeEvaluatedEntryPatches,
   WORKSHOP_ENTRY_APPENDABLE_POINTERS,
   type WorkshopEntryMergeConflict,
@@ -50,5 +50,5 @@ export {
   type WorkshopEntryMergeResult,
   type WorkshopEntryPatchDeclaration,
 } from './merge';
-export { workshopTextBaseVersion, WORKSHOP_TEXT_PATH, TEXT_POINTER as WORKSHOP_TEXT_POINTER, type TextEdit } from './text';
+export { workshopTextBaseVersion, workshopTextBody, WORKSHOP_TEXT_PATH, TEXT_POINTER as WORKSHOP_TEXT_POINTER, type TextEdit } from './text';
 export { generateWorkshopEntryPatch, generateWorkshopEntryEdits } from './generate';

@@ -62,7 +62,9 @@ export type WorkshopTavernPinnedCard = Readonly<{
  * plan is refused before any write.
  */
 export type WorkshopTavernCoreCardSource = Readonly<{
-  resolve(input: Readonly<({ cardName: string } | { coreVersion: string }) & {
+  /** Without a card name, the manifest alone names a historical card version. */
+  resolve(input: Readonly<{
+    cardName?: string;
     targetIds: ReadonlySet<string>;
     cardManifest: PublishedCardManifest | undefined;
   }>): Effect.Effect<WorkshopTavernPinnedCard | null, unknown>;
@@ -189,6 +191,7 @@ function failMerge(
       return replacementFailure('replacement-patch-invalid', 'A patch cannot be applied to its target', target, {
         pointer: pointer ?? '',
         ...location,
+        failure: failure.reason,
         contributors: [declaration],
       });
     }
@@ -361,7 +364,7 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
   for (const [coreVersion, targetIds] of neededCards) {
     const cardManifest = input.verification.historicalCard?.(coreVersion);
     if (!cardManifest || !input.coreCardSource) continue;
-    const historical = yield* input.coreCardSource.resolve({ coreVersion, targetIds, cardManifest });
+    const historical = yield* input.coreCardSource.resolve({ targetIds, cardManifest });
     if (historical) cards.set(coreVersion, historical);
   }
   for (const { replacement, kind, core, ownerVersion, owner, patches, sourceOwner, sourcePatches } of pending) {

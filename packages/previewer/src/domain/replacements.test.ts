@@ -100,6 +100,7 @@ function core(
     version: CORE_VERSION,
     definitions: new Map(Object.keys(originals).map(id => [id, { kind: 'regex' as const }])),
     original: (entryId) => originals[entryId] ?? null,
+    history: new Map(),
   };
 }
 
@@ -144,6 +145,7 @@ describe('local preview in-place replacement analysis', () => {
       button: { enabled: false, buttons: [] }, export_with: { data: true, button: true } };
     const card: LocalPreviewCoreReplacementSource = {
       version: CORE_VERSION, definitions: new Map([[to.entryId, { kind: 'script' }]]), original: () => original,
+      history: new Map(),
     };
     const change = (id: string, path: string, value: string) =>
       patch(id, [{ op: 'replace', path, value }], { to, type: 'script' });

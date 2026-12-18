@@ -102,14 +102,25 @@ function PatchedEntry({
 
 function PatchFailure({ failure }: Readonly<{ failure: ReviewReplacementFailureTransport }>) {
   const translateCopy = useTranslations(messages);
-  const summary = failure.reason === 'operation-failed'
-    ? translateCopy('replacemententry.operationFailed', { value1: String(failure.operationIndex + 1) })
-    : failure.reason === 'identity-changed'
-      ? translateCopy('replacemententry.identityChanged')
-      : translateCopy('replacemententry.contentInvalid');
-  const issues = failure.reason === 'operation-failed'
-    ? [{ pointer: failure.pointer, message: failure.message }]
-    : failure.issues;
+  const summary = (() => {
+    switch (failure.reason) {
+      case 'operation-failed':
+        return translateCopy('replacemententry.operationFailed', { value1: String(failure.operationIndex + 1) });
+      case 'text-base-mismatch':
+        return translateCopy('replacemententry.textBaseMismatch', { version: failure.baseVersion });
+      case 'text-patch-invalid':
+        return translateCopy('replacemententry.textPatchInvalid', { version: failure.baseVersion });
+      case 'text-body-changed':
+        return translateCopy('replacemententry.textBodyChanged');
+      case 'identity-changed':
+        return translateCopy('replacemententry.identityChanged');
+      case 'content-invalid':
+        return translateCopy('replacemententry.contentInvalid');
+    }
+  })();
+  const issues = 'issues' in failure
+    ? failure.issues
+    : [{ pointer: failure.pointer, message: 'message' in failure ? failure.message : null }];
   return (
     <div className="c-workshop-notice" data-tone="error" role="alert">
       <p>{translateCopy('replacemententry.patchInvalid')}</p>

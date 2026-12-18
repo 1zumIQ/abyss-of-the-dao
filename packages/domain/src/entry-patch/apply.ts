@@ -77,11 +77,11 @@ export function workshopEntryPatchFailurePointer(
 export type InstalledPatchFailure = WorkshopEntryPatchFailure
   | Readonly<{ reason: 'text-alignment-limit'; pointer: typeof TEXT_POINTER; baseVersion: string }>;
 
+/** Where a failure points. A text failure also names the authoring version its reason concerns. */
 export function workshopEntryPatchFailureLocation(failure: InstalledPatchFailure) {
   return {
     pointer: workshopEntryPatchFailurePointer(failure),
-    ...(failure.reason === 'text-alignment-limit' && { alignmentLimit: failure.baseVersion }),
-    ...(failure.reason === 'text-base-mismatch' && { mismatchedBase: failure.baseVersion }),
+    ...('baseVersion' in failure && { baseVersion: failure.baseVersion }),
   };
 }
 
@@ -189,20 +189,22 @@ export function evaluateWorkshopEntryPatch(
     const location = { pointer: TEXT_POINTER, baseVersion } as const;
     const mismatch = { ok: false, failure: { reason: 'text-base-mismatch', ...location } } as const;
     if (body === undefined || (input.authoringVersion !== undefined && input.authoringVersion !== baseVersion)) return mismatch;
-    let base = body;
+    // Set only when the signed base is a historical body that needs a rebase.
+    let historical: Readonly<{ base: string; history: TextHistory }> | undefined;
     if (!matchesWorkshopTextBase(body, textPatch, bodyHashes)) {
-      if (!input.history) return mismatch;
-      const historical = workshopTextBody(input.history.original(baseVersion) ?? null);
-      if (historical === undefined || !matchesWorkshopTextBase(historical, textPatch, bodyHashes)) return mismatch;
-      base = historical;
+      const { history } = input;
+      if (!history) return mismatch;
+      const base = workshopTextBody(history.original(baseVersion) ?? null);
+      if (base === undefined || !matchesWorkshopTextBase(base, textPatch, bodyHashes)) return mismatch;
+      historical = { base, history };
     }
     if (patch.length && workshopTextBody(content) !== body) {
       return { ok: false, failure: { reason: 'text-body-changed', ...location } };
     }
-    textEdits = readTextEdits(base, diff);
+    textEdits = readTextEdits(historical?.base ?? body, diff);
     if (!textEdits) return { ok: false, failure: { reason: 'text-patch-invalid', ...location } };
-    if (input.history && base !== body) {
-      const rebased = rebaseTextEdits(base, body, textEdits, input.history);
+    if (historical) {
+      const rebased = rebaseTextEdits(historical.base, body, textEdits, historical.history);
       if (rebased === null) return { ok: false, failure: { reason: 'text-alignment-limit', ...location } };
       if (!Array.isArray(rebased)) return {
         ok: false, conflict: { ...location, ...rebased },

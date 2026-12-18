@@ -7,7 +7,7 @@ import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fi
 import {
   evaluateWorkshopEntryPatch,
   generateWorkshopEntryPatch,
-  mergeWorkshopEntryPatches,
+  createWorkshopEntryPatchMerger,
   workshopEntryPatchSchema,
   type WorkshopEntryPatchDeclaration,
   type WorkshopEntryPatchJson,
@@ -63,12 +63,11 @@ function declaration(
 }
 
 function mergeCharacter(declarations: readonly WorkshopEntryPatchDeclaration[]) {
-  return mergeWorkshopEntryPatches({
+  return createWorkshopEntryPatchMerger({
     identityPointers: characterIdentity,
     original: character(),
-    declarations,
     contentSchema: characterSchema,
-  });
+  })(declarations);
 }
 
 const description = declaration('lore', 1, [
@@ -295,9 +294,9 @@ describe('merging the patches of one target', () => {
     const base = { ...(character() as object), images: [image('Spring'), image('Autumn')] } as WorkshopEntryPatchJson;
     const removal = declaration('trim', 1, [{ op: 'remove', path: '/images/0' }]);
     const edit = declaration('retag', 2, [{ op: 'replace', path: '/images/1/theme', value: 'Fall' }]);
-    expect(mergeWorkshopEntryPatches({
-      identityPointers: characterIdentity, original: base, declarations: [removal, edit], contentSchema: characterSchema,
-    })).toMatchObject({ status: 'conflict', conflicts: [{ pointer: '/images' }] });
+    expect(createWorkshopEntryPatchMerger({
+      identityPointers: characterIdentity, original: base, contentSchema: characterSchema,
+    })([removal, edit])).toMatchObject({ status: 'conflict', conflicts: [{ pointer: '/images' }] });
   });
 
   it('does not treat a shared target or an overlapping authored path as a conflict', () => {
@@ -328,8 +327,8 @@ describe('merging the patches of one target', () => {
     const base = { ...(character() as object), injection: { beautyRankings: false } } as WorkshopEntryPatchJson;
     const removal = declaration('drop', 1, [{ op: 'remove', path: '/injection' }]);
     const edit = declaration('flip', 2, [{ op: 'replace', path: '/injection/beautyRankings', value: true }]);
-    const merge = (declarations: WorkshopEntryPatchDeclaration[]) => mergeWorkshopEntryPatches({
-      identityPointers: characterIdentity, original: base, declarations, contentSchema: characterSchema,
+    const merge = createWorkshopEntryPatchMerger({
+      identityPointers: characterIdentity, original: base, contentSchema: characterSchema,
     });
     expect(merge([removal, edit])).toMatchObject({ status: 'conflict', conflicts: [{ pointer: '/injection' }] });
     expect(merge([removal, declaration('drop2', 2, removal.patch)])).toMatchObject({ status: 'merged' });
@@ -349,9 +348,9 @@ describe('merging the patches of one target', () => {
   it('rejects valid patches whose combination is not valid content', () => {
     const minimum = declaration('min', 1, [{ op: 'replace', path: '/minDepth', value: 4 }]);
     const maximum = declaration('max', 2, [{ op: 'replace', path: '/maxDepth', value: 2 }]);
-    const merged = mergeWorkshopEntryPatches({
-      identityPointers: regexIdentity, original: regex, declarations: [minimum, maximum], contentSchema: regexSchema,
-    });
+    const merged = createWorkshopEntryPatchMerger({
+      identityPointers: regexIdentity, original: regex, contentSchema: regexSchema,
+    })([minimum, maximum]);
     expect(merged).toMatchObject({ status: 'invalid-result', issues: [{ pointer: '/maxDepth' }] });
     if (merged.status !== 'invalid-result') return;
     expect(merged.contributors).toHaveLength(2);

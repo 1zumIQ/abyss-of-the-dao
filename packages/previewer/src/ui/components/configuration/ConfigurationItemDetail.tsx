@@ -166,10 +166,13 @@ function replacementLine(replacement: EntryReplacement, current: string | null, 
       versions: replacement.rebasedFrom.join(t('replacement.listSeparator')), current,
     }) : null,
     replacement.conflictLine ? t('replacement.line', { line: replacement.conflictLine }) : null,
-    replacement.alignmentLimit ? t('replacement.alignmentLimit', { version: replacement.alignmentLimit })
-      : replacement.baseVersion && current ? t('replacement.upstream', { version: replacement.baseVersion, current })
-      : replacement.mismatchedBase ? t('replacement.base', { version: replacement.mismatchedBase })
-        : replacement.status === 'merged' || replacement.status === 'original' ? null : t(`replacement.status.${replacement.status}`),
+    replacement.baseVersion && replacement.failure === 'text-alignment-limit'
+      ? t('replacement.alignmentLimit', { version: replacement.baseVersion })
+      : replacement.baseVersion && replacement.failure === 'text-base-mismatch'
+        ? t('replacement.base', { version: replacement.baseVersion })
+        : replacement.baseVersion && replacement.conflicting && current
+          ? t('replacement.upstream', { version: replacement.baseVersion, current })
+          : replacement.status === 'merged' || replacement.status === 'original' ? null : t(`replacement.status.${replacement.status}`),
     replacement.change === 'added' || replacement.change === 'changed' ? t(`replacement.change.${replacement.change}`) : null,
     replacement.restorePending
       ? t('replacement.restorePending')

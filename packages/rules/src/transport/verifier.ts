@@ -7,7 +7,7 @@ import { selectedRegistryCardManifest } from '@daoyuan/domain/registry/card-mani
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import { assertStrictJson, sameParsedJson } from '@daoyuan/schema/canonical-json';
 
-import { DAOYUAN_CORE_ID } from '@daoyuan/domain/entry-patch';
+import { workshopTextBaseReleases } from '@daoyuan/domain/entry-patch';
 import { registryDocumentBudgetViolation } from '@daoyuan/domain/registry/snapshot-budgets';
 import { CryptoOperationError } from '@daoyuan/crypto/errors';
 
@@ -16,7 +16,6 @@ import {
   workshopTavernArtifactTransferSchemaV1,
   workshopTavernArtifactTransfersSchemaV1,
   workshopTavernHistoricalDocumentsSchema,
-  workshopTavernReleaseCoordinateKeyV1,
   workshopTavernRegistrySnapshotTransferSchemaV1,
   type WorkshopTavernArtifactTransferV1,
 } from '@daoyuan/domain/tavern';
@@ -300,14 +299,7 @@ export function createWorkshopDymodTransportVerifier(
       }
       // Only a signed text patch can name a historical owner. Reuse the
       // signed inventory when this version also participates in the plan.
-      const baseReleases = new Set<string>();
-      for (const { replacements } of materials) {
-        for (const patch of replacements) {
-          if ('textPatch' in patch && patch.textPatch && patch.target.packageId !== DAOYUAN_CORE_ID) {
-            baseReleases.add(workshopTavernReleaseCoordinateKeyV1(patch.target.packageId, patch.textPatch.baseVersion));
-          }
-        }
-      }
+      const baseReleases = new Set(materials.flatMap(({ replacements }) => [...workshopTextBaseReleases(replacements)].map(releaseKey)));
       const historicalEntries = new Map<string, WorkshopDymodVerifiedReleaseMaterial['entries']>();
       for (const { release, entries } of materials) {
         const key = releaseKey(release);

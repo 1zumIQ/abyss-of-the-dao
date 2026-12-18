@@ -64,11 +64,13 @@ export function generateWorkshopEntryPatch(
 }
 
 /** Only an explicit whole-body edit stays in JSON Patch. Other fields keep
- * the same RFC 6902 operations, including append and identity semantics. */
+ * the same RFC 6902 operations, including append and identity semantics.
+ * `bodyHashes` lets an editor reuse the original body's hash across edits. */
 export function generateWorkshopEntryEdits(
   original: WorkshopEntryPatchJson,
   edited: WorkshopEntryPatchJson,
   textBaseVersion?: string,
+  bodyHashes?: Map<string, string>,
 ): WorkshopEntryEdits<WorkshopEntryPatchOperation[]> {
   const patch = generateWorkshopEntryPatch(original, edited);
   if (textBaseVersion === undefined) return { patch };
@@ -82,7 +84,7 @@ export function generateWorkshopEntryEdits(
     patch,
     textPatch: {
       baseVersion: textBaseVersion,
-      baseHash: workshopTextHash(body),
+      baseHash: workshopTextHash(body, bodyHashes),
       diff: createPatch('', body, change.value, undefined, undefined, { headerOptions: OMIT_HEADERS }),
     },
   });

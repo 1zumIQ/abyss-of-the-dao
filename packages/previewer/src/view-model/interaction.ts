@@ -29,7 +29,7 @@ import {
 } from '@daoyuan/previewer/domain/release-document-closure';
 import { pinnedRegistryLookupV1, type VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
 
-import { graphReplacementTargetSchema, type LocalPreviewGraphViewModelV1 } from './contracts';
+import { graphReplacementTargetSchema, replacementPatchFailureSchema, type LocalPreviewGraphViewModelV1 } from './contracts';
 import { graphStateIndex, } from './graph';
 import type { LocalPreviewReplacementTargetViewModel } from './replacements';
 import { localPreviewViewModelProfileV1 } from './profile';
@@ -106,8 +106,8 @@ const localPreviewInteractionEntrySchemaV1 = z.object({
     conflictLine: z.number().int().positive().optional(),
     baseVersion: graphReplacementTargetSchema.shape.ownerVersion.optional(),
     rebasedFrom: graphReplacementTargetSchema.shape.rebasedFrom,
-    mismatchedBase: graphReplacementTargetSchema.shape.ownerVersion.optional(),
-    alignmentLimit: graphReplacementTargetSchema.shape.ownerVersion.optional(),
+    /** Why the first invalid patch fails. */
+    failure: replacementPatchFailureSchema.optional(),
     observation: graphReplacementTargetSchema.shape.observation,
     restorePending: graphReplacementTargetSchema.shape.restorePending,
     canRestore: graphReplacementTargetSchema.shape.canRestore,
@@ -496,10 +496,9 @@ function nodeEntries(
         ])].slice(0, LOCAL_PREVIEW_INTERACTION_REPLACEMENT_LIST_LIMIT_V1),
         conflicting: replacement.conflicts.length > 0,
         conflictLine: replacement.conflicts[0]?.line,
-        baseVersion: replacement.conflicts[0]?.baseVersion,
+        baseVersion: replacement.conflicts[0]?.baseVersion ?? replacement.invalidPatches[0]?.baseVersion,
         rebasedFrom: replacement.rebasedFrom,
-        mismatchedBase: replacement.invalidPatches[0]?.mismatchedBase,
-        alignmentLimit: replacement.invalidPatches[0]?.alignmentLimit,
+        failure: replacement.invalidPatches[0]?.reason,
         observation: replacement.observation,
         restorePending: replacement.restorePending,
         canRestore: replacement.canRestore,

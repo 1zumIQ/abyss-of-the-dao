@@ -80,8 +80,6 @@ export function rebuildWorkshopPreviewActualState(
     evidenceClosure: HydratedReleaseDocumentClosureV1 | null;
     proposalState: LocalPreviewProposalStateV1 | null;
     core: WorkshopPreviewReplacementSession['core'];
-    bound?: Parameters<typeof workshopPreviewInstalledReplacements>[0]['bound'];
-    bodyHashes?: Map<string, string> | undefined;
   }>,
   target: Readonly<{
     packageContent: Map<string, LocalPreviewPackageContentStateV1>;
@@ -100,8 +98,6 @@ export function rebuildWorkshopPreviewActualState(
   const installedReplacements = workshopPreviewInstalledReplacements({
     snapshot,
     core: session.core,
-    bodyHashes: session.bodyHashes,
-    bound: session.bound,
     closure: session.evidenceClosure,
   });
   const actual = createLocalPreviewActualStateV1({

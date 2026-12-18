@@ -272,6 +272,16 @@ function mergeSlot(
   return original;
 }
 
+type MergeInput = Readonly<{
+  original: WorkshopEntryPatchJson;
+  historicalOriginal?: TextHistory['original'];
+  bodyHashes?: Map<string, string>;
+  /** The fields that identify an entry of the target's kind. */
+  identityPointers: readonly string[];
+  /** The content schema of the target kind that every result must satisfy. */
+  contentSchema: z.ZodType;
+}>;
+
 /**
  * Computes the one expected content of a target from its exact published
  * original and every selected declaration that patches it.
@@ -283,25 +293,11 @@ function mergeSlot(
  * itself. Load order decides append order and never a winner. The outcome is
  * a pure function of the original and the declaration set: selecting the same
  * packages in a different order yields the same content.
+ *
+ * One merger serves one verified original. It reuses identical signed edits
+ * across source and target while merging each provider set in its own order.
  */
-type MergeInput = Readonly<{
-  original: WorkshopEntryPatchJson;
-  declarations: readonly WorkshopEntryPatchDeclaration[];
-  historicalOriginal?: TextHistory['original'];
-  bodyHashes?: Map<string, string>;
-  /** The fields that identify an entry of the target's kind. */
-  identityPointers: readonly string[];
-  /** The content schema of the target kind that every result must satisfy. */
-  contentSchema: z.ZodType;
-}>;
-
-export function mergeWorkshopEntryPatches(input: MergeInput) {
-  return createWorkshopEntryPatchMerger(input)(input.declarations);
-}
-
-/** One verified original. Reuse identical signed edits across source and
- * target while merging each provider set in its own order. */
-export function createWorkshopEntryPatchMerger(input: Omit<MergeInput, 'declarations'>) {
+export function createWorkshopEntryPatchMerger(input: MergeInput) {
   const bodyHashes = input.bodyHashes ?? new Map<string, string>();
   const history: TextHistory | undefined = input.historicalOriginal && { original: input.historicalOriginal, upstream: new Map() };
   const known = new Map<object, { declaration: WorkshopEntryPatchDeclaration; result: InstalledEvaluation }>();
@@ -315,7 +311,7 @@ export function createWorkshopEntryPatchMerger(input: Omit<MergeInput, 'declarat
     known.set(key, { declaration, result });
     return result;
   }
-  return (declarations: MergeInput['declarations']): WorkshopEntryMergeResult => {
+  return (declarations: readonly WorkshopEntryPatchDeclaration[]): WorkshopEntryMergeResult => {
     const failures: Array<Readonly<{
       declaration: WorkshopEntryPatchDeclaration;
       failure: InstalledPatchFailure;

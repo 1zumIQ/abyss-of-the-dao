@@ -3,7 +3,6 @@ import { z } from 'zod';
 
 import {
   draftReplacementEntry,
-  EMPTY_REPLACEMENT_ASSET_IDS,
   evaluateDraftReplacement,
   type DraftReplacementOriginal,
 } from '@daoyuan/editor/domain/entry-replacements';
@@ -102,14 +101,17 @@ export const replacementManageActions = [
 export type ReplacementInspectInput = z.infer<typeof replacementInspectViews[number]>;
 export type ReplacementManageInput = z.infer<typeof replacementManageActions[number]>;
 
-/** The Draft's own assets, which new images may name; the server checks the same set. */
+/**
+ * The Draft's own assets, which new images may name; the server checks the
+ * same set. Only a patch that can carry images needs the network read.
+ */
 const readAssetIds = Effect.fn('editor.webmcp.read-replacement-assets')(function* (
   runtime: DraftToolRuntime,
   signal: AbortSignal,
   original: DraftReplacementOriginal,
   edits: WorkshopEntryEdits,
 ) {
-  if (!replacementImagePatch(original.kind, edits)) return EMPTY_REPLACEMENT_ASSET_IDS;
+  if (!replacementImagePatch(original.kind, edits)) return new Set<string>();
   const loaded = yield* abortableRead(runtime.api.getAssets(runtime.draftId), signal);
   return new Set(loaded.assets.map(({ assetId }) => assetId));
 });

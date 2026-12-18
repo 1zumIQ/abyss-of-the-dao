@@ -27,7 +27,7 @@ import {
 } from '@daoyuan/previewer/domain/resolver/kernel';
 import {
   REGISTRY_PREVIEW_MAX_RELEASES,
-  REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
+  registryDocumentBudgetViolation,
 } from '@daoyuan/domain/registry/snapshot';
 import {
   REGISTRY_INDEX_MAX_CANONICAL_BYTES,
@@ -99,26 +99,12 @@ const releaseDocumentBytesSchema = z.object({
   bytes: releaseDocumentBytesValueSchema,
 });
 
-const releaseDocumentClosureBytesSchema = z.unknown().superRefine(
-  (input: unknown, context) => {
-    if (!Array.isArray(input)) return;
-    let totalBytes = 0;
-    for (const value of input) {
-      if (typeof value !== 'object' || value === null) continue;
-      const bytes = (value as Record<PropertyKey, unknown>).bytes;
-      if (bytes instanceof Uint8Array) totalBytes += bytes.byteLength;
-      if (totalBytes > REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES) {
-        context.addIssue({
-          code: 'custom',
-          message: 'ReleaseDocument closure bytes exceed the client profile',
-        });
-        return;
-      }
-    }
-  },
-).pipe(
-  z.array(releaseDocumentBytesSchema).max(REGISTRY_PREVIEW_MAX_RELEASES),
-);
+const releaseDocumentClosureBytesSchema = z.array(releaseDocumentBytesSchema).superRefine((documents, context) => {
+  const bytes = documents.reduce((total, document) => total + document.bytes.byteLength, 0);
+  if (registryDocumentBudgetViolation(documents.length, bytes)) {
+    context.addIssue({ code: 'custom', message: 'ReleaseDocument closure exceeds the client profile' });
+  }
+});
 
 const packageIntentSchema = z.discriminatedUnion('operation', [
   z.object({ operation: z.literal('add-unlocked') }),

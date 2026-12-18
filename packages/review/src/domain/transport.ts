@@ -761,8 +761,10 @@ const reviewReplacementIssuesSchemaV1 = z.array(z.object({
 
 /**
  * Why a patch does not apply to its target's original: an operation failed
- * (including a failed `test`), the result changed an identifying field, or it
- * is no valid content of the target's kind.
+ * (including a failed `test`), the signed text patch names another base body,
+ * does not apply to it or meets a JSON Patch that also changes the body, the
+ * result changed an identifying field, or it is no valid content of the
+ * target's kind.
  */
 const reviewReplacementFailureTransportSchemaV1 = z.discriminatedUnion('reason', [
   z.object({
@@ -770,6 +772,11 @@ const reviewReplacementFailureTransportSchemaV1 = z.discriminatedUnion('reason',
     operationIndex: z.number().int().nonnegative().safe(),
     pointer: reviewReplacementPointerSchemaV1,
     message: reviewReplacementMessageSchemaV1,
+  }),
+  z.object({
+    reason: z.enum(['text-base-mismatch', 'text-patch-invalid', 'text-body-changed']),
+    pointer: reviewReplacementPointerSchemaV1,
+    baseVersion: packageVersionSchema,
   }),
   z.object({ reason: z.literal('identity-changed'), issues: reviewReplacementIssuesSchemaV1 }),
   z.object({ reason: z.literal('content-invalid'), issues: reviewReplacementIssuesSchemaV1 }),

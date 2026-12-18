@@ -1,4 +1,5 @@
 import { isWorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
+import { workshopTextBody } from '@daoyuan/domain/entry-patch';
 import { localPreviewReplacementTargetKey, type LocalPreviewReplacementPreview } from '@daoyuan/previewer/domain/replacements';
 import type { LocalPreviewClosureBudgetNameV1 } from '@daoyuan/previewer/domain/release-document-closure';
 import {
@@ -117,16 +118,15 @@ export function respondToLocalPreviewDetailRequest(
     if (request.kind === 'replacement-body') {
       const { target } = request;
       const proposed = state.replacements?.comparisons.get(localPreviewReplacementTargetKey(target))?.after;
-      if (proposed?.status !== 'merged' || !isWorkshopEntityEntryKind(proposed.kind)) {
-        return fail('ENTRY_NOT_FOUND');
-      }
-      const { worldbook } = proposed.expected as { worldbook: { content: string } };
+      const body = proposed?.status === 'merged' && isWorkshopEntityEntryKind(proposed.kind)
+        ? workshopTextBody(proposed.expected) : undefined;
+      if (body === undefined) return fail('ENTRY_NOT_FOUND');
       return {
         channel: 'local-preview-detail',
         requestId: request.requestId,
         sessionRevision: request.sessionRevision,
         status: 'success',
-        result: { kind: request.kind, detail: { target, body: worldbook.content } },
+        result: { kind: request.kind, detail: { target, body } },
       };
     }
 

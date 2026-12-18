@@ -13,7 +13,7 @@ import type {
 import { EntryView } from './EntryView';
 import { messages } from './messages';
 
-const t = (key: keyof typeof messages.en) => translate(messages, 'en', key);
+const t = (key: keyof typeof messages.en, parameters?: Parameters<typeof translate>[3]) => translate(messages, 'en', key, parameters);
 
 const submissionId = '01890d57-02d8-7cc1-98a1-123456789a01';
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789a02';
@@ -304,6 +304,19 @@ describe('EntryView', () => {
       expect(alert).toHaveTextContent(t('replacemententry.contentInvalid'));
       expect(alert).toHaveTextContent('/enabled');
       expect(screen.queryByText(t('replacemententry.effectiveChanges'))).not.toBeInTheDocument();
+    });
+
+    it('names the base body a signed text patch does not match', () => {
+      render(<EntryView entry={replacementOf({
+        status: 'patch-invalid',
+        ownerVersion: '5.2.0',
+        original: scriptOriginal,
+        failure: { reason: 'text-base-mismatch', pointer: '/worldbook/content', baseVersion: '5.1.0' },
+      })} submissionId={submissionId} />);
+
+      const alert = screen.getByRole('alert');
+      expect(alert).toHaveTextContent(t('replacemententry.textBaseMismatch', { version: '5.1.0' }));
+      expect(alert).toHaveTextContent('/worldbook/content');
     });
   });
 });

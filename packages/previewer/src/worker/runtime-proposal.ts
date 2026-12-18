@@ -274,7 +274,6 @@ function releaseDefaultsForClosure(
   closure: HydratedReleaseDocumentClosureV1,
   core: LocalPreviewCoreReplacementSource | null,
   installed: LocalPreviewReplacementAnalysis | null,
-  bodyHashes?: Map<string, string>,
 ): { defaults: LocalPreviewReleaseDefaultsResultV1; analysis?: LocalPreviewReplacementAnalysis } {
   if (closure.status !== 'complete') {
     return { defaults: { status: 'incomplete', releases: [], reason: 'resolution-incomplete' } };
@@ -291,7 +290,7 @@ function releaseDefaultsForClosure(
   const analysis = analyzeLocalPreviewReplacements({
     core,
     resolvedOrder: [...(core ? [DAOYUAN_CORE_ID] : []), ...selections.map(({ packageId }) => packageId)],
-    releases: selected, closure, installed, bodyHashes,
+    releases: selected, closure, installed,
   });
   const effective = localPreviewReplacementEffectiveDefaults(analysis);
   const releases = selections.map((selection, index) => ({
@@ -331,7 +330,6 @@ export function commitWorkshopPreviewProposalAction(
     evidenceClosure: HydratedReleaseDocumentClosureV1 | null;
     actualReleases: ReadonlyMap<string, string>;
     core: LocalPreviewCoreReplacementSource | null;
-    bodyHashes?: Map<string, string> | undefined;
     installedReplacements: LocalPreviewReplacementAnalysis | null;
   }>,
   target: Readonly<{
@@ -352,7 +350,6 @@ export function commitWorkshopPreviewProposalAction(
           hydratedTargetEvidence,
           session.core,
           session.installedReplacements,
-          session.bodyHashes,
         )
     : null;
   let proposalState = commitPreparedLocalPreviewProposalActionV1(

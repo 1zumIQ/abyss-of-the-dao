@@ -61,6 +61,8 @@ const FIRST_ENTRY_OPERATION_VERSION = 4;
 const FIRST_TEXT_PATCH_VERSION = 5;
 /** Versions whose entries state their `operation`; earlier entries are all additions. */
 export type WorkshopEntryOperationVersion = Exclude<WorkshopEntryContentVersion, 1 | 2 | 3>;
+/** Versions whose entity replacements may sign a text patch. */
+type TextPatchVersion = Exclude<WorkshopEntryOperationVersion, 4>;
 
 /** Whether entries of a version state their `operation`. */
 export function workshopEntryContentVersionHasOperations(
@@ -138,7 +140,7 @@ export type WorkshopEntryOrderingKeyAt<V extends WorkshopEntryContentVersion> =
   EntryContentVersions[V]['orderingKeys'][number];
 
 type ReplacementFields<V extends WorkshopEntryContentVersion, Kind extends string> =
-  (typeof releasedReplacements)[[V, Kind] extends [typeof FIRST_TEXT_PATCH_VERSION, WorkshopEntityEntryKind]
+  (typeof releasedReplacements)[[V, Kind] extends [TextPatchVersion, WorkshopEntityEntryKind]
     ? 'withText' : 'json']['shape'];
 
 type KindMember<Kind extends string, Fields extends z.ZodRawShape> =

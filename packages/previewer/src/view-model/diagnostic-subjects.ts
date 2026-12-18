@@ -197,7 +197,7 @@ function replacementDetail(
   ownerVersion: string | null,
   pointer: string | null,
   contributors: readonly LocalPreviewDetailContributorV1[],
-  location?: Pick<Extract<LocalPreviewDiagnosticDetailV1, { kind: 'replacement' }>, 'line' | 'mismatchedBase' | 'baseVersion' | 'alignmentLimit'>,
+  location?: Pick<Extract<LocalPreviewDiagnosticDetailV1, { kind: 'replacement' }>, 'line' | 'failure' | 'baseVersion'>,
 ): LocalPreviewDiagnosticDetailV1 {
   const listed = boundedFact(contributors.map(({ packageId, version, entryId }) => Object.freeze({
     packageId: bounded(packageId),
@@ -264,7 +264,7 @@ export function presentLocalPreviewReplacementDetails(
             target.ownerVersion,
             pointer,
             [declaration],
-            location,
+            { ...location, failure: failure.reason },
           ));
         }
         break;
