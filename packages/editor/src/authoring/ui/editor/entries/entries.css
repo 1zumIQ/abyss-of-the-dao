@@ -1,3 +1,6 @@
+/* The Tavern JSON import dialog keeps its own stylesheet. */
+@import "./import.css";
+
 /* Content entries workspace includes creation, search, filters, sorting, and worldbook/character/Regex editing. BEM uses c-entries; breakpoints are 40rem and 64rem, with rem units. */
 
 /* Section header: the action area takes the remaining width so long feedback truncates

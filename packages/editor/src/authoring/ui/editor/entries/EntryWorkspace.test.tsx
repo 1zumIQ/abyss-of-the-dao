@@ -371,19 +371,21 @@ async function confirmBatchDeletion(user: ReturnType<typeof userEvent.setup>, co
   }));
 }
 
-function pasteTavernJson(value: unknown) {
-  fireEvent.change(screen.getByRole('textbox', { name: t('tavernjsonimportsession.pasteTavernJson') }), {
-    target: { value: JSON.stringify(value) },
-  });
+/** Chooses `value` as a JSON file in the open import session, which then reviews it. */
+async function chooseTavernJson(value: unknown) {
+  const source = JSON.stringify(value);
+  const file = new File([source], 'import.json', { type: 'application/json' });
+  Object.defineProperty(file, 'arrayBuffer', { value: async () => new TextEncoder().encode(source).buffer });
+  fireEvent.change(screen.getByLabelText(t('tavernimport.sourceFile'), { selector: 'input' }), { target: { files: [file] } });
+  await screen.findByText(t('tavernimport.stepReview'));
 }
 
 const importedLore = { entries: { 7: { uid: 7, comment: 'Imported lore', content: 'Snow lore' } } };
 
-/** Pastes `value` into the open import session, previews it and appends its one entry. */
+/** Chooses `value` as a file in the open import session, reviews it and appends its one entry. */
 async function appendTavernImport(user: ReturnType<typeof userEvent.setup>, value: unknown) {
-  pasteTavernJson(value);
-  await user.click(screen.getByRole('button', { name: t('tavernjsonimportsession.previewConversionResults') }));
-  await user.click(screen.getByRole('button', { name: t('tavernjsonimportsession.appendEntries', { value1: 1 }) }));
+  await chooseTavernJson(value);
+  await user.click(screen.getByRole('button', { name: t('tavernimport.confirmAppend', { value1: 1 }) }));
 }
 
 /** Deletes the open entry through its confirmation dialog; returns the confirm button. */
@@ -1366,12 +1368,9 @@ describe('EntryWorkspace ordering coordination', () => {
 
     fireEvent.click(moveDown('A'));
     fireEvent.click(screen.getByRole('button', { name: t('entryworkspace.importTavernJson') }));
-    pasteTavernJson(importedLore);
+    await chooseTavernJson(importedLore);
     fireEvent.click(screen.getByRole('button', { name: t('tavernjsonimportsession.replace') }));
-    fireEvent.click(screen.getByRole('button', { name: t('tavernjsonimportsession.previewConversionResults') }));
-    fireEvent.click(screen.getByRole('button', { name: t('tavernjsonimportsession.continueReplacement') }));
-    fireEvent.click(within(screen.getByRole('dialog', { name: t('replaceExistingEntries2') }))
-      .getByRole('button', { name: t('tavernjsonimportsession.confirmReplacement') }));
+    fireEvent.click(screen.getByRole('button', { name: t('tavernimport.confirmReplace', { value1: 1 }) }));
 
     await waitFor(() => expect(api.importEntries).toHaveBeenCalledWith({
       draftId,
@@ -1415,9 +1414,8 @@ describe('EntryWorkspace ordering coordination', () => {
     renderWorkspace();
 
     fireEvent.click(screen.getByRole('button', { name: t('entryworkspace.importTavernJson') }));
-    pasteTavernJson(importedLore);
-    fireEvent.click(screen.getByRole('button', { name: t('tavernjsonimportsession.previewConversionResults') }));
-    fireEvent.click(screen.getByRole('button', { name: t('tavernjsonimportsession.appendEntries', { value1: 1 }) }));
+    await chooseTavernJson(importedLore);
+    fireEvent.click(screen.getByRole('button', { name: t('tavernimport.confirmAppend', { value1: 1 }) }));
 
     await waitFor(() => expect(screen.getByRole('alert', { name: t('entryworkspace.importResults') }))
       .toHaveTextContent(t('entryworkspace.theImportWasSubmittedButTheEntryListCould')));
