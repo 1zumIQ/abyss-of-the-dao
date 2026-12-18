@@ -1,0 +1,358 @@
+'use client';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { ImagePlus, Search } from 'lucide-react';
+import { useMemo, useRef, useState, type ChangeEvent, type DragEvent } from 'react';
+
+import { Button } from '@daoyuan/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@daoyuan/ui/dialog';
+import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@daoyuan/ui/tooltip';
+import type { WorkshopAuthoringAssetDescriptorV1 } from '@daoyuan/editor/authoring/domain';
+
+import { draftAssetPreviewPath } from '../../api/asset-preview';
+import { WORKSHOP_IMAGE_ACCEPT } from './asset-files';
+import { ImageFolderGroups } from './ImageFolderGroups';
+import {
+  folderDisplayPath,
+  groupImages,
+  imagePickerFolders,
+  imageTheme,
+  inImageScope,
+  matchesImageQuery,
+  sortImages,
+} from './image-library';
+import { messages } from './messages';
+import { useFolderFold } from './use-folder-fold';
+
+type Asset = WorkshopAuthoringAssetDescriptorV1;
+type PickerFilter = 'all' | 'unused' | 'new';
+
+const GROUP_PAGE = 8;
+const PER_GROUP = 12;
+
+export interface ImageLibraryPickerProps {
+  assets: readonly Asset[];
+  /** Images the target already has: shown as Added and not selectable when adding. */
+  attachedAssetIds?: ReadonlySet<string>;
+  description: string;
+  /** `add` picks any number, in click order; `replace` picks one. */
+  mode: 'add' | 'replace';
+  onConfirm: (assetIds: readonly string[]) => void;
+  onOpenChange: (open: boolean) => void;
+  /** Uploads go here; without it the drop zone is hidden. */
+  onUpload?: (files: readonly File[], folder: string) => void;
+  open: boolean;
+  title: string;
+  uploadDisabled?: boolean;
+  /** How many entries use each image. Without it the Not used filter is hidden. */
+  usage?: ReadonlyMap<string, number>;
+}
+
+/** Add images: upload, or pick from a library of hundreds, in folder groups that fold. */
+export function ImageLibraryPicker(props: ImageLibraryPickerProps) {
+  return (
+    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
+      {props.open ? <ImageLibraryPickerContent {...props} /> : null}
+    </Dialog>
+  );
+}
+
+function ImageLibraryPickerContent({
+  assets,
+  attachedAssetIds,
+  description,
+  mode,
+  onConfirm,
+  onOpenChange,
+  onUpload,
+  title,
+  uploadDisabled = false,
+  usage,
+}: ImageLibraryPickerProps) {
+  const translateCopy = useTranslations(messages);
+  const multi = mode === 'add';
+  const attachedPaths = useMemo(() => new Set(
+    assets.filter((asset) => attachedAssetIds?.has(asset.assetId)).map((asset) => asset.path),
+  ), [assets, attachedAssetIds]);
+  const entryFolders = useMemo(() => {
+    const folders = new Set<string>();
+    for (const path of attachedPaths) {
+      const parts = path.split('/').slice(0, -1);
+      for (let index = 1; index <= parts.length; index += 1) folders.add(parts.slice(0, index).join('/'));
+    }
+    return folders;
+  }, [attachedPaths]);
+  const folders = useMemo(() => imagePickerFolders(assets), [assets]);
+  const [folder, setFolder] = useState(() => {
+    // Start in the folder of the target's last image, so its siblings come first.
+    const last = [...attachedPaths].at(-1);
+    const group = last?.split('/').slice(0, 3).join('/');
+    return group && folders.some((option) => option.value === group) ? group : 'all';
+  });
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<PickerFilter>('all');
+  const [selected, setSelected] = useState<readonly string[]>([]);
+  const [groupLimit, setGroupLimit] = useState(GROUP_PAGE);
+  const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(() => new Set());
+  const [dropActive, setDropActive] = useState(false);
+  const uploadRef = useRef<HTMLInputElement>(null);
+
+  const list = useMemo(() => sortImages(assets.filter((asset) => (
+    (folder === 'all' || inImageScope(asset, folder))
+    && (filter === 'all' || (filter === 'new' ? asset.source === 'draft_private' : (usage?.get(asset.assetId) ?? 0) === 0))
+    && matchesImageQuery(asset, query)
+  )), 'path'), [assets, filter, folder, query, usage]);
+  const groups = useMemo(() => groupImages(list), [list]);
+  const shownGroups = groups.slice(0, groupLimit);
+  const fold = useFolderFold(shownGroups.map((group) => group.key));
+  const uploadFolder = folder === 'all' ? 'assets' : folder;
+  const count = selected.length;
+
+  function toggle(asset: Asset) {
+    if (multi && attachedPaths.has(asset.path)) return;
+    if (!multi) {
+      setSelected([asset.assetId]);
+      return;
+    }
+    setSelected((current) => current.includes(asset.assetId)
+      ? current.filter((id) => id !== asset.assetId)
+      : [...current, asset.assetId]);
+  }
+
+  function upload(files: readonly File[]) {
+    if (onUpload && !uploadDisabled && files.length > 0) onUpload(files, uploadFolder);
+  }
+
+  function chooseUploads(event: ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.currentTarget.files ?? []);
+    event.currentTarget.value = '';
+    upload(files);
+  }
+
+  function handleDrop(event: DragEvent<HTMLButtonElement>) {
+    event.preventDefault();
+    setDropActive(false);
+    upload(Array.from(event.dataTransfer.files));
+  }
+
+  const filters: Array<[PickerFilter, string]> = [
+    ['all', translateCopy('imagepicker.all')],
+    ...(usage ? [['unused', translateCopy('imagepicker.notUsed')] as [PickerFilter, string]] : []),
+    ['new', translateCopy('imagepicker.newInDraft')],
+  ];
+  const resetPaging = () => setGroupLimit(GROUP_PAGE);
+  const folderLabel = (value: string, total: number) => (
+    `${folderDisplayPath(value)} · ${total}${entryFolders.has(value) ? ` · ${translateCopy('imagepicker.thisEntry')}` : ''}`
+  );
+
+  return (
+    <DialogContent className="v2-picker">
+      <TooltipProvider delayDuration={400}>
+        <div className="v2-picker__head">
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>{description}</DialogDescription>
+        </div>
+        {onUpload ? (
+          <button
+            type="button"
+            className={`c-dropzone v2-picker__drop${dropActive ? ' is-active' : ''}`}
+            disabled={uploadDisabled}
+            onClick={() => uploadRef.current?.click()}
+            onDragEnter={(event) => {
+              event.preventDefault();
+              setDropActive(true);
+            }}
+            onDragOver={(event) => event.preventDefault()}
+            onDragLeave={() => setDropActive(false)}
+            onDrop={handleDrop}
+          >
+            <span className="c-dropzone__icon" aria-hidden="true"><ImagePlus /></span>
+            <b>{translateCopy(multi ? 'imagepicker.dropImages' : 'imagepicker.dropImage')}</b>
+            <small>{translateCopy(multi ? 'imagepicker.uploadHintMany' : 'imagepicker.uploadHintOne', { folder: `${uploadFolder}/` })}</small>
+            <input
+              ref={uploadRef}
+              className="c-assets-file-input"
+              type="file"
+              accept={WORKSHOP_IMAGE_ACCEPT}
+              multiple={multi}
+              tabIndex={-1}
+              aria-hidden="true"
+              onChange={chooseUploads}
+            />
+          </button>
+        ) : null}
+        <div className="v2-picker__bar">
+          <label className="v2-search">
+            <Search />
+            <input
+              type="search"
+              autoFocus
+              placeholder={translateCopy('imagelibrary.searchImages', { count: assets.length })}
+              aria-label={translateCopy('imagepicker.searchLabel')}
+              value={query}
+              onChange={(event) => {
+                setQuery(event.currentTarget.value);
+                resetPaging();
+              }}
+            />
+          </label>
+          <NativeSelect
+            className="v2-picker__folder"
+            aria-label={translateCopy('imagepicker.folder')}
+            title={folder === 'all' ? translateCopy('imagepicker.allFolders') : folder}
+            value={folder}
+            onChange={(event) => {
+              setFolder(event.currentTarget.value);
+              resetPaging();
+            }}
+          >
+            <NativeSelectOption value="all">{`${translateCopy('imagepicker.allFolders')} · ${assets.length}`}</NativeSelectOption>
+            {folders.map((option) => (
+              <NativeSelectOption key={option.value} value={option.value}>
+                {`${option.nested ? '\u00a0\u00a0' : ''}${folderLabel(option.value, option.count)}`}
+              </NativeSelectOption>
+            ))}
+          </NativeSelect>
+          <div className="c-segmented" role="group" aria-label={translateCopy('imagepicker.show')}>
+            {filters.map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                className="c-segmented__item"
+                aria-pressed={filter === value}
+                onClick={() => {
+                  setFilter(value);
+                  resetPaging();
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          <span className="v2-picker__count" aria-live="polite">
+            {list.length === assets.length
+              ? translateCopy('imagelibrary.images', { count: assets.length })
+              : `${list.length} / ${assets.length}`}
+          </span>
+        </div>
+        <div
+          className="v2-picker__body"
+          role="listbox"
+          aria-multiselectable={multi}
+          aria-label={translateCopy('imagepicker.library')}
+        >
+          {list.length === 0 ? (
+            <p className="v2-list-empty">{translateCopy('imagepicker.noImagesMatch')}</p>
+          ) : (
+            <>
+              <ImageFolderGroups
+                fold={fold}
+                groups={shownGroups}
+                perGroup={PER_GROUP}
+                openGroups={openGroups}
+                onToggleOpen={(key) => setOpenGroups((current) => {
+                  const next = new Set(current);
+                  if (next.has(key)) next.delete(key);
+                  else next.add(key);
+                  return next;
+                })}
+                renderTile={(asset) => {
+                  const added = multi && attachedPaths.has(asset.path);
+                  const isSelected = selected.includes(asset.assetId);
+                  const used = usage?.get(asset.assetId);
+                  const meta = added
+                    ? translateCopy('imagepicker.alreadyInThisEntry')
+                    : used === undefined
+                      ? `${asset.width} × ${asset.height}`
+                      : used === 0
+                        ? translateCopy('imagepicker.notUsed')
+                        : used === 1
+                          ? translateCopy('imagepicker.usedByOne')
+                          : translateCopy('imagepicker.usedBy', { count: used });
+                  const tileTheme = imageTheme(asset.path);
+                  return (
+                    <Tooltip>
+                      <TooltipTrigger asChild>
+                        <button
+                          type="button"
+                          role="option"
+                          className={`v2-picker__option${isSelected ? ' is-selected' : ''}${added ? ' is-added' : ''}`}
+                          aria-selected={isSelected}
+                          aria-disabled={added || undefined}
+                          aria-label={asset.label}
+                          onClick={() => toggle(asset)}
+                        >
+                          <span className="v2-picker__thumb">
+                            <img
+                              src={draftAssetPreviewPath(asset.previewTarget)}
+                              alt=""
+                              width={asset.width}
+                              height={asset.height}
+                              loading="lazy"
+                              referrerPolicy="no-referrer"
+                            />
+                            {tileTheme ? <span className="v2-theme-tag">{tileTheme}</span> : null}
+                            {multi ? (
+                              <span className={`v2-picker__check${isSelected ? ' is-on' : ''}`} aria-hidden="true">
+                                {isSelected ? selected.indexOf(asset.assetId) + 1 : ''}
+                              </span>
+                            ) : null}
+                            {added ? <span className="v2-picker__added">{translateCopy('imagepicker.added')}</span> : null}
+                          </span>
+                          <span className="v2-picker__name">{asset.label}</span>
+                          <span className="v2-picker__meta">{meta}</span>
+                        </button>
+                      </TooltipTrigger>
+                      <TooltipContent side="bottom" sideOffset={4}>
+                        <span className="v2-picker__tip">
+                          <b>{asset.label}</b>
+                          <code>{asset.path}</code>
+                          {tileTheme ? <span>{translateCopy('imagepicker.theme', { theme: tileTheme })}</span> : null}
+                          <span>{meta}</span>
+                        </span>
+                      </TooltipContent>
+                    </Tooltip>
+                  );
+                }}
+              />
+              {groups.length > groupLimit ? (
+                <div className="v2-picker__more">
+                  <Button type="button" variant="outline" size="sm" onClick={() => setGroupLimit((limit) => limit + GROUP_PAGE)}>
+                    {translateCopy('imagegroups.showMoreGroups', {
+                      count: Math.min(GROUP_PAGE, groups.length - groupLimit),
+                      hidden: groups.length - groupLimit,
+                    })}
+                  </Button>
+                </div>
+              ) : null}
+            </>
+          )}
+        </div>
+        <div className="v2-picker__foot">
+          <span className="v2-picker__selection">
+            {multi
+              ? count === 0
+                ? translateCopy('imagepicker.selectImagesToAdd')
+                : count === 1
+                  ? translateCopy('imagepicker.oneImageSelected')
+                  : translateCopy('imagepicker.imagesSelected', { count })
+              : count === 0
+                ? translateCopy('imagepicker.selectAnImage')
+                : translateCopy('imagepicker.oneImageSelected')}
+            {count > 0 ? (
+              <button type="button" className="v2-picker__link" onClick={() => setSelected([])}>
+                {translateCopy('imagepicker.clear')}
+              </button>
+            ) : null}
+          </span>
+          <Button type="button" variant="ghost" onClick={() => onOpenChange(false)}>{translateCopy('imagepicker.cancel')}</Button>
+          <Button type="button" disabled={count === 0} onClick={() => onConfirm(selected)}>
+            {multi
+              ? count > 1 ? translateCopy('imagepicker.addImages', { count }) : translateCopy('imagepicker.addImage')
+              : translateCopy('imagepicker.useThisImage')}
+          </Button>
+        </div>
+      </TooltipProvider>
+    </DialogContent>
+  );
+}
