@@ -682,28 +682,56 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
         expect(within(panel).getByText(t('list.range', { start: 1, end: 6, total: 11 }))).toBeInTheDocument();
       });
 
-      it('shows the selected combined Worldbook body as inert text even when it contains a template', async () => {
+      it('opens a merged Worldbook body as a line diff against its published original, with templates as text', async () => {
         const replacement = coreDetail().entries[0]!.replacement!;
-        const body = '<%= name %> <b>Snow</b>';
+        const original = ['天地初开。', '金丹三境。', '<%= name %> 入门。'].join('\n');
+        const body = ['天地初开。', '金丹、元婴四境。', '<%= name %> 入门。'].join('\n');
         const entry = detailEntry(CONTROLLER, '玄天总控', true, {
-          replacement: { ...replacement, pointers: ['/worldbook/content'] },
+          replacement: {
+            ...replacement,
+            providerCount: 1,
+            providers: [replacement.providers[0]!],
+            pointers: ['/worldbook/content'],
+            rebasedFrom: ['5.4.0'],
+            change: 'added',
+            observation: 'expected',
+            canRestore: false,
+          },
         });
         renderWorkbench({
           initialSelectedNodeId: ids.core,
-          loadNodeDetail: async () => coreDetail({ entries: [entry], entryGroups: [] }),
+          loadNodeDetail: async () => coreDetail({ entries: [entry], entryGroups: [], versions: { installed: '5.5.0', next: '5.5.0' } }),
           loadEntryContentDetail: async request => {
             if (!('target' in request) || request.target.entryId !== CONTROLLER) throw new Error('Unexpected selection');
-            return { target: request.target, body };
+            return { target: request.target, original, body };
           },
         });
-        fireEvent.click(await screen.findByRole('button', { name: graphT('combined_body') }));
-        expect(await screen.findByText(body)).toBeVisible();
+        const row = (await screen.findByText('玄天总控')).closest('li')!;
+        expect(row).toHaveTextContent(t('replacement.state.merged'));
+        expect(row).toHaveTextContent('工坊角色池v5.6.0');
+        expect(row).toHaveTextContent(`${t('replacement.note.rebased', { owner: graphT('node.core'), versions: '5.4.0', current: '5.5.0' })} · ${t('replacement.change.added')}`);
+        expect(row).not.toHaveTextContent(t('replacement.fields', { pointers: '/worldbook/content' }));
+        fireEvent.click(within(row).getByRole('button', { name: t('replacement.showChanges') }));
+        const panel = await screen.findByRole('region', { name: t('replacement.changesTitle', { owner: graphT('node.core'), version: '5.5.0' }) });
+        const diff = await within(panel).findByRole('group', { name: 'Line changes' });
+        const rows = Array.from(diff.querySelectorAll('.c-line-diff__row')).map((node) => [node.getAttribute('data-kind'), node.textContent]);
+        expect(rows).toEqual([
+          ['head', `工坊角色池 v5.6.0${t('replacement.blockLine', { line: 2 })}`],
+          ['same', '1天地初开。'],
+          ['del', '−金丹三境。'],
+          ['ins', '2+金丹、元婴四境。'],
+          ['same', '3<%= name %> 入门。'],
+        ]);
+        expect(within(row).getByRole('button', { name: t('replacement.hideChanges'), expanded: true })).toBeInTheDocument();
+        fireEvent.click(within(panel).getByRole('button', { name: t('replacement.hideChanges') }));
+        expect(screen.queryByRole('region', { name: t('replacement.changesTitle', { owner: graphT('node.core'), version: '5.5.0' }) })).not.toBeInTheDocument();
       });
 
       it('restores local edits to a patched built-in entry, by entry and for the core', async () => {
         const { entries, panel, restoreReplacementTargets } = await renderCore();
         const pool = within(entries).getAllByRole('listitem')[0]!;
-        expect(pool).toHaveTextContent(t('replacement.patchedByNames', { names: '工坊角色池 v5.6.0, 角色美化 v1.2.0' }));
+        expect(pool).toHaveTextContent(t('replacement.state.merged'));
+        expect(pool).toHaveTextContent('工坊角色池v5.6.0角色美化v1.2.0');
         expect(pool).toHaveTextContent(t('replacement.fields', { pointers: '/findRegex, /replaceString' }));
         expect(pool).toHaveTextContent(t('replacement.observation.differs'));
         await act(async () => {
@@ -741,7 +769,7 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
           canRestore: false,
         }));
         const pool = within(entries).getAllByRole('listitem')[0]!;
-        expect(pool).toHaveTextContent(t('replacement.status.conflict'));
+        expect(pool).toHaveTextContent(t('replacement.state.conflict'));
         expect(pool).toHaveTextContent(t('replacement.conflictFields', { pointers: '/replaceString' }));
       });
 

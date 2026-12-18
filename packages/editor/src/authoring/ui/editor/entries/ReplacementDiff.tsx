@@ -4,6 +4,8 @@ import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { Badge } from '@daoyuan/ui/badge';
 import { Button } from '@daoyuan/ui/button';
 import { HelpHint } from '@daoyuan/ui/help-hint';
+import { LineDiff } from '@daoyuan/ui/line-diff';
+import { diffTextLines, lineDiffRows, revertLineBlock, type LineDiffBlock } from '@daoyuan/ui/line-diff/model';
 import { GitCompare, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 
@@ -11,10 +13,10 @@ import type { WorkshopEntryKind } from '@daoyuan/domain/entry-content';
 import { isWorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import { JSON_MISSING, readJsonPath, type JsonSlot } from '@daoyuan/schema/json-pointer';
-import { withOriginalSlots } from '@daoyuan/editor/domain/entry-replacements';
+import { withOriginalSlots, withSlot } from '@daoyuan/editor/domain/entry-replacements';
 
 import { WORLDBOOK_POSITION_KEYS } from './kinds/EntryFields';
-import { Segmented, Tip } from './kinds/field-ui';
+import { LineBlockRevert, Segmented, Tip } from './kinds/field-ui';
 import { messages } from './messages';
 
 type Json = WorkshopEntryPatchJson;
@@ -140,22 +142,10 @@ function tokensFor(
     return [plain(key ? t(key) : asText(value), same ? '' : changedClass)];
   }
   if (field.kind === 'text') {
+    // A changed text reads as its line diff instead.
     const text = asText(value);
-    if (same) {
-      const short = shorten(text, 60);
-      return [{ ...short, full: text, className: 'c-diff__text' }];
-    }
-    // The first changed line only, after its line number.
-    const lines = text.split('\n');
-    const otherLines = asText(other).split('\n');
-    let index = 0;
-    while (index < lines.length && lines[index] === otherLines[index]) index += 1;
-    const shown = lines[index] ?? t('diff.unset');
-    const short = shorten(shown, 48);
-    return [
-      plain(t('diff.line', { value1: String(index + 1) }), 'c-diff__none'),
-      { ...short, full: t('diff.lineFull', { value1: String(index + 1), value2: shown }), className: changedClass },
-    ];
+    const short = shorten(text, 60);
+    return [{ ...short, full: text, className: 'c-diff__text' }];
   }
   const text = asText(value);
   const short = shorten(text, 24);
@@ -213,6 +203,7 @@ export function ReplacementDiff({
   const titleId = 'entry-replacement-diff-title';
 
   const revert = (field: DiffField) => onChange(withOriginalSlots(original, edited, field.revertPaths));
+  const revertBlock = (field: DiffField, text: string, block: LineDiffBlock) => onChange(withSlot(edited, field.path, revertLineBlock(text, block)));
 
   return (
     <section className="c-diff" aria-labelledby={titleId}>
@@ -257,13 +248,35 @@ export function ReplacementDiff({
         <tbody>
           {shown.map(({ field, before, after, changed }) => {
             const label = locale === 'en' ? field.label.toLowerCase() : field.label;
+            // A changed text field reads as its line diff across both value columns.
+            const afterText = asText(after);
+            const lines = field.kind === 'text' && changed ? diffTextLines(asText(before), afterText) : null;
             return (
               <tr key={field.id} className={changed ? undefined : 'is-same'}>
                 <td className="c-diff__field">{field.label}<small>{field.path.join('.')}</small></td>
-                <td data-label={t('diff.original', { value1: ownerVersion })}>
-                  <Tokens tokens={tokensFor(field, before, after, changed, 'original', t)} />
-                </td>
-                <td data-label={t('diff.thisDraft')}><Tokens tokens={tokensFor(field, after, before, changed, 'draft', t)} /></td>
+                {lines ? (
+                  <td data-label={t('diff.original', { value1: ownerVersion })} colSpan={2} className="c-diff__lines">
+                    <LineDiff
+                      rows={lineDiffRows(lines.lines)}
+                      blocks={lines.blocks}
+                      revert={(block) => (
+                        <LineBlockRevert
+                          disabled={!editable}
+                          label={t('diff.revert')}
+                          tip={t('diff.revertBlockTip')}
+                          onRevert={() => revertBlock(field, afterText, block)}
+                        />
+                      )}
+                    />
+                  </td>
+                ) : (
+                  <>
+                    <td data-label={t('diff.original', { value1: ownerVersion })}>
+                      <Tokens tokens={tokensFor(field, before, after, changed, 'original', t)} />
+                    </td>
+                    <td data-label={t('diff.thisDraft')}><Tokens tokens={tokensFor(field, after, before, changed, 'draft', t)} /></td>
+                  </>
+                )}
                 <td>
                   {changed ? (
                     <Tip content={t('diff.revertTip', { value1: label })}>

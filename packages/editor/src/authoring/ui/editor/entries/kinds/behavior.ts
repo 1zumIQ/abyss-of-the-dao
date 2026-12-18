@@ -51,6 +51,8 @@ export type EditorEntryFormProps<Entry extends EditorFormEntry> = Readonly<{
    * owner's entry, whose name and lookup comment stay its own.
    */
   identityLocked?: boolean;
+  /** The Worldbook of the original a replacement edits; the fields mark what differs from it. */
+  originalWorldbook?: EditorFormEntry['content']['worldbook'];
 }>;
 
 /** What the workspace shows of every entry kind. */

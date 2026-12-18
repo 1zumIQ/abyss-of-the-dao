@@ -119,7 +119,8 @@ function entryMeta(change: AuthorVisibleEntryChange, locale: Locale = DEFAULT_LO
     translate(messages, locale, "entrymeta.position", { value1: String(change.beforeIndex), value2: String(change.afterIndex) }),
   ];
   if (change.moved) parts.push(translate(messages, locale, "textchangerow.orderChanged"));
-  if (change.fieldChangeCount > 0) parts.push(translate(messages, locale, "entrymeta.fields", { value1: String(change.fieldChangeCount) }));
+  if (change.fieldChangeCount === 1) parts.push(translate(messages, locale, "entrymeta.fieldsOne"));
+  else if (change.fieldChangeCount > 0) parts.push(translate(messages, locale, "entrymeta.fields", { value1: String(change.fieldChangeCount) }));
   return parts.join(' · ');
 }
 

@@ -500,6 +500,7 @@ function ReplacementEntityFields({
         onUploadImage={onUploadImage}
         worldbookFieldsRef={worldbookFieldsRef}
         identityLocked
+        originalWorldbook={originalEntry.content.worldbook}
       />
     </>
   );

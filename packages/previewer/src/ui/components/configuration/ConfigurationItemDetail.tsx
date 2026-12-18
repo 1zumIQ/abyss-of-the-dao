@@ -26,6 +26,8 @@ import {
 import { LocalPreviewEntryContentDiff, type LocalPreviewEntryContentDiffProps } from '../LocalPreviewEntryContentDiff';
 import { enabledLabel, entryFacts, entryKindLabel, entryTitle } from '../entry-presentation';
 import { localPreviewNodeLabelText } from '../node-label-text';
+import { ConfigurationReplacementChanges } from './ConfigurationReplacementChanges';
+import { replacementNote, replacementState, type EntryReplacement } from './replacement-presentation';
 import styles from './configuration.module.css';
 
 /** Entries per page in the inspector's compact list. */
@@ -131,56 +133,14 @@ function entryLine(
     : enabledLabel(next, explorerT);
 }
 
-type ConfigurationT = ReturnType<typeof useTranslations<keyof typeof configurationWorkbenchMessages.en>>;
-type EntryReplacement = NonNullable<LocalPreviewInteractionEntryV1['replacement']>;
-
-function replacementTone(replacement: EntryReplacement): 'warn' | 'gold' | 'muted' {
-  if (replacement.status !== 'merged' && replacement.status !== 'original') return 'warn';
-  return replacement.observation === 'differs' || replacement.observation === 'owner-changed' || replacement.change !== 'preserved'
-    ? 'gold'
-    : 'muted';
-}
-
 type ExplorerT = ReturnType<typeof useTranslations<keyof typeof localPreviewExplorerMessages.en>>;
 
-/**
- * A patched entry's in-place replacement in words: who patches it, in merge order, which fields their merged result
- * changes or contests, whether that changes on save, and how the read content compares with what they expect.
- */
-function replacementLine(replacement: EntryReplacement, current: string | null, t: ConfigurationT, explorerT: ExplorerT): string {
-  const providers = replacement.providers
-    .map(({ label, version }) => `${localPreviewNodeLabelText(label, explorerT)} v${version}`)
-    .join(t('replacement.listSeparator'));
-  const more = replacement.providerCount - replacement.providers.length;
-  const parts = [
-    replacement.status === 'original'
-      ? t('replacement.status.original')
-      : more > 0
-        ? t('replacement.patchedByMore', { names: providers, count: more })
-        : t('replacement.patchedByNames', { names: providers }),
-    replacement.pointers.length === 0 ? null : t(
-      replacement.conflicting ? 'replacement.conflictFields' : 'replacement.fields',
-      { pointers: replacement.pointers.map((pointer) => pointer || '/').join(t('replacement.listSeparator')) },
-    ),
-    replacement.rebasedFrom?.length && current ? t('replacement.rebased', {
-      versions: replacement.rebasedFrom.join(t('replacement.listSeparator')), current,
-    }) : null,
-    replacement.conflictLine ? t('replacement.line', { line: replacement.conflictLine }) : null,
-    replacement.baseVersion && replacement.failure === 'text-alignment-limit'
-      ? t('replacement.alignmentLimit', { version: replacement.baseVersion })
-      : replacement.baseVersion && replacement.failure === 'text-base-mismatch'
-        ? t('replacement.base', { version: replacement.baseVersion })
-        : replacement.baseVersion && replacement.conflicting && current
-          ? t('replacement.upstream', { version: replacement.baseVersion, current })
-          : replacement.status === 'merged' || replacement.status === 'original' ? null : t(`replacement.status.${replacement.status}`),
-    replacement.change === 'added' || replacement.change === 'changed' ? t(`replacement.change.${replacement.change}`) : null,
-    replacement.restorePending
-      ? t('replacement.restorePending')
-      : replacement.observation === null || replacement.observation === 'expected'
-        ? null
-        : t(`replacement.observation.${replacement.observation}`),
-  ];
-  return parts.filter(Boolean).join(' · ');
+/** A patched entry's providers in merge order, by name and exact version. */
+function replacementProviders(replacement: EntryReplacement, explorerT: ExplorerT) {
+  return replacement.providers.map(({ label, version }) => ({
+    name: localPreviewNodeLabelText(label, explorerT),
+    version: `v${version}`,
+  }));
 }
 
 /**
@@ -273,6 +233,8 @@ export function ConfigurationItemDetail({
   }
 
   const owner = entryOwner(node);
+  // Patch notes and changes name the core as such, whatever its registered title.
+  const patchOwner = node.kind === 'core' ? explorerT('node.core') : title;
   // The core is the card itself: its entries switch one by one or by Entry Group, never as a whole.
   const switchable = node.kind === 'package' && node.editable && node.runtimeStatus.next !== null && node.runtimeStatus.next !== 'unknown';
   const runtime = node.runtimeStatus.next;
@@ -610,8 +572,13 @@ export function ConfigurationItemDetail({
               const sub = entryLine(entry, adjusted, t, explorerT);
               const restorable = node.kind === 'package' && entry.content.canRestoreOriginal;
               const restorableEdits = entry.replacement?.canRestore === true;
-              const combined = entry.replacement?.status === 'merged' && (entry.kind === 'worldbook' || entry.kind === 'character');
-              const bodyOpen = combined && diffEntryId === entry.entryId && openDiff?.combined;
+              const { replacement } = entry;
+              const combined = replacement?.status === 'merged' && (entry.kind === 'worldbook' || entry.kind === 'character');
+              const bodyOpen = combined && diffEntryId === entry.entryId && openDiff?.combined === true;
+              const patchState = replacement && replacementState(replacement);
+              const providers = replacement ? replacementProviders(replacement, explorerT) : [];
+              const moreProviders = replacement ? replacement.providerCount - replacement.providers.length : 0;
+              const note = replacement && replacementNote(replacement, { name: patchOwner, version: node.versions.next }, combined, t);
               const diffOpen = !openDiff?.combined && diffEntryId === entry.entryId && installedVersion !== null;
               return (
                 <li className={styles.ent} key={entry.entryId}>
@@ -619,10 +586,23 @@ export function ConfigurationItemDetail({
                   <span className={styles.ent__main}>
                     <span className={styles.ent__name} title={entry.entryId}>{name}</span>
                     <span className={styles.ent__sub} data-tone={entry.notRunning ? 'warn' : adjusted ? 'gold' : 'muted'}>{sub}</span>
-                    {entry.replacement === null ? null : (
-                      <span className={styles.ent__sub} data-tone={replacementTone(entry.replacement)}>
-                        {replacementLine(entry.replacement, node.versions.next, t, explorerT)}
-                      </span>
+                    {replacement === null ? null : (
+                      <>
+                        {patchState === null && providers.length === 0 ? null : (
+                          <span className={styles.ent__status}>
+                            {patchState === null ? null : (
+                              <span className={styles.state} data-tone={patchState.tone}>{t(patchState.label)}</span>
+                            )}
+                            {providers.map(({ name: provider, version }, index) => (
+                              <span className={styles.ent__by} key={index}>{provider}<code>{version}</code></span>
+                            ))}
+                            {moreProviders > 0 ? (
+                              <span className={styles.ent__by}>{t('replacement.moreProviders', { count: moreProviders })}</span>
+                            ) : null}
+                          </span>
+                        )}
+                        {note ? <span className={styles.ent__note}>{note}</span> : null}
+                      </>
                     )}
                     {entry.canResetSwitchDefault || restorable || restorableEdits || combined || entry.content.detailAvailable ? (
                       <span className={styles.ent__acts}>
@@ -679,7 +659,7 @@ export function ConfigurationItemDetail({
                             onClick={() => setOpenDiff(bodyOpen ? null : { nodeId: node.nodeId, entryId: entry.entryId, combined: true })}
                             type="button"
                           >
-                            {explorerT('combined_body')}
+                            {t(bodyOpen ? 'replacement.hideChanges' : 'replacement.showChanges')}
                           </button>
                         ) : null}
                         {entry.content.detailAvailable && installedVersion !== null ? (
@@ -710,15 +690,24 @@ export function ConfigurationItemDetail({
                     role="switch"
                     type="button"
                   />
-                  {bodyOpen || (diffOpen && installedVersion !== null) ? (
+                  {bodyOpen ? (
+                    <div className={styles.ent__diff}>
+                      <ConfigurationReplacementChanges
+                        key={visible.requestKey}
+                        loadDetail={loadEntryContentDetail}
+                        onClose={() => setOpenDiff(null)}
+                        providers={providers.map(({ name: provider, version }) => `${provider} ${version}`)}
+                        target={{ packageId: node.ownerId, entryId: entry.entryId }}
+                        title={t('replacement.changesTitle', { owner: patchOwner, version: node.versions.next ?? '' })}
+                      />
+                    </div>
+                  ) : diffOpen && installedVersion !== null ? (
                     <div className={styles.ent__diff}>
                       <LocalPreviewEntryContentDiff
                         loadDetail={loadEntryContentDetail}
                         onClose={() => setOpenDiff(null)}
                         key={visible.requestKey}
-                        request={bodyOpen
-                          ? { target: { packageId: node.ownerId, entryId: entry.entryId } }
-                          : { packageId: node.ownerId, version: installedVersion!, entryId: entry.entryId }}
+                        request={{ packageId: node.ownerId, version: installedVersion, entryId: entry.entryId }}
                         title={name}
                       />
                     </div>

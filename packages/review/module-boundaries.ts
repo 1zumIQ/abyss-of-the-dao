@@ -66,6 +66,7 @@ export default {
     ],
     'review.ui': [
       'domain.content-diff',
+      'domain.entry-patch',
       'schema.canonical-json',
       'schema.json-pointer',
       'schema.text',
@@ -84,6 +85,8 @@ export default {
       'ui.button',
       'ui.cn',
       'ui.help-hint',
+      'ui.line-diff',
+      'ui.line-diff-model',
       'ui.notice',
       'ui.refresh-action-button',
       'workshop-client.shell',

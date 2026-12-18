@@ -245,9 +245,10 @@ export type LocalPreviewInteractionPackageContentActionV1 = Extract<
   LocalPreviewPackageContentOperationV1,
   { kind: 'restore-entry-original' | 'restore-package-original' }
 >;
-// Only a selected replacement transfers the combined body out of the Worker.
+// Only a selected replacement transfers the combined body, and the published original it changes, out of the Worker.
 export const localPreviewReplacementBodySchema = z.object({
   target: graphReplacementTargetSchema.shape.target,
+  original: workshopContentTextSchema,
   body: workshopContentTextSchema,
 });
 export type LocalPreviewReplacementBody = z.infer<typeof localPreviewReplacementBodySchema>;

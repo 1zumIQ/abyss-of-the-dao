@@ -246,15 +246,64 @@ describe('a replacement in the entry editor', () => {
     expect(saved.textPatch).toMatchObject({ baseVersion: '5.6.0', diff: expect.stringContaining('+追加') });
   });
 
-  it('shows an appended line at the same position on both sides of the diff', async () => {
-    renderReplacement(readModel([{ op: 'replace', path: '/worldbook/content', value: '原文\n追加' }]));
+  it('shows a changed body as its line diff and reverts one block of it', async () => {
+    const user = userEvent.setup();
+    renderReplacement(readModel([{ op: 'replace', path: '/worldbook/content', value: '甲\n原文\n乙' }]));
     await settled();
 
     const changes = screen.getByRole('region', { name: t('diff.title') });
     const row = within(changes).getByRole('row', { name: /worldbook\.content/u });
-    const line = t('diff.line', { value1: 2 });
-    expect(row).toHaveTextContent(line + t('diff.unset'));
-    expect(row).toHaveTextContent(line + '追加');
+    const lines = within(row).getByRole('group', { name: 'Line changes' });
+    expect(lines).toHaveTextContent('甲');
+    expect(lines).toHaveTextContent('乙');
+    const reverts = within(lines).getAllByRole('button', { name: t('diff.revert') });
+    expect(reverts).toHaveLength(2);
+    await user.click(reverts[1]!);
+
+    expect(within(row).getByRole('group', { name: 'Line changes' })).not.toHaveTextContent('乙');
+    await user.click(screen.getByRole('button', { name: 'Save replacement' }));
+    await clock.advance(1_000);
+    await waitFor(() => expect(api.updateEntry.mock.calls.at(-1)?.[0].entry.patch).toContainEqual({
+      op: 'replace', path: '/worldbook/content', value: '甲\n原文',
+    }));
+  });
+
+  it('switches a changed body between source, full diff and preview, and leaves Full diff once it matches the original', async () => {
+    const user = userEvent.setup();
+    renderReplacement(readModel([{ op: 'replace', path: '/worldbook/content', value: '甲\n原文\n乙' }]));
+    await settled();
+
+    const views = screen.getByRole('group', { name: t('fields.contentView') });
+    const option = (name: string) => within(views).getByRole('button', { name });
+    expect(within(views).getAllByRole('button').map((button) => button.textContent)).toEqual([
+      t('fields.contentViewSource'), t('fields.contentViewDiff'), t('fields.contentViewPreview'),
+    ]);
+    const editor = screen.getByRole('textbox', { name: t('fields.content') });
+    expect(editor.closest('.c-code')?.querySelectorAll('.cm-diff-line')).toHaveLength(2);
+    // The content's label carries the Changed mark and its footer says it was edited.
+    expect(editor.closest('.c-field')?.querySelector('.c-mark')).toHaveTextContent(t('fields.changed'));
+    expect(editor.closest('.c-code')).toHaveTextContent(t('fields.contentEdited'));
+
+    await user.click(option(t('fields.contentViewDiff')));
+    expect(option(t('fields.contentViewDiff'))).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.queryByRole('textbox', { name: t('fields.content') })).toBeNull();
+    const fullDiff = () => document.querySelector<HTMLElement>('.c-code__diff')!;
+    // Every line, the unchanged one too, without collapsed runs.
+    expect(fullDiff().querySelectorAll('.c-line-diff__row')).toHaveLength(3);
+    await user.click(within(fullDiff()).getAllByRole('button', { name: t('diff.revert') })[0]!);
+    expect(fullDiff()).not.toHaveTextContent('甲');
+
+    await user.click(option(t('fields.contentViewPreview')));
+    expect(document.querySelector('.c-code__diff')).toBeNull();
+    expect(option(t('fields.contentViewPreview'))).toHaveAttribute('aria-pressed', 'true');
+
+    await user.click(option(t('fields.contentViewDiff')));
+    await user.click(within(fullDiff()).getByRole('button', { name: t('diff.revert') }));
+    // The body matches the original again: back to its source, offered as Source and Preview only.
+    expect(await screen.findByRole('textbox', { name: t('fields.content') })).toHaveTextContent('原文');
+    expect(within(screen.getByRole('group', { name: t('fields.contentView') })).getAllByRole('button')).toHaveLength(2);
+    expect(screen.getByText(t('fields.contentSame'))).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: t('fields.content') }).closest('.c-field')?.querySelector('.c-mark')).toBeNull();
   });
 
   it('lists a changed field next to the original and reverts it', async () => {
@@ -262,7 +311,10 @@ describe('a replacement in the entry editor', () => {
     renderReplacement();
     await settled();
 
+    expect(screen.queryByText(t('fields.changed'))).toBeNull();
     await user.type(screen.getByRole('textbox', { name: t('fields.addPrimaryKeyword') }), '雪{Enter}');
+    // The keywords' label carries the Changed mark, naming the original keywords.
+    expect(screen.getByText(t('fields.changed'))).toHaveClass('c-mark');
     const changes = screen.getByRole('region', { name: t('diff.title') });
     expect(within(changes).getByText(t('diff.fieldsOne'))).toBeInTheDocument();
     const row = within(changes).getByRole('row', { name: new RegExp(t('fields.primaryKeywords'), 'u') });

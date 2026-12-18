@@ -16,10 +16,36 @@ import {
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from '@daoyuan/ui/dropdown-menu';
-import { ChevronDown, X } from 'lucide-react';
+import { ChevronDown, Undo2, X } from 'lucide-react';
 import { useRef, useState, type ComponentProps, type ReactElement, type ReactNode } from 'react';
 
 // Form controls of the entry editor sections (styled in entries.css), shared by the entry forms.
+
+/** The mark after a field's label when a replacement changed it; its tip names the original value. */
+export function ChangedMark({ label, tip }: Readonly<{ label: string; tip: string }>) {
+  return (
+    <Tip content={<span className="c-tip-text">{tip}</span>}>
+      <span className="c-mark" tabIndex={0}>{label}</span>
+    </Tip>
+  );
+}
+
+/** Revert on a line diff block's first row: puts that block back as the original has it. */
+export function LineBlockRevert({
+  disabled,
+  label,
+  onRevert,
+  tip,
+}: Readonly<{ disabled: boolean; label: string; onRevert: () => void; tip: string }>) {
+  return (
+    <Tip content={tip}>
+      <Button type="button" variant="ghost" size="xs" disabled={disabled} onClick={onRevert}>
+        <Undo2 aria-hidden="true" />
+        {label}
+      </Button>
+    </Tip>
+  );
+}
 
 function focusVisible(element: HTMLElement | null): boolean {
   try {

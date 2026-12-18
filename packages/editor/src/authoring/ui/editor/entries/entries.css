@@ -2388,6 +2388,50 @@
   }
 }
 
+/* A field a replacement changed: a mark after its label, whose tip names the original value. */
+.c-mark {
+  display: inline-flex;
+  height: 1.125rem;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0 0.375rem;
+  border-radius: var(--radius-full);
+  color: var(--gold-bright);
+  background: var(--gold-softer);
+  font-size: 0.625rem;
+  font-weight: 700;
+  cursor: help;
+}
+.c-mark::before {
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: var(--radius-full);
+  background: var(--gold);
+  content: "";
+}
+.c-input-changed {
+  border-color: var(--line-gold);
+}
+/* Changes to the original: a changed text field spans both value columns with its line diff. */
+.c-diff__table td.c-diff__lines {
+  padding-block: var(--space-3);
+}
+@media (max-width: 40rem) {
+  .c-diff__table td.c-diff__lines {
+    display: block;
+    grid-column: 1 / -1;
+    padding-block: 0;
+  }
+  .c-diff__table td.c-diff__lines::before {
+    content: none;
+  }
+}
+/* The content's full line diff, inside the content field's frame. */
+.c-code__diff .c-line-diff {
+  border: 0;
+  border-radius: 0;
+}
+
 /* Change an existing entry: package and version on the left, that version's entries on the right.
    Like Import Tavern JSON it is a fixed-size dialog, so searching or switching packages never resizes it. */
 .c-dialog__content.c-rp {

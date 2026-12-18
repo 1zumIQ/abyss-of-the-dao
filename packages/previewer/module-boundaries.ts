@@ -101,6 +101,8 @@ export default {
       'ui.drawer',
       'ui.grid-reflow',
       'ui.input-group',
+      'ui.line-diff',
+      'ui.line-diff-model',
       'ui.native-select',
       'previewer.view-model',
       'previewer.ui',

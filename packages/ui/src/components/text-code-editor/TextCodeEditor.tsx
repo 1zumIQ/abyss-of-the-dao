@@ -15,6 +15,7 @@ import {
 } from 'react';
 
 import styles from './text-code-editor.module.css';
+import { lineDiffMarks } from './line-diff-marks';
 import { editorPhrases } from './messages';
 
 type TextCodeEditorLanguage = 'markdown' | 'css' | 'regex' | 'text';
@@ -60,6 +61,11 @@ export interface TextCodeEditorProps {
    * css/regex; pass explicitly to override the language default.
    */
   lineWrapping?: boolean;
+  /**
+   * Text to mark the value's changes against: changed lines, the changed
+   * characters and removed lines, each block with its own Revert.
+   */
+  diffBase?: string;
   onBlur?: FocusEventHandler<HTMLDivElement>;
   onFocus?: FocusEventHandler<HTMLDivElement>;
   'aria-label'?: string;
@@ -99,6 +105,7 @@ export const TextCodeEditor = forwardRef<TextCodeEditorHandle, TextCodeEditorPro
       id,
       placeholder,
       lineWrapping,
+      diffBase,
       onBlur,
       onFocus,
       'aria-label': ariaLabel,
@@ -133,6 +140,8 @@ export const TextCodeEditor = forwardRef<TextCodeEditorHandle, TextCodeEditorPro
       rectangularSelection: false,
     }), [language]);
 
+    const diffMarks = useMemo(() => (diffBase === undefined ? [] : [lineDiffMarks(diffBase)]), [diffBase]);
+
     const extensions = useMemo(() => {
       const contentAttributes: Record<string, string> = {
         'aria-disabled': String(disabled),
@@ -153,6 +162,7 @@ export const TextCodeEditor = forwardRef<TextCodeEditorHandle, TextCodeEditorPro
       return [
         ...syntaxExtensions,
         ...wrapping,
+        ...diffMarks,
         localeConfiguration.extension,
         EditorView.contentAttributes.of(contentAttributes),
       ];
@@ -161,6 +171,7 @@ export const TextCodeEditor = forwardRef<TextCodeEditorHandle, TextCodeEditorPro
       ariaInvalid,
       ariaLabel,
       ariaLabelledBy,
+      diffMarks,
       disabled,
       id,
       isReadOnly,
