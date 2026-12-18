@@ -1,0 +1,108 @@
+/* Line diff (one shared component for the editor, Preview and Review): one row per line with its number in the
+   current text (a removed line has none, only its sign), a sign, and the text. Removed lines are red, added lines green, the changed words inside a
+   changed line are marked more strongly, and runs of unchanged lines collapse to one row. A head row names
+   the package a block of changes comes from. */
+.c-line-diff {
+  display: grid;
+  inline-size: 100%;
+  min-width: 0;
+  overflow: hidden;
+  border: 0.0625rem solid var(--line);
+  border-radius: 0.625rem;
+  background: var(--bg);
+  font-size: var(--text-sm);
+  line-height: 1.625;
+}
+.c-line-diff__row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 2.5rem 1.25rem minmax(0, 1fr);
+  align-items: start;
+}
+.c-line-diff__no {
+  padding-inline: 0.25rem 0.5rem;
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  line-height: 1.625rem;
+  text-align: end;
+  user-select: none;
+}
+.c-line-diff__sign {
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  line-height: 1.625rem;
+  text-align: center;
+  user-select: none;
+}
+.c-line-diff__text {
+  min-width: 0;
+  padding-block: 0.0625rem;
+  padding-inline-end: 0.75rem;
+  color: var(--text);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.c-line-diff__row[data-kind="del"] {
+  background: color-mix(in srgb, var(--error) 9%, transparent);
+}
+.c-line-diff__row[data-kind="ins"] {
+  background: color-mix(in srgb, var(--success) 9%, transparent);
+}
+.c-line-diff__row[data-kind="del"] .c-line-diff__sign {
+  color: var(--error);
+}
+.c-line-diff__row[data-kind="ins"] .c-line-diff__sign {
+  color: var(--success);
+}
+.c-line-diff__row[data-kind="del"] .c-line-diff__no,
+.c-line-diff__row[data-kind="ins"] .c-line-diff__no {
+  color: var(--text-muted);
+}
+.c-line-diff__del,
+.c-line-diff__ins {
+  border-radius: 0.1875rem;
+  color: inherit;
+}
+.c-line-diff__del {
+  background: color-mix(in srgb, var(--error) 30%, transparent);
+}
+.c-line-diff__ins {
+  background: color-mix(in srgb, var(--success) 30%, transparent);
+}
+.c-line-diff__row[data-kind="gap"],
+.c-line-diff__row[data-kind="head"] {
+  grid-template-columns: minmax(0, 1fr);
+  padding: 0.25rem 0.75rem;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  line-height: 1.25rem;
+}
+.c-line-diff__row[data-kind="gap"] {
+  background: color-mix(in srgb, var(--muted) 45%, transparent);
+}
+.c-line-diff__row[data-kind="head"] {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  border-top: 0.0625rem solid var(--line);
+  color: var(--text-muted);
+  font-weight: 600;
+}
+.c-line-diff__row[data-kind="head"]:first-child {
+  border-top: 0;
+}
+.c-line-diff__row[data-kind="head"] small {
+  color: var(--text-faint);
+  font-weight: 400;
+}
+/* Revert on a block's first row, where the caller allows it; the row's text keeps clear of it. */
+.c-line-diff__revert {
+  position: absolute;
+  inset-block-start: 0.125rem;
+  inset-inline-end: 0.375rem;
+  color: var(--text-muted);
+}
+.c-line-diff__row:has(.c-line-diff__revert) .c-line-diff__text {
+  padding-inline-end: 5.5rem;
+}

@@ -1,6 +1,10 @@
 import { isWorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
-import { workshopTextBody } from '@daoyuan/domain/entry-patch';
-import { localPreviewReplacementTargetKey, type LocalPreviewReplacementPreview } from '@daoyuan/previewer/domain/replacements';
+import { workshopTextBody, type WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
+import {
+  localPreviewReplacementTargetKey,
+  type LocalPreviewReplacementPreview,
+  type LocalPreviewReplacementTarget,
+} from '@daoyuan/previewer/domain/replacements';
 import type { LocalPreviewClosureBudgetNameV1 } from '@daoyuan/previewer/domain/release-document-closure';
 import {
   projectLocalPreviewPackageContentEntryDetailV1,
@@ -63,6 +67,8 @@ type WorkshopLocalPreviewDetailRequestState = Readonly<{
   latestRevision: number;
   replacements: LocalPreviewReplacementPreview | null;
   reportFailure: WorkshopPreviewWorkerFailureReporter;
+  /** The exact published original a proposed target's patches were merged onto, or null when unavailable. */
+  replacementOriginal(target: LocalPreviewReplacementTarget): WorkshopEntryPatchJson | null;
   interactionNode(
     request: Readonly<{
       nodeKind: LocalPreviewInteractionNodeV1['kind'];
@@ -118,15 +124,16 @@ export function respondToLocalPreviewDetailRequest(
     if (request.kind === 'replacement-body') {
       const { target } = request;
       const proposed = state.replacements?.comparisons.get(localPreviewReplacementTargetKey(target))?.after;
-      const body = proposed?.status === 'merged' && isWorkshopEntityEntryKind(proposed.kind)
-        ? workshopTextBody(proposed.expected) : undefined;
-      if (body === undefined) return fail('ENTRY_NOT_FOUND');
+      const merged = proposed?.status === 'merged' && isWorkshopEntityEntryKind(proposed.kind) ? proposed : undefined;
+      const body = merged && workshopTextBody(merged.expected);
+      const original = merged && workshopTextBody(state.replacementOriginal(merged));
+      if (body === undefined || original === undefined) return fail('ENTRY_NOT_FOUND');
       return {
         channel: 'local-preview-detail',
         requestId: request.requestId,
         sessionRevision: request.sessionRevision,
         status: 'success',
-        result: { kind: request.kind, detail: { target, body } },
+        result: { kind: request.kind, detail: { target, original, body } },
       };
     }
 

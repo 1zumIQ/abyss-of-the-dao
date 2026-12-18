@@ -35,8 +35,11 @@ type LocalPreviewEntryContentDetailRequestV1 = Readonly<{
   entryId: string;
 }> | Pick<LocalPreviewReplacementBody, 'target'>;
 
+type LocalPreviewPackageEntryRequestV1 = Exclude<LocalPreviewEntryContentDetailRequestV1, Pick<LocalPreviewReplacementBody, 'target'>>;
+
 export interface LocalPreviewEntryContentDiffProps {
-  request: LocalPreviewEntryContentDetailRequestV1;
+  /** A package entry's content against its installed version and original; a combined body opens elsewhere. */
+  request: LocalPreviewPackageEntryRequestV1;
   loadDetail(
     request: LocalPreviewEntryContentDetailRequestV1,
     options: Readonly<{ signal: AbortSignal }>,
@@ -89,7 +92,7 @@ type DetailState =
   | Readonly<{
     requestKey: string;
     status: 'ready';
-    detail: LocalPreviewInteractionEntryContentDetailV1 | LocalPreviewReplacementBody;
+    detail: LocalPreviewInteractionEntryContentDetailV1;
   }>
   | Readonly<{ requestKey: string; status: 'failed'; detail: null }>;
 
@@ -146,8 +149,7 @@ export function LocalPreviewEntryContentDiff({
 }: LocalPreviewEntryContentDiffProps) {
   const t = useTranslations(localPreviewExplorerMessages);
   const headingId = useId();
-  const { packageId, entryId } = 'target' in request ? request.target : request;
-  const version = 'target' in request ? null : request.version;
+  const { packageId, version, entryId } = request;
   const requestKey = `${packageId}\u0000${version}\u0000${entryId}`;
   const [state, setState] = useState<DetailState>({
     requestKey,
@@ -160,15 +162,15 @@ export function LocalPreviewEntryContentDiff({
 
   // Unmounting or another entry interrupts the load and aborts its request.
   useScopedEffect(() => Effect.tryPromise({
-    try: (signal) => loadDetail(version === null
-      ? { target: { packageId, entryId } }
-      : { packageId, version, entryId }, { signal }),
+    try: (signal) => loadDetail({ packageId, version, entryId }, { signal }),
     catch: (cause) => cause,
   }).pipe(Effect.match({
     onSuccess: (detail) => {
       startTransition(() => {
         React.addTransitionType('preview-entry');
-        setState({ requestKey, status: 'ready', detail });
+        setState('body' in detail
+          ? { requestKey, status: 'failed', detail: null }
+          : { requestKey, status: 'ready', detail });
       });
     },
     // The panel shows the failed state, as before.
@@ -187,7 +189,7 @@ export function LocalPreviewEntryContentDiff({
     >
       <header className={styles.entryDetail__head}>
         <div className={styles.entryDetail__heading}>
-          <Badge variant="outline">{t(version === null ? 'combined_body' : 'content_changes')}</Badge>
+          <Badge variant="outline">{t('content_changes')}</Badge>
           <h4 id={headingId}>{title}</h4>
         </div>
         <Button
@@ -217,8 +219,6 @@ export function LocalPreviewEntryContentDiff({
           {/* Both capacity limits and transient failures can cause read errors. The panel cannot distinguish them, so collapse and reopen to issue a fresh bounded read. */}
           <p>{t("content_is_temporarily_unavailable_collapse_and_reopen_this_entry_if_i")}</p>
         </div>
-      ) : 'body' in visibleState.detail ? (
-        <pre className={styles.entryPane__value}>{visibleState.detail.body}</pre>
       ) : visibleState.detail.fields.length === 0 ? (
         <p className={styles.entryDetail__empty}>{t("no_content_to_compare")}</p>
       ) : (

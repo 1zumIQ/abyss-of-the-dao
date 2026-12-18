@@ -37,6 +37,9 @@ export const uiMessages = defineMessages({
     pageActions: 'Page actions',
     dismissNotice: 'Dismiss notice',
     viewHelpFor: 'View help for {label}',
+    lineChanges: 'Line changes',
+    unchangedLine: '1 unchanged line',
+    unchangedLines: '{count} unchanged lines',
   },
   zh: {
     close: '关闭',
@@ -74,5 +77,8 @@ export const uiMessages = defineMessages({
     pageActions: '页面操作',
     dismissNotice: '关闭提示',
     viewHelpFor: '查看{label}说明',
+    lineChanges: '逐行改动',
+    unchangedLine: '1 行未改动',
+    unchangedLines: '{count} 行未改动',
   },
 });

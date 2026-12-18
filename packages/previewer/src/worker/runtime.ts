@@ -27,9 +27,10 @@ import {
   type LocalPreviewProposalActionV1,
   type LocalPreviewProposalStateV1,
 } from '@daoyuan/previewer/domain/proposal';
-import { composeHydratedReleaseDocumentEvidenceV1, previewReleaseEntries, type HydratedReleaseDocumentClosureV1 } from '@daoyuan/previewer/domain/release-document-closure';
+import { composeHydratedReleaseDocumentEvidenceV1, hydratedReleaseLookup, previewReleaseEntries, type HydratedReleaseDocumentClosureV1 } from '@daoyuan/previewer/domain/release-document-closure';
 import { canRestoreObservedContent } from '@daoyuan/previewer/domain/installed-content';
 import {
+  localPreviewReplacementOriginal,
   localPreviewReplacementTargetKey,
   type LocalPreviewReplacementAnalysis,
 } from '@daoyuan/previewer/domain/replacements';
@@ -427,6 +428,16 @@ export class WorkshopPreviewWorkerRuntime {
       latestRevision: this.#latestRevision,
       replacements: this.#replacementView,
       reportFailure: this.#reportFailure,
+      replacementOriginal: ({ target, ownerVersion }) => {
+        const { core } = this.#replacements;
+        const owner = hydratedReleaseLookup(this.#evidenceClosure)
+          .get(localPreviewPackageContentKeyV1(target.packageId, ownerVersion));
+        return localPreviewReplacementOriginal({
+          core: core?.version === ownerVersion ? core : null,
+          owners: new Map(owner ? [[target.packageId, owner]] : []),
+          target,
+        });
+      },
       interactionNode: ({ nodeKind, ownerId }) => this.#projections.interactionNode(
         this.#projectionState(), nodeKind, ownerId,
       ),

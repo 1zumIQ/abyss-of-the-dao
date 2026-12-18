@@ -50,5 +50,5 @@ export {
   type WorkshopEntryMergeResult,
   type WorkshopEntryPatchDeclaration,
 } from './merge';
-export { workshopTextBaseVersion, workshopTextBody, WORKSHOP_TEXT_PATH, TEXT_POINTER as WORKSHOP_TEXT_POINTER, type TextEdit } from './text';
+export { applyTextEdits, readTextEdits, workshopTextBaseVersion, workshopTextBody, WORKSHOP_TEXT_PATH, TEXT_POINTER as WORKSHOP_TEXT_POINTER, type TextEdit } from './text';
 export { generateWorkshopEntryPatch, generateWorkshopEntryEdits } from './generate';

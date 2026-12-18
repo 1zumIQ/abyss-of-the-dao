@@ -31,6 +31,7 @@ export function EntityFields<Entry extends EditorFormEntry>({
   flush,
   worldbookFieldsRef,
   identityLocked = false,
+  originalWorldbook,
 }: EditorEntryFormProps<Entry> & Readonly<{ character: boolean }>) {
   const translateCopy = useTranslations(messages);
   const nameLabel = translateCopy('fields.name');
@@ -96,6 +97,7 @@ export function EntityFields<Entry extends EditorFormEntry>({
         content={entry.content.worldbook}
         disabled={!editable}
         commentLocked={identityLocked}
+        original={originalWorldbook}
         onChange={(worldbook) => update({ ...entry, content: { ...entry.content, worldbook } })}
       />
     </>

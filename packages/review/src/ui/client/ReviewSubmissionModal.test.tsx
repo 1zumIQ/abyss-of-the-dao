@@ -185,10 +185,11 @@ describe('ReviewSubmissionModal', () => {
     expect(within(dialog).getAllByText(t('reviewsubmissionmodal.inPlaceReplacement')).length).toBeGreaterThan(0);
     expect(within(dialog).getByText('daoyuan.core')).toBeVisible();
     expect(within(dialog).getByText('5.2.0')).toBeVisible();
-    // The one effective change, from the original to the patched text.
+    // The one effective change, from the original to the patched body as a line diff.
     expect(within(dialog).getByText('/worldbook/content')).toBeVisible();
-    expect(within(dialog).getByLabelText(display('replacemententry.original'))).toHaveTextContent('正文内容');
-    expect(within(dialog).getByLabelText(display('replacemententry.patched'))).toHaveTextContent('新的正文');
+    expect(within(dialog).getByText(display('replacemententry.fieldCountOne'))).toBeVisible();
+    expect(dialog.querySelector('.c-line-diff__row[data-kind="del"]')).toHaveTextContent('正文内容');
+    expect(dialog.querySelector('.c-line-diff__row[data-kind="ins"]')).toHaveTextContent('新的正文');
     // The patched entry in the Worldbook presentation; its published image is named, not fetched.
     expect(within(dialog).getByRole('heading', { name: display('replacemententry.patchedEntry') })).toBeVisible();
     expect(within(dialog).getByText('https://assets.example.test/snow.webp')).toBeVisible();

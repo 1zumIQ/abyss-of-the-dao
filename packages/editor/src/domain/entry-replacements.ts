@@ -104,7 +104,8 @@ export function draftReplacementEdits(
   );
 }
 
-function withSlot(
+/** The document with the member at `tokens` set to `value`; JSON_MISSING removes it. */
+export function withSlot(
   document: WorkshopEntryPatchJson,
   tokens: readonly string[],
   value: JsonSlot,

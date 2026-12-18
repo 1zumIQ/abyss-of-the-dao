@@ -10,12 +10,15 @@ import { HelpHint } from '@daoyuan/ui/help-hint';
 import { Input } from '@daoyuan/ui/input';
 import { NativeSelect, NativeSelectOption } from '@daoyuan/ui/native-select';
 import { SettingsToggleRow } from '@daoyuan/ui/settings-toggle-row';
+import { LineDiff } from '@daoyuan/ui/line-diff';
+import { diffTextLines, lineDiffRows, revertLineBlock } from '@daoyuan/ui/line-diff/model';
 import { Check, ChevronRight, Undo2 } from 'lucide-react';
 import dynamic from 'next/dynamic';
 import {
   forwardRef,
   useCallback,
   useImperativeHandle,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -32,10 +35,7 @@ import type { WorldbookTriggerV1 } from '@daoyuan/domain/entry-content/kind-cont
 
 import type { TextCodeEditorHandle } from '@daoyuan/ui/text-code-editor';
 import { MarkdownCodeEditor } from '@daoyuan/ui/text-code-editor/markdown';
-import {
-  MarkdownViewTabs,
-  type MarkdownView,
-} from '@daoyuan/ui/markdown-view-tabs';
+import { MarkdownViewTabs } from '@daoyuan/ui/markdown-view-tabs';
 import {
   worldbookAdvancedControlId,
   type WorldbookAdvancedFieldKey,
@@ -43,8 +43,10 @@ import {
 import type { DraftWorldbookEntityV1 } from '@daoyuan/domain/entry-content/draft-content';
 import { blankWorldbookExtensions } from '@daoyuan/editor/domain/kinds';
 import {
+  ChangedMark,
   CheckField,
   FieldLabel,
+  LineBlockRevert,
   Section,
   Segmented,
   SettingRow,
@@ -109,7 +111,9 @@ function NumberField({
   help,
   id,
   label,
+  inputClassName,
   leading,
+  mark,
   max,
   min,
   onChange,
@@ -126,8 +130,12 @@ function NumberField({
   help?: ReactNode;
   id: string;
   label: string;
+  /** Classes of the number input itself. */
+  inputClassName?: string;
   /** In a row: a control before the number, such as the checkbox that turns it on. */
   leading?: ReactNode;
+  /** A mark after the label, such as a replacement's Changed mark. */
+  mark?: ReactNode;
   max?: number;
   min?: number;
   onChange: (value: string) => void;
@@ -150,6 +158,7 @@ function NumberField({
       aria-describedby={error ? errorId : undefined}
       aria-invalid={error ? true : undefined}
       placeholder={placeholder}
+      className={inputClassName}
       value={value === null ? '' : String(value)}
       disabled={disabled}
       onChange={(event) => {
@@ -166,7 +175,9 @@ function NumberField({
       htmlFor={id}
       help={help}
       aside={error ? <span className="c-label__error" id={errorId} role="alert">{error}</span> : undefined}
-    />
+    >
+      {mark}
+    </FieldLabel>
   );
   const control = unit ? <div className="c-unit">{input}<span>{unit}</span></div> : input;
   if (row) {
@@ -311,7 +322,16 @@ export interface WorldbookFieldsProps {
   commentLocked?: boolean;
   idPrefix: string;
   onChange: (content: WorldbookDraft) => void;
+  /**
+   * The Worldbook of the original a replacement edits: changed fields carry a
+   * mark naming the original value, and the content editor marks its changes
+   * and adds a Full diff view, each block with a Revert.
+   */
+  original?: WorldbookDraft;
 }
+
+/** Views of the content: a change to an original also reads as its full line diff. */
+type ContentView = 'source' | 'diff' | 'preview';
 
 export interface WorldbookFieldsHandle {
   focusContent: (position?: EditorTextPosition | null) => void;
@@ -348,10 +368,18 @@ export const WorldbookFields = forwardRef<
   commentLocked = false,
   idPrefix,
   onChange,
+  original,
 }, ref) {
   const t = useTranslations(messages);
   const contentEditorRef = useRef<TextCodeEditorHandle>(null);
-  const [contentView, setContentView] = useState<MarkdownView>('source');
+  const [chosenView, setContentView] = useState<ContentView>('source');
+  const originalContent = original?.content;
+  const contentDiff = useMemo(
+    () => (originalContent === undefined || originalContent === content.content ? null : diffTextLines(originalContent, content.content)),
+    [content.content, originalContent],
+  );
+  // Full diff is offered only while the content differs from the original.
+  const contentView = chosenView === 'diff' && !contentDiff ? 'source' : chosenView;
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const focusContent = useCallback((position: EditorTextPosition | null = null) => {
     setContentView('source');
@@ -379,6 +407,20 @@ export const WorldbookFields = forwardRef<
   const keywordCount = (count: number) => (count === 1
     ? t('fields.keywordCountOne', { value1: String(count) })
     : t('fields.keywordCountMany', { value1: String(count) }));
+
+  const positionLabel = (position: number) => {
+    const key = WORLDBOOK_POSITION_KEYS[position];
+    return key ? t(key) : String(position);
+  };
+  /** The Changed mark of a field that differs from the original, naming the original value. */
+  const changedMark = (changed: boolean, value: string) => (original && changed ? (
+    <ChangedMark
+      label={t('fields.changed')}
+      tip={value === '' ? t('fields.changedOriginalNone') : t('fields.changedOriginal', { value1: value })}
+    />
+  ) : null);
+  const keysChanged = !!original && original.keys.join('\u0000') !== content.keys.join('\u0000');
+  const orderChanged = !!original && String(original.insertion_order) !== String(content.insertion_order);
 
   const contentTitle = single ? t('fields.characterSettings') : t('fields.worldbookContent');
   const contentHelp = single ? t('fields.characterSettingsHelp') : t('fields.worldbookContentHelp');
@@ -412,7 +454,9 @@ export const WorldbookFields = forwardRef<
           {nameField}
           {full ? (
             <div className="c-field">
-              <FieldLabel label={t('fields.nameNote')} htmlFor={id('comment')} />
+              <FieldLabel label={t('fields.nameNote')} htmlFor={id('comment')}>
+                {changedMark(!!original && original.comment !== content.comment, original?.comment ?? '')}
+              </FieldLabel>
               <Input
                 id={id('comment')}
                 value={content.comment}
@@ -428,7 +472,9 @@ export const WorldbookFields = forwardRef<
               htmlFor={id('keys')}
               help={t('fields.primaryKeywordsHelp')}
               aside={keywordCount(content.keys.length)}
-            />
+            >
+              {changedMark(keysChanged, original?.keys.join(', ') ?? '')}
+            </FieldLabel>
             <TagsInput
               id={id('keys')}
               values={content.keys}
@@ -475,8 +521,26 @@ export const WorldbookFields = forwardRef<
         <div className="c-field">
           <div className="c-label">
             <span id={id('content-label')}>{t('fields.content')}</span>
+            {changedMark(!!contentDiff, originalContent ?? '')}
             <span className="c-label__aside">
-              <MarkdownViewTabs label={t('fields.contentView')} value={contentView} onChange={setContentView} />
+              {contentDiff ? (
+                <Segmented
+                  label={t('fields.contentView')}
+                  value={contentView}
+                  options={[
+                    ['source', t('fields.contentViewSource')],
+                    ['diff', t('fields.contentViewDiff')],
+                    ['preview', t('fields.contentViewPreview')],
+                  ]}
+                  onChange={setContentView}
+                />
+              ) : (
+                <MarkdownViewTabs
+                  label={t('fields.contentView')}
+                  value={contentView === 'preview' ? 'preview' : 'source'}
+                  onChange={(view) => setContentView(view === 'preview' ? 'preview' : 'source')}
+                />
+              )}
             </span>
           </div>
           <div className="c-code">
@@ -489,6 +553,21 @@ export const WorldbookFields = forwardRef<
                 label={t('fields.contentPreview')}
                 value={content.content}
               />
+            ) : contentView === 'diff' && contentDiff ? (
+              <div className="c-code__diff">
+                <LineDiff
+                  rows={lineDiffRows(contentDiff.lines, Infinity)}
+                  blocks={contentDiff.blocks}
+                  revert={(block) => (
+                    <LineBlockRevert
+                      disabled={disabled}
+                      label={t('diff.revert')}
+                      tip={t('diff.revertBlockTip')}
+                      onRevert={() => onChange({ ...content, content: revertLineBlock(content.content, block) })}
+                    />
+                  )}
+                />
+              </div>
             ) : (
               <MarkdownCodeEditor
                 ref={contentEditorRef}
@@ -497,6 +576,7 @@ export const WorldbookFields = forwardRef<
                 value={content.content}
                 disabled={disabled}
                 aria-labelledby={id('content-label')}
+                diffBase={originalContent}
                 onChange={(value) => onChange({ ...content, content: value })}
               />
             )}
@@ -504,7 +584,7 @@ export const WorldbookFields = forwardRef<
               <span>{lines === 1
                 ? t('fields.contentStatsOne', { value1: String(characters) })
                 : t('fields.contentStats', { value1: String(lines), value2: String(characters) })}</span>
-              <span />
+              <span>{original ? (contentDiff ? t('fields.contentEdited') : t('fields.contentSame')) : null}</span>
             </div>
           </div>
         </div>
@@ -542,7 +622,12 @@ export const WorldbookFields = forwardRef<
                 />
               </div>
               <div className="c-field">
-                <FieldLabel label={t('fields.position')} htmlFor={id('position')} help={t('fields.positionHelp')} />
+                <FieldLabel label={t('fields.position')} htmlFor={id('position')} help={t('fields.positionHelp')}>
+                  {changedMark(
+                    !!original && Number(original.extensions.position) !== Number(extension.position),
+                    original ? positionLabel(Number(original.extensions.position)) : '',
+                  )}
+                </FieldLabel>
                 <NativeSelect
                   id={id('position')}
                   value={String(extension.position)}
@@ -566,6 +651,8 @@ export const WorldbookFields = forwardRef<
                 id={id('order')}
                 label={t('fields.order')}
                 help={t('fields.orderHelp')}
+                mark={changedMark(orderChanged, original ? String(original.insertion_order) : '')}
+                inputClassName={orderChanged ? 'c-input-changed' : undefined}
                 min={0}
                 max={9999}
                 value={content.insertion_order}
