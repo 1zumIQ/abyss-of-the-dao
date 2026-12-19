@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useState, type RefObject } from 'react';
 import { resolveGridGeometry } from '@daoyuan/ui/grid-geometry';
 
-function getRootFontSize(): number {
+export function getRootFontSize(): number {
   if (typeof window === 'undefined') return 16;
   return Number.parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 16;
 }
