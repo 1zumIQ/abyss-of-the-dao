@@ -506,9 +506,15 @@ const parsesCleanupItem = (value: unknown) => blobCleanupItemDataSchemaV1.safePa
 const parsesRelease = (value: unknown) => packageReleasePrivateDataSchema.safeParse(value).success;
 
 /** The release as v1-v6 recorded it: every entry an addition that states no operation. */
+/** The release as v6 recorded it: additions only, under Build v5 and its embedded-catalog plan. */
 function releaseWithoutOperations(release: PackageReleasePrivateData) {
+  const { build } = release;
   return {
     ...release,
+    build: {
+      schemaVersion: 5,
+      data: { ...build.data, buildPlan: { ...build.data.buildPlan, schemaVersion: 4 } },
+    },
     entries: release.entries.map((entry) => {
       if (entry.operation !== 'add') throw new Error('Releases before v7 hold additions only');
       const { operation: _operation, ...addition } = entry;
@@ -583,7 +589,7 @@ describe('publication build plan v1', () => {
       const plan = configuredPlan();
       return { schemaVersion: 1, data: { ...plan, approvalCatalog: { ...plan.approvalCatalog, schemaVersion: 2 } } };
     }],
-    ['an unknown envelope version', () => ({ schemaVersion: 5, data: configuredPlan() })],
+    ['an unknown envelope version', () => ({ schemaVersion: 6, data: configuredPlan() })],
   ])('rejects a v1 plan with %s', (_case, envelope) => {
     expect(publicationBuildPlanCodec.safeDecode(envelope()).success).toBe(false);
   });
@@ -931,9 +937,9 @@ describe('publication compiler profile lineage', () => {
     expect(publicationBuildPlanCodec.safeDecode({ ...shippedProfile, schemaVersion: 2 }).success).toBe(true);
   });
 
-  it('encodes a current plan as v4 and never relabels it as a shipped version', () => {
+  it('encodes a current plan as v5 and never relabels it as a shipped version', () => {
     const current = publicationBuildPlanCodec.encode(currentPlan());
-    expect(current.schemaVersion).toBe(4);
+    expect(current.schemaVersion).toBe(5);
     expect(publicationBuildPlanCodec.safeDecode({ ...current, schemaVersion: 3 }).success).toBe(false);
     expect(publicationBuildPlanCodec.safeDecode({ ...current, schemaVersion: 2 }).success).toBe(false);
     expect(publicationBuildPlanCodec.safeDecode({
@@ -1135,10 +1141,10 @@ describe('frozen publication failure bytes', () => {
 });
 
 describe('frozen publication build plan bytes', () => {
-  it('migrates shipped frozen v1 plan bytes to the v4 reader with the v1 compiler profile', () => {
+  it('migrates shipped frozen v1 plan bytes to the v5 reader with the v1 compiler profile', () => {
     const decoded = decodeFrozenBytes(publicationBuildPlanCodec, frozenPlanV1);
-    expect(decoded.schemaVersion).toBe(4);
-    expect(decoded.data.approvalCatalog.schemaVersion).toBe(1);
+    expect(decoded.schemaVersion).toBe(5);
+    expect(decoded.data.approvalCatalog?.schemaVersion).toBe(1);
     expect(decoded.data.buildProfile.contentCompiler).toEqual({
       schemaVersion: 1,
       profile: 'workshop-dymod-content-v1',
@@ -1149,8 +1155,8 @@ describe('frozen publication build plan bytes', () => {
 
   it('reads frozen v2 plan bytes without reinterpreting their profile or catalog', () => {
     const decoded = decodeFrozenBytes(publicationBuildPlanCodec, frozenPlanV2);
-    expect(decoded.schemaVersion).toBe(4);
-    expect(decoded.data.approvalCatalog.schemaVersion).toBe(1);
+    expect(decoded.schemaVersion).toBe(5);
+    expect(decoded.data.approvalCatalog?.schemaVersion).toBe(1);
     expect(decoded.data.buildProfile.contentCompiler).toEqual({
       schemaVersion: 2,
       profile: 'workshop-dymod-content-v2',
@@ -1175,7 +1181,7 @@ describe('frozen archive profile limits in publication plans', () => {
     expect(DYMOD_ARCHIVE_BUILD_PROFILE_V1.limits).toEqual(shippedLimits);
   });
 
-  it('freezes the archive writer profile in new v4 plans and reads both archive profiles', () => {
+  it('freezes the archive writer profile in new plans and reads both archive profiles', () => {
     const v4Plan = (archive: typeof PUBLICATION_BUILD_PROFILE_V4.archive) => publicationBuildPlanCodec.encode({
       ...currentPlan(),
       buildProfile: { ...PUBLICATION_BUILD_PROFILE_V4, archive },
@@ -1185,7 +1191,7 @@ describe('frozen archive profile limits in publication plans', () => {
     expect(PUBLICATION_BUILD_PROFILE_V3.archive).toEqual(DYMOD_ARCHIVE_WRITER_PROFILE);
     for (const archive of [DYMOD_ARCHIVE_BUILD_PROFILE_V1, DYMOD_ARCHIVE_BUILD_PROFILE_V2]) {
       const encoded = v4Plan(archive);
-      expect(encoded.schemaVersion).toBe(4);
+      expect(encoded.schemaVersion).toBe(5);
       expect(publicationBuildPlanCodec.decode(encoded).data.buildProfile.archive).toEqual(archive);
     }
     // A shipped plan envelope never admits the larger profile.
@@ -1217,15 +1223,15 @@ describe('frozen archive profile limits in publication plans', () => {
 });
 
 describe('frozen publication build bytes', () => {
-  it('migrates shipped frozen v1 and v2 build bytes to the v5 reader and preserves the embedded plan', () => {
+  it('migrates shipped frozen v1 and v2 build bytes to the v6 reader and preserves the embedded plan', () => {
     const v1 = decodeFrozenBytes(publicationBuildCodec, frozenBuildV1);
-    expect(v1.schemaVersion).toBe(5);
+    expect(v1.schemaVersion).toBe(6);
     expect(v1.data.buildPlan.schemaVersion).toBe(1);
     expect(v1.data.signedManifest.manifest.schemaVersion).toBe(1);
     expect(v1.data.signedManifest.manifest.payload.package.id).toBe(packageId);
 
     const v2 = decodeFrozenBytes(publicationBuildCodec, frozenBuildV2);
-    expect(v2.schemaVersion).toBe(5);
+    expect(v2.schemaVersion).toBe(6);
     expect(v2.data.buildPlan.schemaVersion).toBe(1);
     expect(v2.data.signedManifest.manifest.schemaVersion).toBe(2);
     const v2Manifest = v2.data.signedManifest.manifest;
@@ -1236,7 +1242,7 @@ describe('frozen publication build bytes', () => {
 
   it('reads frozen v3 build bytes without reinterpreting them', () => {
     const v3 = decodeFrozenBytes(publicationBuildCodec, frozenBuildV3);
-    expect(v3.schemaVersion).toBe(5);
+    expect(v3.schemaVersion).toBe(6);
     expect(v3.data.buildPlan.schemaVersion).toBe(2);
     expect(v3.data.buildPlan.data.buildProfile.contentCompiler).toEqual({
       schemaVersion: 2,
@@ -1333,7 +1339,7 @@ const planBytesAt = (schemaVersion: number, profile: 1 | 2 | 3 | 4) => frozenPla
 describe('publication build plan v4', () => {
   it('reads shipped Plan v3 bytes unchanged as a release-keyed plan', () => {
     const decoded = decodeFrozenBytes(publicationBuildPlanCodec, frozenPlanV3);
-    expect(decoded.schemaVersion).toBe(4);
+    expect(decoded.schemaVersion).toBe(5);
     expect(decoded.data).toEqual(JSON.parse(frozenPlanV3).data);
     expect(publicationImagePathnameVersion(decoded.data.buildProfile)).toBe(1);
   });
@@ -1395,7 +1401,7 @@ describe('publication build plan without its approval catalog', () => {
   });
 
   it.each([
-    ['an unknown envelope version', ['schemaVersion'], (plan: PlanWire) => { plan.schemaVersion = 5; }],
+    ['an unknown envelope version', ['schemaVersion'], (plan: PlanWire) => { plan.schemaVersion = 6; }],
     ['no public origin', ['data', 'publicOrigin'], (plan: PlanWire) => { delete plan.data.publicOrigin; }],
     ['an unknown compiler profile', ['data', 'buildProfile', 'contentCompiler', 'profile'], (plan: PlanWire) => {
       plan.data.buildProfile = {
@@ -1440,7 +1446,7 @@ describe('publication build v5', () => {
 
   it('reads shipped Build v4 bytes unchanged with their Plan v3 and Manifest v2', () => {
     const decoded = decodeFrozenBytes(publicationBuildCodec, frozenBuildV4);
-    expect(decoded.schemaVersion).toBe(5);
+    expect(decoded.schemaVersion).toBe(6);
     expect(decoded.data.buildPlan).toEqual(JSON.parse(frozenPlanV3));
     expect(decoded.data.signedManifest).toEqual(JSON.parse(frozenSignedManifestV2Json));
   });
@@ -1461,6 +1467,60 @@ describe('publication build v5', () => {
     ['Build v5 reads Manifest v2 under Plan v4 profile v4', 5, planV4ProfileV4, frozenSignedManifestV2Json, true],
   ])('%s', (_case, schemaVersion, plan, manifest, admitted) => {
     expect(publicationBuildCodec.safeDecode(buildBytes(schemaVersion, plan, manifest)).success).toBe(admitted);
+  });
+});
+
+describe('publication build plan v5', () => {
+  const embeddedCatalog = `"approvalCatalog":${frozenApprovalCatalogJson}`;
+  const reference = `"approvalCatalogReference":{"catalogSchemaVersion":2,"cardManifestHashes":["${'a'.repeat(64)}"],"packages":[]}`;
+  /** Plan v5 as an approval writes it: packages inline, CardManifests by stored hash. */
+  const planV5Reference = planBytesAt(5, 4).replace(embeddedCatalog, reference);
+  const planV4ProfileV4 = planBytesAt(4, 4);
+  const manifestV4 = frozenManifestJsonAt(4, sharedAssetPathname);
+
+  it('reads shipped Plan v4 bytes unchanged with their embedded catalog', () => {
+    const decoded = decodeFrozenBytes(publicationBuildPlanCodec, planV4ProfileV4);
+    expect(decoded.schemaVersion).toBe(5);
+    expect(decoded.data).toEqual(JSON.parse(planV4ProfileV4).data);
+  });
+
+  it('reads a CardManifest reference only as Plan v5', () => {
+    const decoded = decodeFrozenBytes(publicationBuildPlanCodec, planV5Reference);
+    expect(decoded.data).toEqual(JSON.parse(planV5Reference).data);
+    expect(decoded.data).not.toHaveProperty('approvalCatalog');
+    expect(publicationBuildPlanCodec.safeDecode({ ...JSON.parse(planV5Reference), schemaVersion: 4 }).success)
+      .toBe(false);
+  });
+
+  it.each([
+    ['both catalog forms', planV5Reference.replace(reference, `${reference},${embeddedCatalog}`)],
+    ['neither catalog form', planV5Reference.replace(`${reference},`, '')],
+    ['a repeated CardManifest hash', planV5Reference.replace(`["${'a'.repeat(64)}"]`, `["${'a'.repeat(64)}","${'a'.repeat(64)}"]`)],
+    ['no CardManifest', planV5Reference.replace(`["${'a'.repeat(64)}"]`, '[]')],
+    ['a catalog v1 reference', planV5Reference.replace('"catalogSchemaVersion":2', '"catalogSchemaVersion":1')],
+  ])('rejects a Plan v5 with %s', (_case, bytes) => {
+    expect(publicationBuildPlanCodec.safeDecode(JSON.parse(bytes)).success).toBe(false);
+  });
+
+  it.each([
+    ['Build v6 records Plan v5', 6, planV5Reference, true],
+    ['Build v6 reads Plan v4', 6, planV4ProfileV4, true],
+    // Build v5 is frozen with Plan v1-v4.
+    ['Build v5 refuses Plan v5', 5, planV5Reference, false],
+  ])('%s', (_case, schemaVersion, plan, admitted) => {
+    expect(publicationBuildCodec.safeDecode(buildBytes(schemaVersion, plan, manifestV4)).success).toBe(admitted);
+  });
+
+  it('keeps Release v6 frozen with Build v1-v5', () => {
+    const release = releaseWithoutOperations(releaseFixture());
+    const build = (schemaVersion: number, buildPlan: string) => ({
+      schemaVersion,
+      data: { ...release.build.data, buildPlan: JSON.parse(buildPlan) },
+    });
+    const decodes = (schemaVersion: number, data: unknown) => packageReleaseCodec.safeDecode({ schemaVersion, data }).success;
+    expect(decodes(6, { ...release, build: build(5, planV4ProfileV4) })).toBe(true);
+    expect(decodes(6, { ...release, build: build(6, planV5Reference) })).toBe(false);
+    expect(decodes(7, { ...releaseFixture(), build: build(6, planV5Reference) })).toBe(true);
   });
 });
 
@@ -1486,7 +1546,7 @@ describe('PackageRelease v6 image layout', () => {
 
   it('requires the package-shared pathname under compiler profile v4', () => {
     const release = releaseFixture('current');
-    expect(release.build.schemaVersion).toBe(5);
+    expect(release.build.schemaVersion).toBe(6);
     expect(release.build.data.signedManifest.manifest.schemaVersion).toBe(4);
     expect(release.assets[0]?.pathname).toBe(sharedAssetPathname);
     expect(release.build.data.signedManifest.manifest.payload.blobs[0]?.url)

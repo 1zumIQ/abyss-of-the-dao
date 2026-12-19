@@ -21,10 +21,7 @@ import type { DymodManifestSigner } from '@daoyuan/domain/dymod/signing';
 import {
   type DymodManifestWire,
 } from '@daoyuan/domain/dymod/manifest-wire';
-import {
-  trustedCatalogSnapshotCodec,
-  type TrustedCatalogSnapshotDataV2,
-} from '@daoyuan/domain/resolution/contracts';
+import type { TrustedCatalogSnapshotDataV2 } from '@daoyuan/domain/resolution/contracts';
 import {
   type StoredSubmissionContentData,
 } from '@daoyuan/domain/submission/content';
@@ -50,6 +47,7 @@ import type {
   VerifiedSizedPublicationEnvelope,
 } from './persistence';
 export { PublicationArtifactInputError } from './artifact-input-error';
+import { isApprovalCatalogOf } from './approval-catalog';
 import { PublicationArtifactInputError } from './artifact-input-error';
 
 const legacySubmissionVersionSchema = z.object({ schemaVersion: z.union([z.literal(1), z.literal(2)]) });
@@ -125,9 +123,6 @@ function requireFrozenInputs(input: BuildPublicationArtifactInput): Readonly<{
     // cloning each asset record through Zod.
     const assets = input.assets;
     const lineage = buildPlan.sourceLineage;
-    const approvalCatalog = buildPlan.approvalCatalog.schemaVersion === 2
-      ? buildPlan.approvalCatalog.data
-      : trustedCatalogSnapshotCodec.decode(buildPlan.approvalCatalog).data;
     if (
       lineage.packageId !== submissionContent.package.id
       || lineage.version !== submissionContent.package.version
@@ -135,7 +130,7 @@ function requireFrozenInputs(input: BuildPublicationArtifactInput): Readonly<{
       || verificationContext.publicBlobOrigin !== buildPlan.publicOrigin
       || !canonicalJsonEquals(verificationContext.expectedPackage, submissionContent.package)
       || input.submissionContent.hash !== lineage.contentHash
-      || (trustedCatalog !== approvalCatalog && !canonicalJsonEquals(trustedCatalog, approvalCatalog))
+      || !isApprovalCatalogOf(buildPlan, trustedCatalog)
       || (verificationContext.trustedCatalog !== trustedCatalog
         && !canonicalJsonEquals(verificationContext.trustedCatalog, trustedCatalog))
     ) {

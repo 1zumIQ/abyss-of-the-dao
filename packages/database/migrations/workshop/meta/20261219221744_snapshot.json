@@ -1,5 +1,5 @@
 {
-  "id": "d0290a10-4e49-4382-98b8-9c3e5d6350d7",
+  "id": "2f6e8ac1-6385-4e91-bdbd-1375715a7a48",
   "prevId": "01cd7507-3ab9-4996-920e-df965bc5511f",
   "version": "7",
   "dialect": "postgresql",
@@ -1857,6 +1857,38 @@
           "value": "\"workshop_private_image_objects\".\"updated_at\" >= \"workshop_private_image_objects\".\"created_at\"\n      and (\"workshop_private_image_objects\".\"unreferenced_at\" is null or \"workshop_private_image_objects\".\"unreferenced_at\" >= \"workshop_private_image_objects\".\"created_at\")\n      and (\"workshop_private_image_objects\".\"pending_delete_at\" is null\n        or \"workshop_private_image_objects\".\"pending_delete_at\" >= coalesce(\"workshop_private_image_objects\".\"unreferenced_at\", \"workshop_private_image_objects\".\"created_at\"))\n      and (\"workshop_private_image_objects\".\"quota_released_at\" is null\n        or \"workshop_private_image_objects\".\"quota_released_at\" >= \"workshop_private_image_objects\".\"created_at\")\n      and (\"workshop_private_image_objects\".\"deleted_at\" is null\n        or \"workshop_private_image_objects\".\"deleted_at\" >= coalesce(\"workshop_private_image_objects\".\"pending_delete_at\", \"workshop_private_image_objects\".\"created_at\"))"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.workshop_approval_card_manifests": {
+      "name": "workshop_approval_card_manifests",
+      "schema": "",
+      "columns": {
+        "manifest_hash": {
+          "name": "manifest_hash",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "manifest_envelope": {
+          "name": "manifest_envelope",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.workshop_trusted_catalog_identity": {
@@ -6407,12 +6439,6 @@
         "opening_directory_object_id": {
           "name": "opening_directory_object_id",
           "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "publisher_projection_changed": {
-          "name": "publisher_projection_changed",
-          "type": "boolean",
           "primaryKey": false,
           "notNull": false
         },
