@@ -3,6 +3,7 @@ import {
   runRuleset,
   type Ruleset,
 } from '@daoyuan/rule-engine/engine';
+import { BUNDLE_CORE_VERSION } from '@daoyuan/content/workshop-identity';
 import { selectedRegistryCardManifest } from '@daoyuan/domain/registry/card-manifest';
 import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import { releaseOwnedBytes, viewsWholeBuffer } from '@daoyuan/schema/owned-bytes';
@@ -14,6 +15,7 @@ import { CryptoOperationError } from '@daoyuan/crypto/errors';
 
 import {
   workshopTavernApplyPlanSchemaV3,
+  workshopTavernRemovalDlcs,
   workshopTavernArtifactTransferSchemaV1,
   workshopTavernArtifactTransfersSchemaV1,
   workshopTavernHistoricalDocumentsSchema,
@@ -276,8 +278,11 @@ export function createWorkshopDymodTransportVerifier(
       }, stage);
       const index = decodeRegistryIndex(registrySnapshot.indexBytes);
       const selections = createPlanSelections(plan);
+      const retained = workshopTavernRemovalDlcs(plan);
       const { memberships, history } = selectRegistryMemberships(
-        index, selections, plan.target, new Set(historicalDocuments.map(releaseKey)),
+        index, selections,
+        retained ? { ...plan.target, installedBuiltinDlcs: retained, coreVersion: BUNDLE_CORE_VERSION } : plan.target,
+        new Set(historicalDocuments.map(releaseKey)),
       );
       if (history.size !== historicalDocuments.length) throw workshopDymodVerificationFailure();
       yield* requireRules(registryMembershipRuleset, { memberships, evidence: plan.evidence }, stage);
