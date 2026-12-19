@@ -5,6 +5,7 @@ Hooks and tests enforce the mechanical rules: pnpm only, the commit subject form
 ## Always
 
 - For a question, review, diagnosis or plan, inspect and report without editing. For a change, edit locally and run the checks without asking; ask before a push, release, deploy, `--apply`, remote write, destructive or paid operation.
+- Follow [data modeling](./docs/architecture/data-modeling.md). Trace data from producer to consumers. Never redefine or separately maintain the same type, schema, data structure or business rule across packages or modules. Build variants through TypeScript composition or derivation.
 - Run the narrowest matching row of the README's [checks by change](./README.md#checks-by-change) before committing.
 - Write comments, logs, errors and documentation in English. Interface copy goes through the typed `en`/`zh` message catalogs.
 - A commit driven by an issue carries `Fixes #N` or `Refs #N` in its body. Pull requests target `dev-cf`.
@@ -13,7 +14,6 @@ Hooks and tests enforce the mechanical rules: pnpm only, the commit subject form
 
 | Change | Read |
 | --- | --- |
-| Data models, schemas, projections or equality | [Data modeling](./docs/architecture/data-modeling.md). Trace the value from its producer to its consumers. |
 | Anything stored, or sent between separately deployed parts: database rows, Redis and R2 values, browser or Tavern storage, `.dymod` and other artifacts, HTTP and message contracts | [Data and production compatibility](./CONTRIBUTING.md#data-and-production-compatibility), then [schema evolution](./docs/architecture/schema-evolution.md). Shipped bytes keep arriving: a changed shape gets a new version, the old reader stays until its bytes can no longer arrive, a shipped version or migration is never edited, and the lineage row in the owning workspace's README records the change |
 | Workspace, package, route or deployment boundaries | [Architecture](./CONTRIBUTING.md#architecture) and [project structure](./docs/architecture/project-structure.md) |
 | CI | [Continuous integration](./docs/operations/ci.md) |
