@@ -59,12 +59,6 @@ export type DownlevelVersion<Current, Version extends number = number, Wire = un
   /** The version's frozen wire schema. */
   schema: z.ZodType<Wire>;
   lower(current: Current): unknown;
-  /**
-   * An optional cheap precondition beside `lower`: false only for a value this
-   * version's frozen reader cannot restore, whose exactness check would fail
-   * anyway. It never admits a version; the round trip decides every other.
-   */
-  mayRepresent?(current: Current): boolean;
 }>;
 
 /** The lineage's own reader, from wire to the current value it reads back as. */
@@ -145,7 +139,6 @@ export function lowerDownlevelExactly<Current, Wire>(
   reference: unknown = current,
   format: WireFormat = 'value',
 ): DownlevelWireResult<Wire> {
-  if (version.mayRepresent?.(current) === false) return { success: false };
   const lowered = version.schema.safeParse(version.lower(current));
   if (!lowered.success) return { success: false };
   const read = readBack(lowered.data);
