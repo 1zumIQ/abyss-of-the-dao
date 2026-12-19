@@ -1,4 +1,6 @@
+import { bundleBindingsUnchanged } from './bundle-bindings';
 import {
+  workshopWorldbookTitle,
   workshopTavernWorldbookEntrySchemaV2,
   type WorkshopTavernApplyPlan,
   type WorkshopTavernObservedRegexV1,
@@ -181,6 +183,7 @@ export class WorkshopTavernApplyReadbackMismatchError extends TypeError {
 function buildLedger(prepared: PreparedPlan): WorkshopTavernInstallationLedger {
   return {
     kind: 'installation-ledger',
+    ...(prepared.target.bundlesKnown && { bundlesKnown: true }),
     installationId: prepared.capture.installationId,
     revision: prepared.capture.expectedRevision + 1,
     registry: prepared.registry.identity,
@@ -387,7 +390,7 @@ export function buildTargetState(
       entry: Object.freeze({
         ...(rewritten === undefined
           ? source.entry
-          : { ...rewritten, name: rewritten.name.split(/\r?\n/u, 1)[0]! }),
+          : { ...rewritten, name: workshopWorldbookTitle(rewritten.name) }),
         enabled: state.enabled,
       }),
     });
@@ -419,6 +422,7 @@ export function buildTargetState(
   // A switch-only apply can leave the existing book and ledger at their
   // current revision when none of the data they own needs to change.
   const keepManagedWorldbook = existing?.bound === true && managedWorldbook !== null
+    && existing.ledger.bundlesKnown === prepared.target.bundlesKnown
     && canonicalJsonEquals(existing.ledger.registry, prepared.registry.identity)
     && canonicalJsonEquals(existing.ledger.packages, prepared.target.packages)
     && canonicalJsonEquals(existing.ledger.replacements, prepared.target.replacements)
@@ -773,7 +777,8 @@ export function preflightMatches(
   preflight: CaptureRecord,
 ): boolean {
   if (
-    preflight.installationId !== prepared.capture.installationId
+    (prepared.target.bundlesKnown && !bundleBindingsUnchanged(prepared.capture, preflight))
+    || preflight.installationId !== prepared.capture.installationId
     || preflight.expectedRevision !== prepared.capture.expectedRevision
   ) return false;
   try {
@@ -925,7 +930,7 @@ const finalReadbackSlotReaders = Object.freeze({
       if (!entry) throw new TypeError('Primary Worldbook readback is ambiguous');
       return {
         ...source,
-        entry: { ...entry, name: entry.name.split(/\r?\n/u, 1)[0]! },
+        entry: { ...entry, name: workshopWorldbookTitle(entry.name) },
       };
     }),
   ),

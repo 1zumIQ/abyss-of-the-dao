@@ -395,10 +395,18 @@ describe('frame Envelope v3', () => {
     artifacts: [],
   };
 
-  it('always writes a plan as v3', () => {
+  it.each([
+    ['a replacement', patchOnlyPlan()],
+    ['a switch without any packages', {
+      ...patchOnlyPlan(),
+      evidence: [],
+      source: { ...emptyScopes(), primaryWorldbooks: [{ sourceId: 'primary_0123456789', enabled: true }] },
+      target: { ...emptyScopes(), primaryWorldbooks: [{ sourceId: 'primary_0123456789', enabled: false }] },
+    }],
+  ])('always writes %s as v3', (_label, plan) => {
     const encoded = workshopTavernFrameMessageCodec.encode({
       ...prepareApply,
-      plan: workshopTavernApplyPlanSchemaV3.parse(patchOnlyPlan()),
+      plan: workshopTavernApplyPlanSchemaV3.parse(plan),
     });
     expect(encoded.schemaVersion).toBe(3);
     expect(workshopTavernFrameMessageCodec.decode(encoded).data.type).toBe('prepare-apply');
@@ -583,6 +591,14 @@ describe('snapshot Envelope v7', () => {
     schemaVersion: number;
     data: Record<string, unknown> & { installation: Record<string, unknown> | null };
   };
+
+  it('preserves an explicitly empty set of bundles through v7 without replacements', () => {
+    const value = snapshot({ ...captured([]), bundlesKnown: true });
+    const bytes = encodeWorkshopTavernSnapshotBytes(value);
+    expect(written(bytes).schemaVersion).toBe(7);
+    expect(decodeWorkshopTavernSnapshotBytes(bytes)).toEqual(value);
+    expect(measureWorkshopTavernSnapshotBytes(value)).toBe(bytes.byteLength);
+  });
 
   it('writes and reads a recorded replacement as v7', () => {
     const value = snapshot(captured([{

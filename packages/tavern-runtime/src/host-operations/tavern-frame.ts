@@ -42,7 +42,7 @@ type TavernHelperFunction =
   | 'setCurrentCharLorebooks' | 'deleteWorldbook' | 'eventOn' | 'eventMakeFirst'
   | 'eventRemoveListener'
   | 'getScriptTrees' | 'replaceScriptTrees' | 'getButtonEvent' | 'getTavernHelperVersion';
-export type TavernFrameCapability = 'fetch' | TavernContextMember | TavernHelperFunction;
+export type TavernFrameCapability = 'fetch' | 'worldinfo_entries_loaded' | TavernContextMember | TavernHelperFunction;
 
 type TavernRequestOptions = Readonly<{ signal?: AbortSignal; onResponse?: TavernResponseObserver }>;
 /**
@@ -262,6 +262,10 @@ export function connectTavernFrame(
     get ownerEvents() { return nativeTavernEvents(findSillyTavernContext(owner)) ?? events; },
     get ownerFirstEvents() { return nativeTavernEvents(findSillyTavernContext(owner), true) ?? firstEvents; },
     has: (capability: TavernFrameCapability) => {
+      if (capability === 'worldinfo_entries_loaded') {
+        const events = findSillyTavernContext(owner)?.eventTypes;
+        return isHostRecord(events) && events.WORLDINFO_ENTRIES_LOADED === capability;
+      }
       if (capability === 'fetch') return typeof Reflect.get(owner, 'fetch') === 'function';
       if (contextMembers.has(capability)) {
         const value = context()[capability];

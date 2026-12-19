@@ -1,3 +1,4 @@
+import { verifyBundleBindings } from './bundle-bindings';
 import { collectTavernHelperScriptIdsV1 } from '@daoyuan/domain/tavern/helper-script';
 import * as Effect from 'effect/Effect';
 import * as Latch from 'effect/Latch';
@@ -1125,6 +1126,7 @@ export class WorkshopTavernController {
       };
       const evidence = verifiedEvidenceLookup(verification);
       const source = materializeApplySource(capture, plan, evidence);
+      const bundlesKnown = yield* verifyBundleBindings(capture, plan, verification, evidence, this.#coreCardSource);
       // Every replacement is re-derived from verified material before the
       // target is materialized, so a refusal precedes any write.
       failureDiagnostic = { stage: 'target-materialization', field: 'replacements' };
@@ -1145,6 +1147,7 @@ export class WorkshopTavernController {
         this.#createRegexId,
         this.#createScriptId,
         replacements,
+        bundlesKnown,
       );
       const { coreTargets } = replacements;
       const scope = createApplyReadbackScope(capture, plan, source, target, coreTargets);

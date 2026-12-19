@@ -1,3 +1,4 @@
+import { cardBundleRelease, bundleUid } from '@daoyuan/content/workshop-identity';
 import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 import { WORKSHOP_TAVERN_READ_LIMITS } from './read-limits';
 import {
@@ -71,6 +72,7 @@ import {
 
 export { WORKSHOP_TAVERN_PROTOCOL_LIMITS, sameHostValue } from './host-primitives';
 export {
+  workshopWorldbookTitle,
   observableWorkshopTavernWorldbookSecondaryKeys,
   type WorkshopTavernWorldbookStrategyType,
   workshopTavernObservedWorldbookEntrySchemaV1,
@@ -854,20 +856,22 @@ const workshopTavernReplacementRecordsSchemaV1 = z.array(workshopTavernReplaceme
   .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries)
   .superRefine(addReplacementRecordIssues);
 
+/** A missing marker means that the Ledger predates explicit bundle membership. */
+const installationChanges = {
+  replacements: workshopTavernReplacementRecordsSchemaV1,
+  bundlesKnown: z.literal(true).optional(),
+};
+
 /**
  * Installation Ledger v5 summary: the installed in-place replacements. A
  * package that only patches other entries keeps its Ledger identity with an
  * empty inventory.
  */
 export const workshopTavernInstallationSummarySchemaV4 =
-  workshopTavernInstallationSummarySchemaV3.extend({
-    replacements: workshopTavernReplacementRecordsSchemaV1,
-  });
+  workshopTavernInstallationSummarySchemaV3.extend(installationChanges);
 
 export const workshopTavernCapturedInstallationSummarySchemaV3 =
-  workshopTavernCapturedInstallationSummarySchemaV2.extend({
-    replacements: workshopTavernReplacementRecordsSchemaV1,
-  });
+  workshopTavernCapturedInstallationSummarySchemaV2.extend(installationChanges);
 
 export const workshopTavernSnapshotSchemaV1 = z.strictObject({
   snapshotId: opaqueIdSchema,
@@ -1158,8 +1162,8 @@ function migrateWorkshopTavernSnapshotV4(
 
 /**
  * The current snapshot as Envelope v6 data. It represents a snapshot exactly
- * when the installation records no replacement; an earlier page then reads it
- * as a card without a saved component selection, which it already supports.
+ * when the installation records neither replacements nor bundle membership.
+ * An earlier page then reads a card without a saved component selection.
  */
 function lowerSnapshotInstallation(snapshot: z.infer<typeof snapshotInstallation>): unknown {
   if (snapshot.installation === null) return { ...snapshot, componentSelection: null };
@@ -2250,7 +2254,18 @@ function addPlanReplacementIssues(
     }
     targets.add(targetKey);
     const ownedKind = ownedEntries.get(targetKey);
-    if (replacement.target.packageId !== 'daoyuan.core' && ownedKind !== replacement.kind) {
+    const owner = packages.get(replacement.target.packageId);
+    // A bundled primary record survives removal. Its final reconciliation
+    // must be backed by the exact outgoing release and a recorded provider.
+    const outgoing = !owner && !replacement.declarations.length && sourceTargets.has(targetKey)
+      && replacement.write === 'reconcile'
+      ? plan.source.packages.find(pkg => pkg.release.packageId === replacement.target.packageId
+        && evidenced.has(workshopTavernPlanReleaseKeyV1(pkg.release))) : undefined;
+    const binding = owner ?? outgoing;
+    const bundled = binding && cardBundleRelease(binding.release)
+      && bundleUid(binding.release.packageId, replacement.target.entryId) !== undefined
+      && (replacement.kind === 'worldbook' || replacement.kind === 'character');
+    if (replacement.target.packageId !== 'daoyuan.core' && !bundled && ownedKind !== replacement.kind) {
       context.addIssue({
         code: 'custom',
         path: [...path, 'target'],
@@ -2274,7 +2289,7 @@ function addPlanReplacementIssues(
     }
     const evidenceOwners = [
       ...replacement.declarations.map(({ packageId }) => packageId),
-      ...(replacement.target.packageId === 'daoyuan.core' ? [] : [replacement.target.packageId]),
+      ...(replacement.target.packageId === 'daoyuan.core' || outgoing ? [] : [replacement.target.packageId]),
     ];
     if (evidenceOwners.some((packageId) => hasEvidence.get(packageId) !== true)) {
       context.addIssue({
@@ -2292,7 +2307,11 @@ function addPlanReplacementIssues(
     }
   });
   plan.target.packages.forEach((pkg, index) => {
-    if (pkg.entries.length === 0 && !providers.has(pkg.release.packageId)) {
+    if (cardBundleRelease(pkg.release)) {
+      if (pkg.entries.length || providers.has(pkg.release.packageId)) {
+        context.addIssue({ code: 'custom', path: ['target', 'packages', index], message: 'Preinstalled releases use only the original card bindings' });
+      }
+    } else if (pkg.entries.length === 0 && !providers.has(pkg.release.packageId)) {
       context.addIssue({ code: 'custom', path: ['target', 'packages', index], message: 'An installed package must add or replace an entry' });
     }
   });
@@ -3229,6 +3248,22 @@ export const workshopTavernInstallationInspectionSchemaV1 = z.strictObject({
   }
 });
 
+// A source with no Workshop book can still offer native switch choices.
+// Keep actual card identifiers, primary book names and host UIDs off the wire.
+export const workshopTavernMigrationSwitchesSchema = z.array(z.strictObject({
+  packageId: boundedIdentifierSchema,
+  entryId: boundedIdentifierSchema,
+  enabled: z.boolean(),
+})).min(1).max(16);
+
+const workshopTavernInstallationInspectionSchemaV2 = workshopTavernInstallationInspectionSchemaV1.safeExtend({
+  switchSources: z.array(z.strictObject({
+    label: workshopTavernMaintenanceDisplayNameSchemaV1,
+    recordHandle: workshopTavernMaintenanceHandleSchemaV1.nullable(),
+    switches: workshopTavernMigrationSwitchesSchema,
+  })).max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.records).optional(),
+});
+
 const workshopTavernHostInstallationsMessageSchemaV1 = z.strictObject({
   ...hostMessageBase,
   type: z.literal('installations'),
@@ -3329,7 +3364,11 @@ export const workshopTavernHostMessageDataSchemaV7 = z.discriminatedUnion('type'
 ]);
 
 export const workshopTavernHostMessageDataSchemaV8 = z.discriminatedUnion('type', [
-  ...workshopTavernHostNonFailureMessagesV2,
+  workshopTavernHostReadyMessageSchemaV2,
+  ...workshopTavernHostCommonMessages,
+  workshopTavernHostInstallationsMessageSchemaV1.extend({ inspection: workshopTavernInstallationInspectionSchemaV2 }),
+  workshopTavernHostMaintenancePreparedMessageSchemaV1,
+  workshopTavernHostMaintenanceResultMessageSchemaV1,
   workshopTavernHostFailureMessageSchemaV1.extend({
     diagnostic: workshopTavernFailureDiagnosticSchemaV7.optional(),
     evidence: workshopTavernFailureEvidenceSchemaV3.nullable(),
@@ -3537,8 +3576,8 @@ const workshopTavernHostMessageEnvelopeSchemaV12 = createEnvelopeSchema(
  * which every Workshop page since installation maintenance reads, for all
  * but a failure that names its write conflict, which needs v10, a script
  * namesake or cache-conflict differences, which need v11, or a failure that
- * names an in-place replacement, which only v12 can hold. A page that reads
- * only an earlier version fails the connection on that one terminal.
+ * names an in-place replacement, which requires v12. An inspection with
+ * native migration switch choices also requires v12.
  */
 export const workshopTavernHostMessageCodec = createVersionedEnvelopeCodec({
   schemaVersion: WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
@@ -3703,5 +3742,5 @@ export type WorkshopTavernInstallationRecordV1 = z.infer<
   typeof workshopTavernInstallationRecordSchemaV1
 >;
 export type WorkshopTavernInstallationInspectionV1 = z.infer<
-  typeof workshopTavernInstallationInspectionSchemaV1
+  typeof workshopTavernInstallationInspectionSchemaV2
 >;

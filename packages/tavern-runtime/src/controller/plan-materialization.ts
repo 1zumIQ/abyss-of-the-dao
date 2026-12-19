@@ -1,3 +1,4 @@
+import { bundledReleases } from '@daoyuan/content/workshop-identity';
 import {
   selectWorkshopTavernInventoryEntries,
   isWorkshopTavernEntryInventoryExactV1,
@@ -116,6 +117,15 @@ export function materializeApplySource(
 ): MaterializedApplySource {
   const providers = assertSourceReplacements(capture, plan);
   const currentPackages = capture.inventory?.releases;
+  // A bundle has no managed marker. Only a recorded package identity
+  // proves prior installation, including when the previous set was empty.
+  for (const { packageId } of bundledReleases) {
+    const recorded = currentPackages?.get(packageId);
+    const claimed = plan.source.packages.find(pkg => pkg.release.packageId === packageId);
+    if (claimed ? claimed.entries.length !== 0 || !isWorkshopTavernPlanReleaseExactV1(recorded, claimed.release) : recorded !== undefined) {
+      throw new TypeError('Plan source does not match the preinstalled bundle inventory');
+    }
+  }
   const packages: MaterializedApplySource['packages'][number][] = [];
   const worldbookEntries: ResolvedWorldbookEntry[] = [];
   const regexes: MaterializedSourceRegexEntry[] = [];
@@ -292,6 +302,7 @@ export function materializeApplyTarget(
     packageTargets: ReadonlyMap<string, PackageTargetReplacement>;
     records: WorkshopTavernInstallationLedger['replacements'];
   }>,
+  bundlesKnown: boolean,
 ): MaterializedApplyTarget {
   const sourcePackages = new Map(source.packages.map((pkg) => (
     [workshopTavernPlanReleaseKeyV1(pkg), pkg] as const
@@ -452,6 +463,7 @@ export function materializeApplyTarget(
   }
 
   return Object.freeze({
+    ...(bundlesKnown && { bundlesKnown: true as const }),
     managedName: capture.managedWorldbook?.name
       ?? workshopTavernWorldbookName(capture.installationId),
     packages,

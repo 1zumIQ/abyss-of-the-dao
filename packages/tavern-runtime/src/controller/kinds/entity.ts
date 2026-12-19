@@ -3,6 +3,7 @@ import * as Effect from 'effect/Effect';
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import { observableHash, replacementFailure, restoredOriginal, type CoreCapture, type BuiltinOf, type CoreKindOriginal, type CoreReplacementRecord } from './core';
 import {
+  workshopWorldbookTitle,
   observableWorkshopTavernWorldbookSecondaryKeys,
   projectWorkshopTavernObservableV2ToV1,
   projectWorkshopTavernWorldbookObservableV2,
@@ -35,7 +36,7 @@ function primaryWorldbookEntry(
   const worldbookName = capture.primary;
   if (worldbookName === null) return null;
   const entry = capture.primaryEntry(worldbookName, binding.sourceId);
-  return entry?.name === binding.sourceName ? { worldbookName, entry } : null;
+  return entry && workshopWorldbookTitle(entry.name) === binding.sourceName ? { worldbookName, entry } : null;
 }
 
 /**
@@ -78,7 +79,7 @@ const entityCoreOriginal: CoreKindOriginal<BuiltinOf<WorkshopEntityEntryKind>> =
     original: restoredOriginal(target, () => projectTavernOriginalToWorkshopEntryContent({
       kind: definition.kind,
       observable,
-      identity: builtinWorldbookIdentity(located.entry.uid, located.entry.name, definition.defaultEnabled),
+      identity: builtinWorldbookIdentity(located.entry.uid, binding.sourceName, definition.defaultEnabled),
     })),
     record,
   };

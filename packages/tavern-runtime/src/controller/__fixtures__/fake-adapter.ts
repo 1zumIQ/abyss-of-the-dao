@@ -484,7 +484,7 @@ export class FakeAdapter implements WorkshopTavernAdapter {
               // An in-place rewrite keeps the stored host metadata.
               return change.entry === undefined
                 ? { ...entry, enabled: change.enabled }
-                : { ...cloneFixture(change.entry), extra: entry.extra, enabled: change.enabled };
+                : { ...cloneFixture(change.entry), ...(entry.extra !== undefined && { extra: entry.extra }), enabled: change.enabled };
             }),
           }
           : candidate),

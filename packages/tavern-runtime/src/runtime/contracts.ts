@@ -1,3 +1,4 @@
+import type { WorkshopDirectory } from '@daoyuan/domain/tavern/directory-contract';
 import { z } from 'zod';
 
 import type { WorkshopCharacters } from './content';
@@ -23,6 +24,7 @@ export type DaoyuanWorkshopRuntime = WorkshopTavernHostApi & Readonly<{
   api: DaoyuanWorkshopPublicApi;
   lifecycle: WorkshopRuntimeLifecycle;
   characters: WorkshopCharacters;
+  directories?: Readonly<Record<WorkshopDirectory, () => Promise<string | null>>>;
 }>;
 
 const registrationId = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/u);

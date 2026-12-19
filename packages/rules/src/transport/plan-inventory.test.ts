@@ -1,3 +1,4 @@
+import { bundleEntryId, bundledReleases } from '@daoyuan/content/workshop-identity';
 import { runRuleset } from '@daoyuan/rule-engine/engine';
 import type { WorkshopReleaseDocument } from '@daoyuan/domain/dymod/contracts';
 import { describe, expect, it } from 'vitest';
@@ -76,6 +77,25 @@ function judge(
 describe('installation plan inventory of plan V3 packages', () => {
   it('accepts additions in signed order and patches by binary entry ID', async () => {
     expect(await judge({ target: target() })).toBe(true);
+  });
+
+  it('requires all signed bundle members but rejects managed copies of their primary bindings', async () => {
+    const bundle = bundledReleases[0]!;
+    const ids = bundle.uids.map(bundleEntryId);
+    const plan = target({
+      release: { ...release, packageId: bundle.packageId, version: bundle.version },
+      entries: [], declarations: [],
+    });
+    function signed(members: string[]) {
+      const doc = document(4, false, members);
+      return { ...doc, entries: Object.fromEntries(members.map(id =>
+        [id, { type: 'worldbook', operation: 'add', defaultEnabled: true, content: {} }])) } as WorkshopReleaseDocument;
+    }
+    expect(await judge({ target: plan }, signed(ids))).toBe(true);
+    expect(await judge({ target: plan }, signed(ids.slice(1)))).toBe(false);
+    expect(await judge({ target: plan }, signed([firstAddition, ...ids.slice(1)]))).toBe(false);
+    const copies = ids.map(entryId => ({ ...entries[0]!, entryId }));
+    expect(await judge({ target: { ...plan, entries: copies } }, signed(ids))).toBe(false);
   });
 
   it('accepts a patch-only release with an empty addition inventory', async () => {
