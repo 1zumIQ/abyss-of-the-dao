@@ -5,7 +5,7 @@
 > Decision: [One Workshop core and in-place entry replacement](../../decisions/2026-12-15-workshop-single-core-and-entry-replacement.md).
 >
 > Extended by: [preinstalled DLCs, text patches and pool planning](./workshop-preinstalled-dlcs-and-text-patches.md),
-> with EC 5 line edits and cross-version three-way merge.
+> with EC 4 line edits and cross-version three-way merge.
 
 ## Installation model
 
@@ -167,7 +167,7 @@ the runtime performs the draw.
 
 The accepted [5.7.0 extension](./workshop-preinstalled-dlcs-and-text-patches.md#runtime-directories)
 keeps this package ID and displays Workshop Injection (创意工坊注入).
-Its EC 5 release requires core 5.7.0 and adds one Worldbook replacement
+Its EC 4 release requires core 5.7.0 and adds one Worldbook replacement
 using `textPatch` alongside the eight Regex JSON patches. It has nine
 replacements and zero additions. Verify both reviewed controller reads
 after merging while permitting independent edits elsewhere. Publish 5.7.0 as the
