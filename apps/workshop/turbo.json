@@ -193,6 +193,7 @@
         "@daoyuan/agent-runtime#sources",
         "@daoyuan/auth#sources",
         "@daoyuan/cache#sources",
+        "@daoyuan/card-data#sources",
         "@daoyuan/config#sources",
         "@daoyuan/content#sources",
         "@daoyuan/crypto#sources",

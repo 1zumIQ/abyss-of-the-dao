@@ -1,7 +1,8 @@
 import 'server-only';
 
 import { createBlankAuthoringDraft } from '@daoyuan/editor/domain/blank-draft';
-import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
+import type { AuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
+import { bundledReleases, workshopDlcPackageId, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import {
   workshopDraftIdSchema,
 } from '@daoyuan/editor/domain/contracts';
@@ -19,6 +20,7 @@ import {
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { v7 as uuidV7 } from 'uuid';
 import * as Effect from 'effect/Effect';
+import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { persistWorkshopPackageDraft } from './drizzle-package-create';
@@ -31,10 +33,14 @@ export function createWorkshopPackageDraft(
   type: WorkshopPackageType,
   command: CreatePackageDraftCommandV1,
   generateId: () => string = uuidV7,
+  loadBundle?: (packageId: string) => Promise<Pick<AuthoringDraftData, 'entries' | 'version' | 'dependencies' | 'ordering'>>,
 ): Promise<CreatedPackageDraft> {
   return runPromise(Effect.gen(function* () {
     requireWorkshopCapability(actor, type === 'dlc' ? 'manage_dlc' : 'create_mod');
     const draft = createBlankAuthoringDraft(command.data.displayName);
+    const bundle = type === 'dlc'
+      ? bundledReleases.find(candidate => candidate.packageId === workshopDlcPackageId(command.data.slug))
+      : undefined;
     return unwrapWorkshopAuthoringPersistenceResult((yield* persistWorkshopPackageDraft(transaction, {
       actor,
       type,
@@ -49,7 +55,11 @@ export function createWorkshopPackageDraft(
       packageRecordId: workshopPackageRecordIdSchema.parse(generateId()),
       workItemId: workshopWorkItemIdSchema.parse(generateId()),
       draftId: workshopDraftIdSchema.parse(generateId()),
-      encodedDraft: encodeAuthoringDraftForStorage(draft),
+      encodedDraft: bundle ? () => runPromise(Effect.gen(function* () {
+        if (!loadBundle) throw new Error('Preinstalled package originals are unavailable');
+        const initial = yield* portStep(() => loadBundle(bundle.packageId));
+        return encodeAuthoringDraftForStorage({ ...draft, ...initial });
+      })) : encodeAuthoringDraftForStorage(draft),
     })));
   }));
 }

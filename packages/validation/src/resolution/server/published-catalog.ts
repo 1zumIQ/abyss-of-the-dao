@@ -8,7 +8,7 @@ import { CARD_MANIFEST_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
 import semver from 'semver';
 
 import {
-  trustedCardManifestOfCore,
+  trustedCardManifestFromDistribution,
   trustedCatalogSnapshotDataSchemaV2,
   type TrustedCardManifestV1,
   type TrustedCatalogSnapshotDataV2,
@@ -22,19 +22,14 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 import type { WorkshopTrustedPackageCatalogReadPort } from './trusted-package-catalog';
 
 /**
- * One exact card as the resolver reads it: a single core that owns every
- * built-in entry. The hash stays the one of the manifest as published.
+ * One exact card as the resolver reads it: a single core that owns only
+ * unbundled entries. The hash stays the one of the manifest as published.
  */
 function projectPublishedCardManifest(
   snapshot: PublishedCardCoreSnapshot,
 ): TrustedCardManifestV1 {
   const { card } = snapshot;
-  return trustedCardManifestOfCore({
-    coreVersion: card.coreVersion,
-    cardManifestHash: snapshot.cardManifestHash,
-    ...(card.contentVersion === undefined ? {} : { contentVersion: card.contentVersion }),
-    entries: card.entries.map(({ entryId, kind, defaultEnabled }) => ({ entryId, kind, defaultEnabled })),
-  });
+  return trustedCardManifestFromDistribution(card, snapshot.cardManifestHash);
 }
 
 type PublishedTrustedCardManifestSources = Readonly<{

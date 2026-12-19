@@ -7,6 +7,8 @@
     "./manifest-hashes": "./src/manifests/published-hashes.ts",
     "./manifests": "./src/manifests/index.ts",
     "./character-pools": "./src/manifests/character-pools.ts",
+    "./bundle-releases": "./src/bundles/releases.ts",
+    "./bundles": "./src/bundles/index.ts",
     "./character-pool-dlc": "./src/character-pool-dlc/index.ts",
     "./source-originals": "./src/source-originals/index.ts",
     "./source-originals/files": "./src/source-originals/files.ts",

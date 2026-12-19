@@ -1,4 +1,6 @@
 import {
+  cardCoreEntries,
+  type CardManifestData,
   cardComponentIdSchema,
   builtinEntryIdSchema,
 } from '@daoyuan/domain/card-manifest';
@@ -711,7 +713,7 @@ export type FailedResponse = z.infer<typeof failedResponseDataSchema>;
 type TrustedCardEntry = TrustedCardManifestV1['components'][number]['entries'][number];
 
 /**
- * Every built-in entry of one exact card. The core owns them all; the
+ * Every core-owned entry of one exact card. The
  * components a catalog frozen before the single core still lists are only
  * how its bytes group them, and never nodes.
  */
@@ -721,7 +723,7 @@ export function trustedCardCoreEntries(manifest: TrustedCardManifestV1): readonl
 
 /**
  * The catalog projection of one exact card as a single core: one required
- * `daoyuan.core` that owns every built-in entry and relates to nothing. The
+ * `daoyuan.core` that owns the unbundled entries and relates to nothing. The
  * catalog keeps its frozen shape, so snapshots taken before and after the
  * single core read alike.
  */
@@ -742,5 +744,15 @@ export function trustedCardManifestOfCore(card: Readonly<{
       conflicts: {},
       entries: card.entries,
     }],
+  });
+}
+
+/** Project the verified distribution into the logical core for both validation and publication. */
+export function trustedCardManifestFromDistribution(card: CardManifestData, cardManifestHash: string) {
+  return trustedCardManifestOfCore({
+    coreVersion: card.coreVersion,
+    cardManifestHash,
+    ...(card.contentVersion === undefined ? {} : { contentVersion: card.contentVersion }),
+    entries: cardCoreEntries(card).map(({ entryId, kind, defaultEnabled }) => ({ entryId, kind, defaultEnabled })),
   });
 }

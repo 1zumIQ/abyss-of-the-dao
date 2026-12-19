@@ -1,6 +1,9 @@
 import 'server-only';
 
 import { createHash } from 'node:crypto';
+import { compileDirectory, directoryUids } from '@daoyuan/card-data/bundles';
+import { workshopTextBody } from '@daoyuan/domain/entry-patch';
+import { buildWorkshopBundleReleases } from '@daoyuan/card-data/bundle-releases';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -310,6 +313,20 @@ const buildDocument = Effect.fn('card-data.build-originals-document')(function* 
       [entryId, documentOriginal(original)] as const
     ))),
   };
+  // Refuse to publish a distribution whose preinstalled releases cannot be reconstructed.
+  const releases = buildWorkshopBundleReleases(core, data);
+  if (releases.length) {
+    const enabled = new Set(releases.flatMap(release => Object.values(release.bindings).map(binding => binding.uid)));
+    for (const kind of Object.keys(directoryUids) as (keyof typeof directoryUids)[]) {
+      const definition = core.card.entries.find(({ sourceBinding }) =>
+        sourceBinding.sourceType === 'worldbook' && sourceBinding.sourceId === directoryUids[kind]);
+      const original = definition && derived.original(definition.entryId);
+      const body = original?.status === 'available' && workshopTextBody(original.content);
+      if (!body || compileDirectory(kind, body)?.(enabled) !== body) {
+        throw new Error(`Cannot reconstruct the ${kind} directory of ${derived.coreVersion}`);
+      }
+    }
+  }
   const groups = new Map<string, Record<string, CardOriginalV1>>();
   for (const entry of core.card.entries) {
     const part = cardOriginalsPart(entry);

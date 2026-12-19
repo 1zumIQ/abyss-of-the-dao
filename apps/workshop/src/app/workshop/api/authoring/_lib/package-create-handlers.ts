@@ -9,6 +9,7 @@ import { createPackageDraftCommandSchemaV1 } from '@daoyuan/editor/authoring/dom
 import {
   WorkshopAuthoringError,
 } from '@daoyuan/editor/domain/contracts';
+import { readWorkshopBundleDraft } from '@/platform/replacements/runtime';
 import { createWorkshopPackageDraft } from '@daoyuan/editor/authoring/server/package-create';
 import {
   runCommittedWorkshopMutation,
@@ -79,7 +80,7 @@ export function createWorkshopPackageCreateHttpHandlers(
           () => runCommittedWorkshopMutation(
             dependencies.requestIdentity,
             request,
-            (actor, transaction) => createWorkshopPackageDraft(actor, transaction, type, parsed.command),
+            (actor, transaction) => createWorkshopPackageDraft(actor, transaction, type, parsed.command, undefined, readWorkshopBundleDraft),
             dependencies.environment,
           ),
           projectWorkshopAuthoringHttpError,

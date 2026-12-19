@@ -224,3 +224,5 @@ export const WORKSHOP_OPENING_PRESETS_EMBED_PATH = `${WORKSHOP_EMBED_ROOT}/openi
 /** The paths a Workshop embed reports when its content is missing or failed to render. */
 export const WORKSHOP_EMBED_NOT_FOUND_PATH = `${WORKSHOP_EMBED_ROOT}/not-found` as const;
 export const WORKSHOP_EMBED_ERROR_PATH = `${WORKSHOP_EMBED_ROOT}/error` as const;
+
+export { cardBundleRelease, bundleEntryId, bundleUid, bundleOwner, cardBundles, bundledReleases, BUNDLE_CORE_VERSION } from './bundles';

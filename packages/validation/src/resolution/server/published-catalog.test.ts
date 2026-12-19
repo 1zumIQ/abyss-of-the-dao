@@ -43,6 +43,18 @@ describe('published trusted CardManifest loader', () => {
 });
 
 describe('published trusted card as a single core', () => {
+  it('excludes bundled physical entries from core replacement targets but keeps the controller', async () => {
+    const [card] = await createPublishedTrustedCardManifestLoader({
+      coreVersions: ['5.7.0'],
+      loadSnapshot: loadPublishedCardCoreSnapshot,
+    })();
+    const entries = card!.components[0]!.entries.map(entry => entry.entryId);
+    expect(entries).toContain('daoyuan.worldbook.内容控制开关_玄天界_二选一');
+    expect(entries).not.toContain('daoyuan.character.桃幽');
+    expect(entries).not.toContain('daoyuan.worldbook.详细人物_星宿');
+    expect(entries).not.toContain('daoyuan.worldbook.势力详情_黑金阁');
+  });
+
   it('projects every source-backed built-in entry into the required core', async () => {
     const coreVersion = '5.6.0';
     const snapshot = await loadPublishedCardCoreSnapshot(coreVersion);
