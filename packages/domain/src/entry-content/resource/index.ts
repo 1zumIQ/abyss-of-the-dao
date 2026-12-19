@@ -3,9 +3,14 @@ import { z } from 'zod';
 import { blobIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import {
   WORKSHOP_ENTRY_CONTENT_VERSIONS,
+  CURRENT_WORKSHOP_ENTRY_BODY_VERSION,
+  draftJsonReplacementSchema,
+  addReplacementTargetKindIssues,
+  type WorkshopDraftReplacementEntry,
   byWorkshopEntryContentVersion,
   workshopEntryContentSchemaAt,
   workshopEntryVariants,
+  workshopEntryKindsAt,
   workshopReplacementEntrySchema,
   workshopTaggedEntryBodyUnion,
   type WorkshopEntryAddition,
@@ -26,12 +31,13 @@ import {
 } from '@daoyuan/domain/entry-content/draft-content';
 
 /**
- * Regex and script entries keep their content in an immutable private
+ * Regex and script additions keep their content in an immutable private
  * resource. Authoring carriers hold a reference: the entry's effective
  * metadata (name, default switch, Regex local ID) and the resource source.
  * The resource holds the complete normalized native content; materializing
  * applies the reference metadata to it, so a metadata change never reads or
- * rewrites the resource.
+ * rewrites the resource. Replacements keep the target on the reference and
+ * the ordered patch in the resource.
  */
 export type WorkshopEntryResourceKind = {
   [Kind in WorkshopEntryKind]: typeof WORKSHOP_ENTRY_KIND_FACTS[Kind]['resource'] extends true ? Kind : never
@@ -64,10 +70,11 @@ export const WORKSHOP_ENTRY_CONTENT_TAG_MAX_BYTES = Math.max(
 );
 
 /**
- * Canonical byte bound of one resource `{ contentVersion, type, content }`:
+ * Canonical byte bound derived from native `{ contentVersion, type, content }`:
  * the authoring entry budget plus the tag, so an entry is within the
  * authoring budget exactly when its resource is within this bound, and moving
- * content to a resource admits exactly the entries authoring admitted before.
+ * content to a resource admits exactly the additions authoring admitted before.
+ * Patches also check the complete declaration, including the target.
  * The database freezes the same literal (6,291,475) in its object CHECKs.
  */
 export const WORKSHOP_ENTRY_CONTENT_MAX_BYTES = WORKSHOP_ENTRY_SOURCE_MAX_BYTES + WORKSHOP_ENTRY_CONTENT_TAG_MAX_BYTES;
@@ -150,22 +157,26 @@ export type WorkshopEntryResourceReference = z.output<typeof draftEntryResourceR
 
 /**
  * Entries of an authoring carrier at one version: each kind that version
- * admits, with resource kinds' additions as references. Carriers built on this
+ * admits, with references for stored resources. Carriers built on this
  * never place an object locator into a frozen native content schema.
  */
 export function workshopAuthoringEntryUnion<
   V extends WorkshopEntryContentVersion,
   F extends ReferenceForm,
   Extra extends z.ZodRawShape = Record<never, never>,
->(version: V, form: F, extra?: Extra) {
+  PatchForm extends 'reference' | 'inline' = 'reference',
+>(version: V, form: F, extra?: Extra, patchForm?: PatchForm) {
   const references = resourceReferences[form];
   return workshopEntryVariants(
     version,
     (kind, operation) => isWorkshopEntryResourceKind(kind)
       ? references[kind].extend({ ...extra, ...operation })
       : z.strictObject({ type: z.literal(kind), content: workshopEntryContentSchemaAt(version, form, kind), ...extra, ...operation }),
-    (kind) => workshopReplacementEntrySchema(version, kind, form, extra),
-  ) as WorkshopEntryUnion<V, F, Extra, Extra, typeof references>;
+    (kind) => patchForm !== 'inline' && isWorkshopEntryResourceKind(kind)
+      ? patchReferenceSchema.extend({ type: z.literal(kind), ...extra }).superRefine(addReplacementTargetKindIssues)
+      : workshopReplacementEntrySchema(kind, form, extra),
+  ) as WorkshopEntryUnion<V, F, Extra, Extra, typeof references,
+    PatchForm extends 'inline' ? Record<never, never> : typeof references>;
 }
 
 /**
@@ -227,14 +238,31 @@ export function workshopEntryResourceMetadata(reference: WorkshopEntryResourceRe
 }
 
 /**
- * The stored resource: one tagged Draft-form native entry. The tag travels
- * with the bytes, so a resource keeps the frozen entry-content version it was
- * prepared with and no entry-content schema changes meaning.
+ * Native uploads carry the body vocabulary of their frozen bytes.
  */
-export const entryContentResourceSchemaV1 = workshopTaggedEntryBodyUnion('draft');
+export function isNativeEntryResourceVersion(version: number): boolean {
+  return version >= 1 && version <= CURRENT_WORKSHOP_ENTRY_BODY_VERSION;
+}
+
+const nativeResourceSchema = workshopTaggedEntryBodyUnion('draft');
+const patchKind = z.enum(workshopEntryKindsAt(4).filter(isWorkshopEntryResourceKind));
+const patchReferenceSchema = draftJsonReplacementSchema.pick({ target: true }).extend({
+  type: patchKind, operation: z.literal('replace'), source: entryContentSourceSchemaV1,
+});
+export const patchResourceSchema = draftJsonReplacementSchema.pick({ patch: true }).extend({
+  contentVersion: z.literal(4), type: patchKind,
+});
+export const entryContentResourceSchemaV1 = z.discriminatedUnion('contentVersion', [nativeResourceSchema, patchResourceSchema]);
+type ResourceReplacement = Extract<WorkshopDraftReplacementEntry, { type: WorkshopEntryResourceKind }>;
+export function isResourceReplacement(entry: WorkshopDraftReplacementEntry): entry is ResourceReplacement {
+  return isWorkshopEntryResourceKind(entry.type);
+}
+
+export type PatchReference = z.output<typeof patchReferenceSchema>;
+export type StoredResourceReference = PatchReference | (WorkshopEntryResourceReference & { operation?: 'add' });
 export type EntryContentResourceV1 = z.infer<typeof entryContentResourceSchemaV1>;
 export type WorkshopEntryResourceContent<Kind extends WorkshopEntryResourceKind> = {
-  [K in WorkshopEntryResourceKind]: Readonly<Extract<EntryContentResourceV1, { type: K }>>;
+  [K in WorkshopEntryResourceKind]: Readonly<Extract<z.output<typeof nativeResourceSchema>, { type: K }>>;
 }[Kind];
 
 /** Decodes a resource and requires its kind. */
@@ -242,7 +270,7 @@ export function parseEntryContentResource<Kind extends WorkshopEntryResourceKind
   kind: Kind,
   value: unknown,
 ): WorkshopEntryResourceContent<Kind> {
-  const resource = entryContentResourceSchemaV1.parse(value);
+  const resource = nativeResourceSchema.parse(value);
   if (resource.type !== kind) {
     throw new EntryContentResourceMismatchError(`Entry content resource is ${resource.type}, expected ${kind}`);
   }
@@ -271,6 +299,7 @@ export function materializeWorkshopEntryResource<Kind extends WorkshopEntryResou
   resource: EntryContentResourceV1,
   carrierVersion: WorkshopEntryContentVersion,
 ): WorkshopEntryAddition<Kind, 'draft'> {
+  if ('patch' in resource) throw new EntryContentResourceMismatchError('An addition requires a native body');
   if (resource.type !== reference.type) {
     throw new EntryContentResourceMismatchError(
       `Entry content resource is ${resource.type}, but the entry is ${reference.type}`,
@@ -292,6 +321,13 @@ export function materializeWorkshopEntryResource<Kind extends WorkshopEntryResou
       workshopEntryResourceMetadata(reference),
     ),
   }) as WorkshopEntryAddition<Kind, 'draft'>;
+}
+
+export function materializeReplacement(reference: PatchReference, resource: EntryContentResourceV1): ResourceReplacement {
+  if (!('patch' in resource) || resource.type !== reference.type) {
+    throw new EntryContentResourceMismatchError('Expected a patch of the replacement kind');
+  }
+  return { type: reference.type, operation: reference.operation, target: reference.target, patch: resource.patch };
 }
 
 /** A resolved object: the source identity plus its owner-checked location. */

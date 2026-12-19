@@ -1,6 +1,6 @@
+import { installedCardBundles } from '@daoyuan/previewer/domain/actual-state';
 import { pinnedRegistryLookupV1, releaseSelection } from '@daoyuan/previewer/domain/pinned-registry';
 import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
-import { DAOYUAN_CORE_ID } from '@daoyuan/domain/entry-patch';
 import { registryReleaseRuntimeEntryCount } from '@daoyuan/domain/registry/snapshot';
 import type { PackageIntentCommand } from '@daoyuan/previewer/domain/package-intent';
 import type { EvaluatedProposal } from '@daoyuan/previewer/domain/character-pool';
@@ -21,7 +21,6 @@ import {
   type LocalPreviewProposalActionV1,
   type LocalPreviewProposalStateV1,
   type LocalPreviewReleaseDefaultsResultV1,
-  type LocalPreviewResolvedPackageSelectionV1,
   type PreparedLocalPreviewProposalActionV1,
 } from '@daoyuan/previewer/domain/proposal';
 import {
@@ -196,9 +195,18 @@ function resolvePackageIntentAction(
 ): LocalPreviewPackageBatchMemberV1 | null {
   const registry = requireWorkshopPreviewRegistry(context.registry);
   const lookup = pinnedRegistryLookupV1(registry.index.current);
+  if (context.packageIntents.matches(packageId, intent)) return null;
+  const core = context.proposalState?.actual?.core;
+  if (context.binding?.status === 'exact'
+    && context.binding.manifest.preinstalledDlcs?.some(dlc => dlc.packageId === packageId)) {
+    if (intent.operation === 'pin') throw new PackageSelectionError();
+    const install = intent.operation === 'clear'
+      ? core && installedCardBundles(core).includes(packageId)
+      : intent.operation === 'add-unlocked';
+    return install ? { kind: 'add-package', packageId, packageType: 'dlc' } : { kind: 'remove-package', packageId };
+  }
   const pkg = lookup.registryPackage(packageId);
   if (!pkg) throw new PackageSelectionError();
-  if (context.packageIntents.matches(packageId, intent)) return null;
   if (intent.operation === 'remove') return { kind: 'remove-package', packageId };
   if (intent.operation === 'clear') {
     if (context.packageIntents.current.get(packageId)?.operation === 'remove') {
@@ -240,20 +248,23 @@ function resolvePackageIntentAction(
  * The same override map supplies the core defaults.
  */
 function releaseDefaultsForClosure(
-  selections: readonly LocalPreviewResolvedPackageSelectionV1[],
+  result: Extract<PendingProposalCommit['result'], { status: 'resolved' }>,
+  installedBuiltinDlcs: readonly string[] | undefined,
   closure: HydratedReleaseDocumentClosureV1,
   core: WorkshopPreviewReplacementSession['core'],
   installed: LocalPreviewReplacementAnalysis | null,
+  restores: ReadonlySet<string> | undefined,
 ): { hydrated: LocalPreviewReleaseDefaultsResultV1; analysis?: LocalPreviewReplacementAnalysis } {
   if (closure.status !== 'complete') {
     return { hydrated: { status: 'incomplete', releases: [], reason: 'resolution-incomplete' } };
   }
+  const selections = result.packages;
   const selected = workshopPreviewReplacementReleases(closure, selections);
   if (!selected) throw new PackageSelectionError();
   const analysis = analyzeLocalPreviewReplacements({
     core,
-    resolvedOrder: [...(core ? [DAOYUAN_CORE_ID] : []), ...selections.map(({ packageId }) => packageId)],
-    releases: selected, closure, installed,
+    installedBuiltinDlcs, resolvedOrder: result.loadOrder,
+    releases: selected, closure, installed, restores,
   });
   const effective = localPreviewReplacementEffectiveDefaults(analysis);
   const releases = selections.map((selection, index) => ({
@@ -277,9 +288,10 @@ export function evaluateProposal(
   closure: HydratedReleaseDocumentClosureV1 | null,
   core: WorkshopPreviewReplacementSession['core'],
   installed: LocalPreviewReplacementAnalysis | null,
+  restores?: ReadonlySet<string>,
 ): ProposalCandidate {
   const evaluated = closure && prepared.result.status === 'resolved'
-    ? releaseDefaultsForClosure(prepared.result.packages, closure, core, prepared.fallback?.analysis ?? installed)
+    ? releaseDefaultsForClosure(prepared.result, prepared.direct.core?.installedBuiltinDlcs, closure, core, installed, restores)
     : null;
   return {
     snapshot: evaluateLocalPreviewSelection(prepared, evaluated?.hydrated ?? null),

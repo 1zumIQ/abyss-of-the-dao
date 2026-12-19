@@ -273,7 +273,7 @@ const draftEntryAddressShape = {
 /** Reads resource references; Regex/script bodies come from the source endpoint. */
 export const workshopAuthoringEntryReadModelSchemaV4 = z.object({
   ...draftEntryAddressShape,
-  entry: workshopAuthoringEntryUnion(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, 'draft'),
+  entry: workshopAuthoringEntryUnion(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, 'draft', {}, 'inline'),
 });
 
 /**

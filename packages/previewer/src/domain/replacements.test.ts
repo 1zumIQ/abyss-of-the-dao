@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
+import { loadPublishedCardCoreSnapshot } from '@daoyuan/card-data/manifests';
+import { deriveRegisteredCardSourceOriginals } from '@daoyuan/card-data/source-originals';
+import { readRegisteredCardSourceFile } from '@daoyuan/card-data/source-originals/files';
+import { workshopTextBody, type WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import { createTestTextPatch, createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import {
@@ -62,7 +65,7 @@ function document(
   entries: Readonly<Record<string, unknown>>,
   dependencies: Readonly<Record<string, string>> = { [CORE]: `^${CORE_VERSION}`, [OWNER]: '^1.0.0' },
 ): ReleaseDocument {
-  return { contentVersion: 5, dependencies, conflicts: {}, entries } as unknown as ReleaseDocument;
+  return { contentVersion: 4, dependencies, conflicts: {}, entries } as unknown as ReleaseDocument;
 }
 
 function release(
@@ -318,6 +321,41 @@ describe('local preview in-place replacement analysis', () => {
         { type: 'regex', operation: 'replace', target: { packageId: CORE, entryId: sourceEntryId }, patch: operations },
       ]];
     })), { [CORE]: CORE_VERSION }, CORE_VERSION);
+
+    it.each([24, 36, 5])('validates the reconciled directory for UID %i', async uid => {
+      const version = '5.7.0';
+      const snapshot = await loadPublishedCardCoreSnapshot(version);
+      const { entryId, sourceBinding } = snapshot.card.entries.find(({ sourceBinding }) =>
+        sourceBinding.sourceType === 'worldbook' && sourceBinding.sourceId === uid)!;
+      const source = await readRegisteredCardSourceFile(version);
+      const record = deriveRegisteredCardSourceOriginals(snapshot, source).original(entryId);
+      if (record?.status !== 'available') throw new Error('Missing directory original');
+      const original = workshopTextBody(record.content)!;
+      const to = { packageId: CORE, entryId };
+      const card: LocalPreviewCoreReplacementSource = {
+        ...core({ [entryId]: record.content }),
+        version,
+        definitions: new Map([[entryId, { kind: 'worldbook', sourceBinding }]]),
+        observedWorldbookBody: () => 'Missing directory anchors',
+      };
+      const directoryPatch = (value: string) => patch(MOD_A, [
+        { op: 'replace', path: '/worldbook/content', value },
+      ], { to, type: 'worldbook' });
+      const valid = directoryPatch(original + '\nExtra row');
+      const broken = directoryPatch('Missing directory anchors');
+      const issue = { kind: 'character-pool-slot', entryId, coreVersion: card.version };
+      const check = (previous: LocalPreviewReplacementRelease, keep: boolean, restore = false) => {
+        const installed = analyze([previous], card);
+        expect(only(installed).status).toBe('merged');
+        return analyzeLocalPreviewReplacements({
+          core: card, installed, releases: [release(POOL, {}, {}, card.version), ...(keep ? [previous] : [])],
+          restores: new Set(restore ? [localPreviewReplacementTargetKey(to)] : []),
+        }).issues;
+      };
+      expect(check(broken, false)).not.toContainEqual(issue);
+      expect(check(valid, true)).toContainEqual(issue);
+      expect(check(valid, true, true)).not.toContainEqual(issue);
+    });
 
     it('patches all eight slots in place with zero physical additions', () => {
       const pool = poolRelease();

@@ -82,6 +82,7 @@ describe('new game version onboarding', () => {
         ...CARD_MANIFEST_CORE_VERSIONS.map((core) => `src/manifests/published-manifests/${core}.ts`),
         'src/manifests/published-loaders.ts',
         'src/manifests/character-pools.ts',
+        'src/bundles/generated.ts',
         'src/opening/builtin-data.json',
         'src/opening/card-identities.json',
       ]) fs.rmSync(path.join(cardDataRoot, target), { recursive: true, force: true });

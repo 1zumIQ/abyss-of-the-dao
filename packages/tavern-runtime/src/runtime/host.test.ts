@@ -2423,6 +2423,34 @@ describe('Workshop Tavern parent host', () => {
     expect(reader).toHaveBeenCalledTimes(2);
   });
 
+  it('isolates only injected primary-book directory rows during the scan and keeps the originals readable', async () => {
+    const content = runtimeContent([]);
+    const reader = vi.spyOn(workshopController, 'readWorkshopTavernRuntimeContent')
+      .mockReturnValue(Effect.succeed({ ...content, directories: { factions: 'one faction', characters: '', immortalCharacters: '玖柒' } }));
+    const host = createOwnerHost();
+    host.context.eventTypes = { WORLDINFO_ENTRIES_LOADED: 'worldinfo_entries_loaded' };
+    const bridge = createWorkshopTavernOwnerBridge(host.window, undefined, host.loadWorldInfoModule);
+    Reflect.set(window, WORKSHOP_TAVERN_BRIDGE_KEY, bridge);
+    const runtime = installWorkshopTavernHost(registration('release-1'));
+    const faction = Object.freeze({ world: 'Primary', uid: 24, comment: '玄天界主要势力与组织', disable: false });
+    const characters = Object.freeze({ world: 'Primary', uid: 36, comment: '玄天界关键人物\r\nLocal note', disable: false });
+    const immortal = Object.freeze({ world: 'Primary', uid: 5, comment: '仙界关键人物', disable: false });
+    const foreign = { ...faction, world: 'Other' };
+    const controller = { ...faction, uid: 93 };
+    const lore = { characterLore: [characters, foreign, controller], globalLore: [faction, immortal] };
+    await host.events.emit('worldinfo_entries_loaded', lore);
+    expect(lore.characterLore).toEqual([{ ...characters, disable: true }, foreign, controller]);
+    expect(lore.globalLore).toEqual([{ ...faction, disable: true }, { ...immortal, disable: true }]);
+    expect(await runtime.directories?.immortalCharacters()).toBe('玖柒');
+    expect(await runtime.directories?.characters()).toBe('');
+    reader.mockReturnValue(Effect.succeed(content));
+    await host.events.emit('worldinfo_updated', 'Managed');
+    const standalone = { characterLore: [characters, faction] };
+    await host.events.emit('worldinfo_entries_loaded', standalone);
+    expect(standalone.characterLore).toEqual([characters, faction]);
+    expect(await runtime.directories?.characters()).toBeNull();
+  });
+
   it('scans authored keys and retains confirmed names across content refresh', async () => {
     const keyOf = (name: string) => `${name}之键`;
     const character = {

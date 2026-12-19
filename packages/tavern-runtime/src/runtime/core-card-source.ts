@@ -27,15 +27,17 @@ export function createPublishedWorkshopTavernCoreCardSource(
       const card = normalizeCardManifest(published);
       // The controller indexes immutable entry arrays once for all targets.
       Object.freeze(card.entries);
+      const { coreVersion, entries, preinstalledDlcs } = card;
+      const pinned = { coreVersion, entries, preinstalledDlcs };
       const reader = options.originals;
-      if (reader === undefined || targetIds.size === 0) return { coreVersion: card.coreVersion, entries: card.entries };
+      if (reader === undefined || targetIds.size === 0) return pinned;
       // The reader never rejects: an unreadable document reads as no originals.
       const originals = yield* Effect.promise(() => reader.load({
         coreVersion: card.coreVersion,
         cardManifestHash,
         entries: card.entries.filter(entry => targetIds.has(entry.entryId)),
       }));
-      return { coreVersion: card.coreVersion, entries: card.entries, originals };
+      return { ...pinned, originals };
     }),
   };
 }

@@ -21,7 +21,7 @@ import {
   type RegistrySnapshotPublicationSourceEnvelopeV6,
   type RegistrySnapshotPublicationSourceReadData,
 } from '@daoyuan/registry/domain/snapshot-publication';
-import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
+import { isExternalWorkshopPackage } from '@daoyuan/domain/resolution/historical-relations';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import {
@@ -894,6 +894,6 @@ export function releasePackageRelationIds(
   return Object.freeze([...new Set([
     ...Object.keys(source.release.dependencies),
     ...Object.keys(source.release.conflicts),
-  ].filter((targetId) => workshopPackageTypeOf(targetId) !== undefined))]
+  ].filter(isExternalWorkshopPackage))]
     .sort(compareBinaryText));
 }

@@ -581,34 +581,13 @@ const queueReportCatalogHash = sql<string | null>`(
   ${workshopValidationRuns.reportEnvelope} #>> '{data,catalogHash}'
 )`;
 
-/**
- * The JSON path of a submission's in-place replacements of one kind in its
- * frozen content. A replacement is stored inline as its target and patch, so no
- * resource row counts it.
- */
-const QUEUE_REPLACEMENT_PATHS = {
-  regex_entry: '$.data.entries.* ? (@.type == "regex" && @.operation == "replace")',
-  script_entry: '$.data.entries.* ? (@.type == "script" && @.operation == "replace")',
-} as const;
-
-/** Counts a submission's in-place replacements of one kind. */
-function queueEntryReplacementCount(kind: keyof typeof QUEUE_REPLACEMENT_PATHS) {
-  return sql<number>`(
-    select count(*)::int
-    from jsonb_path_query(${workshopValidationRuns.submissionCandidateEnvelope}, ${QUEUE_REPLACEMENT_PATHS[kind]}::jsonpath)
-  )`;
-}
-
-/**
- * Counts a submission's entries of one kind, both operations: its retained
- * entry resources, by the references' primary key, and its replacements.
- */
+/** Both operations retain one reference per entry, even when they share bytes. */
 function queueEntryCount(kind: 'regex_entry' | 'script_entry') {
-  return sql<number>`((
+  return sql<number>`(
     select count(*)::int from ${workshopSubmissionEntryContentReferences}
     where ${workshopSubmissionEntryContentReferences.submissionId} = ${workshopSubmissions.submissionId}
       and ${workshopSubmissionEntryContentReferences.resourceKind} = ${kind}
-  ) + ${queueEntryReplacementCount(kind)})`;
+  )`;
 }
 
 const queueImageCount = sql<number>`(
@@ -631,15 +610,11 @@ function queueLaneConditions(query: QueueLaneQuery): Readonly<Record<
       <= now() - (${REVIEW_QUEUE_OVERDUE_HOURS} * interval '1 hour')`,
     stale: sql`(${workshopValidationRuns.rulesetVersion} <> ${query.currentRulesetVersion}
       or ${queueReportCatalogHash} is distinct from ${query.currentCatalogHash})`,
-    // A script replacement is reviewed as its patched code, so it needs Script Review too.
-    scripts: sql`(exists (
+    scripts: sql`exists (
       select 1 from ${workshopSubmissionEntryContentReferences}
       where ${workshopSubmissionEntryContentReferences.submissionId} = ${workshopSubmissions.submissionId}
         and ${workshopSubmissionEntryContentReferences.resourceKind} = 'script_entry'
-    ) or jsonb_path_exists(
-      ${workshopValidationRuns.submissionCandidateEnvelope},
-      ${QUEUE_REPLACEMENT_PATHS.script_entry}::jsonpath
-    ))`,
+    )`,
   };
 }
 

@@ -57,7 +57,7 @@ import {
   verifiedTransportFor,
 } from './__fixtures__/controller';
 import { readWorkshopTavernRuntimeContent } from './inventory';
-import type { WorkshopTavernPinnedCard } from './replacements';
+import type { WorkshopTavernPinnedCard } from './bundle-bindings';
 
 beforeEach(resetControllerFixtures);
 
@@ -133,7 +133,6 @@ async function planReplacement(
 }
 
 type TargetPackageSpec = Readonly<{
-  contentVersion?: 4 | 5;
   release: WorkshopTavernReleaseIdentityV1;
   entries?: PlanTargetPackage['entries'];
 }>;
@@ -163,11 +162,11 @@ function replacementPlan(
     },
     target: {
       ...(replacements.some(({ target }) => target.packageId === 'daoyuan.core') && { coreVersion: extra.coreVersion ?? coreVersion }),
-      packages: packages.map(({ release: identity, entries = [], contentVersion = 4 }) => ({
+      packages: packages.map(({ release: identity, entries = [] }) => ({
         release: planRelease(identity),
         installationOwnership: 'manual' as const,
         entries,
-        ...(replacements.some(r => r.declarations.some(d => d.packageId === identity.packageId)) && { contentVersion }),
+        ...(replacements.some(r => r.declarations.some(d => d.packageId === identity.packageId)) && { contentVersion: 4 }),
       })),
       cardRegexes: extra.cardRegexes?.target ?? [],
       primaryWorldbooks: [],
@@ -325,8 +324,8 @@ describe('In-place replacement of package entries', () => {
     const content = 'Intro\npatched content';
     await apply(harness, replacementPlan(snapshot, [
       { release: ownerV1, entries: [ownerEntry(snapshot, 'worldbook')] },
-      { release: loreFix, contentVersion: 5 },
-      { release: loreOther, contentVersion: 5 },
+      { release: loreFix },
+      { release: loreOther },
     ], [await planReplacement(characterTarget, 'worldbook', [fix, intro], {
       ...original, worldbook: signedWorldbook(content),
     })]), 'action_combined_text');
@@ -354,7 +353,7 @@ describe('In-place replacement of package entries', () => {
     const removal = await capture(harness);
     await apply(harness, replacementPlan(removal, [
       { release: ownerV1, entries: [ownerEntry(removal, 'worldbook')] },
-      { release: loreFix, contentVersion: 5 },
+      { release: loreFix },
     ], [await planReplacement(characterTarget, 'worldbook', [fix], {
       ...original, worldbook: signedWorldbook('patched content'),
     })]), 'action_remove_intro');
@@ -403,7 +402,7 @@ describe('In-place replacement of package entries', () => {
       const snapshot = await capture(harness);
       return replacementPlan(snapshot, [
         { release: ownerV1, entries: [ownerEntry(snapshot, 'worldbook')] },
-        { release: loreFix, contentVersion: 5 },
+        { release: loreFix },
       ], [await planReplacement(characterTarget, 'worldbook', [fix], patched, write)]);
     };
     await apply(harness, await withFix('reconcile'), 'action_install_fix');
@@ -503,7 +502,7 @@ describe('In-place replacement of package entries', () => {
       ]);
       const emitted = await refusedPreparation(harness, replacementPlan(snapshot, [
         { release: ownerV1, entries: [ownerEntry(snapshot, 'worldbook')] },
-        { release: loreFix, contentVersion: 5 },
+        { release: loreFix },
         { release: loreOther },
       ], [await planReplacement(characterTarget, 'worldbook', [edit, other], withContent('Intro\nmanaged content'))]));
       expect(emitted).toMatchObject({ partial: false, diagnostic: { reason: 'replacement-patch-invalid' } });
@@ -997,7 +996,7 @@ describe('In-place replacement of built-in Worldbook entries', () => {
     const body = (content: string) => ({ ...original, worldbook: { ...original.worldbook, content } });
     const { textPatch } = generateWorkshopEntryEdits(original, body('revised'), coreVersion);
     const edit = signPatch(loreFix, 3, 'worldbook', resourceTarget, textPatch!);
-    const providers = [{ release: loreFix, contentVersion: 5 }] as const;
+    const providers = [{ release: loreFix }] as const;
     await apply(harness, replacementPlan(await capture(harness), providers, [
       await planReplacement(resourceTarget, 'worldbook', [edit], body('revised')),
     ]), 'action_install_lore');

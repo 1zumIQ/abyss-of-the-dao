@@ -11,6 +11,7 @@ const t = (key: keyof typeof configurationWorkbenchMessages.en, parameters?: Mes
 
 function replacement(fields: Partial<EntryReplacement> = {}): EntryReplacement {
   return {
+    target: { packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.lore' },
     status: 'merged',
     change: 'preserved',
     providerCount: 1,

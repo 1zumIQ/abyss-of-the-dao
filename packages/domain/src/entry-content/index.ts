@@ -8,7 +8,6 @@ import {
   workshopEntryPatchSchema,
   workshopTextPatchSchema,
   workshopEntryPatchTargetSchema,
-  DAOYUAN_CORE_ID,
 } from '@daoyuan/domain/entry-patch';
 import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import { z } from 'zod';
@@ -44,13 +43,13 @@ import {
  * version changes. V2 adds scripts and V3 adds character injection switches.
  * V4 gives every entry an `operation`: `add` creates a physical entry from its
  * content, as every entry of V1–V3 does, and `replace` patches an existing
- * built-in or package entry in place. V5 adds a signed textPatch on entity bodies.
+ * built-in or package entry in place. Entity replacements may sign a textPatch.
  */
-export const WORKSHOP_ENTRY_CONTENT_VERSIONS = Object.freeze([1, 2, 3, 4, 5] as const);
+export const WORKSHOP_ENTRY_CONTENT_VERSIONS = Object.freeze([1, 2, 3, 4] as const);
 export type { WorkshopEntryKind };
 export { normalizeDraftEntityContent } from '@daoyuan/domain/entry-content/draft-content';
 export type WorkshopEntryContentVersion = typeof WORKSHOP_ENTRY_CONTENT_VERSIONS[number];
-export const CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION = 5 as const;
+export const CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION = 4 as const;
 
 /** The operations an entry of an operation-bearing version may declare. */
 export const WORKSHOP_ENTRY_OPERATIONS = Object.freeze(['add', 'replace'] as const);
@@ -58,11 +57,8 @@ export type WorkshopEntryOperation = typeof WORKSHOP_ENTRY_OPERATIONS[number];
 
 /** The first version whose entries state their `operation`. */
 const FIRST_ENTRY_OPERATION_VERSION = 4;
-const FIRST_TEXT_PATCH_VERSION = 5;
 /** Versions whose entries state their `operation`; earlier entries are all additions. */
-export type WorkshopEntryOperationVersion = Exclude<WorkshopEntryContentVersion, 1 | 2 | 3>;
-/** Versions whose entity replacements may sign a text patch. */
-type TextPatchVersion = Exclude<WorkshopEntryOperationVersion, 4>;
+type WorkshopEntryOperationVersion = typeof FIRST_ENTRY_OPERATION_VERSION;
 
 /** Whether entries of a version state their `operation`. */
 export function workshopEntryContentVersionHasOperations(
@@ -70,10 +66,6 @@ export function workshopEntryContentVersionHasOperations(
 ): version is WorkshopEntryOperationVersion {
   return version >= FIRST_ENTRY_OPERATION_VERSION;
 }
-
-export const WORKSHOP_ENTRY_OPERATION_VERSIONS = WORKSHOP_ENTRY_CONTENT_VERSIONS.filter(
-  workshopEntryContentVersionHasOperations,
-);
 
 const releasedContentV1 = Object.freeze({
   worldbook: worldbookEntitySchemaV1,
@@ -123,7 +115,6 @@ const WORKSHOP_ENTRY_CONTENT = Object.freeze({
   3: entryContentV3,
   // V4 keeps the V3 bodies; what changes is the entry around them.
   4: entryContentV3,
-  5: entryContentV3,
 });
 
 type EntryContentVersions = typeof WORKSHOP_ENTRY_CONTENT;
@@ -138,8 +129,8 @@ export type WorkshopEntryKindAt<V extends WorkshopEntryContentVersion> =
 export type WorkshopEntryOrderingKeyAt<V extends WorkshopEntryContentVersion> =
   EntryContentVersions[V]['orderingKeys'][number];
 
-type ReplacementFields<V extends WorkshopEntryContentVersion, Kind extends string> =
-  (typeof releasedReplacements)[[V, Kind] extends [TextPatchVersion, WorkshopEntityEntryKind]
+type ReplacementFields<Kind extends string> =
+  (typeof releasedReplacements)[Kind extends WorkshopEntityEntryKind
     ? 'withText' : 'json']['shape'];
 
 type KindMember<Kind extends string, Fields extends z.ZodRawShape> =
@@ -159,7 +150,7 @@ type EntryVariants<
   : KindMember<Kind, Add>;
 
 // An authoring carrier may substitute a resource reference for a kind's addition.
-// Replacements always use the same target and patch, irrespective of how bodies are stored.
+// A stored replacement keeps its target and uses the same source as an addition.
 type AdditionReferences = Readonly<Record<string, z.ZodObject>>;
 
 type EntryMembers<
@@ -168,12 +159,15 @@ type EntryMembers<
   Extra extends z.ZodRawShape,
   ReplaceExtra extends z.ZodRawShape,
   References extends AdditionReferences,
+  PatchReferences extends AdditionReferences,
 > = V extends WorkshopEntryContentVersion ? {
   [Kind in keyof ContentMap<V, F> & string]: EntryVariants<
     V,
     Kind,
     (Kind extends keyof References ? References[Kind]['shape'] : { content: ContentMap<V, F>[Kind] & z.ZodType }) & Extra,
-    ReplacementFields<V, Kind> & ReplaceExtra
+    (Kind extends keyof PatchReferences
+      ? Pick<ReplacementFields<Kind>, 'target'> & Pick<PatchReferences[Kind]['shape'], 'source'>
+      : ReplacementFields<Kind>) & ReplaceExtra
   >
 }[keyof ContentMap<V, F> & string] : never;
 
@@ -200,7 +194,8 @@ export type WorkshopEntryUnion<
   Extra extends z.ZodRawShape = Record<never, never>,
   ReplaceExtra extends z.ZodRawShape = Record<never, never>,
   References extends AdditionReferences = Record<never, never>,
-> = ByEntryKind<EntryMembers<V, F, Extra, ReplaceExtra, References>>;
+  PatchReferences extends AdditionReferences = References,
+> = ByEntryKind<EntryMembers<V, F, Extra, ReplaceExtra, References, PatchReferences>>;
 
 function replacementSchemas(patch: typeof workshopEntryPatchSchema) {
   const json = z.strictObject({ target: workshopEntryPatchTargetSchema, patch });
@@ -213,18 +208,17 @@ function replacementSchemas(patch: typeof workshopEntryPatchSchema) {
 
 // Only an unfinished draft may have an empty JSON patch.
 const draftReplacements = replacementSchemas(workshopDraftEntryPatchSchema);
+export const draftJsonReplacementSchema = draftReplacements.json;
 const releasedReplacements = replacementSchemas(workshopEntryPatchSchema);
 
 /**
- * A built-in entry ID names its kind, so a replacement of a `daoyuan.core`
- * entry is checked against its own `type` here. A package target's kind is
- * known only from the exact selected release, where resolution checks it.
+ * Manifest IDs name their kind. External targets need the exact selected
+ * release to check the kind during resolution.
  */
-function addReplacementTargetKindIssues(
+export function addReplacementTargetKindIssues(
   entry: Readonly<{ type: string; target: Readonly<{ packageId: string; entryId: string }> }>,
   context: z.RefinementCtx,
 ): void {
-  if (entry.target.packageId !== DAOYUAN_CORE_ID) return;
   const kind = workshopBuiltinEntryIdKind(entry.target.entryId);
   if (kind !== null && kind !== entry.type) {
     context.addIssue({
@@ -237,25 +231,23 @@ function addReplacementTargetKindIssues(
 
 /**
  * Shared by tagged entries and the signed document inside an archive. Only
- * entity replacements in EC 5 may use a text diff, with or without JSON edits.
+ * entity replacements may use a text diff, with or without JSON edits.
  */
 export function workshopReplacementDocumentSchema(
-  version: WorkshopEntryContentVersion,
   kind: WorkshopEntryKind,
   form: WorkshopEntryContentForm,
 ) {
   const schemas = form === 'draft' ? draftReplacements : releasedReplacements;
-  return version >= FIRST_TEXT_PATCH_VERSION && WORKSHOP_ENTRY_KIND_FACTS[kind].entity
+  return WORKSHOP_ENTRY_KIND_FACTS[kind].entity
     ? schemas.withText : schemas.json;
 }
 
 export function workshopReplacementEntrySchema<Kind extends WorkshopEntryKind>(
-  version: WorkshopEntryContentVersion,
   kind: Kind,
   form: WorkshopEntryContentForm,
   replaceExtra?: z.ZodRawShape,
 ) {
-  return workshopReplacementDocumentSchema(version, kind, form).safeExtend({
+  return workshopReplacementDocumentSchema(kind, form).safeExtend({
     type: z.literal(kind),
     operation: z.literal('replace'),
     ...replaceExtra,
@@ -334,7 +326,7 @@ export function workshopEntryUnion<
       content: workshopEntryContentSchemaAt(version, form, kind),
       ...extra,
     }),
-    (kind) => workshopReplacementEntrySchema(version, kind, form, replaceExtra),
+    (kind) => workshopReplacementEntrySchema(kind, form, replaceExtra),
   ) as WorkshopEntryUnion<V, F, Extra, ReplaceExtra>;
 }
 
@@ -552,7 +544,6 @@ export function lowerWorkshopEntryOperations<Entry extends Readonly<{ operation?
   version: WorkshopEntryContentVersion,
 ): Record<string, unknown> | null {
   if (workshopEntryContentVersionHasOperations(version)) {
-    if (version < FIRST_TEXT_PATCH_VERSION && Object.values(entries).some(entry => 'textPatch' in entry)) return null;
     return { ...entries };
   }
   const lowered: Record<string, unknown> = {};
@@ -583,17 +574,16 @@ export const workshopEntryContentVersionSchema = z.union(
 );
 
 /**
- * Lowest vocabulary that represents the entries: text patches need V5, other replacements the
+ * Lowest vocabulary that represents the entries: replacements need the
  * first version with operations, authored character switches V3, and every
  * other entry the version that introduced its kind.
  */
 export function lowestWorkshopEntryContentVersion(
-  entries: Iterable<Readonly<{ type: WorkshopEntryKind; operation?: WorkshopEntryOperation; content?: unknown; textPatch?: unknown }>>,
+  entries: Iterable<Readonly<{ type: WorkshopEntryKind; operation?: WorkshopEntryOperation; content?: unknown }>>,
 ): WorkshopEntryContentVersion {
   let version: WorkshopEntryContentVersion = 1;
-  for (const { type, operation, content, textPatch } of entries) {
-    if (textPatch !== undefined) return FIRST_TEXT_PATCH_VERSION;
-    if (operation === 'replace') version = FIRST_ENTRY_OPERATION_VERSION;
+  for (const { type, operation, content } of entries) {
+    if (operation === 'replace') return FIRST_ENTRY_OPERATION_VERSION;
     const introduced = type === 'character' && typeof content === 'object' && content !== null && 'injection' in content
       ? 3
       : WORKSHOP_ENTRY_KIND_FACTS[type].introducedIn;

@@ -1,3 +1,4 @@
+import { isCardOwner } from '@daoyuan/content/workshop-identity';
 import { workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import { pinnedRegistryLookupV1 } from '@daoyuan/previewer/domain/pinned-registry';
 import {
@@ -78,7 +79,7 @@ import {
   workshopTavernUnavailableInputEvidence,
 } from './tavern-apply-evidence';
 
-import { DAOYUAN_CORE_ID, workshopEntryPatchTargetKey, type ReplacementIdentity } from '@daoyuan/domain/entry-patch';
+import { workshopEntryPatchTargetKey, type ReplacementIdentity } from '@daoyuan/domain/entry-patch';
 import {
   historicalPackageReleases,
   workshopPreviewLedgerReplacements,
@@ -797,8 +798,8 @@ export function createSourcePackages(
       })),
     } as WorkshopTavernPlanSourcePackageV3);
   }
-  // A Ledger release that only patches other entries has no physical entry
-  // to recognize; its recorded patches still describe the source.
+  // Patch-only releases have no managed marker. Recover their
+  // source identity from the installed Ledger even when the inventory is empty.
   const sourcePackageIds = new Set(packages.map(({ release }) => release.packageId));
   for (const installed of installation?.packages ?? []) {
     if (sourcePackageIds.has(installed.packageId) || installed.entries.length > 0) continue;
@@ -808,13 +809,14 @@ export function createSourcePackages(
       artifactSha256: installed.artifactSha256,
       releaseDocumentSha256: installed.releaseDocumentSha256,
     };
-    if (!providers.has(workshopTavernReleaseCoordinateKeyV1(release.packageId, release.version))) continue;
+    const provides = providers.has(workshopTavernReleaseCoordinateKeyV1(release.packageId, release.version));
+    if (!provides) continue;
     packages.push({
       release,
       contentVersion: planPackageContentVersion(
         documents.get(workshopTavernReleaseCoordinateKeyV1(release.packageId, release.version))?.document,
         [],
-        true,
+        provides,
       ),
       entries: [],
     } as unknown as WorkshopTavernPlanSourcePackageV3);
@@ -917,6 +919,8 @@ function createTargetPackage(
   const enabledByEntryId = new Map(proposed.entries.map((entry) => (
     [entry.entryId, entry.enabled] as const
   )));
+  // Bundled additions are already present on the primary card. Their
+  // switches belong to createBuiltinCardChanges, never to the managed book.
   const orderedEntries = previewReleaseEntries(document).signedOrder;
   // Only a host that captured and can write Helper's character collection
   // installs scripts; an older Scripts host never receives such a plan.
@@ -1379,6 +1383,8 @@ export function createWorkshopTavernApplyPlanDraft(
     });
   }
 
+  const observed = input.snapshot.tavern?.installation?.installedBuiltinDlcs;
+  const selected = input.mode === 'proposal' ? input.proposal.core?.installedBuiltinDlcs : undefined;
   const plan = withPlanFailureReason('plan-contract-invalid', () => (
     workshopTavernApplyPlanSchemaV3.parse({
       kind: 'source-target',
@@ -1391,6 +1397,7 @@ export function createWorkshopTavernApplyPlanDraft(
       evidence: releaseDocuments.map(({ release }) => release),
       source: {
         packages: sourcePackages,
+        ...(observed && { installedBuiltinDlcs: observed }),
         cardRegexes: cardChanges.builtinRegexChanges.map((change) => ({
           sourceId: change.sourceId,
           entryId: change.entryId,
@@ -1409,8 +1416,9 @@ export function createWorkshopTavernApplyPlanDraft(
       },
       target: {
         packages: targetPackages,
+        ...(selected && { installedBuiltinDlcs: selected }),
         ...(input.mode === 'proposal' && input.binding.status === 'exact'
-          && replacements.target.some(({ target }) => target.packageId === 'daoyuan.core')
+          && (selected || replacements.target.some(({ target }) => isCardOwner(target.packageId)))
           && { coreVersion: input.binding.coreVersion }),
         cardRegexes: cardChanges.builtinRegexChanges.map((change) => ({
           sourceId: change.sourceId,
@@ -1435,7 +1443,7 @@ export function createWorkshopTavernApplyPlanDraft(
   // for the source or target supplies its own original without another copy.
   const history = new Map<string, HydratedReleaseDocumentV1>();
   for (const { target } of plan.target.replacements) {
-    if (target.packageId === DAOYUAN_CORE_ID) continue;
+    if (isCardOwner(target.packageId)) continue;
     const comparison = input.replacements.comparisons.get(workshopEntryPatchTargetKey(target));
     if (!comparison) continue;
     const { before, after } = comparison;

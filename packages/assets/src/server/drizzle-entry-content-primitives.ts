@@ -65,7 +65,7 @@ export const entryContentObjectHeldByReadyUpload = Effect.fn('assets.entry-conte
 
 /** Locks the package's live object holding these canonical bytes, if any. */
 export const lockLiveEntryContentObject = Effect.fn('assets.lock-live-entry-content-object')(function* (
-  transaction: WorkshopDatabaseTransaction,
+  transaction: Pick<WorkshopDatabaseTransaction, 'select'>,
   record: Readonly<{
     environment: 'preview' | 'production';
     packageRecordId: string;

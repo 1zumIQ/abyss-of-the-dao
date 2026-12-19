@@ -2,6 +2,7 @@ import {
   installableWorkshopEntryKindSchemaAt,
   workshopEntryContentVersionSchema,
 } from '@daoyuan/domain/entry-content';
+import { dlcPackageIdSchemaV1 } from '@daoyuan/domain/mod-content/primitives';
 import { DAOYUAN_CORE_ID } from '@daoyuan/content/workshop-identity';
 import { cardCoreVersionSchema } from '@daoyuan/content/versioning/card-identity';
 import { getCardManifestRegistration } from '@daoyuan/content/versioning/cards';
@@ -23,7 +24,7 @@ import {
 
 /**
  * The one fixed, required root the exact registered card supplies. It owns
- * every built-in entry and is the only card node a relation may name.
+ * the entries outside the optional built-in DLCs.
  */
 export { DAOYUAN_CORE_ID };
 
@@ -55,12 +56,18 @@ export const cardEntryGroupSchemaV1 = z.strictObject({
   }
 });
 
+const preinstalledDlcSchema = z.strictObject({
+  packageId: dlcPackageIdSchemaV1,
+  displayName: cardEntryGroupSchemaV1.shape.displayName,
+  memberEntryIds: cardEntryGroupSchemaV1.shape.memberEntryIds,
+});
+
 const cardBuiltinEntrySchemaV2 = sourceBackedManagedEntryDefinitionSchemaV1
   .superRefine(addManagedRegexEntryIssues);
 
 /**
- * CardManifest v2: the exact card as one core. Every entry is source-backed
- * and belongs to `daoyuan.core`; Entry Groups replace the components of v1.
+ * CardManifest v2 records the physical entries of the distribution.
+ * Logical core ownership excludes the entries of preinstalled packages.
  */
 export const cardManifestDataSchemaV2 = z.strictObject({
   coreVersion: cardCoreVersionSchema,
@@ -68,6 +75,7 @@ export const cardManifestDataSchemaV2 = z.strictObject({
   contentVersion: workshopEntryContentVersionSchema.optional(),
   entries: z.array(cardBuiltinEntrySchemaV2),
   entryGroups: z.array(cardEntryGroupSchemaV1),
+  preinstalledDlcs: z.array(preinstalledDlcSchema).min(1).optional(),
 }).superRefine((manifest, context) => {
   if (getCardManifestRegistration(manifest.coreVersion)?.catalogVersion !== manifest.source.catalogVersion) {
     context.addIssue({
@@ -106,6 +114,25 @@ export const cardManifestDataSchemaV2 = z.strictObject({
     }
     sourceOwners.set(sourceKey, entry.entryId);
   });
+  if (manifest.preinstalledDlcs) {
+    const available = new Set(manifest.entries.filter(entry => entry.sourceBinding.sourceType === 'worldbook')
+      .map(entry => entry.entryId));
+    const packages = new Set<string>();
+    manifest.preinstalledDlcs.forEach(({ packageId, memberEntryIds }, index) => {
+      if (packages.has(packageId)) {
+        context.addIssue({ code: 'custom', path: ['preinstalledDlcs', index, 'packageId'], message: 'Duplicate built-in DLC' });
+      }
+      packages.add(packageId);
+      memberEntryIds.forEach((entryId, member) => {
+        if (!available.delete(entryId)) {
+          context.addIssue({
+            code: 'custom', path: ['preinstalledDlcs', index, 'memberEntryIds', member],
+            message: 'Expected a unique primary worldbook or character entry',
+          });
+        }
+      });
+    });
+  }
   const groupIds = new Set<string>();
   manifest.entryGroups.forEach((group, groupIndex) => {
     if (groupIds.has(group.id)) {
@@ -204,6 +231,10 @@ export function normalizeCardManifest(envelope: PersistedCardManifestEnvelope): 
 /** Decodes a published manifest of any version, keeping it exactly as published. */
 export function decodePersistedCardManifest(input: unknown): PersistedCardManifestEnvelope {
   return persistedCardManifestEnvelopeSchema.parse(input);
+}
+
+export function cardEntryOwner(card: Pick<CardManifestData, 'preinstalledDlcs'>, entryId: string): string {
+  return card.preinstalledDlcs?.find(dlc => dlc.memberEntryIds.includes(entryId))?.packageId ?? DAOYUAN_CORE_ID;
 }
 
 /** The Entry Groups an entry belongs to, in manifest order. */

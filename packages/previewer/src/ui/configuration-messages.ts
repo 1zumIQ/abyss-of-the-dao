@@ -3,6 +3,15 @@ import { defineMessages } from '@daoyuan/i18n/core';
 /** Messages for the configuration workbench and its phone page: browse, search, overview map, inspector and sheets. */
 export const configurationWorkbenchMessages = defineMessages({
   en: {
+    'bundle.title': 'Preinstalled DLCs',
+    'bundle.help': 'Install or remove a DLC with its main switch. Factions and characters can be switched independently. Review the changes before applying.',
+    'bundle.install': 'Install {name}',
+    'bundle.direct': 'A static directory is enabled directly. Without host filtering, duplicate or disabled entries may reach the AI. Turn off direct activation of the Xuantian faction and character directories and the Immortal Realm character directory.',
+    'injection.rosters.suggested': 'The draw lists changed. This plan includes Workshop Injection to update them.',
+    'injection.rosters.static': 'Without Workshop Injection, the original draw lists may include removed characters or omit new ones.',
+    'injection.suggested': 'Workshop Injection keeps the faction and character directories and draw lists in sync with this plan.',
+    'injection.static': 'Without Workshop Injection, the original directories or draws may still include disabled or removed entries.',
+    'injection.decline': 'Skip Workshop Injection',
     'pool.suggested': 'The draw lists changed. This plan includes the Character Pool DLC to keep draws in sync.',
     'pool.decline': 'Continue without the DLC',
     'pool.static': 'Draws will use the original lists. Removed or disabled characters may still appear, and added characters cannot be drawn.',
@@ -335,6 +344,15 @@ export const configurationWorkbenchMessages = defineMessages({
     'tavern.line.expiredDetail': 'Reopen Workshop from SillyTavern to read the character again',
   },
   zh: {
+    'bundle.title': '预装 DLC',
+    'bundle.help': '总开关用于安装或卸载 DLC。势力和人物可独立开关，调整后请在预览中确认并应用。',
+    'bundle.install': '安装{name}',
+    'bundle.direct': '静态目录已直接启用。若酒馆无法过滤，AI 可能收到重复或已关闭的内容。请关闭玄天界的势力、人物目录条目和仙界的人物目录条目。',
+    'injection.rosters.suggested': '抽取名单已变化，方案已加入创意工坊注入 DLC 以同步名单。',
+    'injection.rosters.static': '未安装创意工坊注入 DLC，原版名单仍可能抽中已移除的角色，新增角色也不会被抽中。',
+    'injection.suggested': '方案已加入创意工坊注入 DLC，按当前配置同步势力目录、人物目录和抽取名单。',
+    'injection.static': '未安装创意工坊注入 DLC，原版目录或抽取名单可能仍包含已关闭或卸载的条目。',
+    'injection.decline': '不安装创意工坊注入 DLC',
     'pool.suggested': '抽取名单已变化，方案已加入角色池 DLC，以同步绝色榜和自动遭遇的候选人。',
     'pool.decline': '不安装角色池 DLC',
     'pool.static': '抽取仍使用原版名单。已移除或关闭的角色仍可能被抽中，新增角色无法被抽中。',

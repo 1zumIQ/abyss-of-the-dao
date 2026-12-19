@@ -1,3 +1,7 @@
+import { sameWorldbookRecord } from './kinds';
+import { workshopDirectoryController } from '@daoyuan/domain/tavern/directory-contract';
+import { compileDirectory, directoryUids } from '@daoyuan/card-data/bundles';
+import { isCardOwner, ownsCardEntry } from '@daoyuan/content/workshop-identity';
 import type { PublishedReplacement } from '@daoyuan/domain/entry-content';
 import { characterPoolSlotIssues } from '@daoyuan/domain/tavern/replacement-content';
 import type { CardBuiltinEntry } from '@daoyuan/domain/card-manifest';
@@ -8,6 +12,7 @@ import {
 } from '@daoyuan/domain/entry-content/facts';
 import {
   workshopEntryPatchTargetKey,
+  workshopTextBody,
   sameReplacementIdentity,
   type ReplacementIdentity,
   workshopEntryPatchDeclarationRef,
@@ -19,6 +24,7 @@ import {
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import {
   analyzeReplacementTargets,
+  builtinDlcNode,
   replacementLoadOrder,
   DAOYUAN_CORE_ID,
   type ReplacementTargetGroup,
@@ -48,7 +54,8 @@ export type LocalPreviewReplacementRelease = Pick<HydratedReleaseDocumentV1, 'pa
  */
 export type LocalPreviewCoreReplacementSource = Readonly<{
   version: string;
-  definitions: ReadonlyMap<string, Pick<CardBuiltinEntry, 'kind'>>;
+  definitions: ReadonlyMap<string, Pick<CardBuiltinEntry, 'kind'> & Partial<Pick<CardBuiltinEntry, 'sourceBinding'>>>;
+  observedWorldbookBody?(entryId: string): string | undefined;
   original(entryId: string): WorkshopEntryPatchJson | null;
   /** Verified originals of earlier or later card versions, by version and entry ID. */
   history: ReadonlyMap<string, ReadonlyMap<string, WorkshopEntryPatchJson>>;
@@ -80,6 +87,7 @@ export type LocalPreviewReplacementIssue =
   | Readonly<{ kind: 'character-pool-slot'; entryId: string; coreVersion: string }>;
 
 export type LocalPreviewReplacementAnalysis = Readonly<{
+  directoryEdit?: true;
   targets: readonly LocalPreviewReplacementTarget[];
   issues: readonly LocalPreviewReplacementIssue[];
 }>;
@@ -115,9 +123,11 @@ function addedContent(entry: ReleaseEntry | undefined, kind?: ReleaseEntry['type
 export function analyzeLocalPreviewReplacements(input: Readonly<{
   /** Fresh proposals already have the resolver's order. Ledger reads reconstruct it. */
   resolvedOrder?: readonly string[];
+  installedBuiltinDlcs?: readonly string[] | undefined;
   core: LocalPreviewCoreReplacementSource | null;
   releases: readonly LocalPreviewReplacementRelease[];
   installed?: LocalPreviewReplacementAnalysis | null;
+  restores?: ReadonlySet<string>;
   closure?: HydratedReleaseDocumentClosureV1 | null;
 }>): LocalPreviewReplacementAnalysis {
   const pool = input.releases.find(release => release.packageId === WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId);
@@ -128,23 +138,24 @@ export function analyzeLocalPreviewReplacements(input: Readonly<{
     const { replacements, relations } = previewReleaseEntries(document);
     return { packageId, version, document, replacements, dependencies: relations.dependencies };
   });
-  const loadOrder = input.resolvedOrder ?? replacementLoadOrder(input.core?.version ?? null, releases);
+  const { core } = input;
+  const dlcs = core ? (input.installedBuiltinDlcs ?? []).map(id => builtinDlcNode(id, core.version)) : [];
+  const loadOrder = input.resolvedOrder ?? replacementLoadOrder(core?.version ?? null, [...dlcs, ...releases]);
   if (!loadOrder) throw new TypeError('Replacement dependencies have a cycle');
   const position = new Map(loadOrder.map((id, index) => [id, index] as const));
   const owners = new Map(input.releases.map(release => [release.packageId, release]));
-  const builtins = input.core?.definitions;
   const nodes: ReplacementTargetNode[] = [
-    ...(input.core === null ? [] : [{
-      id: DAOYUAN_CORE_ID,
-      version: input.core.version,
-      loadOrder: position.get(DAOYUAN_CORE_ID) ?? 0,
-      dependencyIds: [],
-      entry: (id: string) => {
-        const kind = builtins?.get(id)?.kind;
-        return kind && { kind, operation: 'add' as const };
+    ...(core ? [DAOYUAN_CORE_ID, ...dlcs.map(dlc => dlc.packageId)].map((id): ReplacementTargetNode => ({
+      id,
+      version: core.version,
+      loadOrder: position.get(id) ?? 0,
+      dependencyIds: id === DAOYUAN_CORE_ID ? [] : [DAOYUAN_CORE_ID],
+      entry(entryId) {
+        if (!ownsCardEntry(core.version, { packageId: id, entryId })) return undefined;
+        return core.definitions.get(entryId);
       },
       replacements: [],
-    }]),
+    })) : []),
     ...releases.map((release): ReplacementTargetNode => ({
       id: release.packageId,
       version: release.version,
@@ -168,13 +179,41 @@ export function analyzeLocalPreviewReplacements(input: Readonly<{
   });
 
   const issues: LocalPreviewReplacementIssue[] = analysis.issues.map((issue) => ({ kind: 'target', ...issue }));
+  let directoryEdit = false;
+  if (input.core?.version === workshopDirectoryController.version) {
+    const directories = Object.keys(directoryUids) as (keyof typeof directoryUids)[];
+    for (const [entryId, { sourceBinding }] of input.core.definitions) {
+      if (sourceBinding?.sourceType !== 'worldbook') continue;
+      const uid = sourceBinding.sourceId;
+      const kind = directories.find(name => directoryUids[name] === uid);
+      if (!kind) continue;
+      const key = workshopEntryPatchTargetKey({ packageId: DAOYUAN_CORE_ID, entryId });
+      const before = installed.get(key);
+      const after = targets.find(item => item.target.packageId === DAOYUAN_CORE_ID && item.target.entryId === entryId);
+      const original = before || after ? input.core.original(entryId) : null;
+      const expected = after ? after.content : original;
+      if (after?.content && original && workshopTextBody(original) !== workshopTextBody(after.content)) directoryEdit = true;
+      if (!pool) continue;
+      // Reconciliation preserves local edits while the projected record is unchanged.
+      // Removing the last declaration instead compares against the published original.
+      const previous = before ? before.content : original;
+      const rewrite = expected !== null && (previous === null
+        || (before !== undefined && before.ownerVersion !== input.core.version)
+        || (after !== undefined && input.restores?.has(key))
+        || !sameWorldbookRecord(previous, expected));
+      const body = rewrite ? workshopTextBody(expected) : input.core.observedWorldbookBody?.(entryId);
+      if (body !== undefined && !compileDirectory(kind, body)) {
+        issues.push({ kind: 'character-pool-slot', entryId, coreVersion: input.core.version });
+      }
+    }
+  }
   if (pool) {
     for (const { entryId } of characterPoolSlotIssues(input.core?.version, pool.version, targets)) {
       issues.push({ kind: 'character-pool-slot', entryId, coreVersion: input.core?.version ?? pool.version });
     }
   }
 
-  return deepFreezeLocalPreviewValue({ targets, issues });
+  return deepFreezeLocalPreviewValue({ targets, issues, ...(directoryEdit && { directoryEdit: true as const }) });
 }
 
 export function mergeLocalPreviewTarget(
@@ -193,7 +232,9 @@ export function mergeLocalPreviewTarget(
   const result = createPublishedReplacementMerger(kind, original, {
     historicalOriginal(version) {
       rebasedFrom.add(version);
-      if (packageId === DAOYUAN_CORE_ID) return core?.history.get(version)?.get(entryId);
+      if (isCardOwner(packageId)) {
+        return ownsCardEntry(version, group.target) ? core?.history.get(version)?.get(entryId) : undefined;
+      }
       const release = hydratedReleaseLookup(closure ?? null).get(releaseKey(packageId, version));
       return addedContent(release?.document.entries[entryId], kind) ?? undefined;
     },
@@ -247,8 +288,8 @@ export function localPreviewReplacementOriginal(input: Readonly<{
   owners: ReadonlyMap<string, LocalPreviewReplacementRelease>;
   target: WorkshopEntryPatchTarget;
 }>): WorkshopEntryPatchJson | null {
-  if (input.target.packageId === DAOYUAN_CORE_ID) {
-    return input.core?.original(input.target.entryId) ?? null;
+  if (isCardOwner(input.target.packageId)) {
+    return input.core && ownsCardEntry(input.core.version, input.target) ? input.core.original(input.target.entryId) : null;
   }
   return addedContent(input.owners.get(input.target.packageId)?.document.entries[input.target.entryId]);
 }

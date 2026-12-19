@@ -136,7 +136,7 @@ function entryList(
   revision = 1,
   entries: WorkshopAuthoringEntryList['entries'] = initialEntries,
 ): WorkshopAuthoringEntryList {
-  return { draftId, revision, contentVersion: 5, entries };
+  return { draftId, revision, contentVersion: 4, entries };
 }
 
 function entryReadModel(
@@ -157,7 +157,7 @@ function entryReadModel(
   if (!entry || entry.type === 'script' || entry.operation !== 'add') {
     throw new TypeError(`Expected a ${type} addition fixture`);
   }
-  return { draftId, revision, contentVersion: 5, entryId, entry };
+  return { draftId, revision, contentVersion: 4, entryId, entry };
 }
 
 const characterEntryReadModel = (entryId: string, label: string, revision: number) =>
@@ -640,7 +640,7 @@ describe('EntryWorkspace replacements', () => {
     renderWorkspace({
       initialList: entryList(1, [...initialEntries, { entryId: replacementId, type: 'character', operation: 'replace', target }]),
       initialEntry: {
-        draftId, revision: 1, contentVersion: 5, entryId: replacementId,
+        draftId, revision: 1, contentVersion: 4, entryId: replacementId,
         entry: { type: 'character', operation: 'replace', target, patch: [] },
       } as WorkshopAuthoringEntryReadModel,
     });
@@ -1600,7 +1600,7 @@ describe('EntryWorkspace Tavern Helper scripts', () => {
     return {
       draftId,
       revision,
-      contentVersion: 5,
+      contentVersion: 4,
       entryId: scriptId,
       entry: {
         type: 'script',

@@ -121,11 +121,20 @@ describe('validation ruleset runner', () => {
     expect(tampered).toMatchObject({ status: 'failed', failure: { code: 'runner_input_invalid', retryable: false } });
   });
 
-  it('counts every effective body of a shared resource and stops on overflow', async () => {
+  it.each(['add', 'replace'] as const)('counts each %s using a shared resource and stops on overflow', async operation => {
     const native = createValidScriptValidationDraft();
     const script = native.entries[validationTestIds.scriptEntryId];
     if (script?.type !== 'script' || script.operation === 'replace') throw new Error('Expected script fixture');
-    script.content.content = `/*${'x'.repeat(WORKSHOP_ENTRY_SOURCE_MAX_BYTES - 2_000)}*/`;
+    const code = `/*${'x'.repeat(WORKSHOP_ENTRY_SOURCE_MAX_BYTES - 2_000)}*/`;
+    if (operation === 'replace') {
+      native.entries[validationTestIds.scriptEntryId] = {
+        type: 'script', operation, target: { packageId: 'daoyuan.core', entryId: 'daoyuan.script.counter' },
+        patch: [{ op: 'replace', path: '/content', value: code }],
+      };
+      native.ordering.scriptOrder = [];
+    } else {
+      script.content.content = code;
+    }
     const input = runInput(
       activeWorkshopValidationRuleset,
       createValidValidationSnapshot({ draft: native }),
@@ -140,7 +149,7 @@ describe('validation ruleset runner', () => {
         data: {
           ...draft,
           entries: Object.fromEntries(entryIds.map((entryId) => [entryId, reference])),
-          ordering: { ...draft.ordering, worldbookOrder: [], regexOrder: [], scriptOrder: entryIds },
+          ordering: { ...draft.ordering, worldbookOrder: [], regexOrder: [], scriptOrder: operation === 'add' ? entryIds : [] },
         },
       },
     };
@@ -173,7 +182,7 @@ describe('validation ruleset runner', () => {
     const input = runInput(activeWorkshopValidationRuleset, createValidValidationSnapshot({ draft: native }));
     const storedEntries = input.snapshot.draft.data.entries;
     for (const entry of Object.values(storedEntries)) {
-      if (!('source' in entry)) throw new Error('Expected resource reference');
+      if (entry.operation !== 'add' || !('source' in entry)) throw new Error('Expected resource reference');
       entry.name = 'Renamed';
     }
     const { snapshotHash } = encodeValidationSnapshot(input.snapshot);

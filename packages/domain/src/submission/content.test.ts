@@ -1,4 +1,5 @@
 import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-content';
+import { materializeSubmissionContent } from './materialize';
 import { describe, expect, it } from 'vitest';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
@@ -224,15 +225,23 @@ describe('submission content replacements', () => {
     });
   });
 
-  it('stores a script replacement inline rather than as a resource reference', () => {
-    const { snapshot } = createStoredValidationSnapshot(snapshotWith({
-      entries: { [replacementId]: { ...replacement([describeSnow]), type: 'script', target: { packageId: 'daoyuan.core', entryId: 'daoyuan.script.wiki' } } },
-    }));
+  it('keeps script edits private until materializing the ordered declaration for publication', async () => {
+    const patch = [
+      { op: 'test', path: '/enabled', value: true },
+      { op: 'replace', path: '/content', value: 'render();' },
+    ];
+    const target = { packageId: 'daoyuan.core', entryId: 'daoyuan.script.wiki' };
+    const entry = { type: 'script', operation: 'replace', target, patch };
+    const { snapshot, store } = createStoredValidationSnapshot(snapshotWith({ entries: { [replacementId]: entry } }));
     const projected = projectStoredValidationSnapshotToSubmissionContent(snapshot);
-
     if (!projected.success) throw new TypeError('Expected stored content');
-    expect(projected.data.entries[replacementId]).toMatchObject({ type: 'script', operation: 'replace', patch: [describeSnow] });
-    expect(submissionContentCodec.decode(submissionContentCodec.encode(projected.data)).data).toEqual(projected.data);
+    const frozen = submissionContentCodec.decode(submissionContentCodec.encode(projected.data)).data;
+    expect(frozen.entries[replacementId]).toEqual({
+      type: 'script', operation: 'replace', target, source: expect.objectContaining({ kind: 'draft_private' }),
+    });
+    expect(store.reads()).toBe(0);
+    const content = await materializeSubmissionContent(frozen, store.resolver);
+    expect(content.entries[replacementId]).toEqual(entry);
   });
 });
 

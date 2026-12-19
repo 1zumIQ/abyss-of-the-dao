@@ -275,6 +275,7 @@
         "src/drafts/*",
         "!**/*.test.*",
         "$TURBO_ROOT$/packages/assets/testing/entry-content-objects.ts",
+        "$TURBO_ROOT$/packages/assets/testing/memory-blob-platform.ts",
         "$TURBO_ROOT$/packages/config/testing/fail-on-unexpected-console.ts",
         "$TURBO_ROOT$/packages/config/testing/server-only.ts",
         "$TURBO_ROOT$/packages/config/testing/setup/dom.ts",

@@ -809,7 +809,7 @@ describe('Workshop authoring private read models', () => {
       defaultStyle: await readModel.readEditorPageBundle(transaction, owner, ids.activeDraft, { section: 'assets' }),
       missingStyle: await readModel.readEditorPageBundle(transaction, owner, ids.activeDraft, { section: 'assets', path: 'assets/missing.css' }),
     }));
-    expect(result.defaultEntry?.selectedEntry?.entryId).toBe(entryId);
+    expect(result.defaultEntry?.selectedEntry).toMatchObject({ entryId });
     expect(result.defaultStyle?.selectedStyle?.path).toBe('assets/theme.css');
     expect(result.missingEntry?.selectedEntry).toBeNull();
     expect(result.missingStyle?.selectedStyle).toBeNull();

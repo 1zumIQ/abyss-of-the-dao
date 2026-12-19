@@ -19,6 +19,7 @@ export type ConfigurationPhoneChecksTab = 'checks' | 'adjustments';
 const GRIP_DRAG = 24;
 
 interface ConfigurationPhoneProps {
+  poolNotice?: ReactNode;
   hasCard: boolean;
   surface: 'file' | 'tavern';
   itemCount: number;
@@ -94,6 +95,7 @@ function SheetHead({
  * float over each sheet's clear foot, so a sheet's content ends above them.
  */
 export function ConfigurationPhone({
+  poolNotice,
   hasCard,
   surface,
   itemCount,
@@ -226,6 +228,7 @@ export function ConfigurationPhone({
 
   return (
     <div className={styles.phone} data-searching={searching || undefined} data-sheet={open ? sheet : undefined}>
+      {!searching && poolNotice}
       {hasCard && !searching ? (
         <div className={styles.phone__find}>
           <button className={styles.phone__search} onClick={onOpenSearch} type="button">

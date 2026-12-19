@@ -1,4 +1,5 @@
 import 'server-only';
+import { isCardOwner } from '@daoyuan/content/workshop-identity';
 
 import { effectiveReplacementSchema } from '@daoyuan/rules/entry/effective';
 
@@ -10,7 +11,6 @@ import {
 
 import {
   mergeEvaluatedEntryPatches,
-  DAOYUAN_CORE_ID,
   workshopEntryPatchTargetKey,
   type TextEdit,
   type WorkshopEntryPatchFailure,
@@ -19,7 +19,8 @@ import {
 } from '@daoyuan/domain/entry-patch';
 import { replacementOwnerNeedsPin, replacementOwnerVersion, semverRangeSchema } from '@daoyuan/domain/mod-content/manifest';
 import {
-  trustedCardCoreEntries,
+  trustedCardOwnerEntries,
+  trustedCardOwnerIds,
   trustedCatalogSnapshotCodec,
   type TrustedCatalogSnapshotDataV2,
 } from '@daoyuan/domain/resolution/contracts';
@@ -115,11 +116,13 @@ export function snapshotTrustedCatalog(snapshot: OriginalSnapshot): TrustedCatal
 
 /** Review and validation use the highest available match in the same frozen catalog. */
 function ownerBaseline(catalog: TrustedCatalogSnapshotDataV2, ownerId: string, range: string) {
-  if (ownerId === DAOYUAN_CORE_ID) {
-    const version = replacementOwnerVersion(catalog.cardManifests.map(card => card.coreVersion), range);
+  if (isCardOwner(ownerId)) {
+    const version = replacementOwnerVersion(catalog.cardManifests
+      .filter(card => trustedCardOwnerIds(card).includes(ownerId))
+      .map(card => card.coreVersion), range);
     const card = catalog.cardManifests.find(candidate => candidate.coreVersion === version);
     if (!card) return undefined;
-    return { version: card.coreVersion, entries: workshopEntriesById(trustedCardCoreEntries(card)) };
+    return { version: card.coreVersion, entries: workshopEntriesById(trustedCardOwnerEntries(card, ownerId)) };
   }
   const owner = catalog.packages.find(candidate => candidate.id === ownerId);
   if (owner?.availability !== 'available') return undefined;
@@ -216,14 +219,15 @@ function targetIssueMessage(issue: TargetIssue, at: string, ownerEntry: Replacem
   }
 }
 
-type PreparedReplacement = WorkshopReplacementAnalysis
-  | (WorkshopReplacementOriginalRequest & { entryId: string; entry: ReplacementEntry });
+type StoredReplacement = Extract<StoredValidationSnapshotData['draft']['data']['entries'][string], { operation: 'replace' }>;
+type PreparedReplacement<Entry = ReplacementEntry> = WorkshopReplacementAnalysis
+  | (WorkshopReplacementOriginalRequest & { entryId: string; entry: Entry });
 
-function prepareReplacement(
+function prepareReplacement<Entry extends ReplacementEntry | StoredReplacement>(
   selection: OwnerSelection,
   entryId: string,
-  entry: ReplacementEntry,
-): PreparedReplacement {
+  entry: Entry,
+): PreparedReplacement<Entry> {
   const { target } = entry;
   const kind: WorkshopEntryKind = entry.type;
   const base = { entryId, kind, target };
@@ -255,7 +259,9 @@ function prepareReplacement(
       break;
   }
   const { range, owner } = selection;
-  if (replacementOwnerNeedsPin(entry, range)) {
+  // Frozen submission lookups need only the target. Validation checks the owner
+  // pin against the materialized patch before the submission is created.
+  if (!('source' in entry) && replacementOwnerNeedsPin(entry, range)) {
     return { ...base, evaluation: null, findings: [ruleFinding(
       'replacement_script_target_invalid',
       'Pin a script replacement to the exact owner version under review.',
@@ -326,8 +332,11 @@ function requestKey({ target, ownerVersion }: WorkshopReplacementOriginalRequest
 }
 
 /** Resolve every declaration once and share its frozen baseline with the rules. */
-export function prepareSubmissionReplacements(input: OriginalSnapshot) {
-  const entries = workshopReplacementEntries<OriginalSnapshot['draft']['data']['entries'][string]>(input.draft.data.entries);
+function prepareEntries<Entry extends SnapshotEntry | StoredValidationSnapshotData['draft']['data']['entries'][string]>(
+  input: OriginalSnapshot,
+  values: Readonly<Record<string, Entry>>,
+) {
+  const entries = workshopReplacementEntries(values);
   const catalog = entries.length ? snapshotTrustedCatalog(input) : null;
   const owners = new Map<string, OwnerSelection>();
   const declarations = catalog ? entries.map(([id, entry]) => {
@@ -348,8 +357,12 @@ export function prepareSubmissionReplacements(input: OriginalSnapshot) {
   };
 }
 
+export function prepareSubmissionReplacements(input: ValidationSnapshotDataV3) {
+  return prepareEntries(input, input.draft.data.entries);
+}
+
 export function workshopReplacementOriginalRequests(input: OriginalSnapshot) {
-  return prepareSubmissionReplacements(input).requests;
+  return prepareEntries<OriginalSnapshot['draft']['data']['entries'][string]>(input, input.draft.data.entries).requests;
 }
 
 /**

@@ -1,7 +1,6 @@
-import { workshopReplacementDocument } from '@daoyuan/domain/entry-patch';
 import 'server-only';
 
-import { reviewEntryContent } from '@daoyuan/domain/content-diff/computation';
+import { reviewEntryContent, reviewReplacementContent } from '@daoyuan/domain/content-diff/computation';
 import {
   WORKSHOP_PACKAGE_TYPES,
   workshopPublisherIdOf,
@@ -560,7 +559,7 @@ export function projectReviewContentSectionTransport(
         ...(isWorkshopReplacementEntry(entry)
           ? {
               operation: 'replace',
-              ...projectReviewSourcePreview(JSON.stringify(workshopReplacementDocument(entry))),
+              ...projectReviewSourcePreview(JSON.stringify(reviewReplacementContent(entry))),
             }
           : {
               operation: 'add',

@@ -30,7 +30,7 @@ use the normal next-version or rejected-revision Draft flow before making change
 | `workshop draft entry convert` | Convert one existing Worldbook or Character entry to `--target-type worldbook\|character` at `--expected-revision`, retaining its entry ID and label and applying Editor's derived fields. |
 | `workshop draft validate` | Start or reuse validation of the current draft revision and wait for its gate result. |
 | `workshop draft submit` | Submit `--expected-revision` and return `submissionId` and `reviewUrl`. |
-| `workshop dlc character-pool` | Plan aligning an official character-pool DLC draft with the release generated for `--core-version`; with `--apply`, write its core dependency and eight replacements at `--expected-revision`. Never submits. |
+| `workshop dlc character-pool` | Plan the official injection release for `--core-version`. With `--apply`, write its core dependency and replacements at `--expected-revision`. Never submits. |
 | `workshop submission list` | Read the review queue; `--all` follows all pages, and `--cursor` resumes a page sequence. `unavailable` lists, by ID, waiting submissions whose stored records failed verification. |
 | `workshop submission status` | Read the submission and validation summary, save detail and the first findings page to an artifact, and return its `mutationToken`. `--diff` and `--script-review` include the review diff and advisory analysis. |
 | `workshop submission approve` | Approve an explicitly reviewed submission using its `--mutation-token`; return its release publication ID and verify the decision by readback. |
@@ -147,11 +147,21 @@ interruption, read the draft and diff before retrying; do not adopt a new
 revision just to repeat the reset. A normal version/dependency update and
 publication can subsequently complete the same work item.
 
+## Preinstalled content DLCs
+
+The card ships its [built-in DLC definitions](../compose/spec/workshop-preinstalled-dlcs-and-text-patches.md#570-ownership).
+Their package IDs are reserved. Reference them in dependencies and use
+Manifest entry IDs for replacement targets. Only Workshop Injection needs
+a separate release for this feature.
+
 ## Official character-pool DLC
 
 `dlc:daoyuan.workshop_character_pool` has one
 [release per supported core version](../compose/spec/workshop-single-core-and-entry-replacement.md#official-character-pool-dlc).
-Card Data generates its contents; nobody edits them by hand.
+Card Data generates its contents. The 5.7.0 release uses the display name
+Workshop Injection (创意工坊注入) and the same package ID. It combines
+pool Regex replacements with an EC 4 `textPatch` per directory controller.
+Earlier releases carry only the pool Regex replacements.
 
 To publish the release for a core version, create or reuse that version's DLC
 draft as an administrator: `workshop package create --type dlc` for the first
@@ -161,14 +171,14 @@ Then plan the release content:
 
 ```sh
 pnpm -s daoyuan workshop dlc character-pool --target preview --draft <draftId> \
-  --expected-revision <revision> --core-version 5.6.0
-# Inspect each slot's action, then repeat with --apply.
+  --expected-revision <revision> --core-version 5.7.0
+# Inspect each target's action, then repeat with --apply.
 ```
 
 The plan refuses a draft of another package, a draft whose version differs
-from `--core-version`, any addition, any replacement of an entry other than the
-eight slots, two replacements of one slot, and a slot the core version does not
-offer. It reports the relations change and, per slot, `create`, `update` or
+from `--core-version`, any addition, any replacement outside that version’s
+generated target list, duplicate targets and missing core targets. It
+reports the relations change and, per target, `create`, `update` or
 `unchanged`, and archives the generated release with the plan. Apply replaces
 the relations with exactly the core dependency, creates missing replacements,
 updates changed patches and leaves identical ones, each at the revision the

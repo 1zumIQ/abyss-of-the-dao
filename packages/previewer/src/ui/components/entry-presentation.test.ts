@@ -85,6 +85,7 @@ describe('built-in entry content presentation', () => {
         canRestoreOriginal: false,
       },
       replacement: {
+        target: { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.pool_1' },
         status: 'merged',
         change: 'preserved',
         providerCount: 2,

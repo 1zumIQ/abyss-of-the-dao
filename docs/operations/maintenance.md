@@ -43,8 +43,11 @@ exact card source or hand-edit generated Manifests, loaders or pools.
 
 ## Card manifests and Entry Groups
 
-Every exact card is one core, `daoyuan.core`, that owns all of its built-in
-entries. Its CardManifest lists those entries with their stable IDs, source
+Each card supplies one required `daoyuan.core` and optional
+[built-in DLCs](../compose/spec/workshop-preinstalled-dlcs-and-text-patches.md#570-ownership).
+Edit membership in the [DLC resources](../../packages/content/src/workshop-identity/preinstalled-dlcs)
+and register new files in the [loader](../../packages/content/src/workshop-identity/bundles.ts).
+Core owns the remaining entries. The CardManifest lists stable IDs, source
 bindings and default switches, and the Entry Groups players browse and switch
 them by. The cards listed in `CARD_MANIFEST_V1_CORE_VERSIONS`
 (`packages/card-data/src/manifests/build/reviewed-source-plan.ts`) shipped v1

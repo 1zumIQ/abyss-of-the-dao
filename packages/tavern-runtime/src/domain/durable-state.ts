@@ -150,7 +150,7 @@ function lowerLedgerV4(data: WorkshopTavernInstallationLedgerV5): unknown {
 /**
  * Write the lowest exact Ledger version that retains scripts, character
  * switches and replacements: v2 without either, v3 with managed scripts, v4
- * with character injection switches, v5 with in-place replacements.
+ * with character injection switches, v5 with in-place replacements or explicit bundle membership.
  */
 export const workshopTavernInstallationLedgerCodec =
   createVersionedEnvelopeCodec({
@@ -385,5 +385,6 @@ export function toWorkshopTavernInstallationSummary(
         : entry),
     })),
     replacements: ledger.replacements,
+    ...(ledger.installedBuiltinDlcs && { installedBuiltinDlcs: ledger.installedBuiltinDlcs }),
   });
 }

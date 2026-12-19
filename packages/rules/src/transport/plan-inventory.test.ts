@@ -1,3 +1,4 @@
+import { builtinDlcs } from '@daoyuan/content/workshop-identity';
 import { runRuleset } from '@daoyuan/rule-engine/engine';
 import type { WorkshopReleaseDocument } from '@daoyuan/domain/dymod/contracts';
 import { describe, expect, it } from 'vitest';
@@ -144,4 +145,46 @@ it('verifies append order from signed dependencies and binary patch IDs, indepen
   expect(check(first, second, third).memberships.size).toBe(0);
   expect(() => check(second, first, third)).toThrow();
   expect(() => check(first, third, second)).toThrow();
+});
+
+it('checks retained dependencies and conflicts on card DLCs without transfers or replacements', () => {
+  const { packageId, version } = builtinDlcs[0]!;
+  function check(installedBuiltinDlcs: string[], dependencies: Record<string, string>, conflicts = {}) {
+    return selectRegistryMemberships({
+      schemaVersion: 7, cardManifests: [], openingDirectory: {},
+      packages: [{
+        packageId: release.packageId,
+        availability: 'withdrawn',
+        releases: [{ version: release.version, dependencies, conflicts }],
+      }],
+    }, new Set(), {
+      coreVersion: version, installedBuiltinDlcs, packages: [target({ declarations: [] })], replacements: [],
+    });
+  }
+  expect(check([packageId], { [packageId]: version }).memberships.size).toBe(0);
+  expect(() => check([], { [packageId]: version })).toThrow();
+  expect(() => check([packageId], { [packageId]: '1.0.0' })).toThrow();
+  expect(() => check([packageId], {}, { [packageId]: '*' })).toThrow();
+  expect(check([], {}, { [packageId]: '*' }).memberships.size).toBe(0);
+});
+
+it('orders retained providers through the selected card DLC node', () => {
+  const builtin = builtinDlcs[0]!;
+  const providers = ['dlc:daoyuan.a_first', 'dlc:daoyuan.b_second'].map(packageId => ({ ...release, packageId }));
+  const declarations = providers.map(({ packageId, version }) => ({ packageId, version, entryId: lowPatch }));
+  const check = (order: typeof declarations) => selectRegistryMemberships({
+    schemaVersion: 7, cardManifests: [], openingDirectory: {},
+    packages: providers.map(({ packageId, version }, index) => ({
+      packageId,
+      availability: 'withdrawn',
+      releases: [{ version, dependencies: { [index ? 'daoyuan.core' : builtin.packageId]: '*' } }],
+    })),
+  }, new Set(), {
+    coreVersion: builtin.version, installedBuiltinDlcs: [builtin.packageId],
+    packages: providers.map(provider => target({ release: provider })),
+    replacements: [{ target: snowTarget, kind: 'worldbook',
+      declarations: order, contentSha256: 'a'.repeat(64), write: 'reconcile' }],
+  });
+  expect(() => check(declarations)).toThrow();
+  expect(check([...declarations].reverse()).memberships.size).toBe(0);
 });

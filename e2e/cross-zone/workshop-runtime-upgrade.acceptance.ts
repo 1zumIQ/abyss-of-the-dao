@@ -404,7 +404,7 @@ test('restarting a protected script preserves the ready parent controller and pu
     runtime: Object.keys(runtime),
     api: Object.keys(api),
   }))).toEqual({
-    runtime: ['registerBridge', 'open', 'close', 'uninstall', 'api', 'lifecycle', 'characters'],
+    runtime: ['registerBridge', 'open', 'close', 'uninstall', 'api', 'lifecycle', 'characters', 'directories'],
     api: ['open', 'getEntry', 'getImages'],
   });
   await expect(page.getByText('Runner-owned temporary content', { exact: true }))

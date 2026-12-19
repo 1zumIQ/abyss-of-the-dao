@@ -378,6 +378,12 @@ export type NormalizedPrivateImageMetadataV1 = z.infer<
   typeof normalizedPrivateImageMetadataSchemaV1
 >;
 export type WorkshopImageErrorCode = z.infer<typeof workshopImageErrorCodeSchema>;
+
+/** Shared by native uploads and server-prepared patch saves. */
+export const privateResourceErrors = {
+  PRIVATE_BLOB_QUOTA_EXCEEDED: { status: 413, message: 'The Workshop private resource quota would be exceeded' },
+  PRIVATE_RESOURCE_BUSY: { status: 409, message: 'An equal resource is still being stored or deleted; retry shortly' },
+} as const satisfies Partial<Record<WorkshopImageErrorCode, { status: number; message: string }>>;
 export type WorkshopImageFailurePhase = z.infer<
   typeof workshopImageFailurePhaseSchema
 >;

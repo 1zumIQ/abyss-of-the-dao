@@ -1,6 +1,6 @@
 import 'server-only';
 import { safeCanonicalJsonEquals } from '@daoyuan/schema/canonical-json';
-import { DAOYUAN_CORE_ID } from '@daoyuan/domain/card-manifest';
+import { isCardOwner } from '@daoyuan/content/workshop-identity';
 
 import {
   insertFrozenEntryContentReferences,
@@ -878,7 +878,7 @@ const materializeVerifiedRelease = Effect.fn('publication.materialize-verified-r
   }
   // An existing release may predate the single-core cutover. Only new
   // releases have to satisfy the current relation vocabulary.
-  if (release.relations.some(relation => relation.targetKind === 'component' && relation.targetId !== DAOYUAN_CORE_ID)) {
+  if (release.relations.some(relation => relation.targetKind === 'component' && !isCardOwner(relation.targetId))) {
     return failure('data_integrity');
   }
   const sourcePackage = packages.find(({ packageRecordId }) => (

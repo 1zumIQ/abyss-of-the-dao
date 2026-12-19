@@ -1,7 +1,7 @@
 import { planCharacterPool } from '@daoyuan/previewer/domain/character-pool';
 import { RegistryClientProfileLimitExceededError } from '@daoyuan/domain/registry/snapshot';
 import { createLocalPreviewCoreReplacementSource } from '@daoyuan/previewer/domain/core-originals';
-import { DAOYUAN_CORE_ID } from '@daoyuan/domain/entry-patch';
+import { isCardOwner } from '@daoyuan/content/workshop-identity';
 import type { CardBuiltinEntry, SourceContentHash } from '@daoyuan/domain/card-manifest';
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import { decodeWorkshopTavernSnapshotBytes, type WorkshopTavernSnapshot } from '@daoyuan/domain/tavern';
@@ -925,7 +925,7 @@ export class WorkshopPreviewWorkerRuntime {
       return { kind: 'state' };
     }
     if (diagnosticContext) diagnosticContext.stage = 'automatic-check';
-    const candidate = evaluateProposal(proposal, closure, core, this.#replacements.installed);
+    const candidate = evaluateProposal(proposal, closure, core, this.#replacements.installed, this.#replacements.restores);
     if (!proposal.fallback) return this.#planPool(request, sessionEpoch, proposal, candidate);
     return this.#commitProposalAction(proposal, candidate.analysis && !blockingReplacementTarget(candidate.analysis)
       ? candidate : proposal.fallback);
@@ -1015,11 +1015,11 @@ export class WorkshopPreviewWorkerRuntime {
       .filter(entry => entry.kind === 'script' && entry.status === 'modified')
       .map(entry => entry.entryId));
     for (const { target } of snapshot.tavern?.installation?.replacements ?? []) {
-      if (target.packageId === DAOYUAN_CORE_ID) targets.add(target.entryId);
+      if (isCardOwner(target.packageId)) targets.add(target.entryId);
     }
     for (const { document } of closure?.releases ?? []) {
       for (const { target } of previewReleaseEntries(document).replacements) {
-        if (target.packageId === DAOYUAN_CORE_ID) targets.add(target.entryId);
+        if (isCardOwner(target.packageId)) targets.add(target.entryId);
       }
     }
     for (const id of current?.verified.keys() ?? []) targets.delete(id);

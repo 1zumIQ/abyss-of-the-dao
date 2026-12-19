@@ -29,7 +29,7 @@ import {
   pinnedRegistryLookupV1,
   type VerifiedPinnedRegistryIndexV1,
 } from '@daoyuan/previewer/domain/pinned-registry';
-import type { LocalPreviewReplacementPreview } from '@daoyuan/previewer/domain/replacements';
+import { localPreviewReplacementTargetKey, type LocalPreviewReplacementPreview } from '@daoyuan/previewer/domain/replacements';
 import { analyzeLocalPreviewHistoricalRelationsV1 } from '@daoyuan/previewer/domain';
 import { localPreviewPackageContentKeyV1 } from '@daoyuan/previewer/domain/package-release-content';
 
@@ -844,6 +844,8 @@ export function createLocalPreviewGraphViewModelV1(
     packagesToInstall: installingPackages,
     packagesToUninstall: uninstallingPackages,
   };
+  const bundledTargets = new Set(Object.values(input.state.actual?.core?.bundleOwners ?? {})
+    .map(localPreviewReplacementTargetKey));
   const labelByOwnerId = new Map(nodes.map(({ ownerId, label }) => [ownerId, label] as const));
   return freezeLocalPreviewViewModel({
     nodes,
@@ -852,6 +854,7 @@ export function createLocalPreviewGraphViewModelV1(
     replacements: createLocalPreviewReplacementTargetsViewModel({
       replacements: input.replacements ?? null,
       readOnly: input.readOnly,
+      bundledTargets,
       hasProposedEntry: ({ packageId, entryId }) => {
         const owner = input.state.core?.id === packageId ? input.state.core : index.proposedPackages.get(packageId);
         return !!owner && workshopEntriesById(owner.entries).has(entryId);

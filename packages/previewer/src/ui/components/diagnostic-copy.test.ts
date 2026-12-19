@@ -194,7 +194,6 @@ describe('diagnostic finding copy from projected relations', () => {
         diagnosticCodes: ['DEPENDENCY_UNSATISFIABLE'],
         incompleteReason: null,
         reasons: [{
-          schemaVersion: 1,
           kind: 'dependency',
           sourceNodeId: mods[0]!.id,
           sourceVersions: ['1.0.0'],
@@ -265,7 +264,6 @@ describe('diagnostic finding copy from projected relations', () => {
         diagnosticCodes: ['DEPENDENCY_UNSATISFIABLE' as const],
         incompleteReason: null,
         reasons: [{
-          schemaVersion: 1 as const,
           kind: 'no-versions' as const,
           nodeId: UNKNOWN_PACKAGE_ID,
           allowedVersions: [],

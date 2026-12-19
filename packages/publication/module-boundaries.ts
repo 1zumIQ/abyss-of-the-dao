@@ -62,7 +62,6 @@ export default {
       'database.workshop.contract',
       'database.workshop.schema',
       'domain.assets',
-      'domain.card-manifest',
       'domain.dymod',
       'domain.dymod.compiler',
       'domain.dymod.signing',

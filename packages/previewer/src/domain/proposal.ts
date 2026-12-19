@@ -1,3 +1,4 @@
+import { workshopTavernMigrationSwitchesSchema } from '@daoyuan/domain/tavern';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 import { workshopEntryPatchTargetKey } from '@daoyuan/domain/entry-patch';
 import { workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
@@ -27,6 +28,7 @@ import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 
 import {
   deepFreezeLocalPreviewValue,
+  installedCardBundles,
   type LocalPreviewActualCoreV1,
   type LocalPreviewActualEntryV1,
   type LocalPreviewActualPackageV1,
@@ -87,9 +89,9 @@ export type LocalPreviewProposedEntryV1 = Pick<LocalPreviewActualEntryV1,
 
 /**
  * The card's single core in a proposal. It is always present for an exact
- * card, never added or removed, and only its native entry switches change.
+ * card. Its native switches and selected built-in DLCs can change.
  */
-export type LocalPreviewProposedCoreV1 = Pick<LocalPreviewActualCoreV1, 'kind' | 'id' | 'version'> & Readonly<{
+export type LocalPreviewProposedCoreV1 = Pick<LocalPreviewActualCoreV1, 'kind' | 'id' | 'version' | 'installedBuiltinDlcs'> & Readonly<{
   entries: readonly LocalPreviewProposedEntryV1[];
 }>;
 
@@ -213,6 +215,7 @@ export const localPreviewResolutionResultSchemaV1 = z.discriminatedUnion('status
   z.strictObject({
     status: z.literal('resolved'),
     packages: z.array(localPreviewResolvedPackageSelectionSchemaV1),
+    loadOrder: z.array(z.string()).optional(),
     diagnosticCodes: stableDiagnosticCodesSchema,
   }),
   z.strictObject({
@@ -235,12 +238,7 @@ export type LocalPreviewResolutionResultV1 = z.infer<
   typeof localPreviewResolutionResultSchemaV1
 >;
 
-// Version 2 resolves the card as one core: the request names its exact
-// version and nothing else of the card. Same-build boundary, no Envelope.
-const LocalPreviewResolutionRequestSchemaVersion = 2 as const;
-
 export const localPreviewResolutionRequestSchemaV1 = z.strictObject({
-  schemaVersion: z.literal(LocalPreviewResolutionRequestSchemaVersion),
   actionId: actionIdSchema,
   sessionRevision: z.number().int().nonnegative().safe(),
   operation: z.enum(['reconcile', 'repair']),
@@ -412,6 +410,10 @@ export const localPreviewDirectSwitchActionSchemaV1 = z.discriminatedUnion(
       groupId: cardEntryGroupSchemaV1.shape.id,
       action: z.enum(['enable-all', 'disable-all', 'restore-defaults']),
     }),
+    z.object({
+      kind: z.literal('migrate-switches'),
+      switches: workshopTavernMigrationSwitchesSchema,
+    }),
   ],
 );
 
@@ -531,6 +533,7 @@ function proposedCoreFromActual(
     kind: 'core',
     id: DAOYUAN_CORE_ID,
     version: core.version,
+    ...(core.bundleOwners && { installedBuiltinDlcs: [...installedCardBundles(core)].sort(compareUtf16CodeUnits) }),
     entries: Object.freeze(core.entries.map((entry) => (
       proposedEntryFromActual(entry, execution, 'core')
     ))),
@@ -598,15 +601,40 @@ export function commitLocalPreviewProposal(
   });
 }
 
+/** Project logical membership onto the original primary-book switches. */
+function projectBundleSwitches(
+  actual: LocalPreviewActualStateV1 | null,
+  core: LocalPreviewProposedCoreV1 | null,
+): LocalPreviewProposedCoreV1 | null {
+  const owners = actual?.core?.bundleOwners;
+  if (!owners || !actual?.core || !core) return core;
+  const selected = new Set(core.installedBuiltinDlcs);
+  const originals = workshopEntriesById(actual.core.entries);
+  return {
+    ...core,
+    entries: core.entries.map(entry => {
+      const owner = owners[entry.entryId];
+      if (!owner) return entry;
+      if (!selected.has(owner.packageId)) {
+        return { ...withProposedEntryEnabled(entry, false, actual), editable: false };
+      }
+      if (entry.editable) return entry;
+      const original = originals.get(entry.entryId);
+      if (!original || !proposedEntryFromActual(original, actual, 'core').editable) return entry;
+      return { ...withProposedEntryEnabled(entry, entry.defaultEnabled, actual), editable: true };
+    }),
+  };
+}
+
 export function createLocalPreviewProposalStateV1(
   actual: LocalPreviewActualStateV1 | null = null,
 ): LocalPreviewProposalStateV1 {
+  const core = actual?.core ? proposedCoreFromActual(actual.core, actual) : null;
+  const packages = actual?.packages.map(pkg => proposedPackageFromActual(pkg, actual)) ?? [];
   return createState({
     actual,
-    core: actual?.core ? proposedCoreFromActual(actual.core, actual) : null,
-    packages: actual?.packages.map((pkg) => (
-      proposedPackageFromActual(pkg, actual)
-    )) ?? [],
+    core: projectBundleSwitches(actual, core),
+    packages,
     hardPins: [],
     hardExclusions: [],
     resolution: uncheckedResolution(),
@@ -732,15 +760,14 @@ export function selectLocalPreviewActualStateV1(
     return rebaseLocalPreviewExactReleaseV1(actualPackage, target, actual);
   });
 
+  const packages = [
+    ...merged,
+    ...[...priorPackages.values()].map(pkg => withProposedPackageExecution(pkg, actual)),
+  ];
   return createState({
     actual,
-    core: base.core,
-    packages: [
-      ...merged,
-      ...[...priorPackages.values()].map((pkg) => (
-        withProposedPackageExecution(pkg, actual)
-      )),
-    ],
+    core: projectBundleSwitches(actual, base.core),
+    packages,
     hardPins: state.hardPins,
     hardExclusions: state.hardExclusions,
     resolution: uncheckedResolution(),
@@ -843,7 +870,7 @@ export function localPreviewEntryGroupMembersV1(
   }));
 }
 
-type PackageSelectionDraft = Pick<LocalPreviewProposalSnapshotV1, 'packages' | 'hardPins' | 'hardExclusions'>;
+type PackageSelectionDraft = Pick<LocalPreviewProposalSnapshotV1, 'core' | 'packages' | 'hardPins' | 'hardExclusions'>;
 
 function packageBatchMemberId(action: LocalPreviewPackageBatchMemberV1): string {
   return action.kind === 'pin-package' ? action.selection.packageId : action.packageId;
@@ -858,11 +885,23 @@ export function applyLocalPreviewPackageActionsV1(
   let packages = new Map(state.packages.map((pkg) => [pkg.id, pkg]));
   const pins = new Map(state.hardPins.map((pin) => [pin.packageId, pin]));
   const exclusions = new Set(state.hardExclusions);
+  const builtins = new Set(Object.values(state.actual?.core?.bundleOwners ?? {}).map(owner => owner.packageId));
+  const selectedBuiltins = new Set(state.core?.installedBuiltinDlcs);
   // Pinning sorts the selection. Later additions retain their insertion order.
   let lastPin: LocalPreviewPackageBatchMemberV1 | undefined;
   for (const action of actions) if (action.kind === 'pin-package') lastPin = action;
   for (const action of actions) {
     const id = packageBatchMemberId(action);
+    if (builtins.has(id)) {
+      if (action.kind === 'add-package') {
+        selectedBuiltins.add(id);
+        exclusions.delete(id);
+      } else if (action.kind === 'remove-package') {
+        selectedBuiltins.delete(id);
+        exclusions.add(id);
+      } else fail('ACTION_INVALID');
+      continue;
+    }
     const current = packages.get(id);
     switch (action.kind) {
       case 'add-package': {
@@ -918,6 +957,9 @@ export function applyLocalPreviewPackageActionsV1(
     }
   }
   return {
+    core: state.core && builtins.size
+      ? { ...state.core, installedBuiltinDlcs: [...selectedBuiltins].sort(compareUtf16CodeUnits) }
+      : state.core,
     packages: [...packages.values()],
     hardPins: [...pins.values()].sort((a, b) => compareUtf16CodeUnits(a.packageId, b.packageId)),
     hardExclusions: [...exclusions].sort(compareUtf16CodeUnits),
@@ -940,7 +982,7 @@ function applyDirectAction(
     case 'remove-package':
     case 'unlock-package':
     case 'package-batch':
-      ({ packages, hardPins, hardExclusions } = applyLocalPreviewPackageActionsV1(
+      ({ core, packages, hardPins, hardExclusions } = applyLocalPreviewPackageActionsV1(
         state,
         action.kind === 'package-batch' ? action.actions : [action],
       ));
@@ -1042,6 +1084,24 @@ function applyDirectAction(
       ));
       break;
     }
+    case 'migrate-switches': {
+      const actual = state.actual?.core;
+      const edits = new Map<string, boolean>();
+      for (const { entryId, enabled } of action.switches) {
+        const owner = actual?.bundleOwners?.[entryId];
+        if (owner && core?.installedBuiltinDlcs?.includes(owner.packageId)) edits.set(entryId, enabled);
+      }
+      if (edits.size === 0) break;
+      ({ core, packages } = replaceOwnerEntries(
+        { core, packages },
+        { kind: 'core', id: DAOYUAN_CORE_ID },
+        (entries) => entries.map(entry => {
+          const enabled = edits.get(entry.entryId);
+          return enabled === undefined || !isEntrySwitchEditable(entry) ? entry : withProposedEntryEnabled(entry, enabled, execution);
+        }),
+      ));
+      break;
+    }
     case 'apply-entry-group': {
       const members = localPreviewEntryGroupMembersV1({ actual: state.actual, core }, action.groupId);
       if (members === null) fail('NODE_UNKNOWN');
@@ -1116,20 +1176,25 @@ function resolutionRequest(
   const installed = new Map((direct.actual?.packages ?? []).map((pkg) => (
     [pkg.id, pkg.selectedRelease?.version ?? null] as const
   )));
+  const builtins = new Set(Object.values(direct.actual?.core?.bundleOwners ?? {}).map(owner => owner.packageId));
+  const roots = direct.core?.installedBuiltinDlcs ?? [];
+  for (const id of roots) builtins.delete(id);
   return deepFreezeLocalPreviewValue({
-    schemaVersion: LocalPreviewResolutionRequestSchemaVersion,
     actionId,
     sessionRevision: state.sessionRevision + 1,
     operation: action.kind === 'repair' ? 'repair' : 'reconcile',
     coreVersion: direct.actual?.coreVersion ?? null,
-    packages: direct.packages.map((pkg) => ({
+    packages: [...roots.map(packageId => ({
+      packageId, installedPreference: null, proposedVersion: direct.core!.version,
+      hardPin: null, provenance: 'user' as const,
+    })), ...direct.packages.map((pkg) => ({
       packageId: pkg.id,
       installedPreference: installed.get(pkg.id) ?? null,
       proposedVersion: pkg.version,
       hardPin: pins.get(pkg.id) ?? null,
       provenance: pkg.provenance,
-    })),
-    hardExclusions: direct.hardExclusions,
+    }))],
+    hardExclusions: [...new Set([...direct.hardExclusions, ...builtins])],
   }) as LocalPreviewResolutionRequestV1;
 }
 
@@ -1209,7 +1274,9 @@ function coreWithEffectiveDefaults(
   return Object.freeze({
     ...direct.core,
     entries: Object.freeze(direct.core.entries.map((entry) => {
-      const defaultEnabled = defaults.get(workshopEntryPatchTargetKey({ packageId: DAOYUAN_CORE_ID, entryId: entry.entryId }))
+      const target = direct.actual?.core?.bundleOwners?.[entry.entryId]
+        ?? { packageId: DAOYUAN_CORE_ID, entryId: entry.entryId };
+      const defaultEnabled = defaults.get(workshopEntryPatchTargetKey(target))
         ?? published.get(entry.entryId) ?? entry.defaultEnabled;
       return defaultEnabled === entry.defaultEnabled ? entry : Object.freeze({ ...entry, defaultEnabled });
     })),
@@ -1289,7 +1356,7 @@ export function evaluateLocalPreviewSelection(
   const core = result.status === 'resolved' && hydrated?.status === 'complete'
     ? coreWithEffectiveDefaults(direct, hydrated.defaults)
     : direct.core;
-  return { ...direct, core, packages, resolution };
+  return { ...direct, core: projectBundleSwitches(direct.actual, core), packages, resolution };
 }
 
 /** Executes one user action and commits one all-or-nothing resolver result. */
@@ -1357,6 +1424,7 @@ function proposedCoreEqual(
 ): boolean {
   if (left === null || right === null) return left === right;
   return left.version === right.version
+    && canonicalJsonEquals(left.installedBuiltinDlcs ?? [], right.installedBuiltinDlcs ?? [])
     && proposedEntriesEqual(left.entries, right.entries);
 }
 

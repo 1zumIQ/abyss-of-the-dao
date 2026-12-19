@@ -270,7 +270,7 @@ describe('authoring draft replacements', () => {
       type: 'regex',
       operation: 'replace',
       target: { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.snow' },
-      patch: [{ op: 'replace', path: '/id', value: regexId }],
+      source: currentRegexReference.source,
     };
     const decoded = authoringDraftCodec.decode(draftWith(
       { [entryId]: currentRegexReference, [replacementId]: regexPatch, [second]: regexPatch },

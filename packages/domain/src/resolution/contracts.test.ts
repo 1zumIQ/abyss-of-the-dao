@@ -8,7 +8,7 @@ import {
   resolverRequestDataSchema,
   resolvedResponseDataSchema,
   resolverResponseDataSchema,
-  trustedCardCoreEntries,
+  trustedCardOwnerEntries,
   trustedCardManifestOfCore,
   trustedCatalogSnapshotCodec,
   trustedCatalogSnapshotDataSchemaV2,
@@ -431,7 +431,7 @@ describe('single-core card projection of the trusted catalog', () => {
     manifest.components[0]!.entries.push(entries[0]);
     manifest.components[1]!.entries.push(entries[1]);
 
-    expect(trustedCardCoreEntries(manifest)).toEqual(entries);
+    expect(trustedCardOwnerEntries(manifest, 'daoyuan.core')).toEqual(entries);
   });
 });
 

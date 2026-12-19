@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, describe, expect, it } from 'vitest';
 
+import { loadPublishedCardCoreSnapshot } from '@daoyuan/card-data/manifests';
 import { initSync, solve_json as solveJson } from '@daoyuan/previewer/resolver-wasm';
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
@@ -9,7 +10,8 @@ import {
 
 import { deepFreezeLocalPreviewValue } from '@daoyuan/previewer/domain/actual-state';
 import type { VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
-import type { LocalPreviewResolutionRequestV1 } from '@daoyuan/previewer/domain/proposal';
+import { createLocalPreviewProposalStateV1, prepareLocalPreviewProposalActionV1, type LocalPreviewResolutionRequestV1 } from '@daoyuan/previewer/domain/proposal';
+import { LOCAL_FILE_SNAPSHOT_COVERAGE_V1 } from '@daoyuan/previewer/domain/local-snapshot';
 import { createLocalPreviewResolverV1 } from './adapter';
 import {
   createJsonLocalPreviewSolverKernelV1,
@@ -145,7 +147,6 @@ function request(options: Readonly<{
   coreVersion?: string;
 }>): LocalPreviewResolutionRequestV1 {
   return {
-    schemaVersion: 2,
     actionId: 'resolve-test',
     sessionRevision: 1,
     operation: 'reconcile',
@@ -226,6 +227,7 @@ describe('local PubGrub resolver adapter', () => {
       packages: [{ packageId: A_ID }],
     }))).resolves.toEqual({
       status: 'resolved',
+      loadOrder: [CORE_ID, A_ID],
       packages: [expect.objectContaining({ packageId: A_ID, version: '1.0.0' })],
       diagnosticCodes: [],
     });
@@ -260,6 +262,7 @@ describe('local PubGrub resolver adapter', () => {
 
     expect(result).toEqual({
       status: 'resolved',
+      loadOrder: [CORE_ID, POOL_ID, A_ID],
       packages: [
         expect.objectContaining({ packageId: POOL_ID, version: '5.2.0' }),
         expect.objectContaining({ packageId: A_ID, version: '1.0.0' }),
@@ -278,6 +281,54 @@ describe('local PubGrub resolver adapter', () => {
     expect(result.reasons).toContainEqual(expect.objectContaining({
       kind: 'dependency', sourceNodeId: A_ID, targetNodeId: POOL_ID,
     }));
+  });
+
+  it('solves every native selection without artifacts and respects persisted exclusions', async () => {
+    const { card, cardManifestHash } = await loadPublishedCardCoreSnapshot('5.7.0');
+    const version = card.coreVersion;
+    const bundles = card.preinstalledDlcs!;
+    const owner = bundles[0]!.packageId;
+    const index = pinnedIndex([
+      { packageId: A_ID, releases: [release('2.0.0', { [owner]: version })] },
+    ]);
+    const subject = createLocalPreviewResolverV1({
+      registryIndex: { ...index, current: { ...index.current, cardManifests: [card] } },
+      kernel: kernel(),
+    });
+    const bundleOwners = Object.fromEntries(bundles.flatMap(({ packageId, memberEntryIds }) =>
+      memberEntryIds.map(entryId => [entryId, { packageId, entryId }])));
+    const capture = (installedBuiltinDlcs: string[]) => createLocalPreviewProposalStateV1({
+      coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1, regexExecution: null, scriptExecution: null,
+      cardContext: 'exact', coreVersion: version, cardManifestHash, closureStatus: 'complete',
+      packages: [], diagnostics: [],
+      core: {
+        id: CORE_ID, kind: 'core', version, entries: [], diagnostics: [], entryGroups: [],
+        installedBuiltinDlcs, bundleOwners,
+      },
+    });
+    for (let mask = 0; mask < 2 ** bundles.length; mask++) {
+      const ids = bundles.filter((_, i) => mask & (1 << i)).map(item => item.packageId).sort();
+      const solve = await prepareLocalPreviewProposalActionV1(capture(ids), {
+        actionId: 'repair', resolver: subject, action: { kind: 'repair' },
+      });
+      expect(solve.result).toMatchObject({ status: 'resolved', packages: [], loadOrder: [CORE_ID, ...ids] });
+    }
+    const target = capture([]);
+    const add = { kind: 'add-package', packageId: A_ID, packageType: 'dlc' } as const;
+    const ordinary = await prepareLocalPreviewProposalActionV1(target, {
+      actionId: 'install', resolver: subject, action: add,
+    });
+    expect(ordinary.result).toMatchObject({
+      status: 'unsatisfiable',
+      diagnosticCodes: ['DEPENDENCY_UNSATISFIABLE', 'HARD_EXCLUSION_REQUIRED'],
+    });
+    const confirmed = await prepareLocalPreviewProposalActionV1(target, {
+      actionId: 'reinstall', resolver: subject,
+      action: { kind: 'package-batch', actions: [{ ...add, packageId: owner }, add] },
+    });
+    expect(confirmed.result).toMatchObject({
+      status: 'resolved', packages: [{ packageId: A_ID }], loadOrder: [CORE_ID, owner, A_ID],
+    });
   });
 
   it('cannot remove the character-pool DLC while a historical dependent remains', async () => {
@@ -314,6 +365,7 @@ describe('local PubGrub resolver adapter', () => {
       packages: [{ packageId: A_ID }],
     }))).resolves.toEqual({
       status: 'resolved',
+      loadOrder: [CORE_ID, A_ID],
       packages: [expect.objectContaining({ packageId: A_ID, version: '1.0.0' })],
       diagnosticCodes: [],
     });
@@ -345,7 +397,6 @@ describe('local PubGrub resolver adapter', () => {
       diagnosticCodes: ['DEPENDENCY_UNSATISFIABLE', 'HARD_PIN_UNAVAILABLE', 'RELEASE_INELIGIBLE'],
     });
     expect(result.reasons).toContainEqual({
-      schemaVersion: 1,
       kind: 'release-ineligible',
       nodeId: A_ID,
       version: '2.0.0',
@@ -387,6 +438,7 @@ describe('local PubGrub resolver adapter', () => {
       packages: [{ packageId: A_ID, provenance: 'solver' }],
     }))).resolves.toEqual({
       status: 'resolved',
+      loadOrder: [CORE_ID],
       packages: [],
       diagnosticCodes: [],
     });
@@ -432,6 +484,7 @@ describe('local PubGrub resolver adapter', () => {
 
     expect(result.result).toEqual({
       status: 'resolved',
+      loadOrder: [CORE_ID, C_ID, A_ID, B_ID],
       packages: [{
         packageId: C_ID,
         packageType: 'dlc',
@@ -532,7 +585,6 @@ describe('local PubGrub resolver adapter', () => {
       diagnosticCodes: ['DEPENDENCY_CONFLICT', 'DEPENDENCY_UNSATISFIABLE'],
     });
     expect(forced.reasons).toContainEqual({
-      schemaVersion: 1,
       kind: 'conflict',
       sourceNodeId: A_ID,
       sourceVersion: '2.0.0',
@@ -601,7 +653,6 @@ describe('local PubGrub resolver adapter', () => {
       diagnosticCodes: ['DEPENDENCY_CYCLE', 'DEPENDENCY_UNSATISFIABLE'],
     });
     expect(result.reasons).toContainEqual({
-      schemaVersion: 1,
       kind: 'dependency-cycle',
       nodeIds: [A_ID, B_ID],
     });

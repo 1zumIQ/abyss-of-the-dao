@@ -361,7 +361,7 @@ describe('Workshop migration sources', () => {
       ] },
     });
     const sources = buildWorkshopMigrationSources(inspection([damagedClaim, unreadable, automaticOnly]));
-    expect(sources.map(({ record, packages }) => ({ handle: record.handle, packages }))).toEqual([
+    expect(sources.map(({ record, packages }) => ({ handle: record?.handle, packages }))).toEqual([
       { handle: damagedClaim.handle, packages: [{ packageId: 'mod:pub.one', displayName: 'One' }] },
     ]);
   });

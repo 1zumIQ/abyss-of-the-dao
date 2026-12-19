@@ -41,6 +41,13 @@ export function createLocalPreviewCoreReplacementSource(
     definitions,
     verified,
     history,
+    observedWorldbookBody(entryId: string) {
+      const entry = definitions.get(entryId);
+      const index = bindings.get(entryId)?.sourceIndex;
+      const identity = entry && index != null ? capturedRecord(entry, snapshot, index)?.identity : null;
+      return identity?.kind === 'tavern-observable' && identity.value.kind === 'worldbook'
+        ? identity.value.content.content : undefined;
+    },
     compare(entryId: string, expected: WorkshopEntryPatchJson) {
       const entry = definitions.get(entryId);
       const index = bindings.get(entryId)?.sourceIndex;

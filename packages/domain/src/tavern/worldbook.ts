@@ -14,6 +14,11 @@ import {
   positiveSafeIntegerSchema,
 } from './host-primitives';
 
+/** A primary entry's first line is its title. Following lines are local annotations. */
+export function workshopWorldbookTitle(name: string): string {
+  return name.split(/\r?\n/u, 1)[0]!;
+}
+
 // Host-ABI Worldbook entry schemas, composed by the snapshot, observable and
 // installation lineages in contracts.ts. Worldbook and Character entries both
 // install as one Worldbook entry.

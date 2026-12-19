@@ -18,7 +18,7 @@ import {
   type PrePublicationPackageCandidateV1,
 } from '@daoyuan/domain/resolution';
 import {
-  trustedCardManifestOfCore,
+  trustedCardManifestFromDistribution,
   trustedCatalogSnapshotDataSchemaV2,
   type TrustedCardManifestV1,
   type TrustedPackageV2,
@@ -59,21 +59,12 @@ type RegistryCardManifestDriftProofV1 = Readonly<{
   releaseCount: number;
 }>;
 
-/**
- * One exact card as the resolver reads it: the single core that owns every
- * built-in entry and relates to nothing. The Index keeps the manifest exactly
- * as published, so its identity stays the hash of that published envelope.
- */
+/** Keep the full inventory. The pinned Manifest determines each entry's logical owner. */
 const projectTrustedCardManifest = Effect.fn('registry.publication.project-trusted-card-manifest')(function* (
   manifest: PublishedCardManifest,
 ): Effect.fn.Return<TrustedCardManifestV1, unknown> {
   const card = normalizeCardManifest(publishedCardEnvelope(manifest));
-  return trustedCardManifestOfCore({
-    coreVersion: card.coreVersion,
-    cardManifestHash: (yield* awaitPort(computeCardManifestHash(publishedCardEnvelope(manifest)))),
-    ...(card.contentVersion === undefined ? {} : { contentVersion: card.contentVersion }),
-    entries: card.entries.map(({ entryId, kind, defaultEnabled }) => ({ entryId, kind, defaultEnabled })),
-  });
+  return trustedCardManifestFromDistribution(card, yield* awaitPort(computeCardManifestHash(publishedCardEnvelope(manifest))));
 });
 
 function projectTrustedPackages(index: RegistryIndex): readonly TrustedPackageV2[] {

@@ -5,8 +5,8 @@ import type { ReadonlyAuthoringDraftData } from '@daoyuan/domain/mod-content/dra
 import type { WorkshopEntryResourceKind } from '@daoyuan/domain/entry-content/resource';
 
 import { createBlankAuthoringDraft } from './blank-draft';
-import { createDraftEntry } from './entry-mutations';
-import { attachCreatedResourceEntries, attachCreatedResourceEntry } from './entry-resource-mutations';
+import { createDraftEntry, updateDraftEntryMetadata } from './entry-mutations';
+import { attachCreatedResourceEntries, attachCreatedResourceEntry, replaceResourceEntrySource } from './entry-resource-mutations';
 import { type DraftEntryIdentityFactory } from '@daoyuan/editor/domain/kinds';
 
 const worldbookEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789a00';
@@ -52,6 +52,18 @@ function currentDraft(): ReadonlyAuthoringDraftData {
     source,
   }, identities([existingRegexEntryId], []).factory).draft;
 }
+
+it('rejects native file and metadata changes on a patch reference', () => {
+  const draft = createBlankAuthoringDraft('Snow');
+  draft.entries[existingRegexEntryId] = {
+    type: 'regex', operation: 'replace', source,
+    target: { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.snow' },
+  };
+  expect(() => replaceResourceEntrySource(draft, existingRegexEntryId, { type: 'regex', source }))
+    .toThrow(expect.objectContaining({ code: 'ENTRY_IDENTITY_CHANGED' }));
+  expect(() => updateDraftEntryMetadata(draft, existingRegexEntryId, { name: 'Renamed' }))
+    .toThrow(expect.objectContaining({ code: 'ENTRY_CONVERSION_INVALID' }));
+});
 
 type Input = Parameters<typeof attachCreatedResourceEntries>[1][number];
 

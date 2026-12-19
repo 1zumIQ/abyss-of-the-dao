@@ -5,15 +5,16 @@
 > Decision: [One Workshop core and in-place entry replacement](../../decisions/2026-12-15-workshop-single-core-and-entry-replacement.md).
 >
 > Extended by: [preinstalled DLCs, text patches and pool planning](./workshop-preinstalled-dlcs-and-text-patches.md),
-> with EC 5 line edits and cross-version three-way merge.
+> with EC 4 line edits and cross-version three-way merge.
 
 ## Installation model
 
 Each card version is an immutable upstream release that runs without
 Workshop. Workshop represents it as one required, non-removable `daoyuan.core`
-that owns every built-in entry. Only core and [packages](../../architecture/workshop-dymod-format.md)
-participate in dependency resolution. Each entry has one owner, either
-core or the package that adds it.
+that owns built-in entries except those assigned to preinstalled DLCs. Each entry has one owner.
+Resolution includes core, optional [Manifest-backed DLCs](./workshop-preinstalled-dlcs-and-text-patches.md#preinstalled-dlcs)
+and [external packages](../../architecture/workshop-dymod-format.md).
+The first two use Manifest entry IDs. External releases use Workshop IDs.
 
 Remove CardComponent from the active model, including authoring, Registry,
 resolution, preview, apply and saved selections. Ignore historical
@@ -28,9 +29,8 @@ identify unavailable members.
 
 Use the ordinary switch preview and confirmation flow. **Turn all on**
 and **Turn all off** affect every editable member. **Restore defaults**
-applies each editable member's effective default. For example, the
-unmodified 5.6.0 Xuantian group restores one controller on and nine
-resources off.
+applies each editable member's effective default. For example, a group
+can restore an enabled controller and disabled resources in one action.
 
 ## Historical releases
 
@@ -53,6 +53,8 @@ silently changing the installation.
 
 ## Package entries
 
+These operations describe independently published packages.
+
 Use one `entries` collection keyed by the declaring package's entry ID.
 Worldbook, Character, Regex and Script share their existing editors,
 review, resource handling and version diff across both operations.
@@ -60,7 +62,7 @@ review, resource handling and version diff across both operations.
 | Operation | Fields besides `type` and `operation` | Effect |
 | --- | --- | --- |
 | `add` | `content` | Supply a package-owned entry. |
-| `replace` | `target` and `patch` | Modify the existing target in place. |
+| `replace` | `target` and `patch`, [`textPatch`](./workshop-preinstalled-dlcs-and-text-patches.md#text-patches) or both | Modify the existing target in place. |
 
 A replacement's ID identifies the declaration in reviews and release
 diffs. Replacements share the target's physical record, ordering slot
@@ -89,6 +91,12 @@ Use the verified owner original before any replacements for authoring,
 validation, preview, preflight and restoration.
 
 ## JSON Patch and resources
+
+The [EC 4 private storage amendment](./workshop-regex-script-assets.md#ec-4-replacement-resources)
+is implemented in source. A single operation can contain
+the entire HTML or script string. Keep Regex and Script patches in private
+entry resources, then restore the exact declaration for evaluation and
+signing. Worldbook and Character edits stay inline.
 
 Use [fast-json-patch](https://github.com/Starcounter-Jack/JSON-Patch)
 for standard [RFC 6902](https://www.rfc-editor.org/rfc/rfc6902.html)
@@ -157,13 +165,23 @@ For example, DLC 5.6.0 directly requires `"daoyuan.core": "5.6.0"`.
 A Mod requiring `"dlc:daoyuan.workshop_character_pool": "^5.5.0"` can use
 that release on core 5.6.0.
 
-Generate eight `regex` replacements and zero additions from the
+Generate one `regex` replacement per slot and zero additions from the
 [character Regex contract](../../../packages/domain/src/tavern/character-regex-contract.ts).
 Each changes only `findRegex` and `replaceString` on one original slot.
 Merge other providers normally. Before writing, Preview and Tavern preflight
-verify all eight final templates against the reviewed bodies for the card's
+verify all final templates against the reviewed bodies for the card's
 core version. A mismatch blocks the plan. Card data supplies the original pools and
 the runtime performs the draw.
+
+The accepted [5.7.0 extension](./workshop-preinstalled-dlcs-and-text-patches.md#runtime-directories)
+keeps this package ID and displays Workshop Injection (创意工坊注入).
+Its EC 4 release requires core 5.7.0 and uses a Worldbook `textPatch` per
+controller alongside the Regex JSON patches. The release contains only
+replacements. Verify every reviewed directory read
+after merging while permitting independent edits elsewhere. Publish 5.7.0 as the
+first injection release for core 5.7.0. Preserve earlier pool-only releases.
+Follow the [migration rules](./workshop-preinstalled-dlcs-and-text-patches.md#migration-from-56x-to-570)
+when copying a previous card's installation.
 
 ## In-place writes and restoration
 
@@ -193,7 +211,8 @@ backup of the overwritten body, edit history or merge state.
 | Same expected content, target version and binding | Preserve local edits. Update changed provider membership without a content write. |
 | Providers change | Recompute from the final owner's original and remaining patches. Removing the last restores that original. |
 | Owner version or card changes | Verify the new binding and recompute against the new original. |
-| Owner removed | Delete its additions and exclude them from the installed inventory. |
+| External owner removed | Delete its additions and exclude them from the installed inventory. |
+| Built-in DLC removed | [Disable its native entries in place](./workshop-preinstalled-dlcs-and-text-patches.md#bindings). |
 
 Verify unique physical bindings and required sources before any mutation,
 including removal-only plans. If withdrawal prevents rebuilding a retained
@@ -215,8 +234,8 @@ contains Workshop templates.
 
 ## Acceptance
 
-- Resolve an eight-patch DLC with zero added entries and allow removal of
-  a blocked historical release. Verify all eight switches survive.
+- Resolve a replacement-only DLC and allow removal of
+  a blocked historical release. Verify all slot switches survive.
 - Combine a description edit and two outfit appends in different selection
   orders. Preview and preflight must agree. Reimport without duplicates,
   restore a local edit, remove one provider, then remove the last after

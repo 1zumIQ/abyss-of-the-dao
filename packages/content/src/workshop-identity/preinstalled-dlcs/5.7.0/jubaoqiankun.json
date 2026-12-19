@@ -1,0 +1,14 @@
+{
+  "packageId": "dlc:daoyuan.jubaoqiankun",
+  "displayName": "聚宝乾坤",
+  "memberEntryIds": [
+    "daoyuan.worldbook.势力详情_万宝楼",
+    "daoyuan.character.万金柝",
+    "daoyuan.character.万璇玑",
+    "daoyuan.character.小翠",
+    "daoyuan.worldbook.势力详情_黑金阁",
+    "daoyuan.character.金玉满",
+    "daoyuan.character.百铃",
+    "daoyuan.character.谭茜"
+  ]
+}

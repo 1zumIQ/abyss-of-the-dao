@@ -25,6 +25,8 @@ export default {
   ],
   allowedEdges: {
     'tavern-runtime': [
+      'content.workshop-identity',
+      'card-data.bundles',
       'effect-kit.defect',
       'effect-kit.failure-spans',
       'effect-kit.lifetime',

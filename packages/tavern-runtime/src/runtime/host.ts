@@ -1,3 +1,7 @@
+import { directoryUids } from '@daoyuan/card-data/bundles';
+import { workshopDirectoryController, type WorkshopDirectory } from '@daoyuan/domain/tavern/directory-contract';
+import { isHostRecord } from '../host-operations/values';
+import { connectTavernFrame } from '../host-operations/tavern-frame';
 import * as Data from 'effect/Data';
 import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
@@ -14,6 +18,7 @@ import { registerHostLifecycle } from './host-lifecycle';
 import { createWorkshopTavernOwnerBridge } from '../entrypoint/owner-bridge';
 import { tavernText } from '../messages';
 import {
+  workshopWorldbookTitle,
   isWorkshopTavernApplyPhaseDismissible,
   WORKSHOP_TAVERN_HANDSHAKE_TIMEOUT_MS,
   WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
@@ -206,7 +211,12 @@ type MutationLatch = Readonly<{
 type DeferredBridge = Readonly<{ bridge: unknown }>;
 
 type ContentRuntimeAttemptResult =
-  | Readonly<{ status: 'available'; snapshot: WorkshopContentSnapshot }>
+  | Readonly<{
+      status: 'available';
+      snapshot: WorkshopContentSnapshot;
+      primary: string | null;
+      directories?: WorkshopTavernRuntimeContent['directories'];
+    }>
   | Readonly<{
       status: 'invalid' | 'read-failed' | 'superseded' | 'api-stale';
     }>;
@@ -284,6 +294,7 @@ type WorkshopTavernLifecycleBridge = Readonly<{
   readCurrentBindingIdentity?(): WorkshopTavernRuntimeContent['binding'] | null;
   onBindingCandidatesChanged?(listener: () => void): Readonly<{ stop(): void }>;
   // Older bootstraps can still register their chat-only lifecycle bridge.
+  onWorldInfoEntriesLoaded?(listener: (lore: unknown) => void | Promise<void>): Readonly<{ stop(): void }>;
   onWorldbookChanged?(listener: (name: unknown) => void): Readonly<{ stop(): void }>;
 }>;
 
@@ -1148,6 +1159,19 @@ function activateBridge(state: HostState, bridge: unknown): void {
         requestRefresh('changed');
       }));
     }
+    if (lifecycle.onWorldInfoEntriesLoaded) {
+      subscriptions.push(lifecycle.onWorldInfoEntriesLoaded((lore) => {
+        const candidates = directoryScanRows(lore);
+        if (!candidates.length) return;
+        return runPromise(Effect.map(awaitCurrentContentRuntimeResult(state), result => {
+          if (result.status !== 'available' || !result.directories || !result.primary || bridge !== state.bridge) return;
+          // Disable scan-local copies. The native cache and getwi still see the original records.
+          for (const { entries, index, entry } of candidates) {
+            if (entry.world === result.primary && entries[index] === entry) entries[index] = { ...entry, disable: true };
+          }
+        }), { runner: state.runner });
+      }));
+    }
     if (lifecycle.onWorldbookChanged) {
       subscriptions.push(lifecycle.onWorldbookChanged((name) => {
         if (typeof name !== 'string') return;
@@ -1237,6 +1261,26 @@ const refreshContentRuntime = Effect.fn('tavern.runtime.refresh-content')(functi
   publishContentRuntime(state, attempt, read.success);
 });
 
+const directoryKinds = Object.keys(directoryUids) as WorkshopDirectory[];
+
+// Ordinary cards and the stock disabled directories never need to wait for a runtime read.
+function directoryScanRows(lore: unknown) {
+  const rows: { entries: unknown[]; index: number; entry: Record<string, unknown> }[] = [];
+  if (!isHostRecord(lore)) return rows;
+  for (const key of ['characterLore', 'globalLore', 'chatLore', 'personaLore']) {
+    const entries = lore[key];
+    if (!Array.isArray(entries)) continue;
+    for (const [index, entry] of entries.entries()) {
+      if (!isHostRecord(entry) || entry.disable || typeof entry.comment !== 'string') continue;
+      const kind = directoryKinds.find(key => entry.uid === directoryUids[key]);
+      if (kind && workshopWorldbookTitle(entry.comment) === workshopDirectoryController.names[kind]) {
+        rows.push({ entries, index, entry });
+      }
+    }
+  }
+  return rows;
+}
+
 function publishContentRuntime(
   state: HostState,
   attempt: ContentRuntimeAttempt,
@@ -1244,6 +1288,16 @@ function publishContentRuntime(
 ): boolean {
   const { operation } = attempt;
   try {
+    if (content.directories && ((!lifecycleBridge(state.bridge).onWorldInfoEntriesLoaded
+      && Object.values(directoryUids).some(uid => content.builtins.has(uid)))
+      || Object.values(content.directories).includes(null))) {
+      const warning = tavernText('Unfiltered directories may appear.');
+      try {
+        connectTavernFrame(window).toast('warning', warning, tavernText('DaoYuan Workshop'), { preventDuplicates: true });
+      } catch {
+        console.warn(warning);
+      }
+    }
     const snapshot = state.contentRuntime.replaceContent(
       content.entities,
       state.registration.workshopOrigin,
@@ -1256,7 +1310,7 @@ function publishContentRuntime(
     settleContentRuntimeAttempt(
       state,
       attempt,
-      Object.freeze({ status: 'available', snapshot }),
+      Object.freeze({ status: 'available', snapshot, primary: content.binding.primary, directories: content.directories }),
     );
     operation.end();
     return true;
@@ -2347,6 +2401,9 @@ function createRuntime(
         : result.status === 'read-failed' ? 'WORKSHOP_IMAGES_READ_FAILED' : 'WORKSHOP_API_STALE',
     ));
   })));
+  const directory = (kind: keyof NonNullable<WorkshopTavernRuntimeContent['directories']>) =>
+    run(Effect.map(awaitCurrentContentRuntimeResult(state), result =>
+      result.status === 'available' ? result.directories?.[kind] ?? null : null));
   const characters: WorkshopCharacters = Object.freeze({
     rand: (seed) => run(selectCharacters(state, () => contentRuntime.characters.rand(seed))),
     // A prepared generation keeps the names its World Info scan already saw,
@@ -2490,6 +2547,11 @@ function createRuntime(
         : 'active',
     } satisfies WorkshopRuntimeLifecycle),
     characters,
+    directories: Object.freeze({
+      factions: () => directory('factions'),
+      characters: () => directory('characters'),
+      immortalCharacters: () => directory('immortalCharacters'),
+    }),
   };
   const runtime = Object.freeze(runtimeValue) as DaoyuanWorkshopRuntime;
   state.runtime = runtime;

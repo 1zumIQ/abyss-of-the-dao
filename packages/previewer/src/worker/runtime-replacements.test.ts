@@ -1,3 +1,4 @@
+import { builtinDlcs } from '@daoyuan/content/workshop-identity';
 import { createLocalPreviewCoreReplacementSource } from '@daoyuan/previewer/domain/core-originals';
 import { currentTavernSnapshot, emptyTavernSnapshot, loreEntry } from '../../testing/tavern-snapshot';
 import { describe, expect, it } from 'vitest';
@@ -168,6 +169,52 @@ it('reuses signed results on restore and undo, but invalidates them when the sel
   expect(upgraded.plan).toMatchObject({ replacements: [{
     contentSha256: await workshopReplacementContentSha256({ target: loreTarget, kind: 'worldbook', content: withContent('2.0.0') }),
   }] });
+});
+
+function builtinLore() {
+  const owner = builtinDlcs.find(dlc => dlc.memberEntryIds.some(id => id.startsWith('daoyuan.worldbook.')))!;
+  const entryId = owner.memberEntryIds.find(id => id.startsWith('daoyuan.worldbook.'))!;
+  const target = { packageId: owner.packageId, entryId };
+  const core = {
+    version: owner.version, definitions: new Map([[entryId, { kind: 'worldbook' as const }]]),
+    original: (id: string) => id === entryId ? documentOriginal : null,
+    history: new Map(),
+  };
+  return { core, target };
+}
+
+it('restores from the card when a provider and its built-in owner leave without any release evidence', async () => {
+  const { core, target } = builtinLore();
+  const input = {
+    core: null,
+    source: [{ ...ledger('1.0.0', core.version)[0]!, target }],
+    releases: [], analysis: EMPTY_LOCAL_PREVIEW_REPLACEMENT_ANALYSIS_V1,
+  };
+  expect(await planWorkshopPreviewReplacements(input)).toEqual({ status: 'blocked', target });
+  expect(await planWorkshopPreviewReplacements({ ...input, core })).toEqual({
+    status: 'planned', replacements: [{
+      target, kind: 'worldbook', declarations: [],
+      contentSha256: await workshopReplacementContentSha256({ target, kind: 'worldbook', content: documentOriginal }),
+    }],
+  });
+});
+
+it('requires a selected built-in owner and refuses the same Manifest ID through core', () => {
+  const { core, target: { packageId, entryId } } = builtinLore();
+  const provider = fix('1.0.0', []);
+  const analyze = (owner: string, installedBuiltinDlcs: string[]) => analyzeLocalPreviewReplacements({
+    core, installedBuiltinDlcs,
+    releases: [{ ...provider, document: {
+      ...provider.document, dependencies: { [owner]: core.version },
+      entries: { [PATCH_ID]: {
+        type: 'worldbook', operation: 'replace', target: { packageId: owner, entryId },
+        patch: [{ op: 'replace', path: '/worldbook/content', value: 'Patched' }],
+      } },
+    } as ReleaseDocument }],
+  });
+  expect(analyze(packageId, [packageId]).targets[0]?.content).toEqual(withContent('Patched'));
+  expect(analyze(packageId, []).issues[0]).toMatchObject({ reason: 'owner-dependency-missing' });
+  expect(analyze(loreTarget.packageId, [packageId]).issues[0]).toMatchObject({ reason: 'target-missing' });
 });
 
 it('skips restoration when an owner upgrade removes the patched addition', async () => {

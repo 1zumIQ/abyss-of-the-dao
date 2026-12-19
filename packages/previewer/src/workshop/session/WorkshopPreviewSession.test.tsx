@@ -2146,6 +2146,51 @@ describe('Workshop preview package migration', () => {
     ]]);
   });
 
+  it('previews source switches without installing removed bundles or requiring manual packages', async () => {
+    const packageId = 'dlc:daoyuan.taohuazhuozhuo';
+    const target = {
+      ...CARD_STATE,
+      card: { status: 'exact' as const, coreVersion: '5.7.0', bundleControls: {
+        directoryChanged: false, directDirectory: false,
+        bundles: [{ packageId, displayName: 'Example', installed: true,
+          entries: [{ entryId: 'peach', enabled: true, editable: true, name: 'Peach' }] }],
+      } },
+      projection: {
+        ...CARD_STATE.projection,
+        packages: [{
+          packageId, actualVersion: null, proposedVersion: '5.7.0',
+          actual: false, proposed: true, hardPinned: false, intent: null,
+        }],
+      },
+    };
+    const applyDirectSwitch = vi.fn(async () => target);
+    const setPackageIntents = vi.fn(async () => target);
+    renderMigration({ getSnapshot: () => target, applyDirectSwitch, setPackageIntents });
+    const source = { ...handoff, packages: [], switches: [
+      { entryId: 'peach', enabled: false },
+      { entryId: 'star', enabled: true },
+    ] };
+    expect(await settle(startMigration(source))).toMatchObject({ status: 'completed', switchPreview: true });
+    expect(setPackageIntents).not.toHaveBeenCalled();
+    expect(applyDirectSwitch).toHaveBeenCalledExactlyOnceWith({
+      kind: 'migrate-switches', switches: [source.switches[0]],
+    });
+  });
+
+  it('never copies switches to an owner added only by the migrated package solve', async () => {
+    const packageId = 'dlc:daoyuan.taohuazhuozhuo';
+    const { port } = batchingPort(['mod:pub.one', packageId]);
+    const applyDirectSwitch = vi.fn(async () => CARD_STATE);
+    const setPackageIntents = vi.fn(port.setPackageIntents!);
+    renderMigration({ ...port, applyDirectSwitch, setPackageIntents });
+    const source = { ...handoff, packages: handoff.packages.slice(0, 1), switches: [
+      { entryId: 'peach', enabled: false },
+    ] };
+    expect(await settle(startMigration(source))).toMatchObject({ status: 'completed', switchPreview: false });
+    expect(setPackageIntents).toHaveBeenCalledWith(expect.any(Array));
+    expect(applyDirectSwitch).not.toHaveBeenCalled();
+  });
+
   it('refuses a handoff from another Tavern session', async () => {
     tavernBridge.publish({ status: 'ready', releaseId: 'release-test', generation: 2, dismissible: true });
     renderMigration({ getSnapshot: () => CARD_STATE });

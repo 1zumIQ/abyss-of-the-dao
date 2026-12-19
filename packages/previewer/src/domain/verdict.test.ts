@@ -167,7 +167,6 @@ describe('local preview verdict', () => {
         diagnosticCodes: ['DEPENDENCY_UNSATISFIABLE'],
         incompleteReason: null,
         reasons: [{
-          schemaVersion: 1,
           kind: 'no-versions',
           nodeId: PACKAGE_ID,
           allowedVersions: [],
@@ -378,7 +377,6 @@ describe('local preview verdict', () => {
       diagnosticCodes: ['DEPENDENCY_UNSATISFIABLE', 'HARD_PIN_UNAVAILABLE', 'RELEASE_INELIGIBLE'],
       incompleteReason: null,
       reasons: [{
-        schemaVersion: 1,
         kind: 'release-ineligible',
         nodeId: PACKAGE_ID,
         version: '2.0.0',

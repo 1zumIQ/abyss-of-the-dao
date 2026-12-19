@@ -881,8 +881,8 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
     return (
       <>
         {phoneChrome?.(phoneControls)}
-        {poolNotice}
         <ConfigurationPhone
+          poolNotice={poolNotice}
           browse={hasCard ? (
             <ConfigurationCategoryTiles
               categories={categories}

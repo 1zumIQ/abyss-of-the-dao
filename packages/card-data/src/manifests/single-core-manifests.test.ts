@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import {
   CARD_MANIFEST_SCHEMA_VERSION,
+  cardManifestDataSchemaV2,
   type CardManifestEnvelopeV2,
 } from '@daoyuan/domain/card-manifest';
 import {
@@ -9,6 +10,7 @@ import {
   type CardManifestCoreVersion,
 } from '@daoyuan/content/versioning/cards';
 
+import { BUNDLE_CORE_VERSION, builtinDlcsForManifest } from '@daoyuan/content/workshop-identity';
 import { loadPublishedCardCoreSnapshot } from './published';
 import { applyManifestDelta } from './published-manifests/_delta';
 import { computeManifestDelta, readRegisteredCardSource } from './build/generate-published-manifests';
@@ -42,6 +44,20 @@ describe('CardManifest schema version per registration', () => {
     }
   });
 
+  it('binds the runtime projection to the verified manifest and rejects overlapping ownership', async () => {
+    const { card, cardManifestHash } = await loadPublishedCardCoreSnapshot(BUNDLE_CORE_VERSION);
+    const bundles = builtinDlcsForManifest(card.coreVersion, cardManifestHash);
+    const [first, second] = card.preinstalledDlcs!;
+    expect(bundles.map(({ packageId, displayName, memberEntryIds }) => ({ packageId, displayName, memberEntryIds })))
+      .toEqual(card.preinstalledDlcs);
+    for (const { memberEntryIds, uids } of bundles) {
+      expect(memberEntryIds.map(id => card.entries.find(entry => entry.entryId === id)?.sourceBinding.sourceId)).toEqual(uids);
+    }
+    expect(() => builtinDlcsForManifest(card.coreVersion, 'sha256:' + '0'.repeat(64))).toThrow();
+    const overlap = { ...second, memberEntryIds: first!.memberEntryIds };
+    expect(cardManifestDataSchemaV2.safeParse({ ...card, preinstalledDlcs: [first, overlap] }).success).toBe(false);
+  });
+
   it('publishes every later registration as a single-core v2 manifest', () => {
     for (const coreVersion of CARD_MANIFEST_CORE_VERSIONS) {
       expect(cardManifestSchemaVersionOf(coreVersion)).toBe(
@@ -65,7 +81,7 @@ describe.each(CARD_MANIFEST_V1_CORE_VERSIONS)('the single-core build of shipped 
 
 describe('single-core manifest deltas', () => {
   it('reproduce each v2 manifest from its predecessor, Entry Groups included', () => {
-    const versions = CARD_MANIFEST_V1_CORE_VERSIONS.slice(-4);
+    const versions = CARD_MANIFEST_CORE_VERSIONS.slice(-4);
     for (let index = 1; index < versions.length; index += 1) {
       const base = buildV2(versions[index - 1]!);
       const target = buildV2(versions[index]!);

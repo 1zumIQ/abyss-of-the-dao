@@ -45,7 +45,6 @@ describe('published Workshop validation catalog', () => {
       const reviewed = reviewedSnapshots[index]!;
       expect(reviewed.card.entries.length).toBeGreaterThan(0);
       expect(manifest.cardManifestHash).toBe(reviewed.cardManifestHash);
-      // One core owns every source-backed built-in entry of the exact card.
       expect(Object.fromEntries(manifest.components.map(({ id, entries }) => [
         id,
         entries.map(({ entryId }) => entryId).sort(),

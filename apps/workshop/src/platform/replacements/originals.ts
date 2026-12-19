@@ -1,5 +1,6 @@
 import type { WorkshopEntryKind } from '@daoyuan/domain/entry-content';
 import 'server-only';
+import { isCardOwner } from '@daoyuan/content/workshop-identity';
 
 import * as Effect from 'effect/Effect';
 
@@ -9,7 +10,6 @@ import {
   workshopEntryLabel,
 } from '@daoyuan/domain/entry-content/facts';
 import {
-  DAOYUAN_CORE_ID,
   type WorkshopEntryPatchJson,
   type WorkshopEntryPatchTarget,
 } from '@daoyuan/domain/entry-patch';
@@ -35,7 +35,7 @@ type WorkshopReplacementTargetEntry = Readonly<{
 export type WorkshopReplacementOriginalSources = Readonly<{
   readCoreOriginal(request: WorkshopCoreOriginalRequest): Promise<WorkshopCoreOriginal>;
   /** The built-in entries of an exact published core version, or null when that version is not published. */
-  listCoreEntries(coreVersion: string): Promise<readonly WorkshopReplacementTargetEntry[] | null>;
+  listCoreEntries(coreVersion: string, ownerId: string): Promise<readonly WorkshopReplacementTargetEntry[] | null>;
   /** One exact release the current Registry lists, or null when it lists no such release. */
   loadRelease(
     identity: Readonly<{ packageId: string; version: string }>,
@@ -94,7 +94,7 @@ const readCoreOriginal = Effect.fn('workshop.replacement-originals.read-core')(f
   target: WorkshopEntryPatchTarget,
   ownerVersion: string,
 ): Effect.fn.Return<WorkshopReplacementOriginalResult, unknown> {
-  const original = yield* portStep(() => sources.readCoreOriginal({ coreVersion: ownerVersion, entryId: target.entryId }));
+  const original = yield* portStep(() => sources.readCoreOriginal({ coreVersion: ownerVersion, ...target }));
   if (original.status === 'unavailable') {
     if (original.reason === 'entry-missing') return unavailable('target-missing', targetName(target, ownerVersion));
     return unavailable('owner-version-unavailable', `${targetName(target, ownerVersion)} has no verified original: ${original.reason}`);
@@ -134,8 +134,8 @@ const listTargets = Effect.fn('workshop.replacement-originals.list-targets')(fun
   ownerId: string,
   ownerVersion: string,
 ): Effect.fn.Return<WorkshopReplacementTargetsResult, unknown> {
-  if (ownerId === DAOYUAN_CORE_ID) {
-    const entries = yield* portStep(() => sources.listCoreEntries(ownerVersion));
+  if (isCardOwner(ownerId)) {
+    const entries = yield* portStep(() => sources.listCoreEntries(ownerVersion, ownerId));
     return entries === null
       ? { status: 'unavailable', reason: 'owner-version-unavailable', detail: `Core ${ownerVersion} is not a published card version` }
       : { status: 'available', entries };
@@ -157,7 +157,7 @@ export function createWorkshopReplacementOriginalReader(
 ): WorkshopReplacementOriginalReader {
   return Object.freeze({
     read: promiseFunction(({ target, ownerVersion, releases = 'available' }: Parameters<WorkshopReplacementOriginalReader['read']>[0]) => (
-      target.packageId === DAOYUAN_CORE_ID
+      isCardOwner(target.packageId)
         ? readCoreOriginal(sources, target, ownerVersion)
         : readPackageOriginal(sources, target, ownerVersion, releases)
     )),

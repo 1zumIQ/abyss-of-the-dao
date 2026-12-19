@@ -241,12 +241,12 @@ rendered until the next chat change.
 
 Workshop entry content (Worldbook, Character, Regex and script entries) has one
 frozen, versioned owner, the entry-content contract (EC) in
-`@daoyuan/domain/entry-content`. EC reader range: versions 1–5. Version 1 is the shipped vocabulary, 2 adds
+`@daoyuan/domain/entry-content`. EC reader range: versions 1–4. Version 1 is the shipped vocabulary, 2 adds
 `script`, 3 adds optional per-Character injection switches, 4 adds
-[entry operations](./workshop-dymod-format.md) and 5 adds
+[entry operations](./workshop-dymod-format.md) and
 [exact-baseline text patches](../compose/spec/workshop-preinstalled-dlcs-and-text-patches.md#text-patches).
 Entries of versions 1–3 state no operation and are read as additions.
-Releases with JSON replacements alone still fit EC 4. Text edits require EC 5.
+Both JSON and text replacements require EC 4.
 A new kind or a field change in one kind is a new
 EC version; no carrier lineage changes for it. Shipped-kind facts are immutable
 in this in-band-tag model: changing one would alter how older tags are read and
@@ -297,19 +297,16 @@ projection. Raising a floor follows reader retirement.
 | Frame command / apply plan | Non-plan commands: v1, or v2 when they need it. Plans are always written as frame v3 / plan V3; an older Scripts runtime cannot apply them and refuses them as unsupported | Scripts runtimes released before plan V3 still decode status and cancel commands |
 | Registry Index | v7 for native single-core cards. Earlier catalogs use compact v6 for shared thumbnails, v5 for newer entry kinds or v4 for EC 1 (frozen-plan replay tries v3, v2, v4, v5, v6, v7 exactly) | Same; v5 for Scripts runtimes released before package-shared images |
 | `.dymod` Manifest and ReleaseDocument | v2 when the release is EC 1 (the content compiler profiles v3 and v4 record it); from profile v4, v2 or v3 only when the release publishes no image | Same, through the Index and installation |
-| Package Installation Ledger | v2 for a legacy entity/Regex inventory, v3 with scripts, v4 with Character injection metadata; v5 only when the installation records replacements | An earlier Scripts runtime after a rollback |
+| Package Installation Ledger | v2 for a legacy entity/Regex inventory, v3 with scripts, v4 with Character injection metadata; v5 for replacements or explicit bundle membership | An earlier Scripts runtime after a rollback |
 | DPoP IndexedDB state | v2 when the state has no Ed25519 fallback key | A cached page or rollback build that reads only v2 and would erase any other record |
-| Host messages | v9; v10 for a failure that names the write conflict that refused it; v11 below the v12 replacement reasons and fields | A Workshop page released since host v9 or v10 that has not reloaded since the Workshop deploy |
+| Host messages | v9; v10 for a failure that names the write conflict that refused it; v11 below the v12 replacement diagnostics and migration switch sources | A Workshop page released since host v9 or v10 that has not reloaded since the Workshop deploy |
 | Opening chat draft | v4 when the creator can round-trip the draft through v4 | Older cards and rollback readers can read drafts within their own text limits. Downgrade support excludes strings that fit the Unicode code point limit but exceed an older UTF-16 limit. See [Character Creator](../../packages/character-creator/README.md#wire-lineages) |
 
-The host snapshot registers v6 below v7: an installation without replacements is written as v6, and v7 adds the installed replacements and drops the component selection. Host
-messages register v9, v10 and v11 below v12, so a page that reads v9 fails the
-connection only on a terminal that names its write conflict, cache-conflict
-differences or a script namesake, and a page that reads v10 only on the
-namesake or cache-conflict differences; pages that read only
-v8 also reject the v6 snapshots and reload either way. The codec registrations own all
-down-level selection, including frame v1 only when it represents the complete
-plan.
+The host writes snapshot v6 when the installation records neither replacements
+nor explicit bundle membership. Snapshot v7 carries both and drops component
+selection. Host messages use the lowest exact encoding from v9 through v12.
+A page that cannot read a message must reload. A v3 prepare always requires
+updated Scripts, including when the plan removes every package.
 
 ### 2.5 Retiring historical readers
 

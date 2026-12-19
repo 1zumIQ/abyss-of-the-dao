@@ -1,3 +1,5 @@
+import { bundleOwnerByEntryId } from '@daoyuan/content/workshop-identity';
+import { directoryChanged } from '@daoyuan/card-data/bundles';
 import { getWorkshopLegacyCharacterPools } from '@daoyuan/card-data/character-pools';
 import { isWorkshopCharacterEntry, isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
 import { DAOYUAN_CORE_ID } from '@daoyuan/domain/entry-patch';
@@ -32,7 +34,14 @@ export function planCharacterPool(
   const selected = snapshot.packages.some(pkg => pkg.id === poolId);
   if (selected && snapshot.poolPlan !== 'suggested') return { first: snapshot };
 
-  const changed = rosterChanged(snapshot.core.entries, snapshot.packages, core, closure, analysis);
+  const enabled = new Set<number>();
+  for (const { entryId, enabled: on } of snapshot.core.entries) {
+    const binding = core.definitions.get(entryId)?.sourceBinding;
+    if (on && binding?.sourceType === 'worldbook') enabled.add(binding.sourceId);
+  }
+  const installed = new Set(snapshot.core.installedBuiltinDlcs);
+  const changed = analysis.directoryEdit || directoryChanged(core.version, installed, enabled)
+    || rosterChanged(snapshot.core.entries, snapshot.packages, core, closure, analysis);
   if (!changed) {
     const direct = snapshot.poolPlan ? { ...snapshot, poolPlan: undefined } : snapshot;
     return selected ? {
@@ -76,7 +85,8 @@ function rosterChanged(
     if (!on) continue;
     const definition = core.definitions.get(entryId);
     if (definition?.sourceBinding?.sourceType !== 'worldbook') continue;
-    const content = merged.get(localPreviewReplacementTargetKey({ packageId: DAOYUAN_CORE_ID, entryId }));
+    const packageId = bundleOwnerByEntryId(core.version, entryId)?.packageId ?? DAOYUAN_CORE_ID;
+    const content = merged.get(localPreviewReplacementTargetKey({ packageId, entryId }));
     builtins.set(definition.sourceBinding.sourceId, content ?? {});
   }
   const additions: PoolCharacter[] = [];

@@ -1,6 +1,8 @@
 import 'server-only';
 
 import { createHash } from 'node:crypto';
+import { compileDirectory, directoryUids } from '@daoyuan/card-data/bundles';
+import { workshopTextBody } from '@daoyuan/domain/entry-patch';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -310,6 +312,26 @@ const buildDocument = Effect.fn('card-data.build-originals-document')(function* 
       [entryId, documentOriginal(original)] as const
     ))),
   };
+  if (core.card.preinstalledDlcs) {
+    const members = new Set(core.card.preinstalledDlcs.flatMap(dlc => dlc.memberEntryIds));
+    const enabled = new Set<number>();
+    for (const { entryId, sourceBinding } of core.card.entries) {
+      if (!members.has(entryId)) continue;
+      if (sourceBinding.sourceType !== 'worldbook' || data.originals[entryId]?.status !== 'available') {
+        throw new Error(`Missing built-in DLC original ${entryId}`);
+      }
+      enabled.add(sourceBinding.sourceId);
+    }
+    for (const kind of Object.keys(directoryUids) as (keyof typeof directoryUids)[]) {
+      const definition = core.card.entries.find(({ sourceBinding }) =>
+        sourceBinding.sourceType === 'worldbook' && sourceBinding.sourceId === directoryUids[kind]);
+      const original = definition && derived.original(definition.entryId);
+      const body = original?.status === 'available' && workshopTextBody(original.content);
+      if (!body || compileDirectory(kind, body)?.(enabled) !== body) {
+        throw new Error(`Cannot reconstruct the ${kind} directory of ${derived.coreVersion}`);
+      }
+    }
+  }
   const groups = new Map<string, Record<string, CardOriginalV1>>();
   for (const entry of core.card.entries) {
     const part = cardOriginalsPart(entry);
