@@ -72,6 +72,7 @@ import { WorkshopRegistryError } from './errors';
 import {
   registryPackageById,
   registryReleaseByVersion,
+  registryVisibleRelease,
   registryArtifactIdentitySchemaV1,
   registryRelationMapSchemaV1,
   registryReleaseAvailabilitySchemaV1,
@@ -785,14 +786,6 @@ function consumerExactRelease(
   };
 }
 
-function latestAvailableRelease(
-  workshopPackage: RegistryAvailablePackageV6,
-): AvailableIndexRelease | null {
-  return workshopPackage.releases.find((release): release is AvailableIndexRelease => (
-    release.availability === registryReleaseAvailabilitySchemaV1.enum.available
-  )) ?? null;
-}
-
 function resolveAuthenticatedThumbnailUrl(
   contentBaseUrl: string,
   pathname: string,
@@ -1049,7 +1042,7 @@ function indexLookups(index: RegistryIndex) {
   const getDirectoryCandidates = (): DirectoryCandidate[] => {
     directoryCandidates ??= index.packages.flatMap((workshopPackage) => {
       if (workshopPackage.availability !== 'available') return [];
-      const latestRelease = latestAvailableRelease(workshopPackage);
+      const latestRelease = registryVisibleRelease(workshopPackage);
       return latestRelease === null ? [] : [{ package: workshopPackage, latestRelease, publishedAtKey: isoInstantSortKey(latestRelease.publishedAt) }];
     }).sort(compareDirectoryCandidates);
     return directoryCandidates;
@@ -1132,6 +1125,12 @@ function indexLookups(index: RegistryIndex) {
   return { getPublisher, getDirectoryCandidates, getTargetState, getKnownCoreDependencyPath, directorySearchProvider };
 }
 
+// Lookups are rebuilt once per generation and isolate, never carried across
+// generations. On the production Index (237 packages) the first directory,
+// search and targets reads cost about 0.7, 0.4 and 1.7 ms more than warm ones,
+// and about 7 ms for targets at eight times the packages, against 150-180 ms
+// to verify and decode the generation itself. Reusing unchanged candidates
+// would not pay for proving them unchanged.
 const queriesByIndex = new WeakMap<RegistryIndex, {
   origin: string;
   query: PublicIndexQuery;
@@ -1175,7 +1174,7 @@ export function createPublicIndexQuery(
   );
 
   const latest = (workshopPackage: RegistryAvailablePackageV6) => {
-    const release = latestAvailableRelease(workshopPackage);
+    const release = registryVisibleRelease(workshopPackage);
     return release === null ? null : exactRelease(workshopPackage, release);
   };
 
@@ -1191,7 +1190,7 @@ export function createPublicIndexQuery(
   const consumerPackageSummary = (
     workshopPackage: RegistryAvailablePackageV6,
   ) => {
-    const release = latestAvailableRelease(workshopPackage);
+    const release = registryVisibleRelease(workshopPackage);
     return {
       packageId: workshopPackage.packageId,
       type: workshopPackage.type,
@@ -1203,7 +1202,7 @@ export function createPublicIndexQuery(
   const consumerPackageDetail = (
     workshopPackage: RegistryAvailablePackageV6,
   ) => {
-    const release = latestAvailableRelease(workshopPackage);
+    const release = registryVisibleRelease(workshopPackage);
     return consumerPackageDetailSchemaV1.parse({
       packageId: workshopPackage.packageId,
       type: workshopPackage.type,

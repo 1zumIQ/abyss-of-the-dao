@@ -609,21 +609,18 @@ describe('Registry Index publication composer v1', () => {
       { packageId: sibling.packageId, publisher: { currentDisplayName: 'Changed publisher' } },
     ]);
     expect(renamed.kind === 'snapshot_renewal' ? null : renamed.change).toEqual({
-      packageIds: [packageId, sibling.packageId],
       openingSources: false,
-      visibility: true,
       publisherIds: [publisherId],
-      cardManifests: false,
     });
   });
 
-  it('reports only the released package for an update under an unchanged publisher', async () => {
+  it('reports no publisher change for an update under an unchanged publisher', async () => {
     const sibling = modPackage({ id: `mod:${publisherId}.sibling_fixture`, recordId: secondRecordId });
     const base = await previousBase([modPackage({}), sibling]);
     const updated = await composeRelease(base, '2.0.0');
 
     expect(updated.kind === 'snapshot_renewal' ? null : updated.change).toEqual({
-      packageIds: [packageId], openingSources: false, visibility: false, publisherIds: [], cardManifests: false,
+      openingSources: false, publisherIds: [],
     });
     // Overlay keeps each untouched package object, so the comparison stays by identity.
     expect(updated.verifiedIndex.current.packages[1]).toEqual(base.verifiedIndex.current.packages[1]);
@@ -708,7 +705,7 @@ describe('Registry Index publication composer v1', () => {
     });
     expect(previous?.index ?? null).toBe(overlaid(base));
     expect(previous?.change ?? null).toEqual(previous === null ? null : {
-      packageIds: [], openingSources: false, visibility: false, publisherIds: [], cardManifests: true,
+      openingSources: false, publisherIds: [],
     });
     expect(result).toMatchObject({ change: previous?.change ?? null });
   });

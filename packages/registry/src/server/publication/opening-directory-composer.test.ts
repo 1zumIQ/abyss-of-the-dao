@@ -271,7 +271,7 @@ describe('Registry opening directory reuse of the previous composition', () => {
 
     const directory = await runPromise(composeRegistryOpeningDirectory({ index: target, readReleaseDocument, previous }));
 
-    expect(previous.change).toMatchObject({ packageIds: [openingPackageId(1)], openingSources: false });
+    expect(previous.change).toMatchObject({ openingSources: false });
     expect(readReleaseDocument).not.toHaveBeenCalled();
     expect(directory).toBe(before.directory);
     expect(directory.identity.sha256).toBe(await fullRead(catalog, target));

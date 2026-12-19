@@ -190,6 +190,9 @@ export const planIndexSnapshot = Effect.fn('registry.publication.persistence.pla
     sourceHash: request.sourceHash,
     indexObjectId: indexObject.objectId,
     openingDirectoryObjectId: openingDirectoryObject?.objectId ?? null,
+    // An exact replay keeps the first plan's fact: the same base and source
+    // compose the same change.
+    publisherProjectionChanged: input.publisherProjectionChanged,
     expectedCurrentEtag: head?.currentEtag ?? null,
     expectedHeadRevision: head?.revision ?? null,
   }).onConflictDoNothing().returning({ snapshotId: workshopRegistrySnapshots.snapshotId }));

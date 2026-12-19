@@ -65,6 +65,8 @@ export const planInputSchema = z.strictObject({
   indexSha256: registrySha256Schema,
   indexByteLength: registryByteLengthSchema,
   openingDirectory: registryOpeningDirectoryLocatorSchemaV1.safeExtend({ objectId: uuidV7Schema }).nullable().optional().default(null),
+  // Null when the composition had no previous Index to compare.
+  publisherProjectionChanged: z.boolean().nullable().optional().default(null),
 });
 
 export const verifiedInputSchema = z.strictObject({

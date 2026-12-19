@@ -247,6 +247,8 @@ export type RegistryReleasePackageProjectionRead = {
 type ConsumerCacheRequestBase = Pick<RegistryPublicationRequestRead, 'requestId' | 'environment' | 'trustDomain' | 'status'> & Readonly<{
   /** False only when the request's snapshot pins the same directory object as the snapshot it succeeded. */
   openingDirectoryChanged: boolean;
+  /** False only when the request's snapshot recorded that no MOD publisher's name or avatar changed. */
+  publisherProjectionChanged: boolean;
 }>;
 export type RegistryConsumerCachePackagesInput = ReadonlyData<z.input<typeof inputs.packagesInputSchema>>;
 export type RegistryWithdrawalReservationInput = Readonly<z.input<typeof inputs.packageWithdrawalReservationInputSchema>>;
