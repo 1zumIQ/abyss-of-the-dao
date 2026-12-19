@@ -1144,7 +1144,7 @@ describe('frozen publication build plan bytes', () => {
   it('migrates shipped frozen v1 plan bytes to the v5 reader with the v1 compiler profile', () => {
     const decoded = decodeFrozenBytes(publicationBuildPlanCodec, frozenPlanV1);
     expect(decoded.schemaVersion).toBe(5);
-    expect(decoded.data.approvalCatalog.schemaVersion).toBe(1);
+    expect(decoded.data.approvalCatalog?.schemaVersion).toBe(1);
     expect(decoded.data.buildProfile.contentCompiler).toEqual({
       schemaVersion: 1,
       profile: 'workshop-dymod-content-v1',
@@ -1156,7 +1156,7 @@ describe('frozen publication build plan bytes', () => {
   it('reads frozen v2 plan bytes without reinterpreting their profile or catalog', () => {
     const decoded = decodeFrozenBytes(publicationBuildPlanCodec, frozenPlanV2);
     expect(decoded.schemaVersion).toBe(5);
-    expect(decoded.data.approvalCatalog.schemaVersion).toBe(1);
+    expect(decoded.data.approvalCatalog?.schemaVersion).toBe(1);
     expect(decoded.data.buildProfile.contentCompiler).toEqual({
       schemaVersion: 2,
       profile: 'workshop-dymod-content-v2',

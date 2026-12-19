@@ -486,11 +486,13 @@ describe('publication artifact builder', () => {
         additiveData: { capability: 'future-content-reader' },
       },
     };
+    const embeddedCatalog = input.buildPlan.data.approvalCatalog;
+    if (embeddedCatalog === undefined) throw new Error('Expected an embedded approval catalog');
     const approvalCatalog = {
-      ...input.buildPlan.data.approvalCatalog,
+      ...embeddedCatalog,
       additiveRoot: 'future-catalog-root',
       data: {
-        ...input.buildPlan.data.approvalCatalog.data,
+        ...embeddedCatalog.data,
         additiveData: { capability: 'future-catalog-reader' },
       },
     };
