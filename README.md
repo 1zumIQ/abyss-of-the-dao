@@ -23,7 +23,7 @@ The interface supports English and Chinese. Game content stays in its original l
 | Create a module | [Authoring guide](./apps/workshop/public/workshop/authoring-guide.md) · [MVU fields](./apps/workshop/public/workshop/mvu-fields.md) |
 | Import entries, validate drafts or submit for review | [Workshop CLI authoring guide](./docs/operations/workshop-cli-authoring.md) for operators working with native entries and Character Scripts |
 | Run the project | [Local development](#local-development) · [Cloud setup](./docs/operations/cloud-development.md) |
-| Contribute a change | [Repository structure](#repository-structure) · [Checks by change](#checks-by-change) · [Contributing](./CONTRIBUTING.md) |
+| Contribute a change | [Data modeling](./docs/architecture/data-modeling.md) · [Repository structure](#repository-structure) · [Checks by change](#checks-by-change) · [Contributing](./CONTRIBUTING.md) |
 | Maintain or release the project | [Game versions](#game-version-maintenance) · [Releases](#contributions-and-releases) · [Operations CLI](#operations-cli) |
 
 [Builds and validation](#builds-and-validation) · [Documentation](#documentation) · [License](#license)
