@@ -207,7 +207,7 @@ rebuilds the plan from the same durable identity. Mutation identity, not a
 | Explicit `card_manifest_reconciliation` deployment/operator request | All mutable Registry pages: directory, package/exact-release pages and publisher pages. | All `R`-tagged published projections, even when reconciliation finds no content drift. | Configuration and embed shells, private APIs/pages, immutable objects and independent TTL reads. |
 | Unknown scope: a maintenance GET without scope header, an undecodable header (400), a missing, unsucceeded or foreign request, invalid stored scope facts, or a scoped refresh still refused from the sixth delivery | Same explicit mutable Registry full refresh. | All `R`-tagged published projections. | The same independent surfaces above. |
 
-The package and release triggers above refresh the opening directory only when their snapshot pins a different opening-directory object from the snapshot it succeeded. There is one object row per content identity, so equal rows mean equal bytes, and a delayed refresh reads that historical pair, never the latest state. A request without both snapshots refreshes it.
+The package and release triggers above refresh the opening directory only when their snapshot pins a different opening-directory object from the snapshot it succeeded. There is one object row per content identity, so equal rows mean equal bytes, and a delayed refresh reads that historical pair, never the latest state. Two snapshots that both pin no directory count as unchanged. A request without both snapshots refreshes it.
 
 The explicit reconciliation message intentionally combines drift reconciliation
 with an operator full refresh. It is used after active deployment and by the
