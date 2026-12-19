@@ -7,6 +7,7 @@ import type { WorkshopPGliteTestDatabase } from '@daoyuan/database/tooling/works
 import { registrySnapshotPublicationSourceCodec } from '@daoyuan/registry/domain/snapshot-publication';
 
 import { createDrizzleRegistryPublicationPersistence } from './drizzle-persistence';
+import { storeIdentity } from './drizzle-persistence-records';
 import type { RegistryConsumerCachePackageRead, RegistryConsumerCacheRequestRead } from './persistence';
 
 const PUBLISHER = `pub_v1_${'a'.repeat(32)}`;
@@ -221,7 +222,35 @@ async function seed(extraRequests: readonly RequestFixture[] = []): Promise<void
   });
 }
 
-const succeeded = { environment: 'preview', trustDomain: 'preview', status: 'succeeded' } as const;
+// Without snapshots no directory is known unchanged.
+const succeeded = { environment: 'preview', trustDomain: 'preview', status: 'succeeded', openingDirectoryChanged: true } as const;
+
+async function insertObject(objectId: string, kind: 'index' | 'opening_directory', sha256: string): Promise<void> {
+  const directory = kind === 'index' ? 'indexes' : 'opening-directories';
+  await testDatabase.database.query(`
+    insert into workshop_registry_objects (
+      object_id, environment, trust_domain, store_identity, kind, pathname,
+      canonical_sha256, canonical_byte_length, representation_sha256, representation_byte_length
+    ) values ($1, 'preview', 'preview', $2, $3, $4, $5, 64, $5, 64)
+  `, [objectId, storeIdentity('preview'), kind, `workshop-static/registry/v1/${directory}/${sha256}.json`, sha256]);
+}
+
+/** A planned snapshot of `request` that succeeds `previous`, pinning `directoryObjectId`. */
+async function insertSnapshot(input: Readonly<{
+  snapshotId: string; requestId: string; generation: number; previous: string | null; directoryObjectId: string | null;
+}>): Promise<void> {
+  const indexObjectId = id(600 + input.generation);
+  await insertObject(indexObjectId, 'index', input.generation.toString(16).repeat(64).slice(0, 64));
+  await testDatabase.database.query(`
+    insert into workshop_registry_snapshots (
+      snapshot_id, request_id, previous_snapshot_id, environment, trust_domain, generation,
+      source_hash, index_object_id, opening_directory_object_id, expected_current_etag, expected_head_revision
+    ) values ($1, $2, $3, 'preview', 'preview', $4, $5, $6, $7, $8, $9)
+  `, [
+    input.snapshotId, input.requestId, input.previous, input.generation, 'd'.repeat(64), indexObjectId,
+    input.directoryObjectId, input.previous === null ? null : `"etag-${input.generation}"`, input.previous === null ? null : input.generation,
+  ]);
+}
 
 const fileDatabase = shareWorkshopPGliteDatabaseAcrossFile();
 
@@ -269,6 +298,30 @@ describe('Drizzle Registry consumer-cache scope reads', () => {
       persistence.readConsumerCacheRequests(transaction, [stored.requestId])
     ));
     expect(read).toEqual([{ requestId: stored.requestId, ...succeeded, kind: 'publisher_profile_changed', publisherId: PUBLISHER }]);
+  });
+
+  it('reports a changed directory unless the snapshot pins the object its predecessor pinned', async () => {
+    await seed();
+    const [firstDirectory, secondDirectory] = [id(700), id(701)];
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
+      await insertObject(firstDirectory, 'opening_directory', 'a'.repeat(64));
+      await insertObject(secondDirectory, 'opening_directory', 'b'.repeat(64));
+      // cards starts the chain, published keeps its directory and yanked replaces it.
+      await insertSnapshot({ snapshotId: id(710), requestId: requests.cards.requestId, generation: 1, previous: null, directoryObjectId: firstDirectory });
+      await insertSnapshot({ snapshotId: id(711), requestId: requests.published.requestId, generation: 2, previous: id(710), directoryObjectId: firstDirectory });
+      await insertSnapshot({ snapshotId: id(712), requestId: requests.yanked.requestId, generation: 3, previous: id(711), directoryObjectId: secondDirectory });
+    });
+
+    const read = await inTransaction(transaction => persistence.readConsumerCacheRequests(transaction, [
+      requests.cards.requestId, requests.published.requestId, requests.yanked.requestId, requests.profile.requestId,
+    ]));
+    expect(Object.fromEntries(read.map(request => [request.requestId, request.openingDirectoryChanged]))).toEqual({
+      [requests.cards.requestId]: true,
+      [requests.published.requestId]: false,
+      [requests.yanked.requestId]: true,
+      // A request with no snapshot row is unknown.
+      [requests.profile.requestId]: true,
+    });
   });
 
   it('omits a request that does not exist', async () => {

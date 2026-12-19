@@ -63,11 +63,12 @@ function planInvalidation(
       if (packagePublisherId(pkg.packageId) === publisherId) addPackagePages(pkg);
     }
   };
-  const addCollections = () => {
+  const addCollections = (request: RegistryConsumerCacheRequestRead) => {
     pagePaths.add('/workshop');
     addScope({ kind: 'directory' });
     addScope({ kind: 'targets' });
-    addScope({ kind: 'opening-directory' });
+    // Its response is exactly the directory's bytes.
+    if (request.openingDirectoryChanged) addScope({ kind: 'opening-directory' });
   };
   const addPackageSelection = (packageId: string) => {
     addScope({ kind: 'package-summary', packageId });
@@ -91,7 +92,7 @@ function planInvalidation(
         const pkg = byRecord.get(request.packageRecordId);
         if (pkg === undefined) return { kind: 'all' };
         const publisherId = packagePublisherId(pkg.packageId);
-        addCollections();
+        addCollections(request);
         addPackageSelection(pkg.packageId);
         addPackagePages(pkg);
         if (publisherId !== null) {
@@ -113,7 +114,7 @@ function planInvalidation(
         const pkg = byRecord.get(request.packageRecordId);
         if (pkg === undefined) return { kind: 'all' };
         const publisherId = packagePublisherId(pkg.packageId);
-        addCollections();
+        addCollections(request);
         addScope({ kind: 'package', packageId: pkg.packageId });
         addPackagePages(pkg);
         addPublisherPage(publisherId);
@@ -124,7 +125,7 @@ function planInvalidation(
       case 'release_restored': {
         const pkg = byRecord.get(request.packageRecordId);
         if (pkg === undefined) return { kind: 'all' };
-        addCollections();
+        addCollections(request);
         addPackageSelection(pkg.packageId);
         addScope({
           kind: 'release-availability',

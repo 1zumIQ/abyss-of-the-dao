@@ -55,11 +55,11 @@ const dlc: PackageFact = {
 };
 const packageFacts = [own, sibling, withdrawnSibling, unrelated, draft, dlc];
 
-const succeeded = { environment: 'production', trustDomain: 'production', status: 'succeeded' } as const;
+const succeeded = { environment: 'production', trustDomain: 'production', status: 'succeeded', openingDirectoryChanged: true } as const;
 
-function published(pkg: PackageFact = own, requestId = REQUEST): RegistryConsumerCacheRequestRead {
+function published(pkg: PackageFact = own, requestId = REQUEST, openingDirectoryChanged = true): RegistryConsumerCacheRequestRead {
   return {
-    requestId, ...succeeded, kind: 'release_published',
+    requestId, ...succeeded, openingDirectoryChanged, kind: 'release_published',
     packageRecordId: pkg.packageRecordId, packageId: pkg.packageId,
   };
 }
@@ -158,6 +158,19 @@ describe('Registry consumer cache invalidation dependencies', () => {
     expect(plan.apiScopes.some(scope => scope.kind === 'package' || scope.kind === 'release-availability')).toBe(false);
     expect(plan.pagePaths).not.toContain(workshopPackagePagePath(unrelated.packageId));
     expect(plan.pagePaths).not.toContain(workshopPackagePagePath(draft.packageId));
+  });
+
+  it('keeps the opening directory API when every publication pinned the directory it succeeded', async () => {
+    const unchanged = await service([published(own, REQUEST, false)]).resolveConsumerCacheInvalidation(target);
+    if (unchanged.kind !== 'scoped') throw new Error('Expected scoped publication invalidation');
+    expect(unchanged.apiScopes).toEqual(expect.arrayContaining([{ kind: 'directory' }, { kind: 'targets' }]));
+    expect(unchanged.apiScopes).not.toContainEqual({ kind: 'opening-directory' });
+
+    // One changed directory in a batch reaches the shared response.
+    const batch = await service([published(own, REQUEST, false), published(sibling, SECOND_REQUEST, true)])
+      .resolveConsumerCacheInvalidation({ kind: 'requests', requestIds: [REQUEST, SECOND_REQUEST] });
+    if (batch.kind !== 'scoped') throw new Error('Expected scoped batch invalidation');
+    expect(batch.apiScopes).toContainEqual({ kind: 'opening-directory' });
   });
 
   it('refreshes a DLC publication without any publisher page or read', async () => {
