@@ -492,6 +492,8 @@ type SillyTavernHost = Readonly<{
   applyWorldbookWrites?: ApplyWorldbookWrites;
   createWorkshopReadScope?: HostFunction;
   describeWorkshopReads?: HostFunction;
+  /** A read scope's; absent from scopes released before discovery released unrelated books. */
+  releaseWorkshopWorldbook?: HostFunction;
   /** Absent from bridges released before script support and without Helper's script API. */
   captureWorkshopCharacterScripts?: HostFunction;
   /** Absent from bridges released before installation maintenance. */
@@ -1406,18 +1408,21 @@ function createReadAdapter(
       // A session preview may take an unbound book from the host cache.
       // Bound books are content targets, and any possible claim on this
       // character is read from persistence before it can count.
-      if (
-        freshness !== 'session'
-        || name === bindings.primary
-        || bindings.additional.includes(name)
-      ) {
-        return { name, ...yield* readControls(false) };
+      const bound = name === bindings.primary || bindings.additional.includes(name);
+      let book: Effect.Success<ReturnType<typeof readControls>>;
+      if (freshness !== 'session' || bound) {
+        book = yield* readControls(false);
+      } else {
+        const cached = yield* readControls(true);
+        book = mayClaimCharacter(cached.controls, characterId) ? yield* readControls(false) : cached;
       }
-      const cached = yield* readControls(true);
-      return {
-        name,
-        ...mayClaimCharacter(cached.controls, characterId) ? yield* readControls(false) : cached,
-      };
+      // An unbound book that cannot claim this card has no reader after
+      // discovery, so the scope can stop retaining its body. Bound books and
+      // possible claimants stay for the content reads that follow.
+      if (!bound && !mayClaimCharacter(book.controls, characterId)) {
+        yield* Effect.sync(() => host.releaseWorkshopWorldbook?.(name));
+      }
+      return { name, ...book };
     });
 
     let entryCount = 0;
@@ -1580,7 +1585,12 @@ function createReadAdapter(
         withDeadline(
           timers,
           'readWorkshopWorldbookSnapshot',
-          (signal) => host.readWorkshopWorldbookSnapshot(parsedName, { signal }),
+          // Only the raw's serialization or validation is kept, never the
+          // raw; older bridges ignore the shape and detach a full snapshot.
+          (signal) => host.readWorkshopWorldbookSnapshot(parsedName, {
+            signal,
+            shape: options?.fingerprintOnly ? 'fingerprint' : 'entries',
+          }),
           parsedName,
           host.describeWorkshopReads,
         ).pipe(Effect.flatMap((rawSnapshot) => {
@@ -1728,6 +1738,7 @@ export function createSillyTavernWorkshopAdapter(
         // Bridges released before read cancellation have no close capability.
         || (scope.close !== undefined && typeof scope.close !== 'function')
         || (scope.describeWorkshopReads !== undefined && typeof scope.describeWorkshopReads !== 'function')
+        || (scope.releaseWorkshopWorldbook !== undefined && typeof scope.releaseWorkshopWorldbook !== 'function')
       ) {
         throw new TypeError('SillyTavern read scope is incompatible');
       }
@@ -1744,9 +1755,13 @@ export function createSillyTavernWorkshopAdapter(
       } as Pick<SillyTavernHost, typeof names[number] | 'captureWorkshopCharacterScripts'>;
       const close = scope.close as HostFunction | undefined;
       const describeWorkshopReads = scope.describeWorkshopReads as HostFunction | undefined;
+      const releaseWorkshopWorldbook = scope.releaseWorkshopWorldbook as HostFunction | undefined;
       return createReadAdapter({
         ...host,
         ...reads,
+        releaseWorkshopWorldbook: releaseWorkshopWorldbook === undefined
+          ? undefined
+          : (name) => releaseWorkshopWorldbook.call(scope, name),
         describeWorkshopReads: describeWorkshopReads === undefined
           ? undefined
           : () => describeWorkshopReads.call(scope),
