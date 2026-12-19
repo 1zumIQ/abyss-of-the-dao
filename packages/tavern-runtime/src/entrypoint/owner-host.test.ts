@@ -1,9 +1,10 @@
 import { WORKSHOP_TAVERN_CACHE_CONFLICT_DIFFERENCE_LIMIT } from '@daoyuan/domain/tavern';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { persistedWorldbookEntry } from './__fixtures__/worldbook-entry';
 import {
-  compareWorldbookWorkingCopy, samePersistedHostValue, withoutHostAssignedRegexIds,
+  compareWorldbookWorkingCopy, parsedWorldbookBaseline, samePersistedHostValue, withoutHostAssignedRegexIds,
+  worldbookHistoryJson,
 } from './owner-host';
 
 /**
@@ -490,6 +491,76 @@ describe('Worldbook working-copy comparison and conflict localization', () => {
   ])('reports the observable difference for malformed documents (%j, %j)', (cached, persisted, difference) => {
     expect(compareWorldbookWorkingCopy(cached, persisted)).toEqual({
       status: 'recorded', differences: [difference], truncated: false,
+    });
+  });
+
+  describe('a parsed durable baseline', () => {
+    const durable = {
+      hostOnly: { revision: 1 },
+      entries: { 1: persistedWorldbookEntry({ uid: 1, content: 'Stored' }) } as Record<string, Record<string, unknown>>,
+    };
+    const json = JSON.stringify(durable);
+    /** Counts the parses of `text` while `run` compares. */
+    const parsesOf = <T>(text: string, run: () => T) => {
+      const parse = vi.spyOn(JSON, 'parse');
+      try {
+        const result = run();
+        return { result, parses: parse.mock.calls.filter(([raw]) => raw === text).length };
+      } finally {
+        parse.mockRestore();
+      }
+    };
+
+    it.each([[{}], [{ entries: [] }], [{ entries: null }], [[]], [null]])('is refused for a book shaped %j', (parsed) => {
+      expect(parsedWorldbookBaseline(JSON.stringify(parsed), parsed)).toBeNull();
+    });
+
+    it('admits a byte-identical cache without parsing it, which plain JSON still needs', () => {
+      const baseline = parsedWorldbookBaseline(json, JSON.parse(json));
+      expect(parsesOf(json, () => compareWorldbookWorkingCopy(structuredClone(durable), baseline)))
+        .toEqual({ result: null, parses: 0 });
+      expect(parsesOf(json, () => compareWorldbookWorkingCopy(structuredClone(durable), json)))
+        .toEqual({ result: null, parses: 1 });
+    });
+
+    it('trusts only a baseline it made, not a raw book with the same keys', () => {
+      const forged = { json: '{"entries":{}}', book: { entries: {} } };
+      expect(compareWorldbookWorkingCopy({ entries: {} }, forged)?.differences)
+        .toEqual([{ scope: 'book', change: 'cached-only', field: 'entries' }]);
+    });
+
+    it('compares reordered keys and a real edit with the baseline book', () => {
+      const baseline = parsedWorldbookBaseline(json, JSON.parse(json));
+      const { entries, hostOnly } = structuredClone(durable);
+      expect(compareWorldbookWorkingCopy({ entries, hostOnly }, baseline)).toBeNull();
+      entries[1] = { ...entries[1], content: 'Edited' };
+      expect(compareWorldbookWorkingCopy({ hostOnly, entries }, baseline)?.differences)
+        .toEqual([{ scope: 'entry', change: 'changed', uid: 1, field: 'content' }]);
+    });
+
+    it('applies originalData mirrors to private copies and reuses the untouched book for history', () => {
+      const stored = book({ 7: { uid: 7, group: ' a ' } }, {
+        originalData: { entries: [{ uid: 7, extensions: { group: 'imported', vendor: 1 } }] },
+      });
+      const storedJson = JSON.stringify(stored);
+      const parsed = JSON.parse(storedJson) as typeof stored;
+      const baseline = parsedWorldbookBaseline(storedJson, parsed);
+      const mirrored = book({ 7: { uid: 7, group: 'a' } }, {
+        originalData: { entries: [{ uid: 7, extensions: { group: 'a', vendor: 1 } }] },
+      });
+      expect(compareWorldbookWorkingCopy(mirrored, baseline)).toBeNull();
+      expect(parsed).toEqual(stored);
+
+      // A late read of the revision this page replaced, with one more local edit.
+      const replaced = book({ 7: { uid: 7, group: 'before' } });
+      const history = { replaced: worldbookHistoryJson(replaced, String), written: worldbookHistoryJson(stored, String) };
+      const late = { ...mirrored, entries: { 7: { uid: 7, group: 'before', vendor: 2 } } };
+      for (const persisted of [baseline, storedJson]) {
+        const { result, parses } = parsesOf(storedJson, () => compareWorldbookWorkingCopy(late, persisted, () => history));
+        expect(result).toMatchObject({ baseline: 'superseded' });
+        expect(parses).toBe(persisted === storedJson ? 1 : 0);
+      }
+      expect(parsed).toEqual(stored);
     });
   });
 
