@@ -317,10 +317,10 @@ const buildDocument = Effect.fn('card-data.build-originals-document')(function* 
     const enabled = new Set<number>();
     for (const { entryId, sourceBinding } of core.card.entries) {
       if (!members.has(entryId)) continue;
-      if (sourceBinding.sourceType !== 'worldbook' || data.originals[entryId]?.status !== 'available') {
+      if (data.originals[entryId]?.status !== 'available') {
         throw new Error(`Missing built-in DLC original ${entryId}`);
       }
-      enabled.add(sourceBinding.sourceId);
+      if (sourceBinding.sourceType === 'worldbook') enabled.add(sourceBinding.sourceId);
     }
     for (const kind of Object.keys(directoryUids) as (keyof typeof directoryUids)[]) {
       const definition = core.card.entries.find(({ sourceBinding }) =>

@@ -21,7 +21,7 @@ import { createWorkshopContentRuntime } from '../runtime/content';
 import { FakeAdapter } from './__fixtures__/fake-adapter';
 import { readWorkshopTavernRuntimeContent } from './inventory';
 
-async function bundleHarness() {
+async function bundleHarness(useDefaults = false) {
   resetControllerFixtures();
   const core = await loadVerifiedCardCoreSnapshot(BUNDLE_CORE_VERSION);
   const source = await readRegisteredCardSourceFile(BUNDLE_CORE_VERSION);
@@ -43,9 +43,14 @@ async function bundleHarness() {
     const name = sourceBinding.sourceName + ([293, 36, 93].includes(uid) ? '\nLocal note' : '');
     return [{ ...projectWorkshopDymodWorldbookToTavernV2(worldbook, name, defaultEnabled), uid }];
   });
-  const regexes = injection.entries.filter(entry => entry.type === 'regex').map(({ target }) => {
-    const original = workshopPatchedEntryContentSchema('regex', 'published').parse(originals.get(target.entryId));
-    return projectWorkshopDymodRegexToTavernV2(original, original.scriptName, original.id, !original.disabled);
+  const regexIds = new Set(builtinDlcs.flatMap(bundle => bundle.regexIds));
+  const regexMembers = new Map(core.card.entries.flatMap(({ sourceBinding, entryId, defaultEnabled }) =>
+    sourceBinding.sourceType === 'regex' && regexIds.has(sourceBinding.sourceId)
+      ? [[sourceBinding.sourceId, { entryId, defaultEnabled }] as const] : []));
+  const regexes = [...injection.entries.filter(entry => entry.type === 'regex').map(entry => entry.target), ...regexMembers.values()].map(({ entryId }) => {
+    const original = workshopPatchedEntryContentSchema('regex', 'published').parse(originals.get(entryId));
+    const enabled = !original.disabled && (useDefaults || !regexIds.has(original.id));
+    return projectWorkshopDymodRegexToTavernV2(original, original.scriptName, original.id, enabled);
   });
   // A local edit without any recorded provider must survive uninstall and reinstall.
   const modified = primary.map(entry => entry.uid === 293 ? { ...entry, content: 'Local edit' } : entry);
@@ -58,7 +63,7 @@ async function bundleHarness() {
   const harness = createHarness(adapter, {
     coreCardSource: { resolve: () => Effect.succeed({ ...core.card, originals }) },
   });
-  return { harness, adapter, name, primary, modified, installedIds, injection, releases, originals, bundleIds };
+  return { harness, adapter, name, primary, modified, installedIds, injection, releases, originals, bundleIds, regexMembers };
 }
 
 async function injectionPatches({ injection, releases, originals }: Awaited<ReturnType<typeof bundleHarness>>) {
@@ -87,7 +92,7 @@ async function injectionPatches({ injection, releases, originals }: Awaited<Retu
 }
 
 it('applies the unified injection to the original 5.7.0 bindings across removal and reinstall of every bundle', async () => {
-  const fixture = await bundleHarness();
+  const fixture = await bundleHarness(true);
   const { harness, adapter, name, primary, modified, installedIds, injection, releases, bundleIds } = fixture;
   const { replacements, expectedControllers } = await injectionPatches(fixture);
   const initial = await capture(harness);
@@ -96,6 +101,11 @@ it('applies the unified injection to the original 5.7.0 bindings across removal 
   for (const installed of [false, true]) {
     const snapshot = installed ? await capture(harness) : initial;
     const switches = snapshot.worldbookEntries.filter(({ entry }) => bundleIds.has(entry.uid));
+    const cardRegexes = snapshot.regexes.flatMap(({ sourceId, regex }) => {
+      const member = fixture.regexMembers.get(regex.id);
+      if (!member?.defaultEnabled) return [];
+      return [{ sourceId, entryId: member.entryId, sourceIdentity: { id: regex.id, scriptName: regex.scriptName }, enabled: regex.enabled }];
+    });
     const evidence = releases;
     const plan = currentPlan({
       kind: 'source-target', snapshotId: snapshot.snapshotId,
@@ -103,11 +113,12 @@ it('applies the unified injection to the original 5.7.0 bindings across removal 
       source: {
         ...(snapshot.installation?.installedBuiltinDlcs && { installedBuiltinDlcs: snapshot.installation.installedBuiltinDlcs }),
         packages: capturedSourcePackages(snapshot).map(pkg => ({ ...pkg, contentVersion: injection.contentVersion })),
-        replacements: capturedSourceReplacements(snapshot), cardRegexes: [],
+        replacements: capturedSourceReplacements(snapshot), cardRegexes,
         primaryWorldbooks: switches.map(({ sourceId, entry }) => ({ sourceId, enabled: entry.enabled })),
       },
       target: {
-        coreVersion: BUNDLE_CORE_VERSION, installedBuiltinDlcs: installed ? installedIds : [], replacements, cardRegexes: [],
+        coreVersion: BUNDLE_CORE_VERSION, installedBuiltinDlcs: installed ? installedIds : [], replacements,
+        cardRegexes: cardRegexes.map(row => ({ ...row, enabled: installed })),
         primaryWorldbooks: switches.map(({ sourceId }) => ({ sourceId, enabled: installed })),
         packages: evidence.map(identity => ({
           release: planRelease(identity), installationOwnership: 'manual', entries: [],
@@ -134,6 +145,9 @@ it('applies the unified injection to the original 5.7.0 bindings across removal 
       if (content !== undefined) return { ...entry, content };
       return bundleIds.has(entry.uid) ? { ...entry, enabled: installed } : entry;
     }));
+    for (const [id, member] of fixture.regexMembers) {
+      expect(adapter.state.regexes.find(regex => regex.id === id)?.enabled).toBe(installed && member.defaultEnabled);
+    }
     const runtime = await runPromise(readWorkshopTavernRuntimeContent(adapter));
     expect(runtime.entities).toEqual([]);
     expect([...bundleIds].filter(uid => runtime.builtins.has(uid))).toHaveLength(installed ? bundleIds.size : 0);

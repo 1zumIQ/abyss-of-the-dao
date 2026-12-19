@@ -169,23 +169,22 @@ function bundleControls({ binding, proposalState, replacements }: WorkshopPrevie
   const proposed = new Map(proposalState.core.entries.map(entry => [entry.entryId, entry]));
   const enabled = new Set<number>();
   type Controls = NonNullable<NonNullable<WorkshopPreviewWorkerViewState['card']>['bundleControls']>;
-  const rows = new Map<number, Controls['bundles'][number]['entries'][number]>();
-  const members = new Set(releases.flatMap(bundle => bundle.uids));
+  const rows = new Map<string, Controls['bundles'][number]['entries'][number]>();
+  const members = new Set(releases.flatMap(bundle => bundle.memberEntryIds));
   for (const { entryId, sourceBinding: source } of binding.manifest.entries) {
-    if (source.sourceType !== 'worldbook') continue;
     const entry = proposed.get(entryId);
-    if (entry?.enabled) enabled.add(source.sourceId);
-    if (!members.has(source.sourceId)) continue;
-    rows.set(source.sourceId, {
+    if (source.sourceType === 'worldbook' && entry?.enabled) enabled.add(source.sourceId);
+    if (!members.has(entryId)) continue;
+    rows.set(entryId, {
       entryId, name: source.sourceName, enabled: entry?.enabled ?? null, editable: entry?.editable ?? false,
     });
   }
   return {
     directDirectory: Object.values(directoryUids).some(uid => enabled.has(uid)),
     directoryChanged: replacements?.proposed?.directoryEdit || directoryChanged(binding.coreVersion, installed, enabled),
-    bundles: releases.map(({ packageId, displayName, uids }) => ({
+    bundles: releases.map(({ packageId, displayName, memberEntryIds }) => ({
       packageId, displayName, installed: installed.has(packageId),
-      entries: uids.flatMap(uid => rows.get(uid) ?? []),
+      entries: memberEntryIds.flatMap(id => rows.get(id) ?? []),
     })),
   };
 }

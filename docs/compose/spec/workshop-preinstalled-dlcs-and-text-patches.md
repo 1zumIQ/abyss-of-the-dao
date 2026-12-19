@@ -21,7 +21,9 @@ Maintain one JSON file per DLC with only `packageId`, `displayName` and
 ordered `memberEntryIds`. The CardManifest generator includes these
 definitions in v2 as `preinstalledDlcs`. Reuse the DLC ID, display name
 and Entry Group member schemas. Require unique package IDs and nonempty,
-disjoint member lists of existing primary Worldbook or Character entries.
+disjoint member lists of primary Worldbook, Character or card Regex entries.
+The opening creator and each of the three MVU status bars ship as separate
+preinstalled DLCs with their original Regex IDs and default switches.
 Core owns the remainder. Entry Groups can still overlap and share each
 entry's native switch. They confer no ownership or installation state.
 
@@ -83,8 +85,8 @@ switches. This replaces the unshipped `bundlesKnown` marker.
 Carry the observed and proposed membership in the existing source and
 target plan. Preserve unknown source membership for stale-plan checks.
 On a card with built-ins, a confirmed apply records the final set, even
-when no native switch changes. Reuse `primaryWorldbooks` for switch
-changes. Compare membership during no-op detection, fresh preflight and
+when no native switch changes. Reuse `primaryWorldbooks` and `cardRegexes` for
+switch changes. Compare membership during no-op detection, fresh preflight and
 durable readback. Store no second switch list or saved uninstall snapshot.
 
 Require the exact core version even on membership-only plans. Tavern
@@ -105,7 +107,7 @@ without rerunning the solver.
 | Transition | Behavior |
 | --- | --- |
 | Installed | Each member has its own switch. Do not cascade faction changes or follow references in prose. |
-| Removed | Disable members in place. Retain names and UIDs. Individual and group edits cannot re-enable them. |
+| Removed | Disable members in place. Retain names and native IDs. Individual and group edits cannot re-enable them. |
 | Reinstalled | Reuse original bindings and effective defaults. Preserve unrelated local edits and never allocate duplicates. |
 
 When the last provider and its built-in owner both leave, use the existing
