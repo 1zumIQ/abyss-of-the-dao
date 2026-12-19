@@ -6218,6 +6218,35 @@ describe('Workshop Tavern controller', () => {
     expect(reportedOperations()).toContain('prepared apply');
   });
 
+  // #1295: Regexes on the page that the saved card lacks stop the apply until the user saves or reloads.
+  it('refuses unsaved character Regexes before any write without reporting, and applies once saved', async () => {
+    const adapter = new FakeAdapter();
+    const harness = createHarness(adapter);
+    const initial = await capture(harness);
+    const prepared = await prepare(harness, managedRegexPlan(initial.snapshotId, [0]));
+    const captureRegexes = adapter.captureCharacterRegexes.bind(adapter);
+    adapter.captureCharacterRegexes = () => fromAsync(async () => {
+      throw new WorkshopTavernAdapterError(
+        { stage: 'content-projection', field: 'character-regex', reason: 'character-regexes-unsynchronized' },
+        { cause: new Error('fixture unsaved Regex') },
+      );
+    });
+
+    await harness.send(applyPreparedMessage(prepared.previewId, 'action_unsaved_regex_01'));
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure', code: 'write-failed', partial: false,
+      diagnostic: { stage: 'apply-preflight', reason: 'character-regexes-unsynchronized' },
+    });
+    expect(adapter.calls).toEqual([]);
+    expect(reportedOperations()).toEqual([]);
+
+    adapter.captureCharacterRegexes = captureRegexes;
+    const saved = await capture(harness);
+    await apply(harness, managedRegexPlan(saved.snapshotId, [0]), 'action_unsaved_regex_02');
+    expect(adapter.calls).toContain('regex');
+  });
+
   it('releases a cancelled apply for the next capture while the World Info module is still loading', async () => {
     const { adapter, harness, applyMessage } = await prepareApply();
     const host = createOwnerHost();
