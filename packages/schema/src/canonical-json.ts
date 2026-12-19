@@ -481,6 +481,11 @@ const stringEscapes = Array.from({ length: 128 }, (_, code) => {
   return needsEscape.test(character) ? JSON.stringify(character).slice(1, -1) : undefined;
 });
 
+// Only selects a comparison: both verify every code unit and escape spelling.
+const denseRunLength = 16;
+const denseAfterShortRuns = 8;
+const sparseRunLength = 64;
+
 type PreviousBody = Readonly<{ value: string; length: number }>;
 
 /**
@@ -596,7 +601,14 @@ function matchParsedText(
       onLongString?.(value, start, offset);
       return true;
     }
+    let shortRuns = 0;
     for (let pos = 0; pos < value.length;) {
+      if (shortRuns === denseAfterShortRuns) {
+        pos = matchDenseRun(value, pos);
+        if (pos < 0) return false;
+        shortRuns = 0;
+        continue;
+      }
       if (nextEscape < offset) {
         nextEscape = text.indexOf('\\', offset);
         if (nextEscape < 0) nextEscape = text.length;
@@ -613,6 +625,7 @@ function matchParsedText(
         if (part.includes('"') || !match(part)) return false;
       }
       pos += length;
+      shortRuns = length < denseRunLength ? shortRuns + 1 : 0;
       if (pos === value.length) break;
       const escape = stringEscapes[value.charCodeAt(pos++)];
       if (!escape) return false;
@@ -624,6 +637,28 @@ function matchParsedText(
     }
     onLongString?.(value, start, offset);
     return true;
+  }
+
+  // Where escapes are frequent, such as alternating line breaks and CJK text,
+  // walk both strings unit by unit instead of searching for every backslash.
+  // Return to the search after a long literal run. Returns the next position
+  // in the value, or -1 on a mismatch.
+  function matchDenseRun(value: string, pos: number): number {
+    for (let literal = 0; pos < value.length; pos++) {
+      const code = value.charCodeAt(pos);
+      if (code >= 0x20 && code !== 34 && code !== 92) {
+        if (text.charCodeAt(offset++) !== code) return -1;
+        if (++literal === sparseRunLength) return pos + 1;
+        continue;
+      }
+      literal = 0;
+      const escape = stringEscapes[code]!;
+      if (escape.length === 2
+        ? text.charCodeAt(offset) !== 92 || text.charCodeAt(offset + 1) !== escape.charCodeAt(1)
+        : !text.startsWith(escape, offset)) return -1;
+      offset += escape.length;
+    }
+    return pos;
   }
 
   return writeParsedChunks(input, match, matchStringBody) && offset === text.length;
