@@ -7,7 +7,7 @@ import {
   omitTavernHelperScriptRuntimeStateV1,
   type WorkshopTavernObservedScriptV1,
 } from '@daoyuan/domain/tavern/helper-script';
-import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
+import { canonicalJsonEquals, type CanonicalJsonStringLengths } from '@daoyuan/schema/canonical-json';
 import type { WorkshopDymodVerifiedRegistryAuthority } from '@daoyuan/rules/transport/verifier';
 
 import type {
@@ -112,6 +112,12 @@ export type PreparedRecord = PreparedPlan & Readonly<{
   scope: ApplyReadbackScope;
   sourceState: NormalizedApplyState;
   targetState: NormalizedApplyState;
+  /**
+   * Shared by this operation's admissions while their snapshots are still
+   * held: preparation, fresh preflight and the fresh target. Final capture
+   * measures alone, so no earlier read's text outlives the writes.
+   */
+  snapshotLengths: CanonicalJsonStringLengths;
 }>;
 
 /** Console/Sentry-only triage label; the protocol diagnostic stays 'snapshot'. */
@@ -555,7 +561,7 @@ export function buildCapacityCheckedMutations(
     name: target.managedName,
     ledger,
   }, inventoryMaps(ledger), createOpaqueId(), new Map(), createOpaqueId, capture.snapshot.diagnostics);
-  admitWorkshopTavernSnapshotSize(snapshot, 'target-materialization');
+  admitWorkshopTavernSnapshotSize(snapshot, 'target-materialization', prepared.snapshotLengths);
   const primaryWrites = [...primarySwitches].filter(([, changes]) => changes.some(
     change => change.expectedEnabled !== change.enabled || change.entry !== undefined,
   ));
