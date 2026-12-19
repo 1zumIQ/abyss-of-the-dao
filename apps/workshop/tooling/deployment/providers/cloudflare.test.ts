@@ -398,7 +398,12 @@ describe('Cloudflare Workshop cached compilation', () => {
     });
     expect(await readFile(join(projectRoot, '.sentry-sourcemaps/client/index.js.map'), 'utf8')).toContain('debugId');
     await expect(readFile(join(projectRoot, 'dist/client/index.js.map'))).rejects.toMatchObject({ code: 'ENOENT' });
-    expect(await readFile(join(projectRoot, 'dist/server/index.js.map'), 'utf8')).toContain('debugId');
+    const sentryMap = JSON.parse(await readFile(join(projectRoot, '.sentry-sourcemaps/server/index.js.map'), 'utf8'));
+    const workerMap = JSON.parse(await readFile(join(projectRoot, 'dist/server/index.js.map'), 'utf8'));
+    const { sourcesContent, ...mapping } = sentryMap;
+    expect(sourcesContent).toEqual(['export default {};']);
+    expect(mapping.debugId).toBeTruthy();
+    expect(workerMap).toEqual(mapping);
   });
 
   it('remote-caches the Production compile before target validation refuses a Preview artifact', async () => {
