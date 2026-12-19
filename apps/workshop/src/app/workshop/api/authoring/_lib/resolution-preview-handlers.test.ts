@@ -12,6 +12,7 @@ import {
   expectPrivateNoStore,
   inexactZoneFlagEnvironment,
 } from '@/app/workshop/api/_lib/__tests__/handler-http';
+import { workshopValidationCatalog } from '@/platform/validation/catalog';
 
 import {
   createWorkshopAuthoringResolutionPreviewHttpHandlers,
@@ -117,7 +118,9 @@ describe('Workshop authoring resolution preview HTTP handler', () => {
       expect.any(Function),
       environment,
     );
-    expect(getResolutionPreview).toHaveBeenCalledWith(transaction, actor, draftId);
+    expect(getResolutionPreview).toHaveBeenCalledWith(
+      transaction, actor, draftId, workshopValidationCatalog,
+    );
   });
 
   it('returns the graph and a structured issue instead of 422 for an invalid version', async () => {

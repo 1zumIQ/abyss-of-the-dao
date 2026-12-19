@@ -7,16 +7,18 @@ import {
   decodeRegistryIndexWire,
   encodeRegistryIndexWire,
   encodeRegistryIndexWireAt,
+  encodeVerifiedRegistryIndex,
   identifyRegistryIndex,
   isRegistryReleaseContentSupported,
   registryAvailablePackageSchemaV5,
   registryAvailablePackageSchemaV6,
   registryIndexWireSchemaV3,
+  type RegistryAvailablePackageReleaseV6,
   registryIndexWireSchemaV4,
   registryIndexWireSchemaV5,
 } from './snapshot-index';
 import { verifyRegistryIndexCanonicalBytes } from './snapshot-verification';
-import { cardManifestCodec } from '@daoyuan/domain/card-manifest';
+import { cardManifestCodec, cardManifestDataSchemaV2, type CardManifestData } from '@daoyuan/domain/card-manifest';
 import { V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE } from '@daoyuan/domain/card-manifest/testing/v52-partial-manifest';
 
 // Frozen V3 shape: never construct historical bytes with the current writer.
@@ -181,6 +183,53 @@ describe('Registry Index compact wire', () => {
     expect(zodIssuesThrownBy(() => decodeRegistryIndexWire({ ...wire, schemaVersion: 5 }))).toContainEqual(zodIssue(['packages', 0, 'releases', 0, 'thumbnail'], 'unrecognized_keys', { keys: ['pathnameVersion'] }));
     expect(zodIssuesThrownBy(() => decodeRegistryIndexWire({ ...wire, schemaVersion: 4 }))).toContainEqual(zodIssue(['packages', 0, 'releases', 0, 'thumbnail'], 'unrecognized_keys', { keys: ['pathnameVersion'] }));
     expect(registryAvailablePackageSchemaV5.safeParse(pkg).success).toBe(false);
+  });
+
+  it.each([
+    { expected: 4, change: () => undefined },
+    { expected: 5, change: (release: RegistryAvailablePackageReleaseV6) => { release.contentVersion = 2; release.counts.scriptEntries = 2; } },
+    {
+      expected: 6,
+      change: (release: RegistryAvailablePackageReleaseV6) => {
+        release.thumbnail = { ...release.thumbnail!, pathname: `packages/018f0000-0000-7000-8000-000000000002/assets/${'d'.repeat(64)}.webp` };
+      },
+    },
+    { expected: 7, change: () => undefined, nativeCard: true },
+  ])('writes v$expected exactly as the exhaustive down-level search, authenticating each candidate once', async ({ expected, change, nativeCard }) => {
+    const decoded = decodeRegistryIndexWire(frozenIndexV3);
+    const pkg = decoded.packages[0];
+    if (pkg.availability !== 'available') throw new Error('Expected available fixture');
+    change(pkg.releases[0]);
+    const v1 = V52_PARTIAL_CARD_MANIFEST_TEST_FIXTURE.data;
+    const native: CardManifestData = {
+      coreVersion: v1.coreVersion, source: v1.source,
+      entries: v1.entries.flatMap((entry) => (entry.provenance === 'source-backed' ? [entry] : [])),
+      entryGroups: [{ id: 'daoyuan.worldbook.core.mvu', displayName: 'MVU', description: '', memberEntryIds: ['daoyuan.worldbook.mvu_update'] }],
+    };
+    const index = nativeCard
+      ? { ...decoded, cardManifests: [cardManifestDataSchemaV2.parse(native)] }
+      : decoded;
+    // Every registered version in turn, each with its own full exactness check.
+    const exhaustive = ([4, 5, 6] as const).flatMap((version) => {
+      try {
+        return [encodeRegistryIndexWireAt(version, index)];
+      } catch {
+        return [];
+      }
+    })[0] ?? encodeRegistryIndexWireAt(7, index);
+
+    const verified = await encodeVerifiedRegistryIndex(index);
+
+    expect(exhaustive.schemaVersion).toBe(expected);
+    expect(encodeRegistryIndexWire(index)).toEqual(exhaustive);
+    expect(verified.sourceSchemaVersion).toBe(expected);
+    expect(verified.identity.canonicalJson).toBe(requireCanonicalJson(exhaustive));
+    expect(verified.current).toEqual(decodeRegistryIndexWire(exhaustive));
+  });
+
+  it('rejects an Index the current version cannot represent', async () => {
+    const index = decodeRegistryIndexWire(frozenIndexV3);
+    await expect(encodeVerifiedRegistryIndex({ ...index, openingDirectory: null })).rejects.toThrow(TypeError);
   });
 
   it('binds a package-shared thumbnail to its own package and content', () => {

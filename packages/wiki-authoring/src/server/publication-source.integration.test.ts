@@ -14,7 +14,7 @@ import {
   readWikiPublicationFingerprint,
   readWikiPublicationSelections,
 } from '@daoyuan/wiki-authoring/server/publication-source';
-import { wikiSelectionFingerprint } from '../publication/projection';
+import { planWikiPublication, wikiSelectionFingerprint } from '../publication/projection';
 import { pruneWikiHistory } from './history';
 
 let testDatabase: WikiTestDatabase;
@@ -27,8 +27,8 @@ function query(sql: string, parameters: unknown[] = []) {
   return testDatabase.database.query(sql, parameters);
 }
 
-function read() {
-  return testDatabase.execute(readWikiPublicationSelections);
+function read(packageIds?: readonly string[]) {
+  return testDatabase.execute((database) => readWikiPublicationSelections(database, packageIds));
 }
 
 const fileDatabase = shareWorkshopPGliteDatabaseAcrossFile();
@@ -222,5 +222,106 @@ describe('readWikiPublicationSelections', () => {
     ]));
     expect(new Set(versions.get(same))).toEqual(new Set(['1.0.0', '1.1.0']));
     expect(versions.get(changed)).toEqual(['1.0.0']);
+  });
+});
+
+describe('readWikiPublicationSelections of named packages', () => {
+  /** Entries in ID order, as Datasets are planned. */
+  const sorted = <Entry extends Readonly<{ entryId: string }>>(entries: readonly Entry[]) => (
+    [...entries].sort((left, right) => left.entryId.localeCompare(right.entryId))
+  );
+
+  /**
+   * The fingerprint a run that reads only `packageIds` computes, carrying
+   * every other Dataset's selection hash from the plan of `served`.
+   */
+  async function scopedFingerprint(served: Awaited<ReturnType<typeof read>>, packageIds: readonly string[]) {
+    const scope = new Set(packageIds.map((packageId) => `workshop:${packageId}`));
+    const carried = planWikiPublication(served).workshop
+      .filter(({ datasetId }) => !scope.has(datasetId))
+      .map(({ datasetId, selection }) => ({ datasetId, selection, manifest: 'a'.repeat(64), projection: 'b'.repeat(64) }));
+    return planWikiPublication(await read(packageIds), carried).fingerprint;
+  }
+
+  it('reads what a full read selects of each package, and converges on the full fingerprint after each event', async () => {
+    const { packages, events } = await withReplicaFixtureWrites(testDatabase.database, async () => {
+      await query(
+        'insert into workshop_wiki_builtin_datasets (dataset_id, manifest_revision) values ($1, $2)',
+        ['builtin:v55', 'a'.repeat(64)],
+      );
+      // A package with an edition, one whose release has no Wiki document, and one with a single public entry.
+      const edited = await insertPackage('edited');
+      const editedEntry = await insertEntry(edited);
+      const earlier = await insertRelease(edited, '1.0.0', [editedEntry]);
+      const latest = await insertRelease(edited, '2.0.0', [editedEntry]);
+      await selectRevision(editedEntry, earlier);
+      await selectRevision(editedEntry, latest);
+      const bare = await insertPackage('bare');
+      await insertRelease(bare, '1.0.0', [await insertEntry(bare)]);
+      const single = await insertPackage('single');
+      const singleEntry = await insertEntry(single);
+      const singleRelease = await insertRelease(single, '1.0.0', [singleEntry]);
+      await selectRevision(singleEntry, singleRelease);
+      return {
+        packages: ['dlc:daoyuan.edited', 'dlc:daoyuan.bare', 'dlc:daoyuan.single', 'dlc:daoyuan.none'],
+        events: [
+          ['last entry hidden', 'dlc:daoyuan.single', () => selectRevision(singleEntry, singleRelease, 'hidden')],
+          ['last entry listed again', 'dlc:daoyuan.single', () => selectRevision(singleEntry, singleRelease)],
+          ['withdrawal', 'dlc:daoyuan.single', () => query(
+            `update workshop_packages set deleted_at = now(), deleted_by_profile_id = created_by_profile_id,
+              availability_revision = availability_revision + 1, availability_updated_at = now(), updated_at = now()
+              where package_record_id = $1`,
+            [single],
+          )],
+          ['restore', 'dlc:daoyuan.single', () => query(
+            `update workshop_packages set deleted_at = null, deleted_by_profile_id = null,
+              availability_revision = availability_revision + 1, availability_updated_at = now(), updated_at = now()
+              where package_record_id = $1`,
+            [single],
+          )],
+          ['yank of the highest release', 'dlc:daoyuan.edited', () => query(
+            `update workshop_package_releases set yanked_at = now(), availability_updated_at = now(),
+              yanked_by_profile_id = (select created_by_profile_id from workshop_packages where package_record_id = $2)
+              where release_id = $1`,
+            [latest, edited],
+          )],
+        ] as const,
+      };
+    });
+
+    let served = await read();
+    for (const packageId of packages) {
+      expect({ packageId, entries: sorted((await read([packageId])).entries) })
+        .toEqual({ packageId, entries: sorted(served.entries.filter((entry) => entry.packageId === packageId)) });
+    }
+    for (const [event, packageId, apply] of events) {
+      await withReplicaFixtureWrites(testDatabase.database, async () => {
+        await apply();
+      });
+      const full = await read();
+      expect({ event, changed: wikiSelectionFingerprint(full) !== wikiSelectionFingerprint(served) })
+        .toEqual({ event, changed: true });
+      expect({ event, fingerprint: await scopedFingerprint(served, [packageId]) })
+        .toEqual({ event, fingerprint: wikiSelectionFingerprint(full) });
+      served = full;
+    }
+  });
+
+  it('reads no entry of another package however much history it has', async () => {
+    const named = await withReplicaFixtureWrites(testDatabase.database, async () => {
+      const busy = await insertPackage('busy');
+      const busyEntry = await insertEntry(busy);
+      for (const version of ['1.0.0', '1.1.0', '1.2.0', '1.3.0']) {
+        const release = await insertRelease(busy, version, [busyEntry]);
+        await selectRevision(busyEntry, release);
+        await selectRevision(busyEntry, release);
+      }
+      const quiet = await insertPackage('quiet');
+      const quietEntry = await insertEntry(quiet);
+      await selectRevision(quietEntry, await insertRelease(quiet, '1.0.0', [quietEntry]));
+      return quietEntry;
+    });
+
+    expect((await read(['dlc:daoyuan.quiet'])).entries).toMatchObject([{ entryId: named, editions: [] }]);
   });
 });

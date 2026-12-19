@@ -5,7 +5,7 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 import { openingDirectoryCodec, openingDirectorySchemaV1, type OpeningDirectoryV1 } from '@daoyuan/domain/opening/directory';
 
 import { registryOpeningDirectoryPathnameV1 } from '@daoyuan/domain/registry/authority';
-import type { RegistryIndex } from '@daoyuan/domain/registry/snapshot';
+import { registryVisibleRelease, type RegistryIndex, type RegistryPackageV6 } from '@daoyuan/domain/registry/snapshot';
 
 import {
   OPENING_DIRECTORY_MAX_CANONICAL_BYTES,
@@ -59,11 +59,20 @@ export function openingDirectoryLocator(directory: VerifiedOpeningDirectoryV1) {
   return registryOpeningDirectoryLocatorSchemaV1.parse({ pathname: registryOpeningDirectoryPathnameV1(directory.identity.sha256), sha256: directory.identity.sha256, byteLength: directory.identity.byteLength });
 }
 
-/** Visibility is selected before content, so an empty latest release removes old presets. */
+/**
+ * The package's directory source, if it has one. Visibility is selected before
+ * content, so an empty latest release removes old presets.
+ */
+export function selectOpeningDirectoryRelease(pkg: RegistryPackageV6) {
+  const release = registryVisibleRelease(pkg);
+  return pkg.availability !== 'available' || release === null || release.counts.openingPresets === 0
+    ? null
+    : { pkg, release };
+}
+
 export function selectOpeningDirectoryReleases(index: RegistryIndex) {
   return index.packages.flatMap((pkg) => {
-    if (pkg.availability !== 'available') return [];
-    const release = pkg.releases.find((candidate) => candidate.availability === 'available');
-    return !release || release.counts.openingPresets === 0 ? [] : [{ pkg, release }];
+    const selected = selectOpeningDirectoryRelease(pkg);
+    return selected === null ? [] : [selected];
   });
 }

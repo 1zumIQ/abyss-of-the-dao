@@ -36,6 +36,7 @@ import type {
   WorkshopReviewDecisionPersistence,
   WorkshopReviewReadPersistence,
 } from './persistence';
+import { materializeApprovalCatalog } from '@daoyuan/publication/server/approval-catalog';
 import { createWorkshopApprovalPublicationPlanFactory } from './approval-publication';
 import {
   createWorkshopReviewDecisionOperation,
@@ -864,12 +865,20 @@ describe('Workshop review decision operation', () => {
           buildProfile: PUBLICATION_BUILD_PROFILE_V1,
           publicStoreIdentity: 'workshop-preview-blob-public',
           publicOrigin: 'https://workshop-preview.public.blob.example.test',
-          approvalCatalog: catalog.envelope,
-          approvalCatalogHash: catalog.catalogHash,
+          approvalCatalogReference: expect.objectContaining({ catalogSchemaVersion: 2 }),
+          approvalCatalogHash: expect.any(String),
           frozenAt: '2026-07-19T00:00:30.000Z',
         },
       }),
     }));
+    const publication = persistDecision.mock.calls[0]![1].publication!;
+    const frozen = materializeApprovalCatalog(
+      publication.buildPlan.approvalCatalogReference!,
+      publication.buildPlan.approvalCatalogHash,
+      publication.approvalCardManifests,
+    );
+    // The candidate reaches none of catalog B's packages, so its approval freezes only B's cards.
+    expect(frozen).toEqual({ cardManifests: currentCatalog.cardManifests, packages: [] });
   });
 
   it('replays an exact rejection and conflicts on changed or opposite commands', async () => {

@@ -185,6 +185,21 @@ it('reads no selected document when the served catalog already has the fingerpri
   expect(mocks.readEntries).not.toHaveBeenCalled();
 });
 
+it('reads only the packages a publish run names once the served catalog lets it carry the others', async () => {
+  const { environment } = createNamespace();
+  mocks.readSelections.mockResolvedValue(selections('first'));
+  await run(publish, environment).result;
+  mocks.readSelections.mockReset().mockImplementation(async (_database, packageIds) => (
+    packageIds === undefined || packageIds.includes('dlc:daoyuan.pack') ? selections('first') : { builtin: [], entries: [] }
+  ));
+  const named = wikiPublicationWorkflowInputCodec.encode({
+    task: 'publish', origin: 'source_event', packageIds: ['dlc:daoyuan.other'],
+  });
+
+  await expect(run(named, environment).result).resolves.toMatchObject({ status: 'unchanged', selections: 'packages' });
+  expect(mocks.readSelections).toHaveBeenCalledExactlyOnceWith(expect.anything(), ['dlc:daoyuan.other']);
+});
+
 it('advances the Wiki pointer from the catalog it replaced, then writes the operator copy', async () => {
   const { values, pointer, environment } = createNamespace();
   mocks.readSelections.mockResolvedValue(selections('first'));

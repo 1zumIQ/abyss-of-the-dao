@@ -44,6 +44,13 @@ export type WorkshopCatalogReleaseRecord = Readonly<{
 }>;
 
 /**
+ * A release's facts other than its availability. Projection guards admit only
+ * inserts into the rows they come from, so a release ID always names them.
+ */
+export type WorkshopCatalogReleaseFacts = Omit<WorkshopCatalogReleaseRecord, 'yankedAt'>;
+export type WorkshopCatalogReleaseFactsById = ReadonlyMap<string, WorkshopCatalogReleaseFacts>;
+
+/**
  * One persisted release entry. An addition keeps its default switch; a
  * replacement names the exact entry it patches and has no switch of its own.
  */

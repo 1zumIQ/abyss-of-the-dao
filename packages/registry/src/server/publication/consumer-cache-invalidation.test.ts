@@ -55,17 +55,25 @@ const dlc: PackageFact = {
 };
 const packageFacts = [own, sibling, withdrawnSibling, unrelated, draft, dlc];
 
-const succeeded = { environment: 'production', trustDomain: 'production', status: 'succeeded' } as const;
+const succeeded = {
+  environment: 'production', trustDomain: 'production', status: 'succeeded',
+  openingDirectoryChanged: true, publisherProjectionChanged: true,
+} as const;
 
-function published(pkg: PackageFact = own, requestId = REQUEST): RegistryConsumerCacheRequestRead {
+function published(
+  pkg: PackageFact = own,
+  requestId = REQUEST,
+  openingDirectoryChanged = true,
+  publisherProjectionChanged = true,
+): RegistryConsumerCacheRequestRead {
   return {
-    requestId, ...succeeded, kind: 'release_published',
+    requestId, ...succeeded, openingDirectoryChanged, publisherProjectionChanged, kind: 'release_published',
     packageRecordId: pkg.packageRecordId, packageId: pkg.packageId,
   };
 }
 
-function profileChanged(publisherId: string, requestId = REQUEST): RegistryConsumerCacheRequestRead {
-  return { requestId, ...succeeded, kind: 'publisher_profile_changed', publisherId };
+function profileChanged(publisherId: string, requestId = REQUEST, publisherProjectionChanged = true): RegistryConsumerCacheRequestRead {
+  return { requestId, ...succeeded, publisherProjectionChanged, kind: 'publisher_profile_changed', publisherId };
 }
 
 function packageVisibility(kind: 'package_withdrawn' | 'package_restored'): RegistryConsumerCacheRequestRead {
@@ -158,6 +166,51 @@ describe('Registry consumer cache invalidation dependencies', () => {
     expect(plan.apiScopes.some(scope => scope.kind === 'package' || scope.kind === 'release-availability')).toBe(false);
     expect(plan.pagePaths).not.toContain(workshopPackagePagePath(unrelated.packageId));
     expect(plan.pagePaths).not.toContain(workshopPackagePagePath(draft.packageId));
+  });
+
+  it('keeps the opening directory API when every publication pinned the directory it succeeded', async () => {
+    const unchanged = await service([published(own, REQUEST, false)]).resolveConsumerCacheInvalidation(target);
+    if (unchanged.kind !== 'scoped') throw new Error('Expected scoped publication invalidation');
+    expect(unchanged.apiScopes).toEqual(expect.arrayContaining([{ kind: 'directory' }, { kind: 'targets' }]));
+    expect(unchanged.apiScopes).not.toContainEqual({ kind: 'opening-directory' });
+
+    // One changed directory in a batch reaches the shared response.
+    const batch = await service([published(own, REQUEST, false), published(sibling, SECOND_REQUEST, true)])
+      .resolveConsumerCacheInvalidation({ kind: 'requests', requestIds: [REQUEST, SECOND_REQUEST] });
+    if (batch.kind !== 'scoped') throw new Error('Expected scoped batch invalidation');
+    expect(batch.apiScopes).toContainEqual({ kind: 'opening-directory' });
+  });
+
+  it('keeps sibling pages warm when the publication left every publisher name and avatar unchanged', async () => {
+    const resolver = service([published(own, REQUEST, true, false)]);
+    const plan = await resolver.resolveConsumerCacheInvalidation(target);
+    if (plan.kind !== 'scoped') throw new Error('Expected scoped publication invalidation');
+    // The changed package keeps its historical pages; the publisher aggregate still refreshes.
+    expect(plan.pagePaths).toEqual(['/workshop', ...familyPages(own), workshopPublisherPagePath(PUBLISHER)].sort());
+    expect(plan.apiScopes).toEqual(expect.arrayContaining([
+      { kind: 'directory' }, { kind: 'targets' },
+      { kind: 'package-summary', packageId: own.packageId },
+      { kind: 'package-history', packageId: own.packageId },
+      { kind: 'publisher-profile', publisherId: PUBLISHER },
+      { kind: 'publisher-packages', publisherId: PUBLISHER },
+    ]));
+    expect(resolver.packageReads()).toBe(1);
+
+    // A profile change that projected nothing new refreshes only the publisher's own reads.
+    const profile = await service([profileChanged(PUBLISHER, REQUEST, false)]).resolveConsumerCacheInvalidation(target);
+    if (profile.kind !== 'scoped') throw new Error('Expected scoped profile invalidation');
+    expect(profile.pagePaths).toEqual(['/workshop', workshopPublisherPagePath(PUBLISHER)].sort());
+  });
+
+  it('refreshes the publisher family when any publication in a batch converged a name or avatar', async () => {
+    const plan = await service([published(own, REQUEST, true, false), published(sibling, SECOND_REQUEST, true, true)])
+      .resolveConsumerCacheInvalidation({ kind: 'requests', requestIds: [REQUEST, SECOND_REQUEST] });
+    if (plan.kind !== 'scoped') throw new Error('Expected scoped batch invalidation');
+    expect(plan.pagePaths).toEqual([
+      '/workshop',
+      ...familyPages(own, sibling, withdrawnSibling),
+      workshopPublisherPagePath(PUBLISHER),
+    ].sort());
   });
 
   it('refreshes a DLC publication without any publisher page or read', async () => {

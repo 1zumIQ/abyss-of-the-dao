@@ -20,12 +20,7 @@ import {
   type PrePublicationCandidateResolutionV1,
 } from '@daoyuan/domain/resolution';
 import type { ResolverIssue } from '@daoyuan/domain/resolution/contracts';
-import {
-  createDrizzleWorkshopTrustedPackageCatalogReadPort,
-} from '@daoyuan/validation/resolution/server/drizzle-trusted-package-catalog';
-import {
-  createPublishedWorkshopTrustedCatalogLoader,
-} from '@daoyuan/validation/resolution/server/published-catalog';
+import type { WorkshopValidationCatalogPort } from '@daoyuan/validation/server/catalog';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -48,10 +43,6 @@ export class WorkshopDraftResolutionPreviewError extends Error {
     markExpectedRejection(this);
   }
 }
-
-const loadTrustedCatalog = createPublishedWorkshopTrustedCatalogLoader(
-  createDrizzleWorkshopTrustedPackageCatalogReadPort(),
-);
 
 function projectDraftVersion(
   value: string,
@@ -127,10 +118,15 @@ function projectInvalidVersionResolution(
   };
 }
 
+/**
+ * Resolves the current Draft against the cached current catalog, which
+ * validation and review read too, instead of reading every release again.
+ */
 export function readDraftResolutionPreview(
   transaction: WorkshopDatabaseTransaction,
   actor: WorkshopActor,
   rawDraftId: string,
+  catalog: WorkshopValidationCatalogPort<WorkshopDatabaseTransaction>,
 ): Promise<WorkshopDraftResolutionPreviewV1 | null> {
   return runPromise(Effect.gen(function* () {
     const draftId = workshopDraftIdSchema.parse(rawDraftId);
@@ -155,7 +151,7 @@ export function readDraftResolutionPreview(
     }
     const rawResolution = resolveParsedPrePublicationCandidate(
       candidate,
-      (yield* awaitPort(loadTrustedCatalog(transaction))),
+      (yield* awaitPort(catalog.readCurrent(transaction))).envelope.data,
     );
     const resolution = version.status === 'valid'
       ? rawResolution

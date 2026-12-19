@@ -2,7 +2,9 @@ import { registeredCardHash } from '@daoyuan/content/workshop-identity';
 import { describe, expect, it } from 'vitest';
 
 import {
+  freezePrePublicationCandidateCatalog,
   prePublicationPackageCandidateSchemaV1,
+  resolveParsedPrePublicationCandidate,
   resolvePrePublicationCandidate,
 } from './pre-publication-candidate';
 import type { TrustedCatalogSnapshotDataV2 } from './contracts';
@@ -339,5 +341,82 @@ describe('pre-publication package resolution', () => {
         })]),
       }),
     ]);
+  });
+});
+
+describe('approval catalog of a pre-publication candidate', () => {
+  function workshopPackage(
+    slug: string,
+    dependencies: Readonly<Record<string, string>> = { 'daoyuan.core': '^5.2.0' },
+  ): TrustedCatalogSnapshotDataV2['packages'][number] {
+    return {
+      availability: 'available',
+      id: `mod:${publisherId}.${slug}`,
+      type: 'mod',
+      releases: [{
+        contentVersion: 1,
+        availability: 'available',
+        version: '1.0.0',
+        artifactSha256: 'b'.repeat(64),
+        blobIds: [],
+        dependencies,
+        conflicts: {},
+        entries: [],
+      }],
+    };
+  }
+
+  const owner = workshopPackage('owner');
+  const middle = workshopPackage('middle', { [owner.id]: '^1.0.0' });
+  const conflicting = workshopPackage('conflicting', { [`mod:${publisherId}.unrelated`]: '^1.0.0' });
+  const unrelated = workshopPackage('unrelated');
+  const previous = { ...workshopPackage('candidate'), id: candidateId };
+  const snapshot = catalog([conflicting, middle, owner, unrelated, previous]);
+  const replacing = prePublicationPackageCandidateSchemaV1.parse({
+    id: candidateId,
+    type: 'mod',
+    version: '2.0.0',
+    dependencies: { [middle.id]: '^1.0.0' },
+    conflicts: { [conflicting.id]: '*' },
+    entries: [],
+  });
+
+  it('keeps the dependency closure and conflict targets, which resolve the same', () => {
+    const frozen = freezePrePublicationCandidateCatalog(replacing, snapshot);
+
+    // A conflict target's own dependencies and the candidate's older releases stay out.
+    expect(frozen.packages.map(({ id }) => id)).toEqual([conflicting.id, middle.id, owner.id]);
+    expect(frozen.cardManifests).toBe(snapshot.cardManifests);
+    expect(resolveParsedPrePublicationCandidate(replacing, frozen))
+      .toEqual(resolveParsedPrePublicationCandidate(replacing, snapshot));
+  });
+
+  it('follows replacement owners and every release of a reached package', () => {
+    const later = {
+      ...middle,
+      releases: [...middle.releases, { ...middle.releases[0]!, version: '1.1.0', dependencies: { [unrelated.id]: '^1.0.0' } }],
+    };
+    const patching = prePublicationPackageCandidateSchemaV1.parse({
+      ...replacing,
+      dependencies: { [later.id]: '^1.0.0', [owner.id]: '^1.0.0' },
+      conflicts: {},
+      entries: [{
+        entryId: `entry_${'0'.repeat(8)}-0000-7000-8000-${'0'.repeat(12)}`,
+        kind: 'worldbook',
+        operation: 'replace',
+        target: { packageId: owner.id, entryId: `entry_${'1'.repeat(8)}-0000-7000-8000-${'0'.repeat(12)}` },
+      }],
+    });
+
+    expect(freezePrePublicationCandidateCatalog(patching, catalog([conflicting, later, owner, unrelated])))
+      .toMatchObject({ packages: [{ id: later.id }, { id: owner.id }, { id: unrelated.id }] });
+  });
+
+  it('freezes the whole catalog unless the closure is proven to resolve the same', () => {
+    const elsewhere = resolveParsedPrePublicationCandidate(replacing, catalog());
+
+    expect(freezePrePublicationCandidateCatalog(replacing, snapshot, elsewhere)).toBe(snapshot);
+    const closed = catalog([middle, owner]);
+    expect(freezePrePublicationCandidateCatalog(replacing, closed)).toBe(closed);
   });
 });

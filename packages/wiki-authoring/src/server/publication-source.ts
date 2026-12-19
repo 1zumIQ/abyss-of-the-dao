@@ -34,9 +34,15 @@ import {
 
 const selectionSnapshot = { isolationLevel: 'repeatable read', accessMode: 'read only' } as const;
 
-/** The public editorial heads and their earlier editions, without document bodies. */
+/**
+ * The public editorial heads and their earlier editions, without document
+ * bodies: of these packages' entries, or of every entry. Every later read is
+ * keyed by the heads it found, so a scoped read never touches another
+ * package's releases, membership or history.
+ */
 const readSelectionMetadata = Effect.fn('wiki-authoring.read-selection-metadata')(function* (
   transaction: WorkshopDatabaseTransaction,
+  packageIds?: readonly string[],
 ) {
   const builtin = yield* portStep(() => transaction
     .select({
@@ -70,7 +76,8 @@ const readSelectionMetadata = Effect.fn('wiki-authoring.read-selection-metadata'
     .innerJoin(
       workshopPackageReleases,
       eq(workshopPackageReleases.releaseId, wikiEntryRevisions.sourceReleaseId),
-    ));
+    )
+    .where(packageIds === undefined ? undefined : inArray(workshopPackages.packageId, [...packageIds])));
   if (heads.length === 0) return { builtin, entries: [] };
 
   const available = yield* portStep(() => transaction
@@ -172,17 +179,41 @@ const readSelectionMetadata = Effect.fn('wiki-authoring.read-selection-metadata'
   return { builtin, entries };
 });
 
-/** Captures every public head and edition revision ID in one read-only snapshot. */
+/**
+ * Captures every public head and edition revision ID in one read-only
+ * snapshot: of these packages' entries, or of every entry when none is named.
+ */
 export function readWikiPublicationSelections(
   database: WorkshopDatabase,
+  packageIds?: readonly string[],
 ): Promise<WikiPublicationSelections<WikiSelectedEntryMetadata>> {
-  return runPromise(inTransaction(database, readSelectionMetadata, selectionSnapshot));
+  return runPromise(inTransaction(
+    database,
+    (transaction) => readSelectionMetadata(transaction, packageIds),
+    selectionSnapshot,
+  ));
+}
+
+/** The IDs of the packages these entries belong to, each once; nothing for an empty list. */
+export function readWikiPackagesOfEntries(
+  database: Pick<WorkshopDatabase, 'selectDistinct'>,
+  entryIds: readonly string[],
+): Promise<readonly string[]> {
+  return runPromise(Effect.gen(function* () {
+    if (entryIds.length === 0) return [];
+    const rows = yield* portStep(() => database
+      .selectDistinct({ packageId: workshopPackages.packageId })
+      .from(workshopPackageEntryIdentities)
+      .innerJoin(workshopPackages, eq(workshopPackages.packageRecordId, workshopPackageEntryIdentities.packageRecordId))
+      .where(inArray(workshopPackageEntryIdentities.entryId, [...entryIds])));
+    return rows.map(({ packageId }) => packageId);
+  }));
 }
 
 /** Computes the publication fingerprint without fetching revision documents. */
 export function readWikiPublicationFingerprint(database: WorkshopDatabase): Promise<string> {
   return runPromise(Effect.gen(function* () {
-    return wikiSelectionFingerprint(yield* inTransaction(database, readSelectionMetadata, selectionSnapshot));
+    return wikiSelectionFingerprint(yield* inTransaction(database, (transaction) => readSelectionMetadata(transaction), selectionSnapshot));
   }));
 }
 
