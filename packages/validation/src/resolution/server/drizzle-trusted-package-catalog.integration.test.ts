@@ -481,6 +481,34 @@ async function seedCatalog(): Promise<void> {
   });
 }
 
+/** A package published after the first read, with its release committed together. */
+async function publishPackage(sequence: number, slug: string): Promise<PackageReleasePrivateData> {
+  const packageRecordId = uuid(sequence * 32 + 31);
+  const release = createRelease({ sequence, packageRecordId, slug, version: '1.0.0' });
+  await withReplicaFixtureWrites(testDatabase.database, async () => {
+    await testDatabase.database.query(`
+      insert into workshop_packages (
+        package_record_id, type, slug, owner_profile_id, publisher_id,
+        created_by_profile_id, first_published_at, deleted_at,
+        deleted_by_profile_id, availability_revision,
+        availability_updated_at, created_at, updated_at
+      ) values ($1, 'mod', $2, $3, $4, $3, $5, null, null, 0, $5, $5, $5)
+    `, [packageRecordId, slug, profileId, publisherId, publishedAt]);
+    await insertRelease(release);
+  });
+  return release;
+}
+
+const yankAvailableRelease = `update workshop_package_releases
+  set yanked_at = '2026-07-19T02:00:00Z', yanked_by_profile_id = '${profileId}',
+    availability_revision = 1, availability_updated_at = '2026-07-19T02:00:00Z'
+  where package_record_id = '${records.available}'`;
+const withdrawAvailablePackage = `update workshop_packages
+  set deleted_at = '2026-07-19T02:00:00Z', deleted_by_profile_id = '${profileId}',
+    availability_revision = 1, availability_updated_at = '2026-07-19T02:00:00Z',
+    updated_at = '2026-07-19T02:00:00Z'
+  where package_record_id = '${records.available}'`;
+
 function inTransaction<Result>(
   operation: (transaction: WorkshopDatabaseTransaction) => Promise<Result>,
 ): Promise<Result> {
@@ -719,23 +747,94 @@ describe('current trusted catalog identity and reuse', () => {
     const observed = await readWithChangesBetweenStatements(port, async (transaction, readNumber) => {
       if (readNumber !== 2) return;
       await transaction.exec('set local session_replication_role = replica');
-      await transaction.query(`update workshop_packages
-        set first_published_at = '2026-07-19T00:13:00Z' where package_record_id = $1`,
-      [records.available]);
-      await transaction.query(`update workshop_package_releases
-        set published_at = '2026-07-19T00:13:00Z' where release_id = $1`,
-      [availableRelease.releaseId]);
-      await transaction.query(`update workshop_package_release_entries
-        set default_enabled = false where release_id = $1`,
-      [availableRelease.releaseId]);
+      await transaction.exec(withdrawAvailablePackage);
+      await transaction.exec(yankAvailableRelease);
     });
 
     expect(observed).toEqual(initial);
     const current = await readCatalog(port);
     expect(current.catalogHash).not.toBe(initial.catalogHash);
-    expect(current.envelope.data.packages.find(({ id }) => id === packageId('available'))
-      ?.releases[0]?.entries[0]).toMatchObject({ defaultEnabled: false });
+    expect(current.envelope.data.packages.find(({ id }) => id === packageId('available')))
+      .toMatchObject({
+        availability: 'unavailable',
+        reason: 'soft_deleted',
+        releases: [{ availability: 'yanked' }],
+      });
     expect(await readCatalog(port)).toBe(current);
+  });
+
+  it('reads one complete statement when a write lands between the statements of a reuse', async () => {
+    await allowCatalogFixtureMutations();
+    const port = createDrizzleWorkshopValidationCatalogPort(testCacheNamespace, catalogEnvironment);
+    await readCatalog(port);
+    // A release the cache lacks makes the reuse read its facts in a second statement.
+    await publishPackage(3, 'later');
+    // Reads: the identity, the current state, the new release's facts, then the complete statement.
+    const observed = await readWithChangesBetweenStatements(port, async (transaction, readNumber) => {
+      if (readNumber !== 2) return;
+      await transaction.exec('set local session_replication_role = replica');
+      await transaction.exec(yankAvailableRelease);
+    });
+
+    const uncached = createPublishedWorkshopValidationCatalogPort(
+      createDrizzleWorkshopTrustedPackageCatalogReadPort().loadTrustedPackages,
+    );
+    expect(observed).toEqual(await readCatalog(uncached));
+    expect(observed.envelope.data.packages.find(({ id }) => id === packageId('available'))
+      ?.releases).toMatchObject([{ availability: 'yanked' }]);
+  });
+
+  it('reads only the facts of releases the cached catalog lacks and keeps unchanged packages', async () => {
+    await allowCatalogFixtureMutations();
+    const port = createDrizzleWorkshopValidationCatalogPort(testCacheNamespace, catalogEnvironment);
+    const initial = await readCatalog(port);
+    const later = await publishPackage(3, 'later');
+
+    const queries: QueryLogEntry[] = [];
+    const current = await inLoggedTransaction(testDatabase.database, queries,
+      (transaction) => port.readCurrent(transaction));
+
+    const uncached = createPublishedWorkshopValidationCatalogPort(
+      createDrizzleWorkshopTrustedPackageCatalogReadPort().loadTrustedPackages,
+    );
+    expect(current).toEqual(await readCatalog(uncached));
+    const reads = queries.filter(({ query }) => query.startsWith('select'));
+    expect(reads).toHaveLength(3);
+    // The state read names no release fact; the facts read names the new release alone.
+    expect(reads[1]!.query).not.toContain('workshop_package_release_entries');
+    expect(reads[2]!.params).toContain(`{${later.releaseId}}`);
+    const unchanged = (catalog: typeof initial) => catalog.envelope.data.packages
+      .find(({ id }) => id === packageId('available'));
+    expect(unchanged(current)).toBe(unchanged(initial));
+
+    // Availability changes read the current state only and reuse every release fact.
+    await withReplicaFixtureWrites(testDatabase.database, () => testDatabase.database.exec(yankAvailableRelease));
+    queries.length = 0;
+    const yanked = await inLoggedTransaction(testDatabase.database, queries,
+      (transaction) => port.readCurrent(transaction));
+    expect(yanked).toEqual(await readCatalog(uncached));
+    expect(queries.filter(({ query }) => query.startsWith('select'))).toHaveLength(2);
+    expect(unchanged(yanked)?.releases).toMatchObject([{ availability: 'yanked' }]);
+  });
+
+  it('reads every row again when reused release facts disagree with the current rows', async () => {
+    await allowCatalogFixtureMutations();
+    const port = createDrizzleWorkshopValidationCatalogPort(testCacheNamespace, catalogEnvironment);
+    await readCatalog(port);
+    // Guards reject both writes; a maintenance rewrite past them must not leave a broken catalog.
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
+      await testDatabase.database.query(`update workshop_packages
+        set first_published_at = '2026-07-19T00:13:00Z' where package_record_id = $1`,
+      [records.available]);
+      await testDatabase.database.query(`update workshop_package_releases
+        set published_at = '2026-07-19T00:13:00Z' where release_id = $1`,
+      [availableRelease.releaseId]);
+    });
+
+    const uncached = createPublishedWorkshopValidationCatalogPort(
+      createDrizzleWorkshopTrustedPackageCatalogReadPort().loadTrustedPackages,
+    );
+    expect(await readCatalog(port)).toEqual(await readCatalog(uncached));
   });
 
   it('returns the catalog while no-op statements keep advancing its revision', async () => {
@@ -771,20 +870,8 @@ describe('current trusted catalog identity and reuse', () => {
   });
 
   it.each([
-    ['withdrawal', `update workshop_packages set deleted_at = '2026-07-19T02:00:00Z',
-      deleted_by_profile_id = '${profileId}', availability_revision = 1,
-      availability_updated_at = '2026-07-19T02:00:00Z', updated_at = '2026-07-19T02:00:00Z'
-      where package_record_id = '${records.available}'`],
-    ['yank', `update workshop_package_releases set yanked_at = '2026-07-19T02:00:00Z',
-      yanked_by_profile_id = '${profileId}', availability_revision = 1,
-      availability_updated_at = '2026-07-19T02:00:00Z'
-      where package_record_id = '${records.available}'`],
-    ['dependency', `update workshop_package_release_relations set version_range = '^5.3.0'
-      where package_record_id = '${records.available}'`],
-    ['entry selection', `update workshop_package_release_entries set default_enabled = false
-      where package_record_id = '${records.available}'`],
-    ['artifact identity', `update workshop_release_publication_objects set sha256 = '${'f'.repeat(64)}'
-      where package_record_id = '${records.available}'`],
+    ['withdrawal', withdrawAvailablePackage],
+    ['yank', yankAvailableRelease],
   ])('invalidates the frozen result after a committed %s change', async (_name, query) => {
     await allowCatalogFixtureMutations();
     const port = createDrizzleWorkshopValidationCatalogPort(testCacheNamespace, catalogEnvironment);
@@ -816,10 +903,13 @@ describe('current trusted catalog identity and reuse', () => {
     expect(reloaded.catalogHash).toBe(initial.catalogHash);
   });
 
-  it('tracks asset membership and the blob identity joined from publication objects', async () => {
+  it('projects asset membership and the blob identity joined from publication objects', async () => {
     await allowCatalogFixtureMutations();
-    const port = createDrizzleWorkshopValidationCatalogPort(testCacheNamespace, catalogEnvironment);
-    const initial = await readCatalog(port);
+    // Asset rows commit with their release, so a reuse never rereads them; read each state cold.
+    const readCold = () => readCatalog(createDrizzleWorkshopValidationCatalogPort(testCacheNamespace, {
+      WORKSHOP_TEST_DATABASE_NAMESPACE: randomUUID(),
+    }));
+    const initial = await readCold();
     const assetObjectId = uuid(901);
     const assetId = uuid(902);
     const hash = 'c'.repeat(64);
@@ -845,7 +935,7 @@ describe('current trusted catalog identity and reuse', () => {
         values ($1, $2, $3, $4, 'Catalog asset', 'assets/catalog.webp')`,
       [availableRelease.releaseId, records.available, assetId, assetObjectId]);
     });
-    const withAsset = await readCatalog(port);
+    const withAsset = await readCold();
     expect(withAsset.catalogHash).not.toBe(initial.catalogHash);
     expect(withAsset.envelope.data.packages.find(({ id }) => id === packageId('available'))
       ?.releases[0]?.blobIds).toEqual([`sha256:${hash}`]);
@@ -856,7 +946,7 @@ describe('current trusted catalog identity and reuse', () => {
         pathname = 'packages/' || package_record_id::text || '/releases/' || version || '/assets/' || $2 || '.webp'
       where object_id = $1
     `, [assetObjectId, updatedHash]));
-    const changedBlob = await readCatalog(port);
+    const changedBlob = await readCold();
     expect(changedBlob.catalogHash).not.toBe(withAsset.catalogHash);
     expect(changedBlob.envelope.data.packages.find(({ id }) => id === packageId('available'))
       ?.releases[0]?.blobIds).toEqual([`sha256:${updatedHash}`]);
@@ -864,10 +954,10 @@ describe('current trusted catalog identity and reuse', () => {
     await withReplicaFixtureWrites(testDatabase.database, () => testDatabase.database.query(`
       delete from workshop_package_release_assets where asset_id = $1
     `, [assetId]));
-    expect((await readCatalog(port)).catalogHash).toBe(initial.catalogHash);
+    expect((await readCold()).catalogHash).toBe(initial.catalogHash);
   });
 
-  it('tracks row deletion and truncate as well as updates', async () => {
+  it('tracks package deletion', async () => {
     await allowCatalogFixtureMutations();
     const port = createDrizzleWorkshopValidationCatalogPort(testCacheNamespace, catalogEnvironment);
     const initial = await readCatalog(port);
@@ -877,12 +967,6 @@ describe('current trusted catalog identity and reuse', () => {
     const deleted = await readCatalog(port);
     expect(deleted.catalogHash).not.toBe(initial.catalogHash);
     expect(deleted.envelope.data.packages).toHaveLength(2);
-
-    await testDatabase.database.exec('truncate workshop_package_release_entries');
-    const truncated = await readCatalog(port);
-    expect(truncated.catalogHash).not.toBe(deleted.catalogHash);
-    expect(truncated.envelope.data.packages.flatMap(({ releases }) =>
-      releases.flatMap(({ entries }) => entries))).toEqual([]);
   });
 
   it('cannot reuse uncommitted catalog data after rollback and a later commit', async () => {
@@ -893,8 +977,7 @@ describe('current trusted catalog identity and reuse', () => {
     const rollback = new Error('rollback fixture');
     await withReplicaFixtureWrites(testDatabase.database, async () => {
       await expect(inTransaction(async (transaction) => {
-        await transaction.execute(sql`update workshop_package_release_entries
-          set default_enabled = false where release_id = ${availableRelease.releaseId}`);
+        await transaction.execute(sql.raw(yankAvailableRelease));
         rolledBackHash = (await port.readCurrent(transaction)).catalogHash;
         throw rollback;
       })).rejects.toBe(rollback);
@@ -902,15 +985,13 @@ describe('current trusted catalog identity and reuse', () => {
     expect(rolledBackHash).not.toBe(initial.catalogHash);
     expect((await readCatalog(port)).catalogHash).toBe(initial.catalogHash);
 
-    await withReplicaFixtureWrites(testDatabase.database, () => testDatabase.database.query(`
-      update workshop_package_release_relations set version_range = '^5.4.0'
-      where release_id = $1
-    `, [availableRelease.releaseId]));
+    await withReplicaFixtureWrites(testDatabase.database,
+      () => testDatabase.database.exec(withdrawAvailablePackage));
     const committed = await readCatalog(port);
     expect(committed.catalogHash).not.toBe(rolledBackHash);
     expect(committed.catalogHash).not.toBe(initial.catalogHash);
-    expect(committed.envelope.data.packages.find(({ id }) => id === packageId('available'))
-      ?.releases[0]?.entries[0]).toMatchObject({ defaultEnabled: true });
+    expect(committed.envelope.data.packages.find(({ id }) => id === packageId('available')))
+      .toMatchObject({ availability: 'unavailable', releases: [{ availability: 'available' }] });
   });
 
   it('isolates database clones that copied the same persisted identity', async () => {

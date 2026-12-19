@@ -7,6 +7,7 @@
     "./domain": "./src/domain/index.ts",
     "./resolution/server/drizzle-trusted-package-catalog": "./src/resolution/server/drizzle-trusted-package-catalog.ts",
     "./resolution/server/published-catalog": "./src/resolution/server/published-catalog.ts",
+    "./resolution/server/trusted-package-catalog": "./src/resolution/server/trusted-package-catalog.ts",
     "./server/admission-error": "./src/server/admission-error.ts",
     "./server/author-transport": "./src/server/author-transport.ts",
     "./server/canonical": "./src/server/canonical.ts",
