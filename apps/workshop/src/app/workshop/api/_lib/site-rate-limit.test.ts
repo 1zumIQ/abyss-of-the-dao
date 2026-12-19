@@ -279,7 +279,8 @@ describe('Workshop business API site quota on a slow or failing Redis', () => {
     expect(body).not.toMatch(new RegExp(`${redisToken}|workshop-quota|TimeoutError|site_rate_limit`, 'u'));
     expect(failures).toMatchObject([{
       operation: 'admit_site_request',
-      error: { phase: 'site_rate_limit', classification: 'network_timeout' },
+      // The kind says no attempt got a reply; the 2 s phase spans both 1 s attempts.
+      error: { kind: 'SiteRateLimitUnavailable', phase: 'site_rate_limit', classification: 'network_timeout', durationMs: 2_000 },
     }]);
     expect(business).not.toHaveBeenCalled();
   });
