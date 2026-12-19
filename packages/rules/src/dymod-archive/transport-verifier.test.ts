@@ -54,6 +54,19 @@ import { registrySnapshotDescriptorWireSchemaV1 } from '@daoyuan/domain/registry
 import { buildOpeningDirectory } from '@daoyuan/domain/opening/directory-projection';
 import { identifyOpeningDirectory, openingDirectoryLocator } from '@daoyuan/domain/registry/opening-directory';
 
+// Records each byte snapshot the verifier frees, with its length when freed.
+const released = vi.hoisted((): { bytes: Uint8Array; byteLength: number }[] => []);
+vi.mock('@daoyuan/schema/owned-bytes', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@daoyuan/schema/owned-bytes')>();
+  return {
+    ...original,
+    releaseOwnedBytes(bytes: Uint8Array) {
+      released.push({ bytes, byteLength: bytes.byteLength });
+      original.releaseOwnedBytes(bytes);
+    },
+  };
+});
+
 const rawPublicKey =
   '11qYAYKxCrfVS_7TyWQHOg7hcvPapiMlrwIaaPcHURo';
 const secondEntryId = 'entry_018f0f24-7b6c-7a11-8bc4-121212121213';
@@ -2092,6 +2105,35 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     }
     delete keys.data.keys[dymodTestSigningKeyId];
     await expect(verify()).rejects.toMatchObject({ stage: 'artifacts' });
+  });
+
+  it('frees its private byte snapshots at their last read and never a caller\'s bytes', async () => {
+    const verifier = transportVerifier();
+    const documentBytes = fixture.transfer.releaseDocumentBytes.byteLength;
+    const artifactBytes = fixture.transfer.artifactBytes.byteLength;
+    const freed = async (verify: () => Promise<unknown>) => {
+      released.length = 0;
+      await verify();
+      expect(released.every(({ bytes }) => bytes.byteLength === 0)).toBe(true);
+      return released.map(({ byteLength }) => byteLength);
+    };
+    const install = () => runPromise(verifier.verifyDecoded({
+      plan: fixture.plan,
+      registrySnapshot: fixture.registrySnapshot,
+      artifacts: [structuredClone(fixture.transfer)],
+    }, 'transfer'));
+
+    // A first install frees the document before decoding the archive; a reuse frees both after hashing.
+    await expect(freed(install)).resolves.toEqual([documentBytes, artifactBytes]);
+    await expect(freed(install)).resolves.toEqual([documentBytes, artifactBytes]);
+    // Without a transfer only the private archive copy is freed.
+    await expect(freed(() => verifier.verify({
+      plan: fixture.plan,
+      registrySnapshot: fixture.registrySnapshot,
+      artifacts: [fixture.transfer],
+    }))).resolves.toEqual([artifactBytes]);
+    expect(fixture.transfer.releaseDocumentBytes.byteLength).toBe(documentBytes);
+    expect(fixture.transfer.artifactBytes.byteLength).toBe(artifactBytes);
   });
 
   it('checks the artifact digest after the host has decoded the frame', async () => {
