@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 
 import {
   workshopTavernApplyPlanSchemaV3,
+  workshopTavernVerificationPlan,
   type WorkshopTavernApplyPlan,
   type WorkshopTavernArtifactTransferV1,
 } from '@daoyuan/domain/tavern';
@@ -1206,9 +1207,10 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     const plan = preservationPlan();
     plan.registry.indexSha256 = sha256(indexBytes);
     const retained = plan.source.packages[0]!;
-    plan.source.packages.push({ ...retained, entries: [], release: { ...retained.release, packageId: 'mod:publisher.removed' } });
+    const removed = { ...retained.release, packageId: 'mod:publisher.removed' };
+    const releases = new Map([retained.release, removed].map(release => [release.packageId, release]));
     const verify = (installedBuiltinDlcs: string[]) => transportVerifier().verify({
-      plan: { ...plan, source: { ...plan.source, installedBuiltinDlcs } },
+      plan: workshopTavernVerificationPlan({ ...plan, source: { ...plan.source, installedBuiltinDlcs } }, releases),
       registrySnapshot, artifacts: [],
     });
     await expect(verify([dlc.packageId])).resolves.toMatchObject({ materials: [] });

@@ -16,7 +16,7 @@ import {
 import { z } from 'zod';
 import { characterInjectionSchema } from '@daoyuan/domain/entry-content/kind-content';
 import { imageSchemaV2 } from '@daoyuan/content/images';
-import { DAOYUAN_CORE_ID, isBuiltinDlc, isCardOwner, WORKSHOP_PACKAGE_TYPES, workshopEntryKey, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
+import { BUNDLE_CORE_VERSION, DAOYUAN_CORE_ID, isBuiltinDlc, isCardOwner, WORKSHOP_PACKAGE_TYPES, workshopEntryKey, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import { EMBED_THEMES } from '@daoyuan/embed/protocol/theme';
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
@@ -3708,14 +3708,25 @@ export type WorkshopTavernApplyPlanV3 = z.infer<
 /** The current source-target apply plan. */
 export type WorkshopTavernApplyPlan = WorkshopTavernApplyPlanV3;
 
-/** Only package removal can retain recorded DLCs without a recognized target card. */
-export function workshopTavernRemovalDlcs({ source, target }: WorkshopTavernApplyPlan) {
-  if (!source.installedBuiltinDlcs || target.installedBuiltinDlcs || target.coreVersion
-    || target.primaryWorldbooks.length || target.cardRegexes.length || target.cardScripts.length
-    || target.packages.length >= source.packages.length) return undefined;
-  const releases = new Set(source.packages.map(pkg => workshopTavernPlanReleaseKeyV1(pkg.release)));
-  return target.packages.every(pkg => releases.has(workshopTavernPlanReleaseKeyV1(pkg.release)))
-    ? source.installedBuiltinDlcs : undefined;
+/**
+ * The physical source can omit entire missing packages. Prove removal against
+ * the Ledger and expose the retained selection only to Registry verification.
+ */
+export function workshopTavernVerificationPlan(
+  plan: WorkshopTavernApplyPlan,
+  releases: ReadonlyMap<string, WorkshopTavernPlanReleaseV1> | undefined,
+): WorkshopTavernApplyPlan {
+  const { source, target } = plan;
+  if (!source.installedBuiltinDlcs || target.installedBuiltinDlcs) return plan;
+  if (target.coreVersion || target.primaryWorldbooks.length || target.cardRegexes.length || target.cardScripts.length
+    || !releases || target.packages.length >= releases.size
+    || target.packages.some(({ release }) => !isWorkshopTavernPlanReleaseExactV1(releases.get(release.packageId), release))) {
+    throw new TypeError('Package recovery must remove only recorded releases');
+  }
+  return {
+    ...plan,
+    target: { ...target, installedBuiltinDlcs: source.installedBuiltinDlcs, coreVersion: BUNDLE_CORE_VERSION },
+  };
 }
 
 export type WorkshopTavernPlanSourcePackageV3 = z.infer<typeof workshopTavernPlanSourcePackageSchemaV3>;

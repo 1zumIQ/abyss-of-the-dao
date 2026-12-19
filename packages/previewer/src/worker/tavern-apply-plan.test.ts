@@ -2490,10 +2490,10 @@ describe('Workshop Tavern package apply plan', () => {
     );
     const snapshotId = 'snapshot_missing_package_removal';
     const snapshot = createLocalSnapshotFromWorkshopTavern({
-      ...emptyTavernSnapshot(),
+      ...currentTavernSnapshot(),
       snapshotId,
-      cardName: base.manifest.source.formalName,
-      installation,
+      cardName: 'Renamed card',
+      installation: { ...installation, replacements: [], installedBuiltinDlcs: [] },
       regexes: capturedPoolRegexes(base.currentRegexes),
       unusableItems: [],
       scripts: [],
@@ -2544,6 +2544,8 @@ describe('Workshop Tavern package apply plan', () => {
       removePackageIds: [CHARACTER_PACKAGE_ID],
     });
 
+    expect(result.plan.source.installedBuiltinDlcs).toEqual([]);
+    expect(result.plan.target.installedBuiltinDlcs).toBeUndefined();
     expect(result.plan.source.packages).toEqual([]);
     expect(result.plan.target.packages).toEqual([]);
     expect(result.plan.evidence).toEqual([]);

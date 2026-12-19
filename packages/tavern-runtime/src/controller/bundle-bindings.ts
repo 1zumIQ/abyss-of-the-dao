@@ -2,7 +2,7 @@ import type { CardBuiltinEntry, CardManifestData } from '@daoyuan/domain/card-ma
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import { CARD_MANIFEST_REGISTRY } from '@daoyuan/content/versioning/cards';
 import { builtinDlcs, cardBundles } from '@daoyuan/content/workshop-identity';
-import { workshopTavernRemovalDlcs, workshopWorldbookTitle, type WorkshopTavernApplyPlan } from '@daoyuan/domain/tavern';
+import { workshopWorldbookTitle, type WorkshopTavernApplyPlan } from '@daoyuan/domain/tavern';
 import { workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 
 import type { CaptureRecord } from './inventory';
@@ -34,8 +34,8 @@ export function verifyBundleBindings(
   const installed = plan.target.installedBuiltinDlcs;
   if (!registration || !cardBundles(registration.coreVersion).length) {
     if (installed) throw new TypeError('Unknown built-in DLC owner card');
-    if (plan.source.installedBuiltinDlcs && (registration || !workshopTavernRemovalDlcs(plan))) {
-      throw new TypeError('Unrecognized cards only support package removal');
+    if (registration && plan.source.installedBuiltinDlcs) {
+      throw new TypeError('Card does not support recorded DLCs');
     }
     return;
   }

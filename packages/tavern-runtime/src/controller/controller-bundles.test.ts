@@ -172,9 +172,15 @@ it.each([0, 1])('preserves %i selected DLCs when removing a package after a card
     target: { ...install.target, coreVersion: BUNDLE_CORE_VERSION, installedBuiltinDlcs },
   }), 'install_before_rename');
 
-  adapter.state = { ...adapter.state, cardName: 'Renamed card' };
+  adapter.state = {
+    ...adapter.state, cardName: 'Renamed card',
+    worldbooks: adapter.state.worldbooks.map(book => ({
+      ...book, entries: book.entries.filter(entry => !entry.name.startsWith('[MOD]')),
+    })),
+  };
   const snapshot = await capture(harness);
   const remove = removalPlan(snapshot.snapshotId, [packageId]);
+  expect(remove.source.packages).toEqual([]);
   await apply(harness, currentPlan({
     ...remove,
     source: { ...remove.source, installedBuiltinDlcs: snapshot.installation?.installedBuiltinDlcs },

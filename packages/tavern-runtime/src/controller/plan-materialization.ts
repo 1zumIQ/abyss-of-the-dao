@@ -4,7 +4,7 @@ import {
   isWorkshopTavernPlanReleaseExactV1,
   parseWorkshopManagedEntryMarkerV1,
   workshopTavernPlanReleaseKeyV1,
-  workshopTavernRemovalDlcs,
+  workshopTavernVerificationPlan,
   workshopTavernEvidenceReleaseKeyV1,
   workshopTavernReleaseCoordinateKeyV1,
   type WorkshopTavernApplyPlan,
@@ -51,20 +51,17 @@ import {
   type TargetMaterialization,
 } from './kinds';
 
-export function assertPlanClosure(
+export function planForVerification(
   prepared: CaptureRecord,
   plan: WorkshopTavernApplyPlan,
-): void {
+): WorkshopTavernApplyPlan {
   if (plan.snapshotId !== prepared.snapshot.snapshotId || prepared.blocked) {
     throw new TypeError('Plan is stale or local ownership is ambiguous');
   }
   if (!canonicalJsonEquals(prepared.managedWorldbook?.ledger.installedBuiltinDlcs ?? null, plan.source.installedBuiltinDlcs ?? null)) {
     throw new TypeError('Plan source does not match installed built-in DLCs');
   }
-  if (workshopTavernRemovalDlcs(plan) && plan.source.packages.some(({ release }) =>
-    !isWorkshopTavernPlanReleaseExactV1(prepared.inventory?.releases.get(release.packageId), release))) {
-    throw new TypeError('Package recovery requires recorded releases');
-  }
+  return workshopTavernVerificationPlan(plan, prepared.inventory?.releases);
 }
 
 export type VerifiedEvidence = ReadonlyMap<string, WorkshopDymodVerifiedReleaseMaterial>;
