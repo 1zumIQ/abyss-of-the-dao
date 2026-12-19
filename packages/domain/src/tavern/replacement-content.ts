@@ -1,3 +1,4 @@
+import { workshopDirectoryController, hasWorkshopDirectoryReads } from './directory-contract';
 import { DAOYUAN_CORE_ID } from '@daoyuan/content/workshop-identity';
 import { isWorkshopCharacterPoolSlotBody, WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from './character-regex-contract';
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
@@ -61,6 +62,13 @@ export function characterPoolSlotIssues<T extends {
   for (const item of targets) {
     if (item.target.packageId === DAOYUAN_CORE_ID && item.declarations.some(d => d.packageId === dlcPackageId)) {
       slots.set(item.target.entryId, item);
+    }
+  }
+  if (coreVersion === workshopDirectoryController.version) {
+    const { entryId } = workshopDirectoryController;
+    const controller = slots.get(entryId);
+    if (!controller || !hasWorkshopDirectoryReads(controller.content)) {
+      issues.push({ entryId, reason: controller ? 'template' : 'missing' });
     }
   }
   for (const [index, { sourceEntryId: entryId }] of members.entries()) {

@@ -29,7 +29,7 @@ import { describeDraft, operatorClient, requireRevision } from '../stages';
 /**
  * Aligns an existing official character-pool DLC Draft with the release the
  * card data generates for one exact core version: its direct core dependency,
- * no conflicts, and exactly one Regex replacement per character-pool slot.
+ * no conflicts, eight Regex replacements and the applicable directory edit.
  * It changes only those; validation, submission and approval stay the
  * ordinary separate steps.
  */
@@ -80,7 +80,7 @@ function planRelease(release: Release, state: DraftState, targets: readonly Read
     const { target, type } = replacement.entry;
     const index = slotIndexes.get(slotKey(target));
     if (index === undefined || type !== release.entries[index]!.type) {
-      blockers.push(`Replacement ${replacement.entryId} (${type}) targets ${target.packageId} ${target.entryId}, which is not a character-pool slot`);
+      blockers.push(`Replacement ${replacement.entryId} (${type}) targets ${target.packageId} ${target.entryId}, which is not an injection target`);
     } else if (stored.has(index)) {
       blockers.push(`Replacements ${stored.get(index)!.entryId} and ${replacement.entryId} both target ${target.entryId}`);
     } else {
@@ -95,7 +95,10 @@ function planRelease(release: Release, state: DraftState, targets: readonly Read
     }
     const existing = stored.get(slotIndex);
     const action: SlotAction = existing === undefined ? 'create'
-      : safeCanonicalJsonEquals(existing.entry.patch, entry.patch) ? 'unchanged' : 'update';
+      : safeCanonicalJsonEquals(
+        [existing.entry.patch ?? null, existing.entry.textPatch ?? null],
+        entry.type === 'regex' ? [entry.patch, null] : [null, entry.textPatch],
+      ) ? 'unchanged' : 'update';
     return {
       slotIndex, target: entry.target.entryId, label: original?.label ?? null,
       action, entryId: existing?.entryId ?? null,

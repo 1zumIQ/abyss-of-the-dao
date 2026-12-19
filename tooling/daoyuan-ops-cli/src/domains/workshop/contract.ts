@@ -124,11 +124,11 @@ export const workshopDraftEntryConvertContract = defineOperationContract({
 
 export const workshopDlcCharacterPoolContract = defineOperationContract({
   id: 'workshop.dlc.character-pool',
-  summary: 'Plan aligning an official character-pool DLC draft with one exact core release; with --apply, write its relations and eight replacements at the exact revision',
+  summary: 'Plan aligning the official Workshop Injection draft with one exact core release; with --apply, write its relations and replacements at the exact revision',
   input: z.strictObject({
     target: targetSchema, draft, expectedRevision,
     coreVersion: z.enum(WORKSHOP_CHARACTER_POOL_DLC_CORE_VERSIONS).describe('Exact core version; the DLC draft\'s own version must equal it'),
-    apply: switchFlag('Write the core dependency and the eight replacements; never validates, submits or publishes'),
+    apply: switchFlag('Write the core dependency and the reviewed replacements; never validates, submits or publishes'),
   }),
   mutating: true,
   runsIn: inCli(),
