@@ -14,6 +14,7 @@ import { settleBeforeAbort } from './settle-before-abort';
 
 import { CryptoOperationError } from '@daoyuan/crypto/errors';
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
+import { releaseOwnedBytes, viewsWholeBuffer } from '@daoyuan/schema/owned-bytes';
 
 import {
   workshopTavernArtifactTransferSchemaV1,
@@ -273,6 +274,9 @@ function readBoundedBody(
         return yield* Effect.fail(byteLengthFailure(length));
       }
       bytes.set(result.value, length - result.value.byteLength);
+      // A fetch body hands each chunk to its reader. Free a copied artifact
+      // chunk now, so the body does not stay resident beside its destination.
+      if (exactBytes !== undefined) releaseOwnedBytes(result.value);
     }
   }).pipe(
     Effect.catchDefect(Effect.fail),
@@ -372,10 +376,7 @@ export function createWorkshopPrivateArtifactClient(options: Readonly<{
         }
         // Transfer detaches the entire backing buffer. Isolate borrowed subviews before hashing.
         const document = rawInput.releaseDocumentBytes;
-        const releaseDocumentBytes = document.buffer instanceof ArrayBuffer
-          && document.byteLength === document.buffer.byteLength
-          ? document
-          : Uint8Array.from(document);
+        const releaseDocumentBytes = viewsWholeBuffer(document) ? document : Uint8Array.from(document);
         if ((yield* sha256(releaseDocumentBytes, signal)) !== release.releaseDocumentSha256) {
           return yield* Effect.fail(new WorkshopPrivateArtifactReadError('verification-failed', 'verification', { detail: 'digest' }));
         }
