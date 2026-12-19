@@ -1,3 +1,4 @@
+import { builtinDlcDefinitions } from '@daoyuan/content/workshop-identity';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
@@ -83,6 +84,17 @@ describe('entries of an entry-content version with operations', () => {
 
   it('lets an unfinished Draft replacement hold an empty patch', () => {
     expect(workshopEntryUnion(4, 'draft').safeParse({ ...replacement('worldbook'), patch: [] }).success).toBe(true);
+  });
+
+  it('uses Manifest IDs for built-in DLC targets and Workshop IDs for external ones', () => {
+    const schema = workshopEntryUnion(4, 'released');
+    const { packageId, memberEntryIds } = builtinDlcDefinitions.find(dlc =>
+      dlc.memberEntryIds.some(id => id.startsWith('daoyuan.worldbook.')))!;
+    const target = { packageId, entryId: memberEntryIds.find(id => id.startsWith('daoyuan.worldbook.'))! };
+    expect(schema.parse(replacement('worldbook', target))).toEqual(replacement('worldbook', target));
+    expect(schema.safeParse(replacement('character', target)).success).toBe(false);
+    expect(schema.safeParse(replacement('worldbook', { ...target, entryId: packageEntryId })).success).toBe(false);
+    expect(schema.safeParse(replacement('worldbook', { ...target, packageId: otherPackageId })).success).toBe(false);
   });
 
   it.each(WORKSHOP_ENTRY_KINDS)('requires a daoyuan.core target of a %s replacement to name a built-in entry of its own type', (kind) => {

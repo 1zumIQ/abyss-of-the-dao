@@ -514,6 +514,8 @@ function addRegistryIndexIssues(
   context: z.RefinementCtx,
 ): void {
   const cardNameOwner = new Map<string, number>();
+  const cardPackages = new Set(index.cardManifests.flatMap(card =>
+    'preinstalledDlcs' in card ? card.preinstalledDlcs?.map(dlc => dlc.packageId) ?? [] : []));
   const publisherSummaries = new Map<string, Readonly<{
     currentDisplayName: string;
     currentAvatarUrl: string | null;
@@ -550,6 +552,13 @@ function addRegistryIndexIssues(
   let releaseCount = 0;
   let relationEdgeCount = 0;
   index.packages.forEach((pkg, packageIndex) => {
+    if (cardPackages.has(pkg.packageId)) {
+      context.addIssue({
+        code: 'custom',
+        path: ['packages', packageIndex, 'packageId'],
+        message: 'A built-in DLC cannot also have an external release',
+      });
+    }
     if (
       packageIndex > 0
       && compareBinaryText(index.packages[packageIndex - 1].packageId, pkg.packageId) >= 0

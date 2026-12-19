@@ -1,4 +1,3 @@
-import { cardCoreEntries } from '@daoyuan/domain/card-manifest';
 import { describe, expect, it } from 'vitest';
 
 import { loadPublishedCardCoreSnapshot } from '@daoyuan/card-data/manifests';
@@ -46,11 +45,10 @@ describe('published Workshop validation catalog', () => {
       const reviewed = reviewedSnapshots[index]!;
       expect(reviewed.card.entries.length).toBeGreaterThan(0);
       expect(manifest.cardManifestHash).toBe(reviewed.cardManifestHash);
-      // The hash covers the distribution, but only core-owned targets enter its catalog.
       expect(Object.fromEntries(manifest.components.map(({ id, entries }) => [
         id,
         entries.map(({ entryId }) => entryId).sort(),
-      ]))).toEqual({ 'daoyuan.core': cardCoreEntries(reviewed.card).map(({ entryId }) => entryId).sort() });
+      ]))).toEqual({ 'daoyuan.core': reviewed.card.entries.map(({ entryId }) => entryId).sort() });
     }
   });
 

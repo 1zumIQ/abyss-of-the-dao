@@ -8,7 +8,6 @@ import {
   workshopEntryPatchSchema,
   workshopTextPatchSchema,
   workshopEntryPatchTargetSchema,
-  DAOYUAN_CORE_ID,
 } from '@daoyuan/domain/entry-patch';
 import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import { z } from 'zod';
@@ -208,15 +207,13 @@ const draftReplacements = replacementSchemas(workshopDraftEntryPatchSchema);
 const releasedReplacements = replacementSchemas(workshopEntryPatchSchema);
 
 /**
- * A built-in entry ID names its kind, so a replacement of a `daoyuan.core`
- * entry is checked against its own `type` here. A package target's kind is
- * known only from the exact selected release, where resolution checks it.
+ * Manifest IDs name their kind. External targets need the exact selected
+ * release to check the kind during resolution.
  */
 function addReplacementTargetKindIssues(
   entry: Readonly<{ type: string; target: Readonly<{ packageId: string; entryId: string }> }>,
   context: z.RefinementCtx,
 ): void {
-  if (entry.target.packageId !== DAOYUAN_CORE_ID) return;
   const kind = workshopBuiltinEntryIdKind(entry.target.entryId);
   if (kind !== null && kind !== entry.type) {
     context.addIssue({
