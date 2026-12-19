@@ -14,6 +14,7 @@ import type {
 } from '@daoyuan/webmcp/registration';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useMemo, useState, type ReactNode } from 'react';
+import { TooltipProvider } from '@daoyuan/ui/tooltip';
 import { translate } from '@daoyuan/i18n/core';
 import { getProtagonistFields } from '@daoyuan/release-presentation/domain/opening-preset-fields';
 
@@ -321,7 +322,9 @@ describe('DraftWebMcpProvider', () => {
       }));
       render(
         <DraftEditorProvider draftId={server.persisted.draftId} revision={3} editor={currentEditor}>
-          <OpeningPresetsWorkspace initial={server.persisted} editable source={{ packageId: 'mod:pub_v1_00000000000000000000000000000000.openings', version: '1.0.0', displayName: '开局合集' }} />
+          <TooltipProvider>
+            <OpeningPresetsWorkspace initial={server.persisted} editable source={{ packageId: 'mod:pub_v1_00000000000000000000000000000000.openings', version: '1.0.0', displayName: '开局合集' }} />
+          </TooltipProvider>
         </DraftEditorProvider>,
       );
       await waitForTools('daoyuan.workshop.manage_opening_presets');

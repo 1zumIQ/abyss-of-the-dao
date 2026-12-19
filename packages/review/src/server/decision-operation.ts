@@ -1,3 +1,4 @@
+import type { PublicationPlanSelection } from '@daoyuan/publication/domain/build-plan';
 import 'server-only';
 
 import { safeCanonicalJsonEquals } from '@daoyuan/schema/canonical-json';
@@ -32,7 +33,6 @@ import { awaitPort } from '@daoyuan/effect-kit/ports';
 import {
   createWorkshopApprovalPublicationPlanFactory,
   type WorkshopApprovalPublicationPlanFactory,
-  type WorkshopApprovalPublicationPlanSelection,
 } from './approval-publication';
 import {
   encodeReviewDecisionDetails,
@@ -342,7 +342,7 @@ export function createWorkshopReviewDecisionOperation<Transaction>(
  * missing or invalid selection still fails that approval in its transaction.
  */
 function deferredApprovalPublicationPlan(
-  readSelection: () => WorkshopApprovalPublicationPlanSelection,
+  readSelection: () => PublicationPlanSelection,
 ): WorkshopApprovalPublicationPlanFactory {
   return Object.freeze({
     createPlan: (input) => createWorkshopApprovalPublicationPlanFactory(readSelection()).createPlan(input),
@@ -357,7 +357,7 @@ function deferredApprovalPublicationPlan(
 export function createDrizzleWorkshopReviewDecisionStep(bindings: Readonly<{
   catalog: WorkshopValidationCatalogPort<WorkshopDatabaseTransaction>;
   entryContent: ReviewEntryContentResolverFactory;
-  readPublicationPlanSelection: () => WorkshopApprovalPublicationPlanSelection;
+  readPublicationPlanSelection: () => PublicationPlanSelection;
   analysis: ReviewDecisionAnalysisParticipant<WorkshopDatabaseTransaction>;
 }>): WorkshopReviewDecisionStep {
   const readPersistence = createDrizzleWorkshopReviewReadPersistence();

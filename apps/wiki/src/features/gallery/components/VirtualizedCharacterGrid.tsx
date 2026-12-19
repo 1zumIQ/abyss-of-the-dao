@@ -29,7 +29,7 @@ import { APPLAUSE_FEATURED_TOP_LIMIT } from '@daoyuan/applause/domain';
 import { useAppRouterWindowVirtualizer } from '@daoyuan/ui/window-virtualizer';
 import { useAppEntranceReadiness } from '@daoyuan/ui/app-entrance';
 import { useHydrated } from '@/shared/shell/useHydrated';
-import { chunkRows, readCssLength } from '@/shared/shell/grid-metrics';
+import { chunkRows, gridMetricsChanged, GRID_METRIC_DELTA, readCssLength, type GridMetrics } from '@/shared/shell/grid-metrics';
 import type { WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
 import { DEFAULT_PORTRAIT_PREFERENCES, type PortraitPreferences } from '@/features/preferences/preferences';
 import type { GalleryCharacter, GalleryFeaturedRow, GallerySource } from '@/features/gallery/gallery';
@@ -51,11 +51,8 @@ interface VirtualizedCharacterGridProps {
   onColumnCountChange?: (columns: number) => void;
 }
 
-type GridMetrics = {
-  columns: number;
+type CharacterGridMetrics = GridMetrics & {
   cardWidthPx: number;
-  gapPx: number;
-  rowHeightPx: number;
   /** In-flow featured chrome only (padding-start + padding-end). Inter-row pitch uses gapPx. */
   featuredRowChromePx: number;
   scrollMargin: number;
@@ -100,10 +97,9 @@ const DEFAULT_FEATURED_PADDING_START_REM = 1.125;
 const DEFAULT_FEATURED_PADDING_END_REM = 0.5;
 const DEFAULT_FEATURED_ROW_CHROME_REM = DEFAULT_FEATURED_PADDING_START_REM + DEFAULT_FEATURED_PADDING_END_REM;
 const CARD_IMAGE_HEIGHT_RATIO = 1.5;
-const METRIC_DELTA = 0.5;
 const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
 /** Measurements by gallery, so a modal's frozen background keeps its own gallery's geometry. */
-const gridMetricsCache = new Map<string, GridMetrics>();
+const gridMetricsCache = new Map<string, CharacterGridMetrics>();
 /** The mounted cards; both FLIP paths and the order signal read this one set. */
 const CARD_ELEMENTS = '.c-character-card';
 
@@ -241,18 +237,13 @@ const LoadingRowGrid = memo(function LoadingRowGrid({
   );
 });
 
-function hasMetricChanged(current: GridMetrics, next: GridMetrics): boolean {
-  return (
-    current.columns !== next.columns
-    || Math.abs(current.cardWidthPx - next.cardWidthPx) > METRIC_DELTA
-    || Math.abs(current.gapPx - next.gapPx) > METRIC_DELTA
-    || Math.abs(current.rowHeightPx - next.rowHeightPx) > METRIC_DELTA
-    || Math.abs(current.featuredRowChromePx - next.featuredRowChromePx) > METRIC_DELTA
-    || Math.abs(current.scrollMargin - next.scrollMargin) > METRIC_DELTA
-  );
+function hasMetricChanged(current: CharacterGridMetrics, next: CharacterGridMetrics): boolean {
+  return gridMetricsChanged(current, next)
+    || Math.abs(current.cardWidthPx - next.cardWidthPx) > GRID_METRIC_DELTA
+    || Math.abs(current.featuredRowChromePx - next.featuredRowChromePx) > GRID_METRIC_DELTA;
 }
 
-function measureGrid(element: HTMLElement): GridMetrics {
+function measureGrid(element: HTMLElement): CharacterGridMetrics {
   const style = window.getComputedStyle(element);
   const width = element.getBoundingClientRect().width || element.offsetWidth || window.innerWidth;
   const gapPx = readCssLength(style, '--character-grid-gap', DEFAULT_GRID_GAP_REM);
@@ -309,7 +300,7 @@ export const VirtualizedCharacterGrid = memo(function VirtualizedCharacterGrid({
   const sourceKey = gallerySourceKey(source);
   const cachedMetrics = freezeMeasurements ? gridMetricsCache.get(sourceKey) : undefined;
   const [columnsMeasured, setColumnsMeasured] = useState(() => cachedMetrics !== undefined);
-  const [metrics, setMetrics] = useState<GridMetrics>(() => ({
+  const [metrics, setMetrics] = useState<CharacterGridMetrics>(() => ({
     columns: cachedMetrics?.columns ?? 1,
     cardWidthPx: cachedMetrics?.cardWidthPx ?? DEFAULT_GRID_CARD_MIN_REM * 16,
     gapPx: cachedMetrics?.gapPx ?? DEFAULT_GRID_GAP_REM * 16,
@@ -496,7 +487,7 @@ export const VirtualizedCharacterGrid = memo(function VirtualizedCharacterGrid({
     if (!card) return;
     const measureHeight = () => {
       const height = card.offsetHeight;
-      if (height) setMetrics((current) => Math.abs(height - current.rowHeightPx) > METRIC_DELTA
+      if (height) setMetrics((current) => Math.abs(height - current.rowHeightPx) > GRID_METRIC_DELTA
         ? { ...current, rowHeightPx: height } : current);
     };
     measureHeight();

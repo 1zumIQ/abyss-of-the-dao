@@ -1,4 +1,4 @@
-import { decodeTermIndex, type TermIndex } from '@daoyuan/content/terms/index';
+import { termIndexCodec, type TermIndex } from '@daoyuan/content/terms/index';
 import {
   readHostFailure,
   readHostOperationEnding,
@@ -75,7 +75,7 @@ export async function loadTermIndex(scope: HostOperationScope, indexUrl: string)
     );
   }
   try {
-    return decodeTermIndex(response.persisted).data;
+    return termIndexCodec.decode(response.persisted).data;
   } catch (error) {
     const schemaVersion = persistedSchemaVersionLabel(response.persisted);
     throw new TermIndexLoadError(

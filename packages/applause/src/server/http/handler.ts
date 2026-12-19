@@ -1,3 +1,4 @@
+import { parseCanonicalIsoTimestamp } from '@daoyuan/schema/text';
 import 'server-only';
 import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -11,22 +12,16 @@ import {
 import { traceOperation } from '@daoyuan/monitoring/tracing';
 
 import {
-  APPLAUSE_SCHEMA_VERSION,
-  encodeApplausePostResponse,
-  encodeApplauseRankingResponse,
-  encodeApplauseWeeklyResponse,
+  applausePostResponseCodec,
   type ApplauseErrorCode,
-  type ApplauseRankingResponse,
-  type ApplauseWeeklySnapshot,
-  type EncodedApplauseRankingResponse,
-  type EncodedApplauseWeeklyResponse,
-  parseCanonicalIsoTimestamp,
 } from '@daoyuan/applause/protocol';
 import { getBeijingPeriods } from '@daoyuan/applause/domain';
 import type { ApplauseEnvironment, ApplauseRepository } from '@daoyuan/applause/application';
 import { BoundedExpiryCache } from '@daoyuan/applause/server/expiry-cache';
 import {
+  encodeRankingSnapshot,
   getApplauseRankingSnapshotFreshUntilMs,
+  type RankingSnapshot,
 } from '@daoyuan/applause/server/ranking-cache';
 import type { ApplauseRankingSnapshots } from '@daoyuan/applause/server/ranking-snapshots';
 import { parseApplausePostRequest, parseApplauseQuotaRequest } from './request';
@@ -116,12 +111,9 @@ type RequiredHandlerDependency =
 export type ApplauseHandlerDependencies = Pick<HandlerDependencies, RequiredHandlerDependency>
   & Partial<Omit<HandlerDependencies, RequiredHandlerDependency>>;
 
-type ApplauseRankingSnapshot = ApplauseRankingResponse | ApplauseWeeklySnapshot;
-
 function rankingSnapshotResponse(
   cdnCacheHeaders: ApplauseCdnCacheHeaders,
-  snapshot: ApplauseRankingSnapshot,
-  body: EncodedApplauseRankingResponse | EncodedApplauseWeeklyResponse,
+  snapshot: RankingSnapshot,
   responseAt: Date,
   head: boolean,
   request: Request,
@@ -136,7 +128,7 @@ function rankingSnapshotResponse(
     throw new Error('Invalid applause cache policy ordering');
   }
   const ageSeconds = Math.ceil((responseAtMs - snapshotAtMs) / 1_000);
-  return applauseSuccessResponse(request, body, head, ageSeconds, cdnCacheHeaders);
+  return applauseSuccessResponse(request, encodeRankingSnapshot(snapshot), head, ageSeconds, cdnCacheHeaders);
 }
 
 function hasQueryParameters(request: Request): boolean {
@@ -318,7 +310,6 @@ export function createApplauseHandlers(overrides: ApplauseHandlerDependencies) {
       return rankingSnapshotResponse(
         deps.cdnCacheHeaders,
         snapshot,
-        encodeApplauseWeeklyResponse(snapshot),
         deps.now(),
         head,
         request,
@@ -360,7 +351,6 @@ export function createApplauseHandlers(overrides: ApplauseHandlerDependencies) {
       return rankingSnapshotResponse(
         deps.cdnCacheHeaders,
         snapshot,
-        encodeApplauseRankingResponse(snapshot),
         deps.now(),
         head,
         request,
@@ -446,8 +436,7 @@ export function createApplauseHandlers(overrides: ApplauseHandlerDependencies) {
         });
       }
       return applausePostSuccessResponse(
-        encodeApplausePostResponse({
-          schemaVersion: APPLAUSE_SCHEMA_VERSION,
+        applausePostResponseCodec.encode({
           appliedAt: appliedAt.toISOString(),
           timezone: 'Asia/Shanghai',
           periods,

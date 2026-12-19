@@ -12,7 +12,6 @@ import {
   pauseSenderCommandCodec,
   adminMessagePageCodec,
   adminMessageQueryCodec,
-  adminMessageQuerySchema,
   adminNotificationSearchSchema,
   NOTIFICATION_SEND_RECIPIENT_LIMIT,
   notificationRecipientDirectoryCodec,
@@ -35,6 +34,7 @@ import {
   type NotificationErrorCode,
   type NotificationRecipientRole,
   type NotificationSender,
+  type NotificationRecipientDirectory,
 } from '@daoyuan/notifications/contracts';
 import * as Effect from 'effect/Effect';
 import type { z } from 'zod';
@@ -64,7 +64,7 @@ export type NotificationAdministrationBackend = Readonly<{
 export type NotificationAdministrationOperation = 'announcements' | 'messages' | 'recipients' | 'senders' | 'get' | 'create' | 'send' | 'edit' | 'remove' | 'retract' | 'pause_sender';
 
 /** A person administration names: the profile behind a Discord account. */
-export type NotificationPerson = Readonly<{ discordId: string; publisherId: string; displayName: string; username: string }>;
+export type NotificationPerson = Readonly<NotificationRecipientDirectory['people'][number]>;
 
 /** The delivery's profiles, which notifications know only by Discord account. */
 export type NotificationPeopleDirectory = Readonly<{
@@ -286,16 +286,15 @@ export function createNotificationAdministrationHandlers(dependencies: Notificat
     messages: (request: Request) => execute(request, 'messages', (call) => Effect.gen(function* () {
       const parameters = readListQuery(request, ['q', 'sender', 'sent', 'read', 'cursor']);
       const cursor = readCursor(parameters?.cursor);
-      const filter = parameters && cursor !== undefined
-        ? adminMessageFilterSchema.safeParse({
-          search: parameters.q ?? '',
-          sender: parameters.sender ?? null,
-          sent: parameters.sent ?? 'all',
-          read: parameters.read ?? 'any',
-        })
-        : null;
-      if (!filter?.success) return invalidRequest();
-      const query = adminMessageQueryCodec.encode(adminMessageQuerySchema.parse({ ...yield* resolveSelection(filter.data), cursor }));
+      if (!parameters || cursor === undefined) return invalidRequest();
+      const filter = adminMessageFilterSchema.safeParse({
+        search: parameters.q ?? '',
+        sender: parameters.sender ?? null,
+        sent: parameters.sent ?? 'all',
+        read: parameters.read ?? 'any',
+      });
+      if (!filter.success) return invalidRequest();
+      const query = adminMessageQueryCodec.encode({ ...yield* resolveSelection(filter.data), cursor });
       const raw = yield* call(undefined, () => backend.messages(query));
       return yield* projectedResponse(raw, adminMessagePageCodec, adminMessageListCodec.currentSchema, (page) => Effect.gen(function* () {
         const ids = [...new Set(page.items.flatMap((item) => item.recipientDiscordId === null ? [] : [item.recipientDiscordId]))];

@@ -54,3 +54,20 @@ export const finiteSafeNumberSchema = z.number().finite()
 const positiveFiniteSafeNumberSchema = finiteSafeNumberSchema.positive();
 export const nullablePositiveFiniteSafeNumberSchema =
   positiveFiniteSafeNumberSchema.nullable();
+
+export function isNativeRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+/** Native storage accepts values (such as lone surrogates) excluded from snapshot JSON. */
+export function sameHostValue(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true;
+  if (Array.isArray(left) || Array.isArray(right)) {
+    return Array.isArray(left) && Array.isArray(right) && left.length === right.length
+      && left.every((value, index) => sameHostValue(value, right[index]));
+  }
+  if (!isNativeRecord(left) || !isNativeRecord(right)) return false;
+  const keys = Object.keys(left);
+  return keys.length === Object.keys(right).length && keys.every(key => Object.hasOwn(right, key)
+    && sameHostValue(left[key], right[key]));
+}

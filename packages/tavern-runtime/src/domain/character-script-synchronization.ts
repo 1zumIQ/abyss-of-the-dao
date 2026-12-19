@@ -1,3 +1,4 @@
+import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
 import { z } from 'zod';
 
 /**
@@ -60,6 +61,6 @@ export const characterScriptSynchronizationSchema = z.object({
   helperSavesCurrentCard: z.boolean().optional(),
 });
 
-export type CharacterScriptSynchronization = Readonly<
+export type CharacterScriptSynchronization = ReadonlyData<
   z.infer<typeof characterScriptSynchronizationSchema>
 >;

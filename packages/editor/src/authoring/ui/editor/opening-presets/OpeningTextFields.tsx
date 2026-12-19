@@ -1,9 +1,7 @@
 'use client';
 import { codePointLimit } from '@daoyuan/ui/code-point-limit';
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
-import { messages } from './messages';
-import { Checkbox } from '@daoyuan/ui/checkbox';
-import { Field, FieldLabel } from '@daoyuan/ui/field';
+import { HelpHint } from '@daoyuan/ui/help-hint';
 import { Input } from '@daoyuan/ui/input';
 import { Textarea } from '@daoyuan/ui/textarea';
 import {
@@ -12,108 +10,124 @@ import {
   type CompanionFields,
   type ProtagonistFields,
 } from '@daoyuan/domain/opening/contracts';
-import type { ChangeEvent } from 'react';
 import { getCompanionFields, getProtagonistFields } from '@daoyuan/release-presentation/domain/opening-preset-fields';
 
-export function OpeningTextField({
-  disabled, id, label, maxLength, onChange, optional = false, paragraph = false, value,
-}: Readonly<{
-  disabled: boolean;
+import { messages } from './messages';
+import { IncludeBox } from './opening-ui';
+
+type ProtagonistFieldDefinition = ReturnType<typeof getProtagonistFields>[number];
+type CompanionFieldDefinition = ReturnType<typeof getCompanionFields>[number];
+
+/** One labelled text field. In a partial combination its include box decides whether the field is shared. */
+function OpeningTextField({ field, id, value, partial, disabled, multiline, placeholder, onChange }: Readonly<{
+  field: ProtagonistFieldDefinition | CompanionFieldDefinition;
+  multiline: boolean;
   id: string;
-  label: string;
-  maxLength?: number;
-  onChange: (value: string | undefined) => void;
-  optional?: boolean;
-  paragraph?: boolean;
   value: string | undefined;
+  partial: boolean;
+  disabled: boolean;
+  placeholder?: string;
+  onChange: (value: string | undefined) => void;
 }>) {
   const translateCopy = useTranslations(messages);
-  const provided = value !== undefined;
-  const inputProps = {
+  const limit = codePointLimit(field.maxLength ?? (field.paragraph ? OPENING_PARAGRAPH_MAX_LENGTH : OPENING_LINE_MAX_LENGTH));
+  const props = {
     id,
-    'aria-label': label,
-    disabled: disabled || (optional && !provided),
     value: value ?? '',
-    ...codePointLimit(maxLength ?? (paragraph ? OPENING_PARAGRAPH_MAX_LENGTH : OPENING_LINE_MAX_LENGTH)),
-    onChange: (event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => onChange(event.currentTarget.value),
+    placeholder: placeholder ?? field.label,
+    disabled: disabled || (partial && value === undefined),
+    ...limit,
   };
   return (
-    <Field className={paragraph ? 'c-opening-field c-opening-field--wide' : 'c-opening-field'}>
-      <div className="c-opening-field__label">
-        <FieldLabel htmlFor={id}>{label}</FieldLabel>
-        {optional ? (
-          <label className="c-opening-field__include">
-            <Checkbox
-              checked={provided}
-              disabled={disabled}
-              aria-label={translateCopy("openinglistpresence.includes", { value1: String(label) })}
-              onCheckedChange={(checked) => onChange(checked === true ? '' : undefined)}
-            />
-            <span>{translateCopy("includes")}</span>
-          </label>
+    <div className="c-opening-field">
+      <div className="c-opening-label">
+        {partial ? (
+          <IncludeBox label={translateCopy('openinglistpresence.includes', { value1: field.label })} checked={value !== undefined} disabled={disabled} onChange={(included) => onChange(included ? '' : undefined)} />
         ) : null}
+        <label htmlFor={id}>{field.label}</label>
       </div>
-      {paragraph ? <Textarea {...inputProps} rows={3} /> : <Input {...inputProps} />}
-    </Field>
+      {multiline
+        ? <Textarea {...props} rows={2} onChange={(event) => onChange(event.currentTarget.value)} />
+        : <Input {...props} title={value || undefined} onChange={(event) => onChange(event.currentTarget.value)} />}
+    </div>
   );
 }
 
-export function OpeningProtagonistFields({ value, onChange, disabled, partial, idPrefix }: Readonly<{
+function setField<Fields, Key extends keyof Fields>(fields: Fields, key: Key, next: Fields[Key] | undefined): Fields {
+  const updated = { ...fields };
+  if (next === undefined) delete updated[key];
+  else updated[key] = next;
+  return updated;
+}
+
+/** Character fields: six one-line fields in three columns, then the appearance paragraph. */
+export function OpeningCharacterFields({ value, partial, disabled, idPrefix, rolledMode, onChange }: Readonly<{
   value: ProtagonistFields;
-  onChange: (value: ProtagonistFields) => void;
-  disabled: boolean;
   partial: boolean;
+  disabled: boolean;
   idPrefix: string;
+  /** The mode label when the selected mode makes the player roll the spiritual root. */
+  rolledMode: string | null;
+  onChange: (value: ProtagonistFields) => void;
 }>) {
+  const translateCopy = useTranslations(messages);
   const { locale } = useLocale();
+  const fields = getProtagonistFields(locale);
+  const field = (definition: ProtagonistFieldDefinition) => {
+    const rolled = definition.key === 'spiritRoot' && rolledMode !== null;
+    return (
+      <OpeningTextField
+        key={definition.key}
+        field={definition}
+        id={`${idPrefix}-${definition.key}`}
+        value={value[definition.key]}
+        partial={partial}
+        multiline={definition.key === 'appearance'}
+        disabled={disabled || rolled}
+        placeholder={rolled ? translateCopy('rolledByPlayer', { value1: rolledMode }) : undefined}
+        onChange={(next) => onChange(setField(value, definition.key, next))}
+      />
+    );
+  };
   return (
-    <div className="c-opening-fields">
-      {getProtagonistFields(locale).map((field) => (
-        <OpeningTextField
-          {...field}
-          key={field.key}
-          id={`${idPrefix}-${field.key}`}
-          disabled={disabled}
-          optional={partial}
-          value={value[field.key]}
-          onChange={(next) => {
-            const updated = { ...value };
-            if (next === undefined) delete updated[field.key];
-            else updated[field.key] = next;
-            onChange(updated);
-          }}
-        />
-      ))}
-    </div>
+    <>
+      <div className="c-opening-grid-3">{fields.filter(({ key }) => key !== 'appearance').map(field)}</div>
+      {fields.filter(({ key }) => key === 'appearance').map(field)}
+    </>
   );
 }
 
-export function OpeningCompanionFields({ value, onChange, disabled, partial, idPrefix }: Readonly<{
+/** A partial combination's changes to the companion the player has selected. */
+export function OpeningCurrentCompanionFields({ value, disabled, idPrefix, onChange }: Readonly<{
   value: CompanionFields;
-  onChange: (value: CompanionFields) => void;
   disabled: boolean;
-  partial: boolean;
   idPrefix: string;
+  onChange: (value: CompanionFields) => void;
 }>) {
+  const translateCopy = useTranslations(messages);
   const { locale } = useLocale();
+  const fields = getCompanionFields(locale);
+  const headingId = `${idPrefix}-heading`;
+  const field = (definition: CompanionFieldDefinition) => (
+    <OpeningTextField
+      key={definition.key}
+      field={definition}
+      id={`${idPrefix}-${definition.key}`}
+      value={value[definition.key]}
+      partial
+      multiline={definition.paragraph === true}
+      disabled={disabled}
+      onChange={(next) => onChange(setField(value, definition.key, next))}
+    />
+  );
   return (
-    <div className="c-opening-fields">
-      {getCompanionFields(locale).map((field) => (
-        <OpeningTextField
-          {...field}
-          key={field.key}
-          id={`${idPrefix}-${field.key}`}
-          disabled={disabled}
-          optional={partial}
-          value={value[field.key]}
-          onChange={(next) => {
-            const updated = { ...value };
-            if (next === undefined) delete updated[field.key];
-            else updated[field.key] = next;
-            onChange(updated);
-          }}
-        />
-      ))}
-    </div>
+    <section className="c-opening-sec" aria-labelledby={headingId}>
+      <div className="c-opening-sec__head">
+        <h4 id={headingId}>{translateCopy('partialCurrentCompanionDetails')}</h4>
+        <HelpHint label={translateCopy('partialCurrentCompanionDetails')} size="compact">{translateCopy('currentCompanionHelp')}</HelpHint>
+      </div>
+      <div className="c-opening-grid-3">{fields.filter(({ paragraph }) => !paragraph).map(field)}</div>
+      {fields.filter(({ paragraph }) => paragraph).map(field)}
+    </section>
   );
 }

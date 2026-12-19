@@ -11,15 +11,29 @@ import {
   packagePageRoute,
   publisherInitial,
 } from '@daoyuan/registry/domain/presentation';
-import type { PublicPackageListItemV1 } from '@daoyuan/registry/domain/contracts';
+import type { PublicPackageListItemV1, PublicPublisherSummaryV1 } from '@daoyuan/registry/domain/contracts';
 import { PackageCardMedia } from './PackageCardMedia';
 import { PackageDownloadCount } from '@daoyuan/registry/ui/PackageDownloadCount';
 import { PackageTags } from '@daoyuan/release-presentation/ui/PackageTags';
 import { PackageTypeBadge } from '@daoyuan/release-presentation/ui/PackageTypeBadge';
 import { PublisherIdentity } from './PublisherIdentity';
 
+type PackageCardRelease = PublicPackageListItemV1['latestRelease'];
+
+/**
+ * What a card shows of a package. A directory item fits it as is; a preview of an unpublished Draft has no
+ * publisher yet, so the publisher may be absent for either type.
+ */
+export type PackageCardItem = Readonly<{
+  packageId: string;
+  type: PublicPackageListItemV1['type'];
+  publisher: PublicPublisherSummaryV1 | null;
+  thumbnail: PublicPackageListItemV1['thumbnail'];
+  latestRelease: Readonly<Omit<PackageCardRelease, 'tags'> & { tags: Readonly<PackageCardRelease['tags']> }>;
+}>;
+
 interface PackageCardProps {
-  item: PublicPackageListItemV1;
+  item: PackageCardItem;
   downloadCount: number | null;
   action?: ReactNode;
   /** Installation status under the type badge on the cover; page composition supplies the shared state. */

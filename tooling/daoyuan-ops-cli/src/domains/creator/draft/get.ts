@@ -2,7 +2,7 @@ import { defineOperation } from '../../../kernel/operation';
 import { contentDigest } from '../artifact';
 import { creatorDraftGetContract } from '../contract';
 import { describeDraft, operatorClient } from '../../workshop/stages';
-import { readDraftEditor, readDraftEntries, readDraftEntry } from '../../workshop/client';
+import { draftAdditions, readDraftEditor, readDraftEntries, readDraftEntry } from '../../workshop/client';
 import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { step } from '../../../kernel/step';
@@ -12,7 +12,7 @@ export default defineOperation(creatorDraftGetContract, Effect.fn('ops-cli.creat
   const editor = yield* step(context, 'read-draft', readDraftEditor(client, input.draft));
   // `--entry-id` takes the platform id (`entry_<UUIDv7>`), not the Regex `id`
   // inside the artifact; the list maps each Regex `localId` to its `entryId`.
-  const regexEntries = (yield* step(context, 'read-entries', readDraftEntries(client, input.draft)))
+  const regexEntries = draftAdditions(yield* step(context, 'read-entries', readDraftEntries(client, input.draft)))
     .filter((summary) => summary.type === 'regex')
     .map(({ entryId, localId, label }) => ({ entryId, localId, label }));
   const entryId = input.entryId;

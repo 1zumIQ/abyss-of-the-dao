@@ -17,6 +17,7 @@ import { ZONE_PATHS } from '@daoyuan/content/zones';
  * grammar below: versioned schemas read this list, so another type would be
  * a new grammar and new schema versions, not an edit here.
  */
+export const DAOYUAN_CORE_ID = 'daoyuan.core' as const;
 export const WORKSHOP_PACKAGE_TYPES = Object.freeze(['mod', 'dlc'] as const);
 export type WorkshopPackageType = typeof WORKSHOP_PACKAGE_TYPES[number];
 
@@ -27,6 +28,11 @@ export type WorkshopPackageType = typeof WORKSHOP_PACKAGE_TYPES[number];
  */
 export function workshopPackageTypeOf(value: string): WorkshopPackageType | undefined {
   return WORKSHOP_PACKAGE_TYPES.find((type) => value.startsWith(`${type}:`));
+}
+
+/** One physical or declared entry within an owner, independent of release version. */
+export function workshopEntryKey(target: Readonly<{ packageId: string; entryId: string }>): string {
+  return `${target.packageId}\u0000${target.entryId}`;
 }
 
 const PACKAGE_LOCAL_NAME = '[a-z][a-z0-9]*(?:_[a-z0-9]+)*';

@@ -87,6 +87,8 @@ function node() {
     contentStatus: 'modified' as const,
     notice: { unusedAutomaticPackage: true, openingPresetCount: 2 },
     entries: [],
+    entryGroups: [],
+    patches: [],
   };
 }
 

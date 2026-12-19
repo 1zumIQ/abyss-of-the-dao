@@ -1,9 +1,12 @@
 /** @vitest-environment jsdom */
 
+import { createHash } from 'node:crypto';
+import { validWorldbook } from '@daoyuan/domain/submission/testing/validation-fixtures';
 import { translate } from '@daoyuan/i18n/core';
 import { releasePresentationMessages } from '@daoyuan/release-presentation/messages';
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import type { JSONType } from 'zod';
 
 import type {
   ReviewSubmissionEntryRawTransport,
@@ -12,7 +15,7 @@ import type {
 import { EntryView } from './EntryView';
 import { messages } from './messages';
 
-const t = (key: keyof typeof messages.en) => translate(messages, 'en', key);
+const t = (key: keyof typeof messages.en, parameters?: Parameters<typeof translate>[3]) => translate(messages, 'en', key, parameters);
 
 const submissionId = '01890d57-02d8-7cc1-98a1-123456789a01';
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-123456789a02';
@@ -30,50 +33,14 @@ function worldbookEntity(
   return {
     displayName: '雪原',
     worldbook: {
-      id: 0,
+      ...validWorldbook(),
       keys: overrides.keys ?? ['snow', 'field'],
       secondary_keys: ['quiet'],
       comment: overrides.comment ?? '覆盖雪原场景',
       content: 'A quiet field of snow.\n<script>alert(1)</script>',
       constant: overrides.constant ?? true,
       selective: overrides.selective ?? true,
-      insertion_order: 100,
       enabled: overrides.enabled ?? true,
-      position: 'before_char',
-      use_regex: true,
-      extensions: {
-        position: 0,
-        exclude_recursion: false,
-        display_index: 0,
-        probability: 100,
-        useProbability: true,
-        depth: 4,
-        selectiveLogic: 0,
-        outlet_name: '',
-        group: '',
-        group_override: false,
-        group_weight: 100,
-        prevent_recursion: false,
-        delay_until_recursion: false,
-        scan_depth: null,
-        match_whole_words: null,
-        use_group_scoring: false,
-        case_sensitive: null,
-        automation_id: '',
-        role: 0,
-        vectorized: false,
-        sticky: null,
-        cooldown: null,
-        delay: null,
-        match_persona_description: false,
-        match_character_description: false,
-        match_character_personality: false,
-        match_character_depth_prompt: false,
-        match_scenario: false,
-        match_creator_notes: false,
-        triggers: [],
-        ignore_budget: false,
-      },
     },
     images: [{ assetId, theme: '雪原立绘', tags: [], comment: undefined }],
   };
@@ -105,8 +72,18 @@ function entryOf(
   type: ReviewSubmissionEntryRawTransport['type'],
   content: unknown,
 ): ReviewSubmissionEntryRawTransport {
-  return { entryId, type, content } as ReviewSubmissionEntryRawTransport;
+  return { entryId, type, operation: 'add', content } as ReviewSubmissionEntryRawTransport;
 }
+
+const scriptOriginal = {
+  name: '回合计数',
+  enabled: true,
+  content: 'export const rounds = 0;',
+  info: '',
+  button: { enabled: true, buttons: [] },
+  data: {},
+  export_with: { data: true, button: true },
+};
 
 describe('EntryView', () => {
   describe('worldbook entry', () => {
@@ -273,5 +250,192 @@ describe('EntryView', () => {
     expect(screen.getByText(/onerror=alert\(1\)/u)).toBeVisible();
     expect(screen.getByText(/body\{display:none\}/u)).toBeVisible();
     expect(view.container.querySelector('img, style, script')).toBeNull();
+  });
+
+  describe('in-place replacement', () => {
+    function replacementOf(
+      effect: Extract<ReviewSubmissionEntryRawTransport, { operation: 'replace' }>['effect'],
+    ): ReviewSubmissionEntryRawTransport {
+      return {
+        entryId,
+        contentVersion: 4,
+        type: 'script',
+        operation: 'replace',
+        target: { packageId: 'daoyuan.core', entryId: 'daoyuan.script.round_counter' },
+        patch: [{ op: 'replace', path: '/content', value: 'export const rounds = 1;' }],
+        effect,
+      };
+    }
+
+    it('reviews a script replacement as its patched code, inert', () => {
+      const view = render(<EntryView entry={replacementOf({
+        status: 'patched',
+        ownerVersion: '5.2.0',
+        original: scriptOriginal,
+        result: { ...scriptOriginal, content: 'export const rounds = 1;' },
+      })} submissionId={submissionId} />);
+
+      expect(fact(t('replacemententry.operation'))).toHaveTextContent(t('replacemententry.inPlaceReplacement'));
+      expect(fact(t('replacemententry.targetEntry'))).toHaveTextContent('daoyuan.script.round_counter');
+      expect(fact(t('replacemententry.originalVersion'))).toHaveTextContent('5.2.0');
+      expect(screen.getByLabelText(t('replacemententry.original'))).toHaveTextContent('export const rounds = 0;');
+      expect(screen.getByLabelText(t('replacemententry.patched'))).toHaveTextContent('export const rounds = 1;');
+      expect(screen.getAllByRole('code')).toContainEqual(expect.objectContaining({
+        textContent: 'export const rounds = 1;',
+      }));
+      expect(view.container.querySelector('script, iframe')).toBeNull();
+    });
+
+    it('says when the patch changes nothing', () => {
+      render(<EntryView entry={replacementOf({
+        status: 'patched', ownerVersion: '5.2.0', original: scriptOriginal, result: scriptOriginal,
+      })} submissionId={submissionId} />);
+
+      expect(screen.getByText(t('replacemententry.noEffectiveChanges'))).toBeVisible();
+    });
+
+    it('names each issue of a patched result that is no valid entry', () => {
+      render(<EntryView entry={replacementOf({
+        status: 'patch-invalid',
+        ownerVersion: '5.2.0',
+        original: scriptOriginal,
+        failure: { reason: 'content-invalid', issues: [{ pointer: '/enabled', message: 'Expected boolean' }] },
+      })} submissionId={submissionId} />);
+
+      const alert = screen.getByRole('alert');
+      expect(alert).toHaveTextContent(t('replacemententry.contentInvalid'));
+      expect(alert).toHaveTextContent('/enabled');
+      expect(screen.queryByText(t('replacemententry.effectiveChanges'))).not.toBeInTheDocument();
+    });
+
+    it('names the base body a signed text patch does not match', () => {
+      render(<EntryView entry={replacementOf({
+        status: 'patch-invalid',
+        ownerVersion: '5.2.0',
+        original: scriptOriginal,
+        failure: { reason: 'text-base-mismatch', pointer: '/worldbook/content', baseVersion: '5.1.0' },
+      })} submissionId={submissionId} />);
+
+      const alert = screen.getByRole('alert');
+      expect(alert).toHaveTextContent(t('replacemententry.textBaseMismatch', { version: '5.1.0' }));
+      expect(alert).toHaveTextContent('/worldbook/content');
+    });
+  });
+
+  describe('worldbook body edit', () => {
+    const body = [
+      '天地初开，灵气分为五行。',
+      '修士以灵根入道，分练气、筑基、金丹三境。',
+      '青云宗立于东洲，统御外门三千弟子。',
+      '<%= user %> 初入宗门时，持外门令牌一枚。',
+      '外门弟子每月初一领取灵石三枚。',
+      '宗门大比三年一届，于问心台举行。',
+    ].join('\n');
+    const edited = body
+      .replace('金丹三境', '金丹、元婴四境')
+      .replace('三千弟子。\n', '三千弟子。\n寒山以北为雪境，冰灵根修士在此闭关。\n');
+    const diff = [
+      '@@ -1,4 +1,5 @@',
+      ' 天地初开，灵气分为五行。',
+      '-修士以灵根入道，分练气、筑基、金丹三境。',
+      '+修士以灵根入道，分练气、筑基、金丹、元婴四境。',
+      ' 青云宗立于东洲，统御外门三千弟子。',
+      '+寒山以北为雪境，冰灵根修士在此闭关。',
+      ' <%= user %> 初入宗门时，持外门令牌一枚。',
+      '',
+    ].join('\n');
+    const baseHash = 'sha256:' + createHash('sha256').update(body).digest('hex');
+    // As JSON, the shape a review read carries.
+    const original = JSON.parse(JSON.stringify(worldbookEntity())) as Record<string, JSONType> & { worldbook: Record<string, JSONType> };
+    const withBody = (content: string) => ({ ...original, worldbook: { ...original.worldbook, content } });
+
+    function textReplacementOf(
+      effect: Extract<ReviewSubmissionEntryRawTransport, { operation: 'replace' }>['effect'],
+    ): ReviewSubmissionEntryRawTransport {
+      return {
+        entryId,
+        contentVersion: 5,
+        type: 'worldbook',
+        operation: 'replace',
+        target: { packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.shijie' },
+        textPatch: { baseVersion: '5.4.0', baseHash, diff },
+        effect,
+      };
+    }
+
+    function diffRows(container: Element) {
+      return [...container.querySelectorAll('.c-line-diff__row')].map((row) => [
+        row.getAttribute('data-kind'),
+        row.querySelector('.c-line-diff__no')?.textContent ?? '',
+        row.querySelector('.c-line-diff__text')?.textContent ?? row.textContent,
+      ]);
+    }
+
+    it('draws a body edit made against another original as written, with its counts', () => {
+      const view = render(<EntryView entry={textReplacementOf({
+        status: 'patch-invalid',
+        ownerVersion: '5.5.0',
+        original: withBody(body),
+        failure: { reason: 'text-base-mismatch', pointer: '/worldbook/content', baseVersion: '5.4.0' },
+      })} submissionId={submissionId} />);
+
+      expect(fact(t('replacemententry.editedFrom'))).toHaveTextContent('5.4.0');
+      expect(fact(t('replacemententry.originalBodyHash'))).toHaveTextContent(/^[a-f0-9]{12}…[a-f0-9]{8}$/u);
+      expect(screen.getByRole('heading', { name: t('replacemententry.bodyEdit') })).toBeVisible();
+      expect(screen.getByText(t('replacemententry.lineCounts', { added: '2', removed: '1' }))).toBeVisible();
+      expect(screen.getByText(t('replacemententry.bodyEditMismatch', { version: '5.4.0', ownerVersion: '5.5.0' }))).toBeVisible();
+      expect(diffRows(view.container)).toEqual([
+        ['same', '1', '天地初开，灵气分为五行。'],
+        ['del', '', '修士以灵根入道，分练气、筑基、金丹三境。'],
+        ['ins', '2', '修士以灵根入道，分练气、筑基、金丹、元婴四境。'],
+        ['same', '3', '青云宗立于东洲，统御外门三千弟子。'],
+        ['ins', '4', '寒山以北为雪境，冰灵根修士在此闭关。'],
+        ['same', '5', '<%= user %> 初入宗门时，持外门令牌一枚。'],
+      ]);
+      const signed = screen.getByText(t('replacemententry.signedTextPatch')).closest('details');
+      expect(signed).not.toHaveAttribute('open');
+      expect(signed).toHaveTextContent(baseHash);
+    });
+
+    it('applies a body edit to the original it was made against when the patch fails elsewhere', () => {
+      const view = render(<EntryView entry={textReplacementOf({
+        status: 'patch-invalid',
+        ownerVersion: '5.4.0',
+        original: withBody(body),
+        failure: { reason: 'content-invalid', issues: [{ pointer: '/worldbook/keys', message: 'Too many keys' }] },
+      })} submissionId={submissionId} />);
+
+      expect(fact(t('replacemententry.editedFrom'))).toBeUndefined();
+      expect(screen.getByText(t('replacemententry.bodyEditApplied', { version: '5.4.0' }))).toBeVisible();
+      expect(screen.getByText(t('replacemententry.lineCounts', { added: '2', removed: '1' }))).toBeVisible();
+      expect(diffRows(view.container).at(-1)).toEqual(['gap', '', '2 unchanged lines']);
+    });
+
+    it('shows the effective change of the body as a line diff', () => {
+      const view = render(<EntryView entry={textReplacementOf({
+        status: 'patched',
+        ownerVersion: '5.4.0',
+        original: withBody(body),
+        result: withBody(edited),
+      })} submissionId={submissionId} />);
+
+      expect(screen.getByText(t('replacemententry.fieldCountOne'))).toBeVisible();
+      expect(fact(t('replacemententry.editedFrom'))).toBeUndefined();
+      expect(screen.queryByText(t('replacemententry.bodyEdit'))).not.toBeInTheDocument();
+      expect(screen.queryByLabelText(t('replacemententry.original'))).not.toBeInTheDocument();
+      const changes = screen.getByRole('heading', { name: t('replacemententry.effectiveChanges') })
+        .closest('.c-review-subsection')!;
+      expect(diffRows(changes)).toEqual([
+        ['same', '1', '天地初开，灵气分为五行。'],
+        ['del', '', '修士以灵根入道，分练气、筑基、金丹三境。'],
+        ['ins', '2', '修士以灵根入道，分练气、筑基、金丹、元婴四境。'],
+        ['same', '3', '青云宗立于东洲，统御外门三千弟子。'],
+        ['ins', '4', '寒山以北为雪境，冰灵根修士在此闭关。'],
+        ['same', '5', '<%= user %> 初入宗门时，持外门令牌一枚。'],
+        ['gap', '', '2 unchanged lines'],
+      ]);
+      expect(changes.querySelector('.c-line-diff__ins')).toHaveTextContent('、元婴四');
+      expect(view.container.querySelector('script')).toBeNull();
+    });
   });
 });

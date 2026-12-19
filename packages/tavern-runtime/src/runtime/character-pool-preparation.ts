@@ -1,4 +1,5 @@
 import {
+  mapCharacterPoolSlots,
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
   workshopCharacterPoolReplaceString,
   workshopCharacterPoolSupersededReplaceStrings,
@@ -20,8 +21,6 @@ import type { LegacyCharacterSelection, RuntimeCharacterSeed, WorkshopCharacterE
  * the same generation.
  */
 
-type LegacySelection = LegacyCharacterSelection;
-
 type Subscription = Readonly<{ stop(): void }>;
 
 /** Tavern Helper's own `generate`/`generateRaw` lifecycle events, by generation ID. */
@@ -42,7 +41,7 @@ type CharacterPoolGenerationBridge = Readonly<{
 
 export type CharacterPoolPreparation = Readonly<{
   /** The selection prepared for this generation, when the seed belongs to it. */
-  retained(seed: unknown): LegacySelection | undefined;
+  retained(seed: unknown): LegacyCharacterSelection | undefined;
   stop(): void;
 }>;
 
@@ -77,17 +76,18 @@ const activatedEntrySchema = z.object({
 });
 
 function confirmedSelection(
-  selection: LegacySelection,
+  selection: LegacyCharacterSelection,
   characters: readonly WorkshopCharacterEntry[],
   activated: readonly z.infer<typeof activatedEntrySchema>[],
-): LegacySelection {
+): LegacyCharacterSelection {
   if (characters.length === 0) return selection;
-  return Object.freeze(selection.map((name, slot) => {
+  return mapCharacterPoolSlots(({ slot }, index) => {
+    const name = selection[index]!;
     const sources = characters.filter((entry) => entry.displayName === name);
     return sources.length === 0 || sources.some((source) => activated.some((entry) => (
       entry.world === source.worldbookName && entry.uid === source.uid
-    ))) ? name : `[${WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[slot]!.slot}]`;
-  })) as LegacySelection;
+    ))) ? name : `[${slot}]`;
+  });
 }
 
 // Cards that installed an earlier template keep its bytes, so those count too.
@@ -101,11 +101,11 @@ const slotByReplaceString = new Map(
 );
 
 /**
- * Finds the enabled World Info Regex carrying the generated Workshop
- * replacement. The host formats World Info as prompt text, so only Regex
- * that alter the prompt run there. Component switches, manual Regex switches
- * and the legacy implementation all show up here; an edited body is not
- * recognized.
+ * Finds the enabled World Info Regex carrying the reviewed Workshop body,
+ * which the character-pool DLC patches into the card's slot Regex. The host
+ * formats World Info as prompt text, so only Regex that alter the prompt run
+ * there. Native switches and bodies an earlier implementation switch left all
+ * show up here; an edited body is not recognized.
  */
 export function effectiveCharacterPoolSlots(
   regexes: readonly unknown[],
@@ -153,7 +153,7 @@ function generationBridge(bridge: unknown): CharacterPoolGenerationBridge | null
  */
 export function connectCharacterPoolPreparation(
   bridge: unknown,
-  select: (seed: RuntimeCharacterSeed) => Effect.Effect<LegacySelection | null, unknown>,
+  select: (seed: RuntimeCharacterSeed) => Effect.Effect<LegacyCharacterSelection | null, unknown>,
   scanTerms: (names: readonly string[], slotIndexes: readonly number[], coreVersion: string) => readonly string[],
   /** Without an operation, the failure interrupted the preparation itself. */
   report: (error: unknown, operation?: 'character pool release') => void,
@@ -166,8 +166,8 @@ export function connectCharacterPoolPreparation(
   let retained: {
     chatId: string;
     coreVersion: string;
-    selection: LegacySelection;
-    candidates: LegacySelection;
+    selection: LegacyCharacterSelection;
+    candidates: LegacyCharacterSelection;
     characters: readonly WorkshopCharacterEntry[];
   } | null = null;
   // Every start and clear supersedes a preparation that is still selecting.
@@ -319,7 +319,7 @@ export function connectCharacterPoolPreparation(
   }
 
   return Object.freeze({
-    retained(seed: unknown): LegacySelection | undefined {
+    retained(seed: unknown): LegacyCharacterSelection | undefined {
       if (retained === null || typeof seed !== 'object' || seed === null) {
         return undefined;
       }

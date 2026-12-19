@@ -1,5 +1,5 @@
 import { translateDiagnosticCode, type Locale, type MessageParameters } from '@daoyuan/i18n/core';
-import type { ResolverIssueV1 } from '@daoyuan/domain/resolution/contracts';
+import type { ResolverIssue } from '@daoyuan/domain/resolution/contracts';
 
 import { messages } from './messages';
 
@@ -8,7 +8,7 @@ function declarationsText(declarations: readonly Readonly<{ declaredById: string
 }
 
 /** Resolver prose remains diagnostic; only structured identities and ranges enter UI templates. */
-export function presentResolutionIssue(issue: ResolverIssueV1, locale: Locale): string {
+export function presentResolutionIssue(issue: ResolverIssue, locale: Locale): string {
   let parameters: MessageParameters | undefined;
   switch (issue.code) {
     case 'CORE_VERSION_UNSUPPORTED':
@@ -23,8 +23,8 @@ export function presentResolutionIssue(issue: ResolverIssueV1, locale: Locale): 
     case 'RETAINED_RELEASE_UNAVAILABLE':
       parameters = { packageId: issue.packageId, version: issue.version };
       break;
-    case 'REPLACEABLE_COMPONENT_GROUP_INVALID':
-      parameters = { components: issue.componentIds.join(' · ') };
+    case 'RELEASE_INELIGIBLE':
+      parameters = { packageId: issue.packageId, version: issue.version, components: issue.componentIds.join(' · ') };
       break;
     case 'DEPENDENCY_TARGET_UNAVAILABLE':
     case 'DEPENDENCY_RANGE_UNSATISFIED':

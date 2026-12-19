@@ -92,22 +92,17 @@ function renderCover(withCover: boolean, extra: ReactNode = null) {
   );
 }
 
-function uploadCover(locale: Locale = 'en') {
-  const coverUpload = message(locale, 'packagecovercontrol.uploadWorkCover');
-  const upload = authoring(locale, 'imagequickupload.upload');
-  fireEvent.click(screen.getByRole('button', { name: upload }));
-  const dialog = screen.getByRole('dialog', { name: coverUpload });
-  fireEvent.drop(within(dialog).getByRole('button', { name: message(locale, 'packagecovercontrol.selectCoverImage') }), {
-    dataTransfer: {
-      files: [new File(['cover'], 'cover.png', { type: 'image/png' })],
-    },
+/** Picks a file through the cover's file input, which Upload and the drop zone open. */
+function uploadCover() {
+  const input = document.querySelector<HTMLInputElement>('input[type="file"]')!;
+  fireEvent.change(input, {
+    target: { files: [new File(['cover'], 'cover.png', { type: 'image/png' })] },
   });
-  fireEvent.click(within(dialog).getByRole('button', { name: upload }));
 }
 
 /** Opens the removal confirmation, then confirms it. */
 function removeCover() {
-  fireEvent.click(screen.getByRole('button', { name: t('packagecovercontrol.remove') }));
+  fireEvent.click(screen.getByRole('button', { name: t('packagecovercontrol.removeCoverAction') }));
   const confirmation = screen.getByRole('dialog', { name: t('packagecovercontrol.removeWorkCover') });
   fireEvent.click(within(confirmation).getByRole('button', { name: t('packagecovercontrol.removeCover') }));
   return confirmation;
@@ -153,8 +148,9 @@ describe('PackageCoverControl', () => {
     );
 
     expect(screen.getByText('assets/cover.webp')).toBeVisible();
-    expect(screen.getByRole('button', { name: t('packagecovercontrol.remove') })).toBeDisabled();
-    expect(screen.getByRole('button', { name: authoring('en', 'imagequickupload.upload') })).toBeDisabled();
+    expect(screen.getByRole('button', { name: t('packagecovercontrol.removeCoverAction') })).toBeDisabled();
+    expect(screen.getByRole('button', { name: t('packagecovercontrol.uploadWorkCover') })).toBeDisabled();
+    expect(screen.getByRole('button', { name: t('packagecovercontrol.chooseFromImages') })).toBeDisabled();
     expect(shared.every((snapshot) => snapshot === undefined)).toBe(true);
     expect(api.getAssets).not.toHaveBeenCalled();
   });
@@ -193,7 +189,7 @@ describe('PackageCoverControl', () => {
     server.refreshFails = true;
     act(() => setClientLocale(locale));
     renderCover(false);
-    uploadCover(locale);
+    uploadCover();
 
     const feedback = await coverStatus('alert', locale);
     expect(feedback).toHaveTextContent(message(locale, 'packagecovercontrol.coverUpdatedRefreshFailed'));
@@ -300,5 +296,64 @@ describe('PackageCoverControl', () => {
       assetId,
       expectedRevision: 7,
     }));
+  });
+  it('uploads a cover dropped on the empty drop zone', async () => {
+    renderCover(false);
+    fireEvent.drop(screen.getByRole('button', { name: t('packagecovercontrol.uploadWorkCover') }), {
+      dataTransfer: { files: [new File(['cover'], 'cover.png', { type: 'image/png' })] },
+    });
+
+    expect(await coverStatus('status')).toHaveTextContent(t('packagecovercontrol.coverUpdated'));
+    expect(api.uploadAndAttachImage).toHaveBeenCalledWith(expect.objectContaining({
+      operation: { kind: 'create', label: t('packagecovercontrol.packageCover'), path: 'assets/cover.webp' },
+    }));
+  });
+
+  it('shows the cover at its own shape with its name, path, size and format', () => {
+    renderCover(true);
+
+    const image = screen.getByAltText('');
+    expect(image.closest<HTMLElement>('.c-basic-cover__img')!.style.getPropertyValue('--cover-ratio')).toBe('1.7778');
+    expect(screen.getByText('封面')).toBeVisible();
+    expect(screen.getByText(t('packagecovercontrol.coverDetails', {
+      width: '1600', height: '900', size: '4.0 KiB', format: 'WebP',
+    }))).toBeVisible();
+  });
+
+  it('makes another Draft image the cover from its bytes', async () => {
+    const other = {
+      ...coverAsset,
+      assetId: 'asset_018f0000-0000-7000-8000-000000000003',
+      label: 'Snow',
+      path: 'assets/snow.webp',
+      previewTarget: { ...coverAsset.previewTarget, assetId: 'asset_018f0000-0000-7000-8000-000000000003' },
+    } satisfies WorkshopAuthoringAssetsReadModelV1['assets'][number];
+    const fetchImage = vi.fn(async () => new Response(new Blob(['snow'], { type: 'image/webp' })));
+    vi.stubGlobal('fetch', fetchImage);
+    try {
+      render(
+        <LocaleProvider>
+          <DraftEditorProvider draftId={draftId} revision={7}>
+            <PackageCoverControl editable initial={{ draftId, revision: 7, assets: [coverAsset, other] }} />
+          </DraftEditorProvider>
+        </LocaleProvider>,
+      );
+      const trigger = screen.getByRole('button', { name: t('packagecovercontrol.chooseFromImages') });
+      fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: 'mouse' });
+      const options = await screen.findAllByRole('menuitem');
+      expect(options).toHaveLength(1);
+      fireEvent.click(options[0]!);
+
+      await waitFor(() => expect(api.uploadAndAttachImage).toHaveBeenCalledWith(expect.objectContaining({
+        operation: { kind: 'replace', assetId },
+        file: expect.objectContaining({ name: 'snow.webp', type: 'image/webp' }),
+      })));
+      expect(fetchImage).toHaveBeenCalledWith(
+        `/workshop/api/drafts/${draftId}/assets/${other.assetId}/preview/${contentVersion}`,
+        expect.objectContaining({ credentials: 'same-origin' }),
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

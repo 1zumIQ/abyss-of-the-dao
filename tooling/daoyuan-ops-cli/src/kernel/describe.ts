@@ -17,7 +17,7 @@ export function commandList(commands: CommandRegistry) {
 }
 
 export function commandHelp({ path, contract }: CommandDefinition) {
-  const flags = describeFlags(contract.input);
+  const flags = describeFlags(inputJsonSchema(contract.input));
   const usage = [
     commandName(path),
     ...flags.map((flag) => {
@@ -39,7 +39,7 @@ export function commandHelp({ path, contract }: CommandDefinition) {
 /** JSON Schema of a command's flags, keyed by flag name. */
 export function commandSchema({ path, contract }: CommandDefinition) {
   const schema = inputJsonSchema(contract.input);
-  const flags = new Map(describeFlags(contract.input).map((flag) => [flag.key, flag.flag.slice(2)]));
+  const flags = new Map(describeFlags(schema).map((flag) => [flag.key, flag.flag.slice(2)]));
   return {
     ...schema,
     properties: Object.fromEntries(Object.entries(schema.properties ?? {}).map(([key, value]) => [flags.get(key) ?? key, value])),

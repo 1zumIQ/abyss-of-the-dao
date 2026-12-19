@@ -1,6 +1,5 @@
 import 'server-only';
 
-import { safeCanonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { and, eq, sql } from 'drizzle-orm';
 
 import {
@@ -44,12 +43,6 @@ export const failure = <Value = never>(
   ok: false, code, ...(cause === undefined ? {} : { cause }),
 });
 
-export const canonicalEqual = safeCanonicalJsonEquals;
-
-export function iso(value: Date): string {
-  return value.toISOString();
-}
-
 export const readStatementTimestamp = Effect.fn('publication.read-statement-timestamp')(function* (
   transaction: WorkshopDatabaseTransaction,
 ): Effect.fn.Return<string, unknown> {
@@ -62,7 +55,7 @@ export const readStatementTimestamp = Effect.fn('publication.read-statement-time
       .mapWith(workshopReleasePublications.updatedAt),
   }).from(sql`(select 1) as workshop_publication_clock`));
   if (!row) throw new TypeError('Publication database clock row is missing');
-  return iso(row.timestamp);
+  return row.timestamp.toISOString();
 });
 
 export type PublicationRow = typeof workshopReleasePublicationLineage.$inferSelect;
@@ -167,9 +160,9 @@ export function mapAttempt(row: AttemptRow): PublicationAttemptDataV1 {
     reason: row.reason,
     initiatedByProfileId: row.initiatedByProfileId,
     status: row.status,
-    createdAt: iso(row.createdAt),
-    startedAt: row.startedAt === null ? null : iso(row.startedAt),
-    finishedAt: row.finishedAt === null ? null : iso(row.finishedAt),
+    createdAt: row.createdAt.toISOString(),
+    startedAt: row.startedAt === null ? null : row.startedAt.toISOString(),
+    finishedAt: row.finishedAt === null ? null : row.finishedAt.toISOString(),
     failure: failureEnvelope,
   });
 }
@@ -249,10 +242,10 @@ export function mapObject(row: ObjectRow): PublicationObjectLedger {
     object: objectDescriptor(row),
     status: row.status,
     destination: destinationFromRow(row),
-    createdAt: iso(row.createdAt),
-    writtenAt: row.writtenAt === null ? null : iso(row.writtenAt),
-    verifiedAt: row.verifiedAt === null ? null : iso(row.verifiedAt),
-    updatedAt: iso(row.updatedAt),
+    createdAt: row.createdAt.toISOString(),
+    writtenAt: row.writtenAt === null ? null : row.writtenAt.toISOString(),
+    verifiedAt: row.verifiedAt === null ? null : row.verifiedAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
   });
 }
 

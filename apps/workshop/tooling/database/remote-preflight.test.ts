@@ -1,9 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import {
-  readWorkshopRemoteDatabasePreflight,
-  type WorkshopRemoteDatabasePreflightSession,
-} from './remote-preflight';
+import type { WorkshopMigrationSession } from '@daoyuan/database/tooling/workshop/safe-migration-runner';
+import { readWorkshopRemoteDatabasePreflight } from './remote-preflight';
 
 const hash = 'a'.repeat(64);
 
@@ -14,7 +12,7 @@ function session(
     tableCount?: string;
     transactionReadOnly?: 'off' | 'on';
   }> = {},
-): WorkshopRemoteDatabasePreflightSession {
+): WorkshopMigrationSession {
   return {
     query: vi.fn(async (text: string) => {
       if (text.includes('clock_timestamp()')) {

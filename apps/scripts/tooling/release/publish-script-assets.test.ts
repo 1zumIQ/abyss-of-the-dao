@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import {
   TERM_INDEX_SCHEMA_VERSION,
-  decodeTermIndexJson,
+  termIndexCodec,
 } from '@daoyuan/content/terms/index';
 import {
   LATEST_CACHE_CONTROL,
@@ -356,7 +356,7 @@ describe('publishScriptAssets', () => {
     });
 
     const latestIndexSource = uploads.get('scripts/prod/latest/term-index/latest.json') ?? 'null';
-    const latestIndex = decodeTermIndexJson(latestIndexSource).data;
+    const latestIndex = termIndexCodec.decodeJson(latestIndexSource).data;
 
     expect(JSON.parse(latestIndexSource)).toMatchObject({
       schemaVersion: TERM_INDEX_SCHEMA_VERSION,
@@ -572,7 +572,7 @@ describe('publishScriptAssets', () => {
         appOrigin: 'https://daoyuan.mayuworld.com',
       },
     });
-    expect(decodeTermIndexJson(promotedTermIndex).schemaVersion).toBe(TERM_INDEX_SCHEMA_VERSION);
+    expect(termIndexCodec.decodeJson(promotedTermIndex).schemaVersion).toBe(TERM_INDEX_SCHEMA_VERSION);
     expect(purge).toHaveBeenCalledWith('prod');
     expect(verifyLatestPackage).toHaveBeenCalledWith(expect.objectContaining({
       assetOrigin: 'https://cdn.daoyuan.mayuworld.com',

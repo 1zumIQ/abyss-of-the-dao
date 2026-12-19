@@ -310,6 +310,7 @@ function releaseFixture(layout: ReleaseFixtureLayout = 'current'): PackageReleas
     entries: {
       [entryId]: {
         type: 'worldbook',
+        operation: 'add',
         content: {
           displayName: 'Snow',
           worldbook: createDymodTestWorldbook(),
@@ -426,6 +427,7 @@ function releaseFixture(layout: ReleaseFixtureLayout = 'current'): PackageReleas
     entries: [{
       entryId,
       kind: 'worldbook',
+      operation: 'add',
       orderGroup: 'worldbook',
       ordinal: 0,
       archivePath,
@@ -502,6 +504,57 @@ function cleanupItem() {
 const parsesLedger = (value: unknown) => publicationObjectLedgerSchema.safeParse(value).success;
 const parsesCleanupItem = (value: unknown) => blobCleanupItemDataSchemaV1.safeParse(value).success;
 const parsesRelease = (value: unknown) => packageReleasePrivateDataSchema.safeParse(value).success;
+
+/** The release as v1-v6 recorded it: every entry an addition that states no operation. */
+function releaseWithoutOperations(release: PackageReleasePrivateData) {
+  return {
+    ...release,
+    entries: release.entries.map((entry) => {
+      if (entry.operation !== 'add') throw new Error('Releases before v7 hold additions only');
+      const { operation: _operation, ...addition } = entry;
+      return addition;
+    }),
+  };
+}
+
+const replacementTarget = Object.freeze({ packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.snow_mountain' });
+const replacementPatch = Object.freeze([
+  { op: 'replace', path: '/worldbook/content', value: 'Snow falls on the mountain.' },
+] as const);
+
+/**
+ * The current release with its one worldbook entry replaced by a patch of a
+ * built-in entry: a patch-only release at entry-content 4. The patch keeps
+ * the README's image reference, so the asset inventory is unchanged.
+ */
+function patchOnlyReleaseFixture(): PackageReleasePrivateData {
+  const release = structuredClone(releaseFixture('current'));
+  const manifest = release.build.data.signedManifest.manifest;
+  const content = release.authoringSnapshot.data.content;
+  if (manifest.schemaVersion !== 4 || content.schemaVersion !== 4) throw new Error('Expected current fixture');
+  const archivePath = `worldbooks/${entryId}.json`;
+  Object.assign(manifest.payload, {
+    contentVersion: 4,
+    entries: { [entryId]: { type: 'worldbook', operation: 'replace', path: archivePath } },
+    ordering: { ...manifest.payload.ordering, worldbookOrder: [] },
+  });
+  Object.assign(content.data, {
+    entries: { [entryId]: { type: 'worldbook', operation: 'replace', target: replacementTarget, patch: replacementPatch } },
+    ordering: { ...content.data.ordering, worldbookOrder: [] },
+  });
+  return {
+    ...release,
+    entries: [{
+      entryId,
+      kind: 'worldbook',
+      operation: 'replace',
+      target: { ...replacementTarget },
+      archivePath,
+      contentHash: hashes.entry,
+      byteLength: 512,
+    }],
+  };
+}
 
 describe('publication build plan v1', () => {
   it('fails closed for M10 lineage-only rows after the rebaseline', () => {
@@ -757,6 +810,65 @@ describe('PackageRelease closure', () => {
   });
 });
 
+describe('PackageRelease v7 entry operations', () => {
+  it('records a patch-only release whose replacement names its target and holds no switch or slot', () => {
+    const release = patchOnlyReleaseFixture();
+    expect(parsesRelease(release)).toBe(true);
+    const envelope = packageReleaseCodec.encode(release);
+    expect(envelope.schemaVersion).toBe(7);
+    expect(packageReleaseCodec.decode(envelope).data).toEqual(release);
+    expect(release.entries[0]).not.toHaveProperty('defaultEnabled');
+    expect(release.entries[0]).not.toHaveProperty('ordinal');
+  });
+
+  it('keeps v6 a reader of additions only', () => {
+    const release = releaseFixture();
+    expect(packageReleaseCodec.safeDecode({ schemaVersion: 6, data: releaseWithoutOperations(release) }).success).toBe(true);
+    expect(packageReleaseCodec.safeDecode({ schemaVersion: 6, data: release }).success).toBe(false);
+    expect(packageReleaseCodec.safeDecode({ schemaVersion: 6, data: patchOnlyReleaseFixture() }).success).toBe(false);
+  });
+
+  it.each([
+    ['a replacement whose target drifted from the authored one', (release: PackageReleasePrivateData) => ({
+      ...release,
+      entries: release.entries.map((entry) => ({ ...entry, target: { ...replacementTarget, entryId: 'daoyuan.worldbook.other' } })),
+    })],
+    ['a replacement recorded as an addition', (release: PackageReleasePrivateData) => ({
+      ...release,
+      entries: release.entries.map(({ entryId: id, kind, archivePath, contentHash, byteLength }) => ({
+        entryId: id, kind, operation: 'add', orderGroup: 'worldbook', ordinal: 0, archivePath, defaultEnabled: true, contentHash, byteLength,
+      })),
+    })],
+    ['a replacement with an ordering slot', (release: PackageReleasePrivateData) => ({
+      ...release,
+      entries: release.entries.map((entry) => ({ ...entry, ordinal: 0 })),
+    })],
+    ['a replacement with a default switch', (release: PackageReleasePrivateData) => ({
+      ...release,
+      entries: release.entries.map((entry) => ({ ...entry, defaultEnabled: true })),
+    })],
+  ])('rejects %s', (_case, change) => {
+    expect(parsesRelease(change(patchOnlyReleaseFixture()))).toBe(false);
+  });
+
+  it('rejects an addition recorded as a replacement', () => {
+    const release = releaseFixture();
+    expect(parsesRelease({
+      ...release,
+      entries: release.entries.map(({ entryId: id, kind, archivePath, contentHash, byteLength }) => ({
+        entryId: id, kind, operation: 'replace', target: replacementTarget, archivePath, contentHash, byteLength,
+      })),
+    })).toBe(false);
+  });
+
+  it('reads shipped v6 bytes as additions', () => {
+    const decoded = decodeFrozenBytes(packageReleaseCodec, frozenReleaseV6);
+    expect(decoded.schemaVersion).toBe(7);
+    expect(decoded.data.build).toEqual(JSON.parse(frozenBuildV4));
+    expect(decoded.data.entries).toEqual([expect.objectContaining({ entryId, operation: 'add', ordinal: 0 })]);
+  });
+});
+
 describe('publication nested integrity boundaries', () => {
   const releaseEnvelope = () => packageReleaseCodec.encode(releaseFixture());
 
@@ -851,9 +963,9 @@ describe('opening preset immutable publication closure', () => {
     manifest.payload.ordering.openingPresetOrder = [presetId];
     content.data.openingPresets = presets;
     content.data.ordering.openingPresetOrder = [presetId];
-    expect(packageReleaseCodec.safeDecode({ schemaVersion: 6, data: release }).success).toBe(true);
+    expect(packageReleaseCodec.safeDecode({ schemaVersion: 7, data: release }).success).toBe(true);
     manifest.payload.openingPresets = { [presetId]: { ...presets[presetId], displayName: '变更' } };
-    expect(packageReleaseCodec.safeDecode({ schemaVersion: 6, data: release }).success).toBe(false);
+    expect(packageReleaseCodec.safeDecode({ schemaVersion: 7, data: release }).success).toBe(false);
   });
 
   it('keeps signed V1 manifests unchanged while reading historical release envelopes', () => {
@@ -866,12 +978,17 @@ describe('opening preset immutable publication closure', () => {
     const { openingPresetOrder: ignoredOrder, scriptOrder: ignoredScriptOrder, ...oldOrdering } = ordering;
     const { contentVersion: ignoredContentTag, openingPresets: ignoredContent, ordering: contentOrdering, ...sourceData } = source.data;
     const { openingPresetOrder: ignoredContentOrder, scriptOrder: ignoredContentScriptOrder, ...oldContentOrdering } = contentOrdering;
-    const { contentVersion: ignoredReleaseTag, ...releaseData } = release;
+    const { contentVersion: ignoredReleaseTag, ...releaseData } = releaseWithoutOperations(release);
     void ignoredTag; void ignored; void ignoredOrder; void ignoredScriptOrder; void ignoredContentTag; void ignoredContent; void ignoredContentOrder; void ignoredContentScriptOrder; void ignoredReleaseTag;
     const oldManifest = { ...manifest, schemaVersion: 1, payload: { ...payload, ordering: oldOrdering } };
-    const oldRelease = { ...releaseData, build: { schemaVersion: 1, data: { ...release.build.data, buildPlan: { ...release.build.data.buildPlan, schemaVersion: 1 }, signedManifest: { ...release.build.data.signedManifest, manifest: oldManifest } } }, authoringSnapshot: { schemaVersion: 1, data: { ...release.authoringSnapshot.data, content: { schemaVersion: 1, data: { ...sourceData, ordering: oldContentOrdering } } } } };
+    const oldEntries = Object.fromEntries(Object.entries(sourceData.entries).map(([id, entry]) => {
+      const { operation: _operation, ...addition } = entry as Readonly<Record<string, unknown>>;
+      return [id, addition];
+    }));
+    const oldRelease = { ...releaseData, build: { schemaVersion: 1, data: { ...release.build.data, buildPlan: { ...release.build.data.buildPlan, schemaVersion: 1 }, signedManifest: { ...release.build.data.signedManifest, manifest: oldManifest } } }, authoringSnapshot: { schemaVersion: 1, data: { ...release.authoringSnapshot.data, content: { schemaVersion: 1, data: { ...sourceData, entries: oldEntries, ordering: oldContentOrdering } } } } };
     const normalized = packageReleaseCodec.decode({ schemaVersion: 1, data: oldRelease });
-    expect(normalized.schemaVersion).toBe(6);
+    expect(normalized.schemaVersion).toBe(7);
+    expect(normalized.data.entries.map(({ operation }) => operation)).toEqual(['add']);
     expect(normalized.data.build.data.signedManifest.manifest).toEqual(oldManifest);
   });
 });
@@ -1001,6 +1118,7 @@ const frozenReleaseV1 = `{"schemaVersion":1,"data":{${frozenReleaseCommonJson},"
 const frozenReleaseV2 = `{"schemaVersion":2,"data":{${frozenReleaseCommonJson},"build":${frozenBuildV2},"authoringSnapshot":${frozenSnapshotV2}}}`;
 const frozenReleaseV3 = `{"schemaVersion":3,"data":{${frozenReleaseCommonJson},"build":${frozenBuildV3},"authoringSnapshot":${frozenSnapshotV2}}}`;
 const frozenReleaseV5 = `{"schemaVersion":5,"data":{"contentVersion":1,${frozenReleaseCommonJson},"build":${frozenBuildV4},"authoringSnapshot":${frozenSnapshotV2}}}`;
+const frozenReleaseV6 = `{"schemaVersion":6,"data":{"contentVersion":1,${frozenReleaseCommonJson},"build":${frozenBuildV4},"authoringSnapshot":${frozenSnapshotV2}}}`;
 
 const frozenFailureV1 = `{"schemaVersion":1,"data":{"code":"PUBLICATION_INFRASTRUCTURE_FAILED","classification":"infrastructure","retryable":true,"safeMessage":"Publication infrastructure is temporarily unavailable"}}`;
 
@@ -1142,9 +1260,9 @@ describe('frozen publication build bytes', () => {
 });
 
 describe('frozen PackageRelease bytes', () => {
-  it('migrates shipped frozen v1 release bytes to the v6 reader and preserves the v1 nested envelopes', () => {
+  it('migrates shipped frozen v1 release bytes to the v7 reader and preserves the v1 nested envelopes', () => {
     const decoded = decodeFrozenBytes(packageReleaseCodec, frozenReleaseV1);
-    expect(decoded.schemaVersion).toBe(6);
+    expect(decoded.schemaVersion).toBe(7);
     expect(decoded.data.build.schemaVersion).toBe(1);
     expect(decoded.data.build.data.signedManifest.manifest.schemaVersion).toBe(1);
     expect(decoded.data.authoringSnapshot.schemaVersion).toBe(1);
@@ -1162,7 +1280,7 @@ describe('frozen PackageRelease bytes', () => {
 
   it('reads frozen v2 release bytes with the opening-preset lineage intact', () => {
     const decoded = decodeFrozenBytes(packageReleaseCodec, frozenReleaseV2);
-    expect(decoded.schemaVersion).toBe(6);
+    expect(decoded.schemaVersion).toBe(7);
     expect(decoded.data.build.schemaVersion).toBe(2);
     expect(decoded.data.build.data.signedManifest.manifest.schemaVersion).toBe(2);
     const content = decoded.data.authoringSnapshot.data.content;
@@ -1172,7 +1290,7 @@ describe('frozen PackageRelease bytes', () => {
 
   it('reads frozen v3 release bytes without reinterpreting them', () => {
     const decoded = decodeFrozenBytes(packageReleaseCodec, frozenReleaseV3);
-    expect(decoded.schemaVersion).toBe(6);
+    expect(decoded.schemaVersion).toBe(7);
     expect(decoded.data.build.schemaVersion).toBe(3);
     expect(decoded.data.build.data.buildPlan.schemaVersion).toBe(2);
     const content = decoded.data.authoringSnapshot.data.content;
@@ -1361,7 +1479,7 @@ describe('PackageRelease v6 image layout', () => {
 
   it('reads shipped Release v5 bytes unchanged with their Build v4 and release-keyed image', () => {
     const decoded = decodeFrozenBytes(packageReleaseCodec, frozenReleaseV5);
-    expect(decoded.schemaVersion).toBe(6);
+    expect(decoded.schemaVersion).toBe(7);
     expect(decoded.data.build).toEqual(JSON.parse(frozenBuildV4));
     expect(decoded.data.assets.map(({ pathname }) => pathname)).toEqual([frozenAssetPathname]);
   });
@@ -1389,7 +1507,7 @@ describe('PackageRelease v6 image layout', () => {
   });
 
   it('keeps Release v5 frozen with Build v1-v4', () => {
-    const release = releaseFixture('profile-v3');
+    const release = releaseWithoutOperations(releaseFixture('profile-v3'));
     expect(packageReleaseCodec.safeDecode({ schemaVersion: 5, data: release }).success).toBe(false);
     expect(packageReleaseCodec.safeDecode({ schemaVersion: 6, data: release }).success).toBe(true);
   });

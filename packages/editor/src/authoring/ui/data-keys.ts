@@ -58,6 +58,13 @@ export const authoringDataKeys = Object.freeze({
   registryTargetSearch: (query: string) => (
     ['workshop-data', 'registry', 'target-search', query] as const
   ),
+  /** Published originals never change for an exact owner version. */
+  replacementOriginal: (ownerId: string, entryId: string, ownerVersion: string) => (
+    ['workshop-data', 'authoring', 'replacement-original', ownerId, entryId, ownerVersion] as const
+  ),
+  replacementTargets: (ownerId: string, ownerVersion: string) => (
+    ['workshop-data', 'authoring', 'replacement-targets', ownerId, ownerVersion] as const
+  ),
 });
 
 /**

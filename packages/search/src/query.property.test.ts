@@ -159,10 +159,7 @@ describe('pinyin query derivation', () => {
     );
   });
 
-  // Open counterexample: a tone number before a separator rejects the query.
-  // Minimal: 'xi1 xi' derives null, while 'xi1xi', 'xi xi' and 'xī xi' derive
-  // 'xixi'. Separators must sit between letters, and a digit is not one.
-  it.fails('derives the toneless syllables when each syllable carries a tone number', () => {
+  it('derives the toneless syllables when each syllable carries a tone number', () => {
     fc.assert(
       fc.property(fc.array(fc.tuple(syllableArb, separatorArb), { minLength: 1, maxLength: 4 }), (parts) => {
         const query = parts.map(([{ syllable, tone }, separator], index) => (

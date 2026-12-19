@@ -25,17 +25,16 @@ const storedNonNegativeSafeIntegerSchema = z.string()
   .regex(/^(?:0|[1-9]\d*)$/u)
   .transform(Number)
   .pipe(nonNegativeSafeIntegerSchema);
-const legacyNonNegativeSafeIntegerStorageSchema = storedNonNegativeSafeIntegerSchema
-  .transform((data) => ({ schemaVersion: 0 as const, data }));
-const legacyJsonNonNegativeSafeIntegerStorageSchema = nonNegativeSafeIntegerSchema
-  .transform((data) => ({ schemaVersion: 0 as const, data }));
+const legacyNonNegativeSafeIntegerStorageSchema = z.union([
+  storedNonNegativeSafeIntegerSchema,
+  nonNegativeSafeIntegerSchema,
+]).transform((data) => ({ schemaVersion: 0 as const, data }));
 const nonNegativeSafeIntegerStorageCodec = createVersionedEnvelopeCodec({
   schemaVersion: MODAL_NAVIGATION_SCALAR_STORAGE_SCHEMA_VERSION,
   dataSchema: nonNegativeSafeIntegerSchema,
   persistedSchema: z.union([
     createEnvelopeSchema(MODAL_NAVIGATION_SCALAR_STORAGE_SCHEMA_VERSION, nonNegativeSafeIntegerSchema),
     legacyNonNegativeSafeIntegerStorageSchema,
-    legacyJsonNonNegativeSafeIntegerStorageSchema,
   ]),
   migrate: (persisted) => persisted.data,
 });
@@ -98,10 +97,7 @@ const modalNavigationSessionCodec = createVersionedEnvelopeCodec({
 
 export const MODAL_ROUTE_NAVIGATION_OPTIONS = { scroll: false } as const;
 
-export type ModalNavigationSession = {
-  currentPath: string;
-  pathStack: string[];
-};
+export type ModalNavigationSession = z.output<typeof modalNavigationSessionDataSchema>;
 
 export function normalizeModalNavigationDepth(value: number): number {
   if (!Number.isFinite(value) || value <= 0) return 0;

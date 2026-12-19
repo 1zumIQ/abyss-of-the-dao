@@ -1,3 +1,4 @@
+import { formatJsonPointer } from '@daoyuan/schema/json-pointer';
 import { assetIdSchema, entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
 import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
@@ -5,34 +6,25 @@ import {
   type ValidationLocatorV1,
 } from './';
 
-function encodePointerSegment(segment: string | number): string {
-  return String(segment).replaceAll('~', '~0').replaceAll('/', '~1');
+function issueSegments(path: readonly PropertyKey[]) {
+  return path.map(segment => typeof segment === 'symbol' ? String(segment) : segment);
 }
 
-export function jsonPointerFromPath(path: readonly (string | number)[]): string {
-  return path.length === 0 ? '' : `/${path.map(encodePointerSegment).join('/')}`;
-}
-
-export function locatorForSubmissionPath(
-  issuePath: readonly PropertyKey[],
-): ValidationLocatorV1 {
-  const path = issuePath.map((segment) => (
-    typeof segment === 'symbol' ? String(segment) : segment
-  ));
+function itemLocator(path: readonly (string | number)[]): ValidationLocatorV1 | undefined {
   const [area, targetId, ...remaining] = path;
 
   if (area === 'entries' && typeof targetId === 'string' && entryIdSchema.safeParse(targetId).success) {
     return {
       area: 'entries',
       target: { kind: 'entry', entryId: targetId },
-      pointer: jsonPointerFromPath(remaining),
+      pointer: formatJsonPointer(remaining),
     };
   }
   if (area === 'assets' && typeof targetId === 'string' && assetIdSchema.safeParse(targetId).success) {
     return {
       area: 'assets',
       target: { kind: 'asset', assetId: targetId },
-      pointer: jsonPointerFromPath(remaining),
+      pointer: formatJsonPointer(remaining),
     };
   }
   if (
@@ -47,9 +39,27 @@ export function locatorForSubmissionPath(
         relation: area === 'dependencies' ? 'dependency' : 'conflict',
         targetId,
       },
-      pointer: jsonPointerFromPath(remaining),
+      pointer: formatJsonPointer(remaining),
     };
   }
+  return undefined;
+}
+
+/** Manifest paths include the signed payload and locate its top-level version. */
+export function locatorForManifestPath(issuePath: readonly PropertyKey[]): ValidationLocatorV1 {
+  const path = issueSegments(issuePath[0] === 'payload' ? issuePath.slice(1) : issuePath);
+  return itemLocator(path) ?? {
+    area: path[0] === 'version' ? 'version' : 'package',
+    target: { kind: 'package' },
+    pointer: formatJsonPointer(path),
+  };
+}
+
+export function locatorForSubmissionPath(issuePath: readonly PropertyKey[]): ValidationLocatorV1 {
+  const path = issueSegments(issuePath);
+  const item = itemLocator(path);
+  if (item) return item;
+  const [area, targetId] = path;
   if (
     area === 'styles'
     && typeof targetId === 'string'
@@ -80,6 +90,6 @@ export function locatorForSubmissionPath(
   return {
     area: 'package',
     target: { kind: 'package' },
-    pointer: jsonPointerFromPath(normalized as readonly (string | number)[]),
+    pointer: formatJsonPointer(normalized),
   };
 }

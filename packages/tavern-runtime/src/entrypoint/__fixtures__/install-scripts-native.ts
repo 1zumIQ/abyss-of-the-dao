@@ -2,9 +2,9 @@
 import { z } from 'zod';
 import {
   decodeWorkshopTavernSnapshotBytes, WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
-  workshopTavernApplyPlanSchemaV2, workshopTavernFrameMessageCodec, workshopTavernFrameMessageDataSchemaV2,
+  workshopTavernApplyPlanSchemaV3, workshopTavernFrameMessageCodec, workshopTavernFrameMessageDataSchemaV3,
   workshopTavernReleaseIdentitySchemaV1,
-  type WorkshopTavernHostMessage, type WorkshopTavernSnapshotV4,
+  type WorkshopTavernHostMessage, type WorkshopTavernSnapshot,
 } from '@daoyuan/domain/tavern';
 import { workshopDymodPublicKeyRegistryEnvelopeSchemaV1 } from '@daoyuan/domain/dymod/contracts';
 import { createSillyTavernWorkshopAdapter } from '../../adapters';
@@ -16,7 +16,7 @@ const bytes = z.array(z.number().int().min(0).max(255));
 export const scriptInstallFixtureSchema = z.object({
   schemaVersion: z.literal(1), kind: z.literal('daoyuan-script-native-install'),
   publicKeyRegistry: workshopDymodPublicKeyRegistryEnvelopeSchemaV1,
-  registry: workshopTavernApplyPlanSchemaV2.shape.registry,
+  registry: workshopTavernApplyPlanSchemaV3.shape.registry,
   descriptorBytes: bytes, indexBytes: bytes,
   entryIds: z.record(z.string(), z.string()),
   releases: z.array(z.object({
@@ -56,7 +56,7 @@ export function createScriptInstallHarness(sourceWindow: () => Window, input: un
   let action = 0;
   const send = async (message: Record<string, unknown>) => {
     const events: WorkshopTavernHostMessage[] = [];
-    const data = workshopTavernFrameMessageCodec.decode(workshopTavernFrameMessageCodec.encode(workshopTavernFrameMessageDataSchemaV2.parse({
+    const data = workshopTavernFrameMessageCodec.decode(workshopTavernFrameMessageCodec.encode(workshopTavernFrameMessageDataSchemaV3.parse({
       source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE, channelId: 'script_acceptance_channel', sessionNonce: 'script_acceptance_session',
       actionId: `script_action_${++action}`, ...message,
     }))).data;
@@ -65,12 +65,12 @@ export function createScriptInstallHarness(sourceWindow: () => Window, input: un
     if (!terminal) throw new Error('Controller did not return a terminal event');
     return terminal;
   };
-  const capture = async (): Promise<WorkshopTavernSnapshotV4> => {
+  const capture = async (): Promise<WorkshopTavernSnapshot> => {
     const terminal = await send({ type: 'capture-snapshot' });
     if (terminal.type !== 'snapshot') throw new Error(`Native capture failed: ${JSON.stringify(terminal)}`);
     return decodeWorkshopTavernSnapshotBytes(terminal.snapshotBytes);
   };
-  const installedEnabled = (snapshot: WorkshopTavernSnapshotV4, packageId: string, entryId: string, kind: string) => (
+  const installedEnabled = (snapshot: WorkshopTavernSnapshot, packageId: string, entryId: string, kind: string) => (
     kind === 'script'
       ? snapshot.scripts.find(item => item.managed?.packageId === packageId && item.managed.entryId === entryId)?.script.enabled
       : kind === 'regex'
@@ -84,11 +84,11 @@ export function createScriptInstallHarness(sourceWindow: () => Window, input: un
       const snapshot = await capture();
       const selected = target.map(item => ({ ...item, fixture: release(item.release) }));
       const evidence = selected.filter(item => item.entries.some(entry => entry.body === 'restore-signed')).map(item => item.fixture);
-      const plan = workshopTavernApplyPlanSchemaV2.parse({
+      const plan = workshopTavernApplyPlanSchemaV3.parse({
         kind: 'source-target', snapshotId: snapshot.snapshotId, registry: fixture.registry,
         evidence: evidence.map(item => item.release),
         source: {
-          componentSelection: snapshot.componentSelection, cardRegexes: [], primaryWorldbooks: [],
+          cardRegexes: [], primaryWorldbooks: [], cardScripts: [], replacements: [],
           // Like the Previewer, the source names only entries whose content the capture recognized;
           // a Ledger entry without native content (for example a rewritten script ID) is drift.
           packages: (snapshot.installation?.packages ?? []).flatMap(pkg => {
@@ -104,7 +104,7 @@ export function createScriptInstallHarness(sourceWindow: () => Window, input: un
           }),
         },
         target: {
-          componentSelection: snapshot.componentSelection, cardRegexes: [], primaryWorldbooks: [],
+          cardRegexes: [], primaryWorldbooks: [], cardScripts: [], replacements: [],
           packages: selected.map(item => ({
             release: { packageId: item.fixture.release.packageId, version: item.fixture.release.version, artifactSha256: item.fixture.release.artifact.sha256, releaseDocumentSha256: item.fixture.release.releaseDocumentSha256 },
             installationOwnership: 'manual',

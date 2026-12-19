@@ -1,4 +1,5 @@
 import 'server-only';
+import { safeCanonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 
 import {
   and,
@@ -22,6 +23,7 @@ import {
   projectVisiblePublicationState,
 } from '@daoyuan/publication/domain/visible-state';
 import {
+  WORKSHOP_PUBLICATION_STATUS_MAX_ATTEMPTS,
   workshopPublicationOperationSchema,
 } from '@daoyuan/publication/domain/browser-transport';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
@@ -54,11 +56,9 @@ import {
 import { requirePublicationReviewAccess } from '../publication-review-authorization';
 import type { PublicationRegistryHandoff } from '../registry-handoff';
 import {
-  canonicalEqual,
   decodePlan,
   exactFence,
   failure,
-  iso,
   lockAttempt,
   lockPublication,
   lockPublicationState,
@@ -66,8 +66,6 @@ import {
   success,
   type AttemptRow,
 } from './shared';
-
-const STATUS_ATTEMPT_LIMIT = 100;
 
 export const listOperations = Effect.fn('publication.list-operations')(function* (
   transaction: WorkshopDatabaseTransaction,
@@ -238,7 +236,7 @@ export const readStatus = Effect.fn('publication.read-status')(function* (
       releasePublicationId,
     )).orderBy(desc(workshopPublicationAttempts.createdAt), desc(
       workshopPublicationAttempts.attemptId,
-    )).limit(STATUS_ATTEMPT_LIMIT)), awaitPort(transaction.select({ releaseId: workshopPackageReleases.releaseId }).from(
+    )).limit(WORKSHOP_PUBLICATION_STATUS_MAX_ATTEMPTS)), awaitPort(transaction.select({ releaseId: workshopPackageReleases.releaseId }).from(
       workshopPackageReleases,
     ).where(eq(workshopPackageReleases.releasePublicationId, releasePublicationId))), awaitPort(transaction.select({
       activityUpdatedAt: sql<string>`to_char(
@@ -290,7 +288,7 @@ export const readStatus = Effect.fn('publication.read-status')(function* (
       releaseId: release?.releaseId ?? null,
       attemptCount: attemptTotal?.value ?? attempts.length,
       attempts,
-      createdAt: iso(publication.createdAt),
+      createdAt: publication.createdAt.toISOString(),
       updatedAt: projection.updatedAt,
     }));
   } catch (cause) {
@@ -543,7 +541,7 @@ export const recordFailure = Effect.fn('publication.record-failure')(function* (
   if (!attempt) return failure('not_found');
   if (attempt.status === 'failed') {
     const envelope = publicationFailureCodec.encode(record.failure);
-    return canonicalEqual(attempt.failureEnvelope, envelope)
+    return safeCanonicalJsonEquals(attempt.failureEnvelope, envelope)
       ? success({ changed: false })
       : failure('fence_lost');
   }

@@ -63,7 +63,9 @@ export function wikiEntryImageLabels(images: readonly Readonly<{ theme: string }
   return images.map(({ theme }, index) => {
     if (counts.size === 1 && images.length > 1) return String(index + 1);
     if (counts.get(theme) === 1) return theme;
-    const ordinal = (seen.get(theme) ?? 0) + 1;
+    // Reserve literal labels before numbering duplicates, including later images.
+    let ordinal = (seen.get(theme) ?? 0) + 1;
+    while (counts.get(`${theme} ${ordinal}`) === 1) ordinal++;
     seen.set(theme, ordinal);
     return `${theme} ${ordinal}`;
   });

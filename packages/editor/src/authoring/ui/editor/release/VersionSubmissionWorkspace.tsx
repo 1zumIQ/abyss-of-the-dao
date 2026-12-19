@@ -4,23 +4,20 @@ import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
-
 import { FeedbackStatus } from '@daoyuan/ui/feedback';
 
 import { FailureDetails } from '@daoyuan/workshop-client/shell/FailureDetails';
 import { getWorkshopAuthoringFailureDetails, presentAuthoringFailureNotice, withAuthoringFailureUpload, workshopAuthoringFailureDetails, type AuthoringFailureNotice } from '../../failures';
 import type { WorkshopFailureDetailsData } from '@daoyuan/workshop-observability/support';
 import { Badge } from '@daoyuan/ui/badge';
-import { severityBadgeVariant, workflowStageBadgeVariant } from '@daoyuan/workshop-client/static-ui';
 import { LoadingIcon } from '@daoyuan/ui/loading-icon';
 import { Button } from '@daoyuan/ui/button';
-import { Trash2 } from 'lucide-react';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@daoyuan/ui/tooltip';
 import { useRouter } from 'next/navigation';
-import { useLayoutEffect, useMemo, useState } from 'react';
+import { Fragment, useLayoutEffect, useMemo, useState } from 'react';
 import { useSWRConfig } from 'swr';
 
 import type {
-  WorkshopAuthoringDashboardStageV1,
   WorkshopAuthoringEditorReadModelV1,
 } from '@daoyuan/editor/authoring/domain';
 import {
@@ -28,8 +25,6 @@ import {
 } from '@daoyuan/workshop-client/shell/NavigationLink';
 import { HelpHint } from '@daoyuan/ui/help-hint';
 import { SectionHead } from '@daoyuan/ui/section-head';
-import { WorkshopDataError } from '@daoyuan/workshop-client/data';
-import { ReviewDiffCompact } from '@daoyuan/review/ui/client/ReviewDiffCompact';
 
 import {
   createNextVersionDraft,
@@ -39,7 +34,6 @@ import {
   startValidation,
   submitDraft,
 } from '../../api/release';
-import { presentWorkshopAuthoringFailure } from '../../api/request';
 import { useOpenCreatedDraft } from '../../open-created-draft';
 import { authoringDashboardPath, validationLocatorPath } from '../../routes';
 import {
@@ -51,10 +45,7 @@ import {
 } from '../../state';
 import { useDraftWebMcpStructuralAnchor } from '../../webmcp/DraftWebMcpProvider';
 import { ConfirmDialog } from '@daoyuan/workshop-client/shell/ConfirmDialog';
-import { StatusProgress } from '../../dashboard/StatusProgress';
-import { formatAbsoluteTime, formatRelativeTime } from '../../dashboard/format';
 import { useAuthoringValidation } from '../AuthoringIssues';
-import { LoadMoreFindingsButton } from '../LoadMoreFindingsButton';
 import {
   draftProjectionRevision,
 } from '../data/projection-state';
@@ -67,16 +58,14 @@ import {
   isAuthoringValidationStale,
   type AuthoringValidationView,
 } from '../authoring-validation-state';
-import { locatorLinkLabel, validationFindingMessage } from '../issue-presentation';
+import { locatorLinkLabel } from '../issue-presentation';
 import { authoringDataInvalidations } from '../../data-keys';
 import { presentPublicationFailure } from '@daoyuan/publication/domain/failure-presentation';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
-
-
-
+import { ReleaseChanges } from './ReleaseChanges';
 
 type FailureMessage = AuthoringFailureNotice<keyof typeof messages.en>;
 
@@ -120,39 +109,67 @@ function committedValidationOutcome(
     : null;
 }
 
-function validationStatus(
-  validation: AuthoringValidationView | null,
-  unavailable: boolean,
-  currentRevision: number, locale: Locale = DEFAULT_LOCALE,
-) {
-  if (unavailable) return translate(messages, locale, "validationstatus.unavailable");
-  if (!validation) return translate(messages, locale, "validationstatus.notValidated");
-  if (validation.status === 'queued') return translate(messages, locale, "validationstatus.queued");
-  if (validation.status === 'running') return translate(messages, locale, "validationstatus.running");
-  if (validation.status === 'failed') return translate(messages, locale, "validationstatus.validationInterrupted");
-  if (validation.purpose === 'submission_evidence') {
-    return validation.summary.gate === 'passed'
-      ? translate(messages, locale, "validationstatus.passedValidationAtSubmission")
-      : translate(messages, locale, "validationstatus.failedValidationAtSubmission");
-  }
-  return isAuthoringValidationStale(validation, currentRevision)
-    ? translate(messages, locale, "validationstatus.reportExpired")
-    : validation.summary.gate === 'passed' ? translate(messages, locale, "validationstatus.validationPassed") : translate(messages, locale, "validationstatus.validationFailed");
+type ValidationBadgeVariant = 'outline' | 'secondary' | 'success' | 'warning' | 'destructive';
+
+/** The validation block of the Publication card: badge, its variant and the one-line guidance below it. */
+export interface ReleaseValidationView {
+  readonly label: string;
+  readonly variant: ValidationBadgeVariant;
+  readonly text: string;
+  /** A current report that failed the gate; its findings are in the Issues drawer. */
+  readonly failed: boolean;
 }
 
-// Running checks are info, a passed gate success, a failed gate destructive; a stale or
-// interrupted report needs attention.
-function validationBadgeVariant(
+export function releaseValidationView(
   validation: AuthoringValidationView | null,
   unavailable: boolean,
   currentRevision: number,
-): 'outline' | 'info' | 'success' | 'warning' | 'destructive' {
-  if (unavailable) return 'warning';
-  if (!validation) return 'outline';
-  if (validation.status === 'queued' || validation.status === 'running') return 'info';
-  if (validation.status === 'failed') return 'warning';
-  if (validation.purpose === 'draft_gate' && isAuthoringValidationStale(validation, currentRevision)) return 'warning';
-  return validation.summary.gate === 'passed' ? 'success' : 'destructive';
+  locale: Locale = DEFAULT_LOCALE,
+): ReleaseValidationView {
+  const t = (key: keyof typeof messages.en, value1?: string) => translate(
+    messages,
+    locale,
+    key,
+    value1 === undefined ? undefined : { value1 },
+  );
+  const view = (label: string, variant: ValidationBadgeVariant, text: string, failed = false) => ({
+    label, variant, text, failed,
+  });
+  if (unavailable) {
+    return view(t('validationstatus.unavailable'), 'warning', t('releasevalidation.resultsUnavailable'));
+  }
+  if (!validation) {
+    return view(t('validationstatus.notValidated'), 'outline', t('releasevalidation.validateThenSubmit'));
+  }
+  if (validation.status === 'queued') {
+    return view(t('validationstatus.queued'), 'outline', t('releasevalidation.checksTheWholeDraft'));
+  }
+  if (validation.status === 'running') {
+    return view(t('validationstatus.running'), 'outline', t('releasevalidation.checksTheWholeDraft'));
+  }
+  if (validation.status === 'failed') {
+    return view(t('validationstatus.validationInterrupted'), 'warning', t('releasevalidation.didNotFinish'));
+  }
+  if (validation.purpose === 'submission_evidence') {
+    return validation.summary.gate === 'passed'
+      ? view(t('validationstatus.submitted'), 'secondary', t('releasevalidation.lockedDuringReview'))
+      : view(t('validationstatus.failedValidationAtSubmission'), 'destructive', t('releasevalidation.didNotPassAtSubmission'));
+  }
+  if (isAuthoringValidationStale(validation, currentRevision)) {
+    return view(t('validationstatus.reportExpired'), 'warning', t('releasevalidation.contentChanged'));
+  }
+  if (validation.summary.gate !== 'passed') {
+    const errors = validation.summary.errorCount;
+    return view(
+      t('validationstatus.validationFailed'),
+      'destructive',
+      errors === 1 ? t('releasevalidation.oneError') : t('releasevalidation.errors', String(errors)),
+      true,
+    );
+  }
+  return validation.canSubmit
+    ? view(t('validationstatus.validationPassed'), 'success', t('releasevalidation.readyToSubmit'))
+    : view(t('validationstatus.validationPassed'), 'success', t('releasevalidation.validateAgainBeforeSubmitting'));
 }
 
 function canSubmitValidation(
@@ -164,135 +181,61 @@ function canSubmitValidation(
     && validation.canSubmit;
 }
 
-function submissionReadinessDescription(
-  validation: AuthoringValidationView | null,
-  unavailable: boolean,
-  currentRevision: number, locale: Locale = DEFAULT_LOCALE,
-): string {
-  if (unavailable) {
-    return translate(messages, locale, "submissionreadinessdescription.validationResultsCouldNotBeLoaded");
-  }
-  if (!validation) return translate(messages, locale, "submissionreadinessdescription.validateFirstAfterItPassesSubmitForReview");
-  if (validation.status === 'queued' || validation.status === 'running') {
-    return translate(messages, locale, "submissionreadinessdescription.validationIsRunningPleaseWait");
-  }
-  if (validation.status === 'failed') {
-    return translate(messages, locale, "submissionreadinessdescription.validationDidNotCompleteRunItAgain");
-  }
-  if (validation.purpose === 'submission_evidence') {
-    return translate(messages, locale, "submissionreadinessdescription.submittedForReview");
-  }
-  if (isAuthoringValidationStale(validation, currentRevision)) {
-    return translate(messages, locale, "submissionreadinessdescription.contentChangedValidateAgain");
-  }
-  if (validation.summary.gate !== 'passed') {
-    return translate(messages, locale, "submissionreadinessdescription.fixTheIssuesBelowAndValidateAgain");
-  }
-  return validation.canSubmit
-    ? translate(messages, locale, "submissionreadinessdescription.validationPassedReadyToSubmitForReview")
-    : translate(messages, locale, "submissionreadinessdescription.validateAgainBeforeSubmitting");
-}
-
 function releaseDescription(editor: WorkshopAuthoringEditorReadModelV1, locale: Locale = DEFAULT_LOCALE): string | null {
-  if (editor.publication?.status === 'succeeded') return null;
   if (editor.publication?.status === 'failed') {
     return translate(messages, locale, "releasedescription.publicationFailedTheReviewDecisionWasKeptContactA");
   }
-  if (editor.publication?.status === 'pending' || editor.publication?.status === 'running') return null;
+  if (editor.publication) return null;
   if (editor.rejection) return translate(messages, locale, "releasedescription.thisVersionWasRejectedCreateANewDraftUsing");
-  if (editor.submission) return translate(messages, locale, "versionsubmissionworkspace.submittedForReviewEditingIsDisabledDuringReview");
   return null;
 }
 
-/* Publication pipeline: validation → review → publication. */
-type ReleasePipelineStepState = 'done' | 'current' | 'failed' | 'pending';
+/* Publication steps: edit → review → publish. */
+type ReleaseStepState = 'done' | 'current' | 'failed' | 'todo';
 
-export interface ReleasePipelineStep {
-  readonly id: 'validation' | 'review' | 'publish';
+export interface ReleaseStep {
+  readonly id: 'edit' | 'review' | 'publish';
   readonly label: string;
-  readonly state: ReleasePipelineStepState;
-  readonly detail: string | null;
-  readonly timestamp: string | null;
+  readonly state: ReleaseStepState;
+  readonly status: string;
 }
 
-export interface ReleasePipelineInput {
-  readonly validation: AuthoringValidationView | null;
-  readonly currentRevision: number;
+export interface ReleaseStepsInput {
   readonly submission: WorkshopAuthoringEditorReadModelV1['submission'];
   readonly rejection: WorkshopAuthoringEditorReadModelV1['rejection'];
   readonly publication: WorkshopAuthoringEditorReadModelV1['publication'];
 }
 
-function validationStep(input: ReleasePipelineInput, locale: Locale = DEFAULT_LOCALE): ReleasePipelineStep {
-  const { validation, currentRevision } = input;
-  const base = {
-    id: 'validation',
-    label: translate(messages, locale, "validationstep.validate"),
-    detail: null,
-    timestamp: null,
-  } as const;
-  if (!validation) return { ...base, state: 'pending' };
-  if (validation.status === 'queued') return { ...base, state: 'current' };
-  if (validation.status === 'running') return { ...base, state: 'current' };
-  if (validation.status === 'failed') {
-    return { ...base, state: 'failed' };
-  }
-  if (validation.purpose === 'submission_evidence') {
-    return validation.summary.gate === 'passed'
-      ? { ...base, state: 'done' }
-      : { ...base, state: 'failed' };
-  }
-  if (isAuthoringValidationStale(validation, currentRevision)) {
-    return { ...base, state: 'current' };
-  }
-  return validation.summary.gate === 'passed'
-    ? { ...base, state: 'done' }
-    : { ...base, state: 'failed' };
+export function releaseSteps(
+  input: ReleaseStepsInput,
+  locale: Locale = DEFAULT_LOCALE,
+): readonly ReleaseStep[] {
+  const t = (key: keyof typeof messages.en) => translate(messages, locale, key);
+  const { submission, rejection, publication } = input;
+  const left = submission !== null || rejection !== null || publication !== null;
+  const edit: ReleaseStep = left
+    ? { id: 'edit', label: t('releasestep.edit'), state: 'done', status: t('releasestep.done') }
+    : { id: 'edit', label: t('releasestep.edit'), state: 'current', status: t('releasestep.inProgress') };
+  const reviewBase = { id: 'review', label: t('reviewstep.review') } as const;
+  const review: ReleaseStep = rejection
+    ? { ...reviewBase, state: 'failed', status: t('releasestep.rejected') }
+    : publication
+      ? { ...reviewBase, state: 'done', status: t('reviewstep.reviewApproved') }
+      : submission
+        ? { ...reviewBase, state: 'current', status: t('releasestep.inProgress') }
+        : { ...reviewBase, state: 'todo', status: t('publishstep.notStarted') };
+  const publishBase = { id: 'publish', label: t('publishstep.publish') } as const;
+  const publish: ReleaseStep = !publication
+    ? { ...publishBase, state: 'todo', status: t('publishstep.notStarted') }
+    : publication.status === 'pending' || publication.status === 'running'
+      ? { ...publishBase, state: 'current', status: t('releasestep.inProgress') }
+      : publication.status === 'failed'
+        ? { ...publishBase, state: 'failed', status: t('validationstatus.validationFailed') }
+        : { ...publishBase, state: 'done', status: t('statusCopy.published') };
+  return [edit, review, publish];
 }
 
-function reviewStep(input: ReleasePipelineInput, locale: Locale = DEFAULT_LOCALE): ReleasePipelineStep {
-  const base = { id: 'review', label: translate(messages, locale, "reviewstep.review"), timestamp: null } as const;
-  if (input.rejection) return { ...base, state: 'failed', detail: translate(messages, locale, "reviewstep.rejectedReviseUsingTheFeedback") };
-  if (input.publication) {
-    return { ...base, state: 'done', detail: translate(messages, locale, "reviewstep.reviewApproved"), timestamp: input.publication.createdAt };
-  }
-  if (input.submission) {
-    return { ...base, state: 'current', detail: translate(messages, locale, "reviewstep.submittedAt"), timestamp: input.submission.submittedAt };
-  }
-  return { ...base, state: 'pending', detail: translate(messages, locale, "reviewstep.awaitingSubmission") };
-}
-
-function publishStep(input: ReleasePipelineInput, locale: Locale = DEFAULT_LOCALE): ReleasePipelineStep {
-  const base = { id: 'publish', label: translate(messages, locale, "publishstep.publish"), timestamp: null } as const;
-  const { publication } = input;
-  if (!publication) return { ...base, state: 'pending', detail: translate(messages, locale, "publishstep.notStarted") };
-  if (publication.status === 'pending' || publication.status === 'running') {
-    return { ...base, state: 'current', detail: translate(messages, locale, "publishstep.publicationInProgress"), timestamp: publication.updatedAt };
-  }
-  if (publication.status === 'failed') {
-    return { ...base, state: 'failed', detail: translate(messages, locale, "workflowStatusCopy.publicationFailed"), timestamp: publication.updatedAt };
-  }
-  return { ...base, state: 'done', detail: translate(messages, locale, "statusCopy.published"), timestamp: publication.updatedAt };
-}
-
-export function releasePipelineSteps(
-  input: ReleasePipelineInput, locale: Locale = DEFAULT_LOCALE,
-): readonly ReleasePipelineStep[] {
-  return [validationStep(input, locale), reviewStep(input, locale), publishStep(input, locale)];
-}
-
-/* Map to dashboard pipeline stages; show Validating while draft validation runs. */
-function releaseDashboardStage(
-  stage: WorkshopAuthoringEditorReadModelV1['stage'],
-  validation: AuthoringValidationView | null,
-): WorkshopAuthoringDashboardStageV1 {
-  if (isAuthoringValidationRunActive(validation)) {
-    return 'validating';
-  }
-  return stage;
-}
-
-/** Validation and submission outcomes appear in the reserved controls notice slot. */
+/** Validation and submission outcomes appear in the section title's status slot. */
 type ReleaseNotice = Readonly<{
   text: FailureMessage;
 } & (
@@ -304,84 +247,25 @@ type ReleaseNotice = Readonly<{
     }
 )>;
 
-interface ReleaseCardProps {
-  title: string;
-  titleId: string;
-  badge?: React.ReactNode;
-  notice?: ReleaseNotice | null;
-  danger?: boolean;
-  className?: string;
-  children: React.ReactNode;
-}
-
-function ReleaseCard({
-  title,
-  titleId,
-  badge,
-  notice,
-  danger,
-  className,
-  children,
-}: ReleaseCardProps) {
-  const translateCopy = useTranslations(messages);
-  const { locale } = useLocale();
-  const noticeMessage = presentAuthoringFailureNotice(notice?.text ?? null, messages, locale);
-  const rootClassName = [
-    'c-panel c-release-card',
-    danger ? 'c-release-card--danger' : null,
-    className,
-  ].filter(Boolean).join(' ');
-
+function IssuesIcon() {
   return (
-    <section
-      aria-labelledby={titleId}
-      className={rootClassName}
-    >
-      <div className="c-panel__head">
-        <h3 className="c-panel__title" id={titleId}>{title}</h3>
-        {notice !== undefined ? (
-          <div className="c-release-card__feedback-anchor">
-            <FeedbackStatus
-              className="c-release-card__feedback"
-              label={translateCopy("releasecard.publicationActions")}
-              message={noticeMessage}
-              tone={notice?.tone ?? 'error'}
-            >
-              {notice?.tone === 'error' && notice.details !== null ? (
-                <FailureDetails {...notice.details} />
-              ) : null}
-            </FeedbackStatus>
-          </div>
-        ) : null}
-        {badge}
-      </div>
-      {children}
-    </section>
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <circle cx="8" cy="8" r="5.75" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M8 4.75v3.5m0 2.5h.01" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
   );
 }
 
-interface ReleaseActionRowProps {
-  title?: string;
-  description: React.ReactNode;
-  actions: React.ReactNode;
-}
-
-function ReleaseActionRow({
-  title,
-  description,
-  actions,
-}: ReleaseActionRowProps) {
-  return (
-    <div className="c-release-card__row">
-      <div className="c-release-card__copy">
-        {title ? <strong>{title}</strong> : null}
-        <p>{description}</p>
-      </div>
-      <div className="c-release-card__actions">
-        {actions}
-      </div>
-    </div>
-  );
+/**
+ * Opens the Issues drawer through its visible trigger. The sidebar, tablet bar
+ * and phone top bar each render one, and only the one for the current layout
+ * is shown, so the drawer opens exactly as if that trigger were pressed.
+ */
+function openIssuesDrawer() {
+  const triggers = [...document.querySelectorAll<HTMLButtonElement>('button[data-has-issues]')]
+    .filter((trigger) => !trigger.disabled);
+  // Without layout (as in tests) no trigger has boxes; the first one stands in.
+  (triggers.find((trigger) => trigger.getClientRects().length > 0) ?? triggers[0])?.click();
 }
 
 export interface VersionSubmissionWorkspaceProps {
@@ -393,19 +277,6 @@ export function VersionSubmissionWorkspace({
 }: VersionSubmissionWorkspaceProps) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
-  const SEVERITY_COPY = { error: translateCopy("severityCopy.error"), warning: translateCopy("severityCopy.warning"), info: translateCopy("severityCopy.notice") } as const;
-  const WORKFLOW_STATUS_COPY: Readonly<Record<
-  WorkshopAuthoringEditorReadModelV1['stage'],
-  string
->> = {
-  draft: translateCopy("statusCopy.draft"),
-  awaiting_review: translateCopy("statusCopy.awaitingReview"),
-  rejected: translateCopy("statusCopy.rejected"),
-  approved: translateCopy("statusCopy.approved"),
-  publishing: translateCopy("statusCopy.publishing"),
-  publish_failed: translateCopy("workflowStatusCopy.publicationFailed"),
-  published: translateCopy("statusCopy.published"),
-};
   const router = useRouter();
   const { mutate } = useSWRConfig();
   const { openReplayableCreatedDraft } = useOpenCreatedDraft();
@@ -445,7 +316,6 @@ export function VersionSubmissionWorkspace({
     editor.draft.draftId,
     projectionRevision,
   );
-  const projectionSafe = projectionRevision !== null;
   const pollFailure = validationState.pollFailure;
 
   function revalidateAuthoringDashboard() {
@@ -586,349 +456,251 @@ export function VersionSubmissionWorkspace({
     || isAuthoringValidationRunActive(validationState.validation);
   const validationRunning = validationState.validation?.purpose === 'draft_gate'
     && validationState.validation.status === 'running';
-  const hasFindings = validationState.findings.length > 0;
-  const findingsError = validationState.loadError;
-  const hasMoreFindings = validationState.nextOffset !== null;
-  const showFindingsSection = hasFindings
-    || findingsError !== null
-    || hasMoreFindings;
-  const showValidationDetails = Boolean(pollFailure)
-    || showFindingsSection;
-  const showPackageActions = editor.permissions.canCreateNextVersion
-    || editor.permissions.canDeletePackage;
-  const steps = releasePipelineSteps({
-    validation: validationState.validation,
-    currentRevision,
+  const validating = pending === 'validation' || validationRunning;
+  const submitDisabled = !editor.permissions.canSubmit || submissionLocked || !submitReady;
+  const submitted = editor.submission !== null;
+  const steps = releaseSteps({
     submission: editor.submission,
     rejection: editor.rejection,
     publication: editor.publication,
   }, locale);
-  const lastStep = steps[steps.length - 1];
+  const validationView = releaseValidationView(
+    validationState.validation,
+    validationState.validationUnavailable,
+    currentRevision,
+    locale,
+  );
   const releaseNote = releaseDescription(editor, locale);
-  const pipelineDetail = steps.find(
-    (step) => (
-      step.detail !== null
-      && (step.state === 'current' || step.state === 'failed')
-    ),
-  ) ?? (lastStep?.state === 'done' ? lastStep : null);
+  const noticeMessage = presentAuthoringFailureNotice(notice?.text ?? null, messages, locale);
+  const diff = diffState.data?.diff ?? null;
+  const currentVersion = diff?.currentPackage.version
+    ?? editor.submission?.version
+    ?? editor.publication?.version
+    ?? null;
+  const baseVersion = editor.baseRelease?.version ?? null;
+  const versionText = baseVersion && currentVersion
+    ? `${baseVersion} → ${currentVersion}`
+    : currentVersion ?? baseVersion ?? '—';
+  const stats: readonly (readonly [string, string])[] = [
+    [translateCopy('releasestats.entries'), String(editor.contentSummary.entryCount)],
+    [translateCopy('releasestats.images'), String(editor.contentSummary.assetCount)],
+    [translateCopy('releasestats.styles'), String(editor.contentSummary.styleCount)],
+    [translateCopy('releasestats.version'), versionText],
+  ];
+  const submitTip = submitted
+    ? translateCopy('releaseactions.alreadySubmitted')
+    : submitReady
+      ? translateCopy('releaseactions.sendsThisVersionToReview')
+      : translateCopy('releaseactions.validateFirst');
 
   return (
-    <div className="c-ed-section c-release">
-      <SectionHead
-        headingId="release-title"
-        title={translateCopy("versionsubmissionworkspace.versionsAndSubmission")}
-        titleExtras={(
-          <HelpHint label={translateCopy("versionsubmissionworkspace.versionsAndSubmission")}>
-            {translateCopy("versionsubmissionworkspace.submitForReviewAfterValidationPassesEditingIsDisabled")}</HelpHint>
-        )}
-        meta={releaseNote ? <p className="c-workshop-notice" role="note">{releaseNote}</p> : undefined}
-      />
-
-      <div className={`c-release__layout${showPackageActions ? '' : ' c-release__layout--solo'}`}>
-        <ReleaseCard
-          badge={<Badge variant={workflowStageBadgeVariant(editor.stage)}>{WORKFLOW_STATUS_COPY[editor.stage]}</Badge>}
-          className="c-release-pipeline"
-          title={translateCopy("versionsubmissionworkspace.publicationProgress")}
-          titleId="release-pipeline-title"
-        >
-          <div className="c-panel__body c-release-pipeline__body">
-            <div className="c-release-pipeline__track">
-              <StatusProgress
-                stage={releaseDashboardStage(editor.stage, validationState.validation)}
-              />
-              {pipelineDetail ? (
-                <p className="c-release-pipeline__detail" data-state={pipelineDetail.state}>
-                  {pipelineDetail.detail}
-                  {pipelineDetail.timestamp ? (
-                    <>
-                      {' '}
-                      <time
-                        dateTime={pipelineDetail.timestamp}
-                        title={formatAbsoluteTime(pipelineDetail.timestamp, locale)}
-                      >
-                        {formatRelativeTime(pipelineDetail.timestamp, undefined, locale)}
-                      </time>
-                    </>
-                  ) : null}
-                </p>
+    <TooltipProvider delayDuration={250}>
+      <section
+        aria-labelledby="release-title"
+        className="c-ed-section c-pane c-pane--release c-release"
+      >
+        <SectionHead
+          headingId="release-title"
+          title={translateCopy("versionsubmissionworkspace.versionsAndSubmission")}
+          titleExtras={(
+            <HelpHint label={translateCopy("versionsubmissionworkspace.versionsAndSubmission")}>
+              {translateCopy("versionsubmissionworkspace.submitForReviewAfterValidationPassesEditingIsDisabled")}</HelpHint>
+          )}
+          actions={(
+            <FeedbackStatus
+              className="c-feedback"
+              label={translateCopy("releasecard.publicationActions")}
+              message={noticeMessage}
+              tone={notice?.tone ?? 'error'}
+            >
+              {notice?.tone === 'error' && notice.details !== null ? (
+                <FailureDetails {...notice.details} />
               ) : null}
+            </FeedbackStatus>
+          )}
+        />
+
+        <div className="c-page">
+          <div className="c-page__main">
+            <ReleaseChanges
+              baseVersion={baseVersion}
+              diffState={diffState}
+              draftId={editor.draft.draftId}
+              projectionRevision={projectionRevision}
+            />
+          </div>
+
+          <aside className="c-page__aside">
+            <section aria-labelledby="release-publication-title" className="c-card c-panel">
+              <div className="c-sec__head">
+                <h4 id="release-publication-title">{translateCopy("releasecard.publication")}</h4>
+              </div>
+              <ol aria-label={translateCopy("releasecard.publicationSteps")} className="c-steps">
+                {steps.map((step, index) => (
+                  <li
+                    aria-current={step.state === 'current' ? 'step' : undefined}
+                    className={`c-step c-step--${step.state}`}
+                    data-step={step.id}
+                    key={step.id}
+                  >
+                    <span aria-hidden="true" className="c-step__n">{index + 1}</span>
+                    <b>{step.label}</b>
+                    <small>{step.status}</small>
+                  </li>
+                ))}
+              </ol>
+              {releaseNote ? <p className="c-hint" role="note">{releaseNote}</p> : null}
               {editor.publication?.failure ? (
-                <p className="c-workshop-notice c-release-pipeline__failure" data-tone="warning" role="alert">
+                <p className="c-workshop-notice" data-tone="warning" role="alert">
                   {presentPublicationFailure(editor.publication.failure, locale)}
                 </p>
               ) : null}
-            </div>
-            <dl className="c-release-facts">
-              <div className="c-release-facts__row">
-                <dt>{translateCopy("versionsubmissionworkspace.draftContent")}</dt>
-                <dd>
-                  <span className="c-release-facts__meta">
-                    {translateCopy("versionsubmissionworkspace.contentCounts", { value1: String(editor.contentSummary.entryCount), value2: String(editor.contentSummary.assetCount), value3: String(editor.contentSummary.styleCount) })}
-                  </span>
-                </dd>
+              <div className="c-validation">
+                <div className="c-validation__head">
+                  <span>{translateCopy("versionsubmissionworkspace.fullValidation")}</span>
+                  <Badge variant={validationView.variant}>{validationView.label}</Badge>
+                </div>
+                <p className="c-hint">{validationView.text}</p>
+                {pollFailure ? (
+                  <div className="c-workshop-notice c-validation__poll" data-tone="warning" role="alert">
+                    <span>{translateCopy("versionsubmissionworkspace.validationStatusCouldNotBeRefreshedRepeatedly")}{pollFailure}</span>
+                    <FailureDetails {...validationState.pollFailureDetails} operation="read_validation_run" />
+                    <Button onClick={validationState.retryPoll} size="sm" type="button" variant="link">
+                      {translateCopy("commonrelationshortcut.retry")}
+                    </Button>
+                  </div>
+                ) : null}
+                {validationView.failed ? (
+                  <Button
+                    className="c-validation__issues"
+                    onClick={openIssuesDrawer}
+                    size="sm"
+                    type="button"
+                    variant="link"
+                  >
+                    <IssuesIcon />
+                    {translateCopy("releasevalidation.openIssues")}
+                  </Button>
+                ) : null}
               </div>
-              <div className="c-release-facts__row">
-                <dt>{translateCopy("versionsubmissionworkspace.comparisonVersion")}</dt>
-                <dd>
-                  <strong>{editor.baseRelease?.version ?? translateCopy("versionsubmissionworkspace.firstPublication")}</strong>
-                </dd>
-              </div>
-              <div className="c-release-facts__row">
-                <dt>{translateCopy("versionsubmissionworkspace.latestPublishedVersion")}</dt>
-                <dd>
-                  <strong>{editor.latestRelease?.version ?? translateCopy("versionsubmissionworkspace.notPublished")}</strong>
-                  {editor.latestRelease ? (
-                    <span className="c-release-facts__meta">
-                      {translateCopy("versionsubmissionworkspace.publishedAt")}{' '}
-                      <time
-                        dateTime={editor.latestRelease.publishedAt}
-                        title={formatAbsoluteTime(editor.latestRelease.publishedAt, locale)}
+              <div className="c-release-actions">
+                <Button
+                  aria-busy={validating}
+                  title={validating ? translateCopy("versionsubmissionworkspace.validating") : undefined}
+                  disabled={!editor.permissions.canValidate || mutationLocked || validationRunning}
+                  onClick={() => void validate()}
+                  type="button"
+                  variant="outline"
+                >
+                  {validationState.validation?.status === 'queued' ? translateCopy("versionsubmissionworkspace.retryStart") : translateCopy("versionsubmissionworkspace.startValidation")}
+                  {validating ? <LoadingIcon data-icon="inline-end" /> : null}
+                </Button>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <span className="c-tip-wrap" tabIndex={submitDisabled ? 0 : -1}>
+                      <Button
+                        aria-busy={pending === 'submit'}
+                        title={pending === 'submit' ? translateCopy("versionsubmissionworkspace.submitting") : undefined}
+                        disabled={submitDisabled}
+                        onClick={() => void submit()}
+                        type="button"
                       >
-                        {formatRelativeTime(editor.latestRelease.publishedAt, undefined, locale)}
-                      </time>
+                        {translateCopy("versionsubmissionworkspace.submitForReview")}
+                        {pending === 'submit' ? <LoadingIcon data-icon="inline-end" /> : null}
+                      </Button>
                     </span>
-                  ) : null}
-                </dd>
+                  </TooltipTrigger>
+                  <TooltipContent side="top">{submitTip}</TooltipContent>
+                </Tooltip>
               </div>
-            </dl>
-          </div>
-        </ReleaseCard>
+              <dl className="c-kv c-release-stats">
+                {stats.map(([key, value]) => (
+                  <Fragment key={key}>
+                    <dt>{key}</dt>
+                    <dd>{value}</dd>
+                  </Fragment>
+                ))}
+              </dl>
+            </section>
 
-        <div className="c-release__main">
-          {editor.rejection ? (
-            <section aria-labelledby="release-rejection-title" className="c-release-rejection">
-              <div className="c-release-rejection__head">
-                <Badge variant="destructive">{translateCopy("issuerow.manualReview")}</Badge>
-                <h3 className="c-release-rejection__title" id="release-rejection-title">{translateCopy("versionsubmissionworkspace.rejectionFeedback")}</h3>
-              </div>
-              <p className="c-release-rejection__reason">{editor.rejection.reason}</p>
-              {editor.rejection.feedback.length > 0 ? (
-                <ul className="c-release-rejection__list">
-                  {editor.rejection.feedback.map((feedback) => (
-                    <li
-                      className="c-release-rejection__item"
-                      data-feedback-code={feedback.code}
-                      key={feedback.feedbackId}
-                    >
-                      <p className="c-release-rejection__message">{feedback.message}</p>
-                      <div className="c-release-rejection__meta">
+            {editor.rejection ? (
+              <section aria-labelledby="release-rejection-title" className="c-card c-panel c-release-rejection">
+                <div className="c-sec__head">
+                  <h4 id="release-rejection-title">{translateCopy("versionsubmissionworkspace.rejectionFeedback")}</h4>
+                  <span className="c-sec__aside">
+                    <Badge variant="destructive">{translateCopy("issuerow.manualReview")}</Badge>
+                  </span>
+                </div>
+                <p className="c-release-rejection__reason">{editor.rejection.reason}</p>
+                {editor.rejection.feedback.length > 0 ? (
+                  <ul className="c-release-rejection__list">
+                    {editor.rejection.feedback.map((feedback) => (
+                      <li
+                        className="c-release-rejection__item"
+                        data-feedback-code={feedback.code}
+                        key={feedback.feedbackId}
+                      >
+                        <p className="c-release-rejection__message">{feedback.message}</p>
                         <NavigationLink href={validationLocatorPath(editor.draft.draftId, feedback.locator)}>
                           {translateCopy("issuerow.goTo", { value1: locatorLinkLabel(feedback.locator, locale) })}
                         </NavigationLink>
-                      </div>
-                    </li>
-                  ))}
-                </ul>
-              ) : null}
-            </section>
-          ) : null}
-
-          <ReleaseCard
-            badge={(
-              <Badge
-                variant={validationBadgeVariant(
-                  validationState.validation,
-                  validationState.validationUnavailable,
-                  currentRevision,
-                )}
-              >
-                {validationStatus(
-                  validationState.validation,
-                  validationState.validationUnavailable,
-                  currentRevision,
-                  locale,
-                )}
-              </Badge>
-            )}
-            className="c-release-validation"
-            notice={notice}
-            title={translateCopy("versionsubmissionworkspace.fullValidation")}
-            titleId="release-validation-title"
-          >
-            <ReleaseActionRow
-              actions={(
-                <>
-                  <Button
-                    className="c-action-button"
-                    aria-busy={pending === 'validation' || validationRunning}
-                    title={pending === 'validation' || validationRunning ? translateCopy("versionsubmissionworkspace.validating") : undefined}
-                    disabled={!editor.permissions.canValidate || mutationLocked || validationRunning}
-                    onClick={() => void validate()}
-                    size="sm"
-                    type="button"
-                    variant="outline"
-                  >
-                    <span>{validationState.validation?.status === 'queued' ? translateCopy("versionsubmissionworkspace.retryStart") : translateCopy("versionsubmissionworkspace.startValidation")}</span>
-                    {pending === 'validation' || validationRunning ? <LoadingIcon className="c-action-button__pending" /> : null}
-                  </Button>
-                  <Button
-                    className="c-action-button"
-                    aria-busy={pending === 'submit'}
-                    title={pending === 'submit' ? translateCopy("versionsubmissionworkspace.submitting") : undefined}
-                    disabled={!editor.permissions.canSubmit || submissionLocked || !submitReady}
-                    onClick={() => void submit()}
-                    size="sm"
-                    type="button"
-                  >
-                    <span>{translateCopy("versionsubmissionworkspace.submitForReview")}</span>
-                    {pending === 'submit' ? <LoadingIcon className="c-action-button__pending" /> : null}
-                  </Button>
-                </>
-              )}
-              description={submissionReadinessDescription(
-                validationState.validation,
-                validationState.validationUnavailable,
-                currentRevision, locale,
-              )}
-            />
-            {showValidationDetails ? (
-              <div className="c-panel__body c-release-validation__body">
-                {pollFailure ? (
-                  <div className="c-workshop-notice c-release-validation__poll" data-tone="warning" role="alert">
-                    <span>{translateCopy("versionsubmissionworkspace.validationStatusCouldNotBeRefreshedRepeatedly")}{pollFailure}</span>
-                    <FailureDetails {...validationState.pollFailureDetails} operation="read_validation_run" />
-                    <button
-                      className="c-release-validation__retry"
-                      onClick={validationState.retryPoll}
-                      type="button"
-                    >
-                      {translateCopy("commonrelationshortcut.retry")}</button>
-                  </div>
+                      </li>
+                    ))}
+                  </ul>
                 ) : null}
-                {showFindingsSection ? (
-                  <div className="c-release-validation__findings">
-                    {hasFindings ? (
-                      <ul className="c-ed-issues__list">
-                        {validationState.findings.map((finding, index) => (
-                          <li
-                            className="c-ed-issues__item"
-                            data-issue-code={`${finding.ruleId} · ${finding.code}`}
-                            key={`${finding.ruleId}:${finding.code}:${index}`}
-                          >
-                            <div className="c-ed-issues__meta">
-                              <Badge variant={severityBadgeVariant(finding.severity)}>
-                                {SEVERITY_COPY[finding.severity]}
-                              </Badge>
-                            </div>
-                            <p className="c-ed-issues__message">
-                              {validationFindingMessage(finding, locale)}
-                            </p>
-                            <NavigationLink
-                              className="c-ed-issues__link"
-                              href={validationLocatorPath(editor.draft.draftId, finding.locator)}
-                            >
-                              {translateCopy("issuerow.goTo", { value1: locatorLinkLabel(finding.locator, locale) })}
-                            </NavigationLink>
-                          </li>
-                        ))}
-                      </ul>
-                    ) : null}
-                    {findingsError ? (
-                      <p className="c-release-error" role="alert">{findingsError}</p>
-                    ) : null}
-                    {hasMoreFindings ? (
-                      <LoadMoreFindingsButton
-                        displayed={validationState.findings.length}
-                        total={validationState.totalFindings}
-                        pending={validationState.loadingMore}
-                        onLoad={() => void validationState.loadMoreFindings()}
-                      />
-                    ) : null}
-                  </div>
-                ) : null}
-              </div>
+              </section>
             ) : null}
-          </ReleaseCard>
+
+            {editor.permissions.canCreateNextVersion ? (
+              <section aria-labelledby="release-next-title" className="c-danger-zone c-action-zone">
+                <div>
+                  <b id="release-next-title">{translateCopy("versionsubmissionworkspace.editWork")}</b>
+                  <small>{translateCopy("versionsubmissionworkspace.createADraftFromTheLatestPublishedVersion")}</small>
+                </div>
+                <Button
+                  disabled={pending !== null}
+                  onClick={() => void nextVersion()}
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                >
+                  {pending === 'next' ? translateCopy("versionsubmissionworkspace.opening") : translateCopy("versionsubmissionworkspace.edit")}
+                </Button>
+              </section>
+            ) : null}
+
+            {editor.permissions.canDeletePackage ? (
+              <section aria-labelledby="release-delete-title" className="c-danger-zone">
+                <div>
+                  <b id="release-delete-title">{translateCopy("versionsubmissionworkspace.deleteWork")}</b>
+                  <small>{translateCopy("versionsubmissionworkspace.deletionCannotBeUndone")}</small>
+                </div>
+                <Button
+                  className="c-ed-danger"
+                  disabled={pending !== null}
+                  onClick={() => setDeleteDialogOpen(true)}
+                  size="sm"
+                  type="button"
+                  variant="outline"
+                >
+                  {translateCopy("versionsubmissionworkspace.permanentlyDelete")}
+                </Button>
+              </section>
+            ) : null}
+          </aside>
         </div>
 
-        {showPackageActions ? (
-          <div className="c-release__aside">
-            {editor.permissions.canCreateNextVersion ? (
-              <ReleaseCard title={translateCopy("versionsubmissionworkspace.workActions")} titleId="release-package-actions-title">
-                <div className="c-release-card__list">
-                  <ReleaseActionRow
-                    actions={(
-                      <Button
-                        disabled={pending !== null}
-                        onClick={() => void nextVersion()}
-                        size="sm"
-                        type="button"
-                        variant="outline"
-                      >
-                        {pending === 'next' ? translateCopy("versionsubmissionworkspace.opening") : translateCopy("versionsubmissionworkspace.edit")}
-                      </Button>
-                    )}
-                    description={translateCopy("versionsubmissionworkspace.createADraftFromTheLatestPublishedVersion")}
-                    title={translateCopy("versionsubmissionworkspace.editWork")}
-                  />
-                </div>
-              </ReleaseCard>
-            ) : null}
-            {editor.permissions.canDeletePackage ? (
-              <ReleaseCard danger title={translateCopy("versionsubmissionworkspace.dangerousActions")} titleId="release-danger-title">
-                <div className="c-release-card__list">
-                  <ReleaseActionRow
-                    actions={(
-                      <Button
-                        aria-label={translateCopy("versionsubmissionworkspace.deleteWork")}
-                        disabled={pending !== null}
-                        onClick={() => setDeleteDialogOpen(true)}
-                        size="sm"
-                        type="button"
-                        variant="destructive"
-                      >
-                        <Trash2 aria-hidden="true" data-icon="inline-start" />
-                        {translateCopy("versionsubmissionworkspace.deleteWork")}</Button>
-                    )}
-                    description={translateCopy("versionsubmissionworkspace.deletionCannotBeUndone")}
-                    title={translateCopy("versionsubmissionworkspace.deleteWork")}
-                  />
-                </div>
-              </ReleaseCard>
-            ) : null}
-          </div>
-        ) : null}
-
-        <ReleaseCard
-          className="c-release-diff"
-          title={translateCopy("versionsubmissionworkspace.versionDiff")}
-          titleId="release-diff-title"
-        >
-          <div className="c-panel__body c-release-diff__body">
-            <div className="c-release-diff__content">
-              {!projectionSafe ? (
-                <p className="c-workshop-notice">
-                  {translateCopy("versionsubmissionworkspace.saveToViewTheLatestDiff")}</p>
-              ) : diffState.data ? (
-                <ReviewDiffCompact diff={diffState.data.diff} />
-              ) : diffState.isLoading ? (
-                <p className="c-workshop-notice">{translateCopy("versionsubmissionworkspace.generatingVersionDiff")}</p>
-              ) : (
-                <p className="c-workshop-notice" data-tone="warning">
-                  {diffState.error instanceof WorkshopDataError
-                    && (diffState.error.status === 404 || diffState.error.status === 422)
-                    ? translateCopy("versionsubmissionworkspace.theDiffCouldNotBeGeneratedCheckTheDraft")
-                    : presentWorkshopAuthoringFailure(
-                        diffState.error,
-                        translateCopy("versionsubmissionworkspace.theVersionDiffCouldNotBeGenerated"), locale,
-                      )}
-                </p>
-              )}
-            </div>
-          </div>
-        </ReleaseCard>
-      </div>
-
-      <ConfirmDialog
-        busy={pending === 'delete'}
-        confirmLabel={pending === 'delete' ? translateCopy("styleeditor.deleting") : translateCopy("versionsubmissionworkspace.permanentlyDelete")}
-        description={translateCopy("versionsubmissionworkspace.onlyContentThatHasNeverBeenPublishedCanBe")}
-        destructive
-        onConfirm={() => void removePackage()}
-        onOpenChange={setDeleteDialogOpen}
-        open={deleteDialogOpen}
-        title={translateCopy("versionsubmissionworkspace.deleteWork")}
-      />
-    </div>
+        <ConfirmDialog
+          busy={pending === 'delete'}
+          confirmLabel={pending === 'delete' ? translateCopy("styleeditor.deleting") : translateCopy("versionsubmissionworkspace.deleteWork")}
+          description={translateCopy("versionsubmissionworkspace.onlyContentThatHasNeverBeenPublishedCanBe")}
+          destructive
+          onConfirm={() => void removePackage()}
+          onOpenChange={setDeleteDialogOpen}
+          open={deleteDialogOpen}
+          title={translateCopy("versionsubmissionworkspace.deleteThisWork")}
+        />
+      </section>
+    </TooltipProvider>
   );
 }

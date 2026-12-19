@@ -269,7 +269,9 @@ export function decodeWorkshopBoundedJsonText(
     },
   };
 
-  visit(text, visitor, {
+  // The structural scan and JSON.parse must see the same text. The input budget includes the BOM.
+  const json = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
+  visit(json, visitor, {
     allowEmptyContent: false,
     allowTrailingComma: false,
     disallowComments: true,
@@ -280,8 +282,7 @@ export function decodeWorkshopBoundedJsonText(
 
   let value: unknown;
   try {
-    const withoutBom = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
-    value = JSON.parse(withoutBom);
+    value = JSON.parse(json);
   } catch {
     // eslint-disable-next-line daoyuan-errors/caught-error-cause -- JSON.parse's SyntaxError quotes the user's JSON input.
     throw new WorkshopBoundedJsonError('invalid-json', 'JSON input is not strict JSON');

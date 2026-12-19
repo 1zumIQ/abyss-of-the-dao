@@ -1,3 +1,4 @@
+import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 import { strict as assert } from 'node:assert';
 import { PGlite } from '@electric-sql/pglite';
 import { eq, sql } from 'drizzle-orm';
@@ -14,7 +15,6 @@ import {
 import {
   decodeValidationExecutionReport,
   decodeValidationExecutionReportMetadata,
-  sha256CanonicalJson,
   validationExecutionReportMetadataProjection,
 } from '@daoyuan/validation/server/canonical';
 
@@ -54,7 +54,7 @@ const fixtures = scenarios.map((scenario) => {
       summary: { errorCount: findings.length, warningCount: 0, infoCount: 0, gate: 'blocked' },
     },
   });
-  const identity = sha256CanonicalJson(envelope);
+  const identity = canonicalJsonIdentity(envelope);
   const read = () => {
     const result = decodeValidationExecutionReport(envelope, identity.sha256);
     assert.equal(result.reportHash, identity.sha256);

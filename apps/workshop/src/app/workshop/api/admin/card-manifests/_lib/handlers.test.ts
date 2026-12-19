@@ -27,16 +27,19 @@ const summary = {
     aliases: ['道渊'],
     contentHash: hash,
   },
-  componentCount: 0,
+  publishedSchemaVersion: 1 as const,
   entryCount: 0,
+  entryGroupCount: 0,
 };
 const view = {
-  schemaVersion: 1 as const,
+  schemaVersion: 2 as const,
   items: [summary],
   selected: {
     ...summary,
     validation: 'loader-and-codec-valid' as const,
-    components: [],
+    coreId: 'daoyuan.core' as const,
+    entries: [],
+    entryGroups: [],
   },
 };
 
@@ -57,7 +60,7 @@ describe('Card Manifest administration GET', () => {
     expect(response.status).toBe(200);
     expectPrivateNoStore(response);
     await expect(response.json()).resolves.toEqual({
-      schemaVersion: 1,
+      schemaVersion: 2,
       data: view,
     });
     expect(readView).toHaveBeenCalledWith('5.2.0');

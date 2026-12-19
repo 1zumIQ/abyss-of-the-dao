@@ -5,37 +5,23 @@ import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { z } from 'zod';
-import { parseLocale, type Locale } from '@daoyuan/i18n/core';
+import { parseLocale } from '@daoyuan/i18n/core';
+import { parseCanonicalIsoTimestamp } from '@daoyuan/schema/text';
 import { encodeBase64Url } from '@daoyuan/schema/base64';
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
-import { normalizePortraitVariant, type PortraitVariant } from '@daoyuan/content/character/domain';
+import { normalizePortraitVariant } from '@daoyuan/content/character/domain';
 import {
   normalizeShareFragment,
   normalizeShareMessage,
   normalizeShareRev,
-  type ShareRev,
 } from '@daoyuan/sharing/domain';
-import { normalizeVersionKey, type VersionKey } from '@daoyuan/content/versioning';
+import { normalizeVersionKey } from '@daoyuan/content/versioning';
 import type { RedisStringStore } from '@daoyuan/redis/server';
 
 export const SHARE_TTL_SECONDS = 60 * 60 * 24 * 30;
 export const SHARE_SCHEMA_VERSION = 2 as const;
 
-export type SharePayload = {
-  name: string;
-  version?: VersionKey;
-  rev?: ShareRev;
-  portrait?: PortraitVariant;
-  message?: string;
-  fragment?: string;
-  /**
-   * The sharer's interface language, which the share's OG image renders in
-   * when its URL names none. Added within v2: records written before it have
-   * no locale and render in English.
-   */
-  locale?: Locale;
-  createdAt: string;
-};
+export type SharePayload = z.output<typeof shareDataSchema>;
 
 export type ShareStore = {
   create(id: string, payload: SharePayload, ttlSeconds: number): Promise<boolean>;
@@ -53,18 +39,18 @@ const shareDataSchema = z.object({
   portrait: z.unknown().optional(),
   message: z.unknown().optional(),
   fragment: z.unknown().optional(),
+  // Earlier v2 shares omit the preferred OG image locale and default to English.
   locale: z.unknown().optional(),
   createdAt: z.unknown(),
-}).transform((raw, context): SharePayload => {
+}).transform((raw, context) => {
   const name = typeof raw.name === 'string' ? raw.name.trim() : '';
   const createdAt = typeof raw.createdAt === 'string' ? raw.createdAt.trim() : '';
-  const createdAtMs = Date.parse(createdAt);
   const version = normalizeVersionKey(raw.version);
   const rev = normalizeShareRev(raw.rev);
   if (!name) {
     context.addIssue({ code: 'custom', path: ['name'], message: 'Share name is required' });
   }
-  if (!Number.isFinite(createdAtMs) || new Date(createdAtMs).toISOString() !== createdAt) {
+  if (parseCanonicalIsoTimestamp(createdAt) === null) {
     context.addIssue({ code: 'custom', path: ['createdAt'], message: 'Share timestamp must be canonical ISO' });
   }
   if (raw.version !== undefined && !version) {

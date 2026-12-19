@@ -256,6 +256,7 @@ function finalizationFixture(): PublicationFinalizationRead {
     entries: {
       [serviceEntryId]: {
         type: 'regex' as const,
+        operation: 'add' as const,
         content: {
           id: '00000000-0000-4000-8000-000000000001',
           scriptName: 'Service fixture',
@@ -1126,8 +1127,11 @@ describe('Workshop Registry publication orchestration', () => {
       targetPackage: { releases: [{ version: '1.0.0' }, { version: '0.9.0' }] },
       publisherAuthority: { publisher: { publicProjectionRevision: 1 } },
     });
-    // Digest of the canonical request bytes from the original two-pass preparation.
-    expect(frozen.sourceHash).toBe('f2589f6312bf1b27faa068f9838bc3b7268e61b36f01b67089d8a129d09943a9');
+    // V6 only changes the card mutation. The release facts still reproduce
+    // the exact v5 digest from the original two-pass preparation.
+    expect(sha256Canonical({ schemaVersion: 5, data: frozen.source }))
+      .toBe('f2589f6312bf1b27faa068f9838bc3b7268e61b36f01b67089d8a129d09943a9');
+    expect(frozen.sourceHash).toBe(sha256Canonical({ schemaVersion: 6, data: frozen.source }));
     harness.advanceAvatar();
     await expect(harness.service.prepareRegistryPublication({ fence: harness.fence })).resolves.toEqual(prepared);
     expect(harness.getRequest()?.sourceHash).toBe(frozen.sourceHash);

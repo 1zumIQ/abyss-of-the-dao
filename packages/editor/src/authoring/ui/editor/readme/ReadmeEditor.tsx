@@ -5,7 +5,6 @@ import { messages } from './messages';
 
 import { FeedbackHint } from '@daoyuan/ui/feedback';
 
-import { Button } from '@daoyuan/ui/button';
 import dynamic from 'next/dynamic';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
@@ -22,7 +21,6 @@ import {
   getReadmeSection,
   saveReadmeSection,
 } from '../../api/readme';
-import { draftAssetPreviewPath } from '../../api/asset-preview';
 import { presentDraftSaveMessage } from '../../failures';
 import {
   MarkdownCodeEditor,
@@ -35,6 +33,7 @@ import type {
   TextCodeEditorHandle,
 } from '@daoyuan/ui/text-code-editor';
 import * as Effect from 'effect/Effect';
+import { useScopedEffect } from '@daoyuan/effect-kit/react';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { useAutosave, useDraftSection } from '../../state';
@@ -42,6 +41,11 @@ import { useDraftWebMcpSectionPort } from '../../webmcp/DraftWebMcpProvider';
 import { workshopDraftWebMcpValueSchemas } from '../../webmcp/draft-tool-contracts';
 import { useAuthoringFieldIssues } from '../AuthoringIssues';
 import { FieldIssueList } from '../FieldIssueList';
+import { ReadmeAside } from './ReadmeAside';
+import {
+  appendReadmeImage,
+  readmeFacts,
+} from './readme-model';
 
 
 function ReadmePreviewLoading() {
@@ -62,11 +66,9 @@ const AuthoringMarkdownPreview = dynamic(
   },
 );
 
-const README_VIEWS = ['source', 'preview', 'split'] as const;
+const INSERT_NOTICE_DURATION = '2400 millis';
 
-function previewPath(asset: WorkshopAuthoringAssetDescriptorV1): string {
-  return draftAssetPreviewPath(asset.previewTarget);
-}
+const README_VIEWS = ['source', 'split', 'preview'] as const;
 
 export interface ReadmeEditorProps {
   initial: WorkshopAuthoringReadmeReadModelV1;
@@ -99,12 +101,12 @@ export function ReadmeEditor({ assets, editable, initial, textPosition = null }:
     editable,
   });
   const editorRef = useRef<TextCodeEditorHandle>(null);
-  const insertMenuRef = useRef<HTMLDetailsElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
-  const [view, setView] = useState<MarkdownView>('source');
+  const [view, setView] = useState<MarkdownView>('split');
   const [appliedTextPosition, setAppliedTextPosition] = useState<string | null>(null);
   const readme = controller.snapshot.value;
   const bytes = useMemo(() => new TextEncoder().encode(readme).byteLength, [readme]);
+  const facts = useMemo(() => readmeFacts(readme), [readme]);
   const readmeIssues = useAuthoringFieldIssues({ area: 'readme' });
   const readmeIssueDescription = readmeIssues.length > 0 ? 'readme-field-issues' : undefined;
   const textPositionKey = textPosition ? `${textPosition.line}:${textPosition.column}` : null;
@@ -131,22 +133,18 @@ export function ReadmeEditor({ assets, editable, initial, textPosition = null }:
     };
   }, []);
 
+  const [notice, setNotice] = useState<string | null>(null);
+  /** Insertions; each one shows its notice for the full duration. */
+  const [insertions, setInsertions] = useState(0);
+  useScopedEffect(() => notice
+    ? Effect.sleep(INSERT_NOTICE_DURATION).pipe(Effect.andThen(Effect.sync(() => setNotice(null))))
+    : Effect.void, [notice, insertions]);
+
   function insertAsset(asset: WorkshopAuthoringAssetDescriptorV1) {
     if (!editable) return;
-    insertMenuRef.current?.removeAttribute('open');
-    const snippet = `![${asset.label}](${asset.path})`;
-    if (editorRef.current?.replaceSelection(snippet)) return;
-
-    const nextValue = controller.snapshot.value + snippet;
-    controller.update(nextValue);
-    setView('source');
-    requestAnimationFrame(() => {
-      const lines = nextValue.split('\n');
-      editorRef.current?.focusAt({
-        line: lines.length,
-        column: (lines.at(-1)?.length ?? 0) + 1,
-      });
-    });
+    controller.update(appendReadmeImage(controller.snapshot.value, asset));
+    setNotice(translateCopy('readmeeditor.inserted', { name: asset.label }));
+    setInsertions((count) => count + 1);
   }
 
   const sourceEditor = (
@@ -173,6 +171,18 @@ export function ReadmeEditor({ assets, editable, initial, textPosition = null }:
     />
   );
 
+  const formatNumber = (value: number) => value.toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US');
+  const lines = facts.lineCount;
+  const images = facts.imageCount;
+  const stats = [
+    translateCopy('readmeeditor.statsBytes', {
+      bytes: formatNumber(bytes),
+      max: formatNumber(WORKSHOP_EDITOR_README_MAX_BYTES),
+    }),
+    translateCopy(lines === 1 ? 'readmeeditor.statsLine' : 'readmeeditor.statsLines', { count: formatNumber(lines) }),
+    translateCopy(images === 1 ? 'readmeeditor.statsImage' : 'readmeeditor.statsImages', { count: formatNumber(images) }),
+  ].join(' · ');
+
   return (
     <section className="c-ed-section c-readme" aria-labelledby="readme-title">
       <SectionHead
@@ -182,73 +192,53 @@ export function ReadmeEditor({ assets, editable, initial, textPosition = null }:
           <HelpHint label="README">
             {translateCopy("readmeeditor.writeTheWorkIntroductionAndInstructionsHereInMarkdown")}</HelpHint>
         )}
-        actions={<FeedbackHint label={translateCopy("readmeeditor.readmeSave")} message={presentDraftSaveMessage(controller.snapshot.message, locale)} />}
-      />
-      <div className="c-readme__toolbar">
-        <MarkdownViewTabs
-          label={translateCopy("readmeeditor.readmeView")}
-          value={activeView}
-          views={README_VIEWS}
-          onChange={(nextView) => {
-            setView(nextView);
-            const content = contentRef.current;
-            if (!content || nextView === activeView) return;
-            for (const animation of content.getAnimations()) animation.cancel();
-            if (!window.matchMedia('(prefers-reduced-motion: no-preference)').matches) return;
-            // Animate live content so rapid tab clicks keep reaching the toolbar.
-            content.animate({ opacity: [0, 1] }, {
-              duration: 180,
-              easing: getComputedStyle(content).getPropertyValue('--ease-standard').trim(),
-            });
-          }}
-        />
-        {editable && assets.length > 0 ? (
-          <details className="c-menu c-readme__insert" ref={insertMenuRef}>
-            <summary>{translateCopy("readmeeditor.insertImage")}</summary>
-            <div className="c-menu__panel">
-              {assets.map((asset) => (
-                <button
-                  key={asset.assetId}
-                  type="button"
-                  className="c-menu__item c-readme__insert-item"
-                  onClick={() => insertAsset(asset)}
-                >
-                  {/* Authenticated media should bypass Next's server-side image optimizer. */}
-                  <img
-                    className="c-readme__insert-thumb"
-                    src={previewPath(asset)}
-                    alt=""
-                    width={asset.width}
-                    height={asset.height}
-                    loading="lazy"
-                    referrerPolicy="no-referrer"
-                  />
-                  <span className="c-readme__insert-copy">
-                    <span>{asset.label}</span>
-                    <small>{asset.path}</small>
-                  </span>
-                </button>
-              ))}
-            </div>
-          </details>
-        ) : (
-          <Button type="button" size="sm" variant="outline" disabled title={assets.length === 0 ? translateCopy("readmeeditor.uploadAnImageInImagesAndStylesFirst") : undefined}>{translateCopy("readmeeditor.insertImage")}</Button>
+        actions={(
+          <>
+            <span className="c-readme__feedback" role="status" aria-live="polite" title={notice ?? undefined}>{notice}</span>
+            <FeedbackHint label={translateCopy("readmeeditor.readmeSave")} message={presentDraftSaveMessage(controller.snapshot.message, locale)} />
+          </>
         )}
-        <span className="c-readme__spacer" aria-hidden="true" />
-        <span className="c-readme__bytes" data-over={bytes > WORKSHOP_EDITOR_README_MAX_BYTES || undefined}>
-          {bytes.toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US')} / {WORKSHOP_EDITOR_README_MAX_BYTES.toLocaleString(locale === 'zh' ? 'zh-CN' : 'en-US')} {translateCopy("basicinformationform.bytes")}</span>
-      </div>
-      <div className="c-readme__content" ref={contentRef}>
-        {activeView === 'split' ? (
-          <div className="c-readme__split">
-            {sourceEditor}
-            {previewPane}
+      />
+      <div className="c-readme__page">
+        <div className="c-readme__main">
+          <div className="c-readme__panel c-panel">
+            <div className="c-readme__bar">
+              <MarkdownViewTabs
+                label={translateCopy("readmeeditor.readmeView")}
+                value={activeView}
+                views={README_VIEWS}
+                onChange={(nextView) => {
+                  setView(nextView);
+                  const content = contentRef.current;
+                  if (!content || nextView === activeView) return;
+                  for (const animation of content.getAnimations()) animation.cancel();
+                  if (!window.matchMedia('(prefers-reduced-motion: no-preference)').matches) return;
+                  // Animate live content so rapid tab clicks keep reaching the toolbar.
+                  content.animate({ opacity: [0, 1] }, {
+                    duration: 180,
+                    easing: getComputedStyle(content).getPropertyValue('--ease-standard').trim(),
+                  });
+                }}
+              />
+              <span
+                className="c-readme__stats"
+                data-over={bytes > WORKSHOP_EDITOR_README_MAX_BYTES || undefined}
+                title={stats}
+              >
+                {stats}
+              </span>
+            </div>
+            <div className={`c-readme__doc c-readme__doc--${activeView}`} ref={contentRef}>
+              {activeView === 'preview' ? null : <div className="c-readme__pane">{sourceEditor}</div>}
+              {activeView === 'source' ? null : previewPane}
+            </div>
           </div>
-        ) : activeView === 'preview' ? previewPane : sourceEditor}
+          {readmeIssues.length > 0 ? (
+            <FieldIssueList id="readme-field-issues" issues={readmeIssues} />
+          ) : null}
+        </div>
+        <ReadmeAside assets={assets} editable={editable} facts={facts} onInsert={insertAsset} />
       </div>
-      {readmeIssues.length > 0 ? (
-        <FieldIssueList id="readme-field-issues" issues={readmeIssues} />
-      ) : null}
     </section>
   );
 }

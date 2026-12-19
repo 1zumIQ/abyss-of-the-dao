@@ -1,10 +1,10 @@
 'use client';
 import * as Effect from 'effect/Effect';
 import { v7 as uuidV7 } from 'uuid';
-import { z } from 'zod';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { runPromise } from '@daoyuan/effect-kit/run';
+import { workshopDataErrorEnvelopeSchema } from '@daoyuan/workshop-client/data';
 import {
   FAILURE_ID_HEADER,
   LEGACY_WORKSHOP_FAILURE_ID_HEADER,
@@ -37,14 +37,6 @@ import { recordImageUploadFailureStep } from './image-upload-step';
 import { requestWithin } from './request-deadline';
 
 const UPLOAD_CANCELLATION_DEADLINE = '1500 millis';
-
-const imageUploadErrorSchema = z.object({
-  schemaVersion: z.literal(1),
-  data: z.object({
-    code: z.string(),
-    message: z.string().min(1),
-  }),
-});
 
 function cancelImageUploadBestEffort(uploadIntentId: string): Effect.Effect<void, unknown> {
   return requestWithin(UPLOAD_CANCELLATION_DEADLINE, (signal) => requestEnvelope(
@@ -150,7 +142,7 @@ function normalizeImageUpload(
         resolve(parsed.data);
         return;
       }
-      const error = imageUploadErrorSchema.safeParse(request.response);
+      const error = workshopDataErrorEnvelopeSchema.safeParse(request.response);
       const code = error.success ? error.data.data.code : 'SERVICE_UNAVAILABLE';
       const message = error.success
         ? error.data.data.message

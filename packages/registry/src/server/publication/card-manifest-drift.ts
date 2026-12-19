@@ -1,14 +1,15 @@
 import 'server-only';
 
 import {
-  cardManifestCodec,
+  publishedCardEnvelope,
+  type PublishedCardManifest,
   computeCardManifestHash,
+  normalizeCardManifest,
 } from '@daoyuan/domain/card-manifest';
 import semver from 'semver';
 import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 
 import type {
-  RegistryCardManifestV1,
   RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
 import { registryReleaseRuntimeEntryCount } from '@daoyuan/domain/registry/snapshot';
@@ -17,11 +18,12 @@ import {
   type PrePublicationPackageCandidateV1,
 } from '@daoyuan/domain/resolution';
 import {
-  trustedCardManifestSchemaV1,
+  trustedCardManifestOfCore,
   trustedCatalogSnapshotDataSchemaV2,
   type TrustedCardManifestV1,
   type TrustedPackageV2,
 } from '@daoyuan/domain/resolution/contracts';
+import { normalizeReleaseRelations } from '@daoyuan/domain/resolution/historical-relations';
 import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
@@ -57,31 +59,20 @@ type RegistryCardManifestDriftProofV1 = Readonly<{
   releaseCount: number;
 }>;
 
+/**
+ * One exact card as the resolver reads it: the single core that owns every
+ * built-in entry and relates to nothing. The Index keeps the manifest exactly
+ * as published, so its identity stays the hash of that published envelope.
+ */
 const projectTrustedCardManifest = Effect.fn('registry.publication.project-trusted-card-manifest')(function* (
-  manifest: RegistryCardManifestV1,
+  manifest: PublishedCardManifest,
 ): Effect.fn.Return<TrustedCardManifestV1, unknown> {
-  const entries = new Map(manifest.entries.map((entry) => [entry.entryId, entry]));
-  return trustedCardManifestSchemaV1.parse({
-    ...(manifest.contentVersion === undefined ? {} : { contentVersion: manifest.contentVersion }),
-    coreVersion: manifest.coreVersion,
-    cardManifestHash: (yield* awaitPort(computeCardManifestHash(cardManifestCodec.encode(manifest)))),
-    components: manifest.components.map((component) => ({
-      id: component.id,
-      required: component.required,
-      dependencies: component.dependencies,
-      conflicts: component.conflicts,
-      entries: component.memberEntryIds.map((entryId) => {
-        const entry = entries.get(entryId);
-        if (entry === undefined) {
-          throw new TypeError('Registry CardManifest component entry is missing');
-        }
-        return {
-          entryId: entry.entryId,
-          kind: entry.kind,
-          defaultEnabled: entry.defaultEnabled,
-        };
-      }),
-    })),
+  const card = normalizeCardManifest(publishedCardEnvelope(manifest));
+  return trustedCardManifestOfCore({
+    coreVersion: card.coreVersion,
+    cardManifestHash: (yield* awaitPort(computeCardManifestHash(publishedCardEnvelope(manifest)))),
+    ...(card.contentVersion === undefined ? {} : { contentVersion: card.contentVersion }),
+    entries: card.entries.map(({ entryId, kind, defaultEnabled }) => ({ entryId, kind, defaultEnabled })),
   });
 });
 
@@ -132,7 +123,9 @@ function releaseCandidate(
  * with the same deterministic resolver used by the publication acceptance
  * gate. Governance availability is intentionally ignored for this structural
  * proof: yanked or withdrawn history must remain upgradeable and may still be
- * restored later.
+ * restored later. Each card is the single core, and the resolver reads each
+ * release's signed relations as resolution does; `releaseCount` counts the
+ * releases re-proved, which excludes those ineligible on every card.
  *
  * Registry projections do not carry entry bodies or Blob inventories. Those
  * fields do not participate in dependency/core closure, so the recomputation
@@ -140,7 +133,7 @@ function releaseCandidate(
  * artifact identity, dependency, and conflict from the verified Index.
  */
 export const recomputeRegistryCardManifestDriftV1 = Effect.fn('registry.publication.recompute-registry-card-manifest-drift-v1')(function* (
-  targetManifests: readonly RegistryCardManifestV1[],
+  targetManifests: readonly PublishedCardManifest[],
   currentIndex: RegistryIndex,
 ): Effect.fn.Return<RegistryCardManifestDriftProofV1, unknown> {
   const catalog = yield* Effect.forEach(
@@ -163,6 +156,12 @@ export const recomputeRegistryCardManifestDriftV1 = Effect.fn('registry.publicat
   try {
     for (const pkg of catalog.packages) {
       for (const release of pkg.releases) {
+        // A release that conflicts with a card component is ineligible on
+        // every card, whatever the manifest set; no manifest change can make
+        // it installable or break it, so it has nothing to re-prove. Its
+        // signed relations stay in the catalog, where the resolver itself
+        // refuses to select it for any dependent.
+        if (normalizeReleaseRelations(release).ineligibleComponentIds.length > 0) continue;
         releaseCount += 1;
         const result = resolvePrePublicationCandidate(
           releaseCandidate(pkg, release),

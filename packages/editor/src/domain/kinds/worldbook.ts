@@ -65,7 +65,7 @@ const WORLD_EXTENSION_SOURCE_FIELDS: Readonly<Record<string, string>> = {
 export const worldbookEditorKind: EditorEntryKind<'worldbook'> = {
   requiresScriptEditing: false,
   labelMaxLength: IMAGE_NAME_MAX_LENGTH,
-  create: (creation) => ({ type: 'worldbook', content: blankEntity(creation) }),
+  create: (creation) => ({ type: 'worldbook', operation: 'add', content: blankEntity(creation) }),
   importCandidate(candidate, { usedLocalIds }) {
     const localId = usedLocalIds.has(candidate.sourceId)
       ? nextAvailableWorldbookLocalId(usedLocalIds)
@@ -73,6 +73,7 @@ export const worldbookEditorKind: EditorEntryKind<'worldbook'> = {
     usedLocalIds.add(localId);
     return {
       type: 'worldbook',
+      operation: 'add',
       content: {
         displayName: deriveTavernWorldbookImportDisplayName(
           candidate.content.worldbook.comment,
@@ -84,6 +85,7 @@ export const worldbookEditorKind: EditorEntryKind<'worldbook'> = {
   },
   importedEntry: (candidate) => ({
     type: 'worldbook',
+    operation: 'add',
     content: {
       displayName: deriveTavernWorldbookImportDisplayName(
         candidate.content.worldbook.comment,

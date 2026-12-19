@@ -1,20 +1,20 @@
 import 'server-only';
 
+import { parsePublisherListQuery } from '@/app/workshop/_lib/governance-query';
+import { queryLimit, readWorkshopQuery } from '@/app/workshop/_lib/query';
+
 import {
   WORKSHOP_PUBLISHER_ADMIN_SCHEMA_VERSION,
   WorkshopIdentityError,
   grantWorkshopPublisherRoleCommandSchemaV1,
   listWorkshopAdminHistoryQuerySchemaV1,
   listWorkshopPublisherWorksQuerySchemaV1,
-  listWorkshopPublishersQuerySchemaV1,
   revokeWorkshopPublisherRoleCommandSchemaV1,
   setWorkshopPublisherStatusCommandSchemaV1,
-  workshopAdminHistoryCursorSchemaV1,
   workshopPublisherAdminMutationResponseSchemaV1,
   workshopPublisherDetailResponseSchemaV1,
   workshopPublisherListResponseSchemaV1,
   workshopPublisherPunishmentHistoryResponseSchemaV1,
-  workshopPublisherWorksCursorSchemaV1,
   workshopPublisherWorksResponseSchemaV1,
   workshopPublisherRoleHistoryResponseSchemaV1,
   workshopRoleSchema,
@@ -99,75 +99,26 @@ function isWorkshopEnabled(environment: WorkshopEnvironment): boolean {
   return environment.DAOYUAN_WORKSHOP_ZONE_ENABLED === 'true';
 }
 
-function uniqueQueryValues(request: Request): ReadonlyMap<string, string> | null {
-  const values = new Map<string, string>();
-  for (const [key, value] of new URL(request.url).searchParams) {
-    if (values.has(key)) return null;
-    values.set(key, value);
-  }
-  return values;
-}
-
-function parsePositiveInteger(value: string | undefined): number | undefined {
-  if (value === undefined) return undefined;
-  if (!/^[1-9][0-9]*$/u.test(value)) return Number.NaN;
-  return Number(value);
-}
-
-function parsePublisherListQuery(request: Request) {
-  const values = uniqueQueryValues(request);
-  if (!values) return null;
-  const allowed = new Set(['q', 'status', 'role', 'cursor', 'limit']);
-  if ([...values.keys()].some((key) => !allowed.has(key))) return null;
-  const parsed = listWorkshopPublishersQuerySchemaV1.safeParse({
-    ...(values.has('q') ? { search: values.get('q') } : {}),
-    ...(values.has('status') ? { status: values.get('status') } : {}),
-    ...(values.has('role') ? { role: values.get('role') } : {}),
-    ...(values.has('cursor') ? { cursor: values.get('cursor') } : {}),
-    ...(values.has('limit') ? { limit: parsePositiveInteger(values.get('limit')) } : {}),
-  });
-  return parsed.success ? parsed.data : null;
-}
-
 function parseHistoryQuery(request: Request) {
-  const values = uniqueQueryValues(request);
+  const values = readWorkshopQuery(request, ['cursorOccurredAt', 'cursorEventId', 'limit']);
   if (!values) return null;
-  const allowed = new Set(['cursorOccurredAt', 'cursorEventId', 'limit']);
-  if ([...values.keys()].some((key) => !allowed.has(key))) return null;
-  const hasOccurredAt = values.has('cursorOccurredAt');
-  const hasEventId = values.has('cursorEventId');
-  if (hasOccurredAt !== hasEventId) return null;
-  const cursor = hasOccurredAt
-    ? workshopAdminHistoryCursorSchemaV1.safeParse({
-        occurredAt: values.get('cursorOccurredAt'),
-        eventId: values.get('cursorEventId'),
-      })
-    : null;
-  if (cursor && !cursor.success) return null;
+  const occurredAt = values.get('cursorOccurredAt');
+  const eventId = values.get('cursorEventId');
   const parsed = listWorkshopAdminHistoryQuerySchemaV1.safeParse({
-    ...(cursor ? { cursor: cursor.data } : {}),
-    ...(values.has('limit') ? { limit: parsePositiveInteger(values.get('limit')) } : {}),
+    cursor: occurredAt === undefined && eventId === undefined ? null : { occurredAt, eventId },
+    limit: queryLimit(values.get('limit')),
   });
   return parsed.success ? parsed.data : null;
 }
 
 function parseWorksQuery(request: Request) {
-  const values = uniqueQueryValues(request);
+  const values = readWorkshopQuery(request, ['cursorLastPublishedAt', 'cursorPackageId', 'limit']);
   if (!values) return null;
-  const allowed = new Set(['cursorLastPublishedAt', 'cursorPackageId', 'limit']);
-  if ([...values.keys()].some((key) => !allowed.has(key))) return null;
-  const hasLastPublishedAt = values.has('cursorLastPublishedAt');
-  if (hasLastPublishedAt !== values.has('cursorPackageId')) return null;
-  const cursor = hasLastPublishedAt
-    ? workshopPublisherWorksCursorSchemaV1.safeParse({
-        lastPublishedAt: values.get('cursorLastPublishedAt'),
-        packageId: values.get('cursorPackageId'),
-      })
-    : null;
-  if (cursor && !cursor.success) return null;
+  const lastPublishedAt = values.get('cursorLastPublishedAt');
+  const packageId = values.get('cursorPackageId');
   const parsed = listWorkshopPublisherWorksQuerySchemaV1.safeParse({
-    ...(cursor ? { cursor: cursor.data } : {}),
-    ...(values.has('limit') ? { limit: parsePositiveInteger(values.get('limit')) } : {}),
+    cursor: lastPublishedAt === undefined && packageId === undefined ? null : { lastPublishedAt, packageId },
+    limit: queryLimit(values.get('limit')),
   });
   return parsed.success ? parsed.data : null;
 }

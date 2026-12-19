@@ -4,8 +4,13 @@
   "private": true,
   "type": "module",
   "exports": {
+    "./manifest-hashes": "./src/manifests/published-hashes.ts",
     "./manifests": "./src/manifests/index.ts",
     "./character-pools": "./src/manifests/character-pools.ts",
+    "./character-pool-dlc": "./src/character-pool-dlc/index.ts",
+    "./source-originals": "./src/source-originals/index.ts",
+    "./source-originals/files": "./src/source-originals/files.ts",
+    "./card-originals": "./src/card-originals/index.ts",
     "./opening": "./src/opening/index.ts",
     "./opening/build": "./src/opening/build/index.ts",
     "./opening/contracts": "./src/opening/source-contract.ts",
@@ -30,6 +35,7 @@
     "@daoyuan/schema": "workspace:*",
     "effect": "catalog:",
     "semver": "catalog:",
+    "server-only": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {

@@ -1,4 +1,12 @@
 import 'server-only';
+import type { WorkshopEntryContent } from '@daoyuan/domain/entry-content';
+import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
+import type {
+  SubmissionOriginal as ScriptReviewReplacementOriginal,
+  SubmissionOriginalRequest as ScriptReviewReplacementOriginalRequest,
+  SubmissionOriginalReader as ScriptReviewReplacementOriginalReader,
+} from '@daoyuan/domain/submission/content';
+
 
 import type {
   ScriptReviewAttemptReason,
@@ -16,23 +24,29 @@ export type ScriptReviewPersistenceFailureCode =
   | 'not_found'
   | 'snapshot_mismatch'
   | 'state_conflict'
-  | 'data_integrity';
+  | 'data_integrity'
+  /** A script replacement's target original could not be read, so its patched code is unknown. */
+  | 'replacement_original_unavailable'
+  /** A script replacement's patch does not apply to its target original or yields no valid script. */
+  | 'replacement_patch_invalid';
 
 export type ScriptReviewPersistenceResult<Value> =
   | Readonly<{ ok: true; value: Value }>
   | Readonly<{ ok: false; code: ScriptReviewPersistenceFailureCode; cause?: unknown }>;
 
-/** One script entry's authored code, exactly as the frozen submission stores it. */
-export type ScriptReviewScriptSource = Readonly<{ entryId: string; content: string }>;
+/**
+ * One script entry's reviewed code: an added script's authored code exactly as
+ * the frozen submission stores it, or a script replacement's patched target.
+ */
+export type ScriptReviewScriptSource = Pick<ScriptReviewSubjectScript, 'entryId' | 'content'>;
 
-/** A script entry as the Agent reviews it: its code and the authored fields that describe it. */
-export type ScriptReviewSubjectScript = ScriptReviewScriptSource & Readonly<{
-  name: string;
-  enabled: boolean;
-  info: string;
-  buttons: Readonly<{ enabled: boolean; buttons: readonly Readonly<{ name: string; visible: boolean }>[] }>;
-  /** The script's initial `data`, a JSON object. */
-  data: Readonly<Record<string, unknown>>;
+type ScriptBody = WorkshopEntryContent<'script'>;
+
+/** The Agent's claims format names the native button field `buttons`. */
+export type ScriptReviewSubjectScript = Readonly<Pick<ScriptBody, 'name' | 'content' | 'enabled' | 'info'> & {
+  entryId: string;
+  buttons: ReadonlyData<ScriptBody['button']>;
+  data: Readonly<ScriptBody['data']>;
 }>;
 
 /** The frozen review subject: the author's package description and every script entry. */
@@ -41,6 +55,8 @@ export type ScriptReviewSubject = Readonly<{
   readme: string | null;
   scripts: readonly ScriptReviewSubjectScript[];
 }>;
+
+export type { ScriptReviewReplacementOriginal, ScriptReviewReplacementOriginalRequest, ScriptReviewReplacementOriginalReader };
 
 /** Exact private R2 object holding one attempt's formal report body. */
 export type ScriptReviewReportDescriptor = Readonly<{
@@ -126,17 +142,27 @@ export type ScriptReviewAttemptPersistence<Transaction> = Readonly<{
     transaction: Transaction,
     snapshot: Pick<AdmitScriptReviewAttemptRecord, 'submissionId' | 'expectedSnapshotHash'>,
   ) => Promise<ScriptReviewPersistenceResult<readonly string[]>>;
-  /** The display name of each script entry of that verified content, read without its resource. */
+  /**
+   * The display name of each added script entry of that verified content,
+   * read without its resource. A replacement has no name of its own and is
+   * identified by its entry ID.
+   */
   readSubmissionScriptNames: (
     transaction: Transaction,
     snapshot: Pick<AdmitScriptReviewAttemptRecord, 'submissionId' | 'expectedSnapshotHash'>,
   ) => Promise<ScriptReviewPersistenceResult<Readonly<Record<string, string>>>>;
-  /** The authored code of every script entry of that verified content, sorted by entry ID. */
+  /**
+   * The reviewed code of every script entry of that verified content, sorted
+   * by entry ID; a script replacement contributes its patched target.
+   */
   readSubmissionScripts: (
     transaction: Transaction,
     snapshot: Pick<AdmitScriptReviewAttemptRecord, 'submissionId' | 'expectedSnapshotHash'>,
   ) => Promise<ScriptReviewPersistenceResult<ScriptReviewDeferredRead<readonly ScriptReviewScriptSource[]>>>;
-  /** The package summary, README and script entries of that verified content, scripts sorted by entry ID. */
+  /**
+   * The package summary, README and script entries of that verified content,
+   * scripts sorted by entry ID; a script replacement is its patched target.
+   */
   readSubmissionReviewSubject: (
     transaction: Transaction,
     snapshot: Pick<AdmitScriptReviewAttemptRecord, 'submissionId' | 'expectedSnapshotHash'>,

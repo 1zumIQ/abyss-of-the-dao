@@ -1,11 +1,11 @@
 import 'server-only';
 
-import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
 import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
-import { WORKSHOP_WIKI_DOCUMENTED_ENTRY_KINDS, workshopEntryWikiKind } from '@daoyuan/domain/entry-content/facts';
+import { workshopEntryWikiKind } from '@daoyuan/domain/entry-content/facts';
 import {
   wikiEntries,
   wikiEntryRevisions,
@@ -23,6 +23,7 @@ import { wikiEntryRevisionColumns, type WikiEntryRevision } from './entry-revisi
 import {
   highestRelease,
   readWikiYankedAgentSources,
+  wikiDocumentedReleaseEntries,
   wikiEntryContentEquals,
   wikiEntryMember,
   wikiEntryPublic,
@@ -128,7 +129,7 @@ export function readWikiEntryEditorState(
         kind: workshopPackageReleaseEntries.kind,
       })
       .from(workshopPackageReleaseEntries)
-      .where(eq(workshopPackageReleaseEntries.entryId, entryId))))
+      .where(and(eq(workshopPackageReleaseEntries.entryId, entryId), wikiDocumentedReleaseEntries()))))
       .map(({ releaseId, kind }) => [releaseId, workshopEntryWikiKind(kind)]));
     const [head] = yield* portStep(() => transaction
       .select({ ...wikiEntryRevisionColumns, document: wikiEntryRevisions.document })
@@ -281,7 +282,7 @@ export function readWikiPackageEntries(
       .leftJoin(wikiEntryRevisions, eq(wikiEntryRevisions.revisionId, wikiEntries.headRevisionId))
       .where(and(
         eq(workshopPackageReleaseEntries.releaseId, release.releaseId),
-        inArray(workshopPackageReleaseEntries.kind, WORKSHOP_WIKI_DOCUMENTED_ENTRY_KINDS),
+        wikiDocumentedReleaseEntries(),
       ))
       .orderBy(asc(workshopPackageReleaseEntries.ordinal)));
     return {

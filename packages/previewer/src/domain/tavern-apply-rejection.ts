@@ -54,6 +54,8 @@ export const workshopTavernApplyPlanFailureReasonsV1 = [
   'unrecorded-regex-not-signed',
   'target-scripts-unsupported',
   'target-scripts-unreadable',
+  // An in-place replacement cannot be merged, restored or verified.
+  'replacement-plan-invalid',
 ] as const;
 
 export type WorkshopTavernApplyPlanFailureReasonV1 =

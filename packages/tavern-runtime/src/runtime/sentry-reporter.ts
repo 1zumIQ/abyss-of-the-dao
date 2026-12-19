@@ -3,10 +3,8 @@ import { REPORTED_FAILURE_LIMITS } from '@daoyuan/monitoring/failure-limits';
 import { daoyuanFailureTags } from '@daoyuan/monitoring/failure-reference';
 import { parseSentryDsn, readBrowserDiagnosticContext, redactSentryEventUrlQueries } from '@daoyuan/monitoring/sentry';
 import { ERROR_ONLY_SENTRY_OPTIONS } from '@daoyuan/monitoring/sentry-collection';
-import {
-  WORKSHOP_TAVERN_PROTOCOL_LIMITS,
-  type WorkshopTavernFailureDiagnostic,
-} from '@daoyuan/domain/tavern';
+import { WORKSHOP_TAVERN_PROTOCOL_LIMITS } from '@daoyuan/domain/tavern/host-primitives';
+import type { WorkshopTavernFailureDiagnostic } from '@daoyuan/domain/tavern';
 import { readEmbedCapabilities } from '@daoyuan/embed/host/capabilities';
 import type * as SentryBrowser from '@sentry/browser';
 

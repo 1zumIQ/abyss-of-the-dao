@@ -2,7 +2,6 @@ import 'server-only';
 
 import { type JsonWebKey, type KeyObject } from 'node:crypto';
 
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 
 import {
   decodeRegistrySnapshotDescriptorCanonicalBytesV1,
@@ -44,10 +43,6 @@ export type CurrentPointerObservation = Readonly<{
   canonicalJson: string;
   etag: string;
 }>;
-
-export function exactCanonical(left: unknown, right: unknown): boolean {
-  return requireCanonicalJson(left) === requireCanonicalJson(right);
-}
 
 function rawEd25519PublicKey(publicKey: KeyObject): Uint8Array {
   const jwk = publicKey.export({ format: 'jwk' }) as JsonWebKey;

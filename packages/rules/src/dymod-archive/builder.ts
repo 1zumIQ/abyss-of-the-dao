@@ -14,16 +14,13 @@ import {
   dymodManifestPayloadSchemaV1,
   dymodManifestPayloadSchemaV2,
   dymodManifestPayloadSchemaV3,
-  dymodManifestPayloadSchemaV4,
   dymodManifestPayloadSourceSchemaV1,
   dymodManifestPayloadSourceSchemaV2,
   dymodManifestPayloadSourceSchemaV3,
-  dymodManifestPayloadSourceSchemaV4,
   type DymodManifestWire,
   type DymodManifestPayloadSourceV1,
   type DymodManifestPayloadSourceV2,
   type DymodManifestPayloadSourceV3,
-  type DymodManifestPayloadSourceV4,
 } from '@daoyuan/domain/dymod/manifest-wire';
 import { dymodKeyIdSchema, type DymodManifestV4 } from '@daoyuan/domain/mod-content/manifest';
 import {
@@ -57,16 +54,17 @@ const utf8Encoder = new TextEncoder();
 
 export type BuildDymodArchiveInput = Readonly<{
   // Manifest v4 keeps the v3 payload shape.
-  manifestVersion?: 1 | 2 | 3 | 4;
+  manifestVersion?: DymodManifestWire['schemaVersion'];
   manifestPayloadSource: DymodManifestPayloadSourceV1 | DymodManifestPayloadSourceV2 | DymodManifestPayloadSourceV3;
   files: readonly DymodArchiveContentFile[];
 }>;
 
+const taggedPayload = { source: dymodManifestPayloadSourceSchemaV3, payload: dymodManifestPayloadSchemaV3 };
 const manifestPayloadSchemas = Object.freeze({
   1: { source: dymodManifestPayloadSourceSchemaV1, payload: dymodManifestPayloadSchemaV1 },
   2: { source: dymodManifestPayloadSourceSchemaV2, payload: dymodManifestPayloadSchemaV2 },
-  3: { source: dymodManifestPayloadSourceSchemaV3, payload: dymodManifestPayloadSchemaV3 },
-  4: { source: dymodManifestPayloadSourceSchemaV4, payload: dymodManifestPayloadSchemaV4 },
+  3: taggedPayload,
+  4: taggedPayload,
 });
 
 export type BuildDymodArchiveOptions = Readonly<{
@@ -191,7 +189,7 @@ const assembleSignedDymodArchive = Effect.fn('rules.assemble-signed-dymod-archiv
  * assembly, signing order, or readback verification to Workflow callers.
  */
 export function buildDymodArchive(
-  input: Readonly<{ manifestVersion?: 4; manifestPayloadSource: DymodManifestPayloadSourceV4; files: readonly DymodArchiveContentFile[] }>,
+  input: Readonly<{ manifestVersion?: 4; manifestPayloadSource: DymodManifestPayloadSourceV3; files: readonly DymodArchiveContentFile[] }>,
   options: BuildDymodArchiveOptions,
 ): Promise<Omit<BuiltDymodArchive, 'manifest'> & Readonly<{ manifest: DymodManifestV4 }>>;
 export function buildDymodArchive(input: BuildDymodArchiveInput, options: BuildDymodArchiveOptions): Promise<BuiltDymodArchive>;

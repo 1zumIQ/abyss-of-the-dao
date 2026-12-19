@@ -5,7 +5,14 @@ import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import { createHash } from 'node:crypto';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { inspectDymodRawZipProfile } from '@daoyuan/domain/dymod/archive-profile';
-import { dymodEntryDocumentSchema } from '@daoyuan/domain/dymod/manifest-wire';
+import { workshopReleaseDocumentEntrySchemaAt } from '@daoyuan/domain/dymod/contracts';
+import {
+  dymodEntriesByPath,
+  dymodManifestContentVersion,
+  withDymodCryptographicJsonPrecondition,
+} from '@daoyuan/domain/dymod/manifest-wire';
+import { workshopReplacementDocument } from '@daoyuan/domain/entry-patch';
+import { isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
 import type { DymodManifestVerifier } from '@daoyuan/domain/dymod/signing';
 import { normalizedTextSchema } from '@daoyuan/schema/text';
 import type { CompiledDymodContent } from '@daoyuan/domain/dymod/compiler';
@@ -49,9 +56,10 @@ export function readVerifiedPublicationArtifact(
       || raw.entries.length !== manifest.payload.files.length + 1) {
       throw new PublicationArtifactInputError();
     }
-    const entryByPath = new Map(Object.entries(manifest.payload.entries).map(
-      ([entryId, entry]) => [entry.path, { entryId, entry }],
-    ));
+    const entryByPath = dymodEntriesByPath(manifest.payload);
+    const releaseEntry = withDymodCryptographicJsonPrecondition(
+      workshopReleaseDocumentEntrySchemaAt(dymodManifestContentVersion(manifest.payload)),
+    );
     const entries: Record<string, PublicationArtifactContent['entries'][string]> = {};
     const styles: Record<string, string> = {};
     let readme: string | null = null;
@@ -66,13 +74,23 @@ export function readVerifiedPublicationArtifact(
       const text = decode(file);
       const indexed = entryByPath.get(file.path);
       if (indexed !== undefined) {
-        const content = dymodEntryDocumentSchema(indexed.entry.type, 'contentVersion' in manifest.payload ? manifest.payload.contentVersion : 1).parse(JSON.parse(text));
-        if (requireCanonicalJson(content) !== text) throw new PublicationArtifactInputError();
-        entries[indexed.entryId] = {
-          type: indexed.entry.type,
-          defaultEnabled: indexed.entry.defaultEnabled,
-          content,
-        };
+        const { path: _path, ...declaration } = indexed.entry;
+        const body: unknown = JSON.parse(text);
+        if (isWorkshopReplacementEntry(declaration)) {
+          if (typeof body !== 'object') throw new PublicationArtifactInputError();
+          const replacement = releaseEntry.parse({ ...body, ...declaration });
+          if (!isWorkshopReplacementEntry(replacement) || requireCanonicalJson(workshopReplacementDocument(replacement)) !== text) {
+            throw new PublicationArtifactInputError();
+          }
+          entries[indexed.entryId] = replacement;
+          continue;
+        }
+        // Check the body with its signed kind and default before adding a historical operation.
+        const addition = releaseEntry.parse({ ...declaration, content: body });
+        if (isWorkshopReplacementEntry(addition) || requireCanonicalJson(addition.content) !== text) {
+          throw new PublicationArtifactInputError();
+        }
+        entries[indexed.entryId] = { ...addition, operation: 'add' };
       } else if (file.path === 'README.md') {
         readme = normalizedTextSchema.parse(text);
       } else {

@@ -2,7 +2,7 @@
 
 import { WorkshopPreviewContext, WorkshopPreviewClientContext, WorkshopPreviewPackageStoreContext, WorkshopPreviewMigrationContext,
   type WorkshopPreviewMigration, type WorkshopPreviewMigrationOutcome,
-  type WorkshopPreviewRepairOutcome, type WorkshopPreviewPackageIntent, type WorkshopPreviewPackageIntentCommandState, type WorkshopPreviewDirectSwitchAction, type WorkshopPreviewSelectComponent, type WorkshopPreviewPackageContentAction, type WorkshopPreviewActions, type WorkshopPreviewTavernState, type WorkshopLocalPreviewDetailsClient, type WorkshopPreviewContextValue, type WorkshopPreviewRegistryAvailability, type WorkshopPreviewClient, type WorkshopPreviewPackageStoreSnapshot
+  type WorkshopPreviewRepairOutcome, type WorkshopPreviewPackageIntent, type WorkshopPreviewPackageIntentCommandState, type WorkshopPreviewActions, type WorkshopPreviewTavernState, type WorkshopLocalPreviewDetailsClient, type WorkshopPreviewContextValue, type WorkshopPreviewRegistryAvailability, type WorkshopPreviewClient, type WorkshopPreviewPackageStoreSnapshot
 } from './WorkshopPreviewContexts';
 export type { WorkshopPreviewRepairOutcome, WorkshopPreviewPackageIntent, WorkshopPreviewActions, WorkshopPreviewContextValue, WorkshopPreviewClient, WorkshopPreviewMigration, WorkshopPreviewMigrationOutcome } from './WorkshopPreviewContexts';
 
@@ -16,7 +16,6 @@ import {
   type ReactNode,
 } from 'react';
 
-import type { WorkshopTavernCapturedSnapshotV1 } from '@daoyuan/previewer/workshop/client/tavern-bridge';
 import { useEffectRunner } from '@daoyuan/effect-kit/react';
 import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 import { fork, runPromise, type EffectRunner } from '@daoyuan/effect-kit/run';
@@ -24,10 +23,9 @@ import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Fiber from 'effect/Fiber';
 import * as Result from 'effect/Result';
+import { samePackageIntent, type PackageIntentCommand } from '@daoyuan/previewer/domain/package-intent';
 import type { WorkshopMigrationHandoff } from '@daoyuan/previewer/workshop/client/migration-handoff';
 import type {
-  WorkshopPreviewCardFile,
-  WorkshopPreviewRegistrySnapshotSourceV1,
   WorkshopPreviewSession,
 } from '@daoyuan/previewer/workshop/client/session';
 import {
@@ -42,7 +40,7 @@ import type {
   WorkshopPreviewWorkerViewState,
 } from '@daoyuan/previewer/worker/protocol';
 import {
-  createEmptyLocalPreviewProjectionV1,
+  emptyPreviewState,
 } from '@daoyuan/previewer/view-model/empty-projection';
 import {
   reportWorkshopClientFailure,
@@ -73,50 +71,13 @@ export type { WorkshopPreviewArtifactAuthorizationPort };
 export type { WorkshopPreviewPackageSelection };
 
 
-type WorkshopPreviewSessionPort = Readonly<{
-  getSnapshot(): WorkshopPreviewWorkerViewState;
-  getRevision(): number;
-  getRegistrySnapshotSource(): WorkshopPreviewRegistrySnapshotSourceV1 | null;
-  subscribe(listener: () => void): () => void;
-  connect(): () => void;
-  dispose(): void;
-  start(): Promise<WorkshopPreviewWorkerViewState>;
-  importCardFile(
-    file: WorkshopPreviewCardFile,
-  ): Promise<WorkshopPreviewWorkerViewState>;
-  importCardBytes(
-    bytes: Uint8Array,
-  ): Promise<WorkshopPreviewWorkerViewState>;
-  importTavernSnapshot(
-    snapshot: WorkshopTavernCapturedSnapshotV1,
-    onImported?: () => void,
-  ): Promise<WorkshopPreviewWorkerViewState>;
-  setPackageIntent(
-    packageId: string,
-    intent: WorkshopPreviewPackageIntent,
-  ): Promise<WorkshopPreviewWorkerViewState>;
-  setPackageIntents(
-    intents: readonly PackageIntentCommand[],
-  ): Promise<WorkshopPreviewWorkerViewState>;
-  selectComponent(
-    componentId: WorkshopPreviewSelectComponent,
-  ): Promise<WorkshopPreviewWorkerViewState>;
-  repair(): Promise<WorkshopPreviewWorkerViewState>;
-  undo(): Promise<WorkshopPreviewWorkerViewState>;
-  resetChanges(): Promise<WorkshopPreviewWorkerViewState>;
-  applyDirectSwitch(
-    action: WorkshopPreviewDirectSwitchAction,
-  ): Promise<WorkshopPreviewWorkerViewState>;
-  applyPackageContent(
-    packageId: string,
-    version: string,
-    operation: WorkshopPreviewPackageContentAction,
-  ): Promise<WorkshopPreviewWorkerViewState>;
-  createTavernApplyPlan: WorkshopPreviewSession['createTavernApplyPlan'];
-  loadLocalPreviewNodeDetail: WorkshopLocalPreviewDetailsClient['loadNode'];
-  loadLocalPreviewEntryContentDetail:
-    WorkshopLocalPreviewDetailsClient['loadEntryContent'];
-}>;
+type WorkshopPreviewSessionPort = Pick<WorkshopPreviewSession,
+  | 'getSnapshot' | 'getRevision' | 'getRegistrySnapshotSource' | 'subscribe' | 'connect' | 'dispose' | 'start'
+  | 'importCardFile' | 'importCardBytes' | 'importTavernSnapshot'
+  | 'setPackageIntent' | 'setPackageIntents' | 'repair' | 'undo' | 'resetChanges'
+  | 'applyDirectSwitch' | 'applyPackageContent' | 'restoreReplacementTargets'
+  | 'createTavernApplyPlan' | 'loadLocalPreviewNodeDetail' | 'loadLocalPreviewEntryContentDetail'
+>;
 
 export type WorkshopPreviewSessionFactory =
   () => WorkshopPreviewSessionPort | Promise<WorkshopPreviewSessionPort>;
@@ -133,22 +94,7 @@ type WorkshopPreviewPageLifecycleTarget = Readonly<{
   ): void;
 }>;
 
-const INITIAL_PREVIEW_STATE: WorkshopPreviewWorkerViewState = {
-  analysis: {
-    status: 'no-verdict',
-    verdict: null,
-    reason: 'initializing',
-  },
-  readOnly: false,
-  card: null,
-  baseline: 0,
-  undoDepth: 0,
-  packageIntentDirection: null,
-  projection: createEmptyLocalPreviewProjectionV1(),
-};
-Object.freeze(INITIAL_PREVIEW_STATE.analysis);
-Object.freeze(INITIAL_PREVIEW_STATE.projection);
-Object.freeze(INITIAL_PREVIEW_STATE);
+const INITIAL_PREVIEW_STATE = emptyPreviewState('initializing');
 
 type WorkshopPreviewReactSnapshot = Readonly<{
   state: WorkshopPreviewWorkerViewState;
@@ -161,21 +107,6 @@ type WorkshopPreviewReactSnapshot = Readonly<{
 type ActivePackageIntentCommand = Readonly<{
   packageIds: readonly string[];
 }>;
-
-type PackageIntentCommand = Readonly<{
-  packageId: string;
-  intent: WorkshopPreviewPackageIntent;
-}>;
-
-/** Whether a package's projected selection shows the intent it was given. */
-function selectionShowsIntent(
-  selection: WorkshopPreviewPackageSelection,
-  intent: WorkshopPreviewPackageIntent,
-): boolean {
-  if (intent.operation === 'clear') return selection.intent === null;
-  if (selection.intent?.operation !== intent.operation) return false;
-  return intent.operation !== 'pin' || selection.intent.version === intent.version;
-}
 
 /**
  * A command that failed against a card the Worker has since replaced: the
@@ -300,10 +231,6 @@ class WorkshopPreviewReactStore {
         'set_package_intent',
         (session) => session.setPackageIntent(packageId, intent),
       ),
-      selectComponent: (componentId) => this.#runAction(
-        'select_component',
-        (session) => session.selectComponent(componentId),
-      ),
       repair: () => this.#runRepairAction(),
       undo: () => this.#runAction('undo', (session) => session.undo()),
       resetChanges: () => this.#runAction(
@@ -321,6 +248,10 @@ class WorkshopPreviewReactStore {
           version,
           operation,
         ),
+      ),
+      restoreReplacementTargets: (targets) => this.#runAction(
+        'restore_replacement_targets',
+        (session) => session.restoreReplacementTargets(targets),
       ),
       prepareTavernApply: () => this.#tavern.prepare(),
       applyTavernPrepared: (previewId) => this.#tavern.apply(previewId),
@@ -944,7 +875,7 @@ class WorkshopPreviewReactStore {
     return commands.map(({ packageId, intent }) => {
       const applied = succeeded && (
         !checkSelections
-        || selectionShowsIntent(this.#getPackageSelection(packageId), intent)
+        || samePackageIntent(this.#getPackageSelection(packageId).intent, intent)
       );
       const latest = this.#getPackageCommandState(packageId);
       // A Tavern read can replace the card while the command is in flight.

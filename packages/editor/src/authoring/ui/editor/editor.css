@@ -40,12 +40,8 @@
 .c-ed-content .c-panel__body {
   padding: var(--ed-panel-padding);
 }
-
-/* The current item in any editor list reads like the current section in the sidebar. */
 .c-ed-nav__link[aria-current="page"],
-.c-entries-list li.is-selected,
-.c-assets-style-list li.is-selected,
-.c-opening-list__item:has([aria-pressed="true"]) {
+.c-assets-style-list li.is-selected {
   color: var(--gold-bright);
   background: var(--gold-soft);
 }
@@ -701,4 +697,219 @@
 
 .c-ed-loading__panel {
   min-block-size: var(--ed-viewport-content-block-size);
+}
+
+/* Editor shell ------------------------------------------------------------------------------------------------- */
+
+/* Sidebar footer: the save state sits in a fixed slot above the issues button, so a longer state never
+   moves the button. */
+.c-ed-save-slot {
+  display: flex;
+  width: 9.5rem;
+  height: 2rem;
+  align-items: center;
+}
+
+/* Sidebar issues button: the outline trigger with the issue icon; the icon turns red when the latest check
+   has findings, and the button is disabled when there are none. */
+.c-ed-issues-trigger {
+  justify-content: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.c-ed-issues-trigger .c-ed-topbar__issues-icon {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.c-ed-issues-trigger[data-has-issues="true"] .c-ed-topbar__issues-icon {
+  color: var(--error);
+}
+
+.c-ed-issues-trigger__text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Issues drawer: the check status and severity counts in the header; each finding is one meta row (severity,
+   where, Go to) above its message. */
+.c-ed-issues__counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding-top: var(--space-1);
+}
+
+.c-ed-issues__group-label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+}
+
+.c-ed-issues__group-label > span {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.c-ed-issues .c-ed-issues__meta {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+.c-ed-issues .c-ed-issues__meta [data-slot="badge"] {
+  flex: none;
+}
+
+.c-ed-issues__where {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  outline: none;
+}
+
+.c-ed-issues__where:focus-visible {
+  border-radius: var(--radius-sm);
+  box-shadow: 0 0 0 0.125rem var(--ring);
+}
+
+.c-ed-issues .c-ed-issues__meta > .c-ed-issues__link {
+  flex: none;
+  gap: var(--space-1);
+  min-height: 0;
+  margin-inline-start: auto;
+  font-size: var(--text-xs);
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.c-ed-issues .c-ed-issues__link:hover {
+  text-decoration: underline;
+}
+
+.c-ed-issues .c-ed-issues__link svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+/* Section feedback: one line in the title row; the full text is its title. */
+.c-feedback {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Desktop: the section title row sticks under the header. It also masks the band above it, under the floating
+   top bar, so content that scrolls up past the title is hidden instead of showing through. Lists and asides
+   below it stick at --ed-section-head-block-size + --ed-section-head-gap. */
+@media (min-width: 64rem) {
+  .c-ed-content {
+    --ed-section-head-block-size: 2.5rem;
+    --ed-section-head-gap: var(--space-4);
+  }
+
+  .c-ed-content .c-ed-section > .c-section-head {
+    position: sticky;
+    top: var(--workshop-header-block-size);
+    z-index: 3;
+    height: var(--ed-section-head-block-size);
+    align-items: center;
+    margin-block-end: calc(var(--ed-section-head-gap) * -1);
+    padding-block-end: var(--ed-section-head-gap);
+    box-sizing: content-box;
+    background: var(--bg);
+  }
+
+  .c-ed-content .c-ed-section > .c-section-head::before {
+    position: absolute;
+    bottom: 100%;
+    inset-inline: 0;
+    height: var(--workshop-header-block-size);
+    background: var(--bg);
+    content: "";
+    pointer-events: none;
+  }
+}
+
+@media (max-width: 40rem) {
+  /* Package heading: badges, ID and copy on one line instead of three short rows. */
+  .c-ed-heading {
+    display: flex;
+    min-width: 0;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .c-ed-heading__line {
+    flex: none;
+  }
+
+  .c-ed-heading__id {
+    display: flex;
+    min-width: 0;
+    height: 2rem;
+    align-items: center;
+    gap: var(--space-1);
+    margin: 0;
+  }
+
+  .c-ed-heading__id code,
+  .c-ed-heading__id > code.c-truncate {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Section titles: one line; actions take their own full row. */
+  .c-ed-content .c-section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--space-3);
+    row-gap: var(--space-2);
+  }
+
+  .c-ed-content .c-section-head__title {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .c-ed-content .c-section-head__heading {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .c-ed-content .c-section-head h2 {
+    font-size: var(--text-xl);
+    white-space: nowrap;
+  }
+
+  .c-ed-content .c-section-head__actions:has(.c-segmented) {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+  .c-ed-content .c-section-head__actions:has(.c-segmented) > .c-segmented {
+    width: 100%;
+  }
+
+  .c-ed-content .c-section-head__actions .c-segmented__item {
+    flex: 1 1 0;
+  }
+
+  .c-section-head__actions .c-feedback {
+    display: none;
+  }
 }

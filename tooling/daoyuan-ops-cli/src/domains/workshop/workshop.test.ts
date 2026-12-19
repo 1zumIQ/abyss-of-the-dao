@@ -15,6 +15,7 @@ const draft = '01890d57-02d8-7cc1-98a1-000000000001';
 const submission = '01890d57-02d8-7cc1-98a1-000000000002';
 const upload = '01890d57-02d8-7cc1-98a1-000000000003';
 const entryId = 'entry_01890d57-02d8-7cc1-98a1-000000000004';
+const replacementId = 'entry_01890d57-02d8-7cc1-98a1-000000000005';
 const environment = { DAOYUAN_WORKSHOP_OPERATOR_TOKEN: 'test-operator-token-0123456789abcdef', HOME: '/nonexistent' };
 const content = 'console.log("native");';
 const editor = (revision = 0) => ({
@@ -32,7 +33,7 @@ const provision: WorkshopAuthoringProvision = { prepareImport: () => preview, pr
 
 function server() {
   const calls: { method: string; path: string; body: Record<string, unknown> | null }[] = [];
-  const state = { revision: 0, refuseImport: false };
+  const state = { revision: 0, refuseImport: false, replacement: false };
   vi.stubGlobal('fetch', vi.fn(async (raw: string, init?: RequestInit) => {
     const path = new URL(raw).pathname;
     const method = init?.method ?? 'GET';
@@ -42,13 +43,17 @@ function server() {
     if (path.endsWith('/editor')) return answer(editor(state.revision));
     if (path.endsWith('/relations')) return answer({
       draftId: draft, revision: state.revision,
-      dependencies: { 'daoyuan.regex.workshop_character_injection': '*', 'mod:test.required': '^1.0.0' },
+      dependencies: { 'dlc:daoyuan.workshop_character_pool': '^5.5.0', 'mod:test.required': '^1.0.0' },
       conflicts: { 'mod:test.conflict': '*' },
     });
     if (path.endsWith('/source')) return answer({
       draftId: draft, revision: state.revision, entryId, contentVersion: 3,
       entry: { type: 'script', content: { content: 'fetch("https://example.com/?text=native");', enabled: false } },
     });
+    if (path.endsWith('/entries') && state.replacement) return answer({ draftId: draft, revision: state.revision, contentVersion: 4, entries: [
+      { ...summary, operation: 'add', order: 0 },
+      { entryId: replacementId, type: 'regex', operation: 'replace', target: { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.slot' } },
+    ] }, 200, 3);
     if (path.endsWith('/entries')) return answer({ draftId: draft, revision: state.revision, entries: state.revision > 0 ? [summary] : [] }, 200, 2);
     if (path.endsWith('/authoring/mods')) return answer({ packageRecordId: draft, packageId: 'mod:test.native', draftId: draft, revision: 0 }, 201);
     if (path.endsWith('/entry-content/upload-intents')) return answer({ uploadIntentId: upload, status: 'reserved', uploadDeadlineAt: '2026-11-04T22:00:00Z', maximumSizeInBytes: 1_000_000, mediaType: 'application/json' }, 201);
@@ -107,6 +112,17 @@ describe('Workshop CLI operations', () => {
     expect(remote.mutations()).toEqual(writesBeforeRetry);
   });
 
+  it('checks imported local IDs only against additions when the draft also replaces entries', async () => {
+    const remote = server();
+    remote.state.replacement = true;
+    const prepareImport = vi.fn(() => preview);
+    const { context } = await createTestCapabilityContext({ provision: { ...provision, prepareImport } }, { environment });
+    await writeFile(join(context.repositoryRoot, 'native.json'), JSON.stringify({ type: 'script', content }));
+    await runPromise(entryImport.run({ target: 'preview', draft, expectedRevision: '0', file: 'native.json', apply: false }, context));
+    expect(prepareImport).toHaveBeenCalledWith(expect.objectContaining({ existingEntries: [expect.objectContaining(summary)] }));
+    expect(remote.mutations()).toEqual([]);
+  });
+
   it('cancels prepared resources when the atomic draft import fails', async () => {
     const remote = server();
     remote.state.refuseImport = true;
@@ -132,7 +148,7 @@ describe('Workshop CLI operations', () => {
     const result = await runPromise(draftGet.run({ target: 'preview', draft, section: 'relations', scriptReview: false, diff: false, validationFindings: false }, context));
     const value = JSON.parse(await readFile(join(context.repositoryRoot, result.artifactPath!), 'utf8'));
     expect(value).toEqual({
-      dependencies: { 'daoyuan.regex.workshop_character_injection': '*', 'mod:test.required': '^1.0.0' },
+      dependencies: { 'dlc:daoyuan.workshop_character_pool': '^5.5.0', 'mod:test.required': '^1.0.0' },
       conflicts: { 'mod:test.conflict': '*' },
     });
     expect(result.data).toMatchObject({ section: { draftId: draft, revision: 0 } });

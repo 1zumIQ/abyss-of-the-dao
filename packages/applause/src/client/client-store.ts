@@ -1,4 +1,5 @@
 'use client';
+import { parseCanonicalIsoTimestamp } from '@daoyuan/schema/text';
 import * as Clock from 'effect/Clock';
 import * as Data from 'effect/Data';
 import * as Effect from 'effect/Effect';
@@ -18,11 +19,10 @@ import {
   APPLAUSE_FULL_CHAIN_FRESH_MS,
   APPLAUSE_MAX_WRITE_RETRY_AFTER_SECONDS,
   APPLAUSE_ORIGIN_AGE_HEADER,
-  encodeApplausePostRequest,
+  applausePostRequestCodec,
   parseApplausePostResponse,
   parseApplauseRankingResponse,
   parseApplauseWeeklyResponse,
-  parseCanonicalIsoTimestamp,
 } from '@daoyuan/applause/protocol';
 import {
   APPLAUSE_CHARACTER_DAILY_QUOTA_THRESHOLD,
@@ -46,14 +46,12 @@ import {
 import {
   APPLAUSE_QUOTA_CHANNEL_NAME,
   APPLAUSE_QUOTA_STORAGE_KEY,
-  characterQuotaAuthorityToValue,
-  encodeApplauseQuotaBroadcastMessage,
-  encodeApplauseQuotaSessionRecord,
+  quotaBroadcastCodec,
+  quotaSessionCodec,
   getClientBeijingDayWindow,
   parseApplauseQuotaBroadcastMessage,
   parseApplauseQuotaAuthorities,
   parseApplauseQuotaSessionRecord,
-  quotaAuthorityToValue,
   type ApplauseCharacterQuotaAuthority,
   type ApplauseQuotaAuthority,
   type ApplauseQuotaAuthorities,
@@ -573,7 +571,7 @@ export class ApplauseStore implements ApplauseStorePort {
     const localSnapshot = this.localQuota
       && this.hasReceivedLocalQuota
       && this.localQuotaFresh
-      ? quotaAuthorityToValue(this.localQuota)
+      ? this.localQuota
       : undefined;
     const record: ApplauseQuotaSessionRecord = {
       sessionKey: this.authorizationId,
@@ -586,7 +584,7 @@ export class ApplauseStore implements ApplauseStorePort {
         const authority = this.localCharacterQuotas.get(characterId);
         const localCharacterSnapshot = authority
           && this.freshCharacterQuotaIds.has(characterId)
-          ? characterQuotaAuthorityToValue(authority)
+          ? authority
           : undefined;
         return {
           characterId,
@@ -602,7 +600,7 @@ export class ApplauseStore implements ApplauseStorePort {
     try {
       this.quotaStorage?.setItem(
         APPLAUSE_QUOTA_STORAGE_KEY,
-        encodeApplauseQuotaSessionRecord(record),
+        quotaSessionCodec.encodeJson(record),
       );
     // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- Two expected failures keep the last stored record: Session Storage refused (private mode, partitioned frames, quota), and a record the codec rejects while a new day's account window lands before the character windows follow; the in-memory marker still dedupes this page's requests and the next write stores the settled record.
     } catch {
@@ -1457,9 +1455,7 @@ export class ApplauseStore implements ApplauseStorePort {
 
   private broadcastLocalQuota(): void {
     if (!this.localQuota || this.authorizationPersistence !== 'session') return;
-    const message = encodeApplauseQuotaBroadcastMessage(
-      quotaAuthorityToValue(this.localQuota),
-    );
+    const message = quotaBroadcastCodec.encode(this.localQuota);
     try {
       this.quotaChannel?.postMessage(message);
     // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- postMessage throws on a channel already closed by dispose; cross-tab quota hints are optional and never affect write authority.
@@ -1472,9 +1468,7 @@ export class ApplauseStore implements ApplauseStorePort {
     if (this.authorizationPersistence !== 'session') return;
     const authority = this.localCharacterQuotas.get(characterId);
     if (!authority) return;
-    const message = encodeApplauseQuotaBroadcastMessage(
-      characterQuotaAuthorityToValue(authority),
-    );
+    const message = quotaBroadcastCodec.encode(authority);
     try {
       this.quotaChannel?.postMessage(message);
     // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- postMessage throws on a channel already closed by dispose; cross-tab quota hints are optional and never affect write authority.
@@ -2824,7 +2818,7 @@ export class ApplauseStore implements ApplauseStorePort {
       const init: RequestInit = {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(encodeApplausePostRequest({ increments: batch.increments })),
+        body: applausePostRequestCodec.encodeJson({ increments: batch.increments }),
         ...(keepalive ? { keepalive: true } : {}),
       };
       const response = keepalive

@@ -1,3 +1,5 @@
+import { z } from 'zod';
+
 // Shared by the operator CLI and the scheduled Response Store Workflow.
 export const CACHE_ROOT = 'runtime-cache/';
 // Upstream retains abandoned write reservations for one hour before its alarm
@@ -11,16 +13,23 @@ export function isVersionId(value: string): boolean {
   return versionIdPattern.test(value);
 }
 
+export function cacheVersionPrefix(id: string): string {
+  return `${CACHE_ROOT}${id}/`;
+}
+
+export const workerVersionIdSchema = z.string().refine(isVersionId, 'Expected a Worker version ID');
+
 export type Deployment = Readonly<{ createdOn: string; versionIds: readonly string[] }>;
 export type WorkerVersion = Readonly<{ id: string; createdOn: string }>;
 
-export type RetentionPolicy = Readonly<{
+export const retentionPolicySchema = z.strictObject({
   /** Previous deployments whose versions remain rollback targets. */
-  rollbackDepth: number;
+  rollbackDepth: z.number().int().nonnegative(),
   /** Additional versions the operator keeps as rollback targets. */
-  retain: readonly string[];
-  settleMs: number;
-}>;
+  retain: z.array(workerVersionIdSchema).readonly(),
+  settleMs: z.number().int().nonnegative(),
+});
+export type RetentionPolicy = Readonly<z.output<typeof retentionPolicySchema>>;
 
 type PrefixClass = 'active' | 'rollback-protected' | 'retired' | 'unknown';
 
@@ -76,8 +85,8 @@ export function classifyPrefixes({
     return Math.max(Date.parse(version.createdOn), oldestAt);
   }
 
-  function classify(id: string): Omit<PrefixClassification, 'prefix' | 'versionId'> {
-    if (!isVersionId(id)) return { class: 'unknown', reason: 'not a Worker version ID' };
+  function classify(id: string | null): Omit<PrefixClassification, 'prefix' | 'versionId'> {
+    if (id === null) return { class: 'unknown', reason: 'not a Worker version ID' };
     if (active.has(id)) return { class: 'active', reason: 'in the current deployment' };
     if (retained.has(id)) return { class: 'rollback-protected', reason: 'explicitly retained' };
     if (rollback.has(id)) {
@@ -99,6 +108,7 @@ export function classifyPrefixes({
 
   return prefixes.map((prefix) => {
     const id = prefix.slice(CACHE_ROOT.length, -1);
-    return { prefix, versionId: isVersionId(id) ? id : null, ...classify(id) };
+    const versionId = isVersionId(id) && prefix === cacheVersionPrefix(id) ? id : null;
+    return { prefix, versionId, ...classify(versionId) };
   });
 }

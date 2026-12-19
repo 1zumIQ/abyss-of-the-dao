@@ -178,7 +178,10 @@ const WORKSHOP_PREVIEW_WORKER_ASSET_PATTERN =
 const DIRECT_WORKER_CONSTRUCTOR_URL_PATTERN =
   /new\s+Worker\s*\(\s*(["'`])([^"'`]+)\1/gu;
 const BASED_WORKER_CONSTRUCTOR_URL_PATTERN =
-  /new\s+Worker\s*\(\s*new\s+URL\s*\(\s*(["'`])([^"'`]+)\1\s*,\s*(["'`])([^"'`]+)\3\s*\)/gu;
+  /new\s+Worker\s*\(\s*new\s+URL\s*\(\s*(["'`])([^"'`]+)\1\s*,\s*([^)]+)\)/gu;
+// Vite can stringify import.meta.url with an empty string before resolving the hashed path.
+// A literal origin or file URL would instead bind the Worker to the build machine or another site.
+const MODULE_URL_BASE_PATTERN = /^(?:(["'`])\1\s*\+\s*)?import\.meta\.url$/u;
 
 type CloudflareBrowserBuildConfiguration = Readonly<{
   buildConfigurationSha256: string;
@@ -461,49 +464,30 @@ async function assertCloudflarePreviewWorkerArtifact(
     'Cloudflare Workshop Preview Worker artifact is invalid',
     'Cloudflare Workshop Preview Worker artifact is unavailable',
   );
+  const site = 'https://workshop-artifact.invalid';
   const workerUrls = closure.chunks.flatMap((chunk) => [
     ...[...chunk.matchAll(DIRECT_WORKER_CONSTRUCTOR_URL_PATTERN)].map(
       (match) => ({ base: null, url: match[2]! }),
     ),
     ...[...chunk.matchAll(BASED_WORKER_CONSTRUCTOR_URL_PATTERN)].map(
-      (match) => ({ base: match[4]!, url: match[2]! }),
+      (match) => ({ base: match[3]!.trim(), url: match[2]! }),
     ),
-  ]).filter(({ url }) => URL.canParse(
-    url,
-    'https://workshop-artifact.invalid/',
-  ) && WORKSHOP_PREVIEW_WORKER_ASSET_PATTERN.test(new URL(
-    url,
-    'https://workshop-artifact.invalid/',
-  ).pathname));
-  if (workerUrls.length !== 1 || workerUrls[0]!.base !== null) {
-    throw new Error('Cloudflare Workshop Preview Worker artifact is invalid');
-  }
-
-  const workerUrl = workerUrls[0]!.url;
-  if (!workerUrl.startsWith('/') || workerUrl.startsWith('//')) {
-    throw new Error('Cloudflare Workshop Preview Worker artifact is invalid');
-  }
-  let resolvedWorkerUrl: URL;
-  try {
-    resolvedWorkerUrl = new URL(
-      workerUrl,
-      'https://workshop-artifact.invalid/workshop/configurations',
-    );
-  } catch (error) {
-    throw new Error(
-      'Cloudflare Workshop Preview Worker artifact is invalid',
-      { cause: error },
-    );
-  }
+  ]).flatMap(({ base, url }) => {
+    const resolved = URL.parse(url, site);
+    return resolved && WORKSHOP_PREVIEW_WORKER_ASSET_PATTERN.test(resolved.pathname)
+      ? [{ base, url, resolved }]
+      : [];
+  });
+  const worker = workerUrls[0];
   if (
-    !['http:', 'https:'].includes(resolvedWorkerUrl.protocol)
-    || resolvedWorkerUrl.origin !== 'https://workshop-artifact.invalid'
-    || resolvedWorkerUrl.search !== ''
-    || resolvedWorkerUrl.hash !== ''
-    || !WORKSHOP_PREVIEW_WORKER_ASSET_PATTERN.test(resolvedWorkerUrl.pathname)
+    !worker || workerUrls.length !== 1
+    || (worker.base !== null && !MODULE_URL_BASE_PATTERN.test(worker.base))
+    || worker.resolved.origin !== site
+    || worker.resolved.pathname !== worker.url
   ) {
     throw new Error('Cloudflare Workshop Preview Worker artifact is invalid');
   }
+  const resolvedWorkerUrl = worker.resolved;
   const workerAsset = resolvedWorkerUrl.pathname.slice(1);
   const declaredWorkerAssets = [...new Set(closure.entries.flatMap(
     (entry) => (entry.assets ?? []).filter(

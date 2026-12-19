@@ -2,9 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   TERM_INDEX_SCHEMA_VERSION,
   buildTermIndex,
-  decodeTermIndex,
-  decodeTermIndexJson,
-  encodeTermIndex,
+  termIndexCodec,
   type TermIndex,
   type TermRecord,
 } from '@daoyuan/content/terms/index';
@@ -56,7 +54,7 @@ describe('buildTermIndex', () => {
       loreEntries: [],
     });
 
-    expect(encodeTermIndex(index).schemaVersion).toBe(TERM_INDEX_SCHEMA_VERSION);
+    expect(termIndexCodec.encode(index).schemaVersion).toBe(TERM_INDEX_SCHEMA_VERSION);
     expect(index.sourceVersion).toBe('v52');
     expect(index.assetOrigin).toBe('https://cdn.daoyuan.mayuworld.com');
     expect(index.appOrigin).toBe('https://preview.daoyuan.example.com');
@@ -108,7 +106,7 @@ describe('term index codec', () => {
   };
 
   it('migrates v1 by deriving asset and app origins from canonicalOrigin', () => {
-    const decoded = decodeTermIndex({
+    const decoded = termIndexCodec.decode({
       schemaVersion: 1,
       sourceVersion: 'v52',
       generatedAt: '2026-07-06T00:00:00Z',
@@ -127,7 +125,7 @@ describe('term index codec', () => {
   });
 
   it('migrates v2 and normalizes timestamps, origins, terms, and additive fields', () => {
-    const decoded = decodeTermIndex({
+    const decoded = termIndexCodec.decode({
       schemaVersion: 2,
       ...currentIndex,
       generatedAt: '2026-07-06T08:00:00+08:00',
@@ -160,14 +158,14 @@ describe('term index codec', () => {
   });
 
   it('round-trips only the current v3 envelope through the encoder', () => {
-    const encoded = encodeTermIndex(currentIndex);
+    const encoded = termIndexCodec.encode(currentIndex);
 
     expect(encoded).toEqual({
       schemaVersion: TERM_INDEX_SCHEMA_VERSION,
       data: currentIndex,
     });
-    expect(decodeTermIndexJson(JSON.stringify(encoded))).toEqual(encoded);
-    expect(decodeTermIndex({
+    expect(termIndexCodec.decodeJson(JSON.stringify(encoded))).toEqual(encoded);
+    expect(termIndexCodec.decode({
       ...encoded,
       futureEnvelopeField: true,
       data: { ...encoded.data, futureDataField: true },
@@ -175,16 +173,16 @@ describe('term index codec', () => {
   });
 
   it('rejects malformed and unknown future schema versions', () => {
-    expect(() => decodeTermIndex({ schemaVersion: 4, data: currentIndex })).toThrow();
-    expect(() => decodeTermIndex({
+    expect(() => termIndexCodec.decode({ schemaVersion: 4, data: currentIndex })).toThrow();
+    expect(() => termIndexCodec.decode({
       schemaVersion: 2,
       ...currentIndex,
       sourceVersion: 'v999',
     })).toThrow();
-    expect(() => decodeTermIndex({
+    expect(() => termIndexCodec.decode({
       schemaVersion: TERM_INDEX_SCHEMA_VERSION,
       data: { ...currentIndex, generatedAt: 'not-a-date' },
     })).toThrow();
-    expect(() => decodeTermIndexJson('{')).toThrow();
+    expect(() => termIndexCodec.decodeJson('{')).toThrow();
   });
 });

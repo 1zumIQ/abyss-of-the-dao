@@ -13,7 +13,6 @@ import {
   type CancelledImageUploadV1,
 } from '@daoyuan/domain/assets';
 import { assetIdSchema, type AssetId } from '@daoyuan/domain/mod-content/primitives';
-import type { WorkshopRequestIdentity } from '@daoyuan/workshop-governance/identity/server/request-actor';
 import { v7 as uuidV7 } from 'uuid';
 
 import { promiseFunction } from '@daoyuan/effect-kit/ports';
@@ -22,8 +21,7 @@ import {
   deferCommittedCleanupOutbox,
   imagePersistenceStep,
   runCommittedImageMutation,
-  type WorkshopCleanupOutboxDeferrer,
-  type WorkshopImageClock,
+  type AssetRequestOptions,
   type WorkshopImageIdGenerator,
 } from './operation-primitives';
 import type { WorkshopImageAttachmentPersistence } from './persistence';
@@ -41,13 +39,9 @@ export type WorkshopImageAttachmentOperations = Readonly<{
   ) => Promise<AttachedNormalizedImageV1>;
 }>;
 
-type CreateWorkshopImageAttachmentOperationsOptions<Transaction> = Readonly<{
+type CreateWorkshopImageAttachmentOperationsOptions<Transaction> = AssetRequestOptions<Transaction> & Readonly<{
   persistence: WorkshopImageAttachmentPersistence<Transaction>;
-  requestIdentity: WorkshopRequestIdentity<Transaction>;
   environment: 'preview' | 'production';
-  deferCleanupOutbox?: WorkshopCleanupOutboxDeferrer;
-  generateId?: WorkshopImageIdGenerator;
-  now?: WorkshopImageClock;
 }>;
 
 function asAssetId(generateId: WorkshopImageIdGenerator): AssetId {

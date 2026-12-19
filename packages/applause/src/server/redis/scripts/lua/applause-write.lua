@@ -22,35 +22,7 @@ local MAX_MINUTE_DELTA = 100000
 local MINUTE_MS = 60000
 local COUNT_DIMENSIONS = { "day", "week", "month", "year", "total" }
 
--- The scripts' one integer validator: a JSON number, or the canonical
--- decimal text Redis replies carry, that is an integer in [minimum, maximum].
-local function integer_in_range(value, minimum, maximum)
-  if type(value) == "string" then
-    if value ~= "0" and string.match(value, "^[1-9][0-9]*$") == nil then
-      return nil
-    end
-    value = tonumber(value)
-  end
-  if type(value) ~= "number" or value < minimum or value > maximum or value % 1 ~= 0 then
-    return nil
-  end
-  return value
-end
-
 -- @include account-day-state
-
-local function redis_time_ms()
-  local time = redis.call("TIME")
-  if type(time) ~= "table" or #time ~= 2 then
-    return nil
-  end
-  local seconds = integer_in_range(time[1], 1, math.floor(MAX_SAFE / 1000))
-  local microseconds = integer_in_range(time[2], 0, 999999)
-  if seconds == nil or microseconds == nil then
-    return nil
-  end
-  return seconds * 1000 + math.floor(microseconds / 1000)
-end
 
 local function retry_after_ms(reset_at, now)
   return math.max(1, reset_at - now)

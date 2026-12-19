@@ -2166,7 +2166,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.25rem 0.625rem;
-  margin-block-start: 0.125rem;
+  margin-block-start: 0.25rem;
 }
 
 .ent__acts button {
@@ -2188,6 +2188,106 @@
 .ent__diff {
   grid-column: 1 / -1;
   min-width: 0;
+}
+
+/* A patched entry: its state badge, the packages that change it, and in a line what that means. */
+.ent__status {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.375rem;
+  margin-block-start: 0.25rem;
+}
+
+.state {
+  display: inline-flex;
+  align-items: center;
+  block-size: 1.25rem;
+  padding: 0 0.5rem;
+  border-radius: var(--radius-full);
+  font-size: 0.6875rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+
+.state[data-tone="ok"] {
+  color: var(--success);
+  background: var(--success-soft);
+}
+
+.state[data-tone="danger"] {
+  color: var(--error);
+  background: var(--error-soft);
+}
+
+.state[data-tone="warn"] {
+  color: var(--warning);
+  background: var(--warning-soft);
+}
+
+.ent__by {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  block-size: 1.25rem;
+  padding: 0 0.4375rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  font-size: 0.6875rem;
+  white-space: nowrap;
+}
+
+.ent__by code {
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: 0.625rem;
+}
+
+.ent__note {
+  display: block;
+  margin-block-start: 0.25rem;
+  color: var(--text-faint);
+  font-size: 0.6875rem;
+  line-height: 1.4;
+}
+
+/* A merged entry's changes: the combined body against the published original. */
+.combined {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.5rem;
+  min-width: 0;
+  padding: 0.625rem 0 0.25rem;
+  border-top: 0.0625rem solid var(--line);
+}
+
+.combined__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.combined__head h4 {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 0.78125rem;
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.combined__note {
+  margin: 0;
+  color: var(--text-faint);
+  font-size: 0.6875rem;
+  line-height: 1.45;
+}
+
+.combined :global(.c-line-diff) {
+  font-size: 0.78125rem;
 }
 
 .miniSwitch {
@@ -3511,6 +3611,8 @@
   grid-template-areas:
     "kind name switch"
     "sub sub switch"
+    "status status status"
+    "note note note"
     "acts acts acts"
     "diff diff diff";
   gap: 0;
@@ -3547,6 +3649,14 @@
 
 .section[data-variant="sheet"] .ent__diff {
   grid-area: diff;
+}
+
+.section[data-variant="sheet"] .ent__status {
+  grid-area: status;
+}
+
+.section[data-variant="sheet"] .ent__note {
+  grid-area: note;
 }
 
 .section[data-variant="sheet"] .ent__sub {
@@ -3729,6 +3839,12 @@
 
 .inspector [data-slot="button"][data-variant="ghost"] {
   border-color: transparent;
+}
+
+/* The changes panel's close control keeps the design's 24px icon button. */
+.inspector .combined__head [data-slot="button"][data-size="icon-xs"] {
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
 }
 
 .inspector [data-slot="button"][data-variant="destructive"] {

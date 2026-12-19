@@ -14,6 +14,7 @@ export default {
   allowedEdges: {
     'ops-cli.domains': [
       'app-manifest.provisions',
+      'card-data.character-pool-dlc',
       'ops-cli.kernel',
       'cli.command',
       'cli.credentials',
@@ -40,6 +41,7 @@ export default {
       'rules.transport',
       'rules.findings',
       'schema.canonical-json',
+      'schema.versioned-envelope',
       'workers-builds.artifact',
     ],
     'ops-cli.kernel': [

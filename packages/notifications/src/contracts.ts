@@ -214,11 +214,14 @@ const sendRecipientsSchema = z.array(discordIdSchema).min(1).max(NOTIFICATION_SE
  * or everyone holding a role, which Workshop resolves when it sends. The form keeps one batch ID
  * per send intent, so a retry returns the first result.
  */
+const globalAudience = z.object({ type: z.literal('global') });
+const peopleAudience = z.object({ type: z.literal('people'), recipientDiscordIds: sendRecipientsSchema });
+
 export const sendNotificationCommandSchema = notificationContentSchema.safeExtend({
   batchId: notificationIdSchema,
   audience: z.discriminatedUnion('type', [
-    z.object({ type: z.literal('global') }),
-    z.object({ type: z.literal('people'), recipientDiscordIds: sendRecipientsSchema }),
+    globalAudience,
+    peopleAudience,
     z.object({ type: z.literal('role'), role: notificationRecipientRoleSchema }),
   ]),
 });
@@ -230,22 +233,18 @@ export const sendNotificationCommandSchema = notificationContentSchema.safeExten
 export const notificationSendRequestSchema = notificationContentSchema.safeExtend({
   batchId: notificationIdSchema,
   sender: notificationSenderSchema,
-  audience: z.discriminatedUnion('type', [
-    z.object({ type: z.literal('global') }),
-    z.object({
-      type: z.literal('people'),
-      recipientDiscordIds: sendRecipientsSchema,
-    }),
-  ]),
+  audience: z.discriminatedUnion('type', [globalAudience, peopleAudience]),
+});
+/** A recipient as administration shows them: the profile behind the Discord account. */
+const adminNotificationPersonSchema = z.object({
+  publisherId: z.string().min(1).max(100),
+  displayName: z.string().min(1).max(100),
+  username: z.string().min(1).max(80),
 });
 /** People the form can address, found by name or @username, with each role's size and the sender. */
 export const notificationRecipientDirectorySchema = z.object({
-  people: z.array(z.object({
-    discordId: discordIdSchema,
-    publisherId: z.string().min(1).max(100),
-    displayName: z.string().min(1).max(100),
-    username: z.string().min(1).max(80),
-  })).max(NOTIFICATION_ADMIN_RECIPIENT_SEARCH_LIMIT),
+  people: z.array(z.object({ discordId: discordIdSchema, ...adminNotificationPersonSchema.shape }))
+    .max(NOTIFICATION_ADMIN_RECIPIENT_SEARCH_LIMIT),
   roles: z.object({ moderator: countSchema, admin: countSchema }),
   /** Who a send from this form is from. */
   sender: notificationSenderSchema,
@@ -323,7 +322,7 @@ const adminMessageSchema = z.object({
   batchId: notificationIdSchema.nullable(),
   read: adminMessageReadStateSchema.nullable(),
 });
-const ADMIN_SENDER_LIMIT = 100;
+export const ADMIN_SENDER_LIMIT = 100;
 export const adminMessagePageSchema = z.object({
   items: z.array(adminMessageSchema).max(NOTIFICATION_ADMIN_PAGE_SIZE),
   total: countSchema,
@@ -334,12 +333,6 @@ export const adminMessagePageSchema = z.object({
   senders: z.array(notificationSenderSchema).max(ADMIN_SENDER_LIMIT),
 });
 
-/** A recipient as administration shows them: the profile behind the Discord account. */
-const adminNotificationPersonSchema = z.object({
-  publisherId: z.string().min(1).max(100),
-  displayName: z.string().min(1).max(100),
-  username: z.string().min(1).max(80),
-});
 /** The Workshop's personal list response: the Worker's page with each recipient's profile where one is known. */
 export const adminMessageListSchema = adminMessagePageSchema.safeExtend({
   items: z.array(adminMessageSchema.safeExtend({ recipient: adminNotificationPersonSchema.nullable() })).max(NOTIFICATION_ADMIN_PAGE_SIZE),
@@ -456,6 +449,7 @@ export type NotificationSender = z.infer<typeof notificationSenderSchema>;
 export type NotificationRecipientRole = z.infer<typeof notificationRecipientRoleSchema>;
 export type NotificationRecipientDirectory = z.infer<typeof notificationRecipientDirectorySchema>;
 export type SendNotificationCommand = z.infer<typeof sendNotificationCommandSchema>;
+export type PauseSenderCommand = z.output<typeof pauseSenderCommandSchema>;
 export type AdminSenderList = z.infer<typeof adminSenderListSchema>;
 export type RetractNotificationsCommand = z.infer<typeof retractNotificationsCommandSchema>;
 export type RetractNotificationsRequest = z.infer<typeof retractNotificationsRequestSchema>;

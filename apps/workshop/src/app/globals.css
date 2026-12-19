@@ -28,6 +28,7 @@
 @import "@daoyuan/ui/mobile-shell.css";
 @import "@daoyuan/workshop-client/workshop-overlay.css";
 @import "@daoyuan/ui/notice.css";
+@import "@daoyuan/ui/line-diff.css";
 @import "@daoyuan/ui/section-head.css";
 @import "@daoyuan/workshop-client/primitives.css";
 @import "@daoyuan/workshop-client/shell.css";

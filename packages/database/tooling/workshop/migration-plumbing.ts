@@ -22,7 +22,7 @@ const databaseIdentifierSchema = z.string()
   .min(1)
   .max(63)
   .refine((value) => !value.includes('\0'));
-const decimalSchema = z.string().regex(/^(0|[1-9][0-9]*)$/u);
+export const postgresDecimalSchema = z.string().regex(/^(0|[1-9][0-9]*)$/u);
 
 export const workshopTargetIdentitySql = `
 SELECT
@@ -71,8 +71,8 @@ export const workshopTargetIdentitySchema = z.object({
   hasPublicCreate: z.boolean(),
   hasDatabaseCreate: z.boolean(),
   currentRoleOwnsDatabase: z.boolean(),
-  publicAclEntryCount: decimalSchema,
-  defaultAclEntryCount: decimalSchema,
+  publicAclEntryCount: postgresDecimalSchema,
+  defaultAclEntryCount: postgresDecimalSchema,
 }).strict();
 
 /**

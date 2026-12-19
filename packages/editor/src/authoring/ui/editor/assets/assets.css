@@ -1,512 +1,1041 @@
-/* Draft images and styles: upload target, asset gallery, CSS list, and editor. BEM uses c-assets; breakpoints are 40rem and 64rem, with rem units. */
+@import "./image-picker.css";
 
-/* Panel title with its help hint. */
-.c-assets__title-row {
-  display: flex;
+/* Images and styles: the image library (folder rail, toolbar, folder groups, inspector), the CSS files pane,
+   and the image picker dialog that shares the library's folder groups. `c-assets-*` names are this
+   workspace's own glue. Breakpoints are 40rem and 64rem. */
+
+/* Section head: the Images / CSS styles switch with counts. ---------------------------------------------- */
+.c-assets .c-seg-count {
+  margin-inline-start: 0.375rem;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.c-feedback {
   min-width: 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-assets-upload-status {
+  display: inline-flex;
   align-items: center;
   gap: var(--space-2);
 }
 
-.c-assets-hint {
-  margin: 0;
-  color: var(--text-faint);
-  font-size: var(--text-xs);
-  line-height: 1.7;
-}
-
-.c-assets > .c-panel {
-  /* Each panel's head and body run to the panel's edges, so it leaves out the panel's inset. */
-  padding: 0;
-}
-
-.c-assets > .c-panel .c-empty {
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-4);
-}
-
-/* Upload. */
-.c-assets-upload {
-  display: grid;
-  gap: var(--space-2);
-}
-
-.c-assets-upload__row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: var(--space-2);
-}
-
-.c-assets-upload__field {
-  display: grid;
-  flex: 1 1 12rem;
-  gap: var(--space-1);
-}
-
-.c-assets-upload__field--narrow {
-  flex: 0 1 14rem;
-}
-
-.c-assets-upload__label {
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-}
-
-.c-assets-upload__field-error {
-  margin: 0;
-  color: var(--error);
-  font-size: var(--text-xs);
-  line-height: 1.6;
-}
-
-.c-assets-drop {
-  display: grid;
-  justify-items: center;
-  gap: var(--space-1);
-  padding: var(--space-3) var(--space-4);
-  text-align: center;
-}
-
-.c-assets-drop__input {
+/* Hidden file choosers behind the Upload, Replace file and drop-zone buttons. */
+.c-assets-file-input {
   display: none;
 }
 
-.c-assets-drop__hint {
+.c-hint {
+  min-height: 1.125rem;
   margin: 0;
-  font-size: var(--text-sm);
-  line-height: 1.7;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  line-height: 1.5;
 }
 
-.c-assets-drop__file {
-  margin: 0;
-  color: var(--text);
-  font-size: var(--text-sm);
-  overflow-wrap: anywhere;
+.c-ed-danger {
+  color: var(--error);
 }
 
-.c-assets-upload__submit {
-  align-self: flex-start;
-  justify-self: start;
-}
-
-/* Asset masonry; JavaScript reads column sizing from the following custom properties. */
-.c-assets-gallery {
-  --assets-card-min: 13;
-
-  min-width: 0;
-  column-gap: var(--space-3);
-}
-
-.c-assets-gallery__canvas {
-  position: relative;
-  width: 100%;
-}
-
-.c-assets-gallery__item {
-  position: absolute;
-  inset: 0 auto auto 0;
-  width: var(--masonry-item-width);
-  transform: translate(var(--masonry-item-x), var(--masonry-item-y));
-  transform-origin: top left;
-}
-
-/* Initial static grid uses the same column algorithm as virtualization. */
-.c-assets-gallery__static {
+.c-list-empty {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(var(--assets-card-min) * 1rem)), 1fr));
-  align-items: start;
+  justify-items: start;
   gap: var(--space-3);
+  margin: 0;
+  padding: var(--space-5) var(--space-4);
+  color: var(--text-muted);
+  font-size: var(--text-sm);
 }
 
-.c-assets-gallery__static-item {
+/* Toolbar and search. ------------------------------------------------------------------------------------ */
+.c-ed-toolbar {
+  display: flex;
   min-width: 0;
+  height: 3.5rem;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
+  border-bottom: 0.0625rem solid var(--line);
 }
 
-.c-assets-card {
-  position: relative;
-  overflow: hidden;
+.c-ed-toolbar__end {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin-inline-start: auto;
+}
+
+.c-search {
+  display: flex;
   min-width: 0;
+  height: 2rem;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-2) 0 var(--space-3);
+  border: 0.0625rem solid var(--line-strong);
+  border-radius: var(--radius-full);
+  color: var(--text-faint);
+  font-size: var(--text-sm);
+}
+
+.c-search:focus-within {
+  border-color: var(--ring);
+}
+
+.c-search input {
+  min-width: 0;
+  flex: 1;
+  border: 0;
+  outline: 0;
+  color: var(--text);
+  background: transparent;
+  font: inherit;
+}
+
+.c-search svg {
+  width: 1rem;
+  height: 1rem;
+  flex: none;
+}
+
+.c-kbd {
+  padding: 0 0.3125rem;
   border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--panel-soft);
-  transition: var(--content-card-transition);
+  border-radius: var(--radius-sm);
+  color: var(--text-faint);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  line-height: 1.125rem;
 }
 
-@media (width > 40rem) {
-  .c-assets-card {
-    border-color: var(--border-content-card);
-    box-shadow: var(--shadow-surface);
-  }
+.c-sel-count {
+  min-width: 7rem;
+  font-size: var(--text-sm);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .c-assets-card:is(:hover, :has(:focus-visible)) {
-    border-color: var(--border-content-card-hover);
-    background-color: var(--content-card-hover-bg);
-    transform: var(--content-card-hover-transform);
-  }
+/* Search with its filter inside. The filter is a round ghost button at the field's end, so the toolbar is one row
+   at every width: search, Sort, Select, then Upload. A badge counts the filter groups that are on. */
+.c-lib .c-search {
+  padding-inline-end: 0.1875rem;
 }
 
-@media (width > 40rem) and (hover: hover) and (pointer: fine) {
-  .c-assets-card:is(:hover, :has(:focus-visible)) {
-    box-shadow: var(--shadow-surface-hover);
-  }
+.c-search__end {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.125rem;
 }
 
-.c-assets-card.is-selected,
-.c-assets-card:focus-visible {
+.c-filter-btn {
+  position: relative;
+}
+
+.c-search .c-search__filter {
+  width: 1.625rem;
+  height: 1.625rem;
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+}
+
+.c-search__filter:has(.c-icon-btn__badge) {
+  color: var(--gold-bright);
+}
+
+.c-search__filter svg {
+  width: 0.9375rem;
+  height: 0.9375rem;
+}
+
+.c-icon-btn__badge {
+  position: absolute;
+  top: -0.25rem;
+  right: -0.25rem;
+  display: grid;
+  min-width: 1rem;
+  height: 1rem;
+  padding: 0 0.25rem;
+  place-items: center;
+  border-radius: var(--radius-full);
+  color: var(--bg);
+  background: var(--gold);
+  font-size: 0.625rem;
+  font-weight: 700;
+}
+
+.c-search__filter .c-icon-btn__badge {
+  top: -0.3125rem;
+  right: -0.3125rem;
+}
+
+.c-ed-toolbar > .c-search {
+  flex: 1 1 auto;
+}
+
+/* Sort keeps its label from 40rem up; on a phone it is the sort icon. */
+.c-sort {
+  flex: none;
+  gap: 0.375rem;
+}
+
+.c-sort svg:first-child {
+  display: none;
+}
+
+.c-upload {
+  flex: none;
+}
+
+.c-lib .c-ed-toolbar > [data-slot="checkbox"] {
+  flex: none;
+}
+
+[data-slot="dropdown-menu-content"].c-ed-menu {
+  min-width: 12rem;
+  max-width: 22rem;
+}
+
+.c-ed-menu .c-ed-menu__label {
+  margin: 0;
+  padding: 0.375rem 0.5rem 0.25rem;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+/* Filter popover: Format and Theme are chips with live counts, Shape a segmented control; Show N closes. */
+[data-slot="popover-content"].c-filter-pop {
+  display: grid;
+  width: 20rem;
+  gap: var(--space-4);
+  padding: var(--space-4);
+}
+
+.c-filter-pop__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.c-filter-pop__head h3 {
+  margin: 0;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.c-filter-pop .c-field {
+  display: grid;
+  min-width: 0;
+  align-content: start;
+  gap: var(--space-2);
+}
+
+.c-filter-pop .c-label {
+  display: flex;
+  height: 1.5rem;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.c-filter-pop .c-label__aside {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.c-filter-pop .c-segmented {
+  display: flex;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.c-filter-pop .c-segmented__item {
+  min-width: 0;
+  min-height: 1.5rem;
+  flex: 1 1 0;
+}
+
+.c-filter-pop__foot {
+  display: grid;
+}
+
+.c-chip-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+
+.c-filter-pop .c-chip-toggle {
+  display: inline-flex;
+  height: 1.75rem;
+  max-width: 100%;
+  min-width: 0;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0 0.625rem;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-full);
+  color: var(--text-muted);
+  background: transparent;
+  font: inherit;
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.c-filter-pop .c-chip-toggle:hover {
+  border-color: var(--line-strong);
+  color: var(--text);
+}
+
+.c-filter-pop .c-chip-toggle[aria-pressed="true"] {
   border-color: var(--line-gold);
-  outline: 0.125rem solid color-mix(in srgb, var(--gold) 42%, transparent);
+  color: var(--gold-bright);
+  background: var(--gold-softer);
+}
+
+.c-chip-toggle small {
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+}
+
+.c-chip-toggle[aria-pressed="true"] small {
+  color: inherit;
+}
+
+/* Filters on: one row of removable chips under the toolbar, so a filtered list never looks empty by surprise. */
+.c-filter-chips {
+  display: flex;
+  min-width: 0;
+  height: 2.5rem;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-3);
+  overflow-x: auto;
+  border-bottom: 0.0625rem solid var(--line);
+  scrollbar-width: none;
+}
+
+.c-filter-chips > .c-filter-chip {
+  display: inline-flex;
+  height: 1.75rem;
+  max-width: 14rem;
+  flex: none;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0 0.25rem 0 0.625rem;
+  border: 0.0625rem solid var(--line-gold);
+  border-radius: var(--radius-full);
+  color: var(--gold-bright);
+  background: var(--gold-softer);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.c-filter-chip__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.c-filter-chips > .c-filter-chip button {
+  display: grid;
+  width: 1.25rem;
+  height: 1.25rem;
+  flex: none;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-full);
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+}
+
+.c-filter-chips > .c-filter-chip button:hover {
+  background: var(--gold-soft, var(--gold-softer));
+}
+
+.c-filter-chips > .c-filter-chip svg {
+  width: 0.75rem;
+  height: 0.75rem;
+}
+
+.c-filter-chips > [data-slot="button"] {
+  flex: none;
+}
+
+/* Library and CSS panes: rail, main column, inspector. ----------------------------------------------------- */
+.c-lib,
+.c-css {
+  display: grid;
+  height: 52rem;
+  grid-template-columns: 15rem minmax(0, 1fr) 20rem;
+  overflow: hidden;
+  padding: 0;
+}
+
+.c-css {
+  height: 36rem;
+  grid-template-columns: 15rem minmax(0, 1fr);
+}
+
+.c-lib:focus-visible {
+  outline: 0.125rem solid var(--ring);
   outline-offset: 0.125rem;
 }
 
-/* The inline image aspect ratio determines preview height. */
-.c-assets-card__preview {
-  display: grid;
-  place-items: center;
-  overflow: hidden;
-  background:
-    linear-gradient(45deg, var(--muted) 25%, transparent 25% 75%, var(--muted) 75%),
-    linear-gradient(45deg, var(--muted) 25%, transparent 25% 75%, var(--muted) 75%);
-  background-position: 0 0, 0.75rem 0.75rem;
-  background-size: 1.5rem 1.5rem;
+.c-lib.is-drop {
+  outline: 0.125rem dashed var(--gold-bright);
+  outline-offset: -0.125rem;
 }
 
-.c-assets-card__preview img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  transition: transform 300ms ease;
-}
-
-.c-assets-card:hover .c-assets-card__preview img {
-  transform: scale(1.04);
-}
-
-.c-assets-card__body {
-  display: grid;
-  gap: var(--space-1);
-  padding: var(--space-3);
-}
-
-.c-assets-card__label-row {
+.c-lib__rail {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-}
-
-.c-assets-card__label {
-  min-width: 0;
-  overflow: hidden;
-  font-size: var(--text-sm);
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.c-assets-card__path {
-  overflow: hidden;
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.c-assets-card__meta {
-  margin: 0;
-  color: var(--text-faint);
-  font-size: var(--text-xs);
-}
-
-.c-assets-card__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  padding: 0 var(--space-3) var(--space-3);
-}
-
-/* Cover notices and xs action buttons have matching height so action rows align. */
-.c-assets-card__hint {
-  display: inline-flex;
-  align-items: center;
-  min-height: 1.5rem;
-}
-
-/* Keep deletion text red instead of using the ghost button's normal hover tint. */
-.c-assets-card__action--destructive,
-.c-assets-card__action--destructive:hover {
-  color: var(--destructive);
-}
-
-.c-assets-issues {
-  padding: var(--space-2) var(--space-3);
-  border-top: 0.0625rem solid var(--line);
-}
-
-/* CSS workspace. */
-.c-assets-styles {
-  display: grid;
-  align-items: start;
-  gap: var(--space-3);
-}
-
-.c-assets-style-list {
-  display: grid;
-  align-content: start;
-  gap: var(--space-2);
-  min-width: 0;
-}
-
-.c-assets-style-create {
-  display: grid;
-  min-width: 0;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  column-gap: var(--space-2);
-  row-gap: var(--space-1);
-}
-
-.c-assets-style-create__field {
-  display: contents;
-}
-
-.c-assets-style-create__label {
-  grid-column: 1;
-  grid-row: 1;
-  color: var(--text-muted);
-  font-size: var(--text-xs);
-}
-
-.c-assets-style-create__field > [data-slot="input"] {
-  min-width: 0;
-  grid-column: 1;
-  grid-row: 2;
-}
-
-.c-assets-style-create__preview {
-  max-width: min(16rem, 40vw);
-  margin: 0;
-  overflow: hidden;
-  grid-column: 2;
-  grid-row: 1;
-  color: var(--text-faint);
-  font-size: var(--text-xs);
-  text-align: end;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.c-assets-style-create > [data-slot="button"] {
-  height: 2rem;
-  grid-column: 2;
-  grid-row: 2;
-  align-self: stretch;
-}
-
-.c-assets-style-list ol {
-  overflow: hidden;
-  margin: 0;
-  padding: 0;
-  border: 0.0625rem solid var(--line);
-  border-radius: var(--radius-lg);
-  list-style: none;
-}
-
-.c-assets-style-list li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  align-items: center;
-  gap: var(--space-2);
-  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-2);
-  border-top: 0.0625rem solid var(--line);
+  min-height: 0;
+  flex-direction: column;
+  gap: 0.125rem;
+  padding: var(--space-3) var(--space-2);
+  overflow-y: auto;
+  border-inline-end: 0.0625rem solid var(--line);
   background: var(--panel-soft);
+  scrollbar-width: thin;
 }
 
-.c-assets-style-list li:first-child {
-  border-top: 0;
+.c-lib__rail > p {
+  margin: var(--space-3) 0 var(--space-1);
+  padding: 0 0.5rem;
+  color: var(--text-faint);
+  font-size: var(--text-xs);
+  font-weight: 600;
 }
 
-.c-assets-style-list li.is-selected {
-  background: var(--accent);
+.c-assets-rail-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
 }
 
-.c-assets-style-list li[data-dragging] {
-  position: relative;
-  z-index: 1;
-  border-color: var(--line-gold);
-  box-shadow: var(--shadow-md);
-}
-
-.c-assets-style-item {
+.c-node {
   display: grid;
-  min-width: 0;
-  min-height: var(--touch-target-min-size);
-  align-content: center;
-  padding: var(--space-1) var(--space-2);
+  width: 100%;
+  height: 2rem;
+  flex: none;
+  grid-template-columns: 1rem minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0 0.5rem;
   border: 0;
-  color: inherit;
-  background: none;
+  border-radius: var(--radius-md);
+  color: var(--text-muted);
+  background: transparent;
+  font-size: var(--text-sm);
   text-align: start;
   cursor: pointer;
 }
 
-.c-assets-style-item__name {
+.c-node:hover {
+  background: var(--panel-raised);
+}
+
+.c-node__label {
   overflow: hidden;
-  font-size: var(--text-sm);
-  font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.c-assets-style-item__size {
+.c-node small {
   color: var(--text-faint);
-  font-size: var(--text-xs);
-}
-
-.c-assets-style-item__controls {
-  display: flex;
-  align-items: center;
-}
-
-.c-assets-drag {
-  cursor: grab;
-  touch-action: none;
-}
-
-.c-assets-drag:active {
-  cursor: grabbing;
-}
-
-.c-assets-style-frame {
-  min-width: 0;
-}
-
-/* Style editor. */
-.c-assets-style-editor {
-  display: grid;
-  min-width: 0;
-  gap: var(--space-3);
-}
-
-.c-assets-style-back {
-  justify-self: start;
-}
-
-.c-assets-style-editor__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--space-3);
-}
-
-.c-assets-style-editor__heading {
-  display: flex;
-  min-width: 0;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.c-assets-style-editor__path {
-  margin: 0;
-  font-family: var(--font-mono);
-  font-size: var(--text-md);
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.c-assets-bytes {
-  color: var(--text-muted);
   font-size: var(--text-xs);
   font-variant-numeric: tabular-nums;
 }
 
-.c-assets-bytes[data-over="true"] {
-  color: var(--error);
+.c-node svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.c-node[aria-current="true"] {
+  color: var(--gold-bright);
+  background: var(--gold-soft);
   font-weight: 600;
 }
 
-.c-assets-style-editor__tools {
+.c-assets-style-list {
   display: flex;
-  flex-wrap: wrap;
+  flex-direction: column;
+  gap: 0.125rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.c-assets-style-list > li[data-dragging] {
+  position: relative;
+  z-index: 1;
+}
+
+.c-lib__main,
+.c-css__main {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
+}
+
+.c-lib__main:has(> .c-filter-chips) {
+  grid-template-rows: auto auto auto minmax(0, 1fr);
+}
+
+.c-css__main {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+
+.c-css__new {
+  margin: var(--space-2);
+}
+
+.c-css__editor {
+  height: 100%;
+}
+
+.c-assets-css-source {
+  display: grid;
+  min-height: 0;
+  grid-template-rows: minmax(0, 1fr) auto;
+}
+
+.c-assets-css-source > .c-ed-field-issues {
+  padding: var(--space-2) var(--space-4);
+  border-top: 0.0625rem solid var(--line);
+}
+
+.c-lib__crumb {
+  display: flex;
+  height: 2.5rem;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0 var(--space-4);
+  border-bottom: 0.0625rem solid var(--line);
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+}
+
+.c-lib__crumb > svg,
+.c-lib__crumb-text > svg {
+  width: 0.875rem;
+  height: 0.875rem;
+  flex: none;
+  color: var(--text-faint);
+}
+
+/* The crumb row's folder button is the phone's way into the rail; from 40rem the rail is there and the crumb is text. */
+.c-lib__folder-btn {
+  display: none;
+}
+
+.c-lib__crumb-text {
+  display: flex;
+  min-width: 0;
   align-items: center;
   gap: var(--space-2);
 }
 
-.c-assets-style-editor__inserter {
-  display: flex;
-  flex: 1 1 16rem;
-  align-items: center;
+.c-lib__crumb-text > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+[data-slot="dropdown-menu-content"].c-folder-menu {
+  max-height: min(28rem, 70dvh);
+  overflow-y: auto;
+}
+
+.c-folder-item {
   gap: var(--space-2);
 }
 
-.c-assets-style-editor__inserter > [data-slot="native-select-wrapper"] {
-  flex: 1 1 auto;
+.c-folder-item small {
+  margin-inline-start: auto;
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
 }
 
-.c-assets-style-editor__source {
-  --text-code-editor-min-height: min(42rem, calc(100dvh - 14rem));
+.c-folder-item__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 
+.c-assets-crumb__name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-lib__count {
+  margin-inline-start: auto;
+  margin-inline-end: calc(var(--space-2) * -1 + 0.125rem);
+  color: var(--text-faint);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.c-lib__count[data-over] {
+  color: var(--error);
+}
+
+.c-lib__fold {
+  margin-inline-end: calc(var(--space-4) * -1 + var(--space-2));
+  color: var(--text-faint);
+}
+
+/* The CSS crumb's insert button sits before the delete button, which takes the fold button's place. */
+.c-assets-crumb__action {
+  color: var(--text-faint);
+}
+
+.c-assets-crumb__action:hover {
+  color: var(--text);
+}
+
+.c-lib__fold:hover {
+  color: var(--text);
+}
+
+.c-lib__fold.c-ed-danger {
+  color: var(--error);
+}
+
+.c-lib__body {
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 var(--space-4) var(--space-4);
+  scrollbar-width: thin;
+}
+
+/* Insert url() menu: name over path, scrolling within the viewport. */
+.c-assets-insert-menu {
+  max-width: 20rem;
+  max-height: min(24rem, var(--radix-dropdown-menu-content-available-height));
+}
+
+.c-assets-insert-menu__item {
+  display: grid;
+  min-width: 0;
+  gap: 0.125rem;
+}
+
+.c-assets-insert-menu__item b,
+.c-assets-insert-menu__item code {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-assets-insert-menu__item b {
+  font-weight: 600;
+}
+
+.c-assets-insert-menu__item code {
+  color: var(--text-faint);
   font-family: var(--font-mono);
-  line-height: 1.6;
-  tab-size: 2;
+  font-size: 0.6875rem;
 }
 
-.c-assets-style-editor__footer {
+/* Thumbnails. ------------------------------------------------------------------------------------------- */
+.c-shot {
+  position: relative;
+  display: grid;
+  overflow: hidden;
+  aspect-ratio: 3 / 4;
+  place-items: center;
+  padding: 0;
+  border: 0.0625rem solid var(--line);
+  border-radius: var(--radius-md);
+  color: var(--text-faint);
+  background: var(--panel-raised);
+  font-size: var(--text-xs);
+  cursor: pointer;
+}
+
+.c-shot > img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  grid-area: 1 / 1;
+}
+
+.c-tile {
+  position: relative;
+  display: grid;
+  min-width: 0;
+  gap: 0.25rem;
+}
+
+.c-tile .c-shot {
+  position: relative;
+  aspect-ratio: 1;
+}
+
+.c-tile .c-shot:focus-visible {
+  outline: 0.125rem solid var(--ring);
+  outline-offset: 0.125rem;
+}
+
+.c-tile b,
+.c-tile small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-tile b {
+  font-size: var(--text-xs);
+  font-weight: 600;
+}
+
+.c-tile small {
+  color: var(--text-faint);
+  font-size: 0.625rem;
+}
+
+.c-tile.is-current .c-shot {
+  outline: 0.125rem solid var(--gold);
+  outline-offset: 0.125rem;
+}
+
+.c-tile__check {
+  position: absolute;
+  z-index: 1;
+  top: 0.375rem;
+  left: 0.375rem;
+  display: grid;
+  padding: 0.125rem;
+  border-radius: 0.3125rem;
+  background: var(--panel);
+}
+
+.c-tile__flag {
+  position: absolute;
+  top: 0.375rem;
+  right: 0.375rem;
+}
+
+/* Inspector. -------------------------------------------------------------------------------------------- */
+.c-inspector {
+  display: flex;
+  min-height: 0;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding: var(--space-4);
+  overflow-y: auto;
+  border-inline-start: 0.0625rem solid var(--line);
+}
+
+.c-inspector__preview {
+  flex: none;
+  aspect-ratio: 4 / 5;
+  cursor: default;
+}
+
+.c-inspector__preview > img {
+  object-fit: contain;
+}
+
+.c-inspector h4 {
+  margin: 0;
+  overflow: hidden;
+  font-size: var(--text-md);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.c-inspector__actions {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-end;
-  gap: var(--space-3);
+  gap: var(--space-2);
 }
 
-/* Below 64rem, list and editor are mutually exclusive and a back button is visible. */
-@media (max-width: 64rem) {
-  .c-assets-styles[data-mobile-view="editor"] .c-assets-style-list {
-    display: none;
-  }
-
-  .c-assets-styles[data-mobile-view="list"] .c-assets-style-frame {
-    display: none;
-  }
+.c-kv {
+  display: grid;
+  grid-template-columns: 4rem minmax(0, 1fr);
+  gap: 0.375rem var(--space-3);
+  margin: 0;
+  font-size: var(--text-xs);
 }
 
+.c-kv dt {
+  color: var(--text-faint);
+}
+
+.c-kv dd {
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.c-kv code {
+  display: block;
+  overflow: hidden;
+  font-family: var(--font-mono);
+  text-overflow: ellipsis;
+}
+
+/* Tooltip body for a file: name, path, then details. */
+.c-picker__tip {
+  display: grid;
+  max-width: 20rem;
+  gap: 0.125rem;
+}
+
+.c-picker__tip b {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.c-picker__tip code {
+  opacity: 0.75;
+  font-size: 0.6875rem;
+  overflow-wrap: anywhere;
+}
+
+.c-picker__tip span {
+  opacity: 0.75;
+}
+
+/* Desktop: the section title sticks under the top bar, masking the band above it, and the library or CSS pane
+   sticks below it with the rest of the viewport, scrolling on its own. */
 @media (min-width: 64rem) {
-  .c-assets-styles {
-    grid-template-columns: minmax(21rem, 0.5fr) minmax(0, 1fr);
+  .c-ed-content .c-assets {
+    --ed-section-head-block-size: 2.5rem;
+    --ed-section-head-gap: var(--space-4);
   }
 
-  .c-assets-styles[data-mobile-view] .c-assets-style-list,
-  .c-assets-styles[data-mobile-view] .c-assets-style-frame {
-    display: grid;
+  .c-ed-content .c-assets > .c-section-head {
+    position: sticky;
+    top: var(--workshop-header-block-size);
+    z-index: 3;
+    height: var(--ed-section-head-block-size);
+    align-items: center;
+    margin-block-end: calc(var(--ed-section-head-gap) * -1);
+    padding-block-end: var(--ed-section-head-gap);
+    box-sizing: content-box;
+    background: var(--bg);
   }
 
-  .c-assets-style-back {
-    display: none;
+  .c-ed-content .c-assets > .c-section-head::before {
+    position: absolute;
+    bottom: 100%;
+    inset-inline: 0;
+    height: var(--workshop-header-block-size);
+    background: var(--bg);
+    content: "";
+    pointer-events: none;
+  }
+
+  .c-assets .c-lib,
+  .c-assets .c-css {
+    position: sticky;
+    top: calc(var(--workshop-header-block-size) + var(--ed-section-head-block-size) + var(--ed-section-head-gap));
+    height: calc(var(--ed-viewport-content-block-size) - var(--ed-section-head-block-size) - var(--ed-section-head-gap));
   }
 }
 
-/* Below 40rem, controls keep their component scale and the image library uses two columns. */
+/* Phone: the image rail moves into the crumb row's folder menu, the CSS rail turns into a scrolling row of files,
+   the inspector follows the images, and the switch fills the width under the title. */
 @media (max-width: 40rem) {
-  .c-assets-style-item {
-    min-height: var(--control-block-size-mobile);
+  .c-ed-content .c-assets > .c-section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: var(--space-3);
+    row-gap: var(--space-2);
   }
 
-  .c-assets-gallery {
-    --assets-gallery-columns: 2;
-    column-gap: var(--space-2);
+  .c-ed-content .c-assets > .c-section-head h2 {
+    font-size: var(--text-xl);
+    white-space: nowrap;
   }
 
-  .c-assets-gallery__static {
-    grid-template-columns: repeat(var(--assets-gallery-columns), minmax(0, 1fr));
+  .c-ed-content .c-assets > .c-section-head .c-section-head__actions {
+    width: 100%;
+    flex: 1 1 100%;
+  }
+
+  .c-ed-content .c-assets > .c-section-head .c-section-head__actions > .c-segmented {
+    width: 100%;
+  }
+
+  .c-ed-content .c-assets > .c-section-head .c-segmented__item {
+    flex: 1 1 0;
+  }
+
+  .c-assets .c-feedback,
+  .c-assets .c-kbd {
+    display: none;
+  }
+
+  .c-assets .c-lib,
+  .c-assets .c-css {
+    display: grid;
+    height: auto;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .c-assets .c-lib__rail {
+    flex-direction: row;
+    overflow-x: auto;
+    overflow-y: hidden;
+    border-inline-end: 0;
+    border-bottom: 0.0625rem solid var(--line);
+  }
+
+  .c-assets .c-assets-style-list {
+    flex-direction: row;
+  }
+
+  .c-assets .c-node {
+    width: auto;
+    flex: none;
+    grid-template-columns: auto auto;
+  }
+
+  .c-assets .c-node > .c-node__chev,
+  .c-assets .c-css .c-node > :first-child,
+  .c-assets .c-lib__rail > p {
+    display: none;
+  }
+
+  .c-assets .c-css__new {
+    flex: none;
+    margin: 0;
+  }
+
+  .c-assets .c-css__main {
+    min-height: 28rem;
+  }
+
+  .c-assets .c-inspector {
+    border-inline-start: 0;
+    border-top: 0.0625rem solid var(--line);
+  }
+
+  /* The toolbar stays one row: the search takes what's left; Sort, Upload and the selection actions drop their labels. */
+  .c-assets .c-ed-toolbar {
+    height: 3.5rem;
+    flex-wrap: nowrap;
+    padding-block: 0;
+  }
+
+  .c-assets .c-ed-toolbar > .c-search {
+    flex: 1 1 auto;
+  }
+
+  .c-sort .c-btn-text,
+  .c-sort svg:last-child,
+  .c-upload .c-btn-text {
+    display: none;
+  }
+
+  .c-sort svg:first-child {
+    display: block;
+  }
+
+  .c-sort,
+  .c-upload {
+    width: 2.25rem;
+    padding: 0;
+  }
+
+  .c-assets .c-ed-toolbar .c-sel-count {
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+
+  .c-assets .c-lib > .c-lib__rail {
+    display: none;
+  }
+
+  .c-lib__folder-btn {
+    display: inline-flex;
+    min-width: 0;
+    height: 2rem;
+    flex: 0 1 auto;
+    align-items: center;
     gap: var(--space-2);
+    margin-inline-start: calc(var(--space-2) * -1);
+    padding: 0 var(--space-2);
+    border: 0;
+    border-radius: var(--radius-md);
+    color: var(--text);
+    background: transparent;
+    font: inherit;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    cursor: pointer;
   }
 
-  .c-assets-drop {
-    padding-block: var(--space-4);
+  .c-lib__folder-btn:hover {
+    background: var(--panel-raised);
+  }
+
+  .c-lib__folder-btn > span {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .c-lib__folder-btn svg {
+    width: 0.875rem;
+    height: 0.875rem;
+    flex: none;
+    color: var(--text-faint);
+  }
+
+  .c-lib__crumb-text {
+    display: none;
+  }
+
+  .c-assets .c-lib__crumb {
+    height: 2.75rem;
+    padding-inline: var(--space-3);
+  }
+
+  [data-slot="popover-content"].c-filter-pop {
+    width: calc(100vw - 2rem);
+  }
+
+  .c-assets .c-lib__main {
+    min-width: 0;
   }
 }

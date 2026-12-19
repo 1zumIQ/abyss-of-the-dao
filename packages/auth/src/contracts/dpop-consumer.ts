@@ -2,6 +2,7 @@ import {
   createSingleVersionEnvelopeCodec,
   type SchemaEnvelope,
 } from '@daoyuan/schema/versioned-envelope';
+import { canonicalIsoTimestampSchema } from '@daoyuan/schema/text';
 import { z } from 'zod';
 import { daoyuanWikiLegalVersionSchema } from './legal';
 
@@ -21,15 +22,58 @@ export const consumerPolicyIdSchema = z.enum([
 ]);
 export const dpopAttemptIdSchema = z.string().regex(/^[A-Za-z0-9_-]{32,64}$/u);
 export const dpopJwkThumbprintSchema = z.string().regex(/^[A-Za-z0-9_-]{43}$/u);
+/** Structural claims only. The verifier also binds the signature, issuer, key, policy and time. */
+export const dpopGrantHeaderSchema = z.strictObject({
+  alg: z.literal('HS256'),
+  typ: z.literal(DPOP_GRANT_TYPE),
+});
+const sortedConsumerPolicyIdsSchema = z.array(consumerPolicyIdSchema)
+  .min(1)
+  .max(16)
+  .superRefine((value, context) => {
+    const sorted = [...new Set(value)].sort();
+    if (
+      sorted.length !== value.length
+      || sorted.some((policyId, index) => value[index] !== policyId)
+    ) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Consumer policy IDs must be sorted and unique',
+      });
+    }
+  });
+
+export const dpopGrantClaimsSchema = z.strictObject({
+  schemaVersion: z.literal(DPOP_GRANT_SCHEMA_VERSION),
+  iss: z.string(),
+  aud: z.literal(DPOP_GRANT_AUDIENCE),
+  sub: z.string().regex(/^[a-f0-9]{64}$/u),
+  iat: z.number().int().nonnegative(),
+  exp: z.number().int().positive(),
+  legalVersion: daoyuanWikiLegalVersionSchema,
+  consumerPolicyIds: sortedConsumerPolicyIdsSchema,
+  cnf: z.strictObject({
+    jkt: dpopJwkThumbprintSchema,
+  }),
+});
+
+// Metadata is safe to inspect locally but cannot establish a grant's authenticity.
+export function dpopGrantMetadata(payload: z.output<typeof dpopGrantClaimsSchema>) {
+  if (payload.exp !== payload.iat + DPOP_GRANT_TTL_SECONDS) return null;
+  return Object.freeze({
+    jkt: payload.cnf.jkt,
+    issuedAt: payload.iat,
+    expiresAt: payload.exp,
+    consumerPolicyIds: Object.freeze([...payload.consumerPolicyIds]),
+    legalVersion: payload.legalVersion,
+  });
+}
+export type DpopGrantMetadata = NonNullable<ReturnType<typeof dpopGrantMetadata>>;
+
 export const dpopPollSecretSchema = z.string().regex(/^[A-Za-z0-9_-]{43,86}$/u);
 export const dpopCompactJwtSchema = z.string()
   .regex(/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/u)
   .max(4_096);
-
-const canonicalIsoTimestampSchema = z.string().refine((value) => {
-  const timestamp = Date.parse(value);
-  return Number.isFinite(timestamp) && new Date(timestamp).toISOString() === value;
-}, { message: 'Expected a canonical ISO timestamp' });
 
 /**
  * Unknown extension members are stripped so every boundary normalizes back to

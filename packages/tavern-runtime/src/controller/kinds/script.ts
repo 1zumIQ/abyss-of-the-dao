@@ -1,10 +1,40 @@
+import { digestSha256Hex } from '@daoyuan/crypto/sha256';
+import { encodeCanonicalJsonBytes } from '@daoyuan/schema/canonical-json';
+import * as Effect from 'effect/Effect';
+import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
+import { replacementFailure, type BuiltinOf, type CoreKindOriginal } from './core';
 import {
+  builtinScriptOriginal,
+  workshopScriptContent,
   projectScriptEntryToObservedTavernHelperScriptV1,
   type WorkshopTavernObservedScriptV1,
 } from '@daoyuan/domain/tavern/helper-script';
 
-import { allocateManagedId, targetMaterializationFailure } from '../support';
+import { allocateManagedId, replacementWrites, targetMaterializationFailure } from '../support';
 import type { TavernRuntimeEntryKind, TavernRuntimeKind } from './behavior';
+
+type ScriptContent = Parameters<typeof projectScriptEntryToObservedTavernHelperScriptV1>[0];
+
+const scriptCoreOriginal: CoreKindOriginal<BuiltinOf<'script'>> = Effect.fn('tavern.controller.core-script-original')(function* ({ definition, capture, target, published }) {
+  const binding = definition.sourceBinding;
+  const script = capture.scripts.get(binding.sourceId);
+  if (!script || script.name !== binding.sourceName
+    || capture.managedScripts?.has(script.id)) {
+    return replacementFailure('replacement-target-unavailable', 'The built-in script is not uniquely present', target);
+  }
+  const record = { kind: 'script', script } as const;
+  if (published !== undefined) return { record, original: published };
+  const source = { ...script, enabled: definition.defaultEnabled };
+  const hash = yield* Effect.promise(() => digestSha256Hex(encodeCanonicalJsonBytes(source)));
+  if (`sha256:${hash}` !== binding.contentHash) {
+    return replacementFailure('replacement-original-unavailable', 'The captured script differs from the published original', target);
+  }
+  return { record, original: builtinScriptOriginal(script, definition.defaultEnabled) as WorkshopEntryPatchJson };
+});
+
+export function writtenCoreScript(script: WorkshopTavernObservedScriptV1, content: WorkshopEntryPatchJson) {
+  return projectScriptEntryToObservedTavernHelperScriptV1(content as ScriptContent, script.id, script.enabled);
+}
 
 /**
  * A script is a top-level Tavern Helper character script. It carries no
@@ -12,6 +42,7 @@ import type { TavernRuntimeEntryKind, TavernRuntimeKind } from './behavior';
  */
 export const scriptTavernRuntimeKind: TavernRuntimeEntryKind<'script'> = {
   scope: 'character-scripts',
+  coreOriginal: scriptCoreOriginal,
   ledgerSource({ capture, claimedScriptIds, scripts }, { pkg, entry, identity, recorded }) {
     // Only the Ledger proves a script; an absent or ambiguous one is not
     // in the source, and a changed switch means the plan is stale.
@@ -33,7 +64,7 @@ export const scriptTavernRuntimeKind: TavernRuntimeEntryKind<'script'> = {
     claimedScriptIds.add(script.id);
     scripts.push({ identity: { ...identity, kind: 'script' }, script });
   },
-  target(context, { pkg, entry, identity, sourceKey, sourceInventoryEntry, signed }) {
+  target(context, { pkg, entry, identity, sourceKey, sourceInventoryEntry, replacement, signed }) {
     const {
       capture,
       sourceScripts,
@@ -65,24 +96,35 @@ export const scriptTavernRuntimeKind: TavernRuntimeEntryKind<'script'> = {
     if (signed !== undefined && signed.kind !== 'script') {
       throw new TypeError('Verified target script has the wrong kind');
     }
+    const recorded = capture.inventory?.entries.get(sourceKey);
+    const scriptId = current?.id ?? allocateManagedId(
+      'script',
+      recorded?.kind === 'script' ? recorded.scriptId : null,
+      occupiedScriptIds,
+      createScriptId,
+    );
+    const project = (content: ScriptContent) =>
+      projectScriptEntryToObservedTavernHelperScriptV1(content, scriptId, entry.enabled);
     let target: WorkshopTavernObservedScriptV1;
-    if (entry.body.mode === 'preserve-current') {
+    let writeReplacement = false;
+    if (replacement !== undefined) {
+      const expected = project(replacement.content);
+      writeReplacement = replacementWrites({
+        restoresSigned: entry.body.mode === 'restore-signed',
+        write: replacement.write,
+        expected: workshopScriptContent(expected),
+        source: replacement.sourceContent === undefined
+          ? undefined
+          : workshopScriptContent(project(replacement.sourceContent)),
+        current: current === null ? null : workshopScriptContent(current),
+      });
+      target = writeReplacement ? expected : { ...current!, enabled: entry.enabled };
+    } else if (entry.body.mode === 'preserve-current') {
       // Same release: the current code, buttons and data stay as they are.
       target = { ...current!, enabled: entry.enabled };
-    } else if (signed?.kind === 'script') {
-      const recorded = capture.inventory?.entries.get(sourceKey);
-      const scriptId = current?.id ?? allocateManagedId(
-        'script',
-        recorded?.kind === 'script' ? recorded.scriptId : null,
-        occupiedScriptIds,
-        createScriptId,
-      );
+    } else if (signed !== undefined) {
       // Upgrade, downgrade and restore replace the whole body, data included.
-      target = projectScriptEntryToObservedTavernHelperScriptV1(
-        signed.content,
-        scriptId,
-        entry.enabled,
-      );
+      target = project(signed.content);
     } else {
       target = targetMaterializationFailure(
         'character-scripts',
@@ -95,7 +137,7 @@ export const scriptTavernRuntimeKind: TavernRuntimeEntryKind<'script'> = {
       identity: { ...identity, kind: 'script' },
       expected: current,
       script: target,
-      mutation: entry.body.mode === 'restore-signed'
+      mutation: entry.body.mode === 'restore-signed' || writeReplacement
         ? 'content'
         : current?.enabled !== target.enabled ? 'enabled' : 'none',
     });

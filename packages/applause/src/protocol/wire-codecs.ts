@@ -2,18 +2,16 @@ import {
   createSingleVersionEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
+import type {
+  ApplauseCounts,
+  ApplauseIncrement,
+  ApplausePeriods,
+  ApplauseWeeklyCharacter,
+} from '@daoyuan/applause/domain';
 import {
   APPLAUSE_ERROR_CODES,
   APPLAUSE_SCHEMA_VERSION,
-  type ApplauseErrorResponse,
-  type ApplauseErrorResponseData,
-  type ApplausePostRequestData,
-  type ApplausePostResponse,
-  type ApplausePostResponseData,
-  type ApplauseRankingResponse,
-  type ApplauseRankingResponseData,
-  type ApplauseWeeklyResponse,
-  type ApplauseWeeklyResponseData,
+  type ApplauseErrorCode,
 } from './contracts';
 
 const nonNegativeSafeIntegerSchema = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
@@ -24,7 +22,7 @@ const periodsSchema = z.object({
   week: z.string().min(1),
   month: z.string().min(1),
   year: z.string().min(1),
-});
+}) satisfies z.ZodType<ApplausePeriods>;
 
 const weeklyPeriodsSchema = periodsSchema.pick({ week: true });
 
@@ -34,47 +32,45 @@ const countsSchema = z.object({
   month: nonNegativeSafeIntegerSchema,
   year: nonNegativeSafeIntegerSchema,
   total: nonNegativeSafeIntegerSchema,
-});
+}) satisfies z.ZodType<ApplauseCounts>;
 
 const incrementSchema = z.object({
   characterId: positiveSafeIntegerSchema,
   delta: positiveSafeIntegerSchema,
-});
+}) satisfies z.ZodType<ApplauseIncrement>;
 
 const weeklyCharacterSchema = z.object({
   characterId: positiveSafeIntegerSchema,
   week: nonNegativeSafeIntegerSchema,
-});
+}) satisfies z.ZodType<ApplauseWeeklyCharacter>;
 
 const weeklyResponseDataSchema = z.object({
   asOf: z.string(),
   timezone: z.literal('Asia/Shanghai'),
   periods: weeklyPeriodsSchema,
   characters: z.array(weeklyCharacterSchema),
-}) satisfies z.ZodType<ApplauseWeeklyResponseData>;
+});
 
 const rankingCharacterSchema = z.object({
   characterId: positiveSafeIntegerSchema,
   counts: countsSchema,
 });
 
-const rankingResponseDataSchema = z.object({
-  asOf: z.string(),
-  timezone: z.literal('Asia/Shanghai'),
+const rankingResponseDataSchema = weeklyResponseDataSchema.extend({
   periods: periodsSchema,
   characters: z.array(rankingCharacterSchema),
-}) satisfies z.ZodType<ApplauseRankingResponseData>;
+});
 
 const postRequestDataSchema = z.object({
   increments: z.array(incrementSchema),
-}) satisfies z.ZodType<ApplausePostRequestData>;
+});
 
 const postResponseDataSchema = z.object({
   appliedAt: z.string(),
-  timezone: z.literal('Asia/Shanghai'),
+  timezone: rankingResponseDataSchema.shape.timezone,
   periods: periodsSchema,
   applied: z.array(incrementSchema.extend({ counts: countsSchema })),
-}) satisfies z.ZodType<ApplausePostResponseData>;
+});
 
 const errorResponseDataSchema = z.object({
   error: z.object({
@@ -82,7 +78,7 @@ const errorResponseDataSchema = z.object({
     message: z.string(),
     retryAfterSeconds: positiveSafeIntegerSchema.optional(),
   }),
-}) satisfies z.ZodType<ApplauseErrorResponseData>;
+});
 
 // Every Applause HTTP body is current-only; see the README lineage rows.
 export const applauseWeeklyResponseCodec = createSingleVersionEnvelopeCodec({
@@ -117,42 +113,35 @@ export const applausePostRequestCodec = createSingleVersionEnvelopeCodec({
   dataSchema: postRequestDataSchema,
 });
 
-export function encodeApplauseWeeklyResponse(response: ApplauseWeeklyResponse) {
-  return applauseWeeklyResponseCodec.encode({
-    asOf: response.asOf,
-    timezone: response.timezone,
-    periods: response.periods,
-    characters: response.characters,
+// Local snapshots carry the version alongside the data. Only the codecs write wire envelopes.
+type Snapshot<Data> = { schemaVersion: typeof APPLAUSE_SCHEMA_VERSION } & Data;
+export type ApplauseWeeklySnapshot = Snapshot<z.output<typeof weeklyResponseDataSchema>>;
+export type ApplauseRankingResponse = Snapshot<z.output<typeof rankingResponseDataSchema>>;
+export type ApplausePostRequest = Snapshot<z.output<typeof postRequestDataSchema>>;
+export type ApplausePostResponse = Snapshot<z.output<typeof postResponseDataSchema>>;
+
+export type EncodedApplauseWeeklyResponse = ReturnType<typeof applauseWeeklyResponseCodec.encode>;
+export type EncodedApplauseRankingResponse = ReturnType<typeof applauseRankingResponseCodec.encode>;
+export type EncodedApplausePostResponse = ReturnType<typeof applausePostResponseCodec.encode>;
+export type EncodedApplauseErrorResponse = ReturnType<typeof applauseErrorResponseCodec.encode>;
+
+const ERROR_MESSAGES: Record<ApplauseErrorCode, string> = {
+  INVALID_REQUEST: "Invalid request format",
+  METHOD_NOT_ALLOWED: "Request method is not supported",
+  UNAUTHORIZED: "Sign in with Discord first",
+  FORBIDDEN: "Request origin is not supported",
+  PAYLOAD_TOO_LARGE: "Request body is too large",
+  UNSUPPORTED_MEDIA_TYPE: "Only UTF-8 JSON is supported",
+  RATE_LIMITED: "Too many requests",
+  SERVICE_UNAVAILABLE: "Service is temporarily unavailable",
+};
+
+export function encodeApplauseErrorResponse(code: ApplauseErrorCode, retryAfterSeconds?: number) {
+  return applauseErrorResponseCodec.encode({
+    error: {
+      code,
+      message: ERROR_MESSAGES[code],
+      ...(retryAfterSeconds === undefined ? {} : { retryAfterSeconds }),
+    },
   });
 }
-
-export function encodeApplauseRankingResponse(response: ApplauseRankingResponse) {
-  return applauseRankingResponseCodec.encode({
-    asOf: response.asOf,
-    timezone: response.timezone,
-    periods: response.periods,
-    characters: response.characters,
-  });
-}
-
-export function encodeApplausePostRequest(request: ApplausePostRequestData) {
-  return applausePostRequestCodec.encode(request);
-}
-
-export function encodeApplausePostResponse(response: ApplausePostResponse) {
-  return applausePostResponseCodec.encode({
-    appliedAt: response.appliedAt,
-    timezone: response.timezone,
-    periods: response.periods,
-    applied: response.applied,
-  });
-}
-
-export function encodeApplauseErrorResponse(response: ApplauseErrorResponse) {
-  return applauseErrorResponseCodec.encode({ error: response.error });
-}
-
-export type EncodedApplauseWeeklyResponse = ReturnType<typeof encodeApplauseWeeklyResponse>;
-export type EncodedApplauseRankingResponse = ReturnType<typeof encodeApplauseRankingResponse>;
-export type EncodedApplausePostResponse = ReturnType<typeof encodeApplausePostResponse>;
-export type EncodedApplauseErrorResponse = ReturnType<typeof encodeApplauseErrorResponse>;

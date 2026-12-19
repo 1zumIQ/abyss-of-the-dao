@@ -163,7 +163,7 @@ export type WikiPackageEntriesView = z.infer<typeof wikiPackageEntriesResponseSc
  */
 export const wikiPackageEntriesFilterSchema = z.object({
   search: workshopAdminSearchSchemaV1.default(''),
-  kind: z.enum(['all', 'character', 'lore']).default('all'),
+  kind: z.enum(['all', ...wikiEntryKindSchema.options]).default('all'),
   show: z.enum(['all', 'no-page', 'older-release']).default('all'),
 });
 export type WikiPackageEntriesFilter = z.infer<typeof wikiPackageEntriesFilterSchema>;

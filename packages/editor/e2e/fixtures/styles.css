@@ -13,6 +13,7 @@
 @import "@daoyuan/ui/markdown.css";
 @import "@daoyuan/ui/segmented.css";
 @import "@daoyuan/ui/disclosure.css";
+@import "@daoyuan/ui/line-diff.css";
 @import "@daoyuan/ui/topbar.css";
 
 @import "@daoyuan/workshop-client/primitives.css";

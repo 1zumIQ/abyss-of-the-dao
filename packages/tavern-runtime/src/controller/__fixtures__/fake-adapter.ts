@@ -261,17 +261,20 @@ export class FakeAdapter implements WorkshopTavernAdapter {
     });
   }
 
-  readWorldbook(name: string): WorkshopTavernAdapterEffect<WorkshopTavernWorldbookProjection> {
+  readWorldbook(
+    name: string,
+    options?: Parameters<WorkshopTavernAdapter['readWorldbook']>[1],
+  ): WorkshopTavernAdapterEffect<WorkshopTavernWorldbookProjection> {
     return fromAsync(async () => {
       const worldbook = this.state.worldbooks.find(
         (candidate) => candidate.name === name,
       );
       if (!worldbook) throw new Error('Fixture Worldbook is unavailable');
       return cloneFixture({
-        ...worldbook,
+        name,
+        entries: worldbook.entries,
         unusableItems: worldbook.unusableItems ?? [],
-        rawFingerprint: worldbook.rawFingerprint
-          ?? JSON.stringify(worldbook.entries),
+        ...(!options?.observationOnly && { rawFingerprint: worldbook.rawFingerprint ?? JSON.stringify(worldbook.entries) }),
       });
     });
   }
@@ -279,7 +282,7 @@ export class FakeAdapter implements WorkshopTavernAdapter {
   captureCharacterRegexes(): WorkshopTavernAdapterEffect<WorkshopTavernCharacterRegexCapture> {
     return fromAsync(async () => {
       const regexes = cloneFixture(this.state.regexes);
-      const byId = new Map<string, { regex: WorkshopTavernObservedRegexV1; raw: unknown } | null>();
+      const byId = new Map<string, { regex: WorkshopTavernObservedRegexV1; raw: WorkshopTavernObservedRegexV1 } | null>();
       for (const regex of regexes) byId.set(regex.id, byId.has(regex.id) ? null : { regex, raw: regex });
       return {
         byId,
@@ -452,6 +455,9 @@ export class FakeAdapter implements WorkshopTavernAdapter {
     });
   }
 
+  /** Tests of a bridge released before in-place replacement turn it off. */
+  rewritesWorldbookEntries = true;
+
   setWorldbookEntriesEnabled(
     name: string,
     changes: readonly WorkshopTavernWorldbookEnabledChange[],
@@ -459,6 +465,9 @@ export class FakeAdapter implements WorkshopTavernAdapter {
   ): WorkshopTavernAdapterEffect<WorkshopTavernWriteResult> {
     return fromAsync(async () => {
       this.calls.push(`worldbook-switch:${name}`);
+      if (!this.rewritesWorldbookEntries && changes.some(({ entry }) => entry !== undefined)) {
+        throw new Error('This bridge cannot rewrite Worldbook entries');
+      }
       this.beforeWorldbookSwitch?.();
       const worldbook = this.state.worldbooks.find((candidate) => candidate.name === name);
       if (!worldbook) throw new WorkshopTavernMutationConflictError();
@@ -472,7 +481,10 @@ export class FakeAdapter implements WorkshopTavernAdapter {
               const change = byUid.get(entry.uid);
               if (!change) return entry;
               if (entry.enabled !== change.expectedEnabled) throw new Error('stale fixture');
-              return { ...entry, enabled: change.enabled };
+              // An in-place rewrite keeps the stored host metadata.
+              return change.entry === undefined
+                ? { ...entry, enabled: change.enabled }
+                : { ...cloneFixture(change.entry), extra: entry.extra, enabled: change.enabled };
             }),
           }
           : candidate),

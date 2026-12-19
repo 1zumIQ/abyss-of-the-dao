@@ -5,7 +5,7 @@ import {
   resolveParsedPrePublicationCandidate,
 } from '@daoyuan/domain/resolution';
 import type { TrustedCatalogSnapshotDataV2 } from '@daoyuan/domain/resolution/contracts';
-import { workshopEntryDefaultEnabled } from '@daoyuan/domain/entry-content/facts';
+import { workshopCandidateEntries } from '@daoyuan/domain/entry-content/facts';
 import type { StoredSubmissionContentData } from '@daoyuan/domain/submission/content';
 
 import type { FrozenWorkshopValidationCatalog } from '@daoyuan/validation/server/catalog';
@@ -20,11 +20,7 @@ export function resolveSubmissionPublicationCandidate(
     version: content.package.version,
     dependencies: content.dependencies,
     conflicts: content.conflicts,
-    entries: Object.entries(content.entries).map(([entryId, entry]) => ({
-      entryId,
-      kind: entry.type,
-      defaultEnabled: workshopEntryDefaultEnabled(entry),
-    })),
+    entries: workshopCandidateEntries(content.entries),
   });
   return resolveParsedPrePublicationCandidate(candidate, catalog);
 }

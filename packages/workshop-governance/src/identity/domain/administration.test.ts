@@ -1,3 +1,4 @@
+import { workshopContainsPattern } from '@daoyuan/database/workshop/contract';
 import { describe, expect, it } from 'vitest';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
@@ -6,7 +7,6 @@ import {
   grantWorkshopPublisherRoleCommandSchemaV1,
   listWorkshopPublishersQuerySchemaV1,
   setWorkshopPublisherStatusCommandSchemaV1,
-  workshopAdminSearchPattern,
   workshopAdminSearchSchemaV1,
   workshopPublisherAdministrationAuditCodec,
   workshopPublisherDetailReadModelSchemaV1,
@@ -130,7 +130,7 @@ describe('Workshop publisher administration contracts', () => {
     expect(workshopAdminSearchSchemaV1.safeParse('a'.repeat(WORKSHOP_ADMIN_SEARCH_MAX_CHARS)).success)
       .toBe(true);
     expect(listWorkshopPublishersQuerySchemaV1.parse({})).toMatchObject({ search: '' });
-    expect(workshopAdminSearchPattern('50%_off\\')).toBe('%50\\%\\_off\\\\%');
+    expect(workshopContainsPattern('50%_off\\')).toBe('%50\\%\\_off\\\\%');
   });
 
   it.each([

@@ -417,6 +417,18 @@ describe('readWikiGenerationTargets', () => {
     });
   });
 
+  it('lists no replacement, which has no Wiki document of its own', async () => {
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
+      const replacement = await fixtures.insertEntry(packageRecordId);
+      await fixtures.insertRelease(packageRecordId, '3.1.0', [entryId], { replacements: [replacement] });
+    });
+    expect((await targets())?.releases).toMatchObject([{
+      version: '3.1.0',
+      entries: [{ entryId }],
+    }]);
+    expect((await targets())?.releases[0]?.entries).toHaveLength(1);
+  });
+
   it('falls back to the next release once the highest is yanked, and knows no unknown package', async () => {
     selected(await generate(r3, 'From R3'));
     await yank(r3);

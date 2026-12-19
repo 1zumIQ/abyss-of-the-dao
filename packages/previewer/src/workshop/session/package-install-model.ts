@@ -1,3 +1,4 @@
+import { samePackageIntent } from '@daoyuan/previewer/domain/package-intent';
 import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
 import { packageInstallMessages } from './package-install-messages';
 import type { WorkshopPreviewPackageIntentCommandState } from './WorkshopPreviewContexts';
@@ -148,14 +149,6 @@ function undoUninstall(locale: Locale): PackageInstallPrimaryAction {
   };
 }
 
-function packageIntentKey(
-  intent: WorkshopPreviewPackageIntent,
-): string {
-  return intent.operation === 'pin'
-    ? `pin:${intent.version}`
-    : intent.operation;
-}
-
 /**
  * If retry replaces a different natural primary intent, retain that intent as a secondary action, such as
  * automatic version selection.
@@ -169,7 +162,7 @@ export function retryAlternates(
     retryIntent === null
     || natural === null
     || natural.intent === null
-    || packageIntentKey(natural.intent) === packageIntentKey(retryIntent)
+    || samePackageIntent(natural.intent, retryIntent)
   ) return [];
   return [{
     label: natural.label,

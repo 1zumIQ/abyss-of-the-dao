@@ -1,3 +1,4 @@
+import { JSON_POINTER_PATTERN } from '@daoyuan/schema/json-pointer';
 import { z } from 'zod';
 
 import {
@@ -53,7 +54,7 @@ const hasTransportStringByteLength = (value: string, maxBytes: number) => {
 };
 const reviewDiffJsonPointerSchema = normalizedTextSchema
   .max(WORKSHOP_REVIEW_DIFF_VISIBLE_LIMITS.jsonPointerBytes)
-  .regex(/^(?:\/(?:[^~/]|~0|~1)*)*$/u)
+  .regex(JSON_POINTER_PATTERN)
   .refine(
     (value) => hasTransportStringByteLength(
       value,

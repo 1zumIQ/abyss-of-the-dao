@@ -16,6 +16,7 @@ import {
   type WorkshopBlobStorePort,
   type WorkshopBlobWriteResult,
   type WorkshopRegistryCurrentPointerStorePort,
+  type WorkshopRegistryPointerWrite,
   type WorkshopRegistryReadinessBlobPort,
 } from '@daoyuan/blob/workshop';
 import {
@@ -162,14 +163,8 @@ function createStore<Access extends WorkshopBlobAccess>(
 const putPointer = Effect.fn('workshop.r2-blob.put-pointer')(function* (
   bucket: R2Bucket,
   config: WorkshopR2RuntimeConfig,
-  input: Readonly<{
-    body: Exclude<WorkshopBlobBody, Blob>;
-    contentType: 'application/json';
-    cacheControlMaxAge: number;
-    maximumSizeInBytes: number;
-    expectedEtag?: string;
-    signal?: AbortSignal;
-  }>,
+  input: WorkshopRegistryPointerWrite,
+  expectedEtag: string | null,
 ) {
   const pathname = buildRegistryCurrentBlobPathname();
   requireWriteSize({ ...input, pathname });
@@ -178,9 +173,9 @@ const putPointer = Effect.fn('workshop.r2-blob.put-pointer')(function* (
     pathname,
     input.body,
     {
-      onlyIf: input.expectedEtag === undefined
+      onlyIf: expectedEtag === null
         ? { etagDoesNotMatch: '*' }
-        : { etagMatches: normalizeWorkshopBlobEtag(input.expectedEtag) },
+        : { etagMatches: normalizeWorkshopBlobEtag(expectedEtag) },
       httpMetadata: {
         contentType: input.contentType,
         contentDisposition: 'inline',
@@ -202,12 +197,12 @@ export function createWorkshopR2RegistryCurrentPointerStore(
   return Object.freeze({
     readFresh: (options?: WorkshopBlobReadOptions) => privateStore.get(pathname, options),
     createIfAbsent(input) {
-      return runPromise(putPointer(privateBucket, config, input).pipe(Effect.map((blob) => (blob === null
+      return runPromise(putPointer(privateBucket, config, input, null).pipe(Effect.map((blob) => (blob === null
         ? Object.freeze({ status: 'conflict' as const })
         : Object.freeze({ status: 'created' as const, blob })))));
     },
     compareAndSwap(input) {
-      return runPromise(putPointer(privateBucket, config, input).pipe(Effect.map((blob) => (blob === null
+      return runPromise(putPointer(privateBucket, config, input, input.expectedEtag).pipe(Effect.map((blob) => (blob === null
         ? Object.freeze({ status: 'conflict' as const })
         : Object.freeze({ status: 'swapped' as const, blob })))));
     },

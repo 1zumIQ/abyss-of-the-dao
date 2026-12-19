@@ -17,9 +17,9 @@ function modOwner(publisher: number, localName: string): string {
 
 /** Node IDs of the heavy configuration fixture, after the design's sample card. */
 export const configurationTestIds = Object.freeze({
-  core: 'component:daoyuan.core',
-  jingjie: 'component:daoyuan.realms',
-  zongmen: 'component:daoyuan.sects',
+  core: 'core:daoyuan.core',
+  jingjie: 'package:dlc:daoyuan.realms',
+  zongmen: 'package:dlc:daoyuan.sects',
   hanshan: 'package:dlc:daoyuan.snow',
   lianchi: 'package:dlc:daoyuan.rain',
   qingyun: `package:${modOwner(1, 'azure_cloud_sect')}`,
@@ -39,17 +39,16 @@ function configurationNodeFixture(
   name: string,
   overrides: NodeOverrides = {},
 ): LocalPreviewGraphNodeViewModelV1 {
-  const kind = nodeId.startsWith('component:') ? 'component' : 'package';
+  const kind = nodeId.startsWith('core:') ? 'core' : 'package';
   const ownerId = nodeId.slice(nodeId.indexOf(':') + 1);
   return {
     nodeId,
     kind,
     ownerId,
     packageType: kind === 'package' ? (ownerId.startsWith('mod:') ? 'mod' : 'dlc') : null,
-    componentRole: kind === 'component' ? 'ordinary' : null,
     label: { kind: 'named', name },
     publisherName: ownerId.startsWith('mod:') ? PUBLISHER_NAMES[PUBLISHERS.indexOf(ownerId.slice(4, ownerId.indexOf('.')))] ?? null : null,
-    required: false,
+    required: kind === 'core',
     canChangeMembership: kind === 'package',
     membership: { actual: true, proposed: true },
     availableUpdateVersion: null,
@@ -68,7 +67,7 @@ function configurationNodeFixture(
     blocked: false,
     diagnosticCodes: [],
     statusTokens: ['actual', 'proposed'],
-    statusLabels: [kind === 'component' ? 'activated' : 'installed'],
+    statusLabels: kind === 'core' ? ['runtime-enabled'] : ['installed'],
     ...overrides,
   };
 }
@@ -99,14 +98,14 @@ function configurationEdgeFixture(
 }
 
 /**
- * A heavy configuration of 312 items: 2 core components, 22 components, 41 DLC and 247 MODs, with one conflict,
- * one missing requirement and four adjustments. 182 MODs depend only on the core.
+ * A heavy configuration of 312 items: the core, 64 DLC and 247 MODs, with one conflict, one missing requirement and
+ * four adjustments. 182 MODs and 39 DLC depend only on the core; 21 DLC build on the realms DLC.
  */
 export function heavyConfigurationGraph(): LocalPreviewGraphViewModelV1 {
   const id = configurationTestIds;
   const nodes: LocalPreviewGraphNodeViewModelV1[] = [
-    configurationNodeFixture(id.core, '道源核心', { required: true, canChangeMembership: false }),
-    configurationNodeFixture(id.jingjie, '境界体系', { required: true, canChangeMembership: false }),
+    configurationNodeFixture(id.core, '道源核心'),
+    configurationNodeFixture(id.jingjie, '境界体系'),
     configurationNodeFixture(id.zongmen, '宗门系统'),
     configurationNodeFixture(id.hanshan, '寒山雪境', { change: 'settings-changed', changedEntryCount: 2, runtimeStatus: { actual: 'enabled', proposed: 'mixed' } }),
     configurationNodeFixture(id.lianchi, '莲池听雨', { availableUpdateVersion: '1.4.0', statusLabels: ['installed', 'update-available'] }),
@@ -152,9 +151,9 @@ export function heavyConfigurationGraph(): LocalPreviewGraphViewModelV1 {
     }),
   ];
   for (let index = 0; index < 21; index += 1) {
-    const nodeId = `component:daoyuan.part_${index}`;
-    nodes.push(configurationNodeFixture(nodeId, `组件${index}`, index === 0 ? { runtimeStatus: { actual: 'mixed', proposed: 'mixed' } } : {}));
-    edges.push(configurationEdgeFixture(nodeId, id.core));
+    const nodeId = `package:dlc:daoyuan.realm_${index}`;
+    nodes.push(configurationNodeFixture(nodeId, `境界${index}`, index === 0 ? { runtimeStatus: { actual: 'mixed', proposed: 'mixed' } } : {}));
+    edges.push(configurationEdgeFixture(nodeId, id.jingjie));
   }
   for (let index = 0; index < 39; index += 1) {
     const nodeId = `package:dlc:daoyuan.region_${index}`;
@@ -194,7 +193,7 @@ export function heavyConfigurationGraph(): LocalPreviewGraphViewModelV1 {
       verification: 'verified',
       attention: 'blocked',
     }],
-    componentChoices: [],
+    replacements: [],
     verdict: { status: 'verdict', verdict: 'invalid', reason: null, diagnosticCodes: ['DEPENDENCY_CONFLICT'] },
     summary: {
       nodeCount: nodes.length,
@@ -205,10 +204,7 @@ export function heavyConfigurationGraph(): LocalPreviewGraphViewModelV1 {
       conflictNodes: 2,
       blockedNodes: 3,
       unresolvedRelations: 1,
-      componentsToActivate: 0,
-      rolePoolSwitches: 0,
       packagesToInstall: 1,
-      componentsToDeactivate: 0,
       packagesToUninstall: 1,
     },
   };
@@ -238,7 +234,7 @@ const DETAIL_ENTRY_SEEDS: readonly DetailEntrySeed[] = [
  */
 export function configurationNodeDetailFixture(
   graph: LocalPreviewGraphViewModelV1,
-  request: Readonly<{ nodeKind: 'component' | 'package'; ownerId: string }>,
+  request: Readonly<{ nodeKind: LocalPreviewInteractionNodeV1['kind']; ownerId: string }>,
 ): LocalPreviewInteractionNodeV1 {
   const nodeId = `${request.nodeKind}:${request.ownerId}`;
   const node = graph.nodes.find((candidate) => candidate.nodeId === nodeId);
@@ -284,8 +280,11 @@ export function configurationNodeDetailFixture(
           detailAvailable: false,
           canRestoreOriginal: false,
         },
+        replacement: null,
       };
     }),
+    entryGroups: [],
+    patches: [],
   };
 }
 
@@ -299,7 +298,7 @@ export function configurationDiffFixture(): LocalPreviewUnifiedDiffViewModelV1 {
     fields: Partial<LocalPreviewUnifiedNodeDiffItemV1>,
   ): LocalPreviewUnifiedNodeDiffItemV1 => ({
     nodeId,
-    kind: nodeId.startsWith('component:') ? 'component' : 'package',
+    kind: nodeId.startsWith('core:') ? 'core' : 'package',
     ownerId: nodeId.slice(nodeId.indexOf(':') + 1),
     label: { kind: 'named', name },
     groupId,
@@ -311,7 +310,6 @@ export function configurationDiffFixture(): LocalPreviewUnifiedDiffViewModelV1 {
     afterInstallationOwnership: 'manual',
     hardPinned: false,
     hardExcluded: false,
-    componentReplacement: false,
     provenance: 'user',
     entryGroups: [],
     status: { kind: 'entries-adjusted' },
@@ -325,6 +323,7 @@ export function configurationDiffFixture(): LocalPreviewUnifiedDiffViewModelV1 {
     afterEnabled: after,
     beforeDefaultEnabled: before,
     afterDefaultEnabled: after,
+    contentChangedFromInstalled: false,
   });
   return {
     groups: [

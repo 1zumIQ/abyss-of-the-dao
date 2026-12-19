@@ -264,10 +264,16 @@ final enabled state remains the user's reviewed target; the character master
 switch is left under host/user control. Durable storage and the native activation
 boundary, rather than the collection setter's return, determine write success.
 
-After activation, script variable and button APIs may immediately change the
-installed entry. Capture these as local changes; final capture must not require
-`data` and buttons to remain equal to the pre-activation target or invalidate an
-already confirmed write solely because startup changed them. Keep persistence,
+After activation, Helper can immediately change `data`, `info` and
+`button.buttons`. The panel shows these values in the entry diff and an
+explicit restore writes their signed initial values. Changes confined to these
+fields do not mark a script as modified or invalidate a confirmed write. An
+explicit reset appears as a pending change until applied or undone. Code,
+`button.enabled`, export options and the script name remain content. Check the
+script switch independently. A built-in script's full source hash includes the
+initial values, so a mismatch needs a verified original to distinguish changed
+behavior from runtime state. Without that proof the comparison is unverified.
+Keep persistence,
 character identity, ownership and refresh checks at their existing owners,
 including partial-apply handling for actual write or refresh failures.
 Installation success does not wait for script readiness or confirm every effect
@@ -537,7 +543,7 @@ Script-only and mixed packages share one authored identity, signed-content
 contract and installation owner. Human-approved code and initial values are the
 published content; analysis-derived code never substitutes for them. Native
 storage confirmation precedes activation, and native startup mutations remain
-observable local changes rather than failed installation evidence.
+visible in detail without invalidating installation evidence.
 
 M1 establishes contract and compatibility evidence only. M2 adds authoring,
 validation, review, publication and Registry presentation evidence. M3 adds

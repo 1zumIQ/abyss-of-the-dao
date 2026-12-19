@@ -55,6 +55,7 @@ export default {
     },
   ],
   allowedEdges: {
+    'data.source-diff': ['schema.deep-freeze'],
     'data.version-definitions': ['content.versioning'],
     'data.catalog-version-validation': ['data.version-definitions', 'data.paths', 'content.versioning', 'content.images'],
     'data.card-file': ['data.paths', 'content.versioning'],
@@ -104,6 +105,7 @@ export default {
       'content.versioning',
       'data.image-normalizer-profile',
       'data.paths',
+      'schema.text',
       'schema.versioned-envelope',
     ],
     'data.image-sync': [
@@ -154,7 +156,7 @@ export default {
     ],
     'data.search': ['content.versioning', 'content.search', 'search.artifacts-provider', 'search.resource', 'search.contracts', 'effect-kit.ports', 'effect-kit.run'],
     'generated.catalog': ['content.versioning'],
-    'data.artifacts': ['content.versioning', 'content.character.domain', 'content.lore.domain'],
+    'data.artifacts': ['content.versioning', 'content.character.domain', 'content.fortune.domain', 'content.lore.domain'],
     'data.search-metadata': ['content.versioning'],
     'data.term-summaries': [
       'data.artifacts',

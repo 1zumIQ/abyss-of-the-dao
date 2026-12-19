@@ -76,7 +76,7 @@ function worldbookFieldId(
 export function entityFieldId(
   prefix: string,
   path: readonly string[],
-  content: DraftWorldbookEntityV1,
+  content: Pick<DraftWorldbookEntityV1, 'worldbook'>,
 ): string | null {
   if (path[0] === 'displayName') return `${prefix}-display-name`;
   if (path[0] === 'images' && /^\d+$/u.test(path[1] ?? '')) {

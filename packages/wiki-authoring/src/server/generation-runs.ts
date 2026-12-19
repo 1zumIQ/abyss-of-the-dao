@@ -3,7 +3,7 @@ import 'server-only';
 import { and, count, desc, eq, gt, ilike, inArray, isNotNull, lt, ne, notExists, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
-import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
+import { workshopContainsPattern, type WorkshopDatabase, type WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   wikiEntries,
   wikiEntryRevisions,
@@ -19,6 +19,7 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { inTransaction, portStep } from '@daoyuan/effect-kit/ports';
 
+import type { WikiAutomaticSelectionRefusal } from './release-source';
 import { wikiGenerationOperationId } from '../generation-operation-id';
 
 /**
@@ -30,7 +31,6 @@ import { wikiGenerationOperationId } from '../generation-operation-id';
  * finishes the run.
  */
 
-type Transaction = Parameters<Parameters<WorkshopDatabase['transaction']>[0]>[0];
 
 /** What started a run. */
 export type WikiGenerationRunOrigin =
@@ -41,7 +41,7 @@ export type WikiGenerationRunOrigin =
  * Why a run left an entry alone, as it records it: the automatic rule's
  * reason, or `in_progress`, another run is writing the entry for this release.
  */
-export type WikiGenerationSkipReason = 'human' | 'hidden' | 'newer_source' | 'unchanged_source' | 'in_progress';
+export type WikiGenerationSkipReason = WikiAutomaticSelectionRefusal | 'in_progress';
 
 export type WikiGenerationRunRecord = Readonly<{
   runId: string;
@@ -88,7 +88,7 @@ export type WikiGenerationRunRecording =
  * in one transaction, and a single start must not hold a package lock while it
  * waits for this one.
  */
-const lockRunOrder = Effect.fn('wiki-authoring.lock-run-order')(function* (transaction: Transaction): Effect.fn.Return<void, unknown> {
+const lockRunOrder = Effect.fn('wiki-authoring.lock-run-order')(function* (transaction: WorkshopDatabaseTransaction): Effect.fn.Return<void, unknown> {
   yield* portStep(() => transaction.execute(sql`select pg_advisory_xact_lock(hashtextextended('wiki-generation:run-order', 0))`));
 });
 
@@ -96,7 +96,7 @@ const lockRunOrder = Effect.fn('wiki-authoring.lock-run-order')(function* (trans
  * Serializes the runs a package records, so two starts that read the same
  * entries as free cannot both claim them. Held until the transaction ends.
  */
-const lockPackageRuns = Effect.fn('wiki-authoring.lock-package-runs')(function* (transaction: Transaction, packageRecordId: string): Effect.fn.Return<void, unknown> {
+const lockPackageRuns = Effect.fn('wiki-authoring.lock-package-runs')(function* (transaction: WorkshopDatabaseTransaction, packageRecordId: string): Effect.fn.Return<void, unknown> {
   yield* portStep(() => transaction.execute(sql`
     select pg_advisory_xact_lock(hashtextextended(${`wiki-generation:${packageRecordId}`}, 0))
   `));
@@ -135,7 +135,7 @@ export function recordWikiGenerationRun(
 }
 
 export const recordWikiGenerationRunInTransaction = Effect.fn('wiki-authoring.record-wiki-generation-run-in-transaction')(function* (
-  transaction: Transaction,
+  transaction: WorkshopDatabaseTransaction,
   record: WikiGenerationRunRecord,
 ): Effect.fn.Return<WikiGenerationRunRecording, unknown> {
   const planned = record.lanes.reduce((total, lane) => total + lane.length, 0);
@@ -213,7 +213,7 @@ type SettledOutcome = 'selected' | 'proposed' | 'superseded' | 'refused' | 'fail
 type RunningRun = Pick<typeof wikiGenerationRuns.$inferSelect, 'runId' | 'written' | 'skipped' | 'failed'>;
 
 /** Locks the running row and reads the counters this settlement will advance. */
-const lockRunningRun = Effect.fn('wiki-authoring.lock-running-run')(function* (transaction: Transaction, runId: string): Effect.fn.Return<RunningRun | undefined, unknown> {
+const lockRunningRun = Effect.fn('wiki-authoring.lock-running-run')(function* (transaction: WorkshopDatabaseTransaction, runId: string): Effect.fn.Return<RunningRun | undefined, unknown> {
   const [run] = yield* portStep(() => transaction
     .select({
       runId: wikiGenerationRuns.runId,
@@ -228,7 +228,7 @@ const lockRunningRun = Effect.fn('wiki-authoring.lock-running-run')(function* (t
 });
 
 /** Adds what this transaction settled to the locked run and finishes it once nothing is pending. */
-const applySettled = Effect.fn('wiki-authoring.apply-settled')(function* (transaction: Transaction, run: RunningRun, settled: readonly SettledOutcome[]) {
+const applySettled = Effect.fn('wiki-authoring.apply-settled')(function* (transaction: WorkshopDatabaseTransaction, run: RunningRun, settled: readonly SettledOutcome[]) {
   const [pending] = yield* portStep(() => transaction
     .select({ entryId: wikiGenerationRunEntries.entryId })
     .from(wikiGenerationRunEntries)
@@ -452,35 +452,7 @@ export type WikiGenerationRunListQuery = Readonly<{
   limit: number;
 }>;
 
-type RegistryRequestKind = (typeof workshopRegistryPublicationRequests.$inferSelect)['kind'];
-
-export type WikiGenerationRunRow = Readonly<{
-  runId: string;
-  packageRecordId: string;
-  packageId: string;
-  title: string;
-  version: string;
-  releaseId: string;
-  trigger: 'manual' | 'source_event';
-  /** The kind of the Registry event that started an automatic run. */
-  event: RegistryRequestKind | null;
-  actor: Readonly<{ displayName: string; username: string; publisherId: string }> | null;
-  retryOfRunId: string | null;
-  scope: 'release' | 'entries';
-  rewrite: boolean;
-  fallback: boolean;
-  model: string | null;
-  lanes: number;
-  planned: number;
-  written: number;
-  skipped: number;
-  failed: number;
-  status: 'running' | 'succeeded' | 'partial' | 'failed';
-  startedAt: Date;
-  finishedAt: Date | null;
-  /** Whether a later run retried this one's failed entries. */
-  retried: boolean;
-}>;
+export type WikiGenerationRunRow = Readonly<ReturnType<typeof runRow>>;
 
 export type WikiGenerationRunList = Readonly<{
   items: readonly WikiGenerationRunRow[];
@@ -500,7 +472,7 @@ function runFilters(query: Pick<WikiGenerationRunListQuery, 'search' | 'status' 
   if (query.status === 'running') conditions.push(eq(wikiGenerationRuns.status, 'running'));
   if (query.status === 'failures') conditions.push(inArray(wikiGenerationRuns.status, ['partial', 'failed']));
   if (query.search !== '') {
-    const pattern = `%${query.search.replace(/[\\%_]/gu, (character) => `\\${character}`)}%`;
+    const pattern = workshopContainsPattern(query.search);
     conditions.push(or(
       ilike(workshopPackageReleases.displayName, pattern),
       ilike(workshopPackages.packageId, pattern),
@@ -544,7 +516,7 @@ function runRowSelection() {
 }
 
 /** Runs with their release, package, starting event and actor, ready for a filter. */
-function selectRunRows(transaction: Transaction) {
+function selectRunRows(transaction: WorkshopDatabaseTransaction) {
   return transaction
     .select(runRowSelection())
     .from(wikiGenerationRuns)
@@ -560,33 +532,12 @@ function selectRunRows(transaction: Transaction) {
 
 type SelectedRunRow = Awaited<ReturnType<typeof selectRunRows>>[number];
 
-function runRow(row: SelectedRunRow): WikiGenerationRunRow {
+function runRow({ actorDisplayName, actorUsername, actorPublisherId, ...run }: SelectedRunRow) {
   return {
-    runId: row.runId,
-    packageRecordId: row.packageRecordId,
-    packageId: row.packageId,
-    title: row.title,
-    version: row.version,
-    releaseId: row.releaseId,
-    trigger: row.trigger,
-    event: row.event ?? null,
-    actor: row.actorDisplayName === null || row.actorUsername === null || row.actorPublisherId === null
+    ...run,
+    actor: actorDisplayName === null || actorUsername === null || actorPublisherId === null
       ? null
-      : { displayName: row.actorDisplayName, username: row.actorUsername, publisherId: row.actorPublisherId },
-    retryOfRunId: row.retryOfRunId,
-    scope: row.scope,
-    rewrite: row.rewrite,
-    fallback: row.fallback,
-    model: row.model,
-    lanes: row.lanes,
-    planned: row.planned,
-    written: row.written,
-    skipped: row.skipped,
-    failed: row.failed,
-    status: row.status,
-    startedAt: row.startedAt,
-    finishedAt: row.finishedAt,
-    retried: row.retried,
+      : { displayName: actorDisplayName, username: actorUsername, publisherId: actorPublisherId },
   };
 }
 

@@ -1,6 +1,6 @@
 import type { VersionKey } from '@daoyuan/content/versioning';
-import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
-import type { LoreRecord } from '@daoyuan/content/lore/domain';
+import type { CharacterLinkEntry } from '@daoyuan/content/character/domain';
+import type { LoreIndexEntry } from '@daoyuan/content/lore/domain';
 import { characterPath } from '@daoyuan/content/character/routes';
 import { loreEntryPath } from '@daoyuan/content/lore/routes';
 
@@ -22,8 +22,8 @@ export type CatalogTermLinks = Readonly<{
   lore: readonly CatalogTermLink[];
 }>;
 
-export type CharacterTermLinkSource = Pick<CharacterRecord, 'name' | 'aliases'>;
-export type LoreTermLinkSource = Pick<LoreRecord, 'id' | 'category' | 'title' | 'keys'>;
+export type CharacterTermLinkSource = CharacterLinkEntry;
+export type LoreTermLinkSource = LoreIndexEntry;
 
 /** A character's name and aliases, linked to `href`. */
 export function characterTermLink(href: string, character: CharacterTermLinkSource): CatalogTermLink {

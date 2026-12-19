@@ -1,19 +1,12 @@
 import 'server-only';
 
 import { defineRule } from '@daoyuan/rule-engine/engine';
-import { workshopEntryKindsAt } from '@daoyuan/domain/entry-content';
-import {
-  workshopEntryArchivePath,
-  workshopEntryOrderGroup,
-  workshopEntryOrderingKey,
-} from '@daoyuan/domain/entry-content/facts';
+import { isExactWorkshopOrder, workshopEntryOrders } from '@daoyuan/domain/entry-content';
+import { workshopEntryArchivePath } from '@daoyuan/domain/entry-content/facts';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import type {
   ValidationRuleFindingV1,
 } from '@daoyuan/rules/findings';
-import type {
-  ValidationSnapshotDataV3,
-} from '@daoyuan/domain/submission/validation-snapshot';
 
 import {
   assetLocator,
@@ -21,32 +14,23 @@ import {
   ruleFinding,
 } from '../findings';
 import { analyzeSnapshotResourceReferences } from '../resource-analysis';
+import type { WorkshopValidationRuleInput } from '../replacements';
 
-function sameExactMembers(actual: readonly string[], expected: readonly string[]): boolean {
-  const expectedSet = new Set(expected);
-  return actual.length === expected.length
-    && new Set(actual).size === actual.length
-    && actual.every((value) => expectedSet.has(value));
-}
-
-export const archiveClosureRule = defineRule<ValidationSnapshotDataV3, ValidationRuleFindingV1>({
+/**
+ * Version 4: orderings close over additions only, since a replacement has no
+ * ordering slot, and a release of replacements alone is runtime content.
+ */
+export const archiveClosureRule = defineRule<WorkshopValidationRuleInput, ValidationRuleFindingV1>({
   ruleId: 'archive.submission-closure',
-  ruleVersion: '3',
+  ruleVersion: '4',
   target: 'archive',
   evaluate(snapshot) {
     const findings: ValidationRuleFindingV1[] = [];
     const { data: draft } = snapshot.draft;
-    // Each entry ordering of the Draft's version closes over the entries of
+    // Each entry ordering of the Draft's version closes over the additions of
     // its kinds and reports under its release order group.
-    const orderings = new Map(workshopEntryKindsAt(draft.contentVersion).map((kind) => [
-      workshopEntryOrderingKey(kind),
-      { group: workshopEntryOrderGroup(kind), entryIds: [] as string[] },
-    ]));
-    for (const [entryId, entry] of Object.entries(draft.entries)) {
-      orderings.get(workshopEntryOrderingKey(entry.type))?.entryIds.push(entryId);
-    }
-    for (const [key, { group, entryIds }] of orderings) {
-      if (!sameExactMembers(draft.ordering[key], entryIds)) {
+    for (const [key, { group, entryIds }] of workshopEntryOrders(draft.contentVersion, draft.entries)) {
+      if (!isExactWorkshopOrder(draft.ordering[key], entryIds)) {
         findings.push(ruleFinding(
           `${group}_order_incomplete`,
           `${group.charAt(0).toUpperCase()}${group.slice(1)} order must be a complete duplicate-free entry permutation`,
@@ -54,7 +38,7 @@ export const archiveClosureRule = defineRule<ValidationSnapshotDataV3, Validatio
         ));
       }
     }
-    if (!sameExactMembers(draft.ordering.styleOrder, Object.keys(draft.styles))) {
+    if (!isExactWorkshopOrder(draft.ordering.styleOrder, Object.keys(draft.styles))) {
       findings.push(ruleFinding(
         'style_order_incomplete',
         'Style order must be a complete duplicate-free file permutation',
@@ -62,6 +46,7 @@ export const archiveClosureRule = defineRule<ValidationSnapshotDataV3, Validatio
       ));
     }
 
+    // Every entry of either operation has its own signed document.
     const archivePaths = [
       ...Object.entries(draft.entries).map(([entryId, entry]) => workshopEntryArchivePath(entry.type, entryId)),
       ...(draft.readme === null ? [] : ['README.md']),

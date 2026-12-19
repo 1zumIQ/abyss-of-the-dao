@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
 
-import { digestSha256, digestSha256Hex } from '@daoyuan/crypto/sha256';
+import { digestSha256, digestSha256Hex, digestSha256HexSync } from '@daoyuan/crypto/sha256';
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
@@ -41,6 +41,7 @@ describe('SHA-256 digest', () => {
   ] as const)('keeps native and fallback digests identical for %s bytes', async (_label, bytes) => {
     const expected = createHash('sha256').update(bytes).digest('hex');
     expect(await digestSha256Hex(bytes)).toBe(expected);
+    expect(digestSha256HexSync(bytes)).toBe(expected);
     const getRandomValues = crypto.getRandomValues.bind(crypto);
     for (const api of [undefined, { getRandomValues }, { subtle: {} }]) {
       vi.stubGlobal('crypto', api);

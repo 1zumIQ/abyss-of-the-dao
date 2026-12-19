@@ -121,6 +121,18 @@ describe('Script Review tool stages', () => {
   });
 
   it.each([
+    ['replacement_original_unavailable', 'SCRIPT_REVIEW_REPLACEMENT_ORIGINAL_UNAVAILABLE', true],
+    ['replacement_patch_invalid', 'SCRIPT_REVIEW_REPLACEMENT_PATCH_INVALID', false],
+  ] as const)('fails closed with the replacement reason %s without a Sandbox', async (code, failureCode, retryable) => {
+    const { stages, openSandbox } = harness({ read: async () => ({ ok: false, code }) });
+    await expect(stages.originalScan(input)).resolves.toMatchObject({
+      outcome: 'failed',
+      failure: { code: failureCode, retryable },
+    });
+    expect(openSandbox).not.toHaveBeenCalled();
+  });
+
+  it.each([
     ['unavailable Sandbox', { kind: 'unavailable' }, 'SCRIPT_REVIEW_SANDBOX_UNAVAILABLE', true],
     ['timeout', { kind: 'timed_out' }, 'SCRIPT_REVIEW_JS_X_RAY_TIMEOUT', false],
     ['crashed runner', { kind: 'exited', exitCode: 137, stdout: '' }, 'SCRIPT_REVIEW_JS_X_RAY_FAILED', false],

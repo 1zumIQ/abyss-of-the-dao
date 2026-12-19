@@ -2,21 +2,14 @@
 import { messages } from "./messages";
 import { useTranslations } from '@daoyuan/i18n/react';
 
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { memo, useEffect, useMemo, useRef, type CSSProperties } from 'react';
 
 import { displayFortuneName } from '@daoyuan/content/fortune/domain';
 import { useAppRouterWindowVirtualizer } from '@daoyuan/ui/window-virtualizer';
 import type { FortuneSummaryRecord } from '@/features/fortune/contracts';
 import { SearchHighlightedText } from '@/shared/search/SearchHighlight';
-import { chunkRows, readCssLength } from '@/shared/shell/grid-metrics';
+import { chunkRows, useGridMetrics } from '@/shared/shell/grid-metrics';
 import { useFortunePage } from "./FortunePageProvider";
-
-type GridMetrics = {
-  columns: number;
-  gapPx: number;
-  rowHeightPx: number;
-  scrollMargin: number;
-};
 
 type VirtualGridStyle = CSSProperties & {
   '--virtual-grid-columns'?: string;
@@ -24,31 +17,14 @@ type VirtualGridStyle = CSSProperties & {
 };
 
 const VIRTUALIZATION_THRESHOLD = 40;
-const DEFAULT_GRID_CARD_MIN_REM = 7;
-const DEFAULT_GRID_GAP_REM = 0.5;
-const DEFAULT_ROW_HEIGHT_REM = 2.75;
-const METRIC_DELTA = 0.5;
-const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
-
-function hasMetricChanged(current: GridMetrics, next: GridMetrics): boolean {
-  return (
-    current.columns !== next.columns
-    || Math.abs(current.gapPx - next.gapPx) > METRIC_DELTA
-    || Math.abs(current.rowHeightPx - next.rowHeightPx) > METRIC_DELTA
-    || Math.abs(current.scrollMargin - next.scrollMargin) > METRIC_DELTA
-  );
-}
-
-function measureGrid(element: HTMLElement): GridMetrics {
-  const style = window.getComputedStyle(element);
-  const width = element.getBoundingClientRect().width || element.offsetWidth || window.innerWidth;
-  const gapPx = readCssLength(style, '--fortune-grid-gap', DEFAULT_GRID_GAP_REM);
-  const cardMinPx = readCssLength(style, '--fortune-grid-card-min', DEFAULT_GRID_CARD_MIN_REM);
-  const rowHeightPx = readCssLength(style, '--fortune-grid-row-height', DEFAULT_ROW_HEIGHT_REM);
-  const columns = Math.max(1, Math.floor((width + gapPx) / (cardMinPx + gapPx)));
-  const scrollMargin = element.getBoundingClientRect().top + window.scrollY;
-  return { columns, gapPx, rowHeightPx, scrollMargin };
-}
+const fortuneGrid = {
+  gapProperty: '--fortune-grid-gap',
+  defaultGapRem: 0.5,
+  cardMinProperty: '--fortune-grid-card-min',
+  defaultCardMinRem: 7,
+  rowHeightProperty: '--fortune-grid-row-height',
+  defaultRowHeightRem: 2.75,
+};
 
 const FortuneListItem = memo(function FortuneListItem({ fortune, selected, onSelect }: {
   fortune: FortuneSummaryRecord;
@@ -75,32 +51,7 @@ export function VirtualizedFortuneGrid({ fortunes }: { fortunes: FortuneSummaryR
   const t = useTranslations(messages);
   const { selectedFortuneId, selectFortune } = useFortunePage();
   const gridRef = useRef<HTMLElement | null>(null);
-  const [metrics, setMetrics] = useState<GridMetrics>(() => ({
-    columns: 1,
-    gapPx: DEFAULT_GRID_GAP_REM * 16,
-    rowHeightPx: DEFAULT_ROW_HEIGHT_REM * 16,
-    scrollMargin: 0,
-  }));
-
-  useBrowserLayoutEffect(() => {
-    if (!gridRef.current) return undefined;
-    const element = gridRef.current;
-    const updateMetrics = () => {
-      const next = measureGrid(element);
-      setMetrics((current) => (hasMetricChanged(current, next) ? next : current));
-    };
-    updateMetrics();
-    const frame = window.requestAnimationFrame(updateMetrics);
-    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(updateMetrics);
-    observer?.observe(element);
-    window.addEventListener('resize', updateMetrics);
-    return () => {
-      window.cancelAnimationFrame(frame);
-      observer?.disconnect();
-      window.removeEventListener('resize', updateMetrics);
-    };
-  }, [fortunes.length]);
-
+  const metrics = useGridMetrics(gridRef, fortunes.length, fortuneGrid);
   const rows = useMemo(() => chunkRows(fortunes, metrics.columns), [fortunes, metrics.columns]);
   const shouldVirtualize = fortunes.length > VIRTUALIZATION_THRESHOLD;
   const {

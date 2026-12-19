@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { translate, type Locale } from '@daoyuan/i18n/core';
 
 import type { LocalPreviewActualDiagnosticV1 } from '@daoyuan/previewer/domain/actual-state';
+import type { LocalPreviewReplacementAnalysis } from '@daoyuan/previewer/domain/replacements';
 import {
   createLocalPreviewDiagnosticOverlayViewModelV1,
   localPreviewDiagnosticOverlayViewModelSchemaV1,
+  presentLocalPreviewReplacementDetails,
   presentLocalPreviewTavernApplyEvidence,
   presentLocalPreviewTavernApplyRejection,
   type LocalPreviewDiagnosticDetailV1,
@@ -285,4 +287,78 @@ describe('local preview diagnostic evidence', () => {
     expect(detailText(item.details.slice(0, 1))).toMatch(/x…: current version/u);
   });
 
+
+  it('names an installed ineligible release and the card components it conflicts with', () => {
+    const result = localPreviewDiagnosticOverlayViewModelSchemaV1.parse(overlay([{
+      code: 'PACKAGE_RELEASE_INELIGIBLE', effect: 'blocking',
+      subjects: [{
+        kind: 'release-ineligible',
+        packageId: 'mod:pub_v1_00000000000000000000000000000001.old_realms',
+        version: '1.2.0',
+        componentIds: ['daoyuan.realm.immortal'],
+      }],
+    }]));
+    const text = detailText(result.items[0]!.details);
+    expect(text).toContain('old_realms v1.2.0');
+    expect(text).toContain('daoyuan.realm.immortal');
+    expect(detailText(result.items[0]!.details, 'zh')).toContain('与角色卡组件 daoyuan.realm.immortal 冲突');
+  });
+
+  it('names a conflicting field, the target and every contributing declaration', () => {
+    const contributors = [
+      { packageId: 'mod:pub_v1_00000000000000000000000000000001.alpha', version: '1.0.0', entryId: 'entry_alpha_patch' },
+      { packageId: 'mod:pub_v1_00000000000000000000000000000002.beta', version: '2.1.0', entryId: 'entry_beta_patch' },
+    ];
+    const analysis: LocalPreviewReplacementAnalysis = {
+      targets: [{
+        target: { packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.heroine' },
+        kind: 'worldbook',
+        ownerVersion: '5.6.0',
+        declarations: contributors,
+        status: 'conflict',
+        content: null,
+        conflicts: [{ pointer: '/worldbook/content', contributors }],
+      }],
+      issues: [{
+        kind: 'target',
+        reason: 'target-missing',
+        declaration: contributors[0]!,
+        target: { packageId: 'dlc:daoyuan.snow', entryId: 'entry_missing' },
+        ownerVersion: '1.0.0',
+      }],
+    };
+    const details = presentLocalPreviewReplacementDetails(analysis);
+    const conflict = detailText(details.REPLACEMENT_CONFLICT);
+    expect(conflict).toContain('Entry daoyuan.worldbook.heroine of Core v5.6.0');
+    expect(conflict).toContain('field /worldbook/content');
+    expect(conflict).toContain('alpha v1.0.0 (entry_alpha_patch)');
+    expect(conflict).toContain('beta v2.1.0 (entry_beta_patch)');
+    expect(detailText(details.REPLACEMENT_CONFLICT, 'zh')).toContain('字段 /worldbook/content');
+    const target = detailText(details.REPLACEMENT_TARGET_INVALID);
+    expect(target).toContain('Entry entry_missing of snow v1.0.0');
+    expect(target).toContain('has no such entry');
+    expect(details.REPLACEMENT_PATCH_INVALID).toBeUndefined();
+  });
+
+  it('names the authoring version by the text failure or owner conflict it concerns', () => {
+    const contributor = { packageId: 'mod:pub_v1_00000000000000000000000000000001.alpha', version: '1.0.0', entryId: 'entry_alpha_patch' };
+    const target = (entryId: string) => ({ packageId: 'daoyuan.core', entryId });
+    const text = (reason: 'text-base-mismatch' | 'text-alignment-limit' | 'text-patch-invalid') => detailText(
+      presentLocalPreviewReplacementDetails({ issues: [], targets: [{
+        target: target('daoyuan.worldbook.heroine'), kind: 'worldbook', ownerVersion: '5.6.0', declarations: [contributor],
+        status: 'invalid-patch', content: null,
+        failures: [{ declaration: contributor, failure: { reason, pointer: '/worldbook/content', baseVersion: '5.1.0' } }],
+      }] }).REPLACEMENT_PATCH_INVALID,
+    );
+    expect(text('text-base-mismatch')).toContain('Could not verify the original body at 5.1.0');
+    expect(text('text-alignment-limit')).toContain('Changes since 5.1.0 exceed the automatic comparison limit');
+    expect(text('text-patch-invalid')).toContain('the change does not apply to the published original');
+    expect(text('text-patch-invalid')).not.toContain('5.1.0');
+    const conflict = detailText(presentLocalPreviewReplacementDetails({ issues: [], targets: [{
+      target: target('daoyuan.worldbook.heroine'), kind: 'worldbook', ownerVersion: '5.6.0', declarations: [contributor],
+      status: 'conflict', content: null,
+      conflicts: [{ pointer: '/worldbook/content', baseVersion: '5.1.0', line: 2, contributors: [contributor] }],
+    }] }).REPLACEMENT_CONFLICT);
+    expect(conflict).toContain('Could not merge edits from 5.1.0 with changes by the owner');
+  });
 });

@@ -1,3 +1,4 @@
+import { workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 import {
@@ -17,11 +18,13 @@ import {
   type LocalPreviewProposedPackageV1,
   type LocalPreviewResolutionDiagnosticCode,
 } from './proposal';
+import type { LocalPreviewReplacementAnalysis } from './replacements';
 
 export const localPreviewCheckDiagnosticCodes = [
   'DEPENDENCY_MISSING',
   'DEPENDENCY_RANGE_UNSATISFIED',
   'DECLARED_CONFLICT',
+  'RELEASE_INELIGIBLE',
   'DEPENDENCY_CYCLE',
   'CORE_INCOMPATIBLE',
   'UNAVAILABLE_PACKAGE_RELEASE',
@@ -31,6 +34,13 @@ export const localPreviewCheckDiagnosticCodes = [
   'EXTERNAL_SCOPE_UNVERIFIED',
   'TAVERN_APPLY_SOURCE_UNVERIFIED',
   'TAVERN_APPLY_PLAN_INVALID',
+  // In-place replacements, each blocking before any host mutation.
+  'REPLACEMENT_TARGET_INVALID',
+  'REPLACEMENT_ORIGINAL_UNAVAILABLE',
+  'REPLACEMENT_PATCH_INVALID',
+  'REPLACEMENT_CONFLICT',
+  'REPLACEMENT_RESULT_INVALID',
+  'CHARACTER_POOL_SLOT_INVALID',
 ] as const;
 
 type LocalPreviewCheckDiagnosticCode =
@@ -66,21 +76,10 @@ export const localPreviewNoVerdictReasons = [
 export type LocalPreviewNoVerdictReason =
   typeof localPreviewNoVerdictReasons[number];
 
-type LocalPreviewVerdictV1 = 'valid' | 'valid-with-warnings' | 'invalid';
+export const localPreviewVerdicts = ['valid', 'valid-with-warnings', 'invalid'] as const;
+type LocalPreviewVerdictV1 = typeof localPreviewVerdicts[number];
 
-export type LocalPreviewVerdictResultV1 =
-  | Readonly<{
-    status: 'no-verdict';
-    verdict: null;
-    reason: LocalPreviewNoVerdictReason;
-    diagnosticCodes: readonly LocalPreviewVerdictDiagnosticCode[];
-  }>
-  | Readonly<{
-    status: 'verdict';
-    verdict: LocalPreviewVerdictV1;
-    reason: null;
-    diagnosticCodes: readonly LocalPreviewVerdictDiagnosticCode[];
-  }>;
+export type LocalPreviewVerdictResultV1 = ReturnType<typeof evaluateLocalPreviewVerdictV1>;
 
 /** Warnings describe reviewable findings and never block applying a plan. */
 export function isLocalPreviewVerdictApplicableV1(
@@ -131,6 +130,7 @@ const checkDiagnosticEffects = {
   DEPENDENCY_MISSING: 'blocking',
   DEPENDENCY_RANGE_UNSATISFIED: 'blocking',
   DECLARED_CONFLICT: 'blocking',
+  RELEASE_INELIGIBLE: 'blocking',
   DEPENDENCY_CYCLE: 'blocking',
   CORE_INCOMPATIBLE: 'blocking',
   UNAVAILABLE_PACKAGE_RELEASE: 'blocking',
@@ -140,6 +140,12 @@ const checkDiagnosticEffects = {
   EXTERNAL_SCOPE_UNVERIFIED: 'warning',
   TAVERN_APPLY_SOURCE_UNVERIFIED: 'blocking',
   TAVERN_APPLY_PLAN_INVALID: 'blocking',
+  REPLACEMENT_TARGET_INVALID: 'blocking',
+  REPLACEMENT_ORIGINAL_UNAVAILABLE: 'blocking',
+  REPLACEMENT_PATCH_INVALID: 'blocking',
+  REPLACEMENT_CONFLICT: 'blocking',
+  REPLACEMENT_RESULT_INVALID: 'blocking',
+  CHARACTER_POOL_SLOT_INVALID: 'blocking',
 } as const satisfies Readonly<Record<
   LocalPreviewCheckDiagnosticCode,
   LocalPreviewVerdictDiagnosticV1['effect']
@@ -151,11 +157,44 @@ const resolutionDiagnosticEffects = {
   DEPENDENCY_CYCLE: 'blocking',
   HARD_EXCLUSION_REQUIRED: 'blocking',
   HARD_PIN_UNAVAILABLE: 'blocking',
+  RELEASE_INELIGIBLE: 'blocking',
   RESOLUTION_RESULT_INVALID: 'blocking',
 } as const satisfies Readonly<Record<
   LocalPreviewResolutionDiagnosticCode,
   LocalPreviewVerdictDiagnosticV1['effect']
 >>;
+
+export const replacementDiagnosticCode = {
+  target: 'REPLACEMENT_TARGET_INVALID',
+  'character-pool-slot': 'CHARACTER_POOL_SLOT_INVALID',
+  'original-unavailable': 'REPLACEMENT_ORIGINAL_UNAVAILABLE',
+  'invalid-patch': 'REPLACEMENT_PATCH_INVALID',
+  conflict: 'REPLACEMENT_CONFLICT',
+  'invalid-result': 'REPLACEMENT_RESULT_INVALID',
+} as const satisfies Readonly<Record<
+  Exclude<LocalPreviewReplacementAnalysis['targets'][number]['status'], 'merged'>
+    | LocalPreviewReplacementAnalysis['issues'][number]['kind'],
+  LocalPreviewCheckDiagnosticCode
+>>;
+
+/**
+ * The blocking findings of a proposed configuration's in-place replacements.
+ * An invalid patch, a conflict between valid patches and an invalid merged
+ * result stay distinct; each names its target in the analysis.
+ */
+export function localPreviewReplacementCheckDiagnosticsV1(
+  analysis: LocalPreviewReplacementAnalysis | null,
+): readonly Readonly<{ code: LocalPreviewCheckDiagnosticCode }>[] {
+  if (analysis === null) return Object.freeze([]);
+  const codes = new Set<LocalPreviewCheckDiagnosticCode>();
+  for (const target of analysis.targets) {
+    if (target.status !== 'merged') codes.add(replacementDiagnosticCode[target.status]);
+  }
+  for (const issue of analysis.issues) {
+    codes.add(replacementDiagnosticCode[issue.kind]);
+  }
+  return Object.freeze([...codes].sort(compareUtf16CodeUnits).map((code) => Object.freeze({ code })));
+}
 
 type LocalPreviewVerdictDiagnosticEffectV1 =
   LocalPreviewActualDiagnosticEffect;
@@ -184,19 +223,13 @@ function stableCodes(
 function noVerdict(
   reason: LocalPreviewNoVerdictReason,
   codes: Iterable<LocalPreviewVerdictDiagnosticCode>,
-): LocalPreviewVerdictResultV1 {
+) {
   return deepFreezeLocalPreviewValue({
     status: 'no-verdict',
     verdict: null,
     reason,
     diagnosticCodes: stableCodes(codes),
-  }) as LocalPreviewVerdictResultV1;
-}
-
-function phaseReason(
-  phase: Exclude<LocalPreviewVerdictPhaseV1, 'complete'>,
-): LocalPreviewNoVerdictReason {
-  return phase;
+  } as const);
 }
 
 function normalizeExtraDiagnostic(
@@ -243,9 +276,7 @@ export function proposedPackageSupersedesActualDiagnostics(
     return true;
   }
 
-  const actualEntries = new Map(actualPackage.entries.map((entry) => (
-    [entry.entryId, entry] as const
-  )));
+  const actualEntries = workshopEntriesById(actualPackage.entries);
   if (actualEntries.size !== proposedPackage.entries.length) return true;
   return proposedPackage.entries.some((entry) => {
     const actualEntry = actualEntries.get(entry.entryId);
@@ -265,33 +296,25 @@ export function proposedPackageSupersedesActualDiagnostics(
 /**
  * Package findings describe the imported baseline. They stop affecting the
  * proposed verdict once that exact target has been removed, replaced, or
- * rebuilt from authenticated release defaults. Optional component findings
- * apply only while selected; required-component and global facts remain.
+ * rebuilt from authenticated release defaults. Core and global facts remain.
  */
 function scopedActualDiagnostics(
   state: LocalPreviewProposalStateV1,
 ): readonly LocalPreviewActualDiagnosticV1[] {
   if (!state.actual) return Object.freeze([]);
-  const allComponentDiagnostics = state.actual.components.flatMap(
-    ({ diagnostics }) => diagnostics,
-  );
+  const coreDiagnostics = state.actual.core?.diagnostics ?? [];
   const allPackageDiagnostics = state.actual.packages.flatMap(
     ({ diagnostics }) => diagnostics,
   );
   const nodeDiagnosticCodes = new Set([
-    ...allComponentDiagnostics,
+    ...coreDiagnostics,
     ...allPackageDiagnostics,
   ].map(({ code }) => code));
   const globalDiagnostics = state.actual.diagnostics.filter(({ code }) => (
     !nodeDiagnosticCodes.has(code)
   ));
   const proposedPackages = new Map(state.packages.map((pkg) => [pkg.id, pkg] as const));
-  const proposedComponentIds = new Set(state.components.map(({ id }) => id));
-  const componentDiagnostics = state.actual.components.flatMap(
-    ({ id, required, diagnostics }) => (
-      required || proposedComponentIds.has(id) ? diagnostics : []
-    ),
-  );
+  const componentDiagnostics = coreDiagnostics;
   const packageDiagnostics = state.actual.packages.flatMap((pkg) => (
     proposedPackageSupersedesActualDiagnostics(pkg, proposedPackages.get(pkg.id))
       ? []
@@ -317,7 +340,7 @@ export function evaluateLocalPreviewVerdictV1(input: Readonly<{
     code: LocalPreviewCheckDiagnosticCode;
     effect?: LocalPreviewVerdictDiagnosticV1['effect'];
   }>[];
-}>): LocalPreviewVerdictResultV1 {
+}>) {
   const actualDiagnostics = scopedActualDiagnostics(input.state);
   const actualCodes = actualDiagnostics.map(({ code }) => code);
   const resolutionCodes = input.state.resolution.diagnosticCodes;
@@ -329,7 +352,7 @@ export function evaluateLocalPreviewVerdictV1(input: Readonly<{
   ];
 
   if (input.phase !== 'complete') {
-    return noVerdict(phaseReason(input.phase), allCodes);
+    return noVerdict(input.phase, allCodes);
   }
   if (input.state.actual === null) {
     return noVerdict('pending-card-context', allCodes);
@@ -389,5 +412,5 @@ export function evaluateLocalPreviewVerdictV1(input: Readonly<{
     verdict,
     reason: null,
     diagnosticCodes: codes,
-  }) as LocalPreviewVerdictResultV1;
+  } as const);
 }

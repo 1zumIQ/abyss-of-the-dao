@@ -9,9 +9,7 @@ import {
   type PublicationExecutionFenceV1,
 } from './attempt';
 import { publicationArtifactIdentitySchemaV1 } from './build';
-import { releasePublicationIdSchema } from './release-publication';
 import {
-  publicationAttemptIdSchema,
   publicationFailureSchemaV1,
   publicationObjectIdSchema,
   publicationPreClaimExecutionFailureClassificationSchema,
@@ -20,8 +18,8 @@ import {
 } from './shared';
 
 export const publicationWorkflowInputDataSchemaV1 = z.object({
-  releasePublicationId: releasePublicationIdSchema.toLowerCase(),
-  attemptId: publicationAttemptIdSchema.toLowerCase(),
+  releasePublicationId: publicationExecutionFenceSchemaV1.shape.releasePublicationId.toLowerCase(),
+  attemptId: publicationExecutionFenceSchemaV1.shape.attemptId.toLowerCase(),
 });
 
 export const publicationWorkflowInputCodec = createSingleVersionEnvelopeCodec({

@@ -65,12 +65,13 @@
     "@types/node": "catalog:",
     "@types/semver": "catalog:",
     "@types/validator": "catalog:",
+    "acorn": "catalog:",
     "eslint": "catalog:",
+    "fast-check": "catalog:",
     "tsrs": "catalog:",
     "tsx": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:",
-    "wrangler": "catalog:",
-    "fast-check": "catalog:"
+    "wrangler": "catalog:"
   }
 }

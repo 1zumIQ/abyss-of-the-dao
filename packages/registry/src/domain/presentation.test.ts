@@ -5,6 +5,7 @@ import {
   formatPublishedDateCompact,
   packagePageRoute,
   publisherInitial,
+  replacementTargetOwnerLabel,
   workshopDirectoryPath,
 } from './presentation';
 
@@ -26,6 +27,12 @@ describe('Workshop Registry presentation projections', () => {
       '/workshop?query=%E9%9B%AA+%E6%99%AF&type=mod&tag=character',
     );
     expect(workshopDirectoryPath({ query: null, type: 'all', tag: null })).toBe('/workshop');
+  });
+
+  it('names a replacement target owner by the core ID or a package local name', () => {
+    expect(replacementTargetOwnerLabel('daoyuan.core')).toBe('daoyuan.core');
+    expect(replacementTargetOwnerLabel('dlc:daoyuan.workshop_character_pool')).toBe('workshop_character_pool');
+    expect(replacementTargetOwnerLabel(`mod:pub_v1_${'a'.repeat(32)}.snow`)).toBe('snow');
   });
 
   it('takes the publisher initial from the trimmed display name', () => {

@@ -1,47 +1,31 @@
-import type { WorkshopPreviewWorkerRequest } from './protocol';
-
-export type WorkshopPreviewPackageIntent =
-  | Readonly<{ operation: 'add-unlocked'; version: null }>
-  | Readonly<{ operation: 'pin'; version: string }>
-  | Readonly<{ operation: 'remove'; version: null }>;
-
-type WorkshopPreviewPackageIntentInput = Extract<
-  WorkshopPreviewWorkerRequest,
-  { kind: 'set-package-intent' }
->['intent'];
+import { samePackageIntent, type ActivePackageIntent, type PackageIntent } from '@daoyuan/previewer/domain/package-intent';
 
 export type WorkshopPreviewPackageIntentUndo = Readonly<{
   packageId: string;
-  previousIntent: WorkshopPreviewPackageIntent | undefined;
+  previousIntent: ActivePackageIntent | undefined;
 }>;
 
 export type WorkshopPreviewPackageIntentCheckpoint = Readonly<{
   packageIntents: readonly (
-    readonly [string, WorkshopPreviewPackageIntent]
+    readonly [string, ActivePackageIntent]
   )[];
 }>;
 
 /** Only committed intents persist. Newer requests already carry their desired operation. */
 export class WorkshopPreviewPackageIntentCoordinator {
-  readonly #current = new Map<string, WorkshopPreviewPackageIntent>();
+  readonly #current = new Map<string, ActivePackageIntent>();
 
-  get current(): ReadonlyMap<string, WorkshopPreviewPackageIntent> {
+  get current(): ReadonlyMap<string, ActivePackageIntent> {
     return this.#current;
   }
 
-  matches(packageId: string, intent: WorkshopPreviewPackageIntentInput): boolean {
-    const current = this.#current.get(packageId);
-    return intent.operation === 'clear'
-      ? current === undefined
-      : current?.operation === intent.operation
-        && (intent.operation !== 'pin' || current.version === intent.version);
+  matches(packageId: string, intent: PackageIntent): boolean {
+    return samePackageIntent(this.#current.get(packageId), intent);
   }
 
-  commit(packageId: string, intent: WorkshopPreviewPackageIntentInput): void {
+  commit(packageId: string, intent: PackageIntent): void {
     if (intent.operation === 'clear') this.#current.delete(packageId);
-    else this.#current.set(packageId, intent.operation === 'pin'
-      ? Object.freeze({ operation: intent.operation, version: intent.version })
-      : Object.freeze({ operation: intent.operation, version: null }));
+    else this.#current.set(packageId, Object.freeze(intent.operation === 'pin' ? intent : { ...intent, version: null }));
   }
 
   captureUndo(packageId: string): WorkshopPreviewPackageIntentUndo {

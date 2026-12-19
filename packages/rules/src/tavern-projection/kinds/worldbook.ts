@@ -6,14 +6,22 @@ import {
   type WorkshopTavernWorldbookEntryV1,
 } from '@daoyuan/domain/tavern';
 import {
+  publishedWorldbookEntitySchemaV1,
   worldbookEntrySchemaV1 as workshopDymodWorldbookEntrySchemaV1,
   type WorldbookEntryV1 as WorkshopDymodWorldbookEntryV1,
 } from '@daoyuan/domain/entry-content/kind-content';
 import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/kinds';
 
-import type { RulesTavernProjection, WorldbookProjectionFacts } from './behavior';
+import type {
+  RulesTavernProjection,
+  WorkshopTavernEntityOriginalV1,
+  WorkshopTavernWorldbookOriginalIdentity,
+  WorldbookProjectionFacts,
+} from './behavior';
 import {
+  assertSameTavernProjection,
   finding,
+  WorkshopTavernOriginalUnrepresentableError,
   issueAt,
   sourceListPath,
   type WorkshopDymodTavernIncompatibilityFinding,
@@ -210,6 +218,129 @@ export function isLegacyWorldbookV1Source(
     && !extensions.ignore_budget;
 }
 
+function localValue<Value>(values: readonly Value[], value: Value): number {
+  const index = values.indexOf(value);
+  if (index < 0) throw new WorkshopTavernOriginalUnrepresentableError('worldbook');
+  return index;
+}
+
+/**
+ * The Worldbook body whose Tavern projection is `fields`: the exact inverse
+ * of the forward projection on every field it keeps. The identity supplies
+ * the fields a Tavern entry states outside its behavior: `id` (the Tavern
+ * UID), `comment` (the Tavern name) and `enabled` (the switch).
+ *
+ * Fields the forward projection does not keep take fixed values:
+ * - `selective` is `true`: secondary keys then reach Tavern exactly as
+ *   listed, and an entry without them behaves the same either way;
+ * - `extensions.vectorized` is `false` for a constant entry, whose constant
+ *   activation dominates;
+ * - `extensions.useProbability` is `true`, with `probability` the Tavern
+ *   probability, which also holds `100` for an entry that ignored it;
+ * - `extensions.sticky`, `cooldown` and `delay` are `null` when Tavern has
+ *   no effect, never `0`;
+ * - `extensions.delay_until_recursion` is `false` for no delay and `true`
+ *   for a delay of `1`;
+ * - `extensions.display_index` is `0`: a display order that never reaches
+ *   Tavern behavior;
+ * - `position` is derived from `extensions.position` and `use_regex` is
+ *   `true`, as their schema requires.
+ *
+ * Throws `WorkshopTavernOriginalUnrepresentableError` when no body projects
+ * to `fields`, for example a group scoring that follows the global setting.
+ */
+function restoreWorldbookSource(
+  kind: WorkshopEntityEntryKind,
+  rawFields: unknown,
+  identity: Pick<WorkshopTavernWorldbookOriginalIdentity, 'id' | 'comment' | 'enabled'>,
+): WorkshopDymodWorldbookEntryV1 {
+  const parsed = worldbookFieldsSchemaV2.safeParse(rawFields);
+  if (!parsed.success || typeof parsed.data.useGroupScoring !== 'boolean') {
+    throw new WorkshopTavernOriginalUnrepresentableError('worldbook');
+  }
+  const fields = parsed.data;
+  const position = localValue(positionByLocalValue, fields.position.type);
+  const { delayUntil } = fields.recursion;
+  const candidate = workshopDymodWorldbookEntrySchemaV1.safeParse({
+    id: identity.id,
+    keys: [...fields.strategy.keys],
+    secondary_keys: [...fields.strategy.keysSecondary.keys],
+    comment: identity.comment,
+    content: fields.content,
+    constant: fields.strategy.type === 'constant',
+    selective: true,
+    insertion_order: fields.position.order,
+    enabled: identity.enabled,
+    position: position === 0 ? 'before_char' : 'after_char',
+    use_regex: true,
+    extensions: {
+      position,
+      exclude_recursion: fields.recursion.preventIncoming,
+      display_index: 0,
+      probability: fields.probability,
+      useProbability: true,
+      depth: fields.position.depth,
+      selectiveLogic: localValue(logicByLocalValue, fields.strategy.keysSecondary.logic),
+      outlet_name: fields.outletName,
+      group: fields.group,
+      group_override: fields.groupOverride,
+      group_weight: fields.groupWeight,
+      prevent_recursion: fields.recursion.preventOutgoing,
+      delay_until_recursion: delayUntil === null ? false : delayUntil === 1 ? true : delayUntil,
+      scan_depth: fields.strategy.scanDepth === 'same_as_global' ? null : fields.strategy.scanDepth,
+      match_whole_words: fields.matchWholeWords,
+      use_group_scoring: fields.useGroupScoring,
+      case_sensitive: fields.caseSensitive,
+      automation_id: fields.automationId,
+      role: localValue(roleByLocalValue, fields.position.role),
+      vectorized: fields.strategy.type === 'vectorized',
+      sticky: fields.effect.sticky,
+      cooldown: fields.effect.cooldown,
+      delay: fields.effect.delay,
+      match_persona_description: fields.matchPersonaDescription,
+      match_character_description: fields.matchCharacterDescription,
+      match_character_personality: fields.matchCharacterPersonality,
+      match_character_depth_prompt: fields.matchCharacterDepthPrompt,
+      match_scenario: fields.matchScenario,
+      match_creator_notes: fields.matchCreatorNotes,
+      triggers: [...fields.triggers],
+      ignore_budget: fields.ignoreBudget,
+    },
+  });
+  if (!candidate.success) throw new WorkshopTavernOriginalUnrepresentableError('worldbook');
+  const facts = prepareWorldbookProjection(candidate.data, kind);
+  assertSameTavernProjection(
+    'worldbook',
+    worldbookTavernProjection(kind).installabilityFindings(facts).length === 0 && facts.target.success
+      ? facts.target.data
+      : null,
+    fields,
+  );
+  return candidate.data;
+}
+
+/**
+ * The entity Entry Content of a built-in Worldbook or Character entry whose
+ * Tavern entry is `fields`. `displayName` comes from the identity, because
+ * Tavern has no such field. `images` is empty: a built-in entry owns no
+ * Workshop images. A Character's `injection` is absent, so missing pool
+ * switches keep their original meaning.
+ */
+function restoreEntitySource(
+  kind: WorkshopEntityEntryKind,
+  fields: unknown,
+  identity: WorkshopTavernWorldbookOriginalIdentity,
+): WorkshopTavernEntityOriginalV1 {
+  const worldbook = restoreWorldbookSource(kind, fields, identity);
+  const entity = publishedWorldbookEntitySchemaV1.safeParse({
+    displayName: identity.displayName,
+    worldbook,
+    images: [],
+  });
+  if (!entity.success) throw new WorkshopTavernOriginalUnrepresentableError('worldbook');
+  return entity.data;
+}
+
 /** Worldbook and Character entries both install as one Tavern Worldbook entry. */
 export function worldbookTavernProjection(
   kind: WorkshopEntityEntryKind,
@@ -232,5 +363,6 @@ export function worldbookTavernProjection(
       }
       return facts.target.success ? [] : worldbookProjectionFindings(facts.target.error.issues);
     },
+    restoreOriginal: ({ observable, identity }) => restoreEntitySource(kind, observable.content, identity),
   };
 }

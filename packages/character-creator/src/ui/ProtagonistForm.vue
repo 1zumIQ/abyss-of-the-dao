@@ -11,7 +11,7 @@ import {
 } from '@daoyuan/domain/opening/contracts';
 import type { OpeningCoreVersion } from '@daoyuan/content/versioning/cards';
 import type { AtomicField } from '@daoyuan/domain/opening/directory';
-import { OPENING_NORMAL_REALMS } from '@daoyuan/rules/opening';
+import { OPENING_NORMAL_REALMS, openingModeRules } from '@daoyuan/rules/opening';
 import { type OpeningDraft } from '@daoyuan/domain/opening/draft';
 import CcIcon from './CcIcon.vue';
 import ModeLedger from './ModeLedger.vue';
@@ -161,7 +161,7 @@ const expandedLabel = () => expanded.value === 'identity' ? ccText('Identity') :
         @input="input('spiritRoot', $event)"
       />
       <SpiritRootRoll
-        v-if="version === '5.7.0'"
+        v-if="openingModeRules(draft.mode, version).batchRoots"
         :draft="draft"
         :version="version"
         :disabled="disabled"

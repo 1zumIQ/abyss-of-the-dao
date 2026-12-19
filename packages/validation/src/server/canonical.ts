@@ -15,7 +15,6 @@ import {
 import { decodePinnedValidationSnapshot } from '@daoyuan/domain/submission/materialize';
 import { hasLegacyEntryContentMarkers } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import {
-  ValidationSnapshotSchemaVersion,
   validationSnapshotCodec,
   validationSnapshotDataSchemaV1Base,
   type StoredValidationSnapshotData,
@@ -28,10 +27,10 @@ import {
   type ValidationExecutionReportDataV1,
   type ValidationSnapshotRelationalLineage,
 } from '@daoyuan/validation/domain';
-import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
+import { canonicalJsonIdentity, canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import { workshopValidationSnapshots } from '@daoyuan/database/workshop/schema';
 
-import { deepFreeze } from './deep-freeze';
+import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 
 export class ValidationCanonicalError extends Error {
   constructor(readonly code:
@@ -53,32 +52,25 @@ export class ValidationCanonicalError extends Error {
   }
 }
 
-export function sha256CanonicalJson(value: unknown): Readonly<{
-  canonicalJson: string;
-  sha256: string;
-}> {
-  const { canonicalJson, sha256 } = canonicalJsonIdentity(value);
-  return Object.freeze({ canonicalJson, sha256 });
-}
-
 function equalHash(actual: string, expected: string): boolean {
-  const actualBytes = Buffer.from(actual, 'hex');
-  const expectedBytes = Buffer.from(expected, 'hex');
+  // Hex decoding would silently discard a trailing nibble or non-hex suffix.
+  const actualBytes = Buffer.from(actual);
+  const expectedBytes = Buffer.from(expected);
   return actualBytes.byteLength === expectedBytes.byteLength
     && timingSafeEqual(actualBytes, expectedBytes);
 }
 
 type EncodedValidationSnapshot = Readonly<{
-  envelope: typeof validationSnapshotCodec.currentSchema['_output'];
+  envelope: z.output<typeof validationSnapshotCodec.currentSchema>;
   canonicalJson: string;
   snapshotHash: string;
   payloadBytes: number;
 }>;
 
 function assertValidationSnapshotCatalogIdentity(
-  envelope: typeof validationSnapshotCodec.currentSchema['_output'],
+  envelope: EncodedValidationSnapshot['envelope'],
 ): void {
-  const catalogHash = sha256CanonicalJson(envelope.data.trustedCatalog).sha256;
+  const catalogHash = canonicalJsonSha256(envelope.data.trustedCatalog);
   if (!equalHash(catalogHash, envelope.data.catalogHash)) {
     throw new ValidationCanonicalError('CATALOG_HASH_MISMATCH');
   }
@@ -87,10 +79,7 @@ function assertValidationSnapshotCatalogIdentity(
 export function encodeValidationSnapshot(
   snapshot: StoredValidationSnapshotData,
 ): EncodedValidationSnapshot {
-  const envelope = validationSnapshotCodec.currentSchema.parse({
-    schemaVersion: ValidationSnapshotSchemaVersion,
-    data: snapshot,
-  });
+  const envelope = validationSnapshotCodec.encode(snapshot);
   assertValidationSnapshotCatalogIdentity(envelope);
   const encoded = canonicalJsonIdentity(envelope);
   return {
@@ -103,10 +92,7 @@ export function encodeValidationSnapshot(
 
 export function decodeValidationSnapshot(
   persisted: unknown,
-  expected: Readonly<{
-    snapshotHash: string;
-    payloadBytes: number;
-  }>,
+  expected: Pick<EncodedValidationSnapshot, 'snapshotHash' | 'payloadBytes'>,
   pinForRuleExecution = false,
 ): EncodedValidationSnapshot {
   // The database hash identifies the historical wire envelope, not the
@@ -138,15 +124,7 @@ export function decodeValidationSnapshot(
 
 export function decodeValidationSnapshotWithLineage(
   persisted: unknown,
-  expected: Readonly<{
-    snapshotHash: string;
-    payloadBytes: number;
-    packageRecordId: string;
-    workItemId: string;
-    draftId: string;
-    revision: number;
-    sourceDraftHash: string;
-  }>,
+  expected: ValidationSnapshotRelationalLineage & Pick<EncodedValidationSnapshot, 'snapshotHash' | 'payloadBytes'>,
   pinForRuleExecution = false,
 ): EncodedValidationSnapshot {
   const decoded = decodeValidationSnapshot(persisted, expected, pinForRuleExecution);
@@ -305,7 +283,7 @@ export function encodeValidationExecutionReport(
   report: ValidationExecutionReportDataV1,
 ) {
   const envelope = deepFreeze(validationExecutionReportCodec.encode(report));
-  const encoded = sha256CanonicalJson(envelope);
+  const encoded = canonicalJsonIdentity(envelope);
   return Object.freeze({
     envelope,
     canonicalJson: encoded.canonicalJson,

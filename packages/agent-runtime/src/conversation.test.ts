@@ -217,8 +217,8 @@ describe('runAgentConversation', () => {
       const checkpoints = new Map<string, unknown>();
       const answers = [{ value: 1 }, { value: 2 }];
       let spent = 9;
-      const readBudget = vi.fn(async (): Promise<AgentConversationBudget> => (
-        { modelSteps: 10, spentSteps: spent, tokens: 1_000_000, spentTokens: 0, requestTokens: 0 }
+      const readBudget = vi.fn(async () => (
+        { modelSteps: 10, spentSteps: spent, tokens: 1_000_000, spentTokens: 0, requestTokens: 0, startTokens: 42 }
       ));
       const step: AgentConversationStep = {
         async do<Result>(name: string, callback: () => Promise<Result>) {
@@ -235,6 +235,9 @@ describe('runAgentConversation', () => {
         gate: async ({ value }) => (value === 1 ? rejected() : { accepted: `accepted ${value}` }),
       });
       await expect(run()).resolves.toBe('accepted 2');
+      expect(checkpoints.get('budget before round 2')).toEqual({
+        modelSteps: 10, spentSteps: 9, tokens: 1_000_000, spentTokens: 0, requestTokens: 0,
+      });
       spent = 10;
       readBudget.mockClear();
       // The Workflow replays the whole run after the Agent spent the rest.

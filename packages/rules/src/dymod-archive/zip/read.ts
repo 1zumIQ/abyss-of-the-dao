@@ -1,4 +1,4 @@
-import { Uint8ArrayReader, Uint8ArrayWriter, ZipReader, type Entry, type FileEntry } from '@zip.js/zip.js';
+import { Uint8ArrayReader, ZipReader, type Entry, type FileEntry } from '@zip.js/zip.js';
 import * as Effect from 'effect/Effect';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
@@ -45,22 +45,26 @@ function assertFileEntries(entries: Entry[], directory: readonly DymodRawZipEntr
 }
 
 function extractStoredEntry(
+  snapshot: Uint8Array,
   entry: FileEntry,
   raw: DymodRawZipEntry,
   signal: AbortSignal | undefined,
 ): Effect.Effect<Uint8Array, unknown> {
   return Effect.gen(function* () {
     signal?.throwIfAborted();
-    const bytes = yield* portStep(() => entry.getData(new Uint8ArrayWriter(Math.max(1, raw.byteLength)), {
-      signal,
-    })).pipe(Effect.mapError((error) => new DymodArchiveError(
+    // STORE is the only accepted method. Let zip.js check CRC, length
+    // and local metadata, then use the bounded range in the pinned input.
+    let length = 0;
+    yield* portStep(() => entry.getData(new WritableStream<Uint8Array>({
+      write(chunk) { length += chunk.byteLength; },
+    }), { signal })).pipe(Effect.mapError((error) => new DymodArchiveError(
       'FILE_INTEGRITY_INVALID',
       `Stored entry ${raw.path} failed CRC or structural verification`,
       { cause: error },
     )));
     const local = entry.localDirectory;
     if (
-      bytes.byteLength !== raw.byteLength
+      length !== raw.byteLength
       || local === undefined
       || local.rawExtraField.byteLength !== 0
       || local.version !== DYMOD_ARCHIVE_BUILD_PROFILE_V2.versionNeededToExtract
@@ -74,11 +78,11 @@ function extractStoredEntry(
         `Local metadata is not canonical for ${raw.path}`,
       );
     }
-    return bytes;
+    return snapshot.subarray(raw.dataOffset, raw.dataOffset + raw.byteLength);
   });
 }
 
-/** Read the manifest first. The raw profile guarantees unique paths in canonical order. */
+/** Read the manifest first. File views borrow the caller's fixed snapshot until verification ends. */
 export function readDymodZip<Manifest>(
   snapshot: Uint8Array,
   decodeManifest: (bytes: Uint8Array) => Manifest,
@@ -111,11 +115,11 @@ export function readDymodZip<Manifest>(
       }
       assertFileEntries(entries, rawProfile.entries);
 
-      const manifest = decodeManifest(yield* extractStoredEntry(entries[0], rawProfile.entries[0], signal));
+      const manifest = decodeManifest(yield* extractStoredEntry(snapshot, entries[0], rawProfile.entries[0], signal));
       const files: DymodArchiveContentFile[] = [];
       for (let index = 1; index < entries.length; index += 1) {
         const raw = rawProfile.entries[index];
-        const bytes = yield* extractStoredEntry(entries[index], raw, signal);
+        const bytes = yield* extractStoredEntry(snapshot, entries[index], raw, signal);
         files.push({ path: raw.path, bytes });
       }
       return { manifest, files };

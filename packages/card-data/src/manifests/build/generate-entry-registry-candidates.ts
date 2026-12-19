@@ -7,12 +7,13 @@ import {
   CARD_MANIFEST_CORE_VERSIONS,
   type CardManifestCoreVersion,
 } from '@daoyuan/content/versioning/cards';
-import type {
-  CardSourceType,
-  ManagedEntryDefinitionV1,
-  WorldbookSourceBindingV1,
+import {
+  cardSourceLocatorKey,
+  type CardSourceLocator,
+  type ManagedEntryDefinitionV1,
+  type WorldbookSourceBindingV1,
 } from '@daoyuan/domain/card-manifest';
-import { cardSourceJsonSchema, isBlankSourceWorldbookPlaceholder } from './source-builder';
+import { cardSourceJsonSchema, readCardSourceLocators } from './source-builder';
 import { BUILTIN_ENTRY_REGISTRY } from './builtin-entry-registry';
 
 const CHARACTER_ENTRY_IDS = new Map<string, string>([
@@ -85,19 +86,13 @@ const PEACH_BLOSSOM_WORLD_BOOK_NAMES = new Set([
   '人物详情：桃夭诺',
 ]);
 
-type SourceLocator = Readonly<{
-  sourceType: CardSourceType;
-  sourceId: number | string;
-  sourceName: string;
-}>;
-
 type CandidateIdentity = {
   entryId: string;
   kind: ManagedEntryDefinitionV1['kind'];
   componentId: string;
   occurrences: Array<Readonly<{
     coreVersion: CardManifestCoreVersion;
-    sourceLocator: SourceLocator;
+    sourceLocator: CardSourceLocator;
   }>>;
 };
 
@@ -164,18 +159,14 @@ function classifyRegex(sourceName: string): string {
   return 'daoyuan.regex.core';
 }
 
-function logicalIdentityKey(locator: SourceLocator): string {
+function logicalIdentityKey(locator: CardSourceLocator): string {
   if (
     locator.sourceType === 'regex'
     && (locator.sourceName === 'MVU状态栏' || locator.sourceName === '开局创造人物2')
   ) {
     return `approved-regex-rotation:${locator.sourceName}`;
   }
-  return [locator.sourceType, locator.sourceId, locator.sourceName].join(':');
-}
-
-function locatorKey(locator: SourceLocator): string {
-  return [locator.sourceType, locator.sourceId, locator.sourceName].join(':');
+  return cardSourceLocatorKey(locator);
 }
 
 function readSource(coreVersion: CardManifestCoreVersion) {
@@ -190,18 +181,18 @@ export function generateBuiltinEntryRegistryCandidate(): unknown {
   const identities = new Map<string, CandidateIdentity>();
   const entryIdOwners = new Map<string, string>();
   const reviewedLocators = new Map(BUILTIN_ENTRY_REGISTRY.entries.flatMap((entry) => (
-    entry.bindings.map((binding) => [locatorKey(binding.sourceLocator), entry] as const)
+    entry.bindings.map((binding) => [cardSourceLocatorKey(binding.sourceLocator), entry] as const)
   )));
 
   const addOccurrence = (
     coreVersion: CardManifestCoreVersion,
-    sourceLocator: SourceLocator,
+    sourceLocator: CardSourceLocator,
     classification: Readonly<{
       kind: CandidateIdentity['kind'];
       componentId: string;
     }>,
   ): void => {
-    const reviewed = reviewedLocators.get(locatorKey(sourceLocator));
+    const reviewed = reviewedLocators.get(cardSourceLocatorKey(sourceLocator));
     const identityKey = reviewed?.entryId ?? logicalIdentityKey(sourceLocator);
     const entryId = reviewed?.entryId
       ?? candidateEntryId(classification.kind, sourceLocator.sourceName);
@@ -237,25 +228,13 @@ export function generateBuiltinEntryRegistryCandidate(): unknown {
 
   for (const coreVersion of CARD_MANIFEST_CORE_VERSIONS) {
     const source = readSource(coreVersion);
-    for (const entry of source.data.character_book.entries) {
-      if (isBlankSourceWorldbookPlaceholder(entry)) continue;
-      const sourceLocator = {
-        sourceType: 'worldbook' as const,
-        sourceId: entry.id,
-        sourceName: entry.comment,
-      };
-      addOccurrence(coreVersion, sourceLocator, classifyWorldBook(entry.comment));
-    }
-    for (const entry of source.data.extensions.regex_scripts) {
-      const sourceLocator = {
-        sourceType: 'regex' as const,
-        sourceId: entry.id,
-        sourceName: entry.scriptName,
-      };
-      addOccurrence(coreVersion, sourceLocator, {
-        kind: 'regex',
-        componentId: classifyRegex(entry.scriptName),
-      });
+    // Script bindings come only from the reviewed registry below.
+    for (const locator of readCardSourceLocators(source, false)) {
+      if (locator.sourceType === 'worldbook') {
+        addOccurrence(coreVersion, locator, classifyWorldBook(locator.sourceName));
+      } else if (locator.sourceType === 'regex') {
+        addOccurrence(coreVersion, locator, { kind: 'regex', componentId: classifyRegex(locator.sourceName) });
+      }
     }
   }
 
@@ -272,10 +251,10 @@ export function generateBuiltinEntryRegistryCandidate(): unknown {
     entries: [...identities.values()].map((identity) => {
       const bindingsByLocator = new Map<string, {
         coreVersions: CardManifestCoreVersion[];
-        sourceLocator: SourceLocator;
+        sourceLocator: CardSourceLocator;
       }>();
       for (const occurrence of identity.occurrences) {
-        const key = locatorKey(occurrence.sourceLocator);
+        const key = cardSourceLocatorKey(occurrence.sourceLocator);
         const binding = bindingsByLocator.get(key);
         if (binding) {
           binding.coreVersions.push(occurrence.coreVersion);

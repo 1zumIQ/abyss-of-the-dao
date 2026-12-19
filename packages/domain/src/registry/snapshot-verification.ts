@@ -1,9 +1,9 @@
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 
 import { workshopPackageNameOf } from '@daoyuan/content/workshop-identity';
+import { readWorkshopDymodReleaseAssetIdentity } from '@daoyuan/content/workshop-identity/release-object-pathname';
 
 import {
-  parseRegistryImageLocatorPathname,
   parseRegistryReleaseLocatorPathnameV1,
 } from './snapshot-common';
 import {
@@ -212,12 +212,12 @@ function assertDecodedReleaseDocumentMatchesIndexRelease(
   for (const [, asset] of releaseDocumentAssetEntries(document)) {
     // A release-keyed pathname names this release; a package-shared one names
     // only the package and content, which is all a v4 document signs.
-    const assetLocator = parseRegistryImageLocatorPathname(asset.pathname);
+    const assetLocator = readWorkshopDymodReleaseAssetIdentity(asset.pathname);
     if (
       !assetLocator
       || assetLocator.packageRecordId !== documentLocator?.packageRecordId
       || (assetLocator.version !== null && assetLocator.version !== release.version)
-      || assetLocator.assetSha256 !== asset.sha256
+      || assetLocator.sha256 !== asset.sha256
     ) {
       fail('asset-locator-mismatch');
     }

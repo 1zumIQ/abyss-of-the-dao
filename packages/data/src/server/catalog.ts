@@ -5,7 +5,7 @@ import {
   type CharacterData,
 } from '@daoyuan/content/character/domain';
 import type { CharacterRecord } from '@daoyuan/content/character/domain/contracts';
-import { LORE_CATEGORIES, type LoreIndexData, type LoreRecord } from '@daoyuan/content/lore/domain';
+import { LORE_CATEGORIES, loreIndexEntry, type LoreIndexData, type LoreRecord } from '@daoyuan/content/lore/domain';
 import type { ConcreteVersionKey, VersionKey } from '@daoyuan/content/versioning';
 import type {
   CatalogChangelogArtifactEntry,
@@ -56,6 +56,12 @@ export function loadCharacterDataset(source: CatalogSource, version: VersionKey)
   }));
 }
 
+/** An alias never takes a character's canonical name, even if it occurs earlier in the index. */
+export function findIndexedCharacter(index: DatasetIndex, name: string) {
+  return index.characters.find((entry) => entry.name === name)
+    ?? index.characters.find((entry) => entry.aliases.includes(name));
+}
+
 /** Names and aliases use the index's canonical identity. */
 export function findCharacterByName(
   source: CatalogSource,
@@ -66,9 +72,7 @@ export function findCharacterByName(
     const name = rawName.trim();
     if (!name) return null;
     const index = yield* portStep(() => source.loadDatasetIndex(version));
-    const entry = index.characters.find((character) => (
-      character.name === name || character.aliases.includes(name)
-    ));
+    const entry = findIndexedCharacter(index, name);
     return entry ? (yield* portStep(() => source.loadDatasetCharacter(version, entry.id))).character : null;
   }));
 }
@@ -77,12 +81,7 @@ export function findCharacterByName(
 export function loadLoreCatalogIndex(source: CatalogSource, version: VersionKey): Promise<LoreIndexData> {
   return runPromise(Effect.gen(function* () {
     const index = yield* portStep(() => source.loadLoreIndex(version));
-    const entries = index.entries.map((entry) => ({
-      id: entry.id,
-      category: entry.category,
-      title: entry.title,
-      keys: [...entry.keys],
-    }));
+    const entries = index.entries.map(loreIndexEntry);
     const groups = LORE_CATEGORIES.map((category) => {
       const categoryEntries = entries.filter((entry) => entry.category === category);
       return { category, count: categoryEntries.length, entries: categoryEntries };

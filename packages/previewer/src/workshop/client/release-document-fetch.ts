@@ -1,9 +1,6 @@
 'use client';
 
-import {
-  REGISTRY_PREVIEW_MAX_RELEASES,
-  REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
-} from '@daoyuan/domain/registry/snapshot';
+import { registryDocumentBudgetViolation } from '@daoyuan/domain/registry/snapshot';
 import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
 import * as Effect from 'effect/Effect';
 
@@ -117,28 +114,13 @@ export function createWorkshopPreviewRegistryResourceBytesPort(
     fetchReleaseDocuments(resources, { signal }) {
       return runPromise(Effect.gen(function* () {
         signal.throwIfAborted();
-        if (resources.length > REGISTRY_PREVIEW_MAX_RELEASES) {
-          throw new WorkshopPreviewReleaseDocumentReadError({
-            budget: 'releases',
-            actual: resources.length,
-            limit: REGISTRY_PREVIEW_MAX_RELEASES,
-          });
-        }
         const authenticated = resources.map((resource) => requireReleaseDocumentResource(resource, reader));
         const totalBytes = authenticated.reduce(
           (total, resource) => total + resource.byteLength,
           0,
         );
-        if (
-          !Number.isSafeInteger(totalBytes)
-          || totalBytes > REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES
-        ) {
-          throw new WorkshopPreviewReleaseDocumentReadError({
-            budget: 'releaseDocumentBytes',
-            actual: totalBytes,
-            limit: REGISTRY_PREVIEW_MAX_RELEASE_DOCUMENT_BYTES,
-          });
-        }
+        const limit = registryDocumentBudgetViolation(authenticated.length, totalBytes);
+        if (limit) throw new WorkshopPreviewReleaseDocumentReadError(limit);
         return yield* fetchReleaseDocumentPlan(authenticated, totalBytes, {
           reader,
           signal,

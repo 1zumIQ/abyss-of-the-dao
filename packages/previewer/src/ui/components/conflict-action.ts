@@ -9,15 +9,10 @@ import type {
 type MessageTranslator = (key: keyof typeof localPreviewGraphMessages.en, params?: MessageParameters) => string;
 const englishTranslation: MessageTranslator = (key, params) => translate(localPreviewGraphMessages, DEFAULT_LOCALE, key, params);
 
-export type LocalPreviewConflictNodeAction =
-  | Readonly<{
-    kind: 'deactivate-component';
-    componentId: string;
-  }>
-  | Readonly<{
-    kind: 'remove-package' | 'cancel-package-install';
-    packageId: string;
-  }>;
+export type LocalPreviewConflictNodeAction = Readonly<{
+  kind: 'remove-package' | 'cancel-package-install';
+  packageId: string;
+}>;
 
 /**
  * Maps a Projection-owned membership capability to the one direct action that
@@ -27,18 +22,13 @@ export type LocalPreviewConflictNodeAction =
 export function localPreviewConflictNodeAction(
   node: LocalPreviewGraphNodeViewModelV1,
 ): LocalPreviewConflictNodeAction | null {
+  // Only a package leaves a configuration; the core never does.
   if (
-    node.attention !== 'conflict'
+    node.kind !== 'package'
+    || node.attention !== 'conflict'
     || !node.membership.proposed
     || !node.canChangeMembership
   ) return null;
-
-  if (node.kind === 'component') {
-    return {
-      kind: 'deactivate-component',
-      componentId: node.ownerId,
-    };
-  }
   return node.membership.actual
     ? { kind: 'remove-package', packageId: node.ownerId }
     : { kind: 'cancel-package-install', packageId: node.ownerId };
@@ -49,7 +39,6 @@ export function localPreviewConflictNodeActionLabel(
   title: string,
   t: MessageTranslator = englishTranslation,
 ): string {
-  if (action.kind === 'deactivate-component') return t("deactivate_value", { value1: title });
   if (action.kind === 'remove-package') return t("remove_value", { value1: title });
   return t("cancel_installation_of_value", { value1: title });
 }

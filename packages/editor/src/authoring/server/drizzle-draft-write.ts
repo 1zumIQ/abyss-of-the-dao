@@ -16,6 +16,7 @@ import {
   type AuthoringDraftSliceAddressV2,
 } from '@daoyuan/domain/mod-content/draft-slices';
 import {
+  authoringDraftDataSchema,
   collectDraftEntryContentSources,
   type AuthoringDraftData,
   type ReadonlyAuthoringDraftData,
@@ -27,7 +28,6 @@ import {
 } from '@daoyuan/editor/drafts/draft-slice-storage';
 import {
   encodeValidatedAuthoringDraftForStorage,
-  parseAuthoringDraftForStorage,
   type EncodedAuthoringDraft,
 } from '@daoyuan/editor/drafts/draft-storage';
 import {
@@ -611,7 +611,7 @@ function prepareDraftUpdate<Result>(
   proposalStartedAt: number,
   profile?: DraftUpdateProfileRecorder,
 ): PreparedDraftUpdate<Result> {
-  const proposedDraft = parseAuthoringDraftForStorage(proposal.draft);
+  const proposedDraft = authoringDraftDataSchema.parse(proposal.draft);
   const changedSlices = requireChangedSlices(proposal.changedSlices);
   requireWorkshopAuthoringChangedSliceSizes(proposedDraft, changedSlices);
   const identityDelta = requireExactIdentityDelta(

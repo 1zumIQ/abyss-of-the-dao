@@ -20,7 +20,6 @@ function removalDraft(): WorkshopTavernApplyPlanDraftV1 {
         },
         evidence: [],
         source: {
-          componentSelection: null,
           packages: [{
             release: {
               packageId: 'mod:publisher.example',
@@ -37,12 +36,15 @@ function removalDraft(): WorkshopTavernApplyPlanDraftV1 {
           }],
           cardRegexes: [],
           primaryWorldbooks: [],
+          cardScripts: [],
+          replacements: [],
         },
         target: {
-          componentSelection: null,
           packages: [],
           cardRegexes: [],
           primaryWorldbooks: [],
+          cardScripts: [],
+          replacements: [],
         },
       },
       releaseDocuments: [],

@@ -13,6 +13,8 @@ import {
   canonicalizeJson,
   canonicalizeParsedJson,
   matchesCanonicalJsonText,
+  matchesParsedCanonicalJsonBytes,
+  encodeCanonicalJsonBytes,
   safeCanonicalJsonEquals,
 } from '@daoyuan/schema/canonical-json';
 import { isWellFormedUnicode } from '@daoyuan/schema/text';
@@ -184,6 +186,11 @@ describe('RFC 8785 canonical JSON & canonical base64', () => {
       fc.property(fc.array(part, { maxLength: 50 }), parts => {
         const value = [padding, padding + parts.join('') + '\t', padding + '😀'];
         const text = JSON.stringify(value);
+        const bytes = new TextEncoder().encode(text);
+        expect(Buffer.from(encodeCanonicalJsonBytes(value)).equals(bytes)).toBe(true);
+        expect(matchesParsedCanonicalJsonBytes(value, bytes)).toBe(true);
+        bytes[bytes.length - 2]! ^= 1;
+        expect(matchesParsedCanonicalJsonBytes(value, bytes)).toBe(false);
         expect(matchesCanonicalJsonText(value, text)).toBe(true);
         expect(matchesCanonicalJsonText(value, text.replaceAll('\\t', '\\u0009'))).toBe(false);
         expect(matchesCanonicalJsonText(value, JSON.stringify([...value.slice(0, 2), padding + '😁']))).toBe(false);

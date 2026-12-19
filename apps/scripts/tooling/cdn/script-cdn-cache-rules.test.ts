@@ -1,12 +1,16 @@
+import { cloudflareRulesResponseSchema, readCloudflareRuleset } from '@daoyuan/cloudflare-waf/rules';
 // @vitest-environment node
 
 import { describe, expect, it } from 'vitest';
 
 import {
   createScriptCdnCacheRules,
-  decodeCloudflareCacheRulesetResponse,
   planScriptCdnCacheRules,
 } from './script-cdn-cache-rules';
+
+function decodeCloudflareCacheRulesetResponse(value: unknown) {
+  return readCloudflareRuleset(cloudflareRulesResponseSchema.parse(value), 'Cloudflare Cache Rules');
+}
 
 describe('Scripts CDN Cache Rule contract', () => {
   it('keeps latest and immutable releases eligible while respecting origin TTLs', () => {

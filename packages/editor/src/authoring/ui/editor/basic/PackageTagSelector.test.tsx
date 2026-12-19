@@ -11,7 +11,7 @@ import { workshopPackageTagLabel } from '@daoyuan/release-presentation/domain/pa
 import { messages } from './messages';
 import { PackageTagSelector } from './PackageTagSelector';
 
-const tag = (id: WorkshopPackageTagId) => screen.getByRole('checkbox', { name: workshopPackageTagLabel(id, 'en') });
+const tag = (id: WorkshopPackageTagId) => screen.getByRole('button', { name: workshopPackageTagLabel(id, 'en') });
 
 function Harness({
   initial = [] as readonly WorkshopPackageTagId[],
@@ -40,7 +40,7 @@ describe('PackageTagSelector', () => {
     render(<Harness />);
 
     const group = screen.getByRole('group', { name: translate(messages, 'en', 'basicinformationform.topicTags') });
-    expect(new Set(within(group).getAllByRole('checkbox'))).toEqual(new Set(WORKSHOP_PACKAGE_TAG_IDS.map(tag)));
+    expect(new Set(within(group).getAllByRole('button'))).toEqual(new Set(WORKSHOP_PACKAGE_TAG_IDS.map(tag)));
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   });
 
@@ -52,6 +52,8 @@ describe('PackageTagSelector', () => {
     fireEvent.click(tag('story'));
 
     expect(onValue).toHaveBeenLastCalledWith(['story', 'other']);
+    expect(tag('story')).toHaveAttribute('aria-pressed', 'true');
+    expect(tag('gameplay')).toHaveAttribute('aria-pressed', 'false');
   });
 
   it('disables only unselected tags at the five-tag limit', () => {
@@ -67,8 +69,8 @@ describe('PackageTagSelector', () => {
   it('disables every option in read-only mode', () => {
     render(<Harness disabled initial={['story']} />);
 
-    for (const checkbox of screen.getAllByRole('checkbox')) {
-      expect(checkbox).toBeDisabled();
+    for (const chip of screen.getAllByRole('button')) {
+      expect(chip).toBeDisabled();
     }
   });
 });

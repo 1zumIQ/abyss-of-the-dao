@@ -5,14 +5,10 @@ import {
   MIGRATION_MAX_FAVORITES,
   buildMigrationCode,
   buildMigrationImportUrl,
-  createMigrationPayload,
   decodeMigrationCode,
-  encodeMigrationPayload,
   isConfiguredLegacyOrigin,
   mergeImportedFavoriteLists,
   sanitizeReturnToPath,
-  validateMigrationFavorites,
-  type MigrationPayload,
 } from "./preference-migration";
 import { encodeFavoriteListPreference, favoriteListStorageCodec } from '../preference-storage-codecs';
 
@@ -157,8 +153,9 @@ describe('preference migration helpers', () => {
   });
 
   it('enforces the favorite count limit and requires entry IDs', () => {
-    expect(validateMigrationFavorites(Array.from({ length: MIGRATION_MAX_FAVORITES + 1 }, (_, index) => `wiki:${index + 1}`))).toMatchObject({ ok: false, code: 'migration_favorite_limit_exceeded' });
-    expect(validateMigrationFavorites(['韩立'])).toMatchObject({ ok: false, code: 'invalid_migration_favorites' });
+    const favorites = Array.from({ length: MIGRATION_MAX_FAVORITES + 1 }, (_, index) => `wiki:${index + 1}`);
+    expect(buildMigrationCode({ favorites })).toMatchObject({ ok: false, code: 'migration_favorite_limit_exceeded' });
+    expect(buildMigrationCode({ favorites: ['韩立'] })).toMatchObject({ ok: false, code: 'invalid_migration_favorites' });
   });
 
   it('keeps the v1 and v2 favorite name limits in their readers', () => {
@@ -177,13 +174,13 @@ describe('preference migration helpers', () => {
   });
 
   it('rejects oversized encoded payloads', () => {
-    const payload: MigrationPayload = {
+    const payload = {
       favorites: Array.from({ length: MIGRATION_MAX_FAVORITES }, (_, index) => workshopEntryId(index)),
       returnTo: '/v52',
       exportedAt: '2026-07-02T00:00:00.000Z',
     };
 
-    expect(encodeMigrationPayload(payload)).toMatchObject({ ok: false, code: 'migration_data_too_large_to_encode' });
+    expect(buildMigrationCode(payload)).toMatchObject({ ok: false, code: 'migration_data_too_large_to_encode' });
   });
 
   it('validates safe return paths and falls back for unsafe values', () => {
@@ -199,13 +196,14 @@ describe('preference migration helpers', () => {
   });
 
   it('filters corrupt export favorites but rejects corrupt import favorites', () => {
-    expect(expectOk(createMigrationPayload({
+    const exported = expectOk(buildMigrationCode({
       favorites: ['wiki:139', 1, null, 'wiki:2'],
       returnTo: '/v52',
       exportedAt: '2026-07-02T00:00:00.000Z',
-    })).favorites).toEqual(['wiki:139', 'wiki:2']);
+    }));
+    expect(expectOk(decodeMigrationCode(exported)).favorites).toEqual(['wiki:139', 'wiki:2']);
 
-    const validCode = expectOk(encodeMigrationPayload({
+    const validCode = expectOk(buildMigrationCode({
       favorites: ['wiki:139'],
       returnTo: '/v52',
       exportedAt: '2026-07-02T00:00:00.000Z',

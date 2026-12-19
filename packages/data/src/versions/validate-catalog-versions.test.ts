@@ -2,22 +2,22 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import type { CatalogVersionRegistration } from '@daoyuan/content/versioning';
+import type { VersionDefinitions } from '@daoyuan/content/versioning/card-identity';
 import {
   validateCatalogVersions,
   validateGeneratedCoverage,
   validateImageDiscoveryInputs,
   validateProductionVersionFacts,
   validateRegistryAndPolicy,
-  type CatalogVersionPolicyInput,
-  type CatalogVersionRegistryEntry,
 } from './validate-catalog-versions';
 
 const roots: string[] = [];
-const registry: CatalogVersionRegistryEntry[] = [
+const registry: CatalogVersionRegistration[] = [
   { key: 'v49', label: '4.9', coreVersion: '4.9.0', sourceFile: 'data/cards/4.9.0/source.json' },
   { key: 'v50', label: '5.0', coreVersion: '5.0.0', sourceFile: 'data/cards/5.0.0/source.json' },
 ];
-const policy: CatalogVersionPolicyInput = {
+const policy: VersionDefinitions['catalogPolicy'] = {
   published: ['v49', 'v50'],
   default: 'v50',
   termIndexLatest: 'v50',

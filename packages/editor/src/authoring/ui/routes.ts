@@ -1,3 +1,4 @@
+import { jsonPointerSegments } from '@daoyuan/schema/json-pointer';
 import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
 import { messages } from './messages';
 
@@ -94,18 +95,10 @@ export function editorSectionFromPathname(pathname: string): DraftEditorSectionD
   return EDITOR_SECTIONS.find(({ id }) => id === routeSection) ?? EDITOR_SECTIONS[0]!;
 }
 
-/** Decodes RFC 6901 pointer segments; an absent pointer has no segments. */
-export function pointerSegments(pointer: string | undefined): readonly string[] {
-  if (!pointer) return [];
-  return pointer.slice(1).split('/').map((segment) => (
-    segment.replaceAll('~1', '/').replaceAll('~0', '~')
-  ));
-}
-
 function locatorSection(locator: ValidationLocatorV1): DraftEditorSection {
   if (locator.area === 'version') return 'basic';
   if (locator.area !== 'package') return locator.area === 'styles' ? 'assets' : locator.area;
-  const [root, orderedCollection] = pointerSegments(locator.pointer);
+  const [root, orderedCollection] = jsonPointerSegments(locator.pointer);
   if (root === 'dependencies' || root === 'conflicts') return 'relations';
   if (root === 'assets' || (root === 'ordering' && orderedCollection === 'styleOrder')) {
     return 'assets';
@@ -133,7 +126,7 @@ export function validationLocatorPath(draftId: string, locator: ValidationLocato
     search.set('target', locator.target.targetId);
   }
   if (locator.area === 'package') {
-    const [root, targetId] = pointerSegments(locator.pointer);
+    const [root, targetId] = jsonPointerSegments(locator.pointer);
     if ((root === 'dependencies' || root === 'conflicts') && targetId) {
       search.set('relation', root === 'dependencies' ? 'dependency' : 'conflict');
       search.set('target', targetId);

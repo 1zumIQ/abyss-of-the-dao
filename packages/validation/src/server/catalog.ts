@@ -1,3 +1,4 @@
+import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
 import 'server-only';
 
 import {
@@ -9,8 +10,7 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep, promiseFunction } from '@daoyuan/effect-kit/ports';
 
-import { deepFreeze } from './deep-freeze';
-import { sha256CanonicalJson } from './canonical';
+import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 
 export type FrozenWorkshopValidationCatalog = Readonly<{
   envelope: ReturnType<typeof trustedCatalogSnapshotCodec.encode>;
@@ -36,7 +36,7 @@ export type WorkshopValidationCatalogPort<Transaction> = Readonly<{
 function freezeEnvelope(
   envelope: ReturnType<typeof trustedCatalogSnapshotCodec.encode>,
 ): FrozenWorkshopValidationCatalog {
-  const encoded = sha256CanonicalJson(envelope);
+  const encoded = canonicalJsonIdentity(envelope);
   return deepFreeze({
     envelope,
     catalogHash: encoded.sha256,

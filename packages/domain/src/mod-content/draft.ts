@@ -13,12 +13,15 @@ import {
   byWorkshopEntryContentVersionAsCurrent,
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   workshopEntryOrderingShapeAt,
+  workshopEntryPatchAssetIds,
+  replacementImagePatch,
   workshopEntryUnion,
-  type WorkshopDraftEntry,
+  type WorkshopEntryUnion,
   type WorkshopEntryContentVersion,
 } from '@daoyuan/domain/entry-content';
 import {
   isWorkshopEntityEntry,
+  isWorkshopReplacementEntry,
   workshopEntryLocalId,
   workshopEntryOrderGroup,
 } from '@daoyuan/domain/entry-content/facts';
@@ -26,7 +29,6 @@ import {
   isWorkshopEntryResourceKind,
   isWorkshopEntryResourceReference,
   workshopAuthoringEntryUnion,
-  type EntryContentSourceV1,
   type WorkshopEntryResourceReference,
 } from '@daoyuan/domain/entry-content/resource';
 import {
@@ -37,6 +39,7 @@ import {
   entryIdSchema,
   packageSummaryInputSchema,
   packageTitleInputSchema,
+  stylePathSchemaV1 as draftStylePathSchemaV1,
 } from './primitives';
 import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
 import { normalizedTextSchema } from '@daoyuan/schema/text';
@@ -72,7 +75,7 @@ const draftAssetSchemaV1 = z.strictObject({
   source: draftAssetSourceSchemaV1,
 });
 
-export const draftStylePathSchemaV1 = z.string().regex(/^assets\/[a-z][a-z0-9_-]*\.css$/);
+export { draftStylePathSchemaV1 };
 
 function addUniqueIdentityIssue<Value extends string | number>(
   seen: Set<Value>,
@@ -103,9 +106,18 @@ const authoringDraftAssetsSchemaV1 = z.record(assetIdSchema, draftAssetSchemaV1)
   }
 });
 
+/**
+ * The entries of every Draft version, as the refinements read them. An entry
+ * of a version without operations is an addition and states none, so only the
+ * replacement is told apart by its operation.
+ */
+type AuthoringDraftRefinementEntry =
+  | z.output<WorkshopEntryUnion<WorkshopEntryContentVersion, 'draft'>>
+  | WorkshopEntryResourceReference;
+
 type AuthoringDraftContentRefinementInput = Readonly<{
   assets: Readonly<Record<string, DraftAssetV1>>;
-  entries: Readonly<Record<string, WorkshopDraftEntry | WorkshopEntryResourceReference>>;
+  entries: Readonly<Record<string, AuthoringDraftRefinementEntry>>;
   ordering: Readonly<{ styleOrder: readonly string[] } & Partial<Record<string, readonly string[]>>>;
   styles: Readonly<Record<string, string>>;
 }>;
@@ -129,6 +141,22 @@ function refineAuthoringDraftContent(version: WorkshopEntryContentVersion) {
 
     const localIds = new Map<string, Set<number | string>>();
     for (const [entryId, entry] of Object.entries(entries)) {
+      // A replacement owns no local ID: its target keeps its own. The images
+      // its patch adds are the declaring Draft's assets, like any entry's.
+      if (isWorkshopReplacementEntry(entry)) {
+        const patch = replacementImagePatch(entry.type, entry);
+        if (!patch) continue;
+        workshopEntryPatchAssetIds(patch).forEach((assetId) => {
+          if (!(assetId in assets)) {
+            context.addIssue({
+              code: 'custom',
+              path: ['entries', entryId, 'patch'],
+              message: 'Entry image references must resolve in the current Draft',
+            });
+          }
+        });
+        continue;
+      }
       const localId = workshopEntryLocalId(entry);
       if (localId !== null) {
         const scope = workshopEntryOrderGroup(entry.type);
@@ -358,15 +386,17 @@ export type AuthoringDraftData = z.infer<typeof authoringDraftDataSchema>;
 export type MaterializedAuthoringDraftData = z.infer<typeof materializedAuthoringDraftDataSchema>;
 export type AuthoringDraftEntry = AuthoringDraftData['entries'][string];
 
-/** Every resource binding of a Draft, by entry. */
+type DraftResourceBinding = Readonly<Pick<WorkshopEntryResourceReference, 'type' | 'source'>>;
+
+/** Every resource binding of a Draft or submission, by entry. */
 export function collectDraftEntryContentSources(
-  draft: Readonly<{ entries: Readonly<Record<string, Readonly<{ type: string }>>> }>,
-): ReadonlyMap<string, Readonly<{ type: WorkshopEntryResourceReference['type']; source: EntryContentSourceV1 }>> {
-  const sources = new Map<string, Readonly<{ type: WorkshopEntryResourceReference['type']; source: EntryContentSourceV1 }>>();
+  draft: Readonly<{
+    entries: Readonly<Record<string, DraftResourceBinding | { type: AuthoringDraftEntry['type']; source?: never }>>;
+  }>,
+): ReadonlyMap<string, DraftResourceBinding> {
+  const sources = new Map<string, DraftResourceBinding>();
   for (const [entryId, entry] of Object.entries(draft.entries)) {
-    if (!isWorkshopEntryResourceReference(entry)) continue;
-    const reference = entry as unknown as WorkshopEntryResourceReference;
-    sources.set(entryId, { type: reference.type, source: reference.source });
+    if (isWorkshopEntryResourceReference(entry)) sources.set(entryId, { type: entry.type, source: entry.source });
   }
   return sources;
 }

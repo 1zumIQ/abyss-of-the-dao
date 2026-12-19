@@ -27,6 +27,7 @@ const ids = {
   character: '019b1022-8a8e-7a86-96e8-3d458ac39d0a',
   worldbook: '019b1022-8a8e-7a86-96e8-3d458ac39d0b',
   regex: '019b1022-8a8e-7a86-96e8-3d458ac39d0c',
+  replacement: '019b1022-8a8e-7a86-96e8-3d458ac39d0d',
 } as const;
 
 const publisherId = `pub_v1_${'d'.repeat(32)}`;
@@ -156,7 +157,7 @@ beforeEach(async () => {
       version: '2.0.0',
       yanked: true,
     });
-    for (const entryId of [ids.character, ids.worldbook, ids.regex]) {
+    for (const entryId of [ids.character, ids.worldbook, ids.regex, ids.replacement]) {
       await database.query(
         'insert into workshop_package_entry_identities (entry_id, package_record_id) values ($1, $2)',
         [entryId, ids.withdrawnPackage],
@@ -182,6 +183,18 @@ beforeEach(async () => {
         `${directory}/entry_${entryId}.json`,
       ]);
     }
+    // The highest available release also patches a built-in character in place, which has no
+    // Wiki document of its own.
+    await database.query(`
+      insert into workshop_package_release_entries (
+        release_id, package_record_id, entry_id, kind, operation,
+        target_owner_id, target_entry_id, archive_path, content_hash, byte_length
+      ) values ($1, $2, $3, 'character', 'replace', 'daoyuan.core', $4, $5, 'hash', 1)
+    `, [
+      ids.olderRelease, ids.withdrawnPackage, ids.replacement,
+      'entry_019b1022-8a8e-7a86-96e8-3d458ac39d0e',
+      `characters/entry_${ids.replacement}.json`,
+    ]);
   });
 });
 
@@ -244,7 +257,7 @@ describe('Drizzle Workshop package release governance persistence', () => {
     expect(secondPage?.nextCursor).toBeNull();
   });
 
-  it('heads a work without its versions and counts its Wiki entries by the highest available release', async () => {
+  it('heads a work without its versions and counts the Wiki entries the highest available release adds', async () => {
     const persistence = createDrizzleWorkshopPackageReleaseReadPersistence();
     const read = () => inTransaction((transaction) => (
       persistence.readPackage(transaction, ids.withdrawnPackage)

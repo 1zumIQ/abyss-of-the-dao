@@ -49,17 +49,17 @@ const selectedCardChecks = Effect.fn('data-operations.selected-card-checks')(fun
   });
   if (!card.manifest) return checks;
   // Generated modules load lazily so a stale projection cannot break the other checks.
-  const { loadPublishedCardManifestSnapshot } = yield* portStep(() => import('@daoyuan/card-data/manifests'));
-  checks.push(yield* portStep(() => loadPublishedCardManifestSnapshot(coreVersion)).pipe(Effect.match({
-    onSuccess: ({ manifest, cardManifestHash }): VersionCheck => (manifest.coreVersion === coreVersion && manifest.source.formalName === card.formalName
+  const { loadVerifiedCardCoreSnapshot } = yield* portStep(() => import('@daoyuan/card-data/manifests'));
+  checks.push(yield* portStep(() => loadVerifiedCardCoreSnapshot(coreVersion)).pipe(Effect.match({
+    onSuccess: ({ card: manifest, cardManifestHash }): VersionCheck => (manifest.coreVersion === coreVersion && manifest.source.formalName === card.formalName
       ? { name: 'manifest', status: 'passed', detail: `Manifest ${coreVersion} loads as ${card.formalName} (${cardManifestHash})` }
       : { name: 'manifest', status: 'failed', detail: `Manifest ${coreVersion} does not identify ${card.formalName}` }),
     onFailure: (error): VersionCheck => ({ name: 'manifest', status: 'failed', detail: (error as Error).message }),
   })));
   if (card.characterPools) {
-    const { getWorkshopLegacyCharacterPools } = yield* portStep(() => import('@daoyuan/card-data/character-pools'));
-    checks.push(getWorkshopLegacyCharacterPools(coreVersion)?.length === 8
-      ? { name: 'character-pools', status: 'passed', detail: `${coreVersion} exposes eight character pools` }
+    const { getWorkshopLegacyCharacterPools, WORKSHOP_CHARACTER_POOL_SLOTS } = yield* portStep(() => import('@daoyuan/card-data/character-pools'));
+    checks.push(getWorkshopLegacyCharacterPools(coreVersion)?.length === WORKSHOP_CHARACTER_POOL_SLOTS.length
+      ? { name: 'character-pools', status: 'passed', detail: `${coreVersion} exposes ${WORKSHOP_CHARACTER_POOL_SLOTS.length} character pools` }
       : { name: 'character-pools', status: 'failed', detail: `${coreVersion} has no generated character pools` });
   }
   if (card.opening) {

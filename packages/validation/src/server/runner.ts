@@ -27,17 +27,24 @@ import {
   completedValidationExecutionReportSchemaV1,
   validationExecutionReportDataSchemaV1,
   type ValidationExecutionReportDataV1,
+  type ValidationInfrastructureFailureV1,
 } from '@daoyuan/validation/domain';
 import {
   validationRuleFindingSchemaV1,
   type ValidationRuleFindingV1,
 } from '@daoyuan/rules/findings';
+import type {
+  WorkshopReplacementOriginal,
+  WorkshopReplacementOriginalRequest,
+  WorkshopReplacementOriginals,
+  WorkshopValidationRuleInput,
+} from '@daoyuan/rules/submission';
 import {
   type StoredValidationSnapshotData,
   type ValidationSnapshotDataV3,
 } from '@daoyuan/domain/submission/validation-snapshot';
 
-import { deepFreeze } from './deep-freeze';
+import { deepFreeze } from '@daoyuan/schema/deep-freeze';
 import type { LegacyValidationSnapshot } from './persistence';
 import {
   EntryContentIntegrityError,
@@ -48,7 +55,7 @@ import type { EntryContentResolver } from '@daoyuan/domain/entry-content/resourc
 import { verifyLegacyEntryContentRecord } from '@daoyuan/domain/submission/legacy-entry-content-storage';
 import { materializeValidationSnapshot } from '@daoyuan/domain/submission/materialize';
 import { canonicalJsonIdentity } from '@daoyuan/schema/canonical-json-identity';
-import { awaitPort } from '@daoyuan/effect-kit/ports';
+import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 
 const validationExecutionIdentitySchemaV1 = z.strictObject({
   validationRunId: z.uuidv7(),
@@ -63,6 +70,25 @@ const completedRunnerReport = completedValidationExecutionReportSchemaV1.safeExt
 });
 
 const VALIDATION_RULE_TIMEOUT_MS = 5_000;
+/** Concurrent reads of the originals that replacements patch. */
+const REPLACEMENT_ORIGINAL_READ_CONCURRENCY = 4;
+
+/**
+ * Reads the exact original one replacement patches: registered card source
+ * for `daoyuan.core`, verified release content for a package. It answers
+ * `{ unavailable }` for an original it can never supply; a thrown error is
+ * transient and retries the run.
+ */
+export type ValidationReplacementOriginalReader = (
+  request: WorkshopReplacementOriginalRequest,
+) => Promise<WorkshopReplacementOriginal>;
+
+/** Inject the rules' baseline selection and original lookup with the ruleset. */
+export type ValidationReplacementOriginalSource = Readonly<{
+  createReader: () => ValidationReplacementOriginalReader;
+  prepare: typeof import('@daoyuan/rules/submission').prepareSubmissionReplacements;
+  create: typeof import('@daoyuan/rules/submission').createWorkshopReplacementOriginals;
+}>;
 
 export type ValidationRunnerFailureDiagnostics = Readonly<{
   kind: 'ValidationRuleExecutionError';
@@ -166,9 +192,14 @@ type RunValidationRulesetInput = Readonly<{
   snapshotHash: string;
   /** A marked frozen snapshot's stored form; its reconstruction must match its identity. */
   legacySnapshot?: LegacyValidationSnapshot | null;
-  registry: Ruleset<ValidationSnapshotDataV3, ValidationRuleFindingV1>;
+  registry: Ruleset<WorkshopValidationRuleInput, ValidationRuleFindingV1>;
   /** Reads this run's Regex/script resources once each. */
   entryContent: EntryContentResolver;
+  /**
+   * Supplies the originals the snapshot's replacements patch. Without it
+   * every replacement's original is unavailable and blocks the gate.
+   */
+  replacementOriginals?: ValidationReplacementOriginalSource;
 }>;
 
 function sortRuleFindings(findings: ValidationRuleFindingV1[]): ValidationRuleFindingV1[] {
@@ -208,15 +239,8 @@ function reportBase(
 function failedReport(
   input: RunValidationRulesetInput,
   snapshot: ReportSnapshotIdentity,
-  failure: Readonly<{
-    code:
-      | 'runner_input_invalid'
-      | 'ruleset_integrity_failed'
-      | 'rule_execution_failed'
-      | 'rule_execution_timed_out';
-    message: string;
-    retryable: boolean;
-    failedRuleId?: string;
+  failure: Readonly<ValidationInfrastructureFailureV1 & {
+    code: Exclude<ValidationInfrastructureFailureV1['code'], 'workflow_start_failed'>;
   }>,
 ): ValidationExecutionReportDataV1 {
   return validationExecutionReportDataSchemaV1.parse({
@@ -224,6 +248,42 @@ function failedReport(
     status: 'failed',
     failure,
   });
+}
+
+function reportRunnerFailure(
+  input: RunValidationRulesetInput,
+  onFailure: ValidationRunnerOptions['onFailure'],
+  error: unknown,
+  code: ValidationRunnerFailureDiagnostics['code'],
+  ruleTimeoutMs: number,
+  elapsedMs = 0,
+  completedRuleCount = 0,
+  findingCount = 0,
+): void {
+  const { draft: { data: draft }, assetSources } = input.snapshot;
+  try {
+    onFailure?.(error, {
+      kind: 'ValidationRuleExecutionError',
+      code,
+      ...(error instanceof RuleExecutionError ? { phase: error.phase } : {}),
+      durationMs: Math.max(0, Math.round(elapsedMs)),
+      counters: {
+        ruleCount: input.registry.rules.length,
+        completedRuleCount,
+        findingCount,
+        entryCount: Object.keys(draft.entries).length,
+        regexCount: draft.ordering.regexOrder.length,
+        styleCount: Object.keys(draft.styles).length,
+        assetCount: Object.keys(assetSources).length,
+        assetBytes: Object.values(assetSources).reduce((total, asset) => total + asset.byteLength, 0),
+        openingPresetCount: Object.keys(draft.openingPresets).length,
+        ruleTimeoutMs,
+      },
+    });
+  // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- diagnostic failures must not change validation or durable retry results
+  } catch {
+    // The original failure still settles the run.
+  }
 }
 
 type RulesetExecution = Readonly<{
@@ -241,6 +301,7 @@ type RulesetExecution = Readonly<{
 const executeRuleset = Effect.fn('validation.run-ruleset')(function* (
   input: RunValidationRulesetInput,
   snapshot: ValidationSnapshotDataV3,
+  replacementOriginals: WorkshopReplacementOriginals | undefined,
   execution: RulesetExecution,
 ) {
   const { deadline, onFailure, runner } = execution;
@@ -250,32 +311,7 @@ const executeRuleset = Effect.fn('validation.run-ruleset')(function* (
   const observeFailure = (error: unknown, code: ValidationRunnerFailureDiagnostics['code']) => Effect.flatMap(
     millisSince(executionStartedAt),
     (elapsedMs) => Effect.sync(() => {
-      const draft = snapshot.draft.data;
-      const entries = Object.values(draft.entries);
-      try {
-        onFailure?.(error, {
-          kind: 'ValidationRuleExecutionError',
-          code,
-          ...(error instanceof RuleExecutionError ? { phase: error.phase } : {}),
-          durationMs: Math.max(0, Math.round(elapsedMs)),
-          counters: {
-            ruleCount: input.registry.rules.length,
-            completedRuleCount,
-            findingCount,
-            entryCount: entries.length,
-            // A valid Draft orders every Regex entry exactly once.
-            regexCount: draft.ordering.regexOrder.length,
-            styleCount: Object.keys(draft.styles).length,
-            assetCount: Object.keys(snapshot.assetSources).length,
-            assetBytes: Object.values(snapshot.assetSources).reduce((total, asset) => total + asset.byteLength, 0),
-            openingPresetCount: Object.keys(draft.openingPresets).length,
-            ruleTimeoutMs: deadline.ruleTimeoutMs,
-          },
-        });
-      // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- the failure itself still settles the run; a diagnostic callback that throws cannot change validation or durable retry results
-      } catch {
-        // See the directive above.
-      }
+      reportRunnerFailure(input, onFailure, error, code, deadline.ruleTimeoutMs, elapsedMs, completedRuleCount, findingCount);
     }),
   );
 
@@ -326,7 +362,7 @@ const executeRuleset = Effect.fn('validation.run-ruleset')(function* (
   });
 
   return yield* Effect.tryPromise({
-    try: () => runRuleset(input.registry, snapshot, {
+    try: () => runRuleset(input.registry, replacementOriginals === undefined ? snapshot : Object.freeze({ ...snapshot, replacementOriginals }), {
       evaluate: (operation, rule) => runPromise(evaluateRule(operation, rule.ruleId, deadline), { runner }),
       normalizeFindings(findings) {
         const normalized = sortRuleFindings(findings.map(finding => validationRuleFindingSchemaV1.parse(finding)));
@@ -380,28 +416,7 @@ export const evaluateValidationRuleset = Effect.fn('validation.evaluate-validati
     const error = read.failure;
     const retryable = error instanceof EntryContentUnavailableError;
     const oversized = error instanceof DymodContentCompilerError && error.code === 'CONTENT_LIMIT_EXCEEDED';
-    try {
-      options.onFailure?.(error, {
-      kind: 'ValidationRuleExecutionError',
-      code: 'runner_input_invalid',
-      durationMs: 0,
-      counters: {
-        ruleCount: input.registry.rules.length,
-        completedRuleCount: 0,
-        findingCount: 0,
-        entryCount: Object.keys(input.snapshot.draft.data.entries).length,
-        regexCount: input.snapshot.draft.data.ordering.regexOrder.length,
-        styleCount: Object.keys(input.snapshot.draft.data.styles).length,
-        assetCount: Object.keys(input.snapshot.assetSources).length,
-        assetBytes: Object.values(input.snapshot.assetSources).reduce((total, asset) => total + asset.byteLength, 0),
-        openingPresetCount: Object.keys(input.snapshot.draft.data.openingPresets).length,
-        ruleTimeoutMs: VALIDATION_RULE_TIMEOUT_MS,
-      },
-      });
-    // oxlint-disable-next-line daoyuan-errors/no-silent-swallow -- the failed report below still settles the run; a diagnostic callback that throws cannot change validation or durable retry results
-    } catch {
-      // See the directive above.
-    }
+    reportRunnerFailure(input, options.onFailure, error, 'runner_input_invalid', VALIDATION_RULE_TIMEOUT_MS);
     return failedReport(input, input.snapshot, {
       code: 'runner_input_invalid',
       message: oversized
@@ -436,7 +451,33 @@ export const evaluateValidationRuleset = Effect.fn('validation.evaluate-validati
       retryable: false,
     });
   }
-  return yield* executeRuleset(input, snapshot, {
+  // Every original is read before rules run: the rules' port is synchronous.
+  const source = input.replacementOriginals;
+  const prepared = source?.prepare(snapshot);
+  let replacementOriginals: WorkshopReplacementOriginals | undefined;
+  if (source && prepared?.requests.length) {
+    const reader = source.createReader();
+    const originals = yield* Effect.result(Effect.forEach(
+      prepared.requests,
+      (request) => portStep(() => reader(request)).pipe(
+        Effect.map((original) => [request, deepFreeze(original)] as const),
+      ),
+      { concurrency: REPLACEMENT_ORIGINAL_READ_CONCURRENCY },
+    ).pipe(Effect.catchDefect(Effect.fail)));
+    if (Result.isFailure(originals)) {
+      reportRunnerFailure(input, options.onFailure, originals.failure, 'runner_input_invalid', ruleTimeoutMs);
+      return failedReport(input, snapshot, {
+        code: 'runner_input_invalid',
+        message: 'Validation could not read the entries that replacements patch',
+        retryable: true,
+      });
+    }
+    replacementOriginals = source.create(originals.success, prepared.declarations);
+  } else if (source && prepared?.declarations.length) {
+    // All declarations already have findings. No reader is needed.
+    replacementOriginals = source.create([], prepared.declarations);
+  }
+  return yield* executeRuleset(input, snapshot, replacementOriginals, {
     deadline: { ruleTimeoutMs, aggregateDeadlineAt },
     onFailure: options.onFailure,
     runner: options.runner ?? liveRunner,

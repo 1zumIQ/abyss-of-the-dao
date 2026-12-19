@@ -3,7 +3,7 @@ import semver from 'semver';
 import { describe, expect, it } from 'vitest';
 
 import {
-  resolverRequestDataSchemaV1,
+  resolverRequestDataSchema,
   trustedCatalogSnapshotDataSchemaV2,
 } from './contracts';
 import { resolveWorkshopConfiguration } from './solver';
@@ -77,12 +77,18 @@ function isSatisfiable(catalog: Catalog, roots: readonly string[]): boolean {
   return search(0, new Map());
 }
 
-function resolve(catalog: Catalog, roots: readonly string[], yanked: ReadonlySet<string> = new Set()) {
+// A card component no current card lists; a conflict with it makes a release ineligible.
+const HISTORICAL_COMPONENT = 'daoyuan.realm.immortal';
+
+function resolve(
+  catalog: Catalog,
+  roots: readonly string[],
+  yanked: ReadonlySet<string> = new Set(),
+  ineligible: ReadonlySet<string> = new Set(),
+) {
   return resolveWorkshopConfiguration(
-    resolverRequestDataSchemaV1.parse({
+    resolverRequestDataSchema.parse({
       coreVersion: '5.2.0',
-      retainedComponentIds: [],
-      replaceableComponentPreferences: [],
       packages: roots.map((id) => ({ id, selection: { kind: 'solve' } })),
       candidateSelections: [],
       excludedPackageIds: [],
@@ -101,7 +107,9 @@ function resolve(catalog: Catalog, roots: readonly string[], yanked: ReadonlySet
           version: release.version,
           availability: yanked.has(`${id}@${release.version}`) ? 'yanked' : 'available',
           dependencies: { [CORE]: '^5.2.0', ...release.dependencies },
-          conflicts: release.conflicts,
+          conflicts: ineligible.has(`${id}@${release.version}`)
+            ? { ...release.conflicts, [HISTORICAL_COMPONENT]: '<5.0.0' }
+            : release.conflicts,
           artifactSha256: HASH,
           blobIds: [],
           contentVersion: 1,
@@ -152,6 +160,30 @@ describe('Workshop configuration solver with yanked releases', () => {
         },
       ),
       { numRuns: 300, seed: 20261229 },
+    );
+  });
+});
+
+describe('Workshop configuration solver with ineligible historical releases', () => {
+  it('solves as if releases that conflict with a card component did not exist, and never selects one', () => {
+    fc.assert(
+      fc.property(
+        catalogArb,
+        rootsArb,
+        fc.subarray(PACKAGES.flatMap((id) => VERSIONS.map((version) => `${id}@${version}`))),
+        (catalog, roots, ineligibleList) => {
+          const ineligible = new Set(ineligibleList);
+          const eligible: Catalog = new Map([...catalog].map(([id, releases]) => [
+            id,
+            releases.filter(({ version }) => !ineligible.has(`${id}@${version}`)),
+          ]));
+          const result = resolve(catalog, roots, new Set(), ineligible);
+          expect(result.status).toBe(isSatisfiable(eligible, roots) ? 'resolved' : 'failed');
+          if (result.status !== 'resolved') return;
+          for (const { id, version } of result.packages) expect(ineligible.has(`${id}@${version}`)).toBe(false);
+        },
+      ),
+      { numRuns: 300, seed: 20261215 },
     );
   });
 });

@@ -21,7 +21,7 @@ const cloudflareErrorSchema = z.object({
   message: z.string().optional(),
 }).loose();
 
-const cloudflareResponseSchema = z.object({
+export const cloudflareRulesResponseSchema = z.object({
   success: z.boolean(),
   errors: z.array(cloudflareErrorSchema).default([]),
   result: z.unknown().optional(),
@@ -34,22 +34,17 @@ const cloudflareRateLimitSchema = z.object({
   mitigation_timeout: z.number().int().positive(),
 }).loose();
 
-const wafBlockRuleSchema = z.object({
+const ruleFields = z.object({
   id: z.string().min(1).optional(),
   ref: z.string().min(1),
   description: z.string(),
   expression: z.string().min(1),
-  action: z.literal('block'),
   enabled: z.boolean(),
-}).loose();
+});
 
-const wafRedirectRuleSchema = z.object({
-  id: z.string().min(1).optional(),
-  ref: z.string().min(1),
-  description: z.string(),
-  expression: z.string().min(1),
+const wafBlockRuleSchema = ruleFields.extend({ action: z.literal('block') }).loose();
+const wafRedirectRuleSchema = ruleFields.extend({
   action: z.literal('redirect'),
-  enabled: z.boolean(),
   action_parameters: z.object({
     from_value: z.object({
       status_code: z.number().int(),
@@ -76,75 +71,81 @@ const wafRewriteRuleSchema = wafBlockRuleSchema.extend({
   action_parameters: z.object({ headers: z.record(z.string().regex(/^[!#$%&'*+.^_`|~0-9A-Za-z-]+$/u), headerOperation) }),
 });
 
-const wafRateLimitRuleSchema = z.object({
-  id: z.string().min(1).optional(),
-  ref: z.string().min(1),
-  description: z.string(),
-  expression: z.string().min(1),
-  action: z.literal('block'),
-  enabled: z.boolean(),
-  ratelimit: cloudflareRateLimitSchema,
-}).loose();
+const wafRateLimitRuleSchema = wafBlockRuleSchema.extend({ ratelimit: cloudflareRateLimitSchema });
 
-const cloudflareWafRuleStateSchema = z.object({
-  id: z.string().min(1).optional(),
-  ref: z.string().min(1).optional(),
-}).loose();
+const rulesByPhase = {
+  [CLOUDFLARE_WAF_PHASES.ratelimit]: wafRateLimitRuleSchema,
+  [CLOUDFLARE_WAF_PHASES.redirect]: wafRedirectRuleSchema,
+  [CLOUDFLARE_WAF_PHASES.responseHeadersTransform]: wafRewriteRuleSchema,
+  [CLOUDFLARE_WAF_PHASES.custom]: wafBlockRuleSchema,
+} satisfies Record<CloudflareWafPhase, z.ZodObject>;
 
-const wafRulesetSchema = z.object({
+const cloudflareWafRuleStateSchema = ruleFields.pick({ id: true, ref: true }).partial().loose();
+const wafRulesetSchema = z.looseObject({
   id: z.string().min(1),
   rules: z.array(cloudflareWafRuleStateSchema),
-}).loose();
+});
 
-const wafRulesetResponseSchema = z.object({
-  success: z.boolean(),
-  errors: z.array(cloudflareErrorSchema).default([]),
-  result: wafRulesetSchema,
-}).loose();
-
-export type CloudflareWafResponse = z.infer<typeof cloudflareResponseSchema>;
-export type CloudflareWafRuleState = z.infer<typeof cloudflareWafRuleStateSchema>;
-export type CloudflareWafRuleset = z.infer<typeof wafRulesetSchema>;
-
-export type CloudflareWafManagedRule = {
-  id?: string;
-  ref: string;
-  description: string;
-  expression: string;
-  action: 'block' | 'redirect' | 'rewrite';
-  enabled: boolean;
-  action_parameters?: z.infer<typeof wafRewriteRuleSchema>['action_parameters'] | {
-    from_value: {
-      status_code: number;
-      target_url: {
-        value: string;
-      };
-      preserve_query_string?: boolean;
-    };
-  };
-  ratelimit?: {
-    characteristics: string[];
-    period: number;
-    requests_per_period: number;
-    mitigation_timeout: number;
-  };
+export type CloudflareRulesResponse = z.output<typeof cloudflareRulesResponseSchema>;
+export type CloudflareWafRuleState = z.output<typeof cloudflareWafRuleStateSchema>;
+export type CloudflareWafRuleset = z.output<typeof wafRulesetSchema>;
+export type CloudflareWafManagedRule = z.output<typeof ruleFields> & {
+  action: z.output<(typeof rulesByPhase)[CloudflareWafPhase]>['action'];
+  action_parameters?: z.output<typeof wafRewriteRuleSchema>['action_parameters']
+    | Pick<z.output<typeof wafRedirectRuleSchema>['action_parameters'], 'from_value'>;
+  ratelimit?: z.output<typeof cloudflareRateLimitSchema>;
 };
 
 export type CloudflareWafDesiredRule = CloudflareWafManagedRule & {
   phase: CloudflareWafPhase;
 };
 
-export type CloudflareWafRuleUpdate = Readonly<{
-  id: string;
-  current: CloudflareWafManagedRule;
-  desired: CloudflareWafDesiredRule;
+type RulePlan<Current, Desired> = Readonly<{
+  add: readonly Desired[];
+  reuse: readonly Current[];
+  update: readonly Readonly<{ id: string; current: Current; desired: Desired }>[];
 }>;
 
-export type CloudflareWafRulePlan = Readonly<{
-  add: readonly CloudflareWafDesiredRule[];
-  reuse: readonly CloudflareWafManagedRule[];
-  update: readonly CloudflareWafRuleUpdate[];
-}>;
+export type CloudflareWafRulePlan = RulePlan<CloudflareWafManagedRule, CloudflareWafDesiredRule>;
+
+/** Match only owned references. The caller's schema and fingerprint define the fields it manages. */
+export function planCloudflareRules<
+  Current extends { ref: string; id?: string; enabled: boolean },
+  Desired extends Current,
+>(
+  currentRules: readonly CloudflareWafRuleState[],
+  desiredRules: readonly Desired[],
+  options: {
+    label: string;
+    decode: (rule: CloudflareWafRuleState, ref: string) => Current;
+    fingerprint: (rule: Current) => string;
+    preserveEnabled?: ReadonlySet<string>;
+  },
+): RulePlan<Current, Desired> {
+  const add: Desired[] = [];
+  const reuse: Current[] = [];
+  const update: Array<{ id: string; current: Current; desired: Desired }> = [];
+  for (const baseline of desiredRules) {
+    const matches = currentRules.filter(({ ref }) => ref === baseline.ref);
+    if (matches.length > 1) throw new Error(`Duplicate ${options.label} ref: ${baseline.ref}`);
+    const state = matches[0];
+    if (!state) {
+      add.push(baseline);
+      continue;
+    }
+    const current = options.decode(state, baseline.ref);
+    const desired = options.preserveEnabled?.has(baseline.ref)
+      ? { ...baseline, enabled: current.enabled }
+      : baseline;
+    if (options.fingerprint(current) === options.fingerprint(desired)) {
+      reuse.push(current);
+      continue;
+    }
+    if (!current.id) throw new Error(`${options.label} cannot be updated without an ID: ${baseline.ref}`);
+    update.push({ id: current.id, current, desired });
+  }
+  return Object.freeze({ add, reuse, update });
+}
 
 export type CloudflareWafRuleToolkit = Readonly<{
   cloudflareWafRuleFingerprint(rule: CloudflareWafManagedRule): string;
@@ -220,14 +221,8 @@ export function createCloudflareWafPlanner(
     state: CloudflareWafRuleState,
     ref: string,
   ): CloudflareWafManagedRule {
-    const schema = {
-      [CLOUDFLARE_WAF_PHASES.ratelimit]: wafRateLimitRuleSchema,
-      [CLOUDFLARE_WAF_PHASES.redirect]: wafRedirectRuleSchema,
-      [CLOUDFLARE_WAF_PHASES.responseHeadersTransform]: wafRewriteRuleSchema,
-      [CLOUDFLARE_WAF_PHASES.custom]: wafBlockRuleSchema,
-    }[phase];
-    const decoded = schema.safeParse(state);
-    if (decoded.success) return decoded.data as CloudflareWafManagedRule;
+    const decoded = rulesByPhase[phase].safeParse(state);
+    if (decoded.success) return decoded.data;
     throw new Error(`Invalid managed Cloudflare WAF rule: ${ref}`, {
       cause: decoded.error,
     });
@@ -251,39 +246,12 @@ export function createCloudflareWafPlanner(
         );
       }
     }
-    const add: CloudflareWafDesiredRule[] = [];
-    const reuse: CloudflareWafManagedRule[] = [];
-    const update: CloudflareWafRuleUpdate[] = [];
-    for (const baseline of phaseDesired) {
-      const matches = currentRules.filter(({ ref }) => ref === baseline.ref);
-      if (matches.length > 1) {
-        throw new Error(`Duplicate Cloudflare WAF rule ref: ${baseline.ref}`);
-      }
-      const state = matches[0];
-      if (!state) {
-        add.push(baseline);
-        continue;
-      }
-      const current = decodeManagedCloudflareWafRule(phase, state, baseline.ref);
-      // Structural synchronization preserves the live emergency switch.
-      const desired = emergencyRefs.has(baseline.ref)
-        ? { ...baseline, enabled: current.enabled }
-        : baseline;
-      if (
-        cloudflareWafRuleFingerprint(current)
-        === cloudflareWafRuleFingerprint(desired)
-      ) {
-        reuse.push(current);
-        continue;
-      }
-      if (!current.id) {
-        throw new Error(
-          `Cloudflare WAF rule cannot be updated without an ID: ${baseline.ref}`,
-        );
-      }
-      update.push({ id: current.id, current, desired });
-    }
-    return Object.freeze({ add, reuse, update });
+    return planCloudflareRules(currentRules, phaseDesired, {
+      label: 'Cloudflare WAF rule',
+      decode: (state, ref) => decodeManagedCloudflareWafRule(phase, state, ref),
+      fingerprint: cloudflareWafRuleFingerprint,
+      preserveEnabled: emergencyRefs,
+    });
   }
 
   return Object.freeze({
@@ -294,34 +262,21 @@ export function createCloudflareWafPlanner(
   });
 }
 
-export function decodeCloudflareWafResponse(
-  input: unknown,
-): CloudflareWafResponse {
-  return cloudflareResponseSchema.parse(input);
+export function readCloudflareRuleset(response: CloudflareRulesResponse, service: string): CloudflareWafRuleset {
+  assertCloudflareRulesSucceeded(response, service);
+  return wafRulesetSchema.parse(response.result);
 }
 
-export function decodeCloudflareWafRulesetResponse(
-  input: unknown,
-): CloudflareWafRuleset {
-  const response = wafRulesetResponseSchema.parse(input);
-  assertCloudflareWafSucceeded(response);
-  return response.result;
-}
-
-export function assertCloudflareWafResponse(input: unknown): void {
-  assertCloudflareWafSucceeded(decodeCloudflareWafResponse(input));
-}
-
-function assertCloudflareWafSucceeded({
-  success,
-  errors,
-}: CloudflareWafResponse): void {
+export function assertCloudflareRulesSucceeded(
+  { success, errors }: CloudflareRulesResponse,
+  service: string,
+): void {
   if (success) return;
   const details = errors
     .map(({ code, message }) => [code, message].filter(Boolean).join(': '))
     .filter(Boolean)
     .join('; ');
   throw new Error(
-    `Cloudflare WAF request failed${details ? `: ${details}` : ''}`,
+    `${service} request failed${details ? `: ${details}` : ''}`,
   );
 }

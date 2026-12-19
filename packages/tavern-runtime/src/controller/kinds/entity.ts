@@ -1,10 +1,16 @@
+import type { WorkshopTavernHostWorldbookEntry } from '../../domain';
+import * as Effect from 'effect/Effect';
+import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
+import { observableHash, replacementFailure, restoredOriginal, type CoreCapture, type BuiltinOf, type CoreKindOriginal, type CoreReplacementRecord } from './core';
 import {
   observableWorkshopTavernWorldbookSecondaryKeys,
+  projectWorkshopTavernObservableV2ToV1,
+  projectWorkshopTavernWorldbookObservableV2,
 } from '@daoyuan/domain/tavern';
 import type { ImageV2 } from '@daoyuan/content/images';
 import { isWorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
 import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/kinds';
-import { projectWorkshopDymodWorldbookToTavernV2 } from '@daoyuan/rules/tavern-projection';
+import { builtinWorldbookIdentity, projectTavernOriginalToWorkshopEntryContent, projectWorkshopDymodWorldbookToTavernV2 } from '@daoyuan/rules/tavern-projection';
 import { resolveWorkshopTavernMarkerSourceEntryV1 } from '@daoyuan/rules/tavern-apply';
 
 import {
@@ -14,9 +20,92 @@ import {
 } from '../../domain';
 import {
   entryKey,
+  replacementWrites,
   targetMaterializationFailure,
 } from '../support';
 import type { LedgerInventoryEntry, TavernRuntimeEntryKind, TavernRuntimeKind } from './behavior';
+import type { WorkshopDymodVerifiedReleaseEntry as VerifiedAddedEntry } from '@daoyuan/rules/transport/verifier';
+
+type EntityContent = Extract<VerifiedAddedEntry, Readonly<{ kind: WorkshopEntityEntryKind }>>['content'];
+
+function primaryWorldbookEntry(
+  capture: CoreCapture,
+  binding: Readonly<{ sourceId: number; sourceName: string }>,
+): Readonly<{ worldbookName: string; entry: WorkshopTavernHostWorldbookEntry }> | null {
+  const worldbookName = capture.primary;
+  if (worldbookName === null) return null;
+  const entry = capture.primaryEntry(worldbookName, binding.sourceId);
+  return entry?.name === binding.sourceName ? { worldbookName, entry } : null;
+}
+
+/**
+ * A built-in Worldbook or Character entry's original is the verified one of
+ * the card originals document. Without it, the captured record in the primary
+ * Worldbook stands for it only while its Tavern observable behavior hashes to
+ * the manifest's: the record is then the unmodified original. Its identity is
+ * the record's UID and name with the manifest's default switch.
+ */
+const entityCoreOriginal: CoreKindOriginal<BuiltinOf<WorkshopEntityEntryKind>> = Effect.fn(
+  'tavern.controller.core-entity-original',
+)(function* ({ definition, capture, target, published }) {
+  const binding = definition.sourceBinding;
+  const located = primaryWorldbookEntry(capture, binding);
+  if (located === null) {
+    return replacementFailure(
+      'replacement-target-unavailable',
+      'The built-in Worldbook entry is not uniquely present',
+      target,
+    );
+  }
+  const record = { kind: 'worldbook', worldbookName: located.worldbookName, entry: located.entry } as const;
+  if (published !== undefined) {
+    return { original: published, record };
+  }
+  const { extra: _extra, ...observed } = located.entry;
+  const observable = projectWorkshopTavernWorldbookObservableV2(observed);
+  if (
+    observable.kind !== 'worldbook'
+    || binding.tavernObservableHash === undefined
+    || (yield* observableHash(projectWorkshopTavernObservableV2ToV1(observable))) !== binding.tavernObservableHash
+  ) {
+    return replacementFailure(
+      'replacement-original-unavailable',
+      'The captured built-in entry is not its published original',
+      target,
+    );
+  }
+  return {
+    original: restoredOriginal(target, () => projectTavernOriginalToWorkshopEntryContent({
+      kind: definition.kind,
+      observable,
+      identity: builtinWorldbookIdentity(located.entry.uid, located.entry.name, definition.defaultEnabled),
+    })),
+    record,
+  };
+});
+
+export function writtenCoreEntity(
+  record: Extract<CoreReplacementRecord, { kind: 'worldbook' }>,
+  content: WorkshopEntryPatchJson,
+): CoreReplacementRecord {
+  const entity = content as Readonly<{ worldbook: Parameters<typeof projectWorkshopDymodWorldbookToTavernV2>[0] }>;
+  return {
+    kind: 'worldbook',
+    worldbookName: record.worldbookName,
+    entry: {
+      ...projectWorkshopDymodWorldbookToTavernV2(entity.worldbook, record.entry.name, record.entry.enabled),
+      uid: record.entry.uid,
+      ...(record.entry.extra === undefined ? {} : { extra: record.entry.extra }),
+    },
+  };
+}
+
+/** The behavior an entry's Worldbook record has, apart from its identity, switch and host metadata. */
+export function controlledEntityEntry(entry: Parameters<typeof projectWorkshopTavernWorldbookObservableV2>[0]
+  & Readonly<{ extra?: unknown }>): unknown {
+  const { extra: _extra, ...observed } = entry;
+  return projectWorkshopTavernWorldbookObservableV2(observed);
+}
 
 /**
  * The target reuses Ledger metadata only when Workshop omitted signed
@@ -42,6 +131,7 @@ function exactReusableEntityMetadata(
 export function entityTavernRuntimeKind(): TavernRuntimeEntryKind<WorkshopEntityEntryKind> {
   return {
     scope: 'worldbook',
+    coreOriginal: entityCoreOriginal,
     ledgerSource({ capture, claimedWorldbookEntries, worldbookEntries }, { pkg, entry, identity }) {
       const current = capture.inventory?.worldbookClaims.get(
         entryKey(pkg.release.packageId, entry.entryId),
@@ -98,8 +188,9 @@ export function entityTavernRuntimeKind(): TavernRuntimeEntryKind<WorkshopEntity
         ...(signed.kind === 'character' && signed.content.injection !== undefined && { injection: signed.content.injection }),
       };
     },
-    target(context, { pkg, packageDisplayName, entry, identity, sourceKey, sourceInventoryEntry, signed }) {
+    target(context, { pkg, packageDisplayName, entry, identity, sourceKey, sourceInventoryEntry, replacement, signed }) {
       const { sourceWorldbooks, allocateUid, worldbookEntries } = context;
+      const replaced = replacement?.content;
       const current = sourceWorldbooks.get(sourceKey)?.entry ?? null;
       if (
         entry.body.mode === 'preserve-current'
@@ -122,18 +213,11 @@ export function entityTavernRuntimeKind(): TavernRuntimeEntryKind<WorkshopEntity
       if (signed === undefined && reusableMetadata === null) {
         throw new TypeError('Reusable target entity metadata is unavailable');
       }
-      const displayName = signed !== undefined
-        ? signed.content.displayName
-        : reusableMetadata!.displayName;
-      const images = (signed !== undefined
-        ? signed.content.images
-        : reusableMetadata!.images).map((image) => ({
-          ...image,
-          tags: [...image.tags],
-        }));
-      const injection = signed === undefined
-        ? (reusableMetadata?.kind === 'character' ? reusableMetadata.injection : undefined)
-        : (signed.kind === 'character' ? signed.content.injection : undefined);
+      // A replacement supplies all metadata, including a deliberate removal of injection flags.
+      const metadata = replaced ?? signed?.content ?? reusableMetadata!;
+      const { displayName } = metadata;
+      const images = metadata.images.map(image => ({ ...image, tags: [...image.tags] }));
+      const injection = 'injection' in metadata ? metadata.injection : undefined;
       const uid = current?.uid ?? allocateUid();
       const entryIdentity = workshopTavernEntryIdentityCodec.encode({
         ...identity,
@@ -144,7 +228,26 @@ export function entityTavernRuntimeKind(): TavernRuntimeEntryKind<WorkshopEntity
         packageDisplayName,
         displayName,
       );
-      const target = entry.body.mode === 'preserve-current'
+      // The expected content of a replaced entry, in place: its UID, name and
+      // planned switch; the host metadata of the entry it rewrites stays.
+      const replacedRecord = (content: EntityContent) => ({
+        ...projectWorkshopDymodWorldbookToTavernV2(content.worldbook, name, entry.enabled),
+        uid,
+        extra: current?.extra ?? {},
+      });
+      const expectedTarget = replaced === undefined ? undefined : replacedRecord(replaced);
+      const writeReplacement = expectedTarget !== undefined && replacementWrites({
+        restoresSigned: entry.body.mode === 'restore-signed',
+        write: replacement!.write,
+        expected: controlledEntityEntry(expectedTarget),
+        source: replacement!.sourceContent === undefined
+          ? undefined
+          : controlledEntityEntry(replacedRecord(replacement!.sourceContent)),
+        current: current === null ? null : controlledEntityEntry(current),
+      });
+      const target = writeReplacement
+        ? expectedTarget!
+        : entry.body.mode === 'preserve-current'
         ? {
             ...current!,
             // Preserve the secondary keys the native Worldbook strategy evaluates.

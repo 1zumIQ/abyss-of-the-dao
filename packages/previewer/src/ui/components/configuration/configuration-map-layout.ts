@@ -1,3 +1,4 @@
+import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import type {
   ConfigurationOverviewEdgeV1,
   ConfigurationOverviewNodeV1,
@@ -59,12 +60,6 @@ function pushTo(map: Map<string, string[]>, key: string, value: string): void {
   const values = map.get(key);
   if (values === undefined) map.set(key, [value]);
   else values.push(value);
-}
-
-function compareText(left: string, right: string): number {
-  if (left < right) return -1;
-  if (left > right) return 1;
-  return 0;
 }
 
 const STATUS_RANK = { action: 0, changed: 1, warning: 2, inactive: 3, ok: 4 } as const;
@@ -175,11 +170,11 @@ export function layoutConfigurationMap(
     ids.sort((left, right) => {
       const leftCenter = barycenter(left);
       const rightCenter = barycenter(right);
-      if (isCore(left) && isCore(right)) return coreDepthOf(right) - coreDepthOf(left) || compareText(left, right);
+      if (isCore(left) && isCore(right)) return coreDepthOf(right) - coreDepthOf(left) || compareUtf16CodeUnits(left, right);
       // A missing requirement heads its column.
       if (isMissing(left) !== isMissing(right)) return isMissing(left) ? -1 : 1;
       if (leftCenter !== rightCenter) return leftCenter < rightCenter ? -1 : 1;
-      return rankOf(byId.get(left)!) - rankOf(byId.get(right)!) || compareText(left, right);
+      return rankOf(byId.get(left)!) - rankOf(byId.get(right)!) || compareUtf16CodeUnits(left, right);
     });
     // Conflicting cards in one column sit next to each other; what conflicts with the anchor sits directly under it.
     for (const conflict of conflicts) {

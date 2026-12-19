@@ -1,5 +1,5 @@
 import type { WorkshopDymodWorldbookEntryV1 } from '@daoyuan/domain/dymod/contracts';
-import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-content';
+import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, type WorkshopEntryContent } from '@daoyuan/domain/entry-content';
 import type { DymodManifestV1, PackageIdentityV1 } from '../manifest';
 
 /**
@@ -7,6 +7,14 @@ import type { DymodManifestV1, PackageIdentityV1 } from '../manifest';
  * without testing versions. Tests of version behavior spell their versions.
  */
 export const dymodTestContentVersion = CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION;
+
+// Fixed signed example from the text patch specification. Keep its bytes
+// independent of the diff generator and hash implementation under test.
+export const testTextBody = 'Ascension\nSurvive three trials.\nGain five years of life.\n';
+export const testTextBaseHash = 'sha256:de63cb9b8e08f9808610b39b8d5632737d816110532b75aafeeafc1e900d7834';
+export function createTestTextPatch(baseVersion: string) {
+  return { baseVersion, baseHash: testTextBaseHash, diff: '@@ -1 +1 @@\n-Ascension\n+Awakening\n' };
+}
 
 /** A valid published MOD identity for tests. */
 export function createDymodTestPackage(): PackageIdentityV1 {
@@ -105,4 +113,25 @@ export function createDymodTestWorldbook(): WorkshopDymodWorldbookEntryV1 {
       ignore_budget: false,
     },
   };
+}
+
+/** A native Regex and the built-in target shared by authoring API, UI tool and mutation tests. */
+export function createTestReplacementRegex() {
+  const target = { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.workshop_slot_1' } as const;
+  const regexContent: WorkshopEntryContent<'regex'> = {
+    id: '550e8400-e29b-41d4-a716-446655440000',
+    scriptName: 'Workshop slot 1',
+    disabled: true,
+    runOnEdit: false,
+    findRegex: '/a/g',
+    trimStrings: [],
+    replaceString: 'b',
+    placement: [2],
+    substituteRegex: 0,
+    minDepth: null,
+    maxDepth: null,
+    markdownOnly: false,
+    promptOnly: false,
+  };
+  return { target, regexContent };
 }

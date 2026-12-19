@@ -3,7 +3,6 @@ import 'server-only';
 import {
   convertDraftEntry,
   createDraftEntry,
-  createdDraftEntrySchemaV1,
   deleteDraftEntries,
   disableDraftEntryRecursion,
   importDraftEntries,
@@ -21,6 +20,11 @@ import {
   type UpdateDraftEntryCommand,
   type UpdateDraftEntryMetadataCommandV3,
 } from '@daoyuan/editor/domain/entry-mutations';
+import {
+  createDraftReplacement,
+  updateDraftReplacement,
+  type DraftReplacementOriginal,
+} from '@daoyuan/editor/domain/entry-replacements';
 import {
   updateDraftOpeningPresets,
   type UpdateDraftOpeningPresetsCommandV2,
@@ -252,11 +256,20 @@ function entryIdentities(options: WorkshopSectionMutationOptions) {
   });
 }
 
+type EntryMutationOptions = WorkshopSectionMutationOptions & Readonly<{ original?: DraftReplacementOriginal }>;
+
+function requireOriginal(options: EntryMutationOptions): DraftReplacementOriginal {
+  if (options.original === undefined) {
+    throw new WorkshopAuthoringError('REPLACEMENT_ORIGINAL_UNAVAILABLE', 'A replacement requires its exact original');
+  }
+  return options.original;
+}
+
 export function createWorkshopDraftEntry(
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
   command: CreateDraftEntryCommand,
-  options: WorkshopSectionMutationOptions = {},
+  options: EntryMutationOptions = {},
 ): Promise<CreatedDraftEntry> {
   return runPromise(Effect.gen(function* () {
     requireWorkshopCapability(actor, 'edit_owned_mod');
@@ -265,10 +278,13 @@ export function createWorkshopDraftEntry(
       draftId: command.data.draftId,
       expectedRevision: command.data.expectedRevision,
       reduce: (currentDraft) => {
-        const created = createDraftEntry(currentDraft, command.data, entryIdentities(options));
+        const identities = entryIdentities(options);
+        const created = 'ownerVersion' in command.data
+          ? createDraftReplacement(currentDraft, { ...command.data.entry, original: requireOriginal(options) }, identities)
+          : createDraftEntry(currentDraft, command.data, identities);
         return {
           draft: created.draft,
-          changedSlices: entrySlices([created.entryId], true),
+          changedSlices: entrySlices([created.entryId], !('ownerVersion' in command.data)),
           identityDelta: {
             ...EMPTY_IDENTITY_DELTA,
             createdEntryIds: [created.entryId],
@@ -277,7 +293,7 @@ export function createWorkshopDraftEntry(
         };
       },
     }, options.profile);
-    return createdDraftEntrySchemaV1.parse({ ...mutation.savedDraft, ...mutation.result });
+    return { ...mutation.savedDraft, ...mutation.result };
   }));
 }
 
@@ -453,14 +469,16 @@ export function updateWorkshopDraftEntry(
   actor: WorkshopActor,
   transaction: WorkshopDatabaseTransaction,
   command: UpdateDraftEntryCommand,
-  options: WorkshopSectionMutationOptions = {},
+  options: EntryMutationOptions = {},
 ): Promise<SavedAuthoringDraft> {
   return runPromise(Effect.gen(function* () {
     requireWorkshopCapability(actor, 'edit_owned_mod');
-    requireWorkshopAuthoringEntrySize(command.data.entry);
-    return yield* saveDraftChange(actor, transaction, command.data, options, (currentDraft) => ({
-      draft: updateDraftEntry(currentDraft, command.data.entryId, command.data.entry),
-      changedSlices: entrySlices([command.data.entryId]),
+    const data = command.data;
+    return yield* saveDraftChange(actor, transaction, data, options, (currentDraft) => ({
+      draft: 'ownerVersion' in data
+        ? updateDraftReplacement(currentDraft, data.entryId, { ...data.entry, original: requireOriginal(options) })
+        : updateDraftEntry(currentDraft, data.entryId, data.entry),
+      changedSlices: entrySlices([data.entryId]),
     }));
   }));
 }

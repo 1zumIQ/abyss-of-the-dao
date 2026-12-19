@@ -2,6 +2,7 @@ import type { DatasetFortuneIndex } from '@daoyuan/data/artifacts';
 import type { VersionKey } from '@daoyuan/content/versioning';
 
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
+import { canonicalIsoTimestampSchema } from '@daoyuan/schema/text';
 import { z } from 'zod';
 import {
   publishedVersionSchema,
@@ -17,21 +18,13 @@ type DatasetFortuneRecord = DatasetFortuneIndex['fortunes'][number];
 /** A fortune's card; its category's label is the category list's. */
 export type FortuneSummaryRecord = Pick<DatasetFortuneRecord, 'id' | 'category' | 'name' | 'spiritRoot'>;
 
-export type FortuneSummaryData = {
+export type FortuneSummaryData = Pick<DatasetFortuneIndex, 'generatedAt' | 'stats' | 'categories'> & {
   sourceVersion: VersionKey;
-  generatedAt: DatasetFortuneIndex['generatedAt'];
   descriptionsRevision: string;
-  stats: DatasetFortuneIndex['stats'];
-  categories: DatasetFortuneIndex['categories'];
   fortunes: FortuneSummaryRecord[];
 };
 
 export const FORTUNE_DESCRIPTIONS_SCHEMA_VERSION = 1 as const;
-
-const canonicalIsoTimestampSchema = z.string().refine((value) => {
-  const timestamp = Date.parse(value);
-  return Number.isFinite(timestamp) && new Date(timestamp).toISOString() === value;
-}, { message: 'Expected a canonical ISO timestamp' });
 
 const fortuneDescriptionEntrySchema = z.object({
   id: catalogRecordIdSchema,

@@ -1,3 +1,4 @@
+import type { RegistryReleasePackageAuthorityBase } from './persistence';
 import 'server-only';
 
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
@@ -47,7 +48,6 @@ import {
   type RegistryPackageAvailabilityTarget,
   type RegistryPublisherProfileTarget,
   type RegistryReleaseAvailabilityTarget,
-  type RegistryReleasePackageAuthorityBase,
 } from './governance-producer';
 import {
   RegistryPublicationPersistenceError,
@@ -341,6 +341,14 @@ export function createDrizzleRegistryAvailabilityAuthorityPersistence(
           },
         };
 
+    const base = {
+      package: packageProjection,
+      availability: pkg.deletedAt === null ? 'available' : 'withdrawn',
+      availabilityRevision: pkg.availabilityRevision,
+      availabilityUpdatedAt: pkg.availabilityUpdatedAt.toISOString(),
+      publisherAuthority,
+    } as const;
+
     const lockedReleaseIds = yield* awaitPort(transaction.select({
       releaseId: workshopPackageReleases.releaseId,
     }).from(workshopPackageReleases).where(eq(
@@ -382,16 +390,7 @@ export function createDrizzleRegistryAvailabilityAuthorityPersistence(
           workshopPackageReleases.releaseId,
           lockedReleaseIds.map(({ releaseId }) => releaseId),
         )).orderBy(asc(workshopPackageReleases.releaseId))));
-    if (releases.length === 0) {
-      return Object.freeze({
-        package: packageProjection,
-        releases: Object.freeze([]),
-        availability: pkg.deletedAt === null ? 'available' : 'withdrawn',
-        availabilityRevision: pkg.availabilityRevision,
-        availabilityUpdatedAt: pkg.availabilityUpdatedAt.toISOString(),
-        publisherAuthority,
-      });
-    }
+    if (releases.length === 0) return Object.freeze({ ...base, releases: Object.freeze([]) });
     const releaseIds = releases.map(({ releaseId }) => releaseId);
     const publicationIds = releases.map(({ releasePublicationId }) => releasePublicationId);
 
@@ -567,14 +566,7 @@ export function createDrizzleRegistryAvailabilityAuthorityPersistence(
       return projectCurrentRelease(row, frozen);
     }).sort((left, right) => semver.rcompare(left.version, right.version));
 
-    return Object.freeze({
-      package: packageProjection,
-      releases: Object.freeze(projectedReleases),
-      availability: pkg.deletedAt === null ? 'available' : 'withdrawn',
-      availabilityRevision: pkg.availabilityRevision,
-      availabilityUpdatedAt: pkg.availabilityUpdatedAt.toISOString(),
-      publisherAuthority,
-    });
+    return Object.freeze({ ...base, releases: Object.freeze(projectedReleases) });
   });
 
   const readPackageTarget = Effect.fn('registry.publication.read-package-target')(function* (

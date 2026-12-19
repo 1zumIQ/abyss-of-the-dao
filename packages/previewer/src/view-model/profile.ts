@@ -6,6 +6,10 @@ import { localPreviewActualDiagnosticCodes } from '@daoyuan/previewer/domain/act
 import { localPreviewCheckDiagnosticCodes } from '@daoyuan/previewer/domain/verdict';
 import { localPreviewResolutionDiagnosticCodes } from '@daoyuan/previewer/domain/proposal';
 
+// The copied report lists more IDs than the overlay.
+export const LOCAL_PREVIEW_TAVERN_APPLY_EVIDENCE_OVERLAY_IDS = 4;
+export const LOCAL_PREVIEW_REPLACEMENT_POINTER_LIMIT_V1 = 16;
+
 /**
  * Every diagnostic a projection can carry comes from one closed universe of
  * codes, so the universe size is the only honest bound for the overlay list.
@@ -39,7 +43,8 @@ type LocalPreviewViewModelProfileNameV1 =
   | 'diffEntryItems'
   | 'diagnostics'
   | 'diagnosticExplanations'
-  | 'diagnosticDetails';
+  | 'diagnosticDetails'
+  | 'replacementTargets';
 
 /**
  * The dimensions a check can fail on. Each one owns an assertion that runs
@@ -64,10 +69,9 @@ type LocalPreviewReportableProfileNameV1 =
   typeof localPreviewReportableProfileNamesV1[number];
 
 export const localPreviewViewModelProfileV1 = Object.freeze({
-  // Nodes are packages plus the card's selected components, and the Tavern host
-  // bounds the selected components by the same package ceiling. A local card
-  // that recognizes more packages than that ceiling trips this bound first, and
-  // the reported dimension then names the graph rather than the closure.
+  // Nodes are packages plus the card's one core. A local card that recognizes
+  // more packages than the closure's release ceiling trips this bound first,
+  // and the reported dimension then names the graph rather than the closure.
   graphNodes: LOCAL_PREVIEW_CLOSURE_BUDGET_V1.releases * 2,
   // Both sides of this graph accumulate independently, so an edge or an
   // unresolved relation can be counted twice over.
@@ -81,8 +85,8 @@ export const localPreviewViewModelProfileV1 = Object.freeze({
   // removal entries, which belong to neither side and so are the one case where
   // this list can outgrow `graphNodes`.
   packageSelections: LOCAL_PREVIEW_CLOSURE_BUDGET_V1.releases * 2,
-  // The diff covers both sides of the graph: nodes are packages plus the same
-  // component ceiling, twice over.
+  // The diff covers both sides of the graph: nodes are packages plus the
+  // core, twice over.
   diffNodeItems: LOCAL_PREVIEW_CLOSURE_BUDGET_V1.releases * 4,
   // Package entries are bounded by the closure; the card's own worldbook and
   // regex switches are bounded by the local snapshot input budget.
@@ -91,6 +95,9 @@ export const localPreviewViewModelProfileV1 = Object.freeze({
   diagnostics: localPreviewDiagnosticCodeUniverseV1.length,
   diagnosticExplanations: 6,
   diagnosticDetails: 12,
+  // Each target is named by a replacement entry of a release in the closure,
+  // on the installed or the proposed side.
+  replacementTargets: LOCAL_PREVIEW_CLOSURE_BUDGET_V1.entries * 2,
 } as const satisfies Readonly<Record<LocalPreviewViewModelProfileNameV1, number>>);
 
 /** Bounds each Registry name, version and range quoted in a resolution explanation. */

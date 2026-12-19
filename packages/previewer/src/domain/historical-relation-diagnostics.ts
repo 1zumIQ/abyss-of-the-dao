@@ -1,5 +1,10 @@
 import { alg, Graph } from '@dagrejs/graphlib';
 import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
+import {
+  normalizeReleaseRelations,
+  DAOYUAN_CORE_ID,
+  type ResolutionRelation,
+} from '@daoyuan/domain/resolution/historical-relations';
 import semver from 'semver';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
@@ -12,7 +17,12 @@ import { deepFreezeLocalPreviewValue } from './actual-state';
 
 type LocalPreviewHistoricalRelationKindV1 = 'dependency' | 'conflict';
 
-type LocalPreviewHistoricalRelationNodeKindV1 = 'component' | 'package';
+/**
+ * `component` names a card component of a release published before the
+ * single core; it appears only as the target of a conflict that makes that
+ * release ineligible.
+ */
+type LocalPreviewHistoricalRelationNodeKindV1 = 'core' | 'package' | 'component';
 
 type LocalPreviewHistoricalRelationVerificationV1 =
   | 'verified'
@@ -27,12 +37,14 @@ export type LocalPreviewHistoricalRelationSatisfactionV1 =
   | 'missing'
   | 'range-unsatisfied'
   | 'conflicting'
+  | 'ineligible'
   | 'unverified';
 
 export const localPreviewHistoricalRelationDiagnosticCodesV1 = [
   'DEPENDENCY_MISSING',
   'DEPENDENCY_RANGE_UNSATISFIED',
   'DECLARED_CONFLICT',
+  'RELEASE_INELIGIBLE',
   'DEPENDENCY_CYCLE',
 ] as const;
 
@@ -85,25 +97,26 @@ type HistoricalRelationNode = Readonly<{
 }>;
 
 type RelationMaps = Readonly<{
-  dependencies: Readonly<Record<string, string>>;
-  conflicts: Readonly<Record<string, string>>;
+  dependencies: readonly ResolutionRelation[];
+  conflicts: readonly ResolutionRelation[];
+  ineligibleComponentIds: readonly string[];
 }>;
 
 function targetKind(id: string): LocalPreviewHistoricalRelationNodeKindV1 {
-  return workshopPackageTypeOf(id) !== undefined
-    ? 'package'
-    : 'component';
+  return id === DAOYUAN_CORE_ID
+    ? 'core'
+    : workshopPackageTypeOf(id) !== undefined ? 'package' : 'component';
 }
 
 function actualNodes(state: LocalPreviewProposalStateV1): readonly HistoricalRelationNode[] {
   if (!state.actual) return Object.freeze([]);
   return Object.freeze([
-    ...state.actual.components.map((component): HistoricalRelationNode => ({
-      kind: 'component',
-      id: component.id,
-      version: component.version,
+    ...(state.actual.core === null ? [] : [{
+      kind: 'core' as const,
+      id: state.actual.core.id,
+      version: state.actual.core.version,
       exactRelationAuthority: true,
-    })),
+    }]),
     ...state.actual.packages.map((pkg): HistoricalRelationNode => ({
       kind: 'package',
       id: pkg.id,
@@ -121,12 +134,12 @@ function proposedNodes(
   state: LocalPreviewProposalStateV1,
 ): readonly HistoricalRelationNode[] {
   return Object.freeze([
-    ...state.components.map((component): HistoricalRelationNode => ({
-      kind: 'component',
-      id: component.id,
-      version: component.version,
+    ...(state.core === null ? [] : [{
+      kind: 'core' as const,
+      id: state.core.id,
+      version: state.core.version,
       exactRelationAuthority: true,
-    })),
+    }]),
     ...state.packages.map((pkg): HistoricalRelationNode => ({
       kind: 'package',
       id: pkg.id,
@@ -142,20 +155,12 @@ function relationMaps(
   node: HistoricalRelationNode,
   index: VerifiedPinnedRegistryIndexV1,
 ): RelationMaps | null {
-  if (node.version === null) return null;
+  // The core relates to nothing; only packages declare relations.
+  if (node.version === null || node.kind !== 'package') return null;
   const lookup = pinnedRegistryLookupV1(index.current);
-  if (node.kind === 'component') {
-    const manifest = lookup.manifest(node.version);
-    const component = manifest && lookup.component(manifest, node.id);
-    return component
-      ? { dependencies: component.dependencies, conflicts: component.conflicts }
-      : null;
-  }
   const registryPackage = lookup.registryPackage(node.id);
   const release = registryPackage && lookup.release(registryPackage, node.version);
-  return release
-    ? { dependencies: release.dependencies, conflicts: release.conflicts }
-    : null;
+  return release ? normalizeReleaseRelations(release) : null;
 }
 
 function relationPresence(
@@ -214,6 +219,7 @@ function diagnosticCode(
     return 'DEPENDENCY_RANGE_UNSATISFIED';
   }
   if (satisfaction === 'conflicting') return 'DECLARED_CONFLICT';
+  if (satisfaction === 'ineligible') return 'RELEASE_INELIGIBLE';
   return null;
 }
 
@@ -250,12 +256,10 @@ function buildRelations(
 
     for (const kind of ['dependency', 'conflict'] as const) {
       const declarations = kind === 'dependency' ? maps.dependencies : maps.conflicts;
-      for (const [targetId, range] of Object.entries(declarations)
-        .sort(([left], [right]) => compareUtf16CodeUnits(left, right))) {
+      for (const { targetId, range } of declarations) {
         const target = nodesById.get(targetId);
         const relationTargetKind = targetKind(targetId);
-        const verification = coreRelationsUnverified
-          && (source.kind === 'component' || relationTargetKind === 'component')
+        const verification = coreRelationsUnverified && relationTargetKind === 'core'
           ? 'core-unverified' as const
           : 'verified' as const;
         const presence = relationPresence(source);
@@ -285,6 +289,24 @@ function buildRelations(
           diagnosticCode: diagnosticCode(satisfaction),
         });
       }
+    }
+    // A conflict on a card component makes the exact release ineligible,
+    // whatever its range or whether the component still exists.
+    const presence = relationPresence(source);
+    for (const componentId of maps.ineligibleComponentIds) {
+      const range = (index.current.packages.find(({ packageId }) => packageId === source.id)
+        ?.releases.find(({ version }) => version === source.version)?.conflicts ?? {})[componentId] ?? '*';
+      const satisfaction = presence === 'unverified' ? 'unverified' as const : 'ineligible' as const;
+      relations.push({
+        kind: 'conflict',
+        declaredBy: { kind: source.kind, id: source.id, version: source.version },
+        target: { kind: 'component', id: componentId, version: null },
+        range,
+        presence,
+        satisfaction,
+        verification: 'verified',
+        diagnosticCode: diagnosticCode(satisfaction),
+      });
     }
   }
   return Object.freeze(relations.sort(compareRelations));
@@ -353,8 +375,9 @@ function analyzeSide(
 /**
  * Checks already-selected exact releases against one verified pinned Index.
  * It never searches candidates or changes the selection. When the card is not
- * exact, package-to-package facts remain verifiable while every component edge
+ * exact, package-to-package facts remain verifiable while every core edge
  * stays explicitly unverified and cannot create a blocking diagnostic.
+ * Historical relations are read as the single core reads them.
  */
 const analyses = new WeakMap<LocalPreviewProposalStateV1, Readonly<{
   registryIndex: VerifiedPinnedRegistryIndexV1;

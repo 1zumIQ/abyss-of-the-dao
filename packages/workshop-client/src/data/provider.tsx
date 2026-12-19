@@ -142,12 +142,12 @@ function scopeWorkshopDataKey(scopeKey: string, key: Key): Key {
 }
 
 function createWorkshopDataScopeMiddleware(scopeKey: string): Middleware {
-  const middleware = (useSWRNext: Parameters<Middleware>[0]) => (
+  return (useSWRNext) => <Data, Failure>(
     key: Key,
-    fetcher: BareFetcher | null,
-    configuration: SWRConfiguration,
+    fetcher: BareFetcher<Data> | null,
+    configuration: SWRConfiguration<Data, Failure, BareFetcher<Data>>,
   ) => {
-    const scopedFetcher: BareFetcher | null = fetcher
+    const scopedFetcher: BareFetcher<Data> | null = fetcher
       ? (scopedKey: Arguments) => {
         if (!isScopedWorkshopDataKey(scopedKey, scopeKey)) {
           throw new TypeError('Workshop data fetch escaped its cache scope');
@@ -155,13 +155,8 @@ function createWorkshopDataScopeMiddleware(scopeKey: string): Middleware {
         return fetcher(scopedKey[2]);
       }
       : null;
-    return useSWRNext(
-      scopeWorkshopDataKey(scopeKey, key) as never,
-      scopedFetcher as never,
-      configuration as never,
-    );
+    return useSWRNext<Data, Failure>(scopeWorkshopDataKey(scopeKey, key), scopedFetcher, configuration);
   };
-  return middleware as Middleware;
 }
 
 type ScopedMutateTarget =

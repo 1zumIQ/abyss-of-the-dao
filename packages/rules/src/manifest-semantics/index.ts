@@ -1,9 +1,15 @@
-import type { DymodEntryDocumentsV1 } from '@daoyuan/domain/dymod/manifest-wire';
+import {
+  dymodManifestContentVersion,
+  dymodReplacementDocumentSchema,
+  type DymodEntryDocumentV1,
+  type DymodReplacementDocument,
+} from '@daoyuan/domain/dymod/manifest-wire';
 import { isDerivedWorkshopPackageIdentity } from '@daoyuan/content/workshop-identity';
 import { isDymodArchiveEntryDocumentPath, isDymodArchivePayloadPath } from '@daoyuan/domain/dymod/archive-profile';
 import { isNormalizedImageBlobId } from '@daoyuan/domain/normalized-image';
-import { normalizeWorkshopEntryOrdering } from '@daoyuan/domain/entry-content';
+import { isExactWorkshopOrder, normalizeWorkshopEntryOrdering, replacementOwnerIssue } from '@daoyuan/domain/entry-content';
 import {
+  isWorkshopReplacementEntry,
   WORKSHOP_ENTRY_ORDERING_KEYS,
   workshopEntryOrderingKey,
 } from '@daoyuan/domain/entry-content/facts';
@@ -11,13 +17,9 @@ import {
   dymodManifestWireSchema,
   type DymodManifestWire,
 } from '@daoyuan/domain/mod-content/manifest';
-import { assetIdSchema, entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
-import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
-import { hasExplicitPrereleaseComparator } from '@daoyuan/domain/mod-content/semver-policy';
-import {
-  type ValidationFindingV1,
-  type ValidationLocatorV1,
-} from '@daoyuan/rules/findings';
+import { classifyWorkshopSemverRange } from '@daoyuan/domain/mod-content/semver-policy';
+import type { ValidationFindingV1 } from '@daoyuan/rules/findings';
+import { locatorForManifestPath } from '@daoyuan/rules/findings/locators';
 
 import { rulesEntryKind, type RulesEntryKind } from '../entry/kinds';
 
@@ -37,80 +39,16 @@ type ManifestSemanticIssueCode =
   | 'manifest_invalid'
   | 'ordering_invalid'
   | 'package_identity_mismatch'
+  | 'replacement_owner_dependency_missing'
+  | 'replacement_self_target'
   | 'semver_prerelease_range';
 
 type ManifestSemanticValidationResult =
   | Readonly<{ success: true; manifest: DymodManifestWire }>
   | Readonly<{ success: false; findings: readonly ValidationFindingV1[] }>;
 
-
-function normalizeIssuePath(path: readonly PropertyKey[]): (string | number)[] {
-  return path.map((segment) => typeof segment === 'symbol' ? String(segment) : segment);
-}
-
-function encodePointerSegment(segment: string | number): string {
-  return String(segment).replaceAll('~', '~0').replaceAll('/', '~1');
-}
-
-function pointerFrom(path: readonly (string | number)[]): string {
-  return path.length === 0 ? '' : `/${path.map(encodePointerSegment).join('/')}`;
-}
-
-function locatorFromPath(path: readonly (string | number)[]): ValidationLocatorV1 {
-  const normalizedPath = path[0] === 'payload' ? path.slice(1) : path;
-  const [area, targetId, ...rest] = normalizedPath;
-  if (
-    area === 'entries'
-    && typeof targetId === 'string'
-    && entryIdSchema.safeParse(targetId).success
-  ) {
-    return {
-      area: 'entries',
-      target: { kind: 'entry', entryId: targetId },
-      pointer: pointerFrom(rest),
-    };
-  }
-  if (
-    area === 'assets'
-    && typeof targetId === 'string'
-    && assetIdSchema.safeParse(targetId).success
-  ) {
-    return {
-      area: 'assets',
-      target: { kind: 'asset', assetId: targetId },
-      pointer: pointerFrom(rest),
-    };
-  }
-  if (
-    (area === 'dependencies' || area === 'conflicts')
-    && typeof targetId === 'string'
-    && workshopNormalizedLabelSchema.safeParse(targetId).success
-  ) {
-    return {
-      area: 'relations',
-      target: {
-        kind: 'relation',
-        relation: area === 'dependencies' ? 'dependency' : 'conflict',
-        targetId,
-      },
-      pointer: pointerFrom(rest),
-    };
-  }
-  return {
-    area: area === 'version' ? 'version' : 'package',
-    target: { kind: 'package' },
-    pointer: pointerFrom(normalizedPath),
-  };
-}
-
 function hasDuplicates(values: readonly string[]): boolean {
   return new Set(values).size !== values.length;
-}
-
-function sameMembers(actual: readonly string[], expected: readonly string[]): boolean {
-  if (actual.length !== expected.length || hasDuplicates(actual)) return false;
-  const expectedSet = new Set(expected);
-  return actual.every((value) => expectedSet.has(value));
 }
 
 function entryIdFromPath(path: string): string | undefined {
@@ -139,26 +77,49 @@ export function validateManifestSemanticsV1(
         code: 'manifest_invalid',
         severity: 'error',
         message: issue.message,
-        locator: locatorFromPath(normalizeIssuePath(issue.path)),
+        locator: locatorForManifestPath(issue.path),
         relatedLocators: [],
       })),
     };
   }
 
   const manifest = parsedManifest.data;
-  const version = 'contentVersion' in manifest.payload ? manifest.payload.contentVersion : 1;
-  return validateRelationships(manifest, entryDocuments, (kind, document) => kind.signedDocument.parse(document, version));
+  const version = dymodManifestContentVersion(manifest.payload);
+  return validateRelationships(
+    manifest,
+    entryDocuments,
+    (kind, document) => kind.signedDocument.parse(document, version),
+    (document, kind) => {
+      const parsed = dymodReplacementDocumentSchema(kind, version).safeParse(document);
+      return parsed.success ? { success: true, document: parsed.data } : { success: false, issues: parsed.error.issues };
+    },
+  );
 }
 
-/** The archive has decoded each document with its signed kind and content version. */
+/**
+ * The signed entry documents an archive decoded: each addition's body with its
+ * signed kind and content version, and each replacement's target and edits.
+ */
+export type DecodedDymodEntryDocuments = Readonly<Record<string, DymodEntryDocumentV1 | DymodReplacementDocument>>;
+
+/** The archive has decoded each document with its signed kind, operation and content version. */
 export function validateDecodedManifestSemantics(
   manifest: DymodManifestWire,
-  entryDocuments: DymodEntryDocumentsV1,
+  entryDocuments: DecodedDymodEntryDocuments,
 ): ManifestSemanticValidationResult {
-  return validateRelationships(manifest, entryDocuments, (kind, document) => kind.signedDocument.fromDecoded(document));
+  return validateRelationships(
+    manifest,
+    entryDocuments,
+    (kind, document) => kind.signedDocument.fromDecoded(document as DymodEntryDocumentV1),
+    (document) => ({ success: true, document: document as DymodReplacementDocument }),
+  );
 }
 
 type SignedKind = RulesEntryKind<DymodManifestWire['payload']['entries'][string]['type']>;
+
+type ReplacementDocumentRead =
+  | Readonly<{ success: true; document: DymodReplacementDocument }>
+  | Readonly<{ success: false; issues: readonly Readonly<{ path: readonly PropertyKey[]; message: string }>[] }>;
 
 function validateRelationships<Document>(
   manifest: DymodManifestWire,
@@ -167,21 +128,24 @@ function validateRelationships<Document>(
     kind: SignedKind,
     document: Document,
   ) => ReturnType<SignedKind['signedDocument']['parse']>,
+  readReplacement: (document: Document, kind: DymodManifestWire['payload']['entries'][string]['type']) => ReplacementDocumentRead,
 ): ManifestSemanticValidationResult {
   const { payload } = manifest;
   const findings: ValidationFindingV1[] = [];
   const addIssue = (
     code: ManifestSemanticIssueCode,
-    path: readonly (string | number)[],
+    path: readonly PropertyKey[],
     message: string,
   ) => findings.push({
     source: 'validation',
     ruleId: 'dymod.manifest.semantics',
-    ruleVersion: '1',
+    // V2 reads replacement entries: no ordering slot or switch of their own,
+    // a signed replacement document and a direct dependency on the target owner.
+    ruleVersion: '2',
     code,
     severity: 'error',
     message,
-    locator: locatorFromPath(path),
+    locator: locatorForManifestPath(path),
     relatedLocators: [],
   });
 
@@ -206,7 +170,7 @@ function validateRelationships<Document>(
     ['conflicts', payload.conflicts],
   ] as const) {
     for (const [targetId, range] of Object.entries(ranges)) {
-      if (hasExplicitPrereleaseComparator(range)) {
+      if (classifyWorkshopSemverRange(range) === 'prerelease') {
         addIssue(
           'semver_prerelease_range',
           ['payload', relation, targetId],
@@ -246,6 +210,39 @@ function validateRelationships<Document>(
       continue;
     }
 
+    if (isWorkshopReplacementEntry(index)) {
+      // A replacement has no ordering slot, switch or local ID of its own:
+      // its target keeps them. It patches an entry of another owner, which
+      // its package depends on directly.
+      const replacement = readReplacement(rawDocument, index.type);
+      if (!replacement.success) {
+        for (const issue of replacement.issues) {
+          addIssue(
+            'entry_content_invalid',
+            ['entries', entryId, ...issue.path],
+            issue.message,
+          );
+        }
+        continue;
+      }
+      const owner = replacement.document.target.packageId;
+      const issue = replacementOwnerIssue(payload.package.id, owner, Object.hasOwn(payload.dependencies, owner));
+      if (issue === 'self-target') {
+        addIssue(
+          'replacement_self_target',
+          ['entries', entryId, 'target', 'packageId'],
+          'A replacement cannot target an entry of its own package',
+        );
+      } else if (issue === 'dependency-missing') {
+        addIssue(
+          'replacement_owner_dependency_missing',
+          ['entries', entryId, 'target', 'packageId'],
+          'A replacement requires a direct dependency on its target owner',
+        );
+      }
+      continue;
+    }
+
     const kind = rulesEntryKind(index.type);
     entryIdsByOrdering.get(workshopEntryOrderingKey(index.type))?.push(entryId);
     const document = readDocument(kind, rawDocument);
@@ -253,7 +250,7 @@ function validateRelationships<Document>(
       for (const issue of document.issues) {
         addIssue(
           'entry_content_invalid',
-          ['entries', entryId, ...normalizeIssuePath(issue.path)],
+          ['entries', entryId, ...issue.path],
           issue.message,
         );
       }
@@ -299,7 +296,7 @@ function validateRelationships<Document>(
 
   const ordering = normalizeWorkshopEntryOrdering(payload.ordering);
   for (const [key, entryIds] of entryIdsByOrdering) {
-    if (!sameMembers(ordering[key], entryIds)) {
+    if (!isExactWorkshopOrder(ordering[key], entryIds)) {
       addIssue(
         'ordering_invalid',
         ['payload', 'ordering', key],
@@ -325,7 +322,7 @@ function validateRelationships<Document>(
   const indexedEntryPaths = Object.values(payload.entries).map((entry) => entry.path);
   // Manifest v1/v2 schemas never admit `scripts/` paths; v3 adds them.
   const archivedEntryPaths = filePaths.filter(isDymodArchiveEntryDocumentPath);
-  if (!sameMembers(archivedEntryPaths, indexedEntryPaths)) {
+  if (!isExactWorkshopOrder(archivedEntryPaths, indexedEntryPaths)) {
     addIssue(
       'file_inventory_invalid',
       ['payload', 'files'],
@@ -333,7 +330,7 @@ function validateRelationships<Document>(
     );
   }
   const stylePaths = filePaths.filter((path) => path.endsWith('.css'));
-  if (!sameMembers(payload.ordering.styleOrder, stylePaths)) {
+  if (!isExactWorkshopOrder(payload.ordering.styleOrder, stylePaths)) {
     addIssue(
       'ordering_invalid',
       ['payload', 'ordering', 'styleOrder'],

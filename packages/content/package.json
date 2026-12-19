@@ -9,6 +9,7 @@
     "./character/registry": "./src/character/registry/registry.ts",
     "./character/routes": "./src/character/routes/index.ts",
     "./fortune/domain": "./src/fortune/domain/index.ts",
+    "./fortune/domain/contracts": "./src/fortune/domain/contracts.ts",
     "./images": "./src/images/index.ts",
     "./images/limits": "./src/images/limits.ts",
     "./lore/domain": "./src/lore/domain/index.ts",

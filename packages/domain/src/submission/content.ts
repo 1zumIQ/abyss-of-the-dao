@@ -34,6 +34,10 @@ import {
   semverRangeSchema,
 } from '@daoyuan/domain/mod-content/manifest';
 import {
+  workshopPatchedEntryContentSchema,
+  workshopRuntimeContentIssues,
+  type WorkshopEntryKind,
+  addWorkshopReplacementOwnerIssues,
   atCurrentWorkshopEntryContentVersion,
   byWorkshopEntryContentVersion,
   byWorkshopEntryContentVersionAsCurrent,
@@ -41,6 +45,7 @@ import {
   workshopEntryOrderingShapeAt,
   workshopEntryUnion,
   type WorkshopEntryContentVersion,
+  type WorkshopReleasedReplacementEntry,
 } from '@daoyuan/domain/entry-content';
 import {
   workshopPackageTagsSchema,
@@ -55,8 +60,43 @@ import {
   type StoredValidationSnapshotData,
   type ValidationSnapshotDataV3,
 } from './validation-snapshot';
-import { submissionReleasedEntry } from './kinds';
+import { workshopEntryIdentityPointers } from '@daoyuan/domain/entry-content/facts';
+import { evaluateWorkshopEntryPatch, type WorkshopEntryPatchJson, type WorkshopEntryEdits } from '@daoyuan/domain/entry-patch';
+import { submissionEntry } from './kinds';
 import { readLegacyEntryContentRecord } from './legacy-entry-content-storage';
+
+// Review and Script Review resolve the same frozen submission baseline.
+export type SubmissionOriginalRequest = Readonly<{
+  submissionId: string;
+  target: WorkshopReleasedReplacementEntry['target'];
+}>;
+export type SubmissionOriginal =
+  | Readonly<{ status: 'available'; kind: WorkshopEntryKind; ownerVersion: string; content: WorkshopEntryPatchJson }>
+  | Readonly<{ status: 'unavailable' }>;
+export type SubmissionOriginalReader = (request: SubmissionOriginalRequest) => Promise<SubmissionOriginal>;
+
+/** Validation and both review paths evaluate the same frozen original and report failures separately. */
+export function evaluateSubmissionReplacement<Kind extends WorkshopEntryKind>(
+  entry: WorkshopEntryEdits & Readonly<{ type: Kind }>,
+  original: Readonly<{ kind: WorkshopEntryKind; ownerVersion: string; content: WorkshopEntryPatchJson }>,
+  bodyHashes?: Map<string, string>,
+) {
+  // The reader verified the card binding or decoded the release at its published version.
+  if (original.kind !== entry.type) return null;
+  const { content } = original;
+  const contentSchema = workshopPatchedEntryContentSchema(entry.type, 'authored');
+  return {
+    original: content,
+    evaluation: evaluateWorkshopEntryPatch<typeof contentSchema>({
+      original: content,
+      patch: entry.patch,
+      textPatch: entry.textPatch,
+      authoringVersion: original.ownerVersion,
+      identityPointers: workshopEntryIdentityPointers(entry.type),
+      contentSchema,
+    }, bodyHashes),
+  };
+}
 
 const SubmissionContentSchemaVersion = 4 as const;
 const SubmissionReviewQueueSummarySchemaVersion = 1 as const;
@@ -134,19 +174,26 @@ export const submissionContentEnvelopeSchemaV1 = createEnvelopeSchema(
   submissionContentDataSchemaV1,
 );
 
-type SubmissionContentRefinementInput = Readonly<{
-  dependencies: Readonly<Record<string, string>>;
-  entries: Readonly<Record<string, unknown>>;
-  openingPresets: Readonly<Record<string, unknown>>;
-  ordering: Readonly<{ openingPresetOrder: readonly string[] }>;
-}>;
+const refineSubmissionRuntimeContent = workshopRuntimeContentIssues('submission');
 
-function refineSubmissionRuntimeContent(content: SubmissionContentRefinementInput, context: z.RefinementCtx): void {
-  const presets = Object.keys(content.openingPresets);
-  if (Object.keys(content.entries).length + presets.length === 0) context.addIssue({ code: 'custom', path: ['openingPresets'], message: 'A submission must contain runtime content or an opening preset' });
-  if (Object.keys(content.entries).length > 0 && Object.keys(content.dependencies).length === 0) context.addIssue({ code: 'custom', path: ['dependencies'], message: 'Runtime content must declare a dependency path' });
-  const order = content.ordering.openingPresetOrder;
-  if (order.length !== presets.length || new Set(order).size !== order.length || order.some((id) => !Object.hasOwn(content.openingPresets, id))) context.addIssue({ code: 'custom', path: ['ordering', 'openingPresetOrder'], message: 'Opening preset ordering must be an exact permutation' });
+/**
+ * A submitted replacement names an entry of another owner that the
+ * submission depends on directly. Validation reports this to the author
+ * first; the frozen content holds it as an invariant.
+ */
+function refineSubmissionReplacementOwners(
+  content: Readonly<{
+    package: Readonly<{ id: string }>;
+    dependencies: Readonly<Record<string, string>>;
+    entries: Readonly<Record<string, object>>;
+  }>,
+  context: z.RefinementCtx,
+): void {
+  addWorkshopReplacementOwnerIssues({
+    packageId: content.package.id,
+    dependencies: content.dependencies,
+    entries: content.entries,
+  }, context);
 }
 
 export const submissionContentDataSchemaV2 = submissionContentDataSchemaV1.extend({
@@ -173,7 +220,7 @@ function submissionContentDataSchemaAt<V extends WorkshopEntryContentVersion>(ve
       styleOrder: z.array(draftStylePathSchemaV1),
       openingPresetOrder: z.array(entryIdSchema),
     }),
-  }).superRefine(refineSubmissionRuntimeContent);
+  }).superRefine(refineSubmissionRuntimeContent).superRefine(refineSubmissionReplacementOwners);
 }
 export const submissionContentEnvelopeSchemaV3 = createEnvelopeSchema(
   3,
@@ -208,7 +255,7 @@ function submissionContentDataSchemaV4At<V extends WorkshopEntryContentVersion>(
       styleOrder: z.array(draftStylePathSchemaV1),
       openingPresetOrder: z.array(entryIdSchema),
     }),
-  }).superRefine(refineSubmissionRuntimeContent);
+  }).superRefine(refineSubmissionRuntimeContent).superRefine(refineSubmissionReplacementOwners);
 }
 export const submissionContentEnvelopeSchemaV4 = createEnvelopeSchema(
   4,
@@ -369,7 +416,7 @@ function submissionContentCandidate(
     conflicts: draft.conflicts,
     openingPresets: draft.openingPresets,
     entries: Object.fromEntries(Object.entries(draft.entries).map(([entryId, entry]) => (
-      [entryId, isWorkshopEntryResourceReference(entry) ? entry : submissionReleasedEntry(entry)]
+      [entryId, isWorkshopEntryResourceReference(entry) ? entry : submissionEntry(entry)]
     ))),
     contentVersion: draft.contentVersion,
     ordering: draft.ordering,

@@ -6,7 +6,7 @@ import {
 } from '@daoyuan/assets/server/release-image-og';
 import { buildReleaseImageOgBlobPathname, type WorkshopBlobStorePort } from '@daoyuan/blob/workshop';
 import type { ManagedImage } from '@daoyuan/content/images';
-import { isWorkshopEntityEntry, type WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
+import { isWorkshopEntityEntry, isWorkshopReplacementEntry, type WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import {
   projectReleaseManagedImages,
@@ -67,7 +67,8 @@ export function prepareWikiReleaseImages(input: Readonly<{
     const assets = new Map<string, ReleaseManagedImageAsset>();
     const entries: WikiReleaseEntryImages[] = [];
     for (const [entryId, entry] of Object.entries(input.document.entries)) {
-      if (!isWorkshopEntityEntry(entry) || input.entryIds?.has(entryId) === false) continue;
+      // A replacement has no Wiki document: its images belong to the entry it patches.
+      if (isWorkshopReplacementEntry(entry) || !isWorkshopEntityEntry(entry) || input.entryIds?.has(entryId) === false) continue;
       const projection = projectReleaseManagedImages(input.contentBaseUrl, input.document, entry.content.images);
       for (const asset of projection.assets) assets.set(asset.pathname, asset);
       entries.push({

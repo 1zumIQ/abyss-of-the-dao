@@ -70,6 +70,9 @@ export default {
       'database.workshop.contract',
       'database.workshop.schema',
       'domain.entry-content.facts',
+      // A script replacement is reviewed as its target's original with the patch applied.
+      'domain.entry-content',
+      'domain.entry-patch',
       'domain.submission',
       // Persistence and report storage run as Effects over Promise ports; report
       // deletes run under an Effect deadline on an injected runner's clock.

@@ -1,8 +1,8 @@
-import { isWorkshopEntityEntry } from '@daoyuan/domain/entry-content/facts';
 import { describe, expect, it } from 'vitest';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 import { createBlankAuthoringDraft } from './blank-draft';
 import { createDraftEntry } from './entry-mutations';
+import { isAddedEntityEntry } from './entry-operations';
 
 import { authoringDraftDataSchema, type AuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
 import {
@@ -63,7 +63,14 @@ describe('tagged entry and ordering slices', () => {
     expect(authoringDraftSliceData(slice)).toEqual({ present: true, value: { contentVersion: 2, ...script } });
     expect(() => parseAuthoringDraftSlice(entryAddress, { present: true, value: { contentVersion: 1, ...script } }))
       .toThrow();
+    // Entry-content 4 states the operation, so its untagged-operation form fails closed.
     expect(() => parseAuthoringDraftSlice(entryAddress, { present: true, value: { contentVersion: 4, ...script } }))
+      .toThrow();
+    const currentScript = { ...script, operation: 'add' };
+    const current = parseAuthoringDraftSlice(entryAddress, { present: true, value: { contentVersion: 4, ...currentScript } });
+    expect(current).toMatchObject({ contentVersion: 4, value: currentScript });
+    expect(authoringDraftSliceData(current)).toEqual({ present: true, value: { contentVersion: 4, ...currentScript } });
+    expect(() => parseAuthoringDraftSlice(entryAddress, { present: true, value: { contentVersion: 6, ...currentScript } }))
       .toThrow();
     expect(() => parseAuthoringDraftSlice(entryAddress, { present: true, value: script })).toThrow();
     // A shipped v3 slice with an inline script body fails closed until it moves to a resource.
@@ -114,9 +121,12 @@ describe('authoring Draft slice overlays', () => {
     };
     const before = structuredClone(base);
     const firstEntry = base.entries[firstId]!;
-    if (!isWorkshopEntityEntry(firstEntry)) throw new Error('Expected a worldbook fixture');
+    if (!isAddedEntityEntry(firstEntry)) throw new Error('Expected a worldbook addition fixture');
     const updatedEntry = { ...firstEntry, content: { ...firstEntry.content, displayName: 'Updated' } };
     const addedEntry = { ...firstEntry, content: { ...firstEntry.content, displayName: 'Added', worldbook: { ...firstEntry.content.worldbook, id: 2 } } };
+    // An entry-content 1 value states no operation; the overlay joins it as an addition.
+    const { operation: ignoredAddedOperation, ...addedEntryV1 } = addedEntry;
+    void ignoredAddedOperation;
     const assets = {
       [assetId]: {
         label: 'Cover', path: 'assets/cover.webp', blobId: `sha256:${'a'.repeat(64)}`,
@@ -135,10 +145,10 @@ describe('authoring Draft slice overlays', () => {
     });
     const result = applyAuthoringDraftSlices(base, [
       parseAuthoringDraftSlice({ kind: 'entry', itemKey: firstId }, {
-        present: true, value: { contentVersion: 2, ...updatedEntry },
+        present: true, value: { contentVersion: 4, ...updatedEntry },
       }),
       parseAuthoringDraftSlice({ kind: 'entry', itemKey: addedId }, {
-        present: true, value: { contentVersion: 1, ...addedEntry },
+        present: true, value: { contentVersion: 1, ...addedEntryV1 },
       }),
       parseAuthoringDraftSlice({ kind: 'entry', itemKey: deletedId }, { present: false }),
       parseAuthoringDraftSlice({ kind: 'style', itemKey: 'assets/existing.css' }, { present: true, value: 'after' }),

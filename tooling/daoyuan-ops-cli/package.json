@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@daoyuan/app-manifest": "workspace:*",
+    "@daoyuan/card-data": "workspace:*",
     "@daoyuan/cli": "workspace:*",
     "@daoyuan/cloudflare-waf": "workspace:*",
     "@daoyuan/content": "workspace:*",

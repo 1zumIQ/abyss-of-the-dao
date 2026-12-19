@@ -1,10 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import {
-  loadPublishedCardManifestSnapshot,
-  type PublishedCardManifestSnapshot,
+  loadPublishedCardCoreSnapshot,
+  type PublishedCardCoreSnapshot,
 } from '@daoyuan/card-data/manifests';
 import { CARD_MANIFEST_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
+import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 
 import {
   createPublishedTrustedCardManifestLoader,
@@ -14,11 +15,11 @@ import {
 describe('published trusted CardManifest loader', () => {
   it('loads nothing until first use and retries after a rejected load', async () => {
     const coreVersion = CARD_MANIFEST_CORE_VERSIONS[0];
-    const snapshot = await loadPublishedCardManifestSnapshot(coreVersion);
+    const snapshot = await loadPublishedCardCoreSnapshot(coreVersion);
     const importFailure = new Error('transient CardManifest import failure');
     const loadSnapshot = vi.fn<(
       coreVersion: string,
-    ) => Promise<PublishedCardManifestSnapshot>>()
+    ) => Promise<PublishedCardCoreSnapshot>>()
       .mockRejectedValueOnce(importFailure)
       .mockResolvedValue(snapshot);
     const loadCardManifests = createPublishedTrustedCardManifestLoader({
@@ -38,6 +39,33 @@ describe('published trusted CardManifest loader', () => {
     ]);
     expect(loadCardManifests()).toBe(recovered);
     expect(loadSnapshot).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('published trusted card as a single core', () => {
+  it('projects every source-backed built-in entry into the required core', async () => {
+    const coreVersion = '5.6.0';
+    const snapshot = await loadPublishedCardCoreSnapshot(coreVersion);
+    const [card] = await createPublishedTrustedCardManifestLoader({
+      coreVersions: [coreVersion],
+      loadSnapshot: loadPublishedCardCoreSnapshot,
+    })();
+
+    expect(card).toMatchObject({ coreVersion, cardManifestHash: snapshot.cardManifestHash });
+    expect(card?.components).toEqual([expect.objectContaining({
+      id: 'daoyuan.core',
+      required: true,
+      dependencies: {},
+      conflicts: {},
+    })]);
+    expect(card?.components[0]?.entries.map(({ entryId }) => entryId))
+      .toEqual(snapshot.card.entries.map(({ entryId }) => entryId));
+    // Build-generated Workshop Regex are gone; the official DLC patches the pool in place.
+    const generated = new Set<string>(WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map(({ generatedEntryId }) => generatedEntryId));
+    expect(card?.components[0]?.entries.filter(({ entryId }) => generated.has(entryId))).toEqual([]);
+    expect(card?.components[0]?.entries.map(({ entryId }) => entryId)).toEqual(
+      expect.arrayContaining(WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.map(({ sourceEntryId }) => sourceEntryId)),
+    );
   });
 });
 

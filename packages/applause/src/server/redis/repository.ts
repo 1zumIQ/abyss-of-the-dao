@@ -21,12 +21,7 @@ import {
   getApplausePeriodField,
   type ApplauseStorageKeyspace,
 } from './storage-keys';
-import {
-  APPLAUSE_QUOTA_SCRIPT,
-} from './scripts/quota';
-import {
-  APPLAUSE_WRITE_SCRIPT,
-} from './scripts/write';
+import { APPLAUSE_QUOTA_SCRIPT_SOURCE, APPLAUSE_WRITE_SCRIPT_SOURCE } from './scripts/generated/script-sources';
 import {
   decodeApplauseQuotaResult,
   decodeApplauseWriteResult,
@@ -151,7 +146,7 @@ export class RedisApplauseRepository implements ApplauseRepository {
     characterId?: number,
   ): Promise<ApplauseQuotaSnapshot> {
     return this.execute(Effect.gen({ self: this }, function* () {
-      const executor = this.quotaExecutor ??= this.store.createScript(this.options.quotaScript ?? APPLAUSE_QUOTA_SCRIPT);
+      const executor = this.quotaExecutor ??= this.store.createScript(this.options.quotaScript ?? APPLAUSE_QUOTA_SCRIPT_SOURCE);
       const result = yield* portStep(() => executor.execute(
         [this.keyspace.accountDayLimit(accountIdentifier)],
         [encodeApplauseQuotaCommand(characterId)],
@@ -174,7 +169,7 @@ export class RedisApplauseRepository implements ApplauseRepository {
   ): Promise<ApplauseApplyResult> {
     const characterIds = increments.map(({ characterId }) => characterId);
     return this.execute(Effect.gen({ self: this }, function* () {
-      const executor = this.writeExecutor ??= this.store.createScript(this.options.writeScript ?? APPLAUSE_WRITE_SCRIPT);
+      const executor = this.writeExecutor ??= this.store.createScript(this.options.writeScript ?? APPLAUSE_WRITE_SCRIPT_SOURCE);
       const result = yield* portStep(() => executor.execute(
         [this.keyspace.counts, this.keyspace.accountDayLimit(accountIdentifier)],
         [encodeApplauseWriteCommand({ periods, increments: [...increments] })],

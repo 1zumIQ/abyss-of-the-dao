@@ -10,10 +10,14 @@ export const openingFortuneCandidateSchema = z.object({
   fortune: fortuneSchema, kind: z.enum(['normal', 'ero']), isTrue: z.boolean(),
 }).strict();
 export type OpeningFortuneCandidate = z.infer<typeof openingFortuneCandidateSchema>;
-export function sameOpeningFortuneCandidate(left: OpeningFortuneCandidate, right: OpeningFortuneCandidate): boolean {
-  return left.kind === right.kind && left.isTrue === right.isTrue
-    && left.fortune.name === right.fortune.name && left.fortune.description === right.fortune.description;
+export function openingFortuneKey({ kind, isTrue, fortune }: OpeningFortuneCandidate): string {
+  return JSON.stringify([kind, isTrue, fortune.name, fortune.description]);
 }
+
+export function sameOpeningFortuneCandidate(left: OpeningFortuneCandidate, right: OpeningFortuneCandidate): boolean {
+  return openingFortuneKey(left) === openingFortuneKey(right);
+}
+
 export const openingRandomStateSchema = z.object({
   spiritRootRolls: z.number().int().nonnegative().max(20),
   spiritRootTenUsed: z.literal(true).optional(),

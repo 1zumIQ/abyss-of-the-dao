@@ -10,9 +10,17 @@ const otherId = '019b1022-8a8e-7a86-96e8-3d458ac37903';
 
 describe('PackageRelease-backed diff baseline', () => {
   it('verifies the original v1 snapshot bytes and then normalizes its baseline into current content', () => {
-    const legacyContent = submissionContentDataSchemaV1.parse({ ...content, ordering: {
-      worldbookOrder: content.ordering.worldbookOrder, regexOrder: content.ordering.regexOrder, styleOrder: content.ordering.styleOrder,
-    } });
+    // A v1 snapshot predates operations: its entries state none and read back as additions.
+    const legacyContent = submissionContentDataSchemaV1.parse({
+      ...content,
+      entries: Object.fromEntries(Object.entries(content.entries).map(([entryId, { operation: _operation, ...entry }]) => [
+        entryId,
+        entry,
+      ])),
+      ordering: {
+        worldbookOrder: content.ordering.worldbookOrder, regexOrder: content.ordering.regexOrder, styleOrder: content.ordering.styleOrder,
+      },
+    });
     const legacy = { schemaVersion: 1, data: { ...snapshotEnvelope.data, content: { schemaVersion: 1, data: legacyContent } } };
     expect(verifiedReleaseBaselineContent(row(legacy), address)).toEqual(content);
     const wrongHash = { ...row(legacy), snapshotHash: row().snapshotHash };

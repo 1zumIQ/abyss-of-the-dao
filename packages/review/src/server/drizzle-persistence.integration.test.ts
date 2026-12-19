@@ -17,6 +17,7 @@ import { trustedCatalogSnapshotCodec } from '@daoyuan/domain/resolution/contract
 import {
   PUBLICATION_BUILD_PROFILE_V3,
   PUBLICATION_BUILD_PROFILE_V4,
+  type PublicationPlanSelection,
 } from '@daoyuan/publication/domain/build-plan';
 import {
   type CommittedPublicationWorkflowStarter,
@@ -37,7 +38,7 @@ import { createWorkshopValidationCatalogPort } from '@daoyuan/validation/server/
 import {
   storedReviewSnapshot,
   createReviewTestSnapshot as createValidValidationSnapshot,
-} from './test-fixtures';
+} from './__fixtures__/review';
 import {
   withReplicaFixtureWrites,
 } from '@daoyuan/database/testing/workshop/pglite';
@@ -71,7 +72,6 @@ import {
 } from './canonical';
 import {
   createWorkshopApprovalPublicationPlanFactory,
-  type WorkshopApprovalPublicationPlanSelection,
 } from './approval-publication';
 import {
   createDrizzleWorkshopReviewDecisionStep,
@@ -1122,7 +1122,7 @@ describe('Drizzle Workshop review persistence', () => {
 
   it('reads the publication plan selection only for an approval that freezes a plan', async () => {
     const unavailable = new Error('Publication signing configuration is unavailable');
-    const readPublicationPlanSelection = vi.fn((): WorkshopApprovalPublicationPlanSelection => {
+    const readPublicationPlanSelection = vi.fn((): PublicationPlanSelection => {
       throw unavailable;
     });
     const step = createDrizzleWorkshopReviewDecisionStep({
@@ -1327,6 +1327,34 @@ describe('Drizzle Workshop review persistence', () => {
       value: {
         lanes: { stale: 1 },
         items: [{ checks: { staleReasons: ['ruleset_changed', 'catalog_changed'] } }],
+      },
+    });
+  });
+
+  it('counts in-place script and Regex replacements and lists script replacements in the scripts lane', async () => {
+    // Replacements are inline in the frozen content: no resource row names them.
+    const replacement = (type: 'script' | 'regex', entryId: string) => JSON.stringify({
+      type,
+      operation: 'replace',
+      target: { packageId: 'daoyuan.core', entryId },
+      patch: [{ op: 'replace', path: type === 'script' ? '/content' : '/findRegex', value: 'patched' }],
+    });
+    await replicaQuery(`
+      update workshop_validation_runs
+      set submission_candidate_envelope = jsonb_set(jsonb_set(
+        submission_candidate_envelope, '{data,entries,entry_script_replacement}', $2::jsonb
+      ), '{data,entries,entry_regex_replacement}', $3::jsonb)
+      where validation_run_id = $1
+    `, [ids.run, replacement('script', 'daoyuan.script.round_counter'), replacement('regex', 'daoyuan.regex.snow_filter')]);
+
+    await expect(listQueue({ ...currentQueueChecks, lane: 'scripts' })).resolves.toMatchObject({
+      ok: true,
+      value: {
+        lanes: { waiting: 1, scripts: 1 },
+        items: [{
+          submission: { submissionId: ids.submission },
+          contents: { imageCount: 0, scriptCount: 1, regexCount: 1 },
+        }],
       },
     });
   });

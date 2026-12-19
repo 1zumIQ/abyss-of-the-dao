@@ -1,3 +1,4 @@
+import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
 import { normalizedTextSchema } from '@daoyuan/schema/text';
 import semver from 'semver';
 import { z } from 'zod';
@@ -16,3 +17,36 @@ export const cardCoreVersionSchema = z.string()
     (value) => semver.valid(value) === value,
     'Expected a canonical core SemVer',
   );
+
+export const seriesKeySchema = z.string().regex(/^v\d+$/u);
+
+/** Local authoring configuration; never a persisted or publicly served wire format. */
+export const versionDefinitionsBaseSchema = z.object({
+  catalog: z.array(z.object({
+    key: seriesKeySchema,
+    label: z.string().min(1),
+    coreVersion: cardCoreVersionSchema,
+  })).min(1),
+  catalogPolicy: z.object({
+    published: z.array(seriesKeySchema).min(1),
+    default: seriesKeySchema,
+    termIndexLatest: seriesKeySchema,
+  }),
+  cards: z.array(z.object({
+    coreVersion: cardCoreVersionSchema,
+    catalogVersion: seriesKeySchema,
+    formalName: cardSourceNameSchema,
+    aliases: z.array(cardSourceNameSchema),
+    manifest: z.union([
+      z.literal(false),
+      z.object({
+        componentProfile: z.enum(['base', 'treasure', 'expanded']),
+        inheritsFrom: cardCoreVersionSchema.optional(),
+      }),
+    ]),
+    characterPools: z.boolean(),
+    opening: z.boolean(),
+  })).min(1),
+});
+
+export type VersionDefinitions = ReadonlyData<z.output<typeof versionDefinitionsBaseSchema>>;

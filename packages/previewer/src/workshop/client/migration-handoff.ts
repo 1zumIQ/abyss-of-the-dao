@@ -1,5 +1,7 @@
 'use client';
 
+import type { WorkshopTavernMigrationPackages } from '@daoyuan/domain/tavern';
+
 /**
  * A copy migration handed from the Settings dialog to Local Preview. It
  * carries only the source's manually installed packages and the bridge
@@ -8,7 +10,7 @@
  */
 export type WorkshopMigrationHandoff = Readonly<{
   sourceLabel: string;
-  packages: readonly Readonly<{ packageId: string; displayName: string }>[];
+  packages: WorkshopTavernMigrationPackages;
   bridgeReleaseId: string;
   bridgeGeneration: number;
 }>;

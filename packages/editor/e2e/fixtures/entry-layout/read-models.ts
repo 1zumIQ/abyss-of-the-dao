@@ -78,10 +78,11 @@ function createRegexResourceFixture(draftId: string, entryId: string): ResourceF
     model: {
       draftId,
       revision: 1,
-      contentVersion: 2,
+      contentVersion: 5,
       entryId,
       entry: {
         type: 'regex',
+        operation: 'add',
         name: LONG_REGEX_SCRIPT_NAME,
         enabled: true,
         localId,
@@ -92,9 +93,10 @@ function createRegexResourceFixture(draftId: string, entryId: string): ResourceF
       draftId,
       revision: 1,
       entryId,
-      contentVersion: 2,
+      contentVersion: 5,
       entry: {
         type: 'regex',
+        operation: 'add',
         content: {
           id: localId, scriptName: LONG_REGEX_SCRIPT_NAME, disabled: false, runOnEdit: false,
           findRegex: LONG_REGEX_EXPRESSION, trimStrings: [], replaceString: LONG_REGEX_REPLACEMENT, placement: [2],
@@ -110,10 +112,11 @@ function createScriptResourceFixture(draftId: string, entryId: string): Resource
     model: {
       draftId,
       revision: 1,
-      contentVersion: 2,
+      contentVersion: 5,
       entryId,
       entry: {
         type: 'script',
+        operation: 'add',
         name: '互动面板',
         enabled: false,
         source: resourceSource('019f7920-0000-7000-8000-000000000201', 1_280),
@@ -123,9 +126,10 @@ function createScriptResourceFixture(draftId: string, entryId: string): Resource
       draftId,
       revision: 1,
       entryId,
-      contentVersion: 2,
+      contentVersion: 5,
       entry: {
         type: 'script',
+        operation: 'add',
         content: {
           name: '互动面板', enabled: false, info: '',
           content: 'eventOn(tavern_events.MESSAGE_SENT, (message) => console.log(message));',
@@ -146,8 +150,8 @@ export function createEntryLayoutReadModels(mode: EntryLayoutFixtureMode = 'worl
     const initialList: WorkshopAuthoringEntryList = {
       draftId,
       revision: 1,
-      contentVersion: 2,
-      entries: [{ entryId, type: 'script', localId: null, label: '互动面板', order: 0 }],
+      contentVersion: 5,
+      entries: [{ entryId, type: 'script', operation: 'add', localId: null, label: '互动面板', order: 0 }],
     };
     return { draftId, models: [model], sources: [source], initialList, editor: createEditorReadModel(draftId, 1) };
   }
@@ -157,10 +161,11 @@ export function createEntryLayoutReadModels(mode: EntryLayoutFixtureMode = 'worl
     const initialList: WorkshopAuthoringEntryList = {
       draftId,
       revision: 1,
-      contentVersion: 2,
+      contentVersion: 5,
       entries: [{
         entryId,
         type: 'regex',
+        operation: 'add',
         localId: '550e8400-e29b-41d4-a716-446655440000',
         label: LONG_REGEX_SCRIPT_NAME,
         order: 0,
@@ -177,11 +182,11 @@ export function createEntryLayoutReadModels(mode: EntryLayoutFixtureMode = 'worl
       { entryId: () => entryId, regexId: () => '550e8400-e29b-41d4-a716-446655440000' },
     );
     const entry = created.draft.entries[entryId];
-    if (!entry || entry.type !== 'worldbook') throw new Error('Expected a worldbook entry');
+    if (!entry || entry.type !== 'worldbook' || entry.operation !== 'add') throw new Error('Expected a worldbook addition');
     return {
       draftId,
       revision: 1,
-      contentVersion: 2,
+      contentVersion: 5,
       entryId,
       entry: {
         ...entry,
@@ -198,10 +203,11 @@ export function createEntryLayoutReadModels(mode: EntryLayoutFixtureMode = 'worl
   const initialList: WorkshopAuthoringEntryList = {
     draftId,
     revision: 1,
-    contentVersion: 2,
+    contentVersion: 5,
     entries: models.map((model, index) => ({
       entryId: model.entryId,
       type: 'worldbook',
+      operation: 'add',
       localId: index,
       label: `条目 ${index + 1}`,
       order: index,

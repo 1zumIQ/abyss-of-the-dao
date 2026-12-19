@@ -1,7 +1,5 @@
 'use client';
 import { translate } from '@daoyuan/i18n/core';
-import { useTranslations } from '@daoyuan/i18n/react';
-import { Button } from '@daoyuan/ui/button';
 
 import { messages } from '../messages';
 import type { EditorEntryForm } from './behavior';
@@ -12,20 +10,7 @@ export const worldbookEntryForm: EditorEntryForm<'worldbook'> = {
   typeLabel: (locale) => translate(messages, locale, "entryworkspace.worldbook"),
   namePlaceholder: "entryworkspace.forExampleNorthernLegends",
   orderGroupTitle: "entryworkspace.worldbookAndCharacterOrder",
-  Action: function WorldbookEntryAction({ editable, pending, convert }) {
-    const translateCopy = useTranslations(messages);
-    return (
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        disabled={!editable || pending !== null}
-        onClick={() => convert('character')}
-      >
-        {pending === 'convert' ? translateCopy("entryeditor.converting") : translateCopy("entryeditor.convertToCharacter")}
-      </Button>
-    );
-  },
+  conversion: { target: 'character', label: "head.convertToCharacter" },
   Fields: function WorldbookEntryFields(props) {
     return <EntityFields {...props} character={false} />;
   },

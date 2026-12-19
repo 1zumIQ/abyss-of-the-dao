@@ -2,7 +2,6 @@ import { expect, test, type BrowserContext, type Locator, type Page } from '@pla
 
 import { startEntryLayoutFixture } from './fixtures/entry-layout/server';
 import type { StaticReactSpa } from '@daoyuan/config/testing/browser-fixture';
-import { tokenLength } from '@daoyuan/config/testing/browser-geometry';
 import {
   LONG_REGEX_SCRIPT_NAME as regexFixtureScriptName,
   LONG_REGEX_EXPRESSION as regexFixtureExpression,
@@ -163,31 +162,33 @@ test.describe('script resource entries', () => {
     }
   });
 
-  test('entry creation stays on one row inside narrow desktop and mobile panes', async ({ page }) => {
+  test('the New entry popover keeps its controls inside the viewport on desktop and mobile', async ({ page }) => {
     for (const viewport of [{ width: 1440, height: 900 }, { width: 320, height: 700 }]) {
       await page.setViewportSize(viewport);
-      if (viewport.width < 640) await page.getByRole('button', { name: 'Back', exact: true }).click();
-      const type = page.getByRole('combobox', { name: 'Type', exact: true });
-      await type.selectOption('character');
-      const [typeBox, nameBox, createBox, paneBox] = await Promise.all([
-        type.boundingBox(),
-        page.getByRole('textbox', { name: 'New entry name', exact: true }).boundingBox(),
-        page.getByRole('button', { name: 'Create', exact: true }).boundingBox(),
-        page.getByRole('complementary').filter({ has: type }).boundingBox(),
+      if (viewport.width < 640) await page.getByRole('button', { name: 'Entries', exact: true }).click();
+      await page.getByRole('button', { name: 'New', exact: true }).click();
+      const popover = page.getByRole('dialog', { name: 'New entry', exact: true });
+      await popover.getByRole('button', { name: 'Character', exact: true }).click();
+      const [nameBox, createBox, popoverBox] = await Promise.all([
+        popover.getByRole('textbox', { name: /^Name/u }).boundingBox(),
+        popover.getByRole('button', { name: 'Create character entry', exact: true }).boundingBox(),
+        popover.boundingBox(),
       ]);
-      const controls = [typeBox!, nameBox!, createBox!];
-      expect(Math.max(...controls.map((box) => box.y)), 'creation controls share a row')
-        .toBeLessThan(Math.min(...controls.map((box) => box.y + box.height)));
-      expect(nameBox!.x).toBeGreaterThan(typeBox!.x + typeBox!.width);
-      expect(nameBox!.x + nameBox!.width).toBeLessThan(createBox!.x);
-      expect(createBox!.x + createBox!.width).toBeLessThan(paneBox!.x + paneBox!.width);
+      for (const box of [nameBox!, createBox!]) {
+        expect(box.x).toBeGreaterThanOrEqual(popoverBox!.x);
+        expect(box.x + box.width).toBeLessThanOrEqual(popoverBox!.x + popoverBox!.width);
+      }
+      expect(popoverBox!.x).toBeGreaterThanOrEqual(0);
+      expect(popoverBox!.x + popoverBox!.width).toBeLessThanOrEqual(viewport.width);
+      await page.keyboard.press('Escape');
+      await expect(popover).toBeHidden();
     }
   });
 });
 
 function entryButton(page: Page, number: number) {
   return page.getByRole('region', { name: "Worldbook and character order", exact: true })
-    .getByRole('button', { name: `Worldbook 条目 ${number}`, exact: true });
+    .getByRole('button', { name: `条目 ${number}`, exact: true });
 }
 
 async function scrollEntryListToEnd(page: Page) {
@@ -285,8 +286,8 @@ async function inspectFinalEntryGeometry(page: Page) {
     }
     return { button: rect(element), pane, clips, texts, outerScrollY: scrollY, viewportHeight: innerHeight };
   });
-  const row = await page.getByRole('listitem').filter({ has: page.getByRole('button', { name: 'Worldbook 条目 36', exact: true }) }).boundingBox();
-  const controls = await Promise.all(["Drag to reorder 条目 36", 'Move 条目 36 up', 'Move 条目 36 down'].map(async (name) => ({
+  const row = await page.getByRole('listitem').filter({ has: page.getByRole('button', { name: '条目 36', exact: true }) }).boundingBox();
+  const controls = await Promise.all(['Reorder 条目 36'].map(async (name) => ({
     name,
     bounds: await page.getByRole('button', { name, exact: true }).boundingBox(),
   })));
@@ -299,9 +300,9 @@ async function expectFinalEntryVisible(page: Page) {
   const last = entryButton(page, 36);
   await waitForStableEntryGeometry(last);
   await expectFullyReachable(last);
-  for (const name of ["Drag to reorder 条目 36", 'Move 条目 36 up', 'Move 条目 36 down']) {
-    await expectFullyReachable(page.getByRole('button', { name, exact: true }));
-  }
+  // The grip shows while the row is hovered. Hover its type icon, which opens no name tooltip over the grip.
+  await last.locator('xpath=..').hover({ position: { x: 12, y: 12 } });
+  await expectFullyReachable(page.getByRole('button', { name: 'Reorder 条目 36', exact: true }));
   const geometry = await inspectFinalEntryGeometry(page);
   expect(geometry.texts.every((text) => text.fullyVisible), 'the final entry label and type must not be clipped').toBe(true);
   expect(geometry.row!.y + geometry.row!.height, 'the final row must retain visible space below it').toBeLessThan(geometry.pane!.rect.bottom);
@@ -323,32 +324,31 @@ async function interceptEntryReads(page: Page) {
   };
 }
 
-async function expectHeaderAlignment(page: Page) {
-  const workspace = page.getByRole('region', { name: 'Entries', exact: true });
-  const title = page.getByRole('heading', { name: 'Entries', exact: true });
-  const action = page.getByRole('button', { name: "Import Tavern JSON", exact: true });
-  const [workspaceBox, titleBox, actionBox] = await Promise.all([
-    workspace.boundingBox(), title.boundingBox(), action.boundingBox(),
-  ]);
-  expect(Math.abs(actionBox!.x + actionBox!.width - workspaceBox!.x - workspaceBox!.width)).toBeLessThan(2);
-  expect(Math.abs(titleBox!.y + titleBox!.height / 2 - actionBox!.y - actionBox!.height / 2)).toBeLessThan(2);
+/** The list toolbar keeps New at its end, inside the entry list panel. */
+async function expectToolbarInPanel(page: Page) {
+  const panel = page.getByRole('complementary', { name: 'Entry list', exact: true });
+  const action = page.getByRole('button', { name: 'New', exact: true });
+  const [panelBox, actionBox] = await Promise.all([panel.boundingBox(), action.boundingBox()]);
+  expect(actionBox!.x).toBeGreaterThan(panelBox!.x);
+  expect(actionBox!.x + actionBox!.width).toBeLessThanOrEqual(panelBox!.x + panelBox!.width);
+  expect(panelBox!.x + panelBox!.width - actionBox!.x - actionBox!.width).toBeLessThan(16);
 }
 
-test('entry header keeps the import action at the right edge and centered with the title', async ({ page }) => {
+test('the list toolbar keeps New inside the panel and swaps to the selection bar', async ({ page }) => {
   await openWorkspace(page);
-  await expectHeaderAlignment(page);
-  await page.screenshot({ path: test.info().outputPath('desktop-header.png') });
-  await page.getByRole('button', { name: "Select", exact: true }).click();
-  await expect(page.getByRole('button', { name: "Import Tavern JSON", exact: true })).toBeHidden();
-  await page.getByRole('button', { name: "Exit selection", exact: true }).click();
-  await expectHeaderAlignment(page);
+  await expectToolbarInPanel(page);
+  await page.screenshot({ path: test.info().outputPath('desktop-toolbar.png') });
+  await page.getByRole('button', { name: 'Select entries', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'New', exact: true })).toBeHidden();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
+  await expectToolbarInPanel(page);
 });
 
-test('entry header keeps the import action in the title row on mobile', async ({ page }) => {
+test('the list toolbar keeps New inside the panel on mobile', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openWorkspace(page, true);
-  await expectHeaderAlignment(page);
-  await page.screenshot({ path: test.info().outputPath('mobile-header.png') });
+  await expectToolbarInPanel(page);
+  await page.screenshot({ path: test.info().outputPath('mobile-toolbar.png') });
 });
 
 test('the final entry remains reachable with long details, loading skeletons, scrolling, and a shorter viewport', async ({ page }) => {
@@ -428,7 +428,8 @@ test('narrow screens can reach the final entry and return from its detail to the
   const last = entryButton(page, 36);
   await last.scrollIntoViewIfNeeded();
   const lastBox = await last.boundingBox();
-  expect(Math.abs(lastBox!.height - await tokenLength(page, '--control-block-size-mobile'))).toBeLessThanOrEqual(0.5);
+  // Rows keep one 3.25 rem height at every width.
+  expect(Math.abs(lastBox!.height - 52)).toBeLessThanOrEqual(0.5);
   await expectFullyReachable(last);
   await page.screenshot({ path: test.info().outputPath('mobile-list-end.png') });
   await last.click();
@@ -437,7 +438,7 @@ test('narrow screens can reach the final entry and return from its detail to the
   await expect(page.getByLabel("Name", { exact: true })).toHaveValue('条目 36');
   await expect(last).toBeHidden();
   await page.screenshot({ path: test.info().outputPath('mobile-detail.png') });
-  await page.getByRole('button', { name: "Back", exact: true }).click();
+  await page.getByRole('button', { name: "Entries", exact: true }).click();
   await last.scrollIntoViewIfNeeded();
   await expectFullyReachable(last);
   await expect(page.getByLabel("Name", { exact: true })).toBeHidden();

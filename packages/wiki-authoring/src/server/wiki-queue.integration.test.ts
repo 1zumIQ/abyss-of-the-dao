@@ -76,8 +76,11 @@ beforeEach(async () => {
   });
   // Written while 1.9.0 was the highest release; 1.10.0 changes the entry.
   await generate(outdated, r19, 'Old page');
-  r110 = await withReplicaFixtureWrites(testDatabase.database, () => (
-    fixtures.insertRelease(packageRecordId, '1.10.0', [agent, missing, human, hidden, outdated])
+  // Its replacement of a built-in entry has no Wiki document, so it is in no queue.
+  r110 = await withReplicaFixtureWrites(testDatabase.database, async () => (
+    fixtures.insertRelease(packageRecordId, '1.10.0', [agent, missing, human, hidden, outdated], {
+      replacements: [await fixtures.insertEntry(packageRecordId)],
+    })
   ));
   await generate(agent, r110, 'Agent page');
   const humanHead = await generate(human, r110, 'Draft');

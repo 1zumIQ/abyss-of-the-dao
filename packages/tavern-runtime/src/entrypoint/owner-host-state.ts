@@ -1,8 +1,9 @@
 /** Host state the owner bridge reads for Regex execution and character-pool generation, and the scan input it sets. */
+import { isHostRecord as isRecord } from '../host-operations/values';
 import { z } from 'zod';
 
 import type { TavernFrame } from '../host-operations/tavern-frame';
-import { cloneHostValue, getCurrentCharacterRegexState, isRecord } from './owner-host';
+import { cloneHostValue, getCurrentCharacterRegexState } from './owner-host';
 
 const CHARACTER_POOL_SCAN_PROMPT_KEY = 'daoyuan-workshop-character-pool-scan';
 // SillyTavern extension_prompt_types.NONE: World Info scans the prompt, but
@@ -85,12 +86,7 @@ export function captureWorkshopRegexExecution(
  * The generation-start facts the character-pool preparation needs, or null
  * when no single character owns the Regex scope (group chats).
  */
-export function readCharacterPoolGeneration(frame: TavernFrame): Readonly<{
-  chatId: unknown;
-  lastMessageId: number;
-  regexExecutionAllowed: boolean;
-  regexes: readonly unknown[];
-}> | null {
+export function readCharacterPoolGeneration(frame: TavernFrame) {
   const { characterId, chat } = frame.readChat();
   if (characterId === undefined || characterId === null) {
     return null;
@@ -98,7 +94,7 @@ export function readCharacterPoolGeneration(frame: TavernFrame): Readonly<{
   if (!frame.has('getCurrentChatId') || !Array.isArray(chat)) {
     throw new TypeError('SillyTavern chat state is unavailable');
   }
-  const chatId: unknown = frame.readCurrentChatId();
+  const chatId = frame.readCurrentChatId();
   const { regexes } = getCurrentCharacterRegexState(frame);
   const execution = captureWorkshopRegexExecution(frame);
   return Object.freeze({

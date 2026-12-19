@@ -261,6 +261,9 @@ catalogs:
     fast-check:
       specifier: ^4.11.0
       version: 4.11.0
+    fast-json-patch:
+      specifier: ^3.1.2
+      version: 3.1.3
     husky:
       specifier: ^9.1.7
       version: 9.1.7
@@ -1078,6 +1081,9 @@ importers:
       '@daoyuan/embed':
         specifier: workspace:*
         version: link:../../packages/embed
+      '@daoyuan/http':
+        specifier: workspace:*
+        version: link:../../packages/http
       '@daoyuan/i18n':
         specifier: workspace:*
         version: link:../../packages/i18n
@@ -1871,6 +1877,9 @@ importers:
       semver:
         specifier: 'catalog:'
         version: 7.8.6
+      server-only:
+        specifier: 'catalog:'
+        version: 0.0.1
       zod:
         specifier: 'catalog:'
         version: 4.6.6
@@ -2268,6 +2277,9 @@ importers:
       '@types/validator':
         specifier: 'catalog:'
         version: 13.15.11
+      acorn:
+        specifier: 'catalog:'
+        version: 8.17.0
       eslint:
         specifier: 'catalog:'
         version: 10.16.0(jiti@2.7.0)(supports-color@10.2.2)
@@ -2386,6 +2398,9 @@ importers:
       effect:
         specifier: 'catalog:'
         version: 4.2.1
+      fast-json-patch:
+        specifier: 'catalog:'
+        version: 3.1.3
       jsonc-parser:
         specifier: 'catalog:'
         version: 3.3.1
@@ -2531,9 +2546,6 @@ importers:
       '@radix-ui/react-dropdown-menu':
         specifier: 'catalog:'
         version: 2.2.4(@types/react-dom@19.3.0(@types/react@19.3.3))(@types/react@19.3.3)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@tanstack/react-virtual':
-        specifier: 'catalog:'
-        version: 3.14.34(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       drizzle-orm:
         specifier: 'catalog:'
         version: 0.45.4(@cloudflare/workers-types@5.20261208.1)(@electric-sql/pglite@0.5.17)(@neondatabase/serverless@1.2.2)(@opentelemetry/api@1.9.1)(@types/pg@8.23.1)(@upstash/redis@1.41.1)(pg@8.23.1)
@@ -3089,6 +3101,9 @@ importers:
       '@dagrejs/graphlib':
         specifier: 'catalog:'
         version: 4.1.0
+      '@daoyuan/card-data':
+        specifier: workspace:*
+        version: link:../card-data
       '@daoyuan/content':
         specifier: workspace:*
         version: link:../content
@@ -3156,9 +3171,6 @@ importers:
         specifier: 'catalog:'
         version: 4.6.6
     devDependencies:
-      '@daoyuan/card-data':
-        specifier: workspace:*
-        version: link:../card-data
       '@daoyuan/config':
         specifier: workspace:*
         version: link:../config
@@ -4539,6 +4551,9 @@ importers:
       clsx:
         specifier: 'catalog:'
         version: 2.1.1
+      diff:
+        specifier: 'catalog:'
+        version: 9.0.0
       effect:
         specifier: 'catalog:'
         version: 4.2.1
@@ -5325,6 +5340,9 @@ importers:
       '@daoyuan/app-manifest':
         specifier: workspace:*
         version: link:../app-manifest
+      '@daoyuan/card-data':
+        specifier: workspace:*
+        version: link:../../packages/card-data
       '@daoyuan/cli':
         specifier: workspace:*
         version: link:../cli
@@ -5483,12 +5501,12 @@ importers:
       '@daoyuan/effect-kit':
         specifier: workspace:*
         version: link:../../packages/effect-kit
+      '@daoyuan/workers-builds':
+        specifier: workspace:*
+        version: link:../workers-builds
       effect:
         specifier: 'catalog:'
         version: 4.2.1
-      jsonc-parser:
-        specifier: 'catalog:'
-        version: 3.3.1
       zod:
         specifier: 'catalog:'
         version: 4.6.6
@@ -10875,6 +10893,9 @@ packages:
     resolution: {integrity: sha512-7MptL8U0cqcFdzIzwOTHoilX9x5BrNqye7Z/LuC7kCMRio1EMSyqRK3BEAUD7sXRq4iT4AzTVuZdhgQ2TCvYLg==}
     engines: {node: '>=8.6.0'}
 
+  fast-json-patch@3.1.3:
+    resolution: {integrity: sha512-Z9RYMY9uZEL5cRwwTkYIbavE0fKOnbqptnosQHPMTPr5hZDI4slZr8CRTdDwqwNgvL4e0VVGhKUVSQB7Ip4AKw==}
+
   fast-json-stable-stringify@2.1.0:
     resolution: {integrity: sha512-lhd/wF+Lk98HZoTCtlVraHtfh5XYijIjalXck7saUtuanSDyLMxnHhSXEDJqHxD7msR8D0uCmqlkwjCV8xvwHw==}
 
@@ -12592,8 +12613,8 @@ packages:
     resolution: {integrity: sha512-eflK8wEtyOE6+hsaRVPxvUKYCpRgzLqDTb8krvAsRIwOGlHoSgYLgBXoubGgLd2fT41/OUYdb48v4k4WWHQurA==}
     engines: {node: '>= 10.13.0'}
 
-  semver@6.3.1:
-    resolution: {integrity: sha512-BR7VvDCVHO+q2xBEWskxS6DJE1qRnb7DxzUrogb71CWoSficBxYsiAGd+Kl0mmq/MprG9yArRkyrQxTO6XjMzA==}
+  semver@6.3.2:
+    resolution: {integrity: sha512-GYrCADwpu6yV5OAvchkQ27Z5wwMxWAEMg5NNWjyHh/5DboFFqbdbvYNIvZouQpxXyeMPoTOh0vdPYKlf0ZswdQ==}
     hasBin: true
 
   semver@7.8.6:
@@ -13562,7 +13583,7 @@ snapshots:
       debug: 4.4.3(supports-color@10.2.2)
       gensync: 1.0.0-beta.2
       json5: 2.2.3
-      semver: 6.3.1
+      semver: 6.3.2
     transitivePeerDependencies:
       - supports-color
 
@@ -13580,7 +13601,7 @@ snapshots:
       '@babel/helper-validator-option': 7.29.7
       browserslist: 4.28.7
       lru-cache: 5.1.1
-      semver: 6.3.1
+      semver: 6.3.2
 
   '@babel/helper-globals@7.29.7': {}
 
@@ -17929,7 +17950,7 @@ snapshots:
       object.fromentries: 2.0.8
       object.groupby: 1.0.3
       object.values: 1.2.1
-      semver: 6.3.1
+      semver: 6.3.2
       string.prototype.trimend: 1.0.10
       tsconfig-paths: 3.15.0
     optionalDependencies:
@@ -17987,7 +18008,7 @@ snapshots:
       object.values: 1.2.1
       prop-types: 15.8.1
       resolve: 2.0.0-next.7
-      semver: 6.3.1
+      semver: 6.3.2
       string.prototype.matchall: 4.0.12
       string.prototype.repeat: 1.0.0
 
@@ -18138,6 +18159,8 @@ snapshots:
       glob-parent: 5.1.2
       merge2: 1.4.1
       micromatch: 4.0.8
+
+  fast-json-patch@3.1.3: {}
 
   fast-json-stable-stringify@2.1.0: {}
 
@@ -19347,7 +19370,7 @@ snapshots:
       array.prototype.flatmap: 1.3.3
       es-errors: 1.3.0
       object.entries: 1.1.9
-      semver: 6.3.1
+      semver: 6.3.2
 
   node-fetch@2.7.0(encoding@0.1.13):
     dependencies:
@@ -20111,7 +20134,7 @@ snapshots:
       ajv-formats: 2.1.1
       ajv-keywords: 5.1.0(ajv@8.20.0)
 
-  semver@6.3.1: {}
+  semver@6.3.2: {}
 
   semver@7.8.6: {}
 

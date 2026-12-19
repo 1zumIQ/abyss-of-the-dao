@@ -23,7 +23,6 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 
 import { readScriptReviewStageSources, type ScriptReviewSourceReader } from './script-sources';
 import {
-  SCRIPT_REVIEW_SOURCE_UNAVAILABLE,
   SCRIPT_REVIEW_STAGE_BUDGET_MS,
   scriptReviewStageFailed as failed,
   type ScriptReviewDerivedView,
@@ -144,8 +143,9 @@ export function createScriptReviewToolStages<Transaction>(options: ScriptReviewS
     body: (scripts: readonly ScriptReviewScriptSource[], run: RunJob) => Effect.Effect<Output, unknown>,
   ): Effect.Effect<Output | Failed, unknown> {
     return Effect.gen(function* () {
-      const scripts = yield* readScriptReviewStageSources(options, input);
-      if (scripts === null) return { outcome: 'failed', failure: SCRIPT_REVIEW_SOURCE_UNAVAILABLE } as const;
+      const read = yield* readScriptReviewStageSources(options, input);
+      if (!read.ok) return { outcome: 'failed', failure: read.failure } as const;
+      const scripts = read.value;
 
       const sandbox = options.openSandbox(input, stage);
       const deadline = now() + SCRIPT_REVIEW_STAGE_BUDGET_MS;

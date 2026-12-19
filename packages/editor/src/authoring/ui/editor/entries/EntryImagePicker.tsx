@@ -2,26 +2,16 @@
 import { useTranslations, useLocale } from '@daoyuan/i18n/react';
 import { messages } from './messages';
 
-
 import { ImageOff, ImagePlus, Plus } from 'lucide-react';
 import {
   type DragEvent,
-  type KeyboardEvent,
+  type ReactNode,
   useEffect,
   useRef,
   useState,
 } from 'react';
 
 import type { WorkshopAuthoringAssetDescriptorV1 } from '@daoyuan/editor/authoring/domain';
-import {
-  WorkshopModalContent,
-  WorkshopModalDescription,
-  WorkshopModalTitle,
-  WorkshopOverlayBody,
-  WorkshopOverlayHeader,
-} from '@daoyuan/workshop-client/shell/WorkshopOverlay';
-import { Dialog } from '@daoyuan/ui/dialog';
-import { resolveRovingFocusIndex } from '@daoyuan/workshop-client/shell/roving-focus';
 
 import { draftAssetPreviewPath } from '../../api/asset-preview';
 import { imageUploadFailureStep } from '../../api/image-upload-step';
@@ -31,52 +21,83 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 import { pickImageFile } from '../assets/asset-files';
-import { EntryImageQuickUpload } from './EntryImageQuickUpload';
+import { ImageLibraryPicker } from '../assets/ImageLibraryPicker';
+import type { EntryImageUpload } from './kinds/behavior';
+import { Tip, TipText } from './kinds/field-ui';
 
-/** Trigger variants: media fills the selected image or shows an empty dashed frame; add-tile is the trailing thumbnail tile; add-block fills the empty state. All variants share one picker. onQuickUpload also enables direct drag-and-drop upload. */
+/**
+ * Trigger variants: media fills the selected image or shows an empty dashed
+ * frame; add-tile is the trailing thumbnail tile; add-block fills the empty
+ * state. Add variants pick several images in the dialog, the media variant one.
+ * onQuickUpload also enables direct drag-and-drop upload on the trigger.
+ */
 type FailureMessage = AuthoringFailureNotice<keyof typeof messages.en>;
 
+
 type EntryImagePickerVariant = 'media' | 'add-tile' | 'add-block';
+type Asset = WorkshopAuthoringAssetDescriptorV1;
 
 export interface EntryImagePickerProps<Slot = never> {
   ariaLabel: string;
-  assets: readonly WorkshopAuthoringAssetDescriptorV1[];
+  assets: readonly Asset[];
+  /** Add variants: images already in the entry, shown as added. */
+  attachedAssetIds?: ReadonlySet<string>;
   dialogTitle?: string;
+  dialogDescription?: string;
   disabled: boolean;
   id: string;
   labelledBy?: string;
+  /** Add variants: the picked or uploaded images, in the order they were picked. */
+  onAdd?: (assetIds: readonly string[]) => void;
   /** A direct-drop upload finishing later names the slot it was dropped on. */
   onChange: (assetId: string | null, droppedOn?: Slot) => void;
   onDirectUploadChange?: () => Promise<void>;
-  onQuickUpload?: (
-    file: File,
-    onProgress: (percentage: number) => void,
-  ) => Promise<string>;
+  onQuickUpload?: EntryImageUpload;
   /** What this picker currently edits; a direct drop reports it back with its late result. */
   slot?: Slot;
+  /** Tooltip of the trigger. */
+  tooltip?: ReactNode;
   value: string | null;
+  /** A replaced entry's image that is still the original's published file, not a Draft asset. */
+  publishedUrl?: string | undefined;
   variant?: EntryImagePickerVariant;
+}
+
+/** Every file of a list that may be a supported image. */
+function pickImageFiles(files: ArrayLike<File> | null | undefined): File[] {
+  if (!files) return [];
+  return Array.from(files).filter((file) => pickImageFile([file]) === file);
 }
 
 export function EntryImagePicker<Slot = never>({
   ariaLabel,
   assets,
+  attachedAssetIds,
   dialogTitle,
+  dialogDescription,
   disabled,
   id,
   labelledBy,
+  onAdd,
   onChange,
   onDirectUploadChange,
   onQuickUpload,
   slot,
+  tooltip,
   value,
+  publishedUrl,
   variant = 'media',
 }: EntryImagePickerProps<Slot>) {
-  const translateCopy = useTranslations(messages);
+  const t = useTranslations(messages);
   const { locale } = useLocale();
-  dialogTitle ??= translateCopy("entryimagepicker.selectImage");
+  const multi = variant !== 'media';
+  dialogTitle ??= t('fields.changeImage');
+  dialogDescription ??= onQuickUpload
+    ? multi ? t('fields.pickerAddDescriptionEmpty') : t('fields.pickerChangeDescription')
+    : t('fields.pickerLibraryOnly');
   const [open, setOpen] = useState(false);
-  const [uploading, setUploading] = useState(false);
+  const [uploading, setUploading] = useState<Readonly<{ index: number; total: number; percent: number }> | null>(null);
+  const [uploadError, setUploadError] = useState<FailureMessage | null>(null);
   const [dropActive, setDropActive] = useState(false);
   const [dropPending, setDropPending] = useState(false);
   const [dropProgress, setDropProgress] = useState<number | null>(null);
@@ -84,11 +105,13 @@ export function EntryImagePicker<Slot = never>({
   const dropErrorDetails = dropError !== null && 'error' in dropError
     ? workshopAuthoringFailureDetails(dropError.error, imageUploadFailureStep(dropError.error) ?? 'attach_image')
     : null;
+  const uploadErrorDetails = uploadError !== null && 'error' in uploadError
+    ? workshopAuthoringFailureDetails(uploadError.error, imageUploadFailureStep(uploadError.error) ?? 'attach_image')
+    : null;
   const renderedDropError = presentAuthoringFailureNotice(dropError, messages, locale);
+  const renderedUploadError = presentAuthoringFailureNotice(uploadError, messages, locale);
   const uploadPendingRef = useRef(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
-  const optionRefs = useRef<(HTMLButtonElement | null)[]>([]);
-  const typeaheadRef = useRef({ query: '', timestamp: 0 });
   const dropDepth = useRef(0);
   const mountedRef = useRef(true);
   // Direct-drop uploads finish after later renders; apply them through the latest callbacks so edits made meanwhile survive.
@@ -107,28 +130,55 @@ export function EntryImagePicker<Slot = never>({
     };
   }, []);
 
-  const selected = value ? assets.find((asset) => asset.assetId === value) ?? null : null;
-  const selectedAssetIndex = value
-    ? assets.findIndex((asset) => asset.assetId === value)
-    : -1;
-  const selectedOptionIndex = selectedAssetIndex >= 0 ? selectedAssetIndex + 1 : 0;
-  const optionLabels = [translateCopy("entryimagepicker.noImage"), ...assets.map((asset) => `${asset.label} ${asset.path}`)];
+  const current = value ? assets.find((asset) => asset.assetId === value) ?? null : null;
+  const lockedByUpload = uploading !== null;
 
-  const choose = (assetId: string | null) => {
-    if (uploadPendingRef.current) return;
-    onChange(assetId);
+  const openDialog = () => {
+    if (dropPending) return;
+    setUploadError(null);
+    setOpen(true);
+  };
+
+  const confirm = (picked: readonly string[]) => {
+    if (uploadPendingRef.current || picked.length === 0) return;
+    if (multi && onAdd) onAdd(picked);
+    else onChange(picked[0] ?? null);
     setOpen(false);
   };
 
-  const handleOpenChange = (nextOpen: boolean) => {
-    if (!nextOpen && uploadPendingRef.current) return;
-    setOpen(nextOpen);
-  };
-
-  const handleUploadingChange = (nextUploading: boolean) => {
-    uploadPendingRef.current = nextUploading;
-    setUploading(nextUploading);
-  };
+  function uploadFiles(files: readonly File[], folder: string) {
+    return runPromise(Effect.gen(function* () {
+      if (!onQuickUpload || disabled || uploadPendingRef.current || files.length === 0) return;
+      const batch = multi ? files : files.slice(0, 1);
+      uploadPendingRef.current = true;
+      setUploadError(null);
+      const uploaded: string[] = [];
+      return yield* Effect.gen(function* () {
+        for (const [index, file] of batch.entries()) {
+          setUploading({ index: index + 1, total: batch.length, percent: 0 });
+          const assetId = yield* awaitPort(onQuickUpload(file, (percent) => {
+            if (mountedRef.current) setUploading({ index: index + 1, total: batch.length, percent });
+          }, folder));
+          uploaded.push(assetId);
+        }
+      }).pipe(
+        Effect.catchDefect(Effect.fail),
+        Effect.catch((error) => Effect.sync(() => {
+          if (mountedRef.current) setUploadError({ error, fallbackKey: 'fields.pickerUploadFailed' });
+        })),
+        Effect.ensuring(Effect.sync(() => {
+          uploadPendingRef.current = false;
+          if (!mountedRef.current) return;
+          setUploading(null);
+          if (uploaded.length === 0) return;
+          if (multi && onAdd) onAdd(uploaded);
+          else onChange(uploaded[0] ?? null);
+          // A failure partway keeps the dialog open with its report; the finished uploads are already added.
+          if (uploaded.length === batch.length) setOpen(false);
+        })),
+      );
+    }));
+  }
 
   function uploadDropped(file: File) {
     return runPromise(Effect.gen(function* () {
@@ -148,7 +198,7 @@ export function EntryImagePicker<Slot = never>({
         Effect.catchDefect(Effect.fail),
         Effect.catch((error) => Effect.sync(() => {
           if (!mountedRef.current) return;
-          setDropError({ error, fallbackKey: "entryimagepicker.imageUploadFailed" });
+          setDropError({ error, fallbackKey: 'entryimagepicker.imageUploadFailed' });
         })),
         Effect.ensuring(Effect.sync(() => {
           if (mountedRef.current) {
@@ -166,10 +216,6 @@ export function EntryImagePicker<Slot = never>({
     if (onQuickUpload && !disabled && !dropPending) setDropActive(true);
   }
 
-  function handleTriggerDragOver(event: DragEvent<HTMLButtonElement>) {
-    event.preventDefault();
-  }
-
   function handleTriggerDragLeave() {
     dropDepth.current = Math.max(0, dropDepth.current - 1);
     if (dropDepth.current === 0) setDropActive(false);
@@ -185,121 +231,93 @@ export function EntryImagePicker<Slot = never>({
     void uploadDropped(picked);
   }
 
-  function focusOption(index: number): void {
-    optionRefs.current[index]?.focus({ preventScroll: true });
-  }
-
-  function handleOptionKeyDown(
-    event: KeyboardEvent<HTMLButtonElement>,
-    currentIndex: number,
-  ): void {
-    const nextIndex = resolveRovingFocusIndex(
-      event.key,
-      currentIndex,
-      optionLabels.length,
-      'both',
-    );
-    if (nextIndex !== null) {
-      event.preventDefault();
-      focusOption(nextIndex);
-      return;
-    }
-    if (
-      event.key.length !== 1
-      || event.altKey
-      || event.ctrlKey
-      || event.metaKey
-    ) return;
-    const now = Date.now();
-    const previous = typeaheadRef.current;
-    const query = `${now - previous.timestamp <= 700 ? previous.query : ''}${event.key}`
-      .normalize('NFC')
-      .toLocaleLowerCase();
-    typeaheadRef.current = { query, timestamp: now };
-    const orderedIndexes = Array.from(
-      { length: optionLabels.length },
-      (_, offset) => (currentIndex + offset + 1) % optionLabels.length,
-    );
-    const match = orderedIndexes.find((index) => (
-      optionLabels[index]?.normalize('NFC').toLocaleLowerCase().startsWith(query)
-    ));
-    if (match === undefined) return;
-    event.preventDefault();
-    focusOption(match);
-  }
-
   const triggerClassName = variant === 'media'
-    ? `c-entries-picker__media${selected ? '' : ' c-entries-picker__media--empty'}${dropActive ? ' is-active' : ''}`
+    ? `c-entries-picker__media${current || publishedUrl ? '' : ' c-entries-picker__media--empty'}${dropActive ? ' is-active' : ''}`
     : `c-dropzone c-entries-picker__add c-entries-picker__add--${variant === 'add-tile' ? 'tile' : 'block'}${dropActive ? ' is-active' : ''}`;
 
   const dropStatusLabel = dropProgress !== null && dropProgress < 100
     ? variant === 'add-tile'
       ? `${Math.round(dropProgress)}%`
-      : translateCopy("assetstylesworkspace.uploading", { value1: String(Math.round(dropProgress)) })
+      : t('assetstylesworkspace.uploading', { value1: String(Math.round(dropProgress)) })
     : variant === 'add-tile'
       ? '…'
-      : translateCopy("assetstylesworkspace.processing");
+      : t('assetstylesworkspace.processing');
+
+  const trigger = (
+    <button
+      type="button"
+      id={id}
+      className={triggerClassName}
+      aria-label={labelledBy ? undefined : ariaLabel}
+      aria-labelledby={labelledBy}
+      aria-haspopup="dialog"
+      aria-disabled={dropPending || undefined}
+      disabled={disabled}
+      onClick={openDialog}
+      onDragEnter={handleTriggerDragEnter}
+      onDragOver={(event) => event.preventDefault()}
+      onDragLeave={handleTriggerDragLeave}
+      onDrop={handleTriggerDrop}
+      ref={triggerRef}
+    >
+      {variant === 'media' ? (
+        current || publishedUrl ? (
+          <>
+            {/* authenticated preview URLs cannot pass through next/image. */}
+            <img
+              className="c-entries-picker__media-img"
+              src={current ? draftAssetPreviewPath(current.previewTarget) : publishedUrl}
+              alt=""
+              loading="lazy"
+            />
+            <span className="c-entries-picker__media-caption">
+              {current ? <span className="c-entries-picker__media-name">{current.label}</span> : null}
+              <span className="c-entries-picker__media-action">{t('fields.changeImage')}</span>
+            </span>
+          </>
+        ) : (
+          <span className="c-dropzone c-entries-picker__frame">
+            <span className="c-dropzone__icon" aria-hidden="true">
+              {value ? <ImageOff /> : <ImagePlus />}
+            </span>
+            <span className="c-entries-picker__frame-text">
+              {value
+                ? <>{t('fields.pickerImageNotFound')}<code className="c-mono">{value}</code></>
+                : onQuickUpload ? t('fields.addImageBlock') : t('fields.addImageBlockNoUpload')}
+            </span>
+          </span>
+        )
+      ) : variant === 'add-tile' ? (
+        <Plus className="c-entries-picker__add-glyph" aria-hidden="true" />
+      ) : (
+        <>
+          <span className="c-dropzone__icon" aria-hidden="true">
+            <ImagePlus />
+          </span>
+          <span className="c-entries-picker__frame-text">
+            {onQuickUpload ? t('fields.addImageBlock') : t('fields.addImageBlockNoUpload')}
+          </span>
+        </>
+      )}
+    </button>
+  );
+  const triggerTip = tooltip ?? (variant === 'media' && current
+    ? <TipText title={current.label}><code>{current.path}</code></TipText>
+    : null);
+
+  const uploadStatus = uploading
+    ? uploading.percent < 100
+      ? t('fields.pickerUploading', {
+        value1: String(uploading.index),
+        value2: String(uploading.total),
+        value3: String(Math.round(uploading.percent)),
+      })
+      : t('fields.pickerProcessing')
+    : null;
 
   return (
     <div className="c-entries-picker">
-      <button
-        type="button"
-        id={id}
-        className={triggerClassName}
-        aria-label={labelledBy ? undefined : ariaLabel}
-        aria-labelledby={labelledBy}
-        aria-haspopup="dialog"
-        aria-disabled={dropPending || undefined}
-        disabled={disabled}
-        onClick={() => {
-          if (!dropPending) setOpen(true);
-        }}
-        onDragEnter={handleTriggerDragEnter}
-        onDragOver={handleTriggerDragOver}
-        onDragLeave={handleTriggerDragLeave}
-        onDrop={handleTriggerDrop}
-        ref={triggerRef}
-      >
-        {variant === 'media' ? (
-          selected ? (
-            <>
-              {/* authenticated preview URLs cannot pass through next/image. */}
-              <img
-                className="c-entries-picker__media-img"
-                src={draftAssetPreviewPath(selected.previewTarget)}
-                alt=""
-                loading="lazy"
-              />
-              <span className="c-entries-picker__media-caption">
-                <span className="c-entries-picker__media-name">{selected.label}</span>
-                <span className="c-entries-picker__media-action">{translateCopy("entryimagepicker.changeImage")}</span>
-              </span>
-            </>
-          ) : (
-            <span className="c-dropzone c-entries-picker__frame">
-              <span className="c-dropzone__icon" aria-hidden="true">
-                {value ? <ImageOff /> : <ImagePlus />}
-              </span>
-              <span className="c-entries-picker__frame-text">
-                {value
-                  ? <>{translateCopy("entryimagepicker.imageNotFound")}<code className="c-mono">{value}</code></>
-                  : onQuickUpload ? translateCopy("entryimagepicker.selectOrDropAnImage") : translateCopy("entryimagepicker.selectImage")}
-              </span>
-            </span>
-          )
-        ) : variant === 'add-tile' ? (
-          <Plus className="c-entries-picker__add-glyph" aria-hidden="true" />
-        ) : (
-          <>
-            <span className="c-dropzone__icon" aria-hidden="true">
-              <ImagePlus />
-            </span>
-            <span className="c-entries-picker__frame-text">
-              {onQuickUpload ? translateCopy("entryimagepicker.clickToAddOrDropAnImage") : translateCopy("entryimagepicker.clickToAddAnImage")}
-            </span>
-          </>
-        )}
-      </button>
+      {triggerTip ? <Tip content={triggerTip}>{trigger}</Tip> : trigger}
       {dropPending ? (
         <span className="c-entries-picker__status" role="status">
           {dropStatusLabel}
@@ -318,96 +336,34 @@ export function EntryImagePicker<Slot = never>({
         </p>
       ) : null}
       {dropErrorDetails && variant !== 'add-tile' ? <FailureDetails {...dropErrorDetails} /> : null}
-      <Dialog open={open} onOpenChange={handleOpenChange}>
-        <WorkshopModalContent
-          showCloseButton={!uploading}
-          onEscapeKeyDown={(event) => {
-            if (uploadPendingRef.current) event.preventDefault();
-          }}
-          onPointerDownOutside={(event) => {
-            if (uploadPendingRef.current) event.preventDefault();
-          }}
-          onOpenAutoFocus={(event) => {
-            event.preventDefault();
-            focusOption(selectedOptionIndex);
-          }}
-          onCloseAutoFocus={(event) => {
-            event.preventDefault();
-            if (triggerRef.current?.isConnected) {
-              triggerRef.current.focus({ preventScroll: true });
-            }
-          }}
-        >
-          <WorkshopOverlayHeader>
-            <WorkshopModalTitle>{dialogTitle}</WorkshopModalTitle>
-            <WorkshopModalDescription>
-              {onQuickUpload ? translateCopy("entryimagepicker.uploadAnImageOrSelectAnExistingOne") : translateCopy("entryimagepicker.selectAnUploadedImage")}
-            </WorkshopModalDescription>
-          </WorkshopOverlayHeader>
-          <WorkshopOverlayBody>
-            {onQuickUpload ? (
-              <EntryImageQuickUpload
-                disabled={disabled || uploading}
-                onUpload={onQuickUpload}
-                onUploadingChange={handleUploadingChange}
-                onUploaded={choose}
-              />
-            ) : null}
-            <div className="c-entries-picker__library-head">
-              <strong>{translateCopy("entryimagepicker.draftImageLibrary")}</strong>
-              <span>{assets.length} {translateCopy("entryimagepicker.images")}</span>
-            </div>
-            <div
-              aria-label={translateCopy("entryimagepicker.uploadedImages")}
-              aria-orientation="vertical"
-              className="c-entries-picker__grid"
-              role="listbox"
-            >
-              <button
-                type="button"
-                role="option"
-                aria-selected={value === null}
-                className="c-entries-picker__option c-entries-picker__option--clear"
-                disabled={disabled || uploading}
-                onClick={() => choose(null)}
-                onKeyDown={(event) => handleOptionKeyDown(event, 0)}
-                ref={(node) => {
-                  optionRefs.current[0] = node;
-                }}
-                tabIndex={selectedOptionIndex === 0 ? 0 : -1}
-              >
-                <span className="c-entries-picker__option-empty">{translateCopy("entryimagepicker.noImage")}</span>
-              </button>
-              {assets.map((asset, assetIndex) => (
-                <button
-                  key={asset.assetId}
-                  type="button"
-                  role="option"
-                  aria-selected={value === asset.assetId}
-                  className="c-entries-picker__option"
-                  disabled={disabled || uploading}
-                  onClick={() => choose(asset.assetId)}
-                  onKeyDown={(event) => handleOptionKeyDown(event, assetIndex + 1)}
-                  ref={(node) => {
-                    optionRefs.current[assetIndex + 1] = node;
-                  }}
-                  tabIndex={selectedOptionIndex === assetIndex + 1 ? 0 : -1}
-                >
-                  {/* authenticated preview URLs cannot pass through next/image. */}
-                  <img
-                    className="c-entries-picker__option-thumb"
-                    src={draftAssetPreviewPath(asset.previewTarget)}
-                    alt=""
-                    loading="lazy"
-                  />
-                  <span className="c-entries-picker__option-name">{asset.label}</span>
-                  <span className="c-entries-picker__option-path c-mono">{asset.path}</span>
-                </button>
-              ))}
-            </div>
-          </WorkshopOverlayBody>
-        </WorkshopModalContent>
-      </Dialog>
+      <ImageLibraryPicker
+        open={open}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen && uploadPendingRef.current) return;
+          setOpen(nextOpen);
+        }}
+        mode={multi ? 'add' : 'replace'}
+        assets={assets}
+        attachedAssetIds={multi ? attachedAssetIds : undefined}
+        currentAssetId={multi ? null : value}
+        title={dialogTitle}
+        description={dialogDescription}
+        busy={lockedByUpload}
+        uploadDisabled={disabled}
+        uploadStatus={uploadStatus}
+        uploadNotice={renderedUploadError ? (
+          <div className="c-entries-picker__error" role="alert">
+            <p className="c-entries-picker__error-text">{renderedUploadError}</p>
+            {uploadErrorDetails ? <FailureDetails {...uploadErrorDetails} compact /> : null}
+          </div>
+        ) : null}
+        onUpload={onQuickUpload ? (files, folder) => void uploadFiles(pickImageFiles(files), folder) : undefined}
+        onConfirm={confirm}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          if (triggerRef.current?.isConnected) triggerRef.current.focus({ preventScroll: true });
+        }}
+      />
     </div>
   );
 }

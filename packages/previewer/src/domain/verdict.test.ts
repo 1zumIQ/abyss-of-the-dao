@@ -12,10 +12,13 @@ import {
   type LocalPreviewProposalStateV1,
 } from './proposal';
 import { LOCAL_FILE_SNAPSHOT_COVERAGE_V1 } from './local-snapshot';
+import type { LocalPreviewReplacementAnalysis } from './replacements';
 import {
   evaluateLocalPreviewVerdictV1,
   isLocalPreviewRepairAvailableV1,
   isLocalPreviewVerdictApplicableV1,
+  localPreviewReplacementCheckDiagnosticsV1,
+  localPreviewVerdictDiagnosticEffectV1,
 } from './verdict';
 
 const PACKAGE_ID = 'dlc:daoyuan.verdict';
@@ -32,8 +35,14 @@ function actual(overrides: Partial<LocalPreviewActualStateV1> = {}): LocalPrevie
     coreVersion: '5.2.0',
     cardManifestHash: `sha256:${'a'.repeat(64)}`,
     closureStatus: 'complete',
-    availableComponents: [],
-    components: [],
+    core: {
+      kind: 'core',
+      id: 'daoyuan.core',
+      version: '5.2.0',
+      entries: [],
+      entryGroups: [],
+      diagnostics: [],
+    },
     packages: [],
     diagnostics: [],
     ...overrides,
@@ -102,7 +111,6 @@ function resolvedActionPorts(releases: readonly LocalPreviewExactReleaseV1[]) {
     resolver: {
       resolve: async () => ({
         status: 'resolved' as const,
-        components: [],
         packages: releases.map(({ entries: _entries, ...release }) => release),
         diagnosticCodes: [],
       }),
@@ -111,6 +119,7 @@ function resolvedActionPorts(releases: readonly LocalPreviewExactReleaseV1[]) {
       hydrate: async () => ({
         status: 'complete' as const,
         releases: [...releases],
+        coreDefaults: [],
       }),
     },
   };
@@ -348,35 +357,97 @@ describe('local preview verdict', () => {
     }
   });
 
-  it.each([
-    ['retained optional', false, true, 'invalid'],
-    ['removed optional', false, false, 'valid-with-warnings'],
-    ['retained required', true, true, 'invalid'],
-    ['omitted required', true, false, 'invalid'],
-  ] as const)('keeps unavailable-component findings for %s components', (
-    _label, required, retained, verdict,
-  ) => {
-    const diagnostic = {
-      code: 'CARD_COMPONENT_SELECTED_UNAVAILABLE' as const,
-      effect: 'blocking' as const,
-    };
-    const baseline = createLocalPreviewProposalStateV1(actual({
-      components: [{
-        kind: 'component',
-        id: 'daoyuan.unavailable',
-        version: '5.2.0',
-        required,
-        entries: [],
-        diagnostics: [diagnostic],
-      }],
+  it('keeps core findings in the verdict whatever packages change', () => {
+    const diagnostic = { code: 'CARD_MANIFEST_ENTRY_CONTENT_MODIFIED' as const, effect: 'warning' as const };
+    const baseline = actual();
+    const state = createLocalPreviewProposalStateV1(actual({
+      core: { ...baseline.core!, diagnostics: [diagnostic] },
       diagnostics: [diagnostic],
     }));
 
-    expect(evaluateLocalPreviewVerdictV1({
-      state: retained ? baseline : { ...baseline, components: [] },
-      phase: 'complete',
-      closureComplete: true,
-    })).toMatchObject({ status: 'verdict', verdict });
+    expect(evaluateLocalPreviewVerdictV1({ state, phase: 'complete', closureComplete: true })).toMatchObject({
+      status: 'verdict',
+      verdict: 'valid-with-warnings',
+      diagnosticCodes: ['CARD_MANIFEST_ENTRY_CONTENT_MODIFIED'],
+    });
+  });
+
+  it('blocks a proposal whose resolution names an ineligible release', () => {
+    const state = withResolution(createLocalPreviewProposalStateV1(actual()), {
+      status: 'unsatisfiable',
+      diagnosticCodes: ['DEPENDENCY_UNSATISFIABLE', 'HARD_PIN_UNAVAILABLE', 'RELEASE_INELIGIBLE'],
+      incompleteReason: null,
+      reasons: [{
+        schemaVersion: 1,
+        kind: 'release-ineligible',
+        nodeId: PACKAGE_ID,
+        version: '2.0.0',
+        componentIds: ['daoyuan.regex.legacy_character_injection'],
+      }],
+    });
+
+    expect(evaluateLocalPreviewVerdictV1({ state, phase: 'complete', closureComplete: true })).toMatchObject({
+      status: 'verdict',
+      verdict: 'invalid',
+      diagnosticCodes: expect.arrayContaining(['RELEASE_INELIGIBLE']),
+    });
+  });
+
+  describe('in-place replacement checks', () => {
+    const target = (status: string) => ({
+      target: { packageId: 'daoyuan.core', entryId: `daoyuan.regex.${status.replace(/-/gu, '_')}` },
+      kind: 'regex',
+      ownerVersion: '5.2.0',
+      declarations: [],
+      status,
+      original: status === 'original-unavailable' ? null : {},
+      expected: status === 'merged' ? {} : null,
+      changes: [],
+      conflicts: [],
+      failures: [],
+      invalidPointers: [],
+    });
+
+    it('maps each failed target and issue to its own blocking check', () => {
+      const analysis = {
+        loadOrder: [],
+        targets: ['merged', 'original-unavailable', 'invalid-patch', 'conflict', 'invalid-result'].map(target),
+        issues: [
+          {
+            kind: 'target', reason: 'target-missing',
+            declaration: { packageId: PACKAGE_ID, version: '1.0.0', entryId: ENTRY_ID },
+            target: { packageId: 'dlc:daoyuan.owner', entryId: ENTRY_ID }, ownerVersion: '1.0.0',
+          },
+          { kind: 'character-pool-slot', entryId: 'daoyuan.regex.character_pool_1', coreVersion: '5.2.0' },
+        ],
+      } as unknown as LocalPreviewReplacementAnalysis;
+
+      const checks = localPreviewReplacementCheckDiagnosticsV1(analysis);
+      expect(checks.map(({ code }) => code)).toEqual([
+        'CHARACTER_POOL_SLOT_INVALID',
+        'REPLACEMENT_CONFLICT',
+        'REPLACEMENT_ORIGINAL_UNAVAILABLE',
+        'REPLACEMENT_PATCH_INVALID',
+        'REPLACEMENT_RESULT_INVALID',
+        'REPLACEMENT_TARGET_INVALID',
+      ]);
+      for (const { code } of checks) {
+        expect(localPreviewVerdictDiagnosticEffectV1(code)).toBe('blocking');
+      }
+      expect(evaluateLocalPreviewVerdictV1({
+        state: createLocalPreviewProposalStateV1(actual()),
+        phase: 'complete',
+        closureComplete: true,
+        diagnostics: checks,
+      })).toMatchObject({ status: 'verdict', verdict: 'invalid' });
+    });
+
+    it('adds nothing for a fully merged analysis or none at all', () => {
+      expect(localPreviewReplacementCheckDiagnosticsV1(null)).toEqual([]);
+      expect(localPreviewReplacementCheckDiagnosticsV1({
+        loadOrder: [], targets: [target('merged')], issues: [],
+      } as unknown as LocalPreviewReplacementAnalysis)).toEqual([]);
+    });
   });
 
   it('scopes obsolete package findings after repair, removal, or replacement', async () => {

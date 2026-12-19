@@ -1,16 +1,11 @@
 import * as Effect from 'effect/Effect';
 
 import {
-  DPOP_GRANT_AUDIENCE,
-  DPOP_GRANT_SCHEMA_VERSION,
-  DPOP_GRANT_TTL_SECONDS,
-  DPOP_GRANT_TYPE,
-  consumerPolicyIdSchema,
-  daoyuanWikiLegalVersionSchema,
+  dpopGrantMetadata,
+  dpopGrantClaimsSchema,
+  dpopGrantHeaderSchema,
   dpopCompactJwtSchema,
-  dpopJwkThumbprintSchema,
-  type ConsumerPolicyId,
-  type DaoyuanWikiLegalVersion,
+  type DpopGrantMetadata,
 } from '@daoyuan/auth/contracts';
 import { supportsEd25519KeyGeneration } from '@daoyuan/crypto/ed25519-keys';
 import { supportsNativeCrypto } from '@daoyuan/crypto/native';
@@ -69,46 +64,12 @@ const dpopStateDownlevelV2: DownlevelVersion<
   }),
   lower: (state) => ({ schemaVersion: 2, ...state }),
 };
-const dpopGrantHeaderSchema = z.strictObject({
-  alg: z.literal('HS256'),
-  typ: z.literal(DPOP_GRANT_TYPE),
-});
-const sortedPolicyIdsSchema = z.array(consumerPolicyIdSchema)
-  .min(1)
-  .max(16)
-  .superRefine((value, context) => {
-    const sorted = [...new Set(value)].sort();
-    if (
-      sorted.length !== value.length
-      || sorted.some((policyId, index) => value[index] !== policyId)
-    ) {
-      context.addIssue({
-        code: 'custom',
-        message: 'Consumer policy IDs must be sorted and unique',
-      });
-    }
-  });
-const dpopGrantPayloadSchema = z.strictObject({
-  schemaVersion: z.literal(DPOP_GRANT_SCHEMA_VERSION),
+// Stored credentials can belong to any known environment. Only the server authenticates a grant.
+const dpopGrantPayloadSchema = dpopGrantClaimsSchema.extend({
   iss: z.enum(['daoyuan:development', 'daoyuan:preview', 'daoyuan:production']),
-  aud: z.literal(DPOP_GRANT_AUDIENCE),
-  sub: z.string().regex(/^[a-f0-9]{64}$/u),
-  iat: z.number().int().nonnegative(),
-  exp: z.number().int().positive(),
-  legalVersion: daoyuanWikiLegalVersionSchema,
-  consumerPolicyIds: sortedPolicyIdsSchema,
-  cnf: z.strictObject({
-    jkt: dpopJwkThumbprintSchema,
-  }),
 });
 
-export type DpopGrantMetadata = Readonly<{
-  jkt: string;
-  issuedAt: number;
-  expiresAt: number;
-  consumerPolicyIds: readonly ConsumerPolicyId[];
-  legalVersion: DaoyuanWikiLegalVersion;
-}>;
+export type { DpopGrantMetadata };
 
 type PersistentAdapterOptions = Readonly<{
   indexedDB?: IDBFactory;
@@ -172,18 +133,7 @@ export function decodeDpopGrantMetadata(
   const [headerValue, payloadValue] = grant.split('.');
   const header = dpopGrantHeaderSchema.safeParse(decodeBase64UrlJson(headerValue));
   const payload = dpopGrantPayloadSchema.safeParse(decodeBase64UrlJson(payloadValue));
-  if (
-    !header.success
-    || !payload.success
-    || payload.data.exp !== payload.data.iat + DPOP_GRANT_TTL_SECONDS
-  ) return null;
-  return Object.freeze({
-    jkt: payload.data.cnf.jkt,
-    issuedAt: payload.data.iat,
-    expiresAt: payload.data.exp,
-    consumerPolicyIds: Object.freeze([...payload.data.consumerPolicyIds]),
-    legalVersion: payload.data.legalVersion,
-  });
+  return header.success && payload.success ? dpopGrantMetadata(payload.data) : null;
 }
 
 export function decodeDpopPersistentState(

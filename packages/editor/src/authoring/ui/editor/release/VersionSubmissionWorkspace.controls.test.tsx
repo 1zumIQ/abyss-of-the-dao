@@ -23,7 +23,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { WorkshopAuthoringEditorReadModelV1 } from '@daoyuan/editor/authoring/domain';
 
 import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
-import { messages as dashboardMessages } from '../../dashboard/messages';
 import { messages as authoringMessages } from '../../messages';
 import { DraftEditorShell } from '../DraftEditorShell';
 import { messages } from './messages';
@@ -56,8 +55,6 @@ const t = (key: keyof typeof messages.en, parameters?: MessageParameters) =>
   translate(messages, 'en', key, parameters);
 const authoring = (key: keyof typeof authoringMessages.en) =>
   translate(authoringMessages, 'en', key);
-const dashboard = (key: keyof typeof dashboardMessages.en, parameters?: MessageParameters) =>
-  translate(dashboardMessages, 'en', key, parameters);
 const ui = (key: keyof typeof uiMessages.en, parameters?: MessageParameters) =>
   translate(uiMessages, 'en', key, parameters);
 
@@ -509,11 +506,11 @@ describe('VersionSubmissionWorkspace publication progress', () => {
         canCreateNextVersion: false,
       },
     });
-    const progress = (stage: keyof typeof dashboardMessages.en) => ({
-      name: dashboard('dashboardstatusprogress.publicationProgress', { value1: dashboard(stage) }),
-    });
+    const publishStep = () => within(screen.getByRole('list', { name: t('releasecard.publicationSteps') }))
+      .getAllByRole('listitem')[2]!;
     await renderWorkspace(publishing);
-    expect(screen.getByRole('list', progress('dashboardStageCopy.publishing'))).toBeVisible();
+    expect(publishStep()).toHaveTextContent(t('releasestep.inProgress'));
+    expect(publishStep()).toHaveAttribute('aria-current', 'step');
 
     server.update((editor) => ({
       ...editor,
@@ -524,8 +521,8 @@ describe('VersionSubmissionWorkspace publication progress', () => {
     await clock.advance('5 seconds');
     await settle(before);
 
-    expect(screen.getByRole('list', progress('dashboardStatItems.published'))).toBeVisible();
-    expect(screen.queryByRole('list', progress('dashboardStageCopy.publishing'))).not.toBeInTheDocument();
+    expect(publishStep()).toHaveTextContent(t('statusCopy.published'));
+    expect(publishStep()).not.toHaveAttribute('aria-current');
   });
 });
 
@@ -534,12 +531,12 @@ describe('VersionSubmissionWorkspace package actions', () => {
     permissions: { ...basePermissions, canDeletePackage: false, canCreateNextVersion: true },
   });
 
-  it('offers Edit under work actions and hides the danger zone when deletion is not allowed', async () => {
+  it('offers Edit for a new version and hides Delete work when deletion is not allowed', async () => {
     await renderWorkspace(editableWithoutDeletion());
 
-    expect(within(screen.getByRole('region', { name: t('versionsubmissionworkspace.workActions') }))
+    expect(within(screen.getByRole('region', { name: t('versionsubmissionworkspace.editWork') }))
       .getByRole('button', { name: t('versionsubmissionworkspace.edit') })).toBeEnabled();
-    expect(screen.queryByRole('region', { name: t('versionsubmissionworkspace.dangerousActions') }))
+    expect(screen.queryByRole('region', { name: t('versionsubmissionworkspace.deleteWork') }))
       .not.toBeInTheDocument();
   });
 
@@ -567,11 +564,12 @@ describe('VersionSubmissionWorkspace package actions', () => {
   });
 
   async function openDeleteDialog() {
-    await clickLocal(screen.getByRole('button', { name: t('versionsubmissionworkspace.deleteWork') }));
-    return screen.getByRole('dialog', { name: t('versionsubmissionworkspace.deleteWork') });
+    await clickLocal(within(screen.getByRole('region', { name: t('versionsubmissionworkspace.deleteWork') }))
+      .getByRole('button', { name: t('versionsubmissionworkspace.permanentlyDelete') }));
+    return screen.getByRole('dialog', { name: t('versionsubmissionworkspace.deleteThisWork') });
   }
   const permanentlyDelete = (dialog: HTMLElement) => click(
-    within(dialog).getByRole('button', { name: t('versionsubmissionworkspace.permanentlyDelete') }),
+    within(dialog).getByRole('button', { name: t('versionsubmissionworkspace.deleteWork') }),
   );
 
   it('asks for confirmation before deleting the work', async () => {
@@ -609,7 +607,7 @@ describe('VersionSubmissionWorkspace release gate', () => {
 
     expect(validateButton()).toBeEnabled();
     expect(submitButton()).toBeDisabled();
-    expect(screen.getByText(t('submissionreadinessdescription.validateFirstAfterItPassesSubmitForReview')))
+    expect(screen.getByText(t('releasevalidation.validateThenSubmit')))
       .toBeInTheDocument();
   });
 
@@ -617,7 +615,7 @@ describe('VersionSubmissionWorkspace release gate', () => {
     await renderWorkspace(editorModel({ validation: null, validationUnavailable: true }));
 
     expect(screen.getByText(t('validationstatus.unavailable'))).toBeInTheDocument();
-    expect(screen.getByText(t('submissionreadinessdescription.validationResultsCouldNotBeLoaded')))
+    expect(screen.getByText(t('releasevalidation.resultsUnavailable')))
       .toBeInTheDocument();
     expect(validateButton()).toBeEnabled();
     expect(submitButton()).toBeDisabled();
@@ -720,25 +718,22 @@ describe('VersionSubmissionWorkspace validation', () => {
     expect(submitButton()).toBeDisabled();
   });
 
-  it('lists findings from a completed report with localized copy and a locator link', async () => {
-    await renderWorkspace(passingEditor(), (workshop) => {
+  it('counts the errors of a failed report and opens them in the Issues drawer', async () => {
+    const failedValidation: EditorValidation = {
+      ...passedValidation,
+      summary: { errorCount: 1, warningCount: 0, infoCount: 0, gate: 'blocked' },
+      canSubmit: false,
+    };
+    await renderWorkspace(editorModel({ validation: failedValidation }), (workshop) => {
       workshop.setFindings([summaryFinding]);
     });
 
-    expect(await screen.findByText(presentFindingCode(summaryFinding, 'en'))).toBeInTheDocument();
-    expect(screen.queryByText(summaryFinding.message)).not.toBeInTheDocument();
-    expect(screen.getByRole('link', {
-      name: t('issuerow.goTo', { value1: t('basicinformationform.basicInformation') }),
-    })).toBeInTheDocument();
-  });
+    expect(screen.getByText(t('releasevalidation.oneError'))).toBeInTheDocument();
+    expect(submitButton()).toBeDisabled();
+    await clickLocal(screen.getByRole('button', { name: t('releasevalidation.openIssues') }));
 
-  it('shows a safe findings error when the findings cannot be loaded', async () => {
-    await renderWorkspace(passingEditor(), (workshop) => {
-      workshop.fail('findings', 'network');
-    });
-
-    expect(await screen.findByRole('alert')).toBeVisible();
-    expect(screen.queryByText('private network detail')).not.toBeInTheDocument();
+    const drawer = await screen.findByRole('dialog', { name: t('authoringissuesdrawer.issueList') });
+    expect(within(drawer).getByText(presentFindingCode(summaryFinding, 'en'))).toBeInTheDocument();
   });
 
   it('exposes stopped polling diagnostics with the read operation after repeated failures', async () => {
@@ -788,7 +783,7 @@ describe('VersionSubmissionWorkspace submission', () => {
   it('shows the submission evidence result after submitting', async () => {
     await renderAndSubmit();
 
-    expect(await screen.findByText(t('validationstatus.passedValidationAtSubmission'))).toBeInTheDocument();
+    expect(await screen.findByText(t('validationstatus.submitted'))).toBeInTheDocument();
   });
 
   it('reports a submission whose validation could not finish as an error notice', async () => {

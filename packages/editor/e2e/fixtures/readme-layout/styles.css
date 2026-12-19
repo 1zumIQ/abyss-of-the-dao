@@ -4,3 +4,5 @@
 
 * { box-sizing: border-box; }
 body { margin: 0; padding: 1rem; }
+/* The editor shell defines the viewport content height; the fixture page has no header. */
+:root { --workshop-header-block-size: 0rem; --ed-viewport-content-block-size: calc(100dvh - 2rem); }

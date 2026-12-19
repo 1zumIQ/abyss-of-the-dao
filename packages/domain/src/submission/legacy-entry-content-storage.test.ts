@@ -77,7 +77,7 @@ describe('legacy entry content storage', () => {
     const decoded = submissionContentCodec.decode(normalizeLegacyEntryContentRecord('submission_content', markedContent));
 
     expect(decoded.data.entries[entryId]).toEqual({
-      type: 'regex', name: '示例正则', enabled: true, localId: regexId, source: { kind: 'draft_private', ...source },
+      type: 'regex', operation: 'add', name: '示例正则', enabled: true, localId: regexId, source: { kind: 'draft_private', ...source },
     });
     expect(decoded.data.openingPresets).toEqual({});
   });

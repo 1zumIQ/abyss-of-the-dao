@@ -557,9 +557,9 @@ describe('Workshop publication composition', () => {
       scriptEntryIds.map((id) => `scripts/${id}.json`).sort(),
     );
     const roundCounterFile = scriptFiles.find(({ path }) => path === `scripts/${scriptEntryIds[0]}.json`);
-    expect(JSON.parse(new TextDecoder().decode(roundCounterFile?.bytes))).toEqual(
-      draft.entries[scriptEntryIds[0]]?.content,
-    );
+    const roundCounter = draft.entries[scriptEntryIds[0]];
+    if (roundCounter === undefined || roundCounter.operation === 'replace') throw new Error('Expected an added script');
+    expect(JSON.parse(new TextDecoder().decode(roundCounterFile?.bytes))).toEqual(roundCounter.content);
 
     // Finalization materializes one release row per runtime entry, scripts included.
     await inTransaction(async (transaction) => {

@@ -8,6 +8,7 @@ import { CharacterCreateForm } from '@daoyuan/editor/authoring/ui/create/Charact
 import { PromptDialog } from '@daoyuan/editor/authoring/ui/components/PromptDialog';
 import { OpeningPresetsWorkspace } from '@daoyuan/editor/authoring/ui/editor/opening-presets/OpeningPresetsWorkspace';
 import { DraftEditorProvider } from '@daoyuan/editor/authoring/ui/state/draft-editor-provider';
+import { TooltipProvider } from '@daoyuan/ui/tooltip';
 
 const draftId = '019f7920-0000-7000-8000-000000000001';
 const first = 'entry_019f7920-0000-7000-8000-000000000002';
@@ -21,9 +22,9 @@ function Fixture() {
   const kind = location.pathname.slice(1);
   return <main className="c-create-page" style={{ maxWidth: '58rem', marginInline: 'auto', padding: '1rem' }}>
     <h1>Stable layout feedback · {kind === 'package' ? "Work creation" : kind === 'character' ? "Character creation" : kind === 'dialog' ? 'Name input' : 'Opening presets'}</h1>
-    {kind === 'package' ? <PackageCreateForm type="mod" /> : kind === 'character' ? <CharacterCreateForm /> : kind === 'dialog' ? <PromptDialog open={open} onOpenChange={setOpen} title="Change name" description="Enter a character name and confirm." label="Name" onConfirm={() => setOpen(false)} validate={(value) => value === '林青' ? null : `Invalid name. Enter 林青. ${'Complete error details test mobile wrapping and accessible reading. '.repeat(4)}${'longtoken'.repeat(20)}`} /> : <DraftEditorProvider draftId={draftId} revision={7}>
+    {kind === 'package' ? <PackageCreateForm type="mod" /> : kind === 'character' ? <CharacterCreateForm /> : kind === 'dialog' ? <PromptDialog open={open} onOpenChange={setOpen} title="Change name" description="Enter a character name and confirm." label="Name" onConfirm={() => setOpen(false)} validate={(value) => value === '林青' ? null : `Invalid name. Enter 林青. ${'Complete error details test mobile wrapping and accessible reading. '.repeat(4)}${'longtoken'.repeat(20)}`} /> : <DraftEditorProvider draftId={draftId} revision={7}><TooltipProvider delayDuration={400}>
       <OpeningPresetsWorkspace initial={initial} editable source={{ packageId: 'mod:pub_v1_00000000000000000000000000000000.openings', version: '1.0.0', displayName: '仙缘合集' }} selectedPresetId={first} />
-    </DraftEditorProvider>}
+    </TooltipProvider></DraftEditorProvider>}
   </main>;
 }
 createRoot(document.getElementById('root')!).render(

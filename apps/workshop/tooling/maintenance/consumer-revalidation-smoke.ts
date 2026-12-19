@@ -1,5 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises';
 
+import type { RevalidationSmokeRequest } from '@daoyuan/app-manifest/provisions';
 import type {
   RegistryMetadataQueueMessageDataV1,
 } from '@daoyuan/registry/domain/metadata-queue-message';
@@ -384,7 +385,7 @@ export type WorkshopRevalidationSmokeCommand = Readonly<{
  * drains an empty FIFO and refreshes only that request's dependencies.
  */
 export function workshopRevalidationSmokeCommand(
-  options: Readonly<{ target: unknown; request?: string; page?: string; control?: string }>,
+  options: Omit<RevalidationSmokeRequest, 'target'> & { readonly target: unknown },
 ): WorkshopRevalidationSmokeCommand {
   const target = workshopDeploymentTargetSchema.safeParse(options.target);
   if (!target.success) throw smokeFailure(USAGE);

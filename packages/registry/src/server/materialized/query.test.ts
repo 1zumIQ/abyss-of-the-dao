@@ -407,13 +407,13 @@ describe('materialized Registry public query', () => {
     };
     const registry = createMaterializedRegistryQuery({ ...current, index });
 
-    const components = await registry.listTargets(registryTargetsQueryCodec.encode({
+    const core = await registry.listTargets(registryTargetsQueryCodec.encode({
       query: 'daoyuan.core',
       cursor: null,
       limit: 20,
     }));
-    expect(components.targets).toContainEqual(expect.objectContaining({
-      kind: 'component',
+    expect(core.targets).toContainEqual(expect.objectContaining({
+      kind: 'core',
       targetId: 'daoyuan.core',
       availableVersions: ['5.2.0'],
       knownCoreDependencyPath: [],

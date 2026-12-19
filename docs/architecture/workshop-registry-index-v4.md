@@ -22,7 +22,7 @@ Preserve component/member/entry order and stable identity, never substitute arra
 
 Keep hashes/lengths/counts/relations/tombstones/source and observable hashes/dimensions/LQIP. Thumbnail byteLength remains because removing would need separate publication/typed-contract change; never invent it. Keep publisher summary per package rather than speculative dictionary requiring copied-model synchronization. Shared Scripts transport extends existing membership projection without duplicating full Index semantics.
 
-Later versions keep this compact layout. v5 adds each release's entry-content tag and counts. v6 adds `pathnameVersion: 2` to a thumbnail that is a package-shared image; v4 and v5 store no thumbnail path and their readers rebuild the release-keyed one, so they represent an Index only while every thumbnail is release-keyed. [Schema lifecycle](./schema-evolution.md) owns the current versions and down-level emission.
+Later versions keep this compact layout. v5 adds each release's entry-content tag and counts. v6 adds `pathnameVersion: 2` to a thumbnail that is a package-shared image; v4 and v5 store no thumbnail path and their readers rebuild the release-keyed one, so they represent an Index only while every thumbnail is release-keyed. Index v7 keeps those compact v1 cards and adds native single-core CardManifest v2 data. The original envelope determines the card hash. [Schema lifecycle](./schema-evolution.md) owns the current versions and down-level emission.
 
 ## Lifecycle and deployment
 

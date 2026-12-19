@@ -1,23 +1,28 @@
 import 'server-only';
 
 import {
-  cardManifestCodec,
-  cardManifestDataSchemaV1,
-  type CardManifestDataV1,
+  persistedCardManifestEnvelopeSchema,
+  publishedCardEnvelope,
+  publishedCardManifestSchema,
+  type PublishedCardManifest,
 } from '@daoyuan/domain/card-manifest';
 import {
   createCardManifestExactNameIndex,
   validateCardManifestCatalogIntegrity,
+  validateDecodedCardManifestCoreIntegrity,
+  validateCardManifestCoreTargetIntegrity,
   validateCardManifestCatalogTargetIntegrity,
   type CardManifestExternalNodeV1,
 } from '@daoyuan/rules/card-manifest-integrity';
 import semver from 'semver';
-import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
+import {
+  normalizeReleaseRelations,
+  DAOYUAN_CORE_ID,
+} from '@daoyuan/domain/resolution/historical-relations';
 
 import {
   assertRegistrySnapshotDescriptorFreshAtV1,
   RegistrySnapshotFreshnessError,
-  type RegistryCardManifestV1,
   type RegistryIndex,
   type VerifiedRegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
@@ -119,7 +124,7 @@ type CreateWorkshopRegistryMaintenanceServiceOptions = Readonly<{
 
 type NormalizedCardManifestSet = Readonly<{
   hash: string;
-  manifests: readonly RegistryCardManifestV1[];
+  manifests: readonly PublishedCardManifest[];
 }>;
 
 type CurrentRegistryMaintenanceBaseV1 = Extract<
@@ -180,14 +185,14 @@ function verifyCurrentMaintenanceBase(
   }
 }
 
-function normalizeCardManifest(input: unknown): CardManifestDataV1 {
-  const decoded = cardManifestCodec.safeDecode(input);
+function normalizeCardManifest(input: unknown): PublishedCardManifest {
+  const decoded = persistedCardManifestEnvelopeSchema.safeParse(input);
   return decoded.success
     ? decoded.data.data
-    : cardManifestDataSchemaV1.parse(input);
+    : publishedCardManifestSchema.parse(input);
 }
 
-/** Hashes the sorted current v1 envelopes, never an unversioned data shortcut. */
+/** Hashes the sorted published envelopes, never an unversioned data shortcut. */
 export function createRegistryCardManifestSetV1(
   inputs: readonly unknown[],
 ): NormalizedCardManifestSet {
@@ -196,7 +201,7 @@ export function createRegistryCardManifestSetV1(
       .map(normalizeCardManifest)
       .sort((left, right) => semver.compare(left.coreVersion, right.coreVersion));
     createCardManifestExactNameIndex(manifests);
-    const envelopes = manifests.map((manifest) => cardManifestCodec.encode(manifest));
+    const envelopes = manifests.map(publishedCardEnvelope);
     const hash = canonicalJsonSha256(envelopes);
     return Object.freeze({
       hash,
@@ -217,36 +222,34 @@ function packageTargetStubs(
   })));
 }
 
+/**
+ * Every installable release must keep its dependencies satisfiable by name.
+ * Relations are read as resolution reads them: a historical card-component
+ * dependency requires the core, or the official character-pool DLC, with its
+ * signed range. A core dependency needs some target core version inside its
+ * range, and a package dependency a package the Index lists; the DLC is such
+ * a package. Card components are never targets. Conflicts constrain nothing
+ * here, and a release that conflicts with a card component is ineligible on
+ * every card whatever the manifest set, so it places no requirement on it.
+ */
 function assertPackageDependencyTargets(
-  manifests: readonly RegistryCardManifestV1[],
+  manifests: readonly PublishedCardManifest[],
   index: RegistryIndex,
 ): void {
   const packageIds = new Set(index.packages.map(({ packageId }) => packageId));
-  const componentVersions = new Map<string, string[]>();
-  for (const manifest of manifests) {
-    for (const component of manifest.components) {
-      const versions = componentVersions.get(component.id) ?? [];
-      versions.push(manifest.coreVersion);
-      componentVersions.set(component.id, versions);
-    }
-  }
+  const coreVersions = manifests.map(({ coreVersion }) => coreVersion);
 
   for (const pkg of index.packages) {
     for (const release of pkg.releases) {
-      // Historical conflicts become inert when their target retires; dependencies do not.
-      for (const [targetId, range] of Object.entries(release.dependencies)) {
-        if (workshopPackageTypeOf(targetId) !== undefined) {
-          if (!packageIds.has(targetId)) {
-            throw new TypeError(`Unknown Registry package target: ${targetId}`);
+      const relations = normalizeReleaseRelations(release);
+      if (relations.ineligibleComponentIds.length > 0) continue;
+      for (const { targetId, range } of relations.dependencies) {
+        if (targetId === DAOYUAN_CORE_ID) {
+          if (!coreVersions.some((version) => semver.satisfies(version, range))) {
+            throw new TypeError(`No Registry core version satisfies ${range}`);
           }
-          continue;
-        }
-        const versions = componentVersions.get(targetId);
-        if (
-          versions === undefined
-          || !versions.some((version) => semver.satisfies(version, range))
-        ) {
-          throw new TypeError(`Unknown Registry CardComponent target: ${targetId}`);
+        } else if (!packageIds.has(targetId)) {
+          throw new TypeError(`Unknown Registry package target: ${targetId}`);
         }
       }
     }
@@ -260,14 +263,16 @@ const validateCardManifestDrift = Effect.fn('registry.publication.validate-card-
   try {
     if (currentIndex === null || currentIndex.packages.length === 0) {
       for (const manifest of target.manifests) {
-        validateCardManifestCatalogIntegrity(manifest);
+        if ('components' in manifest) validateCardManifestCatalogIntegrity(manifest);
+        else validateDecodedCardManifestCoreIntegrity(manifest);
       }
       return;
     }
 
     const externalTargets = packageTargetStubs(currentIndex);
     for (const manifest of target.manifests) {
-      validateCardManifestCatalogTargetIntegrity(manifest, externalTargets);
+      if ('components' in manifest) validateCardManifestCatalogTargetIntegrity(manifest, externalTargets);
+      else validateCardManifestCoreTargetIntegrity(manifest, externalTargets);
     }
     assertPackageDependencyTargets(target.manifests, currentIndex);
   } catch (error) {

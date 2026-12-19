@@ -6,30 +6,19 @@ import { z } from 'zod';
 import {
   CATALOG_VERSION_POLICY,
   CATALOG_VERSION_REGISTRY,
+  type CatalogVersionRegistration,
 } from '@daoyuan/content/versioning';
+import type { VersionDefinitions } from '@daoyuan/content/versioning/card-identity';
 import { extractDaoYuanCoreVersion } from '@daoyuan/content/versioning/core-version';
 import { catalogDataPackageRoot, monorepoRoot } from '@daoyuan/data/paths';
 import { imageIndexSchemaV2 } from '@daoyuan/content/images';
 import { collectDuplicates, validateWikiVersionPolicy } from '@daoyuan/data/version-definitions';
 
-export type CatalogVersionRegistryEntry = {
-  key: string;
-  label: string;
-  coreVersion: string;
-  sourceFile: string;
-};
-
-export type CatalogVersionPolicyInput = {
-  published: readonly string[];
-  default: string;
-  termIndexLatest: string;
-};
-
 export type CatalogVersionValidationOptions = {
   projectRoot?: string;
   productionRoot?: string;
-  registry?: readonly CatalogVersionRegistryEntry[];
-  policy?: CatalogVersionPolicyInput;
+  registry?: readonly CatalogVersionRegistration[];
+  policy?: VersionDefinitions['catalogPolicy'];
   scanProductionSources?: boolean;
 };
 
@@ -92,7 +81,7 @@ export function validateCatalogVersions(
 
 export function validateImageDiscoveryInputs(
   projectRoot: string,
-  registry: readonly Pick<CatalogVersionRegistryEntry, 'key'>[],
+  registry: readonly Pick<CatalogVersionRegistration, 'key'>[],
 ): string[] {
   const settingsPath = path.resolve(
     projectRoot,
@@ -160,8 +149,8 @@ export function validateImageDiscoveryInputs(
 
 export function validateRegistryAndPolicy(
   projectRoot: string,
-  registry: readonly CatalogVersionRegistryEntry[],
-  policy: CatalogVersionPolicyInput,
+  registry: readonly CatalogVersionRegistration[],
+  policy: VersionDefinitions['catalogPolicy'],
 ): string[] {
   const errors = validateWikiVersionPolicy(registry, policy);
   const sourcePaths = registry.map(({ sourceFile }) => path.resolve(projectRoot, sourceFile));
@@ -204,7 +193,7 @@ export function validateRegistryAndPolicy(
 
 export function validateGeneratedCoverage(
   projectRoot: string,
-  registry: readonly Pick<CatalogVersionRegistryEntry, 'key'>[],
+  registry: readonly Pick<CatalogVersionRegistration, 'key'>[],
 ): string[] {
   const errors: string[] = [];
   const expectedKeys = registry.map(({ key }) => key);

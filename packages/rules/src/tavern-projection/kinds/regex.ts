@@ -1,9 +1,11 @@
 import {
   WORKSHOP_TAVERN_PROTOCOL_LIMITS,
+  tavernRegexCardContent,
   tavernRegexSource,
   workshopTavernRegexSchemaV1,
   workshopTavernRegexSchemaV2,
   type WorkshopTavernRegexV1,
+  type WorkshopTavernRegexV2,
 } from '@daoyuan/domain/tavern';
 import {
   regexEntrySchemaV1 as workshopDymodRegexEntrySchemaV1,
@@ -12,7 +14,9 @@ import {
 
 import type { RegexProjectionFacts, RulesTavernProjection } from './behavior';
 import {
+  assertSameTavernProjection,
   finding,
+  WorkshopTavernOriginalUnrepresentableError,
   issueAt,
   sourceListPath,
   type WorkshopDymodTavernIncompatibilityFinding,
@@ -84,4 +88,39 @@ export const regexTavernProjection: RulesTavernProjection<'regex'> = {
   installabilityFindings: (facts) => (
     facts.target.success ? [] : regexProjectionFindings(facts.target.error.issues)
   ),
+  restoreOriginal: ({ tavernRegex }) => restoreRegexSource(tavernRegex),
 };
+
+/**
+ * The Regex Entry Content whose Tavern projection is `target`: the exact
+ * inverse of the forward projection on every field it keeps. The Tavern ID,
+ * script name and switch become the content's `id`, `scriptName` and
+ * `disabled`, as a built-in Regex's CardManifest `tavernRegex` states them.
+ *
+ * Fields the forward projection does not keep take fixed values:
+ * - `placement` lists each set source flag's placement once, ascending, so
+ *   a duplicate or unordered authored list is not reproduced;
+ * - `substituteRegex` is `0` for a V1 target, which has no such field and is
+ *   only written for content whose mode is `0`.
+ *
+ * Throws `WorkshopTavernOriginalUnrepresentableError` when no Entry Content
+ * projects to `target`.
+ */
+function restoreRegexSource(
+  target: WorkshopTavernRegexV1 | WorkshopTavernRegexV2,
+): WorkshopDymodRegexEntryV1 {
+  const parsed = 'substituteRegex' in target
+    ? workshopTavernRegexSchemaV2.parse(target)
+    : { ...workshopTavernRegexSchemaV1.parse(target), substituteRegex: 0 };
+  const candidate = workshopDymodRegexEntrySchemaV1.safeParse({
+    id: parsed.id,
+    scriptName: parsed.scriptName,
+    disabled: !parsed.enabled,
+    ...tavernRegexCardContent(parsed),
+  });
+  if (!candidate.success) throw new WorkshopTavernOriginalUnrepresentableError('regex');
+  const { id: _id, scriptName: _scriptName, enabled: _enabled, ...fields } = parsed;
+  const projected = prepareRegexProjection(candidate.data).target;
+  assertSameTavernProjection('regex', projected.success ? projected.data : null, fields);
+  return candidate.data;
+}

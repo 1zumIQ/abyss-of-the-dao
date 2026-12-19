@@ -30,6 +30,7 @@ use the normal next-version or rejected-revision Draft flow before making change
 | `workshop draft entry convert` | Convert one existing Worldbook or Character entry to `--target-type worldbook\|character` at `--expected-revision`, retaining its entry ID and label and applying Editor's derived fields. |
 | `workshop draft validate` | Start or reuse validation of the current draft revision and wait for its gate result. |
 | `workshop draft submit` | Submit `--expected-revision` and return `submissionId` and `reviewUrl`. |
+| `workshop dlc character-pool` | Plan aligning an official character-pool DLC draft with the release generated for `--core-version`; with `--apply`, write its core dependency and eight replacements at `--expected-revision`. Never submits. |
 | `workshop submission list` | Read the review queue; `--all` follows all pages, and `--cursor` resumes a page sequence. `unavailable` lists, by ID, waiting submissions whose stored records failed verification. |
 | `workshop submission status` | Read the submission and validation summary, save detail and the first findings page to an artifact, and return its `mutationToken`. `--diff` and `--script-review` include the review diff and advisory analysis. |
 | `workshop submission approve` | Approve an explicitly reviewed submission using its `--mutation-token`; return its release publication ID and verify the decision by readback. |
@@ -46,7 +47,7 @@ paths may be absolute or relative to the repository root. The existing
 
 ```sh
 pnpm -s daoyuan workshop package list --target production --all
-pnpm -s daoyuan workshop target search --target production --query daoyuan.regex.workshop_character_injection --all
+pnpm -s daoyuan workshop target search --target production --query dlc:daoyuan.workshop_character_pool --all
 pnpm -s daoyuan workshop package get --target production --package <packageId> \
   --version <version> --content
 pnpm -s daoyuan workshop package list --target production --authoring --ownership others --all
@@ -145,6 +146,38 @@ the reset. It never chooses a newer release or rebases lineage. After failure or
 interruption, read the draft and diff before retrying; do not adopt a new
 revision just to repeat the reset. A normal version/dependency update and
 publication can subsequently complete the same work item.
+
+## Official character-pool DLC
+
+`dlc:daoyuan.workshop_character_pool` has one
+[release per supported core version](../compose/spec/workshop-single-core-and-entry-replacement.md#official-character-pool-dlc).
+Card Data generates its contents; nobody edits them by hand.
+
+To publish the release for a core version, create or reuse that version's DLC
+draft as an administrator: `workshop package create --type dlc` for the first
+release, `workshop package next-version` after that. Set the draft's `version`
+to the exact core version through `workshop draft update --section basic`.
+Then plan the release content:
+
+```sh
+pnpm -s daoyuan workshop dlc character-pool --target preview --draft <draftId> \
+  --expected-revision <revision> --core-version 5.6.0
+# Inspect each slot's action, then repeat with --apply.
+```
+
+The plan refuses a draft of another package, a draft whose version differs
+from `--core-version`, any addition, any replacement of an entry other than the
+eight slots, two replacements of one slot, and a slot the core version does not
+offer. It reports the relations change and, per slot, `create`, `update` or
+`unchanged`, and archives the generated release with the plan. Apply replaces
+the relations with exactly the core dependency, creates missing replacements,
+updates changed patches and leaves identical ones, each at the revision the
+previous write returned. It then reads the draft back and requires the exact
+release. Apply never validates, submits or publishes.
+
+Continue through the normal flow: `workshop draft validate`, `workshop draft
+submit`, then the authorized review with `workshop submission status` and
+`workshop submission approve`, and `workshop publication wait`.
 
 ## Review and publication
 

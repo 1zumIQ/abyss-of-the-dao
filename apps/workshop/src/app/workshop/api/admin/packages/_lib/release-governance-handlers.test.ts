@@ -1,3 +1,4 @@
+import { parseReleaseGovernanceQuery } from '@/app/workshop/_lib/governance-query';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
@@ -11,7 +12,6 @@ import {
 
 import {
   createReleaseGovernanceHandlers,
-  parseReleaseGovernanceQuery,
 } from './release-governance-handlers';
 
 const readPackageReleases = vi.hoisted(() => vi.fn<

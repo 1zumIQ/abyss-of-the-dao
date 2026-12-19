@@ -3,7 +3,7 @@ import type { CharacterRecord } from '@daoyuan/content/character/domain/contract
 import type { ApplauseFeaturedTop } from '@daoyuan/applause/domain';
 import type { VersionKey } from '@daoyuan/content/versioning';
 import type { WikiEntryId } from '@daoyuan/content/wiki-dataset/identity';
-import type { WikiPortraitSource } from '@/shared/character/portrait';
+import type { ImageSource } from '@daoyuan/ui/image';
 import { resolvePreferredPortraitVariant, type PortraitPreferences } from '@/features/preferences/preferences';
 
 /**
@@ -29,9 +29,9 @@ type GalleryCharacterFields = Pick<
   /** Favorites, search keys, element keys and transition names name a character by it. */
   entryId: WikiEntryId;
   cardSummary: string;
-  portrait?: WikiPortraitSource;
-  femalePortrait?: WikiPortraitSource;
-  specialPortrait?: WikiPortraitSource;
+  portrait?: ImageSource;
+  femalePortrait?: ImageSource;
+  specialPortrait?: ImageSource;
 };
 
 /** A character of a game version, numbered as applause and the version's ordering know it. */
@@ -67,7 +67,7 @@ export function galleryPreferredPortraitVariant(
 export function galleryPortraitFor(
   character: GalleryCharacter,
   variant?: PortraitVariant,
-): WikiPortraitSource | undefined {
+): ImageSource | undefined {
   if (variant === 'female' && galleryHasFemalePortrait(character)) {
     return character.femalePortrait;
   }

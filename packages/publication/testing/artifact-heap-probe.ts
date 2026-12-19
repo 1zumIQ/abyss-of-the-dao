@@ -28,6 +28,7 @@ const data = {
   ...source,
   entries: Object.fromEntries(entryIds.map((entryId, index) => [entryId, {
     type: 'worldbook' as const,
+    operation: 'add' as const,
     content: {
       displayName: `Entry ${index}`,
       worldbook: {

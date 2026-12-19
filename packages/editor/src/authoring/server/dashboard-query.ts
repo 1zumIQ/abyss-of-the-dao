@@ -33,7 +33,7 @@ import { workshopPackages } from '@daoyuan/database/workshop/schema';
 import { workshopProfileUsage } from '@daoyuan/database/workshop/schema';
 import { workshopPackageReleases } from '@daoyuan/database/workshop/schema';
 import { workshopSubmissionLineage, workshopValidationRunLineage } from '@daoyuan/database/workshop/schema';
-import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import { workshopContainsPattern, type WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import {
   latestPublicationAttemptSubquery,
   publicationEvidenceSelection,
@@ -643,7 +643,7 @@ export function readAuthoringDashboardPage(
     if (query.stage !== 'all') filters.push(eq(candidates.dashboardStage, query.stage));
     if (query.type !== 'all') filters.push(eq(candidates.packageType, query.type));
     if (query.query) {
-      const search = `%${query.query.replace(/[\\%_]/g, '\\$&')}%`;
+      const search = workshopContainsPattern(query.query);
       filters.push(sql`(${candidates.dashboardName} ilike ${search}
         or ${candidates.packageId} ilike ${search})`);
     }

@@ -1,70 +1,29 @@
+import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 import { WORKSHOP_TAVERN_PROTOCOL_LIMITS } from '@daoyuan/domain/tavern';
 import { describe, expect, it } from 'vitest';
 
-import type { DraftEntryV1 } from '@daoyuan/domain/mod-content/draft';
-import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
+import type { WorkshopDraftAddedEntry } from '@daoyuan/domain/entry-content';
 
 import { localEntryIssues } from './local-validation';
 
 function worldbookEntry(
   extensionOverrides: Record<string, unknown> = {},
   contentOverrides: Record<string, unknown> = {},
-): Extract<DraftEntryV1, { type: 'worldbook' }> {
+): Extract<WorkshopDraftAddedEntry, { type: 'worldbook' }> {
+  const worldbook = createDymodTestWorldbook();
   return {
     type: 'worldbook',
+    operation: 'add',
     content: {
       displayName: '条目',
       images: [],
       worldbook: {
-        id: 0,
-        keys: [],
-        secondary_keys: [],
-        comment: "Entries",
-        content: '内容',
-        constant: false,
-        selective: false,
-        insertion_order: 100,
-        enabled: true,
-        position: 'before_char',
-        use_regex: true,
-        extensions: {
-        position: 0,
-        exclude_recursion: true,
-        display_index: 0,
-        probability: 100,
-        useProbability: true,
-        depth: 4,
-        selectiveLogic: 0,
-        outlet_name: '',
-        group: '',
-        group_override: false,
-        group_weight: 100,
-        prevent_recursion: true,
-        delay_until_recursion: false,
-        scan_depth: null,
-        match_whole_words: null,
-        use_group_scoring: false,
-        case_sensitive: null,
-        automation_id: '',
-        role: 0,
-        vectorized: false,
-        sticky: null,
-        cooldown: null,
-        delay: null,
-        match_persona_description: false,
-        match_character_description: false,
-        match_character_personality: false,
-        match_character_depth_prompt: false,
-        match_scenario: false,
-        match_creator_notes: false,
-        triggers: [],
-        ignore_budget: false,
-        ...extensionOverrides,
-        },
+        ...worldbook, id: 0, comment: 'Entries', content: '内容',
+        extensions: { ...worldbook.extensions, exclude_recursion: true, prevent_recursion: true, ...extensionOverrides },
         ...contentOverrides,
       },
     },
-  } as Extract<DraftEntryV1, { type: 'worldbook' }>;
+  } as Extract<WorkshopDraftAddedEntry, { type: 'worldbook' }>;
 }
 
 describe('localEntryIssues', () => {
@@ -73,6 +32,7 @@ describe('localEntryIssues', () => {
     const entry = worldbookEntry({}, { insertion_order: '', keys: [displayName] });
     const issues = localEntryIssues({
       type: 'character',
+      operation: 'add',
       content: { ...entry.content, displayName },
     });
 
@@ -90,6 +50,7 @@ describe('localEntryIssues', () => {
     const entry = worldbookEntry({}, { keys: [displayName] });
     expect(localEntryIssues({
       type,
+      operation: 'add',
       content: { ...entry.content, displayName },
     })).toEqual([]);
   });
@@ -97,6 +58,7 @@ describe('localEntryIssues', () => {
   it('maps release-schema feedback to stable editor pointers', () => {
     const issues = localEntryIssues({
       type: 'regex',
+      operation: 'add',
       content: {
         id: '550e8400-e29b-41d4-a716-446655440000',
         scriptName: '',
@@ -176,6 +138,7 @@ describe('localEntryIssues', () => {
 
     const issues = localEntryIssues({
       type: 'character',
+      operation: 'add',
       content: { ...entry.content, displayName: '角色：雪' },
     });
 
@@ -241,8 +204,9 @@ describe('localEntryIssues', () => {
     ['en', /frozen.*@main.*change after review/u],
     ['zh', /不随提交冻结.*@main.*审核后变化/u],
   ] as const)('keeps the mutable remote import risk visible as a localized %s warning', (locale, risk) => {
-    const entry: WorkshopDraftEntry = {
+    const entry: WorkshopDraftAddedEntry = {
       type: 'script',
+      operation: 'add',
       content: {
         name: 'Remote panel', enabled: true,
         content: "import('https://cdn.jsdelivr.net/gh/fanfan0309/daoyuan-baiyi-panel@main/index.js')",

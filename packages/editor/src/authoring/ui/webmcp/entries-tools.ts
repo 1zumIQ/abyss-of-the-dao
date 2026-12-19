@@ -39,6 +39,7 @@ import {
   type DraftToolRuntime,
 } from './draft-tool-runtime';
 import { readEntries } from './inspect-current-tools';
+import { manageReplacement, replacementManageActions } from './replacement-tools';
 
 const createActionShape = {
   action: z.literal('create'),
@@ -124,6 +125,7 @@ function manageEntriesInputSchema(scriptEditingEnabled: boolean) {
     updateMetadataActionSchema(scriptEditingEnabled),
     reorderActionSchema(scriptEditingEnabled),
     deleteActionSchema,
+    ...replacementManageActions,
   ]);
 }
 
@@ -136,6 +138,9 @@ const manageEntries = Effect.fn('editor.webmcp.manage-entries')(function* (
 ) {
   throwIfAborted(signal);
   switch (input.action) {
+    case 'create_replacement':
+    case 'update_replacement':
+      return yield* manageReplacement(runtime, input, signal);
     case 'create': {
       const result = yield* awaitPort(structural(
         runtime,
@@ -161,10 +166,10 @@ const manageEntries = Effect.fn('editor.webmcp.manage-entries')(function* (
       const entries = yield* readEntries(runtime, signal);
       const preview = parseTavernJsonImport(input.tavernJson, {
         mode: input.mode,
-        existingEntries: entries.entries.map((entry) => ({
-          type: entry.type,
-          localId: entry.localId,
-        })),
+        // Local IDs belong to additions; a replacement's target keeps its own.
+        existingEntries: entries.entries.flatMap((entry) => (entry.operation === 'add'
+          ? [{ type: entry.type, localId: entry.localId }]
+          : [])),
         scriptEditingEnabled: runtime.scriptEditingEnabled,
       });
       if (preview.entries.some((candidate) => isWorkshopEntryResourceKind(candidate.type))) {
@@ -232,7 +237,7 @@ const manageEntries = Effect.fn('editor.webmcp.manage-entries')(function* (
     }
     case 'update_metadata': {
       const entry = (yield* readEntries(runtime, signal)).entries.find(({ entryId }) => entryId === input.entryId);
-      if (!entry || !isWorkshopEntryResourceKind(entry.type)) {
+      if (!entry || entry.operation !== 'add' || !isWorkshopEntryResourceKind(entry.type)) {
         throw new WorkshopWebMcpError(
           'ENTRY_NOT_RESOURCE',
           "Only Regex and script entries change metadata here; edit Worldbook and Character entries in their section.",
@@ -273,7 +278,7 @@ const manageEntries = Effect.fn('editor.webmcp.manage-entries')(function* (
       const ordering = Object.fromEntries(WORKSHOP_ENTRY_ORDERING_KEYS.map((key) => [
         key,
         given[key] ?? current
-          .filter((entry) => workshopEntryOrderingKey(entry.type) === key)
+          .filter((entry) => entry.operation === 'add' && workshopEntryOrderingKey(entry.type) === key)
           .map((entry) => entry.entryId),
       ])) as Record<WorkshopEntryOrderingKey, readonly string[]>;
       const result = yield* awaitPort(structural(
@@ -325,8 +330,8 @@ export function createEntriesTool(runtime: DraftToolRuntime): WebMcpTool | null 
     name: 'daoyuan.workshop.manage_entries',
     title: "Manage draft entries",
     description: runtime.scriptEditingEnabled
-      ? "Create or import Worldbook and Character entries; convert, reorder or delete entries; rename or switch Regex and Tavern Helper script entries (update_metadata). Regex/script content is an uploaded resource the author replaces in the editor. Read read_authoring_guide before creating content. Replacement imports replace all entries; deletion removes selected entries and their content. Saves unsaved edits before execution."
-      : "Create or import Worldbook and Character entries; convert, reorder or delete entries; rename or switch Regex entries (update_metadata). Regex content is an uploaded resource the author replaces in the editor. Read read_authoring_guide before creating content. Replacement imports replace all entries; deletion removes selected entries and their content. Saves unsaved edits before execution.",
+      ? "Create or import Worldbook and Character entries; convert, reorder or delete entries; rename or switch Regex and Tavern Helper script entries (update_metadata); change an existing DaoYuan Core or published entry in place (create_replacement, update_replacement: give its edited content or an explicit patch; the work needs a direct dependency on the entry's owner). Regex/script content is an uploaded resource the author replaces in the editor. Read read_authoring_guide before creating content. Replacement imports replace all entries; deletion removes selected entries and their content. Saves unsaved edits before execution."
+      : "Create or import Worldbook and Character entries; convert, reorder or delete entries; rename or switch Regex entries (update_metadata); change an existing DaoYuan Core or published entry in place (create_replacement, update_replacement: give its edited content or an explicit patch; the work needs a direct dependency on the entry's owner). Regex content is an uploaded resource the author replaces in the editor. Read read_authoring_guide before creating content. Replacement imports replace all entries; deletion removes selected entries and their content. Saves unsaved edits before execution.",
     inputSchema: manageEntriesInputSchema(runtime.scriptEditingEnabled),
     annotations: mutationToolAnnotations(),
     execute: (input, invocation) => safely(

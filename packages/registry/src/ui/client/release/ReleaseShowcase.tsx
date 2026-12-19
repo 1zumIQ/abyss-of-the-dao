@@ -77,10 +77,16 @@ export function ReleaseShowcase({
     visibleStylePage,
   } = controller;
 
-  /** Opens the Wiki's document of an entry when it has one for this release, else Registry's own preview. */
+  /**
+   * Opens the Wiki's document of an added entry when it has one for this release, else Registry's own preview. A
+   * change to an existing entry always opens Registry's preview of its target and patch.
+   */
   const showEntry = (entryId: string): void => {
     const entry = visibleEntryPage?.items.find((item) => item.entryId === entryId);
-    const path = entry !== undefined && workshopEntryWikiKind(entry.kind) !== null && !unembeddable.has(entryId)
+    const path = entry !== undefined
+      && entry.operation === 'add'
+      && workshopEntryWikiKind(entry.kind) !== null
+      && !unembeddable.has(entryId)
       ? resolveEntryEmbed(entryId)
       : null;
     if (entry === undefined || path === null) {

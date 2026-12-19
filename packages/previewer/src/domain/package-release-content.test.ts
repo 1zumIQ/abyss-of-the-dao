@@ -56,13 +56,10 @@ const restoreEntryOriginal = (
 const restoreAllOriginal = (state: LocalPreviewPackageContentStateV1) => (
   applyLocalPreviewPackageContentOperationV1(state, { kind: 'restore-package-original' })
 );
-const resetSwitchDefault = (
-  state: LocalPreviewPackageContentStateV1,
-  entryId: string,
-) => applyLocalPreviewPackageContentOperationV1(state, {
-  kind: 'reset-entry-switch-default',
-  entryId,
-});
+const enableEntry = (state: LocalPreviewPackageContentStateV1, entryId: string) =>
+  synchronizeLocalPreviewPackageContentSwitchesV1(state, state.entries.map(entry => ({
+    entryId: entry.entryId, enabled: entryId === entry.entryId ? true : entry.proposed.enabled,
+  })));
 
 const PACKAGE_ID = 'dlc:daoyuan.content_fixture';
 const VERSION = '1.2.3';
@@ -527,8 +524,7 @@ describe('local PackageRelease controlled content', () => {
       coreVersion: null,
       cardManifestHash: null,
       closureStatus: 'complete',
-      availableComponents: [],
-      components: [],
+      core: null,
       packages: [{
         kind: 'package',
         id: PACKAGE_ID,
@@ -618,9 +614,9 @@ describe('local PackageRelease controlled content', () => {
       });
   });
 
-  it('resets the switch independently without restoring a modified body', () => {
+  it('synchronizes a proposed switch independently of restoring a modified body', () => {
     const before = createState();
-    const reset = resetSwitchDefault(
+    const reset = enableEntry(
       before,
       CHARACTER_ENTRY_ID,
     );
@@ -628,7 +624,7 @@ describe('local PackageRelease controlled content', () => {
 
     expect(entry.proposed).toMatchObject({
       enabled: true,
-      contentStatus: 'modified-package-content',
+      contentStatus: 'modified',
       raw: {
         enabled: true,
         content: 'Privately modified character body',
@@ -642,7 +638,7 @@ describe('local PackageRelease controlled content', () => {
       switchChangedFromActual: true,
     });
 
-    const restoredThenReset = resetSwitchDefault(
+    const restoredThenReset = enableEntry(
       restoreEntryOriginal(before, CHARACTER_ENTRY_ID),
       CHARACTER_ENTRY_ID,
     );
@@ -655,7 +651,7 @@ describe('local PackageRelease controlled content', () => {
   });
 
   it('does not infer a body change from switch-only edits to invalid local content', () => {
-    const reset = resetSwitchDefault(
+    const reset = enableEntry(
       createInvalidWorldbookState(),
       WORLDBOOK_ENTRY_ID,
     );
@@ -951,15 +947,17 @@ describe('local PackageRelease script content', () => {
 
   it('shows local script variables and buttons whole, and restores the signed values', () => {
     const state = scriptState({
+      info: 'Started',
       data: { round: 9, notes: ['kept locally'] },
       button: { enabled: true, buttons: [{ name: 'Started', visible: false }] },
     });
     const [entry] = projectLocalPreviewPackageContentInventoryV1(state).entries;
     expect(entry).toMatchObject({
-      actualContentStatus: 'modified-package-content',
-      proposedContentStatus: 'modified-package-content',
+      actualContentStatus: 'exact',
+      proposedContentStatus: 'exact',
       contentChangedFromActual: false,
-      diagnostics: [{ code: 'PACKAGE_RELEASE_ENTRY_CONTENT_MODIFIED', effect: 'warning' }],
+      canRestoreOriginal: true,
+      diagnostics: [],
     });
     const detail = projectLocalPreviewPackageContentEntryDetailV1(state, SCRIPT_ENTRY_ID);
     expect(detail.fields.map(({ fieldId }) => fieldId)).toEqual([
@@ -979,9 +977,14 @@ describe('local PackageRelease script content', () => {
     expect(detail.fields.find(({ fieldId }) => fieldId === 'script.content'))
       .toMatchObject({ actualChangedFromOriginal: false });
 
+    expect(hasLocalPreviewPackageWorkspaceChangesV1(projectLocalPreviewPackageContentInventoryV1(state))).toBe(false);
     const restored = restoreEntryOriginal(state, SCRIPT_ENTRY_ID);
+    expect(projectLocalPreviewPackageBodyIntentV1(restoreAllOriginal(state)))
+      .toEqual(projectLocalPreviewPackageBodyIntentV1(restored));
+    expect(hasLocalPreviewPackageWorkspaceChangesV1(projectLocalPreviewPackageContentInventoryV1(restored))).toBe(true);
     expect(projectLocalPreviewPackageContentInventoryV1(restored).entries[0]).toMatchObject({
       proposedContentStatus: 'exact',
+      canRestoreOriginal: false,
       contentChangedFromActual: true,
     });
     expect(projectLocalPreviewPackageBodyIntentV1(restored).entries).toEqual([
@@ -995,8 +998,21 @@ describe('local PackageRelease script content', () => {
       });
   });
 
-  it('keeps a reset switch in the script record', () => {
-    const state = resetSwitchDefault(scriptState({ enabled: false }), SCRIPT_ENTRY_ID);
+  it.each([
+    { content: 'other code' },
+    { button: { enabled: false, buttons: [] } },
+    { export_with: { data: false, button: true } },
+    { name: 'Renamed' },
+  ])('still reports a real script edit alongside runtime changes in %j', (edit) => {
+    const state = scriptState({ ...edit, data: { round: 9 }, info: 'Started' });
+    expect(projectLocalPreviewPackageContentInventoryV1(state).entries[0]).toMatchObject({
+      actualContentStatus: 'modified-package-content',
+      diagnostics: [{ code: 'PACKAGE_RELEASE_ENTRY_CONTENT_MODIFIED', effect: 'warning' }],
+    });
+  });
+
+  it('keeps the proposed switch in the script record', () => {
+    const state = enableEntry(scriptState({ enabled: false }), SCRIPT_ENTRY_ID);
     expect(projectLocalPreviewPackageContentInventoryV1(state).entries[0]).toMatchObject({
       actualEnabled: false,
       proposedEnabled: true,

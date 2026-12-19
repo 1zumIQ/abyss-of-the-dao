@@ -5,8 +5,9 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { test, expect, type Page } from '@playwright/test';
 import { z } from 'zod';
-import type { WorkshopTavernApplyPlanV1, WorkshopTavernSnapshotV2 } from '@daoyuan/domain/tavern';
-import { answerHelperScriptConsent, expectHelperConsentPending } from './helper-consent';
+import type { WorkshopTavernObservedRegexV1 } from '@daoyuan/domain/tavern';
+import type { createInstallHarness } from '../src/entrypoint/__fixtures__/install-native';
+import { answerHelperScriptConsentIfAsked, expectHelperConsentPending } from './helper-consent';
 
 // The delivery process supplies files; this suite owns only its read-only input
 // projection and verifies the isolated instance before issuing native writes.
@@ -21,11 +22,12 @@ let javascript: string;
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repositoryRoot = path.resolve(packageRoot, '../..');
 const object = z.record(z.string(), z.json());
-type Harness = {
-  apply(installed: boolean): Promise<{ plan: WorkshopTavernApplyPlanV1; snapshot: WorkshopTavernSnapshotV2; managedWorldbookName: string | null; events: unknown[] }>;
-  staleCasProbe(): Promise<{ rejected: boolean }>;
+type Harness = ReturnType<typeof createInstallHarness>;
+type TestWindow = Window & {
+  CreatorInstallHarness: { createInstallHarness: typeof createInstallHarness };
+  __creatorInstallHarness: Harness;
 };
-type TestWindow = Window & { CreatorInstallHarness: { createInstallHarness(sourceWindow: () => Window, input: unknown, version: string): Harness }; __creatorInstallHarness: Harness };
+
 test.beforeAll(async () => {
   const manifestPath = process.env.OPENING_TAVERN_FIXTURE;
   const inputsPath = process.env.CREATOR_INSTALL_FIXTURE;
@@ -49,12 +51,13 @@ async function post(page: Page, endpoint: string, body: unknown) {
   return response.json() as Promise<unknown>;
 }
 
-async function connectNativeHarness(page: Page, version: string) {
+/** `originalCreator`: the unpatched built-in creator an earlier harness captured, which restoring it after a reload needs. */
+async function connectNativeHarness(page: Page, version: string, originalCreator: WorkshopTavernObservedRegexV1 | null = null) {
   await page.waitForFunction(() => Array.from(document.querySelectorAll('iframe')).some(frame => {
       try { return frame.id.includes('script') && typeof Reflect.get(frame.contentWindow!, 'getCurrentCharacterId') === 'function'; } catch { return false; }
     }), undefined, { timeout: 90000 });
     await page.addScriptTag({ content: javascript });
-    await page.evaluate(({ inputs, version }) => {
+    await page.evaluate(({ inputs, version, originalCreator }) => {
       const nativeSource = () => {
         const nativeFrame = Array.from(document.querySelectorAll('iframe')).find(frame => {
           try { return frame.id.includes('script') && typeof Reflect.get(frame.contentWindow!, 'getCurrentCharacterId') === 'function'; } catch { return false; }
@@ -63,12 +66,12 @@ async function connectNativeHarness(page: Page, version: string) {
         return nativeFrame.contentWindow;
       };
       const target = window as unknown as TestWindow;
-      target.__creatorInstallHarness = target.CreatorInstallHarness.createInstallHarness(nativeSource, inputs, version);
-    }, { inputs, version });
+      target.__creatorInstallHarness = target.CreatorInstallHarness.createInstallHarness(nativeSource, inputs, version, originalCreator);
+    }, { inputs, version, originalCreator });
 }
 
 for (const version of OPENING_CORE_VERSIONS) {
-  test(`${version} native install and original creator restore preserve ordinary MOD`, async ({ page }, info) => {
+  test(`${version} native reload and uninstall restore both the creator and the retained MOD body`, async ({ page }, info) => {
     expect(await (await page.request.get(`${fixture.url}/opening-e2e/identity.json`)).json()).toEqual({ kind: fixture.kind, instanceId: fixture.instanceId });
     const source = object.parse(JSON.parse(await readFile(path.join(repositoryRoot, `packages/data/data/cards/${version}/source.json`), 'utf8')));
     const data = object.parse(source.data); const extensions = object.parse(data.extensions);
@@ -82,9 +85,10 @@ for (const version of OPENING_CORE_VERSIONS) {
     extensions.tavern_helper = helper;
     const stamp = Date.now();
     const bookName = `Creator install ${version} ${stamp}`;
-    // The opening fixture pre-approves its cards' official names; a run-unique name keeps Helper's prompt reachable.
-    const name = `${z.string().parse(data.name)} install ${stamp}`;
-    extensions.world = bookName; data.extensions = extensions; data.name = name; source.name = name;
+    // The card keeps its official name: the host identifies the registered card, and so the
+    // built-in creator's original, by the captured name. Tavern gives the import a fresh avatar.
+    const name = z.string().parse(data.name);
+    extensions.world = bookName; data.extensions = extensions;
     data.first_mes = '[重塑仙缘]'; source.first_mes = '[重塑仙缘]'; source.data = data;
     const token = z.object({ token: z.string() }).parse(await (await page.request.get(`${fixture.url}/csrf-token`)).json()).token;
     const imported = await page.request.post(`${fixture.url}/api/characters/import`, { headers: { 'X-CSRF-Token': token }, multipart: { file_type: 'json', avatar: { name: 'creator-install.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(source)) } } });
@@ -96,7 +100,8 @@ for (const version of OPENING_CORE_VERSIONS) {
       const context = Reflect.get(window, 'SillyTavern')?.getContext?.();
       return context?.characters.some((character: { avatar: string }) => character.avatar === avatar) && Reflect.get(window, 'TavernHelper');
     }, avatar);
-    await expectHelperConsentPending(page, { avatar, name });
+    // The opening fixture pre-approves the official name, so only the run-unique avatar can still be unanswered.
+    await expectHelperConsentPending(page, { avatar });
     await page.evaluate(async ({ avatar, bookName }) => {
       const context = Reflect.get(window, 'SillyTavern').getContext();
       const index = context.characters.findIndex((character: { avatar: string }) => character.avatar === avatar);
@@ -108,24 +113,34 @@ for (const version of OPENING_CORE_VERSIONS) {
       regex.allowScopedScripts(character);
       await context.selectCharacterById(index);
     }, { avatar, bookName });
-    await answerHelperScriptConsent(page, { avatar, name }, 'confirm');
+    // Helper 4.11+ keys consent by the fresh avatar and asks; 4.9.x keys it by the pre-approved name and does not.
+    await answerHelperScriptConsentIfAsked(page, { avatar, name }, 'confirm');
     await connectNativeHarness(page, version);
     const originalReadback = object.parse(await post(page, '/api/characters/get', { avatar_url: avatar }));
     const readRegexes = (card: z.infer<typeof object>) => z.array(object).parse(object.parse(object.parse(card.data).extensions).regex_scripts);
     expect(readRegexes(originalReadback)).toEqual(baselineRegexes);
     const installed = await page.evaluate(() => (window as unknown as TestWindow).__creatorInstallHarness.apply(true));
-    const compiled = installed.snapshot.regexes.find(item => item.managed?.packageId.endsWith('_creator'));
-    expect(compiled?.regex.enabled).toBe(true);
+    // The patch-only creator package owns no Regex: the built-in creator is patched in place,
+    // keeping its identity and live switch, and the Ledger records it with the card's core version.
+    expect(installed.snapshot.regexes.some(item => item.managed?.packageId !== undefined)).toBe(false);
+    const patchedCreator = installed.snapshot.regexes.find(item => item.regex.id === originalCreator!.id);
+    expect(patchedCreator?.regex).toMatchObject({ id: originalCreator!.id, scriptName: originalCreator!.scriptName, enabled: originalCreator!.disabled !== true });
+    expect(patchedCreator?.regex.replaceString).not.toBe(originalCreator!.replaceString);
+    expect(installed.snapshot.installation?.replacements).toEqual(expect.arrayContaining([expect.objectContaining({
+      target: { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.开局创造人物2' }, kind: 'regex', ownerVersion: version,
+    }), expect.objectContaining({ kind: 'worldbook', ownerVersion: '1.0.0' })]));
+    expect(installed.originalCreator).toMatchObject({ id: originalCreator!.id, replaceString: originalCreator!.replaceString });
     await expect.poll(async () => {
       for (const frame of page.frames()) if (await frame.getByRole('link', { name: 'Reshape Your Fate, return to character and mode' }).isVisible().catch(() => false)) return true;
       return false;
     }).toBe(true);
     await page.screenshot({ path: info.outputPath('native-installed-creator.png') });
     const nativeInstalled = readRegexes(object.parse(await post(page, '/api/characters/get', { avatar_url: avatar })));
-    expect(nativeInstalled.find(regex => regex.id === originalCreator!.id)).toEqual({ ...originalCreator, disabled: true });
-    expect(nativeInstalled.filter(regex => regex.id !== originalCreator!.id && regex.id !== compiled!.regex.id)).toEqual(baselineRegexes.filter(regex => regex.id !== originalCreator!.id));
+    expect(nativeInstalled.map(regex => regex.id)).toEqual(baselineRegexes.map(regex => regex.id));
+    expect(nativeInstalled.find(regex => regex.id === originalCreator!.id)).toMatchObject({ scriptName: originalCreator!.scriptName, disabled: originalCreator!.disabled, replaceString: patchedCreator!.regex.replaceString });
+    expect(nativeInstalled.filter(regex => regex.id !== originalCreator!.id)).toEqual(baselineRegexes.filter(regex => regex.id !== originalCreator!.id));
     const ordinary = installed.snapshot.worldbookEntries.find(item => item.managed?.packageId.endsWith('_regular'));
-    expect(ordinary?.entry.content).toBe('Snow falls over DaoYuan.');
+    expect(ordinary?.entry.content).toBe('Snow falls over DaoYuan.\n梅花开了。');
     const cas = await page.evaluate(() => (window as unknown as TestWindow).__creatorInstallHarness.staleCasProbe());
     expect(cas.rejected).toBe(true);
     expect(readRegexes(object.parse(await post(page, '/api/characters/get', { avatar_url: avatar })))).toEqual(nativeInstalled);
@@ -135,14 +150,18 @@ for (const version of OPENING_CORE_VERSIONS) {
       const context = Reflect.get(window, 'SillyTavern').getContext();
       await context.selectCharacterById(context.characters.findIndex((character: { avatar: string }) => character.avatar === avatar));
     }, avatar);
-    await connectNativeHarness(page, version);
+    const readBook = async () => object.parse(await post(page, '/api/worldinfo/get', { name: installed.managedWorldbookName }));
+    const bookBodies = (book: z.infer<typeof object>) => Object.values(z.record(z.string(), object).parse(book.entries)).map(entry => entry.content);
+    expect(bookBodies(await readBook())).toContain(ordinary!.entry.content);
+    await connectNativeHarness(page, version, installed.originalCreator);
     const restored = await page.evaluate(() => (window as unknown as TestWindow).__creatorInstallHarness.apply(false));
-    expect(restored.snapshot.regexes.some(item => item.managed?.packageId.endsWith('_creator'))).toBe(false);
-    expect(restored.snapshot.worldbookEntries.find(item => item.managed?.packageId.endsWith('_regular'))?.entry).toEqual(ordinary?.entry);
+    expect(restored.snapshot.installation?.replacements ?? []).toEqual([]);
+    expect(restored.snapshot.worldbookEntries.find(item => item.managed?.packageId.endsWith('_regular'))?.entry).toEqual({ ...ordinary?.entry, content: 'Snow falls over DaoYuan.' });
     expect(readRegexes(object.parse(await post(page, '/api/characters/get', { avatar_url: avatar })))).toEqual(baselineRegexes);
-    const managedName = restored.managedWorldbookName;
-    const durableBook = object.parse(await post(page, '/api/worldinfo/get', { name: managedName }));
-    expect(Object.values(z.record(z.string(), object).parse(durableBook.entries)).some(entry => entry.content === 'Snow falls over DaoYuan.')).toBe(true);
+    const durableBook = await readBook();
+    const bodies = bookBodies(durableBook);
+    expect(bodies).toContain('Snow falls over DaoYuan.');
+    expect(bodies).not.toContain(ordinary!.entry.content);
     const evidencePath = info.outputPath('native-install-restore.json');
     await writeFile(evidencePath, JSON.stringify({ avatar, installed, cas, restored, durableBook }, null, 2));
     await info.attach('native-install-restore.json', { path: evidencePath, contentType: 'application/json' });

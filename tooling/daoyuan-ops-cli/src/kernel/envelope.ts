@@ -1,19 +1,26 @@
 import { writeSync } from 'node:fs';
 
 import { redactCliText } from '@daoyuan/cli/failure';
-import type { OperationStatus, StepRecord } from '@daoyuan/cli/operation';
+import { z } from 'zod';
+import { operationStatusSchema, type OperationStatus, type StepRecord } from '@daoyuan/cli/operation';
+
+// Progress files and child runs read this subset. Older results can omit the duration.
+export const outcomeFields = {
+  status: operationStatusSchema,
+  durationMs: z.number().optional(),
+  failedStep: z.string().optional(),
+  reason: z.string().optional(),
+  debugCommand: z.string().optional(),
+};
+
+const outcomeSchema = z.object(outcomeFields).required({ durationMs: true });
 
 /** The single JSON document every command writes to stdout. */
-export type Envelope = Readonly<{
+export type Envelope = Readonly<z.output<typeof outcomeSchema> & {
   command: string;
-  status: OperationStatus;
   runId?: string;
   startedAt: string;
-  durationMs: number;
   steps: readonly StepRecord[];
-  failedStep?: string;
-  reason?: string;
-  debugCommand?: string;
   missing?: readonly string[];
   logPath?: string;
   /** Repository-relative `outcome.json`: progress while running, then this envelope. */

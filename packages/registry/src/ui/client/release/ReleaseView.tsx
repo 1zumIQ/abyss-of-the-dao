@@ -73,7 +73,12 @@ function RelationsPanel({ release }: Readonly<{
                 <dl>
                   {relations.map((relation) => (
                     <div key={relation.targetId}>
-                      <dt><code>{relation.targetId}</code></dt>
+                      <dt>
+                        <code>{relation.targetId}</code>
+                        {relation.interpretedTargetId === null ? null : (
+                          <> {t("read_as_value", { value1: relation.interpretedTargetId })}</>
+                        )}
+                      </dt>
                       <dd><code>{relation.range}</code></dd>
                     </div>
                   ))}
@@ -241,6 +246,15 @@ export function ReleaseView({
       {release.availability === 'yanked' ? (
         <Notice role="status" title={t("this_version_was_withdrawn")} tone="warning">
           {t("this_version_cannot_be_installed_again_existing_installations_remain_u")}</Notice>
+      ) : null}
+
+      {/* A historical release that conflicts with a card component stays listed, marked as not installable. */}
+      {release.relations.ineligibleComponentIds.length > 0 ? (
+        <Notice role="status" title={t("this_version_cannot_be_installed")} tone="warning">
+          {t("conflicts_with_retired_card_components_value", {
+            value1: release.relations.ineligibleComponentIds.join(', '),
+          })}
+        </Notice>
       ) : null}
 
       <div className="c-pub-release__layout">

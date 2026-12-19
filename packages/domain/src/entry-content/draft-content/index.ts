@@ -1,4 +1,4 @@
-import { imageCommentSchema, imageNameSchema } from '@daoyuan/content/images';
+import { imageCommentSchema, imageNameSchema, imageSchemaV2 } from '@daoyuan/content/images';
 import { assetIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import { workshopEntryTextSchema } from '@daoyuan/domain/dymod/content-text';
 import { normalizedTextSchema } from '@daoyuan/schema/text';
@@ -18,22 +18,22 @@ import { workshopDymodEntityDisplayNameSchemaV1 } from '@daoyuan/domain/dymod/id
  * schemas in `kind-content` for fields an author may still be editing;
  * submission validates the released form.
  */
-export const draftRegexEntrySchemaV1 = z.strictObject({
-  ...regexEntrySchemaV1.shape,
-  substituteRegex: z.union([z.number().int(), normalizedTextSchema]),
-  minDepth: z.union([z.number().int(), normalizedTextSchema, z.null()]),
-  maxDepth: z.union([z.number().int(), normalizedTextSchema, z.null()]),
-  scriptName: workshopEntryTextSchema,
-  findRegex: normalizedTextSchema,
-  placement: z.array(regexPlacementSchemaV1),
-});
-
 const draftIntegerInputSchema = z.union([z.number().int(), normalizedTextSchema]);
 const draftNullableIntegerInputSchema = z.union([
   z.number().int(),
   normalizedTextSchema,
   z.null(),
 ]);
+
+export const draftRegexEntrySchemaV1 = z.strictObject({
+  ...regexEntrySchemaV1.shape,
+  substituteRegex: draftIntegerInputSchema,
+  minDepth: draftNullableIntegerInputSchema,
+  maxDepth: draftNullableIntegerInputSchema,
+  scriptName: workshopEntryTextSchema,
+  findRegex: normalizedTextSchema,
+  placement: z.array(regexPlacementSchemaV1),
+});
 
 const draftWorldbookExtensionsSchemaV1 = z.strictObject({
   ...worldbookExtensionsSchemaV1.shape,
@@ -59,7 +59,7 @@ export const draftWorldbookEntrySchemaV1 = z.strictObject({
   ...worldbookEntrySchemaV1.shape,
   comment: workshopEntryTextSchema,
   insertion_order: draftIntegerInputSchema,
-  position: z.union([z.enum(['before_char', 'after_char']), z.literal('')]),
+  position: worldbookEntrySchemaV1.shape.position.or(z.literal('')),
   extensions: draftWorldbookExtensionsSchemaV1,
 });
 
@@ -88,6 +88,12 @@ export const draftSourceImageSchemaV1 = z.strictObject({
   comment: draftImageCommentInputSchema.optional(),
 });
 
+// A replacement can keep a published image alongside newly selected Draft assets.
+export const draftPatchImages = z.array(z.union([
+  draftSourceImageSchemaV1,
+  draftSourceImageSchemaV1.omit({ assetId: true }).extend({ url: imageSchemaV2.shape.url }),
+]));
+
 export const draftWorldbookEntitySchemaV1 = z.strictObject({
   displayName: draftEntityNameInputSchema,
   worldbook: draftWorldbookEntrySchemaV1,
@@ -98,11 +104,71 @@ export const draftWorldbookEntitySchemaV1 = z.strictObject({
 export const draftCharacterEntrySchemaV1 = draftWorldbookEntitySchemaV1;
 
 /** Incomplete Drafts may keep an empty script name; submission requires a label. */
-export const draftScriptEntrySchemaV1 = z.strictObject({
-  ...scriptEntrySchemaV1.shape,
+export const draftScriptEntrySchemaV1 = scriptEntrySchemaV1.extend({
   name: workshopEntryTextSchema,
 });
 
 export type DraftWorldbookEntityV1 = z.infer<typeof draftWorldbookEntitySchemaV1>;
 export type DraftRegexEntryV1 = z.infer<typeof draftRegexEntrySchemaV1>;
 export type DraftScriptEntryV1 = z.infer<typeof draftScriptEntrySchemaV1>;
+
+/** Tavern stores some integers as strings; submissions keep the number. */
+export function normalizeInteger(value: number | string): number | string {
+  if (typeof value === 'number') return value;
+  if (!/^-?(?:0|[1-9]\d*)$/u.test(value)) return value;
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) ? parsed : value;
+}
+
+export function normalizeNullableInteger(
+  value: number | string | null,
+): number | string | null {
+  return value === null ? null : normalizeInteger(value);
+}
+
+function normalizeRecursionDelay(
+  value: boolean | number | string,
+): boolean | number | string {
+  if (typeof value === 'boolean') return value;
+  const normalized = normalizeInteger(value);
+  if (normalized === 0) return false;
+  if (normalized === 1) return true;
+  return normalized;
+}
+
+function normalizeWorldbook(entry: DraftWorldbookEntityV1['worldbook']) {
+  return {
+    ...entry,
+    insertion_order: normalizeInteger(entry.insertion_order),
+    extensions: {
+      ...entry.extensions,
+      position: normalizeInteger(entry.extensions.position),
+      display_index: normalizeInteger(entry.extensions.display_index),
+      probability: normalizeInteger(entry.extensions.probability),
+      depth: normalizeInteger(entry.extensions.depth),
+      selectiveLogic: normalizeInteger(entry.extensions.selectiveLogic),
+      group_weight: normalizeInteger(entry.extensions.group_weight),
+      delay_until_recursion: normalizeRecursionDelay(entry.extensions.delay_until_recursion),
+      scan_depth: normalizeNullableInteger(entry.extensions.scan_depth),
+      role: normalizeInteger(entry.extensions.role),
+      sticky: normalizeNullableInteger(entry.extensions.sticky),
+      cooldown: normalizeNullableInteger(entry.extensions.cooldown),
+      delay: normalizeNullableInteger(entry.extensions.delay),
+    },
+  };
+}
+
+// Shared by addition submission and the editor before it generates a patch.
+// Leave unfinished numbers as text so that autosave can keep the draft.
+export function normalizeDraftEntityContent(
+  content: Omit<DraftWorldbookEntityV1, 'images'> & { images: z.input<typeof draftPatchImages> },
+) {
+  return {
+    ...content,
+    worldbook: normalizeWorldbook(content.worldbook),
+    images: content.images.map(({ comment, ...image }) => ({
+      ...image,
+      ...(comment === undefined || comment.length === 0 ? {} : { comment }),
+    })),
+  };
+}
