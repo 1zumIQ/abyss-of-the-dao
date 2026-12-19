@@ -1,3 +1,4 @@
+import { BUNDLE_CORE_VERSION, builtinDlcDefinitions } from '@daoyuan/content/workshop-identity';
 import { describe, expect, it } from 'vitest';
 import type { z } from 'zod';
 
@@ -250,6 +251,18 @@ describe('plan V3 replacements', () => {
       const pkg = packageTargetPlan();
       pkg.target.coreVersion = '5.6.0';
       expect(issuesOf(pkg)).toContainEqual(zodIssue(['target', 'coreVersion'], 'custom'));
+    });
+
+    it('pins the card even when removing an all-off built-in DLC changes no switches', () => {
+      const plan: PlanInput = {
+        ...patchOnlyPlan(),
+        evidence: [],
+        source: { ...emptyScopes(), installedBuiltinDlcs: [builtinDlcDefinitions[0]!.packageId] },
+        target: { ...emptyScopes(), installedBuiltinDlcs: [], coreVersion: BUNDLE_CORE_VERSION },
+      };
+      expect(workshopTavernApplyPlanSchemaV3.parse(plan)).toEqual(plan);
+      delete plan.target.coreVersion;
+      expect(issuesOf(plan)).toContainEqual(zodIssue(['target', 'coreVersion'], 'custom'));
     });
 
     it('rejects a recorded package target whose owner version is not the recorded release', () => {
@@ -593,7 +606,7 @@ describe('snapshot Envelope v7', () => {
   };
 
   it('preserves an explicitly empty set of bundles through v7 without replacements', () => {
-    const value = snapshot({ ...captured([]), bundlesKnown: true });
+    const value = snapshot({ ...captured([]), installedBuiltinDlcs: [] });
     const bytes = encodeWorkshopTavernSnapshotBytes(value);
     expect(written(bytes).schemaVersion).toBe(7);
     expect(decodeWorkshopTavernSnapshotBytes(bytes)).toEqual(value);

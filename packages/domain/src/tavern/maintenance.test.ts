@@ -130,7 +130,7 @@ describe('Workshop Tavern installation maintenance wire', () => {
       inspection: inspection({
         switchSources: [{
           label: 'Alice', recordHandle: null,
-          switches: [{ packageId: 'dlc:daoyuan.taohuazhuozhuo', entryId: 'peach', enabled: false }],
+          switches: [{ entryId: 'daoyuan.character.example', enabled: false }],
         }],
       }),
     } as const;

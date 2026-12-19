@@ -183,7 +183,7 @@ export class WorkshopTavernApplyReadbackMismatchError extends TypeError {
 function buildLedger(prepared: PreparedPlan): WorkshopTavernInstallationLedger {
   return {
     kind: 'installation-ledger',
-    ...(prepared.target.bundlesKnown && { bundlesKnown: true }),
+    ...(prepared.target.installedBuiltinDlcs && { installedBuiltinDlcs: prepared.target.installedBuiltinDlcs }),
     installationId: prepared.capture.installationId,
     revision: prepared.capture.expectedRevision + 1,
     registry: prepared.registry.identity,
@@ -422,7 +422,7 @@ export function buildTargetState(
   // A switch-only apply can leave the existing book and ledger at their
   // current revision when none of the data they own needs to change.
   const keepManagedWorldbook = existing?.bound === true && managedWorldbook !== null
-    && existing.ledger.bundlesKnown === prepared.target.bundlesKnown
+    && canonicalJsonEquals(existing.ledger.installedBuiltinDlcs ?? null, prepared.target.installedBuiltinDlcs ?? null)
     && canonicalJsonEquals(existing.ledger.registry, prepared.registry.identity)
     && canonicalJsonEquals(existing.ledger.packages, prepared.target.packages)
     && canonicalJsonEquals(existing.ledger.replacements, prepared.target.replacements)
@@ -777,7 +777,7 @@ export function preflightMatches(
   preflight: CaptureRecord,
 ): boolean {
   if (
-    (prepared.target.bundlesKnown && !bundleBindingsUnchanged(prepared.capture, preflight))
+    (prepared.target.installedBuiltinDlcs && !bundleBindingsUnchanged(prepared.capture, preflight))
     || preflight.installationId !== prepared.capture.installationId
     || preflight.expectedRevision !== prepared.capture.expectedRevision
   ) return false;

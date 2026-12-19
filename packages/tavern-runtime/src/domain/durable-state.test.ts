@@ -420,12 +420,12 @@ describe('Workshop Tavern durable state', () => {
   });
 
   it('distinguishes a confirmed removal of every bundle from a legacy package list', () => {
-    const ledger = { ...exactLedger(), packages: [], bundlesKnown: true as const };
+    const ledger = { ...exactLedger(), packages: [], installedBuiltinDlcs: [] };
     const entry = createWorkshopTavernControlEntry('ledger', 11, ledger);
     expect(entry.extra?.[WORKSHOP_TAVERN_EXTRA_KEY]).toEqual({ schemaVersion: 5, data: ledger });
     const recovered = decodeWorkshopTavernLedgerEntry(entry);
     expect(recovered).toEqual(ledger);
-    expect(toWorkshopTavernInstallationSummary(recovered!).bundlesKnown).toBe(true);
+    expect(toWorkshopTavernInstallationSummary(recovered!).installedBuiltinDlcs).toEqual([]);
   });
 
   it('records replacements in Ledger v5 when bundle membership is unknown', () => {

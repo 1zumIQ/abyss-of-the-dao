@@ -1,5 +1,5 @@
 import { BUNDLE_MIGRATION_SOURCE_VERSION } from '@daoyuan/content/workshop-identity';
-import { bundleEntryId, bundledReleases, migrationTitles } from '@daoyuan/card-data/bundles';
+import { migrationTitles } from '@daoyuan/card-data/bundles';
 import { workshopWorldbookTitle, type WorkshopTavernInstallationInspectionV1 } from '@daoyuan/domain/tavern';
 import * as Effect from 'effect/Effect';
 
@@ -13,13 +13,10 @@ type SwitchSource = NonNullable<WorkshopTavernInstallationInspectionV1['switchSo
 function sourceSwitches(book: WorkshopTavernWorldbookProjection) {
   const entries = indexPrimaryEntries(book);
   const switches: SwitchSource['switches'] = [];
-  for (const { packageId, uids } of bundledReleases) {
-    for (const uid of uids) {
-      const name = migrationTitles.get(uid);
-      const entry = entries.get(uid);
-      if (name && entry && workshopWorldbookTitle(entry.name) === name) {
-        switches.push({ packageId, entryId: bundleEntryId(uid), enabled: entry.enabled });
-      }
+  for (const [uid, { entryId, title }] of migrationTitles) {
+    const entry = entries.get(uid);
+    if (entry && workshopWorldbookTitle(entry.name) === title) {
+      switches.push({ entryId, enabled: entry.enabled });
     }
   }
   return switches;

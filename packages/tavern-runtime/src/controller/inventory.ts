@@ -1,5 +1,5 @@
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
-import { bundledReleases, bundleUid, compileDirectory, directoryUids } from '@daoyuan/card-data/bundles';
+import { builtinDlcs, bundleUid, compileDirectory, directoryUids } from '@daoyuan/card-data/bundles';
 import { workshopDirectoryController, type WorkshopDirectory } from '@daoyuan/domain/tavern/directory-contract';
 import {
   workshopWorldbookTitle,
@@ -584,9 +584,9 @@ function projectRuntimeContent(
   for (const entry of primary?.entries ?? []) {
     if (entry.enabled) builtins.set(entry.uid, { primaryKeys: entry.strategy.keys });
   }
-  if (managed?.ledger.bundlesKnown) {
-    const installed = new Set(managed.ledger.packages.map(pkg => pkg.packageId));
-    for (const bundle of bundledReleases) {
+  if (managed?.ledger.installedBuiltinDlcs) {
+    const installed = new Set(managed.ledger.installedBuiltinDlcs);
+    for (const bundle of builtinDlcs) {
       if (!installed.has(bundle.packageId)) for (const uid of bundle.uids) builtins.delete(uid);
     }
   }

@@ -104,7 +104,7 @@ export type MaterializedApplySource = Readonly<{
 }>;
 
 export type MaterializedApplyTarget = Readonly<{
-  bundlesKnown?: true;
+  installedBuiltinDlcs?: WorkshopTavernInstallationLedger['installedBuiltinDlcs'];
   managedName: string;
   packages: WorkshopTavernInstallationLedger['packages'];
   /** The Ledger's replacement records after this apply. */
