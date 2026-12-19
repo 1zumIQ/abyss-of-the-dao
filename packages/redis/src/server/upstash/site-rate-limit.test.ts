@@ -160,7 +160,12 @@ describe('site request quota', () => {
     await Promise.allSettled([admission, advance(1_000)]);
 
     expect(fetch).toHaveBeenCalledOnce();
-    await expect(admission).rejects.toBe(fetch.mock.calls[0][1].signal!.reason);
+    const failure: unknown = await admission.catch((thrown: unknown) => thrown);
+    expect(failure).toMatchObject({
+      _tag: 'SiteRateLimitUnavailable',
+      attempts: [{ stage: 'body', failure: 'timeout', elapsedMs: 1_000 }],
+      cause: fetch.mock.calls[0][1].signal!.reason,
+    });
   });
 
   it('stops after two requests when a network failure is followed by a timeout', async () => {
@@ -169,13 +174,19 @@ describe('site request quota', () => {
     const admission = (await siteRateLimiter())(subject);
 
     await Promise.all([
-      expect(admission).rejects.toMatchObject({ name: 'TimeoutError' }),
+      expect(admission).rejects.toMatchObject({
+        attempts: [
+          { stage: 'headers', failure: 'transport', elapsedMs: 0 },
+          { stage: 'headers', failure: 'timeout', elapsedMs: 1_000 },
+        ],
+        cause: { name: 'TimeoutError' },
+      }),
       advance(1_000),
     ]);
     expect(fetch).toHaveBeenCalledTimes(2);
   });
 
-  it('fails closed within two attempt deadlines when Redis never replies', async () => {
+  it('fails closed within two attempt deadlines when Redis never replies, naming both stalled attempts', async () => {
     useVirtualClock();
     const fetch = upstash('no reply', 'no reply');
     const admission = (await siteRateLimiter())(subject);
@@ -185,8 +196,29 @@ describe('site request quota', () => {
     await advance(2_000);
 
     expect(settled).toHaveBeenCalledOnce();
-    await expect(admission).rejects.toMatchObject({ name: 'TimeoutError' });
+    const failure: unknown = await admission.catch((thrown: unknown) => thrown);
+    expect(failure).toMatchObject({
+      _tag: 'SiteRateLimitUnavailable',
+      attempts: [
+        { stage: 'headers', failure: 'timeout', elapsedMs: 1_000 },
+        { stage: 'headers', failure: 'timeout', elapsedMs: 1_000 },
+      ],
+      cause: { name: 'TimeoutError' },
+    });
+    // Reports classify the failure by its cause chain: still a timeout of the quota's phase.
+    expect(readRuntimeFailureFacts(failure)).toMatchObject({ errorType: 'TimeoutError' });
     expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the dropped attempt when the retry gets a Redis error reply', async () => {
+    const fetch = upstash('network failure', { body: { error: 'WRONGPASS invalid password' } });
+    const failure: unknown = await (await siteRateLimiter())(subject).catch((thrown: unknown) => thrown);
+
+    expect(fetch).toHaveBeenCalledTimes(2);
+    expect(failure).toMatchObject({
+      attempts: [{ stage: 'headers', failure: 'transport' }],
+      cause: expect.any(errors.UpstashError),
+    });
   });
 
   it.each([
@@ -224,7 +256,10 @@ describe('site request quota', () => {
     const fetch = upstash().mockRejectedValue(cause);
     const admit = await siteRateLimiter();
 
-    await expect(admit(subject)).rejects.toBe(cause);
+    await expect(admit(subject)).rejects.toMatchObject({
+      attempts: [{ stage: 'headers', failure: 'transport' }, { stage: 'headers', failure: 'transport' }],
+      cause,
+    });
     expect(commands(fetch)).toEqual(['evalsha', 'evalsha']);
   });
 

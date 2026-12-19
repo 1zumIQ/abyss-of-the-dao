@@ -477,7 +477,12 @@ Registry metadata drain outcomes also carry an in-memory cause to the Queue
 consumer, which reports it before acknowledging or retrying. Durable Queue
 messages and Registry failure records retain their existing schemas. DPoP replay
 and rate-limit storage failures carry their cause to the Wiki or Workshop HTTP
-owner; invalid proofs remain ordinary authentication rejections. Request headers,
+owner; invalid proofs remain ordinary authentication rejections. When no site
+quota attempt gets a Redis reply, the failure is `SiteRateLimitUnavailable`: its
+`attempts` list each attempt's stage (`headers` or `body`), failure (`timeout` or
+`transport`) and elapsed milliseconds, and the last attempt's error stays the
+cause, so the `site_rate_limit` phase duration (up to two 1 s attempts) is not
+read as one timeout. Request headers,
 proofs and tokens are not diagnostic context.
 
 Notification administration (`notifications_<op>`) reports service binding RPC
