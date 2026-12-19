@@ -4,7 +4,7 @@ import { derivePseudonymousConsumerSubject } from '@daoyuan/auth/server/dpop-con
 import { parseAuthSessionRuntimeConfigSchema } from '@daoyuan/auth/session/config';
 import { createDiscordSessionToken } from '@daoyuan/auth/session/server';
 import { ENVIRONMENT } from '@daoyuan/auth/testing/dpop-consumer-request';
-import { createSanitizedWorkshopFailure } from '@daoyuan/workshop-observability/failure';
+import { createSanitizedWorkshopFailure, workshopFailureFingerprint } from '@daoyuan/workshop-observability/failure';
 import { enrichWorkshopFailureContext } from '@daoyuan/workshop-observability/server/failure-phase';
 import { installWorkshopFailureReporter } from '@daoyuan/workshop-observability/server/reporter';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -196,10 +196,11 @@ describe('Workshop business API site quota on a slow or failing Redis', () => {
   ] as const;
 
   /** Upstash REST answers per HTTP attempt; a reply admits the first request of a window. */
-  function stubUpstash(...attempts: Array<'reply' | 'network failure' | 'no reply'>) {
+  function stubUpstash(...attempts: Array<'reply' | 'network failure' | 'no reply' | 'redis error'>) {
     const fetch = vi.fn((_url: unknown, init: RequestInit) => {
       const attempt = attempts.shift() ?? 'reply';
       if (attempt === 'reply') return Promise.resolve(Response.json({ result: [1, 120] }));
+      if (attempt === 'redis error') return Promise.resolve(Response.json({ error: 'WRONGPASS invalid password' }));
       if (attempt === 'network failure') return Promise.reject(new TypeError('network failure'));
       return new Promise<never>((_, reject) => {
         init.signal!.addEventListener('abort', () => reject(init.signal!.reason), { once: true });
@@ -283,5 +284,20 @@ describe('Workshop business API site quota on a slow or failing Redis', () => {
       error: { kind: 'SiteRateLimitUnavailable', phase: 'site_rate_limit', classification: 'network_timeout', durationMs: 2_000 },
     }]);
     expect(business).not.toHaveBeenCalled();
+  });
+
+  it('groups a Redis error reply after a dropped attempt with the direct reply, not with stalls', async () => {
+    const [, , send] = entryPoints[0];
+    const fingerprints: string[][] = [];
+    for (const attempts of [['redis error'], ['network failure', 'redis error']] as const) {
+      stubUpstash(...attempts);
+      failures.length = 0;
+      expect((await send()).status).toBe(503);
+      expect(failures).toHaveLength(1);
+      fingerprints.push(workshopFailureFingerprint(failures[0]!));
+    }
+
+    expect(fingerprints[1]).toEqual(fingerprints[0]);
+    expect(fingerprints[1]).not.toContain('SiteRateLimitUnavailable');
   });
 });
