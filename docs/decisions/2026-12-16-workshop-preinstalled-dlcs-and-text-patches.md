@@ -1,7 +1,7 @@
 # ADR: Preinstalled DLCs, text patches and pool planning
 
 > Status: Accepted. EC 4 text patches support exact application and cross-version three-way merge.
-> The 5.7.0 bundles and unified Workshop Injection are implemented. Publishing their releases is a separate operator action.
+> The C2 amendment below supersedes signed content bundles for 5.7.0. Implementation is pending.
 >
 > Date: 2026-12-16
 >
@@ -21,8 +21,33 @@ including entries shared by several factions.
 
 ## Decision
 
-Derive preinstalled DLCs from the upstream card as released. Reuse bundled
-bindings on reinstall to preserve named lookups.
+### Manifest-backed DLCs (C2)
+
+Publish built-in content once with the card. Its verified Manifest already
+identifies each original and its native binding. Publishing the same
+entries as signed additions introduced a second identity, duplicate
+verification and exceptions for packages that must never write additions.
+
+Retain a stable DLC package ID for dependencies, conflicts and replacement
+ownership. An Entry Group alone cannot express these relations. Derive
+optional nodes from the exact card alongside its single required core.
+Use the existing solver and the card version. Keep only genuine external
+releases in the artifact pipeline. A fabricated release or placeholder
+hash would make transport evidence ambiguous.
+
+Each DLC references permanent Manifest entry IDs. The pinned Manifest
+proves membership and Card Originals supply replacement bases. This
+keeps the ordinary target pair and merge rules. Independently published
+packages retain Workshop UUIDs. Built-in membership and content changes
+require a new card version. Workshop Injection changes the card's behavior
+and retains its independent signed release.
+
+Record the selected built-in IDs separately from external releases in
+the existing installation state. Native switches alone cannot distinguish
+uninstalling a DLC from disabling every member. An absent selection allows
+first-import defaults. An empty selection records deliberate removal.
+The [specification](../compose/spec/workshop-preinstalled-dlcs-and-text-patches.md#preinstalled-dlcs)
+owns the wire details and cutover.
 
 ### 5.7.0 Workshop Injection
 
@@ -76,9 +101,9 @@ does not prevent an otherwise valid content change.
 
 ## Consequences
 
-- First import recognizes bundled releases without changing the card.
+- First import recognizes built-in DLCs without changing the card.
   The ledger preserves subsequent removals. Rebuilding core with all
-  bundled releases must reproduce the original content.
+  built-in DLCs must reproduce the original content.
 - Unavailable history, uncertain alignment and incompatible edits require
   an author refresh. Disjoint template edits can still interact at runtime.
   Preview identifies rebases and displays the combined text without executing it.

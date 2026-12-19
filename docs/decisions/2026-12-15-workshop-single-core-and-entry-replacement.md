@@ -7,8 +7,8 @@
 > Contracts and acceptance: [specification](../compose/spec/workshop-single-core-and-entry-replacement.md)
 >
 > Extended by: [preinstalled DLCs, text patches and pool planning](./2026-12-16-workshop-preinstalled-dlcs-and-text-patches.md)
-> The accepted 5.7.0 extension assigns bundled entries to their DLCs and
-> extends the official pool package with directory injection.
+> The 5.7.0 amendment derives optional DLC nodes from the Manifest and
+> extends the independently published pool package with directory injection.
 
 ## Context
 

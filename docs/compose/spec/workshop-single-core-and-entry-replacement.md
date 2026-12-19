@@ -11,9 +11,10 @@
 
 Each card version is an immutable upstream release that runs without
 Workshop. Workshop represents it as one required, non-removable `daoyuan.core`
-that owns built-in entries except those assigned to preinstalled DLCs. Only core and [packages](../../architecture/workshop-dymod-format.md)
-participate in dependency resolution. Each entry has one owner, either
-core or the package that adds it.
+that owns built-in entries except those assigned to preinstalled DLCs. Each entry has one owner.
+Resolution includes core, optional [Manifest-backed DLCs](./workshop-preinstalled-dlcs-and-text-patches.md#preinstalled-dlcs)
+and [external packages](../../architecture/workshop-dymod-format.md).
+The first two use Manifest entry IDs. External releases use Workshop IDs.
 
 Remove CardComponent from the active model, including authoring, Registry,
 resolution, preview, apply and saved selections. Ignore historical
@@ -51,6 +52,8 @@ incompatible installed releases and allow removal or upgrade without
 silently changing the installation.
 
 ## Package entries
+
+These operations describe independently published packages.
 
 Use one `entries` collection keyed by the declaring package's entry ID.
 Worldbook, Character, Regex and Script share their existing editors,
@@ -202,7 +205,8 @@ backup of the overwritten body, edit history or merge state.
 | Same expected content, target version and binding | Preserve local edits. Update changed provider membership without a content write. |
 | Providers change | Recompute from the final owner's original and remaining patches. Removing the last restores that original. |
 | Owner version or card changes | Verify the new binding and recompute against the new original. |
-| Owner removed | Delete its additions and exclude them from the installed inventory. |
+| External owner removed | Delete its additions and exclude them from the installed inventory. |
+| Built-in DLC removed | [Disable its native entries in place](./workshop-preinstalled-dlcs-and-text-patches.md#bindings). |
 
 Verify unique physical bindings and required sources before any mutation,
 including removal-only plans. If withdrawal prevents rebuilding a retained
