@@ -66,10 +66,10 @@ function decodeFact<Schema extends z.ZodType>(schema: Schema, value: unknown): z
  * every stored source version; the rest of the source is never selected.
  * The directory counts as unchanged only when the request's snapshot and the
  * snapshot it succeeded both pin the same directory object, which is one row
- * per content identity. Publisher convergence is the fact the writer recorded
- * on the snapshot when it composed it. A delayed refresh so reads what that
- * publication did, never the latest state; a snapshot without the fact, or a
- * request without a snapshot, counts as changed.
+ * per content identity, or both pin none. Publisher convergence is the fact
+ * the writer recorded on the snapshot when it composed it. A delayed refresh
+ * so reads what that publication did, never the latest state; a snapshot
+ * without the fact, or a request without a snapshot, counts as changed.
  */
 export const readConsumerCacheRequests = Effect.fn('registry.publication.persistence.read-consumer-cache-requests')(function* (
   transaction: WorkshopDatabaseTransaction,
@@ -90,8 +90,11 @@ export const readConsumerCacheRequests = Effect.fn('registry.publication.persist
     version: workshopPackageReleases.version,
     publisherId: sql<string | null>`case when ${request.kind} = 'publisher_profile_changed'
       then ${request.sourceEnvelope} #>> '{data,publisherId}' end`,
-    openingDirectoryChanged: sql<boolean>`coalesce(
-      ${snapshot.openingDirectoryObjectId} <> ${previousSnapshot.openingDirectoryObjectId}, true)`,
+    // Two absent pins (historical Indexes without a directory) are the same
+    // directory; a request without a snapshot or predecessor is unknown.
+    openingDirectoryChanged: sql<boolean>`case
+      when ${snapshot.snapshotId} is null or ${previousSnapshot.snapshotId} is null then true
+      else ${snapshot.openingDirectoryObjectId} is distinct from ${previousSnapshot.openingDirectoryObjectId} end`,
     publisherProjectionChanged: sql<boolean>`coalesce(${snapshot.publisherProjectionChanged}, true)`,
   }).from(request)
     .leftJoin(snapshot, eq(snapshot.requestId, request.requestId))
