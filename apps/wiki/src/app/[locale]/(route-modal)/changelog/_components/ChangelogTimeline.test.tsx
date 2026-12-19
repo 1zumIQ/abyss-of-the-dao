@@ -45,7 +45,8 @@ vi.mock('next/link', async () => {
   };
 });
 
-vi.mock('@tanstack/react-virtual', () => ({
+vi.mock('@tanstack/react-virtual', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@tanstack/react-virtual')>(),
   useWindowVirtualizer: (options: unknown) => mockUseWindowVirtualizer(options),
 }));
 
@@ -136,6 +137,7 @@ async function renderChangelogTimeline(items: ChangelogItem[]) {
 
 describe('ChangelogTimeline', () => {
   afterEach(() => {
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
   });
 
@@ -157,10 +159,12 @@ describe('ChangelogTimeline', () => {
     mockMeasureElement.mockClear();
     mockMeasure.mockClear();
     mockUseWindowVirtualizer.mockReset();
-    mockUseWindowVirtualizer.mockImplementation(() => ({
-      getVirtualItems: () => [{ index: 0, key: 'row-0', start: 0 }],
+    mockUseWindowVirtualizer.mockImplementation(({ count, rangeExtractor }) => ({
+      getVirtualItems: () => rangeExtractor({ startIndex: 0, endIndex: 2, count, overscan: 0 })
+        .map((index: number) => ({ index, key: index, start: index * 100, end: (index + 1) * 100 })),
       getTotalSize: () => 100,
       measureElement: mockMeasureElement,
+      resizeItem: vi.fn(),
       measure: mockMeasure,
       options: { scrollMargin: 0 },
     }));
@@ -194,6 +198,7 @@ describe('ChangelogTimeline', () => {
   });
 
   it('renders long changelog character lists through virtual rows', async () => {
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 800, 600));
     const added = Array.from({ length: 30 }, (_, index) => makeAddedCharacter(index));
     const updated = Array.from({ length: 14 }, (_, index) => makeUpdatedCharacter(index));
 
@@ -203,7 +208,7 @@ describe('ChangelogTimeline', () => {
 
     expect(screen.getByText('新增角色0')).toBeInTheDocument();
     expect(screen.queryByText('新增角色29')).not.toBeInTheDocument();
-    expect(screen.getByText('更新角色0')).toBeInTheDocument();
+    expect(screen.queryByText('更新角色0')).not.toBeInTheDocument();
     expect(screen.queryByText('更新角色13')).not.toBeInTheDocument();
   });
 

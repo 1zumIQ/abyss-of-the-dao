@@ -4,18 +4,21 @@ import { useTranslations } from '@daoyuan/i18n/react';
 
 import {
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
+  useState,
   type CSSProperties,
   type ReactNode,
 } from 'react';
-import type { VirtualItem } from '@tanstack/react-virtual';
+import { defaultRangeExtractor, type Range } from '@tanstack/react-virtual';
 import { useAppRouterWindowVirtualizer } from '@daoyuan/ui/window-virtualizer';
 import { ChangelogCharacterLink } from '@/app/[locale]/(route-modal)/changelog/_components/ChangelogCharacterLink';
 import { resolveRootSlotModalRoute } from '@/features/modal/navigation/source-resolvers';
 import { ChangelogModalNavigationState } from '@/app/[locale]/(route-modal)/changelog/_components/ChangelogModalNavigationState';
 import { useHydrated } from '@/shared/shell/useHydrated';
-import { chunkRows, useGridMetrics, type GridMeasureOptions } from '@/shared/shell/grid-metrics';
+import { resolveGridGeometry } from '@daoyuan/ui/grid-geometry';
+import { chunkRows, getRootFontSize, GRID_METRIC_DELTA } from '@/shared/shell/grid-metrics';
 import {
   VERSION_LABELS,
   type VersionKey,
@@ -34,11 +37,6 @@ type ChangelogCharacterRoute = {
   as: import('next').Route;
 };
 
-type VirtualRowStyle = CSSProperties & {
-  '--changelog-virtual-columns'?: string;
-  '--changelog-virtual-row-start'?: string;
-};
-
 const TEXT_FIELD_LABELS: Record<string, keyof typeof messages.en> = {
   description: 'description',
   identity: 'identity',
@@ -49,25 +47,57 @@ const TEXT_FIELD_LABELS: Record<string, keyof typeof messages.en> = {
   deeds: 'biography',
 };
 
-const INITIAL_STATIC_CHARACTER_COUNT = 12;
-const VIRTUALIZATION_THRESHOLD = 12;
-const rowGap = { gapProperty: '--changelog-virtual-gap', defaultGapRem: 1 };
-const addedRows: GridMeasureOptions = {
-  ...rowGap,
-  cardMinProperty: '--changelog-added-card-min',
-  defaultCardMinRem: 13.75,
-  rowHeightProperty: '--changelog-added-row-height',
-  defaultRowHeightRem: 6,
-  forceSingleColumnBelowRem: 45,
-};
-const updatedRows: GridMeasureOptions = {
-  ...rowGap,
-  cardMinProperty: '--changelog-update-card-min',
-  defaultCardMinRem: 20,
-  rowHeightProperty: '--changelog-update-row-height',
-  defaultRowHeightRem: 10.5,
-  maxColumns: 2,
-};
+const STATIC_CHARACTER_LIMIT = 12;
+const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
+
+type TimelineRow = {
+  item: ChangelogItem;
+  key: string;
+  gap: number;
+} & (
+  | { kind: 'header' }
+  | { kind: 'section'; title: 'addedCharacters' | 'hiddenRetiredCharacters' | 'loreArtworkChanges' }
+  | { kind: 'added'; first: number; characters: ChangelogAddedCharacter[] }
+  | { kind: 'updated'; first: number; characters: ChangelogUpdatedCharacter[] }
+  | { kind: 'removed' }
+);
+
+function buildRows(items: ChangelogItem[], addedColumns: number, updatedColumns: number) {
+  const rows: TimelineRow[] = [];
+  const headings: number[] = [];
+  for (const item of items) {
+    const { version, added, removed, updated } = item;
+    headings.push(rows.length);
+    rows.push({ item, key: version, kind: 'header', gap: 1.5 });
+    const section = (title: Extract<TimelineRow, { kind: 'section' }>['title']) => {
+      headings.push(rows.length);
+      rows.push({ item, key: version + title, kind: 'section', title, gap: 1 });
+    };
+    if (added.length) {
+      section('addedCharacters');
+      for (const [index, characters] of chunkRows(added, addedColumns).entries()) {
+        rows.push({ item, kind: 'added', first: index * addedColumns, characters, key: version + '-added-' + characters[0].name, gap: 1 });
+      }
+      rows[rows.length - 1].gap = 2;
+    }
+    if (removed.length) {
+      section('hiddenRetiredCharacters');
+      rows.push({ item, key: version + '-removed', kind: 'removed', gap: 2 });
+    }
+    if (updated.length) {
+      section('loreArtworkChanges');
+      for (const [index, characters] of chunkRows(updated, updatedColumns).entries()) {
+        rows.push({ item, kind: 'updated', first: index * updatedColumns, characters, key: version + '-updated-' + characters[0].name, gap: 1 });
+      }
+    }
+    rows[rows.length - 1].gap = 4;
+  }
+
+  // Keep native fragment targets and the document outline even for distant versions.
+  const rangeExtractor = (range: Range) =>
+    [...new Set([...headings, ...defaultRangeExtractor(range)])].sort((a, b) => a - b);
+  return { rows, rangeExtractor };
+}
 
 function characterPathWithModal(version: VersionKey, name: string): ChangelogCharacterRoute {
   const canonicalPath = characterPath(version, name) as import('next').Route;
@@ -76,88 +106,6 @@ function characterPathWithModal(version: VersionKey, name: string): ChangelogCha
     href: target.href,
     as: target.displayPath ?? canonicalPath,
   };
-}
-
-function useVirtualRows<T extends { name: string }>(items: T[], options: GridMeasureOptions) {
-  const containerRef = useRef<HTMLDivElement | null>(null);
-  const hydrated = useHydrated();
-  const metrics = useGridMetrics(containerRef, items.length, options, hydrated);
-
-  const rows = useMemo(() => chunkRows(items, metrics.columns), [items, metrics.columns]);
-  const hasVirtualizableItems = hydrated && items.length > VIRTUALIZATION_THRESHOLD;
-  const {
-    isActive: shouldVirtualize,
-    virtualItems: virtualRows,
-    totalSize,
-    virtualizer: rowVirtualizer,
-  } = useAppRouterWindowVirtualizer<HTMLDivElement>({
-    count: rows.length,
-    estimateSize: () => metrics.rowHeightPx,
-    gap: metrics.gapPx,
-    getItemKey: (index) => rows[index]?.[0]?.name ?? index,
-    overscan: 2,
-    scrollMargin: metrics.scrollMargin,
-    enabled: hasVirtualizableItems && rows.length > 0,
-  });
-
-  useEffect(() => {
-    rowVirtualizer.measure();
-  }, [
-    metrics.columns,
-    metrics.gapPx,
-    metrics.rowHeightPx,
-    rowVirtualizer,
-    shouldVirtualize,
-  ]);
-
-  return {
-    containerRef,
-    hydrated,
-    metrics,
-    rows,
-    virtualRows,
-    totalSize,
-    measureElement: rowVirtualizer.measureElement,
-    hasVirtualizableItems,
-    shouldVirtualize,
-  };
-}
-
-function renderVirtualRows<T>({
-  rows,
-  virtualRows,
-  scrollMargin,
-  measureElement,
-  className,
-  renderItem,
-}: {
-  rows: T[][];
-  virtualRows: readonly VirtualItem[];
-  scrollMargin: number;
-  measureElement: (element: HTMLDivElement | null) => void;
-  className: string;
-  renderItem: (item: T, index: number, rowIndex: number) => ReactNode;
-}) {
-  return virtualRows.map((virtualRow) => {
-    const row = rows[virtualRow.index] ?? [];
-    const rowStyle: VirtualRowStyle = {
-      '--changelog-virtual-row-start': `${virtualRow.start - scrollMargin}px`,
-    };
-
-    return (
-      <div
-        key={virtualRow.key}
-        ref={measureElement}
-        className="c-changelog__virtual-row"
-        data-index={virtualRow.index}
-        style={rowStyle}
-      >
-        <div className={className}>
-          {row.map((item, index) => renderItem(item, index, virtualRow.index))}
-        </div>
-      </div>
-    );
-  });
 }
 
 function AddedCharacterCard({
@@ -219,78 +167,14 @@ function AddedCharacterCard({
   );
 }
 
-function VirtualizedAddedGrid({
-  characters,
-  version,
-}: {
-  characters: ChangelogAddedCharacter[];
-  version: VersionKey;
-}) {
-  const {
-    containerRef,
-    hydrated,
-    metrics,
-    rows,
-    virtualRows,
-    totalSize,
-    measureElement,
-    hasVirtualizableItems,
-    shouldVirtualize,
-  } = useVirtualRows(characters, addedRows);
-  const gridStyle: VirtualRowStyle = {
-    '--changelog-virtual-columns': String(metrics.columns),
-  };
-
-  if (!shouldVirtualize) {
-    const staticCharacters = hydrated && !hasVirtualizableItems
-      ? characters
-      : characters.slice(0, INITIAL_STATIC_CHARACTER_COUNT);
-
-    return (
-      <div ref={containerRef} className="c-changelog__grid">
-        {staticCharacters.map((character) => (
-          <AddedCharacterCard
-            key={character.name}
-            character={character}
-            version={version}
-          />
-        ))}
-      </div>
-    );
-  }
-
-  return (
-    <div ref={containerRef} className="c-changelog__virtual-grid c-changelog__virtual-grid--added" style={gridStyle}>
-      <div className="c-changelog__virtual-spacer" style={{ height: `${totalSize}px` }}>
-        {renderVirtualRows({
-          rows,
-          virtualRows,
-          scrollMargin: metrics.scrollMargin,
-          measureElement,
-          className: 'c-changelog__virtual-row-grid',
-          renderItem: (character) => (
-            <AddedCharacterCard
-              key={character.name}
-              character={character}
-              version={version}
-            />
-          ),
-        })}
-      </div>
-    </div>
-  );
-}
-
 function UpdatedCharacterCard({
   character,
   version,
   previousVersion,
-  virtualized = false,
 }: {
   character: ChangelogUpdatedCharacter;
   version: VersionKey;
   previousVersion?: VersionKey;
-  virtualized?: boolean;
 }) {
   const { ThumbnailImage } = useImageComponents();
   const t = useTranslations(messages);
@@ -298,12 +182,9 @@ function UpdatedCharacterCard({
   const newVersionLink = characterPathWithModal(version, character.name);
   const oldComparisonPortrait = character.image?.oldPortrait;
   const newComparisonPortrait = character.image?.newPortrait;
-  const className = virtualized
-    ? 'c-changelog__update-item c-changelog__update-item--virtual'
-    : 'c-changelog__update-item';
 
   return (
-    <div className={className} key={character.name}>
+    <div className="c-changelog__update-item" key={character.name}>
       <div className="c-changelog__update-media">
         <ChangelogCharacterLink
           {...newVersionLink}
@@ -441,77 +322,6 @@ function UpdatedCharacterCard({
   );
 }
 
-function VirtualizedUpdatedList({
-  characters,
-  version,
-  previousVersion,
-}: {
-  characters: ChangelogUpdatedCharacter[];
-  version: VersionKey;
-  previousVersion?: VersionKey;
-}) {
-  const {
-    containerRef,
-    hydrated,
-    metrics,
-    rows,
-    virtualRows,
-    totalSize,
-    measureElement,
-    hasVirtualizableItems,
-    shouldVirtualize,
-  } = useVirtualRows(characters, updatedRows);
-  const listStyle: VirtualRowStyle = {
-    '--changelog-virtual-columns': String(metrics.columns),
-  };
-
-  if (!shouldVirtualize) {
-    const staticCharacters = hydrated && !hasVirtualizableItems
-      ? characters
-      : characters.slice(0, INITIAL_STATIC_CHARACTER_COUNT);
-
-    return (
-      <div ref={containerRef} className="c-changelog__update-list" style={listStyle}>
-        {staticCharacters.map((character) => (
-          <UpdatedCharacterCard
-            key={character.name}
-            character={character}
-            version={version}
-            previousVersion={previousVersion}
-            virtualized
-          />
-        ))}
-      </div>
-    );
-  }
-
-  return (
-    <div
-      ref={containerRef}
-      className="c-changelog__update-list c-changelog__update-list--virtual"
-      style={listStyle}
-    >
-      <div className="c-changelog__virtual-spacer" style={{ height: `${totalSize}px` }}>
-        {renderVirtualRows({
-          rows,
-          virtualRows,
-          scrollMargin: metrics.scrollMargin,
-          measureElement,
-          className: 'c-changelog__virtual-row-grid c-changelog__virtual-row-grid--updated',
-          renderItem: (character) => (
-            <UpdatedCharacterCard
-              key={character.name}
-              character={character}
-              version={version}
-              previousVersion={previousVersion}
-            />
-          ),
-        })}
-      </div>
-    </div>
-  );
-}
-
 function RemovedCharacterList({
   characters,
   previousVersion,
@@ -544,71 +354,199 @@ function RemovedCharacterList({
   );
 }
 
-export function ChangelogTimeline({ items }: { items: ChangelogItem[] }) {
+function TimelineContent({ row }: { row: TimelineRow }) {
   const t = useTranslations(messages);
+  const { item } = row;
+  const previousVersion = getPreviousChangelogVersion(item.version);
+  switch (row.kind) {
+    case 'header': {
+      const addedCount = item.added.length;
+      const removedCount = item.removed.length;
+      const updatedCount = item.updated.length;
+      return (
+        <div className="c-changelog__header">
+          <h2 className="c-changelog__version">{item.label} {t('version')}</h2>
+          <div className="c-changelog__stats">
+            {addedCount > 0 && (
+              <span className="c-changelog__badge c-changelog__badge--added">
+                {t('added')}{' '}{addedCount}
+              </span>
+            )}
+            {removedCount > 0 && (
+              <span className="c-changelog__badge c-changelog__badge--removed">
+                {t('retired')}{' '}{removedCount}
+              </span>
+            )}
+            {updatedCount > 0 && (
+              <span className="c-changelog__badge c-changelog__badge--updated">
+                {t('updated')}{' '}{updatedCount}
+              </span>
+            )}
+          </div>
+        </div>
+      );
+    }
+    case 'section':
+      return <h3 className="c-changelog__section-title">{t(row.title)}</h3>;
+    case 'removed':
+      return <RemovedCharacterList characters={item.removed} previousVersion={previousVersion} />;
+    case 'added':
+      return (
+        <div className="c-changelog__virtual-row-grid">
+          {row.characters.map((character) => (
+            <AddedCharacterCard key={character.name} character={character} version={item.version} />
+          ))}
+        </div>
+      );
+    case 'updated':
+      return (
+        <div className="c-changelog__virtual-row-grid">
+          {row.characters.map((character) => (
+            <UpdatedCharacterCard
+              key={character.name}
+              character={character}
+              version={item.version}
+              previousVersion={previousVersion}
+            />
+          ))}
+        </div>
+      );
+  }
+}
+
+const estimatedRem = { header: 3, section: 1.75, added: 6, updated: 10.5, removed: 3 };
+
+export function ChangelogTimeline({ items }: { items: ChangelogItem[] }) {
+  const resizeAnchor = useRef<TimelineRow | null>(null);
+  const container = useRef<HTMLDivElement>(null);
+  const hydrated = useHydrated();
+  const [layout, setLayout] = useState({ width: 0, rem: 16, scrollMargin: 0, scrollPaddingStart: 0 });
+  const { width, rem, scrollMargin, scrollPaddingStart } = layout;
+  const columns = (min: number) => resolveGridGeometry({ width, gapPx: rem, cardMinPx: min * rem }).columns;
+  const addedColumns = width <= 45 * rem ? 1 : columns(13.75);
+  const updatedColumns = Math.min(2, columns(20));
+  const { rows, rangeExtractor } = useMemo(
+    () => buildRows(items, addedColumns, updatedColumns),
+    [items, addedColumns, updatedColumns],
+  );
+  const { virtualizer, virtualItems, totalSize, isActive } = useAppRouterWindowVirtualizer<HTMLDivElement>({
+    count: rows.length,
+    enabled: hydrated && width > 0 && rows.length > STATIC_CHARACTER_LIMIT,
+    getItemKey: (index) => rows[index].key,
+    estimateSize: (index) => (estimatedRem[rows[index].kind] + rows[index].gap) * rem,
+    rangeExtractor,
+    overscan: 4,
+    scrollMargin,
+    scrollPaddingStart,
+  });
+
+  useBrowserLayoutEffect(() => {
+    const element = container.current;
+    if (!element) return;
+    const update = () => {
+      const rect = element.getBoundingClientRect();
+      if (!rect.width) return;
+      const next = {
+        width: rect.width,
+        rem: getRootFontSize(),
+        scrollMargin: rect.top + window.scrollY,
+        scrollPaddingStart: parseFloat(getComputedStyle(document.documentElement).scrollPaddingTop) || 0,
+      };
+      if (isActive && (rect.width !== width || next.rem !== rem) && rect.top < 0) {
+        // Read the first unclipped row before regrouping. During a fast scroll,
+        // estimates can still be catching up with the visible DOM.
+        const visible = Array.from(element.querySelectorAll<HTMLElement>('[data-index]')).find((node) => {
+          const { top } = node.getBoundingClientRect();
+          return top >= scrollPaddingStart && top < window.innerHeight;
+        });
+        const index = visible ? Number(visible.dataset.index)
+          : virtualizer.getVirtualItemForOffset(window.scrollY + scrollPaddingStart)?.index;
+        if (index !== undefined) resizeAnchor.current = rows[index];
+      }
+      setLayout((current) => current.width === next.width && current.rem === next.rem
+        && Math.abs(current.scrollMargin - next.scrollMargin) < GRID_METRIC_DELTA
+        && current.scrollPaddingStart === next.scrollPaddingStart ? current : next);
+    };
+    update();
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(update);
+    observer?.observe(element);
+    observer?.observe(document.body);
+    window.addEventListener('resize', update);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', update);
+    };
+  }, [isActive, width, rem, rows, virtualizer, scrollPaddingStart]);
+
+  useBrowserLayoutEffect(() => {
+    if (!isActive) return;
+    // Regrouping invalidates cached heights, even for rows with the same first
+    // character. Unchanged headings won't trigger another ResizeObserver entry.
+    virtualizer.measure();
+    container.current?.querySelectorAll<HTMLDivElement>('[data-index]').forEach((element) => {
+      virtualizer.resizeItem(Number(element.dataset.index), element.offsetHeight);
+    });
+    const anchor = resizeAnchor.current;
+    resizeAnchor.current = null;
+    if (!anchor) return;
+    const index = rows.findIndex((row) => {
+      if (row.item !== anchor.item || row.kind !== anchor.kind) return false;
+      if ('first' in row && 'first' in anchor) {
+        return row.first <= anchor.first && anchor.first < row.first + row.characters.length;
+      }
+      return row.key === anchor.key;
+    });
+    if (index >= 0) virtualizer.scrollToIndex(index, { align: 'start' });
+  }, [virtualizer, isActive, width, rem, rows]);
+
+  const initialJump = useRef(false);
+  useEffect(() => {
+    if (!isActive) return;
+    const jump = () => {
+      const index = rows.findIndex((row) => row.kind === 'header' && location.hash === '#version-' + row.item.version);
+      if (index >= 0) virtualizer.scrollToIndex(index, { align: 'start' });
+    };
+    if (!initialJump.current) jump();
+    initialJump.current = true;
+    window.addEventListener('hashchange', jump);
+    return () => window.removeEventListener('hashchange', jump);
+  }, [isActive, rows, virtualizer]);
+
+  // Only skipped rows need spacers. Adjacent rows flow together while their
+  // real heights are being measured, including across version boundaries.
+  const groups = new Map<ChangelogItem, { offset: number; children: ReactNode[] }>();
+  const visible = isActive ? virtualItems : rows.map((_, index) => ({ index, start: 0, end: 0 }));
+  let previousEnd = scrollMargin;
+  for (const { index, start, end } of visible) {
+    const row = rows[index];
+    const offset = Math.max(0, start - previousEnd);
+    if (row.kind === 'header') groups.set(row.item, { offset, children: [] });
+    if (!isActive && (!width || rows.length > STATIC_CHARACTER_LIMIT)
+      && 'first' in row && row.first >= STATIC_CHARACTER_LIMIT) continue;
+    const style: CSSProperties & { '--changelog-virtual-columns': number } = {
+      '--changelog-virtual-columns': row.kind === 'added' ? addedColumns : updatedColumns,
+      marginTop: row.kind === 'header' ? 0 : offset,
+      paddingBottom: row.gap + 'rem',
+    };
+    groups.get(row.item)?.children.push(
+      <div key={row.key} ref={isActive ? virtualizer.measureElement : undefined}
+        className={isActive ? "c-changelog__virtual-row" : "c-changelog__static-row"} data-index={index} style={style}>
+        <TimelineContent row={row} />
+      </div>,
+    );
+    previousEnd = end;
+  }
+
   return (
     <div className="c-changelog__timeline">
       <ChangelogModalNavigationState items={items} />
-      {items.map((item) => {
-        const addedCount = item.added.length;
-        const removedCount = item.removed.length;
-        const updatedCount = item.updated.length;
-        const version = item.version;
-        const previousVersion = getPreviousChangelogVersion(version);
-
-        return (
-          <div className="c-changelog__item" id={`version-${item.version}`} key={item.version}>
-            <div className="c-changelog__header">
-              <h2 className="c-changelog__version">{item.label} {t('version')}</h2>
-              <div className="c-changelog__stats">
-                {addedCount > 0 && (
-                  <span className="c-changelog__badge c-changelog__badge--added">
-                    {t('added')}{' '}{addedCount}
-                  </span>
-                )}
-                {removedCount > 0 && (
-                  <span className="c-changelog__badge c-changelog__badge--removed">
-                    {t('retired')}{' '}{removedCount}
-                  </span>
-                )}
-                {updatedCount > 0 && (
-                  <span className="c-changelog__badge c-changelog__badge--updated">
-                    {t('updated')}{' '}{updatedCount}
-                  </span>
-                )}
-              </div>
-            </div>
-
-            {addedCount > 0 && (
-              <div className="c-changelog__section">
-                <h3 className="c-changelog__section-title">{t('addedCharacters')}</h3>
-                <VirtualizedAddedGrid characters={item.added} version={version} />
-              </div>
-            )}
-
-            {removedCount > 0 && (
-              <div className="c-changelog__section">
-                <h3 className="c-changelog__section-title">{t('hiddenRetiredCharacters')}</h3>
-                <RemovedCharacterList
-                  characters={item.removed}
-                  previousVersion={previousVersion}
-                />
-              </div>
-            )}
-
-            {updatedCount > 0 && (
-              <div className="c-changelog__section">
-                <h3 className="c-changelog__section-title">{t('loreArtworkChanges')}</h3>
-                <VirtualizedUpdatedList
-                  characters={item.updated}
-                  version={version}
-                  previousVersion={previousVersion}
-                />
-              </div>
-            )}
+      <div ref={container} style={{ paddingBottom: isActive ? Math.max(0, totalSize + scrollMargin - previousEnd) : 0 }}>
+        {Array.from(groups, ([item, { offset, children }]) => (
+          <div className="c-changelog__item" id={'version-' + item.version} key={item.version} style={{ marginTop: offset }}>
+            {children}
           </div>
-        );
-      })}
+        ))}
+      </div>
     </div>
   );
 }
