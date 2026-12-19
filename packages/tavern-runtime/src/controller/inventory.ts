@@ -642,9 +642,10 @@ function projectRuntimeContent(
       ...(inventory.kind === 'character' && inventory.injection !== undefined && { injection: inventory.injection }),
     }));
   }
-  const injected = managed.ledger.replacements.some(({ target, ownerVersion, declarations }) =>
-    target.entryId === workshopDirectoryController.entryId && ownerVersion === workshopDirectoryController.version
-    && declarations.some(item => item.packageId === WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId));
+  const injected = workshopDirectoryController.controllers.every(({ entryId }) =>
+    managed.ledger.replacements.some(({ target, ownerVersion, declarations }) =>
+      target.entryId === entryId && ownerVersion === workshopDirectoryController.version
+      && declarations.some(item => item.packageId === WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId)));
   const directoryEntries = injected && primary ? indexPrimaryEntries(primary) : null;
   function directory(kind: WorkshopDirectory) {
     const entry = directoryEntries?.get(directoryUids[kind]);
@@ -656,7 +657,11 @@ function projectRuntimeContent(
   return {
     binding,
     entities: Object.freeze(entities),
-    ...(injected && { directories: { factions: directory('factions'), characters: directory('characters') } }),
+    ...(injected && { directories: {
+      factions: directory('factions'),
+      characters: directory('characters'),
+      immortalCharacters: directory('immortalCharacters'),
+    } }),
     builtins,
     worldbookNames,
   };

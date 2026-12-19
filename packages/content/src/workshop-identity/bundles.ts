@@ -1,5 +1,18 @@
 /** Source identities and directory anchors reviewed against the complete card. */
-const bundles570 = [
+type Characters = Readonly<Record<string, number>>;
+
+type CardBundle = {
+  packageId: string;
+  displayName: string;
+  heading?: string;
+  factions: readonly { name: string; uid: number; characters: Characters }[];
+  factionSuffix?: { name: string; uid: number; text: string };
+  characters?: Characters;
+  immortalCharacters?: Characters;
+  unlisted?: Characters;
+};
+
+const bundles570: readonly CardBundle[] = [
   {
     packageId: 'dlc:daoyuan.jubaoqiankun',
     displayName: '聚宝乾坤',
@@ -46,11 +59,26 @@ const entryIds = new Map<number, string>([
 ]);
 
 export const BUNDLE_CORE_VERSION = '5.7.0';
-export const bundledReleases = bundles570.map(bundle => ({
-  ...bundle,
-  version: BUNDLE_CORE_VERSION,
-  uids: bundle.factions.flatMap(faction => [faction.uid, ...Object.values(faction.characters)] as number[]),
-}));
+// The 5.6.0 and 5.7.0 source titles can differ from the rendered directory labels.
+const sourceTitles = new Map<number, string>();
+
+export const bundledReleases = bundles570.map(bundle => {
+  const titles = new Map<number, string>();
+  function addCharacters(characters: Characters) {
+    for (const [name, uid] of Object.entries(characters)) {
+      titles.set(uid, sourceTitles.get(uid) ?? '人物详情：' + name);
+    }
+  }
+  for (const faction of bundle.factions) {
+    titles.set(faction.uid, '势力详情：' + faction.name);
+    addCharacters(faction.characters);
+  }
+  if (bundle.factionSuffix) titles.set(bundle.factionSuffix.uid, '势力详情：' + bundle.factionSuffix.name);
+  if (bundle.characters) addCharacters(bundle.characters);
+  if (bundle.immortalCharacters) addCharacters(bundle.immortalCharacters);
+  if (bundle.unlisted) addCharacters(bundle.unlisted);
+  return { ...bundle, version: BUNDLE_CORE_VERSION, titles, uids: [...titles.keys()] };
+});
 
 export function cardBundles(version: string) {
   return version === BUNDLE_CORE_VERSION ? bundledReleases : [];

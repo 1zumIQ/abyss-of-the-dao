@@ -1,13 +1,11 @@
 import { BUNDLE_CORE_VERSION } from '@daoyuan/content/workshop-identity';
 
-/** The reviewed controller reads shared by the publisher, preview and host. */
-export const workshopDirectoryController = {
-  version: BUNDLE_CORE_VERSION,
-  entryId: 'daoyuan.worldbook.内容控制开关_玄天界_二选一',
-  names: { factions: '玄天界主要势力与组织', characters: '玄天界关键人物' },
+const names = {
+  factions: '玄天界主要势力与组织',
+  characters: '玄天界关键人物',
+  immortalCharacters: '仙界关键人物',
 } as const;
-
-export type WorkshopDirectory = keyof typeof workshopDirectoryController.names;
+export type WorkshopDirectory = keyof typeof names;
 
 // Embedded in the signed template because fallback also runs without the Scripts bundle.
 const fallbackNotice = {
@@ -17,21 +15,32 @@ const fallbackNotice = {
 const warn = 'window.parent.toastr?.warning?.(window.parent.navigator?.language?.startsWith("zh") ? '
   + JSON.stringify(fallbackNotice.zh) + ' : ' + JSON.stringify(fallbackNotice.en) + ', undefined, {preventDuplicates:true})';
 
-const reads = Object.entries(workshopDirectoryController.names).map(([key, name]) => {
-  const original = "await getwi(null, '" + name + "')";
-  return {
-    before: '<%- ' + original + ' -%>',
-    after: "<%- (await window.parent.__DaoyuanWorkshopRuntime__?.directories?." + key + "?.()) ?? (" + warn + ", " + original + ") -%>",
-  };
-});
+function controller(entryId: string, keys: WorkshopDirectory[], start: number, baseHash: string) {
+  const reads = keys.map(key => {
+    const original = "await getwi(null, '" + names[key] + "')";
+    return {
+      before: '<%- ' + original + ' -%>',
+      after: "<%- (await window.parent.__DaoyuanWorkshopRuntime__?.directories?." + key + "?.()) ?? (" + warn + ", " + original + ") -%>",
+    };
+  });
+  const range = start + ',' + reads.length;
+  const diff = ['@@ -' + range + ' +' + range + ' @@', ...reads.map(read => '-' + read.before), ...reads.map(read => '+' + read.after), ''].join('\n');
+  return { entryId, keys, reads, textPatch: { baseVersion: BUNDLE_CORE_VERSION, baseHash, diff } };
+}
 
-export const workshopDirectoryPatch = {
-  baseVersion: workshopDirectoryController.version,
-  baseHash: 'sha256:db5f6d6b1fdac29a55d6ab7e4a38abd0df409ca57972417b7a3fc7e1c34e8d36',
-  diff: ['@@ -2,2 +2,2 @@', ...reads.map(read => '-' + read.before), ...reads.map(read => '+' + read.after), ''].join('\n'),
-};
+/** The reviewed controller reads shared by the publisher, preview and host. */
+export const workshopDirectoryController = {
+  version: BUNDLE_CORE_VERSION,
+  names,
+  controllers: [
+    controller('daoyuan.worldbook.内容控制开关_玄天界_二选一', ['factions', 'characters'], 2,
+      'sha256:db5f6d6b1fdac29a55d6ab7e4a38abd0df409ca57972417b7a3fc7e1c34e8d36'),
+    controller('daoyuan.worldbook.内容控制开关_仙界_二选一', ['immortalCharacters'], 6,
+      'sha256:6ce6a5289ef65fc19f5e1cdc5358fa1c0254008459fb0a5d762ddfb0d8b1ff43'),
+  ],
+} as const;
 
-export function hasWorkshopDirectoryReads(content: unknown) {
+export function hasWorkshopDirectoryReads(content: unknown, reads: ReturnType<typeof controller>['reads']) {
   if (!content || typeof content !== 'object' || !('worldbook' in content)) return false;
   const book = content.worldbook;
   if (!book || typeof book !== 'object' || !('content' in book) || typeof book.content !== 'string') return false;

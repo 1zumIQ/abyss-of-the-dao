@@ -298,7 +298,7 @@ export async function refreshWorkshopPreviewReplacementView(input: ReplacementIn
       if (target.packageId !== DAOYUAN_CORE_ID) return false;
       const binding = core?.definitions.get(target.entryId)?.sourceBinding;
       if (binding?.sourceType !== 'worldbook'
-        || (binding.sourceId !== directoryUids.factions && binding.sourceId !== directoryUids.characters)) return false;
+        || !Object.values(directoryUids).some(uid => uid === binding.sourceId)) return false;
       const key = localPreviewReplacementTargetKey(target);
       return view.restores.has(key) !== nextRestores.has(key);
     });

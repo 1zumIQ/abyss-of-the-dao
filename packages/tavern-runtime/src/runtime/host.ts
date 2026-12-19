@@ -1,5 +1,5 @@
 import { directoryUids } from '@daoyuan/card-data/bundles';
-import { workshopDirectoryController } from '@daoyuan/domain/tavern/directory-contract';
+import { workshopDirectoryController, type WorkshopDirectory } from '@daoyuan/domain/tavern/directory-contract';
 import { isHostRecord } from '../host-operations/values';
 import { connectTavernFrame } from '../host-operations/tavern-frame';
 import * as Data from 'effect/Data';
@@ -1165,7 +1165,7 @@ function activateBridge(state: HostState, bridge: unknown): void {
         if (!candidates.length) return;
         return runPromise(Effect.map(awaitCurrentContentRuntimeResult(state), result => {
           if (result.status !== 'available' || !result.directories || !result.primary || bridge !== state.bridge) return;
-          // Disable scan-local copies. The native cache and getwi still see both original records.
+          // Disable scan-local copies. The native cache and getwi still see the original records.
           for (const { entries, index, entry } of candidates) {
             if (entry.world === result.primary && entries[index] === entry) entries[index] = { ...entry, disable: true };
           }
@@ -1261,6 +1261,8 @@ const refreshContentRuntime = Effect.fn('tavern.runtime.refresh-content')(functi
   publishContentRuntime(state, attempt, read.success);
 });
 
+const directoryKinds = Object.keys(directoryUids) as WorkshopDirectory[];
+
 // Ordinary cards and the stock disabled directories never need to wait for a runtime read.
 function directoryScanRows(lore: unknown) {
   const rows: { entries: unknown[]; index: number; entry: Record<string, unknown> }[] = [];
@@ -1270,8 +1272,8 @@ function directoryScanRows(lore: unknown) {
     if (!Array.isArray(entries)) continue;
     for (const [index, entry] of entries.entries()) {
       if (!isHostRecord(entry) || entry.disable || typeof entry.comment !== 'string') continue;
-      if ((entry.uid === directoryUids.factions && workshopWorldbookTitle(entry.comment) === workshopDirectoryController.names.factions)
-        || (entry.uid === directoryUids.characters && workshopWorldbookTitle(entry.comment) === workshopDirectoryController.names.characters)) {
+      const kind = directoryKinds.find(key => entry.uid === directoryUids[key]);
+      if (kind && workshopWorldbookTitle(entry.comment) === workshopDirectoryController.names[kind]) {
         rows.push({ entries, index, entry });
       }
     }
@@ -2545,7 +2547,11 @@ function createRuntime(
         : 'active',
     } satisfies WorkshopRuntimeLifecycle),
     characters,
-    directories: Object.freeze({ factions: () => directory('factions'), characters: () => directory('characters') }),
+    directories: Object.freeze({
+      factions: () => directory('factions'),
+      characters: () => directory('characters'),
+      immortalCharacters: () => directory('immortalCharacters'),
+    }),
   };
   const runtime = Object.freeze(runtimeValue) as DaoyuanWorkshopRuntime;
   state.runtime = runtime;

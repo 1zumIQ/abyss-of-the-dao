@@ -106,9 +106,9 @@ defines the releases. `workshopCharacterPoolSlotPatch` generates each patch
 and `characterPoolSlotIssues` checks the merged slots in Preview and Tavern.
 [Planning](../compose/spec/workshop-preinstalled-dlcs-and-text-patches.md#character-management)
 compares each slot's distinct candidates after switches and replacements.
-For 5.7.0 the same package also edits the two directory reads in UID 93.
+For 5.7.0 the same package also edits the directory reads in UIDs 93 and 155.
 Runtime filters the original rows using effective membership and switches
-and suppresses direct activation of UIDs 24 and 36 in the scan copy.
+and suppresses direct activation of UIDs 24, 36 and 5 in the scan copy.
 Preview tries the exact release once when a roster or directory changes. Declining it
 or failing the optional solve keeps the first plan with a warning. Explicit
 dependencies remain binding. Tavern verifies the selected replacements and
