@@ -102,7 +102,7 @@ import {
   type WorkshopTavernCoreCardSource,
 } from './replacements';
 import {
-  assertPlanClosure,
+  planForVerification,
   verifiedEvidenceLookup,
   materializeApplySource,
   materializeApplyTarget,
@@ -1116,12 +1116,12 @@ export class WorkshopTavernController {
       }
       const { plan } = message;
       failureDiagnostic = { stage: 'plan-validation', field: 'plan' };
-      assertPlanClosure(capture, plan);
+      const verificationPlan = planForVerification(capture, plan);
       failureDiagnostic = {
         stage: 'artifact-verification',
         field: 'artifacts',
       };
-      const verification = yield* this.#artifactVerifier.verify(message);
+      const verification = yield* this.#artifactVerifier.verify({ ...message, plan: verificationPlan });
       failureDiagnostic = {
         stage: 'target-materialization',
         field: 'plan',
