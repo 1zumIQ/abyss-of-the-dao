@@ -454,8 +454,10 @@ export function materializeApplyTarget(
     }
   }
 
+  // Package-only recovery leaves the recorded native selection untouched.
+  const installedBuiltinDlcs = plan.target.installedBuiltinDlcs ?? plan.source.installedBuiltinDlcs;
   return Object.freeze({
-    ...(plan.target.installedBuiltinDlcs && { installedBuiltinDlcs: plan.target.installedBuiltinDlcs }),
+    ...(installedBuiltinDlcs && { installedBuiltinDlcs }),
     managedName: capture.managedWorldbook?.name
       ?? workshopTavernWorldbookName(capture.installationId),
     packages,

@@ -15,7 +15,7 @@ import { expect, it } from 'vitest';
 
 import {
   apply, capture, capturedSourcePackages, capturedSourceReplacements, createHarness, currentPlan,
-  fixtureRelease, indexSha256, managedLedger, planRelease, prepare, registerSignedPatch, resetControllerFixtures,
+  fixtureRelease, indexSha256, managedLedger, packageId, plan, planRelease, prepare, registerSignedPatch, removalPlan, resetControllerFixtures,
 } from './__fixtures__/controller';
 import { createWorkshopContentRuntime } from '../runtime/content';
 import { FakeAdapter } from './__fixtures__/fake-adapter';
@@ -150,6 +150,24 @@ it('applies the unified injection to the original 5.7.0 bindings across removal 
       expect(runtime.directories?.factions).not.toMatch(/- (桃花宗|星道宗|万宝楼|黑金阁):/u);
     }
   }
+});
+
+it('preserves recorded DLC membership when removing a managed package after a card rename', async () => {
+  const { adapter, harness, installedIds } = await bundleHarness();
+  const install = plan((await capture(harness)).snapshotId);
+  await apply(harness, currentPlan({
+    ...install,
+    target: { ...install.target, coreVersion: BUNDLE_CORE_VERSION, installedBuiltinDlcs: installedIds },
+  }), 'install_before_rename');
+
+  adapter.state = { ...adapter.state, cardName: 'Renamed card' };
+  const snapshot = await capture(harness);
+  const remove = removalPlan(snapshot.snapshotId, [packageId]);
+  await apply(harness, currentPlan({
+    ...remove,
+    source: { ...remove.source, installedBuiltinDlcs: snapshot.installation?.installedBuiltinDlcs },
+  }), 'remove_after_rename', []);
+  expect(managedLedger(adapter)).toMatchObject({ packages: [], installedBuiltinDlcs: installedIds });
 });
 
 it('records a membership-only removal and rejects a stale claim even when all native switches are off', async () => {
