@@ -3707,6 +3707,17 @@ export type WorkshopTavernApplyPlanV3 = z.infer<
 >;
 /** The current source-target apply plan. */
 export type WorkshopTavernApplyPlan = WorkshopTavernApplyPlanV3;
+
+/** Only package removal can retain recorded DLCs without a recognized target card. */
+export function workshopTavernRemovalDlcs({ source, target }: WorkshopTavernApplyPlan) {
+  if (!source.installedBuiltinDlcs || target.installedBuiltinDlcs || target.coreVersion
+    || target.primaryWorldbooks.length || target.cardRegexes.length || target.cardScripts.length
+    || target.packages.length >= source.packages.length) return undefined;
+  const releases = new Set(source.packages.map(pkg => workshopTavernPlanReleaseKeyV1(pkg.release)));
+  return target.packages.every(pkg => releases.has(workshopTavernPlanReleaseKeyV1(pkg.release)))
+    ? source.installedBuiltinDlcs : undefined;
+}
+
 export type WorkshopTavernPlanSourcePackageV3 = z.infer<typeof workshopTavernPlanSourcePackageSchemaV3>;
 export type WorkshopTavernPlanTargetPackageV3 = z.infer<typeof workshopTavernPlanTargetPackageSchemaV3>;
 export type WorkshopTavernReplacementRecordV1 = z.infer<typeof workshopTavernReplacementRecordSchemaV1>;

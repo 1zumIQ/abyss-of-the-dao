@@ -4,6 +4,7 @@ import {
   isWorkshopTavernPlanReleaseExactV1,
   parseWorkshopManagedEntryMarkerV1,
   workshopTavernPlanReleaseKeyV1,
+  workshopTavernRemovalDlcs,
   workshopTavernEvidenceReleaseKeyV1,
   workshopTavernReleaseCoordinateKeyV1,
   type WorkshopTavernApplyPlan,
@@ -56,6 +57,13 @@ export function assertPlanClosure(
 ): void {
   if (plan.snapshotId !== prepared.snapshot.snapshotId || prepared.blocked) {
     throw new TypeError('Plan is stale or local ownership is ambiguous');
+  }
+  if (!canonicalJsonEquals(prepared.managedWorldbook?.ledger.installedBuiltinDlcs ?? null, plan.source.installedBuiltinDlcs ?? null)) {
+    throw new TypeError('Plan source does not match installed built-in DLCs');
+  }
+  if (workshopTavernRemovalDlcs(plan) && plan.source.packages.some(({ release }) =>
+    !isWorkshopTavernPlanReleaseExactV1(prepared.inventory?.releases.get(release.packageId), release))) {
+    throw new TypeError('Package recovery requires recorded releases');
   }
 }
 
@@ -116,9 +124,6 @@ export function materializeApplySource(
 ): MaterializedApplySource {
   const providers = assertSourceReplacements(capture, plan);
   const currentPackages = capture.inventory?.releases;
-  if (!canonicalJsonEquals(capture.managedWorldbook?.ledger.installedBuiltinDlcs ?? null, plan.source.installedBuiltinDlcs ?? null)) {
-    throw new TypeError('Plan source does not match installed built-in DLCs');
-  }
   const packages: MaterializedApplySource['packages'][number][] = [];
   const worldbookEntries: ResolvedWorldbookEntry[] = [];
   const regexes: MaterializedSourceRegexEntry[] = [];
