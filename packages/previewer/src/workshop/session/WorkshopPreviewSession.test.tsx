@@ -1831,11 +1831,19 @@ describe('Workshop preview artifact downloads', () => {
     await waitFor(() => expect(privateArtifacts.download).toHaveBeenCalledTimes(4));
     expect(inFlightSignals).toHaveLength(3);
     for (const signal of inFlightSignals) expect(signal?.aborted).toBe(false);
-    gates[0].reject(new WorkshopPrivateArtifactReadError('release-unavailable', 'artifact'));
+    const failure = new WorkshopPrivateArtifactReadError('release-unavailable', 'artifact');
+    gates[0].reject(failure);
 
     expect(await settle(outcome)).toBe('prepare-failed');
     expect(tavernBridge.client.prepareApply).not.toHaveBeenCalled();
-    for (const signal of inFlightSignals) expect(signal?.aborted).toBe(true);
+    // #1289: the siblings are cancelled with a reason that only refers to the
+    // failure, so their own failure handling can never rewrite it.
+    for (const signal of inFlightSignals) {
+      expect(signal?.aborted).toBe(true);
+      expect(signal?.reason).not.toBe(failure);
+      expect(signal?.reason).toBeInstanceOf(WorkshopPreviewActionSupersededError);
+      expect((signal?.reason as Error).cause).toBe(failure);
+    }
   });
 
   it.each([
