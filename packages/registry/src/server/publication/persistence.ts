@@ -244,7 +244,10 @@ export type RegistryReleasePackageProjectionRead = {
     & { readonly publisherAuthority: Extract<RegistryReleasePackageAuthorityBase['publisherAuthority'], { type: Type }> }
 }[RegistryReleasePublishedPackageV2['type']];
 
-type ConsumerCacheRequestBase = Pick<RegistryPublicationRequestRead, 'requestId' | 'environment' | 'trustDomain' | 'status'>;
+type ConsumerCacheRequestBase = Pick<RegistryPublicationRequestRead, 'requestId' | 'environment' | 'trustDomain' | 'status'> & Readonly<{
+  /** False only when the request's snapshot pins the same directory object as the snapshot it succeeded. */
+  openingDirectoryChanged: boolean;
+}>;
 export type RegistryConsumerCachePackagesInput = ReadonlyData<z.input<typeof inputs.packagesInputSchema>>;
 export type RegistryWithdrawalReservationInput = Readonly<z.input<typeof inputs.packageWithdrawalReservationInputSchema>>;
 

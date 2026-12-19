@@ -526,7 +526,15 @@ describe('Workshop Registry Queue writer', () => {
 
     expect(harness.getRequest().status).toBe('succeeded');
     expect(harness.getSnapshot()?.status).toBe('published');
-    expect(harness.put).toHaveBeenCalledTimes(2);
+    // The unchanged directory is the verified object the current Index pins.
+    expect(harness.put.mock.calls.map(([input]) => input.pathname)).toEqual([harness.getSnapshot()!.indexPathname]);
+  });
+
+  it('republishes an unchanged opening directory whose object is not verified', async () => {
+    const harness = await createHarness({ unverifiedOpeningDirectory: true });
+
+    await expect(harness.service.publishRequest(IDS.request)).resolves.toMatchObject({ status: 'succeeded' });
+    expect(harness.put.mock.calls.map(([input]) => input.pathname)).toEqual([harness.directoryPath, harness.getSnapshot()!.indexPathname]);
   });
 
   it('rejects queued CardManifest drift that became incompatible after the head advanced', async () => {
@@ -684,6 +692,7 @@ describe('Workshop Registry Queue writer', () => {
     });
     expect(catalogDocumentReads(harness)).toEqual([]);
     expect(await publishedDirectorySha256(harness)).toBe(harness.catalog!.directory.identity.sha256);
+    expect(harness.put.mock.calls.map(([input]) => input.pathname)).not.toContain(harness.directoryPath);
   });
 
   it.each(['absent', 'corrupt', 'oversized'] as const)('rebuilds from ReleaseDocuments when the previous directory is %s', async (state) => {
@@ -700,6 +709,9 @@ describe('Workshop Registry Queue writer', () => {
     await expect(harness.service.publishRequest(IDS.request)).resolves.toMatchObject({ status: 'succeeded' });
     expect(catalogDocumentReads(harness)).toEqual(selectedCatalogDocuments(harness.catalog!));
     expect(await publishedDirectorySha256(harness)).toBe(harness.catalog!.directory.identity.sha256);
+    // The rebuilt bytes match the pinned identity, but only a write restores the object.
+    expect(harness.put.mock.calls.map(([input]) => input.pathname)).toContain(harness.directoryPath);
+    expect(harness.publicObjects.get(harness.directoryPath)?.bytes).toEqual(harness.catalog!.directory.identity.bytes);
   });
 
   it.each<Readonly<{ fault: string; arrange: (harness: Harness) => unknown }>>([

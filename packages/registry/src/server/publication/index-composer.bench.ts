@@ -218,7 +218,7 @@ async function main(): Promise<void> {
       packageRecordId: mutation.package.packageRecordId,
       version: mutation.release.version,
     },
-    resolveOpeningDirectory: async () => verifiedDirectory,
+    resolveOpeningDirectory: async () => ({ directory: verifiedDirectory, stored: true }),
   };
   const releaseCount = verifiedIndex.current.packages.reduce(
     (count, pkg) => count + pkg.releases.length,
