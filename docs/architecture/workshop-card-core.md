@@ -4,7 +4,7 @@
 > [single-core decision](../decisions/2026-12-15-workshop-single-core-and-entry-replacement.md).
 > The [specification](../compose/spec/workshop-single-core-and-entry-replacement.md)
 > defines its rules. The [text patch extension](../compose/spec/workshop-preinstalled-dlcs-and-text-patches.md#text-patches)
-> is implemented. Preinstalled DLCs and pool planning are pending. [Card components](./workshop-card-components.md)
+> and pool planning are implemented. Preinstalled DLCs remain pending. [Card components](./workshop-card-components.md)
 > describes the model this replaced; its bytes remain readable as history.
 
 ## One core
@@ -98,13 +98,13 @@ The trusted catalog projects the card through `trustedCardManifestOfCore`.
 The [specification](../compose/spec/workshop-single-core-and-entry-replacement.md#official-character-pool-dlc)
 defines the releases. `workshopCharacterPoolSlotPatch` generates each patch
 and `characterPoolSlotIssues` checks the merged slots in Preview and Tavern.
-The current
-[submission rule](../../packages/rules/src/submission/rules/character-pool-dlc-dependency.ts)
-requires a direct pool dependency for a participating addition or when
-an individual or merged replacement enables participation absent from
-the original. An unchanged participation state adds no requirement.
-The pool itself is exempt. The [planned rule](../compose/spec/workshop-preinstalled-dlcs-and-text-patches.md#character-management)
-moves this decision to installation planning.
+[Planning](../compose/spec/workshop-preinstalled-dlcs-and-text-patches.md#character-management)
+compares each slot's distinct candidates after switches and replacements.
+Preview tries the exact pool release once when a list changes. Declining it
+or failing the optional solve keeps the first plan with a warning. Explicit
+dependencies remain binding. Tavern verifies the selected replacements and
+uses the same candidate function at draw time. Built-in participation flags
+come from the Ledger and switches come from the current primary book.
 
 ## Validation
 

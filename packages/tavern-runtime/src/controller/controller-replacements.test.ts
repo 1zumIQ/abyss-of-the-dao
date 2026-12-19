@@ -971,6 +971,25 @@ describe('In-place replacement of built-in Worldbook entries', () => {
   const primaryEntry = (adapter: FakeAdapter) => adapter.state.worldbooks
     .find(({ name }) => name === 'Card Book')!.entries.find(({ uid }) => uid === resource.uid)!;
 
+  it('retains built-in draw flags through capture and drops them on restoration', async () => {
+    const { adapter, harness, original, card, pin } = await primaryHarness();
+    const target = { packageId: 'daoyuan.core', entryId: 'daoyuan.character.xuantian' };
+    const entry = card.entries[0]!;
+    if (entry.kind !== 'worldbook') throw new TypeError('Expected the primary book fixture');
+    pin({ ...card, entries: [{ ...entry, entryId: target.entryId, kind: 'character' }] });
+    const injection = { beautyRankings: false };
+    const patch = signPatch(loreFix, 3, 'character', target, [{ op: 'add', path: '/injection', value: injection }]);
+    await apply(harness, replacementPlan(await capture(harness), [{ release: loreFix }], [
+      await planReplacement(target, 'character', [patch], { ...original, injection }),
+    ]), 'action_character_pool_flags');
+    const snapshot = await capture(harness);
+    expect(snapshot.installation?.replacements[0]?.builtinCharacter).toEqual({ uid: resource.uid, injection });
+    await apply(harness, replacementPlan(snapshot, [], [
+      await planReplacement(target, 'character', [], original),
+    ]), 'action_remove_flags');
+    expect(managedLedger(adapter).replacements).toEqual([]);
+  });
+
   it('merges an older core edit on upgrade, then restores the new core without the provider', async () => {
     const { adapter, harness, original, card, pin } = await primaryHarness();
     const { published } = await loadPublishedCardCoreSnapshot('5.6.0');

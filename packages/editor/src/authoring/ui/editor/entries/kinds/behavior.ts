@@ -75,8 +75,6 @@ export type EditorEntryForm<Kind extends WorkshopEntityEntryKind> = EditorEntryK
   /** The entry header's conversion: the kind it converts to and the menu label. */
   conversion: Readonly<{ target: WorkshopEntityEntryKind; label: EntryMessageKey }>;
   Fields<Entry extends EditorEntryOf<Kind>>(props: EditorEntryFormProps<Entry>): ReactNode;
-  /** Whether an editable entry shows the character-pool dependency notice. */
-  showsDependencyNotice?(entry: EditorEntryOf<Kind>): boolean;
   /** The form element of a body path, for issue navigation. */
   fieldId(entry: EditorEntryOf<Kind>, idPrefix: string, contentPath: readonly string[]): string | null;
 }>;

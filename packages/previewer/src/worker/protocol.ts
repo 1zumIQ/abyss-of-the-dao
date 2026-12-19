@@ -18,6 +18,7 @@ import {
 } from '@daoyuan/previewer/domain/limits';
 import {
   localPreviewDirectSwitchActionSchemaV1,
+  poolPlanSchema,
 } from '@daoyuan/previewer/domain/proposal';
 import {
   localPreviewPackageContentEntrySelectionSchemaV1,
@@ -270,6 +271,7 @@ const workshopPreviewWorkerViewStateBaseSchema = z.object({
   // longer applies.
   baseline: z.number().int().nonnegative().safe(),
   undoDepth: z.number().int().nonnegative().safe(),
+  poolPlan: poolPlanSchema.optional(),
   // Direction of the committed package intent; null for non-package actions
   // and idempotent intents.
   packageIntentDirection: workerPackageIntentDirectionSchema.nullable(),
@@ -442,6 +444,7 @@ const workshopPreviewWorkerResponseSchema =
     z.object({
       ...actionMetadataShape,
       kind: z.literal('release-document-fetch-plan'),
+      optionalPool: z.literal(true).optional(),
       requestId: releaseDocumentRequestIdSchema,
       resources: z.array(workerReleaseDocumentFetchResourceSchema)
         .max(REGISTRY_PREVIEW_MAX_RELEASES),

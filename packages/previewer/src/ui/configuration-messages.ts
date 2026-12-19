@@ -3,6 +3,9 @@ import { defineMessages } from '@daoyuan/i18n/core';
 /** Messages for the configuration workbench and its phone page: browse, search, overview map, inspector and sheets. */
 export const configurationWorkbenchMessages = defineMessages({
   en: {
+    'pool.suggested': 'The draw lists changed. This plan includes the Character Pool DLC to keep draws in sync.',
+    'pool.decline': 'Continue without the DLC',
+    'pool.static': 'Draws will use the original lists. Removed or disabled characters may still appear, and added characters cannot be drawn.',
     'rail.title': 'Browse',
     'rail.toggle': 'Toggle browse sidebar',
     'rail.empty': 'Categories, counts and search appear after you select a character card.',
@@ -332,6 +335,9 @@ export const configurationWorkbenchMessages = defineMessages({
     'tavern.line.expiredDetail': 'Reopen Workshop from SillyTavern to read the character again',
   },
   zh: {
+    'pool.suggested': '抽取名单已变化，方案已加入角色池 DLC，以同步绝色榜和自动遭遇的候选人。',
+    'pool.decline': '不安装角色池 DLC',
+    'pool.static': '抽取仍使用原版名单。已移除或关闭的角色仍可能被抽中，新增角色无法被抽中。',
     'rail.title': '浏览',
     'rail.toggle': '切换浏览侧栏',
     'rail.empty': '选择角色卡后，这里会显示分类、计数和搜索。',

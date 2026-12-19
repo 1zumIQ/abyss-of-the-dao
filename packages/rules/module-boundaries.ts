@@ -69,7 +69,6 @@ export default {
       'domain.tavern',
       'rule-engine.engine',
       'rules.entry',
-      'rules.entry.kinds',
       'rules.findings',
       'schema.json-pointer',
     ],

@@ -78,8 +78,6 @@ export type RulesEntryKind<Kind extends WorkshopEntryKind> = Readonly<{
   authoringFindings?(entry: RulesDraftEntry<Kind>): readonly AuthoringEntryFinding[];
   codeFindings?(entry: RulesDraftEntry<Kind>): readonly AuthoringEntryFinding[];
   recursionFindings?(entry: RulesDraftEntry<Kind>): readonly AuthoringEntryFinding[];
-  /** Whether an entry of this kind takes part in the Workshop character pool. */
-  requiresCharacterInjection?(entry: RulesDraftEntry<Kind>): boolean;
   /**
    * The addition the content rules judge for a replacement's patched result
    * (or its target's original). The result has already passed the kind's

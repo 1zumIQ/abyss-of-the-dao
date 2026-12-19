@@ -1,7 +1,7 @@
 # Workshop preinstalled DLCs, text patches and pool planning
 
 > Status: Accepted. EC 5 text patches support exact application and cross-version three-way merge.
-> Preinstalled DLCs and pool planning are pending.
+> Pool planning is implemented. Preinstalled DLCs remain pending.
 >
 > Decision: [Preinstalled DLCs, text patches and pool planning](../../decisions/2026-12-16-workshop-preinstalled-dlcs-and-text-patches.md).
 >
@@ -200,13 +200,12 @@ Draw only from installed owners and enabled entries. Filter original
 slot membership by the same rules, even when an uninstalled character's
 physical record remains. Use the merged `beautyRankings` and
 `automaticEncounters` flags for the respective pools. Missing flags
-default to enabled. These flags affect selection only. The runtime already
-filters by enabled entries but ignores flags patched onto built-in Characters.
+default to enabled. These flags affect selection only. Apply the same filters to built-in Characters.
 
 ## Cutover
 
-Replace the [current submission rule](../../architecture/workshop-card-core.md#official-character-pool-dlc)
-with the planning default. Follow [schema evolution](../../architecture/schema-evolution.md)
+Use the [installation rule](../../architecture/workshop-card-core.md#official-character-pool-dlc)
+for new plans. Follow [schema evolution](../../architecture/schema-evolution.md)
 for the signed `textPatch` field and the new ledger version, including an
 earlier Scripts runtime after a rollback. Clients must reject unsupported
 edits.

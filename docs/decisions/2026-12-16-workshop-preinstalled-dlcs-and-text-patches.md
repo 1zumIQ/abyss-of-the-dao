@@ -1,7 +1,7 @@
 # ADR: Preinstalled DLCs, text patches and pool planning
 
 > Status: Accepted. EC 5 text patches support exact application and cross-version three-way merge.
-> Preinstalled DLCs and pool planning are pending.
+> Pool planning is implemented. Preinstalled DLCs remain pending.
 >
 > Date: 2026-12-16
 >

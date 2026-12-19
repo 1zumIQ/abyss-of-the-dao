@@ -65,7 +65,7 @@ import { workshopDraftWebMcpValueSchemas } from '../../webmcp/draft-tool-contrac
 import { useAuthoringFieldIssues } from '../AuthoringIssues';
 import { useRegistryTargetSearch } from '../data/relations-data';
 import { retryRead } from '../data/retry-read';
-import { CharacterDependencyNotice, useDraftRelations } from './CharacterDependencyNotice';
+import { useDraftRelations } from './useDraftRelations';
 import { editorEntryForm, entryTypeLabel } from './kinds';
 import { EntryHead } from './EntryHead';
 import { ReplacementDiff } from './ReplacementDiff';
@@ -134,7 +134,7 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
   const editable = sectionEditable && !scriptLocked;
   const sectionId = `entry:${entryId}`;
   const owner = useOwnerVersions(target.packageId, translateCopy('head.daoyuanCore'));
-  const { relations } = useDraftRelations(draftId);
+  const relations = useDraftRelations(draftId);
   const [chosenVersion, setChosenVersion] = useState<string | null>(initialOwnerVersion ?? null);
   const declaredRange = relations?.dependencies[target.packageId];
   const baseline = replacementOwnerVersion(owner.versions, declaredRange);
@@ -400,7 +400,6 @@ export const ReplacementEntryEditor = memo(function ReplacementEntryEditor({
               focusPointer={focusPointer}
               textPosition={textPosition}
               worldbookFieldsRef={worldbookFieldsRef}
-              draftId={draftId}
             />
           ) : (
             <ReplacementResourceFields
@@ -443,7 +442,6 @@ function ReplacementEntityFields({
   worldbookFieldsRef,
   focusPointer,
   textPosition,
-  draftId,
 }: Readonly<{
   kind: WorkshopEntityEntryKind;
   original: WorkshopEntryPatchJson;
@@ -458,7 +456,6 @@ function ReplacementEntityFields({
   focusPointer: string | null;
   textPosition: EditorTextPosition | null;
   worldbookFieldsRef: RefObject<WorldbookFieldsHandle | null>;
-  draftId: string;
 }>) {
   const translateCopy = useTranslations(messages);
   const Form = editorEntryForm(kind);
@@ -476,13 +473,8 @@ function ReplacementEntityFields({
     return () => window.cancelAnimationFrame(frame);
   }, [entryId, focusTargetId, textPosition, worldbookFieldsRef]);
   const originalEntry: EditorFormEntry = { type: kind, operation: 'add', content: original as EditorFormEntry['content'] };
-  // A replacement that turns participation on for its target needs the
-  // character-pool DLC like a new participating Character.
-  const turnsParticipationOn = Form.showsDependencyNotice?.(formEntry) === true
-    && Form.showsDependencyNotice?.(originalEntry) !== true;
   return (
     <>
-      {variant === 'full' && editable && turnsParticipationOn ? <CharacterDependencyNotice draftId={draftId} /> : null}
       {retained.length > 0 ? (
         <p className="c-entries-editor__note">{translateCopy('replacemententry.retainedImages', { value1: retained.length })}</p>
       ) : null}

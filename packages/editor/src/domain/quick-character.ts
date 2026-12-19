@@ -1,4 +1,3 @@
-import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 
 import { authoringDraftDataSchema, type AuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
 
@@ -23,10 +22,6 @@ export function createQuickCharacterDraft(
   const worldbook = entry.content.worldbook;
   return authoringDraftDataSchema.parse({
     ...draft,
-    // A participating Character requires the official character-pool DLC.
-    dependencies: {
-      [WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId]: '*',
-    },
     entries: {
       [entryId]: {
         ...entry,

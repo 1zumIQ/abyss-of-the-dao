@@ -26,8 +26,7 @@ type CommonRelation = Readonly<{
 }>;
 
 /**
- * Dependencies most works declare: the card core and the official
- * character-pool DLC, which every work with a participating Character needs.
+ * Authors can explicitly require the core or the official pool DLC.
  * Relations name only core and packages, so there are no component shortcuts.
  */
 function getCommonRelations(locale: Locale = DEFAULT_LOCALE): readonly CommonRelation[] {

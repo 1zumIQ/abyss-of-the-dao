@@ -6,6 +6,7 @@ import {
   type WorkshopTavernOwnershipEvidence,
 } from '@daoyuan/domain/tavern';
 
+import type { BuiltinPoolOverrides } from '@daoyuan/domain/tavern/character-pool';
 import { indexWorkshopTavernMarkers } from '@daoyuan/rules/tavern-apply';
 import type { WorkshopTavernObservedScriptV1 } from '@daoyuan/domain/tavern/helper-script';
 import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
@@ -509,6 +510,7 @@ export type WorkshopTavernRuntimeContent = Readonly<{
   binding: Readonly<{ characterId: string; primary: string | null; additional: readonly string[] }>;
   entities: readonly WorkshopRuntimeEntity[];
   enabledBuiltinEntryUids: readonly number[];
+  builtinInjection?: BuiltinPoolOverrides;
   /** Authored primary keys of the enabled built-in entries, by entry UID. */
   builtinPrimaryKeys: ReadonlyMap<number, readonly string[]>;
   worldbookNames: readonly string[];
@@ -629,6 +631,9 @@ function projectRuntimeContent(
   return {
     binding,
     entities: Object.freeze(entities),
+    builtinInjection: new Map(managed.ledger.replacements.flatMap(({ builtinCharacter }) =>
+      builtinCharacter ? [[builtinCharacter.uid, builtinCharacter.injection] as const] : [],
+    )),
     enabledBuiltinEntryUids,
     builtinPrimaryKeys,
     worldbookNames,

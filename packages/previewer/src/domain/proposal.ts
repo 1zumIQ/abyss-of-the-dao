@@ -140,7 +140,10 @@ export type LocalPreviewProposalResolutionStateV1 =
     incompleteReason: LocalPreviewResolutionIncompleteReason;
   }>;
 
+export const poolPlanSchema = z.enum(['suggested', 'static']);
+
 export type LocalPreviewProposalSnapshotV1 = Readonly<{
+  poolPlan?: z.infer<typeof poolPlanSchema>;
   actual: LocalPreviewActualStateV1 | null;
   core: LocalPreviewProposedCoreV1 | null;
   packages: readonly LocalPreviewProposedPackageV1[];
@@ -494,6 +497,7 @@ function uncheckedResolution(): LocalPreviewProposalResolutionStateV1 {
 function snapshot(state: LocalPreviewProposalStateV1): LocalPreviewProposalSnapshotV1 {
   return Object.freeze({
     actual: state.actual,
+    poolPlan: state.poolPlan,
     core: state.core,
     packages: state.packages,
     hardPins: state.hardPins,
@@ -1268,11 +1272,36 @@ export async function prepareLocalPreviewProposalActionV1(
 
   if (state.actual?.cardContext === 'unsupported-card') fail('CARD_CONTEXT_UNSUPPORTED');
   const direct = applyDirectAction(state, action.data);
+  return resolveProposal(state, direct, actionId.data, action.data, input.resolver);
+}
+
+/** A planning-only pin must never become a manual choice or a second undo frame. */
+export async function resolvePoolSelection(
+  before: LocalPreviewProposalStateV1,
+  first: LocalPreviewProposalStateV1,
+  actionId: string,
+  action: Extract<LocalPreviewPackageBatchMemberV1, { kind: 'pin-package' | 'remove-package' }>,
+  resolver: LocalPreviewResolverPortV1,
+) {
+  const prepared = await resolveProposal(before, applyDirectAction(first, action), actionId, action, resolver);
+  return {
+    ...prepared,
+    direct: { ...snapshot(first), poolPlan: action.kind === 'pin-package' ? 'suggested' as const : undefined },
+  };
+}
+
+async function resolveProposal(
+  state: LocalPreviewProposalStateV1,
+  direct: LocalPreviewProposalSnapshotV1,
+  actionId: string,
+  action: LocalPreviewProposalActionV1,
+  resolver: LocalPreviewResolverPortV1,
+) {
   // The adapter owns decoding. Here we check the decoded selection against this proposal.
-  const result = await input.resolver.resolve(resolutionRequest(state, direct, actionId.data, action.data));
+  const result = await resolver.resolve(resolutionRequest(state, direct, actionId, action));
   if (result.status === 'resolved') assertResolvedPackageSelections(direct, result.packages);
   return deepFreezeLocalPreviewValue({
-    actionId: actionId.data,
+    actionId,
     before: state,
     direct,
     result,
@@ -1446,7 +1475,7 @@ export function localPreviewProposalVisibleStateEqualV1(
   left: LocalPreviewProposalSnapshotV1,
   right: LocalPreviewProposalSnapshotV1,
 ): boolean {
-  return proposedCoreEqual(left.core, right.core)
+  return left.poolPlan === right.poolPlan && proposedCoreEqual(left.core, right.core)
     && left.packages.length === right.packages.length
     && left.packages.every((pkg, index) => (
       proposedPackageEqual(pkg, right.packages[index]!)

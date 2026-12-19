@@ -1249,6 +1249,7 @@ function publishContentRuntime(
       state.registration.workshopOrigin,
       content.enabledBuiltinEntryUids,
       content.builtinPrimaryKeys,
+      content.builtinInjection,
     );
     const worldbookNames = new Set(content.worldbookNames);
     if (content.binding.primary) worldbookNames.add(content.binding.primary);

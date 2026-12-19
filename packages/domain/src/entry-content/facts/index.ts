@@ -164,13 +164,6 @@ export function workshopEntryDefaultPointer(kind: WorkshopEntryKind): string {
   return WORKSHOP_ENTRY_KIND_FACTS[kind].defaultPointer;
 }
 
-export function characterRequiresPoolInjection(content: Pick<WorkshopEntryContent<'character'>, 'injection'> & {
-  worldbook: Pick<WorkshopNativeBody<'character'>, 'enabled'>;
-}): boolean {
-  return content.worldbook.enabled
-    && (content.injection?.beautyRankings !== false || content.injection?.automaticEncounters !== false);
-}
-
 type EntityContent = Pick<WorkshopEntryContent<'worldbook'>, 'displayName'> & {
   worldbook: Pick<WorkshopNativeBody<'worldbook'>, 'id' | 'enabled'>;
 };
@@ -246,6 +239,12 @@ export function isWorkshopEntityEntry<Entry extends Readonly<{ type: WorkshopEnt
   entry: Entry,
 ): entry is WorkshopEntityEntry<Entry> {
   return isWorkshopEntityEntryKind(entry.type);
+}
+
+export function isWorkshopCharacterEntry<Entry extends { type: WorkshopEntryKind }>(
+  entry: Entry,
+): entry is Extract<Entry, { type: 'character' }> {
+  return entry.type === 'character';
 }
 
 export function isWorkshopScriptEntry<Entry extends { type: WorkshopEntryKind }>(

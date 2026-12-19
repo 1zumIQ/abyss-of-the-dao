@@ -275,7 +275,7 @@ describe('validation ruleset runner', () => {
     })).toMatchObject({ success: false, reason: 'validation_not_passed' });
   });
 
-  it('blocks an enabled character without its direct character-pool DLC dependency', async () => {
+  it('accepts an enabled character without its direct character-pool DLC dependency', async () => {
     const draft = createValidValidationDraft();
     const entry = draft.entries[validationTestIds.entryId];
     if (!isWorkshopEntityEntry(entry) || entry.operation === 'replace') throw new Error('Expected entity fixture');
@@ -291,21 +291,7 @@ describe('validation ruleset runner', () => {
     );
     const report = await runValidationRuleset(input);
 
-    expect(report).toMatchObject({
-      status: 'completed',
-      summary: { errorCount: 1, gate: 'blocked' },
-      findings: [expect.objectContaining({
-        ruleId: 'character.pool-dlc-dependency',
-        code: 'character_pool_dlc_dependency_required',
-        severity: 'error',
-        locator: packageLocator('/dependencies'),
-      })],
-    });
-    expect(encodeValidatedSnapshotSubmissionCandidate({
-      ...input,
-      rulesetVersion: activeWorkshopValidationRuleset.rulesetVersion,
-      report,
-    })).toMatchObject({ success: false, reason: 'validation_not_passed' });
+    expect(report).toMatchObject({ status: 'completed', summary: { errorCount: 0 } });
   });
 
   it.each([
