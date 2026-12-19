@@ -9,7 +9,7 @@ import {
   type WorkshopTavernApplyPlan,
   type WorkshopTavernPlanReleaseV1,
 } from '@daoyuan/domain/tavern';
-import { workshopEntryPatchTargetKey } from '@daoyuan/domain/entry-patch';
+import { findReplacementMismatch } from '@daoyuan/domain/entry-patch';
 import { isWorkshopEntityEntryKind, workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import type {
@@ -44,6 +44,7 @@ import {
   type CaptureRecord,
 } from './inventory';
 import {
+  replacementFailure,
   tavernRuntimeEntryKind,
   type SourceMaterialization,
   type TargetMaterialization,
@@ -70,20 +71,22 @@ export function verifiedEvidenceLookup(verification: WorkshopDymodVerifiedTransp
 /** Compare unique targets by identity, preserving the signed declaration order within each. */
 function assertSourceReplacements(capture: CaptureRecord, plan: WorkshopTavernApplyPlan) {
   const recorded = capture.managedWorldbook?.ledger.replacements ?? [];
-  const targets = new Map(plan.source.replacements.map(item => [workshopEntryPatchTargetKey(item.target), item]));
-  if (targets.size !== recorded.length) throw new TypeError('Plan source replacements do not match the captured ledger');
+  const mismatch = findReplacementMismatch(recorded, plan.source.replacements);
+  if (mismatch) {
+    return replacementFailure('replacement-content-mismatch', 'Plan source replacements do not match the captured ledger',
+      mismatch.target, { contributors: mismatch.declarations });
+  }
   const providers = new Set<string>();
   if (!recorded.length) return providers;
   const releases = new Set(plan.source.packages.map(({ release }) =>
     workshopTavernReleaseCoordinateKeyV1(release.packageId, release.version)));
-  for (const { target, kind, ownerVersion, declarations } of recorded) {
-    const selected = targets.get(workshopEntryPatchTargetKey(target));
-    if (selected?.kind !== kind || selected.ownerVersion !== ownerVersion || !canonicalJsonEquals(selected.declarations, declarations)) {
-      throw new TypeError('Plan source replacements do not match the captured ledger');
-    }
+  for (const { target, declarations } of recorded) {
     for (const { packageId, version } of declarations) {
       const key = workshopTavernReleaseCoordinateKeyV1(packageId, version);
-      if (!releases.has(key)) throw new TypeError('Plan source omits an installed replacement provider');
+      if (!releases.has(key)) {
+        return replacementFailure('replacement-content-mismatch', 'Plan source omits an installed replacement provider',
+          target, { contributors: declarations });
+      }
       providers.add(key);
     }
   }

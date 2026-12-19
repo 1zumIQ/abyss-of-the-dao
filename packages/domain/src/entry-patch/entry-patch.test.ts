@@ -6,6 +6,7 @@ import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fi
 
 import {
   evaluateWorkshopEntryPatch,
+  sameReplacementIdentity,
   generateWorkshopEntryPatch,
   createWorkshopEntryPatchMerger,
   workshopEntryPatchSchema,
@@ -75,6 +76,23 @@ const description = declaration('lore', 1, [
 ]);
 const winter = declaration('winter', 2, [{ op: 'add', path: '/images/-', value: image('Winter') }]);
 const summer = declaration('summer', 3, [{ op: 'add', path: '/images/-', value: image('Summer') }]);
+
+describe('replacement identity', () => {
+  it('matches a captured replacement only for the same owner and ordered provider releases', () => {
+    const first = { packageId: 'mod:art', version: '1.0.0', entryId: 'first' };
+    const second = { packageId: 'mod:story', version: '2.0.0', entryId: 'second' };
+    const recorded = {
+      target: { packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.lore' }, kind: 'worldbook', ownerVersion: '5.6.0',
+      declarations: [first, second],
+    } as const;
+    const resolved = { ...recorded, declarations: [first, second].map((ref, loadOrder) => ({ ...ref, loadOrder, patch: [] })) };
+    expect(sameReplacementIdentity(recorded, resolved)).toBe(true);
+    expect(sameReplacementIdentity(recorded, { ...resolved, declarations: [second, first] })).toBe(false);
+    expect(sameReplacementIdentity(recorded, { ...resolved, declarations: [first, { ...second, version: '2.1.0' }] })).toBe(false);
+    expect(sameReplacementIdentity(recorded, { ...resolved, ownerVersion: '5.7.0' })).toBe(false);
+    expect(sameReplacementIdentity(recorded, { ...resolved, kind: 'character' })).toBe(false);
+  });
+});
 
 describe('workshop entry patch schema', () => {
   it('admits the six RFC 6902 operations with their exact members', () => {

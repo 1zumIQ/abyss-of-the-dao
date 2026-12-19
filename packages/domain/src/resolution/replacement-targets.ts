@@ -2,6 +2,7 @@ import {
   workshopEntryPatchTargetKey,
   workshopEntryEdits,
   type WorkshopEntryEdits,
+  type ReplacementIdentity,
   compareWorkshopEntryPatchDeclarations,
   type WorkshopEntryPatchDeclaration,
   type WorkshopEntryPatchDeclarationRef,
@@ -64,13 +65,7 @@ export type ReplacementTargetIssue = Readonly<{
 }>;
 
 /** Every selected declaration that patches one existing entry of one exact owner. */
-export type ReplacementTargetGroup = Readonly<{
-  target: WorkshopEntryPatchTarget;
-  kind: WorkshopEntryKind;
-  ownerVersion: string;
-  /** In the order that fixes append order: load order, then binary entry ID. */
-  declarations: readonly WorkshopEntryPatchDeclaration[];
-}>;
+export type ReplacementTargetGroup = ReplacementIdentity<WorkshopEntryKind, WorkshopEntryPatchDeclaration>;
 
 /** Both frozen submissions and resolved installations merge one ordered group per physical target. */
 export function groupReplacementDeclarations<T extends { target: WorkshopEntryPatchTarget }>(

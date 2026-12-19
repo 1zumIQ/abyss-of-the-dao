@@ -18,6 +18,7 @@ import {
 } from '@daoyuan/previewer/domain/proposal';
 import {
   composeHydratedReleaseDocumentEvidenceV1,
+  type ExactPackageReleaseSelectionV1 as ReleaseSelection,
   type HydratedReleaseDocumentClosureV1,
 } from '@daoyuan/previewer/domain/release-document-closure';
 import type {
@@ -30,8 +31,6 @@ import {
   type WorkshopPreviewReplacementSession,
   workshopPreviewInstalledReplacements,
 } from './runtime-replacements';
-
-type ReleaseSelection = Readonly<{ packageId: string; version: string }>;
 
 /** The captured card evidence the actual lane is derived from. */
 type WorkshopPreviewCardEvidence = Readonly<{

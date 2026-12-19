@@ -3,6 +3,7 @@ import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import {
   workshopTavernReleaseCoordinateKeyV1,
   workshopTavernOwnershipEvidenceSchema,
+  type WorkshopTavernInstallationOwnership,
   type WorkshopTavernRegexExecutionV1,
   type WorkshopTavernOwnershipEvidence,
   type WorkshopTavernScriptExecutionV1,
@@ -58,6 +59,7 @@ import {
 
 // Kept as this module's export; modules it imports take it from './deep-freeze'.
 export { deepFreezeLocalPreviewValue };
+export { workshopTavernInstallationOwnershipSchemaV1 } from '@daoyuan/domain/tavern';
 
 export const localPreviewOwnershipReasonsV1 =
   workshopTavernOwnershipEvidenceSchema.shape.candidates.element.shape.reasons.element.options;
@@ -203,7 +205,7 @@ export type LocalPreviewActualPackageV1 = Readonly<{
   kind: 'package';
   id: string;
   packageType: WorkshopPackageType;
-  installationOwnership: 'manual' | 'automatic';
+  installationOwnership: WorkshopTavernInstallationOwnership;
   /** Null when one package has contradictory release observations. */
   selectedRelease: LocalPreviewObservedPackageReleaseV1 | null;
   observedReleases: readonly LocalPreviewObservedPackageReleaseV1[];

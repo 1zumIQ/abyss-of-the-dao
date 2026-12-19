@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
-import { workshopTavernCapturedInstallationSummarySchemaV3 } from '@daoyuan/domain/tavern';
+import { workshopTavernCapturedInstallationSummarySchemaV3, type WorkshopTavernInstallationOwnership } from '@daoyuan/domain/tavern';
 import { createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 import { encodeRegistryCanonicalJson } from '@daoyuan/domain/registry/snapshot';
 import {
@@ -386,7 +386,7 @@ describe('local preview actual state', () => {
   it('restores package order and installation ownership from the durable ledger', () => {
     const baseline = tavernSnapshot();
     if (baseline.tavern === null) throw new TypeError('Expected Tavern snapshot');
-    const packageLedger = (packageId: string, installationOwnership: 'manual' | 'automatic') => ({
+    const packageLedger = (packageId: string, installationOwnership: WorkshopTavernInstallationOwnership) => ({
       packageId,
       displayName: packageId,
       installationOwnership,

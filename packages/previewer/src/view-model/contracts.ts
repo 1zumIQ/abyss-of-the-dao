@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { CARD_SOURCE_TYPES } from '@daoyuan/domain/card-manifest';
 import { packageTypeSchemaV1 } from '@daoyuan/domain/mod-content/manifest';
 
-import { localPreviewActualDiagnosticCodes, localPreviewOwnershipReasonsV1 } from '@daoyuan/previewer/domain/actual-state';
+import { workshopTavernInstallationOwnershipSchemaV1, localPreviewActualDiagnosticCodes, localPreviewOwnershipReasonsV1 } from '@daoyuan/previewer/domain/actual-state';
 import {
   localPreviewCheckDiagnosticCodes,
   localPreviewNoVerdictReasons,
@@ -705,8 +705,8 @@ const diffNodeItemSchema = z.object({
   afterVersion: versionSchema.nullable(),
   beforeRuntimeStatus: runtimeStatusSchema.nullable(),
   afterRuntimeStatus: runtimeStatusSchema.nullable(),
-  beforeInstallationOwnership: z.enum(['manual', 'automatic']).nullable(),
-  afterInstallationOwnership: z.enum(['manual', 'automatic']).nullable(),
+  beforeInstallationOwnership: workshopTavernInstallationOwnershipSchemaV1.nullable(),
+  afterInstallationOwnership: workshopTavernInstallationOwnershipSchemaV1.nullable(),
   hardPinned: z.boolean(),
   hardExcluded: z.boolean(),
   provenance: z.enum(['actual', 'user', 'solver']).nullable(),

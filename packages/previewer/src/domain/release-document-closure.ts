@@ -68,15 +68,11 @@ export type ExactPackageReleaseSelectionV1 = Readonly<{
 }>;
 
 /** Raw bytes fetched by the caller from the selected release's authenticated locator. */
-export type ExactReleaseDocumentBytesV1 = Readonly<{
-  packageId: string;
-  version: string;
+export type ExactReleaseDocumentBytesV1 = ExactPackageReleaseSelectionV1 & Readonly<{
   bytes: Uint8Array;
 }>;
 
-export type HydratedReleaseDocumentV1 = Readonly<{
-  packageId: string;
-  version: string;
+export type HydratedReleaseDocumentV1 = ExactPackageReleaseSelectionV1 & Readonly<{
   availability: 'available' | 'yanked';
   document: ReleaseDocument;
   /** Length of the exact Index-authenticated wire, available without copying it. */

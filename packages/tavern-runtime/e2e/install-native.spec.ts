@@ -5,7 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { test, expect, type Page } from '@playwright/test';
 import { z } from 'zod';
-import type { WorkshopTavernApplyPlan, WorkshopTavernObservedRegexV1, WorkshopTavernSnapshot } from '@daoyuan/domain/tavern';
+import type { WorkshopTavernObservedRegexV1 } from '@daoyuan/domain/tavern';
+import type { createInstallHarness } from '../src/entrypoint/__fixtures__/install-native';
 import { answerHelperScriptConsentIfAsked, expectHelperConsentPending } from './helper-consent';
 
 // The delivery process supplies files; this suite owns only its read-only input
@@ -21,11 +22,12 @@ let javascript: string;
 const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const repositoryRoot = path.resolve(packageRoot, '../..');
 const object = z.record(z.string(), z.json());
-type Harness = {
-  apply(installed: boolean): Promise<{ plan: WorkshopTavernApplyPlan; snapshot: WorkshopTavernSnapshot; originalCreator: WorkshopTavernObservedRegexV1 | null; managedWorldbookName: string | null; events: unknown[] }>;
-  staleCasProbe(): Promise<{ rejected: boolean }>;
+type Harness = ReturnType<typeof createInstallHarness>;
+type TestWindow = Window & {
+  CreatorInstallHarness: { createInstallHarness: typeof createInstallHarness };
+  __creatorInstallHarness: Harness;
 };
-type TestWindow = Window & { CreatorInstallHarness: { createInstallHarness(sourceWindow: () => Window, input: unknown, version: string, originalCreator?: unknown): Harness }; __creatorInstallHarness: Harness };
+
 test.beforeAll(async () => {
   const manifestPath = process.env.OPENING_TAVERN_FIXTURE;
   const inputsPath = process.env.CREATOR_INSTALL_FIXTURE;

@@ -12,24 +12,19 @@ import {
   hydrateExactReleaseDocumentClosureV1,
   hydratedReleaseLookup,
   previewReleaseEntries,
+  type ExactPackageReleaseSelectionV1 as ReleaseSelection,
   type HydratedReleaseDocumentClosureV1,
 } from '@daoyuan/previewer/domain/release-document-closure';
 
 import { localPreviewReplacementOriginal } from '@daoyuan/previewer/domain/replacements';
 import type { bindInstalledReplacements, WorkshopPreviewReplacementSession } from './runtime-replacements';
-import type { WorkshopPreviewWorkerRequest } from './protocol';
+import type { ReleaseDocumentFetchPlan, WorkshopPreviewWorkerRequest } from './protocol';
 import { workshopPreviewEvidenceSelections } from './runtime-actual-state';
 import { CardAnalysisError, PackageSelectionError } from './runtime-errors';
 import type { WorkshopPreviewRegistryState } from './runtime-registry';
 
-type ReleaseSelection = Readonly<{ packageId: string; version: string }>;
-
-type PendingReleaseDocumentResource = Readonly<{
-  packageId: string;
-  version: string;
-  url: string;
-  byteLength: number;
-}>;
+type FetchResource = Readonly<ReleaseDocumentFetchPlan['resources'][number]>;
+type PendingReleaseDocumentResource = ReleaseSelection & FetchResource;
 
 type PendingReleaseDocumentHydrationBase = Readonly<{
   requestId: string;
@@ -57,11 +52,9 @@ export type PendingReleaseDocumentHydration<Proposal> =
       proposal: Proposal | null;
     }>);
 
-export type WorkshopPreviewReleaseDocumentFetchPlan = Readonly<{
-  kind: 'release-document-fetch-plan';
-  requestId: string;
-  resources: readonly Readonly<{ url: string; byteLength: number }>[];
-}>;
+export type WorkshopPreviewReleaseDocumentFetchPlan = Readonly<
+  Pick<ReleaseDocumentFetchPlan, 'kind' | 'requestId'> & { resources: readonly FetchResource[] }
+>;
 
 /** The releases the actual lane fetches, in a stable order. */
 export function workshopPreviewActualReleaseDocumentSelections(

@@ -711,6 +711,8 @@ export const workshopTavernInstallationOwnershipSchemaV1 = z.enum([
   'automatic',
 ]);
 
+export type WorkshopTavernInstallationOwnership = z.infer<typeof workshopTavernInstallationOwnershipSchemaV1>;
+
 export const workshopTavernInstallationSummarySchemaV1 = z.strictObject({
   installationId: lowercaseUuidV4Schema,
   revision: positiveSafeIntegerSchema,
@@ -3158,6 +3160,18 @@ const workshopTavernInspectedInstallationSchemaV1 = z.strictObject({
     installationOwnership: workshopTavernInstallationOwnershipSchemaV1,
   })).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages),
 });
+
+/**
+ * Copy only manual choices. The destination resolves versions and dependencies
+ * from its own card and Registry, without importing switches or local edits.
+ */
+export function workshopTavernMigrationPackages(installation: WorkshopTavernInstallationRecordV1['installation']) {
+  return installation?.packages.flatMap(({ installationOwnership, packageId, displayName }) =>
+    installationOwnership === 'manual' ? [{ packageId, displayName } as const] : [],
+  ) ?? [];
+}
+
+export type WorkshopTavernMigrationPackages = Readonly<ReturnType<typeof workshopTavernMigrationPackages>>;
 
 export const workshopTavernInstallationRecordSchemaV1 = z.strictObject({
   handle: workshopTavernMaintenanceHandleSchemaV1,

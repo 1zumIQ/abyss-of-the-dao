@@ -489,10 +489,11 @@ describe('Tavern installation maintenance failure presentation', () => {
     expect(presentWorkshopTavernActionError('prepare', conflict, 'zh')).toContain('原位替换');
     expect(workshopTavernStateOutcome(conflict)).toBe('not-modified');
 
-    const mismatch = new WorkshopTavernBridgeActionError('stale', false, {
+    const mismatch = new WorkshopTavernBridgeActionError('verification-failed', false, {
       stage: 'target-materialization', field: 'replacements', reason: 'replacement-content-mismatch',
     });
-    expect(presentWorkshopTavernActionError('prepare', mismatch)).toContain('check again');
+    expect(presentWorkshopTavernActionError('prepare', mismatch)).toMatch(/read the character again/iu);
+    expect(presentWorkshopTavernActionError('prepare', mismatch, 'zh')).toContain('重新读取角色卡');
     const unsupported = new WorkshopTavernBridgeActionError('input-invalid', false, {
       stage: 'plan-validation', reason: 'plan-unsupported',
     });

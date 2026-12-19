@@ -117,7 +117,7 @@ type Candidate = Readonly<{
   textEdits?: readonly TextEdit[] | undefined;
 }>;
 
-function declarationRef(declaration: WorkshopEntryPatchDeclarationRef): WorkshopEntryPatchDeclarationRef {
+export function workshopEntryPatchDeclarationRef(declaration: WorkshopEntryPatchDeclarationRef): WorkshopEntryPatchDeclarationRef {
   return { packageId: declaration.packageId, version: declaration.version, entryId: declaration.entryId };
 }
 
@@ -323,7 +323,7 @@ export function createWorkshopEntryPatchMerger(input: MergeInput) {
       if (evaluation.ok) {
         results.push({ content: evaluation.content, textEdits: evaluation.textEdits, declaration });
       } else if ('conflict' in evaluation) {
-        conflicts.push({ ...evaluation.conflict, contributors: [declarationRef(declaration)] });
+        conflicts.push({ ...evaluation.conflict, contributors: [workshopEntryPatchDeclarationRef(declaration)] });
       } else {
         failures.push({ declaration, failure: evaluation.failure });
       }
@@ -331,7 +331,7 @@ export function createWorkshopEntryPatchMerger(input: MergeInput) {
     if (failures.length > 0) return {
       status: 'invalid-patch',
       failures: failures.sort((a, b) => compareWorkshopEntryPatchDeclarations(a.declaration, b.declaration))
-        .map(({ declaration, failure }) => ({ declaration: declarationRef(declaration), failure })),
+        .map(({ declaration, failure }) => ({ declaration: workshopEntryPatchDeclarationRef(declaration), failure })),
     };
 
     if (conflicts.length) return { status: 'conflict', conflicts };
@@ -353,7 +353,7 @@ export function mergeEvaluatedEntryPatches(input: Readonly<{
 }>): Exclude<WorkshopEntryMergeResult, { status: 'invalid-patch' }> {
   const results = [...input.evaluations]
     .sort((a, b) => compareWorkshopEntryPatchDeclarations(a.declaration, b.declaration))
-    .map(({ declaration, content, textEdits }) => ({ value: content, declaration: declarationRef(declaration), textEdits }));
+    .map(({ declaration, content, textEdits }) => ({ value: content, declaration: workshopEntryPatchDeclarationRef(declaration), textEdits }));
   const state: MergeState = { changes: [], conflicts: [] };
   const merged = mergeSlot(
     [],

@@ -7,7 +7,9 @@ import {
 } from '@daoyuan/domain/entry-content/facts';
 import {
   workshopEntryPatchTargetKey,
-  type WorkshopEntryPatchDeclarationRef,
+  sameReplacementIdentity,
+  type ReplacementIdentity,
+  workshopEntryPatchDeclarationRef,
   type WorkshopEntryMergeResult,
   type WorkshopEntryMergedChange,
   type WorkshopEntryPatchJson,
@@ -32,15 +34,11 @@ import {
 import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import type { InstalledContentObservation } from './installed-content';
 import { workshopTavernReleaseCoordinateKeyV1 as releaseKey } from '@daoyuan/domain/tavern';
-import { hydratedReleaseLookup, previewReleaseEntries, type HydratedReleaseDocumentClosureV1 } from './release-document-closure';
+import { hydratedReleaseLookup, previewReleaseEntries, type HydratedReleaseDocumentClosureV1, type HydratedReleaseDocumentV1 } from './release-document-closure';
 import { deepFreezeLocalPreviewValue } from './deep-freeze';
 
 /** One exact, verified release of the configuration a replacement analysis reads. */
-export type LocalPreviewReplacementRelease = Readonly<{
-  packageId: string;
-  version: string;
-  document: ReleaseDocument;
-}>;
+export type LocalPreviewReplacementRelease = Pick<HydratedReleaseDocumentV1, 'packageId' | 'version' | 'document'>;
 
 /**
  * The exact card as the owner of built-in targets. `original` answers the
@@ -58,9 +56,7 @@ export type LocalPreviewCoreReplacementSource = Readonly<{
 type FailedMerge = Extract<WorkshopEntryMergeResult, { status: 'invalid-patch' | 'conflict' }>;
 
 /** Only a successful merge has an effective body or a changed default. */
-export type LocalPreviewReplacementTarget = Pick<ReplacementTargetGroup, 'target' | 'kind' | 'ownerVersion'> & Readonly<{
-  declarations: readonly WorkshopEntryPatchDeclarationRef[];
-}> & (
+export type LocalPreviewReplacementTarget = ReplacementIdentity<ReplacementTargetGroup['kind']> & (
   | Readonly<{
       status: 'merged';
       expected: WorkshopEntryPatchJson;
@@ -94,22 +90,7 @@ export const EMPTY_LOCAL_PREVIEW_REPLACEMENT_ANALYSIS_V1: LocalPreviewReplacemen
 });
 
 export { workshopEntryPatchTargetKey as localPreviewReplacementTargetKey };
-export { workshopEntryPatchFailureLocation, type WorkshopEntryMergedChange } from '@daoyuan/domain/entry-patch';
-
-type ReplacementIdentity = Pick<LocalPreviewReplacementTarget, 'ownerVersion' | 'declarations'>;
-
-/** Within a pinned Index the exact owner and ordered signed declarations fix the result. */
-export function sameLocalPreviewReplacement(left: ReplacementIdentity, right: ReplacementIdentity): boolean {
-  if (left === right) return true;
-  return left.ownerVersion === right.ownerVersion
-    && left.declarations.length === right.declarations.length
-    && left.declarations.every((declaration, index) => {
-      const other = right.declarations[index]!;
-      return declaration.packageId === other.packageId
-        && declaration.version === other.version
-        && declaration.entryId === other.entryId;
-    });
-}
+export { sameReplacementIdentity, workshopEntryPatchFailureLocation, type WorkshopEntryMergedChange } from '@daoyuan/domain/entry-patch';
 
 type ReleaseEntry = ReleaseDocument['entries'][string];
 
@@ -176,7 +157,7 @@ export function analyzeLocalPreviewReplacements(input: Readonly<{
   const installed = new Map(input.installed?.targets.map(item => [workshopEntryPatchTargetKey(item.target), item]));
   const targets = analysis.groups.map(group => {
     const prior = installed.get(workshopEntryPatchTargetKey(group.target));
-    if (prior?.status === 'merged' && sameLocalPreviewReplacement(prior, group)) return prior;
+    if (prior?.status === 'merged' && sameReplacementIdentity(prior, group)) return prior;
     return mergeLocalPreviewTarget(group, input.core, owners, input.closure);
   });
 
@@ -199,7 +180,7 @@ export function mergeLocalPreviewTarget(
   const { kind } = group;
   const original = localPreviewReplacementOriginal({ core, owners, target: group.target });
   const base = { target: group.target, kind, ownerVersion: group.ownerVersion };
-  const declarations = () => group.declarations.map(({ packageId, version, entryId }) => ({ packageId, version, entryId }));
+  const declarations = () => group.declarations.map(workshopEntryPatchDeclarationRef);
   if (original === null) return { ...base, declarations: declarations(), status: 'original-unavailable', expected: null };
   const { packageId, entryId } = group.target;
   const rebasedFrom = new Set<string>();
