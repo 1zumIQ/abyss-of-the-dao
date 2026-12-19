@@ -1,5 +1,5 @@
 import { defineConfig, devices } from '@playwright/test';
-import { retries } from '@daoyuan/config/testing/playwright';
+import { retries, trace } from '@daoyuan/config/testing/playwright';
 
 // The OAuth fixture owns its HTTPS server; no Wiki deployment or credentials are used.
 // The .acceptance.ts suffix keeps this isolated suite out of the root app server run.
@@ -11,7 +11,7 @@ export default defineConfig({
   workers: 2,
   timeout: 30_000,
   expect: { timeout: 8_000 },
-  use: { ignoreHTTPSErrors: true, trace: 'retain-on-failure' },
+  use: { ignoreHTTPSErrors: true, trace },
   projects: [
     { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
     { name: 'webkit', use: { ...devices['Desktop Safari'] } },
