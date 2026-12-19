@@ -52,8 +52,37 @@ export const wellFormedUnicodeTextSchema = z.string().refine(isWellFormedUnicode
   message: 'Text must be well-formed Unicode',
 });
 
+// V8 hashes longer strings by length alone, so a lookup costs at most an
+// exact comparison, usually against the same string, instead of a normalization.
+const NFC_EVIDENCE_MIN_LENGTH = 16 * 1024;
+let nfcEvidence: Set<string> | undefined;
+
+function isNfc(value: string): boolean {
+  if (!nfcEvidence || value.length < NFC_EVIDENCE_MIN_LENGTH) return isAscii(value) || value.normalize('NFC') === value;
+  if (nfcEvidence.has(value)) return true;
+  const normalized = isAscii(value) || value.normalize('NFC') === value;
+  if (normalized) nfcEvidence.add(value);
+  return normalized;
+}
+
+/**
+ * Runs one synchronous operation in which an exactly equal long text, such as
+ * an unchanged body checked once per patch and again for the merged result,
+ * is normalized once. Only positive results are kept, and only until the
+ * outermost call returns.
+ */
+export function withNfcEvidence<T>(operation: () => T): T {
+  if (nfcEvidence) return operation();
+  nfcEvidence = new Set();
+  try {
+    return operation();
+  } finally {
+    nfcEvidence = undefined;
+  }
+}
+
 export const nfcTextSchema = wellFormedUnicodeTextSchema
-  .refine((value) => isAscii(value) || value.normalize('NFC') === value, {
+  .refine(isNfc, {
     message: 'Text must use NFC normalization',
   });
 
