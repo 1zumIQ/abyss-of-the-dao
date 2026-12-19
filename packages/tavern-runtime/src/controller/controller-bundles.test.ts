@@ -160,9 +160,10 @@ it('applies the unified injection to the original 5.7.0 bindings across removal 
       expect(runtime.directories?.factions).toEqual(primary.find(entry => entry.uid === 24)!.content);
     } else {
       expect(runtime.directories?.immortalCharacters).toContain('玖柒');
+      expect(runtime.directories?.immortalCharacters).not.toMatch(/南可熙|李未晞|檀虹羽/u);
       expect(runtime.directories?.characters).toContain('广寒宫');
-      expect(runtime.directories?.characters).not.toMatch(/桃幽|万金柝|金玉满|公孙清|顶尖商会势力关键人物/u);
-      expect(runtime.directories?.factions).toContain('南梁古国:');
+      expect(runtime.directories?.characters).not.toMatch(/桃幽|万金柝|金玉满|公孙清|顶尖商会势力关键人物|苏半夏|洛挽心|叶云娇|白祈昼/u);
+      expect(runtime.directories?.factions).toContain('，暗藏斩仙盟反抗势力');
       expect(runtime.directories?.factions).not.toMatch(/- (桃花宗|星道宗|万宝楼|黑金阁):/u);
     }
   }
@@ -274,7 +275,7 @@ it('checks retained local directories but accepts a provider removal that restor
   }
   await apply(harness, await proposal(true), 'install_directory_provider');
   const installed = adapter.state;
-  for (const uid of [36, 93, 155, null]) {
+  for (const uid of [5, 36, 93, 155, null]) {
     adapter.state = {
       ...installed,
       regexes: installed.regexes.map((regex, i) => uid === null && i === 0 ? { ...regex, replaceString: 'Local' } : regex),

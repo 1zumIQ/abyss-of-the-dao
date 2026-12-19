@@ -88,6 +88,18 @@ describe('5.7.0 Workshop Injection', () => {
     }
   });
 
+  it('preserves cross-references and unowned content when a section loses its last member', () => {
+    const all = bundledReleases.flatMap(bundle => bundle.uids);
+    const installed = new Set(bundledReleases.map(bundle => bundle.packageId));
+    const active = new Set(all.filter(uid => uid !== 250));
+    expect(directoryChanged(version, installed, active)).toBe(false);
+    expect(factions(active)).toBe(body(24));
+    active.delete(305);
+    expect(characters(active)).not.toContain('## 戮血门');
+    const edited = body(36).replace('## 戮血门', '## 戮血门\n- Local addition');
+    expect(compileDirectory('characters', edited)!(active)).toContain('## 戮血门\n- Local addition');
+  });
+
   it('retains the original slot memberships across all bundle selections', () => {
     const pools = getWorkshopLegacyCharacterPools(version)!;
     for (let mask = 0; mask < 2 ** bundledReleases.length; mask++) {
