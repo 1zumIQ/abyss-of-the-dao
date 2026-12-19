@@ -227,6 +227,7 @@ export function createWorkshopPreviewViewState(
     card,
     baseline: state.baseline,
     undoDepth: state.undoDepth,
+    poolPlan: state.proposalState?.poolPlan,
     packageIntentDirection,
   }, projection);
 }

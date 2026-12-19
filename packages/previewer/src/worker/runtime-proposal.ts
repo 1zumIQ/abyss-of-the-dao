@@ -13,9 +13,7 @@ import {
   type LocalPreviewPackageContentStateV1,
 } from '@daoyuan/previewer/domain/package-release-content';
 import {
-  applyLocalPreviewDirectSwitchActionV1,
   commitPreparedLocalPreviewProposalActionV1,
-  createLocalPreviewProposalStateV1,
   discardLastLocalPreviewProposalUndoFrameV1,
   localPreviewProposalVisibleStateEqualV1,
   type LocalPreviewDirectSwitchActionV1,
@@ -75,8 +73,15 @@ type PackageIntentMember = Readonly<{
   intent: PackageIntentRequest['intent'];
 }>;
 
+export type ProposalOutcome = Readonly<{
+  kind: 'state';
+  analysis?: LocalPreviewReplacementAnalysis;
+  packageIntentDirection?: WorkshopPreviewPackageIntentDirection | null;
+}>;
+
 export type PendingProposalCommit = Readonly<{
   prepared: PreparedLocalPreviewProposalActionV1;
+  fallback?: () => ProposalOutcome;
   // A batch commits several intents at once and reports no single direction.
   mutation: Readonly<{
     kind: 'intents';
@@ -316,12 +321,28 @@ function releaseDefaultsForClosure(
   return { defaults: { status: 'complete', releases, coreDefaults }, analysis };
 }
 
+export function evaluateProposal(
+  prepared: PreparedLocalPreviewProposalActionV1,
+  closure: HydratedReleaseDocumentClosureV1 | null,
+  core: LocalPreviewCoreReplacementSource | null,
+  installed: LocalPreviewReplacementAnalysis | null,
+) {
+  const evaluated = closure && prepared.result.status === 'resolved'
+    ? releaseDefaultsForClosure(prepared.result.packages, closure, core, installed)
+    : null;
+  return {
+    proposalState: commitPreparedLocalPreviewProposalActionV1(prepared, evaluated?.defaults ?? null),
+    analysis: evaluated?.analysis,
+  };
+}
+
 /**
  * Commits a prepared proposal action with its hydrated target evidence.
  * Returns the proposal and evidence closure the runtime stores; the package
  * content, intent overlay and undo stack are updated in place.
  */
 export function commitWorkshopPreviewProposalAction(
+  candidate: ReturnType<typeof evaluateProposal>,
   pending: PendingProposalCommit,
   hydratedTargetEvidence: HydratedReleaseDocumentClosureV1 | null,
   session: Readonly<{
@@ -329,7 +350,6 @@ export function commitWorkshopPreviewProposalAction(
     recognition: InstalledPackageRecognitionV1 | null;
     evidenceClosure: HydratedReleaseDocumentClosureV1 | null;
     actualReleases: ReadonlyMap<string, string>;
-    core: LocalPreviewCoreReplacementSource | null;
     installedReplacements: LocalPreviewReplacementAnalysis | null;
   }>,
   target: Readonly<{
@@ -342,20 +362,7 @@ export function commitWorkshopPreviewProposalAction(
   evidenceClosure: HydratedReleaseDocumentClosureV1 | null;
   analysis?: LocalPreviewReplacementAnalysis;
 }> {
-  const releaseDefaults = pending.prepared.result.status === 'resolved'
-    ? hydratedTargetEvidence === null
-      ? null
-      : releaseDefaultsForClosure(
-          pending.prepared.result.packages,
-          hydratedTargetEvidence,
-          session.core,
-          session.installedReplacements,
-        )
-    : null;
-  let proposalState = commitPreparedLocalPreviewProposalActionV1(
-    pending.prepared,
-    releaseDefaults?.defaults ?? null,
-  );
+  let { proposalState } = candidate;
   const evidenceClosure = composeWorkshopPreviewEvidenceClosure(
     hydratedTargetEvidence,
     pending.prepared.result.packages,
@@ -389,7 +396,7 @@ export function commitWorkshopPreviewProposalAction(
   } else {
     target.undo.push(pending.undo);
   }
-  return { proposalState, evidenceClosure, analysis: releaseDefaults?.analysis };
+  return { proposalState, evidenceClosure, analysis: candidate.analysis };
 }
 
 function synchronizePackageContent(
@@ -408,19 +415,13 @@ function synchronizePackageContent(
 
 /** Applies a direct switch and returns the proposal the runtime stores. */
 export function applyWorkshopPreviewDirectSwitch(
-  actionId: string,
+  proposalState: LocalPreviewProposalStateV1,
   action: LocalPreviewDirectSwitchActionV1,
-  current: LocalPreviewProposalStateV1 | null,
   target: Readonly<{
     packageContent: Map<string, LocalPreviewPackageContentStateV1>;
     undo: WorkshopPreviewWorkerUndo[];
   }>,
 ): LocalPreviewProposalStateV1 {
-  const proposal = current ?? createLocalPreviewProposalStateV1();
-  const proposalState = applyLocalPreviewDirectSwitchActionV1(proposal, {
-    actionId,
-    action,
-  });
   const owner = 'owner' in action ? action.owner : 'target' in action ? action.target : null;
   const pkg = owner?.kind === 'package' ? proposalState.packages.find(({ id }) => id === owner.id) : undefined;
   target.undo.push({

@@ -953,7 +953,7 @@ export class WorkshopPreviewSession {
         plan.resources,
         { signal: controller.signal },
       )).pipe(
-        Effect.catch((cause) => this.#releaseDocumentLoadFailure(controller, plan, cause)),
+        Effect.catch((cause) => plan.optionalPool ? Effect.succeed(null) : this.#releaseDocumentLoadFailure(controller, plan, cause)),
         Effect.ensuring(Effect.sync(() => {
           if (this.#resourceDeadlineOwner === controller) {
             this.#resourceDeadline.clear();
@@ -961,31 +961,16 @@ export class WorkshopPreviewSession {
           }
         })),
       );
-      if (
-        controller.signal.reason
-        instanceof WorkshopPreviewReleaseDocumentDeadlineError
-      ) {
-        yield* checked(() => this.#assertCurrentResourceFetchOwner(controller, plan));
-        this.#resourceAbortController = null;
-        this.#setState(incompleteState(
-          this.#state,
-          workerFailureFromErrorCode('RELEASE_DOCUMENT_CLOSURE_INVALID'),
-        ));
-        return yield* Effect.fail(new WorkshopPreviewWorkerActionError({
-          ...workerFailureFromErrorCode('RELEASE_DOCUMENT_CLOSURE_INVALID'),
-          diagnostic: { stage: 'release-document-load', code: 'RELEASE_DOCUMENT_LOAD_FAILED' },
-        }));
-      }
-      yield* checked(() => this.#assertCurrentResourceFetch(controller, plan));
+      const timedOut = controller.signal.reason instanceof WorkshopPreviewReleaseDocumentDeadlineError;
+      yield* checked(() => timedOut
+        ? this.#assertCurrentResourceFetchOwner(controller, plan)
+        : this.#assertCurrentResourceFetch(controller, plan));
       this.#resourceAbortController = null;
-      const fetchedValue: unknown = fetched;
-      if (
-        !isUint8ArrayList(fetchedValue)
-        || fetchedValue.length !== plan.resources.length
-        || fetchedValue.some((bytes, index) => (
-          bytes.byteLength !== plan.resources[index]?.byteLength
-        ))
-      ) {
+      if (timedOut || !isUint8ArrayList(fetched) || fetched.length !== plan.resources.length
+        || fetched.some((bytes, index) => bytes.byteLength !== plan.resources[index]?.byteLength)) {
+        if (plan.optionalPool) return yield* this.#dispatchInternal({
+          kind: 'complete-release-documents', requestId: plan.requestId, documents: [],
+        }, 'state');
         this.#setState(incompleteState(
           this.#state,
           workerFailureFromErrorCode('RELEASE_DOCUMENT_CLOSURE_INVALID'),
@@ -995,7 +980,7 @@ export class WorkshopPreviewSession {
           diagnostic: { stage: 'release-document-load', code: 'RELEASE_DOCUMENT_LOAD_FAILED' },
         }));
       }
-      const documents = fetchedValue.map((bytes) => ({ bytes }));
+      const documents = fetched.map((bytes) => ({ bytes }));
       const outcome = yield* this.#dispatchInternal({
         kind: lane === 'actual' ? 'complete-actual-release-documents' : 'complete-release-documents',
         requestId: plan.requestId,

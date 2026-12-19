@@ -118,12 +118,10 @@ describe('quick character creation persistence', () => {
     },
   );
 
-  it('persists the wildcard character-pool DLC dependency, mode and entry identity, and replays the edited draft', async () => {
+  it('persists the mode and entry identity, and replays the edited draft', async () => {
     const created = await create();
     const source = await transaction((tx) => runPromise(readCurrentDraftSource(tx, created.draftId)));
-    expect(source?.draft.dependencies).toEqual({
-      [WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId]: '*',
-    });
+    expect(source?.draft.dependencies).toEqual({});
     const [entryId, entry] = Object.entries(source!.draft.entries)[0]!;
     if (entry.type !== 'character' || entry.operation !== 'add') throw new Error('Expected character addition');
     await transaction((tx) => updateWorkshopDraftEntry(actor, tx, updateDraftEntryCommandSchema.parse({

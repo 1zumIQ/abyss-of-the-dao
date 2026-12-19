@@ -197,6 +197,7 @@ export default {
     ],
     'domain.opening': ['domain.dymod', 'schema.text', 'schema.versioned-envelope', 'domain.mod-content'],
     'domain.tavern': [
+      'content.character.registry',
       'domain.registry-limits',
       'crypto.sha256',
       'embed.protocol',

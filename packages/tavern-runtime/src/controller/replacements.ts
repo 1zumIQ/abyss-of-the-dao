@@ -23,6 +23,7 @@ import {
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
 } from '@daoyuan/domain/tavern/character-regex-contract';
+import type { PoolCharacter } from '@daoyuan/domain/tavern/character-pool';
 import { characterPoolSlotIssues, workshopReplacementContentSha256 } from '@daoyuan/domain/tavern/replacement-content';
 import * as Effect from 'effect/Effect';
 
@@ -73,6 +74,7 @@ export type WorkshopTavernCoreCardSource = Readonly<{
 type PlanReplacement = WorkshopTavernApplyPlan['target']['replacements'][number];
 
 type ResolvedReplacement = PlanReplacement & Readonly<{
+  builtinCharacter?: WorkshopTavernReplacementRecordV1['builtinCharacter'];
   ownerVersion: string;
   content: WorkshopEntryPatchJson;
 }>;
@@ -409,7 +411,12 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
       if (sourceMerged.status === 'merged') sourceContent = sourceMerged.content;
     }
 
-    const resolved = { ...replacement, ownerVersion, content: merged.content };
+    const uid = core?.record.kind === 'worldbook' ? core.record.entry.uid : undefined;
+    const injection = kind === 'character' && uid !== undefined ? (merged.content as PoolCharacter).injection : undefined;
+    const resolved = {
+      ...replacement, ownerVersion, content: merged.content,
+      ...(injection && uid !== undefined && { builtinCharacter: { uid, injection } }),
+    };
     replacements.push(resolved);
     if (core !== null) {
       coreTargets.push(coreTargetWrite(resolved, core.record, sourceContent, input.rewritesWorldbookEntries));
@@ -435,7 +442,7 @@ function ledgerReplacementRecords(
 ): WorkshopTavernReplacementRecordV1[] {
   return replacements
     .filter(({ declarations }) => declarations.length > 0)
-    .map(({ target, kind, ownerVersion, declarations, content }) => {
+    .map(({ target, kind, ownerVersion, declarations, content, builtinCharacter }) => {
       const images = isWorkshopEntityEntryKind(kind)
         ? (content as Readonly<{ images?: readonly ImageV2[] }>).images
         : undefined;
@@ -444,6 +451,7 @@ function ledgerReplacementRecords(
         kind,
         ownerVersion,
         declarations: [...declarations],
+        ...(builtinCharacter && { builtinCharacter }),
         ...(images === undefined ? {} : { images: images.map((image) => ({ ...image, tags: [...image.tags] })) }),
       }) as WorkshopTavernReplacementRecordV1;
     });

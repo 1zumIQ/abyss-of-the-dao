@@ -1,4 +1,3 @@
-import { characterRequiresPoolInjection } from '@daoyuan/domain/entry-content/facts';
 import { isValidCharacterName } from '@daoyuan/domain/mod-content/character-name';
 
 import { entityPatchedResultAsAddition, entityRulesKind } from './entity';
@@ -17,5 +16,4 @@ export const characterRulesKind: RulesEntryKind<'character'> = {
     }]
   ),
   authoringFindings: (entry) => characterContentFindings(entry.content.worldbook),
-  requiresCharacterInjection: (entry) => characterRequiresPoolInjection(entry.content),
 };

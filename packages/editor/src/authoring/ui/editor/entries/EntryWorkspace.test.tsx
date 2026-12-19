@@ -19,7 +19,6 @@ import {
 import {
   type WorkshopAuthoringEntryList,
   type WorkshopAuthoringEntryReadModel,
-  type WorkshopAuthoringEditorRelationsV1,
   type WorkshopAuthoringEditorReadModelV1,
 } from '@daoyuan/editor/authoring/domain';
 
@@ -651,31 +650,7 @@ describe('EntryWorkspace replacements', () => {
   });
 });
 
-describe('EntryWorkspace character dependency notice', () => {
-  const dependencyLink = () => screen.queryByRole('link', { name: t('characterdependencynotice.setCharacterPoolDependency') });
-
-  it('links to relations only after confirming the dependency is missing', async () => {
-    const response = deferred<WorkshopAuthoringEditorRelationsV1>();
-    api.getRelationsSection.mockReturnValue(response.promise);
-    renderWorkspace({ initialEntry: characterB('雪') });
-    expect(dependencyLink()).not.toBeInTheDocument();
-
-    await act(async () => response.resolve({ draftId, revision: 1, dependencies: {}, conflicts: {} }));
-
-    expect(await screen.findByRole('link', { name: t('characterdependencynotice.setCharacterPoolDependency') }))
-      .toHaveAttribute('href', `/workshop/drafts/${draftId}/relations`);
-  });
-
-  it('withdraws the dependency advice once the character is disabled', async () => {
-    const user = userEvent.setup();
-    renderWorkspace({ initialEntry: characterB('雪') });
-    await screen.findByRole('link', { name: t('characterdependencynotice.setCharacterPoolDependency') });
-
-    await user.click(screen.getByRole('switch', { name: t('worldbookfields.enableEntry') }));
-
-    expect(dependencyLink()).not.toBeInTheDocument();
-  });
-
+describe('EntryWorkspace character switches', () => {
   it('keeps pool choices independent when the parent entry is toggled', async () => {
     const user = userEvent.setup();
     renderWorkspace({ initialEntry: characterB('雪') });
@@ -691,12 +666,7 @@ describe('EntryWorkspace character dependency notice', () => {
     expect(rankings).not.toBeChecked();
     expect(encounters).toBeChecked();
     await user.click(encounters);
-    expect(dependencyLink()).not.toBeInTheDocument();
-  });
-
-  it('does not apply editable-draft dependency advice to a read-only character', () => {
-    renderWorkspace({ editable: false, initialEntry: characterB('雪') });
-    expect(dependencyLink()).not.toBeInTheDocument();
+    expect(encounters).not.toBeChecked();
   });
 });
 

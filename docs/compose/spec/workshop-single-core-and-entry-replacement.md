@@ -208,8 +208,7 @@ Keep historical readers and signed bytes intact. Follow
 contracts and record each lineage with its owner. Clients must reject
 unsupported edits. Never drop them during down-level encoding or replay.
 
-Replace component-specific injection rules with a direct dependency on the
-pool DLC, checked by the [submission rule](../../architecture/workshop-card-core.md#official-character-pool-dlc).
+Follow the [pool planning rule](../../architecture/workshop-card-core.md#official-character-pool-dlc).
 Preserve observed Regexes on import.
 Preview migration against verified bodies even when the old card already
 contains Workshop templates.

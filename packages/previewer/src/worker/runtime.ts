@@ -1,3 +1,4 @@
+import { mergedSuccessfully, poolId, poolRelease, rosterChanged } from './runtime-character-pool';
 import { createLocalPreviewCoreReplacementSource } from '@daoyuan/previewer/domain/core-originals';
 import { DAOYUAN_CORE_ID } from '@daoyuan/domain/entry-patch';
 import type { CardBuiltinEntry, SourceContentHash } from '@daoyuan/domain/card-manifest';
@@ -20,8 +21,10 @@ import {
   type LocalPreviewPackageContentStateV1,
 } from '@daoyuan/previewer/domain/package-release-content';
 import {
+  applyLocalPreviewDirectSwitchActionV1,
   createLocalPreviewProposalStateV1,
   prepareLocalPreviewProposalActionV1,
+  resolvePoolSelection,
   undoLocalPreviewProposalActionV1,
   type LocalPreviewDirectSwitchActionV1,
   type LocalPreviewProposalActionV1,
@@ -95,10 +98,12 @@ import {
   applyWorkshopPreviewDirectSwitch,
   applyWorkshopPreviewPackageContent,
   commitWorkshopPreviewProposalAction,
+  evaluateProposal,
   createWorkshopPreviewPendingProposalCommit,
   executeWorkshopPreviewPackageIntent,
   executeWorkshopPreviewPackageIntents,
   type PendingProposalCommit,
+  type ProposalOutcome,
 } from './runtime-proposal';
 import {
   acceptWorkshopPreviewRegistrySnapshot,
@@ -142,13 +147,7 @@ export type { WorkshopPreviewWorkerFailureReporter } from './failure-reporter';
 
 type PendingHydration = PendingReleaseDocumentHydration<PendingProposalCommit>;
 
-type WorkerExecutionOutcome =
-  | Readonly<{
-    kind: 'state';
-    packageIntentDirection?: WorkshopPreviewPackageIntentDirection | null;
-    analysis?: LocalPreviewReplacementAnalysis;
-  }>
-  | WorkshopPreviewReleaseDocumentFetchPlan;
+type WorkerExecutionOutcome = ProposalOutcome | WorkshopPreviewReleaseDocumentFetchPlan;
 
 /**
  * Port: the built-in originals an exact card's originals document proves
@@ -358,6 +357,7 @@ export class WorkshopPreviewWorkerRuntime {
           sessionRevision: request.sessionRevision,
           actionId: request.actionId,
           requestId: outcome.requestId,
+          ...(this.#pendingHydration?.lane === 'proposal' && this.#pendingHydration.proposal?.fallback && { optionalPool: true as const }),
           resources: [...outcome.resources],
         });
         return true;
@@ -592,8 +592,7 @@ export class WorkshopPreviewWorkerRuntime {
       return { kind: 'state' };
     }
     if (request.kind === 'apply-direct-switch') {
-      this.#applyDirectSwitch(request, request.action);
-      return { kind: 'state' };
+      return this.#applyDirectSwitch(request, request.action, actionEpoch);
     }
     if (request.kind === 'restore-replacement-targets') {
       this.#restoreReplacementTargets(request.targets);
@@ -623,10 +622,16 @@ export class WorkshopPreviewWorkerRuntime {
     diagnosticContext.stage = 'release-document-load';
     const hydration = this.#pendingHydration;
     this.#pendingHydration = null;
-    const { pending, closure } = await hydrateWorkshopPreviewReleaseDocuments(
-      request, hydration, { actionEpoch, registry: this.#registry },
-    );
-    return this.#finishHydration(request, pending, closure, diagnosticContext);
+    try {
+      const { pending, closure } = await hydrateWorkshopPreviewReleaseDocuments(
+        request, hydration, { actionEpoch, registry: this.#registry },
+      );
+      return await this.#finishHydration(request, pending, closure, diagnosticContext);
+    } catch (error) {
+      if (hydration?.lane !== 'proposal' || !hydration.proposal?.fallback || hydration.requestId !== request.requestId) throw error;
+      this.#assertCommitFence(request, actionEpoch, hydration.registry);
+      return hydration.proposal.fallback();
+    }
   }
 
   async #bootstrapRegistry(
@@ -748,13 +753,15 @@ export class WorkshopPreviewWorkerRuntime {
       },
     );
 
-    if (prepared.result.status !== 'resolved') return this.#commitProposalAction(pending, null);
-    const selections = prepared.result.packages.map(({ packageId, version }) => (
-      Object.freeze({ packageId, version })
-    ));
+    return this.#hydrateProposal(request, pending, actionEpoch);
+  }
+
+  async #hydrateProposal(request: WorkshopPreviewWorkerRequest, pending: PendingProposalCommit, actionEpoch: number): Promise<WorkerExecutionOutcome> {
+    const { prepared } = pending;
+    if (prepared.result.status !== 'resolved') return pending.fallback?.() ?? this.#commitProposalAction(pending, null);
     const { hydration, fetchPlan } = this.#prepareReleaseDocumentSelections(
       request,
-      selections,
+      prepared.result.packages,
       actionEpoch,
       'proposal',
       pending,
@@ -770,8 +777,10 @@ export class WorkshopPreviewWorkerRuntime {
   #commitProposalAction(
     pending: PendingProposalCommit,
     hydratedTargetEvidence: HydratedReleaseDocumentClosureV1 | null,
-  ): WorkerExecutionOutcome {
+    candidate = evaluateProposal(pending.prepared, hydratedTargetEvidence, this.#replacements.core, this.#replacements.installed),
+  ) {
     const committed = commitWorkshopPreviewProposalAction(
+      candidate,
       pending,
       hydratedTargetEvidence,
       this.#actualEvidence(),
@@ -784,7 +793,7 @@ export class WorkshopPreviewWorkerRuntime {
     this.#proposalState = committed.proposalState;
     this.#evidenceClosure = committed.evidenceClosure;
     return {
-      kind: 'state',
+      kind: 'state' as const,
       packageIntentDirection: pending.mutation.kind === 'intents' ? pending.mutation.direction : null,
       analysis: committed.analysis,
     };
@@ -793,13 +802,62 @@ export class WorkshopPreviewWorkerRuntime {
   #applyDirectSwitch(
     request: WorkshopPreviewWorkerRequest,
     action: LocalPreviewDirectSwitchActionV1,
-  ): void {
-    this.#proposalState = applyWorkshopPreviewDirectSwitch(
-      request.actionId,
-      action,
-      this.#proposalState,
-      { packageContent: this.#packageContent, undo: this.#undo },
-    );
+    epoch: number,
+  ): Promise<WorkerExecutionOutcome> {
+    const before = this.#proposalState ?? createLocalPreviewProposalStateV1();
+    const next = applyLocalPreviewDirectSwitchActionV1(before, { actionId: request.actionId, action });
+    return this.#planPool(request, epoch, next, this.#evidenceClosure, this.#replacementView?.proposed ?? null,
+      (state) => {
+        this.#proposalState = applyWorkshopPreviewDirectSwitch(state, action, {
+          packageContent: this.#packageContent, undo: this.#undo,
+        });
+        return { kind: 'state' };
+      });
+  }
+
+  /** Keep the first solve private until the optional exact release has also merged. */
+  async #planPool(
+    request: WorkshopPreviewWorkerRequest,
+    epoch: number,
+    state: LocalPreviewProposalStateV1,
+    closure: HydratedReleaseDocumentClosureV1 | null,
+    analysis: LocalPreviewReplacementAnalysis | null,
+    commit: (state: LocalPreviewProposalStateV1) => ProposalOutcome,
+    initial?: PendingProposalCommit,
+  ): Promise<WorkerExecutionOutcome> {
+    const before = initial?.prepared.before ?? this.#proposalState;
+    const selected = state.packages.some(pkg => pkg.id === poolId);
+    const suggested = selected && !initial && before?.poolPlan === 'suggested';
+    if (!before || !state.core || (selected && !suggested) || !analysis
+      || state.resolution.status === 'unsatisfiable' || state.resolution.status === 'incomplete') return commit(state);
+    const changed = rosterChanged(state, this.#replacements.core, closure, analysis);
+    if (changed === selected) return commit(suggested ? { ...state, poolPlan: 'suggested' } : state);
+    const registry = this.#requireRegistry();
+    const first = this.#replacements;
+    const fallback = () => {
+      this.#replacements = first;
+      return commit({ ...state, poolPlan: suggested ? 'suggested' : 'static' });
+    };
+    const release = poolRelease(registry, state.core.version);
+    if (!release || state.hardExclusions.includes(poolId)) return fallback();
+    const actionId = initial?.prepared.actionId ?? request.actionId;
+    try {
+      const retry = await resolvePoolSelection(before, state, actionId, suggested
+        ? { kind: 'remove-package', packageId: poolId, allowAsDependency: true }
+        : { kind: 'pin-package', selection: {
+            packageId: poolId, packageType: 'dlc', version: release.version, artifactSha256: release.artifact.sha256,
+          } }, this.#requireResolver());
+      this.#assertCommitFence(request, epoch, registry);
+      const pending = initial ?? createWorkshopPreviewPendingProposalCommit(retry, { kind: 'proposal' }, {
+        core: first.core, evidenceClosure: this.#evidenceClosure, packageContent: this.#packageContent,
+        packageIntents: this.#packageIntentCoordinator,
+      });
+      this.#releaseDocuments.retain(closure);
+      return await this.#hydrateProposal(request, { ...pending, prepared: retry, fallback }, epoch);
+    } catch {
+      this.#assertCommitFence(request, epoch, registry);
+      return fallback();
+    }
   }
 
   /**
@@ -979,7 +1037,15 @@ export class WorkshopPreviewWorkerRuntime {
       this.#rebuildActualStateAndContent();
     } else if (pending.proposal) {
       if (diagnosticContext) diagnosticContext.stage = 'automatic-check';
-      return this.#commitProposalAction(pending.proposal, closure);
+      const proposal = pending.proposal;
+      const candidate = evaluateProposal(proposal.prepared, closure, history.core, this.#replacements.installed);
+      const { proposalState, analysis } = candidate;
+      if (proposal.fallback) {
+        if (!analysis || !mergedSuccessfully(analysis)) return proposal.fallback();
+        return this.#commitProposalAction(proposal, closure, candidate);
+      }
+      return this.#planPool(request, sessionEpoch, proposalState, closure, analysis ?? null,
+        state => this.#commitProposalAction(proposal, closure, { ...candidate, proposalState: state }), proposal);
     } else {
       this.#evidenceClosure = composeWorkshopPreviewEvidenceClosure(closure, pending.selections, this.#actualEvidence());
     }

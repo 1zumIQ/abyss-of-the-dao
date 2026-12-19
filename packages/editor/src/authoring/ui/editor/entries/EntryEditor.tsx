@@ -48,7 +48,6 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort, portStep } from '@daoyuan/effect-kit/ports';
 import { entryContentPathForPointer, focusEditorElement, focusTextPosition } from '../navigation';
-import { CharacterDependencyNotice } from './CharacterDependencyNotice';
 import type { WorldbookFieldsHandle } from './kinds/EntryFields';
 import { editorEntryForm, editorResourceEntryForm } from './kinds';
 import { EntryHead } from './EntryHead';
@@ -499,10 +498,6 @@ const InlineEntryEditor = memo(function InlineEntryEditor({
               {translateCopy("entryeditor.afterFixingIssuesValidateAgainInVersionsAndSubmission")}</p>
           ) : null}
         </Notice>
-      ) : null}
-
-      {variant === 'full' && editable && Form.showsDependencyNotice?.(entry) === true ? (
-        <CharacterDependencyNotice draftId={initial.draftId} />
       ) : null}
 
       {scriptLocked && sectionEditable ? (

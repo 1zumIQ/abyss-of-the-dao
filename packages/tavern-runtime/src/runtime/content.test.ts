@@ -1,5 +1,8 @@
 // @vitest-environment node
 
+import { getWorkshopLegacyCharacterPools } from '@daoyuan/card-data/character-pools';
+import { loadPublishedCardCoreSnapshot } from '@daoyuan/card-data/manifests';
+import { characterPoolCandidates } from '@daoyuan/domain/tavern/character-pool';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -74,6 +77,28 @@ describe('Workshop Tavern content runtime', () => {
       runtime.replaceContent([], workshopOrigin, []);
       await expect(runPromise(runtime.characters.rand({ ...seed, coreVersion }))).resolves.toBeNull();
     }
+  });
+
+  it('preserves each stock 5.6 roster and filters only the affected slots after a patch', async () => {
+    const { card } = await loadPublishedCardCoreSnapshot('5.6.0');
+    const pools = getWorkshopLegacyCharacterPools(card.coreVersion)!;
+    const enabled = card.entries.flatMap(entry => entry.defaultEnabled && entry.sourceBinding.sourceType === 'worldbook'
+      ? [entry.sourceBinding.sourceId] : []);
+    const inactive = { displayName: 'Extra', injection: { beautyRankings: false, automaticEncounters: false } };
+    const stock = characterPoolCandidates(pools, enabled, new Map(), [inactive]);
+    expect(stock.map(names => new Set(names))).toEqual(pools.map(names => new Set(names)));
+    const patched = characterPoolCandidates(pools, enabled, new Map([[151, { automaticEncounters: false }]]), []);
+    expect(patched[0]).not.toContain('侯小妹');
+    expect(patched.slice(4)).toEqual(stock.slice(4));
+  });
+
+  it('filters built-in draws by merged participation without disabling the entry', async () => {
+    const runtime = createWorkshopContentRuntime();
+    runtime.replaceContent([], workshopOrigin, [151], undefined,
+      new Map([[151, { automaticEncounters: false, beautyRankings: false }]]));
+    await expect(runPromise(runtime.characters.rand(seed))).resolves.toBeNull();
+    runtime.replaceContent([], workshopOrigin, [151]);
+    await expect(runPromise(runtime.characters.rand(seed))).resolves.toBe('侯小妹');
   });
 
   it('keeps the shipped compound choice only while both source characters are enabled', async () => {

@@ -1,5 +1,9 @@
 'use client';
 
+import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
+import { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configuration-messages';
+import { useTranslations } from '@daoyuan/i18n/react';
+import { Button } from '@daoyuan/ui/button';
 import { useMemo } from 'react';
 
 import type { ConfigurationWorkbenchProps } from '@daoyuan/previewer/ui/components/ConfigurationWorkbench';
@@ -22,6 +26,7 @@ type ConfigurationSessionProps = Pick<
   | 'onResetAll'
   | 'onUndo'
   | 'overlay'
+  | 'poolNotice'
   | 'restoreReplacementTargets'
   | 'revision'
   | 'setPackageIntent'
@@ -43,7 +48,20 @@ export function useConfigurationSession(
   { busy, headerStats }: Readonly<{ busy: boolean; headerStats: readonly WorkshopPreviewHeaderStat[] }>,
 ): ConfigurationSessionProps {
   const { state, actions, localDetails, revision } = preview;
-  const { projection, card } = state;
+  const { projection, card, poolPlan } = state;
+  const t = useTranslations(configurationWorkbenchMessages);
+  const mutationDisabled = busy || state.readOnly || state.analysis.status === 'checking';
+  const poolNotice = poolPlan && (
+    <div role="status">
+      {t(`pool.${poolPlan}` as const)}
+      {poolPlan === 'suggested' && (
+        <Button disabled={mutationDisabled} onClick={() => void actions.setPackageIntent(
+          WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId, { operation: 'remove' },
+        )} size="sm" type="button" variant="outline">{t('pool.decline')}</Button>
+      )}
+    </div>
+  );
+
   // The card and core read as empty until they are known, like the counts at zero.
   const stats = useMemo(() => headerStats.map((stat) => ({
     ...stat,
@@ -60,10 +78,11 @@ export function useConfigurationSession(
     hasCard: hasPreviewCard(state),
     loadEntryContentDetail: localDetails.loadEntryContent,
     loadNodeDetail: localDetails.loadNode,
-    mutationDisabled: busy || state.readOnly || state.analysis.status === 'checking',
+    mutationDisabled,
     onResetAll: () => void actions.resetChanges(),
     onUndo: () => void actions.undo(),
     overlay: projection.overlay,
+    poolNotice,
     restoreReplacementTargets: actions.restoreReplacementTargets,
     revision,
     setPackageIntent: actions.setPackageIntent,

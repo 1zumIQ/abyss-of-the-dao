@@ -15,7 +15,6 @@ import type {
 } from '@daoyuan/editor/authoring/domain';
 import type { WorkshopEntryPatchOperation } from '@daoyuan/domain/entry-patch';
 import type { RegistryTarget } from '@daoyuan/registry/domain/contracts';
-import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 
 import { installEffectTestClock } from '@daoyuan/effect-kit/testing/react';
 import { DraftEditorProvider, DraftMutationRequestError, useDraftCoordinator, useDraftSection } from '../../state';
@@ -382,21 +381,5 @@ describe('a replacement in the entry editor', () => {
     }));
   });
 
-  it('shows the character-pool notice once the change turns participation on for its target', async () => {
-    renderReplacement(readModel([{ op: 'remove', path: '/injection' }]));
-    await settled();
 
-    expect(await screen.findByText(t('characterdependencynotice.characterPoolDlcRequired'))).toBeVisible();
-  });
-
-  it('shows no character-pool notice while the target keeps its own participation', async () => {
-    api.getRelationsSection.mockResolvedValue({
-      draftId, revision: 1, conflicts: {},
-      dependencies: { 'daoyuan.core': '~5.6.0', [WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId]: '^5.6.0' },
-    });
-    renderReplacement(readModel([{ op: 'replace', path: '/worldbook/content', value: '新原文' }]));
-    await settled();
-
-    expect(screen.queryByText(t('characterdependencynotice.characterPoolDlcRequired'))).not.toBeInTheDocument();
-  });
 });

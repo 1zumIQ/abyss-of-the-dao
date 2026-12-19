@@ -108,6 +108,7 @@ export default {
       'previewer.ui',
     ],
     'previewer.worker': [
+      'card-data.character-pools',
       'content.workshop-identity',
       'crypto.errors',
       'domain.card-manifest',

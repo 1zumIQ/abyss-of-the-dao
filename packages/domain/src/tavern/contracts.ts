@@ -815,6 +815,7 @@ export const workshopTavernReplacementRecordSchemaV1 = z.strictObject({
     .min(1)
     .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
   images: z.array(imageSchemaV2).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries).optional(),
+  builtinCharacter: z.strictObject({ uid: nonNegativeSafeIntegerSchema, injection: characterInjectionSchema }).optional(),
 });
 
 function addReplacementRecordIssues(

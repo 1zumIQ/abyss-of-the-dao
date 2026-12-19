@@ -1,11 +1,9 @@
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
+import { characterPoolCandidates, distinctCharacterNames, eligibleForSlot, type BuiltinPoolOverrides, type PoolCharacter } from '@daoyuan/domain/tavern/character-pool';
 import { digestSha256 } from '@daoyuan/crypto/sha256';
 import { getApplauseCharacterById } from '@daoyuan/content/character/registry';
 import type { WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
-import {
-  getWorkshopLegacyCharacterPools,
-  type WorkshopLegacyCharacterPools,
-} from '@daoyuan/card-data/character-pools';
+import { getWorkshopLegacyCharacterPools } from '@daoyuan/card-data/character-pools';
 import {
   IMAGE_INDEX_SCHEMA_VERSION,
   imageIndexSchemaV2,
@@ -65,7 +63,7 @@ export type WorkshopRuntimeEntity = Readonly<{
   entryId: string;
   kind: WorkshopEntityEntryKind;
   displayName: string;
-  injection?: Partial<Record<typeof WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members[number]['pool'], boolean>>;
+  injection?: PoolCharacter['injection'];
   primaryKeys: readonly string[];
   worldbookName: string;
   uid: number;
@@ -90,6 +88,7 @@ export type WorkshopContentRuntime = Readonly<{
     workshopOrigin: string,
     enabledBuiltinEntryUids: readonly number[],
     builtinPrimaryKeys?: ReadonlyMap<number, readonly string[]>,
+    injection?: BuiltinPoolOverrides,
   ): WorkshopContentSnapshot;
   /**
    * What World Info must see to activate the entries of selected candidates:
@@ -118,16 +117,6 @@ function validSeed(input: unknown): input is RuntimeCharacterSeed {
     && !/[\p{Cc}\p{Cs}]/u.test(seed.chatId)
     && Number.isSafeInteger(seed.turn)
     && Number(seed.turn) >= 0;
-}
-
-function normalizedDisplayNames(input: readonly string[]): readonly string[] {
-  const valid = input.flatMap((value) => {
-    const parsed = imageNameSchema.safeParse(value);
-    return parsed.success ? [parsed.data] : [];
-  });
-  return Object.freeze([...new Set(valid)].sort((left, right) => (
-    left < right ? -1 : left > right ? 1 : 0
-  )));
 }
 
 function createImageIndex(
@@ -201,26 +190,6 @@ function createImageIndex(
 }
 
 const poolSlots = WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members;
-
-function eligibleForSlot(entry: WorkshopRuntimeEntity, slot: number): boolean {
-  return entry.injection?.[poolSlots[slot]!.pool] !== false;
-}
-
-function candidateSlots(
-  pools: WorkshopLegacyCharacterPools,
-  installed: readonly WorkshopRuntimeEntity[],
-  enabledBuiltins: ReadonlySet<string>,
-): readonly (readonly string[])[] {
-  return Object.freeze(pools.map((pool, slot) => normalizedDisplayNames([
-    ...pool.filter((name) => (
-      // 5.2 shipped this pair as one literal choice; both entries must be enabled.
-      name === '柳青螭,顾清清'
-        ? enabledBuiltins.has('柳青螭') && enabledBuiltins.has('顾清清')
-        : enabledBuiltins.has(name)
-    )),
-    ...installed.filter((entry) => eligibleForSlot(entry, slot)).map((entry) => entry.displayName),
-  ])));
-}
 
 // A key written as /pattern/flags is matched, not read; no text stands for it.
 const REGEX_KEY = /^\/.+\/[a-z]*$/u;
@@ -414,7 +383,8 @@ function imageSnapshot(
 
 export function createWorkshopContentRuntime(): WorkshopContentRuntime {
   let installed: readonly WorkshopRuntimeEntity[] = [];
-  let enabledBuiltins: ReadonlySet<string> = new Set();
+  let enabledBuiltins: readonly number[] = [];
+  let overrides: BuiltinPoolOverrides = new Map();
   let builtinScanKeys: ReadonlyMap<string, readonly string[]> = new Map();
   // Each core's candidate slots with their JSON text, which every seed signature embeds.
   const slotsByCore = new Map<string, Readonly<{
@@ -443,7 +413,7 @@ export function createWorkshopContentRuntime(): WorkshopContentRuntime {
     if (!core) {
       const pools = getWorkshopLegacyCharacterPools(seed.coreVersion);
       if (!pools) return null;
-      const slots = candidateSlots(pools, installed, enabledBuiltins);
+      const slots = characterPoolCandidates(pools, enabledBuiltins, overrides, installed);
       core = Object.freeze({ slots, json: JSON.stringify(slots) });
       slotsByCore.set(seed.coreVersion, core);
     }
@@ -486,7 +456,7 @@ export function createWorkshopContentRuntime(): WorkshopContentRuntime {
       randomCache,
       `rand\u0000${current.signature}`,
       Effect.suspend(() => {
-        const candidates = normalizedDisplayNames(current.slots.flat());
+        const candidates = distinctCharacterNames(current.slots.flat());
         if (candidates.length === 0) return Effect.succeed(null);
         return digest(`daoyuan.workshop.characters.rand.v1\u0000${current.signature}`).pipe(
           Effect.map((seedBytes) => {
@@ -513,13 +483,12 @@ export function createWorkshopContentRuntime(): WorkshopContentRuntime {
     nextInstalled: readonly WorkshopRuntimeEntity[],
     nextBuiltinUids: readonly number[],
     nextBuiltinScanKeys: ReadonlyMap<string, readonly string[]>,
+    injection: BuiltinPoolOverrides = new Map(),
   ): void => {
+    overrides = injection;
     installed = nextInstalled;
     builtinScanKeys = nextBuiltinScanKeys;
-    enabledBuiltins = new Set(nextBuiltinUids.flatMap((uid) => {
-      const character = getApplauseCharacterById(uid);
-      return character ? [character.name] : [];
-    }));
+    enabledBuiltins = nextBuiltinUids;
     slotsByCore.clear();
     randomCache.clear();
     legacyCache.clear();
@@ -548,11 +517,12 @@ export function createWorkshopContentRuntime(): WorkshopContentRuntime {
       workshopOrigin: string,
       nextBuiltinUids: readonly number[],
       nextBuiltinKeys: ReadonlyMap<number, readonly string[]> = new Map(),
+      injection?: BuiltinPoolOverrides,
     ): WorkshopContentSnapshot {
       replaceCandidates(runtimeEntities.filter(({ kind }) => kind === 'character'), nextBuiltinUids, builtinKeysByDisplayName(
         nextBuiltinUids,
         nextBuiltinKeys,
-      ));
+      ), injection);
       const projectionSignature = canonicalizeJson({
         workshopOrigin,
         entities: runtimeEntities,
