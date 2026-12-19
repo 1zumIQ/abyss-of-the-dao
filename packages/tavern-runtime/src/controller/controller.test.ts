@@ -6218,6 +6218,99 @@ describe('Workshop Tavern controller', () => {
     expect(reportedOperations()).toContain('prepared apply');
   });
 
+  // #1295: Regexes on the page that the saved card lacks stop the apply until the user saves or reloads.
+  it('refuses unsaved character Regexes before any write without reporting, and applies once saved', async () => {
+    const adapter = new FakeAdapter();
+    const harness = createHarness(adapter);
+    const initial = await capture(harness);
+    const prepared = await prepare(harness, managedRegexPlan(initial.snapshotId, [0]));
+    const captureRegexes = adapter.captureCharacterRegexes.bind(adapter);
+    adapter.captureCharacterRegexes = () => fromAsync(async () => {
+      throw new WorkshopTavernAdapterError(
+        { stage: 'content-projection', field: 'character-regex', reason: 'character-regexes-unsynchronized' },
+        { cause: new Error('fixture unsaved Regex') },
+      );
+    });
+
+    await harness.send(applyPreparedMessage(prepared.previewId, 'action_unsaved_regex_01'));
+
+    expect(harness.emitted.at(-1)).toMatchObject({
+      type: 'failure', code: 'write-failed', partial: false,
+      diagnostic: { stage: 'apply-preflight', reason: 'character-regexes-unsynchronized' },
+    });
+    expect(adapter.calls).toEqual([]);
+    expect(reportedOperations()).toEqual([]);
+
+    adapter.captureCharacterRegexes = captureRegexes;
+    const saved = await capture(harness);
+    await apply(harness, managedRegexPlan(saved.snapshotId, [0]), 'action_unsaved_regex_02');
+    expect(adapter.calls).toContain('regex');
+  });
+
+  // #1287: the binding refused after the Regex and Worldbook writes of a first install.
+  it.each(['persisted binding edit', 'card switch'] as const)(
+    'recovers a first install whose binding a %s refused after earlier writes',
+    async (change) => {
+      const adapter = new FakeAdapter();
+      adapter.worldbookWritesSubmitted = true;
+      const first = createHarness(adapter);
+      const initial = await capture(first);
+      const prepared = await prepare(first, managedRegexPlan(initial.snapshotId, [0]));
+      const concurrent = { primary: null, additional: ['Concurrent Addon'] };
+      const otherCard = { ...adapter.state, characterId: 'other-avatar.png', regexes: [], bindings: concurrent };
+      let ownCard: typeof adapter.state | undefined;
+      adapter.beforeRebind = () => {
+        adapter.beforeRebind = null;
+        if (change === 'card switch') {
+          ownCard = adapter.state;
+          adapter.state = structuredClone(otherCard);
+        } else adapter.state = { ...adapter.state, bindings: concurrent };
+      };
+
+      await first.send(applyPreparedMessage(prepared.previewId, 'action_binding_refused_01'));
+
+      expect(first.emitted.at(-1)).toMatchObject({
+        type: 'failure', code: 'partial-apply', partial: true,
+        diagnostic: { stage: 'apply-write', field: 'worldbook-bindings' },
+        evidence: { persistence: { completion: 'partial-unknown', confirmedWriteCount: 1, writes: [
+          { target: 'character-regexes', outcome: 'confirmed' },
+          { target: 'managed-worldbook', outcome: 'unknown' },
+          { target: 'character-binding', outcome: 'conflict-not-applied' },
+        ] } },
+      });
+      expect(adapter.calls).toEqual(['regex', `worldbook:DaoYuan Workshop · ${installationId}`]);
+      if (change === 'card switch') {
+        // Nothing reached the other card; the session ends with the switch.
+        expect(adapter.state).toEqual(otherCard);
+        adapter.state = ownCard!;
+      }
+      expect(adapter.state.bindings).toEqual(change === 'card switch' ? { primary: null, additional: [] } : concurrent);
+      adapter.calls.length = 0;
+
+      const harness = change === 'card switch' ? createHarness(adapter) : first;
+      const reread = await capture(harness);
+      expect(reread.diagnostics).toEqual(expect.arrayContaining([{ code: 'installation-recovery-required' }]));
+      expect(reread.installation).toMatchObject({ installationId, revision: 1, packages: [{ packageId }] });
+      expect(reread.regexes.map(({ managed }) => managed?.entryId)).toEqual([managedRegexEntryIds[0]]);
+
+      await apply(
+        harness,
+        managedRegexPlan(reread.snapshotId, [0], { bodyMode: 'preserve-current' }),
+        'action_binding_recovered_01',
+        [],
+      );
+
+      // The confirmed Regex is not written again; the binding keeps the concurrent link.
+      expect(adapter.calls).toEqual([`worldbook:DaoYuan Workshop · ${installationId}`, 'rebind']);
+      expect(adapter.state.bindings.additional).toEqual([
+        ...(change === 'card switch' ? [] : concurrent.additional),
+        `DaoYuan Workshop · ${installationId}`,
+      ]);
+      expect(adapter.state.regexes).toHaveLength(1);
+      expect(managedLedger(adapter)).toMatchObject({ installationId, revision: 2 });
+    },
+  );
+
   it('releases a cancelled apply for the next capture while the World Info module is still loading', async () => {
     const { adapter, harness, applyMessage } = await prepareApply();
     const host = createOwnerHost();

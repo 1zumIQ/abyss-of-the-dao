@@ -285,6 +285,69 @@ describe('Tavern action failure presentation', () => {
   });
 });
 
+// #1295: a retry repeats these refusals until the user changes Tavern.
+describe('Tavern local-state refusal guidance', () => {
+  const refusal = (reason: 'character-scripts-namesake' | 'character-regexes-unsynchronized', partial = false) => (
+    new WorkshopTavernBridgeActionError(partial ? 'partial-apply' : 'write-failed', partial, {
+      stage: partial ? 'apply-write' : 'apply-preflight',
+      field: reason === 'character-scripts-namesake' ? 'character-scripts' : 'character-regex',
+      reason,
+    })
+  );
+
+  it.each([
+    { reason: 'character-scripts-namesake', locale: 'en', change: 'Update Tavern Helper or rename one of the characters' },
+    { reason: 'character-scripts-namesake', locale: 'zh', change: '请更新 Tavern Helper 或重命名其中一个角色' },
+    { reason: 'character-regexes-unsynchronized', locale: 'en', change: 'Save the character or reload Tavern' },
+    { reason: 'character-regexes-unsynchronized', locale: 'zh', change: '请保存角色或刷新酒馆' },
+  ] as const)('names the change that ends a $reason refusal in $locale instead of a retry', ({ reason, locale, change }) => {
+    const message = presentWorkshopTavernActionError('apply', refusal(reason), locale);
+    expect(message).toContain(change);
+    expect(message).not.toMatch(/retry|重试/u);
+    expect(workshopTavernStateOutcome(refusal(reason))).toBe('not-modified');
+  });
+
+  it.each(['character-scripts-namesake', 'character-regexes-unsynchronized'] as const)(
+    'reports a %s refusal only after a write', (reason) => {
+      expect(shouldReportWorkshopTavernActionError(refusal(reason))).toBe(false);
+      expect(shouldReportWorkshopTavernActionError(refusal(reason, true))).toBe(true);
+    },
+  );
+});
+
+// #1287: the binding admission does not say whether a settings save was pending,
+// unknown or superseded; only a Tavern reload ends an unknown one.
+describe('Tavern binding refusal guidance', () => {
+  const binding = { stage: 'apply-write', field: 'worldbook-bindings', reason: 'conflict-target-changed' } as const;
+  const afterWrites = new WorkshopTavernBridgeActionError('partial-apply', true, binding, 'action_binding_refused_01', {
+    persistence: {
+      status: 'recorded',
+      completion: 'partial-unknown',
+      confirmedWriteCount: 1,
+      writes: [
+        { target: 'character-regexes', outcome: 'confirmed', elapsedMs: 6935 },
+        { target: 'managed-worldbook', outcome: 'unknown', elapsedMs: 11826 },
+        { target: 'character-binding', outcome: 'conflict-not-applied', elapsedMs: 7114 },
+      ],
+      omittedWriteCount: 0,
+    },
+    verification: { status: 'not-reached' },
+  });
+  const alone = new WorkshopTavernBridgeActionError('stale', false, binding);
+
+  it.each([
+    { locale: 'en', reload: 'reload Tavern', notWritten: 'binding was not written' },
+    { locale: 'zh', reload: '刷新酒馆', notWritten: '绑定未写入' },
+  ] as const)('asks for a Tavern reload when a refused binding repeats in $locale', ({ locale, reload, notWritten }) => {
+    const partial = presentWorkshopTavernActionError('apply', afterWrites, locale);
+    expect(partial).toContain(reload);
+    expect(partial).toContain(locale === 'en' ? '1 of 3 writes confirmed' : '3 次写入中已确认 1 次');
+    const retried = presentWorkshopTavernActionError('apply', alone, locale);
+    expect(retried).toContain(notWritten);
+    expect(retried).toContain(reload);
+  });
+});
+
 describe('Tavern write completion from host v8 evidence', () => {
   const write = (target: 'character-regexes' | 'managed-worldbook', outcome: 'confirmed' | 'conflict-not-applied' | 'unknown') => (
     { target, outcome, elapsedMs: 3 }

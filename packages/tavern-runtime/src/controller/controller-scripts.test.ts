@@ -656,22 +656,30 @@ describe('Workshop Tavern controller character scripts', () => {
     expect(host.merges).toEqual([]);
   });
 
-  it('refuses before any write when a namesake appears after preparation', async () => {
+  // #1295: the refusal is the user's to resolve, so it is not reported and a rename recovers.
+  it('refuses before any write when a namesake appears after preparation, and applies once renamed', async () => {
     const { adapter, host, harness } = scriptHarness({ tavernHelper: unrelatedSettings, helperVersion: '4.9.3' });
     const initial = await capture(harness);
     const prepared = await prepare(harness, scriptPlan(initial.snapshotId, [{ index: 0 }]));
     const characters = host.context.characters as unknown as Record<string, unknown>[];
     characters.push({ ...characters[0], avatar: 'character-namesake.png' });
 
-    const { terminal } = await applyPrepared(harness, prepared.previewId, 'action_scripts_namesake_02');
+    const { terminal, reported } = await applyPrepared(harness, prepared.previewId, 'action_scripts_namesake_02');
 
     expect(terminal).toMatchObject({
       type: 'failure',
+      code: 'write-failed',
       partial: false,
       diagnostic: { stage: 'apply-preflight', ...namesakeRefusal },
     });
+    expect(reported).toBeUndefined();
     expect(adapter.calls).toEqual([]);
     expect(host.merges).toEqual([]);
+
+    characters[1] = { ...characters[1], name: 'Renamed namesake' };
+    const renamed = await capture(harness);
+    await apply(harness, scriptPlan(renamed.snapshotId, [{ index: 0 }]), 'action_scripts_namesake_03');
+    expect(host.merges).toHaveLength(1);
   });
 
   it('reports a switch Helper 4.10 saved into another file as never reaching the card', async () => {
