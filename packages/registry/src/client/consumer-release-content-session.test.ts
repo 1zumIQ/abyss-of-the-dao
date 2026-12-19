@@ -39,6 +39,19 @@ vi.mock('@daoyuan/workshop-observability/browser-reporter', () => ({
   reportWorkshopClientFailure: vi.fn(),
 }));
 
+// Counts the sources the session formats and measures for selected entries and styles.
+const sourceFormats = vi.hoisted(() => ({ count: 0 }));
+vi.mock('@daoyuan/registry/domain/release-document-presentation', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@daoyuan/registry/domain/release-document-presentation')>();
+  return {
+    ...original,
+    measureConsumerReleaseTextSource: (source: string) => {
+      sourceFormats.count += 1;
+      return original.measureConsumerReleaseTextSource(source);
+    },
+  };
+});
+
 beforeEach(() => vi.mocked(reportWorkshopClientFailure).mockClear());
 
 const clocks: TestRunner[] = [];
@@ -957,5 +970,97 @@ describe('search completion and cache eviction', () => {
     try {
       expect(await Promise.all(fixture.releases.map(release => session.matchesEntries(release.packageId, version, 'CONSUMER', new AbortController().signal)))).toEqual(Array(6).fill(true));
     } finally { digestSpy.mockRestore(); session.dispose(); }
+  });
+});
+
+describe('selected source paging', () => {
+  const sharedId = entryId(1);
+  const body = (release: number) => `release ${release} ${'中a😃'.repeat(20_000)}`;
+
+  /** Six releases; the first two give the same entry ID different large sources. */
+  async function largeSourceFixture() {
+    const fixture = await registryFixture(6);
+    const sources = new Map<string, string>();
+    const locators = new Map<string, Readonly<{ sha256: string; byteLength: number; bytes: Uint8Array }>>();
+    for (const [index, release] of fixture.releases.slice(0, 2).entries()) {
+      const original = decodeReleaseDocumentWire(JSON.parse(new TextDecoder().decode(release.bytes)));
+      const [entry] = Object.values(original.entries);
+      if (!entry || entry.type !== 'regex' || !('content' in entry)) throw new TypeError('Expected a Regex addition');
+      const content = { ...entry.content, replaceString: body(index) };
+      const document = { ...original, entries: { [sharedId]: { ...entry, content } }, ordering: { ...original.ordering, regexOrder: [sharedId] } };
+      const identity = await identifyReleaseDocument(encodeReleaseDocumentWireAt(3, document));
+      sources.set(release.packageId, JSON.stringify(content, null, 2));
+      locators.set(release.packageId, identity);
+    }
+    const handle: WorkshopRegistrySnapshotHandle = Object.freeze({
+      ...fixture.handle,
+      index: {
+        ...fixture.handle.index,
+        packages: fixture.handle.index.packages.map((workshopPackage) => {
+          const locator = locators.get(workshopPackage.packageId);
+          if (!locator || workshopPackage.availability === 'withdrawn') return workshopPackage;
+          return { ...workshopPackage, releases: workshopPackage.releases.map((release) => ({
+            ...release, releaseDocument: { ...release.releaseDocument, sha256: locator.sha256, byteLength: locator.byteLength },
+          })) };
+        }),
+      },
+    });
+    const releases = fixture.releases.map((release) => ({ ...release, bytes: locators.get(release.packageId)?.bytes ?? release.bytes }));
+    const session = createWorkshopConsumerReleaseContentSession({
+      handle, fetch: fixtureFetch({ handle, releases }), now: () => createdAt + 1,
+    });
+    return { session, releases, sources };
+  }
+
+  async function sourcePage(
+    session: ReturnType<typeof createWorkshopConsumerReleaseContentSession>,
+    packageId: string,
+    offset: number,
+  ) {
+    const result = await session.query(packageId, version, { kind: 'entry-detail', entryId: sharedId, offset });
+    if (result.kind !== 'entry-detail' || result.projection.presentation !== 'source') throw new TypeError('Expected a source page');
+    return result.projection.page;
+  }
+
+  it('formats one selected source once while paging forward and back', async () => {
+    const { session, releases, sources } = await largeSourceFixture();
+    try {
+      const [first] = releases;
+      await session.open(first!.packageId, version);
+      sourceFormats.count = 0;
+      const pages = [];
+      for (let offset: number | null = 0; offset !== null; offset = pages.at(-1)!.nextOffset) {
+        pages.push(await sourcePage(session, first!.packageId, offset));
+      }
+      expect(pages.length).toBeGreaterThan(2);
+      expect(pages.map((page) => page.source).join('')).toBe(sources.get(first!.packageId));
+      await expect(sourcePage(session, first!.packageId, pages[1]!.offset)).resolves.toEqual(pages[1]);
+      expect(sourceFormats.count).toBe(1);
+    } finally { session.dispose(); }
+  });
+
+  it('never reuses a source across releases with equal entry IDs or after eviction', async () => {
+    const { session, releases, sources } = await largeSourceFixture();
+    try {
+      const [first, second] = releases;
+      await session.open(first!.packageId, version);
+      await session.open(second!.packageId, version);
+      sourceFormats.count = 0;
+      const firstPage = await sourcePage(session, first!.packageId, 0);
+      const secondPage = await sourcePage(session, second!.packageId, 0);
+      expect(sources.get(first!.packageId)!.startsWith(firstPage.source)).toBe(true);
+      expect(sources.get(second!.packageId)!.startsWith(secondPage.source)).toBe(true);
+      expect(firstPage.source).not.toBe(secondPage.source);
+      // Selecting the first release again formats it again: only one source is kept.
+      await expect(sourcePage(session, first!.packageId, 0)).resolves.toEqual(firstPage);
+      expect(sourceFormats.count).toBe(3);
+
+      // The four-document LRU evicts the first release with its source.
+      for (const release of releases.slice(2)) await session.open(release.packageId, version);
+      await expect(sourcePage(session, first!.packageId, 0)).rejects.toMatchObject({ workerCode: 'CONTENT_NOT_LOADED' });
+      await session.open(first!.packageId, version);
+      await expect(sourcePage(session, first!.packageId, 0)).resolves.toEqual(firstPage);
+      expect(sourceFormats.count).toBe(4);
+    } finally { session.dispose(); }
   });
 });

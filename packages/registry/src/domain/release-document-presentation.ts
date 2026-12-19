@@ -665,12 +665,41 @@ function isUnicodeScalarBoundary(source: string, offset: number): boolean {
   );
 }
 
-function projectTextPage(source: string, offset: number, knownByteLength?: number) {
+/** One complete text source that pages are cut from, with its exact UTF-8 length. */
+export type ConsumerReleaseTextSource = Readonly<{ source: string; byteLength: number }>;
+
+/**
+ * Supplies the source of one selection of a release. `selection` names its
+ * namespace and identifier; `format` produces the source when the reader holds
+ * none for it. A session keeps the active selection's source while it pages.
+ */
+export type ConsumerReleaseTextSourceReader = (
+  selection: string,
+  format: () => string,
+) => ConsumerReleaseTextSource;
+
+export function measureConsumerReleaseTextSource(source: string): ConsumerReleaseTextSource {
+  return Object.freeze({ source, byteLength: utf8Encoder.encode(source).byteLength });
+}
+
+const formatEverySource: ConsumerReleaseTextSourceReader = (_selection, format) => (
+  measureConsumerReleaseTextSource(format())
+);
+
+/** The inert source of an entry: an addition's content, or a replacement's target and ordered patch. */
+function formatReleaseEntrySource(entry: ReleaseDocumentWire['entries'][string]): string {
+  return JSON.stringify(
+    isWorkshopReplacementEntry(entry) ? workshopReplacementDocument(entry) : entry.content,
+    null,
+    2,
+  );
+}
+
+function projectTextPage({ source, byteLength: totalByteLength }: ConsumerReleaseTextSource, offset: number) {
   requirePageOffset(offset, source.length);
   if (!isUnicodeScalarBoundary(source, offset)) {
     throw new ReleaseDocumentPresentationError();
   }
-  const totalByteLength = knownByteLength ?? utf8Encoder.encode(source).byteLength;
   const remaining = source.slice(offset);
   // encodeInto stops before a partial UTF-8 scalar and reports UTF-16 code units.
   const read = totalByteLength <= CONSUMER_RELEASE_TEXT_PAGE_BYTES
@@ -754,7 +783,9 @@ export function projectConsumerReleaseReadmePage(
   return consumerReleaseReadmePageSchemaV1.parse({
     packageId,
     version,
-    page: projectTextPage(document.readme, offset, totalByteLength),
+    page: projectTextPage(totalByteLength === undefined
+      ? measureConsumerReleaseTextSource(document.readme)
+      : { source: document.readme, byteLength: totalByteLength }, offset),
   });
 }
 
@@ -764,6 +795,7 @@ export function projectConsumerReleaseReadmePage(
  * source pages so no multi-megabyte React payload enters the document. Script
  * source is inert JSON text; nothing here or in its renderers executes it. A
  * replacement has no body: its source is its target and ordered patch.
+ * `readSource` supplies the formatted source; by default each page formats it.
  */
 export function projectConsumerReleaseEntryDetailPage(
   imagesByUrl: ReleaseImagesByUrl,
@@ -773,6 +805,7 @@ export function projectConsumerReleaseEntryDetailPage(
   entryId: string,
   offset: number,
   collection?: 'opening-presets',
+  readSource: ConsumerReleaseTextSourceReader = formatEverySource,
 ): ConsumerReleaseEntryDetailPageV1 {
   // Presets and runtime entries have separate ID namespaces in shipped documents.
   if (collection === 'opening-presets') {
@@ -784,6 +817,7 @@ export function projectConsumerReleaseEntryDetailPage(
   }
   const entry = document.entries[entryId];
   if (!entry) throw new ReleaseDocumentPresentationError();
+  const page = projectTextPage(readSource(`entry\u0000${entryId}`, () => formatReleaseEntrySource(entry)), offset);
   if (isWorkshopReplacementEntry(entry)) {
     const { target } = entry;
     return consumerReleaseEntryDetailPageSchemaV1.parse({
@@ -794,11 +828,9 @@ export function projectConsumerReleaseEntryDetailPage(
       entryId,
       kind: entry.type,
       target,
-      page: projectTextPage(JSON.stringify(workshopReplacementDocument(entry), null, 2), offset),
+      page,
     });
   }
-  const source = JSON.stringify(entry.content, null, 2);
-  const page = projectTextPage(source, offset);
   if (
     isWorkshopEntityEntry(entry)
     && page.totalByteLength <= CONSUMER_RELEASE_TEXT_PAGE_BYTES
@@ -831,6 +863,7 @@ export function projectConsumerReleaseStyleDetailPage(
   document: ReleaseDocumentWire,
   path: string,
   offset: number,
+  readSource: ConsumerReleaseTextSourceReader = formatEverySource,
 ): ConsumerReleaseStyleDetailPageV1 {
   const parsedPath = draftStylePathSchemaV1.parse(path);
   const source = document.styles[parsedPath];
@@ -839,7 +872,7 @@ export function projectConsumerReleaseStyleDetailPage(
     packageId,
     version,
     path: parsedPath,
-    page: projectTextPage(source, offset),
+    page: projectTextPage(readSource(`style\u0000${parsedPath}`, () => source), offset),
   });
 }
 

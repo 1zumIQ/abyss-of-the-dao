@@ -51,6 +51,15 @@ describe('authenticated entry preview HTTP', () => {
     if (method === 'HEAD') expect(await response.text()).toBe('');
     else expect(await response.json()).toEqual(asset);
   });
+  it('sends the validated projection with the same bytes the schema-parsing encoder sent', async () => {
+    const response = await createWorkshopEntryPreviewHttpHandler({
+      environment, authorize: async () => ({ kind: 'allowed' }), loadEntry: async () => ({ ...params, asset }),
+    })(new Request(`https://daoyuan.example${pathname}`), params);
+    const expected = JSON.stringify(workshopModalAssetCodecV4.persistedSchema.parse(asset));
+    expect(await response.text()).toBe(expected);
+    expect(response.headers.get('content-type')).toBe('application/json; charset=utf-8');
+    expect(response.headers.get('content-length')).toBe(String(new TextEncoder().encode(expected).byteLength));
+  });
   it.each([['unauthenticated', 401], ['denied', 403], ['unavailable', 503]] as const)('keeps %s away from content', async (kind, status) => {
     const loadEntry = vi.fn();
     const response = await createWorkshopEntryPreviewHttpHandler({ environment, authorize: async () => ({ kind }), loadEntry })(new Request(`https://daoyuan.example${pathname}`), params);

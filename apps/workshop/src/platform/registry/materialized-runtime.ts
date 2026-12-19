@@ -29,7 +29,7 @@ import { WorkshopRegistryError } from '@daoyuan/registry/domain/errors';
 import { assertRegistrySnapshotDescriptorFreshAtV1 } from '@daoyuan/domain/registry/snapshot';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import { loadWorkshopModalEntryWithDependencies } from '@daoyuan/registry/server/modal-entry';
-import type { WorkshopModalEntryRouteParams } from '@daoyuan/registry/domain/preview-route';
+import type { WorkshopPreviewEntryIdentity } from '@daoyuan/registry/domain/preview-route';
 
 const WORKSHOP_MATERIALIZED_REGISTRY_ENVIRONMENT_VARIABLES = Object.freeze({
   publicBlobOrigin: 'DAOYUAN_WORKSHOP_PUBLIC_BLOB_ORIGIN',
@@ -138,7 +138,7 @@ export const loadWorkshopMaterializedRegistryContext = cache(
   ),
 );
 
-export const loadWorkshopModalEntry = (params: WorkshopModalEntryRouteParams) => (
+export const loadWorkshopModalEntry = (params: WorkshopPreviewEntryIdentity) => (
   loadWorkshopModalEntryWithDependencies(params, {
     loadSnapshot: loadWorkshopMaterializedRegistrySnapshot,
     getRuntime: getWorkshopMaterializedRegistryRuntime,
