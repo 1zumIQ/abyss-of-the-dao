@@ -18,6 +18,7 @@ import {
 import type {
   RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
+import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import * as Effect from 'effect/Effect';
 
 import type { EffectRunner } from '@daoyuan/effect-kit/run';
@@ -62,6 +63,28 @@ export type MaterializedRegistrySnapshot = Readonly<{
 }>;
 
 export type MaterializedRegistryReader = () => Promise<MaterializedRegistrySnapshot>;
+
+/** The exact release of one verified snapshot whose ReleaseDocument a request reads. */
+export type MaterializedReleaseDocumentEvidenceKey = Readonly<{
+  packageId: string;
+  version: string;
+  /** The Index's canonical byte length of the document, counted against the cache budget. */
+  byteLength: number;
+}>;
+
+/**
+ * Verified ReleaseDocuments kept with the snapshot whose Index verified them.
+ * `reuse` returns a settled document verified under the identical cached
+ * snapshot, or runs `verify` with the caller's own I/O. Only a success is
+ * kept, and only while that snapshot stays cached; its eviction releases them.
+ */
+export type MaterializedReleaseDocumentEvidence = Readonly<{
+  reuse<E>(
+    snapshot: MaterializedRegistrySnapshot,
+    release: MaterializedReleaseDocumentEvidenceKey,
+    verify: Effect.Effect<ReleaseDocument, E>,
+  ): Effect.Effect<ReleaseDocument, E>;
+}>;
 
 export type AuthenticatedRegistryCurrent = Readonly<{
   indexSha256: string;
@@ -113,6 +136,12 @@ type VerifiedSnapshotCacheEntry = Readonly<{
   canonicalByteLength: number;
   descriptorBytes: Uint8Array;
   snapshot: MaterializedRegistrySnapshot;
+}>;
+
+type VerifiedReleaseDocumentCacheEntry = Readonly<{
+  descriptorIdentity: string;
+  canonicalByteLength: number;
+  document: ReleaseDocument;
 }>;
 
 function resolveVerifiedSnapshotCacheLimits(
@@ -200,7 +229,10 @@ function assertDescriptorHasStarted(descriptor: RegistrySnapshotDescriptorWireV1
  */
 export function createMaterializedRegistryReader(
   options: MaterializedRegistryReaderOptions,
-): MaterializedRegistryReader & { readCurrent(): Promise<AuthenticatedRegistryCurrent> } {
+): MaterializedRegistryReader & {
+  readCurrent(): Promise<AuthenticatedRegistryCurrent>;
+  releaseDocuments: MaterializedReleaseDocumentEvidence;
+} {
   if (typeof options.readCurrentPointer !== 'function') {
     throw new TypeError('Materialized Registry current pointer reader is invalid');
   }
@@ -213,13 +245,40 @@ export function createMaterializedRegistryReader(
   const cacheLimits = resolveVerifiedSnapshotCacheLimits(
     options.verifiedSnapshotCache,
   );
-  // Isolate scope holds only settled values: verified generations, and the
-  // leases of generations being read cold. In-flight reads stay with the
-  // request that started them, so a canceled request cannot strand another.
+  // Isolate scope holds only settled values: verified generations, the
+  // ReleaseDocuments verified under them, and the leases of either being read
+  // cold. In-flight reads stay with the request that started them, so a
+  // canceled request cannot strand another. Both share one byte budget.
   const verifiedSnapshots = new Map<string, VerifiedSnapshotCacheEntry>();
+  const verifiedReleaseDocuments = new Map<string, VerifiedReleaseDocumentCacheEntry>();
   const coldReads = createColdReadLeases();
   const runner = options.runner;
   let cachedCanonicalByteLength = 0;
+
+  const evictOldestReleaseDocument = (): boolean => {
+    const oldest = verifiedReleaseDocuments.entries().next().value as
+      | readonly [string, VerifiedReleaseDocumentCacheEntry]
+      | undefined;
+    if (!oldest) return false;
+    verifiedReleaseDocuments.delete(oldest[0]);
+    cachedCanonicalByteLength -= oldest[1].canonicalByteLength;
+    return true;
+  };
+
+  const evictOldestSnapshot = (): boolean => {
+    const oldest = verifiedSnapshots.entries().next().value as
+      | readonly [string, VerifiedSnapshotCacheEntry]
+      | undefined;
+    if (!oldest) return false;
+    verifiedSnapshots.delete(oldest[0]);
+    cachedCanonicalByteLength -= oldest[1].canonicalByteLength;
+    for (const [key, release] of verifiedReleaseDocuments) {
+      if (release.descriptorIdentity !== oldest[0]) continue;
+      verifiedReleaseDocuments.delete(key);
+      cachedCanonicalByteLength -= release.canonicalByteLength;
+    }
+    return true;
+  };
 
   const readCachedSnapshot = (
     descriptorIdentity: string,
@@ -241,18 +300,85 @@ export function createMaterializedRegistryReader(
     ) return;
     verifiedSnapshots.set(descriptorIdentity, entry);
     cachedCanonicalByteLength += entry.canonicalByteLength;
+    while (verifiedSnapshots.size > cacheLimits.maxEntries && evictOldestSnapshot());
+    // ReleaseDocuments give way before any generation does.
     while (
-      verifiedSnapshots.size > cacheLimits.maxEntries
-      || cachedCanonicalByteLength > cacheLimits.maxCanonicalBytes
-    ) {
-      const oldest = verifiedSnapshots.entries().next().value as
-        | readonly [string, VerifiedSnapshotCacheEntry]
-        | undefined;
-      if (!oldest) break;
-      verifiedSnapshots.delete(oldest[0]);
-      cachedCanonicalByteLength -= oldest[1].canonicalByteLength;
-    }
+      cachedCanonicalByteLength > cacheLimits.maxCanonicalBytes
+      && (evictOldestReleaseDocument() || evictOldestSnapshot())
+    );
   };
+
+  const cachedSnapshotIdentity = (snapshot: MaterializedRegistrySnapshot): string | null => {
+    for (const [identity, entry] of verifiedSnapshots) {
+      if (entry.snapshot === snapshot) return identity;
+    }
+    return null;
+  };
+
+  const readCachedReleaseDocument = (key: string): ReleaseDocument | undefined => {
+    const cached = verifiedReleaseDocuments.get(key);
+    if (!cached) return undefined;
+    verifiedReleaseDocuments.delete(key);
+    verifiedReleaseDocuments.set(key, cached);
+    return cached.document;
+  };
+
+  /** Whether a document of `byteLength` fits the budget beside every cached generation. */
+  const fitsBesideSnapshots = (byteLength: number): boolean => {
+    if (cacheLimits === null) return false;
+    let snapshotByteLength = 0;
+    for (const entry of verifiedSnapshots.values()) snapshotByteLength += entry.canonicalByteLength;
+    return snapshotByteLength + byteLength <= cacheLimits.maxCanonicalBytes;
+  };
+
+  /** Keeps a document only while its exact generation is still cached and within the budget. */
+  const cacheVerifiedReleaseDocument = (
+    snapshot: MaterializedRegistrySnapshot,
+    key: string,
+    release: MaterializedReleaseDocumentEvidenceKey,
+    document: ReleaseDocument,
+  ): void => {
+    const descriptorIdentity = cachedSnapshotIdentity(snapshot);
+    if (
+      cacheLimits === null
+      || descriptorIdentity === null
+      || verifiedReleaseDocuments.has(key)
+    ) return;
+    if (!fitsBesideSnapshots(release.byteLength)) return;
+    verifiedReleaseDocuments.set(key, Object.freeze({
+      descriptorIdentity,
+      canonicalByteLength: release.byteLength,
+      document,
+    }));
+    cachedCanonicalByteLength += release.byteLength;
+    while (
+      cachedCanonicalByteLength > cacheLimits.maxCanonicalBytes
+      && evictOldestReleaseDocument()
+    );
+  };
+
+  const releaseDocuments: MaterializedReleaseDocumentEvidence = Object.freeze({
+    reuse<E>(
+      snapshot: MaterializedRegistrySnapshot,
+      release: MaterializedReleaseDocumentEvidenceKey,
+      verify: Effect.Effect<ReleaseDocument, E>,
+    ): Effect.Effect<ReleaseDocument, E> {
+      return Effect.suspend(() => {
+        const descriptorIdentity = cachedSnapshotIdentity(snapshot);
+        // Without a cached generation, or room beside it, nothing can be kept,
+        // so concurrent reads proceed on their own instead of waiting on a lease.
+        if (descriptorIdentity === null || !fitsBesideSnapshots(release.byteLength)) return verify;
+        const key = `${descriptorIdentity}\u0000${release.packageId}\u0000${release.version}`;
+        return coldReads.read(
+          key,
+          () => readCachedReleaseDocument(key),
+          verify.pipe(Effect.tap((document) => Effect.sync(() => {
+            cacheVerifiedReleaseDocument(snapshot, key, release, document);
+          }))),
+        );
+      });
+    },
+  });
 
   function readError(error: unknown, descriptor?: RegistrySnapshotDescriptorWireV1) {
     return new MaterializedRegistryReadError({ cause: error }, {
@@ -402,5 +528,5 @@ export function createMaterializedRegistryReader(
   }
 
   const loadCurrentSnapshot = () => runServerEffect(readCurrentEffect().pipe(Effect.flatMap(({ load }) => load)), runOptions);
-  return Object.assign(loadCurrentSnapshot, { readCurrent });
+  return Object.assign(loadCurrentSnapshot, { readCurrent, releaseDocuments });
 }

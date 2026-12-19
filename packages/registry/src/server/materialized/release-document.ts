@@ -22,7 +22,10 @@ import * as Effect from 'effect/Effect';
 
 import { runServerEffect } from '@daoyuan/monitoring/effect';
 
-import type { MaterializedRegistrySnapshot } from './registry-reader';
+import type {
+  MaterializedRegistrySnapshot,
+  MaterializedReleaseDocumentEvidence,
+} from './registry-reader';
 
 type MaterializedReleaseDocumentFetchOptions = Readonly<{
   cache: 'force-cache';
@@ -88,7 +91,11 @@ function resolveImmutableContentUrl(contentBaseUrl: string, pathname: string): s
   return resolved;
 }
 
-/** Loads one exact RD and retains the Index identities used to verify it. */
+/**
+ * Loads one exact RD and retains the Index identities used to verify it.
+ * Package visibility and release admission are checked against `snapshot` on
+ * every call; `evidence` may only supply the document verified under it.
+ */
 export const readVerifiedMaterializedReleaseDocument = Effect.fn(
   'registry.materialized.read-release-document',
 )(function* (
@@ -97,13 +104,14 @@ export const readVerifiedMaterializedReleaseDocument = Effect.fn(
   rawVersion: string,
   fetchBytes: MaterializedReleaseDocumentByteFetcher,
   admission: 'listed' | 'available' = 'listed',
+  evidence?: MaterializedReleaseDocumentEvidence,
 ): Effect.fn.Return<VerifiedMaterializedReleaseDocumentV1, unknown> {
   const workshopPackage = requireVisiblePackage(snapshot, rawPackageId);
   const release = requireRelease(workshopPackage, rawVersion);
   if (admission === 'available' && release.availability !== 'available') {
     throw registryNotFound('RELEASE_NOT_FOUND');
   }
-  const verified = yield* Effect.suspend(() => {
+  const verify = Effect.suspend(() => {
     const documentUrl = resolveImmutableContentUrl(
       snapshot.descriptor.contentBaseUrl,
       release.releaseDocument.pathname,
@@ -120,14 +128,16 @@ export const readVerifiedMaterializedReleaseDocument = Effect.fn(
       try: () => verifyReleaseDocumentBytesAgainstIndexReleaseV1(workshopPackage, release.version, bytes),
       catch: (cause) => cause,
     })),
+    Effect.map((verified) => verified.wire),
     Effect.catchDefect(Effect.fail),
     Effect.mapError((cause) => new MaterializedReleaseDocumentReadError({ cause })),
   );
-  return Object.freeze({
-    workshopPackage,
-    release,
-    document: verified.wire,
-  });
+  const document = yield* (evidence === undefined ? verify : evidence.reuse(snapshot, {
+    packageId: workshopPackage.packageId,
+    version: release.version,
+    byteLength: release.releaseDocument.byteLength,
+  }, verify));
+  return Object.freeze({ workshopPackage, release, document });
 }, Effect.catchDefect(Effect.fail));
 
 /** The Promise port of {@link readVerifiedMaterializedReleaseDocument} for hosts that inject it. */
@@ -137,6 +147,9 @@ export function loadVerifiedMaterializedReleaseDocument(
   rawVersion: string,
   fetchBytes: MaterializedReleaseDocumentByteFetcher,
   admission: 'listed' | 'available' = 'listed',
+  evidence?: MaterializedReleaseDocumentEvidence,
 ): Promise<VerifiedMaterializedReleaseDocumentV1> {
-  return runServerEffect(readVerifiedMaterializedReleaseDocument(snapshot, rawPackageId, rawVersion, fetchBytes, admission));
+  return runServerEffect(readVerifiedMaterializedReleaseDocument(
+    snapshot, rawPackageId, rawVersion, fetchBytes, admission, evidence,
+  ));
 }

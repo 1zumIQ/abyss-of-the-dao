@@ -35,6 +35,7 @@ import {
   type MaterializedRegistryReader,
   type MaterializedRegistryBuiltInTrustRoot,
   type MaterializedRegistryReaderOptions,
+  type MaterializedReleaseDocumentEvidence,
 } from './registry-reader';
 
 import type { MaterializedOpeningDirectoryByteFetcher } from './opening-directory';
@@ -54,6 +55,8 @@ export type WorkshopMaterializedRegistryRuntime = Readonly<{
   loadSnapshot: MaterializedRegistryReader;
   readCurrent(): Promise<AuthenticatedRegistryCurrent>;
   fetchReleaseDocumentBytes: MaterializedReleaseDocumentByteFetcher;
+  /** ReleaseDocuments verified under the snapshots `loadSnapshot` keeps. */
+  releaseDocuments: MaterializedReleaseDocumentEvidence;
   fetchOpeningDirectoryBytes: MaterializedOpeningDirectoryByteFetcher;
 }>;
 
@@ -385,6 +388,7 @@ export function createWorkshopMaterializedRegistryRuntime(
   return Object.freeze({
     loadSnapshot,
     readCurrent: loadSnapshot.readCurrent,
+    releaseDocuments: loadSnapshot.releaseDocuments,
     fetchOpeningDirectoryBytes: createOpeningDirectoryByteFetcher(objectRead, contentBaseUrl),
     fetchReleaseDocumentBytes: createReleaseDocumentByteFetcher(objectRead, contentBaseUrl),
   });
