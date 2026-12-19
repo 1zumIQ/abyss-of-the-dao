@@ -1030,6 +1030,26 @@ function readBackRegistryIndex(wire: unknown): ReturnType<DownlevelReadBack> {
   }
 }
 
+/** No v4–v6 reader holds a native single-core card. */
+function hasNativeCard(index: RegistryIndex): boolean {
+  return index.cardManifests.some(card => 'entryGroups' in card);
+}
+
+function someVisibleRelease(
+  index: RegistryIndex,
+  predicate: (release: RegistryAvailablePackageReleaseV6) => boolean,
+): boolean {
+  return index.packages.some(pkg => pkg.availability !== 'withdrawn' && pkg.releases.some(predicate));
+}
+
+/** v4 and v5 readers rebuild every thumbnail locator from its release version. */
+function hasSharedThumbnail(index: RegistryIndex): boolean {
+  return someVisibleRelease(index, release => (
+    release.thumbnail !== null
+    && readWorkshopDymodReleaseAssetIdentity(release.thumbnail.pathname)?.version === null
+  ));
+}
+
 /**
  * Down-level Index v4: the shipped compact layout, which Scripts runtimes
  * released before script support read, including metadata-only publications.
@@ -1039,6 +1059,10 @@ const registryIndexDownlevelV4: DownlevelVersion<RegistryIndex, 4, RegistryIndex
   schemaVersion: 4,
   schema: registryIndexWireSchemaV4,
   lower: (index) => compactRegistryIndexWire(index, 4),
+  // The v4 reader reads every release as entry-content 1.
+  mayRepresent: (index) => !hasNativeCard(index)
+    && !hasSharedThumbnail(index)
+    && !someVisibleRelease(index, release => release.contentVersion !== 1),
 };
 
 /**
@@ -1049,6 +1073,7 @@ const registryIndexDownlevelV5: DownlevelVersion<RegistryIndex, 5, RegistryIndex
   schemaVersion: 5,
   schema: registryIndexWireSchemaV5,
   lower: (index) => compactRegistryIndexWire(index, 5),
+  mayRepresent: (index) => !hasNativeCard(index) && !hasSharedThumbnail(index),
 };
 
 /**
@@ -1064,36 +1089,22 @@ const registryIndexDownlevelV6: DownlevelVersion<RegistryIndex, 6, RegistryIndex
   schemaVersion: 6,
   schema: registryIndexWireSchemaV6,
   lower: (index) => compactRegistryIndexWire(index, 6),
+  mayRepresent: (index) => !hasNativeCard(index),
 };
 type HistoricalCompactWire = RegistryIndexWireV4 | RegistryIndexWireV5 | RegistryIndexWireV6;
 type RegistryIndexEncodedWire = HistoricalCompactWire | RegistryIndexWireV7;
 
 /**
- * The down-levels whose exactness check `index` could pass, lowest first. Each
- * check lowers, validates and reads back the whole Index, card manifests
- * included, so a version is dropped up front only for a fact its reader
- * cannot restore: v4 reads every release as entry-content 1, v4 and v5 read
- * every thumbnail as release-keyed, and v4 to v6 carry no native single-core
- * card. The exactness check still decides every remaining version.
+ * Lowest first. Each exactness check lowers, validates and reads back the
+ * whole Index, card manifests included, so each version declares beside its
+ * lowering the facts its frozen reader cannot restore and is not tried for
+ * an Index that holds one.
  */
-function registryIndexDownlevelCandidates(
-  index: RegistryIndex,
-): readonly DownlevelVersion<RegistryIndex, 4 | 5 | 6, HistoricalCompactWire>[] {
-  if (index.cardManifests.some(card => 'entryGroups' in card)) return [];
-  let laterContent = false;
-  for (const pkg of index.packages) {
-    if (pkg.availability === 'withdrawn') continue;
-    for (const release of pkg.releases) {
-      if (release.thumbnail !== null && readWorkshopDymodReleaseAssetIdentity(release.thumbnail.pathname)?.version === null) {
-        return [registryIndexDownlevelV6];
-      }
-      if (release.contentVersion !== 1) laterContent = true;
-    }
-  }
-  return laterContent
-    ? [registryIndexDownlevelV5, registryIndexDownlevelV6]
-    : [registryIndexDownlevelV4, registryIndexDownlevelV5, registryIndexDownlevelV6];
-}
+const registryIndexDownlevels: readonly DownlevelVersion<RegistryIndex, 4 | 5 | 6, HistoricalCompactWire>[] = [
+  registryIndexDownlevelV4,
+  registryIndexDownlevelV5,
+  registryIndexDownlevelV6,
+];
 
 /**
  * New publications emit the lowest registered version that represents the
@@ -1107,7 +1118,7 @@ export function encodeRegistryIndexWire(index: RegistryIndex): RegistryIndexEnco
   const reference = readBackRegistryIndex(currentWire);
   if (!reference.success) return currentWire as RegistryIndexEncodedWire;
   const lowered = lowestRepresentableDownlevel<RegistryIndex, HistoricalCompactWire>(
-    registryIndexDownlevelCandidates(index),
+    registryIndexDownlevels,
     index,
     readBackRegistryIndex,
     reference.data,
@@ -1129,7 +1140,8 @@ export async function encodeVerifiedRegistryIndex(index: RegistryIndex) {
   const reference = (await authenticateRegistryIndexCanonicalBytes(
     canonicalRegistryIndexBytes(compactRegistryIndexWire(index, RegistryIndexSchemaVersion)),
   )).decode();
-  for (const downlevel of registryIndexDownlevelCandidates(index)) {
+  for (const downlevel of registryIndexDownlevels) {
+    if (downlevel.mayRepresent?.(index) === false) continue;
     const wire = downlevel.lower(index);
     let candidate: typeof reference;
     try {
