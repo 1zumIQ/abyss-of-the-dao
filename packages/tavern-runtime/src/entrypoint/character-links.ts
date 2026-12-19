@@ -1,3 +1,4 @@
+import { getCardManifestRegistration } from '@daoyuan/content/versioning/cards';
 /** Other cards' saved Workshop links for installation maintenance. */
 import { isHostRecord as isRecord } from '../host-operations/values';
 import * as Effect from 'effect/Effect';
@@ -24,6 +25,7 @@ const cardNameSchema = z.string().max(WORKSHOP_TAVERN_READ_LIMITS.name);
 
 // The Tavern host decodes the request again at its own trust boundary.
 const characterLinksRequestSchema = z.object({
+  migration: z.boolean().optional(),
   characterIds: z.array(workshopTavernCharacterIdSchema)
     .max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.linkingCards),
   signal: z.custom<AbortSignal>((value) => (
@@ -48,10 +50,10 @@ export function describeWorkshopCharacterLinks(
   readRoster = () => hostCall((signal) => frame.fetchCharacters({ signal })),
 ): Effect.Effect<unknown, unknown> {
   return Effect.suspend(() => {
-    const { characterIds, signal } = characterLinksRequestSchema.parse(input);
+    const { characterIds, signal, migration } = characterLinksRequestSchema.parse(input);
     // The caller bounds the read and aborts it through `signal`. A read scope
     // shares its settings read with the scan that asked for these links.
-    return untilAborted(collectCharacterLinks(frame, characterIds, readSettings, readCharacter, readRoster), signal);
+    return untilAborted(collectCharacterLinks(frame, characterIds, readSettings, readCharacter, readRoster, migration), signal);
   }).pipe(thrownAsFailure);
 }
 
@@ -61,6 +63,7 @@ const collectCharacterLinks = Effect.fn('tavern.character-links')(function* (
   readSettings: PersistedSettingsReader,
   readCharacter: (avatar: string) => Effect.Effect<unknown, unknown>,
   readRoster: () => Effect.Effect<unknown, unknown>,
+  migration?: boolean,
 ) {
   let diagnostic: WorkshopTavernFailureDiagnostic | undefined;
   const describeFailure = (error: unknown): WorkshopTavernFailureDiagnostic => ({
@@ -164,7 +167,14 @@ const collectCharacterLinks = Effect.fn('tavern.character-links')(function* (
   if (linked.length > WORKSHOP_TAVERN_MAINTENANCE_LIMITS.linkingCards) {
     diagnostic ??= { stage: 'ownership-scan', field: 'worldbook-bindings', reason: 'size-limit-exceeded' };
   }
+  const source = getCardManifestRegistration('5.6.0');
+  const migrationCards = migration && source ? [...candidates].flatMap(([characterId, { displayName, primary }]) =>
+    (displayName === source.formalName || (source.aliases as readonly string[]).includes(displayName ?? ''))
+      && primary && !primary.startsWith(WORKSHOP_TAVERN_WORLD_BOOK_PREFIX)
+      ? [{ characterId, primary }] : [],
+  ).slice(0, WORKSHOP_TAVERN_MAINTENANCE_LIMITS.records) : [];
   return {
+    ...(migrationCards.length > 0 && { migrationCards }),
     cards: [...listedLinks, ...requested],
     complete: diagnostic === undefined,
     ...(diagnostic === undefined ? {} : { diagnostic }),

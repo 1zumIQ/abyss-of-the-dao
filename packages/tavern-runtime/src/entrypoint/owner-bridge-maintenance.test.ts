@@ -106,6 +106,22 @@ describe('Workshop owner bridge installation maintenance', () => {
     expect(page.host.requestPaths().filter((path) => path === '/api/settings/get')).toHaveLength(1);
   });
 
+  it('finds switch-only sources from durable primary links only for migration', async () => {
+    const page = tavernPage({
+      characters: [
+        { avatar: 'source.png', name: '《道渊》v5.6', shallow: true },
+        { avatar: 'other.png', name: 'Other', data: { extensions: { world: 'Private' } } },
+      ],
+      persistedCharacters: {
+        'source.png': { name: '《道渊》v5.6', data: { extensions: { world: 'Source' } } },
+      },
+    });
+    const reader = createSillyTavernWorkshopAdapter(page.bridge).createReadScope({ freshness: 'durable' });
+    expect((await runPromise(reader.describeCharacterLinks([]))).migrationCards).toBeUndefined();
+    expect((await runPromise(reader.describeCharacterLinks([], true))).migrationCards)
+      .toEqual([{ characterId: 'source.png', primary: 'Source' }]);
+  });
+
   it('completes shallow card links with one read per incomplete card in the scope', async () => {
     const page = tavernPage({
       charLore: [{ name: 'bob', extraBooks: [`${prefix}extra`] }],

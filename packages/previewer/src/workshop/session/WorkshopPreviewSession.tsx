@@ -955,7 +955,10 @@ class WorkshopPreviewReactStore {
       };
       if (card.status === 'unsupported-card') return { status: 'blocked', reason: 'card-unsupported' };
       // Keep versions and pins for packages already selected on the target.
-      const missing = handoff.packages.filter(({ packageId }) => !this.#getPackageSelection(packageId).proposed);
+      const removed = new Set(card.bundleControls?.bundles.filter(bundle => !bundle.installed).map(bundle => bundle.packageId));
+      const switches = handoff.switches?.filter(({ packageId }) => this.#getPackageSelection(packageId).proposed);
+      const missing = handoff.packages.filter(({ packageId }) =>
+        !removed.has(packageId) && !this.#getPackageSelection(packageId).proposed);
       const commands = missing.map(({ packageId }) => ({
         packageId, intent: { operation: 'add-unlocked' as const },
       }));
@@ -963,7 +966,7 @@ class WorkshopPreviewReactStore {
       const settled = yield* this.#runPackageIntentCommands(
         commands,
         'migrate_packages',
-        (session) => session.setPackageIntents(commands),
+        (session) => session.setPackageIntents(commands, { migration: true }),
         true,
         (error) => {
           const reported = this.#reportFailure(error, 'migrate_packages');
@@ -977,7 +980,18 @@ class WorkshopPreviewReactStore {
       missing.forEach(({ displayName }, index) => {
         (settled?.[index] ? added : failed).push(displayName);
       });
-      return { status: 'completed', added, failed, ...(failure ? { failure } : {}) };
+      const dependencyConflict = commands.length > 0 && this.#snapshot.state.projection.overlay.items.some(
+        item => item.code === 'DEPENDENCY_UNSATISFIABLE' || item.code === 'HARD_EXCLUSION_REQUIRED',
+      );
+      let switchPreview: boolean | undefined;
+      if (switches) {
+        if (!this.#isHandoffSession(handoff)) return { status: 'blocked', reason: 'session-changed' };
+        switchPreview = settled !== null && !dependencyConflict && switches.length > 0
+          && (yield* awaitPort(this.#runAction('migrate_switches', session =>
+            session.applyDirectSwitch({ kind: 'migrate-switches', switches }))));
+      }
+      return { status: 'completed', added, failed, ...(failure ? { failure } : {}),
+        ...(dependencyConflict && { dependencyConflict }), ...(switchPreview !== undefined && { switchPreview }) };
     });
   }
 
