@@ -11,7 +11,7 @@
 
 Each card version is an immutable upstream release that runs without
 Workshop. Workshop represents it as one required, non-removable `daoyuan.core`
-that owns every built-in entry. Only core and [packages](../../architecture/workshop-dymod-format.md)
+that owns built-in entries except those assigned to preinstalled DLCs. Only core and [packages](../../architecture/workshop-dymod-format.md)
 participate in dependency resolution. Each entry has one owner, either
 core or the package that adds it.
 
@@ -60,7 +60,7 @@ review, resource handling and version diff across both operations.
 | Operation | Fields besides `type` and `operation` | Effect |
 | --- | --- | --- |
 | `add` | `content` | Supply a package-owned entry. |
-| `replace` | `target` and `patch` | Modify the existing target in place. |
+| `replace` | `target` and `patch`, [`textPatch`](./workshop-preinstalled-dlcs-and-text-patches.md#text-patches) or both | Modify the existing target in place. |
 
 A replacement's ID identifies the declaration in reviews and release
 diffs. Replacements share the target's physical record, ordering slot
@@ -164,6 +164,16 @@ Merge other providers normally. Before writing, Preview and Tavern preflight
 verify all eight final templates against the reviewed bodies for the card's
 core version. A mismatch blocks the plan. Card data supplies the original pools and
 the runtime performs the draw.
+
+The accepted [5.7.0 extension](./workshop-preinstalled-dlcs-and-text-patches.md#runtime-directories)
+keeps this package ID and displays Workshop Injection (创意工坊注入).
+Its EC 5 release requires core 5.7.0 and adds one Worldbook replacement
+using `textPatch` alongside the eight Regex JSON patches. It has nine
+replacements and zero additions. Verify both reviewed controller reads
+after merging while permitting independent edits elsewhere. Publish 5.7.0 as the
+first injection release for core 5.7.0. Preserve earlier pool-only releases.
+Follow the [migration rules](./workshop-preinstalled-dlcs-and-text-patches.md#migration-from-56x-to-570)
+when copying a previous card's installation.
 
 ## In-place writes and restoration
 
