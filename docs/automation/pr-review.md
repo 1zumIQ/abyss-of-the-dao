@@ -31,6 +31,10 @@ other affected paths and failure modes.
    independent edits? Look for copied limits, defaults, comparisons and
    fallback checks. For example, trace an editor limit to the validator
    and verify that both use the same definition and counting unit.
+   **Perform a field-by-field consumer audit for every new field in a shared
+   type, state object, schema or result. Locate every production consumer,
+   separately from test-only references. A field with no production consumer
+   is a P3 maintenance finding when it adds state or duplicates a rule.**
 3. **Check how variants are built.** Verify that TypeScript variants
    derive from or compose the owning definition and runtime schemas reuse
    their source schemas. Check inferred input and output types across
@@ -45,6 +49,9 @@ other affected paths and failure modes.
    for parallel implementations left after a move, unnecessary conversions,
    or new state that can fall out of sync. Check the applicable
    [implementation conventions](../../CONTRIBUTING.md#language-and-implementation).
+   **When a later change reveals duplicated state, a copied rule or an
+   unused abstraction, trace it back to the PR that introduced it and record
+   the finding there when that candidate is still reviewable.**
 5. **Challenge the changed paths.** Trace a normal request, a boundary
    case and a failure relevant to the change. Check authorization and
    data exposure at trust boundaries. For async work, examine concurrent
