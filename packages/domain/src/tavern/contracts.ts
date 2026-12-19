@@ -2768,6 +2768,28 @@ export const workshopTavernFailureDiagnosticSchemaV7 = z.strictObject({
   ]).optional(),
 });
 
+/**
+ * Refusals of Tavern state that only the user can change, raised before any
+ * write: a Tavern Helper before 4.11.0 that cannot tell this card from a
+ * namesake, and character Regexes on the page that differ from the saved
+ * card. Each repeats until the user corrects it in Tavern, and its evidence
+ * cannot tell a host fault from the user's state, so it is guidance to show
+ * rather than a fault to report.
+ */
+const localStateRefusalReasons = [
+  'character-scripts-namesake',
+  'character-regexes-unsynchronized',
+] as const satisfies readonly NonNullable<WorkshopTavernFailureDiagnostic['reason']>[];
+
+export type WorkshopTavernLocalStateRefusalReason = typeof localStateRefusalReasons[number];
+
+/** Whether a failure is a refusal the user resolves in Tavern. */
+export function isWorkshopTavernLocalStateRefusal<Diagnostic extends Pick<WorkshopTavernFailureDiagnostic, 'reason'>>(
+  diagnostic: Diagnostic | undefined,
+): diagnostic is Diagnostic & Readonly<{ reason: WorkshopTavernLocalStateRefusalReason }> {
+  return (localStateRefusalReasons as readonly unknown[]).includes(diagnostic?.reason);
+}
+
 /** At most this many apply writes or owned host requests; the rest are counted. */
 export const WORKSHOP_TAVERN_FAILURE_EVIDENCE_ITEM_LIMIT = 16;
 
