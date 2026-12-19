@@ -203,6 +203,7 @@ export function analyzeSnapshotResourceReferences(
     if (isWorkshopReplacementEntry(entry)) {
       // A patch names the declaring package's new images by asset; images it
       // keeps from its target retain their owner's published URLs.
+      if ('source' in entry) continue;
       replacementImagePatch(entry.type, entry)?.forEach((operation, index) => {
         for (const assetId of workshopEntryPatchAssetIds([operation])) {
           referencedAssetIds.add(assetId);

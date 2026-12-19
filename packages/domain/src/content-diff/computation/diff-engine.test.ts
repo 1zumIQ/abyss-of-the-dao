@@ -295,6 +295,28 @@ describe('Workshop review diff of replacements', () => {
     return content;
   }
 
+  it('ignores inheritance but detects a different patch for the same target', () => {
+    const baseline = withReviewContent();
+    const source = {
+      kind: 'draft_private' as const, blobId: `sha256:${'1'.repeat(64)}`, byteLength: 120,
+      privateObjectId: '01890d57-02d8-7cc1-98a1-123456789ac3',
+    };
+    const entry = {
+      type: 'script' as const, operation: 'replace' as const, source,
+      target: { packageId: 'daoyuan.core', entryId: 'daoyuan.script.snow' },
+    };
+    baseline.entries[firstReplacementId] = entry;
+    const current = withReviewContent();
+    current.entries[firstReplacementId] = {
+      ...entry, source: { ...source, kind: 'inherited_release', releaseId: '01890d57-02d8-7cc1-98a1-123456789ac4' },
+    };
+    expect(createReviewDiff({ baseline, current }).entryChanges).toEqual([]);
+    current.entries[firstReplacementId] = { ...entry, source: { ...source, blobId: `sha256:${'2'.repeat(64)}` } };
+    expect(createReviewDiff({ baseline, current }).entryChanges).toMatchObject([
+      { entryId: firstReplacementId, kind: 'changed', fields: [{ pointer: '/content/blobId' }] },
+    ]);
+  });
+
   it('projects replacements after the ordered additions, by binary entry ID', () => {
     const projection = projectSubmissionForReviewDiff(withReplacements({
       [firstReplacementId]: replacement('Thaw.'),

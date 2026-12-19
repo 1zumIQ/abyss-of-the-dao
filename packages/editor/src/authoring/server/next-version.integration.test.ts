@@ -55,7 +55,7 @@ import { readCurrentDraftSource } from './current-draft-source';
 import { persistWorkshopDraftMutation } from './drizzle-draft-write';
 import { persistNextVersionDraft } from './drizzle-persistence';
 import { decodeAuthoringDraftFromStorage } from '@daoyuan/editor/drafts/draft-storage';
-import { updateWorkshopDraftBasic } from './section-mutations';
+import { deleteWorkshopDraftEntry, updateWorkshopDraftBasic } from './section-mutations';
 import { createWorkshopNextVersionDraft } from './package-mutations';
 import { seedPackageRelease, seedPrivateImageObject, seedRows } from './__fixtures__/authoring-seed';
 import { readAuthoringEditorShell } from './editor-query';
@@ -64,9 +64,12 @@ import { resetWorkshopDraftToRelease } from './reset-draft';
 import { workshopCreationCommandHash } from './creation-command';
 import { drizzleDraftAdmission } from '@daoyuan/editor/authoring/server/drizzle-draft-admission';
 import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
-import { seedTestEntryContentObjects } from '@daoyuan/assets/testing/entry-content-objects';
+import { createTestEntryContentStore } from '@daoyuan/domain/submission/testing/validation-fixtures';
+import { seedTestEntryContentObjects, type TestEntryContentObject } from '@daoyuan/assets/testing/entry-content-objects';
 import {
   parseEntryContentResource,
+  materializeReplacement,
+  type PatchReference,
   type EntryContentResolver,
 } from '@daoyuan/domain/entry-content/resource';
 import { prepareWorkshopEntryContentResource } from '@daoyuan/editor/domain/entry-content-resource';
@@ -189,9 +192,7 @@ function createInheritedEntryContent(
   };
 }
 
-type InheritedRegexResource = Readonly<{
-  source: Readonly<{ privateObjectId: string; blobId: string; byteLength: number }>;
-}>;
+type InheritedRegexResource = TestEntryContentObject & Partial<Pick<PatchReference, 'target'>>;
 
 const regexEntryId = 'entry_019b1022-8a8e-7a86-96e8-3d458ac38018';
 const regexResource = Object.freeze({
@@ -201,7 +202,7 @@ const regexResource = Object.freeze({
     byteLength: 321,
   },
   sha256: 'f'.repeat(64),
-  resource: { type: 'regex', contentVersion: dymodTestContentVersion },
+  resource: { type: 'regex', contentVersion: 3 },
 });
 
 function createRelease(
@@ -236,18 +237,18 @@ function createRelease(
       ...(regex === undefined ? {} : {
         [regexEntryId]: {
           type: 'regex' as const,
-          operation: 'add' as const,
-          name: 'Trim snow',
-          enabled: true,
-          localId: '123e4567-e89b-42d3-a456-426614174000',
-          source: { kind: 'inherited_release' as const, releaseId, ...regex.source },
+          ...(regex.target ? { operation: 'replace' as const, target: regex.target } : {
+            operation: 'add' as const, name: 'Trim snow', enabled: true,
+            localId: '123e4567-e89b-42d3-a456-426614174000',
+          }),
+          source: { ...regex.source, kind: 'inherited_release' as const, releaseId },
         },
       }),
     },
     ordering: {
       openingPresetOrder: [],
       worldbookOrder: [entryId],
-      regexOrder: regex === undefined ? [] : [regexEntryId],
+      regexOrder: regex && !regex.target ? [regexEntryId] : [],
       styleOrder: includeAsset ? ['assets/theme.css'] : [],
       scriptOrder: [],
     },
@@ -636,8 +637,8 @@ describe('Workshop next-version Draft persistence', () => {
     )).resolves.toMatchObject({ rows: [] });
   });
 
-  it('inherits Regex resource references without fetching, copying or uploading content', async () => {
-    const latest = createRelease(ids.latestRelease, ids.latestSubmission, '10.0.0', true, 'snowfall', regexResource);
+  async function seedReleasedRegex(resource: InheritedRegexResource) {
+    const latest = createRelease(ids.latestRelease, ids.latestSubmission, '10.0.0', true, 'snowfall', resource);
     await withReplicaFixtureWrites(database, async () => {
       await database.query(`
         update workshop_package_release_authoring_snapshots
@@ -657,7 +658,7 @@ describe('Workshop next-version Draft persistence', () => {
       packageRecordId: ids.packageRecord,
       draftId: ids.draft,
       attachedEntryId: regexEntryId,
-      objects: [regexResource],
+      objects: [resource],
     });
     await withReplicaFixtureWrites(database, async () => {
       // The release's own binding, as finalization records it through the counting trigger.
@@ -665,15 +666,40 @@ describe('Workshop next-version Draft persistence', () => {
         releaseId: ids.latestRelease,
         entryId: regexEntryId.slice('entry_'.length),
         packageRecordId: ids.packageRecord,
-        privateObjectId: regexResource.source.privateObjectId,
-        blobId: regexResource.source.blobId,
+        privateObjectId: resource.source.privateObjectId,
+        blobId: resource.source.blobId,
         resourceKind: 'regex_entry',
       });
       await database.query(`
         update workshop_private_image_objects set reference_count = 1, unreferenced_at = null
         where private_object_id = $1
-      `, [regexResource.source.privateObjectId]);
+      `, [resource.source.privateObjectId]);
     });
+  }
+
+  it('keeps a released patch readable after removing it from the next Draft', async () => {
+    const store = createTestEntryContentStore();
+    const target = { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.slot' };
+    const patch = [{ op: 'replace' as const, path: '/replaceString', value: 'snow' }];
+    const source = store.store({ type: 'regex', contentVersion: 4, patch });
+    await seedReleasedRegex({ ...store.objects()[0]!, target });
+    await createNextVersion();
+    const { draft, revision } = await readCurrentDraft(ids.draft);
+    const entry = draft.entries[regexEntryId];
+    if (entry?.type !== 'regex' || entry.operation !== 'replace') throw new Error('Expected an inherited patch');
+    expect(entry.source).toEqual({ ...source, kind: 'inherited_release', releaseId: ids.latestRelease });
+    await inTransaction(tx => runPromise(deleteWorkshopDraftEntry(owner, tx, {
+      schemaVersion: 1, data: { draftId: ids.draft, entryId: regexEntryId, expectedRevision: revision },
+    })));
+    expect((await database.query(`
+      select reference_count, mutable_reference_count, state from workshop_private_image_objects
+      where private_object_id = $1
+    `, [source.privateObjectId])).rows).toEqual([{ reference_count: 1, mutable_reference_count: 0, state: 'active' }]);
+    expect(materializeReplacement(entry, await store.resolver.read(entry.source))).toMatchObject({ target, patch });
+  });
+
+  it('inherits Regex resource references without fetching, copying or uploading content', async () => {
+    await seedReleasedRegex(regexResource);
     const usageBefore = await database.query<{ unpublished_private_blob_bytes: number }>(
       'select unpublished_private_blob_bytes from workshop_profile_usage where profile_id = $1',
       [ids.owner],

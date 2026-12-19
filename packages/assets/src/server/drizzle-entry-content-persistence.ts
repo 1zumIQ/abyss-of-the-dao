@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { lockWorkshopActorWithProfile } from '@daoyuan/workshop-governance/identity/server/actor-profile-lock';
+import { requireWorkshopCapability } from '@daoyuan/workshop-governance/identity/domain';
 import { markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import {
   WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES,
@@ -45,12 +47,16 @@ import {
   lockNormalizationSettlementIntent,
   markIntentFailed,
   markIntentReady,
+  lockUploadScope,
+  reserveLockedUploadIntent,
   reserveUploadIntent,
   schedulePlannedObjectDeletion,
   success,
   transferIntentReservation,
 } from './drizzle-persistence-primitives';
 import type {
+  BeginEntryContentUploadRecord,
+  EntryContentClaim,
   WorkshopEntryContentPersistence,
 } from './persistence';
 
@@ -85,6 +91,31 @@ const lockReservedIntent = Effect.fn('assets.lock-reserved-intent')(function* (
   }));
 });
 
+function reservationInput(record: BeginEntryContentUploadRecord) {
+  return {
+    ...record,
+    resourceKind: ENTRY_RESOURCE_KIND[record.resourceKind],
+    declaredMediaType: WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE,
+    reservedBytes: record.declaredByteLength,
+  };
+}
+
+const claimReservedContent = Effect.fn('assets.claim-reserved-content')(function* (
+  transaction: WorkshopDatabaseTransaction,
+  claim: EntryContentClaim,
+  claimedAt: Date,
+) {
+  const [claimed] = yield* awaitPort(transaction.update(workshopImageUploadIntents).set({
+    state: 'processing',
+    updatedAt: claimedAt,
+  }).where(and(
+    eq(workshopImageUploadIntents.uploadIntentId, claim.uploadIntentId),
+    eq(workshopImageUploadIntents.state, 'reserved'),
+  )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId }));
+  if (!claimed) return yield* Effect.fail(new Error('Workshop entry-content claim lost its intent lock'));
+  return Object.freeze(claim);
+});
+
 /**
  * Regex/script resource persistence on the image upload lifecycle tables.
  * JSON preparation reserves only the declared bytes and does not count
@@ -95,14 +126,33 @@ export function createDrizzleWorkshopEntryContentPersistence(
   drafts: WorkshopAssetDraftPort,
 ): WorkshopEntryContentPersistence<WorkshopDatabaseTransaction> {
   return Object.freeze({
+    claimPatch(transaction, record) {
+      return runPromise(Effect.gen(function* () {
+        // The external original was read after preflight. Authorize this write under the Profile lock.
+        const locked = yield* lockWorkshopActorWithProfile(transaction, record.actor, null);
+        if (!locked) return rejection('DRAFT_NOT_EDITABLE');
+        const { actor } = locked;
+        requireWorkshopCapability(actor, 'edit_owned_mod');
+        const input = reservationInput({ ...record, actor });
+        const upload = yield* lockUploadScope(transaction, drafts, input);
+        if (!upload) return rejection('DRAFT_NOT_EDITABLE');
+        const { packageRecordId } = upload.scope;
+        const existing = yield* lockLiveEntryContentObject(transaction, { ...record, packageRecordId });
+        if (existing) return existing.state === 'active' ? success(null) : failure('PRIVATE_RESOURCE_BUSY');
+
+        const reserved = yield* reserveLockedUploadIntent(transaction, input, upload);
+        if (!reserved.ok) return reserved;
+        const { draftId, environment, resourceKind, declaredByteLength, createdAt } = record;
+        const claim = yield* claimReservedContent(transaction, {
+          ...reserved.value.row, packageRecordId, draftId, environment, resourceKind, declaredByteLength,
+        }, createdAt);
+        return success({ claim, expiryOutboxId: reserved.value.expiryOutboxId });
+      }));
+    },
+
     beginUpload(transaction, record) {
       return runPromise(Effect.gen(function* () {
-        const reserved = yield* reserveUploadIntent(transaction, drafts, {
-          ...record,
-          resourceKind: ENTRY_RESOURCE_KIND[record.resourceKind],
-          declaredMediaType: WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE,
-          reservedBytes: record.declaredByteLength,
-        });
+        const reserved = yield* reserveUploadIntent(transaction, drafts, reservationInput(record));
         if (!reserved.ok) return reserved;
         return success(Object.freeze({
           uploadIntentId: reserved.value.row.uploadIntentId,
@@ -156,15 +206,7 @@ export function createDrizzleWorkshopEntryContentPersistence(
         if (intent.declaredByteLength !== record.receivedByteLength) {
           return failure('UPLOAD_DECLARED_SIZE_MISMATCH');
         }
-        const [claimed] = yield* awaitPort(transaction.update(workshopImageUploadIntents).set({
-          state: 'processing',
-          updatedAt: record.claimedAt,
-        }).where(and(
-          eq(workshopImageUploadIntents.uploadIntentId, intent.uploadIntentId),
-          eq(workshopImageUploadIntents.state, 'reserved'),
-        )).returning({ uploadIntentId: workshopImageUploadIntents.uploadIntentId }));
-        if (!claimed) return yield* Effect.fail(new Error('Workshop entry-content claim lost its intent lock'));
-        return success(Object.freeze({
+        return success(yield* claimReservedContent(transaction, {
           uploadIntentId: intent.uploadIntentId,
           ownerProfileId: intent.ownerProfileId,
           packageRecordId: locked.value.packageRecordId,
@@ -174,7 +216,7 @@ export function createDrizzleWorkshopEntryContentPersistence(
           resourceKind: record.resourceKind,
           declaredByteLength: intent.declaredByteLength,
           uploadDeadlineAt: intent.uploadDeadlineAt,
-        }));
+        }, record.claimedAt));
       }));
     },
 

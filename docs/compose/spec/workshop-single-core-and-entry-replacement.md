@@ -92,6 +92,12 @@ validation, preview, preflight and restoration.
 
 ## JSON Patch and resources
 
+The [EC 4 private storage amendment](./workshop-regex-script-assets.md#ec-4-replacement-resources)
+is implemented in source. A single operation can contain
+the entire HTML or script string. Keep Regex and Script patches in private
+entry resources, then restore the exact declaration for evaluation and
+signing. Worldbook and Character edits stay inline.
+
 Use [fast-json-patch](https://github.com/Starcounter-Jack/JSON-Patch)
 for standard [RFC 6902](https://www.rfc-editor.org/rfc/rfc6902.html)
 generation and validated application. Apply the nonempty `patch` in order

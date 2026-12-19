@@ -112,18 +112,21 @@ type EditorLeafContext = Readonly<{
   redirectSection: null;
 }>;
 
-type EditorPageContent = {
+/** Only a resource replacement defers its private read until after the database snapshot. */
+export type DraftEntryRead = WorkshopAuthoringEntryReadModel | (() => Promise<WorkshopAuthoringEntryReadModel>);
+
+type EditorPageContent<Entry = WorkshopAuthoringEntryReadModel> = {
   shell: Readonly<{ editor: WorkshopAuthoringEditorReadModelV1; canManageRelations: boolean }>;
   basic: Readonly<{
     basic: WorkshopAuthoringEditorBasicV1;
     /** Every image, except that a read-only full-mode page carries only the cover. */
     assets: WorkshopAuthoringAssetsReadModelV1;
-    entry: WorkshopAuthoringEntryReadModel | null;
+    entry: Entry | null;
   }> & EditorLeafContext;
   relations: Readonly<{ relations: WorkshopAuthoringEditorRelationsV1 }> & EditorLeafContext;
   entries: Readonly<{
     entryList: WorkshopAuthoringEntryList;
-    selectedEntry: WorkshopAuthoringEntryReadModel | null;
+    selectedEntry: Entry | null;
     assets: WorkshopAuthoringAssetsReadModelV1;
   }> & EditorLeafContext;
   readme: Readonly<{
@@ -144,11 +147,12 @@ type EditorPageContent = {
 /** Only the active leaf's content is loaded, within one database snapshot. */
 export type WorkshopAuthoringEditorPageBundle<
   Section extends WorkshopAuthoringEditorPageSection = WorkshopAuthoringEditorPageSection,
+  Entry = WorkshopAuthoringEntryReadModel,
 > = {
   [Key in Section]: Readonly<{
     section: Key;
     authoringMode: WorkshopAuthoringMode;
-  }> & EditorPageContent[Key];
+  }> & EditorPageContent<Entry>[Key];
 }[Section];
 
 /**
@@ -167,4 +171,4 @@ export type WorkshopAuthoringEditorPageRedirect<
 
 export type WorkshopAuthoringEditorPageResult<
   Section extends WorkshopAuthoringEditorPageSection = WorkshopAuthoringEditorPageSection,
-> = WorkshopAuthoringEditorPageBundle<Section> | WorkshopAuthoringEditorPageRedirect<Section>;
+> = WorkshopAuthoringEditorPageBundle<Section, DraftEntryRead> | WorkshopAuthoringEditorPageRedirect<Section>;

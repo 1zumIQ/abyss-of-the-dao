@@ -150,7 +150,7 @@ type EntryVariants<
   : KindMember<Kind, Add>;
 
 // An authoring carrier may substitute a resource reference for a kind's addition.
-// Replacements always use the same target and patch, irrespective of how bodies are stored.
+// A stored replacement keeps its target and uses the same source as an addition.
 type AdditionReferences = Readonly<Record<string, z.ZodObject>>;
 
 type EntryMembers<
@@ -159,12 +159,15 @@ type EntryMembers<
   Extra extends z.ZodRawShape,
   ReplaceExtra extends z.ZodRawShape,
   References extends AdditionReferences,
+  PatchReferences extends AdditionReferences,
 > = V extends WorkshopEntryContentVersion ? {
   [Kind in keyof ContentMap<V, F> & string]: EntryVariants<
     V,
     Kind,
     (Kind extends keyof References ? References[Kind]['shape'] : { content: ContentMap<V, F>[Kind] & z.ZodType }) & Extra,
-    ReplacementFields<Kind> & ReplaceExtra
+    (Kind extends keyof PatchReferences
+      ? Pick<ReplacementFields<Kind>, 'target'> & Pick<PatchReferences[Kind]['shape'], 'source'>
+      : ReplacementFields<Kind>) & ReplaceExtra
   >
 }[keyof ContentMap<V, F> & string] : never;
 
@@ -191,7 +194,8 @@ export type WorkshopEntryUnion<
   Extra extends z.ZodRawShape = Record<never, never>,
   ReplaceExtra extends z.ZodRawShape = Record<never, never>,
   References extends AdditionReferences = Record<never, never>,
-> = ByEntryKind<EntryMembers<V, F, Extra, ReplaceExtra, References>>;
+  PatchReferences extends AdditionReferences = References,
+> = ByEntryKind<EntryMembers<V, F, Extra, ReplaceExtra, References, PatchReferences>>;
 
 function replacementSchemas(patch: typeof workshopEntryPatchSchema) {
   const json = z.strictObject({ target: workshopEntryPatchTargetSchema, patch });
@@ -204,13 +208,14 @@ function replacementSchemas(patch: typeof workshopEntryPatchSchema) {
 
 // Only an unfinished draft may have an empty JSON patch.
 const draftReplacements = replacementSchemas(workshopDraftEntryPatchSchema);
+export const draftJsonReplacementSchema = draftReplacements.json;
 const releasedReplacements = replacementSchemas(workshopEntryPatchSchema);
 
 /**
  * Manifest IDs name their kind. External targets need the exact selected
  * release to check the kind during resolution.
  */
-function addReplacementTargetKindIssues(
+export function addReplacementTargetKindIssues(
   entry: Readonly<{ type: string; target: Readonly<{ packageId: string; entryId: string }> }>,
   context: z.RefinementCtx,
 ): void {

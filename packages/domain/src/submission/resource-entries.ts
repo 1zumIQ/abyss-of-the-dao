@@ -5,11 +5,12 @@ import {
   entryContentSourceKey,
   isWorkshopEntryResourceReference,
   materializeWorkshopEntryResource,
+  materializeReplacement,
+  type StoredResourceReference,
   type EntryContentResolver,
   type EntryContentResourceV1,
   type EntryContentSourceIdentity,
   type WorkshopEntryResourceKind,
-  type WorkshopEntryResourceReference,
 } from '@daoyuan/domain/entry-content/resource';
 
 const MATERIALIZATION_CONCURRENCY = 8;
@@ -37,17 +38,17 @@ type InlineEntry = Readonly<{ type: string; source?: never }>;
 
 /** Read each object once. Apply the reference's own metadata before admitting its body. */
 export const materializeWorkshopEntries = Effect.fn('submission.materialize-entries')(function* <
-  Entry extends InlineEntry | WorkshopEntryResourceReference,
+  Entry extends InlineEntry | StoredResourceReference,
   Projected,
 >(
   entries: Readonly<Record<string, Entry>>,
   carrierVersion: WorkshopEntryContentVersion,
   resolver: EntryContentResolver,
-  project: (entryId: string, entry: WorkshopEntryAddition<WorkshopEntryResourceKind, 'draft'>) => Projected,
+  project: (entryId: string, entry: WorkshopEntryAddition<WorkshopEntryResourceKind, 'draft'> | ReturnType<typeof materializeReplacement>) => Projected,
 ) {
   const sources = new Map<string, {
     source: EntryContentSourceIdentity;
-    references: [string, WorkshopEntryResourceReference][];
+    references: [string, StoredResourceReference][];
   }>();
   const materialized: Record<string, Entry | Projected> = { ...entries };
   for (const [entryId, entry] of Object.entries(entries)) {
@@ -59,9 +60,11 @@ export const materializeWorkshopEntries = Effect.fn('submission.materialize-entr
   }
   yield* readEntryContentResourcesInBatches([...sources.values()], ({ source }) => source, resolver, (group, resource) => {
     for (const [entryId, reference] of group.references) {
-      const native = materializeWorkshopEntryResource(reference, resource, carrierVersion);
+      const native = reference.operation === 'replace'
+        ? materializeReplacement(reference, resource)
+        : materializeWorkshopEntryResource(reference, resource, carrierVersion);
       materialized[entryId] = project(entryId, native);
     }
   });
-  return materialized as Record<string, Exclude<Entry, WorkshopEntryResourceReference> | Projected>;
+  return materialized as Record<string, Exclude<Entry, StoredResourceReference> | Projected>;
 });

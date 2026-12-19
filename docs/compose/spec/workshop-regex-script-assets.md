@@ -1,7 +1,7 @@
 # Workshop Regex and script reference assets
 
-> Status: Accepted; implemented in source. Delivery pending the target-environment
-> migration, maintenance-window backfill and acceptance.
+> Status: Native resources and the [EC 4 amendment](#ec-4-replacement-resources)
+> are implemented in source.
 >
 > Date: 2026-11-03.
 >
@@ -24,6 +24,96 @@ This covers all Regex and script entries, including existing persisted content;
 there is no size threshold. Worldbook, Character, README and CSS authoring retain
 their existing behavior. Published `.dymod`, ReleaseDocument and Tavern
 installation content remain complete and use their existing native entry schemas.
+
+## EC 4 replacement resources
+
+This extends the [entry replacement
+decision](../../decisions/2026-12-15-workshop-single-core-and-entry-replacement.md#private-storage-of-replacements).
+Native file replacement and metadata edits apply only to existing `add`
+entries. Replacement PUT updates only an existing `replace` entry and
+preserves its `type` and `target`.
+
+### Stored form
+
+Use the existing entry kind's resource flag for both operations, regardless
+of size. Worldbook and Character edits stay inline. For Regex and Script,
+each entry binds one immutable private object through the existing
+`EntryContentSourceV1`. Equal objects can share storage within a package.
+
+| Operation | Stored authoring entry in EC 4 | Canonical private resource |
+| --- | --- | --- |
+| `add` | Existing type, operation, name, enabled, Regex local ID and source | Existing tagged native body, written at body version 3 |
+| `replace` | `type`, `operation`, `target`, `source` | `{ contentVersion: 4, type, patch }` |
+
+Derive the reference and resource from the Domain entry variants, source
+schema and ordered JSON Patch schema. Keep the target on the reference.
+The replacement shares its target's identity, switch and ordering slot.
+The resource holds the complete operation array, including any tests.
+Use the existing Draft and submitted patch constraints at their respective
+boundaries. Preserve the EC 1–3 native resource readers and body vocabulary.
+Use the existing content version tag to distinguish patch resources from
+native bodies. Keep the native body vocabulary at version 3.
+
+### Save and read
+
+Keep the existing Replacement POST/PUT contract. After authorization and
+revision checks, validate the edits against the exact verified original.
+For a resource kind, prepare the canonical patch bytes on the server.
+Recheck the actor's current authority under the Profile lock. Look up the
+digest within the package before reserving bytes. Reuse an active object
+without a new upload intent and verify it again under the Draft lock.
+New objects share the native reservation, private write and attachment
+machinery. Keep native import parsing and
+metadata seeding specific to additions. The browser asset upload v1 stays
+unchanged.
+
+Perform object I/O outside the Draft write transaction. In the revision
+CAS, bind the prepared object to the validated command through the existing
+scope checks and the digest of the validated bytes. Check the stored
+object's entry content version as well as its kind. Native attach and
+import accept only native bodies, even when replacing an uploaded file.
+Replacement commands accept only patch resources. Commit the reference and
+settle any new upload together. A failed save leaves the Draft intact and
+uses the existing upload expiry and cleanup paths.
+
+Keep references in [all authoring records](#3-references-snapshots-and-new-versions).
+Lists and review previews use the reference without fetching the patch.
+Summary diffs compare `target` and `source.blobId`. Inheriting the same
+object from a release leaves the comparison unchanged.
+
+For editing, detailed review, validation and compilation, use the existing
+batched resolver and integrity checks. Finish the Editor database read
+before fetching private bytes. Verify the kind and operation, then
+join the target and patch on the server. The Editor's initial RSC render,
+single-entry GET v4 and WebMCP reads keep the full EC 4 replacement declaration.
+Script Review must evaluate that declaration against its verified original
+and review the resulting code under the existing owner-version rules.
+Published archives and ReleaseDocuments carry the full declaration.
+Private locators stay out of public content and Tavern.
+
+Apply the existing resource byte limit to the canonical object. Independently
+check the full declaration including its target, the effective entry and
+the compiled package against their respective limits. During materialization,
+count the canonical `{ target, patch }` bytes of each archive entry against
+the existing incremental limits before reading the next batch, even when
+entries share one object. Charge and retain objects under the existing
+private resource rules.
+
+### Compatibility and acceptance
+
+Fold this into the first production EC 4 release. Keep the existing v4
+authoring envelopes and their shipped EC 1–3 branches. The unpublished
+inline Regex/Script replacement form needs no reader or production backfill.
+The [historical migration](#5-versioning-and-maintenance-window-migration)
+applies only to previously shipped inline native bodies.
+
+- Trace a large Regex and Script replacement through the five stored
+  locations. Verify that only references persist and that signed patches
+  preserve operation order and values. Compare reviewed and installed code.
+- Reuse an unchanged object across a new version without another upload
+  or charge. Check that removing one reference leaves retained versions readable.
+- Check stale saves, mismatched or missing resources and oversized edits.
+  Fail the affected operation without losing the previous binding.
 
 ## 1. Authoring behavior
 
@@ -165,7 +255,8 @@ One resource is bounded by `WORKSHOP_ENTRY_CONTENT_MAX_BYTES` (6,291,475 bytes):
 the authoring entry budget `WORKSHOP_ENTRY_SOURCE_MAX_BYTES` (6 MiB of canonical
 `{ type, content }`) plus the exact 19 bytes the canonical resource adds with
 its `"contentVersion":N` member at the widest frozen version. An entry is within
-the authoring budget exactly when its resource is within this bound. Upload
+the authoring budget exactly when its resource is within this bound for
+native additions. Replacement declarations also include their target. Upload
 admission and canonical preparation use the values in
 `@daoyuan/domain/entry-content/resource`. PostgreSQL keeps both lengths
 positive and exact and binds the reservation to the declared length. Assets

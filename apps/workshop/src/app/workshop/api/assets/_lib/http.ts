@@ -2,6 +2,7 @@ import 'server-only';
 
 import {
   isAuthenticWorkshopImageError,
+  privateResourceErrors,
   isAuthenticWorkshopWebpProfileError,
   workshopImageErrorCodeSchema,
   workshopImageFailurePhaseSchema,
@@ -78,7 +79,7 @@ const imageErrors = Object.freeze({
   UPLOAD_INTENT_EXPIRED: { status: 410, message: 'The requested image upload has expired' },
   UPLOAD_INTENT_STATE_CONFLICT: { status: 409, message: 'The image upload is not in the required state' },
   UPLOAD_DECLARED_SIZE_MISMATCH: { status: 422, message: 'The uploaded image size does not match its declaration' },
-  PRIVATE_BLOB_QUOTA_EXCEEDED: { status: 413, message: 'The Workshop private image quota would be exceeded' },
+  ...privateResourceErrors,
   SOURCE_SIZE_EXCEEDED: { status: 413, message: 'The source image is too large' },
   SOURCE_MEDIA_TYPE_UNSUPPORTED: { status: 415, message: 'The source image type is not supported' },
   SOURCE_MEDIA_TYPE_MISMATCH: { status: 415, message: 'The source image type does not match its bytes' },
@@ -101,7 +102,6 @@ const imageErrors = Object.freeze({
   ENTRY_CONTENT_SIZE_EXCEEDED: { status: 413, message: 'The entry content is too large' },
   ENTRY_CONTENT_KIND_MISMATCH: { status: 422, message: 'The entry content kind does not match the entry' },
   ENTRY_NOT_FOUND: { status: 404, message: 'The requested draft entry does not exist' },
-  PRIVATE_RESOURCE_BUSY: { status: 409, message: 'An equal resource is still being stored or deleted; retry shortly' },
   SCRIPT_AUTHORING_UNAVAILABLE: { status: 403, message: 'Script authoring is not available' },
 } satisfies Record<WorkshopImageErrorCode, WorkshopApiErrorMapping>);
 

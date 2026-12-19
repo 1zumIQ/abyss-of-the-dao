@@ -19,7 +19,8 @@ import {
   type StoredSubmissionContentData,
   type SubmissionContentData,
 } from './content';
-import { submissionReleasedEntry } from './kinds';
+import { submissionEntry } from './kinds';
+import { workshopReplacementDocument, workshopEntryPatchSchema } from '@daoyuan/domain/entry-patch';
 import {
   validationSnapshotDataSchemaV3,
   validationSnapshotCodec,
@@ -42,8 +43,9 @@ export function decodePinnedValidationSnapshot(input: unknown) {
 
 function submittedResourceAdmission() {
   const checkFile = createDymodPayloadSizeCheck();
-  return (id: string, entry: ReturnType<typeof submissionReleasedEntry>) => {
-    checkFile(workshopEntryArchivePath(entry.type, id), canonicalJsonByteLength(entry.content));
+  return (id: string, entry: ReturnType<typeof submissionEntry>) => {
+    const document = entry.operation === 'replace' ? workshopReplacementDocument(entry) : entry.content;
+    checkFile(workshopEntryArchivePath(entry.type, id), canonicalJsonByteLength(document));
   };
 }
 
@@ -58,7 +60,7 @@ export function materializeValidationSnapshot(
   const draft = snapshot.draft.data;
   const admit = submittedResourceAdmission();
   return runPromise(materializeWorkshopEntries(draft.entries, draft.contentVersion, resolver, (id, entry) => {
-    admit(id, submissionReleasedEntry(entry));
+    admit(id, submissionEntry(entry));
     return entry;
   }).pipe(
     Effect.map((entries) => validationSnapshotWith(snapshot, entries)),
@@ -100,11 +102,12 @@ export function materializeSubmittedEntries(
   entries: StoredSubmissionContentData['entries'],
   contentVersion: WorkshopEntryContentVersion,
   resolver: EntryContentResolver,
-  admit?: ReturnType<typeof submittedResourceAdmission>,
 ) {
+  const admit = submittedResourceAdmission();
   return materializeWorkshopEntries(entries, contentVersion, resolver, (id, native) => {
-    const entry = submissionReleasedEntry(native);
-    admit?.(id, entry);
+    const entry = submissionEntry(native);
+    if (entry.operation === 'replace') workshopEntryPatchSchema.parse(entry.patch);
+    admit(id, entry);
     return entry;
   });
 }
@@ -117,7 +120,7 @@ export function materializeSubmissionContent(
   content: StoredSubmissionContentData,
   resolver: EntryContentResolver,
 ): Promise<SubmissionContentData> {
-  return runPromise(materializeSubmittedEntries(content.entries, content.contentVersion, resolver, submittedResourceAdmission()).pipe(
+  return runPromise(materializeSubmittedEntries(content.entries, content.contentVersion, resolver).pipe(
     Effect.map((entries) => submissionContentDataSchema.parse({ ...content, entries })),
   ));
 }

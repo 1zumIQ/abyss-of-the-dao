@@ -3,6 +3,8 @@ import 'server-only';
 import { redirect, unstable_rethrow } from 'next/navigation';
 import { cache } from 'react';
 
+import { createEntryContentResolver } from '@daoyuan/assets/server/entry-content-read-operations';
+import { createWorkshopBlobReadPlatform } from '#workshop/provider/blob-read';
 import { workshopDraftEditorPath } from '@daoyuan/editor/authoring/domain';
 import { readAuthoringEditorPageBundle } from '@daoyuan/editor/authoring/server/editor-query';
 import { workshopValidationCatalog } from '@/platform/validation/catalog';
@@ -29,15 +31,27 @@ const loadSelectedEditorPage = privateWorkshopPageLoader(
       `/workshop/drafts/${encodeURIComponent(draftId)}`,
     ));
     const page = workshopAuthoringEditorPageRequest(section, selection);
-    const outcome = yield* portStep(() => workshopPageRequestIdentity.withReadOnlyActor(
+    return yield* portStep(() => workshopPageRequestIdentity.withReadOnlyActor(
       request,
       (actor, transaction) => runFailurePhase('draft_read', () => (
         readAuthoringEditorPageBundle(transaction, actor, draftId, page, {
           validationCatalog: workshopValidationCatalog,
+          entryContent: packageRecordId => createEntryContentResolver({
+            privateStore: createWorkshopBlobReadPlatform().privateStore, packageRecordId,
+          }),
           reportValidationUnavailable: editorValidationUnavailableReporter(request, 'render'),
         })
       )),
-    )).pipe(Effect.tapError((error) => Effect.sync(() => {
+    )).pipe(Effect.flatMap(outcome => {
+      const bundle = outcome?.result ?? null;
+      if (bundle?.section === 'entries' && typeof bundle.selectedEntry === 'function') {
+        return portStep(bundle.selectedEntry).pipe(Effect.map(selectedEntry => ({ ...bundle, selectedEntry })));
+      }
+      if (bundle?.section === 'basic' && typeof bundle.entry === 'function') {
+        return portStep(bundle.entry).pipe(Effect.map(entry => ({ ...bundle, entry })));
+      }
+      return Effect.succeed(bundle);
+    }), Effect.tapError((error) => Effect.sync(() => {
       // A Next.js control signal (redirect, not found) leaves unreported.
       unstable_rethrow(error);
       reportWorkshopFailure(error, {
@@ -49,7 +63,6 @@ const loadSelectedEditorPage = privateWorkshopPageLoader(
         errorProjection: projectWorkshopAuthoringReadModelError(error),
       }, request);
     })));
-    return outcome?.result ?? null;
   }))),
 );
 
