@@ -382,7 +382,7 @@ describe('Settings › Migration section', () => {
   });
 
   it('offers a switch-only source without requiring any manually installed package', async () => {
-    const switches = [{ packageId: 'dlc:daoyuan.taohuazhuozhuo', entryId: 'peach', enabled: false }];
+    const switches = [{ entryId: 'peach', enabled: false }];
     const { fake } = renderSection({
       ...inspection([record('other_012345')]),
       switchSources: [{ recordHandle: null, label: '5.6.0 (1)', switches }],

@@ -1,4 +1,4 @@
-import { DAOYUAN_CORE_ID } from '@daoyuan/domain/entry-patch';
+import { isCardOwner } from '@daoyuan/content/workshop-identity';
 import {
   createLocalPreviewActualStateV1,
 } from '@daoyuan/previewer/domain/actual-state';
@@ -131,7 +131,7 @@ export function rebuildWorkshopPreviewActualState(
 function installedExpectedContent(installed: LocalPreviewReplacementAnalysis | null | undefined) {
   const byRelease = new Map<string, Map<string, unknown>>();
   for (const item of installed?.targets ?? []) {
-    if (item.status !== 'merged' || item.target.packageId === DAOYUAN_CORE_ID) continue;
+    if (item.status !== 'merged' || isCardOwner(item.target.packageId)) continue;
     const key = localPreviewPackageContentKeyV1(item.target.packageId, item.ownerVersion);
     const entries = byRelease.get(key) ?? new Map<string, unknown>();
     entries.set(item.target.entryId, item.content);

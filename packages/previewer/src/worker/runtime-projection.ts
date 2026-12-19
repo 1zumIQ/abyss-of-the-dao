@@ -165,7 +165,7 @@ function bundleControls({ binding, proposalState, replacements }: WorkshopPrevie
   if (binding?.status !== 'exact' || !proposalState?.core) return undefined;
   const releases = cardBundles(binding.coreVersion);
   if (!releases.length) return undefined;
-  const installed = new Set(proposalState.packages.map(pkg => pkg.id));
+  const installed = new Set(proposalState.core.installedBuiltinDlcs);
   const proposed = new Map(proposalState.core.entries.map(entry => [entry.entryId, entry]));
   const enabled = new Set<number>();
   type Controls = NonNullable<NonNullable<WorkshopPreviewWorkerViewState['card']>['bundleControls']>;

@@ -118,7 +118,6 @@ const workshopPreviewWorkerBaseRequestSchema = z.discriminatedUnion(
     z.object({
       ...actionMetadataShape,
       kind: z.literal('set-package-intents'),
-      migration: z.literal(true).optional(),
       intents: z.array(packageIntentCommandSchema)
         .min(1)
         .max(REGISTRY_PREVIEW_MAX_RELEASES)

@@ -2142,7 +2142,11 @@ describe('Workshop preview package migration', () => {
     const packageId = 'dlc:daoyuan.taohuazhuozhuo';
     const target = {
       ...CARD_STATE,
-      card: { status: 'exact' as const, coreVersion: '5.7.0' },
+      card: { status: 'exact' as const, coreVersion: '5.7.0', bundleControls: {
+        directoryChanged: false, directDirectory: false,
+        bundles: [{ packageId, displayName: 'Example', installed: true,
+          entries: [{ entryId: 'peach', enabled: true, editable: true, name: 'Peach' }] }],
+      } },
       projection: {
         ...CARD_STATE.projection,
         packages: [{
@@ -2155,8 +2159,8 @@ describe('Workshop preview package migration', () => {
     const setPackageIntents = vi.fn(async () => target);
     renderMigration({ getSnapshot: () => target, applyDirectSwitch, setPackageIntents });
     const source = { ...handoff, packages: [], switches: [
-      { packageId, entryId: 'peach', enabled: false },
-      { packageId: 'dlc:daoyuan.xingluowanxiang', entryId: 'star', enabled: true },
+      { entryId: 'peach', enabled: false },
+      { entryId: 'star', enabled: true },
     ] };
     expect(await settle(startMigration(source))).toMatchObject({ status: 'completed', switchPreview: true });
     expect(setPackageIntents).not.toHaveBeenCalled();
@@ -2172,10 +2176,10 @@ describe('Workshop preview package migration', () => {
     const setPackageIntents = vi.fn(port.setPackageIntents!);
     renderMigration({ ...port, applyDirectSwitch, setPackageIntents });
     const source = { ...handoff, packages: handoff.packages.slice(0, 1), switches: [
-      { packageId, entryId: 'peach', enabled: false },
+      { entryId: 'peach', enabled: false },
     ] };
     expect(await settle(startMigration(source))).toMatchObject({ status: 'completed', switchPreview: false });
-    expect(setPackageIntents).toHaveBeenCalledWith(expect.any(Array), { migration: true });
+    expect(setPackageIntents).toHaveBeenCalledWith(expect.any(Array));
     expect(applyDirectSwitch).not.toHaveBeenCalled();
   });
 

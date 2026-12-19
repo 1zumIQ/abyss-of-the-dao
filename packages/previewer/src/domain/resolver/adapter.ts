@@ -2,6 +2,7 @@ import semver from 'semver';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 
 import {
+  builtinDlcNode,
   normalizeReleaseRelations,
   DAOYUAN_CORE_ID,
   type ResolutionRelation,
@@ -87,7 +88,7 @@ type CatalogNode = Readonly<{
 
 type CompiledCatalog = Readonly<{
   packageNodes: ReadonlyMap<string, CatalogNode>;
-  coreVersions: ReadonlySet<string>;
+  cards: ReadonlyMap<string, RegistryIndex['cardManifests'][number]>;
   nodeCount: number;
 }>;
 
@@ -187,14 +188,14 @@ function createPackageCatalogNode(
   });
 }
 
-function createCoreCatalogNode(coreVersion: string): CatalogNode {
+function createCardCatalogNode(coreVersion: string, packageId?: string): CatalogNode {
   return Object.freeze({
-    nodeId: DAOYUAN_CORE_ID,
-    kind: 'core' as const,
+    nodeId: packageId ?? DAOYUAN_CORE_ID,
+    kind: packageId ? 'dlc' as const : 'core' as const,
     versions: Object.freeze([Object.freeze({
       versionId: 1,
       version: coreVersion,
-      dependencies: Object.freeze([]),
+      dependencies: packageId ? builtinDlcNode(packageId, coreVersion).dependencies : [],
       conflicts: Object.freeze([]),
       release: null,
     })]),
@@ -210,7 +211,7 @@ function compileCatalog(index: RegistryIndex): CompiledCatalog {
   }
   return Object.freeze({
     packageNodes,
-    coreVersions: new Set(index.cardManifests.map(({ coreVersion }) => coreVersion)),
+    cards: new Map(index.cardManifests.map(card => [card.coreVersion, card])),
     nodeCount: packageNodes.size + 1,
   });
 }
@@ -242,11 +243,18 @@ function collectReachableCatalogNodes(
   coreVersion: string | null,
   roots: readonly string[],
 ): ReadonlyMap<string, CatalogNode> {
-  const availableNode = (nodeId: string): CatalogNode => (
-    nodeId === DAOYUAN_CORE_ID
-      ? coreVersion === null ? unknownCatalogNode(nodeId) : createCoreCatalogNode(coreVersion)
-      : catalog.packageNodes.get(nodeId) ?? unknownCatalogNode(nodeId)
-  );
+  const card = coreVersion && catalog.cards.get(coreVersion);
+  const cardNodes = new Map<string, CatalogNode>();
+  if (card) {
+    cardNodes.set(DAOYUAN_CORE_ID, createCardCatalogNode(card.coreVersion));
+    if ('preinstalledDlcs' in card) {
+      for (const { packageId } of card.preinstalledDlcs ?? []) {
+        if (catalog.packageNodes.has(packageId)) throw new ResolverAdapterInputError('Ambiguous package owner');
+        cardNodes.set(packageId, createCardCatalogNode(card.coreVersion, packageId));
+      }
+    }
+  }
+  const availableNode = (nodeId: string) => cardNodes.get(nodeId) ?? catalog.packageNodes.get(nodeId) ?? unknownCatalogNode(nodeId);
   const nodes = new Map<string, CatalogNode>();
   const pending = new Set([
     ...(coreVersion === null ? [] : [DAOYUAN_CORE_ID]),
@@ -301,7 +309,7 @@ function compileSolverInput(
   request: LocalPreviewResolutionRequestV1,
   limits: Readonly<{ maxSolverIterations: number; maxDurationMs: number }>,
 ): CompiledSolverInput {
-  if (request.coreVersion !== null && !catalog.coreVersions.has(request.coreVersion)) {
+  if (request.coreVersion !== null && !catalog.cards.has(request.coreVersion)) {
     throw new ResolverAdapterInputError('Pinned Index has no matching CardManifest');
   }
   const requestPackages = new Map(request.packages.map((pkg) => [pkg.packageId, pkg] as const));
@@ -674,6 +682,7 @@ function resolvedPackagesAndGraph(
   selections: readonly Readonly<{ nodeId: string; versionId: number }>[],
 ): Readonly<{
   packages: readonly LocalPreviewResolvedPackageSelectionV1[];
+  loadOrder?: readonly string[];
   graphReasons: readonly LocalPreviewResolutionReasonV1[];
   selected: ReadonlyMap<string, CatalogVersion>;
   valid: boolean;
@@ -723,6 +732,7 @@ function resolvedPackagesAndGraph(
   return Object.freeze({
     selected,
     packages: Object.freeze(orderedPackages),
+    loadOrder: analysis.loadOrder,
     graphReasons: Object.freeze([]),
     valid: true,
   });
@@ -1024,6 +1034,7 @@ export function createLocalPreviewResolverV1(input: Readonly<{
         result: localPreviewResolutionResultSchemaV1.parse({
           status: 'resolved',
           packages: resolved.packages,
+          loadOrder: resolved.loadOrder,
           diagnosticCodes: [],
         }),
         reasons: Object.freeze([]),

@@ -60,6 +60,9 @@ export function localPreviewViewModelNodeLabel(
       : { kind: 'named', name };
   }
   const lookup = index ? pinnedRegistryLookupV1(index.current) : null;
+  const card = index?.current.cardManifests.find(item => item.coreVersion === version);
+  const builtin = card && 'preinstalledDlcs' in card && card.preinstalledDlcs?.find(item => item.packageId === ownerId);
+  if (builtin) return { kind: 'named', name: builtin.displayName };
   const pkg = lookup?.registryPackage(ownerId);
   const release = pkg?.availability === 'available'
     ? version === null

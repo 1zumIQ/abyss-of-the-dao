@@ -1189,12 +1189,12 @@ describe('local preview projection of historical releases and in-place replaceme
   });
 
   it('keeps a bundled replacement and its restore on the physical card row under its signed target', () => {
-    const target = { packageId: SOURCE_ID, entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789abc' };
     const entryId = 'daoyuan.character.桃幽';
+    const target = { packageId: SOURCE_ID, entryId };
     const base = replacementActual();
     const actual: LocalPreviewActualStateV1 = {
-      ...base, packages: [...base.packages, actualPackage(SOURCE_ID)],
-      core: { ...base.core!, bundleOwners: { [entryId]: target }, bundlesKnown: true,
+      ...base,
+      core: { ...base.core!, bundleOwners: { [entryId]: target }, installedBuiltinDlcs: [SOURCE_ID],
         entries: [{ ...base.core!.entries[0]!, entryId, kind: 'character', bindingStatus: 'modified' }] },
     };
     const patched: LocalPreviewReplacementAnalysis = {

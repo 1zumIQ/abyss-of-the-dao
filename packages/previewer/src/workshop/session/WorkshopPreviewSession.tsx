@@ -956,7 +956,9 @@ class WorkshopPreviewReactStore {
       if (card.status === 'unsupported-card') return { status: 'blocked', reason: 'card-unsupported' };
       // Keep versions and pins for packages already selected on the target.
       const removed = new Set(card.bundleControls?.bundles.filter(bundle => !bundle.installed).map(bundle => bundle.packageId));
-      const switches = handoff.switches?.filter(({ packageId }) => this.#getPackageSelection(packageId).proposed);
+      const members = new Set(card.bundleControls?.bundles.flatMap(bundle =>
+        bundle.installed ? bundle.entries.map(entry => entry.entryId) : []));
+      const switches = handoff.switches?.filter(({ entryId }) => members.has(entryId));
       const missing = handoff.packages.filter(({ packageId }) =>
         !removed.has(packageId) && !this.#getPackageSelection(packageId).proposed);
       const commands = missing.map(({ packageId }) => ({
@@ -966,7 +968,7 @@ class WorkshopPreviewReactStore {
       const settled = yield* this.#runPackageIntentCommands(
         commands,
         'migrate_packages',
-        (session) => session.setPackageIntents(commands, { migration: true }),
+        (session) => session.setPackageIntents(commands),
         true,
         (error) => {
           const reported = this.#reportFailure(error, 'migrate_packages');

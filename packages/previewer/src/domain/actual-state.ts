@@ -11,7 +11,7 @@ import {
   type WorkshopTavernSnapshotNoticeCode,
   type WorkshopTavernSnapshotUnusableItemV1,
 } from '@daoyuan/domain/tavern';
-import { bundleEntryId, bundleOwner, workshopPackageTypeOf, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
+import { workshopPackageTypeOf, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import { DAOYUAN_CORE_ID, type CardBuiltinEntry, type CardEntryGroup } from '@daoyuan/domain/card-manifest';
 import { workshopEntriesById, type WorkshopInstallableEntryKind } from '@daoyuan/domain/entry-content/facts';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
@@ -194,7 +194,7 @@ export type LocalPreviewActualCoreV1 = Readonly<{
   entryGroups: readonly LocalPreviewEntryGroupV1[];
   /** Physical switches stay in the primary book when a bundle owns the entry. */
   bundleOwners?: Readonly<Record<string, WorkshopEntryPatchTarget>>;
-  bundlesKnown?: boolean;
+  installedBuiltinDlcs?: readonly string[];
   diagnostics: readonly LocalPreviewActualDiagnosticV1[];
 }>;
 
@@ -245,13 +245,9 @@ export type LocalPreviewActualStateV1 = Readonly<{
   diagnostics: readonly LocalPreviewActualDiagnosticV1[];
 }>;
 
-/** Released with the card but absent from a pre-membership Ledger. */
-export function implicitCardBundles(actual: LocalPreviewActualStateV1 | null) {
-  const core = actual?.core;
-  if (!actual || !core?.bundleOwners || core.bundlesKnown) return [];
-  const ids = new Set(Object.values(core.bundleOwners).map(owner => owner.packageId));
-  for (const pkg of actual.packages) ids.delete(pkg.id);
-  return [...ids].map(id => ({ id, version: core.version }));
+/** An absent Ledger choice preserves the exact card's initial membership. */
+export function installedCardBundles(core: LocalPreviewActualCoreV1) {
+  return core.installedBuiltinDlcs ?? [...new Set(Object.values(core.bundleOwners ?? {}).map(owner => owner.packageId))];
 }
 
 export const localPreviewActualDiagnosticEffectsV1 = {
@@ -396,10 +392,8 @@ function coreState(
   if (binding.status !== 'exact') return null;
   const bindings = workshopEntriesById(binding.entries);
   const owners: Record<string, WorkshopEntryPatchTarget> = {};
-  for (const { sourceBinding, entryId } of binding.manifest.entries) {
-    if (sourceBinding.sourceType !== 'worldbook') continue;
-    const owner = bundleOwner(binding.coreVersion, sourceBinding.sourceId);
-    if (owner) owners[entryId] = { packageId: owner.packageId, entryId: bundleEntryId(sourceBinding.sourceId) };
+  for (const { packageId, memberEntryIds } of binding.manifest.preinstalledDlcs ?? []) {
+    for (const entryId of memberEntryIds) owners[entryId] = { packageId, entryId };
   }
   const expected = new Map(replacements?.targets.map(target => (
     [localPreviewReplacementTargetKey(target.target), target] as const
@@ -462,7 +456,7 @@ function coreState(
     entries,
     ...(Object.keys(owners).length && {
       bundleOwners: owners,
-      bundlesKnown: snapshot.tavern?.installation?.bundlesKnown === true,
+      installedBuiltinDlcs: snapshot.tavern?.installation?.installedBuiltinDlcs,
     }),
     entryGroups: Object.freeze(binding.manifest.entryGroups.map(group => Object.freeze({
       ...group,
