@@ -269,7 +269,7 @@ describe('Workshop authoring entry HTTP lineage', () => {
     for (const schemaVersion of [1, 2, 3, 5]) {
       expect(workshopAuthoringEntryReadModelCodec.safeDecode({ schemaVersion, data: read }).success).toBe(false);
     }
-    for (const contentVersion of [1, 2, 3, 4, 6]) {
+    for (const contentVersion of [1, 2, 3, 5]) {
       expect(workshopAuthoringEntryListCodec.safeDecode({
         schemaVersion: 3, data: { ...list, contentVersion },
       }).success).toBe(false);

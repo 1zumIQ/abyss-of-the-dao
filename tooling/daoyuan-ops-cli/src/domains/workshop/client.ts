@@ -1,7 +1,7 @@
 import type { OperatorClient } from '@daoyuan/cli/operator';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import { begunEntryContentUploadSchemaV1, uploadedEntryContentSchemaV1 } from '@daoyuan/domain/assets/entry-content';
-import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, workshopEntryContentVersionSchema, WORKSHOP_ENTRY_OPERATION_VERSIONS, workshopEntityEntryKindSchemaAt } from '@daoyuan/domain/entry-content';
+import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, workshopEntryContentVersionSchema, workshopEntityEntryKindSchemaAt } from '@daoyuan/domain/entry-content';
 import { isWorkshopReplacementEntry, type WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
 import type { WorkshopEntryResourceKind } from '@daoyuan/domain/entry-content/resource';
 import { reviewDiffDataTransportSchemaV2 } from '@daoyuan/domain/content-diff';
@@ -496,7 +496,7 @@ export const retryPublication = Effect.fn('ops-cli.workshop.retry-publication')(
 // @daoyuan/editor/authoring/domain workshopAuthoringEntryReadModelSchemaV4, a replacement's
 // stored patch. Additions answer the other member of the same union.
 const replacementResponseSchema = envelope([4], z.looseObject({
-  ...draftEntry, contentVersion: z.literal(WORKSHOP_ENTRY_OPERATION_VERSIONS),
+  ...draftEntry, contentVersion: z.literal(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
   entry: z.looseObject({
     type: z.string(), operation: z.literal('replace'), target: replacementTargetSchema, patch: z.array(z.unknown()),
   }),

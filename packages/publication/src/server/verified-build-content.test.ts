@@ -43,7 +43,7 @@ async function replacementArtifact(byLine: boolean) {
   const publisherId = `pub_v1_${'a'.repeat(32)}`;
   const compiled = compileDymodContent({
     submissionContent: submissionContentDataSchema.parse({
-      contentVersion: 5,
+      contentVersion: 4,
       package: { type: 'mod', id: `mod:${publisherId}.snow`, name: `${publisherId}.snow`, version: '1.0.0', displayName: 'Snow', publisherId },
       summary: 'Snow package',
       tags: ['story'],
@@ -81,9 +81,9 @@ async function replacementArtifact(byLine: boolean) {
 }
 
 describe('verified publication build content', () => {
-  it.each([4, 5])('reads the signed EC %i replacement beside an addition', async version => {
-    const artifact = await replacementArtifact(version === 5);
-    expect(artifact.manifest.payload).toMatchObject({ contentVersion: version });
+  it.each(['patch', 'textPatch'])('reads a signed EC 4 %s beside an addition', async field => {
+    const artifact = await replacementArtifact(field === 'textPatch');
+    expect(artifact.manifest.payload).toMatchObject({ contentVersion: 4 });
     const content = readVerifiedPublicationArtifact(artifact.bytes, evidence(artifact.manifest, artifact.bytes), artifact.verifier);
     expect(content.entries[artifact.replacementId]).toEqual({
       type: 'worldbook', operation: 'replace', target: artifact.target, ...artifact.edits,

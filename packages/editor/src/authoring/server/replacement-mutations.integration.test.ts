@@ -128,7 +128,7 @@ describe('replacement commands', () => {
     };
     const saveAt = async (ownerVersion: string) => {
       const save = await entries.createEntry.prepare(entries.createEntry.commandSchema.parse({
-        schemaVersion: 3, data: { draftId, expectedRevision: 0, contentVersion: 5, ownerVersion, entry },
+        schemaVersion: 3, data: { draftId, expectedRevision: 0, contentVersion: 4, ownerVersion, entry },
       }), checkAccess);
       return transaction(tx => save(actor, tx));
     };

@@ -26,13 +26,12 @@ import {
 import { WORKSHOP_PACKAGE_TYPES, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import {
   byWorkshopEntryContentVersion,
-  WORKSHOP_ENTRY_OPERATION_VERSIONS,
+  CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   workshopReplacementEntrySchema,
   workshopEntryKindsAt,
   workshopEntryContentVersionHasOperations,
   workshopEntryKindSchemaAt,
   type WorkshopEntryContentVersion,
-  type WorkshopEntryOperationVersion,
 } from '@daoyuan/domain/entry-content';
 import {
   WORKSHOP_ENTRY_PATCH_LIMITS,
@@ -803,15 +802,12 @@ const reviewReplacementEffectTransportSchemaV1 = z.discriminatedUnion('status', 
   }),
 ]);
 
-function reviewReplacementEntryRawTransportSchemaAt(version: WorkshopEntryOperationVersion) {
-  const members = workshopEntryKindsAt(version).map(kind =>
-    workshopReplacementEntrySchema(version, kind, 'released').safeExtend({
-      entryId: entryIdSchema,
-      contentVersion: z.literal(version),
-      effect: reviewReplacementEffectTransportSchemaV1,
-    }));
-  return z.discriminatedUnion('type', members as [typeof members[number], ...typeof members]);
-}
+const replacementEntries = workshopEntryKindsAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION).map(kind =>
+  workshopReplacementEntrySchema(kind, 'released').safeExtend({
+    entryId: entryIdSchema,
+    contentVersion: z.literal(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
+    effect: reviewReplacementEffectTransportSchemaV1,
+  }));
 
 /**
  * V3 raw entries name their entry-content version, its kinds and their
@@ -827,12 +823,7 @@ export const reviewSubmissionEntryRawTransportSchemaV3 = z.discriminatedUnion('o
     operation: z.literal('add'),
     content: z.json(),
   })),
-  z.discriminatedUnion('contentVersion', WORKSHOP_ENTRY_OPERATION_VERSIONS.map(
-    reviewReplacementEntryRawTransportSchemaAt,
-  ) as [
-    ReturnType<typeof reviewReplacementEntryRawTransportSchemaAt>,
-    ...ReturnType<typeof reviewReplacementEntryRawTransportSchemaAt>[],
-  ]),
+  z.discriminatedUnion('type', replacementEntries as [typeof replacementEntries[number], ...typeof replacementEntries]),
 ]);
 
 export const reviewSubmissionEntryRawTransportCodec = createCurrentVersionedEnvelopeCodec({
