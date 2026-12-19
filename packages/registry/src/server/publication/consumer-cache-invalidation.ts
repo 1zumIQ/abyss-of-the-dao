@@ -57,8 +57,11 @@ function planInvalidation(
       pagePaths.add(workshopExactReleasePagePath(pkg.packageId, version));
     }
   };
-  const addPublisherFamily = (publisherId: string) => {
+  // Sibling pages show only their own package and its publisher, so they
+  // change only when the snapshot changed that publisher's name or avatar.
+  const addPublisherFamily = (publisherId: string, request: RegistryConsumerCacheRequestRead) => {
     addPublisherPage(publisherId);
+    if (!request.publisherProjectionChanged) return;
     for (const pkg of packages) {
       if (packagePublisherId(pkg.packageId) === publisherId) addPackagePages(pkg);
     }
@@ -97,7 +100,7 @@ function planInvalidation(
         addPackagePages(pkg);
         if (publisherId !== null) {
           // Publication also converges this publisher's frozen public projection.
-          addPublisherFamily(publisherId);
+          addPublisherFamily(publisherId, request);
           addPublisherReads(publisherId, true);
         }
         break;
@@ -106,7 +109,7 @@ function planInvalidation(
         pagePaths.add('/workshop');
         addScope({ kind: 'directory' });
         addScope({ kind: 'targets' });
-        addPublisherFamily(request.publisherId);
+        addPublisherFamily(request.publisherId, request);
         addPublisherReads(request.publisherId, true);
         break;
       case 'package_withdrawn':
@@ -184,11 +187,13 @@ export function createRegistryConsumerCacheInvalidationService<Transaction>(
     const packageRecordIds: string[] = [];
     const publisherIds: string[] = [];
     for (const request of requests) {
-      if (request.kind === 'publisher_profile_changed') publisherIds.push(request.publisherId);
+      // Only a changed publisher projection reaches the sibling packages.
+      const familyChanged = request.publisherProjectionChanged;
+      if (request.kind === 'publisher_profile_changed' && familyChanged) publisherIds.push(request.publisherId);
       if (!('packageRecordId' in request)) continue;
       packageRecordIds.push(request.packageRecordId);
       const publisherId = packagePublisherId(request.packageId);
-      if (request.kind === 'release_published' && publisherId !== null) publisherIds.push(publisherId);
+      if (request.kind === 'release_published' && familyChanged && publisherId !== null) publisherIds.push(publisherId);
     }
     const packages = packageRecordIds.length === 0 && publisherIds.length === 0
       ? []

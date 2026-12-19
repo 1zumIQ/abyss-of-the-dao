@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import {
   bigint,
+  boolean,
   check,
   foreignKey,
   index,
@@ -349,6 +350,12 @@ export const workshopRegistrySnapshots = pgTable(
     sourceHash: text('source_hash').notNull(),
     indexObjectId: uuid('index_object_id').notNull(),
     openingDirectoryObjectId: uuid('opening_directory_object_id'),
+    /**
+     * Whether the composition changed a MOD publisher's name or avatar on a
+     * package available in both this and the previous snapshot's Index. Null
+     * when unknown: a bootstrap base or a writer that predates the column.
+     */
+    publisherProjectionChanged: boolean('publisher_projection_changed'),
     status: workshopRegistrySnapshotStatus('status').notNull().default('building'),
     descriptorEnvelope: jsonb('descriptor_envelope').$type<unknown>(),
     descriptorHash: text('descriptor_hash'),

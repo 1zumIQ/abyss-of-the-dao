@@ -1,0 +1,1 @@
+ALTER TABLE "workshop_registry_snapshots" ADD COLUMN "publisher_projection_changed" boolean;
