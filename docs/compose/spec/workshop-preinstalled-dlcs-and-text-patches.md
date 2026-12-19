@@ -1,7 +1,7 @@
 # Workshop preinstalled DLCs, text patches and pool planning
 
-> Status: Accepted. EC 5 text patches support exact application and cross-version three-way merge.
-> Pool planning is implemented. The 5.7.0 bundles and unified Workshop Injection remain pending.
+> Status: Accepted. EC 4 text patches support exact application and cross-version three-way merge.
+> The 5.7.0 bundles and unified Workshop Injection are implemented. Publishing their releases is a separate operator action.
 >
 > Decision: [Preinstalled DLCs, text patches and pool planning](../../decisions/2026-12-16-workshop-preinstalled-dlcs-and-text-patches.md).
 >
@@ -67,7 +67,12 @@ Individual and group switches cannot activate entries of an absent owner.
 | Transition | Behavior |
 | --- | --- |
 | Bundled owner removed | Disable its additions in place, retaining their names and UIDs. Exclude them from the installed inventory. |
-| Bundled owner reinstalled | Reuse its original bindings and initialize its entries from the effective defaults. Never allocate duplicates. |
+| Bundled owner reinstalled | Reuse its original bindings and initialize its entries from the effective defaults. Preserve unrelated local body edits. Never allocate duplicates. |
+
+When both a provider and its bundled owner leave, show restoration of
+the previously patched entry in Preview. Include its original content hash
+in the plan and verify the outgoing release before restoring the primary
+record. A disabled binding can later become active on reinstall.
 
 ## Text patches
 
@@ -204,7 +209,7 @@ removed release in that plan.
 
 Core retains the full distributed bodies of UIDs 24 and 36 as originals.
 The three bundles contribute no patches to either directory or UID 93.
-The shared injection release applies one EC 5 `textPatch` to UID 93,
+The shared injection release applies one EC 4 `textPatch` to UID 93,
 replacing only the two EJS reads of 玄天界主要势力与组织 and 玄天界关键人物.
 Preserve the other seven calls and their order. Restore the original reads
 through normal replacement reconciliation when injection is removed.
@@ -251,12 +256,17 @@ genuinely new Characters enter the ordinary package addition path.
 
 Ship the three bundles and the unified injection release together for
 5.7.0. There is no earlier public 5.7.0 pool-only release to upgrade.
-Earlier cards keep their existing releases and behavior.
-Keep shipped releases immutable and require compatible Scripts before
-offering unified injection. Follow [schema evolution](../../architecture/schema-evolution.md)
-for the signed `textPatch` field and the new ledger version, including an
-earlier Scripts runtime after a rollback. Clients must reject unsupported
-edits.
+Earlier cards retain their pool-only behavior. Keep shipped releases immutable.
+
+The Production baseline for this change is Workshop `8fadd5a2e` and Scripts
+`20261216205209-cb5096b`. Registry generation 1082 carries EC 1–3.
+Following [schema evolution](../../architecture/schema-evolution.md), ship
+JSON and text replacements together in EC 4. Ledger v5 and snapshot v7
+carry replacements and explicit bundle membership. Host v12 carries
+replacement diagnostics and migration sources. Deploy the page reader
+and compatible Scripts before publishing the four releases. Every prepare
+uses frame v3 and plan V3, even when removing all packages. Older Scripts
+reject the frame before any write. The ready handshake stays unchanged.
 
 ### Migration from 5.6.x to 5.7.0
 

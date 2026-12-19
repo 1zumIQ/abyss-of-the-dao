@@ -1,7 +1,7 @@
 # ADR: Preinstalled DLCs, text patches and pool planning
 
-> Status: Accepted. EC 5 text patches support exact application and cross-version three-way merge.
-> Pool planning is implemented. The 5.7.0 bundles and unified Workshop Injection remain pending.
+> Status: Accepted. EC 4 text patches support exact application and cross-version three-way merge.
+> The 5.7.0 bundles and unified Workshop Injection are implemented. Publishing their releases is a separate operator action.
 >
 > Date: 2026-12-16
 >
@@ -32,7 +32,7 @@ from logical core and reinsert them with per-bundle text patches. Such
 patches track installation but cannot by themselves reflect independent
 entry switches. Multiple providers would also edit the same directories.
 
-Keep both complete directories in core. Use one EC 5 `textPatch` on the
+Keep both complete directories in core. Use one EC 4 `textPatch` on the
 controller's two reads so unrelated controller edits can merge. Render
 the rows from versioned card resources and effective entry state at prompt
 time. The original reads remain available for standalone operation and as
@@ -57,7 +57,7 @@ Use Unified Diff for lines in shared Worldbook and Character bodies.
 Whole-field replacement alone would make independent passages conflict.
 
 The original decision required an exact body hash and deferred changed
-bases. The 2026-12-18 extension keeps the signed EC 5 declaration. Read the
+bases. The 2026-12-18 extension keeps the signed EC 4 declaration. Read the
 verified authoring original only when the selected body changed. The
 signed hunks already locate the author's edits. Compute only the owner's
 line changes and map the author's surviving edits to the selected version.
