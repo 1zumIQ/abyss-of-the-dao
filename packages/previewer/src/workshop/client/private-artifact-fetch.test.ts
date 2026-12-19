@@ -144,6 +144,32 @@ describe('Workshop private artifact client', () => {
     }
   });
 
+  it('frees each owned artifact chunk once it is copied and leaves borrowed chunks intact', async () => {
+    const data = await fixture();
+    const owned = [data.artifactBytes.slice(0, 1), data.artifactBytes.slice(1, 3)];
+    const borrowed = Uint8Array.from(data.artifactBytes);
+    const client = createWorkshopPrivateArtifactClient({
+      origin,
+      fetchCapability: async () => response(data.capabilityBytes, 'application/json'),
+      fetch: async () => new Response(new ReadableStream<Uint8Array>({
+        start(controller) {
+          for (const chunk of owned) controller.enqueue(chunk);
+          controller.enqueue(borrowed.subarray(3));
+          controller.close();
+        },
+      }), { headers: { 'Content-Type': DYMOD_ARTIFACT_STORAGE_CONTENT_TYPE } }),
+      now: () => Date.parse('2026-07-24T12:00:00.000Z'),
+    });
+
+    const artifact = await client.download({
+      release: data.release,
+      releaseDocumentBytes: data.releaseDocumentBytes,
+    });
+    expect(artifact.artifactBytes).toEqual(data.artifactBytes);
+    expect(owned.map(({ byteLength }) => byteLength)).toEqual([0, 0]);
+    expect(borrowed).toEqual(data.artifactBytes);
+  });
+
   it('uses the shared capability fetch for the first hop and no credentials for Blob', async () => {
     const data = await fixture();
     const capabilityRequests: Request[] = [];
