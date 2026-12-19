@@ -11,9 +11,13 @@ import {
   registrySnapshotDescriptorWireSchemaV1,
 } from '@daoyuan/domain/registry/authority';
 import { readWorkshopFailurePhase } from '@daoyuan/workshop-observability/server/failure-phase';
+import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
+import { runPromise } from '@daoyuan/effect-kit/run';
+import * as Effect from 'effect/Effect';
 
 import {
   createMaterializedRegistryReader,
+  type MaterializedRegistrySnapshot,
   type MaterializedRegistryByteFetcher,
   type MaterializedRegistryBuiltInTrustRoot,
   type MaterializedRegistryCurrentPointerReader,
@@ -609,5 +613,142 @@ describe('materialized Registry SSR reader', () => {
     });
     expect(readCurrentPointer).toHaveBeenCalledOnce();
     expect(fetchImmutableBytes).toHaveBeenCalledOnce();
+  });
+
+  describe('verified ReleaseDocument evidence', () => {
+    // The reader keeps what `verify` returns; its shape is the release reader's concern.
+    const releaseDocument = (version: string) => Object.freeze({ version }) as unknown as ReleaseDocument;
+    const release = (version: string, byteLength = 64) => ({ packageId: 'dlc:daoyuan.cloud_guest', version, byteLength });
+
+    function countedVerify(version: string) {
+      const verify = vi.fn(() => releaseDocument(version));
+      return { verify, effect: Effect.sync(verify) };
+    }
+
+    async function readerFor(
+      chains: readonly Awaited<ReturnType<typeof createSignedChain>>[],
+      verifiedSnapshotCache?: false | Readonly<{ maxEntries: number; maxCanonicalBytes: number }>,
+    ) {
+      const pointers = [...chains.map((chain) => chain.descriptorBytes)];
+      let current = pointers[0]!;
+      const reader = createMaterializedRegistryReader({
+        readCurrentPointer: async () => current,
+        fetchImmutableBytes: async (url) => {
+          const chain = chains.find((candidate) => candidate.indexUrl === url);
+          if (!chain) throw new Error('unexpected source');
+          return chain.indexBytes;
+        },
+        builtInTrustRoot: {
+          trustDomain: 'preview',
+          contentBaseUrl,
+          keys: chains.map((chain) => ({ keyId: chain.descriptor.signature.keyId, rawPublicKey: chain.rawPublicKey })),
+        },
+        ...(verifiedSnapshotCache === undefined ? {} : { verifiedSnapshotCache }),
+      });
+      return { reader, select: (index: number) => { current = pointers[index]!; } };
+    }
+
+    const reuse = (
+      reader: Awaited<ReturnType<typeof readerFor>>['reader'],
+      snapshot: MaterializedRegistrySnapshot,
+      version: string,
+      effect: Effect.Effect<ReleaseDocument>,
+      byteLength?: number,
+    ) => runPromise(reader.releaseDocuments.reuse(snapshot, release(version, byteLength), effect));
+
+    it('verifies one release once while its exact snapshot stays cached', async () => {
+      const { reader } = await readerFor([await createSignedChain()]);
+      const counted = countedVerify('1.2.0');
+      const documents = [];
+      for (let lookup = 0; lookup < 4; lookup += 1) {
+        documents.push(await reuse(reader, await reader(), '1.2.0', counted.effect));
+      }
+      expect(counted.verify).toHaveBeenCalledOnce();
+      expect(new Set(documents).size).toBe(1);
+
+      // Another release of the same snapshot is its own evidence.
+      const other = countedVerify('1.3.0');
+      await expect(reuse(reader, await reader(), '1.3.0', other.effect)).resolves.toEqual({ version: '1.3.0' });
+      expect(other.verify).toHaveBeenCalledOnce();
+    });
+
+    it('never reuses a document for a snapshot it does not hold', async () => {
+      const { reader } = await readerFor([await createSignedChain()]);
+      const snapshot = await reader();
+      const counted = countedVerify('1.2.0');
+      await reuse(reader, snapshot, '1.2.0', counted.effect);
+      // A structurally equal snapshot is not the verified one.
+      await reuse(reader, { ...snapshot }, '1.2.0', counted.effect);
+      await reuse(reader, { ...snapshot }, '1.2.0', counted.effect);
+      expect(counted.verify).toHaveBeenCalledTimes(3);
+
+      const { reader: uncached } = await readerFor([await createSignedChain()], false);
+      const uncachedSnapshot = await uncached();
+      const withoutCache = countedVerify('1.2.0');
+      await reuse(uncached, uncachedSnapshot, '1.2.0', withoutCache.effect);
+      await reuse(uncached, uncachedSnapshot, '1.2.0', withoutCache.effect);
+      expect(withoutCache.verify).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps no failure and recovers on the next read', async () => {
+      const { reader } = await readerFor([await createSignedChain()]);
+      const snapshot = await reader();
+      const failure = new Error('verification failed');
+      const failing = vi.fn(() => Effect.fail(failure));
+      await expect(runPromise(reader.releaseDocuments.reuse(snapshot, release('1.2.0'), Effect.suspend(failing))))
+        .rejects.toBe(failure);
+      const counted = countedVerify('1.2.0');
+      await reuse(reader, snapshot, '1.2.0', counted.effect);
+      await reuse(reader, snapshot, '1.2.0', counted.effect);
+      expect(failing).toHaveBeenCalledOnce();
+      expect(counted.verify).toHaveBeenCalledOnce();
+    });
+
+    it('verifies again under a changed snapshot and releases documents with an evicted one', async () => {
+      const first = await createSignedChain({ generation: '42' });
+      const second = await createSignedChain({
+        generation: '43',
+        signature: { algorithm: 'Ed25519', keyId: 'workshop-preview-reader-v2', value: 'A'.repeat(86) },
+      });
+      const { reader, select } = await readerFor([first, second], { maxEntries: 1, maxCanonicalBytes: 1024 * 1024 });
+      const counted = countedVerify('1.2.0');
+      const firstSnapshot = await reader();
+      await reuse(reader, firstSnapshot, '1.2.0', counted.effect);
+      select(1);
+      const secondSnapshot = await reader();
+      await reuse(reader, secondSnapshot, '1.2.0', counted.effect);
+      expect(counted.verify).toHaveBeenCalledTimes(2);
+
+      // The first generation and its document left together; reading it again verifies both again.
+      select(0);
+      const reloaded = await reader();
+      expect(reloaded).not.toBe(firstSnapshot);
+      await reuse(reader, reloaded, '1.2.0', counted.effect);
+      await reuse(reader, firstSnapshot, '1.2.0', counted.effect);
+      expect(counted.verify).toHaveBeenCalledTimes(4);
+    });
+
+    it('fits documents beside their snapshots in one byte budget, evicting documents first', async () => {
+      const chain = await createSignedChain();
+      const budget = chain.indexBytes.byteLength + 100;
+      const { reader } = await readerFor([chain], { maxEntries: 2, maxCanonicalBytes: budget });
+      const snapshot = await reader();
+
+      const oversized = countedVerify('9.0.0');
+      await reuse(reader, snapshot, '9.0.0', oversized.effect, 101);
+      await reuse(reader, snapshot, '9.0.0', oversized.effect, 101);
+      expect(oversized.verify).toHaveBeenCalledTimes(2);
+
+      const older = countedVerify('1.0.0');
+      const newer = countedVerify('2.0.0');
+      await reuse(reader, snapshot, '1.0.0', older.effect, 60);
+      await reuse(reader, snapshot, '2.0.0', newer.effect, 60);
+      await reuse(reader, snapshot, '2.0.0', newer.effect, 60);
+      await reuse(reader, snapshot, '1.0.0', older.effect, 60);
+      expect(newer.verify).toHaveBeenCalledOnce();
+      expect(older.verify).toHaveBeenCalledTimes(2);
+      // The snapshot itself stayed cached throughout.
+      expect(await reader()).toBe(snapshot);
+    });
   });
 });

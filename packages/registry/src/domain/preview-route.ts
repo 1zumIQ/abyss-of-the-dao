@@ -6,9 +6,18 @@ import { registryReleaseHistoryApiPath } from './routes';
 
 export type WorkshopModalEntryRouteParams = Readonly<{ packageId: string; version: string; entryId: string }>;
 
+declare const workshopPreviewEntryIdentityBrand: unique symbol;
+
+/**
+ * Route parameters decoded and validated once at the route boundary. Readers
+ * that take it rely on that validation instead of decoding the route again.
+ */
+export type WorkshopPreviewEntryIdentity = WorkshopModalEntryRouteParams
+  & Readonly<{ [workshopPreviewEntryIdentityBrand]: true }>;
+
 export function decodeWorkshopPreviewRouteParams(
   params: WorkshopModalEntryRouteParams,
-): Readonly<{ packageId: string; version: string; entryId: string }> | null {
+): WorkshopPreviewEntryIdentity | null {
   const decodedPackageId = decodeCanonicalWorkshopRouteSegment(params.packageId);
   const decodedVersion = decodeCanonicalWorkshopRouteSegment(params.version);
   const decodedEntryId = decodeCanonicalWorkshopRouteSegment(params.entryId);
@@ -18,7 +27,9 @@ export function decodeWorkshopPreviewRouteParams(
   const version = workshopDymodVersionSchemaV1.safeParse(decodedVersion);
   const entryId = entryIdSchema.safeParse(decodedEntryId);
   if (!packageId.success || !version.success || !entryId.success) return null;
-  return { packageId: packageId.data, version: version.data, entryId: entryId.data };
+  return Object.freeze({
+    packageId: packageId.data, version: version.data, entryId: entryId.data,
+  }) as WorkshopPreviewEntryIdentity;
 }
 
 
