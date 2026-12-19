@@ -26,6 +26,8 @@ import {
   projectConsumerReleaseStyleDetailPage,
   projectConsumerReleaseStylePage,
   ReleaseDocumentPresentationError,
+  measureConsumerReleaseTextSource,
+  type ConsumerReleaseTextSourceReader,
 } from './release-document-presentation';
 import { assertReleaseDocumentMatchesIndexReleaseV1, registryAvailablePackageSchemaV1, registryAvailablePackageSchemaV2 } from '@daoyuan/domain/registry/snapshot';
 
@@ -837,6 +839,112 @@ describe('consumer ReleaseDocument presentation', () => {
         truncated: false,
       },
     }))).toEqual([expect.objectContaining({ code: 'custom', path: ['readme', 'preview'] })]);
+  });
+});
+
+describe('selected source pages', () => {
+  const body = '中a😃'.repeat(20_000);
+  const worldbookId = entryId(1);
+  const regexId = entryId(10);
+  const replacementId = entryId(200);
+  const smallWorldbookId = entryId(2);
+  const stylePath = 'assets/large.css';
+  const target = { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.workshop_character_injection' };
+
+  function sourceDocument() {
+    const current = fixture();
+    return decodeReleaseDocumentWire({
+      ...current.document,
+      entries: {
+        ...current.document.entries,
+        [worldbookId]: { type: 'worldbook', operation: 'add', defaultEnabled: true, content: { displayName: 'Large', worldbook: worldbookContent(1, body), images: [] } },
+        [smallWorldbookId]: { type: 'worldbook', operation: 'add', defaultEnabled: true, content: { displayName: 'Small', worldbook: worldbookContent(2, 'short'), images: [] } },
+        [regexId]: { type: 'regex', operation: 'add', defaultEnabled: true, content: { ...regexContent, replaceString: body } },
+        [replacementId]: { type: 'regex', operation: 'replace', target, patch: [{ op: 'replace', path: '/findRegex', value: body }] },
+      },
+      ordering: { ...current.document.ordering, worldbookOrder: [worldbookId, smallWorldbookId], styleOrder: [stylePath] },
+      styles: { [stylePath]: `:root {\n  --body: "${body}";\n}` },
+    });
+  }
+
+  /** Keeps every selection it formatted, counting the formats. */
+  function retainingReader() {
+    const sources = new Map<string, ReturnType<typeof measureConsumerReleaseTextSource>>();
+    const formats: string[] = [];
+    const read: ConsumerReleaseTextSourceReader = (selection, format) => {
+      const held = sources.get(selection);
+      if (held) return held;
+      formats.push(selection);
+      const text = measureConsumerReleaseTextSource(format());
+      sources.set(selection, text);
+      return text;
+    };
+    return { read, formats };
+  }
+
+  type PageCursor = Readonly<{ offset: number; source: string; totalLength: number; totalByteLength: number; nextOffset: number | null }>;
+
+  function traverse(projectPage: (offset: number) => PageCursor) {
+    const pages: PageCursor[] = [];
+    for (let offset: number | null = 0; offset !== null; offset = pages.at(-1)!.nextOffset) pages.push(projectPage(offset));
+    return pages;
+  }
+
+  it('cuts every page of an addition, replacement or style from one formatted source', () => {
+    const document = sourceDocument();
+    const images = indexReleaseImages(projectOrderedReleaseAssets(contentBaseUrl, document));
+    const entryPage = (id: string, read?: ConsumerReleaseTextSourceReader) => (offset: number) => {
+      const detail = projectConsumerReleaseEntryDetailPage(images, packageId, version, document, id, offset, undefined, read);
+      if (detail.presentation !== 'source') throw new TypeError('Expected a source page');
+      return detail.page;
+    };
+    const stylePage = (read?: ConsumerReleaseTextSourceReader) => (offset: number) => (
+      projectConsumerReleaseStyleDetailPage(packageId, version, document, stylePath, offset, read).page
+    );
+    const regexEntry = addedEntry(document, regexId);
+    const worldbookEntry = addedEntry(document, worldbookId);
+    const expectedSources = new Map([
+      [worldbookId, JSON.stringify(worldbookEntry.content, null, 2)],
+      [regexId, JSON.stringify(regexEntry.content, null, 2)],
+      [replacementId, JSON.stringify({ target, patch: [{ op: 'replace', path: '/findRegex', value: body }] }, null, 2)],
+    ]);
+    const reader = retainingReader();
+    const cases = [
+      ...[...expectedSources].map(([id, source]) => ({ source, every: entryPage(id), retained: entryPage(id, reader.read) })),
+      { source: document.styles[stylePath]!, every: stylePage(), retained: stylePage(reader.read) },
+    ];
+    for (const { source, every, retained } of cases) {
+      const pages = traverse(retained);
+      expect(pages.length).toBeGreaterThan(2);
+      expect(pages).toEqual(traverse(every));
+      expect(pages.map((page) => page.source).join('')).toBe(source);
+      for (const page of pages) {
+        expect(page).toMatchObject({ totalLength: source.length, totalByteLength: new TextEncoder().encode(source).byteLength });
+        expect(new TextEncoder().encode(page.source).byteLength).toBeLessThanOrEqual(64 * 1024);
+      }
+      // Revisiting an earlier page reads the same retained source.
+      expect(retained(pages[1]!.offset)).toEqual(pages[1]);
+      // A cursor inside a surrogate pair is refused either way.
+      const split = source.indexOf('😃') + 1;
+      expect(() => retained(split)).toThrow(ReleaseDocumentPresentationError);
+      expect(() => retained(source.length + 1)).toThrow(ReleaseDocumentPresentationError);
+    }
+    // One format per selection; entries and styles never share a selection.
+    expect(reader.formats).toEqual([
+      `entry\u0000${worldbookId}`, `entry\u0000${regexId}`, `entry\u0000${replacementId}`, `style\u0000${stylePath}`,
+    ]);
+  });
+
+  it('keeps the modal presentation of a bounded entity with any source reader', () => {
+    const document = sourceDocument();
+    const images = indexReleaseImages(projectOrderedReleaseAssets(contentBaseUrl, document));
+    const reader = retainingReader();
+    expect(projectConsumerReleaseEntryDetailPage(images, packageId, version, document, smallWorldbookId, 0, undefined, reader.read))
+      .toEqual(projectConsumerReleaseEntryDetailPage(images, packageId, version, document, smallWorldbookId, 0));
+    expect(projectConsumerReleaseEntryDetailPage(images, packageId, version, document, smallWorldbookId, 0, undefined, reader.read))
+      .toMatchObject({ presentation: 'modal' });
+    expect(() => projectConsumerReleaseEntryDetailPage(images, packageId, version, document, smallWorldbookId, 1, undefined, reader.read))
+      .toThrow(ReleaseDocumentPresentationError);
   });
 });
 
