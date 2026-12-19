@@ -323,6 +323,14 @@ export function createMaterializedRegistryReader(
     return cached.document;
   };
 
+  /** Whether a document of `byteLength` fits the budget beside every cached generation. */
+  const fitsBesideSnapshots = (byteLength: number): boolean => {
+    if (cacheLimits === null) return false;
+    let snapshotByteLength = 0;
+    for (const entry of verifiedSnapshots.values()) snapshotByteLength += entry.canonicalByteLength;
+    return snapshotByteLength + byteLength <= cacheLimits.maxCanonicalBytes;
+  };
+
   /** Keeps a document only while its exact generation is still cached and within the budget. */
   const cacheVerifiedReleaseDocument = (
     snapshot: MaterializedRegistrySnapshot,
@@ -336,9 +344,7 @@ export function createMaterializedRegistryReader(
       || descriptorIdentity === null
       || verifiedReleaseDocuments.has(key)
     ) return;
-    let snapshotByteLength = 0;
-    for (const entry of verifiedSnapshots.values()) snapshotByteLength += entry.canonicalByteLength;
-    if (snapshotByteLength + release.byteLength > cacheLimits.maxCanonicalBytes) return;
+    if (!fitsBesideSnapshots(release.byteLength)) return;
     verifiedReleaseDocuments.set(key, Object.freeze({
       descriptorIdentity,
       canonicalByteLength: release.byteLength,
@@ -359,8 +365,9 @@ export function createMaterializedRegistryReader(
     ): Effect.Effect<ReleaseDocument, E> {
       return Effect.suspend(() => {
         const descriptorIdentity = cachedSnapshotIdentity(snapshot);
-        // Without a cached generation there is nothing to keep the document with.
-        if (cacheLimits === null || descriptorIdentity === null) return verify;
+        // Without a cached generation, or room beside it, nothing can be kept,
+        // so concurrent reads proceed on their own instead of waiting on a lease.
+        if (descriptorIdentity === null || !fitsBesideSnapshots(release.byteLength)) return verify;
         const key = `${descriptorIdentity}\u0000${release.packageId}\u0000${release.version}`;
         return coldReads.read(
           key,
