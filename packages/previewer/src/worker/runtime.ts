@@ -781,6 +781,7 @@ export class WorkshopPreviewWorkerRuntime {
     if (!retry) return this.#commitProposalAction(action, fallback);
     const prepared = await prepareLocalPreviewProposalActionV1(action.before, {
       ...retry, actionId: action.actionId, resolver: this.#requireResolver(),
+      migration: action.mutation.kind === 'intents' ? action.mutation.migration : candidate.switchAction?.kind === 'migrate-switches',
     });
     this.#assertCommitFence(request, epoch, registry);
     return this.#hydrateProposal(request, { ...prepared, mutation: action.mutation, fallback }, epoch);
@@ -925,7 +926,7 @@ export class WorkshopPreviewWorkerRuntime {
       return { kind: 'state' };
     }
     if (diagnosticContext) diagnosticContext.stage = 'automatic-check';
-    const candidate = evaluateProposal(proposal, closure, core, this.#replacements.installed);
+    const candidate = evaluateProposal(proposal, closure, core, this.#replacements.installed, this.#replacements.restores);
     if (!proposal.fallback) return this.#planPool(request, sessionEpoch, proposal, candidate);
     return this.#commitProposalAction(proposal, candidate.analysis && !blockingReplacementTarget(candidate.analysis)
       ? candidate : proposal.fallback);

@@ -92,6 +92,7 @@ function textPatchCore(detail: CoreDetail): CoreDetail {
     canResetSwitchDefault: false,
     content: { installedStatus: 'exact', nextStatus: 'exact', changedFromInstalled: false, detailAvailable: false, canRestoreOriginal: false },
     replacement: replacement && {
+      target: { packageId: detail.ownerId, entryId },
       status: 'merged', change: 'preserved', providerCount: 1, providers: [], pointers: ['/worldbook/content'], conflicting: false,
       observation: 'expected', restorePending: false, canRestore: false, ...replacement,
     },

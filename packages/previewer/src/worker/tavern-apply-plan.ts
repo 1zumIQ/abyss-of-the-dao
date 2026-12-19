@@ -1,3 +1,4 @@
+import { cardBundleRelease } from '@daoyuan/content/workshop-identity';
 import { workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import { pinnedRegistryLookupV1 } from '@daoyuan/previewer/domain/pinned-registry';
 import {
@@ -579,7 +580,7 @@ export function createSourcePackages(
     // A patch-only provider is identified by its Ledger declarations. A
     // physical claim for any version of that package contradicts this proof.
     if (matchesRelease && installed.entries.length === 0
-      && providers.has(workshopTavernReleaseCoordinateKeyV1(installed.packageId, installed.version))
+      && (cardBundleRelease(installed) || providers.has(workshopTavernReleaseCoordinateKeyV1(installed.packageId, installed.version)))
       && !recognizedReleasesByPackage(input.recognition).has(installed.packageId)) continue;
     if (!matchesRelease || !isWorkshopTavernLedgerPackageInventoryExactV1(
       input.snapshot,
@@ -797,8 +798,8 @@ export function createSourcePackages(
       })),
     } as WorkshopTavernPlanSourcePackageV3);
   }
-  // A Ledger release that only patches other entries has no physical entry
-  // to recognize; its recorded patches still describe the source.
+  // Patch-only and bundled releases have no managed marker. Recover their
+  // source identity from the installed Ledger even when the inventory is empty.
   const sourcePackageIds = new Set(packages.map(({ release }) => release.packageId));
   for (const installed of installation?.packages ?? []) {
     if (sourcePackageIds.has(installed.packageId) || installed.entries.length > 0) continue;
@@ -808,13 +809,14 @@ export function createSourcePackages(
       artifactSha256: installed.artifactSha256,
       releaseDocumentSha256: installed.releaseDocumentSha256,
     };
-    if (!providers.has(workshopTavernReleaseCoordinateKeyV1(release.packageId, release.version))) continue;
+    const provides = providers.has(workshopTavernReleaseCoordinateKeyV1(release.packageId, release.version));
+    if (!provides && !cardBundleRelease(release)) continue;
     packages.push({
       release,
       contentVersion: planPackageContentVersion(
         documents.get(workshopTavernReleaseCoordinateKeyV1(release.packageId, release.version))?.document,
         [],
-        true,
+        provides,
       ),
       entries: [],
     } as unknown as WorkshopTavernPlanSourcePackageV3);
@@ -917,6 +919,8 @@ function createTargetPackage(
   const enabledByEntryId = new Map(proposed.entries.map((entry) => (
     [entry.entryId, entry.enabled] as const
   )));
+  // Bundled additions are already present on the primary card. Their
+  // switches belong to createBuiltinCardChanges, never to the managed book.
   const orderedEntries = previewReleaseEntries(document).signedOrder;
   // Only a host that captured and can write Helper's character collection
   // installs scripts; an older Scripts host never receives such a plan.
@@ -1081,6 +1085,25 @@ function createTargetPackage(
     contentVersion: document.contentVersion,
     entries,
   } as WorkshopTavernPlanTargetPackageV3;
+}
+
+// The recovery path can remove a withdrawn release without a complete
+// proposal. Its original entries still have to be disabled in the primary book.
+function removalSwitches(input: TavernRemovalPlanInput): PrimaryWorldbookChange[] {
+  const uids = new Set(input.snapshot.tavern?.installation?.packages.flatMap(pkg =>
+    input.removePackageIds.includes(pkg.packageId) ? cardBundleRelease(pkg)?.uids ?? [] : []));
+  if (!uids.size) return [];
+  const changes: PrimaryWorldbookChange[] = [];
+  for (const { sourceIndex, locator, enabled } of input.snapshot.projection.worldbooks) {
+    if (!locator || !uids.has(locator.sourceId)) continue;
+    const source = input.snapshot.tavern?.worldbookSources[sourceIndex];
+    if (source?.source !== 'primary') continue;
+    uids.delete(locator.sourceId);
+    if (enabled === null) return planFailure('primary-switch-change-invalid');
+    if (enabled) changes.push({ sourceId: source.sourceId, initialEnabled: true, targetEnabled: false });
+  }
+  if (uids.size) return planFailure('primary-switch-change-invalid');
+  return changes;
 }
 
 function removalTargetPackages(
@@ -1325,7 +1348,7 @@ export function createWorkshopTavernApplyPlanDraft(
     : Object.freeze({
         builtinRegexChanges: Object.freeze([]),
         builtinScriptChanges: Object.freeze([]),
-        primarySwitches: Object.freeze([]),
+        primarySwitches: removalSwitches(input),
       });
   const replacements = createReplacementLists(input, targetPackages);
   for (const key of replacements.evidenceKeys) evidenceKeys.add(key);

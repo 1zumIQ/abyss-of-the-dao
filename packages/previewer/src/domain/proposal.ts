@@ -1,3 +1,4 @@
+import { workshopTavernMigrationSwitchesSchema } from '@daoyuan/domain/tavern';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 import { workshopEntryPatchTargetKey } from '@daoyuan/domain/entry-patch';
 import { workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
@@ -27,6 +28,7 @@ import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 
 import {
   deepFreezeLocalPreviewValue,
+  implicitCardBundles,
   type LocalPreviewActualCoreV1,
   type LocalPreviewActualEntryV1,
   type LocalPreviewActualPackageV1,
@@ -351,6 +353,7 @@ const localPreviewProposalActionSchemaV1 = z.discriminatedUnion('kind', [
   }),
   z.strictObject({
     kind: z.literal('package-batch'),
+    migration: z.literal(true).optional(),
     actions: z.array(localPreviewPackageBatchMemberSchemaV1)
       .min(1)
       .max(REGISTRY_PREVIEW_MAX_RELEASES)
@@ -406,6 +409,10 @@ export const localPreviewDirectSwitchActionSchemaV1 = z.discriminatedUnion(
       kind: z.literal('apply-entry-group'),
       groupId: cardEntryGroupSchemaV1.shape.id,
       action: z.enum(['enable-all', 'disable-all', 'restore-defaults']),
+    }),
+    z.object({
+      kind: z.literal('migrate-switches'),
+      switches: workshopTavernMigrationSwitchesSchema,
     }),
   ],
 );
@@ -593,15 +600,49 @@ export function commitLocalPreviewProposal(
   });
 }
 
+/** Project logical membership onto the original primary-book switches. */
+function projectBundleSwitches(
+  actual: LocalPreviewActualStateV1 | null,
+  core: LocalPreviewProposedCoreV1 | null,
+  packages: readonly LocalPreviewProposedPackageV1[],
+): LocalPreviewProposedCoreV1 | null {
+  const owners = actual?.core?.bundleOwners;
+  if (!owners || !actual?.core || !core) return core;
+  const selected = new Set(packages.map(pkg => pkg.id));
+  const originals = workshopEntriesById(actual.core.entries);
+  return {
+    ...core,
+    entries: core.entries.map(entry => {
+      const owner = owners[entry.entryId];
+      if (!owner) return entry;
+      if (!selected.has(owner.packageId)) {
+        return { ...withProposedEntryEnabled(entry, false, actual), editable: false };
+      }
+      if (entry.editable) return entry;
+      const original = originals.get(entry.entryId);
+      if (!original || !proposedEntryFromActual(original, actual, 'core').editable) return entry;
+      return { ...withProposedEntryEnabled(entry, entry.defaultEnabled, actual), editable: true };
+    }),
+  };
+}
+
 export function createLocalPreviewProposalStateV1(
   actual: LocalPreviewActualStateV1 | null = null,
 ): LocalPreviewProposalStateV1 {
+  const core = actual?.core ? proposedCoreFromActual(actual.core, actual) : null;
+  const packages = actual?.packages.map(pkg => proposedPackageFromActual(pkg, actual)) ?? [];
+  // A pre-bundle snapshot cannot express removal. Seed ordinary manual roots
+  // and let the normal import solve authenticate them without fabricating a Ledger.
+  for (const { id, version } of implicitCardBundles(actual)) {
+    packages.push({
+      id, kind: 'package', packageType: 'dlc', version, artifactSha256: null,
+      availability: 'unresolved', ...manualSelection(false), entries: [],
+    });
+  }
   return createState({
     actual,
-    core: actual?.core ? proposedCoreFromActual(actual.core, actual) : null,
-    packages: actual?.packages.map((pkg) => (
-      proposedPackageFromActual(pkg, actual)
-    )) ?? [],
+    core: projectBundleSwitches(actual, core, packages),
+    packages,
     hardPins: [],
     hardExclusions: [],
     resolution: uncheckedResolution(),
@@ -727,15 +768,14 @@ export function selectLocalPreviewActualStateV1(
     return rebaseLocalPreviewExactReleaseV1(actualPackage, target, actual);
   });
 
+  const packages = [
+    ...merged,
+    ...[...priorPackages.values()].map(pkg => withProposedPackageExecution(pkg, actual)),
+  ];
   return createState({
     actual,
-    core: base.core,
-    packages: [
-      ...merged,
-      ...[...priorPackages.values()].map((pkg) => (
-        withProposedPackageExecution(pkg, actual)
-      )),
-    ],
+    core: projectBundleSwitches(actual, base.core, packages),
+    packages,
     hardPins: state.hardPins,
     hardExclusions: state.hardExclusions,
     resolution: uncheckedResolution(),
@@ -919,6 +959,16 @@ export function applyLocalPreviewPackageActionsV1(
   };
 }
 
+/** Migration copies choices onto a fresh target. A solver-added dependency is never a source of membership. */
+function removedTargetBundles(actual: LocalPreviewActualStateV1 | null) {
+  const ids = new Set<string>();
+  if (actual?.core?.bundlesKnown) {
+    for (const { packageId } of Object.values(actual.core.bundleOwners ?? {})) ids.add(packageId);
+    for (const pkg of actual.packages) ids.delete(pkg.id);
+  }
+  return ids;
+}
+
 function applyDirectAction(
   state: LocalPreviewProposalStateV1,
   action: LocalPreviewProposalActionV1 | LocalPreviewDirectSwitchActionV1,
@@ -939,6 +989,10 @@ function applyDirectAction(
         state,
         action.kind === 'package-batch' ? action.actions : [action],
       ));
+      if (action.kind === 'package-batch' && action.migration) {
+        const removed = removedTargetBundles(state.actual);
+        packages = packages.filter(pkg => !removed.has(pkg.id));
+      }
       break;
     case 'select-exact-release': {
       const current = packages.find(({ id }) => id === action.release.packageId) ?? null;
@@ -1034,6 +1088,29 @@ function applyDirectAction(
               )
             : candidate
         )),
+      ));
+      break;
+    }
+    case 'migrate-switches': {
+      const actual = state.actual?.core;
+      const edits = new Map<string, boolean>();
+      const removed = removedTargetBundles(state.actual);
+      for (const { packageId, entryId, enabled } of action.switches) {
+        if (removed.has(packageId)) continue;
+        const builtin = Object.entries(actual?.bundleOwners ?? {}).find(([, owner]) =>
+          owner.packageId === packageId && owner.entryId === entryId)?.[0];
+        if (builtin && packages.some(pkg => pkg.id === packageId)) {
+          edits.set(builtin, enabled);
+        }
+      }
+      if (edits.size === 0) break;
+      ({ core, packages } = replaceOwnerEntries(
+        { core, packages },
+        { kind: 'core', id: DAOYUAN_CORE_ID },
+        (entries) => entries.map(entry => {
+          const enabled = edits.get(entry.entryId);
+          return enabled === undefined || !isEntrySwitchEditable(entry) ? entry : withProposedEntryEnabled(entry, enabled, execution);
+        }),
       ));
       break;
     }
@@ -1203,7 +1280,9 @@ function coreWithEffectiveDefaults(
   return Object.freeze({
     ...direct.core,
     entries: Object.freeze(direct.core.entries.map((entry) => {
-      const defaultEnabled = defaults.get(workshopEntryPatchTargetKey({ packageId: DAOYUAN_CORE_ID, entryId: entry.entryId }))
+      const target = direct.actual?.core?.bundleOwners?.[entry.entryId]
+        ?? { packageId: DAOYUAN_CORE_ID, entryId: entry.entryId };
+      const defaultEnabled = defaults.get(workshopEntryPatchTargetKey(target))
         ?? published.get(entry.entryId) ?? entry.defaultEnabled;
       return defaultEnabled === entry.defaultEnabled ? entry : Object.freeze({ ...entry, defaultEnabled });
     })),
@@ -1211,6 +1290,7 @@ function coreWithEffectiveDefaults(
 }
 
 export type TemporaryPackageConstraint = Readonly<{
+  migration?: boolean;
   direct: LocalPreviewProposalSnapshotV1;
   action: Extract<LocalPreviewPackageBatchMemberV1, { kind: 'pin-package' | 'remove-package' }>;
 }>;
@@ -1239,9 +1319,17 @@ export async function prepareLocalPreviewProposalActionV1(
   if (before.actual?.cardContext === 'unsupported-card') fail('CARD_CONTEXT_UNSUPPORTED');
   const direct = input.direct ?? applyDirectAction(before, action);
   // A temporary pin or removal affects this solve alone. The committed snapshot keeps the user's choices.
-  const selection = input.direct
+  let selection = input.direct
     ? { ...direct, ...applyLocalPreviewPackageActionsV1(direct, [input.action]) }
     : direct;
+  // Keep migration constraints out of the next ordinary install and out of Undo.
+  if (input.direct ? input.migration : action.kind === 'package-batch' && action.migration) {
+    const removed = removedTargetBundles(before.actual);
+    selection = {
+      ...selection,
+      hardExclusions: [...new Set([...selection.hardExclusions, ...removed])].sort(compareUtf16CodeUnits),
+    };
+  }
   const result = await resolver.resolve(resolutionRequest(before, selection, actionId, action));
   if (result.status === 'resolved') assertResolvedPackageSelections(selection, result.packages);
   return { actionId, before, direct, result };
@@ -1283,7 +1371,7 @@ export function evaluateLocalPreviewSelection(
   const core = result.status === 'resolved' && hydrated?.status === 'complete'
     ? coreWithEffectiveDefaults(direct, hydrated.defaults)
     : direct.core;
-  return { ...direct, core, packages, resolution };
+  return { ...direct, core: projectBundleSwitches(direct.actual, core, packages), packages, resolution };
 }
 
 /** Executes one user action and commits one all-or-nothing resolver result. */

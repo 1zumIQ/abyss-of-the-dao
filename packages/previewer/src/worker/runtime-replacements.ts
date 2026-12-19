@@ -1,3 +1,5 @@
+import { directoryUids } from '@daoyuan/card-data/bundles';
+import { bundleUid } from '@daoyuan/content/workshop-identity';
 import type { WorkshopTavernApplyPlan } from '@daoyuan/domain/tavern';
 import { isWorkshopReplacementEntry, workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import {
@@ -165,13 +167,17 @@ export function workshopPreviewReplacementObservations(input: Readonly<{
   const installation = input.snapshot && capturedInstallationIndex(input.snapshot);
   for (const [key, { before, after: target }] of input.comparisons) {
     if (!target) continue;
+    const uid = bundleUid(target.target.packageId, target.target.entryId);
+    const physicalId = uid === undefined ? target.target.packageId === DAOYUAN_CORE_ID ? target.target.entryId : undefined
+      : [...input.core?.definitions.values() ?? []].find(entry =>
+          entry.sourceBinding.sourceType === 'worldbook' && entry.sourceBinding.sourceId === uid)?.entryId;
     const recordedOwnerVersion = installation?.replacementOwnerVersions.get(key);
     let observation: InstalledContentObservation = 'unverified';
     if (recordedOwnerVersion !== undefined && recordedOwnerVersion !== target.ownerVersion) {
       observation = 'owner-changed';
-    } else if (target.target.packageId === DAOYUAN_CORE_ID && input.core && input.installed) {
-      const expected = before ? before.content : input.core.original(target.target.entryId);
-      if (expected !== null) observation = input.core.compare(target.target.entryId, expected) ?? 'unverified';
+    } else if (physicalId && input.core && input.installed) {
+      const expected = before ? before.content : input.core.original(physicalId);
+      if (expected !== null) observation = input.core.compare(physicalId, expected) ?? 'unverified';
     } else if (installation?.packages.get(target.target.packageId)?.installed.version === target.ownerVersion) {
       const content = input.packageContent.get(localPreviewPackageContentKeyV1(
         target.target.packageId,
@@ -198,6 +204,7 @@ const emptyPlan: ReplacementPlan = Object.freeze({ status: 'planned', replacemen
 export async function planWorkshopPreviewReplacements(input: Readonly<{
   core: LocalPreviewCoreReplacementSource | null;
   source: readonly WorkshopPreviewLedgerReplacement[];
+  closure?: HydratedReleaseDocumentClosureV1 | null;
   releases: readonly LocalPreviewReplacementRelease[] | null;
   analysis: LocalPreviewReplacementAnalysis | null;
 }>): Promise<ReplacementPlan> {
@@ -211,6 +218,12 @@ export async function planWorkshopPreviewReplacements(input: Readonly<{
   const pending: (Omit<HashedReplacement, 'contentSha256'> & { content: unknown })[] = [...analysis.targets];
   if (source.length) {
     const owners = new Map(releases.map(release => [release.packageId, release]));
+    for (const { target, ownerVersion } of source) {
+      if (owners.has(target.packageId) || bundleUid(target.packageId, target.entryId) === undefined) continue;
+      const outgoing = hydratedReleaseLookup(input.closure ?? null).get(localPreviewPackageContentKeyV1(target.packageId, ownerVersion));
+      if (!outgoing || !outgoing.document.entries[target.entryId]) return { status: 'blocked', target };
+      owners.set(target.packageId, outgoing);
+    }
     const restores = replacementTargetsToRestore(source, pending, target => {
       const entry = owners.get(target.packageId)?.document.entries[target.entryId];
       return entry !== undefined && !isWorkshopReplacementEntry(entry);
@@ -278,21 +291,32 @@ export async function refreshWorkshopPreviewReplacementView(input: ReplacementIn
     && before.every(({ id, version }, i) => id === proposal.packages[i]!.id && version === proposal.packages[i]!.version)
     && previous.replacementView) {
     const view = previous.replacementView;
-    return previous.replacements.restores === restores ? view : { ...view, restores: effectiveRestores(view.observed) };
+    if (previous.replacements.restores === restores) return view;
+    const nextRestores = effectiveRestores(view.observed);
+    // A directory restore can change which body passes the injection check.
+    const recheck = view.proposed?.targets.some(({ target }) => {
+      if (target.packageId !== DAOYUAN_CORE_ID) return false;
+      const binding = core?.definitions.get(target.entryId)?.sourceBinding;
+      if (binding?.sourceType !== 'worldbook'
+        || (binding.sourceId !== directoryUids.factions && binding.sourceId !== directoryUids.characters)) return false;
+      const key = localPreviewReplacementTargetKey(target);
+      return view.restores.has(key) !== nextRestores.has(key);
+    });
+    if (!recheck) return { ...view, restores: nextRestores };
   }
   const installedPackages = binding?.status === 'unsupported-card' ? snapshot?.tavern?.installation?.packages : undefined;
   const retained = installedPackages?.filter(pkg => input.packageIntents.get(pkg.packageId)?.operation !== 'remove');
   const removing = retained && retained.length !== installedPackages?.length;
   const selections = removing ? retained : proposal?.packages;
   const releases = selections ? workshopPreviewReplacementReleases(evidenceClosure, selections) : null;
-  const proposed = releases && (input.proposed ?? analyzeLocalPreviewReplacements({ core, releases, installed, closure: evidenceClosure }));
+  const proposed = releases && (input.proposed ?? analyzeLocalPreviewReplacements({ core, releases, installed, restores, closure: evidenceClosure }));
   const comparisons = compareLocalPreviewReplacements(installed, proposed);
   const observed = workshopPreviewReplacementObservations({
     snapshot, core, installed, comparisons, packageContent: input.packageContent,
   });
   const source = workshopPreviewLedgerReplacements(snapshot);
   const plan = binding?.status === 'exact' || removing
-    ? await planWorkshopPreviewReplacements({ core, source, releases, analysis: proposed })
+    ? await planWorkshopPreviewReplacements({ core, source, releases, analysis: proposed, closure: evidenceClosure })
     : emptyPlan;
   return { proposed, comparisons, observed, restores: effectiveRestores(observed), plan };
 }

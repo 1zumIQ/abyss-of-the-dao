@@ -5,6 +5,7 @@ import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 import {
   deepFreezeLocalPreviewValue,
   localPreviewRuntimeStatusV1,
+  localPreviewEntryTarget,
   type LocalPreviewActualStateV1,
   type LocalPreviewRuntimeStatusV1,
 } from './actual-state';
@@ -133,6 +134,7 @@ function proposedNodes(state: LocalPreviewProposalStateV1): readonly ComparableN
 type ReplacementChanges = Pick<LocalPreviewReplacementPreview, 'comparisons' | 'restores'>;
 
 function entryDiff(
+  core: LocalPreviewActualStateV1['core'] | undefined,
   ownerId: string,
   beforeEntries: readonly ComparableEntry[],
   afterEntries: readonly ComparableEntry[],
@@ -148,7 +150,7 @@ function entryDiff(
     // stays where it is: the same physical entry, owner and switch.
     let contentChanged = false;
     if (replacements?.comparisons.size) {
-      const key = localPreviewReplacementTargetKey({ packageId: ownerId, entryId });
+      const key = localPreviewReplacementTargetKey(localPreviewEntryTarget(core, ownerId, entryId));
       contentChanged = replacements.restores.has(key) || replacements.comparisons.get(key)?.contentChanged === true;
     }
     const change = !beforeEntry
@@ -221,7 +223,7 @@ export function createLocalPreviewDiffV1(
       hardPinned,
       hardExcluded: kind === 'package' && exclusions.has(id),
       provenance: afterNode?.provenance ?? null,
-      entries: entryDiff(id, beforeNode?.entries ?? [], afterNode?.entries ?? [], replacements),
+      entries: entryDiff(state.actual?.core, id, beforeNode?.entries ?? [], afterNode?.entries ?? [], replacements),
     });
   }));
 

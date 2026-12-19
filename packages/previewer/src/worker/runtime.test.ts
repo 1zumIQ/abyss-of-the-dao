@@ -1,6 +1,9 @@
 import type { WorkshopEntryPatchTarget, WorkshopTextPatch } from '@daoyuan/domain/entry-patch';
 import { buildWorkshopCharacterPoolDlcRelease } from '@daoyuan/card-data/character-pool-dlc';
-import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
+import { buildWorkshopBundleReleases } from '@daoyuan/card-data/bundle-releases';
+import { buildRegisteredCardOriginalsDocument } from '@daoyuan/card-data/source-originals';
+import { decodeCardOriginalsDocument } from '@daoyuan/domain/card-manifest/originals';
+import { loadVerifiedCardCoreSnapshot, loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
 import { readRegisteredCardSourceFile } from '@daoyuan/card-data/source-originals/files';
 import { manifestComponent } from '../../testing/card';
 import { tavernRegex, emptyTavernSnapshot, currentTavernSnapshot, loreEntry } from '../../testing/tavern-snapshot';
@@ -8,7 +11,7 @@ import { workshopReplacementContentSha256 } from '@daoyuan/domain/tavern/replace
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { encodeBase64Url } from '@daoyuan/schema/base64';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
-import { projectWorkshopDymodRegexToTavernV1 } from '@daoyuan/rules/tavern-projection';
+import { projectWorkshopDymodWorldbookToTavernV2, projectWorkshopDymodRegexToTavernV1 } from '@daoyuan/rules/tavern-projection';
 
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -553,6 +556,7 @@ async function createSignedFixture(
   options: Readonly<{
     withdrawnPackageIndexes?: readonly number[];
     pool?: ReturnType<typeof buildWorkshopCharacterPoolDlcRelease>;
+    bundles?: ReturnType<typeof buildWorkshopBundleReleases>;
     priorCore?: boolean;
     presetOnly?: boolean;
     missingEntryKind?: 'worldbook' | 'regex';
@@ -583,7 +587,7 @@ async function createSignedFixture(
     (_, packageIndex) => ({ packageIndex, version }),
   );
   const poolAt = (index: number) => index === packageCount - 1 ? options.pool : undefined;
-  const packageIdAt = (index: number) => poolAt(index)?.packageId ?? fixturePackageId(index);
+  const packageIdAt = (index: number) => poolAt(index)?.packageId ?? options.bundles?.[index]?.packageId ?? fixturePackageId(index);
   const releaseDocuments = await Promise.all(releases.map(
     async (release) => {
       const { packageIndex, version: releaseVersion } = release;
@@ -675,7 +679,13 @@ async function createSignedFixture(
       const content = options.presetOnly ? {...releaseDocumentInput, schemaVersion: 2, dependencies: {}, entries: {}, openingPresets: {[indexedEntryId]: {displayName: '开局姓名', scope: 'partial', values: {protagonist: {name: '林青'}}}}, ordering: {worldbookOrder: [], regexOrder: [], styleOrder: [], openingPresetOrder: [indexedEntryId]}, styles: {}} : releaseDocumentInput;
       const body = release.worldbook;
       const pool = poolAt(packageIndex);
-      const encoded = pool ? encodeRegistryCanonicalJson(releaseDocumentWireSchemaV4, {
+      const bundle = options.bundles?.[packageIndex];
+      const official = bundle ? Object.values(bundle.entries) : pool?.entries;
+      const encoded = bundle ? encodeRegistryCanonicalJson(releaseDocumentWireSchemaV4, {
+        ...content, schemaVersion: 4, contentVersion: 4, openingPresets: {},
+        entries: Object.fromEntries(Object.entries(bundle.entries).map(([id, entry]) => [id, { ...entry, operation: 'add' }])),
+        ordering: { ...content.ordering, ...bundle.ordering, scriptOrder: [] },
+      }) : pool ? encodeRegistryCanonicalJson(releaseDocumentWireSchemaV4, {
         ...content, schemaVersion: 4, contentVersion: 4, openingPresets: {},
         entries: Object.fromEntries(pool.entries.map((entry, index) => [fixtureEntryId(index), entry])),
         ordering: { ...content.ordering, scriptOrder: [], openingPresetOrder: [], regexOrder: [] },
@@ -697,7 +707,13 @@ async function createSignedFixture(
           + `/releases/${releaseVersion}/release-document.json`,
         input: content,
         worldbook: body !== undefined,
-        character: release.character,
+        counts: {
+          worldbookEntries: official?.filter(entry => entry.type === 'worldbook').length
+            ?? ((body !== undefined && !release.character) || missingEntryKind === 'worldbook' ? 1 : 0),
+          characterEntries: official?.filter(entry => entry.type === 'character').length ?? (release.character ? 1 : 0),
+          regexEntries: official?.filter(entry => entry.type === 'regex').length
+            ?? (options.presetOnly || body !== undefined ? 0 : missingEntryKind === 'regex' ? 2 : 1),
+        },
         encoded,
         sha256: await sha256(encoded.bytes),
       });
@@ -744,10 +760,7 @@ async function createSignedFixture(
             counts: {
               dependencies: Object.keys(releaseDocument.input.dependencies).length,
               conflicts: Object.keys(releaseDocument.input.conflicts).length,
-              worldbookEntries: (releaseDocument.worldbook && !releaseDocument.character) || (packageIndex === 0 && options.missingEntryKind === 'worldbook') ? 1 : 0,
-              characterEntries: releaseDocument.character ? 1 : 0,
-              regexEntries: poolAt(packageIndex)?.entries.length ?? (options.presetOnly || releaseDocument.worldbook
-                ? 0 : packageIndex === 0 && options.missingEntryKind === 'regex' ? 2 : 1),
+              ...releaseDocument.counts,
               openingPresets: options.presetOnly ? 1 : 0,
               styles: options.presetOnly ? 0 : 1,
               assets: 0,
@@ -798,7 +811,7 @@ async function createSignedFixture(
       }],
         } satisfies CardManifestDataV1] : []
       : [cardManifest],
-    packages,
+    packages: packages.sort((a, b) => a.packageId < b.packageId ? -1 : 1),
   };
   if (options.priorCore) {
     const cards: CardManifestDataV1[] = index.cardManifests;
@@ -1330,6 +1343,78 @@ async function prepareWithdrawnPackageRemoval(
 }
 
 describe('Workshop preview Worker runtime', () => {
+  it('plans the three preinstalled bundles on the original book and adds unified injection on removal', async () => {
+    const version = '5.7.0';
+    const core = await loadVerifiedCardCoreSnapshot(version);
+    const source = await readRegisteredCardSourceFile(version);
+    const originals = decodeCardOriginalsDocument((await buildRegisteredCardOriginalsDocument(version, source)).json);
+    const bundles = buildWorkshopBundleReleases(core, originals);
+    const pool = buildWorkshopCharacterPoolDlcRelease(version);
+    const fixture = await createSignedFixture(4, '', false, await loadPublishedCardManifest(version), {
+      bundles, pool, releases: [...bundles, pool].map(({ dependencies }, packageIndex) => ({ packageIndex, version, dependencies })),
+    });
+    const harness = createHarness({ fixture, resolverKernel, readCoreOriginals: async ({ entries }) =>
+      new Map(entries.flatMap(({ entryId }) => {
+        const original = originals.originals[entryId];
+        return original?.status === 'available' ? [[entryId, original.content] as const] : [];
+      })) });
+    await harness.bootstrap();
+    const snapshotId = 'snapshot_bundled_core';
+    const snapshotBytes = encodeWorkshopTavernSnapshotBytes({
+      ...currentTavernSnapshot(), snapshotId, cardName: core.card.source.formalName,
+      worldbookEntries: core.card.entries.flatMap(({ sourceBinding, entryId, defaultEnabled }) => {
+        const original = originals.originals[entryId];
+        if (sourceBinding.sourceType !== 'worldbook' || original?.status !== 'available') return [];
+        const entry = projectWorkshopDymodWorldbookToTavernV2(
+          original.content.worldbook as Parameters<typeof projectWorkshopDymodWorldbookToTavernV2>[0],
+          sourceBinding.sourceName, defaultEnabled,
+        );
+        return [{ sourceId: 'primary_book_' + sourceBinding.sourceId, source: 'primary' as const, managed: null,
+          entry: { ...entry, uid: sourceBinding.sourceId } }];
+      }),
+      regexes: core.card.entries.flatMap(({ sourceBinding, entryId, defaultEnabled }) => {
+        const original = originals.originals[entryId];
+        if (sourceBinding.sourceType !== 'regex' || original?.status !== 'available') return [];
+        const regex = projectWorkshopDymodRegexToTavernV1(
+          original.content as Parameters<typeof projectWorkshopDymodRegexToTavernV1>[0],
+          sourceBinding.sourceName, sourceBinding.sourceId, defaultEnabled,
+        );
+        return [{ sourceId: 'regex_' + sourceBinding.sourceId, managed: null, regex }];
+      }),
+    });
+    await harness.send({ kind: 'import-tavern-snapshot', snapshotId, snapshotBytes });
+    const accept = (responses: readonly WorkshopPreviewWorkerResponse[]) =>
+      commitProposalReleaseDocuments(harness, responses, plan => fixtureDocumentsForPlan(fixture, plan));
+    const imported = await accept(await harness.send({ kind: 'repair' }));
+    expect(imported.state.card?.bundleControls?.bundles.map(bundle => bundle.installed)).toEqual([true, true, true]);
+    expect(imported.state.poolPlan).toBeUndefined();
+    expect(imported.state.projection.packages.filter(item => item.actual).map(item => item.packageId))
+      .toEqual(bundles.map(bundle => bundle.packageId).sort());
+    expect(imported.state.projection.diff.summary.hasChanges).toBe(false);
+    const removed = await accept(await harness.send({
+      kind: 'set-package-intent', packageId: bundles[1]!.packageId, intent: { operation: 'remove' },
+    }));
+    expect(removed.state.poolPlan).toBe('suggested');
+    expect(removed.state.projection.graph.summary).toMatchObject({ packagesToInstall: 1, packagesToUninstall: 1 });
+    expect(removed.state.projection.packages).toContainEqual(expect.objectContaining({
+      packageId: bundles[1]!.packageId, actual: true, proposed: false,
+    }));
+    const [result] = await harness.createTavernApplyPlan(snapshotId);
+    expect(result).toMatchObject({ type: 'apply-plan' });
+    if (result?.type !== 'apply-plan') throw new Error('Expected a prepared installation');
+    expect(result.plan.source.packages).toEqual([]);
+    expect(result.plan.target.packages.map(pkg => pkg.release.packageId).sort()).toEqual(
+      [bundles[0]!.packageId, bundles[2]!.packageId, pool.packageId].sort(),
+    );
+    expect(result.plan.target.packages.every(pkg => !pkg.entries.length)).toBe(true);
+    expect([...result.plan.target.primaryWorldbooks].sort((a, b) => a.sourceId.localeCompare(b.sourceId))).toEqual(
+      Object.values(bundles[1]!.bindings).map(({ uid }) => ({ sourceId: 'primary_book_' + uid, enabled: false }))
+        .sort((a, b) => a.sourceId.localeCompare(b.sourceId)),
+    );
+    expect(result.plan.target.replacements).toHaveLength(9);
+    harness.runtime.dispose();
+  });
+
   async function poolGroupFixture(missingSlot = false) {
     const coreVersion = '5.6.0';
     const manifest = await loadPublishedCardManifest(coreVersion);

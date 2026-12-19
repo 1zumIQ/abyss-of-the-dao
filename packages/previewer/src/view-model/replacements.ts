@@ -77,6 +77,7 @@ function boundedPointers<Value>(values: readonly Value[], budget: PointerBudget)
 export function createLocalPreviewReplacementTargetsViewModel(input: Readonly<{
   replacements: LocalPreviewReplacementPreview | null;
   readOnly: boolean;
+  bundledTargets: ReadonlySet<string>;
   /** An upgraded owner can drop the entry even when the package stays. */
   hasProposedEntry(target: LocalPreviewReplacementTarget['target']): boolean;
   labelOf(ownerId: string, version: string | null): LocalPreviewViewModelNodeLabelV1;
@@ -87,7 +88,8 @@ export function createLocalPreviewReplacementTargetsViewModel(input: Readonly<{
   const items = keys.flatMap((key): LocalPreviewReplacementTargetViewModel[] => {
     const { before, after, contentChanged } = preview.comparisons.get(key)!;
     const shown = after ?? before!;
-    if (after === undefined && !input.hasProposedEntry(shown.target)) return [];
+    const bundled = input.bundledTargets.has(key);
+    if (after === undefined && !bundled && !input.hasProposedEntry(shown.target)) return [];
     const budget: PointerBudget = { remaining: LOCAL_PREVIEW_REPLACEMENT_POINTER_LIMIT_V1, omitted: 0 };
     const comparison = after === undefined ? null : preview.observed.get(key) ?? null;
     const observation = comparison === 'modified' ? 'differs' as const
@@ -96,7 +98,8 @@ export function createLocalPreviewReplacementTargetsViewModel(input: Readonly<{
     const ownerKind = localPreviewViewModelRelationTargetKind(shown.target.packageId);
     return [{
       target: Object.freeze({ packageId: shown.target.packageId, entryId: shown.target.entryId }),
-      ownerNodeId: localPreviewViewModelNodeId(ownerKind, shown.target.packageId),
+      ownerNodeId: bundled ? localPreviewViewModelNodeId('core', DAOYUAN_CORE_ID)
+        : localPreviewViewModelNodeId(ownerKind, shown.target.packageId),
       ownerLabel: input.labelOf(shown.target.packageId, shown.ownerVersion),
       kind: shown.kind,
       ownerVersion: shown.ownerVersion,
@@ -128,7 +131,7 @@ export function createLocalPreviewReplacementTargetsViewModel(input: Readonly<{
       canRestore: !input.readOnly
         && !restorePending
         && canRestoreObservedContent(comparison)
-        && ownerKind === 'core',
+        && (ownerKind === 'core' || bundled),
     }];
   });
   if (items.length > localPreviewViewModelProfileV1.replacementTargets) {

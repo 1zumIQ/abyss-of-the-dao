@@ -3,6 +3,7 @@
 import { useLocale, useTranslations } from '@daoyuan/i18n/react';
 import { presentWorkshopTavernActionError } from '@daoyuan/previewer/workshop/client/tavern-action-error';
 import { configurationWorkbenchMessages } from '@daoyuan/previewer/ui/configuration-messages';
+import { injectionNotice } from './configuration-session';
 import { tavernSnapshotMessages } from './tavern-snapshot-messages';
 
 import { useEffect, useState } from 'react';
@@ -23,8 +24,11 @@ export function TavernApplyFeedback({ preview }: Readonly<{
 }>) {
   const t = useTranslations(tavernSnapshotMessages);
   const workbench = useTranslations(configurationWorkbenchMessages);
-  const { poolPlan } = preview.state;
-  const pool = poolPlan && workbench(`pool.${poolPlan}` as const);
+  const notice = injectionNotice(preview.state);
+  const pool = [
+    notice && workbench(notice),
+    preview.state.card?.bundleControls?.directDirectory && workbench('bundle.direct'),
+  ].filter(Boolean).join(' ');
   const { locale } = useLocale();
   const { showToast, closeToast } = useToast();
   const uploadAvailable = useDiagnosticsUploadAvailable();

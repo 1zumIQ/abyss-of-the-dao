@@ -52,6 +52,7 @@ export default {
   ],
   allowedEdges: {
     'previewer.domain': [
+      'card-data.bundles',
       'card-data.character-pools',
       'rules.entry',
       'content.workshop-identity',
@@ -109,6 +110,7 @@ export default {
       'previewer.ui',
     ],
     'previewer.worker': [
+      'card-data.bundles',
       'content.workshop-identity',
       'crypto.errors',
       'domain.card-manifest',
@@ -159,6 +161,8 @@ export default {
       'effect-kit.run',
     ],
     'previewer.workshop.panel': [
+      'content.workshop-identity',
+      'ui.dialog',
       'domain.tavern',
       'effect-kit.ports',
       'effect-kit.react',

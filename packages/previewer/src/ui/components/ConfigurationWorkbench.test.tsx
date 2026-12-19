@@ -570,6 +570,7 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
             detailEntry(POOL, '角色池 1', true, {
               kind: 'regex',
               replacement: {
+                target: { packageId: 'daoyuan.core', entryId: POOL },
                 status: 'merged',
                 change: 'preserved',
                 providerCount: 2,
@@ -691,6 +692,7 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
         const entry = detailEntry(CONTROLLER, '玄天总控', true, {
           replacement: {
             ...replacement,
+            target: { packageId: 'daoyuan.core', entryId: CONTROLLER },
             providerCount: 1,
             providers: [replacement.providers[0]!],
             pointers: ['/worldbook/content'],
@@ -727,6 +729,28 @@ describe('ConfigurationWorkbench inspector, as the design draws it', () => {
         expect(within(row).getByRole('button', { name: t('replacement.hideChanges'), expanded: true })).toBeInTheDocument();
         fireEvent.click(within(panel).getByRole('button', { name: t('replacement.hideChanges') }));
         expect(screen.queryByRole('region', { name: t('replacement.changesTitle', { owner: graphT('node.core'), version: '5.5.0' }) })).not.toBeInTheDocument();
+      });
+
+      it('requests the signed bundle target for the combined body and both restore actions', async () => {
+        const target = { packageId: 'dlc:daoyuan.taohuazhuozhuo', entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789abc' };
+        const entry = detailEntry('daoyuan.character.桃幽', '桃幽', true, {
+          kind: 'character', replacement: { ...coreDetail().entries[0]!.replacement!, target },
+        });
+        const restoreReplacementTargets = vi.fn(async () => true);
+        const loadEntryContentDetail = vi.fn(async () => ({ target, original: 'Original', body: 'Edited' }));
+        renderWorkbench({
+          initialSelectedNodeId: ids.core,
+          loadNodeDetail: async () => coreDetail({ entries: [entry], entryGroups: [] }),
+          loadEntryContentDetail, restoreReplacementTargets,
+        });
+        const row = (await screen.findByText('桃幽')).closest('li')!;
+        fireEvent.click(within(row).getByRole('button', { name: t('replacement.showChanges') }));
+        await screen.findByRole('group', { name: 'Line changes' });
+        expect(loadEntryContentDetail).toHaveBeenCalledWith({ target }, expect.anything());
+        for (const button of screen.getAllByRole('button', { name: t('replacement.restoreLocalEdits') })) {
+          await act(async () => { fireEvent.click(button); });
+        }
+        expect(restoreReplacementTargets.mock.calls).toEqual([[[target]], [[target]]]);
       });
 
       it('restores local edits to a patched built-in entry, by entry and for the core', async () => {

@@ -279,6 +279,54 @@ function resolvedPorts(
 }
 
 describe('local preview proposal state', () => {
+  it('preserves observed switches on first import, disables absent owners and restores defaults on reinstall', async () => {
+    const card = actual({ includePackage: false, coreVersion: '5.7.0', coreEntries: [
+      coreEntry(PEACH_ENTRY_ID, { enabled: false, effectiveEnabled: false }),
+      coreEntry('daoyuan.worldbook.faction'),
+    ] });
+    const bundle = release({ packageId: 'dlc:daoyuan.taohuazhuozhuo', version: '5.7.0', entries: [] });
+    const core = { ...card.core!, bundleOwners: {
+      [PEACH_ENTRY_ID]: { packageId: bundle.packageId, entryId: ENTRY_A },
+      'daoyuan.worldbook.faction': { packageId: bundle.packageId, entryId: ENTRY_B },
+    } };
+    const first = createLocalPreviewProposalStateV1({ ...card, core });
+    expect(first.packages.map(pkg => pkg.id)).toEqual([bundle.packageId]);
+    expect(first.core?.entries.map(entry => entry.enabled)).toEqual([false, true]);
+    const off = await executeLocalPreviewProposalActionV1(first, {
+      actionId: 'remove', action: { kind: 'remove-package', packageId: bundle.packageId }, ...resolvedPorts([]),
+    });
+    expect(off.core?.entries.every(entry => !entry.enabled && !entry.editable)).toBe(true);
+    const empty = createLocalPreviewProposalStateV1({ ...card, core: { ...core, bundlesKnown: true } });
+    expect(empty.packages).toEqual([]);
+    expect(empty.core?.entries).toEqual(off.core?.entries);
+    const on = await executeLocalPreviewProposalActionV1(off, {
+      actionId: 'install', action: { kind: 'add-package', packageType: 'dlc', packageId: bundle.packageId },
+      ...resolvedPorts([bundle]),
+    });
+    expect(on.core?.entries.every(entry => entry.enabled && entry.editable)).toBe(true);
+  });
+
+  it('copies independent switches by bundle entry identity and skips a removed owner', () => {
+    const card = actual({ includePackage: false, coreVersion: '5.7.0', coreEntries: [
+      coreEntry(PEACH_ENTRY_ID, { enabled: false, effectiveEnabled: false }),
+      coreEntry('daoyuan.worldbook.faction'),
+    ] });
+    const packageId = 'dlc:daoyuan.taohuazhuozhuo';
+    const core = { ...card.core!, bundleOwners: {
+      [PEACH_ENTRY_ID]: { packageId, entryId: ENTRY_A },
+      'daoyuan.worldbook.faction': { packageId, entryId: ENTRY_B },
+    } };
+    const migrate = (bundlesKnown: boolean) => applyLocalPreviewDirectSwitchActionV1(
+      createLocalPreviewProposalStateV1({ ...card, core: { ...core, bundlesKnown } }),
+      { actionId: 'copy', action: { kind: 'migrate-switches', switches: [
+        { packageId, entryId: ENTRY_B, enabled: false },
+        { packageId, entryId: ENTRY_A, enabled: true },
+      ] } },
+    );
+    expect(migrate(false).core?.entries.map(entry => entry.enabled)).toEqual([true, false]);
+    expect(migrate(true).core?.entries.map(entry => entry.enabled)).toEqual([false, false]);
+  });
+
   it('retains a non-editable built-in script through unrelated resolution', async () => {
     const observed = actual({
       includePackage: false,

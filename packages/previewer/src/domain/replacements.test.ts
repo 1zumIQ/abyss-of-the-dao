@@ -319,6 +319,37 @@ describe('local preview in-place replacement analysis', () => {
       ]];
     })), { [CORE]: CORE_VERSION }, CORE_VERSION);
 
+    it('validates the directory that reconciliation will leave in the primary book', () => {
+      const entryId = 'daoyuan.worldbook.玄天界主要势力与组织';
+      const to = { packageId: CORE, entryId };
+      const original = ['万宝楼', '黑金阁', '星道宗', '桃花宗'].map(name => '- ' + name + ': ...').join('\n');
+      const card: LocalPreviewCoreReplacementSource = {
+        ...core({ [entryId]: { ...character, worldbook: { ...character.worldbook, content: original } } }),
+        version: '5.7.0',
+        definitions: new Map([[entryId, { kind: 'worldbook', sourceBinding: {
+          sourceType: 'worldbook', sourceId: 24, sourceName: '玄天界主要势力与组织', contentHash: 'sha256:' + 'a'.repeat(64),
+        } }]]),
+        observedWorldbookBody: () => 'Missing directory anchors',
+      };
+      const directoryPatch = (value: string) => patch(MOD_A, [
+        { op: 'replace', path: '/worldbook/content', value },
+      ], { to, type: 'worldbook' });
+      const valid = directoryPatch(original + '\nExtra faction');
+      const broken = directoryPatch('Missing directory anchors');
+      const issue = { kind: 'character-pool-slot', entryId, coreVersion: card.version };
+      const check = (previous: LocalPreviewReplacementRelease, keep: boolean, restore = false) => {
+        const installed = analyze([previous], card);
+        expect(only(installed).status).toBe('merged');
+        return analyzeLocalPreviewReplacements({
+          core: card, installed, releases: [release(POOL, {}, {}, card.version), ...(keep ? [previous] : [])],
+          restores: new Set(restore ? [localPreviewReplacementTargetKey(to)] : []),
+        }).issues;
+      };
+      expect(check(broken, false)).not.toContainEqual(issue);
+      expect(check(valid, true)).toContainEqual(issue);
+      expect(check(valid, true, true)).not.toContainEqual(issue);
+    });
+
     it('patches all eight slots in place with zero physical additions', () => {
       const pool = poolRelease();
       expect(Object.values(pool.document.entries).every(({ operation }) => operation === 'replace')).toBe(true);

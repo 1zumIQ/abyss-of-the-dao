@@ -16,7 +16,8 @@ import {
   type LocalPreviewPackageContentSelectedEntryDetailV1,
 } from '@daoyuan/previewer/domain/package-release-content';
 import { summarizeCardEntryGroup, planCardEntryGroupSwitches } from '@daoyuan/domain/card-manifest';
-import { type LocalPreviewActualEntryV1 } from '@daoyuan/previewer/domain/actual-state';
+import { localPreviewReplacementTargetKey } from '@daoyuan/previewer/domain/replacements';
+import { localPreviewEntryTarget, type LocalPreviewActualEntryV1 } from '@daoyuan/previewer/domain/actual-state';
 import {
   isAutomaticDependency,
   localPreviewEntryGroupMembersV1,
@@ -93,6 +94,7 @@ const localPreviewInteractionEntrySchemaV1 = z.object({
    * its content. Null for an entry no patch touches, in either configuration.
    */
   replacement: z.object({
+    target: graphReplacementTargetSchema.shape.target,
     status: graphReplacementTargetSchema.shape.status,
     change: graphReplacementTargetSchema.shape.change,
     providerCount: z.number().int().nonnegative().safe(),
@@ -278,6 +280,7 @@ function indexInteraction(input: LocalPreviewInteractionProjectionInputV1) {
     actual: (id: string) => state.actual?.core?.id === id ? state.actual.core : owners.actualPackages.get(id),
     proposed: (id: string) => state.core?.id === id ? state.core : owners.proposedPackages.get(id),
     dependencyTargets,
+    replacements: new Map((graph.replacements ?? []).map(item => [localPreviewReplacementTargetKey(item.target), item])),
     registry: input.registryIndex && pinnedRegistryLookupV1(input.registryIndex.current),
   };
 }
@@ -354,15 +357,6 @@ function ownerEntries(
   };
 }
 
-function replacementsOfOwner(
-  graph: LocalPreviewGraphViewModelV1,
-  ownerId: string,
-): ReadonlyMap<string, LocalPreviewReplacementTargetViewModel> {
-  return new Map((graph.replacements ?? [])
-    .filter(({ target }) => target.packageId === ownerId)
-    .map((replacement) => [replacement.target.entryId, replacement] as const));
-}
-
 function nodeEntries(
   input: InteractionIndex,
   node: GraphNode,
@@ -374,7 +368,6 @@ function nodeEntries(
   const proposedEntries = new Map(owned.proposed.map((entry) => (
     [entry.entryId, entry] as const
   )));
-  const replacements = replacementsOfOwner(input.graph, node.ownerId);
   const actualVersion = node.versions.actual;
   const inventory = node.kind === 'package' && actualVersion !== null
     ? input.packageContent.get(localPreviewPackageContentKeyV1(node.ownerId, actualVersion))
@@ -413,7 +406,8 @@ function nodeEntries(
     const actual = actualEntries.get(entryId);
     const proposed = proposedEntries.get(entryId);
     const content = contentByEntryId.get(entryId);
-    const replacement = replacements.get(entryId);
+    const target = localPreviewEntryTarget(input.state.actual?.core, node.ownerId, entryId);
+    const replacement = input.replacements.get(localPreviewReplacementTargetKey(target));
     const releaseEntry = release?.document.entries[entryId];
     // A replacement names no physical entry of its own release.
     const releaseTitle = releaseEntry === undefined || isWorkshopReplacementEntry(releaseEntry)
@@ -483,6 +477,7 @@ function nodeEntries(
         canRestoreOriginal,
       },
       replacement: replacement === undefined ? null : {
+        target: replacement.target,
         status: replacement.status,
         change: replacement.change,
         providerCount: replacement.declarations.length,
