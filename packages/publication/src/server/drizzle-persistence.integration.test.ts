@@ -99,6 +99,7 @@ import {
   seedPackageRelationPublication,
   relationTargetPackageId,
   actor,
+  entryId,
   regexEntryId,
   submissionEnvelope,
   sourceLineage,
@@ -582,6 +583,14 @@ async function readBuildHash(): Promise<string> {
 sharePublicationDatabaseAcrossFile();
 beforeEach(openPublicationDatabase);
 afterEach(closePublicationDatabase);
+
+/** Entries as content written before entry operations stated them: additions without the field. */
+function withoutEntryOperations(entries: Readonly<Record<string, object>>): Record<string, object> {
+  return Object.fromEntries(Object.entries(entries).map(([entryId, entry]) => {
+    const { operation: _operation, ...addition } = entry as Readonly<Record<string, unknown>>;
+    return [entryId, addition];
+  }));
+}
 
 describe('Drizzle Publication persistence', () => {
   it.each([
@@ -1515,6 +1524,80 @@ describe('Drizzle Publication persistence', () => {
     });
   });
 
+  it('stores each materialized release entry as an addition with its slot and no target', async () => {
+    const record = await lockedFinalizationRecord();
+    const persistence = createDrizzleWorkshopPublicationPersistence(registryWithoutHandoff);
+    await inTransaction(async (transaction) => unwrapPublicationPersistenceResult(
+      await persistence.finalizeReleasePostCas(transaction, record, async () => null),
+    ));
+    const rows = await testDatabase.database.query<Record<string, unknown>>(`
+      select operation, target_owner_id, target_entry_id, order_group, ordinal, default_enabled
+      from workshop_package_release_entries
+    `);
+    expect(rows.rows.length).toBeGreaterThan(0);
+    for (const row of rows.rows) {
+      expect(row).toMatchObject({ operation: 'add', target_owner_id: null, target_entry_id: null });
+      expect(row.order_group).not.toBeNull();
+      expect(row.ordinal).not.toBeNull();
+      expect(row.default_enabled).not.toBeNull();
+    }
+  });
+
+  it('projects a replacement with its target and no slot or switch', async () => {
+    const { finalization, publishedAt } = await lockedFinalizationRecord();
+    const read = structuredClone(finalization);
+    const manifest = read.build.data.signedManifest.manifest;
+    const content = read.submissionContent.data;
+    if (manifest.schemaVersion < 3 || !('contentVersion' in manifest.payload)) throw new Error('Expected a tagged manifest');
+    const target = { packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.snow_mountain' };
+    const indexed = manifest.payload.entries[entryId]!;
+    Object.assign(manifest.payload, {
+      contentVersion: 4,
+      // Entry-content 4 index entries state their operation.
+      entries: {
+        ...Object.fromEntries(Object.entries(manifest.payload.entries).map(([id, entry]) => [id, { ...entry, operation: 'add' }])),
+        [entryId]: { type: indexed.type, operation: 'replace', path: indexed.path },
+      },
+      ordering: { ...manifest.payload.ordering, worldbookOrder: [] },
+    });
+    Object.assign(content, {
+      entries: {
+        ...content.entries,
+        [entryId]: { type: 'worldbook', operation: 'replace', target, patch: [{ op: 'replace', path: '/worldbook/content', value: 'Snow.' }] },
+      },
+      ordering: { ...content.ordering, worldbookOrder: [] },
+    });
+    // The release records the build envelope, which carries the same manifest.
+    Object.assign((read.build.envelope as { data: typeof read.build.data }).data.signedManifest.manifest.payload, manifest.payload);
+    const release = projectPackageRelease(read, publishedAt);
+    expect(release.entries.find((entry) => entry.entryId === entryId)).toEqual({
+      entryId,
+      kind: 'worldbook',
+      operation: 'replace',
+      target,
+      archivePath: indexed.path,
+      contentHash: expect.any(String),
+      byteLength: expect.any(Number),
+    });
+    // Replacements sort after every addition.
+    expect(release.entries.at(-1)?.entryId).toBe(entryId);
+    expect(release.entries.filter(({ operation }) => operation === 'add').length).toBe(release.entries.length - 1);
+  });
+
+  it('refuses a new release that names a card component other than the core', async () => {
+    const { finalization, publishedAt } = await lockedFinalizationRecord();
+    expect(projectPackageRelease(finalization, publishedAt).relations).toContainEqual(
+      expect.objectContaining({ targetKind: 'component', targetId: 'daoyuan.core' }),
+    );
+    const read = structuredClone(finalization);
+    const payload = read.build.data.signedManifest.manifest.payload;
+    payload.dependencies = { ...payload.dependencies, 'daoyuan.realm.xuantian': '^5.2.0' };
+    (read.build.envelope as { data: typeof read.build.data }).data.signedManifest.manifest.payload.dependencies = payload.dependencies;
+    expect(() => projectPackageRelease(read, publishedAt)).toThrow(
+      expect.objectContaining({ code: 'PUBLICATION_RELEASE_PROJECTION_INVALID' }),
+    );
+  });
+
   it('finalizes a frozen package relation after its target is withdrawn', async () => {
     await seedPackageRelationPublication();
     const services = createStepService(registryWithoutHandoff);
@@ -1823,7 +1906,7 @@ describe('Drizzle Publication persistence', () => {
     // keeps the inline-content kinds.
     const legacyContent = {
       ...scriptlessContent,
-      entries: Object.fromEntries(Object.entries(entries).filter(([, entry]) => !('source' in entry))),
+      entries: withoutEntryOperations(Object.fromEntries(Object.entries(entries).filter(([, entry]) => !('source' in entry)))),
     };
     const historicalOrdering = { ...legacyOrdering, regexOrder: [] };
     const content = version === 1
@@ -2268,13 +2351,15 @@ describe('Publication finalization reads', () => {
     if (stored === undefined || !('source' in stored) || stored.source.kind !== 'draft_private') {
       throw new Error('Expected a draft-private Regex reference fixture');
     }
-    // The backfilled v3 form: only the moved body is a marker naming its resource.
+    // The backfilled v3 form: only the moved body is a marker naming its
+    // resource. Shipped v3 content predates entry operations.
     const markedEnvelope = {
       schemaVersion: 3,
       data: {
         ...submissionEnvelope.data,
+        contentVersion: 3,
         entries: {
-          ...submissionEnvelope.data.entries,
+          ...withoutEntryOperations(submissionEnvelope.data.entries),
           [regexEntryId]: {
             type: 'regex',
             content: legacyEntryContentMarker(stored.source, {

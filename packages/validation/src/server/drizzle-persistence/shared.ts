@@ -18,9 +18,6 @@ import {
 } from '../canonical';
 import type { ValidationDraftPort } from '../draft-port';
 import type {
-  ValidationReleaseAuthoringSnapshotDecoder,
-} from '../inherited-release-source';
-import type {
   EncodedSubmissionContent,
   ValidationPersistenceResult,
   VerifiedSubmissionContent,
@@ -31,7 +28,6 @@ import {
 
 export type DrizzleWorkshopValidationPersistenceOptions = Readonly<{
   blobEnvironment: 'preview' | 'production';
-  releaseAuthoringSnapshotDecoder: ValidationReleaseAuthoringSnapshotDecoder;
   /** Authoring's Draft rows, which only Authoring queries. */
   drafts: ValidationDraftPort;
 }>;
@@ -51,37 +47,10 @@ export function success<Value>(value: Value): ValidationPersistenceResult<Value>
   return { ok: true, value };
 }
 
-export function exactCanonicalValue(left: unknown, right: unknown): boolean {
-  try {
-    return requireCanonicalJson(left) === requireCanonicalJson(right);
-  } catch {
-    return false;
-  }
-}
-
-type ValidationSnapshotPersistenceRow = Readonly<{
-  contentEnvelope: unknown;
-  payloadBytes: number;
-  snapshotHash: string;
-  packageRecordId: string;
-  workItemId: string;
-  draftId: string;
-  revision: number;
-  sourceDraftHash: string;
-}>;
-
 export function decodeSnapshotRow(
-  row: ValidationSnapshotPersistenceRow,
+  row: Parameters<typeof decodeValidationSnapshotWithLineage>[1] & { contentEnvelope: unknown },
 ): StoredValidationSnapshotData {
-  return decodeValidationSnapshotWithLineage(row.contentEnvelope, {
-    snapshotHash: row.snapshotHash,
-    payloadBytes: row.payloadBytes,
-    packageRecordId: row.packageRecordId,
-    workItemId: row.workItemId,
-    draftId: row.draftId,
-    revision: row.revision,
-    sourceDraftHash: row.sourceDraftHash,
-  }).envelope.data;
+  return decodeValidationSnapshotWithLineage(row.contentEnvelope, row).envelope.data;
 }
 
 type ProjectedSubmissionCandidate = Extract<

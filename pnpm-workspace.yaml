@@ -96,6 +96,7 @@ catalog:
   effect: 4.2.1
   esbuild: ^0.28.2
   fast-check: ^4.11.0
+  fast-json-patch: ^3.1.2
   fake-indexeddb: ^6.2.9
   eslint: ^10.16.0
   eslint-config-next: 16.4.6

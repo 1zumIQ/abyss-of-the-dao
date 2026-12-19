@@ -285,6 +285,7 @@ type DetailProps = Pick<
   | 'applySwitchAction'
   | 'checking'
   | 'loadEntryContentDetail'
+  | 'restoreReplacementTargets'
   | 'revision'
   | 'setPackageIntent'
 >;
@@ -303,6 +304,7 @@ const noRailToggle = (): void => undefined;
 const publisherLabelCollator = new Intl.Collator();
 
 export interface ConfigurationWorkbenchProps extends DetailProps {
+  poolNotice?: ReactNode;
   graph: LocalPreviewGraphViewModelV1;
   overlay: LocalPreviewDiagnosticOverlayViewModelV1;
   diff: LocalPreviewUnifiedDiffViewModelV1;
@@ -769,17 +771,10 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
     return null;
   }, [categories, displayed, focus, groupsById, panel, selection, tab]);
 
-  const { applySwitchAction, setPackageIntent } = props;
-  const runConflictAction = useCallback((action: LocalPreviewConflictNodeAction): Promise<boolean> => {
-    if (action.kind === 'deactivate-component') {
-      return applySwitchAction({
-        kind: 'set-owner-activation',
-        target: { kind: 'component', id: action.componentId },
-        enabled: false,
-      });
-    }
-    return setPackageIntent(action.packageId, action.kind === 'remove-package' ? { operation: 'remove' } : { operation: 'clear' });
-  }, [applySwitchAction, setPackageIntent]);
+  const { applySwitchAction, setPackageIntent, poolNotice } = props;
+  const runConflictAction = useCallback((action: LocalPreviewConflictNodeAction): Promise<boolean> => (
+    setPackageIntent(action.packageId, action.kind === 'remove-package' ? { operation: 'remove' } : { operation: 'clear' })
+  ), [setPackageIntent]);
 
   const inspectorSelection: ConfigurationInspectorSelection = selectedItem
     ? { kind: 'item', node: selectedItem }
@@ -886,6 +881,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
     return (
       <>
         {phoneChrome?.(phoneControls)}
+        {poolNotice}
         <ConfigurationPhone
           browse={hasCard ? (
             <ConfigurationCategoryTiles
@@ -945,6 +941,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
                 labelOf={labelOf}
                 loadEntryContentDetail={props.loadEntryContentDetail}
                 loadNodeDetail={recordingLoadNodeDetail}
+                restoreReplacementTargets={props.restoreReplacementTargets}
                 drawnGroupId={drawnGroup?.id ?? null}
                 onOpenGroupList={(groupId) => {
                   const group = groupsById.get(groupId) ?? selectedGroup;
@@ -1018,6 +1015,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
   return (
     <div className={styles.body} data-breakpoints={containerBreakpoints ? 'container' : undefined} ref={bodyRef}>
       {commandBar?.({ openChecks })}
+      {poolNotice}
       <div className={styles.work} data-rail={railExpanded ? 'expanded' : 'collapsed'} ref={workRef}>
         <ConfigurationBrowseRail
           categories={hasCard ? categories : null}
@@ -1082,6 +1080,7 @@ export function ConfigurationWorkbench(props: ConfigurationWorkbenchProps) {
           labelOf={labelOf}
           loadEntryContentDetail={props.loadEntryContentDetail}
           loadNodeDetail={recordingLoadNodeDetail}
+          restoreReplacementTargets={props.restoreReplacementTargets}
           drawnGroupId={drawnGroup?.id ?? null}
           mutationDisabled={props.mutationDisabled}
           onOpenGroupList={(groupId) => {

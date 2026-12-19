@@ -12,20 +12,15 @@ import { normalizedTextSchema } from '@daoyuan/schema/text';
 import {
   WorkshopAuthoringCommandSchemaVersion,
   WorkshopAuthoringError,
-  workshopDraftIdSchema,
+  draftMutationBodySchemaV1,
+  draftMutationAddressSchemaV1,
+  workshopDraftLocatorSchema,
 } from './contracts';
 import { workshopAuthoringBasicValueSchemaV1 } from './basic-value';
 
-const draftSectionMutationBodySchemaV1 = z.object({
-  expectedRevision: z.number().int().nonnegative().safe(),
-});
-const draftSectionMutationAddressSchemaV1 = draftSectionMutationBodySchemaV1.extend({
-  draftId: workshopDraftIdSchema,
-});
-
 const updateDraftBasicBodyDataSchemaV1 = z.object({
   ...workshopAuthoringBasicValueSchemaV1.shape,
-  expectedRevision: z.number().int().nonnegative().safe(),
+  ...draftMutationBodySchemaV1.shape,
 });
 
 export const updateDraftBasicBodySchemaV1 = createEnvelopeSchema(
@@ -35,10 +30,10 @@ export const updateDraftBasicBodySchemaV1 = createEnvelopeSchema(
 
 export const updateDraftBasicCommandSchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
-  updateDraftBasicBodyDataSchemaV1.extend({ draftId: workshopDraftIdSchema }),
+  updateDraftBasicBodyDataSchemaV1.extend(workshopDraftLocatorSchema.shape),
 );
 
-const updateDraftRelationsBodyDataSchemaV1 = draftSectionMutationBodySchemaV1.extend({
+const updateDraftRelationsBodyDataSchemaV1 = draftMutationBodySchemaV1.extend({
   dependencies: z.record(workshopNormalizedLabelSchema, normalizedTextSchema),
   conflicts: z.record(workshopNormalizedLabelSchema, normalizedTextSchema),
 });
@@ -50,10 +45,10 @@ export const updateDraftRelationsBodySchemaV1 = createEnvelopeSchema(
 
 export const updateDraftRelationsCommandSchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
-  updateDraftRelationsBodyDataSchemaV1.extend({ draftId: workshopDraftIdSchema }),
+  updateDraftRelationsBodyDataSchemaV1.extend(workshopDraftLocatorSchema.shape),
 );
 
-const updateDraftReadmeBodyDataSchemaV1 = draftSectionMutationBodySchemaV1.extend({
+const updateDraftReadmeBodyDataSchemaV1 = draftMutationBodySchemaV1.extend({
   readme: normalizedTextSchema.nullable(),
 });
 
@@ -64,14 +59,14 @@ export const updateDraftReadmeBodySchemaV1 = createEnvelopeSchema(
 
 export const updateDraftReadmeCommandSchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
-  updateDraftReadmeBodyDataSchemaV1.extend({ draftId: workshopDraftIdSchema }),
+  updateDraftReadmeBodyDataSchemaV1.extend(workshopDraftLocatorSchema.shape),
 );
 
-const draftStyleMutationAddressSchemaV1 = draftSectionMutationAddressSchemaV1.extend({
+const draftStyleMutationAddressSchemaV1 = draftMutationAddressSchemaV1.extend({
   path: draftStylePathSchemaV1,
 });
 
-const createDraftStyleBodyDataSchemaV1 = draftSectionMutationBodySchemaV1.extend({
+const createDraftStyleBodyDataSchemaV1 = draftMutationBodySchemaV1.extend({
   path: draftStylePathSchemaV1,
   content: normalizedTextSchema,
 });
@@ -83,10 +78,10 @@ export const createDraftStyleBodySchemaV1 = createEnvelopeSchema(
 
 export const createDraftStyleCommandSchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
-  createDraftStyleBodyDataSchemaV1.extend({ draftId: workshopDraftIdSchema }),
+  createDraftStyleBodyDataSchemaV1.extend(workshopDraftLocatorSchema.shape),
 );
 
-const updateDraftStyleBodyDataSchemaV1 = draftSectionMutationBodySchemaV1.extend({
+const updateDraftStyleBodyDataSchemaV1 = draftMutationBodySchemaV1.extend({
   content: normalizedTextSchema,
 });
 
@@ -102,7 +97,7 @@ export const updateDraftStyleCommandSchemaV1 = createEnvelopeSchema(
 
 export const deleteDraftStyleBodySchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
-  draftSectionMutationBodySchemaV1,
+  draftMutationBodySchemaV1,
 );
 
 export const deleteDraftStyleCommandSchemaV1 = createEnvelopeSchema(
@@ -110,7 +105,7 @@ export const deleteDraftStyleCommandSchemaV1 = createEnvelopeSchema(
   draftStyleMutationAddressSchemaV1,
 );
 
-const reorderDraftStylesBodyDataSchemaV1 = draftSectionMutationBodySchemaV1.extend({
+const reorderDraftStylesBodyDataSchemaV1 = draftMutationBodySchemaV1.extend({
   styleOrder: z.array(draftStylePathSchemaV1),
 });
 
@@ -121,7 +116,7 @@ export const reorderDraftStylesBodySchemaV1 = createEnvelopeSchema(
 
 export const reorderDraftStylesCommandSchemaV1 = createEnvelopeSchema(
   WorkshopAuthoringCommandSchemaVersion,
-  reorderDraftStylesBodyDataSchemaV1.extend({ draftId: workshopDraftIdSchema }),
+  reorderDraftStylesBodyDataSchemaV1.extend(workshopDraftLocatorSchema.shape),
 );
 
 export type UpdateDraftBasicCommandV1 = z.infer<typeof updateDraftBasicCommandSchemaV1>;
@@ -253,10 +248,10 @@ export function reorderDraftStyles(
 
 const updateDraftOpeningPresetsDataSchemaV2 =
   authoringDraftOpeningPresetsSliceValueSchemaV2.safeExtend(
-    draftSectionMutationBodySchemaV1.shape,
+    draftMutationBodySchemaV1.shape,
   );
 export const updateDraftOpeningPresetsBodySchemaV2 = createEnvelopeSchema(2, updateDraftOpeningPresetsDataSchemaV2);
-export const updateDraftOpeningPresetsCommandSchemaV2 = createEnvelopeSchema(2, updateDraftOpeningPresetsDataSchemaV2.safeExtend({ draftId: workshopDraftIdSchema }));
+export const updateDraftOpeningPresetsCommandSchemaV2 = createEnvelopeSchema(2, updateDraftOpeningPresetsDataSchemaV2.safeExtend(workshopDraftLocatorSchema.shape));
 export type UpdateDraftOpeningPresetsCommandV2 = z.infer<typeof updateDraftOpeningPresetsCommandSchemaV2>;
 export function updateDraftOpeningPresets(
   draft: ReadonlyAuthoringDraftData,

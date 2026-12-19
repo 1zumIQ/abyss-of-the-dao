@@ -38,6 +38,8 @@ import {
   lockClaimLineage,
   lockClaimLineageAndUsage,
   lockEditableDraftScope,
+  locateUploadIntent,
+  lockReservedUpload,
   readAuthorizedDraftPackageScope,
   lockMaintenanceLedgers,
   lockNormalizationSettlementIntent,
@@ -67,41 +69,17 @@ const lockReservedIntent = Effect.fn('assets.lock-reserved-intent')(function* (
   const kindFilter = 'resourceKind' in record
     ? eq(workshopImageUploadIntents.resourceKind, ENTRY_RESOURCE_KIND[record.resourceKind])
     : inArray(workshopImageUploadIntents.resourceKind, WORKSHOP_STORED_ENTRY_RESOURCE_KINDS);
-  const [preliminary] = yield* awaitPort(transaction
-    .select({
-      packageRecordId: workshopImageUploadIntents.packageRecordId,
-      draftId: workshopImageUploadIntents.draftId,
-    })
-    .from(workshopImageUploadIntents)
-    .where(and(
-      eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
-      kindFilter,
-      eq(workshopImageUploadIntents.environment, record.environment),
-    )));
+  const preliminary = yield* locateUploadIntent(transaction, record, kindFilter);
   if (!preliminary) return rejection('UPLOAD_INTENT_NOT_FOUND');
   if (preliminary.draftId === null) return rejection('DRAFT_NOT_EDITABLE');
   const scope = yield* lockEditableDraftScope(transaction, drafts, record.actor, preliminary.draftId);
   if (!scope || scope.packageRecordId !== preliminary.packageRecordId) {
     return failure('DRAFT_NOT_EDITABLE');
   }
-  const ownerProfileId = effectivePrivateResourceOwner(record.actor, scope);
-  const [intent] = yield* awaitPort(transaction
-    .select()
-    .from(workshopImageUploadIntents)
-    .where(and(
-      eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
-      eq(workshopImageUploadIntents.ownerProfileId, ownerProfileId),
-      eq(workshopImageUploadIntents.packageRecordId, scope.packageRecordId),
-      eq(workshopImageUploadIntents.draftId, preliminary.draftId),
-    ))
-    .for('update'));
-  if (!intent) return rejection('DRAFT_NOT_EDITABLE');
-  if (intent.uploadDeadlineAt <= at) return rejection('UPLOAD_INTENT_EXPIRED');
-  if (intent.state !== 'reserved' || intent.quotaReleasedAt !== null) {
-    return failure('UPLOAD_INTENT_STATE_CONFLICT');
-  }
+  const locked = yield* lockReservedUpload(transaction, record, scope, preliminary.draftId, at);
+  if (!locked.ok) return locked;
   return success(Object.freeze({
-    intent,
+    intent: locked.value,
     packageRecordId: scope.packageRecordId,
     draftId: preliminary.draftId,
   }));
@@ -149,15 +127,8 @@ export function createDrizzleWorkshopEntryContentPersistence(
 
     rejectContent(transaction, record) {
       return runPromise(Effect.gen(function* () {
-        const [preliminary] = yield* awaitPort(transaction.select({
-          draftId: workshopImageUploadIntents.draftId,
-          packageRecordId: workshopImageUploadIntents.packageRecordId,
-        })
-          .from(workshopImageUploadIntents).where(and(
-            eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
-            inArray(workshopImageUploadIntents.resourceKind, WORKSHOP_STORED_ENTRY_RESOURCE_KINDS),
-            eq(workshopImageUploadIntents.environment, record.environment),
-          )));
+        const preliminary = yield* locateUploadIntent(transaction, record,
+          inArray(workshopImageUploadIntents.resourceKind, WORKSHOP_STORED_ENTRY_RESOURCE_KINDS));
         if (!preliminary?.draftId) return rejection('UPLOAD_INTENT_NOT_FOUND');
         const scope = yield* readAuthorizedDraftPackageScope(transaction, drafts, record.actor, preliminary.draftId);
         if (!scope) return rejection('UPLOAD_INTENT_NOT_FOUND');

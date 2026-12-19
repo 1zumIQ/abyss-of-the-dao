@@ -1,3 +1,4 @@
+import { parseCanonicalIsoTimestamp } from '@daoyuan/schema/text';
 import {
   ACTIVE_APPLAUSE_CHARACTERS,
   getActiveApplauseCharacterById,
@@ -9,23 +10,15 @@ import {
   periodsMatchInstant,
   type ApplauseIncrement,
 } from '@daoyuan/applause/domain';
+import { APPLAUSE_SCHEMA_VERSION } from './contracts';
 import {
-  APPLAUSE_SCHEMA_VERSION,
   type ApplausePostResponse,
   type ApplauseRankingResponse,
   type ApplauseWeeklySnapshot,
-} from './contracts';
-import {
   applausePostResponseCodec,
   applauseRankingResponseCodec,
   applauseWeeklyResponseCodec,
 } from './wire-codecs';
-
-export function parseCanonicalIsoTimestamp(value: unknown): number | null {
-  if (typeof value !== 'string') return null;
-  const timestamp = Date.parse(value);
-  return Number.isFinite(timestamp) && new Date(timestamp).toISOString() === value ? timestamp : null;
-}
 
 export function isApplauseResponseIdentityAllowed(
   registered: ApplauseCharacterIdentity | undefined,

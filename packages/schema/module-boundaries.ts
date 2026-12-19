@@ -20,6 +20,7 @@ export default {
       'schema.canonical-json',
       'schema.canonical-json-identity',
       'schema.deep-freeze',
+      'schema.json-pointer',
       'schema.platform-provider',
       'schema.runtime-environment',
       'schema.text',

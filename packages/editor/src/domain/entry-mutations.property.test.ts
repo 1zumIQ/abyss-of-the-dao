@@ -121,7 +121,7 @@ describe('Character name keyword defaulting', () => {
         (authoredKeys, names) => {
           const draft = created(createBlankAuthoringDraft('Snow') as Draft, 'character', 1);
           const base = Object.values(draft.entries)[0]!;
-          if (base.type !== 'character') throw new Error('expected a character entry');
+          if (base.type !== 'character' || base.operation !== 'add') throw new Error('expected a character addition');
           let entry = { ...base, content: { ...base.content, worldbook: { ...base.content.worldbook, keys: authoredKeys } } };
           const seen = new Set<string>(authoredKeys);
           for (const name of names) {

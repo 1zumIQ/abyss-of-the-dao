@@ -23,6 +23,21 @@ export function emptyTavernSnapshot() {
   };
 }
 
+/**
+ * A fully observed current (data V5) Tavern with no installation or entries:
+ * the card is one core, so no component selection is captured, and an
+ * installation records its in-place replacements.
+ */
+export function currentTavernSnapshot() {
+  const { componentSelection: _componentSelection, ...legacy } = emptyTavernSnapshot();
+  return {
+    ...legacy,
+    scripts: [], unusableItems: [],
+    coverage: { ...completeTavernCoverage },
+    environment: { ...legacy.environment, scriptExecution: { characterEnabled: true } },
+  };
+}
+
 export function tavernRegex(
   fields: Pick<WorkshopTavernRegexV1, 'id' | 'scriptName' | 'findRegex' | 'replaceString'> & Partial<WorkshopTavernRegexV1>,
 ): WorkshopTavernRegexV1 {
@@ -32,5 +47,40 @@ export function tavernRegex(
     destination: { display: false, prompt: true },
     runOnEdit: false, minDepth: null, maxDepth: null,
     ...fields,
+  };
+}
+
+export function loreEntry(name = 'Core Lore', content = 'Published lore') {
+  return {
+    uid: 7,
+    name,
+    enabled: false,
+    strategy: {
+      type: 'selective' as const,
+      keys: ['lore'],
+      keysSecondary: { logic: 'and_any' as const, keys: [] },
+      scanDepth: 4,
+    },
+    position: { type: 'after_character_definition' as const, role: 'system' as const, depth: 0, order: 100 },
+    content,
+    probability: 100,
+    recursion: { preventIncoming: false, preventOutgoing: false, delayUntil: null },
+    effect: { sticky: null, cooldown: null, delay: null },
+    outletName: '',
+    group: '',
+    groupOverride: false,
+    groupWeight: 100,
+    useGroupScoring: false,
+    matchWholeWords: null,
+    caseSensitive: null,
+    automationId: '',
+    matchPersonaDescription: false,
+    matchCharacterDescription: false,
+    matchCharacterPersonality: false,
+    matchCharacterDepthPrompt: false,
+    matchScenario: false,
+    matchCreatorNotes: false,
+    triggers: [],
+    ignoreBudget: false,
   };
 }

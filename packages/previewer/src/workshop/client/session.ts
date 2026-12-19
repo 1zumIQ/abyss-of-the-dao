@@ -6,6 +6,8 @@ import type {
   WorkshopTavernRegistrySnapshotTransferV1,
 } from '@daoyuan/domain/tavern';
 
+import { emptyPreviewState } from '@daoyuan/previewer/view-model/empty-projection';
+import type { PackageIntent } from '@daoyuan/previewer/domain/package-intent';
 import { deepFreezeLocalPreviewValue } from '@daoyuan/previewer/domain/actual-state';
 import { assertLocalJsonInputBytes, readLocalJsonFileBytes } from '@daoyuan/previewer/domain/bounded-json';
 import { isLocalSnapshotDecodeError } from '@daoyuan/previewer/domain/errors';
@@ -27,16 +29,14 @@ import * as Exit from 'effect/Exit';
 import * as Fiber from 'effect/Fiber';
 
 import {
-  createEmptyWorkshopPreviewWorkerProjection,
   decodeWorkshopPreviewWorkerResponse,
   encodeWorkshopPreviewWorkerRequest,
   mapWorkshopPreviewWorkerErrorCodeToFailure,
   mapLocalSnapshotDecodeErrorToWorkerFailure,
-  workshopPreviewWorkerViewStateSchema,
   type WorkshopPreviewWorkerErrorCode,
   type WorkshopPreviewWorkerFailure,
   type WorkshopPreviewWorkerRequest,
-  type WorkshopPreviewWorkerResponse,
+  type ReleaseDocumentFetchPlan,
   type WorkshopPreviewWorkerViewState,
   readWorkshopWorkerErrorEvent,
   restoreWorkshopWorkerException,
@@ -100,10 +100,6 @@ export type WorkshopTavernApplyPlanDraftV1 = Readonly<{
 /** Public Registry transport only. Implementations must never accept local state. */
 export type WorkshopPreviewRegistryBytesPort = Readonly<{
   loadForWorker(): Promise<WorkshopPreviewRegistryBytesV1>;
-}>;
-
-type ReleaseDocumentFetchPlan = Extract<WorkshopPreviewWorkerResponse, {
-  kind: 'release-document-fetch-plan';
 }>;
 
 export type WorkshopPreviewReleaseDocumentFetchResourceV1 =
@@ -217,35 +213,18 @@ type WorkshopLocalPreviewDetailRequestOptions = Readonly<{
   signal?: AbortSignal;
 }>;
 
-type PendingStateAction = Readonly<{
-  expected: 'state';
-  sessionRevision: number;
-  actionId: string;
-  resolve(state: WorkshopPreviewWorkerViewState): void;
-  reject(error: Error): void;
-}>;
+type PendingReply<Value> = Pick<ReturnType<typeof pendingCompletion<Value>>, 'resolve' | 'reject'>
+  & Readonly<{ sessionRevision: number }>;
 
-type PendingFetchPlanAction = Readonly<{
-  expected: 'release-document-fetch-plan';
-  sessionRevision: number;
-  actionId: string;
-  resolve(plan: ReleaseDocumentFetchPlan): void;
-  reject(error: Error): void;
-}>;
+type ActionResult = {
+  state: WorkshopPreviewWorkerViewState;
+  'release-document-fetch-plan': ReleaseDocumentFetchPlan;
+  'state-or-release-document-fetch-plan': WorkshopPreviewWorkerViewState | ReleaseDocumentFetchPlan;
+};
 
-type PendingResolutionAction = Readonly<{
-  expected: 'state-or-release-document-fetch-plan';
-  sessionRevision: number;
-  actionId: string;
-  resolve(state: WorkshopPreviewWorkerViewState | ReleaseDocumentFetchPlan): void;
-  reject(error: Error): void;
-}>;
-
-type PendingAction = (
-  | PendingStateAction
-  | PendingFetchPlanAction
-  | PendingResolutionAction
-) & Readonly<{ workload: WorkshopPreviewActionWorkload }>;
+type PendingAction = Readonly<{ actionId: string; workload: WorkshopPreviewActionWorkload }> & {
+  [Expected in keyof ActionResult]: Readonly<{ expected: Expected }> & PendingReply<ActionResult[Expected]>
+}[keyof ActionResult];
 
 type WorkshopLocalPreviewDetailSuccessV1 = Extract<
   WorkshopLocalPreviewDetailResponse,
@@ -259,35 +238,21 @@ type WorkshopLocalPreviewNodeDetailV1 = Extract<
 
 type WorkshopLocalPreviewEntryContentDetailV1 = Extract<
   WorkshopLocalPreviewDetailSuccessV1,
-  { kind: 'package-entry-content' }
+  { kind: 'package-entry-content' | 'replacement-body' }
 >['detail'];
 
-type LocalPreviewDetailExpectation =
-  | Readonly<{
-    kind: 'node';
-    nodeKind: 'component' | 'package';
-    ownerId: string;
-  }>
-  | Readonly<{
-    kind: 'package-entry-content';
-    packageId: string;
-    version: string;
-    entryId: string;
-  }>;
+// Distribute over the request union to keep the payload of each kind.
+type WithoutContext<Request, Key extends keyof Request> = Request extends unknown ? Omit<Request, Key> : never;
+type LocalPreviewDetailExpectation = WithoutContext<
+  WorkshopLocalPreviewDetailRequest, 'channel' | 'requestId' | 'sessionRevision'
+>;
 
-type PendingLocalPreviewDetail = Readonly<{
+type PendingLocalPreviewDetail = PendingReply<WorkshopLocalPreviewDetailSuccessV1> & Readonly<{
   expected: LocalPreviewDetailExpectation;
-  sessionRevision: number;
   detachExternalAbort(): void;
-  resolve(result: WorkshopLocalPreviewDetailSuccessV1): void;
-  reject(error: Error): void;
 }>;
 
-type PendingTavernApplyPlan = Readonly<{
-  sessionRevision: number;
-  resolve(result: WorkshopTavernApplyPlanWorkerResponse): void;
-  reject(error: Error): void;
-}>;
+type PendingTavernApplyPlan = PendingReply<WorkshopTavernApplyPlanWorkerResponse>;
 
 function localPreviewDetailMatchesExpectation(
   expected: LocalPreviewDetailExpectation,
@@ -296,6 +261,9 @@ function localPreviewDetailMatchesExpectation(
   if (expected.kind === 'node' && result.kind === 'node') {
     return result.node.kind === expected.nodeKind
       && result.node.ownerId === expected.ownerId;
+  }
+  if (expected.kind === 'replacement-body' && result.kind === 'replacement-body') {
+    return result.detail.target.packageId === expected.target.packageId && result.detail.target.entryId === expected.target.entryId;
   }
   if (
     expected.kind === 'package-entry-content'
@@ -308,47 +276,10 @@ function localPreviewDetailMatchesExpectation(
   return false;
 }
 
-type WorkshopPreviewWorkerRequestPayload =
-  WorkshopPreviewWorkerRequest extends infer Request
-    ? Request extends WorkshopPreviewWorkerRequest
-      ? Omit<Request, 'sessionRevision' | 'actionId'>
-      : never
-    : never;
+type WorkshopPreviewWorkerRequestPayload = WithoutContext<WorkshopPreviewWorkerRequest, 'sessionRevision' | 'actionId'>;
 
 function freezeTree<Value>(value: Value): Value {
   return deepFreezeLocalPreviewValue(value) as Value;
-}
-
-function createEmptyState(): WorkshopPreviewWorkerViewState {
-  return freezeTree(workshopPreviewWorkerViewStateSchema.parse({
-    analysis: {
-      status: 'no-verdict',
-      verdict: null,
-      reason: 'initializing',
-    },
-    readOnly: false,
-    card: null,
-    baseline: 0,
-    undoDepth: 0,
-    packageIntentDirection: null,
-    projection: createEmptyWorkshopPreviewWorkerProjection(),
-  }));
-}
-
-function createEndedState(): WorkshopPreviewWorkerViewState {
-  return freezeTree(workshopPreviewWorkerViewStateSchema.parse({
-    analysis: {
-      status: 'no-verdict',
-      verdict: null,
-      reason: 'ended-reload-required',
-    },
-    readOnly: true,
-    card: null,
-    baseline: 0,
-    undoDepth: 0,
-    packageIntentDirection: null,
-    projection: createEmptyWorkshopPreviewWorkerProjection('snapshot-expired'),
-  }));
 }
 
 // checkingState and incompleteState reuse `current` without reparsing because it is session
@@ -377,10 +308,7 @@ function shouldReconcileAfterImport(
     state.projection.capabilities.repair
     && state.projection.graph.verdict.status === 'verdict'
   )
-    || state.projection.packages.some(({ intent }) => intent !== null)
-    || state.projection.graph.verdict.diagnosticCodes.includes(
-      'CARD_COMPONENT_SELECTION_RESET',
-    );
+    || state.projection.packages.some(({ intent }) => intent !== null);
 }
 
 function cardReadFailure(
@@ -544,7 +472,7 @@ export class WorkshopPreviewSession {
   >();
 
   #worker: WorkshopPreviewWorkerLike | null = null;
-  #state = createEmptyState();
+  #state: WorkshopPreviewWorkerViewState = emptyPreviewState('initializing');
   #registrySnapshotSource: WorkshopPreviewRegistrySnapshotSourceV1 | null = null;
   #registrySnapshot: WorkshopTavernRegistrySnapshotTransferV1 | null = null;
   #pending: PendingAction | null = null;
@@ -769,10 +697,7 @@ export class WorkshopPreviewSession {
 
   setPackageIntent(
     packageId: string,
-    intent:
-      | Readonly<{ operation: 'add-unlocked' }>
-      | Readonly<{ operation: 'pin'; version: string }>
-      | Readonly<{ operation: 'remove' | 'clear' }>,
+    intent: PackageIntent,
   ): Promise<WorkshopPreviewWorkerViewState> {
     return this.#afterStart(() => this.#resolveProposal({
       kind: 'set-package-intent',
@@ -787,12 +712,6 @@ export class WorkshopPreviewSession {
     }>['intents'],
   ): Promise<WorkshopPreviewWorkerViewState> {
     return this.#afterStart(() => this.#resolveProposal({ kind: 'set-package-intents', intents }));
-  }
-
-  selectComponent(
-    componentId: string,
-  ): Promise<WorkshopPreviewWorkerViewState> {
-    return this.#afterStart(() => this.#resolveProposal({ kind: 'select-component', componentId }));
   }
 
   undo(): Promise<WorkshopPreviewWorkerViewState> {
@@ -827,6 +746,19 @@ export class WorkshopPreviewSession {
       packageId,
       version,
       operation,
+    }));
+  }
+
+  /**
+   * Restores in-place replacement targets whose captured content differs from
+   * their expected content. A local edit only: it never runs the resolver.
+   */
+  restoreReplacementTargets(
+    targets: Readonly<Extract<WorkshopPreviewWorkerRequest, { kind: 'restore-replacement-targets' }>['targets']>,
+  ): Promise<WorkshopPreviewWorkerViewState> {
+    return this.#afterStart(() => this.#dispatch({
+      kind: 'restore-replacement-targets',
+      targets: targets.map(({ packageId, entryId }) => ({ packageId, entryId })),
     }));
   }
 
@@ -887,10 +819,7 @@ export class WorkshopPreviewSession {
   }
 
   loadLocalPreviewNodeDetail(
-    input: Readonly<{
-      nodeKind: 'component' | 'package';
-      ownerId: string;
-    }>,
+    input: Readonly<Omit<Extract<LocalPreviewDetailExpectation, { kind: 'node' }>, 'kind'>>,
     options: WorkshopLocalPreviewDetailRequestOptions = {},
   ): Promise<WorkshopLocalPreviewNodeDetailV1> {
     return runPromise(Effect.gen({ self: this }, function* () {
@@ -907,20 +836,15 @@ export class WorkshopPreviewSession {
   }
 
   loadLocalPreviewEntryContentDetail(
-    input: Readonly<{
-      packageId: string;
-      version: string;
-      entryId: string;
-    }>,
+    input: Readonly<WithoutContext<Exclude<LocalPreviewDetailExpectation, { kind: 'node' }>, 'kind'>>,
     options: WorkshopLocalPreviewDetailRequestOptions = {},
   ): Promise<WorkshopLocalPreviewEntryContentDetailV1> {
     return runPromise(Effect.gen({ self: this }, function* () {
       yield* this.#prepareImport();
-      const result = yield* this.#dispatchLocalPreviewDetail({
-        kind: 'package-entry-content',
-        ...input,
-      }, options);
-      if (result.kind !== 'package-entry-content') {
+      const result = yield* this.#dispatchLocalPreviewDetail('target' in input
+        ? { kind: 'replacement-body', target: input.target }
+        : { kind: 'package-entry-content', ...input }, options);
+      if (result.kind === 'node') {
         return yield* Effect.fail(new WorkshopPreviewWorkerProtocolError());
       }
       return result.detail;
@@ -942,7 +866,6 @@ export class WorkshopPreviewSession {
       kind:
         | 'set-package-intent'
         | 'set-package-intents'
-        | 'select-component'
         | 'apply-direct-switch'
         | 'repair';
     }>,
@@ -985,7 +908,9 @@ export class WorkshopPreviewSession {
         plan.resources,
         { signal: controller.signal },
       )).pipe(
-        Effect.catch((cause) => this.#releaseDocumentLoadFailure(controller, plan, cause)),
+        Effect.catch((cause) => plan.optionalPool
+          ? Effect.succeed(null)
+          : this.#releaseDocumentLoadFailure(controller, plan, cause)),
         Effect.ensuring(Effect.sync(() => {
           if (this.#resourceDeadlineOwner === controller) {
             this.#resourceDeadline.clear();
@@ -993,31 +918,16 @@ export class WorkshopPreviewSession {
           }
         })),
       );
-      if (
-        controller.signal.reason
-        instanceof WorkshopPreviewReleaseDocumentDeadlineError
-      ) {
-        yield* checked(() => this.#assertCurrentResourceFetchOwner(controller, plan));
-        this.#resourceAbortController = null;
-        this.#setState(incompleteState(
-          this.#state,
-          workerFailureFromErrorCode('RELEASE_DOCUMENT_CLOSURE_INVALID'),
-        ));
-        return yield* Effect.fail(new WorkshopPreviewWorkerActionError({
-          ...workerFailureFromErrorCode('RELEASE_DOCUMENT_CLOSURE_INVALID'),
-          diagnostic: { stage: 'release-document-load', code: 'RELEASE_DOCUMENT_LOAD_FAILED' },
-        }));
-      }
-      yield* checked(() => this.#assertCurrentResourceFetch(controller, plan));
+      const timedOut = controller.signal.reason instanceof WorkshopPreviewReleaseDocumentDeadlineError;
+      yield* checked(() => timedOut
+        ? this.#assertCurrentResourceFetchOwner(controller, plan)
+        : this.#assertCurrentResourceFetch(controller, plan));
       this.#resourceAbortController = null;
-      const fetchedValue: unknown = fetched;
-      if (
-        !isUint8ArrayList(fetchedValue)
-        || fetchedValue.length !== plan.resources.length
-        || fetchedValue.some((bytes, index) => (
-          bytes.byteLength !== plan.resources[index]?.byteLength
-        ))
-      ) {
+      if (timedOut || !isUint8ArrayList(fetched) || fetched.length !== plan.resources.length
+        || fetched.some((bytes, index) => bytes.byteLength !== plan.resources[index]?.byteLength)) {
+        if (plan.optionalPool) return yield* this.#dispatchInternal({
+          kind: 'release-document-load-failed', requestId: plan.requestId,
+        }, 'state');
         this.#setState(incompleteState(
           this.#state,
           workerFailureFromErrorCode('RELEASE_DOCUMENT_CLOSURE_INVALID'),
@@ -1027,18 +937,14 @@ export class WorkshopPreviewSession {
           diagnostic: { stage: 'release-document-load', code: 'RELEASE_DOCUMENT_LOAD_FAILED' },
         }));
       }
-      const documents = fetchedValue.map((bytes) => ({ bytes }));
-      return yield* lane === 'actual'
-        ? this.#dispatch({
-          kind: 'complete-actual-release-documents',
-          requestId: plan.requestId,
-          documents,
-        })
-        : this.#dispatch({
-          kind: 'complete-release-documents',
-          requestId: plan.requestId,
-          documents,
-        });
+      const documents = fetched.map((bytes) => ({ bytes }));
+      const outcome = yield* this.#dispatchInternal({
+        kind: lane === 'actual' ? 'complete-actual-release-documents' : 'complete-release-documents',
+        requestId: plan.requestId,
+        documents,
+      }, 'state-or-release-document-fetch-plan');
+      // Signed declarations can reveal an additional batch of historical owner documents.
+      return 'kind' in outcome ? yield* this.#hydrateReleaseDocumentPlan(outcome, lane) : outcome;
     });
   }
 
@@ -1175,7 +1081,7 @@ export class WorkshopPreviewSession {
     this.#registrySnapshotSource = null;
     this.#registrySnapshot = null;
     this.#latestActionId = null;
-    this.#state = createEndedState();
+    this.#state = emptyPreviewState('ended-reload-required');
     this.#notify();
   }
 
@@ -1300,7 +1206,6 @@ export class WorkshopPreviewSession {
       kind:
         | 'set-package-intent'
         | 'set-package-intents'
-        | 'select-component'
         | 'apply-direct-switch'
         | 'repair';
     }>,
@@ -1348,7 +1253,7 @@ export class WorkshopPreviewSession {
       ...payload,
       sessionRevision,
       actionId,
-    } as WorkshopPreviewWorkerRequest);
+    });
     const bytes = workerRequestBytes(request);
     const pendingContext = {
       sessionRevision,
@@ -1368,12 +1273,7 @@ export class WorkshopPreviewSession {
     const completion = pendingCompletion<
       WorkshopPreviewWorkerViewState | ReleaseDocumentFetchPlan
     >();
-    const settle = { resolve: completion.resolve, reject: completion.reject };
-    this.#pending = expected === 'state'
-      ? { expected, ...pendingContext, ...settle }
-      : expected === 'release-document-fetch-plan'
-        ? { expected, ...pendingContext, ...settle }
-        : { expected, ...pendingContext, ...settle };
+    this.#pending = { ...pendingContext, expected, resolve: completion.resolve, reject: completion.reject };
     worker.postMessage(request, bytes.map(({ buffer }) => buffer)
       .filter((buffer): buffer is ArrayBuffer => buffer instanceof ArrayBuffer));
     return completion.settled;

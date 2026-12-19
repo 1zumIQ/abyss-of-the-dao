@@ -26,7 +26,6 @@ const versionChange: LocalPreviewUnifiedNodeDiffItemV1 = {
   afterInstallationOwnership: 'manual',
   hardPinned: true,
   hardExcluded: false,
-  componentReplacement: false,
   provenance: 'user',
   entryGroups: [],
   status: { kind: 'version-changed' },
@@ -39,17 +38,30 @@ describe('adjustment words', () => {
     expect(nodeStatusText(versionChange, translator('zh'))).toMatch(/从 v1.0.0 更换为 v2.0.0/u);
   });
 
-  it('names a switch by its authored name, or by a localized fallback without the raw ID', () => {
-    const authored = { ...versionChange, status: { kind: 'switch' as const, from: { kind: 'named' as const, name: 'Authored legacy pool' } } };
-    const unrecognized = {
+  it('words an installation and an uninstallation, never an activation', () => {
+    const added = { ...versionChange, groupId: 'added' as const, beforeVersion: null, status: { kind: 'added' as const } };
+    const removed = { ...versionChange, groupId: 'removed' as const, afterVersion: null, status: { kind: 'removed' as const } };
+    expect(versionTransition(added, translator('en'))).toBe('Not installed → v2.0.0');
+    expect(nodeStatusText(added, translator('en'))).toBe('Installation prepared v2.0.0');
+    expect(nodeStatusText(removed, translator('en'))).toBe('Will uninstall v1.0.0');
+    expect(nodeStatusText(removed, translator('zh'))).toBe('将卸载 v1.0.0');
+  });
+
+  it('words the core’s runtime change without installation words', () => {
+    const core = {
       ...versionChange,
-      kind: 'component' as const,
-      ownerId: 'private.current-role-pool',
-      status: { kind: 'switch' as const, from: { kind: 'unrecognized' as const, subject: 'component' as const } },
+      nodeId: 'core:daoyuan.core',
+      kind: 'core' as const,
+      ownerId: 'daoyuan.core',
+      label: { kind: 'core' as const },
+      groupId: 'settings-changed' as const,
+      afterVersion: '1.0.0',
+      afterRuntimeStatus: 'mixed' as const,
+      hardPinned: false,
+      provenance: null,
+      status: { kind: 'runtime-changed' as const },
     };
-    expect(nodeStatusText(authored, translator('en'))).toMatch(/Switches from Authored legacy pool/u);
-    expect(nodeStatusText(unrecognized, translator('en'))).toMatch(/Switches from Unrecognized card component/u);
-    expect(nodeStatusText(authored, translator('zh'))).toMatch(/从 Authored legacy pool 切换/u);
-    expect(nodeStatusText(unrecognized, translator('zh'))).toMatch(/从 未识别的角色卡组件 切换/u);
+    expect(nodeStatusText(core, translator('en'))).toBe('Runtime: Enabled → Partly enabled');
+    expect(nodeStatusText(core, translator('zh'))).toMatch(/运行状态/u);
   });
 });

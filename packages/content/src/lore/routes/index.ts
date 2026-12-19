@@ -55,14 +55,10 @@ export function decodeLoreRouteSegment(value: string): string {
   return decodeLoreSegmentValue(normalizeLoreRouteSegmentInput(value));
 }
 
-export function decodeLorePathSegment(value: string): string {
-  return decodeLoreSegmentValue(normalizeLoreRouteSegmentInput(value));
-}
-
 export function parseLoreEntrySlug(value: string): { id: number; title: string } | null {
   const normalized = normalizeLoreRouteSegmentInput(value);
   const separatorIndex = normalized.indexOf('-');
-  if (separatorIndex <= 0 || separatorIndex === normalized.length - 1) return null;
+  if (separatorIndex <= 0) return null;
 
   const id = Number.parseInt(normalized.slice(0, separatorIndex), 10);
   if (!Number.isSafeInteger(id) || id < 0) return null;

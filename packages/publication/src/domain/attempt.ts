@@ -5,6 +5,7 @@ import { releasePublicationIdSchema } from './release-publication';
 import {
   publicationAttemptIdSchema,
   publicationFailureEnvelopeSchemaV1,
+  publicationFailureDataSchemaV1,
 } from './shared';
 
 export const publicationExecutionFenceSchemaV1 = z.strictObject({
@@ -22,44 +23,31 @@ export const publicationAttemptReasonSchema = z.enum([
   'manual_retry',
 ]);
 
-const publicationAttemptIdentityShapeV1 = {
+const timestamp = z.iso.datetime({ offset: true });
+const attemptIdentity = {
   attemptId: publicationAttemptIdSchema,
-  releasePublicationId: releasePublicationIdSchema,
   reason: publicationAttemptReasonSchema,
-  initiatedByProfileId: z.uuidv7(),
-  createdAt: z.iso.datetime({ offset: true }),
-} as const;
+  createdAt: timestamp,
+};
 
-export const publicationAttemptDataSchemaV1 = z.discriminatedUnion('status', [
-  z.object({
-    ...publicationAttemptIdentityShapeV1,
-    status: z.literal('pending'),
-    startedAt: z.null(),
-    finishedAt: z.null(),
-    failure: z.null(),
-  }),
-  z.object({
-    ...publicationAttemptIdentityShapeV1,
-    status: z.literal('running'),
-    startedAt: z.iso.datetime({ offset: true }),
-    finishedAt: z.null(),
-    failure: z.null(),
-  }),
-  z.object({
-    ...publicationAttemptIdentityShapeV1,
-    status: z.literal('failed'),
-    startedAt: z.iso.datetime({ offset: true }).nullable(),
-    finishedAt: z.iso.datetime({ offset: true }),
-    failure: publicationFailureEnvelopeSchemaV1,
-  }),
-  z.object({
-    ...publicationAttemptIdentityShapeV1,
-    status: z.literal('succeeded'),
-    startedAt: z.iso.datetime({ offset: true }),
-    finishedAt: z.iso.datetime({ offset: true }),
-    failure: z.null(),
-  }),
-]).superRefine((attempt, context) => {
+/** Storage records and public summaries obey the same state transitions. */
+function publicationAttemptSchema<Identity extends z.ZodRawShape, Failure extends z.ZodType>(
+  identity: Identity,
+  failure: Failure,
+) {
+  const fields = { ...attemptIdentity, ...identity };
+  return z.discriminatedUnion('status', [
+    z.object({ ...fields, status: z.literal('pending'), startedAt: z.null(), finishedAt: z.null(), failure: z.null() }),
+    z.object({ ...fields, status: z.literal('running'), startedAt: timestamp, finishedAt: z.null(), failure: z.null() }),
+    z.object({ ...fields, status: z.literal('failed'), startedAt: timestamp.nullable(), finishedAt: timestamp, failure }),
+    z.object({ ...fields, status: z.literal('succeeded'), startedAt: timestamp, finishedAt: timestamp, failure: z.null() }),
+  ]);
+}
+
+function checkAttemptTimes(
+  attempt: { createdAt: string; startedAt: string | null; finishedAt: string | null },
+  context: z.RefinementCtx,
+) {
   const createdAt = Date.parse(attempt.createdAt);
   const startedAt = attempt.startedAt === null ? null : Date.parse(attempt.startedAt);
   const finishedAt = attempt.finishedAt === null ? null : Date.parse(attempt.finishedAt);
@@ -77,7 +65,16 @@ export const publicationAttemptDataSchemaV1 = z.discriminatedUnion('status', [
       message: 'Publication attempt cannot finish before it starts',
     });
   }
-});
+}
+
+export const publicationAttemptDataSchemaV1 = publicationAttemptSchema({
+  releasePublicationId: releasePublicationIdSchema,
+  initiatedByProfileId: z.uuidv7(),
+}, publicationFailureEnvelopeSchemaV1).superRefine(checkAttemptTimes);
+
+// The browser gets an unwrapped public failure and no private attempt identity.
+export const publicationAttemptSummarySchemaV1 =
+  publicationAttemptSchema({}, publicationFailureDataSchemaV1).superRefine(checkAttemptTimes);
 
 export const publicationAttemptCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: 1,

@@ -56,6 +56,7 @@ import {
 } from '../highlighting/scan-rules';
 import { createTermMatcher } from '../highlighting/term-matcher';
 import {
+  escapeHtml,
   mountTermPopover,
   removeMountedTermPopovers,
   type TermPopoverRecord,
@@ -1548,7 +1549,7 @@ async function installInstance(options: InstallOptions, isDefault: boolean): Pro
       widgetId: id,
       root,
       getRecord(recordId) {
-        return activeMatcher.getRecord(recordId);
+        return activeMatcher.getCandidate(recordId);
       },
     }),
     maxMatchesPerRoot: options.maxMatchesPerRoot,
@@ -2366,25 +2367,6 @@ function resolveConfiguredDefaultVersion(): string {
     throw new Error('DaoYuanTermWidget runtime is not configured.');
   }
   return configuredDefaultVersion;
-}
-
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (char) => {
-    switch (char) {
-      case '&':
-        return '&amp;';
-      case '<':
-        return '&lt;';
-      case '>':
-        return '&gt;';
-      case '"':
-        return '&quot;';
-      case "'":
-        return '&#39;';
-      default:
-        return char;
-    }
-  });
 }
 
 function getWidgetState(): WidgetState {

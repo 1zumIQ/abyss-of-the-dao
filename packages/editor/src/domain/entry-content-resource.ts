@@ -1,5 +1,5 @@
 import { WorkshopImageError } from '@daoyuan/domain/assets';
-import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION } from '@daoyuan/domain/entry-content';
+import { CURRENT_WORKSHOP_ENTRY_BODY_VERSION } from '@daoyuan/domain/entry-content';
 import {
   WORKSHOP_ENTRY_CONTENT_MAX_BYTES,
   parseEntryContentResource,
@@ -50,8 +50,9 @@ export const prepareWorkshopEntryContentResource = promiseFunction(Effect.fn('ed
   if (imported.entry.type !== input.resourceKind) {
     throw new WorkshopImageError('ENTRY_CONTENT_KIND_MISMATCH', 'Entry content is another entry kind');
   }
+  // A resource stores a native body, tagged with the body vocabulary.
   const resource = parseEntryContentResource(input.resourceKind, {
-    contentVersion: CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
+    contentVersion: CURRENT_WORKSHOP_ENTRY_BODY_VERSION,
     type: imported.entry.type,
     content: imported.entry.content,
   });

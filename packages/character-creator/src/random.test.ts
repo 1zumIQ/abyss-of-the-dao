@@ -16,6 +16,14 @@ describe('original random behavior', () => {
     const result = drawOpeningSpiritRoot(createOpeningDraft('normal'), '5.3.0', () => Number(rolls.shift()));
     expect(result.random.spiritRootResult).toContain(`${grade} · ${attribute}`);
     expect(result.random.spiritRootRolls).toBe(1);
+    expect(validateOpeningRandomState('5.3.0', result)).toEqual([]);
+  });
+  it('rejects an attribute from another grade even when the card lists it', () => {
+    const draft = drawOpeningSpiritRoot(createOpeningDraft('normal'), '5.3.0', () => 0);
+    draft.random.spiritRootResult = draft.random.spiritRootResult!.replace('金灵根', '暗灵根');
+    expect(validateOpeningRandomState('5.3.0', draft)).toContainEqual({
+      field: 'random.spiritRootResult', code: 'spiritRootNotOriginal',
+    });
   });
   it.each([['normal', 10], ['hard', 3]] as const)('allows exactly the original %s spirit-root attempts', (mode, count) => {
     let draft = createOpeningDraft(mode);

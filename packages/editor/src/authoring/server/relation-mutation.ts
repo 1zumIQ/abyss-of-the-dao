@@ -8,12 +8,12 @@ import {
   updateDraftRelations,
   type UpdateDraftRelationsCommandV1,
 } from '@daoyuan/editor/domain/section-mutations';
+import { isHistoricalCardComponentId } from '@daoyuan/domain/resolution/historical-relations';
 import type { AuthoringDraftSliceAddressV2 } from '@daoyuan/domain/mod-content/draft-slices';
 import {
   requireWorkshopCapability,
   type WorkshopActor,
 } from '@daoyuan/workshop-governance/identity/domain';
-import { loadPublishedWorkshopRegistryCardCatalog } from '@daoyuan/registry/server/card-catalog';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import * as Effect from 'effect/Effect';
 import { awaitPort, promiseFunction } from '@daoyuan/effect-kit/ports';
@@ -36,7 +36,6 @@ type WorkshopDraftRelationsMutationOptions = Readonly<{
 function registryRelationCatalog(): WorkshopAuthoringRelationCatalog<WorkshopDatabaseTransaction> {
   return createWorkshopAuthoringRegistryRelationCatalog(
     createDrizzleWorkshopAuthoringRegistryRelationLookup(),
-    loadPublishedWorkshopRegistryCardCatalog,
   );
 }
 
@@ -47,10 +46,10 @@ export const updateWorkshopDraftRelations = promiseFunction(Effect.fn('editor.up
   options: WorkshopDraftRelationsMutationOptions = {},
 ): Effect.fn.Return<SavedAuthoringDraft, unknown> {
   requireWorkshopCapability(actor, 'edit_owned_mod');
-  const targetIds = [...new Set([
+  const targetIds = [
     ...Object.keys(command.data.dependencies),
     ...Object.keys(command.data.conflicts),
-  ])].sort();
+  ].filter(id => !isHistoricalCardComponentId(id));
   const relationCatalog = options.relationCatalog ?? registryRelationCatalog();
   if (!(yield* awaitPort(relationCatalog.areAvailableTargets(transaction, targetIds)))) {
     throw new WorkshopAuthoringError(
@@ -63,12 +62,22 @@ export const updateWorkshopDraftRelations = promiseFunction(Effect.fn('editor.up
       actor,
       draftId: command.data.draftId,
       expectedRevision: command.data.expectedRevision,
-      reduce: (currentDraft) => ({
-        draft: updateDraftRelations(currentDraft, command.data),
-        changedSlices: RELATIONS_SLICE,
-        identityDelta: { createdEntryIds: [], deletedEntryIds: [], createdAssetIds: [], deletedAssetIds: [] },
-        result: null,
-      }),
+      reduce: (currentDraft) => {
+        // Allow a gradual migration, but never add or edit a retired relation.
+        for (const kind of ['dependencies', 'conflicts'] as const) {
+          for (const [id, range] of Object.entries(command.data[kind])) {
+            if (isHistoricalCardComponentId(id) && currentDraft[kind][id] !== range) {
+              throw new WorkshopAuthoringError('RELATION_TARGET_UNAVAILABLE', 'A retired relation cannot be added or edited');
+            }
+          }
+        }
+        return {
+          draft: updateDraftRelations(currentDraft, command.data),
+          changedSlices: RELATIONS_SLICE,
+          identityDelta: { createdEntryIds: [], deletedEntryIds: [], createdAssetIds: [], deletedAssetIds: [] },
+          result: null,
+        };
+      },
     })),
   );
   return mutation.savedDraft;

@@ -3,11 +3,16 @@ import { z } from 'zod';
 import { blobIdSchema } from '@daoyuan/domain/mod-content/primitives';
 import {
   WORKSHOP_ENTRY_CONTENT_VERSIONS,
+  byWorkshopEntryContentVersion,
   workshopEntryContentSchemaAt,
-  workshopEntryKindsAt,
-  workshopTaggedEntryUnion,
+  workshopEntryVariants,
+  workshopReplacementEntrySchema,
+  workshopTaggedEntryBodyUnion,
+  type WorkshopEntryAddition,
+  type WorkshopEntryContent,
   type WorkshopEntryContentVersion,
   type WorkshopEntryUnion,
+  type WorkshopTaggedEntryUnion,
 } from '@daoyuan/domain/entry-content';
 import { regexEntrySchemaV1, scriptEntrySchemaV1 } from '@daoyuan/domain/entry-content/kind-content';
 import {
@@ -18,8 +23,6 @@ import {
 import {
   draftRegexEntrySchemaV1,
   draftScriptEntrySchemaV1,
-  type DraftRegexEntryV1,
-  type DraftScriptEntryV1,
 } from '@daoyuan/domain/entry-content/draft-content';
 
 /**
@@ -53,7 +56,8 @@ export const WORKSHOP_ENTRY_SOURCE_MAX_BYTES = 6 * 1024 * 1024;
 /**
  * The exact canonical bytes a resource adds to its entry: the
  * `"contentVersion":N` member and its separator, at the widest frozen version.
- * Canonical integers are ASCII, so characters are bytes.
+ * Canonical integers are ASCII, so characters are bytes. A resource is tagged
+ * with a body vocabulary, and every version tag so far is one digit wide.
  */
 export const WORKSHOP_ENTRY_CONTENT_TAG_MAX_BYTES = Math.max(
   ...WORKSHOP_ENTRY_CONTENT_VERSIONS.map((version) => `,"contentVersion":${version}`.length),
@@ -72,12 +76,16 @@ export const WORKSHOP_ENTRY_CONTENT_MEDIA_TYPE = 'application/json' as const;
 /** The byte length of one canonical resource, as sources, uploads and quotas name it. */
 export const entryContentByteLengthSchema = z.number().int().positive().max(WORKSHOP_ENTRY_CONTENT_MAX_BYTES).safe();
 
-/** A resource uploaded for the current Draft. */
-const draftPrivateEntryContentSourceSchemaV1 = z.strictObject({
-  kind: z.literal('draft_private'),
+const entryContentObjectFields = {
   privateObjectId: z.uuidv7(),
   blobId: blobIdSchema,
   byteLength: entryContentByteLengthSchema,
+};
+
+/** A resource uploaded for the current Draft. */
+const draftPrivateEntryContentSourceSchemaV1 = z.strictObject({
+  kind: z.literal('draft_private'),
+  ...entryContentObjectFields,
 });
 
 /**
@@ -88,9 +96,7 @@ const draftPrivateEntryContentSourceSchemaV1 = z.strictObject({
 const inheritedReleaseEntryContentSourceSchemaV1 = z.strictObject({
   kind: z.literal('inherited_release'),
   releaseId: z.uuidv7(),
-  privateObjectId: z.uuidv7(),
-  blobId: blobIdSchema,
-  byteLength: entryContentByteLengthSchema,
+  ...entryContentObjectFields,
 });
 
 export const entryContentSourceSchemaV1 = z.discriminatedUnion('kind', [
@@ -107,7 +113,7 @@ export const regexLocalIdSchema = regexEntrySchemaV1.shape.id;
  * exactly the names its materialized entry admits: Draft names may be empty
  * while an author edits; submitted names are labels.
  */
-function referenceMembers(names: Readonly<{ regex: z.ZodType<string>; script: z.ZodType<string> }>) {
+function referenceMembers(names: Readonly<Record<WorkshopEntryResourceKind, z.ZodType<string, string>>>) {
   return {
     regex: z.strictObject({
       type: z.literal('regex'),
@@ -134,60 +140,42 @@ export const releasedEntryResourceReferenceMembers = Object.freeze(referenceMemb
   script: scriptEntrySchemaV1.shape.name,
 }));
 
-export type DraftRegexEntryReference = z.infer<typeof draftEntryResourceReferenceMembers.regex>;
-export type DraftScriptEntryReference = z.infer<typeof draftEntryResourceReferenceMembers.script>;
-export type WorkshopEntryResourceReference = DraftRegexEntryReference | DraftScriptEntryReference;
-
-export type ReleasedRegexEntryReference = z.infer<typeof releasedEntryResourceReferenceMembers.regex>;
-export type ReleasedScriptEntryReference = z.infer<typeof releasedEntryResourceReferenceMembers.script>;
-
-type ReferenceForm = 'draft' | 'released';
-type ReferenceAt<V extends WorkshopEntryContentVersion, F extends ReferenceForm> = F extends 'draft'
-  ? (V extends 1 ? DraftRegexEntryReference : DraftRegexEntryReference | DraftScriptEntryReference)
-  : (V extends 1 ? ReleasedRegexEntryReference : ReleasedRegexEntryReference | ReleasedScriptEntryReference);
-
-/**
- * An authoring carrier's entry at one frozen entry-content version: inline
- * Worldbook/Character content, or a Regex/script resource reference.
- */
-export type WorkshopAuthoringEntryAt<V extends WorkshopEntryContentVersion, F extends ReferenceForm> =
-  V extends WorkshopEntryContentVersion
-    ? Exclude<z.infer<WorkshopEntryUnion<V, F>>, Readonly<{ type: WorkshopEntryResourceKind }>> | ReferenceAt<V, F>
-    : never;
+const resourceReferences = {
+  draft: draftEntryResourceReferenceMembers,
+  released: releasedEntryResourceReferenceMembers,
+};
+type ReferenceForm = keyof typeof resourceReferences;
+export type DraftRegexEntryReference = z.output<typeof draftEntryResourceReferenceMembers.regex>;
+export type WorkshopEntryResourceReference = z.output<typeof draftEntryResourceReferenceMembers[WorkshopEntryResourceKind]>;
 
 /**
  * Entries of an authoring carrier at one version: each kind that version
- * admits, with resource kinds as references. Carriers built on this never
- * place an object locator into a frozen native content schema.
+ * admits, with resource kinds' additions as references. Carriers built on this
+ * never place an object locator into a frozen native content schema.
  */
-export function workshopAuthoringEntryUnion<V extends WorkshopEntryContentVersion, F extends ReferenceForm>(
-  version: V,
-  form: F,
-  extra: z.ZodRawShape = {},
-): z.ZodType<WorkshopAuthoringEntryAt<V, F>> {
-  const references = form === 'draft' ? draftEntryResourceReferenceMembers : releasedEntryResourceReferenceMembers;
-  const members = workshopEntryKindsAt(version).map((kind) => (isWorkshopEntryResourceKind(kind)
-    ? references[kind].extend(extra)
-    : z.strictObject({
-      type: z.literal(kind),
-      content: (workshopEntryContentSchemaAt as (v: number, f: string, k: string) => z.ZodType)(version, form, kind),
-      ...extra,
-    })));
-  return z.discriminatedUnion('type', members as unknown as [z.ZodObject, ...z.ZodObject[]]) as unknown as
-    z.ZodType<WorkshopAuthoringEntryAt<V, F>>;
+export function workshopAuthoringEntryUnion<
+  V extends WorkshopEntryContentVersion,
+  F extends ReferenceForm,
+  Extra extends z.ZodRawShape = Record<never, never>,
+>(version: V, form: F, extra?: Extra) {
+  const references = resourceReferences[form];
+  return workshopEntryVariants(
+    version,
+    (kind, operation) => isWorkshopEntryResourceKind(kind)
+      ? references[kind].extend({ ...extra, ...operation })
+      : z.strictObject({ type: z.literal(kind), content: workshopEntryContentSchemaAt(version, form, kind), ...extra, ...operation }),
+    (kind) => workshopReplacementEntrySchema(version, kind, form, extra),
+  ) as WorkshopEntryUnion<V, F, Extra, Extra, typeof references>;
 }
 
 /**
  * One authoring entry that carries its own entry-content tag, for carriers
  * that hold a single entry, such as a Draft entry slice.
  */
-export function workshopTaggedAuthoringEntryUnion<F extends ReferenceForm>(form: F): z.ZodType<{
-  [V in WorkshopEntryContentVersion]: WorkshopAuthoringEntryAt<V, F> & { contentVersion: V }
-}[WorkshopEntryContentVersion]> {
-  const members = WORKSHOP_ENTRY_CONTENT_VERSIONS.map((version) => workshopAuthoringEntryUnion(version, form, {
+export function workshopTaggedAuthoringEntryUnion<F extends ReferenceForm>(form: F) {
+  return byWorkshopEntryContentVersion((version) => workshopAuthoringEntryUnion(version, form, {
     contentVersion: z.literal(version),
-  }));
-  return z.discriminatedUnion('contentVersion', members as unknown as [z.ZodObject, ...z.ZodObject[]]) as never;
+  })) as WorkshopTaggedEntryUnion<F, Record<never, never>, typeof resourceReferences[F]>;
 }
 
 /** Whether an authoring entry is a resource reference rather than inline content. */
@@ -198,16 +186,13 @@ export function isWorkshopEntryResourceReference<Entry extends Readonly<{ type: 
 }
 
 /** The effective metadata a reference owns. */
-export type WorkshopEntryResourceMetadata = Readonly<{
-  name: string;
-  enabled: boolean;
-  localId: string | null;
-}>;
+export type WorkshopEntryResourceMetadata = Readonly<
+  Pick<WorkshopEntryResourceReference, 'name' | 'enabled'> & { localId: DraftRegexEntryReference['localId'] | null }
+>;
 
-type ResourceContent = Readonly<{
-  regex: DraftRegexEntryV1;
-  script: DraftScriptEntryV1;
-}>;
+type ResourceContent = {
+  [Kind in WorkshopEntryResourceKind]: WorkshopEntryContent<Kind, 'draft'>;
+};
 
 type ResourceKindBehavior<Kind extends WorkshopEntryResourceKind> = Readonly<{
   /** Metadata seeded from an imported native object. */
@@ -246,13 +231,11 @@ export function workshopEntryResourceMetadata(reference: WorkshopEntryResourceRe
  * with the bytes, so a resource keeps the frozen entry-content version it was
  * prepared with and no entry-content schema changes meaning.
  */
-export const entryContentResourceSchemaV1 = workshopTaggedEntryUnion('draft');
+export const entryContentResourceSchemaV1 = workshopTaggedEntryBodyUnion('draft');
 export type EntryContentResourceV1 = z.infer<typeof entryContentResourceSchemaV1>;
-export type WorkshopEntryResourceContent<Kind extends WorkshopEntryResourceKind> = Readonly<{
-  contentVersion: WorkshopEntryContentVersion;
-  type: Kind;
-  content: ResourceContent[Kind];
-}>;
+export type WorkshopEntryResourceContent<Kind extends WorkshopEntryResourceKind> = {
+  [K in WorkshopEntryResourceKind]: Readonly<Extract<EntryContentResourceV1, { type: K }>>;
+}[Kind];
 
 /** Decodes a resource and requires its kind. */
 export function parseEntryContentResource<Kind extends WorkshopEntryResourceKind>(
@@ -263,14 +246,16 @@ export function parseEntryContentResource<Kind extends WorkshopEntryResourceKind
   if (resource.type !== kind) {
     throw new EntryContentResourceMismatchError(`Entry content resource is ${resource.type}, expected ${kind}`);
   }
-  return resource as unknown as WorkshopEntryResourceContent<Kind>;
+  return resource as WorkshopEntryResourceContent<Kind>;
 }
 
 /** Seed metadata of a new entry from its resource. */
-export function seedWorkshopEntryResourceMetadata<Kind extends WorkshopEntryResourceKind>(
-  resource: WorkshopEntryResourceContent<Kind>,
+export function seedWorkshopEntryResourceMetadata(
+  resource: WorkshopEntryResourceContent<WorkshopEntryResourceKind>,
 ): WorkshopEntryResourceMetadata {
-  return (RESOURCE_KIND_BEHAVIOR[resource.type] as ResourceKindBehavior<Kind>).metadataOf(resource.content);
+  return resource.type === 'regex'
+    ? RESOURCE_KIND_BEHAVIOR.regex.metadataOf(resource.content)
+    : RESOURCE_KIND_BEHAVIOR.script.metadataOf(resource.content);
 }
 
 export class EntryContentResourceMismatchError extends Error {
@@ -282,10 +267,10 @@ export class EntryContentResourceMismatchError extends Error {
  * newer entry-content version than its carrier cannot be represented there.
  */
 export function materializeWorkshopEntryResource<Kind extends WorkshopEntryResourceKind>(
-  reference: Extract<WorkshopEntryResourceReference, { type: Kind }>,
-  resource: WorkshopEntryResourceContent<WorkshopEntryResourceKind>,
+  reference: Extract<WorkshopEntryResourceReference, { type: Kind }> & Readonly<{ operation?: 'add' }>,
+  resource: EntryContentResourceV1,
   carrierVersion: WorkshopEntryContentVersion,
-): Readonly<{ type: Kind; content: ResourceContent[Kind] }> {
+): WorkshopEntryAddition<Kind, 'draft'> {
   if (resource.type !== reference.type) {
     throw new EntryContentResourceMismatchError(
       `Entry content resource is ${resource.type}, but the entry is ${reference.type}`,
@@ -297,17 +282,24 @@ export function materializeWorkshopEntryResource<Kind extends WorkshopEntryResou
     );
   }
   const behavior = RESOURCE_KIND_BEHAVIOR[reference.type as Kind] as ResourceKindBehavior<Kind>;
+  // A reference of a version with operations states that it is an addition,
+  // and so does the native entry it materializes to.
   return Object.freeze({
     type: reference.type as Kind,
+    ...(reference.operation === undefined ? {} : { operation: reference.operation }),
     content: behavior.project(
       resource.content as ResourceContent[Kind],
       workshopEntryResourceMetadata(reference),
     ),
-  });
+  }) as WorkshopEntryAddition<Kind, 'draft'>;
 }
 
 /** A resolved object: the source identity plus its owner-checked location. */
-export type EntryContentSourceIdentity = Readonly<{ privateObjectId: string; blobId: string }>;
+export type EntryContentSourceIdentity = Readonly<Pick<EntryContentSourceV1, 'privateObjectId' | 'blobId'>>;
+
+export function entryContentSourceKey(source: EntryContentSourceIdentity): string {
+  return `${source.privateObjectId}:${source.blobId}`;
+}
 
 /**
  * Reads verified resources for one operation. Implementations check the
@@ -316,69 +308,6 @@ export type EntryContentSourceIdentity = Readonly<{ privateObjectId: string; blo
  */
 export interface EntryContentResolver {
   read(source: EntryContentSourceIdentity): Promise<EntryContentResourceV1>;
-}
-
-const MATERIALIZATION_CONCURRENCY = 8;
-
-/**
- * Reads one resource per item with bounded concurrency, visiting each batch
- * before the next is read. Callers pass each object once.
- */
-export async function readEntryContentResourcesInBatches<Item>(
-  items: readonly Item[],
-  sourceOf: (item: Item) => EntryContentSourceIdentity,
-  resolver: EntryContentResolver,
-  visit: (item: Item, resource: EntryContentResourceV1) => void,
-): Promise<void> {
-  for (let index = 0; index < items.length; index += MATERIALIZATION_CONCURRENCY) {
-    const batch = items.slice(index, index + MATERIALIZATION_CONCURRENCY);
-    const resources = await Promise.all(batch.map((item) => resolver.read(sourceOf(item))));
-    for (const [offset, item] of batch.entries()) visit(item, resources[offset]!);
-  }
-}
-
-type MaterializedResourceEntry = Readonly<{
-  type: WorkshopEntryResourceKind;
-  content: ResourceContent[WorkshopEntryResourceKind];
-}>;
-
-/**
- * Materializes every reference in an entry map, reading each object once with
- * bounded concurrency. Each batch is projected and admitted before the next
- * batch is read; original resource bodies are not retained here. Inline
- * entries pass through unchanged.
- */
-export async function materializeWorkshopEntries<Entry extends Readonly<{ type: string }>>(
-  entries: Readonly<Record<string, Entry>>,
-  carrierVersion: WorkshopEntryContentVersion,
-  resolver: EntryContentResolver,
-  admitResourceEntry?: (entryId: string, entry: MaterializedResourceEntry) => void,
-): Promise<Record<string, Exclude<Entry, WorkshopEntryResourceReference> | MaterializedResourceEntry>> {
-  const sources = new Map<string, {
-    source: EntryContentSourceIdentity;
-    references: [string, WorkshopEntryResourceReference][];
-  }>();
-  const materialized: Record<string, Entry | MaterializedResourceEntry> = { ...entries };
-  for (const [entryId, entry] of Object.entries(entries)) {
-    if (!isWorkshopEntryResourceReference(entry)) continue;
-    const reference = entry as unknown as WorkshopEntryResourceReference;
-    const key = `${reference.source.privateObjectId}:${reference.source.blobId}`;
-    const group = sources.get(key);
-    if (group) group.references.push([entryId, reference]);
-    else sources.set(key, { source: reference.source, references: [[entryId, reference]] });
-  }
-  await readEntryContentResourcesInBatches([...sources.values()], ({ source }) => source, resolver, (group, resource) => {
-    for (const [entryId, reference] of group.references) {
-      const entry = materializeWorkshopEntryResource(
-        reference,
-        resource as WorkshopEntryResourceContent<WorkshopEntryResourceKind>,
-        carrierVersion,
-      );
-      admitResourceEntry?.(entryId, entry);
-      materialized[entryId] = entry;
-    }
-  });
-  return materialized as Record<string, Exclude<Entry, WorkshopEntryResourceReference> | MaterializedResourceEntry>;
 }
 
 /**

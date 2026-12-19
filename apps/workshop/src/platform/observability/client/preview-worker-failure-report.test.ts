@@ -355,6 +355,8 @@ describe('Local Preview Worker failures through the real Worker replies and Sent
       detail: (request) => respondToLocalPreviewDetailRequest(request, {
         reportFailure: reportCaughtWorkshopBrowserFailure,
         latestRevision: request.sessionRevision,
+        replacements: null,
+        replacementOriginal: () => null,
         interactionNode: () => { throw projectionFailure; },
         readPackageContent: () => undefined,
       }),
@@ -391,6 +393,8 @@ describe('Local Preview Worker failures through the real Worker replies and Sent
       detail: (request) => respondToLocalPreviewDetailRequest(request, {
         reportFailure: reportCaughtWorkshopBrowserFailure,
         latestRevision: request.sessionRevision,
+        replacements: null,
+        replacementOriginal: () => null,
         interactionNode: () => { throw new TypeError('Graph node owner is missing'); },
         readPackageContent: () => undefined,
       }),

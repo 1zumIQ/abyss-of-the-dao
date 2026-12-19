@@ -15,9 +15,9 @@ import {
   type ReviewSubmissionDetailTransport,
   type ReviewSubmissionEntryRawTransport,
   type ReviewSubmissionSectionQueryV2,
+  type ReviewSubmissionDiffTransport,
   type ReviewSubmissionSectionTransport,
 } from '@daoyuan/review/domain';
-import type { ReviewDiffDataTransport } from '@daoyuan/domain/content-diff';
 import {
   requestWorkshopData,
 } from '@daoyuan/workshop-client/data';
@@ -81,7 +81,7 @@ export function getReviewSubmission(
 
 export function getReviewSubmissionDiff(
   submissionId: string,
-): Promise<ReviewDiffDataTransport> {
+): Promise<ReviewSubmissionDiffTransport> {
   return runPromise(Effect.gen(function* () {
     return (yield* awaitPort(requestWorkshopData(
       reviewSubmissionDiffApiPath(submissionId),

@@ -6,23 +6,21 @@ import { projectValidationSnapshotToSubmissionContent } from '@daoyuan/domain/su
 import type {
   ValidationRuleFindingV1,
 } from '@daoyuan/rules/findings';
-import type {
-  ValidationSnapshotDataV3,
-} from '@daoyuan/domain/submission/validation-snapshot';
 
 import { packageLocator, ruleFinding } from '../findings';
 import { analyzeSnapshotResourceReferences } from '../resource-analysis';
+import type { WorkshopValidationRuleInput } from '../replacements';
 
 /**
  * The release payload budget over the complete materialized content: every
  * entry kind, the README and styles. It runs the content compiler's own
  * writer limits on the submission publication will compile, so content that
  * passes cannot fail publication on size. Input another rule rejects is left
- * to that rule.
+ * to that rule. Version 2 keeps the assets replacement patches name.
  */
-export const archivePayloadRule = defineRule<ValidationSnapshotDataV3, ValidationRuleFindingV1>({
+export const archivePayloadRule = defineRule<WorkshopValidationRuleInput, ValidationRuleFindingV1>({
   ruleId: 'archive.payload-limits',
-  ruleVersion: '1',
+  ruleVersion: '2',
   target: 'archive',
   evaluate(snapshot) {
     const resources = analyzeSnapshotResourceReferences(snapshot);

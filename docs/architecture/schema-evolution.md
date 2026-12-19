@@ -71,7 +71,7 @@ Ordinary same-stack trusted TypeScript objects need no Envelope. Static authorin
 A boundary is same-build when every writer and reader of its bytes is emitted
 by one build artifact and nothing stores, caches or forwards the bytes beyond
 that artifact's lifetime. Examples: a dedicated Worker the page loads through a
-bundler `?worker` import (its hashed URL pins the bundle that created it), a
+bundler-generated URL (its hash pins the bundle that created it), a
 file one tooling run writes and the same run reads, or generated data that
 only code of the same package build imports. Such a boundary still decodes
 from `unknown` with its owning Zod schemas, but carries no Envelope, no
@@ -193,6 +193,12 @@ with the next version approved after the writer deploys. See
 [published images](./workshop-content-platform.md#published-images) for
 storage, reuse and rollout order.
 
+Registry Index v7 carries native CardManifest v2 data alongside compact v1
+cards. RegistryPublicationSource v6 freezes either form of published card
+data. Verify and hash each card in its original envelope before normalization.
+Older Indexes remain readable and new publications use the lowest exact
+representation. Publish readers before registering the first native v2 card.
+
 ### 2.3 Cryptographic and live-ABI exceptions
 
 `.dymod` uses strict `{schemaVersion,payload,signature}`, with strict payload/content objects. Its protected RFC 8785 message contains `context: "daoyuan.workshop.dymod"`, schemaVersion, algorithm, keyId, and payload. Verify raw historical strict/canonical bytes, signature, and file closure before migration. Reject exotic/accessor/symbol/custom-array properties, own `__proto__`, lone surrogates, duplicate keys, or anything parsing would silently discard. The exception applies only to this signed format.
@@ -235,8 +241,13 @@ rendered until the next chat change.
 
 Workshop entry content (Worldbook, Character, Regex and script entries) has one
 frozen, versioned owner, the entry-content contract (EC) in
-`@daoyuan/domain/entry-content`. EC reader range: versions 1–3 (1 is the shipped
-vocabulary, 2 adds `script`, 3 adds optional per-Character injection switches). A new kind or a field change in one kind is a new
+`@daoyuan/domain/entry-content`. EC reader range: versions 1–5. Version 1 is the shipped vocabulary, 2 adds
+`script`, 3 adds optional per-Character injection switches, 4 adds
+[entry operations](./workshop-dymod-format.md) and 5 adds
+[exact-baseline text patches](../compose/spec/workshop-preinstalled-dlcs-and-text-patches.md#text-patches).
+Entries of versions 1–3 state no operation and are read as additions.
+Releases with JSON replacements alone still fit EC 4. Text edits require EC 5.
+A new kind or a field change in one kind is a new
 EC version; no carrier lineage changes for it. Shipped-kind facts are immutable
 in this in-band-tag model: changing one would alter how older tags are read and
 requires an explicit per-version fact design. See the
@@ -271,7 +282,10 @@ durable state read after a rollback) registers shipped versions on its codec
 (`createVersionedEnvelopeCodec({ downlevel: [{ schemaVersion, envelopeSchema,
 lower }] })`). `encode`/`encodeJson` emit the lowest registered version whose pure
 `lower(data)` validates and decodes back through the lineage's own reader
-deep-equal to the value; otherwise the next, and current always represents.
+deep-equal to the value. For JSON output, an object member whose value is
+`undefined` is absent. Object transport and `encodeAt` distinguish that member
+from an absent one. Array positions and typed bytes stay exact. If no older
+version qualifies, the writer emits the current version.
 `encodeAt(version, data)` encodes exactly, and `lowerDownlevelExactly` /
 `lowestRepresentableDownlevel` serve wires that are not Envelopes. No content
 predicate chooses a version. Hashed or signed bytes carry their version and sealed
@@ -280,16 +294,16 @@ projection. Raising a floor follows reader retirement.
 
 | Lineage | Registered floor | Reader that justifies it |
 | --- | --- | --- |
-| Frame command / apply plan | v1 when every package is EC 1 and the plan upgrades no Card Regex in place | Scripts runtimes released before script support and in-place character-pool upgrades |
-| Registry Index | compact v4 when every available release is EC 1 and v5 otherwise, each only while every thumbnail is release-keyed (frozen-plan replay tries v3, v2, v4, v5, v6 exactly) | Same; v5 for Scripts runtimes released before package-shared images |
+| Frame command / apply plan | Non-plan commands: v1, or v2 when they need it. Plans are always written as frame v3 / plan V3; an older Scripts runtime cannot apply them and refuses them as unsupported | Scripts runtimes released before plan V3 still decode status and cancel commands |
+| Registry Index | v7 for native single-core cards. Earlier catalogs use compact v6 for shared thumbnails, v5 for newer entry kinds or v4 for EC 1 (frozen-plan replay tries v3, v2, v4, v5, v6, v7 exactly) | Same; v5 for Scripts runtimes released before package-shared images |
 | `.dymod` Manifest and ReleaseDocument | v2 when the release is EC 1 (the content compiler profiles v3 and v4 record it); from profile v4, v2 or v3 only when the release publishes no image | Same, through the Index and installation |
-| Package Installation Ledger | v2 for a legacy entity/Regex inventory, v3 with scripts, v4 with Character injection metadata | An earlier Scripts runtime after a rollback |
+| Package Installation Ledger | v2 for a legacy entity/Regex inventory, v3 with scripts, v4 with Character injection metadata; v5 only when the installation records replacements | An earlier Scripts runtime after a rollback |
 | DPoP IndexedDB state | v2 when the state has no Ed25519 fallback key | A cached page or rollback build that reads only v2 and would erase any other record |
-| Host messages | v9; v10 for a failure that names the write conflict that refused it | A Workshop page released since host v9 or v10 that has not reloaded since the Workshop deploy |
+| Host messages | v9; v10 for a failure that names the write conflict that refused it; v11 below the v12 replacement reasons and fields | A Workshop page released since host v9 or v10 that has not reloaded since the Workshop deploy |
 | Opening chat draft | v4 when the creator can round-trip the draft through v4 | Older cards and rollback readers can read drafts within their own text limits. Downgrade support excludes strings that fit the Unicode code point limit but exceed an older UTF-16 limit. See [Character Creator](../../packages/character-creator/README.md#wire-lineages) |
 
-The host snapshot registers nothing: snapshot v6 is always written. Host
-messages register v9 and v10 below v11, so a page that reads v9 fails the
+The host snapshot registers v6 below v7: an installation without replacements is written as v6, and v7 adds the installed replacements and drops the component selection. Host
+messages register v9, v10 and v11 below v12, so a page that reads v9 fails the
 connection only on a terminal that names its write conflict, cache-conflict
 differences or a script namesake, and a page that reads v10 only on the
 namesake or cache-conflict differences; pages that read only

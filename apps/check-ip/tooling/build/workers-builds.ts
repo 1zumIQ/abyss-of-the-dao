@@ -13,11 +13,7 @@ const projectRoot = resolve(import.meta.dirname, '../..');
 const monorepoRoot = resolve(projectRoot, '../..');
 const artifact = { projectRoot, label: 'Check IP' };
 const actionSchema = z.enum(['prepare', 'deploy']);
-const buildInputSchema = z.strictObject({
-  DAOYUAN_ENVIRONMENT: z.literal('production'),
-});
-
-type WorkersBuildTarget = 'production';
+const targetSchema = z.literal('production');
 
 const applicationVariablePrefixes = Object.freeze([
   'CLOUDFLARE_',
@@ -28,14 +24,12 @@ const applicationVariablePrefixes = Object.freeze([
 
 function parseCheckIpWorkersBuildInput(
   environment: Readonly<Record<string, string | undefined>>,
-): WorkersBuildTarget {
-  const parsed = buildInputSchema.safeParse({
-    DAOYUAN_ENVIRONMENT: environment.DAOYUAN_ENVIRONMENT,
-  });
+) {
+  const parsed = targetSchema.safeParse(environment.DAOYUAN_ENVIRONMENT);
   if (!parsed.success) {
     throw new Error('Invalid Check IP Workers Builds input');
   }
-  return parsed.data.DAOYUAN_ENVIRONMENT;
+  return parsed.data;
 }
 
 /** Fails unless `dist` holds a built Check IP Worker. */

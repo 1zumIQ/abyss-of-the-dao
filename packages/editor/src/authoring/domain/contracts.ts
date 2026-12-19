@@ -11,6 +11,7 @@ import {
 import {
   WorkshopAuthoringCommandSchemaVersion,
   savedAuthoringDraftSchemaV1,
+  draftMutationBodySchemaV1,
   workshopDraftIdSchema,
 } from '@daoyuan/editor/domain/contracts';
 import { createCurrentVersionedEnvelopeCodec, createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
@@ -23,7 +24,7 @@ export const workshopWorkItemIdSchema = z.uuidv7();
 const resetDraftDataSchemaV1 = z.object({
   packageRecordId: workshopPackageRecordIdSchema,
   expectedReleaseId: z.uuidv7(),
-  expectedRevision: z.number().int().nonnegative().safe(),
+  ...draftMutationBodySchemaV1.shape,
 });
 export const resetDraftBodyCodec = createCurrentVersionedEnvelopeCodec({
   schemaVersion: 1, dataSchema: resetDraftDataSchemaV1,

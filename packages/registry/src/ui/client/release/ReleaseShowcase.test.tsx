@@ -25,7 +25,7 @@ import {
   type WorkshopConsumerReleaseContentClient,
 } from '@daoyuan/registry/client';
 import { formatBytes } from '@daoyuan/release-presentation/domain/format-bytes';
-import { regexPlacementLabelsForLocale } from '@daoyuan/registry/domain/presentation';
+import { entryKindLabelForLocale, regexPlacementLabelsForLocale } from '@daoyuan/registry/domain/presentation';
 import type {
   ConsumerReleaseContentV1,
   ConsumerReleaseEntryDetailPageV1,
@@ -80,15 +80,28 @@ const version = '1.0.0';
 
 type ContentView = Parameters<WorkshopConsumerReleaseContentClient['query']>[2];
 type ContentResult = Awaited<ReturnType<WorkshopConsumerReleaseContentClient['query']>>;
-type EntryKind = ConsumerReleaseContentV1['entries']['items'][number]['kind'];
+type InventoryEntry = ConsumerReleaseContentV1['entries']['items'][number];
+type EntryKind = InventoryEntry['kind'];
 type OpeningPreset = Extract<ConsumerReleaseEntryDetailPageV1, { presentation: 'opening-preset' }>['preset'];
 
 const entryId = (ordinal: number) => (
   `entry_018f0000-0000-7000-8000-${String(ordinal).padStart(12, '0')}`
 );
 
-function entry(ordinal: number, kind: EntryKind = 'regex') {
-  return { entryId: entryId(ordinal), kind, ordinal, defaultEnabled: true, label: `Entry ${ordinal}` };
+function entry(ordinal: number, kind: EntryKind = 'regex'): InventoryEntry {
+  return { entryId: entryId(ordinal), kind, operation: 'add', ordinal, defaultEnabled: true, label: `Entry ${ordinal}` };
+}
+
+const coreTarget = { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.workshop_character_injection' };
+const replacementPatch = [{ op: 'replace', path: '/findRegex', value: '/patched/gi' }];
+
+/** A change to an existing entry: no slot or switch, named by its target. */
+function replacement(
+  ordinal: number,
+  kind: EntryKind = 'regex',
+  target: Readonly<{ packageId: string; entryId: string }> = coreTarget,
+): InventoryEntry {
+  return { entryId: entryId(ordinal), kind, operation: 'replace', target, label: target.entryId };
 }
 
 function asset(ordinal: number) {
@@ -136,7 +149,7 @@ const styleSecondOffset = 40_000;
 
 /** The release behind the fake: 81 entries, 51 images and 81 styles, one page past each overview. */
 type Inventory = Readonly<{
-  entries: readonly ReturnType<typeof entry>[];
+  entries: readonly InventoryEntry[];
   assets: readonly ReturnType<typeof asset>[];
   styles: readonly ReturnType<typeof style>[];
   oversizedEntryIds: ReadonlySet<string>;
@@ -186,7 +199,7 @@ function overviewOf(
     entries: head(release.entries, PAGE_ITEMS.entries),
     assets: head(release.assets, PAGE_ITEMS.assets),
     styles: head(release.styles, PAGE_ITEMS.styles),
-    relations: { dependencies: [], conflicts: [], totalCount: 0, truncated: false },
+    relations: { dependencies: [], conflicts: [], ineligibleComponentIds: [], totalCount: 0, truncated: false },
     ...(release.presets.size > 0
       ? {
         openingPresets: [...release.presets].map(([presetId, preset]) => ({
@@ -203,10 +216,30 @@ function entryDetailOf(release: Inventory, view: Extract<ContentView, { kind: 'e
   const preset = release.presets.get(view.entryId);
   if (preset) return { packageId, version, entryId: view.entryId, presentation: 'opening-preset', preset };
   const item = release.entries.find((candidate) => candidate.entryId === view.entryId)!;
+  if (item.operation === 'replace') {
+    const patchSource = JSON.stringify({ target: item.target, patch: replacementPatch }, null, 2);
+    return {
+      presentation: 'source',
+      operation: 'replace',
+      packageId,
+      version,
+      entryId: view.entryId,
+      kind: item.kind,
+      target: item.target,
+      page: {
+        offset: 0,
+        source: patchSource,
+        totalLength: patchSource.length,
+        totalByteLength: new TextEncoder().encode(patchSource).byteLength,
+        nextOffset: null,
+      },
+    };
+  }
   const oversized = release.oversizedEntryIds.has(view.entryId);
   const source = view.offset === 0 ? (item.kind === 'regex' ? regexEntrySource : '{}') : oversizedTail;
   return {
     presentation: 'source',
+    operation: 'add',
     packageId,
     version,
     entryId: view.entryId,
@@ -554,6 +587,53 @@ describe('ReleaseShowcase entries', () => {
   });
 });
 
+describe('ReleaseShowcase changes to existing entries', () => {
+  const packageTarget = {
+    packageId: `mod:pub_v1_${'c'.repeat(32)}.characters`,
+    entryId: entryId(500),
+  };
+
+  beforeEach(() => {
+    content = createReleaseContent(inventory({
+      entries: [entry(0), replacement(1), replacement(2, 'character', packageTarget)],
+    }));
+  });
+
+  it('lists them after the additions, each with its kind and target owner but no switch', async () => {
+    renderShowcase();
+    const entries = await section('entries');
+
+    expect(within(entries).getAllByRole('heading', { level: 3 }).map(({ textContent }) => textContent)).toEqual([
+      entryKindLabelForLocale('regex', 'en'),
+      t('changes_to_existing_entries'),
+    ]);
+    const changes = within(entries).getByRole('region', { name: t('changes_to_existing_entries') });
+    const [coreChange, packageChange] = within(changes).getAllByRole('button');
+    expect(coreChange).toHaveTextContent(coreTarget.entryId);
+    expect(coreChange).toHaveTextContent(t('replacement_target_kind_in_owner', {
+      value1: entryKindLabelForLocale('regex', 'en'), value2: 'daoyuan.core',
+    }));
+    expect(packageChange).toHaveTextContent(packageTarget.entryId);
+    expect(packageChange).toHaveTextContent(t('replacement_target_kind_in_owner', {
+      value1: entryKindLabelForLocale('character', 'en'), value2: 'characters',
+    }));
+    expect(changes).not.toHaveTextContent(t('enabled_by_default'));
+    expect(changes).not.toHaveTextContent(t('disabled_by_default'));
+  });
+
+  it('opens the ordered patch of a change in the source preview', async () => {
+    renderShowcase();
+    const changes = within(await section('entries')).getByRole('region', { name: t('changes_to_existing_entries') });
+
+    fireEvent.click(within(changes).getAllByRole('button')[0]!);
+
+    const dialog = await screen.findByRole('dialog', { name: coreTarget.entryId });
+    expect(within(dialog).getByText(t('changes_an_existing_entry'))).toBeInTheDocument();
+    expect(within(dialog).getByText(/"path": "\/findRegex"/u)).toBeInTheDocument();
+    expect(within(dialog).queryByRole('heading', { name: regexScriptName })).not.toBeInTheDocument();
+  });
+});
+
 describe('ReleaseShowcase styles', () => {
   it('pages forward and back through a style source', async () => {
     renderShowcase();
@@ -781,6 +861,18 @@ describe('ReleaseShowcase Wiki embeds', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     },
   );
+
+  it('keeps Registry\'s preview for a change to an existing character', async () => {
+    const target = { packageId: `mod:pub_v1_${'c'.repeat(32)}.characters`, entryId: entryId(500) };
+    content = createReleaseContent(inventory({ entries: [entry(0, 'character'), replacement(1, 'character', target)] }));
+    renderWithEmbeds();
+    const changes = within(await section('entries')).getByRole('region', { name: t('changes_to_existing_entries') });
+
+    fireEvent.click(within(changes).getByRole('button'));
+
+    expect(await screen.findByRole('dialog', { name: target.entryId })).toBeInTheDocument();
+    expect(screen.queryByTitle(target.entryId)).not.toBeInTheDocument();
+  });
 
   it('keeps the raw preview for a kind the Wiki does not document', async () => {
     renderWithEmbeds();

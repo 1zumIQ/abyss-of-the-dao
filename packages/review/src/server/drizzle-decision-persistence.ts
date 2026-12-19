@@ -1,3 +1,4 @@
+import { safeCanonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import 'server-only';
 
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -46,7 +47,6 @@ import { awaitPort, promiseFunction } from '@daoyuan/effect-kit/ports';
 
 import { hashPersistedReviewEnvelope } from './canonical';
 import {
-  canonicalReviewValueEqual,
   projectPersistedReviewSubmission,
   readPersistedReviewDecision,
   reviewPersistenceFailure,
@@ -277,7 +277,7 @@ const persistDecision = Effect.fn('review.persist-decision')(function* (
     || (record.details.outcome === 'approved' && record.feedback.length !== 0)
     || (
       record.details.outcome === 'rejected'
-      && !canonicalReviewValueEqual(
+      && !safeCanonicalJsonEquals(
         record.details.feedback,
         record.feedback.map(({ value }) => value),
       )
@@ -295,13 +295,13 @@ const persistDecision = Effect.fn('review.persist-decision')(function* (
   try {
     if (
       record.detailsHash !== hashPersistedReviewEnvelope(record.detailsEnvelope)
-      || !canonicalReviewValueEqual(
+      || !safeCanonicalJsonEquals(
         reviewDecisionDetailsCodec.decode(record.detailsEnvelope).data,
         record.details,
       )
       || record.feedback.some((feedback) => (
         feedback.hash !== hashPersistedReviewEnvelope(feedback.envelope)
-        || !canonicalReviewValueEqual(
+        || !safeCanonicalJsonEquals(
           reviewFeedbackCodec.decode(feedback.envelope).data,
           feedback.value,
         )
@@ -309,7 +309,7 @@ const persistDecision = Effect.fn('review.persist-decision')(function* (
       || (record.publication !== null && (
         record.publication.buildPlanHash
           !== hashPersistedReviewEnvelope(record.publication.buildPlanEnvelope)
-        || !canonicalReviewValueEqual(
+        || !safeCanonicalJsonEquals(
           publicationBuildPlanCodec.decode(
             record.publication.buildPlanEnvelope,
           ).data,
@@ -323,7 +323,7 @@ const persistDecision = Effect.fn('review.persist-decision')(function* (
           !== record.target.baseReleaseId
         || hashPersistedReviewEnvelope(record.publication.buildPlan.approvalCatalog)
           !== record.publication.buildPlan.approvalCatalogHash
-        || !canonicalReviewValueEqual({
+        || !safeCanonicalJsonEquals({
           submissionId: record.publication.buildPlan.sourceLineage.submissionId,
           packageRecordId: record.publication.buildPlan.sourceLineage.packageRecordId,
           workItemId: record.publication.buildPlan.sourceLineage.workItemId,

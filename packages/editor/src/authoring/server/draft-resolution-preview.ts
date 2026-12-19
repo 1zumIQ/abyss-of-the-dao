@@ -1,7 +1,6 @@
 import 'server-only';
 
 import { markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
-import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
 
 import {
   workshopDraftIdSchema,
@@ -13,14 +12,14 @@ import {
   type WorkshopDraftResolutionPreviewVersionV1,
 } from '@daoyuan/editor/authoring/domain';
 import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
-import { workshopEntryDefaultEnabled } from '@daoyuan/domain/entry-content/facts';
+import { workshopCandidateEntries } from '@daoyuan/domain/entry-content/facts';
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
 import {
   prePublicationPackageCandidateSchemaV1,
   resolveParsedPrePublicationCandidate,
   type PrePublicationCandidateResolutionV1,
 } from '@daoyuan/domain/resolution';
-import type { ResolverIssueV1 } from '@daoyuan/domain/resolution/contracts';
+import type { ResolverIssue } from '@daoyuan/domain/resolution/contracts';
 import {
   createDrizzleWorkshopTrustedPackageCatalogReadPort,
 } from '@daoyuan/validation/resolution/server/drizzle-trusted-package-catalog';
@@ -85,20 +84,14 @@ function parseResolutionCandidate(
     version,
     dependencies: source.draft.dependencies,
     conflicts: source.draft.conflicts,
-    entries: Object.entries(source.draft.entries)
-      .sort(([left], [right]) => compareUtf16CodeUnits(left, right))
-      .map(([entryId, entry]) => ({
-        entryId,
-        kind: entry.type,
-        defaultEnabled: workshopEntryDefaultEnabled(entry),
-      })),
+    entries: workshopCandidateEntries(source.draft.entries),
   });
 }
 
 function projectInvalidVersionIssue(
-  issue: ResolverIssueV1,
+  issue: ResolverIssue,
   candidateId: string,
-): ResolverIssueV1 {
+): ResolverIssue {
   const decisionTrail = issue.decisionTrail.filter(({ packageId }) => (
     packageId !== candidateId
   ));

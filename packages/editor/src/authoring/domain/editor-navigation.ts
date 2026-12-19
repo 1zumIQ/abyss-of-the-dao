@@ -1,3 +1,4 @@
+import { JSON_POINTER_PATTERN } from '@daoyuan/schema/json-pointer';
 import { z } from 'zod';
 
 import { assetIdSchema, entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
@@ -5,7 +6,7 @@ import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
 import { workshopNormalizedLabelSchema } from '@daoyuan/domain/dymod/content-text';
 
 const singleSearchValueSchema = z.string().max(1_024);
-const jsonPointerSchema = singleSearchValueSchema.regex(/^(?:\/(?:[^~/]|~0|~1)*)*$/u);
+const jsonPointerSchema = singleSearchValueSchema.regex(JSON_POINTER_PATTERN);
 const positiveIntegerSearchValueSchema = z.string()
   .regex(/^[1-9]\d*$/u)
   .transform(Number)

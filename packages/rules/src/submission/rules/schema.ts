@@ -11,11 +11,11 @@ import {
 import {
   type ValidationRuleFindingV1,
 } from '@daoyuan/rules/findings';
-import {
-  type ValidationSnapshotDataV3,
-} from '@daoyuan/domain/submission/validation-snapshot';
+
+import { isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
 
 import { ruleFinding } from '../findings';
+import type { WorkshopValidationRuleInput } from '../replacements';
 
 function ownedBySchemaRule(path: readonly PropertyKey[]): boolean {
   const [area, field] = path;
@@ -24,9 +24,23 @@ function ownedBySchemaRule(path: readonly PropertyKey[]): boolean {
   return true;
 }
 
-export const submissionSchemaRule = defineRule<ValidationSnapshotDataV3, ValidationRuleFindingV1>({
+/**
+ * A well-formed replacement target whose owner is the package itself or no
+ * direct dependency is the replacement rule's author-facing finding; the
+ * submission schema only backstops it.
+ */
+function ownedByReplacementRule(snapshot: WorkshopValidationRuleInput, path: readonly PropertyKey[]): boolean {
+  const [area, entryId, field, member] = path;
+  if (area !== 'entries' || typeof entryId !== 'string' || field !== 'target' || member !== 'packageId') return false;
+  const entry = snapshot.draft.data.entries[entryId];
+  return entry !== undefined
+    && isWorkshopReplacementEntry(entry);
+}
+
+/** Version 5 admits an entity replacement with a text patch alone. */
+export const submissionSchemaRule = defineRule<WorkshopValidationRuleInput, ValidationRuleFindingV1>({
   ruleId: 'submission.schema',
-  ruleVersion: '3',
+  ruleVersion: '5',
   target: 'snapshot',
   evaluate(snapshot) {
     const projection = projectValidationSnapshotToSubmissionContent(snapshot);
@@ -41,7 +55,7 @@ export const submissionSchemaRule = defineRule<ValidationSnapshotDataV3, Validat
       });
     }
     return projection.issues
-      .filter(({ path }) => ownedBySchemaRule(path))
+      .filter(({ path }) => ownedBySchemaRule(path) && !ownedByReplacementRule(snapshot, path))
       .map(({ path, message }) => ruleFinding(
         'submission_schema_invalid',
         message,

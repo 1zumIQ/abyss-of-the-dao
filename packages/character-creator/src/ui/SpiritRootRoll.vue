@@ -2,7 +2,7 @@
 import { ccText } from '../i18n';
 import { computed, ref, watch } from 'vue';
 import type { OpeningCoreVersion } from '@daoyuan/content/versioning/cards';
-import { openingModeRules } from '@daoyuan/rules/opening';
+import { canRollOpeningRoots, openingModeRules } from '@daoyuan/rules/opening';
 import type { OpeningDraft } from '@daoyuan/domain/opening/draft';
 import { openingFortunes } from '../opening-fortunes';
 import { drawOpeningRoots } from '../random';
@@ -12,7 +12,7 @@ import RollMeter from './RollMeter.vue';
 /** The spirit root roll inside its sheet cell: result, earlier results this session, rolls used and Reroll. */
 const props = defineProps<{ draft: OpeningDraft; version: OpeningCoreVersion; disabled: boolean; labelledby: string }>();
 const emit = defineEmits<{ change: [draft: OpeningDraft, rolled: boolean]; error: [error: unknown] }>();
-const limit = computed(() => openingModeRules(props.draft.mode, props.version).spiritRootRolls);
+const rules = computed(() => openingModeRules(props.draft.mode, props.version));
 const used = computed(() => props.draft.random.spiritRootRolls);
 const simple = computed(() => props.draft.mode === 'simple');
 const result = computed(() => simple.value ? props.draft.protagonist.spiritRoot : props.draft.random.spiritRootResult);
@@ -71,23 +71,23 @@ function choose(event: Event) {
       <RollMeter
         v-if="!simple"
         :used="used"
-        :limit="limit"
+        :limit="rules.spiritRootRolls"
       />
       <button
         type="button"
         class="cc-button cc-root-roll__button"
         :class="used ? 'cc-button--outline' : 'cc-button--primary'"
         :aria-label="used ? ccText('Reroll spirit root') : undefined"
-        :disabled="disabled || (!simple && used >= limit)"
+        :disabled="disabled || !canRollOpeningRoots(draft, version, 1)"
         @click="roll(1)"
       >
         <CcIcon name="dice" />{{ used ? ccText('Reroll') : ccText('Roll spirit root') }}
       </button>
       <button
-        v-if="version === '5.7.0' && draft.mode !== 'hard'"
+        v-if="rules.batchRoots"
         type="button"
         class="cc-button cc-button--outline"
-        :disabled="disabled || (!simple && (draft.random.spiritRootTenUsed || used + 10 > limit))"
+        :disabled="disabled || !canRollOpeningRoots(draft, version, 10)"
         @click="roll(10)"
       >
         {{ ccText('Roll 10') }}

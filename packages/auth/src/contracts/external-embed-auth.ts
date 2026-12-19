@@ -1,4 +1,5 @@
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
+import { canonicalIsoTimestampSchema } from '@daoyuan/schema/text';
 import { z } from 'zod';
 import { daoyuanWikiLegalVersionSchema } from './legal';
 
@@ -33,11 +34,6 @@ export const externalAuthEmbedReturnToSchema = z.string()
       return false;
     }
   }, { message: 'Expected a canonical external-auth return path' });
-
-const canonicalIsoTimestampSchema = z.string().refine((value) => {
-  const timestamp = Date.parse(value);
-  return Number.isFinite(timestamp) && new Date(timestamp).toISOString() === value;
-}, { message: 'Expected a canonical ISO timestamp' });
 
 const externalAuthAttemptCreateRequestDataSchema = z.strictObject({
   returnTo: externalAuthEmbedReturnToSchema,

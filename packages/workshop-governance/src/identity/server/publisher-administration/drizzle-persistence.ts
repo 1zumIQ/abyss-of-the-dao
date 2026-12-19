@@ -7,7 +7,6 @@ import {
   WorkshopPublisherAdministrationError,
   requireWorkshopCapability,
   workshopActorSchema,
-  workshopAdminSearchPattern,
   workshopPublisherAdministrationAuditCodec,
   workshopPublisherListReadModelSchemaV1,
   workshopPublisherDetailReadModelSchemaV1,
@@ -15,12 +14,14 @@ import {
   workshopPublisherRoleHistoryReadModelSchemaV1,
   workshopPublisherWorkSchemaV1,
   workshopSecurityAuditCodec,
+  type ListWorkshopAdminHistoryQueryV1,
   type WorkshopActor,
   type WorkshopPublisherAdminMutationResultV1,
   type WorkshopPublisherAdministrationAuditDataV1,
   type WorkshopPublisherReferenceV1,
   type WorkshopPublisherSecurityStateV1,
   type WorkshopRole,
+  canonicalWorkshopRoles,
 } from '@daoyuan/workshop-governance/identity/domain';
 import {
   WORKSHOP_PROFILE_ROW_LOCK,
@@ -46,7 +47,7 @@ import {
 } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/pg-core';
 
-import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
+import { workshopContainsPattern, type WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
@@ -89,17 +90,6 @@ type InternalRoleMutationRecord = Readonly<
       grantSource: 'operator';
     })
 >;
-
-const canonicalRoleOrder = Object.freeze({
-  moderator: 0,
-  admin: 1,
-} satisfies Record<WorkshopRole, number>);
-
-function canonicalRoles(roles: Iterable<WorkshopRole>): WorkshopRole[] {
-  return [...new Set(roles)].sort(
-    (left, right) => canonicalRoleOrder[left] - canonicalRoleOrder[right],
-  );
-}
 
 function nextSecurityRevision(current: number): number {
   if (!Number.isSafeInteger(current) || current < 0 || current >= Number.MAX_SAFE_INTEGER) {
@@ -149,7 +139,7 @@ const readRolesByProfile = Effect.fn('governance.read-roles-by-profile')(functio
     roles.set(row.profileId, current);
   }
   for (const [profileId, values] of roles) {
-    roles.set(profileId, canonicalRoles(values));
+    roles.set(profileId, canonicalWorkshopRoles(values));
   }
   return roles;
 });
@@ -186,7 +176,7 @@ const readCurrentAdmin = Effect.fn('governance.read-current-admin')(function* (
     profileId: profile.profileId,
     publisherId: profile.publisherId,
     status: profile.status,
-    roles: canonicalRoles(rows.flatMap(({ role }) => role ? [role] : [])),
+    roles: canonicalWorkshopRoles(rows.flatMap(({ role }) => role ? [role] : [])),
   });
   requireWorkshopCapability(actor, 'manage_roles');
   return actor;
@@ -266,7 +256,7 @@ function summaryFromRow(
     username: profile.username,
     displayName: profile.displayName,
     status: profile.status,
-    roles: canonicalRoles(roles),
+    roles: canonicalWorkshopRoles(roles),
     createdAt: profile.createdAt.toISOString(),
     updatedAt: profile.updatedAt.toISOString(),
     lastSeenAt: profile.lastSeenAt.toISOString(),
@@ -357,14 +347,14 @@ const lockMutationContext = Effect.fn('governance.lock-mutation-context')(functi
     profileId: actorProfile.profileId,
     publisherId: actorProfile.publisherId,
     status: actorProfile.status,
-    roles: canonicalRoles(rolesByProfile.get(actorProfileId) ?? []),
+    roles: canonicalWorkshopRoles(rolesByProfile.get(actorProfileId) ?? []),
   });
   requireWorkshopCapability(actor, 'manage_roles');
   if (!targetProfile) throw notFound();
   return Object.freeze({
     actor,
     targetProfile,
-    targetRoles: canonicalRoles(rolesByProfile.get(targetProfile.profileId) ?? []),
+    targetRoles: canonicalWorkshopRoles(rolesByProfile.get(targetProfile.profileId) ?? []),
   });
 });
 
@@ -409,7 +399,7 @@ const lockOperatorRoleGrantContext = Effect.fn('governance.lock-operator-role-gr
   return Object.freeze({
     actor: null,
     targetProfile,
-    targetRoles: canonicalRoles(roles.get(targetProfile.profileId) ?? []),
+    targetRoles: canonicalWorkshopRoles(roles.get(targetProfile.profileId) ?? []),
   });
 });
 
@@ -533,14 +523,11 @@ const insertAdministrationAudit = Effect.fn('governance.insert-administration-au
   }));
 });
 
-function historyCursorCondition(
-  cursor: Readonly<{ occurredAt: string; eventId: string }> | null,
-) {
+const occurredAtMilliseconds = sql<Date>`date_trunc('milliseconds', ${workshopSecurityAuditEvents.occurredAt})`;
+
+function historyCursorCondition(cursor: ListWorkshopAdminHistoryQueryV1['cursor']) {
   if (!cursor) return undefined;
   const occurredAt = new Date(cursor.occurredAt);
-  const occurredAtMilliseconds = sql<Date>`date_trunc(
-    'milliseconds', ${workshopSecurityAuditEvents.occurredAt}
-  )`;
   return or(
     lt(occurredAtMilliseconds, occurredAt),
     and(
@@ -549,6 +536,35 @@ function historyCursorCondition(
     ),
   );
 }
+
+const readHistoryPage = Effect.fn('governance.read-publisher-history')(function* (
+  transaction: WorkshopDatabaseTransaction,
+  profileId: string,
+  query: ListWorkshopAdminHistoryQueryV1,
+  eventTypes: readonly string[],
+) {
+  const actor = alias(workshopPublisherProfiles, 'history_actor_profile');
+  const rows = yield* awaitPort(transaction.select({
+    eventId: workshopSecurityAuditEvents.eventId,
+    eventType: workshopSecurityAuditEvents.eventType,
+    actorPublisherId: actor.publisherId,
+    actorDisplayName: actor.lastKnownDisplayName,
+    actorUsername: actor.lastKnownUsername,
+    detailsEnvelope: workshopSecurityAuditEvents.detailsEnvelope,
+    occurredAt: workshopSecurityAuditEvents.occurredAt,
+  }).from(workshopSecurityAuditEvents)
+    .leftJoin(actor, eq(actor.profileId, workshopSecurityAuditEvents.actorProfileId))
+    .where(and(
+      eq(workshopSecurityAuditEvents.subjectProfileId, profileId),
+      inArray(workshopSecurityAuditEvents.eventType, [...eventTypes]),
+      historyCursorCondition(query.cursor),
+    ))
+    .orderBy(desc(occurredAtMilliseconds), desc(workshopSecurityAuditEvents.eventId))
+    .limit(query.limit + 1));
+  const page = rows.slice(0, query.limit);
+  const last = rows.length > query.limit ? page.at(-1) : undefined;
+  return { page, nextCursor: last ? { occurredAt: last.occurredAt.toISOString(), eventId: last.eventId } : null };
+});
 
 /** The operator of a history event as a page names them, or null when no account acted. */
 function actorReference(row: Readonly<{
@@ -713,7 +729,7 @@ const mutatePublisherRole = Effect.fn('governance.mutate-publisher-role')(functi
       })
       .where(eq(workshopRoleGrants.roleGrantId, activeGrant!.roleGrantId)));
   }
-  const afterRoles = canonicalRoles(
+  const afterRoles = canonicalWorkshopRoles(
     record.action === 'grant'
       ? [...context.targetRoles, record.role]
       : context.targetRoles.filter((role) => role !== record.role),
@@ -780,7 +796,7 @@ WorkshopPublisherAdministrationPersistence<WorkshopDatabaseTransaction> {
     listPublishers(transaction, actorProfileId, query) {
       return runPromise(Effect.gen(function* () {
         yield* readCurrentAdmin(transaction, actorProfileId);
-        const searchPattern = query.search ? workshopAdminSearchPattern(query.search) : null;
+        const searchPattern = query.search ? workshopContainsPattern(query.search) : null;
         const conditions = [
           searchPattern === null
             ? undefined
@@ -911,38 +927,9 @@ WorkshopPublisherAdministrationPersistence<WorkshopDatabaseTransaction> {
         yield* readCurrentAdmin(transaction, actorProfileId);
         const target = yield* readTargetProfile(transaction, publisherId, true);
         if (!target) return null;
-        const actorProfile = alias(workshopPublisherProfiles, 'punishment_actor_profile');
-        const rows = yield* awaitPort(transaction
-          .select({
-            eventId: workshopSecurityAuditEvents.eventId,
-            eventType: workshopSecurityAuditEvents.eventType,
-            actorPublisherId: actorProfile.publisherId,
-            actorDisplayName: actorProfile.lastKnownDisplayName,
-            actorUsername: actorProfile.lastKnownUsername,
-            detailsEnvelope: workshopSecurityAuditEvents.detailsEnvelope,
-            occurredAt: workshopSecurityAuditEvents.occurredAt,
-          })
-          .from(workshopSecurityAuditEvents)
-          .leftJoin(
-            actorProfile,
-            eq(actorProfile.profileId, workshopSecurityAuditEvents.actorProfileId),
-          )
-          .where(and(
-            eq(workshopSecurityAuditEvents.subjectProfileId, target.profileId),
-            eq(
-              workshopSecurityAuditEvents.eventType,
-              WORKSHOP_PUBLISHER_STATUS_AUDIT_EVENT_TYPE,
-            ),
-            historyCursorCondition(query.cursor),
-          ))
-          .orderBy(
-            desc(sql<Date>`date_trunc(
-              'milliseconds', ${workshopSecurityAuditEvents.occurredAt}
-            )`),
-            desc(workshopSecurityAuditEvents.eventId),
-          )
-          .limit(query.limit + 1));
-        const page = rows.slice(0, query.limit);
+        const { page, nextCursor } = yield* readHistoryPage(transaction, target.profileId, query, [
+          WORKSHOP_PUBLISHER_STATUS_AUDIT_EVENT_TYPE,
+        ]);
         const items = page.map((event) => {
           const decoded = workshopPublisherAdministrationAuditCodec.safeDecode(
             event.detailsEnvelope,
@@ -965,15 +952,11 @@ WorkshopPublisherAdministrationPersistence<WorkshopDatabaseTransaction> {
             occurredAt: event.occurredAt.toISOString(),
           });
         });
-        const cursorSource = rows.length > query.limit ? page.at(-1) : undefined;
         return workshopPublisherPunishmentHistoryReadModelSchemaV1.parse({
           publisherId,
           securityRevision: target.securityRevision,
           items,
-          nextCursor: cursorSource ? Object.freeze({
-            occurredAt: cursorSource.occurredAt.toISOString(),
-            eventId: cursorSource.eventId,
-          }) : null,
+          nextCursor,
         });
       }));
     },
@@ -984,39 +967,11 @@ WorkshopPublisherAdministrationPersistence<WorkshopDatabaseTransaction> {
         const target = yield* readTargetProfile(transaction, publisherId, true);
         if (!target) return null;
         const roles = yield* readRolesByProfile(transaction, [target.profileId]);
-        const actorProfile = alias(workshopPublisherProfiles, 'role_history_actor_profile');
-        const rows = yield* awaitPort(transaction
-          .select({
-            eventId: workshopSecurityAuditEvents.eventId,
-            eventType: workshopSecurityAuditEvents.eventType,
-            actorPublisherId: actorProfile.publisherId,
-            actorDisplayName: actorProfile.lastKnownDisplayName,
-            actorUsername: actorProfile.lastKnownUsername,
-            detailsEnvelope: workshopSecurityAuditEvents.detailsEnvelope,
-            occurredAt: workshopSecurityAuditEvents.occurredAt,
-          })
-          .from(workshopSecurityAuditEvents)
-          .leftJoin(
-            actorProfile,
-            eq(actorProfile.profileId, workshopSecurityAuditEvents.actorProfileId),
-          )
-          .where(and(
-            eq(workshopSecurityAuditEvents.subjectProfileId, target.profileId),
-            inArray(workshopSecurityAuditEvents.eventType, [
-              WORKSHOP_PUBLISHER_ROLE_GRANTED_AUDIT_EVENT_TYPE,
-              WORKSHOP_PUBLISHER_ROLE_REVOKED_AUDIT_EVENT_TYPE,
-              BOOTSTRAP_ADMIN_EVENT_TYPE,
-            ]),
-            historyCursorCondition(query.cursor),
-          ))
-          .orderBy(
-            desc(sql<Date>`date_trunc(
-              'milliseconds', ${workshopSecurityAuditEvents.occurredAt}
-            )`),
-            desc(workshopSecurityAuditEvents.eventId),
-          )
-          .limit(query.limit + 1));
-        const page = rows.slice(0, query.limit);
+        const { page, nextCursor } = yield* readHistoryPage(transaction, target.profileId, query, [
+          WORKSHOP_PUBLISHER_ROLE_GRANTED_AUDIT_EVENT_TYPE,
+          WORKSHOP_PUBLISHER_ROLE_REVOKED_AUDIT_EVENT_TYPE,
+          BOOTSTRAP_ADMIN_EVENT_TYPE,
+        ]);
         const items = page.map((event) => {
           if (
             event.eventType === WORKSHOP_PUBLISHER_ROLE_GRANTED_AUDIT_EVENT_TYPE
@@ -1073,16 +1028,12 @@ WorkshopPublisherAdministrationPersistence<WorkshopDatabaseTransaction> {
             occurredAt: event.occurredAt.toISOString(),
           });
         });
-        const cursorSource = rows.length > query.limit ? page.at(-1) : undefined;
         return workshopPublisherRoleHistoryReadModelSchemaV1.parse({
           publisherId,
           securityRevision: target.securityRevision,
-          currentRoles: canonicalRoles(roles.get(target.profileId) ?? []),
+          currentRoles: canonicalWorkshopRoles(roles.get(target.profileId) ?? []),
           items,
-          nextCursor: cursorSource ? Object.freeze({
-            occurredAt: cursorSource.occurredAt.toISOString(),
-            eventId: cursorSource.eventId,
-          }) : null,
+          nextCursor,
         });
       }));
     },
@@ -1218,7 +1169,7 @@ export function createDrizzleOperatorRoleGrantPersistence(): WorkshopOperatorRol
           bootstrapCompleted: yield* hasHistoricalBootstrapGrant(transaction),
           profileId: target.profileId,
           publisherId: target.publisherId,
-          roles: canonicalRoles(roles.get(target.profileId) ?? []),
+          roles: canonicalWorkshopRoles(roles.get(target.profileId) ?? []),
           securityRevision: target.securityRevision,
           status: target.status,
         });

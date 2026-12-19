@@ -73,6 +73,66 @@ function registryIndex(
   });
 }
 
+type AvailableFixturePackage = Extract<RegistryIndex['packages'][number], { availability: 'available' }>;
+
+function availableFixturePackage(index: RegistryIndex): AvailableFixturePackage {
+  const pkg = index.packages.find(({ packageId }) => packageId.startsWith('mod:'));
+  if (pkg?.availability !== 'available') throw new TypeError('Expected the available fixture package');
+  return pkg;
+}
+
+function withRelations(
+  index: RegistryIndex,
+  dependencies: Readonly<Record<string, string>>,
+  conflicts: Readonly<Record<string, string>> = {},
+): RegistryIndex {
+  const pkg = availableFixturePackage(index);
+  return decodeRegistryIndexWire(encodeRegistryIndexWire({
+    ...index,
+    packages: [{
+      ...pkg,
+      releases: pkg.releases.map((release) => ({
+        ...release,
+        counts: {
+          ...release.counts,
+          dependencies: Object.keys(dependencies).length,
+          conflicts: Object.keys(conflicts).length,
+        },
+        dependencies: { ...dependencies },
+        conflicts: { ...conflicts },
+      })),
+    }],
+  }));
+}
+
+/** Adds the official character-pool DLC release for one exact core version. */
+function withCharacterPool(index: RegistryIndex, coreVersion: string): RegistryIndex {
+  const pkg = availableFixturePackage(index);
+  const [release] = pkg.releases;
+  return decodeRegistryIndexWire(encodeRegistryIndexWire({
+    ...index,
+    packages: [{
+      packageId: 'dlc:daoyuan.workshop_character_pool',
+      type: 'dlc',
+      availability: 'available',
+      publisher: null,
+      releases: [{
+        ...release,
+        version: coreVersion,
+        displayName: 'Workshop character pool',
+        counts: { ...release.counts, dependencies: 1, conflicts: 0, worldbookEntries: 0, regexEntries: 8 },
+        dependencies: { 'daoyuan.core': coreVersion },
+        conflicts: {},
+        releaseDocument: {
+          ...release.releaseDocument,
+          pathname: `packages/018f2000-0000-7000-8000-000000000003/releases/${coreVersion}/release-document.json`,
+        },
+        artifact: { ...release.artifact, sha256: 'c'.repeat(64) },
+      }],
+    }, ...index.packages],
+  }));
+}
+
 describe('Registry CardManifest drift recomputation', () => {
   it('does not require a core installation path for data-only released presets', async () => {
     const manifest = await loadPublishedCardManifest('5.2.0');
@@ -142,6 +202,57 @@ describe('Registry CardManifest drift recomputation', () => {
       packageCount: 1,
       releaseCount: 1,
     });
+  });
+
+  it('proves historical component dependencies against the single core', async () => {
+    const v52 = await loadPublishedCardManifest('5.2.0');
+    // A component dependency requires the core with its signed range, even
+    // for a component that no card lists any more.
+    for (const componentId of [v52.components.find(({ id }) => id !== 'daoyuan.core')!.id, 'daoyuan.retired_component']) {
+      await expect(runPromise(recomputeRegistryCardManifestDriftV1(
+        [v52],
+        withRelations(registryIndex([v52]), { [componentId]: '^5.2.0' }),
+      ))).resolves.toEqual({ coreVersionCount: 1, packageCount: 1, releaseCount: 1 });
+      await expect(runPromise(recomputeRegistryCardManifestDriftV1(
+        [v52],
+        withRelations(registryIndex([v52]), { [componentId]: '^5.3.0' }),
+      ))).rejects.toMatchObject({ reason: 'release_incompatible' });
+    }
+  });
+
+  it('proves a character-injection dependency through the character-pool DLC', async () => {
+    const v52 = await loadPublishedCardManifest('5.2.0');
+    const dependent = withRelations(registryIndex([v52]), {
+      'daoyuan.regex.workshop_character_injection': '^5.2.0',
+    });
+
+    await expect(runPromise(recomputeRegistryCardManifestDriftV1([v52], dependent)))
+      .rejects.toMatchObject({ reason: 'release_incompatible' });
+    await expect(runPromise(recomputeRegistryCardManifestDriftV1([v52], withCharacterPool(dependent, '5.2.0'))))
+      .resolves.toEqual({ coreVersionCount: 1, packageCount: 2, releaseCount: 2 });
+  });
+
+  it('skips a release that a card-component conflict makes ineligible on every card', async () => {
+    const v52 = await loadPublishedCardManifest('5.2.0');
+    const component = v52.components.find(({ id }) => id !== 'daoyuan.core')!.id;
+    // Even a range no card version satisfies leaves the release ineligible
+    // rather than incompatible with the proposed manifests.
+    for (const conflicts of [{ [component]: '*' }, { 'daoyuan.retired_component': '<1.0.0' }]) {
+      await expect(runPromise(recomputeRegistryCardManifestDriftV1(
+        [v52],
+        withRelations(registryIndex([v52]), { 'daoyuan.core': '^5.2.0' }, conflicts),
+      ))).resolves.toEqual({ coreVersionCount: 1, packageCount: 1, releaseCount: 0 });
+    }
+    // A core conflict keeps its proof.
+    const viaPool = { 'dlc:daoyuan.workshop_character_pool': '^5.2.0' };
+    await expect(runPromise(recomputeRegistryCardManifestDriftV1(
+      [v52],
+      withCharacterPool(withRelations(registryIndex([v52]), viaPool), '5.2.0'),
+    ))).resolves.toMatchObject({ releaseCount: 2 });
+    await expect(runPromise(recomputeRegistryCardManifestDriftV1(
+      [v52],
+      withCharacterPool(withRelations(registryIndex([v52]), viaPool, { 'daoyuan.core': '^5.2.0' }), '5.2.0'),
+    ))).rejects.toMatchObject({ reason: 'release_incompatible' });
   });
 
   it('wraps malformed target catalogs as an observable recomputation failure', async () => {

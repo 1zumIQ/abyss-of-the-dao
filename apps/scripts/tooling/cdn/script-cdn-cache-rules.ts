@@ -1,5 +1,9 @@
 import { z } from 'zod';
 
+import {
+  planCloudflareRules,
+  type CloudflareWafRuleState,
+} from '@daoyuan/cloudflare-waf/rules';
 import { stableSerialize } from '@daoyuan/cloudflare-waf/fingerprint';
 import { markerExpression } from './script-cdn-region-rules';
 import { DEFAULT_SCRIPT_CDN_ORIGIN } from './script-cdn-delivery';
@@ -22,47 +26,7 @@ const cacheRuleSchema = z.object({
   ref: z.string().min(1),
 }).loose();
 
-const cloudflareCacheRuleSchema = z.object({
-  id: z.string().min(1).optional(),
-  ref: z.string().min(1).optional(),
-}).loose();
-
-const cloudflareErrorSchema = z.object({
-  code: z.union([z.number(), z.string()]).optional(),
-  message: z.string().optional(),
-}).loose();
-
-const cacheRulesetSchema = z.object({
-  id: z.string().min(1),
-  rules: z.array(cloudflareCacheRuleSchema),
-}).loose();
-
-const cacheRulesetResponseSchema = z.object({
-  success: z.boolean(),
-  errors: z.array(cloudflareErrorSchema).default([]),
-  result: cacheRulesetSchema,
-}).loose();
-
-const cloudflareResponseSchema = z.object({
-  success: z.boolean(),
-  errors: z.array(cloudflareErrorSchema).default([]),
-  result: z.unknown().optional(),
-}).loose();
-
-export type ScriptCdnCacheRule = z.infer<typeof cacheRuleSchema>;
-type CloudflareCacheRule = z.infer<typeof cloudflareCacheRuleSchema>;
-export type ScriptCdnCacheRuleset = z.infer<typeof cacheRulesetSchema>;
-export type CloudflareCacheRulesResponse = z.infer<typeof cloudflareResponseSchema>;
-
-type ScriptCdnCacheRulePlan = Readonly<{
-  add: readonly ScriptCdnCacheRule[];
-  reuse: readonly ScriptCdnCacheRule[];
-  update: readonly Readonly<{
-    id: string;
-    current: ScriptCdnCacheRule;
-    desired: ScriptCdnCacheRule;
-  }>[];
-}>;
+export type ScriptCdnCacheRule = z.output<typeof cacheRuleSchema>;
 
 const RULE_REFS = Object.freeze({
   latest: 'daoyuan_scripts_latest_respect_origin',
@@ -118,62 +82,19 @@ export function createScriptCdnCacheRules(
   ]);
 }
 
-export function decodeCloudflareCacheRulesetResponse(
-  input: unknown,
-): ScriptCdnCacheRuleset {
-  const response = cacheRulesetResponseSchema.parse(input);
-  assertCloudflareCacheRulesSucceeded(response);
-  return response.result;
-}
-
-export function assertCloudflareCacheRulesResponse(input: unknown): void {
-  assertCloudflareCacheRulesSucceeded(decodeCloudflareCacheRulesResponse(input));
-}
-
-export function decodeCloudflareCacheRulesResponse(
-  input: unknown,
-): CloudflareCacheRulesResponse {
-  return cloudflareResponseSchema.parse(input);
-}
-
 export function planScriptCdnCacheRules(
-  currentRules: readonly CloudflareCacheRule[],
+  currentRules: readonly CloudflareWafRuleState[],
   desiredRules = createScriptCdnCacheRules(),
-): ScriptCdnCacheRulePlan {
-  const add: ScriptCdnCacheRule[] = [];
-  const reuse: ScriptCdnCacheRule[] = [];
-  const update: Array<{
-    id: string;
-    current: ScriptCdnCacheRule;
-    desired: ScriptCdnCacheRule;
-  }> = [];
-
-  for (const desired of desiredRules) {
-    const matches = currentRules.filter(({ ref }) => ref === desired.ref);
-    if (matches.length > 1) {
-      throw new Error(`Duplicate Cloudflare Cache Rule ref: ${desired.ref}`);
-    }
-    const providerRule = matches[0];
-    if (!providerRule) {
-      add.push(desired);
-      continue;
-    }
-    const current = decodeManagedCacheRule(providerRule, desired.ref);
-    if (cacheRuleFingerprint(current) === cacheRuleFingerprint(desired)) {
-      reuse.push(current);
-      continue;
-    }
-    if (!current.id) {
-      throw new Error(`Cloudflare Cache Rule cannot be updated without an ID: ${desired.ref}`);
-    }
-    update.push({ id: current.id, current, desired });
-  }
-
-  return Object.freeze({ add, reuse, update });
+) {
+  return planCloudflareRules(currentRules, desiredRules, {
+    label: 'Cloudflare Cache Rule',
+    decode: decodeManagedCacheRule,
+    fingerprint: cacheRuleFingerprint,
+  });
 }
 
 function decodeManagedCacheRule(
-  rule: CloudflareCacheRule,
+  rule: CloudflareWafRuleState,
   ref: string,
 ): ScriptCdnCacheRule {
   const decoded = cacheRuleSchema.safeParse(rule);
@@ -209,18 +130,6 @@ function cdnHostname(assetOrigin: string): string {
     throw new Error('Script CDN Cache Rules require a canonical HTTPS asset origin');
   }
   return url.hostname;
-}
-
-function assertCloudflareCacheRulesSucceeded({
-  success,
-  errors,
-}: z.infer<typeof cloudflareResponseSchema>): void {
-  if (success) return;
-  const details = errors
-    .map(({ code, message }) => [code, message].filter(Boolean).join(': '))
-    .filter(Boolean)
-    .join('; ');
-  throw new Error(`Cloudflare Cache Rules request failed${details ? `: ${details}` : ''}`);
 }
 
 function cacheRuleFingerprint(rule: ScriptCdnCacheRule): string {

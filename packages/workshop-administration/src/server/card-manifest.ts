@@ -2,100 +2,101 @@ import 'server-only';
 
 import {
   isPublishedCardCoreVersion,
-  loadPublishedCardManifestSnapshot,
-  type PublishedCardManifestSnapshot,
+  loadPublishedCardCoreSnapshot,
+  type PublishedCardCoreSnapshot,
 } from '@daoyuan/card-data/manifests';
 import { CARD_MANIFEST_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
+import { DAOYUAN_CORE_ID } from '@daoyuan/domain/card-manifest';
 
 import {
+  CARD_MANIFEST_ADMINISTRATION_ENTRY_KINDS,
   WorkshopCardManifestAdministrationSchemaVersion,
-  cardManifestAdministrationViewSchemaV1,
-  type CardManifestAdministrationViewV1,
+  cardManifestAdministrationViewSchemaV2,
+  type CardManifestAdministrationView,
 } from '@daoyuan/workshop-administration/domain';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
-function projectManifestSummary(snapshot: PublishedCardManifestSnapshot) {
+type CardBuiltinEntry = PublishedCardCoreSnapshot['card']['entries'][number];
+
+function projectCoreSummary({ cardManifestHash, published, card }: PublishedCardCoreSnapshot) {
   return {
-    ...(snapshot.manifest.contentVersion === undefined ? {} : { contentVersion: snapshot.manifest.contentVersion }),
-    coreVersion: snapshot.manifest.coreVersion,
-    cardManifestHash: snapshot.cardManifestHash,
+    ...(card.contentVersion === undefined ? {} : { contentVersion: card.contentVersion }),
+    coreVersion: card.coreVersion,
+    cardManifestHash,
+    publishedSchemaVersion: published.schemaVersion,
     source: {
-      catalogVersion: snapshot.manifest.source.catalogVersion,
-      formalName: snapshot.manifest.source.formalName,
-      aliases: [...snapshot.manifest.source.aliases],
-      contentHash: snapshot.manifest.source.contentHash,
+      catalogVersion: card.source.catalogVersion,
+      formalName: card.source.formalName,
+      aliases: [...card.source.aliases],
+      contentHash: card.source.contentHash,
     },
-    componentCount: snapshot.manifest.components.length,
-    entryCount: snapshot.manifest.entries.length,
+    entryCount: card.entries.length,
+    entryGroupCount: card.entryGroups.length,
   };
 }
 
+/** A group's members counted by kind, in kind order, for the kinds it has. */
+function countMembersByKind(members: readonly Pick<CardBuiltinEntry, 'kind'>[]) {
+  return CARD_MANIFEST_ADMINISTRATION_ENTRY_KINDS.flatMap((kind) => {
+    const count = members.filter((member) => member.kind === kind).length;
+    return count === 0 ? [] : [{ kind, count }];
+  });
+}
+
 export function projectCardManifestAdministrationView(
-  selected: PublishedCardManifestSnapshot,
-  snapshotsInPublishedOrder: readonly PublishedCardManifestSnapshot[],
-): CardManifestAdministrationViewV1 {
+  selected: PublishedCardCoreSnapshot,
+  snapshotsInPublishedOrder: readonly PublishedCardCoreSnapshot[],
+): CardManifestAdministrationView {
   const entriesById = new Map(
-    selected.manifest.entries.map((entry) => [entry.entryId, entry]),
+    selected.card.entries.map((entry) => [entry.entryId, entry]),
   );
-  return cardManifestAdministrationViewSchemaV1.parse({
+  return cardManifestAdministrationViewSchemaV2.parse({
     schemaVersion: WorkshopCardManifestAdministrationSchemaVersion,
-    items: snapshotsInPublishedOrder.map(projectManifestSummary),
+    items: snapshotsInPublishedOrder.map(projectCoreSummary),
     selected: {
-      ...projectManifestSummary(selected),
+      ...projectCoreSummary(selected),
       validation: 'loader-and-codec-valid',
-      components: selected.manifest.components.map((component) => ({
-        id: component.id,
-        displayName: component.displayName,
-        description: component.description,
-        required: component.required,
-        dependencies: Object.entries(component.dependencies)
-          .sort(([left], [right]) => left.localeCompare(right))
-          .map(([targetId, range]) => ({ targetId, range })),
-        conflicts: Object.entries(component.conflicts)
-          .sort(([left], [right]) => left.localeCompare(right))
-          .map(([targetId, range]) => ({ targetId, range })),
-        entries: component.memberEntryIds.map((entryId) => {
+      coreId: DAOYUAN_CORE_ID,
+      entries: selected.card.entries.map((entry) => ({
+        entryId: entry.entryId,
+        kind: entry.kind,
+        defaultEnabled: entry.defaultEnabled,
+        sourceBinding: {
+          sourceType: entry.sourceBinding.sourceType,
+          sourceId: entry.sourceBinding.sourceId,
+          sourceName: entry.sourceBinding.sourceName,
+          contentHash: entry.sourceBinding.contentHash,
+        },
+      })),
+      entryGroups: selected.card.entryGroups.map((group) => {
+        const members = group.memberEntryIds.map((entryId) => {
           const entry = entriesById.get(entryId);
           if (!entry) {
-            throw new TypeError(`CardComponent references unknown entry: ${entryId}`);
+            throw new TypeError(`Entry Group ${group.id} references an entry outside the core: ${entryId}`);
           }
-          const identity = {
+          return {
             entryId: entry.entryId,
             kind: entry.kind,
             defaultEnabled: entry.defaultEnabled,
           };
-          if (entry.provenance === 'build-generated') {
-            return {
-              ...identity,
-              provenance: entry.provenance,
-              derivedFromEntryId: entry.derivedFromEntryId,
-              targetIdentity: {
-                id: entry.tavernRegex.id,
-                scriptName: entry.tavernRegex.scriptName,
-              },
-            };
-          }
-          return {
-            ...identity,
-            provenance: entry.provenance,
-            sourceBinding: {
-              sourceType: entry.sourceBinding.sourceType,
-              sourceId: entry.sourceBinding.sourceId,
-              sourceName: entry.sourceBinding.sourceName,
-              contentHash: entry.sourceBinding.contentHash,
-            },
-          };
-        }),
-      })),
+        });
+        return {
+          id: group.id,
+          displayName: group.displayName,
+          description: group.description,
+          memberCounts: countMembersByKind(members),
+          members,
+        };
+      }),
     },
   });
 }
 
 export function readCardManifestAdministrationView(
   requestedCoreVersion?: string,
-): Promise<CardManifestAdministrationViewV1 | null> {
+): Promise<CardManifestAdministrationView | null> {
   return runPromise(Effect.gen(function* () {
     const selectedVersion = requestedCoreVersion
       ?? CARD_MANIFEST_CORE_VERSIONS.at(-1);
@@ -104,16 +105,12 @@ export function readCardManifestAdministrationView(
     }
     const snapshotsInPublishedOrder = yield* Effect.forEach(
       CARD_MANIFEST_CORE_VERSIONS,
-      (coreVersion) => portStep(() => loadPublishedCardManifestSnapshot(coreVersion)),
+      (coreVersion) => portStep(() => loadPublishedCardCoreSnapshot(coreVersion)),
       { concurrency: 'unbounded' },
     );
-    const snapshotsByVersion = new Map(
-      snapshotsInPublishedOrder.map((snapshot) => [
-        snapshot.manifest.coreVersion,
-        snapshot,
-      ]),
+    const selected = snapshotsInPublishedOrder.find(
+      (snapshot) => snapshot.card.coreVersion === selectedVersion,
     );
-    const selected = snapshotsByVersion.get(selectedVersion);
     if (!selected) {
       throw new TypeError(`Published CardManifest is unavailable: ${selectedVersion}`);
     }

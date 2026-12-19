@@ -1,3 +1,4 @@
+import { isHostRecord as isRecord } from '../host-operations/values';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 
@@ -6,9 +7,9 @@ import { runnerOnTimers } from '@daoyuan/effect-kit/timer-runner';
 import { runnerTimers } from '@daoyuan/effect-kit/timers';
 import type { TimerPort } from '@daoyuan/effect-kit/timer-port';
 import { digestSha256Hex } from '@daoyuan/crypto/sha256';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { canonicalJsonEquals, encodeCanonicalJsonBytes } from '@daoyuan/schema/canonical-json';
 import { z } from 'zod';
-import type { WorkshopTavernRecordedCacheConflictEvidenceV1 } from '@daoyuan/domain/tavern';
+import { sameHostValue, type WorkshopTavernRecordedCacheConflictEvidenceV1 } from '@daoyuan/domain/tavern';
 import { inspectTavernHelperScriptTreesV1, visitTavernHelperScriptIdsV1 } from '@daoyuan/domain/tavern/helper-script';
 
 import { withHostReadDeadline } from '../host-operations/deadline';
@@ -37,6 +38,13 @@ import {
   workshopTavernCharacterLinkKey,
   workshopTavernWorldbookNameSchema,
 } from '../domain';
+import {
+  characterRegexMutationSchema,
+  characterScriptMutationSchema,
+  type CharacterRegexMutation,
+  type CharacterScriptMutation,
+} from '../shared/character-bridge';
+import { distinctBindings, distinctWorldbookNames, worldbookSwitchSchema } from '../shared/worldbook-bridge';
 import { WorkshopBootstrapError } from './bootstrap-error';
 import type { WorkshopTavernCharacterRefresh } from './character-refresh';
 import { createWorkshopChatRefresh, loadSillyTavernScript, type SillyTavernScriptLoader } from './chat-refresh';
@@ -61,18 +69,19 @@ import {
 } from './owner-host-state';
 import {
   type PersistedWorldbookStore,
-  type CharacterRegexTarget,
   type WorkshopWorldbookState,
-  isRecord,
   cloneHostValue,
   getCurrentCharacterRegexState,
-  sameHostValue,
   samePersistedHostValue,
   compareWorldbookWorkingCopy,
+  worldbookHistoryJson,
+  worldbookBodyBytes,
+  type AcknowledgedWorldbookWrite,
   parseCharacterWorldbookBindings,
   createPersistedWorldbookStore,
   readWorkshopWorldbookState,
   materializeManagedWorldbookRaw,
+  rewriteWorkshopWorldbookEntriesRaw,
   readCharacterRegexesFromPayload,
   withoutHostAssignedRegexIds,
   readPersistedCharacter,
@@ -119,41 +128,6 @@ type TavernEventSubscription = Readonly<{
   stop(): void;
 }>;
 
-type CharacterRegexMutation = Readonly<{
-  target: CharacterRegexTarget;
-  expectedRawRegexes: readonly unknown[];
-  removals: readonly Readonly<{
-    id: string;
-    scriptName: string;
-    expected: Readonly<Record<string, unknown>>;
-  }>[];
-  updates: readonly Readonly<{
-    id: string;
-    scriptName: string;
-    expectedScriptName: string | null;
-    expected: Readonly<Record<string, unknown>> | null;
-    mode: 'merge' | 'replace';
-    fields: Readonly<Record<string, unknown>>;
-  }>[];
-  managedOrderIds: readonly string[];
-}>;
-
-type CharacterScriptMutation = Readonly<{
-  target: CharacterRegexTarget;
-  expectedRawTrees: readonly unknown[];
-  removals: readonly string[];
-  updates: readonly (
-    | Readonly<{ id: string; mode: 'enabled'; enabled: boolean }>
-    | Readonly<{ id: string; mode: 'replace'; existing: boolean; fields: Readonly<Record<string, unknown>> }>
-  )[];
-}>;
-
-type WorldbookEnabledChange = Readonly<{
-  uid: number;
-  expectedEnabled: boolean;
-  enabled: boolean;
-}>;
-
 /**
  * Missing interfaces are safe to name in user-facing notices; the capability
  * identifier is the only actionable detail a Tavern screenshot can carry.
@@ -192,147 +166,10 @@ function requireOwnerRuntimeCapabilities(
   return nativeRefresh.refresh;
 }
 
-function parseCharacterRegexMutation(input: unknown): CharacterRegexMutation {
-  if (
-    !isRecord(input)
-    || !isRecord(input.target)
-    || (
-      typeof input.target.sessionIndex !== 'string'
-      && typeof input.target.sessionIndex !== 'number'
-    )
-    || (
-      typeof input.target.sessionIndex === 'number'
-      && !Number.isFinite(input.target.sessionIndex)
-    )
-    || typeof input.target.avatar !== 'string'
-    || input.target.avatar.length === 0
-    || !Array.isArray(input.expectedRawRegexes)
-    || !Array.isArray(input.removals)
-    || !Array.isArray(input.updates)
-    || !Array.isArray(input.managedOrderIds)
-  ) {
-    throw new TypeError('Workshop character Regex mutation is invalid');
-  }
-  const removals = input.removals.map((removal): CharacterRegexMutation['removals'][number] => {
-    if (
-      !isRecord(removal)
-      || typeof removal.id !== 'string'
-      || typeof removal.scriptName !== 'string'
-      || !isRecord(removal.expected)
-    ) {
-      throw new TypeError('Workshop character Regex mutation is invalid');
-    }
-    return {
-      id: removal.id,
-      scriptName: removal.scriptName,
-      expected: removal.expected,
-    };
-  });
-  const updates = input.updates.map((update): CharacterRegexMutation['updates'][number] => {
-    if (
-      !isRecord(update)
-      || typeof update.id !== 'string'
-      || typeof update.scriptName !== 'string'
-      || (update.expected !== null && !isRecord(update.expected))
-      || (
-        update.expected === null
-          ? update.expectedScriptName !== null
-          : typeof update.expectedScriptName !== 'string'
-      )
-      || (update.mode !== 'merge' && update.mode !== 'replace')
-      || !isRecord(update.fields)
-      || ('id' in update.fields && update.fields.id !== update.id)
-      || (
-        'scriptName' in update.fields
-        && update.fields.scriptName !== update.scriptName
-      )
-    ) {
-      throw new TypeError('Workshop character Regex mutation is invalid');
-    }
-    const expectedScriptName = typeof update.expectedScriptName === 'string'
-      ? update.expectedScriptName
-      : null;
-    return {
-      id: update.id,
-      scriptName: update.scriptName,
-      expectedScriptName,
-      expected: update.expected,
-      mode: update.mode,
-      fields: update.fields,
-    };
-  });
-  const managedOrderIds = input.managedOrderIds;
-  const mutationIds = [
-    ...removals.map(({ id }) => id),
-    ...updates.map(({ id }) => id),
-  ];
-  if (
-    new Set(mutationIds).size !== mutationIds.length
-    || managedOrderIds.some((id) => typeof id !== 'string')
-    || new Set(managedOrderIds).size !== managedOrderIds.length
-  ) {
-    throw new TypeError('Workshop character Regex mutation is invalid');
-  }
-  return {
-    target: {
-      sessionIndex: input.target.sessionIndex,
-      avatar: input.target.avatar,
-    },
-    expectedRawRegexes: input.expectedRawRegexes,
-    removals,
-    updates,
-    managedOrderIds,
-  };
-}
-
-function parseCharacterScriptMutation(input: unknown): CharacterScriptMutation {
-  if (
-    !isRecord(input)
-    || !isRecord(input.target)
-    || (
-      typeof input.target.sessionIndex !== 'string'
-      && typeof input.target.sessionIndex !== 'number'
-    )
-    || typeof input.target.avatar !== 'string'
-    || input.target.avatar.length === 0
-    || !Array.isArray(input.expectedRawTrees)
-    || !Array.isArray(input.removals)
-    || input.removals.some((id) => typeof id !== 'string' || id.length === 0)
-    || !Array.isArray(input.updates)
-  ) {
-    throw new TypeError('Workshop character script mutation is invalid');
-  }
-  const updates = input.updates.map((update): CharacterScriptMutation['updates'][number] => {
-    if (!isRecord(update) || typeof update.id !== 'string' || update.id.length === 0) {
-      throw new TypeError('Workshop character script mutation is invalid');
-    }
-    if (update.mode === 'enabled' && typeof update.enabled === 'boolean') {
-      return { id: update.id, mode: 'enabled', enabled: update.enabled };
-    }
-    if (
-      update.mode === 'replace'
-      && typeof update.existing === 'boolean'
-      && isRecord(update.fields)
-      && update.fields.type === 'script'
-      && update.fields.id === update.id
-    ) {
-      return { id: update.id, mode: 'replace', existing: update.existing, fields: update.fields };
-    }
-    throw new TypeError('Workshop character script mutation is invalid');
-  });
-  const ids = [...input.removals as string[], ...updates.map(({ id }) => id)];
-  if (new Set(ids).size !== ids.length) {
-    throw new TypeError('Workshop character script mutation is invalid');
-  }
-  return {
-    target: {
-      sessionIndex: input.target.sessionIndex as string | number,
-      avatar: input.target.avatar,
-    },
-    expectedRawTrees: input.expectedRawTrees,
-    removals: input.removals as string[],
-    updates,
-  };
+function parseMutation<Schema extends z.ZodType>(schema: Schema, input: unknown, message: string): z.output<Schema> {
+  const result = schema.safeParse(input);
+  if (!result.success) throw new TypeError(message);
+  return result.data;
 }
 
 /**
@@ -403,7 +240,9 @@ function mutateWorkshopCharacterScripts(
   assertCanSubmit?: () => void,
 ): Effect.Effect<void, unknown> {
   return withMutationSubmission(assertCanSubmit, (onSubmissionStarted) => Effect.gen(function* () {
-    const mutation = parseCharacterScriptMutation(input);
+    const mutation = parseMutation(
+      characterScriptMutationSchema, input, 'Workshop character script mutation is invalid',
+    );
     const initialState = getCurrentCharacterRegexState(frame);
     if (
       !Object.is(initialState.characterId, mutation.target.sessionIndex)
@@ -626,32 +465,14 @@ function captureWorkshopScriptExecution(frame: TavernFrame): Readonly<{
   return Object.freeze({ characterEnabled: effective.includes(identity.key) });
 }
 
-function parseWorldbookEnabledChanges(
-  input: unknown,
-): readonly WorldbookEnabledChange[] {
-  if (!Array.isArray(input)) {
-    throw new TypeError('Workshop Worldbook changes are invalid');
-  }
-  const changes = input.map((change): WorldbookEnabledChange => {
-    if (
-      !isRecord(change)
-      || !Number.isSafeInteger(change.uid)
-      || typeof change.expectedEnabled !== 'boolean'
-      || typeof change.enabled !== 'boolean'
-    ) {
-      throw new TypeError('Workshop Worldbook changes are invalid');
-    }
-    return {
-      uid: change.uid as number,
-      expectedEnabled: change.expectedEnabled,
-      enabled: change.enabled,
-    };
-  });
-  if (new Set(changes.map(({ uid }) => uid)).size !== changes.length) {
-    throw new TypeError('Workshop Worldbook changes are invalid');
-  }
-  return changes;
+function distinctWorldbookEntries(changes: readonly { uid: number }[]): boolean {
+  return new Set(changes.map(({ uid }) => uid)).size === changes.length;
 }
+
+const worldbookSwitches = z.array(worldbookSwitchSchema).refine(distinctWorldbookEntries);
+const worldbookRewrites = z.array(worldbookSwitchSchema.extend({
+  entry: z.custom<Readonly<Record<string, unknown>>>(isRecord).optional(),
+})).refine(distinctWorldbookEntries);
 
 /** Tavern Helper names each generate/generateRaw request with a nonempty string. */
 function isHelperGenerationId(value: unknown): value is string {
@@ -773,83 +594,52 @@ function rereadWorkshopWorldbook(
   );
 }
 
-/**
- * The last acknowledged Workshop write of each Worldbook on a Tavern page, as
- * canonical JSON: the revision it replaced and the revision it wrote. Bridges
- * this module creates for the page share it.
- */
-type WorldbookRevisionSnapshot = Readonly<{
-  /** Detached JSON string (canonical when RFC 8785 accepts it, raw JSON otherwise). */
-  json: string;
-  /** RFC 8785 canonical JSON, or null when the document contains values like unpaired surrogates. */
-  canonical: string | null;
-}>;
-type AcknowledgedWorldbookWrite = Readonly<{
-  replaced: WorldbookRevisionSnapshot;
-  written: WorldbookRevisionSnapshot;
-}>;
+// The native cache is shared across cards and bridges on the same page.
+// Keep only the latest compact comparison pair for each surviving book.
 const acknowledgedWorldbookWrites = new WeakMap<Window, Map<string, AcknowledgedWorldbookWrite>>();
 
-function canonicalJsonFingerprint(value: unknown): string | undefined {
+/** Detach a mutable host object before any asynchronous work or in-place native edit. */
+function snapshotWorldbookPrecondition(expectedRaw: unknown): unknown {
+  if (!isRecord(expectedRaw)) return expectedRaw;
   try {
-    if (typeof value === 'string') return requireCanonicalJson(JSON.parse(value));
-    try {
-      return requireCanonicalJson(value);
-    } catch {
-      // Native objects can contain undefined and NaN until Tavern persists them.
-      return requireCanonicalJson(JSON.parse(JSON.stringify(value)));
-    }
-  } catch {
-    return undefined;
+    const json = JSON.stringify(expectedRaw);
+    if (json !== undefined) return json;
+  } catch (cause) {
+    throwMutationNotSubmitted(cause);
   }
+  throwMutationNotSubmitted(new TypeError('Workshop Worldbook precondition is invalid'));
 }
 
-function snapshotWorldbookRevision(value: unknown): WorldbookRevisionSnapshot | undefined {
-  const canonical = canonicalJsonFingerprint(value);
-  if (canonical !== undefined) return { json: canonical, canonical };
-  try {
-    if (typeof value === 'string') {
-      JSON.parse(value);
-      return { json: value, canonical: null };
-    }
-    const json = JSON.stringify(value);
-    return json === undefined ? undefined : { json, canonical: null };
-  } catch {
-    return undefined;
-  }
-}
+/** Detach both revisions before yielding. Native SHA-256 runs outside the synchronous submission guard. */
+const worldbookHistory = Effect.fn('tavern.worldbook-history')(function* (precondition: unknown, data: unknown) {
+  const texts = new Map<string, number>();
+  const identify = (text: string) => {
+    if (!texts.has(text)) texts.set(text, texts.size);
+    return String(texts.get(text));
+  };
+  const replaced = worldbookHistoryJson(typeof precondition === 'string' ? JSON.parse(precondition) : { entries: {} }, identify);
+  const written = worldbookHistoryJson(data, identify);
+  if (!texts.size) return { replaced, written };
 
-/** Detaches a mutable host object precondition into an immutable JSON snapshot at entry. */
-function snapshotWorldbookPrecondition(expectedRaw: unknown): Readonly<{
-  precondition: unknown;
-  snapshot?: WorldbookRevisionSnapshot;
-}> {
-  if (!isRecord(expectedRaw)) return { precondition: expectedRaw };
-  const snapshot = snapshotWorldbookRevision(expectedRaw);
-  if (snapshot === undefined) {
-    throwMutationNotSubmitted(new TypeError('Workshop Worldbook precondition is invalid'));
+  const digests = yield* Effect.forEach(texts.keys(), text =>
+    hostCall(() => digestSha256Hex(worldbookBodyBytes(text))), { concurrency: 2 });
+  function resolve(json: string): string {
+    return JSON.stringify(JSON.parse(json, (key, value: unknown) =>
+      key === 'content' && typeof value === 'string' && !value.startsWith('=')
+        ? value[0] + digests[Number(value.slice(1))]!
+        : value));
   }
-  return { precondition: snapshot.json, snapshot };
-}
+  return { replaced: resolve(replaced), written: resolve(written) };
+}, thrownAsFailure);
 
 function createCachedWorldbookChecker(
   ownerWindow: Window,
   name: string,
   expectedRaw: unknown,
-  precomputedExpected?: string | null,
 ): (cached: unknown) => WorkshopTavernRecordedCacheConflictEvidenceV1 | null {
   const baseline = expectedRaw ?? { entries: {} };
   // A late native read can cache the revision this page's last acknowledged write replaced.
-  const readSuperseded = (persistedJson: string) => {
-    const previous = acknowledgedWorldbookWrites.get(ownerWindow)?.get(name);
-    if (previous === undefined) return undefined;
-    const { written, replaced } = previous;
-    if (written.json === persistedJson) return replaced.json;
-    const matches = written.canonical === null
-      ? sameHostValue(JSON.parse(persistedJson), JSON.parse(written.json))
-      : written.canonical === (precomputedExpected ?? canonicalJsonFingerprint(persistedJson));
-    return matches ? replaced.json : undefined;
-  };
+  const readSuperseded = () => acknowledgedWorldbookWrites.get(ownerWindow)?.get(name);
   return (cached) => compareWorldbookWorkingCopy(cached, baseline, readSuperseded);
 }
 
@@ -894,7 +684,6 @@ const saveWorkshopWorldbook = Effect.fn('tavern.save-worldbook')(function* (
     name: string;
     data: Readonly<Record<string, unknown>>;
     expectedRaw: unknown;
-    expectedSnapshot?: WorldbookRevisionSnapshot;
     verifyPersistence?: boolean;
     assertCanSubmit?: () => void;
   }>,
@@ -902,33 +691,22 @@ const saveWorkshopWorldbook = Effect.fn('tavern.save-worldbook')(function* (
   const { name, data, expectedRaw } = target;
   // Historical callers can pass the very object the native save updates in place;
   // detach it into an immutable JSON snapshot before submission so live edits cannot alias it.
-  const { precondition, snapshot } = target.expectedSnapshot !== undefined
-    ? { precondition: target.expectedSnapshot.json, snapshot: target.expectedSnapshot }
-    : snapshotWorldbookPrecondition(expectedRaw);
-  const checkCached = createCachedWorldbookChecker(
-    frame.ownerWindow,
-    name,
-    precondition,
-    snapshot?.canonical,
-  );
+  const precondition = snapshotWorldbookPrecondition(expectedRaw);
+  const checkCached = createCachedWorldbookChecker(frame.ownerWindow, name, precondition);
+  // Unrepresentable history never authorizes a superseded cache. A failed
+  // history projection must not change the outcome of a native write.
+  const history = yield* Effect.option(worldbookHistory(precondition, data));
   yield* withMutationSubmission(target.assertCanSubmit, (onSubmissionStarted) => hostCall(() => frame.saveWorldbook(name, data, {
     checkCached,
     onSubmissionStarted,
     scope: write,
   })));
-  const replaced = snapshot
-    ?? (precondition === null
-      ? snapshotWorldbookRevision({ entries: {} })
-      : typeof precondition === 'string'
-        ? snapshotWorldbookRevision(precondition)
-        : undefined);
-  const written = snapshotWorldbookRevision(data);
-  if (replaced === undefined || written === undefined) {
-    acknowledgedWorldbookWrites.get(frame.ownerWindow)?.delete(name);
-  } else {
+  if (history._tag === 'Some') {
     const acknowledged = acknowledgedWorldbookWrites.get(frame.ownerWindow) ?? new Map<string, AcknowledgedWorldbookWrite>();
-    acknowledged.set(name, { replaced, written });
+    acknowledged.set(name, history.value);
     acknowledgedWorldbookWrites.set(frame.ownerWindow, acknowledged);
+  } else {
+    acknowledgedWorldbookWrites.get(frame.ownerWindow)?.delete(name);
   }
   if (target.verifyPersistence) {
     const persisted = yield* rereadWorkshopWorldbook(writes, write, store, name, data);
@@ -965,12 +743,17 @@ function matchesExpectedWorldbookRaw(
 ): boolean {
   if (!isRecord(raw)) return false;
   if (typeof expected !== 'string') return sameHostValue(raw, expected) || samePersistedHostValue(raw, expected);
-  const fingerprint = canonicalJsonFingerprint(expected);
-  if (fingerprint !== undefined) return canonicalJsonFingerprint(raw) === fingerprint;
+  let captured: unknown;
   try {
-    return samePersistedHostValue(raw, JSON.parse(expected));
+    captured = JSON.parse(expected);
   } catch {
     return false;
+  }
+  try {
+    return canonicalJsonEquals(raw, captured);
+  } catch {
+    // Native objects can contain undefined and NaN until Tavern persists them.
+    return samePersistedHostValue(raw, captured);
   }
 }
 
@@ -1005,7 +788,7 @@ function durableWorldbookWriter(
     }
     worldbookWriteOptionsSchema.parse(options);
     workshopTavernWorldbookNameSchema.parse(worldbookName);
-    const { precondition, snapshot } = snapshotWorldbookPrecondition(expectedRaw);
+    const precondition = snapshotWorldbookPrecondition(expectedRaw);
     return yield* writes.run('managed worldbook write', (write) => Effect.gen(function* () {
       const target = yield* Effect.gen(function* () {
         if (precondition === null) {
@@ -1032,7 +815,6 @@ function durableWorldbookWriter(
         name: worldbookName,
         data: target,
         expectedRaw: precondition,
-        ...(snapshot === undefined ? {} : { expectedSnapshot: snapshot }),
         verifyPersistence: !applyPreflightCaptured,
         assertCanSubmit,
       });
@@ -1141,7 +923,7 @@ const deleteWorkshopWorldbook = Effect.fn('tavern.delete-worldbook')(function* (
     throw new TypeError('Workshop Worldbook precondition is invalid');
   }
   workshopTavernWorldbookNameSchema.parse(worldbookName);
-  const { precondition } = snapshotWorldbookPrecondition(expectedRaw);
+  const precondition = snapshotWorldbookPrecondition(expectedRaw);
   yield* writes.run('managed worldbook deletion', (write) => Effect.gen(function* () {
     let retired: { restore(): void } | undefined;
     const readExpected = Effect.gen(function* () {
@@ -1184,6 +966,7 @@ const deleteWorkshopWorldbook = Effect.fn('tavern.delete-worldbook')(function* (
     if (deleted !== true) {
       throw new WorkshopTavernHostError('host-response-invalid', 'SillyTavern Worldbook deletion was not confirmed');
     }
+    acknowledgedWorldbookWrites.get(frame.ownerWindow)?.delete(worldbookName);
     const after = yield* readWorldbookBeforeWrite(writes, write, store, worldbookName);
     if (after.status !== 'absent') {
       throw new WorkshopTavernHostError('readback-mismatch', 'SillyTavern Worldbook deletion was not confirmed');
@@ -1387,7 +1170,9 @@ function mutateWorkshopCharacterRegexes(
   assertCanSubmit?: () => void,
 ): Effect.Effect<void, unknown> {
   return withMutationSubmission(assertCanSubmit, (onSubmissionStarted) => Effect.gen(function* () {
-    const mutation = parseCharacterRegexMutation(input);
+    const mutation = parseMutation(
+      characterRegexMutationSchema, input, 'Workshop character Regex mutation is invalid',
+    );
     const sessionMatches = (state: ReturnType<typeof getCurrentCharacterRegexState>) => (
       Object.is(state.characterId, mutation.target.sessionIndex)
       && state.avatar === mutation.target.avatar
@@ -1448,7 +1233,7 @@ function mutateWorkshopCharacterRegexes(
 /** The current book with each change applied, or a conflict when it no longer matches the capture. */
 function worldbookWithEntriesEnabled(
   currentData: unknown,
-  changes: ReturnType<typeof parseWorldbookEnabledChanges>,
+  changes: readonly z.output<typeof worldbookSwitchSchema>[],
 ): Record<string, unknown> {
   if (!isRecord(currentData) || !isRecord(currentData.entries)) {
     throwMutationConflict('SillyTavern Worldbook target changed');
@@ -1490,7 +1275,7 @@ const setWorkshopWorldbookEntriesEnabled = Effect.fn('tavern.set-worldbook-entri
   workshopTavernWorldbookNameSchema.parse(name);
   yield* writes.run('worldbook entries write', (write) => Effect.gen(function* () {
     const { expectedRaw, data } = yield* Effect.gen(function* () {
-      const changes = parseWorldbookEnabledChanges(input);
+      const changes = parseMutation(worldbookSwitches, input, 'Workshop Worldbook changes are invalid');
       let expected: unknown;
       if (captured === undefined) {
         const state = yield* readWorldbookBeforeWrite(writes, write, store, name);
@@ -1509,6 +1294,48 @@ const setWorkshopWorldbookEntriesEnabled = Effect.fn('tavern.set-worldbook-entri
     yield* saveWorkshopWorldbook(writes, write, frame, store, {
       name, data, expectedRaw,
       verifyPersistence: captured === undefined,
+      assertCanSubmit,
+    });
+  }));
+  // Editor refresh is best-effort UI work after the native save finishes.
+  frame.requestWorldbookEditorReload(name);
+}, thrownAsFailure);
+
+/**
+ * The apply's in-place writer: rewrites existing entries of one book from
+ * the preflight capture, switches and content alike, in one save. Each entry
+ * keeps its UID, name, display position, `extra` and host-only fields.
+ */
+const rewriteWorkshopWorldbookEntries = Effect.fn('tavern.rewrite-worldbook-entries')(function* (
+  writes: OwnerWrites,
+  frame: TavernFrame,
+  store: PersistedWorldbookStore,
+  name: unknown,
+  input: unknown,
+  rawFingerprint: unknown,
+  assertCanSubmit?: () => void,
+) {
+  if (typeof name !== 'string') {
+    throw new TypeError('Workshop Worldbook name is invalid');
+  }
+  workshopTavernWorldbookNameSchema.parse(name);
+  yield* writes.run('worldbook entries write', (write) => Effect.gen(function* () {
+    const { expectedRaw, data } = yield* Effect.gen(function* () {
+      const changes = parseMutation(worldbookRewrites, input, 'Workshop Worldbook changes are invalid');
+      if (typeof rawFingerprint !== 'string') {
+        throw new TypeError('Workshop Worldbook preflight raw is invalid');
+      }
+      const expected: unknown = JSON.parse(rawFingerprint);
+      const rewritten = rewriteWorkshopWorldbookEntriesRaw(expected, changes);
+      if (rewritten === null) throwMutationConflict('SillyTavern Worldbook target changed');
+      return { expectedRaw: expected, data: rewritten };
+    }).pipe(
+      thrownAsFailure,
+      Effect.catch((cause) => (isMutationConflict(cause) ? Effect.fail(cause) : failWith(() => throwMutationNotSubmitted(cause)))),
+    );
+    yield* saveWorkshopWorldbook(writes, write, frame, store, {
+      name, data, expectedRaw,
+      verifyPersistence: false,
       assertCanSubmit,
     });
   }));
@@ -1565,24 +1392,13 @@ const saveAndConfirmAdditionalBindings = Effect.fn('tavern.confirm-additional-bi
   }
 }, thrownAsFailure);
 
-/** The form the adapter observes: SillyTavern reads additional books as a distinct, non-empty set. */
-function distinctWorldbookNames(names: unknown): unknown {
-  return Array.isArray(names) ? [...new Set(names.filter((name) => name !== ''))] : names;
-}
-
-function distinctBindings(bindings: unknown): unknown {
-  return isRecord(bindings)
-    ? { ...bindings, additional: distinctWorldbookNames(bindings.additional) }
-    : bindings;
-}
-
 // Use the same target and untouched rows as the normal readback. Keep the
 // Worldbook names out of the cross-tab reservation.
 function bindingDigest(rows: readonly unknown[], characterId: string, target = additionalBindingsFromRows(rows, characterId)) {
-  return digestSha256Hex(new TextEncoder().encode(requireCanonicalJson({
+  return digestSha256Hex(encodeCanonicalJsonBytes({
     additional: distinctWorldbookNames(target),
     otherRows: otherCharacterRows(rows, characterId),
-  })));
+  }));
 }
 
 /**
@@ -1865,6 +1681,9 @@ export function createWorkshopTavernOwnerBridge(
     createOrReplaceWorldbook: durableWorldbookWriter(writes, frame, persistedWorldbooks, true),
     setWorkshopWorldbookEntriesEnabled: (name: unknown, changes: unknown, rawFingerprint: unknown, assertCanSubmit?: () => void) => run(
       setWorkshopWorldbookEntriesEnabled(writes, frame, persistedWorldbooks, name, changes, { rawFingerprint }, assertCanSubmit),
+    ),
+    rewriteWorkshopWorldbookEntries: (name: unknown, changes: unknown, rawFingerprint: unknown, assertCanSubmit?: () => void) => run(
+      rewriteWorkshopWorldbookEntries(writes, frame, persistedWorldbooks, name, changes, rawFingerprint, assertCanSubmit),
     ),
     rebindWorkshopCharacterWorldbooks: rebind,
   });

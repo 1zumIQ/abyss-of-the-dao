@@ -63,6 +63,7 @@ const cleanupFailureShape = {
   failureSummary: safeFailureSummarySchema,
 } as const;
 
+const cleanupPageLimit = z.number().int().min(1).max(50).default(30);
 const workshopUploadCleanupCursorSchemaV1 = z.object({
   plannedAt: instantSchema,
   uploadIntentId: resourceIdSchema,
@@ -85,22 +86,22 @@ const workshopScriptReviewReportCleanupCursorSchemaV1 = z.object({
 
 export const listWorkshopUploadCleanupQuerySchemaV1 = z.object({
   cursor: workshopUploadCleanupCursorSchemaV1.nullable().default(null),
-  limit: z.number().int().min(1).max(50).default(30),
+  limit: cleanupPageLimit,
 });
 
 export const listWorkshopPrivateObjectCleanupQuerySchemaV1 = z.object({
   cursor: workshopPrivateObjectCleanupCursorSchemaV1.nullable().default(null),
-  limit: z.number().int().min(1).max(50).default(30),
+  limit: cleanupPageLimit,
 });
 
 export const listWorkshopPublicationCleanupQuerySchemaV1 = z.object({
   cursor: workshopPublicationCleanupCursorSchemaV1.nullable().default(null),
-  limit: z.number().int().min(1).max(50).default(30),
+  limit: cleanupPageLimit,
 });
 
 export const listWorkshopScriptReviewReportCleanupQuerySchemaV1 = z.object({
   cursor: workshopScriptReviewReportCleanupCursorSchemaV1.nullable().default(null),
-  limit: z.number().int().min(1).max(50).default(30),
+  limit: cleanupPageLimit,
 });
 
 export const workshopUploadCleanupItemSchemaV1 = z.object({

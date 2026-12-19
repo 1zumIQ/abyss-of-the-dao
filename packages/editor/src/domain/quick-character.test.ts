@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 
-import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 import { authoringDraftDataSchema } from '@daoyuan/domain/mod-content/draft';
 
 import {
@@ -17,16 +16,15 @@ const identities = {
 };
 
 describe('quick character draft', () => {
-  it('creates one ordinary character with its name key and wildcard injection dependency', () => {
+  it('creates one ordinary character with its name key without forcing a pool dependency', () => {
     const draft = createQuickCharacterDraft('白雪', identities);
     expect(authoringDraftDataSchema.safeParse(draft).success).toBe(true);
     expect(draft.displayName).toBe(quickCharacterTitle('白雪'));
     expect(draft.version).toBe('1.0.0');
     expect(Object.keys(draft.entries)).toEqual([entryId]);
     expect(draft.ordering.worldbookOrder).toEqual([entryId]);
-    expect(draft.dependencies).toEqual({
-      [WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop]: '*',
-    });
+    expect(draft.dependencies).toEqual({});
+    expect(draft.entries[entryId]).toMatchObject({ operation: 'add' });
     expect(draft.entries[entryId]).toMatchObject({
       type: 'character',
       content: {

@@ -85,13 +85,15 @@ function assertPrimitive(input: unknown): asserts input is JsonPrimitive {
   }
 }
 
-type Traversal = Readonly<{
-  active: Set<object>;
-  local: Prototypes;
-}>;
+type Traversal = {
+  readonly active: Set<object>;
+  readonly local: Prototypes;
+  scratch?: Uint8Array;
+  readonly unescaped?: Map<number, string>;
+};
 
-function traversal(): Traversal {
-  return { active: new Set(), local: localPrototypes() };
+function traversal(unescaped?: Map<number, string>): Traversal {
+  return { active: new Set(), local: localPrototypes(), unescaped };
 }
 
 /** Read only data descriptors, in input order, so no getter or serialization hook runs. */
@@ -256,8 +258,22 @@ export function canonicalizeParsedJson(input: unknown): string {
 }
 
 /** Count quotes, escapes and UTF-8 bytes while checking surrogate pairs. */
-function quotedByteLength(text: string, key: boolean): number {
+function quotedByteLength(text: string, key: boolean, state: Traversal): number {
   if (text.length >= 8 && /^[ !#-\[\]-~]*$/u.test(text)) return text.length + 2;
+  if (text.length > chunkSize) {
+    if (!isWellFormedUnicode(text)) rejectSurrogate(key);
+    // At most six ASCII bytes per UTF-16 unit (a JSON control escape).
+    // Reuse one scratch area for the measurement, not one per entry.
+    const scratch = state.scratch ??= new Uint8Array(chunkSize * 6);
+    let bytes = 2;
+    for (let start = 0; start < text.length;) {
+      const end = scalarChunkEnd(text, start);
+      const part = text.slice(start, end);
+      bytes += encoder.encodeInto(escapedBody(part), scratch).written;
+      start = end;
+    }
+    return bytes;
+  }
   let bytes = 2;
   for (let i = 0; i < text.length; i++) {
     const unit = text.charCodeAt(i);
@@ -280,7 +296,12 @@ function measure(
   input: unknown, state: Traversal, complete: WeakMap<object, number>, countBytes: boolean,
 ): number {
   if (input === null || typeof input !== 'object') {
-    if (countBytes && typeof input === 'string') return quotedByteLength(input, false);
+    if (countBytes && typeof input === 'string') {
+      const bytes = quotedByteLength(input, false, state);
+      // Only unescaped ASCII has one UTF-8 byte per UTF-16 unit plus the two quotes.
+      if (input.length > chunkSize && bytes === input.length + 2) state.unescaped?.set(input.length, input);
+      return bytes;
+    }
     assertPrimitive(input);
     return countBytes ? String(input).length : 0;
   }
@@ -289,7 +310,7 @@ function measure(
   let bytes = 2;
   const members = visitMembers(input, state, (_key, value) => {
     bytes += measure(value, state, complete, countBytes);
-  }, countBytes ? (key) => { bytes += quotedByteLength(key, true) + 1; } : checkKey);
+  }, countBytes ? (key) => { bytes += quotedByteLength(key, true, state) + 1; } : checkKey);
   const result = countBytes ? bytes + Math.max(0, members - 1) : members;
   complete.set(input, result);
   return result;
@@ -308,11 +329,23 @@ export function canonicalJsonByteLength(input: unknown): number {
 // Bound both the escaped text of a single large field and the accumulation
 // of small tokens. JSON string escaping is independent across scalar boundaries.
 const chunkSize = 16 * 1024;
+
+function escapedBody(part: string): string {
+  return needsEscape.test(part) ? JSON.stringify(part).slice(1, -1) : part;
+}
+
+function scalarChunkEnd(value: string, start: number): number {
+  const end = Math.min(start + chunkSize, value.length);
+  const last = value.charCodeAt(end - 1);
+  return end < value.length && last >= 0xd800 && last <= 0xdbff ? end - 1 : end;
+}
+
 // Only for JSON.parse results, or plain schema data admitted by a strict measurement.
 function writeParsedChunks(
   input: unknown,
   write: (chunk: string) => boolean,
   compareStringBody?: (value: string) => boolean,
+  unescaped?: ReadonlyMap<number, string>,
 ): boolean {
   const orders = new Map<number, FieldOrder>();
   let buffer = '';
@@ -332,13 +365,14 @@ function writeParsedChunks(
         assertPrimitive(value);
         return compareStringBody(value) && append('"');
       }
+      // Length selects one candidate. A different string of the same length
+      // still goes through normal escaping.
+      const raw = unescaped?.get(value.length) === value;
       for (let start = 0; start < value.length;) {
-        let end = Math.min(start + chunkSize, value.length);
-        const last = value.charCodeAt(end - 1);
-        if (end < value.length && last >= 0xd800 && last <= 0xdbff) end--;
+        const end = scalarChunkEnd(value, start);
         const part = value.slice(start, end);
         assertPrimitive(part);
-        if (!append(needsEscape.test(part) ? JSON.stringify(part).slice(1, -1) : part)) return false;
+        if (!append(raw ? part : escapedBody(part))) return false;
         start = end;
       }
       return append('"');
@@ -366,25 +400,149 @@ function writeParsedChunks(
 
 const encoder = new TextEncoder();
 
+/** Strict RFC 8785 bytes without constructing a second, full-size UTF-16 document. */
+export function encodeCanonicalJsonBytes(input: unknown): Uint8Array {
+  const unescaped = new Map<number, string>();
+  const bytes = new Uint8Array(measure(input, traversal(unescaped), new WeakMap(), true));
+  writeMeasuredBytes(input, bytes, unescaped);
+  return bytes;
+}
+
+/** Compare encoded wire bytes to validated JSON without retaining a second decoded tree. */
+export function matchesParsedCanonicalJsonBytes(input: unknown, bytes: Uint8Array): boolean {
+  const scratch = new Uint8Array(Math.min(bytes.length, chunkSize * 4));
+  let offset = 0;
+  const matches = writeParsedChunks(input, chunk => {
+    for (let start = 0; start < chunk.length;) {
+      const { read, written } = encoder.encodeInto(chunk.slice(start), scratch);
+      if (!read || offset + written > bytes.length) return false;
+      for (let i = 0; i < written; i++) {
+        if (bytes[offset++] !== scratch[i]) return false;
+      }
+      start += read;
+    }
+    return true;
+  });
+  return matches && offset === bytes.byteLength;
+}
+
 /** Fill the exact destination for already measured plain JSON data. */
 export function writeParsedCanonicalJsonBytes(input: unknown, bytes: Uint8Array): void {
+  writeMeasuredBytes(input, bytes);
+}
+
+function writeMeasuredBytes(input: unknown, bytes: Uint8Array, unescaped?: ReadonlyMap<number, string>): void {
   let offset = 0;
   const complete = writeParsedChunks(input, chunk => {
     const { read, written } = encoder.encodeInto(chunk, bytes.subarray(offset));
     offset += written;
     return read === chunk.length;
-  });
+  }, undefined, unescaped);
   if (!complete || offset !== bytes.length) throw new RangeError('Canonical JSON length changed');
 }
 
-// Let JSON.stringify choose the canonical spelling of each mandatory escape.
-const stringEscapes = new Map(
-  [...Array.from({ length: 32 }, (_, i) => String.fromCharCode(i)), '"', '\\']
-    .map(c => [c, JSON.stringify(c).slice(1, -1)] as const),
-);
+// Index mandatory JSON escapes by ASCII code without allocating a character
+// for every match. JSON.stringify owns the canonical escape spelling.
+const stringEscapes = Array.from({ length: 128 }, (_, code) => {
+  const character = String.fromCharCode(code);
+  return needsEscape.test(character) ? JSON.stringify(character).slice(1, -1) : undefined;
+});
+
+type PreviousBody = Readonly<{ value: string; length: number }>;
+
+/**
+ * One verified document's large string values in wire order. Keep no wire
+ * text or buffers. An index belongs to the projection that can reuse it.
+ */
+export class CanonicalJsonTextIndex {
+  readonly #byPrefix = new Map<string, PreviousBody[]>();
+  #indexedLength = 0;
+
+  static parse(text: string, previous?: CanonicalJsonTextIndex) {
+    const verified = new Map<number, PreviousBody>();
+    const raw: unknown = previous ? previous.#parse(text, verified) : JSON.parse(text);
+    return {
+      raw,
+      matches(value: unknown, current?: CanonicalJsonTextIndex) {
+        if (current) {
+          current.#byPrefix.clear();
+          current.#indexedLength = 0;
+        }
+        return matchParsedText(value, text, verified, current && ((body, start, end) => {
+          // Only string-valued object members are candidates. Derive the
+          // key from a small copy, never a slice retaining the source text.
+          if (text[start - 2] !== ':') return;
+          const prefix = JSON.stringify(body.slice(0, 32)).slice(1, 25);
+          const bucket = current.#byPrefix.get(prefix) ?? [];
+          current.#indexedLength += end - start;
+          bucket.push({ value: body, length: end - start });
+          current.#byPrefix.set(prefix, bucket);
+        }));
+      },
+    };
+  }
+
+  #parse(text: string, verified: Map<number, PreviousBody>): unknown {
+    // A reviver walks every metadata field. On a large collection of small
+    // entries that costs more than it saves. Keep the native path there.
+    if (this.#indexedLength * 2 < text.length) return JSON.parse(text);
+    const positions = new Map<string, number>();
+    const pieces: string[] = [];
+    const reused: string[] = [];
+    let cursor = 0;
+    for (let start = text.indexOf('":"'); start >= 0; start = text.indexOf('":"', start)) {
+      start += 3;
+      const prefix = text.slice(start, start + 24);
+      const bucket = this.#byPrefix.get(prefix);
+      if (!bucket) continue;
+      const index = positions.get(prefix) ?? 0;
+      const body = bucket[index];
+      if (!body) continue;
+      positions.set(prefix, index + 1);
+      const end = start + body.length;
+      if (text[end] !== '"') continue;
+      // With the same canonical length an escape cannot be replaced by a
+      // literal control character. A changed token stays in the native parse.
+      const matches = body.length === body.value.length
+        ? text.slice(start, end) === body.value
+        : matchesCanonicalJsonText(body.value, text.slice(start - 1, end + 1));
+      if (!matches) continue;
+      // A lone surrogate cannot occur in admitted canonical JSON. Use an
+      // index because JSON.parse visits integer keys in numeric order.
+      pieces.push(text.slice(cursor, start), '\ud800', String(reused.length));
+      verified.set(start, body);
+      reused.push(body.value);
+      cursor = end;
+      start = end + 1;
+    }
+    if (!reused.length) return JSON.parse(text);
+    pieces.push(text.slice(cursor));
+    const compact = pieces.join('');
+    // Never interpret an input escape as one of our private markers. A
+    // literal lone surrogate cannot come from fatal UTF-8 decoding.
+    if (compact.includes('\\ud800') || compact.includes('\\uD800')) {
+      verified.clear();
+      return JSON.parse(text);
+    }
+    return JSON.parse(compact, (_key, value: unknown) => (
+      typeof value === 'string' && value.charCodeAt(0) === 0xd800 && value.charCodeAt(1) >= 48 && value.charCodeAt(1) <= 57
+        ? reused[Number(value.slice(1))]
+        : value
+    ));
+  }
+}
 
 /** Compare schema output with the text already accepted by JSON.parse. */
 export function matchesCanonicalJsonText(input: unknown, text: string): boolean {
+  return matchParsedText(input, text);
+}
+
+function matchParsedText(
+  input: unknown,
+  text: string,
+  verified?: ReadonlyMap<number, PreviousBody>,
+  onLongString?: (value: string, start: number, end: number) => void,
+): boolean {
   let offset = 0;
   let nextEscape = -1;
 
@@ -398,6 +556,13 @@ export function matchesCanonicalJsonText(input: unknown, text: string): boolean 
   function matchStringBody(value: string): boolean {
     // JSON.parse ruled out literal control characters. A raw span may not cross
     // a closing quote. Cache the next backslash across adjacent long strings.
+    const start = offset;
+    const matched = verified?.get(start);
+    if (matched && matched.value === value) {
+      offset += matched.length;
+      onLongString?.(value, start, offset);
+      return true;
+    }
     for (let pos = 0; pos < value.length;) {
       if (nextEscape < offset) {
         nextEscape = text.indexOf('\\', offset);
@@ -416,14 +581,28 @@ export function matchesCanonicalJsonText(input: unknown, text: string): boolean 
       }
       pos += length;
       if (pos === value.length) break;
-      const escape = stringEscapes.get(value[pos++]!);
-      if (!escape || !text.startsWith(escape, offset)) return false;
+      const escape = stringEscapes[value.charCodeAt(pos++)];
+      if (!escape) return false;
+      // The backslash was located above. Most escapes have one remaining character.
+      if (escape.length === 2) {
+        if (text.charCodeAt(offset + 1) !== escape.charCodeAt(1)) return false;
+      } else if (!text.startsWith(escape, offset)) return false;
       offset += escape.length;
     }
+    onLongString?.(value, start, offset);
     return true;
   }
 
   return writeParsedChunks(input, match, matchStringBody) && offset === text.length;
+}
+
+/** Only for already admitted JSON. Avoid repeating descriptor and Unicode checks for every subtree. */
+export function sameParsedJson(left: unknown, right: unknown): boolean {
+  if (left === right) return true;
+  if (!left || !right || typeof left !== 'object' || typeof right !== 'object' || Array.isArray(left) !== Array.isArray(right)) return false;
+  const keys = Object.keys(left);
+  return keys.length === Object.keys(right).length && keys.every(key =>
+    Object.hasOwn(right, key) && sameParsedJson(Reflect.get(left, key), Reflect.get(right, key)));
 }
 
 function compareValidatedLeft(

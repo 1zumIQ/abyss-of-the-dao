@@ -6,7 +6,7 @@ import { createEnvelopeSchema, createVersionedEnvelopeCodec } from '@daoyuan/sch
 import { workshopAdminSearchSchemaV1 } from '@daoyuan/workshop-governance/identity/domain';
 import { workshopModerationPackageRecordIdSchema } from '@daoyuan/workshop-governance/moderation/domain';
 
-import { WIKI_ENTRY_ADMIN_SCHEMA_VERSION, wikiAuthoringUuidSchema } from './wiki-entries';
+import { WIKI_ENTRY_ADMIN_SCHEMA_VERSION, wikiAuthoringUuidSchema, wikiPackageEntriesFilterSchema } from './wiki-entries';
 
 /**
  * HTTP contract of the Wiki destination: the queues of every work's entries,
@@ -38,9 +38,9 @@ export type WikiQueue = z.infer<typeof wikiQueueSchema>;
 export const wikiQueueFilterSchema = z.object({
   queue: wikiQueueSchema.default('unreviewed'),
   /** Matches a page title or an entry ID. */
-  search: workshopAdminSearchSchemaV1.default(''),
+  search: wikiPackageEntriesFilterSchema.shape.search,
   packageRecordId: workshopModerationPackageRecordIdSchema.nullable().default(null),
-  kind: z.enum(['all', 'character', 'lore']).default('all'),
+  kind: wikiPackageEntriesFilterSchema.shape.kind,
   /** The Agent model that wrote the page. */
   model: z.string().min(1).max(200).nullable().default(null),
 });
@@ -54,17 +54,19 @@ export const wikiQueueQuerySchema = wikiQueueFilterSchema.extend({
 });
 export type WikiQueueQuery = z.infer<typeof wikiQueueQuerySchema>;
 
+const wikiWorkSchema = z.strictObject({
+  packageRecordId: workshopModerationPackageRecordIdSchema,
+  packageId: packageIdSchemaV1,
+  title: z.string().min(1),
+  version: z.string().min(1),
+});
+
 const wikiQueueItemSchema = z.strictObject({
   entryId: uuidSchema,
   kind: wikiEntryKindSchema,
   /** The entry's name in its release; null when the release document cannot be read now. */
   name: z.string().nullable(),
-  work: z.strictObject({
-    packageRecordId: workshopModerationPackageRecordIdSchema,
-    packageId: packageIdSchemaV1,
-    title: z.string().min(1),
-    version: z.string().min(1),
-  }),
+  work: wikiWorkSchema,
   head: z.strictObject({
     revisionId: uuidSchema,
     title: z.string().nullable(),
@@ -87,23 +89,13 @@ export const wikiQueueResponseSchema = z.strictObject({
     /** Entries the current queue and filters match. */
     total: countSchema,
     /** Each queue's count under the same search and filters. */
-    counts: z.strictObject({
-      unreviewed: countSchema,
-      missing: countSchema,
-      outdated: countSchema,
-      hidden: countSchema,
-      all: countSchema,
-    }),
+    counts: z.record(wikiQueueSchema, countSchema),
     /** Generation runs with failures nobody retried; the runs tab's count. */
     failedRuns: countSchema,
     /** The works the Work filter offers, by title. */
-    works: z.array(z.strictObject({
-      packageRecordId: workshopModerationPackageRecordIdSchema,
-      packageId: packageIdSchemaV1,
-      title: z.string().min(1),
+    works: z.array(wikiWorkSchema.extend({
       /** The publisher's display name; null for official DLC. */
       publisherDisplayName: z.string().min(1).nullable(),
-      version: z.string().min(1),
       entries: countSchema,
       /** Entries without a page and listed pages written for an older release, whatever the filters. */
       missing: countSchema,
@@ -330,12 +322,7 @@ const registryEventSchema = z.enum([
 
 const wikiRunSchema = z.strictObject({
   runId: uuidSchema,
-  work: z.strictObject({
-    packageRecordId: workshopModerationPackageRecordIdSchema,
-    packageId: packageIdSchemaV1,
-    title: z.string().min(1),
-    version: z.string().min(1),
-  }),
+  work: wikiWorkSchema,
   /** An operator's run, or the Registry event an automatic run followed. */
   trigger: z.discriminatedUnion('type', [
     z.strictObject({

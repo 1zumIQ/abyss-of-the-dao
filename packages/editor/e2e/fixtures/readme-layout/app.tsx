@@ -12,11 +12,17 @@ Draft recovery preserves content that has not been sent.
 ` + (query.has('long') ? '\nRelease notes for later versions.\n'.repeat(40) + '\nEnd of release notes.\n' : '');
 
 // The production safe Markdown renderer and README layout styles are exercised
-// without draft editing/session transport. The shell selects the two panel modes.
+// without draft editing/session transport. The query selects the split or preview view.
+const view = query.has('split') ? 'split' : 'preview';
 createRoot(document.getElementById('root')!).render(
-  <div className={query.has('split') ? 'c-readme__split' : undefined}>
-    {query.has('split') ? <div aria-hidden="true" /> : null}
-    <AuthoringMarkdownPreview assets={[]} className="c-readme__preview" emptyClassName="c-readme__empty"
-      emptyMessage="README is empty" label="Safe README preview" value={source} />
-  </div>,
+  <section className="c-readme">
+    <div className="c-readme__panel">
+      <div className="c-readme__bar" />
+      <div className={`c-readme__doc c-readme__doc--${view}`}>
+        {view === 'split' ? <div className="c-readme__pane" aria-hidden="true" /> : null}
+        <AuthoringMarkdownPreview assets={[]} className="c-readme__preview" emptyClassName="c-readme__empty"
+          emptyMessage="README is empty" label="Safe README preview" value={source} />
+      </div>
+    </div>
+  </section>,
 );

@@ -249,8 +249,7 @@ function removedActualPackageProjection(packageId: string) {
     coreVersion: null,
     cardManifestHash: null,
     closureStatus: 'not-hydrated',
-    availableComponents: [],
-    components: [],
+    core: null,
     packages: [{
       kind: 'package',
       id: packageId,
@@ -414,8 +413,8 @@ function createTestPreviewSessionPort(
     undo: async () => READY_STATE,
     resetChanges: async () => READY_STATE,
     applyDirectSwitch: async () => READY_STATE,
-    selectComponent: async () => READY_STATE,
     applyPackageContent: async () => READY_STATE,
+    restoreReplacementTargets: async () => READY_STATE,
     createTavernApplyPlan: async () => {
       throw new Error('unused Tavern apply test seam');
     },
@@ -544,13 +543,13 @@ function deferred<T>(): Readonly<{ promise: Promise<T>; resolve(value: T): void;
   return { promise, resolve, reject };
 }
 
-function tavernArtifactApplyDraft(releaseCount = 2) {
+function tavernArtifactApplyDraft(releaseCount = 2, artifactBytes = 1) {
   const releases = Array.from({ length: releaseCount }, (_, index) => ({
     packageId: `mod:publisher.example-${index}`,
     version: '1.0.0',
     artifact: {
       sha256: String(index).padStart(2, '0').repeat(32),
-      byteLength: 1,
+      byteLength: artifactBytes,
       mediaType: 'application/vnd.daoyuan.dymod+zip' as const,
     },
     releaseDocumentSha256: String(index + 40).padStart(2, '0').repeat(32),
@@ -896,6 +895,28 @@ describe('Workshop preview session lifecycle', () => {
     run((actions) => actions.resetChanges());
 
     await waitFor(() => expect(resetChanges).toHaveBeenCalledOnce());
+  });
+
+  it('routes an Entry Group batch through one direct switch action', async () => {
+    const applyDirectSwitch = vi.fn(async () => READY_STATE);
+    renderWithNotices(boundary(() => createTestPreviewSessionPort({ applyDirectSwitch }), <ClientConsumer />));
+    const action = { kind: 'apply-entry-group', groupId: 'daoyuan.xuantian', action: 'disable-all' } as const;
+
+    run((actions) => actions.applyDirectSwitch(action));
+
+    await waitFor(() => expect(applyDirectSwitch).toHaveBeenCalledOnce());
+    expect(applyDirectSwitch).toHaveBeenCalledWith(action);
+  });
+
+  it('routes replacement restores through one session action', async () => {
+    const restoreReplacementTargets = vi.fn(async () => READY_STATE);
+    renderWithNotices(boundary(() => createTestPreviewSessionPort({ restoreReplacementTargets }), <ClientConsumer />));
+    const targets = [{ packageId: 'daoyuan.core', entryId: 'daoyuan.regex.玄天界低阶随机npc注入' }];
+
+    run((actions) => actions.restoreReplacementTargets(targets));
+
+    await waitFor(() => expect(restoreReplacementTargets).toHaveBeenCalledOnce());
+    expect(restoreReplacementTargets).toHaveBeenCalledWith(targets);
   });
 });
 
@@ -1329,8 +1350,10 @@ describe('Workshop preview Tavern operations', () => {
 
   it('imports the verified Tavern readback as the next baseline after apply', async () => {
     const importTavernSnapshot = vi.fn(async () => READY_STATE);
+    const historicalDocuments = [{ packageId: 'mod:publisher.history', version: '1.0.0', bytes: new Uint8Array([12, 13]) }];
+    const draft = tavernApplyDraft();
     renderTavernPreview({
-      createTavernApplyPlan: async () => tavernApplyDraft(),
+      createTavernApplyPlan: async () => ({ ...draft, workerResponse: { ...draft.workerResponse, historicalDocuments } }),
       importTavernSnapshot,
     });
 
@@ -1339,6 +1362,7 @@ describe('Workshop preview Tavern operations', () => {
       expect.objectContaining({ snapshotId: 'snapshot-test' }),
       expect.any(Function),
       [],
+      historicalDocuments,
     );
     expect(tavernBridge.client.prepareApply.mock.calls.at(-1)![1]()).toEqual({
       descriptorBytes: new Uint8Array([8, 9]),
@@ -1767,6 +1791,23 @@ describe('Workshop preview artifact downloads', () => {
       Array.from({ length: releaseCount }, (_, index) => `mod:publisher.example-${index}`),
     );
     expect(artifacts.map((artifact) => artifact.artifactBytes[0])).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+
+  it('admits an oversized download alone and waits for its buffer before starting the next one', async () => {
+    const first = deferred<void>();
+    privateArtifacts.download.mockImplementation(async input => {
+      if (input.release.packageId.endsWith('-0')) await first.promise;
+      return { ...input, artifactBytes: Uint8Array.of(1) };
+    });
+    renderTavernPreview({
+      createTavernApplyPlan: async () => tavernArtifactApplyDraft(2, 18 * 1024 * 1024),
+    }, artifactAuthorization());
+
+    const outcome = startApplyFlow();
+    await waitFor(() => expect(privateArtifacts.download).toHaveBeenCalledOnce());
+    first.resolve();
+    expect(await settle(outcome)).toBe('applied');
+    expect(privateArtifacts.download).toHaveBeenCalledTimes(2);
   });
 
   it('aborts in-flight artifact downloads when one download fails', async () => {

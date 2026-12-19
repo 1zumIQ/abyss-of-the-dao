@@ -4,7 +4,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
 import { OPENING_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
-import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
+import { loadPublishedCardCoreSnapshot } from '@daoyuan/card-data/manifests';
 import { buildDymodArchive } from '@daoyuan/rules/dymod-archive';
 import { compileDymodContent } from '@daoyuan/domain/dymod/compiler';
 import { identifyOpeningDirectory, openingDirectoryLocator } from '@daoyuan/domain/registry/opening-directory';
@@ -20,6 +20,7 @@ import { createEd25519RegistrySnapshotDescriptorSignerV1 } from '@daoyuan/regist
 import {
   createPublishedWorkshopTrustedCatalogLoader,
 } from '@daoyuan/validation/resolution/server/published-catalog';
+import { workshopAddedEntries } from '@daoyuan/domain/entry-content/facts';
 import { submissionContentDataSchema, type SubmissionContentData } from '@daoyuan/domain/submission/content';
 import { createDymodTestBuild, dymodTestPublicKeyValue, dymodTestSigningKeyId } from '@daoyuan/rules/testing/dymod-archive-fixtures';
 import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
@@ -66,18 +67,18 @@ function content(release: typeof releases[number]): SubmissionContentData {
   const entries: SubmissionContentData['entries'] = {};
   if (release.name === 'script_only') {
     const columns = release.version === '1.0.0' ? 1 : 2;
-    entries[entryIds.panel] = { type: 'script', content: script('Status panel', release.version, true, columns) };
+    entries[entryIds.panel] = { type: 'script', operation: 'add', content: script('Status panel', release.version, true, columns) };
     // The author default is off; the reviewed target decides the installed switch.
-    entries[entryIds.tracker] = { type: 'script', content: script('Visit tracker', release.version, false, columns) };
+    entries[entryIds.tracker] = { type: 'script', operation: 'add', content: script('Visit tracker', release.version, false, columns) };
     ordering.scriptOrder.push(entryIds.panel, entryIds.tracker);
   } else {
-    entries[entryIds.worldbook] = { type: 'worldbook', content: { displayName: 'Mixed lore', worldbook: createDymodTestWorldbook(), images: [] } };
-    entries[entryIds.regex] = { type: 'regex', content: {
+    entries[entryIds.worldbook] = { type: 'worldbook', operation: 'add', content: { displayName: 'Mixed lore', worldbook: createDymodTestWorldbook(), images: [] } };
+    entries[entryIds.regex] = { type: 'regex', operation: 'add', content: {
       id: '7d7c3c1e-5b2a-4f0e-9c1d-2a3b4c5d6e7f', scriptName: 'Mixed marker', disabled: false, runOnEdit: false,
       findRegex: '/\\[MIXED\\]/gu', trimStrings: [], replaceString: 'mixed-1.0.0', placement: [2 as const],
       substituteRegex: 0, minDepth: null, maxDepth: null, markdownOnly: true, promptOnly: false,
     } };
-    entries[entryIds.mixedScript] = { type: 'script', content: script('Mixed helper', release.version, true, 3) };
+    entries[entryIds.mixedScript] = { type: 'script', operation: 'add', content: script('Mixed helper', release.version, true, 3) };
     ordering.worldbookOrder.push(entryIds.worldbook);
     ordering.regexOrder.push(entryIds.regex);
     ordering.scriptOrder.push(entryIds.mixedScript);
@@ -85,12 +86,13 @@ function content(release: typeof releases[number]): SubmissionContentData {
   return submissionContentDataSchema.parse({
     package: { type: 'mod', id: `mod:${publisherId}.${release.name}`, name: `${publisherId}.${release.name}`, version: release.version, displayName: `Script acceptance ${release.name}`, publisherId },
     summary: 'Disposable native script installation acceptance', tags: ['utility'],
-    dependencies: { 'daoyuan.worldbook.core.mvu': OPENING_CORE_VERSIONS.join(' || ') }, conflicts: {},
+    // A new package depends on the card as its one core.
+    dependencies: { 'daoyuan.core': OPENING_CORE_VERSIONS.join(' || ') }, conflicts: {},
     contentVersion: dymodTestContentVersion, entries, openingPresets: {}, ordering, readme: null, styles: {}, assets: {},
   });
 }
 
-const manifests = await Promise.all(OPENING_CORE_VERSIONS.map(loadPublishedCardManifest));
+const manifests = (await Promise.all(OPENING_CORE_VERSIONS.map(loadPublishedCardCoreSnapshot))).map(({ published }) => published.data);
 const trustedCatalog = await createPublishedWorkshopTrustedCatalogLoader({ loadTrustedPackages: async () => [] })(null);
 const built = await Promise.all(releases.map(async release => {
   const fixture = createDymodTestBuild();
@@ -142,7 +144,7 @@ const fixture = {
   releases: built.map(({ release, submission, archive, document }) => ({
     key: release.key,
     release: { packageId: submission.package.id, version: release.version, artifact: { sha256: archive.artifactSha256, byteLength: archive.artifactBytes.byteLength, mediaType: 'application/vnd.daoyuan.dymod+zip' }, releaseDocumentSha256: document.sha256 },
-    entries: Object.entries(submission.entries).map(([entryId, entry]) => ({ entryId, kind: entry.type, content: entry.content })),
+    entries: workshopAddedEntries(submission.entries).map(([entryId, entry]) => ({ entryId, kind: entry.type, content: entry.content })),
     artifactBytes: [...archive.artifactBytes], releaseDocumentBytes: [...document.bytes],
   })),
 };

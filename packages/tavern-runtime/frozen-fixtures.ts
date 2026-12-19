@@ -5,6 +5,6 @@ export default {
     'packages/tavern-runtime/src/entrypoint/binding-write-slot.ts':
       'origin-wide Workshop binding write reservation v1',
     'packages/tavern-runtime/src/domain/durable-state.ts':
-      'Tavern ledger v1-v3 and component selection v1',
+      'Tavern ledger v1-v5 and the retired component selection v1',
   },
 } satisfies WorkspaceFrozenFixtures;

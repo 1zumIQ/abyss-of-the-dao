@@ -171,6 +171,31 @@ describe('ReviewDiffCompact', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent(translate(reviewMessages, 'en', 'textdiffscopehint.diffsCountChangesInLinesAndContentSizeOnly'));
   });
 
+  it('marks an entry change that is an in-place replacement with its target', () => {
+    const replacementId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac5';
+    render(<ReviewDiffCompact diff={baseDiff({
+      entryChanges: [
+        ...baseDiff().entryChanges,
+        { kind: 'added', entryId: replacementId, afterType: 'regex', afterIndex: 2 },
+      ],
+      replacements: [{
+        entryId: replacementId,
+        before: null,
+        after: { target: { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.snow_filter' } },
+      }],
+    })} />);
+    fireEvent.click(screen.getByRole('tab', { name: tabName('reviewsubmissionmodal.entry') }));
+    const rows = within(screen.getByRole('tabpanel')).getAllByRole('listitem')
+      .filter((row) => row.classList.contains('c-review-compact__row'));
+
+    const replacementRow = rows.find((row) => row.textContent?.includes(replacementId))!;
+    expect(within(replacementRow).getByText(t('entrychangerow.inPlaceReplacement'))).toBeInTheDocument();
+    expect(within(replacementRow).getByText('daoyuan.core · daoyuan.regex.snow_filter')).toBeInTheDocument();
+    // An addition stays unmarked.
+    const additionRow = rows.find((row) => !row.textContent?.includes(replacementId))!;
+    expect(within(additionRow).queryByText(t('entrychangerow.inPlaceReplacement'))).not.toBeInTheDocument();
+  });
+
   it('shows the empty state when a release has no changes at all', () => {
     const diff = baseDiff({
       packageChanges: [],

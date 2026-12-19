@@ -30,6 +30,7 @@ import {
   inArray,
   isNull,
   sql,
+  type SQL,
 } from 'drizzle-orm';
 import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
@@ -216,20 +217,47 @@ export function mapPrivateObject(row: PrivateObjectRow): PersistedPrivateImageOb
   });
 }
 
-type UploadIntentReservationRecord = Pick<
-  BeginImageUploadRecord,
-  | 'actor'
-  | 'environment'
-  | 'draftId'
-  | 'clientRequestId'
-  | 'declaredByteLength'
-  | 'uploadIntentId'
-  | 'privateObjectId'
-  | 'reservedBytes'
-  | 'createdAt'
-  | 'uploadDeadlineAt'
-  | 'expiryOutboxId'
-> & Readonly<{
+type UploadAddress = Pick<BeginImageUploadRecord, 'actor' | 'environment' | 'uploadIntentId'>;
+
+/** Locate the Draft before acquiring package, usage and workflow locks. */
+export const locateUploadIntent = Effect.fn('assets.locate-upload-intent')(function* (
+  transaction: WorkshopDatabaseTransaction,
+  record: UploadAddress,
+  kind: SQL,
+) {
+  const [intent] = yield* awaitPort(transaction.select({
+    packageRecordId: workshopImageUploadIntents.packageRecordId,
+    draftId: workshopImageUploadIntents.draftId,
+  }).from(workshopImageUploadIntents).where(and(
+    eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
+    eq(workshopImageUploadIntents.environment, record.environment),
+    kind,
+  )));
+  return intent;
+});
+
+/** Recheck the reservation under the intent lock, after the caller locked the editable Draft. */
+export const lockReservedUpload = Effect.fn('assets.lock-reserved-upload')(function* (
+  transaction: WorkshopDatabaseTransaction,
+  record: UploadAddress,
+  scope: EditableDraftScope,
+  draftId: string,
+  at: Date,
+) {
+  const [intent] = yield* awaitPort(transaction.select().from(workshopImageUploadIntents).where(and(
+    eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
+    eq(workshopImageUploadIntents.ownerProfileId, effectivePrivateResourceOwner(record.actor, scope)),
+    eq(workshopImageUploadIntents.environment, record.environment),
+    eq(workshopImageUploadIntents.packageRecordId, scope.packageRecordId),
+    eq(workshopImageUploadIntents.draftId, draftId),
+  )).for('update'));
+  if (!intent) return rejection('DRAFT_NOT_EDITABLE');
+  if (intent.uploadDeadlineAt <= at) return rejection('UPLOAD_INTENT_EXPIRED');
+  if (intent.state !== 'reserved' || intent.quotaReleasedAt !== null) return failure('UPLOAD_INTENT_STATE_CONFLICT');
+  return success(intent);
+});
+
+type UploadIntentReservationRecord = Omit<BeginImageUploadRecord, 'declaredMediaType'> & Readonly<{
   resourceKind: UploadIntentRow['resourceKind'];
   declaredMediaType: string;
 }>;

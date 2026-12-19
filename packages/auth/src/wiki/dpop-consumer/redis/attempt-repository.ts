@@ -7,45 +7,23 @@ import { runPromise } from '@daoyuan/effect-kit/run';
 import {
   DAOYUAN_WIKI_LEGAL_VERSION,
   boundDpopAttemptCodec,
-  dpopCompactJwtSchema,
   type BoundDpopAttemptEnvelope,
 } from '@daoyuan/auth/contracts';
 import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
-import { z } from 'zod';
 import type { AuthEnvironment } from '@daoyuan/auth/session/config';
 import type { RedisStore } from '@daoyuan/redis/server';
-import type {
-  DpopAttemptCompletion,
-  DpopAttemptRepository,
-  DpopAttemptState,
+import {
+  completionSchema,
+  secretDigestSchema,
+  dpopAttemptStateSchema,
+  type DpopAttemptCompletion,
+  type DpopAttemptRepository,
+  type DpopAttemptState,
 } from '../dpop-attempt-repository';
 
 const DPOP_ATTEMPT_REDIS_DEADLINE_MS = 2_000;
 const DPOP_ATTEMPT_REDIS_SCHEMA_VERSION = 2 as const;
 
-const secretDigestSchema = z.string().regex(/^[a-f0-9]{64}$/u);
-const completionSchema = z.discriminatedUnion('ok', [
-  z.strictObject({ ok: z.literal(true), grant: dpopCompactJwtSchema }),
-  z.strictObject({ ok: z.literal(false), error: z.enum(['cancelled', 'failed']) }),
-]);
-const dpopAttemptStateSchema = z.discriminatedUnion('status', [
-  z.strictObject({
-    status: z.literal('created'),
-    attempt: boundDpopAttemptCodec.currentSchema,
-    secretDigest: secretDigestSchema,
-  }),
-  z.strictObject({
-    status: z.literal('started'),
-    attempt: boundDpopAttemptCodec.currentSchema,
-    secretDigest: secretDigestSchema,
-  }),
-  z.strictObject({
-    status: z.literal('completed'),
-    attempt: boundDpopAttemptCodec.currentSchema,
-    secretDigest: secretDigestSchema,
-    result: completionSchema,
-  }),
-]);
 const dpopAttemptStateCodec = createSingleVersionEnvelopeCodec({
   schemaVersion: DPOP_ATTEMPT_REDIS_SCHEMA_VERSION,
   dataSchema: dpopAttemptStateSchema,
@@ -122,15 +100,9 @@ function didTransition(value: unknown): boolean {
 }
 
 function decodeClaimedAttempt(value: unknown): BoundDpopAttemptEnvelope | null {
-  let parsed: unknown = value;
-  if (typeof value === 'string') {
-    try {
-      parsed = JSON.parse(value) as unknown;
-    } catch {
-      return null;
-    }
-  }
-  const decoded = boundDpopAttemptCodec.safeDecode(parsed);
+  const decoded = typeof value === 'string'
+    ? boundDpopAttemptCodec.safeDecodeJson(value)
+    : boundDpopAttemptCodec.safeDecode(value);
   return decoded.success ? decoded.data : null;
 }
 

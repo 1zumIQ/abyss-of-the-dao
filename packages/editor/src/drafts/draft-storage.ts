@@ -1,5 +1,6 @@
 import 'server-only';
 
+import type { z } from 'zod';
 import type { WorkshopEntryContentVersion } from '@daoyuan/domain/entry-content';
 import {
   AuthoringDraftSchemaVersion,
@@ -18,16 +19,13 @@ export type EncodedAuthoringDraft = Readonly<{
 
 export type DecodedAuthoringDraft = Readonly<{
   schemaVersion: typeof AuthoringDraftSchemaVersion;
-  persistedSchemaVersion: 1 | 2 | 3 | 4;
+  persistedSchemaVersion: z.output<typeof authoringDraftCodec.persistedSchema>['schemaVersion'];
   persistedContentVersion: WorkshopEntryContentVersion;
   envelope: ReturnType<typeof authoringDraftCodec.encode>;
   data: AuthoringDraftData;
 }>;
 
-type PersistedAuthoringDraftIntegrity = Readonly<{
-  contentHash: string;
-  payloadBytes: number;
-}>;
+type PersistedAuthoringDraftIntegrity = Pick<EncodedAuthoringDraft, 'contentHash' | 'payloadBytes'>;
 
 export class AuthoringDraftIntegrityError extends Error {
   constructor(readonly code: 'CONTENT_HASH_MISMATCH' | 'PAYLOAD_BYTES_MISMATCH', options?: ErrorOptions) {
@@ -69,12 +67,6 @@ export function decodeAuthoringDraftFromStorage(
   });
 }
 
-export function parseAuthoringDraftForStorage(
-  value: unknown,
-): AuthoringDraftData {
-  return authoringDraftDataSchema.parse(value);
-}
-
 export function encodeValidatedAuthoringDraftForStorage(
   data: AuthoringDraftData,
 ): EncodedAuthoringDraft {
@@ -94,7 +86,5 @@ export function encodeValidatedAuthoringDraftForStorage(
 export function encodeAuthoringDraftForStorage(
   data: unknown,
 ): EncodedAuthoringDraft {
-  return encodeValidatedAuthoringDraftForStorage(
-    parseAuthoringDraftForStorage(data),
-  );
+  return encodeValidatedAuthoringDraftForStorage(authoringDraftDataSchema.parse(data));
 }

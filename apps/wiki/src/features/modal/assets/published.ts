@@ -11,6 +11,7 @@ import {
   type WikiDatasetReader,
 } from '@daoyuan/data/dataset-reader';
 
+import { missingCharacterInVersion, resolveCharacterAvailability } from '@/shared/catalog/character-availability';
 import { listedVersionKeys } from '@/platform/catalog/listed-versions';
 
 import {
@@ -24,7 +25,6 @@ import {
   projectModalCharacterAsset,
   projectModalLinksAsset,
   requireModalVersionIndex,
-  resolveModalCharacterAvailability,
   toModalAssetReference,
 } from '@/features/modal/assets/projection';
 import { createWikiCatalogProjectionResponse } from '@/shared/catalog/projection-resource';
@@ -116,15 +116,8 @@ export function resolvePublishedModalCharacterAsset(
       };
     }
 
-    const availability = resolveModalCharacterAvailability(indexes, name);
-    return availability ? {
-      kind: 'missing-in-version',
-      version,
-      canonicalName: availability.canonicalName,
-      matchedBy: availability.canonicalName === name ? 'name' : 'alias',
-      versionsWithCharacter: availability.versions,
-      aliases: availability.aliases,
-    } : null;
+    const availability = resolveCharacterAvailability(indexes, name);
+    return availability ? missingCharacterInVersion(version, availability) : null;
   }));
 }
 

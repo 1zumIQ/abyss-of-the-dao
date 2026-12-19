@@ -1,3 +1,4 @@
+import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { failed } from '@daoyuan/cli/operation';
 import type { OperatorClient } from '@daoyuan/cli/operator';
 import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, workshopEntityEntryKindSchemaAt } from '@daoyuan/domain/entry-content';
@@ -8,11 +9,11 @@ import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 // Mirrors @daoyuan/registry/domain/contracts and @daoyuan/editor/authoring/domain/dashboard-page.
 // See client.ts for why the CLI keeps small local projections of these wire contracts.
-const envelope = <Data extends z.ZodType>(version: number, data: Data) => z.object({ schemaVersion: z.literal(version), data });
+const availability = z.enum(['available', 'yanked']);
 const releaseSummary = z.looseObject({ version: z.string(), displayName: z.string(), summary: z.string(), publishedAt: z.string() });
 const packageItem = z.looseObject({ packageId: z.string(), type: packageTypeSchemaV1, latestRelease: releaseSummary });
-const listResponse = envelope(1, z.object({ items: z.array(packageItem), nextCursor: z.string().nullable() }));
-const dashboardResponse = envelope(1, z.looseObject({
+const listResponse = createEnvelopeSchema(1, z.object({ items: z.array(packageItem), nextCursor: z.string().nullable() }));
+const dashboardResponse = createEnvelopeSchema(1, z.looseObject({
   packages: z.array(z.looseObject({
     packageRecordId: z.uuidv7(), packageId: z.string(), packageType: packageTypeSchemaV1,
     displayName: z.string(), stage: z.string(), version: z.string().nullable(),
@@ -20,42 +21,46 @@ const dashboardResponse = envelope(1, z.looseObject({
   })),
   pagination: z.object({ totalCount: z.number().int().nonnegative() }),
 }));
-const release = z.looseObject({
-  packageId: z.string(), type: packageTypeSchemaV1, version: z.string(),
-  availability: z.enum(['available', 'yanked']), displayName: z.string(), summary: z.string(),
+const release = releaseSummary.extend({
+  packageId: z.string(), type: packageTypeSchemaV1, availability,
   contentCounts: z.record(z.string(), z.number().int().nonnegative()),
   relationCounts: z.object({ dependencies: z.number(), conflicts: z.number() }),
-  publishedAt: z.string(),
 });
-const packageResponse = envelope(3, z.looseObject({ packageId: z.string(), latestRelease: release.nullable() }));
-const releaseResponse = envelope(3, release);
+const packageResponse = createEnvelopeSchema(4, z.looseObject({ packageId: z.string(), latestRelease: release.nullable() }));
+const releaseResponse = createEnvelopeSchema(4, release);
 const identity = { packageId: z.string(), version: z.string() };
-const relationsResponse = envelope(1, z.looseObject({
+const relatedPackage = { targetId: z.string(), range: z.string() };
+const relationsResponse = createEnvelopeSchema(2, z.looseObject({
   ...identity,
-  availability: z.enum(['available', 'yanked']),
-  dependencies: z.array(z.object({ targetId: z.string(), range: z.string() })),
-  conflicts: z.array(z.object({ targetId: z.string(), range: z.string() })),
+  availability,
+  dependencies: z.array(z.object({ ...relatedPackage, interpretedTargetId: z.string().nullable() })),
+  conflicts: z.array(z.object({ ...relatedPackage, interpretedTargetId: z.null() })),
+  ineligibleComponentIds: z.array(z.string()),
   truncated: z.boolean(),
 }));
-const entriesResponse = envelope(3, z.looseObject({
+const releaseEntry = { entryId: z.string(), kind: z.string() };
+const entriesResponse = createEnvelopeSchema(4, z.looseObject({
   ...identity,
-  entries: z.array(z.object({ entryId: z.string(), kind: z.string(), ordinal: z.number(), defaultEnabled: z.boolean() })),
+  entries: z.array(z.discriminatedUnion('operation', [
+    z.object({ operation: z.literal('add'), ...releaseEntry, ordinal: z.number(), defaultEnabled: z.boolean() }),
+    z.object({ operation: z.literal('replace'), ...releaseEntry, target: z.object({ packageId: z.string(), entryId: z.string() }) }),
+  ])),
 }));
-const readmeResponse = envelope(1, z.looseObject({ ...identity, preview: z.string().nullable(), previewTruncated: z.boolean(), rawUrl: z.string() }));
+const readmeResponse = createEnvelopeSchema(1, z.looseObject({ ...identity, preview: z.string().nullable(), previewTruncated: z.boolean(), rawUrl: z.string() }));
 // @daoyuan/domain/modal-asset `workshopModalAssetCodecV4`.
-const entryPreviewResponse = envelope(4, z.looseObject({
+const entryPreviewResponse = createEnvelopeSchema(4, z.looseObject({
   ...identity, type: z.literal('workshop'), entryId: z.string(),
   entryType: workshopEntityEntryKindSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
   document: z.record(z.string(), z.unknown()),
 }));
 const packagePath = (id: string) => `/workshop/api/registry/packages/${encodeURIComponent(id)}`;
 
-// @daoyuan/registry/domain/contracts `registryTargetsResponseEnvelopeSchemaV1`.
-const targetsResponse = envelope(1, z.object({
+// @daoyuan/registry/domain/contracts `registryTargetsResponseEnvelopeSchema`.
+const targetsResponse = createEnvelopeSchema(2, z.object({
   targets: z.array(z.looseObject({
-    kind: z.enum(['component', 'package']), targetId: z.string(),
+    kind: z.enum(['core', 'package']), targetId: z.string(),
     availableVersions: z.array(z.string()), availableVersionsTruncated: z.boolean(),
-    knownCoreDependencyPath: z.array(z.looseObject({ declaredById: z.string(), targetId: z.string(), range: z.string() })),
+    knownCoreDependencyPath: z.array(z.looseObject({ declaredById: z.string(), ...relatedPackage })),
   })),
   nextCursor: z.string().nullable(),
 }));

@@ -1,7 +1,7 @@
+import { workshopScriptContent } from '@daoyuan/domain/tavern/helper-script';
 import { canonicalizeJson, canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import { workshopContentNameSchema } from '@daoyuan/domain/dymod/content-text';
 import type {
-  WorkshopTavernObservableEntryV2,
   WorkshopTavernObservedRegexV1,
   WorkshopTavernObservedWorldbookEntryV2,
 } from '@daoyuan/domain/tavern';
@@ -15,11 +15,11 @@ import { packageVersionSchema } from '@daoyuan/domain/mod-content/manifest';
 import {
   CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION,
   installableWorkshopEntryKindSchemaAt,
+  type WorkshopControlledBody,
 } from '@daoyuan/domain/entry-content';
-import { workshopEntryLabel, type WorkshopInstallableEntry } from '@daoyuan/domain/entry-content/facts';
-import type { ReleaseDocumentEntry as SignedReleaseEntry } from '@daoyuan/domain/registry/release-document';
+import { workshopEntryLabel } from '@daoyuan/domain/entry-content/facts';
 
-import { deepFreezeLocalPreviewValue } from './actual-state';
+import { deepFreezeLocalPreviewValue } from './deep-freeze';
 import { tavernCompatibilityRecord } from './tavern-local-snapshot';
 import {
   capturedInstallationIndex,
@@ -33,11 +33,11 @@ import {
   type LocalJsonObject,
   type LocalJsonValue,
 } from './bounded-json';
-import type {
-  LocalEntryContentIdentityV1,
-  LocalSnapshotV1,
-} from './local-snapshot';
+import type { LocalSnapshotV1 } from './local-snapshot';
 import { previewReleaseEntries, type HydratedReleaseDocumentV1 } from './release-document-closure';
+import {
+  type LocalPreviewInstallableAddedEntryV1,
+} from './release-entries';
 import {
   projectWorkshopTavernObservableToCompatibilityContentV1,
 } from './tavern-content-compatibility';
@@ -46,19 +46,19 @@ import {
   previewerEntrySource,
   projectControlledFields,
   type PreviewerContentField,
-  type PreviewerControlledValue,
-  type PreviewerEntryBody,
+  packageContentFieldIds,
 } from './kinds';
+import {
+  canRestoreObservedContent,
+  matchesInstalledContent,
+  type InstalledContentComparison,
+} from './installed-content';
 
-// Package content is installation content: only entries the host installs.
-type ReleaseDocumentEntry = WorkshopInstallableEntry<SignedReleaseEntry>;
+// Package content is installation content: only the physical entries the
+// host installs, which a release adds.
+type ReleaseDocumentEntry = LocalPreviewInstallableAddedEntryV1;
 
-type LocalPreviewPackageControlledContentV1 = Readonly<{
-  kind: ReleaseDocumentEntry['type'];
-  value: PreviewerControlledValue<ReleaseDocumentEntry['type']>;
-}>;
-
-type PackageEntrySourceV1 = PreviewerEntryBody<ReleaseDocumentEntry['type']>;
+type ControlledContent = WorkshopControlledBody<ReleaseDocumentEntry['type']>;
 
 type LocalPreviewPackageBodyModeV1 = 'preserve-current' | 'restore-signed';
 
@@ -76,28 +76,21 @@ const localPreviewPackageContentDiagnosticCodes = [
   'PACKAGE_RELEASE_ENTRY_CONTENT_UNVERIFIED',
 ] as const;
 
-type LocalPreviewPackageContentDiagnosticCodeV1 =
-  typeof localPreviewPackageContentDiagnosticCodes[number];
-
-type LocalPreviewPackageContentDiagnosticV1 = Readonly<{
-  code: LocalPreviewPackageContentDiagnosticCodeV1;
-  effect: 'warning' | 'blocking';
-}>;
+type LocalPreviewPackageContentDiagnosticV1 = z.output<typeof packageContentDiagnosticSchemaV1>;
 
 type LocatedPackageEntryContentV1 = Readonly<{
   source: InstalledPackageMarkerSourceV1;
   raw: LocalJsonObject;
   enabled: boolean | null;
-  contentIdentity: LocalEntryContentIdentityV1 | null;
-  normalizedContent: LocalPreviewPackageControlledContentV1 | null;
-  contentStatus: Exclude<LocalPreviewPackageContentStatusV1, 'unverified'>;
+  normalizedContent: ControlledContent | null;
+  /** Runtime-only values are restorable and visible in detail without marking a script edited. */
+  contentStatus: InstalledContentComparison;
 }>;
 
 type UnlocatedPackageEntryContentV1 = Readonly<{
   source: null;
   raw: null;
   enabled: null;
-  contentIdentity: null;
   normalizedContent: null;
   contentStatus: 'unverified';
 }>;
@@ -117,8 +110,7 @@ type LocalPreviewPackageContentEntryStateV1 = Readonly<{
   /** The release entry's Workshop label. */
   title: string;
   defaultEnabled: boolean;
-  originalContent: LocalPreviewPackageControlledContentV1;
-  originalIdentity: WorkshopTavernObservableEntryV2 | null;
+  originalContent: ControlledContent;
   actual: PackageEntryContentSnapshotV1;
   proposed: PackageEntryContentSnapshotV1;
   proposedBodyMode: LocalPreviewPackageBodyModeV1;
@@ -172,43 +164,6 @@ export type LocalPreviewPackageContentInventoryV1 = Readonly<{
   entries: readonly ReturnType<typeof projectInventoryEntry>[];
 }>;
 
-const localPreviewPackageContentFieldIds = [
-  'worldbook.keys',
-  'worldbook.secondary_keys',
-  'worldbook.content',
-  'worldbook.constant',
-  'worldbook.selective',
-  'worldbook.insertion_order',
-  'worldbook.position',
-  'worldbook.use_regex',
-  'worldbook.extensions',
-  'character.worldbook.keys',
-  'character.worldbook.secondary_keys',
-  'character.worldbook.content',
-  'character.worldbook.constant',
-  'character.worldbook.selective',
-  'character.worldbook.insertion_order',
-  'character.worldbook.position',
-  'character.worldbook.use_regex',
-  'character.worldbook.extensions',
-  'regex.runOnEdit',
-  'regex.findRegex',
-  'regex.trimStrings',
-  'regex.replaceString',
-  'regex.placement',
-  'regex.substituteRegex',
-  'regex.minDepth',
-  'regex.maxDepth',
-  'regex.markdownOnly',
-  'regex.promptOnly',
-  'script.name',
-  'script.content',
-  'script.info',
-  'script.button',
-  'script.data',
-  'script.export_with',
-] as const;
-
 export const LOCAL_PREVIEW_PACKAGE_CONTENT_DETAIL_LIMITS_V1 = Object.freeze({
   fields: 10,
   fieldPreviewUtf8Bytes: 384,
@@ -231,7 +186,7 @@ const fieldPreviewSchemaV1 = z.discriminatedUnion('status', [
 ]);
 
 const packageContentFieldDetailSchemaV1 = z.object({
-  fieldId: z.enum(localPreviewPackageContentFieldIds),
+  fieldId: z.enum(packageContentFieldIds),
   label: z.string().min(1).max(64),
   actual: fieldPreviewSchemaV1,
   original: fieldPreviewSchemaV1,
@@ -312,10 +267,11 @@ export const localPreviewPackageContentEntrySelectionSchemaV1 = z.object({
   entryId: entryIdSchema,
 });
 
-export type LocalPreviewPackageContentOperationV1 =
-  | Readonly<{ kind: 'restore-entry-original'; entryId: string }>
-  | Readonly<{ kind: 'reset-entry-switch-default'; entryId: string }>
-  | Readonly<{ kind: 'restore-package-original' }>;
+export const packageContentOperationSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('restore-entry-original'), entryId: entryIdSchema }),
+  z.object({ kind: z.literal('restore-package-original') }),
+]);
+export type LocalPreviewPackageContentOperationV1 = Readonly<z.infer<typeof packageContentOperationSchema>>;
 
 type LocalPreviewPackageContentInvariantErrorCode =
   | 'RELEASE_IDENTITY_MISMATCH'
@@ -336,87 +292,22 @@ function fail(code: LocalPreviewPackageContentInvariantErrorCode): never {
   throw new LocalPreviewPackageContentInvariantError(code);
 }
 
-function normalizeControlledContent(
-  kind: ReleaseDocumentEntry['type'],
-  raw: LocalJsonObject,
-  source: PackageEntrySourceV1,
-  original: LocalPreviewPackageControlledContentV1,
-): LocalPreviewPackageControlledContentV1 | null {
-  const value = previewerEntryKind(kind).normalize(raw, source, original.value);
-  return value === null ? null : Object.freeze({ kind, value });
-}
-
-function contentEqual(
-  left: LocalPreviewPackageControlledContentV1,
-  right: LocalPreviewPackageControlledContentV1,
-): boolean {
-  return left.kind === right.kind
-    && canonicalJsonEquals(left.value, right.value);
-}
-
-function currentContentEqual(
-  leftNormalized: LocalPreviewPackageControlledContentV1 | null,
-  leftIdentity: LocalEntryContentIdentityV1 | null,
-  rightNormalized: LocalPreviewPackageControlledContentV1 | null,
-  rightIdentity: LocalEntryContentIdentityV1 | null,
-): boolean {
-  const leftObservable = leftIdentity?.kind === 'tavern-observable'
-    ? leftIdentity.value
-    : null;
-  const rightObservable = rightIdentity?.kind === 'tavern-observable'
-    ? rightIdentity.value
-    : null;
-  if (leftObservable !== null || rightObservable !== null) {
-    return leftObservable !== null
-      && rightObservable !== null
-      && jsonEqual(leftObservable, rightObservable);
-  }
-  return leftNormalized !== null
-    && rightNormalized !== null
-    && contentEqual(leftNormalized, rightNormalized);
-}
-
-function contentStatus(
-  normalized: LocalPreviewPackageControlledContentV1 | null,
-  original: LocalPreviewPackageControlledContentV1,
-  contentIdentity: LocalEntryContentIdentityV1 | null,
-  originalIdentity: WorkshopTavernObservableEntryV2 | null,
-): Exclude<LocalPreviewPackageContentStatusV1, 'unverified'> {
-  const signedIdentity: LocalEntryContentIdentityV1 | null =
-    originalIdentity === null
-      ? null
-      : { kind: 'tavern-observable', value: originalIdentity };
-  return currentContentEqual(
-    normalized,
-    contentIdentity,
-    original,
-    signedIdentity,
-  )
-    ? 'exact'
-    : 'modified-package-content';
-}
-
 function locateSource(
   snapshot: LocalSnapshotV1,
   claims: ReadonlyMap<string, InstalledPackageReleaseRecognitionV1['entries'][number]>,
   entryId: string,
   kind: ReleaseDocumentEntry['type'],
-): Readonly<{
-  source: InstalledPackageMarkerSourceV1;
-  raw: LocalJsonObject;
-  enabled: boolean | null;
-  contentIdentity: LocalEntryContentIdentityV1 | null;
-}> | null {
+) {
   const claim = claims.get(entryId);
   const source = claim?.sources.length === 1 ? claim.sources[0] : undefined;
   if (!source || source.kind !== installedEntrySourceKindV1(kind)) return null;
   const projection = previewerEntrySource(source.kind).projections(snapshot)[source.sourceIndex];
   if (!projection) return null;
-  const { contentIdentity, enabled } = projection;
+  const { contentIdentity } = projection;
   const raw = projection.kind === 'script' || contentIdentity.kind === 'tavern-observable'
     ? tavernCompatibilityRecord(projection)
     : contentIdentity.value;
-  return isLocalJsonObject(raw) ? Object.freeze({ source, raw, enabled, contentIdentity }) : null;
+  return isLocalJsonObject(raw) ? { source, raw, projection } : null;
 }
 
 function createEntryState(
@@ -430,65 +321,47 @@ function createEntryState(
   // A kind without a Tavern identity is compared as the host loads it in both formats.
   const tavern = snapshot.format === 'workshop-tavern-snapshot' ? kind.tavern : undefined;
   const originalIdentity = tavern === undefined ? null : tavern.observable(source);
-  const original: LocalPreviewPackageControlledContentV1 = Object.freeze({
-    kind: definition.type,
-    value: tavern === undefined || originalIdentity === null
-      ? kind.controlled(source)
-      : kind.controlled(tavern.parse({
-          ...source,
-          ...projectWorkshopTavernObservableToCompatibilityContentV1(originalIdentity),
-        })),
-  });
+  const original = kind.controlled(tavern && originalIdentity
+    ? tavern.schema.parse({ ...source, ...projectWorkshopTavernObservableToCompatibilityContentV1(originalIdentity) })
+    : source);
   const located = locateSource(snapshot, claims, entryId, definition.type);
-  if (located === null) {
-    const unavailable = Object.freeze({
-      source: null,
-      raw: null,
-      enabled: null,
-      contentIdentity: null,
-      normalizedContent: null,
-      contentStatus: 'unverified' as const,
-    });
-    return Object.freeze({
-      entryId,
-      kind: definition.type,
-      title: workshopEntryLabel(definition),
-      defaultEnabled: definition.defaultEnabled,
-      originalContent: original,
-      originalIdentity,
-      actual: unavailable,
-      proposed: unavailable,
-      proposedBodyMode: 'preserve-current',
-    });
-  }
-
-  const normalized = normalizeControlledContent(
-    definition.type,
-    located.raw,
-    source,
-    original,
-  );
-  const actual = Object.freeze({
-    ...located,
-    normalizedContent: normalized,
-    contentStatus: contentStatus(
-      normalized,
-      original,
-      located.contentIdentity,
-      originalIdentity,
-    ),
-  });
-  return Object.freeze({
+  const actual: PackageEntryContentSnapshotV1 = located === null
+    ? { source: null, raw: null, enabled: null, normalizedContent: null, contentStatus: 'unverified' }
+    : observeContent(located);
+  return {
     entryId,
     kind: definition.type,
     title: workshopEntryLabel(definition),
     defaultEnabled: definition.defaultEnabled,
     originalContent: original,
-    originalIdentity,
     actual,
     proposed: actual,
     proposedBodyMode: 'preserve-current',
-  });
+  };
+
+  function observeContent({ source: locator, raw, projection }: NonNullable<typeof located>): LocatedPackageEntryContentV1 {
+    const { contentIdentity, enabled } = projection;
+    let normalizedContent: ControlledContent | null = null;
+    if (projection.kind === 'script') {
+      // Both the file reader and the Tavern codec already parsed the native script.
+      normalizedContent = workshopScriptContent(projection.contentIdentity.value);
+    } else {
+      const fields = projectControlledFields(raw, original);
+      if (isRecord(fields)) {
+        const parsed = kind.tavern?.schema.safeParse({ ...source, ...fields });
+        if (parsed?.success) normalizedContent = kind.controlled(parsed.data);
+      }
+    }
+    // The compatibility body cannot express every observable Tavern behavior.
+    const contentStatus = originalIdentity === null
+      ? kind.compareContent(normalizedContent, original)
+      : contentIdentity.kind === 'tavern-observable'
+        ? kind.compareContent(contentIdentity.value, originalIdentity)
+        : 'modified';
+    return {
+      source: locator, raw, enabled, normalizedContent, contentStatus,
+    };
+  }
 }
 
 /** Rebuild a single observation only when marker recovery or a diagnostic needs it. */
@@ -554,6 +427,13 @@ export function createLocalPreviewPackageContentStateV1(input: Readonly<{
   snapshot: LocalSnapshotV1;
   recognition: InstalledPackageReleaseRecognitionV1;
   release: HydratedReleaseDocumentV1;
+  /**
+   * The expected content of this release's entries that installed or
+   * proposed packages patch in place, by entry ID. Such an entry is compared
+   * with, and restored to, that merged content rather than its signed body:
+   * a valid combination of patches is never a local edit.
+   */
+  expectedContent?: ReadonlyMap<string, unknown>;
 }>): LocalPreviewPackageContentStateV1 {
   if (
     input.recognition.status !== 'available'
@@ -574,7 +454,9 @@ export function createLocalPreviewPackageContentStateV1(input: Readonly<{
 
   const { claims, split } = capturedInstallationIndex(input.snapshot).physicalEntries(input.recognition);
   const entries = previewReleaseEntries(document).installable.map(([entryId, definition]) => {
-    const entry = createEntryState(input.snapshot, claims, entryId, definition);
+    const entry = createEntryState(input.snapshot, claims, entryId, input.expectedContent?.has(entryId)
+      ? { ...definition, content: input.expectedContent.get(entryId) } as ReleaseDocumentEntry
+      : definition);
     return split.has(entryId) ? restoreEntryOriginal(entry) : entry;
   });
   return deepFreezeLocalPreviewValue({
@@ -582,7 +464,7 @@ export function createLocalPreviewPackageContentStateV1(input: Readonly<{
     version: input.release.version,
     availability: input.release.availability,
     entries,
-  }) as LocalPreviewPackageContentStateV1;
+  });
 }
 
 function mergeControlledFields(
@@ -603,12 +485,13 @@ function restoreEntryOriginal(
   entry: LocalPreviewPackageContentEntryStateV1,
 ): LocalPreviewPackageContentEntryStateV1 {
   if (entry.proposed.raw === null) fail('ENTRY_UNAVAILABLE');
+  if (entry.proposedBodyMode === 'restore-signed') return entry;
   // A kind compared whole takes every release field whole, script `data` included.
   const merged = previewerEntryKind(entry.kind).wholeFields
-    ? { ...entry.proposed.raw, ...entry.originalContent.value } as LocalJsonValue
+    ? { ...entry.proposed.raw, ...entry.originalContent } as LocalJsonValue
     : mergeControlledFields(
         entry.proposed.raw,
-        entry.originalContent.value,
+        entry.originalContent,
       );
   if (!isLocalJsonObject(merged)) fail('ENTRY_UNAVAILABLE');
   return {
@@ -617,9 +500,6 @@ function restoreEntryOriginal(
     proposed: {
       ...entry.proposed,
       raw: merged,
-      contentIdentity: entry.originalIdentity === null
-        ? entry.proposed.contentIdentity
-        : { kind: 'tavern-observable', value: entry.originalIdentity },
       normalizedContent: entry.originalContent,
       contentStatus: 'exact',
     },
@@ -674,41 +554,36 @@ export function synchronizeLocalPreviewPackageContentSwitchesV1(
   return entries ? deepFreezeLocalPreviewValue({ ...state, entries }) : state;
 }
 
+function installedContentStatus({ contentStatus }: PackageEntryContentSnapshotV1): LocalPreviewPackageContentStatusV1 {
+  if (matchesInstalledContent(contentStatus)) return 'exact';
+  return contentStatus === 'modified' ? 'modified-package-content' : contentStatus;
+}
+
 /** Applies one immutable, workspace-scoped content action. */
 export function applyLocalPreviewPackageContentOperationV1(
   state: LocalPreviewPackageContentStateV1,
   operation: LocalPreviewPackageContentOperationV1,
 ): LocalPreviewPackageContentStateV1 {
   if (operation.kind === 'restore-package-original') {
+    if (!state.entries.some(entry => canRestoreObservedContent(entry.proposed.contentStatus))) return state;
     return deepFreezeLocalPreviewValue({
       ...state,
       entries: state.entries.map((entry) => (
-        entry.proposed.contentStatus === 'modified-package-content'
+        canRestoreObservedContent(entry.proposed.contentStatus)
           ? restoreEntryOriginal(entry)
           : entry
       )),
-    }) as LocalPreviewPackageContentStateV1;
+    });
   }
 
   const index = state.entries.findIndex(({ entryId }) => entryId === operation.entryId);
   if (index < 0) fail('ENTRY_UNKNOWN');
   const entry = state.entries[index]!;
-  if (entry.proposed.raw === null) fail('ENTRY_UNAVAILABLE');
-  const next = operation.kind === 'restore-entry-original'
-    ? restoreEntryOriginal(entry)
-    : synchronizeEntrySwitch(entry, entry.defaultEnabled);
+  const next = restoreEntryOriginal(entry);
   if (next === entry) return state;
   const entries = state.entries.slice();
   entries[index] = next;
   return deepFreezeLocalPreviewValue({ ...state, entries });
-}
-
-function jsonEqual(left: unknown, right: unknown): boolean {
-  try {
-    return canonicalJsonEquals(left, right);
-  } catch {
-    return false;
-  }
 }
 
 /**
@@ -732,35 +607,28 @@ export function projectLocalPreviewPackageBodyIntentV1(
   return deepFreezeLocalPreviewValue({ packageId: state.packageId, version: state.version, entries });
 }
 
-function diagnostics(
-  entry: LocalPreviewPackageContentEntryStateV1,
-): readonly LocalPreviewPackageContentDiagnosticV1[] {
-  if (entry.actual.contentStatus === 'exact') return Object.freeze([]);
-  return Object.freeze([Object.freeze(entry.actual.contentStatus === 'unverified'
-    ? {
-        code: 'PACKAGE_RELEASE_ENTRY_CONTENT_UNVERIFIED' as const,
-        effect: 'blocking' as const,
-      }
-    : {
-        code: 'PACKAGE_RELEASE_ENTRY_CONTENT_MODIFIED' as const,
-        effect: 'warning' as const,
-      })]);
-}
+const inventoryDiagnostics = deepFreezeLocalPreviewValue({
+  exact: [],
+  unverified: [{ code: 'PACKAGE_RELEASE_ENTRY_CONTENT_UNVERIFIED', effect: 'blocking' }],
+  'modified-package-content': [{ code: 'PACKAGE_RELEASE_ENTRY_CONTENT_MODIFIED', effect: 'warning' }],
+} satisfies Record<LocalPreviewPackageContentStatusV1, LocalPreviewPackageContentDiagnosticV1[]>);
 
 function projectInventoryEntry(entry: LocalPreviewPackageContentEntryStateV1) {
+  const actualContentStatus = installedContentStatus(entry.actual);
   return {
     detailId: entry.entryId,
     entryId: entry.entryId,
     kind: entry.kind,
     title: entry.title,
-    actualContentStatus: entry.actual.contentStatus,
-    proposedContentStatus: entry.proposed.contentStatus,
-    contentChangedFromActual: entry.proposedBodyMode === 'restore-signed' && entry.actual.contentStatus !== 'exact',
+    actualContentStatus,
+    proposedContentStatus: installedContentStatus(entry.proposed),
+    canRestoreOriginal: canRestoreObservedContent(entry.proposed.contentStatus),
+    contentChangedFromActual: entry.proposedBodyMode === 'restore-signed' && canRestoreObservedContent(entry.actual.contentStatus),
     actualEnabled: entry.actual.enabled,
     proposedEnabled: entry.proposed.enabled,
     defaultEnabled: entry.defaultEnabled,
     switchChangedFromActual: entry.actual.enabled !== entry.proposed.enabled,
-    diagnostics: diagnostics(entry),
+    diagnostics: inventoryDiagnostics[actualContentStatus],
   };
 }
 
@@ -886,7 +754,7 @@ export function projectLocalPreviewPackageContentEntryDetailV1(
     LOCAL_PREVIEW_PACKAGE_CONTENT_DETAIL_LIMITS_V1.totalPreviewUtf8Bytes;
   let previewUtf8Bytes = 0;
   const kind = previewerEntryKind(entry.kind);
-  const originalValues = entry.originalContent.value as unknown as Readonly<Record<string, LocalJsonValue>>;
+  const originalValues: Readonly<Record<string, unknown>> = entry.originalContent;
   const fields = kind.fields.map((descriptor) => {
     const originalValue = originalValues[descriptor.key];
     if (originalValue === undefined) fail('RELEASE_IDENTITY_MISMATCH');

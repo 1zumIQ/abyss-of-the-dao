@@ -506,10 +506,8 @@ export function createDrizzleWorkshopValidationPersistence(
               packageId: packageRow.packageId,
               packageType: packageRow.packageType,
               blobEnvironment: options.blobEnvironment,
-              draftAssets: decodedDraft.data.assets,
-              draftEntries: decodedDraft.data.entries,
+              draft: decodedDraft.data,
             },
-            options.releaseAuthoringSnapshotDecoder,
           );
           if (!inherited) return failure('SOURCE_BINDING_INVALID');
           baseRelease = inherited.baseRelease;
@@ -704,17 +702,7 @@ export function createDrizzleWorkshopValidationPersistence(
         let snapshot: StoredValidationSnapshotData;
         try {
           snapshot = decodeValidationSnapshotWithLineage(
-            snapshotRow.contentEnvelope,
-            {
-              snapshotHash: snapshotRow.snapshotHash,
-              payloadBytes: snapshotRow.payloadBytes,
-              packageRecordId: snapshotRow.packageRecordId,
-              workItemId: snapshotRow.workItemId,
-              draftId: snapshotRow.draftId,
-              revision: snapshotRow.revision,
-              sourceDraftHash: snapshotRow.sourceDraftHash,
-            },
-            true,
+            snapshotRow.contentEnvelope, snapshotRow, true,
           ).envelope.data;
         } catch (cause) {
           return failure('VALIDATION_INFRASTRUCTURE_FAILED', undefined, cause);

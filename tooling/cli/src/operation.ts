@@ -6,15 +6,16 @@ import { z } from 'zod';
  * may throw the outcome errors below. Operations never read argv, env files
  * or the TTY, and never exit the process.
  */
-export type OperationStatus = 'passed' | 'failed' | 'blocked' | 'manual_required';
-export type StepStatus = OperationStatus | 'skipped';
+export const operationStatusSchema = z.enum(['passed', 'failed', 'blocked', 'manual_required']);
+export type OperationStatus = z.output<typeof operationStatusSchema>;
 
-export type StepRecord = Readonly<{
-  name: string;
-  status: StepStatus;
-  durationMs: number;
-  detail?: string;
-}>;
+export const stepRecordSchema = z.object({
+  name: z.string(),
+  status: z.enum([...operationStatusSchema.options, 'skipped']),
+  durationMs: z.number(),
+  detail: z.string().optional(),
+});
+export type StepRecord = Readonly<z.output<typeof stepRecordSchema>>;
 
 /** Another operation an agent should run to inspect or retry a failed step. */
 export type OperationReference = Readonly<{

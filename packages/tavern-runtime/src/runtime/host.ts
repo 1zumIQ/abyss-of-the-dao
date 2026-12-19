@@ -24,6 +24,7 @@ import {
   workshopTavernFrameMessageCodec,
   workshopTavernImportSettledCodec,
   workshopTavernHostMessageCodec,
+  WorkshopTavernUnsupportedPlanError,
   type WorkshopTavernHostMessage,
 } from '@daoyuan/domain/tavern';
 import {
@@ -43,9 +44,13 @@ import {
   WorkshopTavernController,
   WorkshopTavernRuntimeEntitiesInvalidError,
   readWorkshopTavernRuntimeContent,
+  type WorkshopTavernCoreCardSource,
   type WorkshopTavernRuntimeContent,
 } from '../controller';
+import { createWorkshopCardOriginalsReader } from '@daoyuan/card-data/card-originals';
+import { digestSha256Hex } from '@daoyuan/crypto/sha256';
 import { createWorkshopTransportArtifactVerifier } from './artifact-verifier';
+import { createPublishedWorkshopTavernCoreCardSource } from './core-card-source';
 import {
   EMBED_FRAME_DIAGNOSTICS_STYLES,
   createEmbedFrameDiagnostics,
@@ -244,6 +249,8 @@ type HostState = {
   timers: TimerPort;
   registration: WorkshopTavernRuntimeRegistration;
   publicKeyRegistry: unknown;
+  /** The registered cards and their verified originals, kept across sessions of this runtime. */
+  coreCardSource: WorkshopTavernCoreCardSource;
   generation: number;
   active: ActiveSession | null;
   modal: ModalElements | null;
@@ -1240,8 +1247,7 @@ function publishContentRuntime(
     const snapshot = state.contentRuntime.replaceContent(
       content.entities,
       state.registration.workshopOrigin,
-      content.enabledBuiltinEntryUids,
-      content.builtinPrimaryKeys,
+      content.builtins,
     );
     const worldbookNames = new Set(content.worldbookNames);
     if (content.binding.primary) worldbookNames.add(content.binding.primary);
@@ -1578,8 +1584,40 @@ function decodeAttemptMessage(
   session: ActiveSession,
   attempt: ConnectionAttempt,
   data: unknown,
+  postControllerMessage?: (message: WorkshopTavernHostMessage) => void,
 ) {
-  const decoded = workshopTavernFrameMessageCodec.safeDecode(data);
+  let decoded: ReturnType<typeof workshopTavernFrameMessageCodec.safeDecode>;
+  try {
+    decoded = workshopTavernFrameMessageCodec.safeDecode(data);
+  } catch (error) {
+    // An earlier page's plan that switches or upgrades the character-pool
+    // implementation has no plan V3; refuse that one action, before any read.
+    const refused = error instanceof WorkshopTavernUnsupportedPlanError
+      && postControllerMessage && session.phase === 'handshake-confirmed'
+      ? unsupportedPlanAction(data, attempt)
+      : null;
+    if (refused === null || !postControllerMessage) {
+      failConnection(
+        state,
+        session,
+        'frame message decoding',
+        new WorkshopTavernRuntimeError('frame-message-invalid', { cause: error }),
+      );
+      return null;
+    }
+    postControllerMessage({
+      source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
+      channelId: attempt.channelId,
+      sessionNonce: attempt.sessionNonce,
+      type: 'failure',
+      actionId: refused,
+      code: 'verification-failed',
+      partial: false,
+      diagnostic: { stage: 'plan-validation', field: 'plan', reason: 'plan-unsupported' },
+      evidence: {},
+    });
+    return null;
+  }
   if (!decoded.success) {
     failConnection(
       state,
@@ -1734,6 +1772,27 @@ function startTerminalReplayAttempt(
   scheduleTerminalReplay(state, session);
 }
 
+
+/**
+ * The action ID of a `prepare-apply` from this connection whose plan the
+ * frame codec refused as unsupported, or null when the message is anything
+ * else. Only the identity fields are read; the plan itself is never used.
+ */
+function unsupportedPlanAction(
+  raw: unknown,
+  attempt: Readonly<{ channelId: string; sessionNonce: string }>,
+): string | null {
+  const data = typeof raw === 'object' && raw !== null ? (raw as Readonly<{ data?: unknown }>).data : undefined;
+  if (typeof data !== 'object' || data === null) return null;
+  const { type, channelId, sessionNonce, actionId } = data as Readonly<Record<string, unknown>>;
+  return type === 'prepare-apply'
+    && channelId === attempt.channelId
+    && sessionNonce === attempt.sessionNonce
+    && typeof actionId === 'string'
+    ? actionId
+    : null;
+}
+
 function failConnection(
   state: HostState,
   session: ActiveSession,
@@ -1827,6 +1886,7 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
       artifactVerifier: createWorkshopTransportArtifactVerifier(
         state.publicKeyRegistry,
       ),
+      coreCardSource: state.coreCardSource,
       channelId,
       sessionNonce,
       releaseId: state.registration.releaseId,
@@ -1988,7 +2048,7 @@ function startConnectionAttempt(state: HostState, session: ActiveSession): void 
     ) {
       return;
     }
-    const message = decodeAttemptMessage(state, session, attempt, event.data);
+    const message = decodeAttemptMessage(state, session, attempt, event.data, postControllerMessage);
     if (!message) return;
     if (message.type === 'terminal-ack') {
       finishMutationTerminal(state, session, message.actionId);
@@ -2308,6 +2368,16 @@ function createRuntime(
     timers: runnerTimers(runner),
     registration,
     publicKeyRegistry,
+    // Built-in originals come from the card originals document the Workshop
+    // of this registration serves; each is verified against the manifest.
+    coreCardSource: createPublishedWorkshopTavernCoreCardSource({
+      originals: createWorkshopCardOriginalsReader({
+        workshopOrigin: registration.workshopOrigin,
+        fetch: (url, init) => globalThis.fetch(url, init),
+        digestSha256Hex,
+        timers: runnerTimers(runner),
+      }),
+    }),
     generation: 0,
     active: null,
     modal: null,

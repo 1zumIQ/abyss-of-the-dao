@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
+import { isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
 import { workshopDymodManifestSchemaV1, workshopDymodManifestSchemaV2, workshopDymodManifestSchemaV3, workshopReleaseDocumentSchemaV3 } from '@daoyuan/domain/dymod/contracts';
 import { createBlankAuthoringDraft } from '@daoyuan/editor/domain/blank-draft';
 import { updateDraftBasic } from '@daoyuan/editor/domain/section-mutations';
@@ -110,6 +111,7 @@ describe('inline opening preset publication', () => {
     void ignoredTag; void ignored; void ignoredOrder; void ignoredScriptOrder;
     const v1Entries = Object.fromEntries(Object.entries(entries).map(([entryId, entry]) => {
       if (entry.type === 'script') throw new Error('Historical V1 manifests cannot contain scripts');
+      if (isWorkshopReplacementEntry(entry)) throw new Error('Historical V1 manifests cannot contain replacements');
       return [entryId, entry];
     }));
     const signedInput = { schemaVersion: 1 as const, payload: { ...payload, entries: v1Entries, ordering: oldOrdering, files: [] } };

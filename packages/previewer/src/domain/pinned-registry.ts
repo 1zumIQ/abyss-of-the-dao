@@ -1,3 +1,4 @@
+import { workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import {
   registryPackageById,
   registryReleaseByVersion,
@@ -9,8 +10,17 @@ export type VerifiedPinnedRegistryIndexV1 = VerifiedRegistryIndex;
 
 type RegistryIndexCurrent = VerifiedRegistryIndex['current'];
 type RegistryPackage = RegistryIndexCurrent['packages'][number];
+type AvailablePackage = Extract<RegistryPackage, { availability: 'available' }>;
+
+/** Every selected version binds to the exact artifact in this session's Index. */
+export function releaseSelection(
+  pkg: AvailablePackage,
+  release: AvailablePackage['releases'][number],
+) {
+  return { packageId: pkg.packageId, packageType: pkg.type, version: release.version, artifactSha256: release.artifact.sha256 };
+}
+
 type RegistryCardManifest = RegistryIndexCurrent['cardManifests'][number];
-type RegistryComponent = RegistryCardManifest['components'][number];
 
 /**
  * Keyed lookups over one verified Registry Index. Each answers exactly what
@@ -23,9 +33,8 @@ export type PinnedRegistryLookupV1 = Readonly<{
     version: string,
   ): Package['releases'][number] | undefined;
   manifest(coreVersion: string): RegistryCardManifest | undefined;
-  /** The last manifest that lists the component. */
-  latestManifestWithComponent(componentId: string): RegistryCardManifest | undefined;
-  component(manifest: RegistryCardManifest, componentId: string): RegistryComponent | undefined;
+  /** Historical relations alone can name a component. Null selects its last published name. */
+  historicalComponentName(componentId: string, version: string | null): string | undefined;
   entry(manifest: RegistryCardManifest, entryId: string): RegistryCardManifest['entries'][number] | undefined;
 }>;
 
@@ -41,18 +50,6 @@ function firstBy<Item>(
   return byKey;
 }
 
-const manifestEntries = new WeakMap<RegistryCardManifest, ReadonlyMap<string, RegistryCardManifest['entries'][number]>>();
-
-/** A card binding, its installation plan and entry details share the pinned manifest. */
-export function cardManifestEntries(manifest: RegistryCardManifest) {
-  let entries = manifestEntries.get(manifest);
-  if (!entries) {
-    entries = firstBy(manifest.entries, (entry) => entry.entryId);
-    manifestEntries.set(manifest, entries);
-  }
-  return entries;
-}
-
 const pinnedRegistryLookups = new WeakMap<RegistryIndexCurrent, PinnedRegistryLookupV1>();
 
 /** The lookups of a verified index, built once per index. */
@@ -62,24 +59,26 @@ export function pinnedRegistryLookupV1(
   const cached = pinnedRegistryLookups.get(current);
   if (cached !== undefined) return cached;
   const manifests = firstBy(current.cardManifests, ({ coreVersion }) => coreVersion);
-  const components = new Map<RegistryCardManifest, Map<string, RegistryComponent>>();
-  const latestManifests = new Map<string, RegistryCardManifest>();
-  for (const manifest of current.cardManifests) {
-    for (const { id } of manifest.components) latestManifests.set(id, manifest);
-  }
+  let latestNames: Map<string, string> | undefined;
   const lookup: PinnedRegistryLookupV1 = Object.freeze({
     registryPackage: (packageId: string) => registryPackageById(current, packageId),
     release: registryReleaseByVersion,
     manifest: (coreVersion: string) => manifests.get(coreVersion),
-    latestManifestWithComponent: (componentId: string) => latestManifests.get(componentId),
-    entry: (manifest, entryId) => cardManifestEntries(manifest).get(entryId),
-    component(manifest: RegistryCardManifest, componentId: string) {
-      let byId = components.get(manifest);
-      if (byId === undefined) {
-        byId = firstBy(manifest.components, ({ id }) => id);
-        components.set(manifest, byId);
+    entry: (manifest, entryId) => workshopEntriesById(manifest.entries).get(entryId),
+    historicalComponentName(id: string, version: string | null) {
+      if (version !== null) {
+        const manifest = manifests.get(version);
+        return manifest && 'components' in manifest
+          ? manifest.components.find(component => component.id === id)?.displayName : undefined;
       }
-      return byId.get(componentId);
+      if (!latestNames) {
+        latestNames = new Map();
+        for (const manifest of current.cardManifests) {
+          if (!('components' in manifest)) continue;
+          for (const component of manifest.components) latestNames.set(component.id, component.displayName);
+        }
+      }
+      return latestNames.get(id);
     },
   });
   pinnedRegistryLookups.set(current, lookup);

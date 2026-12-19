@@ -15,7 +15,6 @@ import {
   createHarness,
   frameBase,
   applyPreparedMessage,
-  capturedComponentSelection,
   currentPlan,
   artifactTransfer,
   characterPlan,
@@ -174,13 +173,12 @@ describe('Workshop Tavern controller character scripts', () => {
     for (const enabled of [false, true]) {
       const snapshot = await capture(harness);
       const source = snapshot.scripts.find(({ script }) => script.id === unrelatedId)!;
-      const selection = capturedComponentSelection(snapshot);
       const selectedPlan = currentPlan({
         kind: 'source-target', snapshotId: snapshot.snapshotId,
         registry: { trustDomain: 'preview', generation: '1', indexSha256 }, evidence: [],
-        source: { componentSelection: selection, packages: [], cardRegexes: [], primaryWorldbooks: [],
+        source: { packages: [], cardRegexes: [], primaryWorldbooks: [],
           cardScripts: [{ sourceId: source.sourceId, enabled: source.script.enabled }] },
-        target: { componentSelection: selection, packages: [], cardRegexes: [], primaryWorldbooks: [],
+        target: { packages: [], cardRegexes: [], primaryWorldbooks: [],
           cardScripts: [{ sourceId: source.sourceId, enabled }] },
       });
       await apply(harness, selectedPlan, `action_card_script_${enabled ? 'on' : 'off'}`);
@@ -199,14 +197,13 @@ describe('Workshop Tavern controller character scripts', () => {
     /** Switches the card script, or changes nothing when it already has `enabled`. */
     function cardScriptPlan(snapshot: Awaited<ReturnType<typeof capture>>, enabled: boolean) {
       const source = snapshot.scripts.find(({ script }) => script.id === unrelatedId)!;
-      const selection = capturedComponentSelection(snapshot);
       const switched = source.script.enabled !== enabled;
       return currentPlan({
         kind: 'source-target', snapshotId: snapshot.snapshotId,
         registry: { trustDomain: 'preview', generation: '1', indexSha256 }, evidence: [],
-        source: { componentSelection: selection, packages: [], cardRegexes: [], primaryWorldbooks: [],
+        source: { packages: [], cardRegexes: [], primaryWorldbooks: [],
           cardScripts: switched ? [{ sourceId: source.sourceId, enabled: source.script.enabled }] : [] },
-        target: { componentSelection: selection, packages: [], cardRegexes: [], primaryWorldbooks: [],
+        target: { packages: [], cardRegexes: [], primaryWorldbooks: [],
           cardScripts: switched ? [{ sourceId: source.sourceId, enabled }] : [] },
       });
     }

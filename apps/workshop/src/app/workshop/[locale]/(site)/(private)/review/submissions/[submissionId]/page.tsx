@@ -1,12 +1,10 @@
 import { notFound } from 'next/navigation';
 
 import {
+  parseReviewSubmissionSectionSearch,
   reviewSubmissionIdSchema,
 } from '@daoyuan/review/domain';
 import { SubmissionData } from '@daoyuan/review/ui/data/SubmissionData';
-import {
-  parseReviewSubmissionSectionSearch,
-} from '@daoyuan/review/ui/routes';
 import { readWorkshopScriptReviewAvailability } from '@/platform/access/script-review';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';

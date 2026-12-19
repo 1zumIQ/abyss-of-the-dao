@@ -1,4 +1,5 @@
 import 'server-only';
+import { safeCanonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 
@@ -30,11 +31,9 @@ import type {
   VerifiedPublicationEnvelope,
 } from '../persistence';
 import {
-  canonicalEqual,
   decodePlan,
   exactFence,
   failure,
-  iso,
   lockPublication,
   lockPublicationState,
   mapObject,
@@ -90,7 +89,7 @@ export function decodeBuildEnvelope(
     || build.buildPlanHash !== row.buildPlanHash
     || build.buildProfileHash !== row.buildProfileHash
     || build.objectInventoryHash !== row.objectInventoryHash
-    || build.builtAt !== iso(row.builtAt)
+    || build.builtAt !== row.builtAt.toISOString()
   ) throw new TypeError('Publication build relational identity is invalid');
   return Object.freeze({
     data: build,
@@ -105,7 +104,7 @@ function samePlanEntry(
 ): boolean {
   return existing.ordinal === candidate.ordinal
     && existing.pathname === candidate.pathname
-    && canonicalEqual(existing.object, candidate.object);
+    && safeCanonicalJsonEquals(existing.object, candidate.object);
 }
 
 type PublicationSealIdentity = Readonly<{
@@ -135,7 +134,7 @@ function sealedResult(
     || build.data.artifactObjectId !== artifact.objectId
     || build.data.artifact.sha256 !== artifact.object.sha256
     || build.data.artifact.byteLength !== artifact.object.byteLength
-    || !canonicalEqual(build.data.assetObjectIds, assetObjectIds)
+    || !safeCanonicalJsonEquals(build.data.assetObjectIds, assetObjectIds)
     || objects.some((object) => (
       object.releasePublicationId !== publication.releasePublicationId
       || object.buildPlanHash !== publication.inputHash
@@ -171,7 +170,7 @@ export const sealBuild = Effect.fn('publication.seal-build')(function* (
       record.build.envelope,
       record.build.hash,
     ).data;
-    if (!canonicalEqual(candidateBuild, record.build.data)) {
+    if (!safeCanonicalJsonEquals(candidateBuild, record.build.data)) {
       return failure('data_integrity');
     }
   } catch (cause) {
@@ -213,7 +212,7 @@ export const sealBuild = Effect.fn('publication.seal-build')(function* (
         || publication.objectPlanCount !== record.objects.length
         || objects.length !== record.objects.length
         || objects.some((object, index) => !samePlanEntry(object, record.objects[index]!))
-        || !canonicalEqual(existingBuild.data, {
+        || !safeCanonicalJsonEquals(existingBuild.data, {
           ...candidateBuild,
           buildId: existingBuild.data.buildId,
           artifactObjectId: artifact.objectId,
@@ -241,7 +240,7 @@ export const sealBuild = Effect.fn('publication.seal-build')(function* (
     || candidateBuild.objectInventoryHash !== record.objectInventoryHash
     || candidateBuild.buildPlan.data.plannedReleaseId !== publication.plannedReleaseId
     || candidateBuild.artifactObjectId !== artifact.objectId
-    || !canonicalEqual(candidateBuild.assetObjectIds, assets.map(({ objectId }) => objectId).sort())
+    || !safeCanonicalJsonEquals(candidateBuild.assetObjectIds, assets.map(({ objectId }) => objectId).sort())
     || candidateBuild.artifact.sha256 !== artifact.object.sha256
     || candidateBuild.artifact.byteLength !== artifact.object.byteLength
   ) return failure('object_conflict');

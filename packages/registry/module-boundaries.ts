@@ -136,6 +136,7 @@ export default {
       'domain.dymod',
       'domain.entry-content',
       'domain.entry-content.facts',
+      'domain.entry-patch',
       'domain.mod-content',
       'domain.modal-asset',
       'domain.normalized-image',
@@ -174,6 +175,7 @@ export default {
       'ui.intent-prefetch-link',
     ],
     'registry.server': [
+      'domain.entry-patch',
       'effect-kit.ports',
       'effect-kit.run',
       'monitoring.effect',

@@ -24,7 +24,6 @@ import {
 import {
   createWorkshopPGliteTestDatabase,
 } from '@daoyuan/database/testing/workshop/pglite';
-import { packageReleaseAuthoringSnapshotCodec } from '@daoyuan/domain/submission/published-authoring-snapshot';
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { activeWorkshopValidationRuleset } from '@daoyuan/rules/submission';
 import { createDrizzleWorkshopValidationPersistence } from '@daoyuan/validation/server/drizzle-persistence';
@@ -54,7 +53,7 @@ const entryIds = Array.from({ length: shape === 'large' ? 6 : 1 }, (_, index) =>
 async function seedFixture() {
   const baseDraft = createValidValidationDraft();
   const firstEntry = baseDraft.entries[validationTestIds.entryId];
-  assert(firstEntry?.type === 'worldbook');
+  assert(firstEntry?.type === 'worldbook' && firstEntry.operation === 'add');
   const draft = materializedAuthoringDraftDataSchema.parse({
     ...baseDraft,
     entries: Object.fromEntries(entryIds.map((entryId, index) => {
@@ -170,9 +169,6 @@ try {
   const persistence = createDrizzleWorkshopValidationPersistence({
     blobEnvironment: 'preview',
     drafts: drizzleDraftAdmission,
-    releaseAuthoringSnapshotDecoder: {
-      decode: (persisted: unknown) => packageReleaseAuthoringSnapshotCodec.decode(persisted).data,
-    },
   });
   const catalog = createStaticWorkshopValidationCatalogPort<WorkshopDatabaseTransaction>(
     createValidTrustedCatalog(),

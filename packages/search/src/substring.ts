@@ -9,6 +9,7 @@ import {
   type SearchProvider,
   type SearchOptions,
 } from '@daoyuan/search/provider';
+import type { SearchDocumentSource } from '@daoyuan/search/document';
 import type { SearchMatchTier } from '@daoyuan/search/ranking';
 
 export type SubstringSearchMatch<TKey extends string> = Readonly<{
@@ -86,11 +87,7 @@ export function buildSearchText(parts: readonly (string | null | undefined)[]): 
     .toLocaleLowerCase('zh-CN');
 }
 
-type SearchableDocument = Readonly<{
-  title: string;
-  aliases: readonly string[];
-  keywords: readonly string[];
-}>;
+type SearchableDocument = Pick<SearchDocumentSource, 'title' | 'aliases' | 'keywords'>;
 
 /** A document's searched texts, lowercased as every query compares them. */
 type NormalizedDocumentText = Readonly<{
@@ -162,13 +159,7 @@ function normalizedTextPriority(
 }
 
 export function matchCatalogSearchDocumentsSubstring(
-  documents: readonly Readonly<{
-    key: string;
-    title: string;
-    aliases: readonly string[];
-    keywords: readonly string[];
-    content: string;
-  }>[],
+  documents: readonly SearchDocumentSource[],
   query: string,
   options?: SearchOptions,
 ): readonly SubstringSearchMatch<string>[] {

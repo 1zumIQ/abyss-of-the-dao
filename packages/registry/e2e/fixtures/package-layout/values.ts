@@ -1,12 +1,17 @@
 import { packageSummarySchema } from '@daoyuan/domain/mod-content/primitives';
-import { publicReleaseRelationItemSchemaV1 } from '@daoyuan/registry/domain/contracts';
+import { publicReleaseRelationProjectionItemSchema } from '@daoyuan/registry/domain/contracts';
 
 /** The core dependency the fixture lists: a short range, or one whose prerelease tag runs 60 letters unbroken. */
 export const coreDependencies = {
-  short: publicReleaseRelationItemSchemaV1.parse({ targetId: 'daoyuan.core', range: '>=5.2.0 <6.0.0' }),
-  long: publicReleaseRelationItemSchemaV1.parse({
+  short: publicReleaseRelationProjectionItemSchema.parse({
+    targetId: 'daoyuan.core',
+    range: '>=5.2.0 <6.0.0',
+    interpretedTargetId: null,
+  }),
+  long: publicReleaseRelationProjectionItemSchema.parse({
     targetId: 'daoyuan.core',
     range: `>=5.2.0-${'abcdefghij'.repeat(6)} <6.0.0`,
+    interpretedTargetId: null,
   }),
 } as const;
 

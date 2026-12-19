@@ -4,10 +4,9 @@ import { authoringDraftSliceCodec } from '@daoyuan/domain/mod-content/draft-slic
 import type { AuthoringDraftData } from '@daoyuan/domain/mod-content/draft';
 import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
 import { describe, expect, it } from 'vitest';
-import { dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
+import { createDymodTestWorldbook, dymodTestContentVersion } from '@daoyuan/domain/mod-content/testing/fixtures';
 
 import {
-  AuthoringDraftSliceIntegrityError,
   decodeAuthoringDraftSliceFromStorage,
   encodeAuthoringDraftSliceForStorage,
   materializeAuthoringDraftFromStorage,
@@ -180,16 +179,19 @@ describe('authoring Draft slice storage', () => {
         tags: ['story'],
       },
     });
-    expect(() => decodeAuthoringDraftSliceFromStorage(
-      basicAddress,
-      encoded.envelope,
-      { ...encoded, payloadBytes: encoded.payloadBytes + 1 },
-    )).toThrow(expect.objectContaining({ code: 'SLICE_PAYLOAD_BYTES_MISMATCH' }));
-    expect(() => decodeAuthoringDraftSliceFromStorage(
-      basicAddress,
-      encoded.envelope,
-      { ...encoded, contentHash: '0'.repeat(64) },
-    )).toThrow(AuthoringDraftSliceIntegrityError);
+    const row = {
+      ...basicAddress,
+      draftRevision: 1,
+      valueEnvelope: encoded.envelope,
+      valueHash: encoded.contentHash,
+      valueBytes: encoded.payloadBytes,
+    };
+    expect(() => decodeAuthoringDraftSliceFromStorage({ ...row, valueBytes: row.valueBytes + 1 }, 1))
+      .toThrow(expect.objectContaining({ code: 'SLICE_PAYLOAD_BYTES_MISMATCH' }));
+    expect(() => decodeAuthoringDraftSliceFromStorage({ ...row, valueHash: '0'.repeat(64) }, 1))
+      .toThrow(expect.objectContaining({ code: 'SLICE_CONTENT_HASH_MISMATCH' }));
+    expect(() => decodeAuthoringDraftSliceFromStorage(row, 1, { kind: 'relations', itemKey: '' }))
+      .toThrow(expect.objectContaining({ code: 'SLICE_ADDRESS_MISMATCH' }));
 
     const future = {
       ...authoringDraftSliceCodec.encode({
@@ -203,18 +205,15 @@ describe('authoring Draft slice storage', () => {
       }),
       schemaVersion: 5,
     };
-    expect(() => decodeAuthoringDraftSliceFromStorage(
-      basicAddress,
-      future,
-      persistedIntegrity(future),
-    )).toThrow();
+    const historical = (kind: 'basic' | 'opening_presets', valueEnvelope: unknown) => {
+      const { contentHash, payloadBytes } = persistedIntegrity(valueEnvelope);
+      return { ...row, kind, valueEnvelope, valueHash: contentHash, valueBytes: payloadBytes };
+    };
+    expect(() => decodeAuthoringDraftSliceFromStorage(historical('basic', future), 1)).toThrow();
 
     const historicalTombstone = JSON.parse('{"schemaVersion":1,"data":{"present":false}}') as unknown;
-    expect(() => decodeAuthoringDraftSliceFromStorage(
-      { kind: 'opening_presets', itemKey: '' },
-      historicalTombstone,
-      persistedIntegrity(historicalTombstone),
-    )).toThrow(expect.objectContaining({ code: 'SLICE_VERSION_INVALID' }));
+    expect(() => decodeAuthoringDraftSliceFromStorage(historical('opening_presets', historicalTombstone), 1))
+      .toThrow(expect.objectContaining({ code: 'SLICE_VERSION_INVALID' }));
   });
 });
 
@@ -283,6 +282,95 @@ describe('historical V1 slice materialization', () => {
       ...storage,
       ...oldAggregateIdentity,
     }, slices)).toThrow(expect.objectContaining({
+      code: 'MATERIALIZED_CONTENT_HASH_MISMATCH',
+    }));
+  });
+});
+
+
+/**
+ * Drafts saved before entries stated their operation: an entry-content 3
+ * base, an entry slice tagged 3 and the aggregate that writer recorded, whose
+ * entries carry no `operation`.
+ */
+describe('Draft aggregates recorded before entry operations', () => {
+  const entryId = 'entry_019ac375-2a81-7c02-9019-7ed13a459251';
+  const preChangeEntry = {
+    type: 'worldbook',
+    content: { displayName: 'Snow', worldbook: createDymodTestWorldbook(), images: [] },
+  } as const;
+  const { contentVersion: ignoredTag, ...currentFields } = baseDraft;
+  void ignoredTag;
+  const preChangeBase = {
+    schemaVersion: 4,
+    data: {
+      ...currentFields,
+      contentVersion: 3,
+      entries: { [entryId]: preChangeEntry },
+      ordering: { ...baseDraft.ordering, worldbookOrder: [entryId] },
+    },
+  };
+
+  function storageWith(slices: readonly { address: { kind: 'entry' | 'readme'; itemKey: string }; valueEnvelope: unknown }[], aggregate: unknown) {
+    const baseIdentity = persistedIntegrity(preChangeBase);
+    return [{
+      draftId: '01890d57-02d8-7cc1-98a1-123456789ab1',
+      revision: 2,
+      contentEnvelope: preChangeBase,
+      baseContentHash: baseIdentity.contentHash,
+      basePayloadBytes: baseIdentity.payloadBytes,
+      ...persistedIntegrity(aggregate),
+    }, slices.map(({ address, valueEnvelope }) => {
+      const identity = persistedIntegrity(valueEnvelope);
+      return {
+        draftRevision: 1,
+        kind: address.kind,
+        itemKey: address.itemKey,
+        valueEnvelope,
+        valueHash: identity.contentHash,
+        valueBytes: identity.payloadBytes,
+      };
+    })] as const;
+  }
+
+  it('matches the recorded hash of a Draft whose entry slice was written before operations', () => {
+    const editedEntry = { ...preChangeEntry, content: { ...preChangeEntry.content, displayName: 'Snowfall' } };
+    const aggregate = {
+      schemaVersion: 4,
+      data: { ...preChangeBase.data, entries: { [entryId]: editedEntry } },
+    };
+    const [row, slices] = storageWith([{
+      address: { kind: 'entry', itemKey: entryId },
+      valueEnvelope: { schemaVersion: 4, data: { present: true, value: { contentVersion: 3, ...editedEntry } } },
+    }], aggregate);
+
+    const materialized = materializeAuthoringDraftFromStorage(row, slices);
+
+    expect(materialized.data.contentVersion).toBe(5);
+    expect(materialized.data.entries[entryId]).toEqual({ ...editedEntry, operation: 'add' });
+  });
+
+  it('matches the recorded hash of a pre-change Draft whose untagged section was edited', () => {
+    const aggregate = { schemaVersion: 4, data: { ...preChangeBase.data, readme: 'edited README' } };
+    const [row, slices] = storageWith([{
+      address: { kind: 'readme', itemKey: '' },
+      valueEnvelope: { schemaVersion: 4, data: { present: true, value: 'edited README' } },
+    }], aggregate);
+
+    expect(materializeAuthoringDraftFromStorage(row, slices).data).toMatchObject({
+      readme: 'edited README',
+      entries: { [entryId]: { operation: 'add' } },
+    });
+  });
+
+  it('still rejects an aggregate that does not describe the materialized entries', () => {
+    const aggregate = { schemaVersion: 4, data: { ...preChangeBase.data, readme: 'edited README', entries: {} } };
+    const [row, slices] = storageWith([{
+      address: { kind: 'readme', itemKey: '' },
+      valueEnvelope: { schemaVersion: 4, data: { present: true, value: 'edited README' } },
+    }], aggregate);
+
+    expect(() => materializeAuthoringDraftFromStorage(row, slices)).toThrow(expect.objectContaining({
       code: 'MATERIALIZED_CONTENT_HASH_MISMATCH',
     }));
   });

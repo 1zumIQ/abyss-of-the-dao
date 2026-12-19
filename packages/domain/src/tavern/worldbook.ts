@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { worldbookTriggerSchemaV1 } from '@daoyuan/domain/entry-content/kind-content';
 import {
   workshopContentKeywordsSchema,
   workshopContentNameSchema,
@@ -17,14 +18,9 @@ import {
 // installation lineages in contracts.ts. Worldbook and Character entries both
 // install as one Worldbook entry.
 
-const workshopTavernWorldbookTriggersSchema = z.array(z.enum([
-  'normal',
-  'continue',
-  'impersonate',
-  'swipe',
-  'regenerate',
-  'quiet',
-])).max(6).refine((values) => new Set(values).size === values.length);
+const workshopTavernWorldbookTriggersSchema = z.array(worldbookTriggerSchemaV1)
+  .max(worldbookTriggerSchemaV1.options.length)
+  .refine((values) => new Set(values).size === values.length);
 
 export const workshopTavernWorldbookEntrySchemaV1 = z.strictObject({
   uid: nonNegativeSafeIntegerSchema,
@@ -92,28 +88,30 @@ export function observableWorkshopTavernWorldbookSecondaryKeys<Key>(
  * JS-Slash-Runner writer already persists even though its public TypeScript
  * WorldbookEntry contract does not declare these fields.
  */
+const worldbookV2Fields = {
+  outletName: workshopContentTextSchema,
+  group: workshopContentTextSchema,
+  groupOverride: z.boolean(),
+  groupWeight: positiveSafeIntegerSchema,
+  useGroupScoring: z.union([
+    z.literal('same_as_global'),
+    z.boolean(),
+  ]),
+  matchWholeWords: z.boolean().nullable(),
+  caseSensitive: z.boolean().nullable(),
+  automationId: workshopContentTextSchema,
+  matchPersonaDescription: z.boolean(),
+  matchCharacterDescription: z.boolean(),
+  matchCharacterPersonality: z.boolean(),
+  matchCharacterDepthPrompt: z.boolean(),
+  matchScenario: z.boolean(),
+  matchCreatorNotes: z.boolean(),
+  triggers: workshopTavernWorldbookTriggersSchema,
+  ignoreBudget: z.boolean(),
+};
+
 export const workshopTavernWorldbookEntrySchemaV2 =
-  workshopTavernWorldbookEntrySchemaV1.extend({
-    outletName: workshopContentTextSchema,
-    group: workshopContentTextSchema,
-    groupOverride: z.boolean(),
-    groupWeight: positiveSafeIntegerSchema,
-    useGroupScoring: z.union([
-      z.literal('same_as_global'),
-      z.boolean(),
-    ]),
-    matchWholeWords: z.boolean().nullable(),
-    caseSensitive: z.boolean().nullable(),
-    automationId: workshopContentTextSchema,
-    matchPersonaDescription: z.boolean(),
-    matchCharacterDescription: z.boolean(),
-    matchCharacterPersonality: z.boolean(),
-    matchCharacterDepthPrompt: z.boolean(),
-    matchScenario: z.boolean(),
-    matchCreatorNotes: z.boolean(),
-    triggers: workshopTavernWorldbookTriggersSchema,
-    ignoreBudget: z.boolean(),
-  });
+  workshopTavernWorldbookEntrySchemaV1.extend(worldbookV2Fields);
 
 /**
  * Bounded read model for values already accepted by the Tavern runtime. The
@@ -122,12 +120,7 @@ export const workshopTavernWorldbookEntrySchemaV2 =
  */
 export const workshopTavernObservedWorldbookEntrySchemaV1 =
   workshopTavernWorldbookEntrySchemaV1.extend({
-    content: workshopContentTextSchema,
     strategy: workshopTavernWorldbookEntrySchemaV1.shape.strategy.extend({
-      keys: workshopContentKeywordsSchema,
-      keysSecondary: workshopTavernWorldbookEntrySchemaV1.shape.strategy.shape.keysSecondary.extend({
-        keys: workshopContentKeywordsSchema,
-      }),
       scanDepth: z.union([
         z.literal('same_as_global'),
         finiteSafeNumberSchema,
@@ -150,25 +143,8 @@ export const workshopTavernObservedWorldbookEntrySchemaV1 =
 
 export const workshopTavernObservedWorldbookEntrySchemaV2 =
   workshopTavernObservedWorldbookEntrySchemaV1.extend({
-    outletName: workshopContentTextSchema,
-    group: workshopContentTextSchema,
-    groupOverride: z.boolean(),
+    ...worldbookV2Fields,
     groupWeight: finiteSafeNumberSchema,
-    useGroupScoring: z.union([
-      z.literal('same_as_global'),
-      z.boolean(),
-    ]),
-    matchWholeWords: z.boolean().nullable(),
-    caseSensitive: z.boolean().nullable(),
-    automationId: workshopContentTextSchema,
-    matchPersonaDescription: z.boolean(),
-    matchCharacterDescription: z.boolean(),
-    matchCharacterPersonality: z.boolean(),
-    matchCharacterDepthPrompt: z.boolean(),
-    matchScenario: z.boolean(),
-    matchCreatorNotes: z.boolean(),
-    triggers: workshopTavernWorldbookTriggersSchema,
-    ignoreBudget: z.boolean(),
   });
 
 /** Reads a validated V1 entry; its caller validates the migrated result. */

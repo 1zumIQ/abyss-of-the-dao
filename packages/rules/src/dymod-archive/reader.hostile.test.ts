@@ -30,7 +30,8 @@ import {
   type BuiltDymodArchive,
 } from './builder';
 import { inspectDymodRawZipProfile } from '@daoyuan/domain/dymod/archive-profile';
-import { readDymodArchive, type ReadDymodArchiveOptions } from './reader';
+import { isWorkshopReplacementEntry } from '@daoyuan/domain/entry-content/facts';
+import { readDymodArchive, readOwnedDymodArchive, type ReadDymodArchiveOptions } from './reader';
 import {
   createDymodTestBuild,
   dymodTestAssetOrigin,
@@ -302,6 +303,14 @@ describe('hostile Dymod ZIP metadata', () => {
       .rejects.toMatchObject({ code: 'FILE_INTEGRITY_INVALID' });
   });
 
+  it('keeps verified files independent when the caller reuses its archive after verification', async () => {
+    const bytes = built.artifactBytes;
+    const { files } = await readOwnedDymodArchive(bytes, strictReadOptions(fixture));
+    const expected = files[0].bytes;
+    bytes.fill(0);
+    expect(files[0].bytes).toEqual(expected);
+  });
+
   it('rejects entry-count, manifest, entry, and artifact size limits', async () => {
     const count = built.artifactBytes;
     const countView = new DataView(count.buffer);
@@ -558,6 +567,7 @@ describe('historical V1 archive reachability', () => {
     void ignoredTag; void ignored; void ignoredOrder; void ignoredScriptOrder;
     const entries = Object.fromEntries(Object.entries(payload.entries).map(([entryId, entry]) => {
       if (entry.type === 'script') throw new Error('Historical V1 archives cannot contain scripts');
+      if (isWorkshopReplacementEntry(entry)) throw new Error('Historical V1 archives cannot contain replacements');
       return [entryId, entry];
     }));
     const input = { schemaVersion: 1 as const, payload: { ...payload, entries, ordering: oldOrdering } };

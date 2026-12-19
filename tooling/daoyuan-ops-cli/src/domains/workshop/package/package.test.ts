@@ -43,10 +43,11 @@ describe('Workshop package reads', () => {
     const identity = { packageId, version: '1.0.0' };
     vi.stubGlobal('fetch', vi.fn((url: string) => {
       const path = new URL(url).pathname;
-      const value = path.endsWith('/relations') ? { ...identity, availability: 'available', dependencies: [{ targetId: 'daoyuan.core', range: '=5.4.2' }], conflicts: [], truncated: true }
-        : path.endsWith('/entries') ? { ...identity, entries: [{ entryId: 'entry', kind: 'worldbook', ordinal: 0, defaultEnabled: true }] }
+      const value = path.endsWith('/relations') ? { ...identity, availability: 'available', dependencies: [{ targetId: 'daoyuan.core', range: '=5.4.2', interpretedTargetId: null }], conflicts: [], ineligibleComponentIds: [], truncated: true }
+        : path.endsWith('/entries') ? { ...identity, entries: [{ entryId: 'entry', kind: 'worldbook', operation: 'add', ordinal: 0, defaultEnabled: true },
+          { entryId: 'patch', kind: 'regex', operation: 'replace', target: { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.slot' } }] }
           : path.endsWith('/readme') ? { ...identity, preview: 'Lore introduction', previewTruncated: true, rawUrl: '/readme/raw' } : release;
-      return Response.json({ schemaVersion: path.endsWith('/relations') || path.endsWith('/readme') ? 1 : 3, data: value });
+      return Response.json({ schemaVersion: path.endsWith('/relations') ? 2 : path.endsWith('/readme') ? 1 : 4, data: value });
     }));
     const { context } = await createTestCapabilityContext({}, { environment });
     const result = await runPromise(get.run({ target: 'production', package: packageId, version: '1.0.0', readme: true, content: false }, context));
@@ -87,9 +88,9 @@ describe('Workshop package reads', () => {
   ])('rejects inconsistent release partitions ($reason)', async ({ version, availability, reason }) => {
     vi.stubGlobal('fetch', vi.fn((url: string) => {
       const path = new URL(url).pathname;
-      const data = path.endsWith('/relations') ? { packageId, version, availability, dependencies: [], conflicts: [], truncated: false }
+      const data = path.endsWith('/relations') ? { packageId, version, availability, dependencies: [], conflicts: [], ineligibleComponentIds: [], truncated: false }
         : path.endsWith('/entries') ? { packageId, version: '1.0.0', entries: [] } : release;
-      return Response.json({ schemaVersion: path.endsWith('/relations') ? 1 : 3, data });
+      return Response.json({ schemaVersion: path.endsWith('/relations') ? 2 : 4, data });
     }));
     const { context } = await createTestCapabilityContext({}, { environment });
     await expect(runPromise(get.run({ target: 'production', package: packageId, version: '1.0.0', readme: false, content: false }, context))).rejects.toThrow(reason);

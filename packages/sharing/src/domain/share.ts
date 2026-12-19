@@ -65,13 +65,9 @@ export type ShareLandingPayload = {
   fragment?: string;
 };
 
-export type CreateSharePayload = {
-  name: string;
+export type CreateSharePayload = Omit<ShareLandingPayload, 'version' | 'rev'> & {
   version: string;
   rev?: number;
-  portrait?: PortraitVariant;
-  message?: string;
-  fragment?: string;
 };
 
 export type CreateShareResult = {

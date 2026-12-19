@@ -9,7 +9,15 @@ import {
   useRef,
 } from 'react';
 
-import type { PackageIdentityV1 } from '@daoyuan/domain/mod-content/manifest';
+import type { ReviewSubmissionDiffTransport } from '@daoyuan/review/domain';
+import {
+  reviewDiffAssetLabel,
+  reviewDiffAssetSubject,
+  reviewDiffChangeTotals,
+  reviewDiffRelationRanges,
+  reviewDiffScalarText,
+} from '@daoyuan/domain/content-diff';
+import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
 import {
   TextDiffScopeHint,
 } from '@daoyuan/review/ui/text-diff-scope-hint';
@@ -19,159 +27,19 @@ import { Badge } from '@daoyuan/ui/badge';
 
 import './ReviewDiffCompact.css';
 
-// Shown verbatim; the transport owns the entry-kind vocabulary.
-type EntryType = string;
-type AuthorVisibleScalar = string | number | boolean | null;
-type AuthorVisibleValueChange =
-  | Readonly<{
-      kind: 'added';
-      pointer: string;
-      after: AuthorVisibleScalar;
-    }>
-  | Readonly<{
-      kind: 'removed';
-      pointer: string;
-      before: AuthorVisibleScalar;
-    }>
-  | Readonly<{
-      kind: 'changed';
-      pointer: string;
-      before: AuthorVisibleScalar;
-      after: AuthorVisibleScalar;
-    }>;
-
-type AuthorVisibleEntryFieldChange =
-  | Readonly<{
-      kind: 'added';
-      pointer: string;
-      after?: AuthorVisibleScalar;
-    }>
-  | Readonly<{
-      kind: 'removed';
-      pointer: string;
-      before?: AuthorVisibleScalar;
-    }>
-  | Readonly<{
-      kind: 'changed';
-      pointer: string;
-      before?: AuthorVisibleScalar;
-      after?: AuthorVisibleScalar;
-    }>;
-
-type AuthorVisibleRelationChange = Readonly<{
-  kind: 'added' | 'removed' | 'changed';
-  relation: 'dependency' | 'conflict';
-  targetId: string;
-  beforeRange: string | null;
-  afterRange: string | null;
-}>;
-
-type AuthorVisibleEntryChange =
-  | Readonly<{
-      kind: 'added';
-      entryId: string;
-      afterType: EntryType;
-      afterIndex: number;
-    }>
-  | Readonly<{
-      kind: 'removed';
-      entryId: string;
-      beforeType: EntryType;
-      beforeIndex: number;
-    }>
-  | Readonly<{
-      kind: 'changed';
-      entryId: string;
-      beforeType: EntryType;
-      afterType: EntryType;
-      beforeIndex: number;
-      afterIndex: number;
-      moved: boolean;
-      fieldChangeCount: number;
-      fieldChanges: readonly AuthorVisibleEntryFieldChange[];
-      fieldChangesTruncated: boolean;
-    }>;
-
-type AuthorVisibleAsset = Readonly<{
-  assetId: string;
-  label: string;
-  path: string;
-}>;
-type AuthorVisibleAssetChange =
-  | Readonly<{
-      kind: 'added';
-      assetId: string;
-      after: AuthorVisibleAsset;
-    }>
-  | Readonly<{
-      kind: 'removed';
-      assetId: string;
-      before: AuthorVisibleAsset;
-    }>
-  | Readonly<{
-      kind: 'changed';
-      assetId: string;
-      before: AuthorVisibleAsset;
-      after: AuthorVisibleAsset;
-      pathChange: Readonly<{ before: string; after: string }> | null;
-      contentChanged: boolean;
-      metadataChangeCount: number;
-      metadataChanges: readonly AuthorVisibleValueChange[];
-      metadataChangesTruncated: boolean;
-    }>;
-
-type AuthorVisibleTextChange = Readonly<{
-  path: string;
-  kind: 'added' | 'removed' | 'changed';
-  beforeIndex: number | null;
-  afterIndex: number | null;
-  moved: boolean;
-  contentChanged: boolean;
-  beforeLineCount: number;
-  afterLineCount: number;
-  addedLineCount: number;
-  removedLineCount: number;
-  beforeByteLength: number;
-  afterByteLength: number;
-}>;
-
-type DiffSectionVisibility = Readonly<{
-  totalCount: number;
-  visibleCount: number;
-  truncated: boolean;
-}>;
-
-type ReviewDiffDisplayData = Readonly<{
-  isInitialRelease: boolean;
-  baselinePackage: PackageIdentityV1 | null;
-  currentPackage: PackageIdentityV1;
-  packageChanges: readonly AuthorVisibleValueChange[];
-  relationChanges: readonly AuthorVisibleRelationChange[];
-  entryChanges: readonly AuthorVisibleEntryChange[];
-  assetChanges: readonly AuthorVisibleAssetChange[];
-  readmeChange: AuthorVisibleTextChange | null;
-  styleChanges: readonly AuthorVisibleTextChange[];
-  summary: Readonly<{
-    packageFieldChanges: number;
-    relationChanges: number;
-    entryChanges: number;
-    assetChanges: number;
-    textFileChanges: number;
-  }>;
-  sections: Readonly<{
-    packageChanges: DiffSectionVisibility;
-    relationChanges: DiffSectionVisibility;
-    entryChanges: DiffSectionVisibility;
-    entryFieldChanges: DiffSectionVisibility;
-    valueChanges: DiffSectionVisibility;
-    assetChanges: DiffSectionVisibility;
-    styleChanges: DiffSectionVisibility;
-  }>;
-}>;
-
-type ChangeKind = 'added' | 'removed' | 'changed';
-
-
+// Draft and Review share the bounded diff. Only Review supplies replacement targets.
+type ReviewDiffDisplayData = ReadonlyData<
+  Omit<ReviewSubmissionDiffTransport, 'contentVersion' | 'replacements'>
+  & Partial<Pick<ReviewSubmissionDiffTransport, 'replacements'>>
+>;
+type AuthorVisibleValueChange = ReviewDiffDisplayData['packageChanges'][number];
+type AuthorVisibleEntryChange = ReviewDiffDisplayData['entryChanges'][number];
+type AuthorVisibleAssetChange = ReviewDiffDisplayData['assetChanges'][number];
+type AuthorVisibleTextChange = ReviewDiffDisplayData['styleChanges'][number];
+type AuthorVisibleReplacement = NonNullable<ReviewDiffDisplayData['replacements']>[number];
+type AuthorVisibleReplacementSide = AuthorVisibleReplacement['before'];
+type DiffSectionVisibility = ReviewDiffDisplayData['sections']['entryChanges'];
+type ChangeKind = AuthorVisibleValueChange['kind'];
 
 const KIND_GLYPH: Readonly<Record<ChangeKind, string>> = {
   added: '+',
@@ -194,12 +62,6 @@ function KindGlyph({ kind }: Readonly<{ kind: ChangeKind }>) {
   );
 }
 
-function formatScalar(value: AuthorVisibleScalar): string {
-  if (value === null) return 'null';
-  if (typeof value === 'string') return JSON.stringify(value).slice(1, -1);
-  return String(value);
-}
-
 function ValueChangeRow({ change }: Readonly<{ change: AuthorVisibleValueChange }>) {
   return (
     <li className="c-review-compact__row c-review-compact__row--value">
@@ -209,16 +71,16 @@ function ValueChangeRow({ change }: Readonly<{ change: AuthorVisibleValueChange 
       </code>
       <span className="c-review-compact__values">
         {'before' in change ? (
-          <code className="c-mono" title={formatScalar(change.before)}>
-            {formatScalar(change.before)}
+          <code className="c-mono" title={reviewDiffScalarText(change.before)}>
+            {reviewDiffScalarText(change.before)}
           </code>
         ) : null}
         {'before' in change && 'after' in change ? (
           <span aria-hidden="true" className="c-review-compact__arrow">→</span>
         ) : null}
         {'after' in change ? (
-          <code className="c-mono" title={formatScalar(change.after)}>
-            {formatScalar(change.after)}
+          <code className="c-mono" title={reviewDiffScalarText(change.after)}>
+            {reviewDiffScalarText(change.after)}
           </code>
         ) : null}
       </span>
@@ -230,6 +92,7 @@ function RelationChangeRow({
   change,
 }: Readonly<{ change: ReviewDiffDisplayData['relationChanges'][number] }>) {
   const translateCopy = useTranslations(messages);
+  const ranges = reviewDiffRelationRanges(change);
   return (
     <li className="c-review-compact__row">
       <KindGlyph kind={change.kind} />
@@ -240,9 +103,9 @@ function RelationChangeRow({
         {change.targetId}
       </code>
       <span className="c-review-compact__values">
-        <code className="c-mono">{change.beforeRange ?? '∅'}</code>
+        <code className="c-mono">{ranges.before}</code>
         <span aria-hidden="true" className="c-review-compact__arrow">→</span>
-        <code className="c-mono">{change.afterRange ?? '∅'}</code>
+        <code className="c-mono">{ranges.after}</code>
       </span>
     </li>
   );
@@ -256,11 +119,25 @@ function entryMeta(change: AuthorVisibleEntryChange, locale: Locale = DEFAULT_LO
     translate(messages, locale, "entrymeta.position", { value1: String(change.beforeIndex), value2: String(change.afterIndex) }),
   ];
   if (change.moved) parts.push(translate(messages, locale, "textchangerow.orderChanged"));
-  if (change.fieldChangeCount > 0) parts.push(translate(messages, locale, "entrymeta.fields", { value1: String(change.fieldChangeCount) }));
+  if (change.fieldChangeCount === 1) parts.push(translate(messages, locale, "entrymeta.fieldsOne"));
+  else if (change.fieldChangeCount > 0) parts.push(translate(messages, locale, "entrymeta.fields", { value1: String(change.fieldChangeCount) }));
   return parts.join(' · ');
 }
 
-function EntryChangeRow({ change }: Readonly<{ change: AuthorVisibleEntryChange }>) {
+function replacementTargetText(replacement: AuthorVisibleReplacement): string {
+  const format = (side: AuthorVisibleReplacementSide) => (
+    side === null ? null : `${side.target.packageId} · ${side.target.entryId}`
+  );
+  const before = format(replacement.before);
+  const after = format(replacement.after);
+  if (before !== null && after !== null && before !== after) return `${before} → ${after}`;
+  return (after ?? before)!;
+}
+
+function EntryChangeRow({
+  change,
+  replacement,
+}: Readonly<{ change: AuthorVisibleEntryChange; replacement?: AuthorVisibleReplacement }>) {
   const { locale } = useLocale();
   const translateCopy = useTranslations(messages);
   return (
@@ -272,6 +149,14 @@ function EntryChangeRow({ change }: Readonly<{ change: AuthorVisibleEntryChange 
         </code>
         <span className="c-review-compact__meta">{entryMeta(change, locale)}</span>
       </div>
+      {replacement ? (
+        <div className="c-review-compact__line">
+          <Badge variant="outline">{translateCopy("entrychangerow.inPlaceReplacement")}</Badge>
+          <code className="c-mono c-review-compact__pointer" title={replacementTargetText(replacement)}>
+            {replacementTargetText(replacement)}
+          </code>
+        </div>
+      ) : null}
       {change.kind === 'changed' && change.fieldChanges.length > 0 ? (
         <ul className="c-review-compact__chips">
           {change.fieldChanges.map((field, index) => (
@@ -290,19 +175,15 @@ function EntryChangeRow({ change }: Readonly<{ change: AuthorVisibleEntryChange 
   );
 }
 
-function assetLabel(asset: Readonly<{ label: string; path: string }>): string {
-  return asset.label || asset.path;
-}
-
 function AssetChangeRow({ change }: Readonly<{ change: AuthorVisibleAssetChange }>) {
   const translateCopy = useTranslations(messages);
-  const subject = change.kind === 'removed' ? change.before : change.after;
+  const subject = reviewDiffAssetSubject(change);
   return (
     <li className="c-review-compact__row c-review-compact__row--block">
       <div className="c-review-compact__line">
         <KindGlyph kind={change.kind} />
         <span className="c-review-compact__name" title={change.assetId}>
-          {assetLabel(subject)}
+          {reviewDiffAssetLabel(subject)}
         </span>
         {change.kind === 'changed' && change.pathChange ? (
           <span className="c-review-compact__values">
@@ -413,18 +294,18 @@ export function ReviewDiffCompact({ diff }: ReviewDiffCompactProps) {
     ...(diff.readmeChange === null ? [] : [diff.readmeChange]),
     ...diff.styleChanges,
   ];
-  const readmeCount = diff.readmeChange === null ? 0 : 1;
+  const totals = reviewDiffChangeTotals(diff);
   const textVisibility = {
-    totalCount: readmeCount + diff.sections.styleChanges.totalCount,
-    visibleCount: readmeCount + diff.sections.styleChanges.visibleCount,
+    totalCount: totals.textFiles,
+    visibleCount: totals.readme + diff.sections.styleChanges.visibleCount,
     truncated: diff.sections.styleChanges.truncated,
   };
   const counts: Readonly<Record<DiffTabId, number>> = {
-    package: diff.summary.packageFieldChanges,
-    relations: diff.summary.relationChanges,
-    entries: diff.summary.entryChanges,
-    assets: diff.summary.assetChanges,
-    text: diff.summary.textFileChanges,
+    package: totals.packageFields,
+    relations: totals.relations,
+    entries: totals.entries,
+    assets: totals.assets,
+    text: totals.textFiles,
   };
   // The open tab is recorded on the history entry, so returning to the diff reopens it.
   const [active, setActive] = useHistoryEntryState<DiffTabId>(
@@ -541,7 +422,11 @@ export function ReviewDiffCompact({ diff }: ReviewDiffCompactProps) {
             ) : (
               <ol className="c-review-compact__list">
                 {diff.entryChanges.map((change) => (
-                  <EntryChangeRow change={change} key={change.entryId} />
+                  <EntryChangeRow
+                    change={change}
+                    key={change.entryId}
+                    replacement={diff.replacements?.find(({ entryId }) => entryId === change.entryId)}
+                  />
                 ))}
               </ol>
             )}

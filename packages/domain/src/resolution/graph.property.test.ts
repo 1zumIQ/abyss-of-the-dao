@@ -49,25 +49,26 @@ describe('resolution graph ordering invariants', () => {
         fc.nat(99),
         (nodeCount, rawEdges, rotSeed) => {
           const ids = ['daoyuan.core', ...Array.from({ length: nodeCount - 1 }, (_, i) => `pkg.${i}`)];
-          const depsByIdx = Array.from({ length: nodeCount }, () => ({} as Record<string, string>));
-          for (const [uRaw, vRaw] of rawEdges) {
+          const depsByIdx = Array.from({ length: nodeCount }, () => [] as { targetId: string; range: string }[]);
+          for (const [index, [uRaw, vRaw]] of rawEdges.entries()) {
             const hi = Math.max(uRaw % nodeCount, vRaw % nodeCount);
             const lo = Math.min(uRaw % nodeCount, vRaw % nodeCount);
             if (hi > lo) {
-              depsByIdx[hi]![ids[lo]!] = '^1.0.0';
+              // Repeated pairs add further constraints on the same target.
+              depsByIdx[hi]!.push({ targetId: ids[lo]!, range: `>=1.0.${index}` });
             }
           }
           const nodes: SelectedResolutionNode[] = ids.map((id, i) => ({
             id,
-            kind: i === 0 ? 'component' : i % 3 === 0 ? 'component' : i % 3 === 1 ? 'dlc' : 'mod',
+            kind: i === 0 ? 'core' : i % 2 === 1 ? 'dlc' : 'mod',
             version: '1.0.0',
             dependencies: depsByIdx[i]!,
-            conflicts: {},
+            conflicts: [],
           }));
           const rotated = [
             ...nodes.slice(rotSeed % nodes.length),
             ...nodes.slice(0, rotSeed % nodes.length),
-          ].reverse();
+          ].reverse().map((node) => ({ ...node, dependencies: [...node.dependencies].reverse() }));
 
           const analysisA = analyzeSelectedDependencyGraph(nodes);
           const analysisB = analyzeSelectedDependencyGraph(rotated);
@@ -78,8 +79,8 @@ describe('resolution graph ordering invariants', () => {
           const position = new Map(analysisA.loadOrder!.map((id, idx) => [id, idx]));
           expect(position.size).toBe(nodeCount);
           for (const node of nodes) {
-            for (const prereq of Object.keys(node.dependencies)) {
-              expect(position.get(prereq)!).toBeLessThan(position.get(node.id)!);
+            for (const { targetId } of node.dependencies) {
+              expect(position.get(targetId)!).toBeLessThan(position.get(node.id)!);
             }
           }
         },

@@ -1,12 +1,11 @@
 import {
-  workshopTavernCapturedComponentSelectionSchemaV1,
-  workshopTavernCapturedInstallationSummarySchemaV2,
+  workshopTavernCapturedInstallationSummarySchemaV3,
   workshopTavernInstallationSummarySchemaV1,
   workshopTavernInstallationSummarySchemaV2,
   workshopTavernInstallationSummarySchemaV3,
+  workshopTavernInstallationSummarySchemaV4,
   workshopTavernWorldbookEntrySchemaV2,
-  type WorkshopTavernCapturedInstallationSummaryV2,
-  type WorkshopTavernCapturedComponentSelectionV1,
+  type WorkshopTavernCapturedInstallationSummaryV3,
   type WorkshopTavernObservedWorldbookEntryV2,
 } from '@daoyuan/domain/tavern';
 import {
@@ -26,6 +25,13 @@ export const WORKSHOP_TAVERN_LEDGER_ENTRY_NAME =
 export const WORKSHOP_TAVERN_WORLD_BOOK_PREFIX =
   'DaoYuan Workshop · ' as const;
 export const WORKSHOP_TAVERN_EXTRA_KEY = 'daoyuanWorkshop' as const;
+/**
+ * The Ledger entry key of the retired CardComponent selection sidecar. No
+ * runtime writes it any more. A Ledger entry an earlier runtime left with it
+ * is read as if the key were absent: it never fails a capture, never blocks a
+ * write, never turns an entry on or off and never reaches a snapshot. The
+ * next rewrite of the Ledger entry drops it, as Workshop owns the key.
+ */
 export const WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY =
   'daoyuanWorkshopComponentSelection' as const;
 
@@ -60,9 +66,8 @@ export const workshopTavernWorldbookNameSchema = z.string()
   );
 
 /**
- * JSON bytes of one Workshop control entry's `extra` (Binding, Ledger and
- * component selection), checked before a write and before a decode. It bounds
- * no snapshot.
+ * JSON bytes of one Workshop control entry's `extra` (Binding and Ledger),
+ * checked before a write and before a decode. It bounds no snapshot.
  */
 const CONTROL_ENTRY_EXTRA_MAX_BYTES = 16 * 1_024 * 1_024;
 
@@ -100,7 +105,16 @@ const workshopTavernInstallationLedgerDataSchemaV4 =
   workshopTavernInstallationLedgerDataSchemaV1.extend({
     packages: workshopTavernInstallationSummarySchemaV3.shape.packages,
   });
+/**
+ * Ledger V5 data: the installed in-place replacements. A package that only
+ * patches other entries keeps its Ledger package with an empty inventory.
+ */
+const workshopTavernInstallationLedgerDataSchemaV5 = z.strictObject({
+  kind: z.literal('installation-ledger'),
+  ...workshopTavernInstallationSummarySchemaV4.shape,
+});
 const ledgerEnvelopeV3 = createEnvelopeSchema(3, workshopTavernInstallationLedgerDataSchemaV2);
+const ledgerEnvelopeV4 = createEnvelopeSchema(4, workshopTavernInstallationLedgerDataSchemaV4);
 
 export const workshopTavernCharacterBindingCodec =
   createCurrentVersionedEnvelopeCodec({
@@ -113,52 +127,62 @@ const workshopTavernInstallationLedgerEnvelopeSchemaV2 = createEnvelopeSchema(
   workshopTavernInstallationLedgerDataSchemaV1,
 );
 
-/** Write the lowest exact Ledger version that retains scripts and character switches. */
+type WorkshopTavernInstallationLedgerV5 = z.infer<typeof workshopTavernInstallationLedgerDataSchemaV5>;
+
+/** A Ledger written before in-place replacement records none. */
+function migrateLedgerV4(
+  data: z.infer<typeof workshopTavernInstallationLedgerDataSchemaV4>,
+): WorkshopTavernInstallationLedgerV5 {
+  return { ...data, replacements: [] };
+}
+
+/**
+ * Exact for a Ledger without replacements, which then keeps the version and
+ * bytes an earlier runtime wrote; a recorded replacement stays in place, so
+ * the earlier Envelope rejects the value and the codec writes v5.
+ */
+function lowerLedgerV4(data: WorkshopTavernInstallationLedgerV5): unknown {
+  if (data.replacements.length > 0) return data;
+  const { replacements: _replacements, ...ledger } = data;
+  return ledger;
+}
+
+/**
+ * Write the lowest exact Ledger version that retains scripts, character
+ * switches and replacements: v2 without either, v3 with managed scripts, v4
+ * with character injection switches, v5 with in-place replacements.
+ */
 export const workshopTavernInstallationLedgerCodec =
   createVersionedEnvelopeCodec({
-    schemaVersion: 4,
-    dataSchema: workshopTavernInstallationLedgerDataSchemaV4,
+    schemaVersion: 5,
+    dataSchema: workshopTavernInstallationLedgerDataSchemaV5,
     persistedSchema: z.discriminatedUnion('schemaVersion', [
       createEnvelopeSchema(1, workshopTavernInstallationLedgerDataSchemaV1),
       workshopTavernInstallationLedgerEnvelopeSchemaV2,
       ledgerEnvelopeV3,
-      createEnvelopeSchema(4, workshopTavernInstallationLedgerDataSchemaV4),
+      ledgerEnvelopeV4,
+      createEnvelopeSchema(5, workshopTavernInstallationLedgerDataSchemaV5),
     ]),
-    migrate: (persisted) => persisted.data,
+    migrate: (persisted) => migrateLedgerV4(persisted.data),
     downlevel: [{
       schemaVersion: 2,
       envelopeSchema: workshopTavernInstallationLedgerEnvelopeSchemaV2,
-      lower: (data) => data,
+      lower: lowerLedgerV4,
     }, {
       schemaVersion: 3,
       envelopeSchema: ledgerEnvelopeV3,
-      lower: (data) => data,
+      lower: lowerLedgerV4,
+    }, {
+      schemaVersion: 4,
+      envelopeSchema: ledgerEnvelopeV4,
+      lower: lowerLedgerV4,
     }],
   });
-
-export const workshopTavernComponentSelectionCodec =
-  createCurrentVersionedEnvelopeCodec({
-    schemaVersion: 1,
-    dataSchema: workshopTavernCapturedComponentSelectionSchemaV1,
-  });
-
-// Reserved legacy wire placeholder, not a CardManifest digest or component identity.
-// It lets old V1 snapshot/plan readers carry recovered preferences unchanged.
-const UNKNOWN_CARD_MANIFEST_HASH = `sha256:${'0'.repeat(64)}`;
-const recoverableComponentSelectionV1 = createEnvelopeSchema(1,
-  workshopTavernCapturedComponentSelectionSchemaV1.extend({
-    cardManifestHash: workshopTavernCapturedComponentSelectionSchemaV1.shape.cardManifestHash
-      .catch(UNKNOWN_CARD_MANIFEST_HASH),
-  }),
-);
 
 export type WorkshopTavernCharacterBindingV1 = z.infer<
   typeof characterBindingSchemaV1
 >;
-export type WorkshopTavernInstallationLedger =
-  z.infer<typeof workshopTavernInstallationLedgerDataSchemaV4>;
-export type WorkshopTavernComponentSelection =
-  WorkshopTavernCapturedComponentSelectionV1;
+export type WorkshopTavernInstallationLedger = WorkshopTavernInstallationLedgerV5;
 
 export type WorkshopTavernHostWorldbookEntry =
   WorkshopTavernObservedWorldbookEntryV2 & Readonly<{
@@ -219,20 +243,18 @@ export function createWorkshopTavernControlEntry(
   kind: 'ledger',
   uid: number,
   data: WorkshopTavernInstallationLedger,
-  componentSelection?: WorkshopTavernComponentSelection,
 ): WorkshopTavernHostWorldbookEntry;
 export function createWorkshopTavernControlEntry(
   kind: ControlEntryKind,
   uid: number,
   data: WorkshopTavernCharacterBindingV1 | WorkshopTavernInstallationLedger,
-  componentSelection?: WorkshopTavernComponentSelection,
 ): WorkshopTavernHostWorldbookEntry {
   const envelope = kind === 'binding'
     ? workshopTavernCharacterBindingCodec.encode(
       characterBindingSchemaV1.parse(data),
     )
     : workshopTavernInstallationLedgerCodec.encode(
-      workshopTavernInstallationLedgerDataSchemaV4.parse(data),
+      workshopTavernInstallationLedgerDataSchemaV5.parse(data),
     );
   const entry = workshopTavernWorldbookEntrySchemaV2.parse({
     uid: controlEntryUidSchema.parse(uid),
@@ -279,32 +301,7 @@ export function createWorkshopTavernControlEntry(
     triggers: [],
     ignoreBudget: false,
   });
-  let selectionEnvelope: ReturnType<
-    typeof workshopTavernComponentSelectionCodec.encode
-  > | undefined;
-  if (componentSelection !== undefined) {
-    if (kind !== 'ledger') {
-      throw new TypeError('Only the ledger control can carry component selection');
-    }
-    const ledger = workshopTavernInstallationLedgerDataSchemaV4.parse(data);
-    const selection = workshopTavernCapturedComponentSelectionSchemaV1.parse(
-      componentSelection,
-    );
-    if (
-      selection.installationId !== ledger.installationId
-      || selection.revision !== ledger.revision
-      || selection.planHash !== ledger.planHash
-    ) {
-      throw new TypeError('Component selection must match the package ledger revision');
-    }
-    selectionEnvelope = workshopTavernComponentSelectionCodec.encode(selection);
-  }
-  const extra = {
-    [WORKSHOP_TAVERN_EXTRA_KEY]: envelope,
-    ...(selectionEnvelope === undefined
-      ? {}
-      : { [WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY]: selectionEnvelope }),
-  };
+  const extra = { [WORKSHOP_TAVERN_EXTRA_KEY]: envelope };
   if (!fitsControlEntryBudget(extra)) {
     throw new TypeError('Workshop Tavern control entry exceeds its byte budget');
   }
@@ -372,39 +369,10 @@ export function decodeWorkshopTavernLedgerEntry(
   return decoded.success ? decoded.data.data : null;
 }
 
-type ComponentSelectionInspection =
-  | Readonly<{ status: 'missing' }>
-  | Readonly<{ status: 'invalid' }>
-  | Readonly<{
-    status: 'valid';
-    data: WorkshopTavernComponentSelection;
-  }>;
-
-export function inspectWorkshopTavernComponentSelectionEntry(
-  entry: WorkshopTavernHostWorldbookEntry,
-): ComponentSelectionInspection {
-  if (!controlEntryBaseMatches(entry, 'ledger')) return { status: 'invalid' };
-  const extra = extraRecord(entry);
-  if (extra === undefined) return { status: 'invalid' };
-  if (!Object.hasOwn(extra, WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY)) {
-    return { status: 'missing' };
-  }
-  const raw = extra[WORKSHOP_TAVERN_COMPONENT_SELECTION_EXTRA_KEY];
-  if (!fitsControlEntryBudget(raw)) return { status: 'invalid' };
-  const decoded = workshopTavernComponentSelectionCodec.safeDecode(raw);
-  if (decoded.success) return { status: 'valid', data: decoded.data.data };
-  // Recover only non-authoritative hash damage in known V1 storage. No write
-  // occurs here; the next successful apply uses the existing canonical writer.
-  const recovered = recoverableComponentSelectionV1.safeParse(raw);
-  return recovered.success
-    ? { status: 'valid', data: recovered.data.data }
-    : { status: 'invalid' };
-}
-
 export function toWorkshopTavernInstallationSummary(
   ledger: WorkshopTavernInstallationLedger,
-): WorkshopTavernCapturedInstallationSummaryV2 {
-  return workshopTavernCapturedInstallationSummarySchemaV2.parse({
+): WorkshopTavernCapturedInstallationSummaryV3 {
+  return workshopTavernCapturedInstallationSummarySchemaV3.parse({
     installationId: ledger.installationId,
     revision: ledger.revision,
     registry: ledger.registry,
@@ -416,5 +384,6 @@ export function toWorkshopTavernInstallationSummary(
         ? { entryId: entry.entryId, kind: entry.kind, displayName: entry.displayName, images: entry.images }
         : entry),
     })),
+    replacements: ledger.replacements,
   });
 }

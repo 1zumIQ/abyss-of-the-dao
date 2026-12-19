@@ -180,11 +180,14 @@ function createSubmissionEnvelope(
     },
   ).draft;
   const fixtureEntry = fixtureDraft.entries[entryId];
-  if (!fixtureEntry || fixtureEntry.type !== 'worldbook') {
-    throw new Error('Validation fixture must contain one Worldbook entry');
+  if (!fixtureEntry || fixtureEntry.type !== 'worldbook' || fixtureEntry.operation !== 'add') {
+    throw new Error('Validation fixture must contain one Worldbook addition');
   }
+  // A shipped v1 submission holds entry-content 1, whose entries state no operation.
+  const { operation: ignoredOperation, ...fixtureBody } = fixtureEntry;
+  void ignoredOperation;
   const entry = {
-    ...fixtureEntry,
+    ...fixtureBody,
     content: {
       ...fixtureEntry.content,
       worldbook: { ...fixtureEntry.content.worldbook, content: entryContent },

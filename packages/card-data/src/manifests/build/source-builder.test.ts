@@ -11,10 +11,16 @@ import { catalogDataPath } from '@daoyuan/data/paths';
 import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
 import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
 import {
+  cardManifestEnvelopeSchemaV2,
+  computeCardManifestHash,
+} from '@daoyuan/domain/card-manifest';
+import {
   CardManifestSourceCoverageError,
   CardManifestSourceMappingError,
   buildCardManifestFromSource,
+  buildCardManifestV2FromSource,
   type CardManifestSourcePlan,
+  type CardManifestSourcePlanV2,
 } from './source-builder';
 import { V52_PARTIAL_SOURCE_PLAN_TEST_FIXTURE } from './testing/v52-partial-source-plan.fixture';
 
@@ -556,5 +562,118 @@ describe('built-in recursion delay fingerprints', () => {
     // Tavern Helper's read/write conversion persists the boolean as false.
     expect(observableHash(withRecursionDelay(entry, false))).not.toBe(shipped);
     expect(observableHash(withRecursionDelay(entry, 2))).not.toBe(shipped);
+  });
+});
+
+// A core without character pools: the eight pool targets are not part of
+// this fixture.
+const v51SourceFixture = {
+  data: { ...fullSourceFixture.data, name: '《道渊》v5.1' },
+};
+const v51SourcePlan: CardManifestSourcePlan = {
+  ...fullSourcePlan,
+  coreVersion: '5.1.0',
+  source: { catalogVersion: 'v51', formalName: '《道渊》v5.1', aliases: [] },
+};
+
+const fullSourcePlanV2: CardManifestSourcePlanV2 = {
+  coreVersion: v51SourcePlan.coreVersion,
+  source: v51SourcePlan.source,
+  entryGroups: [
+    {
+      id: 'daoyuan.worldbook.core.mvu',
+      displayName: 'MVU',
+      description: 'MVU protocol',
+      memberEntryIds: ['daoyuan.worldbook.mvu_update', 'daoyuan.regex.mvu_statusbar'],
+    },
+    {
+      id: 'daoyuan.regex.core.mvu.statusbar',
+      displayName: 'Status bar',
+      description: '',
+      memberEntryIds: ['daoyuan.regex.mvu_statusbar'],
+    },
+  ],
+  entries: fullSourcePlan.entries.filter(
+    (entry): entry is CardManifestSourcePlanV2['entries'][number] => entry.provenance === 'source-backed',
+  ),
+};
+
+describe('single-core CardManifest source builder', () => {
+  it('builds the v1 entries as core-owned entries with Entry Groups and no components', async () => {
+    const v1 = buildCardManifestFromSource(v51SourceFixture, v51SourcePlan);
+    const v2 = buildCardManifestV2FromSource(v51SourceFixture, fullSourcePlanV2);
+
+    expect(cardManifestEnvelopeSchemaV2.parse(v2)).toEqual(v2);
+    expect(v2).toEqual({
+      schemaVersion: 2,
+      data: {
+        coreVersion: '5.1.0',
+        source: v1.data.source,
+        entries: v1.data.entries,
+        entryGroups: fullSourcePlanV2.entryGroups,
+      },
+    });
+    expect(Object.keys(v2.data)).not.toContain('components');
+    // One entry may be listed by several groups; it keeps one switch.
+    expect(v2.data.entryGroups.filter(({ memberEntryIds }) => (
+      memberEntryIds.includes('daoyuan.regex.mvu_statusbar')
+    ))).toHaveLength(2);
+    // The hash names the envelope as published, schema version included.
+    expect(await computeCardManifestHash(v2)).not.toBe(await computeCardManifestHash(v1));
+  });
+
+  it('keeps the coverage rule and rejects generated entries', () => {
+    const uncovered = structuredClone(v51SourceFixture);
+    uncovered.data.extensions.regex_scripts.push(regexSource({
+      id: '6b1f3a0e-5d2c-4b7a-9e8f-0a1b2c3d4e5f',
+      scriptName: 'Unreviewed',
+    }));
+    expect(() => buildCardManifestV2FromSource(uncovered, fullSourcePlanV2))
+      .toThrow(CardManifestSourceCoverageError);
+
+    expect(() => buildCardManifestV2FromSource(v51SourceFixture, {
+      ...fullSourcePlanV2,
+      entries: [
+        ...fullSourcePlanV2.entries,
+        {
+          entryId: 'daoyuan.regex.mvu_statusbar.workshop',
+          kind: 'regex',
+          provenance: 'build-generated',
+          derivedFromEntryId: 'daoyuan.regex.mvu_statusbar',
+          tavernRegex: buildCardManifestFromSource(v51SourceFixture, v51SourcePlan).data.entries
+            .flatMap((entry) => (entry.kind === 'regex' && entry.provenance === 'source-backed' && entry.tavernRegex
+              ? [entry.tavernRegex]
+              : []))[0],
+        },
+      ],
+    })).toThrow();
+  });
+
+  it('rejects Entry Groups that name unknown entries, the core, or members out of source order', () => {
+    const withGroups = (entryGroups: CardManifestSourcePlanV2['entryGroups']) => () => (
+      buildCardManifestV2FromSource(v51SourceFixture, { ...fullSourcePlanV2, entryGroups })
+    );
+    const [first] = fullSourcePlanV2.entryGroups;
+
+    expect(withGroups([{ ...first!, memberEntryIds: ['daoyuan.worldbook.unknown'] }])).toThrow();
+    expect(withGroups([{ ...first!, id: 'daoyuan.core' }])).toThrow();
+    const twoWorldbooks = structuredClone(v51SourceFixture);
+    twoWorldbooks.data.character_book.entries.push(worldbookSource({ id: 228, comment: 'second' }));
+    expect(() => buildCardManifestV2FromSource(twoWorldbooks, {
+      ...fullSourcePlanV2,
+      entries: [
+        ...fullSourcePlanV2.entries,
+        {
+          entryId: 'daoyuan.worldbook.second',
+          kind: 'worldbook',
+          provenance: 'source-backed',
+          sourceLocator: { sourceType: 'worldbook', sourceId: 228, sourceName: 'second' },
+        },
+      ],
+      entryGroups: [{
+        ...first!,
+        memberEntryIds: ['daoyuan.worldbook.second', 'daoyuan.worldbook.mvu_update'],
+      }],
+    })).toThrow('member order does not follow source worldbook order');
   });
 });

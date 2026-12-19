@@ -1,0 +1,124 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  isActiveRelationTargetId,
+  isHistoricalCardComponentId,
+  normalizeReleaseRelations,
+} from './historical-relations';
+
+const CORE = 'daoyuan.core';
+// Shipped identities: the two character-injection components and the official DLC.
+const WORKSHOP_INJECTION = 'daoyuan.regex.workshop_character_injection';
+const LEGACY_INJECTION = 'daoyuan.regex.legacy_character_injection';
+const POOL_DLC = 'dlc:daoyuan.workshop_character_pool';
+const MOD = `mod:pub_v1_${'a'.repeat(32)}.snow`;
+
+describe('historical relation interpretation', () => {
+  it('substitutes the character-pool DLC for the Workshop injection component with the original range', () => {
+    expect(normalizeReleaseRelations({
+      dependencies: { [WORKSHOP_INJECTION]: '^5.5.0' },
+      conflicts: {},
+    })).toEqual({
+      dependencies: [{ targetId: POOL_DLC, range: '^5.5.0' }],
+      conflicts: [],
+      ineligibleComponentIds: [],
+    });
+  });
+
+  it.each([
+    'daoyuan.realm.xuantian',
+    'daoyuan.worldbook.core.mvu',
+    LEGACY_INJECTION,
+    // A component the current card no longer lists keeps its meaning.
+    'daoyuan.removed.long_gone',
+  ])('requires the core to satisfy the range of a dependency on %s', (componentId) => {
+    expect(normalizeReleaseRelations({
+      dependencies: { [componentId]: '>=5.4.0' },
+      conflicts: {},
+    }).dependencies).toEqual([{ targetId: CORE, range: '>=5.4.0' }]);
+  });
+
+  it('keeps every constraint that resolves to one node, including explicit core and DLC dependencies', () => {
+    expect(normalizeReleaseRelations({
+      dependencies: {
+        'daoyuan.realm.xuantian': '^5.5.0',
+        'daoyuan.worldbook.core.mvu': '>=5.6.0',
+        [CORE]: '<6.0.0',
+        [WORKSHOP_INJECTION]: '^5.5.0',
+        [POOL_DLC]: '>=5.6.0',
+      },
+      conflicts: {},
+    }).dependencies).toEqual([
+      { targetId: CORE, range: '<6.0.0' },
+      { targetId: CORE, range: '>=5.6.0' },
+      { targetId: CORE, range: '^5.5.0' },
+      { targetId: POOL_DLC, range: '>=5.6.0' },
+      { targetId: POOL_DLC, range: '^5.5.0' },
+    ]);
+  });
+
+  it('counts identical constraints once', () => {
+    expect(normalizeReleaseRelations({
+      dependencies: { 'daoyuan.realm.xuantian': '^5.5.0', 'daoyuan.realm.immortal': '^5.5.0', [CORE]: '^5.5.0' },
+      conflicts: {},
+    }).dependencies).toEqual([{ targetId: CORE, range: '^5.5.0' }]);
+  });
+
+  it.each(['*', '<5.4.0', '>=99.0.0'])(
+    'makes a release with a card component conflict at %s ineligible instead of conflicting with the core',
+    (range) => {
+      expect(normalizeReleaseRelations({
+        dependencies: { [CORE]: '^5.2.0' },
+        conflicts: { 'daoyuan.realm.immortal': range, [LEGACY_INJECTION]: range },
+      })).toEqual({
+        dependencies: [{ targetId: CORE, range: '^5.2.0' }],
+        conflicts: [],
+        ineligibleComponentIds: ['daoyuan.realm.immortal', LEGACY_INJECTION],
+      });
+    },
+  );
+
+  it('preserves relations that name the core or a package', () => {
+    expect(normalizeReleaseRelations({
+      dependencies: { [CORE]: '^5.2.0', [MOD]: '^1.0.0', [POOL_DLC]: '5.6.0' },
+      conflicts: { [CORE]: '<5.0.0', 'dlc:daoyuan.winter': '^2.0.0' },
+    })).toEqual({
+      dependencies: [
+        { targetId: CORE, range: '^5.2.0' },
+        { targetId: POOL_DLC, range: '5.6.0' },
+        { targetId: MOD, range: '^1.0.0' },
+      ],
+      conflicts: [
+        { targetId: CORE, range: '<5.0.0' },
+        { targetId: 'dlc:daoyuan.winter', range: '^2.0.0' },
+      ],
+      ineligibleComponentIds: [],
+    });
+  });
+
+  it('never rewrites the relations it reads', () => {
+    const relations = {
+      dependencies: { [WORKSHOP_INJECTION]: '^5.5.0' },
+      conflicts: { 'daoyuan.realm.immortal': '*' },
+    };
+    const before = structuredClone(relations);
+
+    normalizeReleaseRelations(relations);
+
+    expect(relations).toEqual(before);
+  });
+});
+
+describe('relation target identities', () => {
+  it.each([
+    [CORE, false, true],
+    ['daoyuan.realm.xuantian', true, false],
+    [WORKSHOP_INJECTION, true, false],
+    ['daoyuan.removed.long_gone', true, false],
+    [POOL_DLC, false, true],
+    [MOD, false, true],
+  ] as const)('classifies %s', (targetId, historical, active) => {
+    expect(isHistoricalCardComponentId(targetId)).toBe(historical);
+    expect(isActiveRelationTargetId(targetId)).toBe(active);
+  });
+});

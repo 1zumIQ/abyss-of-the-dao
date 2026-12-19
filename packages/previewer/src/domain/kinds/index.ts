@@ -8,12 +8,10 @@ import { scriptPreviewerKind } from './script';
 import { worldbookPreviewerKind } from './worldbook';
 
 export type {
-  PreviewerContentField,
-  PreviewerControlledValue,
-  PreviewerEntryBody,
+  PreviewerBuiltinCapture,
   PreviewerEntrySource,
 } from './behavior';
-export { projectControlledFields } from './fields';
+export { projectControlledFields, type PreviewerContentField } from './fields';
 export { ledgerRegexEntry, signedRegexBody, signedRegexEvidenceEntry } from './regex';
 
 // Previewer models installation, so it handles only the kinds the host installs.
@@ -26,6 +24,9 @@ const PREVIEWER_ENTRY_KINDS = {
   regex: regexPreviewerKind,
   script: scriptPreviewerKind,
 } satisfies PreviewerEntryKinds;
+
+export const packageContentFieldIds = Object.values(PREVIEWER_ENTRY_KINDS)
+  .flatMap(kind => kind.fields.map(field => field.fieldId));
 
 export function previewerEntryKind<Kind extends WorkshopInstallableEntryKind>(
   kind: Kind,

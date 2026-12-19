@@ -33,6 +33,7 @@ function candidate(
   dependencies: Readonly<Record<string, string>> = {
     'daoyuan.core': '^5.2.0',
   },
+  entries: readonly unknown[] = [],
 ) {
   return prePublicationPackageCandidateSchemaV1.parse({
     id: candidateId,
@@ -40,7 +41,7 @@ function candidate(
     version: '1.0.0',
     dependencies,
     conflicts: {},
-    entries: [],
+    entries,
   });
 }
 
@@ -65,7 +66,7 @@ describe('pre-publication package resolution', () => {
         coreVersion: '5.2.0',
         status: 'resolved',
         loadOrder: [
-          { kind: 'component', id: 'daoyuan.core' },
+          { kind: 'core', id: 'daoyuan.core' },
           { kind: 'package', id: candidateId },
         ],
         dependencyDeclarations: [{
@@ -109,7 +110,7 @@ describe('pre-publication package resolution', () => {
       coreVersion: '5.2.0',
       status: 'resolved',
       loadOrder: [
-        { kind: 'component', id: 'daoyuan.core' },
+        { kind: 'core', id: 'daoyuan.core' },
         { kind: 'package', id: dependencyId },
         { kind: 'package', id: candidateId },
       ],
@@ -201,7 +202,7 @@ describe('pre-publication package resolution', () => {
     expect(result.attempts).toEqual([expect.objectContaining({
       status: 'resolved',
       loadOrder: [
-        { kind: 'component', id: 'daoyuan.core' },
+        { kind: 'core', id: 'daoyuan.core' },
         { kind: 'package', id: candidateId },
         { kind: 'package', id: dependencyId },
       ],
@@ -269,5 +270,73 @@ describe('pre-publication package resolution', () => {
         expect.objectContaining({ code: 'DEPENDENCY_CYCLE' }),
       ]),
     })]);
+  });
+
+  it('resolves a candidate whose only entries patch built-in entries', () => {
+    const patchOnly = candidate({ 'daoyuan.core': '^5.2.0' }, [{
+      entryId: 'entry_019ac375-2a81-7c02-9019-7ed13a459251',
+      kind: 'regex',
+      operation: 'replace',
+      target: { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.玄天界低阶随机npc注入' },
+    }]);
+
+    expect(resolvePrePublicationCandidate(patchOnly, catalog())).toMatchObject({
+      resolvable: true,
+      compatibleCoreVersions: ['5.2.0'],
+      attempts: [{
+        status: 'resolved',
+        loadOrder: [
+          { kind: 'core', id: 'daoyuan.core' },
+          { kind: 'package', id: candidateId },
+        ],
+      }],
+    });
+  });
+
+  it('interprets historical component dependencies of catalog releases before analyzing the graph', () => {
+    const snapshot = catalog([{
+      availability: 'available',
+      id: dependencyId,
+      type: 'dlc',
+      releases: [{
+        contentVersion: 1,
+        availability: 'available',
+        version: '1.0.0',
+        artifactSha256: 'b'.repeat(64),
+        blobIds: [],
+        dependencies: { 'daoyuan.realm.xuantian': '^5.2.0' },
+        conflicts: {},
+        entries: [],
+      }],
+    }]);
+
+    const result = resolvePrePublicationCandidate(candidate({ [dependencyId]: '^1.0.0' }), snapshot);
+
+    expect(result.attempts[0]).toMatchObject({
+      status: 'resolved',
+      dependencyPath: [
+        { declaredById: candidateId, targetId: dependencyId, range: '^1.0.0' },
+        { declaredById: dependencyId, targetId: 'daoyuan.core', range: '^5.2.0' },
+      ],
+    });
+  });
+
+  it('reports a candidate that conflicts with a card component as ineligible', () => {
+    const conflicting = prePublicationPackageCandidateSchemaV1.parse({
+      ...candidate(),
+      conflicts: { 'daoyuan.realm.immortal': '<5.4.0' },
+    });
+
+    expect(resolvePrePublicationCandidate(conflicting, catalog()).attempts).toEqual([
+      expect.objectContaining({
+        status: 'failed',
+        issues: expect.arrayContaining([expect.objectContaining({
+          code: 'RELEASE_INELIGIBLE',
+          packageId: candidateId,
+          version: '1.0.0',
+          componentIds: ['daoyuan.realm.immortal'],
+        })]),
+      }),
+    ]);
   });
 });

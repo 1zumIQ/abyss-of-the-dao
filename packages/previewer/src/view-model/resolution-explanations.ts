@@ -1,6 +1,6 @@
+import type { LocalPreviewDiagnosticOverlayViewModelV1 } from './contracts';
 import type { LocalPreviewResolutionReasonV1 } from '@daoyuan/previewer/domain/resolution-reason';
 import type { VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
-import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 
 import {
   localPreviewResolutionExplanationFactMaxLengthV1,
@@ -10,6 +10,7 @@ import {
 } from './profile';
 import {
   localPreviewViewModelNodeLabel,
+  localPreviewViewModelRelationTargetKind,
   type LocalPreviewViewModelNodeLabelV1,
 } from './shared';
 
@@ -17,64 +18,13 @@ type LocalPreviewResolutionExplanationsInputV1 = Readonly<{
   reasons: readonly LocalPreviewResolutionReasonV1[];
   hardPins: readonly Readonly<{ packageId: string; version: string }>[];
   hardExclusions: readonly string[];
-  componentExclusions: readonly string[];
   registryIndex: VerifiedPinnedRegistryIndexV1 | null;
 }>;
 
-/** A bounded list of facts; `total` counts every fact, including those not listed. */
-export type LocalPreviewResolutionExplanationListV1 = Readonly<{
-  items: readonly string[];
-  total: number;
-}>;
-
-export type LocalPreviewResolutionExplanationNodeV1 = LocalPreviewViewModelNodeLabelV1;
-
-/**
- * One external constraint fact from the resolver, free of wording: the UI
- * chooses the sentence from the kind and these facts in the active locale.
- */
 export type LocalPreviewResolutionExplanationV1 =
-  | Readonly<{
-      kind: 'locked';
-      node: LocalPreviewResolutionExplanationNodeV1;
-      /** Null when the locked version is currently unavailable. */
-      version: string | null;
-    }>
-  | Readonly<{
-      kind: 'required';
-      node: LocalPreviewResolutionExplanationNodeV1;
-      versions: LocalPreviewResolutionExplanationListV1;
-    }>
-  | Readonly<{
-      kind: 'dependency';
-      source: LocalPreviewResolutionExplanationNodeV1;
-      sourceVersions: LocalPreviewResolutionExplanationListV1;
-      target: LocalPreviewResolutionExplanationNodeV1;
-      ranges: LocalPreviewResolutionExplanationListV1;
-      targetRemoved: boolean;
-      /** Target versions that match the ranges alone, ignoring other selections. */
-      matchingVersions: LocalPreviewResolutionExplanationListV1;
-    }>
-  | Readonly<{
-      kind: 'conflict';
-      source: LocalPreviewResolutionExplanationNodeV1;
-      sourceVersion: string;
-      target: LocalPreviewResolutionExplanationNodeV1;
-      targetVersions: LocalPreviewResolutionExplanationListV1;
-      range: string;
-    }>
-  | Readonly<{
-      kind: 'no-versions';
-      node: LocalPreviewResolutionExplanationNodeV1;
-      lockedVersion: string | null;
-      removed: boolean;
-    }>
-  | Readonly<{
-      kind: 'cycle';
-      nodes: readonly LocalPreviewResolutionExplanationNodeV1[];
-      total: number;
-    }>
-  | Readonly<{ kind: 'hidden'; count: number }>;
+  LocalPreviewDiagnosticOverlayViewModelV1['items'][number]['explanations'][number];
+export type LocalPreviewResolutionExplanationListV1 = Extract<LocalPreviewResolutionExplanationV1, { kind: 'required' }>['versions'];
+export type LocalPreviewResolutionExplanationNodeV1 = LocalPreviewViewModelNodeLabelV1;
 
 function compactText(value: string, maximum: number): string {
   if (maximum <= 0) return '';
@@ -102,7 +52,7 @@ function nodeLabel(
   registryIndex: VerifiedPinnedRegistryIndexV1 | null,
 ): LocalPreviewResolutionExplanationNodeV1 {
   const label = localPreviewViewModelNodeLabel(
-    workshopPackageTypeOf(nodeId) !== undefined ? 'package' : 'component',
+    localPreviewViewModelRelationTargetKind(nodeId),
     nodeId,
     hardPinVersion ?? versions[0] ?? null,
     registryIndex,
@@ -178,6 +128,18 @@ function explanationForReason(
       removed: excludedNodeIds.has(reason.nodeId),
     };
   }
+  if (reason.kind === 'release-ineligible') {
+    return {
+      kind: 'ineligible',
+      node: node(reason.nodeId, [reason.version]),
+      version: compactFact(reason.version),
+      // Component IDs are short stable identities: listed whole, never compacted.
+      components: {
+        items: reason.componentIds.slice(0, localPreviewResolutionExplanationListLimitV1),
+        total: reason.componentIds.length,
+      },
+    };
+  }
   return {
     kind: 'cycle',
     nodes: reason.nodeIds
@@ -195,10 +157,7 @@ function explanationForReason(
 export function createLocalPreviewResolutionExplanationsV1(
   input: LocalPreviewResolutionExplanationsInputV1,
 ): readonly LocalPreviewResolutionExplanationV1[] {
-  const excludedNodeIds = new Set([
-    ...input.hardExclusions,
-    ...input.componentExclusions,
-  ]);
+  const excludedNodeIds = new Set(input.hardExclusions);
   const hardPinVersions = new Map(input.hardPins.map(({ packageId, version }) => (
     [packageId, version] as const
   )));

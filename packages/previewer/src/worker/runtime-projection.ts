@@ -1,4 +1,3 @@
-import type { LocalPreviewActualStateV1 } from '@daoyuan/previewer/domain/actual-state';
 import {
   projectLocalPreviewPackageContentInventoryV1,
   type LocalPreviewPackageContentInventoryV1,
@@ -6,11 +5,9 @@ import {
 } from '@daoyuan/previewer/domain/package-release-content';
 import type { LocalPreviewProposalStateV1 } from '@daoyuan/previewer/domain/proposal';
 import {
-  createEmptyLocalPreviewProjectionV1,
   createLocalPreviewEffectiveProposalStateV1,
   createLocalPreviewInteractionReader,
   createLocalPreviewProjectionV1,
-  localPreviewProjectionSchemaV1,
   type LocalPreviewInteractionNodeV1,
   type LocalPreviewProjectionV1,
 } from '@daoyuan/previewer/view-model';
@@ -21,12 +18,11 @@ import {
   type WorkshopPreviewWorkerViewState,
 } from './protocol';
 import { preflightTavernApplyPlan, type WorkshopTavernApplyState } from './runtime-tavern-apply';
-import type { WorkshopPreviewPackageIntent } from './runtime-package-intents';
+import type { ActivePackageIntent } from '@daoyuan/previewer/domain/package-intent';
 
 /** The Worker state a projection reads, at projection time. */
 export type WorkshopPreviewProjectionState = WorkshopTavernApplyState & Readonly<{
-  actualState: LocalPreviewActualStateV1 | null;
-  packageIntents: ReadonlyMap<string, WorkshopPreviewPackageIntent>;
+  packageIntents: ReadonlyMap<string, ActivePackageIntent>;
 }>;
 
 // Unchanged immutable workspaces share their bounded inventory across projections and undo.
@@ -44,7 +40,7 @@ function createProjectionInput(state: WorkshopPreviewProjectionState) {
   }
   return {
     registryIndex: state.registry?.index ?? null,
-    actual: state.actualState,
+    actual: state.proposalState?.actual ?? null,
     proposalState: state.proposalState,
     closure: state.evidenceClosure,
     packageContent,
@@ -52,6 +48,7 @@ function createProjectionInput(state: WorkshopPreviewProjectionState) {
     sessionRevision: Math.max(0, state.latestRevision),
     checking: false,
     readOnly: state.readOnly,
+    replacements: state.replacements,
     tavernInstallationPackageIds: state.snapshot?.format
       === 'workshop-tavern-snapshot'
       ? Object.freeze(state.snapshot.tavern?.installation?.packages.map(
@@ -64,15 +61,6 @@ function createProjectionInput(state: WorkshopPreviewProjectionState) {
   } as const;
 }
 
-/** The runtime's first stable projection, built by the projection schema. */
-export function createEmptyWorkshopPreviewStableProjection(
-  reason?: Parameters<typeof createEmptyLocalPreviewProjectionV1>[0],
-): LocalPreviewProjectionV1 {
-  return localPreviewProjectionSchemaV1.parse(
-    createEmptyLocalPreviewProjectionV1(reason),
-  );
-}
-
 type WorkshopPreviewProjectionInput = ReturnType<typeof createProjectionInput>;
 
 /** Identities of every Worker value a projection reads, map entries included. */
@@ -80,11 +68,11 @@ function projectionSource(state: WorkshopPreviewProjectionState): readonly unkno
   const source: unknown[] = [
     state.registry,
     state.snapshot,
-    state.actualState,
     state.proposalState,
     state.evidenceClosure,
     state.latestRevision,
     state.readOnly,
+    state.replacements,
     state.recognition,
     state.binding,
   ];
@@ -228,6 +216,7 @@ export function createWorkshopPreviewViewState(
     card,
     baseline: state.baseline,
     undoDepth: state.undoDepth,
+    poolPlan: state.proposalState?.poolPlan,
     packageIntentDirection,
   }, projection);
 }

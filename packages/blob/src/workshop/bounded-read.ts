@@ -1,11 +1,13 @@
 import 'server-only';
 
+import { createHash } from 'node:crypto';
 import * as Effect from 'effect/Effect';
 
 import { portStep } from '@daoyuan/effect-kit/ports';
 import { fork, runPromise } from '@daoyuan/effect-kit/run';
 
-import type { WorkshopBlobRead } from './port';
+import { sameWorkshopBlobEtag } from './etag';
+import type { WorkshopBlobRead, WorkshopBlobMetadata } from './port';
 
 export class WorkshopBlobReadLimitError extends Error {
   readonly code = 'WORKSHOP_BLOB_READ_LIMIT_EXCEEDED';
@@ -105,3 +107,39 @@ const readWithinLimit = Effect.fn('blob.read-within-limit')(function* (
   }
   return bytes;
 });
+
+/** The immutable identity shared by private and public previews. Public URLs are checked by their owner. */
+export function matchesWorkshopBlobMetadata(
+  metadata: WorkshopBlobMetadata,
+  expected: Readonly<{ pathname: string; mimeType: string; byteLength: number; etag: string }>,
+): boolean {
+  return metadata.pathname === expected.pathname && metadata.contentType === expected.mimeType
+    && metadata.size === expected.byteLength && sameWorkshopBlobEtag(metadata.etag, expected.etag);
+}
+
+/** Return no bytes on a digest mismatch. A provider or size failure keeps its own error. */
+export const readVerifiedWorkshopBlob = Effect.fn('blob.read-verified')(function* (
+  blob: WorkshopBlobRead,
+  expected: Readonly<{ byteLength: number; sha256: string }>,
+) {
+  const bytes = yield* readWithinLimit(blob, expected.byteLength);
+  return bytes.length === expected.byteLength && createHash('sha256').update(bytes).digest('hex') === expected.sha256
+    ? bytes : null;
+});
+
+/** Stream views over a single verified buffer without another full-body copy. */
+export function streamVerifiedBlob(bytes: Uint8Array): ReadableStream<Uint8Array> {
+  const chunkSize = 64 * 1024;
+  let offset = 0;
+  return new ReadableStream<Uint8Array>({
+    pull(controller) {
+      if (offset >= bytes.byteLength) {
+        controller.close();
+        return;
+      }
+      const nextOffset = Math.min(offset + chunkSize, bytes.byteLength);
+      controller.enqueue(bytes.subarray(offset, nextOffset));
+      offset = nextOffset;
+    },
+  }, { highWaterMark: 0 });
+}

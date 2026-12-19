@@ -7,15 +7,24 @@ import {
   cardCoreVersionSchema,
 } from '@daoyuan/content/versioning/card-identity';
 import {
+  DAOYUAN_CORE_ID,
+  persistedCardManifestEnvelopeSchema,
   sourceContentHashSchema,
   sourceBindingSchemaV1,
 } from '@daoyuan/domain/card-manifest';
-import { createSingleVersionEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
+import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
 
-export const WorkshopCardManifestAdministrationSchemaVersion = 1 as const;
+export const WorkshopCardManifestAdministrationSchemaVersion = 2 as const;
 
+const entryKindSchema = installableWorkshopEntryKindSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION);
+
+/** The kinds of a core's built-in entries, in the order an Entry Group counts its members. */
+export const CARD_MANIFEST_ADMINISTRATION_ENTRY_KINDS = entryKindSchema.options;
+
+const countSchema = z.number().int().nonnegative().safe();
 const sourceNameSchema = z.string().min(1).max(256);
+const entryIdSchema = z.string().min(1).max(512);
 
 const sourceSchema = z.object({
   catalogVersion: z.string().min(1).max(32),
@@ -24,18 +33,18 @@ const sourceSchema = z.object({
   contentHash: sourceContentHashSchema,
 });
 
-const manifestSummarySchema = z.object({
+/** One published core in the version picker. */
+const coreSummarySchema = z.object({
   contentVersion: workshopEntryContentVersionSchema.optional(),
   coreVersion: cardCoreVersionSchema,
   cardManifestHash: sourceContentHashSchema,
+  /** The schema version the manifest was published in; its bytes and hash never change. */
+  publishedSchemaVersion: z.union(
+    persistedCardManifestEnvelopeSchema.options.map((envelope) => envelope.shape.schemaVersion),
+  ),
   source: sourceSchema,
-  componentCount: z.number().int().nonnegative().safe(),
-  entryCount: z.number().int().nonnegative().safe(),
-});
-
-const dependencySchema = z.object({
-  targetId: z.string().min(1).max(512),
-  range: z.string().min(1).max(256),
+  entryCount: countSchema,
+  entryGroupCount: countSchema,
 });
 
 const sourceBindingSchema = z.object({
@@ -48,53 +57,60 @@ const sourceBindingSchema = z.object({
   contentHash: sourceContentHashSchema,
 });
 
-const entryIdentitySchema = z.object({
-  entryId: z.string().min(1).max(512),
+/** A built-in entry of the core, with its default switch and the base-card source it is bound to. */
+const builtinEntrySchema = z.object({
+  entryId: entryIdSchema,
+  kind: entryKindSchema,
   defaultEnabled: z.boolean(),
+  sourceBinding: sourceBindingSchema,
 });
 
-const entrySchema = z.discriminatedUnion('provenance', [
-  entryIdentitySchema.extend({
-    kind: installableWorkshopEntryKindSchemaAt(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
-    provenance: z.literal('source-backed'),
-    sourceBinding: sourceBindingSchema,
-  }),
-  entryIdentitySchema.extend({
-    kind: z.literal('regex'),
-    provenance: z.literal('build-generated'),
-    derivedFromEntryId: z.string().min(1).max(512),
-    targetIdentity: z.object({
-      id: z.uuidv4(),
-      scriptName: z.string().min(1).max(1_024),
-    }),
-  }),
-]);
-
-const componentSchema = z.object({
+/**
+ * An Entry Group: a named set of the core's entries to browse and switch together. It owns none of
+ * them, and an entry may be a member of several groups.
+ */
+const entryGroupSchema = z.object({
   id: z.string().min(1).max(512),
   displayName: z.string().min(1).max(256),
   description: z.string().max(2_000),
-  required: z.boolean(),
-  dependencies: z.array(dependencySchema),
-  conflicts: z.array(dependencySchema),
-  entries: z.array(entrySchema),
+  /** Member counts by kind, in kind order, for the kinds the group has. */
+  memberCounts: z.array(z.object({
+    kind: entryKindSchema,
+    count: countSchema.positive(),
+  })),
+  members: z.array(builtinEntrySchema.pick({
+    entryId: true,
+    kind: true,
+    defaultEnabled: true,
+  })).min(1),
 });
 
-export const cardManifestAdministrationViewSchemaV1 = z.object({
-  schemaVersion: z.literal(1),
-  items: z.array(manifestSummarySchema).min(1),
-  selected: manifestSummarySchema.extend({
+/**
+ * The published cores, and the selected one as the single core: every built-in entry it owns, in
+ * manifest order, then its Entry Groups.
+ */
+export const cardManifestAdministrationViewSchemaV2 = z.object({
+  schemaVersion: z.literal(WorkshopCardManifestAdministrationSchemaVersion),
+  items: z.array(coreSummarySchema).min(1),
+  selected: coreSummarySchema.extend({
     validation: z.literal('loader-and-codec-valid'),
-    components: z.array(componentSchema),
+    coreId: z.literal(DAOYUAN_CORE_ID),
+    entries: z.array(builtinEntrySchema),
+    entryGroups: z.array(entryGroupSchema),
   }),
 });
 
-export const cardManifestAdministrationResponseCodec =
-  createSingleVersionEnvelopeCodec({
-    schemaVersion: WorkshopCardManifestAdministrationSchemaVersion,
-    dataSchema: cardManifestAdministrationViewSchemaV1,
-  });
-
-export type CardManifestAdministrationViewV1 = z.infer<
-  typeof cardManifestAdministrationViewSchemaV1
+export type CardManifestAdministrationViewV2 = z.infer<
+  typeof cardManifestAdministrationViewSchemaV2
 >;
+export type CardManifestAdministrationView = CardManifestAdministrationViewV2;
+
+/**
+ * A first-party page projection: it changes in place with the CardManifest page, and an open page
+ * refreshes on a version mismatch (schema evolution §2.1).
+ */
+export const cardManifestAdministrationResponseCodec =
+  createCurrentVersionedEnvelopeCodec({
+    schemaVersion: WorkshopCardManifestAdministrationSchemaVersion,
+    dataSchema: cardManifestAdministrationViewSchemaV2,
+  });

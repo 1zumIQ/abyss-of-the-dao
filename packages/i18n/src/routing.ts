@@ -1,4 +1,4 @@
-import { DEFAULT_LOCALE, parseLocale, SUPPORTED_LOCALES, type Locale } from '@daoyuan/i18n/core';
+import { DEFAULT_LOCALE, localeFromLanguageTag, parseLocale, SUPPORTED_LOCALES, type Locale } from '@daoyuan/i18n/core';
 
 import { readLocaleCookie } from './cookie';
 
@@ -68,7 +68,7 @@ function acceptedLocale(header: string | null): Locale | null {
     const [range = '', ...parameters] = part.trim().split(';');
     const quality = parameters.map((parameter) => /^\s*q=([0-9.]+)\s*$/iu.exec(parameter)?.[1]).find(Boolean);
     const weight = quality === undefined ? 1 : Number(quality);
-    const locale = parseLocale(range.trim().split('-')[0]?.toLowerCase());
+    const locale = localeFromLanguageTag(range.trim());
     return locale !== null && Number.isFinite(weight) && weight > 0 ? [{ locale, weight, order }] : [];
   });
   ranges.sort((left, right) => right.weight - left.weight || left.order - right.order);

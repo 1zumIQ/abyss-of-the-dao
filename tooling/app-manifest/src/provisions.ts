@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import type { CloudflareAccountCredentials, Target } from '@daoyuan/cli/target';
 import type { CloudflareWafSyncDependencies, CloudflareWafSyncOptions } from '@daoyuan/cloudflare-waf/sync';
 
@@ -58,36 +59,42 @@ export interface WikiHistoryProvision {
   ): Promise<Readonly<Record<string, unknown>> & Readonly<{ applied: boolean; blockers: readonly unknown[] }>>;
 }
 
-/** The App database the `db` commands address. */
-export interface DatabaseProvision {
+type MigrationPlan = readonly Readonly<{ tag: string; hash: string }>[];
+
+/** The CLI passes each App's opaque connection and complete plan back to their owner. */
+export interface DatabaseProvision<Connection = unknown, Plan extends MigrationPlan = MigrationPlan> {
   /** Resolves the connection for one target; blocks on missing or invalid configuration. */
-  connection(target: Target, purpose: DatabasePurpose, context: ProvisionContext): Promise<unknown>;
-  preflight(target: Target, connection: unknown): Promise<Readonly<{
+  connection(target: Target, purpose: DatabasePurpose, context: ProvisionContext): Promise<Connection>;
+  preflight(target: Target, connection: Connection): Promise<Readonly<{
     data: Readonly<{ databaseName: string; roleName: string; journal: MigrationJournal; activity: unknown }>;
   }>>;
-  migrationPlan(): readonly Readonly<{ tag: string; hash: string }>[];
+  migrationPlan(): Plan;
   migrate(
     target: Target,
-    connection: unknown,
-    plan: readonly Readonly<{ tag: string; hash: string }>[],
+    connection: Connection,
+    plan: Plan,
   ): Promise<Readonly<{ alreadyAppliedCount: number; applied: readonly string[] }>>;
-  verifyRemote(target: Target, connection: unknown): Promise<unknown>;
+  verifyRemote(target: Target, connection: Connection): Promise<unknown>;
 }
 
-export type IdentityPurpose = 'bootstrap-admin' | 'grant-admin' | 'grant-moderator';
+export const operatorGrantRoleSchema = z.enum(['admin', 'moderator']);
+type GrantRole = z.output<typeof operatorGrantRoleSchema>;
+export type IdentityPurpose = 'bootstrap-admin' | `grant-${GrantRole}`;
+
+type OperatorRequest = Readonly<{ target: Target; publisherId: string; apply: boolean }>;
 
 /** Operator role grants against the App database. */
-export interface IdentityProvision {
-  environment(target: Target, purpose: IdentityPurpose, context: ProvisionContext): Promise<unknown>;
+export interface IdentityProvision<Environment = unknown> {
+  environment(target: Target, purpose: IdentityPurpose, context: ProvisionContext): Promise<Environment>;
   /** Confirms the connection reaches the expected read-write target. */
-  checkTarget(target: Target, environment: unknown): Promise<void>;
+  checkTarget(target: Target, environment: Environment): Promise<void>;
   bootstrapAdmin(
-    request: Readonly<{ target: Target; publisherId: string; apply: boolean }>,
-    environment: unknown,
+    request: OperatorRequest,
+    environment: Environment,
   ): Promise<Readonly<Record<string, unknown>>>;
   grantRole(
-    request: Readonly<{ target: Target; publisherId: string; role: 'admin' | 'moderator'; apply: boolean }>,
-    environment: unknown,
+    request: OperatorRequest & Readonly<{ role: GrantRole }>,
+    environment: Environment,
   ): Promise<Readonly<{ mode: string }>>;
 }
 
@@ -120,20 +127,24 @@ export interface ScriptReviewProvision extends StorageCredentials {
 
 export type RevalidationSmokeRequest = Readonly<{ target: Target; request?: string; page?: string; control?: string }>;
 
+type RevalidationCommand = Readonly<{ target: Target; message: Readonly<{ kind: string }> }>;
+
 /** The deployed cache revalidation smoke, for `verify smoke-revalidation`. */
-export interface RevalidationSmokeProvision {
+export interface RevalidationSmokeProvision<Command extends RevalidationCommand = RevalidationCommand, Smoke = unknown> {
   /** Validates the request; throws a plain error naming the invalid input. */
-  command(request: RevalidationSmokeRequest): Readonly<{ target: Target; message: Readonly<{ kind: string }> }>;
+  command(request: RevalidationSmokeRequest): Command;
   /** Prepares the Queue trigger; blocks when the target's input is unusable. */
-  prepare(command: ReturnType<RevalidationSmokeProvision['command']>, context: ProvisionContext): Promise<unknown>;
-  run(smoke: unknown): Promise<Readonly<Record<string, unknown>>>;
+  prepare(command: Command, context: ProvisionContext): Promise<Smoke>;
+  run(smoke: Smoke): Promise<Readonly<Record<string, unknown>>>;
 }
+
+export type ImageCacheOptions = Readonly<{ origin: string; imageUrl: string; warmSha256?: string }>;
 
 /** The deployed image delivery probe, for `verify image-cache`. */
 export interface ImageCacheProvision {
   /** Validates the URLs and digest; throws a plain error naming the invalid one. */
-  options(request: Readonly<{ origin: string; imageUrl: string; warmSha256?: string }>): unknown;
-  verify(options: unknown): Promise<Readonly<{ verified: boolean; error?: string }>>;
+  options(request: ImageCacheOptions): ImageCacheOptions;
+  verify(options: ImageCacheOptions): Promise<Readonly<{ verified: boolean; error?: string }>>;
 }
 
 /** The Character Creator Regex artifact, for `creator build`. */
@@ -154,7 +165,7 @@ export interface CreatorProvision {
 export type ScriptChannel = 'preview' | 'prod';
 
 /** Scripts CDN builds, releases and Cache Rules, for the `scripts` commands. */
-export interface ScriptsProvision {
+export interface ScriptsProvision<Release = unknown> {
   build(channel: ScriptChannel, context: ProvisionContext): Promise<Readonly<{
     manifest: Readonly<{ channel: string; releaseId: string; generatedAt: string; assetOrigin: string; appOrigin: string }>;
     outputDirectory: string;
@@ -164,9 +175,9 @@ export interface ScriptsProvision {
     context: ProvisionContext,
   ): Promise<void>;
   /** Validates the release request; throws a plain error naming the problem. */
-  resolveRelease(request: Readonly<{ channel: ScriptChannel; appOrigin?: string }>): unknown;
-  planRelease(release: unknown, context: ReleaseContext): Promise<Readonly<{ blockers: readonly unknown[] }>>;
-  runRelease(release: unknown, context: ReleaseContext): Promise<Readonly<Record<string, unknown>>>;
+  resolveRelease(request: Readonly<{ channel: ScriptChannel; appOrigin?: string }>): Release;
+  planRelease(release: Release, context: ReleaseContext): Promise<Readonly<{ blockers: readonly unknown[] }>>;
+  runRelease(release: Release, context: ReleaseContext): Promise<Readonly<Record<string, unknown>>>;
   /** The zone and Cloudflare token for Cache Rules; blocks when either is unavailable. */
   cacheRulesAccess(zoneId: string | undefined, context: ProvisionContext): Promise<Readonly<{ zoneId: string; token: string }>>;
   syncCacheRules(
@@ -196,24 +207,29 @@ export type ImageCleanupResult = Readonly<{
 }>;
 
 /** Catalog image assets in R2, for the `assets images` commands. Manifests are opaque to the CLI. */
-export interface ImagesProvision {
+export interface ImagesProvision<
+  Version extends string = string,
+  Entries = unknown,
+  Manifest extends object = object,
+  Client = unknown,
+> {
   /** Absolute path of the checked-in image manifest. */
   readonly manifestPath: string;
   /** The selected registered versions; fails naming the registered ones. */
-  selectVersions(selection: Readonly<{ versions?: readonly string[]; all: boolean }>): readonly string[];
-  readCatalog(versions: readonly string[]): Readonly<{ entries: unknown; current: unknown }>;
+  selectVersions(selection: Readonly<{ versions?: readonly string[]; all: boolean }>): readonly Version[];
+  readCatalog(versions: readonly Version[]): Readonly<{ entries: Entries; current: Manifest }>;
   sync(
-    request: Readonly<{ entries: unknown; current: unknown; cdnBaseUrl: string; force: boolean; dryRun: boolean; verifyContent: boolean }>,
+    request: Readonly<{ entries: Entries; current: Manifest; cdnBaseUrl: string; force: boolean; dryRun: boolean; verifyContent: boolean }>,
     context: ProvisionContext,
-  ): Promise<Readonly<{ manifest: unknown; summary: ImageSyncSummary }>>;
-  diff(current: unknown, next: unknown): Readonly<{ added: readonly string[]; removed: readonly string[]; changed: readonly string[] }>;
-  writeManifest(manifest: unknown): void;
+  ): Promise<Readonly<{ manifest: Manifest | null; summary: ImageSyncSummary }>>;
+  diff(current: Manifest, next: Manifest): Readonly<{ added: readonly string[]; removed: readonly string[]; changed: readonly string[] }>;
+  writeManifest(manifest: Manifest): void;
   /** The cleanup prefix; throws a plain error naming the invalid one. */
   cleanupDirectory(directory: string | undefined): string;
-  readCleanupManifest(): unknown;
+  readCleanupManifest(): Manifest;
   /** The R2 client for cleanup; blocks when credentials are unavailable. */
-  cleanupClient(context: ProvisionContext): Promise<unknown>;
-  clean(request: Readonly<{ manifest: unknown; directory: string; apply: boolean; client: unknown }>): Promise<ImageCleanupResult>;
+  cleanupClient(context: ProvisionContext): Promise<Client>;
+  clean(request: Readonly<{ manifest: Manifest; directory: string; apply: boolean; client: Client }>): Promise<ImageCleanupResult>;
 }
 
 /** One disposable Tavern fixture's identity and host state, for `tavern fixture`. */
@@ -447,7 +463,7 @@ export type WikiOperatorRun =
   | Readonly<{ task: 'takedown'; entry: Readonly<{ packageId: string; entryId: string }> }>;
 
 /** Builtin Wiki Dataset production and selection and the Wiki SDK, for the `wiki` commands and `storage wiki-sdk publish`. */
-export interface WikiPublicationProvision extends StorageCredentials {
+export interface WikiPublicationProvision<Database = unknown> extends StorageCredentials {
   /** How long retention keeps a key no retained catalog reaches, counted from its write time. */
   readonly retentionMs: number;
   /** Blocks when the target names no Worker or binds no Dataset namespace or publication Workflow. */
@@ -465,11 +481,11 @@ export interface WikiPublicationProvision extends StorageCredentials {
     read(key: string): Promise<string | null>;
   }>): Promise<boolean>;
   /** The target database; blocks on missing configuration and fails on a mismatched target. */
-  database(target: Target, context: ProvisionContext): Promise<unknown>;
-  readSelections(database: unknown): Promise<readonly WikiBuiltinSelection[]>;
+  database(target: Target, context: ProvisionContext): Promise<Database>;
+  readSelections(database: Database): Promise<readonly WikiBuiltinSelection[]>;
   /** One conditional selection in its own transaction; `conflict` changed nothing. */
   select(
-    database: unknown,
+    database: Database,
     request: Readonly<{ datasetId: string; expected: string | null; manifestRevision: string }>,
   ): Promise<'selected' | 'unchanged' | 'conflict'>;
   /**
@@ -478,7 +494,7 @@ export interface WikiPublicationProvision extends StorageCredentials {
    * projection formats, so it equals a published catalog's only when the
    * deployed Workshop projects in the same formats.
    */
-  readSelectionFingerprint(database: unknown): Promise<string>;
+  readSelectionFingerprint(database: Database): Promise<string>;
   /** The parameters of one run of the publication Workflow that an operator starts. */
   workflowParams(run: WikiOperatorRun): unknown;
   /** Replaces the builtin reference tree of a Wiki SDK checkout with the one this checkout produces. */
@@ -497,44 +513,35 @@ export interface WikiPublicationProvision extends StorageCredentials {
   ): Promise<Readonly<Record<string, unknown>>>;
 }
 
-/** Provisions a single App supplies, by name. */
-export type Provisions = Readonly<{
-  database: DatabaseProvision;
-  identity: IdentityProvision;
-  bucketCors: BucketCorsProvision;
-  scriptReview: ScriptReviewProvision;
-  revalidationSmoke: RevalidationSmokeProvision;
-  imageCache: ImageCacheProvision;
-  creator: CreatorProvision;
-  scripts: ScriptsProvision;
-  images: ImagesProvision;
-  tavernFixture: TavernFixtureProvision;
-  catalogVersions: CatalogVersionsProvision;
-  cardVersions: CardVersionsProvision;
-  workshopAuthoring: WorkshopAuthoringProvision;
-  wikiPublication: WikiPublicationProvision;
-  wikiHistory: WikiHistoryProvision;
-}>;
+/** The kernel checks the loader itself. App typechecking verifies its result without loading App code. */
+export function lazyProvision<Provision>() {
+  return z.strictObject({
+    load: z.custom<() => Promise<Provision>>((value) => typeof value === 'function', 'Expected a load function'),
+    conditions: z.array(z.string().min(1)).readonly().optional(),
+  });
+}
 
-export type ProvisionName = keyof Provisions;
+/** A single registration supplies the provision name, loader and capability type. */
+export const provisionLoaders = z.strictObject({
+  database: lazyProvision<DatabaseProvision>(),
+  identity: lazyProvision<IdentityProvision>(),
+  bucketCors: lazyProvision<BucketCorsProvision>(),
+  scriptReview: lazyProvision<ScriptReviewProvision>(),
+  revalidationSmoke: lazyProvision<RevalidationSmokeProvision>(),
+  imageCache: lazyProvision<ImageCacheProvision>(),
+  creator: lazyProvision<CreatorProvision>(),
+  scripts: lazyProvision<ScriptsProvision>(),
+  images: lazyProvision<ImagesProvision>(),
+  tavernFixture: lazyProvision<TavernFixtureProvision>(),
+  catalogVersions: lazyProvision<CatalogVersionsProvision>(),
+  cardVersions: lazyProvision<CardVersionsProvision>(),
+  workshopAuthoring: lazyProvision<WorkshopAuthoringProvision>(),
+  wikiPublication: lazyProvision<WikiPublicationProvision>(),
+  wikiHistory: lazyProvision<WikiHistoryProvision>(),
+});
 
-/** Every provision, once; the record makes a missing or unknown name a type error. */
-const provisionNameSet = {
-  database: true,
-  identity: true,
-  bucketCors: true,
-  scriptReview: true,
-  revalidationSmoke: true,
-  imageCache: true,
-  creator: true,
-  scripts: true,
-  images: true,
-  tavernFixture: true,
-  catalogVersions: true,
-  cardVersions: true,
-  workshopAuthoring: true,
-  wikiPublication: true,
-  wikiHistory: true,
-} as const satisfies Record<ProvisionName, true>;
-
-export const PROVISION_NAMES = Object.keys(provisionNameSet) as readonly ProvisionName[];
+export const PROVISION_NAMES = provisionLoaders.keyof().options;
+export type ProvisionName = (typeof PROVISION_NAMES)[number];
+export type Provisions = {
+  readonly [Name in ProvisionName]: Awaited<ReturnType<z.output<typeof provisionLoaders>[Name]['load']>>;
+};

@@ -6,10 +6,7 @@ import {
   createLocalPreviewProposalStateV1,
   type LocalPreviewProposalStateV1,
 } from '@daoyuan/previewer/domain/proposal';
-import {
-  deepFreezeLocalPreviewValue,
-  type LocalPreviewActualStateV1,
-} from '@daoyuan/previewer/domain/actual-state';
+import { deepFreezeLocalPreviewValue } from '@daoyuan/previewer/domain/actual-state';
 import {
   type LocalPreviewPackageContentInventoryV1,
 } from '@daoyuan/previewer/domain/package-release-content';
@@ -33,15 +30,15 @@ import {
 } from './contracts';
 
 const CORE_ID = 'daoyuan.core';
-const OPTIONAL_ID = 'daoyuan.optional';
+const OPTIONAL_COMPONENT_ID = 'daoyuan.optional';
 const CHANGED_ID = 'dlc:daoyuan.changed';
 const BLOCKED_ID = 'dlc:daoyuan.blocked';
 const ADDED_ID = 'mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.added';
 const REMOVED_ID = 'mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.removed';
 const MISSING_ID = 'dlc:daoyuan.missing';
 const CONTEXT_ID = 'dlc:daoyuan.context';
-const LEGACY_INJECTION_ID = 'daoyuan.regex.legacy_character_injection';
 const WORKSHOP_INJECTION_ID = 'daoyuan.regex.workshop_character_injection';
+const CHARACTER_POOL_DLC_ID = 'dlc:daoyuan.workshop_character_pool';
 const CHARACTER_PACKAGE_ID = 'mod:pub_v1_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.characters';
 const ENTRY_OLD = 'entry_01890d57-02d8-7cc1-98a1-123456789aba';
 const ENTRY_NEW = 'entry_01890d57-02d8-7cc1-98a1-123456789abb';
@@ -81,52 +78,22 @@ function state(): LocalPreviewProposalStateV1 {
     coreVersion: '5.2.0',
     cardManifestHash: `sha256:${'f'.repeat(64)}`,
     closureStatus: 'complete' as const,
-    availableComponents: [{
-      kind: 'component' as const,
+    core: {
+      kind: 'core' as const,
       id: CORE_ID,
       version: '5.2.0',
-      required: true,
-      addressable: true,
-      entries: [],
-    }, {
-      kind: 'component' as const,
-      id: OPTIONAL_ID,
-      version: '5.2.0',
-      required: false,
-      addressable: true,
       entries: [{
         entryId: ENTRY_OPTIONAL,
         kind: 'regex' as const,
         enabled: true,
         effectiveEnabled: null,
         defaultEnabled: true,
-        bindingStatus: 'recognized' as const,
+        bindingStatus: 'exact' as const,
         diagnostics: [],
       }],
-    }],
-    components: [{
-      kind: 'component' as const,
-      id: CORE_ID,
-      version: '5.2.0',
-      required: true,
-      entries: [],
+      entryGroups: [],
       diagnostics: [],
-    }, {
-      kind: 'component' as const,
-      id: OPTIONAL_ID,
-      version: '5.2.0',
-      required: false,
-      entries: [{
-        entryId: ENTRY_OPTIONAL,
-        kind: 'regex' as const,
-        enabled: true,
-        effectiveEnabled: null,
-        defaultEnabled: true,
-        bindingStatus: 'recognized' as const,
-        diagnostics: [],
-      }],
-      diagnostics: [],
-    }],
+    },
     packages: [CHANGED_ID, BLOCKED_ID, REMOVED_ID].map((id) => ({
       kind: 'package' as const,
       id,
@@ -157,19 +124,12 @@ function state(): LocalPreviewProposalStateV1 {
   };
   return deepFreezeLocalPreviewValue({
     actual,
-    components: [{
-      kind: 'component',
+    core: {
+      kind: 'core',
       id: CORE_ID,
       version: '5.2.0',
-      required: true,
-      entries: [],
-    }, {
-      kind: 'component',
-      id: OPTIONAL_ID,
-      version: '5.2.0',
-      required: false,
       entries: [entry(ENTRY_OPTIONAL, false)],
-    }],
+    },
     packages: [{
       kind: 'package',
       id: CHANGED_ID,
@@ -203,7 +163,6 @@ function state(): LocalPreviewProposalStateV1 {
     }],
     hardPins: [{ packageId: CHANGED_ID, version: '2.0.0' }],
     hardExclusions: [REMOVED_ID],
-    componentExclusions: [],
     resolution: {
       status: 'unsatisfiable',
       diagnosticCodes: ['DEPENDENCY_CONFLICT'],
@@ -277,7 +236,7 @@ function verifiedIndex(): VerifiedPinnedRegistryIndexV1 {
           dependencies: {},
           conflicts: {},
         }, {
-          id: OPTIONAL_ID,
+          id: OPTIONAL_COMPONENT_ID,
           displayName: '可选组件',
           dependencies: { [CORE_ID]: '^5.2.0' },
           conflicts: {},
@@ -315,48 +274,27 @@ function dependencyChainIndex(): VerifiedPinnedRegistryIndexV1 {
           ...pkg,
           releases: pkg.releases.map((candidate) => ({
             ...candidate,
-            dependencies: { [OPTIONAL_ID]: '^5.2.0' },
+            // A historical dependency on a card component reads as one on the core.
+            dependencies: { [OPTIONAL_COMPONENT_ID]: '^5.2.0' },
           })),
         }
       : pkg),
   });
 }
 
-function characterImplementationState(
-  selected: 'legacy' | 'workshop',
-  observationKind: 'reviewed' | 'custom' = 'reviewed',
-): LocalPreviewProposalStateV1 {
-  const implementation = {
-    sourceComponentId: LEGACY_INJECTION_ID,
-    generatedComponentId: WORKSHOP_INJECTION_ID,
-    observation: observationKind === 'reviewed'
-      ? {
-          kind: 'reviewed' as const,
-          componentId: LEGACY_INJECTION_ID,
-        }
-      : {
-          kind: 'custom' as const,
-          componentId: LEGACY_INJECTION_ID,
-        },
-  } as const;
-  const availableComponents = [
-    { id: CORE_ID, required: true, implementation: null },
-    { id: LEGACY_INJECTION_ID, required: false, implementation: { ...implementation, role: 'source' as const } },
-    { id: WORKSHOP_INJECTION_ID, required: false, implementation: { ...implementation, role: 'generated' as const } },
-  ].map((component) => ({
-    kind: 'component' as const,
-    version: '5.3.0',
-    addressable: true,
+/** A 5.3.0 card whose proposal adds a historical character MOD and, for it, the character pool DLC. */
+function characterPoolState(withDlc: boolean): LocalPreviewProposalStateV1 {
+  const pkg = (id: string) => ({
+    kind: 'package' as const,
+    id,
+    packageType: id.startsWith('dlc:') ? 'dlc' as const : 'mod' as const,
+    version: id === CHARACTER_POOL_DLC_ID ? '5.3.0' : '1.0.0',
+    artifactSha256: 'c'.repeat(64),
+    availability: 'available' as const,
     entries: [],
-    ...component,
-  }));
-  const actualComponents = availableComponents
-    .filter(({ id }) => id !== WORKSHOP_INJECTION_ID)
-    .map((component) => ({ ...component, diagnostics: [] }));
-  const proposedComponents = availableComponents.filter(({ id }) => (
-    id === CORE_ID
-    || id === (selected === 'legacy' ? LEGACY_INJECTION_ID : WORKSHOP_INJECTION_ID)
-  ));
+    installationOwnership: id === CHARACTER_POOL_DLC_ID ? 'automatic' as const : 'manual' as const,
+    provenance: id === CHARACTER_POOL_DLC_ID ? 'solver' as const : 'user' as const,
+  });
   return deepFreezeLocalPreviewValue({
     actual: {
       coverage: LOCAL_FILE_SNAPSHOT_COVERAGE_V1,
@@ -366,26 +304,14 @@ function characterImplementationState(
       coreVersion: '5.3.0',
       cardManifestHash: `sha256:${'e'.repeat(64)}`,
       closureStatus: 'complete',
-      availableComponents,
-      components: actualComponents,
+      core: { kind: 'core', id: CORE_ID, version: '5.3.0', entries: [], entryGroups: [], diagnostics: [] },
       packages: [],
       diagnostics: [],
     },
-    components: proposedComponents,
-    packages: selected === 'workshop' ? [{
-      kind: 'package',
-      id: CHARACTER_PACKAGE_ID,
-      packageType: 'mod',
-      version: '1.0.0',
-      artifactSha256: 'c'.repeat(64),
-      availability: 'available',
-      entries: [],
-      installationOwnership: 'manual',
-      provenance: 'user',
-    }] : [],
+    core: { kind: 'core', id: CORE_ID, version: '5.3.0', entries: [] },
+    packages: [pkg(CHARACTER_PACKAGE_ID), ...(withDlc ? [pkg(CHARACTER_POOL_DLC_ID)] : [])],
     hardPins: [],
     hardExclusions: [],
-    componentExclusions: [],
     resolution: {
       status: 'resolved',
       diagnosticCodes: [],
@@ -397,33 +323,19 @@ function characterImplementationState(
   }) as LocalPreviewProposalStateV1;
 }
 
-function characterImplementationIndex(): VerifiedPinnedRegistryIndexV1 {
+function characterPoolIndex(): VerifiedPinnedRegistryIndexV1 {
   return pinIndexFixture({
-    cardManifests: [{
-      coreVersion: '5.3.0',
-      components: [{
-        id: CORE_ID,
-        displayName: '道源核心',
-        dependencies: {},
-        conflicts: {},
-      }, {
-        id: LEGACY_INJECTION_ID,
-        displayName: '原版角色池注入',
-        dependencies: { [CORE_ID]: '>=5.2.0 <6.0.0' },
-        conflicts: { [WORKSHOP_INJECTION_ID]: '>=5.2.0 <6.0.0' },
-      }, {
-        id: WORKSHOP_INJECTION_ID,
-        displayName: "Workshop Character Pool Injection",
-        dependencies: { [CORE_ID]: '>=5.2.0 <6.0.0' },
-        conflicts: { [LEGACY_INJECTION_ID]: '>=5.2.0 <6.0.0' },
-      }],
-    }],
+    cardManifests: [],
     packages: [{
       packageId: CHARACTER_PACKAGE_ID,
       availability: 'available',
       releases: [release('1.0.0', {
         [WORKSHOP_INJECTION_ID]: '>=5.2.0 <6.0.0',
       })],
+    }, {
+      packageId: CHARACTER_POOL_DLC_ID,
+      availability: 'available',
+      releases: [{ ...release('5.3.0', { [CORE_ID]: '5.3.0' }), displayName: '工坊角色池' }],
     }],
   });
 }
@@ -495,8 +407,7 @@ function contextState(
     coreVersion: null,
     cardManifestHash: null,
     closureStatus: 'complete' as const,
-    availableComponents: [],
-    components: [],
+    core: null,
     packages: [actualPackage],
     diagnostics: [{
       code: 'CARD_MANIFEST_NAME_MISMATCH' as const,
@@ -505,7 +416,7 @@ function contextState(
   };
   return deepFreezeLocalPreviewValue({
     actual,
-    components: [],
+    core: null,
     packages: [{
       kind: 'package',
       id: CONTEXT_ID,
@@ -519,7 +430,6 @@ function contextState(
     }],
     hardPins: [],
     hardExclusions: [],
-    componentExclusions: [],
     resolution: {
       status: 'unchecked',
       diagnosticCodes: [],
@@ -612,32 +522,23 @@ describe('local preview UI view models', () => {
     }
   });
 
-  it('distinguishes component deactivation from package uninstall and restores activation choices', () => {
+  it('never lets the core leave while packages install and uninstall', () => {
     const baseline = state();
-    const proposal = deepFreezeLocalPreviewValue({
-      ...baseline,
-      components: baseline.components.filter(({ id }) => id !== OPTIONAL_ID),
-      componentExclusions: [...baseline.componentExclusions, OPTIONAL_ID],
-    }) as LocalPreviewProposalStateV1;
-    const diff = createLocalPreviewDiffV1(proposal);
-    const graph = projectGraph(proposal, { diff });
+    const diff = createLocalPreviewDiffV1(baseline);
+    const graph = projectGraph(baseline, { diff });
     const unified = createLocalPreviewUnifiedDiffViewModelV1({ diff, graph });
 
-    expect(graph.nodes.map(({ ownerId }) => ownerId)).not.toContain(OPTIONAL_ID);
     expect(graph.nodes.map(({ ownerId }) => ownerId)).not.toContain(REMOVED_ID);
-    expect(graph.componentChoices).toEqual(expect.arrayContaining([
-      expect.objectContaining({
-        ownerId: OPTIONAL_ID,
-        action: 'activate',
-        actionable: true,
-      }),
-    ]));
-    expect(graph.summary).toMatchObject({
-      componentsToDeactivate: 1,
-      packagesToUninstall: 1,
+    expect(graph.nodes.some(({ kind }) => kind !== 'core' && kind !== 'package')).toBe(false);
+    expect(graph.summary).toMatchObject({ packagesToInstall: 1, packagesToUninstall: 1 });
+    expect(graph.nodes.find(({ ownerId }) => ownerId === CORE_ID)).toMatchObject({
+      nodeId: `core:${CORE_ID}`,
+      kind: 'core',
+      label: { kind: 'core' },
+      required: true,
+      canChangeMembership: false,
+      packageType: null,
     });
-    expect(graph.nodes.find(({ ownerId }) => ownerId === CORE_ID))
-      .toHaveProperty('canChangeMembership', false);
     expect(graph.nodes.find(({ ownerId }) => ownerId === CHANGED_ID))
       .toHaveProperty('canChangeMembership', true);
     expect(graph.nodes.find(({ ownerId }) => ownerId === ADDED_ID))
@@ -645,48 +546,26 @@ describe('local preview UI view models', () => {
         canChangeMembership: true,
         provenance: 'user',
       });
-    expect(unified.groups.find(({ groupId }) => groupId === 'removed')?.items)
-      .toEqual(expect.arrayContaining([
-        expect.objectContaining({
-          ownerId: OPTIONAL_ID,
-          kind: 'component',
-          status: { kind: 'removed' },
-          entryGroups: [expect.objectContaining({ groupId: 'removed' })],
-        }),
-        expect.objectContaining({
-          ownerId: REMOVED_ID,
-          kind: 'package',
-          beforeVersion: '1.0.0',
-          status: { kind: 'removed' },
-        }),
-      ]));
-
-    const appliedActual = deepFreezeLocalPreviewValue({
-      ...baseline.actual!,
-      components: baseline.actual!.components.filter(({ id }) => id !== OPTIONAL_ID),
-    }) as LocalPreviewActualStateV1;
-    const applied = createLocalPreviewProposalStateV1(appliedActual);
-    const appliedGraph = projectGraph(applied);
-    expect(appliedGraph.componentChoices).toEqual(expect.arrayContaining([
+    expect(unified.groups.find(({ groupId }) => groupId === 'removed')?.items).toEqual([
       expect.objectContaining({
-        ownerId: OPTIONAL_ID,
-        action: 'activate',
-        actionable: true,
+        ownerId: REMOVED_ID,
+        kind: 'package',
+        beforeVersion: '1.0.0',
+        status: { kind: 'removed' },
       }),
-    ]));
-
-    const activationProposal = deepFreezeLocalPreviewValue({
-      ...applied,
-      components: baseline.components,
-    }) as LocalPreviewProposalStateV1;
-    const activationGraph = projectGraph(activationProposal);
-    expect(activationGraph.nodes.find(({ ownerId }) => ownerId === OPTIONAL_ID))
-      .toMatchObject({
-        componentRole: 'ordinary',
-        canChangeMembership: true,
-        statusLabels: expect.arrayContaining(['activation-prepared']),
-      });
-    expect(activationGraph.summary.componentsToActivate).toBe(1);
+    ]);
+    // The core's own entry switch is a settings change of the core, never a removal.
+    expect(unified.groups.find(({ groupId }) => groupId === 'settings-changed')?.items).toContainEqual(
+      expect.objectContaining({
+        ownerId: CORE_ID,
+        kind: 'core',
+        entryGroups: [expect.objectContaining({ groupId: 'enabled-changed' })],
+      }),
+    );
+    expect(localPreviewGraphViewModelSchemaV1.safeParse({
+      ...graph,
+      nodes: graph.nodes.map((node) => node.kind === 'core' ? { ...node, canChangeMembership: true } : node),
+    }).success).toBe(false);
 
     const readOnlyGraph = projectGraph(baseline, { readOnly: true });
     expect(readOnlyGraph.nodes.every(({ canChangeMembership }) => (
@@ -718,108 +597,45 @@ describe('local preview UI view models', () => {
       .toHaveProperty('canChangeMembership', false);
   });
 
-  it('does not expose membership changes for an unaddressable ordinary component', () => {
-    const baseline = state();
-    const unaddressableProposal = deepFreezeLocalPreviewValue({
-      ...baseline,
-      actual: {
-        ...baseline.actual!,
-        availableComponents: baseline.actual!.availableComponents.map((component) => (
-          component.id === OPTIONAL_ID
-            ? { ...component, addressable: false }
-            : component
-        )),
-      },
-    }) as LocalPreviewProposalStateV1;
-    const unaddressableGraph = projectGraph(unaddressableProposal);
-    expect(unaddressableGraph.nodes.find(({ ownerId }) => ownerId === OPTIONAL_ID))
-      .toHaveProperty('canChangeMembership', false);
-  });
+  it('adds the character pool DLC as an ordinary package for a historical injection dependency', () => {
+    const graph = projectGraph(characterPoolState(true), { registryIndex: characterPoolIndex() });
 
-  it('keeps the selected role-pool solution visible and offers its alternative', () => {
-    const proposal = characterImplementationState('legacy');
-    const graph = projectGraph(proposal, { registryIndex: characterImplementationIndex() });
-
-    expect(graph.nodes.map(({ ownerId }) => ownerId)).toEqual([
-      CORE_ID,
-      LEGACY_INJECTION_ID,
+    expect(graph.nodes.map(({ nodeId }) => nodeId)).toEqual([
+      `core:${CORE_ID}`,
+      `package:${CHARACTER_POOL_DLC_ID}`,
+      `package:${CHARACTER_PACKAGE_ID}`,
     ]);
-    expect(graph.nodes.find(({ ownerId }) => ownerId === LEGACY_INJECTION_ID))
-      .toMatchObject({
-        componentRole: 'role-pool',
-        canChangeMembership: false,
-        statusLabels: expect.arrayContaining(['role-pool-current']),
-      });
-    expect(graph).toHaveProperty('componentChoices', [expect.objectContaining({
-      ownerId: WORKSHOP_INJECTION_ID,
-      label: { kind: 'named', name: "Workshop Character Pool Injection" },
-      action: 'switch-role-pool',
-      actionable: true,
-    })]);
     expect(graph.edges.map(({ edgeId }) => edgeId)).toEqual([
-      `dependency:component:${LEGACY_INJECTION_ID}->component:${CORE_ID}`,
+      `dependency:package:${CHARACTER_POOL_DLC_ID}->core:${CORE_ID}`,
+      `dependency:package:${CHARACTER_PACKAGE_ID}->package:${CHARACTER_POOL_DLC_ID}`,
     ]);
     expect(graph.unresolvedRelations).toEqual([]);
-    expect(graph.summary).toMatchObject({
-      nodeCount: 2,
-      edgeCount: 1,
-      unresolvedRelations: 0,
+    expect(graph.nodes.find(({ ownerId }) => ownerId === CHARACTER_POOL_DLC_ID)).toMatchObject({
+      kind: 'package',
+      packageType: 'dlc',
+      label: { kind: 'named', name: '工坊角色池' },
     });
   });
 
-  it('keeps a custom carrier content warning out of its component title', () => {
-    const proposal = characterImplementationState('legacy', 'custom');
-    const graph = projectGraph(proposal, { registryIndex: characterImplementationIndex() });
+  it('keeps a dependent blocked when the character pool DLC leaves the configuration', () => {
+    const graph = projectGraph(characterPoolState(false), { registryIndex: characterPoolIndex() });
 
-    expect(graph.nodes.find(({ ownerId }) => ownerId === LEGACY_INJECTION_ID))
-      .toMatchObject({ label: { kind: 'named', name: '原版角色池注入' } });
-    expect(graph.nodes.some(({ label }) => (
-      label.kind === 'named' && label.name === '角色池 Regex（本地自定义）'
-    ))).toBe(false);
+    expect(graph.unresolvedRelations).toEqual([expect.objectContaining({
+      kind: 'dependency',
+      declaredByNodeId: `package:${CHARACTER_PACKAGE_ID}`,
+      targetOwnerId: CHARACTER_POOL_DLC_ID,
+      targetKind: 'package',
+      ranges: { actual: null, proposed: '>=5.2.0 <6.0.0' },
+      attention: 'blocked',
+    })]);
+    expect(graph.nodes.find(({ ownerId }) => ownerId === CHARACTER_PACKAGE_ID)).toMatchObject({ blocked: true });
   });
 
-  it('shows only the proposed Workshop implementation after a package selects it', () => {
-    const proposal = characterImplementationState('workshop');
-    const diff = createLocalPreviewDiffV1(proposal);
-    const registryIndex = characterImplementationIndex();
-    const graph = projectGraph(proposal, { diff, registryIndex });
-
-    expect(graph.nodes.map(({ ownerId }) => ownerId)).toEqual(expect.arrayContaining([
-      CORE_ID,
-      WORKSHOP_INJECTION_ID,
-      CHARACTER_PACKAGE_ID,
-    ]));
-    expect(graph.nodes.find(({ ownerId }) => (
-      ownerId === LEGACY_INJECTION_ID
-    ))).toBeUndefined();
-    expect(graph.nodes.find(({ ownerId }) => ownerId === WORKSHOP_INJECTION_ID))
-      .toMatchObject({ statusLabels: expect.arrayContaining(['switch-prepared']) });
-    expect(graph.summary.rolePoolSwitches).toBe(1);
-    expect(graph.componentChoices).toEqual([
-      expect.objectContaining({
-        ownerId: LEGACY_INJECTION_ID,
-        label: { kind: 'named', name: '原版角色池注入' },
-        action: 'switch-role-pool',
-        actionable: true,
-      }),
-    ]);
-    expect(graph.edges.map(({ edgeId }) => edgeId)).toEqual(expect.arrayContaining([
-      `dependency:package:${CHARACTER_PACKAGE_ID}->component:${WORKSHOP_INJECTION_ID}`,
-      `dependency:component:${WORKSHOP_INJECTION_ID}->component:${CORE_ID}`,
-    ]));
-  });
-
-  it('keeps active component and package roots with conflicts between visible endpoints', () => {
+  it('keeps the core and package roots with conflicts between visible endpoints', () => {
     const baseline = contextState('pending');
     const proposal = deepFreezeLocalPreviewValue({
       ...baseline,
-      components: [{
-        kind: 'component',
-        id: CORE_ID,
-        version: '5.2.0',
-        required: true,
-        entries: [],
-      }],
+      core: { kind: 'core', id: CORE_ID, version: '5.2.0', entries: [] },
     }) as LocalPreviewProposalStateV1;
     const registryIndex = pinIndexFixture({
       cardManifests: [{
@@ -856,32 +672,36 @@ describe('local preview UI view models', () => {
     ]);
     expect(graph.edges).toEqual([
       expect.objectContaining({
-        edgeId: `conflict:component:${CORE_ID}<->package:${CONTEXT_ID}`,
+        edgeId: `conflict:core:${CORE_ID}<->package:${CONTEXT_ID}`,
       }),
     ]);
   });
 
-  it('keeps transitive CardComponent dependencies when every member entry is off', () => {
+  it('reads a historical dependency on a card component as one on the core, whatever its switches', () => {
     const baseline = state();
     const graph = projectGraph(baseline, { registryIndex: dependencyChainIndex() });
 
-    expect(graph.nodes.map(({ ownerId }) => ownerId)).toEqual(expect.arrayContaining([
-      BLOCKED_ID,
-      OPTIONAL_ID,
-      CORE_ID,
-    ]));
-    expect(graph.edges.map(({ edgeId }) => edgeId)).toEqual(expect.arrayContaining([
-      `dependency:package:${BLOCKED_ID}->component:${OPTIONAL_ID}`,
-      `dependency:component:${OPTIONAL_ID}->component:${CORE_ID}`,
-    ]));
+    expect(graph.nodes.map(({ ownerId }) => ownerId)).toEqual(expect.arrayContaining([BLOCKED_ID, CORE_ID]));
+    expect(graph.nodes.map(({ ownerId }) => ownerId)).not.toContain(OPTIONAL_COMPONENT_ID);
+    expect(graph.edges.map(({ edgeId }) => edgeId)).toContain(`dependency:package:${BLOCKED_ID}->core:${CORE_ID}`);
   });
 
-  it('keeps an empty structural aggregate installed with unknown runtime status', () => {
+  it('keeps the core present on both sides with its entries’ runtime status', () => {
     const proposal = state();
     const graph = projectGraph(proposal);
 
     expect(graph.nodes.find(({ ownerId }) => ownerId === CORE_ID)).toMatchObject({
       membership: { actual: true, proposed: true },
+      runtimeStatus: { actual: 'unknown', proposed: 'disabled' },
+      change: 'settings-changed',
+      statusLabels: expect.arrayContaining(['runtime-disabled']),
+    });
+    const empty = projectGraph(deepFreezeLocalPreviewValue({
+      ...proposal,
+      actual: { ...proposal.actual!, core: { ...proposal.actual!.core!, entries: [] } },
+      core: { ...proposal.core!, entries: [] },
+    }) as LocalPreviewProposalStateV1);
+    expect(empty.nodes.find(({ ownerId }) => ownerId === CORE_ID)).toMatchObject({
       runtimeStatus: { actual: 'unknown', proposed: 'unknown' },
     });
   });
@@ -907,11 +727,11 @@ describe('local preview UI view models', () => {
       attention: 'conflict',
       blocked: true,
     });
-    expect(graph.nodes.find(({ ownerId }) => ownerId === OPTIONAL_ID)).toMatchObject({
+    expect(graph.nodes.find(({ ownerId }) => ownerId === CORE_ID)).toMatchObject({
       membership: { actual: true, proposed: true },
       runtimeStatus: { actual: 'unknown', proposed: 'disabled' },
     });
-    expect(graph.componentChoices).toEqual([]);
+    expect(graph.replacements).toEqual([]);
     expect(graph.edges.some(({ kind, attention }) => (
       kind === 'conflict' && attention === 'conflict'
     ))).toBe(true);
@@ -934,6 +754,7 @@ describe('local preview UI view models', () => {
         title: '上下文测试正则',
         actualContentStatus: 'modified-package-content',
         proposedContentStatus: 'modified-package-content',
+        canRestoreOriginal: true,
         contentChangedFromActual: false,
         actualEnabled: true,
         proposedEnabled: true,
@@ -1127,7 +948,7 @@ describe('local preview UI view models', () => {
     ['pending', 'pending-card-context'],
     ['unsupported', 'unsupported-card'],
   ] as const)(
-    'keeps component relations warning-only in %s card context',
+    'keeps core relations warning-only in %s card context',
     (context, reason) => {
       const proposal = contextState(context);
       const contextVerdict: LocalPreviewVerdictResultV1 = {
@@ -1153,21 +974,12 @@ describe('local preview UI view models', () => {
   );
 
   it('keeps machine IDs out of display labels when Registry names are unavailable', () => {
-    const baseline = state();
-    const proposal = deepFreezeLocalPreviewValue({
-      ...baseline,
-      components: baseline.components.filter(({ id }) => id !== OPTIONAL_ID),
-    }) as LocalPreviewProposalStateV1;
+    const proposal = state();
     const graph = projectGraph(proposal, { registryIndex: null });
 
     expect(graph.nodes.length).toBeGreaterThan(0);
     for (const node of graph.nodes) {
-      expect(node.label).toEqual({ kind: 'unrecognized', subject: node.kind });
-    }
-
-    expect(graph.componentChoices).toHaveLength(1);
-    for (const component of graph.componentChoices) {
-      expect(component.label).toEqual({ kind: 'unrecognized', subject: 'component' });
+      expect(node.label).toEqual(node.kind === 'core' ? { kind: 'core' } : { kind: 'unrecognized', subject: 'package' });
     }
 
     const unified = createLocalPreviewUnifiedDiffViewModelV1({
@@ -1176,7 +988,7 @@ describe('local preview UI view models', () => {
     const changedItems = unified.groups.flatMap(({ items }) => items);
     expect(changedItems.length).toBeGreaterThan(0);
     for (const item of changedItems) {
-      expect(item.label).toEqual({ kind: 'unrecognized', subject: item.kind });
+      expect(item.label).toEqual(item.kind === 'core' ? { kind: 'core' } : { kind: 'unrecognized', subject: 'package' });
     }
   });
 
@@ -1373,12 +1185,12 @@ describe('local preview UI view models', () => {
       overlay,
     };
 
-    expect(graph.nodes.find(({ ownerId }) => ownerId === OPTIONAL_ID)).toMatchObject({
+    expect(graph.nodes.find(({ ownerId }) => ownerId === CORE_ID)).toMatchObject({
       runtimeStatus: { actual: 'unknown', proposed: 'disabled' },
     });
     expect(unified.groups.flatMap(({ items }) => items).find(
-      ({ ownerId }) => ownerId === OPTIONAL_ID,
-    )).toMatchObject({ label: { kind: 'named', name: '可选组件' } });
+      ({ ownerId }) => ownerId === CORE_ID,
+    )).toMatchObject({ label: { kind: 'core' } });
     expect(localPreviewProjectionSchemaV1.parse(resolved).kind).toBe('resolved');
     expect(() => localPreviewProjectionSchemaV1.parse({
       ...resolved,

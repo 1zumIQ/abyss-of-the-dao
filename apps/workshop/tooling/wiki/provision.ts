@@ -6,9 +6,8 @@ import { z } from 'zod';
 
 import { blocked, failed } from '@daoyuan/cli/operation';
 import type { Target } from '@daoyuan/cli/target';
-import type { WorkshopDatabase } from '@daoyuan/database/workshop/contract';
 import { produceBuiltinWikiDatasets, publishesSameBuiltinContent } from '@daoyuan/data/wiki-datasets';
-import type { WikiPublicationDestination, WikiPublicationProvision } from '@daoyuan/app-manifest/provisions';
+import type { ProvisionContext, WikiPublicationDestination, WikiPublicationProvision } from '@daoyuan/app-manifest/provisions';
 import {
   WIKI_DATASET_RETENTION_MS,
   wikiPublicationWorkflowInputCodec,
@@ -60,15 +59,6 @@ export async function readWikiPublicationDestination(
   return { namespaceId, workflowName };
 }
 
-type WikiDatabase = Readonly<{ environment: NodeJS.ProcessEnv }>;
-
-function onDatabase<Result>(
-  database: unknown,
-  operation: (connection: WorkshopDatabase) => Promise<Result>,
-): Promise<Result> {
-  return withWorkshopDb(operation, (database as WikiDatabase).environment);
-}
-
 /** Builtin Wiki Dataset production and selection and the Wiki SDK, for the `wiki` commands and `storage wiki-sdk publish`. */
 export const workshopWikiPublication = {
   retentionMs: WIKI_DATASET_RETENTION_MS,
@@ -76,13 +66,10 @@ export const workshopWikiPublication = {
   destination: (target, context) => readWikiPublicationDestination(context.workspaceRoot, target),
   produce: () => produceBuiltinWikiDatasets(),
   publishesProduced: (request) => publishesSameBuiltinContent(request),
-  async database(target, context) {
-    const environment = await workshopWritableDatabaseEnvironment(target, `wiki:publication:${target}`, context);
-    return { environment } satisfies WikiDatabase;
-  },
-  readSelections: (database) => onDatabase(database, readWikiBuiltinSelections),
-  select: (database, request) => onDatabase(database, (connection) => selectWikiBuiltinDataset(connection, request)),
-  readSelectionFingerprint: (database) => onDatabase(database, readWikiPublicationFingerprint),
+  database: (target, context) => workshopWritableDatabaseEnvironment(target, `wiki:publication:${target}`, context),
+  readSelections: (environment) => withWorkshopDb(readWikiBuiltinSelections, environment),
+  select: (environment, request) => withWorkshopDb((connection) => selectWikiBuiltinDataset(connection, request), environment),
+  readSelectionFingerprint: (environment) => withWorkshopDb(readWikiPublicationFingerprint, environment),
   workflowParams: (run) => wikiPublicationWorkflowInputCodec.encode(
     run.task === 'publish' ? { task: 'publish', origin: 'operator' } : run,
   ),
@@ -94,4 +81,4 @@ export const workshopWikiPublication = {
   publishSdk: ({ target, commit, apply }, context) => (
     publishWikiSdkWithWrangler(target, commit, apply, { environment: context.environment, log: context.log })
   ),
-} satisfies WikiPublicationProvision;
+} satisfies WikiPublicationProvision<ProvisionContext['environment']>;

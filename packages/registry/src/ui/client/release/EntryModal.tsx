@@ -151,7 +151,8 @@ interface EntryModalProps {
 /**
  * Entry previews render projected character/worldbook ModalAssets through shared media and Markdown. Regex and
  * Tavern Helper scripts use structured source summaries (script code stays inert text); oversized entries fall back
- * to paginated source.
+ * to paginated source. A change to an existing entry shows its target and its ordered patch as paginated source; it
+ * has no switch of its own.
  */
 export function EntryModal({
   detail,
@@ -206,6 +207,55 @@ export function EntryModal({
           <WorkshopEntrySummaryMeta entity={data.document} />
         )}
       />
+    );
+  }
+
+  if (detail.operation === 'replace') {
+    const { target } = detail;
+    return (
+      <ModalEntryLayout
+        ariaLabel={target.entryId}
+        resetKey={detail.entryId}
+        onRequestClose={onClose}
+        dialogClassName="c-workshop-modal"
+        summaryClassName="c-workshop-modal__summary"
+        summary={(
+          <EntryModalSummaryHead
+            kindLabel={entryKindLabelForLocale(detail.kind, locale)}
+            title={target.entryId}
+          >
+            <div className="c-pub-entry-modal__badges">
+              <Badge variant="outline">{t("changes_an_existing_entry")}</Badge>
+            </div>
+          </EntryModalSummaryHead>
+        )}
+      >
+        <div className="c-pub-entry-detail">
+          <dl className="c-facts">
+            <div className="c-facts__row">
+              <dt>{t("target_package")}</dt>
+              <dd><code>{target.packageId}</code></dd>
+            </div>
+            <div className="c-facts__row">
+              <dt>{t("target_entry")}</dt>
+              <dd><code>{target.entryId}</code></dd>
+            </div>
+            <div className="c-facts__row">
+              <dt>{t("entry_id")}</dt>
+              <dd><code>{detail.entryId}</code></dd>
+            </div>
+          </dl>
+          <ConsumerReleaseTextFragment
+            caption={t("patch_value", { value1: formatBytes(detail.page.totalByteLength, locale) })}
+            nextOffset={detail.page.nextOffset}
+            pending={pending}
+            previousAvailable={detailOffsetCount > 1}
+            source={detail.page.source}
+            onPrevious={onPrevious}
+            onNext={onNext}
+          />
+        </div>
+      </ModalEntryLayout>
     );
   }
 

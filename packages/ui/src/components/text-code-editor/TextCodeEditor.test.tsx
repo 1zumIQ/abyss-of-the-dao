@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createRef, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
@@ -67,6 +67,18 @@ describe('TextCodeEditor localization', () => {
     expect(await screen.findByText('已删除所选内容')).toBeInTheDocument();
   });
 
+  it('preserves untouched CRLF and LF lines when editing a mixed source', async () => {
+    const editor = createRef<TextCodeEditorHandle>();
+    let value = 'First\r\nSecond\nLast';
+    render(<LocaleProvider initialLocale="en"><MarkdownCodeEditor ref={editor} value={value} onChange={next => { value = next; }} /></LocaleProvider>);
+    await waitFor(() => expect(editor.current?.getSelection()).toBeTruthy());
+    act(() => {
+      editor.current!.focusAt({ line: 2 });
+      editor.current!.replaceSelection('New ');
+    });
+    expect(value).toBe('First\r\nNew Second\nLast');
+  });
+
   it('opens search and line navigation in Chinese for an initially Chinese page', async () => {
     setClientLocale('zh');
     render(<LocaleProvider initialLocale="zh"><MarkdownCodeEditor value={authoredText} onChange={() => undefined} aria-label="Notification body" /></LocaleProvider>);
@@ -76,5 +88,39 @@ describe('TextCodeEditor localization', () => {
     fireEvent.keyDown(screen.getByRole('textbox', { name: 'Notification body' }), { key: 'g', code: 'KeyG', altKey: true, ctrlKey: true });
     expect(await screen.findByRole('textbox', { name: '跳转到行:' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '跳转' })).toBeInTheDocument();
+  });
+});
+
+describe('TextCodeEditor changes against a base text', () => {
+  afterEach(() => { cleanup(); });
+
+  it('marks changed lines and removed lines, and reverts one block at a time', async () => {
+    let value = 'a\nB changed\nc';
+    function Editor() {
+      const [body, setBody] = useState(value);
+      return <MarkdownCodeEditor value={body} onChange={(next) => { value = next; setBody(next); }} diffBase={'a\nb\nc\nd'} aria-label="Body" />;
+    }
+    const { container } = render(<LocaleProvider initialLocale="en"><Editor /></LocaleProvider>);
+    await waitFor(() => expect(container.querySelectorAll('.cm-diff-line')).toHaveLength(1));
+    expect(container.querySelector('.cm-diff-word')).toHaveTextContent('B');
+    // A changed line and a removal at the end: each opens its removed line.
+    const marks = screen.getAllByRole('button', { name: 'Show the removed line' });
+    expect(marks).toHaveLength(2);
+
+    fireEvent.focus(marks[0]!);
+    const panel = screen.getAllByRole('dialog', { name: 'Removed lines' })[0]!;
+    await waitFor(() => expect(panel).toHaveClass('is-open'));
+    expect(panel).toHaveTextContent('Removed 1 line');
+    expect(marks[0]).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.blur(marks[0]!);
+    await waitFor(() => expect(marks[0]).toHaveAttribute('aria-expanded', 'false'));
+
+    fireEvent.click(within(panel).getByRole('button', { name: 'Revert this change' }));
+    await waitFor(() => expect(value).toBe('a\nb\nc'));
+    expect(container.querySelectorAll('.cm-diff-line')).toHaveLength(0);
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Revert this change' })[0]!);
+    await waitFor(() => expect(value).toBe('a\nb\nc\nd'));
+    expect(screen.queryByRole('button', { name: /removed line/u })).toBeNull();
   });
 });

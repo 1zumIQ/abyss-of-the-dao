@@ -29,6 +29,11 @@ export type WorkshopEntryKind = typeof WORKSHOP_ENTRY_KINDS[number];
  * owns Markdown content and package images. `resource` says whether
  * authoring keeps the content in an immutable private resource. `wikiKind` is
  * the Wiki document kind of an entry, null when the Wiki documents none.
+ * `identityPointers` are the JSON Pointers into a kind's content that identify
+ * the entry and therefore stay fixed under a `replace` patch: the Worldbook UID
+ * and its lookup comment (EJS reads a disabled entry by that name), the entity
+ * display name, the Regex host ID and script name, and the script name.
+ * `defaultPointer` names the native switch that states the author default.
  */
 export const WORKSHOP_ENTRY_KIND_FACTS = Object.freeze({
   worldbook: Object.freeze({
@@ -40,6 +45,8 @@ export const WORKSHOP_ENTRY_KIND_FACTS = Object.freeze({
     entity: true,
     resource: false,
     wikiKind: 'lore',
+    identityPointers: Object.freeze(['/displayName', '/worldbook/id', '/worldbook/comment'] as const),
+    defaultPointer: '/worldbook/enabled',
   }),
   character: Object.freeze({
     introducedIn: 1,
@@ -50,6 +57,8 @@ export const WORKSHOP_ENTRY_KIND_FACTS = Object.freeze({
     entity: true,
     resource: false,
     wikiKind: 'character',
+    identityPointers: Object.freeze(['/displayName', '/worldbook/id', '/worldbook/comment'] as const),
+    defaultPointer: '/worldbook/enabled',
   }),
   regex: Object.freeze({
     introducedIn: 1,
@@ -60,6 +69,8 @@ export const WORKSHOP_ENTRY_KIND_FACTS = Object.freeze({
     entity: false,
     resource: true,
     wikiKind: null,
+    identityPointers: Object.freeze(['/id', '/scriptName'] as const),
+    defaultPointer: '/disabled',
   }),
   script: Object.freeze({
     introducedIn: 2,
@@ -70,6 +81,8 @@ export const WORKSHOP_ENTRY_KIND_FACTS = Object.freeze({
     entity: false,
     resource: true,
     wikiKind: null,
+    identityPointers: Object.freeze(['/name'] as const),
+    defaultPointer: '/enabled',
   }),
 } as const);
 

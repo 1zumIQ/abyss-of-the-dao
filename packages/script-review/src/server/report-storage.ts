@@ -1,10 +1,9 @@
 import 'server-only';
 
-import { createHash } from 'node:crypto';
 
 import {
   buildScriptReviewReportBlobPathname,
-  readWorkshopBlobWithinLimit,
+  readVerifiedWorkshopBlob,
   sameWorkshopBlobEtag,
   type ServerOwnedBlobPathname,
   type WorkshopBlobStorePort,
@@ -100,8 +99,8 @@ const readVerifiedBytes = Effect.fn('script-review.read-verified-bytes')(functio
     fork(Effect.ignore(portStep(() => read.stream.cancel())));
     return yield* Effect.fail(new ScriptReviewReportIntegrityError('Script Review report object was replaced'));
   }
-  const bytes = yield* portStep(() => readWorkshopBlobWithinLimit(read, expected.byteLength));
-  if (createHash('sha256').update(bytes).digest('hex') !== expected.sha256) {
+  const bytes = yield* readVerifiedWorkshopBlob(read, expected);
+  if (!bytes) {
     return yield* Effect.fail(new ScriptReviewReportIntegrityError('Script Review report bytes do not match their hash'));
   }
   return bytes;

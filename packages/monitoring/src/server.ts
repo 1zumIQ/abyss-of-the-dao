@@ -15,7 +15,7 @@ export const PRODUCTION_READINESS_SECRET_VARIABLE =
 export type MonitoringEnvironment =
   Readonly<Record<string, string | undefined>>;
 
-export type MonitoringZone = 'wiki' | 'workshop';
+export type MonitoringZone = z.output<typeof zoneSchema>;
 
 export type MonitoringRouteOptions = Readonly<{
   component: string;
@@ -42,13 +42,7 @@ const zoneSchema = z.enum(['wiki', 'workshop']);
 
 const RETRY_AFTER_SECONDS = '5';
 
-type ResolvedMonitoringRouteOptions = Readonly<{
-  component: string;
-  zone: MonitoringZone;
-  cdnHeaders: Readonly<Record<string, string>>;
-  environment: () => MonitoringEnvironment;
-  isEnabled: (environment: MonitoringEnvironment) => boolean;
-}>;
+type ResolvedMonitoringRouteOptions = Required<MonitoringRouteOptions>;
 
 function resolveOptions(
   options: MonitoringRouteOptions,

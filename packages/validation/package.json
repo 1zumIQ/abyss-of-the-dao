@@ -19,6 +19,7 @@
     "./server/persistence": "./src/server/persistence.ts",
     "./server/persistence-result": "./src/server/persistence-result.ts",
     "./server/published-catalog": "./src/server/published-catalog.ts",
+    "./server/release-baseline": "./src/server/release-baseline.ts",
     "./server/request-service": "./src/server/request-service.ts",
     "./server/run-read": "./src/server/run-read.ts",
     "./server/runner": "./src/server/runner.ts",

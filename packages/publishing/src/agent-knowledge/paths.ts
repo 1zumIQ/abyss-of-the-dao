@@ -7,7 +7,7 @@ import {
   type LoreCategory,
 } from '@daoyuan/content/lore/domain';
 import {
-  decodeLorePathSegment,
+  decodeLoreRouteSegment,
   loreEntryPath,
   parseLoreEntrySlug,
 } from '@daoyuan/content/lore/routes';
@@ -95,7 +95,7 @@ function parseCanonicalPath(
     const rawCategory = segments[3];
     const rawEntry = segments[4];
     if (!rawCategory || !rawEntry) return null;
-    const category = decodeLorePathSegment(rawCategory);
+    const category = decodeLoreRouteSegment(rawCategory);
     const parsedEntry = parseLoreEntrySlug(rawEntry);
     if (
       !LORE_CATEGORIES.includes(category as LoreCategory)

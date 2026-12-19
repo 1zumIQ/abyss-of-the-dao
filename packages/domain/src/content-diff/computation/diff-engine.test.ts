@@ -42,10 +42,11 @@ function withReviewContent(options: Readonly<{
 }> = {}): StoredSubmissionContentData {
   const base = createValidValidationDraft();
   const firstEntry = base.entries[validationTestIds.entryId];
-  if (firstEntry?.type !== 'worldbook') throw new TypeError('Expected Worldbook fixture');
+  if (firstEntry?.type !== 'worldbook' || firstEntry.operation !== 'add') throw new TypeError('Expected Worldbook fixture');
   const includeSecondEntry = options.includeSecondEntry ?? true;
   const secondEntry = {
     type: 'worldbook' as const,
+    operation: 'add' as const,
     content: {
       ...firstEntry.content,
       displayName: 'Second',
@@ -222,7 +223,9 @@ describe('Workshop review diff projection', () => {
       blobId: `sha256:${blob.repeat(64)}`,
       byteLength: 120,
     });
-    const scriptReference = { type: 'script' as const, name: 'Round counter', enabled: false, source: source('a') };
+    const scriptReference = {
+      type: 'script' as const, operation: 'add' as const, name: 'Round counter', enabled: false, source: source('a'),
+    };
     const baseline = withReviewContent();
     baseline.entries[scriptId] = scriptReference;
     baseline.ordering.scriptOrder = [scriptId];
@@ -272,6 +275,76 @@ describe('Workshop review diff projection', () => {
     ]);
     expect(projection.assets).toHaveLength(1);
     expect(submission).toEqual(before);
+  });
+});
+
+describe('Workshop review diff of replacements', () => {
+  const firstReplacementId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac2';
+  const secondReplacementId = 'entry_01890d57-02d8-7cc1-98a1-123456789ac9';
+  const target = { packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.snow' };
+  const replacement = (value: string) => ({
+    type: 'worldbook' as const,
+    operation: 'replace' as const,
+    target,
+    patch: [{ op: 'replace' as const, path: '/worldbook/content', value }],
+  });
+  function withReplacements(replacements: Readonly<Record<string, ReturnType<typeof replacement>>>) {
+    const content = withReviewContent();
+    // Inserted against binary order, which the projection must not follow.
+    for (const [entryId, entry] of Object.entries(replacements).reverse()) content.entries[entryId] = entry;
+    return content;
+  }
+
+  it('projects replacements after the ordered additions, by binary entry ID', () => {
+    const projection = projectSubmissionForReviewDiff(withReplacements({
+      [firstReplacementId]: replacement('Thaw.'),
+      [secondReplacementId]: replacement('Frost.'),
+    }));
+
+    expect(projection.entries.map(({ entryId, order }) => [entryId, order])).toEqual([
+      [validationTestIds.entryId, 0],
+      [secondEntryId, 1],
+      [firstReplacementId, 2],
+      [secondReplacementId, 3],
+    ]);
+    expect(projection.entries[2]).toEqual({
+      entryId: firstReplacementId,
+      type: 'worldbook',
+      operation: 'replace',
+      content: { target, patch: replacement('Thaw.').patch },
+      orderGroup: 'worldbook',
+      order: 2,
+    });
+    // An addition's projection keeps the shape review diffs recorded before operations.
+    expect(projection.entries[0]).not.toHaveProperty('operation');
+  });
+
+  it('reports an edited patch as one change of its replacement\'s ordered operations', () => {
+    const diff = createReviewDiff({
+      baseline: withReplacements({ [firstReplacementId]: replacement('Thaw.') }),
+      current: withReplacements({ [firstReplacementId]: replacement('Frost.') }),
+    });
+
+    expect(diff.entryChanges).toEqual([expect.objectContaining({
+      kind: 'changed',
+      entryId: firstReplacementId,
+      moved: false,
+      fields: [{
+        kind: 'changed',
+        pointer: '/content/patch',
+        before: replacement('Thaw.').patch,
+        after: replacement('Frost.').patch,
+      }],
+    })]);
+  });
+
+  it('reports a new replacement as an added entry without moving the additions', () => {
+    const baseline = withReviewContent();
+    const current = withReplacements({ [firstReplacementId]: replacement('Thaw.') });
+    const diff = createReviewDiff({ baseline, current });
+
+    expect(diff.entryChanges).toEqual([expect.objectContaining({ kind: 'added', entryId: firstReplacementId })]);
+    expect(createReviewDiffMetadata({ baseline, current }).summary).toEqual(diff.summary);
   });
 });
 

@@ -33,15 +33,20 @@ export const AGENT_CONVERSATION_TURN_BUDGETS = 2;
  * is the largest single request so far, which the next request is assumed to
  * need. A budget record the Agent cannot read is `unreadable` and spent.
  */
-export type AgentConversationBudget =
-  | Readonly<{
-    modelSteps: number;
-    spentSteps: number;
-    tokens: number;
-    spentTokens: number;
-    requestTokens: number;
-  }>
-  | Readonly<{ unreadable: true }>;
+export const agentConversationLimitsSchema = z.object({
+  modelSteps: z.number().int().positive(),
+  tokens: z.number().int().positive(),
+});
+
+const budgetCheckpointSchema = z.union([
+  agentConversationLimitsSchema.extend({
+    spentSteps: z.number().int().nonnegative(),
+    spentTokens: z.number().int().nonnegative(),
+    requestTokens: z.number().int().nonnegative(),
+  }),
+  z.object({ unreadable: z.literal(true) }),
+]).nullable();
+export type AgentConversationBudget = Readonly<NonNullable<z.output<typeof budgetCheckpointSchema>>>;
 
 /** Why a budget leaves no further request. */
 export type AgentBudgetExhaustion = 'steps' | 'tokens' | 'unreadable';
@@ -57,18 +62,6 @@ export function agentBudgetExhaustion(budget: AgentConversationBudget): AgentBud
   if (budget.spentTokens + budget.requestTokens >= budget.tokens) return 'tokens';
   return null;
 }
-
-/** The budget a `budget before round` step recorded; a replay reads back what the first run decided on. */
-const budgetCheckpointSchema = z.union([
-  z.object({
-    modelSteps: z.number().int().positive(),
-    spentSteps: z.number().int().nonnegative(),
-    tokens: z.number().int().positive(),
-    spentTokens: z.number().int().nonnegative(),
-    requestTokens: z.number().int().nonnegative(),
-  }),
-  z.object({ unreadable: z.literal(true) }),
-]).nullable();
 
 /** A conversation whose answer still needed a round when its cumulative budget left no further request. */
 export class AgentBudgetExhaustedError extends Error {
@@ -227,14 +220,10 @@ export function runAgentConversation<Schema extends z.ZodObject, Result>(
     /** Ends the conversation before round `next` once its budget holds no further request; the read is a step, so a replay decides the same. */
     const ensureBudgetFor = Effect.fn('agent-runtime.ensure-budget-for')(function* (next: number, cause?: unknown): Effect.fn.Return<void, unknown> {
       if (readBudget === undefined) return;
-      const checkpoint = yield* portStep(() => step.do(`budget before round ${next}`, () => runPromise(Effect.map(
-        portStep(readBudget),
-        (read) => {
-          if (read === null || 'unreadable' in read) return read;
-          const { modelSteps, spentSteps, tokens, spentTokens, requestTokens } = read;
-          return { modelSteps, spentSteps, tokens, spentTokens, requestTokens };
-        },
-      ))));
+      // Limit a new checkpoint to the replay fields. A replay supplies a previously stored step result.
+      const checkpoint = yield* portStep(() => step.do(`budget before round ${next}`, () => runPromise(
+        Effect.map(portStep(readBudget), (read) => budgetCheckpointSchema.parse(read)),
+      )));
       const budget = budgetCheckpointSchema.parse(checkpoint);
       const exhaustion = budget === null ? null : agentBudgetExhaustion(budget);
       if (budget !== null && exhaustion !== null) {

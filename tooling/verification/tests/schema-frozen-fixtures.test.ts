@@ -17,6 +17,7 @@ const FACTORY_OWNER = 'packages/schema/src/versioned-envelope.ts';
 const VERSIONED_CODEC_FACTORIES = new Set([
   'createSingleVersionEnvelopeCodec',
   'createVersionedEnvelopeCodec',
+  'createVersionedMessageCodec',
 ]);
 
 function declaresVersionedCodec(file: string): boolean {

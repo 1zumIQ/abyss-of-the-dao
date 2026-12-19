@@ -1,9 +1,9 @@
+import { parsePublisherListQuery } from '@/app/workshop/_lib/governance-query';
 import { describe, expect, it } from 'vitest';
 
 import {
   parseCardManifestCoreVersion,
   parsePublisherAdministrationDetailQueries,
-  parsePublisherAdministrationListQuery,
 } from './query';
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
@@ -11,7 +11,7 @@ const eventId = '019b1022-8a8e-7a86-96e8-3d458ac39601';
 
 describe('Workshop administration page queries', () => {
   it('decodes the publisher search, filters and stable cursor', () => {
-    expect(parsePublisherAdministrationListQuery({
+    expect(parsePublisherListQuery({
       q: ' snow ',
       status: 'banned',
       role: 'admin',
@@ -26,11 +26,11 @@ describe('Workshop administration page queries', () => {
   });
 
   it('rejects duplicate, unknown, and partial cursor fields', () => {
-    expect(parsePublisherAdministrationListQuery({ status: ['active', 'banned'] }))
+    expect(parsePublisherListQuery({ status: ['active', 'banned'] }))
       .toBeNull();
-    expect(parsePublisherAdministrationListQuery({ q: ['snow', 'rain'] }))
+    expect(parsePublisherListQuery({ q: ['snow', 'rain'] }))
       .toBeNull();
-    expect(parsePublisherAdministrationListQuery({ privateFilter: 'value' }))
+    expect(parsePublisherListQuery({ privateFilter: 'value' }))
       .toBeNull();
     expect(parsePublisherAdministrationDetailQueries({
       punishmentCursorOccurredAt: '2026-07-19T01:00:00.000Z',

@@ -22,7 +22,7 @@ function draft() {
 }
 function character(value: AuthoringDraftData) {
   const entry = value.entries[entryId]!;
-  if (entry.type !== 'character') throw new Error('Expected character');
+  if (entry.type !== 'character' || entry.operation !== 'add') throw new Error('Expected character addition');
   return entry.content;
 }
 
@@ -58,7 +58,7 @@ describe('quick character write policy', () => {
     ['Tavern position', (value) => { character(value).worldbook.extensions.position = 0; }],
     ['recursion', (value) => { character(value).worldbook.extensions.prevent_recursion = false; }],
     ['secondary keys', (value) => { character(value).worldbook.secondary_keys = ['隐藏关键字']; }],
-    ['dependencies', (value) => { value.dependencies = {}; }],
+    ['dependencies', (value) => { value.dependencies = { 'daoyuan.core': '*' }; }],
     ['conflicts', (value) => { value.conflicts = { 'daoyuan.core': '*' }; }],
     ['README', (value) => { value.readme = '隐藏文档'; }],
     ['styles', (value) => { value.styles['assets/theme.css'] = 'body {}'; }],

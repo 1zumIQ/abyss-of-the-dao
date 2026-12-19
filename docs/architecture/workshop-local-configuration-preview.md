@@ -10,7 +10,7 @@ File JSON admission bounds: 16 MiB UTF-8, depth 32, 4,096 Worldbook+Regex record
 
 CardManifest recognizes registered exact formal name/aliases/version, not fuzzy title/content/hash guess. SourceBinding permits editable body but requires unique reviewed physical identity/observable match; partial/ambiguous coverage is diagnostic, not permission. Managed package marker must match pinned package/version/full artifact hash and RD entry closure. Missing snapshot membership yields PACKAGE_RELEASE_NOT_IN_SNAPSHOT/no verdict; wrong hash fails. Withdrawn no-locator is explicit unverified-withdrawn historical state. Never infer current identity from friendly name.
 
-Actual/default/proposed state is separate. Ordinary components select functionality; entry switches independently preserve intent. Packages use explicit install root/pin/exclusion/update/remove lifecycle. Restoring authenticated package defaults checks the target package's blocking diagnostics; unrelated component findings do not prevent editing those defaults. All selection context, directory/detail shortcut and configuration view share same tab session and merged graph. Choosing new card invalidates old results then clears actual/proposed/pins/exclusions/provenance/undo; it never migrates old proposal onto unrelated card.
+Actual/default/proposed state is separate. The card is one fixed core; Entry Groups batch built-in switch edits (turn all on, turn all off, restore each member's effective default) without being stored, and entry switches independently preserve intent. Packages use explicit install root/pin/exclusion/update/remove lifecycle. Restoring authenticated package defaults checks the target package's blocking diagnostics; unrelated findings do not prevent editing those defaults. All selection context, directory/detail shortcut and configuration view share same tab session and merged graph. Historical relations are interpreted per exact release (`normalizeReleaseRelations`): an ineligible release is never a candidate, a pinned one fails and an installed one blocks until removed or upgraded. Replacements are analysed per target before any write: providers in merge order, merged result or the conflicting JSON Pointers with contributors, invalid patches or results, unavailable originals and the eight-slot character-pool check; Restore local edits restores only targets whose content differs from what the current installation expects. Choosing new card invalidates old results then clears actual/proposed/pins/exclusions/provenance/undo; it never migrates old proposal onto unrelated card.
 
 ## Registry Index
 
@@ -19,6 +19,13 @@ Verify descriptor raw strict canonical bytes/signature/build trust-root/freshnes
 The Index writer emits compact v4, v5 or v6 as [schema lifecycle](./schema-evolution.md#24-entry-content-tag-and-down-level-emission) registers; v1/v2/v3 readers and frozen plans remain. Descriptor renewal reuses old bytes; storage/Neon/old page/independent Scripts means Index is not current-only. Public availability distinguishes package withdrawn and release yanked, retains tombstone diagnostics and exact immutable historical facts. Preset directory is separate immutable hash-bound object, not local inventory.
 
 Index, ReleaseDocument and preview-closure budgets are Domain constants (`@daoyuan/domain/registry/snapshot-limits` and the Registry snapshot budgets). Images load separately. Profile-limit returns CLIENT_PROFILE_LIMIT_EXCEEDED with dimension/actual/limit; 75% watermarks alert. v4 removed unused publication Brotli-budget computation; HTTP compression remains CDN representation, not identity.
+
+A changed text baseline can require a second fetch plan after the selected
+ReleaseDocuments reveal their signed edits. Only missing historical owners
+are fetched. They share the verified closure and its limits through undo and
+reimport. Their own declarations never trigger more fetches or enter the
+installation. The Worker sends the necessary original bytes with the apply
+proof unless the same release already travels with a selected archive.
 
 Before the first ReleaseDocument fetch, authenticate every resource and reserve the complete
 plan's declared byte total against the existing aggregate budget. Up to six workers each read
@@ -51,7 +58,25 @@ capture with an unreadable-script notice is reported as unreadable data, rather
 than inferred to mean unsupported Helper APIs. Partial observations continue to
 allow plans involving readable scripts.
 
-The Worker's document module retains only the latest committed, profile-bounded public evidence closure. Both actual-state hydration and proposal actions use its fetch planning to read and verify only missing releases under the same Index identity. Importing a card or Tavern snapshot, including the readback after apply, clears prior card/proposal state, selections and undo while retaining that public evidence for reuse; it never installs retained selections into the new snapshot. A completed action replaces the retained closure rather than accumulating proposal history, and disposal clears it. Proposal actions commit without a fetch round trip when none are new.
+The Worker retains one committed, profile-bounded public evidence closure.
+A new card or Tavern capture keeps only the releases still installed or
+recognized on that card, under the same Index identity. Both hydration lanes
+verify the missing releases. Refresh clears proposals and undo. Only the
+current action owns a rollback checkpoint. Expiry or disposal releases the
+reuse cache.
+
+Repeated Tavern imports can reuse large immutable string values from the
+previous projection. A prefix only selects a candidate. The reader compares
+the complete canonical token, checks the full schema, verifies canonical
+equality against the received text and checks the requested snapshot ID on
+every import. No wire buffer or previous serialized document is cached.
+A rejected import leaves the committed projection and undo intact.
+
+Downloads keep evidence order and run up to four at a time. Batches account
+for artifact and ReleaseDocument bytes together, with a 16 MiB working
+budget. A larger valid release runs alone. This scheduling budget does not
+change the aggregate admission limit. The page transfers the completed
+buffers to Tavern, whose verifier consumes each private pair in turn.
 
 The actual batch includes Ledger releases and all available releases recognized
 in the captured physical content, including packages not yet in the Ledger.
@@ -60,7 +85,26 @@ Graph, diff and detail views include unrecorded physical entries from the existi
 package-content inventories, so cleanup is visible without adopting those packages
 as installation targets. This adds no Tavern reads, writes or verification stages.
 
-Several package intents can travel as one batch: the Worker leaves out intents it rejects, folds the rest into one proposal action, solves once and records one undo step. Budget accounting reads verified byte-length metadata; only a consumer that needs wire bytes requests their defensive copy. Package content borrows the already decoded, frozen ReleaseDocument. The main Preview message channel, its selected-detail and apply-planning messages, and the nested resolver channel are same-build boundaries under the lifecycle below: they carry no Envelope and decode with plain Zod schemas.
+A batch folds accepted package intents into one proposal. The proposal owns
+package provenance and the distinction between a manual root and a dependency.
+Pinning a proposed dependency makes it a manual choice. Unlocking keeps the
+choice and drops the version constraint. Clearing a new choice releases its
+root so another package can still depend on it. Cancelling an uninstall restores
+the captured ownership and switches. An explicit exclusion prevents that
+package from being selected.
+
+[Character pool planning](../../packages/previewer/src/domain/character-pool.ts)
+compares the merged proposal with the distributed rosters, including after
+an entry group edit. An automatic suggestion uses an exact constraint only
+for the additional solve. Both passes can reuse the committed evidence and
+the additional pass can reuse documents verified by the first. Only the
+chosen result commits its switches, package intents, evidence and undo step.
+A missing release, conflict, failed optional read or invalid slot template
+leaves the first proposal available with a warning. A stale or mismatched
+reply cannot select either result. Explicit dependencies and installed
+packages keep their usual constraints.
+
+Budget accounting reads verified byte-length metadata; only a consumer that needs wire bytes requests their defensive copy. Package content borrows the already decoded, frozen ReleaseDocument. The main Preview message channel, its selected-detail and apply-planning messages, and the nested resolver channel are same-build boundaries under the lifecycle below: they carry no Envelope and decode with plain Zod schemas.
 
 Worker runtime is dispatch/commit/lifecycle facade with private intent coordinator and checkpoint owner; UI has no second mutation state machine. Query/action generations cancel stale results before publish; failures roll back to action checkpoint. Local detail expansion returns bounded visible evidence/omitted counts and never telemetry/upload. Expired Registry turns proposal readonly, aborts in-flight work; pagehide/unmount/reload terminates Worker and releases snapshot/proposal, BFCache cannot revive old state.
 
@@ -71,7 +115,7 @@ Every Preview Worker message is a same-build boundary: the page and its dedicate
 - `WorkshopPreviewProvider` loads its session module and platform Worker factory from the same client module graph. `createBrowserWorkshopPreviewSession` creates a new session; that session alone constructs the dedicated Worker and attaches its private decoder/listener. There is no Worker adoption, global pool, SharedWorker, service-worker routing, or transferred main-protocol port.
 - Selected-detail requests use that session's same private Worker. `WorkshopPreviewWorkerRuntime.handleMessage` dispatches them in the same runtime, and the session's same message listener decodes their responses. Pending detail requests live only in the session's in-memory map and are rejected on disposal. The detail channel has no separate Worker, port, asset reference, independent reader, or stored/exported response. Bytes from another build cannot reach this reader through a supported mixed-build path; an old page keeps its old complete session/Worker closure.
 - Apply-planning requests and replies use this same dedicated Worker and private session listener. Error replies carry an optional diagnostic exception as bounded text and the Worker record's optional failure ID and, for plan-invalid replies, optional rejected `subject`, bounded `evidence` and `evidenceOmission` (evidence that failed its schema, named by kind and schema paths) fields decoded with the reply. Pending plans have no stored/replayed reply, separate port, Worker adoption, or independently loaded reader. An old page retains its complete reply reader/Worker closure. Only the separately validated Tavern apply plan leaves this channel, without the exception; its independent Tavern/Scripts compatibility is unchanged.
-- Cloudflare's `?worker` import emits a hashed factory-to-Worker URL and a hashed nested resolver URL. Deployment verification checks the emitted Worker reference and file. Immutable caching retains those exact bytes under their exact URLs; there is no mutable latest-Worker endpoint. An old document retains its old module references. Missing old assets fail bootstrap rather than selecting a different Worker.
+- Vite resolves `new Worker(new URL(..., import.meta.url))` in Workshop, including the nested resolver. Both URLs are hashed in the build. During development the Wiki proxy forwards the resulting Workshop asset paths without interpreting a `?worker` import in Wiki's own root. Deployment verification checks the emitted Worker reference and file. Immutable caching retains those exact bytes under their exact URLs; there is no mutable latest-Worker endpoint. An old document retains its old module references. Missing old assets fail bootstrap rather than selecting a different Worker.
 - Consumer layouts retain their provider during same-build navigation. The pinned vinext runtime generates one RSC compatibility ID for both client and server, checks it before decoding or committing live, prefetched, and cached navigation responses, and performs a full-document navigation on mismatch. Next's navigation cache also rejects a different build identity. Thus a deployment cannot attach a new route projection consumer to a retained old provider through supported navigation.
 - Requests, responses, pending actions, and projections live only in the owning session/Worker and React store. They are never saved to browser storage, server storage, HTTP/RSC, exports, another tab, or the Tavern parent. Tavern snapshots, Registry artifacts, and apply plans use separate codecs; imported snapshots produce a fresh projection rather than replaying one.
 - Error responses may additionally carry the originating exception as bounded name/message/stack text for the error and up to five causes, which the receiving realm rebuilds as Error objects. Browser structured clone does not keep an Error's class name, WebKit drops its cause, and Chromium refuses the whole message when a cause cannot be cloned, so the replies do not depend on cloning Errors. The nested resolver and main Preview Worker remain one build-owned channel; absent exceptions keep failure handling unchanged. This exception is local diagnostics, not a new Tavern or persisted JSON field. The browser's existing reporting-consent gate controls remote Sentry delivery.
@@ -79,6 +123,6 @@ Every Preview Worker message is a same-build boundary: the page and its dedicate
 
 Malformed or mismatched messages end the local session; unavailable assets surface the existing bootstrap/reload recovery. Only the owner can post to a dedicated Worker, so a request a Worker cannot decode or answer is raised to the owner as a Worker `error` event (the resolver first answers an addressed request with a `worker-communication` failure); it never leaves the owner's request pending. This proof depends on the dedicated session ownership, emitted reference closure, navigation guard, and absence of stored/replayed projections together. Reassess it before adding Worker adoption, a mutable asset URL, service-worker rewriting, projection persistence, cross-document replay, or navigation that mixes build identities. The proof does not retire any Registry, Tavern, Scripts, or other independently surviving contract.
 
-One diff distinguishes actual/proposed content/switches and explicit preserve-current/restore-signed. Tavern apply capabilities are eligibility only; all paths use same complete source-target planner/evidence/CAS/readback. When hydrated Tavern evidence fails that planner's source preflight, an otherwise applicable verdict carries blocking TAVERN_APPLY_SOURCE_UNVERIFIED instead of reporting checks passed beside an absent apply action. Unsupported-card ledger removal requires no mixed component/entry/content change. Import diagnostics may show decoded local name/locator evidence only locally; safe resource/stage/code goes observability without body or raw exception.
+One diff distinguishes actual/proposed content/switches and explicit preserve-current/restore-signed. Tavern apply capabilities are eligibility only; all paths use same complete source-target planner/evidence/CAS/readback. When hydrated Tavern evidence fails that planner's source preflight, an otherwise applicable verdict carries blocking TAVERN_APPLY_SOURCE_UNVERIFIED instead of reporting checks passed beside an absent apply action. Unsupported-card ledger removal requires no mixed entry/content change. Import diagnostics may show decoded local name/locator evidence only locally; safe resource/stage/code goes observability without body or raw exception.
 
 Verify budgets/identity/unknown versions/canonical/hash/signature/freshness, exact closure, yanked/withdrawn candidates, two-stage solve/false UNSAT/determinism/cancel/watchdog/real Worker artifact drift, shared navigation state, query/action stale isolation, local no-network privacy, actual/default/diff/restore and realistic Tavern source-target permissions.

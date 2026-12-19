@@ -13,7 +13,6 @@ import {
   useState,
   type PropsWithChildren,
 } from 'react';
-import type { z } from 'zod';
 import * as Effect from 'effect/Effect';
 
 import { awaitPort } from '@daoyuan/effect-kit/ports';
@@ -32,13 +31,7 @@ import type {
   WorkshopDraftToolApi,
 } from './draft-tool-runtime';
 
-type CurrentSectionPort<Value> = Readonly<{
-  sectionId: string;
-  target: CurrentDraftSectionTarget;
-  valueSchema: z.ZodType<Value>;
-  editable: boolean;
-  onTargetRemoved?: () => void;
-}>;
+type CurrentSectionPort<Value> = Omit<CurrentDraftSectionBinding<Value>, 'token' | 'isCurrent'>;
 
 type RegisterCurrentSectionPort = <Value>(
   port: CurrentSectionPort<Value>,
@@ -176,14 +169,6 @@ export function DraftWebMcpProvider({
   );
 }
 
-export interface DraftWebMcpSectionPortOptions<Value> {
-  sectionId: string;
-  target: CurrentDraftSectionTarget;
-  valueSchema: z.ZodType<Value>;
-  editable: boolean;
-  onTargetRemoved?: () => void;
-}
-
 /**
  * Binds only the current mounted text/document section. Tool definitions,
  * permissions, revision ordering, and registration stay owned by the Draft provider.
@@ -194,7 +179,7 @@ export function useDraftWebMcpSectionPort<Value>({
   sectionId,
   target,
   valueSchema,
-}: DraftWebMcpSectionPortOptions<Value>): void {
+}: CurrentSectionPort<Value>): void {
   const context = useContext(DraftWebMcpBindingContext);
   const onTargetRemovedRef = useRef(onTargetRemoved);
   useEffect(() => {

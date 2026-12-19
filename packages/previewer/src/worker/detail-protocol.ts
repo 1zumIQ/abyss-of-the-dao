@@ -1,10 +1,13 @@
 import { z } from 'zod';
+import { actionIdSchema as requestIdSchema } from '@daoyuan/previewer/domain/proposal';
 
 import {
   localPreviewPackageContentEntrySelectionSchemaV1,
 } from '@daoyuan/previewer/domain/package-release-content';
 import {
   localPreviewInteractionEntryContentDetailSchemaV1,
+  localPreviewReplacementBodySchema,
+  nodeKindSchema,
   localPreviewInteractionNodeSchemaV1,
 } from '@daoyuan/previewer/view-model';
 
@@ -13,10 +16,6 @@ import { workshopWorkerExceptionSchema } from './worker-exception';
 // Selected details travel on the main Preview channel's dedicated Worker, which
 // comes from the page's own build, so messages carry no Envelope.
 
-const requestIdSchema = z.string()
-  .min(1)
-  .max(128)
-  .regex(/^[A-Za-z0-9_-]+$/u);
 const sessionRevisionSchema = z.number().int().nonnegative().safe();
 
 const detailRequestMetadataShape = {
@@ -30,8 +29,13 @@ const workshopLocalPreviewDetailRequestSchema =
     z.object({
       ...detailRequestMetadataShape,
       kind: z.literal('node'),
-      nodeKind: z.enum(['component', 'package']),
+      nodeKind: nodeKindSchema,
       ownerId: z.string().min(1).max(512),
+    }),
+    z.object({
+      ...detailRequestMetadataShape,
+      kind: z.literal('replacement-body'),
+      target: localPreviewReplacementBodySchema.shape.target,
     }),
     z.object({
       ...detailRequestMetadataShape,
@@ -60,6 +64,10 @@ const workshopLocalPreviewDetailResponseSchema =
         z.object({
           kind: z.literal('node'),
           node: localPreviewInteractionNodeSchemaV1,
+        }),
+        z.object({
+          kind: z.literal('replacement-body'),
+          detail: localPreviewReplacementBodySchema,
         }),
         z.object({
           kind: z.literal('package-entry-content'),

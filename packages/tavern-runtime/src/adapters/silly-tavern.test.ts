@@ -839,6 +839,72 @@ describe('SillyTavern Workshop adapter', () => {
     } });
   });
 
+  it('sends an in-place rewrite only through the apply writer that keeps host fields', async () => {
+    const projection = { name: 'Current', entries: [], unusableItems: [], rawFingerprint: '{"entries":{}}' };
+    const entry = {
+      uid: 7,
+      name: 'Resource',
+      enabled: true,
+      strategy: { type: 'constant' as const, keys: [], keysSecondary: { logic: 'and_any' as const, keys: [] }, scanDepth: 'same_as_global' as const },
+      position: { type: 'at_depth' as const, role: 'system' as const, depth: 4, order: 100 },
+      content: 'patched resource',
+      probability: 100,
+      recursion: { preventIncoming: false, preventOutgoing: false, delayUntil: null },
+      effect: { sticky: null, cooldown: null, delay: null },
+      outletName: '',
+      group: '',
+      groupOverride: false,
+      groupWeight: 100,
+      useGroupScoring: 'same_as_global' as const,
+      matchWholeWords: null,
+      caseSensitive: null,
+      automationId: '',
+      matchPersonaDescription: false,
+      matchCharacterDescription: false,
+      matchCharacterPersonality: false,
+      matchCharacterDepthPrompt: false,
+      matchScenario: false,
+      matchCreatorNotes: false,
+      triggers: [],
+      ignoreBudget: false,
+      extra: { vendor: 'not sent' },
+    };
+    const rewrites: unknown[] = [];
+    const switches: unknown[] = [];
+    const applyWorldbookWrites = {
+      createOrReplaceWorldbook: () => undefined,
+      setWorkshopWorldbookEntriesEnabled: (...args: unknown[]) => { switches.push(args); },
+      rewriteWorkshopWorldbookEntries: (...args: unknown[]) => { rewrites.push(args); },
+      rebindWorkshopCharacterWorldbooks: () => undefined,
+    };
+    const adapter = createSillyTavernWorkshopAdapter({ ...createHost({ Current: [] }), applyWorldbookWrites });
+    expect(adapter.rewritesWorldbookEntries).toBe(true);
+
+    await runPromise(adapter.setWorldbookEntriesEnabled('Current', [
+      { uid: 7, expectedEnabled: false, enabled: false, entry },
+      { uid: 8, expectedEnabled: true, enabled: false },
+    ], projection));
+
+    expect(switches).toEqual([]);
+    expect(rewrites).toEqual([['Current', [
+      { uid: 7, expectedEnabled: false, enabled: false, entry: expect.objectContaining({
+        uid: 7, name: 'Resource', enabled: false, content: 'patched resource',
+      }) },
+      { uid: 8, expectedEnabled: true, enabled: false },
+    ], projection.rawFingerprint, undefined]]);
+    // Host metadata stays with the stored entry: none is sent.
+    expect(JSON.stringify(rewrites)).not.toContain('not sent');
+
+    // A bridge released before in-place replacement cannot rewrite: nothing is submitted.
+    const { rewriteWorkshopWorldbookEntries: _rewrite, ...olderWrites } = applyWorldbookWrites;
+    const older = createSillyTavernWorkshopAdapter({ ...createHost({ Current: [] }), applyWorldbookWrites: olderWrites });
+    expect(older.rewritesWorldbookEntries).toBe(false);
+    await expect(runPromise(older.setWorldbookEntriesEnabled('Current', [
+      { uid: 7, expectedEnabled: false, enabled: false, entry },
+    ], projection))).rejects.toMatchObject({ diagnostic: { reason: 'host-capability-unavailable' } });
+    expect(switches).toEqual([]);
+  });
+
   it('keeps the established Worldbook mutation count limit', async () => {
     const writes: unknown[] = [];
     const adapter = createSillyTavernWorkshopAdapter({
@@ -1067,6 +1133,16 @@ describe('SillyTavern Workshop adapter', () => {
     expect(mutate).toHaveBeenCalledOnce();
   });
 
+  it('observes entries without a raw book and refuses to use that observation as a write precondition', async () => {
+    const host = createHost({ Current: [rawWorldbookEntry()] });
+    const adapter = createSillyTavernWorkshopAdapter(host);
+    const observed = await runPromise(adapter.readWorldbook('Current', { observationOnly: true }));
+    expect(observed.entries).toHaveLength(1);
+    expect(observed.rawFingerprint).toBeUndefined();
+    await expect(runPromise(adapter.replaceWorldbook('Current', observed, observed.entries)))
+      .rejects.toBeInstanceOf(WorkshopTavernMutationConflictError);
+  });
+
   it('carries the captured Worldbook identity and binding preconditions to the owner', async () => {
     const rawWorldbook = {
       entries: { 0: { uid: 0, hostOnly: { preserve: true } } },
@@ -1088,7 +1164,7 @@ describe('SillyTavern Workshop adapter', () => {
     const adapter = createSillyTavernWorkshopAdapter(host);
     const expected = await runPromise(adapter.readWorldbook('Current'));
     // The fingerprint is the whole raw book, so unmodelled fields are part of it.
-    expect(JSON.parse(expected.rawFingerprint)).toEqual(rawWorldbook);
+    expect(JSON.parse(expected.rawFingerprint!)).toEqual(rawWorldbook);
     readSnapshot.mockClear();
 
     await runPromise(adapter.replaceWorldbook('Current', expected, expected.entries));

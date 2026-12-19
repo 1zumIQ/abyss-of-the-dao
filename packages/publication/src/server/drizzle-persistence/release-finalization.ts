@@ -1,4 +1,6 @@
 import 'server-only';
+import { safeCanonicalJsonEquals } from '@daoyuan/schema/canonical-json';
+import { DAOYUAN_CORE_ID } from '@daoyuan/domain/card-manifest';
 
 import {
   insertFrozenEntryContentReferences,
@@ -30,6 +32,7 @@ import { workshopPackageTagsSchema } from '@daoyuan/domain/dymod/package-tags';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import type {
   PackageReleasePrivateData,
+  PackageReleaseEntry,
   PublicationBuildData,
 } from '@daoyuan/publication/domain';
 import type { StoredSubmissionContentData } from '@daoyuan/domain/submission/content';
@@ -67,10 +70,8 @@ import type {
 import { projectPackageRelease } from '../release-projector';
 
 import {
-  canonicalEqual,
   exactFence,
   failure,
-  iso,
   lockAttempt,
   lockPublicationState,
   mapObject,
@@ -133,6 +134,57 @@ type ExistingReleaseReplayRow = Pick<
   keyof typeof existingReleaseReplayColumns
 >;
 
+/**
+ * The operation columns of one release entry row: an addition keeps its
+ * order slot and default switch, a replacement names its target instead.
+ */
+function releaseEntryOperationColumns(entry: PackageReleaseEntry) {
+  return entry.operation === 'replace'
+    ? {
+        operation: 'replace' as const,
+        orderGroup: null,
+        ordinal: null,
+        defaultEnabled: null,
+        targetOwnerId: entry.target.packageId,
+        targetEntryId: entry.target.entryId,
+      }
+    : {
+        operation: 'add' as const,
+        orderGroup: entry.orderGroup,
+        ordinal: entry.ordinal,
+        defaultEnabled: entry.defaultEnabled,
+        targetOwnerId: null,
+        targetEntryId: null,
+      };
+}
+
+/**
+ * A stored release entry in the projection's shape. Columns the CHECK keeps
+ * null for the row's operation are dropped; a row breaking that shape yields
+ * a value no projection equals.
+ */
+function persistedReleaseEntry(
+  row: typeof workshopPackageReleaseEntries.$inferSelect,
+): Record<string, unknown> {
+  const identity = { entryId: `entry_${row.entryId}`, kind: row.kind };
+  const file = { archivePath: row.archivePath, contentHash: row.contentHash, byteLength: row.byteLength };
+  return row.operation === 'replace'
+    ? {
+        ...identity,
+        operation: 'replace',
+        target: { packageId: row.targetOwnerId, entryId: row.targetEntryId },
+        ...file,
+      }
+    : {
+        ...identity,
+        operation: 'add',
+        orderGroup: row.orderGroup,
+        ordinal: row.ordinal,
+        ...file,
+        defaultEnabled: row.defaultEnabled,
+      };
+}
+
 const buildManifestWireSchema = z.object({
   data: z.object({
     signedManifest: z.object({ manifest: z.unknown() }),
@@ -169,14 +221,14 @@ function sameReleaseReplay(
     && row.version === lineage.version
     && row.displayName === content.package.displayName
     && row.summary === content.summary
-    && canonicalEqual(persistedTags.data, content.tags)
+    && safeCanonicalJsonEquals(persistedTags.data, content.tags)
     && row.baseReleaseId === lineage.baseReleaseId
     && row.environment === release.environment
     && row.buildPlanHash === publication.inputHash
     && row.buildHash === build.hash
     && row.buildProfileHash === build.data.buildProfileHash
     && row.authoringSnapshotHash === release.authoringSnapshotHash
-    && canonicalEqual(
+    && safeCanonicalJsonEquals(
       row.manifestEnvelope,
       buildWire.data.data.signedManifest.manifest,
     )
@@ -194,7 +246,7 @@ function sameReleaseReplay(
     && row.artifactSha256 === release.artifact.sha256
     && row.artifactByteLength === release.artifact.byteLength
     && row.artifactContentType === release.artifact.contentType
-    && iso(row.publishedAt) === release.publishedAt;
+    && row.publishedAt.toISOString() === release.publishedAt;
 }
 
 const sameReleaseProjectionReplay = Effect.fn('publication.same-release-projection-replay')(function* (
@@ -215,9 +267,9 @@ const sameReleaseProjectionReplay = Effect.fn('publication.same-release-projecti
     !authoringSnapshot
     || authoringSnapshot.sourceSubmissionId !== release.sourceLineage.submissionId
     || authoringSnapshot.sourceContentHash !== release.sourceLineage.contentHash
-    || !canonicalEqual(authoringSnapshot.snapshotEnvelope, release.authoringSnapshot)
+    || !safeCanonicalJsonEquals(authoringSnapshot.snapshotEnvelope, release.authoringSnapshot)
     || authoringSnapshot.snapshotHash !== release.authoringSnapshotHash
-    || iso(authoringSnapshot.createdAt) !== release.publishedAt
+    || authoringSnapshot.createdAt.toISOString() !== release.publishedAt
   ) return false;
 
   const relationRows = yield* awaitPort(transaction.select().from(
@@ -248,7 +300,7 @@ const sameReleaseProjectionReplay = Effect.fn('publication.same-release-projecti
     const rightKey = `${right.relationKind}\0${right.targetId}`;
     return leftKey < rightKey ? -1 : leftKey > rightKey ? 1 : 0;
   });
-  if (!canonicalEqual(persistedRelations, expectedRelations)) return false;
+  if (!safeCanonicalJsonEquals(persistedRelations, expectedRelations)) return false;
 
   const entryRows = yield* awaitPort(transaction.select().from(
     workshopPackageReleaseEntries,
@@ -259,20 +311,11 @@ const sameReleaseProjectionReplay = Effect.fn('publication.same-release-projecti
   if (entryRows.some(({ packageRecordId }) => (
     packageRecordId !== release.sourceLineage.packageRecordId
   ))) return false;
-  const persistedEntries = entryRows.map((entry) => ({
-    entryId: `entry_${entry.entryId}`,
-    kind: entry.kind,
-    orderGroup: entry.orderGroup,
-    ordinal: entry.ordinal,
-    archivePath: entry.archivePath,
-    defaultEnabled: entry.defaultEnabled,
-    contentHash: entry.contentHash,
-    byteLength: entry.byteLength,
-  }));
+  const persistedEntries = entryRows.map(persistedReleaseEntry);
   const expectedEntries = [...release.entries].sort((left, right) => (
     left.entryId < right.entryId ? -1 : left.entryId > right.entryId ? 1 : 0
   ));
-  if (!canonicalEqual(persistedEntries, expectedEntries)) return false;
+  if (!safeCanonicalJsonEquals(persistedEntries, expectedEntries)) return false;
 
   yield* awaitPort(transaction.select({
     assetId: workshopPackageReleaseAssets.assetId,
@@ -313,7 +356,7 @@ const sameReleaseProjectionReplay = Effect.fn('publication.same-release-projecti
   const expectedAssets = [...release.assets].sort((left, right) => (
     left.assetId < right.assetId ? -1 : left.assetId > right.assetId ? 1 : 0
   )).map(({ contentType: _contentType, ...asset }) => asset);
-  return canonicalEqual(persistedAssets, expectedAssets);
+  return safeCanonicalJsonEquals(persistedAssets, expectedAssets);
 });
 
 function sameVerifiedReleaseObjectInventory(
@@ -833,6 +876,11 @@ const materializeVerifiedRelease = Effect.fn('publication.materialize-verified-r
       ? success(Object.freeze({ releaseId: existingRelease.releaseId, changed: false }))
       : failure('data_integrity');
   }
+  // An existing release may predate the single-core cutover. Only new
+  // releases have to satisfy the current relation vocabulary.
+  if (release.relations.some(relation => relation.targetKind === 'component' && relation.targetId !== DAOYUAN_CORE_ID)) {
+    return failure('data_integrity');
+  }
   const sourcePackage = packages.find(({ packageRecordId }) => (
     packageRecordId === release.sourceLineage.packageRecordId
   ));
@@ -906,10 +954,8 @@ const materializeVerifiedRelease = Effect.fn('publication.materialize-verified-r
         packageRecordId: lineage.packageRecordId,
         entryId: entry.entryId.slice('entry_'.length),
         kind: entry.kind,
-        orderGroup: entry.orderGroup,
-        ordinal: entry.ordinal,
+        ...releaseEntryOperationColumns(entry),
         archivePath: entry.archivePath,
-        defaultEnabled: entry.defaultEnabled,
         contentHash: entry.contentHash,
         byteLength: entry.byteLength,
       })),

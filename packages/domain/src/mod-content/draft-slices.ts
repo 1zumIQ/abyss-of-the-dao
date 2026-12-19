@@ -6,6 +6,7 @@ import { z } from 'zod';
 
 import {
   byWorkshopEntryContentVersion,
+  withWorkshopEntryOperation,
   workshopEntryOrderingShapeAt,
   workshopTaggedEntryUnion,
   type WorkshopEntryContentVersion,
@@ -26,7 +27,6 @@ import { entryIdSchema } from './primitives';
 import { normalizedTextSchema } from '@daoyuan/schema/text';
 
 const AuthoringDraftSliceSchemaVersion = 4 as const;
-export type AuthoringDraftSlicePersistedSchemaVersion = 1 | 2 | 3 | 4;
 
 const fixedDraftSliceKindSchema = z.enum([
   'basic',
@@ -62,20 +62,20 @@ const authoringDraftSliceDataSchemaV1 = z.discriminatedUnion('present', [
   z.strictObject({ present: z.literal(true), value: z.unknown() }),
 ]);
 
-const authoringDraftSliceEnvelopeSchemaV1 = createEnvelopeSchema(
-  1,
-  authoringDraftSliceDataSchemaV1,
-);
+const storedSliceEnvelopes = [
+  createEnvelopeSchema(1, authoringDraftSliceDataSchemaV1),
+  createEnvelopeSchema(2, authoringDraftSliceDataSchemaV1),
+  createEnvelopeSchema(3, authoringDraftSliceDataSchemaV1),
+  createEnvelopeSchema(AuthoringDraftSliceSchemaVersion, authoringDraftSliceDataSchemaV1),
+] as const;
+
+export const authoringDraftSliceVersionSchema = z.union(storedSliceEnvelopes.map(({ shape }) => shape.schemaVersion));
+export type AuthoringDraftSlicePersistedSchemaVersion = z.output<typeof authoringDraftSliceVersionSchema>;
 
 export const authoringDraftSliceCodec = createVersionedEnvelopeCodec({
   schemaVersion: AuthoringDraftSliceSchemaVersion,
   dataSchema: authoringDraftSliceDataSchemaV1,
-  persistedSchema: z.discriminatedUnion('schemaVersion', [
-    authoringDraftSliceEnvelopeSchemaV1,
-    createEnvelopeSchema(2, authoringDraftSliceDataSchemaV1),
-    createEnvelopeSchema(3, authoringDraftSliceDataSchemaV1),
-    createEnvelopeSchema(4, authoringDraftSliceDataSchemaV1),
-  ]),
+  persistedSchema: z.discriminatedUnion('schemaVersion', storedSliceEnvelopes),
   migrate: (persisted) => persisted.data,
 });
 
@@ -321,8 +321,13 @@ export function applyAuthoringDraftSlices(
         result.assets = slice.value;
         break;
       case 'entry':
-        if (slice.present) result.entries[slice.itemKey] = slice.value;
-        else delete result.entries[slice.itemKey];
+        // A slice keeps the tag it was written with; an entry of a version
+        // without operations joins the current Draft as an addition.
+        if (slice.present) {
+          result.entries[slice.itemKey] = withWorkshopEntryOperation(slice.value);
+        } else {
+          delete result.entries[slice.itemKey];
+        }
         break;
       case 'style':
         if (slice.present) result.styles[slice.itemKey] = slice.value;

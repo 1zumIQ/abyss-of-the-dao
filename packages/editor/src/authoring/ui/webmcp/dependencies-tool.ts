@@ -3,6 +3,7 @@ import { createWebMcpTool } from '@daoyuan/webmcp/registration';
 import { z } from 'zod';
 
 import { publicReleaseRelationItemSchemaV1 } from '@daoyuan/registry/domain/contracts';
+import { isActiveRelationTargetId } from '@daoyuan/domain/resolution/historical-relations';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
@@ -14,12 +15,18 @@ import {
 } from './draft-tool-runtime';
 
 const previewSchema = z.strictObject({ action: z.literal('preview') });
-const targetIdSchema = publicReleaseRelationItemSchemaV1.shape.targetId.describe("ID of a published MOD/DLC or component to manage. Find it with search_registry_targets.");
+const targetIdSchema = publicReleaseRelationItemSchemaV1.shape.targetId.describe("ID of the dependency to remove: daoyuan.core, a published MOD/DLC, or a card component an older draft still names.");
+/**
+ * Old component relations may be removed. Dynamic draws are optional unless explicitly required.
+ */
+const activeTargetIdSchema = publicReleaseRelationItemSchemaV1.shape.targetId
+  .refine(isActiveRelationTargetId, "Card components are no longer relation targets. Depend on daoyuan.core or a published package. Preview plans character pools automatically.")
+  .describe("ID of daoyuan.core or a published MOD/DLC to depend on. Find it with search_registry_targets.");
 const managementSchema = z.discriminatedUnion('action', [
   previewSchema,
   z.strictObject({
     action: z.literal('set'), expectedRevision: expectedDraftRevisionSchema,
-    targetId: targetIdSchema, range: publicReleaseRelationItemSchemaV1.shape.range.describe("SemVer dependency range, such as ^5.3.0. Existing dependencies are updated to this range."),
+    targetId: activeTargetIdSchema, range: publicReleaseRelationItemSchemaV1.shape.range.describe("SemVer dependency range, such as ^5.3.0. Existing dependencies are updated to this range."),
   }),
   z.strictObject({ action: z.literal('remove'), expectedRevision: expectedDraftRevisionSchema, targetId: targetIdSchema }),
 ]);

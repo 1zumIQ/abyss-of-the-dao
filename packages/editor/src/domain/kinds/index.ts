@@ -8,6 +8,7 @@ import { worldbookEditorKind } from './worldbook';
 
 export type { DraftEntryIdentityFactory, EditorEntryKind } from './behavior';
 export { quickCharacterEntry } from './character';
+export { blankWorldbookExtensions } from './entity';
 export {
   editorImportCandidateSchemaAt,
   regexImportCandidateSchemaV1,

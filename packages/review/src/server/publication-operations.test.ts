@@ -157,6 +157,8 @@ describe('Workshop publication request behavior', () => {
       canRetry: false,
       attempts: [{ failure }],
     });
+    expect(failed.attempts[0]).not.toHaveProperty('initiatedByProfileId');
+    expect(failed.attempts[0]).not.toHaveProperty('releasePublicationId');
   });
 });
 

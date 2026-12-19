@@ -15,7 +15,7 @@ import {
   packageDetailResponseCodec,
   packageListResponseEnvelopeSchemaV1,
   publisherDetailResponseEnvelopeSchemaV1,
-  registryTargetsResponseEnvelopeSchemaV1,
+  registryTargetsResponseEnvelopeSchema,
   releaseAssetsResponseEnvelopeSchemaV1,
   releaseEntriesResponseCodec,
   releaseHistoryResponseCodec,
@@ -457,8 +457,8 @@ export function createWorkshopRegistryHttpHandlers(
       if (query instanceof Response) return query;
       return yield* portStep(() => respond(request, 'list_targets', () => runPromise(Effect.gen(function* () {
     return json(encode(
-        registryTargetsResponseEnvelopeSchemaV1,
-        WorkshopRegistryProtocolSchemaVersion,
+        registryTargetsResponseEnvelopeSchema,
+        registryTargetsResponseEnvelopeSchema.shape.schemaVersion.value,
         (yield* portStep(() => dependencies.getRequestService().listTargets(query))),
       ), [{ kind: 'targets' }]);
   }))));

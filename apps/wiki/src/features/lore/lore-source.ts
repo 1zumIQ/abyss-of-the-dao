@@ -6,7 +6,7 @@ import { useTranslations } from '@daoyuan/i18n/react';
 import type { ManagedImage } from '@daoyuan/content/images';
 import type { LoreCategory, LoreIndexEntry, LoreRecord } from '@daoyuan/content/lore/domain';
 import {
-  decodeLorePathSegment,
+  decodeLoreRouteSegment,
   loreCategoryPath,
   loreEntryPath,
   loreIndexPath,
@@ -309,7 +309,7 @@ function currentLoreRoute(pathname: string): LoreLocation {
   if (segments[1] !== 'lore') return {};
 
   const rawCategory = segments[2];
-  const category = rawCategory ? decodeLorePathSegment(rawCategory) : undefined;
+  const category = rawCategory ? decodeLoreRouteSegment(rawCategory) : undefined;
   const rawEntry = segments[3];
   const entry = rawEntry ? parseLoreEntrySlug(rawEntry) : null;
 

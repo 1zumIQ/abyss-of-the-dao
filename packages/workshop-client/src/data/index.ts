@@ -5,6 +5,7 @@ export {
   parseRetryAfterMilliseconds,
   requestWorkshopData,
   shouldWithdrawWorkshopData,
+  workshopDataErrorEnvelopeSchema,
   workshopDataFailureKind,
   WorkshopDataError,
 } from './http';

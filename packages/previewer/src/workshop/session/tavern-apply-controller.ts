@@ -3,7 +3,6 @@ import {
   workshopTavernImportSettledCodec,
   type WorkshopTavernArtifactTransferV1,
 } from '@daoyuan/domain/tavern';
-import pMap from 'p-map';
 import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
@@ -67,10 +66,6 @@ type TavernFailureOperation = Extract<
 >;
 
 const TAVERN_APPLY_PREPARATION_DEADLINE_MS = 240_000;
-// Four concurrent downloads overlap the capability and artifact round trips
-// while keeping in-flight buffers small and far from the per-consumer
-// download limiter (120 capability requests per minute).
-const TAVERN_ARTIFACT_DOWNLOAD_CONCURRENCY = 4;
 
 function tavernPreparationAbortReason(signal: AbortSignal): Error {
   return signal.reason instanceof Error
@@ -573,7 +568,7 @@ export class WorkshopTavernApplyController<
         const [
           session,
           ,
-          { createWorkshopTavernApplyPreparation },
+          { createWorkshopTavernApplyPreparation, downloadWorkshopArtifacts },
         ] = yield* settleBeforeTavernPreparationAbort(Promise.all([
           this.#host.getSession(),
           this.activateBridge('prepare'),
@@ -672,7 +667,7 @@ export class WorkshopTavernApplyController<
         const downloadBridge = bridge;
         // pMap's signal contract rejects with `signal.reason`, which the
         // documented embed browser baseline (Chrome 111+/Safari 16.4+) provides.
-        const artifacts: WorkshopTavernArtifactTransferV1[] = yield* settleBeforeTavernPreparationAbort(pMap(
+        const artifacts: WorkshopTavernArtifactTransferV1[] = yield* settleBeforeTavernPreparationAbort(downloadWorkshopArtifacts(
           preparation.downloads,
           (download) => runPromise(Effect.gen({ self: this }, function* () {
             if (!downloadClient) {
@@ -691,7 +686,7 @@ export class WorkshopTavernApplyController<
             );
             return artifact;
           })),
-          { concurrency: TAVERN_ARTIFACT_DOWNLOAD_CONCURRENCY, signal },
+          signal,
         ), signal).pipe(
           // pMap abandons already-started downloads on the first failure; abort
           // the shared signal so they stop instead of finishing discarded.
@@ -703,6 +698,7 @@ export class WorkshopTavernApplyController<
             preparation.plan,
             preparation.copyRegistrySnapshot,
             artifacts,
+            preparation.historicalDocuments,
           ),
           signal,
         );

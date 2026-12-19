@@ -1,3 +1,4 @@
+import { canonicalJsonSha256 } from '@daoyuan/schema/canonical-json-identity';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import { createDraftFromRejectedSubmission } from '@daoyuan/editor/authoring/server/rejected-revision';
@@ -6,10 +7,9 @@ import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain
 import type { WorkshopDatabaseTransaction } from '@daoyuan/database/workshop/contract';
 import { createStaticWorkshopValidationCatalogPort } from '@daoyuan/validation/testing/static-catalog';
 
-import { packageReleaseAuthoringSnapshotCodec } from '@daoyuan/domain/submission/published-authoring-snapshot';
 import { runValidationRuleset } from '@daoyuan/validation/server/runner';
 import { activeWorkshopValidationRuleset } from '@daoyuan/rules/submission';
-import { encodeValidationSnapshot, sha256CanonicalJson } from '@daoyuan/validation/server/canonical';
+import { encodeValidationSnapshot } from '@daoyuan/validation/server/canonical';
 import { createDrizzleWorkshopValidationPersistence } from '@daoyuan/validation/server/drizzle-persistence';
 import {
   createValidTrustedCatalog,
@@ -128,9 +128,6 @@ beforeEach(async () => {
   persistence = createDrizzleWorkshopValidationPersistence({
     blobEnvironment: 'preview',
     drafts: drizzleDraftAdmission,
-    releaseAuthoringSnapshotDecoder: {
-      decode: (persisted: unknown) => packageReleaseAuthoringSnapshotCodec.decode(persisted).data,
-    },
   });
   await seedWorkshopAccounts(testDatabase, [{
     profileId: actor.profileId,
@@ -338,7 +335,7 @@ describe('retained submission evidence across Draft validation and revision', ()
         ) values ($1, $2, $3, 'rejected', $4, 'admin', $5::jsonb, $6, $7)
       `, [fixtureId(402), submissionId, historical.packageRecordId,
         reviewer.profileId, JSON.stringify(detailsEnvelope),
-        sha256CanonicalJson(detailsEnvelope).sha256, fixtureId(403)]);
+        canonicalJsonSha256(detailsEnvelope), fixtureId(403)]);
       await tx.query(`
         update workshop_package_version_workflows
         set status = 'rejected', completed_at = statement_timestamp(),

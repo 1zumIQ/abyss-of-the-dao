@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { loadPublishedCardManifestSnapshot } from '@daoyuan/card-data/manifests';
+import { loadPublishedCardCoreSnapshot } from '@daoyuan/card-data/manifests';
 import { CARD_MANIFEST_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
 
 import type { TrustedPackageV2 } from '@daoyuan/domain/resolution/contracts';
@@ -31,11 +31,11 @@ function packageFixture(
 }
 
 describe('published Workshop validation catalog', () => {
-  it('projects every reviewed CardManifest with exact entry ownership', async () => {
+  it('projects every reviewed CardManifest as a single core', async () => {
     const catalog = await createPublishedWorkshopValidationCatalogPort(async () => [])
       .readCurrent(undefined);
     const reviewedSnapshots = await Promise.all(
-      CARD_MANIFEST_CORE_VERSIONS.map(loadPublishedCardManifestSnapshot),
+      CARD_MANIFEST_CORE_VERSIONS.map(loadPublishedCardCoreSnapshot),
     );
 
     expect(catalog.envelope.data.cardManifests.map(({ coreVersion }) => coreVersion))
@@ -43,14 +43,13 @@ describe('published Workshop validation catalog', () => {
     expect(reviewedSnapshots.length).toBeGreaterThan(0);
     for (const [index, manifest] of catalog.envelope.data.cardManifests.entries()) {
       const reviewed = reviewedSnapshots[index]!;
-      expect(reviewed.manifest.entries.length).toBeGreaterThan(0);
+      expect(reviewed.card.entries.length).toBeGreaterThan(0);
       expect(manifest.cardManifestHash).toBe(reviewed.cardManifestHash);
+      // One core owns every source-backed built-in entry of the exact card.
       expect(Object.fromEntries(manifest.components.map(({ id, entries }) => [
         id,
         entries.map(({ entryId }) => entryId).sort(),
-      ]))).toEqual(Object.fromEntries(reviewed.manifest.components.map(
-        ({ id, memberEntryIds }) => [id, [...memberEntryIds].sort()],
-      )));
+      ]))).toEqual({ 'daoyuan.core': reviewed.card.entries.map(({ entryId }) => entryId).sort() });
     }
   });
 

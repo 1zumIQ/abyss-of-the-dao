@@ -4,13 +4,14 @@ import path from 'node:path';
 
 import { MANAGED_IMAGE_OG_PROFILE } from '@daoyuan/content/images';
 import {
-  REGISTERED_VERSION_KEYS,
+  isRegisteredVersionKey,
   type ConcreteVersionKey,
 } from '@daoyuan/content/versioning';
 import {
   createCurrentVersionedEnvelopeCodec,
   type SchemaEnvelope,
 } from '@daoyuan/schema/versioned-envelope';
+import { canonicalIsoTimestampSchema } from '@daoyuan/schema/text';
 import { z } from 'zod';
 
 import { catalogDataPath } from '@daoyuan/data/paths';
@@ -37,20 +38,14 @@ export const OG_PROFILE = Object.freeze({
 export const IMAGE_ASSET_MANIFEST_SCHEMA_VERSION = 6 as const;
 export type ImageAssetVariant = 'image' | 'og';
 
-const trimmedNonEmptyStringSchema = z.string()
-  .transform((value) => value.trim())
-  .pipe(z.string().min(1));
-const canonicalTimestampSchema = z.string().refine((value) => {
-  const timestamp = Date.parse(value);
-  return Number.isFinite(timestamp) && new Date(timestamp).toISOString() === value;
-}, 'Expected a canonical ISO timestamp');
+const trimmedNonEmptyStringSchema = z.string().trim().min(1);
 const sha256Schema = z.string().regex(/^[a-f0-9]{64}$/u);
 const absoluteHttpUrlSchema = z.url().refine((value) => {
   const protocol = new URL(value).protocol;
   return protocol === 'http:' || protocol === 'https:';
 }, 'Expected an absolute HTTP(S) URL');
 const concreteVersionSchema = z.custom<ConcreteVersionKey>(
-  (value) => REGISTERED_VERSION_KEYS.includes(value as ConcreteVersionKey),
+  isRegisteredVersionKey,
   'Expected a registered Catalog version',
 );
 
@@ -126,7 +121,7 @@ const imageAssetManifestEntrySchema = z.strictObject({
 });
 
 export const imageAssetManifestDataSchema = z.strictObject({
-  generatedAt: canonicalTimestampSchema,
+  generatedAt: canonicalIsoTimestampSchema,
   profileFingerprint: sha256Schema,
   entries: z.record(z.string(), imageAssetManifestEntrySchema),
 }).superRefine((manifest, context) => {

@@ -2,7 +2,6 @@ import 'server-only';
 
 import * as Effect from 'effect/Effect';
 
-import type { WorkshopTransactionRunner } from '@daoyuan/database/workshop/contract';
 import { portStep, withLent } from '@daoyuan/effect-kit/ports';
 import { isExpectedRejection, markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import {
@@ -100,15 +99,21 @@ export function runCommittedImageMutation<Transaction, Result>(
   );
 }
 
-export type WorkshopImageTransactionRunner<Transaction> = WorkshopTransactionRunner<Transaction>;
-
-export type WorkshopImageClock = () => Date;
 export type WorkshopImageIdGenerator = () => string;
-export type WorkshopCleanupOutboxDeferrer = (outboxId: string) => void;
+
+export type AssetMutationOptions = Readonly<{
+  deferCleanupOutbox?: (outboxId: string) => void;
+  generateId?: WorkshopImageIdGenerator;
+  now?: () => Date;
+}>;
+
+export type AssetRequestOptions<Transaction> = AssetMutationOptions & Readonly<{
+  requestIdentity: WorkshopRequestIdentity<Transaction>;
+}>;
 
 export function deferCommittedCleanupOutbox(
   outboxId: string | null,
-  deferCleanupOutbox: WorkshopCleanupOutboxDeferrer | undefined,
+  deferCleanupOutbox: AssetMutationOptions['deferCleanupOutbox'],
 ): void {
   if (outboxId === null || deferCleanupOutbox === undefined) return;
   deferCleanupOutbox(outboxId);

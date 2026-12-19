@@ -3,7 +3,9 @@ import 'server-only';
 import { z } from 'zod';
 import { createCurrentVersionedEnvelopeCodec } from '@daoyuan/schema/versioned-envelope';
 import {
+  ADMIN_SENDER_LIMIT,
   NOTIFICATION_ADMIN_PAGE_SIZE,
+  notificationSenderSchema,
   NOTIFICATION_PAGE_SIZE,
   NOTIFICATION_WINDOW_SIZE,
   adminAnnouncementPageCodec,
@@ -96,10 +98,10 @@ type AdminColumns = RowColumns & Readonly<{
   sender_name: string | null;
   sender_username: string | null;
 }>;
-type SenderColumns = Readonly<{ key: string; kind: string; name: string; username: string | null }>;
+type SenderColumns = Omit<NotificationSender, 'kind'> & { kind: string };
 
 function toSender(row: SenderColumns): NotificationSender {
-  return { key: row.key, kind: row.kind as NotificationSender['kind'], name: row.name, username: row.username };
+  return notificationSenderSchema.parse(row);
 }
 
 function senderOf(row: AdminColumns): NotificationSender | null {
@@ -447,7 +449,7 @@ export class NotificationFeed extends NotificationSocketObject<NotificationEnvir
         })),
         now,
         tabs: this.adminTabs(),
-        senders: this.ctx.storage.sql.exec<SenderColumns>('SELECT key, kind, name, username FROM senders ORDER BY name, key LIMIT 100')
+        senders: this.ctx.storage.sql.exec<SenderColumns>('SELECT key, kind, name, username FROM senders ORDER BY name, key LIMIT ?', ADMIN_SENDER_LIMIT)
           .toArray().map(toSender),
       });
     });
@@ -638,8 +640,8 @@ export class NotificationFeed extends NotificationSocketObject<NotificationEnvir
          (SELECT MAX(published_at) FROM notifications WHERE sender = senders.key) AS last_sent,
          (SELECT COUNT(*) FROM notifications WHERE sender = senders.key AND recipient IS NOT NULL AND read_stage IS NOT NULL) AS tracked,
          (SELECT COUNT(*) FROM notifications WHERE sender = senders.key AND recipient IS NOT NULL AND (read_stage > 0 OR dismissed = 1)) AS read
-       FROM senders ORDER BY name, key LIMIT 100`,
-      weekAgo,
+       FROM senders ORDER BY name, key LIMIT ?`,
+      weekAgo, ADMIN_SENDER_LIMIT,
     ).toArray();
     return {
       items: rows.map((row) => {

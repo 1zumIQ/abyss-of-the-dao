@@ -142,6 +142,11 @@ export const workshopPackageReleaseEntryKind = pgEnum(
   ['worldbook', 'character', 'regex', 'script'],
 );
 
+export const workshopPackageReleaseEntryOperation = pgEnum(
+  'workshop_package_release_entry_operation',
+  ['add', 'replace'],
+);
+
 export const workshopPackageReleaseEntryOrderGroup = pgEnum(
   'workshop_package_release_entry_order_group',
   ['worldbook', 'regex', 'script'],

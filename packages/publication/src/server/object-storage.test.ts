@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  buildReleaseArtifactBlobPathname,
   buildReleaseImageBlobPathname,
   type PutWorkshopBlobInput,
   type WorkshopBlobMetadata,
@@ -13,6 +14,7 @@ import { WorkshopBlobPreconditionFailedError } from '@daoyuan/blob/workshop/serv
 import {
   deleteVerifiedPublicationObject,
   PublicationObjectStorageError,
+  putImmutablePrivatePublicationObject,
   putImmutablePublicationObject,
   readVerifiedPublicationSource,
   type PublicationPublicBlobIdentity,
@@ -213,6 +215,36 @@ describe('publication object storage', () => {
     await expect(rejection).rejects.toBeInstanceOf(PublicationObjectStorageError);
     await expect(rejection).rejects.toMatchObject({ code: 'OBJECT_IDENTITY_CONFLICT' });
     expect(fixture.put).not.toHaveBeenCalled();
+  });
+
+  it('recovers a private archive from exact readback and rejects changed or delegated destinations', async () => {
+    const pathname = buildReleaseArtifactBlobPathname({ packageRecordId, version: '1.0.0' });
+    const url = `https://private.example/${pathname}`;
+    const { downloadUrl: _download, ...head } = metadata({ pathname, url, contentType: 'application/octet-stream' });
+    const store: WorkshopBlobStorePort<'private'> = {
+      access: 'private',
+      head: vi.fn().mockResolvedValueOnce(null).mockResolvedValue(head),
+      put: vi.fn().mockRejectedValue(new Error('Lost response')),
+      get: async () => ({ metadata: head, stream: stream(bytes) }),
+      delete: vi.fn(),
+    };
+    const write = (store: WorkshopBlobStorePort<'private'>) => runPromise(putImmutablePrivatePublicationObject({
+      store,
+      identity: { pathname, sha256, byteLength: bytes.byteLength, contentType: head.contentType },
+      body: bytes,
+      cacheControlMaxAge: 0,
+    }));
+    await expect(write(store)).resolves.toEqual({
+      metadata: head,
+      destination: { pathname, url, etag: head.etag, contentType: head.contentType, byteLength: bytes.byteLength },
+    });
+    for (const changed of [{ etag: 'another-write' }, { url: `${url}?token=temporary` }]) {
+      await expect(write({
+        ...store,
+        get: async () => ({ metadata: { ...head, ...changed }, stream: stream(bytes) }),
+      })).rejects.toMatchObject({ code: 'OBJECT_IDENTITY_CONFLICT' });
+    }
+    expect(store.put).toHaveBeenCalledOnce();
   });
 
   it('conditionally deletes verified bytes and confirms absence', async () => {

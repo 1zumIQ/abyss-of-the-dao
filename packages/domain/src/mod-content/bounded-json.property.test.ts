@@ -82,11 +82,7 @@ describe('bounded JSON decoding', () => {
     );
   });
 
-  // Counterexample: '\uFEFF[]'. The decoder strips a leading BOM before
-  // JSON.parse, but the jsonc-parser scan that runs first already rejects it as
-  // 'invalid-json'. Byte callers never pass one (TextDecoder and Blob.text()
-  // drop it), so only a text caller holding a BOM is affected.
-  it.fails('reads a text with a leading byte order mark like the same text without it', () => {
+  it('reads a text with a leading byte order mark like the same text without it', () => {
     fc.assert(
       fc.property(textArb, (text) => {
         expect(decodeWorkshopBoundedJsonText(`\uFEFF${text}`).value).toEqual(JSON.parse(text));

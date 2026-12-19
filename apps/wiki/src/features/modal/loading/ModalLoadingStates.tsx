@@ -9,9 +9,7 @@ import { ChevronUp, X } from 'lucide-react';
 import { useRouteModalOpeningState, type ModalOpeningImage } from '@/features/modal/navigation/RouteModalCoordinator';
 import { getModalMediaStyle, syncModalSummaryHeight } from '@daoyuan/modal/layout';
 import { deferModalCleanup, lockModalPageScrollWithReplayGuard, ModalFrameEnvelope, type DeferredModalCleanup } from '@daoyuan/modal/frame';
-import {
-  hasWikiPortraitDimensions,
-} from '@/shared/character/portrait';
+import { hasImageDimensions } from '@daoyuan/ui/image';
 import { useImageComponents } from '@daoyuan/ui/image/components';
 import { LoadingSkeleton } from '@/shared/shell/LoadingSkeleton';
 import { InfoGrid } from '@/shared/character/InfoGrid';
@@ -44,7 +42,7 @@ export function CharacterModalLoadingState({
   const name = nameProp ?? opening?.targetName;
   const image = imageProp ?? opening?.image;
   const portrait = image?.portrait;
-  const imageSize = hasWikiPortraitDimensions(portrait)
+  const imageSize = hasImageDimensions(portrait)
     ? { width: portrait.width, height: portrait.height }
     : undefined;
   const mediaStyle = getModalMediaStyle(imageSize);

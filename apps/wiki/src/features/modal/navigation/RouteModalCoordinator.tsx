@@ -11,7 +11,7 @@ import { cleanModalRoutePath } from '@/features/modal/navigation/route-path';
 import type { RouteModalTarget, ScopedModalRouteTarget } from '@/features/modal/navigation/route-types';
 import { primeModalPageScrollLock } from '@daoyuan/modal/frame';
 import { afterNextPaint } from '@daoyuan/modal/frame/after-next-paint';
-import type { WikiPortraitSource } from '@/shared/character/portrait';
+import type { ImageSource } from '@daoyuan/ui/image';
 import type { DecodedImageHandoff } from '@/shared/character/portrait';
 import type { InfoGridCharacter } from '@/shared/character/InfoGrid';
 import { prefetchFullModalRoute } from "./prefetch";
@@ -20,7 +20,7 @@ type RouteModalSource = 'gallery' | 'changelog' | 'rankings' | 'share';
 type RouteModalNavigationMode = 'push' | 'replace';
 
 export type ModalOpeningImage = Readonly<{
-  portrait: WikiPortraitSource;
+  portrait: ImageSource;
   handoff?: DecodedImageHandoff;
 }>;
 

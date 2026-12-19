@@ -2,26 +2,22 @@ import { describe, expect, it } from 'vitest';
 import { decodeFrozenBytes } from '@daoyuan/schema/versioned-envelope-testing';
 
 import {
-  ResolverRequestSchemaVersion,
-  ResolverResponseSchemaVersion,
   ResolverVersion,
-  resolverIssueCodeSchemaV1,
-  resolverIssueSchemaV1,
-  resolverRequestCodec,
-  resolverRequestDataSchemaV1,
-  resolvedResponseDataSchemaV1,
-  resolverResponseCodec,
-  resolverResponseDataSchemaV1,
-  selectableCardComponentIdSchemaV1,
+  resolverIssueCodeSchema,
+  resolverIssueSchema,
+  resolverRequestDataSchema,
+  resolvedResponseDataSchema,
+  resolverResponseDataSchema,
+  trustedCardCoreEntries,
+  trustedCardManifestOfCore,
   trustedCatalogSnapshotCodec,
   trustedCatalogSnapshotDataSchemaV2,
   trustedCatalogSnapshotEnvelopeSchemaV1,
-  type ResolverRequestDataV1,
-  type ResolvedResponseDataV1,
-  type ResolverResponseDataV1,
+  type ResolverRequest,
+  type ResolvedResponse,
+  type ResolverResponse,
   type TrustedCatalogSnapshotDataV2,
 } from './contracts';
-import { cardComponentIdSchema } from '@daoyuan/domain/card-manifest';
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const packageId = `mod:${publisherId}.snow` as const;
@@ -29,17 +25,10 @@ const packageEntryId = 'entry_01890d57-02d8-7cc1-98a1-123456789abc';
 const artifactSha256 = 'b'.repeat(64);
 const cardManifestHash = `sha256:${'c'.repeat(64)}` as const;
 const blobId = `sha256:${'d'.repeat(64)}` as const;
-const legacyComponentId = 'daoyuan.character-injection.legacy' as const;
-const workshopComponentId = 'daoyuan.character-injection.workshop' as const;
 
-function createRequest(): ResolverRequestDataV1 {
+function createRequest(): ResolverRequest {
   return {
     coreVersion: '5.2.0',
-    retainedComponentIds: ['daoyuan.worldbook.core'],
-    replaceableComponentPreferences: [{
-      preferredComponentId: legacyComponentId,
-      candidateComponentIds: [legacyComponentId, workshopComponentId],
-    }],
     packages: [{
       id: packageId,
       selection: {
@@ -70,18 +59,6 @@ function createCatalog(): TrustedCatalogSnapshotDataV2 {
         dependencies: { 'daoyuan.core': '^5.2.0' },
         conflicts: {},
         entries: [],
-      }, {
-        id: legacyComponentId,
-        required: false,
-        dependencies: { 'daoyuan.core': '^5.2.0' },
-        conflicts: { [workshopComponentId]: '^5.2.0' },
-        entries: [],
-      }, {
-        id: workshopComponentId,
-        required: false,
-        dependencies: { 'daoyuan.core': '^5.2.0' },
-        conflicts: { [legacyComponentId]: '^5.2.0' },
-        entries: [],
       }],
     }],
     packages: [{
@@ -106,7 +83,7 @@ function createCatalog(): TrustedCatalogSnapshotDataV2 {
   };
 }
 
-function createResolvedResponse(): ResolvedResponseDataV1 {
+function createResolvedResponse(): ResolvedResponse {
   return {
     status: 'resolved',
     resolverVersion: ResolverVersion,
@@ -115,15 +92,6 @@ function createResolvedResponse(): ResolvedResponseDataV1 {
       version: '5.2.0',
       cardManifestHash,
     },
-    components: [{
-      id: 'daoyuan.core',
-      required: true,
-      effectiveVersion: '5.2.0',
-    }, {
-      id: 'daoyuan.worldbook.core',
-      required: false,
-      effectiveVersion: '5.2.0',
-    }],
     packages: [{
       id: packageId,
       type: 'mod',
@@ -133,79 +101,55 @@ function createResolvedResponse(): ResolvedResponseDataV1 {
       selection: { kind: 'retained-exact' },
     }],
     loadOrder: [
-      { kind: 'component', id: 'daoyuan.core' },
-      { kind: 'component', id: 'daoyuan.worldbook.core' },
+      { kind: 'core', id: 'daoyuan.core' },
       { kind: 'package', id: packageId },
     ],
   };
 }
 
 describe('resolver request contract', () => {
-  it('keeps the core implicit while accepting extensible component IDs', () => {
-    expect(cardComponentIdSchema.safeParse('daoyuan.future.component').success).toBe(true);
-    expect(selectableCardComponentIdSchemaV1.safeParse('daoyuan.future.component').success)
-      .toBe(true);
-    expect(selectableCardComponentIdSchemaV1.safeParse('daoyuan.core').success).toBe(false);
-  });
-
-  it('round-trips only the current installation envelope', () => {
+  it('reads the bare in-process request, without an Envelope', () => {
     const request = createRequest();
-    expect(resolverRequestCodec.decodeJson(resolverRequestCodec.encodeJson(request))).toEqual({
-      schemaVersion: ResolverRequestSchemaVersion,
-      data: request,
-    });
-    expect(resolverRequestCodec.safeDecode({ schemaVersion: 2, data: request }).success).toBe(false);
-    expect(resolverRequestCodec.safeDecode({
-      schemaVersion: 99,
-      data: request,
-    }).success).toBe(false);
+
+    expect(resolverRequestDataSchema.parse(request)).toEqual(request);
+    expect(resolverRequestDataSchema.safeParse({ schemaVersion: 1, data: request }).success).toBe(false);
   });
 
   it('accepts only a canonical core version', () => {
     const request = createRequest();
-    expect(resolverRequestDataSchemaV1.safeParse(request).success).toBe(true);
     for (const coreVersion of ['5.2', 'v5.2.0', '05.2.0', '5.2.0-beta.1']) {
-      expect(resolverRequestDataSchemaV1.safeParse({
+      expect(resolverRequestDataSchema.safeParse({
         ...request,
         coreVersion,
       }).success).toBe(false);
     }
   });
 
-  it('requires installation inputs and strips activation-only additions', () => {
-    expect(resolverRequestDataSchemaV1.safeParse({
-      coreVersion: '5.2.0',
-      enabledComponentIds: ['daoyuan.worldbook.core'],
-      disabledComponentIds: [],
-      packages: [],
-      candidateSelections: [],
-      disabledPackages: [],
-      entryPolicies: [],
-    }).success).toBe(false);
+  it('carries no card choice: component roots, preferences and activation are dropped', () => {
     const request = createRequest();
-    expect(resolverRequestCodec.decode({
-      schemaVersion: ResolverRequestSchemaVersion,
-      data: {
-        ...request,
-        enabledComponentIds: ['daoyuan.worldbook.core'],
-        disabledComponentIds: [],
-        disabledPackages: [packageId],
-        entryPolicies: [{ entryId: packageEntryId, enabled: false }],
-      },
-    }).data).toEqual(request);
+    expect(resolverRequestDataSchema.parse({
+      ...request,
+      retainedComponentIds: ['daoyuan.worldbook.core'],
+      replaceableComponentPreferences: [{
+        preferredComponentId: 'daoyuan.regex.legacy_character_injection',
+        candidateComponentIds: [
+          'daoyuan.regex.legacy_character_injection',
+          'daoyuan.regex.workshop_character_injection',
+        ],
+      }],
+      enabledComponentIds: ['daoyuan.worldbook.core'],
+      disabledPackages: [packageId],
+      entryPolicies: [{ entryId: packageEntryId, enabled: false }],
+    })).toEqual(request);
   });
 
-  it('keeps hard roots, replaceable preferences and exclusions disjoint', () => {
+  it('keeps roots, candidate selections and exclusions disjoint', () => {
     const request = createRequest();
-    expect(resolverRequestDataSchemaV1.safeParse({
-      ...request,
-      retainedComponentIds: [legacyComponentId],
-    }).success).toBe(false);
-    expect(resolverRequestDataSchemaV1.safeParse({
+    expect(resolverRequestDataSchema.safeParse({
       ...request,
       candidateSelections: [{ id: packageId, selection: { kind: 'solve' } }],
     }).success).toBe(false);
-    expect(resolverRequestDataSchemaV1.safeParse({
+    expect(resolverRequestDataSchema.safeParse({
       ...request,
       excludedPackageIds: [packageId],
     }).success).toBe(false);
@@ -213,8 +157,7 @@ describe('resolver request contract', () => {
 
   it('limits retain-exact to installed package roots', () => {
     const request = createRequest();
-    expect(resolverRequestDataSchemaV1.safeParse(request).success).toBe(true);
-    expect(resolverRequestDataSchemaV1.safeParse({
+    expect(resolverRequestDataSchema.safeParse({
       ...request,
       packages: [],
       candidateSelections: [{
@@ -321,41 +264,58 @@ describe('trusted catalog contract', () => {
 });
 
 describe('resolver response contract', () => {
-  it('round-trips only selected installed owners with no activation projection', () => {
+  it('reads the bare in-process response and drops activation projections', () => {
     const response = createResolvedResponse();
-    expect(resolverResponseCodec.decodeJson(
-      resolverResponseCodec.encodeJson(response),
-    )).toEqual({ schemaVersion: ResolverResponseSchemaVersion, data: response });
-    expect(resolverResponseCodec.decode({
-      schemaVersion: ResolverResponseSchemaVersion,
-      data: {
-        ...response,
-        components: response.components.map((component) => ({ ...component, enabled: false })),
-        disabledPackages: [packageId],
-        entryStates: [{ entryId: packageEntryId, enabled: false }],
-      },
-    }).data).toEqual(response);
+    expect(resolverResponseDataSchema.parse(response)).toEqual(response);
+    expect(resolverResponseDataSchema.parse({
+      ...response,
+      components: [{ id: 'daoyuan.core', required: true, effectiveVersion: '5.2.0' }],
+      disabledPackages: [packageId],
+      entryStates: [{ entryId: packageEntryId, enabled: false }],
+    })).toEqual(response);
+    expect(resolverResponseDataSchema.safeParse({ schemaVersion: 1, data: response }).success).toBe(false);
   });
 
-  it.each([2, 99])('rejects resolver response envelope version %i', (schemaVersion) => {
-    expect(resolverResponseCodec.safeDecode({ schemaVersion, data: createResolvedResponse() }).success).toBe(false);
+  it('rejects a response computed with the component resolver', () => {
+    expect(resolverResponseDataSchema.safeParse({
+      ...createResolvedResponse(),
+      resolverVersion: 1,
+    }).success).toBe(false);
   });
 
   const selected = createResolvedResponse();
   it.each([
-    ['missing core', { components: selected.components.slice(1) }],
-    ['inconsistent effective version', {
-      components: selected.components.map((component) => component.id === 'daoyuan.core'
-        ? component : { ...component, effectiveVersion: '5.3.0' }),
+    ['the core missing from the load order', { loadOrder: selected.loadOrder.slice(1) }],
+    ['a selected package missing from the load order', { loadOrder: selected.loadOrder.slice(0, -1) }],
+    ['an unselected package in the load order', {
+      loadOrder: [...selected.loadOrder, { kind: 'package', id: `mod:${publisherId}.other` }],
     }],
-    ['incomplete load order', { loadOrder: selected.loadOrder.slice(0, -1) }],
-    ['unselected component in the load order', { loadOrder: [...selected.loadOrder, { kind: 'component', id: legacyComponentId }] }],
+    ['a card component in the load order', {
+      loadOrder: [...selected.loadOrder, { kind: 'component', id: 'daoyuan.worldbook.core' }],
+    }],
+    ['a repeated load-order node', { loadOrder: [...selected.loadOrder, selected.loadOrder[1]] }],
   ] as const)('rejects a selected closure with %s', (_name, invalid) => {
-    expect(resolvedResponseDataSchemaV1.safeParse({ ...selected, ...invalid }).success).toBe(false);
+    expect(resolvedResponseDataSchema.safeParse({ ...selected, ...invalid }).success).toBe(false);
+  });
+
+  it('names the release and its card components when a release is ineligible', () => {
+    const issue = {
+      code: 'RELEASE_INELIGIBLE',
+      message: 'The release conflicts with a card component',
+      decisionTrail: [],
+      dependencyPath: [],
+      packageId,
+      version: '1.0.0',
+      componentIds: ['daoyuan.realm.immortal'],
+    } as const;
+
+    expect(resolverIssueSchema.safeParse(issue).success).toBe(true);
+    expect(resolverIssueSchema.safeParse({ ...issue, componentIds: [] }).success).toBe(false);
+    expect(resolverIssueSchema.safeParse({ ...issue, componentIds: [packageId] }).success).toBe(false);
   });
 
   it('accepts structured installation failures and exposes their stable codes', () => {
-    const failed: ResolverResponseDataV1 = {
+    const failed: ResolverResponse = {
       status: 'failed',
       resolverVersion: ResolverVersion,
       issues: [{
@@ -371,15 +331,15 @@ describe('resolver response contract', () => {
         },
       }],
     };
-    expect(resolverResponseDataSchemaV1.safeParse(failed).success).toBe(true);
-    expect(resolverIssueSchemaV1.safeParse(failed.issues[0]).success).toBe(true);
-    expect(resolverIssueCodeSchemaV1.options).toEqual([
+    expect(resolverResponseDataSchema.safeParse(failed).success).toBe(true);
+    // Resolver issues are persisted in validation results; their codes are a stored vocabulary.
+    expect(resolverIssueCodeSchema.options).toEqual([
       'CORE_VERSION_UNSUPPORTED',
       'REQUESTED_PACKAGE_UNAVAILABLE',
       'PINNED_RELEASE_UNAVAILABLE',
       'RETAINED_RELEASE_UNAVAILABLE',
+      'RELEASE_INELIGIBLE',
       'PACKAGE_EXCLUDED',
-      'REPLACEABLE_COMPONENT_GROUP_INVALID',
       'DEPENDENCY_TARGET_UNAVAILABLE',
       'DEPENDENCY_RANGE_UNSATISFIED',
       'NO_COMPATIBLE_RELEASE',
@@ -387,6 +347,91 @@ describe('resolver response contract', () => {
       'DEPENDENCY_CYCLE',
       'CORE_UNREACHABLE',
     ]);
+  });
+});
+
+describe('trusted catalog release entries with operations', () => {
+  const addition = { entryId: packageEntryId, kind: 'worldbook', operation: 'add', defaultEnabled: true } as const;
+  const replacement = {
+    entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789abd',
+    kind: 'regex',
+    operation: 'replace',
+    target: { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.玄天界低阶随机npc注入' },
+  } as const;
+
+  function catalogWithRelease(contentVersion: number, entries: readonly unknown[]): unknown {
+    const catalog = createCatalog();
+    return {
+      ...catalog,
+      packages: catalog.packages.map((pkg) => ({
+        ...pkg,
+        releases: pkg.releases.map((release) => ({ ...release, contentVersion, entries })),
+      })),
+    };
+  }
+
+  it('reads additions and replacements tagged entry-content 4', () => {
+    const catalog = catalogWithRelease(4, [addition, replacement]);
+
+    const decoded = trustedCatalogSnapshotCodec.decodeJson(JSON.stringify({ schemaVersion: 2, data: catalog }));
+
+    expect(decoded.data.packages[0]?.releases[0]?.entries).toEqual([addition, replacement]);
+  });
+
+  it('reads a release of replacements alone', () => {
+    expect(trustedCatalogSnapshotDataSchemaV2.safeParse(catalogWithRelease(4, [replacement])).success).toBe(true);
+  });
+
+  it.each([
+    ['a replacement tagged entry-content 3', 3, [replacement]],
+    ['an addition without an operation tagged entry-content 4', 4, [{ entryId: packageEntryId, kind: 'worldbook', defaultEnabled: true }]],
+    ['a replacement without a target', 4, [{ ...replacement, target: undefined }]],
+  ] as const)('rejects %s', (_name, contentVersion, entries) => {
+    expect(trustedCatalogSnapshotDataSchemaV2.safeParse(catalogWithRelease(contentVersion, entries)).success).toBe(false);
+  });
+});
+
+describe('single-core card projection of the trusted catalog', () => {
+  const entries = [
+    { entryId: 'daoyuan.worldbook.境界', kind: 'worldbook', defaultEnabled: true },
+    { entryId: 'daoyuan.regex.玄天界低阶随机npc注入', kind: 'regex', defaultEnabled: false },
+  ] as const;
+
+  it('projects the card as one required core that owns every entry and relates to nothing', () => {
+    expect(trustedCardManifestOfCore({ coreVersion: '5.6.0', cardManifestHash, entries })).toEqual({
+      coreVersion: '5.6.0',
+      cardManifestHash,
+      components: [{
+        id: 'daoyuan.core',
+        required: true,
+        dependencies: {},
+        conflicts: {},
+        entries,
+      }],
+    });
+  });
+
+  it('keeps the frozen catalog shape, so the projection reads as catalog v2', () => {
+    const manifest = trustedCardManifestOfCore({ coreVersion: '5.6.0', cardManifestHash, contentVersion: 2, entries });
+
+    expect(trustedCatalogSnapshotDataSchemaV2.parse({ cardManifests: [manifest], packages: [] }))
+      .toEqual({ cardManifests: [manifest], packages: [] });
+  });
+
+  it('rejects an entry listed twice', () => {
+    expect(() => trustedCardManifestOfCore({
+      coreVersion: '5.6.0',
+      cardManifestHash,
+      entries: [entries[0], entries[0]],
+    })).toThrow();
+  });
+
+  it('reads every entry of a catalog frozen with components as an entry of the core', () => {
+    const manifest = createCatalog().cardManifests[0]!;
+    manifest.components[0]!.entries.push(entries[0]);
+    manifest.components[1]!.entries.push(entries[1]);
+
+    expect(trustedCardCoreEntries(manifest)).toEqual(entries);
   });
 });
 

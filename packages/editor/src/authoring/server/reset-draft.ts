@@ -63,7 +63,7 @@ export function resetWorkshopDraftToRelease(
       } };
       const restored = yield* readPackageReleaseDraft(readTransaction, {
         packageRecordId, packageId: lineage.packageId, packageType: lockedDraft.packageType,
-        releaseId: expectedReleaseId,
+        baseReleaseId: expectedReleaseId,
       });
       if (!restored) return { ok: false, code: 'PACKAGE_RELEASE_DATA_INVALID' };
 

@@ -1,11 +1,13 @@
 import 'server-only';
 
+import { parseWikiQueueQuery, parseWikiRunsQuery } from '@/app/workshop/_lib/wiki-query';
+
 import { z } from 'zod';
 
 import { WORKSHOP_RELEASE_ENTRY_ID_PREFIX } from '@daoyuan/content/workshop-identity';
 import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import type { WorkshopDatabaseExecutor } from '@daoyuan/database/workshop/contract';
-import { isWorkshopEntityEntry, workshopEntryWikiKind } from '@daoyuan/domain/entry-content/facts';
+import { isWorkshopEntityEntry, isWorkshopReplacementEntry, workshopEntryWikiKind } from '@daoyuan/domain/entry-content/facts';
 import type { ReleaseDocument } from '@daoyuan/domain/registry/release-document';
 import { setWikiEntryVisibility } from '@daoyuan/wiki-authoring/server/entry-revisions';
 import {
@@ -34,16 +36,13 @@ import {
   wikiBulkCommandSchema,
   wikiBulkResponseSchema,
   wikiGenerationTotals,
-  wikiQueueQuerySchema,
   wikiQueueResponseSchema,
   wikiRegenerationResultSchema,
   wikiRunResponseSchema,
-  wikiRunsQuerySchema,
   wikiRunsResponseSchema,
   type WikiBulkCommand,
   type WikiBulkResult,
   type WikiBulkTarget,
-  type WikiQueueQuery,
   type WikiRunView,
 } from '@daoyuan/workshop-administration/domain';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
@@ -87,59 +86,10 @@ export type WikiAdministrationHandlerDependencies = GenerationCommands & Readonl
   now?: () => Date;
 }>;
 
-function single(values: URLSearchParams, key: string): string | undefined | null {
-  const all = values.getAll(key);
-  if (all.length > 1) return null;
-  return all[0];
-}
-
-function readQuery(request: Request, keys: readonly string[]): URLSearchParams | null {
-  try {
-    const values = new URL(request.url).searchParams;
-    for (const key of values.keys()) if (!keys.includes(key)) return null;
-    for (const key of keys) if (single(values, key) === null) return null;
-    return values;
-  } catch {
-    return null;
-  }
-}
-
-/** The queue page's query, or null for one it does not take. */
-export function parseWikiQueueQuery(request: Request): WikiQueueQuery | null {
-  const values = readQuery(request, ['queue', 'q', 'work', 'kind', 'model', 'cursorSortAt', 'cursorEntryId']);
-  if (values === null) return null;
-  const sortAt = values.get('cursorSortAt');
-  const entryId = values.get('cursorEntryId');
-  if ((sortAt === null) !== (entryId === null)) return null;
-  const parsed = wikiQueueQuerySchema.safeParse({
-    queue: values.get('queue') ?? undefined,
-    search: values.get('q') ?? undefined,
-    packageRecordId: values.get('work') ?? undefined,
-    kind: values.get('kind') ?? undefined,
-    model: values.get('model') ?? undefined,
-    cursor: sortAt === null || entryId === null ? undefined : { sortAt, entryId },
-  });
-  return parsed.success ? parsed.data : null;
-}
-
-function parseWikiRunsQuery(request: Request) {
-  const values = readQuery(request, ['q', 'status', 'by', 'cursorStartedAt', 'cursorRunId']);
-  if (values === null) return null;
-  const startedAt = values.get('cursorStartedAt');
-  const runId = values.get('cursorRunId');
-  if ((startedAt === null) !== (runId === null)) return null;
-  const parsed = wikiRunsQuerySchema.safeParse({
-    search: values.get('q') ?? undefined,
-    status: values.get('status') ?? undefined,
-    startedBy: values.get('by') ?? undefined,
-    cursor: startedAt === null || runId === null ? undefined : { startedAt, runId },
-  });
-  return parsed.success ? parsed.data : null;
-}
-
 function releaseEntry(release: Release | null, entryId: string) {
   const entry = release?.document.entries[`${WORKSHOP_RELEASE_ENTRY_ID_PREFIX}${entryId}`];
-  return entry !== undefined && isWorkshopEntityEntry(entry) ? entry : null;
+  // A replacement patches another owner's entry; only added entries are Wiki subjects.
+  return entry !== undefined && isWorkshopEntityEntry(entry) && !isWorkshopReplacementEntry(entry) ? entry : null;
 }
 
 function runView(run: WikiGenerationRunRow): WikiRunView {
@@ -344,9 +294,7 @@ export function createWikiAdministrationHttpHandlers(dependencies: WikiAdministr
         const query = parseWikiQueueQuery(request);
         if (query === null) return workshopPublisherAdminHttpError('INVALID_REQUEST');
         const [page, failed] = yield* Effect.all([portStep(() => database((connection) => listWikiQueue(connection, { ...query, limit: WIKI_ADMINISTRATION_PAGE_SIZE }))), portStep(() => failedRuns())], { concurrency: 'unbounded' });
-        const names = yield* entryNames(page.items.map((item) => ({
-          entryId: item.entryId, packageId: item.packageId, version: item.version,
-        })));
+        const names = yield* entryNames(page.items);
         return workshopBrowserJsonResponse(wikiQueueResponseSchema, {
           schemaVersion: WIKI_ENTRY_ADMIN_SCHEMA_VERSION,
           data: {

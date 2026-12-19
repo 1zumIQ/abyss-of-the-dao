@@ -562,9 +562,11 @@ describe('exact ReleaseDocument closure hydration', () => {
       documents: [{ packageId, version, bytes: document.bytes }],
     });
     expect(closure).toMatchObject({ status: 'complete', usage: { entries: 1 } });
-    expect(closure.releases[0]?.document.entries[scriptEntryId]).toEqual(
-      documentInput.entries[scriptEntryId],
-    );
+    // Hydration normalizes an earlier document: each entry is an addition.
+    expect(closure.releases[0]?.document.entries[scriptEntryId]).toEqual({
+      ...documentInput.entries[scriptEntryId],
+      operation: 'add',
+    });
   });
 
   it('wraps hostile identity and linkage failures without leaking wire facts', async () => {

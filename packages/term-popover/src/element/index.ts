@@ -4,6 +4,7 @@ export {
   DAO_TERM_POPOVER_OPEN_EVENT,
   DAO_TERM_POPOVER_TAG_NAME,
   DaoTermPopoverElement,
+  escapeHtml,
   registerDaoTermPopoverElement,
   type TermPopoverConfig,
   type TermPopoverRecord,

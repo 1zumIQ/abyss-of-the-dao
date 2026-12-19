@@ -2,7 +2,12 @@ import { DEFAULT_LOCALE, translate, type Locale } from '@daoyuan/i18n/core';
 
 import type { Route } from 'next';
 import { registryPresentationMessages } from './translations';
-import { workshopExactReleasePagePath, workshopPackagePagePath } from '@daoyuan/content/workshop-identity';
+import {
+  workshopExactReleasePagePath,
+  workshopPackageLocalNameOf,
+  workshopPackagePagePath,
+  workshopPackageTypeOf,
+} from '@daoyuan/content/workshop-identity';
 
 import {
   packageListQueryCodec,
@@ -82,6 +87,14 @@ export function formatFullCount(value: number, locale: Locale = DEFAULT_LOCALE):
 
 export function publisherInitial(displayName: string): string {
   return Array.from(displayName.trim())[0]?.toLocaleUpperCase('en-US') ?? "A";
+}
+
+/**
+ * How a dense row names the owner of the entry a replacement patches: the
+ * core by its ID, a package by its local name. Detail views show the whole ID.
+ */
+export function replacementTargetOwnerLabel(packageId: string): string {
+  return workshopPackageTypeOf(packageId) === undefined ? packageId : workshopPackageLocalNameOf(packageId);
 }
 
 /** Entry kind labels are keyed by the kind itself. */

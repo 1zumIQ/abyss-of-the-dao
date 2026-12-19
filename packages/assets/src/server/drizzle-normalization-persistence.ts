@@ -31,6 +31,8 @@ import {
   lockClaimLineage,
   lockClaimLineageAndUsage,
   lockEditableDraftScope,
+  locateUploadIntent,
+  lockReservedUpload,
   readAuthorizedDraftPackageScope,
   lockMaintenanceLedgers,
   lockNormalizationSettlementIntent,
@@ -56,14 +58,8 @@ export function createDrizzleWorkshopImageNormalizationPersistence(
   return Object.freeze({
     authorizeNormalization(transaction, record) {
       return runPromise(Effect.gen(function* () {
-        const [preliminaryIntent] = yield* awaitPort(transaction
-          .select()
-          .from(workshopImageUploadIntents)
-          .where(and(
-            eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
-            eq(workshopImageUploadIntents.resourceKind, 'image'),
-            eq(workshopImageUploadIntents.environment, record.environment),
-          )));
+        const preliminaryIntent = yield* locateUploadIntent(transaction, record,
+          eq(workshopImageUploadIntents.resourceKind, 'image'));
         if (!preliminaryIntent) return rejection('UPLOAD_INTENT_NOT_FOUND');
         // Deleting a draft clears the intent's draft foreign key.
         if (preliminaryIntent.draftId === null) return rejection('DRAFT_NOT_EDITABLE');
@@ -75,25 +71,9 @@ export function createDrizzleWorkshopImageNormalizationPersistence(
         );
         if (!scope) return rejection('DRAFT_NOT_EDITABLE');
         if (scope.packageRecordId !== preliminaryIntent.packageRecordId) return failure('DRAFT_NOT_EDITABLE');
-        const ownerProfileId = effectivePrivateResourceOwner(record.actor, scope);
-        const [intent] = yield* awaitPort(transaction
-          .select()
-          .from(workshopImageUploadIntents)
-          .where(and(
-            eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
-            eq(workshopImageUploadIntents.ownerProfileId, ownerProfileId),
-            eq(workshopImageUploadIntents.environment, record.environment),
-            eq(workshopImageUploadIntents.packageRecordId, scope.packageRecordId),
-            eq(workshopImageUploadIntents.draftId, preliminaryIntent.draftId),
-          ))
-          .for('update'));
-        if (!intent) return rejection('DRAFT_NOT_EDITABLE');
-        if (intent.uploadDeadlineAt <= record.authorizedAt) {
-          return rejection('UPLOAD_INTENT_EXPIRED');
-        }
-        if (intent.state !== 'reserved' || intent.quotaReleasedAt !== null) {
-          return failure('UPLOAD_INTENT_STATE_CONFLICT');
-        }
+        const locked = yield* lockReservedUpload(transaction, record, scope, preliminaryIntent.draftId, record.authorizedAt);
+        if (!locked.ok) return locked;
+        const intent = locked.value;
         return success(Object.freeze({
           uploadIntentId: intent.uploadIntentId,
           declaredByteLength: intent.declaredByteLength,
@@ -105,17 +85,8 @@ export function createDrizzleWorkshopImageNormalizationPersistence(
 
     rejectNormalization(transaction, record) {
       return runPromise(Effect.gen(function* () {
-        const [preliminaryIntent] = yield* awaitPort(transaction
-          .select({
-            draftId: workshopImageUploadIntents.draftId,
-            packageRecordId: workshopImageUploadIntents.packageRecordId,
-          })
-          .from(workshopImageUploadIntents)
-          .where(and(
-            eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
-            eq(workshopImageUploadIntents.resourceKind, 'image'),
-            eq(workshopImageUploadIntents.environment, record.environment),
-          )));
+        const preliminaryIntent = yield* locateUploadIntent(transaction, record,
+          eq(workshopImageUploadIntents.resourceKind, 'image'));
         if (!preliminaryIntent?.draftId) return rejection('UPLOAD_INTENT_NOT_FOUND');
         const scope = yield* readAuthorizedDraftPackageScope(
           transaction,
@@ -142,14 +113,8 @@ export function createDrizzleWorkshopImageNormalizationPersistence(
 
     claimNormalization(transaction, record) {
       return runPromise(Effect.gen(function* () {
-        const [preliminaryIntent] = yield* awaitPort(transaction
-          .select()
-          .from(workshopImageUploadIntents)
-          .where(and(
-            eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
-            eq(workshopImageUploadIntents.resourceKind, 'image'),
-            eq(workshopImageUploadIntents.environment, record.environment),
-          )));
+        const preliminaryIntent = yield* locateUploadIntent(transaction, record,
+          eq(workshopImageUploadIntents.resourceKind, 'image'));
         if (!preliminaryIntent) return rejection('UPLOAD_INTENT_NOT_FOUND');
         if (preliminaryIntent.draftId === null) return rejection('DRAFT_NOT_EDITABLE');
         let usage: Effect.Success<ReturnType<typeof lockUsage>> | undefined;
@@ -170,25 +135,9 @@ export function createDrizzleWorkshopImageNormalizationPersistence(
         ) {
           return failure('DRAFT_NOT_EDITABLE');
         }
-        const ownerProfileId = effectivePrivateResourceOwner(record.actor, scope);
-        const [intent] = yield* awaitPort(transaction
-          .select()
-          .from(workshopImageUploadIntents)
-          .where(and(
-            eq(workshopImageUploadIntents.uploadIntentId, record.uploadIntentId),
-            eq(workshopImageUploadIntents.ownerProfileId, ownerProfileId),
-            eq(workshopImageUploadIntents.environment, record.environment),
-            eq(workshopImageUploadIntents.packageRecordId, scope.packageRecordId),
-            eq(workshopImageUploadIntents.draftId, preliminaryIntent.draftId),
-          ))
-          .for('update'));
-        if (!intent) return rejection('DRAFT_NOT_EDITABLE');
-        if (intent.uploadDeadlineAt <= record.claimedAt) {
-          return rejection('UPLOAD_INTENT_EXPIRED');
-        }
-        if (intent.state !== 'reserved' || intent.quotaReleasedAt !== null) {
-          return failure('UPLOAD_INTENT_STATE_CONFLICT');
-        }
+        const locked = yield* lockReservedUpload(transaction, record, scope, preliminaryIntent.draftId, record.claimedAt);
+        if (!locked.ok) return locked;
+        const intent = locked.value;
         if (
           intent.declaredByteLength !== record.receivedByteLength
           || intent.declaredMediaType !== record.receivedMediaType

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -6,8 +7,10 @@ import { isDeepStrictEqual } from 'node:util';
 import { catalogDataCardSourcePath } from '@daoyuan/data/paths';
 import { createCardManifestExactNameIndex } from '@daoyuan/rules/card-manifest-integrity';
 import {
+  canonicalizeCardManifest,
+  CARD_MANIFEST_SCHEMA_VERSION,
   WORKSHOP_CHARACTER_POOL_SLOTS,
-  type CardManifestEnvelopeV1,
+  type PersistedCardManifestEnvelope,
   type WorkshopLegacyCharacterPools,
 } from '@daoyuan/domain/card-manifest';
 import {
@@ -20,10 +23,13 @@ import {
 
 import {
   buildCardManifestFromParsedSource,
+  buildCardManifestV2FromParsedSource,
   cardSourceJsonSchema,
 } from './source-builder';
 import {
+  cardManifestSchemaVersionOf,
   planReviewedCardSource,
+  planReviewedCardSourceV2,
 } from './reviewed-source-plan';
 
 const OUTPUT_DIRECTORY = fileURLToPath(
@@ -59,12 +65,16 @@ function computeObjectPatch(base: unknown, target: unknown): unknown {
   return patch;
 }
 
-function computeManifestDelta(
-  base: CardManifestEnvelopeV1,
-  target: CardManifestEnvelopeV1,
+/**
+ * The delta from one manifest to the next of the same schema version. v1
+ * manifests list components, v2 manifests Entry Groups; both list entries.
+ */
+export function computeManifestDelta(
+  base: PersistedCardManifestEnvelope,
+  target: PersistedCardManifestEnvelope,
 ): PlainObject {
-  const baseData = base.data;
-  const targetData = target.data;
+  const baseData: Readonly<Record<string, unknown>> = base.data;
+  const targetData: Readonly<Record<string, unknown>> = target.data;
   const delta: PlainObject = {};
   const deletedTopLevel: string[] = [];
 
@@ -79,13 +89,14 @@ function computeManifestDelta(
   }
   if (deletedTopLevel.length > 0) delta.$del = deletedTopLevel;
 
-  function diffItems<T>(
-    items: 'components' | 'entries',
-    order: 'componentOrder' | 'entryOrder',
-    before: readonly T[],
-    after: readonly T[],
-    idOf: (item: T) => string,
+  function diffItems(
+    items: 'components' | 'entryGroups' | 'entries',
+    order: 'componentOrder' | 'entryGroupOrder' | 'entryOrder',
+    idKey: 'id' | 'entryId',
   ) {
+    const before = (baseData[items] ?? []) as readonly PlainObject[];
+    const after = (targetData[items] ?? []) as readonly PlainObject[];
+    const idOf = (item: PlainObject) => String(item[idKey]);
     const byId = new Map(before.map((item) => [idOf(item), item]));
     const targetOrder = after.map(idOf);
     if (!isDeepStrictEqual(before.map(idOf), targetOrder)) delta[order] = targetOrder;
@@ -98,8 +109,12 @@ function computeManifestDelta(
     if (Object.keys(patches).length > 0) delta[items] = patches;
   }
 
-  diffItems('components', 'componentOrder', baseData.components, targetData.components, (item) => item.id);
-  diffItems('entries', 'entryOrder', baseData.entries, targetData.entries, (item) => item.entryId);
+  if (target.schemaVersion === CARD_MANIFEST_SCHEMA_VERSION) {
+    diffItems('components', 'componentOrder', 'id');
+  } else {
+    diffItems('entryGroups', 'entryGroupOrder', 'id');
+  }
+  diffItems('entries', 'entryOrder', 'entryId');
   return delta;
 }
 
@@ -126,20 +141,38 @@ function readSource(coreVersion: CardManifestCoreVersion): unknown {
   return JSON.parse(fs.readFileSync(catalogDataCardSourcePath(coreVersion), 'utf8')) as unknown;
 }
 
+/**
+ * The reviewed manifest of a registered core, in the schema version it
+ * publishes: a shipped v1 core reproduces its exact published bytes, and
+ * every later core is a single-core v2 manifest.
+ */
 export function buildReviewedCardManifestEnvelope(
   coreVersion: CardManifestCoreVersion,
-): CardManifestEnvelopeV1 {
+): PersistedCardManifestEnvelope {
   return buildReviewedCardArtifacts(coreVersion).envelope;
 }
 
-function buildReviewedCardArtifacts(coreVersion: CardManifestCoreVersion) {
-  const source = cardSourceJsonSchema.parse(readSource(coreVersion));
-  const { plan, characterPoolArtifacts } = planReviewedCardSource(source, coreVersion);
-  return { coreVersion, envelope: buildCardManifestFromParsedSource(source, plan), pools: characterPoolArtifacts?.legacyPools };
+/** Reads the exact registered card source of a core, as the generator does. */
+export function readRegisteredCardSource(coreVersion: CardManifestCoreVersion) {
+  return cardSourceJsonSchema.parse(readSource(coreVersion));
+}
+
+function buildReviewedCardArtifacts(coreVersion: CardManifestCoreVersion): Readonly<{
+  coreVersion: CardManifestCoreVersion;
+  envelope: PersistedCardManifestEnvelope;
+  pools: WorkshopLegacyCharacterPools | undefined;
+}> {
+  const source = readRegisteredCardSource(coreVersion);
+  if (cardManifestSchemaVersionOf(coreVersion) === CARD_MANIFEST_SCHEMA_VERSION) {
+    const { plan, characterPoolArtifacts } = planReviewedCardSource(source, coreVersion);
+    return { coreVersion, envelope: buildCardManifestFromParsedSource(source, plan), pools: characterPoolArtifacts?.legacyPools };
+  }
+  const { plan, characterPoolArtifacts } = planReviewedCardSourceV2(source, coreVersion);
+  return { coreVersion, envelope: buildCardManifestV2FromParsedSource(source, plan), pools: characterPoolArtifacts?.legacyPools };
 }
 
 function renderPublishedCardManifestModule(
-  envelope: CardManifestEnvelopeV1,
+  envelope: PersistedCardManifestEnvelope,
 ): string {
   return [
     '/* This file is generated from reviewed built-in identity facts and source.json. */',
@@ -195,14 +228,10 @@ function renderPublishedWorkshopCharacterPoolsModule(poolsByVersion: ReadonlyMap
     '/* This file is generated from reviewed character-pool Regex sources. */',
     '/* Run the card-data CardManifest generator; do not edit this projection. */',
     '',
-    `export const WORKSHOP_CHARACTER_POOL_SLOTS = Object.freeze(${JSON.stringify(WORKSHOP_CHARACTER_POOL_SLOTS, null, 2)} as const);`,
+    "import type { WorkshopCharacterPoolCoreVersion, WorkshopLegacyCharacterPools } from '@daoyuan/domain/card-manifest';",
+    "export type { WorkshopCharacterPoolCoreVersion, WorkshopLegacyCharacterPools, WorkshopCharacterPoolSlot } from '@daoyuan/domain/card-manifest';",
     '',
-    'export type WorkshopCharacterPoolSlot = typeof WORKSHOP_CHARACTER_POOL_SLOTS[number];',
-    'export type WorkshopCharacterPoolCoreVersion = keyof typeof WORKSHOP_LEGACY_CHARACTER_POOLS_BY_CORE_VERSION;',
-    'export type WorkshopLegacyCharacterPools = readonly [',
-    '  readonly string[], readonly string[], readonly string[], readonly string[],',
-    '  readonly string[], readonly string[], readonly string[], readonly string[],',
-    '];',
+    `export const WORKSHOP_CHARACTER_POOL_SLOTS = Object.freeze(${JSON.stringify(WORKSHOP_CHARACTER_POOL_SLOTS, null, 2)} as const);`,
     '',
     'function freezeSlot(slot: readonly string[]): readonly string[] {',
     '  return Object.freeze(slot);',
@@ -218,7 +247,7 @@ function renderPublishedWorkshopCharacterPoolsModule(poolsByVersion: ReadonlyMap
     '',
     'export const WORKSHOP_LEGACY_CHARACTER_POOLS_BY_CORE_VERSION = Object.freeze({',
     ...versionPools,
-    '});',
+    '} satisfies Record<WorkshopCharacterPoolCoreVersion, WorkshopLegacyCharacterPools>);',
     '',
     'export function getWorkshopLegacyCharacterPools(',
     '  coreVersion: string,',
@@ -255,7 +284,12 @@ export function renderPublishedCardManifestArtifacts(): readonly PublishedCardMa
   for (const card of cards) {
     const fullContents = renderPublishedCardManifestModule(card.envelope);
     let contents = fullContents;
-    if (previousCard !== undefined && chainLength < MAX_DELTA_CHAIN_LENGTH) {
+    // A delta applies only between manifests of one schema version.
+    if (
+      previousCard !== undefined
+      && previousCard.envelope.schemaVersion === card.envelope.schemaVersion
+      && chainLength < MAX_DELTA_CHAIN_LENGTH
+    ) {
       const delta = computeManifestDelta(previousCard.envelope, card.envelope);
       const deltaContents = renderPublishedCardManifestDeltaModule(previousCard.coreVersion, delta);
       const nextCumulativeDeltaChars = cumulativeDeltaChars + deltaContents.length;
@@ -279,6 +313,22 @@ export function renderPublishedCardManifestArtifacts(): readonly PublishedCardMa
   }
 
   return [
+    {
+      path: fileURLToPath(new URL('../published-hashes.ts', import.meta.url)),
+      label: 'published-hashes',
+      contents: [
+        '/* Generated by the CardManifest generator; do not edit. */',
+        "import type { CardManifestCoreVersion } from '@daoyuan/content/versioning/cards';",
+        '',
+        'export const PUBLISHED_CARD_MANIFEST_HASHES = Object.freeze({',
+        ...cards.map(({ coreVersion, envelope }) => {
+          const hash = createHash('sha256').update(canonicalizeCardManifest(envelope)).digest('hex');
+          return `  '${coreVersion}': 'sha256:${hash}',`;
+        }),
+        '} as const satisfies Record<CardManifestCoreVersion, `sha256:${string}`>);',
+        '',
+      ].join('\n'),
+    },
     { path: LOADERS_OUTPUT_PATH, label: 'published-loaders', contents: renderPublishedCardManifestLoaders() },
     { path: CHARACTER_POOLS_OUTPUT_PATH, label: 'character-pools', contents: renderPublishedWorkshopCharacterPoolsModule(pools) },
     ...manifestArtifacts,

@@ -25,6 +25,11 @@ const bridgeNode = {
   conflicts: {},
 } as const;
 
+const cyclicBridgeInventory = [
+  { ...bridgeNode, dependencies: { 'dlc:daoyuan.loop': '^1.0.0' } },
+  { id: 'dlc:daoyuan.loop', dependencies: { 'dlc:daoyuan.bridge': '^1.0.0' }, conflicts: {} },
+] as const;
+
 function manifestWithComponentRelations(
   componentId: string,
   relations: Readonly<{
@@ -239,19 +244,30 @@ describe('CardManifest frozen-catalog integrity', () => {
     const manifest = manifestWithComponentRelations('daoyuan.聚宝乾坤', {
       dependencies: { 'dlc:daoyuan.bridge': '^1.0.0' },
     });
-    const cyclicBridge = {
+
+    expect(validateCardManifestCatalogTargetIntegrity(
+      manifest,
+      cyclicBridgeInventory,
+    ).manifest).toEqual(manifest);
+    expect(() => validateCardManifestCatalogIntegrity(
+      manifest,
+      cyclicBridgeInventory,
+    )).toThrow('Resolver dependency cycle');
+  });
+
+  it('reads a package dependency on a card component as a dependency on the core', () => {
+    const manifest = manifestWithComponentRelations('daoyuan.聚宝乾坤', {
+      dependencies: { 'dlc:daoyuan.bridge': '^1.0.0' },
+    });
+    // A historical package relation never names a component node, so it
+    // cannot close a cycle through one.
+    const componentDependentBridge = {
       ...bridgeNode,
       dependencies: { 'daoyuan.聚宝乾坤': '>=5.2.0 <6.0.0' },
     };
 
-    expect(validateCardManifestCatalogTargetIntegrity(
-      manifest,
-      [cyclicBridge],
-    ).manifest).toEqual(manifest);
-    expect(() => validateCardManifestCatalogIntegrity(
-      manifest,
-      [cyclicBridge],
-    )).toThrow('Resolver dependency cycle');
+    expect(validateCardManifestCatalogIntegrity(manifest, [componentDependentBridge]))
+      .toEqual(manifest);
   });
 
   it('requires every dependency and conflict target to exist', () => {
@@ -276,18 +292,14 @@ describe('CardManifest frozen-catalog integrity', () => {
     )).toThrow('CardComponent daoyuan.聚宝乾坤 does not reach daoyuan.core');
   });
 
-  it('rejects cycles that cross the manifest and package inventory boundary', () => {
+  it('rejects cycles in the package inventory a manifest depends on', () => {
     const manifest = manifestWithComponentRelations('daoyuan.聚宝乾坤', {
       dependencies: { 'dlc:daoyuan.bridge': '^1.0.0' },
     });
-    const cyclicBridge = {
-      ...bridgeNode,
-      dependencies: { 'daoyuan.聚宝乾坤': '>=5.2.0 <6.0.0' },
-    };
 
     expect(() => validateCardManifestCatalogIntegrity(
       manifest,
-      [cyclicBridge],
+      cyclicBridgeInventory,
     )).toThrow(CardManifestCatalogIntegrityError);
   });
 });

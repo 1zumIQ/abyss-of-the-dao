@@ -1,42 +1,45 @@
 'use client';
-import { codePointLength, truncateCodePoints } from '@daoyuan/schema/text';
+import { codePointLimit } from '@daoyuan/ui/code-point-limit';
 import { useTranslations } from '@daoyuan/i18n/react';
-import { messages } from './messages';
 import {
+  OPENING_LINE_MAX_LENGTH,
   OPENING_NAME_MAX_LENGTH,
+  OPENING_PARAGRAPH_MAX_LENGTH,
+  OPENING_PROFICIENCY_MAX,
+  OPENING_PROFICIENCY_MIN,
+  openingNameKey,
   type Companion,
   type Fortune,
   type Technique,
 } from '@daoyuan/domain/opening/contracts';
 import { Button } from '@daoyuan/ui/button';
-import { Checkbox } from '@daoyuan/ui/checkbox';
-import { Field, FieldLabel } from '@daoyuan/ui/field';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@daoyuan/ui/dropdown-menu';
 import { Input } from '@daoyuan/ui/input';
-import { ArrowDown, ArrowUp, Copy, Trash2 } from 'lucide-react';
+import { Textarea } from '@daoyuan/ui/textarea';
+import { ChevronDown, ChevronUp, Copy, Plus, Trash2, X } from 'lucide-react';
+import type { ReactNode } from 'react';
 
-import { OpeningCompanionFields, OpeningTextField } from './OpeningTextFields';
+import { messages } from './messages';
+import { IncludeBox, initialOf, insertAfter, moveItem, nextOpeningItemName, Tip } from './opening-ui';
 
-function nextOpeningItemName(label: string, existing: readonly { name: string }[]): string {
-  const names = new Set(existing.map((item) => item.name.trim()));
-  const base = truncateCodePoints(label, OPENING_NAME_MAX_LENGTH).trimEnd();
-  let suffix = 1;
-  let name = base;
-  while (names.has(name)) {
-    const ending = ` ${++suffix}`;
-    name = truncateCodePoints(base, OPENING_NAME_MAX_LENGTH - codePointLength(ending)).trimEnd() + ending;
-  }
-  return name;
+/** The section head of a list: the include box of a partial combination, the title, then a note and the count. */
+function ListSectionHead({ headingId, title, count, note, include }: Readonly<{
+  headingId: string;
+  title: string;
+  count: number;
+  note?: string | null;
+  include: ReactNode;
+}>) {
+  return (
+    <div className="c-opening-sec__head">
+      {include}
+      <h4 id={headingId}>{title}</h4>
+      <span className="c-opening-sec__aside">{note ? <span>{note}</span> : null}{count}</span>
+    </div>
+  );
 }
 
-function moveItem<T>(items: readonly T[], index: number, direction: -1 | 1): T[] {
-  const result = [...items];
-  const destination = index + direction;
-  if (destination < 0 || destination >= items.length) return result;
-  [result[index], result[destination]] = [result[destination]!, result[index]!];
-  return result;
-}
-
-function OpeningItemActions({ name, index, count, disabled, onMove, onCopy, onDelete }: Readonly<{
+function ItemActions({ name, index, count, disabled, onMove, onCopy, onDelete }: Readonly<{
   name: string;
   index: number;
   count: number;
@@ -46,132 +49,241 @@ function OpeningItemActions({ name, index, count, disabled, onMove, onCopy, onDe
   onDelete: () => void;
 }>) {
   const translateCopy = useTranslations(messages);
+  const deleteLabel = translateCopy('openingitemactions.delete', { value1: name });
   return (
-    <div className="c-opening-item__actions">
-      <Button type="button" variant="ghost" size="icon-sm" disabled={disabled || index === 0} aria-label={translateCopy("openingitemactions.moveUp", { value1: String(name) })} onClick={() => onMove(-1)}><ArrowUp aria-hidden="true" /></Button>
-      <Button type="button" variant="ghost" size="icon-sm" disabled={disabled || index === count - 1} aria-label={translateCopy("openingitemactions.moveDown", { value1: String(name) })} onClick={() => onMove(1)}><ArrowDown aria-hidden="true" /></Button>
-      <Button type="button" variant="ghost" size="icon-sm" disabled={disabled} aria-label={translateCopy("openingitemactions.copy", { value1: String(name) })} onClick={onCopy}><Copy aria-hidden="true" /></Button>
-      <Button type="button" variant="ghost" size="icon-sm" disabled={disabled} aria-label={translateCopy("openingitemactions.delete", { value1: String(name) })} onClick={onDelete}><Trash2 aria-hidden="true" /></Button>
-    </div>
+    <span className="c-opening-item__actions">
+      <Tip label={translateCopy('presetlist.moveUp')}>
+        <Button type="button" variant="ghost" size="icon-sm" disabled={disabled || index === 0} aria-label={translateCopy('openingitemactions.moveUp', { value1: name })} onClick={() => onMove(-1)}><ChevronUp aria-hidden="true" /></Button>
+      </Tip>
+      <Tip label={translateCopy('presetlist.moveDown')}>
+        <Button type="button" variant="ghost" size="icon-sm" disabled={disabled || index === count - 1} aria-label={translateCopy('openingitemactions.moveDown', { value1: name })} onClick={() => onMove(1)}><ChevronDown aria-hidden="true" /></Button>
+      </Tip>
+      <Tip label={translateCopy('copy')}>
+        <Button type="button" variant="ghost" size="icon-sm" disabled={disabled} aria-label={translateCopy('openingitemactions.copy', { value1: name })} onClick={onCopy}><Copy aria-hidden="true" /></Button>
+      </Tip>
+      <Tip label={deleteLabel}>
+        <Button type="button" variant="ghost" size="icon-sm" className="c-opening-danger" disabled={disabled} aria-label={deleteLabel} onClick={onDelete}><Trash2 aria-hidden="true" /></Button>
+      </Tip>
+    </span>
   );
 }
 
-export function OpeningListPresence({ title, included, disabled, onChange }: Readonly<{
-  title: string;
-  included: boolean;
-  disabled: boolean;
-  onChange: (included: boolean) => void;
-}>) {
-  const translateCopy = useTranslations(messages);
-  return (
-    <label className="c-opening-field__include">
-      <Checkbox aria-label={translateCopy("openinglistpresence.includes", { value1: String(title) })} checked={included} disabled={disabled} onCheckedChange={(checked) => onChange(checked === true)} />
-      <span>{translateCopy("openinglistpresence.includes", { value1: title })}</span>
-    </label>
-  );
+function AddRow({ label, disabled, onClick }: Readonly<{ label: string; disabled: boolean; onClick: () => void }>) {
+  return <button type="button" className="c-opening-table__add" disabled={disabled} onClick={onClick}><Plus aria-hidden="true" />{label}</button>;
 }
 
-export function OpeningFortuneFields({ value, disabled, idPrefix, onChange }: Readonly<{
-  value: readonly Fortune[];
-  disabled: boolean;
-  idPrefix: string;
-  onChange: (value: Fortune[]) => void;
-}>) {
-  const translateCopy = useTranslations(messages);
-  return (
-    <div className="c-opening-items">
-      {value.map((item, index) => (
-        <section key={index} className="c-opening-item" aria-label={translateCopy("openingfortunefields.fortune", { value1: String(index + 1) })}>
-          <div className="c-opening-item__head">
-            <h4>{translateCopy("openingfortunefields.fortune", { value1: String(index + 1) })}</h4>
-            <OpeningItemActions name={translateCopy("openingfortunefields.fortune", { value1: String(index + 1) })} index={index} count={value.length} disabled={disabled}
-              onMove={(direction) => onChange(moveItem(value, index, direction))}
-              onCopy={() => onChange([...value, { ...item, name: nextOpeningItemName(translateCopy("openingpresetsworkspace.copy", { value1: String(item.name) }), value) }])}
-              onDelete={() => onChange(value.filter((_, itemIndex) => itemIndex !== index))}
-            />
-          </div>
-          <OpeningTextField id={`${idPrefix}-${index}-name`} label={translateCopy("openingfortunefields.fortuneName", { value1: String(index + 1) })} maxLength={OPENING_NAME_MAX_LENGTH} value={item.name} disabled={disabled} onChange={(name) => onChange(value.map((candidate, itemIndex) => itemIndex === index ? { ...candidate, name: name ?? '' } : candidate))} />
-          <OpeningTextField id={`${idPrefix}-${index}-description`} label={translateCopy("openingfortunefields.fortuneEffect", { value1: String(index + 1) })} value={item.description} paragraph disabled={disabled} onChange={(description) => onChange(value.map((candidate, itemIndex) => itemIndex === index ? { ...candidate, description: description ?? '' } : candidate))} />
-        </section>
-      ))}
-      <Button type="button" variant="outline" disabled={disabled} onClick={() => onChange([...value, { name: nextOpeningItemName(translateCopy("openingfortunefields.newFortune"), value), description: '' }])}>{translateCopy("addFortune")}</Button>
-    </div>
-  );
+function optionalLine(value: string): string | undefined {
+  return value === '' ? undefined : value;
 }
 
-export function OpeningTechniqueFields({ value, disabled, idPrefix, onChange }: Readonly<{
+export function OpeningTechniqueFields({ value, included, partial, disabled, idPrefix, onInclude, onChange }: Readonly<{
   value: readonly Technique[];
+  included: boolean;
+  partial: boolean;
   disabled: boolean;
   idPrefix: string;
+  onInclude: (included: boolean) => void;
   onChange: (value: Technique[]) => void;
 }>) {
   const translateCopy = useTranslations(messages);
-  function update(index: number, change: Partial<Technique>, remove?: 'type' | 'realm' | 'proficiency') {
+  const locked = disabled || !included;
+  function update(index: number, change: Partial<Technique>) {
     onChange(value.map((candidate, itemIndex) => {
       if (itemIndex !== index) return candidate;
-      const next = { ...candidate, ...change };
-      if (remove) delete next[remove];
+      const next: Technique = { ...candidate, ...change };
+      for (const key of ['type', 'realm', 'proficiency'] as const) if (key in change && change[key] === undefined) delete next[key];
       return next;
     }));
   }
   return (
-    <div className="c-opening-items">
-      {value.map((item, index) => (
-        <section key={index} className="c-opening-item" aria-label={translateCopy("openingtechniquefields.technique", { value1: String(index + 1) })}>
-          <div className="c-opening-item__head">
-            <h4>{translateCopy("openingtechniquefields.technique", { value1: String(index + 1) })}</h4>
-            <OpeningItemActions name={translateCopy("openingtechniquefields.technique", { value1: String(index + 1) })} index={index} count={value.length} disabled={disabled}
-              onMove={(direction) => onChange(moveItem(value, index, direction))}
-              onCopy={() => onChange([...value, { ...item, name: nextOpeningItemName(translateCopy("openingpresetsworkspace.copy", { value1: String(item.name) }), value) }])}
-              onDelete={() => onChange(value.filter((_, itemIndex) => itemIndex !== index))}
-            />
-          </div>
-          <div className="c-opening-fields">
-            <OpeningTextField id={`${idPrefix}-${index}-name`} label={translateCopy("openingtechniquefields.techniqueName", { value1: String(index + 1) })} maxLength={OPENING_NAME_MAX_LENGTH} value={item.name} disabled={disabled} onChange={(name) => update(index, { name: name ?? '' })} />
-            <OpeningTextField id={`${idPrefix}-${index}-type`} label={translateCopy("openingtechniquefields.techniqueType", { value1: String(index + 1) })} value={item.type} optional disabled={disabled} onChange={(type) => update(index, type === undefined ? {} : { type }, type === undefined ? 'type' : undefined)} />
-            <OpeningTextField id={`${idPrefix}-${index}-realm`} label={translateCopy("openingtechniquefields.techniqueRealm", { value1: String(index + 1) })} value={item.realm} optional disabled={disabled} onChange={(realm) => update(index, realm === undefined ? {} : { realm }, realm === undefined ? 'realm' : undefined)} />
-            <Field>
-              <div className="c-opening-field__label">
-                <FieldLabel htmlFor={`${idPrefix}-${index}-proficiency`}>{translateCopy("proficiency")}</FieldLabel>
-                <OpeningListPresence title={translateCopy("openingtechniquefields.techniqueProficiency", { value1: String(index + 1) })} included={item.proficiency !== undefined} disabled={disabled} onChange={(included) => update(index, included ? { proficiency: 0 } : {}, included ? undefined : 'proficiency')} />
+    <section className="c-opening-sec" aria-labelledby={`${idPrefix}-heading`}>
+      <ListSectionHead
+        headingId={`${idPrefix}-heading`}
+        title={translateCopy('techniques')}
+        count={value.length}
+        include={partial ? <IncludeBox label={translateCopy('openinglistpresence.includes', { value1: translateCopy('techniques') })} checked={included} disabled={disabled} onChange={onInclude} /> : null}
+      />
+      <div className="c-opening-table">
+        {value.map((item, index) => {
+          const label = translateCopy('openingtechniquefields.technique', { value1: String(index + 1) });
+          const name = item.name || label;
+          const id = (field: string) => `${idPrefix}-${index}-${field}`;
+          return (
+            <div key={index} className="c-opening-item" role="group" aria-label={label}>
+              <div className="c-opening-item__head">
+                <span className="c-opening-item__n">{index + 1}</span>
+                <Input id={id('name')} className="c-opening-item__name" value={item.name} placeholder={translateCopy('techniqueName')} aria-label={translateCopy('openingtechniquefields.techniqueName', { value1: String(index + 1) })} disabled={locked} {...codePointLimit(OPENING_NAME_MAX_LENGTH)} onChange={(event) => update(index, { name: event.currentTarget.value })} />
+                <ItemActions name={name} index={index} count={value.length} disabled={locked}
+                  onMove={(direction) => onChange(moveItem(value, index, direction))}
+                  onCopy={() => onChange(insertAfter(value, index, { ...item, name: nextOpeningItemName(translateCopy('openingpresetsworkspace.copy', { value1: item.name }), value) }))}
+                  onDelete={() => onChange(value.filter((_, itemIndex) => itemIndex !== index))} />
               </div>
-              <Input id={`${idPrefix}-${index}-proficiency`} aria-label={translateCopy("openingtechniquefields.techniqueProficiency", { value1: String(index + 1) })} type="number" min={0} max={100} step="any" value={item.proficiency ?? ''} disabled={disabled || item.proficiency === undefined} onChange={(event) => {
-                const proficiency = event.currentTarget.valueAsNumber;
-                if (Number.isFinite(proficiency)) update(index, { proficiency });
-              }} />
-            </Field>
-            <OpeningTextField id={`${idPrefix}-${index}-description`} label={translateCopy("openingtechniquefields.techniqueDescription", { value1: String(index + 1) })} value={item.description} paragraph disabled={disabled} onChange={(description) => update(index, { description: description ?? '' })} />
-          </div>
-        </section>
-      ))}
-      <Button type="button" variant="outline" disabled={disabled} onClick={() => onChange([...value, { name: nextOpeningItemName(translateCopy("openingtechniquefields.newTechnique"), value), description: '' }])}>{translateCopy("addTechnique")}</Button>
-    </div>
+              <div className="c-opening-tech">
+                <label className="c-opening-tech__field">
+                  <span>{translateCopy('techniqueType')}</span>
+                  <Input id={id('type')} value={item.type ?? ''} placeholder={translateCopy('techniqueTypeExample')} aria-label={translateCopy('openingtechniquefields.techniqueType', { value1: String(index + 1) })} disabled={locked} {...codePointLimit(OPENING_LINE_MAX_LENGTH)} onChange={(event) => update(index, { type: optionalLine(event.currentTarget.value) })} />
+                </label>
+                <label className="c-opening-tech__field">
+                  <span>{translateCopy('techniqueRealm')}</span>
+                  <Input id={id('realm')} value={item.realm ?? ''} placeholder={translateCopy('techniqueRealmExample')} aria-label={translateCopy('openingtechniquefields.techniqueRealm', { value1: String(index + 1) })} disabled={locked} {...codePointLimit(OPENING_LINE_MAX_LENGTH)} onChange={(event) => update(index, { realm: optionalLine(event.currentTarget.value) })} />
+                </label>
+                <label className="c-opening-tech__field c-opening-tech__field--num">
+                  <span>{translateCopy('proficiency')}</span>
+                  <Input id={id('proficiency')} type="number" min={OPENING_PROFICIENCY_MIN} max={OPENING_PROFICIENCY_MAX} step="any" value={item.proficiency ?? ''} aria-label={translateCopy('openingtechniquefields.techniqueProficiency', { value1: String(index + 1) })} disabled={locked} onChange={(event) => {
+                    const proficiency = event.currentTarget.valueAsNumber;
+                    update(index, { proficiency: Number.isFinite(proficiency) ? Math.min(OPENING_PROFICIENCY_MAX, Math.max(OPENING_PROFICIENCY_MIN, proficiency)) : undefined });
+                  }} />
+                  <small>{translateCopy('proficiencyMax')}</small>
+                </label>
+              </div>
+              <Textarea id={id('description')} className="c-opening-item__effect" rows={3} value={item.description} placeholder={translateCopy('techniqueDescription')} aria-label={translateCopy('openingtechniquefields.techniqueDescription', { value1: String(index + 1) })} disabled={locked} {...codePointLimit(OPENING_PARAGRAPH_MAX_LENGTH)} onChange={(event) => update(index, { description: event.currentTarget.value })} />
+            </div>
+          );
+        })}
+        {value.length === 0 ? <p className="c-opening-table__empty">{translateCopy('noTechniques')}</p> : null}
+        <AddRow label={translateCopy('addTechnique')} disabled={locked} onClick={() => onChange([...value, { name: nextOpeningItemName(translateCopy('openingtechniquefields.newTechnique'), value), description: '', proficiency: 0 }])} />
+      </div>
+    </section>
   );
 }
 
-export function OpeningCompanionList({ value, disabled, idPrefix, onChange }: Readonly<{
-  value: readonly Companion[];
+export function OpeningFortuneFields({ value, included, partial, disabled, lockedMode, idPrefix, onInclude, onChange }: Readonly<{
+  value: readonly Fortune[];
+  included: boolean;
+  partial: boolean;
   disabled: boolean;
+  /** The mode label when the preset's mode keeps custom fortunes out. */
+  lockedMode: string | null;
   idPrefix: string;
-  onChange: (value: Companion[]) => void;
+  onInclude: (included: boolean) => void;
+  onChange: (value: Fortune[]) => void;
 }>) {
   const translateCopy = useTranslations(messages);
+  const locked = disabled || !included;
+  const fieldsLocked = locked || lockedMode !== null;
+  function update(index: number, change: Partial<Fortune>) {
+    onChange(value.map((candidate, itemIndex) => itemIndex === index ? { ...candidate, ...change } : candidate));
+  }
   return (
-    <div className="c-opening-items">
-      {value.map((item, index) => (
-        <section key={index} className="c-opening-item" aria-label={translateCopy("openingcompanionlist.daoCompanion", { value1: String(index + 1) })}>
-          <div className="c-opening-item__head">
-            <h4>{translateCopy("openingcompanionlist.daoCompanion", { value1: String(index + 1) })}</h4>
-            <OpeningItemActions name={translateCopy("openingcompanionlist.daoCompanion", { value1: String(index + 1) })} index={index} count={value.length} disabled={disabled}
-              onMove={(direction) => onChange(moveItem(value, index, direction))}
-              onCopy={() => onChange([...value, { ...item, name: nextOpeningItemName(translateCopy("openingpresetsworkspace.copy", { value1: String(item.name) }), value) }])}
-              onDelete={() => onChange(value.filter((_, itemIndex) => itemIndex !== index))}
-            />
-          </div>
-          <OpeningCompanionFields idPrefix={`${idPrefix}-${index}`} value={item} disabled={disabled} partial={false} onChange={(next) => onChange(value.map((candidate, itemIndex) => itemIndex === index ? { ...next, name: next.name ?? '' } : candidate))} />
-        </section>
-      ))}
-      <Button type="button" variant="outline" disabled={disabled} onClick={() => onChange([...value, { name: nextOpeningItemName(translateCopy("openingcompanionlist.newDaoCompanion"), value) }])}>{translateCopy("addDaoCompanion")}</Button>
-    </div>
+    <section className="c-opening-sec" aria-labelledby={`${idPrefix}-heading`}>
+      <ListSectionHead
+        headingId={`${idPrefix}-heading`}
+        title={translateCopy('fortunes')}
+        count={value.length}
+        note={lockedMode === null ? null : translateCopy('fortunesLocked', { value1: lockedMode })}
+        include={partial ? <IncludeBox label={translateCopy('openinglistpresence.includes', { value1: translateCopy('fortunes') })} checked={included} disabled={disabled} onChange={onInclude} /> : null}
+      />
+      <div className="c-opening-table">
+        {value.map((item, index) => {
+          const label = translateCopy('openingfortunefields.fortune', { value1: String(index + 1) });
+          const name = item.name || label;
+          return (
+            <div key={index} className="c-opening-item" role="group" aria-label={label}>
+              <div className="c-opening-item__head">
+                <span className="c-opening-item__n">{index + 1}</span>
+                <Input id={`${idPrefix}-${index}-name`} className="c-opening-item__name" value={item.name} placeholder={translateCopy('fortuneName')} aria-label={translateCopy('openingfortunefields.fortuneName', { value1: String(index + 1) })} disabled={fieldsLocked} {...codePointLimit(OPENING_NAME_MAX_LENGTH)} onChange={(event) => update(index, { name: event.currentTarget.value })} />
+                <ItemActions name={name} index={index} count={value.length} disabled={locked}
+                  onMove={(direction) => onChange(moveItem(value, index, direction))}
+                  onCopy={() => onChange(insertAfter(value, index, { ...item, name: nextOpeningItemName(translateCopy('openingpresetsworkspace.copy', { value1: item.name }), value) }))}
+                  onDelete={() => onChange(value.filter((_, itemIndex) => itemIndex !== index))} />
+              </div>
+              <Textarea id={`${idPrefix}-${index}-description`} className="c-opening-item__effect" rows={3} value={item.description} placeholder={translateCopy('fortuneEffect')} aria-label={translateCopy('openingfortunefields.fortuneEffect', { value1: String(index + 1) })} disabled={fieldsLocked} {...codePointLimit(OPENING_PARAGRAPH_MAX_LENGTH)} onChange={(event) => update(index, { description: event.currentTarget.value })} />
+            </div>
+          );
+        })}
+        {value.length === 0 ? <p className="c-opening-table__empty">{translateCopy('noFortunes')}</p> : null}
+        <AddRow label={translateCopy('addFortune')} disabled={fieldsLocked} onClick={() => onChange([...value, { name: nextOpeningItemName(translateCopy('openingfortunefields.newFortune'), value), description: '' }])} />
+      </div>
+    </section>
+  );
+}
+
+export type CompanionSource = Readonly<{ sub: string; companion: Companion }>;
+
+export function OpeningCompanionList({ value, included, partial, disabled, lockedMode, idPrefix, entryNames, otherCompanions, onLoadEntries, onInclude, onChange, onEdit }: Readonly<{
+  value: readonly Companion[];
+  included: boolean;
+  partial: boolean;
+  disabled: boolean;
+  /** The mode label when the preset's mode allows no companions. */
+  lockedMode: string | null;
+  idPrefix: string;
+  /** Character entry names in this draft; null until they load. */
+  entryNames: readonly string[] | null;
+  /** Companions of the other presets, labelled with the preset they come from. */
+  otherCompanions: readonly CompanionSource[];
+  onLoadEntries: () => void;
+  onInclude: (included: boolean) => void;
+  onChange: (value: Companion[]) => void;
+  onEdit: (index: number) => void;
+}>) {
+  const translateCopy = useTranslations(messages);
+  const locked = disabled || !included;
+  const addLocked = locked || lockedMode !== null;
+  const takenNames = new Set(value.map((companion) => openingNameKey(companion.name)));
+  const taken = (name: string) => takenNames.has(openingNameKey(name));
+  function add(companion: Companion) {
+    onChange([...value, companion]);
+    onEdit(value.length);
+  }
+  return (
+    <section className="c-opening-sec" aria-labelledby={`${idPrefix}-heading`}>
+      <ListSectionHead
+        headingId={`${idPrefix}-heading`}
+        title={translateCopy('travellingCompanions')}
+        count={value.length}
+        note={lockedMode === null ? null : translateCopy('companionsLocked', { value1: lockedMode })}
+        include={partial ? <IncludeBox label={translateCopy('openinglistpresence.includes', { value1: translateCopy('travellingCompanions') })} checked={included} disabled={disabled} onChange={onInclude} /> : null}
+      />
+      <div className="c-opening-companions">
+        {value.map((companion, index) => {
+          const sub = [companion.realm, companion.race, companion.gender].filter(Boolean).join(' · ') || translateCopy('companion.detailsNotSet');
+          const removeLabel = translateCopy('companion.remove', { value1: companion.name });
+          return (
+            <div key={index} className="c-opening-companion">
+              <button type="button" className="c-opening-companion__open" aria-label={translateCopy('companion.edit', { value1: companion.name })} disabled={locked} onClick={() => onEdit(index)}>
+                <span className="c-opening-avatar">{initialOf(companion.name)}</span>
+                <span className="c-opening-companion__text"><b>{companion.name}</b><small>{sub}</small></span>
+              </button>
+              <Tip label={removeLabel}>
+                <Button type="button" variant="ghost" size="icon-sm" aria-label={removeLabel} disabled={locked} onClick={() => onChange(value.filter((_, itemIndex) => itemIndex !== index))}><X aria-hidden="true" /></Button>
+              </Tip>
+            </div>
+          );
+        })}
+        <DropdownMenu onOpenChange={(open) => { if (open) onLoadEntries(); }}>
+          <DropdownMenuTrigger asChild disabled={addLocked}>
+            <button type="button" className="c-opening-companion c-opening-companion--add" disabled={addLocked}><Plus aria-hidden="true" />{translateCopy('addDaoCompanion')}<ChevronDown aria-hidden="true" /></button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="c-opening-menu c-opening-menu--options c-opening-menu--companions">
+            <DropdownMenuItem onSelect={() => add({ name: nextOpeningItemName(translateCopy('companion.newCompanion'), value) })}>
+              <span className="c-opening-menu__option"><b>{translateCopy('companion.newCompanion')}</b><small>{translateCopy('companion.newCompanionHint')}</small></span>
+            </DropdownMenuItem>
+            {entryNames && entryNames.length > 0 ? (
+              <>
+                <div role="separator" className="c-opening-menu__separator" />
+                <p className="c-opening-menu__label">{translateCopy('companion.fromEntry')}</p>
+                {entryNames.map((name) => (
+                  <DropdownMenuItem key={name} disabled={taken(name)} onSelect={() => add({ name })}>
+                    <span className="c-opening-menu__option"><b>{name}</b><small>{translateCopy('companion.fromEntryHint')}</small></span>
+                  </DropdownMenuItem>
+                ))}
+              </>
+            ) : null}
+            {otherCompanions.length > 0 ? (
+              <>
+                <div role="separator" className="c-opening-menu__separator" />
+                <p className="c-opening-menu__label">{translateCopy('companion.fromPreset')}</p>
+                {otherCompanions.map((source, index) => (
+                  <DropdownMenuItem key={index} disabled={taken(source.companion.name)} onSelect={() => add(structuredClone(source.companion))}>
+                    <span className="c-opening-menu__option"><b>{source.companion.name}</b><small>{source.sub}</small></span>
+                  </DropdownMenuItem>
+                ))}
+              </>
+            ) : null}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+    </section>
   );
 }

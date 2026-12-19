@@ -124,7 +124,7 @@ describe('validation ruleset runner', () => {
   it('counts every effective body of a shared resource and stops on overflow', async () => {
     const native = createValidScriptValidationDraft();
     const script = native.entries[validationTestIds.scriptEntryId];
-    if (script?.type !== 'script') throw new Error('Expected script fixture');
+    if (script?.type !== 'script' || script.operation === 'replace') throw new Error('Expected script fixture');
     script.content.content = `/*${'x'.repeat(WORKSHOP_ENTRY_SOURCE_MAX_BYTES - 2_000)}*/`;
     const input = runInput(
       activeWorkshopValidationRuleset,
@@ -166,7 +166,7 @@ describe('validation ruleset runner', () => {
           trimStrings: [], placement: [2 as const], disabled: false, markdownOnly: false, promptOnly: false,
           runOnEdit: false, substituteRegex: 0, minDepth: null, maxDepth: null,
         };
-        return [entryId, { type: 'regex' as const, content }];
+        return [entryId, { type: 'regex' as const, operation: 'add' as const, content }];
       })),
       ordering: { ...draft.ordering, worldbookOrder: [], regexOrder: entryIds, scriptOrder: [] },
     };
@@ -221,7 +221,7 @@ describe('validation ruleset runner', () => {
   ])('retains %s as a warning and admits the unchanged script to submission', async (code, content) => {
     const draft = createValidScriptValidationDraft();
     const script = draft.entries[validationTestIds.scriptEntryId];
-    if (script?.type !== 'script') throw new Error('Expected script fixture');
+    if (script?.type !== 'script' || script.operation === 'replace') throw new Error('Expected script fixture');
     script.content.content = content;
     const input = runInput(activeWorkshopValidationRuleset, createValidValidationSnapshot({ draft }));
     const report = await runValidationRuleset(input);
@@ -250,7 +250,7 @@ describe('validation ruleset runner', () => {
   it('keeps version and resource errors blocking beside script warnings', async () => {
     const draft = createValidScriptValidationDraft();
     const script = draft.entries[validationTestIds.scriptEntryId];
-    if (script?.type !== 'script') throw new Error('Expected script fixture');
+    if (script?.type !== 'script' || script.operation === 'replace') throw new Error('Expected script fixture');
     script.content.content = 'const broken = ;';
     draft.readme = '<b>Release notes</b>';
     const input = runInput(activeWorkshopValidationRuleset, createValidValidationSnapshot({
@@ -275,10 +275,10 @@ describe('validation ruleset runner', () => {
     })).toMatchObject({ success: false, reason: 'validation_not_passed' });
   });
 
-  it('blocks an enabled character without its direct injection dependency', async () => {
+  it('accepts an enabled character without its direct character-pool DLC dependency', async () => {
     const draft = createValidValidationDraft();
     const entry = draft.entries[validationTestIds.entryId];
-    if (!isWorkshopEntityEntry(entry)) throw new Error('Expected entity fixture');
+    if (!isWorkshopEntityEntry(entry) || entry.operation === 'replace') throw new Error('Expected entity fixture');
     draft.entries[validationTestIds.entryId] = {
       ...entry,
       type: 'character',
@@ -291,21 +291,7 @@ describe('validation ruleset runner', () => {
     );
     const report = await runValidationRuleset(input);
 
-    expect(report).toMatchObject({
-      status: 'completed',
-      summary: { errorCount: 1, gate: 'blocked' },
-      findings: [expect.objectContaining({
-        ruleId: 'character.injection-dependency',
-        code: 'character_injection_dependency_required',
-        severity: 'error',
-        locator: packageLocator('/dependencies'),
-      })],
-    });
-    expect(encodeValidatedSnapshotSubmissionCandidate({
-      ...input,
-      rulesetVersion: activeWorkshopValidationRuleset.rulesetVersion,
-      report,
-    })).toMatchObject({ success: false, reason: 'validation_not_passed' });
+    expect(report).toMatchObject({ status: 'completed', summary: { errorCount: 0 } });
   });
 
   it.each([
@@ -321,11 +307,12 @@ describe('validation ruleset runner', () => {
     ['雪_', false],
   ])('blocks character name %s even when enabled is %s', async (displayName, enabled) => {
     const draft = createValidValidationDraft();
-    draft.dependencies[WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop] = '^5.2.0';
+    draft.dependencies[WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId] = '^5.2.0';
     const entry = draft.entries[validationTestIds.entryId];
-    if (!isWorkshopEntityEntry(entry)) throw new Error('Expected entity fixture');
+    if (!isWorkshopEntityEntry(entry) || entry.operation === 'replace') throw new Error('Expected entity fixture');
     draft.entries[validationTestIds.entryId] = {
       type: 'character',
+      operation: 'add',
       content: {
         ...entry.content,
         displayName,
@@ -364,11 +351,12 @@ describe('validation ruleset runner', () => {
     ['worldbook', '雪_夜'],
   ] as const)('accepts %s name %s and colons in worldbook fields', async (type, displayName) => {
     const draft = createValidValidationDraft();
-    draft.dependencies[WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.workshop] = '^5.2.0';
+    draft.dependencies[WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId] = '^5.2.0';
     const entry = draft.entries[validationTestIds.entryId];
-    if (!isWorkshopEntityEntry(entry)) throw new Error('Expected entity fixture');
+    if (!isWorkshopEntityEntry(entry) || entry.operation === 'replace') throw new Error('Expected entity fixture');
     draft.entries[validationTestIds.entryId] = {
       type,
+      operation: 'add',
       content: {
         ...entry.content,
         displayName,

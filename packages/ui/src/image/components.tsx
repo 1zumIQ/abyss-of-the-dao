@@ -12,24 +12,19 @@ import {
   type RefAttributes,
 } from 'react';
 
-import type {
-  DecodedImageHandoff,
-  ImageProps,
-  ImageRequest,
-  ImageRequestOptions,
+import {
+  hasImageDimensions,
+  type ImageSource,
+  type DecodedImageHandoff,
+  type ImageProps,
+  type ImageRequest,
+  type ImageRequestOptions,
 } from '@daoyuan/ui/image';
 import {
   decodedImageHandoffFor,
   recordDecodedImageHandoff,
 } from '@daoyuan/ui/image/handoff';
 import { useImageAdapter, type ImageAdapter } from '@daoyuan/ui/image/client';
-
-export type ImageSource = Readonly<{
-  url: string;
-  width?: number;
-  height?: number;
-  blurDataURL?: string;
-}>;
 
 type ImageComponent = ForwardRefExoticComponent<
   ImageProps & RefAttributes<HTMLImageElement>
@@ -82,20 +77,6 @@ export type ProgressiveImageProps = Omit<ImageProps, ProgressiveControlledProp> 
 const PROGRESSIVE_IMAGE_THUMBNAIL_WIDTH = 256;
 const DEFAULT_THUMBNAIL_QUALITY = 75;
 const SIZE_SCALE_PRECISION = 1_000_000;
-
-function hasImageDimensions(
-  source: ImageSource | undefined,
-): source is ImageSource & { width: number; height: number } {
-  if (!source) return false;
-  return (
-    typeof source.width === 'number'
-    && Number.isFinite(source.width)
-    && source.width > 0
-    && typeof source.height === 'number'
-    && Number.isFinite(source.height)
-    && source.height > 0
-  );
-}
 
 function sourceSizing(source: ImageSource, fill: boolean) {
   return fill || !hasImageDimensions(source)

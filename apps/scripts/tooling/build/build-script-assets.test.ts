@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { build, type Metafile, type Plugin } from 'esbuild';
 import {
   TERM_INDEX_SCHEMA_VERSION,
-  decodeTermIndexJson,
+  termIndexCodec,
 } from '@daoyuan/content/terms/index';
 import {
   PUBLISHED_VERSION_KEYS,
@@ -156,7 +156,7 @@ describe('buildScriptAssets', () => {
 
       const latestSource = fs.readFileSync(path.join(paths.termIndexDir, 'latest.json'), 'utf8');
       const persistedLatest: unknown = JSON.parse(latestSource);
-      const latestEnvelope = decodeTermIndexJson(latestSource);
+      const latestEnvelope = termIndexCodec.decodeJson(latestSource);
       const latest = latestEnvelope.data;
       expect(persistedLatest).toMatchObject({
         schemaVersion: TERM_INDEX_SCHEMA_VERSION,
@@ -260,6 +260,9 @@ describe('buildScriptAssets', () => {
         expect(sdkReferences.length).toBeGreaterThan(0);
         expect(sdkReferences.every((dependency) => dependency.kind === 'dynamic-import' && dependency.external)).toBe(true);
       }
+      for (const file of [paths.runtimeMinBundle, paths.workshopMinBundle]) {
+        expect(outputSources.get(file)!.filter(source => source.includes('/fast-json-patch/')), file).toEqual([]);
+      }
       // Terms Widget reaches Tavern only through the host-operations entry,
       // whose closure holds no installation, controller or schema code.
       const tavernRuntimeRoot = path.join(repoRoot, 'packages/tavern-runtime/');
@@ -284,6 +287,9 @@ describe('buildScriptAssets', () => {
         expect(readsEffect(file), file).toBe(false);
       }
       expect(readsEffect(paths.workshopControllerMinBundle)).toBe(true);
+      // The Controller pins the one signed card by hash. Never ship the historical catalog in every script.
+      expect(outputSources.get(paths.workshopControllerMinBundle)!.filter(source =>
+        source.includes('/manifests/published-manifests/'))).toEqual([]);
 
       const sdk = outputs.get(paths.workshopSentryBundle);
       expect(Object.keys(sdk!.inputs).some((input) => input.includes('/@sentry/'))).toBe(true);
@@ -405,7 +411,7 @@ describe('buildScriptAssets', () => {
       });
 
       const paths = getScriptOutputPaths(outputRoot, 'prod');
-      const latest = decodeTermIndexJson(
+      const latest = termIndexCodec.decodeJson(
         fs.readFileSync(path.join(paths.termIndexDir, 'latest.json'), 'utf8'),
       ).data;
       expect(latest.assetOrigin).toBe('https://scripts.daoyuan.mayuworld.com');
@@ -433,7 +439,7 @@ describe('buildScriptAssets', () => {
       });
 
       const paths = getScriptOutputPaths(outputRoot, 'prod');
-      const latest = decodeTermIndexJson(
+      const latest = termIndexCodec.decodeJson(
         fs.readFileSync(path.join(paths.termIndexDir, 'latest.json'), 'utf8'),
       ).data;
       expect(latest.assetOrigin).toBe('http://127.0.0.1:3002');
@@ -460,7 +466,7 @@ describe('buildScriptAssets', () => {
       });
 
       const paths = getScriptOutputPaths(outputRoot, 'prod');
-      const latest = decodeTermIndexJson(
+      const latest = termIndexCodec.decodeJson(
         fs.readFileSync(path.join(paths.termIndexDir, 'latest.json'), 'utf8'),
       ).data;
       expect(latest.assetOrigin).toBe('https://preview.scripts.example.com');

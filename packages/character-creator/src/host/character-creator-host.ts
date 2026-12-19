@@ -10,7 +10,7 @@ import { validateOpeningRandomState } from '@daoyuan/card-data/opening';
 import {
   OPENING_OWNERSHIP_KEY, OPENING_SETUP_KEY, OPENING_REPLY_KEY, jsonObjectSchema, openingCompletionCodec, openingMessageSchema, openingOwnershipCodec, openingWorldbookReceiptCodec,
   openingSetupReceiptCodec, openingReplyReceiptCodec,
-  openingPendingSchema, type OpeningChatDraft, type OpeningPending, type OpeningSinglePending, type OpeningTwoPending, type OpeningTarget,
+  openingWorldbookName, openingPendingSchema, type OpeningChatDraft, type OpeningPending, type OpeningSinglePending, type OpeningTwoPending, type OpeningTarget,
 } from '../persistence/contracts';
 import {
   createHostOperationScope, readAbortReason, readHostFailureReason, readHostOperationEnding,
@@ -974,7 +974,7 @@ export async function createCharacterCreatorSession(
         const completion = adapter.completedOpening();
         // Only historical single-message openings bound or wrote legacy guides.
         // A two-message guide is written converted and never bound, so a binding is the player's.
-        if (!completion || completion.layout !== 'single-message' || completion.worldbookName !== `道渊开局 · ${completion.attemptId}`) return;
+        if (!completion || completion.layout !== 'single-message' || completion.worldbookName !== openingWorldbookName(completion.attemptId)) return;
         if (inFlight) return;
         maintaining = single('completed opening maintenance', (scope) => maintainBook(scope, completion.worldbookName));
         await maintaining;
@@ -1024,7 +1024,7 @@ export async function createCharacterCreatorSession(
         const pending = openingPendingSchema.parse({ layout: 'two-message', attemptId, target: baseline.target,
           baseline: { message: initial, worldbookName: baseline.worldbookName }, values: frozen,
           firstText: frozen.opening.kind === 'fixed' ? frozen.opening.text : null,
-          setupText, settingEntries, mvu, worldbookName: `道渊开局 · ${attemptId}` });
+          setupText, settingEntries, mvu, worldbookName: openingWorldbookName(attemptId) });
         if (pending.layout !== 'two-message') throw new TypeError('Start creates only two-message openings.');
         await commitTwo(scope, pending, step, server);
       });
@@ -1070,7 +1070,7 @@ export async function createCharacterCreatorSession(
         throw new CreatorError('Continue the opening with its current worldbook.');
       }
       const attemptId = uuidv4();
-      const pending = openingPendingSchema.parse({ ...old, attemptId, worldbookName: `道渊开局 · ${attemptId}` });
+      const pending = openingPendingSchema.parse({ ...old, attemptId, worldbookName: openingWorldbookName(attemptId) });
       // Retire the superseded local attempt while its original checkpoint can
       // still recover an interruption, before switching the IndexedDB identity.
       if (legacyPendingAttemptId === old.attemptId) await saveRecovery(scope, { pending: old, step });

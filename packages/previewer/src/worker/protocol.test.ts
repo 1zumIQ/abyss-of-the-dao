@@ -77,21 +77,41 @@ describe('Workshop preview Worker message protocol', () => {
     })).toThrow();
   });
 
-  it('accepts the current component selection action and rejects the retired install action', () => {
+  it('accepts a bounded restore of unique replacement targets and rejects retired component actions', () => {
     const request = encodeWorkshopPreviewWorkerRequest({
-      kind: 'select-component',
+      kind: 'restore-replacement-targets',
       sessionRevision: 4,
-      actionId: 'select_component',
-      componentId: 'daoyuan.worldbook.optional.encounter',
+      actionId: 'restore_targets',
+      targets: [
+        { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.workshop_character_injection_1' },
+        { packageId: 'mod:daoyuan.owner', entryId: 'entry-1' },
+      ],
     });
 
     expect(decodeWorkshopPreviewWorkerRequest(request)).toEqual(request);
-    expect(() => decodeWorkshopPreviewWorkerRequest({
-      kind: 'install-component',
-      sessionRevision: 4,
-      actionId: 'install_component',
-      componentId: 'daoyuan.worldbook.optional.encounter',
-    })).toThrow();
+    for (const targets of [
+      [],
+      [
+        { packageId: 'daoyuan.core', entryId: 'same' },
+        { packageId: 'daoyuan.core', entryId: 'same' },
+      ],
+      [{ packageId: 'daoyuan.core', entryId: 'entry', extra: true }],
+    ]) {
+      expect(() => decodeWorkshopPreviewWorkerRequest({
+        kind: 'restore-replacement-targets',
+        sessionRevision: 4,
+        actionId: 'restore_targets',
+        targets,
+      })).toThrow();
+    }
+    for (const kind of ['select-component', 'install-component']) {
+      expect(() => decodeWorkshopPreviewWorkerRequest({
+        kind,
+        sessionRevision: 4,
+        actionId: 'component_action',
+        componentId: 'daoyuan.worldbook.optional.encounter',
+      })).toThrow();
+    }
   });
 
   it('preserves action codes with an optional bounded preset-only reason', () => {

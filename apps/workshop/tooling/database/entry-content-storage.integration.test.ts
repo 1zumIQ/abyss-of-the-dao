@@ -67,10 +67,12 @@ async function admits(table: string, constraint: string, row: Readonly<Record<st
 
 const entryId = () => `entry_${randomUUID()}`;
 const releaseEntry = (kind: string, orderGroup: string, archivePath: string) => ({
+  operation: 'add',
   kind,
   order_group: orderGroup,
   archive_path: archivePath,
   ordinal: 0,
+  default_enabled: true,
   byte_length: 1,
   content_hash: 'a'.repeat(64),
 });

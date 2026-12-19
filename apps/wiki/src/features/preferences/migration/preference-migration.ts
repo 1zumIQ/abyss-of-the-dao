@@ -2,7 +2,6 @@ import {
   DEFAULT_VERSION_KEY,
   normalizeVersionKey,
   versionPath,
-  type VersionKey,
 } from '@daoyuan/content/versioning';
 import { decodeCanonicalBase64Url, encodeBase64Url } from '@daoyuan/schema/base64';
 import {
@@ -23,12 +22,7 @@ const MIGRATION_MAX_JSON_BYTES = 1024;
 const MIGRATION_MAX_CODE_LENGTH = 1400;
 export const MIGRATION_MAX_FAVORITES = 50;
 
-export type MigrationPayload = {
-  favorites: WikiEntryId[];
-  defaultVersion?: VersionKey;
-  returnTo: string;
-  exportedAt: string;
-};
+type MigrationPayload = z.output<typeof migrationPayloadDataSchema>;
 
 export type MigrationResult<T> = {
   ok: true;
@@ -57,56 +51,6 @@ function fail<T = never>(code: MigrationDiagnosticCode, error: string): Migratio
   return { ok: false, code, error };
 }
 
-function getTextEncoder(): TextEncoder {
-  return new TextEncoder();
-}
-
-function getTextDecoder(): TextDecoder {
-  return new TextDecoder('utf-8', { fatal: true });
-}
-
-function uniqueStrings(values: string[]): string[] {
-  const seen = new Set<string>();
-  const unique: string[] = [];
-
-  for (const value of values) {
-    if (seen.has(value)) continue;
-    seen.add(value);
-    unique.push(value);
-  }
-
-  return unique;
-}
-
-export function validateMigrationFavorites(value: unknown, options: { filterInvalidTypes?: boolean } = {}): MigrationResult<WikiEntryId[]> {
-  if (!Array.isArray(value)) {
-    return fail('invalid_migration_favorites', 'Invalid favorites in migration data.');
-  }
-
-  const favorites: WikiEntryId[] = [];
-
-  for (const item of value) {
-    if (typeof item !== 'string') {
-      if (options.filterInvalidTypes) continue;
-      return fail('invalid_migration_favorites', 'Invalid favorites in migration data.');
-    }
-
-    if (!wikiEntryIdSchema.safeParse(item).success) {
-      return fail('invalid_migration_favorites', 'Invalid favorites in migration data.');
-    }
-
-    favorites.push(item);
-  }
-
-  const uniqueFavorites = uniqueStrings(favorites);
-
-  if (uniqueFavorites.length > MIGRATION_MAX_FAVORITES) {
-    return fail('migration_favorite_limit_exceeded', 'The number of favorites exceeds the migration limit.');
-  }
-
-  return ok(uniqueFavorites);
-}
-
 export function sanitizeReturnToPath(value: unknown, fallback = DEFAULT_RETURN_TO): string {
   if (typeof value !== 'string') return fallback;
   if (!value.startsWith('/') || value.startsWith('//')) return fallback;
@@ -124,45 +68,27 @@ export function mergeImportedFavoriteLists(
   importedFavorites: WikiEntryId[],
   existingFavorites: WikiEntryId[],
 ): WikiEntryId[] {
-  return uniqueStrings([...importedFavorites, ...existingFavorites]);
+  return [...new Set([...importedFavorites, ...existingFavorites])];
 }
 
 const migrationFavoritesSchema = z.array(wikiEntryIdSchema)
   .max(MIGRATION_MAX_FAVORITES)
-  .transform(uniqueStrings);
-
-const migrationDefaultVersionSchema = z.preprocess(
-  (value) => normalizeVersionKey(value),
-  z.custom<VersionKey>((value) => normalizeVersionKey(value) === value).optional(),
-);
-
-const migrationPayloadDataSchema = z.object({
-  favorites: migrationFavoritesSchema,
-  defaultVersion: migrationDefaultVersionSchema,
-  returnTo: z.preprocess((value) => sanitizeReturnToPath(value), z.string()),
-  exportedAt: z.string(),
-});
+  .transform((ids) => [...new Set(ids)]);
 
 // Frozen: flat v1 and Envelope v2 carry favorites by character name.
-const migrationFavoriteNamesSchema = z.array(z.string().min(1).max(80)).max(50);
-
 const migrationPayloadDataV2Schema = z.object({
-  favorites: migrationFavoriteNamesSchema,
-  defaultVersion: migrationDefaultVersionSchema,
+  favorites: z.array(z.string().min(1).max(80)).max(50),
+  defaultVersion: z.unknown().transform(normalizeVersionKey).optional(),
   returnTo: z.preprocess((value) => sanitizeReturnToPath(value), z.string()),
   exportedAt: z.string(),
 });
+
+const migrationPayloadDataSchema = migrationPayloadDataV2Schema.extend({ favorites: migrationFavoritesSchema });
 
 const migrationPayloadV1Schema = z.object({
   schemaVersion: z.literal(1),
-  favorites: migrationFavoriteNamesSchema,
-  defaultVersion: migrationDefaultVersionSchema,
-  returnTo: z.preprocess((value) => sanitizeReturnToPath(value), z.string()),
-  exportedAt: z.string(),
-}).transform(({ schemaVersion: _schemaVersion, ...data }) => ({
-  schemaVersion: 1 as const,
-  data,
-}));
+  ...migrationPayloadDataV2Schema.shape,
+}).transform(({ schemaVersion, ...data }) => ({ schemaVersion, data }));
 
 const migrationPayloadCodec = createVersionedEnvelopeCodec({
   schemaVersion: MIGRATION_SCHEMA_VERSION,
@@ -175,40 +101,40 @@ const migrationPayloadCodec = createVersionedEnvelopeCodec({
   migrate: (persisted) => ({ ...persisted.data, favorites: favoriteIdsFromNames(persisted.data.favorites) }),
 });
 
-export function createMigrationPayload(input: {
+export function buildMigrationCode(input: {
   favorites: unknown;
   defaultVersion?: unknown;
   returnTo?: unknown;
   exportedAt?: string;
-}): MigrationResult<MigrationPayload> {
-  const favorites = validateMigrationFavorites(input.favorites, { filterInvalidTypes: true });
-  if (!favorites.ok) return favorites;
-
-  const defaultVersion = normalizeVersionKey(input.defaultVersion);
-  const payload: MigrationPayload = {
-    favorites: favorites.value,
-    returnTo: sanitizeReturnToPath(input.returnTo),
-    exportedAt: input.exportedAt ?? new Date().toISOString(),
-  };
-
-  if (defaultVersion) {
-    payload.defaultVersion = defaultVersion;
+}): MigrationResult<string> {
+  if (!Array.isArray(input.favorites)) {
+    return fail('invalid_migration_favorites', 'Invalid favorites in migration data.');
+  }
+  // Export salvages strings from corrupt storage. Import validates every item.
+  const favorites = new Set<WikiEntryId>();
+  for (const item of input.favorites) {
+    if (typeof item !== 'string') continue;
+    if (!wikiEntryIdSchema.safeParse(item).success) {
+      return fail('invalid_migration_favorites', 'Invalid favorites in migration data.');
+    }
+    favorites.add(item);
+  }
+  if (favorites.size > MIGRATION_MAX_FAVORITES) {
+    return fail('migration_favorite_limit_exceeded', 'The number of favorites exceeds the migration limit.');
   }
 
-  const encoded = encodeMigrationPayload(payload);
-  if (!encoded.ok) return encoded;
-
-  return ok(payload);
-}
-
-export function encodeMigrationPayload(payload: MigrationPayload): MigrationResult<string> {
   let json: string;
   try {
-    json = migrationPayloadCodec.encodeJson(payload);
+    json = migrationPayloadCodec.encodeJson({
+      favorites: [...favorites],
+      defaultVersion: normalizeVersionKey(input.defaultVersion),
+      returnTo: sanitizeReturnToPath(input.returnTo),
+      exportedAt: input.exportedAt ?? new Date().toISOString(),
+    });
   } catch {
     return fail('invalid_migration_data', 'Invalid migration data.');
   }
-  const bytes = getTextEncoder().encode(json);
+  const bytes = new TextEncoder().encode(json);
 
   if (bytes.length > MIGRATION_MAX_JSON_BYTES) {
     return fail('migration_data_too_large_to_encode', 'Migration data is too large to create a migration code.');
@@ -239,7 +165,7 @@ export function decodeMigrationCode(code: string): MigrationResult<MigrationPayl
 
   let parsed: unknown;
   try {
-    parsed = JSON.parse(getTextDecoder().decode(bytes));
+    parsed = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
   } catch {
     return fail('invalid_migration_code_content', 'Invalid migration code content.');
   }
@@ -256,17 +182,6 @@ export function decodeMigrationCode(code: string): MigrationResult<MigrationPayl
 
   const decoded = migrationPayloadCodec.safeDecode(parsed);
   return decoded.success ? ok(decoded.data.data) : fail('invalid_migration_code_content', 'Invalid migration code content.');
-}
-
-export function buildMigrationCode(input: {
-  favorites: unknown;
-  defaultVersion?: unknown;
-  returnTo?: unknown;
-  exportedAt?: string;
-}): MigrationResult<string> {
-  const payload = createMigrationPayload(input);
-  if (!payload.ok) return payload;
-  return encodeMigrationPayload(payload.value);
 }
 
 export function isConfiguredLegacyOrigin(currentOrigin: string, configuredLegacyOrigins: string | undefined): boolean {

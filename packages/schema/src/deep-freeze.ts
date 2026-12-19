@@ -1,3 +1,8 @@
+/** Read-only view of nested data records, tuples and arrays. */
+export type ReadonlyData<T> = T extends object
+  ? { readonly [Key in keyof T]: ReadonlyData<T[Key]> }
+  : T;
+
 function needsFreezing(value: unknown): value is object {
   return value !== null && typeof value === 'object' && !Object.isFrozen(value) && !ArrayBuffer.isView(value);
 }

@@ -408,7 +408,7 @@ describe('Workshop review HTTP handlers', () => {
     expect(await readme.text()).toBe('# Snow');
     expect(readme.headers.get('content-security-policy')).toContain("default-src 'none'");
     expect(await entry.json()).toEqual({
-      schemaVersion: 2,
+      schemaVersion: 3,
       data: { contentVersion: 2, entryId: ids.entryId, type: 'worldbook', content: { name: 'Snow' } },
     });
     expect(head.status).toBe(200);
@@ -464,7 +464,8 @@ describe('Workshop review request transaction boundaries', () => {
     );
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ schemaVersion: 2, data: diff });
+    // A diff without in-place replacements states none.
+    expect(await response.json()).toEqual({ schemaVersion: 2, data: { ...diff, replacements: [] } });
     expect(mocks.getDiff).toHaveBeenCalledWith(actor, transaction, ids.submissionId);
   });
 

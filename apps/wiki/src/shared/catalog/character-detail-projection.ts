@@ -14,14 +14,9 @@ import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
-type CharacterLoreLinkEntry = Pick<
-  LoreIndexEntry,
-  'id' | 'category' | 'title' | 'keys'
->;
-
 export type CharacterDetailRouteData = CharacterRouteContext & {
   version: VersionKey;
-  loreEntriesForLinks: CharacterLoreLinkEntry[];
+  loreEntriesForLinks: LoreIndexEntry[];
 };
 
 export function getCharacterDetailRouteData(
@@ -39,12 +34,7 @@ export function getCharacterDetailRouteData(
     return {
       ...context,
       version: loreData.version,
-      loreEntriesForLinks: loreData.entries.map((entry) => ({
-        id: entry.id,
-        category: entry.category,
-        title: entry.title,
-        keys: [...entry.keys],
-      })),
+      loreEntriesForLinks: loreData.entries,
     };
   }));
 }

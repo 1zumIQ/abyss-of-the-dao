@@ -1,3 +1,6 @@
+import type { WorkshopEntryResourceReference } from '@daoyuan/domain/entry-content/resource';
+import type { WorkshopEntryContent, WorkshopNativeBody } from '@daoyuan/domain/entry-content';
+import type { WorkshopEntryPatchJson, WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
 import type { WikiEntryKind } from '@daoyuan/content/wiki-dataset/identity';
 import {
   WORKSHOP_ENTRY_KIND_FACTS,
@@ -58,6 +61,9 @@ export function workshopEntryWikiKind<Kind extends WorkshopEntryKind>(
   return WORKSHOP_ENTRY_KIND_FACTS[kind].wikiKind;
 }
 
+/** The live entity kinds used by the installed-entry index. */
+export const WORKSHOP_ENTITY_ENTRY_KINDS = Object.freeze(WORKSHOP_ENTRY_KINDS.filter(isWorkshopEntityEntryKind));
+
 /** The kinds the Wiki documents, in vocabulary order. */
 export const WORKSHOP_WIKI_DOCUMENTED_ENTRY_KINDS: readonly WorkshopWikiDocumentedEntryKind[] = Object.freeze(
   WORKSHOP_ENTRY_KINDS.filter((kind): kind is WorkshopWikiDocumentedEntryKind => workshopEntryWikiKind(kind) !== null),
@@ -73,50 +79,129 @@ export const WORKSHOP_ENTRY_ORDERING_KEYS: readonly WorkshopEntryOrderingKey[] =
   [...new Set(Object.values(WORKSHOP_ENTRY_KIND_FACTS).map(({ orderingKey }) => orderingKey))],
 );
 
-export function characterRequiresPoolInjection(content: Readonly<{
-  worldbook: Readonly<{ enabled: boolean }>;
-  injection?: Readonly<{ beautyRankings?: boolean; automaticEncounters?: boolean }>;
-}>): boolean {
-  return content.worldbook.enabled
-    && (content.injection?.beautyRankings !== false || content.injection?.automaticEncounters !== false);
-}
+/**
+ * An entry that adds a physical entry from its own content: every entry of an
+ * entry-content version without operations, and every `add` entry since.
+ */
+export type WorkshopAddedEntry<Entry> = Exclude<Entry, Readonly<{ operation: 'replace' }>>;
 
-type EntityContent = Readonly<{
-  displayName: string;
-  worldbook: Readonly<{ id: number; enabled: boolean }>;
-}>;
+/** An entry that patches an existing built-in or package entry in place. */
+export type WorkshopReplacementEntry<Entry> = Extract<Entry, Readonly<{ operation: 'replace' }>>;
 
 /**
- * A Regex or script resource reference: the entry's effective metadata
- * without its content, which lives in an immutable resource.
+ * Whether an entry patches an existing entry. A replacement has no body, no
+ * switch, no local ID and no ordering slot of its own: those belong to its
+ * target. Code that reads a body takes additions; code that installs,
+ * reviews or counts entries handles both operations.
  */
-type ResourceReferenceFacts =
-  | Readonly<{ type: 'regex'; name: string; enabled: boolean; localId: string; source: object }>
-  | Readonly<{ type: 'script'; name: string; enabled: boolean; source: object }>;
+export function isWorkshopReplacementEntry<Entry extends object>(
+  entry: Entry,
+): entry is WorkshopReplacementEntry<Entry> & Entry {
+  return 'operation' in entry && entry.operation === 'replace';
+}
+
+type IdentifiedEntry = Readonly<{ entryId: string }>;
+const immutableEntryIndexes = new WeakMap<readonly IdentifiedEntry[], ReadonlyMap<string, IdentifiedEntry>>();
+
+/** Reuse lookups only for immutable inventories, keyed by the exact array that supplied each entry. */
+export function workshopEntriesById<Entry extends IdentifiedEntry>(entries: readonly Entry[]): ReadonlyMap<string, Entry> {
+  const cached = immutableEntryIndexes.get(entries);
+  if (cached) return cached as ReadonlyMap<string, Entry>;
+  const index = new Map<string, Entry>();
+  for (const entry of entries) {
+    if (!index.has(entry.entryId)) index.set(entry.entryId, entry);
+  }
+  if (Object.isFrozen(entries)) immutableEntryIndexes.set(entries, index);
+  return index;
+}
+
+/** `[entryId, entry]` pairs of the entries that add a physical entry, in key order. */
+export function workshopAddedEntries<Entry extends object>(
+  entries: Readonly<Record<string, Entry>>,
+): [string, WorkshopAddedEntry<Entry>][] {
+  return Object.entries(entries).filter(
+    (pair): pair is [string, WorkshopAddedEntry<Entry> & Entry] => !isWorkshopReplacementEntry(pair[1]),
+  );
+}
+
+/**
+ * `[entryId, entry]` pairs of the replacements, by binary entry ID: the order
+ * that breaks ties between the patches of one package.
+ */
+export function workshopReplacementEntries<Entry extends object>(
+  entries: Readonly<Record<string, Entry>>,
+): [string, WorkshopReplacementEntry<Entry>][] {
+  return Object.entries(entries)
+    .filter((pair): pair is [string, WorkshopReplacementEntry<Entry> & Entry] => isWorkshopReplacementEntry(pair[1]))
+    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
+}
+
+/**
+ * Script Review must cover the code that can run. A final literal assignment
+ * fixes that code for any admitted owner. An inherited or computed body
+ * requires an exact baseline so another version cannot supply different code.
+ */
+export function requiresExactReplacementOwner(entry: Readonly<{
+  type: WorkshopEntryKind;
+  patch?: readonly Readonly<{ op: string; path: string; value?: unknown }>[] | undefined;
+}>): boolean {
+  if (entry.type !== 'script') return false;
+  const patch = entry.patch ?? [];
+  for (let index = patch.length - 1; index >= 0; index--) {
+    const { op, path } = patch[index]!;
+    if (op !== 'test' && (path === '' || path === '/content')) return op !== 'add' && op !== 'replace';
+  }
+  return true;
+}
+
+/** The fields that identify an entry of a kind and stay fixed under every patch. */
+export function workshopEntryIdentityPointers(kind: WorkshopEntryKind): readonly string[] {
+  return WORKSHOP_ENTRY_KIND_FACTS[kind].identityPointers;
+}
+
+/** The native switch of a kind's content that states the author default. */
+export function workshopEntryDefaultPointer(kind: WorkshopEntryKind): string {
+  return WORKSHOP_ENTRY_KIND_FACTS[kind].defaultPointer;
+}
+
+type EntityContent = Pick<WorkshopEntryContent<'worldbook'>, 'displayName'> & {
+  worldbook: Pick<WorkshopNativeBody<'worldbook'>, 'id' | 'enabled'>;
+};
 
 export type WorkshopEntryFactSource =
   | Readonly<{ type: WorkshopEntityEntryKind; content: EntityContent }>
-  | Readonly<{ type: 'regex'; content: Readonly<{ id: string; scriptName: string; disabled: boolean }> }>
-  | Readonly<{ type: 'script'; content: Readonly<{ name: string; enabled: boolean }> }>
-  | ResourceReferenceFacts;
-
-/** The fields the default switch reads. */
-export type WorkshopEntryDefaultSource =
-  | Readonly<{ type: WorkshopEntityEntryKind; content: Readonly<{ worldbook: Readonly<{ enabled: boolean }> }> }>
-  | Readonly<{ type: 'regex'; content: Readonly<{ disabled: boolean }> }>
-  | Readonly<{ type: 'script'; content: Readonly<{ enabled: boolean }> }>
-  | ResourceReferenceFacts;
+  | Readonly<{ type: 'regex'; content: Pick<WorkshopNativeBody<'regex'>, 'id' | 'scriptName' | 'disabled'> }>
+  | Readonly<{ type: 'script'; content: Pick<WorkshopNativeBody<'script'>, 'name' | 'enabled'> }>
+  | Readonly<WorkshopEntryResourceReference>;
 
 /**
  * The author default switch. The native field in each body owns it; manifests,
  * ReleaseDocuments and resolver candidates only restate this value. A
  * resource reference owns it on the reference.
  */
-export function workshopEntryDefaultEnabled(entry: WorkshopEntryDefaultSource): boolean {
+export function workshopEntryDefaultEnabled(entry: WorkshopEntryFactSource): boolean {
   if ('source' in entry) return entry.enabled;
   if (entry.type === 'regex') return !entry.content.disabled;
   if (entry.type === 'script') return entry.content.enabled;
   return entry.content.worldbook.enabled;
+}
+
+// The patch evaluator has already validated the content against this kind.
+export function replacementDefaultEnabled(type: WorkshopEntryKind, content: WorkshopEntryPatchJson): boolean {
+  return workshopEntryDefaultEnabled({ type, content } as WorkshopEntryFactSource);
+}
+
+/** Editor, submission validation and review present the same inventory to resolution. */
+export function workshopCandidateEntries(entries: Readonly<Record<string, WorkshopEntryFactSource | Readonly<{
+  type: WorkshopEntryKind;
+  operation: 'replace';
+  target: WorkshopEntryPatchTarget;
+}>>>) {
+  return Object.entries(entries)
+    .sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)
+    .map(([entryId, entry]) => isWorkshopReplacementEntry(entry)
+      ? { entryId, kind: entry.type, operation: 'replace' as const, target: entry.target }
+      : { entryId, kind: entry.type, operation: 'add' as const, defaultEnabled: workshopEntryDefaultEnabled(entry) });
 }
 
 /** The author-facing entry name shown by every surface. */
@@ -156,6 +241,18 @@ export function isWorkshopEntityEntry<Entry extends Readonly<{ type: WorkshopEnt
   return isWorkshopEntityEntryKind(entry.type);
 }
 
+export function isWorkshopCharacterEntry<Entry extends { type: WorkshopEntryKind } | { kind: WorkshopEntryKind }>(
+  entry: Entry,
+): entry is Extract<Entry, { type: 'character' } | { kind: 'character' }> {
+  return ('type' in entry ? entry.type : entry.kind) === 'character';
+}
+
+export function isWorkshopScriptEntry<Entry extends { type: WorkshopEntryKind }>(
+  entry: Entry,
+): entry is Extract<Entry, { type: 'script' }> {
+  return entry.type === 'script';
+}
+
 /**
  * Sorted IDs of the script entries, whose presence is the sole trigger of
  * Script Review analysis and whose set every analysis stage must cover.
@@ -164,7 +261,7 @@ export function workshopScriptEntryIds(
   entries: Readonly<Record<string, Readonly<{ type: WorkshopEntryKind }>>>,
 ): readonly string[] {
   return Object.freeze(Object.entries(entries)
-    .filter(([, entry]) => entry.type === 'script')
+    .filter(([, entry]) => isWorkshopScriptEntry(entry))
     .map(([entryId]) => entryId)
     .sort());
 }
@@ -183,7 +280,7 @@ export function requireNativeWorkshopEntry<Entry extends Readonly<{ type: Worksh
   entry: Entry,
   consumer: string,
 ): Entry {
-  const body: unknown = (entry as Readonly<{ content?: unknown }>).content;
+  const body = 'content' in entry ? entry.content : undefined;
   if ('source' in entry || typeof body !== 'object' || body === null) {
     throw new UnmaterializedWorkshopEntryError(
       `${consumer} needs a materialized ${entry.type} entry, not a resource reference; materialize its resource first`,
@@ -192,14 +289,15 @@ export function requireNativeWorkshopEntry<Entry extends Readonly<{ type: Worksh
   return entry;
 }
 
-type ScriptSourceEntry = Readonly<{ type: 'script'; content: Readonly<{ content: string }> }>;
+type ScriptSourceEntry = Readonly<{ type: 'script'; content: Pick<WorkshopNativeBody<'script'>, 'content'> }>;
 
-/** Each script entry's authored code, sorted by entry ID, as Script Review analyses it. */
+/** Code only, in binary entry ID order. Callers supply effective bodies for patched scripts. */
 export function workshopScriptEntrySources(
   entries: Readonly<Record<string, Readonly<{ type: Exclude<WorkshopEntryKind, 'script'> }> | ScriptSourceEntry>>,
 ): readonly Readonly<{ entryId: string; content: string }>[] {
   return Object.freeze(workshopScriptEntryIds(entries).map((entryId) => {
-    const entry = requireNativeWorkshopEntry(entries[entryId] as ScriptSourceEntry, 'Script source analysis');
+    const entry = requireNativeWorkshopEntry(entries[entryId]!, 'Script source analysis');
+    if (!isWorkshopScriptEntry(entry)) throw new TypeError('Expected a script entry');
     return Object.freeze({ entryId, content: entry.content.content });
   }));
 }
@@ -237,4 +335,15 @@ export function workshopReleaseInventoryEntryIds(
   ordering: Readonly<Partial<Record<WorkshopEntryOrderingKey, readonly string[]>>>,
 ): readonly string[] {
   return WORKSHOP_ENTRY_ORDERING_KEYS.flatMap((key) => ordering[key] ?? []);
+}
+
+/** Review and diff list ordered additions first, then declarations by binary ID. */
+export function workshopReviewEntryIds<Entry extends object>(content: Readonly<{
+  entries: Readonly<Record<string, Entry>>;
+  ordering: Parameters<typeof workshopReleaseInventoryEntryIds>[0];
+}>): string[] {
+  return [
+    ...workshopReleaseInventoryEntryIds(content.ordering),
+    ...workshopReplacementEntries(content.entries).map(([entryId]) => entryId),
+  ];
 }

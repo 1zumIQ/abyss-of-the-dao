@@ -2,7 +2,7 @@ import { IDBFactory } from 'fake-indexeddb';
 import {
   decodeWorkshopTavernSnapshotBytes,
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
-  workshopTavernApplyPlanSchemaV2,
+  workshopTavernApplyPlanSchemaV3,
   type WorkshopTavernFrameMessage,
   type WorkshopTavernHostMessage,
 } from '@daoyuan/domain/tavern';
@@ -363,34 +363,22 @@ describe('Workshop Tavern capture read scope', () => {
     const send = (message: WorkshopTavernFrameMessage) => controller.handle(message, (event) => messages.push(event));
     const base = { source: WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE, channelId, sessionNonce } as const;
     let action = 0;
-    const apply = async (changePrimary = false, changeSelection = false) => {
+    const apply = async (changePrimary = false, changeLedger = false) => {
       await send({ ...base, type: 'capture-snapshot', actionId: `capture_${++action}_0123456789` });
       const captured = messages.at(-1);
       if (captured?.type !== 'snapshot') throw new Error(`Expected snapshot: ${JSON.stringify(captured)}`);
       const snapshot = decodeWorkshopTavernSnapshotBytes(captured.snapshotBytes);
-      const selection = snapshot.componentSelection === null ? null : {
-        coreVersion: snapshot.componentSelection.coreVersion,
-        cardManifestHash: snapshot.componentSelection.cardManifestHash,
-        selectedComponentIds: snapshot.componentSelection.selectedComponentIds,
-      };
-      const targetSelection = selection ?? {
-        coreVersion: '5.3.0', cardManifestHash: `sha256:${'c'.repeat(64)}`, selectedComponentIds: [],
-      };
       const primary = snapshot.worldbookEntries.find(({ source }) => source === 'primary');
       if (primary === undefined) throw new Error('Expected primary Worldbook entry');
       const sourcePrimary = changePrimary ? [{ sourceId: primary.sourceId, enabled: primary.entry.enabled }] : [];
       const targetPrimary = changePrimary ? [{ sourceId: primary.sourceId, enabled: !primary.entry.enabled }] : [];
-      const plan = workshopTavernApplyPlanSchemaV2.parse({
+      const plan = workshopTavernApplyPlanSchemaV3.parse({
         kind: 'source-target', snapshotId: snapshot.snapshotId,
-        registry: { trustDomain: 'preview', generation: '1', indexSha256: 'c'.repeat(64) },
+        // A new Registry generation rewrites the Ledger, so only the managed Worldbook changes.
+        registry: { trustDomain: 'preview', generation: changeLedger ? '2' : '1', indexSha256: 'c'.repeat(64) },
         evidence: [],
-        source: { componentSelection: selection, packages: [], cardRegexes: [], primaryWorldbooks: sourcePrimary },
-        target: {
-          componentSelection: changeSelection
-            ? { ...targetSelection, selectedComponentIds: ['daoyuan.test'] }
-            : targetSelection,
-          packages: [], cardRegexes: [], primaryWorldbooks: targetPrimary,
-        },
+        source: { packages: [], cardRegexes: [], primaryWorldbooks: sourcePrimary, cardScripts: [], replacements: [] },
+        target: { packages: [], cardRegexes: [], primaryWorldbooks: targetPrimary, cardScripts: [], replacements: [] },
       });
       await send({ ...base, type: 'prepare-apply', actionId: `prepare_${action}_0123456789`, plan,
         registrySnapshot: { descriptorBytes: new Uint8Array([1]), indexBytes: new Uint8Array([2]) }, artifacts: [] });
@@ -741,7 +729,7 @@ describe('Workshop Tavern capture read scope', () => {
     const result = await runPromise(tavern.adapter.createReadScope().readWorldbook('First'));
 
     expect(result.entries).toMatchObject([{ recursion: { delayUntil } }]);
-    expect(JSON.parse(result.rawFingerprint)).toMatchObject({ entries: { 1: original } });
+    expect(JSON.parse(result.rawFingerprint!)).toMatchObject({ entries: { 1: original } });
     expect(tavern.writes).toEqual([]);
   });
 
@@ -1724,7 +1712,7 @@ describe('Workshop Tavern ownership discovery from the host cache', () => {
       ledger: rawControl(createWorkshopTavernControlEntry('ledger', 2, {
         kind: 'installation-ledger', installationId, revision: 1,
         registry: { trustDomain: 'preview', generation: '1', indexSha256: sha256 },
-        planHash: sha256, packages: [],
+        planHash: sha256, packages: [], replacements: [],
       })),
       ...extraEntries,
     },

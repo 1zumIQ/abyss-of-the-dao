@@ -1,12 +1,11 @@
 import {
   createCurrentVersionedEnvelopeCodec,
 } from '@daoyuan/schema/versioned-envelope';
-import {
-  characterRecordSchema,
-} from '@daoyuan/content/character/domain/contracts';
-import { LORE_CATEGORIES } from '@daoyuan/content/lore/domain';
-import { loreRecordSchema } from '@daoyuan/content/lore/domain/contracts';
+import { characterRecordSchema, characterStatsSchema } from '@daoyuan/content/character/domain/contracts';
+import { fortuneCatalogSchema } from '@daoyuan/content/fortune/domain/contracts';
+import { loreIndexEntrySchema, loreRecordSchema, loreStatsSchema } from '@daoyuan/content/lore/domain/contracts';
 import { REGISTERED_VERSION_KEYS } from '@daoyuan/content/versioning';
+import { canonicalIsoTimestampSchema } from '@daoyuan/schema/text';
 import { z } from 'zod';
 
 export const DATASET_INDEX_SCHEMA_VERSION = 3 as const;
@@ -17,24 +16,7 @@ export const DATASET_FORTUNE_INDEX_SCHEMA_VERSION = 3 as const;
 export const CATALOG_CHANGELOG_SCHEMA_VERSION = 3 as const;
 
 const positiveSafeIntegerSchema = z.number().int().safe().positive();
-const nonNegativeSafeIntegerSchema = z.number().int().safe().nonnegative();
 const concreteVersionSchema = z.enum(REGISTERED_VERSION_KEYS);
-const canonicalIsoTimestampSchema = z.string().refine((value) => {
-  const timestamp = Date.parse(value);
-  return Number.isFinite(timestamp) && new Date(timestamp).toISOString() === value;
-}, { message: 'Expected a canonical ISO timestamp' });
-
-const datasetIndexStatsSchema = z.object({
-  sourceEntries: nonNegativeSafeIntegerSchema,
-  characterCount: nonNegativeSafeIntegerSchema,
-  imageCount: nonNegativeSafeIntegerSchema,
-  excludedEntries: nonNegativeSafeIntegerSchema,
-  namelessCount: nonNegativeSafeIntegerSchema,
-  missingGenderCount: nonNegativeSafeIntegerSchema,
-  missingRealmCount: nonNegativeSafeIntegerSchema,
-  missingImageCount: nonNegativeSafeIntegerSchema,
-  femalePortraitVariantCount: nonNegativeSafeIntegerSchema.optional(),
-});
 const datasetIndexCharacterSchema = characterRecordSchema.pick({
   id: true,
   name: true,
@@ -44,7 +26,7 @@ const datasetIndexCharacterSchema = characterRecordSchema.pick({
 const datasetIndexDataBaseSchema = z.object({
   sourceVersion: concreteVersionSchema,
   generatedAt: canonicalIsoTimestampSchema,
-  stats: datasetIndexStatsSchema,
+  stats: characterStatsSchema,
   characters: z.array(datasetIndexCharacterSchema),
 });
 
@@ -87,24 +69,11 @@ export const datasetCharacterCodec = createCurrentVersionedEnvelopeCodec({
   dataSchema: datasetCharacterDataSchema,
 });
 
-const loreCategorySchema = z.enum(LORE_CATEGORIES);
-const loreStatsSchema = z.object({
-  sourceEntries: nonNegativeSafeIntegerSchema,
-  loreCount: nonNegativeSafeIntegerSchema,
-  byCategory: z.record(loreCategorySchema, nonNegativeSafeIntegerSchema),
-});
-const loreIndexEntrySchema = z.object({
-  id: nonNegativeSafeIntegerSchema,
-  category: loreCategorySchema,
-  title: z.string(),
-  keys: z.array(z.string()),
-  searchText: z.string(),
-});
 const datasetLoreIndexDataBaseSchema = z.object({
   sourceVersion: concreteVersionSchema,
   generatedAt: canonicalIsoTimestampSchema,
   stats: loreStatsSchema,
-  entries: z.array(loreIndexEntrySchema),
+  entries: z.array(loreIndexEntrySchema.extend({ searchText: z.string() })),
 });
 
 function addLoreIndexIssues(
@@ -135,52 +104,10 @@ export const datasetLoreFileCodec = createCurrentVersionedEnvelopeCodec({
   dataSchema: datasetLoreFileDataSchema,
 });
 
-const fortuneCategoryIdSchema = z.enum([
-  'true',
-  'restricted',
-  'female',
-  'neutral',
-  'male',
-  'heavy-female',
-  'heavy',
-  'tiandao',
-  'jiuqi',
-]);
-const fortuneSourcePoolSchema = z.enum([
-  'trueFortunePresets',
-  'restrictedFortunePresets',
-  'femaleEroPresets',
-  'neutralEroPresets',
-  'maleEroPresets',
-  'heavyEroFemalePresets',
-  'heavyEroPresets',
-  'tiandaoBonusFortunes',
-  'jiuqiBonusFortunes',
-]);
-const fortuneStatsSchema = z.object({
-  fortuneCount: nonNegativeSafeIntegerSchema,
-  byCategory: z.record(fortuneCategoryIdSchema, nonNegativeSafeIntegerSchema),
-});
-const fortuneCategorySummarySchema = z.object({
-  id: fortuneCategoryIdSchema,
-  label: z.string(),
-  count: nonNegativeSafeIntegerSchema,
-});
-const fortuneRecordSchema = z.object({
-  id: nonNegativeSafeIntegerSchema,
-  category: fortuneCategoryIdSchema,
-  categoryLabel: z.string(),
-  sourcePool: fortuneSourcePoolSchema,
-  spiritRoot: z.string().min(1).optional(),
-  name: z.string(),
-  description: z.string(),
-});
 const datasetFortuneIndexDataBaseSchema = z.object({
   sourceVersion: concreteVersionSchema,
   generatedAt: canonicalIsoTimestampSchema,
-  stats: fortuneStatsSchema,
-  categories: z.array(fortuneCategorySummarySchema),
-  fortunes: z.array(fortuneRecordSchema),
+  ...fortuneCatalogSchema.shape,
 });
 
 function addFortuneIndexIssues(

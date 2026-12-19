@@ -15,7 +15,7 @@ import {
   createReviewTestSnapshot,
   reviewPrivateAssetSource,
   reviewTestIds,
-} from './test-fixtures';
+} from './__fixtures__/review';
 import { createStoredSubmissionContent } from '@daoyuan/domain/submission/testing/validation-fixtures';
 
 /** The stored form of test content: Regex/script bodies move to test resources. */

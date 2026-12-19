@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { canonicalizeJson } from '@daoyuan/schema/canonical-json';
+import { canonicalJsonEquals } from '@daoyuan/schema/canonical-json';
 import type {
   NotificationContent,
   NotificationErrorCode,
@@ -39,16 +39,16 @@ export function validateNotificationVote(
   if (poll.type === 'single' && command.selectedOptionIds.length !== 1) {
     throw new NotificationDomainError('INVALID_SELECTION');
   }
-  if (command.selectedOptionIds.some((id) => !poll.options.some((option) => option.id === id))) {
-    throw new NotificationDomainError('INVALID_SELECTION');
-  }
   const selected = new Set(command.selectedOptionIds);
-  return poll.options.filter((option) => selected.has(option.id)).map((option) => option.id);
+  const ordered = poll.options.filter(option => selected.has(option.id)).map(option => option.id);
+  if (ordered.length !== selected.size) throw new NotificationDomainError('INVALID_SELECTION');
+  return ordered;
 }
 
 export function isSameNotificationContent(left: NotificationContent, right: NotificationContent): boolean {
-  const editable = ({ title, body, polls, closesAt }: NotificationContent) => canonicalizeJson({ title, body, polls, closesAt });
-  return editable(left) === editable(right);
+  const editable = ({ title, body, polls, closesAt }: NotificationContent): NotificationContent =>
+    ({ title, body, polls, closesAt });
+  return canonicalJsonEquals(editable(left), editable(right));
 }
 
 /** Wording may change; existing ballot identities, order and mode may not. */

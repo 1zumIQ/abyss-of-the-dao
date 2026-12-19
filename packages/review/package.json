@@ -41,6 +41,7 @@
     "./ui/display/LocatorLink": "./src/ui/display/LocatorLink.tsx",
     "./ui/display/PublicationStatus": "./src/ui/display/PublicationStatus.tsx",
     "./ui/display/RelationsPanel": "./src/ui/display/RelationsPanel.tsx",
+    "./ui/display/ReplacementEntryView": "./src/ui/display/ReplacementEntryView.tsx",
     "./ui/display/ResolutionEvidence": "./src/ui/display/ResolutionEvidence.tsx",
     "./ui/display/ReviewSection": "./src/ui/display/ReviewSection.tsx",
     "./ui/display/SeverityBadge": "./src/ui/display/SeverityBadge.tsx",

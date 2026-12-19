@@ -58,7 +58,7 @@
     "test:e2e:auth:cookie-flow": "turbo run test:auth-cookie-flow --filter=@daoyuan/e2e --output-logs=new-only",
     "test:e2e:auth:dpop-flow": "turbo run test:auth-dpop-flow --filter=@daoyuan/e2e --output-logs=new-only",
     "test:e2e:auth": "pnpm test:e2e:auth:cookie-flow && pnpm test:e2e:auth:dpop-flow && pnpm test:e2e:auth:cloudflare",
-    "test:e2e:auth:cloudflare": "DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare playwright test e2e/auth/wiki-runtime.spec.ts",
+    "test:e2e:auth:cloudflare": "DAOYUAN_ENVIRONMENT=preview DAOYUAN_WIKI_PLATFORM_PROVIDER=cloudflare playwright test e2e/auth/wiki-runtime.spec.ts",
     "test:e2e:workshop-runtime": "turbo run test:workshop-runtime --filter=@daoyuan/e2e --output-logs=new-only",
     "test:e2e:notifications:preview": "NODE_OPTIONS=--conditions=react-server pnpm --filter @daoyuan/workshop exec playwright test --config tooling/testing/browser-tests/notifications/playwright.config.ts",
     "test:e2e:workshop-navigation": "turbo run test:e2e:navigation --filter=@daoyuan/editor --filter=@daoyuan/previewer --filter=@daoyuan/release-presentation --filter=@daoyuan/workshop --concurrency=2 --output-logs=new-only",

@@ -1,5 +1,9 @@
 # Workshop entry-content contract and kind ownership
 
+> [Entry operations](../../architecture/workshop-card-core.md#package-entries)
+> extend this design in EC v4 and [text patches](./workshop-preinstalled-dlcs-and-text-patches.md#text-patches) in EC v5. See [schema evolution](../../architecture/schema-evolution.md)
+> for current readers and writers.
+>
 > Status: Implemented with Option A (chosen by the user).
 > Date: 2026-10-27. Milestones M0–M5 are done; where the implementation
 > deviates from the proposal, the sections below describe what was built. After

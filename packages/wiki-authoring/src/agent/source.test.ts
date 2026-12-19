@@ -37,3 +37,26 @@ describe('wikiSourceMaterialHash', () => {
     expect(material(release(content))).not.toBe(material(release({})));
   });
 });
+
+describe('wikiSourceEntry', () => {
+  it('has no source for a replacement, which has no Wiki document of its own', () => {
+    const document = {
+      entries: {
+        [`entry_${ID}`]: {
+          type: 'character',
+          operation: 'replace',
+          target: { packageId: 'daoyuan.core', entryId: 'daoyuan.character.example' },
+          patch: [{ op: 'replace', path: '/worldbook/content', value: '新的原文' }],
+        },
+      },
+    } as unknown as ReleaseDocument;
+    expect(wikiSourceEntry(document, `entry_${ID}`)).toBeNull();
+  });
+
+  it('reads an addition that states its operation', () => {
+    const document = release({});
+    const entry = document.entries[`entry_${ID}`]!;
+    const added = { entries: { [`entry_${ID}`]: { ...entry, operation: 'add' } } } as unknown as ReleaseDocument;
+    expect(wikiSourceEntry(added, `entry_${ID}`)).toMatchObject({ name: '青云宗', text: '原文' });
+  });
+});

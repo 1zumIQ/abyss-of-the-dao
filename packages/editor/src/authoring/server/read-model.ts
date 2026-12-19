@@ -88,30 +88,13 @@ export function projectWorkshopAuthoringReadModelError(
   return { kind: 'WorkshopAuthoringReadModelError', code: error.code };
 }
 
-export type WorkshopAuthoringEditorPageSection =
-  | 'shell'
-  | 'basic'
-  | 'relations'
-  | 'entries'
-  | 'readme'
-  | 'assets'
-  | 'opening-presets';
-
-type EditorPageSelection = {
-  shell: object;
-  basic: object;
-  relations: object;
-  entries: Readonly<{ entryId?: string }>;
-  readme: object;
-  assets: Readonly<{ path?: string }>;
-  'opening-presets': object;
-};
+export type WorkshopAuthoringEditorPageSection = keyof EditorPageContent;
 
 export type WorkshopAuthoringEditorPageRequest<
   Section extends WorkshopAuthoringEditorPageSection = WorkshopAuthoringEditorPageSection,
-> = {
-  [Key in Section]: Readonly<{ section: Key }> & EditorPageSelection[Key];
-}[Section];
+> = Section extends 'entries' ? Readonly<{ section: Section; entryId?: string }>
+  : Section extends 'assets' ? Readonly<{ section: Section; path?: string }>
+  : Readonly<{ section: Section }>;
 
 /** The request for `section`, selecting the entry (`entries`) or style path (`assets`) `selection` names. */
 export function workshopAuthoringEditorPageRequest(

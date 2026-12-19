@@ -4,9 +4,10 @@ import {
   workshopContentNameSchema,
   workshopContentTextSchema,
 } from '@daoyuan/domain/dymod/content-text';
-import { workshopScriptDataSchemaV1, type ScriptEntryV1 } from '@daoyuan/domain/entry-content/kind-content';
-import { requireCanonicalJson } from '@daoyuan/schema/canonical-json';
-import { boundedIdentifierSchema } from './host-primitives';
+import type { WorkshopControlledBody } from '@daoyuan/domain/entry-content';
+import { scriptButtonSchemaV1, scriptEntrySchemaV1, workshopScriptDataSchemaV1, type ScriptEntryV1 } from '@daoyuan/domain/entry-content/kind-content';
+import { assertStrictJson } from '@daoyuan/schema/canonical-json';
+import { boundedIdentifierSchema, isNativeRecord, sameHostValue } from './host-primitives';
 
 /**
  * Native Tavern Helper (JS-Slash-Runner) Script fields, verified against
@@ -14,26 +15,21 @@ import { boundedIdentifierSchema } from './host-primitives';
  * `id` is a locator the Tavern Runtime assigns at installation; it is never a
  * Workshop entry identity, so neither direction of conversion carries it.
  */
-const tavernHelperScriptButtonSchemaV1 = z.strictObject({
-  name: workshopContentNameSchema,
-  visible: z.boolean(),
-});
-
-export const workshopTavernHelperScriptSchemaV1 = z.strictObject({
-  type: z.literal('script'),
-  enabled: z.boolean(),
+const helperScriptBody = scriptEntrySchemaV1.extend({
+  // Host text can be empty or contain line endings the authoring contract normalizes.
   name: workshopContentNameSchema,
   content: workshopContentTextSchema,
   info: workshopContentTextSchema,
-  button: z.strictObject({
-    enabled: z.boolean(),
-    buttons: z.array(tavernHelperScriptButtonSchemaV1),
+  button: scriptEntrySchemaV1.shape.button.extend({
+    buttons: z.array(scriptButtonSchemaV1.extend({ name: workshopContentNameSchema })),
   }),
-  data: workshopScriptDataSchemaV1,
-  export_with: z.strictObject({
-    data: z.boolean(),
-    button: z.boolean(),
-  }),
+});
+
+const { enabled: scriptEnabled, ...scriptContent } = helperScriptBody.shape;
+export const workshopTavernHelperScriptSchemaV1 = z.strictObject({
+  type: z.literal('script'),
+  enabled: scriptEnabled,
+  ...scriptContent,
 });
 
 export type WorkshopTavernHelperScriptV1 = z.infer<typeof workshopTavernHelperScriptSchemaV1>;
@@ -51,15 +47,8 @@ export type TavernHelperScriptImportFailureV1 = Readonly<{
  * so importers report them instead of carrying them.
  */
 export const TAVERN_HELPER_SCRIPT_EXPORT_FIELDS_V1: ReadonlySet<string> = new Set([
-  'type',
-  'enabled',
-  'name',
+  ...Object.keys(workshopTavernHelperScriptSchemaV1.shape),
   'id',
-  'content',
-  'info',
-  'button',
-  'data',
-  'export_with',
 ]);
 
 /**
@@ -129,12 +118,7 @@ export function projectScriptEntryToTavernHelperScriptV1(
   return workshopTavernHelperScriptSchemaV1.parse({
     type: 'script',
     enabled,
-    name: entry.name,
-    content: entry.content,
-    info: entry.info,
-    button: entry.button,
-    data: entry.data,
-    export_with: entry.export_with,
+    ...workshopScriptContent(entry),
   });
 }
 
@@ -144,22 +128,25 @@ export function projectScriptEntryToTavernHelperScriptV1(
  */
 export const workshopTavernObservedScriptSchemaV1 = z.strictObject({
   id: z.string().min(1).max(256),
-  name: workshopContentNameSchema,
-  enabled: z.boolean(),
-  content: workshopContentTextSchema,
-  info: workshopContentTextSchema,
-  button: z.strictObject({
-    enabled: z.boolean(),
-    buttons: z.array(tavernHelperScriptButtonSchemaV1),
-  }),
-  data: workshopScriptDataSchemaV1,
-  export_with: z.strictObject({
-    data: z.boolean(),
-    button: z.boolean(),
-  }),
+  ...helperScriptBody.shape,
 });
 
 export type WorkshopTavernObservedScriptV1 = z.infer<typeof workshopTavernObservedScriptSchemaV1>;
+
+/**
+ * The authored part shared by release bodies and observed Helper scripts.
+ * Neither a host ID nor a live switch identifies a change to that content.
+ */
+export function workshopScriptContent(script: WorkshopControlledBody<'script'>): WorkshopControlledBody<'script'> {
+  const { name, content, info, button, data, export_with } = script;
+  return { name, content, info, button, data, export_with };
+}
+
+/** The bound host ID and live switch are not part of a built-in script's original. */
+export function builtinScriptOriginal<T extends Readonly<Record<string, unknown>>>(record: T, defaultEnabled: boolean) {
+  const { id: _id, ...body } = record;
+  return { ...body, enabled: defaultEnabled };
+}
 
 /** A released script installed under the host `id` its Ledger records. */
 export function projectScriptEntryToObservedTavernHelperScriptV1(
@@ -183,10 +170,6 @@ export function projectScriptEntryToObservedTavernHelperScriptV1(
 export type TavernHelperScriptTreeObservationV1 =
   | Readonly<{ kind: 'script'; script: WorkshopTavernObservedScriptV1 }>
   | Readonly<{ kind: 'folder'; id: string; scriptIds: readonly string[] }>;
-
-function isNativeRecord(value: unknown): value is Readonly<Record<string, unknown>> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 /** Safe locators only. Raw items stay in the captured array, including unknown fields. */
 export type TavernHelperUnusableScriptV1 = Readonly<{
@@ -276,19 +259,6 @@ export type TavernHelperScriptObservationReportV1 = Readonly<{
   activationSafe: boolean;
 }>;
 
-/** Native storage accepts values (such as lone surrogates) excluded from snapshot JSON. */
-function sameScriptValue(left: unknown, right: unknown): boolean {
-  if (Object.is(left, right)) return true;
-  if (Array.isArray(left) || Array.isArray(right)) {
-    return Array.isArray(left) && Array.isArray(right) && left.length === right.length
-      && left.every((value, index) => sameScriptValue(value, right[index]));
-  }
-  if (!isNativeRecord(left) || !isNativeRecord(right)) return false;
-  const keys = Object.keys(left);
-  return keys.length === Object.keys(right).length && keys.every(key => Object.hasOwn(right, key)
-    && sameScriptValue(left[key], right[key]));
-}
-
 /** Parse each stored item independently; neither a sibling nor a folder member short-circuits it. */
 export function inspectTavernHelperScriptTreesV1(input: unknown): TavernHelperScriptObservationReportV1 | null {
   if (!Array.isArray(input)) return null;
@@ -312,12 +282,12 @@ export function inspectTavernHelperScriptTreesV1(input: unknown): TavernHelperSc
     try {
       const observed = workshopTavernObservedScriptSchemaV1.parse(native);
       // Non-JSON fields are checked per item, like observation limits.
-      requireCanonicalJson(observed);
+      assertStrictJson(observed);
       return observed;
     } catch {
       // Observation limits are independent from native acceptance. A failed
       // raw item must also survive Helper's own asynchronous save unchanged.
-      activationSafe &&= sameScriptValue(raw, parsed.data);
+      activationSafe &&= sameHostValue(raw, parsed.data);
       fail(raw, position); return null;
     }
   };
@@ -340,7 +310,7 @@ export function inspectTavernHelperScriptTreesV1(input: unknown): TavernHelperSc
     members.forEach((member: unknown) => { script(member, position, nativeMembers); });
     if (nativeMembers && folder.success) {
       activationSafe &&= folder.data.icon !== undefined && folder.data.color !== undefined
-        && sameScriptValue(raw, { ...folder.data, scripts: nativeMembers });
+        && sameHostValue(raw, { ...folder.data, scripts: nativeMembers });
       fail(raw, position);
     }
     if (id.success) trees.push({ kind: 'folder', id: id.data, scriptIds: collectTavernHelperScriptIdsV1(members) });

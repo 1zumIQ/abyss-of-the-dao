@@ -69,6 +69,7 @@ export function exactRelease(): PublicExactReleaseDetail {
       dependencies: 1,
       conflicts: 0,
     },
+    ineligibleComponentIds: [],
     hasReadme: true,
     artifact: {
       sha256: artifactSha256,
@@ -129,6 +130,7 @@ export function releaseEntries() {
     entries: [{
       entryId: 'entry_01890d57-02d8-7cc1-98a1-123456789abc',
       kind: 'worldbook' as const,
+      operation: 'add' as const,
       ordinal: 0,
       defaultEnabled: true,
     }],
@@ -144,8 +146,9 @@ export function releaseRelations() {
     packageId,
     version,
     availability: 'available' as const,
-    dependencies: [{ targetId: 'daoyuan.core' as const, range: '^5.2.0' }],
+    dependencies: [{ targetId: 'daoyuan.core' as const, range: '^5.2.0', interpretedTargetId: null }],
     conflicts: [],
+    ineligibleComponentIds: [],
     truncated: false,
     completeArtifactUrl: registryArtifactDownloadApiPath(packageId, version),
   };
@@ -189,9 +192,8 @@ export function serviceWith(
     listPublisherPackages: async () => publisherPackages(),
     listTargets: async () => ({
       targets: [{
-        kind: 'component' as const,
+        kind: 'core' as const,
         targetId: 'daoyuan.core' as const,
-        displayName: 'Daoyuan Core',
         availableVersions: ['5.2.0'],
         availableVersionsTruncated: false,
         knownCoreDependencyPath: [],

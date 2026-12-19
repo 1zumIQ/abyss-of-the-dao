@@ -4,10 +4,8 @@ import { useTranslations } from '@daoyuan/i18n/react';
 
 import {
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
-  useState,
   type CSSProperties,
   type ReactNode,
 } from 'react';
@@ -17,7 +15,7 @@ import { ChangelogCharacterLink } from '@/app/[locale]/(route-modal)/changelog/_
 import { resolveRootSlotModalRoute } from '@/features/modal/navigation/source-resolvers';
 import { ChangelogModalNavigationState } from '@/app/[locale]/(route-modal)/changelog/_components/ChangelogModalNavigationState';
 import { useHydrated } from '@/shared/shell/useHydrated';
-import { chunkRows, getRootFontSize, readCssLength } from '@/shared/shell/grid-metrics';
+import { chunkRows, useGridMetrics, type GridMeasureOptions } from '@/shared/shell/grid-metrics';
 import {
   VERSION_LABELS,
   type VersionKey,
@@ -36,25 +34,9 @@ type ChangelogCharacterRoute = {
   as: import('next').Route;
 };
 
-type RowMetrics = {
-  columns: number;
-  gapPx: number;
-  rowHeightPx: number;
-  scrollMargin: number;
-};
-
 type VirtualRowStyle = CSSProperties & {
   '--changelog-virtual-columns'?: string;
   '--changelog-virtual-row-start'?: string;
-};
-
-type RowMeasureOptions = {
-  cardMinProperty: string;
-  defaultCardMinRem: number;
-  rowHeightProperty: string;
-  defaultRowHeightRem: number;
-  maxColumns?: number;
-  forceSingleColumnBelowRem?: number;
 };
 
 const TEXT_FIELD_LABELS: Record<string, keyof typeof messages.en> = {
@@ -69,46 +51,23 @@ const TEXT_FIELD_LABELS: Record<string, keyof typeof messages.en> = {
 
 const INITIAL_STATIC_CHARACTER_COUNT = 12;
 const VIRTUALIZATION_THRESHOLD = 12;
-const DEFAULT_GAP_REM = 1;
-const ADDED_CARD_MIN_REM = 13.75;
-const ADDED_ROW_HEIGHT_REM = 6;
-const UPDATED_CARD_MIN_REM = 20;
-const UPDATED_ROW_HEIGHT_REM = 10.5;
-const MAX_UPDATED_COLUMNS = 2;
-const METRIC_DELTA = 0.5;
-const useBrowserLayoutEffect = typeof window === 'undefined' ? useEffect : useLayoutEffect;
-
-function hasMetricChanged(current: RowMetrics, next: RowMetrics): boolean {
-  return (
-    current.columns !== next.columns
-    || Math.abs(current.gapPx - next.gapPx) > METRIC_DELTA
-    || Math.abs(current.rowHeightPx - next.rowHeightPx) > METRIC_DELTA
-    || Math.abs(current.scrollMargin - next.scrollMargin) > METRIC_DELTA
-  );
-}
-
-function measureRows(element: HTMLElement, options: RowMeasureOptions): RowMetrics {
-  const style = window.getComputedStyle(element);
-  const rootFontSize = getRootFontSize();
-  const width = element.getBoundingClientRect().width || element.offsetWidth || window.innerWidth;
-  const gapPx = readCssLength(style, '--changelog-virtual-gap', DEFAULT_GAP_REM);
-  const cardMinPx = readCssLength(style, options.cardMinProperty, options.defaultCardMinRem);
-  const rowHeightPx = readCssLength(style, options.rowHeightProperty, options.defaultRowHeightRem);
-  const forcedSingleColumn = options.forceSingleColumnBelowRem
-    ? width <= options.forceSingleColumnBelowRem * rootFontSize
-    : false;
-  const measuredColumns = Math.max(1, Math.floor((width + gapPx) / (cardMinPx + gapPx)));
-  const columns = forcedSingleColumn
-    ? 1
-    : Math.max(1, Math.min(options.maxColumns ?? measuredColumns, measuredColumns));
-
-  return {
-    columns,
-    gapPx,
-    rowHeightPx,
-    scrollMargin: element.getBoundingClientRect().top + window.scrollY,
-  };
-}
+const rowGap = { gapProperty: '--changelog-virtual-gap', defaultGapRem: 1 };
+const addedRows: GridMeasureOptions = {
+  ...rowGap,
+  cardMinProperty: '--changelog-added-card-min',
+  defaultCardMinRem: 13.75,
+  rowHeightProperty: '--changelog-added-row-height',
+  defaultRowHeightRem: 6,
+  forceSingleColumnBelowRem: 45,
+};
+const updatedRows: GridMeasureOptions = {
+  ...rowGap,
+  cardMinProperty: '--changelog-update-card-min',
+  defaultCardMinRem: 20,
+  rowHeightProperty: '--changelog-update-row-height',
+  defaultRowHeightRem: 10.5,
+  maxColumns: 2,
+};
 
 function characterPathWithModal(version: VersionKey, name: string): ChangelogCharacterRoute {
   const canonicalPath = characterPath(version, name) as import('next').Route;
@@ -119,44 +78,10 @@ function characterPathWithModal(version: VersionKey, name: string): ChangelogCha
   };
 }
 
-function useVirtualRows<T>(
-  items: T[],
-  options: RowMeasureOptions & {
-    getItemKey: (row: T[], index: number) => string | number;
-  },
-) {
+function useVirtualRows<T extends { name: string }>(items: T[], options: GridMeasureOptions) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const hydrated = useHydrated();
-  const [metrics, setMetrics] = useState<RowMetrics>(() => ({
-    columns: 1,
-    gapPx: DEFAULT_GAP_REM * 16,
-    rowHeightPx: options.defaultRowHeightRem * 16,
-    scrollMargin: 0,
-  }));
-
-  useBrowserLayoutEffect(() => {
-    if (!hydrated || !containerRef.current) return undefined;
-    const element = containerRef.current;
-
-    const updateMetrics = () => {
-      const next = measureRows(element, options);
-      setMetrics((current) => (hasMetricChanged(current, next) ? next : current));
-    };
-
-    updateMetrics();
-    const frame = window.requestAnimationFrame(updateMetrics);
-    const observer = typeof ResizeObserver === 'undefined'
-      ? null
-      : new ResizeObserver(updateMetrics);
-    observer?.observe(element);
-    window.addEventListener('resize', updateMetrics);
-
-    return () => {
-      window.cancelAnimationFrame(frame);
-      observer?.disconnect();
-      window.removeEventListener('resize', updateMetrics);
-    };
-  }, [hydrated, items.length, options]);
+  const metrics = useGridMetrics(containerRef, items.length, options, hydrated);
 
   const rows = useMemo(() => chunkRows(items, metrics.columns), [items, metrics.columns]);
   const hasVirtualizableItems = hydrated && items.length > VIRTUALIZATION_THRESHOLD;
@@ -169,7 +94,7 @@ function useVirtualRows<T>(
     count: rows.length,
     estimateSize: () => metrics.rowHeightPx,
     gap: metrics.gapPx,
-    getItemKey: (index) => options.getItemKey(rows[index] ?? [], index),
+    getItemKey: (index) => rows[index]?.[0]?.name ?? index,
     overscan: 2,
     scrollMargin: metrics.scrollMargin,
     enabled: hasVirtualizableItems && rows.length > 0,
@@ -301,16 +226,6 @@ function VirtualizedAddedGrid({
   characters: ChangelogAddedCharacter[];
   version: VersionKey;
 }) {
-  const measureOptions = useMemo<RowMeasureOptions & {
-    getItemKey: (row: ChangelogAddedCharacter[], index: number) => string | number;
-  }>(() => ({
-    cardMinProperty: '--changelog-added-card-min',
-    defaultCardMinRem: ADDED_CARD_MIN_REM,
-    rowHeightProperty: '--changelog-added-row-height',
-    defaultRowHeightRem: ADDED_ROW_HEIGHT_REM,
-    forceSingleColumnBelowRem: 45,
-    getItemKey: (row, index) => row[0]?.name ?? index,
-  }), []);
   const {
     containerRef,
     hydrated,
@@ -321,7 +236,7 @@ function VirtualizedAddedGrid({
     measureElement,
     hasVirtualizableItems,
     shouldVirtualize,
-  } = useVirtualRows(characters, measureOptions);
+  } = useVirtualRows(characters, addedRows);
   const gridStyle: VirtualRowStyle = {
     '--changelog-virtual-columns': String(metrics.columns),
   };
@@ -535,16 +450,6 @@ function VirtualizedUpdatedList({
   version: VersionKey;
   previousVersion?: VersionKey;
 }) {
-  const measureOptions = useMemo<RowMeasureOptions & {
-    getItemKey: (row: ChangelogUpdatedCharacter[], index: number) => string | number;
-  }>(() => ({
-    cardMinProperty: '--changelog-update-card-min',
-    defaultCardMinRem: UPDATED_CARD_MIN_REM,
-    rowHeightProperty: '--changelog-update-row-height',
-    defaultRowHeightRem: UPDATED_ROW_HEIGHT_REM,
-    maxColumns: MAX_UPDATED_COLUMNS,
-    getItemKey: (row, index) => row[0]?.name ?? index,
-  }), []);
   const {
     containerRef,
     hydrated,
@@ -555,7 +460,7 @@ function VirtualizedUpdatedList({
     measureElement,
     hasVirtualizableItems,
     shouldVirtualize,
-  } = useVirtualRows(characters, measureOptions);
+  } = useVirtualRows(characters, updatedRows);
   const listStyle: VirtualRowStyle = {
     '--changelog-virtual-columns': String(metrics.columns),
   };

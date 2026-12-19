@@ -395,7 +395,7 @@ export const admitWikiGeneration = Effect.fn('wiki-authoring.admit-wiki-generati
       const kept: Record<WikiGenerationSkipReason, number> = {
         human: 0, hidden: 0, newer_source: 0, unchanged_source: 0, in_progress: 0,
       };
-      const skipped: { entryId: string; reason: WikiGenerationSkipReason }[] = [];
+      const skipped: WikiGenerationRunRecord['skipped'][number][] = [];
       const toWrite: string[] = [];
       for (const entry of candidates) {
         const reason = refusalOf(entry);

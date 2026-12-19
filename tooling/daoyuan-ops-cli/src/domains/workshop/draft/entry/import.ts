@@ -6,7 +6,7 @@ import * as Effect from 'effect/Effect';
 import { awaitPort } from '@daoyuan/effect-kit/ports';
 
 import { defineOperation } from '../../../../kernel/operation';
-import { cancelEntryUpload, importDraftEntries, readDraftEditor, readDraftEntries, uploadNativeEntry } from '../../client';
+import { cancelEntryUpload, draftAdditions, importDraftEntries, readDraftEditor, readDraftEntries, uploadNativeEntry } from '../../client';
 import { workshopDraftEntryImportContract } from '../../contract';
 import { operatorClient, requireRevision } from '../../stages';
 import { step } from '../../../../kernel/step';
@@ -23,7 +23,7 @@ export default defineOperation(workshopDraftEntryImportContract, Effect.fn('ops-
   const entries = yield* step(context, 'read-entries', readDraftEntries(client, input.draft));
   const preview = yield* step(context, 'preview-import', Effect.gen(function* () {
     const text = yield* awaitPort(readFile(path.resolve(context.repositoryRoot, input.file), 'utf8'));
-    return context.subject.provision.prepareImport({ text, existingEntries: entries });
+    return context.subject.provision.prepareImport({ text, existingEntries: draftAdditions(entries) });
   }));
   // Keep normalized source in the local artifact, not the stdout summary.
   const artifactPath = yield* awaitPort(context.artifacts.writeJson('import-preview.json', preview));

@@ -8,7 +8,13 @@ import {
   type RegistryAvailablePackageV6,
   type RegistryIndex,
 } from '@daoyuan/domain/registry/snapshot';
-import { isWorkshopInstallableEntry, workshopInstallableEntries, workshopReleaseInventoryEntryIds, type WorkshopInstallableEntry } from '@daoyuan/domain/entry-content/facts';
+import {
+  partitionPreviewReleaseEntries,
+  localPreviewInstallableAddedEntryV1,
+  type LocalPreviewInstallableAddedEntryV1 as InstallableReleaseEntry,
+} from './release-entries';
+import { normalizeReleaseRelations } from '@daoyuan/domain/resolution/historical-relations';
+import { workshopReleaseInventoryEntryIds } from '@daoyuan/domain/entry-content/facts';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import { workshopTavernReleaseCoordinateKeyV1 as createReleaseKey } from '@daoyuan/domain/tavern';
 import { RELEASE_DOCUMENT_MAX_CANONICAL_BYTES } from '@daoyuan/domain/registry/snapshot-limits';
@@ -62,15 +68,11 @@ export type ExactPackageReleaseSelectionV1 = Readonly<{
 }>;
 
 /** Raw bytes fetched by the caller from the selected release's authenticated locator. */
-export type ExactReleaseDocumentBytesV1 = Readonly<{
-  packageId: string;
-  version: string;
+export type ExactReleaseDocumentBytesV1 = ExactPackageReleaseSelectionV1 & Readonly<{
   bytes: Uint8Array;
 }>;
 
-export type HydratedReleaseDocumentV1 = Readonly<{
-  packageId: string;
-  version: string;
+export type HydratedReleaseDocumentV1 = ExactPackageReleaseSelectionV1 & Readonly<{
   availability: 'available' | 'yanked';
   document: ReleaseDocument;
   /** Length of the exact Index-authenticated wire, available without copying it. */
@@ -85,8 +87,9 @@ type WithdrawnReleaseDocumentGapV1 = Readonly<{
   verification: 'unverified-withdrawn';
 }>;
 
-type InstallableReleaseEntry = WorkshopInstallableEntry<ReleaseDocument['entries'][string]>;
 type ReleaseEntries = Readonly<{
+  replacements: ReturnType<typeof partitionPreviewReleaseEntries>['replacements'];
+  relations: ReturnType<typeof normalizeReleaseRelations>;
   count: number;
   installable: readonly (readonly [string, InstallableReleaseEntry])[];
   signedOrder: readonly (readonly [string, InstallableReleaseEntry | undefined])[];
@@ -98,14 +101,18 @@ export function previewReleaseEntries(document: ReleaseDocument): ReleaseEntries
   const cached = entryFacts.get(document);
   if (cached) return cached;
   let ordered: ReleaseEntries['signedOrder'] | undefined;
+  let relations: ReleaseEntries['relations'] | undefined;
+  const { count, installable, replacements } = partitionPreviewReleaseEntries(document.entries);
   const facts = {
-    count: Object.keys(document.entries).length,
-    installable: workshopInstallableEntries(document.entries).sort(([a], [b]) => compareBinaryText(a, b)),
+    count,
+    installable: installable.sort(([a], [b]) => compareBinaryText(a, b)),
+    replacements,
+    get relations() { return relations ??= normalizeReleaseRelations(document); },
     get signedOrder() {
       // Retain a missing definition so the planner can identify the malformed release.
       return ordered ??= workshopReleaseInventoryEntryIds(document.ordering).flatMap((entryId) => {
-        const entry = document.entries[entryId];
-        return !entry || isWorkshopInstallableEntry(entry) ? [[entryId, entry] as const] : [];
+        const entry = localPreviewInstallableAddedEntryV1(document.entries[entryId]);
+        return !document.entries[entryId] || entry ? [[entryId, entry] as const] : [];
       });
     },
   };

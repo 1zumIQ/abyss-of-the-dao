@@ -44,6 +44,35 @@ describe('assets.images operations', () => {
     expect(provision.readCatalog).not.toHaveBeenCalled();
   });
 
+  it('writes only a complete sync result and reports partial uploads without replacing the last manifest', async () => {
+    const manifest = { entries: { portrait: 'uploaded' } };
+    const summary = { sourceCount: 2, skippedCount: 0, uploadedKeys: ['a'], plannedUploadKeys: [] };
+    const diff = vi.fn(() => ({ added: ['portrait'], removed: [], changed: [] }));
+    const writeManifest = vi.fn();
+    const provision = images({
+      sync: vi.fn()
+        .mockResolvedValueOnce({ manifest: null, summary: { ...summary, failures: ['b'] } })
+        .mockResolvedValueOnce({ manifest, summary: { ...summary, failures: [] } }),
+      diff,
+      writeManifest,
+    });
+    const run = async () => {
+      const { context } = await createTestCapabilityContext({ provision }, {
+        environment: { DAOYUAN_ASSET_ORIGIN: 'https://assets.example.com' },
+      });
+      return runPromise(sync.run({ all: true, force: false, apply: true }, context));
+    };
+    await expect(run()).resolves.toMatchObject({
+      status: 'failed', data: { uploaded: 1, failures: 1, applied: true, manifestWritten: false },
+    });
+    expect(diff).not.toHaveBeenCalled();
+    expect(writeManifest).not.toHaveBeenCalled();
+    await expect(run()).resolves.toMatchObject({
+      status: 'passed', data: { manifestEntries: { added: 1 }, manifestWritten: true },
+    });
+    expect(writeManifest).toHaveBeenCalledWith(manifest);
+  });
+
   it('stops clean at the credential step when the provision blocks', async () => {
     const provision = images({
       cleanupClient: async () => {

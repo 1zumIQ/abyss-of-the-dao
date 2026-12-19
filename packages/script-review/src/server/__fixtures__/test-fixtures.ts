@@ -28,6 +28,7 @@ import type { ScriptReviewReportDataV1 } from '@daoyuan/script-review/domain/rep
 import { scriptReviewReportFixtureIds } from '@daoyuan/script-review/testing/report-fixtures';
 
 import { createDrizzleScriptReviewAttemptPersistence } from '../drizzle-persistence';
+import type { ScriptReviewReplacementOriginalReader } from '../persistence';
 import type { ScriptReviewReportDescriptor } from '../persistence';
 import { createDrizzleScriptReviewReportCleanupParticipant } from '../report-cleanup-participant';
 import type { ScriptReviewReportStore } from '../report-storage';
@@ -46,9 +47,15 @@ export type ScriptReviewSubmissionFixtureIds = Readonly<{
 /** The Regex/script resources of every seeded submission. */
 const scriptReviewTestEntryContent = createTestEntryContentStore();
 
-/** Attempt persistence that reads the seeded submissions' resources. */
-export function createScriptReviewTestAttemptPersistence() {
-  return createDrizzleScriptReviewAttemptPersistence({ entryContent: () => scriptReviewTestEntryContent.resolver });
+/** Attempt persistence that reads the seeded submissions' resources and the given replacement originals. */
+export function createScriptReviewTestAttemptPersistence(options: Readonly<{
+  replacementOriginals?: ScriptReviewReplacementOriginalReader;
+}> = {}) {
+  const { replacementOriginals } = options;
+  return createDrizzleScriptReviewAttemptPersistence({
+    entryContent: () => scriptReviewTestEntryContent.resolver,
+    replacementOriginals: replacementOriginals && (() => replacementOriginals),
+  });
 }
 
 /**

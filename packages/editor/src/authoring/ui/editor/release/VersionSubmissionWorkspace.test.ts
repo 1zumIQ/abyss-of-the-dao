@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import type { AuthoringValidationView } from '../authoring-validation-state';
 import {
-  releasePipelineSteps,
+  releaseSteps,
+  releaseValidationView,
 } from './VersionSubmissionWorkspace';
 import {
   validationPollDelay,
@@ -43,78 +44,34 @@ describe('validationPollDelay', () => {
   });
 });
 
-describe('releasePipelineSteps', () => {
-  it('keeps every step pending for a fresh draft without validation', () => {
-    const steps = releasePipelineSteps({
-      validation: null,
-      currentRevision: 3,
-      ...NO_FLOW,
-    });
-    expect(steps.map((step) => step.id)).toEqual(['validation', 'review', 'publish']);
-    expect(steps.map((step) => step.state)).toEqual(['pending', 'pending', 'pending']);
+const submission = {
+  submissionId: '01890d57-02d8-7cc1-98a1-123456789abc',
+  version: '1.2.0',
+  submittedAt: '2026-07-19T10:00:00.000Z',
+};
+
+describe('releaseSteps', () => {
+  it('shows editing in progress and the later steps not started for a fresh draft', () => {
+    const steps = releaseSteps(NO_FLOW);
+    expect(steps.map((step) => step.id)).toEqual(['edit', 'review', 'publish']);
+    expect(steps.map((step) => step.state)).toEqual(['current', 'todo', 'todo']);
+    expect(steps.map((step) => step.status)).toEqual(['In progress', 'Not started', 'Not started']);
   });
 
-  it('marks a passed current validation as done', () => {
-    const steps = releasePipelineSteps({
-      validation: completedValidation(),
-      currentRevision: 3,
-      ...NO_FLOW,
-    });
-    expect(steps[0]).toMatchObject({ state: 'done', detail: null });
-  });
-
-  it('marks a queued run as current', () => {
-    const steps = releasePipelineSteps({
-      validation: completedValidation({ status: 'queued', canSubmit: false }),
-      currentRevision: 3,
-      ...NO_FLOW,
-    });
-    expect(steps[0]).toMatchObject({ state: 'current', detail: null });
-  });
-
-  it('leaves validation status copy to the complete validation card', () => {
-    const steps = releasePipelineSteps({
-      validation: completedValidation({ matchesDraftRevision: false }),
-      currentRevision: 4,
-      ...NO_FLOW,
-    });
-    expect(steps[0]).toMatchObject({ state: 'current', detail: null });
-  });
-
-  it('lights the review step with the submission time once submitted', () => {
-    const submittedAt = '2026-07-19T10:00:00.000Z';
-    const steps = releasePipelineSteps({
-      validation: completedValidation({
-        purpose: 'submission_evidence',
-        canSubmit: false,
-      }),
-      currentRevision: 3,
-      submission: {
-        submissionId: '01890d57-02d8-7cc1-98a1-123456789abc',
-        version: '1.2.0',
-        submittedAt,
-      },
-      rejection: null,
-      publication: null,
-    });
-    expect(steps.map((step) => step.state)).toEqual(['done', 'current', 'pending']);
-    expect(steps[1]?.timestamp).toBe(submittedAt);
+  it('moves to review once submitted', () => {
+    const steps = releaseSteps({ ...NO_FLOW, submission });
+    expect(steps.map((step) => step.state)).toEqual(['done', 'current', 'todo']);
+    expect(steps[1]?.status).toBe('In progress');
   });
 
   it('marks the review step as failed with a rejection', () => {
-    const steps = releasePipelineSteps({
-      validation: null,
-      currentRevision: 3,
-      submission: {
-        submissionId: '01890d57-02d8-7cc1-98a1-123456789abc',
-        version: '1.2.0',
-        submittedAt: '2026-07-19T10:00:00.000Z',
-      },
+    const steps = releaseSteps({
+      submission,
       rejection: { reason: '条目内容与简介不符。', feedback: [] },
       publication: null,
     });
-    expect(steps[1]).toMatchObject({ state: 'failed', timestamp: null });
-    expect(steps[2]?.state).toBe('pending');
+    expect(steps.map((step) => step.state)).toEqual(['done', 'failed', 'todo']);
+    expect(steps[1]?.status).toBe('Rejected');
   });
 
   it('follows the publication through running, failed, and succeeded states', () => {
@@ -125,32 +82,65 @@ describe('releasePipelineSteps', () => {
       createdAt: '2026-07-19T11:00:00.000Z',
       updatedAt: '2026-07-19T11:05:00.000Z',
     };
-    const running = releasePipelineSteps({
-      validation: null,
-      currentRevision: 3,
+    const states = (status: 'running' | 'failed' | 'succeeded') => releaseSteps({
       submission: null,
       rejection: null,
-      publication: { ...base, status: 'running' },
-    });
-    expect(running.map((step) => step.state)).toEqual(['pending', 'done', 'current']);
-    expect(running[2]?.timestamp).toBe(base.updatedAt);
+      publication: { ...base, status },
+    }).map((step) => step.state);
+    expect(states('running')).toEqual(['done', 'done', 'current']);
+    expect(states('failed')).toEqual(['done', 'done', 'failed']);
+    expect(states('succeeded')).toEqual(['done', 'done', 'done']);
+  });
+});
 
-    const failed = releasePipelineSteps({
-      validation: null,
-      currentRevision: 3,
-      submission: null,
-      rejection: null,
-      publication: { ...base, status: 'failed' },
+describe('releaseValidationView', () => {
+  it('asks for a validation before any run', () => {
+    expect(releaseValidationView(null, false, 3)).toEqual({
+      label: 'Not validated',
+      variant: 'outline',
+      text: 'Validate, then submit for review. Editing is locked during review.',
+      failed: false,
     });
-    expect(failed[2]?.state).toBe('failed');
+  });
 
-    const succeeded = releasePipelineSteps({
-      validation: null,
-      currentRevision: 3,
-      submission: null,
-      rejection: null,
-      publication: { ...base, status: 'succeeded' },
+  it('reads a running validation as Validating…', () => {
+    const view = releaseValidationView(completedValidation({ status: 'running', canSubmit: false }), false, 3);
+    expect(view).toMatchObject({ label: 'Validating…', variant: 'outline' });
+  });
+
+  it('counts the errors of a failed gate and points to Issues', () => {
+    const failed = completedValidation({
+      summary: { errorCount: 3, warningCount: 0, infoCount: 0, gate: 'blocked' },
+      canSubmit: false,
+    } as Partial<AuthoringValidationView>);
+    expect(releaseValidationView(failed, false, 3)).toEqual({
+      label: 'Failed',
+      variant: 'destructive',
+      text: '3 errors to fix. Open Issues, fix them, then validate again.',
+      failed: true,
     });
-    expect(succeeded.map((step) => step.state)).toEqual(['pending', 'done', 'done']);
+    const one = completedValidation({
+      summary: { errorCount: 1, warningCount: 0, infoCount: 0, gate: 'blocked' },
+      canSubmit: false,
+    } as Partial<AuthoringValidationView>);
+    expect(releaseValidationView(one, false, 3).text).toBe('1 error to fix. Open Issues, fix it, then validate again.');
+  });
+
+  it('marks a passed report for an older revision as expired', () => {
+    const view = releaseValidationView(completedValidation({ matchesDraftRevision: false }), false, 4);
+    expect(view).toMatchObject({ label: 'Report expired', variant: 'warning', failed: false });
+  });
+
+  it('shows a passing submission as Submitted', () => {
+    const view = releaseValidationView(completedValidation({ purpose: 'submission_evidence', canSubmit: false }), false, 3);
+    expect(view).toMatchObject({ label: 'Submitted', variant: 'secondary', text: 'Editing is locked during review.' });
+  });
+
+  it('is ready to submit after a current pass', () => {
+    expect(releaseValidationView(completedValidation(), false, 3)).toMatchObject({
+      label: 'Passed',
+      variant: 'success',
+      text: 'Ready to submit for review.',
+    });
   });
 });

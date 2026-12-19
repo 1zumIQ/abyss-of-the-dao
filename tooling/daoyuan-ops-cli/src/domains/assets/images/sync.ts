@@ -10,16 +10,14 @@ import { step } from '../../../kernel/step';
  */
 export default defineOperation(imagesSyncContract, Effect.fn('ops-cli.assets.images.sync')(function* (input, context) {
   const run = yield* runImageSync({ ...input, dryRun: !input.apply, verifyContent: false }, context);
-  const { next } = run;
-  if (input.apply && next) {
-    yield* step(context, 'write-manifest', Effect.gen(function* () {
-  return context.subject.provision.writeManifest(next);
-}));
+  const { manifest } = run;
+  const manifestWritten = input.apply && manifest !== null;
+  if (manifestWritten) {
+    yield* step(context, 'write-manifest', Effect.sync(() => context.subject.provision.writeManifest(manifest)));
   } else {
     context.steps.skip('write-manifest', input.apply ? 'Image sources failed' : 'Dry run; pass --apply to write');
   }
   const { artifactPath, data } = yield* reportImageSync(run, context, 'image-sync.json');
-  const manifestWritten = input.apply && next !== null;
   const result = { ...data, applied: data.uploaded > 0 || manifestWritten, manifestWritten };
   if (data.failures > 0) {
     return { status: 'failed', reason: `${data.failures} image source(s) failed to sync`, artifactPath, data: result };

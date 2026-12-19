@@ -3,6 +3,7 @@
 import { render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { TooltipProvider } from '@daoyuan/ui/tooltip';
 import { DraftEditorProvider } from '@daoyuan/editor/authoring/ui/state/draft-editor-provider';
 
 const loadBundle = vi.hoisted(() => vi.fn());
@@ -37,7 +38,7 @@ beforeEach(() => { loadBundle.mockResolvedValue(bundle()); });
 describe('Opening preset editor page', () => {
   it('opens the validated preset selection with a working authoritative-source preview', async () => {
     const page = await DraftOpeningPresetsPage({ params: Promise.resolve({ draftId }), searchParams: Promise.resolve({ preset: secondId }) });
-    render(<DraftEditorProvider draftId={draftId} revision={4}>{page}</DraftEditorProvider>);
+    render(<DraftEditorProvider draftId={draftId} revision={4}><TooltipProvider>{page}</TooltipProvider></DraftEditorProvider>);
     expect(screen.getByRole('textbox', { name: "Preset name" })).toHaveValue('第二份预设');
     expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('林白');
     expect(within(screen.getByRole('region', { name: "Loaded result" })).getByText('林白')).toBeInTheDocument();
@@ -45,19 +46,19 @@ describe('Opening preset editor page', () => {
 
   it('falls back to the first preset for an invalid preset selector', async () => {
     const page = await DraftOpeningPresetsPage({ params: Promise.resolve({ draftId }), searchParams: Promise.resolve({ preset: ['unexpected', firstId] }) });
-    render(<DraftEditorProvider draftId={draftId} revision={4}>{page}</DraftEditorProvider>);
+    render(<DraftEditorProvider draftId={draftId} revision={4}><TooltipProvider>{page}</TooltipProvider></DraftEditorProvider>);
     expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('林青');
   });
 
   it('keeps the selected preset and creation controls read-only for a frozen draft', async () => {
     loadBundle.mockResolvedValue(bundle(false));
     const page = await DraftOpeningPresetsPage({ params: Promise.resolve({ draftId }), searchParams: Promise.resolve({ preset: secondId }) });
-    render(<DraftEditorProvider draftId={draftId} revision={4}>{page}</DraftEditorProvider>);
+    render(<DraftEditorProvider draftId={draftId} revision={4}><TooltipProvider>{page}</TooltipProvider></DraftEditorProvider>);
 
     expect(screen.getByRole('textbox', { name: 'Name' })).toHaveValue('林白');
     expect(screen.getByRole('textbox', { name: 'Name' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'New complete opening' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Delete' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'New' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Delete preset' })).toBeDisabled();
   });
 
   it('returns the existing not-found behavior when the identity-scoped bundle is unavailable', async () => {

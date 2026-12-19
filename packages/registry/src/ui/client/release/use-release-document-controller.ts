@@ -15,6 +15,7 @@ import {
   CONSUMER_RELEASE_ASSET_PAGE_ITEMS,
   type ConsumerReleaseAssetPageV1,
   type ConsumerReleaseContentV1,
+  type ConsumerReleaseContentViewV1 as ReleaseContentView,
   type ConsumerReleaseEntryDetailPageV1,
   type ConsumerReleaseEntryPageV1,
   type ConsumerReleaseReadmePageV1,
@@ -33,14 +34,6 @@ type ReleaseDocumentLoadState =
     overview: null;
   }>
   | Readonly<{ status: 'ready'; overview: ConsumerReleaseContentV1 }>;
-
-type ReleaseContentView =
-  | Readonly<{ kind: 'entries'; offset: number }>
-  | Readonly<{ kind: 'assets'; offset: number }>
-  | Readonly<{ kind: 'readme'; offset: number }>
-  | Readonly<{ kind: 'styles'; offset: number }>
-  | Readonly<{ kind: 'entry-detail'; entryId: string; offset: number; collection?: 'opening-presets' }>
-  | Readonly<{ kind: 'style-detail'; path: string; offset: number }>;
 
 type ReleaseContentViewKind = ReleaseContentView['kind'];
 

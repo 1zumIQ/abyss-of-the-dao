@@ -31,7 +31,6 @@ function contentStatusLabel(
   t: MessageTranslator = englishTranslation,
 ): string {
   if (status === 'exact') return t("matches_original");
-  if (status === 'outdated') return t("earlier_original_version");
   if (status === 'modified') return t("local_content_modified");
   if (status === 'missing') return t("local_entry_missing");
   if (status === 'unverified-withdrawn') return t("withdrawn_content_cannot_be_verified");
@@ -99,6 +98,9 @@ export function entryFacts(entry: LocalPreviewInteractionEntryV1, t: MessageTran
         contentStatusLabel(entry.content.nextStatus, t)
       }`,
     });
+  } else if (entry.content.changedFromInstalled && entry.content.nextStatus === 'exact'
+    && (!entry.replacement || entry.replacement.change === 'preserved')) {
+    facts.push({ label: t("content"), value: t("content_restored") });
   } else if (entry.content.nextStatus !== 'exact') {
     facts.push({
       label: t("content"),

@@ -1,7 +1,6 @@
 import 'server-only';
 
 import {
-  workshopAuthorSubmitDraftTransportResponseSchemaV1,
   WorkshopValidationProtocolSchemaVersion,
   WorkshopValidationError,
   workshopValidationErrorCodeSchema,
@@ -17,7 +16,6 @@ import {
 import { WorkshopIdentityError } from '@daoyuan/workshop-governance/identity/domain';
 import {
   WORKSHOP_API_NO_STORE_HEADERS,
-  hasNoQueryParameters,
   workshopApiErrorMapping,
   workshopApiIdentityErrorCode,
   workshopApiTransportErrorCodeSchema,
@@ -26,7 +24,7 @@ import {
 } from '@/app/workshop/api/_lib/http';
 import { createEnvelopeSchema } from '@daoyuan/schema/versioned-envelope';
 import { z } from 'zod';
-import { workshopBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
+import { workshopBrowserJsonResponse, workshopValidatedBrowserJsonResponse } from '@daoyuan/workshop-client/server/browser-json';
 import type { WorkshopHttpFailureOutcome } from '@daoyuan/workshop-observability/failure';
 import type { SanitizedWorkshopError } from '@daoyuan/workshop-observability/failure/contract';
 
@@ -125,47 +123,16 @@ export function workshopSubmitDraftHttpResponse(
     schemaVersion: WORKSHOP_VALIDATION_HTTP_SCHEMA_VERSION,
     data: projectWorkshopAuthorSubmitDraftOutcomeTransport(outcome),
   };
-  if (outcome.outcome === 'submitted') {
-    return workshopBrowserJsonResponse(
-      workshopAuthorSubmitDraftTransportResponseSchemaV1,
-      response,
-      {
-      status: outcome.submission.changed ? 201 : 200,
-      headers: WORKSHOP_API_NO_STORE_HEADERS,
-      },
-    );
-  }
-  if (outcome.outcome === 'validation_blocked') {
-    return workshopBrowserJsonResponse(
-      workshopAuthorSubmitDraftTransportResponseSchemaV1,
-      response,
-      {
-      status: 422,
-      headers: WORKSHOP_API_NO_STORE_HEADERS,
-      },
-    );
-  }
-  if (outcome.outcome === 'validation_failed') {
-    return workshopBrowserJsonResponse(
-      workshopAuthorSubmitDraftTransportResponseSchemaV1,
-      response,
-      {
-      status: 503,
-      headers: WORKSHOP_API_NO_STORE_HEADERS,
-      },
-    );
-  }
-  return workshopBrowserJsonResponse(
-    workshopAuthorSubmitDraftTransportResponseSchemaV1,
-    response,
-    {
-    status: 202,
+  const status = outcome.outcome === 'submitted' ? (outcome.submission.changed ? 201 : 200)
+    : outcome.outcome === 'validation_blocked' ? 422
+    : outcome.outcome === 'validation_failed' ? 503 : 202;
+  return workshopValidatedBrowserJsonResponse(response, {
+    status,
     headers: {
       ...WORKSHOP_API_NO_STORE_HEADERS,
-      Location: `/workshop/api/validation-runs/${outcome.run.validationRunId}`,
+      ...(outcome.outcome === 'validation_pending' && { Location: `/workshop/api/validation-runs/${outcome.run.validationRunId}` }),
     },
-    },
-  );
+  });
 }
 
 export function workshopValidationHttpError(
@@ -241,5 +208,3 @@ export function projectWorkshopValidationHttpError(
     ...(errorProjection === undefined ? {} : { errorProjection }),
   });
 }
-
-export { hasNoQueryParameters };

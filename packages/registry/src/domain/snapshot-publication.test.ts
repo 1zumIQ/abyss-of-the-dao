@@ -141,7 +141,7 @@ describe('RegistrySnapshot publication source envelope', () => {
     expect(openingPresets).toBe(0);
     const v1Release = {...historicalReleasePublished.release, counts};
     const historical = {schemaVersion: 1, data: {...historicalReleasePublished, release: v1Release, targetPackage: {...historicalReleasePublished.targetPackage, releases: [v1Release]}}};
-    expect(registrySnapshotPublicationSourceCodec.decode(historical)).toEqual({schemaVersion: 5, data: releasePublished});
+    expect(registrySnapshotPublicationSourceCodec.decode(historical)).toEqual({schemaVersion: 6, data: releasePublished});
     expect(zodIssues(() => registrySnapshotPublicationSourceCodec.decode({schemaVersion: 1, data: historicalReleasePublished})))
       .toContainEqual(expect.objectContaining({ code: 'unrecognized_keys', keys: ['openingPresets'] }));
   });
@@ -157,7 +157,7 @@ describe('RegistrySnapshot publication source envelope', () => {
     );
 
     const v1Published = decodeFrozenBytes(registrySnapshotPublicationSourceCodec, `{"schemaVersion":1,"data":{"kind":"release_published","releasePublicationId":"018f0000-0000-7000-8000-000000000010","plannedReleaseId":"018f0000-0000-7000-8000-000000000011","package":{"packageRecordId":"018f0000-0000-7000-8000-000000000001","packageId":"dlc:daoyuan.publication","type":"dlc","publisher":null},"release":${frozenV1ReleaseJson},"targetPackage":{"packageId":"dlc:daoyuan.publication","type":"dlc","availability":"available","publisher":null,"releases":[${frozenV1ReleaseJson}]},"publisherAuthority":{"type":"dlc","publisher":null}}}`);
-    expect(v1Published.schemaVersion).toBe(5);
+    expect(v1Published.schemaVersion).toBe(6);
     if (v1Published.data.kind !== 'release_published') throw new Error('Expected a published source');
     expect(v1Published.data.release.counts.openingPresets).toBe(0);
     expect(v1Published.data.release.counts.scriptEntries).toBe(0);
@@ -165,7 +165,7 @@ describe('RegistrySnapshot publication source envelope', () => {
     expect(v1Published.data.targetPackage.releases[0]!.counts.scriptEntries).toBe(0);
 
     const v2Published = decodeFrozenBytes(registrySnapshotPublicationSourceCodec, `{"schemaVersion":2,"data":{"kind":"release_published","releasePublicationId":"018f0000-0000-7000-8000-000000000010","plannedReleaseId":"018f0000-0000-7000-8000-000000000011","package":{"packageRecordId":"018f0000-0000-7000-8000-000000000001","packageId":"dlc:daoyuan.publication","type":"dlc","publisher":null},"release":${frozenV2ReleaseJson},"targetPackage":{"packageId":"dlc:daoyuan.publication","type":"dlc","availability":"available","publisher":null,"releases":[${frozenV2ReleaseJson}]},"publisherAuthority":{"type":"dlc","publisher":null}}}`);
-    expect(v2Published.schemaVersion).toBe(5);
+    expect(v2Published.schemaVersion).toBe(6);
     if (v2Published.data.kind !== 'release_published') throw new Error('Expected a published source');
     expect(v2Published.data.release.counts.openingPresets).toBe(0);
     expect(v2Published.data.release.counts.scriptEntries).toBe(0);
@@ -175,25 +175,25 @@ describe('RegistrySnapshot publication source envelope', () => {
     expect(registrySnapshotPublicationSourceCodec.safeDecode(JSON.parse(`{"schemaVersion":3,"data":{"kind":"release_published","releasePublicationId":"018f0000-0000-7000-8000-000000000010","plannedReleaseId":"018f0000-0000-7000-8000-000000000011","package":{"packageRecordId":"018f0000-0000-7000-8000-000000000001","packageId":"dlc:daoyuan.publication","type":"dlc","publisher":null},"release":${scriptCountInV3},"targetPackage":{"packageId":"dlc:daoyuan.publication","type":"dlc","availability":"available","publisher":null,"releases":[${scriptCountInV3}]},"publisherAuthority":{"type":"dlc","publisher":null}}}`)).success).toBe(false);
 
     const v1Restored = decodeFrozenBytes(registrySnapshotPublicationSourceCodec, `{"schemaVersion":1,"data":{"kind":"package_restored","packageRecordId":"018f0000-0000-7000-8000-000000000001","availabilityRevision":2,"availabilityUpdatedAt":"2026-07-20T02:00:00.000Z","package":{"packageId":"dlc:daoyuan.publication","type":"dlc","availability":"available","publisher":null,"releases":[${frozenV1ReleaseJson}]}}}`);
-    expect(v1Restored.schemaVersion).toBe(5);
+    expect(v1Restored.schemaVersion).toBe(6);
     if (v1Restored.data.kind !== 'package_restored') throw new Error('Expected a restored source');
     expect(v1Restored.data.package.releases[0]!.counts.openingPresets).toBe(0);
     expect(v1Restored.data.package.releases[0]!.counts.scriptEntries).toBe(0);
 
     expect(registrySnapshotPublicationSourceCodec.safeDecode({
-      schemaVersion: 6,
+      schemaVersion: 7,
       data: { kind: 'snapshot_renewal', indexIdentity: { sha256: sha('d'), byteLength: 4_096 } },
     }).success).toBe(false);
   });
 
   it('reads frozen V2 facts and writes current avatar changes', () => {
     const historical = { schemaVersion: 2, data: historicalReleasePublished };
-    expect(registrySnapshotPublicationSourceCodec.decode(historical)).toEqual({ schemaVersion: 5, data: releasePublished });
+    expect(registrySnapshotPublicationSourceCodec.decode(historical)).toEqual({ schemaVersion: 6, data: releasePublished });
     expect(historical.schemaVersion).toBe(2);
     const source = { kind: 'publisher_profile_changed' as const, publisherId, publisher: {
       ...publisher, currentAvatarUrl: 'https://cdn.discordapp.com/avatars/123/abcdef.webp?size=128',
     }, publicProjectionRevision: 4, publicProjectionChangedAt: '2026-09-13T00:00:00.000Z' };
-    expect(registrySnapshotPublicationSourceCodec.encode(source)).toEqual({ schemaVersion: 5, data: source });
+    expect(registrySnapshotPublicationSourceCodec.encode(source)).toEqual({ schemaVersion: 6, data: source });
     expect(zodIssues(() => registrySnapshotPublicationSourceCodec.decode({ schemaVersion: 2, data: source })))
       .toContainEqual(issueAt('invalid_type', ['data', 'publisher', 'currentAvatarUrl']));
   });
@@ -201,14 +201,14 @@ describe('RegistrySnapshot publication source envelope', () => {
   it('writes only the current version and freezes publication ledger identity', () => {
     const encoded = registrySnapshotPublicationSourceCodec.encode(releasePublished);
 
-    expect(encoded.schemaVersion).toBe(5);
+    expect(encoded.schemaVersion).toBe(6);
     expect(zodIssues(() => registrySnapshotPublicationSourceCodec.decode({ schemaVersion: 3, data: releasePublished })))
       .toContainEqual(expect.objectContaining({ code: 'unrecognized_keys', keys: ['contentVersion'] }));
     expect(encoded.data).toMatchObject({ releasePublicationId, plannedReleaseId });
     expect(registrySnapshotPublicationSourceCodec.decode(encoded)).toEqual(encoded);
   });
 
-  it('freezes package-shared thumbnails only in source v5', () => {
+  it('freezes package-shared thumbnails starting with source v5', () => {
     const thumbnail = {
       pathname: `packages/${packageRecordId}/assets/${sha('e')}.webp`,
       sha256: sha('e'),
@@ -226,7 +226,7 @@ describe('RegistrySnapshot publication source envelope', () => {
     };
     const encoded = registrySnapshotPublicationSourceCodec.encode(shared);
 
-    expect(encoded).toEqual({ schemaVersion: 5, data: shared });
+    expect(encoded).toEqual({ schemaVersion: 6, data: shared });
     expect(registrySnapshotPublicationSourceCodec.decode(encoded)).toEqual(encoded);
     // Source v4 froze Index v5 projections, whose thumbnails are release-keyed.
     expect(registrySnapshotPublicationSourceCodec.safeDecode({ schemaVersion: 4, data: shared }).success).toBe(false);
@@ -247,7 +247,7 @@ describe('RegistrySnapshot publication source envelope', () => {
     const frozenV4Json = `{"schemaVersion":4,"data":{"kind":"release_published","releasePublicationId":"018f0000-0000-7000-8000-000000000010","plannedReleaseId":"018f0000-0000-7000-8000-000000000011","package":{"packageRecordId":"018f0000-0000-7000-8000-000000000001","packageId":"dlc:daoyuan.publication","type":"dlc","publisher":null},"release":${frozenV4ReleaseJson},"targetPackage":{"packageId":"dlc:daoyuan.publication","type":"dlc","availability":"available","publisher":null,"releases":[${frozenV4ReleaseJson}]},"publisherAuthority":{"type":"dlc","publisher":null}}}`;
     const decoded = decodeFrozenBytes(registrySnapshotPublicationSourceCodec, frozenV4Json);
 
-    expect(decoded).toEqual({ schemaVersion: 5, data: (JSON.parse(frozenV4Json) as { data: unknown }).data });
+    expect(decoded).toEqual({ schemaVersion: 6, data: (JSON.parse(frozenV4Json) as { data: unknown }).data });
     if (decoded.data.kind !== 'release_published') throw new Error('Expected a published source');
     expect(decoded.data.release.thumbnail?.pathname)
       .toBe(`packages/${packageRecordId}/releases/1.0.0/assets/${sha('e')}.webp`);
@@ -258,7 +258,7 @@ describe('RegistrySnapshot publication source envelope', () => {
     const source: RegistrySnapshotPublicationSourceDataV5 = { kind: 'card_manifests_changed', cardManifests: [manifest] };
     const encoded = registrySnapshotPublicationSourceCodec.encode(source);
 
-    expect(registrySnapshotPublicationSourceCodec.decode(encoded)).toEqual({ schemaVersion: 5, data: source });
+    expect(registrySnapshotPublicationSourceCodec.decode(encoded)).toEqual({ schemaVersion: 6, data: source });
     expect(registrySnapshotPublicationSourceCodec.decode({ schemaVersion: 4, data: source })).toEqual(encoded);
     for (const schemaVersion of [1, 2, 3]) {
       expect(zodIssues(() => registrySnapshotPublicationSourceCodec.decode({ schemaVersion, data: source })))
@@ -323,7 +323,7 @@ describe('RegistrySnapshot publication source envelope', () => {
       schemaVersion: 5,
       additiveEnvelopeField: true,
       data: { ...releasePublished, additiveMutationField: true },
-    })).toEqual({ schemaVersion: 5, data: releasePublished });
+    })).toEqual({ schemaVersion: 6, data: releasePublished });
 
     expect(zodIssues(() => registrySnapshotPublicationSourceCodec.decode({
       schemaVersion: 5,
@@ -461,6 +461,13 @@ describe('RegistrySnapshot publication source envelope', () => {
       availabilityUpdatedAt: '2026-07-20T02:00:00.000Z',
       package: { ...availablePackage, releases: [...availablePackage.releases] },
     }))).toEqual([issueAt('custom', ['data', 'package', 'releases', 0])]);
+    expect(zodIssues(() => encodeInvalidSource({
+      kind: 'package_restored',
+      packageRecordId,
+      availabilityRevision: 3,
+      availabilityUpdatedAt: '2026-07-20T02:00:00.000Z',
+      package: availablePackage,
+    }))).toEqual([issueAt('custom', ['data', 'availabilityRevision'])]);
     expect(zodIssues(() => encodeInvalidSource({
       kind: 'package_withdrawn',
       packageRecordId,

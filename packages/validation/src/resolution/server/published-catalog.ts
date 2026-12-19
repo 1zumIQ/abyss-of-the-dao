@@ -1,14 +1,14 @@
 import 'server-only';
 
 import {
-  loadPublishedCardManifestSnapshot,
-  type PublishedCardManifestSnapshot,
+  loadPublishedCardCoreSnapshot,
+  type PublishedCardCoreSnapshot,
 } from '@daoyuan/card-data/manifests';
 import { CARD_MANIFEST_CORE_VERSIONS } from '@daoyuan/content/versioning/cards';
 import semver from 'semver';
 
 import {
-  trustedCardManifestSchemaV1,
+  trustedCardManifestOfCore,
   trustedCatalogSnapshotDataSchemaV2,
   type TrustedCardManifestV1,
   type TrustedCatalogSnapshotDataV2,
@@ -21,42 +21,25 @@ import { portStep } from '@daoyuan/effect-kit/ports';
 
 import type { WorkshopTrustedPackageCatalogReadPort } from './trusted-package-catalog';
 
+/**
+ * One exact card as the resolver reads it: a single core that owns every
+ * built-in entry. The hash stays the one of the manifest as published.
+ */
 function projectPublishedCardManifest(
-  snapshot: PublishedCardManifestSnapshot,
+  snapshot: PublishedCardCoreSnapshot,
 ): TrustedCardManifestV1 {
-  const entriesById = new Map(
-    snapshot.manifest.entries.map((entry) => [entry.entryId, entry] as const),
-  );
-
-  return trustedCardManifestSchemaV1.parse({
-    ...(snapshot.manifest.contentVersion === undefined ? {} : { contentVersion: snapshot.manifest.contentVersion }),
-    coreVersion: snapshot.manifest.coreVersion,
+  const { card } = snapshot;
+  return trustedCardManifestOfCore({
+    coreVersion: card.coreVersion,
     cardManifestHash: snapshot.cardManifestHash,
-    components: snapshot.manifest.components.map((component) => ({
-      id: component.id,
-      required: component.required,
-      dependencies: component.dependencies,
-      conflicts: component.conflicts,
-      entries: component.memberEntryIds.map((entryId) => {
-        const entry = entriesById.get(entryId);
-        if (!entry) {
-          throw new TypeError(
-            `Published CardManifest member ${entryId} has no entry definition`,
-          );
-        }
-        return {
-          entryId: entry.entryId,
-          kind: entry.kind,
-          defaultEnabled: entry.defaultEnabled,
-        };
-      }),
-    })),
+    ...(card.contentVersion === undefined ? {} : { contentVersion: card.contentVersion }),
+    entries: card.entries.map(({ entryId, kind, defaultEnabled }) => ({ entryId, kind, defaultEnabled })),
   });
 }
 
 type PublishedTrustedCardManifestSources = Readonly<{
   coreVersions: readonly string[];
-  loadSnapshot(coreVersion: string): Promise<PublishedCardManifestSnapshot>;
+  loadSnapshot(coreVersion: string): Promise<PublishedCardCoreSnapshot>;
 }>;
 
 /**
@@ -75,6 +58,7 @@ export function createPublishedTrustedCardManifestLoader(
       (coreVersion) => portStep(() => sources.loadSnapshot(coreVersion)).pipe(Effect.map(projectPublishedCardManifest)),
       { concurrency: 'unbounded' },
     ).pipe(
+      Effect.map(cards => trustedCatalogSnapshotDataSchemaV2.shape.cardManifests.parse(cards)),
       Effect.catchDefect(Effect.fail),
       Effect.tapError(() => Effect.sync(() => {
         cardManifests = undefined;
@@ -86,8 +70,10 @@ export function createPublishedTrustedCardManifestLoader(
 
 const loadPublishedCardManifests = createPublishedTrustedCardManifestLoader({
   coreVersions: CARD_MANIFEST_CORE_VERSIONS,
-  loadSnapshot: loadPublishedCardManifestSnapshot,
+  loadSnapshot: loadPublishedCardCoreSnapshot,
 });
+
+const packageCatalog = trustedCatalogSnapshotDataSchemaV2.pick({ packages: true });
 
 function normalizeTrustedPackages(
   packages: readonly TrustedPackageV2[],
@@ -112,9 +98,9 @@ export function createPublishedWorkshopTrustedCatalogLoader<Transaction>(
   return (transaction) => runPromise(Effect.gen(function* () {
     const cardManifests = yield* portStep(loadPublishedCardManifests);
     const trustedPackages = yield* portStep(() => packages.loadTrustedPackages(transaction));
-    return trustedCatalogSnapshotDataSchemaV2.parse({
-      cardManifests,
-      packages: normalizeTrustedPackages(trustedPackages),
-    });
+    return {
+      cardManifests: [...cardManifests],
+      ...packageCatalog.parse({ packages: normalizeTrustedPackages(trustedPackages) }),
+    };
   }));
 }

@@ -18,7 +18,7 @@
  * after the root's, and writes the result next to the root file, where Oxlint
  * resolves globs and ignores the same way.
  */
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -123,11 +123,13 @@ export function withOxlintConfig({ paths, repoRoot = defaultRepoRoot, directory 
   const patterns = workspacePatterns(repoRoot);
   const workspaces = [...new Set(paths.map((file) => workspaceOf(file, repoRoot, patterns)))]
     .filter((dir) => dir !== '.' && existsSync(path.join(repoRoot, dir, workspaceOverridesFileName)));
-  if (workspaces.length === 0 && path.resolve(directory) === path.resolve(repoRoot)) {
-    return run(path.join(repoRoot, sharedConfigFileName));
+  // Oxlint resolves its working directory through symlinks, including temporary index snapshots.
+  const root = realpathSync(directory);
+  if (workspaces.length === 0 && root === realpathSync(repoRoot)) {
+    return run(path.join(root, sharedConfigFileName));
   }
   // Ignored by .gitignore, so a file left by a killed run never reaches a commit or a cache key.
-  const file = path.join(directory, `.oxlintrc.composed-${process.pid}.json`);
+  const file = path.join(root, `.oxlintrc.composed-${process.pid}.json`);
   writeFileSync(file, JSON.stringify(composeOxlintConfig(workspaces, repoRoot)));
   try {
     return run(file);

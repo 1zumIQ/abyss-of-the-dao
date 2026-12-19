@@ -4,14 +4,13 @@ import * as Effect from 'effect/Effect';
 import { portStep } from '@daoyuan/effect-kit/ports';
 
 import { z } from 'zod';
+import {
+  discordAvatarHashSchema,
+  discordSubjectSchema,
+  discordUsernameSchema,
+  type DiscordIdentity,
+} from '@daoyuan/auth/contracts';
 import type { DiscordOAuthRuntimeConfig } from '@daoyuan/auth/wiki/config';
-
-export type DiscordIdentity = {
-  id: string;
-  username: string;
-  displayName: string;
-  avatarHash: string | null;
-};
 
 const DISCORD_API_ORIGIN = 'https://discord.com';
 const DISCORD_AUTHORIZE_URL = `${DISCORD_API_ORIGIN}/oauth2/authorize`;
@@ -44,10 +43,10 @@ const discordTokenResponseSchema = z.object({
   scope: discordOAuthScopeSetSchema,
 });
 const discordCurrentUserResponseSchema = z.object({
-  id: z.string().regex(/^\d{1,32}$/u),
-  username: z.string().min(1).max(80),
+  id: discordSubjectSchema,
+  username: discordUsernameSchema,
   global_name: z.string().max(100).nullable(),
-  avatar: z.string().regex(/^(?:a_)?[a-f0-9]{1,128}$/u).nullable(),
+  avatar: discordAvatarHashSchema,
 });
 
 export function createDiscordAuthorizeUrl(

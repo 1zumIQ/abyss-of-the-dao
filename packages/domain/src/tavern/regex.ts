@@ -60,10 +60,7 @@ export function workshopTavernRegexEnabledFromDisabled(disabled: unknown): boole
 export const workshopTavernObservedRegexSchemaV1 =
   workshopTavernRegexSchemaV1.extend({
     id: boundedIdentifierSchema,
-    findRegex: workshopContentTextSchema,
-    replaceString: workshopContentTextSchema,
-    trimStrings: workshopContentKeywordsSchema,
-    substituteRegex: z.number().int().min(0).max(2).default(0),
+    substituteRegex: workshopTavernRegexSchemaV2.shape.substituteRegex.default(0),
     minDepth: finiteSafeNumberSchema.nullable(),
     maxDepth: finiteSafeNumberSchema.nullable(),
   });

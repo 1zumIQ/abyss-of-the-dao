@@ -501,9 +501,9 @@ function matchToSpan(runId: string, match: TermMatch, baseOffset: number): Commi
     start: baseOffset + match.start,
     end: baseOffset + match.end,
     text: match.text,
-    recordId: match.recordId,
-    candidateIds: match.records.length > 1
-      ? match.records.map((record) => record.id)
+    recordId: match.primary.id,
+    candidateIds: match.candidates.length > 1
+      ? match.candidates.map((record) => record.id)
       : undefined,
   };
 }

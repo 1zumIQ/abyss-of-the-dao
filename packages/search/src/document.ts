@@ -1,3 +1,4 @@
+import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
 import {
   type CatalogSearchDocument,
 } from '@daoyuan/search/contracts';
@@ -39,13 +40,10 @@ function compactPinyin(value: string, pattern: 'pinyin' | 'first'): string {
   }).replaceAll(/[^a-z]/gu, '');
 }
 
-export type SearchDocumentSource = Readonly<{
-  key: string;
-  title: string;
-  aliases: readonly string[];
-  keywords: readonly string[];
-  content: string;
-}>;
+// Tokenizer inputs without the pinyin fields the index builder derives from them.
+export type SearchDocumentSource = ReadonlyData<Pick<CatalogSearchDocument,
+  'key' | 'title' | 'aliases' | 'keywords' | 'content'
+>>;
 
 export function projectSearchDocument(input: SearchDocumentSource): CatalogSearchDocument {
   const title = normalizeSearchQuery(input.title);

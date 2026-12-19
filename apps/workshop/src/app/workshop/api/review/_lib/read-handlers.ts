@@ -10,11 +10,9 @@ import {
   reviewQueueTransportResponseSchemaV1,
   reviewSubmissionDetailTransportCodec,
   reviewSubmissionSectionTransportCodec,
-  reviewSubmissionSectionQuerySchemaV2,
-  reviewSubmissionSectionTransportResponseSchemaV3,
+  parseReviewSubmissionSectionSearch,
   WorkshopReviewError,
   WorkshopReviewProtocolSchemaVersion,
-  type ReviewSubmissionSectionQueryV2,
 } from '@daoyuan/review/domain';
 import { reportWorkshopFailure } from '@daoyuan/workshop-observability/server/reporter';
 import {
@@ -75,48 +73,6 @@ const REVIEW_SOURCE_HEADERS = Object.freeze({
 
 type DynamicParameters = Readonly<Record<string, string | string[]>>;
 type WorkshopEnvironment = Readonly<Record<string, string | undefined>>;
-
-function parseSubmissionSectionQuery(
-  request: Request,
-): ReviewSubmissionSectionQueryV2 | null {
-  const search = new URL(request.url).searchParams;
-  const values = new Map<string, string>();
-  for (const [key, value] of search) {
-    if (values.has(key)) return null;
-    values.set(key, value);
-  }
-  const allowed = new Set(['section', 'offset', 'entryId', 'path']);
-  if ([...values.keys()].some((key) => !allowed.has(key))) return null;
-  const kind = values.get('section');
-  if (!kind) return null;
-  const allowedByKind: Readonly<Record<string, ReadonlySet<string>>> = {
-    package: new Set(['section']),
-    relations: new Set(['section', 'offset']),
-    entries: new Set(['section', 'offset']),
-    'opening-presets': new Set(['section', 'offset']),
-    'opening-preset': new Set(['section', 'entryId']),
-    entry: new Set(['section', 'entryId']),
-    readme: new Set(['section']),
-    styles: new Set(['section', 'offset']),
-    style: new Set(['section', 'path']),
-    assets: new Set(['section', 'offset']),
-    validation: new Set(['section', 'offset']),
-    feedback: new Set(['section', 'offset']),
-  };
-  const allowedForKind = allowedByKind[kind];
-  if (!allowedForKind || [...values.keys()].some((key) => !allowedForKind.has(key))) {
-    return null;
-  }
-  const offset = values.get('offset');
-  if (offset !== undefined && !/^(?:0|[1-9]\d*)$/u.test(offset)) return null;
-  const parsed = reviewSubmissionSectionQuerySchemaV2.safeParse({
-    kind,
-    ...(offset === undefined ? {} : { offset: Number(offset) }),
-    ...(values.has('entryId') ? { entryId: values.get('entryId') } : {}),
-    ...(values.has('path') ? { path: values.get('path') } : {}),
-  });
-  return parsed.success ? parsed.data : null;
-}
 
 const environment: WorkshopEnvironment = process.env;
 
@@ -223,7 +179,7 @@ function getSubmissionSection(
   return runPromise(Effect.gen(function* () {
     const parameters = yield* portStep(() => readRoute(params, submissionParametersSchema));
     if (parameters instanceof Response) return parameters;
-    const query = parseSubmissionSectionQuery(request);
+    const query = parseReviewSubmissionSectionSearch(new URL(request.url).searchParams);
     if (!query) return workshopReviewHttpError('INVALID_REQUEST');
     return yield* portStep(() => respond(request, 'get_submission_section', () => runPromise(Effect.gen(function* () {
       const section = yield* portStep(() => readAsActor(request, (actor, transaction) => (
@@ -234,9 +190,8 @@ function getSubmissionSection(
           query,
         )
       )));
-      return workshopBrowserJsonResponse(
-        reviewSubmissionSectionTransportResponseSchemaV3,
-        reviewSubmissionSectionTransportCodec.encode(section),
+      return workshopValidatedBrowserJsonResponse(
+        { schemaVersion: reviewSubmissionSectionTransportCodec.schemaVersion, data: section },
         { headers: WORKSHOP_API_NO_STORE_HEADERS },
       );
     }))));

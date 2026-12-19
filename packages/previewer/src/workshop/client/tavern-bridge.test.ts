@@ -11,7 +11,7 @@ import {
   workshopTavernConnectionRequestCodec,
   workshopTavernFrameMessageCodec,
   workshopTavernHostMessageCodec,
-  type WorkshopTavernApplyPlanV2,
+  type WorkshopTavernApplyPlan,
   type WorkshopTavernArtifactTransferV1,
   type WorkshopTavernRegistrySnapshotTransferV1,
 } from '@daoyuan/domain/tavern';
@@ -249,7 +249,7 @@ function snapshot(actionId: string) {
 const artifactSha256 = 'a'.repeat(64);
 const releaseDocumentSha256 = 'b'.repeat(64);
 
-function plan(): WorkshopTavernApplyPlanV2 {
+function plan(): WorkshopTavernApplyPlan {
   const release = {
     packageId: 'mod:publisher.example',
     version: '1.0.0',
@@ -270,17 +270,13 @@ function plan(): WorkshopTavernApplyPlanV2 {
     },
     evidence: [release],
     source: {
-      componentSelection: null,
       packages: [],
       cardRegexes: [],
       primaryWorldbooks: [],
+      cardScripts: [],
+      replacements: [],
     },
     target: {
-      componentSelection: {
-        coreVersion: '5.2.0',
-        cardManifestHash: `sha256:${'f'.repeat(64)}`,
-        selectedComponentIds: [],
-      },
       packages: [{
         release: {
           packageId: release.packageId,
@@ -299,6 +295,8 @@ function plan(): WorkshopTavernApplyPlanV2 {
       }],
       cardRegexes: [],
       primaryWorldbooks: [],
+      cardScripts: [],
+      replacements: [],
     },
   };
 }
@@ -1546,6 +1544,7 @@ describe('Workshop Tavern iframe bridge', () => {
       received.push([
         [...decoded.data.registrySnapshot.descriptorBytes],
         [...decoded.data.registrySnapshot.indexBytes],
+        ...decoded.data.historicalDocuments?.map(item => [...item.bytes]) ?? [],
       ]);
       channel.port2.postMessage(workshopTavernHostMessageCodec.encode({
         source: WORKSHOP_TAVERN_HOST_MESSAGE_SOURCE,
@@ -1563,7 +1562,9 @@ describe('Workshop Tavern iframe bridge', () => {
     await waitForBridgeStatus(bridge, 'ready');
 
     const proof = vi.fn(registrySnapshot);
-    await bridge.prepareApply(plan(), proof, []);
+    const history = new Uint8Array([12, 13]);
+    await bridge.prepareApply(plan(), proof, [], [{ packageId: 'mod:publisher.history', version: '1.0.0', bytes: history }]);
+    expect(history.byteLength).toBe(0);
     await bridge.prepareApply(plan(), proof, []);
 
     expect(proof).toHaveBeenCalledTimes(2);
@@ -1572,14 +1573,14 @@ describe('Workshop Tavern iframe bridge', () => {
       expect(value.indexBytes.byteLength).toBe(0);
     }
     expect(received).toEqual([
-      [[8, 9], [10, 11]],
+      [[8, 9], [10, 11], [12, 13]],
       [[8, 9], [10, 11]],
     ]);
     disconnect();
     channel.port2.close();
   });
 
-  it('sends only a script-bearing plan in frame Envelope v2', async () => {
+  it('sends every plan V3 in frame Envelope v3 and keeps other messages down-level', async () => {
     const harness = createWindowHarness();
     const actions = ['prepare_scriptless_0123456789', 'prepare_scripts_0123456789'];
     const { bridge, disconnect, channel } = createBridgeHarness(harness, {
@@ -1630,11 +1631,12 @@ describe('Workshop Tavern iframe bridge', () => {
     await bridge.prepareApply(scriptless, registrySnapshot, []);
     await bridge.prepareApply(withScript, registrySnapshot, []);
 
-    // A Scripts host released before script support keeps every other message.
+    // Plans are always V3, which only frame Envelope v3 holds; a host that
+    // cannot read it refuses the plan instead of omitting replacements.
     expect(versions).toEqual([
       ['handshake', 1],
-      ['prepare-apply', 1],
-      ['prepare-apply', 2],
+      ['prepare-apply', 3],
+      ['prepare-apply', 3],
     ]);
     disconnect();
     channel.port2.close();

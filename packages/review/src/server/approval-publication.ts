@@ -3,23 +3,10 @@ import 'server-only';
 import {
   frozenPublicationPlanDataSchemaV4,
   type FrozenPublicationPlan,
-  type PublicationBuildProfile,
+  type PublicationPlanSelection,
   type PublicationSourceLineageV1,
 } from '@daoyuan/publication/domain/build-plan';
-import {
-  type PublicationEnvironment,
-  type PublicationPublicStoreIdentity,
-} from '@daoyuan/publication/domain/shared';
 import type { FrozenWorkshopValidationCatalog } from '@daoyuan/validation/server/catalog';
-
-export type WorkshopApprovalPublicationPlanSelection = Readonly<{
-  environment: PublicationEnvironment;
-  trustDomain: PublicationEnvironment;
-  activeKeyId: string;
-  publicStoreIdentity: PublicationPublicStoreIdentity;
-  publicOrigin: string;
-  buildProfile: PublicationBuildProfile;
-}>;
 
 type CreateWorkshopApprovalPublicationPlanInput = Readonly<{
   plannedReleaseId: string;
@@ -41,7 +28,7 @@ export type WorkshopApprovalPublicationPlanFactory = Readonly<{
  * deployment configuration rotates later.
  */
 export function createWorkshopApprovalPublicationPlanFactory(
-  selection: WorkshopApprovalPublicationPlanSelection,
+  selection: PublicationPlanSelection,
 ): WorkshopApprovalPublicationPlanFactory {
   return Object.freeze({
     createPlan(input) {

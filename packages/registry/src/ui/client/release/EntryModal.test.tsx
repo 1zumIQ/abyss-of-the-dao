@@ -149,10 +149,35 @@ function sourceDetail(
 ): ConsumerReleaseEntryDetailPageV1 {
   return {
     presentation: 'source',
+    operation: 'add',
     packageId,
     version,
     entryId,
     kind,
+    page: {
+      offset: 0,
+      source,
+      totalLength: source.length,
+      totalByteLength: new TextEncoder().encode(source).byteLength,
+      nextOffset: null,
+    },
+  };
+}
+
+function replacementDetail(
+  target: Readonly<{ packageId: string; entryId: string }>,
+  patch: readonly object[],
+  kind: 'worldbook' | 'character' | 'regex' | 'script' = 'regex',
+): ConsumerReleaseEntryDetailPageV1 {
+  const source = JSON.stringify({ target, patch }, null, 2);
+  return {
+    presentation: 'source',
+    operation: 'replace',
+    packageId,
+    version,
+    entryId,
+    kind,
+    target,
     page: {
       offset: 0,
       source,
@@ -364,6 +389,48 @@ describe('EntryModal Tavern Helper scripts', () => {
     const dialog = screen.getByRole('dialog', { name: 'Large script' });
     expect(dialog).toHaveTextContent(t('entry_source_value', { value1: formatBytes(sourceBytes(source), 'en') }));
     expect(within(dialog).getByText(scriptKindLabel)).toBeInTheDocument();
+  });
+});
+
+describe('EntryModal changes to existing entries', () => {
+  const target = { packageId: 'daoyuan.core', entryId: 'daoyuan.regex.workshop_character_injection' };
+  const patch = [{ op: 'replace', path: '/findRegex', value: '/patched/gi' }];
+
+  it('names the target entry and its owner and shows the ordered patch as source', () => {
+    const detail = replacementDetail(target, patch);
+    renderModal(detail, { entryLabel: target.entryId });
+
+    const dialog = screen.getByRole('dialog', { name: target.entryId });
+    expect(within(dialog).getByRole('heading', { name: target.entryId })).toBeInTheDocument();
+    expect(within(dialog).getByText(entryKindLabelForLocale('regex', 'en'))).toBeInTheDocument();
+    expect(within(dialog).getByText(t('changes_an_existing_entry'))).toBeInTheDocument();
+    expect(factValue(dialog, t('target_package'))).toHaveTextContent(target.packageId);
+    expect(factValue(dialog, t('target_entry'))).toHaveTextContent(target.entryId);
+    expect(factValue(dialog, t('entry_id'))).toHaveTextContent(entryId);
+    if (detail.presentation !== 'source') throw new TypeError('Expected source');
+    expect(dialog).toHaveTextContent(t('patch_value', { value1: formatBytes(detail.page.totalByteLength, 'en') }));
+    expect(within(dialog).getByText(/"path": "\/findRegex"/u)).toBeInTheDocument();
+  });
+
+  it('shows no switch of its own and never the kind\'s structured summary', () => {
+    renderModal(replacementDetail(target, patch));
+
+    const dialog = screen.getByRole('dialog', { name: target.entryId });
+    for (const state of ['enable', 'deactivate', 'enabled_by_default', 'disabled_by_default', 'find_regex'] as const) {
+      expect(within(dialog).queryByText(t(state))).not.toBeInTheDocument();
+    }
+  });
+
+  it('pages a long patch with its target still named', () => {
+    renderModal(oversized(replacementDetail(
+      { packageId: `mod:pub_v1_${'a'.repeat(32)}.characters`, entryId: 'entry_018f0000-0000-7000-8000-000000000009' },
+      [{ op: 'replace', path: '/worldbook/content', value: '界'.repeat(16) }],
+      'character',
+    )));
+
+    const dialog = screen.getByRole('dialog', { name: 'entry_018f0000-0000-7000-8000-000000000009' });
+    expect(factValue(dialog, t('target_package'))).toHaveTextContent(`mod:pub_v1_${'a'.repeat(32)}.characters`);
+    expect(within(dialog).getByRole('button', { name: NEXT_SECTION })).toBeInTheDocument();
   });
 });
 

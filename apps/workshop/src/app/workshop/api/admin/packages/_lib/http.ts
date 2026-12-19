@@ -248,28 +248,6 @@ export function openWorkshopModerationRequest(
   }));
 }
 
-/**
- * Returns the single-valued query parameters when every key is allowed;
- * repeated, unknown or unparsable parameters are null.
- */
-export function readWorkshopModerationQuery(
-  request: Request,
-  allowedKeys: ReadonlySet<string>,
-): ReadonlyMap<string, string> | null {
-  let searchParams: URLSearchParams;
-  try {
-    searchParams = new URL(request.url).searchParams;
-  } catch {
-    return null;
-  }
-  const values = new Map<string, string>();
-  for (const [key, value] of searchParams) {
-    if (values.has(key) || !allowedKeys.has(key)) return null;
-    values.set(key, value);
-  }
-  return values;
-}
-
 export type WorkshopModerationMutationRoute<Parameters, Command, Mutation> = Readonly<{
   operation: string;
   parametersSchema: z.ZodType<Parameters>;

@@ -21,7 +21,7 @@ const id = (index: number) => `entry_01890d57-02d8-7cc1-98a1-${index.toString(16
 const template = createDraftEntry(base, { type: 'worldbook', label: 'Entry' }, {
   entryId: () => id(1), regexId: () => '00000000-0000-4000-8000-000000000001',
 }).draft.entries[id(1)];
-if (!template || template.type !== 'worldbook') throw new Error('Expected a Worldbook fixture');
+if (!template || template.type !== 'worldbook' || template.operation === 'replace') throw new Error('Expected a Worldbook fixture');
 const slices = Array.from({ length: count }, (_, index) => ({
   kind: 'entry' as const, itemKey: id(index + 1), present: true as const, contentVersion: base.contentVersion,
   value: {

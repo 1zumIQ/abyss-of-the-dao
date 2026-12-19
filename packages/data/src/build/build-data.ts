@@ -154,8 +154,6 @@ const defaultPaths = createBuildPaths(
     : packageRoot,
 );
 
-type CatalogArtifactData = CharacterData;
-
 function readJson(pathname: string): unknown {
   return JSON.parse(fs.readFileSync(pathname, 'utf8')) as unknown;
 }
@@ -305,7 +303,7 @@ function projectCharacterImages(
   data: ExtractedCharacterData,
   sourceImages: SourceImageMap,
   projector: ManagedImageProjector,
-): CatalogArtifactData {
+): CharacterData {
   const characterNames = new Set(data.characters.map(({ name }) => name));
   for (const name of Object.keys(sourceImages)) {
     if (!characterNames.has(name)) {
@@ -388,7 +386,7 @@ export function applyImageAssetManifest(
   sourceImages: SourceImageDomains,
   manifest: ImageAssetManifest,
   usageIndex?: ReturnType<typeof buildManifestUsageIndex>,
-): Readonly<{ characters: CatalogArtifactData; lore: LoreData }> {
+): Readonly<{ characters: CharacterData; lore: LoreData }> {
   if (characterData.sourceVersion !== loreData.sourceVersion) {
     throw new Error('Character and Lore image projections must use the same source version');
   }
@@ -407,7 +405,7 @@ export function applyImageAssetManifest(
 function writeDataset(
   paths: BuildPaths,
   version: ConcreteVersionKey,
-  data: CatalogArtifactData,
+  data: CharacterData,
   overlayCount: number,
 ) {
   const index = {
@@ -488,14 +486,9 @@ function writeLoreDataset(paths: BuildPaths, version: ConcreteVersionKey, data: 
   console.log(`[lore:${version}] wrote ${path.relative(monorepoRoot, paths.loreIndex(version))}`);
 }
 
-function writeFortuneDataset(paths: BuildPaths, version: ConcreteVersionKey, data: FortuneData) {
-  writeJsonFile(paths.fortuneIndex(version), datasetFortuneIndexCodec.encode({
-    sourceVersion: version,
-    generatedAt: data.generatedAt,
-    stats: data.stats,
-    categories: data.categories,
-    fortunes: data.fortunes,
-  }));
+function writeFortuneDataset(paths: BuildPaths, data: FortuneData) {
+  const { sourceVersion: version } = data;
+  writeJsonFile(paths.fortuneIndex(version), datasetFortuneIndexCodec.encode(data));
 
   console.log(`[fortunes:${version}] entries: ${data.stats.fortuneCount}`);
   console.log(`[fortunes:${version}] by category: ${formatCategoryCounts(data.stats.byCategory)}`);
@@ -565,7 +558,7 @@ function writeDatasetIndexManifest(
 
 function writeDatasetManifest(
   paths: BuildPaths,
-  datasets: Record<ConcreteVersionKey, CatalogArtifactData>,
+  datasets: Record<ConcreteVersionKey, CharacterData>,
   loreDatasets: Record<ConcreteVersionKey, LoreData>,
 ) {
   const lines = [
@@ -851,7 +844,7 @@ export function buildCatalogData(options?: BuildCatalogDataOptions) {
     const manifestUsageIndex = buildManifestUsageIndex(imageAssetManifest);
     const versionInputs = REGISTERED_VERSION_KEYS.flatMap((version) => sourceInputsForExtraction(version, extractionConfigs[version]));
     const generatedAt = getGeneratedAtForSourceFiles(catalogTimestampInputs(versionInputs));
-    const datasets = {} as Record<ConcreteVersionKey, CatalogArtifactData>;
+    const datasets = {} as Record<ConcreteVersionKey, CharacterData>;
     const loreDatasets = {} as Record<ConcreteVersionKey, LoreData>;
     const fortuneDatasets = {} as Record<ConcreteVersionKey, FortuneData>;
     const searchArtifacts = {} as Record<
@@ -967,7 +960,7 @@ export function buildCatalogData(options?: BuildCatalogDataOptions) {
       const overlays = resolveCharacterOverlaysForVersion({}, manualOverlays, version);
       writeDataset(paths, version, datasets[version], Object.keys(overlays).length);
       writeLoreDataset(paths, version, loreDatasets[version]);
-      writeFortuneDataset(paths, version, fortuneDatasets[version]);
+      writeFortuneDataset(paths, fortuneDatasets[version]);
       writeJsonFile(paths.termSummary(version), encodeTermSummaryFile(termSummaryFiles[version]));
       writeCatalogSearchArtifacts(paths, version, searchArtifacts[version]);
     }

@@ -7,6 +7,7 @@ import {
   expectAbove,
   expectAligned,
   expectContained,
+  expectContainedHorizontally,
   expectNoOverflow,
   expectNoPageOverflow,
   settleAnimations,
@@ -279,6 +280,26 @@ test('the inspector tabs move with the arrow keys and carry each tab’s own con
     .getByRole('button', { name: workbench('list.close', { title: group }) }).click();
   await expect(inspector.getByRole('button', { name: workbench('inspector.openList') })).toBeVisible();
   await shot(page, 'group-1600');
+});
+
+test('a text-patched Core entry shows its outcome, its packages and its changes as a line diff', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  await page.goto(`${fixture.origin}/?textpatch=1`);
+  await node(page, '道源核心').click();
+  const inspector = page.getByRole('region', { name: inspectorName });
+  const row = inspector.getByRole('listitem').filter({ hasText: '世界观总纲' });
+  await expect(row).toContainText(workbench('replacement.state.merged'));
+  await expect(inspector.getByRole('listitem').filter({ hasText: '白雪' })).toContainText(workbench('replacement.state.conflict'));
+  await expect(inspector.getByRole('listitem').filter({ hasText: '境界划分' })).toContainText(workbench('replacement.state.unverified'));
+  await expect(inspector.getByRole('listitem').filter({ hasText: '时间与历法' })).toContainText(workbench('replacement.state.needsUpdate'));
+  await row.getByRole('button', { name: workbench('replacement.showChanges') }).click();
+  const changes = inspector.getByRole('region', { name: workbench('replacement.changesTitle', { owner: 'Core', version: '5.5.0' }) });
+  await expect(changes.getByRole('group', { name: 'Line changes' })).toContainText('寒山以北为雪境');
+  await page.mouse.move(800, 900);
+  for (const theme of ['dark', 'light']) {
+    await setTheme(page, theme);
+    await shot(page, `textpatch-1600-${theme}`);
+  }
 });
 
 async function expectDesktopBoard(page: Page, name: string) {
@@ -579,6 +600,25 @@ test.describe('phone', () => {
     await shot(page, 'phone-item-full');
     await sheet.getByRole('button', { name: workbench('phone.closeSheet', { title: qingyun }) }).click();
     await expect(sheet).toBeHidden();
+  });
+
+  test('a text-patched Core entry opens its line diff inside the item sheet', async ({ page }) => {
+    await page.goto(`${fixture.origin}/?page=1&layout=phone&mode=file&textpatch=1`);
+    // The core sits past the phone map's first view; a tap selects it all the same.
+    await node(page, '道源核心').dispatchEvent('click');
+    const sheet = sheetFor(page, '道源核心');
+    await sheet.getByRole('button', { name: workbench('phone.raise') }).click();
+    await sheet.getByRole('tab', { name: startingWith(workbench('search.scope.entry')) }).click();
+    const row = sheet.getByRole('listitem').filter({ hasText: '世界观总纲' });
+    await expect(row).toContainText(workbench('replacement.state.merged'));
+    await row.getByRole('button', { name: workbench('replacement.showChanges') }).click();
+    const diff = sheet.getByRole('group', { name: 'Line changes' });
+    await expect(diff).toContainText('寒山以北为雪境');
+    await expectContainedHorizontally(diff, await bounds(sheet));
+    for (const theme of ['dark', 'light']) {
+      await setTheme(page, theme);
+      await shot(page, `phone-textpatch-${theme}`);
+    }
   });
 
   for (const [length, name] of focusNames) {

@@ -28,29 +28,18 @@ export type ParsedFlags =
   | Readonly<{ ok: true; input: Record<string, unknown> }>
   | Readonly<{ ok: false; issues: readonly FlagIssue[] }>;
 
-type JsonSchemaProperty = Readonly<{
-  type?: string;
-  enum?: readonly unknown[];
-  const?: unknown;
-  default?: unknown;
-  description?: string;
-}>;
-
 function kebab(key: string): string {
   return key.replace(/[A-Z]/gu, (letter) => `-${letter.toLowerCase()}`);
 }
 
-export function inputJsonSchema(input: z.ZodObject): Readonly<{
-  properties?: Readonly<Record<string, JsonSchemaProperty>>;
-  required?: readonly string[];
-}> {
-  return z.toJSONSchema(input, { io: 'input', unrepresentable: 'any' }) as never;
+export function inputJsonSchema(input: z.ZodObject) {
+  return z.toJSONSchema(input, { io: 'input', unrepresentable: 'any' });
 }
 
-export function describeFlags(input: z.ZodObject): readonly FlagDescription[] {
-  const schema = inputJsonSchema(input);
+export function describeFlags(schema: ReturnType<typeof inputJsonSchema>): readonly FlagDescription[] {
   const required = new Set(schema.required ?? []);
-  return Object.entries(schema.properties ?? {}).map(([key, property]) => {
+  return Object.entries(schema.properties ?? {}).map(([key, definition]) => {
+    const property = typeof definition === 'boolean' ? {} : definition;
     const kind: FlagKind = property.type === 'boolean' ? 'switch' : property.type === 'array' ? 'list' : 'value';
     const values = property.enum?.map(String);
     return {
@@ -66,7 +55,7 @@ export function describeFlags(input: z.ZodObject): readonly FlagDescription[] {
 }
 
 export function parseFlags(tokens: readonly string[], input: z.ZodObject): ParsedFlags {
-  const flags = new Map(describeFlags(input).map((flag) => [flag.flag, flag]));
+  const flags = new Map(describeFlags(inputJsonSchema(input)).map((flag) => [flag.flag, flag]));
   const raw: Record<string, unknown> = {};
   const issues: FlagIssue[] = [];
 
@@ -141,7 +130,7 @@ export function renderCommandLine(
   input: Readonly<Record<string, unknown>>,
 ): string {
   const parts = [commandName(path)];
-  for (const flag of describeFlags(contract.input)) {
+  for (const flag of describeFlags(inputJsonSchema(contract.input))) {
     const value = input[flag.key];
     if (value === undefined || value === false) continue;
     if (value === true) {

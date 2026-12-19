@@ -2,7 +2,7 @@ import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 
 import { REGISTERED_VERSION_KEYS } from '@daoyuan/content/versioning';
-import { decodeTermIndex, decodeTermIndexJson, encodeTermIndex } from './term-index-codec';
+import { termIndexCodec } from './term-index-codec';
 
 const paddingArb = fc.constantFrom('', ' ', '\t', '\n ', '　');
 const padded = (value: fc.Arbitrary<string>) => fc.tuple(paddingArb, value, paddingArb)
@@ -63,10 +63,10 @@ describe('term index codec', () => {
     fc.assert(
       fc.property(indexArb, (index) => {
         // Persisted bytes are JSON, which writes -0 as 0; compare as JSON values.
-        const decoded = reread(decodeTermIndex({ schemaVersion: 3, data: index }));
-        expect(reread(decodeTermIndex(decoded))).toEqual(decoded);
-        const { data } = decodeTermIndex(decoded);
-        expect(reread(decodeTermIndexJson(JSON.stringify(encodeTermIndex(data))))).toEqual(decoded);
+        const decoded = reread(termIndexCodec.decode({ schemaVersion: 3, data: index }));
+        expect(reread(termIndexCodec.decode(decoded))).toEqual(decoded);
+        const { data } = termIndexCodec.decode(decoded);
+        expect(reread(termIndexCodec.decodeJson(JSON.stringify(termIndexCodec.encode(data))))).toEqual(decoded);
       }),
       { numRuns: 200, seed: 20261216 },
     );
@@ -76,9 +76,9 @@ describe('term index codec', () => {
     fc.assert(
       fc.property(indexArb, (index) => {
         const { canonicalOrigin, assetOrigin, appOrigin, ...rest } = index;
-        const current = decodeTermIndex({ schemaVersion: 3, data: index });
-        expect(decodeTermIndex({ schemaVersion: 2, ...index })).toEqual(current);
-        expect(decodeTermIndex({ schemaVersion: 1, canonicalOrigin, ...rest })).toEqual(decodeTermIndex({
+        const current = termIndexCodec.decode({ schemaVersion: 3, data: index });
+        expect(termIndexCodec.decode({ schemaVersion: 2, ...index })).toEqual(current);
+        expect(termIndexCodec.decode({ schemaVersion: 1, canonicalOrigin, ...rest })).toEqual(termIndexCodec.decode({
           schemaVersion: 3,
           data: { ...rest, canonicalOrigin, assetOrigin: canonicalOrigin, appOrigin: canonicalOrigin },
         }));
