@@ -1,3 +1,4 @@
+import { workshopWorldbookTitle } from '@daoyuan/domain/tavern';
 import { workshopScriptContent } from '@daoyuan/domain/tavern/helper-script';
 import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
 import type { CoreReplacementRecord } from './core';
@@ -41,7 +42,7 @@ export function controlledCoreRecord(record: CoreReplacementRecord): unknown {
   switch (record.kind) {
     case 'script': return workshopScriptContent(record.script);
     case 'regex': return controlledRegex(record.regex);
-    case 'worldbook': return controlledEntityEntry(record.entry);
+    case 'worldbook': return { title: workshopWorldbookTitle(record.entry.name), content: controlledEntityEntry(record.entry) };
   }
 }
 

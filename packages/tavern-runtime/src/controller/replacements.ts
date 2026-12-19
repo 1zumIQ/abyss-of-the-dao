@@ -1,5 +1,8 @@
+import { compileDirectory, directoryUids } from '@daoyuan/card-data/bundles';
+import { workshopDirectoryController, type WorkshopDirectory } from '@daoyuan/domain/tavern/directory-contract';
+import { BUNDLE_CORE_VERSION, bundleUid } from '@daoyuan/content/workshop-identity';
 import type { PublishedReplacement } from '@daoyuan/domain/entry-content';
-import type { CardBuiltinEntry, PublishedCardManifest } from '@daoyuan/domain/card-manifest';
+import { isCardCoreEntry, type CardBuiltinEntry, type PublishedCardManifest } from '@daoyuan/domain/card-manifest';
 import type { WorkshopDymodVerifiedTransport } from '@daoyuan/rules/transport/verifier';
 import { createPublishedReplacementMerger } from '@daoyuan/rules/entry/effective';
 import { isWorkshopCharacterEntry, workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
@@ -14,6 +17,7 @@ import {
   type WorkshopEntryPatchJson,
 } from '@daoyuan/domain/entry-patch';
 import {
+  workshopWorldbookTitle,
   workshopTavernPlanReleaseKeyV1,
   workshopTavernReleaseCoordinateKeyV1,
   type WorkshopTavernApplyPlan,
@@ -125,7 +129,8 @@ const coreOriginal = Effect.fn('tavern.controller.core-original')(function* (
     );
   }
   const definition = workshopEntriesById(card.entries).get(target.entryId);
-  if (definition === undefined || definition.kind !== kind) {
+  if (definition === undefined || definition.kind !== kind
+    || !isCardCoreEntry(card.coreVersion, definition)) {
     return replacementFailure(
       'replacement-target-unavailable',
       'The pinned card has no built-in entry of this kind',
@@ -213,7 +218,8 @@ function failMerge(
  */
 function assertSourceTargetsReconciled(plan: WorkshopTavernApplyPlan, side: Side): void {
   const missing = replacementTargetsToRestore(plan.source.replacements, plan.target.replacements, target =>
-    side.byId.get(target.packageId)?.entries.some(({ entryId }) => entryId === target.entryId) ?? false);
+    bundleUid(target.packageId, target.entryId) !== undefined
+      || !!side.byId.get(target.packageId)?.entries.some(({ entryId }) => entryId === target.entryId));
   if (missing.length) throw new TypeError('Plan omits an installed replacement target whose owner stays');
 }
 
@@ -226,7 +232,7 @@ function assertSourceTargetsReconciled(plan: WorkshopTavernApplyPlan, side: Side
 function assertCharacterPoolSlots(
   dlc: PlanPackage | undefined,
   card: WorkshopTavernPinnedCard | null,
-  replacements: readonly ResolvedReplacement[],
+  replacements: readonly (Pick<ResolvedReplacement, 'target' | 'declarations' | 'kind'> & { content: unknown })[],
 ): void {
   if (dlc === undefined) return;
   const [invalid] = characterPoolSlotIssues(card?.coreVersion, dlc.release.version, replacements);
@@ -237,7 +243,46 @@ function assertCharacterPoolSlots(
   }
   const resolved = replacements.find(item => isCoreTarget(item.target) && item.target.entryId === invalid.entryId)!;
   return replacementFailure('replacement-patch-invalid', 'A character-pool slot does not end with its reviewed body',
-    resolved.target, { pointer: '/replaceString', contributors: resolved.declarations });
+    resolved.target, { pointer: resolved.kind === 'worldbook' ? '/worldbook/content' : '/replaceString', contributors: resolved.declarations });
+}
+
+/**
+ * Reconcile can preserve local content even when the signed result is valid.
+ * Check what generation will actually read and track unpatched directories
+ * in the same preflight and final readback scope without writing them.
+ */
+function checkEffectiveInjection(
+  dlc: PlanPackage,
+  card: WorkshopTavernPinnedCard,
+  capture: CoreCapture,
+  replacements: readonly ResolvedReplacement[],
+  coreTargets: CoreTargetWrite[],
+) {
+  const records = new Map(coreTargets.map(item => [item.key, item.written ?? item.record]));
+  assertCharacterPoolSlots(dlc, card, replacements.map(item => {
+    const record = records.get(targetKey(item.target));
+    if (record?.kind === 'regex') return { ...item, content: record.regex };
+    if (record?.kind === 'worldbook') return { ...item, content: { worldbook: record.entry } };
+    return item;
+  }));
+  for (const kind of Object.keys(directoryUids) as WorkshopDirectory[]) {
+    const uid = directoryUids[kind];
+    const definition = card.entries.find(entry =>
+      entry.sourceBinding.sourceType === 'worldbook' && entry.sourceBinding.sourceId === uid);
+    const target = { packageId: DAOYUAN_CORE_ID, entryId: definition?.entryId ?? workshopDirectoryController.entryId };
+    const key = targetKey(target);
+    const record = records.get(key);
+    const primary = capture.primary;
+    const entry = record?.kind === 'worldbook' ? record.entry : primary && capture.primaryEntry(primary, uid);
+    if (!definition || !primary || !entry || workshopWorldbookTitle(entry.name) !== workshopDirectoryController.names[kind]) {
+      return replacementFailure('replacement-target-unavailable', 'Missing Workshop directory binding', target);
+    }
+    if (!compileDirectory(kind, entry.content)) {
+      return replacementFailure('replacement-patch-invalid', 'The effective directory cannot be filtered', target,
+        { pointer: '/worldbook/content' });
+    }
+    if (!record) coreTargets.push({ key, record: { kind: 'worldbook', worldbookName: primary, entry }, written: null });
+  }
 }
 
 /**
@@ -299,11 +344,13 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
   const sourceReplacements = new Map(plan.source.replacements.map((replacement) => (
     [targetKey(replacement.target), replacement] as const
   )));
-  const needsCard = plan.target.coreVersion !== undefined || pool !== undefined;
+  const needsBundle = plan.target.replacements.some(({ target }) => bundleUid(target.packageId, target.entryId) !== undefined);
+  const needsCard = plan.target.coreVersion !== undefined || pool !== undefined || needsBundle;
   const card = needsCard && input.coreCardSource !== null
     ? yield* input.coreCardSource.resolve({
         cardName: capture.state.cardName,
-        cardManifest: input.verification.cardManifest,
+        cardManifest: input.verification.cardManifest
+          ?? (needsBundle ? input.verification.historicalCard?.(BUNDLE_CORE_VERSION) : undefined),
         targetIds: new Set(plan.target.replacements.filter(({ target }) => isCoreTarget(target)).map(({ target }) => target.entryId)),
       })
     : null;
@@ -331,8 +378,12 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
     const { target } = replacement;
     const kind = replacement.kind;
     const core = isCoreTarget(target) ? yield* coreOriginal(card, coreCapture, target, kind) : null;
-    const ownerVersion = core ? plan.target.coreVersion! : targetSide.byId.get(target.packageId)!.release.version;
-    const owner = core ?? packageOriginal(targetSide, target, kind)!;
+    const outgoing = !core && !targetSide.byId.has(target.packageId) && !replacement.declarations.length
+      && bundleUid(target.packageId, target.entryId) !== undefined;
+    const side = outgoing ? sourceSide : targetSide;
+    const owner = core ?? packageOriginal(side, target, kind);
+    if (!owner) return replacementFailure('replacement-original-unavailable', 'Missing outgoing bundle original', target);
+    const ownerVersion = core ? plan.target.coreVersion! : side.byId.get(target.packageId)!.release.version;
     const patches = declarationPatches(targetSide, replacement)!;
     // The source side: the recorded providers on the recorded owner version.
     // When verified evidence cannot derive it, a reconcile counts as a change.
@@ -410,15 +461,27 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
       if (sourceMerged.status === 'merged') sourceContent = sourceMerged.content;
     }
 
-    const uid = core?.record.kind === 'worldbook' ? core.record.entry.uid : undefined;
+    const bundledUid = bundleUid(target.packageId, target.entryId);
+    let record = core?.record;
+    if (bundledUid !== undefined) {
+      const definition = card?.entries.find(entry =>
+        entry.sourceBinding.sourceType === 'worldbook' && entry.sourceBinding.sourceId === bundledUid);
+      if (!definition || !card || !coreCapture || card.coreVersion !== BUNDLE_CORE_VERSION || definition.kind !== kind) {
+        return replacementFailure('replacement-target-unavailable', 'Missing bundled target binding', target);
+      }
+      record = (yield* tavernRuntimeEntryKind(definition.kind).coreOriginal({
+        definition, capture: coreCapture, target, published: owner.original,
+      })).record;
+    }
+    const uid = record?.kind === 'worldbook' ? record.entry.uid : undefined;
     const injection = isWorkshopCharacterEntry(merged) ? merged.content.injection : undefined;
     const resolved = {
       ...replacement, ownerVersion, content: merged.content,
       ...(injection && uid !== undefined && { builtinCharacter: { uid, injection } }),
     };
     replacements.push(resolved);
-    if (core !== null) {
-      coreTargets.push(coreTargetWrite(resolved, core.record, sourceContent, input.rewritesWorldbookEntries));
+    if (record) {
+      coreTargets.push(coreTargetWrite(resolved, record, sourceContent, input.rewritesWorldbookEntries));
     } else {
       packageTargets.set(targetKey(target), Object.freeze({
         content: merged.content,
@@ -428,6 +491,9 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
     }
   }
   assertCharacterPoolSlots(pool, card, replacements);
+  if (pool && card?.coreVersion === BUNDLE_CORE_VERSION && coreCapture) {
+    checkEffectiveInjection(pool, card, coreCapture, replacements, coreTargets);
+  }
   return Object.freeze({
     records: ledgerReplacementRecords(replacements),
     packageTargets,

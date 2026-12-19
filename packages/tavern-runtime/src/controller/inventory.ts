@@ -1,4 +1,8 @@
+import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
+import { bundledReleases, bundleUid, compileDirectory, directoryUids } from '@daoyuan/card-data/bundles';
+import { workshopDirectoryController, type WorkshopDirectory } from '@daoyuan/domain/tavern/directory-contract';
 import {
+  workshopWorldbookTitle,
   parseWorkshopManagedEntryMarkerV1,
   type WorkshopTavernObservedRegexV1,
   type WorkshopTavernSnapshot,
@@ -267,6 +271,16 @@ function indexScripts(
   return { topLevel, counts, byId };
 }
 
+export function indexPrimaryEntries(primary: WorkshopTavernWorldbookProjection) {
+  const byUid = new Map<number, WorkshopTavernHostWorldbookEntry | null>();
+  for (const entry of primary.entries) {
+    byUid.set(entry.uid, byUid.has(entry.uid) ? null : entry);
+  }
+  // An unreadable twin also occupies its UID in the raw book.
+  for (const { id } of primary.unusableItems) if (typeof id === 'number') byUid.set(id, null);
+  return byUid;
+}
+
 /** Scoped to one read, including a separate index for preflight and final verification. */
 export function captureLocators(
   state: CapturedWorkshopTavernState,
@@ -285,14 +299,7 @@ export function captureLocators(
     markers: indexWorkshopTavernMarkers(state.regexes, managed?.entries ?? []),
     primaryEntry(name: string, uid: number) {
       if (primary?.name !== name) return undefined;
-      if (!byUid) {
-        byUid = new Map();
-        for (const entry of primary.entries) {
-          byUid.set(entry.uid, byUid.has(entry.uid) ? null : entry);
-        }
-        // An unreadable twin also occupies its UID in the raw book.
-        for (const { id } of primary.unusableItems) if (typeof id === 'number') byUid.set(id, null);
-      }
+      byUid ??= indexPrimaryEntries(primary);
       return byUid.get(uid);
     },
   };
@@ -423,7 +430,7 @@ function inspectWorldbookInventory(
         unclaimed++;
         if (names.length < 16) names.push({
           uid: entry.uid,
-          name: Array.from(entry.name.split(/\r?\n/u, 1)[0] ?? '').slice(0, 80).join('')
+          name: Array.from(workshopWorldbookTitle(entry.name)).slice(0, 80).join('')
             .replace(/[\p{Cc}\p{Cs}]/gu, ' '),
         });
       }
@@ -511,6 +518,7 @@ export type WorkshopTavernRuntimeContent = Readonly<{
   entities: readonly WorkshopRuntimeEntity[];
   /** Only enabled entries supply candidates or World Info scan keys. */
   builtins: ReadonlyMap<number, BuiltinCharacter>;
+  directories?: Readonly<Record<WorkshopDirectory, string | null>>;
   worldbookNames: readonly string[];
 }>;
 
@@ -576,11 +584,24 @@ function projectRuntimeContent(
   for (const entry of primary?.entries ?? []) {
     if (entry.enabled) builtins.set(entry.uid, { primaryKeys: entry.strategy.keys });
   }
-  for (const { builtinCharacter } of managed?.ledger.replacements ?? []) {
-    if (!builtinCharacter) continue;
-    const { uid, injection } = builtinCharacter;
+  if (managed?.ledger.bundlesKnown) {
+    const installed = new Set(managed.ledger.packages.map(pkg => pkg.packageId));
+    for (const bundle of bundledReleases) {
+      if (!installed.has(bundle.packageId)) for (const uid of bundle.uids) builtins.delete(uid);
+    }
+  }
+  for (const { builtinCharacter, target, kind, images } of managed?.ledger.replacements ?? []) {
+    const uid = builtinCharacter?.uid ?? bundleUid(target.packageId, target.entryId);
+    if (uid === undefined) continue;
     const enabled = builtins.get(uid);
-    if (enabled) builtins.set(uid, { ...enabled, injection });
+    if (!enabled) continue;
+    const displayName = images?.length && primary?.entries.find(entry => entry.uid === uid)?.name;
+    builtins.set(uid, {
+      ...enabled,
+      ...(builtinCharacter && { injection: builtinCharacter.injection }),
+      ...(displayName && images && (kind === 'worldbook' || kind === 'character')
+        && { replacementImages: { kind, displayName: workshopWorldbookTitle(displayName), images } }),
+    });
   }
   const worldbookNames = [
     ...(primary === null ? [] : [primary.name]),
@@ -621,10 +642,21 @@ function projectRuntimeContent(
       ...(inventory.kind === 'character' && inventory.injection !== undefined && { injection: inventory.injection }),
     }));
   }
+  const injected = managed.ledger.replacements.some(({ target, ownerVersion, declarations }) =>
+    target.entryId === workshopDirectoryController.entryId && ownerVersion === workshopDirectoryController.version
+    && declarations.some(item => item.packageId === WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId));
+  const directoryEntries = injected && primary ? indexPrimaryEntries(primary) : null;
+  function directory(kind: WorkshopDirectory) {
+    const entry = directoryEntries?.get(directoryUids[kind]);
+    return entry && workshopWorldbookTitle(entry.name) === workshopDirectoryController.names[kind]
+      ? compileDirectory(kind, entry.content)?.(builtins) ?? null
+      : null;
+  }
   entities.sort(compareWorkshopEntryIdentity);
   return {
     binding,
     entities: Object.freeze(entities),
+    ...(injected && { directories: { factions: directory('factions'), characters: directory('characters') } }),
     builtins,
     worldbookNames,
   };

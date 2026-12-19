@@ -63,7 +63,10 @@ export type WorkshopRuntimeEntity = WorkshopEntryIndexEntryV1 & Pick<PoolCharact
   images: readonly ImageV2[];
 }>;
 
-export type BuiltinCharacter = Pick<WorkshopRuntimeEntity, 'primaryKeys' | 'injection'>;
+type ImageSource = Pick<WorkshopRuntimeEntity, 'kind' | 'displayName' | 'images'>;
+export type BuiltinCharacter = Pick<WorkshopRuntimeEntity, 'primaryKeys' | 'injection'> & Readonly<{
+  replacementImages?: ImageSource;
+}>;
 type Builtins = ReadonlyMap<number, BuiltinCharacter>;
 
 export type WorkshopCharacterEntry = Pick<WorkshopRuntimeEntity, 'displayName' | 'worldbookName' | 'uid'>;
@@ -114,7 +117,7 @@ function validSeed(input: unknown): input is RuntimeCharacterSeed {
 }
 
 function createImageIndex(
-  runtimeEntities: readonly WorkshopRuntimeEntity[],
+  runtimeEntities: readonly ImageSource[],
 ): ImageIndexV2 | null {
   const groups = new Map<string, {
     type: ImageEntityV2['type'];
@@ -242,7 +245,7 @@ function cacheResult<Value>(
 }
 
 function imageSnapshot(
-  runtimeEntities: readonly WorkshopRuntimeEntity[],
+  runtimeEntities: readonly ImageSource[],
 ): WorkshopImageSnapshot {
   try {
     const value = createImageIndex(runtimeEntities);
@@ -383,7 +386,10 @@ export function createWorkshopContentRuntime(): WorkshopContentRuntime {
         workshopOrigin,
         entries: runtimeEntities,
       });
-      const images = imageSnapshot(runtimeEntities);
+      const images = imageSnapshot([
+        ...runtimeEntities,
+        ...Array.from(builtins.values()).flatMap(entry => entry.replacementImages ?? []),
+      ]);
       const entries = previous?.entries.data.workshopOrigin === workshopOrigin
         && canonicalJsonEquals(previous.entries.data.entries, next.data.entries) ? previous.entries : next;
       if (previous?.entries === entries && canonicalJsonEquals(previous.images, images)) return previous;

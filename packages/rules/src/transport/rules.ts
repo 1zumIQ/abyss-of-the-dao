@@ -1,5 +1,5 @@
 import { workshopReplacementDocument } from '@daoyuan/domain/entry-patch';
-import { isDerivedWorkshopPackageIdentity } from '@daoyuan/content/workshop-identity';
+import { bundleEntryId, cardBundleRelease, isDerivedWorkshopPackageIdentity } from '@daoyuan/content/workshop-identity';
 import { defineRule, defineRuleset } from '@daoyuan/rule-engine/engine';
 import { encodeCanonicalJsonBytes, safeCanonicalJsonEquals, sameParsedJson } from '@daoyuan/schema/canonical-json';
 import { verifyEd25519Signature } from '@daoyuan/crypto/ed25519';
@@ -490,6 +490,21 @@ const planInventoryRule = defineRule<Readonly<{
   ruleVersion: '2',
   target: 'Ordered source and target entry and patch inventory',
   evaluate({ selection: { source, target }, contentVersion, entries, replacements }) {
+    const bundle = target && cardBundleRelease(target.release);
+    if (bundle) {
+      // Signed additions bind to existing primary records. Keep the signed
+      // entries available to replacement resolution, but never install copies.
+      if (target.contentVersion !== contentVersion || (source && source.contentVersion !== contentVersion)
+        || target.entries.length || source?.entries.length
+        || source?.declarations.length || target.declarations.length || replacements.length
+        || entries.length !== bundle.uids.length) return rejected;
+      const signed = workshopEntriesById(entries);
+      for (const uid of bundle.uids) {
+        const entry = signed.get(bundleEntryId(uid));
+        if (!entry || (entry.kind !== 'worldbook' && entry.kind !== 'character')) return rejected;
+      }
+      return [];
+    }
     if (target && target.declarations.length !== replacements.length) return rejected;
     if (replacements.length || source?.declarations.length || target?.declarations.length) {
       const signed = workshopEntriesById(replacements);

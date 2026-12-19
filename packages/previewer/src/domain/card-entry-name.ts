@@ -1,3 +1,4 @@
+import { workshopWorldbookTitle } from '@daoyuan/domain/tavern';
 import type { CardSourceType } from '@daoyuan/domain/card-manifest';
 
 /** Presentation-only comparison for current and historical diagnostic details. */
@@ -8,7 +9,7 @@ export function matchesCardEntrySourceName(
 ): boolean {
   if (localName === null) return false;
   const name = sourceType === 'worldbook'
-    ? localName.split(/\r?\n/u, 1)[0]
+    ? workshopWorldbookTitle(localName)
     : localName;
   return name === expectedName;
 }
