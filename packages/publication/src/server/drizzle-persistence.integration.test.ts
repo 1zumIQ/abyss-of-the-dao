@@ -1,3 +1,4 @@
+import { builtinDlcDefinitions, BUNDLE_CORE_VERSION } from '@daoyuan/content/workshop-identity';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { getDownloadUrl } from '@vercel/blob';
 import { z } from 'zod';
@@ -1584,6 +1585,20 @@ describe('Drizzle Publication persistence', () => {
     expect(release.entries.filter(({ operation }) => operation === 'add').length).toBe(release.entries.length - 1);
   });
 
+  it('projects a built-in dependency without a Workshop package record', async () => {
+    const { finalization, publishedAt } = await lockedFinalizationRecord();
+    const read = structuredClone(finalization);
+    const targetId = builtinDlcDefinitions[0]!.packageId;
+    const dependencies = { [targetId]: BUNDLE_CORE_VERSION };
+    read.build.data.signedManifest.manifest.payload.dependencies = dependencies;
+    (read.build.envelope as { data: typeof read.build.data }).data.signedManifest.manifest.payload.dependencies = dependencies;
+    Object.assign(read.submissionContent.data, { dependencies });
+    expect(projectPackageRelease(read, publishedAt).relations).toEqual([{
+      relationKind: 'dependency', targetKind: 'component', targetId,
+      versionRange: BUNDLE_CORE_VERSION, targetPackageRecordId: null,
+    }]);
+  });
+
   it('refuses a new release that names a card component other than the core', async () => {
     const { finalization, publishedAt } = await lockedFinalizationRecord();
     expect(projectPackageRelease(finalization, publishedAt).relations).toContainEqual(
@@ -2348,7 +2363,7 @@ describe('Publication finalization reads', () => {
     const fence = await sealFinalizablePublication();
     const unmarked = await readFinalizationValue(fence);
     const stored = unmarked.submissionContent.data.entries[regexEntryId];
-    if (stored === undefined || !('source' in stored) || stored.source.kind !== 'draft_private') {
+    if (stored === undefined || stored.operation !== 'add' || !('source' in stored) || stored.source.kind !== 'draft_private') {
       throw new Error('Expected a draft-private Regex reference fixture');
     }
     // The backfilled v3 form: only the moved body is a marker naming its

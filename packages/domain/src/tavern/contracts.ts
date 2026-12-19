@@ -16,7 +16,7 @@ import {
 import { z } from 'zod';
 import { characterInjectionSchema } from '@daoyuan/domain/entry-content/kind-content';
 import { imageSchemaV2 } from '@daoyuan/content/images';
-import { WORKSHOP_PACKAGE_TYPES, workshopEntryKey, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
+import { BUNDLE_CORE_VERSION, DAOYUAN_CORE_ID, isBuiltinDlc, isCardOwner, WORKSHOP_PACKAGE_TYPES, workshopEntryKey, workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import { EMBED_THEMES } from '@daoyuan/embed/protocol/theme';
 import {
   WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
@@ -71,6 +71,7 @@ import {
 
 export { WORKSHOP_TAVERN_PROTOCOL_LIMITS, sameHostValue } from './host-primitives';
 export {
+  workshopWorldbookTitle,
   observableWorkshopTavernWorldbookSecondaryKeys,
   type WorkshopTavernWorldbookStrategyType,
   workshopTavernObservedWorldbookEntrySchemaV1,
@@ -791,8 +792,8 @@ export const workshopTavernCapturedInstallationSummarySchemaV2 =
 /**
  * One existing entry that installed packages patch in place, as the Ledger
  * records it: the target by its stable identity, the exact owner version its
- * expected content was computed from (the core version of a `daoyuan.core`
- * target, the owner release's version of a package target) and every
+ * expected content was computed from (the card version for built-ins,
+ * the release version for external owners) and every
  * installed declaration that patches it, in merge order. Content matching a
  * patched body never proves a provider is installed; this record does. Entity
  * targets also carry the final image list, which the runtime image index
@@ -854,20 +855,27 @@ const workshopTavernReplacementRecordsSchemaV1 = z.array(workshopTavernReplaceme
   .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries)
   .superRefine(addReplacementRecordIssues);
 
+/** Absent until the first confirmed selection. An empty array removes all built-ins. */
+const installedBuiltinDlcs = z.array(boundedIdentifierSchema.refine(isBuiltinDlc, 'Expected a built-in DLC'))
+  .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages)
+  .refine(ids => ids.every((id, index) => index === 0 || ids[index - 1]! < id), 'Expected sorted, unique built-in DLC IDs')
+  .optional();
+
+const installationChanges = {
+  replacements: workshopTavernReplacementRecordsSchemaV1,
+  installedBuiltinDlcs,
+};
+
 /**
  * Installation Ledger v5 summary: the installed in-place replacements. A
  * package that only patches other entries keeps its Ledger identity with an
  * empty inventory.
  */
 export const workshopTavernInstallationSummarySchemaV4 =
-  workshopTavernInstallationSummarySchemaV3.extend({
-    replacements: workshopTavernReplacementRecordsSchemaV1,
-  });
+  workshopTavernInstallationSummarySchemaV3.extend(installationChanges);
 
 export const workshopTavernCapturedInstallationSummarySchemaV3 =
-  workshopTavernCapturedInstallationSummarySchemaV2.extend({
-    replacements: workshopTavernReplacementRecordsSchemaV1,
-  });
+  workshopTavernCapturedInstallationSummarySchemaV2.extend(installationChanges);
 
 export const workshopTavernSnapshotSchemaV1 = z.strictObject({
   snapshotId: opaqueIdSchema,
@@ -1158,8 +1166,8 @@ function migrateWorkshopTavernSnapshotV4(
 
 /**
  * The current snapshot as Envelope v6 data. It represents a snapshot exactly
- * when the installation records no replacement; an earlier page then reads it
- * as a card without a saved component selection, which it already supports.
+ * when the installation records neither replacements nor bundle membership.
+ * An earlier page then reads a card without a saved component selection.
  */
 function lowerSnapshotInstallation(snapshot: z.infer<typeof snapshotInstallation>): unknown {
   if (snapshot.installation === null) return { ...snapshot, componentSelection: null };
@@ -2172,6 +2180,7 @@ const switchScopeSchema = z.array(workshopTavernSourceSwitchStateSchemaV1)
   .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries);
 
 const workshopTavernApplySourceSchemaV3 = z.strictObject({
+  installedBuiltinDlcs,
   packages: z.array(workshopTavernPlanSourcePackageSchemaV3)
     .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages),
   cardRegexes: z.array(workshopTavernCardRegexSwitchSchemaV1)
@@ -2183,6 +2192,7 @@ const workshopTavernApplySourceSchemaV3 = z.strictObject({
 });
 
 const workshopTavernApplyTargetSchemaV3 = z.strictObject({
+  installedBuiltinDlcs,
   coreVersion: boundedIdentifierSchema.optional(),
   packages: z.array(workshopTavernPlanTargetPackageSchemaV3)
     .max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages),
@@ -2206,9 +2216,10 @@ function addPlanReplacementIssues(
 ): void {
   const sourceVersions = new Map(plan.source.packages.map(({ release }) => [release.packageId, release.version]));
   const packages = new Map(plan.target.packages.map(pkg => [pkg.release.packageId, pkg]));
-  const needsCore = plan.target.replacements.some(({ target }) => target.packageId === 'daoyuan.core');
+  const needsCore = plan.target.installedBuiltinDlcs !== undefined
+    || plan.target.replacements.some(({ target }) => isCardOwner(target.packageId));
   if (needsCore !== (plan.target.coreVersion !== undefined)) {
-    context.addIssue({ code: 'custom', path: ['target', 'coreVersion'], message: 'Only built-in targets require a core version' });
+    context.addIssue({ code: 'custom', path: ['target', 'coreVersion'], message: 'Built-in selections and targets require a core version' });
   }
   const evidenced = new Set(plan.evidence.map(workshopTavernEvidenceReleaseKeyV1));
   const hasEvidence = new Map(plan.target.packages.map((pkg) => [
@@ -2227,7 +2238,7 @@ function addPlanReplacementIssues(
     }
     sourceTargets.add(key);
     const owner = replacement.target.packageId;
-    if (owner === 'daoyuan.core' && !sourceVersions.has(owner)) sourceVersions.set(owner, replacement.ownerVersion);
+    if (isCardOwner(owner) && !sourceVersions.has(owner)) sourceVersions.set(owner, replacement.ownerVersion);
     if (sourceVersions.has(owner) && sourceVersions.get(owner) !== replacement.ownerVersion) {
       context.addIssue({ code: 'custom', path: ['source', 'replacements', index, 'ownerVersion'], message: 'Recorded owner version mismatch' });
     }
@@ -2250,7 +2261,12 @@ function addPlanReplacementIssues(
     }
     targets.add(targetKey);
     const ownedKind = ownedEntries.get(targetKey);
-    if (replacement.target.packageId !== 'daoyuan.core' && ownedKind !== replacement.kind) {
+    const owner = replacement.target.packageId;
+    // A card binding survives removal so its last patch can be reconciled.
+    const selected = owner === DAOYUAN_CORE_ID || plan.target.installedBuiltinDlcs?.includes(owner);
+    const restoring = replacement.write === 'reconcile' && !replacement.declarations.length
+      && sourceTargets.has(targetKey) && plan.source.installedBuiltinDlcs?.includes(owner);
+    if (isCardOwner(owner) ? !selected && !restoring : ownedKind !== replacement.kind) {
       context.addIssue({
         code: 'custom',
         path: [...path, 'target'],
@@ -2274,7 +2290,7 @@ function addPlanReplacementIssues(
     }
     const evidenceOwners = [
       ...replacement.declarations.map(({ packageId }) => packageId),
-      ...(replacement.target.packageId === 'daoyuan.core' ? [] : [replacement.target.packageId]),
+      ...(isCardOwner(owner) ? [] : [owner]),
     ];
     if (evidenceOwners.some((packageId) => hasEvidence.get(packageId) !== true)) {
       context.addIssue({
@@ -3251,6 +3267,21 @@ export const workshopTavernInstallationInspectionSchemaV1 = z.strictObject({
   }
 });
 
+// A source with no Workshop book can still offer native switch choices.
+// Keep actual card identifiers, primary book names and host UIDs off the wire.
+export const workshopTavernMigrationSwitchesSchema = z.array(z.strictObject({
+  entryId: boundedIdentifierSchema,
+  enabled: z.boolean(),
+})).min(1).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries);
+
+const workshopTavernInstallationInspectionSchemaV2 = workshopTavernInstallationInspectionSchemaV1.safeExtend({
+  switchSources: z.array(z.strictObject({
+    label: workshopTavernMaintenanceDisplayNameSchemaV1,
+    recordHandle: workshopTavernMaintenanceHandleSchemaV1.nullable(),
+    switches: workshopTavernMigrationSwitchesSchema,
+  })).max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.records).optional(),
+});
+
 const workshopTavernHostInstallationsMessageSchemaV1 = z.strictObject({
   ...hostMessageBase,
   type: z.literal('installations'),
@@ -3351,7 +3382,11 @@ export const workshopTavernHostMessageDataSchemaV7 = z.discriminatedUnion('type'
 ]);
 
 export const workshopTavernHostMessageDataSchemaV8 = z.discriminatedUnion('type', [
-  ...workshopTavernHostNonFailureMessagesV2,
+  workshopTavernHostReadyMessageSchemaV2,
+  ...workshopTavernHostCommonMessages,
+  workshopTavernHostInstallationsMessageSchemaV1.extend({ inspection: workshopTavernInstallationInspectionSchemaV2 }),
+  workshopTavernHostMaintenancePreparedMessageSchemaV1,
+  workshopTavernHostMaintenanceResultMessageSchemaV1,
   workshopTavernHostFailureMessageSchemaV1.extend({
     diagnostic: workshopTavernFailureDiagnosticSchemaV7.optional(),
     evidence: workshopTavernFailureEvidenceSchemaV3.nullable(),
@@ -3559,8 +3594,8 @@ const workshopTavernHostMessageEnvelopeSchemaV12 = createEnvelopeSchema(
  * which every Workshop page since installation maintenance reads, for all
  * but a failure that names its write conflict, which needs v10, a script
  * namesake or cache-conflict differences, which need v11, or a failure that
- * names an in-place replacement, which only v12 can hold. A page that reads
- * only an earlier version fails the connection on that one terminal.
+ * names an in-place replacement, which requires v12. An inspection with
+ * native migration switch choices also requires v12.
  */
 export const workshopTavernHostMessageCodec = createVersionedEnvelopeCodec({
   schemaVersion: WORKSHOP_TAVERN_HOST_MESSAGE_SCHEMA_VERSION,
@@ -3694,6 +3729,28 @@ export type WorkshopTavernApplyPlanV3 = z.infer<
 >;
 /** The current source-target apply plan. */
 export type WorkshopTavernApplyPlan = WorkshopTavernApplyPlanV3;
+
+/**
+ * The physical source can omit entire missing packages. Prove removal against
+ * the Ledger and expose the retained selection only to Registry verification.
+ */
+export function workshopTavernVerificationPlan(
+  plan: WorkshopTavernApplyPlan,
+  releases: ReadonlyMap<string, WorkshopTavernPlanReleaseV1> | undefined,
+): WorkshopTavernApplyPlan {
+  const { source, target } = plan;
+  if (!source.installedBuiltinDlcs || target.installedBuiltinDlcs) return plan;
+  if (target.coreVersion || target.primaryWorldbooks.length || target.cardRegexes.length || target.cardScripts.length
+    || !releases || target.packages.length >= releases.size
+    || target.packages.some(({ release }) => !isWorkshopTavernPlanReleaseExactV1(releases.get(release.packageId), release))) {
+    throw new TypeError('Package recovery must remove only recorded releases');
+  }
+  return {
+    ...plan,
+    target: { ...target, installedBuiltinDlcs: source.installedBuiltinDlcs, coreVersion: BUNDLE_CORE_VERSION },
+  };
+}
+
 export type WorkshopTavernPlanSourcePackageV3 = z.infer<typeof workshopTavernPlanSourcePackageSchemaV3>;
 export type WorkshopTavernPlanTargetPackageV3 = z.infer<typeof workshopTavernPlanTargetPackageSchemaV3>;
 export type WorkshopTavernReplacementRecordV1 = z.infer<typeof workshopTavernReplacementRecordSchemaV1>;
@@ -3725,5 +3782,5 @@ export type WorkshopTavernInstallationRecordV1 = z.infer<
   typeof workshopTavernInstallationRecordSchemaV1
 >;
 export type WorkshopTavernInstallationInspectionV1 = z.infer<
-  typeof workshopTavernInstallationInspectionSchemaV1
+  typeof workshopTavernInstallationInspectionSchemaV2
 >;

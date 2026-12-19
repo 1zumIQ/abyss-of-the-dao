@@ -1,4 +1,4 @@
-import { createTestReplacementRegex } from '@daoyuan/domain/mod-content/testing/fixtures';
+import { createTestReplacementRegex, createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
 import { describe, expect, it } from 'vitest';
 
 import { LOCAL_FILE_SNAPSHOT_COVERAGE_V1 } from '@daoyuan/previewer/domain/local-snapshot';
@@ -17,10 +17,12 @@ import {
 import { type VerifiedPinnedRegistryIndexV1 } from '@daoyuan/previewer/domain/pinned-registry';
 import {
   compareLocalPreviewReplacements,
+  localPreviewReplacementTargetKey,
   type LocalPreviewReplacementAnalysis,
   type LocalPreviewReplacementPreview,
 } from '@daoyuan/previewer/domain/replacements';
 
+import { createLocalPreviewInteractionReader } from './interaction';
 import { localPreviewProjectionSchemaV1 } from './contracts';
 import { localPreviewOverlayCopyStateV1 } from './diagnostic-overlay';
 import { createLocalPreviewProjectionV1 } from './projection';
@@ -453,7 +455,6 @@ describe('local preview projection historical diagnostics', () => {
         ],
         incompleteReason: null,
         reasons: [{
-          schemaVersion: 1 as const,
           kind: 'dependency' as const,
           sourceNodeId: CHARACTER_MOD_ID,
           sourceVersions: ['1.0.0'],
@@ -542,7 +543,6 @@ describe('local preview projection historical diagnostics', () => {
         ],
         incompleteReason: null,
         reasons: [{
-          schemaVersion: 1 as const,
           kind: 'dependency' as const,
           sourceNodeId: CHARACTER_MOD_ID,
           sourceVersions: ['1.0.0'],
@@ -550,7 +550,6 @@ describe('local preview projection historical diagnostics', () => {
           ranges: ['^5.3.0'],
           allowedVersions: [],
         }, {
-          schemaVersion: 1 as const,
           kind: 'conflict' as const,
           sourceNodeId: CHARACTER_MOD_ID,
           sourceVersion: '1.0.0',
@@ -1187,6 +1186,38 @@ describe('local preview projection of historical releases and in-place replaceme
       contributors: [patchA, patchB],
       omittedContributorCount: 0,
     }]);
+  });
+
+  it('keeps a bundled replacement and its restore on the physical card row under its signed target', () => {
+    const entryId = 'daoyuan.character.桃幽';
+    const target = { packageId: SOURCE_ID, entryId };
+    const base = replacementActual();
+    const actual: LocalPreviewActualStateV1 = {
+      ...base,
+      core: { ...base.core!, bundleOwners: { [entryId]: target }, installedBuiltinDlcs: [SOURCE_ID],
+        entries: [{ ...base.core!.entries[0]!, entryId, kind: 'character', bindingStatus: 'modified' }] },
+    };
+    const patched: LocalPreviewReplacementAnalysis = {
+      targets: [{ target, kind: 'character', ownerVersion: '1.0.0', declarations: [patchA],
+        status: 'merged', content: { displayName: '桃幽', images: [], worldbook: createDymodTestWorldbook() }, changes: [] }],
+      issues: [],
+    };
+    const observed = new Map([[localPreviewReplacementTargetKey(target), 'modified' as const]]);
+    const projection = project(actual, { replacements: preview({ actual: patched, proposed: patched, observed }) });
+    const read = createLocalPreviewInteractionReader({
+      state: createLocalPreviewProposalStateV1(actual), graph: projection.graph, packageContent: new Map(), readOnly: false,
+    });
+    expect(read('core', CORE_ID)?.entries[0]).toMatchObject({
+      entryId, replacement: { target, canRestore: true, observation: 'differs' },
+    });
+    const proposal = createLocalPreviewProposalStateV1(actual);
+    const removed = project(actual, {
+      proposalState: { ...proposal, packages: proposal.packages.filter(pkg => pkg.id !== target.packageId) },
+      replacements: preview({ actual: patched, proposed: { targets: [], issues: [] } }),
+    });
+    expect(removed.graph.replacements).toMatchObject([{ target, change: 'removed' }]);
+    const core = removed.diff.groups.flatMap(group => group.items).find(node => node.kind === 'core');
+    expect(core?.entryGroups).toMatchObject([{ groupId: 'content-changed', items: [{ entryId }] }]);
   });
 
   it('marks a built-in entry whose expected content changes and keeps the same switch', () => {

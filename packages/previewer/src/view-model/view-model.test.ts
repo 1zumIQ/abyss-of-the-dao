@@ -168,7 +168,6 @@ function state(): LocalPreviewProposalStateV1 {
       diagnosticCodes: ['DEPENDENCY_CONFLICT'],
       incompleteReason: null,
       reasons: [{
-        schemaVersion: 1,
         kind: 'conflict',
         sourceNodeId: CHANGED_ID,
         sourceVersion: '2.0.0',

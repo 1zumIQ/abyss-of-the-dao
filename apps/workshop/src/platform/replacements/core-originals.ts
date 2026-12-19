@@ -9,7 +9,7 @@ import {
   UnsupportedCardCoreVersionError,
   loadPublishedCardCoreSnapshot,
 } from '@daoyuan/card-data/manifests';
-import type { SourceContentHash } from '@daoyuan/domain/card-manifest';
+import { cardEntryOwner, type SourceContentHash } from '@daoyuan/domain/card-manifest';
 import {
   CARD_ORIGINALS_DOCUMENT_MAX_BYTES,
   cardOriginalsPart,
@@ -33,6 +33,7 @@ export type WorkshopCoreOriginal =
 export type WorkshopCoreOriginalRequest = Readonly<{
   /** The exact registered card (core) version. */
   coreVersion: string;
+  packageId: string;
   /** The built-in entry's stable ID. */
   entryId: string;
 }>;
@@ -132,7 +133,7 @@ const readOriginal = Effect.fn('workshop.core-originals.read-original')(function
     return { status: 'unavailable', reason: WORKSHOP_CORE_ORIGINAL_READER_REASONS.unpublishedCore } as const;
   }
   const entry = workshopEntriesById(core.card.entries).get(request.entryId);
-  if (entry === undefined) {
+  if (entry === undefined || cardEntryOwner(core.card, entry.entryId) !== request.packageId) {
     return { status: 'unavailable', reason: WORKSHOP_CORE_ORIGINAL_READER_REASONS.unknownEntry } as const;
   }
   const { cardManifestHash: hash } = core;

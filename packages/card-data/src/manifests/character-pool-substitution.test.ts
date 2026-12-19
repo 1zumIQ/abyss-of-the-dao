@@ -1,3 +1,4 @@
+import { cardManifestSchemaVersionOf } from './build/reviewed-source-plan';
 import fs from 'node:fs';
 
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -74,7 +75,7 @@ describe('SillyTavern find-expression semantics', () => {
   });
 });
 
-describe.each(coreVersions)('generated character-pool Regex for core %s', (coreVersion) => {
+describe.each(coreVersions.filter(version => cardManifestSchemaVersionOf(version) === 1))('generated character-pool Regex for core %s', (coreVersion) => {
   // Decoded once when the block runs, not while Vitest collects every block.
   let source: unknown;
   let entries: ReturnType<typeof loadPlaceholderEntries>;

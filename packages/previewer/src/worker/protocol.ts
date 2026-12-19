@@ -224,6 +224,21 @@ const workerPackageIntentDirectionSchema = z.enum(['install', 'uninstall']);
 const workerCardSummarySchema = z.object({
   status: z.enum(['generic', 'exact', 'unsupported-card']),
   coreVersion: z.string().nullable(),
+  bundleControls: z.object({
+    directoryChanged: z.boolean(),
+    directDirectory: z.boolean(),
+    bundles: z.array(z.object({
+      packageId: z.string().max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.identifier),
+      displayName: z.string(),
+      installed: z.boolean(),
+      entries: z.array(z.object({
+        entryId: z.string().max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.identifier),
+        name: z.string(),
+        enabled: z.boolean().nullable(),
+        editable: z.boolean(),
+      })).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.entries),
+    })).max(WORKSHOP_TAVERN_PROTOCOL_LIMITS.packages),
+  }).optional(),
 });
 
 const workerReleaseDocumentFetchResourceSchema = z.object({

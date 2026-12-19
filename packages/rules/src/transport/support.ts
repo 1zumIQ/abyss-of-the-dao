@@ -1,5 +1,7 @@
 import type { PublishedCardManifest } from '@daoyuan/domain/card-manifest';
-import { normalizeReleaseRelations } from '@daoyuan/domain/resolution/historical-relations';
+import { isBuiltinDlc, cardBundles } from '@daoyuan/content/workshop-identity';
+import satisfies from 'semver/functions/satisfies';
+import { builtinDlcNode, normalizeReleaseRelations, type NormalizedReleaseRelations, type ResolutionRelation } from '@daoyuan/domain/resolution/historical-relations';
 import { replacementLoadOrder } from '@daoyuan/domain/resolution/replacement-targets';
 import { compareWorkshopEntryPatchDeclarations, workshopReplacementDocument } from '@daoyuan/domain/entry-patch';
 import { decodeCanonicalBase64Url } from '@daoyuan/schema/base64';
@@ -151,11 +153,15 @@ const registryIndexCompactReleaseSchema = registryIndexAvailableReleaseSchema.ex
   releaseDocument: registryIndexReleaseDocumentIdentitySchema.omit({ mediaType: true }),
 });
 
-// Dependency order is needed only for a shared replacement target. Read
-// these fields from the authenticated input, including retained history.
-const registryOrderDependencies = z.object({
-  dependencies: z.record(z.string(), z.string()).optional(),
+// Compact indexes omit empty maps. Retained packages still contribute
+// relations even when the plan transfers no artifacts.
+const registryRelations = z.object({
+  dependencies: z.record(z.string(), z.string()).default({}),
+  conflicts: z.record(z.string(), z.string()).default({}),
 });
+
+type SelectionTarget = Pick<WorkshopTavernApplyPlan['target'],
+  'packages' | 'replacements' | 'installedBuiltinDlcs' | 'coreVersion'>;
 
 const registryIndexHistoricalReleaseSchema = z.object({
   version: registryIndexAvailableReleaseSchema.shape.version,
@@ -296,38 +302,41 @@ function decodeRegistryRelease<Release extends { version: string }>(
 export function selectRegistryMemberships(
   index: ReturnType<typeof decodeRegistryIndex>,
   selected: Pick<ReadonlySet<string>, 'has'>,
-  target: Pick<WorkshopTavernApplyPlan['target'], 'packages' | 'replacements'> = { packages: [], replacements: [] },
+  target: SelectionTarget = { packages: [], replacements: [] },
   historicalKeys?: ReadonlySet<string>,
 ) {
   const history = new Map<string, RegistryReleaseMembership>();
   const memberships = new Map<string, RegistryReleaseMembership>();
-  const dependencies = new Map<string, Record<string, string>>();
-  const ordered = target.replacements.some(item => item.declarations.length > 1)
-    ? new Set(target.packages.map(pkg => releaseKey(pkg.release)))
-    : null;
-  function recordDependencies(key: string, input: unknown) {
-    if (!ordered?.has(key)) return;
-    const parsed = registryOrderDependencies.safeParse(input);
+  const relations = new Map<string, NormalizedReleaseRelations>();
+  const planned = new Set(target.packages.map(pkg => releaseKey(pkg.release)));
+  function recordRelations(key: string, input: unknown) {
+    if (!planned.has(key)) return;
+    const parsed = registryRelations.safeParse(input);
     if (!parsed.success) failRegistry(parsed.error);
-    dependencies.set(key, parsed.data.dependencies ?? {});
+    const normalized = normalizeReleaseRelations(parsed.data);
+    const matches = ({ targetId, range }: ResolutionRelation) =>
+      target.installedBuiltinDlcs?.includes(targetId) && target.coreVersion && satisfies(target.coreVersion, range);
+    if (normalized.dependencies.some(dep => isBuiltinDlc(dep.targetId) && !matches(dep))
+      || normalized.conflicts.some(matches)) failRegistry();
+    relations.set(key, normalized);
   }
   const packageIds = new Set<string>();
   const available = index.schemaVersion >= 4 ? registryIndexCompactReleaseSchema : registryIndexAvailableReleaseSchema;
   let releaseCount = 0;
   for (const pkg of index.packages) {
     releaseCount += pkg.releases.length;
-    if (packageIds.has(pkg.packageId) || releaseCount > REGISTRY_INDEX_MAX_RELEASES) failRegistry();
+    if (isBuiltinDlc(pkg.packageId) || packageIds.has(pkg.packageId) || releaseCount > REGISTRY_INDEX_MAX_RELEASES) failRegistry();
     packageIds.add(pkg.packageId);
     const versions = new Set<string>();
     for (const input of pkg.releases) {
       if (pkg.availability === 'withdrawn') {
         const release = decodeRegistryRelease(registryIndexHistoricalReleaseSchema, input, versions);
-        if (ordered) recordDependencies(workshopTavernReleaseCoordinateKeyV1(pkg.packageId, release.version), input);
+        recordRelations(workshopTavernReleaseCoordinateKeyV1(pkg.packageId, release.version), input);
         continue;
       }
       const release = decodeRegistryRelease(available, input, versions);
       const key = workshopTavernReleaseCoordinateKeyV1(pkg.packageId, release.version);
-      if (ordered) recordDependencies(key, input);
+      recordRelations(key, input);
       const historical = historicalKeys?.has(key);
       if (!historical && (release.availability === 'yanked' || !selected.has(key))) continue;
       const destination = historical ? history : memberships;
@@ -346,24 +355,29 @@ export function selectRegistryMemberships(
       });
     }
   }
-  if (ordered) verifyReplacementOrder(target, dependencies);
+  if (target.installedBuiltinDlcs !== undefined) {
+    if (!target.coreVersion || relations.size !== planned.size) failRegistry();
+    const offered = cardBundles(target.coreVersion);
+    if (target.installedBuiltinDlcs.some(id => !offered.some(dlc => dlc.packageId === id))) failRegistry();
+  }
+  if (target.replacements.some(item => item.declarations.length > 1)) verifyReplacementOrder(target, relations);
   return { memberships, history };
 }
 
 // The signed Index covers dependencies even for retained packages without artifact transfers.
 function verifyReplacementOrder(
-  target: Pick<WorkshopTavernApplyPlan['target'], 'packages' | 'replacements'>,
-  dependencies: ReadonlyMap<string, Record<string, string>>,
+  target: SelectionTarget,
+  relations: ReadonlyMap<string, NormalizedReleaseRelations>,
 ): void {
   const selected = target.packages.map(({ release: { packageId, version } }) => {
-    const relations = dependencies.get(releaseKey({ packageId, version }));
-    if (!relations) return failRegistry();
-    return { packageId, version, dependencies: normalizeReleaseRelations({
-      dependencies: relations, conflicts: {},
-    }).dependencies };
+    const relation = relations.get(releaseKey({ packageId, version }));
+    if (!relation) return failRegistry();
+    return { packageId, version, dependencies: relation.dependencies };
   });
   // Core is always first. Its version does not participate in topological sorting.
-  const order = replacementLoadOrder('', selected);
+  const coreVersion = target.coreVersion ?? '';
+  for (const id of target.installedBuiltinDlcs ?? []) selected.push(builtinDlcNode(id, coreVersion));
+  const order = replacementLoadOrder(coreVersion, selected);
   if (!order) return failRegistry();
   const positions = new Map(order.map((id, index) => [id, index]));
   for (const { declarations } of target.replacements) {

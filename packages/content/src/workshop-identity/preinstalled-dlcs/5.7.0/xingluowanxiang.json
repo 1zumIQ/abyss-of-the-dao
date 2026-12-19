@@ -1,0 +1,10 @@
+{
+  "packageId": "dlc:daoyuan.xingluowanxiang",
+  "displayName": "星罗万象",
+  "memberEntryIds": [
+    "daoyuan.worldbook.势力详细_星道宗",
+    "daoyuan.worldbook.详细人物_星宿",
+    "daoyuan.worldbook.详细人物_凤灵儿",
+    "daoyuan.worldbook.详细人物_公孙清"
+  ]
+}

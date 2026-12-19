@@ -4,7 +4,7 @@ import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
 import { findSelectedDependencyPathToCore, type SelectedResolutionNode } from '@daoyuan/domain/resolution/graph';
 import { normalizeReleaseRelations } from '@daoyuan/domain/resolution/historical-relations';
 import { runPromise } from '@daoyuan/effect-kit/run';
-import { loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
+import { loadPublishedCardCoreSnapshot, loadPublishedCardManifest } from '@daoyuan/card-data/manifests';
 import { describe, expect, it } from 'vitest';
 
 import type { WorkshopPackageTagId } from '@daoyuan/domain/dymod/package-tags';
@@ -510,6 +510,18 @@ describe('consumer Registry Index projections', () => {
         },
       },
     }))).toEqual([expect.objectContaining({ code: 'custom', path: ['data', 'release', 'relations', 'truncated'] })]);
+  });
+
+  it('finds a built-in target by name without a corresponding published package', async () => {
+    const { card } = await loadPublishedCardCoreSnapshot('5.7.0');
+    const dlc = card.preinstalledDlcs![0]!;
+    const reader = createPublicIndexQuery({ ...indexFixture(), packages: [], cardManifests: [card] }, contentBaseUrl);
+    const result = await reader.listTargets(registryTargetsQueryCodec.encode({ query: dlc.displayName, limit: 50, cursor: null }));
+    expect(result.targets).toMatchObject([{
+      kind: 'package', type: 'dlc', targetId: dlc.packageId,
+      availableVersions: [card.coreVersion],
+      knownCoreDependencyPath: [{ declaredById: dlc.packageId, targetId: 'daoyuan.core', range: card.coreVersion }],
+    }]);
   });
 
   it('offers only the core and packages as relation targets, the core at the manifest core versions', async () => {

@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import {
   access,
   mkdtemp,
+  readdir,
   readFile,
   rm,
   writeFile,
@@ -958,6 +959,17 @@ export async function publishCloudflareWorkersBuildArtifact(
   }
 }
 
+// Keep full source context in Sentry, but stay below Workers' 15 MiB compressed map limit.
+async function omitEmbeddedWorkerSources(serverRoot: string): Promise<void> {
+  for (const entry of await readdir(serverRoot, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile() || !entry.name.endsWith('.map')) continue;
+    const path = join(entry.parentPath, entry.name);
+    const map = JSON.parse(await readFile(path, 'utf8')) as Record<string, unknown>;
+    delete map.sourcesContent;
+    await writeFile(path, JSON.stringify(map));
+  }
+}
+
 export const cloudflareDeploymentProvider: WorkshopDeploymentProvider =
   Object.freeze({
     async build(context, target) {
@@ -1037,6 +1049,7 @@ export const cloudflareDeploymentProvider: WorkshopDeploymentProvider =
           environment.NEXT_PUBLIC_SENTRY_DSN,
         ) !== null);
       }
+      await omitEmbeddedWorkerSources(join(context.projectRoot, 'dist/server'));
       await writeWorkshopDeploymentManifest(
         manifest,
         'cloudflare',

@@ -1,3 +1,4 @@
+import { builtinDlcs } from '@daoyuan/content/workshop-identity';
 import { runPromise } from '@daoyuan/effect-kit/run';
 import { nativeSubtleForTest } from '@daoyuan/crypto/testing/native-subtle';
 import { DYMOD_ARTIFACT_MEDIA_TYPE } from '@daoyuan/domain/dymod/media-types';
@@ -6,6 +7,7 @@ import { createHash } from 'node:crypto';
 
 import {
   workshopTavernApplyPlanSchemaV3,
+  workshopTavernVerificationPlan,
   type WorkshopTavernApplyPlan,
   type WorkshopTavernArtifactTransferV1,
 } from '@daoyuan/domain/tavern';
@@ -695,8 +697,8 @@ const replacementPatches = [
  * the plan V3 that installs it.
  */
 async function createReplacementFixture(withAddition: boolean, owner?: VerifierFixture): Promise<VerifierFixture> {
-  const contentVersion = withAddition || owner ? 5 : 4;
-  const edits = (index: number) => contentVersion === 5 && index === 0
+  const contentVersion = 4;
+  const edits = (index: number) => (withAddition || owner) && index === 0
     ? { textPatch: signedTextPatch }
     : { patch: replacementPatches[index] };
   const source = createDymodTestBuild();
@@ -1183,7 +1185,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     });
   });
 
-  it('requires Registry authority but no artifact for preserve-current', async () => {
+  function preservationPlan() {
     const plan = structuredClone(fixture.plan);
     plan.source.packages = plan.target.packages.map((pkg) => ({
       release: pkg.release,
@@ -1192,6 +1194,31 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     }));
     plan.target.packages[0]!.entries[0]!.body.mode = 'preserve-current';
     plan.evidence = [];
+    return plan;
+  }
+
+  it('checks a retained Mod against recorded DLCs during package-only recovery', async () => {
+    const dlc = builtinDlcs[0]!;
+    const index = JSON.parse(new TextDecoder().decode(fixture.registrySnapshot.indexBytes));
+    index.packages[0].releases[0].dependencies = { [dlc.packageId]: dlc.version };
+    index.packages[0].releases[0].counts.dependencies = 1;
+    const indexBytes = canonicalBytes(encodeRegistryIndexWire(decodeRegistryIndexWire(index)));
+    const registrySnapshot = await bindRegistryIndexBytes(fixture.registrySnapshot, indexBytes);
+    const plan = preservationPlan();
+    plan.registry.indexSha256 = sha256(indexBytes);
+    const retained = plan.source.packages[0]!;
+    const removed = { ...retained.release, packageId: 'mod:publisher.removed' };
+    const releases = new Map([retained.release, removed].map(release => [release.packageId, release]));
+    const verify = (installedBuiltinDlcs: string[]) => transportVerifier().verify({
+      plan: workshopTavernVerificationPlan({ ...plan, source: { ...plan.source, installedBuiltinDlcs } }, releases),
+      registrySnapshot, artifacts: [],
+    });
+    await expect(verify([dlc.packageId])).resolves.toMatchObject({ materials: [] });
+    await expect(verify([])).rejects.toMatchObject({ code: 'WORKSHOP_DYMOD_VERIFICATION_FAILED' });
+  });
+
+  it('requires Registry authority but no artifact for preserve-current', async () => {
+    const plan = preservationPlan();
 
     await expect(transportVerifier(null).verify({
       plan,
@@ -1388,14 +1415,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
   });
 
   it('rejects tampered Registry authority before zero-artifact preservation', async () => {
-    const preservePlan = structuredClone(fixture.plan);
-    preservePlan.source.packages = preservePlan.target.packages.map((pkg) => ({
-      release: pkg.release,
-      contentVersion: pkg.contentVersion,
-      entries: pkg.entries.map(({ body: _body, ...entry }) => entry),
-    }));
-    preservePlan.target.packages[0]!.entries[0]!.body.mode = 'preserve-current';
-    preservePlan.evidence = [];
+    const preservePlan = preservationPlan();
     const descriptor = decodeRegistryDescriptor(
       fixture.registrySnapshot.descriptorBytes,
     );
@@ -1868,7 +1888,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
       const original = owner.releases[0]!;
       const version = signedTextPatch.baseVersion;
       const originalBody = (content: string) => canonicalBytes({
-        ...fixture.releaseDocument, contentVersion: 5, package: { ...fixture.releaseDocument.package, version },
+        ...fixture.releaseDocument, contentVersion: 4, package: { ...fixture.releaseDocument.package, version },
         entries: { [dymodTestEntryId]: {
           type: 'worldbook', operation: 'add', defaultEnabled: true,
           content: { displayName: 'Snow', worldbook: { ...createDymodTestWorldbook(), content }, images: [] },

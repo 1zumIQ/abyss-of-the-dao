@@ -1345,7 +1345,7 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
             pathname, blobId: `sha256:${sha256}`,
             sha256, mimeType: 'application/json',
             normalizerVersion: 'entry-content-canonical-json-v1', byteLength: 32,
-            entryContentVersion: dymodTestContentVersion, createdAt: now, updatedAt: now,
+            entryContentVersion: 3, createdAt: now, updatedAt: now,
           });
           await tx.update(workshopImageUploadIntents).set({
             reservedBytes: 0, quotaReleasedAt: now, updatedAt: now,
@@ -1424,7 +1424,7 @@ describe('Drizzle Workshop image upload and normalization persistence', () => {
           pathname, blobId: `sha256:${sha256}`,
           sha256, mimeType: 'application/json',
           normalizerVersion: 'entry-content-canonical-json-v1', byteLength: 32,
-          entryContentVersion: dymodTestContentVersion, createdAt: now, updatedAt: now,
+          entryContentVersion: 3, createdAt: now, updatedAt: now,
         });
         await tx.update(workshopImageUploadIntents).set({
           reservedBytes: 0, quotaReleasedAt: now, updatedAt: now,

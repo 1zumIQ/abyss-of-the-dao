@@ -7,6 +7,7 @@ import {
 } from '@daoyuan/domain/mod-content/draft';
 import {
   isWorkshopEntryResourceKind,
+  patchResourceSchema,
   seedWorkshopEntryResourceMetadata,
   type EntryContentResolver,
   type EntryContentResourceV1,
@@ -371,9 +372,9 @@ export function createTestEntryContentStore() {
 type TestEntryContentStore = ReturnType<typeof createTestEntryContentStore>;
 
 /**
- * Moves every inline Regex/script addition into the store, keeping its
+ * Moves every inline Regex/script entry into the store, keeping its
  * metadata and operation on a reference. The resource is tagged with the
- * carrier's body vocabulary, as stored resources are; replacements stay inline.
+ * carrier's body vocabulary, as stored resources are; patches use the operation version.
  */
 export function referenceTestEntries<Entry extends Readonly<{ type: string; operation?: string }>>(
   entries: Readonly<Record<string, Entry>>,
@@ -381,7 +382,12 @@ export function referenceTestEntries<Entry extends Readonly<{ type: string; oper
   store: TestEntryContentStore,
 ): Record<string, unknown> {
   return Object.fromEntries(Object.entries(entries).map(([entryId, entry]): [string, unknown] => {
-    if (!isWorkshopEntryResourceKind(entry.type) || 'source' in entry || !('content' in entry)) return [entryId, entry];
+    if (!isWorkshopEntryResourceKind(entry.type) || 'source' in entry) return [entryId, entry];
+    if (entry.operation === 'replace' && 'patch' in entry && 'target' in entry) {
+      const source = store.store(patchResourceSchema.parse({ contentVersion, type: entry.type, patch: entry.patch }));
+      return [entryId, { type: entry.type, operation: entry.operation, target: entry.target, source }];
+    }
+    if (!('content' in entry)) return [entryId, entry];
     const resource = {
       contentVersion: workshopEntryBodyVersion(contentVersion),
       type: entry.type,

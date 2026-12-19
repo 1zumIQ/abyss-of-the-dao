@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { createBlankAuthoringDraft } from '@daoyuan/editor/domain/blank-draft';
-import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
+import { isCardOwner, workshopDlcPackageId, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import {
   workshopDraftIdSchema,
 } from '@daoyuan/editor/domain/contracts';
@@ -35,6 +35,9 @@ export function createWorkshopPackageDraft(
   return runPromise(Effect.gen(function* () {
     requireWorkshopCapability(actor, type === 'dlc' ? 'manage_dlc' : 'create_mod');
     const draft = createBlankAuthoringDraft(command.data.displayName);
+    if (type === 'dlc' && isCardOwner(workshopDlcPackageId(command.data.slug))) {
+      return unwrapWorkshopAuthoringPersistenceResult<CreatedPackageDraft>({ ok: false, code: 'PACKAGE_SLUG_CONFLICT' });
+    }
     return unwrapWorkshopAuthoringPersistenceResult((yield* persistWorkshopPackageDraft(transaction, {
       actor,
       type,

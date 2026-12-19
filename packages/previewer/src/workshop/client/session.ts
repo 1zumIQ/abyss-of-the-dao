@@ -304,6 +304,8 @@ function shouldReconcileAfterImport(
   state: WorkshopPreviewWorkerViewState,
 ): boolean {
   if (state.card?.status === 'unsupported-card') return false;
+  // An empty selection still changes the native directories and character pools.
+  if (state.card?.bundleControls) return true;
   return (
     state.projection.capabilities.repair
     && state.projection.graph.verdict.status === 'verdict'

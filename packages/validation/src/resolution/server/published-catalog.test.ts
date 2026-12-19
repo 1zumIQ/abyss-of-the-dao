@@ -1,3 +1,6 @@
+import { trustedCardOwnerEntries } from '@daoyuan/domain/resolution/contracts';
+import { resolvePrePublicationCandidate } from '@daoyuan/domain/resolution';
+import { cardBundles } from '@daoyuan/content/workshop-identity';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -43,6 +46,42 @@ describe('published trusted CardManifest loader', () => {
 });
 
 describe('published trusted card as a single core', () => {
+  it('excludes bundled physical entries from core replacement targets but keeps the controller', async () => {
+    const [card] = await createPublishedTrustedCardManifestLoader({
+      coreVersions: ['5.7.0'],
+      loadSnapshot: loadPublishedCardCoreSnapshot,
+    })();
+    const entries = trustedCardOwnerEntries(card!, 'daoyuan.core').map(entry => entry.entryId);
+    expect(entries).toContain('daoyuan.worldbook.内容控制开关_玄天界_二选一');
+    for (const { packageId, memberEntryIds } of cardBundles(card!.coreVersion)) {
+      const owned = trustedCardOwnerEntries(card!, packageId).map(entry => entry.entryId);
+      expect(new Set(owned)).toEqual(new Set(memberEntryIds));
+      expect(owned.some(id => entries.includes(id))).toBe(false);
+    }
+  });
+
+  it('resolves a transitive path through the pinned card without a package release', async () => {
+    const cardManifests = await createPublishedTrustedCardManifestLoader({
+      coreVersions: ['5.6.0', '5.7.0'],
+      loadSnapshot: loadPublishedCardCoreSnapshot,
+    })();
+    const { packageId } = cardBundles('5.7.0')[0]!;
+    const candidate = {
+      id: 'dlc:daoyuan.adapter', type: 'dlc' as const, version: '1.0.0',
+      dependencies: { [packageId]: '*' }, conflicts: {}, entries: [],
+    };
+    const catalog = { cardManifests: [...cardManifests], packages: [] };
+    const result = resolvePrePublicationCandidate(candidate, catalog);
+    expect(result.compatibleCoreVersions).toEqual(['5.7.0']);
+    expect(result.attempts[1]).toMatchObject({
+      loadOrder: [{ id: 'daoyuan.core' }, { id: packageId }, { id: candidate.id }],
+    });
+    expect(() => resolvePrePublicationCandidate({ ...candidate, id: packageId, dependencies: { 'daoyuan.core': '*' } }, catalog))
+      .toThrow('cannot claim a built-in ID');
+    expect(() => trustedCardOwnerEntries({ ...cardManifests[1]!, cardManifestHash: cardManifests[0]!.cardManifestHash }, packageId))
+      .toThrow();
+  });
+
   it('projects every source-backed built-in entry into the required core', async () => {
     const coreVersion = '5.6.0';
     const snapshot = await loadPublishedCardCoreSnapshot(coreVersion);

@@ -15,6 +15,12 @@ import { awaitPort } from '@daoyuan/effect-kit/ports';
 import type { ReviewSubmissionRead } from './persistence';
 import { reviewFailure } from './review-access';
 
+function onlyInline<Entry extends { type: string }>(
+  entries: Record<string, Entry>,
+): entries is Record<string, Exclude<Entry, { source: unknown }>> {
+  return !Object.values(entries).some(isWorkshopEntryResourceReference);
+}
+
 /** Reads a package's verified entry-content resources for one operation. */
 export type ReviewEntryContentResolverFactory = (packageRecordId: string) => EntryContentResolver | Promise<EntryContentResolver>;
 
@@ -39,9 +45,7 @@ export const readNativeSubmissionEntries = Effect.fn('review.read-native-submiss
   const selected = Object.fromEntries(entryIds.flatMap((entryId) => (
     Object.hasOwn(entries, entryId) ? [[entryId, entries[entryId]!] as const] : []
   )));
-  if (!Object.values(selected).some(isWorkshopEntryResourceReference)) {
-    return selected;
-  }
+  if (onlyInline(selected)) return selected;
   return yield* Effect.gen(function* () {
     const resolver = yield* awaitPort(entryContent(submission.queueItem.packageRecordId));
     const { storedContent } = submission;

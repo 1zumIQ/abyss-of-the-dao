@@ -249,9 +249,7 @@ export function ConfigurationItemDetail({
   const diffEntryId = openDiff?.nodeId === node.nodeId ? openDiff.entryId : null;
   const patchedEntries = node.entries.filter(({ replacement }) => replacement !== null);
   const restorableTargets = node.kind === 'core'
-    ? patchedEntries
-      .filter(({ replacement }) => replacement?.canRestore === true)
-      .map(({ entryId }) => ({ packageId: node.ownerId, entryId }))
+    ? patchedEntries.flatMap(({ replacement }) => replacement?.canRestore ? [replacement.target] : [])
     : [];
   // Changing which patches apply rewrites each patched entry from its published original.
   const rewritten = node.kind === 'core'
@@ -563,8 +561,8 @@ export function ConfigurationItemDetail({
               const switchAvailable = entry.editable && entry.enabled.next !== null;
               const sub = entryLine(entry, adjusted, t, explorerT);
               const restorable = node.kind === 'package' && entry.content.canRestoreOriginal;
-              const restorableEdits = entry.replacement?.canRestore === true;
               const { replacement } = entry;
+              const restorableEdits = replacement?.canRestore === true;
               const combined = replacement?.status === 'merged' && (entry.kind === 'worldbook' || entry.kind === 'character');
               const bodyOpen = combined && diffEntryId === entry.entryId && openDiff?.combined === true;
               const patchState = replacement && replacementState(replacement);
@@ -636,7 +634,7 @@ export function ConfigurationItemDetail({
                             onClick={() => {
                               void run(
                                 `restore-replacement:${node.nodeId}:${entry.entryId}`,
-                                () => restoreReplacementTargets([{ packageId: node.ownerId, entryId: entry.entryId }]),
+                                () => restoreReplacementTargets([replacement.target]),
                                 t('replacement.restorePlanned'),
                               );
                             }}
@@ -689,7 +687,7 @@ export function ConfigurationItemDetail({
                         loadDetail={loadEntryContentDetail}
                         onClose={() => setOpenDiff(null)}
                         providers={providers.map(({ name: provider, version }) => `${provider} ${version}`)}
-                        target={{ packageId: node.ownerId, entryId: entry.entryId }}
+                        target={replacement.target}
                         title={t('replacement.changesTitle', { owner: patchOwner, version: node.versions.next ?? '' })}
                       />
                     </div>

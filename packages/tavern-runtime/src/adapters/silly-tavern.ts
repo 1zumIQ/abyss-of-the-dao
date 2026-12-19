@@ -296,7 +296,7 @@ type ReadAdapter = Readonly<{
   readEnvironment(): WorkshopTavernAdapterEffect<EnvironmentCapture>;
   scanInstallations(): WorkshopTavernAdapterEffect<WorkshopTavernInstallationScan>;
   /** Other cards' saved Workshop links, with the names of `characterIds`. */
-  describeCharacterLinks(characterIds: readonly string[]): WorkshopTavernAdapterEffect<WorkshopTavernCharacterLinks>;
+  describeCharacterLinks(characterIds: readonly string[], migration?: boolean): WorkshopTavernAdapterEffect<WorkshopTavernCharacterLinks>;
   /** Ends a capture: aborts its owned reads that are still pending. */
   close(): void;
 }>;
@@ -396,6 +396,10 @@ export type WorkshopTavernAdapter = ReadAdapter & Readonly<{
 // Cards with saved Workshop links, and requested cards, are each bounded by
 // the maintenance linking-card count.
 const characterLinksSchema = z.strictObject({
+  migrationCards: z.array(z.strictObject({
+    characterId: workshopTavernCharacterIdSchema,
+    primary: workshopTavernWorldbookNameSchema,
+  })).max(WORKSHOP_TAVERN_MAINTENANCE_LIMITS.records).optional(),
   cards: z.array(z.strictObject({
     characterKey: z.string().max(WORKSHOP_TAVERN_HOST_IDENTITY_LIMITS.characterId),
     characterId: workshopTavernCharacterIdSchema.nullable(),
@@ -1554,7 +1558,7 @@ function createReadAdapter(
 
     scanInstallations,
 
-    describeCharacterLinks(characterIds: readonly string[]): Effect.Effect<WorkshopTavernCharacterLinks, AdapterFailure> {
+    describeCharacterLinks(characterIds: readonly string[], migration?: boolean): Effect.Effect<WorkshopTavernCharacterLinks, AdapterFailure> {
       const describe = host.describeWorkshopCharacterLinks;
       return withDiagnostic(
         { stage: 'ownership-scan', field: 'worldbook-bindings' },
@@ -1570,7 +1574,7 @@ function createReadAdapter(
           return withDeadline(
             timers,
             'describeWorkshopCharacterLinks',
-            (signal) => describe({ characterIds: requested, signal }),
+            (signal) => describe({ characterIds: requested, signal, ...(migration && { migration }) }),
           ).pipe(Effect.map((links) => characterLinksSchema.parse(links)));
         }),
       );

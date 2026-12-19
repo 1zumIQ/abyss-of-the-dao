@@ -696,32 +696,32 @@ describe('Workshop preview client session', () => {
     await expect(imported).resolves.toEqual(reconciled);
   });
 
-  it('reconciles after import when a historical relation admits Auto-resolve', async () => {
+  it.each([
+    {
+      reason: 'a historical relation admits Auto-resolve',
+      state: () => viewState({ card: { status: 'exact', coreVersion: '5.3.0' }, projection: projectionAdmittingRepair() }),
+    },
+    {
+      reason: 'all built-ins were removed and injection needs evaluation',
+      state: () => viewState({ card: {
+        status: 'exact', coreVersion: '5.7.0',
+        bundleControls: {
+          directoryChanged: true, directDirectory: false,
+          bundles: [{ packageId: 'dlc:daoyuan.example', displayName: 'Example', installed: false, entries: [] }],
+        },
+      } }),
+    },
+  ])('reconciles after import when $reason', async ({ state }) => {
     const { fake, session } = await startSession();
-
-    const card = {
-      status: 'exact' as const,
-      coreVersion: '5.3.0',
-    };
+    const reset = state();
     const imported = session.importCardBytes(new Uint8Array([1]));
     await vi.waitFor(() => expect(fake.requests[1]?.kind).toBe('import-card'));
-    fake.emit(responseFor(fake.requests[1]!, viewState({ card })));
+    fake.emit(responseFor(fake.requests[1]!, reset));
     await answerEmptyHydrationPlan(fake, 2);
-    const reset = viewState({
-      card,
-      projection: projectionAdmittingRepair(),
-    });
     fake.emit(responseFor(fake.requests[3]!, reset));
-
     await vi.waitFor(() => expect(fake.requests[4]?.kind).toBe('repair'));
-    const repair = fake.requests[4]!;
-    const reconciled = viewState({
-      card,
-      projection: projectionAdmittingRepair(),
-    });
-    fake.emit(responseFor(repair, reconciled));
-
-    await expect(imported).resolves.toEqual(reconciled);
+    fake.emit(responseFor(fake.requests[4]!, reset));
+    await expect(imported).resolves.toEqual(reset);
   });
 
   it('does not run the automatic check after importing an unsupported card', async () => {

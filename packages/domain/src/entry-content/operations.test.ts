@@ -1,3 +1,4 @@
+import { builtinDlcDefinitions } from '@daoyuan/content/workshop-identity';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
@@ -71,18 +72,29 @@ describe('entries of an entry-content version with operations', () => {
       .toContainEqual(zodIssue(['patch'], 'too_small'));
   });
 
-  it('keeps signed text edits exclusive to V5 entities even beside a V4 JSON patch', () => {
+  it('allows signed text edits on entities alone or alongside JSON edits', () => {
     const textPatch = { baseVersion: '5.6.0', baseHash: `sha256:${'a'.repeat(64)}`, diff: '@@ -0,0 +1 @@\n+Snow\n' };
     const entry = { type: 'worldbook', operation: 'replace', target: packageTarget, textPatch } as const;
-    const v5 = workshopEntryUnion(5, 'published');
-    expect(v5.parse(entry)).toEqual(entry);
-    expect(v5.safeParse({ ...entry, type: 'script', patch }).success).toBe(false);
-    expect(workshopEntryUnion(4, 'published').safeParse({ ...entry, patch }).success).toBe(false);
-    expect(lowestWorkshopEntryContentVersion([replacement('regex'), entry])).toBe(5);
+    const schema = workshopEntryUnion(4, 'published');
+    expect(schema.parse(entry)).toEqual(entry);
+    expect(schema.safeParse({ ...entry, type: 'script', patch }).success).toBe(false);
+    expect(schema.parse({ ...entry, patch })).toEqual({ ...entry, patch });
+    expect(lowestWorkshopEntryContentVersion([replacement('regex'), entry])).toBe(4);
   });
 
   it('lets an unfinished Draft replacement hold an empty patch', () => {
     expect(workshopEntryUnion(4, 'draft').safeParse({ ...replacement('worldbook'), patch: [] }).success).toBe(true);
+  });
+
+  it('uses Manifest IDs for built-in DLC targets and Workshop IDs for external ones', () => {
+    const schema = workshopEntryUnion(4, 'released');
+    const { packageId, memberEntryIds } = builtinDlcDefinitions.find(dlc =>
+      dlc.memberEntryIds.some(id => id.startsWith('daoyuan.worldbook.')))!;
+    const target = { packageId, entryId: memberEntryIds.find(id => id.startsWith('daoyuan.worldbook.'))! };
+    expect(schema.parse(replacement('worldbook', target))).toEqual(replacement('worldbook', target));
+    expect(schema.safeParse(replacement('character', target)).success).toBe(false);
+    expect(schema.safeParse(replacement('worldbook', { ...target, entryId: packageEntryId })).success).toBe(false);
+    expect(schema.safeParse(replacement('worldbook', { ...target, packageId: otherPackageId })).success).toBe(false);
   });
 
   it.each(WORKSHOP_ENTRY_KINDS)('requires a daoyuan.core target of a %s replacement to name a built-in entry of its own type', (kind) => {
@@ -144,7 +156,7 @@ describe('tagged entries', () => {
     expect(schema.safeParse({ contentVersion: 3, ...addition('regex') }).success).toBe(false);
   });
 
-  it.each([[1, 1], [2, 2], [3, 3], [4, 3], [5, 3]] as const)(
+  it.each([[1, 1], [2, 2], [3, 3], [4, 3]] as const)(
     'stores a body of entry-content %i under body vocabulary %i',
     (version, bodyVersion) => {
       // Stored Regex/script resources carry this tag in their hashed bytes.

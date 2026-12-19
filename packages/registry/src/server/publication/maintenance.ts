@@ -227,8 +227,7 @@ function packageTargetStubs(
  * Relations are read as resolution reads them: a historical card-component
  * dependency requires the core, or the official character-pool DLC, with its
  * signed range. A core dependency needs some target core version inside its
- * range, and a package dependency a package the Index lists; the DLC is such
- * a package. Card components are never targets. Conflicts constrain nothing
+ * range. Packages come from the Index releases or its card manifests. Card components are never targets. Conflicts constrain nothing
  * here, and a release that conflicts with a card component is ineligible on
  * every card whatever the manifest set, so it places no requirement on it.
  */
@@ -237,6 +236,11 @@ function assertPackageDependencyTargets(
   index: RegistryIndex,
 ): void {
   const packageIds = new Set(index.packages.map(({ packageId }) => packageId));
+  for (const manifest of manifests) {
+    if ('preinstalledDlcs' in manifest) {
+      for (const dlc of manifest.preinstalledDlcs ?? []) packageIds.add(dlc.packageId);
+    }
+  }
   const coreVersions = manifests.map(({ coreVersion }) => coreVersion);
 
   for (const pkg of index.packages) {

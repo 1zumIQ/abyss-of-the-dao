@@ -54,6 +54,7 @@ import {
   DYMOD_MAX_ENTRY_DOCUMENT_BYTES,
   dymodArtifactByteLengthSchema,
 } from '@daoyuan/domain/dymod/build-profile';
+import { isCardOwner } from '@daoyuan/content/workshop-identity';
 import { cardComponentIdSchema } from '@daoyuan/domain/card-manifest';
 import { workshopEntryPatchTargetSchema } from '@daoyuan/domain/entry-patch';
 import {
@@ -98,19 +99,23 @@ const packageReleaseRelationIdentityShapeV1 = {
   versionRange: semverRangeSchema,
 } as const;
 
-const packageReleaseRelationSchemaV1 = z.discriminatedUnion('targetKind', [
-  z.strictObject({
-    ...packageReleaseRelationIdentityShapeV1,
-    targetKind: z.literal('component'),
-    targetId: cardComponentIdSchema,
-    targetPackageRecordId: z.null(),
-  }),
-  z.strictObject({
-    ...packageReleaseRelationIdentityShapeV1,
-    targetKind: z.literal('package'),
-    targetId: packageIdSchemaV1,
-    targetPackageRecordId: z.uuidv7(),
-  }),
+const cardRelation = z.strictObject({
+  ...packageReleaseRelationIdentityShapeV1,
+  targetKind: z.literal('component'),
+  targetId: cardComponentIdSchema,
+  targetPackageRecordId: z.null(),
+});
+const packageRelation = z.strictObject({
+  ...packageReleaseRelationIdentityShapeV1,
+  targetKind: z.literal('package'),
+  targetId: packageIdSchemaV1,
+  targetPackageRecordId: z.uuidv7(),
+});
+const packageReleaseRelationSchemaV1 = z.discriminatedUnion('targetKind', [cardRelation, packageRelation]);
+// Card-owned targets share the existing relation with no database package row.
+const packageReleaseRelationSchema = z.discriminatedUnion('targetKind', [
+  cardRelation.extend({ targetId: z.union([cardComponentIdSchema, packageIdSchemaV1.refine(isCardOwner)]) }),
+  packageRelation,
 ]);
 
 function refinePackageReleaseEntry(
@@ -340,10 +345,11 @@ function packageReleasePrivateDataSchemaV6BaseAt<V extends WorkshopEntryContentV
 }
 /**
  * PackageRelease v7 records entries that state their operation, so a release
- * may hold replacements; every other field keeps its v6 meaning.
+ * may hold replacements. Card relations can also name built-in DLCs.
  */
 function packageReleasePrivateDataSchemaV7BaseAt<V extends WorkshopEntryContentVersion>(version: V) {
   return packageReleasePrivateDataSchemaV6BaseAt(version).extend({
+    relations: z.array(packageReleaseRelationSchema),
     entries: z.array(packageReleaseEntrySchemaV7At(version)).max(DYMOD_MAX_ARCHIVE_ENTRIES - 1),
   });
 }

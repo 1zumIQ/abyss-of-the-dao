@@ -1,7 +1,7 @@
 # Workshop preinstalled DLCs, text patches and pool planning
 
-> Status: Accepted. EC 5 text patches support exact application and cross-version three-way merge.
-> Pool planning is implemented. Preinstalled DLCs remain pending.
+> Status: Accepted. EC 4 text patches support exact application and cross-version three-way merge.
+> The 5.7.0 card supplies built-in DLCs (C2). Workshop Injection remains a separate release.
 >
 > Decision: [Preinstalled DLCs, text patches and pool planning](../../decisions/2026-12-16-workshop-preinstalled-dlcs-and-text-patches.md).
 >
@@ -10,54 +10,110 @@
 
 ## Preinstalled DLCs
 
-A card version becomes one logical `daoyuan.core` and its preinstalled
-official DLC releases. An entry belongs to core or to the DLC that adds it.
+The verified CardManifest supplies one required `daoyuan.core` and optional
+DLCs. Each built-in entry has one owner and keeps its permanent Manifest
+entry ID, original content and physical binding. With every DLC installed
+and no other changes, Workshop must reproduce the standalone card.
 
-Card Data derives logical core and ordinary DLC releases from the complete
-upstream card using reviewed entries and passages. Each bundled release
-requires that exact core. Record bundled versions and reuse the distributed
-physical bindings for additions.
+### 5.7.0 ownership
 
-The distribution identifies the shipped card and verifies its physical
-bindings. Publish the logical owner originals with their own integrity
-evidence bound to that exact distribution. Verify at build time that normal
-composition of core and all bundles reproduces the distribution. A shared
-index can have different logical and distributed hashes. A capture matching
-the distribution alone cannot establish its logical original. Patches to a
-shared entry use the logical core body as their original. The editor may
-also show the complete card.
+Maintain one JSON file per DLC with only `packageId`, `displayName` and
+ordered `memberEntryIds`. The CardManifest generator includes these
+definitions in v2 as `preinstalledDlcs`. Reuse the DLC ID, display name
+and Entry Group member schemas. Require unique package IDs and nonempty,
+disjoint member lists of existing primary Worldbook or Character entries.
+Core owns the remainder. Entry Groups can still overlap and share each
+entry's native switch. They confer no ownership or installation state.
 
-For example, in 5.6.0 `dlc:daoyuan.taohuazhuozhuo` owns the three
-Characters (UIDs 293–295) and the faction entry (302). Its two positive
-`textPatch` declarations insert the faction introduction and the character
-section into the shared Xuantian indexes (24 and 36). Both indexes stay
-in core. Removing the DLC drops its contributions while the existing
-`getwi` calls in entry 93 keep reading the same indexes.
+Run `pnpm --filter @daoyuan/card-data generate:workshop-card-manifests`
+after membership changes. Derive physical UIDs, kinds, defaults, directory
+labels and migration bindings from the corresponding card inputs. Keep
+only generated projections where readers need them. Never allocate a
+Workshop UUID for a member or maintain a second ownership table.
 
-Import is read-only. On first import, use the card's bundled releases as
-the installed set. When reading a legacy ledger that predates preinstallation,
-include those releases alongside its recorded packages. Preserve observed
-switches even when all are off. Never infer installation from them.
+Filter only rows that identify an entry by its own label. For example,
+if a kingdom's description mentions a guild, disabling the guild leaves
+the kingdom's description intact. An entry without a directory row still
+has a switch and retains its original pool eligibility.
 
-For a card with bundled releases, the next confirmed apply records the
-final set in a new ledger version. From that version on, the ledger
-determines membership, including intentional removals and an empty set.
-Never write such a ledger at an earlier version, even when it holds no
-replacements: earlier versions mean unknown bundle membership.
+### Resolution and replacements
 
-Workshop exposes a bundled DLC toggle as an ordinary install or uninstall
-request. Resolve dependents, conflicts and replacements as for any package.
-An uninstalled owner cannot supply a replacement target even if its physical
-record remains in the card.
+Project each DLC of the exact verified card into the existing dependency
+graph as an optional package with one candidate at `coreVersion` and an
+exact dependency on that core. A card without that definition supplies
+no candidate. Reserve these IDs against external publication and reject
+collisions. Determine ownership from the manifest, never a name prefix.
 
-Individual and group switches cannot activate entries of an absent owner.
+Use one projection for authoring, frozen validation, publication checks,
+Preview and apply. For a frozen catalog, recover the exact registered
+manifest by version and recorded hash before deriving ownership. Fail
+closed on a mismatch. Preserve historical catalog bytes. Run ordinary
+dependency, exclusion, conflict and load-order rules. Seed each solve
+with selected built-ins as roots. Preserve explicit removals as exclusions
+across reloads and migration. If a dependent needs an excluded DLC,
+show the conflict and require confirmation before changing either choice.
+
+Include selected built-ins exactly once in the existing package load
+order. Derive their version from the card. The in-process solver result
+can distinguish them from artifact selections without a new protocol.
+Only external releases enter artifact selection, downloads, release
+evidence and managed package inventories.
+Do not synthesize releases, documents, artifact hashes or empty packages.
+The solver needs only nodes, versions and relations. Keep its WASM wire.
+
+Use the existing `{ packageId, entryId }` replacement target. Core and
+selected built-in DLCs expose their own Manifest IDs. External packages
+expose Workshop entry IDs. Require a direct dependency on the actual owner
+and check membership and kind at the selected version. Reject wrong-owner
+aliases, including attempts to address a DLC member through core. Read
+built-in originals through Card Originals for editing, validation, merging,
+preflight and restoration. The declaration keeps its own Workshop ID and
+signature. Apply the usual merge and local-edit rules.
 
 ### Bindings
 
+Use one optional `installedBuiltinDlcs` set of unique package IDs in the
+Ledger and its captured summary. Encode it as a deterministically ordered
+array. Absence means membership has never been recorded. On read-only
+import, default to all DLCs of the exact card and preserve observed
+switches, even when all are off. A present array is authoritative, including
+`[]`. Omit it for cards without built-ins. Never infer installation from
+switches. This replaces the unshipped `bundlesKnown` marker.
+
+Carry the observed and proposed membership in the existing source and
+target plan. Preserve unknown source membership for stale-plan checks.
+On a card with built-ins, a confirmed apply records the final set, even
+when no native switch changes. Reuse `primaryWorldbooks` for switch
+changes. Compare membership during no-op detection, fresh preflight and
+durable readback. Store no second switch list or saved uninstall snapshot.
+
+Require the exact core version even on membership-only plans. Tavern
+identifies the captured card independently, verifies the authenticated
+Index manifest against the hash pinned by Scripts, checks source membership
+against the Ledger and validates target IDs and bindings. Reject missing
+or ambiguous bindings, stale input, an enabled member of an absent DLC or
+a retained replacement without its owner before writing. Check unchanged
+members outside the sparse write scope too. Ordinary release evidence
+remains mandatory under the existing transport rules.
+
+Before applying a selection, Tavern checks dependencies and conflicts
+involving built-ins against the authenticated Index and card, including
+retained packages without transfers and plans without patches. Use the
+same selected graph for provider order. Verify the proposed selection
+without rerunning the solver.
+
 | Transition | Behavior |
 | --- | --- |
-| Bundled owner removed | Disable its additions in place, retaining their names and UIDs. Exclude them from the installed inventory. |
-| Bundled owner reinstalled | Reuse its original bindings and initialize its entries from the effective defaults. Never allocate duplicates. |
+| Installed | Each member has its own switch. Do not cascade faction changes or follow references in prose. |
+| Removed | Disable members in place. Retain names and UIDs. Individual and group edits cannot re-enable them. |
+| Reinstalled | Reuse original bindings and effective defaults. Preserve unrelated local edits and never allocate duplicates. |
+
+When the last provider and its built-in owner both leave, use the existing
+core restoration path. Verify the recorded source target and binding,
+check the verified card original against the planned hash and restore in place
+with the switch off. The outgoing provider's evidence can establish that
+local edits are safe to keep. If unavailable, warn and recompute as usual.
+A withdrawn provider cannot prevent restoration solely by being unavailable.
 
 ## Text patches
 
@@ -106,15 +162,16 @@ without searching elsewhere.
 
 ### Cross-version three-way merge
 
-When the resolved body differs, obtain the same owner's original addition
+When the resolved body differs, obtain the same owner's original entry
 at `baseVersion` by stable entry ID and kind. This works in either version
 direction. Verify the historical body against `baseHash` before reading
 the hunks. An unavailable or substituted original blocks any result that
 requires it. Current Tavern content never supplies a historical base.
 
-- For core, use that version's Registry CardManifest and verified original
-  parts. Scripts also pins the manifest against its registered hash.
-- For a package, use its exact ReleaseDocument from the pinned Registry.
+- For core and built-in DLCs, verify ownership in that version's Registry
+  CardManifest and use its verified original parts. Scripts also pins
+  the manifest against its registered hash.
+- For an external package, use its exact ReleaseDocument from the pinned Registry.
   A yanked release with a retained document may supply history. A withdrawn
   package without a document cannot. History grants no installation rights,
   adds no solver candidates and needs no private archive.
@@ -168,31 +225,63 @@ other conflicts. Never insert conflict markers.
 
 ## Character management
 
-Authors need no pool declaration. Honor explicit dependencies, including
-historical mappings. Otherwise decide from the final candidates for each
-slot whether to add the pool.
-Compare the [runtime selection](#runtime-selection) over the resolved
-installation with the distributed static rosters as sets of distinct
-candidates per slot. Include transitive packages and proposed switch
-edits. A change of version, description or artwork alone has no effect.
+Honor explicit dependencies and historical mappings. Otherwise compare
+the merged plan, including transitive packages and proposed switches,
+with the distribution. Compare distinct [candidates](#runtime-selection)
+per slot and the [rendered directories](#runtime-directories).
+Artwork alone changes neither. Show which differences triggered the proposal.
 
-If any roster differs, add the matching pool DLC by default and show it in
-the same confirmation. Its eight Regex edits supply no Characters. The user
-can decline it. If it is declined or cannot be installed, warn in preview
-that draws keep the distributed rosters: absent or switched-off Characters
-can still be drawn and added ones cannot. The rest of the plan proceeds.
-Tavern preflight verifies the planned packages without recomputing rosters.
-Import stays read-only.
+If either differs, propose the one official Workshop Injection DLC in the
+same confirmation. Repeat resolution and merging once with the compatible
+release. A directory change alone brings in all pool Regex edits too.
+Check the [final templates](./workshop-single-core-and-entry-replacement.md#official-character-pool-dlc)
+in Preview and Tavern preflight. Preflight verifies the selected plan
+without repeating the optional solve. Explicit selections and requirements
+still block on conflicts.
 
-Check the rosters after merging. To add the pool, repeat resolution and
-merging once with its exact release. If that fails, including the
-[template check](./workshop-single-core-and-entry-replacement.md#official-character-pool-dlc),
-keep the first result and warn. An explicitly selected or required pool
-still blocks on that check.
+On refusal or failed optional resolution or validation, keep the original
+valid plan and warn about each affected output. Static draws may include
+absent Characters or omit additions. Static directories may still describe
+disabled or uninstalled entries. Retain installed injection until explicitly
+removed, even after removing all bundles. Apply the same warnings on removal
+and respect package dependencies. Never immediately re-add a declined or
+removed release in that plan.
 
-Keep an installed pool until explicitly removed. Removing it while a roster
-differs shows the same warning. Only a package dependency blocks removal.
-Ordinary replacement reconciliation handles the eight slots.
+## Runtime directories
+
+Core retains the complete original directories. Content bundles contribute
+no patches to directories or controllers. The shared injection release
+applies one EC 4 `textPatch` per controller to the EJS reads identified
+by the [directory contract](../../../packages/domain/src/tavern/directory-contract.ts).
+Preserve all other calls and their order. Restore the original reads
+through normal replacement reconciliation when injection is removed.
+
+At build time derive row labels from the verified source. Check
+each mapping is unique and complete and that rendering all entries enabled
+reproduces every directory byte for byte. Share the rendering rule between
+Preview and Runtime. For each generation use the current installed owners
+and effective switches. Include a mapped row exactly when its owner is
+installed and that entry is enabled. Pool participation flags and the
+normally disabled directory storage entries do not gate rows. Keep a
+Character heading while any of its rows remain, even with the faction off.
+Derive heading visibility from all descendant rows. Keep a section when
+any uncontrolled content remains, including local additions.
+Preserve unrelated text, formatting and order. Preserve unrelated edits
+in effective directory bodies where mappings remain unambiguous. Report
+incompatible edits during planning if a mapping cannot be established.
+
+Directory storage entries are constant. When injection is active, exclude
+their direct World Info output for the bound card during generation while
+keeping the entries readable by name. Never change their stored switches.
+Turning off a controller must not trigger a substitute directory. If a host cannot
+isolate direct output, flag enabled storage entries in Preview and at
+runtime as a bypass of filtering. Do not claim filtered output in that state.
+
+Return the rendered text directly to the calling controller. Never persist generated
+directories to the Worldbook or Ledger. Without injection the original
+card runs independently. If the Runtime API is unavailable or returns a
+nullish result, use the corresponding original `getwi` read and surface
+the loss of filtering. An empty string is a successful result.
 
 ## Runtime selection
 
@@ -200,25 +289,117 @@ Draw only from installed owners and enabled entries. Filter original
 slot membership by the same rules, even when an uninstalled character's
 physical record remains. Use the merged `beautyRankings` and
 `automaticEncounters` flags for the respective pools. Missing flags
-default to enabled. These flags affect selection only. Apply the same filters to built-in Characters.
+default to enabled. These flags affect selection only.
+
+Bundled Characters retain their original per-slot memberships.
+Filter them once as built-ins, even though the bundles own them. Only
+genuinely new Characters enter the ordinary package addition path.
 
 ## Cutover
 
-Use the [installation rule](../../architecture/workshop-card-core.md#official-character-pool-dlc)
-for new plans. Follow [schema evolution](../../architecture/schema-evolution.md)
-for the signed `textPatch` field and the new ledger version, including an
-earlier Scripts runtime after a rollback. Clients must reject unsupported
-edits.
+Ship the content DLC definitions with the 5.7.0 card. Publish only the
+unified Workshop Injection release separately for this feature. Earlier
+cards retain their pool-only behavior. Keep shipped releases immutable.
+
+The recorded Production baseline is Workshop `8fadd5a2e`, Scripts
+`20261216205209-cb5096b` and Registry generation 1082 (Index v6, EC 1–3,
+cards through 5.6.0). Before changing the checked-in 5.7.0 v1 envelope,
+verify Production Registry history, independently released Scripts and
+durable references including frozen plans under [schema evolution](../../architecture/schema-evolution.md).
+Generate 5.7.0 directly as CardManifest v2 only if its v1 identity never
+shipped or became pinned by surviving Production data. Otherwise preserve
+that envelope and hash and introduce C2 in the next new card version.
+
+Index v7 and publication source v6 already carry CardManifest v2.
+Fold built-in target support into EC 4 alongside JSON and text edits.
+Keep external entry IDs, archive paths and database keys unchanged.
+
+Use Ledger v5 and snapshot v7 for replacements and membership, Host v12
+for diagnostics and migration sources, frame v3 and plan v3 for every
+prepare, including removal-only plans. Fold unshipped iterations into
+these versions. Down-level only when the full state round-trips. Older
+Scripts reject unsupported frames before writing. Keep the ready handshake.
+Deploy compatible readers and Scripts before publishing the new content.
+
+### Migration from 5.6.x to 5.7.0
+
+Use the existing [Settings migration panel and Tavern maintenance bridge](../../architecture/workshop-tavern-integration-v2.md#installation-maintenance).
+Copy into Local Preview on the target card. Leave the source installation
+untouched. Preserve package selections, version choices and pins present
+after the fresh target read. Replacing an existing snapshot clears unsaved
+edits, temporary pins and Undo history. Use the captured switches and
+recorded bundle membership as the baseline. Only a confirmed target apply
+writes changes.
+
+- Copy missing manual package IDs unlocked in the existing batch. Resolve
+  versions and dependencies on 5.7.0. A manually selected pool package
+  resolves to Workshop Injection under the same ID. Recompute automatic
+  injection from the final target plan. Never copy source Regex bodies,
+  controller patches, Ledger records or physical bindings.
+- A 5.6.x card has no bundle membership to transfer. On a fresh target
+  start with all configured bundles installed. On an existing target respect
+  explicit removals. Never infer an uninstall from missing package IDs
+  or from a group whose entries were all switched off.
+- The current manual-package handoff carries no source switches. To
+  offer switch migration, read the source card's actual built-in switches
+  through the existing maintenance flow when the source is identifiable
+  and readable. Verify each source binding by its own UID and original
+  title. Transfer only `entryId` and `enabled` per switch. Resolve the
+  permanent ID against the target Manifest for its current owner and UID.
+  Show proposed changes separately for confirmation,
+  keep target values for unknown entries and skip absent owners. A source
+  with only switch choices must be selectable when that read is available.
+  Without this capability keep package copying available and explain that
+  switches remain at target values.
+- Resolve each migrated Mod against the target owners. If a release
+  addresses a former core entry now supplied by a bundle, select a
+  compatible release or report the affected Mod and target in Preview.
+  Never silently rewrite a signed target or install a second copy.
+  Recompute rosters and directories after the proposed switch changes.
 
 ## Acceptance
 
-- Import the complete 5.6.0 card without writes or a pool install. Remove
-  the bundled faction and confirm the pool in one plan. Check both indexes
-  through entry 93, unrelated edits, the three characters' absence from
-  draws and the four retained bindings. Reimport, reinstall and verify
-  the original UIDs and one copy of each passage.
+- With no content DLC releases in Registry, resolve and apply a dependent
+  Mod and a built-in replacement. Reject a conflicting selection. Compare
+  server and Preview decisions, verify restoration and require no built-in
+  artifact fetch.
+  Reject duplicate ownership, spoofed packages, wrong-owner targets and
+  mismatched card evidence. Keep every shipped Manifest hash unchanged.
+- Reject a removal that breaks a retained dependency even with no patches
+  or downloads. Check provider order through a built-in dependency. Remove
+  a withdrawn provider with its owner and verify in-place restoration.
+- Distinguish an installed DLC with all switches off from its removal.
+  Confirm the membership-only transition survives reload and stale plans
+  fail. Match migration by permanent ID even when the target UID changes.
+- Migrate a 5.6.0 installation with manual Mods and the old pool package.
+  Check a clean target and one with a removed bundle. Preserve pins present
+  after capture. Cover mixed and all-off switches, missing source switch
+  access, incompatible Mods,
+  cancellation, repeated migration and readback after apply. Verify the
+  source is unchanged and the target uses its own bindings and templates.
+- Import stock 5.7.0 without writes or injection. Preserve observed switches
+  even when all are off. Remove and reinstall each bundle, verifying the
+  original bindings, effective defaults and absence of duplicates.
+- Check every bundle installation combination against the original pools.
+  Exercise independent entry switches, all-on and all-off states and mixed
+  selections across bundles. Verify row order, heading visibility, unchanged
+  cross-references and enabled Characters under disabled factions.
+- Exercise each patched controller through EJS, World Info activation and
+  Regex processing. Capture final outbound model messages before transport
+  for stock, partial, all-removed and restored states. Check directory rows,
+  eligible draws and activated details separately from incidental mentions.
+  Enable directory entries individually and by group, then disable each
+  controller. Check for duplicate or unfiltered output and verify switches survive. Distinguish
+  missing Runtime (original directory reads and pool placeholders) from
+  standalone operation (original reads and static draws). Test empty output.
+- With stock switches and all bundles installed, compare each slot’s
+  candidate set with the original card in Preview and Runtime. Disabling
+  or removing members may only subtract them from their original slots.
+- Check directory-only and roster-only changes, a disjoint controller edit,
+  a conflicting read, a Regex conflict and removal of injection. Verify
+  warnings, restoration and unchanged stored directory bodies.
 - Confirm removal of all bundles survives a ledger round trip. A legacy
-  ledger with unknown membership still imports bundled releases.
+  ledger with unknown membership still defaults to the card’s DLCs.
 - On a stock card, a transitive image-only edit and a nonparticipating
   addition need no pool. A group switch changing a roster adds it by default.
   Declining it, a pool conflict and removing it while candidates differ each

@@ -94,6 +94,7 @@ export function createWorkshopSectionMutationExecutor(
               request, check, dependencies.environment,
             ));
             if (!outcome) throw new WorkshopAuthoringError('DRAFT_NOT_FOUND', 'The Workshop Draft does not exist');
+            return outcome.actor;
           }))))
           : null;
         const result = yield* portStep(() => runCommittedWorkshopMutation(

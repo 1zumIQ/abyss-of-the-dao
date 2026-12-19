@@ -419,7 +419,16 @@ describe('Workshop Tavern durable state', () => {
     })).toEqual(decodeWorkshopTavernLedgerEntry(ledgerEntry));
   });
 
-  it('records replacements only in Ledger v5 and keeps every earlier exact version without them', () => {
+  it('distinguishes a confirmed removal of every bundle from a legacy package list', () => {
+    const ledger = { ...exactLedger(), packages: [], installedBuiltinDlcs: [] };
+    const entry = createWorkshopTavernControlEntry('ledger', 11, ledger);
+    expect(entry.extra?.[WORKSHOP_TAVERN_EXTRA_KEY]).toEqual({ schemaVersion: 5, data: ledger });
+    const recovered = decodeWorkshopTavernLedgerEntry(entry);
+    expect(recovered).toEqual(ledger);
+    expect(toWorkshopTavernInstallationSummary(recovered!).installedBuiltinDlcs).toEqual([]);
+  });
+
+  it('records replacements in Ledger v5 when bundle membership is unknown', () => {
     const plain = exactLedger();
     expect(createWorkshopTavernControlEntry('ledger', 11, plain).extra?.[WORKSHOP_TAVERN_EXTRA_KEY])
       .toMatchObject({ schemaVersion: 2, data: shippedLedgerData(plain) });

@@ -1332,20 +1332,27 @@ describe('Drizzle Workshop review persistence', () => {
   });
 
   it('counts in-place script and Regex replacements and lists script replacements in the scripts lane', async () => {
-    // Replacements are inline in the frozen content: no resource row names them.
-    const replacement = (type: 'script' | 'regex', entryId: string) => JSON.stringify({
-      type,
-      operation: 'replace',
-      target: { packageId: 'daoyuan.core', entryId },
-      patch: [{ op: 'replace', path: type === 'script' ? '/content' : '/findRegex', value: 'patched' }],
-    });
-    await replicaQuery(`
-      update workshop_validation_runs
-      set submission_candidate_envelope = jsonb_set(jsonb_set(
-        submission_candidate_envelope, '{data,entries,entry_script_replacement}', $2::jsonb
-      ), '{data,entries,entry_regex_replacement}', $3::jsonb)
-      where validation_run_id = $1
-    `, [ids.run, replacement('script', 'daoyuan.script.round_counter'), replacement('regex', 'daoyuan.regex.snow_filter')]);
+    for (const [type, id] of [
+      ['script', '01890d57-02d8-7cc1-98a1-123456789ab4'],
+      ['regex', '01890d57-02d8-7cc1-98a1-123456789ab5'],
+    ] as const) {
+      const blobId = `sha256:${type === 'script' ? 'a'.repeat(64) : 'b'.repeat(64)}`;
+      const replacement = {
+        type, operation: 'replace',
+        target: { packageId: 'daoyuan.core', entryId: `daoyuan.${type}.snow` },
+        source: { kind: 'draft_private', privateObjectId: id, blobId, byteLength: 120 },
+      };
+      await replicaQuery(`
+        update workshop_validation_runs
+        set submission_candidate_envelope = jsonb_set(submission_candidate_envelope, array['data','entries',$2], $3::jsonb)
+        where validation_run_id = $1
+      `, [ids.run, `entry_${id}`, JSON.stringify(replacement)]);
+      await replicaQuery(`
+        insert into workshop_submission_entry_content_references
+          (submission_id, entry_id, package_record_id, private_object_id, blob_id, resource_kind)
+        values ($1, $2, $3, $2, $4, $5)
+      `, [ids.submission, id, ids.packageRecord, blobId, `${type}_entry`]);
+    }
 
     await expect(listQueue({ ...currentQueueChecks, lane: 'scripts' })).resolves.toMatchObject({
       ok: true,

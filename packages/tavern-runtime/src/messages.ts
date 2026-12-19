@@ -4,6 +4,7 @@ import { getHostLocale } from '@daoyuan/i18n/browser';
 /** Tavern Workshop host, bootstrap and controller notices. */
 const tavernMessages = defineMessages({
   en: {
+    "Unfiltered directories may appear.": "Workshop cannot isolate the original directories. Disabled factions or characters may appear in the prompt.",
     "Workshop is unavailable in your region.": "Workshop is unavailable in your region. If your network changes, reload to try again.",
     "Enable the Workshop script to open Workshop.": "Enable the Workshop script to open Workshop.",
     "The controller reloaded. Waiting for the current changes to finish.": "Workshop reloaded. Waiting for changes to finish.",
@@ -88,6 +89,7 @@ const tavernMessages = defineMessages({
     "Missing {capabilities}": "Missing {capabilities}",
   },
   zh: {
+    "Unfiltered directories may appear.": "工坊无法隔离原始目录，已关闭的势力或人物可能出现在提示词中。",
     "Workshop is unavailable in your region.": "工坊在你所在的地区不可用。更换网络后，可以重新加载。",
     "Enable the Workshop script to open Workshop.": "请启用工坊脚本后再打开工坊。",
     "The controller reloaded. Waiting for the current changes to finish.": "工坊已重新加载，正在等待更改完成。",

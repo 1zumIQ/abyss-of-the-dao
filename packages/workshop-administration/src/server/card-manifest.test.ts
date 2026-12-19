@@ -37,7 +37,7 @@ describe('CardManifest administration projector', () => {
 
     expect(projected.items.map(({ coreVersion }) => coreVersion)).toEqual([...CARD_MANIFEST_CORE_VERSIONS]);
     expect(projected.items.map(({ publishedSchemaVersion }) => publishedSchemaVersion))
-      .toEqual(CARD_MANIFEST_CORE_VERSIONS.map(() => 1));
+      .toEqual((await snapshots()).map(({ published }) => published.schemaVersion));
   });
 
   it('presents 5.6.0 as the single core with its Entry Groups', async () => {

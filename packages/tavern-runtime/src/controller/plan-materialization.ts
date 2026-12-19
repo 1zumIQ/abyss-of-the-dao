@@ -4,6 +4,7 @@ import {
   isWorkshopTavernPlanReleaseExactV1,
   parseWorkshopManagedEntryMarkerV1,
   workshopTavernPlanReleaseKeyV1,
+  workshopTavernVerificationPlan,
   workshopTavernEvidenceReleaseKeyV1,
   workshopTavernReleaseCoordinateKeyV1,
   type WorkshopTavernApplyPlan,
@@ -50,13 +51,17 @@ import {
   type TargetMaterialization,
 } from './kinds';
 
-export function assertPlanClosure(
+export function planForVerification(
   prepared: CaptureRecord,
   plan: WorkshopTavernApplyPlan,
-): void {
+): WorkshopTavernApplyPlan {
   if (plan.snapshotId !== prepared.snapshot.snapshotId || prepared.blocked) {
     throw new TypeError('Plan is stale or local ownership is ambiguous');
   }
+  if (!canonicalJsonEquals(prepared.managedWorldbook?.ledger.installedBuiltinDlcs ?? null, plan.source.installedBuiltinDlcs ?? null)) {
+    throw new TypeError('Plan source does not match installed built-in DLCs');
+  }
+  return workshopTavernVerificationPlan(plan, prepared.inventory?.releases);
 }
 
 export type VerifiedEvidence = ReadonlyMap<string, WorkshopDymodVerifiedReleaseMaterial>;
@@ -451,7 +456,10 @@ export function materializeApplyTarget(
     }
   }
 
+  // Package-only recovery leaves the recorded native selection untouched.
+  const installedBuiltinDlcs = plan.target.installedBuiltinDlcs ?? plan.source.installedBuiltinDlcs;
   return Object.freeze({
+    ...(installedBuiltinDlcs && { installedBuiltinDlcs }),
     managedName: capture.managedWorldbook?.name
       ?? workshopTavernWorldbookName(capture.installationId),
     packages,

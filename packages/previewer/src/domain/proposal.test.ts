@@ -279,6 +279,54 @@ function resolvedPorts(
 }
 
 describe('local preview proposal state', () => {
+  it('preserves observed switches on first import, disables absent owners and restores defaults on reinstall', async () => {
+    const card = actual({ includePackage: false, coreVersion: '5.7.0', coreEntries: [
+      coreEntry(PEACH_ENTRY_ID, { enabled: false, effectiveEnabled: false }),
+      coreEntry('daoyuan.worldbook.faction'),
+    ] });
+    const packageId = 'dlc:daoyuan.example';
+    const core = { ...card.core!, bundleOwners: {
+      [PEACH_ENTRY_ID]: { packageId, entryId: PEACH_ENTRY_ID },
+      'daoyuan.worldbook.faction': { packageId, entryId: 'daoyuan.worldbook.faction' },
+    } };
+    const first = createLocalPreviewProposalStateV1({ ...card, core });
+    expect(first.core?.installedBuiltinDlcs).toEqual([packageId]);
+    expect(first.core?.entries.map(entry => entry.enabled)).toEqual([false, true]);
+    const off = await executeLocalPreviewProposalActionV1(first, {
+      actionId: 'remove', action: { kind: 'remove-package', packageId }, ...resolvedPorts([]),
+    });
+    expect(off.core?.entries.every(entry => !entry.enabled && !entry.editable)).toBe(true);
+    const empty = createLocalPreviewProposalStateV1({ ...card, core: { ...core, installedBuiltinDlcs: [] } });
+    expect(empty.packages).toEqual([]);
+    expect(empty.core?.entries).toEqual(off.core?.entries);
+    const on = await executeLocalPreviewProposalActionV1(off, {
+      actionId: 'install', action: { kind: 'add-package', packageType: 'dlc', packageId },
+      ...resolvedPorts([]),
+    });
+    expect(on.core?.entries.every(entry => entry.enabled && entry.editable)).toBe(true);
+  });
+
+  it('copies independent switches by bundle entry identity and skips a removed owner', () => {
+    const card = actual({ includePackage: false, coreVersion: '5.7.0', coreEntries: [
+      coreEntry(PEACH_ENTRY_ID, { enabled: false, effectiveEnabled: false }),
+      coreEntry('daoyuan.worldbook.faction'),
+    ] });
+    const packageId = 'dlc:daoyuan.taohuazhuozhuo';
+    const core = { ...card.core!, bundleOwners: {
+      [PEACH_ENTRY_ID]: { packageId, entryId: PEACH_ENTRY_ID },
+      'daoyuan.worldbook.faction': { packageId, entryId: 'daoyuan.worldbook.faction' },
+    } };
+    const migrate = (removed: boolean) => applyLocalPreviewDirectSwitchActionV1(
+      createLocalPreviewProposalStateV1({ ...card, core: { ...core, installedBuiltinDlcs: removed ? [] : undefined } }),
+      { actionId: 'copy', action: { kind: 'migrate-switches', switches: [
+        { entryId: 'daoyuan.worldbook.faction', enabled: false },
+        { entryId: PEACH_ENTRY_ID, enabled: true },
+      ] } },
+    );
+    expect(migrate(false).core?.entries.map(entry => entry.enabled)).toEqual([true, false]);
+    expect(migrate(true).core?.entries.map(entry => entry.enabled)).toEqual([false, false]);
+  });
+
   it('retains a non-editable built-in script through unrelated resolution', async () => {
     const observed = actual({
       includePackage: false,
@@ -844,7 +892,6 @@ describe('local preview proposal state', () => {
         packages: [],
         diagnosticCodes: ['HARD_EXCLUSION_REQUIRED' as const],
         reasons: [{
-          schemaVersion: 1 as const,
           kind: 'no-versions' as const,
           nodeId: PACKAGE_ID,
           allowedVersions: [],
@@ -865,7 +912,6 @@ describe('local preview proposal state', () => {
       diagnosticCodes: ['HARD_EXCLUSION_REQUIRED'],
       incompleteReason: null,
       reasons: [{
-        schemaVersion: 1,
         kind: 'no-versions',
         nodeId: PACKAGE_ID,
         allowedVersions: [],
@@ -891,7 +937,6 @@ describe('local preview proposal state', () => {
           packages: [],
           diagnosticCodes: ['HARD_EXCLUSION_REQUIRED'],
           reasons: [{
-            schemaVersion: 1,
             kind: 'no-versions',
             nodeId: PACKAGE_ID,
             allowedVersions: [],
@@ -950,7 +995,6 @@ describe('local preview proposal state', () => {
           packages: [],
           diagnosticCodes: ['HARD_EXCLUSION_REQUIRED'],
           reasons: [{
-            schemaVersion: 1,
             kind: 'no-versions',
             nodeId: PACKAGE_ID,
             allowedVersions: [],
@@ -1253,7 +1297,6 @@ describe('local preview proposal state', () => {
 
     const request = resolve.mock.calls[0]?.[0];
     expect(request).toEqual({
-      schemaVersion: 2,
       actionId: 'repair-1',
       sessionRevision: 1,
       operation: 'repair',
@@ -1337,7 +1380,6 @@ describe('localPreviewProposalVisibleStateEqualV1', () => {
       diagnosticCodes: ['DEPENDENCY_UNSATISFIABLE'],
       incompleteReason: null,
       reasons: [{
-        schemaVersion: 1 as const,
         kind: 'no-versions' as const,
         nodeId: PACKAGE_ID,
         allowedVersions: [...allowedVersions],

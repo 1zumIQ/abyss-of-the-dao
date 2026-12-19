@@ -317,6 +317,10 @@ export type PreparedEntryContentObject = Readonly<{
   contentVersion: number;
 }>;
 
+export type PreparedPatch = Pick<PreparedEntryContentObject, 'blobId' | 'contentVersion' | 'sha256'>
+  & Pick<BeginEntryContentUploadRecord, 'resourceKind' | 'environment'>
+  & Readonly<{ uploadIntentId: string | null }>;
+
 export type ResolvedEntryContent =
   /** An equal live object of the package now backs the upload; nothing is written. */
   | Readonly<{ kind: 'reused'; privateObjectId: string }>
@@ -346,6 +350,14 @@ export type AttachEntryContentRecord = UploadIntentAddress & Readonly<{
 export type PersistedAttachedEntryContent = Readonly<AttachedEntryContentV1['data']>;
 
 export interface WorkshopEntryContentPersistence<Transaction> {
+  /** A live package object needs no upload. The Draft CAS locks it again before binding. */
+  claimPatch(
+    transaction: Transaction,
+    record: BeginEntryContentUploadRecord & Pick<PreparedEntryContentObject, 'sha256'>,
+  ): Promise<WorkshopImagePersistenceResult<{
+    claim: EntryContentClaim;
+    expiryOutboxId: PersistedEntryContentReservation['expiryOutboxId'];
+  } | null>>;
   beginUpload(
     transaction: Transaction,
     record: BeginEntryContentUploadRecord,

@@ -354,7 +354,7 @@ describe('EntryView', () => {
     ): ReviewSubmissionEntryRawTransport {
       return {
         entryId,
-        contentVersion: 5,
+        contentVersion: 4,
         type: 'worldbook',
         operation: 'replace',
         target: { packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.shijie' },

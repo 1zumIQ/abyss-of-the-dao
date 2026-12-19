@@ -92,7 +92,7 @@ function original(ownerVersion = '5.6.0'): WorkshopReplacementOriginalV1 {
 
 function readModel(patch: WorkshopEntryPatchOperation[] = []): WorkshopAuthoringEntryReadModel {
   return {
-    draftId, revision: 1, contentVersion: 5, entryId,
+    draftId, revision: 1, contentVersion: 4, entryId,
     entry: { type: 'character', operation: 'replace', target, patch },
   } as WorkshopAuthoringEntryReadModel;
 }

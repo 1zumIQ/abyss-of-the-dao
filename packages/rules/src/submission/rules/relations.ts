@@ -8,6 +8,7 @@ import {
   resolveParsedPrePublicationCandidate,
   DAOYUAN_CORE_ID,
 } from '@daoyuan/domain/resolution';
+import { trustedCardOwnerIds } from '@daoyuan/domain/resolution/contracts';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 import type {
@@ -98,10 +99,8 @@ export const relationsGraphRule = defineRule<WorkshopValidationRuleInput, Valida
       }
     }
 
-    // The exact card is one core; card components are no longer nodes, so
-    // only the core and catalog packages are known targets.
     const knownTargets = new Set<string>([
-      ...(snapshot.trustedCatalog.data.cardManifests.length > 0 ? [DAOYUAN_CORE_ID] : []),
+      ...snapshot.trustedCatalog.data.cardManifests.flatMap(trustedCardOwnerIds),
       ...snapshot.trustedCatalog.data.packages.map(({ id }) => id),
     ]);
     for (const [relation, declarations] of [

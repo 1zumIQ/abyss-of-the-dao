@@ -1,7 +1,8 @@
+import { workshopTextPatchSchema, type WorkshopEntryEdits } from '@daoyuan/domain/entry-patch';
 import type { OperatorClient } from '@daoyuan/cli/operator';
 import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import { begunEntryContentUploadSchemaV1, uploadedEntryContentSchemaV1 } from '@daoyuan/domain/assets/entry-content';
-import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, workshopEntryContentVersionSchema, WORKSHOP_ENTRY_OPERATION_VERSIONS, workshopEntityEntryKindSchemaAt } from '@daoyuan/domain/entry-content';
+import { CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION, workshopEntryContentVersionSchema, workshopEntityEntryKindSchemaAt } from '@daoyuan/domain/entry-content';
 import { isWorkshopReplacementEntry, type WorkshopEntityEntryKind } from '@daoyuan/domain/entry-content/facts';
 import type { WorkshopEntryResourceKind } from '@daoyuan/domain/entry-content/resource';
 import { reviewDiffDataTransportSchemaV2 } from '@daoyuan/domain/content-diff';
@@ -491,14 +492,14 @@ export const retryPublication = Effect.fn('ops-cli.workshop.retry-publication')(
   }))).data.data;
 });
 
-// The character-pool operation reads Regex replacements, which always carry JSON Patch.
+// Workshop Injection also supplies a signed controller edit.
 
 // @daoyuan/editor/authoring/domain workshopAuthoringEntryReadModelSchemaV4, a replacement's
 // stored patch. Additions answer the other member of the same union.
 const replacementResponseSchema = envelope([4], z.looseObject({
-  ...draftEntry, contentVersion: z.literal(WORKSHOP_ENTRY_OPERATION_VERSIONS),
+  ...draftEntry, contentVersion: z.literal(CURRENT_WORKSHOP_ENTRY_CONTENT_VERSION),
   entry: z.looseObject({
-    type: z.string(), operation: z.literal('replace'), target: replacementTargetSchema, patch: z.array(z.unknown()),
+    type: z.string(), operation: z.literal('replace'), target: replacementTargetSchema, patch: z.array(z.unknown()).optional(), textPatch: workshopTextPatchSchema.optional(),
   }),
 }));
 // @daoyuan/editor/authoring/domain `workshopReplacementTargetListSchemaV1`, in the version-1 authoring envelope.
@@ -529,7 +530,7 @@ export const readReplacementTargets = Effect.fn('ops-cli.workshop.read-replaceme
 
 type ReplacementCommand = Readonly<{
   expectedRevision: number; ownerVersion: string;
-  entry: Readonly<Pick<DraftReplacement['entry'], 'operation' | 'type' | 'target'> & { patch: readonly unknown[] }>;
+  entry: Readonly<Pick<DraftReplacement['entry'], 'operation' | 'type' | 'target'> & WorkshopEntryEdits>;
 }>;
 
 export const createDraftReplacement = Effect.fn('ops-cli.workshop.create-draft-replacement')(function* (client: OperatorClient, draftId: string, command: ReplacementCommand) {

@@ -10,6 +10,8 @@ import { createEd25519DymodManifestSigner, createEd25519DymodManifestVerifier } 
 import { compileDymodContent } from '@daoyuan/domain/dymod/compiler';
 import { writeDymodArchiveContainer } from '@daoyuan/domain/dymod/archive';
 import { createTestTextPatch, createDymodTestWorldbook } from '@daoyuan/domain/mod-content/testing/fixtures';
+import { materializeSubmissionContent } from '@daoyuan/domain/submission/materialize';
+import { createStoredSubmissionContent } from '@daoyuan/domain/submission/testing/validation-fixtures';
 import { submissionContentDataSchema } from '@daoyuan/domain/submission/content';
 import type { PublicationArtifactContent } from '@daoyuan/publication/server/verified-build-content';
 
@@ -35,30 +37,34 @@ function addedContent(entry: PublicationArtifactContent['entries'][string] | und
  * Compiles, signs and writes a replacement artifact with one addition
  * and one replacement of a built-in entry, without the Rules closure.
  */
-async function replacementArtifact(byLine: boolean) {
+async function replacementArtifact(field: 'patch' | 'textPatch' | 'script') {
   const additionId = 'entry_01890d57-02d8-7cc1-98a1-123456789b01';
   const replacementId = 'entry_01890d57-02d8-7cc1-98a1-123456789b02';
-  const target = { packageId: 'daoyuan.core', entryId: 'daoyuan.worldbook.snow_mountain' };
-  const edits = byLine ? { textPatch: createTestTextPatch('5.6.0') } : { patch: [{ op: 'replace', path: '/worldbook/content', value: 'Snow falls on the mountain.' }] };
+  const type = field === 'script' ? 'script' : 'worldbook';
+  const target = { packageId: 'daoyuan.core', entryId: `daoyuan.${type}.snow_mountain` };
+  const edits = field === 'textPatch' ? { textPatch: createTestTextPatch('5.6.0') } : { patch: field === 'script'
+    ? [{ op: 'test', path: '/enabled', value: true }, { op: 'replace', path: '/content', value: 'render();' }]
+    : [{ op: 'replace', path: '/worldbook/content', value: 'Snow falls on the mountain.' }] };
   const publisherId = `pub_v1_${'a'.repeat(32)}`;
+  const { content, store } = createStoredSubmissionContent(submissionContentDataSchema.parse({
+    contentVersion: 4,
+    package: { type: 'mod', id: `mod:${publisherId}.snow`, name: `${publisherId}.snow`, version: '1.0.0', displayName: 'Snow', publisherId },
+    summary: 'Snow package',
+    tags: ['story'],
+    dependencies: { 'daoyuan.core': '^5.2.0' },
+    conflicts: {},
+    openingPresets: {},
+    entries: {
+      [additionId]: { type: 'worldbook', operation: 'add', content: { displayName: 'Snow', worldbook: createDymodTestWorldbook(), images: [] } },
+      [replacementId]: { type, operation: 'replace', target, ...edits },
+    },
+    ordering: { worldbookOrder: [additionId], regexOrder: [], styleOrder: [], openingPresetOrder: [], scriptOrder: [] },
+    readme: null,
+    styles: {},
+    assets: {},
+  }));
   const compiled = compileDymodContent({
-    submissionContent: submissionContentDataSchema.parse({
-      contentVersion: 5,
-      package: { type: 'mod', id: `mod:${publisherId}.snow`, name: `${publisherId}.snow`, version: '1.0.0', displayName: 'Snow', publisherId },
-      summary: 'Snow package',
-      tags: ['story'],
-      dependencies: { 'daoyuan.core': '^5.2.0' },
-      conflicts: {},
-      openingPresets: {},
-      entries: {
-        [additionId]: { type: 'worldbook', operation: 'add', content: { displayName: 'Snow', worldbook: createDymodTestWorldbook(), images: [] } },
-        [replacementId]: { type: 'worldbook', operation: 'replace', target, ...edits },
-      },
-      ordering: { worldbookOrder: [additionId], regexOrder: [], styleOrder: [], openingPresetOrder: [], scriptOrder: [] },
-      readme: null,
-      styles: {},
-      assets: {},
-    }),
+    submissionContent: await materializeSubmissionContent(content, store.resolver),
     verifiedPublicBlobs: [],
   });
   const { privateKey, publicKey } = generateKeyPairSync('ed25519');
@@ -77,16 +83,16 @@ async function replacementArtifact(byLine: boolean) {
     ...compiled.files.map(({ path, bytes: body }) => ({ path, bytes: body })),
   ]);
   const verifier = createEd25519DymodManifestVerifier({ trustDomain: 'preview', keyIds: [keyId], getPublicKey: () => publicKey });
-  return { additionId, replacementId, target, edits, manifest, bytes, verifier };
+  return { additionId, replacementId, type, target, edits, manifest, bytes, verifier };
 }
 
 describe('verified publication build content', () => {
-  it.each([4, 5])('reads the signed EC %i replacement beside an addition', async version => {
-    const artifact = await replacementArtifact(version === 5);
-    expect(artifact.manifest.payload).toMatchObject({ contentVersion: version });
+  it.each(['patch', 'textPatch', 'script'] as const)('reads a signed EC 4 %s beside an addition', async field => {
+    const artifact = await replacementArtifact(field);
+    expect(artifact.manifest.payload).toMatchObject({ contentVersion: 4 });
     const content = readVerifiedPublicationArtifact(artifact.bytes, evidence(artifact.manifest, artifact.bytes), artifact.verifier);
     expect(content.entries[artifact.replacementId]).toEqual({
-      type: 'worldbook', operation: 'replace', target: artifact.target, ...artifact.edits,
+      type: artifact.type, operation: 'replace', target: artifact.target, ...artifact.edits,
     });
     expect(content.entries[artifact.additionId]).toMatchObject({ type: 'worldbook', operation: 'add', defaultEnabled: true });
   });

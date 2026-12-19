@@ -1,6 +1,7 @@
 import { markExpectedRejection } from '@daoyuan/monitoring/expected-rejection';
 import { z } from 'zod';
 
+import { privateResourceErrors } from '@daoyuan/domain/assets';
 import { draftStylePathSchemaV1 } from '@daoyuan/domain/mod-content/draft';
 import { entryIdSchema } from '@daoyuan/domain/mod-content/primitives';
 
@@ -40,7 +41,9 @@ export const savedAuthoringDraftSchemaV1 = z.object({
 
 export type SavedAuthoringDraft = z.infer<typeof savedAuthoringDraftSchemaV1>;
 
+const resourceErrorCodes = Object.keys(privateResourceErrors) as (keyof typeof privateResourceErrors)[];
 export const workshopAuthoringErrorCodeSchema = z.enum([
+  ...resourceErrorCodes,
   'DRAFT_NOT_FOUND',
   'DRAFT_NOT_EDITABLE',
   'DRAFT_REVISION_CONFLICT',
@@ -80,6 +83,7 @@ export type WorkshopAuthoringErrorCode = z.infer<typeof workshopAuthoringErrorCo
 
 /** The HTTP status and public message each authoring failure is answered with. */
 export const workshopAuthoringErrorPresentation = {
+  ...privateResourceErrors,
   DRAFT_NOT_FOUND: { status: 404, message: 'The requested Workshop draft does not exist' },
   DRAFT_NOT_EDITABLE: { status: 409, message: 'The requested Workshop draft is not editable' },
   DRAFT_REVISION_CONFLICT: { status: 409, message: 'The Workshop draft revision is stale' },
@@ -134,6 +138,7 @@ export type WorkshopAuthoringCheck = Readonly<{
 // Some public conflicts also hide integrity failures, such as a generated identity collision
 // or an unavailable private image reported as an upload state conflict.
 const expectedAuthoringRejections = new Set<WorkshopAuthoringErrorCode>([
+  ...resourceErrorCodes,
   'DRAFT_NOT_FOUND', 'DRAFT_NOT_EDITABLE', 'DRAFT_REVISION_CONFLICT',
   'ENTRY_NOT_FOUND', 'ENTRY_CONVERSION_INVALID', 'ENTRY_ORDER_INVALID', 'ENTRY_CONTENT_RESOURCE_REQUIRED',
   'SCRIPT_AUTHORING_UNAVAILABLE', 'UPLOAD_INTENT_NOT_FOUND', 'UPLOAD_INTENT_EXPIRED',

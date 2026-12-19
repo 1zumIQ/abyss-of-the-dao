@@ -7,6 +7,8 @@
 > Contracts and acceptance: [specification](../compose/spec/workshop-single-core-and-entry-replacement.md)
 >
 > Extended by: [preinstalled DLCs, text patches and pool planning](./2026-12-16-workshop-preinstalled-dlcs-and-text-patches.md)
+> The 5.7.0 amendment derives optional DLC nodes from the Manifest and
+> extends the independently published pool package with directory injection.
 
 ## Context
 
@@ -29,6 +31,26 @@ and batch switching without giving them installation state.
 
 Use JSON Patch to edit an existing entry in place. [Merge independent results](../compose/spec/workshop-single-core-and-entry-replacement.md#merging-changes-to-one-entry)
 against the same owner original so load order only orders appends.
+
+## Private storage of replacements
+
+Amendment accepted 2026-12-19 and implemented in source.
+
+Replacing one string can carry a complete UI or script. Storing that
+value inline repeats the source in Drafts and frozen snapshots. Extend
+the [existing resource decision](./2026-11-03-workshop-regex-script-assets.md)
+to both operations on resource kinds. Store the ordered patch as one
+private R2 object and keep the target and existing source reference in
+the authoring entry. The [storage contract](../compose/spec/workshop-regex-script-assets.md#ec-4-replacement-resources)
+defines the write and read boundaries.
+
+Per-value objects would require multiple bindings per entry. Regenerating
+patches from final bodies would lose tests and the author's operation
+sequence. Preparing the declared patch on the server preserves both the
+existing editing API and the native upload contract. Even small patches
+use the same lifecycle and need a resource read for detailed inspection.
+This fits the first EC 4 release without a second patch protocol, new
+resource kinds, database tables or changes to installation.
 
 ## Consequences
 

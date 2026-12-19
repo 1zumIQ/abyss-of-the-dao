@@ -1,6 +1,6 @@
 import type { WorkshopDraftEntry } from '@daoyuan/domain/entry-content';
 import { isWorkshopReplacementEntry, workshopEntryLocalId } from '@daoyuan/domain/entry-content/facts';
-import type { WorkshopEntryResourceReference } from '@daoyuan/domain/entry-content/resource';
+import type { StoredResourceReference } from '@daoyuan/domain/entry-content/resource';
 
 type DraftEntryPlatformIdentity = Readonly<{
   type: WorkshopDraftEntry['type'];
@@ -13,7 +13,7 @@ type DraftEntryPlatformIdentity = Readonly<{
  * replacement has no local ID: its target keeps the one its owner assigned.
  */
 export function projectDraftEntryPlatformIdentity(
-  entry: WorkshopDraftEntry | WorkshopEntryResourceReference,
+  entry: WorkshopDraftEntry | StoredResourceReference,
 ): DraftEntryPlatformIdentity {
   return {
     type: entry.type,

@@ -2,6 +2,7 @@ import 'server-only';
 
 import {
   lockAttachableEntryContents,
+  lockReusablePatch,
   markEntryContentsAttached,
   readEntryContentAttachmentReplay,
   type AttachableEntryContent,
@@ -37,6 +38,7 @@ type PreparedUploadUpdate = Parameters<typeof updateDraft>[1] & Readonly<{
   attachmentFingerprint: string;
   attachedAt: Date;
   scriptAuthoringEnabled: boolean;
+  patchResource?: Parameters<typeof lockAttachableEntryContents>[1]['patchResource'];
 }>;
 
 /** One Draft CAS for ready uploads; settle intents only after an actual Draft write. */
@@ -46,7 +48,7 @@ export const applyPreparedEntryContentUploads = Effect.fn('editor.apply-prepared
   readReplay: (afterFailedWrite: boolean) => Effect.Effect<Replay | null, unknown>,
   propose: (
     draft: ReadonlyAuthoringDraftData,
-    uploads: readonly AttachableEntryContent[],
+    uploads: readonly Omit<AttachableEntryContent, 'uploadIntentId'>[],
   ) => AuthoringDraftMutation<Result> & Pick<Parameters<typeof markEntryContentsAttached>[1], 'attachments'>,
   profile?: DraftUpdateProfileRecorder,
 ) {
@@ -57,11 +59,14 @@ export const applyPreparedEntryContentUploads = Effect.fn('editor.apply-prepared
     transaction: readTransaction,
     lockedDraft,
   }) => Effect.gen(function* () {
-    const uploads = yield* lockAttachableEntryContents(readTransaction, {
+    const scope = {
       ...record,
       ownerProfileId: effectivePrivateResourceOwner(record.actor, lockedDraft),
       packageRecordId: lockedDraft.packageRecordId,
-    });
+    };
+    const uploads = record.patchResource?.uploadIntentId === null
+      ? [yield* lockReusablePatch(readTransaction, scope, record.patchResource)]
+      : yield* lockAttachableEntryContents(readTransaction, scope);
     const { attachments, ...proposal } = propose(lockedDraft.draft, uploads);
     return {
       ...proposal,
@@ -143,7 +148,7 @@ export function attachWorkshopDraftEntryContent(
         entryId = operation.entryId;
         const current = currentDraft.entries[entryId];
         if (!current) throw new WorkshopImageError('ENTRY_NOT_FOUND', 'The Draft entry does not exist');
-        if (current.type !== type) throw new WorkshopImageError(
+        if (current.operation !== 'add' || current.type !== type) throw new WorkshopImageError(
           'ENTRY_CONTENT_KIND_MISMATCH',
           'A replacement resource must have the entry kind',
         );

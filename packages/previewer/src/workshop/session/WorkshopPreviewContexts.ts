@@ -137,6 +137,8 @@ export type WorkshopPreviewMigrationOutcome =
   | Readonly<{
       status: 'completed';
       added: readonly string[];
+      switchPreview?: boolean;
+      dependencyConflict?: boolean;
       failed: readonly string[];
       failure?: WorkshopPreviewUiError;
     }>

@@ -193,6 +193,7 @@
         "@daoyuan/agent-runtime#sources",
         "@daoyuan/auth#sources",
         "@daoyuan/cache#sources",
+        "@daoyuan/card-data#sources",
         "@daoyuan/config#sources",
         "@daoyuan/content#sources",
         "@daoyuan/crypto#sources",
@@ -1157,6 +1158,7 @@
     "test:unit:pages": {
       "dependsOn": [
         "@daoyuan/agent-runtime#transit",
+        "@daoyuan/assets#transit",
         "@daoyuan/auth#transit",
         "@daoyuan/blob#transit",
         "@daoyuan/cache#transit",

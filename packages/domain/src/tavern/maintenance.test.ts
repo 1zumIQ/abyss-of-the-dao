@@ -122,6 +122,24 @@ describe('Workshop Tavern installation maintenance wire', () => {
     expect(prepare([{ op: 'bind', handle: 'DaoYuan Workshop · raw name' }])).toBe(false);
   });
 
+  it('writes native migration switch sources only in host v12', () => {
+    const message = {
+      ...hostBase,
+      type: 'installations',
+      actionId: 'action_0123456789',
+      inspection: inspection({
+        switchSources: [{
+          label: 'Alice', recordHandle: null,
+          switches: [{ entryId: 'daoyuan.character.example', enabled: false }],
+        }],
+      }),
+    } as const;
+    const encoded = workshopTavernHostMessageCodec.encode(message);
+    expect(encoded.schemaVersion).toBe(12);
+    expect(workshopTavernHostMessageCodec.decode(encoded).data).toEqual(message);
+    expect(workshopTavernHostMessageCodec.safeDecode({ schemaVersion: 11, data: message }).success).toBe(false);
+  });
+
   it('announces maintenance only in host v9 ready and keeps v1-v8 ready unchanged', () => {
     const ready = {
       ...hostBase,

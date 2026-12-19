@@ -310,6 +310,9 @@ function normalizedExternalNode(node: CardManifestExternalNodeV1): CatalogNode {
 
 function assertKnownTargets(nodes: readonly CatalogNode[]): void {
   const knownNodeIds = new Set(nodes.map((node) => node.id));
+  if (knownNodeIds.size !== nodes.length) {
+    throw new CardManifestCatalogIntegrityError('A card node and an external package share an ID');
+  }
   for (const node of nodes) {
     for (const dependencyId of Object.keys(node.dependencies)) {
       if (!knownNodeIds.has(dependencyId)) {
@@ -480,6 +483,9 @@ function validateDecodedCoreTargets(
   const externalNodes = parseExternalNodes(externalNodeInventoryInput);
   const nodes: readonly CatalogNode[] = [
     { id: DAOYUAN_CORE_ID, dependencies: {}, conflicts: {} },
+    ...(manifest.preinstalledDlcs ?? []).map(({ packageId }) => ({
+      id: packageId, dependencies: { [DAOYUAN_CORE_ID]: manifest.coreVersion }, conflicts: {},
+    })),
     ...externalNodes.map(normalizedExternalNode),
   ];
   assertKnownTargets(nodes);

@@ -1,6 +1,7 @@
 import { alg, Graph } from '@dagrejs/graphlib';
 import { workshopPackageTypeOf } from '@daoyuan/content/workshop-identity';
 import {
+  builtinDlcNode,
   normalizeReleaseRelations,
   DAOYUAN_CORE_ID,
   type ResolutionRelation,
@@ -157,6 +158,10 @@ function relationMaps(
 ): RelationMaps | null {
   // The core relates to nothing; only packages declare relations.
   if (node.version === null || node.kind !== 'package') return null;
+  const card = index.current.cardManifests.find(item => item.coreVersion === node.version);
+  if (card && 'preinstalledDlcs' in card && card.preinstalledDlcs?.some(item => item.packageId === node.id)) {
+    return { dependencies: builtinDlcNode(node.id, node.version).dependencies, conflicts: [], ineligibleComponentIds: [] };
+  }
   const lookup = pinnedRegistryLookupV1(index.current);
   const registryPackage = lookup.registryPackage(node.id);
   const release = registryPackage && lookup.release(registryPackage, node.version);

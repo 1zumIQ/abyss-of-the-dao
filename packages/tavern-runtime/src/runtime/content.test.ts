@@ -320,6 +320,18 @@ describe('Workshop Tavern content runtime', () => {
     }))).resolves.toBeNull();
   });
 
+  it('publishes bundled replacement images without adding new draw candidates', async () => {
+    const runtime = createWorkshopContentRuntime();
+    const displayName = '人物详情：桃幽';
+    const images = [{ url: 'https://images.example/portrait.webp', theme: 'default', tags: [] }];
+    const snapshot = runtime.replaceContent([], workshopOrigin, new Map([[293, {
+      primaryKeys: ['桃幽'], replacementImages: { displayName, images, kind: 'character' },
+    }]]));
+    expect(snapshot.images).toMatchObject({ status: 'available', value: { data: { entities: { [displayName]: { images } } } } });
+    expect(await runPromise(runtime.characters.randLegacy({ ...seed, coreVersion: '5.7.0' }))).not.toContain(displayName);
+    expect(runtime.replaceContent([], workshopOrigin).images).toEqual({ status: 'empty' });
+  });
+
   it('publishes entries and images in one content snapshot', () => {
     const runtime = createWorkshopContentRuntime();
     const empty = runtime.replaceContent([], workshopOrigin, stockBuiltins);

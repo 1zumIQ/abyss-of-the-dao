@@ -1,5 +1,5 @@
 import type { ReadonlyData } from '@daoyuan/schema/deep-freeze';
-import type { WorkshopEntryPatchJson } from '@daoyuan/domain/entry-patch';
+import type { WorkshopEntryPatchJson, WorkshopEntryPatchTarget } from '@daoyuan/domain/entry-patch';
 import {
   workshopTavernReleaseCoordinateKeyV1,
   workshopTavernOwnershipEvidenceSchema,
@@ -183,8 +183,8 @@ export type LocalPreviewActualEntryV1 = Readonly<{
 export type LocalPreviewEntryGroupV1 = ReadonlyData<CardEntryGroup>;
 
 /**
- * The exact card as its one required root. `daoyuan.core` owns every
- * built-in entry; each keeps its stable ID, source binding and native switch.
+ * The exact card and its primary-book bindings. Bundled entries keep their
+ * physical stable IDs and native switches under a different logical owner.
  */
 export type LocalPreviewActualCoreV1 = Readonly<{
   kind: 'core';
@@ -192,8 +192,20 @@ export type LocalPreviewActualCoreV1 = Readonly<{
   version: string;
   entries: readonly LocalPreviewActualEntryV1[];
   entryGroups: readonly LocalPreviewEntryGroupV1[];
+  /** Physical switches stay in the primary book when a bundle owns the entry. */
+  bundleOwners?: Readonly<Record<string, WorkshopEntryPatchTarget>>;
+  installedBuiltinDlcs?: readonly string[];
   diagnostics: readonly LocalPreviewActualDiagnosticV1[];
 }>;
+
+/** Replacement identities follow the logical owner even for a native switch. */
+export function localPreviewEntryTarget(
+  core: LocalPreviewActualCoreV1 | null | undefined,
+  packageId: string,
+  entryId: string,
+): WorkshopEntryPatchTarget {
+  return (packageId === core?.id && core.bundleOwners?.[entryId]) || { packageId, entryId };
+}
 
 type LocalPreviewObservedPackageReleaseV1 = Readonly<{
   version: string;
@@ -232,6 +244,11 @@ export type LocalPreviewActualStateV1 = Readonly<{
   packages: readonly LocalPreviewActualPackageV1[];
   diagnostics: readonly LocalPreviewActualDiagnosticV1[];
 }>;
+
+/** An absent Ledger choice preserves the exact card's initial membership. */
+export function installedCardBundles(core: LocalPreviewActualCoreV1) {
+  return core.installedBuiltinDlcs ?? [...new Set(Object.values(core.bundleOwners ?? {}).map(owner => owner.packageId))];
+}
 
 export const localPreviewActualDiagnosticEffectsV1 = {
   CARD_MANIFEST_NAME_MISMATCH: 'no-verdict',
@@ -374,10 +391,12 @@ function coreState(
 ): LocalPreviewActualCoreV1 | null {
   if (binding.status !== 'exact') return null;
   const bindings = workshopEntriesById(binding.entries);
-  const expected = new Map((replacements?.targets ?? []).flatMap((target) => (
-    target.target.packageId === DAOYUAN_CORE_ID
-      ? [[target.target.entryId, target] as const]
-      : []
+  const owners: Record<string, WorkshopEntryPatchTarget> = {};
+  for (const { packageId, memberEntryIds } of binding.manifest.preinstalledDlcs ?? []) {
+    for (const entryId of memberEntryIds) owners[entryId] = { packageId, entryId };
+  }
+  const expected = new Map(replacements?.targets.map(target => (
+    [localPreviewReplacementTargetKey(target.target), target] as const
   )));
   const entries = Object.freeze([...binding.manifest.entries]
     .sort((left, right) => compareUtf16CodeUnits(left.entryId, right.entryId))
@@ -388,7 +407,8 @@ function coreState(
         ?? [diagnostic('CARD_MANIFEST_ENTRY_LOCATOR_UNMATCHED')];
       // An installed in-place replacement is judged against the content its
       // providers expect: a valid combination of patches is never a local edit.
-      const replacement = expected.get(definition.entryId);
+      const target = owners[definition.entryId] ?? { packageId: DAOYUAN_CORE_ID, entryId: definition.entryId };
+      const replacement = expected.get(localPreviewReplacementTargetKey(target));
       // The full source hash remains the admission check. It also covers
       // runtime fields that are outside a script's installed behavior.
       const expectedBody = replacement !== undefined ? replacement.content
@@ -434,6 +454,10 @@ function coreState(
     id: DAOYUAN_CORE_ID,
     version: binding.coreVersion,
     entries,
+    ...(Object.keys(owners).length && {
+      bundleOwners: owners,
+      installedBuiltinDlcs: snapshot.tavern?.installation?.installedBuiltinDlcs,
+    }),
     entryGroups: Object.freeze(binding.manifest.entryGroups.map(group => Object.freeze({
       ...group,
       memberEntryIds: Object.freeze(group.memberEntryIds.filter((entryId) => memberIds.has(entryId))),

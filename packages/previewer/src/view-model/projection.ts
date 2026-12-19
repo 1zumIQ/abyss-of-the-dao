@@ -15,6 +15,7 @@ import {
 } from '@daoyuan/previewer/domain/proposal';
 import {
   deepFreezeLocalPreviewValue,
+  installedCardBundles,
   type LocalPreviewActualPackageV1,
   type LocalPreviewActualStateV1,
 } from '@daoyuan/previewer/domain/actual-state';
@@ -375,6 +376,7 @@ type TavernAdmittedVerdict = Readonly<{
 
 function proposalVerdict(
   state: LocalPreviewProposalStateV1,
+  graph: LocalPreviewProposalStateV1,
   input: LocalPreviewProjectionInputV1,
 ): TavernAdmittedVerdict {
   const phase = input.checking ? 'checking'
@@ -385,7 +387,7 @@ function proposalVerdict(
     && state.actual.cardContext !== 'unsupported-card';
   const diagnostics = [
     ...(input.registryIndex
-      ? analyzeLocalPreviewHistoricalRelationsV1({ state, registryIndex: input.registryIndex })
+      ? analyzeLocalPreviewHistoricalRelationsV1({ state: graph, registryIndex: input.registryIndex })
         .proposed.diagnosticCodes.map((code) => ({ code }))
       : []),
     ...(checkTarget ? contentAndScopeDiagnostics(state, input.packageContent) : []),
@@ -578,10 +580,32 @@ function assembleProjection(
   return freezeLocalPreviewViewModel(projection) as LocalPreviewProjectionV1;
 }
 
+/** The graph and diff include card nodes. Artifact handling sees only external packages. */
+function displayBundleMembership(state: LocalPreviewProposalStateV1) {
+  const core = state.actual?.core;
+  if (!state.actual || !core || !state.core?.installedBuiltinDlcs) return state;
+  const installed = new Set(installedCardBundles(core));
+  const actual = [...installed].map((id): LocalPreviewActualPackageV1 => ({
+    kind: 'package', id, packageType: 'dlc', installationOwnership: 'manual',
+    selectedRelease: { version: core.version, artifactSha256: null, availability: 'available' },
+    observedReleases: [], entries: [], diagnostics: [],
+  }));
+  const proposed = state.core.installedBuiltinDlcs.map((id): LocalPreviewProposalStateV1['packages'][number] => ({
+    kind: 'package', id, packageType: 'dlc', installationOwnership: 'manual',
+    provenance: installed.has(id) ? 'actual' : 'user', availability: 'available',
+    version: core.version, artifactSha256: null, entries: [],
+  }));
+  return deepFreezeLocalPreviewValue({
+    ...state, packages: [...state.packages, ...proposed],
+    actual: { ...state.actual, packages: [...state.actual.packages, ...actual] },
+  });
+}
+
 /** The visible state also serves the Worker's selected-detail requests. */
 export function createLocalPreviewEffectiveProposalStateV1(input: LocalPreviewProjectionInputV1) {
   const proposal = createDirectProposalState(input);
-  return { proposal, ...projectPhysicalSourcePackages(proposal, input) };
+  const { state, sourceOnlyPackageIds } = projectPhysicalSourcePackages(proposal, input);
+  return { proposal, state: displayBundleMembership(state), sourceOnlyPackageIds };
 }
 
 export function createLocalPreviewProjectionV1(
@@ -594,7 +618,7 @@ export function createLocalPreviewProjectionV1(
     input.closure,
   );
   const hasDirectChanges = Object.values(diff.summary).some((count) => count > 0);
-  const { verdict, tavernApply, tavernApplyRejection } = proposalVerdict(proposal, input);
+  const { verdict, tavernApply, tavernApplyRejection } = proposalVerdict(proposal, state, input);
   const kind: LocalPreviewProjectionV1['kind'] = verdict.status === 'verdict'
     ? 'resolved'
     : input.packageIntents.size > 0 || hasDirectChanges

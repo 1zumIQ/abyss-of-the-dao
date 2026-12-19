@@ -1,3 +1,5 @@
+import { directoryUids } from '@daoyuan/card-data/bundles';
+import { isCardOwner } from '@daoyuan/content/workshop-identity';
 import type { WorkshopTavernApplyPlan } from '@daoyuan/domain/tavern';
 import { isWorkshopReplacementEntry, workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import {
@@ -56,7 +58,7 @@ type CapturedInstallation = NonNullable<NonNullable<LocalSnapshotV1['tavern']>['
 
 export function historicalPackageReleases(item: LocalPreviewReplacementTarget) {
   const { packageId } = item.target;
-  return item.status === 'merged' && packageId !== DAOYUAN_CORE_ID && item.rebasedFrom
+  return item.status === 'merged' && !isCardOwner(packageId) && item.rebasedFrom
     ? item.rebasedFrom.map(version => ({ packageId, version })) : [];
 }
 
@@ -133,7 +135,7 @@ export function workshopPreviewInstalledReplacements(input: Readonly<{
   const targets = [];
   for (const group of groups) {
     const { target, kind } = group;
-    const ownerKind = target.packageId === DAOYUAN_CORE_ID
+    const ownerKind = isCardOwner(target.packageId)
       ? input.core?.definitions.get(target.entryId)?.kind
       : owners.get(target.packageId)?.document.entries[target.entryId]?.type;
     if (ownerKind !== kind) return null;
@@ -165,13 +167,14 @@ export function workshopPreviewReplacementObservations(input: Readonly<{
   const installation = input.snapshot && capturedInstallationIndex(input.snapshot);
   for (const [key, { before, after: target }] of input.comparisons) {
     if (!target) continue;
+    const physicalId = isCardOwner(target.target.packageId) ? target.target.entryId : undefined;
     const recordedOwnerVersion = installation?.replacementOwnerVersions.get(key);
     let observation: InstalledContentObservation = 'unverified';
     if (recordedOwnerVersion !== undefined && recordedOwnerVersion !== target.ownerVersion) {
       observation = 'owner-changed';
-    } else if (target.target.packageId === DAOYUAN_CORE_ID && input.core && input.installed) {
-      const expected = before ? before.content : input.core.original(target.target.entryId);
-      if (expected !== null) observation = input.core.compare(target.target.entryId, expected) ?? 'unverified';
+    } else if (physicalId && input.core && input.installed) {
+      const expected = before ? before.content : input.core.original(physicalId);
+      if (expected !== null) observation = input.core.compare(physicalId, expected) ?? 'unverified';
     } else if (installation?.packages.get(target.target.packageId)?.installed.version === target.ownerVersion) {
       const content = input.packageContent.get(localPreviewPackageContentKeyV1(
         target.target.packageId,
@@ -274,18 +277,33 @@ export async function refreshWorkshopPreviewReplacementView(input: ReplacementIn
   if (binding?.status === 'exact' && previous?.binding === binding
     && previous.snapshot === snapshot && previous.evidenceClosure === evidenceClosure
     && previous.replacements.core === core && previous.replacements.installed === installed
+    && previous.proposalState?.core?.installedBuiltinDlcs === proposal?.core?.installedBuiltinDlcs
     && !input.proposed && proposal && before?.length === proposal.packages.length
     && before.every(({ id, version }, i) => id === proposal.packages[i]!.id && version === proposal.packages[i]!.version)
     && previous.replacementView) {
     const view = previous.replacementView;
-    return previous.replacements.restores === restores ? view : { ...view, restores: effectiveRestores(view.observed) };
+    if (previous.replacements.restores === restores) return view;
+    const nextRestores = effectiveRestores(view.observed);
+    // A directory restore can change which body passes the injection check.
+    const recheck = view.proposed?.targets.some(({ target }) => {
+      if (target.packageId !== DAOYUAN_CORE_ID) return false;
+      const binding = core?.definitions.get(target.entryId)?.sourceBinding;
+      if (binding?.sourceType !== 'worldbook'
+        || !Object.values(directoryUids).some(uid => uid === binding.sourceId)) return false;
+      const key = localPreviewReplacementTargetKey(target);
+      return view.restores.has(key) !== nextRestores.has(key);
+    });
+    if (!recheck) return { ...view, restores: nextRestores };
   }
   const installedPackages = binding?.status === 'unsupported-card' ? snapshot?.tavern?.installation?.packages : undefined;
   const retained = installedPackages?.filter(pkg => input.packageIntents.get(pkg.packageId)?.operation !== 'remove');
   const removing = retained && retained.length !== installedPackages?.length;
   const selections = removing ? retained : proposal?.packages;
   const releases = selections ? workshopPreviewReplacementReleases(evidenceClosure, selections) : null;
-  const proposed = releases && (input.proposed ?? analyzeLocalPreviewReplacements({ core, releases, installed, closure: evidenceClosure }));
+  const proposed = releases && (input.proposed ?? analyzeLocalPreviewReplacements({
+    core, releases, installed, restores, closure: evidenceClosure,
+    installedBuiltinDlcs: proposal?.core?.installedBuiltinDlcs,
+  }));
   const comparisons = compareLocalPreviewReplacements(installed, proposed);
   const observed = workshopPreviewReplacementObservations({
     snapshot, core, installed, comparisons, packageContent: input.packageContent,

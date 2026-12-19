@@ -116,6 +116,18 @@ describe('single-core CardManifest integrity', () => {
     expect(validatePersistedCardManifestIntegrity({ schemaVersion: 2, data: manifest })).toEqual(manifest);
   });
 
+  it('resolves a card DLC dependency without an external release and rejects a duplicate owner', () => {
+    const card = singleCore();
+    const packageId = 'dlc:daoyuan.example';
+    const member = card.entries.find(entry => entry.sourceBinding.sourceType === 'worldbook')!;
+    const manifest = { ...card, preinstalledDlcs: [{ packageId, displayName: 'Example', memberEntryIds: [member.entryId] }] };
+    const dependent = { id: 'dlc:daoyuan.other', dependencies: { [packageId]: card.coreVersion }, conflicts: {} };
+    expect(validateCardManifestCoreIntegrity(manifest, [dependent])).toEqual(manifest);
+    rejects(() => validateCardManifestCoreIntegrity(manifest, [
+      { id: packageId, dependencies: { 'daoyuan.core': card.coreVersion }, conflicts: {} },
+    ]), /share an ID/u);
+  });
+
   it('lets one entry belong to several groups', () => {
     const manifest = singleCore();
     const shared = members[0].sourceEntryId;

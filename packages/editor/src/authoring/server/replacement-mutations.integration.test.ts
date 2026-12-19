@@ -1,4 +1,10 @@
+import { WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES } from '@daoyuan/domain/assets';
 import { createDymodTestWorldbook, createTestReplacementRegex } from '@daoyuan/domain/mod-content/testing/fixtures';
+import { createMemoryBlobPlatform } from '@daoyuan/assets/testing/memory-blob-platform';
+import { preparePatchUpload } from '@daoyuan/assets/server/entry-content-operations';
+import { createEntryContentResolver } from '@daoyuan/assets/server/entry-content-read-operations';
+import { createDrizzleWorkshopEntryContentPersistence } from '@daoyuan/assets/server/drizzle-entry-content-persistence';
+import { drizzleDraftAdmission } from './drizzle-draft-admission';
 import { beforeEach, describe, expect, it } from 'vitest';
 
 import type { WorkshopActor } from '@daoyuan/workshop-governance/identity/domain';
@@ -46,7 +52,12 @@ const originals: WorkshopReplacementOriginalReader = {
   }),
 };
 
+let blobs: ReturnType<typeof createMemoryBlobPlatform>;
 const entries = createWorkshopDraftSectionCommands({
+  uploadPatch: input => preparePatchUpload({
+    persistence: createDrizzleWorkshopEntryContentPersistence(drizzleDraftAdmission),
+    blobPlatform: blobs.platform, runTransaction: transaction,
+  }, input),
   scriptAuthoringEnabled: async () => true, deploymentEnvironment: () => 'preview', replacementOriginals: originals,
 });
 
@@ -59,6 +70,7 @@ function transaction<Result>(run: (tx: WorkshopDatabaseTransaction) => Promise<R
 const fileDatabase = shareWorkshopPGliteDatabaseAcrossFile();
 
 beforeEach(async () => {
+  blobs = createMemoryBlobPlatform();
   testDatabase = await fileDatabase.reset();
   await seedWorkshopPublisherProfile(testDatabase, {
     profileId: actor.profileId, publisherId: actor.publisherId,
@@ -84,8 +96,17 @@ function createCommand(draftId: string, expectedRevision: number, patch: Worksho
   };
 }
 
-const checkAccess = (check: (actor: WorkshopActor, tx: WorkshopDatabaseTransaction) => Promise<void>) =>
-  transaction(tx => check(actor, tx));
+async function checkAccess(check: (actor: WorkshopActor, tx: WorkshopDatabaseTransaction) => Promise<void>) {
+  await transaction(tx => check(actor, tx));
+  return actor;
+}
+
+async function readPatch(draftId: string, entryId: string) {
+  const opened = await transaction(tx => readAuthoringEntry(tx, actor, { draftId, entryId },
+    packageRecordId => createEntryContentResolver({ packageRecordId, privateStore: blobs.platform.privateStore })));
+  if (typeof opened !== 'function') throw new Error('Expected a deferred patch read');
+  return opened();
+}
 
 async function create(command: ReturnType<typeof createCommand>) {
   const save = await entries.createEntry.prepare(entries.createEntry.commandSchema.parse(command), checkAccess);
@@ -106,14 +127,64 @@ describe('replacement commands', () => {
 
     const source = await transaction((tx) => runPromise(readCurrentDraftSource(tx, draftId)));
     expect(source?.draft.entries[created.entryId]).toEqual({
-      type: 'regex', operation: 'replace', target, patch: [{ op: 'replace', path: '/disabled', value: false }],
+      type: 'regex', operation: 'replace', target, source: expect.objectContaining({ kind: 'draft_private' }),
     });
     expect(source?.draft.ordering.regexOrder).toEqual([]);
 
     const list = await transaction((tx) => readAuthoringEntryList(tx, actor, draftId));
     expect(list?.entries).toEqual([{ entryId: created.entryId, type: 'regex', operation: 'replace', target }]);
-    const read = await transaction((tx) => readAuthoringEntry(tx, actor, { draftId, entryId: created.entryId }));
-    expect(read?.entry).toMatchObject({ operation: 'replace', target });
+    const read = await readPatch(draftId, created.entryId);
+    expect(read?.entry).toEqual(command.data.entry);
+  });
+
+  it('does not write a private object if the editor is banned after the access check', async () => {
+    const { draftId } = await draft();
+    const pending = entries.createEntry.prepare(createCommand(draftId, 0), async check => {
+      const editor = await checkAccess(check);
+      await testDatabase.database.query("update workshop_publisher_profiles set status = 'banned' where profile_id = $1", [editor.profileId]);
+      return editor;
+    });
+    await expect(pending).rejects.toMatchObject({ code: 'PROFILE_BANNED' });
+    expect(blobs.pathnames()).toEqual([]);
+    expect((await testDatabase.database.query('select state from workshop_image_upload_intents')).rows).toEqual([]);
+  });
+
+  it('reuses an existing patch at full quota and refuses only new bytes', async () => {
+    const { draftId } = await draft();
+    const patch = [{ op: 'replace' as const, path: '/replaceString', value: 'snow' }];
+    const { entryId } = await create(createCommand(draftId, 0, patch));
+    const db = testDatabase.database;
+    await db.query('update workshop_profile_usage set unpublished_private_blob_bytes = $1 where profile_id = $2',
+      [WORKSHOP_PRIVATE_BLOB_QUOTA_BYTES, actor.profileId]);
+    const update = async (value: string) => {
+      const command = createCommand(draftId, 1, [{ ...patch[0]!, value }]);
+      const save = await entries.updateEntry.prepare(entries.updateEntry.commandSchema.parse({
+        ...command, data: { ...command.data, entryId },
+      }), checkAccess);
+      return transaction(tx => save(actor, tx));
+    };
+    await expect(update('snow')).resolves.toMatchObject({ changed: false, revision: 1 });
+    await expect(update('rain')).rejects.toMatchObject({ code: 'PRIVATE_BLOB_QUOTA_EXCEEDED' });
+    await expect(create(createCommand(draftId, 1, patch))).resolves.toMatchObject({ changed: true, revision: 2 });
+    expect(blobs.pathnames()).toHaveLength(1);
+    expect((await db.query('select state from workshop_image_upload_intents')).rows).toEqual([{ state: 'attached' }]);
+  });
+
+  it('preserves the winning binding when two prepared saves race for one revision', async () => {
+    const { draftId } = await draft();
+    const { entryId } = await create(createCommand(draftId, 0));
+    const prepare = (value: string) => {
+      const command = createCommand(draftId, 1, [{ op: 'replace', path: '/replaceString', value }]);
+      return entries.updateEntry.prepare(entries.updateEntry.commandSchema.parse({
+        ...command, data: { ...command.data, entryId },
+      }), checkAccess);
+    };
+    const first = await prepare('snow');
+    const stale = await prepare('rain');
+    await transaction(tx => first(actor, tx));
+    await expect(transaction(tx => stale(actor, tx))).rejects.toMatchObject({ code: 'DRAFT_REVISION_CONFLICT' });
+    const read = await readPatch(draftId, entryId);
+    expect(read?.entry).toMatchObject({ patch: [{ op: 'replace', path: '/replaceString', value: 'snow' }] });
   });
 
   it('keeps a text-only replacement through the Draft slice and rejects a mismatched authoring version', async () => {
@@ -128,7 +199,7 @@ describe('replacement commands', () => {
     };
     const saveAt = async (ownerVersion: string) => {
       const save = await entries.createEntry.prepare(entries.createEntry.commandSchema.parse({
-        schemaVersion: 3, data: { draftId, expectedRevision: 0, contentVersion: 5, ownerVersion, entry },
+        schemaVersion: 3, data: { draftId, expectedRevision: 0, contentVersion: 4, ownerVersion, entry },
       }), checkAccess);
       return transaction(tx => save(actor, tx));
     };
@@ -161,7 +232,7 @@ describe('replacement commands', () => {
       scriptAuthoringEnabled: async () => true, deploymentEnvironment: () => 'preview',
       replacementOriginals: { ...originals, read: async () => { throw new Error('Unexpected external read'); } },
     });
-    await expect(commands.createEntry.prepare(createCommand(draftId, 1), check => transaction(tx => check(actor, tx))))
+    await expect(commands.createEntry.prepare(createCommand(draftId, 1), checkAccess))
       .rejects.toMatchObject({ code: 'DRAFT_REVISION_CONFLICT' });
   });
 

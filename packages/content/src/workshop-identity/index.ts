@@ -10,6 +10,7 @@
  * objects, which need SemVer and Zod, are in `./release-object-pathname`.
  */
 
+import { bundleOwnerByEntryId, isBuiltinDlc } from './bundles';
 import { ZONE_PATHS } from '@daoyuan/content/zones';
 
 /**
@@ -224,3 +225,18 @@ export const WORKSHOP_OPENING_PRESETS_EMBED_PATH = `${WORKSHOP_EMBED_ROOT}/openi
 /** The paths a Workshop embed reports when its content is missing or failed to render. */
 export const WORKSHOP_EMBED_NOT_FOUND_PATH = `${WORKSHOP_EMBED_ROOT}/not-found` as const;
 export const WORKSHOP_EMBED_ERROR_PATH = `${WORKSHOP_EMBED_ROOT}/error` as const;
+
+/** The caller checks that the entry exists in the selected card. */
+export function ownsCardEntry(version: string, target: { packageId: string; entryId: string }): boolean {
+  return (bundleOwnerByEntryId(version, target.entryId)?.packageId ?? DAOYUAN_CORE_ID) === target.packageId;
+}
+
+export function isCardOwner(packageId: string): boolean {
+  return packageId === DAOYUAN_CORE_ID || isBuiltinDlc(packageId);
+}
+
+export {
+  builtinDlcDefinitions, builtinDlcsForManifest, isBuiltinDlc,
+  bundleOwnerByEntryId, bundleUid, cardBundles, builtinDlcs,
+  BUNDLE_CORE_VERSION, BUNDLE_MIGRATION_SOURCE_VERSION,
+} from './bundles';

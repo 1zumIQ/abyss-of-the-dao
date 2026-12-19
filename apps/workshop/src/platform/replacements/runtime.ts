@@ -1,4 +1,5 @@
 import 'server-only';
+import { cardEntryOwner } from '@daoyuan/domain/card-manifest';
 
 import * as Effect from 'effect/Effect';
 
@@ -21,11 +22,12 @@ const readCoreOriginal = Effect.fn('workshop.replacement-originals.read-core-sou
   return yield* portStep(() => readWorkshopCoreOriginal(request, reads));
 });
 
-const listCoreEntries = Effect.fn('workshop.replacement-originals.list-core-entries')(function* (coreVersion: string) {
+const listCoreEntries = Effect.fn('workshop.replacement-originals.list-core-entries')(function* (coreVersion: string, ownerId: string) {
   const { isPublishedCardCoreVersion, loadPublishedCardCoreSnapshot } = yield* portStep(() => import('@daoyuan/card-data/manifests'));
   if (!isPublishedCardCoreVersion(coreVersion)) return null;
   const { card } = yield* portStep(() => loadPublishedCardCoreSnapshot(coreVersion));
-  return card.entries.map(({ entryId, kind, sourceBinding }) => ({ entryId, kind, label: sourceBinding.sourceName }));
+  return card.entries.filter(entry => cardEntryOwner(card, entry.entryId) === ownerId)
+    .map(({ entryId, kind, sourceBinding }) => ({ entryId, kind, label: sourceBinding.sourceName }));
 });
 
 const loadRelease = Effect.fn('workshop.replacement-originals.load-release')(function* (
@@ -44,7 +46,7 @@ const loadRelease = Effect.fn('workshop.replacement-originals.load-release')(fun
  */
 const sources: WorkshopReplacementOriginalSources = {
   readCoreOriginal: (request) => runPromise(readCoreOriginal(request)),
-  listCoreEntries: (coreVersion) => runPromise(listCoreEntries(coreVersion)),
+  listCoreEntries: (coreVersion, ownerId) => runPromise(listCoreEntries(coreVersion, ownerId)),
   loadRelease: (identity, scope) => runPromise(loadRelease(identity, scope)),
 };
 

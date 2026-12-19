@@ -113,7 +113,7 @@ const reconstructRecord = (
   return yield* Effect.try({
     try: () => mapJson(stored, (entry) => {
       const resource = resources.get(entryContentSourceKey(entry.content[LEGACY_ENTRY_CONTENT_MARKER_KEY]))!;
-      if (resource.type !== entry.type) {
+      if ('patch' in resource || resource.type !== entry.type) {
         throw new TypeError(`Legacy ${entry.type} entry resource holds ${resource.type} content`);
       }
       return { ...entry, content: resource.content };

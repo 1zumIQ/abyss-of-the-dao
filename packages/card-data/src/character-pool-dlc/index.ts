@@ -1,3 +1,4 @@
+import { workshopDirectoryController } from '@daoyuan/domain/tavern/directory-contract';
 import {
   lowestWorkshopEntryContentVersion,
   type WorkshopEntryContentVersion,
@@ -18,17 +19,15 @@ export const WORKSHOP_CHARACTER_POOL_DLC_CORE_VERSIONS = coreVersions;
 
 export type WorkshopCharacterPoolDlcCoreVersion = (typeof coreVersions)[number];
 
-/**
- * One replacement entry of the DLC, in the shape a package declares it:
- * a `regex` replacement of one built-in character-pool Regex of the core.
- * The authoring API assigns its entry ID when the release is authored.
- */
-export type WorkshopCharacterPoolDlcReplacement = Readonly<{
-  type: 'regex';
+type InjectionTarget = Readonly<{
   operation: 'replace';
   target: Readonly<{ packageId: typeof DAOYUAN_CORE_ID; entryId: string }>;
-  patch: readonly WorkshopEntryPatchOperation[];
 }>;
+
+export type WorkshopCharacterPoolDlcReplacement = InjectionTarget & (
+  | Readonly<{ type: 'regex'; patch: readonly WorkshopEntryPatchOperation[] }>
+  | Readonly<{ type: 'worldbook'; textPatch: typeof workshopDirectoryController.controllers[number]['textPatch'] }>
+);
 
 /** The content of one release of `dlc:daoyuan.workshop_character_pool`. */
 export type WorkshopCharacterPoolDlcRelease = Readonly<{
@@ -39,7 +38,7 @@ export type WorkshopCharacterPoolDlcRelease = Readonly<{
   contentVersion: WorkshopEntryContentVersion;
   dependencies: Readonly<Record<typeof DAOYUAN_CORE_ID, WorkshopCharacterPoolDlcCoreVersion>>;
   conflicts: Readonly<Record<string, string>>;
-  /** Exactly one replacement per character-pool slot, in contract slot order, and no additions. */
+  /** Regex slots in contract order, followed by the controllers on supported cards. */
   entries: readonly WorkshopCharacterPoolDlcReplacement[];
 }>;
 
@@ -50,7 +49,7 @@ function isCharacterPoolDlcCoreVersion(coreVersion: string): coreVersion is Work
 /**
  * The official character-pool DLC release for one exact supported core
  * version: it requires exactly that core, conflicts with nothing and patches
- * the eight source character-pool Regex of the core in place. Each patch
+ * the eight original Regex and, from 5.7.0, the directory controllers. Each Regex patch
  * changes only the slot's find expression and replacement to the reviewed
  * Workshop template; the card's host ID, script name, placement and switch
  * stay. It adds no entry of its own.
@@ -75,6 +74,16 @@ export function buildWorkshopCharacterPoolDlcRelease(coreVersion: string): Works
       patch: Object.freeze(entry.patch.map((operation) => Object.freeze(operation))),
     });
   });
+  if (coreVersion === workshopDirectoryController.version) {
+    for (const { entryId, textPatch } of workshopDirectoryController.controllers) {
+      entries.push({
+        type: 'worldbook',
+        operation: 'replace',
+        target: { packageId: DAOYUAN_CORE_ID, entryId },
+        textPatch,
+      });
+    }
+  }
   const release = {
     packageId: dlcPackageId,
     version: coreVersion,

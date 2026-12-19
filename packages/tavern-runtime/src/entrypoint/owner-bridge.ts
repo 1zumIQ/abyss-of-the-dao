@@ -1844,6 +1844,11 @@ export function createWorkshopTavernOwnerBridge(
     }
     return Object.freeze({ stop: () => scope.end() });
   };
+  // getSortedEntries awaits this event before collecting its per-scan arrays.
+  if (frame.has('worldinfo_entries_loaded')) {
+    bridge.onWorldInfoEntriesLoaded = (listener: HostEventListener) =>
+      subscribeTavernEvent(timers, events, 'worldinfo_entries_loaded', listener);
+  }
   // Additive live ABI: native World Info acceptance, after its activation gates.
   bridge.onWorldInfoActivated = (listener: unknown): TavernEventSubscription => {
     if (typeof listener !== 'function') {

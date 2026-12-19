@@ -325,7 +325,8 @@ export function createWorkshopDymodTransportVerifier(
         historicalEntries.set(key, verifiedReleaseEntries(document));
       }
       return Object.freeze({
-        ...(cardManifest && { cardManifest, historicalCard }),
+        ...(cardManifest && { cardManifest }),
+        historicalCard,
         ...(historicalEntries.size && { historicalEntries }),
         registry: createVerifiedRegistryAuthority(descriptor, plan.evidence, memberships),
         materials: Object.freeze(materials),

@@ -4,13 +4,20 @@
 > [single-core decision](../decisions/2026-12-15-workshop-single-core-and-entry-replacement.md).
 > The [specification](../compose/spec/workshop-single-core-and-entry-replacement.md)
 > defines its rules. The [text patch extension](../compose/spec/workshop-preinstalled-dlcs-and-text-patches.md#text-patches)
-> and pool planning are implemented. Preinstalled DLCs remain pending. [Card components](./workshop-card-components.md)
+> and pool planning are implemented. 5.7.0 adds preinstalled DLCs. [Card components](./workshop-card-components.md)
 > describes the model this replaced; its bytes remain readable as history.
 
 ## One core
 
-The core owns all source-backed built-ins. Import preserves observed
-switches and ignores historical component selections.
+The distribution supplies every physical binding. The
+[Manifest](../compose/spec/workshop-preinstalled-dlcs-and-text-patches.md#preinstalled-dlcs)
+assigns some entries to optional DLCs. Core owns the remainder. Both
+keep their Manifest entry IDs and original primary records. A selected
+DLC participates in dependency resolution at the card version. Its
+content and integrity evidence come from the card. Import preserves
+observed switches and ignores historical component selections. Ledger
+v5 records explicit membership even when none remain. See the
+[migration rules](../compose/spec/workshop-preinstalled-dlcs-and-text-patches.md#migration-from-56x-to-570).
 
 `@daoyuan/domain/card-manifest` holds the model:
 
@@ -41,7 +48,7 @@ and the effective default computed from installed patches.
 
 [Entry Content](../compose/spec/workshop-entry-content-contract.md) v4
 introduces `add` and `replace`. Earlier entries normalize to additions.
-EC 5 binds Worldbook and Character line edits to an exact authoring body.
+EC 4 binds Worldbook and Character line edits to an exact authoring body.
 Registry counts include both operations. The
 [archive format](./workshop-dymod-format.md) owns signed fields and
 [schema evolution](./schema-evolution.md) covers version selection.
@@ -100,7 +107,10 @@ defines the releases. `workshopCharacterPoolSlotPatch` generates each patch
 and `characterPoolSlotIssues` checks the merged slots in Preview and Tavern.
 [Planning](../compose/spec/workshop-preinstalled-dlcs-and-text-patches.md#character-management)
 compares each slot's distinct candidates after switches and replacements.
-Preview tries the exact pool release once when a list changes. Declining it
+For 5.7.0 the same package also patches the controllers’ directory reads.
+Runtime filters the original rows using effective membership and switches
+and suppresses direct activation of directory entries in the scan copy.
+Preview tries the exact release once when a roster or directory changes. Declining it
 or failing the optional solve keeps the first plan with a warning. Explicit
 dependencies remain binding. Tavern verifies the selected replacements and
 uses the same candidate function at draw time. Built-in participation flags
@@ -147,7 +157,7 @@ The Workshop build derives built-in originals from the registered
 `source.json` with `@daoyuan/card-data/source-originals`. Preview, Scripts
 and the server use the manifest's source bindings as the directory of
 immutable parts at `/workshop/cards/original-parts/v1/<manifest hash>/<part>.json`.
-The eight pool slots share one file. Other Regex and Script bodies have
+The pool slots share one file. Other Regex and Script bodies have
 individual files. Characters share a file and Worldbook entries use the
 first hex digit of the source hash. Each reader retains at most 2 MiB of
 parts by uncompressed byte length. The server uses the `ASSETS` binding
