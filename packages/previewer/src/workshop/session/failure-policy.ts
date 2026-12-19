@@ -32,6 +32,7 @@ import {
   WorkshopPreviewWorkerRuntimeError,
   WorkshopPreviewImportError,
   isReportableWorkshopPrivateArtifactFailure,
+  isWorkshopPrivateArtifactResponseDetail,
   type WorkshopPrivateArtifactReadStage,
   type WorkshopPreviewBootstrapStage,
   type WorkshopPreviewWorkerRuntimeStage,
@@ -617,7 +618,7 @@ export function classifyWorkshopPreviewFailure(
     const presentation = withFailure({
       ...artifactPresentation,
       ...(error.detail && error.detail !== 'http' ? { code: diagnosticCode } : {}),
-      ...(error.reason === 'verification-failed' && error.detail
+      ...(error.reason === 'verification-failed' && isWorkshopPrivateArtifactResponseDetail(error.detail)
         ? { message: text(`artifact.verification.${error.detail}`) } : {}),
     }, {
       stage: error.stage,

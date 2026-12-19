@@ -689,8 +689,12 @@ export class WorkshopTavernApplyController<
           signal,
         ), signal).pipe(
           // pMap abandons already-started downloads on the first failure; abort
-          // the shared signal so they stop instead of finishing discarded.
-          Effect.tapError((error) => Effect.sync(() => { controller.abort(error); })),
+          // the shared signal so they stop instead of finishing discarded. They
+          // are cancelled, not failed: the reason only refers to the failure, so
+          // their own failure handling can never annotate or report it.
+          Effect.tapError((error) => Effect.sync(() => {
+            controller.abort(new WorkshopPreviewActionSupersededError({ cause: error }));
+          })),
         );
         preparationStage = 'controller-prepare';
         const preview = yield* settleBeforeTavernPreparationAbort(
