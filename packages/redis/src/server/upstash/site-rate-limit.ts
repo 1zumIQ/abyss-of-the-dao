@@ -67,6 +67,17 @@ export class SiteRateLimitUnavailable extends Data.TaggedError('SiteRateLimitUna
   }
 }
 
+/**
+ * A failure that got a reply from Redis after an attempt that did not keeps
+ * its own identity, so reports group it by what Redis answered; the earlier
+ * attempts ride on it as `siteRateLimitAttempts`.
+ */
+function attachEarlierAttempts(error: unknown, attempts: readonly SiteRateLimitAttempt[]): void {
+  if (typeof error !== 'object' || error === null || Object.hasOwn(error, 'siteRateLimitAttempts')) return;
+  // A non-extensible error keeps its own facts only.
+  Reflect.defineProperty(error, 'siteRateLimitAttempts', { value: attempts, enumerable: true, configurable: true });
+}
+
 function attemptFailure(cause: unknown): SiteRateLimitAttempt['failure'] {
   return cause instanceof Error && cause.name === 'TimeoutError' ? 'timeout' : 'transport';
 }
@@ -194,10 +205,10 @@ export function createUpstashSiteRateLimiter(
           return yield* Effect.fail(new SiteRateLimitUnavailable({ attempts, cause: error.cause }));
         }),
       ),
-      // A retry that failed otherwise still reports the attempt before it.
-      Effect.mapError((error) => (earlier.length === 0 || error instanceof SiteRateLimitUnavailable
-        ? error
-        : new SiteRateLimitUnavailable({ attempts: earlier, cause: error }))),
+      // A retry that got a reply still reports the attempt before it.
+      Effect.tapError((error) => Effect.sync(() => {
+        if (earlier.length > 0 && !(error instanceof SiteRateLimitUnavailable)) attachEarlierAttempts(error, earlier);
+      })),
     );
   });
 

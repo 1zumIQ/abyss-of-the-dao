@@ -482,7 +482,9 @@ quota attempt gets a Redis reply, the failure is `SiteRateLimitUnavailable`: its
 `attempts` list each attempt's stage (`headers` or `body`), failure (`timeout` or
 `transport`) and elapsed milliseconds, and the last attempt's error stays the
 cause, so the `site_rate_limit` phase duration (up to two 1 s attempts) is not
-read as one timeout. Request headers,
+read as one timeout. A Redis reply that is not a valid count keeps its own error
+and grouping; an earlier attempt that got no reply is listed on it as
+`siteRateLimitAttempts`. Request headers,
 proofs and tokens are not diagnostic context.
 
 Notification administration (`notifications_<op>`) reports service binding RPC
