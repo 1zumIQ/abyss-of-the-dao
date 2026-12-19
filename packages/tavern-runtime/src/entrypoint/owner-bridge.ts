@@ -74,9 +74,12 @@ import {
   getCurrentCharacterRegexState,
   samePersistedHostValue,
   compareWorldbookWorkingCopy,
+  isParsedWorldbookBaseline,
+  parsedWorldbookBaseline,
   worldbookHistoryJson,
   worldbookBodyBytes,
   type AcknowledgedWorldbookWrite,
+  type ParsedWorldbookBaseline,
   parseCharacterWorldbookBindings,
   createPersistedWorldbookStore,
   readWorkshopWorldbookState,
@@ -598,9 +601,13 @@ function rereadWorkshopWorldbook(
 // Keep only the latest compact comparison pair for each surviving book.
 const acknowledgedWorldbookWrites = new WeakMap<Window, Map<string, AcknowledgedWorldbookWrite>>();
 
-/** Detach a mutable host object before any asynchronous work or in-place native edit. */
+/**
+ * Detach a mutable host object before any asynchronous work or in-place
+ * native edit. JSON and a parsed baseline of captured JSON are already
+ * immutable and stay as they are.
+ */
 function snapshotWorldbookPrecondition(expectedRaw: unknown): unknown {
-  if (!isRecord(expectedRaw)) return expectedRaw;
+  if (!isRecord(expectedRaw) || isParsedWorldbookBaseline(expectedRaw)) return expectedRaw;
   try {
     const json = JSON.stringify(expectedRaw);
     if (json !== undefined) return json;
@@ -617,7 +624,9 @@ const worldbookHistory = Effect.fn('tavern.worldbook-history')(function* (precon
     if (!texts.has(text)) texts.set(text, texts.size);
     return String(texts.get(text));
   };
-  const replaced = worldbookHistoryJson(typeof precondition === 'string' ? JSON.parse(precondition) : { entries: {} }, identify);
+  const baseline = isParsedWorldbookBaseline(precondition) ? precondition.book
+    : typeof precondition === 'string' ? JSON.parse(precondition) as unknown : { entries: {} };
+  const replaced = worldbookHistoryJson(baseline, identify);
   const written = worldbookHistoryJson(data, identify);
   if (!texts.size) return { replaced, written };
 
@@ -806,15 +815,22 @@ function durableWorldbookWriter(
             throwMutationConflict('Workshop Worldbook target changed');
           }
         }
-        return materializeManagedWorldbookRaw(targetEntries, precondition);
+        // One parse of the precondition serves the target, the history and
+        // a conflicting cache.
+        const book: unknown = typeof precondition === 'string' ? JSON.parse(precondition) : precondition;
+        const data = materializeManagedWorldbookRaw(targetEntries, book);
+        return {
+          data,
+          expectedRaw: typeof precondition === 'string' ? capturedWorldbookBaseline(precondition, book) : precondition,
+        };
       }).pipe(
         thrownAsFailure,
         Effect.catch((cause) => (isMutationConflict(cause) ? Effect.fail(cause) : failWith(() => throwMutationNotSubmitted(cause)))),
       );
       yield* saveWorkshopWorldbook(writes, write, frame, store, {
         name: worldbookName,
-        data: target,
-        expectedRaw: precondition,
+        data: target.data,
+        expectedRaw: target.expectedRaw,
         verifyPersistence: !applyPreflightCaptured,
         assertCanSubmit,
       });
@@ -1230,6 +1246,13 @@ function mutateWorkshopCharacterRegexes(
   }));
 }
 
+/** Captured JSON and its parse, which a target built from it has proven a Worldbook's shape. */
+function capturedWorldbookBaseline(json: string, book: unknown): ParsedWorldbookBaseline {
+  const baseline = parsedWorldbookBaseline(json, book);
+  if (baseline === null) throwMutationConflict('SillyTavern Worldbook target changed');
+  return baseline;
+}
+
 /** The current book with each change applied, or a conflict when it no longer matches the capture. */
 function worldbookWithEntriesEnabled(
   currentData: unknown,
@@ -1276,17 +1299,19 @@ const setWorkshopWorldbookEntriesEnabled = Effect.fn('tavern.set-worldbook-entri
   yield* writes.run('worldbook entries write', (write) => Effect.gen(function* () {
     const { expectedRaw, data } = yield* Effect.gen(function* () {
       const changes = parseMutation(worldbookSwitches, input, 'Workshop Worldbook changes are invalid');
-      let expected: unknown;
       if (captured === undefined) {
         const state = yield* readWorldbookBeforeWrite(writes, write, store, name);
-        expected = state.status === 'present' ? state.raw : null;
-      } else {
-        if (typeof captured.rawFingerprint !== 'string') {
-          throw new TypeError('Workshop Worldbook preflight raw is invalid');
-        }
-        expected = JSON.parse(captured.rawFingerprint);
+        const expected = state.status === 'present' ? state.raw : null;
+        return { expectedRaw: expected, data: worldbookWithEntriesEnabled(expected, changes) };
       }
-      return { expectedRaw: expected, data: worldbookWithEntriesEnabled(expected, changes) };
+      if (typeof captured.rawFingerprint !== 'string') {
+        throw new TypeError('Workshop Worldbook preflight raw is invalid');
+      }
+      // One parse of the captured bytes serves the target, the history and
+      // a conflicting cache; the target copies only what it changes.
+      const expected: unknown = JSON.parse(captured.rawFingerprint);
+      const data = worldbookWithEntriesEnabled(expected, changes);
+      return { expectedRaw: capturedWorldbookBaseline(captured.rawFingerprint, expected), data };
     }).pipe(
       thrownAsFailure,
       Effect.catch((cause) => (isMutationConflict(cause) ? Effect.fail(cause) : failWith(() => throwMutationNotSubmitted(cause)))),
@@ -1328,7 +1353,7 @@ const rewriteWorkshopWorldbookEntries = Effect.fn('tavern.rewrite-worldbook-entr
       const expected: unknown = JSON.parse(rawFingerprint);
       const rewritten = rewriteWorkshopWorldbookEntriesRaw(expected, changes);
       if (rewritten === null) throwMutationConflict('SillyTavern Worldbook target changed');
-      return { expectedRaw: expected, data: rewritten };
+      return { expectedRaw: capturedWorldbookBaseline(rawFingerprint, expected), data: rewritten };
     }).pipe(
       thrownAsFailure,
       Effect.catch((cause) => (isMutationConflict(cause) ? Effect.fail(cause) : failWith(() => throwMutationNotSubmitted(cause)))),
