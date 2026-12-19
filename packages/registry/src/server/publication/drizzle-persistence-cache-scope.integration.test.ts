@@ -222,8 +222,11 @@ async function seed(extraRequests: readonly RequestFixture[] = []): Promise<void
   });
 }
 
-// Without snapshots no directory is known unchanged.
-const succeeded = { environment: 'preview', trustDomain: 'preview', status: 'succeeded', openingDirectoryChanged: true } as const;
+// Without snapshots no directory or publisher projection is known unchanged.
+const succeeded = {
+  environment: 'preview', trustDomain: 'preview', status: 'succeeded',
+  openingDirectoryChanged: true, publisherProjectionChanged: true,
+} as const;
 
 async function insertObject(objectId: string, kind: 'index' | 'opening_directory', sha256: string): Promise<void> {
   const directory = kind === 'index' ? 'indexes' : 'opening-directories';
@@ -238,17 +241,20 @@ async function insertObject(objectId: string, kind: 'index' | 'opening_directory
 /** A planned snapshot of `request` that succeeds `previous`, pinning `directoryObjectId`. */
 async function insertSnapshot(input: Readonly<{
   snapshotId: string; requestId: string; generation: number; previous: string | null; directoryObjectId: string | null;
+  publisherProjectionChanged?: boolean | null;
 }>): Promise<void> {
   const indexObjectId = id(600 + input.generation);
   await insertObject(indexObjectId, 'index', input.generation.toString(16).repeat(64).slice(0, 64));
   await testDatabase.database.query(`
     insert into workshop_registry_snapshots (
       snapshot_id, request_id, previous_snapshot_id, environment, trust_domain, generation,
-      source_hash, index_object_id, opening_directory_object_id, expected_current_etag, expected_head_revision
-    ) values ($1, $2, $3, 'preview', 'preview', $4, $5, $6, $7, $8, $9)
+      source_hash, index_object_id, opening_directory_object_id, expected_current_etag, expected_head_revision,
+      publisher_projection_changed
+    ) values ($1, $2, $3, 'preview', 'preview', $4, $5, $6, $7, $8, $9, $10)
   `, [
     input.snapshotId, input.requestId, input.previous, input.generation, 'd'.repeat(64), indexObjectId,
     input.directoryObjectId, input.previous === null ? null : `"etag-${input.generation}"`, input.previous === null ? null : input.generation,
+    input.publisherProjectionChanged ?? null,
   ]);
 }
 
@@ -321,6 +327,27 @@ describe('Drizzle Registry consumer-cache scope reads', () => {
       [requests.yanked.requestId]: true,
       // A request with no snapshot row is unknown.
       [requests.profile.requestId]: true,
+    });
+  });
+
+  it('reports a changed publisher projection unless the snapshot recorded none', async () => {
+    await seed();
+    await withReplicaFixtureWrites(testDatabase.database, async () => {
+      // A writer that predates the fact leaves it null.
+      await insertSnapshot({ snapshotId: id(720), requestId: requests.cards.requestId, generation: 1, previous: null, directoryObjectId: null });
+      await insertSnapshot({ snapshotId: id(721), requestId: requests.published.requestId, generation: 2, previous: id(720), directoryObjectId: null, publisherProjectionChanged: false });
+      await insertSnapshot({ snapshotId: id(722), requestId: requests.profile.requestId, generation: 3, previous: id(721), directoryObjectId: null, publisherProjectionChanged: true });
+    });
+
+    const read = await inTransaction(transaction => persistence.readConsumerCacheRequests(transaction, [
+      requests.cards.requestId, requests.published.requestId, requests.profile.requestId, requests.yanked.requestId,
+    ]));
+    expect(Object.fromEntries(read.map(request => [request.requestId, request.publisherProjectionChanged]))).toEqual({
+      [requests.cards.requestId]: true,
+      [requests.published.requestId]: false,
+      [requests.profile.requestId]: true,
+      // A request with no snapshot row is unknown.
+      [requests.yanked.requestId]: true,
     });
   });
 
