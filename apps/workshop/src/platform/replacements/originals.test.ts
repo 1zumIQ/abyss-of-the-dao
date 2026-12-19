@@ -73,7 +73,7 @@ describe('Workshop replacement original reader', () => {
       ownerVersion: '5.2.0',
       content: regexContent,
     });
-    expect(supplied.readCoreOriginal).toHaveBeenCalledExactlyOnceWith({ coreVersion: '5.2.0', entryId: coreTarget.entryId });
+    expect(supplied.readCoreOriginal).toHaveBeenCalledExactlyOnceWith({ coreVersion: '5.2.0', ...coreTarget });
     expect(supplied.loadRelease).not.toHaveBeenCalled();
   });
 

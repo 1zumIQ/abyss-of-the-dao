@@ -59,11 +59,7 @@ type RegistryCardManifestDriftProofV1 = Readonly<{
   releaseCount: number;
 }>;
 
-/**
- * One exact card as the resolver reads it: the core owns only the entries
- * outside the preinstalled bundles. The Index keeps the manifest exactly
- * as published, so its identity stays the hash of that published envelope.
- */
+/** Keep the full inventory. The pinned Manifest determines each entry's logical owner. */
 const projectTrustedCardManifest = Effect.fn('registry.publication.project-trusted-card-manifest')(function* (
   manifest: PublishedCardManifest,
 ): Effect.fn.Return<TrustedCardManifestV1, unknown> {

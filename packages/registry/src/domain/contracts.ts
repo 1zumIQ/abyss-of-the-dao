@@ -10,6 +10,7 @@ import {
 import semver from 'semver';
 import { z } from 'zod';
 import {
+  isBuiltinDlc,
   isWorkshopPackageIdOfPublisher,
   WORKSHOP_PACKAGE_TYPES,
   workshopPackageTypeOf,
@@ -945,12 +946,18 @@ const packageRegistryTargetSchema = z.object({
   kind: z.literal('package'),
   targetId: packageIdSchemaV1,
   type: packageTypeSchemaV1,
-  latestRelease: publicReleaseSummarySchemaV1,
+  latestRelease: z.union([
+    publicReleaseSummarySchemaV1,
+    publicReleaseSummarySchemaV1.pick({ version: true, displayName: true }).strict(),
+  ]),
   publisher: publicPublisherSummarySchemaV1.nullable(),
   ...registryTargetVersionProjectionShapeV1,
   knownCoreDependencyPath: registryTargetCoreDependencyPathSchemaV1,
 }).superRefine((target, context) => {
   validateRegistryTargetProjection(target, context);
+  if (isBuiltinDlc(target.targetId) === ('publishedAt' in target.latestRelease)) {
+    context.addIssue({ code: 'custom', path: ['latestRelease'], message: 'Unexpected publication metadata for target' });
+  }
   if (target.latestRelease.version !== target.availableVersions[0]) {
     context.addIssue({
       code: 'custom',

@@ -88,27 +88,11 @@ describe('Workshop core originals reader', () => {
     delete (env as { ASSETS?: Assets }).ASSETS;
   });
 
-  it('seeds a preinstalled draft with verified entry identities and the original card switches', async () => {
-    await freshReader();
-    const { readWorkshopBundleDraft } = await import('@/platform/replacements/runtime');
-    const { bundledReleases, bundleEntryId } = await import('@daoyuan/content/workshop-identity');
-    for (const bundle of bundledReleases) {
-      const draft = await readWorkshopBundleDraft(bundle.packageId);
-      expect(draft.dependencies).toEqual({ 'daoyuan.core': '5.7.0' });
-      expect(draft.ordering.worldbookOrder).toEqual(bundle.uids.map(bundleEntryId));
-      for (const uid of bundle.uids) {
-        expect(draft.entries[bundleEntryId(uid)]).toMatchObject({
-          operation: 'add', content: { worldbook: { id: uid, enabled: true } },
-        });
-      }
-    }
-  });
-
   it('rejects without the asset binding instead of treating an original as missing', async () => {
     const { reader, env } = await freshReader();
     delete env.ASSETS;
 
-    await expect(reader.readWorkshopCoreOriginal({ coreVersion: '5.6.0', entryId: POOL_ENTRY_ID }))
+    await expect(reader.readWorkshopCoreOriginal({ packageId: 'daoyuan.core', coreVersion: '5.6.0', entryId: POOL_ENTRY_ID }))
       .rejects.toMatchObject({ name: 'WorkshopCoreOriginalsDocumentError' });
   });
 
@@ -120,7 +104,7 @@ describe('Workshop core originals reader', () => {
       throw new Error('Missing the first character-pool Regex');
     }
 
-    expect(await reader.readWorkshopCoreOriginal({ coreVersion: '5.6.0', entryId: POOL_ENTRY_ID })).toEqual({
+    expect(await reader.readWorkshopCoreOriginal({ packageId: 'daoyuan.core', coreVersion: '5.6.0', entryId: POOL_ENTRY_ID })).toEqual({
       status: 'available',
       kind: 'regex',
       content: projectTavernOriginalToWorkshopEntryContent({ kind: 'regex', tavernRegex: pool.tavernRegex }),
@@ -136,14 +120,21 @@ describe('Workshop core originals reader', () => {
         return Response.json(envelope);
       },
     };
-    await expect(reader.readWorkshopCoreOriginal({ coreVersion: '5.6.0', entryId: POOL_ENTRY_ID }))
+    await expect(reader.readWorkshopCoreOriginal({ packageId: 'daoyuan.core', coreVersion: '5.6.0', entryId: POOL_ENTRY_ID }))
       .resolves.toMatchObject({ status: 'unavailable', reason: 'source-binding-mismatch' });
   });
 
-  it('does not expose a bundled character through either core replacement endpoint', async () => {
+  it('lists and reads a native character only through its exact card owner', async () => {
     await freshReader();
     const { workshopEditorReplacementOriginals } = await import('@/platform/replacements/runtime');
     const entryId = 'daoyuan.character.桃幽';
+    const { card } = await loadPublishedCardCoreSnapshot('5.7.0');
+    const ownerId = card.preinstalledDlcs!.find(dlc => dlc.memberEntryIds.includes(entryId))!.packageId;
+    const targets = await workshopEditorReplacementOriginals.listTargets({ ownerId, ownerVersion: '5.7.0' });
+    expect(targets).toMatchObject({ status: 'available', entries: expect.arrayContaining([expect.objectContaining({ entryId })]) });
+    await expect(workshopEditorReplacementOriginals.read({
+      target: { packageId: ownerId, entryId }, ownerVersion: '5.7.0',
+    })).resolves.toMatchObject({ status: 'available', kind: 'character' });
     for (const ownerVersion of ['5.6.0', '5.7.0']) {
       const list = await workshopEditorReplacementOriginals.listTargets({ ownerId: 'daoyuan.core', ownerVersion });
       if (list.status !== 'available') throw new Error(list.detail);
@@ -157,9 +148,9 @@ describe('Workshop core originals reader', () => {
   it('names why an original is unavailable', async () => {
     const { reader } = await freshReader();
 
-    expect(await reader.readWorkshopCoreOriginal({ coreVersion: '0.0.1', entryId: POOL_ENTRY_ID }))
+    expect(await reader.readWorkshopCoreOriginal({ packageId: 'daoyuan.core', coreVersion: '0.0.1', entryId: POOL_ENTRY_ID }))
       .toEqual({ status: 'unavailable', reason: reader.WORKSHOP_CORE_ORIGINAL_READER_REASONS.unpublishedCore });
-    expect(await reader.readWorkshopCoreOriginal({ coreVersion: '5.6.0', entryId: 'daoyuan.regex.missing' }))
+    expect(await reader.readWorkshopCoreOriginal({ packageId: 'daoyuan.core', coreVersion: '5.6.0', entryId: 'daoyuan.regex.missing' }))
       .toEqual({ status: 'unavailable', reason: reader.WORKSHOP_CORE_ORIGINAL_READER_REASONS.unknownEntry });
 
     for (const coreVersion of CARD_MANIFEST_CORE_VERSIONS) {
@@ -171,7 +162,7 @@ describe('Workshop core originals reader', () => {
       const missing = Object.entries(document.originals).find(([, original]) => original.status === 'unavailable');
       if (missing === undefined) continue;
       const [entryId, original] = missing;
-      expect(await reader.readWorkshopCoreOriginal({ coreVersion, entryId }))
+      expect(await reader.readWorkshopCoreOriginal({ packageId: 'daoyuan.core', coreVersion, entryId }))
         .toEqual({ status: 'unavailable', reason: original.status === 'unavailable' ? original.reason : null });
       return;
     }
@@ -187,7 +178,7 @@ describe('Workshop core originals reader', () => {
     const originals = await Promise.all(WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.members.slice(0, 2).map(member =>
       read({ ownerVersion: '5.6.0', target: { packageId: 'daoyuan.core', entryId: member.sourceEntryId } })));
     expect(originals).toMatchObject([{ kind: 'regex' }, { kind: 'regex' }]);
-    const again = await reader.readWorkshopCoreOriginal({ coreVersion: '5.6.0', entryId: POOL_ENTRY_ID });
+    const again = await reader.readWorkshopCoreOriginal({ packageId: 'daoyuan.core', coreVersion: '5.6.0', entryId: POOL_ENTRY_ID });
     expect(again.status).toBe('available');
     expect(fetch).toHaveBeenCalledOnce();
   });
@@ -195,7 +186,7 @@ describe('Workshop core originals reader', () => {
   it('retries a failed document read', async () => {
     const { reader, env } = await freshReader();
     env.ASSETS = { fetch: vi.fn(staticAssets().fetch).mockResolvedValueOnce(new Response(null, { status: 503 })) };
-    const request = { coreVersion: '5.6.0', entryId: POOL_ENTRY_ID };
+    const request = { packageId: 'daoyuan.core', coreVersion: '5.6.0', entryId: POOL_ENTRY_ID };
     const reads = new Map();
     await expect(reader.readWorkshopCoreOriginal(request, reads))
       .rejects.toMatchObject({ name: 'WorkshopCoreOriginalsDocumentError' });

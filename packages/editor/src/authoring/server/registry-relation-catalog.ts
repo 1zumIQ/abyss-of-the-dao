@@ -2,7 +2,7 @@ import 'server-only';
 
 import {
   isActiveRelationTargetId,
-  DAOYUAN_CORE_ID,
+  isExternalWorkshopPackage,
 } from '@daoyuan/domain/resolution/historical-relations';
 import * as Effect from 'effect/Effect';
 import { runPromise } from '@daoyuan/effect-kit/run';
@@ -23,8 +23,8 @@ export type WorkshopAuthoringRegistryRelationLookup<Transaction> = Readonly<{
 }>;
 
 /**
- * New relations name only `daoyuan.core`, which the exact registered card
- * always supplies, and published packages. A card component is no relation
+ * The card supplies core and its built-in DLCs. Only external packages
+ * require a Registry lookup. A card component is no relation
  * target. The mutation can preserve unchanged historical declarations while
  * an author removes them one at a time.
  */
@@ -37,7 +37,7 @@ export function createWorkshopAuthoringRegistryRelationCatalog<Transaction>(
         const uniqueTargetIds = [...new Set(targetIds)];
         if (!uniqueTargetIds.every(isActiveRelationTargetId)) return false;
         const packageTargetIds = uniqueTargetIds
-          .filter((targetId) => targetId !== DAOYUAN_CORE_ID)
+          .filter(isExternalWorkshopPackage)
           .sort();
         if (packageTargetIds.length === 0) return true;
 

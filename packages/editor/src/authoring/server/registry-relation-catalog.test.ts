@@ -1,3 +1,4 @@
+import { builtinDlcDefinitions } from '@daoyuan/content/workshop-identity';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -26,11 +27,11 @@ describe('Workshop authoring trusted relation catalog', () => {
     expect(readAvailableTargetPackageIds).not.toHaveBeenCalled();
   });
 
-  it('accepts daoyuan.core without a database query', async () => {
+  it('accepts the core and its built-in DLCs without a package row', async () => {
     const readAvailableTargetPackageIds = createLookup();
     const catalog = createWorkshopAuthoringRegistryRelationCatalog<void>({ readAvailableTargetPackageIds });
 
-    await expect(catalog.areAvailableTargets(undefined, ['daoyuan.core', 'daoyuan.core'])).resolves.toBe(true);
+    await expect(catalog.areAvailableTargets(undefined, ['daoyuan.core', builtinDlcDefinitions[0]!.packageId])).resolves.toBe(true);
     expect(readAvailableTargetPackageIds).not.toHaveBeenCalled();
   });
 

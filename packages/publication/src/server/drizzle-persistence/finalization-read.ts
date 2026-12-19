@@ -8,7 +8,8 @@ import {
   inArray,
   or,
 } from 'drizzle-orm';
-import { workshopPackageTypeOf, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
+import { isExternalWorkshopPackage } from '@daoyuan/domain/resolution/historical-relations';
+import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import semver from 'semver';
 
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
@@ -69,15 +70,6 @@ type LockedPublicationPackageFacts = Readonly<{
   relationPackageRecords: Readonly<Record<string, string>>;
 }>;
 
-/**
- * Whether a signed relation names a package. The other relation targets are
- * the core and, in historical releases, card components: neither has a
- * package row.
- */
-function isPackageRelationTarget(targetId: string): boolean {
-  return workshopPackageTypeOf(targetId) !== undefined;
-}
-
 function publicationRelationTargetIds(
   build: PublicationBuildFacts,
 ): readonly string[] {
@@ -85,7 +77,7 @@ function publicationRelationTargetIds(
   return [...new Set([
     ...Object.keys(manifest.dependencies),
     ...Object.keys(manifest.conflicts),
-  ].filter(isPackageRelationTarget))]
+  ].filter(isExternalWorkshopPackage))]
     .sort(compareBinaryText);
 }
 
@@ -185,7 +177,7 @@ const lockPublicationPackageFacts = Effect.fn('publication.lock-publication-pack
     if (sourcePackage.deletedAt !== null) return failure('state_conflict');
     const dependencyTargetIds = Object.keys(
       build.data.signedManifest.manifest.payload.dependencies,
-    ).filter(isPackageRelationTarget);
+    ).filter(isExternalWorkshopPackage);
     const packageById = new Map(lockedPackages.flatMap((row) => (
       row.packageId === null ? [] : [[row.packageId, row] as const]
     )));
@@ -268,7 +260,7 @@ export const lockCurrentEligibility = Effect.fn('publication.lock-current-eligib
   const packageDependencies = Object.entries(
     read.build.data.signedManifest.manifest.payload.dependencies,
   ).flatMap(([targetId, versionRange]) => {
-    if (!isPackageRelationTarget(targetId)) return [];
+    if (!isExternalWorkshopPackage(targetId)) return [];
     const packageRecordId = read.relationPackageRecords[targetId];
     return packageRecordId === undefined
       ? []
@@ -276,7 +268,7 @@ export const lockCurrentEligibility = Effect.fn('publication.lock-current-eligib
   });
   if (packageDependencies.length !== Object.keys(
     read.build.data.signedManifest.manifest.payload.dependencies,
-  ).filter(isPackageRelationTarget).length) {
+  ).filter(isExternalWorkshopPackage).length) {
     return failure('data_integrity');
   }
 
