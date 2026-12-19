@@ -1209,7 +1209,9 @@ function replacementEvidenceKeys(
   if (!replacements.length) return keys;
   const versions = new Map(owners.map(({ packageId, version }) => [packageId, version]));
   for (const { target, declarations } of replacements) {
-    for (const { packageId, version } of declarations) keys.add(workshopTavernReleaseCoordinateKeyV1(packageId, version));
+    for (const { packageId, version } of declarations) {
+      if (versions.has(packageId)) keys.add(workshopTavernReleaseCoordinateKeyV1(packageId, version));
+    }
     const version = versions.get(target.packageId);
     if (version !== undefined) keys.add(workshopTavernReleaseCoordinateKeyV1(target.packageId, version));
   }

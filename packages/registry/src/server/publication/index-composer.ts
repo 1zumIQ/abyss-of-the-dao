@@ -1,3 +1,4 @@
+import { isBuiltinDlc } from '@daoyuan/content/workshop-identity';
 import 'server-only';
 
 import { canonicalJsonEquals, requireCanonicalJson } from '@daoyuan/schema/canonical-json';
@@ -256,6 +257,7 @@ function overlayReleasePublished(
   previous: RegistryIndex,
   mutation: RegistryReleasePublishedMutationV5,
 ): RegistryIndex {
+  if (isBuiltinDlc(mutation.package.packageId)) fail('release-package-record-mismatch');
   const converged = convergePublisherProjection(previous, mutation);
   const targetPackage = mutation.targetPackage;
   const packages = [...converged.packages];

@@ -1,3 +1,4 @@
+import { isBuiltinDlc } from '@daoyuan/content/workshop-identity';
 import 'server-only';
 
 import { defineRule } from '@daoyuan/rule-engine/engine';
@@ -123,7 +124,7 @@ export const relationsGraphRule = defineRule<WorkshopValidationRuleInput, Valida
       }
     }
     if (findings.length || invalidVersion || Object.keys(entries).length === 0) return findings;
-    if (!candidate.success) {
+    if (!candidate.success || isBuiltinDlc(snapshot.packageId)) {
       return [...findings, ruleFinding(
         'dependency_candidate_invalid',
         'The submission candidate cannot be represented in the resolver catalog',

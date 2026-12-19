@@ -202,12 +202,11 @@ describe('single-core CardManifest integrity', () => {
       node('dlc:daoyuan.direct', { 'daoyuan.core': '^5.2.0' }),
       // A retired component dependency requires the core.
       node('dlc:daoyuan.historical', { 'daoyuan.realm.xuantian': '^5.2.0' }, { 'daoyuan.realm.immortal': '<5.4.0' }),
-      node(dlcPackageId, { 'daoyuan.core': '5.2.0' }),
       node('dlc:daoyuan.pool', { [componentIds.workshop]: '^5.2.0' }),
     ])).not.toThrow();
     rejects(
-      () => validateCardManifestCoreTargetIntegrity(manifest, [node('dlc:daoyuan.pool', { [componentIds.workshop]: '^5.2.0' })]),
-      /Unknown dependency target dlc:daoyuan\.workshop_character_pool/u,
+      () => validateCardManifestCoreTargetIntegrity(manifest, [node(dlcPackageId, { 'daoyuan.core': '5.2.0' })]),
+      /share an ID/u,
     );
     rejects(
       () => validateCardManifestCoreTargetIntegrity(manifest, [node('dlc:daoyuan.a', { 'daoyuan.core': '^5.2.0' }, { 'dlc:daoyuan.b': '*' })]),

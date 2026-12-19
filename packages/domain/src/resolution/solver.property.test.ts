@@ -1,3 +1,4 @@
+import { registeredCardHash } from '@daoyuan/content/workshop-identity';
 import fc from 'fast-check';
 import semver from 'semver';
 import { describe, expect, it } from 'vitest';
@@ -78,7 +79,7 @@ function isSatisfiable(catalog: Catalog, roots: readonly string[]): boolean {
 }
 
 // A card component no current card lists; a conflict with it makes a release ineligible.
-const HISTORICAL_COMPONENT = 'daoyuan.realm.immortal';
+const HISTORICAL_COMPONENT = 'daoyuan.unknown.immortal';
 
 function resolve(
   catalog: Catalog,
@@ -96,7 +97,7 @@ function resolve(
     trustedCatalogSnapshotDataSchemaV2.parse({
       cardManifests: [{
         coreVersion: '5.2.0',
-        cardManifestHash: `sha256:${HASH}`,
+        cardManifestHash: registeredCardHash('5.2.0')!,
         components: [{ id: CORE, required: true, dependencies: {}, conflicts: {}, entries: [] }],
       }],
       packages: [...catalog].filter(([, releases]) => releases.length > 0).map(([id, releases]) => ({

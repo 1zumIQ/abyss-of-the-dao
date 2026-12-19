@@ -1,8 +1,8 @@
+import { cardDlcs, type WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 import semver from 'semver';
-import type { WorkshopPackageType } from '@daoyuan/content/workshop-identity';
 
 import {
-  builtinDlcNode,
+  isInjectionHistory, builtinDlcNode,
   normalizeReleaseRelations,
   DAOYUAN_CORE_ID,
   type ResolutionRelation,
@@ -89,7 +89,6 @@ type CatalogNode = Readonly<{
 type CompiledCatalog = Readonly<{
   packageNodes: ReadonlyMap<string, CatalogNode>;
   cards: ReadonlyMap<string, RegistryIndex['cardManifests'][number]>;
-  nodeCount: number;
 }>;
 
 type CompiledSolverInput = Readonly<{
@@ -139,7 +138,7 @@ function relationKey(
 }
 
 function createPackageCatalogNode(
-  pkg: RegistryIndex['packages'][number],
+  pkg: RegistryIndex['packages'][number], coreVersion: string | null,
 ): CatalogNode {
   if (pkg.availability === 'withdrawn') {
     return Object.freeze({
@@ -162,7 +161,7 @@ function createPackageCatalogNode(
   const ineligible: IneligibleVersion[] = [];
   for (const release of releases) {
     // The signed relations stay as published; only their reading changes.
-    const relations = normalizeReleaseRelations(release);
+    const relations = normalizeReleaseRelations(release, coreVersion ? { coreVersion } : undefined);
     if (relations.ineligibleComponentIds.length > 0) {
       ineligible.push(Object.freeze({
         version: release.version,
@@ -204,15 +203,14 @@ function createCardCatalogNode(coreVersion: string, packageId?: string): Catalog
   });
 }
 
-function compileCatalog(index: RegistryIndex): CompiledCatalog {
+function compileCatalog(index: RegistryIndex, coreVersion: string | null): CompiledCatalog {
   const packageNodes = new Map<string, CatalogNode>();
   for (const pkg of index.packages) {
-    packageNodes.set(pkg.packageId, createPackageCatalogNode(pkg));
+    if (!isInjectionHistory(pkg)) packageNodes.set(pkg.packageId, createPackageCatalogNode(pkg, coreVersion));
   }
   return Object.freeze({
     packageNodes,
     cards: new Map(index.cardManifests.map(card => [card.coreVersion, card])),
-    nodeCount: packageNodes.size + 1,
   });
 }
 
@@ -247,11 +245,9 @@ function collectReachableCatalogNodes(
   const cardNodes = new Map<string, CatalogNode>();
   if (card) {
     cardNodes.set(DAOYUAN_CORE_ID, createCardCatalogNode(card.coreVersion));
-    if ('preinstalledDlcs' in card) {
-      for (const { packageId } of card.preinstalledDlcs ?? []) {
-        if (catalog.packageNodes.has(packageId)) throw new ResolverAdapterInputError('Ambiguous package owner');
-        cardNodes.set(packageId, createCardCatalogNode(card.coreVersion, packageId));
-      }
+    for (const { packageId } of cardDlcs(card.coreVersion)) {
+      if (catalog.packageNodes.has(packageId)) throw new ResolverAdapterInputError('Ambiguous package owner');
+      cardNodes.set(packageId, createCardCatalogNode(card.coreVersion, packageId));
     }
   }
   const availableNode = (nodeId: string) => cardNodes.get(nodeId) ?? catalog.packageNodes.get(nodeId) ?? unknownCatalogNode(nodeId);
@@ -925,7 +921,7 @@ export function createLocalPreviewResolverV1(input: Readonly<{
   reportSolverRejection?: (error: LocalPreviewSolverRejectionError) => void;
 }>): LocalPreviewResolverV1 {
   const registryIndex = input.registryIndex.current;
-  const catalog = compileCatalog(registryIndex);
+  const catalogs = new Map<string | null, CompiledCatalog>();
   const limits = Object.freeze({
     maxSolverIterations: input.maxSolverIterations ?? DEFAULT_MAX_SOLVER_ITERATIONS,
     maxDurationMs: input.maxDurationMs ?? DEFAULT_MAX_DURATION_MS,
@@ -948,6 +944,9 @@ export function createLocalPreviewResolverV1(input: Readonly<{
     const startedAtMs = performance.now();
     let compiled: CompiledSolverInput;
     try {
+      const version = request.data.coreVersion;
+      const catalog = catalogs.get(version) ?? compileCatalog(registryIndex, version);
+      catalogs.set(version, catalog);
       compiled = compileSolverInput(
         catalog,
         request.data,
@@ -1059,7 +1058,7 @@ export function createLocalPreviewResolverV1(input: Readonly<{
     compilationMetrics: () => Object.freeze({
       catalogCompilations: 1 as const,
       resolutions,
-      catalogNodes: catalog.nodeCount,
+      catalogNodes: registryIndex.packages.length + 1,
       reachableNodes,
     }),
   }) as LocalPreviewResolverV1;

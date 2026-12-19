@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
 import {
+  isInjectionHistory,
   isActiveRelationTargetId,
   isHistoricalCardComponentId,
   normalizeReleaseRelations,
@@ -14,6 +15,29 @@ const POOL_DLC = 'dlc:daoyuan.workshop_character_pool';
 const MOD = `mod:pub_v1_${'a'.repeat(32)}.snow`;
 
 describe('historical relation interpretation', () => {
+  it('checks every historical injection identity in its signed environment', () => {
+    const release = { version: '5.7.0', artifact: { sha256: '0b434fb1b94a83e1e87620cd607c606a4e4311e6ebe2a1f68d96777401704acd' } };
+    const pkg = { packageId: POOL_DLC, packageRecordId: '01a28eb7-31c5-7101-b5e6-cda5a5801f7e', releases: [release] };
+    expect(isInjectionHistory(pkg, 'preview')).toBe(true);
+    expect(isInjectionHistory(pkg, 'production')).toBe(true);
+    expect(() => isInjectionHistory({ ...pkg, releases: [release, { ...release, version: '5.5.4' }] }, 'preview')).toThrow();
+  });
+
+  it('maps a creator to its optional owner and keeps ambiguous status bar conflicts blocking', () => {
+    const card = { coreVersion: '5.7.0' };
+    const projected = normalizeReleaseRelations({
+      dependencies: { 'daoyuan.character_creator': '^5.2.0' },
+      conflicts: { [WORKSHOP_INJECTION]: '^5.5.0', 'daoyuan.regex.core.mvu.statusbar': '*' },
+    }, card);
+    expect(projected).toEqual({
+      dependencies: [{ targetId: 'dlc:daoyuan.character_creator', range: '^5.2.0' }],
+      conflicts: [{ targetId: POOL_DLC, range: '^5.5.0' }],
+      ineligibleComponentIds: ['daoyuan.regex.core.mvu.statusbar'],
+    });
+    expect(() => normalizeReleaseRelations({ dependencies: { 'daoyuan.character_creator': '*' }, conflicts: {} },
+      { ...card, cardManifestHash: 'sha256:' + '0'.repeat(64) })).toThrow();
+  });
+
   it('substitutes the character-pool DLC for the Workshop injection component with the original range', () => {
     expect(normalizeReleaseRelations({
       dependencies: { [WORKSHOP_INJECTION]: '^5.5.0' },

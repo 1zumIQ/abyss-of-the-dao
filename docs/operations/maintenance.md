@@ -67,10 +67,9 @@ is omitted.
 The exact `source.json` is also the registered card source that in-place
 replacements of built-in entries read their originals from
 (`@daoyuan/card-data/source-originals`); each original is verified against its
-Manifest binding. A card registered with `--character-pools` also needs a
-matching [character-pool DLC release](./workshop-cli-authoring.md#official-character-pool-dlc).
-Publishing it is a separate, authorized Workshop write; `bump` never performs
-it.
+Manifest binding. A card registered with `--character-pools` supplies
+[built-in Workshop Injection](./workshop-cli-authoring.md#official-character-pool-dlc)
+through Card Data.
 
 ## Patch release of an existing series
 

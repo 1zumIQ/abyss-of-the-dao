@@ -255,26 +255,22 @@ describe('local PubGrub resolver adapter', () => {
     const result = await resolver([{
       packageId: A_ID,
       releases: [release('1.0.0', { [INJECTION_ID]: '^5.2.0' })],
-    }, {
-      packageId: POOL_ID,
-      releases: [release('5.6.0', { [CORE_ID]: '5.6.0' }), release('5.2.0', { [CORE_ID]: '5.2.0' })],
     }]).resolve(request({ packages: [{ packageId: A_ID }] }));
 
     expect(result).toEqual({
       status: 'resolved',
       loadOrder: [CORE_ID, POOL_ID, A_ID],
       packages: [
-        expect.objectContaining({ packageId: POOL_ID, version: '5.2.0' }),
         expect.objectContaining({ packageId: A_ID, version: '1.0.0' }),
       ],
       diagnosticCodes: [],
     });
   });
 
-  it('never satisfies a historical injection dependency with the core alone', async () => {
+  it('rejects a mismatched exact injection version', async () => {
     const result = await resolver([{
       packageId: A_ID,
-      releases: [release('1.0.0', { [INJECTION_ID]: '^5.2.0' })],
+      releases: [release('1.0.0', { [INJECTION_ID]: '5.5.5' })],
     }]).resolveDetailed(request({ packages: [{ packageId: A_ID }] }));
 
     expect(result.result).toMatchObject({ status: 'unsatisfiable' });
@@ -335,9 +331,6 @@ describe('local PubGrub resolver adapter', () => {
     const result = await resolver([{
       packageId: A_ID,
       releases: [release('1.0.0', { [INJECTION_ID]: '^5.2.0' })],
-    }, {
-      packageId: POOL_ID,
-      releases: [release('5.2.0', { [CORE_ID]: '5.2.0' })],
     }]).resolve(request({
       packages: [
         { packageId: A_ID, installedPreference: '1.0.0', provenance: 'actual' },
@@ -383,8 +376,8 @@ describe('local PubGrub resolver adapter', () => {
       packageId: A_ID,
       releases: [
         release('2.0.0', { [CORE_ID]: '^5.2.0' }, {
-          [LEGACY_ID]: '<5.4.0',
-          'daoyuan.regex.core.mvu.statusbar': '*',
+          ['daoyuan.unknown']: '<5.4.0',
+          'daoyuan.retired': '*',
         }),
         release('1.0.0'),
       ],
@@ -400,14 +393,14 @@ describe('local PubGrub resolver adapter', () => {
       kind: 'release-ineligible',
       nodeId: A_ID,
       version: '2.0.0',
-      componentIds: ['daoyuan.regex.core.mvu.statusbar', LEGACY_ID],
+      componentIds: ['daoyuan.retired', 'daoyuan.unknown'],
     });
   });
 
   it('names the ineligible releases of a package left without any candidate', async () => {
     const result = await resolver([{
       packageId: A_ID,
-      releases: [release('1.0.0', { [CORE_ID]: '^5.2.0' }, { [LEGACY_ID]: '*' })],
+      releases: [release('1.0.0', { [CORE_ID]: '^5.2.0' }, { ['daoyuan.unknown']: '*' })],
     }]).resolveDetailed(request({ packages: [{ packageId: A_ID }] }));
 
     expect(result.result).toMatchObject({
@@ -415,7 +408,7 @@ describe('local PubGrub resolver adapter', () => {
       diagnosticCodes: expect.arrayContaining(['RELEASE_INELIGIBLE']),
     });
     expect(result.reasons).toContainEqual(expect.objectContaining({
-      kind: 'release-ineligible', nodeId: A_ID, version: '1.0.0', componentIds: [LEGACY_ID],
+      kind: 'release-ineligible', nodeId: A_ID, version: '1.0.0', componentIds: ['daoyuan.unknown'],
     }));
   });
 

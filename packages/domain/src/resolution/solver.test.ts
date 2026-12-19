@@ -1,3 +1,4 @@
+import { registeredCardHash } from '@daoyuan/content/workshop-identity';
 import { describe, expect, it } from 'vitest';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 
@@ -10,7 +11,7 @@ import {
   type TrustedPackageReleaseV2,
   type TrustedPackageV2,
 } from './contracts';
-import { resolveWorkshopConfiguration } from './solver';
+import { prepareWorkshopCatalog, resolveWorkshopConfiguration } from './solver';
 
 const publisherId = `pub_v1_${'a'.repeat(32)}`;
 const alphaId = `mod:${publisherId}.alpha` as const;
@@ -33,7 +34,7 @@ function manifest(
 ): TrustedCardManifestV1 {
   return {
     coreVersion,
-    cardManifestHash: `sha256:${coreVersion.replaceAll('.', '').padStart(64, 'f')}`,
+    cardManifestHash: registeredCardHash(coreVersion)!,
     components: [{
       id: 'daoyuan.core',
       required: true,
@@ -72,13 +73,6 @@ function availablePackage(id: PackageId, releases: TrustedPackageReleaseV2[]): T
 }
 
 /** The official character-pool DLC: one release per exact core, version = core. */
-function characterPoolDlc(...coreVersions: string[]): TrustedPackageV2 {
-  return availablePackage(poolDlcId, coreVersions.map((coreVersion) => release(
-    coreVersion,
-    { 'daoyuan.core': coreVersion },
-  )));
-}
-
 function catalog(
   packages: TrustedPackageV2[] = [],
   options: Readonly<{
@@ -356,12 +350,28 @@ describe('Workshop installation resolver', () => {
 });
 
 describe('historical relations in resolution', () => {
+  it('evaluates transitive creator conflicts against each card without leaking a cached verdict', () => {
+    const creator = 'dlc:daoyuan.character_creator';
+    const dependent = availablePackage(alphaId, [release('1.0.0', { [betaId]: '*' })]);
+    const replacement = availablePackage(betaId, [release('1.0.0', { 'daoyuan.core': '*' },
+      { conflicts: { 'daoyuan.character_creator': '*' } })]);
+    const requiresOriginal = availablePackage(omegaId, [release('1.0.0', { 'daoyuan.character_creator': '*' })]);
+    const { resolve } = prepareWorkshopCatalog(catalog([dependent, replacement, requiresOriginal], {
+      coreVersions: ['5.6.0', '5.7.0'],
+    }));
+    expect(resolve(request({ coreVersion: '5.6.0', packages: solve(alphaId) })).status).toBe('failed');
+    const compatible = expectResolved(resolve(request({ coreVersion: '5.7.0', packages: solve(alphaId) })));
+    expect(compatible.packages.map(pkg => pkg.id)).toEqual([betaId, alphaId]);
+    expect(resolve(request({ coreVersion: '5.7.0', packages: solve(alphaId, omegaId) })).status).toBe('failed');
+    expect(resolve(request({ coreVersion: '5.7.0', packages: solve(omegaId), excludedPackageIds: [creator] })).status).toBe('failed');
+  });
+
   // The spec's worked example: two historical component dependencies.
   const historical = availablePackage(alphaId, [release('1.0.0', {
     'daoyuan.realm.xuantian': '^5.5.0',
     'daoyuan.worldbook.core.mvu': '>=5.6.0',
   })]);
-  const cores = { coreVersions: ['5.5.7', '5.6.0'] } as const;
+  const cores = { coreVersions: ['5.5.5', '5.6.0'] } as const;
 
   it('admits a core that satisfies every historical component range', () => {
     const response = expectResolved(resolve(request({
@@ -375,14 +385,14 @@ describe('historical relations in resolution', () => {
 
   it('excludes a core that misses one historical component range and names that constraint', () => {
     const response = expectFailed(resolve(request({
-      coreVersion: '5.5.7',
+      coreVersion: '5.5.5',
       packages: solve(alphaId),
     }), catalog([historical], cores)));
     const unsatisfied = response.issues.filter(({ code }) => code === 'DEPENDENCY_RANGE_UNSATISFIED');
 
     expect(unsatisfied).toEqual([expect.objectContaining({
       declaration: { declaredById: alphaId, targetId: 'daoyuan.core', range: '>=5.6.0' },
-      availableVersions: ['5.5.7'],
+      availableVersions: ['5.5.5'],
     })]);
   });
 
@@ -414,13 +424,12 @@ describe('historical relations in resolution', () => {
       packages: solve(alphaId),
     }), catalog([
       availablePackage(alphaId, [release('1.0.0', { [workshopInjectionId]: '^5.5.0' })]),
-      characterPoolDlc('5.6.0', '5.5.0'),
     ], { coreVersions: ['5.5.0', '5.6.0'] })));
 
     expect(response.packages).toContainEqual(expect.objectContaining({
       id: poolDlcId,
       version: '5.5.0',
-      selection: expect.objectContaining({ kind: 'constrained' }),
+      builtin: true,
     }));
     expect(response.loadOrder).toEqual([
       { kind: 'core', id: 'daoyuan.core' },
@@ -436,7 +445,6 @@ describe('historical relations in resolution', () => {
     }), catalog([
       availablePackage(alphaId, [release('1.0.0', { [workshopInjectionId]: '^5.5.0' })]),
       availablePackage(omegaId, [release('1.0.0', { [poolDlcId]: '>=5.6.0' })]),
-      characterPoolDlc('5.5.0', '5.6.0'),
     ], { coreVersions: ['5.5.0', '5.6.0'] })));
 
     expect(response.packages.filter(({ id }) => id === poolDlcId)).toEqual([
@@ -450,7 +458,6 @@ describe('historical relations in resolution', () => {
       packages: solve(alphaId),
     }), catalog([
       availablePackage(alphaId, [release('1.0.0', { [workshopInjectionId]: '^5.5.0', [poolDlcId]: '>=5.6.0' })]),
-      characterPoolDlc('5.5.0', '5.6.0'),
     ], { coreVersions: ['5.5.0', '5.6.0'] })));
     const declarations = response.issues.flatMap((issue) => (
       issue.code === 'DEPENDENCY_RANGE_UNSATISFIED' ? [issue.declaration] : []
@@ -458,25 +465,20 @@ describe('historical relations in resolution', () => {
 
     expect(declarations).toEqual(expect.arrayContaining([
       { declaredById: alphaId, targetId: poolDlcId, range: '>=5.6.0' },
-      { declaredById: poolDlcId, targetId: 'daoyuan.core', range: '5.6.0' },
     ]));
   });
 
-  it('does not let the core alone satisfy a historical injection dependency', () => {
-    const response = expectFailed(resolve(request({ packages: solve(alphaId) }), catalog([
-      availablePackage(alphaId, [release('1.0.0', { [workshopInjectionId]: '^5.2.0' })]),
-    ])));
-
-    expect(response.issues).toContainEqual(expect.objectContaining({
-      code: 'DEPENDENCY_TARGET_UNAVAILABLE',
-      declaration: { declaredById: alphaId, targetId: poolDlcId, range: '^5.2.0' },
-    }));
+  it.each([['5.5.5', '5.5.5'], ['5.5.4', '^5.4.2']])('supplies built-in injection for %s', (coreVersion, range) => {
+    const response = expectResolved(resolve(request({ coreVersion, packages: solve(alphaId) }), catalog([
+      availablePackage(alphaId, [release('1.0.0', { 'daoyuan.core': coreVersion, [workshopInjectionId]: range })]),
+    ], { coreVersions: [coreVersion] })));
+    expect(response.packages).toContainEqual(expect.objectContaining({ id: poolDlcId, version: coreVersion, builtin: true }));
   });
 });
 
 describe('releases that conflict with a card component', () => {
   const ineligible = release('2.0.0', undefined, {
-    conflicts: { 'daoyuan.realm.immortal': '<5.4.0', 'daoyuan.realm.xuantian': '*' },
+    conflicts: { 'daoyuan.unknown.immortal': '<5.4.0', 'daoyuan.unknown.xuantian': '*' },
   });
 
   it('skips an ineligible release in an unpinned solve and names it in the selection reason', () => {
@@ -498,7 +500,7 @@ describe('releases that conflict with a card component', () => {
             code: 'RELEASE_INELIGIBLE',
             packageId: alphaId,
             version: '2.0.0',
-            componentIds: ['daoyuan.realm.immortal', 'daoyuan.realm.xuantian'],
+            componentIds: ['daoyuan.unknown.immortal', 'daoyuan.unknown.xuantian'],
           })],
         }],
       },
@@ -506,13 +508,12 @@ describe('releases that conflict with a card component', () => {
   });
 
   it('rejects the release even when the conflict range excludes the core version', () => {
-    // The spec's worked example: `<5.4.0` still makes the release ineligible on 5.6.0.
     const response = expectFailed(resolve(request({
       coreVersion: '5.6.0',
       packages: solve(alphaId),
     }), catalog([
       availablePackage(alphaId, [release('1.0.0', { 'daoyuan.core': '^5.2.0' }, {
-        conflicts: { 'daoyuan.realm.immortal': '<5.4.0' },
+        conflicts: { 'daoyuan.unknown.immortal': '<5.4.0' },
       })]),
     ], { coreVersions: ['5.6.0'] })));
 
@@ -520,7 +521,7 @@ describe('releases that conflict with a card component', () => {
       code: 'RELEASE_INELIGIBLE',
       packageId: alphaId,
       version: '1.0.0',
-      componentIds: ['daoyuan.realm.immortal'],
+      componentIds: ['daoyuan.unknown.immortal'],
     }));
     expect(response.issues.map(({ code }) => code)).not.toContain('NODE_CONFLICT');
   });
@@ -537,7 +538,7 @@ describe('releases that conflict with a card component', () => {
       code: 'RELEASE_INELIGIBLE',
       packageId: alphaId,
       version: '2.0.0',
-      componentIds: ['daoyuan.realm.immortal', 'daoyuan.realm.xuantian'],
+      componentIds: ['daoyuan.unknown.immortal', 'daoyuan.unknown.xuantian'],
     })]);
   });
 

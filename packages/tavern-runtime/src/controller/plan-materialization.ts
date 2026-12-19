@@ -1,3 +1,5 @@
+import { registeredCardByName } from '@daoyuan/content/versioning/cards';
+import { injectionId } from '@daoyuan/content/workshop-identity';
 import {
   selectWorkshopTavernInventoryEntries,
   isWorkshopTavernEntryInventoryExactV1,
@@ -61,7 +63,7 @@ export function planForVerification(
   if (!canonicalJsonEquals(prepared.managedWorldbook?.ledger.installedBuiltinDlcs ?? null, plan.source.installedBuiltinDlcs ?? null)) {
     throw new TypeError('Plan source does not match installed built-in DLCs');
   }
-  return workshopTavernVerificationPlan(plan, prepared.inventory?.releases);
+  return workshopTavernVerificationPlan(plan, prepared.inventory?.releases, registeredCardByName(prepared.state.cardName)?.coreVersion);
 }
 
 export type VerifiedEvidence = ReadonlyMap<string, WorkshopDymodVerifiedReleaseMaterial>;
@@ -88,6 +90,8 @@ function assertSourceReplacements(capture: CaptureRecord, plan: WorkshopTavernAp
   for (const { target, declarations } of recorded) {
     for (const { packageId, version } of declarations) {
       const key = workshopTavernReleaseCoordinateKeyV1(packageId, version);
+      if (packageId === injectionId && plan.source.installedBuiltinDlcs?.includes(packageId)
+        && version === plan.target.coreVersion && !releases.has(key)) continue;
       if (!releases.has(key)) {
         return replacementFailure('replacement-content-mismatch', 'Plan source omits an installed replacement provider',
           target, { contributors: declarations });

@@ -1,3 +1,4 @@
+import { injectionId } from '@daoyuan/content/workshop-identity';
 import type { WorkshopTavernInstallationOwnership } from '@daoyuan/domain/tavern';
 import { workshopEntriesById } from '@daoyuan/domain/entry-content/facts';
 import { compareUtf16CodeUnits } from '@daoyuan/schema/text';
@@ -188,6 +189,8 @@ export function createLocalPreviewDiffV1(
   const after = new Map(proposedNodes(state).map((node) => [nodeKey(node), node] as const));
   const pins = new Set(state.hardPins.map(({ packageId }) => packageId));
   const exclusions = new Set(state.hardExclusions);
+  const converting = state.actual?.packages.some(pkg => pkg.id === injectionId && pkg.selectedRelease?.artifactSha256)
+    && state.core?.installedBuiltinDlcs?.includes(injectionId);
   const keys = [...new Set([...before.keys(), ...after.keys()])]
     .sort(compareUtf16CodeUnits);
   const nodes = Object.freeze(keys.map((key): LocalPreviewNodeDiffV1 => {
@@ -197,7 +200,7 @@ export function createLocalPreviewDiffV1(
       ? 'added' as const
       : !afterNode
         ? 'removed' as const
-        : beforeNode.version !== afterNode.version
+        : beforeNode.version !== afterNode.version || (converting && beforeNode.id === injectionId)
           ? 'version-changed' as const
           : 'unchanged' as const;
     const kind = afterNode?.kind ?? beforeNode?.kind;

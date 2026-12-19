@@ -5340,9 +5340,6 @@ importers:
       '@daoyuan/app-manifest':
         specifier: workspace:*
         version: link:../app-manifest
-      '@daoyuan/card-data':
-        specifier: workspace:*
-        version: link:../../packages/card-data
       '@daoyuan/cli':
         specifier: workspace:*
         version: link:../cli

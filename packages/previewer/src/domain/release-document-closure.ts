@@ -13,7 +13,6 @@ import {
   localPreviewInstallableAddedEntryV1,
   type LocalPreviewInstallableAddedEntryV1 as InstallableReleaseEntry,
 } from './release-entries';
-import { normalizeReleaseRelations } from '@daoyuan/domain/resolution/historical-relations';
 import { workshopReleaseInventoryEntryIds } from '@daoyuan/domain/entry-content/facts';
 import { compareBinaryText } from '@daoyuan/domain/resolution/graph';
 import { workshopTavernReleaseCoordinateKeyV1 as createReleaseKey } from '@daoyuan/domain/tavern';
@@ -89,7 +88,6 @@ type WithdrawnReleaseDocumentGapV1 = Readonly<{
 
 type ReleaseEntries = Readonly<{
   replacements: ReturnType<typeof partitionPreviewReleaseEntries>['replacements'];
-  relations: ReturnType<typeof normalizeReleaseRelations>;
   count: number;
   installable: readonly (readonly [string, InstallableReleaseEntry])[];
   signedOrder: readonly (readonly [string, InstallableReleaseEntry | undefined])[];
@@ -101,13 +99,11 @@ export function previewReleaseEntries(document: ReleaseDocument): ReleaseEntries
   const cached = entryFacts.get(document);
   if (cached) return cached;
   let ordered: ReleaseEntries['signedOrder'] | undefined;
-  let relations: ReleaseEntries['relations'] | undefined;
   const { count, installable, replacements } = partitionPreviewReleaseEntries(document.entries);
   const facts = {
     count,
     installable: installable.sort(([a], [b]) => compareBinaryText(a, b)),
     replacements,
-    get relations() { return relations ??= normalizeReleaseRelations(document); },
     get signedOrder() {
       // Retain a missing definition so the planner can identify the malformed release.
       return ordered ??= workshopReleaseInventoryEntryIds(document.ordering).flatMap((entryId) => {

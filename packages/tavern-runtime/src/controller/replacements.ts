@@ -1,6 +1,7 @@
+import { injectionId, BUNDLE_CORE_VERSION, isCardOwner } from '@daoyuan/content/workshop-identity';
+import { injectionReplacements } from '@daoyuan/card-data/character-pool-dlc';
 import { compileDirectory, directoryUids } from '@daoyuan/card-data/bundles';
 import { workshopDirectoryController, type WorkshopDirectory } from '@daoyuan/domain/tavern/directory-contract';
-import { BUNDLE_CORE_VERSION, isCardOwner } from '@daoyuan/content/workshop-identity';
 import type { PublishedReplacement } from '@daoyuan/domain/entry-content';
 import { cardEntryOwner, type PublishedCardManifest } from '@daoyuan/domain/card-manifest';
 import type { WorkshopDymodVerifiedTransport } from '@daoyuan/rules/transport/verifier';
@@ -24,9 +25,6 @@ import {
   type WorkshopTavernReplacementRecordV1,
   type WorkshopTavernReplacementTargetV1,
 } from '@daoyuan/domain/tavern';
-import {
-  WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT,
-} from '@daoyuan/domain/tavern/character-regex-contract';
 import { characterPoolSlotIssues, workshopReplacementContentSha256 } from '@daoyuan/domain/tavern/replacement-content';
 import * as Effect from 'effect/Effect';
 
@@ -87,7 +85,9 @@ type PlanPackage = WorkshopTavernApplyPlan['target' | 'source']['packages'][numb
 function replacementSide(plan: WorkshopTavernApplyPlan, name: 'source' | 'target', evidence: VerifiedEvidence) {
   const packages: readonly PlanPackage[] = plan[name].packages;
   const byId = new Map(packages.map(pkg => [pkg.release.packageId, pkg]));
-  return { name, byId, verified: (pkg: PlanPackage) => evidence.get(workshopTavernPlanReleaseKeyV1(pkg.release)) };
+  const injection = plan[name].installedBuiltinDlcs?.includes(injectionId)
+    ? workshopEntriesById(injectionReplacements(plan.target.coreVersion!)) : undefined;
+  return { name, byId, injection, verified: (pkg: PlanPackage) => evidence.get(workshopTavernPlanReleaseKeyV1(pkg.release)) };
 }
 
 type Side = ReturnType<typeof replacementSide>;
@@ -151,6 +151,7 @@ function packageOriginal(
 
 function declarationPatches(side: Side, record: Pick<PlanReplacement, 'target' | 'kind' | 'declarations'>) {
   const result = bindWorkshopEntryPatches(record, ({ packageId, version }) => {
+    if (packageId === injectionId && side.injection) return side.injection;
     const pkg = side.byId.get(packageId);
     const material = pkg?.release.version === version ? side.verified(pkg) : undefined;
     return material && workshopEntriesById(material.replacements);
@@ -209,12 +210,12 @@ function assertSourceTargetsReconciled(plan: WorkshopTavernApplyPlan, side: Side
  * the runtime recognizes its slots by it.
  */
 function assertCharacterPoolSlots(
-  dlc: PlanPackage | undefined,
+  dlc: string | undefined,
   card: WorkshopTavernPinnedCard | null,
   replacements: readonly (Pick<ResolvedReplacement, 'target' | 'declarations' | 'kind'> & { content: unknown })[],
 ): void {
   if (dlc === undefined) return;
-  const [invalid] = characterPoolSlotIssues(card?.coreVersion, dlc.release.version, replacements);
+  const [invalid] = characterPoolSlotIssues(card?.coreVersion, dlc, replacements);
   if (!invalid) return;
   if (invalid.reason !== 'template') {
     return replacementFailure('replacement-target-unavailable', 'The character-pool release does not patch this card version’s slot',
@@ -231,7 +232,7 @@ function assertCharacterPoolSlots(
  * in the same preflight and final readback scope without writing them.
  */
 function checkEffectiveInjection(
-  dlc: PlanPackage,
+  dlc: string,
   card: WorkshopTavernPinnedCard,
   capture: CoreCapture,
   replacements: readonly ResolvedReplacement[],
@@ -317,7 +318,8 @@ export const resolvePlanReplacements = Effect.fn('tavern.controller.resolve-repl
   }>,
 ): Effect.fn.Return<ReplacementResolution, unknown> {
   const { capture, plan, evidence } = input;
-  const pool = plan.target.packages.find(({ release }) => release.packageId === WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.dlcPackageId);
+  const pool = plan.target.installedBuiltinDlcs?.includes(injectionId) ? plan.target.coreVersion
+    : plan.target.packages.find(pkg => pkg.release.packageId === injectionId)?.release.version;
   const needsCard = plan.target.coreVersion !== undefined || pool !== undefined;
   const card = needsCard && input.coreCardSource !== null
     ? yield* input.coreCardSource.resolve({

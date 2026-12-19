@@ -1,3 +1,4 @@
+import { registeredCardHash } from '@daoyuan/content/workshop-identity';
 import {
   resolverRequestDataSchema,
   trustedCatalogSnapshotDataSchemaV2,
@@ -77,7 +78,7 @@ function vector(
     catalog: trustedCatalogSnapshotDataSchemaV2.parse({
       cardManifests: [{
         coreVersion: '5.2.0',
-        cardManifestHash: `sha256:${HASH}`,
+        cardManifestHash: registeredCardHash('5.2.0')!,
         components: [{
           id: CORE, required: true, dependencies: {}, conflicts: {}, entries: [],
         }, ...(options.frozenComponents ?? [])],
@@ -158,28 +159,23 @@ export const solverSemanticVectors: readonly SolverSemanticVector[] = [
   ], { satisfiable: false }),
   vector('a historical injection dependency requires the character-pool DLC', [
     pkg(A, release('1.0.0', { [INJECTION]: '^5.2.0' })),
-    pkg(POOL_DLC, release('5.2.0', { [CORE]: '5.2.0' })),
   ]),
-  vector('the core alone does not satisfy a historical injection dependency', [
-    pkg(A, release('1.0.0', { [INJECTION]: '^5.2.0' })),
+  vector('a mismatched exact injection requirement fails', [
+    pkg(A, release('1.0.0', { [INJECTION]: '5.6.0' })),
   ], { satisfiable: false }),
-  vector('the character-pool DLC release must satisfy the historical range and the fixed core', [
-    pkg(A, release('1.0.0', { [INJECTION]: '^5.2.0' })),
-    pkg(POOL_DLC, release('5.6.0', { [CORE]: '5.6.0' }), release('5.2.0', { [CORE]: '5.2.0' })),
-  ]),
-  vector('no character-pool DLC release for the fixed core is unsatisfiable', [
-    pkg(A, release('1.0.0', { [INJECTION]: '^5.2.0' })),
-    pkg(POOL_DLC, release('5.6.0', { [CORE]: '5.6.0' })),
-  ], { satisfiable: false }),
+  vector('an excluded built-in cannot satisfy a transitive injection dependency', [
+    pkg(A, release('1.0.0', { [B]: '*' })),
+    pkg(B, release('1.0.0', { [INJECTION]: '^5.2.0' })),
+  ], { excludedPackageIds: [POOL_DLC], satisfiable: false }),
   vector('a release that conflicts with a card component is not a solve candidate', [
     pkg(A, release('2.0.0', { [CORE]: '^5.2.0' }, { [REALM]: '<5.4.0' }), release('1.0.0')),
   ]),
   vector('a pinned release that conflicts with a card component fails', [
     pkg(A, release('2.0.0', { [CORE]: '^5.2.0' }, { [REALM]: '<5.4.0' }), release('1.0.0')),
   ], { roots: pin('2.0.0'), satisfiable: false }),
-  vector('a card component conflict is never read as a core conflict', [
+  vector('a nonmatching core-owned component conflict permits installation', [
     pkg(A, release('1.0.0', { [CORE]: '^5.2.0' }, { [REALM]: '<5.0.0' })),
-  ], { satisfiable: false }),
+  ]),
   vector('a core conflict in range is unsatisfiable', [
     pkg(A, release('1.0.0', { [B]: '*' })),
     pkg(B, release('1.0.0', { [C]: '*' }, { [CORE]: '^5.2.0' })),

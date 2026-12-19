@@ -1628,34 +1628,29 @@ describe('Workshop Tavern built-in switch plan', () => {
 describe('Workshop Tavern in-place replacement plan', () => {
   it('installs the eight-patch character-pool DLC with zero physical additions', async () => {
     const scenario = poolScenario();
-    expect(scenario.dlc.exactRelease.entries).toEqual([]);
     const proposal = await executeLocalPreviewProposalActionV1(
       createLocalPreviewProposalStateV1(scenario.actual),
       {
         actionId: 'install-character-pool-dlc',
-        action: { kind: 'select-exact-release', release: scenario.dlc.exactRelease },
-        ...actionPorts([scenario.dlc.exactRelease]),
+        action: { kind: 'add-package', packageType: 'dlc', packageId: DLC_PACKAGE_ID },
+        ...actionPorts(),
       },
     );
-    const { input, view } = await withReplacements(poolPlanInput(scenario, proposal));
+    const { input, view } = await withReplacements(poolPlanInput(scenario, proposal, []));
     expect(view.proposed?.issues).toEqual([]);
     // Every slot still holds its published original: a newly patched entry is never a local edit.
     expect([...view.observed.values()]).toEqual(Array(8).fill('exact'));
 
     const result = createWorkshopTavernApplyPlanDraft(input);
 
-    expect(result.plan.target.packages).toEqual([{
-      release: expect.objectContaining({ packageId: DLC_PACKAGE_ID, version: CORE_VERSION }),
-      installationOwnership: 'manual',
-      contentVersion: 4,
-      entries: [],
-    }]);
+    expect(result.plan.target.packages).toEqual([]);
+    expect(result.plan.target.installedBuiltinDlcs).toEqual([DLC_PACKAGE_ID]);
     const expected = await Promise.all(POOL_SOURCE_ENTRY_IDS.map(async (entryId, index) => {
       const target = { packageId: 'daoyuan.core', entryId };
       return {
         target,
         kind: 'regex',
-        declarations: [{ packageId: DLC_PACKAGE_ID, version: CORE_VERSION, entryId: poolPatchEntryId(index) }],
+        declarations: [{ packageId: DLC_PACKAGE_ID, version: CORE_VERSION, entryId }],
         contentSha256: await workshopReplacementContentSha256({
           target,
           kind: 'regex',
@@ -1669,7 +1664,7 @@ describe('Workshop Tavern in-place replacement plan', () => {
     );
     expect(result.plan.source.replacements).toEqual([]);
     expect(result.plan.target.cardRegexes).toEqual([]);
-    expect(result.plan.evidence).toEqual([expect.objectContaining({ packageId: DLC_PACKAGE_ID })]);
+    expect(result.plan.evidence).toEqual([]);
     // The plan carries hashes, never the patched bodies.
     expect(JSON.stringify(result.plan)).not.toContain('replaceString');
   });
@@ -1900,7 +1895,7 @@ describe('Workshop Tavern in-place replacement plan', () => {
       version: '1.0.0',
       hash: 'd4',
       dependencies: { 'daoyuan.core': '>=5.2.0 <6.0.0' },
-      conflicts: { [WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.legacy]: '*' },
+      conflicts: { ['daoyuan.retired.unknown']: '*' },
       additions: {
         [OWNER_ENTRY_ID]: {
           type: 'worldbook',
@@ -1938,7 +1933,7 @@ describe('Workshop Tavern in-place replacement plan', () => {
       effect: 'blocking',
       subjects: [expect.objectContaining({
         packageId: 'dlc:daoyuan.ineligible_fixture',
-        componentIds: [WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT.componentIds.legacy],
+        componentIds: ['daoyuan.retired.unknown'],
       })],
     })]));
     // Import keeps its observed inventory; apply stays blocked until it is removed or upgraded.

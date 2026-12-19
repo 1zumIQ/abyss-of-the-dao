@@ -1210,7 +1210,7 @@ describe('Scripts DYM transport verifier against Workshop artifacts', () => {
     const removed = { ...retained.release, packageId: 'mod:publisher.removed' };
     const releases = new Map([retained.release, removed].map(release => [release.packageId, release]));
     const verify = (installedBuiltinDlcs: string[]) => transportVerifier().verify({
-      plan: workshopTavernVerificationPlan({ ...plan, source: { ...plan.source, installedBuiltinDlcs } }, releases),
+      plan: workshopTavernVerificationPlan({ ...plan, source: { ...plan.source, installedBuiltinDlcs } }, releases, dlc.version),
       registrySnapshot, artifacts: [],
     });
     await expect(verify([dlc.packageId])).resolves.toMatchObject({ materials: [] });

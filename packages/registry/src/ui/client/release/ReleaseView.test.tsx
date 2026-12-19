@@ -334,10 +334,10 @@ describe('ReleaseView historical relations', () => {
     );
     expect(within(relationsPanel()).getByText('daoyuan.realm.xuantian').parentElement)
       .toHaveTextContent(t('read_as_value', { value1: 'daoyuan.core' }));
-    expect(screen.queryByText(t('this_version_cannot_be_installed'))).not.toBeInTheDocument();
+    expect(screen.queryByText(t('historical_conflicts'))).not.toBeInTheDocument();
   });
 
-  it('keeps a release that conflicts with a card component listed, marked as not installable', () => {
+  it('keeps a release that conflicts with a card component listed, with a compatibility notice', () => {
     renderReleaseView(null, {
       relationCounts: { dependencies: 1, conflicts: 2 },
       relations: {
@@ -352,7 +352,7 @@ describe('ReleaseView historical relations', () => {
       },
     });
 
-    const notice = screen.getByText(t('this_version_cannot_be_installed')).closest('section')!;
+    const notice = screen.getByText(t('historical_conflicts')).closest('section')!;
     expect(notice).toHaveTextContent(t('conflicts_with_retired_card_components_value', {
       value1: 'daoyuan.realm.immortal, daoyuan.regex.workshop_character_injection',
     }));

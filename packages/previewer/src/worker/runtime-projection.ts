@@ -1,3 +1,5 @@
+import { injectionForCard } from '@daoyuan/content/workshop-identity';
+import { injectionReplacements } from '@daoyuan/card-data/character-pool-dlc';
 import { cardBundles, directoryChanged, directoryUids } from '@daoyuan/card-data/bundles';
 import {
   projectLocalPreviewPackageContentInventoryV1,
@@ -163,7 +165,10 @@ export class WorkshopPreviewProjectionMemo {
 
 function bundleControls({ binding, proposalState, replacements }: WorkshopPreviewProjectionState) {
   if (binding?.status !== 'exact' || !proposalState?.core) return undefined;
-  const releases = cardBundles(binding.coreVersion);
+  const pool = injectionForCard(binding.coreVersion);
+  const releases = [...cardBundles(binding.coreVersion), ...(pool ? [{
+    ...pool, memberEntryIds: injectionReplacements(pool.version).map(item => item.entryId),
+  }] : [])];
   if (!releases.length) return undefined;
   const installed = new Set(proposalState.core.installedBuiltinDlcs);
   const proposed = new Map(proposalState.core.entries.map(entry => [entry.entryId, entry]));
@@ -180,7 +185,7 @@ function bundleControls({ binding, proposalState, replacements }: WorkshopPrevie
     });
   }
   return {
-    directDirectory: Object.values(directoryUids).some(uid => enabled.has(uid)),
+    directDirectory: !!binding.manifest.preinstalledDlcs && Object.values(directoryUids).some(uid => enabled.has(uid)),
     directoryChanged: replacements?.proposed?.directoryEdit || directoryChanged(binding.coreVersion, installed, enabled),
     bundles: releases.map(({ packageId, displayName, memberEntryIds }) => ({
       packageId, displayName, installed: installed.has(packageId),

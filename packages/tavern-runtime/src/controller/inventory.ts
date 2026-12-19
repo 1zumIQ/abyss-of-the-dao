@@ -1,3 +1,5 @@
+import { registeredCardByName } from '@daoyuan/content/versioning/cards';
+import { BUNDLE_CORE_VERSION } from '@daoyuan/content/workshop-identity';
 import { WORKSHOP_TAVERN_CHARACTER_REGEX_CONTRACT } from '@daoyuan/domain/tavern/character-regex-contract';
 import { builtinDlcs, bundleUid, compileDirectory, directoryUids } from '@daoyuan/card-data/bundles';
 import { workshopDirectoryController, type WorkshopDirectory } from '@daoyuan/domain/tavern/directory-contract';
@@ -573,7 +575,7 @@ export function projectWorkshopTavernRuntimeContent(
 }
 
 function projectRuntimeContent(
-  { characterId, bindings }: Pick<WorkshopTavernOwnershipScan, 'characterId' | 'bindings'>,
+  { characterId, bindings, cardName }: Pick<WorkshopTavernOwnershipScan, 'characterId' | 'bindings' | 'cardName'>,
   primary: WorkshopTavernWorldbookProjection | null,
   managed: ManagedWorldbook | null,
   worldbook: WorkshopTavernWorldbookProjection | null,
@@ -584,7 +586,8 @@ function projectRuntimeContent(
   for (const entry of primary?.entries ?? []) {
     if (entry.enabled) builtins.set(entry.uid, { primaryKeys: entry.strategy.keys });
   }
-  if (managed?.ledger.installedBuiltinDlcs) {
+  const card = registeredCardByName(cardName);
+  if (managed?.ledger.installedBuiltinDlcs && card?.coreVersion === BUNDLE_CORE_VERSION) {
     const installed = new Set(managed.ledger.installedBuiltinDlcs);
     for (const bundle of builtinDlcs) {
       if (!installed.has(bundle.packageId)) for (const uid of bundle.uids) builtins.delete(uid);

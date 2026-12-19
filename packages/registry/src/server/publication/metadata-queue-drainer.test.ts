@@ -550,7 +550,7 @@ describe('Workshop Registry Queue writer', () => {
 
     await expect(harness.service.publishRequest(IDS.request)).resolves.toMatchObject({
       status: 'failed',
-      failure: { code: 'REGISTRY_MAINTENANCE_CATALOG_INVALID', phase: 'compose', retryable: false },
+      failure: { code: 'REGISTRY_MAINTENANCE_DRIFT_INCOMPATIBLE', phase: 'compose', retryable: false },
     });
     expect(harness.getRequest().status).toBe('failed');
     expect(harness.compareAndSwap).not.toHaveBeenCalled();
