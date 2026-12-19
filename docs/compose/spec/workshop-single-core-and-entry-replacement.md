@@ -28,9 +28,8 @@ identify unavailable members.
 
 Use the ordinary switch preview and confirmation flow. **Turn all on**
 and **Turn all off** affect every editable member. **Restore defaults**
-applies each editable member's effective default. For example, the
-unmodified 5.6.0 Xuantian group restores one controller on and nine
-resources off.
+applies each editable member's effective default. For example, a group
+can restore an enabled controller and disabled resources in one action.
 
 ## Historical releases
 
@@ -157,19 +156,19 @@ For example, DLC 5.6.0 directly requires `"daoyuan.core": "5.6.0"`.
 A Mod requiring `"dlc:daoyuan.workshop_character_pool": "^5.5.0"` can use
 that release on core 5.6.0.
 
-Generate eight `regex` replacements and zero additions from the
+Generate one `regex` replacement per slot and zero additions from the
 [character Regex contract](../../../packages/domain/src/tavern/character-regex-contract.ts).
 Each changes only `findRegex` and `replaceString` on one original slot.
 Merge other providers normally. Before writing, Preview and Tavern preflight
-verify all eight final templates against the reviewed bodies for the card's
+verify all final templates against the reviewed bodies for the card's
 core version. A mismatch blocks the plan. Card data supplies the original pools and
 the runtime performs the draw.
 
 The accepted [5.7.0 extension](./workshop-preinstalled-dlcs-and-text-patches.md#runtime-directories)
 keeps this package ID and displays Workshop Injection (创意工坊注入).
-Its EC 4 release requires core 5.7.0 and adds two Worldbook replacements
-using `textPatch` alongside the eight Regex JSON patches. It has ten
-replacements and zero additions. Verify all three reviewed directory reads
+Its EC 4 release requires core 5.7.0 and uses a Worldbook `textPatch` per
+controller alongside the Regex JSON patches. The release contains only
+replacements. Verify every reviewed directory read
 after merging while permitting independent edits elsewhere. Publish 5.7.0 as the
 first injection release for core 5.7.0. Preserve earlier pool-only releases.
 Follow the [migration rules](./workshop-preinstalled-dlcs-and-text-patches.md#migration-from-56x-to-570)
@@ -225,8 +224,8 @@ contains Workshop templates.
 
 ## Acceptance
 
-- Resolve an eight-patch DLC with zero added entries and allow removal of
-  a blocked historical release. Verify all eight switches survive.
+- Resolve a replacement-only DLC and allow removal of
+  a blocked historical release. Verify all slot switches survive.
 - Combine a description edit and two outfit appends in different selection
   orders. Preview and preflight must agree. Reimport without duplicates,
   restore a local edit, remove one provider, then remove the last after

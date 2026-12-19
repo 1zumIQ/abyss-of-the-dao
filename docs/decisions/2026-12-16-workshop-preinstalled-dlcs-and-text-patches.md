@@ -11,10 +11,9 @@
 
 ## Context
 
-In 5.6.0, switching off the three characters and faction in the original
-Taohuazhuozhuo group leaves their introductions in two shared indexes.
-The Xuantian controller reads both through `getwi`. Static Regex rosters
-can still draw the characters.
+Disabling a faction or character entry can leave its introduction in a
+shared directory read through `getwi`. Static Regex rosters can also
+continue to draw disabled characters.
 
 Workshop does not control card layouts. It consumes upstream releases as
 immutable inputs and must support their existing content organization,
@@ -32,9 +31,8 @@ from logical core and reinsert them with per-bundle text patches. Such
 patches track installation but cannot by themselves reflect independent
 entry switches. Multiple providers would also edit the same directories.
 
-Keep the three complete directories in core. Characters can be listed
-in either realm. Use one EC 4 `textPatch` per controller (93
-and 155) to change only directory reads so unrelated edits can merge. Render
+Keep complete directories in core. Use one EC 4 `textPatch` per controller
+to change only directory reads so unrelated edits can merge. Render
 the rows from versioned card resources and effective entry state at prompt
 time. The original reads remain available for standalone operation and as
 fallback. The [specification](../compose/spec/workshop-preinstalled-dlcs-and-text-patches.md#runtime-directories)
@@ -84,7 +82,7 @@ does not prevent an otherwise valid content change.
 - Unavailable history, uncertain alignment and incompatible edits require
   an author refresh. Disjoint template edits can still interact at runtime.
   Preview identifies rebases and displays the combined text without executing it.
-- A directory-only change also installs the eight pool replacements.
+- A directory-only change also installs the pool replacements.
   A conflicting Regex can therefore prevent directory injection. Declining
   injection or falling back to static reads may expose disabled content.
   Preview must explain the affected output. No partial package is installed.

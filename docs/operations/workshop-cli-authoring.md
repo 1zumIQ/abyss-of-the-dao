@@ -150,8 +150,10 @@ publication can subsequently complete the same work item.
 ## Preinstalled content DLCs
 
 For 5.7.0, use the existing administrator command `workshop package create`
-with `--type dlc` and one of the reserved slugs in the [bundle mapping](../../packages/content/src/workshop-identity/bundles.ts).
-Use the part after `dlc:daoyuan.` as the slug. On first creation the server verifies the corresponding
+with `--type dlc`. Read `packageId` from the corresponding
+[bundle resource](../../packages/content/src/workshop-identity/preinstalled-dlcs/5.7.0)
+and use the part after `dlc:daoyuan.` as the slug. On first creation the
+server verifies the corresponding
 card originals and seeds the draft with their permanent entry IDs, native
 switch defaults and exact core dependency. Check the initial draft with
 `workshop draft get`. Do not reimport its entries from Tavern, which would
@@ -162,9 +164,9 @@ assign different IDs. Validation, submission and approval remain separate.
 `dlc:daoyuan.workshop_character_pool` has one
 [release per supported core version](../compose/spec/workshop-single-core-and-entry-replacement.md#official-character-pool-dlc).
 Card Data generates its contents. The 5.7.0 release uses the display name
-Workshop Injection (创意工坊注入) and the same package ID. It carries eight
-Regex replacements plus an EC 4 `textPatch` on each of UIDs 93 and 155 for the
-three directory reads. Earlier releases carry the eight Regex replacements alone.
+Workshop Injection (创意工坊注入) and the same package ID. It combines
+pool Regex replacements with an EC 4 `textPatch` per directory controller.
+Earlier releases carry only the pool Regex replacements.
 
 To publish the release for a core version, create or reuse that version's DLC
 draft as an administrator: `workshop package create --type dlc` for the first
