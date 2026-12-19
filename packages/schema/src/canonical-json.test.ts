@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import {
   CanonicalJsonStringLengths,
-  type CanonicalJsonTexts,
+  CanonicalJsonTexts,
   canonicalJsonByteLength,
   canonicalJsonEquals,
   canonicalizeJson,
@@ -14,18 +14,25 @@ import {
 } from '@daoyuan/schema/canonical-json';
 
 describe('canonical JSON', () => {
-  it('copies the recorded text of a frozen subtree and walks a mutable one', () => {
-    const part = Object.freeze({ b: [1, 2], a: 'x' });
-    const mutable = { b: [1, 2], a: 'x' };
-    const known: CanonicalJsonTexts = new WeakMap([[part, '{"a":"x","b":[1,2]}']]);
-    expect(canonicalizeJson({ parts: [part, mutable] }, known))
-      .toBe(canonicalizeJson({ parts: [part, mutable] }));
+  it('records only its own text of a deeply frozen value and reuses it', () => {
+    const part = Object.freeze({ b: Object.freeze([1, 2]), a: 'x' });
+    const shallow = Object.freeze({ b: [1, 2], a: 'x' });
+    const texts = new CanonicalJsonTexts();
+    expect(texts.record(part)).toBe('{"a":"x","b":[1,2]}');
+    expect(texts.record(shallow)).toBe('{"a":"x","b":[1,2]}');
+    expect(canonicalizeJson({ parts: [part, shallow] }, texts))
+      .toBe(canonicalizeJson({ parts: [part, shallow] }));
 
-    // A recorded text stands for its frozen subtree without walking it again.
-    known.set(part, '"recorded"');
-    known.set(mutable, '"ignored"');
-    expect(requireCanonicalJson({ parts: [part, mutable] }, known))
-      .toBe('{"parts":["recorded",{"a":"x","b":[1,2]}]}');
+    // The recorded part is copied; the shallowly frozen one was not recorded and is walked again.
+    const walked = vi.spyOn(Object, 'getOwnPropertyDescriptor');
+    try {
+      requireCanonicalJson({ parts: [part, shallow] }, texts);
+      const visited = walked.mock.calls.map(([target]) => target);
+      expect(visited).not.toContain(part);
+      expect(visited).toContain(shallow);
+    } finally {
+      walked.mockRestore();
+    }
   });
 
   it('streams the same bytes across surrogate, escape and field boundaries', () => {
