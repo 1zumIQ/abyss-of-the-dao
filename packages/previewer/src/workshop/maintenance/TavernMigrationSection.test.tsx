@@ -381,6 +381,21 @@ describe('Settings › Migration section', () => {
     });
   });
 
+  it('offers a switch-only source without requiring any manually installed package', async () => {
+    const switches = [{ packageId: 'dlc:daoyuan.taohuazhuozhuo', entryId: 'peach', enabled: false }];
+    const { fake } = renderSection({
+      ...inspection([record('other_012345')]),
+      switchSources: [{ recordHandle: null, label: '5.6.0 (1)', switches }],
+    });
+    await screen.findByText(worldbook('other_012345'));
+    openView('view.migrate');
+    fireEvent.click(screen.getByRole('radio', { name: /5\.6\.0/u }));
+    expect(screen.getByRole('checkbox', { name: t('migrate.switches', { count: 1 }) })).toBeChecked();
+    fireEvent.click(screen.getByRole('link', { name: t('migrate.review') }));
+    expect(takeWorkshopMigrationHandoff()).toMatchObject({ switches, packages: [] });
+    expect(fake.applyMaintenance).not.toHaveBeenCalled();
+  });
+
   describe('a failed check', () => {
     afterEach(() => {
       // Unmount first: the switch follows the stored preference.

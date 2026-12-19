@@ -543,7 +543,8 @@ function MigrateView({
 }>) {
   const name = useId();
   const [selected, setSelected] = useState<string | null>(null);
-  const source = sources.find(({ record }) => record.handle === selected) ?? null;
+  const source = sources.find(({ handle }) => handle === selected) ?? null;
+  const [copySwitches, setCopySwitches] = useState(false);
   return (
     <>
       <p className={styles.intro}>{t('migrate.description')}</p>
@@ -553,24 +554,30 @@ function MigrateView({
           <ul aria-label={t('migrate.source')} className={styles.rows} role="radiogroup">
             {sources.map((item) => (
               <ChoiceRow
-                checked={selected === item.record.handle}
+                checked={selected === item.handle}
                 disabled={busy}
-                key={item.record.handle}
+                key={item.handle}
                 label={t('migrate.sourceLabel', { name: item.label, count: item.packages.length })}
                 name={name}
-                onSelect={() => setSelected(item.record.handle)}
+                onSelect={() => { setSelected(item.handle); setCopySwitches(item.packages.length === 0); }}
               >
-                <ChoiceSummary
+                {item.record === null ? item.label : <ChoiceSummary
                   meta={recordMeta(item.record, t)}
                   record={item.record}
                   t={t}
                   title={recordTitle(item.record, inspection.currentCard.displayName, t)}
-                />
+                />}
               </ChoiceRow>
             ))}
           </ul>
         )}
       </Group>
+      {source?.switches ? (
+        <label>
+          <input checked={copySwitches} disabled={busy || source.packages.length === 0} onChange={event => setCopySwitches(event.target.checked)} type="checkbox" />
+          {t('migrate.switches', { count: source.switches.length })}
+        </label>
+      ) : source && <p className={styles.intro}>{t('migrate.noSwitches')}</p>}
       <ActionBar hint={t('migrate.reviewHint')}>
         {source === null || busy ? (
           <Button disabled type="button">
@@ -579,7 +586,7 @@ function MigrateView({
           </Button>
         ) : (
           <Button asChild>
-            <NavigationLink href={publicPageRoute('/workshop/configurations')} onClick={() => onReview(source)}>
+            <NavigationLink href={publicPageRoute('/workshop/configurations')} onClick={() => onReview(copySwitches ? source : { ...source, switches: undefined })}>
               {t('migrate.review')}
               <ArrowRight aria-hidden="true" data-icon="inline-end" />
             </NavigationLink>
@@ -753,6 +760,7 @@ export function TavernMigrationSection({
                 publishWorkshopMigrationHandoff({
                   sourceLabel: source.label,
                   packages: source.packages,
+                  ...(source.switches && { switches: source.switches }),
                   bridgeReleaseId: bridge.releaseId,
                   bridgeGeneration: bridge.generation,
                 });

@@ -1,4 +1,7 @@
 import { verifyBundleBindings } from './bundle-bindings';
+import { BUNDLE_CORE_VERSION } from '@daoyuan/content/workshop-identity';
+import { getCardManifestRegistration } from '@daoyuan/content/versioning/cards';
+import { readMigrationSources } from './maintenance/migration';
 import { collectTavernHelperScriptIdsV1 } from '@daoyuan/domain/tavern/helper-script';
 import * as Effect from 'effect/Effect';
 import * as Latch from 'effect/Latch';
@@ -1696,7 +1699,8 @@ export class WorkshopTavernController {
   #readInstallations(
     scope: HostOperationScope,
     touched: readonly string[] = [],
-  ): Effect.Effect<MaintenanceRead, unknown> {
+    inspect = false,
+  ): Effect.Effect<MaintenanceRead & { projected?: ReturnType<typeof projectInstallationInspection> }, unknown> {
     const capabilities = this.#adapter.installationMaintenance;
     if (capabilities === null) return Effect.fail(maintenanceUnavailable());
     return this.#withReadScope(scope, 'durable', (reader) => Effect.gen({ self: this }, function* () {
@@ -1705,8 +1709,9 @@ export class WorkshopTavernController {
         return yield* Effect.fail(new WorkshopTavernHostError('character-changed', 'Workshop Tavern session character changed'));
       }
       const readControls = installationControlReader(scan.characterId);
+      const migration = inspect && scan.cardName === getCardManifestRegistration(BUNDLE_CORE_VERSION)?.formalName;
       const links: WorkshopTavernCharacterLinks = capabilities.characterLinks
-        ? yield* thrownAsFailure(reader.describeCharacterLinks(otherClaimantIds(scan, readControls))).pipe(
+        ? yield* thrownAsFailure(reader.describeCharacterLinks(otherClaimantIds(scan, readControls), migration)).pipe(
             Effect.catch((error) => Effect.succeed({
               cards: [],
               complete: false,
@@ -1723,16 +1728,18 @@ export class WorkshopTavernController {
       // Repairs compare only the raw book, so a book with entries the content
       // model cannot represent is still repairable.
       for (const name of touched) books.set(name, yield* reader.readWorldbook(name, { fingerprintOnly: true }));
-      return {
-        view: classifyInstallations({
-          scan,
-          readControls,
-          links,
-          canDetachBindings: capabilities.detachWorldbookBinding,
-          canDeleteWorldbooks: capabilities.deleteWorldbook,
-        }),
-        books,
-      };
+      const view = classifyInstallations({
+        scan,
+        readControls,
+        links,
+        canDetachBindings: capabilities.detachWorldbookBinding,
+        canDeleteWorldbooks: capabilities.deleteWorldbook,
+      });
+      if (!inspect) return { view, books };
+      const projected = projectInstallationInspection(view, this.#createOpaqueId);
+      const switchSources = migration ? yield* readMigrationSources(reader, view, projected.inspection) : [];
+      const inspection = switchSources.length ? { ...projected.inspection, switchSources } : projected.inspection;
+      return { view, books, projected: { ...projected, inspection } };
     }));
   }
 
@@ -1787,12 +1794,12 @@ export class WorkshopTavernController {
         this.#emitFailure(emit, message.actionId, this.#endStale(action), false);
         return;
       }
-      const read = yield* this.#readInstallations(action);
+      const read = yield* this.#readInstallations(action, [], true);
       if (!this.#isActionCurrent(actionEpoch)) {
         this.#emitFailure(emit, message.actionId, this.#endStale(action), false);
         return;
       }
-      const { inspection, table } = projectInstallationInspection(read.view, this.#createOpaqueId);
+      const { inspection, table } = read.projected!;
       this.#maintenanceHandles = table;
       this.#preparedMaintenance = null;
       this.#emit(emit, { type: 'installations', actionId: message.actionId, inspection });

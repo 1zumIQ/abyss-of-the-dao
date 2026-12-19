@@ -1,6 +1,6 @@
 import {
   WORKSHOP_TAVERN_FRAME_MESSAGE_SOURCE,
-  workshopTavernHostMessageDataSchemaV7,
+  workshopTavernHostMessageCodec,
   type WorkshopTavernFrameMessage,
   type WorkshopTavernHostMessage,
   type WorkshopTavernInstallationInspectionV1,
@@ -318,7 +318,7 @@ async function connect(adapter: WorkshopTavernAdapter) {
   });
   const emitted: WorkshopTavernHostMessage[] = [];
   const emit = (message: WorkshopTavernHostMessage) => {
-    emitted.push(workshopTavernHostMessageDataSchemaV7.parse(message));
+    emitted.push(workshopTavernHostMessageCodec.decode(workshopTavernHostMessageCodec.encode(message)).data);
   };
   const send = async (message: FrameBody) => {
     await controller.handle({ ...frame(), ...message } as WorkshopTavernFrameMessage, emit);
@@ -336,6 +336,31 @@ async function connect(adapter: WorkshopTavernAdapter) {
   }
   return { controller, emitted, emit, send, inspect, apply };
 }
+
+it('offers reviewed primary switches without a manual installation and keeps unreadable sources optional', async () => {
+  const adapter = new MaintenanceAdapter();
+  const scan = await runPromise(adapter.scanInstallations());
+  adapter.scanInstallations = () => Effect.succeed({ ...scan, cardName: '《道渊》v5.7' });
+  adapter.describeCharacterLinks = () => Effect.succeed({ cards: [], complete: true, migrationCards: [
+    { characterId: 'bob.png', primary: 'Bob' },
+    { characterId: 'carol.png', primary: 'Missing' },
+  ] });
+  const originalRead = adapter.readWorldbook.bind(adapter);
+  adapter.readWorldbook = name => name !== 'Bob' ? originalRead(name) : Effect.succeed({
+    name, unusableItems: [{ position: 5, id: 295, name: 'Unreadable twin', enabled: true }], entries: [
+      { ...binding(ids.a, 'bob.png'), uid: 302, name: '势力详情：桃花宗', enabled: false },
+      { ...binding(ids.a, 'bob.png'), uid: 293, name: '人物详情：桃幽\nLocal note', enabled: true },
+      { ...binding(ids.a, 'bob.png'), uid: 294, name: 'Unrelated', enabled: true },
+      { ...binding(ids.a, 'bob.png'), uid: 295, name: '人物详情：桃夭诺', enabled: true },
+    ],
+  });
+  const inspection = await (await connect(adapter)).inspect();
+  expect(inspection.switchSources).toMatchObject([{ recordHandle: null, switches: [
+    { packageId: 'dlc:daoyuan.taohuazhuozhuo', enabled: false },
+    { packageId: 'dlc:daoyuan.taohuazhuozhuo', enabled: true },
+  ] }]);
+  expect(adapter.calls).toEqual([]);
+});
 
 async function prepareRepairs(...args: Parameters<typeof requestRepairs>) {
   const result = await requestRepairs(...args);

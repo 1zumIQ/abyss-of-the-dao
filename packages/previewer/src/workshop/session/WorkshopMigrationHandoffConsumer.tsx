@@ -25,8 +25,12 @@ import { workshopPreviewUiFailureDetails } from './failure-details';
 export const workshopMigrationHandoffMessages = defineMessages({
   en: {
     copying: 'Copying from {source}',
+    dependencyConflict: 'Migration has a dependency conflict',
+    conflictDetail: 'Removed bundles stay removed. Review the conflicting dependencies before saving.',
     copyingDescription: 'Reading the character, then checking {count} extensions.',
-    copied: 'Extensions from {source} ready',
+    copied: 'Preview from {source} ready',
+    switches: 'Review the matching switches for installed bundles before saving. The source was unchanged.',
+    skipped: 'No switches copied. Check the target card and installed bundles.',
     alreadySelected: 'All selected extensions are already in the preview.',
     copiedDescription: '{count} extensions added to the preview. Review, then save; the source worldbook is unchanged.',
     partlyCopied: 'Some extensions from {source} weren’t added',
@@ -38,8 +42,12 @@ export const workshopMigrationHandoffMessages = defineMessages({
   },
   zh: {
     copying: '正在从 {source} 复制',
+    dependencyConflict: '迁移存在依赖冲突',
+    conflictDetail: '已卸载的内置 DLC 保持卸载。请检查预览中的依赖冲突，再确认保存。',
     copyingDescription: '正在读取角色，随后检查 {count} 个扩展。',
-    copied: '{source} 的扩展已就绪',
+    copied: '{source} 的预览已就绪',
+    switches: '请检查已安装内置 DLC 的匹配开关，再确认保存。来源未修改。',
+    skipped: '未迁移开关，请检查目标角色卡和已安装的内置 DLC。',
     alreadySelected: '所选扩展均已在预览中。',
     copiedDescription: '已将 {count} 个扩展加入预览。检查后再保存；来源世界书不变。',
     partlyCopied: '部分 {source} 的扩展未加入',
@@ -106,7 +114,13 @@ export function WorkshopMigrationHandoffConsumer({ preview }: Readonly<{
         });
         return;
       }
-      const description = outcome.failed.length === 0
+      if (outcome.dependencyConflict) {
+        showToast({
+          id: toastId, message: t('dependencyConflict'), description: t('conflictDetail'), tone: 'warning', persistent: true,
+        });
+        return;
+      }
+      const packageSummary = outcome.failed.length === 0
         ? outcome.added.length === 0
           ? t('alreadySelected')
           : t('copiedDescription', { count: outcome.added.length })
@@ -115,6 +129,8 @@ export function WorkshopMigrationHandoffConsumer({ preview }: Readonly<{
             total: outcome.added.length + outcome.failed.length,
             failed: outcome.failed.join(', '),
           });
+      const description = outcome.switchPreview === undefined ? packageSummary
+        : <>{total > 0 && packageSummary}<p>{t(outcome.switchPreview ? 'switches' : 'skipped')}</p></>;
       showToast({
         id: toastId,
         message: outcome.failed.length === 0 ? t('copied', { source }) : t('partlyCopied', { source }),
@@ -124,7 +140,7 @@ export function WorkshopMigrationHandoffConsumer({ preview }: Readonly<{
         actions: outcome.failure
           ? <LocalPreviewCopyFailureButton failure={workshopPreviewUiFailureDetails(outcome.failure)} />
           : undefined,
-        tone: outcome.failed.length === 0 ? 'success' : 'warning',
+        tone: outcome.failed.length === 0 && outcome.switchPreview !== false ? 'success' : 'warning',
         persistent: true,
       });
     };
