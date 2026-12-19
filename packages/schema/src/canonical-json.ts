@@ -85,16 +85,11 @@ function assertPrimitive(input: unknown): asserts input is JsonPrimitive {
   }
 }
 
-/**
- * Canonical texts of frozen subtrees serialized before. A caller that keeps
- * unchanged parts of a large value, such as a catalog's packages, records each
- * part once and later serializations copy its text instead of walking it.
- */
-export type CanonicalJsonTexts = WeakMap<object, string>;
-
 type Traversal = {
   readonly active: Set<object>;
   readonly known?: CanonicalJsonTexts;
+  /** Cleared when the walk meets an object or array that is not frozen. */
+  deeplyFrozen: boolean;
   readonly local: Prototypes;
   scratch?: Uint8Array;
   readonly unescaped?: Map<number, string>;
@@ -106,7 +101,7 @@ function traversal(
   lengths?: CanonicalJsonStringLengths,
   known?: CanonicalJsonTexts,
 ): Traversal {
-  return { active: new Set(), local: localPrototypes(), unescaped, lengths, known };
+  return { active: new Set(), local: localPrototypes(), unescaped, lengths, known, deeplyFrozen: true };
 }
 
 /** Read only data descriptors, in input order, so no getter or serialization hook runs. */
@@ -214,9 +209,10 @@ function orderFields(keys: string[], orders: Map<number, FieldOrder>, fields?: s
 
 function serializeStrict(input: unknown, state: Traversal, orders: Map<number, FieldOrder>): string {
   if (input === null || typeof input !== 'object') return primitiveJson(input);
-  // Only a frozen subtree keeps the members its recorded text was made from.
-  const known = state.known?.get(input);
-  if (known !== undefined && Object.isFrozen(input)) return known;
+  // A recorded subtree was deeply frozen when serialized, so its text still holds.
+  const known = state.known === undefined ? undefined : recordedText(state.known, input);
+  if (known !== undefined) return known;
+  if (!Object.isFrozen(input)) state.deeplyFrozen = false;
   if (state.active.has(input)) rejectNonJsonInput('circular references are not JSON values');
   state.active.add(input);
   const prototype: unknown = Object.getPrototypeOf(input);
@@ -254,9 +250,39 @@ function serializeStrict(input: unknown, state: Traversal, orders: Map<number, F
   return json;
 }
 
+let recordedText: (texts: CanonicalJsonTexts, value: object) => string | undefined;
+
+/**
+ * Canonical texts of deeply frozen values serialized before. A caller that
+ * keeps unchanged parts of a large value, such as a catalog's packages,
+ * records each part once and later serializations copy its text instead of
+ * walking it. Only `record` adds a text, and only the one it serialized
+ * itself, so a recorded text is always its value's own canonical JSON.
+ */
+export class CanonicalJsonTexts {
+  readonly #texts = new WeakMap<object, string>();
+
+  static {
+    recordedText = (texts, value) => texts.#texts.get(value);
+  }
+
+  /**
+   * The canonical JSON of `value`, recorded for later serializations when
+   * every object and array it reaches is frozen; a mutable value is not.
+   */
+  record(value: object): string {
+    const recorded = this.#texts.get(value);
+    if (recorded !== undefined) return recorded;
+    const state = traversal(undefined, undefined, this);
+    const text = serializeStrict(value, state, new Map());
+    if (state.deeplyFrozen) this.#texts.set(value, text);
+    return text;
+  }
+}
+
 /**
  * RFC 8785 with strict JSON and I-JSON Unicode validation at the input boundary.
- * `known` supplies the texts this function returned earlier for frozen subtrees.
+ * `known` supplies the texts it recorded for deeply frozen subtrees.
  */
 export function canonicalizeJson(input: unknown, known?: CanonicalJsonTexts): string {
   return serializeStrict(input, traversal(undefined, undefined, known), new Map());
