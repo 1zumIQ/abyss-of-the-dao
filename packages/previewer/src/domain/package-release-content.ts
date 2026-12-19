@@ -691,6 +691,8 @@ function detailFieldsEqual(
   right: DetailFieldSource,
 ): boolean | null {
   if (left.status === 'unavailable' || right.status === 'unavailable') return null;
+  // One projected source; comparing it with the original validated it.
+  if (left === right) return true;
   if (left.status === 'missing' || right.status === 'missing') {
     return left.status === right.status;
   }
@@ -699,43 +701,57 @@ function detailFieldsEqual(
 }
 
 const utf8Encoder = new TextEncoder();
+// One field preview's bytes at most. encodeInto stops before a scalar that
+// does not fit and reports the UTF-16 units it consumed.
+const fieldPreviewScratch = new Uint8Array(
+  LOCAL_PREVIEW_PACKAGE_CONTENT_DETAIL_LIMITS_V1.fieldPreviewUtf8Bytes,
+);
 
-function truncateUtf8(input: string, maxBytes: number): Readonly<{
-  value: string;
-  utf8Bytes: number;
-  truncated: boolean;
-}> {
-  const inputBytes = utf8Encoder.encode(input).byteLength;
-  if (inputBytes <= maxBytes) {
-    return Object.freeze({ value: input, utf8Bytes: inputBytes, truncated: false });
-  }
-  let value = '';
-  let utf8Bytes = 0;
-  for (const character of input) {
-    const characterBytes = utf8Encoder.encode(character).byteLength;
-    if (utf8Bytes + characterBytes > maxBytes) break;
-    value += character;
-    utf8Bytes += characterBytes;
-  }
-  return Object.freeze({ value, utf8Bytes, truncated: true });
-}
+type FieldPreview = z.infer<typeof fieldPreviewSchemaV1>;
 
-function projectFieldPreview(
-  source: DetailFieldSource,
-  availableBytes: number,
-): z.infer<typeof fieldPreviewSchemaV1> {
-  if (source.status !== 'value') return Object.freeze({ status: source.status });
-  const limit = Math.max(0, Math.min(
+function fieldPreviewLimit(availableBytes: number): number {
+  return Math.max(0, Math.min(
     availableBytes,
     LOCAL_PREVIEW_PACKAGE_CONTENT_DETAIL_LIMITS_V1.fieldPreviewUtf8Bytes,
   ));
-  const preview = truncateUtf8(canonicalizeJson(source.value), limit);
+}
+
+/** A bounded prefix of canonical JSON text. */
+function canonicalTextPreview(text: string, limit: number): FieldPreview {
+  const { read, written } = utf8Encoder.encodeInto(text, fieldPreviewScratch.subarray(0, limit));
   return Object.freeze({
     status: 'value',
-    preview: preview.value,
-    utf8Bytes: preview.utf8Bytes,
-    truncated: preview.truncated,
+    preview: read === text.length ? text : text.slice(0, read),
+    utf8Bytes: written,
+    truncated: read < text.length,
   });
+}
+
+type ProjectedFieldPreview = Readonly<{
+  source: DetailFieldSource;
+  preview: FieldPreview;
+  limit: number;
+  text?: string;
+}>;
+
+/**
+ * Formats each value at most once. A source shared with an earlier preview
+ * reuses its canonical text, and the preview itself when its bytes still fit
+ * a budget no larger than before: encodeInto then stops at the same scalar.
+ */
+function projectFieldPreview(
+  source: DetailFieldSource,
+  availableBytes: number,
+  earlier?: ProjectedFieldPreview,
+): ProjectedFieldPreview {
+  const limit = fieldPreviewLimit(availableBytes);
+  if (source.status !== 'value') return { source, limit, preview: Object.freeze({ status: source.status }) };
+  const shared = earlier?.source === source ? earlier : undefined;
+  if (shared?.preview.status === 'value' && limit <= shared.limit && shared.preview.utf8Bytes <= limit) {
+    return shared;
+  }
+  const text = shared?.text ?? canonicalizeJson(source.value);
+  return { source, limit, preview: canonicalTextPreview(text, limit), text };
 }
 
 /**
@@ -769,28 +785,27 @@ export function projectLocalPreviewPackageContentEntryDetailV1(
       descriptor.key,
       blueprint,
     );
-    const proposedSource = projectDetailFieldSource(
-      entry.proposed.raw,
-      descriptor.key,
-      blueprint,
-    );
-    const actual = projectFieldPreview(actualSource, remainingBytes);
-    if (actual.status === 'value') {
-      previewUtf8Bytes += actual.utf8Bytes;
-      remainingBytes -= actual.utf8Bytes;
-    }
-    const original = projectFieldPreview(originalSource, remainingBytes);
-    if (original.status === 'value') {
-      previewUtf8Bytes += original.utf8Bytes;
-      remainingBytes -= original.utf8Bytes;
-    }
-    const proposed = projectFieldPreview(proposedSource, remainingBytes);
-    if (proposed.status === 'value') {
-      previewUtf8Bytes += proposed.utf8Bytes;
-      remainingBytes -= proposed.utf8Bytes;
-    }
+    // Frozen state: a proposal that kept this field's value projects the same source.
+    const { actual: { raw: actualRaw }, proposed: { raw: proposedRaw } } = entry;
+    const proposedSource = proposedRaw === actualRaw
+      || (actualRaw !== null && proposedRaw !== null && proposedRaw[descriptor.key] === actualRaw[descriptor.key])
+      ? actualSource
+      : projectDetailFieldSource(proposedRaw, descriptor.key, blueprint);
+    const spend = (projected: ProjectedFieldPreview) => {
+      if (projected.preview.status === 'value') {
+        previewUtf8Bytes += projected.preview.utf8Bytes;
+        remainingBytes -= projected.preview.utf8Bytes;
+      }
+      return projected;
+    };
+    const actualPreview = spend(projectFieldPreview(actualSource, remainingBytes));
+    const original = spend(projectFieldPreview(originalSource, remainingBytes)).preview;
+    const proposed = spend(projectFieldPreview(proposedSource, remainingBytes, actualPreview)).preview;
+    const actual = actualPreview.preview;
     const actualMatchesOriginal = detailFieldsEqual(actualSource, originalSource);
-    const proposedMatchesOriginal = detailFieldsEqual(proposedSource, originalSource);
+    const proposedMatchesOriginal = proposedSource === actualSource
+      ? actualMatchesOriginal
+      : detailFieldsEqual(proposedSource, originalSource);
     const proposedMatchesActual = detailFieldsEqual(proposedSource, actualSource);
     return {
       fieldId: descriptor.fieldId,
